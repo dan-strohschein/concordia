@@ -393,3 +393,46 @@ fn a_pinned_soft_sheet_hangs_from_its_top_row() {
         j::cj_world_destroy(world);
     }
 }
+
+#[test]
+fn overlap_box_finds_bodies_by_their_bounds() {
+    j::init().unwrap();
+    // SAFETY: the world is created, used and destroyed here; descs and buffers outlive the calls.
+    unsafe {
+        let world = j::cj_world_create(&world_desc());
+        let mut near = body(
+            j::CjShapeKind::CJ_SHAPE_SPHERE,
+            [0.5, 0.0, 0.0],
+            [0.0, 0.0, 0.0],
+            j::CjMotion::CJ_MOTION_STATIC,
+        );
+        near.user = 7;
+        let mut far = near;
+        far.user = 8;
+        far.position = [10.0, 0.0, 0.0];
+        assert_ne!(j::cj_body_add(world, &near), j::CJ_NO_BODY);
+        assert_ne!(j::cj_body_add(world, &far), j::CJ_NO_BODY);
+        let (lo, hi) = ([-1.0f32, -1.0, -1.0], [0.0f32, 0.0, 0.0]);
+        let mut out = [0u64; 4];
+        let n = j::cj_overlap_box(world, lo.as_ptr(), hi.as_ptr(), 0xffff, out.as_mut_ptr(), 4);
+        assert_eq!((n, out[0]), (1, 7));
+        let counted = j::cj_overlap_box(
+            world,
+            lo.as_ptr(),
+            hi.as_ptr(),
+            0xffff,
+            std::ptr::null_mut(),
+            0,
+        );
+        assert_eq!(counted, 1, "a null buffer only counts");
+        assert_eq!(
+            j::cj_overlap_box(world, hi.as_ptr(), lo.as_ptr(), 0xffff, out.as_mut_ptr(), 4),
+            0
+        );
+        assert_eq!(
+            j::cj_overlap_box(world, lo.as_ptr(), hi.as_ptr(), 0, out.as_mut_ptr(), 4),
+            0
+        );
+        j::cj_world_destroy(world);
+    }
+}

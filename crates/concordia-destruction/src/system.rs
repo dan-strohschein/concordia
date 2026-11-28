@@ -15,9 +15,7 @@ use concordia_terra::{SystemCtx, Without, World, system};
 use crate::prepared::Prepared;
 use concordia_core::math::Vec3;
 
-use crate::{
-    Breakable, BreakableSource, DebrisAge, Field, FieldAge, FieldEffect, FieldShape, Fragment,
-};
+use crate::{Breakable, BreakableSource, DebrisAge, Field, FieldAge, FieldEffect, Fragment};
 
 /// Runtime limits.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -387,10 +385,7 @@ fn pushes(p: &Prepared, fields: &[Acting], f: &Fragment, t: &Transform, dt: f32)
         if w <= 0.0 {
             continue;
         }
-        let away = match &field.shape {
-            FieldShape::Plane { normal } => (at.rotation * *normal).normalize_or_zero(),
-            _ => (com - at.translation).normalize_or_zero(),
-        };
+        let away = field.away(at, com);
         match field.effect {
             FieldEffect::Force => out.impulse += away * field.magnitude * w * dt,
             FieldEffect::Impulse if *first => out.impulse += away * field.magnitude * w,

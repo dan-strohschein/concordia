@@ -158,6 +158,10 @@ uint32_t cj_soft_body_add(CjWorld* world, const CjSoftBodyDesc* desc);
 size_t cj_soft_body_positions(CjWorld* world, uint32_t body, float* out, size_t cap);
 
 bool cj_raycast(CjWorld* world, const float origin[3], const float dir_len[3], uint16_t layer_mask, CjRayHit* out);
+/* The user ids of the solid bodies on `layer_mask` whose bounds overlap the box from `min` to `max`
+ * (no sensors, no characters' inner bodies) into `out` (room for `cap`, in no set order); returns
+ * how many there are, or 0 for a null world or an empty or non-finite box. */
+size_t cj_overlap_box(CjWorld* world, const float min[3], const float max[3], uint16_t layer_mask, uint64_t* out, size_t cap);
 /* Serializes body state; returns the size needed (copies only if cap is large enough). */
 size_t cj_world_save(CjWorld* world, uint8_t* out, size_t cap);
 bool cj_world_restore(CjWorld* world, const uint8_t* data, size_t len);

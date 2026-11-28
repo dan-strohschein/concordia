@@ -795,6 +795,7 @@ dependencies = [
  "concordia-assets",
  "concordia-command",
  "concordia-core",
+ "concordia-physics",
  "concordia-reflect",
  "concordia-rhi",
  "concordia-scene",
@@ -851,6 +852,7 @@ version = "0.0.0"
 dependencies = [
  "concordia-api",
  "concordia-assets",
+ "concordia-cloth",
  "concordia-command",
  "concordia-core",
  "concordia-fracture",

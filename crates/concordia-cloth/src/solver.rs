@@ -8,8 +8,12 @@ use std::collections::BTreeMap;
 use concordia_assets::MeshData;
 use concordia_core::math::Vec3;
 
+use crate::collide::collide;
 use crate::colour::{Batch, Coloured, ConstraintKind};
-use crate::{ClothError, Tether, TetherMode, project_max_distance, tethers};
+use crate::self_collision::self_collide;
+use crate::{
+    ClothError, Primitive, Surroundings, Tether, TetherMode, project_max_distance, tethers,
+};
 
 /// How a cloth is solved (a garment's `solver`).
 #[derive(
@@ -29,6 +33,19 @@ pub struct SolverSettings {
     pub damping: f32,
     /// The fastest a vertex may move (m/s, more than 0).
     pub max_speed: f32,
+    /// How far cloth keeps from colliders (m, 0 or more; 8.9).
+    pub thickness: f32,
+    /// Friction against colliders (0 or more; 8.9).
+    pub friction: f32,
+    /// How far apart cloth keeps its own layers (m, more than 0; none: no self-collision; opt-in,
+    /// CPU only for now; 8.9).
+    pub self_collision: Option<f32>,
+    /// A skin moving further than this in one step is a teleport: the cloth snaps to the skinned
+    /// pose, still (m, more than 0; 8.9).
+    pub teleport_distance: f32,
+    /// Beyond this distance from the viewer the cloth is skinned, not solved (m, more than 0;
+    /// none: always solved; 8.9).
+    pub lod_distance: Option<f32>,
 }
 
 impl Default for SolverSettings {
@@ -40,6 +57,11 @@ impl Default for SolverSettings {
             bend_compliance: Some(1e-3),
             damping: 0.1,
             max_speed: 50.0,
+            thickness: 0.01,
+            friction: 0.3,
+            self_collision: None,
+            teleport_distance: 1.0,
+            lod_distance: None,
         }
     }
 }
@@ -64,6 +86,19 @@ impl SolverSettings {
         }
         if !(self.max_speed.is_finite() && self.max_speed > 0.0) {
             return bad("max_speed must be more than 0");
+        }
+        if !non_negative(self.thickness) || !non_negative(self.friction) {
+            return bad("thickness and friction must be 0 or more");
+        }
+        let positive = |v: f32| v.is_finite() && v > 0.0;
+        if !self.self_collision.is_none_or(positive) {
+            return bad("self_collision must be more than 0");
+        }
+        if !positive(self.teleport_distance) {
+            return bad("teleport_distance must be more than 0");
+        }
+        if !self.lod_distance.is_none_or(positive) {
+            return bad("lod_distance must be more than 0");
         }
         Ok(())
     }
@@ -92,6 +127,7 @@ pub(crate) struct Link {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Cloth {
     rest: Vec<Vec3>,
+    faces: Vec<[u32; 3]>,
     inv_masses: Vec<f32>,
     max_distance: Vec<f32>,
     stretch: Coloured<Link>,
@@ -222,6 +258,7 @@ impl Cloth {
             bend: Coloured::new(n, bend, ends)?,
             tethers: Coloured::new(n, tethers, |t: &Tether| [t.vertex])?,
             rest,
+            faces: faces.to_vec(),
             inv_masses,
             max_distance,
         })
@@ -230,6 +267,11 @@ impl Cloth {
     /// Rest positions.
     pub fn rest(&self) -> &[Vec3] {
         &self.rest
+    }
+
+    /// Triangles.
+    pub fn faces(&self) -> &[[u32; 3]] {
+        &self.faces
     }
 
     /// Inverse masses (0: follows the skin).
@@ -282,7 +324,7 @@ impl Cloth {
         }
     }
 
-    /// Advances `state` by `dt` while the skin moves to `skinned`.
+    /// Advances `state` by `dt` while the skin moves to `skinned`, with nothing around it.
     pub fn step(
         &self,
         state: &mut ClothState,
@@ -290,19 +332,43 @@ impl Cloth {
         dt: f32,
         settings: &SolverSettings,
     ) -> Result<(), ClothError> {
-        self.check(state, skinned, dt)?;
-        settings.validate()?;
+        self.step_in(state, skinned, dt, settings, &Surroundings::default())
+    }
+
+    /// Advances `state` by `dt` while the skin moves to `skinned`, among `around` (8.9).
+    pub fn step_in(
+        &self,
+        state: &mut ClothState,
+        skinned: &[Vec3],
+        dt: f32,
+        settings: &SolverSettings,
+        around: &Surroundings,
+    ) -> Result<(), ClothError> {
+        let Some(accel) = self.begin(state, skinned, dt, settings, around)? else {
+            return Ok(());
+        };
         let h = dt / settings.substeps as f32;
         let from = state.skinned.clone();
         let mut target = vec![Vec3::ZERO; skinned.len()];
         let mut predicted = state.positions.clone();
+        let forces = Forces {
+            accel: &accel,
+            wind: around.wind.velocity,
+            blend: around.wind_blend(h),
+        };
         for k in 1..=settings.substeps {
             let f = k as f32 / settings.substeps as f32;
             for (t, (a, b)) in target.iter_mut().zip(from.iter().zip(skinned)) {
                 *t = a.lerp(*b, f);
             }
-            self.predict(state, &target, &mut predicted, h, settings);
-            self.solve(&mut predicted, &target, h, settings)?;
+            self.predict(state, &target, &mut predicted, h, settings, &forces);
+            self.solve(&mut predicted, &state.positions, &target, h, settings)?;
+            self.collide(
+                &mut predicted,
+                &state.positions,
+                settings,
+                &around.colliders,
+            );
             for (v, p) in predicted.iter().enumerate() {
                 state.velocities[v] = (*p - state.positions[v]) / h;
                 state.positions[v] = *p;
@@ -310,6 +376,54 @@ impl Cloth {
         }
         state.skinned = skinned.to_vec();
         Ok(())
+    }
+
+    /// What every backend does before solving (8.9): checks the input; beyond the LOD distance
+    /// skins the cloth and returns `None`; after a teleport snaps it, still, to the skinned pose;
+    /// applies the impulses; and returns each vertex's acceleration from the forces.
+    pub(crate) fn begin(
+        &self,
+        state: &mut ClothState,
+        skinned: &[Vec3],
+        dt: f32,
+        settings: &SolverSettings,
+        around: &Surroundings,
+    ) -> Result<Option<Vec<Vec3>>, ClothError> {
+        self.check(state, skinned, dt)?;
+        settings.validate()?;
+        around.validate(self.rest.len())?;
+        if beyond_lod(skinned, around.viewer, settings.lod_distance) {
+            snap(state, skinned);
+            return Ok(None);
+        }
+        if teleported(&state.skinned, skinned, settings.teleport_distance) {
+            snap(state, skinned);
+        }
+        let w = &self.inv_masses;
+        for ((v, push), w) in state.velocities.iter_mut().zip(&around.pushes).zip(w) {
+            *v += push.impulse * *w;
+        }
+        Ok(Some(match around.pushes.is_empty() {
+            true => vec![Vec3::ZERO; w.len()],
+            false => around
+                .pushes
+                .iter()
+                .zip(w)
+                .map(|(p, w)| p.force * *w)
+                .collect(),
+        }))
+    }
+
+    /// Pushes each free vertex out of the colliders, with friction (last in a substep).
+    fn collide(&self, p: &mut [Vec3], from: &[Vec3], s: &SolverSettings, colliders: &[Primitive]) {
+        if colliders.is_empty() {
+            return;
+        }
+        for (v, p) in p.iter_mut().enumerate() {
+            if self.inv_masses[v] > 0.0 {
+                collide(p, from[v], colliders, s.thickness, s.friction);
+            }
+        }
     }
 
     /// One state per vertex, one skinned position per vertex, and a positive finite step.
@@ -339,7 +453,8 @@ impl Cloth {
         Ok(())
     }
 
-    /// Free vertices fall under gravity and damping (speed clamped); skinned ones go to `target`.
+    /// Free vertices fall under gravity and the forces, take up the wind, are damped (speed
+    /// clamped); skinned ones go to `target`.
     fn predict(
         &self,
         state: &mut ClothState,
@@ -347,6 +462,7 @@ impl Cloth {
         predicted: &mut [Vec3],
         h: f32,
         s: &SolverSettings,
+        forces: &Forces,
     ) {
         let keep = (1.0 - s.damping * h).max(0.0);
         for v in 0..predicted.len() {
@@ -354,17 +470,21 @@ impl Cloth {
                 predicted[v] = target[v];
                 continue;
             }
-            let velocity =
-                ((state.velocities[v] + s.gravity * h) * keep).clamp_length_max(s.max_speed);
+            let mut velocity = state.velocities[v] + (s.gravity + forces.accel[v]) * h;
+            if forces.blend > 0.0 {
+                velocity += (forces.wind - velocity) * forces.blend;
+            }
+            let velocity = (velocity * keep).clamp_length_max(s.max_speed);
             state.velocities[v] = velocity;
             predicted[v] = state.positions[v] + velocity * h;
         }
     }
 
-    /// Projects every constraint once.
+    /// Projects every constraint once (self-collision, when on, after the tethers).
     fn solve(
         &self,
         p: &mut [Vec3],
+        from: &[Vec3],
         target: &[Vec3],
         h: f32,
         s: &SolverSettings,
@@ -379,6 +499,9 @@ impl Cloth {
                 distance(p, w, link, bend / (h * h));
             }
         }
+        if let Some(gap) = s.self_collision {
+            self_collide(p, from, &self.rest, &self.faces, w, gap);
+        }
         for t in self.tethers.items() {
             let anchor = target[t.anchor as usize];
             let away = p[t.vertex as usize] - anchor;
@@ -389,6 +512,35 @@ impl Cloth {
         }
         project_max_distance(p, target, &self.max_distance)
     }
+}
+
+/// The forces in a step: accelerations per vertex, and the wind with how much of it a substep
+/// takes up.
+struct Forces<'a> {
+    accel: &'a [Vec3],
+    wind: Vec3,
+    blend: f32,
+}
+
+/// The skin's centre is further than `lod` from the viewer.
+fn beyond_lod(skinned: &[Vec3], viewer: Option<Vec3>, lod: Option<f32>) -> bool {
+    let (Some(viewer), Some(lod)) = (viewer, lod) else {
+        return false;
+    };
+    let centre = skinned.iter().sum::<Vec3>() / skinned.len().max(1) as f32;
+    centre.distance(viewer) > lod
+}
+
+/// Some skinned vertex moved further than `limit` since the last step.
+fn teleported(before: &[Vec3], now: &[Vec3], limit: f32) -> bool {
+    before.iter().zip(now).any(|(a, b)| a.distance(*b) > limit)
+}
+
+/// The cloth on the skinned pose, still.
+fn snap(state: &mut ClothState, skinned: &[Vec3]) {
+    state.positions = skinned.to_vec();
+    state.velocities.fill(Vec3::ZERO);
+    state.skinned = skinned.to_vec();
 }
 
 /// One XPBD distance projection (small steps: one iteration, so the multiplier starts at 0).

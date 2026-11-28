@@ -91,13 +91,13 @@ fn corners(points: &[Vec3], indices: &[u32], t: u32) -> Option<[Vec3; 3]> {
 }
 
 /// A triangle's unit normal (zero when degenerate).
-fn normal(t: &[Vec3; 3]) -> Vec3 {
+pub(crate) fn normal(t: &[Vec3; 3]) -> Vec3 {
     (t[1] - t[0]).cross(t[2] - t[0]).normalize_or_zero()
 }
 
 /// The point of triangle `t` closest to `p`, and its barycentric weights (Ericson, Real-Time
 /// Collision Detection, 5.1.5).
-fn closest_on_triangle(p: Vec3, t: &[Vec3; 3]) -> (Vec3, [f32; 3]) {
+pub(crate) fn closest_on_triangle(p: Vec3, t: &[Vec3; 3]) -> (Vec3, [f32; 3]) {
     let [a, b, c] = *t;
     let (ab, ac, ap) = (b - a, c - a, p - a);
     let (d1, d2) = (ab.dot(ap), ac.dot(ap));

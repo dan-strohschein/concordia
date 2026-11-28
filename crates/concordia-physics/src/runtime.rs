@@ -40,6 +40,19 @@ pub struct RayHit {
     pub distance: f32,
 }
 
+/// A body whose bounds overlap a query box ([`PhysicsRuntime::bodies_in_box`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct NearbyBody {
+    /// Its entity.
+    pub entity: EntityId,
+    /// Its collider.
+    pub collider: Collider,
+    /// Its position now.
+    pub position: Vec3,
+    /// Its rotation now.
+    pub rotation: Quat,
+}
+
 /// blake3 of every body and character state, in `EntityId` order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StateHash(pub [u8; 32]);
@@ -127,6 +140,42 @@ impl PhysicsRuntime {
             point: hit.point,
             normal: hit.normal,
             distance: hit.fraction * max_distance,
+        })
+    }
+
+    /// The solid bodies on `layers` whose bounds overlap the box from `min` to `max`, in entity
+    /// order (Jolt's broad phase; sensors and characters' inner bodies are left out).
+    pub fn bodies_in_box(
+        &self,
+        min: Vec3,
+        max: Vec3,
+        layers: LayerMask,
+    ) -> Result<Vec<NearbyBody>, PhysicsError> {
+        let finite = min.is_finite() && max.is_finite();
+        if !finite || min.cmpgt(max).any() {
+            return Err(PhysicsError::Invalid(format!(
+                "the box must be finite with min at most max, got {min} to {max}"
+            )));
+        }
+        let mut near: Vec<NearbyBody> = self
+            .jolt
+            .overlap_box(min, max, layers.0)
+            .into_iter()
+            .filter_map(|user| self.nearby(*self.users.get(&user)?))
+            .collect();
+        near.sort_by_key(|b| b.entity);
+        Ok(near)
+    }
+
+    /// `entity`'s body as a [`NearbyBody`] (none for characters).
+    fn nearby(&self, entity: EntityId) -> Option<NearbyBody> {
+        let tracked = self.bodies.get(&entity)?;
+        let state = self.jolt.state(tracked.id)?;
+        Some(NearbyBody {
+            entity,
+            collider: tracked.source.collider.clone(),
+            position: state.position,
+            rotation: state.rotation,
         })
     }
 
