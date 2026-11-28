@@ -1,5 +1,5 @@
 # M8: Advanced physics (destruction and GPU garments)
-Status: Planned (ADR-0012) · Depends on: M1 (Jolt, physics module, RHI compute, Slang), M2 (skeletal animation and skinning, mesh import) · Destruction phases 8.1–8.6 may start right after M1; garment phases 8.7–8.10 need M2 · Detail level: **Refined after M4 (2026-11-27; Q1–Q8 approved)** · **Phase 8.0 done** (8.0a–d: hull and compound colliders, contact impacts, mid-play bodies, the soft-body reference) · **Phase 8.5 done** (8.5a debris budget; 8.5b pieces drawn as two instanced draws per breakable, the broken-wall golden, the bench; 8.5c one palette per breakable; distance LOD and the bench's numbers deferred) · **8.10a done** (garments in play: `WornGarment`, `cloth.step` in the Presentation phase, `ClothStatus`, `cloth.proxies`; the render mesh deformed on the GPU from uploaded simulation positions; the cape golden; 8.10b–c next) · **Phase 8.9 done** (collision and forces: body proxies, Jolt's world through `bodies_in_box`, friction, wind and 8.4's fields, teleport reset, simulation LOD, on the CPU and GPU; self-collision on the CPU only, GPU self-collision deferred) · **Phase 8.8 done** (8.8a CPU reference solver, ADR-0182, ADR-0183; 8.8b the GPU solver: coloured Gauss–Seidel in Slang compute, its deterministic mode, the CPU/GPU backend choice) · **Phase 8.12 in progress** (Vulkan on real hardware, added 2026-11-28: 8.12a done: device lifetime at exit, X11 test surfaces, the perf probe; 8.12b GI on NVIDIA next) · **Phase 8.7 done** (the garment asset: 8.7a simulation mesh, embedding, maps, tethers; 8.7b DDC store, `[cloth]`, `cloth.create` / `inspect` / `set_map`) · **Phase 8.6 done** (destruction caches, ADR-0181: 8.6a record, play, staleness, switching to live; 8.6b rebuilding from the replay, exported `.dcache` files) · **Phase 8.4 done** (fields: strain, crumble, anchor, kill, force, impulse, sleep, disable) · **8.3 done** (breaking on Jolt) · **8.2 done** (connection graph, cluster levels) · **Phase 8.1 done** (8.1a–c: Manifold cutter and five patterns; hulls and interior UVs; `.breakable.ron` and `fracture.generate`) · Estimated effort: ~20 weeks (range 16–26), author plus agents
+Status: Planned (ADR-0012) · Depends on: M1 (Jolt, physics module, RHI compute, Slang), M2 (skeletal animation and skinning, mesh import) · Destruction phases 8.1–8.6 may start right after M1; garment phases 8.7–8.10 need M2 · Detail level: **Refined after M4 (2026-11-27; Q1–Q8 approved)** · **Phase 8.0 done** (8.0a–d: hull and compound colliders, contact impacts, mid-play bodies, the soft-body reference) · **Phase 8.5 done** (8.5a debris budget; 8.5b pieces drawn as two instanced draws per breakable, the broken-wall golden, the bench; 8.5c one palette per breakable; distance LOD and the bench's numbers deferred) · **8.10a done** (garments in play: `WornGarment`, `cloth.step` in the Presentation phase, `ClothStatus`, `cloth.proxies`; the render mesh deformed on the GPU from uploaded simulation positions; the cape golden; 8.10b–c next) · **Phase 8.9 done** (collision and forces: body proxies, Jolt's world through `bodies_in_box`, friction, wind and 8.4's fields, teleport reset, simulation LOD, on the CPU and GPU; self-collision on the CPU only, GPU self-collision deferred) · **Phase 8.8 done** (8.8a CPU reference solver, ADR-0182, ADR-0183; 8.8b the GPU solver: coloured Gauss–Seidel in Slang compute, its deterministic mode, the CPU/GPU backend choice) · **Phase 8.12 in progress** (Vulkan on real hardware, added 2026-11-28: 8.12a done: device lifetime at exit, X11 test surfaces, the perf probe; 8.12b done: GI probe lookups fixed, NVIDIA miscomputes negative `OpSRem`; 8.12c the editor viewport, follow-ups and the real-GPU runner) · **Phase 8.7 done** (the garment asset: 8.7a simulation mesh, embedding, maps, tethers; 8.7b DDC store, `[cloth]`, `cloth.create` / `inspect` / `set_map`) · **Phase 8.6 done** (destruction caches, ADR-0181: 8.6a record, play, staleness, switching to live; 8.6b rebuilding from the replay, exported `.dcache` files) · **Phase 8.4 done** (fields: strain, crumble, anchor, kill, force, impulse, sleep, disable) · **8.3 done** (breaking on Jolt) · **8.2 done** (connection graph, cluster levels) · **Phase 8.1 done** (8.1a–c: Manifold cutter and five patterns; hulls and interior UVs; `.breakable.ron` and `fracture.generate`) · Estimated effort: ~20 weeks (range 16–26), author plus agents
 
 > Outline plan with phase breakdowns and test lists. Refine when M2 lands: the skinning data layout (8.7, 8.10), the mesh import path for garments, and M3's replay format if caches build on it (8.6).
 
@@ -910,6 +910,59 @@ Bring Chaos-class physics to Concordia **on top of Jolt**, not instead of it:
   - **Tests first:** `gi_light_leak_test_thin_wall` already fails on NVIDIA. Add a stage test
     (GPU trace against a CPU reference over the same BVH) if the cause can be caught on lavapipe.
     Then `lamplight_showcase_renders_with_every_m4_technique` passes without re-blessing.
+  - **As built** (`m8/8.12b-gi-nvidia`, 2026-11-28):
+    - **Cause: NVIDIA's driver (580.178.04) computes `OpSRem` with a negative dividend as if it
+      were unsigned** (-512 mod 12 → 8, not 4). Slang's SPIR-V was right; lavapipe and Metal
+      follow C. `gi_wrap`'s `((a % n) + n) % n` therefore sent `gi_irradiance`'s probe lookups to
+      the wrong slots whenever origin cell + cell was negative (the thin-wall lattice's origin is
+      at cell (-6, 0, -2)), so hits on surfaces got almost no multi-bounce light and the forward
+      pass sampled the wrong probes: the lit wall at 0.188 against lavapipe's 0.404.
+    - **How it was found:** the drivers agreed with GI off; `GiProbes` driven directly agreed
+      after one update (rays and both atlases bit-identical) and diverged from the second, where
+      the trace first samples the previous update's probes; probe states and the distance atlas
+      still agreed, so the sampling was wrong; a constant `gi_irradiance` made the drivers agree;
+      a slot round trip (`gi_world_cell(gi_slot(c)) == c`) failed on NVIDIA only.
+    - **Fix:** `wrap.slang` in `concordia-shaders`' built-in modules: `wrap(a, n)` for `int`,
+      `int2`, `int3`, taking only unsigned remainders. Every hand-written signed wrap now uses it:
+      `gi.slang` (`gi_wrap` removed), `vsm.slang` (`vsm_slot_page`, `vsm_slot`; the clipmap's
+      toroidal pages had the same latent bug) and `pathtrace.slang` (`texel_at`'s repeat). The rule
+      ("never `%` a signed value that can be negative") is in `concordia-shaders`' AGENTS.md.
+    - **Results:** the thin-wall test on NVIDIA: lit 0.4049, dark 0.0057 (lavapipe: 0.4042,
+      0.0057, unchanged). The changed entry points compile to Metal with `slangc -target metal`.
+    - **V5 is a different thing:** `lamplight_showcase_renders_with_every_m4_technique` measures
+      the same before and after (`lamplight_town` FLIP mean 0.0125 on NVIDIA, 0.0138 on lavapipe,
+      against the Metal golden's default 0.01). Its lattice never wraps a negative cell. CI's
+      `vulkan` workflow never ran this test, so the showcase was never compared on Vulkan. Against
+      the path-traced references the Vulkan renders are as close as Metal's approved baselines
+      (town 0.0956 NVIDIA, 0.0984 lavapipe, baseline 0.102; street 0.0662 and 0.0661, baseline
+      0.065), and the FLIP map puts the difference in GI's bounce pools. By M4's rule a `vulkan`
+      entry of 0.02 (0.0138 × 1.25, rounded up to 0.005) would follow the author's review of the
+      images; **awaiting the author's decision**, not added.
+    - **Also found, not changed:** `gi_origin_cell` rounds `origin / spacing` on the GPU (ties to
+      even on both drivers), the CPU with Rust's `round` (ties away), so `GiProbes::probe_at` and
+      the scroll's old-origin row disagree with the GPU when the origin lands on a half cell
+      (the thin-wall lattice does: z = -2.5). `forward.slang`'s `t % int(VSM_PAGE_TEXELS)` would
+      read the wrong texel if `t` went negative. Both are in `later-backlog.md`.
+    - **Test log:** `signed_wrap_is_euclidean_on_the_gpu` (a test kernel, `wrap_check.slang`, over
+      values the compiler can't fold, against `rem_euclid`) failed first on NVIDIA, 519 of 1024
+      wrong, with `wrap.slang` holding the old formula, and passed on lavapipe (which can't catch
+      this); `gi_light_leak_test_thin_wall` failed on NVIDIA before the fix.
+- **8.12c: the editor's viewport, follow-ups, the real-GPU runner.**
+  - **Work:**
+    - The editor's native shell (Tauri on WebKitGTK, the Vulkan viewport in an X11 child window)
+      on the real GPU: `just editor-shell-test` under Xvfb and on the desktop.
+    - `concordia-cli`'s `cli_perf.rs` probes the selected backend (it probed Metal only); its
+      budget half stays macOS-only, since only the reference Mac can pass (ADR-0089).
+    - The RTX 3090's probe record as a fixture (`tests/fixtures/probes/nvidia-rtx3090.probe.json`)
+      beside lavapipe's, turned into caps on every OS.
+    - `tools/doctor.sh` checks Linux's build prerequisites (`cmake`, a C compiler, the ALSA
+      headers) and reports the Vulkan loader, the validation layer and `xvfb-run`.
+    - The `vulkan-gpu` workflow: every suite on a self-hosted runner labelled `vulkan-gpu`, by hand
+      only; `docs/guides/vulkan-gpu-runner.md` sets the runner up under its own account and
+      requires approval for outside contributors' runs (the repository is public).
+  - **Tests first:** `vulkan_gpu_workflow_runs_on_the_self_hosted_gpu_only_on_demand` (no
+    automatic triggers); `perf_run_writes_a_report_and_exits_by_its_verdict` on Vulkan; the
+    NVIDIA record's caps test.
 
 ## Milestone gate (the executable acceptance test: exact command and what it asserts)
 `just gate M8` runs `tests/gates/m8_*.rs`, which asserts:
