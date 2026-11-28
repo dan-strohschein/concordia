@@ -2,6 +2,7 @@
 // sampling. Mirrors `src/vsm/` (table.rs, pool.rs, frame.rs).
 module vsm;
 import bindless;
+import wrap;
 
 public static const uint VSM_PAGE_TEXELS = 128;
 public static const uint VSM_PAGES_PER_SIDE = 128;
@@ -239,13 +240,13 @@ public uint vsm_level(VsmParams* p, float3 world) {
 // The world page slot `xy` holds while its level's origin is `origin` (`slot_page`).
 public int2 vsm_slot_page(int2 origin, int2 xy) {
     int side = int(VSM_PAGES_PER_SIDE);
-    return origin + ((xy - origin) % side + side) % side;
+    return origin + wrap(xy - origin, int2(side));
 }
 
 // A level's table slot for world page `page` (toroidal, `table_slot`).
 public uint vsm_slot(uint level, int2 page) {
     int side = int(VSM_PAGES_PER_SIDE);
-    uint2 p = uint2(((page % side) + side) % side);
+    uint2 p = uint2(wrap(page, int2(side)));
     return level * VSM_TABLE_LEVEL + p.y * VSM_PAGES_PER_SIDE + p.x;
 }
 
