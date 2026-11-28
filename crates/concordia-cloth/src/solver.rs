@@ -1,12 +1,14 @@
 //! The CPU reference solver (M8 8.8a, ADR-0182): XPBD with small steps. Each substep integrates
 //! gravity and damping, then projects every constraint once, in a fixed order (Gauss–Seidel):
-//! stretch, bending, tethers, max distance. The same inputs give the same bits.
+//! stretch, bending, tethers, max distance. Each group runs colour by colour (8.8b), the order the
+//! GPU solver dispatches in, so both do the same arithmetic. The same inputs give the same bits.
 
 use std::collections::BTreeMap;
 
 use concordia_assets::MeshData;
 use concordia_core::math::Vec3;
 
+use crate::colour::{Batch, Coloured, ConstraintKind};
 use crate::{ClothError, Tether, TetherMode, project_max_distance, tethers};
 
 /// How a cloth is solved (a garment's `solver`).
@@ -80,10 +82,10 @@ pub struct ClothState {
 
 /// A distance constraint between two vertices.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Link {
-    a: u32,
-    b: u32,
-    rest: f32,
+pub(crate) struct Link {
+    pub(crate) a: u32,
+    pub(crate) b: u32,
+    pub(crate) rest: f32,
 }
 
 /// A cloth's constraints, ready to solve.
@@ -92,9 +94,9 @@ pub struct Cloth {
     rest: Vec<Vec3>,
     inv_masses: Vec<f32>,
     max_distance: Vec<f32>,
-    stretch: Vec<Link>,
-    bend: Vec<Link>,
-    tethers: Vec<Tether>,
+    stretch: Coloured<Link>,
+    bend: Coloured<Link>,
+    tethers: Coloured<Tether>,
 }
 
 impl Cloth {
@@ -194,8 +196,8 @@ impl Cloth {
                 opposite.entry((a.min(b), a.max(b))).or_default().push(o);
             }
         }
-        let stretch = opposite.keys().map(|&(a, b)| link(a, b)).collect();
-        let bend = opposite
+        let stretch: Vec<Link> = opposite.keys().map(|&(a, b)| link(a, b)).collect();
+        let bend: Vec<Link> = opposite
             .values()
             .filter_map(|o| match o.as_slice() {
                 [p, q] if p != q => Some(link(*p.min(q), *p.max(q))),
@@ -213,13 +215,15 @@ impl Cloth {
             }
             None => Vec::new(),
         };
+        let n = rest.len();
+        let ends = |l: &Link| [l.a, l.b];
         Ok(Self {
+            stretch: Coloured::new(n, stretch, ends)?,
+            bend: Coloured::new(n, bend, ends)?,
+            tethers: Coloured::new(n, tethers, |t: &Tether| [t.vertex])?,
             rest,
             inv_masses,
             max_distance,
-            stretch,
-            bend,
-            tethers,
         })
     }
 
@@ -231,6 +235,42 @@ impl Cloth {
     /// Inverse masses (0: follows the skin).
     pub fn inv_masses(&self) -> &[f32] {
         &self.inv_masses
+    }
+
+    /// Max distances from the skin (0: skinned; infinite: unbounded).
+    pub fn max_distance(&self) -> &[f32] {
+        &self.max_distance
+    }
+
+    /// The constraints colour by colour, in solve order: stretch, bending, then tethers.
+    pub fn batches(&self) -> Vec<Batch> {
+        let links = |kind, c: &Coloured<Link>| {
+            c.colours()
+                .map(|colour| Batch {
+                    kind,
+                    moved: colour.iter().map(|l| vec![l.a, l.b]).collect(),
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut batches = links(ConstraintKind::Stretch, &self.stretch);
+        batches.extend(links(ConstraintKind::Bend, &self.bend));
+        batches.extend(self.tethers.colours().map(|colour| Batch {
+            kind: ConstraintKind::Tether,
+            moved: colour.iter().map(|t| vec![t.vertex]).collect(),
+        }));
+        batches
+    }
+
+    pub(crate) fn stretch(&self) -> &Coloured<Link> {
+        &self.stretch
+    }
+
+    pub(crate) fn bend(&self) -> &Coloured<Link> {
+        &self.bend
+    }
+
+    pub(crate) fn tethers(&self) -> &Coloured<Tether> {
+        &self.tethers
     }
 
     /// The cloth at rest and still, its skin at rest.
@@ -273,7 +313,12 @@ impl Cloth {
     }
 
     /// One state per vertex, one skinned position per vertex, and a positive finite step.
-    fn check(&self, state: &ClothState, skinned: &[Vec3], dt: f32) -> Result<(), ClothError> {
+    pub(crate) fn check(
+        &self,
+        state: &ClothState,
+        skinned: &[Vec3],
+        dt: f32,
+    ) -> Result<(), ClothError> {
         let n = self.rest.len();
         let sizes = [
             state.positions.len(),
@@ -326,15 +371,15 @@ impl Cloth {
     ) -> Result<(), ClothError> {
         let w = &self.inv_masses;
         let stretch = s.stretch_compliance / (h * h);
-        for link in &self.stretch {
+        for link in self.stretch.items() {
             distance(p, w, link, stretch);
         }
         if let Some(bend) = s.bend_compliance {
-            for link in &self.bend {
+            for link in self.bend.items() {
                 distance(p, w, link, bend / (h * h));
             }
         }
-        for t in &self.tethers {
+        for t in self.tethers.items() {
             let anchor = target[t.anchor as usize];
             let away = p[t.vertex as usize] - anchor;
             let gap = away.length();

@@ -22,4 +22,5 @@ Gameplay must be deterministic and replayable. GPU float results differ across v
 
 ## Consequences
 - Goldens of cloth use the deterministic mode and a FLIP tolerance, like other GPU goldens.
+- As built (8.8b): the CPU reference also runs colour by colour, so the CPU and GPU do the same operations in the same order and differ only by rounding. Moving cloth amplifies rounding, so the tolerance is 1 mm, or 4× the CPU's own drift from a one-ulp nudge when that is larger.
 - Anything that wants cloth to affect gameplay (for example a cape caught on a hook) must run the CPU solver and opt into hashing. That is out of M8's scope.

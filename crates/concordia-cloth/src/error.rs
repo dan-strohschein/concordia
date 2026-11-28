@@ -9,4 +9,7 @@ pub enum ClothError {
     /// The render or simulation mesh can't be used.
     #[error("mesh: {0}")]
     Mesh(String),
+    /// The GPU solver failed (device, shader or submission).
+    #[error("gpu: {0}")]
+    Gpu(String),
 }
