@@ -974,9 +974,26 @@ Bring Chaos-class physics to Concordia **on top of Jolt**, not instead of it:
     - `tools/doctor.sh` on this machine reports the six new checks correctly. A first version
       read the Vulkan loader as missing: under `pipefail`, `grep -q` closing the pipe made
       `ldconfig` fail, so the output is captured first.
-    - **Open:** the editor's viewport (WebKitGTK and GTK's development packages and `pnpm` aren't
-      installed here; installing them needs the author), and registering the runner (the author's
-      call: a dedicated account and the repository's approval setting first, per the guide).
+    - **The editor's viewport on the RTX 3090:** the shell's 33 tests pass, and the native viewport
+      presents on the GPU on the desktop with `GDK_BACKEND=x11` and under `xvfb-run` (strict
+      validation, no errors). Two bugs found and fixed:
+      - **Under `xvfb-run` on a Wayland desktop the editor aborted at startup** ("the native
+        viewport needs X11"): the shell judged the session X11 (no `WAYLAND_DISPLAY`), but GTK
+        still tried Wayland's default socket and opened on the desktop's compositor. `main` now
+        pins GDK to X11 whenever the shell chooses X11 (`gdk::set_allowed_backends`, before GTK
+        starts). CI's runners have no Wayland socket, which is why it never showed.
+      - **The smoke test failed on a Wayland session** ("the editor UI never reported its
+        viewport"): it skipped only without `DISPLAY`, but under Wayland the page renders the
+        viewport by design (ADR-0088), so there's no native one to wait for. It now skips
+        whenever `x11_session` says the session isn't X11.
+      - Test log: the smoke test failed first under `xvfb-run` on the desktop (the abort) and on
+        the Wayland session (the false failure); both pass now, as do lavapipe under Xvfb and the
+        desktop on X11. The UI's lint and 128 unit tests pass; its Playwright tests weren't run
+        (their browsers aren't installed here).
+    - **The runner:** `tools/gpu-runner/setup.sh` does the guide's steps in one command (it calls
+      `sudo`), checking the runner's SHA-256 and refusing to run unless fork-PR runs need approval
+      for all external contributors (already the repository's setting). Registering it is the
+      author's step.
 
 ## Milestone gate (the executable acceptance test: exact command and what it asserts)
 `just gate M8` runs `tests/gates/m8_*.rs`, which asserts:
