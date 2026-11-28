@@ -1,0 +1,25 @@
+[package]
+name = "concordia-cloth"
+description = "Garments for Concordia: the garment asset, the cloth solver and its collision."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+concordia-anim.workspace = true
+concordia-assets.workspace = true
+concordia-core.workspace = true
+concordia-reflect.workspace = true
+concordia-scene.workspace = true
+meshopt-sys.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+concordia-scene.workspace = true

@@ -898,6 +898,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "concordia-cloth"
+version = "0.0.0"
+dependencies = [
+ "concordia-anim",
+ "concordia-assets",
+ "concordia-core",
+ "concordia-reflect",
+ "concordia-scene",
+ "meshopt-sys",
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "concordia-cluster"
 version = "0.0.0"
 dependencies = [
