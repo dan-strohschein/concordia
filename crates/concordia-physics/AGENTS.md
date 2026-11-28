@@ -20,7 +20,7 @@ Safe, deterministic rigid-body physics for Terra worlds over Jolt (via `jolt-sys
   - static bodies are fixed, and changing their transform, body or collider rebuilds them.
 - Bodies are root entities; `Transform.scale` does not scale colliders.
 - Characters (2.10a, ADR-0041 update): each has Jolt's kinematic inner body (its capsule, its moving layer, its own user id mapped to the entity), so sensors report `ContactBegan`/`ContactEnded` naming the character. The shim rejects every other pair with an inner body (`OnContactValidate`), and raycasts and character moves skip inner bodies, so solids, dynamics, rays and other characters see characters as before.
-- `Velocity` is the M0 built-in. Dynamic bodies are overwritten after `integrate_velocity`, so nothing is integrated twice.
+- `Velocity` is the M0 built-in. `integrate_velocity` runs after physics (`PostPhysics`), so each tick the runtime names its dynamic bodies in the scene's `Driven` resource and the integrator skips them: a dynamic body's `Transform` is exactly its Jolt pose, and a body made mid-play starts where its `Transform` says (before M8, the integrator moved them a tick ahead). Kinematic bodies and characters are still integrated.
 - Invalid bodies are skipped and reported in `TickReport::rejected` (the module logs each once); public APIs never panic.
 - Only `src/jolt.rs` contains `unsafe`; each block has a `// SAFETY:` comment.
 

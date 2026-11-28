@@ -273,6 +273,15 @@ The plan predates M2. Checked against `main` after M4; the phases below stand, w
   - **Contract consumers:** editor schemas regenerated (`PieceRenderer`); render, destruction and assets suites; `concordia-tests` filtered to destruction, golden, render, Lamplight, showcase and M4. **The broken-wall golden passes unchanged.**
   - **Checks:** fmt, clippy.
 
+**8.6 prep** (`m8/physics-pose`, done): a dynamic body's `Transform` is its physics pose.
+- **The bug** (found by 8.6's switch-to-live test): `integrate_velocity` runs in `PostPhysics`, after the physics step, and moved every dynamic body by `velocity × dt` again. Physics ignores `Transform` for bodies it already has, so nothing compounded, but every dynamic body's `Transform` was a tick ahead of Jolt. Any body made mid-play from a `Transform` started a tick of motion ahead: every part a split spawns (8.3) and every part a cache hands back to simulation (8.6). `concordia-physics`' AGENTS.md claimed the opposite order.
+- **The fix:** `concordia_scene::builtin::Driven`, a world resource (never hashed) that the physics runtime fills with its dynamic bodies each tick; `integrate_velocity` skips them. Kinematic bodies and characters are integrated as before.
+- **What changed downstream:** the world hash of a play session with moving dynamic bodies (their `Transform`s), never Jolt's state.
+  - `tests/replays/m1-physics.replay.ron` re-blessed: only `Transform` and world hashes differ. The Lamplight snuffer replay is unchanged.
+  - `tests/golden/destruction/broken_wall.png` re-blessed (the author had approved the earlier one the same day): the wall is identical, and the three loose bricks land elsewhere, since split parts now start from their true pose. On the review page.
+- **Test log:** `in_play_a_dynamic_bodys_transform_moves_only_by_physics` (physics, through the Engine) failed first at tick 1 (0.0999 m against physics' 0.0500 m), and `integrate_velocity_leaves_entities_a_simulation_drives` (scene) failed on the stub. Both pass. Whole workspace: 2,901 tests; the two failures were the replay and the golden above.
+- **Checks:** fmt, clippy.
+
 ### Effort, revised
 About **18 weeks (15–23)**, down from 20: rendering, instancing, compute and replay groundwork already exist, but 8.0 is new (about 1.5 weeks). The cutter (8.1), the solver (8.8) and weight painting (8.10, needs visual design) remain the large items.
 

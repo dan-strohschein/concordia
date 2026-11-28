@@ -42,6 +42,33 @@ fn transform_default_is_identity() {
 }
 
 #[test]
+fn integrate_velocity_leaves_entities_a_simulation_drives() {
+    let mut world = World::new();
+    let mut ids = DeterministicIdGen::new(1);
+    let moving = Velocity {
+        linear: Vec3::new(60.0, 0.0, 0.0),
+        angular: Vec3::ZERO,
+    };
+    let [free, driven] = [(); 2].map(|()| {
+        let id = world.spawn(&mut ids).unwrap();
+        world.insert(id, Transform::default()).unwrap();
+        world.insert(id, moving).unwrap();
+        id
+    });
+    world.insert_resource(builtin::Driven::new([driven]));
+    let jobs = JobSystem::new(NonZeroUsize::new(2).unwrap()).unwrap();
+    SimLoop::new(TickRate::HZ_60, builtin::headless_schedule(), &mut world)
+        .unwrap()
+        .step(&mut world, &jobs, 1);
+    assert!((world.get::<Transform>(free).unwrap().translation.x - 1.0).abs() < 1e-5);
+    assert_eq!(
+        world.get::<Transform>(driven),
+        Some(&Transform::default()),
+        "physics moves it, not the integrator"
+    );
+}
+
+#[test]
 fn integrate_velocity_moves_and_rotates_each_tick() {
     let mut world = World::new();
     let id = world.spawn(&mut DeterministicIdGen::new(1)).unwrap();
