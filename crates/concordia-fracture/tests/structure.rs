@@ -252,6 +252,7 @@ fn the_structure_spec_round_trips_through_breakable_ron_canonically() {
                 strength: 1.0,
             }],
         },
+        caches: Default::default(),
     };
     let text = concordia_scene::write_document(&recipe).unwrap();
     let back: Breakable = concordia_scene::read_document(&text).unwrap();

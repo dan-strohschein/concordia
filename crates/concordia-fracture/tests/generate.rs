@@ -188,3 +188,37 @@ fn bad_requests_are_errors_naming_the_field() {
         .unwrap_err();
     assert_eq!(err.kind, ApiErrorKind::InvalidParams, "{err:?}");
 }
+
+#[test]
+fn generating_again_keeps_the_recipes_caches() {
+    let mut rig = Rig::new();
+    let mesh = rig.slab();
+    rig.generate(&mesh);
+    // A recorded collapse (8.6), written into the recipe.
+    let path = rig.dir.path().join(RECIPE);
+    let mut recipe: Breakable =
+        concordia_scene::read_document(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let entry = concordia_fracture::CacheEntry {
+        key: "ab".repeat(32),
+        recipe: concordia_fracture::recipe_hash(&recipe).unwrap(),
+        ticks: 120,
+        rate_hz: 60,
+        checkpoint_every: 60,
+        replay: None,
+    };
+    recipe.caches.insert("collapse".into(), entry.clone());
+    std::fs::write(&path, concordia_scene::write_document(&recipe).unwrap()).unwrap();
+    // Reseeded: the pieces change, and the cache is kept, now stale (its recipe hash differs).
+    rig.ok(
+        "fracture.generate",
+        json!({"mesh": mesh, "pattern": {"Uniform": {"cells": 8}}, "seed": 4,
+               "path": RECIPE, "actor": ACTOR}),
+    );
+    let after: Breakable = concordia_scene::read_document(&rig.text(RECIPE).unwrap()).unwrap();
+    assert_eq!(after.seed, 4);
+    assert_eq!(after.caches.get("collapse"), Some(&entry));
+    assert_ne!(
+        concordia_fracture::recipe_hash(&after).unwrap(),
+        entry.recipe
+    );
+}

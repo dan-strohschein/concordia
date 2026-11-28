@@ -37,6 +37,17 @@ pub struct Fragment {
     pub broken: Vec<u32>,
 }
 
+/// A part driven by a destruction cache (8.6), not simulated: its cache and the tick it shows.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(category = "Physics", default)]
+#[serde(deny_unknown_fields)]
+pub struct Played {
+    /// The cache's name in its recipe.
+    pub cache: String,
+    /// The cache tick it shows.
+    pub tick: u32,
+}
+
 /// How long a piece of debris (a part split off a breakable) has lived, in play.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect)]
 #[reflect(category = "Physics", default)]

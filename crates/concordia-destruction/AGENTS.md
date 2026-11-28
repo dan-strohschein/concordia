@@ -9,6 +9,7 @@ Destruction at runtime: a fractured breakable (`concordia-fracture`) is one Jolt
 - `BreakableSource` (`load(recipe) -> Arc<Loaded { fracture, structure, looks }>`), `MemorySource` (`with(recipe, loaded)`); `PieceLooks { surface, interior, interior_material }`: how the pieces are drawn (none: not drawn)
 - `Field { shape: FieldShape { Sphere, Box, Plane, Everywhere }, falloff: Falloff { None, Linear, InverseSquare }, effect: FieldEffect { Strain, Crumble, Anchor, Kill, Force, Impulse, Sleep, Disable }, magnitude, duration }` (an ordinary component, placed by its `Transform`), `FieldAge` (play-only), `Field::weight`
 - Methods (play only): `destruction.crumble {entity}` and `destruction.apply_strain {center, radius, amount}` → `{bonds}`
+- Caches (8.6, ADR-0181): `destruction.record {action: start|stop, entity, name, checkpoint_every, actor}` (stop stores the cache in the DDC and names it in the recipe's `caches`, an undoable edit) and `destruction.play {entity, name, live_at}`; `cache::{Cache, Recorder, CacheSpec, PartState, Keyframe, CACHE_VERSION}` (the format); `Played { cache, tick }` marks parts driven by a cache
 - `DestructionModule` (`[destruction] breaks_per_tick`): registers the components; at play start loads every recipe the play world's breakables name (`concordia_fracture::load`, then `structure`), bakes its pieces into a surface and an interior mesh (`concordia_fracture::piece_mesh`) held by the `AssetDb` (`insert_derived_mesh`, under `piece_mesh_ref`), and schedules the system
 - Bench: `cargo bench -p concordia-destruction --bench destruction` (a 2,000-brick wall crumbling at 120 Hz: `wall_breaks`, `debris_falls`)
 
@@ -40,6 +41,7 @@ Destruction at runtime: a fractured breakable (`concordia-fracture`) is one Jolt
   - past `max_debris`, the oldest go first (ties: lower id).
 - Fields and the methods only add damage; bonds break in `break_bonds`, under the budget. `Crumble` and `destruction.crumble` set damage to `breaking_damage(strength)`, the least `f32` that reaches the `f64` strength.
 - Drawing (8.5b): when the recipe has `looks`, a breakable's first tick swaps its `MeshRenderer` for a `PieceRenderer` (`concordia-assets`) of the baked meshes: the surface with the `MeshRenderer`'s material (the default without one), the interior with the recipe's `interior_material` (else the same). Its `group` is the breakable's id, and every part split off copies it, showing its own pieces, so the renderer joins all parts into one palette and one instance per mesh (8.5c). The renderer never sees `Fragment`, and the simulation never reads `PieceRenderer`.
+- Caches (8.6): recordings and playbacks are play-world resources (never hashed). Each tick the system plays caches first and records last. A recording follows the breakable's parts through splits by their derived ids (`child_id` of a part that went this tick). Playback takes the breakable's body and fragment away; parts have no body, show the cache's pose each tick (holding the last) and carry `Played`; at `live_at` they get the latest keyframe's velocity and fragment back through `attach`. A stale (recipe hash differs) or missing cache is an error, never played.
 - Cluster levels and their damage thresholds aren't used at runtime yet.
 
 ## How to test
@@ -53,10 +55,10 @@ Destruction at runtime: a fractured breakable (`concordia-fracture`) is one Jolt
 - Don't spawn parts with fresh random ids.
 
 ## References
-- Müller, Chentanez and Kim, "Real Time Dynamic Fracture with Volumetric Approximate Convex Decompositions" (SIGGRAPH 2013); Jolt Physics documentation (compound shapes, contact listeners).
+- Müller, Chentanez and Kim, "Real Time Dynamic Fracture with Volumetric Approximate Convex Decompositions" (SIGGRAPH 2013); Jolt Physics documentation (compound shapes, contact listeners); Glenn Fiedler, "Snapshot Compression" (Gaffer On Games, 2015: smallest-three quaternions, quantized positions) for the cache's samples.
 
 ## Status
-M8 8.3: breakables, strain, the break budget, splits with momentum, anchors, the `[destruction]` module. 8.4a: fields (strain, crumble, anchor, kill), `destruction.crumble` and `destruction.apply_strain`. 8.5a: the debris budget, lifetime and small-debris collision. 8.4b: force, impulse, sleep and disable through `concordia-physics`'s `Impulse`, `Sleep` and `PhysicsDisabled`. 8.5b: fragments drawn as rigid pieces of two shared meshes (2 instanced draws per breakable), the `destruction` bench, `breaking_damage` (crumble reached only bonds whose strength rounded up in `f32`). 8.5c: one palette per breakable (`PieceRenderer.group`). Distance LOD (coarser breaking far away) waits for cluster levels at runtime.
+M8 8.3: breakables, strain, the break budget, splits with momentum, anchors, the `[destruction]` module. 8.4a: fields (strain, crumble, anchor, kill), `destruction.crumble` and `destruction.apply_strain`. 8.5a: the debris budget, lifetime and small-debris collision. 8.4b: force, impulse, sleep and disable through `concordia-physics`'s `Impulse`, `Sleep` and `PhysicsDisabled`. 8.5b: fragments drawn as rigid pieces of two shared meshes (2 instanced draws per breakable), the `destruction` bench, `breaking_damage` (crumble reached only bonds whose strength rounded up in `f32`). 8.5c: one palette per breakable (`PieceRenderer.group`). Distance LOD (coarser breaking far away) waits for cluster levels at runtime. 8.6a: destruction caches (record, play, staleness, switching to live).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

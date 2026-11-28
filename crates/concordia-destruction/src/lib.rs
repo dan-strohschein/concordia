@@ -1,6 +1,9 @@
 //! Destruction at runtime (M8 8.3): a fractured breakable is one Jolt body until impacts strain
 //! its bonds past their strength; then it splits into its connected parts, deterministically.
 
+pub mod cache;
+mod cache_methods;
+mod caching;
 mod components;
 mod error;
 mod fields;
@@ -11,7 +14,11 @@ mod prepared;
 mod source;
 mod system;
 
-pub use components::{Breakable, DebrisAge, Fragment};
+pub use cache_methods::{
+    CachePlayParams, CachePlayResult, CacheRecordAction, CacheRecordParams, CacheRecordResult,
+    DestructionPlay, DestructionRecord,
+};
+pub use components::{Breakable, DebrisAge, Fragment, Played};
 pub use error::DestructionError;
 pub use fields::{Falloff, Field, FieldAge, FieldEffect, FieldShape};
 pub use methods::{
