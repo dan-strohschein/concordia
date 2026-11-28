@@ -97,6 +97,7 @@ The renderer (ADR-0040): render graph, forward shading of Substrate-style materi
 - **Change a BSDF term:** change `concordia-material` first (with its reference values), then the same lines in its `shaders/material.slang` (since 4.1b1 the slab BSDF and the program combinators live there, and `forward.slang` imports them through `include_dirs()`); `shader_matches_cpu_reference_per_feature` must stay within 1.2 steps, and add a case if the term is not yet exercised (mutate it to check).
 
 ## Don'ts
+- Don't `%` a signed value that can be negative in a shader (toroidal slots, world pages, texture repeats): `import wrap;` and call `wrap(a, n)` (M8 8.12b; NVIDIA miscomputes negative `OpSRem`, which put GI probe lookups in the wrong slots).
 - Don't record barriers by hand inside passes.
 - Don't make compilation or draw order depend on hash-map iteration.
 - Don't sample with anything but the static samplers (`g_textures.samplers[SAMPLER_*]`).

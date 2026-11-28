@@ -30,6 +30,7 @@ The reference path tracer (M4 4.1b, ADR-0101): a test oracle that renders a worl
 - **Change sampling or transport:** change `cpu.rs` and `pathtrace.slang` together (same steps, same random-number order); keep `sample_bsdf` and `bsdf_pdf` in agreement. The furnace, convergence and GPU-vs-CPU tests catch a mismatch.
 
 ## Don'ts
+- Don't `%` a signed value that can be negative in `pathtrace.slang`; use the shared `wrap` (`concordia-shaders`, M8 8.12b).
 - Don't share rendering code with `concordia-render` (the oracle must stay independent); share definitions through `concordia-render-types` instead.
 - Don't let thread order reach a random number.
 

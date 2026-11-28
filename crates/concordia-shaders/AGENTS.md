@@ -10,10 +10,11 @@ Compiles Slang shaders to MSL or SPIR-V with the pinned toolchain (ADR-0045), ex
 - `CachedCompiler`, `ShaderCache` (implemented by `concordia_core::ddc::Ddc`), `cache_key`, `dependencies`
 - `shader_struct!`, `ShaderStruct`, `check_layout`
 - `ShaderLibrary` (`load`, `get`, `on_files_changed` → `ReloadOutcome`)
-- `builtin_dir()` (`shaders/bindless.slang`)
+- `builtin_dir()` (`shaders/bindless.slang`; `shaders/wrap.slang`: `wrap(a, n)` for `int`, `int2`, `int3`, the Euclidean remainder in [0, n), M8 8.12b)
 - `conformance::SlangShaders::new(Target)` (feature `conformance`): the RHI conformance suite's `ShaderProvider`, shared by every backend (M4 4.1v(a))
 
 ## Invariants
+- **Never `%` a signed value that can be negative; call `wrap` (M8 8.12b).** NVIDIA's driver (580) computes `OpSRem` with a negative dividend as if it were unsigned (-512 mod 12 came back 8, not 4), while lavapipe and Metal follow C. `wrap` takes only unsigned remainders. Slang's SPIR-V is correct; the driver isn't, and lavapipe can't catch it: only `concordia-render`'s `signed_wrap_is_euclidean_on_the_gpu` on NVIDIA does.
 - Every SPIR-V compile defines `CONCORDIA_SPIRV` (`SPIRV_DEFINE`); `bindless.slang` then declares the buffer table as a storage buffer of addresses at set 0 binding 0 (ADR-0088). MSL output is unchanged (`tests/bindless_spirv.rs`).
 - Shader ABI: `import bindless;`, no other globals, and push constants as the entry point's single `uniform push` parameter. On Metal: slots 0/1/2 are the tables and 3 is push (tested).
 - Cache keys cover the compiler version, target, stage, entry, defines and every dependency's contents; entries are written atomically in the DDC layout.

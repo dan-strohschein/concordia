@@ -54,6 +54,8 @@ mod view;
 mod view_mode;
 mod visibility;
 pub mod vsm;
+#[cfg(test)]
+mod wrap_check;
 
 pub use assets::{AssetSource, MemoryAssets, resolve};
 pub use budget::{effective_closure_budget, platform_closure_budget};
