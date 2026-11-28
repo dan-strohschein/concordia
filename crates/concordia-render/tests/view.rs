@@ -213,9 +213,10 @@ fn viewport_present_needs_an_attached_surface() {
 
 #[test]
 fn viewport_present_draws_into_the_attached_layer() {
+    // Made first so it drops last: the engine or renderer still presents to it until it drops.
+    let layer = common::test_surface(64, 48);
     let Some(mut h) = Harness::gpu() else { return };
     h.two_cubes();
-    let layer = common::test_surface();
     let target = layer.target;
     // SAFETY: the layer outlives the engine (dropped at the end of the test, after `h`).
     unsafe { concordia_render::attach_surface(&mut h.engine, target) }.unwrap();
@@ -234,9 +235,10 @@ fn viewport_present_draws_into_the_attached_layer() {
 
 #[test]
 fn viewport_stats_record_each_presented_frame_with_its_input_tag() {
+    // Made first so it drops last: the engine or renderer still presents to it until it drops.
+    let layer = common::test_surface(64, 48);
     let Some(mut h) = Harness::gpu() else { return };
     h.two_cubes();
-    let layer = common::test_surface();
     let target = layer.target;
     // SAFETY: the layer outlives the engine (dropped after `h`).
     unsafe { concordia_render::attach_surface(&mut h.engine, target) }.unwrap();
@@ -282,9 +284,10 @@ fn viewport_stats_record_each_presented_frame_with_its_input_tag() {
 
 #[test]
 fn queued_viewport_frames_coalesce_to_the_newest_view() {
+    // Made first so it drops last: the engine or renderer still presents to it until it drops.
+    let layer = common::test_surface(64, 48);
     let Some(mut h) = Harness::gpu() else { return };
     h.two_cubes();
-    let layer = common::test_surface();
     let target = layer.target;
     // SAFETY: the layer outlives the engine (dropped after `h`).
     unsafe { concordia_render::attach_surface(&mut h.engine, target) }.unwrap();
@@ -294,6 +297,7 @@ fn queued_viewport_frames_coalesce_to_the_newest_view() {
     );
     std::thread::sleep(std::time::Duration::from_millis(500));
     h.ok("viewport.stats", json!({"clear": true}));
+    layer.fit(2048, 2048);
     for seq in 1..=20u64 {
         h.ok(
             "viewport.present",
@@ -369,9 +373,10 @@ fn viewport_navigate_moves_the_engine_side_editor_camera() {
 
 #[test]
 fn a_playing_viewport_redraws_on_each_simulation_tick_without_being_asked() {
+    // Made first so it drops last: the engine or renderer still presents to it until it drops.
+    let layer = common::test_surface(64, 48);
     let Some(mut h) = Harness::gpu() else { return };
     h.two_cubes();
-    let layer = common::test_surface();
     let target = layer.target;
     // SAFETY: the layer outlives the engine (dropped after `h`).
     unsafe { concordia_render::attach_surface(&mut h.engine, target) }.unwrap();
@@ -545,9 +550,10 @@ fn viewport_gizmo_rotates_and_scales_as_one_undo_step_each() {
 
 #[test]
 fn camera_moves_through_the_viewport_control_skip_the_engine_thread() {
+    // Made first so it drops last: the engine or renderer still presents to it until it drops.
+    let layer = common::test_surface(64, 48);
     let Some(mut h) = Harness::gpu() else { return };
     h.two_cubes();
-    let layer = common::test_surface();
     let target = layer.target;
     // SAFETY: the layer outlives the engine (dropped after `h`).
     unsafe { concordia_render::attach_surface(&mut h.engine, target) }.unwrap();
@@ -583,9 +589,10 @@ fn camera_moves_through_the_viewport_control_skip_the_engine_thread() {
 
 #[test]
 fn an_idle_viewport_renders_nothing() {
+    // Made first so it drops last: the engine or renderer still presents to it until it drops.
+    let layer = common::test_surface(64, 48);
     let Some(mut h) = Harness::gpu() else { return };
     h.two_cubes();
-    let layer = common::test_surface();
     let target = layer.target;
     // SAFETY: the layer outlives the engine (dropped after `h`).
     unsafe { concordia_render::attach_surface(&mut h.engine, target) }.unwrap();
@@ -823,10 +830,11 @@ fn viewport_present_takes_a_view_or_a_scene_camera() {
 
 #[test]
 fn viewport_present_from_a_scene_camera_redraws_after_each_tick() {
+    // Made first so it drops last: the engine or renderer still presents to it until it drops.
+    let layer = common::test_surface(64, 48);
     let Some(mut h) = Harness::gpu() else { return };
     h.two_cubes();
     scene_camera(&mut h, 0);
-    let layer = common::test_surface();
     let target = layer.target;
     // SAFETY: the layer outlives the engine (dropped after `h`).
     unsafe { concordia_render::attach_surface(&mut h.engine, target) }.unwrap();
@@ -862,9 +870,10 @@ fn viewport_present_from_a_scene_camera_redraws_after_each_tick() {
 /// drawn into it, `viewport.present` says no viewport is attached, and detaching again is fine.
 #[test]
 fn a_detached_viewport_surface_is_released_and_no_longer_drawn() {
+    // Made first so it drops last: the engine or renderer still presents to it until it drops.
+    let layer = common::test_surface(64, 48);
     let Some(mut h) = Harness::gpu() else { return };
     h.two_cubes();
-    let layer = common::test_surface();
     // SAFETY: the native object outlives the surface: it is detached before `layer` drops.
     unsafe { concordia_render::attach_surface(&mut h.engine, layer.target) }.unwrap();
     h.ok(

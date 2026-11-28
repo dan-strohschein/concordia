@@ -1,4 +1,7 @@
-//! The host probe reads the GPU core count, memory and OS from the OS's tools (M4 phase 4.1a).
+//! The host probe reads the GPU core count, memory and OS from the OS's tools (M4 phase 4.1a); off
+//! macOS it reports the GPU and OS only (M8 8.12a).
+
+mod common;
 
 use concordia_perf::HostProbe;
 use concordia_perf::machine::{SystemProbe, parse_gpu_cores, parse_memory_gb};
@@ -25,13 +28,16 @@ fn memory_is_whole_gigabytes() {
 
 #[test]
 fn this_host_is_described_from_its_caps_and_tools() {
-    let Ok(caps) = concordia_rhi_metal::probe() else {
-        assert!(!concordia_testkit::gpu_required(), "no Metal device");
+    let Some(caps) = common::selected_caps() else {
         return;
     };
     let host = SystemProbe.host(&caps);
     assert_eq!(host.device_name, caps.device_name);
     assert_eq!(host.families, caps.feature_sets);
+    if !cfg!(target_os = "macos") {
+        assert_eq!(host.os, std::env::consts::OS);
+        return;
+    }
     assert_eq!(host.os, "macOS");
     assert!(
         host.os_version

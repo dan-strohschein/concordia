@@ -37,10 +37,7 @@ fn target(layer: &CAMetalLayer) -> SurfaceTarget {
 
 fn test_surface() -> concordia_rhi::conformance::TestSurface {
     let layer = layer();
-    concordia_rhi::conformance::TestSurface {
-        target: target(&layer),
-        keep: Box::new(layer),
-    }
+    concordia_rhi::conformance::TestSurface::new(target(&layer), Box::new(layer))
 }
 
 concordia_rhi::surface_conformance_tests!(device, test_surface);

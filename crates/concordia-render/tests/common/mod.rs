@@ -68,24 +68,20 @@ fn device_masked(mask: &concordia_rhi::CapsMask) -> Option<Arc<dyn concordia_rhi
     }
 }
 
-/// A surface target for [`backend`]: a standalone `CAMetalLayer` on Metal, a headless surface on
-/// Vulkan. Keep it alive while the surface exists.
-pub fn test_surface() -> concordia_rhi::conformance::TestSurface {
+/// A `width`×`height` surface target for [`backend`]: a standalone `CAMetalLayer` on Metal; on
+/// Vulkan an X11 window where a display exists, else a headless surface. Keep it alive while the
+/// surface exists, and `fit` it before presenting at another size.
+pub fn test_surface(width: u32, height: u32) -> concordia_rhi::conformance::TestSurface {
     match backend() {
         #[cfg(target_os = "macos")]
         Backend::Metal => {
             let layer = objc2_quartz_core::CAMetalLayer::new();
-            concordia_rhi::conformance::TestSurface {
-                target: concordia_rhi::SurfaceTarget::MetalLayer(
-                    std::ptr::NonNull::from(&*layer).cast(),
-                ),
-                keep: Box::new(layer),
-            }
+            concordia_rhi::conformance::TestSurface::new(
+                concordia_rhi::SurfaceTarget::MetalLayer(std::ptr::NonNull::from(&*layer).cast()),
+                Box::new(layer),
+            )
         }
-        _ => concordia_rhi::conformance::TestSurface {
-            target: concordia_rhi::SurfaceTarget::Headless,
-            keep: Box::new(()),
-        },
+        _ => concordia_testkit::surface::vulkan_test_surface(width, height),
     }
 }
 

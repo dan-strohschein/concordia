@@ -1,9 +1,11 @@
-//! The runner measures a real scene through the Engine API (M4 phase 4.1a). Needs a GPU (required
-//! with CONCORDIA_REQUIRE_GPU=1).
+//! The runner measures a real scene through the Engine API (M4 phase 4.1a) on the selected backend
+//! (M8 8.12a). Needs a GPU (required with CONCORDIA_REQUIRE_GPU=1 or CONCORDIA_REQUIRE_VULKAN=1).
+
+mod common;
 
 use std::path::Path;
 
-use concordia_perf::machine::SystemProbe;
+use common::Here;
 use concordia_perf::report::Status;
 use concordia_perf::{HostInfo, HostProbe, RunOptions, Verdict, run};
 use concordia_rhi::RhiCaps;
@@ -45,12 +47,12 @@ fn perf_folder(dir: &Path, host: &HostInfo) -> std::path::PathBuf {
     scene
 }
 
-/// Another machine: same GPU name, fewer cores.
+/// Another machine: same GPU name, more cores.
 struct Elsewhere;
 
 impl HostProbe for Elsewhere {
     fn host(&self, caps: &RhiCaps) -> HostInfo {
-        let mut host = SystemProbe.host(caps);
+        let mut host = Here.host(caps);
         host.gpu_cores = Some(host.gpu_cores.unwrap_or(1) + 1);
         host
     }
@@ -58,17 +60,16 @@ impl HostProbe for Elsewhere {
 
 #[test]
 fn runner_measures_each_pass_and_judges_on_the_reference() {
-    let Ok(caps) = concordia_rhi_metal::probe() else {
-        assert!(!concordia_testkit::gpu_required(), "no Metal device");
+    let Some(caps) = common::selected_caps() else {
         return;
     };
     let dir = tempfile::tempdir().unwrap();
-    let scene = perf_folder(dir.path(), &SystemProbe.host(&caps));
+    let scene = perf_folder(dir.path(), &Here.host(&caps));
     let options = RunOptions {
         warmup_frames: None,
         frames: Some(6),
     };
-    let here = run(&scene, &options, &SystemProbe).expect("a run");
+    let here = run(&scene, &options, &Here).expect("a run");
     assert_eq!(here.report.scene, "smoke");
     assert_eq!(here.report.frames, 6);
     let names: Vec<&str> = here.report.passes.keys().map(String::as_str).collect();
@@ -103,12 +104,11 @@ fn runner_measures_each_pass_and_judges_on_the_reference() {
 /// plan Q13).
 #[test]
 fn runner_measures_with_the_scenes_temporal_setting() {
-    let Ok(caps) = concordia_rhi_metal::probe() else {
-        assert!(!concordia_testkit::gpu_required(), "no Metal device");
+    let Some(caps) = common::selected_caps() else {
         return;
     };
     let dir = tempfile::tempdir().unwrap();
-    let scene = perf_folder(dir.path(), &SystemProbe.host(&caps));
+    let scene = perf_folder(dir.path(), &Here.host(&caps));
     let text = std::fs::read_to_string(&scene).unwrap();
     let text = text.replace(
         "fov_y: 0.9,",
@@ -119,7 +119,7 @@ fn runner_measures_with_the_scenes_temporal_setting() {
         warmup_frames: None,
         frames: Some(4),
     };
-    let run = run(&scene, &options, &SystemProbe).expect("a run");
+    let run = run(&scene, &options, &Here).expect("a run");
     let names: Vec<&str> = run.report.passes.keys().map(String::as_str).collect();
     for pass in ["temporal.resolve", "temporal.keep_depth", "tonemap"] {
         assert!(names.contains(&pass), "{pass} in {names:?}");
@@ -130,12 +130,11 @@ fn runner_measures_with_the_scenes_temporal_setting() {
 /// passes are timed (M4 4.7).
 #[test]
 fn runner_measures_with_the_scenes_shadow_technique() {
-    let Ok(caps) = concordia_rhi_metal::probe() else {
-        assert!(!concordia_testkit::gpu_required(), "no Metal device");
+    let Some(caps) = common::selected_caps() else {
         return;
     };
     let dir = tempfile::tempdir().unwrap();
-    let scene = perf_folder(dir.path(), &SystemProbe.host(&caps));
+    let scene = perf_folder(dir.path(), &Here.host(&caps));
     let text = std::fs::read_to_string(&scene).unwrap();
     std::fs::write(
         &scene,
@@ -146,7 +145,7 @@ fn runner_measures_with_the_scenes_shadow_technique() {
         warmup_frames: None,
         frames: Some(4),
     };
-    let run = run(&scene, &options, &SystemProbe).expect("a run");
+    let run = run(&scene, &options, &Here).expect("a run");
     let names: Vec<&str> = run.report.passes.keys().map(String::as_str).collect();
     let vsm = concordia_render::vsm::supported(&caps).is_ok();
     for pass in ["forward.prepass", "vsm.mark", "vsm.allocate", "vsm.render"] {
@@ -174,8 +173,7 @@ fn copy_project(from: &Path, to: &Path) {
 /// before the scene opens (M4 4.4c), so a perf scene can use generated content kept out of git.
 #[test]
 fn runner_restores_generated_assets_before_opening() {
-    let Ok(caps) = concordia_rhi_metal::probe() else {
-        assert!(!concordia_testkit::gpu_required(), "no Metal device");
+    let Some(caps) = common::selected_caps() else {
         return;
     };
     let dir = tempfile::tempdir().unwrap();
@@ -201,7 +199,7 @@ fn runner_restores_generated_assets_before_opening() {
     let bytes = std::fs::read(project.join(rock)).unwrap();
     std::fs::remove_file(project.join(rock)).unwrap();
     let perf = dir.path().join("perf");
-    let scene = perf_folder(&perf, &SystemProbe.host(&caps));
+    let scene = perf_folder(&perf, &Here.host(&caps));
     let text = std::fs::read_to_string(&scene).unwrap();
     let original = examples.join("m1-physics-stack").canonicalize().unwrap();
     let text = text.replace(
@@ -213,7 +211,7 @@ fn runner_restores_generated_assets_before_opening() {
         warmup_frames: Some(0),
         frames: Some(1),
     };
-    run(&scene, &options, &SystemProbe).expect("a run");
+    run(&scene, &options, &Here).expect("a run");
     let restored = std::fs::read(project.join(rock)).ok();
     assert!(
         restored == Some(bytes),

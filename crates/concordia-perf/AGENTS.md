@@ -11,6 +11,7 @@ Perf testing on reference hardware (ADR-0089): per-scene budgets as text, the re
 - `PerfReport` / `Summary` / `report::Status` (`record(&Verdict)`), `check`, `judge`, `Verdict`, `Violation`, `Stat`.
 
 ## Invariants
+- The runner describes the GPU the project renders on, through `concordia-rhi-select` (`Project::render_backend`: `CONCORDIA_BACKEND`, then `[render] backend`); it never names a backend crate (M8 8.12a).
 - Only the reference machine can `Pass`. Off it the verdict is `NotReference` (with the would-be violations), even with no budget file.
 - A budget bound is a positive, finite number of ms, and each limit sets at least one bound; a budgeted pass that never ran is a violation.
 - Summaries: median (mean of the middle two for even counts) and nearest-rank p95; any non-finite sample makes the series invalid.
@@ -20,7 +21,7 @@ Perf testing on reference hardware (ADR-0089): per-scene budgets as text, the re
 - The perf folder layout is fixed: `reference.ron`, `scenes/<name>.perf.ron`, `budgets/<name>.budget.ron`.
 
 ## How to test
-`cargo nextest run -p concordia-perf`. `tests/runner.rs` and `tests/host.rs` measure the M1 gate scene and read this host; they skip without a GPU unless `CONCORDIA_REQUIRE_GPU=1`. The real measurements: `just perf` (release; reports in `target/perf/`).
+`cargo nextest run -p concordia-perf`. `tests/runner.rs` and `tests/host.rs` measure the M1 gate scene and read this host on the selected backend (`CONCORDIA_BACKEND`, else the platform's; M8 8.12a); they skip without a device unless that backend is required (`CONCORDIA_REQUIRE_GPU=1` for Metal, `CONCORDIA_REQUIRE_VULKAN=1` for Vulkan). The runner tests use `common::Here`, which fills in the host fields only macOS reports, so this host can be their reference anywhere. The real measurements: `just perf` (release; reports in `target/perf/`).
 
 ## Common tasks
 - **Add a perf scene:** write `tests/perf/scenes/<name>.perf.ron` (canonical; `concordia_scene::write_document` of a `PerfScene`), run `just perf` on the reference Mac, then propose `tests/perf/budgets/<name>.budget.ron` for the author to approve.

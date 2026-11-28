@@ -10,6 +10,7 @@ mod bindless;
 mod convert;
 mod device;
 mod encode;
+mod exit;
 mod instance;
 mod pipeline;
 pub mod record;

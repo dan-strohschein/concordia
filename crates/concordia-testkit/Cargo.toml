@@ -10,7 +10,7 @@ publish.workspace = true
 
 [features]
 # `golden::RhiGoldens`, the RHI conformance suite's golden check.
-rhi = ["concordia-rhi/conformance"]
+rhi = ["concordia-rhi/conformance", "dep:x11rb"]
 
 [dependencies]
 concordia-rhi.workspace = true
@@ -20,6 +20,10 @@ thiserror.workspace = true
 concordia-reflect.workspace = true
 concordia-scene.workspace = true
 serde.workspace = true
+
+# X11 test windows (`surface`): already in the tree through winit; libxcb is opened at run time.
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+x11rb = { version = "0.13.2", default-features = false, features = ["allow-unsafe-code", "dl-libxcb"], optional = true }
 
 [dev-dependencies]
 insta.workspace = true

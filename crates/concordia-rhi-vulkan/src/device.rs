@@ -146,7 +146,8 @@ pub struct Inner {
     /// Fail calls once the validation log has errors (`Options::strict`).
     strict: bool,
     state: Mutex<State>,
-    instance: Instance,
+    /// Destroyed last by `Drop`, inside the exit gate (leaked once the process is ending).
+    instance: std::mem::ManuallyDrop<Instance>,
 }
 
 impl std::fmt::Debug for VulkanDevice {
@@ -174,6 +175,8 @@ impl VulkanDevice {
     /// Opens the best Vulkan 1.3 device with `options`.
     pub fn new(options: &Options) -> Result<Self, RhiError> {
         let inner = Arc::new(Inner::new(options)?);
+        let tracked: std::sync::Weak<Inner> = Arc::downgrade(&inner);
+        crate::exit::register(tracked);
         let stop = Arc::new(AtomicBool::new(false));
         let (shared, stopping) = (inner.clone(), stop.clone());
         let thread = std::thread::Builder::new()
@@ -280,7 +283,7 @@ impl Inner {
                 empty_slot: None,
                 lost: false,
             }),
-            instance,
+            instance: std::mem::ManuallyDrop::new(instance),
         };
         made.init(chosen.family, chosen.record.features.sampler_anisotropy)?;
         Ok(made)
@@ -584,15 +587,23 @@ impl Inner {
     }
 
     fn lock(&self) -> Result<MutexGuard<'_, State>, RhiError> {
-        self.state
-            .lock()
-            .map_err(|_| RhiError::DeviceLost("the device's state was poisoned by a panic".into()))
+        let state = self.state.lock().map_err(|_| {
+            RhiError::DeviceLost("the device's state was poisoned by a panic".into())
+        })?;
+        // Checked after the lock: the exit hook made the device idle while holding it.
+        if crate::exit::gate().is_shut() {
+            return Err(ending());
+        }
+        Ok(state)
     }
 
     /// Frees what finished submissions held and reports their timing.
     fn retire(&self) {
         let mut reports = Reports::default();
         if let Ok(mut state) = self.state.lock() {
+            if crate::exit::gate().is_shut() {
+                return;
+            }
             // SAFETY: the progress semaphore is live.
             match unsafe { self.device.get_semaphore_counter_value(self.progress) } {
                 Ok(done) => self.retire_to(&mut state, done, &mut reports),
@@ -982,6 +993,9 @@ impl Inner {
         value: u64,
         timeout: Duration,
     ) -> Result<bool, RhiError> {
+        if crate::exit::gate().is_shut() {
+            return Err(ending());
+        }
         let semaphores = [semaphore];
         let values = [value];
         let info = vk::SemaphoreWaitInfo::default()
@@ -1719,8 +1733,35 @@ fn byte_range(available: usize, offset: u64, len: u64) -> Result<std::ops::Range
     }
 }
 
+impl crate::exit::Quiesce for Inner {
+    fn quiesce(&self) {
+        let _state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // SAFETY: the state lock is held, so no other thread uses the queue; waiting for idle
+        // needs nothing else.
+        let _ = unsafe { self.device.device_wait_idle() };
+    }
+}
+
+/// The error for a call made after the process began to end.
+fn ending() -> RhiError {
+    RhiError::DeviceLost("the process is ending".into())
+}
+
 impl Drop for Inner {
     fn drop(&mut self) {
+        // Once the process is ending the driver may already be torn down: leak instead.
+        let Some(_ending_waits) = crate::exit::gate().begin_drop() else {
+            let state = self
+                .state
+                .get_mut()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            // The allocator would free memory and `instance` (never dropped) would destroy itself.
+            std::mem::forget(state.allocator.take());
+            return;
+        };
         // SAFETY: waiting for the device to go idle before destroying anything it may use.
         unsafe {
             let _ = self.device.device_wait_idle();
@@ -1800,6 +1841,9 @@ impl Drop for Inner {
                 self.device.destroy_semaphore(self.progress, None);
             }
             self.device.destroy_device(None);
+            // SAFETY: the one device made from the instance is destroyed, and nothing uses the
+            // instance again (this is `Drop`, and the exit gate is held until it returns).
+            std::mem::ManuallyDrop::drop(&mut self.instance);
         }
     }
 }
