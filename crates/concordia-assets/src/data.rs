@@ -225,6 +225,9 @@ pub struct PieceRenderer {
     pub pieces: u32,
     /// The pieces drawn, ascending.
     pub shown: Vec<u32>,
+    /// The breakable whose single palette this part joins (8.5c); none: a palette of its own.
+    #[serde(default)]
+    pub group: Option<concordia_core::id::EntityId>,
 }
 
 /// How a mesh moves, a hint for virtual shadow maps' cache (M4 4.7b). A wrong hint never

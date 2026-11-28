@@ -1,6 +1,6 @@
 //! How fragments are drawn (M8 8.5b): a breakable's `MeshRenderer` gives way to a
 //! `PieceRenderer` of the recipe's baked meshes, and every part split off draws its own pieces of
-//! the same meshes.
+//! the same meshes, joining the breakable's one palette (8.5c).
 
 mod common;
 
@@ -58,6 +58,7 @@ fn a_breakable_draws_all_its_pieces_with_its_own_material() {
             ],
             pieces: 4,
             shown: vec![0, 1, 2, 3],
+            group: Some(root()),
         }
     );
 }
@@ -79,6 +80,7 @@ fn each_part_draws_only_its_own_pieces() {
         let r = world.get::<PieceRenderer>(id).cloned().unwrap();
         assert_eq!(r.shown, pieces, "{id}");
         assert_eq!(r.pieces, 4);
+        assert_eq!(r.group, Some(root()), "{id}: one palette for the breakable");
         assert_eq!(
             r.meshes[0].mesh,
             whole.surface.clone().unwrap(),

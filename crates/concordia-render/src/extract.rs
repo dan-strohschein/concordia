@@ -65,15 +65,6 @@ pub struct SkinView {
     pub skeleton: Option<Arc<Skeleton>>,
 }
 
-/// An entity's rigid pieces (`PieceRenderer`, M8 8.5b): a draw per mesh, skinned by `skin`.
-#[derive(Debug, Clone, PartialEq)]
-pub struct PieceItems {
-    /// One per mesh, each deformed by the entity's own palette.
-    pub draws: Vec<DrawItem>,
-    /// The palette: identity for the pieces shown, zero (collapsed) for the rest.
-    pub skin: SkinView,
-}
-
 /// A light.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LightView {
@@ -150,7 +141,7 @@ pub struct RenderWorld {
     pub poses: Vec<PoseView>,
     /// Posed characters as drawn (palettes), in entity-id order.
     pub skins: Vec<SkinView>,
-    /// Rigid pieces' palettes (`PieceRenderer`), in entity-id order.
+    /// Rigid pieces' palettes (`PieceRenderer`), one per group, in group order.
     pub pieces: Vec<SkinView>,
 }
 
@@ -173,13 +164,11 @@ impl RenderWorld {
     /// [`RenderWorld::assemble`] from owned items, without copying them.
     pub fn assemble_owned(items: impl IntoIterator<Item = EntityItems>) -> Self {
         let mut out = Self::default();
+        let mut parts = Vec::new();
         for item in items {
             out.poses.extend(item.pose);
             out.draws.extend(item.draw);
-            if let Some(pieces) = item.pieces {
-                out.draws.extend(pieces.draws);
-                out.pieces.push(pieces.skin);
-            }
+            parts.extend(item.pieces);
             out.lights.extend(item.light);
             out.punctual.extend(item.punctual);
             if out.environment.is_none() {
@@ -187,6 +176,12 @@ impl RenderWorld {
             }
             out.cameras.extend(item.camera);
         }
+        let (draws, pieces) = crate::pieces::join(parts);
+        if !draws.is_empty() {
+            out.draws.extend(draws);
+            out.draws.sort_by_key(|d| d.entity);
+        }
+        out.pieces = pieces;
         out.drop_missing_poses();
         out
     }
@@ -226,7 +221,7 @@ pub struct EntityItems {
     /// Its pose, when it is a posed character.
     pub pose: Option<PoseView>,
     /// Its rigid pieces, when it has a `PieceRenderer` showing any.
-    pub pieces: Option<PieceItems>,
+    pub pieces: Option<crate::PieceItems>,
     /// Its `Parent`, if any.
     pub parent: Option<EntityId>,
 }
@@ -333,59 +328,20 @@ fn pose_owner(world: &World, entity: EntityId) -> Option<EntityId> {
     None
 }
 
-/// The most pieces one palette holds (joint indices are 16-bit).
-const MAX_PIECES: u32 = 1 << 16;
-
-/// `r`'s draws and palette, or `None` when it shows nothing or holds too many pieces.
-fn piece_items(
-    world: &World,
-    entity: EntityId,
-    matrix: Mat4,
-    r: &PieceRenderer,
-) -> Option<PieceItems> {
-    if r.pieces > MAX_PIECES {
-        tracing::debug!(target: "concordia::render", %entity, pieces = r.pieces, "too many pieces to draw");
-        return None;
-    }
-    let palette = piece_palette(r.pieces, &r.shown);
-    if r.meshes.is_empty() || !palette.contains(&Mat4::IDENTITY) {
-        return None;
-    }
-    let draws = r
-        .meshes
-        .iter()
-        .map(|m| DrawItem {
-            entity,
-            world: matrix,
-            mesh: m.mesh.clone(),
-            material: m.material.clone(),
-            cast_shadows: m.cast_shadows,
-            mobility: m.mobility,
-            skin: Some(entity),
-            representation: None,
-            instanced: false,
-            sim_lod: sim_lod_of(world, entity),
-        })
-        .collect();
-    let skin = SkinView {
+/// The draw of one of `entity`'s piece meshes, deformed by its pieces' palette.
+fn piece_draw(world: &World, entity: EntityId, matrix: Mat4, m: &MeshRenderer) -> DrawItem {
+    DrawItem {
         entity,
         world: matrix,
-        palette,
-        joints: Vec::new(),
-        skeleton: None,
-    };
-    Some(PieceItems { draws, skin })
-}
-
-/// One matrix per piece: identity when shown, zero otherwise (indices past `count` are ignored).
-fn piece_palette(count: u32, shown: &[u32]) -> Vec<Mat4> {
-    let mut palette = vec![Mat4::ZERO; count as usize];
-    for &p in shown {
-        if let Some(m) = palette.get_mut(p as usize) {
-            *m = Mat4::IDENTITY;
-        }
+        mesh: m.mesh.clone(),
+        material: m.material.clone(),
+        cast_shadows: m.cast_shadows,
+        mobility: m.mobility,
+        skin: Some(entity),
+        representation: None,
+        instanced: false,
+        sim_lod: sim_lod_of(world, entity),
     }
-    palette
 }
 
 impl EntityItems {
@@ -453,9 +409,9 @@ impl EntityItems {
                 camera: camera.clone(),
             }),
             pose: pose_view(world, entity, matrix),
-            pieces: world
-                .get::<PieceRenderer>(entity)
-                .and_then(|r| piece_items(world, entity, matrix, r)),
+            pieces: world.get::<PieceRenderer>(entity).and_then(|r| {
+                crate::PieceItems::of(entity, matrix, r, |m| piece_draw(world, entity, matrix, m))
+            }),
             parent: world.get::<Parent>(entity).map(|p| p.0),
         }
     }

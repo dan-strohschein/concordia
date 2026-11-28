@@ -61,12 +61,26 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "default": {
+    "group": null,
     "meshes": [],
     "pieces": 0,
     "shown": []
   },
   "description": "Draws rigid pieces of shared meshes (a broken breakable's parts, M8 8.5b): each vertex's\nfirst joint is its piece, and only the pieces in `shown` appear.",
   "properties": {
+    "group": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "Stable entity id (UUID string).",
+          "format": "uuid",
+          "type": "string"
+        }
+      ],
+      "description": "The breakable whose single palette this part joins (8.5c); none: a palette of its own."
+    },
     "meshes": {
       "description": "The meshes, each with its material (a breakable's surface and interior).",
       "items": {

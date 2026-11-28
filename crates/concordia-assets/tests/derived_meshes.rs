@@ -46,6 +46,7 @@ fn piece_renderer_roundtrips_and_is_registered() {
         }],
         pieces: 4,
         shown: vec![1, 3],
+        group: Some("0193a1c2-7e40-7000-8000-0000000000f1".parse().unwrap()),
     };
     let value = serde_json::to_value(&r).unwrap();
     assert_eq!(serde_json::from_value::<PieceRenderer>(value).unwrap(), r);

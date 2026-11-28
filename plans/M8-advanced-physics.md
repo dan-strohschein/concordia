@@ -1,5 +1,5 @@
 # M8: Advanced physics (destruction and GPU garments)
-Status: Planned (ADR-0012) · Depends on: M1 (Jolt, physics module, RHI compute, Slang), M2 (skeletal animation and skinning, mesh import) · Destruction phases 8.1–8.6 may start right after M1; garment phases 8.7–8.10 need M2 · Detail level: **Refined after M4 (2026-11-27; Q1–Q8 approved)** · **Phase 8.0 done** (8.0a–d: hull and compound colliders, contact impacts, mid-play bodies, the soft-body reference) · **Phase 8.5 done** (8.5a debris budget; 8.5b pieces drawn as two instanced draws per breakable, the broken-wall golden, the bench; distance LOD and the bench's numbers deferred) · **Phase 8.4 done** (fields: strain, crumble, anchor, kill, force, impulse, sleep, disable) · **8.3 done** (breaking on Jolt) · **8.2 done** (connection graph, cluster levels) · **Phase 8.1 done** (8.1a–c: Manifold cutter and five patterns; hulls and interior UVs; `.breakable.ron` and `fracture.generate`) · Estimated effort: ~20 weeks (range 16–26), author plus agents
+Status: Planned (ADR-0012) · Depends on: M1 (Jolt, physics module, RHI compute, Slang), M2 (skeletal animation and skinning, mesh import) · Destruction phases 8.1–8.6 may start right after M1; garment phases 8.7–8.10 need M2 · Detail level: **Refined after M4 (2026-11-27; Q1–Q8 approved)** · **Phase 8.0 done** (8.0a–d: hull and compound colliders, contact impacts, mid-play bodies, the soft-body reference) · **Phase 8.5 done** (8.5a debris budget; 8.5b pieces drawn as two instanced draws per breakable, the broken-wall golden, the bench; 8.5c one palette per breakable; distance LOD and the bench's numbers deferred) · **Phase 8.4 done** (fields: strain, crumble, anchor, kill, force, impulse, sleep, disable) · **8.3 done** (breaking on Jolt) · **8.2 done** (connection graph, cluster levels) · **Phase 8.1 done** (8.1a–c: Manifold cutter and five patterns; hulls and interior UVs; `.breakable.ron` and `fracture.generate`) · Estimated effort: ~20 weeks (range 16–26), author plus agents
 
 > Outline plan with phase breakdowns and test lists. Refine when M2 lands: the skinning data layout (8.7, 8.10), the mesh import path for garments, and M3's replay format if caches build on it (8.6).
 
@@ -252,6 +252,25 @@ The plan predates M2. Checked against `main` after M4; the phases below stand, w
   - `breaking_damage_reaches_the_strength_however_it_rounds` failed against the old cast (`20000.000000004` became `20000`), then passed.
   - **The golden came after the code.** Its first run failed only because no golden existed. The first blessed image looked whole: the loose bricks rest in their sockets, so a force field now pushes them out. Then it differed between runs: entity ids came from the clock, so Jolt created bodies in a different order. Deterministic ids fixed that, and it passes repeatedly.
   - **Contract consumers:** editor schemas regenerated (`PieceRenderer`), editor UI 128 tests; render, assets, destruction, fracture, app, API, MCP and Studio (1,011; the glTF goldens first failed only because this worktree lacked `just gltf-assets`); `concordia-tests` filtered to render, golden, Lamplight, showcase and M4 (67). `editor/src-tauri/Cargo.lock` was already missing `concordia-fracture`, `concordia-destruction` and `manifold-sys` on main; it is refreshed here, and `cargo deny` passes for both locks.
+  - **Checks:** fmt, clippy.
+
+**8.5c** (`m8/8.5c-palette`, done): one palette per breakable.
+- **The problem it fixes:** each part uploaded a matrix for every piece of its breakable (zero for the ones it doesn't hold), so palettes grew with parts × pieces: about 1 M matrices a frame at the 512-debris default.
+- **`PieceRenderer.group`** (optional; reflected, `#[serde(default)]`): the breakable whose palette a part joins. Destruction sets it to the breakable's id on its first tick, and every part split off copies it. The id stays a key after the split despawns the breakable. Without a group, a part keeps a palette of its own (as in 8.5b).
+- **Rendering (`concordia-render`, new `pieces` module):** each part is still extracted alone (`PieceItems`: group, world matrix, shown pieces, draws), so the incremental scene cache and its interpolation are untouched. `RenderWorld::assemble` joins the parts of each group:
+  - one palette of exactly the breakable's piece count, in the space of its first part (lowest id): each piece's matrix takes it from there to the part that shows it, and pieces no part shows are zero;
+  - one draw per mesh, as the group's entity, so a breakable is **one instance per mesh**, however many parts.
+- **Effects:** palette rows per frame = pieces, not parts × pieces. A breakable is culled as one (its bounds hold every shown piece), so far-flung debris no longer counts as culled instances. Motion vectors now span a split, since the group's palette keeps its length from frame to frame. A part whose meshes or piece count differ from its group's first part is skipped (logged; destruction never makes one). Shadows are unchanged: skinned casters were already dynamic.
+- **What the tests show:**
+  - with 1, 2 or 7 parts, a breakable has one palette of its 8 pieces, each piece placed with its own part (moved and turned), the unheld piece zero, and two draws;
+  - two breakables sharing meshes keep separate palettes;
+  - with 4 or 32 pieces, one part per piece, half of them far out of view, a grouped breakable is 2 instances and 2 draw calls with nothing culled;
+  - a grouped part draws its pieces where it is (pixels);
+  - destruction gives the whole breakable and every part the breakable's group.
+- **Test log:**
+  - The four new render tests and the two destruction assertions were written first, on a stub field that nothing read. Five failed for the right reasons: no group set, one palette per part, and one instance per part. `a_grouped_part_draws_its_pieces_where_it_is` **passed on the stub** (per-part palettes already drew correctly), so it is a regression guard, not test-first.
+  - The 8.5b tests (ungrouped parts) pass unchanged.
+  - **Contract consumers:** editor schemas regenerated (`PieceRenderer`); render, destruction and assets suites; `concordia-tests` filtered to destruction, golden, render, Lamplight, showcase and M4. **The broken-wall golden passes unchanged.**
   - **Checks:** fmt, clippy.
 
 ### Effort, revised

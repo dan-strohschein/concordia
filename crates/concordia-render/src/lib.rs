@@ -29,6 +29,7 @@ mod motion;
 mod orbit;
 mod overlay;
 pub mod perf;
+mod pieces;
 mod pipelines;
 mod pointer;
 mod programs;
@@ -65,8 +66,8 @@ pub use cull::{CullCode, CullView, Culling};
 pub use cull_stats::CulledMeshlet;
 pub use error::RenderError;
 pub use extract::{
-    CameraView, DrawItem, EntityItems, LightView, PieceItems, PoseView, PunctualKind,
-    PunctualLight, RenderWorld, SkinView,
+    CameraView, DrawItem, EntityItems, LightView, PoseView, PunctualKind, PunctualLight,
+    RenderWorld, SkinView,
 };
 pub use frame::DrawPush;
 pub use hzb::HzbPush;
@@ -82,6 +83,7 @@ pub use overlay::{
     GizmoAxis, GizmoHandle, GizmoMode, GizmoOverlay, GizmoRing, Overlays, gizmo_handles, gizmo_hit,
     gizmo_pick, gizmo_rings, ring_hit,
 };
+pub use pieces::PieceItems;
 pub use pipelines::{include_dirs, shader_dir};
 pub use pointer::{
     ViewportPointerRay, ViewportPointerRayParams, ViewportPointerRayResult, camera_ray,

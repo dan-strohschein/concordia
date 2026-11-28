@@ -197,9 +197,9 @@ fn blend(before: &EntityItems, now: &EntityItems, alpha: f32) -> EntityItems {
         }
     }
     if let (Some(a), Some(b)) = (&before.pieces, &mut out.pieces) {
-        b.skin.world = lerp_matrix(a.skin.world, b.skin.world, alpha);
+        b.world = lerp_matrix(a.world, b.world, alpha);
         for draw in &mut b.draws {
-            draw.world = b.skin.world;
+            draw.world = b.world;
         }
     }
     if let (Some(a), Some(b)) = (&before.camera, &mut out.camera) {

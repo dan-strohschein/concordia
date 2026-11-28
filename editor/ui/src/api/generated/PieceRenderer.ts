@@ -11,6 +11,10 @@ export type Mobility = "Auto" | "Static" | "Movable";
  */
 export interface PieceRenderer {
   /**
+   * The breakable whose single palette this part joins (8.5c); none: a palette of its own.
+   */
+  group?: null | string;
+  /**
    * The meshes, each with its material (a breakable's surface and interior).
    */
   meshes: MeshRenderer[];
