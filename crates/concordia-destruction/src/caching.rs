@@ -9,7 +9,7 @@ use concordia_assets::PieceRenderer;
 use concordia_core::id::EntityId;
 use concordia_physics::{Collider, ContactReports, RigidBody};
 use concordia_scene::builtin::{Transform, Velocity};
-use concordia_terra::{EcsError, World};
+use concordia_terra::{EcsError, SimClock, World};
 
 use crate::cache::{Cache, PartState, Recorder};
 use crate::prepared::Prepared;
@@ -30,6 +30,26 @@ pub(crate) struct Recording {
     pub(crate) recorder: Recorder,
     /// The breakable's parts alive after the last tick recorded.
     pub(crate) alive: BTreeSet<EntityId>,
+    /// The replay recorded alongside, if any.
+    pub(crate) replay: Option<String>,
+    /// The play clock's tick at the first sample.
+    pub(crate) first: Option<u64>,
+    /// A rebuild's recording: the clock tick of its first sample, and how many it takes.
+    pub(crate) armed: Option<(u64, u32)>,
+}
+
+/// A rebuild waiting for its replay's play session (engine state, `destruction.rebuild`).
+#[derive(Debug, Default)]
+pub(crate) struct PendingRebuild(pub(crate) Option<(EntityId, Recording)>);
+
+/// Arms the pending rebuild's recorder in a new play world.
+pub(crate) fn arm(pending: &mut PendingRebuild, world: &mut World) {
+    let Some((entity, recording)) = pending.0.take() else {
+        return;
+    };
+    let mut all = world.resource::<Recordings>().cloned().unwrap_or_default();
+    all.0.insert(entity, recording);
+    world.insert_resource(all);
 }
 
 /// Breakables playing a cache, by their (authored) entity.
@@ -168,7 +188,14 @@ pub(crate) fn record(world: &mut World) {
         return;
     };
     let fragments = fragments(world);
+    let clock = world.resource::<SimClock>().map_or(0, |c| c.tick.0);
     for recording in all.values_mut() {
+        if let Some((from, ticks)) = recording.armed
+            && (clock < from || recording.recorder.ticks() >= ticks)
+        {
+            continue;
+        }
+        recording.first.get_or_insert(clock);
         let gone: Vec<EntityId> = recording
             .alive
             .iter()

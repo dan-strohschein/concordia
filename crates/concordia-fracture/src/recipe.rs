@@ -50,7 +50,22 @@ pub struct CacheEntry {
     pub checkpoint_every: u32,
     /// The replay recorded alongside it, which rebuilds it when the DDC lacks it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub replay: Option<String>,
+    pub replay: Option<CacheReplay>,
+    /// A committed copy (`destruction.export`), read when the DDC lacks it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+}
+
+/// Where in a replay a cache was recorded, so running the replay rebuilds it (ADR-0181).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct CacheReplay {
+    /// The replay file.
+    pub path: String,
+    /// The breakable recorded.
+    pub entity: concordia_core::id::EntityId,
+    /// The play clock's tick at the first sample.
+    pub tick: u64,
 }
 
 /// The BLAKE3 (hex) of `recipe`'s canonical text, caches left out.

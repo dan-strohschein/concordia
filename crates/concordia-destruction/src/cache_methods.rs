@@ -9,14 +9,14 @@ use concordia_assets::PieceRenderer;
 use concordia_command::Actor;
 use concordia_core::ddc::{Ddc, DdcKey};
 use concordia_core::id::EntityId;
-use concordia_fracture::CacheEntry;
+use concordia_fracture::{CacheEntry, CacheReplay};
 use concordia_physics::RigidBody;
 use concordia_reflect::Reflect;
 use concordia_terra::World;
 use serde::{Deserialize, Serialize};
 
 use crate::cache::{Cache, CacheSpec, Recorder};
-use crate::caching::{Playback, Playbacks, Recording, Recordings, stop_simulating};
+use crate::caching::{PendingRebuild, Playback, Playbacks, Recording, Recordings, stop_simulating};
 use crate::{Breakable, Fragment};
 
 /// A `destruction.record` action.
@@ -47,6 +47,8 @@ pub struct CacheRecordParams {
     /// With start: ticks between keyframes, where play can switch to live simulation (default 60).
     #[reflect(range(min = 1.0, max = 100000.0))]
     pub checkpoint_every: Option<u32>,
+    /// With start: the replay being recorded alongside (replay.record), so destruction.rebuild can rebuild the cache from it.
+    pub replay: Option<String>,
     /// Who records (the recipe edit's actor).
     pub actor: Option<Actor>,
 }
@@ -197,6 +199,9 @@ fn start(engine: &mut Engine, p: CacheRecordParams) -> Result<CacheRecordResult,
         recipe: fragment.recipe,
         recorder,
         alive: BTreeSet::from([p.entity]),
+        replay: p.replay,
+        first: None,
+        armed: None,
     };
     all.0.insert(p.entity, recording);
     engine.play_world_mut()?.insert_resource(all);
@@ -221,15 +226,17 @@ fn stop(
         .remove(&entity)
         .ok_or_else(|| invalid(format!("{entity} is not being recorded")).at("/entity"))?;
     world.insert_resource(all);
+    let replay = match (recording.replay.clone(), recording.first) {
+        (Some(path), Some(tick)) => Some(CacheReplay { path, entity, tick }),
+        _ => None,
+    };
     let cache = recording.recorder.finish();
     if cache.ticks == 0 {
         return Err(invalid(
             "nothing was recorded: step at least one tick before stop",
         ));
     }
-    let bytes = cache.encode().map_err(internal)?;
-    let key = DdcKey::of(&[b"concordia-destruction-cache", &bytes]);
-    ddc(engine).put(&key, &bytes).map_err(internal)?;
+    let key = store(engine, &cache)?;
     let mut recipe = concordia_fracture::read_recipe(engine, &recording.recipe)?;
     let entry = CacheEntry {
         key: key.to_string(),
@@ -237,7 +244,8 @@ fn stop(
         ticks: cache.ticks,
         rate_hz: cache.rate_hz,
         checkpoint_every: cache.checkpoint_every,
-        replay: None,
+        replay,
+        file: None,
     };
     recipe.caches.insert(recording.name, entry);
     concordia_fracture::write_recipe(
@@ -268,15 +276,64 @@ fn load_cache(engine: &Engine, path: &str, name: &str) -> Result<Cache, ApiError
         let message = format!("cache {name:?} is stale: {path} changed since it was recorded");
         return Err(invalid(message).at("/name").suggest([record_again()]));
     }
-    let key: DdcKey = entry
-        .key
-        .parse()
-        .map_err(|_| invalid(format!("cache {name:?}: bad key")))?;
-    let Some(bytes) = ddc(engine).get(&key).map_err(internal)? else {
+    let bytes = cache_bytes(engine, entry).ok_or_else(|| {
+        let fix = match entry.replay {
+            Some(_) => {
+                format!("rebuild it from its replay with destruction.rebuild (name: {name})")
+            }
+            None => record_again(),
+        };
         let message = format!("cache {name:?} is missing from .concordia/ddc");
-        return Err(invalid(message).at("/name").suggest([record_again()]));
-    };
+        invalid(message).at("/name").suggest([fix])
+    })?;
     Cache::decode(&bytes).map_err(|e| invalid(e.to_string()).at("/name").suggest([record_again()]))
+}
+
+/// A cache's bytes: from the DDC, else from its exported file when that holds the same key.
+fn cache_bytes(engine: &Engine, entry: &CacheEntry) -> Option<Vec<u8>> {
+    let key: DdcKey = entry.key.parse().ok()?;
+    if let Ok(Some(bytes)) = ddc(engine).get(&key) {
+        return Some(bytes);
+    }
+    let file = engine
+        .project_file(entry.file.as_deref()?, EXPORT_EXTENSION)
+        .ok()?;
+    let bytes = std::fs::read(file).ok()?;
+    (cache_key(&bytes) == key).then_some(bytes)
+}
+
+/// A cache file's extension (`destruction.export`).
+const EXPORT_EXTENSION: &str = ".dcache";
+
+/// The DDC key of a cache's bytes.
+fn cache_key(bytes: &[u8]) -> DdcKey {
+    DdcKey::of(&[b"concordia-destruction-cache", bytes])
+}
+
+/// Stores `cache` in the DDC; returns its key.
+fn store(engine: &Engine, cache: &Cache) -> Result<DdcKey, ApiError> {
+    let bytes = cache.encode().map_err(internal)?;
+    let key = cache_key(&bytes);
+    ddc(engine).put(&key, &bytes).map_err(internal)?;
+    Ok(key)
+}
+
+/// The recipe at `path` and its cache entry `name`.
+fn entry(
+    engine: &Engine,
+    path: &str,
+    name: &str,
+) -> Result<(concordia_fracture::Breakable, CacheEntry), ApiError> {
+    let recipe = concordia_fracture::read_recipe(engine, path)?;
+    let entry = recipe.caches.get(name).cloned().ok_or_else(|| {
+        let known: Vec<&str> = recipe.caches.keys().map(String::as_str).collect();
+        invalid(format!(
+            "{path} has no cache {name:?}; it has: {}",
+            known.join(", ")
+        ))
+        .at("/name")
+    })?;
+    Ok((recipe, entry))
 }
 
 fn ddc(engine: &Engine) -> Ddc {
@@ -304,4 +361,173 @@ fn invalid(message: impl Into<String>) -> ApiError {
 
 fn internal(e: impl std::fmt::Display) -> ApiError {
     ApiError::new(ApiErrorKind::Internal, e.to_string())
+}
+
+/// Rebuild a recipe's cache by running the replay it was recorded with (when .concordia/ddc lacks it); the rebuilt cache must match the recorded one.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct DestructionRebuild;
+
+/// Write a recipe's cache to a project file (.dcache) to commit, read when .concordia/ddc lacks it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct DestructionExport;
+
+/// `destruction.rebuild` params.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct CacheRebuildParams {
+    /// The .breakable.ron recipe.
+    pub recipe: String,
+    /// The cache's name in it.
+    pub name: String,
+    /// Who asks.
+    pub actor: Option<Actor>,
+}
+
+/// `destruction.export` params.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct CacheExportParams {
+    /// The .breakable.ron recipe.
+    pub recipe: String,
+    /// The cache's name in it.
+    pub name: String,
+    /// The project file to write, ending in .dcache.
+    pub path: String,
+    /// Who exports (the recipe edit's actor).
+    pub actor: Option<Actor>,
+}
+
+/// `destruction.rebuild` and `destruction.export` result.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct CacheKeyResult {
+    /// The cache's DDC key.
+    pub key: String,
+    /// Ticks it holds.
+    pub ticks: u32,
+}
+
+impl Method for DestructionRebuild {
+    const NAME: &'static str = "destruction.rebuild";
+    const MUTATES: bool = false;
+    type Params = CacheRebuildParams;
+    type Result = CacheKeyResult;
+
+    fn call(
+        engine: &mut Engine,
+        ctx: &CallCtx,
+        p: CacheRebuildParams,
+    ) -> Result<CacheKeyResult, ApiError> {
+        let (_, entry) = entry(engine, &p.recipe, &p.name)?;
+        let Some(source) = entry.replay.clone() else {
+            let message = format!(
+                "cache {:?} was recorded without a replay, so it can't be rebuilt: record it again",
+                p.name
+            );
+            return Err(invalid(message).at("/name"));
+        };
+        arm_rebuild(engine, &p, &entry, &source)?;
+        let ran = engine.call(
+            ctx.session,
+            "replay.run",
+            serde_json::json!({"path": source.path}),
+        );
+        if let Some(pending) = engine.state_mut::<PendingRebuild>() {
+            pending.0 = None;
+        }
+        ran?;
+        let cache = rebuilt(engine, &entry, &source)?;
+        let bytes = cache.encode().map_err(internal)?;
+        if cache_key(&bytes).to_string() != entry.key {
+            let message = format!(
+                "replaying {} no longer reproduces cache {:?} (the simulation changed)",
+                source.path, p.name
+            );
+            let again = format!("record it again with destruction.record (name: {})", p.name);
+            return Err(invalid(message).at("/name").suggest([again]));
+        }
+        store(engine, &cache)?;
+        Ok(CacheKeyResult {
+            key: entry.key,
+            ticks: cache.ticks,
+        })
+    }
+}
+
+/// Leaves a recorder for the next play session, armed at the cache's first tick.
+fn arm_rebuild(
+    engine: &mut Engine,
+    p: &CacheRebuildParams,
+    entry: &CacheEntry,
+    source: &CacheReplay,
+) -> Result<(), ApiError> {
+    let spec = CacheSpec {
+        checkpoint_every: entry.checkpoint_every,
+        ..CacheSpec::default()
+    };
+    let recording = Recording {
+        name: p.name.clone(),
+        recipe: p.recipe.clone(),
+        recorder: Recorder::new(spec, entry.rate_hz).map_err(internal)?,
+        alive: BTreeSet::from([source.entity]),
+        replay: Some(source.path.clone()),
+        first: None,
+        armed: Some((source.tick, entry.ticks)),
+    };
+    let pending = engine
+        .state_mut::<PendingRebuild>()
+        .ok_or_else(|| internal("destruction.rebuild needs the [destruction] module"))?;
+    pending.0 = Some((source.entity, recording));
+    Ok(())
+}
+
+/// The cache the replay's play session recorded, when it holds every tick.
+fn rebuilt(
+    engine: &mut Engine,
+    entry: &CacheEntry,
+    source: &CacheReplay,
+) -> Result<Cache, ApiError> {
+    let world = engine.play_world_mut()?;
+    let mut all = recordings(world);
+    let cache = all.0.remove(&source.entity).map(|r| r.recorder.finish());
+    world.insert_resource(all);
+    cache.filter(|c| c.ticks == entry.ticks).ok_or_else(|| {
+        invalid(format!(
+            "replaying {} didn't reach the cache's {} ticks",
+            source.path, entry.ticks
+        ))
+    })
+}
+
+impl Method for DestructionExport {
+    const NAME: &'static str = "destruction.export";
+    const MUTATES: bool = true;
+    type Params = CacheExportParams;
+    type Result = CacheKeyResult;
+
+    fn call(
+        engine: &mut Engine,
+        ctx: &CallCtx,
+        p: CacheExportParams,
+    ) -> Result<CacheKeyResult, ApiError> {
+        let file = engine.project_file(&p.path, EXPORT_EXTENSION)?;
+        let (mut recipe, entry) = entry(engine, &p.recipe, &p.name)?;
+        let bytes = cache_bytes(engine, &entry).ok_or_else(|| {
+            invalid(format!("cache {:?} is missing from .concordia/ddc", p.name)).at("/name")
+        })?;
+        let ticks = Cache::decode(&bytes).map_err(internal)?.ticks;
+        let io =
+            |e: std::io::Error| ApiError::new(ApiErrorKind::SceneIo, format!("{}: {e}", p.path));
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir).map_err(io)?;
+        }
+        std::fs::write(&file, &bytes).map_err(io)?;
+        let key = entry.key.clone();
+        let exported = CacheEntry {
+            file: Some(p.path.clone()),
+            ..entry
+        };
+        recipe.caches.insert(p.name, exported);
+        concordia_fracture::write_recipe(engine, ctx, "destruction.export", &p.recipe, &recipe)?;
+        Ok(CacheKeyResult { key, ticks })
+    }
 }

@@ -15,8 +15,9 @@ mod source;
 mod system;
 
 pub use cache_methods::{
-    CachePlayParams, CachePlayResult, CacheRecordAction, CacheRecordParams, CacheRecordResult,
-    DestructionPlay, DestructionRecord,
+    CacheExportParams, CacheKeyResult, CachePlayParams, CachePlayResult, CacheRebuildParams,
+    CacheRecordAction, CacheRecordParams, CacheRecordResult, DestructionExport, DestructionPlay,
+    DestructionRebuild, DestructionRecord,
 };
 pub use components::{Breakable, DebrisAge, Fragment, Played};
 pub use error::DestructionError;

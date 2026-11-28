@@ -1,5 +1,5 @@
 # M8: Advanced physics (destruction and GPU garments)
-Status: Planned (ADR-0012) · Depends on: M1 (Jolt, physics module, RHI compute, Slang), M2 (skeletal animation and skinning, mesh import) · Destruction phases 8.1–8.6 may start right after M1; garment phases 8.7–8.10 need M2 · Detail level: **Refined after M4 (2026-11-27; Q1–Q8 approved)** · **Phase 8.0 done** (8.0a–d: hull and compound colliders, contact impacts, mid-play bodies, the soft-body reference) · **Phase 8.5 done** (8.5a debris budget; 8.5b pieces drawn as two instanced draws per breakable, the broken-wall golden, the bench; 8.5c one palette per breakable; distance LOD and the bench's numbers deferred) · **8.6a done** (destruction caches: record, play, staleness, switching to live; ADR-0181; 8.6b rebuild-from-replay and export to come) · **Phase 8.4 done** (fields: strain, crumble, anchor, kill, force, impulse, sleep, disable) · **8.3 done** (breaking on Jolt) · **8.2 done** (connection graph, cluster levels) · **Phase 8.1 done** (8.1a–c: Manifold cutter and five patterns; hulls and interior UVs; `.breakable.ron` and `fracture.generate`) · Estimated effort: ~20 weeks (range 16–26), author plus agents
+Status: Planned (ADR-0012) · Depends on: M1 (Jolt, physics module, RHI compute, Slang), M2 (skeletal animation and skinning, mesh import) · Destruction phases 8.1–8.6 may start right after M1; garment phases 8.7–8.10 need M2 · Detail level: **Refined after M4 (2026-11-27; Q1–Q8 approved)** · **Phase 8.0 done** (8.0a–d: hull and compound colliders, contact impacts, mid-play bodies, the soft-body reference) · **Phase 8.5 done** (8.5a debris budget; 8.5b pieces drawn as two instanced draws per breakable, the broken-wall golden, the bench; 8.5c one palette per breakable; distance LOD and the bench's numbers deferred) · **Phase 8.6 done** (destruction caches, ADR-0181: 8.6a record, play, staleness, switching to live; 8.6b rebuilding from the replay, exported `.dcache` files) · **Phase 8.4 done** (fields: strain, crumble, anchor, kill, force, impulse, sleep, disable) · **8.3 done** (breaking on Jolt) · **8.2 done** (connection graph, cluster levels) · **Phase 8.1 done** (8.1a–c: Manifold cutter and five patterns; hulls and interior UVs; `.breakable.ron` and `fracture.generate`) · Estimated effort: ~20 weeks (range 16–26), author plus agents
 
 > Outline plan with phase breakdowns and test lists. Refine when M2 lands: the skinning data layout (8.7, 8.10), the mesh import path for garments, and M3's replay format if caches build on it (8.6).
 
@@ -311,6 +311,24 @@ The plan predates M2. Checked against `main` after M4; the phases below stand, w
     - first by my own off-by-one in the test;
     - then by a whole tick of motion, which was the integrator bug.
   - **Contract consumers:** fracture, destruction, app, API, MCP, Studio, replay and scene suites. Both lockfiles; `cargo deny` passes. The editor schemas don't include destruction types (they come from the M1 physics example).
+  - **Checks:** fmt, clippy.
+
+**8.6b** (`m8/8.6b-rebuild`, done; **Phase 8.6 done**): caches back from text.
+- **`CacheEntry.replay`** became `CacheReplay { path, entity, tick }`: the replay recorded alongside (`destruction.record`'s new `replay` param, during `replay.record`), the breakable, and the play clock's tick at the first sample. **`CacheEntry.file`**: an exported copy.
+- **`destruction.rebuild {recipe, name}`:**
+  - leaves a recorder armed at that tick, for that many ticks, as engine state that `[destruction]` hands to the next play world;
+  - runs the replay through `replay.run` (a method calling a method);
+  - keeps the result only if its key equals the entry's.
+  - A cache recorded without a replay is an error saying to record it again. A missing cache that names a replay now suggests `destruction.rebuild`.
+- **`destruction.export {recipe, name, path}`:** the cache's bytes go to a project `.dcache` file, named in the entry. Playback reads it when the DDC lacks the cache, and only when its content key matches.
+- **What the tests show:**
+  - a cache recorded alongside a replay rebuilds identically from it, after the DDC is deleted (same key), and then plays;
+  - rebuilding a cache recorded without a replay is an error;
+  - an exported cache plays without the DDC, and an export path outside the project is refused.
+- **Test log:**
+  - All three tests failed against stub methods: not yet implemented, and no replay in the entry.
+  - The rig's project gained `[replay]`.
+  - **Contract consumers:** destruction and fracture (74); app, API, MCP, Studio and replay (478). `editor/src-tauri/Cargo.lock` refreshed (`serde_json` is now a destruction dependency); `cargo deny` passes.
   - **Checks:** fmt, clippy.
 
 ### Effort, revised

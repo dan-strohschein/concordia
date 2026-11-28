@@ -205,6 +205,7 @@ fn generating_again_keeps_the_recipes_caches() {
         rate_hz: 60,
         checkpoint_every: 60,
         replay: None,
+        file: None,
     };
     recipe.caches.insert("collapse".into(), entry.clone());
     std::fs::write(&path, concordia_scene::write_document(&recipe).unwrap()).unwrap();

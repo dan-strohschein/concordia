@@ -26,7 +26,8 @@ fn entry() -> CacheEntry {
         ticks: 240,
         rate_hz: 60,
         checkpoint_every: 60,
-        replay: Some("tests/replays/collapse.replay.ron".into()),
+        replay: None,
+        file: Some("caches/collapse.dcache".into()),
     }
 }
 

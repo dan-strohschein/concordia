@@ -21,7 +21,7 @@ impl Rig {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(
             dir.path().join("concordia.toml"),
-            "[physics]\n\n[assets]\n\n[gen]\n\n[fracture]\n\n[destruction]\n",
+            "[physics]\n\n[assets]\n\n[gen]\n\n[fracture]\n\n[destruction]\n\n[replay]\n",
         )
         .unwrap();
         let project = Project::load(dir.path()).unwrap();
