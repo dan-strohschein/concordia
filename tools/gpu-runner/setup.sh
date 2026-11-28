@@ -7,6 +7,7 @@
 #
 #   tools/gpu-runner/setup.sh            set up and start
 #   tools/gpu-runner/setup.sh --remove   stop, unregister and delete the account
+#   tools/gpu-runner/setup.sh --tools-script   print the runner's tools step (for testing)
 set -euo pipefail
 
 REPO="dan-strohschein/concordia"
@@ -62,18 +63,34 @@ account() {
   sudo chmod 750 "$RUNNER_HOME"
 }
 
+# The repository's pinned Rust (rust-toolchain.toml), the runner's default: `cargo install` runs
+# outside the repository, where nothing else picks a toolchain.
+pinned_rust() {
+  grep -E '^channel' "$(dirname "${BASH_SOURCE[0]}")/../../rust-toolchain.toml" | cut -d'"' -f2
+}
+
+# The tools step's script (separate so it can be tested in a scratch HOME).
+tools_script() {
+  local pin
+  pin="$(pinned_rust)"
+  [[ -n "$pin" ]] || die "no channel in rust-toolchain.toml"
+  cat <<SCRIPT
+set -euo pipefail
+if [[ ! -x ~/.cargo/bin/rustup ]]; then
+  curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none
+fi
+. ~/.cargo/env
+rustup toolchain install ${pin} --profile minimal
+rustup default ${pin}
+curl -LsSf https://get.nexte.st/latest/linux | tar zxf - -C ~/.cargo/bin
+curl --proto "=https" --tlsv1.2 -sSf https://just.systems/install.sh | bash -s -- --force --to ~/.cargo/bin
+command -v wasm-tools >/dev/null || cargo install --locked wasm-tools
+SCRIPT
+}
+
 tools() {
-  say "Rust, nextest, just and wasm-tools for ${RUNNER_USER} (wasm-tools builds for a few minutes)"
-  as_runner '
-    set -euo pipefail
-    if [[ ! -x ~/.cargo/bin/rustup ]]; then
-      curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none
-    fi
-    . ~/.cargo/env
-    curl -LsSf https://get.nexte.st/latest/linux | tar zxf - -C ~/.cargo/bin
-    curl --proto "=https" --tlsv1.2 -sSf https://just.systems/install.sh | bash -s -- --force --to ~/.cargo/bin
-    command -v wasm-tools >/dev/null || cargo install --locked wasm-tools
-  '
+  say "Rust ${RUNNER_USER:+for ${RUNNER_USER}}: the pinned toolchain, nextest, just and wasm-tools (wasm-tools builds for a few minutes)"
+  as_runner "$(tools_script)"
 }
 
 runner() {
@@ -114,6 +131,8 @@ verify() {
 
 main() {
   if [[ "${1:-}" == --remove ]]; then checks; remove; exit 0; fi
+  # Prints the tools step's script (to test it in a scratch HOME).
+  if [[ "${1:-}" == --tools-script ]]; then tools_script; exit 0; fi
   checks
   packages
   account
