@@ -1166,3 +1166,111 @@ fn tech_artist_knows_the_mobility_hint() {
         assert!(artist.body.contains(needle), "the prompt explains {needle}");
     }
 }
+
+/// The tech artist's M8 tools (8.10b): fracture recipes, destruction caches, garments, body
+/// proxies, and `component_set` to put a `Breakable` or `WornGarment` on an entity.
+const TECH_ARTIST_M8_TOOLS: [&str; 13] = [
+    "cloth_create",
+    "cloth_inspect",
+    "cloth_proxies",
+    "cloth_set_map",
+    "component_set",
+    "destruction_apply_strain",
+    "destruction_crumble",
+    "destruction_export",
+    "destruction_play",
+    "destruction_rebuild",
+    "destruction_record",
+    "fracture_generate",
+    "fracture_inspect",
+];
+
+#[test]
+fn tech_artist_fractures_caches_and_dresses_with_the_m8_tools_and_skills() {
+    let (_dir, roster) = roster();
+    let artist = roster
+        .role("tech-artist")
+        .expect("the tech artist is enabled");
+    for tool in TECH_ARTIST_M8_TOOLS {
+        assert!(
+            artist.mcp_tools.iter().any(|t| t == tool),
+            "{tool}: {:?}",
+            artist.mcp_tools
+        );
+    }
+    for skill in ["concordia-destruction", "concordia-garments"] {
+        assert!(
+            artist.skills.iter().any(|s| s == skill),
+            "{skill}: {:?}",
+            artist.skills
+        );
+    }
+    // The recipes, garments (with their body proxies) and exported caches the methods write.
+    for path in ["breakables/**", "garments/**", "caches/**"] {
+        assert!(
+            artist.write.iter().any(|p| p == path),
+            "{path}: {:?}",
+            artist.write
+        );
+    }
+    for needle in [
+        "mcp__concordia__fracture_generate",
+        "mcp__concordia__cloth_create",
+        ".breakable.ron",
+        ".garment.ron",
+        ".proxies.ron",
+        ".dcache",
+    ] {
+        assert!(artist.body.contains(needle), "the prompt explains {needle}");
+    }
+}
+
+/// The level designer breaks set pieces in its scenes (8.10b): it reads recipes and drives
+/// breakables in play, but cutting recipes, exporting caches and garments are the tech artist's.
+#[test]
+fn level_designer_breaks_set_pieces_with_the_destruction_tools() {
+    let (_dir, roster) = roster();
+    let designer = roster
+        .role("level-designer")
+        .expect("the level designer is enabled");
+    for tool in [
+        "fracture_inspect",
+        "destruction_crumble",
+        "destruction_apply_strain",
+        "destruction_record",
+        "destruction_play",
+    ] {
+        assert!(
+            designer.mcp_tools.iter().any(|t| t == tool),
+            "{tool}: {:?}",
+            designer.mcp_tools
+        );
+        assert!(
+            designer.body.contains(&format!("mcp__concordia__{tool}")),
+            "the prompt shows {tool}"
+        );
+    }
+    for tool in designer.mcp_tools.iter() {
+        assert!(
+            !tool.starts_with("cloth_")
+                && ![
+                    "fracture_generate",
+                    "destruction_rebuild",
+                    "destruction_export"
+                ]
+                .contains(&tool.as_str()),
+            "{tool} is the tech artist's"
+        );
+    }
+    for needle in ["Breakable", "Field", "anchors"] {
+        assert!(
+            designer.body.contains(needle),
+            "the prompt explains {needle}"
+        );
+    }
+    assert!(
+        !designer.write.iter().any(|p| p.starts_with("breakables")),
+        "recipes are the tech artist's: {:?}",
+        designer.write
+    );
+}

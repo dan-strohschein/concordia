@@ -97,9 +97,13 @@ impl EngineModule for ClothModule {
         }
         let library = crate::play::load(engine, world);
         let ddc = engine.project().join(".concordia/ddc");
-        let backend = engine
-            .state_mut::<crate::play::Solvers>()
-            .map_or(Backend::Cpu, |s| s.backend(self.settings.backend, &ddc));
+        // A device is made only for a play world that wears a garment.
+        let backend = match library.is_empty() {
+            true => Backend::Cpu,
+            false => engine
+                .state_mut::<crate::play::Solvers>()
+                .map_or(Backend::Cpu, |s| s.backend(self.settings.backend, &ddc)),
+        };
         crate::play::setup(library, backend)
     }
 }

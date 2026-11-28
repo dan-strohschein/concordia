@@ -109,6 +109,13 @@ pub(crate) struct Library {
     proxies: BTreeMap<String, Arc<BodyProxies>>,
 }
 
+impl Library {
+    /// No garment is worn.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.garments.is_empty()
+    }
+}
+
 /// Loads the garments and proxies the play world's wearers name (failures are logged; those
 /// wearers stay skinned).
 pub(crate) fn load(engine: &mut Engine, world: &mut World) -> Arc<Library> {
