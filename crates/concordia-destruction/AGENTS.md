@@ -39,7 +39,7 @@ Destruction at runtime: a fractured breakable (`concordia-fracture`) is one Jolt
   - below `min_debris_volume` it loses its `Collider`, so it has no body;
   - past `max_debris`, the oldest go first (ties: lower id).
 - Fields and the methods only add damage; bonds break in `break_bonds`, under the budget. `Crumble` and `destruction.crumble` set damage to `breaking_damage(strength)`, the least `f32` that reaches the `f64` strength.
-- Drawing (8.5b): when the recipe has `looks`, a breakable's first tick swaps its `MeshRenderer` for a `PieceRenderer` (`concordia-assets`) of the baked meshes: the surface with the `MeshRenderer`'s material (the default without one), the interior with the recipe's `interior_material` (else the same). Every part split off copies it, showing its own pieces. The renderer never sees `Fragment`, and the simulation never reads `PieceRenderer`.
+- Drawing (8.5b): when the recipe has `looks`, a breakable's first tick swaps its `MeshRenderer` for a `PieceRenderer` (`concordia-assets`) of the baked meshes: the surface with the `MeshRenderer`'s material (the default without one), the interior with the recipe's `interior_material` (else the same). Its `group` is the breakable's id, and every part split off copies it, showing its own pieces, so the renderer joins all parts into one palette and one instance per mesh (8.5c). The renderer never sees `Fragment`, and the simulation never reads `PieceRenderer`.
 - Cluster levels and their damage thresholds aren't used at runtime yet.
 
 ## How to test
@@ -56,7 +56,7 @@ Destruction at runtime: a fractured breakable (`concordia-fracture`) is one Jolt
 - Müller, Chentanez and Kim, "Real Time Dynamic Fracture with Volumetric Approximate Convex Decompositions" (SIGGRAPH 2013); Jolt Physics documentation (compound shapes, contact listeners).
 
 ## Status
-M8 8.3: breakables, strain, the break budget, splits with momentum, anchors, the `[destruction]` module. 8.4a: fields (strain, crumble, anchor, kill), `destruction.crumble` and `destruction.apply_strain`. 8.5a: the debris budget, lifetime and small-debris collision. 8.4b: force, impulse, sleep and disable through `concordia-physics`'s `Impulse`, `Sleep` and `PhysicsDisabled`. 8.5b: fragments drawn as rigid pieces of two shared meshes (2 instanced draws per breakable), the `destruction` bench, `breaking_damage` (crumble reached only bonds whose strength rounded up in `f32`). Distance LOD (coarser breaking far away) waits for cluster levels at runtime.
+M8 8.3: breakables, strain, the break budget, splits with momentum, anchors, the `[destruction]` module. 8.4a: fields (strain, crumble, anchor, kill), `destruction.crumble` and `destruction.apply_strain`. 8.5a: the debris budget, lifetime and small-debris collision. 8.4b: force, impulse, sleep and disable through `concordia-physics`'s `Impulse`, `Sleep` and `PhysicsDisabled`. 8.5b: fragments drawn as rigid pieces of two shared meshes (2 instanced draws per breakable), the `destruction` bench, `breaking_damage` (crumble reached only bonds whose strength rounded up in `f32`). 8.5c: one palette per breakable (`PieceRenderer.group`). Distance LOD (coarser breaking far away) waits for cluster levels at runtime.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

@@ -1,5 +1,5 @@
 //! What fragments draw (M8 8.5b): a `PieceRenderer` of the breakable's baked meshes, showing the
-//! fragment's own pieces. Simulation never reads it.
+//! fragment's own pieces in the breakable's one palette (8.5c). Simulation never reads it.
 
 use concordia_assets::{MeshRenderer, PieceRenderer};
 use concordia_core::id::EntityId;
@@ -7,9 +7,15 @@ use concordia_terra::World;
 
 use crate::PieceLooks;
 
-/// The renderer of a breakable's first fragment: `looks`' meshes with `source`'s material (the
-/// entity's own `MeshRenderer`, else the default), every one of its `count` pieces shown.
-fn whole(looks: &PieceLooks, source: Option<&MeshRenderer>, count: u32) -> PieceRenderer {
+/// The renderer of breakable `id`'s first fragment: `looks`' meshes with `source`'s material (the
+/// entity's own `MeshRenderer`, else the default), every one of its `count` pieces shown, its
+/// parts joining one palette named by `id`.
+fn whole(
+    id: EntityId,
+    looks: &PieceLooks,
+    source: Option<&MeshRenderer>,
+    count: u32,
+) -> PieceRenderer {
     let source = source.cloned().unwrap_or_default();
     let surface = looks.surface.iter().map(|mesh| MeshRenderer {
         mesh: mesh.clone(),
@@ -27,6 +33,7 @@ fn whole(looks: &PieceLooks, source: Option<&MeshRenderer>, count: u32) -> Piece
         meshes: surface.chain(interior).collect(),
         pieces: count,
         shown: (0..count).collect(),
+        group: Some(id),
     }
 }
 
@@ -40,14 +47,14 @@ pub(crate) fn draw_whole(
     let Some(looks) = looks else {
         return Ok(());
     };
-    let pieces = whole(looks, world.get::<MeshRenderer>(id), count);
+    let pieces = whole(id, looks, world.get::<MeshRenderer>(id), count);
     if world.get::<MeshRenderer>(id).is_some() {
         world.remove::<MeshRenderer>(id)?;
     }
     world.insert(id, pieces).map(drop)
 }
 
-/// Gives `child` its parent's renderer (`drawn`), showing only `pieces`.
+/// Gives `child` its parent's renderer (`drawn`, palette group included), showing only `pieces`.
 pub(crate) fn draw_part(
     world: &mut World,
     child: EntityId,

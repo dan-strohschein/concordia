@@ -1,6 +1,8 @@
 //! Rigid pieces (M8 8.5b): a breakable's parts share one surface and one interior mesh whose
 //! vertices sit on their piece's joint; each part (`PieceRenderer`) draws through the skinning
 //! path with its own palette, so every part of one breakable is one instanced draw per mesh.
+//! Parts of one `group` (8.5c) share a single palette, each piece placed by its part, so the
+//! whole breakable is one instance per mesh.
 
 mod common;
 
@@ -61,14 +63,49 @@ fn breakable(s: &mut Scene, n: u32) -> Pieces {
 }
 
 fn fragment(s: &mut Scene, b: &Pieces, at: Vec3, shown: Vec<u32>) -> EntityId {
-    let id = s.entity(at, Quat::IDENTITY, Vec3::ONE);
+    part(s, b, None, (at, Quat::IDENTITY), shown)
+}
+
+/// A part of `group` at `(translation, rotation)`, showing `shown`.
+fn part(
+    s: &mut Scene,
+    b: &Pieces,
+    group: Option<EntityId>,
+    (at, rotation): (Vec3, Quat),
+    shown: Vec<u32>,
+) -> EntityId {
+    let id = s.entity(at, rotation, Vec3::ONE);
     let r = PieceRenderer {
         meshes: b.meshes.clone(),
         pieces: b.pieces,
         shown,
+        group,
     };
     s.world.insert(id, r).unwrap();
     id
+}
+
+/// A group id that is no live entity (the breakable a split despawned).
+fn gone(s: &mut Scene) -> EntityId {
+    let id = s.entity(Vec3::ZERO, Quat::IDENTITY, Vec3::ONE);
+    s.world.despawn(id).unwrap();
+    id
+}
+
+/// `n` pieces split into `parts` parts of consecutive pieces, part k moved and turned by k;
+/// the last piece is held by no part. Each part's (matrix, pieces).
+fn split_into(s: &mut Scene, b: &Pieces, group: EntityId, parts: u32) -> Vec<(Mat4, Vec<u32>)> {
+    let held = b.pieces - 1;
+    let per = held.div_ceil(parts);
+    (0..parts)
+        .map(|k| {
+            let pieces: Vec<u32> = (k * per..((k + 1) * per).min(held)).collect();
+            let at = Vec3::new(0.1 * k as f32, 0.3 * k as f32, -0.2 * k as f32);
+            let turn = Quat::from_rotation_z(0.25 * k as f32);
+            part(s, b, Some(group), (at, turn), pieces.clone());
+            (Mat4::from_rotation_translation(turn, at), pieces)
+        })
+        .collect()
 }
 
 /// An orthographic camera on +z: 4 m tall in a 96 × 64 image, so (x, y) is at pixel
@@ -217,5 +254,150 @@ fn a_split_fragment_draws_only_its_own_pieces() {
         "piece 1 isn't drawn where it was: part one doesn't hold it"
     );
     assert_eq!(at(-1.25, 1.25), background, "nor piece 0 with part two");
+    assert_eq!(r.stats().draw_calls, 1);
+}
+
+#[test]
+fn a_breakable_has_one_palette_of_its_piece_count_whatever_its_parts() {
+    for parts in [1, 2, 7] {
+        let mut s = Scene::new();
+        let b = breakable(&mut s, 8);
+        let group = gone(&mut s);
+        let placed = split_into(&mut s, &b, group, parts);
+        let world = RenderWorld::extract(&s.world);
+        assert_eq!(world.draws.len(), 2, "{parts} parts: one draw per mesh");
+        assert!(
+            world
+                .draws
+                .iter()
+                .all(|d| d.entity == group && d.skin == Some(group)),
+            "{parts} parts: drawn as the breakable"
+        );
+        let drawn = world.represented(Vec3::ZERO);
+        assert_eq!(drawn.skins.len(), 1, "{parts} parts: one palette");
+        let skin = &drawn.skins[0];
+        assert_eq!(
+            (skin.entity, skin.palette.len()),
+            (group, 8),
+            "{parts} parts"
+        );
+        for (matrix, pieces) in &placed {
+            for &p in pieces {
+                let placed = skin.world * skin.palette[p as usize];
+                assert!(
+                    placed.abs_diff_eq(*matrix, 1e-5),
+                    "{parts} parts: piece {p} goes with its part: {placed} vs {matrix}"
+                );
+            }
+        }
+        assert_eq!(
+            skin.palette[7],
+            Mat4::ZERO,
+            "{parts} parts: no part holds piece 7"
+        );
+        assert!(
+            drawn.draws.iter().all(|d| d.world == skin.world),
+            "{parts} parts: placed by the palette's space"
+        );
+    }
+}
+
+#[test]
+fn breakables_sharing_meshes_keep_their_own_palettes() {
+    let mut s = Scene::new();
+    let b = breakable(&mut s, 4);
+    let (one, two) = (gone(&mut s), gone(&mut s));
+    split_into(&mut s, &b, one, 2);
+    split_into(&mut s, &b, two, 3);
+    let drawn = RenderWorld::extract(&s.world).represented(Vec3::ZERO);
+    let palettes: Vec<_> = drawn
+        .skins
+        .iter()
+        .map(|k| (k.entity, k.palette.len()))
+        .collect();
+    let mut want = vec![(one, 4), (two, 4)];
+    want.sort();
+    assert_eq!(palettes, want);
+    assert_eq!(drawn.draws.len(), 4, "two meshes each");
+}
+
+#[test]
+fn a_grouped_breakable_is_one_instance_per_mesh_whatever_its_parts() {
+    let Some(mut r) = renderer() else { return };
+    let mut seen = Vec::new();
+    for n in [4, 32] {
+        for scattered in [false, true] {
+            let mut s = Scene::new();
+            camera(&mut s);
+            let b = breakable(&mut s, n);
+            let group = gone(&mut s);
+            // One part per piece; scattered, every other part flew far out of view.
+            for p in 0..n {
+                let x = if scattered && p % 2 == 1 { 100.0 } else { 0.0 };
+                let at = Vec3::new(x, 0.01 * p as f32, 0.0);
+                part(&mut s, &b, Some(group), (at, Quat::IDENTITY), vec![p]);
+            }
+            let world = RenderWorld::extract(&s.world);
+            r.render(&world, &mut s.assets, &request()).unwrap();
+            let stats = r.stats();
+            seen.push((n, scattered, stats.draws, stats.culled, stats.draw_calls));
+        }
+    }
+    assert_eq!(
+        seen,
+        [
+            (4, false, 2, 0, 2),
+            (4, true, 2, 0, 2),
+            (32, false, 2, 0, 2),
+            (32, true, 2, 0, 2)
+        ],
+        "(pieces, scattered, instances, culled, calls)"
+    );
+}
+
+#[test]
+fn a_grouped_part_draws_its_pieces_where_it_is() {
+    let Some(mut r) = renderer() else { return };
+    let mut s = Scene::new();
+    camera(&mut s);
+    let surface = s.assets.insert_mesh("pair", row(2, 1.0, -1.25));
+    let red = s.material("red", unlit([0.8, 0.1, 0.1, 1.0]));
+    let b = Pieces {
+        meshes: vec![MeshRenderer {
+            mesh: surface,
+            material: red,
+            cast_shadows: true,
+            ..MeshRenderer::default()
+        }],
+        pieces: 2,
+    };
+    let group = gone(&mut s);
+    // Piece 0's part moved 0.5 m left; piece 1's flew 1.25 m up.
+    part(
+        &mut s,
+        &b,
+        Some(group),
+        (Vec3::new(-0.5, 0.0, 0.0), Quat::IDENTITY),
+        vec![0],
+    );
+    part(
+        &mut s,
+        &b,
+        Some(group),
+        (Vec3::new(0.0, 1.25, 0.0), Quat::IDENTITY),
+        vec![1],
+    );
+    let world = RenderWorld::extract(&s.world);
+    let image = r.render(&world, &mut s.assets, &request()).unwrap();
+    let at = |x: f32, y: f32| pixel(&image, (48.0 + 16.0 * x) as u32, (32.0 - 16.0 * y) as u32);
+    let background = at(-2.5, 1.6);
+    assert_ne!(at(-1.75, 0.0), background, "piece 0, moved with its part");
+    assert_eq!(at(-0.85, 0.0), background, "piece 0 left where it was");
+    assert_ne!(at(0.25, 1.25), background, "piece 1, where its part went");
+    assert_eq!(
+        at(0.25, 0.0),
+        background,
+        "piece 1 isn't drawn where it was"
+    );
     assert_eq!(r.stats().draw_calls, 1);
 }
