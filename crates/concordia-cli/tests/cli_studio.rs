@@ -396,6 +396,31 @@ fn studio_init_adds_audio_when_missing_for_the_sound_designer() {
 }
 
 #[test]
+fn studio_init_adds_fracture_destruction_and_cloth_when_missing() {
+    let dir = tempfile::tempdir().unwrap();
+    // A project made before M8's modules (8.10b): the tech artist cuts recipes and makes
+    // garments, and the level designer breaks set pieces.
+    let root = new_project(dir.path(), &["--no-studio"]);
+    let manifest_path = root.join("concordia.toml");
+    let mut manifest = std::fs::read_to_string(&manifest_path).unwrap();
+    for section in ["[fracture]\n", "[destruction]\n", "[cloth]\n"] {
+        manifest = manifest.replace(section, "");
+    }
+    std::fs::write(&manifest_path, manifest).unwrap();
+    let output = run(&["studio", "init"], &root);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let manifest = std::fs::read_to_string(&manifest_path).unwrap();
+    for section in ["[fracture]", "[destruction]", "[cloth]"] {
+        assert_eq!(manifest.matches(section).count(), 1, "{manifest}");
+    }
+    let artist = std::fs::read_to_string(root.join(".claude/agents/tech-artist.md")).unwrap();
+    assert!(
+        artist.contains("mcp__concordia__fracture_generate"),
+        "{artist}"
+    );
+}
+
+#[test]
 fn studio_init_adds_nav_when_missing_for_the_level_designer() {
     let dir = tempfile::tempdir().unwrap();
     // A project made before [nav] existed.

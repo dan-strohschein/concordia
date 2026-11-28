@@ -106,6 +106,9 @@ fn new_project_enables_modules_and_studio() {
         "[render]",
         "[scripts]",
         "[replay]",
+        "[fracture]",
+        "[destruction]",
+        "[cloth]",
         "[studio]",
         "[input]\nmap = \"input/default.input.ron\"",
     ] {
@@ -210,6 +213,9 @@ fn new_minimal_has_no_modules() {
         "[render]",
         "[scripts]",
         "[replay]",
+        "[fracture]",
+        "[destruction]",
+        "[cloth]",
         "[studio]",
         "[input]",
     ] {

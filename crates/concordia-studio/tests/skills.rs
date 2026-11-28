@@ -7,14 +7,17 @@ use std::path::Path;
 use concordia_studio::{CLAUDE_SKILL_FIELDS, Roster, SkillFile, default_roster, init};
 
 /// The eight built-in skills the plan names (3.6), plus team comms (3.6b), animation (M2 2.4.5)
-/// navigation (M2 2.5a), sound design and music (M2 2.7a.2), and the sample tour (M3 3.9a).
-const PLANNED: [&str; 21] = [
+/// navigation (M2 2.5a), sound design and music (M2 2.7a.2), the sample tour (M3 3.9a), and
+/// destruction and garments (M8 8.10b).
+const PLANNED: [&str; 23] = [
     "concordia-add-material",
     "concordia-animation-graphs",
     "concordia-author-behavior",
     "concordia-author-graph",
+    "concordia-destruction",
     "concordia-director-planning",
     "concordia-fix-bug-with-replay",
+    "concordia-garments",
     "concordia-generate-mesh-blender",
     "concordia-music",
     "concordia-nav-agents",
@@ -1356,5 +1359,192 @@ fn evidence_replays_cover_the_assertions_whole_window() {
             rule.contains("`undecided`") && rule.contains("600"),
             "{name}: say why, with the 600-tick example: {rule}"
         );
+    }
+}
+
+/// Checks a `query_run` example: only `query.run`'s fields, `with` given, a real world.
+fn query_example(args: &serde_json::Value) {
+    const FIELDS: [&str; 7] = [
+        "with", "without", "where", "select", "world", "limit", "cursor",
+    ];
+    let keys = args.as_object().expect("an object");
+    assert!(
+        keys.keys().all(|k| FIELDS.contains(&k.as_str())),
+        "query_run {args}: only query.run's fields"
+    );
+    assert!(
+        args["with"].is_array(),
+        "query_run {args}: `with` is required"
+    );
+    serde_json::from_value::<concordia_api::WorldSel>(args["world"].clone())
+        .unwrap_or_else(|e| panic!("query_run {args}: {e}"));
+}
+
+/// Parses `value` as `T`, naming the example on failure.
+fn parses<T: serde::de::DeserializeOwned>(what: &str, value: &serde_json::Value) {
+    serde_json::from_value::<T>(value.clone()).unwrap_or_else(|e| panic!("{what} {value}: {e}"));
+}
+
+#[test]
+fn destruction_skill_examples_are_real_params_and_components() {
+    use concordia_destruction as d;
+    let text = skill("concordia-destruction");
+    let mut seen = std::collections::BTreeSet::new();
+    for (tool, args) in examples(text, "") {
+        match tool.as_str() {
+            "fracture_generate" => {
+                parses::<concordia_fracture::FractureGenerateParams>(&tool, &args);
+                let path = args["path"].as_str().unwrap();
+                assert!(
+                    path.starts_with("breakables/") && path.ends_with(".breakable.ron"),
+                    "{path}"
+                );
+                seen.insert(format!("{:?}", args["pattern"].as_object().unwrap().keys()));
+            }
+            "fracture_inspect" => parses::<concordia_fracture::FractureInspectParams>(&tool, &args),
+            "destruction_crumble" => parses::<d::CrumbleParams>(&tool, &args),
+            "destruction_apply_strain" => parses::<d::ApplyStrainParams>(&tool, &args),
+            "destruction_record" => parses::<d::CacheRecordParams>(&tool, &args),
+            "destruction_play" => parses::<d::CachePlayParams>(&tool, &args),
+            "destruction_rebuild" => parses::<d::CacheRebuildParams>(&tool, &args),
+            "destruction_export" => {
+                parses::<d::CacheExportParams>(&tool, &args);
+                let path = args["path"].as_str().unwrap();
+                assert!(
+                    path.starts_with("caches/") && path.ends_with(".dcache"),
+                    "{path}"
+                );
+            }
+            "component_set" => {
+                let name = args["component"].as_str().expect("a component");
+                match name {
+                    "Breakable" => parses::<d::Breakable>(name, &args["value"]),
+                    "Field" => parses::<d::Field>(name, &args["value"]),
+                    other => panic!("no example check for {other}"),
+                }
+                seen.insert(name.to_owned());
+            }
+            "capture_screenshot" => {
+                parses::<concordia_render::CaptureScreenshotParams>(&tool, &args)
+            }
+            "query_run" => query_example(&args),
+            _ => continue,
+        }
+        seen.insert(tool);
+    }
+    for needed in [
+        "fracture_generate",
+        "fracture_inspect",
+        "destruction_crumble",
+        "destruction_apply_strain",
+        "destruction_record",
+        "destruction_play",
+        "destruction_rebuild",
+        "destruction_export",
+        "Breakable",
+        "Field",
+        "capture_screenshot",
+        "query_run",
+    ] {
+        assert!(seen.contains(needed), "the skill shows {needed}: {seen:?}");
+    }
+    // Every pattern is shown (in a call or alone, as `{"Name": {...}}`) and parses as a real one,
+    // so an agent never guesses a variant's fields.
+    for pattern in ["Uniform", "Clustered", "Radial", "Slices", "Bricks"] {
+        for (i, _) in text.match_indices(&format!("`{{\"{pattern}\": ")) {
+            let json = balanced(&text[i + 1..]);
+            parses::<concordia_fracture::Pattern>(pattern, &serde_json::from_str(json).unwrap());
+            seen.insert(format!("\"{pattern}\""));
+        }
+        assert!(
+            seen.iter().any(|s| s.contains(&format!("\"{pattern}\""))),
+            "the skill shows the {pattern} pattern: {seen:?}"
+        );
+    }
+    for needle in [
+        "anchors",
+        "Fragment",
+        "stale",
+        "live_at",
+        "replay_record",
+        "Crumble",
+    ] {
+        assert!(text.contains(needle), "the skill explains {needle}");
+    }
+}
+
+#[test]
+fn garments_skill_examples_are_real_params_and_components() {
+    use concordia_cloth as c;
+    let text = skill("concordia-garments");
+    let mut seen = std::collections::BTreeSet::new();
+    for (tool, args) in examples(text, "") {
+        match tool.as_str() {
+            "cloth_create" => {
+                parses::<c::ClothCreateParams>(&tool, &args);
+                let path = args["path"].as_str().unwrap();
+                assert!(
+                    path.starts_with("garments/") && path.ends_with(".garment.ron"),
+                    "{path}"
+                );
+            }
+            "cloth_inspect" => parses::<c::ClothInspectParams>(&tool, &args),
+            "cloth_set_map" => {
+                parses::<c::ClothSetMapParams>(&tool, &args);
+                seen.insert(args["map"].as_str().unwrap().to_owned());
+            }
+            "cloth_proxies" => {
+                parses::<c::ClothProxiesParams>(&tool, &args);
+                let path = args["path"].as_str().unwrap();
+                assert!(
+                    path.starts_with("garments/") && path.ends_with(".proxies.ron"),
+                    "{path}"
+                );
+            }
+            "component_set" => {
+                let name = args["component"].as_str().expect("a component");
+                match name {
+                    "WornGarment" => parses::<c::WornGarment>(name, &args["value"]),
+                    "ClothWind" => parses::<c::ClothWind>(name, &args["value"]),
+                    other => panic!("no example check for {other}"),
+                }
+                seen.insert(name.to_owned());
+            }
+            "query_run" => {
+                query_example(&args);
+                if args["select"].to_string().contains("ClothStatus") {
+                    seen.insert("ClothStatus".to_owned());
+                }
+            }
+            "capture_screenshot" => {
+                parses::<concordia_render::CaptureScreenshotParams>(&tool, &args)
+            }
+            _ => continue,
+        }
+        seen.insert(tool);
+    }
+    for needed in [
+        "cloth_create",
+        "cloth_inspect",
+        "cloth_set_map",
+        "cloth_proxies",
+        "max_distance",
+        "WornGarment",
+        "ClothWind",
+        "ClothStatus",
+        "query_run",
+        "capture_screenshot",
+    ] {
+        assert!(seen.contains(needed), "the skill shows {needed}: {seen:?}");
+    }
+    for needle in [
+        "skinned",
+        "max_from_skin",
+        "PerVertex",
+        "Uniform",
+        "anchors",
+        "solver",
+    ] {
+        assert!(text.contains(needle), "the skill explains {needle}");
     }
 }

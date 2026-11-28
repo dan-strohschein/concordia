@@ -30,7 +30,7 @@ const ENABLED: [&str; 11] = [
 ];
 
 /// Every module a Studio project can enable, so every role's tools are served.
-const MODULES: &str = "[input]\nmap = \"input/default.input.ron\"\n\n[physics]\n\n[nav]\n\n[assets]\n\n[anim]\n\n[audio]\n\n[ui]\n\n[render]\n\n[scripts]\n\n[replay]\n\n[gen]\n\n[studio]\n";
+const MODULES: &str = "[input]\nmap = \"input/default.input.ron\"\n\n[physics]\n\n[nav]\n\n[assets]\n\n[anim]\n\n[audio]\n\n[ui]\n\n[render]\n\n[scripts]\n\n[replay]\n\n[gen]\n\n[fracture]\n\n[destruction]\n\n[cloth]\n\n[studio]\n";
 
 /// The served tool definitions of a project with the default roster, by name.
 async fn served_tools(dir: &tempfile::TempDir) -> BTreeMap<String, Value> {
@@ -228,4 +228,58 @@ async fn ui_ux_is_enabled_with_ui_tools_under_budget() {
         "ui-ux's {} tools take about {size} tokens",
         tools.len()
     );
+}
+
+/// M8 8.10b: with `[fracture]`, `[destruction]` and `[cloth]`, the tech artist and the level
+/// designer are served their fracture, destruction and garment tools, still under budget.
+#[tokio::test]
+async fn tech_artist_and_level_designer_get_the_m8_tools_under_budget() {
+    let dir = tempfile::tempdir().unwrap();
+    let served = served_tools(&dir).await;
+    let catalog = ToolCatalog::from_names(served.keys().cloned());
+    let roles = synced_role_tools(dir.path(), &catalog);
+    for (role, needed) in [
+        (
+            "tech-artist",
+            &[
+                "fracture_generate",
+                "fracture_inspect",
+                "destruction_crumble",
+                "destruction_apply_strain",
+                "destruction_record",
+                "destruction_play",
+                "destruction_rebuild",
+                "destruction_export",
+                "cloth_create",
+                "cloth_inspect",
+                "cloth_set_map",
+                "cloth_proxies",
+                "component_set",
+            ][..],
+        ),
+        (
+            "level-designer",
+            &[
+                "fracture_inspect",
+                "destruction_crumble",
+                "destruction_apply_strain",
+                "destruction_record",
+                "destruction_play",
+            ][..],
+        ),
+    ] {
+        let tools = roles
+            .get(role)
+            .unwrap_or_else(|| panic!("{role} is enabled"));
+        for tool in needed {
+            assert!(tools.iter().any(|t| t == tool), "{role}: {tool}: {tools:?}");
+        }
+        let size = tokens(tools, &served);
+        println!("{role}: {} tools, about {size} tokens", tools.len());
+        assert!(
+            size < ROLE_TOOL_BUDGET,
+            "{role}'s {} tools take about {size} tokens",
+            tools.len()
+        );
+    }
 }

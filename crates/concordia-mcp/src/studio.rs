@@ -116,8 +116,8 @@ impl StudioGate {
         Ok(policy)
     }
 
-    /// Scene, asset, material, rendered-audio and generated writes must land inside the role's
-    /// paths.
+    /// Scene, asset, material, rendered-audio, generated, fracture-recipe, garment, body-proxy and
+    /// exported-cache writes must land inside the role's paths.
     async fn check_paths(
         &self,
         engine: &dyn EngineLink,
@@ -130,11 +130,15 @@ impl StudioGate {
         if method.name == "gen.run" {
             check_script(policy, role, args)?;
         }
+        if method.name == "destruction.export" {
+            check_written(policy, role, args, "recipe")?;
+        }
         let given = args.get("path").and_then(Value::as_str).map(str::to_owned);
         let path = match (method.name, given) {
             (
                 "scene.new" | "scene.save" | "asset.import" | "material.set" | "audio.render"
-                | "gen.run",
+                | "gen.run" | "fracture.generate" | "cloth.create" | "cloth.set_map"
+                | "cloth.proxies" | "destruction.export",
                 Some(path),
             ) => path,
             ("scene.save", None) => match engine.call(base, "scene.info", json!({})).await {
@@ -235,6 +239,22 @@ async fn current_task(engine: &dyn EngineLink, base: SessionId, actor: &Actor) -
     let params = json!({"status": "in_progress", "assignee": actor.to_string()});
     let listed = engine.call(base, "task.list", params).await.ok()?;
     listed["tasks"][0]["id"].as_str().map(str::to_owned)
+}
+
+/// The file named by `args[key]`, when given, must be one `role` may write.
+fn check_written(
+    policy: &Policy,
+    role: &str,
+    args: &JsonObject,
+    key: &str,
+) -> Result<(), ApiError> {
+    let Some(path) = args.get(key).and_then(Value::as_str) else {
+        return Ok(());
+    };
+    match policy.write(Some(role), path) {
+        Decision::Deny(reason) => Err(not_permitted(&reason).at(format!("/{key}"))),
+        _ => Ok(()),
+    }
 }
 
 /// Importing writes only `<path>.import.ron`: a role may import a file it may write, or one whose
