@@ -20,8 +20,7 @@ pub struct Stored {
 
 /// The DDC key of `recipe`'s pieces cut from `source`.
 pub fn cache_key(recipe: &Breakable, source: &MeshData) -> Result<DdcKey, FractureError> {
-    let text = concordia_scene::write_document(recipe)
-        .map_err(|e| FractureError::InvalidParameter(e.to_string()))?;
+    let text = crate::recipe::recipe_text(recipe)?;
     let mesh = encode(source).map_err(|e| FractureError::InvalidMesh(e.to_string()))?;
     Ok(DdcKey::of(&[
         b"concordia-fracture",

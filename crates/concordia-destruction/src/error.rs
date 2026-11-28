@@ -11,4 +11,7 @@ pub enum DestructionError {
         /// Why.
         why: String,
     },
+    /// A destruction cache couldn't be built or read (ADR-0181).
+    #[error("destruction cache: {0}")]
+    Cache(String),
 }

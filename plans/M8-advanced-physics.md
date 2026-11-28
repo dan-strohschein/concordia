@@ -1,5 +1,5 @@
 # M8: Advanced physics (destruction and GPU garments)
-Status: Planned (ADR-0012) · Depends on: M1 (Jolt, physics module, RHI compute, Slang), M2 (skeletal animation and skinning, mesh import) · Destruction phases 8.1–8.6 may start right after M1; garment phases 8.7–8.10 need M2 · Detail level: **Refined after M4 (2026-11-27; Q1–Q8 approved)** · **Phase 8.0 done** (8.0a–d: hull and compound colliders, contact impacts, mid-play bodies, the soft-body reference) · **Phase 8.5 done** (8.5a debris budget; 8.5b pieces drawn as two instanced draws per breakable, the broken-wall golden, the bench; 8.5c one palette per breakable; distance LOD and the bench's numbers deferred) · **Phase 8.4 done** (fields: strain, crumble, anchor, kill, force, impulse, sleep, disable) · **8.3 done** (breaking on Jolt) · **8.2 done** (connection graph, cluster levels) · **Phase 8.1 done** (8.1a–c: Manifold cutter and five patterns; hulls and interior UVs; `.breakable.ron` and `fracture.generate`) · Estimated effort: ~20 weeks (range 16–26), author plus agents
+Status: Planned (ADR-0012) · Depends on: M1 (Jolt, physics module, RHI compute, Slang), M2 (skeletal animation and skinning, mesh import) · Destruction phases 8.1–8.6 may start right after M1; garment phases 8.7–8.10 need M2 · Detail level: **Refined after M4 (2026-11-27; Q1–Q8 approved)** · **Phase 8.0 done** (8.0a–d: hull and compound colliders, contact impacts, mid-play bodies, the soft-body reference) · **Phase 8.5 done** (8.5a debris budget; 8.5b pieces drawn as two instanced draws per breakable, the broken-wall golden, the bench; 8.5c one palette per breakable; distance LOD and the bench's numbers deferred) · **8.6a done** (destruction caches: record, play, staleness, switching to live; ADR-0181; 8.6b rebuild-from-replay and export to come) · **Phase 8.4 done** (fields: strain, crumble, anchor, kill, force, impulse, sleep, disable) · **8.3 done** (breaking on Jolt) · **8.2 done** (connection graph, cluster levels) · **Phase 8.1 done** (8.1a–c: Manifold cutter and five patterns; hulls and interior UVs; `.breakable.ron` and `fracture.generate`) · Estimated effort: ~20 weeks (range 16–26), author plus agents
 
 > Outline plan with phase breakdowns and test lists. Refine when M2 lands: the skinning data layout (8.7, 8.10), the mesh import path for garments, and M3's replay format if caches build on it (8.6).
 
@@ -281,6 +281,37 @@ The plan predates M2. Checked against `main` after M4; the phases below stand, w
   - `tests/golden/destruction/broken_wall.png` re-blessed (the author had approved the earlier one the same day): the wall is identical, and the three loose bricks land elsewhere, since split parts now start from their true pose. On the review page.
 - **Test log:** `in_play_a_dynamic_bodys_transform_moves_only_by_physics` (physics, through the Engine) failed first at tick 1 (0.0999 m against physics' 0.0500 m), and `integrate_velocity_leaves_entities_a_simulation_drives` (scene) failed on the stub. Both pass. Whole workspace: 2,901 tests; the two failures were the replay and the golden above.
 - **Checks:** fmt, clippy.
+
+**8.6a** (`m8/8.6-caches`, done): destruction caches (ADR-0181).
+- **The format (`concordia_destruction::cache`):** each part of one breakable's collapse, per tick, as a 1 mm quantized position and a smallest-three rotation (16 bits a component). A sample is kept only where linear interpolation between the kept ones would miss by more than 1 mm or 0.1°. Keyframes, every `checkpoint_every` ticks and on each part's first tick, hold its velocity and `Fragment`. Encoded with postcard and versioned; another version is refused.
+- **The recipe (`concordia-fracture`):** `caches: { name: (key, recipe, ticks, rate_hz, checkpoint_every, replay) }`, written only when not empty, so existing recipes and their pieces' keys are unchanged. `recipe_hash` and the pieces' key leave caches out. `fracture.generate` keeps a recipe's caches (changing the recipe makes them stale, not lost). `read_recipe` and `write_recipe` became public so destruction reuses them.
+- **`destruction.record`** (`start | stop`, `checkpoint_every`): a play-world recorder (never hashed) samples the breakable's parts after each tick, following splits by the parts' derived ids. Stop stores the cache in the DDC and names it in the recipe as one undoable edit.
+- **`destruction.play`** (`live_at`): the breakable gives up its body and fragment. Its parts appear as recorded with no body and a `Played { cache, tick }` marker, follow the cache each tick, and hold the last pose. At `live_at` they become fragments again through the same `attach` a split uses, with the latest keyframe's velocity and fragment state. Stale or missing caches are `InvalidParams` errors suggesting a new recording.
+- **Measured:** linear interpolation keeps most ticks of a free fall at 1 mm, so the saving there is the 19-byte sample. Resting and steady parts shrink to their keyframes. A switch to live at a keyframe stays within 2 mm of the recording five ticks on.
+- **Found on the way:** the integrator moved dynamic bodies a tick ahead of physics; fixed first in its own PR (8.6 prep, above).
+- **Moved to 8.6b:** rebuilding a missing cache from its replay (`replay` in the entry, filled then) and `destruction.export`.
+- **What the tests show:**
+  - every recorded tick plays back within the step and the angle;
+  - samples are kept only where interpolation misses;
+  - keyframes hold velocity and fragment at each checkpoint and at each part's first tick;
+  - caches round-trip and refuse other versions;
+  - bad specs are errors;
+  - in the recipe: no caches means the old text, caches round-trip canonically, and the hash and pieces' key ignore them; generating again keeps them;
+  - **through the Engine API:**
+    - `playback_matches_the_recorded_simulation_within_quantization`: 150 ticks of a slab falling and breaking; the same parts every tick; no bodies while played; the last pose held;
+    - `cache_is_invalidated_when_the_recipe_changes`: stale after a re-cut, missing without the DDC;
+    - `switch_to_live_sim_continues_with_the_cached_velocities`: the exact velocity at keyframe 20, within 2 mm five ticks on, and it breaks live on the ground;
+    - bad record and play calls are errors.
+- **Test log:**
+  - The format tests failed against a stub that did nothing (5 of 5). One bound was corrected before any implementation: a fall keeps most ticks at 1 mm, not under 250 of 350.
+  - The recipe-hash test failed against a hash that included caches. The two recipe-format tests passed on the stub, since the stub carried the serde attributes: **not test-first**.
+  - The generate test failed (caches dropped).
+  - The four Engine API tests failed against stub methods.
+  - The live-switch test then failed twice:
+    - first by my own off-by-one in the test;
+    - then by a whole tick of motion, which was the integrator bug.
+  - **Contract consumers:** fracture, destruction, app, API, MCP, Studio, replay and scene suites. Both lockfiles; `cargo deny` passes. The editor schemas don't include destruction types (they come from the M1 physics example).
+  - **Checks:** fmt, clippy.
 
 ### Effort, revised
 About **18 weeks (15–23)**, down from 20: rendering, instancing, compute and replay groundwork already exist, but 8.0 is new (about 1.5 weeks). The cutter (8.1), the solver (8.8) and weight painting (8.10, needs visual design) remain the large items.

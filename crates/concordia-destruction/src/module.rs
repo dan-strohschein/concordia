@@ -37,6 +37,7 @@ impl EngineModule for DestructionModule {
         register_component::<crate::Field>(registry)?;
         register_component::<crate::FieldAge>(registry)?;
         register_component::<crate::DebrisAge>(registry)?;
+        register_component::<crate::Played>(registry)?;
         register_component::<Fragment>(registry)
     }
 
@@ -44,6 +45,8 @@ impl EngineModule for DestructionModule {
         vec![
             MethodInfo::of::<crate::DestructionCrumble>(),
             MethodInfo::of::<crate::DestructionApplyStrain>(),
+            MethodInfo::of::<crate::DestructionRecord>(),
+            MethodInfo::of::<crate::DestructionPlay>(),
         ]
     }
 

@@ -69,11 +69,13 @@ struct State {
 
 impl State {
     fn tick(&mut self, world: &mut World, dt: f32) {
+        crate::caching::play(world, &mut |recipe| self.prepared(recipe));
         self.set_up(world);
         self.fields(world, dt);
         self.damage(world);
         self.break_bonds(world);
         self.debris(world, dt);
+        crate::caching::record(world);
     }
 
     /// Ages debris, removes what is past its lifetime or over budget, drops small debris' collision.
@@ -429,7 +431,7 @@ fn pin(world: &mut World, id: EntityId) {
 }
 
 /// Gives `id` the fragment's body: a compound of its pieces with their mass, static if anchored.
-fn attach(
+pub(crate) fn attach(
     world: &mut World,
     id: EntityId,
     p: &Prepared,
@@ -556,7 +558,7 @@ fn components(p: &Prepared, fragment: &Fragment) -> Vec<Vec<u32>> {
 }
 
 /// A part's id: derived from its parent and its lowest piece, so it is the same on every run.
-fn child_id(parent: EntityId, lowest: u32) -> EntityId {
+pub(crate) fn child_id(parent: EntityId, lowest: u32) -> EntityId {
     let mut name = b"fragment:".to_vec();
     name.extend(lowest.to_le_bytes());
     let uuid = uuid::Uuid::new_v5(&parent.as_uuid(), &name);

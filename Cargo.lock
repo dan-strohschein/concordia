@@ -954,6 +954,7 @@ dependencies = [
  "concordia-api",
  "concordia-app",
  "concordia-assets",
+ "concordia-command",
  "concordia-core",
  "concordia-fracture",
  "concordia-physics",

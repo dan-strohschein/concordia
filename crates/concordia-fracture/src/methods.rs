@@ -105,6 +105,7 @@ impl Method for FractureGenerate {
             metres_per_tile: p.metres_per_tile.unwrap_or(1.0),
             interior_material: p.interior_material,
             structure: p.structure.unwrap_or_default(),
+            caches: Default::default(),
         };
         if !(recipe.metres_per_tile.is_finite() && recipe.metres_per_tile > 0.0) {
             return Err(
@@ -112,16 +113,15 @@ impl Method for FractureGenerate {
             );
         }
         let stored = cut(engine, &recipe)?;
-        let after = concordia_scene::write_document(&recipe).map_err(|e| invalid(e.to_string()))?;
-        let before = read(engine, &p.path)?;
-        if before.as_deref() != Some(after.as_str()) {
-            let op = EditOp::Document {
-                path: p.path.clone(),
-                before,
-                after: Some(after),
-            };
-            engine.commit_edits(ctx, "fracture.generate", vec![op])?;
-        }
+        // Recorded collapses stay (8.6); a changed recipe makes them stale, never lost.
+        let recipe = Breakable {
+            caches: read_recipe(engine, &p.path)
+                .ok()
+                .map(|r| r.caches)
+                .unwrap_or_default(),
+            ..recipe
+        };
+        write_recipe(engine, ctx, "fracture.generate", &p.path, &recipe)?;
         Ok(FractureGenerateResult {
             path: p.path,
             pieces: summary(&stored.fracture),
@@ -153,12 +153,38 @@ impl Method for FractureInspect {
 
 /// The recipe at `path` and its pieces (from the DDC, or cut again and cached).
 pub fn load(engine: &mut Engine, path: &str) -> Result<(Breakable, Stored), ApiError> {
-    let text = read(engine, path)?
-        .ok_or_else(|| invalid(format!("no breakable at {path}")).at("/path"))?;
-    let recipe: Breakable = concordia_scene::read_document(&text)
-        .map_err(|e| invalid(format!("{path}: {e}")).at("/path"))?;
+    let recipe = read_recipe(engine, path)?;
     let stored = cut(engine, &recipe)?;
     Ok((recipe, stored))
+}
+
+/// The recipe at `path` (`InvalidParams` at `/path` when missing or malformed).
+pub fn read_recipe(engine: &Engine, path: &str) -> Result<Breakable, ApiError> {
+    let text = read(engine, path)?
+        .ok_or_else(|| invalid(format!("no breakable at {path}")).at("/path"))?;
+    concordia_scene::read_document(&text).map_err(|e| invalid(format!("{path}: {e}")).at("/path"))
+}
+
+/// Writes `recipe` to `path` as one undoable document edit by `ctx`'s actor, labelled `label`
+/// (nothing when the text is unchanged).
+pub fn write_recipe(
+    engine: &mut Engine,
+    ctx: &CallCtx,
+    label: &str,
+    path: &str,
+    recipe: &Breakable,
+) -> Result<(), ApiError> {
+    let after = concordia_scene::write_document(recipe).map_err(|e| invalid(e.to_string()))?;
+    let before = read(engine, path)?;
+    if before.as_deref() == Some(after.as_str()) {
+        return Ok(());
+    }
+    let op = EditOp::Document {
+        path: path.to_owned(),
+        before,
+        after: Some(after),
+    };
+    engine.commit_edits(ctx, label, vec![op])
 }
 
 fn invalid(message: impl Into<String>) -> ApiError {
