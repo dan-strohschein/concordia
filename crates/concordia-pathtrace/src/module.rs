@@ -12,7 +12,6 @@ use concordia_command::Actor;
 use concordia_core::math::Vec3;
 use concordia_reflect::Reflect;
 use concordia_render_types::Projection;
-use concordia_rhi::{Device, RhiError};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -21,7 +20,7 @@ use crate::{
 };
 
 /// Creates the GPU device on first use (None: CPU only).
-pub type DeviceFactory = Arc<dyn Fn() -> Result<Box<dyn Device>, RhiError> + Send + Sync>;
+pub use concordia_rhi::DeviceFactory;
 
 /// Provides `capture.reference`.
 pub struct PathTraceModule {

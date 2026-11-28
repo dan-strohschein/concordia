@@ -922,6 +922,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]
@@ -1728,10 +1729,12 @@ version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
  "concordia-ai",
+ "concordia-anim",
  "concordia-api",
  "concordia-app",
  "concordia-assets",
  "concordia-audio",
+ "concordia-cloth",
  "concordia-cluster",
  "concordia-core",
  "concordia-gen",

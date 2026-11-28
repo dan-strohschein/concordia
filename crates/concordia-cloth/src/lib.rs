@@ -1,14 +1,17 @@
-//! Garments (M8 8.7–8.10): the garment asset, the cloth solver and its collision.
+//! Garments (M8 8.7–8.10): the garment asset, the cloth solver and its collision, and garments
+//! worn in play.
 
 mod backend;
 mod collide;
 mod colour;
+mod components;
 mod embed;
 mod error;
 pub mod gpu;
 mod maps;
 mod methods;
 mod module;
+mod play;
 mod proxies;
 mod recipe;
 mod self_collision;
@@ -22,15 +25,17 @@ pub mod world;
 pub use backend::{Backend, Simulation};
 pub use collide::{Plane, Primitive};
 pub use colour::{Batch, ConstraintKind, colour};
-pub use embed::{Embedded, Embedding, embed};
+pub use components::{ClothStatus, ClothWind, WornGarment};
+pub use concordia_assets::{Embedded, Embedding};
+pub use embed::embed;
 pub use error::ClothError;
 pub use gpu::{GpuCloth, GpuSolver};
 pub use maps::{Map, Maps, project_max_distance};
 pub use methods::{
-    ClothCreate, ClothCreateParams, ClothInspect, ClothInspectParams, ClothSetMap,
-    ClothSetMapParams, ClothSummary,
+    ClothCreate, ClothCreateParams, ClothInspect, ClothInspectParams, ClothProxies,
+    ClothProxiesParams, ClothProxiesResult, ClothSetMap, ClothSetMapParams, ClothSummary,
 };
-pub use module::ClothModule;
+pub use module::{BackendChoice, ClothModule, ClothSettings};
 pub use proxies::{BodyProxies, BodyProxy, PROXIES_EXTENSION, ProxyShape};
 pub use recipe::{EXTENSION, Garment, SimSpec};
 pub use sim_mesh::sim_mesh;

@@ -107,6 +107,7 @@ impl RenderWorld {
                     mobility: cheap.mobility,
                     skin: None,
                     instanced: true,
+                    cloth: None,
                     ..draw.clone()
                 })
             }

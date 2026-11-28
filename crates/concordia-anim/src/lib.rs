@@ -25,7 +25,7 @@ pub use error::AnimError;
 pub use events::{AnimEvent, Crossing, crossed_events};
 pub use graph::BoundGraph;
 pub use graph_player::{AnimGraphPlayer, AnimGraphState, NodeState};
-pub use library::{AnimLibrary, LoadReport};
+pub use library::{AnimLibrary, LoadReport, load_skeleton};
 pub use methods::{
     AnimInspect, BoneReport, ClipReport, EventReport, GraphReport, InspectParams, InspectResult,
     NodeReport, ParameterReport,

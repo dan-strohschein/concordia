@@ -5,8 +5,10 @@
 mod anim_graph;
 mod anim_graph_importer;
 mod builtin;
+mod cloth;
 mod data;
 mod db;
+mod embedding;
 mod error;
 mod files;
 mod image_importer;
@@ -31,12 +33,16 @@ pub use anim_graph::{
 };
 pub use anim_graph_importer::AnimGraphImporter;
 pub use builtin::{Builtin, BuiltinAsset};
+pub use cloth::{ClothBinding, ClothRenderer};
 pub use data::{
     AlphaMode, CameraData, Channel, ChannelPath, ClipData, ClipEvent, Interpolation, LightData,
     MeshData, MeshRenderer, Mobility, PieceRenderer, SkinData, Skinned, TextureData, TextureFormat,
     validate_events,
 };
 pub use db::{AssetDb, AssetInfo, ImportReport, prefab_doc};
+pub use embedding::{
+    Deformed, Embedded, Embedding, corners as triangle_corners, triangle_normal, vertex_normals,
+};
 pub use error::AssetError;
 pub use files::{FileKind, ProjectFile, ProjectFiles};
 pub use image_importer::{ColorSpace, ImageImporter, ImageSettings, decode as decode_image};
@@ -64,7 +70,7 @@ pub use sidecar::{Provenance, Sidecar};
 pub use source::AssetSource;
 pub use weld::{Welded, weld_positions};
 
-/// Registers the asset components (`MeshRenderer`, `Skinned`, `PieceRenderer`) and the
+/// Registers the asset components (`MeshRenderer`, `Skinned`, `PieceRenderer`, `ClothRenderer`) and the
 /// `Material` and `AnimGraph` types (for `schema.get`).
 pub fn register_types(
     registry: &mut concordia_reflect::TypeRegistry,
@@ -72,6 +78,7 @@ pub fn register_types(
     concordia_terra::register_component::<MeshRenderer>(registry)?;
     concordia_terra::register_component::<Skinned>(registry)?;
     concordia_terra::register_component::<PieceRenderer>(registry)?;
+    concordia_terra::register_component::<ClothRenderer>(registry)?;
     registry.register::<Material>()?;
     registry.register::<AnimGraph>().map(|_| ())
 }

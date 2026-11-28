@@ -1,42 +1,13 @@
-//! The render mesh embedded in the simulation mesh: each render vertex as a point on a
-//! simulation triangle (barycentric) plus an offset along its normal.
+//! Embedding the render mesh in the simulation mesh (authoring): each render vertex at the
+//! closest point of the closest simulation triangle. The types and `Embedding::apply` live in
+//! `concordia-assets`, which the renderer shares.
 
-use concordia_assets::MeshData;
+use concordia_assets::{
+    Embedded, Embedding, MeshData, triangle_corners as corners, triangle_normal as normal,
+};
 use concordia_core::math::Vec3;
 
 use crate::ClothError;
-
-/// Where one render vertex sits on the simulation mesh.
-#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Embedded {
-    /// The simulation triangle.
-    pub triangle: u32,
-    /// Barycentric weights of its corners.
-    pub weights: [f32; 3],
-    /// Metres along the triangle's normal.
-    pub offset: f32,
-}
-
-/// Every render vertex's place on the simulation mesh.
-#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
-pub struct Embedding(pub Vec<Embedded>);
-
-impl Embedding {
-    /// The render positions for simulation positions `sim` (triangles `indices`); a vertex on a
-    /// triangle that isn't there stays at the origin.
-    pub fn apply(&self, sim: &[Vec3], indices: &[u32]) -> Vec<Vec3> {
-        self.0
-            .iter()
-            .map(|e| {
-                let Some(t) = corners(sim, indices, e.triangle) else {
-                    return Vec3::ZERO;
-                };
-                let on = t[0] * e.weights[0] + t[1] * e.weights[1] + t[2] * e.weights[2];
-                on + normal(&t) * e.offset
-            })
-            .collect()
-    }
-}
 
 /// Embeds `render` in `sim`: each render vertex at the closest point of the closest simulation
 /// triangle (ties: the lower triangle). Exhaustive, for authoring time.
@@ -78,21 +49,6 @@ pub fn embed(render: &MeshData, sim: &MeshData) -> Result<Embedding, ClothError>
         })
         .collect();
     Ok(Embedding(placed))
-}
-
-/// Triangle `t`'s corners.
-fn corners(points: &[Vec3], indices: &[u32], t: u32) -> Option<[Vec3; 3]> {
-    let at = |k: usize| {
-        points
-            .get(*indices.get(t as usize * 3 + k)? as usize)
-            .copied()
-    };
-    Some([at(0)?, at(1)?, at(2)?])
-}
-
-/// A triangle's unit normal (zero when degenerate).
-pub(crate) fn normal(t: &[Vec3; 3]) -> Vec3 {
-    (t[1] - t[0]).cross(t[2] - t[0]).normalize_or_zero()
 }
 
 /// The point of triangle `t` closest to `p`, and its barycentric weights (Ericson, Real-Time

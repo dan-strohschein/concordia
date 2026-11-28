@@ -31,8 +31,8 @@ pub(crate) struct Draw {
     pub(crate) push: Vec<u8>,
     pub(crate) vertices: u32,
     pub(crate) instances: u32,
-    /// What may share the call: the pipeline, material and mesh streams.
-    pub(crate) batch: (Pipeline, u32, u32),
+    /// What may share the call: the pipeline, material, index stream and position stream.
+    pub(crate) batch: (Pipeline, u32, u32, u32),
     pub(crate) first: u32,
     /// Blended (drawn after the meshlet buckets).
     pub(crate) blend: bool,

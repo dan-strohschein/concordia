@@ -8,7 +8,7 @@ pub fn finish_mesh(mesh: &mut MeshData) -> Result<(), String> {
     let n = mesh.positions.len();
     mesh.aabb = MeshData::compute_aabb(&mesh.positions);
     if mesh.normals.len() != n {
-        mesh.normals = smooth_normals(&mesh.positions, &mesh.indices);
+        mesh.normals = concordia_assets::vertex_normals(&mesh.positions, &mesh.indices);
     }
     if mesh.uv0.len() != n {
         mesh.uv0 = vec![[0.0; 2]; n];
@@ -17,25 +17,6 @@ pub fn finish_mesh(mesh: &mut MeshData) -> Result<(), String> {
         generate_tangents(mesh)?;
     }
     mesh.validate().map_err(|e| e.to_string())
-}
-
-/// Area-weighted vertex normals (triangles with out-of-range indices are skipped; `validate` reports them).
-fn smooth_normals(positions: &[[f32; 3]], indices: &[u32]) -> Vec<[f32; 3]> {
-    let mut sums = vec![[0.0f32; 3]; positions.len()];
-    for tri in indices.as_chunks::<3>().0 {
-        if tri.iter().any(|i| *i as usize >= positions.len()) {
-            continue;
-        }
-        let [a, b, c] = tri.map(|i| positions[i as usize]);
-        let face = cross(sub(b, a), sub(c, a));
-        for i in tri {
-            let s = &mut sums[*i as usize];
-            (0..3).for_each(|k| s[k] += face[k]);
-        }
-    }
-    sums.into_iter()
-        .map(|s| normalize(s).unwrap_or([0.0, 1.0, 0.0]))
-        .collect()
 }
 
 /// MikkTSpace tangents (or any perpendicular when the mesh has no UVs).
@@ -104,10 +85,6 @@ fn perpendicular(n: [f32; 3]) -> [f32; 4] {
     };
     let t = normalize(cross(axis, n)).unwrap_or([1.0, 0.0, 0.0]);
     [t[0], t[1], t[2], 1.0]
-}
-
-fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
 fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {

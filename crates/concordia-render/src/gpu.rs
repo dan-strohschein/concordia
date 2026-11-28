@@ -282,7 +282,10 @@ pub(crate) struct GpuMesh {
     pub(crate) weights: u32,
     /// Joints a palette must hold to skin it (the largest index plus one); 0 when unskinned.
     pub(crate) joint_count: u32,
+    /// Index count (vertices drawn).
     pub(crate) count: u32,
+    /// Vertex count.
+    pub(crate) vertices: u32,
     /// Object-space bounds (min, max).
     pub(crate) aabb: (Vec3, Vec3),
     /// The bounds grown to hold every meshlet sphere (what VSM invalidation covers, M4 4.7b).
@@ -351,6 +354,7 @@ impl GpuMesh {
             weights: skin.map_or(Ok(NO_BUFFER), |(_, w)| index(w))?,
             joint_count,
             count: mesh.indices.len() as u32,
+            vertices: mesh.positions.len() as u32,
             aabb,
             caster_aabb,
             meshlets: match blob {

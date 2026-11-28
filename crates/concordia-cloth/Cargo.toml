@@ -22,15 +22,16 @@ concordia-reflect.workspace = true
 concordia-rhi.workspace = true
 concordia-scene.workspace = true
 concordia-shaders.workspace = true
+concordia-terra.workspace = true
 meshopt-sys.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 blake3.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 concordia-rhi-metal.workspace = true
 concordia-testkit.workspace = true
-concordia-terra.workspace = true
 concordia-app.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true

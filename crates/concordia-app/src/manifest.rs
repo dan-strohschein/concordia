@@ -54,15 +54,30 @@ pub struct Manifest {
     /// `[destruction]`; breakables break in play only if this section exists (recipes load
     /// through `[fracture]`'s store and `[assets]`; bodies need `[physics]`; M8 8.3).
     pub destruction: Option<DestructionSection>,
-    /// `[cloth]`; `cloth.create`, `cloth.inspect` and `cloth.set_map` exist only if this section
+    /// `[cloth]`; `cloth.*` and garments in play exist only if this section
     /// exists (meshes load through `[assets]`; M8 8.7).
     pub cloth: Option<ClothSection>,
 }
 
-/// `[cloth]` (no settings yet).
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+/// `[cloth]` (M8 8.10a): where garments are solved in play, and whether they are at all.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct ClothSection {}
+pub struct ClothSection {
+    /// `auto` (the GPU when one builds, the default), `cpu` or `gpu`.
+    pub backend: concordia_cloth::BackendChoice,
+    /// Solve garments in play (default true; false draws them skinned, e.g. on a server).
+    pub simulate: bool,
+}
+
+impl Default for ClothSection {
+    fn default() -> Self {
+        let settings = concordia_cloth::ClothSettings::default();
+        Self {
+            backend: settings.backend,
+            simulate: settings.simulate,
+        }
+    }
+}
 
 /// `[destruction]` (ADR-0180).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

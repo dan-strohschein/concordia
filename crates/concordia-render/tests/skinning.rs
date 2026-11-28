@@ -5,7 +5,7 @@ mod common;
 
 use std::sync::Arc;
 
-use common::{M1, Scene, renderer};
+use common::{M1, Scene, differing, renderer};
 use concordia_anim::{AnimLibrary, Joint, Pose, Skeleton, skin_vertices};
 use concordia_assets::{AssetRef, MeshData, MeshRenderer, Skinned};
 use concordia_core::id::EntityId;
@@ -358,16 +358,6 @@ fn render(
         },
     )
     .expect("render")
-}
-
-/// Pixels whose channels differ by more than `steps`.
-fn differing(a: &Image, b: &Image, steps: u8) -> usize {
-    assert_eq!((a.width, a.height), (b.width, b.height));
-    a.rgba
-        .chunks(4)
-        .zip(b.rgba.chunks(4))
-        .filter(|(x, y)| x.iter().zip(*y).any(|(p, q)| p.abs_diff(*q) > steps))
-        .count()
 }
 
 /// Two arms sharing one mesh (one instanced draw, two palettes), the second with a sleeve part

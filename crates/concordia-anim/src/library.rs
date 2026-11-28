@@ -228,7 +228,8 @@ fn references(world: &mut World) -> Result<References, AnimError> {
 }
 
 /// The skeleton of `skin`, from the skin and its model's prefab.
-fn load_skeleton(
+/// The skeleton of `skin` (an imported skin sub-asset), from its skin data and model.
+pub fn load_skeleton(
     db: &mut AssetDb,
     registry: &TypeRegistry,
     skin: &AssetRef,
