@@ -936,8 +936,10 @@ Bring Chaos-class physics to Concordia **on top of Jolt**, not instead of it:
       the path-traced references the Vulkan renders are as close as Metal's approved baselines
       (town 0.0956 NVIDIA, 0.0984 lavapipe, baseline 0.102; street 0.0662 and 0.0661, baseline
       0.065), and the FLIP map puts the difference in GI's bounce pools. By M4's rule a `vulkan`
-      entry of 0.02 (0.0138 × 1.25, rounded up to 0.005) would follow the author's review of the
-      images; **awaiting the author's decision**, not added.
+      entry of 0.02 (0.0138 × 1.25, rounded up to 0.005) follows the author's review: **approved
+      2026-11-28**, added in 8.12c (`tests/golden/m4_showcase/tolerances.ron`, `lamplight_town`
+      only; `lamplight_street` is within the default). The showcase then passes on NVIDIA and
+      lavapipe.
     - **Also found, not changed:** `gi_origin_cell` rounds `origin / spacing` on the GPU (ties to
       even on both drivers), the CPU with Rust's `round` (ties away), so `GiProbes::probe_at` and
       the scroll's old-origin row disagree with the GPU when the origin lands on a half cell
