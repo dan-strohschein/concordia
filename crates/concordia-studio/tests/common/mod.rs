@@ -13,8 +13,8 @@ use concordia_core::id::SessionId;
 use concordia_studio::{StudioModule, ToolCatalog};
 use serde_json::{Value, json};
 
-/// Tools a `concordia new` project offers (core + physics, nav, assets, anim, audio, UI, render and
-/// Studio).
+/// Tools a `concordia new` project offers (core + physics, nav, assets, anim, audio, UI, render,
+/// fracture, destruction, cloth and Studio).
 pub const PROJECT_TOOLS: &[&str] = &[
     "anim_inspect",
     "assert_eval",
@@ -28,11 +28,21 @@ pub const PROJECT_TOOLS: &[&str] = &[
     "audio_stop",
     "capture_reference",
     "capture_screenshot",
+    "cloth_create",
+    "cloth_inspect",
+    "cloth_proxies",
+    "cloth_set_map",
     "component_add",
     "component_get",
     "component_patch",
     "component_remove",
     "component_set",
+    "destruction_apply_strain",
+    "destruction_crumble",
+    "destruction_export",
+    "destruction_play",
+    "destruction_rebuild",
+    "destruction_record",
     "entity_create",
     "entity_despawn",
     "entity_duplicate",
@@ -40,6 +50,8 @@ pub const PROJECT_TOOLS: &[&str] = &[
     "entity_reparent",
     "entity_spawn",
     "entity_templates",
+    "fracture_generate",
+    "fracture_inspect",
     "gen_list",
     "gen_run",
     "graph_apply",

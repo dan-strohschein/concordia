@@ -127,6 +127,16 @@ fn manifest(name: &str, features: &Features) -> String {
         text.push_str(
             "\n# Generators: gen.list / gen.run (meshes, sounds, music, textures, Blender scripts).\n[gen]\n",
         );
+        text.push_str(
+            "\n# Fracture: fracture.generate cuts a mesh into a .breakable.ron recipe; fracture.inspect.\n[fracture]\n",
+        );
+        text.push_str(
+            "\n# Destruction: Breakable entities break in play (destruction.*: strain, crumble, caches).\n[destruction]\n",
+        );
+        text.push_str(concat!(
+            "\n# Cloth: .garment.ron garments worn in play (cloth.*); backend = \"auto\", \"cpu\" or \"gpu\".\n",
+            "[cloth]\n",
+        ));
     }
     if features.studio {
         text.push_str(

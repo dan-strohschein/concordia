@@ -24,7 +24,7 @@ async fn studio_with(
     edit(&dir.path().join("studio"));
     std::fs::write(
         dir.path().join("concordia.toml"),
-        "[input]\nmap = \"input/default.input.ron\"\n\n[physics]\n\n[nav]\n\n[assets]\n\n[anim]\n\n[audio]\n\n[ui]\n\n[render]\n\n[scripts]\n\n[replay]\n\n[gen]\n\n[studio]\n",
+        "[input]\nmap = \"input/default.input.ron\"\n\n[physics]\n\n[nav]\n\n[assets]\n\n[anim]\n\n[audio]\n\n[ui]\n\n[render]\n\n[scripts]\n\n[replay]\n\n[gen]\n\n[fracture]\n\n[destruction]\n\n[cloth]\n\n[studio]\n",
     )
     .unwrap();
     // QA injects input, so the project has an input map (2.5b.2a).
@@ -572,4 +572,84 @@ async fn server_holds_the_ui_designer_to_its_paths() {
         .await,
     );
     ok(&call(&client, "ui_inspect", designer(json!({}))).await);
+}
+
+/// M8 8.10b: fracture recipes, garments, body proxies and exported caches are files, so the
+/// server holds their writes to the role's paths like scenes and materials. Inside the paths
+/// a call reaches its method (and fails there, on the made-up mesh or the missing file).
+#[tokio::test]
+async fn server_holds_the_tech_artist_to_its_breakable_garment_and_cache_paths() {
+    let dir = tempfile::tempdir().unwrap();
+    let client = studio(&dir, |t| t).await;
+    let mesh = "asset:0190a2b4-0000-7000-8000-0000000000f1#mesh/Mesh/0";
+    let fracture =
+        |path: &str| json!({"mesh": mesh, "pattern": {"Uniform": {"cells": 4}}, "path": path});
+    let garment = |path: &str| json!({"mesh": mesh, "path": path});
+    let map = |path: &str| json!({"path": path, "map": "max_distance", "value": {"Uniform": 0.1}});
+    let proxies = |path: &str| json!({"skin": "asset:0190a2b4-0000-7000-8000-0000000000f1#skin/Body", "meshes": [mesh], "path": path});
+    let export = |recipe: &str, path: &str| json!({"recipe": recipe, "name": "fall", "path": path});
+    let cases = [
+        (
+            "fracture_generate",
+            fracture("assets/wall.breakable.ron"),
+            fracture("breakables/wall.breakable.ron"),
+        ),
+        (
+            "cloth_create",
+            garment("assets/cape.garment.ron"),
+            garment("garments/cape.garment.ron"),
+        ),
+        (
+            "cloth_set_map",
+            map("assets/cape.garment.ron"),
+            map("garments/cape.garment.ron"),
+        ),
+        (
+            "cloth_proxies",
+            proxies("assets/body.proxies.ron"),
+            proxies("garments/body.proxies.ron"),
+        ),
+        (
+            "destruction_export",
+            export("breakables/wall.breakable.ron", "assets/fall.dcache"),
+            export("breakables/wall.breakable.ron", "caches/fall.dcache"),
+        ),
+        (
+            "destruction_export",
+            export("scenes/wall.breakable.ron", "caches/fall.dcache"),
+            export("breakables/wall.breakable.ron", "caches/fall.dcache"),
+        ),
+    ];
+    let artist = |args: Value| with(args, "tech-artist", "s/2");
+    for (tool, outside, inside) in cases {
+        let refused = call(&client, tool, artist(outside.clone())).await;
+        assert_eq!(refused.is_error, Some(true), "{tool} {outside}");
+        assert!(
+            text(&refused).contains("NotPermitted"),
+            "{tool} {outside}: {}",
+            text(&refused)
+        );
+        let reached = call(&client, tool, artist(inside.clone())).await;
+        assert!(
+            !text(&reached).contains("NotPermitted"),
+            "{tool} {inside}: {}",
+            text(&reached)
+        );
+    }
+    // The level designer reads recipes and breaks them in play, but never cuts one.
+    let designer = |args: Value| with(args, "level-designer", "s/1");
+    let cut = call(
+        &client,
+        "fracture_generate",
+        designer(fracture("breakables/wall.breakable.ron")),
+    )
+    .await;
+    assert!(text(&cut).contains("NotPermitted"), "{}", text(&cut));
+    let read = call(
+        &client,
+        "fracture_inspect",
+        designer(json!({"path": "breakables/wall.breakable.ron"})),
+    )
+    .await;
+    assert!(!text(&read).contains("NotPermitted"), "{}", text(&read));
 }

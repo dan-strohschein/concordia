@@ -357,12 +357,17 @@ async fn m2_gate_every_m2_role_uses_a_tool_in_the_sample() {
         .await;
     assert_eq!(run["ok"], true, "{run}");
 
-    // The sample as a Studio project (the team tools and the generators join its own), served
-    // only to list the tools the default roles resolve against.
+    // The sample as a Studio project (the team tools, the generators and M8's fracture,
+    // destruction and cloth join its own), served only to list the tools the default roles
+    // resolve against.
     let studio = project();
     let manifest = studio.path().join("concordia.toml");
     let text = std::fs::read_to_string(&manifest).unwrap();
-    std::fs::write(&manifest, format!("{text}\n[gen]\n\n[studio]\n")).unwrap();
+    std::fs::write(
+        &manifest,
+        format!("{text}\n[gen]\n\n[fracture]\n\n[destruction]\n\n[cloth]\n\n[studio]\n"),
+    )
+    .unwrap();
     concordia_studio::init(studio.path(), std::path::Path::new("studio")).unwrap();
     let lister = Town::open(studio.path(), 1).await;
     let served: Vec<String> = lister
