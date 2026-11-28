@@ -7,7 +7,7 @@ Garments (M8 8.7–8.10): a skinned render mesh worn as cloth. This crate owns t
 - `Garment { source, simulation: SimSpec { triangles, max_error }, maps: Maps, tethers: TetherMode, solver: SolverSettings }` (`.garment.ron`, `EXTENSION`); `Garment::validate(vertices)`
 - `Maps { max_distance, backstop_distance, backstop_radius, stiffness, mass, damping }`, each a `Map::{Uniform(f32), PerVertex(Vec<f32>)}` over the simulation mesh's vertices; `Map::resolve`, `Maps::check`
 - `sim_mesh(&MeshData, &SimSpec) -> MeshData`: the render mesh welded (`concordia_assets::weld_positions`) and simplified (meshopt), with positions, triangles, joints and weights
-- `embed(render, sim) -> Embedding`, `Embedding::apply(sim_positions, indices)`: each render vertex as barycentric weights on a simulation triangle plus an offset along its normal
+- `embed(render, sim) -> Embedding`, `Embedding::apply(sim_positions, indices)` (the types live in `concordia-assets` since 8.10a and are re-exported): each render vertex as barycentric weights on a simulation triangle plus an offset along its normal
 - `tethers(sim, max_distance, TetherMode::{Geodesic, Euclidean}) -> Vec<Tether { vertex, anchor, length }>`
 - `project_max_distance(positions, skinned, max_distance)`
 - The CPU reference solver (8.8a, ADR-0182): `Cloth::from_sim(sim, max_distance, mass, &SolverSettings, Option<TetherMode>)` or `Cloth::from_sheet(positions, faces, inv_masses, ..)`; `Cloth::rest_state() -> ClothState { positions, velocities, skinned }`; `Cloth::step(&mut state, skinned, dt, &settings)`; `SolverSettings { substeps, gravity, stretch_compliance, bend_compliance: Option, damping, max_speed }`
@@ -23,6 +23,8 @@ Garments (M8 8.7–8.10): a skinned render mesh worn as cloth. This crate owns t
   - The Jolt adapter: `world::WorldColliders { physics: &PhysicsRuntime, layers }` (a `ColliderSource`, over `PhysicsRuntime::bodies_in_box`) and `world::primitives(&NearbyBody)`
   - Body proxies: `BodyProxies { proxies: Vec<BodyProxy { joint, shape: ProxyShape::{Sphere, Capsule, TaperedCapsule} }> }` (`.proxies.ron`, `PROXIES_EXTENSION`), `BodyProxies::generate(&Skeleton, &MeshData)`, `validate(joints)`, `pose(palette) -> Vec<Primitive>`; `ProxyShape::round`
   - 8.4's fields reach cloth through `concordia_destruction::ClothPushes` (a `ForceSource`), so cloth never depends on destruction
+- Garments in play (8.10a): `WornGarment { garment, proxies }` (component: the entity's skinned mesh is the garment's source), `ClothWind { velocity, drag }` (component; the first in entity order), `ClothStatus { backend, vertices, anchors, ticks, colliders, max_speed, max_from_skin, error }` (presentation-only; for agents). `ClothModule::new(ClothSettings { backend: BackendChoice::{auto, cpu, gpu}, simulate }, Option<DeviceFactory>)` (`[cloth] backend`, `simulate`). It writes `concordia_assets::ClothRenderer` for the renderer.
+- `cloth.proxies {skin, meshes, path, actor}`: `BodyProxies::generate` over a body's meshes on one skin (skeleton from `concordia_anim::load_skeleton`), written as one undoable edit.
 - `ClothModule` (`[cloth]`, needs `[assets]`): `cloth.create {mesh, path, triangles, max_error, tethers, actor}` (every vertex skinned until freed), `cloth.inspect {path}` and `cloth.set_map {path, map, value, actor}` (checked against the simulation mesh), each → `{path, vertices, triangles, anchors, tethers, cache_key, cached}`; garments are written with `Engine::write_text` (one undoable edit)
 
 ## Invariants
@@ -40,10 +42,18 @@ Garments (M8 8.7–8.10): a skinned render mesh worn as cloth. This crate owns t
   - Self-collision (opt-in per garment, CPU only for now): vertex–triangle pairs from a spatial hash (cells the mean edge long, at least twice the gap), one Gauss–Seidel pass in vertex then triangle order; each vertex stays `gap` in front of a triangle on the side it was on when the substep began, when near it or after crossing it inside its edges; pairs closer than the gap at rest are skipped. The GPU refuses a step that asks for it.
   - Body proxies are in the bind mesh's space and posed by the skinning palette (radii scaled by the matrix's mean axis length). Generation: each vertex belongs to its heaviest joint; a joint with children gets a segment to its children's mean, radii fitted by least squares (distance from the segment against how far along it), a capsule when the two agree within 0.1%; a leaf gets a sphere at its vertices' centroid with their mean distance. They are a sidecar (`.proxies.ron`), not part of the garment: a body is shared by every garment it wears.
 - Each GPU step uploads the state and reads it back (fine for tests and a few garments); keeping it resident is 8.10/8.11 work.
+- Garments in play (8.10a, `play.rs`):
+  - At play start, `[cloth]` loads every garment and proxies file a `WornGarment` names (derived data through the DDC); one that fails is logged and its wearer stays skinned. With `simulate = false` nothing is scheduled.
+  - `cloth.step` is an exclusive system in the **Presentation phase** (after animation has posed the tick). It writes only presentation-only components (`ClothRenderer`, `ClothStatus`), so cloth never changes the world hash, and nothing in simulation reads them (ADR-0183).
+  - The wearer is the pose owner: the entity or its nearest ancestor on the same skin with a `Pose`, else the topmost on that skin at its rest pose. The simulation mesh is skinned by the palette moved into the world (`world · K_j`), so the cloth is solved in the world: gravity, teleports and Jolt bodies are world-space, and body proxies pose with the same palette.
+  - Constraints are built on a wearer's first tick from its skinned pose, not from the simulation mesh's bind-space positions: a bind mesh's space may be scaled from the world's (the fixture mannequin's is 1:100).
+  - Colliders: posed body proxies, then the bodies `PhysicsQueries::bodies_in_box` finds within 0.5 m of the skin's box. Wind: the first `ClothWind`. No force-field pushes yet (they live in `concordia-destruction`).
+  - `ClothRenderer.positions` are in the wearer's space (`space`), so between ticks the draw follows its interpolated matrix.
+  - The backend: the GPU solver is built once per engine from the module's device factory (its own device on the engine thread, like the path tracer's); the renderer has another on its thread, so positions cross as CPU data. The GPU step still reads its state back every tick (8.8b).
 - At rest, the embedding reproduces the render mesh (to float precision where the render surface lies on the simulation mesh; off it, along the triangle's normal).
 
 ## How to test
-`cargo nextest run -p concordia-cloth`. The 8.9 tests are `tests/proxies.rs`, `collision.rs` (with Jolt), `forces.rs` and `robustness.rs`. The GPU tests (`tests/gpu.rs`) skip without a Metal device unless `CONCORDIA_REQUIRE_GPU=1`.
+`cargo nextest run -p concordia-cloth`. Garments in play and the cape golden are cross-crate: `concordia-tests` `cloth::*` and `cloth_golden::*`, on the fixture mannequin (`tests/src/caped.rs`). The 8.9 tests are `tests/proxies.rs`, `collision.rs` (with Jolt), `forces.rs` and `robustness.rs`. The GPU tests (`tests/gpu.rs`) skip without a Metal device unless `CONCORDIA_REQUIRE_GPU=1`.
 
 - The GPU kernels repeat the collision arithmetic of `collide.rs` from the numbers it precomputes (axis, length, `k`, `c`, the across direction), uploaded per step as five rows per collider plus a plane buffer; never comparing with infinity (the convex search starts from the first plane). GPU parity for colliders, wind, pushes, LOD and teleports is tested on Metal (`tests/gpu.rs`), within 8.8b's bound.
 
@@ -59,6 +69,7 @@ Garments (M8 8.7–8.10): a skinned render mesh worn as cloth. This crate owns t
 - Don't add float atomics or reductions to the kernels: they break the deterministic mode.
 - Don't make the solver depend on Jolt or on 8.4's fields: extend `ColliderSource`, `ForceSource` or their adapters.
 - Don't claim GPU self-collision: it is CPU only until its follow-up.
+- Don't write simulation components from `cloth.step` or read `ClothRenderer` / `ClothStatus` in simulation: cloth is presentation (ADR-0183).
 
 ## References
 - Ericson, *Real-Time Collision Detection* (2005), 5.1.5: the closest point on a triangle.
@@ -73,10 +84,11 @@ Garments (M8 8.7–8.10): a skinned render mesh worn as cloth. This crate owns t
 - Teschner, Heidelberger, Müller, Pomeranets and Gross, "Optimized Spatial Hashing for Collision Detection of Deformable Objects" (VMV 2003): the spatial hash.
 - The convex hull of two spheres (a "round cone") and its distance: derived here (the hull is the union of the spheres between them); support-function planes for convex hulls, textbook convex geometry.
 - Least-squares line fitting, the textbook method: proxy radii.
+- Area-weighted vertex normals and barycentric embedding of a render mesh in a simulation mesh: textbook (Botsch, Kobbelt, Pauly, Alliez and Lévy, *Polygon Mesh Processing*, 2010); the renderer's GPU deform mirrors them.
 - Apple, `MTLCompileOptions` documentation (fast math is on by default) and the *Metal Shading Language Specification* (its precision).
 
 ## Status
-M8 8.7a: the garment recipe, simulation mesh, embedding, maps and tethers. 8.7b: derived data in the DDC, `[cloth]` and `cloth.create` / `inspect` / `set_map`. 8.8a: the CPU reference solver (ADR-0182, ADR-0183), the garment's `solver` settings. 8.8b: the GPU solver, graph colouring and the CPU/GPU backend choice. 8.9: collision primitives, body proxies, Jolt's world, friction, self-collision (CPU), wind and pushes, teleport reset and simulation LOD; all but self-collision on the GPU too.
+M8 8.7a: the garment recipe, simulation mesh, embedding, maps and tethers. 8.7b: derived data in the DDC, `[cloth]` and `cloth.create` / `inspect` / `set_map`. 8.8a: the CPU reference solver (ADR-0182, ADR-0183), the garment's `solver` settings. 8.8b: the GPU solver, graph colouring and the CPU/GPU backend choice. 8.9: collision primitives, body proxies, Jolt's world, friction, self-collision (CPU), wind and pushes, teleport reset and simulation LOD; all but self-collision on the GPU too. 8.10a: garments worn in play (`WornGarment`, `cloth.step`, `ClothStatus`), `cloth.proxies`, `[cloth] backend` / `simulate`; the embedding moved to `concordia-assets` for the renderer.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

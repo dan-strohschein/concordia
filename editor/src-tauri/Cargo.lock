@@ -800,9 +800,11 @@ dependencies = [
  "concordia-rhi",
  "concordia-scene",
  "concordia-shaders",
+ "concordia-terra",
  "meshopt-sys",
  "serde",
  "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]

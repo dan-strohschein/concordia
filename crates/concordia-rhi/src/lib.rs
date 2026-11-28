@@ -38,6 +38,10 @@ pub use command::{
     StoreOp, TextureOrigin, TimerScope, Viewport,
 };
 pub use device::{Device, QueueKind, Submit};
+
+/// Creates a device on first use (a module that owns one: the renderer, the path tracer, cloth).
+pub type DeviceFactory =
+    std::sync::Arc<dyn Fn() -> Result<Box<dyn Device>, RhiError> + Send + Sync>;
 pub use error::RhiError;
 pub use format::Format;
 pub use handle::{

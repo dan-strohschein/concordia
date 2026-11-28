@@ -281,8 +281,23 @@ impl Project {
         if self.manifest.fracture.is_some() {
             modules.push(Arc::new(concordia_fracture::FractureModule));
         }
-        if self.manifest.cloth.is_some() {
-            modules.push(Arc::new(concordia_cloth::ClothModule));
+        if let Some(cloth) = &self.manifest.cloth {
+            let settings = concordia_cloth::ClothSettings {
+                backend: cloth.backend,
+                simulate: cloth.simulate,
+            };
+            let device: Option<concordia_rhi::DeviceFactory> = match cloth.backend {
+                concordia_cloth::BackendChoice::cpu => None,
+                _ => {
+                    let backend = self.render_backend()?;
+                    Some(Arc::new(move || {
+                        concordia_rhi_select::new_headless(backend)
+                    }))
+                }
+            };
+            modules.push(Arc::new(concordia_cloth::ClothModule::new(
+                settings, device,
+            )));
         }
         if let Some(d) = &self.manifest.destruction {
             modules.push(Arc::new(concordia_destruction::DestructionModule::new(

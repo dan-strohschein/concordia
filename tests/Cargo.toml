@@ -21,6 +21,9 @@ concordia-core.workspace = true
 # The canyon (M4 4.4c): its builder, and src/canyon.rs, which the canyon tests and the M4 gate
 # share (restore, load the example, render its paths on each draw path).
 concordia-assets.workspace = true
+# The caped mannequin (M8 8.10a): src/caped.rs, shared by the cloth play tests and the cape golden.
+concordia-anim.workspace = true
+concordia-cloth.workspace = true
 concordia-cluster.workspace = true
 concordia-gen.workspace = true
 concordia-perf.workspace = true

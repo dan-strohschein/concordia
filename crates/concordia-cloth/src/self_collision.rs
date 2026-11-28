@@ -7,7 +7,8 @@ use std::collections::HashMap;
 
 use concordia_core::math::Vec3;
 
-use crate::embed::{closest_on_triangle, normal};
+use crate::embed::closest_on_triangle;
+use concordia_assets::triangle_normal as normal;
 
 /// A grid cell's integer coordinates.
 type Cell = [i32; 3];

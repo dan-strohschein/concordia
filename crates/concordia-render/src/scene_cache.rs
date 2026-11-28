@@ -189,6 +189,9 @@ fn blend(before: &EntityItems, now: &EntityItems, alpha: f32) -> EntityItems {
     let mut out = now.clone();
     if let (Some(a), Some(b)) = (&before.draw, &mut out.draw) {
         b.world = lerp_matrix(a.world, b.world, alpha);
+        if let (Some(c), Some(d)) = (&a.cloth, &mut b.cloth) {
+            *d = d.blended(c, alpha);
+        }
     }
     if let (Some(a), Some(b)) = (&before.pose, &mut out.pose) {
         b.world = lerp_matrix(a.world, b.world, alpha);

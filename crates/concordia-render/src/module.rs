@@ -12,7 +12,7 @@ use crate::assets::AssetKind;
 use concordia_command::Actor;
 use concordia_core::math::Vec3;
 use concordia_reflect::Reflect;
-use concordia_rhi::{Device, RhiError};
+use concordia_rhi::RhiError;
 use concordia_shaders::{SlangToolchain, SlangcCompiler};
 use concordia_terra::SimClock;
 use serde::{Deserialize, Serialize};
@@ -29,7 +29,7 @@ use crate::{Image, MemoryAssets, RenderError, RenderRequest, RenderWorld, Render
 use crate::{SceneCache, SceneDelta};
 
 /// Creates the GPU device on first use (so engines start without one).
-pub type DeviceFactory = Arc<dyn Fn() -> Result<Box<dyn Device>, RhiError> + Send + Sync>;
+pub use concordia_rhi::DeviceFactory;
 
 /// Registers render components and `capture.screenshot`.
 pub struct RenderModule {

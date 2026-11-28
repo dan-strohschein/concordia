@@ -76,6 +76,7 @@ export interface FrameStats {
    * Closures a pixel may evaluate (the platform's budget, or the project's lower one).
    */
   closure_budget: number;
+  cloth: ClothStats;
   /**
    * CPU time to prepare, record and submit it (ms).
    */
@@ -139,6 +140,36 @@ export interface FrameStats {
    * Width in pixels.
    */
   width: number;
+}
+/**
+ * Garments: how many the GPU deformed, their vertices and what was uploaded (M8 8.10a).
+ */
+export interface ClothStats {
+  /**
+   * Bytes of bindings (triangles, adjacency, embedding) uploaded this frame: only a garment's
+   * first frame.
+   */
+  binding_bytes: number;
+  /**
+   * Render vertices the GPU wrote (position, normal and tangent each); never on the CPU.
+   */
+  deformed_vertices: number;
+  /**
+   * Garments deformed on the GPU.
+   */
+  garments: number;
+  /**
+   * Garments drawn at their bind pose instead: the binding doesn't fit the render mesh.
+   */
+  refused: number;
+  /**
+   * Their simulation vertices (uploaded as positions).
+   */
+  simulated_vertices: number;
+  /**
+   * Bytes of simulation positions uploaded this frame (16 per vertex).
+   */
+  uploaded_bytes: number;
 }
 /**
  * A material simplified to fit the closure budget.

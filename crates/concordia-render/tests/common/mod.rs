@@ -498,3 +498,13 @@ pub fn flip(expected: &Image, actual: &Image) -> concordia_testkit::golden::Flip
     };
     concordia_testkit::golden::flip_score(&img(expected), &img(actual)).unwrap()
 }
+
+/// Pixels whose channels differ by more than `steps`.
+pub fn differing(a: &Image, b: &Image, steps: u8) -> usize {
+    assert_eq!((a.width, a.height), (b.width, b.height));
+    a.rgba
+        .chunks(4)
+        .zip(b.rgba.chunks(4))
+        .filter(|(x, y)| x.iter().zip(*y).any(|(p, q)| p.abs_diff(*q) > steps))
+        .count()
+}

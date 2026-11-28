@@ -4,6 +4,7 @@
 mod assets;
 mod budget;
 mod camera;
+mod cloth;
 pub mod cluster;
 mod components;
 mod cull;
@@ -58,6 +59,7 @@ pub mod vsm;
 pub use assets::{AssetSource, MemoryAssets, resolve};
 pub use budget::{effective_closure_budget, platform_closure_budget};
 pub use camera::view_matrix;
+pub use cloth::{ClothDraw, ClothStats};
 pub use components::{
     Camera, DirectionalLight, Environment, Msaa, PointLight, Projection, SpotLight, Tonemap,
 };

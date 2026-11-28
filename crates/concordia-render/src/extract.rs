@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use concordia_anim::{AnimLibrary, Pose, Skeleton};
-use concordia_assets::{AssetRef, MeshRenderer, PieceRenderer, Skinned};
+use concordia_assets::{AssetRef, ClothRenderer, MeshRenderer, PieceRenderer, Skinned};
 use concordia_core::id::EntityId;
 use concordia_core::math::{Mat4, Vec3};
 use concordia_scene::builtin::{Parent, Transform, world_transform, world_transforms};
@@ -35,6 +35,8 @@ pub struct DrawItem {
     pub instanced: bool,
     /// Its simulation LOD level (its own `SimLod`, else its pose owner's; the `lod` view mode).
     pub sim_lod: Option<u8>,
+    /// The garment deforming it on the GPU (a `ClothRenderer`; M8 8.10a), drawn unskinned.
+    pub cloth: Option<crate::ClothDraw>,
 }
 
 /// A posed character as extracted: its skeleton, pose and world matrix.
@@ -341,7 +343,29 @@ fn piece_draw(world: &World, entity: EntityId, matrix: Mat4, m: &MeshRenderer) -
         representation: None,
         instanced: false,
         sim_lod: sim_lod_of(world, entity),
+        cloth: None,
     }
+}
+
+/// `entity`'s garment draw: its `ClothRenderer`'s mesh deformed by its cloth, placed in the
+/// space its positions are in (else its own), unskinned; `None` without one it can draw.
+fn cloth_draw(world: &World, entity: EntityId, matrix: Mat4) -> Option<DrawItem> {
+    let r = world.get::<ClothRenderer>(entity)?;
+    let cloth = crate::ClothDraw::of(r)?;
+    let space = r.space.and_then(|s| world_transform(world, s));
+    Some(DrawItem {
+        entity,
+        world: space.unwrap_or(matrix),
+        mesh: r.mesh.mesh.clone(),
+        material: r.mesh.material.clone(),
+        cast_shadows: r.mesh.cast_shadows,
+        mobility: r.mesh.mobility,
+        skin: None,
+        representation: representation_of(world, entity),
+        instanced: false,
+        sim_lod: sim_lod_of(world, entity),
+        cloth: Some(cloth),
+    })
 }
 
 impl EntityItems {
@@ -382,17 +406,20 @@ impl EntityItems {
             });
         }
         Self {
-            draw: world.get::<MeshRenderer>(entity).map(|r| DrawItem {
-                entity,
-                world: matrix,
-                mesh: r.mesh.clone(),
-                material: r.material.clone(),
-                cast_shadows: r.cast_shadows,
-                mobility: r.mobility,
-                skin: pose_owner(world, entity),
-                representation: representation_of(world, entity),
-                instanced: false,
-                sim_lod: sim_lod_of(world, entity),
+            draw: cloth_draw(world, entity, matrix).or_else(|| {
+                world.get::<MeshRenderer>(entity).map(|r| DrawItem {
+                    entity,
+                    world: matrix,
+                    mesh: r.mesh.clone(),
+                    material: r.material.clone(),
+                    cast_shadows: r.cast_shadows,
+                    mobility: r.mobility,
+                    skin: pose_owner(world, entity),
+                    representation: representation_of(world, entity),
+                    instanced: false,
+                    sim_lod: sim_lod_of(world, entity),
+                    cloth: None,
+                })
             }),
             light: world
                 .get::<DirectionalLight>(entity)

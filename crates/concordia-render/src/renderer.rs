@@ -165,6 +165,8 @@ pub struct Renderer {
     clusters: ClusterSettings,
     stats: RenderStats,
     assets: GpuAssets,
+    /// Garments' kernels and bindings (M8 8.10a).
+    garments: crate::cloth::Garments,
     /// The in-game UI's textures (images and glyph atlas pages).
     ui_textures: crate::ui_pass::UiTextures,
     frames: u64,
@@ -304,6 +306,8 @@ struct FramePlan<'a> {
     tonemap: Tonemap,
     /// The in-game UI's buffers, drawn after tonemapping and before the editor overlays.
     ui: Option<UiPrepared>,
+    /// Garments' dispatches, before anything draws (M8 8.10a).
+    cloth: Vec<Command>,
 }
 
 /// The UI's quads and stops uploaded for one frame.
@@ -430,6 +434,8 @@ pub struct RenderStats {
     pub temporal: crate::temporal::TemporalStats,
     /// The sun's shadows: the technique that ran and the virtual shadow maps' pages (M4 4.7).
     pub shadows: crate::vsm::ShadowStats,
+    /// Garments deformed on the GPU (M8 8.10a).
+    pub cloth: crate::ClothStats,
 }
 
 impl Renderer {
@@ -470,6 +476,7 @@ impl Renderer {
             clusters: ClusterSettings::default(),
             stats: RenderStats::default(),
             assets: GpuAssets::default(),
+            garments: crate::cloth::Garments::default(),
             ui_textures: crate::ui_pass::UiTextures::default(),
             frames: 0,
             timeline: None,
@@ -1078,12 +1085,24 @@ impl Renderer {
         let mut resolved = crate::assets::resolve(world, assets, &|r| self.holds(r))?;
         let materials = self.load_assets(&resolved, &mut up)?;
         self.programs.fit(&materials)?;
-        let skinning = SkinFrame::new(
+        let device_arc = self.device.clone();
+        let garments = self.garments.prepare(
+            (device_arc.as_ref(), self.pipelines.compiler()),
+            &mut up,
+            world,
+            &self.assets.meshes,
+        )?;
+        garments.kept.iter().for_each(|b| {
+            frame.keep(*b);
+        });
+        self.stats.cloth = garments.stats;
+        let mut skinning = SkinFrame::new(
             world,
             &self.assets.meshes,
             &self.assets.joint_bounds,
             &self.motion,
         );
+        crate::cloth::place(&mut skinning.placements, &garments.deformed);
         self.report_unskinnable(&skinning.refused);
         let device = self.device.clone();
         let device = device.as_ref();
@@ -1343,12 +1362,18 @@ impl Renderer {
         ) in order.into_iter().enumerate()
         {
             let instance = instance as u32;
-            let mesh = self.assets.meshes[&world.draws[item].mesh];
+            let mesh = crate::cloth::streams(
+                self.assets.meshes[&world.draws[item].mesh],
+                garments.deformed[item],
+            );
             let placed = &skinning.placements[item];
             let casts = world.draws[item].cast_shadows;
             if casts {
                 std::hash::Hash::hash(&mesh.indices, &mut casting);
                 hash_matrix(&placed.world, &mut casting);
+                if let Some(cloth) = &world.draws[item].cloth {
+                    crate::cloth::hash_positions(cloth, &mut casting);
+                }
                 if let Some(pose) = placed.pose {
                     world.skins[pose]
                         .palette
@@ -1402,6 +1427,7 @@ impl Renderer {
                 match prepass_draws.last_mut() {
                     Some(c)
                         if c.push.indices == mesh.indices
+                            && c.push.positions == mesh.positions
                             && c.push.instance + c.instances == instance =>
                     {
                         c.instances += 1;
@@ -1443,7 +1469,7 @@ impl Renderer {
                 shape.as_ref(),
                 Geometry::Mesh,
             )?;
-            let batch = (pipeline, material_index, mesh.indices);
+            let batch = (pipeline, material_index, mesh.indices, mesh.positions);
             match draws.last_mut() {
                 Some(d) if d.batch == batch && d.first + d.instances == instance => {
                     d.instances += 1
@@ -1726,6 +1752,7 @@ impl Renderer {
                 false => Tonemap::Linear,
             },
             ui,
+            cloth: garments.commands,
         };
         let resolved = plan.temporal.is_some();
         self.stats.temporal = match &plan.temporal {
@@ -1997,7 +2024,11 @@ impl Renderer {
                 let mut shape = std::hash::DefaultHasher::new();
                 d.mesh.hash(&mut shape);
                 d.material.hash(&mut shape);
+                if let Some(cloth) = &d.cloth {
+                    crate::cloth::hash_positions(cloth, &mut shape);
+                }
                 let bounds = match placed.pose {
+                    _ if d.cloth.is_some() => placed.bounds,
                     Some(pose) => {
                         world.skins[pose]
                             .palette
@@ -2375,6 +2406,7 @@ impl Renderer {
             grid,
             tonemap: tonemap_mode,
             ui,
+            cloth,
         } = plan;
         let job = &job;
         let device = self.device.clone();
@@ -2423,6 +2455,7 @@ impl Renderer {
             Layout::Undefined,
             Some(final_layout),
         );
+        crate::cloth::add_pass(&mut graph, cloth);
         if let Some(m) = &meshlets {
             m.add_pass(&mut graph);
         }
@@ -2998,6 +3031,7 @@ impl Drop for Renderer {
         std::mem::take(&mut self.retired).release(self.device.as_ref(), &mut self.recycle);
         self.recycle.clear(self.device.as_ref());
         self.assets.destroy(self.device.as_ref());
+        self.garments.destroy(self.device.as_ref());
         self.ui_textures.destroy(self.device.as_ref());
         self.shadow_maps.destroy(self.device.as_ref());
         self.vsm_res.destroy(self.device.as_ref());
@@ -3342,6 +3376,7 @@ fn append_caster(list: &mut Vec<ShadowDraw>, draw: ShadowDraw) {
     match list.last_mut() {
         Some(c)
             if c.push.indices == draw.push.indices
+                && c.push.positions == draw.push.positions
                 && c.push.instance + c.instances == draw.push.instance =>
         {
             c.instances += 1;

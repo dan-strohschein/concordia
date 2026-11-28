@@ -64,6 +64,8 @@ pub struct FrameStats {
     /// The sun's shadows: the technique that ran (and why `vsm` fell back) and the virtual shadow
     /// maps' page counts (M4 4.7).
     pub shadows: crate::vsm::ShadowStats,
+    /// Garments: how many the GPU deformed, their vertices and what was uploaded (M8 8.10a).
+    pub cloth: crate::ClothStats,
 }
 
 /// How the frame's opaque static geometry reached the rasterizer (ADR-0100).
@@ -211,6 +213,7 @@ pub(crate) fn record(
             .collect(),
         temporal: stats.temporal,
         shadows: stats.shadows,
+        cloth: stats.cloth,
     });
     if let Some(timing) = early {
         last.apply(&timing);

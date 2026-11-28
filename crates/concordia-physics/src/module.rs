@@ -41,6 +41,20 @@ impl PhysicsQueries {
     ) -> Option<crate::runtime::RayHit> {
         self.0.0.lock().ok()?.raycast(ray, max_distance, layers)
     }
+
+    /// The solid bodies on `layers` overlapping the box from `min` to `max`
+    /// ([`PhysicsRuntime::bodies_in_box`]).
+    pub fn bodies_in_box(
+        &self,
+        min: Vec3,
+        max: Vec3,
+        layers: LayerMask,
+    ) -> Result<Vec<crate::NearbyBody>, crate::PhysicsError> {
+        let runtime = self.0.0.lock().map_err(|_| {
+            crate::PhysicsError::Invalid("the physics world's lock is poisoned".into())
+        })?;
+        runtime.bodies_in_box(min, max, layers)
+    }
 }
 
 /// Registers physics components and steps Jolt in every play world.

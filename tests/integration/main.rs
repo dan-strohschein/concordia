@@ -3,6 +3,8 @@
 //! `test(/^m<n>_/)`. `bless_reference` stays its own (release-only) binary.
 
 mod canyon;
+mod cloth;
+mod cloth_golden;
 mod destruction_golden;
 mod graph_library;
 mod lamplight_content;

@@ -1,15 +1,16 @@
-//! `cloth.create`, `cloth.inspect` and `cloth.set_map`.
+//! `cloth.create`, `cloth.inspect`, `cloth.set_map` and `cloth.proxies`.
 
 use concordia_api::{ApiError, ApiErrorKind, CallCtx, Engine, Method};
 use concordia_command::Actor;
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
-use concordia_assets::AssetDb;
+use concordia_assets::{AssetDb, AssetRef, MeshData};
 use concordia_core::ddc::Ddc;
 
 use crate::{
-    ClothError, EXTENSION, Garment, Map, Maps, SimSpec, Stored, TetherMode, derived, tethers,
+    BodyProxies, ClothError, EXTENSION, Garment, Map, Maps, PROXIES_EXTENSION, SimSpec, Stored,
+    TetherMode, derived, tethers,
 };
 
 /// Make a garment from a skinned mesh and write it as a .garment.ron (e.g. {"mesh": "asset:<id>#mesh/Cape", "path": "garments/cape.garment.ron", "triangles": 400}). Every vertex starts skinned (max distance 0); free the parts that should move with cloth.set_map. The simulation mesh is derived data in the DDC; the garment is one undoable edit.
@@ -81,6 +82,86 @@ pub struct ClothSetMapParams {
     pub value: Map,
     /// Who is editing (required; logged).
     pub actor: Option<Actor>,
+}
+
+/// Fit body proxies (spheres and tapered capsules on joints) to a skinned body and write them as a .proxies.ron, for garments to collide with (e.g. {"skin": "asset:<id>#skin/Body", "meshes": ["asset:<id>#mesh/Body"], "path": "garments/body.proxies.ron"}). The meshes are the body's parts on that skin; one undoable edit.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct ClothProxies;
+
+/// `cloth.proxies` params.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct ClothProxiesParams {
+    /// The body's skin ("asset:<id>#skin/…").
+    pub skin: String,
+    /// The body's meshes on that skin ("asset:<id>#mesh/…"; at least one).
+    pub meshes: Vec<String>,
+    /// Project-relative output path ending in .proxies.ron.
+    pub path: String,
+    /// Who is writing it (required; logged).
+    pub actor: Option<Actor>,
+}
+
+/// `cloth.proxies` result.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct ClothProxiesResult {
+    /// The proxies file.
+    pub path: String,
+    /// Proxies written (one per joint that holds vertices).
+    pub proxies: u32,
+}
+
+impl Method for ClothProxies {
+    const NAME: &'static str = "cloth.proxies";
+    const MUTATES: bool = true;
+    type Params = ClothProxiesParams;
+    type Result = ClothProxiesResult;
+
+    fn call(
+        engine: &mut Engine,
+        ctx: &CallCtx,
+        p: ClothProxiesParams,
+    ) -> Result<ClothProxiesResult, ApiError> {
+        engine.project_file(&p.path, PROXIES_EXTENSION)?;
+        if p.meshes.is_empty() {
+            return Err(invalid("`meshes` needs at least one mesh").at("/meshes"));
+        }
+        let skin: AssetRef = p
+            .skin
+            .parse()
+            .map_err(|e| invalid(format!("{}: {e}", p.skin)).at("/skin"))?;
+        let (registry, db) = engine.registry_and_state_mut::<AssetDb>();
+        let db = db.ok_or_else(|| invalid("cloth needs [assets]"))?;
+        let skeleton = concordia_anim::load_skeleton(db, registry, &skin)
+            .map_err(|e| invalid(format!("{}: {e}", p.skin)).at("/skin"))?;
+        let body = merged_skin(db, &p.meshes)?;
+        let proxies = BodyProxies::generate(&skeleton, &body)
+            .map_err(|e| invalid(e.to_string()).at("/meshes"))?;
+        let text = concordia_scene::write_document(&proxies).map_err(|e| invalid(e.to_string()))?;
+        engine.write_text(ctx, "cloth.proxies", &p.path, PROXIES_EXTENSION, &text)?;
+        Ok(ClothProxiesResult {
+            path: p.path,
+            proxies: proxies.proxies.len() as u32,
+        })
+    }
+}
+
+/// The positions and skin of `meshes`, one after another (what proxy fitting reads).
+fn merged_skin(db: &mut AssetDb, meshes: &[String]) -> Result<MeshData, ApiError> {
+    let mut body = MeshData::default();
+    for (i, m) in meshes.iter().enumerate() {
+        let at = format!("/meshes/{i}");
+        let reference: AssetRef = m
+            .parse()
+            .map_err(|e| invalid(format!("{m}: {e}")).at(&at))?;
+        let mesh = db
+            .load_mesh(&reference)
+            .map_err(|e| invalid(format!("{m}: {e}")).at(&at))?;
+        body.positions.extend(&mesh.positions);
+        body.joints.extend(&mesh.joints);
+        body.weights.extend(&mesh.weights);
+    }
+    Ok(body)
 }
 
 impl Method for ClothCreate {
