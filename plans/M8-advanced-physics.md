@@ -963,6 +963,20 @@ Bring Chaos-class physics to Concordia **on top of Jolt**, not instead of it:
   - **Tests first:** `vulkan_gpu_workflow_runs_on_the_self_hosted_gpu_only_on_demand` (no
     automatic triggers); `perf_run_writes_a_report_and_exits_by_its_verdict` on Vulkan; the
     NVIDIA record's caps test.
+  - **As built so far** (`m8/8.12c-editor-runner`, 2026-11-28):
+    - `rtx3090_meets_m1_with_mesh_shaders_and_discrete_memory` and
+      `the_rtx3090_is_chosen_over_lavapipe` failed first (no fixture), then passed on the recorded
+      `nvidia-rtx3090.probe.json`.
+    - `vulkan_gpu_workflow_runs_on_the_self_hosted_gpu_only_on_demand` failed without the workflow
+      and with a `pull_request` trigger added ("found \"pull_request\""), and passes on it.
+    - `perf_run_writes_a_report_and_exits_by_its_verdict` now runs on Vulkan (it was skipped off
+      Metal) and passes; nothing failed first, since V6 had already fixed the runner.
+    - `tools/doctor.sh` on this machine reports the six new checks correctly. A first version
+      read the Vulkan loader as missing: under `pipefail`, `grep -q` closing the pipe made
+      `ldconfig` fail, so the output is captured first.
+    - **Open:** the editor's viewport (WebKitGTK and GTK's development packages and `pnpm` aren't
+      installed here; installing them needs the author), and registering the runner (the author's
+      call: a dedicated account and the repository's approval setting first, per the guide).
 
 ## Milestone gate (the executable acceptance test: exact command and what it asserts)
 `just gate M8` runs `tests/gates/m8_*.rs`, which asserts:

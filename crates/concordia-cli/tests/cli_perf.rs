@@ -1,5 +1,7 @@
 //! `concordia perf run` (M4 phase 4.1a): measures a perf scene, writes its report and exits by
-//! its verdict. Needs a GPU (required with CONCORDIA_REQUIRE_GPU=1).
+//! its verdict, on the selected backend (M8 8.12b). Needs a GPU (required with
+//! CONCORDIA_REQUIRE_GPU=1 or CONCORDIA_REQUIRE_VULKAN=1). Only a Mac can be the reference
+//! machine (ADR-0089), so the budget half runs on macOS only.
 
 mod common;
 
@@ -35,10 +37,15 @@ fn perf_folder(dir: &Path, reference: &str, budget: Option<&str>) -> String {
 const ELSEWHERE: &str = "ReferenceMachine(name: \"elsewhere\", device_name: \"No Such GPU\", gpu_cores: 1, memory_gb: 1, os: \"macOS\", os_major: 1, families: [])";
 
 fn has_gpu() -> bool {
-    match concordia_rhi_metal::probe() {
+    let choice = concordia_rhi_select::BackendChoice::Auto;
+    let backend = concordia_rhi_select::choose_from_env(choice).expect("a backend");
+    match concordia_rhi_select::probe(backend) {
         Ok(_) => true,
         Err(e) => {
-            assert!(!concordia_testkit::gpu_required(), "no Metal device: {e}");
+            assert!(
+                !concordia_testkit::device_required(backend),
+                "no {backend:?} device: {e}"
+            );
             false
         }
     }
@@ -76,6 +83,9 @@ fn perf_run_writes_a_report_and_exits_by_its_verdict() {
         stderr(&output)
     );
 
+    if !cfg!(target_os = "macos") {
+        return;
+    }
     let host = run(&["gpu-probe"], dir.path());
     let caps: serde_json::Value = serde_json::from_str(&stdout(&host)).unwrap();
     let reference = this_mac(&caps["caps"]);
