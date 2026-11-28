@@ -92,6 +92,31 @@ check_macos_only() {
   check_present xcode_metal_present info xcrun -sdk macosx metal --version
 }
 
+# Linux: what the native crates build with, and what the Vulkan tests need (M8 8.12).
+check_linux_only() {
+  [[ "$(uname -s)" == Linux ]] || return 0
+  check_present cmake_present required cmake --version
+  check_present c_compiler_present required cc --version
+  if pkg-config --exists alsa 2>/dev/null; then report alsa_headers_present ok "$(pkg-config --modversion alsa)"
+  else fail alsa_headers_present "run: sudo apt-get install libasound2-dev"
+  fi
+  # Captured first: `grep -q` stops early, and under pipefail ldconfig's SIGPIPE would fail the test.
+  local libs
+  libs="$(ldconfig -p 2>/dev/null || true)"
+  if grep -q 'libvulkan\.so\.1' <<<"$libs"; then report vulkan_loader_present ok "libvulkan.so.1"
+  else report vulkan_loader_present info "missing (sudo apt-get install libvulkan1 mesa-vulkan-drivers)"
+  fi
+  local layer
+  for layer in /usr/share/vulkan/explicit_layer.d /etc/vulkan/explicit_layer.d "${HOME}/.local/share/vulkan/explicit_layer.d"; do
+    [[ -f "$layer/VkLayer_khronos_validation.json" ]] && break
+    layer=""
+  done
+  if [[ -n "$layer" ]]; then report vulkan_validation_layer ok "$layer"
+  else report vulkan_validation_layer info "missing (sudo apt-get install vulkan-validationlayers)"
+  fi
+  check_present xvfb_run_present info sh -c 'command -v xvfb-run'
+}
+
 main() {
   echo "Concordia toolchain doctor"
   check_min rustup_min_1_28 "$MIN_RUSTUP" rustup --version
@@ -112,6 +137,7 @@ main() {
   check_present cargo_component_present info cargo component --version
   check_present claude_cli_present info claude --version
   check_macos_only
+  check_linux_only
   check_present slangc_present info slangc -version
   check_present python3_present info python3 --version
   check_present blender_present info blender --version

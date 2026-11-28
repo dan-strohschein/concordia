@@ -319,6 +319,21 @@ fn slot_rect() -> Result<(), String> {
     Err("the native viewport is built for macOS and Linux".into())
 }
 
+/// Makes GTK open on X11 when the shell chose X11: without `WAYLAND_DISPLAY`, GTK would still try
+/// Wayland's default socket and, on a desktop, open there, and the native viewport's setup would
+/// fail (under `xvfb-run` on a Wayland desktop; M8 8.12c). Call before GTK starts.
+#[cfg(target_os = "linux")]
+fn pin_gdk_backend() {
+    let var = |name: &str| std::env::var(name).ok();
+    if concordia_editor::native::x11_session(
+        var("GDK_BACKEND").as_deref(),
+        var("WAYLAND_DISPLAY").as_deref(),
+        var("DISPLAY").as_deref(),
+    ) {
+        gtk::gdk::set_allowed_backends("x11");
+    }
+}
+
 /// This platform's and session's native features (`GDK_BACKEND`, `WAYLAND_DISPLAY`, `DISPLAY`).
 fn native_support() -> concordia_editor::native::NativeSupport {
     use concordia_editor::native::{support, x11_session};
@@ -396,6 +411,8 @@ fn arg(args: &[String], name: &str) -> Option<String> {
 }
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    pin_gdk_backend();
     let args: Vec<String> = std::env::args().collect();
     let project = PathBuf::from(arg(&args, "--project").unwrap_or_else(|| ".".into()));
     let smoke = args.iter().any(|a| a == "--smoke-test");

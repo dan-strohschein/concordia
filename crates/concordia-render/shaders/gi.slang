@@ -3,6 +3,7 @@
 // rule mirrors `src/gi` (`octa.rs`, `probe.rs`), whose CPU tests pin it.
 module gi;
 import bindless;
+import wrap;
 
 // Interior texels per probe and with the one-texel border (irradiance, distance).
 public static const uint GI_IRR = 8;
@@ -60,18 +61,17 @@ public uint3 gi_probe_cell(GiVolume v, uint index) {
 // lattice by whole cells keeps every probe still inside in its slot.
 public int3 gi_origin_cell(GiVolume v) { return int3(round(v.origin / v.spacing)); }
 
-int3 gi_wrap(int3 a, int3 n) { return ((a % n) + n) % n; }
 
 // The world cell the probe in slot `index` stands for.
 public int3 gi_world_cell(GiVolume v, uint index) {
     int3 o = gi_origin_cell(v);
     int3 n = int3(v.counts);
-    return o + gi_wrap(int3(gi_probe_cell(v, index)) - o, n);
+    return o + wrap(int3(gi_probe_cell(v, index)) - o, n);
 }
 
 // The slot of world cell `w` (inside the lattice).
 public uint gi_slot(GiVolume v, int3 w) {
-    uint3 c = uint3(gi_wrap(w, int3(v.counts)));
+    uint3 c = uint3(wrap(w, int3(v.counts)));
     return gi_probe_index(v, c);
 }
 

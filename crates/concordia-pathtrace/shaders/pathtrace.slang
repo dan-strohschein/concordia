@@ -2,6 +2,7 @@
 // the scene packed by `src/gpu.rs`. One thread per pixel adds samples [first, first + count) to
 // its running sum; the CPU divides and exposes after the last batch.
 import bindless;
+import wrap;
 import bvh;
 import material;
 
@@ -119,7 +120,7 @@ float min3v(float3 v) { return min(v.x, min(v.y, v.z)); }
 // the top; `fallback` without a texture.
 float4 texel_at(Ctx c, uint4 t, int x, int y) {
     int w = int(t.y), h = int(t.z);
-    uint col = uint(((x % w) + w) % w), row = uint(((y % h) + h) % h);
+    uint col = uint(wrap(x, w)), row = uint(wrap(y, h));
     return c.texels[t.x + row * t.y + col];
 }
 

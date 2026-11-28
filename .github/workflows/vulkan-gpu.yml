@@ -1,0 +1,63 @@
+name: vulkan-gpu
+
+# Every suite on a real Vulkan GPU (M8 8.12): the author's Linux machine (an NVIDIA RTX 3090) as a
+# self-hosted runner labelled `vulkan-gpu`, under strict validation, with window surfaces on Xvfb.
+# lavapipe (the `vulkan` workflow) hid an exit crash, a GI miscompile and the swapchain path; this
+# catches them. The repository is public, so this runs ONLY by hand (`workflow_dispatch` needs write
+# access): never on pull requests, whose code would run on the author's machine. Set up the runner
+# as described in `docs/guides/vulkan-gpu-runner.md`.
+on:
+  workflow_dispatch:
+    inputs:
+      filter:
+        description: nextest filter expression for the workspace run (all by default)
+        type: string
+        default: all()
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vulkan-gpu
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  gpu:
+    name: vulkan (real GPU)
+    runs-on: [self-hosted, linux, x64, vulkan-gpu]
+    timeout-minutes: 180
+    env:
+      CONCORDIA_REQUIRE_VULKAN: "1"
+      CONCORDIA_BACKEND: vulkan
+      CONCORDIA_VULKAN_VALIDATION: strict
+      CONCORDIA_GOLDEN_KEEP: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Toolchain, Slang and the glTF sample assets
+        run: |
+          rustup toolchain install
+          just slang-fetch
+          just gltf-assets
+      - name: Vulkan devices
+        run: vulkaninfo --summary
+      - name: gpu-probe on Vulkan
+        run: cargo run -q -p concordia-cli -- gpu-probe --backend vulkan --require-m1
+      - name: The Vulkan backend (surface cases on an Xvfb window)
+        run: xvfb-run -a -s "-screen 0 1600x1000x24" cargo nextest run -p concordia-rhi-vulkan --profile ci --no-tests=fail
+      - name: Fixtures (WASM and native modules, Lamplight)
+        if: ${{ !cancelled() }}
+        run: just lamplight-build
+      - name: The whole workspace and every gate on Vulkan
+        if: ${{ !cancelled() }}
+        run: xvfb-run -a -s "-screen 0 1600x1000x24" cargo nextest run --workspace --profile lavapipe --no-fail-fast -E "$FILTER"
+        env:
+          FILTER: ${{ inputs.filter }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: golden-vulkan-gpu
+          path: target/golden-failures/
+          if-no-files-found: ignore

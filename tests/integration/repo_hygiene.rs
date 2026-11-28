@@ -648,6 +648,43 @@ fn vulkan_workflow_runs_the_backend_on_lavapipe_on_demand() {
     }
 }
 
+/// The real-GPU Vulkan run (M8 8.12) uses a self-hosted runner on a public repository, so it must
+/// only ever start by hand (`workflow_dispatch` needs write access) and never on pull requests,
+/// whose code would then run on the author's machine.
+#[test]
+fn vulkan_gpu_workflow_runs_on_the_self_hosted_gpu_only_on_demand() {
+    assert_contains_all(
+        ".github/workflows/vulkan-gpu.yml",
+        &[
+            "workflow_dispatch",
+            "runs-on: [self-hosted, linux, x64, vulkan-gpu]",
+            "CONCORDIA_REQUIRE_VULKAN: \"1\"",
+            "CONCORDIA_BACKEND: vulkan",
+            "CONCORDIA_VULKAN_VALIDATION: strict",
+            "CONCORDIA_GOLDEN_KEEP: \"1\"",
+            "xvfb-run",
+            "gpu-probe --backend vulkan --require-m1",
+            "nextest run -p concordia-rhi-vulkan",
+            "nextest run --workspace",
+            "golden-vulkan-gpu",
+        ],
+    );
+    let workflow =
+        std::fs::read_to_string(repo_root().join(".github/workflows/vulkan-gpu.yml")).unwrap();
+    for automatic in [
+        "pull_request",
+        "push:",
+        "schedule",
+        "workflow_run",
+        "issue_comment",
+    ] {
+        assert!(
+            !workflow.contains(automatic),
+            "the self-hosted GPU workflow runs only on demand; found {automatic:?}"
+        );
+    }
+}
+
 #[test]
 fn regression_workflow_covers_the_full_suite_on_demand() {
     assert_contains_all(
