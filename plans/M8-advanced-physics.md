@@ -1028,6 +1028,20 @@ Bring Chaos-class physics to Concordia **on top of Jolt**, not instead of it:
       for all external contributors (already the repository's setting). Registering it is the
       author's step.
 
+- **8.12d: the runner's first run.** The first `vulkan-gpu` run (2026-11-28, run 46200833533)
+  passed every Vulkan test on the RTX 3090 (2,976 of 2,989 in the workspace, the gates included).
+  Its 13 failures weren't Vulkan:
+  - **`concordia-script-native`'s tests copied modules into a fixed `/tmp/concordia-native-tests`**,
+    owned by whoever ran them first, so the runner's account couldn't write there ("Permission
+    denied"). They now copy into the build's own scratch folder (`CARGO_TARGET_TMPDIR`).
+  - **The dependency tests** (`concordia-ai::deps`, `repo_hygiene::wasm_guests_never_depend_on_sys_crates`)
+    run `cargo metadata --offline`, which needs every platform's crates: the workflow now runs
+    `cargo fetch` first (the hygiene test requires it; it failed first).
+  - **`m4_graph_enemy::snuffer_graph_replay_assertions_pass`** fails on any Linux machine (N1: the
+    committed replay was recorded on macOS, and Lamplight's WASM module hashes differently when
+    built on Linux). The regression workflow's last run predates the test, so its Linux gate will
+    fail too. Open: the author's decision.
+
 ## Milestone gate (the executable acceptance test: exact command and what it asserts)
 `just gate M8` runs `tests/gates/m8_*.rs`, which asserts:
 1. **Destruction:** a projectile hits the gate wall, and the wall breaks.

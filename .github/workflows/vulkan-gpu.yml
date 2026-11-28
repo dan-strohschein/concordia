@@ -36,9 +36,10 @@ jobs:
       CONCORDIA_GOLDEN_KEEP: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Toolchain, Slang and the glTF sample assets
+      - name: Toolchain, every platform's crates, Slang and the glTF sample assets
         run: |
           rustup toolchain install
+          cargo fetch
           just slang-fetch
           just gltf-assets
       - name: Vulkan devices
