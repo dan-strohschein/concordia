@@ -22,6 +22,7 @@ mod temporal;
 pub mod check;
 #[cfg(feature = "conformance")]
 pub mod conformance;
+pub mod transfer;
 
 pub use accel::{
     ACCEL_CAPACITY, AccelDesc, AccelInstance, TriangleGeometry, validate as validate_accel,

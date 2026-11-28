@@ -1,7 +1,10 @@
 //! Garments (M8 8.7–8.10): the garment asset, the cloth solver and its collision.
 
+mod backend;
+mod colour;
 mod embed;
 mod error;
+pub mod gpu;
 mod maps;
 mod methods;
 mod module;
@@ -11,8 +14,11 @@ mod solver;
 mod store;
 mod tethers;
 
+pub use backend::{Backend, Simulation};
+pub use colour::{Batch, ConstraintKind, colour};
 pub use embed::{Embedded, Embedding, embed};
 pub use error::ClothError;
+pub use gpu::{GpuCloth, GpuSolver};
 pub use maps::{Map, Maps, project_max_distance};
 pub use methods::{
     ClothCreate, ClothCreateParams, ClothInspect, ClothInspectParams, ClothSetMap,

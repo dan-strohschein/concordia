@@ -1,0 +1,422 @@
+//! The GPU solver (M8 8.8b, ADR-0183): `Cloth::step` in Slang compute (`shaders/cloth.slang`).
+//! The cloth's coloured constraints are uploaded once; each step uploads the state, records every
+//! substep's dispatches (one per colour, sizes fixed by the mesh) and reads the state back. There
+//! are no float atomics, so on one device it repeats bit for bit (ADR-0183's deterministic mode).
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use concordia_core::math::Vec3;
+use concordia_rhi::{
+    Buffer, Command, CommandList, ComputePipelineDesc, Device, Pipeline, RhiError, transfer,
+};
+use concordia_shaders::{CompileRequest, ShaderCompiler, Stage, Target};
+
+use crate::colour::Coloured;
+use crate::solver::Link;
+use crate::{Cloth, ClothError, ClothState, SolverSettings, Tether};
+
+/// Threads per group in every kernel (`numthreads(64, 1, 1)`).
+const THREADS: u32 = 64;
+/// Bytes per vector row (`float4`).
+const ROW: u64 = 16;
+/// A limit's kind (`cloth.slang`): follows the skin, kept within its distance, or free.
+const SKINNED: u32 = 0;
+const BOUNDED: u32 = 1;
+const FREE: u32 = 2;
+
+/// The folder holding `cloth.slang`.
+pub fn shader_dir() -> PathBuf {
+    PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/shaders"))
+}
+
+fn gpu(e: impl std::fmt::Display) -> ClothError {
+    ClothError::Gpu(e.to_string())
+}
+
+/// The solver's compute pipelines.
+#[derive(Debug, Clone, Copy)]
+struct Kernels {
+    predict: Pipeline,
+    links: Pipeline,
+    tethers: Pipeline,
+    finish: Pipeline,
+}
+
+/// The GPU solver: a device and its compiled kernels.
+pub struct GpuSolver {
+    device: Arc<dyn Device>,
+    kernels: Kernels,
+}
+
+impl std::fmt::Debug for GpuSolver {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GpuSolver").finish_non_exhaustive()
+    }
+}
+
+impl GpuSolver {
+    /// Compiles the kernels for `device` (it needs bindless buffers).
+    pub fn new(device: Arc<dyn Device>, compiler: &dyn ShaderCompiler) -> Result<Self, ClothError> {
+        if !device.caps().bindless {
+            return Err(gpu("the device has no bindless buffers"));
+        }
+        let compile = |entry: &str| kernel(device.as_ref(), compiler, entry);
+        let kernels = Kernels {
+            predict: compile("predict")?,
+            links: compile("project_links")?,
+            tethers: compile("project_tethers")?,
+            finish: compile("finish")?,
+        };
+        Ok(Self { device, kernels })
+    }
+
+    /// Uploads `cloth`'s constraints, ready to step.
+    pub fn upload(&self, cloth: Cloth) -> Result<GpuCloth, ClothError> {
+        let mut owned = Owned {
+            device: Arc::clone(&self.device),
+            buffers: Vec::new(),
+        };
+        let n = cloth.rest().len() as u64;
+        let mut state = || owned_storage(&mut owned, n * ROW);
+        let (x, v, from, to, target, predicted) =
+            (state()?, state()?, state()?, state()?, state()?, state()?);
+        let slots = Slots {
+            w: owned.upload(&floats(cloth.inv_masses()))?,
+            limits: owned.upload(&limit_rows(cloth.max_distance()))?,
+            stretch: owned.upload(&link_rows(cloth.stretch()))?,
+            bend: owned.upload(&link_rows(cloth.bend()))?,
+            tethers: owned.upload(&tether_rows(cloth.tethers()))?,
+            x,
+            v,
+            from,
+            to,
+            target,
+            predicted,
+        };
+        Ok(GpuCloth {
+            kernels: self.kernels,
+            cloth,
+            slots,
+            owned,
+        })
+    }
+}
+
+/// Compiles one entry point of `cloth.slang` as a compute pipeline.
+fn kernel(
+    device: &dyn Device,
+    compiler: &dyn ShaderCompiler,
+    entry: &str,
+) -> Result<Pipeline, ClothError> {
+    let module = compiler
+        .compile(&CompileRequest {
+            path: shader_dir().join("cloth.slang"),
+            entry: entry.into(),
+            stage: Stage::Compute,
+            target: Target::from(device.caps().backend),
+            defines: Default::default(),
+            include_dirs: vec![concordia_shaders::builtin_dir()],
+        })
+        .map_err(gpu)?;
+    let threads = module.reflection.threads_per_group;
+    if threads != Some([THREADS, 1, 1]) {
+        return Err(gpu(format!("{entry}: {threads:?} threads per group")));
+    }
+    device
+        .create_compute_pipeline(&ComputePipelineDesc {
+            shader: module.source(),
+            threads_per_group: [THREADS, 1, 1],
+            label: format!("cloth {entry}"),
+        })
+        .map_err(gpu)
+}
+
+/// A buffer and its bindless index.
+#[derive(Debug, Clone, Copy)]
+struct Slot {
+    buffer: Buffer,
+    index: u32,
+}
+
+/// Every buffer a cloth uses on the GPU.
+#[derive(Debug, Clone, Copy)]
+struct Slots {
+    /// Inverse masses (`float`).
+    w: Slot,
+    /// Max distances (`[distance, kind, 0, 0]`).
+    limits: Slot,
+    stretch: Slot,
+    bend: Slot,
+    tethers: Slot,
+    /// Positions, velocities, the skin at the start and end of the step, this substep's skin and
+    /// the predicted positions (`float4` each).
+    x: Slot,
+    v: Slot,
+    from: Slot,
+    to: Slot,
+    target: Slot,
+    predicted: Slot,
+}
+
+/// The buffers a cloth owns, destroyed with it.
+struct Owned {
+    device: Arc<dyn Device>,
+    buffers: Vec<Buffer>,
+}
+
+impl Owned {
+    fn keep(&mut self, buffer: Result<Buffer, RhiError>) -> Result<Slot, ClothError> {
+        let buffer = buffer.map_err(gpu)?;
+        self.buffers.push(buffer);
+        let index = self.device.buffer_index(buffer).map_err(gpu)?.0;
+        Ok(Slot { buffer, index })
+    }
+
+    fn upload(&mut self, data: &[u8]) -> Result<Slot, ClothError> {
+        let buffer = transfer::upload(self.device.as_ref(), data, "cloth constraints");
+        self.keep(buffer)
+    }
+}
+
+fn owned_storage(owned: &mut Owned, size: u64) -> Result<Slot, ClothError> {
+    let buffer = transfer::storage_buffer(owned.device.as_ref(), size, "cloth state");
+    owned.keep(buffer)
+}
+
+impl Drop for Owned {
+    fn drop(&mut self) {
+        for &buffer in &self.buffers {
+            self.device.destroy_buffer(buffer);
+        }
+    }
+}
+
+/// A cloth's constraints on the GPU, ready to step.
+pub struct GpuCloth {
+    kernels: Kernels,
+    cloth: Cloth,
+    slots: Slots,
+    owned: Owned,
+}
+
+impl std::fmt::Debug for GpuCloth {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GpuCloth")
+            .field("cloth", &self.cloth)
+            .finish_non_exhaustive()
+    }
+}
+
+impl GpuCloth {
+    /// The cloth's constraints.
+    pub fn cloth(&self) -> &Cloth {
+        &self.cloth
+    }
+
+    /// Advances `state` by `dt` while the skin moves to `skinned` (as [`Cloth::step`] does).
+    pub fn step(
+        &self,
+        state: &mut ClothState,
+        skinned: &[Vec3],
+        dt: f32,
+        settings: &SolverSettings,
+    ) -> Result<(), ClothError> {
+        self.cloth.check(state, skinned, dt)?;
+        settings.validate()?;
+        let s = &self.slots;
+        self.write(s.x, &state.positions)?;
+        self.write(s.v, &state.velocities)?;
+        self.write(s.from, &state.skinned)?;
+        self.write(s.to, skinned)?;
+        let device = self.owned.device.as_ref();
+        transfer::submit_and_wait(device, &self.commands(dt, settings)).map_err(gpu)?;
+        state.positions = self.read(s.x)?;
+        state.velocities = self.read(s.v)?;
+        state.skinned = skinned.to_vec();
+        Ok(())
+    }
+
+    fn write(&self, slot: Slot, vectors: &[Vec3]) -> Result<(), ClothError> {
+        transfer::write(
+            self.owned.device.as_ref(),
+            slot.buffer,
+            &vector_rows(vectors),
+        )
+        .map_err(gpu)
+    }
+
+    fn read(&self, slot: Slot) -> Result<Vec<Vec3>, ClothError> {
+        let size = self.cloth.rest().len() as u64 * ROW;
+        if size == 0 {
+            return Ok(Vec::new());
+        }
+        let bytes =
+            transfer::download(self.owned.device.as_ref(), slot.buffer, size).map_err(gpu)?;
+        Ok(bytes
+            .as_chunks::<16>()
+            .0
+            .iter()
+            .map(|row| {
+                let f = |o: usize| f32::from_le_bytes([row[o], row[o + 1], row[o + 2], row[o + 3]]);
+                Vec3::new(f(0), f(4), f(8))
+            })
+            .collect())
+    }
+
+    /// Every substep's dispatches, in the CPU reference's order, a barrier after each.
+    fn commands(&self, dt: f32, settings: &SolverSettings) -> CommandList {
+        let mut list = CommandList::new("cloth step");
+        let h = dt / settings.substeps as f32;
+        for k in 1..=settings.substeps {
+            let f = k as f32 / settings.substeps as f32;
+            self.predict(&mut list, f, h, settings);
+            let stretch = settings.stretch_compliance / (h * h);
+            self.links(&mut list, self.slots.stretch, self.cloth.stretch(), stretch);
+            if let Some(bend) = settings.bend_compliance {
+                self.links(
+                    &mut list,
+                    self.slots.bend,
+                    self.cloth.bend(),
+                    bend / (h * h),
+                );
+            }
+            self.tethers(&mut list);
+            self.finish(&mut list, h);
+        }
+        list
+    }
+
+    fn predict(&self, list: &mut CommandList, f: f32, h: f32, s: &SolverSettings) {
+        let o = &self.slots;
+        let keep = (1.0 - s.damping * h).max(0.0);
+        let n = self.vertices();
+        let words = [o.x, o.v, o.w, o.from, o.to, o.target, o.predicted].map(|s| s.index);
+        let g = s.gravity;
+        let floats = [f, h, keep, s.max_speed, g.x, g.y, g.z];
+        self.dispatch(
+            list,
+            self.kernels.predict,
+            &[&words[..], &[n]].concat(),
+            &floats,
+            n,
+        );
+    }
+
+    fn links(
+        &self,
+        list: &mut CommandList,
+        links: Slot,
+        coloured: &Coloured<Link>,
+        compliance: f32,
+    ) {
+        let o = &self.slots;
+        for (first, count) in coloured.ranges() {
+            let words = [links.index, o.predicted.index, o.w.index, first, count];
+            self.dispatch(list, self.kernels.links, &words, &[compliance], count);
+        }
+    }
+
+    fn tethers(&self, list: &mut CommandList) {
+        let o = &self.slots;
+        for (first, count) in self.cloth.tethers().ranges() {
+            let words = [o.tethers, o.predicted, o.w, o.target].map(|s| s.index);
+            let words = [&words[..], &[first, count]].concat();
+            self.dispatch(list, self.kernels.tethers, &words, &[], count);
+        }
+    }
+
+    fn finish(&self, list: &mut CommandList, h: f32) {
+        let o = &self.slots;
+        let n = self.vertices();
+        let words = [o.predicted, o.x, o.v, o.target, o.limits].map(|s| s.index);
+        self.dispatch(
+            list,
+            self.kernels.finish,
+            &[&words[..], &[n]].concat(),
+            &[h],
+            n,
+        );
+    }
+
+    /// One dispatch of `threads` threads (none when 0), then a barrier on the moving state.
+    fn dispatch(
+        &self,
+        list: &mut CommandList,
+        kernel: Pipeline,
+        words: &[u32],
+        floats: &[f32],
+        threads: u32,
+    ) {
+        if threads == 0 {
+            return;
+        }
+        let o = &self.slots;
+        let mut bytes: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+        bytes.extend(floats.iter().flat_map(|f| f.to_le_bytes()));
+        list.push(Command::SetPipeline(kernel))
+            .push(Command::PushConstants(bytes))
+            .push(Command::Dispatch {
+                groups: [threads.div_ceil(THREADS), 1, 1],
+            })
+            .push(transfer::compute_barrier(
+                &[o.x, o.v, o.target, o.predicted].map(|s| s.buffer),
+            ));
+    }
+
+    fn vertices(&self) -> u32 {
+        self.cloth.rest().len() as u32
+    }
+}
+
+fn floats(values: &[f32]) -> Vec<u8> {
+    values.iter().flat_map(|v| v.to_le_bytes()).collect()
+}
+
+fn words(rows: impl IntoIterator<Item = [u32; 4]>) -> Vec<u8> {
+    rows.into_iter()
+        .flatten()
+        .flat_map(|w| w.to_le_bytes())
+        .collect()
+}
+
+fn vector_rows(vectors: &[Vec3]) -> Vec<u8> {
+    words(
+        vectors
+            .iter()
+            .map(|v| [v.x.to_bits(), v.y.to_bits(), v.z.to_bits(), 0]),
+    )
+}
+
+/// `[distance, kind, 0, 0]`: the kinds are `project_max_distance`'s cases, decided here so the
+/// kernel never compares against infinity.
+fn limit_rows(max_distance: &[f32]) -> Vec<u8> {
+    words(max_distance.iter().map(|&d| {
+        let kind = if d <= 0.0 {
+            SKINNED
+        } else if d.is_finite() {
+            BOUNDED
+        } else {
+            FREE
+        };
+        [if kind == BOUNDED { d.to_bits() } else { 0 }, kind, 0, 0]
+    }))
+}
+
+fn link_rows(links: &Coloured<Link>) -> Vec<u8> {
+    words(
+        links
+            .items()
+            .iter()
+            .map(|l| [l.a, l.b, l.rest.to_bits(), 0]),
+    )
+}
+
+fn tether_rows(tethers: &Coloured<Tether>) -> Vec<u8> {
+    words(
+        tethers
+            .items()
+            .iter()
+            .map(|t| [t.vertex, t.anchor, t.length.to_bits(), 0]),
+    )
+}

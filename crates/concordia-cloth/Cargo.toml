@@ -18,13 +18,17 @@ concordia-assets.workspace = true
 concordia-command.workspace = true
 concordia-core.workspace = true
 concordia-reflect.workspace = true
+concordia-rhi.workspace = true
 concordia-scene.workspace = true
+concordia-shaders.workspace = true
 meshopt-sys.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 blake3.workspace = true
 
 [dev-dependencies]
+concordia-rhi-metal.workspace = true
+concordia-testkit.workspace = true
 concordia-physics.workspace = true
 concordia-app.workspace = true
 serde_json.workspace = true

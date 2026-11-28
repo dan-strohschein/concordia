@@ -1,0 +1,76 @@
+//! Choosing where cloth is solved: the CPU reference or the GPU (M8 8.8b), like the path tracer.
+
+use std::sync::Arc;
+
+use concordia_core::math::Vec3;
+use concordia_rhi::Device;
+use concordia_shaders::ShaderCompiler;
+
+use crate::gpu::{GpuCloth, GpuSolver};
+use crate::{Cloth, ClothError, ClothState, SolverSettings};
+
+/// Where a cloth is solved.
+#[derive(Debug, Clone)]
+pub enum Backend {
+    /// The CPU reference (always available).
+    Cpu,
+    /// A GPU.
+    Gpu(Arc<GpuSolver>),
+}
+
+impl Backend {
+    /// The GPU on `device` when there is one and the solver builds there, else the CPU.
+    pub fn auto(device: Option<(Arc<dyn Device>, &dyn ShaderCompiler)>) -> Self {
+        device
+            .and_then(|(device, compiler)| GpuSolver::new(device, compiler).ok())
+            .map_or(Self::Cpu, |gpu| Self::Gpu(Arc::new(gpu)))
+    }
+
+    /// Readies `cloth` to be solved here (on a GPU, its constraints are uploaded once).
+    pub fn prepare(&self, cloth: Cloth) -> Result<Simulation, ClothError> {
+        let on = match self {
+            Self::Cpu => On::Cpu(Box::new(cloth)),
+            Self::Gpu(gpu) => On::Gpu(Box::new(gpu.upload(cloth)?)),
+        };
+        Ok(Simulation(on))
+    }
+}
+
+/// A cloth ready to step on one backend.
+#[derive(Debug)]
+pub struct Simulation(On);
+
+#[derive(Debug)]
+enum On {
+    Cpu(Box<Cloth>),
+    Gpu(Box<GpuCloth>),
+}
+
+impl Simulation {
+    /// The cloth's constraints.
+    pub fn cloth(&self) -> &Cloth {
+        match &self.0 {
+            On::Cpu(cloth) => cloth,
+            On::Gpu(gpu) => gpu.cloth(),
+        }
+    }
+
+    /// Runs on a GPU.
+    pub fn on_gpu(&self) -> bool {
+        matches!(self.0, On::Gpu(_))
+    }
+
+    /// Advances `state` by `dt` while the skin moves to `skinned` ([`Cloth::step`]).
+    pub fn step(
+        &self,
+        state: &mut ClothState,
+        skinned: &[Vec3],
+        dt: f32,
+        settings: &SolverSettings,
+    ) -> Result<(), ClothError> {
+        match &self.0 {
+            On::Cpu(cloth) => cloth.step(state, skinned, dt, settings),
+            On::Gpu(gpu) => gpu.step(state, skinned, dt, settings),
+        }
+    }
+}

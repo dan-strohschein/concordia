@@ -1,5 +1,5 @@
 # M8: Advanced physics (destruction and GPU garments)
-Status: Planned (ADR-0012) · Depends on: M1 (Jolt, physics module, RHI compute, Slang), M2 (skeletal animation and skinning, mesh import) · Destruction phases 8.1–8.6 may start right after M1; garment phases 8.7–8.10 need M2 · Detail level: **Refined after M4 (2026-11-27; Q1–Q8 approved)** · **Phase 8.0 done** (8.0a–d: hull and compound colliders, contact impacts, mid-play bodies, the soft-body reference) · **Phase 8.5 done** (8.5a debris budget; 8.5b pieces drawn as two instanced draws per breakable, the broken-wall golden, the bench; 8.5c one palette per breakable; distance LOD and the bench's numbers deferred) · **8.8a done** (CPU reference solver; ADR-0182, ADR-0183) · **Phase 8.7 done** (the garment asset: 8.7a simulation mesh, embedding, maps, tethers; 8.7b DDC store, `[cloth]`, `cloth.create` / `inspect` / `set_map`) · **Phase 8.6 done** (destruction caches, ADR-0181: 8.6a record, play, staleness, switching to live; 8.6b rebuilding from the replay, exported `.dcache` files) · **Phase 8.4 done** (fields: strain, crumble, anchor, kill, force, impulse, sleep, disable) · **8.3 done** (breaking on Jolt) · **8.2 done** (connection graph, cluster levels) · **Phase 8.1 done** (8.1a–c: Manifold cutter and five patterns; hulls and interior UVs; `.breakable.ron` and `fracture.generate`) · Estimated effort: ~20 weeks (range 16–26), author plus agents
+Status: Planned (ADR-0012) · Depends on: M1 (Jolt, physics module, RHI compute, Slang), M2 (skeletal animation and skinning, mesh import) · Destruction phases 8.1–8.6 may start right after M1; garment phases 8.7–8.10 need M2 · Detail level: **Refined after M4 (2026-11-27; Q1–Q8 approved)** · **Phase 8.0 done** (8.0a–d: hull and compound colliders, contact impacts, mid-play bodies, the soft-body reference) · **Phase 8.5 done** (8.5a debris budget; 8.5b pieces drawn as two instanced draws per breakable, the broken-wall golden, the bench; 8.5c one palette per breakable; distance LOD and the bench's numbers deferred) · **Phase 8.8 done** (8.8a CPU reference solver, ADR-0182, ADR-0183; 8.8b the GPU solver: coloured Gauss–Seidel in Slang compute, its deterministic mode, the CPU/GPU backend choice) · **Phase 8.7 done** (the garment asset: 8.7a simulation mesh, embedding, maps, tethers; 8.7b DDC store, `[cloth]`, `cloth.create` / `inspect` / `set_map`) · **Phase 8.6 done** (destruction caches, ADR-0181: 8.6a record, play, staleness, switching to live; 8.6b rebuilding from the replay, exported `.dcache` files) · **Phase 8.4 done** (fields: strain, crumble, anchor, kill, force, impulse, sleep, disable) · **8.3 done** (breaking on Jolt) · **8.2 done** (connection graph, cluster levels) · **Phase 8.1 done** (8.1a–c: Manifold cutter and five patterns; hulls and interior UVs; `.breakable.ron` and `fracture.generate`) · Estimated effort: ~20 weeks (range 16–26), author plus agents
 
 > Outline plan with phase breakdowns and test lists. Refine when M2 lands: the skinning data layout (8.7, 8.10), the mesh import path for garments, and M3's replay format if caches build on it (8.6).
 
@@ -395,6 +395,33 @@ The plan predates M2. Checked against `main` after M4; the phases below stand, w
   - Two test edits before the first implemented run:
     - bending became optional to match Jolt;
     - the energy tolerance became relative.
+  - **Checks:** fmt, clippy.
+
+**8.8b** (`m8/8.8b-gpu`, done; **Phase 8.8 done**): the GPU solver (ADR-0183).
+- **Graph colouring** (`colour`, `Cloth::batches`): stretch, bending and tethers are each coloured greedily in build order, so no two constraints of a colour move the same vertex. The same mesh gives the same colours.
+  - `Cloth` now stores each group sorted by colour. **The CPU reference runs colour by colour too**, so the CPU and GPU do the same arithmetic in the same order. This changes the CPU's results (the order alone moves the swinging sheet up to 4–5 cm by 5 s; ADR-0182's fixed order is now this one). It is the only way to a tight GPU-vs-CPU test.
+- **The GPU solver** (`GpuSolver`, `GpuCloth`, `shaders/cloth.slang`): `Cloth::step` operation for operation in four kernels: `predict`, `project_links` (stretch or bending, one dispatch per colour), `project_tethers` (one per colour) and `finish` (max distance and velocities). The constraints are uploaded once, from what `Cloth` built.
+  - **It is always ADR-0183's deterministic mode:** fixed colour order, dispatch sizes fixed by the mesh, a barrier after every dispatch, and no atomics. Jacobi wasn't needed.
+  - Each step uploads the state and reads it back; keeping it resident on the GPU is left for 8.10/8.11.
+- **Backends** (`Backend::{Cpu, Gpu}`, `Backend::auto`, `Backend::prepare -> Simulation`), like the path tracer's.
+- **Shared on the way:** `concordia_rhi::transfer` (upload, write, download, submit and wait, the compute barrier). The path tracer's private copies now use it; render's older copies remain.
+- **What the tests show:**
+  - colours never share a moved vertex, on the sheet and the cape; every edge and tether is coloured once; greedy colours are pinned on a small graph; building twice gives the same batches;
+  - two GPU runs are bitwise identical (positions and velocities, every tick, 120 ticks of both cases);
+  - **GPU vs CPU**, 300 ticks of the level sheet swinging down (with bending and tethers) and of the cape on a turning, walking wearer, run on Metal here:
+    - the bound is 1 mm, or 4× how far the CPU drifts from itself after a one-ulp nudge, whichever is larger;
+    - measured: the sheet is within 0.38 mm over the first second and 4.2 cm at worst (the nudged CPU drifts 3.1 cm); the cape is within 0.22 mm over the first second and 1.8 cm at worst (the nudged CPU drifts 1.6 cm). The worst use of the bound is 0.42;
+    - a GPU without bending, or without tethers, fails within 20 ticks (checked by hand-made mutants).
+- **Test log:**
+  - All four new tests failed first, against stubs: a colouring that put everything in colour 0, and a GPU step that did nothing:
+    - the colour tests on a vertex moved twice and on the pinned greedy colours;
+    - the GPU tests on the tolerance (the sheet 1.97 m off) and on "the cloth moves" (the do-nothing step is trivially repeatable, so the determinism test also asserts movement).
+  - **Two deliberate test changes, made on measured evidence:**
+    - **GPU vs CPU:** the tolerance chosen first, 1 mm for all 300 ticks, can't be met by any correct solver. The difference starts at rounding (2–4 × 10⁻⁷ m at tick 0) and grows exponentially as the inextensible cloth moves; the CPU nudged by one ulp drifts from itself along the same curve (3.1 cm, sheet). The bound became 1 mm or 4× that drift. While the motion is predictable, it is still 1 mm.
+    - **8.8a's energy test** failed once the CPU ran in colour order: a relative growth of 1.27 × 10⁻⁶ against its 1 × 10⁻⁶ bound (5.4 × 10⁻⁷ in the old order). At 300 ticks the kinetic energy is near zero (8 × 10⁻⁶ J), but the sheet's shape is still creeping (about 6 µm of height). The bound is unchanged; the sheet now settles 600 ticks first, after which both orders sit at 1–2 × 10⁻⁷. Counting the bending energy didn't change the result.
+  - **Not test-first:** `concordia_rhi::transfer` is a refactor of the path tracer's helpers, covered by its GPU tests and cloth's.
+  - Fixtures (the sheets, the cape cloth, the walking skin) moved into `tests/common`.
+  - **Contract consumers:** cloth (21 tests), RHI, path tracer (106 in all; the GPU tests also pass five times in a row with `CONCORDIA_REQUIRE_GPU=1`); `concordia-app` builds. `editor/src-tauri/Cargo.lock` refreshed; `cargo deny` passes.
   - **Checks:** fmt, clippy.
 
 ### Effort, revised
