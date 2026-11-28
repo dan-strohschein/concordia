@@ -25,6 +25,7 @@ thiserror.workspace = true
 blake3.workspace = true
 
 [dev-dependencies]
+concordia-physics.workspace = true
 concordia-app.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true

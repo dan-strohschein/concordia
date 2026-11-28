@@ -20,6 +20,9 @@ pub struct Garment {
     pub maps: Maps,
     /// How tethers measure distance to their anchor.
     pub tethers: TetherMode,
+    /// How it is solved (8.8; defaults when absent).
+    #[serde(default)]
+    pub solver: crate::SolverSettings,
 }
 
 /// The simulation mesh: the render mesh welded, then simplified.
@@ -46,6 +49,7 @@ impl Garment {
                 "simulation.max_error must be from 0 to 1".into(),
             ));
         }
+        self.solver.validate()?;
         self.maps.check(vertices)
     }
 }

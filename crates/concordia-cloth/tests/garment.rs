@@ -6,20 +6,13 @@ mod common;
 
 use std::collections::{BTreeMap, BinaryHeap};
 
-use common::cape;
+use common::{cape, spec};
 
 use concordia_assets::MeshData;
 use concordia_cloth::{
     Garment, Map, Maps, SimSpec, TetherMode, embed, project_max_distance, sim_mesh, tethers,
 };
 use concordia_core::math::{Mat4, Quat, Vec3};
-
-fn spec() -> SimSpec {
-    SimSpec {
-        triangles: 64,
-        max_error: 0.01,
-    }
-}
 
 /// Anchors (max distance 0) along the top edge, free below.
 fn top_pinned(positions: &[[f32; 3]]) -> Map {
@@ -196,6 +189,7 @@ fn garment() -> Garment {
             damping: Map::Uniform(0.05),
         },
         tethers: TetherMode::Geodesic,
+        solver: concordia_cloth::SolverSettings::default(),
     }
 }
 
@@ -244,6 +238,14 @@ fn invalid_maps_are_errors() {
         ..garment()
     };
     assert!(spec.validate(3).is_err(), "at least one triangle");
+    let solver = Garment {
+        solver: concordia_cloth::SolverSettings {
+            substeps: 0,
+            ..Default::default()
+        },
+        ..garment()
+    };
+    assert!(solver.validate(3).is_err(), "at least one substep");
 }
 
 fn garment_with(maps: Maps) -> Garment {

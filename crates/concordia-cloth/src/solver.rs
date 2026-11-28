@@ -1,0 +1,362 @@
+//! The CPU reference solver (M8 8.8a, ADR-0182): XPBD with small steps. Each substep integrates
+//! gravity and damping, then projects every constraint once, in a fixed order (Gauss–Seidel):
+//! stretch, bending, tethers, max distance. The same inputs give the same bits.
+
+use std::collections::BTreeMap;
+
+use concordia_assets::MeshData;
+use concordia_core::math::Vec3;
+
+use crate::{ClothError, Tether, TetherMode, project_max_distance, tethers};
+
+/// How a cloth is solved (a garment's `solver`).
+#[derive(
+    Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize, concordia_reflect::Reflect,
+)]
+#[serde(default, deny_unknown_fields)]
+pub struct SolverSettings {
+    /// Substeps per tick, one constraint iteration each (at least 1).
+    pub substeps: u32,
+    /// Gravity (m/s²).
+    pub gravity: Vec3,
+    /// Stretch compliance (m/N; 0: inextensible).
+    pub stretch_compliance: f32,
+    /// Bending compliance (none: no bending constraints).
+    pub bend_compliance: Option<f32>,
+    /// Velocity damping per second (0 or more).
+    pub damping: f32,
+    /// The fastest a vertex may move (m/s, more than 0).
+    pub max_speed: f32,
+}
+
+impl Default for SolverSettings {
+    fn default() -> Self {
+        Self {
+            substeps: 8,
+            gravity: Vec3::new(0.0, -9.81, 0.0),
+            stretch_compliance: 0.0,
+            bend_compliance: Some(1e-3),
+            damping: 0.1,
+            max_speed: 50.0,
+        }
+    }
+}
+
+impl SolverSettings {
+    /// Checks every setting.
+    pub fn validate(&self) -> Result<(), ClothError> {
+        let bad = |what: &str| Err(ClothError::Invalid(format!("solver: {what}")));
+        let non_negative = |v: f32| v.is_finite() && v >= 0.0;
+        if self.substeps == 0 {
+            return bad("substeps must be at least 1");
+        }
+        if !self.gravity.is_finite() {
+            return bad("gravity must be finite");
+        }
+        if !non_negative(self.stretch_compliance) || !self.bend_compliance.is_none_or(non_negative)
+        {
+            return bad("compliances must be 0 or more");
+        }
+        if !non_negative(self.damping) {
+            return bad("damping must be 0 or more");
+        }
+        if !(self.max_speed.is_finite() && self.max_speed > 0.0) {
+            return bad("max_speed must be more than 0");
+        }
+        Ok(())
+    }
+}
+
+/// A cloth's moving state.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ClothState {
+    /// Positions.
+    pub positions: Vec<Vec3>,
+    /// Velocities.
+    pub velocities: Vec<Vec3>,
+    /// The skinned pose at the end of the last step (substeps interpolate from it).
+    pub skinned: Vec<Vec3>,
+}
+
+/// A distance constraint between two vertices.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Link {
+    a: u32,
+    b: u32,
+    rest: f32,
+}
+
+/// A cloth's constraints, ready to solve.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Cloth {
+    rest: Vec<Vec3>,
+    inv_masses: Vec<f32>,
+    max_distance: Vec<f32>,
+    stretch: Vec<Link>,
+    bend: Vec<Link>,
+    tethers: Vec<Tether>,
+}
+
+impl Cloth {
+    /// A sheet: vertices with inverse mass 0 follow the skinned pose; the rest are free.
+    pub fn from_sheet(
+        positions: &[Vec3],
+        faces: &[[u32; 3]],
+        inv_masses: &[f32],
+        settings: &SolverSettings,
+        tethers: Option<TetherMode>,
+    ) -> Result<Self, ClothError> {
+        if inv_masses.len() != positions.len() {
+            return Err(ClothError::Invalid(format!(
+                "{} inverse masses for {} vertices",
+                inv_masses.len(),
+                positions.len()
+            )));
+        }
+        if inv_masses.iter().any(|w| !(w.is_finite() && *w >= 0.0)) {
+            return Err(ClothError::Invalid(
+                "inverse masses must be 0 or more".into(),
+            ));
+        }
+        let max_distance = inv_masses
+            .iter()
+            .map(|&w| if w == 0.0 { 0.0 } else { f32::INFINITY })
+            .collect();
+        Self::build(
+            positions.to_vec(),
+            faces,
+            inv_masses.to_vec(),
+            max_distance,
+            settings,
+            tethers,
+        )
+    }
+
+    /// A garment's simulation mesh: vertices with max distance 0 follow the skin; the rest have
+    /// mass `mass` (kg, more than 0) and stay within their max distance of it.
+    pub fn from_sim(
+        sim: &MeshData,
+        max_distance: &[f32],
+        mass: &[f32],
+        settings: &SolverSettings,
+        tethers: Option<TetherMode>,
+    ) -> Result<Self, ClothError> {
+        let n = sim.positions.len();
+        if max_distance.len() != n || mass.len() != n {
+            return Err(ClothError::Invalid(format!(
+                "{} max distances and {} masses for {n} vertices",
+                max_distance.len(),
+                mass.len()
+            )));
+        }
+        if mass.iter().any(|m| !(m.is_finite() && *m > 0.0)) {
+            return Err(ClothError::Invalid("masses must be more than 0".into()));
+        }
+        let inv_masses = max_distance
+            .iter()
+            .zip(mass)
+            .map(|(&d, &m)| if d == 0.0 { 0.0 } else { 1.0 / m })
+            .collect();
+        let positions = sim.positions.iter().map(|p| Vec3::from_array(*p)).collect();
+        let faces: Vec<[u32; 3]> = sim.indices.as_chunks::<3>().0.to_vec();
+        Self::build(
+            positions,
+            &faces,
+            inv_masses,
+            max_distance.to_vec(),
+            settings,
+            tethers,
+        )
+    }
+
+    fn build(
+        rest: Vec<Vec3>,
+        faces: &[[u32; 3]],
+        inv_masses: Vec<f32>,
+        max_distance: Vec<f32>,
+        settings: &SolverSettings,
+        mode: Option<TetherMode>,
+    ) -> Result<Self, ClothError> {
+        settings.validate()?;
+        if faces.iter().flatten().any(|&i| i as usize >= rest.len()) {
+            return Err(ClothError::Mesh(
+                "a face uses a vertex past the last".into(),
+            ));
+        }
+        let link = |a: u32, b: u32| Link {
+            a,
+            b,
+            rest: rest[a as usize].distance(rest[b as usize]),
+        };
+        let mut opposite: BTreeMap<(u32, u32), Vec<u32>> = BTreeMap::new();
+        for &[x, y, z] in faces {
+            for (a, b, o) in [(x, y, z), (y, z, x), (z, x, y)] {
+                opposite.entry((a.min(b), a.max(b))).or_default().push(o);
+            }
+        }
+        let stretch = opposite.keys().map(|&(a, b)| link(a, b)).collect();
+        let bend = opposite
+            .values()
+            .filter_map(|o| match o.as_slice() {
+                [p, q] if p != q => Some(link(*p.min(q), *p.max(q))),
+                _ => None,
+            })
+            .collect();
+        let tethers = match mode {
+            Some(mode) => {
+                let mesh = MeshData {
+                    positions: rest.iter().map(|p| p.to_array()).collect(),
+                    indices: faces.iter().flatten().copied().collect(),
+                    ..MeshData::default()
+                };
+                tethers(&mesh, &max_distance, mode)?
+            }
+            None => Vec::new(),
+        };
+        Ok(Self {
+            rest,
+            inv_masses,
+            max_distance,
+            stretch,
+            bend,
+            tethers,
+        })
+    }
+
+    /// Rest positions.
+    pub fn rest(&self) -> &[Vec3] {
+        &self.rest
+    }
+
+    /// Inverse masses (0: follows the skin).
+    pub fn inv_masses(&self) -> &[f32] {
+        &self.inv_masses
+    }
+
+    /// The cloth at rest and still, its skin at rest.
+    pub fn rest_state(&self) -> ClothState {
+        ClothState {
+            positions: self.rest.clone(),
+            velocities: vec![Vec3::ZERO; self.rest.len()],
+            skinned: self.rest.clone(),
+        }
+    }
+
+    /// Advances `state` by `dt` while the skin moves to `skinned`.
+    pub fn step(
+        &self,
+        state: &mut ClothState,
+        skinned: &[Vec3],
+        dt: f32,
+        settings: &SolverSettings,
+    ) -> Result<(), ClothError> {
+        self.check(state, skinned, dt)?;
+        settings.validate()?;
+        let h = dt / settings.substeps as f32;
+        let from = state.skinned.clone();
+        let mut target = vec![Vec3::ZERO; skinned.len()];
+        let mut predicted = state.positions.clone();
+        for k in 1..=settings.substeps {
+            let f = k as f32 / settings.substeps as f32;
+            for (t, (a, b)) in target.iter_mut().zip(from.iter().zip(skinned)) {
+                *t = a.lerp(*b, f);
+            }
+            self.predict(state, &target, &mut predicted, h, settings);
+            self.solve(&mut predicted, &target, h, settings)?;
+            for (v, p) in predicted.iter().enumerate() {
+                state.velocities[v] = (*p - state.positions[v]) / h;
+                state.positions[v] = *p;
+            }
+        }
+        state.skinned = skinned.to_vec();
+        Ok(())
+    }
+
+    /// One state per vertex, one skinned position per vertex, and a positive finite step.
+    fn check(&self, state: &ClothState, skinned: &[Vec3], dt: f32) -> Result<(), ClothError> {
+        let n = self.rest.len();
+        let sizes = [
+            state.positions.len(),
+            state.velocities.len(),
+            state.skinned.len(),
+            skinned.len(),
+        ];
+        if sizes.iter().any(|&s| s != n) {
+            return Err(ClothError::Invalid(format!(
+                "the state and skinned pose need {n} vertices each, got {sizes:?}"
+            )));
+        }
+        if !(dt.is_finite() && dt > 0.0) {
+            return Err(ClothError::Invalid(format!(
+                "the step must be more than 0, got {dt}"
+            )));
+        }
+        Ok(())
+    }
+
+    /// Free vertices fall under gravity and damping (speed clamped); skinned ones go to `target`.
+    fn predict(
+        &self,
+        state: &mut ClothState,
+        target: &[Vec3],
+        predicted: &mut [Vec3],
+        h: f32,
+        s: &SolverSettings,
+    ) {
+        let keep = (1.0 - s.damping * h).max(0.0);
+        for v in 0..predicted.len() {
+            if self.inv_masses[v] == 0.0 {
+                predicted[v] = target[v];
+                continue;
+            }
+            let velocity =
+                ((state.velocities[v] + s.gravity * h) * keep).clamp_length_max(s.max_speed);
+            state.velocities[v] = velocity;
+            predicted[v] = state.positions[v] + velocity * h;
+        }
+    }
+
+    /// Projects every constraint once.
+    fn solve(
+        &self,
+        p: &mut [Vec3],
+        target: &[Vec3],
+        h: f32,
+        s: &SolverSettings,
+    ) -> Result<(), ClothError> {
+        let w = &self.inv_masses;
+        let stretch = s.stretch_compliance / (h * h);
+        for link in &self.stretch {
+            distance(p, w, link, stretch);
+        }
+        if let Some(bend) = s.bend_compliance {
+            for link in &self.bend {
+                distance(p, w, link, bend / (h * h));
+            }
+        }
+        for t in &self.tethers {
+            let anchor = target[t.anchor as usize];
+            let away = p[t.vertex as usize] - anchor;
+            let gap = away.length();
+            if gap > t.length && w[t.vertex as usize] > 0.0 {
+                p[t.vertex as usize] = anchor + away * (t.length / gap);
+            }
+        }
+        project_max_distance(p, target, &self.max_distance)
+    }
+}
+
+/// One XPBD distance projection (small steps: one iteration, so the multiplier starts at 0).
+fn distance(p: &mut [Vec3], w: &[f32], link: &Link, compliance: f32) {
+    let (a, b) = (link.a as usize, link.b as usize);
+    let total = w[a] + w[b] + compliance;
+    let d = p[a] - p[b];
+    let len = d.length();
+    if total <= 0.0 || len <= f32::EPSILON {
+        return;
+    }
+    let n = d / len;
+    let lambda = -(len - link.rest) / total;
+    p[a] += n * (lambda * w[a]);
+    p[b] -= n * (lambda * w[b]);
+}
