@@ -5,7 +5,7 @@ Safe, deterministic rigid-body physics for Terra worlds over Jolt (via `jolt-sys
 
 ## Public entry points
 - Components: `RigidBody` (`BodyKind`), `Collider` (`ColliderShape`, `PhysicsLayer`), `CharacterController`, `CharacterMotion`
-- `PhysicsRuntime` (`new`, `snapshot`, `tick` → `TickReport`, `raycast` → `RayHit`, `state_hash`, `save_state`/`restore_state`, `body_count`)
+- `PhysicsRuntime` (`new`, `snapshot`, `tick` → `TickReport`, `raycast` → `RayHit`, `bodies_in_box(min, max, layers)` → `NearbyBody { entity, collider, position, rotation }` (M8 8.9), `state_hash`, `save_state`/`restore_state`, `body_count`)
 - `PhysicsSettings` (gravity, `max_bodies`, `set_collides`), `LayerMask`
 - `ContactBegan` / `ContactEnded { other, sensor }`: Terra signals raised on both entities by the physics step, delivered next tick in entity order (M2 phase 2.0b, ADR-0069); registered by the module so gameplay scripts receive them by name (2.10c.1)
 - `PhysicsModule` (EngineModule) and `physics.raycast` (`RaycastParams` / `RaycastResult`)
@@ -35,6 +35,7 @@ Safe, deterministic rigid-body physics for Terra worlds over Jolt (via `jolt-sys
   - `PhysicsDisabled {}` keeps the entity out of the Jolt world while present, and the body returns with its `Velocity` when it goes.
 
   They are handled in entity order after the body sync (`cj_body_add_impulse` and `cj_body_set_active` in the shim).
+- `bodies_in_box` (M8 8.9, for cloth's world colliders) asks Jolt's broad phase (`cj_overlap_box`) for the solid bodies whose bounds overlap a box: sensors, characters' inner bodies and masked layers left out, sorted by entity, with each body's collider and its pose now. A box that isn't finite, or has min above max, is an error. It reads the world only; no state or hash changes.
 - `SoftReference` and `SoftSheet` (M8 8.0d): Jolt's soft body in its own single-threaded world, the reference the cloth solver (8.8) is tested against. Not for gameplay.
 
 ## How to test

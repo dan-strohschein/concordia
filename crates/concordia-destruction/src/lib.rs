@@ -4,6 +4,7 @@
 pub mod cache;
 mod cache_methods;
 mod caching;
+mod cloth;
 mod components;
 mod error;
 mod fields;
@@ -19,6 +20,7 @@ pub use cache_methods::{
     CacheRecordAction, CacheRecordParams, CacheRecordResult, DestructionExport, DestructionPlay,
     DestructionRebuild, DestructionRecord,
 };
+pub use cloth::ClothPushes;
 pub use components::{Breakable, DebrisAge, Fragment, Played};
 pub use error::DestructionError;
 pub use fields::{Falloff, Field, FieldAge, FieldEffect, FieldShape};

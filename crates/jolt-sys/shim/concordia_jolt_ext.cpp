@@ -22,6 +22,7 @@
 #include <Jolt/Physics/Body/BodyFilter.h>
 #include <Jolt/Physics/Character/CharacterVirtual.h>
 #include <Jolt/Physics/Collision/CastResult.h>
+#include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
 #include <Jolt/Physics/Collision/ContactListener.h>
 #include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
@@ -574,6 +575,26 @@ bool cj_raycast(CjWorld* world, const float origin[3], const float dir_len[3], u
     store(Vec3(point), out->point);
     store(body.GetWorldSpaceSurfaceNormal(hit.mSubShapeID2, point), out->normal);
     return true;
+}
+
+size_t cj_overlap_box(CjWorld* world, const float min[3], const float max[3], uint16_t layer_mask, uint64_t* out, size_t cap) {
+    if (world == nullptr || min == nullptr || max == nullptr) return 0;
+    for (int k = 0; k < 3; ++k) {
+        if (!std::isfinite(min[k]) || !std::isfinite(max[k]) || min[k] > max[k]) return 0;
+    }
+    AllHitCollisionCollector<CollideShapeBodyCollector> hits;
+    MaskFilter filter(layer_mask);
+    world->system.GetBroadPhaseQuery().CollideAABox(AABox(vec3(min), vec3(max)), hits, {}, filter);
+    NotInner bodies(world->contacts);
+    size_t count = 0;
+    for (const BodyID& id : hits.mHits) {
+        if (!bodies.ShouldCollide(id)) continue;
+        BodyLockRead lock(world->system.GetBodyLockInterface(), id);
+        if (!lock.Succeeded() || !bodies.ShouldCollideLocked(lock.GetBody())) continue;
+        if (out != nullptr && count < cap) out[count] = lock.GetBody().GetUserData();
+        ++count;
+    }
+    return count;
 }
 
 size_t cj_world_save(CjWorld* world, uint8_t* out, size_t cap) {

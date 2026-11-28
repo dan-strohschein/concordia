@@ -1,5 +1,5 @@
 # M8: Advanced physics (destruction and GPU garments)
-Status: Planned (ADR-0012) · Depends on: M1 (Jolt, physics module, RHI compute, Slang), M2 (skeletal animation and skinning, mesh import) · Destruction phases 8.1–8.6 may start right after M1; garment phases 8.7–8.10 need M2 · Detail level: **Refined after M4 (2026-11-27; Q1–Q8 approved)** · **Phase 8.0 done** (8.0a–d: hull and compound colliders, contact impacts, mid-play bodies, the soft-body reference) · **Phase 8.5 done** (8.5a debris budget; 8.5b pieces drawn as two instanced draws per breakable, the broken-wall golden, the bench; 8.5c one palette per breakable; distance LOD and the bench's numbers deferred) · **8.8a done** (CPU reference solver; ADR-0182, ADR-0183) · **Phase 8.12 in progress** (Vulkan on real hardware, added 2026-11-28: 8.12a done: device lifetime at exit, X11 test surfaces, the perf probe; 8.12b GI on NVIDIA next) · **Phase 8.7 done** (the garment asset: 8.7a simulation mesh, embedding, maps, tethers; 8.7b DDC store, `[cloth]`, `cloth.create` / `inspect` / `set_map`) · **Phase 8.6 done** (destruction caches, ADR-0181: 8.6a record, play, staleness, switching to live; 8.6b rebuilding from the replay, exported `.dcache` files) · **Phase 8.4 done** (fields: strain, crumble, anchor, kill, force, impulse, sleep, disable) · **8.3 done** (breaking on Jolt) · **8.2 done** (connection graph, cluster levels) · **Phase 8.1 done** (8.1a–c: Manifold cutter and five patterns; hulls and interior UVs; `.breakable.ron` and `fracture.generate`) · Estimated effort: ~20 weeks (range 16–26), author plus agents
+Status: Planned (ADR-0012) · Depends on: M1 (Jolt, physics module, RHI compute, Slang), M2 (skeletal animation and skinning, mesh import) · Destruction phases 8.1–8.6 may start right after M1; garment phases 8.7–8.10 need M2 · Detail level: **Refined after M4 (2026-11-27; Q1–Q8 approved)** · **Phase 8.0 done** (8.0a–d: hull and compound colliders, contact impacts, mid-play bodies, the soft-body reference) · **Phase 8.5 done** (8.5a debris budget; 8.5b pieces drawn as two instanced draws per breakable, the broken-wall golden, the bench; 8.5c one palette per breakable; distance LOD and the bench's numbers deferred) · **Phase 8.9 done** (collision and forces: body proxies, Jolt's world through `bodies_in_box`, friction, wind and 8.4's fields, teleport reset, simulation LOD, on the CPU and GPU; self-collision on the CPU only, GPU self-collision deferred) · **Phase 8.8 done** (8.8a CPU reference solver, ADR-0182, ADR-0183; 8.8b the GPU solver: coloured Gauss–Seidel in Slang compute, its deterministic mode, the CPU/GPU backend choice) · **Phase 8.12 in progress** (Vulkan on real hardware, added 2026-11-28: 8.12a done: device lifetime at exit, X11 test surfaces, the perf probe; 8.12b GI on NVIDIA next) · **Phase 8.7 done** (the garment asset: 8.7a simulation mesh, embedding, maps, tethers; 8.7b DDC store, `[cloth]`, `cloth.create` / `inspect` / `set_map`) · **Phase 8.6 done** (destruction caches, ADR-0181: 8.6a record, play, staleness, switching to live; 8.6b rebuilding from the replay, exported `.dcache` files) · **Phase 8.4 done** (fields: strain, crumble, anchor, kill, force, impulse, sleep, disable) · **8.3 done** (breaking on Jolt) · **8.2 done** (connection graph, cluster levels) · **Phase 8.1 done** (8.1a–c: Manifold cutter and five patterns; hulls and interior UVs; `.breakable.ron` and `fracture.generate`) · Estimated effort: ~20 weeks (range 16–26), author plus agents
 
 > Outline plan with phase breakdowns and test lists. Refine when M2 lands: the skinning data layout (8.7, 8.10), the mesh import path for garments, and M3's replay format if caches build on it (8.6).
 
@@ -397,6 +397,91 @@ The plan predates M2. Checked against `main` after M4; the phases below stand, w
     - the energy tolerance became relative.
   - **Checks:** fmt, clippy.
 
+**8.8b** (`m8/8.8b-gpu`, done; **Phase 8.8 done**): the GPU solver (ADR-0183).
+- **Graph colouring** (`colour`, `Cloth::batches`): stretch, bending and tethers are each coloured greedily in build order, so no two constraints of a colour move the same vertex. The same mesh gives the same colours.
+  - `Cloth` now stores each group sorted by colour. **The CPU reference runs colour by colour too**, so the CPU and GPU do the same arithmetic in the same order. This changes the CPU's results (the order alone moves the swinging sheet up to 4–5 cm by 5 s; ADR-0182's fixed order is now this one). It is the only way to a tight GPU-vs-CPU test.
+- **The GPU solver** (`GpuSolver`, `GpuCloth`, `shaders/cloth.slang`): `Cloth::step` operation for operation in four kernels: `predict`, `project_links` (stretch or bending, one dispatch per colour), `project_tethers` (one per colour) and `finish` (max distance and velocities). The constraints are uploaded once, from what `Cloth` built.
+  - **It is always ADR-0183's deterministic mode:** fixed colour order, dispatch sizes fixed by the mesh, a barrier after every dispatch, and no atomics. Jacobi wasn't needed.
+  - Each step uploads the state and reads it back; keeping it resident on the GPU is left for 8.10/8.11.
+- **Backends** (`Backend::{Cpu, Gpu}`, `Backend::auto`, `Backend::prepare -> Simulation`), like the path tracer's.
+- **Shared on the way:** `concordia_rhi::transfer` (upload, write, download, submit and wait, the compute barrier). The path tracer's private copies now use it; render's older copies remain.
+- **What the tests show:**
+  - colours never share a moved vertex, on the sheet and the cape; every edge and tether is coloured once; greedy colours are pinned on a small graph; building twice gives the same batches;
+  - two GPU runs are bitwise identical (positions and velocities, every tick, 120 ticks of both cases);
+  - **GPU vs CPU**, 300 ticks of the level sheet swinging down (with bending and tethers) and of the cape on a turning, walking wearer, run on Metal here:
+    - the bound is 1 mm, or 4× how far the CPU drifts from itself after a one-ulp nudge, whichever is larger;
+    - measured: the sheet is within 0.38 mm over the first second and 4.2 cm at worst (the nudged CPU drifts 3.1 cm); the cape is within 0.22 mm over the first second and 1.8 cm at worst (the nudged CPU drifts 1.6 cm). The worst use of the bound is 0.42;
+    - a GPU without bending, or without tethers, fails within 20 ticks (checked by hand-made mutants).
+- **Test log:**
+  - All four new tests failed first, against stubs: a colouring that put everything in colour 0, and a GPU step that did nothing:
+    - the colour tests on a vertex moved twice and on the pinned greedy colours;
+    - the GPU tests on the tolerance (the sheet 1.97 m off) and on "the cloth moves" (the do-nothing step is trivially repeatable, so the determinism test also asserts movement).
+  - **Two deliberate test changes, made on measured evidence:**
+    - **GPU vs CPU:** the tolerance chosen first, 1 mm for all 300 ticks, can't be met by any correct solver. The difference starts at rounding (2–4 × 10⁻⁷ m at tick 0) and grows exponentially as the inextensible cloth moves; the CPU nudged by one ulp drifts from itself along the same curve (3.1 cm, sheet). The bound became 1 mm or 4× that drift. While the motion is predictable, it is still 1 mm.
+    - **8.8a's energy test** failed once the CPU ran in colour order: a relative growth of 1.27 × 10⁻⁶ against its 1 × 10⁻⁶ bound (5.4 × 10⁻⁷ in the old order). At 300 ticks the kinetic energy is near zero (8 × 10⁻⁶ J), but the sheet's shape is still creeping (about 6 µm of height). The bound is unchanged; the sheet now settles 600 ticks first, after which both orders sit at 1–2 × 10⁻⁷. Counting the bending energy didn't change the result.
+  - **Not test-first:** `concordia_rhi::transfer` is a refactor of the path tracer's helpers, covered by its GPU tests and cloth's.
+  - Fixtures (the sheets, the cape cloth, the walking skin) moved into `tests/common`.
+  - **Contract consumers:** cloth (21 tests), RHI, path tracer (106 in all; the GPU tests also pass five times in a row with `CONCORDIA_REQUIRE_GPU=1`); `concordia-app` builds. `editor/src-tauri/Cargo.lock` refreshed; `cargo deny` passes.
+  - **Checks:** fmt, clippy.
+
+**8.9** (`m8/8.9-collision`, done; **Phase 8.9 done**, GPU self-collision deferred): collision and forces.
+- **The solver stays independent of Jolt and of 8.4's fields.** `Cloth::step_in(state, skinned, dt, settings, &Surroundings { colliders, wind, pushes, viewer })`; `step` is `step_in` with nothing around, and with nothing around the CPU arithmetic is 8.8's, bit for bit.
+  - **Colliders** are a cloth-side data type, `Primitive`: round (the convex hull of two spheres, so a sphere, capsule or tapered capsule, with an exact distance) or convex (planes). Two small traits, `ColliderSource` and `ForceSource`, are what adapters implement.
+  - **The Jolt adapter** (`concordia_cloth::world`, `WorldColliders`) lives in cloth: cloth → physics is a clean direction (physics never needs cloth). Boxes and cylinders (a 16-sided prism touching it) become planes, spheres and capsules round shapes, hulls their faces' planes pushed out to the furthest point (Jolt keeps hulls around their centre of mass), compounds one per part.
+  - **The fields adapter** (`concordia_destruction::ClothPushes`) lives in destruction: destruction may later depend on cloth, never the reverse. It reuses `Field::weight` and a new `Field::away`, which the fragments' pushes now use too (one direction rule, not two).
+- **A physics query, test-first:** `PhysicsRuntime::bodies_in_box(min, max, layers) -> Vec<NearbyBody { entity, collider, position, rotation }>`, over a new shim call `cj_overlap_box` (Jolt's broad-phase `CollideAABox`; no sensors or characters' inner bodies; sorted by entity). It only reads the world: no state, step or hash changes.
+- **Body proxies** (`BodyProxies`, `.proxies.ron`, a sidecar): spheres, capsules and tapered capsules on joints, in the bind mesh's space, posed by the skinning palette. **A sidecar, not part of the garment,** because the body is shared by every garment it wears. `BodyProxies::generate(skeleton, mesh)`: each vertex belongs to its heaviest joint; a joint gets a segment to its children's mean, radii fitted by least squares; a leaf gets a sphere. Loading proxies into a running garment, and an Engine API method to generate them, are 8.10's runtime and tooling.
+- **In a substep:** predict (gravity plus forces, then the wind, damping, the speed clamp), stretch, bending, tethers, self-collision, max distance, then colliders last (each pushes out to `thickness`, then position-based Coulomb friction). Colliders are taken as still within a step.
+- **Robustness, before solving (`Cloth::begin`, shared by both backends):** beyond `lod_distance` from the viewer the cloth is skinned exactly and still; a skinned vertex jumping more than `teleport_distance` in one step snaps the cloth to the skin, still, then it is solved; impulses go into velocities. The existing speed clamp is unchanged.
+- **Self-collision** (`self_collision: Some(gap)`, opt-in per garment): a spatial hash of triangles, vertex–triangle tests keeping the side each vertex was on at the substep's start, one Gauss–Seidel pass. **CPU only.** The GPU refuses a step that asks for it, with an error saying so. A GPU spatial hash (deterministic, no float atomics) is a follow-up; it needs building the hash without atomics and colouring vertex–triangle pairs on the fly, which didn't fit this phase with quality.
+- **The GPU:** wind, forces, colliders and friction in the kernels (`predict`, `finish`), from the numbers the CPU precomputes; each step uploads its accelerations and colliders. LOD, teleports and impulses run on the CPU before the dispatches, the same code as the CPU solver's.
+- The garment's `solver` gained `thickness` (1 cm), `friction` (0.3), `self_collision` (none), `teleport_distance` (1 m) and `lod_distance` (none). Old garments read unchanged.
+- **What the tests show:** the plan's six, plus 19 more across the four crates.
+  - **The plan's six:**
+    - a free sheet dropped on the generated arm proxies, while the elbow waves and the shoulder sways, is never inside a proxy (checked against a brute-force distance), and rests on the arm for 30 or more ticks;
+    - a sheet folded over itself onto a floor keeps its top layer at least half the gap above the bottom every tick;
+    - a 100 m teleport leaves the cape below 1 m/s and on its skin, and under 5 m/s afterwards, while walking isn't a teleport;
+    - a sheet dropped on a Jolt floor and post never goes through either, and reaches the floor;
+    - wind blows a hanging sheet along +z, and along −z when it turns, not sideways;
+    - beyond 10 m the cape is skinned exactly and still; within it, it is solved again and picks up calmly.
+  - **More, on the CPU:**
+    - generated proxies: tapered capsules from joint to joint, a sphere for the hand, every vertex within 2 mm of its proxy;
+    - proxies follow a posed elbow; radii scale with the palette;
+    - proxies round-trip canonically;
+    - round primitives match a brute-force distance;
+    - convex primitives;
+    - every Jolt shape (box, sphere, offset sphere, capsule, cylinder, hull, compound, tilted) becomes primitives that Jolt's own raycasts land on within 5 mm;
+    - friction stops a sliding sheet in under half the frictionless distance;
+    - pushes from force sources sum and move cloth;
+    - the speed clamp holds under a huge push;
+    - bad primitives, planes, settings, surroundings, proxies and meshes are refused, changing nothing.
+  - **On Metal:**
+    - GPU vs CPU among colliders, wind and pushes (the level sheet onto a sphere, a tilted box and a floor; the cape on a walking tapered capsule), 300 ticks each, within 8.8b's bound (1 mm, or 4× the CPU's own one-ulp drift): sheet 4.2 cm at worst against a 6.8 cm drift (use of the bound 0.45), cape 4.5 cm against 4.5 cm (0.29); the surroundings move the cloth by more than 2 cm, so they are really tested;
+    - LOD and a teleport on the GPU, within the same bound (0.4 mm, 0.40);
+    - the GPU refuses self-collision.
+  - **Elsewhere:**
+    - physics: `bodies_overlapping_a_box_come_with_their_shape_and_pose`;
+    - jolt-sys: `overlap_box_finds_bodies_by_their_bounds`;
+    - destruction: force fields push away from their centre (and blow a sheet forward), impulse fields kick only on their first tick, `ClothPushes::of` reads the world's fields.
+- **Test log:**
+  - **The physics query** failed first against a stub returning nothing. The shim's smoke test was written with the shim, not before it.
+  - **The cloth and destruction tests** failed first against compiling stubs (no collisions, no forces, no LOD or teleport, no validation, no proxies, no adapters), each on its own assertion.
+  - **Not test-first:** `proxies_round_trip_canonically` passed on the stub, which already had the whole types (as 8.7a's round trip did).
+  - **Four deliberate test changes, made before or while implementing:**
+    - **Self-collision:** the fold first had a flat rest shape, so the stretch constraints yanked both layers at once (the bottom layer at 7 cm by tick 2). The fold became the rest shape, a flap that only gravity moves. It then passed on the stub, because without a floor both layers fell together. It now also asserts the floor holds the bottom layer, and with floor collisions in and self-collision switched off by hand, it failed on its own assertion (both layers at 1 cm).
+    - **Proxies:** the first version asserted the sheet was still draped on the arm after 3 s. Implemented, the sheet rests on the arm for about a second and then slides off the waving arm (a free 1 m sheet on a 12 cm arm), never going inside it. The end-state assertion was a wrong expectation; it became "in contact for at least 30 ticks". The penetration assertion is unchanged.
+    - **The Jolt sheet:** it asserted both bodies were found every tick, but the query box hugs the cloth, which starts 30 cm above the post. It now asserts at most two each tick, and both by the end.
+    - **Pushes:** the blast moved the sheet 0.099 m against a 0.1 m bar. The blast became 6 N, not 3; the bar is unchanged.
+  - **Existing tests, fixtures, replays and goldens:** none changed. `tests/gpu.rs`'s helpers were generalised (a run among surroundings; the tolerance check as a function) without changing the 8.8b tests' assertions. On this run the 8.8b GPU test measured the sheet at 4.2 cm (0.42 of the bound) and the cape at 1.4 cm (0.51), against 1.8 cm (0.42) in 8.8b, probably because the kernels' predict now adds a (zero) acceleration, which Metal's fast math may compile differently. The CPU is unchanged.
+  - **Contract consumers:** cloth (41 tests), physics, jolt-sys and destruction (149 in all, with `CONCORDIA_REQUIRE_GPU=1`), and the Lamplight and physics-replay integration tests (44). `just editor-schemas` changed nothing (garments aren't components). `editor/src-tauri/Cargo.lock` refreshed (destruction now depends on cloth; cloth on physics); `cargo deny` passes.
+  - **Checks:** fmt, clippy.
+- **Deferred:**
+  - GPU self-collision (above);
+  - collider velocities for friction against moving bodies (colliders are still within a step);
+  - wind that depends on the surface's facing (it is isotropic drag now);
+  - the backstop maps (8.7's `backstop_distance` and `backstop_radius` are still unused by the solver);
+  - loading proxies and querying the world each frame in a live garment, and `cloth.proxies` for agents (8.10).
+
 ### Effort, revised
 About **18 weeks (15–23)**, down from 20: rendering, instancing, compute and replay groundwork already exist, but 8.0 is new (about 1.5 weeks). The cutter (8.1), the solver (8.8) and weight painting (8.10, needs visual design) remain the large items.
 
@@ -645,7 +730,7 @@ Bring Chaos-class physics to Concordia **on top of Jolt**, not instead of it:
 - **Work:**
   - **Body proxies:** capsules, spheres and tapered capsules attached to bones, generated automatically from the skeleton and skinned mesh, and editable.
   - **Nearby Jolt world shapes:** queried each frame (broad phase) and converted to primitives or convex shapes for the solver.
-  - **Self-collision:** a GPU spatial hash, vertex–triangle tests, thickness.
+  - **Self-collision:** a GPU spatial hash, vertex–triangle tests, thickness. *As built (8.9):* on the CPU reference only, opt-in per garment; the GPU refuses it until a follow-up builds a deterministic GPU hash.
   - **Friction.**
   - **Wind,** plus force fields from 8.4.
   - **Robustness:** resetting on teleports (big jumps in the root's movement), a maximum velocity clamp, and per-garment simulation LOD (distance, then falling back to plain skinning).

@@ -181,6 +181,29 @@ impl JoltWorld {
         })
     }
 
+    /// The user ids of the solid bodies on `mask` whose bounds overlap the box (any order).
+    pub(crate) fn overlap_box(&self, min: Vec3, max: Vec3, mask: u16) -> Vec<u64> {
+        let (lo, hi) = (min.to_array(), max.to_array());
+        // SAFETY: valid world and arrays; a null `out` with no room only counts.
+        let n = unsafe {
+            j::cj_overlap_box(
+                self.0,
+                lo.as_ptr(),
+                hi.as_ptr(),
+                mask,
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        let mut out = vec![0u64; n];
+        // SAFETY: `out` has room for `n` ids.
+        let written = unsafe {
+            j::cj_overlap_box(self.0, lo.as_ptr(), hi.as_ptr(), mask, out.as_mut_ptr(), n)
+        };
+        out.truncate(written.min(n));
+        out
+    }
+
     pub(crate) fn save(&self) -> Vec<u8> {
         // SAFETY: a null buffer only asks for the size.
         let size = unsafe { j::cj_world_save(self.0, std::ptr::null_mut(), 0) };

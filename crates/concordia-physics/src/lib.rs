@@ -26,7 +26,7 @@ pub use layers::{LayerMask, PhysicsLayer};
 pub use module::{
     PhysicsModule, PhysicsQueries, PhysicsRaycast, RaycastHit, RaycastParams, RaycastResult,
 };
-pub use runtime::{PhysicsRuntime, RayHit, StateHash, TickReport};
+pub use runtime::{NearbyBody, PhysicsRuntime, RayHit, StateHash, TickReport};
 pub use settings::PhysicsSettings;
 pub use soft::{SoftReference, SoftSheet};
 pub use solids::{StaticSolid, static_solids};

@@ -4,38 +4,11 @@
 
 mod common;
 
+use common::{N, level_sheet, sheet};
 use concordia_cloth::{Cloth, ClothState, SolverSettings, TetherMode};
-use concordia_core::math::Vec3;
-use concordia_physics::{SoftReference, SoftSheet};
+use concordia_physics::SoftReference;
 
 const DT: f32 = 1.0 / 60.0;
-const N: usize = 11;
-const SPACING: f32 = 0.1;
-
-/// An n × n sheet hanging in the XY plane from its top row (the oracle's own fixture).
-fn sheet() -> SoftSheet {
-    let mut s = SoftSheet::default();
-    for row in 0..N {
-        for col in 0..N {
-            s.positions.push(Vec3::new(
-                col as f32 * SPACING,
-                5.0 - row as f32 * SPACING,
-                0.0,
-            ));
-            s.inv_masses.push(if row == 0 { 0.0 } else { 1.0 });
-        }
-    }
-    for row in 0..N - 1 {
-        for col in 0..N - 1 {
-            let i = (row * N + col) as u32;
-            let n = N as u32;
-            s.faces.push([i, i + n, i + 1]);
-            s.faces.push([i + 1, i + n, i + n + 1]);
-        }
-    }
-    s
-}
-
 fn cloth(settings: &SolverSettings, tethers: Option<TetherMode>) -> Cloth {
     let s = sheet();
     Cloth::from_sheet(&s.positions, &s.faces, &s.inv_masses, settings, tethers).unwrap()
@@ -58,16 +31,6 @@ fn stiff() -> SolverSettings {
         bend_compliance: Some(1e-3),
         ..SolverSettings::default()
     }
-}
-
-/// The same sheet held out level (in the XZ plane) from its pinned first row, to swing down.
-fn level_sheet() -> SoftSheet {
-    let mut s = sheet();
-    for (v, p) in s.positions.iter_mut().enumerate() {
-        let (row, col) = (v / N, v % N);
-        *p = Vec3::new(col as f32 * SPACING, 5.0, row as f32 * SPACING);
-    }
-    s
 }
 
 #[test]
@@ -123,7 +86,9 @@ fn energy(cloth: &Cloth, state: &ClothState, settings: &SolverSettings) -> f64 {
 fn energy_does_not_grow_on_a_resting_sheet() {
     let settings = stiff();
     let c = cloth(&settings, None);
-    let mut state = run(&c, 300, &settings);
+    // Settled: by 600 ticks the shape has stopped creeping (8.8b: in colour order it still moves
+    // a few micrometres at 300, while its kinetic energy is already near zero).
+    let mut state = run(&c, 600, &settings);
     let skinned = c.rest().to_vec();
     let start = energy(&c, &state, &settings);
     for tick in 0..300 {
@@ -177,33 +142,11 @@ fn tethers_bound_stretch_under_gravity() {
 
 #[test]
 fn max_distance_is_never_exceeded() {
-    let render = common::cape(16);
-    let sim = concordia_cloth::sim_mesh(&render, &common::spec()).unwrap();
-    // The top row is skinned; the rest may move 5 cm from where the skin puts it.
-    let max_distance: Vec<f32> = sim
-        .positions
-        .iter()
-        .map(|p| if p[1] > -1e-4 { 0.0 } else { 0.05 })
-        .collect();
     let settings = stiff();
-    let mass = vec![1.0; sim.positions.len()];
-    let c = Cloth::from_sim(
-        &sim,
-        &max_distance,
-        &mass,
-        &settings,
-        Some(TetherMode::Geodesic),
-    )
-    .unwrap();
+    let (c, max_distance) = common::cape_cloth(&settings);
     let mut state = c.rest_state();
-    // The wearer turns and walks: the skinned pose moves every tick.
     for tick in 0..120 {
-        let t = tick as f32 * DT;
-        let skinned: Vec<Vec3> = c
-            .rest()
-            .iter()
-            .map(|p| concordia_core::math::Quat::from_rotation_y(t) * *p + Vec3::new(t, 0.0, 0.0))
-            .collect();
+        let skinned = common::walking(c.rest(), tick, DT);
         c.step(&mut state, &skinned, DT, &settings).unwrap();
         for (v, (x, s)) in state.positions.iter().zip(&skinned).enumerate() {
             let gap = x.distance(*s);

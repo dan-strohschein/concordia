@@ -10,8 +10,7 @@ use concordia_core::math::Mat3;
 use concordia_material::rows::{NO_TEXTURE, Row, material_rows};
 use concordia_render_types::Projection;
 use concordia_rhi::{
-    Buffer, BufferDesc, BufferUsage, Command, CommandList, ComputePipelineDesc, Device,
-    MemoryLocation, Pipeline, QueueKind, Submit,
+    Buffer, Command, CommandList, ComputePipelineDesc, Device, Pipeline, transfer,
 };
 use concordia_shaders::{CompileRequest, ShaderCompiler, Stage, Target};
 
@@ -445,76 +444,15 @@ fn table_rows() -> Vec<Row> {
 
 /// A bindless GPU buffer holding `data` (at least 16 bytes, so every index is valid).
 fn upload(device: &dyn Device, data: &[u8]) -> Result<Buffer, PathTraceError> {
-    let size = data.len().max(16) as u64;
-    let mut bytes = data.to_vec();
-    bytes.resize(size as usize, 0);
-    let desc = |usage, memory, label: &str| BufferDesc {
-        size: std::num::NonZeroU64::new(size).unwrap_or(std::num::NonZeroU64::MIN),
-        usage,
-        memory,
-        label: label.into(),
-    };
-    let staging = device
-        .create_buffer(&desc(
-            BufferUsage::COPY_SRC,
-            MemoryLocation::Upload,
-            "path tracer staging",
-        ))
-        .map_err(gpu)?;
-    device.write_buffer(staging, 0, &bytes).map_err(gpu)?;
-    let usage = BufferUsage::STORAGE
-        | BufferUsage::BINDLESS
-        | BufferUsage::COPY_DST
-        | BufferUsage::COPY_SRC;
-    let buffer = device
-        .create_buffer(&desc(usage, MemoryLocation::GpuOnly, "path tracer data"))
-        .map_err(gpu)?;
-    let mut list = CommandList::new("path tracer upload");
-    list.push(Command::CopyBuffer {
-        src: staging,
-        src_offset: 0,
-        dst: buffer,
-        dst_offset: 0,
-        size,
-    });
-    submit(device, &list)?;
-    device.destroy_buffer(staging);
-    Ok(buffer)
+    transfer::upload(device, data, "path tracer data").map_err(gpu)
 }
 
 fn download(device: &dyn Device, buffer: Buffer, size: u64) -> Result<Vec<u8>, PathTraceError> {
-    let readback = device
-        .create_buffer(&BufferDesc {
-            size: std::num::NonZeroU64::new(size.max(16)).unwrap_or(std::num::NonZeroU64::MIN),
-            usage: BufferUsage::COPY_DST,
-            memory: MemoryLocation::Readback,
-            label: "path tracer readback".into(),
-        })
-        .map_err(gpu)?;
-    let mut list = CommandList::new("path tracer readback");
-    list.push(Command::CopyBuffer {
-        src: buffer,
-        src_offset: 0,
-        dst: readback,
-        dst_offset: 0,
-        size,
-    });
-    submit(device, &list)?;
-    let bytes = device.read_buffer(readback, 0, size).map_err(gpu)?;
-    device.destroy_buffer(readback);
-    Ok(bytes)
+    transfer::download(device, buffer, size).map_err(gpu)
 }
 
 fn submit(device: &dyn Device, list: &CommandList) -> Result<(), PathTraceError> {
-    device
-        .submit(Submit {
-            queue: QueueKind::Graphics,
-            commands: list,
-            wait: &[],
-            signal: &[],
-        })
-        .map_err(gpu)?;
-    device.wait_idle().map_err(gpu)
+    transfer::submit_and_wait(device, list).map_err(gpu)
 }
 
 fn push(words: &[u32]) -> Command {

@@ -5,7 +5,7 @@ Raw FFI to Jolt Physics through Concordia's C++ shim (`shim/concordia_jolt_ext.{
 
 ## Public entry points
 - `init()` (idempotent; counted allocations), `jolt_version()`, `live_allocations()`
-- The shim's C API (generated `src/bindings.rs`): `cj_world_*` (create, step, drain events, save/restore), `cj_body_*`, `cj_raycast`, `cj_character_*`, and the `Cj*` descriptor and state structs
+- The shim's C API (generated `src/bindings.rs`): `cj_world_*` (create, step, drain events, save/restore), `cj_body_*`, `cj_raycast`, `cj_overlap_box`, `cj_character_*`, and the `Cj*` descriptor and state structs
 
 ## Invariants
 - Jolt is pinned at v5.7.0 (`third_party/JoltPhysics/VENDOR.md`) and unmodified; the build never downloads.
@@ -38,6 +38,8 @@ M1 phase 1.7a (world, bodies, events, raycasts, state, characters exposed for 1.
 M8 8.0d: `cj_soft_body_add` (vertices, inverse masses, triangles, compliances; constraints from Jolt's `CreateConstraints`; degenerate faces rejected) and `cj_soft_body_positions`.
 
 M8 8.4b: `cj_body_add_impulse` (dynamic bodies only; non-finite input ignored) and `cj_body_set_active`; bindings regenerated.
+
+M8 8.9: `cj_overlap_box` (Jolt's broad-phase `CollideAABox` over a layer mask, without sensors or characters' inner bodies; returns user ids, counting with a null buffer); bindings regenerated.
 
 M8 8.0b: a started `CjContactEvent` carries `strength` (closing speed along the normal times the reduced mass) and the first contact `point`.
 

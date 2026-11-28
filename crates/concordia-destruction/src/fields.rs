@@ -90,6 +90,15 @@ pub struct FieldAge {
 }
 
 impl Field {
+    /// The way it pushes a world point `p`, for a field at `at`: away from its centre, or along
+    /// its normal for a plane (zero at the centre).
+    pub fn away(&self, at: &Transform, p: Vec3) -> Vec3 {
+        match &self.shape {
+            FieldShape::Plane { normal } => (at.rotation * *normal).normalize_or_zero(),
+            _ => (p - at.translation).normalize_or_zero(),
+        }
+    }
+
     /// The effect's weight at world point `p` (0 outside the shape), for a field at `at`.
     pub fn weight(&self, at: &Transform, p: Vec3) -> f32 {
         let local = at.rotation.inverse() * (p - at.translation);
