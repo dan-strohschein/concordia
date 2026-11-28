@@ -117,3 +117,44 @@ fn raycasts_ignore_a_characters_inner_body() {
     assert_eq!(hit.entity, floor, "{hit:?}");
     assert!((hit.distance - 10.0).abs() < 0.01, "{hit:?}");
 }
+
+/// Bodies near a box (M8 8.9: the shapes cloth collides with), from Jolt's broad phase: bodies
+/// whose bounds overlap it, with their collider and current pose, in entity order. Sensors,
+/// characters' inner bodies and masked layers are left out.
+#[test]
+fn bodies_overlapping_a_box_come_with_their_shape_and_pose() {
+    let mut sim = Sim::new();
+    let ground = sim.ground();
+    let ball = sim.ball(Vec3::new(0.0, 2.0, 0.0), 0.5);
+    sim.ball(Vec3::new(20.0, 2.0, 0.0), 0.5);
+    let mut trigger = Collider::new(ColliderShape::Sphere { radius: 1.0 });
+    trigger.is_sensor = true;
+    sim.spawn(Vec3::new(0.0, 1.0, 0.0), RigidBody::fixed(), trigger);
+    let mut hidden = Collider::new(ColliderShape::Sphere { radius: 1.0 });
+    hidden.layer = PhysicsLayer::new(3).unwrap();
+    sim.spawn(Vec3::new(1.0, 1.0, 0.0), RigidBody::fixed(), hidden);
+    sim.step(10);
+    let (lo, hi) = (Vec3::new(-2.0, -0.5, -2.0), Vec3::new(2.0, 3.0, 2.0));
+    let mask = LayerMask::ALL.without(PhysicsLayer::new(3).unwrap());
+    let near = sim.physics.bodies_in_box(lo, hi, mask).unwrap();
+    let entities: Vec<_> = near.iter().map(|b| b.entity).collect();
+    let mut want = vec![ground, ball];
+    want.sort();
+    assert_eq!(entities, want, "{near:?}");
+    let found = near.iter().find(|b| b.entity == ball).unwrap();
+    assert_eq!(found.collider.shape, ColliderShape::Sphere { radius: 0.5 });
+    assert!(found.position.abs_diff_eq(sim.pos(ball), 1e-6), "{found:?}");
+    assert!(
+        found.position.y < 2.0,
+        "the pose is the current one: {found:?}"
+    );
+    assert!(
+        sim.physics.bodies_in_box(hi, lo, mask).is_err(),
+        "min above max"
+    );
+    let nan = Vec3::splat(f32::NAN);
+    assert!(
+        sim.physics.bodies_in_box(nan, hi, mask).is_err(),
+        "not finite"
+    );
+}

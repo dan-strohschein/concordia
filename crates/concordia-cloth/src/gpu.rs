@@ -2,6 +2,10 @@
 //! The cloth's coloured constraints are uploaded once; each step uploads the state, records every
 //! substep's dispatches (one per colour, sizes fixed by the mesh) and reads the state back. There
 //! are no float atomics, so on one device it repeats bit for bit (ADR-0183's deterministic mode).
+//!
+//! 8.9: each step also uploads its forces (one acceleration per vertex) and colliders; LOD,
+//! teleports and impulses are decided on the CPU first (`Cloth::begin`, shared with the CPU
+//! solver). Self-collision runs only on the CPU for now, so a step asking for it is refused.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -12,9 +16,10 @@ use concordia_rhi::{
 };
 use concordia_shaders::{CompileRequest, ShaderCompiler, Stage, Target};
 
+use crate::collide::Shape;
 use crate::colour::Coloured;
 use crate::solver::Link;
-use crate::{Cloth, ClothError, ClothState, SolverSettings, Tether};
+use crate::{Cloth, ClothError, ClothState, Primitive, SolverSettings, Surroundings, Tether};
 
 /// Threads per group in every kernel (`numthreads(64, 1, 1)`).
 const THREADS: u32 = 64;
@@ -24,6 +29,9 @@ const ROW: u64 = 16;
 const SKINNED: u32 = 0;
 const BOUNDED: u32 = 1;
 const FREE: u32 = 2;
+/// A collider's kind (`cloth.slang`).
+const ROUND: u32 = 0;
+const CONVEX: u32 = 1;
 
 /// The folder holding `cloth.slang`.
 pub fn shader_dir() -> PathBuf {
@@ -222,19 +230,55 @@ impl GpuCloth {
         dt: f32,
         settings: &SolverSettings,
     ) -> Result<(), ClothError> {
-        self.cloth.check(state, skinned, dt)?;
-        settings.validate()?;
+        self.step_in(state, skinned, dt, settings, &Surroundings::default())
+    }
+
+    /// Advances `state` by `dt` among `around` (as [`Cloth::step_in`] does).
+    pub fn step_in(
+        &self,
+        state: &mut ClothState,
+        skinned: &[Vec3],
+        dt: f32,
+        settings: &SolverSettings,
+        around: &Surroundings,
+    ) -> Result<(), ClothError> {
+        if settings.self_collision.is_some() {
+            return Err(gpu(
+                "self-collision runs only on the CPU reference for now (M8 8.9); use Backend::Cpu",
+            ));
+        }
+        let Some(accel) = self.cloth.begin(state, skinned, dt, settings, around)? else {
+            return Ok(());
+        };
+        let inputs = self.inputs(&accel, &around.colliders)?;
         let s = &self.slots;
         self.write(s.x, &state.positions)?;
         self.write(s.v, &state.velocities)?;
         self.write(s.from, &state.skinned)?;
         self.write(s.to, skinned)?;
         let device = self.owned.device.as_ref();
-        transfer::submit_and_wait(device, &self.commands(dt, settings)).map_err(gpu)?;
+        let commands = self.commands(dt, settings, around, &inputs);
+        transfer::submit_and_wait(device, &commands).map_err(gpu)?;
         state.positions = self.read(s.x)?;
         state.velocities = self.read(s.v)?;
         state.skinned = skinned.to_vec();
         Ok(())
+    }
+
+    /// Uploads this step's accelerations and colliders (freed when the step is done).
+    fn inputs(&self, accel: &[Vec3], colliders: &[Primitive]) -> Result<Inputs, ClothError> {
+        let mut owned = Owned {
+            device: Arc::clone(&self.owned.device),
+            buffers: Vec::new(),
+        };
+        let (rows, planes) = collider_rows(colliders);
+        Ok(Inputs {
+            accel: owned.upload(&vector_rows(accel))?,
+            colliders: owned.upload(&rows)?,
+            planes: owned.upload(&planes)?,
+            count: colliders.len() as u32,
+            _owned: owned,
+        })
     }
 
     fn write(&self, slot: Slot, vectors: &[Vec3]) -> Result<(), ClothError> {
@@ -265,12 +309,18 @@ impl GpuCloth {
     }
 
     /// Every substep's dispatches, in the CPU reference's order, a barrier after each.
-    fn commands(&self, dt: f32, settings: &SolverSettings) -> CommandList {
+    fn commands(
+        &self,
+        dt: f32,
+        settings: &SolverSettings,
+        around: &Surroundings,
+        inputs: &Inputs,
+    ) -> CommandList {
         let mut list = CommandList::new("cloth step");
         let h = dt / settings.substeps as f32;
         for k in 1..=settings.substeps {
             let f = k as f32 / settings.substeps as f32;
-            self.predict(&mut list, f, h, settings);
+            self.predict(&mut list, f, h, settings, around, inputs);
             let stretch = settings.stretch_compliance / (h * h);
             self.links(&mut list, self.slots.stretch, self.cloth.stretch(), stretch);
             if let Some(bend) = settings.bend_compliance {
@@ -282,22 +332,42 @@ impl GpuCloth {
                 );
             }
             self.tethers(&mut list);
-            self.finish(&mut list, h);
+            self.finish(&mut list, h, settings, inputs);
         }
         list
     }
 
-    fn predict(&self, list: &mut CommandList, f: f32, h: f32, s: &SolverSettings) {
+    fn predict(
+        &self,
+        list: &mut CommandList,
+        f: f32,
+        h: f32,
+        s: &SolverSettings,
+        around: &Surroundings,
+        inputs: &Inputs,
+    ) {
         let o = &self.slots;
         let keep = (1.0 - s.damping * h).max(0.0);
         let n = self.vertices();
         let words = [o.x, o.v, o.w, o.from, o.to, o.target, o.predicted].map(|s| s.index);
-        let g = s.gravity;
-        let floats = [f, h, keep, s.max_speed, g.x, g.y, g.z];
+        let (g, wind) = (s.gravity, around.wind.velocity);
+        let floats = [
+            f,
+            h,
+            keep,
+            s.max_speed,
+            g.x,
+            g.y,
+            g.z,
+            wind.x,
+            wind.y,
+            wind.z,
+            around.wind_blend(h),
+        ];
         self.dispatch(
             list,
             self.kernels.predict,
-            &[&words[..], &[n]].concat(),
+            &[&words[..], &[n, inputs.accel.index]].concat(),
             &floats,
             n,
         );
@@ -326,15 +396,16 @@ impl GpuCloth {
         }
     }
 
-    fn finish(&self, list: &mut CommandList, h: f32) {
+    fn finish(&self, list: &mut CommandList, h: f32, s: &SolverSettings, inputs: &Inputs) {
         let o = &self.slots;
         let n = self.vertices();
         let words = [o.predicted, o.x, o.v, o.target, o.limits].map(|s| s.index);
+        let colliders = [n, inputs.colliders.index, inputs.count, inputs.planes.index];
         self.dispatch(
             list,
             self.kernels.finish,
-            &[&words[..], &[n]].concat(),
-            &[h],
+            &[&words[..], &colliders].concat(),
+            &[h, s.thickness, s.friction],
             n,
         );
     }
@@ -367,6 +438,46 @@ impl GpuCloth {
     fn vertices(&self) -> u32 {
         self.cloth.rest().len() as u32
     }
+}
+
+/// One step's uploaded inputs; its buffers go when it does.
+struct Inputs {
+    accel: Slot,
+    colliders: Slot,
+    planes: Slot,
+    count: u32,
+    _owned: Owned,
+}
+
+/// Five rows per collider, `[a, ra]`, `[b, rb]`, `[axis, length]`, `[across, k]`,
+/// `[c, kind, first plane, planes]`, and the convex ones' planes `[normal, offset]` (each at
+/// least one row, so the buffers are never empty).
+fn collider_rows(colliders: &[Primitive]) -> (Vec<u8>, Vec<u8>) {
+    let (mut rows, mut planes) = (Vec::new(), Vec::new());
+    let row = |v: Vec3, w: f32| [v.x.to_bits(), v.y.to_bits(), v.z.to_bits(), w.to_bits()];
+    for collider in colliders {
+        match &collider.0 {
+            Shape::Round(r) => rows.extend([
+                row(r.a, r.ra),
+                row(r.b, r.rb),
+                row(r.axis, r.length),
+                row(r.across, r.k),
+                [r.c.to_bits(), ROUND, 0, 0],
+            ]),
+            Shape::Convex(faces) => {
+                let first = planes.len() as u32;
+                planes.extend(faces.iter().map(|p| row(p.normal(), p.offset())));
+                rows.extend([[0; 4]; 4]);
+                rows.push([0, CONVEX, first, faces.len() as u32]);
+            }
+        }
+    }
+    for list in [&mut rows, &mut planes] {
+        if list.is_empty() {
+            list.push([0; 4]);
+        }
+    }
+    (words(rows), words(planes))
 }
 
 fn floats(values: &[f32]) -> Vec<u8> {

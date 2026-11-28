@@ -7,7 +7,7 @@ use concordia_rhi::Device;
 use concordia_shaders::ShaderCompiler;
 
 use crate::gpu::{GpuCloth, GpuSolver};
-use crate::{Cloth, ClothError, ClothState, SolverSettings};
+use crate::{Cloth, ClothError, ClothState, SolverSettings, Surroundings};
 
 /// Where a cloth is solved.
 #[derive(Debug, Clone)]
@@ -68,9 +68,21 @@ impl Simulation {
         dt: f32,
         settings: &SolverSettings,
     ) -> Result<(), ClothError> {
+        self.step_in(state, skinned, dt, settings, &Surroundings::default())
+    }
+
+    /// Advances `state` by `dt` among `around` ([`Cloth::step_in`]).
+    pub fn step_in(
+        &self,
+        state: &mut ClothState,
+        skinned: &[Vec3],
+        dt: f32,
+        settings: &SolverSettings,
+        around: &Surroundings,
+    ) -> Result<(), ClothError> {
         match &self.0 {
-            On::Cpu(cloth) => cloth.step(state, skinned, dt, settings),
-            On::Gpu(gpu) => gpu.step(state, skinned, dt, settings),
+            On::Cpu(cloth) => cloth.step_in(state, skinned, dt, settings, around),
+            On::Gpu(gpu) => gpu.step_in(state, skinned, dt, settings, around),
         }
     }
 }
