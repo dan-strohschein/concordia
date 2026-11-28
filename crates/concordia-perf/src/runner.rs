@@ -60,15 +60,21 @@ pub fn run(
     let reference =
         ReferenceMachine::read(&read(&reference_file)?).map_err(|e| in_file(&reference_file, e))?;
     let budget = read_budget(&root.join("budgets").join(format!("{name}.budget.ron")))?;
-    let caps =
-        concordia_rhi_metal::probe().map_err(|e| PerfError::Invalid(format!("no GPU: {e}")))?;
-    let host = probe.host(&caps);
     let project = scene_file.parent().unwrap_or(root).join(&scene.project);
+    let host = probe.host(&project_caps(&project)?);
     let samples = Session::open(&project, &scene.scene)?.measure(&scene, options)?;
     let mut report = PerfReport::from_samples(&name, host, &samples)?;
     let verdict = judge(&report, budget.as_ref(), &reference);
     report.record(&verdict);
     Ok(Run { report, verdict })
+}
+
+/// The capabilities of the GPU `project` renders on (`CONCORDIA_BACKEND`, then `[render] backend`).
+fn project_caps(project: &Path) -> Result<concordia_rhi::RhiCaps, PerfError> {
+    let no_gpu = |e: &dyn std::fmt::Display| PerfError::Invalid(format!("no GPU: {e}"));
+    let loaded = Project::load(project).map_err(|e| file_error(project, e))?;
+    let backend = loaded.render_backend().map_err(|e| no_gpu(&e))?;
+    concordia_rhi_select::probe(backend).map_err(|e| no_gpu(&e))
 }
 
 /// `<name>` of `<name>.perf.ron`.

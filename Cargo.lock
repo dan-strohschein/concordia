@@ -1254,7 +1254,7 @@ dependencies = [
  "concordia-reflect",
  "concordia-render",
  "concordia-rhi",
- "concordia-rhi-metal",
+ "concordia-rhi-select",
  "concordia-scene",
  "concordia-testkit",
  "insta",
@@ -1719,6 +1719,7 @@ dependencies = [
  "serde",
  "tempfile",
  "thiserror 2.0.21",
+ "x11rb",
 ]
 
 [[package]]

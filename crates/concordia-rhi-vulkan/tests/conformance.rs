@@ -55,12 +55,10 @@ concordia_rhi::conformance_tests!(
     finish = no_validation_errors
 );
 
-/// The shared surface cases on a headless surface (`VK_EXT_headless_surface`: lavapipe in CI).
-fn headless() -> concordia_rhi::conformance::TestSurface {
-    concordia_rhi::conformance::TestSurface {
-        target: concordia_rhi::SurfaceTarget::Headless,
-        keep: Box::new(()),
-    }
+/// The shared surface cases on an X11 window where a display exists (real drivers), else a
+/// headless surface (`VK_EXT_headless_surface`: lavapipe in CI).
+fn test_surface() -> concordia_rhi::conformance::TestSurface {
+    concordia_testkit::surface::vulkan_test_surface(64, 48)
 }
 
-concordia_rhi::surface_conformance_tests!(device, headless, finish = no_validation_errors);
+concordia_rhi::surface_conformance_tests!(device, test_surface, finish = no_validation_errors);

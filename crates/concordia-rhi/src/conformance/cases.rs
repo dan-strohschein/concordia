@@ -181,12 +181,18 @@ pub fn triangle_renders_golden(device: &dyn Device, h: &Harness<'_>) {
     h.golden.check("triangle", SIZE, SIZE, &image);
 }
 
-/// Clearing RGBA8 to (0.25, 0.5, 0.75, 1) reads back (64, 128, 191, 255).
+/// Clearing RGBA8 to (0.25, 128/255, 0.75, 1) reads back (64, 128, 191, 255). No channel is a
+/// rounding tie (0.5 would be 127.5, and either neighbour is conformant).
 pub fn clear_color_readback_is_exact(device: &dyn Device, _: &Harness<'_>) {
     let color = target(device, SIZE, SampleCount::X1);
     let mut list = CommandList::new("clear");
-    list.push(pass(color, clear([0.25, 0.5, 0.75, 1.0]), None, None))
-        .push(Command::EndRenderPass);
+    list.push(pass(
+        color,
+        clear([0.25, 128.0 / 255.0, 0.75, 1.0]),
+        None,
+        None,
+    ))
+    .push(Command::EndRenderPass);
     run(device, &list);
     let image = read_texture(device, color, SIZE);
     assert_eq!(pixel(&image, 7, 200), [64, 128, 191, 255]);

@@ -73,3 +73,35 @@ pub fn budget(passes: &[(&str, Limit)]) -> BudgetFile {
             .collect::<BTreeMap<_, _>>(),
     }
 }
+
+/// The selected backend's caps (`CONCORDIA_BACKEND`, else the platform's), or `None` when it has
+/// no device and none is required.
+pub fn selected_caps() -> Option<concordia_rhi::RhiCaps> {
+    let choice = concordia_rhi_select::BackendChoice::Auto;
+    let backend = concordia_rhi_select::choose_from_env(choice).expect("a backend");
+    match concordia_rhi_select::probe(backend) {
+        Ok(caps) => Some(caps),
+        Err(e) => {
+            assert!(
+                !concordia_testkit::device_required(backend),
+                "no {backend:?} device: {e}"
+            );
+            None
+        }
+    }
+}
+
+/// This host, with the fields only macOS reports filled in, so it can be a reference anywhere.
+pub struct Here;
+
+impl concordia_perf::HostProbe for Here {
+    fn host(&self, caps: &concordia_rhi::RhiCaps) -> HostInfo {
+        let mut host = concordia_perf::machine::SystemProbe.host(caps);
+        host.gpu_cores.get_or_insert(1);
+        host.memory_gb.get_or_insert(1);
+        if host.os_version.is_empty() {
+            host.os_version = "1".into();
+        }
+        host
+    }
+}

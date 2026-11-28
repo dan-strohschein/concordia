@@ -2,6 +2,8 @@
 
 pub mod golden;
 pub mod reference;
+#[cfg(feature = "rhi")]
+pub mod surface;
 
 /// Environment variable that makes GPU tests fail instead of skipping when no device exists.
 pub const REQUIRE_GPU_ENV: &str = "CONCORDIA_REQUIRE_GPU";

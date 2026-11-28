@@ -599,6 +599,8 @@ fn alpha_mask_discards_below_cutoff() {
 
 #[test]
 fn renderer_presents_frames_to_a_window_surface() {
+    // Made first so it drops last: the engine or renderer still presents to it until it drops.
+    let layer = common::test_surface(96, 64);
     let Some(mut r) = renderer() else { return };
     let mut s = Scene::new();
     let red = s.material("red", unlit([0.8, 0.1, 0.1, 1.0]));
@@ -608,7 +610,6 @@ fn renderer_presents_frames_to_a_window_surface() {
         Vec3::ZERO,
         clamp_camera(Projection::default(), Msaa::X4),
     );
-    let layer = common::test_surface();
     // SAFETY: the layer outlives the surface, which the renderer releases when dropped.
     let surface = unsafe { r.create_surface(layer.target) }.unwrap();
     let rw = RenderWorld::extract(&s.world);
@@ -636,6 +637,8 @@ fn renderer_presents_frames_to_a_window_surface() {
 
 #[test]
 fn presented_frames_overlap_the_gpu_and_retire_their_memory() {
+    // Made first so it drops last: the engine or renderer still presents to it until it drops.
+    let layer = common::test_surface(512, 512);
     let Some(mut r) = renderer() else { return };
     let mut s = Scene::new();
     let red = s.material("red", unlit([0.8, 0.1, 0.1, 1.0]));
@@ -645,7 +648,6 @@ fn presented_frames_overlap_the_gpu_and_retire_their_memory() {
         Vec3::ZERO,
         clamp_camera(Projection::default(), Msaa::X4),
     );
-    let layer = common::test_surface();
     // SAFETY: the layer outlives the surface, which the renderer releases when dropped.
     let surface = unsafe { r.create_surface(layer.target) }.unwrap();
     let rw = RenderWorld::extract(&s.world);
@@ -693,6 +695,8 @@ fn presented_frames_overlap_the_gpu_and_retire_their_memory() {
 
 #[test]
 fn frames_in_flight_can_be_lowered_for_latency() {
+    // Made first so it drops last: the engine or renderer still presents to it until it drops.
+    let layer = common::test_surface(128, 128);
     let Some(mut r) = renderer() else { return };
     assert!(r.set_frames_in_flight(0).is_err());
     assert!(r.set_frames_in_flight(4).is_err());
@@ -705,7 +709,6 @@ fn frames_in_flight_can_be_lowered_for_latency() {
         Vec3::ZERO,
         clamp_camera(Projection::default(), Msaa::X4),
     );
-    let layer = common::test_surface();
     // SAFETY: the layer outlives the surface, which the renderer releases when dropped.
     let surface = unsafe { r.create_surface(layer.target) }.unwrap();
     let rw = RenderWorld::extract(&s.world);
@@ -776,6 +779,8 @@ fn off_screen_meshes_are_culled_and_repeated_meshes_draw_as_one_instanced_call()
 
 #[test]
 fn warm_frames_reuse_their_gpu_memory_instead_of_allocating() {
+    // Made first so it drops last: the engine or renderer still presents to it until it drops.
+    let layer = common::test_surface(256, 256);
     let Some(mut r) = renderer() else { return };
     let mut s = Scene::new();
     let red = s.material("red", unlit([0.8, 0.1, 0.1, 1.0]));
@@ -789,7 +794,6 @@ fn warm_frames_reuse_their_gpu_memory_instead_of_allocating() {
         Vec3::ZERO,
         clamp_camera(Projection::default(), Msaa::X4),
     );
-    let layer = common::test_surface();
     // SAFETY: the layer outlives the surface, which the renderer releases when dropped.
     let surface = unsafe { r.create_surface(layer.target) }.unwrap();
     let rw = RenderWorld::extract(&s.world);
@@ -818,6 +822,8 @@ fn warm_frames_reuse_their_gpu_memory_instead_of_allocating() {
 
 #[test]
 fn a_drawable_acquired_ahead_is_used_by_the_next_present() {
+    // Made first so it drops last: the engine or renderer still presents to it until it drops.
+    let layer = common::test_surface(64, 64);
     let Some(mut r) = renderer() else { return };
     let mut s = Scene::new();
     let red = s.material("red", unlit([0.8, 0.1, 0.1, 1.0]));
@@ -827,7 +833,6 @@ fn a_drawable_acquired_ahead_is_used_by_the_next_present() {
         Vec3::ZERO,
         clamp_camera(Projection::default(), Msaa::X4),
     );
-    let layer = common::test_surface();
     // SAFETY: the layer outlives the surface, which the renderer releases when dropped.
     let surface = unsafe { r.create_surface(layer.target) }.unwrap();
     let rw = RenderWorld::extract(&s.world);
@@ -851,11 +856,13 @@ fn a_drawable_acquired_ahead_is_used_by_the_next_present() {
             .unwrap()
     );
     assert!(r.acquire_ahead(surface, 64, 64).unwrap());
+    layer.fit(32, 32);
     assert!(
         r.present(&rw, &mut s.assets, &request(32, 32), surface)
             .unwrap(),
         "a size change re-acquires"
     );
+    layer.fit(48, 48);
     for _ in 0..4 {
         r.acquire_ahead(surface, 48, 48).unwrap();
         r.present(&rw, &mut s.assets, &request(48, 48), surface)

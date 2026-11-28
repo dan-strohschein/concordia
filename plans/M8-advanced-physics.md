@@ -1,5 +1,5 @@
 # M8: Advanced physics (destruction and GPU garments)
-Status: Planned (ADR-0012) · Depends on: M1 (Jolt, physics module, RHI compute, Slang), M2 (skeletal animation and skinning, mesh import) · Destruction phases 8.1–8.6 may start right after M1; garment phases 8.7–8.10 need M2 · Detail level: **Refined after M4 (2026-11-27; Q1–Q8 approved)** · **Phase 8.0 done** (8.0a–d: hull and compound colliders, contact impacts, mid-play bodies, the soft-body reference) · **Phase 8.5 done** (8.5a debris budget; 8.5b pieces drawn as two instanced draws per breakable, the broken-wall golden, the bench; 8.5c one palette per breakable; distance LOD and the bench's numbers deferred) · **Phase 8.9 done** (collision and forces: body proxies, Jolt's world through `bodies_in_box`, friction, wind and 8.4's fields, teleport reset, simulation LOD, on the CPU and GPU; self-collision on the CPU only, GPU self-collision deferred) · **Phase 8.8 done** (8.8a CPU reference solver, ADR-0182, ADR-0183; 8.8b the GPU solver: coloured Gauss–Seidel in Slang compute, its deterministic mode, the CPU/GPU backend choice) · **Phase 8.7 done** (the garment asset: 8.7a simulation mesh, embedding, maps, tethers; 8.7b DDC store, `[cloth]`, `cloth.create` / `inspect` / `set_map`) · **Phase 8.6 done** (destruction caches, ADR-0181: 8.6a record, play, staleness, switching to live; 8.6b rebuilding from the replay, exported `.dcache` files) · **Phase 8.4 done** (fields: strain, crumble, anchor, kill, force, impulse, sleep, disable) · **8.3 done** (breaking on Jolt) · **8.2 done** (connection graph, cluster levels) · **Phase 8.1 done** (8.1a–c: Manifold cutter and five patterns; hulls and interior UVs; `.breakable.ron` and `fracture.generate`) · Estimated effort: ~20 weeks (range 16–26), author plus agents
+Status: Planned (ADR-0012) · Depends on: M1 (Jolt, physics module, RHI compute, Slang), M2 (skeletal animation and skinning, mesh import) · Destruction phases 8.1–8.6 may start right after M1; garment phases 8.7–8.10 need M2 · Detail level: **Refined after M4 (2026-11-27; Q1–Q8 approved)** · **Phase 8.0 done** (8.0a–d: hull and compound colliders, contact impacts, mid-play bodies, the soft-body reference) · **Phase 8.5 done** (8.5a debris budget; 8.5b pieces drawn as two instanced draws per breakable, the broken-wall golden, the bench; 8.5c one palette per breakable; distance LOD and the bench's numbers deferred) · **Phase 8.9 done** (collision and forces: body proxies, Jolt's world through `bodies_in_box`, friction, wind and 8.4's fields, teleport reset, simulation LOD, on the CPU and GPU; self-collision on the CPU only, GPU self-collision deferred) · **Phase 8.8 done** (8.8a CPU reference solver, ADR-0182, ADR-0183; 8.8b the GPU solver: coloured Gauss–Seidel in Slang compute, its deterministic mode, the CPU/GPU backend choice) · **Phase 8.12 in progress** (Vulkan on real hardware, added 2026-11-28: 8.12a done: device lifetime at exit, X11 test surfaces, the perf probe; 8.12b GI on NVIDIA next) · **Phase 8.7 done** (the garment asset: 8.7a simulation mesh, embedding, maps, tethers; 8.7b DDC store, `[cloth]`, `cloth.create` / `inspect` / `set_map`) · **Phase 8.6 done** (destruction caches, ADR-0181: 8.6a record, play, staleness, switching to live; 8.6b rebuilding from the replay, exported `.dcache` files) · **Phase 8.4 done** (fields: strain, crumble, anchor, kill, force, impulse, sleep, disable) · **8.3 done** (breaking on Jolt) · **8.2 done** (connection graph, cluster levels) · **Phase 8.1 done** (8.1a–c: Manifold cutter and five patterns; hulls and interior UVs; `.breakable.ron` and `fracture.generate`) · Estimated effort: ~20 weeks (range 16–26), author plus agents
 
 > Outline plan with phase breakdowns and test lists. Refine when M2 lands: the skinning data layout (8.7, 8.10), the mesh import path for garments, and M3's replay format if caches build on it (8.6).
 
@@ -769,6 +769,104 @@ Bring Chaos-class physics to Concordia **on top of Jolt**, not instead of it:
 - Performance baselines on the M3 Pro.
 - `docs/guides/destruction.md` and `docs/guides/garments.md`.
 - Crate `AGENTS.md` files with references.
+
+### Phase 8.12: Vulkan on real hardware
+- **Objective:** Vulkan works operationally on a real discrete GPU, not only on lavapipe. Added by
+  the author on 2026-11-28, after the first run of every suite on an NVIDIA RTX 3090 (driver 580,
+  Linux, Wayland with XWayland). That run had zero validation errors; it found two real bugs and
+  three test gaps. This phase is independent of 8.1–8.11 and may land at any point.
+- **Findings it fixes** (run of 2026-11-28; the full write-up stays outside the repository):
+  - **V1:** every surface test, 7 conformance cases and 15 renderer tests, uses
+    `SurfaceTarget::Headless` (`VK_EXT_headless_surface`, a Mesa feature). NVIDIA can't present to
+    it, so the swapchain path has never run on real hardware.
+  - **V2:** `clear_color_readback_is_exact` clears to 0.5 and expects 128, but 0.5 × 255 = 127.5 is
+    a tie. The spec allows either neighbour, and NVIDIA returns 127. The test is wrong, and is
+    changed deliberately.
+  - **V3:** process exit races device teardown. A device kept in a `static` (the scan tests), or
+    dropped on the render thread while `main` returns (the MCP screenshot test), calls
+    `vkGetSemaphoreCounterValue` while `exit()` tears the driver down: SIGSEGV after the test
+    passes, every time on NVIDIA (lavapipe tolerates it). Any binary has the same hazard.
+  - **V4/V5:** GI probes come out under half as bright on NVIDIA as on lavapipe (thin-wall test:
+    lit wall 0.188 against 0.404), which fails the leak bound and the Lamplight showcase golden.
+  - **V6:** `concordia perf run` probes `concordia_rhi_metal` directly (`runner.rs`), so it can't
+    run on Vulkan; its tests are Metal-only too.
+- **Deferred by the author (2026-11-28): perf measurement** ("Vulkan needs to work operationally
+  first"). The runner leaves a discrete GPU idle and downclocked (P8, about 400 MHz), so `perf run`
+  numbers overstate frame times 4–7×; `pass_timer_overhead_under_2_percent` runs only on Metal.
+  Not part of this phase.
+- **8.12a: device lifetime, surfaces, the perf probe** (V1, V2, V3, V6).
+  - **Work:**
+    - **Exit safety (V3):** `concordia-rhi-vulkan` registers a process-exit hook once, after the
+      first instance has loaded the driver (exit handlers run in reverse order of registration,
+      so it runs before the driver's and the layers' own teardown). The hook sets a global
+      shutdown flag, quiesces every live device under its state lock (waits for it to go idle),
+      then waits, with a bound, for drops in progress on other threads. Once the flag is set, the
+      retire thread and the device's entry points make no Vulkan calls, and `Drop` leaks instead of
+      destroying.
+    - **Window test surfaces (V1):** one helper in `concordia-testkit` (`rhi` feature) gives a
+      Vulkan test surface. With `DISPLAY` set on Linux, it opens a mapped, override-redirect X11
+      window through XCB (`x11rb`, already in the tree through winit) at the size the test asks
+      for. Otherwise it
+      falls back to `Headless`, so the lavapipe CI job is unchanged. `conformance::TestSurface`
+      gains a resize hook the surface cases call before acquiring at a new size (a window
+      surface's extent is its window's; headless targets and Metal layers ignore it). The
+      backend's conformance harness and the renderer's `common::test_surface` both use it.
+    - **Rounding (V2):** clear to 128/255 instead of 0.5, so every conformant driver returns
+      exactly 128.
+    - **Perf probe (V6):** the runner probes the project's backend through `concordia-rhi-select`
+      (`Project::render_backend`: `CONCORDIA_BACKEND`, then `[render] backend`).
+      `concordia-perf`'s tests become backend-neutral: a test host probe fills in the macOS-only
+      fields, and the core and memory checks stay macOS-only.
+  - **Tests first:**
+    - `a_device_left_in_a_static_with_work_in_flight_exits_cleanly` and
+      `a_device_dropped_on_another_thread_during_exit_exits_cleanly` (`concordia-rhi-vulkan`; each
+      runs a child process and asserts a clean exit; they reproduce on NVIDIA, and lavapipe may
+      tolerate the race)
+    - the exit gate, in-crate: `a_shut_gate_refuses_new_drops`,
+      `waiting_ends_when_the_drops_in_progress_finish`, `waiting_gives_up_after_its_bound`
+    - the 7 surface conformance cases and the 15 renderer surface tests, on X11 on real hardware
+    - `clear_color_readback_is_exact` (fixed value)
+    - `runner_measures_each_pass_and_judges_on_the_reference` and the other runner and host tests,
+      on the selected backend (fail on Linux today with "the Metal backend is only available on
+      macOS")
+  - **As built** (`m8/8.12a-vulkan-hardware`, 2026-11-28):
+    - **Exit gate:** `concordia-rhi-vulkan`'s `exit` module (`ExitGate`, `Quiesce`, an `atexit` hook
+      registered once after the first device's instance exists). A first version still crashed
+      the thread case 5 times in 30: `Inner::drop` returned early, but its fields still dropped
+      (`Instance` destroyed itself, the allocator freed memory), and the drop guard ended before
+      the fields dropped, so the hook could let the driver go while the instance was being
+      destroyed. `Inner` now owns its instance through `ManuallyDrop` and destroys it last, inside
+      the gate; the leak path forgets the allocator. After that: 0 crashes in 40 runs of each mode.
+    - **Test windows are mapped and visible** at the display's top-left: on NVIDIA, the first
+      acquire on an unmapped window sometimes waited past the 1 s acquire timeout, and XWayland
+      throttles a hidden (off-screen) window's presents to about one a second, which timed out
+      the 12-frame cycle case. Under `xvfb-run` NVIDIA presents fine, and nothing shows.
+    - **A latent drop-order bug in 15 renderer tests:** each said "the layer outlives the engine",
+      but declared the layer after the renderer or engine, so it dropped first. A headless surface
+      holds nothing and a Metal layer is reference-counted, so it never mattered. With a real
+      X11 window it closed the XCB connection under a live surface: SIGSEGV inside NVIDIA's WSI and
+      heap corruption (`double free or corruption`). The layer is now created first in each test.
+    - **Results on the RTX 3090, strict validation:** `concordia-rhi-vulkan`, `concordia-perf`,
+      `concordia-testkit` 186/186 (the backend was 117/125); `concordia-render` 461/462 (only
+      `gi_light_leak_test_thin_wall`, 8.12b); the MCP `agent_surface` tests 6/6 (the screenshot
+      test's exit crash is gone). On lavapipe: the same suites without a display (headless, as in
+      CI) and the surface and exit cases with X11, all passing. The Metal-only `cfg` branches
+      (the Metal surface test, the renderer's Metal test surface) were edited but can only compile
+      on macOS.
+    - **Test log:** the 4 runner tests failed first ("the Metal backend is only available on
+      macOS"); both exit cases failed first with SIGSEGV, 3 of 3; the gate's unit tests failed
+      first against stubs; `clear_color_readback_is_exact` failed on NVIDIA before its deliberate
+      fix (127 against 128); the 7 surface cases and 15 renderer surface tests failed on NVIDIA
+      before the window surfaces ("can't present to Headless").
+- **8.12b: GI on NVIDIA** (V4, V5).
+  - **Work:** find the first GI stage whose output differs between lavapipe and NVIDIA on the
+    same machine (`VK_DRIVER_FILES` picks the driver): the rays after `gi_trace`, the atlas after
+    each blend, after `gi_border`, then the sampled result. Fix the cause. Suspects: a subgroup-size
+    or invocation-order assumption (NVIDIA runs 32 lanes), uninitialised probe or atlas memory,
+    a missing barrier between dispatches, float edge cases around the `ray.w < 0` sentinel.
+  - **Tests first:** `gi_light_leak_test_thin_wall` already fails on NVIDIA. Add a stage test
+    (GPU trace against a CPU reference over the same BVH) if the cause can be caught on lavapipe.
+    Then `lamplight_showcase_renders_with_every_m4_technique` passes without re-blessing.
 
 ## Milestone gate (the executable acceptance test: exact command and what it asserts)
 `just gate M8` runs `tests/gates/m8_*.rs`, which asserts:

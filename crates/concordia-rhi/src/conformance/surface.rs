@@ -12,12 +12,41 @@ use crate::format::Format;
 use crate::handle::{Surface, Texture};
 use crate::surface::{Present, SurfaceTarget};
 
-/// A backend's test surface: its target, and whatever keeps the native object alive.
+/// A backend's test surface: its target, whatever keeps the native object alive, and how to resize
+/// it (a window surface's size is its window's).
 pub struct TestSurface {
     /// What to pass to [`Device::create_surface`].
     pub target: SurfaceTarget,
     /// Keeps the native object (e.g. a `CAMetalLayer`) alive while the surface exists.
     pub keep: Box<dyn std::any::Any>,
+    resize: Option<Box<dyn Fn(u32, u32)>>,
+}
+
+impl TestSurface {
+    /// A target whose size follows each acquire (headless surfaces, layers).
+    pub fn new(target: SurfaceTarget, keep: Box<dyn std::any::Any>) -> Self {
+        Self {
+            target,
+            keep,
+            resize: None,
+        }
+    }
+
+    /// Adds `resize`, which gives the native window a size before an acquire at that size.
+    pub fn with_resize(mut self, resize: impl Fn(u32, u32) + 'static) -> Self {
+        self.resize = Some(Box::new(resize));
+        self
+    }
+
+    /// Gives the native window `width`×`height` (nothing for a target without a fixed size).
+    pub fn fit(&self, width: u32, height: u32) {
+        if let Some(resize) = &self.resize
+            && width > 0
+            && height > 0
+        {
+            resize(width, height);
+        }
+    }
 }
 
 /// Makes a fresh test surface target.
@@ -28,6 +57,18 @@ const WAIT: Duration = Duration::from_secs(5);
 fn create(device: &dyn Device, surface: &TestSurface, format: Format) -> Result<Surface, RhiError> {
     // SAFETY: `surface.keep` outlives every surface a case creates (each destroys its own first).
     unsafe { device.create_surface(surface.target, format) }
+}
+
+/// Fits `native` to `width`×`height`, then acquires an image of that size.
+fn acquire(
+    device: &dyn Device,
+    native: &TestSurface,
+    surface: Surface,
+    width: u32,
+    height: u32,
+) -> Result<Option<Texture>, RhiError> {
+    native.fit(width, height);
+    device.acquire(surface, width, height)
 }
 
 fn clear(texture: Texture) -> CommandList {
@@ -54,7 +95,9 @@ pub fn acquire_clear_present_cycles_without_leaking_handles(
     let native = make();
     let surface = create(device, &native, Format::Bgra8UnormSrgb).unwrap();
     for _ in 0..12 {
-        let texture = device.acquire(surface, 64, 48).unwrap().expect("an image");
+        let texture = acquire(device, &native, surface, 64, 48)
+            .unwrap()
+            .expect("an image");
         device
             .present(surface, Present::new(&clear(texture)))
             .unwrap();
@@ -66,7 +109,7 @@ pub fn acquire_clear_present_cycles_without_leaking_handles(
     device.wait_idle().unwrap();
     device.destroy_surface(surface);
     assert!(
-        device.acquire(surface, 64, 48).is_err(),
+        acquire(device, &native, surface, 64, 48).is_err(),
         "a destroyed surface is stale"
     );
 }
@@ -80,13 +123,15 @@ pub fn surface_misuse_is_reported(device: &dyn Device, make: SurfaceMaker<'_>) {
         Err(RhiError::Invalid { .. })
     ));
     assert!(matches!(
-        device.acquire(surface, 0, 10),
+        acquire(device, &native, surface, 0, 10),
         Err(RhiError::Invalid { .. })
     ));
-    let image = device.acquire(surface, 16, 16).unwrap().expect("an image");
+    let image = acquire(device, &native, surface, 16, 16)
+        .unwrap()
+        .expect("an image");
     assert!(
         matches!(
-            device.acquire(surface, 16, 16),
+            acquire(device, &native, surface, 16, 16),
             Err(RhiError::Invalid { .. })
         ),
         "one image at a time"
@@ -111,7 +156,9 @@ pub fn present_signals_timelines_and_reports_presentation(
     let surface = create(device, &native, Format::Bgra8UnormSrgb).unwrap();
     let timeline = device.create_timeline(0).unwrap();
     let (tx, rx) = std::sync::mpsc::channel();
-    let texture = device.acquire(surface, 32, 32).unwrap().expect("an image");
+    let texture = acquire(device, &native, surface, 32, 32)
+        .unwrap()
+        .expect("an image");
     let present = Present {
         commands: &clear(texture),
         signal: &[(timeline, 7)],
@@ -143,7 +190,9 @@ pub fn present_reports_the_gpu_time_of_its_commands(device: &dyn Device, make: S
     let native = make();
     let surface = create(device, &native, Format::Bgra8UnormSrgb).unwrap();
     let (tx, rx) = std::sync::mpsc::channel();
-    let texture = device.acquire(surface, 64, 64).unwrap().expect("an image");
+    let texture = acquire(device, &native, surface, 64, 64)
+        .unwrap()
+        .expect("an image");
     let commands = clear(texture);
     let mut present = Present::new(&commands);
     present.on_gpu_time = Some(Box::new(move |ms| tx.send(ms).unwrap()));
@@ -164,7 +213,9 @@ pub fn acquire_follows_the_requested_size(device: &dyn Device, make: SurfaceMake
     let native = make();
     let surface = create(device, &native, Format::Bgra8UnormSrgb).unwrap();
     for (w, h) in [(64, 48), (128, 96), (32, 32), (128, 96)] {
-        let texture = device.acquire(surface, w, h).unwrap().expect("an image");
+        let texture = acquire(device, &native, surface, w, h)
+            .unwrap()
+            .expect("an image");
         device
             .present(surface, Present::new(&clear(texture)))
             .unwrap();
@@ -180,7 +231,9 @@ pub fn destroying_a_surface_releases_its_acquired_image(
 ) {
     let native = make();
     let surface = create(device, &native, Format::Bgra8UnormSrgb).unwrap();
-    let texture = device.acquire(surface, 16, 16).unwrap().expect("an image");
+    let texture = acquire(device, &native, surface, 16, 16)
+        .unwrap()
+        .expect("an image");
     device.destroy_surface(surface);
     assert!(
         device.texture_index(texture).is_err(),
@@ -194,7 +247,9 @@ pub fn destroying_a_surface_releases_its_acquired_image(
 pub fn reports_arrive_without_another_device_call(device: &dyn Device, make: SurfaceMaker<'_>) {
     let native = make();
     let surface = create(device, &native, Format::Bgra8UnormSrgb).unwrap();
-    let texture = device.acquire(surface, 32, 32).unwrap().expect("an image");
+    let texture = acquire(device, &native, surface, 32, 32)
+        .unwrap()
+        .expect("an image");
     let (timed, timing) = std::sync::mpsc::channel();
     let (shown, presented) = std::sync::mpsc::channel();
     let commands = clear(texture);

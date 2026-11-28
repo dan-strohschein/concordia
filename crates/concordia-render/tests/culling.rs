@@ -190,9 +190,10 @@ const ROW_TARGET: Vec3 = Vec3::new(0.0, 1.0, 0.0);
 #[test]
 fn presented_frames_report_their_meshlet_culling() {
     use concordia_render::{RenderRequest, RenderWorld};
+    // Made first so it drops last: the engine or renderer still presents to it until it drops.
+    let layer = common::test_surface(ROW_SIZE.0, ROW_SIZE.1);
     for mut r in renderers() {
         let mut c = row(ROW_EYE, ROW_TARGET);
-        let layer = common::test_surface();
         // SAFETY: the layer outlives the surface, which the renderer releases when dropped.
         let surface = unsafe { r.create_surface(layer.target) }.unwrap();
         let rw = RenderWorld::extract(&c.scene.world);

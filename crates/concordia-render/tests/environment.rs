@@ -179,13 +179,14 @@ fn environment_with_a_missing_map_names_it() {
 
 #[test]
 fn the_viewport_does_not_wait_for_an_environment_to_prefilter() {
+    // Made first so it drops last: the engine or renderer still presents to it until it drops.
+    let layer = common::test_surface(64, 64);
     let Some(mut r) = renderer() else { return };
     let mut s = Scene::new();
     let grey = s.material("grey", M1::default());
     s.mesh("cube", grey, Vec3::ZERO, Quat::IDENTITY, Vec3::ONE);
     environment(&mut s, true);
     s.camera(Vec3::new(0.0, 0.0, 4.0), Vec3::ZERO, Camera::default());
-    let layer = common::test_surface();
     // SAFETY: the layer outlives the surface, which the renderer releases when dropped.
     let surface = unsafe { r.create_surface(layer.target) }.unwrap();
     let rw = RenderWorld::extract(&s.world);

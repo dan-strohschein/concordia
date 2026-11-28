@@ -46,7 +46,7 @@ concordia-rhi-metal.workspace = true
 concordia-rhi-select.workspace = true
 concordia-rhi-vulkan.workspace = true
 tempfile.workspace = true
-concordia-testkit.workspace = true
+concordia-testkit = { workspace = true, features = ["rhi"] }
 insta.workspace = true
 proptest.workspace = true
 toml.workspace = true
