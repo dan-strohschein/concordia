@@ -27,6 +27,13 @@ runner's labels, and pull-request runs use the pull request's version of the wor
 
 ## Setup (Ubuntu or Debian)
 
+**One command:** `tools/gpu-runner/setup.sh`, run as yourself (it calls `sudo`). It refuses to
+run unless your `gh` is logged in and the approval setting above is on, then does everything
+below: packages, the account, its tools, GitHub's runner (checking its SHA-256 against the
+release's published one), registration with a one-hour token fetched by your `gh` (the runner
+account never holds your credentials), and the service. `tools/gpu-runner/setup.sh --remove`
+undoes it. The manual steps, for reference or another distribution:
+
 As yourself, with `sudo`:
 
 ```sh
