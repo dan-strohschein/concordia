@@ -17,7 +17,8 @@ LABEL="vulkan-gpu"
 
 say() { printf '\n==> %s\n' "$*"; }
 die() { printf 'setup: %s\n' "$*" >&2; exit 1; }
-as_runner() { sudo -iu "$RUNNER_USER" bash -lc "$1"; }
+# Not `sudo -i`: it joins its arguments into one line, which breaks multi-line scripts.
+as_runner() { sudo -u "$RUNNER_USER" -H bash -lc "cd ~ && $1"; }
 
 token() { gh api -X POST "repos/${REPO}/actions/runners/${1}-token" -q .token; }
 
