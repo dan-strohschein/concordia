@@ -19,6 +19,7 @@ concordia-import-gltf.workspace = true
 concordia-core.workspace = true
 concordia-destruction.workspace = true
 concordia-fracture.workspace = true
+concordia-cloth.workspace = true
 concordia-gen.workspace = true
 concordia-input.workspace = true
 concordia-physics.workspace = true

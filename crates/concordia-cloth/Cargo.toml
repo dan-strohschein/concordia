@@ -13,13 +13,18 @@ workspace = true
 
 [dependencies]
 concordia-anim.workspace = true
+concordia-api.workspace = true
 concordia-assets.workspace = true
+concordia-command.workspace = true
 concordia-core.workspace = true
 concordia-reflect.workspace = true
 concordia-scene.workspace = true
 meshopt-sys.workspace = true
 serde.workspace = true
 thiserror.workspace = true
+blake3.workspace = true
 
 [dev-dependencies]
-concordia-scene.workspace = true
+concordia-app.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true

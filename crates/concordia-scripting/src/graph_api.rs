@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::time::Instant;
 
 use concordia_api::{ApiError, ApiErrorKind, CallCtx, Engine, EntityRef, Method, WorldSel};
-use concordia_command::{Actor, EditOp};
+use concordia_command::Actor;
 use concordia_graph::{
     Diagnostic, Graph, GraphEdit, GraphKind, apply_edits, check, compile_event, fresh_id,
     new_graph, read_graph, write_graph,
@@ -27,12 +27,7 @@ fn invalid(message: String) -> ApiError {
 
 /// A graph file's text, if it exists.
 fn read_file(engine: &Engine, path: &str) -> Result<Option<String>, ApiError> {
-    let file = engine.project_file(path, EXTENSION)?;
-    match std::fs::read_to_string(&file) {
-        Ok(text) => Ok(Some(text)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(ApiError::new(ApiErrorKind::SceneIo, format!("{path}: {e}"))),
-    }
+    engine.read_text(path, EXTENSION)
 }
 
 fn parse(text: &str) -> Result<Graph, ApiError> {
@@ -375,14 +370,7 @@ impl Method for GraphApply {
         let added = apply_edits(&mut graph, &p.edits)
             .map_err(|e| invalid(e.to_string()).at(format!("/edits/{}", e.index)))?;
         let after = write_graph(&graph).map_err(|e| invalid(e.to_string()))?;
-        if before.as_deref() != Some(after.as_str()) {
-            let op = EditOp::Document {
-                path: p.path.clone(),
-                before,
-                after: Some(after),
-            };
-            engine.commit_edits(ctx, "graph.apply", vec![op])?;
-        }
+        engine.write_text(ctx, "graph.apply", &p.path, EXTENSION, &after)?;
         let diagnostics = check(&graph, &engine_library(engine.registry())).diagnostics;
         let ok = diagnostics.is_empty();
         let (reloaded, reload_error) = match ok {

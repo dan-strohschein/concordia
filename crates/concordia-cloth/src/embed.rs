@@ -7,7 +7,7 @@ use concordia_core::math::Vec3;
 use crate::ClothError;
 
 /// Where one render vertex sits on the simulation mesh.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Embedded {
     /// The simulation triangle.
     pub triangle: u32,
@@ -18,7 +18,7 @@ pub struct Embedded {
 }
 
 /// Every render vertex's place on the simulation mesh.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct Embedding(pub Vec<Embedded>);
 
 impl Embedding {

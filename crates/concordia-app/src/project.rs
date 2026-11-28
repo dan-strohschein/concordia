@@ -281,6 +281,9 @@ impl Project {
         if self.manifest.fracture.is_some() {
             modules.push(Arc::new(concordia_fracture::FractureModule));
         }
+        if self.manifest.cloth.is_some() {
+            modules.push(Arc::new(concordia_cloth::ClothModule));
+        }
         if let Some(d) = &self.manifest.destruction {
             modules.push(Arc::new(concordia_destruction::DestructionModule::new(
                 concordia_destruction::DestructionSettings {

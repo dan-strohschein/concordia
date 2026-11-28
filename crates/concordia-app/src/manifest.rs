@@ -54,7 +54,15 @@ pub struct Manifest {
     /// `[destruction]`; breakables break in play only if this section exists (recipes load
     /// through `[fracture]`'s store and `[assets]`; bodies need `[physics]`; M8 8.3).
     pub destruction: Option<DestructionSection>,
+    /// `[cloth]`; `cloth.create`, `cloth.inspect` and `cloth.set_map` exist only if this section
+    /// exists (meshes load through `[assets]`; M8 8.7).
+    pub cloth: Option<ClothSection>,
 }
+
+/// `[cloth]` (no settings yet).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ClothSection {}
 
 /// `[destruction]` (ADR-0180).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
