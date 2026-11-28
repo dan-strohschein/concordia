@@ -23,6 +23,7 @@ mod reference;
 pub mod shapes;
 mod sidecar;
 mod source;
+mod weld;
 
 pub use anim_graph::{
     AdvanceMode, AnimGraph, AnimGraphError, AnimNode, FadeCurve, Parameter, StateTransition,
@@ -61,6 +62,7 @@ pub use prefab_method::PrefabInstantiate;
 pub use reference::AssetRef;
 pub use sidecar::{Provenance, Sidecar};
 pub use source::AssetSource;
+pub use weld::{Welded, weld_positions};
 
 /// Registers the asset components (`MeshRenderer`, `Skinned`, `PieceRenderer`) and the
 /// `Material` and `AnimGraph` types (for `schema.get`).

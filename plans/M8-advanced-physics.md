@@ -1,5 +1,5 @@
 # M8: Advanced physics (destruction and GPU garments)
-Status: Planned (ADR-0012) · Depends on: M1 (Jolt, physics module, RHI compute, Slang), M2 (skeletal animation and skinning, mesh import) · Destruction phases 8.1–8.6 may start right after M1; garment phases 8.7–8.10 need M2 · Detail level: **Refined after M4 (2026-11-27; Q1–Q8 approved)** · **Phase 8.0 done** (8.0a–d: hull and compound colliders, contact impacts, mid-play bodies, the soft-body reference) · **Phase 8.5 done** (8.5a debris budget; 8.5b pieces drawn as two instanced draws per breakable, the broken-wall golden, the bench; 8.5c one palette per breakable; distance LOD and the bench's numbers deferred) · **Phase 8.6 done** (destruction caches, ADR-0181: 8.6a record, play, staleness, switching to live; 8.6b rebuilding from the replay, exported `.dcache` files) · **Phase 8.4 done** (fields: strain, crumble, anchor, kill, force, impulse, sleep, disable) · **8.3 done** (breaking on Jolt) · **8.2 done** (connection graph, cluster levels) · **Phase 8.1 done** (8.1a–c: Manifold cutter and five patterns; hulls and interior UVs; `.breakable.ron` and `fracture.generate`) · Estimated effort: ~20 weeks (range 16–26), author plus agents
+Status: Planned (ADR-0012) · Depends on: M1 (Jolt, physics module, RHI compute, Slang), M2 (skeletal animation and skinning, mesh import) · Destruction phases 8.1–8.6 may start right after M1; garment phases 8.7–8.10 need M2 · Detail level: **Refined after M4 (2026-11-27; Q1–Q8 approved)** · **Phase 8.0 done** (8.0a–d: hull and compound colliders, contact impacts, mid-play bodies, the soft-body reference) · **Phase 8.5 done** (8.5a debris budget; 8.5b pieces drawn as two instanced draws per breakable, the broken-wall golden, the bench; 8.5c one palette per breakable; distance LOD and the bench's numbers deferred) · **8.7a done** (garment asset core: simulation mesh, embedding, maps, tethers) · **Phase 8.6 done** (destruction caches, ADR-0181: 8.6a record, play, staleness, switching to live; 8.6b rebuilding from the replay, exported `.dcache` files) · **Phase 8.4 done** (fields: strain, crumble, anchor, kill, force, impulse, sleep, disable) · **8.3 done** (breaking on Jolt) · **8.2 done** (connection graph, cluster levels) · **Phase 8.1 done** (8.1a–c: Manifold cutter and five patterns; hulls and interior UVs; `.breakable.ron` and `fracture.generate`) · Estimated effort: ~20 weeks (range 16–26), author plus agents
 
 > Outline plan with phase breakdowns and test lists. Refine when M2 lands: the skinning data layout (8.7, 8.10), the mesh import path for garments, and M3's replay format if caches build on it (8.6).
 
@@ -329,6 +329,29 @@ The plan predates M2. Checked against `main` after M4; the phases below stand, w
   - All three tests failed against stub methods: not yet implemented, and no replay in the entry.
   - The rig's project gained `[replay]`.
   - **Contract consumers:** destruction and fracture (74); app, API, MCP, Studio and replay (478). `editor/src-tauri/Cargo.lock` refreshed (`serde_json` is now a destruction dependency); `cargo deny` passes.
+  - **Checks:** fmt, clippy.
+
+**8.7a** (`m8/8.7-garment`, done): the garment asset's core, in the new crate `concordia-cloth`.
+- **`Garment`** (`.garment.ron`): source mesh, `SimSpec { triangles, max_error }`, `Maps` and `TetherMode`. **The simulation mesh is derived, not stored as text:** the same render mesh and spec give the same vertices in the same order, so painted maps stay put. 8.7b stores it through the DDC.
+- **The simulation mesh (`sim_mesh`):** the render mesh welded at seams, then simplified with meshopt toward `triangles`. Vertices are in order of first use, and each keeps its first original's joints and weights, so `concordia_anim::skin_vertices` poses it unchanged.
+  - Welding moved to `concordia_assets::weld_positions`, so fracture's `weld` and garments share one implementation.
+- **The embedding (`embed`, `Embedding::apply`):** each render vertex sits at the closest point of the closest simulation triangle (barycentric weights) plus an offset along that triangle's normal. The search is exhaustive, an authoring-time cost.
+- **Maps:** `Map::{Uniform, PerVertex}` for max distance, backstop distance and radius, stiffness, mass and damping. `Maps::check` enforces each range and length, and errors name the map. `project_max_distance` pulls vertices within their max distance of the skinned pose; with 0 they are skinned exactly.
+- **Tethers (`tethers`):** every free vertex gets one tether to its nearest anchor (max distance 0). Geodesic tethers use a multi-source Dijkstra along edges, falling back to a straight line where no path reaches; Euclidean ones use a straight line.
+- **What the tests show:** the plan's five, plus one:
+  - the simulation mesh is welded, coarser, deterministic, spans the cape and keeps its skin;
+  - the embedding reproduces the render mesh at rest and follows a moved simulation mesh;
+  - zero-max-distance vertices are skinned exactly, and the rest stay within their distance;
+  - tethers go to the nearest anchor (Euclidean against brute force; geodesic against an independent Dijkstra in the test);
+  - `.garment.ron` round-trips canonically;
+  - invalid maps are errors (wrong length, NaN, negative distance, zero mass, zero triangles).
+- **Test log:**
+  - The weld test failed against a stub that welded nothing.
+  - Four garment tests failed against stubs.
+  - **Not test-first:**
+    - the round-trip test passed on the stub, which already had the whole types;
+    - the simulation-mesh test first passed on an empty mesh. It was strengthened before implementing (triangles, extent) and then failed.
+  - **Contract consumers:** fracture's weld tests pass through the shared weld; fracture, assets and cloth suites. `cargo deny` passes.
   - **Checks:** fmt, clippy.
 
 ### Effort, revised
