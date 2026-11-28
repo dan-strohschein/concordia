@@ -2,7 +2,7 @@
 
 use concordia_api::{ApiError, ApiErrorKind, CallCtx, Engine, Method};
 use concordia_assets::AssetDb;
-use concordia_command::{Actor, EditOp};
+use concordia_command::Actor;
 use concordia_core::ddc::Ddc;
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
@@ -174,17 +174,10 @@ pub fn write_recipe(
     path: &str,
     recipe: &Breakable,
 ) -> Result<(), ApiError> {
-    let after = concordia_scene::write_document(recipe).map_err(|e| invalid(e.to_string()))?;
-    let before = read(engine, path)?;
-    if before.as_deref() == Some(after.as_str()) {
-        return Ok(());
-    }
-    let op = EditOp::Document {
-        path: path.to_owned(),
-        before,
-        after: Some(after),
-    };
-    engine.commit_edits(ctx, label, vec![op])
+    let text = concordia_scene::write_document(recipe).map_err(|e| invalid(e.to_string()))?;
+    engine
+        .write_text(ctx, label, path, EXTENSION, &text)
+        .map(drop)
 }
 
 fn invalid(message: impl Into<String>) -> ApiError {
@@ -217,12 +210,7 @@ fn api_error(e: FractureError) -> ApiError {
 }
 
 fn read(engine: &Engine, path: &str) -> Result<Option<String>, ApiError> {
-    let file = engine.project_file(path, EXTENSION)?;
-    match std::fs::read_to_string(&file) {
-        Ok(text) => Ok(Some(text)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(ApiError::new(ApiErrorKind::SceneIo, format!("{path}: {e}"))),
-    }
+    engine.read_text(path, EXTENSION)
 }
 
 fn summary(f: &Fracture) -> Vec<PieceSummary> {

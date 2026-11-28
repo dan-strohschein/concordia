@@ -1,5 +1,5 @@
 # M8: Advanced physics (destruction and GPU garments)
-Status: Planned (ADR-0012) · Depends on: M1 (Jolt, physics module, RHI compute, Slang), M2 (skeletal animation and skinning, mesh import) · Destruction phases 8.1–8.6 may start right after M1; garment phases 8.7–8.10 need M2 · Detail level: **Refined after M4 (2026-11-27; Q1–Q8 approved)** · **Phase 8.0 done** (8.0a–d: hull and compound colliders, contact impacts, mid-play bodies, the soft-body reference) · **Phase 8.5 done** (8.5a debris budget; 8.5b pieces drawn as two instanced draws per breakable, the broken-wall golden, the bench; 8.5c one palette per breakable; distance LOD and the bench's numbers deferred) · **8.7a done** (garment asset core: simulation mesh, embedding, maps, tethers) · **Phase 8.6 done** (destruction caches, ADR-0181: 8.6a record, play, staleness, switching to live; 8.6b rebuilding from the replay, exported `.dcache` files) · **Phase 8.4 done** (fields: strain, crumble, anchor, kill, force, impulse, sleep, disable) · **8.3 done** (breaking on Jolt) · **8.2 done** (connection graph, cluster levels) · **Phase 8.1 done** (8.1a–c: Manifold cutter and five patterns; hulls and interior UVs; `.breakable.ron` and `fracture.generate`) · Estimated effort: ~20 weeks (range 16–26), author plus agents
+Status: Planned (ADR-0012) · Depends on: M1 (Jolt, physics module, RHI compute, Slang), M2 (skeletal animation and skinning, mesh import) · Destruction phases 8.1–8.6 may start right after M1; garment phases 8.7–8.10 need M2 · Detail level: **Refined after M4 (2026-11-27; Q1–Q8 approved)** · **Phase 8.0 done** (8.0a–d: hull and compound colliders, contact impacts, mid-play bodies, the soft-body reference) · **Phase 8.5 done** (8.5a debris budget; 8.5b pieces drawn as two instanced draws per breakable, the broken-wall golden, the bench; 8.5c one palette per breakable; distance LOD and the bench's numbers deferred) · **Phase 8.7 done** (the garment asset: 8.7a simulation mesh, embedding, maps, tethers; 8.7b DDC store, `[cloth]`, `cloth.create` / `inspect` / `set_map`) · **Phase 8.6 done** (destruction caches, ADR-0181: 8.6a record, play, staleness, switching to live; 8.6b rebuilding from the replay, exported `.dcache` files) · **Phase 8.4 done** (fields: strain, crumble, anchor, kill, force, impulse, sleep, disable) · **8.3 done** (breaking on Jolt) · **8.2 done** (connection graph, cluster levels) · **Phase 8.1 done** (8.1a–c: Manifold cutter and five patterns; hulls and interior UVs; `.breakable.ron` and `fracture.generate`) · Estimated effort: ~20 weeks (range 16–26), author plus agents
 
 > Outline plan with phase breakdowns and test lists. Refine when M2 lands: the skinning data layout (8.7, 8.10), the mesh import path for garments, and M3's replay format if caches build on it (8.6).
 
@@ -353,6 +353,22 @@ The plan predates M2. Checked against `main` after M4; the phases below stand, w
     - the simulation-mesh test first passed on an empty mesh. It was strengthened before implementing (triangles, extent) and then failed.
   - **Contract consumers:** fracture's weld tests pass through the shared weld; fracture, assets and cloth suites. `cargo deny` passes.
   - **Checks:** fmt, clippy.
+
+**8.7b** (`m8/8.7b-create`, done; **Phase 8.7 done**): garments through the Engine API.
+- **The derived data (`derived`):** the simulation mesh and the embedding go into the DDC, keyed by the `SimSpec`, the render mesh's bytes and `CLOTH_VERSION`, and are rebuilt when missing. Maps aren't part of the key: painting never rebuilds the mesh.
+- **`[cloth]` (`ClothModule`):**
+  - `cloth.create {mesh, path, triangles = 400, max_error = 0.01, tethers}` writes the garment with every vertex skinned (max distance 0).
+  - `cloth.inspect {path}` reports vertices, triangles, anchors, tethers and the key.
+  - `cloth.set_map {path, map, value}` sets one map, checked against the simulation mesh. **Agents shape a garment with it until 8.10's brush.**
+  - Garment edits are one undoable edit each. The quarry example's cape will use these.
+- **Shared on the way:** `Engine::read_text` and `Engine::write_text` write a project text file as one undoable edit, and make none when the text is unchanged. Fracture's recipe writing and `graph.apply` now use them too, replacing their two copies.
+- **What the tests show:**
+  - create writes a canonical garment and caches its simulation mesh;
+  - the mesh rebuilds when the DDC is gone, with the same key and mesh;
+  - `set_map` changes anchors and tethers, not the derived key; it is undoable; a wrong length or unknown map is refused and changes nothing;
+  - bad requests name their field (an unskinned mesh, the wrong extension, zero triangles);
+  - `write_text` makes one edit and none for the same text, stays inside the project, and keeps to its extension.
+- **Test log:** the four Engine API tests failed against stub methods, and the `documents` test against stub helpers. **Contract consumers:** cloth, app, API, MCP, Studio, fracture, scripting and CLI (570); `editor/src-tauri/Cargo.lock` gained `concordia-cloth`; `cargo deny` passes. **Checks:** fmt, clippy.
 
 ### Effort, revised
 About **18 weeks (15–23)**, down from 20: rendering, instancing, compute and replay groundwork already exist, but 8.0 is new (about 1.5 weeks). The cutter (8.1), the solver (8.8) and weight painting (8.10, needs visual design) remain the large items.

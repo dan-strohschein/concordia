@@ -692,6 +692,7 @@ dependencies = [
  "concordia-api",
  "concordia-assets",
  "concordia-audio",
+ "concordia-cloth",
  "concordia-core",
  "concordia-destruction",
  "concordia-fracture",
@@ -781,6 +782,23 @@ name = "concordia-bvh"
 version = "0.0.0"
 dependencies = [
  "concordia-core",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "concordia-cloth"
+version = "0.0.0"
+dependencies = [
+ "blake3",
+ "concordia-anim",
+ "concordia-api",
+ "concordia-assets",
+ "concordia-command",
+ "concordia-core",
+ "concordia-reflect",
+ "concordia-scene",
+ "meshopt-sys",
+ "serde",
  "thiserror 2.0.21",
 ]
 

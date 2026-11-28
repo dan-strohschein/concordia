@@ -745,6 +745,7 @@ dependencies = [
  "concordia-api",
  "concordia-assets",
  "concordia-audio",
+ "concordia-cloth",
  "concordia-core",
  "concordia-destruction",
  "concordia-fracture",
@@ -901,13 +902,19 @@ dependencies = [
 name = "concordia-cloth"
 version = "0.0.0"
 dependencies = [
+ "blake3",
  "concordia-anim",
+ "concordia-api",
+ "concordia-app",
  "concordia-assets",
+ "concordia-command",
  "concordia-core",
  "concordia-reflect",
  "concordia-scene",
  "meshopt-sys",
  "serde",
+ "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
 ]
 

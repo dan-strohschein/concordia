@@ -10,6 +10,8 @@ Garments (M8 8.7–8.10): a skinned render mesh worn as cloth. This crate owns t
 - `embed(render, sim) -> Embedding`, `Embedding::apply(sim_positions, indices)`: each render vertex as barycentric weights on a simulation triangle plus an offset along its normal
 - `tethers(sim, max_distance, TetherMode::{Geodesic, Euclidean}) -> Vec<Tether { vertex, anchor, length }>`
 - `project_max_distance(positions, skinned, max_distance)`
+- `derived(garment, &mut AssetDb, &Ddc) -> Stored { derived: Derived { sim, embedding }, key, cached }` (`derived_key`, `CLOTH_VERSION`): the simulation mesh and embedding in the DDC, keyed by the `SimSpec`, the render mesh's bytes and the version; maps don't change it
+- `ClothModule` (`[cloth]`, needs `[assets]`): `cloth.create {mesh, path, triangles, max_error, tethers, actor}` (every vertex skinned until freed), `cloth.inspect {path}` and `cloth.set_map {path, map, value, actor}` (checked against the simulation mesh), each → `{path, vertices, triangles, anchors, tethers, cache_key, cached}`; garments are written with `Engine::write_text` (one undoable edit)
 
 ## Invariants
 - The simulation mesh is derived: the same render mesh and `SimSpec` give the same vertices in the same order (first use), so per-vertex maps stay attached to the right vertices. Each welded vertex keeps the skin of its first original.
@@ -34,7 +36,7 @@ Garments (M8 8.7–8.10): a skinned render mesh worn as cloth. This crate owns t
 - meshoptimizer (MIT, vendored as `meshopt-sys`): simplification.
 
 ## Status
-M8 8.7a: the garment recipe, simulation mesh, embedding, maps and tethers. 8.7b: `.garment.ron` through the DDC and `cloth.create`. 8.8: the solver.
+M8 8.7a: the garment recipe, simulation mesh, embedding, maps and tethers. 8.7b: derived data in the DDC, `[cloth]` and `cloth.create` / `inspect` / `set_map`. 8.8: the solver.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

@@ -295,6 +295,42 @@ impl Engine {
         crate::methods::edit_all(self, ctx, label, ops, None)
     }
 
+    /// The text of project file `path` (ending in `extension`), or `None` when it doesn't exist.
+    pub fn read_text(&self, path: &str, extension: &str) -> Result<Option<String>, ApiError> {
+        let file = self.project_file(path, extension)?;
+        match std::fs::read_to_string(&file) {
+            Ok(text) => Ok(Some(text)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(ApiError::new(
+                crate::ApiErrorKind::SceneIo,
+                format!("{path}: {e}"),
+            )),
+        }
+    }
+
+    /// Writes `text` to project file `path` (ending in `extension`) as one undoable edit by
+    /// `ctx`'s actor, labelled `label`; `false` (no edit) when the file already holds it.
+    pub fn write_text(
+        &mut self,
+        ctx: &crate::CallCtx,
+        label: &str,
+        path: &str,
+        extension: &str,
+        text: &str,
+    ) -> Result<bool, ApiError> {
+        let before = self.read_text(path, extension)?;
+        if before.as_deref() == Some(text) {
+            return Ok(false);
+        }
+        let op = concordia_command::EditOp::Document {
+            path: path.to_owned(),
+            before,
+            after: Some(text.to_owned()),
+        };
+        self.commit_edits(ctx, label, vec![op])?;
+        Ok(true)
+    }
+
     /// The open scene's committed (not undone) edits of document `path`, oldest first: who made
     /// each and the texts before and after (M4 4.11: attribution in the graph panel).
     pub fn document_history(&self, path: &str) -> Vec<DocumentEdit> {
