@@ -25,7 +25,7 @@ pub use methods::{
 };
 pub use module::FractureModule;
 pub use pattern::{Cell, MAX_CELLS, Pattern};
-pub use recipe::{Breakable, CacheEntry, EXTENSION, FRACTURE_VERSION, recipe_hash};
+pub use recipe::{Breakable, CacheEntry, CacheReplay, EXTENSION, FRACTURE_VERSION, recipe_hash};
 pub use store::{Stored, cache_key, pieces};
 pub use structure::{
     Cluster, ClusterLevel, Edge, EdgeOverride, Grouping, Level, PieceMass, Structure,

@@ -32,6 +32,10 @@ impl EngineModule for DestructionModule {
         "destruction"
     }
 
+    fn engine_state(&self) -> Option<Box<dyn std::any::Any + Send>> {
+        Some(Box::new(crate::caching::PendingRebuild::default()))
+    }
+
     fn register_types(&self, registry: &mut TypeRegistry) -> Result<(), RegistryError> {
         register_component::<Breakable>(registry)?;
         register_component::<crate::Field>(registry)?;
@@ -47,6 +51,8 @@ impl EngineModule for DestructionModule {
             MethodInfo::of::<crate::DestructionApplyStrain>(),
             MethodInfo::of::<crate::DestructionRecord>(),
             MethodInfo::of::<crate::DestructionPlay>(),
+            MethodInfo::of::<crate::DestructionRebuild>(),
+            MethodInfo::of::<crate::DestructionExport>(),
         ]
     }
 
@@ -67,6 +73,9 @@ impl EngineModule for DestructionModule {
                     tracing::warn!(target: "concordia::destruction", path, error = %e.message, "breakable not loaded")
                 }
             }
+        }
+        if let Some(pending) = engine.state_mut::<crate::caching::PendingRebuild>() {
+            crate::caching::arm(pending, world);
         }
         let source: Arc<dyn crate::BreakableSource> = Arc::new(source);
         let mut schedule = Schedule::new();

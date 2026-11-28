@@ -181,6 +181,11 @@ impl Recorder {
         self.tick += 1;
     }
 
+    /// Ticks pushed so far.
+    pub fn ticks(&self) -> u32 {
+        self.tick
+    }
+
     /// The cache of every tick pushed.
     pub fn finish(mut self) -> Cache {
         self.done

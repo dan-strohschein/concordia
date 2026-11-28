@@ -289,3 +289,91 @@ fn bad_record_and_play_calls_are_errors() {
         "already playing"
     );
 }
+
+const REPLAY: &str = "tests/replays/fall.replay.ron";
+
+/// Records the slab's fall into cache "fall" inside a replay recording of the same session.
+fn record_with_replay(rig: &mut Rig, slab: &Value, ticks: u32) -> Value {
+    rig.ok(
+        "replay.record",
+        json!({"action": "start", "path": REPLAY, "actor": ACTOR}),
+    );
+    rig.ok("sim.step", json!({"ticks": 1}));
+    rig.ok(
+        "destruction.record",
+        json!({"action": "start", "entity": slab, "name": "fall", "replay": REPLAY,
+               "actor": ACTOR}),
+    );
+    rig.ok("sim.step", json!({"ticks": ticks}));
+    let out = rig.ok(
+        "destruction.record",
+        json!({"action": "stop", "entity": slab, "actor": ACTOR}),
+    );
+    rig.ok("replay.record", json!({"action": "stop", "actor": ACTOR}));
+    out
+}
+
+#[test]
+fn a_cache_recorded_alongside_a_replay_rebuilds_identically_from_it() {
+    let mut rig = Rig::new();
+    let slab = rig.scene();
+    let out = record_with_replay(&mut rig, &slab, 90);
+    let entry = recipe(&rig).caches["fall"].clone();
+    let source = entry.replay.clone().expect("the replay it came from");
+    assert_eq!(source.path, REPLAY);
+    assert_eq!(source.entity.to_string(), slab.as_str().unwrap());
+    // A fresh clone: the recipe and replay are text in git; the DDC is not.
+    std::fs::remove_dir_all(rig.dir.path().join(".concordia/ddc")).unwrap();
+    let err = replay(&mut rig, &slab, None).unwrap_err();
+    assert!(
+        err.data
+            .suggestions
+            .iter()
+            .any(|s| s.contains("destruction.rebuild")),
+        "a missing cache with a replay suggests rebuilding it: {err:?}"
+    );
+    let rebuilt = rig.ok(
+        "destruction.rebuild",
+        json!({"recipe": RECIPE, "name": "fall", "actor": ACTOR}),
+    );
+    assert_eq!(rebuilt["key"], out["key"], "the same bytes as recorded");
+    let played = replay(&mut rig, &slab, None).unwrap();
+    assert_eq!(played["ticks"], 90);
+}
+
+#[test]
+fn rebuilding_needs_the_replay_a_cache_was_recorded_with() {
+    let mut rig = Rig::new();
+    let slab = rig.scene();
+    record(&mut rig, &slab, 10, 60);
+    let err = rig
+        .call(
+            "destruction.rebuild",
+            json!({"recipe": RECIPE, "name": "fall", "actor": ACTOR}),
+        )
+        .unwrap_err();
+    assert_eq!(err.kind, ApiErrorKind::InvalidParams, "{err:?}");
+    assert!(err.message.contains("replay"), "{}", err.message);
+}
+
+#[test]
+fn an_exported_cache_plays_without_the_ddc() {
+    let mut rig = Rig::new();
+    let slab = rig.scene();
+    record(&mut rig, &slab, 30, 60);
+    let file = "caches/slab_fall.dcache";
+    rig.ok(
+        "destruction.export",
+        json!({"recipe": RECIPE, "name": "fall", "path": file, "actor": ACTOR}),
+    );
+    assert!(rig.dir.path().join(file).is_file());
+    assert_eq!(recipe(&rig).caches["fall"].file.as_deref(), Some(file));
+    std::fs::remove_dir_all(rig.dir.path().join(".concordia/ddc")).unwrap();
+    let played = replay(&mut rig, &slab, None).unwrap();
+    assert_eq!(played["ticks"], 30, "read from the committed file");
+    let bad = json!({"recipe": RECIPE, "name": "fall", "path": "../out.dcache", "actor": ACTOR});
+    assert!(
+        rig.call("destruction.export", bad).is_err(),
+        "stays in the project"
+    );
+}
