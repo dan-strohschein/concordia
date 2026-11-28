@@ -248,3 +248,35 @@ fn contact_signals_are_registered_for_scripts() {
         );
     }
 }
+
+#[test]
+fn in_play_a_dynamic_bodys_transform_moves_only_by_physics() {
+    // A cube thrown sideways in free fall: physics moves it by its velocity after each step
+    // (semi-implicit Euler), and nothing else adds a step of its own on top.
+    let mut rig = Rig::new();
+    let id = rig.spawn(10.0, "Dynamic", cube());
+    rig.ok(
+        "component.set",
+        json!({"entity": id, "component": "Velocity",
+               "value": {"linear": [3.0, 0.0, 0.0], "angular": [0.0, 0.0, 0.0]}}),
+    );
+    let get = |rig: &mut Rig, component: &str| {
+        rig.ok(
+            "component.get",
+            json!({"entity": id, "component": component, "world": "play"}),
+        )["value"]
+            .clone()
+    };
+    let mut x = 0.0;
+    for tick in 1..=10 {
+        rig.ok("sim.step", json!({"ticks": 1}));
+        x += get(&mut rig, "Velocity")["linear"][0].as_f64().unwrap() / 60.0;
+        let at = get(&mut rig, "Transform")["translation"][0]
+            .as_f64()
+            .unwrap();
+        assert!(
+            (at - x).abs() < 1e-5,
+            "tick {tick}: x = {at}, physics moved it to {x}"
+        );
+    }
+}

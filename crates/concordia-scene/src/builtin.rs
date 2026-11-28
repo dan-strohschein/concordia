@@ -76,13 +76,35 @@ pub fn register(registry: &mut TypeRegistry) -> Result<(), RegistryError> {
 
 const CHUNK: NonZeroUsize = NonZeroUsize::new(1024).unwrap();
 
-/// Moves and rotates every entity with `Transform` and `Velocity` by one fixed step.
+/// Entities whose `Transform` a simulation moves (physics' dynamic bodies), so
+/// `integrate_velocity` leaves them alone. A world resource, never hashed.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Driven(std::collections::BTreeSet<EntityId>);
+
+impl Driven {
+    /// The set of `ids`.
+    pub fn new(ids: impl IntoIterator<Item = EntityId>) -> Self {
+        Self(ids.into_iter().collect())
+    }
+
+    /// Whether `id` is driven.
+    pub fn contains(&self, id: EntityId) -> bool {
+        self.0.contains(&id)
+    }
+}
+
+/// Moves and rotates every entity with `Transform` and `Velocity` by one fixed step, except
+/// those a simulation drives ([`Driven`]).
 pub fn integrate_velocity(world: &mut World, ctx: &SystemCtx<'_>) {
+    let driven = world.resource::<Driven>().cloned().unwrap_or_default();
     let Ok(mut query) = world.query::<(&mut Transform, &Velocity)>() else {
         return;
     };
     let dt = ctx.dt;
-    query.par_for_each(world, ctx.jobs, CHUNK, |_, (transform, velocity)| {
+    query.par_for_each(world, ctx.jobs, CHUNK, |id, (transform, velocity)| {
+        if driven.contains(id) {
+            return;
+        }
         transform.translation += velocity.linear * dt;
         if velocity.angular != Vec3::ZERO {
             transform.rotation =

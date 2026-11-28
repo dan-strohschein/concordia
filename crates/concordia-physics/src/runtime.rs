@@ -320,6 +320,12 @@ impl PhysicsRuntime {
     }
 
     fn write_back(&self, world: &mut World) {
+        let dynamic = self
+            .bodies
+            .iter()
+            .filter(|(_, t)| t.source.body.kind == BodyKind::Dynamic)
+            .map(|(entity, _)| *entity);
+        world.insert_resource(concordia_scene::builtin::Driven::new(dynamic));
         for (entity, tracked) in &self.bodies {
             if tracked.source.body.kind != BodyKind::Dynamic {
                 continue;
