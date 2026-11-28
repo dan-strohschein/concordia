@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 use concordia_assets::MeshData;
+use concordia_cloth::SimSpec;
 
 /// A 1 m square cape in the xy plane, hanging from y = 0 down to y = -1, `n` × `n` quads. The
 /// left and right halves don't share vertices along x = 0.5 (a UV seam). Joint 0 holds the top,
@@ -38,4 +39,12 @@ pub fn cape(n: u32) -> MeshData {
     }
     mesh.aabb = MeshData::compute_aabb(&mesh.positions);
     mesh
+}
+
+/// A simulation mesh of about 64 triangles.
+pub fn spec() -> SimSpec {
+    SimSpec {
+        triangles: 64,
+        max_error: 0.01,
+    }
 }

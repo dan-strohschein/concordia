@@ -909,6 +909,7 @@ dependencies = [
  "concordia-assets",
  "concordia-command",
  "concordia-core",
+ "concordia-physics",
  "concordia-reflect",
  "concordia-scene",
  "meshopt-sys",

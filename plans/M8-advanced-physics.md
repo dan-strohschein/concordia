@@ -1,5 +1,5 @@
 # M8: Advanced physics (destruction and GPU garments)
-Status: Planned (ADR-0012) · Depends on: M1 (Jolt, physics module, RHI compute, Slang), M2 (skeletal animation and skinning, mesh import) · Destruction phases 8.1–8.6 may start right after M1; garment phases 8.7–8.10 need M2 · Detail level: **Refined after M4 (2026-11-27; Q1–Q8 approved)** · **Phase 8.0 done** (8.0a–d: hull and compound colliders, contact impacts, mid-play bodies, the soft-body reference) · **Phase 8.5 done** (8.5a debris budget; 8.5b pieces drawn as two instanced draws per breakable, the broken-wall golden, the bench; 8.5c one palette per breakable; distance LOD and the bench's numbers deferred) · **Phase 8.7 done** (the garment asset: 8.7a simulation mesh, embedding, maps, tethers; 8.7b DDC store, `[cloth]`, `cloth.create` / `inspect` / `set_map`) · **Phase 8.6 done** (destruction caches, ADR-0181: 8.6a record, play, staleness, switching to live; 8.6b rebuilding from the replay, exported `.dcache` files) · **Phase 8.4 done** (fields: strain, crumble, anchor, kill, force, impulse, sleep, disable) · **8.3 done** (breaking on Jolt) · **8.2 done** (connection graph, cluster levels) · **Phase 8.1 done** (8.1a–c: Manifold cutter and five patterns; hulls and interior UVs; `.breakable.ron` and `fracture.generate`) · Estimated effort: ~20 weeks (range 16–26), author plus agents
+Status: Planned (ADR-0012) · Depends on: M1 (Jolt, physics module, RHI compute, Slang), M2 (skeletal animation and skinning, mesh import) · Destruction phases 8.1–8.6 may start right after M1; garment phases 8.7–8.10 need M2 · Detail level: **Refined after M4 (2026-11-27; Q1–Q8 approved)** · **Phase 8.0 done** (8.0a–d: hull and compound colliders, contact impacts, mid-play bodies, the soft-body reference) · **Phase 8.5 done** (8.5a debris budget; 8.5b pieces drawn as two instanced draws per breakable, the broken-wall golden, the bench; 8.5c one palette per breakable; distance LOD and the bench's numbers deferred) · **8.8a done** (CPU reference solver; ADR-0182, ADR-0183) · **Phase 8.7 done** (the garment asset: 8.7a simulation mesh, embedding, maps, tethers; 8.7b DDC store, `[cloth]`, `cloth.create` / `inspect` / `set_map`) · **Phase 8.6 done** (destruction caches, ADR-0181: 8.6a record, play, staleness, switching to live; 8.6b rebuilding from the replay, exported `.dcache` files) · **Phase 8.4 done** (fields: strain, crumble, anchor, kill, force, impulse, sleep, disable) · **8.3 done** (breaking on Jolt) · **8.2 done** (connection graph, cluster levels) · **Phase 8.1 done** (8.1a–c: Manifold cutter and five patterns; hulls and interior UVs; `.breakable.ron` and `fracture.generate`) · Estimated effort: ~20 weeks (range 16–26), author plus agents
 
 > Outline plan with phase breakdowns and test lists. Refine when M2 lands: the skinning data layout (8.7, 8.10), the mesh import path for garments, and M3's replay format if caches build on it (8.6).
 
@@ -369,6 +369,33 @@ The plan predates M2. Checked against `main` after M4; the phases below stand, w
   - bad requests name their field (an unskinned mesh, the wrong extension, zero triangles);
   - `write_text` makes one edit and none for the same text, stays inside the project, and keeps to its extension.
 - **Test log:** the four Engine API tests failed against stub methods, and the `documents` test against stub helpers. **Contract consumers:** cloth, app, API, MCP, Studio, fracture, scripting and CLI (570); `editor/src-tauri/Cargo.lock` gained `concordia-cloth`; `cargo deny` passes. **Checks:** fmt, clippy.
+
+**8.8a** (`m8/8.8a-solver`, done): the CPU reference solver (ADR-0182, ADR-0183).
+- **XPBD with small steps** (`Cloth`, `ClothState`, `SolverSettings`):
+  - each substep integrates gravity, per-second damping and a speed clamp;
+  - skinned vertices move to the skinned pose, interpolated across the substeps;
+  - then one fixed-order pass over stretch (every triangle edge), bending (opposite vertices of interior edges), tethers (one-sided, to the anchor's skinned place) and max distance (last).
+- `Cloth::from_sim` builds it from a garment's simulation mesh and maps; `Cloth::from_sheet` from raw positions (the Jolt comparison).
+- The garment gained `solver` (`SolverSettings`, with defaults).
+- **ADR-0182, the solver:** XPBD small steps. **The plan's two-week VBD spike was scoped down:** XPBD was measured; VBD wasn't built. It stays the fallback if 8.11's perf or stiffness targets fail.
+- **ADR-0183, determinism:** cloth is cosmetic, never hashed. The CPU solver is the bitwise reference. The GPU's deterministic mode (8.8b) uses colouring and no float atomics, and matches the CPU within a tolerance.
+- **What the tests show:** the plan's six, plus validation:
+  - against Jolt's soft body, a level sheet swinging down stays within 5 cm at 0.25, 0.5 and 1 s;
+  - energy never grows at rest (within one part in a million);
+  - tethers hold every vertex within its rest distance of the pins, while untethered stretchy cloth sags past 1.2×;
+  - max distance holds every tick while the skin turns and walks;
+  - two runs are bitwise identical;
+  - 1, 2, 4, 8 and 16 substeps are strictly stiffer in turn;
+  - bad settings and inputs are errors.
+- **Test log:**
+  - Four tests failed against a do-nothing stub.
+  - Three passed on it:
+    - **The Jolt comparison:** the oracle's own fixture starts at rest, so doing nothing matched. It was changed to a level sheet swinging down, then failed, before implementing.
+    - **Energy and determinism** hold trivially for a cloth that doesn't move: **not test-first**.
+  - Two test edits before the first implemented run:
+    - bending became optional to match Jolt;
+    - the energy tolerance became relative.
+  - **Checks:** fmt, clippy.
 
 ### Effort, revised
 About **18 weeks (15–23)**, down from 20: rendering, instancing, compute and replay groundwork already exist, but 8.0 is new (about 1.5 weeks). The cutter (8.1), the solver (8.8) and weight painting (8.10, needs visual design) remain the large items.

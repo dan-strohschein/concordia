@@ -7,6 +7,7 @@ mod methods;
 mod module;
 mod recipe;
 mod sim_mesh;
+mod solver;
 mod store;
 mod tethers;
 
@@ -20,5 +21,6 @@ pub use methods::{
 pub use module::ClothModule;
 pub use recipe::{EXTENSION, Garment, SimSpec};
 pub use sim_mesh::sim_mesh;
+pub use solver::{Cloth, ClothState, SolverSettings};
 pub use store::{CLOTH_VERSION, Derived, Stored, derived, derived_key};
 pub use tethers::{Tether, TetherMode, tethers};

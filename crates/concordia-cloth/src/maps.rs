@@ -108,7 +108,7 @@ pub fn project_max_distance(
         let gap = away.length();
         if md <= 0.0 {
             *p = s;
-        } else if gap > md {
+        } else if gap > md && md.is_finite() {
             *p = s + away * (md / gap);
         }
     }

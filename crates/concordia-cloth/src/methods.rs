@@ -103,6 +103,7 @@ impl Method for ClothCreate {
             },
             maps: default_maps(),
             tethers: p.tethers.unwrap_or_default(),
+            solver: crate::SolverSettings::default(),
         };
         if garment.simulation.triangles == 0 {
             return Err(invalid("`triangles` must be at least 1").at("/triangles"));
