@@ -55,6 +55,9 @@ pub(crate) struct CullPipelines {
     pub(crate) cull: Pipeline,
     pub(crate) compact: Pipeline,
     pub(crate) scan: ScanPipelines,
+    /// The culling statistics' tally and drawn count (`cull_tally.slang`; M8 8.14).
+    pub(crate) tally: Pipeline,
+    pub(crate) count_drawn: Pipeline,
 }
 
 /// The pipelines a route draws with: forward pipelines come with the buckets' keys.
@@ -513,6 +516,8 @@ mod tests {
                 groups: test_gpu::compute(device, "scan.slang", "scan_groups"),
                 add: test_gpu::compute(device, "scan.slang", "scan_add"),
             },
+            tally: test_gpu::compute(device, "cull_tally.slang", "cull_tally"),
+            count_drawn: test_gpu::compute(device, "cull_tally.slang", "count_drawn"),
         }
     }
 

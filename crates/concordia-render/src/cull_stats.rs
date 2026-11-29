@@ -1,9 +1,11 @@
-//! Reading the meshlet path's cull codes back (M4 4.4): which entity, view and meshlet each entry
-//! slot holds, the per-stage counts `render.stats` reports, and the per-meshlet records
-//! `Renderer::read_culling` returns. Each code word is the code in bits 0–7 and the meshlet's
+//! The meshlet path's culling statistics (M4 4.4): which entity, view and meshlet each entry slot
+//! holds, the per-stage counts `render.stats` reports (tallied on the GPU since M8 8.14, with only
+//! the counters read back), and the per-meshlet records `Renderer::read_culling` returns. Each code word is the code in bits 0–7 and the meshlet's
 //! triangles in bits 8–15 (`meshlet.slang`).
 
 use concordia_core::id::EntityId;
+
+use concordia_rhi::{Command, Pipeline};
 
 use crate::cull::CullCode;
 
@@ -97,12 +99,21 @@ pub(crate) struct CpuCounts {
     pub(crate) triangles: u64,
 }
 
-/// A frame's code words on their way back: the readback buffer, its layout, the CPU counts.
+/// A frame's culling statistics on their way back: the GPU tally's counters (`TALLY_WORDS`; none
+/// without spans), every code word only when the records are kept, the layout, the CPU counts.
 #[derive(Debug, Clone)]
 pub(crate) struct CullReadback {
-    pub(crate) buffer: concordia_rhi::Buffer,
+    pub(crate) counts: Option<concordia_rhi::Buffer>,
+    pub(crate) codes: Option<concordia_rhi::Buffer>,
     pub(crate) layout: CullLayout,
     pub(crate) cpu: CpuCounts,
+}
+
+/// The GPU tally's inputs for one frame: the uploaded span table and the zeroed counters.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct TallyJob {
+    pub(crate) spans: concordia_rhi::Buffer,
+    pub(crate) out: concordia_rhi::Buffer,
 }
 
 /// The code in a code word.
@@ -110,7 +121,9 @@ pub(crate) fn code_of(word: u32) -> Option<CullCode> {
     CullCode::from_u32(word & 0xff)
 }
 
-/// Counts `words` (one per slot of `layout`).
+/// Counts `words` (one per slot of `layout`): the CPU reference `cull_tally.slang` is tested
+/// against (frames tally on the GPU since M8 8.14).
+#[cfg(test)]
 pub(crate) fn tally(words: &[u32], layout: &CullLayout) -> CullTally {
     let mut t = CullTally::default();
     for span in &layout.spans {
@@ -140,6 +153,95 @@ pub(crate) fn tally(words: &[u32], layout: &CullLayout) -> CullTally {
         }
     }
     t
+}
+
+/// Counter words the GPU tally writes (`cull_tally.slang`, in `CullTally` field order).
+pub(crate) const TALLY_WORDS: u32 = 11;
+
+/// The span table the GPU tally reads: `first, meshlets, view, 0` per span.
+pub(crate) fn span_table(layout: &CullLayout) -> Vec<u32> {
+    layout
+        .spans
+        .iter()
+        .flat_map(|s| [s.first, s.meshlets, s.view, 0])
+        .collect()
+}
+
+/// A tally of `span_count` spans of `codes` into `out` (`TALLY_WORDS` zeroed words); the
+/// arguments are bindless buffer indices.
+pub(crate) fn tally_commands(
+    pipeline: Pipeline,
+    (codes, spans): (u32, u32),
+    span_count: u32,
+    out: u32,
+) -> Vec<Command> {
+    dispatch(pipeline, [codes, spans, span_count, out], span_count)
+}
+
+/// Adds how many of `count` codes say `Drawn` to word 0 of `out` (bindless indices).
+pub(crate) fn drawn_commands(pipeline: Pipeline, codes: u32, count: u32, out: u32) -> Vec<Command> {
+    dispatch(pipeline, [codes, 0, count, out], count)
+}
+
+fn dispatch(pipeline: Pipeline, push: [u32; 4], threads: u32) -> Vec<Command> {
+    if threads == 0 {
+        return Vec::new();
+    }
+    let bytes = push.iter().flat_map(|w| w.to_le_bytes()).collect();
+    vec![
+        Command::SetPipeline(pipeline),
+        Command::PushConstants(bytes),
+        Command::Dispatch {
+            groups: [threads.div_ceil(TALLY_GROUP), 1, 1],
+        },
+    ]
+}
+
+/// Threads per group in `cull_tally.slang`.
+const TALLY_GROUP: u32 = 64;
+
+/// The tally the GPU wrote (`TALLY_WORDS` words; missing words read 0).
+pub(crate) fn from_words(words: &[u32]) -> CullTally {
+    let w = |i: usize| u64::from(words.get(i).copied().unwrap_or(0));
+    CullTally {
+        candidates: w(0),
+        after_instance_frustum: w(1),
+        after_frustum: w(2),
+        after_cone: w(3),
+        after_occlusion: w(4),
+        drawn: w(5),
+        drawn_late: w(6),
+        triangles: w(7),
+        instances: w(8),
+        instances_culled: w(9),
+        shadow_drawn: w(10),
+    }
+}
+
+/// `words` zeroed counter words the GPU can add to and the CPU can copy back, zeroed by `up`
+/// before the frame's work.
+pub(crate) fn counters(
+    device: &dyn concordia_rhi::Device,
+    up: &mut crate::gpu::Uploads,
+    words: u32,
+    label: &str,
+) -> Result<concordia_rhi::Buffer, concordia_rhi::RhiError> {
+    use concordia_rhi::{BufferDesc, BufferUsage, MemoryLocation};
+    let bytes = u64::from(words.max(1)) * 4;
+    let buffer = up.alloc(
+        device,
+        &BufferDesc {
+            size: std::num::NonZeroU64::new(bytes).unwrap_or(std::num::NonZeroU64::MIN),
+            usage: BufferUsage::STORAGE
+                | BufferUsage::BINDLESS
+                | BufferUsage::COPY_DST
+                | BufferUsage::COPY_SRC,
+            memory: MemoryLocation::GpuOnly,
+            label: label.into(),
+        },
+    )?;
+    up.write_into(device, buffer, &vec![0u8; bytes as usize])?;
+    Ok(buffer)
 }
 
 /// The code words of `span`'s slots (zero past the end of a short readback).
@@ -307,5 +409,117 @@ mod tests {
         );
         assert_eq!(tally(&[], &layout).drawn, 0);
         assert!(records(&[], &layout).iter().all(|m| m.code.is_none()));
+    }
+
+    /// A seeded generator for the GPU cases (one device for them all).
+    struct Lcg(u64);
+
+    impl Lcg {
+        fn below(&mut self, n: u32) -> u32 {
+            self.0 = self
+                .0
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            ((self.0 >> 33) % u64::from(n.max(1))) as u32
+        }
+    }
+
+    /// A random layout of `spans` spans over every view, and its code words (some unknown).
+    fn random_case(rng: &mut Lcg, spans: u32) -> (CullLayout, Vec<u32>) {
+        let entity = layout().1[0];
+        let mut layout = CullLayout::default();
+        let mut words = Vec::new();
+        for _ in 0..spans {
+            let meshlets = rng.below(40);
+            layout.spans.push(Span {
+                entity,
+                view: rng.below(4),
+                first: words.len() as u32,
+                meshlets,
+            });
+            for _ in 0..meshlets {
+                let code = match rng.below(10) {
+                    0 => 0,
+                    1 => 8 + rng.below(248),
+                    _ => 1 + rng.below(7),
+                };
+                words.push(code | rng.below(129) << 8);
+            }
+        }
+        layout.entries = words.len() as u32;
+        (layout, words)
+    }
+
+    /// Words as a bindless storage buffer the GPU can read and the test can copy back.
+    fn gpu_words(
+        device: &dyn concordia_rhi::Device,
+        words: &[u32],
+        label: &str,
+    ) -> concordia_rhi::Buffer {
+        let mut up = crate::gpu::Uploads::new();
+        let buffer = counters(device, &mut up, words.len().max(1) as u32, label).unwrap();
+        let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+        if !bytes.is_empty() {
+            up.write_into(device, buffer, &bytes).unwrap();
+        }
+        up.flush(device).unwrap();
+        buffer
+    }
+
+    #[test]
+    fn gpu_tally_matches_the_cpu_tally() {
+        let Some(device) = crate::test_gpu::device() else {
+            return;
+        };
+        let device = device.as_ref();
+        let pipeline = crate::test_gpu::compute(device, "cull_tally.slang", "cull_tally");
+        let mut rng = Lcg(8);
+        for case in 0..40 {
+            let spans = 1 + rng.below(300);
+            let (layout, words) = random_case(&mut rng, spans);
+            let codes = gpu_words(device, &words, "codes");
+            let spans: Vec<u32> = span_table(&layout);
+            let spans = gpu_words(device, &spans, "spans");
+            let out = gpu_words(device, &[0; TALLY_WORDS as usize], "tally");
+            let index = |b| device.buffer_index(b).unwrap().0;
+            crate::test_gpu::run_commands(
+                device,
+                tally_commands(
+                    pipeline,
+                    (index(codes), index(spans)),
+                    layout.spans.len() as u32,
+                    index(out),
+                ),
+            );
+            let got = crate::test_gpu::download(device, out, u64::from(TALLY_WORDS) * 4);
+            assert_eq!(from_words(&got), tally(&words, &layout), "case {case}");
+        }
+    }
+
+    #[test]
+    fn gpu_drawn_count_matches_the_cpu_count() {
+        let Some(device) = crate::test_gpu::device() else {
+            return;
+        };
+        let device = device.as_ref();
+        let pipeline = crate::test_gpu::compute(device, "cull_tally.slang", "count_drawn");
+        let mut rng = Lcg(9);
+        for case in 0..20 {
+            let spans = 1 + rng.below(400);
+            let (_, words) = random_case(&mut rng, spans);
+            let codes = gpu_words(device, &words, "codes");
+            let out = gpu_words(device, &[0], "drawn");
+            let index = |b| device.buffer_index(b).unwrap().0;
+            crate::test_gpu::run_commands(
+                device,
+                drawn_commands(pipeline, index(codes), words.len() as u32, index(out)),
+            );
+            let got = crate::test_gpu::download(device, out, 4)[0];
+            let want = words
+                .iter()
+                .filter(|w| code_of(**w) == Some(CullCode::Drawn))
+                .count();
+            assert_eq!(got as usize, want, "case {case}");
+        }
     }
 }
