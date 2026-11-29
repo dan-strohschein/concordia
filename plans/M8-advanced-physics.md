@@ -615,6 +615,14 @@ The plan predates M2. Checked against `main` after M4; the phases below stand, w
   - the Fracture panel offers two patterns (Uniform, Slices) of the five;
   - the e2e tests run in the browser (streamed viewport); the native shell's pointer path to the brush is the same page code but untested end to end.
 
+**8.11e, the destruction bench** (`m8/8.11e-bench`, recorded): measured on the reference M3 Pro, with the machine quiet (nothing else building or simulating; the author's long-running background jobs stopped first).
+- **Results** (`crates/concordia-destruction/benches/BASELINE.md`):
+  - `wall_breaks` (the 2,000-brick wall splitting into 2,000 bodies over 3 ticks): 127.7 ms, about 42.6 ms a tick;
+  - `debris_falls` (the next 120 ticks): 3.738 s, about 31.2 ms a tick.
+- **About 4–5× over the 120 Hz budget (8.3 ms a tick)** in this every-piece-live worst case; the real-play debris budget (512) caps the falling part.
+- **Recorded, not gated (Q8).** Profiling where the time goes is a follow-up, before 8.11c sets the gate's debris-settling budget.
+- Cloth's per-character GPU time is still to be measured.
+
 ### Effort, revised
 About **18 weeks (15–23)**, down from 20: rendering, instancing, compute and replay groundwork already exist, but 8.0 is new (about 1.5 weeks). The cutter (8.1), the solver (8.8) and weight painting (8.10, needs visual design) remain the large items.
 
