@@ -1,5 +1,5 @@
 # M9: Advanced lighting (Photon global illumination)
-Status: **In progress (2026-11-28: P1–P12 approved); Phase 9.0 done; 9.0b1–9.0b5, 9.1a and 9.3a done; 9.2a done; 9.0b6, 9.1b, 9.2b, 9.3b, 9.4a–9.4c and 9.5a–9.5b in review; next: 9.5c** (ADR-0013) · Depends on: M4 (ray queries and proxy BLAS, HZB, VSM, temporal AA/upscaling, the reference path tracer, the probe volume, the perf harness), M2 phase 2.3 (Substrate-style material programs); M7 7.0b (perf measurement, for the budgets) · Detail level: **Refined after M4 and M8; 9.0b ready to execute, later phases refined as each starts** · Estimated effort: ~31 weeks (range 25–40), author plus agents
+Status: **In progress (2026-11-28: P1–P12 approved); Phase 9.0 done; 9.0b1–9.0b5, 9.1a and 9.3a done; 9.2a done; 9.0b6, 9.1b, 9.2b, 9.3b, 9.4a–9.4c and 9.5a–9.5c in review; next: 9.6** (ADR-0013) · Depends on: M4 (ray queries and proxy BLAS, HZB, VSM, temporal AA/upscaling, the reference path tracer, the probe volume, the perf harness), M2 phase 2.3 (Substrate-style material programs); M7 7.0b (perf measurement, for the budgets) · Detail level: **Refined after M4 and M8; 9.0b ready to execute, later phases refined as each starts** · Estimated effort: ~31 weeks (range 25–40), author plus agents
 
 ## M9 refinement (2026-11-28, against the code after M4 and M8)
 **Approved by the author on 2026-11-28** ("go ahead": P1–P12 as recommended, P5's first option). Where it disagrees with the phase text below, this section wins.
@@ -139,6 +139,11 @@ Six steps, each its own branch and PR from `main`, in this order. 9.0b2 and 9.0b
 
 ### As built
 (Each step adds its entry here, newest first.)
+
+**9.5c: the screen tracer** (2026-11-29).
+- `ScreenTracer` (`trace_screen.slang`): each pending ray marched through the camera's depth in screen space (64 steps along its segment, clipped to in front of the camera; clip coordinates are linear along it), a hit where it passes behind the depth by no more than a thickness, bisected to the crossing and lit like any hit (`trace.slang`); rays that leave the screen, start behind the camera or pass behind nothing stay pending for the next tracer. `ScreenView` (world → clip, the depth texture, its size, the thickness) is uploaded per frame with `set_view`; the chain's screen stage is wired to the camera's prepass depth in 9.6, which consumes it.
+- **Tests (first):** `screen_trace_hits_match_depth_buffer_geometry` (48 rays from visible ground points toward two blocks, against a 128² depth buffer of the same boxes computed on the CPU: every ray whose start and exact hit are in view hits within 10 cm), `rays_leaving_the_screen_stay_pending` (up out of the frame, back past the camera, sideways out of it). A flipped depth comparison fails both. 111 renderer tests and SPIR-V pass.
+- **Differs from the refinement:** the plan named an HZB march; a linear march of the full-resolution depth with bisection is simpler and exact enough for GI's short screen rays, and the HZB (M4 4.4b) is a farthest-depth pyramid built for culling, the wrong bound for skipping empty space along a ray. A hierarchical march waits for a measured need (9.9's budgets).
 
 **9.5b: the hardware tracer** (2026-11-29).
 - `HardwareTracer` (`trace_hw.slang`, built with `TRACE_RAY_QUERY`): pending rays queried against GI's proxy scene's top level; hits and misses shaded by the new shared `trace.slang` (also `trace_sdf.slang`'s). `PhotonScene` keeps the proxies (`GiScene`) and their acceleration structures on devices with ray queries; `gi::hardware::HardwareScene` moved out of probe GI's `gpu.rs` to be shared, not copied. `TraceScene::tlas`.

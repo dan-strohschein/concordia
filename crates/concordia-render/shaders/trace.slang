@@ -24,8 +24,9 @@ public float4 trace_miss(TracePush push, float3 d) {
 }
 
 // A hit at `x`, `t` along the ray: the radiance of the card under it (the normal from the
-// distance field's gradient; two of the hit level's voxels of slack).
+// distance field's gradient; two of the hit level's voxels of slack); black without a scene.
 public float4 trace_hit(TracePush push, float3 x, float t) {
+    if (push.levels == 0) { return float4(0.0, 0.0, 0.0, t); }
     CardTables tables;
     tables.cards = push.cards;
     tables.instances = push.instances;

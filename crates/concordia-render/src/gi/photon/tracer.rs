@@ -4,11 +4,12 @@
 //! is lit from the surface cache (`card_cache.slang`'s `card_lookup`); a miss sees the sky. The
 //! clipmap's coarser levels are the far field. The kernels share `shaders/trace.slang`.
 
-use concordia_core::math::Vec3;
+use concordia_core::math::{Mat4, Vec3};
 use concordia_rhi::{Command, Device, Pipeline, RhiCaps};
 use concordia_shaders::ShaderCompiler;
 
 use crate::RenderError;
+use crate::gi::Slot;
 use crate::pipelines::{compute_pipeline, compute_pipeline_with};
 
 /// A hit's `w` while no tracer has resolved the ray.
@@ -84,6 +85,52 @@ pub(crate) struct TraceScene {
     pub sky: u32,
     /// GI's proxy scene's top level (hardware ray queries; `u32::MAX` without one).
     pub tlas: u32,
+}
+
+impl TraceScene {
+    /// No world scene: hits read nothing, misses no sky (the screen tracer's own tests).
+    #[cfg(test)]
+    pub(crate) fn empty() -> Self {
+        Self {
+            clip: [u32::MAX, 0],
+            cards: u32::MAX,
+            instances: u32::MAX,
+            instance_count: 0,
+            normal: u32::MAX,
+            radiance: u32::MAX,
+            sky: u32::MAX,
+            tlas: u32::MAX,
+        }
+    }
+}
+
+/// What the screen tracer marches: the camera's world → clip, its depth (reverse-Z, a bindless
+/// texture of `size`), and how thick a surface in it counts as, in metres.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct ScreenView {
+    pub view_proj: Mat4,
+    pub size: [u32; 2],
+    pub depth: u32,
+    pub thickness: f32,
+}
+
+impl ScreenView {
+    /// Its rows (`trace_screen.slang`): world → clip, clip → world, then size, depth and
+    /// thickness.
+    pub(crate) fn rows(&self) -> Vec<[u32; 4]> {
+        let inv = self.view_proj.inverse();
+        let mut rows: Vec<[u32; 4]> = (0..4)
+            .map(|k| self.view_proj.row(k).to_array().map(f32::to_bits))
+            .collect();
+        rows.extend((0..4).map(|k| inv.row(k).to_array().map(f32::to_bits)));
+        rows.push([
+            self.size[0],
+            self.size[1],
+            self.depth,
+            self.thickness.to_bits(),
+        ]);
+        rows
+    }
 }
 
 /// A batch of rays and their hits (bindless buffers): two float4 rows a ray; one float4 a hit,
@@ -190,6 +237,67 @@ impl Tracer for HardwareTracer {
             u32::MAX => Vec::new(),
             _ => dispatch(self.pipeline, batch, scene),
         }
+    }
+}
+
+/// Marching the camera's depth in screen space (`trace_screen.slang`); rays that leave the screen
+/// or pass behind nothing stay pending for the next tracer.
+pub(crate) struct ScreenTracer {
+    pipeline: Pipeline,
+    view: Slot,
+}
+
+impl ScreenTracer {
+    pub(crate) fn new(
+        device: &dyn Device,
+        compiler: &dyn ShaderCompiler,
+    ) -> Result<Self, RenderError> {
+        Ok(Self {
+            pipeline: compute_pipeline(device, compiler, "trace_screen.slang", "trace_screen")?,
+            view: Slot::default(),
+        })
+    }
+
+    /// This frame's view (uploaded for `record`).
+    pub(crate) fn set_view(
+        &mut self,
+        device: &dyn Device,
+        view: &ScreenView,
+    ) -> Result<(), RenderError> {
+        let bytes: Vec<u8> = view
+            .rows()
+            .iter()
+            .flatten()
+            .flat_map(|w| w.to_le_bytes())
+            .collect();
+        self.view.write(device, &bytes, "screen view")
+    }
+
+    /// Traces `rays` over `view` at once, every ray pending (tests and tools).
+    #[cfg(test)]
+    pub(crate) fn trace(
+        mut self,
+        device: &dyn Device,
+        scene: &TraceScene,
+        view: &ScreenView,
+        rays: &[Ray],
+    ) -> Result<Vec<[f32; 4]>, RenderError> {
+        self.set_view(device, view)?;
+        trace_now(&self, device, scene, rays)
+    }
+}
+
+impl Tracer for ScreenTracer {
+    fn kind(&self) -> TracerKind {
+        TracerKind::Screen
+    }
+
+    fn record(&self, batch: &RayBatch, scene: &TraceScene) -> Vec<Command> {
+        let mut commands = dispatch(self.pipeline, batch, scene);
+        if let Some(Command::PushConstants(push)) = commands.get_mut(1) {
+            push.extend(self.view.index().to_le_bytes());
+        }
+        commands
     }
 }
 
