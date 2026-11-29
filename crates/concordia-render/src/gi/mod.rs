@@ -4,6 +4,7 @@
 mod api;
 mod error;
 mod gpu;
+pub(crate) mod hardware;
 pub mod octa;
 #[cfg(test)]
 mod origin_check;

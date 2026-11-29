@@ -39,6 +39,8 @@ pub(crate) struct CardLightInputs {
     pub clip: [u32; 2],
     /// The camera (the scheduler relights what is largest on screen first).
     pub eye: Vec3,
+    /// GI's proxy scene's top level, for the hardware tracer (`PhotonScene::tlas`).
+    pub tlas: Option<u32>,
 }
 
 /// How the cards are lit.
@@ -181,6 +183,7 @@ impl CardLighting {
             } else {
                 NONE
             },
+            tlas: inputs.tlas.unwrap_or(NONE),
         });
         self.frame = self.frame.wrapping_add(1);
         Ok(Some(CardWork {

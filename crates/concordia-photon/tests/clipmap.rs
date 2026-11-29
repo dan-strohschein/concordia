@@ -229,3 +229,35 @@ fn dirty_bricks_can_be_seen_without_taking_them() {
     assert_eq!(map.dirty_count(1), 512, "still dirty");
     assert!(map.dirty(9).is_empty(), "no such level");
 }
+
+#[test]
+fn union_distance_follows_a_stretched_instance_along_each_axis() {
+    // A floor slab: the unit cube stretched to 8 × 0.2 × 8 m, its top at y = 0.
+    let cube = shapes::cube([1.0, 1.0, 1.0]);
+    let field = MeshSdf::build(&cube.positions, &cube.indices, &SdfSettings::default()).unwrap();
+    let world = Mat4::from_scale_rotation_translation(
+        Vec3::new(8.0, 0.2, 8.0),
+        Default::default(),
+        Vec3::new(0.0, -0.1, 0.0),
+    );
+    let slab = [(&field, world)];
+    // Past the edge along x (stretched 8×), above the top along y (squashed to 0.2×), and past
+    // a corner: each near its true distance, never over it.
+    for (p, exact) in [
+        (Vec3::new(4.35, -0.1, 0.0), 0.35),
+        (Vec3::new(1.0, 0.05, 1.0), 0.05),
+        (Vec3::new(4.2, -0.1, 4.2), (0.2f32 * 0.2 * 2.0).sqrt()),
+        // Past the end and a little above: outside the field's bounds, where the local nearest
+        // direction (up, in the slab's squashed y) isn't the world's (along x).
+        (
+            Vec3::new(-4.6, 0.06, 0.0),
+            (0.6f32 * 0.6 + 0.06 * 0.06).sqrt(),
+        ),
+    ] {
+        let got = union_distance(&slab, p);
+        assert!(
+            got <= exact * 1.05 + 0.01 && got >= exact * 0.6,
+            "at {p}: {got}, the slab is {exact} away"
+        );
+    }
+}

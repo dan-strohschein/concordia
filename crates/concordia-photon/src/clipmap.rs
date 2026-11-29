@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
-use concordia_core::math::{IVec3, Mat4, UVec3, Vec3};
+use concordia_core::math::{IVec3, Mat3, Mat4, UVec3, Vec3};
 use concordia_sdf::MeshSdf;
 
 use crate::PhotonError;
@@ -233,19 +233,55 @@ impl Clipmap {
     }
 }
 
+/// The mesh's own bounds in its space: the field's, less their padding (the coarsest band).
+pub fn mesh_bounds(field: &MeshSdf) -> (Vec3, Vec3) {
+    let (lo, hi) = field.bounds();
+    let coarsest =
+        field.voxel(field.levels().saturating_sub(1)) * field.band_width() / field.voxel(0);
+    let pad = Vec3::splat(coarsest);
+    (lo + pad, (hi - pad).max(lo + pad))
+}
+
 /// The distance at `p` to the nearest of `instances` (fields placed by their world matrices): the
-/// CPU reference the GPU's composition is checked against. A non-uniform scale gives a
-/// conservative distance (scaled by the smallest axis); no instances is infinitely far.
+/// CPU reference the GPU's composition is checked against; no instances is infinitely far.
 pub fn union_distance(instances: &[(&MeshSdf, Mat4)], p: Vec3) -> f32 {
     instances
         .iter()
-        .map(|(field, world)| {
-            let local = world.inverse().transform_point3(p);
-            let scale = [world.x_axis, world.y_axis, world.z_axis]
-                .iter()
-                .map(|c| c.truncate().length())
-                .fold(f32::INFINITY, f32::min);
-            field.distance(local) * scale
-        })
+        .map(|(field, world)| instance_distance(field, world, p))
         .fold(f32::INFINITY, f32::min)
+}
+
+/// The distance at `p` to `field` placed by `world`. Outside the field's bounds: the world
+/// distance to the mesh's own bounds (the field's, less their padding of the coarsest band;
+/// transformed), which the surface lies within. Inside: the local distance divided by how much the placement stretches the
+/// field's gradient there (|Rᵀ n|, R the world → local linear part, n the local gradient; exact
+/// near flat faces), kept between the distances the smallest and largest axis scales would give.
+/// A stretched slab's edge is then as far as it looks, not the smallest scale's fraction of it.
+pub fn instance_distance(field: &MeshSdf, world: &Mat4, p: Vec3) -> f32 {
+    let to_local = world.inverse();
+    let local = to_local.transform_point3(p);
+    let scales: Vec<f32> = [world.x_axis, world.y_axis, world.z_axis]
+        .iter()
+        .map(|c| c.truncate().length())
+        .collect();
+    let (least, most) = scales
+        .iter()
+        .fold((f32::INFINITY, 0.0f32), |(a, b), &s| (a.min(s), b.max(s)));
+    let (lo, hi) = field.bounds();
+    if local.clamp(lo, hi) != local {
+        let (mesh_lo, mesh_hi) = mesh_bounds(field);
+        return world
+            .transform_vector3(local - local.clamp(mesh_lo, mesh_hi))
+            .length();
+    }
+    let d = field.distance(local);
+    let h = field.voxel(0);
+    let axis = |v: Vec3| field.distance(local + v * h) - field.distance(local - v * h);
+    let n = Vec3::new(axis(Vec3::X), axis(Vec3::Y), axis(Vec3::Z)).normalize_or_zero();
+    let stretch = Mat3::from_mat4(to_local).transpose() * n;
+    let k = match stretch.length() {
+        l if l > 0.0 => (1.0 / l).clamp(least, most),
+        _ => least,
+    };
+    d * k
 }

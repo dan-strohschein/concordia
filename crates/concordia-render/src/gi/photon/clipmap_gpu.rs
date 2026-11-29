@@ -23,7 +23,7 @@ use crate::pipelines::compute_pipeline;
 /// Threads per group of the composition pass.
 const GROUP: u32 = 64;
 /// Rows per instance in the instance buffer.
-const INSTANCE_ROWS: usize = 5;
+const INSTANCE_ROWS: usize = 11;
 
 /// One instance to compose: its field, where its records start in the atlas, and its placement.
 #[derive(Debug, Clone, Copy)]
@@ -220,25 +220,29 @@ impl GpuClipmap {
         Ok(list)
     }
 
-    /// `instance`'s rows for level `k`: world → instance rows, bounds and scale, and the record of
-    /// its finest field level no finer than the clipmap's voxel.
+    /// `instance`'s rows for level `k`: world → instance rows, bounds with its smallest axis scale
+    /// and the record of its finest field level no finer than the clipmap's voxel, and its largest
+    /// axis scale (the composition's bounds on stretching), the mesh's own bounds in its space,
+    /// and instance → world's linear part (three rows), as `concordia_photon`'s
+    /// `instance_distance` uses them.
     fn instance_rows(&self, instance: &ClipInstance<'_>, k: usize) -> [[u32; 4]; INSTANCE_ROWS] {
         let inv = instance.world.inverse();
         let rows = [inv.row(0), inv.row(1), inv.row(2)].map(|r| r.to_array().map(f32::to_bits));
-        let scale = [
+        let scales = [
             instance.world.x_axis,
             instance.world.y_axis,
             instance.world.z_axis,
         ]
-        .iter()
-        .map(|c| c.truncate().length())
-        .fold(f32::INFINITY, f32::min);
+        .map(|c| c.truncate().length());
+        let scale = scales.iter().copied().fold(f32::INFINITY, f32::min);
+        let most = scales.iter().copied().fold(0.0f32, f32::max);
         let voxel = self.voxel(k);
         let level = (0..instance.field.levels())
             .rev()
             .find(|&l| instance.field.voxel(l) * scale <= voxel)
             .unwrap_or(0) as u32;
         let (lo, hi) = self.world_bounds(instance);
+        let (mesh_lo, mesh_hi) = concordia_photon::clipmap::mesh_bounds(instance.field);
         let f = |v: [f32; 4]| v.map(f32::to_bits);
         [
             rows[0],
@@ -251,6 +255,12 @@ impl GpuClipmap {
                 hi.z.to_bits(),
                 instance.first_record + level,
             ],
+            f([most, 0.0, 0.0, 0.0]),
+            f(mesh_lo.extend(0.0).to_array()),
+            f(mesh_hi.extend(0.0).to_array()),
+            f(instance.world.row(0).to_array()),
+            f(instance.world.row(1).to_array()),
+            f(instance.world.row(2).to_array()),
         ]
     }
 

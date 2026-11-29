@@ -2,14 +2,14 @@
 //! resolving what it can and leaving the rest pending for the next: the screen (9.5c), then the
 //! distance field (`SdfTracer`, here) or hardware ray queries (9.5b), as the device allows. A hit
 //! is lit from the surface cache (`card_cache.slang`'s `card_lookup`); a miss sees the sky. The
-//! clipmap's coarser levels are the far field. `shaders/trace_sdf.slang` is the field's kernel.
+//! clipmap's coarser levels are the far field. The kernels share `shaders/trace.slang`.
 
 use concordia_core::math::Vec3;
 use concordia_rhi::{Command, Device, Pipeline, RhiCaps};
 use concordia_shaders::ShaderCompiler;
 
 use crate::RenderError;
-use crate::pipelines::compute_pipeline;
+use crate::pipelines::{compute_pipeline, compute_pipeline_with};
 
 /// A hit's `w` while no tracer has resolved the ray.
 pub(crate) const TRACE_PENDING: f32 = -1.0;
@@ -82,6 +82,8 @@ pub(crate) struct TraceScene {
     pub radiance: u32,
     /// The sky's SH9 rows.
     pub sky: u32,
+    /// GI's proxy scene's top level (hardware ray queries; `u32::MAX` without one).
+    pub tlas: u32,
 }
 
 /// A batch of rays and their hits (bindless buffers): two float4 rows a ray; one float4 a hit,
@@ -123,38 +125,7 @@ impl SdfTracer {
         scene: &TraceScene,
         rays: &[Ray],
     ) -> Result<Vec<[f32; 4]>, RenderError> {
-        use concordia_rhi::{CommandList, transfer};
-        let floats = |rows: &[[f32; 4]]| -> Vec<u8> {
-            rows.iter()
-                .flatten()
-                .flat_map(|f| f.to_le_bytes())
-                .collect()
-        };
-        let ray_rows: Vec<[f32; 4]> = rays.iter().flat_map(Ray::rows).collect();
-        let pending = vec![[0.0, 0.0, 0.0, TRACE_PENDING]; rays.len()];
-        let input = transfer::upload(device, &floats(&ray_rows), "trace rays")?;
-        let hits = transfer::upload(device, &floats(&pending), "trace hits")?;
-        let batch = RayBatch {
-            rays: device.buffer_index(input)?.0,
-            hits: device.buffer_index(hits)?.0,
-            count: rays.len() as u32,
-        };
-        let mut list = CommandList::new("trace");
-        for c in self.record(&batch, scene) {
-            list.push(c);
-        }
-        transfer::submit_and_wait(device, &list)?;
-        let raw = transfer::download(device, hits, rays.len() as u64 * 16)?;
-        device.destroy_buffer(input);
-        device.destroy_buffer(hits);
-        Ok(raw
-            .chunks(16)
-            .map(|c| {
-                [0, 1, 2, 3].map(|i| {
-                    f32::from_le_bytes([c[i * 4], c[i * 4 + 1], c[i * 4 + 2], c[i * 4 + 3]])
-                })
-            })
-            .collect())
+        trace_now(self, device, scene, rays)
     }
 }
 
@@ -164,26 +135,126 @@ impl Tracer for SdfTracer {
     }
 
     fn record(&self, batch: &RayBatch, scene: &TraceScene) -> Vec<Command> {
-        let push = [
-            batch.rays,
-            batch.hits,
-            batch.count,
-            scene.clip[0],
-            scene.clip[1],
-            scene.cards,
-            scene.instances,
-            scene.instance_count,
-            scene.normal,
-            scene.radiance,
-            scene.sky,
-            0,
-        ];
-        vec![
-            Command::SetPipeline(self.pipeline),
-            Command::PushConstants(push.iter().flat_map(|w| w.to_le_bytes()).collect()),
-            Command::Dispatch {
-                groups: [batch.count.div_ceil(GROUP), 1, 1],
-            },
-        ]
+        dispatch(self.pipeline, batch, scene)
     }
+}
+
+/// Ray queries against GI's proxy scene (`trace_hw.slang`, built with `TRACE_RAY_QUERY`).
+pub(crate) struct HardwareTracer {
+    pipeline: Pipeline,
+}
+
+impl HardwareTracer {
+    /// The tracer, on a device with ray queries (an error otherwise).
+    pub(crate) fn new(
+        device: &dyn Device,
+        compiler: &dyn ShaderCompiler,
+    ) -> Result<Self, RenderError> {
+        if !device.caps().ray_tracing {
+            return Err(RenderError::InvalidSettings(
+                "the hardware tracer needs ray queries".into(),
+            ));
+        }
+        let defines = [("TRACE_RAY_QUERY".to_owned(), "1".to_owned())].into();
+        Ok(Self {
+            pipeline: compute_pipeline_with(
+                device,
+                compiler,
+                "trace_hw.slang",
+                "trace_hw",
+                defines,
+            )?,
+        })
+    }
+
+    /// Traces `rays` through `scene` at once, every ray pending (tests and tools).
+    #[cfg(test)]
+    pub(crate) fn trace(
+        &self,
+        device: &dyn Device,
+        scene: &TraceScene,
+        rays: &[Ray],
+    ) -> Result<Vec<[f32; 4]>, RenderError> {
+        trace_now(self, device, scene, rays)
+    }
+}
+
+impl Tracer for HardwareTracer {
+    fn kind(&self) -> TracerKind {
+        TracerKind::Hardware
+    }
+
+    /// Nothing without a top level (the rays stay pending).
+    fn record(&self, batch: &RayBatch, scene: &TraceScene) -> Vec<Command> {
+        match scene.tlas {
+            u32::MAX => Vec::new(),
+            _ => dispatch(self.pipeline, batch, scene),
+        }
+    }
+}
+
+/// One dispatch of a tracer kernel over `batch` (`trace.slang`'s `TracePush`).
+fn dispatch(pipeline: Pipeline, batch: &RayBatch, scene: &TraceScene) -> Vec<Command> {
+    let push = [
+        batch.rays,
+        batch.hits,
+        batch.count,
+        scene.clip[0],
+        scene.clip[1],
+        scene.cards,
+        scene.instances,
+        scene.instance_count,
+        scene.normal,
+        scene.radiance,
+        scene.sky,
+        scene.tlas,
+    ];
+    vec![
+        Command::SetPipeline(pipeline),
+        Command::PushConstants(push.iter().flat_map(|w| w.to_le_bytes()).collect()),
+        Command::Dispatch {
+            groups: [batch.count.div_ceil(GROUP), 1, 1],
+        },
+    ]
+}
+
+/// Traces `rays` through `scene` with `tracer` at once, every ray pending (tests and tools).
+#[cfg(test)]
+fn trace_now(
+    tracer: &dyn Tracer,
+    device: &dyn Device,
+    scene: &TraceScene,
+    rays: &[Ray],
+) -> Result<Vec<[f32; 4]>, RenderError> {
+    use concordia_rhi::{CommandList, transfer};
+    let floats = |rows: &[[f32; 4]]| -> Vec<u8> {
+        rows.iter()
+            .flatten()
+            .flat_map(|f| f.to_le_bytes())
+            .collect()
+    };
+    let ray_rows: Vec<[f32; 4]> = rays.iter().flat_map(Ray::rows).collect();
+    let pending = vec![[0.0, 0.0, 0.0, TRACE_PENDING]; rays.len()];
+    let input = transfer::upload(device, &floats(&ray_rows), "trace rays")?;
+    let hits = transfer::upload(device, &floats(&pending), "trace hits")?;
+    let batch = RayBatch {
+        rays: device.buffer_index(input)?.0,
+        hits: device.buffer_index(hits)?.0,
+        count: rays.len() as u32,
+    };
+    let mut list = CommandList::new("trace");
+    for c in tracer.record(&batch, scene) {
+        list.push(c);
+    }
+    transfer::submit_and_wait(device, &list)?;
+    let raw = transfer::download(device, hits, rays.len() as u64 * 16)?;
+    device.destroy_buffer(input);
+    device.destroy_buffer(hits);
+    Ok(raw
+        .chunks(16)
+        .map(|c| {
+            [0, 1, 2, 3]
+                .map(|i| f32::from_le_bytes([c[i * 4], c[i * 4 + 1], c[i * 4 + 2], c[i * 4 + 3]]))
+        })
+        .collect())
 }
