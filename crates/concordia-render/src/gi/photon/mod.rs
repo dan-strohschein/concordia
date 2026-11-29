@@ -15,6 +15,8 @@ pub(crate) mod clipmap_gpu;
 #[cfg(test)]
 mod clipmap_tests;
 pub(crate) mod gather;
+#[cfg(test)]
+mod reflection_tests;
 pub(crate) mod scene;
 #[cfg(test)]
 mod screen_tests;

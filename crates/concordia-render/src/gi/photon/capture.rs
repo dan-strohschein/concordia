@@ -38,8 +38,8 @@ pub(crate) struct CapturePass {
     pub first_use: bool,
     /// The lighting work (M9 9.4a, 9.4b).
     pub light: Option<CardWork>,
-    /// The final gather (M9 9.6a), after the lighting.
-    pub gather: Option<super::gather::GatherWork>,
+    /// The gathers (M9 9.6a, 9.7a), after the lighting.
+    pub gathers: Vec<super::gather::GatherWork>,
 }
 
 /// The usage the captured textures are made with.
@@ -100,45 +100,54 @@ pub(crate) fn add_capture(
             pass.side,
         );
     }
-    if let (Some(gather), Some(normals)) = (pass.gather, prepass) {
-        let gather_desc = TextureDesc {
-            width: NonZeroU32::new(gather.size.0).unwrap_or(NonZeroU32::MIN),
-            height: NonZeroU32::new(gather.size.1).unwrap_or(NonZeroU32::MIN),
-            format: super::gather::GATHER,
-            usage: super::gather::GATHER_USAGE,
-            ..TextureDesc::default()
-        };
-        let mut import_gather = |name: &str, (texture, fresh): (Texture, bool)| {
-            graph.import_texture(
-                name,
-                texture,
-                gather_desc.clone(),
-                if fresh {
-                    Layout::Undefined
-                } else {
-                    Layout::ShaderRead
-                },
-                Some(Layout::ShaderRead),
-            )
-        };
-        let target = import_gather("photon gather", gather.target);
-        let history = import_gather("photon gather history", gather.history);
-        // Lit cards first: the gather reads this frame's radiance.
-        if let Some(work) = pass.light {
-            add_lighting(graph, captured, targets[3], work, &import);
-        }
-        add_commands(
-            graph,
-            "gi.gather",
-            &[normals, targets[3], history],
-            target,
-            gather.commands,
-        );
-        return;
-    }
     if let Some(work) = pass.light {
         add_lighting(graph, captured, targets[3], work, &import);
     }
+    let Some(normals) = prepass else {
+        return;
+    };
+    // After the lighting: the gathers read this frame's radiance.
+    for gather in pass.gathers {
+        add_gather(graph, normals, targets[3], gather);
+    }
+}
+
+/// A gather's pass, reading the camera prepass, the radiance atlas and its history.
+fn add_gather(
+    graph: &mut RenderGraph,
+    normals: GraphTexture,
+    radiance: GraphTexture,
+    gather: super::gather::GatherWork,
+) {
+    let desc = TextureDesc {
+        width: NonZeroU32::new(gather.size.0).unwrap_or(NonZeroU32::MIN),
+        height: NonZeroU32::new(gather.size.1).unwrap_or(NonZeroU32::MIN),
+        format: super::gather::GATHER,
+        usage: super::gather::GATHER_USAGE,
+        ..TextureDesc::default()
+    };
+    let mut import = |name: String, (texture, fresh): (Texture, bool)| {
+        graph.import_texture(
+            &name,
+            texture,
+            desc.clone(),
+            if fresh {
+                Layout::Undefined
+            } else {
+                Layout::ShaderRead
+            },
+            Some(Layout::ShaderRead),
+        )
+    };
+    let target = import(gather.name.to_owned(), gather.target);
+    let history = import(format!("{} history", gather.name), gather.history);
+    add_commands(
+        graph,
+        gather.name,
+        &[normals, radiance, history],
+        target,
+        gather.commands,
+    );
 }
 
 /// `gi.card_light`, then `gi.card_radiosity` with the indirect pair.

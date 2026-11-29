@@ -133,6 +133,7 @@ impl Technique for ProbeTechnique {
         Ok(Some(Prepared {
             passes,
             screen_gi: None,
+            screen_reflection: None,
             params: Some(probes.params_index()),
         }))
     }

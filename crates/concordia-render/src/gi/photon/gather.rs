@@ -41,9 +41,20 @@ pub(crate) struct GiScreen {
     pub eye: Vec3,
 }
 
+/// What a gather gathers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum GatherKind {
+    /// Irradiance: cosine-weighted rays about the normal, π × their mean radiance.
+    Diffuse,
+    /// Reflected radiance (M9 9.7a): rays sampling the GGX lobe of the surface's roughness about
+    /// the mirror direction, their mean radiance.
+    Specular,
+}
+
 /// How the gather samples.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct GatherSettings {
+    pub kind: GatherKind,
     /// Rays per target pixel a frame.
     pub rays: u32,
     /// The smallest weight a frame gets (1 / floor frames of history).
@@ -53,8 +64,20 @@ pub(crate) struct GatherSettings {
 impl Default for GatherSettings {
     fn default() -> Self {
         Self {
+            kind: GatherKind::Diffuse,
             rays: 8,
             floor: 0.1,
+        }
+    }
+}
+
+impl GatherSettings {
+    /// Reflections: fewer rays (a lobe is narrower than a hemisphere).
+    pub(crate) fn specular() -> Self {
+        Self {
+            kind: GatherKind::Specular,
+            rays: 4,
+            ..Self::default()
         }
     }
 }
@@ -63,9 +86,10 @@ impl Default for GatherSettings {
 #[cfg(test)]
 pub(crate) type GatherImage = (Vec<[f32; 4]>, (u32, u32));
 
-/// One frame's gather: its commands, the target it writes and the history it reads (the pair's
-/// other texture), each with whether this is its first use.
+/// One frame's gather: its pass's name, its commands, the target it writes and the history it
+/// reads (the pair's other texture), each with whether this is its first use.
 pub(crate) struct GatherWork {
+    pub name: &'static str,
     pub commands: Vec<Command>,
     pub target: (Texture, bool),
     pub history: (Texture, bool),
@@ -138,7 +162,10 @@ impl Gather {
                 height: side(size.1),
                 format: GATHER,
                 usage: GATHER_USAGE,
-                label: "photon gather".into(),
+                label: match self.settings.kind {
+                    GatherKind::Diffuse => "photon gather".into(),
+                    GatherKind::Specular => "photon reflections".into(),
+                },
                 ..TextureDesc::default()
             })
         };
@@ -215,7 +242,10 @@ impl Gather {
             self.hits.index(),
             pair.indices[write],
             pair.indices[read],
-            0,
+            match self.settings.kind {
+                GatherKind::Diffuse => 0,
+                GatherKind::Specular => 1,
+            },
             0,
             0,
         ];
@@ -247,6 +277,10 @@ impl Gather {
         self.frames = self.frames.saturating_add(1);
         self.last_view = Some((screen.view_proj, screen.eye));
         let work = GatherWork {
+            name: match self.settings.kind {
+                GatherKind::Diffuse => "gi.gather",
+                GatherKind::Specular => "gi.reflect",
+            },
             commands,
             target: (pair.textures[write], !pair.written[write]),
             history: (pair.textures[read], !pair.written[read]),

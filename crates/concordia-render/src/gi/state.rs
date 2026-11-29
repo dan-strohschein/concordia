@@ -100,6 +100,12 @@ impl GiState {
         self.technique.as_mut().and_then(|t| t.surface_cache())
     }
 
+    /// The technique's reflections texture and size (M9 9.7a; tests).
+    #[cfg(test)]
+    pub(crate) fn screen_reflection(&self) -> Option<(concordia_rhi::Texture, (u32, u32))> {
+        self.technique.as_ref().and_then(|t| t.screen_reflection())
+    }
+
     /// The technique's screen-space irradiance texture and size (M9 9.6a; tests).
     #[cfg(test)]
     pub(crate) fn screen_gi(&self) -> Option<(concordia_rhi::Texture, (u32, u32))> {

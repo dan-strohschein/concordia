@@ -1,5 +1,5 @@
 # M9: Advanced lighting (Photon global illumination)
-Status: **In progress (2026-11-28: P1–P12 approved); Phase 9.0 done; 9.0b1–9.0b5, 9.1a–9.1b, 9.2a–9.2b, 9.3a–9.3b, 9.4a–9.4c, 9.5a–9.5c and 9.6a done; 9.0b6, 9.6b, 9.7a–9.7b and 9.9a in review; next: 9.0b6, then 9.6c** (ADR-0013) · Depends on: M4 (ray queries and proxy BLAS, HZB, VSM, temporal AA/upscaling, the reference path tracer, the probe volume, the perf harness), M2 phase 2.3 (Substrate-style material programs); M7 7.0b (perf measurement, for the budgets) · Detail level: **Refined after M4 and M8; 9.0b ready to execute, later phases refined as each starts** · Estimated effort: ~31 weeks (range 25–40), author plus agents
+Status: **In progress (2026-11-28: P1–P12 approved); Phase 9.0 done; 9.0b1–9.0b5, 9.1a–9.1b, 9.2a–9.2b, 9.3a–9.3b, 9.4a–9.4c, 9.5a–9.5c and 9.6a–9.6b done; 9.0b6, 9.7a–9.7b and 9.9a in review; next: 9.0b6, then 9.6c** (ADR-0013) · Depends on: M4 (ray queries and proxy BLAS, HZB, VSM, temporal AA/upscaling, the reference path tracer, the probe volume, the perf harness), M2 phase 2.3 (Substrate-style material programs); M7 7.0b (perf measurement, for the budgets) · Detail level: **Refined after M4 and M8; 9.0b ready to execute, later phases refined as each starts** · Estimated effort: ~31 weeks (range 25–40), author plus agents
 
 ## M9 refinement (2026-11-28, against the code after M4 and M8)
 **Approved by the author on 2026-11-28** ("go ahead": P1–P12 as recommended, P5's first option). Where it disagrees with the phase text below, this section wins.
@@ -139,6 +139,12 @@ Six steps, each its own branch and PR from `main`, in this order. 9.0b2 and 9.0b
 
 ### As built
 (Each step adds its entry here, newest first.)
+
+**9.7a: traced reflections** (2026-11-29).
+- `GatherKind::Specular` (`GatherSettings::specular`: 4 rays a pixel): `gather_rays` samples the GGX lobe (α = roughness², the prepass's roughness) about the mirror direction (`ggx_dir`), `gather_resolve` keeps the mean radiance (not × π); the same tracer, card lookup, sky, reprojection and change reset as the diffuse gather, so nothing is copied. `PhotonTechnique` runs both gathers (`gi.gather`, `gi.reflect`; the cache now takes a list), and `Prepared::screen_reflection` reaches the frame block as `gi.w`.
+- The forward pass's `ambient`: with `gi.w`, the light along the reflection is the traced radiance (exposed), scaled by the split-sum terms as the environment's was; the haze lobe reads it too; with no environment the diffuse falls back to none, as before.
+- **Tests (first):** `mirror_reflection_shows_the_scene_and_the_sky` (a mirror floor, a 5-nit box, a uniform sky: every half-resolution pixel whose exact mirror ray clearly meets the box reads its emission within 10%, every one clearly missing it the sky's radiance; over 20 and 50 pixels). Reflections drawn with the diffuse lobe fail it. The whole renderer suite passes.
+- **Differs from the refinement:** one reflection per pixel, from the first closure's roughness (per-closure reflections are 9.7b); rough lobes are denoised only by the temporal blend until 9.7b's spatial filter.
 
 **9.6b: following changes and the camera** (2026-11-29).
 - **Fast response:** a change that relights every card (a light, the sun, the sky, or an instance moving, coming or going) also restarts radiosity's per-card blend (a new `since_change` count per card, row 10.z of the card table; `lit_frames` still decides whether a card has a gather to add) and the gather's (`SurfaceCache::take_changed` → `Gather::reset`).
@@ -421,6 +427,7 @@ See *Phase 9.0b plan* in the refinement section: Vulkan ray queries, the `gi::Te
   - `gi_furnace_test_no_energy_gain`.
 
 ### Phase 9.7: Reflections
+**Refined (2026-11-29), in steps:** **9.7a** (`m9/9.7a-reflections`): traced reflections: the gather generalized to a second kind (rays sampling each pixel's GGX lobe about the mirror direction through the same tracer chain, hits lit from the surface cache, misses the sky, reprojected and blended like the diffuse gather), read by the forward pass for specular in place of the environment's prefiltered light, with `mirror_reflection_shows_the_scene_and_the_sky`. **9.7b**: per-closure reflections (the coat's lobe and the base's, so a clear coat reflects twice), a spatial denoiser for rough lobes, and the stability metric; the path-traced comparisons (`mirror_reflection_matches_path_traced`, `glossy_reflection_matches_path_traced`) once their references are blessed.
 - **Deliverables:**
   - rough reflections from the screen probes;
   - dedicated reflection rays above a roughness threshold, through the tracer chain, with hit lighting from the surface cache (or full hit shading at the epic tier);

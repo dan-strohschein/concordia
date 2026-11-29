@@ -1376,6 +1376,7 @@ impl Renderer {
         })?;
         let gi_params = gi.as_ref().and_then(|p| p.params);
         let gi_screen = gi.as_ref().and_then(|p| p.screen_gi);
+        let gi_reflection = gi.as_ref().and_then(|p| p.screen_reflection);
         let mut gi_update = gi.map(|p| p.passes);
         let frame_params = FrameParams {
             view_proj,
@@ -1415,6 +1416,7 @@ impl Renderer {
                 .map(|t| device.texture_index(t).map(|i| i.0))
                 .transpose()?,
             gi_screen,
+            gi_reflection,
         };
         let block = frame_block(&frame_params);
         let frame_buf = frame.keep(up.buffer(device, &block, "frame")?);
@@ -2474,8 +2476,8 @@ impl Renderer {
         };
         let jobs = cache.plan(world, params.eye);
         let light = cache.take_lighting();
-        let gather = cache.take_gather();
-        if jobs.is_empty() && light.is_none() && gather.is_none() {
+        let gathers = cache.take_gathers();
+        if jobs.is_empty() && light.is_none() && gathers.is_empty() {
             return Ok(None);
         }
         let textures = [
@@ -2526,8 +2528,18 @@ impl Renderer {
             side,
             first_use,
             light,
-            gather,
+            gathers,
         }))
+    }
+
+    /// The GI technique's reflections, read back, and their size (Photon's tests).
+    #[cfg(test)]
+    pub(crate) fn read_screen_reflection(&self) -> Option<crate::gi::photon::gather::GatherImage> {
+        let (texture, (w, h)) = self.gi.screen_reflection()?;
+        let format = crate::gi::photon::gather::GATHER;
+        crate::gi::photon::surface_cache::read_rgba(self.device.as_ref(), texture, (w, h), format)
+            .ok()
+            .map(|texels| (texels, (w, h)))
     }
 
     /// The GI technique's screen-space irradiance, read back, and its size (Photon's tests).

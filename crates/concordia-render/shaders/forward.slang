@@ -58,7 +58,8 @@ struct Frame {
     uint4 vsm;
     // Probe GI (M4 4.8): gi.x = the probes' parameter block + 1 (0: off); gi.y = the camera
     // prepass's normals target + 1 (0: none; M9 9.0b4); gi.z = a screen-space irradiance
-    // texture at half resolution + 1 (0: none; Photon, M9 9.6a).
+    // texture at half resolution + 1 (0: none; Photon, M9 9.6a); gi.w = a screen-space
+    // reflected-radiance texture at half resolution + 1 (0: none; Photon, M9 9.7a).
     uint4 gi;
 };
 // Per light: position+range, direction, exposed radiance, spot (scale, offset).
@@ -672,25 +673,32 @@ float3 prefiltered(Frame* frame, float3 r, float roughness) {
 // This pixel's probe irradiance, exposed (set once per pixel by `shade_pixel`; M4 4.8): what
 // `ambient` uses for diffuse in place of the environment's SH9 while GI is on.
 static float3 g_gi_irradiance = float3(0.0);
+// This pixel's traced reflection, exposed (Photon, M9 9.7a): `ambient`'s specular light in place
+// of the environment's while it is on.
+static float3 g_gi_reflection = float3(0.0);
 
 float3 ambient(Frame* frame, Closure c, float3 v) {
     bool gi = frame.gi.x != 0 || frame.gi.z != 0;
+    bool traced = frame.gi.w != 0;
     float3 gi_diffuse = gi ? c.diffuse * g_gi_irradiance : float3(0.0);
-    if (frame.ibl.w < 0.5) { return gi_diffuse; }
+    if (frame.ibl.w < 0.5 && !traced) { return gi_diffuse; }
     float3 n = c.n;
     float nov = saturate(dot(n, v));
     float3 f0 = c.f0;
     if (has(c, FEATURE_THIN_FILM)) { f0 = thin_film(f0, nov, c.film_thickness, c.film_ior); }
     float3 r = reflect(-v, n);
     float2 ab = split_sum(frame, nov, c.roughness);
-    float3 specular = prefiltered(frame, r, c.roughness) * (f0 * ab.x + ab.y);
+    // The light arriving along the reflection: traced (already exposed) or the environment's.
+    float3 incoming = traced ? g_gi_reflection : prefiltered(frame, r, c.roughness) * frame.ibl.x;
+    float3 specular = incoming * (f0 * ab.x + ab.y);
     if (has(c, FEATURE_HAZE)) {
         float2 hz = split_sum(frame, nov, c.haze_roughness);
-        specular = lerp(specular, prefiltered(frame, r, c.haze_roughness) * (f0 * hz.x + hz.y), c.haze_weight);
+        float3 hazy = traced ? g_gi_reflection : prefiltered(frame, r, c.haze_roughness) * frame.ibl.x;
+        specular = lerp(specular, hazy * (f0 * hz.x + hz.y), c.haze_weight);
     }
-    float3 diffuse = gi ? gi_diffuse : c.diffuse * sh_irradiance(frame, n) * frame.ibl.x;
-    float3 result = specular * frame.ibl.x + diffuse;
-    if (has(c, FEATURE_FUZZ)) {
+    float3 diffuse = gi ? gi_diffuse : (frame.ibl.w < 0.5 ? float3(0.0) : c.diffuse * sh_irradiance(frame, n) * frame.ibl.x);
+    float3 result = specular + diffuse;
+    if (has(c, FEATURE_FUZZ) && frame.ibl.w >= 0.5) {
         float e = c.sheen_e;
         float3 sheen = c.fuzz * min(e, 1.0) * prefiltered(frame, r, c.fuzz_roughness) * frame.ibl.x;
         result = sheen + (1.0 - max3(c.fuzz) * min(e, 1.0)) * result;
@@ -957,6 +965,9 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     }
     if (frame.gi.z != 0) {
         g_gi_irradiance = g_textures.tex[in_table(frame.gi.z - 1)].Load(int3(int2(i.position.xy) / 2, 0)).rgb * asfloat(frame.debug.y);
+    }
+    if (frame.gi.w != 0) {
+        g_gi_reflection = g_textures.tex[in_table(frame.gi.w - 1)].Load(int3(int2(i.position.xy) / 2, 0)).rgb * asfloat(frame.debug.y);
     }
     Entry ambient_light = single ? covered(slab_entry(frame, c0, EVAL_AMBIENT, v, v, 0, false), blend)
                                  : run(frame, rows, EVAL_AMBIENT, v, v, i.uv, 0, blend);

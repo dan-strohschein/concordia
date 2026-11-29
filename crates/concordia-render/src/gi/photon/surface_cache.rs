@@ -158,8 +158,8 @@ pub(crate) struct SurfaceCache {
     lighting: Option<CardWork>,
     /// What tracers read this frame (set with the lighting).
     trace_scene: Option<super::tracer::TraceScene>,
-    /// This frame's final gather, set by the technique (M9 9.6a).
-    gather: Option<super::gather::GatherWork>,
+    /// This frame's gathers (diffuse, reflections), set by the technique (M9 9.6a, 9.7a).
+    gathers: Vec<super::gather::GatherWork>,
     tables: super::card_tables::CardTables,
     cards: BTreeMap<AssetRef, Vec<Card>>,
     entries: BTreeMap<(EntityId, usize), CachedCard>,
@@ -223,7 +223,7 @@ impl SurfaceCache {
             latest: 0,
             lighting: None,
             trace_scene: None,
-            gather: None,
+            gathers: Vec::new(),
             tables: Default::default(),
             cards: BTreeMap::new(),
             entries: BTreeMap::new(),
@@ -482,14 +482,14 @@ impl SurfaceCache {
         self.lighting.take()
     }
 
-    /// Hands the frame the technique's final gather (it runs after the cards are lit).
-    pub(crate) fn set_gather(&mut self, work: super::gather::GatherWork) {
-        self.gather = Some(work);
+    /// Hands the frame one of the technique's gathers (they run after the cards are lit).
+    pub(crate) fn add_gather(&mut self, work: super::gather::GatherWork) {
+        self.gathers.push(work);
     }
 
-    /// This frame's final gather, taken.
-    pub(crate) fn take_gather(&mut self) -> Option<super::gather::GatherWork> {
-        self.gather.take()
+    /// This frame's gathers, taken.
+    pub(crate) fn take_gathers(&mut self) -> Vec<super::gather::GatherWork> {
+        std::mem::take(&mut self.gathers)
     }
 
     /// Records what tracers read of the scene this frame.
