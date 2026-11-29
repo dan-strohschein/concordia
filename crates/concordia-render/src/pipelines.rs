@@ -328,6 +328,8 @@ impl Pipelines {
                 groups: kernel("scan.slang", "scan_groups")?,
                 add: kernel("scan.slang", "scan_add")?,
             },
+            tally: kernel("cull_tally.slang", "cull_tally")?,
+            count_drawn: kernel("cull_tally.slang", "count_drawn")?,
         };
         let hzb = kernel("hzb.slang", "hzb_build")?;
         let temporal = crate::temporal::own::OwnPipelines {

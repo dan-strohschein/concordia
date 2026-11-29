@@ -76,8 +76,8 @@ pub struct ShadowStats {
 #[derive(Debug, Clone)]
 pub(crate) struct VsmReadback {
     pub(crate) counts: Buffer,
-    /// The levels' cull codes and how many there are.
-    pub(crate) codes: Option<(Buffer, u32)>,
+    /// How many of the levels' cull codes say Drawn (one word, tallied on the GPU; M8 8.14).
+    pub(crate) drawn: Option<Buffer>,
     /// Each binning's (pairs wanted, pairs kept).
     pub(crate) totals: Vec<Buffer>,
 }
@@ -104,12 +104,9 @@ impl VsmReadback {
         stats.pages_dynamic_fallback = u64::from(words[15]);
         stats.local_pages_requested = u64::from(words[16]);
         stats.local_pages_allocated = u64::from(words[17]);
-        stats.shadow_meshlets = match self.codes {
-            Some((buffer, count)) if count > 0 => words_of(device, buffer, count)?
-                .iter()
-                .filter(|w| crate::cull_stats::code_of(**w) == Some(crate::CullCode::Drawn))
-                .count() as u64,
-            _ => 0,
+        stats.shadow_meshlets = match self.drawn {
+            Some(buffer) => u64::from(words_of(device, buffer, 1)?[0]),
+            None => 0,
         };
         let (mut wanted, mut kept) = (0u64, 0u64);
         for buffer in &self.totals {

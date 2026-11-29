@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git add *)",
+      "Bash(command -v gh)",
+      "Read(//home/dan/.config/gh/**)",
+      "Bash(gh pr *)",
+      "Bash(python3 -I -)",
+      "Bash(bash -n tools/gpu-runner/setup.sh)",
+      "Bash(gh api *)",
+      "Bash(git fetch *)"
+    ]
+  },
+  "enableAllProjectMcpServers": true,
+  "enabledMcpjsonServers": [
+    "concordia"
+  ]
+}
