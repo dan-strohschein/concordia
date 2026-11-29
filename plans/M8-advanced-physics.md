@@ -1208,12 +1208,13 @@ Bring Chaos-class physics to Concordia **on top of Jolt**, not instead of it:
   - the strain field's region; cache playback;
   - max distance, proxy penetration and GPU/CPU agreement over 300 frames;
   - two goldens (the wall's aftermath, the walking caped character).
-- **8.11d, the agent demo (item 5):** scripted through the Engine API in CI, as M3's Studio loop is (Q7), plus `just gate-live M8`: a real `claude -p` on the author's subscription, asserting outcomes and never transcripts. The live run is recorded in As built.
-- **8.11e, perf baselines (Q8):**
+- **8.11d, the agent demo (item 5): moved to M7's Phase 7.0c (the author, 2026-11-28).** Was: scripted through the Engine API in CI, as M3's Studio loop is (Q7), plus `just gate-live M8`: a real `claude -p` on the author's subscription, asserting outcomes and never transcripts. The live run is recorded in As built.
+- **8.11e, perf baselines (Q8): the destruction bench is recorded (below); the rest (profiling, destruction and cloth budgets) moved to M7's Phase 7.0c (the author, 2026-11-28).** Was:
   - the destruction bench (the 2,000-brick wall at 120 Hz) and cloth's GPU time per character (target ≤ 1.5 ms);
   - measured on the reference M3 Pro with the machine quiet, nothing else building;
   - **recorded, not gated** while M7's budget recalibration is pending.
-- **8.11f, the milestone's end:**
+- **8.11c2, freed parts get the impact's push** (approved by the author 2026-11-28), and **the small cloth timing follow-ups** finish M8's work here.
+- **8.11f, the milestone's end:** run by the author on another machine (2026-11-28).
   - `just check full`, the mutation sweep over M8's crates, and the on-demand `vulkan` workflow;
   - the fracture blake3 checked cross-platform at the next manual `regression` run;
   - the author's full decision summary.
@@ -1417,7 +1418,7 @@ Bring Chaos-class physics to Concordia **on top of Jolt**, not instead of it:
    - No vertex penetrates a body proxy beyond the garment's thickness.
    - The GPU result matches the CPU reference within tolerance over 300 frames.
    - A golden image passes.
-5. **The agent demo:** Claude Code on the user's subscription, through MCP, fractures a mesh with `fracture.generate`, places it, breaks it with a strain field, steps the simulation, and describes what `capture_screenshot` shows.
+5. **The agent demo (moved to M7's Phase 7.0c on 2026-11-28; M8's gate is items 1–4):** Claude Code on the user's subscription, through MCP, fractures a mesh with `fracture.generate`, places it, breaks it with a strain field, steps the simulation, and describes what `capture_screenshot` shows.
 
 ## Risks & mitigations
 | Risk | Mitigation |

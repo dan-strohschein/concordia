@@ -102,6 +102,21 @@ The full refinement (findings against the code, sub-phases, tests) comes next; t
 - **Not in this phase:** removing the Vulkan backend's global barrier between passes. The
   measurement shows today's serialized passes honestly; overlap is a renderer change of its own.
 
+### Phase 7.0c: M8's agent demo and performance (moved from M8 8.11d and 8.11e, 2026-11-28)
+The author moved these here so M8's perf targets are set and checked with 7.0b's measurement, on a quiet machine.
+- **M8's gate item 5, the agent demo:** Claude Code on the author's subscription, through MCP:
+  - fractures a mesh with `fracture.generate`, places it, breaks it with a strain field, steps the simulation;
+  - describes what `capture_screenshot` shows.
+
+  It runs two ways: scripted through the Engine API in CI (as M3's Studio loop is), and `just gate-live M8` (a real `claude -p` asserting outcomes, never transcripts).
+- **Destruction at 120 Hz:** the 2,000-brick wall bench (`concordia-destruction` `benches/BASELINE.md`, first recorded 2026-11-28 at about 31–43 ms a tick, against an 8.3 ms budget).
+  - Profile where the time goes (Jolt's step, shape creation during splits, the fragment pass).
+  - Bring the realistic case (with the debris budget) under 120 Hz, and set the budget with 7.0b's numbers.
+- **Cloth on the GPU:** M8 recorded about 2.2 ms a character (cape and skirt; `ClothStatus.gpu_ms`) against a 1.5 ms target. Measure with 7.0b and set the budget.
+- **Done when:**
+  - the scripted demo passes in CI, and the live demo has passed once on the author's subscription;
+  - both destruction and cloth have measured budgets the author approves.
+
 ### Phase 7.1: Processors, access declarations & parallel scheduling (moved to M2 phase 2.0)
 - **Tests first:** `conflicting_processors_never_run_concurrently`; `independent_processors_run_in_parallel`; `declared_order_constraints_are_respected`; `schedule_cycle_is_an_error_naming_the_cycle`; `world_hash_identical_for_1_and_8_threads_with_parallel_processors`.
 - **Notes:** processors declare reads/writes (components, resources); the scheduler builds a conflict graph per phase and runs a deterministic topological order; results never depend on thread timing.
