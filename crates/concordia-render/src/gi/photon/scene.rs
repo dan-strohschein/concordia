@@ -15,6 +15,8 @@ use concordia_shaders::ShaderCompiler;
 
 use super::clipmap_gpu::{ClipInstance, GpuClipmap};
 use super::sdf_atlas::SdfAtlas;
+use crate::gi::hardware::HardwareScene;
+use crate::gi::{GiInstance, GiScene};
 use crate::{RenderError, RenderWorld};
 
 /// The scene's fields and clipmap.
@@ -26,6 +28,9 @@ pub(crate) struct PhotonScene {
     clipmap: GpuClipmap,
     /// Each drawn instance's mesh and placement last frame.
     placed: BTreeMap<EntityId, (AssetRef, Mat4)>,
+    /// The proxies as acceleration structures, on devices with ray queries (9.5b).
+    hardware: Option<(GiScene, HardwareScene)>,
+    tlas: Option<u32>,
 }
 
 impl PhotonScene {
@@ -42,6 +47,11 @@ impl PhotonScene {
             repack: false,
             clipmap: GpuClipmap::new(device, compiler, clip)?,
             placed: BTreeMap::new(),
+            hardware: device
+                .caps()
+                .ray_tracing
+                .then(|| (GiScene::default(), HardwareScene::default())),
+            tlas: None,
         })
     }
 
@@ -60,6 +70,11 @@ impl PhotonScene {
             .map_err(|e| RenderError::InvalidSettings(format!("{reference}: {e}")))?;
         self.fields.insert(reference.clone(), field);
         self.repack = true;
+        if let Some((proxies, _)) = &mut self.hardware {
+            proxies
+                .add_mesh(reference, mesh)
+                .map_err(|e| RenderError::InvalidSettings(format!("{reference}: {e}")))?;
+        }
         Ok(())
     }
 
@@ -111,7 +126,40 @@ impl PhotonScene {
             .clipmap
             .update(device, self.atlas.refs(), &instances, usize::MAX)?;
         self.placed = now;
+        self.sync_hardware(device, world)?;
         Ok(list.commands)
+    }
+
+    /// The proxies' top level, rebuilt as instances change (with ray queries).
+    fn sync_hardware(
+        &mut self,
+        device: &dyn Device,
+        world: &RenderWorld,
+    ) -> Result<(), RenderError> {
+        let Some((proxies, hardware)) = &mut self.hardware else {
+            return Ok(());
+        };
+        let instances: Vec<GiInstance> = world
+            .draws
+            .iter()
+            .filter(|d| proxies.has_mesh(&d.mesh))
+            .map(|d| GiInstance {
+                mesh: d.mesh.clone(),
+                material: d.material.clone(),
+                world: d.world,
+            })
+            .collect();
+        proxies.update(&instances);
+        self.tlas = match instances.is_empty() {
+            true => None,
+            false => Some(hardware.sync(device, proxies)?),
+        };
+        Ok(())
+    }
+
+    /// The proxies' top level's bindless index (with ray queries, once something is placed).
+    pub(crate) fn tlas(&self) -> Option<u32> {
+        self.tlas
     }
 
     /// Marks the bricks near an instance's placement.

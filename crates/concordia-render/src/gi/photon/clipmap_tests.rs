@@ -65,6 +65,8 @@ impl Scene {
         let fields = vec![
             field(&shapes::sphere(0.8, 48, 24)),
             field(&shapes::cube([1.0, 0.6, 1.4])),
+            // A floor slab: the unit cube stretched 5 × 0.2 × 4 (M9 9.5b).
+            field(&shapes::cube([1.0, 1.0, 1.0])),
         ];
         let mut atlas = SdfAtlas::new(device.as_ref(), 16).unwrap();
         atlas
@@ -77,6 +79,11 @@ impl Scene {
                 Vec3::splat(1.5),
                 Quat::from_rotation_y(0.6),
                 Vec3::new(1.3, -0.2, -0.4),
+            ),
+            Mat4::from_scale_rotation_translation(
+                Vec3::new(5.0, 0.2, 4.0),
+                Quat::IDENTITY,
+                Vec3::new(0.0, -1.2, 0.0),
             ),
         ];
         Some(Self {
@@ -127,14 +134,19 @@ impl Scene {
     /// they need only agree on the sign.
     fn assert_matches_union(&self, k: usize, what: &str) {
         let voxel = self.map.voxel(k);
-        let bands: Vec<f32> = self
+        let scales = |w: &Mat4| [w.x_axis, w.y_axis, w.z_axis].map(|c| c.truncate().length());
+        let narrow = self
             .fields
             .iter()
             .zip(&self.worlds)
-            .map(|(f, w)| f.band_width() * w.x_axis.truncate().length())
-            .collect();
-        let narrow = bands.iter().copied().fold(f32::INFINITY, f32::min);
-        let wide = bands.iter().copied().fold(0.0, f32::max);
+            .map(|(f, w)| f.band_width() * scales(w).into_iter().fold(f32::INFINITY, f32::min))
+            .fold(f32::INFINITY, f32::min);
+        let wide = self
+            .fields
+            .iter()
+            .zip(&self.worlds)
+            .map(|(f, w)| f.band_width() * scales(w).into_iter().fold(0.0, f32::max))
+            .fold(0.0, f32::max);
         // The fields are sampled no coarser than the clipmap's voxel (`instance_rows`).
         let step = 2.0 * wide / 255.0 * 1.5 + super::sdf_atlas::sampler_error(voxel) + 1e-3;
         let mut checked = 0;

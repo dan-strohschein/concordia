@@ -2,12 +2,13 @@
 //! distance-field tracer's hits lit from the surface cache, its misses from the sky.
 
 use concordia_core::math::{Quat, Vec3};
+use concordia_photon::clipmap::ClipmapSettings;
 use concordia_render_types::{candela, distance_window};
 use concordia_rhi::{CapsMask, RhiCaps};
 
 use super::card_light::CardLightSettings;
 use super::test_support::{Boxes, renderer_with_sky};
-use super::tracer::{Ray, SdfTracer, TRACE_MISS, Tracer, TracerKind, chain};
+use super::tracer::{HardwareTracer, Ray, SdfTracer, TRACE_MISS, Tracer, TracerKind, chain};
 use crate::PointLight;
 
 #[test]
@@ -182,5 +183,73 @@ fn missing_rays_fall_back_to_sky_and_far_field() {
     assert!(
         (far[0] - GLOW).abs() <= 0.1 * GLOW,
         "lit from its cards: {far:?}"
+    );
+}
+
+/// Rays from three points in 64 directions each (a Fibonacci sphere).
+fn probe_rays() -> Vec<Ray> {
+    let origins = [
+        Vec3::new(0.0, 1.0, 0.0),
+        Vec3::new(-2.0, 0.6, 2.0),
+        Vec3::new(2.5, 2.0, 1.5),
+    ];
+    let golden = std::f32::consts::PI * (3.0 - 5f32.sqrt());
+    origins
+        .iter()
+        .flat_map(|o| {
+            (0..64).map(move |i| {
+                let y = 1.0 - 2.0 * (i as f32 + 0.5) / 64.0;
+                let r = (1.0 - y * y).sqrt();
+                let a = golden * i as f32;
+                Ray::new(*o, Vec3::new(r * a.cos(), y, r * a.sin()), 30.0)
+            })
+        })
+        .collect()
+}
+
+#[test]
+fn software_and_hardware_tracers_agree_on_hit_distance() {
+    let Some(mut r) = settled() else {
+        return;
+    };
+    let device = r.device().clone();
+    if !device.caps().ray_tracing {
+        eprintln!("no ray queries on this device: skipped");
+        return;
+    }
+    let rays = probe_rays();
+    let soft = trace(&mut r, &rays);
+    let scene = r.surface_cache().unwrap().trace_scene().unwrap();
+    let hard = HardwareTracer::new(device.as_ref(), &crate::test_gpu::compiler())
+        .unwrap()
+        .trace(device.as_ref(), &scene, &rays)
+        .unwrap();
+    assert_ne!(scene.tlas, u32::MAX, "the scene has a top level");
+    let voxel = ClipmapSettings::default().voxel;
+    let (mut hits, mut disagree) = (0, 0);
+    for ((ray, s), h) in rays.iter().zip(&soft).zip(&hard) {
+        match (s[3] >= 0.0, h[3] >= 0.0) {
+            (true, true) => {
+                // Within the field's precision at the hit's level (it doubles per level).
+                let level_voxel = voxel * if s[3] > 8.0 { 2.0 } else { 1.0 };
+                assert!(
+                    (s[3] - h[3]).abs() <= 1.5 * level_voxel,
+                    "{ray:?}: field {}, hardware {}",
+                    s[3],
+                    h[3]
+                );
+                hits += 1;
+            }
+            (false, false) => {}
+            // Grazing rays may part ways within a voxel of an edge.
+            _ => disagree += 1,
+        }
+    }
+    // About a third of the rays: half go up into the sky, many leave the 8 m ground.
+    assert!(hits > 50, "{hits} rays hit in both");
+    assert!(
+        disagree * 20 <= rays.len(),
+        "{disagree} of {} rays disagree on hitting",
+        rays.len()
     );
 }
