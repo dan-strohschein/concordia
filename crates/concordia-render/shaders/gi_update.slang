@@ -6,6 +6,7 @@ import bindless;
 import bvh;
 import gi;
 import light;
+import sh;
 #ifdef GI_RAY_QUERY
 import raytracing;
 #endif
@@ -56,13 +57,8 @@ bool blocked(uint4* u, Bvh b, float3 from, float3 to_light, float dist) {
 
 float3 sky(float4* p, uint4* u, float3 d) {
     if (u[11].x == 0) return float3(0.0);
-    float3 e = p[12].rgb * 0.282095
-        + p[13].rgb * 0.488603 * d.y + p[14].rgb * 0.488603 * d.z + p[15].rgb * 0.488603 * d.x
-        + p[16].rgb * 1.092548 * d.x * d.y + p[17].rgb * 1.092548 * d.y * d.z
-        + p[18].rgb * 0.315392 * (3.0 * d.z * d.z - 1.0) + p[19].rgb * 1.092548 * d.x * d.z
-        + p[20].rgb * 0.546274 * (d.x * d.x - d.y * d.y);
     // SH9 holds irradiance; a sky of uniform radiance L has irradiance π L.
-    return max(e, 0.0) / 3.14159265;
+    return sh9_irradiance_at(p + 12, d) / 3.14159265;
 }
 
 // Direct irradiance at `x` (normal `n`) from the sun and the lights, with shadow rays.

@@ -11,7 +11,7 @@ use concordia_rhi::{
     RenderPassDesc, SampleCount, StoreOp, Texture, TextureDesc, TextureUsage, Viewport,
 };
 
-use super::surface_cache::CacheTarget;
+use super::surface_cache::{CacheTarget, CardWork};
 use crate::graph::{GraphTexture, PassContext, RenderGraph, Use};
 use crate::pipelines::DEPTH;
 use crate::renderer::desc;
@@ -30,13 +30,14 @@ pub(crate) struct CapturePass {
     pub draws: Vec<CaptureDraw>,
     /// Clears a rectangle (a full-screen triangle writing zeros and far depth).
     pub clear: Pipeline,
-    /// The atlas textures, in [`CacheTarget::ALL`] order.
+    /// The captured textures and the radiance texture, in [`CacheTarget::ALL`] order (the
+    /// indirect pair travels with the lighting work).
     pub textures: [Texture; 4],
     pub side: NonZeroU32,
     /// The captured textures' first use: clear them whole (their contents are undefined).
     pub first_use: bool,
-    /// The lighting commands (M9 9.4a) and whether they write the radiance texture first.
-    pub light: Option<(Vec<Command>, bool)>,
+    /// The lighting work (M9 9.4a, 9.4b).
+    pub light: Option<CardWork>,
 }
 
 /// The usage the captured textures are made with.
@@ -45,35 +46,40 @@ pub(crate) const ATLAS_USAGE: TextureUsage = TextureUsage::SAMPLED
     .union(TextureUsage::RENDER_TARGET)
     .union(TextureUsage::COPY_SRC);
 
-/// Adds `gi.capture` (when cards are captured) and `gi.card_light` (when lit) to the frame.
+/// Adds `gi.capture` (when cards are captured), then `gi.card_light` and `gi.card_radiosity`
+/// (when lit) to the frame. Light goes first, using the indirect irradiance radiosity gathered
+/// last frame, so radiosity reads this frame's radiance: no pass reads what a later one writes.
 pub(crate) fn add_capture(graph: &mut RenderGraph, pass: CapturePass) {
-    let first_light = pass.light.as_ref().is_some_and(|(_, first)| *first);
-    let targets: Vec<GraphTexture> = CacheTarget::ALL
+    let first_radiance = pass.light.as_ref().is_some_and(|w| w.first_radiance);
+    let import = |graph: &mut RenderGraph, target: CacheTarget, texture, fresh: bool| {
+        let desc = TextureDesc {
+            width: pass.side,
+            height: pass.side,
+            format: target.format(),
+            usage: target.usage(),
+            ..TextureDesc::default()
+        };
+        graph.import_texture(
+            &format!("surface cache {target:?}"),
+            texture,
+            desc,
+            if fresh {
+                Layout::Undefined
+            } else {
+                Layout::ShaderRead
+            },
+            Some(Layout::ShaderRead),
+        )
+    };
+    let targets: Vec<GraphTexture> = CacheTarget::ALL[..4]
         .iter()
         .zip(pass.textures)
         .map(|(&target, texture)| {
             let fresh = match target {
-                CacheTarget::Radiance => first_light,
+                CacheTarget::Radiance => first_radiance,
                 _ => pass.first_use,
             };
-            let desc = TextureDesc {
-                width: pass.side,
-                height: pass.side,
-                format: target.format(),
-                usage: target.usage(),
-                ..TextureDesc::default()
-            };
-            graph.import_texture(
-                &format!("surface cache {target:?}"),
-                texture,
-                desc,
-                if fresh {
-                    Layout::Undefined
-                } else {
-                    Layout::ShaderRead
-                },
-                Some(Layout::ShaderRead),
-            )
+            import(graph, target, texture, fresh)
         })
         .collect();
     let captured = [targets[0], targets[1], targets[2]];
@@ -87,23 +93,54 @@ pub(crate) fn add_capture(graph: &mut RenderGraph, pass: CapturePass) {
             pass.side,
         );
     }
-    if let Some((commands, _)) = pass.light {
-        let radiance = targets[3];
-        graph.add_pass_recorded(
-            "gi.card_light",
-            move |p| {
-                for t in captured {
-                    p.uses(t, Use::SampledRead);
-                }
-                p.uses(radiance, Use::StorageWrite);
-                p.side_effect();
-            },
-            Some(Box::new(move |ctx: &mut PassContext<'_>| {
-                ctx.commands.commands.extend(commands.iter().cloned());
-                Ok(())
-            })),
+    let Some(work) = pass.light else {
+        return;
+    };
+    let radiance = targets[3];
+    let pair = work.indirect.map(|p| {
+        (
+            import(graph, CacheTarget::Indirect, p.read.0, p.read.2),
+            import(graph, CacheTarget::Indirect, p.write.0, p.write.2),
+        )
+    });
+    let mut reads = captured.to_vec();
+    reads.extend(pair.map(|(previous, _)| previous));
+    add_commands(graph, "gi.card_light", &reads, radiance, work.light);
+    if let (Some(commands), Some((previous, next))) = (work.radiosity, pair) {
+        // Reads the radiance just lit at the hits, the cards' normals and last frame's gather.
+        add_commands(
+            graph,
+            "gi.card_radiosity",
+            &[captured[1], radiance, previous],
+            next,
+            commands,
         );
     }
+}
+
+/// A compute pass of `commands` reading `reads` and writing `write` as storage.
+fn add_commands(
+    graph: &mut RenderGraph,
+    name: &'static str,
+    reads: &[GraphTexture],
+    write: GraphTexture,
+    commands: Vec<Command>,
+) {
+    let reads = reads.to_vec();
+    graph.add_pass_recorded(
+        name,
+        move |p| {
+            for t in &reads {
+                p.uses(*t, Use::SampledRead);
+            }
+            p.uses(write, Use::StorageWrite);
+            p.side_effect();
+        },
+        Some(Box::new(move |ctx: &mut PassContext<'_>| {
+            ctx.commands.commands.extend(commands.iter().cloned());
+            Ok(())
+        })),
+    );
 }
 
 /// The capture render pass: every card's square cleared and drawn.

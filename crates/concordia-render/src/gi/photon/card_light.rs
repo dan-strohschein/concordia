@@ -1,14 +1,16 @@
-//! Direct light into the surface cache's cards (M9 9.4a): one compute thread per texel of every
-//! captured card, its world position rebuilt from the card's view and captured depth, lit by the
-//! sun and the punctual lights (`light.slang`'s `punctual_sample`, shared with probe GI) and
-//! shadowed by sphere tracing the global distance field (`clip_visible`; cards are mostly off
-//! screen, so screen-space shadow maps don't cover them). Writes the cache's radiance atlas:
-//! albedo / π · irradiance + emission. `shaders/card_light.slang` is the kernel.
+//! Light for the surface cache's cards: radiosity (M9 9.4b, `card_radiosity.slang`) gathers each
+//! lit card texel's indirect irradiance by tracing the global distance field and reading last
+//! frame's card radiance at the hits; direct light (9.4a, `card_light.slang`) adds the sun and
+//! the punctual lights (`light.slang`'s `punctual_sample`, shared with probe GI), shadowed by
+//! sphere tracing the same field (cards are mostly off screen, so the camera's shadow maps don't
+//! cover them), and writes albedo / π · irradiance + emission.
 
 use concordia_rhi::{Command, Device, Pipeline};
 use concordia_shaders::ShaderCompiler;
 
-use super::surface_cache::{CacheTarget, SurfaceCache};
+use concordia_core::math::Vec3;
+
+use super::surface_cache::{CacheTarget, CardWork, SurfaceCache};
 use crate::RenderError;
 use crate::gi::gpu::light_rows;
 use crate::gi::{GiLight, GiSun, Slot};
@@ -22,104 +24,179 @@ pub(crate) const RADIANCE_USAGE: concordia_rhi::TextureUsage = concordia_rhi::Te
 
 /// Texels per thread group side.
 const TILE: u32 = 8;
-/// Rows per card in the card buffer: clip → world (four rows), the rectangle.
-const CARD_ROWS: usize = 5;
+/// No buffer or texture (the kernels skip what it would hold).
+const NONE: u32 = u32::MAX;
 
 /// What lights the cards this frame.
 #[derive(Debug, Clone)]
 pub(crate) struct CardLightInputs {
     pub sun: Option<GiSun>,
     pub lights: Vec<GiLight>,
+    /// The sky's irradiance as SH9 (physical), if any: what radiosity's missed rays see.
+    pub sky: Option<[Vec3; 9]>,
     /// The clipmap's parameter block and level count (`PhotonScene::clip_refs`).
     pub clip: [u32; 2],
 }
 
-/// The pass's pipeline and buffers.
+/// How radiosity samples.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct RadiositySettings {
+    /// Rays per texel a frame (0: no radiosity).
+    pub rays: u32,
+    /// The smallest weight a frame's estimate gets (a time constant of 1 / floor frames).
+    pub floor: f32,
+}
+
+impl Default for RadiositySettings {
+    fn default() -> Self {
+        Self {
+            rays: 4,
+            floor: 0.05,
+        }
+    }
+}
+
+/// The passes' pipelines and buffers.
 pub(crate) struct CardLighting {
-    pipeline: Pipeline,
-    cards: Slot,
+    light: Pipeline,
+    gather: Pipeline,
+    settings: RadiositySettings,
     sun: Slot,
     lights: Slot,
+    sky: Slot,
+    frame: u32,
 }
 
 impl CardLighting {
     pub(crate) fn new(
         device: &dyn Device,
         compiler: &dyn ShaderCompiler,
+        settings: RadiositySettings,
     ) -> Result<Self, RenderError> {
+        if !(settings.floor > 0.0 && settings.floor <= 1.0) {
+            return Err(RenderError::InvalidSettings(format!(
+                "radiosity floor {} must be in (0, 1]",
+                settings.floor
+            )));
+        }
         Ok(Self {
-            pipeline: compute_pipeline(device, compiler, "card_light.slang", "card_light")?,
-            cards: Slot::default(),
+            light: compute_pipeline(device, compiler, "card_light.slang", "card_light")?,
+            gather: compute_pipeline(device, compiler, "card_radiosity.slang", "card_gather")?,
+            settings,
             sun: Slot::default(),
             lights: Slot::default(),
+            sky: Slot::default(),
+            frame: 0,
         })
     }
 
-    /// The commands lighting every captured card of `cache` (`None`: nothing captured yet).
+    /// This frame's work lighting every captured card of `cache` (`None`: nothing captured yet).
     pub(crate) fn record(
         &mut self,
         device: &dyn Device,
-        cache: &SurfaceCache,
+        cache: &mut SurfaceCache,
         inputs: &CardLightInputs,
-    ) -> Result<Option<Vec<Command>>, RenderError> {
-        let cards: Vec<_> = cache.cards().into_iter().filter(|c| c.captured).collect();
-        if cards.is_empty() {
-            return Ok(None);
-        }
-        let mut rows: Vec<[u32; 4]> = Vec::with_capacity(cards.len() * CARD_ROWS);
-        let mut side = 1;
-        for c in &cards {
-            for k in 0..4 {
-                rows.push(c.inv_view_proj.row(k).to_array().map(f32::to_bits));
-            }
-            rows.push([c.rect.x, c.rect.y, c.rect.width, c.rect.height]);
-            side = side.max(c.rect.width).max(c.rect.height);
-        }
-        let words = |rows: &[[u32; 4]]| -> Vec<u8> {
-            rows.iter()
-                .flatten()
-                .flat_map(|w| w.to_le_bytes())
-                .collect()
-        };
-        self.cards.write(device, &words(&rows), "card rows")?;
-        let sun = inputs.sun.map_or([[0; 4]; 2], |s| {
-            [
-                s.direction.extend(1.0).to_array().map(f32::to_bits),
-                s.illuminance.extend(0.0).to_array().map(f32::to_bits),
-            ]
-        });
-        self.sun.write(device, &words(&sun), "card sun")?;
-        let mut lights = light_rows(&inputs.lights);
-        if lights.is_empty() {
-            lights.push([0.0; 4]);
-        }
-        let light_bytes: Vec<u8> = lights
+    ) -> Result<Option<CardWork>, RenderError> {
+        let side = cache
+            .cards()
             .iter()
-            .flatten()
-            .flat_map(|f| f.to_le_bytes())
-            .collect();
-        self.lights.write(device, &light_bytes, "card lights")?;
-        let push = [
-            self.cards.index(),
-            cards.len() as u32,
-            cache.texture_index(CacheTarget::Albedo),
-            cache.texture_index(CacheTarget::Normal),
-            cache.texture_index(CacheTarget::Emission),
-            cache.texture_index(CacheTarget::Radiance),
+            .filter(|c| c.captured)
+            .map(|c| c.rect.width.max(c.rect.height))
+            .max();
+        let Some(side) = side else {
+            return Ok(None);
+        };
+        let tables = cache.upload_tables(device)?;
+        self.upload_inputs(device, inputs)?;
+        let groups = [side.div_ceil(TILE), side.div_ceil(TILE), tables.card_count];
+        let gathering = self.settings.rays > 0;
+        let indirect = gathering.then(|| cache.swap_indirect());
+        let index = |t| cache.texture_index(t);
+        let radiosity = indirect.map(|pair| {
+            let push: [u32; 14] = [
+                tables.cards,
+                tables.card_count,
+                index(CacheTarget::Normal),
+                index(CacheTarget::Radiance),
+                pair.write.1,
+                tables.instances,
+                tables.instance_count,
+                inputs.clip[0],
+                inputs.clip[1],
+                if inputs.sky.is_some() {
+                    self.sky.index()
+                } else {
+                    NONE
+                },
+                self.frame,
+                self.settings.rays,
+                self.settings.floor.to_bits(),
+                pair.read.1,
+            ];
+            dispatch(self.gather, &push, groups)
+        });
+        let push: [u32; 12] = [
+            tables.cards,
+            tables.card_count,
+            index(CacheTarget::Albedo),
+            index(CacheTarget::Normal),
+            index(CacheTarget::Emission),
+            index(CacheTarget::Radiance),
             self.lights.index(),
             inputs.lights.len() as u32,
             self.sun.index(),
             inputs.clip[0],
             inputs.clip[1],
-            0,
+            indirect.map_or(NONE, |pair| pair.read.1),
         ];
-        let groups = side.div_ceil(TILE);
-        Ok(Some(vec![
-            Command::SetPipeline(self.pipeline),
-            Command::PushConstants(push.iter().flat_map(|w| w.to_le_bytes()).collect()),
-            Command::Dispatch {
-                groups: [groups, groups, cards.len() as u32],
-            },
-        ]))
+        self.frame = self.frame.wrapping_add(1);
+        Ok(Some(CardWork {
+            radiosity,
+            light: dispatch(self.light, &push, groups),
+            first_radiance: cache.take_first_light(),
+            indirect,
+        }))
     }
+
+    /// The sun, the lights and the sky into their buffers.
+    fn upload_inputs(
+        &mut self,
+        device: &dyn Device,
+        inputs: &CardLightInputs,
+    ) -> Result<(), RenderError> {
+        let floats = |rows: &[[f32; 4]]| -> Vec<u8> {
+            let rows = if rows.is_empty() {
+                &[[0.0; 4]][..]
+            } else {
+                rows
+            };
+            rows.iter()
+                .flatten()
+                .flat_map(|f| f.to_le_bytes())
+                .collect()
+        };
+        let sun = inputs.sun.map_or([[0.0; 4]; 2], |s| {
+            [
+                s.direction.extend(1.0).to_array(),
+                s.illuminance.extend(0.0).to_array(),
+            ]
+        });
+        self.sun.write(device, &floats(&sun), "card sun")?;
+        self.lights
+            .write(device, &floats(&light_rows(&inputs.lights)), "card lights")?;
+        let sky: Vec<[f32; 4]> = inputs.sky.map_or_else(Vec::new, |sh| {
+            sh.iter().map(|c| c.extend(0.0).to_array()).collect()
+        });
+        self.sky.write(device, &floats(&sky), "card sky")?;
+        Ok(())
+    }
+}
+
+/// One dispatch of `pipeline` with `push`.
+fn dispatch(pipeline: Pipeline, push: &[u32], groups: [u32; 3]) -> Vec<Command> {
+    vec![
+        Command::SetPipeline(pipeline),
+        Command::PushConstants(push.iter().flat_map(|w| w.to_le_bytes()).collect()),
+        Command::Dispatch { groups },
+    ]
 }

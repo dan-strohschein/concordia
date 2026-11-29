@@ -27,6 +27,8 @@ pub(crate) const NORMAL: Format = Format::Rgba16Float;
 pub(crate) const EMISSION: Format = Format::Rgba16Float;
 /// The cards' lit radiance (M9 9.4a).
 pub(crate) const RADIANCE: Format = Format::Rgba16Float;
+/// Their indirect irradiance, accumulated over frames (M9 9.4b).
+pub(crate) const INDIRECT: Format = Format::Rgba16Float;
 
 /// One of the atlas's textures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,12 +37,19 @@ pub(crate) enum CacheTarget {
     Normal,
     Emission,
     Radiance,
+    Indirect,
 }
 
 impl CacheTarget {
     /// The targets capture writes.
     pub(crate) const CAPTURED: [Self; 3] = [Self::Albedo, Self::Normal, Self::Emission];
-    pub(crate) const ALL: [Self; 4] = [Self::Albedo, Self::Normal, Self::Emission, Self::Radiance];
+    pub(crate) const ALL: [Self; 5] = [
+        Self::Albedo,
+        Self::Normal,
+        Self::Emission,
+        Self::Radiance,
+        Self::Indirect,
+    ];
 
     pub(crate) fn format(self) -> Format {
         match self {
@@ -48,13 +57,14 @@ impl CacheTarget {
             Self::Normal => NORMAL,
             Self::Emission => EMISSION,
             Self::Radiance => RADIANCE,
+            Self::Indirect => INDIRECT,
         }
     }
 
-    /// How its texture is made: drawn into by capture, or written by the lighting pass.
+    /// How its texture is made: drawn into by capture, or written by the lighting passes.
     pub(crate) fn usage(self) -> TextureUsage {
         match self {
-            Self::Radiance => super::card_light::RADIANCE_USAGE,
+            Self::Radiance | Self::Indirect => super::card_light::RADIANCE_USAGE,
             _ => super::capture::ATLAS_USAGE,
         }
     }
@@ -96,6 +106,14 @@ pub(crate) struct CachedCard {
     pub captured: bool,
     /// Clip → world of its capture (identity until captured).
     pub inv_view_proj: Mat4,
+    /// World → clip of its capture.
+    pub view_proj: Mat4,
+    /// The instance's world matrix at capture.
+    pub world: Mat4,
+    /// The capture's depth range in metres.
+    pub depth_extent: f32,
+    /// Frames the lighting passes have lit it.
+    pub lit_frames: u32,
 }
 
 /// A card to capture this frame: the draw it belongs to, where it goes, and its view.
@@ -116,15 +134,20 @@ pub(crate) struct CardJob {
 pub(crate) struct SurfaceCache {
     settings: SurfaceCacheSettings,
     atlas: Atlas,
-    textures: [Texture; 4],
+    /// Albedo, normal, emission, radiance, and the two indirect textures (a pair: one is read
+    /// while the other is written; `latest` is the one written last).
+    textures: [Texture; 6],
     /// Their bindless indices.
-    indices: [u32; 4],
+    indices: [u32; 6],
+    latest: usize,
     /// Whether the captured textures hold anything yet (their first use discards them).
     written: bool,
-    /// Whether the radiance texture does.
+    /// Whether the radiance and indirect textures do.
     lit: bool,
-    /// This frame's lighting commands, set by the technique.
-    lighting: Option<Vec<Command>>,
+    gathered: [bool; 2],
+    /// This frame's lighting work, set by the technique.
+    lighting: Option<CardWork>,
+    tables: super::card_tables::CardTables,
     cards: BTreeMap<AssetRef, Vec<Card>>,
     entries: BTreeMap<(EntityId, usize), CachedCard>,
     captured_last: usize,
@@ -165,8 +188,10 @@ impl SurfaceCache {
             make(CacheTarget::Normal)?,
             make(CacheTarget::Emission)?,
             make(CacheTarget::Radiance)?,
+            make(CacheTarget::Indirect)?,
+            make(CacheTarget::Indirect)?,
         ];
-        let mut indices = [0; 4];
+        let mut indices = [0; 6];
         for (i, t) in textures.iter().enumerate() {
             indices[i] = device.texture_index(*t)?.0;
         }
@@ -177,7 +202,10 @@ impl SurfaceCache {
             indices,
             written: false,
             lit: false,
+            gathered: [false; 2],
+            latest: 0,
             lighting: None,
+            tables: Default::default(),
             cards: BTreeMap::new(),
             entries: BTreeMap::new(),
             captured_last: 0,
@@ -231,6 +259,10 @@ impl SurfaceCache {
                     rect,
                     captured: false,
                     inv_view_proj: Mat4::IDENTITY,
+                    view_proj: Mat4::IDENTITY,
+                    world: *world_m,
+                    depth_extent: 0.0,
+                    lit_frames: 0,
                 };
                 self.entries.insert(*key, entry);
             }
@@ -256,8 +288,17 @@ impl SurfaceCache {
                 let (key, item, world_m) = pending[i as usize];
                 let entry = self.entries.get_mut(&key).expect("planned above");
                 entry.captured = true;
-                let (view_proj, view, eye) = card_view(&entry.card, &world_m);
+                let CardView {
+                    view_proj,
+                    view,
+                    eye,
+                    depth_extent,
+                } = card_view(&entry.card, &world_m);
                 entry.inv_view_proj = view_proj.inverse();
+                entry.view_proj = view_proj;
+                entry.world = world_m;
+                entry.depth_extent = depth_extent;
+                entry.lit_frames = 0;
                 CardJob {
                     item,
                     rect: entry.rect,
@@ -308,7 +349,7 @@ impl SurfaceCache {
 
     /// The atlas texture of `target`.
     pub(crate) fn texture(&self, target: CacheTarget) -> Texture {
-        self.textures[target as usize]
+        self.textures[self.slot(target)]
     }
 
     /// The atlas side in texels.
@@ -326,19 +367,63 @@ impl SurfaceCache {
         !std::mem::replace(&mut self.lit, true)
     }
 
+    /// Where `target`'s texture is (the indirect pair's latest for `Indirect`).
+    fn slot(&self, target: CacheTarget) -> usize {
+        match target {
+            CacheTarget::Indirect => 4 + self.latest,
+            t => t as usize,
+        }
+    }
+
+    /// This frame's indirect pair: the texture to read (the latest) and the one to write, each
+    /// with its bindless index and whether this is its first use; the written one becomes the
+    /// latest.
+    pub(crate) fn swap_indirect(&mut self) -> IndirectPair {
+        let (read, write) = (4 + self.latest, 5 - self.latest);
+        let pair = IndirectPair {
+            read: (
+                self.textures[read],
+                self.indices[read],
+                !self.gathered[read - 4],
+            ),
+            write: (
+                self.textures[write],
+                self.indices[write],
+                !self.gathered[write - 4],
+            ),
+        };
+        self.gathered[write - 4] = true;
+        self.latest = write - 4;
+        pair
+    }
+
     /// `target`'s bindless index.
     pub(crate) fn texture_index(&self, target: CacheTarget) -> u32 {
-        self.indices[target as usize]
+        self.indices[self.slot(target)]
     }
 
-    /// Hands the frame the commands lighting the cards (the technique's, from `prepare`).
-    pub(crate) fn set_lighting(&mut self, commands: Option<Vec<Command>>) {
-        self.lighting = commands;
+    /// Hands the frame the work lighting the cards (the technique's, from `prepare`).
+    pub(crate) fn set_lighting(&mut self, work: Option<CardWork>) {
+        self.lighting = work;
     }
 
-    /// This frame's lighting commands, taken.
-    pub(crate) fn take_lighting(&mut self) -> Option<Vec<Command>> {
+    /// This frame's lighting work, taken.
+    pub(crate) fn take_lighting(&mut self) -> Option<CardWork> {
         self.lighting.take()
+    }
+
+    /// Uploads the captured cards and their instances for this frame's lighting and lookups,
+    /// then counts the frame as lit for each (a card's frames lit weight its accumulation).
+    pub(crate) fn upload_tables(
+        &mut self,
+        device: &dyn Device,
+    ) -> Result<super::card_tables::TableRefs, RenderError> {
+        let captured: Vec<CachedCard> = self.cards().into_iter().filter(|c| c.captured).collect();
+        let refs = self.tables.upload(device, &captured)?;
+        for entry in self.entries.values_mut().filter(|e| e.captured) {
+            entry.lit_frames = entry.lit_frames.saturating_add(1);
+        }
+        Ok(refs)
     }
 
     /// `target`'s texels in `rect`, row by row, as floats (tests and tools).
@@ -406,7 +491,7 @@ fn axis_scales(world: &Mat4) -> Vec3 {
 /// box seen from outside its face, looking against its facing, u along its first tangent axis
 /// and v along its second; depth spans the box (and a margin either side). World to clip, world
 /// to view, and the eye in the world.
-pub(crate) fn card_view(card: &Card, world: &Mat4) -> (Mat4, Mat4, Vec3) {
+pub(crate) fn card_view(card: &Card, world: &Mat4) -> CardView {
     let n = card.normal();
     let [t0, t1] = card.facing.tangents();
     let size = (card.max - card.min).max(Vec3::splat(1e-4));
@@ -421,5 +506,37 @@ pub(crate) fn card_view(card: &Card, world: &Mat4) -> (Mat4, Mat4, Vec3) {
     let proj = directx::orthographic(-w, w, -h, h, far, 0.0);
     let to_local = world.inverse();
     let view = view * to_local;
-    (proj * view, view, world.transform_point3(eye))
+    CardView {
+        view_proj: proj * view,
+        view,
+        eye: world.transform_point3(eye),
+        depth_extent: far * axis_scales(world)[card.facing.axis],
+    }
+}
+
+/// A card's capture view: world → clip and → view, the eye, and its depth range in metres.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct CardView {
+    pub view_proj: Mat4,
+    pub view: Mat4,
+    pub eye: Vec3,
+    pub depth_extent: f32,
+}
+
+/// The indirect textures a frame reads and writes: texture, bindless index, first use.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct IndirectPair {
+    pub read: (Texture, u32, bool),
+    pub write: (Texture, u32, bool),
+}
+
+/// One frame's lighting of the cards: direct light first (adding last frame's indirect
+/// irradiance, writing radiance), then radiosity (reading that radiance at its hits, writing
+/// indirect irradiance for the next frame); and whether each pass writes its texture first.
+pub(crate) struct CardWork {
+    pub radiosity: Option<Vec<Command>>,
+    pub light: Vec<Command>,
+    pub first_radiance: bool,
+    /// The indirect pair (with radiosity).
+    pub indirect: Option<IndirectPair>,
 }
