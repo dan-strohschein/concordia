@@ -15,7 +15,7 @@ Fracture cuts a closed mesh into pieces along a seeded pattern of convex cells. 
 
 ## Consequences
 - Pieces are closed and manifold by construction, the source volume is kept within 1e-4, and the same seed gives the same bytes (`concordia-fracture`'s tests).
-- A Voronoi cell is clipped by the bisector against every other site: O(n²) planes for n cells, which is fine for authoring at today's counts (at most 1,024 cells). Pruning far sites is a later speed-up.
+- A Voronoi cell is clipped by the bisector against every other site: O(n²) planes for n cells, which is fine for authoring at today's counts (at most 1,024 cells). Pruning far sites is a later speed-up. The linear patterns (`Slices`, `Bricks`) need no such clipping and allow 4,096 cells (M8 8.11b, `MAX_LINEAR_CELLS`): the quarry's 2,025-brick wall cuts in about 0.25 s.
 - Cross-platform byte equality rests on the build flags; Linux CI runs the same tests. If it ever drifts, the fallback is our own exact-predicate cutter (below).
 - Upgrading Manifold means replacing `third_party/manifold`, updating `VENDOR.md` and running the fracture tests on macOS and Linux.
 

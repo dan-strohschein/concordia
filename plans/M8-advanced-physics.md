@@ -651,6 +651,14 @@ The plan predates M2. Checked against `main` after M4; the phases below stand, w
   - The panels' pinned bytes are checked on macOS only; the skin's matrices come from the import (glam), so Linux is checked at the next regression run.
   - The destruction bench still builds its 2,000-brick wall by hand; the cutter can now make it.
 
+**8.11e, the destruction bench** (`m8/8.11e-bench`, recorded): measured on the reference M3 Pro, with the machine quiet (nothing else building or simulating; the author's long-running background jobs stopped first).
+- **Results** (`crates/concordia-destruction/benches/BASELINE.md`):
+  - `wall_breaks` (the 2,000-brick wall splitting into 2,000 bodies over 3 ticks): 127.7 ms, about 42.6 ms a tick;
+  - `debris_falls` (the next 120 ticks): 3.738 s, about 31.2 ms a tick.
+- **About 4–5× over the 120 Hz budget (8.3 ms a tick)** in this every-piece-live worst case; the real-play debris budget (512) caps the falling part.
+- **Recorded, not gated (Q8).** Profiling where the time goes is a follow-up, before 8.11c sets the gate's debris-settling budget.
+- Cloth's per-character GPU time is still to be measured.
+
 ### Effort, revised
 About **18 weeks (15–23)**, down from 20: rendering, instancing, compute and replay groundwork already exist, but 8.0 is new (about 1.5 weeks). The cutter (8.1), the solver (8.8) and weight painting (8.10, needs visual design) remain the large items.
 
@@ -1144,6 +1152,32 @@ Bring Chaos-class physics to Concordia **on top of Jolt**, not instead of it:
   - **Found, not changed:** Lamplight's WASM module embeds the build machine's absolute paths
     (panic locations under `~/.cargo/registry`), so its hash differs on every machine, not only
     across platforms. In `later-backlog.md`: build guests with `--remap-path-prefix`.
+
+**Refined 2026-11-28** (decided under the author's M8 grant), against what 8.0–8.10 built:
+- **8.11a, guides:** `docs/guides/destruction.md` and `docs/guides/garments.md`, naming only what exists. The 8.10c editor tools are added once 8.10c lands.
+- **8.11b, the quarry's content** (`examples/m8-quarry`):
+  - **Generated from fixed seeds** like the canyon: committed recipes and sidecars, meshes restored by `gen.restore`, and a `just quarry-build` recipe. CC0.
+  - **Ground:** a static slab.
+  - **The gate wall:** about 2,000 bricks (`Bricks`), three k-means cluster levels, its bottom course anchored.
+  - **A projectile launcher:** a sphere fired by an input action through a small graph; the gate fires it by injected input.
+  - **The fixture mannequin** (`tests/fixtures/character`) walking its `Walk` clip, wearing a cape and a skirt.
+  - **Two gaps to close, test-first:**
+    1. **The cutter stops at 1,024 cells** (`MAX_CELLS`), a limit set by Voronoi's O(n²) clipping. `Bricks` and `Slices` are linear, so they get their own cap of 4,096; Voronoi keeps 1,024.
+    2. **Garment meshes can't be made through the Engine API** (8.10a's cape was built in test code). A `concordia-gen` mesh request for a skinned cloth panel (cape or skirt: size, segments, and the joints it hangs from by name) makes them generated assets bound to the wearer's skin.
+- **8.11c, the gate's items 1–4** (`tests/gates/m8_destruction.rs`, `m8_garments.rs`), each through the Engine API on the quarry:
+  - thread-count and rerun hashes; anchored pieces still; momentum at the first split; debris settling within budget;
+  - the strain field's region; cache playback;
+  - max distance, proxy penetration and GPU/CPU agreement over 300 frames;
+  - two goldens (the wall's aftermath, the walking caped character).
+- **8.11d, the agent demo (item 5):** scripted through the Engine API in CI, as M3's Studio loop is (Q7), plus `just gate-live M8`: a real `claude -p` on the author's subscription, asserting outcomes and never transcripts. The live run is recorded in As built.
+- **8.11e, perf baselines (Q8):**
+  - the destruction bench (the 2,000-brick wall at 120 Hz) and cloth's GPU time per character (target ≤ 1.5 ms);
+  - measured on the reference M3 Pro with the machine quiet, nothing else building;
+  - **recorded, not gated** while M7's budget recalibration is pending.
+- **8.11f, the milestone's end:**
+  - `just check full`, the mutation sweep over M8's crates, and the on-demand `vulkan` workflow;
+  - the fracture blake3 checked cross-platform at the next manual `regression` run;
+  - the author's full decision summary.
 
 ## Milestone gate (the executable acceptance test: exact command and what it asserts)
 `just gate M8` runs `tests/gates/m8_*.rs`, which asserts:
