@@ -3,7 +3,9 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use concordia_api::{ApiError, ApiErrorKind, Engine, EngineModule, MethodInfo, PlaySetup};
+use concordia_api::{
+    ApiError, ApiErrorKind, DebugGeometry, Engine, EngineModule, MethodInfo, PlaySetup, WorldSel,
+};
 use concordia_reflect::{RegistryError, TypeRegistry};
 use concordia_terra::{Phase, Schedule, World, register_component};
 
@@ -13,6 +15,18 @@ use concordia_fracture::Slot;
 use crate::{
     Breakable, DestructionSettings, Fragment, Loaded, MemorySource, PieceLooks, destruction_system,
 };
+
+/// Destruction's engine-lifetime state: a pending cache rebuild and the edit world's preview.
+#[derive(Debug, Default)]
+pub(crate) struct EngineState {
+    rebuild: crate::caching::PendingRebuild,
+    pub(crate) preview: crate::preview::Preview,
+}
+
+/// The pending cache rebuild, when the module is on.
+pub(crate) fn rebuild(engine: &mut Engine) -> Option<&mut crate::caching::PendingRebuild> {
+    engine.state_mut::<EngineState>().map(|s| &mut s.rebuild)
+}
 
 /// Breaks the play world's breakables; the edit world is never touched (ADR-0032).
 #[derive(Debug, Clone, Copy, Default)]
@@ -33,7 +47,7 @@ impl EngineModule for DestructionModule {
     }
 
     fn engine_state(&self) -> Option<Box<dyn std::any::Any + Send>> {
-        Some(Box::new(crate::caching::PendingRebuild::default()))
+        Some(Box::new(EngineState::default()))
     }
 
     fn register_types(&self, registry: &mut TypeRegistry) -> Result<(), RegistryError> {
@@ -53,6 +67,7 @@ impl EngineModule for DestructionModule {
             MethodInfo::of::<crate::DestructionPlay>(),
             MethodInfo::of::<crate::DestructionRebuild>(),
             MethodInfo::of::<crate::DestructionExport>(),
+            MethodInfo::of::<crate::DestructionPreview>(),
         ]
     }
 
@@ -74,7 +89,7 @@ impl EngineModule for DestructionModule {
                 }
             }
         }
-        if let Some(pending) = engine.state_mut::<crate::caching::PendingRebuild>() {
+        if let Some(pending) = rebuild(engine) {
             crate::caching::arm(pending, world);
         }
         let source: Arc<dyn crate::BreakableSource> = Arc::new(source);
@@ -88,12 +103,23 @@ impl EngineModule for DestructionModule {
             state: Some(Box::new(crate::methods::PlayLibrary(source))),
         })
     }
+
+    fn debug_layers(&self) -> Vec<&'static str> {
+        crate::debug::LAYERS.to_vec()
+    }
+
+    fn debug_geometry(
+        &self,
+        engine: &Engine,
+        world: WorldSel,
+        layer: &str,
+    ) -> Option<DebugGeometry> {
+        crate::debug::geometry(engine, world, layer)
+    }
 }
 
 fn load(engine: &mut Engine, path: &str) -> Result<Loaded, ApiError> {
-    let (recipe, stored) = concordia_fracture::load(engine, path)?;
-    let structure = concordia_fracture::structure(&stored.fracture, &recipe.structure)
-        .map_err(|e| ApiError::new(ApiErrorKind::InvalidParams, format!("{path}: {e}")))?;
+    let (recipe, stored, structure) = structured(engine, path)?;
     let looks = bake(engine, &recipe, &stored).unwrap_or_else(|e| {
         tracing::warn!(target: "concordia::destruction", path, error = %e, "breakable not drawn");
         None
@@ -103,6 +129,24 @@ fn load(engine: &mut Engine, path: &str) -> Result<Loaded, ApiError> {
         structure,
         looks,
     })
+}
+
+/// The recipe at `path`, its pieces (through the DDC) and their structure.
+pub(crate) fn structured(
+    engine: &mut Engine,
+    path: &str,
+) -> Result<
+    (
+        concordia_fracture::Breakable,
+        concordia_fracture::Stored,
+        concordia_fracture::Structure,
+    ),
+    ApiError,
+> {
+    let (recipe, stored) = concordia_fracture::load(engine, path)?;
+    let structure = concordia_fracture::structure(&stored.fracture, &recipe.structure)
+        .map_err(|e| ApiError::new(ApiErrorKind::InvalidParams, format!("{path}: {e}")))?;
+    Ok((recipe, stored, structure))
 }
 
 /// Bakes the pieces into one surface and one interior mesh and hands them to the asset database,

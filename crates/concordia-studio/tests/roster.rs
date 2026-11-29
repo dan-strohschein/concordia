@@ -1168,12 +1168,15 @@ fn tech_artist_knows_the_mobility_hint() {
 }
 
 /// The tech artist's M8 tools (8.10b): fracture recipes, destruction caches, garments, body
-/// proxies, and `component_set` to put a `Breakable` or `WornGarment` on an entity.
-const TECH_ARTIST_M8_TOOLS: [&str; 13] = [
+/// proxies, and `component_set` to put a `Breakable` or `WornGarment` on an entity; 8.10c: where
+/// a garment's vertices are and painting its maps around them.
+const TECH_ARTIST_M8_TOOLS: [&str; 15] = [
     "cloth_create",
     "cloth_inspect",
+    "cloth_paint",
     "cloth_proxies",
     "cloth_set_map",
+    "cloth_vertices",
     "component_set",
     "destruction_apply_strain",
     "destruction_crumble",

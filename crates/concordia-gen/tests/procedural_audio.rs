@@ -13,9 +13,7 @@ fn generate(provider: &str, request: Value, seed: u64) -> (Vec<i16>, Value) {
         .generate(
             &request,
             seed,
-            &concordia_gen::GenContext {
-                project: std::path::Path::new("."),
-            },
+            &concordia_gen::GenContext::new(std::path::Path::new(".")),
         )
         .unwrap_or_else(|e| panic!("{request}: {e}"));
     let reader = hound::WavReader::new(std::io::Cursor::new(out.bytes)).unwrap();
@@ -105,9 +103,7 @@ fn score_render_has_expected_length_and_loop_points() {
         .generate(
             &json!({"bpm": 120.0, "beats_per_bar": 4, "bars": 2, "tracks": []}),
             0,
-            &concordia_gen::GenContext {
-                project: std::path::Path::new("."),
-            },
+            &concordia_gen::GenContext::new(std::path::Path::new(".")),
         )
         .unwrap();
     assert_eq!(
@@ -148,9 +144,7 @@ fn bad_sound_requests_are_refused() {
             .generate(
                 &request,
                 0,
-                &concordia_gen::GenContext {
-                    project: std::path::Path::new("."),
-                },
+                &concordia_gen::GenContext::new(std::path::Path::new(".")),
             )
             .unwrap_err()
             .to_string();

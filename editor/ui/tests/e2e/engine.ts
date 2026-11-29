@@ -1,7 +1,7 @@
 // Test fixture: a headless engine on a temporary copy of the example project, plus an "agent"
 // API connection for setting up scenes and checking results from outside the editor.
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -30,10 +30,12 @@ async function waitForFile(path: string, ms: number): Promise<void> {
   }
 }
 
-export const test = base.extend<{ engine: Engine; studio: boolean }>({
+export const test = base.extend<{ engine: Engine; studio: boolean; sections: string }>({
   /** Add Agent Studio to the project (`concordia studio init`) before the engine starts. */
   studio: [false, { option: true }],
-  engine: async ({ studio }, use) => {
+  /** `concordia.toml` sections added to the example's (e.g. "[cloth]\n"). */
+  sections: ["", { option: true }],
+  engine: async ({ studio, sections }, use) => {
     const dir = mkdtempSync(join(tmpdir(), "concordia-e2e-"));
     // Skip local engine state (a stale connection file would be read before ours is written).
     cpSync(join(repo, "examples/m1-physics-stack"), dir, {
@@ -43,6 +45,7 @@ export const test = base.extend<{ engine: Engine; studio: boolean }>({
     // The editor tests use the light pre-gate scene: the gate scene (16 lights, shadows, a sky) is
     // tuned for render checks and costs CI's virtual GPU seconds per frame, which delays every call.
     cpSync(join(import.meta.dirname, "../fixtures/scenes/stack.scene.ron"), join(dir, "scenes/stack.scene.ron"));
+    if (sections !== "") appendFileSync(join(dir, "concordia.toml"), `\n${sections}`);
     const binary = join(repo, "target/debug/concordia");
     if (studio) execFileSync(binary, ["studio", "init", "--project", dir], { stdio: "ignore" });
     const child: ChildProcess = spawn(binary, ["headless", "--ws", "--port", "0", "--project", dir], {
@@ -76,3 +79,6 @@ export const test = base.extend<{ engine: Engine; studio: boolean }>({
 });
 
 export const expect = test.expect;
+
+/** The repository's root (for fixtures outside the example). */
+export const REPO = repo;

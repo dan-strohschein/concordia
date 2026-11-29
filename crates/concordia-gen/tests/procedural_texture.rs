@@ -12,9 +12,7 @@ fn generate(request: Value, seed: u64) -> (Vec<[u8; 4]>, u32, Vec<u8>) {
         .generate(
             &request,
             seed,
-            &concordia_gen::GenContext {
-                project: std::path::Path::new("."),
-            },
+            &concordia_gen::GenContext::new(std::path::Path::new(".")),
         )
         .unwrap_or_else(|e| panic!("{e}"));
     let decoder = png::Decoder::new(std::io::Cursor::new(out.bytes.clone()));
@@ -130,9 +128,7 @@ fn bad_texture_requests_are_refused() {
             .generate(
                 &request,
                 0,
-                &concordia_gen::GenContext {
-                    project: std::path::Path::new("."),
-                },
+                &concordia_gen::GenContext::new(std::path::Path::new(".")),
             )
             .unwrap_err()
             .to_string();

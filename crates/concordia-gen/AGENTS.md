@@ -4,16 +4,17 @@
 Generated content without APIs: the `ContentProvider` interface and registry, the `[gen]` engine module (`gen.list`, `gen.run`: write, import, record provenance in the sidecar), and the procedural providers. Meshes as GLB (3.7a); sound effects, scored music and tileable textures (3.7b); the Blender bridge and opt-in out-of-process plugins (3.7c, ADR-0085).
 
 ## Public entry points
-- `ContentProvider` (`id`, `kind`, `version`, `extensions`, `request_schema`, `procedural`, `generate(request, seed, &GenContext) -> Generated`), `GenContext { project }`, `GenKind`, `inputs_hash` (provider, version, request, seed and input files)
+- `ContentProvider` (`id`, `kind`, `version`, `extensions`, `request_schema`, `procedural`, `skins(request)` (the wearers' skins a request binds to; none by default), `generate(request, seed, &GenContext) -> Generated`), `GenContext { project, skins }` (`GenContext::new(project)`: no skins), `GenKind`, `inputs_hash` (provider, version, request, seed and input files)
 - `ProviderRegistry::procedural()` (the `mesh` provider), `with(provider)`
 - `GenModule::new(&GenConfig)` (`[gen]`): `GenList` / `GenRun` (`GenRunParams { provider, request, seed, path, actor }`) / `GenRestore` (`GenRestoreParams { actor }` → `restored`, `unchanged`, `skipped`)
-- `restore::{restore, regenerate, output_hash, RestoreReport}`: remake generated files from their sidecars' recipes, checked against `Provenance::output` (M4 4.4c)
+- `restore::{restore, restore_with, skins_needed, regenerate, output_hash, RestoreReport}`: remake generated files from their sidecars' recipes, checked against `Provenance::output` (M4 4.4c); `restore_with` takes the skins `skins_needed` lists (M8 8.11b)
+- `skin::{WearerSkin { joints: Vec<SkinJoint { name, bind }>, mesh, source }, Skins, wearer_skin}` (M8 8.11b): a wearer's skin as a panel needs it (joint names in skin order, each joint's bind matrix in model space, the bind mesh's model matrix, the model file's path and BLAKE3), resolved from the `AssetDb` through `concordia_anim::load_skeleton`; `Skins::resolve(project, db, registry, refs)`
 - `canyon::{Canyon, CanyonAsset, Placement, CameraKey, Family, LENGTH, WIDTH, TILES}`: `Canyon::M4`'s `height`, `centre`, `floor_half_width`, `wall_height`, `assets`, `layout`, `ground_path`, `overhead_path` (M4 4.4c)
 - `GenConfig { blender: Option<BlenderConfig { path }>, plugin: Vec<PluginConfig { id, kind, extensions, command, timeout_s }> }`
 - `blender::{BlenderProvider, BlenderRequest { script, timeout_s }, locate, parse_version, check_version, MINIMUM}`: runs `tools/blender-bridge/bridge.py` (embedded) in Blender ≥ 4.2
 - `PluginProvider`: a `[[gen.plugin]]` program; JSON `{request, seed, out}` on stdin, `{"info": …}` on stdout
-- `mesh::{MeshRequest, SdfShape, build, MeshProvider}`: box and sphere (shared with `concordia_assets::shapes`), capsule, cylinder, torus, extrude, lathe, heightfield, SDF surface nets, `Rock {size, detail, roughness, strata, lumps}` and `CanyonTile {tile, of, cells}` (M4 4.4c; their sidecars get `meshlets: true`)
-- `glb::write_glb(&MeshData)`
+- `mesh::{MeshRequest, SdfShape, build, MeshProvider}`: box and sphere (shared with `concordia_assets::shapes`), capsule, cylinder, torus, extrude, lathe, heightfield, SDF surface nets, `Rock {size, detail, roughness, strata, lumps}` and `CanyonTile {tile, of, cells}` (M4 4.4c; their sidecars get `meshlets: true`); `ClothPanel(ClothPanel { skin, joints, form: PanelForm { Cape { width, length, flare }, Skirt { top, hem, length } }, segments, offset })` (M8 8.11b), `cloth_panel(&ClothPanel, &WearerSkin)`, `build_with(request, seed, &Skins)`
+- `glb::write_glb(&MeshData)` (JOINTS_0 and WEIGHTS_0 when the mesh has a skin)
 - `sfx::{SfxRequest, SfxPreset, SfxProvider}` (presets `pickup`, `hit`, `jump`, `explosion`, `ui_click`; `duration_ms`, `pitch_sweep`, `base_hz`), mono 16-bit 48 kHz WAV at −1 dBFS
 - `music::{Score, Track, Note, Instrument, MusicProvider}` (one mixed WAV; `loop_from_bar`; loop points into the sidecar's sound settings)
 - `texture::{TextureRequest, Pattern, NoiseKind, TextureProvider}` (tileable value and Worley noise with octaves, checker, stripes; RGBA8 PNG)
@@ -25,6 +26,7 @@ Generated content without APIs: the `ContentProvider` interface and registry, th
 - Surface nets output is closed and consistently wound for any field: ambiguous faces (corners alternating in and out) are resolved by moving the corner nearest zero across it, and quads are wound by the sign along their grid edge, not by vertex normals. A rock's noise is evaluated only within a band of the lumps' surface (plus three cells), where it can change the sign; outside, the mesh is identical (`narrow_band_mesh_equals_full_grid_mesh`).
 - Canyon strips compute vertex positions from global grid indices, so neighbouring strips share their edge bit for bit.
 - `gen.run` needs an actor, checks the path's extension and the request before writing anything, writes atomically, then imports through `asset.import` (the same log and events) and records provenance. Studio holds its `path` to the role's write paths (`concordia-mcp`).
+- **Garment panels** (M8 8.11b) are bound to their wearer by joint name: `gen.run` and `gen.restore` resolve the request's skin (`ContentProvider::skins`) from the asset database first, the panel looks its joints up by name (an unknown one is an error listing the skin's), and every vertex carries those joints' skin indices, weighted by inverse squared distance to their bind places, summing to 1. The panel is laid out in the wearer's model space (+Y up, facing +Z) from the joints' mean plus `offset`, then mapped into the bind mesh's space in `f64`. No randomness: the seed is unused. The model file is one of the recipe's inputs, so a changed wearer changes its inputs hash and `gen.restore` refuses it rather than make another panel. Their bytes are pinned on macOS (`panels_are_deterministic`); circles use a Taylor series, not platform `sin`/`cos`, but the skin's matrices come from the import (glam), so the cross-platform check waits for the next Linux regression run, as fracture's does.
 - Closed shapes are watertight with outward winding (`Builder::triangle` turns each triangle to agree with its vertices' normals); no degenerate triangles on the axis.
 - Sounds peak at −1 dBFS; noise comes from a seeded xorshift, so seeds make variations. Notes past a score's end wrap to its top, so loops are seamless. Noise lattices wrap at the texture's edge, so textures tile.
 - Requests are validated (positive sizes, at least 3 segments, simple polygons, SDF grids at most 256 points per axis); errors name the field.
@@ -60,6 +62,8 @@ Generated content without APIs: the `ContentProvider` interface and registry, th
 - Blender manual: command-line arguments, `bpy` and the glTF 2.0 exporter options; the GNU GPL FAQ on separate programs (ADR-0085).
 
 ## Status
+M8 phase 8.11b: garment panels (`ClothPanel`), wearers' skins in the context, skinned GLB.
+
 M3 phase 3.7a (provider interface, `[gen]`, meshes), 3.7b (sfx, music, textures) and 3.7c (Blender bridge, plugins). M4 phase 4.4c: 3D noise and fBm, the shared surface-nets mesher, rocks, canyon strips, the canyon spec, `Provenance::output` and `gen.restore` (ADR-0085 amendment).
 
 ## Engineering rules

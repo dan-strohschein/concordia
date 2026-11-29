@@ -28,7 +28,8 @@ Each `cloth_create`, `cloth_set_map` and `cloth_proxies` is one undoable edit.
 - **`mass`** (more than 0, default 0.01 per vertex): heavier vertices swing less from light ones.
 - `stiffness`, `damping`, `backstop_distance` and `backstop_radius` are stored and checked, but the solver doesn't read them yet: tune stiffness and damping in `solver` instead (below).
 - A wrong length, an unknown map or a value out of range is refused and changes nothing.
-- The engine doesn't report where each simulation vertex is, so a `PerVertex` map can't yet be aimed at a region (the shoulders, the hem) from the tools; the editor's paint brush comes later. Use `Uniform` values, or a `PerVertex` map someone computed for this mesh.
+- To aim a map at a region (the shoulders, the hem), find where the simulation vertices are on the wearer: `mcp__concordia__cloth_vertices {"entity": "0190a2b4-0000-7000-8000-00000000000c", "map": "max_distance"}` returns each vertex's world position (`positions`, skinned in the edit world, simulated in play with `"world": "play"`), the triangles and the map's values.
+- Then paint around world points, as the editor's brush does: `mcp__concordia__cloth_paint {"entity": "0190a2b4-0000-7000-8000-00000000000c", "map": "max_distance", "at": [[0.0, 1.45, -0.12]], "mode": "Paint", "value": 0.0, "radius": 0.12, "falloff": "Smooth", "mirror": true}`. `Paint` moves values towards `value` (fully at the centre, fading to the radius), `Erase` back to a new garment's value, `Smooth` towards each vertex's neighbours; `mirror` also paints across the wearer's sides. It writes the map `PerVertex`: one undoable edit (group a stroke with `txn_begin`/`txn_commit`).
 - `cloth_set_map {"path": "garments/cape.garment.ron", "map": "mass", "value": {"Uniform": 0.02}}` doesn't rebuild the simulation mesh: maps aren't part of its cache key.
 
 ## The solver

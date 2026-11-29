@@ -15,6 +15,7 @@ workspace = true
 concordia-anim.workspace = true
 concordia-api.workspace = true
 concordia-assets.workspace = true
+concordia-bvh.workspace = true
 concordia-command.workspace = true
 concordia-core.workspace = true
 concordia-physics.workspace = true

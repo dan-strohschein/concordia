@@ -1,5 +1,5 @@
 //! A minimal glTF 2.0 binary (GLB) writer: one mesh, one node, positions, normals, uvs (and
-//! tangents when the mesh has them), 32-bit indices. Keys are sorted, so the bytes depend only
+//! tangents, joints and weights when the mesh has them), 32-bit indices. Keys are sorted, so the bytes depend only
 //! on the mesh.
 
 use concordia_assets::MeshData;
@@ -9,6 +9,7 @@ use crate::error::GenError;
 
 const FLOAT: u32 = 5126;
 const UNSIGNED_INT: u32 = 5125;
+const UNSIGNED_SHORT: u32 = 5123;
 const ARRAY_BUFFER: u32 = 34962;
 const ELEMENT_ARRAY_BUFFER: u32 = 34963;
 
@@ -55,6 +56,18 @@ impl Bin {
         }
         self.push(&data, ARRAY_BUFFER, accessor)
     }
+
+    /// Four joint indices per vertex (JOINTS_0).
+    fn joints(&mut self, values: &[[u16; 4]]) -> usize {
+        let data: Vec<u8> = values
+            .iter()
+            .flatten()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        let accessor =
+            json!({"componentType": UNSIGNED_SHORT, "count": values.len(), "type": "VEC4"});
+        self.push(&data, ARRAY_BUFFER, accessor)
+    }
 }
 
 /// `mesh` as a GLB file.
@@ -79,6 +92,10 @@ pub fn write_glb(mesh: &MeshData) -> Result<Vec<u8>, GenError> {
     });
     if mesh.tangents.len() == n {
         attributes["TANGENT"] = json!(bin.floats(&mesh.tangents, "VEC4", false));
+    }
+    if mesh.joints.len() == n && mesh.weights.len() == n {
+        attributes["JOINTS_0"] = json!(bin.joints(&mesh.joints));
+        attributes["WEIGHTS_0"] = json!(bin.floats(&mesh.weights, "VEC4", false));
     }
     let index_bytes: Vec<u8> = mesh.indices.iter().flat_map(|i| i.to_le_bytes()).collect();
     let indices = bin.push(

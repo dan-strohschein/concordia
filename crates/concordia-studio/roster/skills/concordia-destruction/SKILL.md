@@ -21,7 +21,7 @@ In play, the breakable is one compound body until enough of its bonds break; the
    - small pieces near an impact and large ones far from it (a shot, a blast): `{"Radial": {"impact": [0.0, 1.0, 0.2], "cells": 24, "falloff": 2.0}}` (`impact` in the mesh's space; `falloff` 1 is even, higher crowds the impact);
    - planks or floors in layers: `{"Slices": {"normal": [0.0, 1.0, 0.0], "count": 4}}`;
    - masonry: `{"Bricks": {"size": [0.5, 0.25, 0.4]}}` (a running bond: every other row is offset by half a brick).
-   A pattern makes at most 1,024 cells.
+   The three Voronoi patterns make at most 1,024 cells; `Slices` and `Bricks` up to 4,096.
 4. Say how it holds together with `structure`: `mcp__concordia__fracture_generate {"mesh": "asset:0190a2b4-0000-7000-8000-0000000000f1#mesh/Mesh/0", "pattern": {"Bricks": {"size": [0.5, 0.25, 0.4]}}, "path": "breakables/wall.breakable.ron", "interior_material": "asset:0190a2b4-0000-7000-8000-0000000000e2", "metres_per_tile": 0.5, "structure": {"density": 2000.0, "strength": 100000.0, "levels": [], "edges": [{"a": 0, "b": 1, "strength": 1000.0}]}}`.
    - A **bond** joins two pieces that touch face to face. Its strength is the contact area (m²) times `strength`; an entry in `edges` replaces one bond's strength (a weak joint, a reinforced one).
    - `density` (kg/m³) gives each piece its mass (stone is about 2400).

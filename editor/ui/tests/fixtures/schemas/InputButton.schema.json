@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "action": "",
+    "just_pressed": false,
+    "just_released": false,
+    "pressed": false
+  },
+  "description": "One watched button action's state this tick as plain fields (M8 8.11b), written by\n`input.actions`, so graphs (which read numbers and bools) can read input.",
+  "properties": {
+    "action": {
+      "description": "The action's name (an unknown name reads released).",
+      "type": "string"
+    },
+    "just_pressed": {
+      "description": "Went down this tick.",
+      "type": "boolean"
+    },
+    "just_released": {
+      "description": "Went up this tick.",
+      "type": "boolean"
+    },
+    "pressed": {
+      "description": "Held this tick.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "action"
+  ],
+  "title": "InputButton",
+  "type": "object",
+  "x-concordia-category": "Input",
+  "x-concordia-type": "InputButton"
+}

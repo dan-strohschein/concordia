@@ -19,12 +19,18 @@ struct Harness {
 
 impl Harness {
     fn new() -> Self {
+        Self::with(Vec::new())
+    }
+
+    /// The harness with `extra` modules after assets and render.
+    fn with(extra: Vec<Arc<dyn EngineModule>>) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let mut config = EngineConfig::new(dir.path());
-        let modules: Vec<Arc<dyn EngineModule>> = vec![
+        let mut modules: Vec<Arc<dyn EngineModule>> = vec![
             Arc::new(AssetsModule::new(dir.path())),
             Arc::new(RenderModule::new(Arc::new(common::open_device))),
         ];
+        modules.extend(extra);
         config.modules = modules;
         let mut engine = Engine::new(config).unwrap();
         let session = engine.open_session();
@@ -890,4 +896,74 @@ fn a_detached_viewport_surface_is_released_and_no_longer_drawn() {
         .unwrap_err();
     assert!(err.message.contains("no native viewport"), "{err:?}");
     concordia_render::detach_surface(&mut h.engine).expect("detaching twice is harmless");
+}
+
+/// A layer of two overlapping triangles facing the front view: a red one at z = 1 listed first,
+/// then a blue one at z = -1 behind it.
+#[derive(Debug)]
+struct Overlapping;
+
+impl EngineModule for Overlapping {
+    fn name(&self) -> &'static str {
+        "overlapping"
+    }
+
+    fn debug_layers(&self) -> Vec<&'static str> {
+        vec!["overlapping"]
+    }
+
+    fn debug_geometry(
+        &self,
+        _: &Engine,
+        _: concordia_api::WorldSel,
+        _: &str,
+    ) -> Option<concordia_api::DebugGeometry> {
+        use concordia_core::math::Vec3;
+        let tri = |z: f32, color: [f32; 4]| concordia_api::DebugTriangle {
+            points: [
+                Vec3::new(-2.0, -2.0, z),
+                Vec3::new(2.0, -2.0, z),
+                Vec3::new(0.0, 2.0, z),
+            ],
+            color,
+        };
+        Some(concordia_api::DebugGeometry {
+            lines: Vec::new(),
+            triangles: vec![
+                tri(1.0, [1.0, 0.0, 0.0, 1.0]),
+                tri(-1.0, [0.0, 0.0, 1.0, 1.0]),
+            ],
+        })
+    }
+}
+
+#[test]
+fn debug_triangles_are_drawn_far_to_near() {
+    if !common::has_device() {
+        return;
+    }
+    let mut h = Harness::with(vec![Arc::new(Overlapping)]);
+    let shot = h.ok(
+        "capture.screenshot",
+        json!({"view": front_view(), "width": 64, "height": 64, "debug": ["overlapping"]}),
+    );
+    let png = base64::Engine::decode(
+        &base64::engine::general_purpose::STANDARD,
+        shot["image"]["data_base64"].as_str().unwrap(),
+    )
+    .unwrap();
+    let image = concordia_testkit::golden::RgbaImage::from_png(&png).unwrap();
+    let at = (32 * 64 + 32) * 4;
+    let centre = &image.pixels()[at..at + 4];
+    assert!(
+        centre[0] > 200 && centre[2] < 50,
+        "the near red triangle covers the far blue one: {centre:?}"
+    );
+}
+
+#[test]
+fn overlays_list_every_debug_layer_the_modules_draw() {
+    let mut h = Harness::with(vec![Arc::new(Overlapping)]);
+    let out = h.ok("viewport.overlays", json!({"debug": ["overlapping"]}));
+    assert_eq!(out["layers"], json!(["overlapping"]), "{out}");
 }

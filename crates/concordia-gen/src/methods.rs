@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::provider::GenKind;
+use crate::skin::Skins;
 
 /// List the content providers (procedural generators and any configured plugins) with what they make, their file extensions and the JSON Schema of their requests.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
@@ -132,8 +133,10 @@ impl Method for GenRun {
             })?;
         let file = engine.project_file(&p.path, &format!(".{extension}"))?;
         let seed = p.seed.unwrap_or(0);
+        let skins = resolve_skins(engine, &provider.skins(&p.request))?;
         let ctx_gen = crate::provider::GenContext {
             project: engine.project(),
+            skins: &skins,
         };
         let generated = provider.generate(&p.request, seed, &ctx_gen).map_err(|e| {
             ApiError::new(
@@ -189,6 +192,23 @@ fn registry(engine: &Engine) -> Result<crate::registry::ProviderRegistry, ApiErr
         .state::<crate::registry::ProviderRegistry>()
         .cloned()
         .ok_or_else(|| ApiError::new(ApiErrorKind::Internal, "the gen module's state is missing"))
+}
+
+/// The wearers' skins named by `references`, from the engine's assets.
+fn resolve_skins(engine: &mut Engine, references: &[String]) -> Result<Skins, ApiError> {
+    if references.is_empty() {
+        return Ok(Skins::default());
+    }
+    let project = engine.project().to_path_buf();
+    let (registry, db) = engine.registry_and_state_mut::<concordia_assets::AssetDb>();
+    let db = db.ok_or_else(|| {
+        ApiError::new(
+            ApiErrorKind::InvalidParams,
+            "a wearer's skin needs the assets module ([assets])",
+        )
+    })?;
+    Skins::resolve(&project, db, registry, references)
+        .map_err(|e| ApiError::new(ApiErrorKind::InvalidParams, e.to_string()).at("/request"))
 }
 
 /// The call's actor (`given`, else the session's), or an error saying why one is needed.
@@ -289,8 +309,11 @@ impl Method for GenRestore {
             .collect();
         let threads = std::thread::available_parallelism()
             .map_or(std::num::NonZeroUsize::MIN, |n| n.min(RESTORE_THREADS));
-        let report = crate::restore::restore(engine.project(), &registry, &sources, threads)
-            .map_err(|e| ApiError::new(ApiErrorKind::InvalidParams, e.to_string()))?;
+        let needed = crate::restore::skins_needed(engine.project(), &registry, &sources);
+        let skins = resolve_skins(engine, &needed)?;
+        let report =
+            crate::restore::restore_with(engine.project(), &registry, &sources, threads, &skins)
+                .map_err(|e| ApiError::new(ApiErrorKind::InvalidParams, e.to_string()))?;
         tracing::info!(target: "concordia::gen", actor = %actor, restored = report.restored.len(), "generated files restored");
         Ok(GenRestoreResult {
             restored: report.restored,

@@ -6,6 +6,7 @@ pub mod caped;
 pub mod m3_checker;
 pub mod m3_fixture;
 pub mod mcp_client;
+pub mod quarry;
 pub mod reference;
 pub mod replays;
 pub mod studio_gate;

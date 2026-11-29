@@ -16,7 +16,7 @@ use concordia_terra::World;
 use serde::{Deserialize, Serialize};
 
 use crate::cache::{Cache, CacheSpec, Recorder};
-use crate::caching::{PendingRebuild, Playback, Playbacks, Recording, Recordings, stop_simulating};
+use crate::caching::{Playback, Playbacks, Recording, Recordings, stop_simulating};
 use crate::{Breakable, Fragment};
 
 /// A `destruction.record` action.
@@ -431,7 +431,7 @@ impl Method for DestructionRebuild {
             "replay.run",
             serde_json::json!({"path": source.path}),
         );
-        if let Some(pending) = engine.state_mut::<PendingRebuild>() {
+        if let Some(pending) = crate::module::rebuild(engine) {
             pending.0 = None;
         }
         ran?;
@@ -473,8 +473,7 @@ fn arm_rebuild(
         first: None,
         armed: Some((source.tick, entry.ticks)),
     };
-    let pending = engine
-        .state_mut::<PendingRebuild>()
+    let pending = crate::module::rebuild(engine)
         .ok_or_else(|| internal("destruction.rebuild needs the [destruction] module"))?;
     pending.0 = Some((source.entity, recording));
     Ok(())

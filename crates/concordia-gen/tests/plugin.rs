@@ -48,9 +48,7 @@ fn plugin_provider_runs_out_of_process() {
         ..GenConfig::default()
     });
     let p = module.registry().get("echo").unwrap();
-    let ctx = GenContext {
-        project: dir.path(),
-    };
+    let ctx = GenContext::new(dir.path());
     let out = p.generate(&json!({"text": "hello"}), 9, &ctx).unwrap();
     assert_eq!(out.bytes, b"hello");
     assert_eq!(out.info, json!({"bytes": 5, "seed": 9}));

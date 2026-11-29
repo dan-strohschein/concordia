@@ -4,6 +4,7 @@ mod build;
 mod canyon_tile;
 mod ground;
 pub(crate) mod noise;
+mod panel;
 mod rock;
 mod sdf;
 mod sweep;
@@ -13,6 +14,8 @@ use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
 use crate::error::GenError;
+
+pub use panel::{ClothPanel, MAX_PANEL_JOINTS, MAX_PANEL_SEGMENTS, PanelForm, cloth_panel};
 
 /// A mesh to build (meters, +Y up, centred on the origin unless the shape says otherwise).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
@@ -119,6 +122,9 @@ pub enum MeshRequest {
         /// Cells across (X) and along (Z), each 1–4096.
         cells: [u32; 2],
     },
+    /// A garment panel (cape or skirt) skinned to a wearer's joints by name (M8 8.11b); made
+    /// only with the wearer's skin at hand (`gen.run`, `gen.restore`).
+    ClothPanel(ClothPanel),
 }
 
 /// A signed-distance shape.
@@ -140,9 +146,28 @@ pub enum SdfShape {
     },
 }
 
-/// Builds the mesh for `request` (`seed` drives seeded shapes).
+/// Builds the mesh for `request` (`seed` drives seeded shapes); a cloth panel needs its skin
+/// ([`build_with`]).
 pub fn build(request: &MeshRequest, seed: u64) -> Result<MeshData, GenError> {
+    build_with(request, seed, &crate::skin::NO_SKINS)
+}
+
+/// Builds the mesh for `request`, finding a cloth panel's wearer in `skins`.
+pub fn build_with(
+    request: &MeshRequest,
+    seed: u64,
+    skins: &crate::skin::Skins,
+) -> Result<MeshData, GenError> {
     match request {
+        MeshRequest::ClothPanel(panel) => {
+            let skin = skins.get(&panel.skin).ok_or_else(|| {
+                GenError::invalid(
+                    "skin",
+                    format!("{}: the wearer's skin isn't loaded", panel.skin),
+                )
+            })?;
+            cloth_panel(panel, skin)
+        }
         MeshRequest::Box { size } => {
             size.iter().try_for_each(|s| sweep::positive("size", *s))?;
             Ok(concordia_assets::shapes::cube(*size))
@@ -238,11 +263,11 @@ impl crate::provider::ContentProvider for MeshProvider {
         &self,
         request: &serde_json::Value,
         seed: u64,
-        _: &crate::provider::GenContext<'_>,
+        ctx: &crate::provider::GenContext<'_>,
     ) -> Result<crate::provider::Generated, GenError> {
         let request: MeshRequest = serde_json::from_value(request.clone())
             .map_err(|e| GenError::invalid("request", e.to_string()))?;
-        let mesh = build(&request, seed)?;
+        let mesh = build_with(&request, seed, ctx.skins)?;
         let bytes = crate::glb::write_glb(&mesh)?;
         Ok(crate::provider::Generated {
             bytes,
@@ -252,8 +277,27 @@ impl crate::provider::ContentProvider for MeshProvider {
                 "bounds": {"min": mesh.aabb.0, "max": mesh.aabb.1},
             }),
             settings: import_settings(&request),
-            inputs: Vec::new(),
+            inputs: skin_inputs(&request, ctx.skins),
         })
+    }
+
+    fn skins(&self, request: &serde_json::Value) -> Vec<String> {
+        match serde_json::from_value(request.clone()) {
+            Ok(MeshRequest::ClothPanel(panel)) => vec![panel.skin],
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// The file a cloth panel's skin comes from, so a changed wearer changes the recipe's inputs.
+fn skin_inputs(request: &MeshRequest, skins: &crate::skin::Skins) -> Vec<(String, String)> {
+    match request {
+        MeshRequest::ClothPanel(panel) => skins
+            .get(&panel.skin)
+            .and_then(|s| s.source.clone())
+            .into_iter()
+            .collect(),
+        _ => Vec::new(),
     }
 }
 
