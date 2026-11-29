@@ -220,6 +220,7 @@ fn traced(s: &mut Scene, spp: u32) -> Image {
             max_bounces: 2,
             threads: None,
             firefly_cap: None,
+            light: concordia_pathtrace::LightPaths::All,
         },
         &Backend::Cpu,
     )

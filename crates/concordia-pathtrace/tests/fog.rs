@@ -78,6 +78,7 @@ fn settings(size: u32, spp: u32) -> Settings {
         max_bounces: 4,
         threads: None,
         firefly_cap: None,
+        light: concordia_pathtrace::LightPaths::All,
     }
 }
 
@@ -168,6 +169,37 @@ fn traced_single_scatter_from_the_sun_is_the_closed_form() {
                 "{name}: {fog:?}: {got} vs {want}"
             );
         }
+    }
+}
+
+/// An indirect render (`LightPaths::Indirect`, M9 9.6c) leaves out the sun's single scattering
+/// on the camera's segment as it leaves out a first surface's direct light: a black wall in sunlit
+/// fog, which shows the fog's light in a full render, traces black.
+#[test]
+fn an_indirect_render_leaves_out_the_fogs_single_scattering() {
+    let fog = Fog {
+        density: 0.15,
+        albedo: [0.8, 0.6, 0.4],
+        ..Fog::default()
+    };
+    let mut b = wall(0.0, 0.2, Some(&fog));
+    b.sun(
+        Vec3::new(0.0, -1.0, -1.0).normalize(),
+        &DirectionalLight {
+            illuminance_lux: 2.0,
+            ..DirectionalLight::default()
+        },
+    );
+    let scene = b.build().unwrap();
+    for (name, backend) in backends() {
+        let all = mean(&render(&scene, &settings(4, 8), &backend).unwrap());
+        assert!(all.max_element() > 0.01, "{name}: the fog scatters: {all}");
+        let indirect = Settings {
+            light: concordia_pathtrace::LightPaths::Indirect,
+            ..settings(4, 8)
+        };
+        let got = mean(&render(&scene, &indirect, &backend).unwrap());
+        assert_eq!(got, Vec3::ZERO, "{name}: indirect: {got}");
     }
 }
 
