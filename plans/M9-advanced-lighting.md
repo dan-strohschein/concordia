@@ -1,5 +1,5 @@
 # M9: Advanced lighting (Photon global illumination)
-Status: **In progress (2026-11-28: P1–P12 approved); Phase 9.0 done; 9.0b2 done; 9.0b1 in review; next: 9.0b3** (ADR-0013) · Depends on: M4 (ray queries and proxy BLAS, HZB, VSM, temporal AA/upscaling, the reference path tracer, the probe volume, the perf harness), M2 phase 2.3 (Substrate-style material programs); M7 7.0b (perf measurement, for the budgets) · Detail level: **Refined after M4 and M8; 9.0b ready to execute, later phases refined as each starts** · Estimated effort: ~31 weeks (range 25–40), author plus agents
+Status: **In progress (2026-11-28: P1–P12 approved); Phase 9.0 done; 9.0b1 and 9.0b2 done; 9.0b3 and 9.0b4 in review; next: 9.0b5** (ADR-0013) · Depends on: M4 (ray queries and proxy BLAS, HZB, VSM, temporal AA/upscaling, the reference path tracer, the probe volume, the perf harness), M2 phase 2.3 (Substrate-style material programs); M7 7.0b (perf measurement, for the budgets) · Detail level: **Refined after M4 and M8; 9.0b ready to execute, later phases refined as each starts** · Estimated effort: ~31 weeks (range 25–40), author plus agents
 
 ## M9 refinement (2026-11-28, against the code after M4 and M8)
 **Approved by the author on 2026-11-28** ("go ahead": P1–P12 as recommended, P5's first option). Where it disagrees with the phase text below, this section wins.
@@ -139,6 +139,13 @@ Six steps, each its own branch and PR from `main`, in this order. 9.0b2 and 9.0b
 
 ### As built
 (Each step adds its entry here, newest first.)
+
+**9.0b1: Vulkan acceleration structures and ray queries** (2026-11-28; closes M4's D31; ADR-0088 and ADR-0040 amended).
+- Probe: `RayRecord` (`accelerationStructure`, `rayQuery`, `descriptorBindingAccelerationStructureUpdateAfterBind`, `minAccelerationStructureScratchOffsetAlignment`) when `record::RAY_EXTENSIONS` are present; `ray_tracing` needs all of them on a usable device, `hw_ray_tracing` also a non-CPU one (lavapipe: true/false; the 3090: both). The lavapipe fixture was re-recorded by run 46226928207 (it also gained `depth_resolve_modes`, M4's open item); the 3090's `ray` section was added by hand.
+- Device (`src/accel.rs`): extensions, features and set 3 (256 slots, update-after-bind, partially bound) only when the masked caps have ray tracing; synchronous builds on the progress timeline between two global barriers; instance custom index = `AccelInstance::id`, `FORCE_OPAQUE`, row-major transforms; `ACCEL_INPUT` is a build input with a device address only when ray queries are enabled.
+- **Found on the 3090:** only top levels may be bound (`VUID-VkWriteDescriptorSetAccelerationStructureKHR-03579`), so bottom levels get no slot and `accel_index` on one is `Invalid`; the RHI's doc now says shaders trace top levels. lavapipe hit the same validation error.
+- **Shared, not duplicated:** `TriangleGeometry::vertex_bytes_end`/`index_bytes_end` (Metal uses them too).
+- **Tests:** first: `vulkan_probe_reports_ray_queries_from_extensions`, `accel_inputs_are_build_inputs_only_with_ray_queries`, `triangle_geometry_names_the_bytes_it_reads`, the module's instance-row, input and alignment tests, `spirv_accel_table_is_set_3_binding_0`; after the device code, on lavapipe (run 46226928207) and the RTX 3090 (run 46224856433), under strict validation: `ray_queries_hit_a_built_scene`, `acceleration_structure_misuse_is_reported`, `gi_software_bvh_fallback_matches_ray_query_path`, the GI suites and `m4_fallbacks`.
 
 **9.0b2: the `gi::Technique` seam** (2026-11-28; ADR-0104 amended).
 - `gi::technique`: the crate's `Technique` trait (`name`, `configure`, `holds_mesh`, `add_mesh`, `add_material`, `prepare` → `Prepared { passes, params: Option<u32> }`, `ray_queries`), `GiFrame` (what `prepare` gets) and `technique_for`, the only match on `GiTechnique`'s variants (`grep 'GiTechnique::' crates/concordia-render/src` hits it and the tests). `ProbeTechnique` (`gi/probe_technique.rs`) is the probe code moved from `GiState`; `GiState` holds `Option<Box<dyn Technique>>`, rebuilds it when the technique changes and `configure`s it otherwise.

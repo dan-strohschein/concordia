@@ -24,7 +24,8 @@ pub(crate) struct Target<'a> {
     pub layout: vk::PipelineLayout,
     /// The layout's push-constant stages.
     pub stages: vk::ShaderStageFlags,
-    pub sets: [vk::DescriptorSet; 3],
+    /// The bindless sets, from set 0.
+    pub sets: &'a [vk::DescriptorSet],
     /// `VK_EXT_mesh_shader`'s commands, when enabled.
     pub mesh: Option<&'a ash::ext::mesh_shader::Device>,
     /// Timestamp queries, when timed.
@@ -152,7 +153,7 @@ impl Recorder<'_> {
                     point,
                     self.t.layout,
                     0,
-                    &self.t.sets,
+                    self.t.sets,
                     &[],
                 );
             }

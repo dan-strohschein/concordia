@@ -72,6 +72,14 @@ fn spirv_bindless_tables_use_sets_0_1_2() {
     assert_eq!(storage.get(&(2, 0)), Some(&UNIFORM_CONSTANT), "{storage:?}");
 }
 
+/// M9 9.0b1: the Vulkan backend's set 3 holds the acceleration structures `raytracing.slang` reads.
+#[test]
+fn spirv_accel_table_is_set_3_binding_0() {
+    let accels = spirv("accel", "accel", Stage::Compute);
+    assert_eq!(accels.get(&(3, 0)), Some(&UNIFORM_CONSTANT), "{accels:?}");
+    assert_eq!(accels.get(&(0, 0)), Some(&STORAGE_BUFFER), "{accels:?}");
+}
+
 #[test]
 fn msl_bindless_layout_is_unchanged() {
     let ShaderCode::Msl(msl) = compile("sum", "sum", Stage::Compute, Target::Msl) else {

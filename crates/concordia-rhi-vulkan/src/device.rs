@@ -2,6 +2,7 @@
 //! finished submissions are retired lazily (on the next submit, wait or destroy).
 
 use std::collections::{BTreeMap, VecDeque};
+use std::ffi::CStr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread::JoinHandle;
@@ -9,13 +10,15 @@ use std::time::Duration;
 
 use ash::vk;
 use concordia_rhi::{
-    BindlessIndex, Buffer, BufferDesc, BufferUsage, ComputePipelineDesc, Device, GpuTimeCallback,
-    GpuTiming, GraphicsPipelineDesc, Heap, HeapDesc, Layout, MeshPipelineDesc, Pipeline,
-    PresentedCallback, RhiCaps, RhiError, SampleCount, Slots, Submit, Surface, SurfaceTarget,
-    Texture, TextureDesc, TextureUsage, Timeline, TimestampGranularity,
+    AccelDesc, AccelerationStructure, BindlessIndex, Buffer, BufferDesc, BufferUsage,
+    ComputePipelineDesc, Device, GpuTimeCallback, GpuTiming, GraphicsPipelineDesc, Heap, HeapDesc,
+    Layout, MeshPipelineDesc, Pipeline, PresentedCallback, RhiCaps, RhiError, SampleCount, Slots,
+    Submit, Surface, SurfaceTarget, Texture, TextureDesc, TextureUsage, Timeline,
+    TimestampGranularity,
 };
 use gpu_allocator::vulkan::{Allocator, AllocatorCreateDesc};
 
+use crate::accel::{self, VkAccel};
 use crate::bindless::Bindless;
 use crate::convert::{self, error};
 use crate::encode::{self, Target, stale};
@@ -43,6 +46,7 @@ pub(crate) struct Resources {
     pipelines: Slots<VkPipeline>,
     heaps: Slots<VkHeap>,
     timelines: Slots<VkTimeline>,
+    accels: Slots<VkAccel>,
 }
 
 impl Resources {
@@ -62,6 +66,12 @@ impl Resources {
         self.pipelines
             .get(h.index(), h.generation())
             .ok_or_else(|| stale("pipeline", h.index(), h.generation()))
+    }
+
+    pub fn accel(&self, h: AccelerationStructure) -> Result<&VkAccel, RhiError> {
+        self.accels
+            .get(h.index(), h.generation())
+            .ok_or_else(|| stale("acceleration structure", h.index(), h.generation()))
     }
 
     fn buffer_mut(&mut self, h: Buffer) -> Result<&mut VkBuffer, RhiError> {
@@ -139,6 +149,10 @@ pub struct Inner {
     mutable_format: bool,
     /// `VK_EXT_mesh_shader`'s commands, when the (masked) caps have mesh shaders.
     mesh: Option<ash::ext::mesh_shader::Device>,
+    /// `VK_KHR_acceleration_structure`'s commands, when the (masked) caps have ray tracing.
+    accel: Option<ash::khr::acceleration_structure::Device>,
+    /// `minAccelerationStructureScratchOffsetAlignment`.
+    scratch_align: u64,
     /// Used only while `state` is locked (queues need external synchronization).
     queue: vk::Queue,
     /// Signalled to `State::submitted` by every submission.
@@ -248,6 +262,13 @@ impl Inner {
         let mesh = caps
             .mesh_shaders
             .then(|| ash::ext::mesh_shader::Device::new(&instance.raw, &device));
+        let accel = caps
+            .ray_tracing
+            .then(|| ash::khr::acceleration_structure::Device::new(&instance.raw, &device));
+        let scratch_align = chosen
+            .record
+            .ray
+            .map_or(0, |r| u64::from(r.min_scratch_offset_alignment));
         // SAFETY: the device was created with one queue in `chosen.family`.
         let queue = unsafe { device.get_device_queue(chosen.family, 0) };
         let wsi = presents.then(|| Wsi {
@@ -265,6 +286,8 @@ impl Inner {
             wsi,
             mutable_format,
             mesh,
+            accel,
+            scratch_align,
             queue,
             progress: vk::Semaphore::null(),
             strict: options.strict,
@@ -302,7 +325,13 @@ impl Inner {
         })
         .map_err(|e| RhiError::OutOfMemory(format!("the GPU allocator: {e}")))?;
         let stages = crate::bindless::stages(self.caps.mesh_shaders, self.caps.object_shaders);
-        let tables = Bindless::new(&self.device, &mut allocator, anisotropy, stages);
+        let tables = Bindless::new(
+            &self.device,
+            &mut allocator,
+            anisotropy,
+            stages,
+            self.caps.ray_tracing,
+        );
         let state = self
             .state
             .get_mut()
@@ -649,6 +678,16 @@ impl Inner {
     }
 
     fn free(&self, state: &mut State, dead: Dead) {
+        if let (
+            Dead::Accel(VkAccel {
+                slot: Some(slot), ..
+            }),
+            Some(tables),
+        ) = (&dead, state.bindless.as_mut())
+        {
+            tables.accel_slots.give_back(*slot);
+        }
+        let dead = destroy_accel(self.accel.as_ref(), dead);
         if let Some(tables) = state.bindless.as_mut() {
             match &dead {
                 Dead::Buffer(b) => {
@@ -675,6 +714,148 @@ impl Inner {
                 dead,
             );
         }
+    }
+
+    /// Builds `desc` and waits for it (validated; `Unsupported` without ray tracing).
+    fn build_accel(
+        &self,
+        desc: &AccelDesc<'_>,
+        label: &str,
+    ) -> Result<AccelerationStructure, RhiError> {
+        concordia_rhi::validate_accel(desc)?;
+        let Some(fns) = &self.accel else {
+            return Err(RhiError::Unsupported("acceleration structures".into()));
+        };
+        self.retire();
+        let mut guard = self.lock()?;
+        let state = &mut *guard;
+        if state.lost {
+            return Err(RhiError::DeviceLost(
+                "an earlier submission lost the device".into(),
+            ));
+        }
+        let allocator = state
+            .allocator
+            .as_mut()
+            .ok_or_else(|| RhiError::DeviceLost("no allocator".into()))?;
+        let mut ctx = Ctx {
+            device: &self.device,
+            allocator,
+        };
+        let plan = accel::plan(&mut ctx, &state.resources, desc)?;
+        let (mut built, scratch) =
+            match accel::allocate(&mut ctx, fns, &plan, label, self.scratch_align) {
+                Ok(made) => made,
+                Err(e) => {
+                    if let Some(rows) = plan.instances {
+                        resources::free(&mut ctx, Dead::Buffer(rows));
+                    }
+                    return Err(e);
+                }
+            };
+        let submitted = self.submit_once(state, |cb| {
+            accel::record_build(
+                &self.device,
+                fns,
+                cb,
+                (&plan, &built, &scratch),
+                self.scratch_align,
+            )
+        });
+        let value = state.submitted;
+        state.graveyard.push((value, Dead::Buffer(scratch)));
+        state
+            .graveyard
+            .extend(plan.instances.map(|b| (value, Dead::Buffer(b))));
+        if let Err(e) = submitted {
+            state.graveyard.push((value, Dead::Accel(built)));
+            return Err(e);
+        }
+        if built.top {
+            // Only top levels may be bound (VUID-VkWriteDescriptorSetAccelerationStructureKHR-03579).
+            let tables = state
+                .bindless
+                .as_mut()
+                .ok_or_else(|| RhiError::DeviceLost("no bindless tables".into()))?;
+            let Some(slot) = tables.accel_slots.take() else {
+                state.graveyard.push((value, Dead::Accel(built)));
+                return Err(RhiError::OutOfMemory(format!(
+                    "acceleration structure table ({} slots)",
+                    concordia_rhi::ACCEL_CAPACITY
+                )));
+            };
+            tables.write_accel(&self.device, slot, built.raw);
+            built.slot = Some(slot);
+        }
+        let (index, generation) = state.resources.accels.insert(built);
+        drop(guard);
+        if !self.wait_value(self.progress, value, Duration::from_secs(120))? {
+            return Err(RhiError::DeviceLost(format!(
+                "building {label:?} timed out"
+            )));
+        }
+        self.retire();
+        self.checked()?;
+        Ok(AccelerationStructure::from_raw(index, generation))
+    }
+
+    /// Records `record` into a command buffer and submits it on the progress timeline, as a
+    /// submission of its own (no timing, no texture moves).
+    fn submit_once(
+        &self,
+        state: &mut State,
+        record: impl FnOnce(vk::CommandBuffer),
+    ) -> Result<(), RhiError> {
+        let cb = self.command_buffer(state)?;
+        let begin = vk::CommandBufferBeginInfo::default()
+            .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT);
+        let value = state.submitted + 1;
+        let signal = [semaphore_info(self.progress, value)];
+        let cbs = [vk::CommandBufferSubmitInfo::default().command_buffer(cb)];
+        let info = vk::SubmitInfo2::default()
+            .command_buffer_infos(&cbs)
+            .signal_semaphore_infos(&signal);
+        // SAFETY: `cb` is a reset, unused command buffer from the locked pool; the queue is used
+        // only under the state lock and every handle in `info` is live.
+        let result = unsafe {
+            self.device
+                .begin_command_buffer(cb, &begin)
+                .map_err(|e| error("vkBeginCommandBuffer", e))
+                .and_then(|()| {
+                    record(cb);
+                    self.device
+                        .end_command_buffer(cb)
+                        .map_err(|e| error("vkEndCommandBuffer", e))
+                })
+                .and_then(|()| {
+                    self.device
+                        .queue_submit2(self.queue, &[info], vk::Fence::null())
+                        .map_err(|e| error("vkQueueSubmit2", e))
+                })
+        };
+        if let Err(e) = result {
+            // SAFETY: the command buffer never reached the queue; its pool is locked with `state`.
+            unsafe {
+                let _ = self
+                    .device
+                    .reset_command_buffer(cb, vk::CommandBufferResetFlags::empty());
+            }
+            state.spare.push(cb);
+            state.lost |= matches!(e, RhiError::DeviceLost(_));
+            return Err(e);
+        }
+        state.submitted = value;
+        state.in_flight.push_back(InFlight {
+            value,
+            cb,
+            queries: None,
+            callback: None,
+            presented: None,
+        });
+        if let Some(retirer) = self.waker.get() {
+            retirer.unpark();
+        }
+        Ok(())
     }
 
     fn read_queries(&self, pool: vk::QueryPool, queries: &Queries) -> GpuTiming {
@@ -903,7 +1084,7 @@ impl Inner {
             cb,
             layout: tables.pipeline_layout,
             stages: tables.stages,
-            sets: tables.sets,
+            sets: &tables.sets,
             mesh: self.mesh.as_ref(),
             queries,
             depth_resolve_min: self.caps.depth_resolve_min,
@@ -1097,7 +1278,8 @@ fn timeline_semaphore(device: &ash::Device, initial: u64) -> Result<vk::Semaphor
 }
 
 /// The logical device: the required features, plus `VK_EXT_mesh_shader` when `caps` (masked) has
-/// mesh shaders, and the swapchain extensions when it `presents`.
+/// mesh shaders, the ray-query extensions when it has ray tracing, and the swapchain extensions when
+/// it `presents`.
 fn create_logical(
     chosen: &Candidate,
     instance: &Instance,
@@ -1131,6 +1313,10 @@ fn create_logical(
     let mut mesh = vk::PhysicalDeviceMeshShaderFeaturesEXT::default()
         .mesh_shader(true)
         .task_shader(caps.object_shaders);
+    let mut accel = vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default()
+        .acceleration_structure(true)
+        .descriptor_binding_acceleration_structure_update_after_bind(true);
+    let mut ray_query = vk::PhysicalDeviceRayQueryFeaturesKHR::default().ray_query(true);
     let mut features = vk::PhysicalDeviceFeatures2::default()
         .features(core)
         .push_next(&mut v11)
@@ -1138,6 +1324,9 @@ fn create_logical(
         .push_next(&mut v13);
     if caps.mesh_shaders {
         features = features.push_next(&mut mesh);
+    }
+    if caps.ray_tracing {
+        features = features.push_next(&mut accel).push_next(&mut ray_query);
     }
     let portability = chosen
         .record
@@ -1153,6 +1342,13 @@ fn create_logical(
             caps.mesh_shaders
                 .then_some(ash::ext::mesh_shader::NAME.as_ptr()),
         )
+        .chain(
+            caps.ray_tracing
+                .then_some(record::RAY_EXTENSIONS)
+                .into_iter()
+                .flatten()
+                .map(CStr::as_ptr),
+        )
         .collect();
     let info = vk::DeviceCreateInfo::default()
         .queue_create_infos(&queues)
@@ -1163,6 +1359,14 @@ fn create_logical(
     // `info` and its chain are valid for the call.
     unsafe { instance.raw.create_device(chosen.physical, &info, None) }
         .map_err(|e| error("vkCreateDevice", e))
+}
+
+/// Destroys an acceleration structure's object (with `fns`), leaving its memory to free.
+fn destroy_accel(fns: Option<&ash::khr::acceleration_structure::Device>, dead: Dead) -> Dead {
+    match (dead, fns) {
+        (Dead::Accel(a), Some(fns)) => Dead::Buffer(accel::destroy(fns, a)),
+        (other, _) => other,
+    }
 }
 
 /// Records `record` into a one-off command buffer from `pool`, submits it to `queue` and waits.
@@ -1310,6 +1514,7 @@ impl Device for VulkanDevice {
                 allocator,
             },
             desc,
+            self.caps.ray_tracing,
         )?;
         if desc.usage.contains(BufferUsage::BINDLESS) {
             let tables = state
@@ -1477,6 +1682,36 @@ impl Device for VulkanDevice {
                 format!("{:?} was not created with BINDLESS", b.desc.label),
             )
         })
+    }
+
+    fn build_acceleration_structure(
+        &self,
+        desc: &AccelDesc<'_>,
+        label: &str,
+    ) -> Result<AccelerationStructure, RhiError> {
+        self.build_accel(desc, label)
+    }
+
+    fn accel_index(&self, accel: AccelerationStructure) -> Result<BindlessIndex, RhiError> {
+        let state = self.lock()?;
+        let entry = state.resources.accel(accel)?;
+        entry.slot.map(BindlessIndex).ok_or_else(|| {
+            RhiError::invalid(
+                "acceleration structure",
+                "a bottom level has no slot on Vulkan: shaders trace top levels",
+            )
+        })
+    }
+
+    fn destroy_acceleration_structure(&self, accel: AccelerationStructure) {
+        let removed = self
+            .state
+            .lock()
+            .ok()
+            .and_then(|mut s| s.resources.accels.remove(accel.index(), accel.generation()));
+        if let Some(a) = removed {
+            self.bury(Dead::Accel(a));
+        }
     }
 
     fn texture_index(&self, texture: Texture) -> Result<BindlessIndex, RhiError> {
@@ -1814,6 +2049,9 @@ impl Drop for Inner {
                 .into_iter()
                 .map(|t| Dead::Semaphore(t.raw)),
         );
+        dead.extend(state.resources.accels.drain().into_iter().map(Dead::Accel));
+        let fns = self.accel.as_ref();
+        let dead: Vec<Dead> = dead.into_iter().map(|d| destroy_accel(fns, d)).collect();
         // SAFETY: the device is idle; every object below was created from it and is unused.
         unsafe {
             for finished in state.in_flight.drain(..) {

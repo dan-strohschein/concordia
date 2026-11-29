@@ -50,6 +50,9 @@ pub(crate) enum Dead {
     Heap(VkHeap),
     Pipeline(vk::Pipeline),
     Semaphore(vk::Semaphore),
+    /// An acceleration structure: the device destroys the structure (`accel::destroy`), then this
+    /// frees its memory.
+    Accel(crate::accel::VkAccel),
 }
 
 /// What resource creation needs from the device.
@@ -76,9 +79,22 @@ fn allocate(
         .map_err(|e| RhiError::OutOfMemory(format!("{name:?}: {e}")))
 }
 
-/// Creates a buffer and binds its memory.
-pub(crate) fn create_buffer(ctx: &mut Ctx<'_>, desc: &BufferDesc) -> Result<VkBuffer, RhiError> {
-    let usage = convert::buffer_usage(desc.usage);
+/// Creates a buffer and binds its memory (`ray`: see [`convert::buffer_usage`]).
+pub(crate) fn create_buffer(
+    ctx: &mut Ctx<'_>,
+    desc: &BufferDesc,
+    ray: bool,
+) -> Result<VkBuffer, RhiError> {
+    create_buffer_with(ctx, desc, convert::buffer_usage(desc.usage, ray))
+}
+
+/// Creates a buffer with Vulkan `usage` (backend-internal buffers such as acceleration-structure
+/// storage, which have no RHI usage) and binds its memory.
+pub(crate) fn create_buffer_with(
+    ctx: &mut Ctx<'_>,
+    desc: &BufferDesc,
+    usage: vk::BufferUsageFlags,
+) -> Result<VkBuffer, RhiError> {
     let info = vk::BufferCreateInfo::default()
         .size(desc.size.get())
         .usage(usage)
@@ -424,6 +440,7 @@ pub(crate) fn free(ctx: &mut Ctx<'_>, dead: Dead) {
         Dead::Pipeline(p) => unsafe { ctx.device.destroy_pipeline(p, None) },
         // SAFETY: no submission waits on or signals the semaphore any more (retired).
         Dead::Semaphore(s) => unsafe { ctx.device.destroy_semaphore(s, None) },
+        Dead::Accel(a) => free_buffer_parts(ctx, a.storage.raw, a.storage.allocation),
     }
 }
 

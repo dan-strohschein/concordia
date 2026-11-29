@@ -53,6 +53,9 @@ Until M4 the engine rendered only on Metal. R3 brings Vulkan into M4, so every r
 - `env_sample` costs a short loop over the prefiltered levels; storing them as one mipmapped texture would remove it but changes the IBL images (a re-bless), so it waits for a phase that touches IBL.
 - The Linux editor's viewport covers page overlays inside the slot, and has no native gizmo grab or latency benches; Wayland sessions fall back to the page-rendered viewport.
 
+### Amendment (M9 9.0b1, 2026-11-28): acceleration structures and ray queries
+The backend builds acceleration structures and runs ray queries, closing M4's D31. The probe records `VK_KHR_acceleration_structure`, `VK_KHR_ray_query` and `VK_KHR_deferred_host_operations` with their features (`RayRecord`); `ray_tracing` needs all of them plus update-after-bind acceleration-structure descriptors, and `hw_ray_tracing` also needs a non-CPU device, so lavapipe reports `ray_tracing` without `hw_ray_tracing`. The extensions, the features and a fourth descriptor set (set 3, 256 acceleration structures, update-after-bind, partially bound) exist only when the masked caps have ray tracing, so a `CapsMask` without it gives the device M4 had. Builds are synchronous, as on Metal: one submission on the progress timeline between two global barriers, waited on. Instance custom indices carry `AccelInstance::id`, so shaders read the same ids on both backends. Device code was written first and tested after, on lavapipe and the RTX 3090.
+
 ## Alternatives considered
 - **wgpu:** another abstraction under ours, without bindless arrays of the size we need or the barrier control later phases want. Rejected.
 - **vulkano:** safe wrappers, but its synchronisation model would fight the RHI's command lists. Rejected.
