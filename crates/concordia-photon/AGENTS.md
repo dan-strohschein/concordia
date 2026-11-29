@@ -8,12 +8,15 @@ Photon's renderer-free parts (M9, ADR-0200): CPU models and scheduling the GI pa
 - `cards::coverage(&[Triangle], &[Card], samples_per_m2)`: the share of the area some card sees (tests, and the GI report later)
 - `atlas::Atlas::{new(size), alloc(w, h), free(rect), used_texels}`, `atlas::Rect`
 - `atlas::schedule(&[CaptureRequest], budget)`: the cards captured this frame
+- `clipmap::Clipmap::{new(ClipmapSettings), follow(camera), mark_changed(min, max), take_dirty(level, max), level_bounds, bricks_in, slot, voxel, brick_size, margin}` and `clipmap::union_distance(&[(&MeshSdf, Mat4)], p)` (9.2a)
 
 ## Invariants
 - **Cards** are axis-aligned boxes in the mesh's space, each seeing the surfaces facing one of the six axes from its front face. Triangles group by their dominant axis; each group splits into depth layers wherever the gap exceeds `layer_gap` of the mesh's size (inner surfaces, holes); the two nearest layers of one facing merge until the count fits `max_cards` (≥ 6). Placement is deterministic.
 - **Coverage:** a point counts when a card facing within 60° of its normal holds it and nothing lies between it and the card's front face. Test meshes reach ≥ 99%.
 - **Atlas:** power-of-two square; a card gets the smallest power-of-two square holding it, the first free one depth-first (top-left, top-right, bottom-left, bottom-right); freed squares merge with free siblings. Deterministic.
 - **Capture budget:** largest on screen first, ties by card id, smaller ones fill what remains; the first request is always captured (no starvation); a zero budget captures nothing.
+- **Clipmap:** level k's voxel is `voxel · 2^k` (the last level is the far field); each level is `bricks³` bricks placed by whole bricks round the camera (origin = the camera's brick − bricks/2), so a move scrolls it: only bricks that entered are dirty, a jump by its width refills it, and slots are world bricks mod the count (toroidal). A change dirties the bricks overlapping its bounds grown by `MARGIN_VOXELS` voxels of each level. Rebuilds are taken nearest the camera first (ties by position) up to a budget. Deterministic.
+- `union_distance` is the CPU reference for the GPU's composition: the minimum over instances of the field's distance in instance space times the smallest axis scale (conservative for non-uniform scale).
 - No renderer or RHI dependency.
 
 ## How to test
@@ -33,7 +36,7 @@ Photon's renderer-free parts (M9, ADR-0200): CPU models and scheduling the GI pa
 - No Unreal or other source-available engine code was consulted.
 
 ## Status
-M9 9.3a: cards, the atlas and the capture budget. Next: 9.3b, the capture pass in `concordia-render`.
+M9 9.3a: cards, the atlas and the capture budget. 9.2a: the clipmap's placement, scrolling and rebuild scheduling, and the CPU union. Next: 9.2b and 9.3b, the GPU composition and capture passes in `concordia-render`.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.
