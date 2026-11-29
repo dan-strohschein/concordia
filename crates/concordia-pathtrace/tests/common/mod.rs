@@ -12,6 +12,8 @@ use concordia_render_types::{Camera, DirectionalLight, PointLight, Projection};
 
 pub fn backends() -> Vec<(&'static str, Backend)> {
     let mut all = vec![("cpu", Backend::Cpu)];
+    let backend = concordia_rhi_select::choose_from_env(Default::default())
+        .expect("a valid CONCORDIA_BACKEND");
     match device() {
         Ok(device) => {
             let tracer = GpuTracer::new(device, &compiler()).expect("the GPU tracer builds");
