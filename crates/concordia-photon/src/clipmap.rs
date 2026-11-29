@@ -197,6 +197,16 @@ impl Clipmap {
         }
     }
 
+    /// Level `k`'s dirty bricks, without taking them (position order).
+    pub fn dirty(&self, k: usize) -> Vec<IVec3> {
+        self.levels.get(k).map_or_else(Vec::new, |l| {
+            l.dirty
+                .iter()
+                .map(|&(x, y, z)| IVec3::new(x, y, z))
+                .collect()
+        })
+    }
+
     /// Bricks of level `k` waiting to be rebuilt.
     pub fn dirty_count(&self, k: usize) -> usize {
         self.levels.get(k).map_or(0, |l| l.dirty.len())

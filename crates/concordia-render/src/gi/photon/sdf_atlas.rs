@@ -127,6 +127,8 @@ pub(crate) struct SdfAtlas {
     texture_index: u32,
     records: Slot,
     tables: Slot,
+    /// Each packed field's first record.
+    firsts: Vec<u32>,
 }
 
 impl SdfAtlas {
@@ -151,6 +153,7 @@ impl SdfAtlas {
             texture_index,
             records: Slot::default(),
             tables: Slot::default(),
+            firsts: Vec::new(),
         })
     }
 
@@ -192,6 +195,12 @@ impl SdfAtlas {
             });
         device.destroy_buffer(staging);
         copied?;
+        self.firsts = packed
+            .levels
+            .iter()
+            .filter(|l| l.level == 0)
+            .map(|l| l.first_level_of_field)
+            .collect();
         Ok(())
     }
 
@@ -202,6 +211,11 @@ impl SdfAtlas {
             self.tables.index(),
             self.texture_index,
         ]
+    }
+
+    /// The record of field `i`'s level 0 (its level k is `first_record(i) + k`).
+    pub(crate) fn first_record(&self, i: usize) -> u32 {
+        self.firsts.get(i).copied().unwrap_or(0)
     }
 
     /// Frees the texture and buffers.

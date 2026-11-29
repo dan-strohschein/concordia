@@ -22,6 +22,7 @@ concordia-cluster.workspace = true
 concordia-command.workspace = true
 concordia-bvh.workspace = true
 concordia-sdf.workspace = true
+concordia-photon.workspace = true
 concordia-core.workspace = true
 meshopt-sys.workspace = true
 concordia-input.workspace = true

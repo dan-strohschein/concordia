@@ -219,3 +219,13 @@ fn bad_settings_are_refused() {
         assert!(Clipmap::new(bad).is_err(), "{bad:?}");
     }
 }
+
+#[test]
+fn dirty_bricks_can_be_seen_without_taking_them() {
+    let mut map = Clipmap::new(settings()).unwrap();
+    map.follow(Vec3::ZERO);
+    let seen = map.dirty(1);
+    assert_eq!(seen.len(), 512);
+    assert_eq!(map.dirty_count(1), 512, "still dirty");
+    assert!(map.dirty(9).is_empty(), "no such level");
+}

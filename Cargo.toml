@@ -34,6 +34,7 @@ concordia-command = { path = "crates/concordia-command" }
 concordia-gen = { path = "crates/concordia-gen" }
 concordia-bvh = { path = "crates/concordia-bvh" }
 concordia-sdf = { path = "crates/concordia-sdf" }
+concordia-photon = { path = "crates/concordia-photon" }
 concordia-ai = { path = "crates/concordia-ai" }
 concordia-graph = { path = "crates/concordia-graph" }
 concordia-graph-script = { path = "crates/concordia-graph-script" }
