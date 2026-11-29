@@ -129,7 +129,7 @@ impl Scene {
     }
 
     /// Every voxel of level `k` agrees with the CPU union within one 8-bit step of the widest
-    /// (scaled) band plus filtering; beyond the narrowest band both are lower bounds, so there
+    /// (scaled) band plus the sampler's filtering error; beyond the narrowest band both are lower bounds, so there
     /// they need only agree on the sign.
     fn assert_matches_union(&self, k: usize, what: &str) {
         let voxel = self.map.voxel(k);
@@ -141,7 +141,8 @@ impl Scene {
             .collect();
         let narrow = bands.iter().copied().fold(f32::INFINITY, f32::min);
         let wide = bands.iter().copied().fold(0.0, f32::max);
-        let step = 2.0 * wide / 255.0 * 1.5 + 1e-3;
+        // The fields are sampled no coarser than the clipmap's voxel (`instance_rows`).
+        let step = 2.0 * wide / 255.0 * 1.5 + super::sdf_atlas::sampler_error(voxel) + 1e-3;
         let mut checked = 0;
         for (w, gpu) in self.level(k) {
             let p = (w.as_vec3() + Vec3::splat(0.5)) * voxel;
