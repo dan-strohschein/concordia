@@ -47,3 +47,4 @@ These apply to every change, by humans and agents alike.
 1. `docs/design.md`: what we're building and why.
 2. `plans/README.md`: conventions and milestone status.
 3. The plan for the current milestone, then the `AGENTS.md` of each crate you touch.
+4. `.aidocs/`: AID docs for every crate (signatures, call graph; Layer 2 semantics for the core crates). Read a crate's `.aid` before its source, and query with `squire show <symbol>` / `squire query callstack <fn> --up`. Don't run `squire generate` here; see `.aidocs/README.md`. Claude Code: the `squire` skill in `.claude/skills/squire/`.
