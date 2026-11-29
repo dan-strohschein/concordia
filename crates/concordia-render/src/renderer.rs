@@ -1356,15 +1356,26 @@ impl Renderer {
         let sky_sh = environment
             .as_ref()
             .map(|(sh, _, _)| (*sh, world.environment.as_ref().map_or(0.0, |e| e.intensity)));
+        let screen = match normals_target {
+            Some(t) => Some(crate::gi::photon::gather::GiScreen {
+                normals: device.texture_index(t)?.0,
+                size: (width.get(), height.get()),
+                inv_view_proj: view_proj.inverse(),
+                eye: eye(&view.world),
+            }),
+            None => None,
+        };
         let gi = self.gi.prepare(&crate::gi::GiFrame {
             device,
             compiler: self.pipelines.compiler(),
             world,
             camera: &view.world,
             sky: sky_sh,
+            screen,
         })?;
-        let gi_params = gi.as_ref().and_then(|(_, index)| *index);
-        let mut gi_update = gi.map(|(commands, _)| commands);
+        let gi_params = gi.as_ref().and_then(|p| p.params);
+        let gi_screen = gi.as_ref().and_then(|p| p.screen_gi);
+        let mut gi_update = gi.map(|p| p.passes);
         let frame_params = FrameParams {
             view_proj,
             view: view_m,
@@ -1402,6 +1413,7 @@ impl Renderer {
             prepass_normals: normals_target
                 .map(|t| device.texture_index(t).map(|i| i.0))
                 .transpose()?,
+            gi_screen,
         };
         let block = frame_block(&frame_params);
         let frame_buf = frame.keep(up.buffer(device, &block, "frame")?);
@@ -2461,7 +2473,8 @@ impl Renderer {
         };
         let jobs = cache.plan(world, params.eye);
         let light = cache.take_lighting();
-        if jobs.is_empty() && light.is_none() {
+        let gather = cache.take_gather();
+        if jobs.is_empty() && light.is_none() && gather.is_none() {
             return Ok(None);
         }
         let textures = [
@@ -2512,7 +2525,18 @@ impl Renderer {
             side,
             first_use,
             light,
+            gather,
         }))
+    }
+
+    /// The GI technique's screen-space irradiance, read back, and its size (Photon's tests).
+    #[cfg(test)]
+    pub(crate) fn read_screen_gi(&self) -> Option<crate::gi::photon::gather::GatherImage> {
+        let (texture, (w, h)) = self.gi.screen_gi()?;
+        let format = crate::gi::photon::gather::GATHER;
+        crate::gi::photon::surface_cache::read_rgba(self.device.as_ref(), texture, (w, h), format)
+            .ok()
+            .map(|texels| (texels, (w, h)))
     }
 
     /// The technique's surface cache (the capture tests).
@@ -2805,7 +2829,7 @@ impl Renderer {
         }
         // After GI's passes, so lighting sees this frame's scene (M9 9.4a).
         if let Some(capture) = capture {
-            crate::gi::photon::capture::add_capture(&mut graph, capture);
+            crate::gi::photon::capture::add_capture(&mut graph, capture, prepass_normals);
         }
         let targets = add_forward(
             &mut graph,

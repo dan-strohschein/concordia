@@ -57,7 +57,8 @@ struct Frame {
     // table, vsm.w = clipmap levels.
     uint4 vsm;
     // Probe GI (M4 4.8): gi.x = the probes' parameter block + 1 (0: off); gi.y = the camera
-    // prepass's normals target + 1 (0: none; M9 9.0b4).
+    // prepass's normals target + 1 (0: none; M9 9.0b4); gi.z = a screen-space irradiance
+    // texture at half resolution + 1 (0: none; Photon, M9 9.6a).
     uint4 gi;
 };
 // Per light: position+range, direction, exposed radiance, spot (scale, offset).
@@ -673,7 +674,7 @@ float3 prefiltered(Frame* frame, float3 r, float roughness) {
 static float3 g_gi_irradiance = float3(0.0);
 
 float3 ambient(Frame* frame, Closure c, float3 v) {
-    bool gi = frame.gi.x != 0;
+    bool gi = frame.gi.x != 0 || frame.gi.z != 0;
     float3 gi_diffuse = gi ? c.diffuse * g_gi_irradiance : float3(0.0);
     if (frame.ibl.w < 0.5) { return gi_diffuse; }
     float3 n = c.n;
@@ -954,6 +955,9 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     if (frame.gi.x != 0) {
         g_gi_irradiance = gi_irradiance(gi_volume(frame.gi.x - 1), i.world, geometric, v) * asfloat(frame.debug.y);
     }
+    if (frame.gi.z != 0) {
+        g_gi_irradiance = g_textures.tex[in_table(frame.gi.z - 1)].Load(int3(int2(i.position.xy) / 2, 0)).rgb * asfloat(frame.debug.y);
+    }
     Entry ambient_light = single ? covered(slab_entry(frame, c0, EVAL_AMBIENT, v, v, 0, false), blend)
                                  : run(frame, rows, EVAL_AMBIENT, v, v, i.uv, 0, blend);
     lit += ambient_light.color;
@@ -999,8 +1003,9 @@ float4 prepass_normal_view(Frame* frame, float2 px) {
 }
 
 // The camera prepass's normals target (M9 9.0b4): the first closure's shading normal (normal maps
-// applied, facing the viewer) octahedral in xy, its roughness in z, and 1 in w where a surface
-// was drawn; the same closure the `normals` and `roughness_metallic` views show. Every meshlet
+// applied, facing the viewer) octahedral in xy, its roughness in z, and 1 + the view distance in
+// w where a surface was drawn (0 where none; Photon's gather rebuilds positions from it, M9 9.6a);
+// the same closure the `normals` and `roughness_metallic` views show. Every meshlet
 // route's push constants start like `DrawPush` (frame, instances, item, materials, material).
 [shader("fragment")]
 float4 prepass_normals_fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push) : SV_Target0 {
@@ -1011,7 +1016,7 @@ float4 prepass_normals_fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush
     float3 v = normalize(frame.eye.xyz - i.world);
     uint4* r = rows + 1 + rows[0].y;
     Closure c = load_closure(frame, r, i, front, v, false, closure_features(r, 0));
-    return float4(gi_octa_encode(c.n), c.roughness, 1.0);
+    return float4(gi_octa_encode(c.n), c.roughness, 1.0 + distance(frame.eye.xyz, i.world));
 }
 
 // The surface cache's capture (M9 9.3b; `src/gi/photon/capture.rs`): what `run` gives the

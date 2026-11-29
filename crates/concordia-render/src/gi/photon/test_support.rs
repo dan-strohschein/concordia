@@ -65,6 +65,7 @@ impl Technique for Lit {
         Ok(Some(Prepared {
             passes: vec![("gi.sdf", sdf)],
             params: None,
+            screen_gi: None,
         }))
     }
     fn ray_queries(&self) -> bool {

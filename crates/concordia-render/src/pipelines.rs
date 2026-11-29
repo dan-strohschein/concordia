@@ -22,7 +22,8 @@ pub(crate) const DEPTH: Format = Format::Depth32Float;
 pub(crate) const MOTION: Format = Format::Rg16Float;
 /// Display output (sRGB-encoded on write).
 pub(crate) const OUTPUT: Format = Format::Rgba8UnormSrgb;
-/// The camera prepass's normals and roughness (M9 9.0b4): octahedral normal, roughness, coverage.
+/// The camera prepass's normals and roughness (M9 9.0b4): octahedral normal, roughness, and
+/// 1 + the view distance where drawn (0 where not; M9 9.6a).
 pub(crate) const PREPASS_NORMALS: Format = Format::Rgba16Float;
 
 /// The render crate's Slang sources.

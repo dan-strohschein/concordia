@@ -14,11 +14,15 @@ pub(crate) mod card_tables;
 pub(crate) mod clipmap_gpu;
 #[cfg(test)]
 mod clipmap_tests;
+pub(crate) mod gather;
 pub(crate) mod scene;
 #[cfg(test)]
 mod screen_tests;
 pub(crate) mod sdf_atlas;
 pub(crate) mod surface_cache;
+pub(crate) mod technique;
+#[cfg(test)]
+mod technique_tests;
 #[cfg(test)]
 mod test_support;
 pub(crate) mod tracer;

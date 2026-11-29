@@ -2,8 +2,8 @@
 
 use concordia_assets::{AssetRef, Material, MeshData};
 
+use super::Gi;
 use super::technique::{GiFrame, GiStats, Prepared, ScreenInputs, Technique, technique_for};
-use super::{Gi, GiPasses};
 use crate::RenderError;
 
 /// GI as the renderer runs it.
@@ -73,10 +73,7 @@ impl GiState {
 
     /// This frame's GI passes and the parameter block's bindless index for sampling (`None` while
     /// off); records the stats.
-    pub(crate) fn prepare(
-        &mut self,
-        frame: &GiFrame<'_>,
-    ) -> Result<Option<(GiPasses, Option<u32>)>, RenderError> {
+    pub(crate) fn prepare(&mut self, frame: &GiFrame<'_>) -> Result<Option<Prepared>, RenderError> {
         let prepared = match &mut self.technique {
             Some(t) => t.prepare(frame)?,
             None => None,
@@ -93,7 +90,7 @@ impl GiState {
                 .flat_map(|p| p.passes.iter().map(|(name, _)| (*name).to_owned()))
                 .collect(),
         };
-        Ok(prepared.map(|Prepared { passes, params }| (passes, params)))
+        Ok(prepared)
     }
 
     /// The technique's surface cache, if it keeps one (M9 9.3b).
@@ -101,6 +98,12 @@ impl GiState {
         &mut self,
     ) -> Option<&mut crate::gi::photon::surface_cache::SurfaceCache> {
         self.technique.as_mut().and_then(|t| t.surface_cache())
+    }
+
+    /// The technique's screen-space irradiance texture and size (M9 9.6a; tests).
+    #[cfg(test)]
+    pub(crate) fn screen_gi(&self) -> Option<(concordia_rhi::Texture, (u32, u32))> {
+        self.technique.as_ref().and_then(|t| t.screen_gi())
     }
 
     /// What GI did last frame.

@@ -38,6 +38,8 @@ pub(crate) struct CapturePass {
     pub first_use: bool,
     /// The lighting work (M9 9.4a, 9.4b).
     pub light: Option<CardWork>,
+    /// The final gather (M9 9.6a), after the lighting.
+    pub gather: Option<super::gather::GatherWork>,
 }
 
 /// The usage the captured textures are made with.
@@ -47,9 +49,14 @@ pub(crate) const ATLAS_USAGE: TextureUsage = TextureUsage::SAMPLED
     .union(TextureUsage::COPY_SRC);
 
 /// Adds `gi.capture` (when cards are captured), then `gi.card_light` and `gi.card_radiosity`
-/// (when lit) to the frame. Light goes first, using the indirect irradiance radiosity gathered
-/// last frame, so radiosity reads this frame's radiance: no pass reads what a later one writes.
-pub(crate) fn add_capture(graph: &mut RenderGraph, pass: CapturePass) {
+/// (when lit), then `gi.gather` (with the camera prepass's normals, `prepass`) to the frame.
+/// Light goes first, using the indirect irradiance radiosity gathered last frame, so radiosity
+/// reads this frame's radiance: no pass reads what a later one writes.
+pub(crate) fn add_capture(
+    graph: &mut RenderGraph,
+    pass: CapturePass,
+    prepass: Option<GraphTexture>,
+) {
     let first_radiance = pass.light.as_ref().is_some_and(|w| w.first_radiance);
     let import = |graph: &mut RenderGraph, target: CacheTarget, texture, fresh: bool| {
         let desc = TextureDesc {
@@ -93,10 +100,50 @@ pub(crate) fn add_capture(graph: &mut RenderGraph, pass: CapturePass) {
             pass.side,
         );
     }
-    let Some(work) = pass.light else {
+    if let (Some(gather), Some(normals)) = (pass.gather, prepass) {
+        let target = graph.import_texture(
+            "photon gather",
+            gather.target,
+            TextureDesc {
+                width: NonZeroU32::new(gather.size.0).unwrap_or(NonZeroU32::MIN),
+                height: NonZeroU32::new(gather.size.1).unwrap_or(NonZeroU32::MIN),
+                format: super::gather::GATHER,
+                usage: super::gather::GATHER_USAGE,
+                ..TextureDesc::default()
+            },
+            if gather.first {
+                Layout::Undefined
+            } else {
+                Layout::ShaderRead
+            },
+            Some(Layout::ShaderRead),
+        );
+        // Lit cards first: the gather reads this frame's radiance.
+        if let Some(work) = pass.light {
+            add_lighting(graph, captured, targets[3], work, &import);
+        }
+        add_commands(
+            graph,
+            "gi.gather",
+            &[normals, targets[3]],
+            target,
+            gather.commands,
+        );
         return;
-    };
-    let radiance = targets[3];
+    }
+    if let Some(work) = pass.light {
+        add_lighting(graph, captured, targets[3], work, &import);
+    }
+}
+
+/// `gi.card_light`, then `gi.card_radiosity` with the indirect pair.
+fn add_lighting(
+    graph: &mut RenderGraph,
+    captured: [GraphTexture; 3],
+    radiance: GraphTexture,
+    work: CardWork,
+    import: &dyn Fn(&mut RenderGraph, CacheTarget, Texture, bool) -> GraphTexture,
+) {
     let pair = work.indirect.map(|p| {
         (
             import(graph, CacheTarget::Indirect, p.read.0, p.read.2),

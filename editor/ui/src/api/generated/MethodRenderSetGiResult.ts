@@ -3,7 +3,7 @@
 /**
  * The technique.
  */
-export type GiTechnique = "off" | "probes";
+export type GiTechnique = "off" | "probes" | "photon";
 
 /**
  * `render.set_gi` result: what GI now runs with.
