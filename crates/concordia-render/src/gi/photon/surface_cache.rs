@@ -120,6 +120,9 @@ pub(crate) struct CachedCard {
     pub dirty: bool,
     /// The cache frame it was last lit in.
     pub last_lit: u64,
+    /// Frames lit since the scene last changed (radiosity's blend restarts on a change, so GI
+    /// follows it within a few frames; M9 9.6b).
+    pub since_change: u32,
 }
 
 /// A card to capture this frame: the draw it belongs to, where it goes, and its view.
@@ -163,6 +166,8 @@ pub(crate) struct SurfaceCache {
     captured_last: usize,
     /// Frames lit so far.
     frame: u64,
+    /// The scene changed (every card was marked dirty) since the gather last asked.
+    changed: bool,
 }
 
 impl SurfaceCache {
@@ -224,6 +229,7 @@ impl SurfaceCache {
             entries: BTreeMap::new(),
             captured_last: 0,
             frame: 0,
+            changed: false,
         })
     }
 
@@ -287,6 +293,7 @@ impl SurfaceCache {
                     material: *material,
                     dirty: true,
                     last_lit: 0,
+                    since_change: 0,
                 };
                 self.entries.insert(*key, entry);
             }
@@ -368,12 +375,19 @@ impl SurfaceCache {
         any
     }
 
-    /// Every card is relit before the others' round robin resumes (a light or an instance
-    /// changed).
+    /// Every card is relit before the others' round robin resumes, and radiosity's blend starts
+    /// over (a light or an instance changed); [`SurfaceCache::take_changed`] tells the gather.
     pub(crate) fn mark_dirty_all(&mut self) {
         for entry in self.entries.values_mut() {
             entry.dirty = true;
+            entry.since_change = 0;
         }
+        self.changed = true;
+    }
+
+    /// Whether the scene changed since this was last asked.
+    pub(crate) fn take_changed(&mut self) -> bool {
+        std::mem::replace(&mut self.changed, false)
     }
 
     /// Frames lit so far.
@@ -510,6 +524,7 @@ impl SurfaceCache {
         for i in work {
             if let Some(entry) = self.entries.get_mut(&keys[i as usize]) {
                 entry.lit_frames = entry.lit_frames.saturating_add(1);
+                entry.since_change = entry.since_change.saturating_add(1);
                 entry.dirty = false;
                 entry.last_lit = self.frame;
             }

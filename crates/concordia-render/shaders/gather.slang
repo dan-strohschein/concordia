@@ -1,11 +1,12 @@
-// Photon's final gather (M9 9.6a; `src/gi/photon/gather.rs`). Parameter rows: clip → world (0-3),
-// the eye and the finest clipmap voxel (4), the prepass's size and the target's (5, uint), the
-// prepass normals target, rays per pixel, the frame and this frame's weight (6).
+// Photon's final gather (M9 9.6a, 9.6b; `src/gi/photon/gather.rs`). Parameter rows: clip → world
+// (0-3), the eye and the finest clipmap voxel (4), the prepass's size and the target's (5, uint),
+// the prepass normals target, rays per pixel, the frame and this frame's weight (6), last frame's
+// world → clip (7-10), last frame's eye and whether there is history (11).
 import bindless;
 import gi;
 import trace;
 
-struct GatherPush { uint params; uint rays; uint hits; uint target; };
+struct GatherPush { uint params; uint rays; uint hits; uint target; uint history; uint _a; uint _b; uint _c; };
 
 static const float GATHER_SKIP = -3.0;
 
@@ -24,9 +25,46 @@ float3 cosine_dir(float3 n, float u1, float u2) {
     return normalize(t * (r * cos(phi)) + b * (r * sin(phi)) + n * sqrt(max(0.0, 1.0 - u1)));
 }
 
+// The prepass surface under target pixel `at` (its top-left full-resolution texel): its world
+// position and normal (false where nothing was drawn).
+bool surface(float4* p, uint2 at, out float3 x, out float3 n) {
+    uint4 sizes = asuint(p[5]);
+    uint2 full = min(at * 2u, sizes.xy - 1u);
+    float4 nd = g_textures.tex[asuint(p[6]).x].Load(int3(int2(full), 0));
+    x = float3(0.0);
+    n = float3(0.0, 1.0, 0.0);
+    if (nd.w < 0.5) { return false; }
+    float2 ndc = float2((float(full.x) + 0.5) / float(sizes.x) * 2.0 - 1.0, 1.0 - (float(full.y) + 0.5) / float(sizes.y) * 2.0);
+    float4 q = float4(ndc, 1.0, 1.0);
+    float4 h = float4(dot(p[0], q), dot(p[1], q), dot(p[2], q), dot(p[3], q));
+    float3 eye = p[4].xyz;
+    x = eye + normalize(h.xyz / h.w - eye) * (nd.w - 1.0);
+    n = gi_octa_decode(nd.xy);
+    return true;
+}
+
+// Last frame's irradiance at `x`: the other texture of the pair under `x` seen through last
+// frame's view, where its view distance agrees (false: no history there).
+bool history_at(float4* p, uint history, float3 x, out float3 old) {
+    old = float3(0.0);
+    if (p[11].w < 0.5) { return false; }
+    float4 q = float4(x, 1.0);
+    float4 c = float4(dot(p[7], q), dot(p[8], q), dot(p[9], q), dot(p[10], q));
+    if (c.w <= 0.0) { return false; }
+    float2 ndc = c.xy / c.w;
+    if (any(abs(ndc) >= 1.0)) { return false; }
+    uint4 sizes = asuint(p[5]);
+    float2 uv = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+    int2 px = int2(min(uint2(uv * float2(sizes.zw)), sizes.zw - 1u));
+    float4 h = g_textures.tex[history].Load(int3(px, 0));
+    float expected = distance(p[11].xyz, x);
+    if (abs(h.w - expected) > 0.05 * expected + 0.05) { return false; }
+    old = h.rgb;
+    return true;
+}
+
 // One thread per ray: target pixel `i / rays`, ray `i % rays`, from the prepass surface under the
-// pixel's top-left full-resolution texel (offset one finest voxel along its normal); pixels with
-// no surface skip their rays.
+// pixel (offset one finest voxel along its normal); pixels with no surface skip their rays.
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void gather_rays(uint3 id : SV_DispatchThreadID, uniform GatherPush push) {
@@ -40,18 +78,12 @@ void gather_rays(uint3 id : SV_DispatchThreadID, uniform GatherPush push) {
     float4* ray = ((float4*)g_buffers.ptr[push.rays]) + id.x * 2;
     float4* hit = ((float4*)g_buffers.ptr[push.hits]) + id.x;
     uint2 at = uint2(pixel % sizes.z, pixel / sizes.z);
-    uint2 full = min(at * 2u, sizes.xy - 1u);
-    float4 nd = g_textures.tex[info.x].Load(int3(int2(full), 0));
-    if (nd.w < 0.5) {
+    float3 x;
+    float3 n;
+    if (!surface(p, at, x, n)) {
         hit[0] = float4(0.0, 0.0, 0.0, GATHER_SKIP);
         return;
     }
-    float2 ndc = float2((float(full.x) + 0.5) / float(sizes.x) * 2.0 - 1.0, 1.0 - (float(full.y) + 0.5) / float(sizes.y) * 2.0);
-    float4 q = float4(ndc, 1.0, 1.0);
-    float4 h = float4(dot(p[0], q), dot(p[1], q), dot(p[2], q), dot(p[3], q));
-    float3 eye = p[4].xyz;
-    float3 x = eye + normalize(h.xyz / h.w - eye) * (nd.w - 1.0);
-    float3 n = gi_octa_decode(nd.xy);
     uint seed = hash(pixel * 9781u ^ info.z * 6271u ^ k * 2851u);
     float3 d = cosine_dir(n, unit(seed), unit(seed + 1u));
     ray[0] = float4(x + n * p[4].w, 0.0);
@@ -60,7 +92,8 @@ void gather_rays(uint3 id : SV_DispatchThreadID, uniform GatherPush push) {
 }
 
 // One thread per target pixel: π × its rays' mean radiance (rays left pending read black),
-// blended with last frame's by this frame's weight.
+// blended by this frame's weight with last frame's at the same surface (none there: this frame's
+// alone); the view distance in w, for the next frame's reprojection.
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void gather_resolve(uint3 id : SV_DispatchThreadID, uniform GatherPush push) {
@@ -81,7 +114,11 @@ void gather_resolve(uint3 id : SV_DispatchThreadID, uniform GatherPush push) {
         if (h.w != TRACE_PENDING) { sum += h.rgb; }
     }
     float3 e = sum * (3.14159265 / float(rays));
+    float3 x;
+    float3 n;
+    surface(p, uint2(px), x, n);
     float w = asfloat(info.w);
-    float4 old = g_storage.tex[push.target][px];
-    g_storage.tex[push.target][px] = float4(w >= 1.0 ? e : lerp(old.rgb, e, w), 1.0);
+    float3 old;
+    bool kept = w < 1.0 && history_at(p, push.history, x, old);
+    g_storage.tex[push.target][px] = float4(kept ? lerp(old, e, w) : e, distance(p[4].xyz, x));
 }

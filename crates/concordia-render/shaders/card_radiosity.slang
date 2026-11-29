@@ -3,7 +3,8 @@
 // hits read the card radiance lit earlier this frame (`card_lookup`), misses the sky's SH9; the
 // next frame's direct light adds the result. The estimate of indirect irradiance (π / rays ·
 // Σ radiance) is blended with last frame's (`previous`, the pair's other texture) with weight
-// max(1 / frames lit, floor), so a new card converges fast and an old one stays smooth.
+// max(1 / frames lit since the scene changed, floor), so a new card or a change converges fast
+// and a settled one stays smooth.
 import bindless;
 import card_cache;
 import clipmap;
@@ -71,7 +72,8 @@ void card_gather(uint3 id : SV_DispatchThreadID, uniform GatherPush push) {
         e += card_lookup(tables, hit, clip_normal(push.clip, push.levels, hit), 2.0 * voxel).rgb;
     }
     e *= 3.14159265 / float(max(push.rays, 1u));
-    float w = max(1.0 / float(max(asuint(rows[10]).x, 1u)), push.floor);
+    // Frames since the scene changed: a change restarts the blend, so GI follows it fast.
+    float w = max(1.0 / float(max(asuint(rows[10]).z, 1u)), push.floor);
     float4 old = g_textures.tex[push.previous].Load(int3(px, 0));
     g_storage.tex[push.indirect][px] = float4(w >= 1.0 ? e : lerp(old.rgb, e, w), 1.0);
 }

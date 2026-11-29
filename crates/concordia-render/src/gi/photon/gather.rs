@@ -1,7 +1,9 @@
-//! Photon's final gather (M9 9.6a): each pixel of a half-resolution target sends cosine-weighted
-//! rays from the camera prepass's surface (its normal, and its position from the view distance the
-//! prepass keeps), the tracer chain resolves them, and their mean radiance (× π: irradiance) is
-//! blended over frames into the target the forward pass reads for diffuse GI. Three dispatches:
+//! Photon's final gather (M9 9.6a, 9.6b): each pixel of a half-resolution target sends
+//! cosine-weighted rays from the camera prepass's surface (its normal, and its position from the
+//! view distance the prepass keeps), the tracer chain resolves them, and their mean radiance (× π:
+//! irradiance) is blended with last frame's at the same surface (reprojected through last frame's
+//! view into the other texture of a pair, kept where the view distance agrees) into the target the
+//! forward pass reads for diffuse GI. A change in the scene restarts the blend. Three dispatches:
 //! `gather_rays`, the tracer's, `gather_resolve` (`shaders/gather.slang`).
 
 use std::num::NonZeroU32;
@@ -33,7 +35,8 @@ pub(crate) struct GiScreen {
     pub normals: u32,
     /// Its size.
     pub size: (u32, u32),
-    /// The camera's clip → world and position.
+    /// The camera's world → clip, clip → world and position.
+    pub view_proj: Mat4,
     pub inv_view_proj: Mat4,
     pub eye: Vec3,
 }
@@ -60,12 +63,24 @@ impl Default for GatherSettings {
 #[cfg(test)]
 pub(crate) type GatherImage = (Vec<[f32; 4]>, (u32, u32));
 
-/// One frame's gather: its commands and target, and whether this is the target's first write.
+/// One frame's gather: its commands, the target it writes and the history it reads (the pair's
+/// other texture), each with whether this is its first use.
 pub(crate) struct GatherWork {
     pub commands: Vec<Command>,
-    pub target: Texture,
+    pub target: (Texture, bool),
+    pub history: (Texture, bool),
     pub size: (u32, u32),
-    pub first: bool,
+}
+
+/// The pair of targets: textures, bindless indices, whether each has been written, and which was
+/// written last.
+#[derive(Debug, Clone, Copy)]
+struct Pair {
+    textures: [Texture; 2],
+    indices: [u32; 2],
+    written: [bool; 2],
+    latest: usize,
+    size: (u32, u32),
 }
 
 /// The gather's pipelines, buffers and target.
@@ -76,8 +91,10 @@ pub(crate) struct Gather {
     params: Slot,
     rays: Slot,
     hits: Slot,
-    target: Option<(Texture, u32, (u32, u32))>,
+    pair: Option<Pair>,
     frames: u32,
+    /// Last frame's view (world → clip) and eye, for reprojection.
+    last_view: Option<(Mat4, Vec3)>,
 }
 
 impl Gather {
@@ -99,37 +116,51 @@ impl Gather {
             params: Slot::default(),
             rays: Slot::default(),
             hits: Slot::default(),
-            target: None,
+            pair: None,
             frames: 0,
+            last_view: None,
         })
     }
 
-    /// The target for `screen` (half its size), made on first use or when the size changes;
-    /// whether it is new.
-    fn ensure_target(
-        &mut self,
-        device: &dyn Device,
-        screen: &GiScreen,
-    ) -> Result<bool, RenderError> {
+    /// The pair for `screen` (half its size), made on first use or when the size changes.
+    fn ensure_pair(&mut self, device: &dyn Device, screen: &GiScreen) -> Result<Pair, RenderError> {
         let size = (screen.size.0.div_ceil(2), screen.size.1.div_ceil(2));
-        if self.target.is_some_and(|(_, _, s)| s == size) {
-            return Ok(false);
+        if let Some(pair) = self.pair.filter(|p| p.size == size) {
+            return Ok(pair);
         }
-        if let Some((old, _, _)) = self.target.take() {
-            device.destroy_texture(old);
+        if let Some(old) = self.pair.take() {
+            old.textures.iter().for_each(|t| device.destroy_texture(*t));
         }
         let side = |v: u32| NonZeroU32::new(v).unwrap_or(NonZeroU32::MIN);
-        let texture = device.create_texture(&TextureDesc {
-            width: side(size.0),
-            height: side(size.1),
-            format: GATHER,
-            usage: GATHER_USAGE,
-            label: "photon gather".into(),
-            ..TextureDesc::default()
-        })?;
-        self.target = Some((texture, device.texture_index(texture)?.0, size));
+        let make = || {
+            device.create_texture(&TextureDesc {
+                width: side(size.0),
+                height: side(size.1),
+                format: GATHER,
+                usage: GATHER_USAGE,
+                label: "photon gather".into(),
+                ..TextureDesc::default()
+            })
+        };
+        let textures = [make()?, make()?];
+        let pair = Pair {
+            textures,
+            indices: [
+                device.texture_index(textures[0])?.0,
+                device.texture_index(textures[1])?.0,
+            ],
+            written: [false; 2],
+            latest: 0,
+            size,
+        };
+        self.pair = Some(pair);
+        self.reset();
+        Ok(pair)
+    }
+
+    /// The scene changed: the next frame starts the blend over (reprojection still finds where).
+    pub(crate) fn reset(&mut self) {
         self.frames = 0;
-        Ok(true)
     }
 
     /// This frame's gather over `screen`, traced by `tracer` through `scene`.
@@ -141,10 +172,9 @@ impl Gather {
         scene: &TraceScene,
         voxel: f32,
     ) -> Result<GatherWork, RenderError> {
-        let first = self.ensure_target(device, screen)?;
-        let (target, target_index, size) = self
-            .target
-            .ok_or_else(|| RenderError::InvalidSettings("the gather has no target".into()))?;
+        let mut pair = self.ensure_pair(device, screen)?;
+        let (read, write) = (pair.latest, 1 - pair.latest);
+        let size = pair.size;
         let count = size.0 * size.1 * self.settings.rays;
         self.rays
             .ensure(device, u64::from(count) * 32, "gather rays")?;
@@ -162,6 +192,16 @@ impl Gather {
             self.frames,
             weight.to_bits(),
         ]);
+        // Last frame's view, and whether there is history to reproject (row 11's w).
+        let history = pair.written[read];
+        let (last_vp, last_eye) = self.last_view.unwrap_or((screen.view_proj, screen.eye));
+        rows.extend((0..4).map(|k| last_vp.row(k).to_array().map(f32::to_bits)));
+        rows.push(
+            last_eye
+                .extend(if history { 1.0 } else { 0.0 })
+                .to_array()
+                .map(f32::to_bits),
+        );
         let bytes: Vec<u8> = rows
             .iter()
             .flatten()
@@ -173,7 +213,11 @@ impl Gather {
             self.params.index(),
             self.rays.index(),
             self.hits.index(),
-            target_index,
+            pair.indices[write],
+            pair.indices[read],
+            0,
+            0,
+            0,
         ];
         let push_bytes: Vec<u8> = push.iter().flat_map(|w| w.to_le_bytes()).collect();
         let mut commands = vec![
@@ -201,21 +245,26 @@ impl Gather {
             },
         ]);
         self.frames = self.frames.saturating_add(1);
-        Ok(GatherWork {
+        self.last_view = Some((screen.view_proj, screen.eye));
+        let work = GatherWork {
             commands,
-            target,
+            target: (pair.textures[write], !pair.written[write]),
+            history: (pair.textures[read], !pair.written[read]),
             size,
-            first,
-        })
+        };
+        pair.written[write] = true;
+        pair.latest = write;
+        self.pair = Some(pair);
+        Ok(work)
     }
 
-    /// The target's bindless index (what the forward pass samples), once made.
+    /// The bindless index of the texture written last (what the forward pass samples).
     pub(crate) fn target_index(&self) -> Option<u32> {
-        self.target.map(|(_, i, _)| i)
+        self.pair.map(|p| p.indices[p.latest])
     }
 
-    /// The target and its size, once made.
+    /// The texture written last and its size.
     pub(crate) fn target(&self) -> Option<(Texture, (u32, u32))> {
-        self.target.map(|(t, _, s)| (t, s))
+        self.pair.map(|p| (p.textures[p.latest], p.size))
     }
 }

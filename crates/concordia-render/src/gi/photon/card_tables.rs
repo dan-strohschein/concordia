@@ -1,7 +1,7 @@
 //! The surface cache's cards and instances on the GPU (M9 9.4b), uploaded once a frame for the
 //! lighting and radiosity passes and for hit lookups (`card_cache.slang` mirrors the layout).
 //! A card: clip → world (4 rows), world → clip (4), its square, its world normal and depth extent
-//! in metres, its frames lit and instance. An instance: its world bounds with its first card, and
+//! in metres, its frames lit, instance and frames lit since the scene changed. An instance: its world bounds with its first card, and
 //! the bounds' max with its card count.
 
 use concordia_core::math::{Mat4, Vec3};
@@ -109,7 +109,7 @@ fn rows_of(c: &CachedCard, instance: u32) -> Vec<[u32; 4]> {
         .transform_vector3(c.card.normal())
         .normalize_or_zero();
     rows.push(normal.extend(c.depth_extent).to_array().map(f32::to_bits));
-    rows.push([c.lit_frames, instance, 0, 0]);
+    rows.push([c.lit_frames, instance, c.since_change, 0]);
     debug_assert_eq!(rows.len(), CARD_ROWS);
     rows
 }
