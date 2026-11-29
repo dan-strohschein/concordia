@@ -17,6 +17,7 @@ mod registry;
 pub mod restore;
 mod rng;
 pub mod sfx;
+pub mod skin;
 pub mod texture;
 mod wav;
 

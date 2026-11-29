@@ -21,7 +21,8 @@ concordia-core.workspace = true
 # The canyon (M4 4.4c): its builder, and src/canyon.rs, which the canyon tests and the M4 gate
 # share (restore, load the example, render its paths on each draw path).
 concordia-assets.workspace = true
-# The caped mannequin (M8 8.10a): src/caped.rs, shared by the cloth play tests and the cape golden.
+# The caped mannequin (M8 8.10a): src/caped.rs, shared by the cloth play tests and the cape golden;
+# the quarry (M8 8.11b): src/quarry.rs, shared by its builder, its tests and the M8 gate.
 concordia-anim.workspace = true
 concordia-cloth.workspace = true
 concordia-cluster.workspace = true
@@ -49,6 +50,9 @@ serde.workspace = true
 concordia-graph.workspace = true
 lamplight-types = { path = "../examples/m2-lamplight/scripts/lamplight-types" }
 concordia-audio.workspace = true
+concordia-destruction.workspace = true
+concordia-fracture.workspace = true
+concordia-physics.workspace = true
 concordia-input.workspace = true
 concordia-mcp.workspace = true
 concordia-rhi-metal.workspace = true
@@ -68,6 +72,10 @@ path = "tools/canyon_build.rs"
 [[bin]]
 name = "lighting_build"
 path = "tools/lighting_build.rs"
+
+[[bin]]
+name = "quarry_build"
+path = "tools/quarry_build.rs"
 
 # One binary for the integration tests and milestone gates (2026-11-27): each test binary links
 # the whole engine (about 200 MB). Test names start with their file's module (`m0_headless_mcp::`),

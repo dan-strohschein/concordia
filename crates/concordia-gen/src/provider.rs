@@ -26,6 +26,18 @@ pub enum GenKind {
 pub struct GenContext<'a> {
     /// The project root (scripts are read from it; scratch space is under `.concordia/gen`).
     pub project: &'a std::path::Path,
+    /// Wearers' skins its request names ([`ContentProvider::skins`]), resolved beforehand.
+    pub skins: &'a crate::skin::Skins,
+}
+
+impl<'a> GenContext<'a> {
+    /// A context in `project` with no skins.
+    pub fn new(project: &'a std::path::Path) -> Self {
+        Self {
+            project,
+            skins: &crate::skin::NO_SKINS,
+        }
+    }
 }
 
 /// One generated file and what to report about it.
@@ -56,6 +68,12 @@ pub trait ContentProvider: Send + Sync {
     /// Whether it runs in-process from code (not a plugin or an external tool).
     fn procedural(&self) -> bool {
         true
+    }
+    /// The skins (`asset:<id>#skin/<n>`) `request` binds to, which the caller resolves into
+    /// [`GenContext::skins`] first.
+    fn skins(&self, request: &Value) -> Vec<String> {
+        let _ = request;
+        Vec::new()
     }
     /// Generates the file.
     fn generate(

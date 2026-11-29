@@ -1,0 +1,43 @@
+Sidecar(
+    id: "01a224fe-6842-779d-a2be-42f3173ba5a5",
+    importer: "gltf",
+    importer_version: 5,
+    provenance: Some((
+        inputs_hash: "d4b2f28c657869e848d22a551cee5e9ca1d73985b65a06a0613c415e1d308f6a",
+        output: Some("82a19d4de127925da28cf20c2947fbbd07d61c3a2144696a0ff8440f7a185142"),
+        provider: "mesh",
+        provider_version: 1,
+        request: {
+            "ClothPanel": {
+                "form": {
+                    "Cape": {
+                        "flare": 0.25,
+                        "length": 0.949999988079071,
+                        "width": 0.5,
+                    },
+                },
+                "joints": [
+                    "chest",
+                ],
+                "offset": [
+                    0.0,
+                    0.11999999731779099,
+                    -0.20000000298023224,
+                ],
+                "segments": [
+                    10,
+                    16,
+                ],
+                "skin": "asset:01a20103-5d67-756e-88d8-b68de978aece#skin/0",
+            },
+        },
+        seed: 0,
+    )),
+    settings: {
+        "emissive_reference_ev100": None,
+        "meshlets": "auto",
+    },
+    sub_assets: {
+        "mesh/mesh/0": "bb77503b-cc0c-5c73-a452-0ecf7b852c96",
+    },
+)

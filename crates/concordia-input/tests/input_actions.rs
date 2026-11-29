@@ -249,3 +249,53 @@ fn input_actions_is_a_registered_component() {
     let schema = rig.ok("schema.get", json!({"name": "InputActions"}));
     assert!(schema.to_string().contains("watch"), "{schema}");
 }
+
+/// `InputButton` (M8 8.11b) mirrors one action as plain fields, so graphs (which read numbers and
+/// bools) see input: Space (`spawn_box`) pressed on tick 0 and released on tick 2 reads just
+/// pressed, held, then just released, by the same rules as `InputActions`; an unknown action
+/// reads released.
+#[test]
+fn input_button_mirrors_one_action_as_plain_fields() {
+    use concordia_input::InputButton;
+    let mut rig = Rig::new(vec![]);
+    let spawn = |rig: &mut Rig, action: &str| {
+        rig.ok(
+            "entity.spawn",
+            json!({"components": {"InputButton": {"action": action}}}),
+        )["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let (id, unknown) = (spawn(&mut rig, "spawn_box"), spawn(&mut rig, "fly"));
+    rig.key(0, "Space", true);
+    rig.key(2, "Space", false);
+    let read = |rig: &Rig, id: &str| {
+        rig.engine
+            .world(WorldSel::play)
+            .unwrap()
+            .get::<InputButton>(id.parse().unwrap())
+            .cloned()
+            .expect("InputButton in the play world")
+    };
+    let button = |pressed, just_pressed, just_released| InputButton {
+        action: "spawn_box".into(),
+        pressed,
+        just_pressed,
+        just_released,
+    };
+    for want in [
+        button(true, true, false),
+        button(true, false, false),
+        button(false, false, true),
+        button(false, false, false),
+    ] {
+        rig.ok("sim.step", json!({"ticks": 1}));
+        assert_eq!(read(&rig, &id), want);
+        let idle = read(&rig, &unknown);
+        assert!(
+            !idle.pressed && !idle.just_pressed && !idle.just_released,
+            "{idle:?}"
+        );
+    }
+}

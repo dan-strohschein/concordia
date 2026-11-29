@@ -1,0 +1,45 @@
+Sidecar(
+    id: "01a224fe-6845-7230-b3e9-2cf203b5b79b",
+    importer: "gltf",
+    importer_version: 5,
+    provenance: Some((
+        inputs_hash: "319cccfdbfb8076dfea0f936bd0751e0e2e9283b24e279f8c57bf8cc0752847c",
+        output: Some("3477abf715b8ce14c287756d25b90549750abf2208a0bf90ec422b9c3e13e7b7"),
+        provider: "mesh",
+        provider_version: 1,
+        request: {
+            "ClothPanel": {
+                "form": {
+                    "Skirt": {
+                        "hem": 0.3199999928474426,
+                        "length": 0.41999998688697815,
+                        "top": 0.20000000298023224,
+                    },
+                },
+                "joints": [
+                    "pelvis",
+                    "thigh.L",
+                    "thigh.R",
+                ],
+                "offset": [
+                    0.0,
+                    0.10000000149011612,
+                    0.0,
+                ],
+                "segments": [
+                    24,
+                    8,
+                ],
+                "skin": "asset:01a20103-5d67-756e-88d8-b68de978aece#skin/0",
+            },
+        },
+        seed: 0,
+    )),
+    settings: {
+        "emissive_reference_ev100": None,
+        "meshlets": "auto",
+    },
+    sub_assets: {
+        "mesh/mesh/0": "d93462ba-abb4-5203-8841-c248bdd07a54",
+    },
+)

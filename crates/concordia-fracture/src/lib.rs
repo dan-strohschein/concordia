@@ -24,7 +24,7 @@ pub use methods::{
     FractureInspectParams, FractureInspectResult, PieceSummary, load, read_recipe, write_recipe,
 };
 pub use module::FractureModule;
-pub use pattern::{Cell, MAX_CELLS, Pattern};
+pub use pattern::{Cell, MAX_CELLS, MAX_LINEAR_CELLS, Pattern};
 pub use recipe::{Breakable, CacheEntry, CacheReplay, EXTENSION, FRACTURE_VERSION, recipe_hash};
 pub use store::{Stored, cache_key, pieces};
 pub use structure::{

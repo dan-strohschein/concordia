@@ -72,6 +72,12 @@ lamplight-build: wasm native-fixtures
 canyon-build:
     cargo run -p concordia-tests --bin canyon_build
 
+# Rebuild the M8 quarry (examples/m8-quarry, 8.11b): its generated meshes (the ground, the wall,
+# the projectile, the cape and skirt panels) and their sidecars, the wall's recipe, the launcher's
+# graph, the garments, the body proxies and the scene.
+quarry-build:
+    cargo run -p concordia-tests --bin quarry_build
+
 # Rebuilds examples/m4-lighting's scenes (M4 4.7): meshes by gen.run, the layout, the sun.
 lighting-build:
     cargo run -p concordia-tests --bin lighting_build

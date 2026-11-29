@@ -1,0 +1,11 @@
+InputMap(
+    actions: {
+        "fire": (
+            bindings: [
+                Key(F),
+                MouseButton(Left),
+            ],
+            kind: Button,
+        ),
+    },
+)
