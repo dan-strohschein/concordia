@@ -101,6 +101,7 @@ export interface FrameStats {
    * The renderer's frame number (counts captures and viewport frames).
    */
   frame: number;
+  gi: GiStats;
   /**
    * GPU time of its commands (ms); null until measured, or when the device cannot tell.
    */
@@ -209,6 +210,24 @@ export interface ClosureMergeStats {
    * The merged slabs: `[a, b]` or `[top, bottom]`.
    */
   slabs: string[];
+}
+/**
+ * Diffuse GI: the technique that ran, whether it traced with ray queries, and its passes
+ * (M9 9.0b2).
+ */
+export interface GiStats {
+  /**
+   * The passes it added to the frame graph, in order.
+   */
+  passes: string[];
+  /**
+   * Whether it traced with ray queries (else the software BVH).
+   */
+  ray_queries: boolean;
+  /**
+   * The technique that ran (`off` when none did).
+   */
+  technique: string;
 }
 /**
  * What the meshlet path drew in the forward pass.

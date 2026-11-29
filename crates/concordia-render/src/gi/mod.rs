@@ -6,9 +6,11 @@ mod error;
 mod gpu;
 pub mod octa;
 mod probe;
+mod probe_technique;
 mod scene;
 mod settings;
 mod state;
+mod technique;
 
 pub use api::{RenderSetGi, RenderSetGiParams, RenderSetGiResult};
 pub use error::GiError;
@@ -17,3 +19,7 @@ pub use probe::{BASE_HYSTERESIS, ProbeRay, ProbeState, chebyshev, hysteresis, re
 pub use scene::{GiInstance, GiLook, GiScene, UpdateReport, material, proxy};
 pub use settings::{Gi, GiSettings, GiTechnique};
 pub(crate) use state::GiState;
+pub(crate) use technique::GiFrame;
+pub use technique::GiStats;
+#[cfg(test)]
+pub(crate) use technique::Technique;
