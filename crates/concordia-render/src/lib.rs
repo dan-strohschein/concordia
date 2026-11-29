@@ -34,6 +34,7 @@ mod perf_frames;
 mod pieces;
 mod pipelines;
 mod pointer;
+mod prepass;
 mod programs;
 mod renderer;
 mod representation;
@@ -98,6 +99,7 @@ pub use pointer::{
     ViewportPointerRay, ViewportPointerRayParams, ViewportPointerRayResult, camera_ray,
     clip_from_world, scene_camera, world_ui_lens,
 };
+pub use prepass::PrepassImage;
 pub use renderer::{
     FrameCallbacks, Image, MAX_SIZE, MotionImage, RenderRequest, RenderStats, Renderer,
 };

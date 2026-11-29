@@ -2,7 +2,7 @@
 
 use concordia_assets::{AssetRef, Material, MeshData};
 
-use super::technique::{GiFrame, GiStats, Prepared, Technique, technique_for};
+use super::technique::{GiFrame, GiStats, Prepared, ScreenInputs, Technique, technique_for};
 use super::{Gi, GiPasses};
 use crate::RenderError;
 
@@ -36,6 +36,13 @@ impl GiState {
     /// Whether the technique traces with ray queries.
     pub(crate) fn ray_queries(&self) -> bool {
         self.technique.as_ref().is_some_and(|t| t.ray_queries())
+    }
+
+    /// The screen inputs the technique reads (none while off).
+    pub(crate) fn needs(&self) -> ScreenInputs {
+        self.technique
+            .as_ref()
+            .map_or_else(ScreenInputs::default, |t| t.needs())
     }
 
     /// Whether GI has what it needs of mesh `reference` (always, while off).

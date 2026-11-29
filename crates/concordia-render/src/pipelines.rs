@@ -22,6 +22,8 @@ pub(crate) const DEPTH: Format = Format::Depth32Float;
 pub(crate) const MOTION: Format = Format::Rg16Float;
 /// Display output (sRGB-encoded on write).
 pub(crate) const OUTPUT: Format = Format::Rgba8UnormSrgb;
+/// The camera prepass's normals and roughness (M9 9.0b4): octahedral normal, roughness, coverage.
+pub(crate) const PREPASS_NORMALS: Format = Format::Rgba16Float;
 
 /// The render crate's Slang sources.
 pub fn shader_dir() -> PathBuf {
@@ -122,6 +124,16 @@ pub(crate) enum Geometry {
     MeshTasks,
 }
 
+impl Geometry {
+    /// Where a meshlet route's draws take their vertices from.
+    pub(crate) fn of(route: crate::meshlet::Route) -> Self {
+        match route {
+            crate::meshlet::Route::ComputeIndirect => Self::Meshlets,
+            crate::meshlet::Route::MeshTasks => Self::MeshTasks,
+        }
+    }
+}
+
 /// The mesh-shader path's stages, compiled when the device takes the path (4.3b).
 /// Caster pipelines writing virtual-shadow-map pages, one page per pair (no targets; fragments
 /// write the pool), and the binning that makes the pairs.
@@ -204,6 +216,8 @@ struct MeshStages {
 /// What a forward-pass pipeline is, apart from where its vertices come from.
 struct Raster {
     fragment: Option<ShaderSource>,
+    /// Its colour targets (the forward pass's HDR and motion, or the prepass's normals).
+    colors: Vec<Format>,
     depth: DepthState,
     samples: SampleCount,
     cull: CullMode,
@@ -249,6 +263,10 @@ pub(crate) struct Pipelines {
     sky: (ShaderSource, ShaderSource),
     /// The `hzb` view's fragment shader (drawn with `sky`'s vertex shader).
     hzb_view: ShaderSource,
+    /// The prepass's normals-and-roughness fragment shader (M9 9.0b4), compiled on first use.
+    prepass_normals_fs: Option<ShaderSource>,
+    /// Its pipelines by vertex source.
+    prepass_normals: BTreeMap<Geometry, Pipeline>,
     /// Full-screen pipelines by fragment shader and sample count.
     skies: BTreeMap<(Fullscreen, u8), Pipeline>,
     grid: (ShaderSource, ShaderSource),
@@ -364,6 +382,8 @@ impl Pipelines {
             mesh_stages,
             sky,
             hzb_view,
+            prepass_normals_fs: None,
+            prepass_normals: BTreeMap::new(),
             skies: BTreeMap::new(),
             overlay,
             overlays: BTreeMap::new(),
@@ -559,6 +579,49 @@ impl Pipelines {
         Ok(module.source())
     }
 
+    /// The camera prepass's pipeline writing depth, normals and roughness (M9 9.0b4) for draws
+    /// from `geometry`: single-sample, both faces (as the depth-only prepass), the forward pass's
+    /// push constants.
+    pub(crate) fn prepass_normals(
+        &mut self,
+        device: &dyn Device,
+        geometry: Geometry,
+    ) -> Result<Pipeline, RenderError> {
+        if let Some(p) = self.prepass_normals.get(&geometry) {
+            return Ok(*p);
+        }
+        let fragment = match &self.prepass_normals_fs {
+            Some(f) => f.clone(),
+            None => {
+                let module = compile(
+                    device,
+                    self.compiler.as_ref(),
+                    "forward.slang",
+                    "prepass_normals_fs",
+                    Stage::Fragment,
+                )?;
+                self.prepass_normals_fs.insert(module.source()).clone()
+            }
+        };
+        let raster = Raster {
+            fragment: Some(fragment),
+            colors: vec![PREPASS_NORMALS],
+            depth: DepthState {
+                format: DEPTH,
+                compare: CompareOp::GreaterEqual,
+                write: true,
+            },
+            samples: SampleCount::X1,
+            cull: CullMode::None,
+            blend: BlendMode::Opaque,
+            color_writes: ColorWrites::ALL,
+            label: format!("prepass normals {geometry:?}"),
+        };
+        let pipeline = self.create(device, geometry, raster)?;
+        self.prepass_normals.insert(geometry, pipeline);
+        Ok(pipeline)
+    }
+
     /// Depth-only pipeline for shadow casters.
     pub(crate) fn shadow(&self) -> Pipeline {
         self.shadow
@@ -628,7 +691,7 @@ impl Pipelines {
                     object: Some(stages.object.clone()),
                     mesh: stages.mesh.clone(),
                     fragment: raster.fragment,
-                    color_formats: vec![HDR, MOTION],
+                    color_formats: raster.colors,
                     depth: Some(raster.depth),
                     samples: raster.samples,
                     cull: raster.cull,
@@ -641,7 +704,7 @@ impl Pipelines {
         Ok(device.create_graphics_pipeline(&GraphicsPipelineDesc {
             vertex,
             fragment: raster.fragment,
-            color_formats: vec![HDR, MOTION],
+            color_formats: raster.colors,
             depth: Some(raster.depth),
             samples: raster.samples,
             cull: raster.cull,
@@ -666,6 +729,7 @@ impl Pipelines {
         }
         let raster = Raster {
             fragment: Some(self.forward.1.clone()),
+            colors: vec![HDR, MOTION],
             depth: DepthState {
                 format: DEPTH,
                 compare: CompareOp::Always,
@@ -723,6 +787,7 @@ impl Pipelines {
         let fragment = self.fragment(device, shape)?;
         let raster = Raster {
             fragment: Some(fragment),
+            colors: vec![HDR, MOTION],
             depth: DepthState {
                 format: DEPTH,
                 compare: CompareOp::GreaterEqual,
