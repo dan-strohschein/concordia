@@ -22,7 +22,7 @@ pub(crate) struct VkAccel {
     pub storage: VkBuffer,
     /// What instances reference it by.
     pub address: vk::DeviceAddress,
-    /// Its slot in set 3 (`None` until the build is accepted).
+    /// Its slot in set 3 (top levels only: Vulkan binds no bottom level).
     pub slot: Option<u32>,
     /// A top level (instances can only place bottom levels).
     pub top: bool,

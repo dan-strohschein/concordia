@@ -771,19 +771,22 @@ impl Inner {
             state.graveyard.push((value, Dead::Accel(built)));
             return Err(e);
         }
-        let tables = state
-            .bindless
-            .as_mut()
-            .ok_or_else(|| RhiError::DeviceLost("no bindless tables".into()))?;
-        let Some(slot) = tables.accel_slots.take() else {
-            state.graveyard.push((value, Dead::Accel(built)));
-            return Err(RhiError::OutOfMemory(format!(
-                "acceleration structure table ({} slots)",
-                concordia_rhi::ACCEL_CAPACITY
-            )));
-        };
-        tables.write_accel(&self.device, slot, built.raw);
-        built.slot = Some(slot);
+        if built.top {
+            // Only top levels may be bound (VUID-VkWriteDescriptorSetAccelerationStructureKHR-03579).
+            let tables = state
+                .bindless
+                .as_mut()
+                .ok_or_else(|| RhiError::DeviceLost("no bindless tables".into()))?;
+            let Some(slot) = tables.accel_slots.take() else {
+                state.graveyard.push((value, Dead::Accel(built)));
+                return Err(RhiError::OutOfMemory(format!(
+                    "acceleration structure table ({} slots)",
+                    concordia_rhi::ACCEL_CAPACITY
+                )));
+            };
+            tables.write_accel(&self.device, slot, built.raw);
+            built.slot = Some(slot);
+        }
         let (index, generation) = state.resources.accels.insert(built);
         drop(guard);
         if !self.wait_value(self.progress, value, Duration::from_secs(120))? {
@@ -1692,10 +1695,12 @@ impl Device for VulkanDevice {
     fn accel_index(&self, accel: AccelerationStructure) -> Result<BindlessIndex, RhiError> {
         let state = self.lock()?;
         let entry = state.resources.accel(accel)?;
-        entry
-            .slot
-            .map(BindlessIndex)
-            .ok_or_else(|| RhiError::invalid("acceleration structure", "not built"))
+        entry.slot.map(BindlessIndex).ok_or_else(|| {
+            RhiError::invalid(
+                "acceleration structure",
+                "a bottom level has no slot on Vulkan: shaders trace top levels",
+            )
+        })
     }
 
     fn destroy_acceleration_structure(&self, accel: AccelerationStructure) {
