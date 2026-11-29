@@ -1,5 +1,5 @@
 # M8: Advanced physics (destruction and GPU garments)
-Status: Planned (ADR-0012) · Depends on: M1 (Jolt, physics module, RHI compute, Slang), M2 (skeletal animation and skinning, mesh import) · Destruction phases 8.1–8.6 may start right after M1; garment phases 8.7–8.10 need M2 · Detail level: **Refined after M4 (2026-11-27; Q1–Q8 approved)** · **Phase 8.0 done** (8.0a–d: hull and compound colliders, contact impacts, mid-play bodies, the soft-body reference) · **Phase 8.5 done** (8.5a debris budget; 8.5b pieces drawn as two instanced draws per breakable, the broken-wall golden, the bench; 8.5c one palette per breakable; distance LOD and the bench's numbers deferred) · **Phase 8.11 in progress** (8.11b done: the quarry, `examples/m8-quarry`, with linear patterns' 4,096-cell cap, generated garment panels skinned by joint name and `InputButton` for graphs; 8.11c done: the gate's items 1–4, `tests/gates/m8_destruction.rs` and `m8_garments.rs`, two goldens, Jolt on the engine's threads, `ClothStatus.gpu_ms`; 8.11d's agent demo next) · **Phase 8.10 done** (8.10a garments in play: `WornGarment`, `cloth.step` in the Presentation phase, `ClothStatus`, `cloth.proxies`, the render mesh deformed on the GPU, the cape golden; 8.10b Studio roles get the fracture, destruction and cloth tools, two skills; 8.10c the editor's Fracture and Garment paint panels, the engine-side paint brush (`cloth.vertices`, `cloth.paint`, `cloth.brush`), the explode preview and engine-drawn layers for bonds, clusters, strain, fields and garment constraints; garment views in the edit world deferred) · **Phase 8.9 done** (collision and forces: body proxies, Jolt's world through `bodies_in_box`, friction, wind and 8.4's fields, teleport reset, simulation LOD, on the CPU and GPU; self-collision on the CPU only, GPU self-collision deferred) · **Phase 8.8 done** (8.8a CPU reference solver, ADR-0182, ADR-0183; 8.8b the GPU solver: coloured Gauss–Seidel in Slang compute, its deterministic mode, the CPU/GPU backend choice) · **Phase 8.13 built** (perf measurement that keeps the GPU busy, V7/V8: queued offscreen frames, readback apart, `stats.readback`; the Mac budgets await the author) · **Phase 8.12 in progress** (Vulkan on real hardware, added 2026-11-28: 8.12a done: device lifetime at exit, X11 test surfaces, the perf probe; 8.12b done: GI probe lookups fixed, NVIDIA miscomputes negative `OpSRem`; 8.12c the editor viewport, follow-ups and the real-GPU runner) · **Phase 8.7 done** (the garment asset: 8.7a simulation mesh, embedding, maps, tethers; 8.7b DDC store, `[cloth]`, `cloth.create` / `inspect` / `set_map`) · **Phase 8.6 done** (destruction caches, ADR-0181: 8.6a record, play, staleness, switching to live; 8.6b rebuilding from the replay, exported `.dcache` files) · **Phase 8.4 done** (fields: strain, crumble, anchor, kill, force, impulse, sleep, disable) · **8.3 done** (breaking on Jolt) · **8.2 done** (connection graph, cluster levels) · **Phase 8.1 done** (8.1a–c: Manifold cutter and five patterns; hulls and interior UVs; `.breakable.ron` and `fracture.generate`) · Estimated effort: ~20 weeks (range 16–26), author plus agents
+Status: Planned (ADR-0012) · Depends on: M1 (Jolt, physics module, RHI compute, Slang), M2 (skeletal animation and skinning, mesh import) · Destruction phases 8.1–8.6 may start right after M1; garment phases 8.7–8.10 need M2 · Detail level: **Refined after M4 (2026-11-27; Q1–Q8 approved)** · **Phase 8.0 done** (8.0a–d: hull and compound colliders, contact impacts, mid-play bodies, the soft-body reference) · **Phase 8.5 done** (8.5a debris budget; 8.5b pieces drawn as two instanced draws per breakable, the broken-wall golden, the bench; 8.5c one palette per breakable; distance LOD and the bench's numbers deferred) · **Phase 8.11 in progress** (8.11b done: the quarry, `examples/m8-quarry`, with linear patterns' 4,096-cell cap, generated garment panels skinned by joint name and `InputButton` for graphs; 8.11c done: the gate's items 1–4, `tests/gates/m8_destruction.rs` and `m8_garments.rs`, two goldens, Jolt on the engine's threads, `ClothStatus.gpu_ms`; 8.11d's agent demo next) · **Phase 8.10 done** (8.10a garments in play: `WornGarment`, `cloth.step` in the Presentation phase, `ClothStatus`, `cloth.proxies`, the render mesh deformed on the GPU, the cape golden; 8.10b Studio roles get the fracture, destruction and cloth tools, two skills; 8.10c the editor's Fracture and Garment paint panels, the engine-side paint brush (`cloth.vertices`, `cloth.paint`, `cloth.brush`), the explode preview and engine-drawn layers for bonds, clusters, strain, fields and garment constraints; garment views in the edit world deferred) · **Phase 8.9 done** (collision and forces: body proxies, Jolt's world through `bodies_in_box`, friction, wind and 8.4's fields, teleport reset, simulation LOD, on the CPU and GPU; self-collision on the CPU only, GPU self-collision deferred) · **Phase 8.8 done** (8.8a CPU reference solver, ADR-0182, ADR-0183; 8.8b the GPU solver: coloured Gauss–Seidel in Slang compute, its deterministic mode, the CPU/GPU backend choice) · **Phase 8.14 built** (culling statistics tallied on the GPU: the canyon's frame 2.5–3.4× faster on the RTX 3090) · **Phase 8.13 built** (perf measurement that keeps the GPU busy, V7/V8: queued offscreen frames, readback apart, `stats.readback`; the Mac budgets await the author) · **Phase 8.12 in progress** (Vulkan on real hardware, added 2026-11-28: 8.12a done: device lifetime at exit, X11 test surfaces, the perf probe; 8.12b done: GI probe lookups fixed, NVIDIA miscomputes negative `OpSRem`; 8.12c the editor viewport, follow-ups and the real-GPU runner) · **Phase 8.7 done** (the garment asset: 8.7a simulation mesh, embedding, maps, tethers; 8.7b DDC store, `[cloth]`, `cloth.create` / `inspect` / `set_map`) · **Phase 8.6 done** (destruction caches, ADR-0181: 8.6a record, play, staleness, switching to live; 8.6b rebuilding from the replay, exported `.dcache` files) · **Phase 8.4 done** (fields: strain, crumble, anchor, kill, force, impulse, sleep, disable) · **8.3 done** (breaking on Jolt) · **8.2 done** (connection graph, cluster levels) · **Phase 8.1 done** (8.1a–c: Manifold cutter and five patterns; hulls and interior UVs; `.breakable.ron` and `fracture.generate`) · Estimated effort: ~20 weeks (range 16–26), author plus agents
 
 > Outline plan with phase breakdowns and test lists. Refine when M2 lands: the skinning data layout (8.7, 8.10), the mesh import path for garments, and M3's replay format if caches build on it (8.6).
 
@@ -1337,6 +1337,8 @@ Bring Chaos-class physics to Concordia **on top of Jolt**, not instead of it:
     busy (the render thread records each frame on the CPU), and the driver keeps the link at Gen
     1 at that load. Only the copies across the link (`transfer.readback`, `stats.readback`) pay
     for it; the passes don't.
+  - **The Mac budgets (Q5) move to M7** (author, 2026-11-28): re-derived in M7's performance runs;
+    until then `m1-gate`'s and `lamplight-night`'s readback values sit under `transfer` unchanged.
   - **Next (not in this phase):** `stats.readback` is the canyon's largest cost on a discrete GPU,
     7–12 ms a frame, in window frames as much as in perf runs. Tallying the cull codes on the GPU
     and reading back counts (not every code) removes it; per-meshlet records stay behind
@@ -1348,6 +1350,57 @@ Bring Chaos-class physics to Concordia **on top of Jolt**, not instead of it:
     and `perf_mode_times_every_frame_pass` gain `stats.readback`; my own "no readback" check
     became an exact match (`stats.readback` contains the word); the `m1_gate_budget` snapshot
     gains `transfer: {}`.
+
+### Phase 8.14: Culling statistics tallied on the GPU
+- **Status:** in progress (author, 2026-11-28: "go to number 3", after 8.13).
+- **Objective:** `render.stats`' culling counts stop costing a copy of every cull code to the CPU
+  each frame. On the RTX 3090 that copy (`stats.readback`, 8.13) is 7–12 ms of the canyon's frame,
+  more than all its rendering, in window frames as much as in perf runs; on the Mac's unified
+  memory it's nearly free, which is why it never showed.
+- **Work:**
+  - **A tally kernel** (`cull_tally.slang`): one thread per span of the frame's cull layout (an
+    instance's meshlets in one view) counts its codes as `cull_stats::tally` does and adds them to
+    a dozen counters with integer atomics (order-free, so deterministic). The span table is
+    uploaded with the frame (4 words a span, against one word a meshlet before).
+  - **A drawn-code count** for the VSM's cull codes (`shadow_meshlets`): one thread per code.
+  - **Only the counters cross to the CPU**; the code buffers are copied only when
+    `set_cull_readback` keeps the per-meshlet records (tests and agents).
+  - `cull_stats::tally` stays as the CPU reference the kernel is tested against.
+- **Tests first:**
+  - `gpu_tally_matches_the_cpu_tally` (random layouts and codes, every view and unknown codes)
+  - `gpu_drawn_count_matches_the_cpu_count`
+  - `the_stats_copy_no_longer_scales_with_the_codes`: with records off, a frame's copies to the CPU
+    are a fixed few words, whatever the meshlet count
+  - the existing culling and VSM stats tests unchanged (`render.stats` reports the same numbers)
+- **Done when:** the canyon's `stats.readback` on the RTX 3090 falls from 7–12 ms to well under
+  0.1 ms, and every culling and VSM statistics test passes on both drivers.
+- **As built** (`m8/8.14-gpu-cull-tally`, 2026-11-28):
+  - `cull_tally.slang` (`cull_tally`, `count_drawn`) in `CullPipelines`; `cull_stats` gains the span
+    table, the command builders, `from_words`, `counters` and `TallyJob`; the CPU `tally` is now the
+    tests' reference only. Each frame uploads the span table and zeroes the counters with its
+    uploads, dispatches the tally (and the VSM's drawn count) inside `stats.readback`, and copies
+    back 11 words (and 1); the code buffers are copied only with `set_cull_readback` on.
+  - **Results** (RTX 3090, clocks unlocked, release, one run, medians in ms):
+
+    | Scene | Frame, 8.13 → now | `stats.readback`, 8.13 → now |
+    |---|---|---|
+    | `m4-canyon-ground` | 15.81 → **6.32** | 10.49 → 0.29 |
+    | `m4-canyon-overhead` | 15.99 → **4.69** | 12.10 → 0.29 |
+    | `m4-canyon-ground-taau` | 11.58 → **5.01** | 7.12 → 0.24 |
+    | `m4-canyon-overhead-taau` | 10.82 → **3.99** | 7.12 → 0.24 |
+    | `m1-gate` / `lamplight-night` | 0.43 / 0.42 → 0.40 / 0.42 | ~0.01 (unchanged) |
+
+  - **Done criteria:** the statistics tests pass on both drivers (`concordia-render` 478/478 on
+    the RTX 3090; the culling, meshlet, VSM and statistics tests 125/125 on lavapipe), so
+    `render.stats` reports the same numbers. **`stats.readback` under 0.1 ms: not met**, 0.24–0.29
+    ms, 30–40× less than before. What remains is the tally (one thread per span, so a large mesh's
+    span is walked serially) and the other statistics copies; a thread per code with a span
+    lookup would cut the first. Recorded, not tuned.
+  - **Test log:** `gpu_tally_matches_the_cpu_tally` (40 random layouts, every view, unknown codes)
+    and `gpu_drawn_count_matches_the_cpu_count` (20 cases) failed first only on the missing API
+    (a compile failure, not a wrong count), then passed on both drivers. The planned
+    `the_stats_copy_no_longer_scales_with_the_codes` would have needed a byte-counting hook; the
+    measured `stats.readback` above shows the same thing, so it wasn't added.
 
 ## Milestone gate (the executable acceptance test: exact command and what it asserts)
 `just gate M8` runs `tests/gates/m8_*.rs`, which asserts:

@@ -125,6 +125,8 @@ fn gitignore_excludes_build_outputs() {
         ".concordia/",
         "node_modules/",
         ".claude/settings.local.json",
+        // The temporary copies Claude Code writes while saving it (one reached a commit in M8 8.14).
+        ".claude/settings.local.json.tmp.*",
         ".DS_Store",
     ] {
         assert!(lines.iter().any(|l| l == required), "missing {required}");
