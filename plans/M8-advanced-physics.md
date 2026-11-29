@@ -1236,7 +1236,7 @@ Bring Chaos-class physics to Concordia **on top of Jolt**, not instead of it:
   - the destruction bench (the 2,000-brick wall at 120 Hz) and cloth's GPU time per character (target ≤ 1.5 ms);
   - measured on the reference M3 Pro with the machine quiet, nothing else building;
   - **recorded, not gated** while M7's budget recalibration is pending.
-- **8.11c2, freed parts get the impact's push** (approved by the author 2026-11-28), and **the small cloth timing follow-ups** finish M8's work here.
+- **8.11c2, freed parts get the impact's push** (approved by the author 2026-11-28), finishes M8's work here. **The small cloth timing follow-ups moved to M7's Phase 7.0c** (the author, 2026-11-28).
 - **8.11f, the milestone's end:** run by the author on another machine (2026-11-28).
   - `just check full`, the mutation sweep over M8's crates, and the on-demand `vulkan` workflow;
   - the fracture blake3 checked cross-platform at the next manual `regression` run;
