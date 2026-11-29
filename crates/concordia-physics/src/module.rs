@@ -32,6 +32,11 @@ struct SharedRuntime(Arc<Mutex<PhysicsRuntime>>);
 pub struct PhysicsQueries(SharedRuntime);
 
 impl PhysicsQueries {
+    /// The most threads a physics step uses (none when the lock is poisoned: one).
+    pub fn threads(&self) -> NonZeroUsize {
+        self.0.0.lock().map_or(NonZeroUsize::MIN, |r| r.threads())
+    }
+
     /// The nearest body hit within `max_distance` on `layers`.
     pub fn raycast(
         &self,
@@ -94,9 +99,16 @@ impl EngineModule for PhysicsModule {
         vec![MethodInfo::of::<PhysicsRaycast>()]
     }
 
-    fn start_play(&self, world: &mut World) -> Result<PlaySetup, ApiError> {
-        let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(MAX_THREADS));
-        let threads = NonZeroUsize::new(threads).unwrap_or(NonZeroUsize::MIN);
+    fn start_play_in(&self, engine: &mut Engine, world: &mut World) -> Result<PlaySetup, ApiError> {
+        self.play_on(world, engine.threads())
+    }
+}
+
+impl PhysicsModule {
+    /// A play world's Jolt world, stepping on up to `threads` (at most [`MAX_THREADS`]).
+    fn play_on(&self, world: &mut World, threads: NonZeroUsize) -> Result<PlaySetup, ApiError> {
+        let threads =
+            NonZeroUsize::new(threads.get().min(MAX_THREADS)).unwrap_or(NonZeroUsize::MIN);
         let runtime = PhysicsRuntime::new(self.settings.clone(), threads)
             .map_err(|e| ApiError::new(ApiErrorKind::Internal, e.to_string()))?;
         let shared = SharedRuntime(Arc::new(Mutex::new(runtime)));

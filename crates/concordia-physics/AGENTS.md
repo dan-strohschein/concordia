@@ -12,7 +12,7 @@ Safe, deterministic rigid-body physics for Terra worlds over Jolt (via `jolt-sys
 - `static_solids(&World)` → `StaticSolid`s (entity, translation, rotation, collider): the static, non-sensor bodies the step accepts, by entity id, using the step's own validation; navigation builds navmeshes from them (M2 2.5a, ADR-0077)
 
 ## Invariants
-- Determinism: entities are visited in `EntityId` order (`entity_ids_sorted`), bodies are created in that order, events are sorted, and nothing iterates a `HashMap`. Results are identical across runs, thread counts (1/2/8 tested) and scene entity order.
+- Determinism: entities are visited in `EntityId` order (`entity_ids_sorted`), bodies are created in that order, events are sorted, and nothing iterates a `HashMap`. Results are identical across runs, thread counts (1/2/8 tested) and scene entity order. A play world's Jolt steps on the engine's job threads (`EngineConfig::threads`, `Engine::threads`), at most 8 (`PhysicsQueries::threads`, `PhysicsRuntime::threads`; M8 8.11c), so a run at 1, 2 or 8 engine threads really steps physics on that many.
 - Physics runs only in the play world and is never journaled (ADR-0032). The Jolt world is play-session state (`start_play`), not a `World` resource.
 - Ownership per kind:
   - dynamic bodies own their `Transform` (rotation, translation) and `Velocity` after creation; Jolt writes them back each tick;

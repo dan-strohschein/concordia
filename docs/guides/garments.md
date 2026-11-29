@@ -38,7 +38,7 @@ See ADR-0182.
 - Give the character's entity `WornGarment { garment, proxies }`. At play start `[cloth]` loads it. Each tick, after animation, the simulation mesh is skinned by the wearer's pose and solved.
 - The render mesh follows on the GPU: only the simulated positions are uploaded, and every visible vertex, normal and tangent is built there.
 - A garment that fails to load is drawn skinned, and the failure is logged.
-- `ClothStatus` (read with `query_run` in play) reports what the garment is doing.
+- `ClothStatus` (read with `query_run` in play) reports what the garment is doing, and on the GPU how long its last step took there (`gpu_ms`).
 - **Debug layers** in play: `cloth_mesh` (the simulation mesh), `cloth_tethers`, `cloth_max_distance` (each free vertex's allowed circle around its skinned place) and `cloth_proxies` (the body).
 
 ## CPU and GPU

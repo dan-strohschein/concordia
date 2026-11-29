@@ -280,3 +280,31 @@ fn in_play_a_dynamic_bodys_transform_moves_only_by_physics() {
         );
     }
 }
+
+/// Jolt steps on the engine's job threads (`EngineConfig::threads`), at most 8, so a run at 1, 2
+/// or 8 threads really steps physics on that many (M8's gate compares their hashes).
+#[test]
+fn play_physics_uses_the_engines_thread_count_up_to_eight() {
+    for (threads, want) in [(1, 1), (2, 2), (8, 8), (12, 8)] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = EngineConfig::new(dir.path());
+        config.threads = NonZeroUsize::new(threads).unwrap();
+        config.journal.sync = false;
+        config.modules = vec![Arc::new(PhysicsModule::new(PhysicsSettings::default()))];
+        let mut engine = Engine::new(config).unwrap();
+        let session = engine.open_session();
+        engine
+            .call(
+                session,
+                "scene.new",
+                json!({"path": "scenes/p.scene.ron", "name": "P", "actor": "agent:test"}),
+            )
+            .unwrap();
+        engine.step_play(1).unwrap();
+        let play = engine.world(concordia_api::WorldSel::play).unwrap();
+        let queries = play
+            .resource::<concordia_physics::PhysicsQueries>()
+            .expect("physics queries in play");
+        assert_eq!(queries.threads().get(), want, "engine threads {threads}");
+    }
+}

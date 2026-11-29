@@ -85,6 +85,7 @@ pub struct PhysicsRuntime {
     bodies: BTreeMap<EntityId, Tracked>,
     users: BTreeMap<u64, EntityId>,
     next_user: u64,
+    threads: NonZeroUsize,
     jolt: JoltWorld,
 }
 
@@ -96,8 +97,14 @@ impl PhysicsRuntime {
             bodies: BTreeMap::new(),
             users: BTreeMap::new(),
             next_user: 0,
+            threads,
             jolt: JoltWorld::new(&settings, threads)?,
         })
+    }
+
+    /// The most threads a step uses.
+    pub fn threads(&self) -> NonZeroUsize {
+        self.threads
     }
 
     /// A physics world mirroring `world`'s bodies without stepping (e.g. to raycast the edit world).
