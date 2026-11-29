@@ -69,7 +69,7 @@ fn triangles(
     let mut parts = Vec::with_capacity(geometry.len());
     for (k, g) in geometry.iter().enumerate() {
         let vertices = buffer_for(inner, g.vertices, "vertices")?;
-        let needed = g.vertex_offset + g.vertex_stride * u64::from(g.vertex_count.max(1) - 1) + 12;
+        let needed = g.vertex_bytes_end();
         if needed > vertices.length() as u64 {
             return Err(invalid(format!(
                 "geometry {k}: {needed} bytes of vertices, the buffer holds {}",
@@ -85,9 +85,8 @@ fn triangles(
         }
         d.setVertexFormat(MTLAttributeFormat::Float3);
         d.setTriangleCount(g.triangle_count as usize);
-        if let Some((indices, offset)) = g.indices {
+        if let (Some((indices, offset)), Some(needed)) = (g.indices, g.index_bytes_end()) {
             let ib = buffer_for(inner, indices, "indices")?;
-            let needed = offset + u64::from(g.triangle_count) * 12;
             if needed > ib.length() as u64 {
                 return Err(invalid(format!(
                     "geometry {k}: {needed} bytes of indices, the buffer holds {}",

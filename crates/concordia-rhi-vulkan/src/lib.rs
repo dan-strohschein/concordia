@@ -6,6 +6,7 @@
 //! device every entry point reports [`RhiError::NoDevice`].
 #![deny(clippy::undocumented_unsafe_blocks)]
 
+mod accel;
 mod bindless;
 mod convert;
 mod device;
