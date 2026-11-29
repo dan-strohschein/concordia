@@ -5,7 +5,6 @@ mod common;
 use concordia_assets::{AssetRef, Material, Slab, shapes};
 use concordia_core::math::{Mat4, UVec3, Vec3};
 use concordia_render::gi::{GiInputs, GiInstance, GiLight, GiProbes, GiScene, GiSun, ProbeGrid};
-use concordia_shaders::{SlangToolchain, SlangcCompiler};
 
 fn mesh_ref(name: &str) -> AssetRef {
     format!("builtin:mesh/{name}").parse().unwrap()
@@ -18,7 +17,7 @@ fn mat_ref(name: &str) -> AssetRef {
 }
 
 fn probes(device: &dyn concordia_rhi::Device) -> GiProbes {
-    let compiler = SlangcCompiler::new(SlangToolchain::locate().expect("run `just slang-fetch`"));
+    let compiler = concordia_testkit::shaders::shader_compiler();
     GiProbes::new(device, &compiler).expect("the GI kernels build")
 }
 

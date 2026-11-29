@@ -25,6 +25,8 @@ Compiles Slang shaders to MSL or SPIR-V with the pinned toolchain (ADR-0045), ex
 ## How to test
 `just slang-fetch && cargo nextest run -p concordia-shaders` (GPU hot-reload tests need Metal; they skip without a device unless `CONCORDIA_REQUIRE_GPU=1`).
 
+**Other crates' tests compile through a shared cache.** `concordia_testkit::shaders::shader_compiler()` (feature `shaders`) is `CachedCompiler` over `SlangcCompiler` with a DDC at `target/test-shader-ddc` (or `CONCORDIA_TEST_SHADER_DDC`), shared by every test process: a GPU test that built three renderers ran `slangc` 180 times, about 88% of its time. Use it in every test that needs shaders compiled; keep the bare `SlangcCompiler` only in tests of the compiler or the cache (this crate's own). Stale hits can't happen: the key covers the slangc version, target, arguments, defines and every dependency's contents (`concordia-render`'s `every_render_shader_import_is_in_its_cache_key` checks the scanner finds every import). Clear it with `rm -rf target/test-shader-ddc` (or `cargo clean`); CI starts cold.
+
 ## Common tasks
 - **Write a shader:** import `bindless`, take `uniform YourPush push`, and mirror `YourPush` in Rust with `shader_struct!` plus a `check_layout` test.
 - **Upgrade Slang:** edit `tools/slang/slang.toml` (version and SHA-256s from the release), run `just slang-fetch`, then the shader and conformance tests.
@@ -32,6 +34,7 @@ Compiles Slang shaders to MSL or SPIR-V with the pinned toolchain (ADR-0045), ex
 ## Don'ts
 - Don't declare global constant buffers for push constants (Slang orders a file's globals before imported ones).
 - Don't call `slangc` outside `SlangcCompiler`.
+- Don't build a bare `SlangcCompiler` in a test that only needs compiled shaders; use `concordia_testkit::shaders::shader_compiler()`.
 
 ## References
 - Slang user guide and reflection documentation (shader-slang.org); Metal Shading Language Specification 3.x (object and mesh functions); Apple WWDC22 "Transform your geometry with Metal mesh shaders"; the Khronos `VK_EXT_mesh_shader` specification (per-primitive interface matching).

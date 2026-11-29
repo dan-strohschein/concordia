@@ -248,9 +248,7 @@ mod tests {
     /// A renderer running `technique` (no GI when `None`), or `None` without a device.
     fn renderer_with(technique: Option<OnePass>) -> Option<crate::Renderer> {
         let device = crate::test_gpu::device()?;
-        let toolchain =
-            concordia_shaders::SlangToolchain::locate().expect("run `just slang-fetch`");
-        let compiler = concordia_shaders::SlangcCompiler::new(toolchain);
+        let compiler = crate::test_gpu::compiler();
         let mut renderer = crate::Renderer::new(device, Box::new(compiler)).unwrap();
         if let Some(t) = technique {
             renderer.plug_gi_technique(Box::new(t));

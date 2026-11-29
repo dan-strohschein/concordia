@@ -12,7 +12,6 @@ use concordia_assets::{AlphaMode, Material, Slab};
 use concordia_core::math::{Quat, Vec3};
 use concordia_render::vsm::ShadowTechnique;
 use concordia_render::{Camera, DirectionalLight, Image, Msaa, Projection, Renderer, Tonemap};
-use concordia_shaders::{SlangToolchain, SlangcCompiler};
 use concordia_testkit::golden::{Golden, RgbaImage};
 
 const SIZE: u32 = 128;
@@ -186,7 +185,7 @@ fn glass_scene(panel: bool) -> Scene {
 /// The path tracer's image of `s`, direct light only, tone mapped as the renderer does.
 fn traced(s: &mut Scene) -> Image {
     let device = device().expect("checked by the caller");
-    let compiler = SlangcCompiler::new(SlangToolchain::locate().expect("run `just slang-fetch`"));
+    let compiler = concordia_testkit::shaders::shader_compiler();
     let backend = concordia_pathtrace::Backend::auto(Some((device, &compiler)));
     let view = concordia_pathtrace::View::Camera(None);
     let scene = concordia_pathtrace::scene_from_world(&s.world, &mut s.assets, &view).unwrap();

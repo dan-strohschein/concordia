@@ -36,8 +36,7 @@ fn origin_cell_agrees_between_cpu_and_gpu_on_half_cells() {
     let Some(device) = test_gpu::device() else {
         return;
     };
-    let toolchain = concordia_shaders::SlangToolchain::locate().expect("run `just slang-fetch`");
-    let compiler = concordia_shaders::SlangcCompiler::new(toolchain);
+    let compiler = test_gpu::compiler();
     let mut gi = GiProbes::new(device.as_ref(), &compiler).unwrap();
     let grid = half_cell_grid();
     let inputs = GiInputs {

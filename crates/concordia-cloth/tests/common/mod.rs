@@ -139,13 +139,11 @@ pub fn walking(rest: &[Vec3], tick: u32, dt: f32) -> Vec<Vec3> {
 /// The GPU backend on `CONCORDIA_BACKEND`'s device (else this platform's) when this machine has
 /// one; required by `CONCORDIA_REQUIRE_GPU=1` (Metal) or `CONCORDIA_REQUIRE_VULKAN=1`.
 pub fn gpu() -> Option<concordia_cloth::Backend> {
-    use concordia_shaders::{SlangToolchain, SlangcCompiler};
     let choice = concordia_rhi_select::BackendChoice::Auto;
     let backend = concordia_rhi_select::choose_from_env(choice).expect("a backend");
     match concordia_rhi_select::new_headless(backend) {
         Ok(device) => {
-            let compiler =
-                SlangcCompiler::new(SlangToolchain::locate().expect("run `just slang-fetch`"));
+            let compiler = concordia_testkit::shaders::shader_compiler();
             let solver = concordia_cloth::GpuSolver::new(std::sync::Arc::from(device), &compiler)
                 .expect("the GPU solver builds");
             Some(concordia_cloth::Backend::Gpu(std::sync::Arc::new(solver)))

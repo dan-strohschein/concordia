@@ -326,8 +326,7 @@ pub fn renderer(mask: &concordia_rhi::CapsMask, culling: Culling) -> Option<Rend
         }
         Err(other) => panic!("unexpected device error: {other}"),
     };
-    let toolchain = concordia_shaders::SlangToolchain::locate().expect("run `just slang-fetch`");
-    let compiler = concordia_shaders::SlangcCompiler::new(toolchain);
+    let compiler = concordia_testkit::shaders::shader_compiler();
     let mut r = Renderer::new(device, Box::new(compiler)).expect("a renderer");
     r.set_culling(culling);
     Some(r)

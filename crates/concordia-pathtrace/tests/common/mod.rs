@@ -8,7 +8,6 @@ use concordia_assets::{Material, MaterialNode, Slab};
 use concordia_core::math::{Mat4, Quat, Vec3};
 use concordia_pathtrace::{Backend, EnvMap, GpuTracer, HdrImage, SceneBuilder};
 use concordia_render_types::{Camera, DirectionalLight, PointLight, Projection};
-use concordia_shaders::{SlangToolchain, SlangcCompiler};
 
 pub fn backends() -> Vec<(&'static str, Backend)> {
     let mut all = vec![("cpu", Backend::Cpu)];
@@ -34,8 +33,8 @@ pub fn device() -> Result<Arc<dyn concordia_rhi::Device>, String> {
         .map_err(|e| e.to_string())
 }
 
-pub fn compiler() -> SlangcCompiler {
-    SlangcCompiler::new(SlangToolchain::locate().expect("run `just slang-fetch`"))
+pub fn compiler() -> concordia_testkit::shaders::TestShaderCompiler {
+    concordia_testkit::shaders::shader_compiler()
 }
 
 /// A lit one-slab material of colour `base`, glowing at `emissive` nits.

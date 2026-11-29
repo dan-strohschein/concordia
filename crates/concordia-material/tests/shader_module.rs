@@ -2,14 +2,11 @@
 //! shared by the renderer and the GPU path tracer (M4 4.1b1). It must compile with only its own
 //! folder and the shader builtins: no renderer code.
 
-use concordia_shaders::{
-    CompileRequest, ShaderCompiler, SlangToolchain, SlangcCompiler, Stage, Target,
-};
+use concordia_shaders::{CompileRequest, ShaderCompiler, Stage, Target};
 
 #[test]
 fn material_module_compiles_without_the_renderer() {
-    let toolchain = SlangToolchain::locate().expect("run `just slang-fetch`");
-    let compiler = SlangcCompiler::new(toolchain);
+    let compiler = concordia_testkit::shaders::shader_compiler();
     let tests = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/shaders");
     for target in [Target::Msl, Target::SpirV] {
         let request = CompileRequest {

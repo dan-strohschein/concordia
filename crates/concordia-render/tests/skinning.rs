@@ -646,9 +646,7 @@ mod readback {
         CommandList, ComputePipelineDesc, Device, Layout, MemoryLocation, QueueKind, Stages,
         Submit,
     };
-    use concordia_shaders::{
-        CompileRequest, ShaderCompiler, SlangToolchain, SlangcCompiler, Stage, Target,
-    };
+    use concordia_shaders::{CompileRequest, ShaderCompiler, Stage, Target};
 
     pub fn device() -> Option<Arc<dyn Device>> {
         crate::common::device()
@@ -719,8 +717,7 @@ mod readback {
 
     /// Each vertex's skinned position, normal and tangent, computed on the GPU.
     pub fn skin(device: &dyn Device, mesh: &MeshData, palette: &[Mat4]) -> Vec<(Vec3, Vec3, Vec3)> {
-        let compiler =
-            SlangcCompiler::new(SlangToolchain::locate().expect("run `just slang-fetch`"));
+        let compiler = concordia_testkit::shaders::shader_compiler();
         let module = compiler
             .compile(&CompileRequest {
                 path: std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

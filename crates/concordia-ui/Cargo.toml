@@ -37,6 +37,6 @@ concordia-render.workspace = true
 concordia-rhi.workspace = true
 concordia-rhi-metal.workspace = true
 concordia-shaders.workspace = true
-concordia-testkit.workspace = true
+concordia-testkit = { workspace = true, features = ["shaders"] }
 insta.workspace = true
 tempfile.workspace = true

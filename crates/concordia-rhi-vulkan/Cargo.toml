@@ -21,6 +21,6 @@ serde.workspace = true
 [dev-dependencies]
 concordia-rhi = { workspace = true, features = ["conformance"] }
 concordia-shaders = { workspace = true, features = ["conformance"] }
-concordia-testkit = { workspace = true, features = ["rhi"] }
+concordia-testkit = { workspace = true, features = ["rhi", "shaders"] }
 proptest.workspace = true
 serde_json.workspace = true

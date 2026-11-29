@@ -20,11 +20,9 @@ pub(crate) fn device() -> Option<Arc<dyn Device>> {
     }
 }
 
-/// The Slang compiler (fetched by `just slang-fetch`).
-pub(crate) fn compiler() -> concordia_shaders::SlangcCompiler {
-    concordia_shaders::SlangcCompiler::new(
-        concordia_shaders::SlangToolchain::locate().expect("run `just slang-fetch`"),
-    )
+/// The tests' cached Slang compiler (fetched by `just slang-fetch`).
+pub(crate) fn compiler() -> concordia_testkit::shaders::TestShaderCompiler {
+    concordia_testkit::shaders::shader_compiler()
 }
 
 /// A compute pipeline for `entry` of render shader `file`.

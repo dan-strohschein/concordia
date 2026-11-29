@@ -9,11 +9,10 @@ use common::{M1, Scene, golden, pixel, renderer};
 use concordia_core::math::{EulerRot, Quat, Vec3};
 use concordia_render::cluster::{ClusterCuller, ClusterGrid, ClusterSettings, LightBounds};
 use concordia_render::{Camera, Msaa, PointLight, Projection, SpotLight, Tonemap};
-use concordia_shaders::{SlangToolchain, SlangcCompiler};
 
 fn culler() -> Option<ClusterCuller> {
     let device = common::device()?;
-    let compiler = SlangcCompiler::new(SlangToolchain::locate().expect("run `just slang-fetch`"));
+    let compiler = concordia_testkit::shaders::shader_compiler();
     Some(ClusterCuller::new(device, &compiler).expect("culler"))
 }
 
