@@ -78,8 +78,8 @@ impl Solvers {
 pub(crate) struct Prepared {
     pub(crate) garment: Garment,
     pub(crate) sim: MeshData,
-    pub(crate) max_distance: Vec<f32>,
-    mass: Vec<f32>,
+    /// Every map, one value per simulation vertex.
+    pub(crate) maps: crate::VertexMaps,
     binding: Arc<ClothBinding>,
     anchors: u32,
     /// Each free vertex's tether (for the `cloth_tethers` layer).
@@ -96,8 +96,7 @@ impl Prepared {
         };
         Cloth::from_sim(
             &sim,
-            &self.max_distance,
-            &self.mass,
+            &self.maps,
             &self.garment.solver,
             Some(self.garment.tethers),
         )
@@ -170,11 +169,7 @@ fn prepare(engine: &mut Engine, path: &str) -> Result<Prepared, String> {
     let sim = skinnable(stored.derived.sim);
     let n = sim.positions.len();
     garment.validate(n).map_err(|e| e.to_string())?;
-    let resolve = |m: &crate::Map| m.resolve(n).map_err(|e| e.to_string());
-    let (max_distance, mass) = (
-        resolve(&garment.maps.max_distance)?,
-        resolve(&garment.maps.mass)?,
-    );
+    let maps = garment.maps.resolve(n).map_err(|e| e.to_string())?;
     let binding = ClothBinding::new(
         stored.key,
         sim.indices.clone(),
@@ -182,14 +177,13 @@ fn prepare(engine: &mut Engine, path: &str) -> Result<Prepared, String> {
         stored.derived.embedding,
     )
     .map_err(|e| e.to_string())?;
-    let anchors = max_distance.iter().filter(|&&d| d == 0.0).count() as u32;
+    let anchors = maps.max_distance.iter().filter(|&&d| d == 0.0).count() as u32;
     let tethers =
-        crate::tethers(&sim, &max_distance, garment.tethers).map_err(|e| e.to_string())?;
+        crate::tethers(&sim, &maps.max_distance, garment.tethers).map_err(|e| e.to_string())?;
     Ok(Prepared {
         garment,
         sim,
-        max_distance,
-        mass,
+        maps,
         binding: Arc::new(binding),
         anchors,
         tethers,

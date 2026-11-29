@@ -1,18 +1,21 @@
 //! The CPU reference solver (M8 8.8a, ADR-0182): XPBD with small steps. Each substep integrates
 //! gravity and damping, then projects every constraint once, in a fixed order (Gauss–Seidel):
-//! stretch, bending, tethers, max distance. Each group runs colour by colour (8.8b), the order the
-//! GPU solver dispatches in, so both do the same arithmetic. The same inputs give the same bits.
+//! stretch, bending, tethers, backstop, max distance. Each group runs colour by colour (8.8b), the
+//! order the GPU solver dispatches in, so both do the same arithmetic. The same inputs give the
+//! same bits. A garment's painted maps (8.16) loosen links, damp vertices at their own rates and
+//! hold vertices off a backstop sphere behind the skin.
 
 use std::collections::BTreeMap;
 
 use concordia_assets::MeshData;
 use concordia_core::math::Vec3;
 
-use crate::collide::collide;
+use crate::collide::{TINY, collide};
 use crate::colour::{Batch, Coloured, ConstraintKind};
 use crate::self_collision::self_collide;
 use crate::{
-    ClothError, Primitive, Surroundings, Tether, TetherMode, project_max_distance, tethers,
+    ClothError, Primitive, Surroundings, Tether, TetherMode, VertexMaps, project_max_distance,
+    tethers,
 };
 
 /// How a cloth is solved (a garment's `solver`).
@@ -29,6 +32,9 @@ pub struct SolverSettings {
     pub stretch_compliance: f32,
     /// Bending compliance (none: no bending constraints).
     pub bend_compliance: Option<f32>,
+    /// The compliance a link at stiffness ½ adds; at stiffness s it adds this × (1 − s) / s
+    /// (m/N, 0 or more; 8.16).
+    pub loose_compliance: f32,
     /// Velocity damping per second (0 or more).
     pub damping: f32,
     /// The fastest a vertex may move (m/s, more than 0).
@@ -55,6 +61,7 @@ impl Default for SolverSettings {
             gravity: Vec3::new(0.0, -9.81, 0.0),
             stretch_compliance: 0.0,
             bend_compliance: Some(1e-3),
+            loose_compliance: 1e-3,
             damping: 0.1,
             max_speed: 50.0,
             thickness: 0.01,
@@ -80,6 +87,9 @@ impl SolverSettings {
         if !non_negative(self.stretch_compliance) || !self.bend_compliance.is_none_or(non_negative)
         {
             return bad("compliances must be 0 or more");
+        }
+        if !non_negative(self.loose_compliance) {
+            return bad("loose_compliance must be 0 or more");
         }
         if !non_negative(self.damping) {
             return bad("damping must be 0 or more");
@@ -121,6 +131,34 @@ pub(crate) struct Link {
     pub(crate) a: u32,
     pub(crate) b: u32,
     pub(crate) rest: f32,
+    /// (1 − s) / s for the link's stiffness s, the lower of its vertices' (0 at full stiffness;
+    /// below 0: skipped, at stiffness 0).
+    pub(crate) looseness: f32,
+}
+
+impl Link {
+    /// Its compliance over h², given the solver's `compliance` and `loose` compliance, each
+    /// already over h² (none: the link is skipped).
+    pub(crate) fn compliance(&self, compliance: f32, loose: f32) -> Option<f32> {
+        (self.looseness >= 0.0).then_some(compliance + loose * self.looseness)
+    }
+}
+
+/// [`Link::looseness`] for stiffness `s` (0 to 1).
+fn looseness(s: f32) -> f32 {
+    debug_assert!((0.0..=1.0).contains(&s));
+    if s > 0.0 { (1.0 - s) / s } else { -1.0 }
+}
+
+/// What a garment paints beyond max distance and mass (8.16); a plain sheet has none of it.
+#[derive(Debug, Clone, PartialEq, Default)]
+struct Painted {
+    /// Per vertex, 0 to 1 (none: every link at full stiffness).
+    stiffness: Option<Vec<f32>>,
+    /// Per vertex, per second (none: the solver's own rate).
+    damping: Option<Vec<f32>>,
+    /// Per vertex `[distance behind, radius]` (empty: no backstop).
+    backstop: Vec<[f32; 2]>,
 }
 
 /// A cloth's constraints, ready to solve.
@@ -130,6 +168,10 @@ pub struct Cloth {
     faces: Vec<[u32; 3]>,
     inv_masses: Vec<f32>,
     max_distance: Vec<f32>,
+    /// Per-vertex damping rates (none: the solver's own).
+    damping: Option<Vec<f32>>,
+    /// Per-vertex `[distance behind, radius]` of the backstop (empty: none).
+    backstop: Vec<[f32; 2]>,
     stretch: Coloured<Link>,
     bend: Coloured<Link>,
     tethers: Coloured<Tether>,
@@ -160,71 +202,78 @@ impl Cloth {
             .iter()
             .map(|&w| if w == 0.0 { 0.0 } else { f32::INFINITY })
             .collect();
-        Self::build(
-            positions.to_vec(),
-            faces,
-            inv_masses.to_vec(),
+        let vertices = Vertices {
+            inv_masses: inv_masses.to_vec(),
             max_distance,
-            settings,
-            tethers,
-        )
+            painted: Painted::default(),
+        };
+        Self::build(positions.to_vec(), faces, vertices, settings, tethers)
     }
 
-    /// A garment's simulation mesh: vertices with max distance 0 follow the skin; the rest have
-    /// mass `mass` (kg, more than 0) and stay within their max distance of it.
+    /// A garment's simulation mesh with its painted `maps` (one value per vertex each): vertices
+    /// with max distance 0 follow the skin; the rest have their mass and stay within their max
+    /// distance of it.
     pub fn from_sim(
         sim: &MeshData,
-        max_distance: &[f32],
-        mass: &[f32],
+        maps: &VertexMaps,
         settings: &SolverSettings,
         tethers: Option<TetherMode>,
     ) -> Result<Self, ClothError> {
         let n = sim.positions.len();
-        if max_distance.len() != n || mass.len() != n {
-            return Err(ClothError::Invalid(format!(
-                "{} max distances and {} masses for {n} vertices",
-                max_distance.len(),
-                mass.len()
-            )));
-        }
-        if mass.iter().any(|m| !(m.is_finite() && *m > 0.0)) {
-            return Err(ClothError::Invalid("masses must be more than 0".into()));
-        }
-        let inv_masses = max_distance
+        maps.check(n)?;
+        let inv_masses = maps
+            .max_distance
             .iter()
-            .zip(mass)
+            .zip(&maps.mass)
             .map(|(&d, &m)| if d == 0.0 { 0.0 } else { 1.0 / m })
             .collect();
+        let backstop = match maps.backstop_radius.iter().any(|&r| r > 0.0) {
+            true => maps
+                .backstop_distance
+                .iter()
+                .zip(&maps.backstop_radius)
+                .map(|(&d, &r)| [d, r])
+                .collect(),
+            false => Vec::new(),
+        };
+        let vertices = Vertices {
+            inv_masses,
+            max_distance: maps.max_distance.clone(),
+            painted: Painted {
+                stiffness: Some(maps.stiffness.clone()),
+                damping: Some(maps.damping.clone()),
+                backstop,
+            },
+        };
         let positions = sim.positions.iter().map(|p| Vec3::from_array(*p)).collect();
         let faces: Vec<[u32; 3]> = sim.indices.as_chunks::<3>().0.to_vec();
-        Self::build(
-            positions,
-            &faces,
-            inv_masses,
-            max_distance.to_vec(),
-            settings,
-            tethers,
-        )
+        Self::build(positions, &faces, vertices, settings, tethers)
     }
 
     fn build(
         rest: Vec<Vec3>,
         faces: &[[u32; 3]],
-        inv_masses: Vec<f32>,
-        max_distance: Vec<f32>,
+        vertices: Vertices,
         settings: &SolverSettings,
         mode: Option<TetherMode>,
     ) -> Result<Self, ClothError> {
+        let Vertices {
+            inv_masses,
+            max_distance,
+            painted,
+        } = vertices;
         settings.validate()?;
         if faces.iter().flatten().any(|&i| i as usize >= rest.len()) {
             return Err(ClothError::Mesh(
                 "a face uses a vertex past the last".into(),
             ));
         }
+        let stiffness = |v: u32| painted.stiffness.as_ref().map_or(1.0, |s| s[v as usize]);
         let link = |a: u32, b: u32| Link {
             a,
             b,
             rest: rest[a as usize].distance(rest[b as usize]),
+            looseness: looseness(stiffness(a).min(stiffness(b))),
         };
         let mut opposite: BTreeMap<(u32, u32), Vec<u32>> = BTreeMap::new();
         for &[x, y, z] in faces {
@@ -261,6 +310,8 @@ impl Cloth {
             faces: faces.to_vec(),
             inv_masses,
             max_distance,
+            damping: painted.damping,
+            backstop: painted.backstop,
         })
     }
 
@@ -282,6 +333,32 @@ impl Cloth {
     /// Max distances from the skin (0: skinned; infinite: unbounded).
     pub fn max_distance(&self) -> &[f32] {
         &self.max_distance
+    }
+
+    /// Each vertex's backstop, `[distance behind, radius]` (empty: no backstop).
+    pub fn backstop(&self) -> &[[f32; 2]] {
+        &self.backstop
+    }
+
+    /// Each vertex's velocity kept over a substep of `h`: 1 − rate × h, at least 0, with its own
+    /// damping rate or else the solver's.
+    pub(crate) fn keep(&self, h: f32, s: &SolverSettings) -> Vec<f32> {
+        let keep = |rate: f32| (1.0 - rate * h).max(0.0);
+        match &self.damping {
+            Some(rates) => rates.iter().map(|&r| keep(r)).collect(),
+            None => vec![keep(s.damping); self.rest.len()],
+        }
+    }
+
+    /// The skin's normals at `skinned` when the cloth has a backstop (else none).
+    pub(crate) fn skin_normals(&self, skinned: &[Vec3]) -> Option<Vec<Vec3>> {
+        if self.backstop.is_empty() {
+            return None;
+        }
+        let positions: Vec<[f32; 3]> = skinned.iter().map(|p| p.to_array()).collect();
+        let indices: Vec<u32> = self.faces.iter().flatten().copied().collect();
+        let normals = concordia_assets::vertex_normals(&positions, &indices);
+        Some(normals.into_iter().map(Vec3::from_array).collect())
     }
 
     /// The constraints colour by colour, in solve order: stretch, bending, then tethers.
@@ -351,18 +428,25 @@ impl Cloth {
         let from = state.skinned.clone();
         let mut target = vec![Vec3::ZERO; skinned.len()];
         let mut predicted = state.positions.clone();
+        let keep = self.keep(h, settings);
         let forces = Forces {
             accel: &accel,
+            keep: &keep,
             wind: around.wind.velocity,
             blend: around.wind_blend(h),
         };
+        let normals = self.skin_normals(skinned);
         for k in 1..=settings.substeps {
             let f = k as f32 / settings.substeps as f32;
             for (t, (a, b)) in target.iter_mut().zip(from.iter().zip(skinned)) {
                 *t = a.lerp(*b, f);
             }
             self.predict(state, &target, &mut predicted, h, settings, &forces);
-            self.solve(&mut predicted, &state.positions, &target, h, settings)?;
+            let skin = Skin {
+                at: &target,
+                normals: normals.as_deref(),
+            };
+            self.solve(&mut predicted, &state.positions, skin, h, settings)?;
             self.collide(
                 &mut predicted,
                 &state.positions,
@@ -464,7 +548,6 @@ impl Cloth {
         s: &SolverSettings,
         forces: &Forces,
     ) {
-        let keep = (1.0 - s.damping * h).max(0.0);
         for v in 0..predicted.len() {
             if self.inv_masses[v] == 0.0 {
                 predicted[v] = target[v];
@@ -474,7 +557,7 @@ impl Cloth {
             if forces.blend > 0.0 {
                 velocity += (forces.wind - velocity) * forces.blend;
             }
-            let velocity = (velocity * keep).clamp_length_max(s.max_speed);
+            let velocity = (velocity * forces.keep[v]).clamp_length_max(s.max_speed);
             state.velocities[v] = velocity;
             predicted[v] = state.positions[v] + velocity * h;
         }
@@ -485,18 +568,25 @@ impl Cloth {
         &self,
         p: &mut [Vec3],
         from: &[Vec3],
-        target: &[Vec3],
+        skin: Skin,
         h: f32,
         s: &SolverSettings,
     ) -> Result<(), ClothError> {
         let w = &self.inv_masses;
+        let target = skin.at;
+        let loose = s.loose_compliance / (h * h);
         let stretch = s.stretch_compliance / (h * h);
         for link in self.stretch.items() {
-            distance(p, w, link, stretch);
+            if let Some(compliance) = link.compliance(stretch, loose) {
+                distance(p, w, link, compliance);
+            }
         }
         if let Some(bend) = s.bend_compliance {
+            let bend = bend / (h * h);
             for link in self.bend.items() {
-                distance(p, w, link, bend / (h * h));
+                if let Some(compliance) = link.compliance(bend, loose) {
+                    distance(p, w, link, compliance);
+                }
             }
         }
         if let Some(gap) = s.self_collision {
@@ -510,14 +600,52 @@ impl Cloth {
                 p[t.vertex as usize] = anchor + away * (t.length / gap);
             }
         }
+        if let Some(normals) = skin.normals {
+            for (v, p) in p.iter_mut().enumerate() {
+                let [behind, radius] = self.backstop[v];
+                if w[v] > 0.0 && radius > 0.0 {
+                    *p = backstop(*p, target[v], normals[v], behind, radius);
+                }
+            }
+        }
         project_max_distance(p, target, &self.max_distance)
     }
+}
+
+/// A cloth's vertices before its constraints are built.
+struct Vertices {
+    inv_masses: Vec<f32>,
+    max_distance: Vec<f32>,
+    painted: Painted,
+}
+
+/// The skin at a substep: where each vertex's skinned place is, and the skin's normals (only
+/// when the cloth has a backstop).
+#[derive(Clone, Copy)]
+struct Skin<'a> {
+    at: &'a [Vec3],
+    normals: Option<&'a [Vec3]>,
+}
+
+/// `p` pushed out of the sphere of `radius` centred `behind` + `radius` behind `skinned` along
+/// `normal` (8.16; straight out along the normal from the centre itself).
+fn backstop(p: Vec3, skinned: Vec3, normal: Vec3, behind: f32, radius: f32) -> Vec3 {
+    let centre = skinned - normal * (behind + radius);
+    let away = p - centre;
+    let d = away.length();
+    if d >= radius {
+        return p;
+    }
+    let out = if d > TINY { away / d } else { normal };
+    centre + out * radius
 }
 
 /// The forces in a step: accelerations per vertex, and the wind with how much of it a substep
 /// takes up.
 struct Forces<'a> {
     accel: &'a [Vec3],
+    /// Each vertex's velocity kept over a substep.
+    keep: &'a [f32],
     wind: Vec3,
     blend: f32,
 }

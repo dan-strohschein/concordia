@@ -1,8 +1,8 @@
 // The GPU cloth solver (M8 8.8b, ADR-0182, ADR-0183): `Cloth::step` (src/solver.rs), operation
 // for operation. One substep is `predict`, then each colour of stretch, bending and tethers (one
-// dispatch per colour: no two threads of a dispatch move the same vertex), then `finish` (max
-// distance, colliders with friction (8.9) and the velocity update). No atomics; every thread
-// writes only its own vertices.
+// dispatch per colour: no two threads of a dispatch move the same vertex), then `finish` (the
+// backstop (8.16), max distance, colliders with friction (8.9) and the velocity update). No
+// atomics; every thread writes only its own vertices.
 import bindless;
 
 static const uint SKINNED = 0;
@@ -20,12 +20,14 @@ float dot3(float3 a, float3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 
 struct PredictPush {
     uint x; uint v; uint w; uint from; uint to; uint target; uint predicted; uint count; uint accel;
-    float f; float h; float keep; float max_speed; float gx; float gy; float gz;
+    uint keep;
+    float f; float h; float max_speed; float gx; float gy; float gz;
     float wx; float wy; float wz; float blend;
 };
 
 // The skin interpolated to this substep; free vertices fall under gravity and the forces
-// (`accel`), take up the wind, are damped (speed clamped); skinned ones go to the skin.
+// (`accel`), take up the wind, are damped at their own rate (`keep`, speed clamped); skinned ones
+// go to the skin.
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void predict(uint3 id : SV_DispatchThreadID, uniform PredictPush push) {
@@ -40,16 +42,17 @@ void predict(uint3 id : SV_DispatchThreadID, uniform PredictPush push) {
     float3 gravity = float3(push.gx, push.gy, push.gz) + rows(push.accel)[i].xyz;
     float3 velocity = rows(push.v)[i].xyz + gravity * push.h;
     if (push.blend > 0.0) velocity = velocity + (float3(push.wx, push.wy, push.wz) - velocity) * push.blend;
-    velocity = velocity * push.keep;
+    velocity = velocity * ((float*)g_buffers.ptr[push.keep])[i];
     float len2 = velocity.x * velocity.x + velocity.y * velocity.y + velocity.z * velocity.z;
     if (len2 > push.max_speed * push.max_speed) velocity = push.max_speed * (velocity / sqrt(len2));
     rows(push.v)[i] = float4(velocity, 0.0);
     rows(push.predicted)[i] = float4(rows(push.x)[i].xyz + velocity * push.h, 0.0);
 }
 
-struct LinkPush { uint links; uint p; uint w; uint first; uint count; float compliance; };
+struct LinkPush { uint links; uint p; uint w; uint first; uint count; float compliance; float loose; };
 
-// One colour of distance constraints (stretch or bending): links are `[a, b, rest, 0]`.
+// One colour of distance constraints (stretch or bending): links are `[a, b, rest, looseness]`,
+// skipped below 0 (stiffness 0); a link's compliance is the solver's plus `loose` × looseness.
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void project_links(uint3 id : SV_DispatchThreadID, uniform LinkPush push) {
@@ -59,7 +62,9 @@ void project_links(uint3 id : SV_DispatchThreadID, uniform LinkPush push) {
     float4* p = rows(push.p);
     float wa = w[link.x];
     float wb = w[link.y];
-    float total = wa + wb + push.compliance;
+    float looseness = asfloat(link.w);
+    if (looseness < 0.0) return;
+    float total = wa + wb + (push.compliance + push.loose * looseness);
     float3 d = p[link.x].xyz - p[link.y].xyz;
     float len = len3(d);
     if (total <= 0.0 || len <= EPSILON) return;
@@ -89,7 +94,7 @@ void project_tethers(uint3 id : SV_DispatchThreadID, uniform TetherPush push) {
 
 struct FinishPush {
     uint predicted; uint x; uint v; uint target; uint limits; uint count;
-    uint colliders; uint collider_count; uint planes;
+    uint colliders; uint collider_count; uint planes; uint normals;
     float h; float thickness; float friction;
 };
 
@@ -156,8 +161,19 @@ float3 collide(FinishPush push, float3 p, float3 from) {
     return p;
 }
 
-// Max distance (`limits` are `[distance, kind, 0, 0]`), then the colliders (not for skinned
-// vertices), then velocities from the move.
+// `p` pushed out of the sphere of `radius` centred `behind` + `radius` behind the skin `s` along
+// `normal` (src/solver.rs's `backstop`).
+float3 backstop(float3 p, float3 s, float3 normal, float behind, float radius) {
+    float3 centre = s - normal * (behind + radius);
+    float3 away = p - centre;
+    float d = len3(away);
+    if (d >= radius) return p;
+    float3 out_dir = d > TINY ? away / d : normal;
+    return centre + out_dir * radius;
+}
+
+// The backstop and max distance (`limits` are `[distance, kind, behind, radius]`), then the
+// colliders (not for skinned vertices), then velocities from the move.
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void finish(uint3 id : SV_DispatchThreadID, uniform FinishPush push) {
@@ -166,6 +182,10 @@ void finish(uint3 id : SV_DispatchThreadID, uniform FinishPush push) {
     uint4 limit = ((uint4*)g_buffers.ptr[push.limits])[i];
     float3 p = rows(push.predicted)[i].xyz;
     float3 s = rows(push.target)[i].xyz;
+    float radius = asfloat(limit.w);
+    if (limit.y != SKINNED && radius > 0.0) {
+        p = backstop(p, s, rows(push.normals)[i].xyz, asfloat(limit.z), radius);
+    }
     float3 away = p - s;
     float gap = len3(away);
     float max_distance = asfloat(limit.x);

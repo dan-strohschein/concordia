@@ -8,7 +8,7 @@ use concordia_core::math::{Mat4, Vec3};
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
-use crate::methods::{MAP_NAMES, default_maps, invalid, map_named, write};
+use crate::methods::{MAP_NAMES, invalid, map_named, write};
 use crate::module::EngineState;
 use crate::view::worn_view;
 use crate::{Brush, BrushFalloff, BrushMode, Garment, Map, hit, neighbours, stroke};
@@ -187,7 +187,7 @@ const LEGENDS: [(&str, f32, f32, &str, &str, &str); 6] = [
     ("backstop_radius", 0.0, 0.1, "m", "none", "large"),
     ("stiffness", 0.0, 1.0, "", "loose", "stiff"),
     ("mass", 0.0, 0.05, "kg", "light", "heavy"),
-    ("damping", 0.0, 1.0, "", "free", "damped"),
+    ("damping", 0.0, 4.0, "/s", "free", "damped"),
 ];
 /// The tint's ends (sRGB): blue, to orange.
 const LOW_COLOR: [f32; 3] = [0.16, 0.42, 0.95];
@@ -261,7 +261,7 @@ fn no_map(name: &str) -> ApiError {
 
 /// The value `Erase` returns the map `name` to: a new garment's.
 fn erased(name: &str) -> Result<f32, ApiError> {
-    let mut maps = default_maps();
+    let mut maps = crate::Maps::default();
     match map_named(&mut maps, name) {
         Some(Map::Uniform(v)) => Ok(*v),
         _ => Err(no_map(name)),

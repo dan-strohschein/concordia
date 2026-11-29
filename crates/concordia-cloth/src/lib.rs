@@ -37,7 +37,7 @@ pub use concordia_assets::{Embedded, Embedding};
 pub use embed::embed;
 pub use error::ClothError;
 pub use gpu::{GpuCloth, GpuSolver};
-pub use maps::{Map, Maps, project_max_distance};
+pub use maps::{Map, Maps, VertexMaps, project_max_distance};
 pub use methods::{
     ClothCreate, ClothCreateParams, ClothInspect, ClothInspectParams, ClothProxies,
     ClothProxiesParams, ClothProxiesResult, ClothSetMap, ClothSetMapParams, ClothSummary,

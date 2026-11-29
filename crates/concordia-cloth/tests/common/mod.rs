@@ -2,7 +2,7 @@
 #![allow(dead_code)]
 
 use concordia_assets::MeshData;
-use concordia_cloth::{Cloth, SimSpec, SolverSettings, TetherMode};
+use concordia_cloth::{Cloth, Map, Maps, SimSpec, SolverSettings, TetherMode};
 use concordia_core::math::{Quat, Vec3};
 use concordia_physics::SoftSheet;
 
@@ -99,16 +99,33 @@ pub fn cape_cloth(settings: &SolverSettings) -> (Cloth, Vec<f32>) {
         .iter()
         .map(|p| if p[1] > -1e-4 { 0.0 } else { 0.05 })
         .collect();
-    let mass = vec![1.0; sim.positions.len()];
-    let cloth = Cloth::from_sim(
-        &sim,
-        &max_distance,
-        &mass,
-        settings,
-        Some(TetherMode::Geodesic),
-    )
-    .unwrap();
+    let maps = Maps {
+        max_distance: Map::PerVertex(max_distance.clone()),
+        mass: Map::Uniform(1.0),
+        damping: Map::Uniform(settings.damping),
+        ..Maps::default()
+    };
+    let maps = maps.resolve(sim.positions.len()).unwrap();
+    let cloth = Cloth::from_sim(&sim, &maps, settings, Some(TetherMode::Geodesic)).unwrap();
     (cloth, max_distance)
+}
+
+/// [`cape_cloth`] painted (8.16): stiffness from 0.3 at the left edge to 1 at the right, damping
+/// growing down the cape, and a 2 cm backstop behind every free vertex.
+pub fn painted_cape(settings: &SolverSettings) -> Cloth {
+    let sim = concordia_cloth::sim_mesh(&cape(16), &spec()).unwrap();
+    let per =
+        |f: fn([f32; 3]) -> f32| Map::PerVertex(sim.positions.iter().map(|&p| f(p)).collect());
+    let maps = Maps {
+        max_distance: per(|p| if p[1] > -1e-4 { 0.0 } else { 0.05 }),
+        stiffness: per(|p| 0.3 + 0.7 * p[0]),
+        damping: per(|p| 0.1 - 2.0 * p[1]),
+        backstop_radius: Map::Uniform(0.02),
+        mass: Map::Uniform(1.0),
+        ..Maps::default()
+    };
+    let maps = maps.resolve(sim.positions.len()).unwrap();
+    Cloth::from_sim(&sim, &maps, settings, Some(TetherMode::Geodesic)).unwrap()
 }
 
 /// The wearer turning and walking: the skinned pose of `rest` at `tick`.

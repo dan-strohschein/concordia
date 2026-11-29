@@ -8,7 +8,7 @@ use std::sync::Arc;
 use concordia_anim::{AnimLibrary, Pose, skin_vertices};
 use concordia_assets::Skinned;
 use concordia_core::math::{Mat4, Vec3};
-use concordia_tests::caped::{ACTOR, Caped, FREE};
+use concordia_tests::caped::{ACTOR, Caped, FREE, GARMENT};
 use serde_json::json;
 
 const CPU: &str = "[cloth]\nbackend = \"cpu\"\n";
@@ -285,4 +285,45 @@ fn cloth_proxies_fit_the_body() {
         })
         .fold(0.0, f32::max);
     assert!(far < 0.15, "a body vertex is {far} m from every proxy");
+}
+
+/// The cape after four seconds with a backstop of `radius` painted on every vertex (none: 0):
+/// how far its free vertices fell on average, and the nearest any came to the body.
+fn draped_with_backstop(radius: f32) -> (f32, f32) {
+    let mut rig = Caped::new(CPU);
+    rig.ok(
+        "cloth.set_map",
+        json!({"path": GARMENT, "map": "backstop_radius", "value": {"Uniform": radius}, "actor": ACTOR}),
+    );
+    step(&mut rig, 1);
+    let blown = mean(&free(&rig));
+    step(&mut rig, 239);
+    let hanging = free(&rig);
+    let body = rig.proxies_at_rest();
+    let nearest = hanging
+        .iter()
+        .flat_map(|p| body.iter().map(|c| c.distance(*p)))
+        .fold(f32::INFINITY, f32::min);
+    (blown.y - mean(&hanging).y, nearest)
+}
+
+#[test]
+fn cloth_a_painted_backstop_holds_the_cape_off_the_back() {
+    // The cape's skinned normals face away from the body, so its backstop is on the body's side.
+    // Measured (8.16): unbacked it falls 0.111 m onto the back (0.010 m off it, the thickness);
+    // with 5 cm spheres it holds its pose (0.0001 m) 0.026 m off the body.
+    let (fell, nearest) = draped_with_backstop(0.0);
+    let (held, kept) = draped_with_backstop(0.05);
+    assert!(
+        fell > 0.05 && nearest < 0.015,
+        "unbacked it drapes on the back: {fell} m, {nearest} m"
+    );
+    assert!(
+        held < fell / 4.0,
+        "the backstop holds the cape up: it fell {held} m, not {fell} m"
+    );
+    assert!(
+        kept > nearest + 0.01,
+        "and off the body: {kept} m, not {nearest} m"
+    );
 }

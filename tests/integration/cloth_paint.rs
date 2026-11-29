@@ -9,7 +9,7 @@ use base64::Engine as _;
 use concordia_api::{ApiErrorKind, DebugGeometry, WorldSel};
 use concordia_core::math::Vec3;
 use concordia_testkit::device_required;
-use concordia_tests::caped::{ACTOR, Caped, FREE};
+use concordia_tests::caped::{ACTOR, Caped, FREE, GARMENT};
 use serde_json::{Value, json};
 
 const CPU: &str = "[cloth]\nbackend = \"cpu\"\n";
@@ -385,6 +385,52 @@ fn cloth_paint_constraint_layers_draw_the_garment_in_play() {
         rig.engine
             .debug_geometry("cloth_tethers", WorldSel::edit)
             .is_none()
+    );
+}
+
+#[test]
+fn cloth_paint_backstop_layer_draws_each_sphere_behind_the_skin() {
+    let mut rig = Caped::new(CPU);
+    assert!(rig.engine.debug_layers().contains(&"cloth_backstop"));
+    rig.ok("sim.step", json!({"ticks": 1}));
+    let unpainted = rig.engine.debug_geometry("cloth_backstop", WorldSel::play);
+    assert!(
+        unpainted.is_none_or(|g| g.lines.is_empty()),
+        "no backstop, no spheres"
+    );
+    let (behind, radius) = (0.01, 0.05);
+    let mut rig = Caped::new(CPU);
+    for (map, value) in [("backstop_distance", behind), ("backstop_radius", radius)] {
+        rig.ok(
+            "cloth.set_map",
+            json!({"path": GARMENT, "map": map, "value": {"Uniform": value}, "actor": ACTOR}),
+        );
+    }
+    rig.ok("sim.step", json!({"ticks": 10}));
+    let out = vertices(&mut rig, "play");
+    let skinned = points(&out["skinned"]);
+    let positions: Vec<[f32; 3]> = skinned.iter().map(|p| p.to_array()).collect();
+    let normals = concordia_assets::vertex_normals(&positions, &rig.sim.indices);
+    let centres: Vec<Vec3> = (0..skinned.len())
+        .filter(|v| !rig.anchors.contains(v))
+        .map(|v| skinned[v] - Vec3::from_array(normals[v]).normalize() * (behind + radius))
+        .collect();
+    let spheres = play_layer(&rig, "cloth_backstop");
+    assert!(
+        spheres.lines.len() >= 2 * centres.len(),
+        "two circles per free vertex"
+    );
+    let on_a_sphere = |p: Vec3| {
+        centres
+            .iter()
+            .any(|c| (c.distance(p) - radius).abs() < 1e-3)
+    };
+    assert!(
+        spheres
+            .lines
+            .iter()
+            .all(|l| on_a_sphere(l.from) && on_a_sphere(l.to)),
+        "every circle lies on its vertex's backstop sphere"
     );
 }
 

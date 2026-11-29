@@ -182,7 +182,7 @@ impl Method for ClothCreate {
                 triangles: p.triangles.unwrap_or(400),
                 max_error: p.max_error.unwrap_or(0.01),
             },
-            maps: default_maps(),
+            maps: Maps::default(),
             tethers: p.tethers.unwrap_or_default(),
             solver: crate::SolverSettings::default(),
         };
@@ -243,18 +243,6 @@ impl Method for ClothSetMap {
             .map_err(|e| invalid(e.to_string()).at("/value"))?;
         write(engine, ctx, "cloth.set_map", &p.path, &garment)?;
         summary(&p.path, &garment, &stored)
-    }
-}
-
-/// Every vertex skinned (max distance 0) until freed; light, lightly damped cloth.
-pub(crate) fn default_maps() -> Maps {
-    Maps {
-        max_distance: Map::Uniform(0.0),
-        backstop_distance: Map::Uniform(0.0),
-        backstop_radius: Map::Uniform(0.0),
-        stiffness: Map::Uniform(1.0),
-        mass: Map::Uniform(0.01),
-        damping: Map::Uniform(0.02),
     }
 }
 

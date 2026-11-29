@@ -1,8 +1,8 @@
 //! A caped mannequin (M8 8.10a), shared by the cloth play tests and the cape golden: the fixture
 //! character (`tests/fixtures/character`) imported and instantiated through the Engine API, a cape
 //! skinned to its upper back (each cape vertex takes the skin of the nearest body vertex),
-//! `cloth.create` and `cloth.set_map` to free all but its top band (and its damping raised in the
-//! garment's text), `cloth.proxies` for its body,
+//! `cloth.create` and `cloth.set_map` to free all but its top band and raise its damping,
+//! `cloth.proxies` for its body,
 //! and a cape entity wearing it (`WornGarment`). The cape is authored blown back, so in play it
 //! falls and drapes over the back.
 
@@ -284,12 +284,11 @@ impl Caped {
             "cloth.set_map",
             json!({"path": GARMENT, "map": "max_distance", "value": {"PerVertex": free}, "actor": ACTOR}),
         );
-        // The solver's damping is tuned in the garment's text, as an agent edits it.
-        let file = self.root().join(GARMENT);
-        let mut garment: concordia_cloth::Garment =
-            concordia_scene::read_document(&std::fs::read_to_string(&file).unwrap()).unwrap();
-        garment.solver.damping = DAMPING;
-        std::fs::write(file, concordia_scene::write_document(&garment).unwrap()).unwrap();
+        // A garment damps by its map (8.16).
+        self.ok(
+            "cloth.set_map",
+            json!({"path": GARMENT, "map": "damping", "value": {"Uniform": DAMPING}, "actor": ACTOR}),
+        );
     }
 
     /// A deep red cloth material, imported.

@@ -1,5 +1,6 @@
 //! Cloth's debug layers (M8 8.10c): the brush's tint and ring (`garment_paint`), and in play each
-//! worn garment's simulation mesh, tethers, max-distance spheres and body proxies.
+//! worn garment's simulation mesh, tethers, max-distance spheres, backstop spheres (8.16) and
+//! body proxies.
 
 use std::collections::BTreeSet;
 
@@ -23,10 +24,12 @@ const MESH: &str = "cloth_mesh";
 const TETHERS: &str = "cloth_tethers";
 /// A circle of each free vertex's max distance around its skinned place (play).
 const MAX_DISTANCE: &str = "cloth_max_distance";
+/// Each free vertex's backstop sphere behind its skinned place (play; 8.16).
+const BACKSTOP: &str = "cloth_backstop";
 /// The body proxies the garment collides with (play).
 const PROXIES: &str = "cloth_proxies";
 /// Every layer cloth draws.
-pub(crate) const LAYERS: [&str; 5] = [PAINT_LAYER, MESH, TETHERS, MAX_DISTANCE, PROXIES];
+pub(crate) const LAYERS: [&str; 6] = [PAINT_LAYER, MESH, TETHERS, MAX_DISTANCE, BACKSTOP, PROXIES];
 
 /// Segments of the brush ring, and of smaller circles.
 const RING_SEGMENTS: usize = 48;
@@ -40,6 +43,7 @@ const MIRRORED: [f32; 4] = [1.0, 1.0, 1.0, 0.5];
 const MESH_COLOR: [f32; 4] = [0.3, 0.9, 1.0, 1.0];
 const TETHER_COLOR: [f32; 4] = [1.0, 0.85, 0.2, 0.8];
 const SPHERE_COLOR: [f32; 4] = [0.6, 0.6, 1.0, 0.5];
+const BACKSTOP_COLOR: [f32; 4] = [1.0, 0.45, 0.35, 0.6];
 const PROXY_COLOR: [f32; 4] = [0.4, 1.0, 0.45, 1.0];
 
 /// The geometry of `layer` in `world`, if it draws anything.
@@ -47,7 +51,7 @@ pub(crate) fn geometry(engine: &Engine, world: WorldSel, layer: &str) -> Option<
     let mut g = DebugGeometry::default();
     match (layer, world) {
         (PAINT_LAYER, _) => paint(&mut g, brush(engine, world)?),
-        (MESH | TETHERS | MAX_DISTANCE | PROXIES, WorldSel::play) => {
+        (MESH | TETHERS | MAX_DISTANCE | BACKSTOP | PROXIES, WorldSel::play) => {
             let library = &engine.play_state::<PlayGarments>()?.0;
             let world = engine.world(WorldSel::play).ok()?;
             for id in world.entity_ids_sorted() {
@@ -152,6 +156,7 @@ fn constraints(g: &mut DebugGeometry, layer: &str, worn: &InPlay<'_>) {
         MESH => mesh(g, worn),
         TETHERS => tethers(g, worn),
         MAX_DISTANCE => spheres(g, worn),
+        BACKSTOP => backstops(g, worn),
         _ => proxies(g, &worn.proxies),
     }
 }
@@ -187,26 +192,51 @@ fn tethers(g: &mut DebugGeometry, worn: &InPlay<'_>) {
     }
 }
 
+/// The skinned pose's unit normals.
+fn skinned_normals(worn: &InPlay<'_>) -> Vec<Vec3> {
+    let positions: Vec<[f32; 3]> = worn.skinned.iter().map(|p| p.to_array()).collect();
+    vertex_normals(&positions, &worn.prepared.sim.indices)
+        .into_iter()
+        .map(|n| Vec3::from_array(n).normalize_or(Vec3::Y))
+        .collect()
+}
+
 /// A circle of each free vertex's max distance around its skinned place, across its normal.
 fn spheres(g: &mut DebugGeometry, worn: &InPlay<'_>) {
-    let normals = vertex_normals(
-        &worn
-            .skinned
-            .iter()
-            .map(|p| p.to_array())
-            .collect::<Vec<_>>(),
-        &worn.prepared.sim.indices,
-    );
-    for (v, &d) in worn.prepared.max_distance.iter().enumerate() {
+    let normals = skinned_normals(worn);
+    for (v, &d) in worn.prepared.maps.max_distance.iter().enumerate() {
         if !(d > 0.0 && d.is_finite()) {
             continue;
         }
-        let (Some(&at), Some(n)) = (worn.skinned.get(v), normals.get(v)) else {
+        let (Some(&at), Some(&n)) = (worn.skinned.get(v), normals.get(v)) else {
             continue;
         };
-        let n = Vec3::from_array(*n).normalize_or(Vec3::Y);
         let u = n.any_orthonormal_vector();
         g.circle(at, u, n.cross(u), d, SEGMENTS, SPHERE_COLOR);
+    }
+}
+
+/// Each free vertex's backstop sphere, `distance` + `radius` behind its skinned place along the
+/// normal: a circle across the normal and one through it.
+fn backstops(g: &mut DebugGeometry, worn: &InPlay<'_>) {
+    let normals = skinned_normals(worn);
+    let maps = &worn.prepared.maps;
+    for (v, (&behind, &radius)) in maps
+        .backstop_distance
+        .iter()
+        .zip(&maps.backstop_radius)
+        .enumerate()
+    {
+        if maps.max_distance[v] <= 0.0 || radius <= 0.0 {
+            continue;
+        }
+        let (Some(&at), Some(&n)) = (worn.skinned.get(v), normals.get(v)) else {
+            continue;
+        };
+        let centre = at - n * (behind + radius);
+        let u = n.any_orthonormal_vector();
+        g.circle(centre, u, n.cross(u), radius, SEGMENTS, BACKSTOP_COLOR);
+        g.circle(centre, n, u, radius, SEGMENTS, BACKSTOP_COLOR);
     }
 }
 
