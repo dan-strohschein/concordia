@@ -23,7 +23,8 @@
     "sampler_anisotropy": true,
     "shader_sampled_image_array_non_uniform_indexing": true,
     "shader_storage_image_array_non_uniform_indexing": true,
-    "independent_blend": true
+    "independent_blend": true,
+    "fragment_stores_and_atomics": true
   },
   "msaa_sample_counts": [
     1,
@@ -39,6 +40,8 @@
   "timestamp_period_ns": 1.0,
   "extensions": [
     "VK_EXT_mesh_shader",
+    "VK_KHR_acceleration_structure",
+    "VK_KHR_deferred_host_operations",
     "VK_KHR_ray_query",
     "VK_KHR_swapchain",
     "VK_KHR_swapchain_mutable_format"
@@ -70,5 +73,15 @@
       65536
     ],
     "max_task_groups_total": 4194304
+  },
+  "depth_resolve_modes": [
+    "sample_zero"
+  ],
+  "max_framebuffer_extent": 16384,
+  "ray": {
+    "acceleration_structure": true,
+    "ray_query": true,
+    "acceleration_structure_update_after_bind": true,
+    "min_scratch_offset_alignment": 8
   }
 }

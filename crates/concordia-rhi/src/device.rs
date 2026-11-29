@@ -79,7 +79,8 @@ pub trait Device: Send + Sync {
         Err(RhiError::Unsupported("acceleration structures".into()))
     }
 
-    /// The bindless slot of an acceleration structure (`raytracing.slang`'s `g_accels`).
+    /// The bindless slot of a top-level acceleration structure (`raytracing.slang`'s `g_accels`;
+    /// shaders trace top levels, and Vulkan gives bottom levels no slot).
     fn accel_index(&self, accel: crate::AccelerationStructure) -> Result<BindlessIndex, RhiError> {
         let _ = accel;
         Err(RhiError::Unsupported("acceleration structures".into()))
