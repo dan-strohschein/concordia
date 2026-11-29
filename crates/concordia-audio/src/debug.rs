@@ -71,15 +71,5 @@ pub fn geometry(world: &World, core: &AudioCore, voices: bool) -> DebugGeometry 
 }
 
 fn circle(g: &mut DebugGeometry, centre: Vec3, radius: f32, color: [f32; 4]) {
-    let point = |k: usize| {
-        let angle = std::f32::consts::TAU * k as f32 / CIRCLE_SEGMENTS as f32;
-        centre + Vec3::new(angle.cos(), 0.0, angle.sin()) * radius
-    };
-    for k in 0..CIRCLE_SEGMENTS {
-        g.lines.push(DebugLine {
-            from: point(k),
-            to: point(k + 1),
-            color,
-        });
-    }
+    g.circle(centre, Vec3::X, Vec3::Z, radius, CIRCLE_SEGMENTS, color);
 }

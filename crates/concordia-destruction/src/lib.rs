@@ -6,12 +6,14 @@ mod cache_methods;
 mod caching;
 mod cloth;
 mod components;
+mod debug;
 mod error;
 mod fields;
 mod looks;
 mod methods;
 mod module;
 mod prepared;
+mod preview;
 mod source;
 mod system;
 
@@ -22,11 +24,13 @@ pub use cache_methods::{
 };
 pub use cloth::ClothPushes;
 pub use components::{Breakable, DebrisAge, Fragment, Played};
+pub use debug::{strain_color, strength_color};
 pub use error::DestructionError;
 pub use fields::{Falloff, Field, FieldAge, FieldEffect, FieldShape};
 pub use methods::{
     ApplyStrainParams, BondsResult, CrumbleParams, DestructionApplyStrain, DestructionCrumble,
 };
 pub use module::DestructionModule;
+pub use preview::{DestructionPreview, PreviewParams, PreviewResult};
 pub use source::{BreakableSource, Loaded, MemorySource, PieceLooks};
 pub use system::{DestructionSettings, destruction_system};

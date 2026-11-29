@@ -254,6 +254,8 @@ async fn tech_artist_and_level_designer_get_the_m8_tools_under_budget() {
                 "cloth_inspect",
                 "cloth_set_map",
                 "cloth_proxies",
+                "cloth_vertices",
+                "cloth_paint",
                 "component_set",
             ][..],
         ),

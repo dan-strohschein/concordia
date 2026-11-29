@@ -1,12 +1,17 @@
 // The editor window, laid out like Godot 4 (docs/design/editor-ux.md): menu bar with run controls,
 // Scene + FileSystem docks on the left, the viewport in the center, the Inspector on the right and
-// the Output panel at the bottom, plus the Agent Activity dock under the Inspector. In Agent Studio
+// the Output panel at the bottom, plus the Agent Activity dock under the Inspector. Under the
+// Inspector, the Fracture panel shows for a selected mesh and Garment paint for a wearer. In Agent Studio
 // projects the bottom panel also has a Studio tab (ADR-0083). Shortcuts follow Godot.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Activity } from "../activity/Activity";
 import { EDITOR_ACTOR, type EditorSession } from "../engine/session";
 import { FileSystem } from "../files/FileSystem";
+import { FracturePanel } from "../fracture/FracturePanel";
+import { PAINT_LAYER } from "../garment/brush";
+import { GarmentPaint } from "../garment/GarmentPaint";
+import type { PaintBrush } from "../garment/stroke";
 import { Inspector } from "../inspector/Inspector";
 import { Outliner } from "../outliner/Outliner";
 import { EscalationBadge, TeamDesk } from "../questions/TeamQuestions";
@@ -36,6 +41,13 @@ export function Editor({ session }: { session: EditorSession }) {
   const scene = useSceneMenu(session);
   const [shown, setShown] = useState<DockSet>(ALL_DOCKS);
   const [grid, setGrid] = useState(true);
+  // What the Fracture and Garment paint panels ask the viewport for.
+  const [fractureLayers, setFractureLayers] = useState<string[]>([]);
+  const [paintTool, setPaintTool] = useState<PaintBrush>();
+  const panelLayers = useMemo(
+    () => [...fractureLayers, ...(paintTool === undefined ? [] : [PAINT_LAYER])],
+    [fractureLayers, paintTool],
+  );
   const team = useTeamQuestions(session);
   const studio = useStudio(session);
   const teamMode = studio.teamMode || team.teamMode;
@@ -172,6 +184,8 @@ export function Editor({ session }: { session: EditorSession }) {
           onSelect={selectEntity}
           grid={grid}
           onToggleGrid={() => setGrid((g) => !g)}
+          layers={panelLayers}
+          pointerTool={paintTool}
         />
       </main>
       <div style={{ display: "grid", gridAutoRows: "minmax(0, 1fr)", minHeight: 0 }}>
@@ -179,6 +193,12 @@ export function Editor({ session }: { session: EditorSession }) {
           <section style={dock} aria-label="Inspector dock">
             <div style={title}>Inspector</div>
             <Inspector session={session} entity={selected} material={material} />
+            {material === undefined && (
+              <>
+                <FracturePanel session={session} selected={selected} onLayers={setFractureLayers} />
+                <GarmentPaint session={session} selected={selected} onTool={setPaintTool} />
+              </>
+            )}
           </section>
         )}
         {shown["Agent Activity"] && (

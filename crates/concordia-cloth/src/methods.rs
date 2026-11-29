@@ -247,7 +247,7 @@ impl Method for ClothSetMap {
 }
 
 /// Every vertex skinned (max distance 0) until freed; light, lightly damped cloth.
-fn default_maps() -> Maps {
+pub(crate) fn default_maps() -> Maps {
     Maps {
         max_distance: Map::Uniform(0.0),
         backstop_distance: Map::Uniform(0.0),
@@ -259,7 +259,7 @@ fn default_maps() -> Maps {
 }
 
 /// The maps `cloth.set_map` can set, by name.
-const MAP_NAMES: [&str; 6] = [
+pub(crate) const MAP_NAMES: [&str; 6] = [
     "max_distance",
     "backstop_distance",
     "backstop_radius",
@@ -269,7 +269,7 @@ const MAP_NAMES: [&str; 6] = [
 ];
 
 /// The map called `name`.
-fn map_named<'a>(maps: &'a mut Maps, name: &str) -> Option<&'a mut Map> {
+pub(crate) fn map_named<'a>(maps: &'a mut Maps, name: &str) -> Option<&'a mut Map> {
     match name {
         "max_distance" => Some(&mut maps.max_distance),
         "backstop_distance" => Some(&mut maps.backstop_distance),
@@ -282,7 +282,7 @@ fn map_named<'a>(maps: &'a mut Maps, name: &str) -> Option<&'a mut Map> {
 }
 
 /// The garment's derived data, through the project's DDC and asset database.
-fn store(engine: &mut Engine, garment: &Garment) -> Result<Stored, ClothError> {
+pub(crate) fn store(engine: &mut Engine, garment: &Garment) -> Result<Stored, ClothError> {
     let ddc = Ddc::new(engine.project().join(".concordia/ddc"));
     let db = engine.state_mut::<AssetDb>().ok_or_else(|| {
         ClothError::Mesh("cloth needs [assets] (the asset database failed to load)".into())
@@ -291,7 +291,7 @@ fn store(engine: &mut Engine, garment: &Garment) -> Result<Stored, ClothError> {
 }
 
 /// The garment at `path` (`InvalidParams` at `/path` when missing or malformed).
-fn read(engine: &Engine, path: &str) -> Result<Garment, ApiError> {
+pub(crate) fn read(engine: &Engine, path: &str) -> Result<Garment, ApiError> {
     let text = engine
         .read_text(path, EXTENSION)?
         .ok_or_else(|| invalid(format!("no garment at {path}")).at("/path"))?;
@@ -299,7 +299,7 @@ fn read(engine: &Engine, path: &str) -> Result<Garment, ApiError> {
 }
 
 /// Writes `garment` to `path` as one undoable edit.
-fn write(
+pub(crate) fn write(
     engine: &mut Engine,
     ctx: &CallCtx,
     label: &str,
@@ -334,6 +334,6 @@ fn summary(path: &str, garment: &Garment, stored: &Stored) -> Result<ClothSummar
     })
 }
 
-fn invalid(message: impl Into<String>) -> ApiError {
+pub(crate) fn invalid(message: impl Into<String>) -> ApiError {
     ApiError::new(ApiErrorKind::InvalidParams, message)
 }

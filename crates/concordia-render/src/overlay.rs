@@ -150,6 +150,11 @@ impl Projector {
         Some(Self::new(m, width, height))
     }
 
+    /// How far in front of the eye `point` is (clip-space w; larger is farther).
+    fn depth(&self, point: Vec3) -> f32 {
+        (self.clip_from_world * point.extend(1.0)).w
+    }
+
     fn project(&self, point: Vec3) -> Option<[f32; 2]> {
         let clip = self.clip_from_world * point.extend(1.0);
         if clip.w <= 0.0 {
@@ -447,10 +452,17 @@ fn vertex_rgba(out: &mut Vec<f32>, at: [f32; 2], color: [f32; 4]) {
     out.extend_from_slice(&[at[0], at[1], color[0], color[1], color[2], color[3]]);
 }
 
-/// A debug layer's triangles, then its lines (1.5 points wide), skipping anything behind the eye.
+/// A debug layer's triangles far to near (so nearer ones cover farther ones), then its lines
+/// (1.5 points wide), skipping anything behind the eye.
 fn debug_triangles(out: &mut Vec<f32>, p: &Projector, geometry: &DebugGeometry, scale: f32) {
     let premultiplied = |[r, g, b, a]: [f32; 4]| [r * a, g * a, b * a, a];
-    for t in &geometry.triangles {
+    let mut order: Vec<_> = geometry
+        .triangles
+        .iter()
+        .map(|t| (p.depth((t.points[0] + t.points[1] + t.points[2]) / 3.0), t))
+        .collect();
+    order.sort_by(|a, b| b.0.total_cmp(&a.0));
+    for (_, t) in order {
         if let [Some(a), Some(b), Some(c)] = t.points.map(|q| p.project(q)) {
             for at in [a, b, c] {
                 vertex_rgba(out, at, premultiplied(t.color));

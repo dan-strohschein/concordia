@@ -1,6 +1,8 @@
 //! `ClothModule`: the `[cloth]` engine module.
 
-use concordia_api::{ApiError, Engine, EngineModule, MethodInfo, PlaySetup};
+use concordia_api::{
+    ApiError, DebugGeometry, Engine, EngineModule, MethodInfo, PlaySetup, WorldSel,
+};
 use concordia_reflect::{RegistryError, TypeRegistry};
 use concordia_rhi::DeviceFactory;
 use concordia_terra::{World, register_component};
@@ -10,6 +12,12 @@ use crate::{
     Backend, ClothCreate, ClothInspect, ClothProxies, ClothSetMap, ClothStatus, ClothWind,
     WornGarment,
 };
+
+/// Cloth's engine-lifetime state: the solvers and the editor's brush view.
+pub(crate) struct EngineState {
+    pub(crate) solvers: crate::play::Solvers,
+    pub(crate) brush: Option<crate::paint::BrushView>,
+}
 
 /// Where garments are solved in play (`[cloth] backend`).
 #[allow(non_camel_case_types)]
@@ -72,7 +80,10 @@ impl EngineModule for ClothModule {
     }
 
     fn engine_state(&self) -> Option<Box<dyn std::any::Any + Send>> {
-        Some(Box::new(crate::play::Solvers::new(self.device.clone())))
+        Some(Box::new(EngineState {
+            solvers: crate::play::Solvers::new(self.device.clone()),
+            brush: None,
+        }))
     }
 
     fn register_types(&self, registry: &mut TypeRegistry) -> Result<(), RegistryError> {
@@ -87,6 +98,9 @@ impl EngineModule for ClothModule {
             MethodInfo::of::<ClothInspect>(),
             MethodInfo::of::<ClothSetMap>(),
             MethodInfo::of::<ClothProxies>(),
+            MethodInfo::of::<crate::ClothVertices>(),
+            MethodInfo::of::<crate::ClothPaint>(),
+            MethodInfo::of::<crate::ClothBrush>(),
         ]
     }
 
@@ -100,10 +114,23 @@ impl EngineModule for ClothModule {
         // A device is made only for a play world that wears a garment.
         let backend = match library.is_empty() {
             true => Backend::Cpu,
-            false => engine
-                .state_mut::<crate::play::Solvers>()
-                .map_or(Backend::Cpu, |s| s.backend(self.settings.backend, &ddc)),
+            false => engine.state_mut::<EngineState>().map_or(Backend::Cpu, |s| {
+                s.solvers.backend(self.settings.backend, &ddc)
+            }),
         };
         crate::play::setup(library, backend)
+    }
+
+    fn debug_layers(&self) -> Vec<&'static str> {
+        crate::debug::LAYERS.to_vec()
+    }
+
+    fn debug_geometry(
+        &self,
+        engine: &Engine,
+        world: WorldSel,
+        layer: &str,
+    ) -> Option<DebugGeometry> {
+        crate::debug::geometry(engine, world, layer)
     }
 }

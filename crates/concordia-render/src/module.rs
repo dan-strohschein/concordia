@@ -1396,6 +1396,8 @@ pub struct ViewportOverlays;
 pub struct ViewportOverlaysResult {
     /// The overlays now drawn.
     pub overlays: crate::Overlays,
+    /// Every debug layer the engine's modules draw (names for `debug`).
+    pub layers: Vec<String>,
 }
 
 impl Method for ViewportOverlays {
@@ -1417,7 +1419,14 @@ impl Method for ViewportOverlays {
         state.overlays = p.clone();
         refresh_anchor(engine);
         redraw_viewport(engine, None, None)?;
-        Ok(ViewportOverlaysResult { overlays: p })
+        Ok(ViewportOverlaysResult {
+            overlays: p,
+            layers: engine
+                .debug_layers()
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+        })
     }
 }
 
