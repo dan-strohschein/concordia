@@ -15,8 +15,8 @@ use concordia_render_types::Projection;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Backend, GpuTracer, LoadedAssets, PathTraceError, Settings, View, asset_refs, render,
-    scene_from_world,
+    Backend, FireflyCap, GpuTracer, LoadedAssets, PathTraceError, Settings, View, asset_refs,
+    render, scene_from_world,
 };
 
 /// Creates the GPU device on first use (None: CPU only).
@@ -117,6 +117,10 @@ pub struct CaptureReferenceParams {
     #[serde(default = "default_bounces")]
     #[reflect(default = 8, range(min = 1.0, max = 64.0))]
     pub max_bounces: u32,
+    /// The brightest one sample of light over two or more surfaces may be, in cd/m² (default
+    /// none: unbiased). Removes fireflies for slight darkening; direct light stays exact.
+    #[serde(default)]
+    pub firefly_cap: Option<f32>,
     /// Where to trace (default auto: the GPU when there is one).
     #[serde(default)]
     pub backend: ReferenceBackend,
@@ -209,6 +213,11 @@ pub fn trace(engine: &mut Engine, p: &CaptureReferenceParams) -> Result<Traced, 
             "pass either camera or view, not both",
         ));
     }
+    let firefly_cap = p
+        .firefly_cap
+        .map(FireflyCap::new)
+        .transpose()
+        .map_err(|e| ApiError::new(ApiErrorKind::InvalidParams, format!("firefly_cap: {e}")))?;
     let sel = p.world.unwrap_or_default();
     let refs = asset_refs(engine.world(sel)?);
     let mut assets = match engine.state_mut::<AssetDb>() {
@@ -234,6 +243,7 @@ pub fn trace(engine: &mut Engine, p: &CaptureReferenceParams) -> Result<Traced, 
         seed: p.seed,
         max_bounces: p.max_bounces,
         threads: None,
+        firefly_cap,
     };
     let start = std::time::Instant::now();
     let image = render(&scene, &settings, &backend).map_err(api_error)?;

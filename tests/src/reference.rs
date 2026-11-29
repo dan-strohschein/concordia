@@ -225,6 +225,9 @@ impl Session {
         if let Some(view) = view(file) {
             params["view"] = view;
         }
+        if let Some(cap) = file.firefly_cap {
+            params["firefly_cap"] = json!(cap);
+        }
         let params = serde_json::from_value(params).map_err(fail)?;
         concordia_pathtrace::trace(&mut self.engine, &params).map_err(|e| fail(e.message))
     }

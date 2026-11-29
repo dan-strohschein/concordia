@@ -8,7 +8,7 @@ use concordia_api::{ApiErrorKind, Engine, EngineConfig, EngineModule};
 use concordia_assets::{AssetDb, AssetsModule};
 use concordia_core::id::{DeterministicIdGen, SessionId};
 use concordia_pathtrace::{
-    Backend, HdrImage, PathTraceModule, Settings, View, render, scene_from_world,
+    Backend, FireflyCap, HdrImage, PathTraceModule, Settings, View, render, scene_from_world,
 };
 use concordia_reflect::{RegistryError, TypeRegistry};
 use concordia_render_types::Tonemap;
@@ -123,6 +123,7 @@ fn capture_reference_renders_the_world_like_scene_from_world() {
         seed: 1,
         max_bounces: 8,
         threads: None,
+        firefly_cap: None,
     };
     let hdr = render(&scene, &settings, &Backend::Cpu).unwrap();
     assert_eq!(
@@ -152,6 +153,57 @@ fn capture_reference_is_capped_for_agents() {
         "{:?}",
         err.data.suggestions
     );
+}
+
+/// `firefly_cap` traces with the cap; a cap that isn't finite and positive is refused.
+#[test]
+fn capture_reference_may_cap_fireflies() {
+    let mut h = Harness::new(PathTraceModule::new(None));
+    h.cube_scene();
+    // A floor, so light reaches the camera over two surfaces.
+    h.spawn(json!({
+        "Transform": {"translation": [0.0, -1.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [8.0, 0.1, 8.0]},
+        "MeshRenderer": {"mesh": "builtin:mesh/cube", "material": "builtin:material/default"},
+    }));
+    let at = |cap: Value| json!({"width": 16, "height": 9, "spp": 4, "backend": "cpu", "firefly_cap": cap});
+    let traced = h.call("capture.reference", at(json!(0.001))).unwrap();
+    let world = h.engine.world(concordia_api::WorldSel::edit).unwrap();
+    let mut db = AssetDb::new(h._dir.path(), Box::new(DeterministicIdGen::new(1))).unwrap();
+    let scene = scene_from_world(world, &mut db, &View::Camera(None)).unwrap();
+    let settings = Settings {
+        width: 16,
+        height: 9,
+        spp: 4,
+        seed: 1,
+        max_bounces: 8,
+        threads: None,
+        firefly_cap: Some(FireflyCap::new(0.001).unwrap()),
+    };
+    let hdr = render(&scene, &settings, &Backend::Cpu).unwrap();
+    assert_eq!(
+        png_pixels(&traced),
+        hdr.to_rgba8(scene.camera.tonemap),
+        "capped"
+    );
+    let free = render(
+        &scene,
+        &Settings {
+            firefly_cap: None,
+            ..settings
+        },
+        &Backend::Cpu,
+    )
+    .unwrap();
+    assert_ne!(
+        free.to_rgba8(scene.camera.tonemap),
+        png_pixels(&traced),
+        "the cap changes this scene"
+    );
+    for bad in [json!(0.0), json!(-5.0)] {
+        let err = h.call("capture.reference", at(bad.clone())).unwrap_err();
+        assert_eq!(err.kind, ApiErrorKind::InvalidParams, "{bad}: {err:?}");
+        assert!(err.message.contains("firefly"), "{bad}: {}", err.message);
+    }
 }
 
 #[test]

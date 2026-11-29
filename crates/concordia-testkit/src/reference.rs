@@ -58,6 +58,10 @@ pub struct ReferenceFile {
     pub seed: u32,
     /// Bounces.
     pub max_bounces: u32,
+    /// The firefly cap in cd/m² (M9 9.0c; None: unbiased): light over two or more surfaces is
+    /// limited per sample, for slight darkening.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub firefly_cap: Option<f32>,
     /// Set by blessing.
     #[serde(default)]
     pub blessed: Option<Blessed>,
@@ -77,8 +81,13 @@ impl ReferenceFile {
         concordia_scene::write_document(self).map_err(invalid)
     }
 
-    /// A project, a nonempty image and at least one sample and bounce.
+    /// A project, a nonempty image, at least one sample and bounce, and a finite positive cap.
     pub fn validate(&self) -> Result<(), GoldenError> {
+        if let Some(cap) = self.firefly_cap.filter(|c| !(c.is_finite() && *c > 0.0)) {
+            return Err(GoldenError::Reference(format!(
+                "firefly_cap must be finite and positive, not {cap}"
+            )));
+        }
         let empty = [
             ("project", self.project.is_empty()),
             ("width", self.width == 0),

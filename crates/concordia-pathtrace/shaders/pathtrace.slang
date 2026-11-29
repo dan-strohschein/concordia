@@ -5,6 +5,9 @@ import bindless;
 import wrap;
 import bvh;
 import material;
+#ifdef PT_RAY_QUERY
+import raytracing;
+#endif
 
 static const uint OP_SLAB = 0;
 static const uint OP_VERTICAL = 1;
@@ -32,7 +35,18 @@ struct Ctx {
     uint emitter_count; uint env_w; uint env_h; uint width; uint height; uint seed; uint max_bounces;
     uint proj_kind; float proj_param; float exposure; float emitter_area; float3 clear;
     float4 cam0; float4 cam1; float4 cam2; uint texture_count;
+    // The top level's bindless index for hardware traversal (M9 9.0c; unused in software).
+    uint tlas;
+    // The brightest one sample of light over two or more surfaces may be (0: no cap; M9 9.0c).
+    float firefly_cap;
 };
+
+// `term`, scaled down to the cap's luminance when it reached the camera over `surfaces` >= 2.
+float3 capped(Ctx c, float3 term, uint surfaces) {
+    if (c.firefly_cap <= 0.0 || surfaces < 2) { return term; }
+    float l = dot(term, float3(0.2126, 0.7152, 0.0722));
+    return l > c.firefly_cap ? term * (c.firefly_cap / l) : term;
+}
 
 Ctx context(uint header) {
     uint4* h = (uint4*)g_buffers.ptr[header];
@@ -42,6 +56,7 @@ Ctx context(uint header) {
     c.meshes = (uint4*)g_buffers.ptr[h[1].x];
     c.bvh = bvh_from_rows(uint4(h[0].x, h[0].y, h[0].z, h[1].x), uint4(h[1].y, h[4].x, h[4].y, 0));
     c.shading = (float4*)g_buffers.ptr[h[13].x];
+    c.tlas = h[13].y;
     c.mtab = (uint4*)g_buffers.ptr[h[1].z];
     c.mrows = (uint4*)g_buffers.ptr[h[1].w];
     c.lights = (float4*)g_buffers.ptr[h[2].x];
@@ -61,6 +76,7 @@ Ctx context(uint header) {
     c.height = h[5].w;
     c.seed = h[6].y;
     c.max_bounces = h[6].z;
+    c.firefly_cap = asfloat(h[6].w);
     c.cam0 = asfloat(h[7]);
     c.cam1 = asfloat(h[8]);
     c.cam2 = asfloat(h[9]);
@@ -381,6 +397,33 @@ Surface surface(Ctx c, Ray r, Hit h) {
     return s;
 }
 
+// The nearest hit along `r` (`any`: any hit, for shadow rays): the device's ray queries over the
+// scene's acceleration structures when built with PT_RAY_QUERY (M9 9.0c), else the software BVH.
+// Both report the instance, the triangle (the software BVH's order) and its barycentrics.
+Hit intersect(Ctx c, Ray r, bool any) {
+#ifdef PT_RAY_QUERY
+    RayDesc d;
+    d.Origin = r.o;
+    d.Direction = r.d;
+    d.TMin = r.tmin;
+    d.TMax = r.tmax;
+    RayQuery<RAY_FLAG_FORCE_OPAQUE> q;
+    q.TraceRayInline(g_accels.accel[c.tlas], any ? RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH : RAY_FLAG_NONE, 0xff, d);
+    while (q.Proceed()) {}
+    Hit h;
+    h.found = q.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
+    float2 bary = h.found ? q.CommittedTriangleBarycentrics() : float2(0.0);
+    h.t = h.found ? q.CommittedRayT() : 0.0;
+    h.u = bary.x;
+    h.w = bary.y;
+    h.prim = h.found ? q.CommittedPrimitiveIndex() : 0;
+    h.inst = h.found ? q.CommittedInstanceID() : 0;
+    return h;
+#else
+    return bvh_intersect(c.bvh, r, any);
+#endif
+}
+
 // Whether something lies between the surface and the point `dist` along `l` (or anywhere when
 // `dist` is infinite); aimed at that point from the offset origin (`cpu.rs` `blocked`).
 bool blocked(Ctx c, Surface s, float3 l, float dist) {
@@ -389,7 +432,7 @@ bool blocked(Ctx c, Surface s, float3 l, float dist) {
     r.tmin = 0.0;
     if (isinf(dist)) { r.d = l; r.tmax = INF; }
     else { r.d = s.p + l * dist - r.o; r.tmax = 1.0 - 1e-4; }
-    return bvh_intersect(c.bvh, r, true).found;
+    return intersect(c, r, true).found;
 }
 
 // Two unit vectors perpendicular to `n` and to each other (`orthonormal`).
@@ -490,13 +533,13 @@ float3 trace(Ctx c, Ray ray, inout Rng rng) {
     float last_pdf = -1.0;
     uint bounce = 0, passes = 0;
     for (;;) {
-        Hit h = bvh_intersect(c.bvh, ray, false);
+        Hit h = intersect(c, ray, false);
         if (!h.found) {
             if (bounce == 0 && last_pdf < 0.0 && c.sky_visible == 0) {
                 radiance += beta * c.clear / exposure;
             } else if (c.has_env != 0) {
                 float w = last_pdf < 0.0 ? 1.0 : power(last_pdf, env_pdf(c, ray.d));
-                radiance += beta * env_radiance(c, ray.d) * w;
+                radiance += capped(c, beta * env_radiance(c, ray.d) * w, bounce);
             }
             break;
         }
@@ -524,11 +567,11 @@ float3 trace(Ctx c, Ray ray, inout Rng rng) {
                 float epdf = (c.emitter_count == 0 || cos_l <= 0.0) ? 0.0 : s.t * s.t / (cos_l * c.emitter_area);
                 w = power(last_pdf, epdf);
             }
-            radiance += beta * emission * w;
+            radiance += capped(c, beta * emission * w, bounce);
         }
         if (bounce >= c.max_bounces) break;
         float3 v = -ray.d;
-        radiance += beta * direct(c, s, v, rng);
+        radiance += capped(c, beta * direct(c, s, v, rng), bounce + 1);
         float3 l; float pdf;
         if (!sample_bsdf(c, s.mat, s.uv, s.n, v, rng, l, pdf)) break;
         if (dot(l, s.ng) <= 0.0 || pdf <= 0.0) break;

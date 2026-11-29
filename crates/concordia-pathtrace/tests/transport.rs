@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::backends;
+use common::{backends, rmse};
 
 use std::f32::consts::PI;
 
@@ -103,6 +103,7 @@ fn settings(size: u32, spp: u32, max_bounces: u32) -> Settings {
         seed: 7,
         max_bounces,
         threads: None,
+        firefly_cap: None,
     }
 }
 
@@ -402,16 +403,6 @@ fn small_scene() -> concordia_pathtrace::Scene {
     );
     b.camera(world, &camera);
     b.build().unwrap()
-}
-
-fn rmse(a: &HdrImage, b: &HdrImage) -> f64 {
-    let sum: f64 = a
-        .pixels
-        .iter()
-        .zip(&b.pixels)
-        .flat_map(|(x, y)| (0..3).map(move |c| f64::from(x[c] - y[c]).powi(2)))
-        .sum();
-    (sum / (a.pixels.len() * 3) as f64).sqrt()
 }
 
 #[test]
