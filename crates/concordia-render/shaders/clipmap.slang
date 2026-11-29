@@ -72,6 +72,15 @@ public bool clip_visible(uint params, uint levels, float3 origin, float3 dir, fl
     return clip_trace_all(params, levels, origin, dir, dist) < 0.0;
 }
 
+// The voxel of the finest level holding `p` (the coarsest's beyond them all).
+public float clip_voxel_at(uint params, uint levels, float3 p) {
+    for (uint k = 0; k < levels; k++) {
+        ClipLevel l = clip_level(params, k);
+        if (clip_holds(l, p)) { return l.voxel; }
+    }
+    return clip_level(params, max(levels, 1u) - 1).voxel;
+}
+
 // The surface normal near `p`: the distance's gradient on the finest level holding it.
 public float3 clip_normal(uint params, uint levels, float3 p) {
     for (uint k = 0; k < levels; k++) {

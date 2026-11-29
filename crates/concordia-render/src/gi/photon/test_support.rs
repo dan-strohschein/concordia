@@ -20,6 +20,8 @@ pub(super) struct Lit {
     scene: PhotonScene,
     cache: SurfaceCache,
     lighting: CardLighting,
+    /// The sky its missed rays see in place of the world's (tests without an environment).
+    sky: Option<[Vec3; 9]>,
 }
 
 impl Technique for Lit {
@@ -47,7 +49,11 @@ impl Technique for Lit {
                 .iter()
                 .map(GiLight::from_punctual)
                 .collect(),
-            sky: None,
+            sky: self.sky.or_else(|| {
+                frame
+                    .sky
+                    .map(|(sh, intensity)| sh.map(|c| Vec3::from(c) * intensity))
+            }),
             clip: self.scene.clip_refs(),
             eye: frame.camera.w_axis.truncate(),
         };
@@ -74,12 +80,16 @@ impl Technique for Lit {
 /// A renderer running [`Lit`] with `radiosity` and a cache capturing everything at once, or
 /// `None` without a device.
 pub(super) fn renderer(radiosity: CardLightSettings) -> Option<Renderer> {
+    renderer_with_sky(radiosity, None)
+}
+
+/// [`renderer`] whose missed rays see `sky` (SH9 irradiance, physical).
+pub(super) fn renderer_with_sky(
+    radiosity: CardLightSettings,
+    sky: Option<[Vec3; 9]>,
+) -> Option<Renderer> {
     let device = crate::test_gpu::device()?;
-    let compiler = || {
-        concordia_shaders::SlangcCompiler::new(
-            concordia_shaders::SlangToolchain::locate().expect("run `just slang-fetch`"),
-        )
-    };
+    let compiler = crate::test_gpu::compiler;
     let clip = ClipmapSettings {
         levels: 2,
         ..ClipmapSettings::default()
@@ -92,6 +102,7 @@ pub(super) fn renderer(radiosity: CardLightSettings) -> Option<Renderer> {
         scene: PhotonScene::new(device.as_ref(), &compiler(), clip, 16).unwrap(),
         cache: SurfaceCache::new(device.as_ref(), cache).unwrap(),
         lighting: CardLighting::new(device.as_ref(), &compiler(), radiosity).unwrap(),
+        sky,
     };
     let mut renderer = Renderer::new(device, Box::new(compiler())).unwrap();
     renderer.plug_gi_technique(Box::new(technique));

@@ -103,9 +103,7 @@ struct Fixture {
 impl Fixture {
     fn new(budget: u64) -> Option<Self> {
         let device = crate::test_gpu::device()?;
-        let compiler = concordia_shaders::SlangcCompiler::new(
-            concordia_shaders::SlangToolchain::locate().expect("run `just slang-fetch`"),
-        );
+        let compiler = crate::test_gpu::compiler();
         let cache = SurfaceCache::new(
             device.as_ref(),
             SurfaceCacheSettings {

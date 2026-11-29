@@ -153,6 +153,8 @@ pub(crate) struct SurfaceCache {
     gathered: [bool; 2],
     /// This frame's lighting work, set by the technique.
     lighting: Option<CardWork>,
+    /// What tracers read this frame (set with the lighting).
+    trace_scene: Option<super::tracer::TraceScene>,
     tables: super::card_tables::CardTables,
     cards: BTreeMap<AssetRef, Vec<Card>>,
     entries: BTreeMap<(EntityId, usize), CachedCard>,
@@ -213,6 +215,7 @@ impl SurfaceCache {
             gathered: [false; 2],
             latest: 0,
             lighting: None,
+            trace_scene: None,
             tables: Default::default(),
             cards: BTreeMap::new(),
             entries: BTreeMap::new(),
@@ -460,6 +463,16 @@ impl SurfaceCache {
     /// This frame's lighting work, taken.
     pub(crate) fn take_lighting(&mut self) -> Option<CardWork> {
         self.lighting.take()
+    }
+
+    /// Records what tracers read of the scene this frame.
+    pub(crate) fn set_trace_scene(&mut self, scene: super::tracer::TraceScene) {
+        self.trace_scene = Some(scene);
+    }
+
+    /// What tracers read of the scene (`None` before the first lighting).
+    pub(crate) fn trace_scene(&self) -> Option<super::tracer::TraceScene> {
+        self.trace_scene
     }
 
     /// Uploads the captured cards and their instances for this frame's lighting and lookups,
