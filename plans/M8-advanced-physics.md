@@ -1,5 +1,5 @@
 # M8: Advanced physics (destruction and GPU garments)
-Status: Planned (ADR-0012) · Depends on: M1 (Jolt, physics module, RHI compute, Slang), M2 (skeletal animation and skinning, mesh import) · Destruction phases 8.1–8.6 may start right after M1; garment phases 8.7–8.10 need M2 · Detail level: **Refined after M4 (2026-11-27; Q1–Q8 approved)** · **Phase 8.0 done** (8.0a–d: hull and compound colliders, contact impacts, mid-play bodies, the soft-body reference) · **Phase 8.5 done** (8.5a debris budget; 8.5b pieces drawn as two instanced draws per breakable, the broken-wall golden, the bench; 8.5c one palette per breakable; distance LOD and the bench's numbers deferred) · **Phase 8.11 in progress** (8.11b done: the quarry, `examples/m8-quarry`, with linear patterns' 4,096-cell cap, generated garment panels skinned by joint name and `InputButton` for graphs; 8.11c done: the gate's items 1–4, `tests/gates/m8_destruction.rs` and `m8_garments.rs`, two goldens, Jolt on the engine's threads, `ClothStatus.gpu_ms`; 8.11c2 done: an impact's push goes to the parts it frees from an anchored breakable (`ContactImpact.normal`, `Absorbed`), so the gate's shot needs no force field; 8.11d's agent demo next) · **Phase 8.10 done** (8.10a garments in play: `WornGarment`, `cloth.step` in the Presentation phase, `ClothStatus`, `cloth.proxies`, the render mesh deformed on the GPU, the cape golden; 8.10b Studio roles get the fracture, destruction and cloth tools, two skills; 8.10c the editor's Fracture and Garment paint panels, the engine-side paint brush (`cloth.vertices`, `cloth.paint`, `cloth.brush`), the explode preview and engine-drawn layers for bonds, clusters, strain, fields and garment constraints; garment views in the edit world deferred) · **Phase 8.9 done** (collision and forces: body proxies, Jolt's world through `bodies_in_box`, friction, wind and 8.4's fields, teleport reset, simulation LOD, on the CPU and GPU; self-collision on the CPU only, GPU self-collision deferred) · **Phase 8.8 done** (8.8a CPU reference solver, ADR-0182, ADR-0183; 8.8b the GPU solver: coloured Gauss–Seidel in Slang compute, its deterministic mode, the CPU/GPU backend choice) · **Phase 8.14 built** (culling statistics tallied on the GPU: the canyon's frame 2.5–3.4× faster on the RTX 3090) · **Phase 8.13 built** (perf measurement that keeps the GPU busy, V7/V8: queued offscreen frames, readback apart, `stats.readback`; the Mac budgets await the author) · **Phase 8.12 in progress** (Vulkan on real hardware, added 2026-11-28: 8.12a done: device lifetime at exit, X11 test surfaces, the perf probe; 8.12b done: GI probe lookups fixed, NVIDIA miscomputes negative `OpSRem`; 8.12c the editor viewport, follow-ups and the real-GPU runner) · **Phase 8.7 done** (the garment asset: 8.7a simulation mesh, embedding, maps, tethers; 8.7b DDC store, `[cloth]`, `cloth.create` / `inspect` / `set_map`) · **Phase 8.6 done** (destruction caches, ADR-0181: 8.6a record, play, staleness, switching to live; 8.6b rebuilding from the replay, exported `.dcache` files) · **Phase 8.4 done** (fields: strain, crumble, anchor, kill, force, impulse, sleep, disable) · **8.3 done** (breaking on Jolt) · **8.2 done** (connection graph, cluster levels) · **Phase 8.1 done** (8.1a–c: Manifold cutter and five patterns; hulls and interior UVs; `.breakable.ron` and `fracture.generate`) · Estimated effort: ~20 weeks (range 16–26), author plus agents
+Status: Planned (ADR-0012) · Depends on: M1 (Jolt, physics module, RHI compute, Slang), M2 (skeletal animation and skinning, mesh import) · Destruction phases 8.1–8.6 may start right after M1; garment phases 8.7–8.10 need M2 · Detail level: **Refined after M4 (2026-11-27; Q1–Q8 approved)** · **Phase 8.0 done** (8.0a–d: hull and compound colliders, contact impacts, mid-play bodies, the soft-body reference) · **Phase 8.5 done** (8.5a debris budget; 8.5b pieces drawn as two instanced draws per breakable, the broken-wall golden, the bench; 8.5c one palette per breakable; distance LOD and the bench's numbers deferred) · **Phase 8.11 in progress** (8.11b done: the quarry, `examples/m8-quarry`, with linear patterns' 4,096-cell cap, generated garment panels skinned by joint name and `InputButton` for graphs; 8.11c done: the gate's items 1–4, `tests/gates/m8_destruction.rs` and `m8_garments.rs`, two goldens, Jolt on the engine's threads, `ClothStatus.gpu_ms`; 8.11c2 done: an impact's push goes to the parts it frees from an anchored breakable (`ContactImpact.normal`, `Absorbed`), so the gate's shot needs no force field; 8.11d's agent demo next) · **Phase 8.10 done** (8.10a garments in play: `WornGarment`, `cloth.step` in the Presentation phase, `ClothStatus`, `cloth.proxies`, the render mesh deformed on the GPU, the cape golden; 8.10b Studio roles get the fracture, destruction and cloth tools, two skills; 8.10c the editor's Fracture and Garment paint panels, the engine-side paint brush (`cloth.vertices`, `cloth.paint`, `cloth.brush`), the explode preview and engine-drawn layers for bonds, clusters, strain, fields and garment constraints; garment views in the edit world deferred) · **Phase 8.9 done** (collision and forces: body proxies, Jolt's world through `bodies_in_box`, friction, wind and 8.4's fields, teleport reset, simulation LOD, on the CPU and GPU; self-collision on the CPU only, GPU self-collision deferred) · **Phase 8.8 done** (8.8a CPU reference solver, ADR-0182, ADR-0183; 8.8b the GPU solver: coloured Gauss–Seidel in Slang compute, its deterministic mode, the CPU/GPU backend choice) · **Phase 8.15 planned** (fractured pieces keep the source's UVs and normals) · **Phase 8.14 built** (culling statistics tallied on the GPU: the canyon's frame 2.5–3.4× faster on the RTX 3090) · **Phase 8.13 built** (perf measurement that keeps the GPU busy, V7/V8: queued offscreen frames, readback apart, `stats.readback`; the Mac budgets await the author) · **Phase 8.12 in progress** (Vulkan on real hardware, added 2026-11-28: 8.12a done: device lifetime at exit, X11 test surfaces, the perf probe; 8.12b done: GI probe lookups fixed, NVIDIA miscomputes negative `OpSRem`; 8.12c the editor viewport, follow-ups and the real-GPU runner) · **Phase 8.7 done** (the garment asset: 8.7a simulation mesh, embedding, maps, tethers; 8.7b DDC store, `[cloth]`, `cloth.create` / `inspect` / `set_map`) · **Phase 8.6 done** (destruction caches, ADR-0181: 8.6a record, play, staleness, switching to live; 8.6b rebuilding from the replay, exported `.dcache` files) · **Phase 8.4 done** (fields: strain, crumble, anchor, kill, force, impulse, sleep, disable) · **8.3 done** (breaking on Jolt) · **8.2 done** (connection graph, cluster levels) · **Phase 8.1 done** (8.1a–c: Manifold cutter and five patterns; hulls and interior UVs; `.breakable.ron` and `fracture.generate`) · Estimated effort: ~20 weeks (range 16–26), author plus agents
 
 > Outline plan with phase breakdowns and test lists. Refine when M2 lands: the skinning data layout (8.7, 8.10), the mesh import path for garments, and M3's replay format if caches build on it (8.6).
 
@@ -1231,12 +1231,13 @@ Bring Chaos-class physics to Concordia **on top of Jolt**, not instead of it:
   - the strain field's region; cache playback;
   - max distance, proxy penetration and GPU/CPU agreement over 300 frames;
   - two goldens (the wall's aftermath, the walking caped character).
-- **8.11d, the agent demo (item 5):** scripted through the Engine API in CI, as M3's Studio loop is (Q7), plus `just gate-live M8`: a real `claude -p` on the author's subscription, asserting outcomes and never transcripts. The live run is recorded in As built.
-- **8.11e, perf baselines (Q8):**
+- **8.11d, the agent demo (item 5): moved to M7's Phase 7.0c (the author, 2026-11-28).** Was: scripted through the Engine API in CI, as M3's Studio loop is (Q7), plus `just gate-live M8`: a real `claude -p` on the author's subscription, asserting outcomes and never transcripts. The live run is recorded in As built.
+- **8.11e, perf baselines (Q8): the destruction bench is recorded (below); the rest (profiling, destruction and cloth budgets) moved to M7's Phase 7.0c (the author, 2026-11-28).** Was:
   - the destruction bench (the 2,000-brick wall at 120 Hz) and cloth's GPU time per character (target ≤ 1.5 ms);
   - measured on the reference M3 Pro with the machine quiet, nothing else building;
   - **recorded, not gated** while M7's budget recalibration is pending.
-- **8.11f, the milestone's end:**
+- **8.11c2, freed parts get the impact's push** (approved by the author 2026-11-28), and **the small cloth timing follow-ups** finish M8's work here.
+- **8.11f, the milestone's end:** run by the author on another machine (2026-11-28).
   - `just check full`, the mutation sweep over M8's crates, and the on-demand `vulkan` workflow;
   - the fracture blake3 checked cross-platform at the next manual `regression` run;
   - the author's full decision summary.
@@ -1425,6 +1426,35 @@ Bring Chaos-class physics to Concordia **on top of Jolt**, not instead of it:
     `the_stats_copy_no_longer_scales_with_the_codes` would have needed a byte-counting hook; the
     measured `stats.readback` above shows the same thing, so it wasn't added.
 
+### Phase 8.15: Fractured pieces keep the source mesh's UVs and normals
+- **Status:** planned (author, 2026-11-28), a follow-up to 8.1 and 8.5; part of the UV work that
+  M5 5.0 (materials) and M15 (automatic UVs) also take.
+- **Objective:** a broken wall looks like the wall it was. Today `concordia-fracture`'s baker gives
+  **surface faces zero UVs and flat normals** (`bake.rs`); only interior (cut) faces get UVs, from
+  `metres_per_tile`. Textured sources lose their texturing on every piece, and smooth sources turn
+  faceted; `docs/guides/destruction.md` lists the seams as a known gap.
+- **Work:**
+  - **Carry the source's vertex attributes through the cut:** `uv0`, `uv1` (when present), normals
+    and tangents ride the cutter as per-vertex properties. Manifold (vendored v3.5.5) interpolates
+    properties at the vertices a cut creates; `manifold-sys`' checked wrapper passes them in and out
+    (`MeshGL`'s `numProp` and property arrays).
+  - **Surface faces** keep the source's interpolated attributes; **interior faces** keep their
+    generated UVs and the cut plane's normal, so the two meet with a hard edge where they should.
+  - **Normals stay smooth** across a surface face's triangles where the source was smooth; tangents
+    are re-derived where the source had none (`generate_tangents`).
+  - `FRACTURE_VERSION` (or the DDC key's equivalent) bumps, so cached pieces rebuild.
+- **Tests first:**
+  - `surface_faces_keep_the_source_uvs` (a textured box: every surface vertex's UV matches the
+    source's at that position, within float tolerance)
+  - `cut_vertices_interpolate_the_source_attributes` (a vertex the cut creates on a surface edge lies
+    between its edge's UVs and normals)
+  - `interior_faces_keep_their_generated_uvs`
+  - `smooth_sources_stay_smooth` (a sphere's pieces keep per-vertex normals)
+  - `the_second_uv_set_survives_the_cut` (a source with `uv1`)
+  - the broken-wall golden re-blessed once, after review, since its surfaces now show the texture
+- **References:** the Manifold library's documentation on `MeshGL` properties (Apache-2.0, already
+  vendored).
+
 ## Milestone gate (the executable acceptance test: exact command and what it asserts)
 `just gate M8` runs `tests/gates/m8_*.rs`, which asserts:
 1. **Destruction:** a projectile hits the gate wall, and the wall breaks.
@@ -1440,7 +1470,7 @@ Bring Chaos-class physics to Concordia **on top of Jolt**, not instead of it:
    - No vertex penetrates a body proxy beyond the garment's thickness.
    - The GPU result matches the CPU reference within tolerance over 300 frames.
    - A golden image passes.
-5. **The agent demo:** Claude Code on the user's subscription, through MCP, fractures a mesh with `fracture.generate`, places it, breaks it with a strain field, steps the simulation, and describes what `capture_screenshot` shows.
+5. **The agent demo (moved to M7's Phase 7.0c on 2026-11-28; M8's gate is items 1–4):** Claude Code on the user's subscription, through MCP, fractures a mesh with `fracture.generate`, places it, breaks it with a strain field, steps the simulation, and describes what `capture_screenshot` shows.
 
 ## Risks & mitigations
 | Risk | Mitigation |
