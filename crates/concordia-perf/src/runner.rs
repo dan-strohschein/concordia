@@ -1,7 +1,9 @@
 //! Measures a perf scene: opens its project with perf mode on (restoring generated files kept out
-//! of git first), draws the warm-up and measured
-//! frames along the camera path through `capture.screenshot`, and reads each frame's pass times
-//! from `render.stats`. The perf folder holds `reference.ron`, `scenes/` and `budgets/`.
+//! of git first), queues the warm-up and measured frames along the camera path with
+//! `render.perf_frame` (offscreen, pipelined, never read back, so the GPU stays busy as in a game),
+//! collects each frame's pass times with `render.perf_results`, then times readback apart with a
+//! few captures (M8 8.13, ADR-0089 as amended). The perf folder holds `reference.ron`, `scenes/`
+//! and `budgets/`.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -62,8 +64,8 @@ pub fn run(
     let budget = read_budget(&root.join("budgets").join(format!("{name}.budget.ron")))?;
     let project = scene_file.parent().unwrap_or(root).join(&scene.project);
     let host = probe.host(&project_caps(&project)?);
-    let samples = Session::open(&project, &scene.scene)?.measure(&scene, options)?;
-    let mut report = PerfReport::from_samples(&name, host, &samples)?;
+    let measured = Session::open(&project, &scene.scene)?.measure(&scene, options)?;
+    let mut report = PerfReport::from_samples(&name, host, &measured.frames, &measured.transfer)?;
     let verdict = judge(&report, budget.as_ref(), &reference);
     report.record(&verdict);
     Ok(Run { report, verdict })
@@ -165,11 +167,8 @@ impl Session {
     }
 
     /// Draws the warm-up frames, then returns each measured frame's GPU times.
-    fn measure(
-        &mut self,
-        scene: &PerfScene,
-        options: &RunOptions,
-    ) -> Result<Vec<FrameSample>, PerfError> {
+    /// The measured frames' samples, and the transfers timed apart (readback).
+    fn measure(&mut self, scene: &PerfScene, options: &RunOptions) -> Result<Measured, PerfError> {
         let warmup = options.warmup_frames.unwrap_or(scene.warmup_frames);
         let frames = options.frames.unwrap_or(scene.frames).max(1);
         if let Some(t) = scene.temporal {
@@ -179,42 +178,118 @@ impl Session {
         if let Some(technique) = scene.shadows {
             self.call("render.set_shadows", json!({"technique": technique}))?;
         }
-        for _ in 0..warmup {
-            self.frame(scene, scene.pose(0, frames))?;
+        let total = warmup + frames;
+        for seq in 0..total {
+            let pose = scene.pose(seq.saturating_sub(warmup), frames);
+            self.queue(scene, pose, seq)?;
         }
-        (0..frames)
-            .map(|i| self.frame(scene, scene.pose(i, frames)))
-            .collect()
+        let samples = self
+            .collect(total)?
+            .into_iter()
+            .skip(warmup as usize)
+            .collect();
+        let pose = scene.pose(0, frames);
+        let readback = (0..READBACK_CAPTURES)
+            .map(|_| Ok(("readback".to_owned(), self.readback(scene, pose)?)))
+            .collect::<Result<_, PerfError>>()?;
+        Ok(Measured {
+            frames: samples,
+            transfer: readback,
+        })
     }
 
-    /// Draws one frame from `pose` and waits for its GPU times.
-    fn frame(&mut self, scene: &PerfScene, pose: CameraKey) -> Result<FrameSample, PerfError> {
-        let view = json!({"eye": pose.eye, "target": pose.target, "projection": {"Perspective": {
-            "fov_y": scene.fov_y, "near": NEAR, "far": FAR}}});
-        // A capture starts its temporal history afresh: two frames, so the measured one resolves
-        // against history (a whole jitter cycle per frame would only slow the run).
+    /// Queues frame `seq` from `pose` (returns before it renders).
+    fn queue(&mut self, scene: &PerfScene, pose: CameraKey, seq: u32) -> Result<(), PerfError> {
+        let params = json!({"view": view(scene, pose), "width": scene.width,
+            "height": scene.height, "seq": seq});
+        self.call("render.perf_frame", params).map(drop)
+    }
+
+    /// Every queued frame's sample, in `seq` order; fails if none arrives for a while.
+    fn collect(&mut self, total: u32) -> Result<Vec<FrameSample>, PerfError> {
+        let mut done: Vec<Option<FrameSample>> = vec![None; total as usize];
+        let mut left = total;
+        let mut last_progress = Instant::now();
+        while left > 0 {
+            let finished = self.call("render.perf_results", json!({}))?;
+            for f in finished["frames"].as_array().into_iter().flatten() {
+                let seq = f["seq"].as_u64().unwrap_or(u64::MAX) as usize;
+                if let Some(error) = f["error"].as_str() {
+                    return Err(engine_error(
+                        "render.perf_frame",
+                        format!("frame {seq}: {error}"),
+                    ));
+                }
+                match (done.get_mut(seq), sample(f)) {
+                    (Some(slot @ None), Some(s)) => {
+                        *slot = Some(s);
+                        left -= 1;
+                        last_progress = Instant::now();
+                    }
+                    _ => {
+                        return Err(engine_error(
+                            "render.perf_results",
+                            format!("unexpected {f}"),
+                        ));
+                    }
+                }
+            }
+            if last_progress.elapsed() > STATS_TIMEOUT {
+                return Err(engine_error(
+                    "render.perf_results",
+                    format!("{left} of {total} frames never finished"),
+                ));
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        Ok(done.into_iter().flatten().collect())
+    }
+
+    /// One capture from `pose`; returns its readback pass's GPU time.
+    fn readback(&mut self, scene: &PerfScene, pose: CameraKey) -> Result<f64, PerfError> {
         let shot = self.call(
             "capture.screenshot",
-            json!({"view": view, "width": scene.width, "height": scene.height, "ui": false,
-                "temporal_frames": 2}),
+            json!({"view": view(scene, pose), "width": scene.width, "height": scene.height,
+                "ui": false, "temporal_frames": 1}),
         )?;
         let number = shot["frame"].as_u64();
         let deadline = Instant::now() + STATS_TIMEOUT;
         loop {
             let stats = self.call("render.stats", json!({}))?["frame"].clone();
             if stats["frame"].as_u64() == number
-                && let Some(sample) = sample(&stats)
+                && let Some(ms) = sample(&stats)
+                    .and_then(|s| s.passes.into_iter().find(|(n, _)| n == "readback"))
+                    .map(|(_, ms)| ms)
             {
-                return Ok(sample);
+                return Ok(ms);
             }
             if Instant::now() > deadline {
-                return Err(PerfError::Engine {
-                    method: "render.stats".into(),
-                    message: format!("frame {number:?}'s GPU times never arrived: {stats}"),
-                });
+                return Err(engine_error(
+                    "render.stats",
+                    format!("capture {number:?}'s readback time never arrived: {stats}"),
+                ));
             }
             std::thread::sleep(Duration::from_millis(1));
         }
+    }
+}
+
+/// What a session measured: each frame, and each transfer timed apart (`name`, ms).
+struct Measured {
+    frames: Vec<FrameSample>,
+    transfer: Vec<(String, f64)>,
+}
+
+/// The perf scene's camera at `pose`.
+fn view(scene: &PerfScene, pose: CameraKey) -> Value {
+    json!({"eye": pose.eye, "target": pose.target, "projection": {"Perspective": {
+        "fov_y": scene.fov_y, "near": NEAR, "far": FAR}}})
+}
+
+fn engine_error(method: &str, message: String) -> PerfError {
+    PerfError::Engine {
+        method: method.into(),
+        message,
     }
 }
 
@@ -233,3 +308,5 @@ fn sample(stats: &Value) -> Option<FrameSample> {
 const NEAR: f32 = 0.1;
 const FAR: f32 = 1000.0;
 const STATS_TIMEOUT: Duration = Duration::from_secs(5);
+/// Captures timed for readback after the frames (M8 8.13, Q3).
+const READBACK_CAPTURES: u32 = 30;

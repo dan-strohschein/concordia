@@ -10,7 +10,7 @@ pub mod runner;
 pub mod scene;
 pub mod verdict;
 
-pub use budget::{BudgetFile, Limit};
+pub use budget::{BudgetFile, Limit, TRANSFERS};
 pub use error::PerfError;
 pub use machine::{HostInfo, HostProbe, ReferenceMachine};
 pub use report::{PerfReport, Summary};

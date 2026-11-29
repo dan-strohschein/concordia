@@ -280,9 +280,16 @@ fn render_stats_reports_each_pass_in_perf_mode() {
         .iter()
         .map(|p| p["name"].as_str().unwrap())
         .collect();
+    // M8 8.13: the statistics' copies to the CPU are timed too, after the graph's passes.
     assert_eq!(
         names,
-        ["lights.cluster", "forward", "tonemap", "readback"],
+        [
+            "lights.cluster",
+            "forward",
+            "tonemap",
+            "readback",
+            "stats.readback"
+        ],
         "{frame}"
     );
     for pass in frame["passes"].as_array().unwrap() {
@@ -701,4 +708,76 @@ fn capture_screenshot_settles_temporal_history() {
         (frame["phase"].clone(), frame["reset"].clone()),
         (json!(0), json!(true))
     );
+}
+
+/// A view of the cube scene from the front.
+fn front_view() -> Value {
+    json!({"eye": [0.0, 1.0, 6.0], "target": [0.0, 0.5, 0.0],
+        "projection": {"Perspective": {"fov_y": 0.9, "near": 0.1, "far": 100.0}}})
+}
+
+/// Queued perf frames (M8 8.13) are all rendered, none coalesced, and each reports its passes by
+/// `seq`, with no readback among them.
+#[test]
+fn perf_frames_are_all_rendered_and_reported_by_seq() {
+    if !has_gpu() {
+        return;
+    }
+    let render = RenderModule::new(Arc::new(common::open_device)).with_perf_mode(true);
+    let mut h = Harness::configured(render, None);
+    h.cube_scene();
+    for seq in 1..=12u64 {
+        h.ok(
+            "render.perf_frame",
+            json!({"view": front_view(), "width": 320, "height": 180, "seq": seq}),
+        );
+    }
+    let mut frames = Vec::new();
+    for _ in 0..500 {
+        let done = h.ok("render.perf_results", json!({}));
+        frames.extend(done["frames"].as_array().unwrap().iter().cloned());
+        if frames.len() >= 12 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let seqs: Vec<u64> = frames.iter().map(|f| f["seq"].as_u64().unwrap()).collect();
+    assert_eq!(
+        seqs,
+        (1..=12).collect::<Vec<_>>(),
+        "every frame, in order, once"
+    );
+    for f in &frames {
+        assert!(f["error"].is_null(), "{f}");
+        assert!(f["gpu_ms"].as_f64().is_some_and(|ms| ms > 0.0), "{f}");
+        let names: Vec<&str> = f["passes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["name"].as_str().unwrap())
+            .collect();
+        assert!(names.contains(&"forward"), "{f}");
+        assert!(!names.contains(&"readback"), "{f}");
+    }
+    let again = h.ok("render.perf_results", json!({}));
+    assert_eq!(again["frames"], json!([]), "results are taken once");
+}
+
+/// Perf frames exist to be timed: without perf mode they are refused.
+#[test]
+fn perf_frame_needs_perf_mode() {
+    let Some(mut h) = Harness::gpu() else { return };
+    h.cube_scene();
+    let err = h
+        .call(
+            "render.perf_frame",
+            json!({"view": front_view(), "width": 320, "height": 180, "seq": 1}),
+        )
+        .unwrap_err();
+    assert_eq!(
+        err.kind,
+        concordia_api::ApiErrorKind::InvalidParams,
+        "{err:?}"
+    );
+    assert!(err.message.contains("perf_mode"), "{}", err.message);
 }

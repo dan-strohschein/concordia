@@ -128,3 +128,24 @@ fn a_pass_exactly_at_its_budget_is_within_it() {
     let b = budget(&[("forward", limit(Some(2.0), Some(2.5)))]);
     assert_eq!(check(&r, &b), [], "budgets are inclusive");
 }
+
+/// Transfer budgets are judged against the report's transfer measurements, named
+/// `transfer.<name>` (M8 8.13).
+#[test]
+fn transfer_budgets_are_judged_under_their_own_name() {
+    let mut r = report(reference_host(), &[("forward", 2.0, 2.2)]);
+    r.transfer
+        .insert("readback".into(), common::summary(0.3, 0.4));
+    let mut b = budget(&[]);
+    b.transfer.insert("readback".into(), limit(Some(0.1), None));
+    let violations = check(&r, &b);
+    assert_eq!(violations.len(), 1, "{violations:?}");
+    assert_eq!(violations[0].pass, "transfer.readback");
+    assert_eq!(violations[0].measured_ms, Some(0.3));
+    r.transfer.clear();
+    assert_eq!(
+        check(&r, &b)[0].measured_ms,
+        None,
+        "a budgeted transfer that never ran is a violation"
+    );
+}

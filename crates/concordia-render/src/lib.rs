@@ -30,6 +30,7 @@ mod motion;
 mod orbit;
 mod overlay;
 pub mod perf;
+mod perf_frames;
 mod pieces;
 mod pipelines;
 mod pointer;
@@ -86,6 +87,10 @@ pub use orbit::{OrbitCamera, Preset};
 pub use overlay::{
     GizmoAxis, GizmoHandle, GizmoMode, GizmoOverlay, GizmoRing, Overlays, gizmo_handles, gizmo_hit,
     gizmo_pick, gizmo_rings, ring_hit,
+};
+pub use perf_frames::{
+    PerfFrameResult, RenderPerfFrame, RenderPerfFrameParams, RenderPerfFrameResult,
+    RenderPerfResults, RenderPerfResultsParams, RenderPerfResultsResult,
 };
 pub use pieces::PieceItems;
 pub use pipelines::{include_dirs, shader_dir};

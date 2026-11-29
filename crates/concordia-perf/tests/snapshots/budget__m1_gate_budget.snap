@@ -22,4 +22,5 @@ BudgetFile(
         ),
     },
     scene: "m1-gate",
+    transfer: {},
 )

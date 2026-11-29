@@ -12,10 +12,6 @@ BudgetFile(
             median_ms: Some(0.05),
             p95_ms: None,
         ),
-        "readback": (
-            median_ms: Some(0.1),
-            p95_ms: Some(0.1),
-        ),
         "shadow 0": (
             median_ms: Some(0.2),
             p95_ms: Some(0.25),
@@ -34,4 +30,10 @@ BudgetFile(
         ),
     },
     scene: "m1-gate",
+    transfer: {
+        "readback": (
+            median_ms: Some(0.1),
+            p95_ms: Some(0.1),
+        ),
+    },
 )
