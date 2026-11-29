@@ -61,6 +61,9 @@ pub enum ViewMode {
     vsm_cache,
     /// The sun's visibility alone: white lit, black shadowed (CSM or VSM; not tonemapped).
     shadow_mask,
+    /// The camera prepass's normals target, coloured as `normals` (M9 9.0b4; the prepass runs
+    /// with normals for it).
+    prepass_normals,
 }
 
 impl ViewMode {

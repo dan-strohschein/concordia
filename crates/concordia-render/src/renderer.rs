@@ -130,6 +130,9 @@ pub struct Renderer {
     motion: crate::motion::MotionHistory,
     /// Read each readback frame's motion vectors (`set_motion_readback`).
     motion_readback: bool,
+    /// Draw and read each readback frame's prepass normals (`set_prepass_readback`; M9 9.0b4).
+    prepass_readback: bool,
+    last_prepass: Option<crate::prepass::PrepassImage>,
     /// The last one read.
     last_motion: Option<MotionImage>,
     /// Draw static meshes with meshlets through the meshlet path (ADR-0100).
@@ -262,6 +265,16 @@ struct FrameBlocks {
 }
 
 /// Everything `execute` records for one frame.
+/// What capturing an instance's cards draws (M9 9.3b): its M1 draw, the card's frame block
+/// substituted.
+#[derive(Clone)]
+struct CaptureSource {
+    push: DrawPush,
+    vertices: u32,
+    shape: Option<crate::shape::ProgramShape>,
+    double_sided: bool,
+}
+
 struct FramePlan<'a> {
     draws: Vec<Draw>,
     /// The meshlet path's code buffer, its layout, the CPU's counts and the GPU tally's inputs:
@@ -297,6 +310,8 @@ struct FramePlan<'a> {
     vsm_drawn: Option<Buffer>,
     /// The GI probes' update (M4 4.8).
     gi: Option<crate::gi::GiPasses>,
+    /// The surface cache's card captures (M9 9.3b).
+    capture: Option<crate::gi::photon::capture::CapturePass>,
     /// Skybox pipeline and push constants, drawn first in the forward pass.
     sky: Option<(Pipeline, Vec<u8>)>,
     output: Output,
@@ -367,15 +382,19 @@ fn add_readback(
     recycle: &Recycler,
 ) -> Result<Buffer, RenderError> {
     let (w, h) = (size.0.get(), size.1.get());
-    let readback = frame.keep(recycle.buffer(
-        device,
-        &BufferDesc {
-            size: NonZeroU64::new(u64::from(w) * u64::from(h) * 4).unwrap_or(NonZeroU64::MIN),
-            usage: BufferUsage::COPY_DST,
-            memory: MemoryLocation::Readback,
-            label: "readback".into(),
-        },
-    )?);
+    let bpp = graph.texture_desc(out).format.bytes_per_pixel();
+    let readback = frame.keep(
+        recycle.buffer(
+            device,
+            &BufferDesc {
+                size: NonZeroU64::new(u64::from(w) * u64::from(h) * u64::from(bpp))
+                    .unwrap_or(NonZeroU64::MIN),
+                usage: BufferUsage::COPY_DST,
+                memory: MemoryLocation::Readback,
+                label: "readback".into(),
+            },
+        )?,
+    );
     graph.add_pass_recorded(
         name,
         |p| {
@@ -388,7 +407,7 @@ fn add_readback(
                 mip: 0,
                 dst: readback,
                 offset: 0,
-                bytes_per_row: w * 4,
+                bytes_per_row: w * bpp,
             });
             Ok(())
         })),
@@ -467,6 +486,8 @@ impl Renderer {
             motion: crate::motion::MotionHistory::default(),
             motion_readback: false,
             last_motion: None,
+            prepass_readback: false,
+            last_prepass: None,
             meshlets: true,
             culling: crate::Culling::default(),
             subpixel: None,
@@ -873,6 +894,20 @@ impl Renderer {
         self.meshlets = on;
     }
 
+    /// Draws the camera prepass's normals target in each readback frame and reads it back, for
+    /// [`Renderer::read_prepass`] (off by default; M9 9.0b4).
+    pub fn set_prepass_readback(&mut self, on: bool) {
+        self.prepass_readback = on;
+        if !on {
+            self.last_prepass = None;
+        }
+    }
+
+    /// The last readback frame's prepass normals and roughness (`set_prepass_readback`).
+    pub fn read_prepass(&self) -> Option<&crate::prepass::PrepassImage> {
+        self.last_prepass.as_ref()
+    }
+
     /// Reads each rendered frame's motion vectors back, for [`Renderer::read_motion`] (off by
     /// default: one more copy per frame).
     pub fn set_motion_readback(&mut self, on: bool) {
@@ -1176,6 +1211,22 @@ impl Renderer {
         let index = |b: Buffer| device.buffer_index(b).map(|i| i.0);
         let vsm_on = self.vsm_runs(world);
         self.note_shadows(vsm_on);
+        // The camera prepass runs for virtual shadow maps or what GI reads, with the normals target
+        // when GI, the `prepass_normals` view or a readback asks (M9 9.0b4).
+        let needs = self.gi.needs();
+        let normals_on =
+            needs.normals || view_mode == crate::ViewMode::prepass_normals || self.prepass_readback;
+        let prepass_on = vsm_on || needs.prepass() || normals_on;
+        let normals_target = match normals_on {
+            true => Some(frame.texture(device.create_texture(&desc(
+                (width, height),
+                crate::pipelines::PREPASS_NORMALS,
+                SampleCount::X1,
+                crate::forward_pass::NORMALS_USAGE,
+                "prepass_normals",
+            ))?)),
+            false => None,
+        };
         let vsm_set = match vsm_on {
             true => self.pipelines.vsm(device)?,
             false => None,
@@ -1305,16 +1356,29 @@ impl Renderer {
         let sky_sh = environment
             .as_ref()
             .map(|(sh, _, _)| (*sh, world.environment.as_ref().map_or(0.0, |e| e.intensity)));
+        let screen = match normals_target {
+            Some(t) => Some(crate::gi::photon::gather::GiScreen {
+                normals: device.texture_index(t)?.0,
+                size: (width.get(), height.get()),
+                view_proj,
+                inv_view_proj: view_proj.inverse(),
+                eye: eye(&view.world),
+            }),
+            None => None,
+        };
         let gi = self.gi.prepare(&crate::gi::GiFrame {
             device,
             compiler: self.pipelines.compiler(),
             world,
             camera: &view.world,
             sky: sky_sh,
+            screen,
         })?;
-        let gi_params = gi.as_ref().and_then(|(_, index)| *index);
-        let mut gi_update = gi.map(|(commands, _)| commands);
-        let block = frame_block(&FrameParams {
+        let gi_params = gi.as_ref().and_then(|p| p.params);
+        let gi_screen = gi.as_ref().and_then(|p| p.screen_gi);
+        let gi_reflection = gi.as_ref().and_then(|p| p.screen_reflection);
+        let mut gi_update = gi.map(|p| p.passes);
+        let frame_params = FrameParams {
             view_proj,
             view: view_m,
             eye: eye(&view.world),
@@ -1348,7 +1412,13 @@ impl Renderer {
             },
             vsm: vsm_rows,
             gi: gi_params,
-        });
+            prepass_normals: normals_target
+                .map(|t| device.texture_index(t).map(|i| i.0))
+                .transpose()?,
+            gi_screen,
+            gi_reflection,
+        };
+        let block = frame_block(&frame_params);
         let frame_buf = frame.keep(up.buffer(device, &block, "frame")?);
         let inst_buf = frame.keep(up.buffer(device, &instances, "instances")?);
         let mat_buf = frame.keep(up.buffer(device, &material_bytes, "materials")?);
@@ -1356,10 +1426,7 @@ impl Renderer {
         let ui = self.ui_prepare(device, &mut up, frame, &ui)?;
         let (frame_i, inst_i, mat_i) = (index(frame_buf)?, index(inst_buf)?, index(mat_buf)?);
         let route = crate::meshlet::route(device.caps(), view_mode);
-        let meshlet_geometry = match route {
-            crate::meshlet::Route::ComputeIndirect => Geometry::Meshlets,
-            crate::meshlet::Route::MeshTasks => Geometry::MeshTasks,
-        };
+        let meshlet_geometry = Geometry::of(route);
         let mut path_draws: Vec<crate::meshlet::PathDraw<BucketKey>> = Vec::new();
         let mut draws: Vec<Draw> = Vec::with_capacity(order.len());
         let mut casters: Vec<ShadowDraw> = Vec::new();
@@ -1394,6 +1461,9 @@ impl Renderer {
         let mut path_instances: Vec<Option<(concordia_core::id::EntityId, u32)>> =
             vec![None; order.len()];
         let mut casting = std::hash::DefaultHasher::new();
+        // The surface cache captures any drawn instance's cards, seen or culled (M9 9.3b).
+        let capturing = self.gi.surface_cache().is_some();
+        let mut capture_sources: Vec<Option<CaptureSource>> = vec![None; world.draws.len()];
         for (
             instance,
             DrawOrder {
@@ -1428,6 +1498,28 @@ impl Renderer {
             }
             let shape = self.programs.shape(&world.draws[item].material).cloned();
             let variant = (samples, double_sided, blend);
+            let push = DrawPush {
+                frame: frame_i,
+                instances: inst_i,
+                instance,
+                materials: mat_i,
+                material: material_index,
+                indices: mesh.indices,
+                positions: mesh.positions,
+                normals: mesh.normals,
+                tangents: mesh.tangents,
+                uvs: mesh.uvs,
+                joints: mesh.joints,
+                weights: mesh.weights,
+            };
+            if capturing {
+                capture_sources[item] = Some(CaptureSource {
+                    push,
+                    vertices: mesh.count,
+                    shape: shape.clone(),
+                    double_sided,
+                });
+            }
             if let (Some(mesh_row), Some((_, info))) = (meshlet_row, mesh.meshlets) {
                 // The GPU culls meshlet-path instances (M4 4.4): every one gets its bucket.
                 path_instances[instance as usize] = Some((world.draws[item].entity, info.meshlets));
@@ -1493,20 +1585,6 @@ impl Renderer {
                     }),
                 }
             }
-            let push = DrawPush {
-                frame: frame_i,
-                instances: inst_i,
-                instance,
-                materials: mat_i,
-                material: material_index,
-                indices: mesh.indices,
-                positions: mesh.positions,
-                normals: mesh.normals,
-                tangents: mesh.tangents,
-                uvs: mesh.uvs,
-                joints: mesh.joints,
-                weights: mesh.weights,
-            };
             let pipeline = self.pipelines.for_view(
                 device,
                 view_mode,
@@ -1530,6 +1608,14 @@ impl Renderer {
                 }),
             }
         }
+        let capture = self.capture_pass(
+            device,
+            world,
+            &frame_params,
+            &capture_sources,
+            &mut up,
+            frame,
+        )?;
         // Reused shadow maps draw nothing, so their casters are neither culled nor laid out. The
         // culling switches are part of the key, so comparing culling on and off redraws them.
         std::hash::Hash::hash(&self.culling, &mut casting);
@@ -1629,7 +1715,7 @@ impl Renderer {
             &mut up,
             &meshlet_plan,
             (tables, pipelines, passes),
-            vsm_on,
+            prepass_on && !normals_on,
             &mut kept,
         )?;
         // The levels' casters always take the compute route: binning reads their survivors.
@@ -1739,7 +1825,13 @@ impl Renderer {
             )),
             false => None,
         };
-        let prepass = vsm_on.then(|| {
+        let normals = match normals_target {
+            Some(texture) => {
+                Some(self.prepass_normals(device, texture, &draws, meshlets.as_ref())?)
+            }
+            None => None,
+        };
+        let prepass = prepass_on.then(|| {
             let (early, late) = meshlets
                 .as_ref()
                 .map_or_else(Default::default, |m| m.prepass.clone());
@@ -1748,6 +1840,7 @@ impl Renderer {
                 draws: prepass_draws,
                 early,
                 late,
+                normals,
             }
         });
         let shadow = shadows.map(|(_, settings, maps)| ShadowJob {
@@ -1793,6 +1886,7 @@ impl Renderer {
             vsm_draws,
             vsm_drawn,
             gi: gi_update.take(),
+            capture,
             sky,
             output,
             uploads,
@@ -2365,6 +2459,107 @@ impl Renderer {
     /// True if the frame splits for two-pass occlusion: the test is on, something takes the
     /// meshlet path, the HZB can come from the depth (single-sample, or resolved with min), and
     /// the occlusion test takes the projection.
+    /// The surface cache's captures this frame (M9 9.3b), when the GI technique keeps a cache:
+    /// each planned card's instance drawn with the capture pipeline and the card's frame block.
+    fn capture_pass(
+        &mut self,
+        device: &dyn Device,
+        world: &RenderWorld,
+        params: &FrameParams<'_>,
+        sources: &[Option<CaptureSource>],
+        up: &mut Uploads,
+        frame: &mut FrameResources,
+    ) -> Result<Option<crate::gi::photon::capture::CapturePass>, RenderError> {
+        use crate::gi::photon::{capture, surface_cache::CacheTarget};
+        let Some(cache) = self.gi.surface_cache() else {
+            return Ok(None);
+        };
+        let jobs = cache.plan(world, params.eye);
+        let light = cache.take_lighting();
+        let gathers = cache.take_gathers();
+        if jobs.is_empty() && light.is_none() && gathers.is_empty() {
+            return Ok(None);
+        }
+        let textures = [
+            CacheTarget::Albedo,
+            CacheTarget::Normal,
+            CacheTarget::Emission,
+            CacheTarget::Radiance,
+        ]
+        .map(|t| cache.texture(t));
+        let side = NonZeroU32::new(cache.side()).unwrap_or(NonZeroU32::MIN);
+        let first_use = !jobs.is_empty() && cache.take_first_use();
+        let mut draws = Vec::with_capacity(jobs.len());
+        for job in jobs {
+            let Some(source) = &sources[job.item] else {
+                continue;
+            };
+            let block = frame_block(&FrameParams {
+                view_proj: job.view_proj,
+                view: job.view,
+                eye: job.eye,
+                size: (job.rect.width, job.rect.height),
+                view_mode: 0,
+                prev_view_proj: job.view_proj,
+                jitter: [0.0; 2],
+                hzb: None,
+                ..*params
+            });
+            let buffer = frame.keep(up.buffer(device, &block, "card frame")?);
+            let push = DrawPush {
+                frame: device.buffer_index(buffer)?.0,
+                ..source.push
+            };
+            draws.push(capture::CaptureDraw {
+                pipeline: self.pipelines.card_capture(
+                    device,
+                    source.double_sided,
+                    source.shape.as_ref(),
+                )?,
+                push: push.bytes(),
+                vertices: source.vertices,
+                rect: job.rect,
+            });
+        }
+        Ok(Some(capture::CapturePass {
+            draws,
+            clear: self.pipelines.card_clear(device)?,
+            textures,
+            side,
+            first_use,
+            light,
+            gathers,
+        }))
+    }
+
+    /// The GI technique's reflections, read back, and their size (Photon's tests).
+    #[cfg(test)]
+    pub(crate) fn read_screen_reflection(&self) -> Option<crate::gi::photon::gather::GatherImage> {
+        let (texture, (w, h)) = self.gi.screen_reflection()?;
+        let format = crate::gi::photon::gather::GATHER;
+        crate::gi::photon::surface_cache::read_rgba(self.device.as_ref(), texture, (w, h), format)
+            .ok()
+            .map(|texels| (texels, (w, h)))
+    }
+
+    /// The GI technique's screen-space irradiance, read back, and its size (Photon's tests).
+    #[cfg(test)]
+    pub(crate) fn read_screen_gi(&self) -> Option<crate::gi::photon::gather::GatherImage> {
+        let (texture, (w, h)) = self.gi.screen_gi()?;
+        let format = crate::gi::photon::gather::GATHER;
+        crate::gi::photon::surface_cache::read_rgba(self.device.as_ref(), texture, (w, h), format)
+            .ok()
+            .map(|texels| (texels, (w, h)))
+    }
+
+    /// The technique's surface cache (the capture tests).
+    #[cfg(test)]
+    pub(crate) fn surface_cache(
+        &mut self,
+    ) -> Option<&mut crate::gi::photon::surface_cache::SurfaceCache> {
+        self.gi.surface_cache()
+    }
+
     /// Records the frame's shadow technique in the stats (page counts arrive with the readback).
     fn note_shadows(&mut self, vsm_on: bool) {
         use crate::vsm::ShadowTechnique;
@@ -2401,6 +2596,44 @@ impl Renderer {
 
     /// Whether this frame draws the sun's shadows with virtual shadow maps: asked for, the device
     /// can run them, and the first directional light casts shadows.
+    /// The prepass's normals draws into `texture`: the opaque M1 `draws` and the meshlet job's
+    /// forward buckets, each on its route's normals pipeline (M9 9.0b4).
+    fn prepass_normals(
+        &mut self,
+        device: &dyn Device,
+        texture: Texture,
+        draws: &[crate::forward_pass::Draw],
+        meshlets: Option<&crate::meshlet_pass::MeshletJob>,
+    ) -> Result<crate::forward_pass::PrepassNormals, RenderError> {
+        let mesh = self.pipelines.prepass_normals(device, Geometry::Mesh)?;
+        let m1 = draws
+            .iter()
+            .filter(|d| !d.blend)
+            .map(|d| crate::forward_pass::Draw {
+                pipeline: mesh,
+                ..d.clone()
+            })
+            .collect();
+        let (early, late) = match meshlets {
+            Some(m) => {
+                let pipeline = self
+                    .pipelines
+                    .prepass_normals(device, Geometry::of(m.route))?;
+                (
+                    m.forward.iter().map(|b| b.on(pipeline)).collect(),
+                    m.forward_late.iter().map(|b| b.on(pipeline)).collect(),
+                )
+            }
+            None => (Vec::new(), Vec::new()),
+        };
+        Ok(crate::forward_pass::PrepassNormals {
+            texture,
+            draws: m1,
+            early,
+            late,
+        })
+    }
+
     fn vsm_runs(&self, world: &RenderWorld) -> bool {
         self.shadow_technique == crate::vsm::ShadowTechnique::vsm
             && self.pipelines.vsm_supported()
@@ -2476,6 +2709,7 @@ impl Renderer {
             vsm_draws,
             vsm_drawn,
             gi,
+            capture,
             sky,
             output,
             uploads,
@@ -2565,15 +2799,21 @@ impl Renderer {
             });
             (job.work.counts, codes, totals, vsm_drawn)
         });
+        let mut sampled = shadow_maps;
+        let mut prepass_normals = None;
         let over = match prepass {
             Some(p) => {
-                let (depth, over) = crate::forward_pass::add_prepass(
+                let (prepass_targets, over) = crate::forward_pass::add_prepass(
                     &mut graph,
                     scene,
                     p,
                     split.take(),
                     meshlets.as_ref(),
                 );
+                let depth = prepass_targets.depth;
+                prepass_normals = prepass_targets.normals;
+                // The `prepass_normals` view reads the target in the forward pass.
+                sampled.extend(prepass_normals);
                 if let Some(job) = &vsm {
                     let size = [scene.0.get(), scene.1.get()];
                     crate::vsm::add_page_passes(
@@ -2600,12 +2840,16 @@ impl Renderer {
                 })),
             );
         }
+        // After GI's passes, so lighting sees this frame's scene (M9 9.4a).
+        if let Some(capture) = capture {
+            crate::gi::photon::capture::add_capture(&mut graph, capture, prepass_normals);
+        }
         let targets = add_forward(
             &mut graph,
             view,
             (draws, meshlets),
             (samples, scene),
-            &shadow_maps,
+            &sampled,
             (sky, grid, over),
             (split, temporal.is_some()),
         );
@@ -2650,6 +2894,17 @@ impl Renderer {
                 &self.recycle,
             )?),
             Output::Surface { .. } | Output::Offscreen => None,
+        };
+        let prepass_readback = match (output, self.prepass_readback, prepass_normals) {
+            (Output::Readback, true, Some(normals)) => Some(add_readback(
+                &mut graph,
+                ("prepass readback", normals),
+                frame,
+                device,
+                scene,
+                &self.recycle,
+            )?),
+            _ => None,
         };
         let motion_readback = match (output, self.motion_readback) {
             (Output::Readback, true) => Some(add_readback(
@@ -2905,6 +3160,11 @@ impl Renderer {
         }
         if let Some(v) = &vsm_readback {
             v.read(device, &mut self.stats.shadows)?;
+        }
+        if let Some(buffer) = prepass_readback {
+            let (sw, sh) = (scene.0.get(), scene.1.get());
+            let bytes = device.read_buffer(buffer, 0, u64::from(sw) * u64::from(sh) * 8)?;
+            self.last_prepass = Some(crate::prepass::PrepassImage::decode(sw, sh, bytes));
         }
         if let Some(buffer) = motion_readback {
             let bytes = device.read_buffer(buffer, 0, u64::from(w) * u64::from(h) * 4)?;
@@ -3257,6 +3517,7 @@ pub(crate) fn desc(
         format,
         usage,
         label: label.into(),
+        ..Default::default()
     }
 }
 

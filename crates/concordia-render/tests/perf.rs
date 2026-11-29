@@ -28,6 +28,7 @@ fn target_desc(label: &str, size: u32) -> TextureDesc {
         format: Format::Rgba16Float,
         usage: TextureUsage::RENDER_TARGET | TextureUsage::SAMPLED,
         label: label.into(),
+        ..Default::default()
     }
 }
 

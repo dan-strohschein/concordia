@@ -93,6 +93,7 @@ pub(crate) fn columns(m: &Mat4) -> [Vec4; 4] {
 }
 
 /// What the `Frame` block holds.
+#[derive(Clone, Copy)]
 pub(crate) struct FrameParams<'a> {
     pub(crate) view_proj: Mat4,
     pub(crate) view: Mat4,
@@ -128,9 +129,16 @@ pub(crate) struct FrameParams<'a> {
     pub(crate) vsm: Option<[u32; 4]>,
     /// The GI probes' parameter block (bindless; None: GI off; M4 4.8).
     pub(crate) gi: Option<u32>,
+    /// The camera prepass's normals target (bindless; None: not drawn; M9 9.0b4).
+    pub(crate) prepass_normals: Option<u32>,
+    /// The GI technique's screen-space irradiance (bindless, half resolution; M9 9.6a).
+    pub(crate) gi_screen: Option<u32>,
+    /// Its reflections (bindless, half resolution; M9 9.7a).
+    pub(crate) gi_reflection: Option<u32>,
 }
 
 /// The environment as the shader sees it.
+#[derive(Clone, Copy)]
 pub(crate) struct IblParams<'a> {
     pub(crate) sh: &'a [[f32; 3]; 9],
     /// Intensity × exposure.
@@ -182,7 +190,12 @@ pub(crate) fn frame_block(p: &FrameParams<'_>) -> Vec<u8> {
         [views + 1, params, table, levels]
     });
     out.extend(vsm.iter().flat_map(|w| w.to_le_bytes()));
-    let gi = [p.gi.map_or(0, |i| i + 1), 0, 0, 0];
+    let gi = [
+        p.gi.map_or(0, |i| i + 1),
+        p.prepass_normals.map_or(0, |i| i + 1),
+        p.gi_screen.map_or(0, |i| i + 1),
+        p.gi_reflection.map_or(0, |i| i + 1),
+    ];
     out.extend(gi.iter().flat_map(|w| w.to_le_bytes()));
     out
 }

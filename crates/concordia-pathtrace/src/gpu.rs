@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use concordia_assets::AlphaMode;
+use concordia_bvh::hardware::HardwareAccel;
 use concordia_core::math::Mat3;
 use concordia_material::rows::{NO_TEXTURE, Row, material_rows};
 use concordia_render_types::Projection;
@@ -17,7 +18,7 @@ use concordia_shaders::{CompileRequest, ShaderCompiler, Stage, Target};
 use concordia_bvh::GpuBvh;
 
 use crate::PathTraceError;
-use crate::cpu::{HdrImage, MAX_SIZE, Settings};
+use crate::cpu::{FireflyCap, HdrImage, MAX_SIZE, Settings};
 use crate::scene::{Light, Scene};
 
 /// Samples per dispatch.
@@ -30,10 +31,20 @@ pub fn shader_dir() -> PathBuf {
     PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/shaders"))
 }
 
-/// The GPU tracer: a device and its compiled kernel.
+/// How the GPU tracer finds hits (M9 9.0c).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Traversal {
+    /// Its own BVH, walked in the kernel (every device).
+    Software,
+    /// The device's ray queries over acceleration structures built from the same scene.
+    Hardware,
+}
+
+/// The GPU tracer: a device, its compiled kernel and how it finds hits.
 pub struct GpuTracer {
     device: Arc<dyn Device>,
     pipeline: Pipeline,
+    traversal: Traversal,
 }
 
 impl std::fmt::Debug for GpuTracer {
@@ -47,21 +58,43 @@ fn gpu(e: impl std::fmt::Display) -> PathTraceError {
 }
 
 impl GpuTracer {
-    /// Compiles the kernel for `device` (it needs bindless buffers).
+    /// Compiles the kernel for `device` (it needs bindless buffers), finding hits in hardware
+    /// where the device's ray tracing is accelerated, else in software.
     pub fn new(
         device: Arc<dyn Device>,
         compiler: &dyn ShaderCompiler,
     ) -> Result<Self, PathTraceError> {
+        let caps = device.caps();
+        let traversal = match caps.ray_tracing && caps.hw_ray_tracing {
+            true => Traversal::Hardware,
+            false => Traversal::Software,
+        };
+        Self::with_traversal(device, compiler, traversal)
+    }
+
+    /// [`GpuTracer::new`] with the traversal chosen (hardware needs the device's ray queries).
+    pub fn with_traversal(
+        device: Arc<dyn Device>,
+        compiler: &dyn ShaderCompiler,
+        traversal: Traversal,
+    ) -> Result<Self, PathTraceError> {
         if !device.caps().bindless {
             return Err(gpu("the device has no bindless buffers"));
         }
+        if traversal == Traversal::Hardware && !device.caps().ray_tracing {
+            return Err(gpu("the device has no ray queries for hardware traversal"));
+        }
+        let defines = match traversal {
+            Traversal::Hardware => [("PT_RAY_QUERY".to_owned(), "1".to_owned())].into(),
+            Traversal::Software => Default::default(),
+        };
         let module = compiler
             .compile(&CompileRequest {
                 path: shader_dir().join("pathtrace.slang"),
                 entry: "trace_pixels".into(),
                 stage: Stage::Compute,
                 target: Target::from(device.caps().backend),
-                defines: Default::default(),
+                defines,
                 include_dirs: vec![
                     concordia_shaders::builtin_dir(),
                     concordia_bvh::shader_dir(),
@@ -76,7 +109,16 @@ impl GpuTracer {
                 label: "path tracer".into(),
             })
             .map_err(gpu)?;
-        Ok(Self { device, pipeline })
+        Ok(Self {
+            device,
+            pipeline,
+            traversal,
+        })
+    }
+
+    /// How it finds hits.
+    pub fn traversal(&self) -> Traversal {
+        self.traversal
     }
 
     /// Renders `scene` on the GPU.
@@ -115,7 +157,13 @@ impl GpuTracer {
         .into_iter()
         .map(|bytes| upload(bytes))
         .collect::<Result<Vec<u32>, _>>()?;
-        let header = upload(&bytes_of(&packed.header(&ids, scene, settings)))?;
+        // Hardware traversal: the scene's acceleration structures, for this render only.
+        let mut hardware = HardwareAccel::default();
+        let tlas = match self.traversal {
+            Traversal::Hardware => hardware.sync(device, &scene.accel, 0).map_err(gpu)?,
+            Traversal::Software => u32::MAX,
+        };
+        let header = upload(&bytes_of(&packed.header(&ids, scene, settings, tlas)))?;
         let pixels = settings.width as usize * settings.height as usize;
         let out = upload(&vec![0u8; pixels * 16])?;
         let out_buffer = *owned.last().ok_or_else(|| gpu("no output buffer"))?;
@@ -134,6 +182,7 @@ impl GpuTracer {
         for b in owned {
             device.destroy_buffer(b);
         }
+        hardware.clear(device);
         let scale = scene.camera.exposure / settings.spp as f32;
         let pixels = sums
             .as_chunks::<16>()
@@ -285,7 +334,7 @@ impl Packed {
     }
 
     /// The header: buffer indices, counts, the camera and the settings (`pathtrace.slang` `context`).
-    fn header(&self, ids: &[u32], scene: &Scene, s: &Settings) -> [Row; HEADER_ROWS] {
+    fn header(&self, ids: &[u32], scene: &Scene, s: &Settings, tlas: u32) -> [Row; HEADER_ROWS] {
         let cam = &scene.camera;
         let rows = |r: usize| {
             let m = cam.world;
@@ -315,7 +364,12 @@ impl Packed {
                 scene.emitters.len() as u32,
             ],
             [env_w, env_h, s.width, s.height],
-            [s.spp, s.seed, s.max_bounces, 0],
+            [
+                s.spp,
+                s.seed,
+                s.max_bounces,
+                s.firefly_cap.map_or(0.0, FireflyCap::nits).to_bits(),
+            ],
             rows(0),
             rows(1),
             rows(2),
@@ -327,7 +381,7 @@ impl Packed {
             ],
             f4([cam.clear.x, cam.clear.y, cam.clear.z, 0.0]),
             [ids[15], ids[16], ids[17], scene.textures.len() as u32],
-            [ids[18], 0, 0, 0],
+            [ids[18], tlas, 0, 0],
         ]
     }
 }

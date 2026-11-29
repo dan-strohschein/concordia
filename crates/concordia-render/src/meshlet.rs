@@ -756,59 +756,47 @@ pub(crate) mod tests {
         assert_eq!((p.items.len(), p.buckets.len(), p.entries), (0, 0, 0));
     }
 
-    fn caps() -> concordia_rhi::RhiCaps {
-        concordia_rhi::RhiCaps {
-            backend: concordia_rhi::Backend::Metal,
-            device_name: "test".into(),
-            unified_memory: true,
-            msaa_sample_counts: vec![concordia_rhi::SampleCount::X4],
-            bindless: true,
-            mesh_shaders: true,
-            object_shaders: true,
-            ray_tracing: false,
-            hw_ray_tracing: false,
-            metalfx_temporal: false,
-            depth_resolve_min: false,
-            fragment_atomics: false,
-            max_render_extent: 0,
-            timestamp_granularity: concordia_rhi::TimestampGranularity::StageBoundary,
-            max_mesh_output_vertices: 256,
-            max_mesh_output_primitives: 512,
-            max_buffer_bytes: 1 << 30,
-            max_bindless_textures: 16_384,
-            max_bindless_buffers: 16_384,
-            feature_sets: vec![],
-        }
-    }
-
     #[test]
     fn path_selection_follows_caps_and_view_mode() {
         use crate::ViewMode;
-        assert_eq!(route(&caps(), ViewMode::lit), Route::MeshTasks);
-        assert_eq!(route(&caps(), ViewMode::overdraw), Route::MeshTasks);
-        assert_eq!(route(&caps(), ViewMode::meshlets), Route::MeshTasks);
-        let masked = caps().masked(&concordia_rhi::CapsMask {
+        assert_eq!(
+            route(&crate::test_gpu::caps(), ViewMode::lit),
+            Route::MeshTasks
+        );
+        assert_eq!(
+            route(&crate::test_gpu::caps(), ViewMode::overdraw),
+            Route::MeshTasks
+        );
+        assert_eq!(
+            route(&crate::test_gpu::caps(), ViewMode::meshlets),
+            Route::MeshTasks
+        );
+        let masked = crate::test_gpu::caps().masked(&concordia_rhi::CapsMask {
             mesh_shaders: true,
             ..Default::default()
         });
         assert_eq!(route(&masked, ViewMode::lit), Route::ComputeIndirect);
-        let mut no_object = caps();
+        let mut no_object = crate::test_gpu::caps();
         no_object.object_shaders = false;
         assert_eq!(route(&no_object, ViewMode::lit), Route::ComputeIndirect);
         for view in [ViewMode::wireframe, ViewMode::triangles] {
-            assert_eq!(route(&caps(), view), Route::ComputeIndirect, "{view:?}");
+            assert_eq!(
+                route(&crate::test_gpu::caps(), view),
+                Route::ComputeIndirect,
+                "{view:?}"
+            );
         }
     }
 
     #[test]
     fn devices_below_the_mesh_stages_outputs_take_the_compute_path() {
-        let mut small = caps();
+        let mut small = crate::test_gpu::caps();
         small.max_mesh_output_vertices = MESH_OUTPUTS - 1;
         assert_eq!(route(&small, crate::ViewMode::lit), Route::ComputeIndirect);
-        let mut small = caps();
+        let mut small = crate::test_gpu::caps();
         small.max_mesh_output_primitives = MESH_OUTPUTS - 1;
         assert_eq!(route(&small, crate::ViewMode::lit), Route::ComputeIndirect);
-        let mut exact = caps();
+        let mut exact = crate::test_gpu::caps();
         exact.max_mesh_output_vertices = MESH_OUTPUTS;
         exact.max_mesh_output_primitives = MESH_OUTPUTS;
         assert_eq!(route(&exact, crate::ViewMode::lit), Route::MeshTasks);

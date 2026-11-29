@@ -263,6 +263,7 @@ mod tests {
                 format: Format::Depth32Float,
                 usage: TextureUsage::SAMPLED | TextureUsage::BINDLESS | TextureUsage::COPY_DST,
                 label: "depth".into(),
+                ..Default::default()
             })
             .unwrap();
         let bytes: Vec<u8> = depth.iter().flat_map(|d| d.to_le_bytes()).collect();

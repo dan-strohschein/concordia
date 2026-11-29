@@ -79,15 +79,21 @@ pub struct CopySide<'a> {
     pub origin: TextureOrigin,
 }
 
-/// A copy of `extent` from `src` to `dst` stays inside both mips, between single-sample, non-depth
-/// textures of one format with the copy usages, without overlapping itself.
+/// A copy of the box `extent` from `src` to `dst` stays inside both mips, between single-sample,
+/// non-depth textures of one format and dimension with the copy usages, without overlapping itself.
 pub fn texture_copy(
     from: CopySide<'_>,
     to: CopySide<'_>,
-    extent: [NonZeroU32; 2],
+    extent: [NonZeroU32; 3],
 ) -> Result<(), RhiError> {
     let (src, src_origin, dst, dst_origin) = (from.desc, from.origin, to.desc, to.origin);
     let invalid = |why: String| RhiError::invalid("texture copy", why);
+    if src.dimension != dst.dimension {
+        return Err(invalid(format!(
+            "dimension {:?} differs from {:?}",
+            src.dimension, dst.dimension
+        )));
+    }
     if src.format != dst.format {
         return Err(invalid(format!(
             "format {:?} differs from {:?}",
@@ -117,33 +123,62 @@ pub fn texture_copy(
     Ok(())
 }
 
-/// Two same-sized regions of one mip share a texel.
-fn overlap(a: TextureOrigin, b: TextureOrigin, extent: [NonZeroU32; 2]) -> bool {
+/// Two same-sized boxes of one mip share a texel.
+fn overlap(a: TextureOrigin, b: TextureOrigin, extent: [NonZeroU32; 3]) -> bool {
     let apart = |p: u32, q: u32, len: NonZeroU32| p.abs_diff(q) >= len.get();
-    a.mip == b.mip && !apart(a.x, b.x, extent[0]) && !apart(a.y, b.y, extent[1])
+    a.mip == b.mip
+        && !apart(a.x, b.x, extent[0])
+        && !apart(a.y, b.y, extent[1])
+        && !apart(a.z, b.z, extent[2])
 }
 
-/// The region lies inside its mip of `desc`.
+/// The box lies inside its mip of `desc`.
 fn region_in(
     desc: &TextureDesc,
     origin: TextureOrigin,
-    extent: [NonZeroU32; 2],
+    extent: [NonZeroU32; 3],
 ) -> Result<(), String> {
     if origin.mip >= desc.mip_levels.get() {
         return Err(format!("mip {} of {:?}", origin.mip, desc.label));
     }
-    let size = [
-        (desc.width.get() >> origin.mip).max(1),
-        (desc.height.get() >> origin.mip).max(1),
-    ];
-    let fits = |start: u32, len: NonZeroU32, limit: u32| {
-        start.checked_add(len.get()).is_some_and(|end| end <= limit)
-    };
-    match fits(origin.x, extent[0], size[0]) && fits(origin.y, extent[1], size[1]) {
+    let size = desc.mip_extent(origin.mip);
+    let start = [origin.x, origin.y, origin.z];
+    let fits = (0..3).all(|k| {
+        start[k]
+            .checked_add(extent[k].get())
+            .is_some_and(|end| end <= size[k])
+    });
+    match fits {
         true => Ok(()),
         false => Err(format!(
-            "region {}×{} at {origin:?} is outside {:?} ({}×{})",
-            extent[0], extent[1], desc.label, size[0], size[1]
+            "region {}×{}×{} at {origin:?} is outside {:?} ({}×{}×{})",
+            extent[0], extent[1], extent[2], desc.label, size[0], size[1], size[2]
+        )),
+    }
+}
+
+/// The device can make `desc`: a 3D texture needs `max_texture_3d` to cover every side (M9 9.0b3).
+pub fn texture_supported(desc: &TextureDesc, caps: &crate::RhiCaps) -> Result<(), RhiError> {
+    if desc.dimension != crate::TextureDimension::D3 {
+        return Ok(());
+    }
+    let side = desc
+        .width
+        .get()
+        .max(desc.height.get())
+        .max(desc.depth.get());
+    match (caps.max_texture_3d, side <= caps.max_texture_3d) {
+        (0, _) => Err(RhiError::Unsupported(format!(
+            "3D textures on {} ({:?})",
+            caps.device_name, desc.label
+        ))),
+        (_, true) => Ok(()),
+        (max, false) => Err(RhiError::invalid(
+            "texture desc",
+            format!(
+                "{:?}: a {side}-texel side exceeds the device's 3D limit {max}",
+                desc.label
+            ),
         )),
     }
 }

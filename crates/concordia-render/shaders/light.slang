@@ -13,3 +13,33 @@ public float spot_attenuation(float cos_angle, float scale, float offset) {
     float a = saturate(cos_angle * scale + offset);
     return a * a;
 }
+
+// Light `i` of a GI light buffer (`gi::gpu::light_rows`: position and range; axis; intensity;
+// spot scale, offset and shadowed) at `x` with normal `n`, unshadowed: whether it reaches (in
+// range, in front, inside the cone), its irradiance, the unit direction and distance to it, and
+// whether it casts shadows. Probe GI and the surface cache share it (M9 9.4a).
+public struct LightSample { public bool reaches; public float3 e; public float3 l; public float dist; public bool shadowed; };
+
+public LightSample punctual_sample(float4* lights, uint i, float3 x, float3 n) {
+    LightSample s;
+    s.reaches = false;
+    s.e = float3(0.0);
+    s.l = float3(0.0, 1.0, 0.0);
+    s.dist = 0.0;
+    s.shadowed = false;
+    float4 pr = lights[i * 4];
+    float3 to_light = pr.xyz - x;
+    float d2 = dot(to_light, to_light);
+    if (d2 >= pr.w * pr.w) return s;
+    s.l = to_light * rsqrt(max(d2, 1e-8));
+    float ndl = dot(n, s.l);
+    if (ndl <= 0.0) return s;
+    float4 spot = lights[i * 4 + 3];
+    float att = distance_attenuation(d2, pr.w) * spot_attenuation(dot(-s.l, lights[i * 4 + 1].xyz), spot.x, spot.y);
+    if (att <= 0.0) return s;
+    s.reaches = true;
+    s.dist = sqrt(d2);
+    s.shadowed = spot.z > 0.5;
+    s.e = lights[i * 4 + 2].rgb * att * ndl;
+    return s;
+}

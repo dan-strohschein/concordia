@@ -18,6 +18,7 @@ fn file() -> ReferenceFile {
         spp: 4096,
         seed: 1,
         max_bounces: 8,
+        firefly_cap: None,
         blessed: None,
     }
 }
@@ -112,6 +113,30 @@ fn a_reference_file_rejects_empty_inputs() {
             ReferenceFile::from_text(&text).is_err(),
             "{what}: never read"
         );
+    }
+}
+
+/// A firefly cap (M9 9.0c) is written only when set, and must be finite and positive.
+#[test]
+fn a_reference_file_may_cap_fireflies() {
+    let capped = ReferenceFile {
+        firefly_cap: Some(1000.0),
+        ..file()
+    };
+    let text = capped.to_text().unwrap();
+    assert!(text.contains("firefly_cap: Some(1000.0)"), "{text}");
+    assert_eq!(ReferenceFile::from_text(&text).unwrap(), capped);
+    assert!(
+        !file().to_text().unwrap().contains("firefly_cap"),
+        "unset: not written"
+    );
+    for bad in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+        let f = ReferenceFile {
+            firefly_cap: Some(bad),
+            ..file()
+        };
+        let err = f.validate().unwrap_err();
+        assert!(err.to_string().contains("firefly_cap"), "{bad}: {err}");
     }
 }
 

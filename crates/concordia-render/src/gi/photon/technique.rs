@@ -1,0 +1,249 @@
+//! Photon as the GI technique (M9 9.6a, ADR-0200): its scene (fields, clipmap, proxies), the
+//! surface cache and its lighting, the world tracer the device's caps choose, and the final
+//! gather the forward pass reads. GPU parts are made on the first frame (meshes that arrive
+//! before wait for them).
+
+use concordia_assets::{AssetRef, Material, MeshData};
+use concordia_core::math::Vec3;
+use concordia_photon::clipmap::ClipmapSettings;
+use concordia_rhi::Device;
+use concordia_shaders::ShaderCompiler;
+
+use super::card_light::{CardLightInputs, CardLightSettings, CardLighting};
+use super::gather::{Gather, GatherSettings};
+use super::scene::PhotonScene;
+use super::surface_cache::{SurfaceCache, SurfaceCacheSettings};
+use super::tracer::{HardwareTracer, SdfTracer, Tracer, TracerKind, chain};
+use crate::RenderError;
+use crate::gi::technique::{GiFrame, Prepared, ScreenInputs, Technique};
+use crate::gi::{GiLight, GiSettings, GiSun};
+
+/// Photon's parts' settings.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct PhotonSettings {
+    pub clip: ClipmapSettings,
+    /// The distance-field atlas's side in bricks.
+    pub atlas_side: u32,
+    pub cache: SurfaceCacheSettings,
+    pub light: CardLightSettings,
+    pub gather: GatherSettings,
+    /// Reflections (M9 9.7a).
+    pub reflect: GatherSettings,
+}
+
+impl Default for PhotonSettings {
+    fn default() -> Self {
+        Self {
+            clip: ClipmapSettings::default(),
+            atlas_side: 16,
+            cache: SurfaceCacheSettings::default(),
+            light: CardLightSettings::default(),
+            gather: GatherSettings::default(),
+            reflect: GatherSettings::specular(),
+        }
+    }
+}
+
+impl PhotonSettings {
+    /// Everything captured and lit every frame, quick to settle (tests).
+    #[cfg(test)]
+    pub(crate) fn fast() -> Self {
+        Self {
+            clip: ClipmapSettings {
+                levels: 2,
+                ..ClipmapSettings::default()
+            },
+            cache: SurfaceCacheSettings {
+                budget: u64::MAX,
+                ..SurfaceCacheSettings::default()
+            },
+            light: CardLightSettings {
+                floor: 0.1,
+                budget: u64::MAX,
+                ..CardLightSettings::default()
+            },
+            ..Self::default()
+        }
+    }
+}
+
+/// The GPU parts.
+struct Parts {
+    scene: PhotonScene,
+    cache: SurfaceCache,
+    lighting: CardLighting,
+    tracer: Box<dyn Tracer>,
+    gather: Gather,
+    reflect: Gather,
+}
+
+/// The technique.
+pub(crate) struct PhotonTechnique {
+    settings: PhotonSettings,
+    pending: Vec<(AssetRef, MeshData)>,
+    parts: Option<Parts>,
+    /// A sky in place of the world's (tests without an environment).
+    sky: Option<[Vec3; 9]>,
+}
+
+impl PhotonTechnique {
+    pub(crate) fn new(settings: PhotonSettings) -> Self {
+        Self {
+            settings,
+            pending: Vec::new(),
+            parts: None,
+            sky: None,
+        }
+    }
+
+    /// The technique under a uniform test sky (SH9 irradiance, physical).
+    #[cfg(test)]
+    pub(crate) fn with_sky(settings: PhotonSettings, sky: [Vec3; 9]) -> Self {
+        Self {
+            sky: Some(sky),
+            ..Self::new(settings)
+        }
+    }
+
+    /// The parts, made on first use with the meshes that waited.
+    fn parts(
+        &mut self,
+        device: &dyn Device,
+        compiler: &dyn ShaderCompiler,
+    ) -> Result<&mut Parts, RenderError> {
+        if self.parts.is_none() {
+            let s = self.settings;
+            let tracer: Box<dyn Tracer> = match chain(device.caps()).last() {
+                Some(TracerKind::Hardware) => Box::new(HardwareTracer::new(device, compiler)?),
+                _ => Box::new(SdfTracer::new(device, compiler)?),
+            };
+            let mut parts = Parts {
+                scene: PhotonScene::new(device, compiler, s.clip, s.atlas_side)?,
+                cache: SurfaceCache::new(device, s.cache)?,
+                lighting: CardLighting::new(device, compiler, s.light)?,
+                tracer,
+                gather: Gather::new(device, compiler, s.gather)?,
+                reflect: Gather::new(device, compiler, s.reflect)?,
+            };
+            for (reference, mesh) in self.pending.drain(..) {
+                parts.cache.add_mesh(&reference, &mesh)?;
+                parts.scene.add_mesh(&reference, &mesh)?;
+            }
+            self.parts = Some(parts);
+        }
+        self.parts
+            .as_mut()
+            .ok_or_else(|| RenderError::InvalidSettings("Photon's parts weren't made".into()))
+    }
+}
+
+impl Technique for PhotonTechnique {
+    fn name(&self) -> &'static str {
+        "photon"
+    }
+
+    /// `[render.probes]` is the probes' alone.
+    fn configure(&mut self, _: &GiSettings) {}
+
+    fn holds_mesh(&self, reference: &AssetRef) -> bool {
+        match &self.parts {
+            Some(p) => p.cache.holds(reference) && p.scene.holds(reference),
+            None => self.pending.iter().any(|(r, _)| r == reference),
+        }
+    }
+
+    fn add_mesh(&mut self, reference: &AssetRef, mesh: &MeshData) -> Result<(), RenderError> {
+        match &mut self.parts {
+            Some(p) => {
+                p.cache.add_mesh(reference, mesh)?;
+                p.scene.add_mesh(reference, mesh)
+            }
+            None => {
+                self.pending.push((reference.clone(), mesh.clone()));
+                Ok(())
+            }
+        }
+    }
+
+    /// Materials reach Photon through capture (the material programs themselves).
+    fn add_material(&mut self, _: &AssetRef, _: &Material) {}
+
+    fn prepare(&mut self, frame: &GiFrame<'_>) -> Result<Option<Prepared>, RenderError> {
+        let voxel = self.settings.clip.voxel;
+        let sky = self.sky;
+        let parts = self.parts(frame.device, frame.compiler)?;
+        let eye = frame.camera.w_axis.truncate();
+        let sdf = parts.scene.prepare(frame.device, frame.world, eye)?;
+        let inputs = CardLightInputs {
+            sun: GiSun::of(frame.world),
+            lights: frame
+                .world
+                .punctual
+                .iter()
+                .map(GiLight::from_punctual)
+                .collect(),
+            sky: sky.or_else(|| {
+                frame
+                    .sky
+                    .map(|(sh, intensity)| sh.map(|c| Vec3::from(c) * intensity))
+            }),
+            clip: parts.scene.clip_refs(),
+            eye,
+            tlas: parts.scene.tlas(),
+        };
+        let light = parts
+            .lighting
+            .record(frame.device, &mut parts.cache, &inputs)?;
+        parts.cache.set_lighting(light);
+        if parts.cache.take_changed() {
+            parts.gather.reset();
+            parts.reflect.reset();
+        }
+        if let (Some(screen), Some(scene)) = (frame.screen, parts.cache.trace_scene()) {
+            for gather in [&mut parts.gather, &mut parts.reflect] {
+                let work =
+                    gather.record(frame.device, &screen, parts.tracer.as_ref(), &scene, voxel)?;
+                parts.cache.add_gather(work);
+            }
+        }
+        Ok(Some(Prepared {
+            passes: vec![("gi.sdf", sdf)],
+            params: None,
+            screen_gi: parts.gather.target_index(),
+            screen_reflection: parts.reflect.target_index(),
+        }))
+    }
+
+    fn ray_queries(&self) -> bool {
+        self.parts
+            .as_ref()
+            .is_some_and(|p| p.tracer.kind() == TracerKind::Hardware)
+    }
+
+    /// The prepass's normals and view distances.
+    fn needs(&self) -> ScreenInputs {
+        ScreenInputs {
+            depth: true,
+            normals: true,
+            hzb: false,
+        }
+    }
+
+    fn photon_stats(&self) -> Option<crate::gi::PhotonStats> {
+        self.parts.as_ref().map(|p| p.cache.report())
+    }
+
+    fn surface_cache(&mut self) -> Option<&mut SurfaceCache> {
+        self.parts.as_mut().map(|p| &mut p.cache)
+    }
+
+    #[cfg(test)]
+    fn screen_gi(&self) -> Option<(concordia_rhi::Texture, (u32, u32))> {
+        self.parts.as_ref().and_then(|p| p.gather.target())
+    }
+
+    #[cfg(test)]
+    fn screen_reflection(&self) -> Option<(concordia_rhi::Texture, (u32, u32))> {
+        self.parts.as_ref().and_then(|p| p.reflect.target())
+    }
+}

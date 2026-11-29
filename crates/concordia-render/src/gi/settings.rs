@@ -14,6 +14,8 @@ pub enum GiTechnique {
     off,
     /// DDGI-style probes around the camera.
     probes,
+    /// Photon: distance fields, the surface cache and a final gather from the screen (M9).
+    photon,
 }
 
 /// The probe volume (`[render.probes]`; validated when read).

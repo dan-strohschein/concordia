@@ -6,6 +6,7 @@ import bindless;
 import bvh;
 import gi;
 import light;
+import sh;
 #ifdef GI_RAY_QUERY
 import raytracing;
 #endif
@@ -56,13 +57,8 @@ bool blocked(uint4* u, Bvh b, float3 from, float3 to_light, float dist) {
 
 float3 sky(float4* p, uint4* u, float3 d) {
     if (u[11].x == 0) return float3(0.0);
-    float3 e = p[12].rgb * 0.282095
-        + p[13].rgb * 0.488603 * d.y + p[14].rgb * 0.488603 * d.z + p[15].rgb * 0.488603 * d.x
-        + p[16].rgb * 1.092548 * d.x * d.y + p[17].rgb * 1.092548 * d.y * d.z
-        + p[18].rgb * 0.315392 * (3.0 * d.z * d.z - 1.0) + p[19].rgb * 1.092548 * d.x * d.z
-        + p[20].rgb * 0.546274 * (d.x * d.x - d.y * d.y);
     // SH9 holds irradiance; a sky of uniform radiance L has irradiance π L.
-    return max(e, 0.0) / 3.14159265;
+    return sh9_irradiance_at(p + 12, d) / 3.14159265;
 }
 
 // Direct irradiance at `x` (normal `n`) from the sun and the lights, with shadow rays.
@@ -77,18 +73,10 @@ float3 direct(float4* p, uint4* u, Bvh b, float3 x, float3 n) {
     }
     float4* lights = (float4*)g_buffers.ptr[u[5].x];
     for (uint i = 0; i < u[5].y; i++) {
-        float4 pr = lights[i * 4];
-        float3 to_light = pr.xyz - x;
-        float d2 = dot(to_light, to_light);
-        if (d2 >= pr.w * pr.w) continue;
-        float3 l = to_light * rsqrt(max(d2, 1e-8));
-        float ndl = dot(n, l);
-        if (ndl <= 0.0) continue;
-        float4 spot = lights[i * 4 + 3];
-        float att = distance_attenuation(d2, pr.w) * spot_attenuation(dot(-l, lights[i * 4 + 1].xyz), spot.x, spot.y);
-        if (att <= 0.0) continue;
-        if (spot.z > 0.5 && blocked(u, b, from, l, sqrt(d2) - eps)) continue;
-        e += lights[i * 4 + 2].rgb * att * ndl;
+        LightSample s = punctual_sample(lights, i, x, n);
+        if (!s.reaches) continue;
+        if (s.shadowed && blocked(u, b, from, s.l, s.dist - eps)) continue;
+        e += s.e;
     }
     return e;
 }
@@ -156,8 +144,21 @@ bool light_event(GiVolume v, uint4* u, uint probe) {
 // or blended otherwise.
 static const uint GI_ROUND_ROBIN = 1;
 
+// Whether probe `index`'s grid point lies within moved bounds (row 25) grown by a spacing.
+bool gi_near_moved(GiVolume v, uint4* u, uint index) {
+    float3 point = float3(gi_world_cell(v, index)) * v.spacing + (v.origin - float3(v.origin_cell) * v.spacing);
+    float4* bounds = (float4*)g_buffers.ptr[u[25].x];
+    for (uint k = 0; k < u[25].y; k++) {
+        float3 lo = bounds[k * 2].xyz - v.spacing;
+        float3 hi = bounds[k * 2 + 1].xyz + v.spacing;
+        if (all(point >= lo) && all(point <= hi)) { return true; }
+    }
+    return false;
+}
+
 bool skipped(GiVolume v, uint4* u, uint probe) {
-    if (u[7].w != 0 || u[11].w != 0 || gi_probe_fresh(v, probe)) return false;
+    // Probes near moved geometry trace every update, active or not, so relocation reads fresh rays.
+    if (u[7].w != 0 || u[11].w != 0 || gi_probe_fresh(v, probe) || gi_near_moved(v, u, probe)) return false;
     if (!gi_probe_active(v, probe)) return true;
     return probe % GI_ROUND_ROBIN != u[4].w % GI_ROUND_ROBIN && !light_event(v, u, probe);
 }
@@ -284,14 +285,15 @@ void gi_border(uint3 id : SV_DispatchThreadID, uniform Push push) {
     }
 }
 
-// One thread per probe: move it out of geometry and decide whether it's active (`relocate`).
+// One thread per probe: move it out of geometry and decide whether it's active (`relocate`; fresh
+// probes; probes near moved geometry, M9 9.0b5).
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void gi_relocate(uint3 id : SV_DispatchThreadID, uniform Push push) {
     GiVolume v = gi_volume(push.params);
     if (id.x >= gi_probe_count(v)) return;
     uint4* u = (uint4*)g_buffers.ptr[push.params];
-    if (u[7].w == 0 && !gi_probe_fresh(v, id.x)) return;
+    if (u[7].w == 0 && !gi_probe_fresh(v, id.x) && !gi_near_moved(v, u, id.x)) return;
     float4* p = (float4*)g_buffers.ptr[push.params];
     uint backs = 0, hits = 0;
     float near_back = GI_MISS, near_front = GI_MISS;

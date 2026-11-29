@@ -1,0 +1,21 @@
+[package]
+name = "concordia-photon"
+description = "Photon's renderer-free parts: surface-cache cards, the atlas and its capture budget (M9 9.3)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+concordia-bvh.workspace = true
+concordia-core.workspace = true
+concordia-sdf.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+concordia-assets.workspace = true
+
+[lints]
+workspace = true

@@ -8,6 +8,7 @@ import material;
 import vsm;
 import light;
 import gi;
+import sh;
 
 static const uint NO_TEXTURE = 0xffffffff;
 static const uint FLAG_UNLIT = 1;
@@ -43,7 +44,7 @@ struct Frame {
     // debug.x = view mode (ViewMode order: 0 lit, 1 unlit, 2 wireframe, 3 normals, 4 albedo,
     // 5 roughness/metallic, 6 overdraw, 7 shadow cascades, 8 light clusters, 9 closures, 10–13 the
     // feature views, 14 lod, 15 meshlets, 16 triangles, 17 motion, 18 occlusion, 19 hzb, 20 vsm_pages,
-    // 21 vsm_levels, 22 vsm_cache, 23 shadow_mask); debug.y = the exposure as float
+    // 21 vsm_levels, 22 vsm_cache, 23 shadow_mask, 24 prepass_normals); debug.y = the exposure as float
     // bits (emission is in nits); debug.z = the HZB's bindless index + 1 (0: none), debug.w = its finest level's width.
     uint4 debug;
     // The camera's view-projection last frame (motion vectors; view_proj without one).
@@ -55,7 +56,10 @@ struct Frame {
     // views are the cascades in cascade_vp), vsm.y = the VSM parameter buffer, vsm.z = the page
     // table, vsm.w = clipmap levels.
     uint4 vsm;
-    // Probe GI (M4 4.8): gi.x = the probes' parameter block + 1 (0: off).
+    // Probe GI (M4 4.8): gi.x = the probes' parameter block + 1 (0: off); gi.y = the camera
+    // prepass's normals target + 1 (0: none; M9 9.0b4); gi.z = a screen-space irradiance
+    // texture at half resolution + 1 (0: none; Photon, M9 9.6a); gi.w = a screen-space
+    // reflected-radiance texture at half resolution + 1 (0: none; Photon, M9 9.7a).
     uint4 gi;
 };
 // Per light: position+range, direction, exposed radiance, spot (scale, offset).
@@ -106,6 +110,8 @@ static const uint MODE_VSM_PAGES = 20;
 static const uint MODE_VSM_LEVELS = 21;
 static const uint MODE_VSM_CACHE = 22;
 static const uint MODE_SHADOW_MASK = 23;
+// The camera prepass's normals target (M9 9.0b4).
+static const uint MODE_PREPASS_NORMALS = 24;
 
 // UV (y down) of a clip position.
 float2 clip_uv(float4 clip) { return clip.xy / clip.w * float2(0.5, -0.5) + 0.5; }
@@ -534,14 +540,7 @@ float3 env_sample(Frame* frame, uint level, float3 dir) {
     return color;
 }
 
-float3 sh_irradiance(Frame* frame, float3 n) {
-    float3 e = frame.sh[0].rgb * 0.282095
-        + frame.sh[1].rgb * 0.488603 * n.y + frame.sh[2].rgb * 0.488603 * n.z + frame.sh[3].rgb * 0.488603 * n.x
-        + frame.sh[4].rgb * 1.092548 * n.x * n.y + frame.sh[5].rgb * 1.092548 * n.y * n.z
-        + frame.sh[6].rgb * 0.315392 * (3.0 * n.z * n.z - 1.0) + frame.sh[7].rgb * 1.092548 * n.x * n.z
-        + frame.sh[8].rgb * 0.546274 * (n.x * n.x - n.y * n.y);
-    return max(e, 0.0);
-}
+float3 sh_irradiance(Frame* frame, float3 n) { return sh9_irradiance(frame.sh, n); }
 
 struct SkyPush { uint frame; };
 struct SkyOut { float4 position : SV_Position; float2 ndc : NDC; };
@@ -674,25 +673,32 @@ float3 prefiltered(Frame* frame, float3 r, float roughness) {
 // This pixel's probe irradiance, exposed (set once per pixel by `shade_pixel`; M4 4.8): what
 // `ambient` uses for diffuse in place of the environment's SH9 while GI is on.
 static float3 g_gi_irradiance = float3(0.0);
+// This pixel's traced reflection, exposed (Photon, M9 9.7a): `ambient`'s specular light in place
+// of the environment's while it is on.
+static float3 g_gi_reflection = float3(0.0);
 
 float3 ambient(Frame* frame, Closure c, float3 v) {
-    bool gi = frame.gi.x != 0;
+    bool gi = frame.gi.x != 0 || frame.gi.z != 0;
+    bool traced = frame.gi.w != 0;
     float3 gi_diffuse = gi ? c.diffuse * g_gi_irradiance : float3(0.0);
-    if (frame.ibl.w < 0.5) { return gi_diffuse; }
+    if (frame.ibl.w < 0.5 && !traced) { return gi_diffuse; }
     float3 n = c.n;
     float nov = saturate(dot(n, v));
     float3 f0 = c.f0;
     if (has(c, FEATURE_THIN_FILM)) { f0 = thin_film(f0, nov, c.film_thickness, c.film_ior); }
     float3 r = reflect(-v, n);
     float2 ab = split_sum(frame, nov, c.roughness);
-    float3 specular = prefiltered(frame, r, c.roughness) * (f0 * ab.x + ab.y);
+    // The light arriving along the reflection: traced (already exposed) or the environment's.
+    float3 incoming = traced ? g_gi_reflection : prefiltered(frame, r, c.roughness) * frame.ibl.x;
+    float3 specular = incoming * (f0 * ab.x + ab.y);
     if (has(c, FEATURE_HAZE)) {
         float2 hz = split_sum(frame, nov, c.haze_roughness);
-        specular = lerp(specular, prefiltered(frame, r, c.haze_roughness) * (f0 * hz.x + hz.y), c.haze_weight);
+        float3 hazy = traced ? g_gi_reflection : prefiltered(frame, r, c.haze_roughness) * frame.ibl.x;
+        specular = lerp(specular, hazy * (f0 * hz.x + hz.y), c.haze_weight);
     }
-    float3 diffuse = gi ? gi_diffuse : c.diffuse * sh_irradiance(frame, n) * frame.ibl.x;
-    float3 result = specular * frame.ibl.x + diffuse;
-    if (has(c, FEATURE_FUZZ)) {
+    float3 diffuse = gi ? gi_diffuse : (frame.ibl.w < 0.5 ? float3(0.0) : c.diffuse * sh_irradiance(frame, n) * frame.ibl.x);
+    float3 result = specular + diffuse;
+    if (has(c, FEATURE_FUZZ) && frame.ibl.w >= 0.5) {
         float e = c.sheen_e;
         float3 sheen = c.fuzz * min(e, 1.0) * prefiltered(frame, r, c.fuzz_roughness) * frame.ibl.x;
         result = sheen + (1.0 - max3(c.fuzz) * min(e, 1.0)) * result;
@@ -895,6 +901,7 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     // The `hzb` view draws the HZB over everything at the end (`hzb_view_fs`); surfaces only need
     // their depth.
     if (mode == MODE_HZB) { return float4(0.0, 0.0, 0.0, 1.0); }
+    if (mode == MODE_PREPASS_NORMALS) { return prepass_normal_view(frame, i.position.xy); }
     // A one-slab material shaded lit (the common case) skips the interpreter; everything else
     // loads the shape's closures into `g_closures` and runs it.
     bool single = SHAPE_OPS == 1 && (flags & FLAG_UNLIT) == 0 && (mode == 0 || mode == 7 || mode == 8 || mode >= MODE_VSM_PAGES);
@@ -956,6 +963,12 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     if (frame.gi.x != 0) {
         g_gi_irradiance = gi_irradiance(gi_volume(frame.gi.x - 1), i.world, geometric, v) * asfloat(frame.debug.y);
     }
+    if (frame.gi.z != 0) {
+        g_gi_irradiance = g_textures.tex[in_table(frame.gi.z - 1)].Load(int3(int2(i.position.xy) / 2, 0)).rgb * asfloat(frame.debug.y);
+    }
+    if (frame.gi.w != 0) {
+        g_gi_reflection = g_textures.tex[in_table(frame.gi.w - 1)].Load(int3(int2(i.position.xy) / 2, 0)).rgb * asfloat(frame.debug.y);
+    }
     Entry ambient_light = single ? covered(slab_entry(frame, c0, EVAL_AMBIENT, v, v, 0, false), blend)
                                  : run(frame, rows, EVAL_AMBIENT, v, v, i.uv, 0, blend);
     lit += ambient_light.color;
@@ -992,6 +1005,66 @@ float3 motion_color(float2 px) {
 }
 
 static const uint MODE_MOTION = 17;
+
+// The prepass target's normal at pixel `px`, as the `normals` view colours it (black without one).
+float4 prepass_normal_view(Frame* frame, float2 px) {
+    if (frame.gi.y == 0) { return float4(0.0, 0.0, 0.0, 1.0); }
+    float4 t = g_textures.tex[in_table(frame.gi.y - 1)].Load(int3(int2(px), 0));
+    return float4(gi_octa_decode(t.xy) * 0.5 + 0.5, 1.0);
+}
+
+// The camera prepass's normals target (M9 9.0b4): the first closure's shading normal (normal maps
+// applied, facing the viewer) octahedral in xy, its roughness in z, and 1 + the view distance in
+// w where a surface was drawn (0 where none; Photon's gather rebuilds positions from it, M9 9.6a);
+// the same closure the `normals` and `roughness_metallic` views show. Every meshlet
+// route's push constants start like `DrawPush` (frame, instances, item, materials, material).
+[shader("fragment")]
+float4 prepass_normals_fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push) : SV_Target0 {
+    Frame* frame = (Frame*)g_buffers.ptr[push.frame];
+    g_mip_bias = frame.temporal.z;
+    uint4* rows = ((uint4*)g_buffers.ptr[push.materials]) + push.material;
+    if ((rows[0].z & FLAG_MASK) != 0 && program_alpha(rows, i.uv) < asfloat(rows[0].w)) { discard; }
+    float3 v = normalize(frame.eye.xyz - i.world);
+    uint4* r = rows + 1 + rows[0].y;
+    Closure c = load_closure(frame, r, i, front, v, false, closure_features(r, 0));
+    return float4(gi_octa_encode(c.n), c.roughness, 1.0 + distance(frame.eye.xyz, i.world));
+}
+
+// The surface cache's capture (M9 9.3b; `src/gi/photon/capture.rs`): what `run` gives the
+// `albedo` view (albedo and opacity; emission in nits, unexposed) and the first closure's shading
+// normal (octahedral), the depth across the card (0 at its face) and coverage, for one card's
+// orthographic frame block.
+struct CaptureOut { float4 albedo : SV_Target0; float4 normal : SV_Target1; float4 emission : SV_Target2; };
+
+[shader("fragment")]
+CaptureOut card_capture_fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push) {
+    Frame* frame = (Frame*)g_buffers.ptr[push.frame];
+    g_mip_bias = frame.temporal.z;
+    uint4* rows = ((uint4*)g_buffers.ptr[push.materials]) + push.material;
+    if ((rows[0].z & FLAG_MASK) != 0 && program_alpha(rows, i.uv) < asfloat(rows[0].w)) { discard; }
+    float3 v = normalize(frame.eye.xyz - i.world);
+    [ForceUnroll]
+    for (uint c = 0; c < SHAPE_CLOSURES; c++) {
+        uint4* r = rows + 1 + rows[0].y + c * CLOSURE_ROWS;
+        g_closures[c] = load_closure(frame, r, i, front, v, LAYERED, closure_features(r, c));
+    }
+    Entry surface = run(frame, rows, EVAL_ALBEDO, v, v, i.uv, 0, false);
+    CaptureOut o;
+    o.albedo = float4(surface.color, surface.alpha);
+    o.normal = float4(gi_octa_encode(g_closures[0].n), 1.0 - i.position.z, 1.0);
+    o.emission = float4(surface.emissive, 1.0);
+    return o;
+}
+
+// Clears a card's rectangle before its capture (drawn with `sky_vs`).
+[shader("fragment")]
+CaptureOut card_clear_fs() {
+    CaptureOut o;
+    o.albedo = float4(0.0);
+    o.normal = float4(0.0);
+    o.emission = float4(0.0);
+    return o;
+}
 
 [shader("fragment")]
 ForwardOut fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push) {

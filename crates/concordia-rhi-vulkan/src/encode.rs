@@ -777,7 +777,7 @@ impl Recorder<'_> {
         &self,
         (src, from): (Texture, TextureOrigin),
         (dst, to): (Texture, TextureOrigin),
-        extent: [NonZeroU32; 2],
+        extent: [NonZeroU32; 3],
     ) -> Result<(), RhiError> {
         let (s, d) = (self.resources.texture(src)?, self.resources.texture(dst)?);
         let side = |texture, desc, origin| check::CopySide {
@@ -802,7 +802,7 @@ impl Recorder<'_> {
         let offset = |o: TextureOrigin| vk::Offset3D {
             x: o.x as i32,
             y: o.y as i32,
-            z: 0,
+            z: o.z as i32,
         };
         let region = [vk::ImageCopy {
             src_subresource: layers(&s.desc, from.mip),
@@ -812,7 +812,7 @@ impl Recorder<'_> {
             extent: vk::Extent3D {
                 width: extent[0].get(),
                 height: extent[1].get(),
-                depth: 1,
+                depth: extent[2].get(),
             },
         }];
         // SAFETY: both regions lie inside live single-sample textures with copy usage and don't
@@ -907,10 +907,7 @@ fn image_region(
         )));
     }
     let bpp = desc.format.bytes_per_pixel();
-    let (w, h) = (
-        (desc.width.get() >> mip).max(1),
-        (desc.height.get() >> mip).max(1),
-    );
+    let [w, h, d] = desc.mip_extent(mip);
     if !bytes_per_row.is_multiple_of(bpp) || bytes_per_row < w * bpp {
         return Err(invalid(format!(
             "{bytes_per_row} bytes per row for {w} texels of {bpp} bytes ({:?})",
@@ -923,15 +920,17 @@ fn image_region(
             bpp.max(4)
         )));
     }
+    // Each slice of a 3D mip is `h` rows of `bytes_per_row` (as on Metal).
+    let slice = u64::from(bytes_per_row) * u64::from(h);
     within(
         buffer,
         offset,
-        u64::from(bytes_per_row) * u64::from(h - 1) + u64::from(w * bpp),
+        slice * u64::from(d - 1) + u64::from(bytes_per_row) * u64::from(h - 1) + u64::from(w * bpp),
     )?;
     Ok(vk::BufferImageCopy {
         buffer_offset: offset,
         buffer_row_length: bytes_per_row / bpp,
-        buffer_image_height: 0,
+        buffer_image_height: h,
         image_subresource: vk::ImageSubresourceLayers {
             aspect_mask: convert::aspect(desc.format),
             mip_level: mip,
@@ -942,7 +941,7 @@ fn image_region(
         image_extent: vk::Extent3D {
             width: w,
             height: h,
-            depth: 1,
+            depth: d,
         },
     })
 }

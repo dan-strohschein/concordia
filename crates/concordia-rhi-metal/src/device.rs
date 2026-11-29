@@ -8,8 +8,8 @@ use concordia_rhi::{
     BindlessIndex, Buffer, BufferDesc, BufferUsage, CapsMask, ComputePipelineDesc, Device, Format,
     GraphicsPipelineDesc, Heap, HeapDesc, MemoryLocation, MeshPipelineDesc, Pipeline, Present,
     RhiCaps, RhiError, SampleCount, ShaderSource, Slots, StaticSampler, Submit, Surface,
-    SurfaceTarget, TemporalScaler, TemporalScalerDesc, Texture, TextureDesc, TextureUsage,
-    Timeline,
+    SurfaceTarget, TemporalScaler, TemporalScalerDesc, Texture, TextureDesc, TextureDimension,
+    TextureUsage, Timeline,
 };
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
@@ -83,6 +83,8 @@ pub(crate) struct Inner {
     pub(crate) scalers: Slots<crate::metalfx::ScalerEntry>,
     pub(crate) buffer_table: Table,
     pub(crate) texture_table: Table,
+    /// The 3D textures' slots: a region of the texture table after the static samplers.
+    pub(crate) volume_table: Table,
     /// Acceleration structures (M4 4.8c) and their resource-id table.
     pub(crate) accels: Slots<crate::accel::AccelEntry>,
     pub(crate) accel_table: Table,
@@ -154,11 +156,15 @@ impl MetalDevice {
         let queue = device.newCommandQueue().ok_or_else(|| RhiError::NoDevice {
             reason: "could not create a command queue".into(),
         })?;
-        let texture_table = Table::new(&device, "texture", StaticSampler::ALL.len())?;
+        let samplers_len = StaticSampler::ALL.len();
+        let fixed = samplers_len + concordia_rhi::BINDLESS_3D_CAPACITY as usize;
+        let texture_table = Table::new(&device, "texture", fixed)?;
+        let volume_table = texture_table.region(samplers_len, concordia_rhi::BINDLESS_3D_CAPACITY);
         let samplers = install_static_samplers(&device, &texture_table)?;
         let inner = Inner {
             buffer_table: Table::new(&device, "buffer", 0)?,
             texture_table,
+            volume_table,
             accels: Slots::default(),
             accel_table: Table::with_capacity(
                 &device,
@@ -200,15 +206,18 @@ impl MetalDevice {
     fn texture_descriptor(desc: &TextureDesc) -> Result<Retained<MTLTextureDescriptor>, RhiError> {
         desc.validate()?;
         let d = MTLTextureDescriptor::new();
-        d.setTextureType(match desc.samples {
-            SampleCount::X1 => MTLTextureType::Type2D,
-            _ => MTLTextureType::Type2DMultisample,
+        d.setTextureType(match (desc.dimension, desc.samples) {
+            (TextureDimension::D3, _) => MTLTextureType::Type3D,
+            (TextureDimension::D2, SampleCount::X1) => MTLTextureType::Type2D,
+            (TextureDimension::D2, _) => MTLTextureType::Type2DMultisample,
         });
         d.setPixelFormat(convert::pixel_format(desc.format)?);
-        // SAFETY: sizes are validated (non-zero, ≤ 16384, mips within range, samples 1/2/4/8).
+        // SAFETY: sizes are validated (non-zero, ≤ 16384 (2048 in 3D), mips within range, samples
+        // 1/2/4/8).
         unsafe {
             d.setWidth(desc.width.get() as usize);
             d.setHeight(desc.height.get() as usize);
+            d.setDepth(desc.depth.get() as usize);
             d.setMipmapLevelCount(desc.mip_levels.get() as usize);
             d.setSampleCount(usize::from(desc.samples.get()));
         }
@@ -225,7 +234,7 @@ impl MetalDevice {
         desc: &TextureDesc,
     ) -> Result<Texture, RhiError> {
         let bindless = match desc.usage.contains(TextureUsage::BINDLESS) {
-            true => Some(inner.texture_table.insert(texture_entry(&raw))?),
+            true => Some(table_for(inner, desc).insert(texture_entry(&raw))?),
             false => None,
         };
         let (index, generation) = inner.textures.insert(TextureEntry {
@@ -346,6 +355,7 @@ impl Device for MetalDevice {
 
     fn create_texture(&self, desc: &TextureDesc) -> Result<Texture, RhiError> {
         let d = Self::texture_descriptor(desc)?;
+        concordia_rhi::check::texture_supported(desc, &self.caps)?;
         let mut inner = self.lock()?;
         let raw = inner
             .device
@@ -743,7 +753,7 @@ impl Device for MetalDevice {
         if let Some(entry) = inner.textures.remove(texture.index(), texture.generation())
             && let Some(slot) = entry.bindless
         {
-            inner.texture_table.release(slot);
+            table_for(&mut inner, &entry.desc).release(slot);
         }
     }
 
@@ -867,4 +877,12 @@ fn check_cpu_range(entry: &BufferEntry, offset: u64, len: u64) -> Result<(), Rhi
 /// Keeps Metal event types in scope for `encode`.
 pub(crate) fn as_event(event: &MtlEvent) -> &ProtocolObject<dyn MTLEvent> {
     ProtocolObject::from_ref(event)
+}
+
+/// The bindless table a texture's slot lives in (3D textures have their own, M9 9.0b3).
+fn table_for<'i>(inner: &'i mut Inner, desc: &TextureDesc) -> &'i mut Table {
+    match desc.dimension {
+        TextureDimension::D2 => &mut inner.texture_table,
+        TextureDimension::D3 => &mut inner.volume_table,
+    }
 }

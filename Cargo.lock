@@ -1035,6 +1035,7 @@ dependencies = [
  "concordia-command",
  "concordia-core",
  "concordia-reflect",
+ "concordia-sdf",
  "glam",
  "hound",
  "png",
@@ -1269,6 +1270,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "concordia-photon"
+version = "0.0.0"
+dependencies = [
+ "concordia-assets",
+ "concordia-bvh",
+ "concordia-core",
+ "concordia-sdf",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "concordia-physics"
 version = "0.0.0"
 dependencies = [
@@ -1348,6 +1360,7 @@ dependencies = [
  "concordia-import-gltf",
  "concordia-input",
  "concordia-material",
+ "concordia-photon",
  "concordia-reflect",
  "concordia-render-types",
  "concordia-rhi",
@@ -1355,6 +1368,7 @@ dependencies = [
  "concordia-rhi-select",
  "concordia-rhi-vulkan",
  "concordia-scene",
+ "concordia-sdf",
  "concordia-shaders",
  "concordia-terra",
  "concordia-testkit",
@@ -1606,6 +1620,18 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "wanderers",
+]
+
+[[package]]
+name = "concordia-sdf"
+version = "0.0.0"
+dependencies = [
+ "concordia-assets",
+ "concordia-bvh",
+ "concordia-core",
+ "rayon",
+ "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

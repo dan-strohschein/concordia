@@ -4,7 +4,10 @@
 mod api;
 mod error;
 mod gpu;
+pub(crate) mod hardware;
 pub mod octa;
+#[cfg(test)]
+mod origin_check;
 mod probe;
 mod probe_technique;
 mod scene;
@@ -14,12 +17,17 @@ mod technique;
 
 pub use api::{RenderSetGi, RenderSetGiParams, RenderSetGiResult};
 pub use error::GiError;
+pub(crate) use gpu::Slot;
 pub use gpu::{GiInputs, GiLight, GiPasses, GiProbes, GiSun, ProbeGrid};
 pub use probe::{BASE_HYSTERESIS, ProbeRay, ProbeState, chebyshev, hysteresis, relocate};
 pub use scene::{GiInstance, GiLook, GiScene, UpdateReport, material, proxy};
 pub use settings::{Gi, GiSettings, GiTechnique};
 pub(crate) use state::GiState;
 pub(crate) use technique::GiFrame;
-pub use technique::GiStats;
+pub use technique::{GiStats, PhotonStats};
+
+// Photon is built in steps; its GPU parts land before the passes that use them (9.2b on).
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) mod photon;
 #[cfg(test)]
 pub(crate) use technique::Technique;

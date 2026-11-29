@@ -32,6 +32,47 @@ pub struct Settings {
     pub max_bounces: u32,
     /// Worker threads (None: all cores); never changes the image.
     pub threads: Option<usize>,
+    /// The brightest one sample of indirect light may be (None: unbiased).
+    pub firefly_cap: Option<FireflyCap>,
+}
+
+/// A luminance limit (cd/m², before exposure) on each sample of light that reached the camera
+/// over two or more surfaces: it removes fireflies for slight darkening. Direct light is exact.
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
+pub struct FireflyCap(f32);
+
+// The value is finite and positive, never NaN.
+impl Eq for FireflyCap {}
+
+impl FireflyCap {
+    /// A cap of `nits` (finite and positive).
+    pub fn new(nits: f32) -> Result<Self, PathTraceError> {
+        match nits.is_finite() && nits > 0.0 {
+            true => Ok(Self(nits)),
+            false => Err(PathTraceError::Settings(format!(
+                "a firefly cap must be finite and positive, not {nits}"
+            ))),
+        }
+    }
+
+    /// The limit in cd/m².
+    pub fn nits(self) -> f32 {
+        self.0
+    }
+
+    /// `term`, scaled down to the cap's luminance when it reached the camera over `surfaces` ≥ 2.
+    fn limit(cap: Option<Self>, term: Vec3, surfaces: u32) -> Vec3 {
+        let Some(Self(nits)) = cap.filter(|_| surfaces >= 2) else {
+            return term;
+        };
+        let l = luminance(term);
+        if l > nits { term * (nits / l) } else { term }
+    }
+}
+
+/// Rec. 709 luminance.
+pub(crate) fn luminance(c: Vec3) -> f32 {
+    c.dot(Vec3::new(0.2126, 0.7152, 0.0722))
 }
 
 /// An image of exposed radiance (radiance × exposure, before tone mapping), row-major from the
@@ -111,7 +152,7 @@ fn pixel(scene: &Scene, s: &Settings, x: u32, y: u32) -> [f32; 3] {
     for sample in 0..s.spp {
         let mut rng = SampleStream::new(s.seed, index, sample);
         let ray = camera_ray(&scene.camera, s, x, y, &mut rng);
-        sum += trace(scene, ray, &mut rng, s.max_bounces);
+        sum += trace(scene, ray, &mut rng, s.max_bounces, s.firefly_cap);
     }
     (sum / s.spp as f32 * scene.camera.exposure).to_array()
 }
@@ -207,8 +248,16 @@ fn surface(scene: &Scene, ray: &Ray, hit: &InstanceHit) -> Surface {
     }
 }
 
-/// The radiance arriving along `ray` (not yet exposed).
-fn trace(scene: &Scene, mut ray: Ray, rng: &mut SampleStream, max_bounces: u32) -> Vec3 {
+/// The radiance arriving along `ray` (not yet exposed). A light hit after `bounce` bounces came
+/// over `bounce` surfaces, a light sample at that bounce over one more; `cap` limits those of two
+/// or more.
+fn trace(
+    scene: &Scene,
+    mut ray: Ray,
+    rng: &mut SampleStream,
+    max_bounces: u32,
+    cap: Option<FireflyCap>,
+) -> Vec3 {
     let exposure = scene.camera.exposure.max(f32::MIN_POSITIVE);
     let (mut radiance, mut beta) = (Vec3::ZERO, Vec3::ONE);
     // The density the last bounce drew `ray` with (None: camera ray, no MIS).
@@ -220,7 +269,7 @@ fn trace(scene: &Scene, mut ray: Ray, rng: &mut SampleStream, max_bounces: u32) 
                 radiance += beta * scene.camera.clear / exposure;
             } else if let Some(env) = &scene.environment {
                 let w = last_pdf.map_or(1.0, |p| power(p, env.pdf(ray.dir)));
-                radiance += beta * env.radiance(ray.dir) * w;
+                radiance += FireflyCap::limit(cap, beta * env.radiance(ray.dir) * w, bounce);
             }
             break;
         };
@@ -240,13 +289,13 @@ fn trace(scene: &Scene, mut ray: Ray, rng: &mut SampleStream, max_bounces: u32) 
         }
         if sh.emission.max_element() > 0.0 {
             let w = last_pdf.map_or(1.0, |p| power(p, emitter_pdf(scene, &surf, ray.dir)));
-            radiance += beta * sh.emission * w;
+            radiance += FireflyCap::limit(cap, beta * sh.emission * w, bounce);
         }
         if bounce >= max_bounces {
             break;
         }
         let v = -ray.dir;
-        radiance += beta * direct(scene, &surf, &sh, v, rng);
+        radiance += FireflyCap::limit(cap, beta * direct(scene, &surf, &sh, v, rng), bounce + 1);
         let Some((l, pdf)) = sample_bsdf(&sh, surf.n, v, rng) else {
             break;
         };

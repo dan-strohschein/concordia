@@ -7,9 +7,9 @@ use concordia_assets::{AssetRef, Material, MeshData};
 use concordia_core::id::EntityId;
 use concordia_core::math::{Mat4, UVec3, Vec3};
 
-use super::technique::{GiFrame, Prepared, Technique};
+use super::technique::{GiFrame, Prepared, ScreenInputs, Technique};
 use super::{GiInputs, GiInstance, GiLight, GiProbes, GiScene, GiSettings, GiSun, ProbeGrid};
-use crate::{PunctualKind, RenderError, RenderWorld};
+use crate::{RenderError, RenderWorld};
 
 /// Updates run at once when the lattice resets (each adds a bounce): the first `WARMUP_FAST` with
 /// hysteresis 0.5, then until `WARMUP_SETTLE` with 0.9, then the steady weight, so the round-robin
@@ -17,6 +17,9 @@ use crate::{PunctualKind, RenderError, RenderWorld};
 const WARMUP: u32 = 40;
 const WARMUP_FAST: u32 = 20;
 const WARMUP_SETTLE: u32 = 32;
+/// Updates that relocate the probes near geometry that moved (M9 9.0b5): relocation reads one
+/// update's rotated rays, so a few in a row settle the offsets.
+const RELOCATE_UPDATES: u32 = 8;
 
 /// DDGI-style probes around the camera (`[render] gi = "probes"`).
 #[derive(Default)]
@@ -27,6 +30,8 @@ pub(crate) struct ProbeTechnique {
     frame: u32,
     /// Lights seen last frame (new ones are light events).
     lights: BTreeSet<EntityId>,
+    /// Bounds of geometry that moved, and the updates left to relocate the probes near them.
+    moved: Vec<((Vec3, Vec3), u32)>,
 }
 
 impl ProbeTechnique {
@@ -66,6 +71,11 @@ impl Technique for ProbeTechnique {
         self.probes.as_ref().is_some_and(GiProbes::ray_queries)
     }
 
+    /// Probes trace the scene, not the screen.
+    fn needs(&self) -> ScreenInputs {
+        ScreenInputs::default()
+    }
+
     /// This frame's probe update and the parameter block's bindless index for sampling.
     fn prepare(&mut self, frame: &GiFrame<'_>) -> Result<Option<Prepared>, RenderError> {
         let GiFrame {
@@ -74,6 +84,7 @@ impl Technique for ProbeTechnique {
             world,
             camera,
             sky,
+            ..
         } = *frame;
         if self.probes.is_none() {
             self.probes = Some(GiProbes::new(device, compiler)?);
@@ -87,13 +98,19 @@ impl Technique for ProbeTechnique {
                 world: d.world,
             })
             .collect();
-        self.scene.update(&instances);
-        let inputs = self.inputs(world, camera, sky);
+        let changed = self.scene.update(&instances).changed;
+        self.moved
+            .extend(changed.into_iter().map(|b| (b, RELOCATE_UPDATES)));
+        let mut inputs = self.inputs(world, camera, sky);
+        self.age_moved();
         self.frame = self.frame.wrapping_add(1);
         let Some(probes) = self.probes.as_mut() else {
             return Ok(None);
         };
         if probes.resets_for(&inputs.grid) {
+            // The warm-up relocates every probe, so nothing moved is left to relocate.
+            self.moved.clear();
+            inputs.moved.clear();
             // A new lattice starts dark: settle it now, so this frame (and a capture) sees
             // converged bounces rather than one.
             for k in 0..WARMUP {
@@ -115,12 +132,22 @@ impl Technique for ProbeTechnique {
         let passes = probes.prepare(device, &self.scene, &inputs)?;
         Ok(Some(Prepared {
             passes,
+            screen_gi: None,
+            screen_reflection: None,
             params: Some(probes.params_index()),
         }))
     }
 }
 
 impl ProbeTechnique {
+    /// Counts one update off each moved bound, forgetting those done.
+    fn age_moved(&mut self) {
+        self.moved.retain_mut(|(_, left)| {
+            *left -= 1;
+            *left > 0
+        });
+    }
+
     /// The update's inputs from the render world and the camera.
     fn inputs(
         &mut self,
@@ -140,35 +167,14 @@ impl ProbeTechnique {
             grid: grid(&self.settings, camera),
             rays: self.settings.rays,
             frame: self.frame,
-            sun: world.lights.first().map(|l| GiSun {
-                direction: l.direction,
-                illuminance: Vec3::from(l.light.color) * l.light.illuminance_lux,
-            }),
-            lights: world.punctual.iter().map(gi_light).collect(),
+            sun: GiSun::of(world),
+            lights: world.punctual.iter().map(GiLight::from_punctual).collect(),
             sky: sky.map(|(sh, intensity)| sh.map(|c| Vec3::from(c) * intensity)),
             light_events,
             hysteresis: super::BASE_HYSTERESIS,
             relocate: false,
+            moved: self.moved.iter().map(|(b, _)| *b).collect(),
         }
-    }
-}
-
-/// A punctual light in GI's physical units.
-fn gi_light(l: &crate::PunctualLight) -> GiLight {
-    let spot = match l.kind {
-        PunctualKind::Point => (0.0, 1.0),
-        PunctualKind::Spot { inner, outer } => {
-            let cone = concordia_render_types::SpotCone::new(inner, outer);
-            (cone.scale, cone.offset)
-        }
-    };
-    GiLight {
-        position: l.position,
-        range: l.range,
-        direction: l.direction,
-        intensity: Vec3::from(l.color) * crate::lighting::candela(l.intensity_lumens),
-        spot,
-        shadowed: l.shadows.is_some(),
     }
 }
 

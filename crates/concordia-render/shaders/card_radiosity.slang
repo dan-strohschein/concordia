@@ -1,0 +1,79 @@
+// Radiosity for the surface cache's cards (M9 9.4b; `src/gi/photon/card_light.rs`): each texel of
+// each lit card traces `rays` cosine-weighted rays a frame through the global distance field;
+// hits read the card radiance lit earlier this frame (`card_lookup`), misses the sky's SH9; the
+// next frame's direct light adds the result. The estimate of indirect irradiance (π / rays ·
+// Σ radiance) is blended with last frame's (`previous`, the pair's other texture) with weight
+// max(1 / frames lit since the scene changed, floor), so a new card or a change converges fast
+// and a settled one stays smooth.
+import bindless;
+import card_cache;
+import clipmap;
+import gi;
+import sh;
+
+struct GatherPush {
+    uint cards; uint count; uint normal; uint radiance; uint indirect; uint instances;
+    uint instance_count; uint clip; uint levels; uint sky; uint frame; uint rays; float floor; uint previous;
+    uint work; uint _pad;
+};
+
+uint hash(uint x) {
+    x ^= x >> 16; x *= 0x7feb352d; x ^= x >> 15; x *= 0x846ca68b; x ^= x >> 16;
+    return x;
+}
+
+float unit(uint x) { return float(hash(x) >> 8) / 16777216.0; }
+
+// A cosine-weighted direction about `n` from two uniforms.
+float3 cosine_dir(float3 n, float u1, float u2) {
+    float3 t = abs(n.y) < 0.999 ? normalize(cross(float3(0.0, 1.0, 0.0), n)) : float3(1.0, 0.0, 0.0);
+    float3 b = cross(n, t);
+    float r = sqrt(u1);
+    float phi = 6.28318531 * u2;
+    return normalize(t * (r * cos(phi)) + b * (r * sin(phi)) + n * sqrt(max(0.0, 1.0 - u1)));
+}
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void card_gather(uint3 id : SV_DispatchThreadID, uniform GatherPush push) {
+    if (id.z >= push.count) return;
+    CardTables tables;
+    tables.cards = push.cards;
+    tables.instances = push.instances;
+    tables.instance_count = push.instance_count;
+    tables.normal = push.normal;
+    tables.radiance = push.radiance;
+    float4* rows = card_rows(tables, g_buffers.ptr[push.work][id.z]);
+    uint4 rect = asuint(rows[8]);
+    if (id.x >= rect.z || id.y >= rect.w) return;
+    int2 px = int2(rect.xy + id.xy);
+    float4 nd = g_textures.tex[push.normal].Load(int3(px, 0));
+    if (nd.w < 0.5) {
+        g_storage.tex[push.indirect][px] = float4(0.0);
+        return;
+    }
+    float4 clip = float4((float(id.x) + 0.5) / float(rect.z) * 2.0 - 1.0,
+                         1.0 - (float(id.y) + 0.5) / float(rect.w) * 2.0, 1.0 - nd.z, 1.0);
+    float4 h = float4(dot(rows[0], clip), dot(rows[1], clip), dot(rows[2], clip), dot(rows[3], clip));
+    float3 x = h.xyz / h.w;
+    float3 n = gi_octa_decode(nd.xy);
+    float voxel = clip_level(push.clip, 0).voxel;
+    float3 from = x + n * voxel;
+    float3 e = float3(0.0);
+    uint seed = hash(uint(px.x) * 73856093u ^ uint(px.y) * 19349663u ^ push.frame * 83492791u);
+    for (uint r = 0; r < push.rays; r++) {
+        float3 d = cosine_dir(n, unit(seed + r * 2u), unit(seed + r * 2u + 1u));
+        float t = clip_trace_all(push.clip, push.levels, from, d, 1e4);
+        if (t < 0.0) {
+            if (push.sky != 0xffffffffu) { e += sh9_irradiance_at((float4*)g_buffers.ptr[push.sky], d) / 3.14159265; }
+            continue;
+        }
+        float3 hit = from + d * t;
+        e += card_lookup(tables, hit, clip_normal(push.clip, push.levels, hit), 2.0 * voxel).rgb;
+    }
+    e *= 3.14159265 / float(max(push.rays, 1u));
+    // Frames since the scene changed: a change restarts the blend, so GI follows it fast.
+    float w = max(1.0 / float(max(asuint(rows[10]).z, 1u)), push.floor);
+    float4 old = g_textures.tex[push.previous].Load(int3(px, 0));
+    g_storage.tex[push.indirect][px] = float4(w >= 1.0 ? e : lerp(old.rgb, e, w), 1.0);
+}

@@ -72,6 +72,8 @@ pub fn caps_from_record(record: &ProbeRecord) -> RhiCaps {
         // Device-memory atomics in every function type on Metal 2+; render targets up to 16384
         // pixels on Apple3+ and Mac2 (Apple's feature-set table).
         fragment_atomics: true,
+        // Apple's feature-set table: 3D textures up to 2048 on a side in every family.
+        max_texture_3d: 2048,
         max_render_extent: match record
             .families
             .iter()

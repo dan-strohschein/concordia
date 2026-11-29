@@ -67,7 +67,7 @@ pub(crate) fn decode_rg16f(bytes: &[u8]) -> Vec<[f32; 2]> {
 }
 
 /// An IEEE 754 half as `f32` (exact: every half is an `f32`).
-fn half_to_f32(h: u16) -> f32 {
+pub(crate) fn half_to_f32(h: u16) -> f32 {
     let sign = if h & 0x8000 != 0 { -1.0 } else { 1.0 };
     let exponent = i32::from((h >> 10) & 0x1f);
     let mantissa = f32::from(h & 0x3ff);

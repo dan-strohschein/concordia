@@ -59,6 +59,11 @@ export interface MethodCaptureReferenceParams {
    */
   camera?: null | string;
   /**
+   * The brightest one sample of light over two or more surfaces may be, in cd/m² (default
+   * none: unbiased). Removes fireflies for slight darkening; direct light stays exact.
+   */
+  firefly_cap?: null | number;
+  /**
    * Height in pixels (default 216).
    */
   height?: number;

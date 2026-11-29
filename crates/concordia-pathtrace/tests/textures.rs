@@ -79,6 +79,7 @@ fn settings(width: u32, height: u32, spp: u32) -> Settings {
         seed: 3,
         max_bounces: 4,
         threads: None,
+        firefly_cap: None,
     }
 }
 

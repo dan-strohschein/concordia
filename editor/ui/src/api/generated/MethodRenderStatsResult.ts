@@ -57,7 +57,8 @@ export type ViewMode =
   | "vsm_pages"
   | "vsm_levels"
   | "vsm_cache"
-  | "shadow_mask";
+  | "shadow_mask"
+  | "prepass_normals";
 
 /**
  * `render.stats` result.
@@ -221,6 +222,10 @@ export interface GiStats {
    */
   passes: string[];
   /**
+   * Photon's surface cache, when Photon ran (M9 9.9a).
+   */
+  photon?: null | PhotonStats;
+  /**
    * Whether it traced with ray queries (else the software BVH).
    */
   ray_queries: boolean;
@@ -228,6 +233,43 @@ export interface GiStats {
    * The technique that ran (`off` when none did).
    */
   technique: string;
+}
+/**
+ * Photon's surface cache as an agent sees it (`render.stats` `gi.photon`; M9 9.9a).
+ */
+export interface PhotonStats {
+  /**
+   * The atlas's texels.
+   */
+  atlas_texels: number;
+  /**
+   * Atlas texels in use.
+   */
+  atlas_used: number;
+  /**
+   * Of those, cards captured.
+   */
+  captured: number;
+  /**
+   * Cards with atlas space.
+   */
+  cards: number;
+  /**
+   * Cards lit last frame.
+   */
+  lit: number;
+  /**
+   * Entities whose cards found no atlas space (their GI hits read black).
+   */
+  missing: string[];
+  /**
+   * Entities with a card unlit for over `STALE_FRAMES` (its light lags changes).
+   */
+  stale: string[];
+  /**
+   * Frames since the longest-waiting captured card was lit.
+   */
+  update_lag: number;
 }
 /**
  * What the meshlet path drew in the forward pass.

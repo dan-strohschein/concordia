@@ -4,17 +4,19 @@
 Bounding-volume hierarchies for ray queries on the CPU: a binned-SAH tree over boxes, triangle meshes over it, and a two-level structure of instanced meshes, with refit. Shared by the path tracer (its own instances) and the renderer's GI (M4 4.8).
 
 ## Public entry points
+- `Bvh::closest(point, radius)` → `Closest { point, distance, prim }`, over `Tree::nearest` (boxes nearest first, pruned by the best so far) and `Triangle::closest_point` (Ericson's regions): the distance fields' query (M9 9.1a).
 - `Tree` (build over boxes, `refit`, `walk`), `Node` (the flattened layout the GPU reads).
 - `Bvh` (triangles: `build`, `refit`, `intersect`, `occluded`).
 - `Accel` / `Instance` / `InstanceHit` (two levels: `build`, `set_transforms`, `intersect`, `occluded`).
 - `Triangle`, `Ray`, `Hit`, `BvhError`.
+- Hardware (feature `rhi`, M9 9.0c): `hardware::HardwareAccel::sync(device, &Accel, mesh_version)` builds a bottom level per mesh (triangles in the software BVH's order, so triangle indices agree) and a top level of the instances (instance ids = their indices), rebuilding what changed, and returns the top level's bindless index; `clear` frees them. Probe GI, Photon's hardware tracer and the path tracer all use it.
 - GPU: `GpuBvh::pack` (the row layout) and `shaders/bvh.slang` (`bvh_from_rows`, `bvh_intersect`, `bvh_walk_mesh`, `bvh_triangle`; add `shader_dir()` to the include dirs). The path tracer and the renderer's GI both trace through it.
 
 ## Invariants
 - Nodes are flattened depth-first: an inner node (`count == 0`) has its left child next and its right child at `first`; a leaf holds `count` primitives from `order[first..]`. The GPU traversal depends on this layout.
 - Builds are deterministic (ties broken by primitive index).
 - Refit keeps the tree's shape and gives the same hits as a rebuild (tested against brute force); it never changes the primitive count or order. Bad input returns `BvhError`, never panics.
-- Depends only on `concordia-core` (no GPU, no engine crates); its GPU test uses the RHI as a dev-dependency.
+- Depends only on `concordia-core` (no GPU, no engine crates) unless the `rhi` feature adds `concordia-rhi` for `hardware`; its GPU test uses the RHI as a dev-dependency.
 - `bvh.slang` is the CPU traversal step for step; `gpu_bvh_matches_cpu_hits` holds them together. Instances are `INSTANCE_ROWS` (4) rows: world → object, then `[mesh, …]`; callers keep per-instance shading in their own buffer.
 
 ## How to test
@@ -35,7 +37,7 @@ Bounding-volume hierarchies for ray queries on the CPU: a binned-SAH tree over b
 No engine source consulted.
 
 ## Status
-M4 4.8a: moved from `concordia-pathtrace` (4.1b2), refit added.
+M4 4.8a: moved from `concordia-pathtrace` (4.1b2), refit added. M9 9.0c: `hardware` (moved from the renderer's GI).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.
