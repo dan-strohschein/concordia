@@ -50,6 +50,14 @@ pub(crate) struct GiFrame<'a> {
     pub view_mode: crate::ViewMode,
 }
 
+impl GiFrame<'_> {
+    /// The environment's SH9 irradiance in physical units (× its intensity), if any.
+    pub(crate) fn physical_sky(&self) -> Option<[concordia_core::math::Vec3; 9]> {
+        self.sky
+            .map(|(sh, intensity)| sh.map(|c| concordia_core::math::Vec3::from(c) * intensity))
+    }
+}
+
 /// One frame's GI work.
 pub(crate) struct Prepared {
     /// Named passes for the frame graph, in order.

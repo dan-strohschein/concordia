@@ -120,6 +120,12 @@ impl ViewMode {
         }
     }
 
+    /// Whether the camera's clear colour shows where nothing is drawn (else black: `gi_only`, as
+    /// the path tracer's indirect-only references show it; M9 9.6c).
+    pub(crate) fn shows_clear(self) -> bool {
+        self != Self::gi_only
+    }
+
     /// Whether the environment's sky is drawn behind the scene.
     pub(crate) fn draws_sky(self) -> bool {
         matches!(

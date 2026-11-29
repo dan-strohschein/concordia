@@ -1,0 +1,41 @@
+// M9's quality gate bars and its known gaps (`tests/gates/m9_quality.rs`, `concordia_tests::known_gap`).
+// Every view is checked: a view listed here may not score worse than `measured` + `margin`, and
+// fails once it meets `limit` until it is removed. Measured on the RTX 3090 (Vulkan), 2026-11-29,
+// before 9.6c's rebase on 9.9b and not yet re-run under this mechanism; the fixes are M7 7.0d's.
+GateGaps(
+    // FLIP noise between runs.
+    margin: 0.01,
+    bars: {
+        // Photon's indirect-only mean FLIP against the path tracer (the plan's 0.08).
+        "indirect": (
+            limit: 0.08,
+            hardware: {
+                "m9_atrium_eye_indirect": (measured: 0.1361, plan: "M7 7.0d"),
+                "m9_atrium_iso_indirect": (measured: 0.1356, plan: "M7 7.0d"),
+                "m9_dark_room_eye_indirect": (measured: 0.1480, plan: "M7 7.0d"),
+                "m9_dark_room_iso_indirect": (measured: 0.1536, plan: "M7 7.0d"),
+                "m9_gallery_iso_indirect": (measured: 0.0851, plan: "M7 7.0d"),
+            },
+            software: {
+                "m9_atrium_eye_indirect": (measured: 0.5405, plan: "M7 7.0d"),
+                "m9_atrium_iso_indirect": (measured: 0.4534, plan: "M7 7.0d"),
+                "m9_dark_room_eye_indirect": (measured: 0.1565, plan: "M7 7.0d"),
+                "m9_dark_room_iso_indirect": (measured: 0.1667, plan: "M7 7.0d"),
+                "m9_gallery_eye_indirect": (measured: 0.0944, plan: "M7 7.0d"),
+                "m9_gallery_iso_indirect": (measured: 0.1258, plan: "M7 7.0d"),
+            },
+        ),
+        // Photon's indirect FLIP minus the probes' near contact (the plan: Photon beats the
+        // probes, so at most 0).
+        "contact": (
+            limit: 0.0,
+            hardware: {
+                "m9_dark_room_iso_indirect": (measured: 0.0266, plan: "M7 7.0d"),
+            },
+            software: {
+                "m9_dark_room_iso_indirect": (measured: 0.0143, plan: "M7 7.0d"),
+                "m9_gallery_iso_indirect": (measured: 0.0063, plan: "M7 7.0d"),
+            },
+        ),
+    },
+)

@@ -161,15 +161,60 @@ struct Kernels {
     scroll: Pipeline,
 }
 
-/// A bindless buffer GI writes from the CPU or the GPU (Upload memory, grown as needed).
+/// A bindless buffer GI writes from the CPU (Upload memory) or only the GPU (`Slot::gpu`, GPU
+/// memory), grown as needed.
 #[derive(Debug, Default)]
 pub(crate) struct Slot {
     buffer: Option<Buffer>,
     size: u64,
     index: u32,
+    /// In GPU memory: written by shaders and copies only (M9 9.6c: the probes' atlases and rays,
+    /// which spilled out of the CPU-visible heap once the radiance cache added cascades).
+    gpu: bool,
 }
 
 impl Slot {
+    /// A slot only the GPU writes.
+    pub(crate) fn gpu() -> Self {
+        Self {
+            gpu: true,
+            ..Self::default()
+        }
+    }
+
+    /// Holds at least `size` bytes, all zero (through a copy when in GPU memory; waits for it).
+    pub(crate) fn zero(
+        &mut self,
+        device: &dyn Device,
+        size: u64,
+        label: &str,
+    ) -> Result<(), RenderError> {
+        if !self.gpu {
+            return self.write(device, &vec![0u8; size as usize], label);
+        }
+        self.ensure(device, size, label)?;
+        let staging = device.create_buffer(&BufferDesc {
+            size: NonZeroU64::new(self.size).unwrap_or(NonZeroU64::MIN),
+            usage: BufferUsage::COPY_SRC,
+            memory: MemoryLocation::Upload,
+            label: format!("{label} zeros"),
+        })?;
+        let mut list = CommandList::new("gi zero");
+        list.push(Command::CopyBuffer {
+            src: staging,
+            src_offset: 0,
+            dst: self.buffer()?,
+            dst_offset: 0,
+            size: self.size,
+        });
+        let done = device
+            .write_buffer(staging, 0, &vec![0u8; self.size as usize])
+            .map_err(RenderError::from)
+            .and_then(|()| submit(device, &list));
+        device.destroy_buffer(staging);
+        done
+    }
+
     /// Holds at least `size` bytes (contents undefined after growing).
     pub(crate) fn ensure(
         &mut self,
@@ -186,8 +231,14 @@ impl Slot {
         }
         let buffer = device.create_buffer(&BufferDesc {
             size: NonZeroU64::new(size).unwrap_or(NonZeroU64::MIN),
-            usage: BufferUsage::STORAGE | BufferUsage::BINDLESS | BufferUsage::COPY_SRC,
-            memory: MemoryLocation::Upload,
+            usage: BufferUsage::STORAGE
+                | BufferUsage::BINDLESS
+                | BufferUsage::COPY_SRC
+                | BufferUsage::COPY_DST,
+            memory: match self.gpu {
+                true => MemoryLocation::GpuOnly,
+                false => MemoryLocation::Upload,
+            },
             label: label.into(),
         })?;
         self.index = device.buffer_index(buffer)?.0;
@@ -273,10 +324,10 @@ impl GiProbes {
                 scroll: kernel("gi_scroll")?,
             },
             params: Slot::default(),
-            probes: Slot::default(),
-            rays: Slot::default(),
-            irradiance: Slot::default(),
-            distance: Slot::default(),
+            probes: Slot::gpu(),
+            rays: Slot::gpu(),
+            irradiance: Slot::gpu(),
+            distance: Slot::gpu(),
             bvh: Default::default(),
             looks: Slot::default(),
             instance_looks: Slot::default(),
@@ -306,19 +357,11 @@ impl GiProbes {
             _ => None,
         };
         if reset {
-            let zeros = |n: u64| vec![0u8; n as usize];
-            self.probes
-                .write(device, &zeros(probes * 16), "gi probes")?;
-            self.irradiance.write(
-                device,
-                &zeros(probes * IRR_TILE * IRR_TILE * 16),
-                "gi irradiance",
-            )?;
-            self.distance.write(
-                device,
-                &zeros(probes * DIST_TILE * DIST_TILE * 8),
-                "gi distance",
-            )?;
+            self.probes.zero(device, probes * 16, "gi probes")?;
+            self.irradiance
+                .zero(device, probes * IRR_TILE * IRR_TILE * 16, "gi irradiance")?;
+            self.distance
+                .zero(device, probes * DIST_TILE * DIST_TILE * 8, "gi distance")?;
             self.grid = Some(grid);
         }
         self.rays.ensure(device, probes * rays * 16, "gi rays")?;

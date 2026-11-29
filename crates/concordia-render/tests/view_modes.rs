@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{M1, Scene, check_golden, pixel, renderer};
+use common::{M1, Scene, check_golden, differing, pixel, renderer};
 use concordia_core::math::{Quat, Vec3};
 use concordia_render::shadow::CascadeSettings;
 use concordia_render::{Camera, DirectionalLight, Image, PointLight, Renderer, View, ViewMode};
@@ -196,5 +196,78 @@ fn overdraw_is_brighter_where_surfaces_overlap() {
     assert!(
         over > ground_only,
         "cube over ground {over} vs ground {ground_only}"
+    );
+}
+
+/// A ground, a red cube and a glowing cube under the test sky (image-based light), with a sun and
+/// a point light and the sky drawn behind (`lights`), or without them, the glow or the sky.
+fn sky_lit(lights: bool) -> Scene {
+    let mut s = Scene::new();
+    let bytes = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/fixtures/hdri/kloofendal_48d_partly_cloudy_puresky_512.hdr"
+    ))
+    .unwrap();
+    let texture = concordia_assets::decode_image(&bytes, &Default::default()).unwrap();
+    let map = s.assets.insert_texture("sky", texture);
+    let id = s.entity(Vec3::ZERO, Quat::IDENTITY, Vec3::ONE);
+    let environment = concordia_render::Environment {
+        map,
+        // A daylight sky under the default exposure (EV 15).
+        intensity: 10_000.0,
+        skybox: lights,
+    };
+    s.world.insert(id, environment).unwrap();
+    let lit = |base: [f32; 3], emissive: [f32; 3]| M1 {
+        base_color: [base[0], base[1], base[2], 1.0],
+        roughness: 0.6,
+        metallic: 0.0,
+        emissive,
+        ..M1::default()
+    };
+    let grey = s.material("grey", lit([0.5; 3], [0.0; 3]));
+    let red = s.material("red", lit([0.8, 0.1, 0.1], [0.0; 3]));
+    let glow = s.material("glow", lit([0.3; 3], [if lights { 40.0 } else { 0.0 }; 3]));
+    s.mesh("plane", grey, Vec3::ZERO, Quat::IDENTITY, Vec3::splat(20.0));
+    let at = |x: f32| Vec3::new(x, 0.5, 0.0);
+    s.mesh("cube", red, at(-1.0), Quat::from_rotation_y(0.4), Vec3::ONE);
+    s.mesh("cube", glow, at(1.2), Quat::IDENTITY, Vec3::ONE);
+    if lights {
+        s.sun(Vec3::new(-0.4, -1.0, -0.3), 20_000.0);
+        let light = s.entity(Vec3::new(0.0, 1.0, 2.0), Quat::IDENTITY, Vec3::ONE);
+        let point = PointLight {
+            intensity_lumens: 100_000.0,
+            range: 6.0,
+            ..Default::default()
+        };
+        s.world.insert(light, point).unwrap();
+    }
+    let camera = Camera {
+        clear: [0.0, 0.0, 0.0, 1.0],
+        ..Camera::default()
+    };
+    s.camera(EYE, TARGET, camera);
+    s
+}
+
+/// The `gi_only` view (M9 9.9b; black background and unlit surfaces, 9.6c) is what GI and the environment add, without the lights, emission
+/// or the background (the path tracer's indirect-only references): with GI off, the lit image of
+/// the scene with its lights, glow and sky taken away.
+#[test]
+fn gi_only_view_leaves_out_the_lights_emission_and_background() {
+    let Some(mut r) = renderer() else { return };
+    let indirect = render(&mut r, &mut sky_lit(true), ViewMode::gi_only);
+    let lit = render(&mut r, &mut sky_lit(true), ViewMode::lit);
+    let ambient = render(&mut r, &mut sky_lit(false), ViewMode::lit);
+    let off = differing(&indirect, &ambient, 2);
+    assert!(off <= (W * H / 1000) as usize, "{off} pixels differ");
+    assert!(
+        differing(&indirect, &lit, 8) > (W * H / 4) as usize,
+        "the lights and the sky are gone"
+    );
+    let ground = pixel(&indirect, GROUND.0, GROUND.1);
+    assert!(
+        ground[..3].iter().all(|&c| c > 10),
+        "the sky lights the ground: {ground:?}"
     );
 }

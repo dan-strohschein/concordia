@@ -62,6 +62,10 @@ pub struct ReferenceFile {
     /// over two or more surfaces is limited per sample, for slight darkening.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub firefly_cap: Option<f32>,
+    /// Indirect light only (M9 9.6c): all but the lights' direct light and the emission at the
+    /// first surface, misses black; compared with the renderer's `gi_only` view.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub indirect: bool,
     /// Set by blessing.
     #[serde(default)]
     pub blessed: Option<Blessed>,

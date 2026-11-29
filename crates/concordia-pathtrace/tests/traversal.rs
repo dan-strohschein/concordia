@@ -39,6 +39,7 @@ fn hardware_and_software_traversal_trace_the_same_image() {
         max_bounces: 4,
         threads: None,
         firefly_cap: None,
+        light: concordia_pathtrace::LightPaths::All,
     };
     let (a, b) = (
         soft.render(&scene, &settings).unwrap(),
@@ -87,6 +88,7 @@ fn traversal_speed() {
         max_bounces: 8,
         threads: None,
         firefly_cap: None,
+        light: concordia_pathtrace::LightPaths::All,
     };
     for t in [Traversal::Software, Traversal::Hardware] {
         let tracer = GpuTracer::with_traversal(device.clone(), &compiler(), t).unwrap();

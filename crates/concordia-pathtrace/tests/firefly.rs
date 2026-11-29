@@ -16,6 +16,7 @@ fn settings(max_bounces: u32, cap: Option<f32>) -> Settings {
         max_bounces,
         threads: None,
         firefly_cap: cap.map(|c| FireflyCap::new(c).unwrap()),
+        light: concordia_pathtrace::LightPaths::All,
     }
 }
 

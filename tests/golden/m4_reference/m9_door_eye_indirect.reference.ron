@@ -1,0 +1,24 @@
+ReferenceFile(
+    blessed: Some((
+        backend: "gpu",
+        baseline: (
+            mean: 0.0674855,
+            p99: 0.22557455,
+        ),
+        git: "848f7ec9",
+        noise: (
+            mean: 0.007418263,
+            p99: 0.021318538,
+        ),
+    )),
+    firefly_cap: Some(10.0),
+    height: 360,
+    indirect: true,
+    max_bounces: 8,
+    project: "examples/m9-photon",
+    scene: Some("scenes/door.scene.ron"),
+    seed: 1,
+    spp: 16384,
+    view: None,
+    width: 640,
+)

@@ -104,6 +104,7 @@ fn settings(size: u32, spp: u32, max_bounces: u32) -> Settings {
         max_bounces,
         threads: None,
         firefly_cap: None,
+        light: concordia_pathtrace::LightPaths::All,
     }
 }
 

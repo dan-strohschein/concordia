@@ -124,6 +124,7 @@ fn capture_reference_renders_the_world_like_scene_from_world() {
         max_bounces: 8,
         threads: None,
         firefly_cap: None,
+        light: concordia_pathtrace::LightPaths::All,
     };
     let hdr = render(&scene, &settings, &Backend::Cpu).unwrap();
     assert_eq!(
@@ -178,6 +179,7 @@ fn capture_reference_may_cap_fireflies() {
         max_bounces: 8,
         threads: None,
         firefly_cap: Some(FireflyCap::new(0.001).unwrap()),
+        light: concordia_pathtrace::LightPaths::All,
     };
     let hdr = render(&scene, &settings, &Backend::Cpu).unwrap();
     assert_eq!(
@@ -204,6 +206,44 @@ fn capture_reference_may_cap_fireflies() {
         assert_eq!(err.kind, ApiErrorKind::InvalidParams, "{bad}: {err:?}");
         assert!(err.message.contains("firefly"), "{bad}: {}", err.message);
     }
+}
+
+/// `light: "indirect"` traces indirect light only (M9 9.6c); an unknown value is refused.
+#[test]
+fn capture_reference_may_trace_indirect_light_only() {
+    let mut h = Harness::new(PathTraceModule::new(None));
+    h.cube_scene();
+    let at = |light: Value| json!({"width": 16, "height": 9, "spp": 4, "backend": "cpu", "light": light});
+    let traced = h.call("capture.reference", at(json!("indirect"))).unwrap();
+    let world = h.engine.world(concordia_api::WorldSel::edit).unwrap();
+    let mut db = AssetDb::new(h._dir.path(), Box::new(DeterministicIdGen::new(1))).unwrap();
+    let scene = scene_from_world(world, &mut db, &View::Camera(None)).unwrap();
+    let settings = |light| Settings {
+        width: 16,
+        height: 9,
+        spp: 4,
+        seed: 1,
+        max_bounces: 8,
+        threads: None,
+        firefly_cap: None,
+        light,
+    };
+    let draw = |light| {
+        render(&scene, &settings(light), &Backend::Cpu)
+            .unwrap()
+            .to_rgba8(scene.camera.tonemap)
+    };
+    let indirect = draw(concordia_pathtrace::LightPaths::Indirect);
+    assert_eq!(png_pixels(&traced), indirect, "indirect");
+    assert_ne!(
+        indirect,
+        draw(concordia_pathtrace::LightPaths::All),
+        "it differs"
+    );
+    let err = h
+        .call("capture.reference", at(json!("direct")))
+        .unwrap_err();
+    assert_eq!(err.kind, ApiErrorKind::InvalidParams, "{err:?}");
 }
 
 #[test]

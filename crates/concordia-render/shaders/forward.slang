@@ -965,6 +965,7 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     }
     if (mode == 6) { return float4(0.12, 0.06, 0.02, 1.0); } // added up per covering surface
     if (mode == 4) { return float4(run(frame, rows, EVAL_ALBEDO, v, v, i.uv, 0, false).color, 1.0); }
+    if (mode == MODE_GI_ONLY && (flags & FLAG_UNLIT) != 0) { return finish(blend, float3(0.0), program_alpha(rows, i.uv)); }
     if (mode == 1 || (flags & FLAG_UNLIT) != 0) {
         Entry surface = run(frame, rows, EVAL_ALBEDO, v, v, i.uv, 0, blend);
         return finish(blend, surface.color + surface.emissive, surface.alpha);
