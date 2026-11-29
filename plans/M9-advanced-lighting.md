@@ -1,7 +1,149 @@
 # M9: Advanced lighting (Photon global illumination)
-Status: Planned (ADR-0013) · Depends on: M4 (ray queries and proxy BLAS, HZB, VSM, temporal AA/upscaling, the reference path tracer, the `gi::Technique` seam, the perf harness), M2 phase 2.3 (Substrate-style material programs) · Detail level: **Needs refinement after M4** · Estimated effort: ~28 weeks (range 22–36), author plus agents
+Status: **Refined (2026-11-28: P1–P12 approved); Phase 9.0 done; next: Phase 9.0b, step 9.0b1** (ADR-0013) · Depends on: M4 (ray queries and proxy BLAS, HZB, VSM, temporal AA/upscaling, the reference path tracer, the probe volume, the perf harness), M2 phase 2.3 (Substrate-style material programs); M7 7.0b (perf measurement, for the budgets) · Detail level: **Refined after M4 and M8; 9.0b ready to execute, later phases refined as each starts** · Estimated effort: ~31 weeks (range 25–40), author plus agents
 
-> Outline plan with phase breakdowns and test lists. Refine when M4 lands: the ray-tracing capability matrix, the proxy BLAS and the meshlet scene buffers as built, the temporal resolve, M4's DDGI probes (which Photon's radiance cache should reuse), and the gate scenes' budgets on the reference machine.
+## M9 refinement (2026-11-28, against the code after M4 and M8)
+**Approved by the author on 2026-11-28** ("go ahead": P1–P12 as recommended, P5's first option). Where it disagrees with the phase text below, this section wins.
+
+> **Implementing agent, start here.** Read `plans/README.md`, this section, then *Phase 9.0b plan* below. Work one step at a time: one branch `m9/9.0b<n>-…` from `main`, one PR, test-first, with an *As built* entry and the Status line updated in the same PR (`plans/README.md` conventions; base every PR on `main`). Rules carried from M4: Vulkan device code is written first and tested after, on lavapipe and the `vulkan-gpu` runner; everything else is test-first. Perf is measured and recorded, never a failing test (P4).
+
+### What is built
+**Nothing of Photon itself.** No phase from 9.0 on has started: there is no `concordia-sdf`, no `concordia-photon`, no `examples/m9-photon`, no `tests/gates/m9_*.rs`, and no ADR-0200–0202. What M4 (and M8) left to build on, checked in code:
+- **RHI:** `RhiCaps` with `masked()`, per-pass timing; `AccelerationStructure` (`AccelDesc::{Triangles, Instances}`), `build_acceleration_structure`, a 256-slot `g_accels` table (Metal buffer 4, Vulkan set 3), and Slang inline ray queries **on Metal only**. Textures are **2D only** (`TextureDesc` has no depth, layers or dimension). `CopyTexture` copies one 2D rectangle.
+- **Vulkan:** runs on lavapipe (CI) and on an RTX 3090 (M8 8.12, the on-demand `vulkan-gpu` runner), but reports `ray_tracing: false` (`concordia-rhi-vulkan/src/record.rs:299`); GI uses the software BVH there. The 4.1v(c) spike proved Slang's ray-query SPIR-V runs on lavapipe.
+- **Tracing:** `concordia-bvh` (CPU build and refit, a Slang traversal used by the path tracer and GI); `gi::proxy` (meshes simplified with `meshopt_simplify`, the BLAS input on both paths); `GiScene` (proxies, mean material looks without textures, instance refit when only transforms change).
+- **Probe GI (ADR-0104):** `concordia_render::gi`: a camera-centred, toroidally scrolling 32 × 8 × 32 volume, octahedral irradiance and distance atlases (bindless buffers, bilinear by hand), Chebyshev visibility, relocation, adaptive hysteresis, light events, warm-up, the `gi.trace`/`gi.blend`/`gi.finish` passes, `[render] gi = "off" | "probes"`, `[render.probes]`, `render.set_gi`. Quality met (`cornell_spell` 0.081, `iso_arena` 0.042); its **2.0 ms budget is not** (15.6 ms on the canyon; deferred to M7's perf work).
+- **No `gi::Technique` trait and no `ScreenProbes` skeleton:** 4.8d moved them to `later-backlog.md` (D34). `GiTechnique` is a two-value enum matched in the renderer.
+- **Screen inputs:** a depth-only camera prepass (`forward.prepass`) and the two-pass HZB, but only when VSM is on; motion vectors; TAA/TAAU and MetalFX with history and `FrameExposure`. **There is no normal or roughness target**: forward+ shades in one pass.
+- **Shadows:** VSM (directional clipmap, caching, local lights, PCSS soft shadows; no SMRT).
+- **Materials:** the Substrate-style slabs and closures (coat over base, haze, fuzz, subsurface, thin film) in a Slang module shared by the forward pass and the path tracer; emissive in nits (ADR-0102). M5 5.0 (UV sets, triplanar) is planned and will flow into card capture through the same program.
+- **Translucency and fog: none.** There is no translucent pass and no fog or participating media anywhere in the renderer; 9.8 assumed both.
+- **Oracles:** `concordia-pathtrace` (GPU and CPU, cross-checked), `capture.reference`, `just bless-reference`, FLIP goldens with `tolerances.ron`, `concordia perf run` and budget files; references for `cornell_spell` and `iso_arena` in `examples/m4-lighting`.
+- **Scenes:** `m4-lighting` (cornell_spell, iso_arena, the courtyard), `m4-canyon` (22 M triangles), `m8-quarry` (breakables, for the dynamic stress test).
+- **Reusable code to extend, not duplicate:** `concordia-gen/src/mesh/sdf.rs` (analytic SDF shapes meshed by surface nets: the opposite direction to 9.1, but its distance functions are 9.1's test oracles); `concordia-bvh` (ray queries only; 9.1 needs closest-point queries).
+
+**Still open from M4 and the backlog, landing in M9:** Vulkan acceleration structures (D31); the `gi::Technique` seam (D34); the default flips (TAA, VSM, GI on by default); probe GI's finer cascade, relocation after geometry moves, and the CPU/GPU origin-cell rounding bug (found in M8 8.12b), all of which matter once the probes become Photon's radiance cache.
+
+### What is left to build
+All of Photon (9.1–9.10), plus a groundwork phase (9.0b) for what M4 deferred or never had: Vulkan ray queries, the technique seam, 3D textures, a normal/roughness target, and the probe fixes. 9.8 grows, because translucency and fog must be built before Photon can light them.
+
+### Decisions (P1–P12; approved 2026-11-28)
+- **P1: a groundwork phase, 9.0b, before the SDFs.** In order:
+  1. **Vulkan acceleration structures and ray queries** (`VK_KHR_acceleration_structure`, `VK_KHR_ray_query`), so `ray_tracing: true` on the RTX 3090 and lavapipe; GI's `gi_software_bvh_fallback_matches_ray_query_path` passes on Vulkan. Device code written first and tested after (the M4 Vulkan rule), on lavapipe and the `vulkan-gpu` runner.
+  2. **`gi::Technique`**: a trait for a GI technique's passes, stats and settings. Probes become its first implementation, and the renderer stops matching on `GiTechnique`. Photon is the second; probes stay the low tier.
+  3. **3D textures** in the RHI on both backends (a `TextureDimension`, a depth, 3D copies and sampling), for SDF bricks and the global clipmap (hardware trilinear matters for sphere tracing). Array textures only if 9.3's atlas needs them.
+  4. **A thin normal and roughness target from the prepass**: the existing depth prepass gains a second attachment (octahedral normal, roughness) and runs whenever Photon is on, not only with VSM. Its cost is timed as `forward.prepass`.
+  5. **Probe fixes:** the origin cell computed once on the CPU; relocation after geometry moves.
+- **P2: the radiance cache is M4's probe volume** (open question 2): one system, two consumers. Photon's long rays read it, and the finer cascade near the camera (backlog) is built in 9.6, where Photon needs it.
+- **P3: the software path is required on the reference machine** with hardware ray tracing masked off, at looser tolerances set in 9.5 (open question 1). Elsewhere it is a tier, and probes are the floor. Three tracing configurations are tested: Metal hardware (M3 Pro), Vulkan hardware (RTX 3090), and software on both.
+- **P4: perf is measured and reported, not asserted,** as M4's gate did under the author's rule to defer perf work. Budgets are written in 9.9 with M7 7.0b's measurement (CPU, GPU and wall clock, runs with their spread) on both reference machines. The plan's 4.0 ms for the high tier stays the target; with probe GI at 15.6 ms on the canyon today, it is not a gate item.
+- **P5: translucency and fog become their own phases.** 9.8a builds a **sorted translucent forward pass** (the material program with opacity, lit by the clustered lights and VSM) and a **froxel volume** for fog, both in `concordia-render` and useful without Photon. 9.8b feeds them from Photon's radiance cache and adds sky occlusion and far field. (The alternative, a separate milestone for translucency and fog, was not taken.)
+- **P6: skinned and deforming meshes stay out of the scene representation** (open question 3). They receive GI and are not traced. Capsule proxies are a backlog item to revisit after M8's garments land in play.
+- **P7: settings live in the manifest, no `.photon.ron`** (open question 4): `[render] gi = "off" | "probes" | "photon"`, a `[render.photon]` table (as `[render.probes]` set the precedent), the tier in `[render] gi_tier`, and `render.set_gi` extended. Per-volume overrides wait until a scene needs them.
+- **P8: the default flips.** TAA and VSM default on in 9.0b (they don't depend on Photon; the goldens are re-blessed once). GI's default (`photon` where the caps allow, `probes` otherwise) flips in 9.10, if the quality gate passes.
+- **P9: `concordia-sdf` owns distance functions.** The analytic shapes move from `concordia-gen` into it (gen depends on it), so the meshing and the tests use one set. `concordia-bvh` gains a closest-triangle query for the build; sign comes from generalized winding numbers, so open meshes are reported, not guessed.
+- **P10: cards capture through the existing material program**, so M5 5.0's UV sets and triplanar reach them for free. The backlog's "texture means in GI's material looks" stays a probes-tier item.
+- **P11: the gate scenes.** `examples/m9-photon` holds atrium, dark room, door, gallery and fog hall as planned. Gate item 1 also runs on `cornell_spell` and `iso_arena` (the isometric camera is the reference port's), so `FLIP(Photon) ≤ 0.7 × FLIP(probes)` is measured on the camera that matters most. The quarry is the optional dynamic stress test (a wall breaks; GI follows).
+- **P12: ADR numbers.** ADR-0200 (architecture), 0201 (SDF format), 0202 (surface cache) are free and stay; 9.0b's RHI work amends ADR-0088 (Vulkan) and ADR-0040 (bindings), and the technique seam amends ADR-0104.
+
+### Phases, revised
+| Phase | Status | Change |
+|---|---|---|
+| 9.0 Refinement | **done** (2026-11-28) | gate files and scene stubs move to 9.0b6 |
+| **9.0b Groundwork** (new) | planned | P1, P8's TAA and VSM flip |
+| 9.1 Mesh SDFs | planned | P9; bricks in 3D textures |
+| 9.2 Global SDF clipmap | planned | unchanged |
+| 9.3 Cards and capture | planned | P10 |
+| 9.4 Card lighting and radiosity | planned | lights through VSM; no SMRT |
+| 9.5 Tracing pipeline | planned | `HardwareTracer` on Metal and Vulkan (P1.1); `ScreenTracer` reads 9.0b's target |
+| 9.6 Final gather | planned | P2: the probes as the radiance cache, with the finer cascade |
+| 9.7 Reflections | planned | the coat lobe is the existing slab stack |
+| **9.8a Translucency and fog** (new split) | planned | P5 |
+| 9.8b Sky, far field, Photon in the volume | planned | was 9.8 |
+| 9.9 Scalability, tooling, Studio | planned | P4, P7; budgets after M7 7.0b |
+| 9.10 Gate | planned | P8's GI flip; P11 |
+
+### Phase 9.0b plan (2026-11-28; P1, P8; approved with P1–P12)
+Six steps, each its own branch and PR from `main`, in this order. 9.0b2 and 9.0b3 don't depend on 9.0b1 and may run in parallel with it; 9.0b4 needs 9.0b2; 9.0b6 goes last. Every step ends with `cargo fmt`, `cargo clippy -D warnings`, the touched crates' suites, and its *As built* entry.
+
+**9.0b1: Vulkan acceleration structures and ray queries** (`m9/9.0b1-vulkan-ray-queries`; closes M4's D31; amends ADR-0088 and ADR-0040).
+- **Scope:** `concordia-rhi-vulkan` only, plus its probe records. Out: any renderer change (GI already picks ray queries from `caps().ray_tracing`).
+- **Work:**
+  - enable `VK_KHR_acceleration_structure`, `VK_KHR_ray_query` and their prerequisites (`VK_KHR_deferred_host_operations`, buffer device address) when the device has them;
+  - `build_acceleration_structure` (synchronous, as on Metal: sizes, structure and scratch buffers, one build command, waited on), `accel_index` (set 3's 256-slot table, `g_accels`, as `raytracing.slang` already declares), `destroy_acceleration_structure`; instance custom index = `AccelInstance::id`, so shaders see the same ids as on Metal;
+  - `BufferUsage::ACCEL_INPUT` mapped to the build-input and device-address usages;
+  - the probe sets `ray_tracing` where both extensions and their features are present, and `hw_ray_tracing` only on a non-CPU device (lavapipe: `ray_tracing` true, `hw_ray_tracing` false); re-record the lavapipe probe fixture (adding `depth_resolve_modes`, M4's open item) and add an RTX 3090 one.
+- **Tests (written after the device code, per the M4 Vulkan rule; the probe-record test first):**
+  - `vulkan_probe_reports_ray_queries_from_extensions` (pure, on recorded probe fixtures: lavapipe → `ray_tracing`, not `hw_ray_tracing`; 3090 → both; a device without the extension → neither);
+  - the existing conformance cases `ray_queries_hit_a_built_scene` and `acceleration_structure_misuse_is_reported` now run on Vulkan (they report `Unsupported` today);
+  - `gi_software_bvh_fallback_matches_ray_query_path` passes on Vulkan (FLIP ≤ 0.02);
+  - the `m4_gi` goldens and `m4_fallbacks`' no-ray-query case on lavapipe and the `vulkan-gpu` runner, under validation with no errors.
+- **Done when:** both workflows (`vulkan`, `vulkan-gpu`) are green with Vulkan reporting ray queries, and the backlog's D31 line is removed.
+
+**9.0b2: the `gi::Technique` seam** (`m9/9.0b2-gi-technique`; amends ADR-0104; closes M4's D34 minus the `ScreenProbes` skeleton, which Photon replaces).
+- **Work:**
+  - `crates/concordia-render/src/gi/technique.rs`: `pub(crate) trait Technique` with what `GiState` calls today: `holds_mesh`, `add_mesh`, `add_material`, `prepare` (adds its passes to the frame graph and returns the parameter block's binding, or `None`), `ray_queries`, `stats`, and `needs() -> ScreenInputs` (depth, normals, HZB; used by 9.0b4);
+  - `ProbeTechnique` implements it by moving `GiState`'s probe code, not copying it; `GiState` holds `Option<Box<dyn Technique>>` built from `GiTechnique` by one factory function, and no other code matches on `GiTechnique`;
+  - `GiTechnique` keeps exactly `off` and `probes` (`photon` is added in 9.6, when it works).
+- **Tests first:**
+  - `gi_technique_factory_maps_each_setting` (off → none, probes → probes);
+  - `a_technique_plugs_in_without_renderer_changes` (a test technique adds one named pass; the frame graph and `render.stats` show it);
+  - **unchanged:** the `m4_gi` goldens, `gi_render`, `gi_probes`, `gi_reference` and `m4_lighting_quality` pass with their tolerances untouched (the refactor's real test).
+- **Done when:** the probe code lives behind the trait, `rg 'GiTechnique::' crates/concordia-render/src` hits only the factory and settings, and every GI suite is unchanged.
+
+**9.0b3: 3D textures** (`m9/9.0b3-texture-3d`; Metal and Vulkan; `later-backlog.md` "Texture copies beyond one 2D region" is partly closed).
+- **Work:**
+  - `TextureDesc` gains `dimension: TextureDimension { D2, D3 }` and `depth: NonZeroU32` (1 for 2D), through a `TextureDesc::d2(..)` constructor so the 31 existing call sites change mechanically; `RhiCaps` gains `max_texture_3d`;
+  - validation: 3D textures are single-sample, one or more mips, `SAMPLED` and/or `STORAGE` only (no render target, no depth formats), each side ≤ `max_texture_3d`;
+  - uploads, readback and `CopyTexture` carry a z offset and depth (one box region; arrays and several regions stay in the backlog);
+  - bindless 3D sampled and storage textures in both backends' tables, and `Texture3D`/`RWTexture3D` in the Slang bindings.
+- **Tests first** (validation on the test backend; the rest in the conformance suite on Metal, then on Vulkan after its device code):
+  - `texture_3d_descriptors_are_validated` (MSAA, render-target usage, depth formats, zero or oversized depth all refused with a descriptive error);
+  - `texture_3d_round_trips_through_upload_and_readback`;
+  - `texture_3d_samples_trilinearly` (a 2³ texture sampled at its centre returns the mean);
+  - `texture_3d_storage_writes_are_visible_to_a_later_dispatch`;
+  - `texture_3d_box_copy_moves_only_its_region`.
+- **Done when:** the five tests pass on Metal, lavapipe and the 3090, and no 2D test or golden changes.
+
+**9.0b4: normals and roughness from the prepass** (`m9/9.0b4-prepass-normals`).
+- **Work:**
+  - the camera prepass (`forward_pass::add_prepass`) gains an optional `prepass_normals` attachment, `Rgba16Float`: octahedral normal in xy (the shading normal, after normal maps, from the shared material module), roughness in z, w reserved (0);
+  - the prepass runs when VSM is on **or** the GI technique's `needs()` asks for depth or normals, and writes normals only when asked; the HZB is built from it in both cases;
+  - both draw paths write it: the M1 opaque draws and the meshlet buckets (mesh-shader and compute-indirect);
+  - a `ViewMode::prepass_normals` debug view.
+- **Tests first:**
+  - `prepass_normals_match_forward_shading_normals` (decoded target against the `normals` view: angle ≤ 1° on 99% of covered pixels, on `iso_arena` and the courtyard);
+  - `prepass_roughness_matches_the_material` (the `roughness_metallic` view's green channel within 1/255);
+  - `prepass_runs_without_vsm_when_the_technique_asks` and `no_prepass_when_nothing_asks` (frame-graph pass lists);
+  - `prepass_normals_agree_across_draw_paths` (mesh-shader vs masked compute path: identical bytes);
+  - unchanged: every existing golden.
+- **Done when:** the tests pass on Metal and Vulkan; `forward.prepass`'s time with normals is recorded for the courtyard and the canyon (median of three `concordia perf run`s; recorded, not asserted).
+
+**9.0b5: probe fixes for the radiance cache** (`m9/9.0b5-probe-fixes`; from `later-backlog.md`).
+- **Work:**
+  - the lattice's origin cell is computed once on the CPU (`GiProbes`) and passed as integers in the parameter block; the shader stops rounding (`gi_origin_cell` goes);
+  - relocation after geometry moves: when `GiScene::update` sees instances added, removed or moved, the probes whose cells overlap the old or new bounds (grown by one spacing) are re-relocated over the next updates; others are untouched.
+- **Tests first:**
+  - `origin_cell_agrees_between_cpu_and_gpu_on_half_cells` (an origin exactly on a half cell: `probe_at` and the GPU's slot agree);
+  - `probes_relocate_after_a_wall_moves_into_them` (a wall slides onto a lattice row: those probes end outside it);
+  - `relocation_after_a_move_is_local` (probes away from the moved bounds keep their offsets bit for bit);
+  - unchanged: the leak, stability and furnace tests.
+- **Done when:** the three tests pass on Metal and Vulkan, and both backlog lines are removed.
+
+**9.0b6: defaults, the gate scenes and baselines** (`m9/9.0b6-defaults-gate-scaffold`; P8, P11).
+- **Defaults (P8):** `[render] temporal` defaults to `own` and `shadows` to `vsm` (CSM where the caps can't run VSM); `concordia new`'s template and the docs say so. Every test or harness that needs a single-frame, non-temporal image sets `temporal = "off"` explicitly, as the reference harness already does for GI. Goldens that change are re-blessed only after the author approves them on a review page.
+- **Scenes (P11):** `examples/m9-photon` with `atrium`, `dark_room`, `door`, `gallery` and `fog_hall`: original procedural content from `concordia-gen` (fixed seeds, CC0), materials in nits, one isometric and one eye-level camera each; `fog_hall` has its geometry and lights now, its fog and translucent screen in 9.8a. Path-traced references (indirect-only and full, `just bless-reference`) blessed after the author approves them on a review page.
+- **Gate scaffold:** `tests/gates/m9_quality.rs`, `m9_dynamics.rs`, `m9_fallbacks.rs`, `m9_perf.rs`, declared in `tests/integration/main.rs`. This step adds only what passes now: `m9_scenes_load_headless` and `m9_references_are_blessed`. Each later phase adds its gate assertions to these files when it makes them pass, so `main` is never red.
+- **Baselines:** probe GI's mean FLIP on every gate scene and on `cornell_spell` and `iso_arena`, on Metal hardware, Vulkan hardware and software, recorded in *As built*: the denominators for gate item 1's `0.7 ×`.
+- **Tests first:** `default_render_settings_are_taa_and_vsm` (`concordia-app` manifest), `new_project_template_names_the_defaults`, the two gate tests above, `every_m9_scene_has_a_tolerance_entry`.
+- **Done when:** `just gate-tests M9` runs and passes its two tests; the baselines are recorded; **Phase 9.0b is done**, and 9.1 is refined against the code before it starts.
+
+### As built
+(Each step adds its entry here, newest first.)
+
+### Effort, re-estimated
+9.0b adds 3 weeks (Vulkan ray queries 1, the seam and 3D textures 1, the prepass target and probe fixes 1); 9.8 grows from 2 to 4 (a translucent pass and a froxel volume that didn't exist). 9.0 shrinks to this section. **~31 weeks (range 25–40).**
+
+> The phase text below is the original outline. Refine each phase again when it starts, against the code as it then stands.
 
 ## Goal & context
 **Photon** is Concordia's fully dynamic global illumination and reflections system, in the class of Unreal Engine 5's Lumen. Indirect light, bounce light, emissive lighting, sky occlusion and reflections all respond within a few frames to any change: a light moves, a door opens, a wall breaks (M8), the time of day changes. Nothing is baked.
@@ -75,6 +217,7 @@ M4's open question 4 ("stage B: M4.5 or backlog?") is answered by this milestone
 
 ## Phases
 ### Phase 9.0: Refinement against M4 as built
+**Done (2026-11-28):** the refinement section at the top. The gate files and scenes moved to 9.0b6; budgets wait for M7 7.0b (P4). The original text follows.
 - **Objective:** reconcile with M4 and set the gate scenes and budgets.
 - **Deliverables:** an updated plan. Decisions on:
   - the normal/roughness buffer (forward+ has none for screen probes);
@@ -84,12 +227,16 @@ M4's open question 4 ("stage B: M4.5 or backlog?") is answered by this milestone
   - ADR-0200 (Photon architecture).
 - **Tests first:** the gate test files exist and fail (`tests/gates/m9_*.rs`), and the gate scenes load headless.
 
+### Phase 9.0b: Groundwork (added 2026-11-28)
+See *Phase 9.0b plan* in the refinement section: Vulkan ray queries, the `gi::Technique` seam, 3D textures, prepass normals and roughness, probe fixes, the TAA and VSM defaults, and the gate scenes.
+
 ### Phase 9.1: Mesh distance fields (`concordia-sdf`)
 - **Deliverables:**
   - sparse-brick SDFs per mesh: resolution from bounds and a quality setting, a narrow band, mips;
   - a deterministic build stored in the DDC;
   - CPU sphere tracing;
-  - a GPU upload format.
+  - a GPU upload format (bricks in a 3D atlas texture, 9.0b3);
+  - the analytic distance functions moved here from `concordia-gen` (P9), and a closest-triangle query in `concordia-bvh`.
 - **Tests first:**
   - `sdf_of_analytic_shapes_matches_exact_distance` (sphere, box, torus, within half a voxel);
   - `sdf_sign_is_correct_for_closed_and_reports_open_meshes`;
@@ -169,7 +316,11 @@ M4's open question 4 ("stage B: M4.5 or backlog?") is answered by this milestone
   - `clear_coat_reflects_twice` (coat and base lobes both present);
   - `reflections_are_stable_under_camera_motion` (temporal flicker metric).
 
-### Phase 9.8: Translucency, fog, sky and far field
+### Phase 9.8a: Translucency and fog (added by P5)
+- **Deliverables:** a sorted translucent forward pass (the material program with opacity, lit by the clustered lights and VSM, composited before the temporal resolve with its reactive mask); a froxel volume for height and volumetric fog (density, albedo, phase), lit by the sun and the clustered lights with shadows, integrated front to back and applied to opaque and translucent surfaces. Useful without Photon.
+- **Tests first:** `translucent_surfaces_sort_back_to_front`, `translucent_pass_matches_path_traced_glass_panel` (direct light only), `fog_transmittance_matches_beer_lambert`, `fog_inscatter_matches_path_traced_single_scatter`, `fog_is_stable_under_camera_motion`.
+
+### Phase 9.8b: Sky, far field and Photon in the volume (was 9.8)
 - **Deliverables:**
   - a froxel lighting volume, fed from the radiance cache, for translucent surfaces and volumetric fog;
   - sky occlusion and sky lighting;
@@ -205,12 +356,13 @@ M4's open question 4 ("stage B: M4.5 or backlog?") is answered by this milestone
 - **fog hall:** volumetric fog with a translucent screen.
 
 It asserts:
-1. **Quality against the path tracer:** indirect-only mean FLIP ≤ 0.08 and full-frame mean FLIP ≤ 0.10 (atrium, dark room, gallery); `FLIP(Photon) ≤ 0.7 × FLIP(DDGI)` on the atrium.
+1. **Quality against the path tracer:** indirect-only mean FLIP ≤ 0.08 and full-frame mean FLIP ≤ 0.10 (atrium, dark room, gallery); `FLIP(Photon) ≤ 0.7 × FLIP(probes)` on the atrium, `cornell_spell` and `iso_arena` (P11; the probes' baselines recorded in 9.0b6).
 2. **Dynamics:** after the door opens, indirect light in the room reaches 90% of its converged value within 8 frames, and is stable to ±1% when nothing changes.
 3. **No leaking:** irradiance behind 20 cm walls stays under ε on the door scene.
-4. **Both tracing paths:** the hardware and software paths each pass 1–3, the software path with looser tolerances set in 9.0.
-5. **Performance on reference:** the high tier's Photon passes total ≤ 4.0 ms at M4's internal resolution (refined in 9.0); every tier stays within its budget file.
+4. **Both tracing paths:** Metal hardware (M3 Pro), Vulkan hardware (RTX 3090) and the software path (caps masked) each pass 1–3, the software path with looser tolerances set in 9.5 (P3).
+5. **Performance on reference (reported, P4):** the high tier's Photon passes against the 4.0 ms target and every tier against its budget file (written in 9.9 after M7 7.0b), on both reference machines. The gate's report lists every budget not met; it doesn't fail on them.
 6. **Energy:** furnace tests pass for card lighting and the final gather.
+7. **Defaults:** a new project renders with TAA, VSM and Photon (probes where the caps can't run it) (P8).
 
 An optional live gate has the Studio tech artist tune GI on the atrium scene over MCP to meet a stated FLIP target.
 
@@ -225,21 +377,23 @@ An optional live gate has the Studio tech artist tune GI on the atrium scene ove
 | Card coverage fails on complex or thin meshes | A coverage test per asset at import, reported in the GI report; a fallback to SDF-only hit lighting with the albedo from the mesh's average material. |
 
 ## Open questions
-1. Must the software distance-field path meet the gate on every platform, or is it a fallback tier (with DDGI as the floor)? Proposed: required on the reference machine, with hardware ray tracing disabled through `CapsMask`; a fallback elsewhere.
-2. Should the radiance cache *be* M4's DDGI probe volume (one system, two consumers), or a separate clipmap? Proposed: reuse, decided in 9.0.
-3. Skinned meshes in the scene representation: capsules, a per-frame low-res SDF, or nothing until M8 garments?
-4. Should Photon ship a `.photon.ron` per-scene settings document, or live entirely in `concordia.toml` and per-volume components?
+1. *Answered (P3):* required on the reference machine with hardware ray tracing masked; a tier elsewhere. Must the software distance-field path meet the gate on every platform, or is it a fallback tier (with DDGI as the floor)? Proposed: required on the reference machine, with hardware ray tracing disabled through `CapsMask`; a fallback elsewhere.
+2. *Answered (P2): reuse.* Should the radiance cache *be* M4's DDGI probe volume (one system, two consumers), or a separate clipmap? Proposed: reuse, decided in 9.0.
+3. *Answered (P6): nothing; they receive GI only.* Skinned meshes in the scene representation: capsules, a per-frame low-res SDF, or nothing until M8 garments?
+4. *Answered (P7): the manifest only.* Should Photon ship a `.photon.ron` per-scene settings document, or live entirely in `concordia.toml` and per-volume components?
 
 ## ADRs to write
 - **ADR-0013** (design block, written): the Advanced lighting milestone (M9, Photon).
 - **ADR-0200:** Photon architecture: the scene representation (SDFs plus surface cache), the tracer chain, the final gather and the tiers.
 - **ADR-0201:** the mesh distance field format and build (sparse bricks in the DDC).
 - **ADR-0202:** the surface cache: card placement, the atlas, and its update scheduling.
+- **Amendments (9.0b):** ADR-0088 (Vulkan ray queries), ADR-0040 (set 3 on Vulkan, 3D textures in the bindless tables), ADR-0104 (the technique seam; the probes as Photon's radiance cache), ADR-0091 and ADR-0103 (VSM and TAA by default).
 
 ## Effort estimate
 | Phase | Weeks |
 |---|---|
-| 9.0 Refinement | 1 |
+| 9.0 Refinement | done in the 2026-11-28 section |
+| 9.0b Groundwork | 3 |
 | 9.1 Mesh SDFs | 3 |
 | 9.2 Global SDF | 2 |
 | 9.3 Cards and capture | 3 |
@@ -247,10 +401,11 @@ An optional live gate has the Studio tech artist tune GI on the atrium scene ove
 | 9.5 Tracing pipeline | 3 |
 | 9.6 Final gather | 5 |
 | 9.7 Reflections | 3 |
-| 9.8 Translucency, fog, sky | 2 |
+| 9.8a Translucency and fog | 2 |
+| 9.8b Sky, far field, Photon in the volume | 2 |
 | 9.9 Scalability, tooling, Studio | 2 |
 | 9.10 Gate | 1 |
-| **Total** | **~28 weeks** (range 22–36) |
+| **Total** | **~31 weeks** (range 25–40) |
 
 ## References (appendix)
 Public talks and documentation only; no Unreal source.
