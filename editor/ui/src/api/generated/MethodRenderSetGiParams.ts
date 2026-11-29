@@ -3,7 +3,7 @@
 /**
  * `off` or `probes`.
  */
-export type GiTechnique = "off" | "probes";
+export type GiTechnique = "off" | "probes" | "photon";
 
 /**
  * `render.set_gi` params (omitted volume fields keep their current values).

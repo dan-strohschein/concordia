@@ -41,6 +41,8 @@ pub(crate) struct GiFrame<'a> {
     pub camera: &'a Mat4,
     /// The environment's SH9 and intensity, if any.
     pub sky: Option<([[f32; 3]; 9], f32)>,
+    /// The camera prepass, when a technique reads it (M9 9.6a).
+    pub screen: Option<crate::gi::photon::gather::GiScreen>,
 }
 
 /// One frame's GI work.
@@ -49,6 +51,9 @@ pub(crate) struct Prepared {
     pub passes: GiPasses,
     /// The parameter block's bindless index the forward pass samples (`None`: nothing to sample).
     pub params: Option<u32>,
+    /// A screen-space irradiance texture (half resolution) the forward pass reads for diffuse GI
+    /// instead (M9 9.6a).
+    pub screen_gi: Option<u32>,
 }
 
 /// A diffuse GI technique.
@@ -73,6 +78,11 @@ pub(crate) trait Technique: Send {
     fn surface_cache(&mut self) -> Option<&mut crate::gi::photon::surface_cache::SurfaceCache> {
         None
     }
+    /// Its screen-space irradiance texture and size, if it keeps one (M9 9.6a; read back in tests).
+    #[cfg(test)]
+    fn screen_gi(&self) -> Option<(concordia_rhi::Texture, (u32, u32))> {
+        None
+    }
 }
 
 /// The technique `gi` runs (`None` while off); the one place that matches on [`GiTechnique`].
@@ -80,6 +90,9 @@ pub(crate) fn technique_for(gi: &Gi) -> Option<Box<dyn Technique>> {
     match gi.technique {
         GiTechnique::off => None,
         GiTechnique::probes => Some(Box::new(ProbeTechnique::new(gi.settings))),
+        GiTechnique::photon => Some(Box::new(
+            crate::gi::photon::technique::PhotonTechnique::new(Default::default()),
+        )),
     }
 }
 
@@ -133,6 +146,7 @@ mod tests {
             Ok(Some(Prepared {
                 passes: vec![("gi.test", Vec::new())],
                 params: None,
+                screen_gi: None,
             }))
         }
         fn ray_queries(&self) -> bool {

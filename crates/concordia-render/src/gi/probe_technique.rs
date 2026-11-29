@@ -84,6 +84,7 @@ impl Technique for ProbeTechnique {
             world,
             camera,
             sky,
+            ..
         } = *frame;
         if self.probes.is_none() {
             self.probes = Some(GiProbes::new(device, compiler)?);
@@ -131,6 +132,7 @@ impl Technique for ProbeTechnique {
         let passes = probes.prepare(device, &self.scene, &inputs)?;
         Ok(Some(Prepared {
             passes,
+            screen_gi: None,
             params: Some(probes.params_index()),
         }))
     }

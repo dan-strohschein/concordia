@@ -143,7 +143,7 @@ pub(crate) struct RayBatch {
 }
 
 /// A tracer of the chain.
-pub(crate) trait Tracer {
+pub(crate) trait Tracer: Send {
     fn kind(&self) -> TracerKind;
     /// The commands resolving `batch`'s pending rays it can.
     fn record(&self, batch: &RayBatch, scene: &TraceScene) -> Vec<Command>;

@@ -155,6 +155,8 @@ pub(crate) struct SurfaceCache {
     lighting: Option<CardWork>,
     /// What tracers read this frame (set with the lighting).
     trace_scene: Option<super::tracer::TraceScene>,
+    /// This frame's final gather, set by the technique (M9 9.6a).
+    gather: Option<super::gather::GatherWork>,
     tables: super::card_tables::CardTables,
     cards: BTreeMap<AssetRef, Vec<Card>>,
     entries: BTreeMap<(EntityId, usize), CachedCard>,
@@ -216,6 +218,7 @@ impl SurfaceCache {
             latest: 0,
             lighting: None,
             trace_scene: None,
+            gather: None,
             tables: Default::default(),
             cards: BTreeMap::new(),
             entries: BTreeMap::new(),
@@ -465,6 +468,16 @@ impl SurfaceCache {
         self.lighting.take()
     }
 
+    /// Hands the frame the technique's final gather (it runs after the cards are lit).
+    pub(crate) fn set_gather(&mut self, work: super::gather::GatherWork) {
+        self.gather = Some(work);
+    }
+
+    /// This frame's final gather, taken.
+    pub(crate) fn take_gather(&mut self) -> Option<super::gather::GatherWork> {
+        self.gather.take()
+    }
+
     /// Records what tracers read of the scene this frame.
     pub(crate) fn set_trace_scene(&mut self, scene: super::tracer::TraceScene) {
         self.trace_scene = Some(scene);
@@ -511,39 +524,49 @@ impl SurfaceCache {
         target: CacheTarget,
         rect: Rect,
     ) -> Result<Vec<[f32; 4]>, RenderError> {
-        let bpp: u32 = match target.format() {
-            Format::Rgba8Unorm => 4,
-            _ => 8,
-        };
         let side = self.settings.atlas;
-        let bytes = u64::from(side) * u64::from(side) * u64::from(bpp);
-        let readback = device.create_buffer(&BufferDesc {
-            size: NonZeroU64::new(bytes).unwrap_or(NonZeroU64::MIN),
-            usage: BufferUsage::COPY_DST,
-            memory: MemoryLocation::Readback,
-            label: "surface cache readback".into(),
-        })?;
-        let mut list = CommandList::new("surface cache readback");
-        list.push(Command::CopyTextureToBuffer {
-            src: self.texture(target),
-            mip: 0,
-            dst: readback,
-            offset: 0,
-            bytes_per_row: side * bpp,
-        });
-        let read = transfer::submit_and_wait(device, &list)
-            .and_then(|()| device.read_buffer(readback, 0, bytes));
-        device.destroy_buffer(readback);
-        let raw = read?;
+        let all = read_rgba(device, self.texture(target), (side, side), target.format())?;
         let mut out = Vec::with_capacity((rect.width * rect.height) as usize);
         for y in rect.y..rect.y + rect.height {
             for x in rect.x..rect.x + rect.width {
-                let at = ((y * side + x) * bpp) as usize;
-                out.push(texel(&raw[at..at + bpp as usize]));
+                out.push(all[(y * side + x) as usize]);
             }
         }
         Ok(out)
     }
+}
+
+/// Every texel of `texture` (`size`, `Rgba8Unorm` or `Rgba16Float`) as floats, row by row (tests
+/// and tools).
+pub(crate) fn read_rgba(
+    device: &dyn Device,
+    texture: Texture,
+    (w, h): (u32, u32),
+    format: Format,
+) -> Result<Vec<[f32; 4]>, RenderError> {
+    let bpp: u32 = match format {
+        Format::Rgba8Unorm => 4,
+        _ => 8,
+    };
+    let bytes = u64::from(w) * u64::from(h) * u64::from(bpp);
+    let readback = device.create_buffer(&BufferDesc {
+        size: NonZeroU64::new(bytes).unwrap_or(NonZeroU64::MIN),
+        usage: BufferUsage::COPY_DST,
+        memory: MemoryLocation::Readback,
+        label: "texture readback".into(),
+    })?;
+    let mut list = CommandList::new("texture readback");
+    list.push(Command::CopyTextureToBuffer {
+        src: texture,
+        mip: 0,
+        dst: readback,
+        offset: 0,
+        bytes_per_row: w * bpp,
+    });
+    let read = transfer::submit_and_wait(device, &list)
+        .and_then(|()| device.read_buffer(readback, 0, bytes));
+    device.destroy_buffer(readback);
+    Ok(read?.chunks(bpp as usize).map(texel).collect())
 }
 
 /// Each drawn instance's card this frame: its draw, the card, its placement and material.
