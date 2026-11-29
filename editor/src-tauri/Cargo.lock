@@ -793,6 +793,7 @@ dependencies = [
  "concordia-anim",
  "concordia-api",
  "concordia-assets",
+ "concordia-bvh",
  "concordia-command",
  "concordia-core",
  "concordia-physics",

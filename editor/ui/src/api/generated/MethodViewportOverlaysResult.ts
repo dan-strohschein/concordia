@@ -41,6 +41,10 @@ export type ViewMode =
  * `viewport.overlays` result.
  */
 export interface MethodViewportOverlaysResult {
+  /**
+   * Every debug layer the engine's modules draw (names for `debug`).
+   */
+  layers: string[];
   overlays: Overlays;
 }
 /**

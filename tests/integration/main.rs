@@ -5,6 +5,7 @@
 mod canyon;
 mod cloth;
 mod cloth_golden;
+mod cloth_paint;
 mod destruction_golden;
 mod graph_library;
 mod lamplight_content;

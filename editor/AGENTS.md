@@ -15,6 +15,10 @@ The Concordia editor (ADR-0004, ADR-0043): React panels in a Tauri v2 shell arou
   - **Approvals:** tasks in review, with Approve and Reject (a reason is required).
   - **Status:** instances, budget limits, the last sync, `studio.doctor` checks and **Sync now** (`studio.sync`).
   - **Claude Code:** the launcher; desktop shell only.
+- **Fracture and Garment paint** (M8 8.10c, `editor/ui/src/fracture/`, `src/garment/`), under the Inspector:
+  - **Fracture** shows for a selected mesh: a pattern (Uniform cells or Slices), seed and **Fracture** (`fracture.generate` and a `Breakable`, in one transaction: one undo); for a breakable, the **Explode** slider (`destruction.preview`) and toggles for the engine-drawn layers (pieces, bonds, clusters, strain, fields).
+  - **Garment paint** shows for a wearer (`WornGarment`), laid out as the author drew it: garment, map, mode (Paint, Erase, Smooth), value, radius, falloff, mirror (X axis), the map's legend, Undo and Fill all (`cloth.set_map` Uniform). While it shows, the viewport's left button paints (a `PointerTool`): `viewport.pointer_ray` → `cloth.brush` moves the engine-drawn ring, and each hit during a stroke is a `cloth.paint`, all in one transaction (one undo per stroke). The brush math lives in the engine (`concordia-cloth`).
+  - The viewport's View menu lists every debug layer (`viewport.overlays` returns them); panels add their own layers.
 - **Agent Activity** merges `txn.history` with the Studio journal (`studio.activity`) in Studio projects. It filters by actor, role, task and kind, and colors actors by role (`studio.roster`'s `color`).
 - **Claude Code launcher** (`src-tauri/src/claude_launcher.rs`, commands in `launcher_commands.rs`): it finds the user's `claude` and shows its login method (display only).
   - "Open Director" writes `.concordia/launcher/director.command` and runs `open -a <app>` on it.
@@ -42,7 +46,7 @@ The Concordia editor (ADR-0004, ADR-0043): React panels in a Tauri v2 shell arou
 The webview spans the window's content view including the area under the title bar, while the page starts below it. Measure the slot inside the webview, offset by `webview height − window.innerHeight` (`native::content_rect`). Verify placement by capturing the window (`screencapture -l <window>`; `CONCORDIA_EDITOR_PRINT_WINDOW=1` prints the number), not by reading the frame back through the same formula. On Linux the `vulkan` workflow's editor job captures the Xvfb screen (`import -window root`).
 
 ## How to test
-- `just editor-test`: lint (tsc, ESLint, Prettier), Vitest unit tests, then Playwright in Chromium against `concordia headless --ws` on a temporary copy of `examples/m1-physics-stack`. The e2e tests need a GPU, since the streamed viewport uses `capture.screenshot`.
+- `just editor-test`: lint (tsc, ESLint, Prettier), Vitest unit tests, then Playwright in Chromium against `concordia headless --ws` on a temporary copy of `examples/m1-physics-stack`. A spec adds manifest sections with `test.use({ sections })` (the fracture and garment specs add `[fracture]`, `[destruction]`, `[anim]` and `[cloth]`). The e2e tests need a GPU, since the streamed viewport uses `capture.screenshot`.
 - `just editor-shell-test`: cargo-deny with `editor/src-tauri/deny.toml` (the root policy plus five named MPL-2.0 exceptions Tauri needs), the host tests (token rejection, main scene, connection file, attach and stale-file hosting), the launcher tests (fake `claude` and `open` shims; never the real `claude`) and the native smoke test (10 presented frames and a non-blank capture; macOS with a GUI session).
 - `just editor`: runs the native editor on `examples/m1-physics-stack`.
 - `just editor-bench <label>`: performance bench (release; window on top for about a minute per scene size). Reports go to `target/bench/`; `tools/bench/summary.py` prints them. The driver lives in `ui/src/bench/`, and the shell's side is in `src-tauri/src/bench.rs` and the `bench_*` commands.

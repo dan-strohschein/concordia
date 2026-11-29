@@ -1489,6 +1489,11 @@ fn garments_skill_examples_are_real_params_and_components() {
                 );
             }
             "cloth_inspect" => parses::<c::ClothInspectParams>(&tool, &args),
+            "cloth_vertices" => parses::<c::ClothVerticesParams>(&tool, &args),
+            "cloth_paint" => {
+                parses::<c::ClothPaintParams>(&tool, &args);
+                seen.insert(args["map"].as_str().unwrap().to_owned());
+            }
             "cloth_set_map" => {
                 parses::<c::ClothSetMapParams>(&tool, &args);
                 seen.insert(args["map"].as_str().unwrap().to_owned());
@@ -1528,6 +1533,8 @@ fn garments_skill_examples_are_real_params_and_components() {
         "cloth_inspect",
         "cloth_set_map",
         "cloth_proxies",
+        "cloth_vertices",
+        "cloth_paint",
         "max_distance",
         "WornGarment",
         "ClothWind",

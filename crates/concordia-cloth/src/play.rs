@@ -22,7 +22,7 @@ use concordia_terra::{Phase, Schedule, SystemCtx, World, system};
 use crate::{
     Backend, BackendChoice, BodyProxies, Cloth, ClothError, ClothState, ClothStatus, ClothWind,
     ColliderSource, EXTENSION, Garment, PROXIES_EXTENSION, Primitive, Simulation, Surroundings,
-    Wind, WornGarment, derived,
+    Tether, Wind, WornGarment, derived,
 };
 
 /// How far around the cloth world colliders are looked for (m).
@@ -76,12 +76,14 @@ impl Solvers {
 /// One garment, ready to wear: its recipe, simulation mesh, maps and binding.
 #[derive(Debug)]
 pub(crate) struct Prepared {
-    garment: Garment,
-    sim: MeshData,
-    max_distance: Vec<f32>,
+    pub(crate) garment: Garment,
+    pub(crate) sim: MeshData,
+    pub(crate) max_distance: Vec<f32>,
     mass: Vec<f32>,
     binding: Arc<ClothBinding>,
     anchors: u32,
+    /// Each free vertex's tether (for the `cloth_tethers` layer).
+    pub(crate) tethers: Vec<Tether>,
 }
 
 impl Prepared {
@@ -105,9 +107,12 @@ impl Prepared {
 /// Every garment and proxies file worn in play, loaded at play start.
 #[derive(Debug, Default)]
 pub(crate) struct Library {
-    garments: BTreeMap<String, Arc<Prepared>>,
-    proxies: BTreeMap<String, Arc<BodyProxies>>,
+    pub(crate) garments: BTreeMap<String, Arc<Prepared>>,
+    pub(crate) proxies: BTreeMap<String, Arc<BodyProxies>>,
 }
+
+/// The play session's garments, for the debug layers (the module's play state).
+pub(crate) struct PlayGarments(pub(crate) Arc<Library>);
 
 impl Library {
     /// No garment is worn.
@@ -178,6 +183,8 @@ fn prepare(engine: &mut Engine, path: &str) -> Result<Prepared, String> {
     )
     .map_err(|e| e.to_string())?;
     let anchors = max_distance.iter().filter(|&&d| d == 0.0).count() as u32;
+    let tethers =
+        crate::tethers(&sim, &max_distance, garment.tethers).map_err(|e| e.to_string())?;
     Ok(Prepared {
         garment,
         sim,
@@ -185,12 +192,13 @@ fn prepare(engine: &mut Engine, path: &str) -> Result<Prepared, String> {
         mass,
         binding: Arc::new(binding),
         anchors,
+        tethers,
     })
 }
 
 /// `sim` with the streams `skin_vertices` checks (it reads only positions and skin; the normals
 /// and tangents it also moves are filled once, here).
-fn skinnable(mut sim: MeshData) -> MeshData {
+pub(crate) fn skinnable(mut sim: MeshData) -> MeshData {
     let n = sim.positions.len();
     sim.normals = concordia_assets::vertex_normals(&sim.positions, &sim.indices);
     sim.tangents = vec![[1.0, 0.0, 0.0, 1.0]; n];
@@ -210,7 +218,7 @@ fn read_proxies(engine: &Engine, path: &str) -> Result<BodyProxies, String> {
 /// The play setup: `cloth.step` in the Presentation phase.
 pub(crate) fn setup(library: Arc<Library>, backend: Backend) -> Result<PlaySetup, ApiError> {
     let mut stepper = Stepper {
-        library,
+        library: library.clone(),
         backend,
         live: BTreeMap::new(),
         warned: BTreeSet::new(),
@@ -225,7 +233,7 @@ pub(crate) fn setup(library: Arc<Library>, backend: Backend) -> Result<PlaySetup
     );
     Ok(PlaySetup {
         schedule,
-        state: None,
+        state: Some(Box::new(PlayGarments(library))),
     })
 }
 
@@ -239,10 +247,10 @@ struct Live {
 }
 
 /// Where a wearer is this tick: its pose owner, its world matrix and its world-space palette.
-struct Worn {
-    owner: EntityId,
-    world: Mat4,
-    palette: Vec<Mat4>,
+pub(crate) struct Worn {
+    pub(crate) owner: EntityId,
+    pub(crate) world: Mat4,
+    pub(crate) palette: Vec<Mat4>,
 }
 
 /// `cloth.step`'s state: the loaded garments, the backend and each wearer's live cloth.
@@ -371,7 +379,7 @@ fn wind(world: &World) -> Wind {
 
 /// Where `id`'s garment is worn: the entity whose pose skins it (itself, or the nearest ancestor
 /// posed on the same skin), its world matrix and its palette moved into the world.
-fn wearer(world: &World, id: EntityId) -> Result<Worn, String> {
+pub(crate) fn wearer(world: &World, id: EntityId) -> Result<Worn, String> {
     let skin = &world
         .get::<Skinned>(id)
         .ok_or("the wearer has no Skinned mesh")?
@@ -394,7 +402,11 @@ fn wearer(world: &World, id: EntityId) -> Result<Worn, String> {
 /// The entity whose pose skins `id`: itself or its nearest ancestor on the skin `skin` with a
 /// `Pose`; without one (a wearer that isn't animated, at its rest pose) the topmost entity of
 /// that chain on the same skin (the bind mesh).
-fn pose_owner(world: &World, id: EntityId, skin: &concordia_assets::AssetRef) -> EntityId {
+pub(crate) fn pose_owner(
+    world: &World,
+    id: EntityId,
+    skin: &concordia_assets::AssetRef,
+) -> EntityId {
     let mut seen = BTreeSet::new();
     let (mut at, mut top) = (Some(id), id);
     while let Some(e) = at.filter(|e| seen.insert(*e)) {
@@ -411,13 +423,17 @@ fn pose_owner(world: &World, id: EntityId, skin: &concordia_assets::AssetRef) ->
 }
 
 /// The skinning palette of `pose`, each matrix moved by `at` into the world.
-fn world_palette(skeleton: &Skeleton, pose: &Pose, at: Mat4) -> Result<Vec<Mat4>, String> {
+pub(crate) fn world_palette(
+    skeleton: &Skeleton,
+    pose: &Pose,
+    at: Mat4,
+) -> Result<Vec<Mat4>, String> {
     let palette = skeleton.palette(pose).map_err(|e| e.to_string())?;
     Ok(palette.into_iter().map(|m| at * m).collect())
 }
 
 /// The simulation mesh skinned by `palette` (world space).
-fn skin(sim: &MeshData, palette: &[Mat4]) -> Result<Vec<Vec3>, String> {
+pub(crate) fn skin(sim: &MeshData, palette: &[Mat4]) -> Result<Vec<Vec3>, String> {
     skin_vertices(sim, palette)
         .map(|s| s.positions)
         .map_err(|e| e.to_string())
