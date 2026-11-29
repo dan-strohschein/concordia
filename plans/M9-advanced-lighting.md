@@ -1,5 +1,5 @@
 # M9: Advanced lighting (Photon global illumination)
-Status: **In progress (2026-11-28: P1–P12 approved); Phase 9.0 done; 9.0b1–9.0b5 and 9.1a done; 9.0b6 and 9.3a in review; next: 9.1b, 9.2** (ADR-0013) · Depends on: M4 (ray queries and proxy BLAS, HZB, VSM, temporal AA/upscaling, the reference path tracer, the probe volume, the perf harness), M2 phase 2.3 (Substrate-style material programs); M7 7.0b (perf measurement, for the budgets) · Detail level: **Refined after M4 and M8; 9.0b ready to execute, later phases refined as each starts** · Estimated effort: ~31 weeks (range 25–40), author plus agents
+Status: **In progress (2026-11-28: P1–P12 approved); Phase 9.0 done; 9.0b1–9.0b5, 9.1a and 9.3a done; 9.0b6 in review; next: 9.1b, 9.2** (ADR-0013) · Depends on: M4 (ray queries and proxy BLAS, HZB, VSM, temporal AA/upscaling, the reference path tracer, the probe volume, the perf harness), M2 phase 2.3 (Substrate-style material programs); M7 7.0b (perf measurement, for the budgets) · Detail level: **Refined after M4 and M8; 9.0b ready to execute, later phases refined as each starts** · Estimated effort: ~31 weeks (range 25–40), author plus agents
 
 ## M9 refinement (2026-11-28, against the code after M4 and M8)
 **Approved by the author on 2026-11-28** ("go ahead": P1–P12 as recommended, P5's first option). Where it disagrees with the phase text below, this section wins.
@@ -139,6 +139,11 @@ Six steps, each its own branch and PR from `main`, in this order. 9.0b2 and 9.0b
 
 ### As built
 (Each step adds its entry here, newest first.)
+
+**9.3a: cards, the atlas and the capture budget** (2026-11-29; ADR-0200, ADR-0202).
+- `concordia-photon` (new; CPU only; ADR-0200 puts Photon's passes in `concordia-render` and its renderer-free parts here): `cards::place_cards` (dominant-axis groups split into depth layers, the nearest merged down to `max_cards`), `Card::{resolution, lod_for}`, `cards::coverage`; `atlas::Atlas` (a deterministic power-of-two quadtree whose freed squares merge back) and `atlas::schedule` (the per-frame capture budget).
+- **Tests (first):** `cards_cover_every_visible_surface_of_test_meshes` (a box, a sphere, a torus, a room without a ceiling with walls both sides, a plane: ≥ 99% each), `depth_layers_are_what_covers_a_hole` (one card per facing covers under 90% of the torus), `card_count_is_capped_and_placement_is_deterministic`, `card_resolution_follows_its_size_and_lod`, `bad_meshes_and_settings_are_refused`, `atlas_allocation_is_deterministic_and_reuses_freed_space`, `a_full_atlas_refuses_and_bad_sizes_are_errors`, `capture_respects_the_per_frame_budget_and_prioritizes_by_screen_size`.
+- **Done ahead of 9.2** (it needs no GPU), so the order of the plan's phases is kept for everything that does.
 
 **9.1a: the CPU mesh distance field** (2026-11-29; ADR-0201).
 - `concordia-sdf` (new; CPU only): `MeshSdf::build(positions, indices, &SdfSettings { resolution, band, mips })` makes levels of 7-cell (8-sample) bricks over the mesh bounds grown by the coarsest band; bricks beyond the band store nothing (`EMPTY_INSIDE` / `EMPTY_OUTSIDE`). Distances are exact to the nearest triangle, through the new `concordia_bvh::Bvh::closest` (`Tree::nearest`, `Triangle::closest_point`); signs come from fast generalized winding numbers (dipoles for far nodes); open meshes (welded edges not shared by two triangles) are reported by `open()`. A ray hits within half a voxel of the surface, so 10 cm walls stop rays in 25 cm voxels. Parallel per brick, collected in order; `encode`/`decode` (versioned, little-endian) and `build_cached` through the DDC, keyed by the version, settings and mesh bytes.
@@ -294,6 +299,7 @@ See *Phase 9.0b plan* in the refinement section: Vulkan ray queries, the `gi::Te
   - `global_sdf_trace_agrees_with_mesh_sdf_trace_near_the_camera`.
 
 ### Phase 9.3: Surface cache: cards and capture
+**Refined (2026-11-29), in two steps:** **9.3a** (`m9/9.3a-cards`; ADR-0200, ADR-0202): the new `concordia-photon` crate with card placement, coverage, the atlas and the capture budget, CPU only, with `cards_cover_every_visible_surface_of_test_meshes`, `atlas_allocation_is_deterministic_and_reuses_freed_space` and `capture_respects_the_per_frame_budget_and_prioritizes_by_screen_size`. **9.3b**: the capture pass in `concordia-render` (`gi::photon`): the material program rasterized per card into the atlas's albedo, normal, emission and opacity, with `card_capture_matches_material_eval`. Done in this order because 9.3a needs no GPU (the M9 references were being blessed) and 9.3b needs 9.2's scene representation only for hits, not for capture.
 - **Deliverables:**
   - automatic card placement per mesh (oriented boxes from surface clustering, a capped count) and card LODs by screen size;
   - a capture pass that rasterizes the material (via the 2.3 material program) into an atlas of albedo, normal, emissive and opacity;
