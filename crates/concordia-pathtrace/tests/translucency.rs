@@ -171,8 +171,19 @@ fn shadow_rays_pass_through_blended_and_cut_out_surfaces() {
             ),
             ("cut out", vec![(6.0, mask(0.3))], 1.0),
             ("masked solid", vec![(6.0, mask(0.8))], 0.0),
-            ("opaque", vec![(6.0, panel(0.3, AlphaMode::Opaque, false))], 0.0),
-            ("blended under opaque", vec![(6.0, blend(0.3)), (7.0, panel(1.0, AlphaMode::Opaque, false))], 0.0),
+            (
+                "opaque",
+                vec![(6.0, panel(0.3, AlphaMode::Opaque, false))],
+                0.0,
+            ),
+            (
+                "blended under opaque",
+                vec![
+                    (6.0, blend(0.3)),
+                    (7.0, panel(1.0, AlphaMode::Opaque, false)),
+                ],
+                0.0,
+            ),
         ];
         for (what, panels, through) in cases {
             let got = shaded_floor(&backend, &panels);

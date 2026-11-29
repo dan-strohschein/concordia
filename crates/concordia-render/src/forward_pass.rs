@@ -110,7 +110,9 @@ pub(crate) struct PrepassTargets {
 impl PrepassTargets {
     /// The depths virtual shadow maps mark their pages from: opaque, then translucent.
     pub(crate) fn marking_depths(&self) -> Vec<GraphTexture> {
-        std::iter::once(self.depth).chain(self.translucent).collect()
+        std::iter::once(self.depth)
+            .chain(self.translucent)
+            .collect()
     }
 }
 

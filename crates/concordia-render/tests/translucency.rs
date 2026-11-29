@@ -83,7 +83,13 @@ fn three_panels(order: [usize; 3], side: f32) -> Scene {
         m.double_sided = true;
         let m = s.material(&format!("panel{i}"), m);
         let z = 0.6 - 0.6 * i as f32;
-        s.mesh("plane", m, Vec3::new(0.0, 1.0, z), facing_z(), Vec3::splat(1.5));
+        s.mesh(
+            "plane",
+            m,
+            Vec3::new(0.0, 1.0, z),
+            facing_z(),
+            Vec3::splat(1.5),
+        );
     }
     sun(&mut s, Vec3::new(0.0, -1.0, -0.6 * side), 3.0);
     s.camera(
@@ -125,8 +131,14 @@ fn translucent_surfaces_sort_back_to_front() {
             }
             let [red, _, blue] = mean_rgb(&first, centre);
             match side > 0.0 {
-                true => assert!(red > 1.5 * blue, "{technique:?}: red in front: {red} {blue}"),
-                false => assert!(blue > 1.5 * red, "{technique:?}: blue in front: {red} {blue}"),
+                true => assert!(
+                    red > 1.5 * blue,
+                    "{technique:?}: red in front: {red} {blue}"
+                ),
+                false => assert!(
+                    blue > 1.5 * red,
+                    "{technique:?}: blue in front: {red} {blue}"
+                ),
             }
         }
     }
@@ -145,7 +157,13 @@ fn glass_scene(panel: bool) -> Scene {
         facing_z(),
         Vec3::new(8.0, 1.0, 5.0),
     );
-    s.mesh("plane", floor, Vec3::ZERO, Quat::IDENTITY, Vec3::new(8.0, 1.0, 8.0));
+    s.mesh(
+        "plane",
+        floor,
+        Vec3::ZERO,
+        Quat::IDENTITY,
+        Vec3::new(8.0, 1.0, 8.0),
+    );
     if panel {
         let glass = s.material("glass", slab([0.85, 0.92, 1.0], 0.35, 0.25));
         s.mesh(
@@ -250,7 +268,13 @@ fn translucent_surfaces_receive_vsm_shadows() {
         let mut s = Scene::new();
         let glass = s.material("glass", slab([0.9, 0.9, 0.9], 0.5, 0.6));
         let roof = s.material("roof", slab([0.5, 0.5, 0.5], 1.0, 0.8));
-        s.mesh("plane", glass, Vec3::new(0.0, 1.0, 0.0), facing_z(), Vec3::splat(2.0));
+        s.mesh(
+            "plane",
+            glass,
+            Vec3::new(0.0, 1.0, 0.0),
+            facing_z(),
+            Vec3::splat(2.0),
+        );
         // Over the panel's left half, out of the camera's view.
         s.mesh(
             "cube",
@@ -280,7 +304,10 @@ fn translucent_surfaces_receive_vsm_shadows() {
     let vsm = shaded(ShadowTechnique::vsm).unwrap();
     eprintln!("left (shadowed) and right (lit): csm {csm:?}, vsm {vsm:?}");
     assert!(csm.0 < 0.6 * csm.1, "CSM shadows the left half: {csm:?}");
-    assert!(vsm.0 < 0.6 * vsm.1, "VSM shadows the left half too: {vsm:?}");
+    assert!(
+        vsm.0 < 0.6 * vsm.1,
+        "VSM shadows the left half too: {vsm:?}"
+    );
     assert!(
         (vsm.1 - csm.1).abs() <= 0.05 * csm.1 + 1.0,
         "lit halves agree: {vsm:?} vs {csm:?}"
