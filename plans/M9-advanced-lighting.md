@@ -1,5 +1,5 @@
 # M9: Advanced lighting (Photon global illumination)
-Status: **In progress (2026-11-28: P1–P12 approved); Phase 9.0 done; 9.0b1–9.0b5, 9.1a–9.1b, 9.2a–9.2b, 9.3a–9.3b, 9.4a–9.4c, 9.5a–9.5c and 9.6a–9.6b done; 9.0b6, 9.7a–9.7b and 9.9a in review; next: 9.0b6, then 9.6c** (ADR-0013) · Depends on: M4 (ray queries and proxy BLAS, HZB, VSM, temporal AA/upscaling, the reference path tracer, the probe volume, the perf harness), M2 phase 2.3 (Substrate-style material programs); M7 7.0b (perf measurement, for the budgets) · Detail level: **Refined after M4 and M8; 9.0b ready to execute, later phases refined as each starts** · Estimated effort: ~31 weeks (range 25–40), author plus agents
+Status: **In progress (2026-11-28: P1–P12 approved); Phase 9.0 done; 9.0b1–9.0b5, 9.1a–9.1b, 9.2a–9.2b, 9.3a–9.3b, 9.4a–9.4c, 9.5a–9.5c, 9.6a–9.6b and 9.7a done; 9.0b6, 9.7b and 9.9a in review; next: 9.0b6, then 9.6c** (ADR-0013) · Depends on: M4 (ray queries and proxy BLAS, HZB, VSM, temporal AA/upscaling, the reference path tracer, the probe volume, the perf harness), M2 phase 2.3 (Substrate-style material programs); M7 7.0b (perf measurement, for the budgets) · Detail level: **Refined after M4 and M8; 9.0b ready to execute, later phases refined as each starts** · Estimated effort: ~31 weeks (range 25–40), author plus agents
 
 ## M9 refinement (2026-11-28, against the code after M4 and M8)
 **Approved by the author on 2026-11-28** ("go ahead": P1–P12 as recommended, P5's first option). Where it disagrees with the phase text below, this section wins.
@@ -139,6 +139,11 @@ Six steps, each its own branch and PR from `main`, in this order. 9.0b2 and 9.0b
 
 ### As built
 (Each step adds its entry here, newest first.)
+
+**9.7b: the gathers' spatial filter** (2026-11-29).
+- `gather_filter` (`gather.slang`): after each gather's resolve (an in-pass barrier between), an edge-aware 5 × 5 blur into a third "display" texture the forward pass reads; the unfiltered pair stays the history, so filtering never feeds back. Weights: screen distance (for reflections out to their lobe's width, roughness / 0.5, so a mirror isn't blurred), the prepass normals' agreement (cos³²) and view distance (within 2% + 2 cm). The gather pass declares both its writes (`add_compute`).
+- **Tests (first):** `spatial_filter_lowers_noise_and_keeps_edges` (the filter alone on a CPU-made prepass of a floor and a wall meeting at a column, under ±30% noise and a 10× brightness step: each side's mean within 3%, variance under 30% of the raw, and the pixels by the edge keep their own side's level). Removing the edge weights fails it; blurring reflections regardless of roughness fails `mirror_reflection_shows_the_scene_and_the_sky`. The renderer's unit tests, `gi_render` and SPIR-V pass (123).
+- **Differs from the refinement:** per-closure reflections (a coat reflecting twice) aren't built yet; with the stability metric and the path-traced comparisons they wait for 9.0b6's references and the gate scenes.
 
 **9.7a: traced reflections** (2026-11-29).
 - `GatherKind::Specular` (`GatherSettings::specular`: 4 rays a pixel): `gather_rays` samples the GGX lobe (α = roughness², the prepass's roughness) about the mirror direction (`ggx_dir`), `gather_resolve` keeps the mean radiance (not × π); the same tracer, card lookup, sky, reprojection and change reset as the diffuse gather, so nothing is copied. `PhotonTechnique` runs both gathers (`gi.gather`, `gi.reflect`; the cache now takes a list), and `Prepared::screen_reflection` reaches the frame block as `gi.w`.

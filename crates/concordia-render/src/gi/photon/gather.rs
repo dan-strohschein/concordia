@@ -86,13 +86,15 @@ impl GatherSettings {
 #[cfg(test)]
 pub(crate) type GatherImage = (Vec<[f32; 4]>, (u32, u32));
 
-/// One frame's gather: its pass's name, its commands, the target it writes and the history it
-/// reads (the pair's other texture), each with whether this is its first use.
+/// One frame's gather: its pass's name, its commands, the target it writes, the history it reads
+/// (the pair's other texture) and the filtered display it writes (M9 9.7b), each with whether this
+/// is its first use.
 pub(crate) struct GatherWork {
     pub name: &'static str,
     pub commands: Vec<Command>,
     pub target: (Texture, bool),
     pub history: (Texture, bool),
+    pub display: (Texture, bool),
     pub size: (u32, u32),
 }
 
@@ -105,12 +107,15 @@ struct Pair {
     written: [bool; 2],
     latest: usize,
     size: (u32, u32),
+    /// The filtered texture the forward pass reads, and whether it has been written.
+    display: (Texture, u32, bool),
 }
 
 /// The gather's pipelines, buffers and target.
 pub(crate) struct Gather {
     rays_kernel: Pipeline,
     resolve: Pipeline,
+    filter: Pipeline,
     settings: GatherSettings,
     params: Slot,
     rays: Slot,
@@ -136,6 +141,7 @@ impl Gather {
         Ok(Self {
             rays_kernel: compute_pipeline(device, compiler, "gather.slang", "gather_rays")?,
             resolve: compute_pipeline(device, compiler, "gather.slang", "gather_resolve")?,
+            filter: compute_pipeline(device, compiler, "gather.slang", "gather_filter")?,
             settings,
             params: Slot::default(),
             rays: Slot::default(),
@@ -154,6 +160,7 @@ impl Gather {
         }
         if let Some(old) = self.pair.take() {
             old.textures.iter().for_each(|t| device.destroy_texture(*t));
+            device.destroy_texture(old.display.0);
         }
         let side = |v: u32| NonZeroU32::new(v).unwrap_or(NonZeroU32::MIN);
         let make = || {
@@ -170,7 +177,9 @@ impl Gather {
             })
         };
         let textures = [make()?, make()?];
+        let display = make()?;
         let pair = Pair {
+            display: (display, device.texture_index(display)?.0, false),
             textures,
             indices: [
                 device.texture_index(textures[0])?.0,
@@ -246,7 +255,7 @@ impl Gather {
                 GatherKind::Diffuse => 0,
                 GatherKind::Specular => 1,
             },
-            0,
+            pair.display.1,
             0,
         ];
         let push_bytes: Vec<u8> = push.iter().flat_map(|w| w.to_le_bytes()).collect();
@@ -267,12 +276,15 @@ impl Gather {
             scene,
         ));
         commands.push(concordia_rhi::transfer::compute_barrier(&[hits]));
+        let pixels = [(size.0 * size.1).div_ceil(GROUP), 1, 1];
         commands.extend([
             Command::SetPipeline(self.resolve),
+            Command::PushConstants(push_bytes.clone()),
+            Command::Dispatch { groups: pixels },
+            storage_to_read(pair.textures[write]),
+            Command::SetPipeline(self.filter),
             Command::PushConstants(push_bytes),
-            Command::Dispatch {
-                groups: [(size.0 * size.1).div_ceil(GROUP), 1, 1],
-            },
+            Command::Dispatch { groups: pixels },
         ]);
         self.frames = self.frames.saturating_add(1);
         self.last_view = Some((screen.view_proj, screen.eye));
@@ -284,21 +296,135 @@ impl Gather {
             commands,
             target: (pair.textures[write], !pair.written[write]),
             history: (pair.textures[read], !pair.written[read]),
+            display: (pair.display.0, !pair.display.2),
             size,
         };
         pair.written[write] = true;
+        pair.display.2 = true;
         pair.latest = write;
         self.pair = Some(pair);
         Ok(work)
     }
 
-    /// The bindless index of the texture written last (what the forward pass samples).
+    /// The bindless index of the filtered texture (what the forward pass samples).
     pub(crate) fn target_index(&self) -> Option<u32> {
-        self.pair.map(|p| p.indices[p.latest])
+        self.pair.map(|p| p.display.1)
     }
 
-    /// The texture written last and its size.
+    /// The filtered texture and its size.
     pub(crate) fn target(&self) -> Option<(Texture, (u32, u32))> {
-        self.pair.map(|p| (p.textures[p.latest], p.size))
+        self.pair.map(|p| (p.display.0, p.size))
     }
+}
+
+/// Makes a compute pass's storage writes to `texture` visible to its later reads.
+fn storage_to_read(texture: Texture) -> Command {
+    use concordia_rhi::{Access, AccessFlags, Layout, Stages, TextureBarrier};
+    let general = |access| Access {
+        stages: Stages::COMPUTE,
+        access,
+        layout: Layout::General,
+    };
+    Command::Barrier {
+        buffers: Vec::new(),
+        textures: vec![TextureBarrier {
+            texture,
+            before: general(AccessFlags::SHADER_WRITE),
+            after: general(AccessFlags::SHADER_READ),
+            aliasing: None,
+        }],
+    }
+}
+
+/// Runs the filter alone over a prepass (`full`, texels row by row) and a resolved gather (`half`),
+/// returning the display (tests).
+#[cfg(test)]
+pub(crate) fn filter_now(
+    device: &dyn Device,
+    prepass: &[[f32; 4]],
+    full: (u32, u32),
+    gathered: &[[f32; 4]],
+    half: (u32, u32),
+) -> Result<Vec<[f32; 4]>, RenderError> {
+    use concordia_rhi::{BufferDesc, BufferUsage, CommandList, MemoryLocation, transfer};
+    let texture =
+        |(w, h): (u32, u32), texels: Option<&[[f32; 4]]>| -> Result<Texture, RenderError> {
+            let side = |v: u32| NonZeroU32::new(v).unwrap_or(NonZeroU32::MIN);
+            let t = device.create_texture(&TextureDesc {
+                width: side(w),
+                height: side(h),
+                format: GATHER,
+                usage: GATHER_USAGE | TextureUsage::COPY_DST,
+                label: "filter test".into(),
+                ..TextureDesc::default()
+            })?;
+            if let Some(texels) = texels {
+                let bytes: Vec<u8> = texels
+                    .iter()
+                    .flatten()
+                    .flat_map(|v| half::f16::from_f32(*v).to_le_bytes())
+                    .collect();
+                let staging = device.create_buffer(&BufferDesc {
+                    size: std::num::NonZeroU64::new(bytes.len() as u64)
+                        .unwrap_or(std::num::NonZeroU64::MIN),
+                    usage: BufferUsage::COPY_SRC,
+                    memory: MemoryLocation::Upload,
+                    label: "filter test staging".into(),
+                })?;
+                device.write_buffer(staging, 0, &bytes)?;
+                let mut list = CommandList::new("filter test upload");
+                list.push(Command::CopyBufferToTexture {
+                    src: staging,
+                    offset: 0,
+                    bytes_per_row: w * 8,
+                    dst: t,
+                    mip: 0,
+                });
+                transfer::submit_and_wait(device, &list)?;
+                device.destroy_buffer(staging);
+            }
+            Ok(t)
+        };
+    let (normals, input, output) = (
+        texture(full, Some(prepass))?,
+        texture(half, Some(gathered))?,
+        texture(half, None)?,
+    );
+    let index = |t| device.texture_index(t).map(|i| i.0);
+    let mut rows = [[0u32; 4]; 7];
+    rows[5] = [full.0, full.1, half.0, half.1];
+    rows[6] = [index(normals)?, 1, 0, 1.0f32.to_bits()];
+    let bytes: Vec<u8> = rows
+        .iter()
+        .flatten()
+        .flat_map(|w| w.to_le_bytes())
+        .collect();
+    let params = transfer::upload(device, &bytes, "filter test params")?;
+    let compiler = crate::test_gpu::compiler();
+    let filter = compute_pipeline(device, &compiler, "gather.slang", "gather_filter")?;
+    let push = [
+        device.buffer_index(params)?.0,
+        0,
+        0,
+        index(input)?,
+        0,
+        0,
+        index(output)?,
+        0,
+    ];
+    let mut list = CommandList::new("filter test");
+    list.push(Command::SetPipeline(filter));
+    list.push(Command::PushConstants(
+        push.iter().flat_map(|w| w.to_le_bytes()).collect(),
+    ));
+    list.push(Command::Dispatch {
+        groups: [(half.0 * half.1).div_ceil(GROUP), 1, 1],
+    });
+    transfer::submit_and_wait(device, &list)?;
+    let out = crate::gi::photon::surface_cache::read_rgba(device, output, half, GATHER);
+    for t in [normals, input, output] {
+        device.destroy_texture(t);
+    }
+    device.destroy_buffer(params);
+    out
 }

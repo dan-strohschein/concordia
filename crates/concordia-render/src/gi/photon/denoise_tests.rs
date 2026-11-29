@@ -51,7 +51,10 @@ fn gathered() -> Vec<[f32; 4]> {
 fn mean_and_variance(values: impl Iterator<Item = f32>) -> (f32, f32) {
     let v: Vec<f32> = values.collect();
     let mean = v.iter().sum::<f32>() / v.len() as f32;
-    (mean, v.iter().map(|x| (x - mean).powi(2)).sum::<f32>() / v.len() as f32)
+    (
+        mean,
+        v.iter().map(|x| (x - mean).powi(2)).sum::<f32>() / v.len() as f32,
+    )
 }
 
 #[test]
@@ -64,7 +67,11 @@ fn spatial_filter_lowers_noise_and_keeps_edges() {
     let side = |values: &[[f32; 4]], floor: bool, inset: u32| {
         mean_and_variance((0..W * H).filter_map(|i| {
             let x = i % W;
-            let keep = if floor { x + inset < EDGE } else { x >= EDGE + inset };
+            let keep = if floor {
+                x + inset < EDGE
+            } else {
+                x >= EDGE + inset
+            };
             keep.then_some(values[i as usize][1])
         }))
     };
@@ -76,13 +83,22 @@ fn spatial_filter_lowers_noise_and_keeps_edges() {
             "the mean holds ({}): {raw_mean} → {mean}",
             if floor { "floor" } else { "wall" }
         );
-        assert!(var <= 0.3 * raw_var, "noise drops: variance {raw_var} → {var}");
+        assert!(
+            var <= 0.3 * raw_var,
+            "noise drops: variance {raw_var} → {var}"
+        );
     }
     // Right by the edge each side keeps its own level: the wall isn't lifted toward the floor.
     for y in 2..H - 2 {
         let wall = out[(y * W + EDGE) as usize][1];
         let floor = out[(y * W + EDGE - 1) as usize][1];
-        assert!(wall <= 1.4 * WALL, "row {y}: the wall next to the edge reads {wall}");
-        assert!(floor >= 0.75 * FLOOR, "row {y}: the floor next to the edge reads {floor}");
+        assert!(
+            wall <= 1.4 * WALL,
+            "row {y}: the wall next to the edge reads {wall}"
+        );
+        assert!(
+            floor >= 0.75 * FLOOR,
+            "row {y}: the floor next to the edge reads {floor}"
+        );
     }
 }

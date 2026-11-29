@@ -141,11 +141,12 @@ fn add_gather(
     };
     let target = import(gather.name.to_owned(), gather.target);
     let history = import(format!("{} history", gather.name), gather.history);
-    add_commands(
+    let display = import(format!("{} display", gather.name), gather.display);
+    add_compute(
         graph,
         gather.name,
         &[normals, radiance, history],
-        target,
+        &[target, display],
         gather.commands,
     );
 }
@@ -187,14 +188,27 @@ fn add_commands(
     write: GraphTexture,
     commands: Vec<Command>,
 ) {
-    let reads = reads.to_vec();
+    add_compute(graph, name, reads, &[write], commands);
+}
+
+/// A compute pass of `commands` reading `reads` and writing `writes` as storage.
+fn add_compute(
+    graph: &mut RenderGraph,
+    name: &'static str,
+    reads: &[GraphTexture],
+    writes: &[GraphTexture],
+    commands: Vec<Command>,
+) {
+    let (reads, writes) = (reads.to_vec(), writes.to_vec());
     graph.add_pass_recorded(
         name,
         move |p| {
             for t in &reads {
                 p.uses(*t, Use::SampledRead);
             }
-            p.uses(write, Use::StorageWrite);
+            for t in &writes {
+                p.uses(*t, Use::StorageWrite);
+            }
             p.side_effect();
         },
         Some(Box::new(move |ctx: &mut PassContext<'_>| {

@@ -14,6 +14,8 @@ pub(crate) mod card_tables;
 pub(crate) mod clipmap_gpu;
 #[cfg(test)]
 mod clipmap_tests;
+#[cfg(test)]
+mod denoise_tests;
 pub(crate) mod gather;
 #[cfg(test)]
 mod reflection_tests;

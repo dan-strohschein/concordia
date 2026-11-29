@@ -7,7 +7,7 @@ import gi;
 import trace;
 
 // `kind`: 0 diffuse (irradiance), 1 specular (reflected radiance; M9 9.7a).
-struct GatherPush { uint params; uint rays; uint hits; uint target; uint history; uint kind; uint _b; uint _c; };
+struct GatherPush { uint params; uint rays; uint hits; uint target; uint history; uint kind; uint display; uint _c; };
 
 static const float GATHER_SKIP = -3.0;
 
@@ -147,4 +147,45 @@ void gather_resolve(uint3 id : SV_DispatchThreadID, uniform GatherPush push) {
     float3 old;
     bool kept = w < 1.0 && history_at(p, push.history, x, old);
     g_storage.tex[push.target][px] = float4(kept ? lerp(old, e, w) : e, distance(p[4].xyz, x));
+}
+
+// One thread per target pixel (M9 9.7b): an edge-aware 5 × 5 blur of the resolved gather into the
+// display texture the forward pass reads (the unfiltered pair stays the history): each neighbour
+// weighted by distance on screen (for reflections, out to their lobe's width), by how far its
+// prepass normal agrees and by how near its view distance is, so noise drops on a surface without
+// bleeding across its edges.
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void gather_filter(uint3 id : SV_DispatchThreadID, uniform GatherPush push) {
+    float4* p = (float4*)g_buffers.ptr[push.params];
+    uint4 sizes = asuint(p[5]);
+    if (id.x >= sizes.z * sizes.w) return;
+    int2 px = int2(id.x % sizes.z, id.x / sizes.z);
+    uint normals = asuint(p[6]).x;
+    float4 c = g_textures.tex[normals].Load(int3(int2(min(uint2(px) * 2u, sizes.xy - 1u)), 0));
+    if (c.w < 0.5) {
+        g_storage.tex[push.display][px] = float4(0.0);
+        return;
+    }
+    float3 n0 = gi_octa_decode(c.xy);
+    float d0 = c.w - 1.0;
+    // A reflection is blurred no wider than its lobe: a mirror not at all (roughness 0.5 and
+    // up, as wide as irradiance).
+    float reach = push.kind == 1 ? saturate(c.z / 0.5) : 1.0;
+    float spread = 4.5 * reach * reach + 1e-4;
+    float3 sum = float3(0.0);
+    float total = 0.0;
+    for (int dy = -2; dy <= 2; dy++) {
+        for (int dx = -2; dx <= 2; dx++) {
+            int2 q = clamp(px + int2(dx, dy), int2(0), int2(sizes.zw) - 1);
+            float4 nq = g_textures.tex[normals].Load(int3(int2(min(uint2(q) * 2u, sizes.xy - 1u)), 0));
+            if (nq.w < 0.5) { continue; }
+            float agree = pow(saturate(dot(n0, gi_octa_decode(nq.xy))), 32.0);
+            float near = exp(-abs(nq.w - 1.0 - d0) / (0.02 * d0 + 0.02));
+            float w = exp(-float(dx * dx + dy * dy) / spread) * agree * near;
+            sum += w * g_textures.tex[push.target].Load(int3(q, 0)).rgb;
+            total += w;
+        }
+    }
+    g_storage.tex[push.display][px] = float4(total > 0.0 ? sum / total : float3(0.0), d0);
 }
