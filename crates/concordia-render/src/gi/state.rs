@@ -106,13 +106,6 @@ impl GiState {
         self.technique.as_ref().and_then(|t| t.screen_gi())
     }
 
-    /// The technique's surface cache, if it keeps one (M9 9.3b).
-    pub(crate) fn surface_cache(
-        &mut self,
-    ) -> Option<&mut crate::gi::photon::surface_cache::SurfaceCache> {
-        self.technique.as_mut().and_then(|t| t.surface_cache())
-    }
-
     /// What GI did last frame.
     pub(crate) fn stats(&self) -> &GiStats {
         &self.stats
