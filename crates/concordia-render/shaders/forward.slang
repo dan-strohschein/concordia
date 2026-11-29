@@ -1055,42 +1055,6 @@ CaptureOut card_clear_fs() {
     return o;
 }
 
-// The surface cache's capture (M9 9.3b; `src/gi/photon/capture.rs`): what `run` gives the
-// `albedo` view (albedo and opacity; emission in nits, unexposed) and the first closure's shading
-// normal (octahedral), the depth across the card (0 at its face) and coverage, for one card's
-// orthographic frame block.
-struct CaptureOut { float4 albedo : SV_Target0; float4 normal : SV_Target1; float4 emission : SV_Target2; };
-
-[shader("fragment")]
-CaptureOut card_capture_fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push) {
-    Frame* frame = (Frame*)g_buffers.ptr[push.frame];
-    g_mip_bias = frame.temporal.z;
-    uint4* rows = ((uint4*)g_buffers.ptr[push.materials]) + push.material;
-    if ((rows[0].z & FLAG_MASK) != 0 && program_alpha(rows, i.uv) < asfloat(rows[0].w)) { discard; }
-    float3 v = normalize(frame.eye.xyz - i.world);
-    [ForceUnroll]
-    for (uint c = 0; c < SHAPE_CLOSURES; c++) {
-        uint4* r = rows + 1 + rows[0].y + c * CLOSURE_ROWS;
-        g_closures[c] = load_closure(frame, r, i, front, v, LAYERED, closure_features(r, c));
-    }
-    Entry surface = run(frame, rows, EVAL_ALBEDO, v, v, i.uv, 0, false);
-    CaptureOut o;
-    o.albedo = float4(surface.color, surface.alpha);
-    o.normal = float4(gi_octa_encode(g_closures[0].n), 1.0 - i.position.z, 1.0);
-    o.emission = float4(surface.emissive, 1.0);
-    return o;
-}
-
-// Clears a card's rectangle before its capture (drawn with `sky_vs`).
-[shader("fragment")]
-CaptureOut card_clear_fs() {
-    CaptureOut o;
-    o.albedo = float4(0.0);
-    o.normal = float4(0.0);
-    o.emission = float4(0.0);
-    return o;
-}
-
 [shader("fragment")]
 ForwardOut fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push) {
     ForwardOut o;
