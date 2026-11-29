@@ -1,5 +1,17 @@
 ReferenceFile(
-    blessed: None,
+    blessed: Some((
+        backend: "gpu",
+        baseline: (
+            mean: 0.04906535,
+            p99: 0.16888136,
+        ),
+        git: "49825d85",
+        noise: (
+            mean: 0.0068120547,
+            p99: 0.019951645,
+        ),
+    )),
+    firefly_cap: Some(10.0),
     height: 360,
     max_bounces: 8,
     project: "examples/m9-photon",

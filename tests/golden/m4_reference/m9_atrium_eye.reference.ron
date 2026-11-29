@@ -1,11 +1,23 @@
 ReferenceFile(
-    blessed: None,
+    blessed: Some((
+        backend: "gpu",
+        baseline: (
+            mean: 0.14346015,
+            p99: 0.33143133,
+        ),
+        git: "49825d85",
+        noise: (
+            mean: 0.016924603,
+            p99: 0.03934555,
+        ),
+    )),
+    firefly_cap: Some(10.0),
     height: 360,
     max_bounces: 8,
     project: "examples/m9-photon",
     scene: Some("scenes/atrium.scene.ron"),
     seed: 1,
-    spp: 32768,
+    spp: 65536,
     view: None,
     width: 640,
 )

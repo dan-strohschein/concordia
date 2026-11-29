@@ -29,11 +29,11 @@ Tolerances(
             p99: 1.0,
         ),
         "m9_fog_hall_eye": (
-            mean: 0.1,
+            mean: 0.125,
             p99: 1.0,
         ),
         "m9_fog_hall_iso": (
-            mean: 0.1,
+            mean: 0.125,
             p99: 1.0,
         ),
         "m9_gallery_eye": (

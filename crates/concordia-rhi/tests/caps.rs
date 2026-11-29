@@ -233,8 +233,13 @@ fn caps_masks_parse_from_feature_names() {
     let mask = CapsMask::parse("ray_tracing, mesh_shaders").unwrap();
     assert!(mask.ray_tracing && mask.mesh_shaders && !mask.hw_ray_tracing);
     assert!(CapsMask::parse("hw_ray_tracing").unwrap().hw_ray_tracing);
-    let err = CapsMask::parse("ray_tracing,warp_drive").unwrap_err().to_string();
-    assert!(err.contains("warp_drive") && err.contains("ray_tracing"), "{err}");
+    let err = CapsMask::parse("ray_tracing,warp_drive")
+        .unwrap_err()
+        .to_string();
+    assert!(
+        err.contains("warp_drive") && err.contains("ray_tracing"),
+        "{err}"
+    );
 }
 
 /// M9 9.0b3: a device refuses 3D textures past its `max_texture_3d` (0: none at all).

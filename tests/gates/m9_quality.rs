@@ -102,6 +102,9 @@ fn m9_probe_gi_baselines() {
         .unwrap_or_else(|e| panic!("{name}: {e}"));
         let score = flip_score(&reference, &image).unwrap();
         println!("baseline {name}: probes FLIP mean {:.4}", score.mean);
-        assert!(score.mean < 0.5, "{name}: probe GI is far from the reference: {score:?}");
+        assert!(
+            score.mean < 0.5,
+            "{name}: probe GI is far from the reference: {score:?}"
+        );
     }
 }

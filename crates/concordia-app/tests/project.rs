@@ -844,5 +844,8 @@ fn default_render_settings_are_taa_and_vsm() {
     assert_eq!(section.shadows, ShadowTechnique::vsm);
     let (_dir, project) = project_with("[render]\n");
     let render = project.unwrap().manifest.render.unwrap_or_default();
-    assert_eq!((render.temporal, render.shadows), (TemporalBackend::own, ShadowTechnique::vsm));
+    assert_eq!(
+        (render.temporal, render.shadows),
+        (TemporalBackend::own, ShadowTechnique::vsm)
+    );
 }

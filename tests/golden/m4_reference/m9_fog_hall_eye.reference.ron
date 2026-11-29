@@ -1,11 +1,23 @@
 ReferenceFile(
-    blessed: None,
+    blessed: Some((
+        backend: "gpu",
+        baseline: (
+            mean: 0.24490896,
+            p99: 0.4983655,
+        ),
+        git: "49825d85",
+        noise: (
+            mean: 0.021717634,
+            p99: 0.051392935,
+        ),
+    )),
+    firefly_cap: Some(10.0),
     height: 360,
     max_bounces: 8,
     project: "examples/m9-photon",
     scene: Some("scenes/fog_hall.scene.ron"),
     seed: 1,
-    spp: 16384,
+    spp: 65536,
     view: None,
     width: 640,
 )

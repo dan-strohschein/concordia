@@ -214,7 +214,10 @@ impl CapsMask {
                 other => {
                     return Err(crate::RhiError::invalid(
                         "caps mask",
-                        format!("unknown feature {other:?}; one of {}", Self::NAMES.join(", ")),
+                        format!(
+                            "unknown feature {other:?}; one of {}",
+                            Self::NAMES.join(", ")
+                        ),
                     ));
                 }
             };
