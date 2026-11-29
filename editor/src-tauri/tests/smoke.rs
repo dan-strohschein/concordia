@@ -2,7 +2,8 @@
 //! on X11 with Vulkan): the built editor opens on a copy of the example project, the UI reports its
 //! viewport, 10 frames present into the native view, and a capture of the same view is not blank.
 //! On Linux the viewport also detaches before its window goes (M4 4.1v(c)); without a display it
-//! skips unless `CONCORDIA_REQUIRE_VULKAN=1`.
+//! skips unless `CONCORDIA_REQUIRE_VULKAN=1`, and on a Wayland session it skips (the page renders
+//! the viewport there by design, ADR-0088; M8 8.12c).
 #![cfg(any(target_os = "macos", target_os = "linux"))]
 
 use std::process::Command;
@@ -29,6 +30,17 @@ fn editor_shell_smoke_renders_native_viewport() {
             !concordia_testkit_vulkan_required(),
             "CONCORDIA_REQUIRE_VULKAN=1 but there is no X11 display"
         );
+        return;
+    }
+    let var = |name: &str| std::env::var(name).ok();
+    if cfg!(target_os = "linux")
+        && !concordia_editor::native::x11_session(
+            var("GDK_BACKEND").as_deref(),
+            var("WAYLAND_DISPLAY").as_deref(),
+            var("DISPLAY").as_deref(),
+        )
+    {
+        eprintln!("a Wayland session: no native viewport (run under xvfb-run or GDK_BACKEND=x11)");
         return;
     }
     let dir = tempfile::tempdir().unwrap();

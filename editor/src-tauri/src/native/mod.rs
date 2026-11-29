@@ -75,8 +75,10 @@ pub fn child_rect(rect: &SlotRect, parent_height: u32) -> Result<PixelRect, Stri
     })
 }
 
-/// True when GTK will open its windows on X11: `GDK_BACKEND`'s first choice when set (not `*`),
+/// True when the shell runs GTK on X11: `GDK_BACKEND`'s first choice when set (not `*`),
 /// otherwise Wayland when `WAYLAND_DISPLAY` is set and X11 when `DISPLAY` is. Empty is unset.
+/// GTK itself would still try Wayland's default socket without `WAYLAND_DISPLAY`, so `main` pins
+/// GDK to X11 when this is true (M8 8.12c).
 pub fn x11_session(
     gdk_backend: Option<&str>,
     wayland_display: Option<&str>,

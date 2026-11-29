@@ -198,14 +198,14 @@ fn guest_panic_is_contained_like_a_trap() {
 }
 
 fn linked() -> Arc<dyn ScriptModule> {
-    NativeBackend::new(std::env::temp_dir().join("concordia-native-tests"))
+    NativeBackend::new(copy_dir())
         .link::<conformance_guest::Conformance>()
         .load(&ModuleSource::Linked("conformance".into()))
         .unwrap()
 }
 
 fn dylib() -> Arc<dyn ScriptModule> {
-    NativeBackend::new(std::env::temp_dir().join("concordia-native-tests"))
+    NativeBackend::new(copy_dir())
         .load(&ModuleSource::File(fixture("conformance_guest")))
         .unwrap()
 }
@@ -274,4 +274,11 @@ fn module_with_static_mutable_state_is_rejected_by_the_check() {
     "#;
     assert_eq!(check_source("clean.rs", clean).unwrap(), Vec::new());
     assert!(check_source("broken.rs", "fn {").is_err());
+}
+
+/// Where the backend copies libraries before loading them: this build's own scratch folder. A fixed
+/// folder in `/tmp` is owned by whoever ran the tests first, and another user then can't write to
+/// it (M8 8.12d: the real-GPU runner's account, after the author's).
+fn copy_dir() -> std::path::PathBuf {
+    std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("concordia-native-tests")
 }

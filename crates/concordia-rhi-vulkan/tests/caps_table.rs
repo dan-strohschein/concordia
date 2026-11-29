@@ -11,6 +11,45 @@ fn lavapipe() -> ProbeRecord {
         .expect("fixture parses")
 }
 
+/// A real GPU (M8 8.12c): NVIDIA GeForce RTX 3090, driver 580.178.04, recorded 2026-11-28.
+fn rtx3090() -> ProbeRecord {
+    serde_json::from_str(include_str!("fixtures/probes/nvidia-rtx3090.probe.json"))
+        .expect("fixture parses")
+}
+
+#[test]
+fn rtx3090_meets_m1_with_mesh_shaders_and_discrete_memory() {
+    let record = rtx3090();
+    assert_eq!(record.device_type, DeviceType::Discrete);
+    let caps = caps_from_record(&record);
+    assert_eq!(caps.missing(Requirement::M1), Vec::<String>::new());
+    assert!(
+        caps.bindless && caps.mesh_shaders && caps.object_shaders,
+        "{caps:?}"
+    );
+    assert!(caps.depth_resolve_min, "{caps:?}");
+    assert!(!caps.unified_memory, "a discrete card has its own memory");
+    assert_eq!(
+        caps.timestamp_granularity,
+        TimestampGranularity::DrawBoundary
+    );
+    assert_eq!(
+        (caps.max_bindless_textures, caps.max_bindless_buffers),
+        (BINDLESS_CAPACITY, BINDLESS_CAPACITY)
+    );
+    assert!(
+        !caps.ray_tracing && !caps.hw_ray_tracing,
+        "Vulkan acceleration structures are M9's"
+    );
+}
+
+/// On the machine both were recorded on, the engine opens the GPU, not lavapipe.
+#[test]
+fn the_rtx3090_is_chosen_over_lavapipe() {
+    assert_eq!(choose(&[lavapipe(), rtx3090()]), Ok(1));
+    assert_eq!(choose(&[rtx3090(), lavapipe()]), Ok(0));
+}
+
 #[test]
 fn lavapipe_meets_m1_with_draw_boundary_timestamps() {
     let caps = caps_from_record(&lavapipe());
