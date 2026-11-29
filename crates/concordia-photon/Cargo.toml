@@ -11,6 +11,7 @@ publish.workspace = true
 [dependencies]
 concordia-bvh.workspace = true
 concordia-core.workspace = true
+concordia-sdf.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
