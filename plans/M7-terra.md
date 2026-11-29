@@ -112,7 +112,10 @@ The author moved these here so M8's perf targets are set and checked with 7.0b's
 - **Destruction at 120 Hz:** the 2,000-brick wall bench (`concordia-destruction` `benches/BASELINE.md`, first recorded 2026-11-28 at about 31–43 ms a tick, against an 8.3 ms budget).
   - Profile where the time goes (Jolt's step, shape creation during splits, the fragment pass).
   - Bring the realistic case (with the debris budget) under 120 Hz, and set the budget with 7.0b's numbers.
-- **Cloth on the GPU:** M8 recorded about 2.2 ms a character (cape and skirt; `ClothStatus.gpu_ms`) against a 1.5 ms target. Measure with 7.0b and set the budget.
+- **Cloth on the GPU:** M8 recorded about 2.2 ms a character (cape and skirt; `ClothStatus.gpu_ms`) against a 1.5 ms target. Measure with 7.0b and set the budget. This also takes M8's cloth timing follow-ups (moved here by the author, 2026-11-28):
+  - break a garment step's GPU time down (dispatches and barriers per step: substeps × colours × kernels; time per kernel);
+  - try one GPU submission per character instead of one per garment, kept only if it measurably helps with bit-identical results;
+  - then the deeper options: fewer or fused dispatches, fewer colours, and keeping state on the GPU (no per-step readback).
 - **Done when:**
   - the scripted demo passes in CI, and the live demo has passed once on the author's subscription;
   - both destruction and cloth have measured budgets the author approves.
