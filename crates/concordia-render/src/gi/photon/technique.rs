@@ -174,6 +174,9 @@ impl Technique for PhotonTechnique {
             .lighting
             .record(frame.device, &mut parts.cache, &inputs)?;
         parts.cache.set_lighting(light);
+        if parts.cache.take_changed() {
+            parts.gather.reset();
+        }
         if let (Some(screen), Some(scene)) = (frame.screen, parts.cache.trace_scene()) {
             let work =
                 parts

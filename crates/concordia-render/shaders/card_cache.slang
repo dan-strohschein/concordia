@@ -1,6 +1,7 @@
 // The surface cache's tables and hit lookup (M9 9.4b; `src/gi/photon/card_tables.rs` writes
 // them). A card is eleven float4 rows: clip → world (0-3), world → clip (4-7), its square (8,
-// uint), its world normal and depth extent in metres (9), its frames lit and instance (10, uint).
+// uint), its world normal and depth extent in metres (9), its frames lit, instance and frames lit
+// since the scene changed (10, uint).
 // An instance is two rows: its bounds' min with its first card, their max with its card count.
 module card_cache;
 import bindless;

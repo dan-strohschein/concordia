@@ -101,23 +101,28 @@ pub(crate) fn add_capture(
         );
     }
     if let (Some(gather), Some(normals)) = (pass.gather, prepass) {
-        let target = graph.import_texture(
-            "photon gather",
-            gather.target,
-            TextureDesc {
-                width: NonZeroU32::new(gather.size.0).unwrap_or(NonZeroU32::MIN),
-                height: NonZeroU32::new(gather.size.1).unwrap_or(NonZeroU32::MIN),
-                format: super::gather::GATHER,
-                usage: super::gather::GATHER_USAGE,
-                ..TextureDesc::default()
-            },
-            if gather.first {
-                Layout::Undefined
-            } else {
-                Layout::ShaderRead
-            },
-            Some(Layout::ShaderRead),
-        );
+        let gather_desc = TextureDesc {
+            width: NonZeroU32::new(gather.size.0).unwrap_or(NonZeroU32::MIN),
+            height: NonZeroU32::new(gather.size.1).unwrap_or(NonZeroU32::MIN),
+            format: super::gather::GATHER,
+            usage: super::gather::GATHER_USAGE,
+            ..TextureDesc::default()
+        };
+        let mut import_gather = |name: &str, (texture, fresh): (Texture, bool)| {
+            graph.import_texture(
+                name,
+                texture,
+                gather_desc.clone(),
+                if fresh {
+                    Layout::Undefined
+                } else {
+                    Layout::ShaderRead
+                },
+                Some(Layout::ShaderRead),
+            )
+        };
+        let target = import_gather("photon gather", gather.target);
+        let history = import_gather("photon gather history", gather.history);
         // Lit cards first: the gather reads this frame's radiance.
         if let Some(work) = pass.light {
             add_lighting(graph, captured, targets[3], work, &import);
@@ -125,7 +130,7 @@ pub(crate) fn add_capture(
         add_commands(
             graph,
             "gi.gather",
-            &[normals, targets[3]],
+            &[normals, targets[3], history],
             target,
             gather.commands,
         );

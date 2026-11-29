@@ -169,3 +169,147 @@ fn no_light_leaks_through_20cm_walls() {
         "the dark room gathers {dark} through the wall (lit room {lit})"
     );
 }
+
+/// A closed room with a doorway in its +x wall, a door filling it, and a light outside.
+fn door_scene(boxes: &mut Boxes) -> concordia_core::id::EntityId {
+    let walls = boxes.material("wall", RHO, 0.0);
+    let (lo, hi) = (Vec3::new(-2.0, 0.0, -2.0), Vec3::new(2.0, 3.0, 2.0));
+    let (c, size) = ((lo + hi) / 2.0, hi - lo + Vec3::splat(2.0 * WALL));
+    for axis in 0..3 {
+        for positive in [false, true] {
+            let mut at = c;
+            at[axis] = if positive {
+                hi[axis] + WALL / 2.0
+            } else {
+                lo[axis] - WALL / 2.0
+            };
+            let mut s = size;
+            s[axis] = WALL;
+            if axis == 0 && positive {
+                // The +x wall in three pieces round a 1.2 × 2.2 m doorway at z = 0.
+                let x = hi.x + WALL / 2.0;
+                boxes.block(&walls, Vec3::new(x, 1.5, -1.4), Vec3::new(WALL, 3.4, 1.6));
+                boxes.block(&walls, Vec3::new(x, 1.5, 1.4), Vec3::new(WALL, 3.4, 1.6));
+                boxes.block(&walls, Vec3::new(x, 2.75, 0.0), Vec3::new(WALL, 0.9, 1.2));
+                continue;
+            }
+            boxes.block(&walls, at, s);
+        }
+    }
+    // Outside: a floor the light falls on, and the light.
+    boxes.block(&walls, Vec3::new(5.0, -0.1, 0.0), Vec3::new(5.6, 0.2, 6.0));
+    let light = boxes.spawn_at(Vec3::new(4.5, 2.5, 0.0), Quat::IDENTITY);
+    let point = PointLight {
+        intensity_lumens: 30_000.0,
+        range: 20.0,
+        shadows: Some(Default::default()),
+        ..PointLight::default()
+    };
+    boxes.world.insert(light, point).unwrap();
+    boxes.block(&walls, Vec3::new(2.1, 1.1, 0.0), Vec3::new(WALL, 2.2, 1.2))
+}
+
+#[test]
+fn gi_responds_within_8_frames_after_a_door_opens() {
+    let Some(mut r) = photon() else {
+        return;
+    };
+    let mut boxes = Boxes::new();
+    let door = door_scene(&mut boxes);
+    let (eye, target) = (Vec3::new(-1.5, 2.6, 0.0), Vec3::new(0.0, 0.0, 0.0));
+    for _ in 0..40 {
+        boxes.frame(&mut r, eye, target);
+    }
+    let closed = gathered_centre(&mut r, 0.5);
+    // Open the door: slide it out of the doorway.
+    let t = concordia_scene::builtin::Transform {
+        translation: Vec3::new(2.1, 1.1, 3.5),
+        rotation: Quat::IDENTITY,
+        scale: Vec3::new(WALL, 2.2, 1.2),
+    };
+    boxes.world.insert(door, t).unwrap();
+    for _ in 0..8 {
+        boxes.frame(&mut r, eye, target);
+    }
+    let after_8 = gathered_centre(&mut r, 0.5);
+    for _ in 0..60 {
+        boxes.frame(&mut r, eye, target);
+    }
+    let settled = gathered_centre(&mut r, 0.5);
+    assert!(
+        settled > 10.0 * closed.max(0.01),
+        "the open door lets light in: {closed} → {settled}"
+    );
+    assert!(
+        after_8 >= 0.7 * settled,
+        "8 frames after the door opens the room has {after_8} of its {settled}"
+    );
+}
+
+/// A room lit from low by its +x wall, so the floor's irradiance climbs steeply along x.
+fn gradient_room(boxes: &mut Boxes) {
+    let walls = boxes.material("wall", RHO, 0.0);
+    room(
+        boxes,
+        &walls,
+        Vec3::new(-3.0, 0.0, -2.0),
+        Vec3::new(3.0, 3.0, 2.0),
+    );
+    let light = boxes.spawn_at(Vec3::new(2.7, 0.4, 0.0), Quat::IDENTITY);
+    let point = PointLight {
+        intensity_lumens: 8000.0,
+        range: 20.0,
+        ..PointLight::default()
+    };
+    boxes.world.insert(light, point).unwrap();
+}
+
+/// The gathered irradiance in 8 column bands of the view.
+fn bands(r: &mut Renderer) -> Vec<f32> {
+    let (texels, (w, h)) = r.read_screen_gi().expect("Photon gathered this frame");
+    (0..8)
+        .map(|b| {
+            let (x0, x1) = (b * w / 8, (b + 1) * w / 8);
+            let (mut sum, mut n) = (0.0, 0);
+            for y in h / 4..3 * h / 4 {
+                for x in x0..x1 {
+                    sum += texels[(y * w + x) as usize][1];
+                    n += 1;
+                }
+            }
+            sum / n as f32
+        })
+        .collect()
+}
+
+#[test]
+fn gather_history_follows_the_camera() {
+    let (Some(mut moved), Some(mut reference)) = (photon(), photon()) else {
+        return;
+    };
+    let mut boxes = Boxes::new();
+    gradient_room(&mut boxes);
+    // Looking straight down at the floor; the second view is 0.6 m along the gradient.
+    let view = |dx: f32| (Vec3::new(dx, 2.8, 0.01), Vec3::new(dx, 0.0, 0.0));
+    let (a, b) = (view(-0.6), view(0.0));
+    for _ in 0..60 {
+        boxes.frame(&mut moved, a.0, a.1);
+        boxes.frame(&mut reference, b.0, b.1);
+    }
+    // One frame after the move, the history is the same floor's, not the same pixels'.
+    boxes.frame(&mut moved, b.0, b.1);
+    let (got, want) = (bands(&mut moved), bands(&mut reference));
+    let (lo, hi) = want
+        .iter()
+        .fold((f32::INFINITY, 0.0f32), |(a, b), &v| (a.min(v), b.max(v)));
+    assert!(
+        hi > 2.0 * lo,
+        "the floor has a gradient to follow: {want:?}"
+    );
+    for (k, (g, w)) in got.iter().zip(&want).enumerate() {
+        assert!(
+            (g - w).abs() <= 0.08 * w,
+            "band {k}: {g} one frame after the move, {w} settled there"
+        );
+    }
+}

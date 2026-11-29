@@ -1360,6 +1360,7 @@ impl Renderer {
             Some(t) => Some(crate::gi::photon::gather::GiScreen {
                 normals: device.texture_index(t)?.0,
                 size: (width.get(), height.get()),
+                view_proj,
                 inv_view_proj: view_proj.inverse(),
                 eye: eye(&view.world),
             }),
