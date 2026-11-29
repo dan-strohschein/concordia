@@ -913,7 +913,7 @@ dependencies = [
  "concordia-physics",
  "concordia-reflect",
  "concordia-rhi",
- "concordia-rhi-metal",
+ "concordia-rhi-select",
  "concordia-scene",
  "concordia-shaders",
  "concordia-terra",

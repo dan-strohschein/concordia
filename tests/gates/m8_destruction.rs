@@ -18,6 +18,7 @@ use base64::Engine as _;
 use concordia_api::ApiErrorKind;
 use concordia_core::id::EntityId;
 use concordia_core::math::{Mat3, Quat, Vec3};
+use concordia_destruction::cache::turn_between;
 use concordia_destruction::{DestructionSettings, Fragment};
 use concordia_physics::{BodyKind, PhysicsQueries, RigidBody};
 use concordia_scene::builtin::{Transform, Velocity};
@@ -522,16 +523,16 @@ fn m8_caches_a_recorded_collapse_plays_back_within_quantization() {
         for (id, (at, turn)) in want {
             let (g_at, g_turn) = got[id];
             worst = worst.max(g_at.distance(*at));
-            worst_turn = worst_turn.max(g_turn.angle_between(*turn));
+            worst_turn = worst_turn.max(turn_between(g_turn, *turn));
             assert!(
                 g_at.distance(*at) <= CACHE_STEP,
                 "tick {tick} {id}: {} m off",
                 g_at.distance(*at)
             );
             assert!(
-                g_turn.angle_between(*turn) <= CACHE_ANGLE_DEG.to_radians(),
+                turn_between(g_turn, *turn) <= CACHE_ANGLE_DEG.to_radians(),
                 "tick {tick} {id}: {} rad off",
-                g_turn.angle_between(*turn)
+                turn_between(g_turn, *turn)
             );
         }
     }

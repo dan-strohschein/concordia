@@ -132,7 +132,7 @@ fn playback_matches_the_recorded_simulation_within_quantization() {
             let g = &got[id];
             let off = g.at.distance(w.at);
             assert!(off <= 0.001, "tick {tick} {id}: {off} m off");
-            let turn = g.turn.angle_between(w.turn);
+            let turn = concordia_destruction::cache::turn_between(g.turn, w.turn);
             assert!(
                 turn <= 0.1_f32.to_radians(),
                 "tick {tick} {id}: {turn} rad off"
@@ -294,6 +294,11 @@ const REPLAY: &str = "tests/replays/fall.replay.ron";
 
 /// Records the slab's fall into cache "fall" inside a replay recording of the same session.
 fn record_with_replay(rig: &mut Rig, slab: &Value, ticks: u32) -> Value {
+    record_with_replay_then(rig, slab, ticks, 0)
+}
+
+/// [`record_with_replay`], with the replay going on `after` ticks past the cache's end.
+fn record_with_replay_then(rig: &mut Rig, slab: &Value, ticks: u32, after: u32) -> Value {
     rig.ok(
         "replay.record",
         json!({"action": "start", "path": REPLAY, "actor": ACTOR}),
@@ -309,6 +314,9 @@ fn record_with_replay(rig: &mut Rig, slab: &Value, ticks: u32) -> Value {
         "destruction.record",
         json!({"action": "stop", "entity": slab, "actor": ACTOR}),
     );
+    if after > 0 {
+        rig.ok("sim.step", json!({"ticks": after}));
+    }
     rig.ok("replay.record", json!({"action": "stop", "actor": ACTOR}));
     out
 }
@@ -376,4 +384,51 @@ fn an_exported_cache_plays_without_the_ddc() {
         rig.call("destruction.export", bad).is_err(),
         "stays in the project"
     );
+}
+
+#[test]
+fn a_rebuild_records_only_the_caches_own_ticks_of_a_longer_replay() {
+    let mut rig = Rig::new();
+    let slab = rig.scene();
+    let out = record_with_replay_then(&mut rig, &slab, 60, 30);
+    assert_eq!(out["ticks"], 60);
+    std::fs::remove_dir_all(rig.dir.path().join(".concordia/ddc")).unwrap();
+    let rebuilt = rig.ok(
+        "destruction.rebuild",
+        json!({"recipe": RECIPE, "name": "fall", "actor": ACTOR}),
+    );
+    assert_eq!(
+        rebuilt["key"], out["key"],
+        "the same 60 ticks, not the replay's 90: {rebuilt}"
+    );
+}
+
+#[test]
+fn a_cache_follows_parts_of_several_pieces() {
+    // Four slices whose outer bonds hold: the fall breaks only the middle one, so each part has
+    // two pieces, and the recorder must find them by their lowest piece, as splits name them.
+    let mut rig = Rig::new();
+    let strong = 1e9;
+    let edges = json!([{"a": 0, "b": 1, "strength": strong}, {"a": 2, "b": 3, "strength": strong}]);
+    let slab = rig.scene_with(4, edges);
+    let (_, recorded) = record(&mut rig, &slab, 90, 30);
+    let parts = rig.ok("query.run", json!({"with": ["Fragment"], "world": "play"}));
+    let mut pieces: Vec<Value> = parts["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["components"]["Fragment"]["pieces"].clone())
+        .collect();
+    pieces.sort_by_key(|p| p.to_string());
+    assert_eq!(
+        pieces,
+        [json!([0, 1]), json!([2, 3])],
+        "it split in the middle"
+    );
+    replay(&mut rig, &slab, None).unwrap();
+    let played = watch(&mut rig, 90, "Played");
+    for (tick, (want, got)) in recorded.iter().zip(&played).enumerate() {
+        let ids = |t: &Tick| t.keys().cloned().collect::<Vec<_>>();
+        assert_eq!(ids(got), ids(want), "tick {tick}: the same parts");
+    }
 }

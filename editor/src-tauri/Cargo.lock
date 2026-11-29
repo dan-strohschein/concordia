@@ -782,6 +782,7 @@ name = "concordia-bvh"
 version = "0.0.0"
 dependencies = [
  "concordia-core",
+ "concordia-rhi",
  "thiserror 2.0.21",
 ]
 
@@ -931,6 +932,7 @@ dependencies = [
  "concordia-command",
  "concordia-core",
  "concordia-reflect",
+ "concordia-sdf",
  "glam",
  "hound",
  "png",
@@ -1083,6 +1085,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "concordia-photon"
+version = "0.0.0"
+dependencies = [
+ "concordia-bvh",
+ "concordia-core",
+ "concordia-sdf",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "concordia-physics"
 version = "0.0.0"
 dependencies = [
@@ -1150,10 +1162,12 @@ dependencies = [
  "concordia-core",
  "concordia-input",
  "concordia-material",
+ "concordia-photon",
  "concordia-reflect",
  "concordia-render-types",
  "concordia-rhi",
  "concordia-scene",
+ "concordia-sdf",
  "concordia-shaders",
  "concordia-terra",
  "half",
@@ -1355,6 +1369,16 @@ dependencies = [
  "serde",
  "serde_json",
  "tracing",
+]
+
+[[package]]
+name = "concordia-sdf"
+version = "0.0.0"
+dependencies = [
+ "concordia-bvh",
+ "concordia-core",
+ "rayon",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

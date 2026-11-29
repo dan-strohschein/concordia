@@ -47,6 +47,11 @@ impl Rig {
 
     /// A scene with ground and a slab breakable 3 m up; returns the slab's id.
     pub fn scene(&mut self) -> Value {
+        self.scene_with(2, json!([]))
+    }
+
+    /// [`Rig::scene`] with the slab cut into `slices`, and `edges` overriding bond strengths.
+    pub fn scene_with(&mut self, slices: u32, edges: Value) -> Value {
         let out = self.ok(
             "gen.run",
             json!({"provider": "mesh", "request": {"Box": {"size": [2.0, 1.0, 1.0]}},
@@ -67,9 +72,9 @@ impl Rig {
         );
         self.ok(
             "fracture.generate",
-            json!({"mesh": mesh, "pattern": {"Slices": {"normal": [1.0, 0.0, 0.0], "count": 2}},
+            json!({"mesh": mesh, "pattern": {"Slices": {"normal": [1.0, 0.0, 0.0], "count": slices}},
                    "path": RECIPE, "actor": ACTOR,
-                   "structure": {"density": 1000.0, "strength": 0.001, "levels": [], "edges": []}}),
+                   "structure": {"density": 1000.0, "strength": 0.001, "levels": [], "edges": edges}}),
         );
         let at = |y: f32| json!({"translation": [0.0, y, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]});
         self.ok(

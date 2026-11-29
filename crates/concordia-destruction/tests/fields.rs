@@ -303,3 +303,23 @@ fn disable_field_takes_what_it_covers_out_of_physics() {
     let y = world.get::<Transform>(root()).unwrap().translation.y;
     assert!((y - START.y).abs() < 0.01, "it didn't fall: {y}");
 }
+
+#[test]
+fn kill_field_spares_an_intact_breakable_whose_centre_it_covers() {
+    // The kill sphere covers the whole's centre of mass (x = 1): only debris is removed.
+    let r = Run {
+        setup: Some(|w| {
+            field(
+                w,
+                on_bond(1.0),
+                sphere(0.3, Falloff::None, FieldEffect::Kill, 1.0),
+            );
+        }),
+        ..Run::default()
+    };
+    let world = run(&r, 20);
+    assert!(
+        world.get::<Fragment>(root()).is_some(),
+        "an intact breakable is not debris, so the kill field leaves it"
+    );
+}
