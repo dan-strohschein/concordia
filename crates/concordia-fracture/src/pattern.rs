@@ -8,8 +8,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Bounds, FractureError};
 
-/// The most cells a pattern may make.
+/// The most cells a Voronoi pattern may make (each cell is clipped by every other site: O(n²)).
 pub const MAX_CELLS: u32 = 1024;
+
+/// The most cells `Slices` and `Bricks` may make (each cell has at most six planes: linear).
+pub const MAX_LINEAR_CELLS: u32 = 4096;
 
 /// How a mesh is divided.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
@@ -111,10 +114,16 @@ fn invalid<T>(why: &str) -> Result<T, FractureError> {
     Err(FractureError::InvalidPattern(why.into()))
 }
 
+/// Checks a Voronoi pattern's cell count against [`MAX_CELLS`].
 fn count(n: u32) -> Result<(), FractureError> {
+    count_within(n, MAX_CELLS)
+}
+
+/// Checks a cell count is at least one and at most `cap`.
+fn count_within(n: u32, cap: u32) -> Result<(), FractureError> {
     match n {
         0 => invalid("a pattern needs at least one cell"),
-        n if n > MAX_CELLS => invalid(&format!("{n} cells; at most {MAX_CELLS}")),
+        n if n > cap => invalid(&format!("{n} cells; at most {cap}")),
         _ => Ok(()),
     }
 }
@@ -213,7 +222,7 @@ fn slab(n: [f32; 3], lo: Option<f32>, hi: Option<f32>) -> Vec<Plane> {
 }
 
 fn slices(b: &Bounds, normal: [f32; 3], n: u32) -> Result<Vec<Cell>, FractureError> {
-    count(n)?;
+    count_within(n, MAX_LINEAR_CELLS)?;
     let l2 = normal.iter().map(|v| v * v).sum::<f32>();
     if !(l2.is_finite() && l2 > 1e-12) {
         return invalid("`normal` must be finite and not zero");
@@ -252,9 +261,9 @@ fn bricks(b: &Bounds, size: [f32; 3]) -> Result<Vec<Cell>, FractureError> {
     // Rows and layers cover the bounds; offset rows need one brick more along x.
     let n = [0, 1, 2].map(|a| ((extent[a] / size[a]).ceil() as u64).max(1));
     let (nx, ny, nz) = (n[0] + 1, n[1], n[2]);
-    if nx.saturating_mul(ny).saturating_mul(nz) > u64::from(MAX_CELLS) {
+    if nx.saturating_mul(ny).saturating_mul(nz) > u64::from(MAX_LINEAR_CELLS) {
         return invalid(&format!(
-            "bricks this small make more than {MAX_CELLS} cells"
+            "bricks this small make more than {MAX_LINEAR_CELLS} cells"
         ));
     }
     let edge = |a: usize, i: u64, shift: f32| b.min[a] + i as f32 * size[a] - shift;

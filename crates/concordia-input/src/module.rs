@@ -11,7 +11,7 @@ use concordia_terra::{Phase, Schedule, SystemCtx, World, register_component, sys
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::actions::{InputActions, actions_system};
+use crate::actions::{InputActions, InputButton, actions_system};
 use crate::consumed::ConsumedActions;
 use crate::error::InputError;
 use crate::event::InputEvent;
@@ -38,7 +38,8 @@ impl EngineModule for InputModule {
     }
 
     fn register_types(&self, registry: &mut TypeRegistry) -> Result<(), RegistryError> {
-        register_component::<InputActions>(registry)
+        register_component::<InputActions>(registry)?;
+        register_component::<InputButton>(registry)
     }
 
     fn methods(&self) -> Vec<MethodInfo> {

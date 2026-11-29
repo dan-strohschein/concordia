@@ -84,11 +84,47 @@ pub fn regenerate(
 
 /// Restores every generated file among `sources` (project-relative) under `project`, on up to
 /// `threads` threads (each file is made on one thread, so the bytes never depend on the count).
+/// A recipe that needs a wearer's skin fails here; use [`restore_with`].
 pub fn restore(
     project: &Path,
     registry: &ProviderRegistry,
     sources: &[String],
     threads: NonZeroUsize,
+) -> Result<RestoreReport, GenError> {
+    restore_with(project, registry, sources, threads, &crate::skin::NO_SKINS)
+}
+
+/// The skins the recipes among `sources` bind to ([`ContentProvider::skins`]), each once, sorted;
+/// sources without a readable recipe are left to the restore to report.
+///
+/// [`ContentProvider::skins`]: crate::ContentProvider::skins
+pub fn skins_needed(
+    project: &Path,
+    registry: &ProviderRegistry,
+    sources: &[String],
+) -> Vec<String> {
+    let mut skins: Vec<String> = sources
+        .iter()
+        .filter_map(|s| {
+            Sidecar::read(&Sidecar::path_for(&project.join(s)))
+                .ok()?
+                .provenance
+        })
+        .filter_map(|p| Some(registry.get(&p.provider)?.skins(&p.request)))
+        .flatten()
+        .collect();
+    skins.sort();
+    skins.dedup();
+    skins
+}
+
+/// [`restore`], with the wearers' `skins` its recipes need ([`skins_needed`]).
+pub fn restore_with(
+    project: &Path,
+    registry: &ProviderRegistry,
+    sources: &[String],
+    threads: NonZeroUsize,
+    skins: &crate::skin::Skins,
 ) -> Result<RestoreReport, GenError> {
     let next = AtomicUsize::new(0);
     let results = Mutex::new(Vec::new());
@@ -98,7 +134,7 @@ pub fn restore(
                 loop {
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some(source) = sources.get(i) else { break };
-                    let outcome = restore_one(project, registry, source);
+                    let outcome = restore_one(project, registry, source, skins);
                     if let Ok(mut r) = results.lock() {
                         r.push((source.clone(), outcome));
                     }
@@ -127,6 +163,7 @@ fn restore_one(
     project: &Path,
     registry: &ProviderRegistry,
     source: &str,
+    skins: &crate::skin::Skins,
 ) -> Result<Outcome, GenError> {
     let file = project.join(source);
     let sidecar = Sidecar::read(&Sidecar::path_for(&file))
@@ -149,7 +186,7 @@ fn restore_one(
     if !procedural && existing.is_none() {
         return Ok(Outcome::Skipped);
     }
-    let ctx = GenContext { project };
+    let ctx = GenContext { project, skins };
     let bytes = regenerate(registry, &provenance, &ctx)
         .map_err(|e| GenError::Restore(format!("{source}: {e}")))?;
     write_atomically(&file, &bytes).map_err(|e| GenError::Restore(format!("{source}: {e}")))?;

@@ -11,6 +11,7 @@ Turns device events into per-tick action states deterministically, and serves `i
 - `pointer_ray(cursor, viewport, inv_view_proj)`
 - `InputModule` (EngineModule) and the `input.inject` method types
 - `InputActions` (component) and `mirror_action`: the watched actions mirrored for gameplay scripts by the `input.actions` system (`ACTIONS`), 2.10a
+- `InputButton { action, pressed, just_pressed, just_released }` (component, M8 8.11b): one action mirrored as plain fields by the same system and rules, so Event graphs (which read numbers and bools) can read input; an unknown action reads released
 - Replays (2.8, ADR-0072): `ActionStates::changed_since(earlier)` (the actions whose state differs) and `InputSampler::play_back(changes, until)` (recorded states replace sampling for ticks before `until`)
 
 ## Invariants

@@ -11,7 +11,7 @@ Breakable objects, authored once and broken at runtime on Jolt. Fracture is an a
   - `Slices { normal, count }`;
   - `Bricks { size }`, a running bond.
 
-  At most 1,024 cells. The same mesh, pattern and seed always give the same pieces.
+  At most 1,024 cells for the Voronoi patterns (`Uniform`, `Clustered`, `Radial`), whose cells are clipped against every other site, and 4,096 for `Slices` and `Bricks`, which are linear. The same mesh, pattern and seed always give the same pieces.
 - **The recipe is the source of truth.** The pieces live in `.concordia/ddc`, keyed by the recipe, the source mesh's bytes and the cutter's version, and are rebuilt when missing. `fracture.inspect { path }` reports them, and whether they came from the cache.
 - **Cut faces** get `interior_material` (default: the source's), with UVs at `metres_per_tile`.
 - **`structure`** sets what holds the pieces together:

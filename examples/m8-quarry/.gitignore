@@ -1,0 +1,5 @@
+# Generated meshes: restored from their sidecars' recipes (gen.restore), checked by hash.
+assets/**/*.glb
+# The fixture mannequin, copied in from tests/fixtures/character by `just quarry-build` and the
+# tests (`concordia_tests::quarry::stage_character`).
+assets/models/

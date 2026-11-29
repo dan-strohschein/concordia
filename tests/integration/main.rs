@@ -60,6 +60,7 @@ mod m4_lighting_quality;
 mod m4_meshlet_geometry;
 #[path = "../gates/m_minus1_scaffold.rs"]
 mod m_minus1_scaffold;
+mod quarry;
 mod reference_blessing;
 mod replay_m1_physics;
 mod repo_hygiene;

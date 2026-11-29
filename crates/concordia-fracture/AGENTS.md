@@ -6,7 +6,7 @@ Fracture authoring: a closed mesh cut into pieces by a seeded pattern of convex 
 ## Public entry points
 - `fracture(&Mesh, &Pattern, seed) -> Result<Fracture, FractureError>`
 - `Pattern`: `Uniform`, `Clustered`, `Radial` (Voronoi), `Slices`, `Bricks`; `Pattern::cells(&Bounds, seed) -> Vec<Cell>`
-- `Fracture { pieces }`, `Piece { cell, positions, triangles, materials, volume }`, `Slot { Surface, Interior }`, `Bounds`, `MAX_CELLS`
+- `Fracture { pieces }`, `Piece { cell, positions, triangles, materials, volume }`, `Slot { Surface, Interior }`, `Bounds`, `MAX_CELLS` (1,024: Voronoi patterns, whose cells are clipped by every other site, O(n²)), `MAX_LINEAR_CELLS` (4,096: `Slices` and `Bricks`, at most six planes a cell; M8 8.11b)
 - `Piece::centre_of_mass()`, `Piece::collider()` (a `ColliderShape::ConvexHull` of its vertices, relative to the centre of mass), `Piece::interior_uvs(metres_per_tile)` (per triangle corner)
 - `piece_mesh(&Fracture, Slot, metres_per_tile) -> Option<MeshData>` (M8 8.5b): one slot's triangles of every piece as one mesh, three vertices per triangle (flat normals, tangents along the interior UVs' u axis), each on joint = its piece with weight 1; interior UVs from `interior_uvs`, surface zeros; `None` without any. `piece_mesh_ref(key, Slot)`: its reference, `asset:<UUIDv5 of the pieces' DDC key>#mesh/surface` or `#mesh/interior`.
 - `weld(&Mesh)`: vertices at bit-identical positions merged (imported meshes split them along seams)

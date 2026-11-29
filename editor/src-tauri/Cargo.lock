@@ -925,10 +925,13 @@ name = "concordia-gen"
 version = "0.0.0"
 dependencies = [
  "blake3",
+ "concordia-anim",
  "concordia-api",
  "concordia-assets",
  "concordia-command",
+ "concordia-core",
  "concordia-reflect",
+ "glam",
  "hound",
  "png",
  "serde",

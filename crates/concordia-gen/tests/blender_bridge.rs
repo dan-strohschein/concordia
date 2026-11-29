@@ -51,7 +51,7 @@ fn run(
     BlenderProvider::new(BlenderConfig::default()).generate(
         &json!({"script": format!("assets/blender/scripts/{script}"), "timeout_s": timeout_s}),
         0,
-        &GenContext { project: dir },
+        &GenContext::new(dir),
     )
 }
 
@@ -177,11 +177,7 @@ fn blender_scripts_outside_the_project_are_refused_before_launch() {
     let provider = BlenderProvider::new(BlenderConfig::default());
     let refuse = |script: &str| {
         provider
-            .generate(
-                &json!({"script": script}),
-                0,
-                &GenContext { project: &game },
-            )
+            .generate(&json!({"script": script}), 0, &GenContext::new(&game))
             .unwrap_err()
             .to_string()
     };

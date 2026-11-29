@@ -364,3 +364,85 @@ proptest! {
         prop_assert!(f.pieces.len() <= cells as usize);
     }
 }
+
+/// A 10 × 6.25 × 0.25 m wall.
+fn wall() -> Mesh {
+    extrude(&[[0.0, 0.0], [10.0, 0.0], [10.0, 6.25], [0.0, 6.25]], 0.25)
+}
+
+/// Bricks and slices are linear in their cells, so they may make up to `MAX_LINEAR_CELLS`
+/// (4,096): a running bond of 2,025 bricks (50 courses of 40 and 41) is accepted and cut, keeping
+/// the volume, and so are 2,000 slices; more than 4,096 is refused.
+#[test]
+fn bricks_and_slices_cut_up_to_4096_cells() {
+    use concordia_fracture::MAX_LINEAR_CELLS;
+    assert_eq!(MAX_LINEAR_CELLS, 4096);
+    let bricks = Pattern::Bricks {
+        size: [0.25, 0.125, 0.25],
+    };
+    let started = std::time::Instant::now();
+    let cut = fracture(&wall(), &bricks, 0).unwrap();
+    println!("2,025 bricks cut in {:?}", started.elapsed());
+    assert_eq!(cut.pieces.len(), 25 * 40 + 25 * 41);
+    assert!(
+        (total(&cut) - 10.0 * 6.25 * 0.25).abs() < 1e-3,
+        "{}",
+        total(&cut)
+    );
+    let slices = Pattern::Slices {
+        normal: [1.0, 0.0, 0.0],
+        count: 2000,
+    };
+    assert_eq!(fracture(&wall(), &slices, 0).unwrap().pieces.len(), 2000);
+    let bounds = concordia_fracture::Bounds::of(&wall()).unwrap();
+    for too_many in [
+        Pattern::Slices {
+            normal: [1.0, 0.0, 0.0],
+            count: 4097,
+        },
+        Pattern::Bricks {
+            size: [0.1, 0.1, 0.25],
+        },
+    ] {
+        assert!(
+            matches!(
+                too_many.cells(&bounds, 0),
+                Err(FractureError::InvalidPattern(_))
+            ),
+            "{too_many:?}"
+        );
+    }
+}
+
+/// Voronoi patterns clip every cell by every other site (O(n²)), so they keep `MAX_CELLS`
+/// (1,024): 1,024 sites are accepted, 1,025 refused.
+#[test]
+fn voronoi_patterns_keep_1024_cells() {
+    use concordia_fracture::MAX_CELLS;
+    assert_eq!(MAX_CELLS, 1024);
+    let bounds = concordia_fracture::Bounds::of(&wall()).unwrap();
+    let voronoi = |n: u32| {
+        [
+            Pattern::Uniform { cells: n },
+            Pattern::Clustered {
+                clusters: n,
+                per_cluster: 1,
+                spread: 0.1,
+            },
+            Pattern::Radial {
+                impact: [5.0, 3.0, 0.1],
+                cells: n,
+                falloff: 1.0,
+            },
+        ]
+    };
+    for p in voronoi(1024) {
+        assert_eq!(p.cells(&bounds, 3).unwrap().len(), 1024, "{p:?}");
+    }
+    for p in voronoi(1025) {
+        assert!(
+            matches!(p.cells(&bounds, 3), Err(FractureError::InvalidPattern(_))),
+            "{p:?}"
+        );
+    }
+}

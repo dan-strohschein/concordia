@@ -1,0 +1,34 @@
+Breakable(
+    interior_material: Some("asset:01a224fe-682a-70c5-8dcf-1edd8e658d02"),
+    metres_per_tile: 0.5,
+    pattern: Bricks(
+        size: (0.25, 0.125, 0.25),
+    ),
+    seed: 811,
+    source: "asset:01a224fe-683d-735e-83e7-2e65c54636fb#mesh/mesh/0",
+    structure: (
+        density: 2000.0,
+        edges: [],
+        levels: [
+            (
+                damage_threshold: 400.0,
+                grouping: KMeans(
+                    clusters: 256,
+                ),
+            ),
+            (
+                damage_threshold: 1600.0,
+                grouping: KMeans(
+                    clusters: 32,
+                ),
+            ),
+            (
+                damage_threshold: 6400.0,
+                grouping: KMeans(
+                    clusters: 4,
+                ),
+            ),
+        ],
+        strength: 20000.0,
+    ),
+)

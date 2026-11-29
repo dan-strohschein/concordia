@@ -31,7 +31,7 @@ fn canyon_is_deterministic_for_its_seeds() {
     );
     let registry = ProviderRegistry::procedural();
     let project = canyon::project();
-    let ctx = GenContext { project: &project };
+    let ctx = GenContext::new(&project);
     std::thread::scope(|s| {
         for chunk in recipes.chunks(5) {
             let (registry, ctx) = (&registry, &ctx);

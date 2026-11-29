@@ -1,0 +1,41 @@
+# Concordia project manifest.
+[project]
+name = "m8-quarry"
+
+[scene]
+main = "scenes/quarry.scene.ron"
+
+[sim]
+rate_hz = 60
+seed = 8
+
+# Fire the launcher with F or the left mouse button.
+[input]
+map = "input/quarry.input.ron"
+
+[physics]
+gravity = [0.0, -9.81, 0.0]
+
+[assets]
+
+# Every mesh is generated (gen.run) and restored from its sidecar's recipe (gen.restore); the
+# .glb files are not in git.
+[gen]
+
+[anim]
+
+# The gate wall: 2,025 bricks in three cluster levels, its bottom course anchored.
+[fracture]
+
+[destruction]
+
+# The mannequin's cape and skirt.
+[cloth]
+
+[render]
+
+# The launcher: an Event graph on the projectile.
+[scripts]
+[[scripts.module]]
+kind = "graph"
+path = "graphs/launcher.graph.ron"
