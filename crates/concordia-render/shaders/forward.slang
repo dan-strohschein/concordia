@@ -682,6 +682,9 @@ static float3 g_gi_irradiance = float3(0.0);
 static float3 g_gi_reflection[3] = { float3(0.0), float3(0.0), float3(0.0) };
 static const uint NO_HAZE = 0xffffffff;
 static uint g_haze_closure = NO_HAZE;
+// Whether this pixel reads the screen's gathered light (`gi.z`, `gi.w`): made from the prepass's
+// opaque surfaces, so blended ones don't (M9 9.8a1; 9.8b lights them from a volume).
+static bool g_screen_gi = true;
 
 // The half-resolution texture `index` + 1 at pixel `px`, exposed.
 float3 screen_light(Frame* frame, uint index, float2 px) {
@@ -702,13 +705,13 @@ void load_reflections(Frame* frame, float2 px, bool first_hazy, bool second_hazy
 
 // Closure `k`'s environment light: the environment's, or its traced lobe's.
 float3 lobe_light(Frame* frame, uint k, float3 r, float roughness) {
-    return frame.gi.w != 0 ? g_gi_reflection[min(k, 1u)] : prefiltered(frame, r, roughness) * frame.ibl.x;
+    return frame.gi.w != 0 && g_screen_gi ? g_gi_reflection[min(k, 1u)] : prefiltered(frame, r, roughness) * frame.ibl.x;
 }
 
 // Closure `k` (its index in the program) lit by the environment, or by GI and its traced lobes.
 float3 ambient(Frame* frame, Closure c, float3 v, uint k) {
-    bool gi = frame.gi.x != 0 || frame.gi.z != 0;
-    bool traced = frame.gi.w != 0;
+    bool gi = frame.gi.x != 0 || (frame.gi.z != 0 && g_screen_gi);
+    bool traced = frame.gi.w != 0 && g_screen_gi;
     float3 gi_diffuse = gi ? c.diffuse * g_gi_irradiance : float3(0.0);
     if (frame.ibl.w < 0.5 && !traced) { return gi_diffuse; }
     float3 n = c.n;
@@ -992,10 +995,11 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     if (frame.gi.x != 0) {
         g_gi_irradiance = gi_irradiance(gi_volume(frame.gi.x - 1), i.world, geometric, v) * asfloat(frame.debug.y);
     }
-    if (frame.gi.z != 0) {
+    g_screen_gi = !blend;
+    if (frame.gi.z != 0 && g_screen_gi) {
         g_gi_irradiance = g_textures.tex[in_table(frame.gi.z - 1)].Load(int3(int2(i.position.xy) / 2, 0)).rgb * asfloat(frame.debug.y);
     }
-    if (frame.gi.w != 0) {
+    if (frame.gi.w != 0 && g_screen_gi) {
         bool second_hazy = !single && SHAPE_CLOSURES > 1 && has(g_closures[min(1u, SHAPE_CLOSURES - 1u)], FEATURE_HAZE);
         load_reflections(frame, i.position.xy, has(c0, FEATURE_HAZE), second_hazy);
     }

@@ -1445,6 +1445,7 @@ impl Renderer {
         let mut draws: Vec<Draw> = Vec::with_capacity(order.len());
         let mut casters: Vec<ShadowDraw> = Vec::new();
         let mut prepass_draws: Vec<ShadowDraw> = Vec::new();
+        let mut translucent_depth_draws: Vec<ShadowDraw> = Vec::new();
         // Each M1 caster instance's world sphere, in caster order (virtual shadow maps).
         let mut caster_spheres = Vec::new();
         // Every casting meshlet-path instance, drawn whole into the local maps (4.7c, C8).
@@ -1574,29 +1575,14 @@ impl Renderer {
             if !visible {
                 continue;
             }
-            if vsm_on && !blend {
-                match prepass_draws.last_mut() {
-                    Some(c)
-                        if c.push.indices == mesh.indices
-                            && c.push.positions == mesh.positions
-                            && c.push.instance + c.instances == instance =>
-                    {
-                        c.instances += 1;
-                    }
-                    _ => prepass_draws.push(ShadowDraw {
-                        push: ShadowPush {
-                            frame: frame_i,
-                            instances: inst_i,
-                            instance,
-                            indices: mesh.indices,
-                            positions: mesh.positions,
-                            cascade: crate::meshlet_pass::CAMERA_DEPTH_VIEW,
-                            joints: mesh.joints,
-                            weights: mesh.weights,
-                        },
-                        vertices: mesh.count,
-                        instances: 1,
-                    }),
+            if vsm_on {
+                // Opaque draws into the prepass; blended ones into their own depth, so VSM marks
+                // pages where translucent surfaces stand too (M9 9.8a1).
+                let mut depth = caster_draw(instance, &mesh);
+                depth.push.cascade = crate::meshlet_pass::CAMERA_DEPTH_VIEW;
+                match blend {
+                    false => append_caster(&mut prepass_draws, depth),
+                    true => append_caster(&mut translucent_depth_draws, depth),
                 }
             }
             let pipeline = self.pipelines.for_view(
@@ -1855,6 +1841,7 @@ impl Renderer {
             crate::forward_pass::Prepass {
                 pipeline: self.pipelines.shadow(),
                 draws: prepass_draws,
+                translucent: translucent_depth_draws,
                 early,
                 late,
                 normals,
@@ -2836,7 +2823,7 @@ impl Renderer {
                     split.take(),
                     meshlets.as_ref(),
                 );
-                let depth = prepass_targets.depth;
+                let depths = prepass_targets.marking_depths();
                 prepass_normals = prepass_targets.normals;
                 prepass_lobes = prepass_targets.lobes;
                 // The `prepass_normals` view reads the target in the forward pass.
@@ -2846,7 +2833,7 @@ impl Renderer {
                     crate::vsm::add_page_passes(
                         &mut graph,
                         job,
-                        (depth, size),
+                        (depths, size),
                         self.device.clone(),
                     );
                 }

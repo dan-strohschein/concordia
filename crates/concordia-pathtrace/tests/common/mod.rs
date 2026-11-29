@@ -12,10 +12,9 @@ use concordia_shaders::{SlangToolchain, SlangcCompiler};
 
 pub fn backends() -> Vec<(&'static str, Backend)> {
     let mut all = vec![("cpu", Backend::Cpu)];
-    match concordia_rhi_metal::new_headless() {
+    match device() {
         Ok(device) => {
-            let tracer =
-                GpuTracer::new(Arc::from(device), &compiler()).expect("the GPU tracer builds");
+            let tracer = GpuTracer::new(device, &compiler()).expect("the GPU tracer builds");
             all.push(("gpu", Backend::Gpu(Arc::new(tracer))));
         }
         Err(e) => assert!(
@@ -24,6 +23,15 @@ pub fn backends() -> Vec<(&'static str, Backend)> {
         ),
     }
     all
+}
+
+/// A headless device on `CONCORDIA_BACKEND`'s backend, else the platform's.
+pub fn device() -> Result<Arc<dyn concordia_rhi::Device>, String> {
+    let backend =
+        concordia_rhi_select::choose_from_env(Default::default()).map_err(|e| e.to_string())?;
+    concordia_rhi_select::new_headless(backend)
+        .map(Arc::from)
+        .map_err(|e| e.to_string())
 }
 
 pub fn compiler() -> SlangcCompiler {

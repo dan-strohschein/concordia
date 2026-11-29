@@ -34,3 +34,5 @@ mod test_support;
 pub(crate) mod tracer;
 #[cfg(test)]
 mod tracer_tests;
+#[cfg(test)]
+mod translucent_tests;

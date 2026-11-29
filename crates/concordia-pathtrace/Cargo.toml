@@ -35,6 +35,7 @@ png = "0.18.1"
 serde_json.workspace = true
 tempfile.workspace = true
 concordia-rhi-metal.workspace = true
+concordia-rhi-select.workspace = true
 concordia-testkit.workspace = true
 half = "2.7.1"
 proptest.workspace = true

@@ -65,6 +65,8 @@ pub(crate) struct Prepass {
     /// The depth pipeline and the M1 opaque draws as depth draws (depth only).
     pub(crate) pipeline: Pipeline,
     pub(crate) draws: Vec<ShadowDraw>,
+    /// The visible blended M1 draws as depth draws, into their own target (M9 9.8a1).
+    pub(crate) translucent: Vec<ShadowDraw>,
     /// Pass 1's and pass 2's buckets on the depth pipelines (depth only).
     pub(crate) early: Vec<BucketDraw>,
     pub(crate) late: Vec<BucketDraw>,
@@ -97,11 +99,21 @@ enum PrepassPart {
 type NormalsTargets = (GraphTexture, Option<GraphTexture>);
 
 /// The prepass's graph textures: single-sample depth (sampled), the normals target and the lobes
-/// target, if drawn.
+/// target, if drawn, and the translucent surfaces' nearest depth, if any are visible (M9 9.8a1).
 pub(crate) struct PrepassTargets {
     pub(crate) depth: GraphTexture,
     pub(crate) normals: Option<GraphTexture>,
     pub(crate) lobes: Option<GraphTexture>,
+    pub(crate) translucent: Option<GraphTexture>,
+}
+
+impl PrepassTargets {
+    /// The depths virtual shadow maps mark their pages from: opaque, then translucent.
+    pub(crate) fn marking_depths(&self) -> Vec<GraphTexture> {
+        std::iter::once(self.depth)
+            .chain(self.translucent)
+            .collect()
+    }
 }
 
 /// Adds the prepass (and, with `split`, the HZB from its depth, pass 2's culling and pass 2's
@@ -118,6 +130,7 @@ pub(crate) fn add_prepass(
     let Prepass {
         pipeline,
         draws,
+        translucent,
         early,
         late,
         normals,
@@ -154,10 +167,12 @@ pub(crate) fn add_prepass(
         ),
     };
     add_depth_part(graph, "forward.prepass", depth, true, first);
+    let translucent = add_translucent_depth(graph, size, pipeline, translucent);
     let targets = PrepassTargets {
         depth,
         normals: normals.map(|n| n.0),
         lobes: normals.and_then(|n| n.1),
+        translucent,
     };
     let Some(split) = split else {
         return (targets, None);
@@ -169,6 +184,30 @@ pub(crate) fn add_prepass(
     }
     add_depth_part(graph, "forward.prepass_late", depth, false, second);
     (targets, view)
+}
+
+/// `forward.prepass_translucent`: the visible blended draws' nearest depth into a target of their
+/// own (the forward pass keeps testing against the opaque depth), or None when there are none.
+fn add_translucent_depth(
+    graph: &mut RenderGraph,
+    size: (NonZeroU32, NonZeroU32),
+    pipeline: Pipeline,
+    draws: Vec<ShadowDraw>,
+) -> Option<GraphTexture> {
+    if draws.is_empty() {
+        return None;
+    }
+    let usage = TextureUsage::RENDER_TARGET | TextureUsage::SAMPLED | TextureUsage::BINDLESS;
+    let depth = graph.create_texture(desc(
+        size,
+        DEPTH,
+        SampleCount::X1,
+        usage,
+        "prepass_translucent_depth",
+    ));
+    let part = PrepassPart::Depth(pipeline, draws, Vec::new());
+    add_depth_part(graph, "forward.prepass_translucent", depth, true, part);
+    Some(depth)
 }
 
 /// The normals target's usages: drawn, sampled by bindless index, read back by tests.

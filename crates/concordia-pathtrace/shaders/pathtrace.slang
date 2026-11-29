@@ -26,11 +26,15 @@ static const uint RUN_UNLIT = 1;
 
 struct Push { uint header; uint first; uint count; uint out; };
 
-// Everything the kernel reads, resolved from the header once per thread.
+// Everything the kernel reads, resolved from the header once per thread. Buffers are held by
+// bindless index (a struct passed by value must not hold pointers on Vulkan, ADR-0088) and read
+// through properties.
 struct Ctx {
-    Bvh bvh; float4* tris; float4* normals; uint4* meshes; float4* shading;
-    uint4* mtab; uint4* mrows; float4* lights; float4* emitters; float* ecdf; float4* tables;
-    float4* env; float* erows; float* ecols; float4* uvs; uint4* ttab; float4* texels;
+    Bvh bvh;
+    uint tris_index; uint normals_index; uint meshes_index; uint shading_index; uint mtab_index;
+    uint mrows_index; uint lights_index; uint emitters_index; uint ecdf_index; uint tables_index;
+    uint env_index; uint erows_index; uint ecols_index; uint uvs_index; uint ttab_index;
+    uint texels_index;
     uint has_env; uint sky_visible; uint light_count;
     uint emitter_count; uint env_w; uint env_h; uint width; uint height; uint seed; uint max_bounces;
     uint proj_kind; float proj_param; float exposure; float emitter_area; float3 clear;
@@ -39,6 +43,22 @@ struct Ctx {
     uint tlas;
     // The brightest one sample of light over two or more surfaces may be (0: no cap; M9 9.0c).
     float firefly_cap;
+    property float4* tris { get { return (float4*)g_buffers.ptr[tris_index]; } }
+    property float4* normals { get { return (float4*)g_buffers.ptr[normals_index]; } }
+    property uint4* meshes { get { return (uint4*)g_buffers.ptr[meshes_index]; } }
+    property float4* shading { get { return (float4*)g_buffers.ptr[shading_index]; } }
+    property uint4* mtab { get { return (uint4*)g_buffers.ptr[mtab_index]; } }
+    property uint4* mrows { get { return (uint4*)g_buffers.ptr[mrows_index]; } }
+    property float4* lights { get { return (float4*)g_buffers.ptr[lights_index]; } }
+    property float4* emitters { get { return (float4*)g_buffers.ptr[emitters_index]; } }
+    property float* ecdf { get { return (float*)g_buffers.ptr[ecdf_index]; } }
+    property float4* tables { get { return (float4*)g_buffers.ptr[tables_index]; } }
+    property float4* env { get { return (float4*)g_buffers.ptr[env_index]; } }
+    property float* erows { get { return (float*)g_buffers.ptr[erows_index]; } }
+    property float* ecols { get { return (float*)g_buffers.ptr[ecols_index]; } }
+    property float4* uvs { get { return (float4*)g_buffers.ptr[uvs_index]; } }
+    property uint4* ttab { get { return (uint4*)g_buffers.ptr[ttab_index]; } }
+    property float4* texels { get { return (float4*)g_buffers.ptr[texels_index]; } }
 };
 
 // `term`, scaled down to the cap's luminance when it reached the camera over `surfaces` >= 2.
@@ -51,21 +71,21 @@ float3 capped(Ctx c, float3 term, uint surfaces) {
 Ctx context(uint header) {
     uint4* h = (uint4*)g_buffers.ptr[header];
     Ctx c;
-    c.tris = (float4*)g_buffers.ptr[h[0].z];
-    c.normals = (float4*)g_buffers.ptr[h[0].w];
-    c.meshes = (uint4*)g_buffers.ptr[h[1].x];
+    c.tris_index = h[0].z;
+    c.normals_index = h[0].w;
+    c.meshes_index = h[1].x;
     c.bvh = bvh_from_rows(uint4(h[0].x, h[0].y, h[0].z, h[1].x), uint4(h[1].y, h[4].x, h[4].y, 0));
-    c.shading = (float4*)g_buffers.ptr[h[13].x];
+    c.shading_index = h[13].x;
     c.tlas = h[13].y;
-    c.mtab = (uint4*)g_buffers.ptr[h[1].z];
-    c.mrows = (uint4*)g_buffers.ptr[h[1].w];
-    c.lights = (float4*)g_buffers.ptr[h[2].x];
-    c.emitters = (float4*)g_buffers.ptr[h[2].y];
-    c.ecdf = (float*)g_buffers.ptr[h[2].z];
-    c.tables = (float4*)g_buffers.ptr[h[2].w];
-    c.env = (float4*)g_buffers.ptr[h[3].x];
-    c.erows = (float*)g_buffers.ptr[h[3].y];
-    c.ecols = (float*)g_buffers.ptr[h[3].z];
+    c.mtab_index = h[1].z;
+    c.mrows_index = h[1].w;
+    c.lights_index = h[2].x;
+    c.emitters_index = h[2].y;
+    c.ecdf_index = h[2].z;
+    c.tables_index = h[2].w;
+    c.env_index = h[3].x;
+    c.erows_index = h[3].y;
+    c.ecols_index = h[3].z;
     c.has_env = h[3].w & 1;
     c.sky_visible = (h[3].w >> 1) & 1;
     c.light_count = h[4].z;
@@ -85,9 +105,9 @@ Ctx context(uint header) {
     c.exposure = asfloat(h[10].z);
     c.emitter_area = asfloat(h[10].w);
     c.clear = asfloat(h[11].xyz);
-    c.uvs = (float4*)g_buffers.ptr[h[12].x];
-    c.ttab = (uint4*)g_buffers.ptr[h[12].y];
-    c.texels = (float4*)g_buffers.ptr[h[12].z];
+    c.uvs_index = h[12].x;
+    c.ttab_index = h[12].y;
+    c.texels_index = h[12].z;
     c.texture_count = h[12].w;
     return c;
 }
@@ -108,21 +128,23 @@ float next(inout Rng r) {
 }
 
 // ---- Albedo tables, bilinear at texel centres like `dfg::bilinear` (x: N·V, y: roughness).
-float4 table(Ctx c, float nov, float roughness) {
+float4 table(uint rows_index, float nov, float roughness) {
+    float4* rows = (float4*)g_buffers.ptr[rows_index];
     float x = clamp(saturate(nov) * TABLE - 0.5, 0.0, TABLE - 1.0);
     float y = clamp(saturate(roughness) * TABLE - 0.5, 0.0, TABLE - 1.0);
     uint x0 = uint(floor(x)), y0 = uint(floor(y));
     uint x1 = min(x0 + 1, 31u), y1 = min(y0 + 1, 31u);
     float fx = x - float(x0), fy = y - float(y0);
-    float4 r0 = lerp(c.tables[y0 * 32 + x0], c.tables[y0 * 32 + x1], fx);
-    float4 r1 = lerp(c.tables[y1 * 32 + x0], c.tables[y1 * 32 + x1], fx);
+    float4 r0 = lerp(rows[y0 * 32 + x0], rows[y0 * 32 + x1], fx);
+    float4 r1 = lerp(rows[y1 * 32 + x0], rows[y1 * 32 + x1], fx);
     return lerp(r0, r1, fy);
 }
 
+// The tables by bindless index (a pointer field passed to a generic spills on Vulkan).
 struct Tables : IAlbedoTables {
-    float4* rows;
-    float2 direct_albedo(float nov, float roughness) { Ctx c; c.tables = rows; return table(c, nov, roughness).xy; }
-    float sheen_albedo(float nov, float roughness) { Ctx c; c.tables = rows; return table(c, nov, roughness).z; }
+    uint rows;
+    float2 direct_albedo(float nov, float roughness) { return table(rows, nov, roughness).xy; }
+    float sheen_albedo(float nov, float roughness) { return table(rows, nov, roughness).z; }
 };
 
 // ---- Rays and the two-level hierarchy (`bvh.rs`, `accel.rs`).
@@ -177,7 +199,7 @@ Entry run_program(Ctx c, uint mat, float2 uv, uint mode, float3 n, float3 v, flo
     uint ops = rows[0].y;
     bool blend = (rows[0].z & FLAG_BLEND) != 0;
     Tables tables;
-    tables.rows = c.tables;
+    tables.rows = c.tables_index;
     Entry stack[MAX_STACK];
     uint top = 0;
     for (uint i = 0; i < ops; i++) {
@@ -424,15 +446,38 @@ Hit intersect(Ctx c, Ray r, bool any) {
 #endif
 }
 
-// Whether something lies between the surface and the point `dist` along `l` (or anywhere when
-// `dist` is infinite); aimed at that point from the offset origin (`cpu.rs` `blocked`).
-bool blocked(Ctx c, Surface s, float3 l, float dist) {
+// What a shadow ray carries past a surface it meets (`cpu.rs` `shadow_through`): none past an
+// opaque one or a cut-out at or above its cutoff, all past one below it, 1 - alpha past a blended one.
+float shadow_through(Ctx c, Hit h) {
+    uint mat = asuint(c.shading[h.inst * 4 + 3].y);
+    uint mode = c.mtab[mat * 6].z;
+    if (mode == 0) return 0.0;
+    uint mesh = asuint(c.shading[h.inst * 4 + 3].x);
+    float alpha = shown(c, mat, surface_uv(c, mesh, h.prim, h.u, h.w)).alpha;
+    if (mode == 1) return alpha < asfloat(c.mtab[mat * 6 + 1].x) ? 1.0 : 0.0;
+    return saturate(1.0 - alpha);
+}
+
+// The fraction of light reaching the surface from the point `dist` along `l` (or from anywhere
+// when `dist` is infinite): 1 when nothing lies between, else the product of what each surface
+// between lets through; aimed at that point from the offset origin (`cpu.rs` `transmittance`).
+float transmittance(Ctx c, Surface s, float3 l, float dist) {
     Ray r;
     r.o = s.p + s.ng * offset_of(s.p);
     r.tmin = 0.0;
     if (isinf(dist)) { r.d = l; r.tmax = INF; }
     else { r.d = s.p + l * dist - r.o; r.tmax = 1.0 - 1e-4; }
-    return intersect(c, r, true).found;
+    if (!intersect(c, r, true).found) return 1.0;
+    float len = length(r.d);
+    float through = 1.0;
+    for (uint i = 0; i < MAX_PASSES; i++) {
+        Hit h = intersect(c, r, false);
+        if (!h.found) return through;
+        through *= shadow_through(c, h);
+        if (through <= 0.0) return 0.0;
+        r.tmin = h.t + offset_of(r.o + r.d * h.t) / len;
+    }
+    return 0.0;
 }
 
 // Two unit vectors perpendicular to `n` and to each other (`orthonormal`).
@@ -485,17 +530,21 @@ float3 direct(Ctx c, Surface s, float3 v, inout Rng rng) {
                 sl = normalize(t * (cos(phi) * sin_t) + b * (sin(phi) * sin_t) + l * cos_t);
                 if (!isinf(dist)) { sdist = dist * cos_t - sqrt(max(radius * radius - dist * dist * sin_t * sin_t, 0.0)); }
             }
-            if (dot(sl, s.ng) > 0.0 && !blocked(c, s, sl, sdist)) {
-                sum += eval_program(c, s.mat, s.uv, s.n, v, l) * irradiance;
+            float through = 0.0;
+            if (dot(sl, s.ng) > 0.0) through = transmittance(c, s, sl, sdist);
+            if (through > 0.0) {
+                sum += eval_program(c, s.mat, s.uv, s.n, v, l) * irradiance * through;
             }
         }
     }
     if (c.has_env != 0) {
         float3 dir, radiance; float pdf;
         env_sample(c, next(rng), next(rng), dir, radiance, pdf);
-        if (pdf > 0.0 && dot(dir, s.ng) > 0.0 && !blocked(c, s, dir, INF)) {
+        float through = 0.0;
+        if (pdf > 0.0 && dot(dir, s.ng) > 0.0) through = transmittance(c, s, dir, INF);
+        if (through > 0.0) {
             float3 f = eval_program(c, s.mat, s.uv, s.n, v, dir);
-            sum += f * radiance / pdf * power(pdf, bsdf_pdf(c, s.mat, s.uv, s.n, v, dir));
+            sum += f * radiance / pdf * power(pdf, bsdf_pdf(c, s.mat, s.uv, s.n, v, dir)) * through;
         }
     }
     float u0 = next(rng), u1 = next(rng), u2 = next(rng);
@@ -511,7 +560,9 @@ float3 direct(Ctx c, Surface s, float3 v, inout Rng rng) {
             float3 normal = cross(b.xyz - a.xyz, d.xyz - a.xyz);
             normal = dot(normal, normal) > 0.0 ? normalize(normal) : float3(0.0);
             float cos_l = abs(dot(normal, l));
-            if (cos_l > 0.0 && dot(l, s.ng) > 0.0 && !blocked(c, s, l, dist)) {
+            float through = 0.0;
+            if (cos_l > 0.0 && dot(l, s.ng) > 0.0) through = transmittance(c, s, l, dist);
+            if (through > 0.0) {
                 uint inst = asuint(a.w);
                 uint mat = asuint(c.shading[inst * 4 + 3].y);
                 uint mesh = asuint(c.shading[inst * 4 + 3].x);
@@ -519,7 +570,7 @@ float3 direct(Ctx c, Surface s, float3 v, inout Rng rng) {
                 float3 le = shown(c, mat, at).emissive;
                 float pdf = d2 / (cos_l * c.emitter_area);
                 float3 f = eval_program(c, s.mat, s.uv, s.n, v, l);
-                sum += f * le / pdf * power(pdf, bsdf_pdf(c, s.mat, s.uv, s.n, v, l));
+                sum += f * le / pdf * power(pdf, bsdf_pdf(c, s.mat, s.uv, s.n, v, l)) * through;
             }
         }
     }
@@ -546,14 +597,22 @@ float3 trace(Ctx c, Ray ray, inout Rng rng) {
         Surface s = surface(c, ray, h);
         uint4 m0 = c.mtab[s.mat * 6];
         Entry sh = shown(c, s.mat, s.uv);
+        // `cpu.rs` `meet`: a blended surface met with probability alpha weighs 1 / alpha (its
+        // shading is premultiplied), so on average it shows alpha x the surface.
         bool through = false;
+        float weight = 1.0;
         if (m0.z == 1) through = sh.alpha < asfloat(c.mtab[s.mat * 6 + 1].x);
-        else if (m0.z == 2) through = next(rng) >= sh.alpha;
+        else if (m0.z == 2) {
+            float u = next(rng);
+            through = u >= sh.alpha;
+            if (!through) weight = 1.0 / sh.alpha;
+        }
         if (through && passes < MAX_PASSES) {
             passes++;
             ray.o = s.p + ray.d * offset_of(s.p);
             continue;
         }
+        beta *= weight;
         passes = 0;
         float3 emission = sh.emissive;
         if (m0.w != 0) {

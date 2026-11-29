@@ -246,12 +246,13 @@ fn light_z_range(light_view: &Mat4, (lo, hi): (Vec3, Vec3)) -> (f32, f32) {
     })
 }
 
-/// `vsm.age`, `vsm.mark` (from the camera's single-sample `depth`, `size` pixels), `vsm.allocate`
-/// and `vsm.clear`, in that order after the prepass.
+/// `vsm.age`, `vsm.mark` (from each of the camera's single-sample `depths`, `size` pixels: the
+/// opaque prepass and the translucent surfaces', M9 9.8a1), `vsm.allocate` and `vsm.clear`, in
+/// that order after the prepass.
 pub(crate) fn add_page_passes(
     graph: &mut RenderGraph,
     job: &VsmJob,
-    (depth, size): (GraphTexture, [u32; 2]),
+    (depths, size): (Vec<GraphTexture>, [u32; 2]),
     device: Arc<dyn Device>,
 ) {
     let begin = job
@@ -276,17 +277,22 @@ pub(crate) fn add_page_passes(
     );
     let mark = job.work.clone();
     let (params, views) = (job.params, job.views);
+    let read = depths.clone();
     graph.add_pass_recorded(
         "vsm.mark",
         |p| {
-            p.uses(depth, Use::SampledRead);
+            for depth in &read {
+                p.uses(*depth, Use::SampledRead);
+            }
             p.side_effect();
         },
         Some(Box::new(move |ctx: &mut PassContext<'_>| {
-            let depth = device.texture_index(ctx.texture(depth))?.0;
-            ctx.commands
-                .commands
-                .extend(mark.mark((depth, size), (params, views)));
+            for depth in &depths {
+                let depth = device.texture_index(ctx.texture(*depth))?.0;
+                ctx.commands
+                    .commands
+                    .extend(mark.mark((depth, size), (params, views)));
+            }
             Ok(())
         })),
     );
