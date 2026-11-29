@@ -229,6 +229,10 @@ impl Technique for PhotonTechnique {
         }
     }
 
+    fn photon_stats(&self) -> Option<crate::gi::PhotonStats> {
+        self.parts.as_ref().map(|p| p.cache.report())
+    }
+
     fn surface_cache(&mut self) -> Option<&mut SurfaceCache> {
         self.parts.as_mut().map(|p| &mut p.cache)
     }

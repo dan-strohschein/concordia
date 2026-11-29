@@ -89,6 +89,7 @@ impl GiState {
                 .iter()
                 .flat_map(|p| p.passes.iter().map(|(name, _)| (*name).to_owned()))
                 .collect(),
+            photon: self.technique.as_ref().and_then(|t| t.photon_stats()),
         };
         Ok(prepared)
     }

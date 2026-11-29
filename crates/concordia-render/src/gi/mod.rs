@@ -24,7 +24,7 @@ pub use scene::{GiInstance, GiLook, GiScene, UpdateReport, material, proxy};
 pub use settings::{Gi, GiSettings, GiTechnique};
 pub(crate) use state::GiState;
 pub(crate) use technique::GiFrame;
-pub use technique::GiStats;
+pub use technique::{GiStats, PhotonStats};
 
 // Photon is built in steps; its GPU parts land before the passes that use them (9.2b on).
 #[cfg_attr(not(test), allow(dead_code))]
