@@ -1,5 +1,5 @@
 # M7: Terra (large-scale entity simulation)
-Status: Phase 7.0 done (2026-11-18). **ADR-0067: phases 7.1–7.6 and the basic crowd and traffic work of 7.7 moved to M2** (2.0, 2.0b, 2.0c, 2.4b, 2.5); the `terra.*` tools arrive with them. M7 keeps large-scale performance, AI-driven crowd and traffic behavior (after M4) and its gate (7.9), planned after M4 · Depends on: M0 (ECS), M1 (render instancing), M2 (nav and Detour crowds), M4 (runtime AI, virtualized geometry) · Detail level: **Needs refinement after M4** (decisions P1–P2 recorded 2026-11-27) · Estimated effort: ~12 weeks (range 10–16) after 7.0, author plus agents
+Status: Phase 7.0 done (2026-11-18). **Phase 7.0b planned** (2026-11-28: CPU and wall-clock perf measurement, run spread, every perf scene on every OS, then the budgets). **ADR-0067: phases 7.1–7.6 and the basic crowd and traffic work of 7.7 moved to M2** (2.0, 2.0b, 2.0c, 2.4b, 2.5); the `terra.*` tools arrive with them. M7 keeps large-scale performance, AI-driven crowd and traffic behavior (after M4) and its gate (7.9), planned after M4 · Depends on: M0 (ECS), M1 (render instancing), M2 (nav and Detour crowds), M4 (runtime AI, virtualized geometry) · Detail level: **Needs refinement after M4** (decisions P1–P2 recorded 2026-11-27) · Estimated effort: ~12 weeks (range 10–16) after 7.0, author plus agents
 
 > Outline plan. Phase 7.0 (the rename) is small and fully specified; phases 7.1–7.9 are refined when M4 lands, because representation and behavior depend on M1/M4 rendering and M4 runtime AI.
 
@@ -59,6 +59,48 @@ The full refinement (findings against the code, sub-phases, tests) comes next; t
 - **Implementation notes:** `git mv crates/concordia-ecs crates/concordia-terra`; update the workspace, dependents (`concordia-command`, `concordia-scene`, `concordia-api`, `concordia-mcp`), `AGENTS.md`/README, `plans/README.md` and the M1–M5 plans (the consistency pass replaces `concordia-ecs` with `concordia-terra`). No API changes. The ECS benchmark baseline moves with the crate.
 - **Done criteria:** `just gate M0` green; all docs say Terra.
 - **Done (2026-11-18):** `git mv` keeps history; the hygiene test `ecs_is_called_terra_everywhere` allows the old name only in ADRs and plan history (M0 plan, M7 plan, `plans/README.md`).
+
+### Phase 7.0b: Perf measurement that answers "does it hold the frame rate?", then the budgets
+- **Status:** planned (author, 2026-11-28, after M8 8.13–8.14). This is P1's opening phase.
+- **Why:** after M8 8.13 the runner measures **GPU work per pass** well: frames match the sum of
+  their named passes (1.01–1.16), two runs agree within 3 %, and readback is reported apart. It
+  doesn't yet say **how fast the game runs**:
+  - It reports GPU time only. On the RTX 3090 the GPU was ~47 % busy even with frames queued, so
+    the render thread's CPU work (extraction, recording) is likely the canyon's real limit.
+  - This milestone's gate asserts 100,000 agents **at 60 Hz**, which needs the CPU and the
+    wall-clock frame rate measured.
+- **Work, in order of value:**
+  1. **CPU time and wall-clock rate in every report.** The render thread's CPU time per frame
+     (`render.stats` already records `cpu_ms`; perf frames report it beside their GPU times), the
+     simulation's time per tick when a scene simulates, and the wall-clock interval between frames.
+     The report shows each stream, names which one limits the frame (CPU or GPU), and the verdict
+     checks budgets against all of them.
+  2. **Several runs per scene, with their spread.** `concordia perf run --runs <n>` (default 3)
+     reports the median of the runs' medians and the spread between runs. A run whose spread passes
+     a threshold says so in its notes instead of reporting a number it can't stand behind. Sub-ms
+     scenes (`m1-gate`, `lamplight-night`; 3–10 % between runs on the RTX 3090) get budget margins
+     wide enough for that noise.
+  3. **Every perf scene runs on every OS (N4).** `gen.restore` regenerates `assets/urn.glb` with a
+     different hash on Linux than the macOS recording, so `m4-courtyard-csm`, `m4-courtyard-vsm`
+     and `m4-spell-arena-256` can't be measured off the Mac. Find the non-deterministic step (likely
+     libm trigonometry or FMA contraction in the generator), make it bit-identical, and test the
+     hash on both OSes.
+  4. **A presented-frame mode (optional).** `--present` measures through a real window's
+     swapchain (under `xvfb-run` on Linux): present cost and frame pacing, which offscreen frames
+     can't show.
+- **Then the budgets** (P1's recalibration, and M8 8.13's Q5): re-derive `m1-gate`'s and
+  `lamplight-night`'s on the reference Mac by the existing rule (worst of three runs × 1.25,
+  rounded up to 0.05 ms), now covering CPU and wall-clock as well as GPU; their `transfer.readback`
+  values have stood unchanged since 8.13. Propose budgets for the other scenes for the author to
+  approve.
+- **Tests first:** `report_names_the_limiting_stream` (CPU-bound and GPU-bound samples),
+  `budgets_bound_cpu_and_wall_clock_too`, `runs_report_their_spread_and_flag_unstable_ones`,
+  `urn_generation_is_bit_identical_across_platforms` (its hash committed from the Mac and checked on
+  Linux), and, if 4 is built, `present_mode_reports_pacing`.
+- **Done when:** `just perf` on the reference Mac and on the RTX 3090 measures all nine scenes,
+  every report names its limiting stream, and the author approves the re-derived budgets.
+- **Not in this phase:** removing the Vulkan backend's global barrier between passes. The
+  measurement shows today's serialized passes honestly; overlap is a renderer change of its own.
 
 ### Phase 7.1: Processors, access declarations & parallel scheduling (moved to M2 phase 2.0)
 - **Tests first:** `conflicting_processors_never_run_concurrently`; `independent_processors_run_in_parallel`; `declared_order_constraints_are_respected`; `schedule_cycle_is_an_error_naming_the_cycle`; `world_hash_identical_for_1_and_8_threads_with_parallel_processors`.
