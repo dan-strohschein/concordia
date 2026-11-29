@@ -197,7 +197,7 @@ fn spheres(g: &mut DebugGeometry, worn: &InPlay<'_>) {
             .collect::<Vec<_>>(),
         &worn.prepared.sim.indices,
     );
-    for (v, &d) in worn.prepared.max_distance.iter().enumerate() {
+    for (v, &d) in worn.prepared.maps.max_distance.iter().enumerate() {
         if !(d > 0.0 && d.is_finite()) {
             continue;
         }

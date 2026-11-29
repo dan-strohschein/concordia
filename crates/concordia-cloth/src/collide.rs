@@ -10,7 +10,7 @@ use concordia_core::math::Vec3;
 use crate::ClothError;
 
 /// Below this, a length counts as zero (a point on an axis, two coincident centres).
-const TINY: f32 = 1e-7;
+pub(crate) const TINY: f32 = 1e-7;
 
 /// A plane bounding a convex shape: points with `normal · p <= offset` are on its inside.
 #[derive(Debug, Clone, Copy, PartialEq)]

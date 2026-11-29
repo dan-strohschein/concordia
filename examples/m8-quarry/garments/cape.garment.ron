@@ -2,7 +2,7 @@ Garment(
     maps: (
         backstop_distance: Uniform(0.0),
         backstop_radius: Uniform(0.0),
-        damping: Uniform(0.02),
+        damping: Uniform(2.0),
         mass: Uniform(0.01),
         max_distance: PerVertex([
             0.0,

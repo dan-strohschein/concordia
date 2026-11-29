@@ -6,6 +6,9 @@
 //! 8.9: each step also uploads its forces (one acceleration per vertex) and colliders; LOD,
 //! teleports and impulses are decided on the CPU first (`Cloth::begin`, shared with the CPU
 //! solver). Self-collision runs only on the CPU for now, so a step asking for it is refused.
+//!
+//! 8.16: links carry their looseness, limits their backstop, and each step uploads every vertex's
+//! damping (its velocity kept per substep) and, with a backstop, the skin's normals.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -118,7 +121,7 @@ impl GpuSolver {
             (state()?, state()?, state()?, state()?, state()?, state()?);
         let slots = Slots {
             w: owned.upload(&floats(cloth.inv_masses()))?,
-            limits: owned.upload(&limit_rows(cloth.max_distance()))?,
+            limits: owned.upload(&limit_rows(cloth.max_distance(), cloth.backstop()))?,
             stretch: owned.upload(&link_rows(cloth.stretch()))?,
             bend: owned.upload(&link_rows(cloth.bend()))?,
             tethers: owned.upload(&tether_rows(cloth.tethers()))?,
@@ -180,7 +183,7 @@ struct Slot {
 struct Slots {
     /// Inverse masses (`float`).
     w: Slot,
-    /// Max distances (`[distance, kind, 0, 0]`).
+    /// Max distances and backstops (`[distance, kind, behind, radius]`).
     limits: Slot,
     stretch: Slot,
     bend: Slot,
@@ -285,7 +288,10 @@ impl GpuCloth {
         let Some(accel) = self.cloth.begin(state, skinned, dt, settings, around)? else {
             return Ok(());
         };
-        let inputs = self.inputs(&accel, &around.colliders)?;
+        let h = dt / settings.substeps as f32;
+        let keep = self.cloth.keep(h, settings);
+        let normals = self.cloth.skin_normals(skinned);
+        let inputs = self.inputs(&accel, &keep, normals.as_deref(), &around.colliders)?;
         let s = &self.slots;
         self.write(s.x, &state.positions)?;
         self.write(s.v, &state.velocities)?;
@@ -303,8 +309,15 @@ impl GpuCloth {
         Ok(())
     }
 
-    /// Uploads this step's accelerations and colliders (freed when the step is done).
-    fn inputs(&self, accel: &[Vec3], colliders: &[Primitive]) -> Result<Inputs, ClothError> {
+    /// Uploads this step's accelerations, damping, skin normals and colliders (freed when the
+    /// step is done).
+    fn inputs(
+        &self,
+        accel: &[Vec3],
+        keep: &[f32],
+        normals: Option<&[Vec3]>,
+        colliders: &[Primitive],
+    ) -> Result<Inputs, ClothError> {
         let mut owned = Owned {
             device: Arc::clone(&self.owned.device),
             buffers: Vec::new(),
@@ -312,6 +325,8 @@ impl GpuCloth {
         let (rows, planes) = collider_rows(colliders);
         Ok(Inputs {
             accel: owned.upload(&vector_rows(accel))?,
+            keep: owned.upload(&floats(keep))?,
+            normals: owned.upload(&vector_rows(normals.unwrap_or(&[Vec3::ZERO])))?,
             colliders: owned.upload(&rows)?,
             planes: owned.upload(&planes)?,
             count: colliders.len() as u32,
@@ -359,15 +374,12 @@ impl GpuCloth {
         for k in 1..=settings.substeps {
             let f = k as f32 / settings.substeps as f32;
             self.predict(&mut list, f, h, settings, around, inputs);
-            let stretch = settings.stretch_compliance / (h * h);
+            let loose = settings.loose_compliance / (h * h);
+            let stretch = [settings.stretch_compliance / (h * h), loose];
             self.links(&mut list, self.slots.stretch, self.cloth.stretch(), stretch);
             if let Some(bend) = settings.bend_compliance {
-                self.links(
-                    &mut list,
-                    self.slots.bend,
-                    self.cloth.bend(),
-                    bend / (h * h),
-                );
+                let bend = [bend / (h * h), loose];
+                self.links(&mut list, self.slots.bend, self.cloth.bend(), bend);
             }
             self.tethers(&mut list);
             self.finish(&mut list, h, settings, inputs);
@@ -385,14 +397,12 @@ impl GpuCloth {
         inputs: &Inputs,
     ) {
         let o = &self.slots;
-        let keep = (1.0 - s.damping * h).max(0.0);
         let n = self.vertices();
         let words = [o.x, o.v, o.w, o.from, o.to, o.target, o.predicted].map(|s| s.index);
         let (g, wind) = (s.gravity, around.wind.velocity);
         let floats = [
             f,
             h,
-            keep,
             s.max_speed,
             g.x,
             g.y,
@@ -405,7 +415,7 @@ impl GpuCloth {
         self.dispatch(
             list,
             self.kernels.predict,
-            &[&words[..], &[n, inputs.accel.index]].concat(),
+            &[&words[..], &[n, inputs.accel.index, inputs.keep.index]].concat(),
             &floats,
             n,
         );
@@ -416,12 +426,12 @@ impl GpuCloth {
         list: &mut CommandList,
         links: Slot,
         coloured: &Coloured<Link>,
-        compliance: f32,
+        compliances: [f32; 2],
     ) {
         let o = &self.slots;
         for (first, count) in coloured.ranges() {
             let words = [links.index, o.predicted.index, o.w.index, first, count];
-            self.dispatch(list, self.kernels.links, &words, &[compliance], count);
+            self.dispatch(list, self.kernels.links, &words, &compliances, count);
         }
     }
 
@@ -438,7 +448,13 @@ impl GpuCloth {
         let o = &self.slots;
         let n = self.vertices();
         let words = [o.predicted, o.x, o.v, o.target, o.limits].map(|s| s.index);
-        let colliders = [n, inputs.colliders.index, inputs.count, inputs.planes.index];
+        let colliders = [
+            n,
+            inputs.colliders.index,
+            inputs.count,
+            inputs.planes.index,
+            inputs.normals.index,
+        ];
         self.dispatch(
             list,
             self.kernels.finish,
@@ -481,6 +497,10 @@ impl GpuCloth {
 /// One step's uploaded inputs; its buffers go when it does.
 struct Inputs {
     accel: Slot,
+    /// Each vertex's velocity kept per substep (`float`).
+    keep: Slot,
+    /// The skin's normals (`float4`; one zero row without a backstop).
+    normals: Slot,
     colliders: Slot,
     planes: Slot,
     count: u32,
@@ -537,10 +557,10 @@ fn vector_rows(vectors: &[Vec3]) -> Vec<u8> {
     )
 }
 
-/// `[distance, kind, 0, 0]`: the kinds are `project_max_distance`'s cases, decided here so the
-/// kernel never compares against infinity.
-fn limit_rows(max_distance: &[f32]) -> Vec<u8> {
-    words(max_distance.iter().map(|&d| {
+/// `[distance, kind, behind, radius]`: the kinds are `project_max_distance`'s cases, decided here
+/// so the kernel never compares against infinity; the backstop is 0, 0 without one.
+fn limit_rows(max_distance: &[f32], backstop: &[[f32; 2]]) -> Vec<u8> {
+    words(max_distance.iter().enumerate().map(|(v, &d)| {
         let kind = if d <= 0.0 {
             SKINNED
         } else if d.is_finite() {
@@ -548,7 +568,9 @@ fn limit_rows(max_distance: &[f32]) -> Vec<u8> {
         } else {
             FREE
         };
-        [if kind == BOUNDED { d.to_bits() } else { 0 }, kind, 0, 0]
+        let [behind, radius] = backstop.get(v).copied().unwrap_or([0.0, 0.0]);
+        let distance = if kind == BOUNDED { d.to_bits() } else { 0 };
+        [distance, kind, behind.to_bits(), radius.to_bits()]
     }))
 }
 
@@ -557,7 +579,7 @@ fn link_rows(links: &Coloured<Link>) -> Vec<u8> {
         links
             .items()
             .iter()
-            .map(|l| [l.a, l.b, l.rest.to_bits(), 0]),
+            .map(|l| [l.a, l.b, l.rest.to_bits(), l.looseness.to_bits()]),
     )
 }
 

@@ -418,3 +418,44 @@ fn gpu_steps_report_their_gpu_time() {
         }
     }
 }
+
+/// Gravity partly along -z, behind the cape's skin (its normal is +z), so the backstop holds.
+fn painted_settings() -> SolverSettings {
+    SolverSettings {
+        gravity: Vec3::new(0.0, -9.81, -6.0),
+        loose_compliance: 1e-2,
+        ..settings()
+    }
+}
+
+#[test]
+fn gpu_matches_cpu_with_painted_backstop_stiffness_and_damping() {
+    let Some(gpu) = common::gpu() else { return };
+    let case = Case {
+        name: "painted cape",
+        cloth: common::painted_cape(&painted_settings()),
+        skin: |rest, tick| common::walking(rest, tick, DT),
+    };
+    let world = World {
+        case: &case,
+        around: |_, _| Surroundings::default(),
+        settings: painted_settings(),
+    };
+    let cpu_run = run_in(&Backend::Cpu, &world, case.cloth.rest_state(), 300);
+    let gpu_run = run_in(&gpu, &world, case.cloth.rest_state(), 300);
+    let chaos_run = run_in(&Backend::Cpu, &world, nudged(&case.cloth), 300);
+    within_tolerance(case.name, &case.cloth, &cpu_run, &gpu_run, &chaos_run);
+    // The painted maps are in force: unpainted, the same cape ends elsewhere.
+    let plain = Case {
+        name: "plain cape",
+        cloth: common::cape_cloth(&painted_settings()).0,
+        skin: case.skin,
+    };
+    let plain_world = World {
+        case: &plain,
+        ..world
+    };
+    let unpainted = run_in(&Backend::Cpu, &plain_world, plain.cloth.rest_state(), 300);
+    let apart = gaps(&cpu_run, &unpainted).into_iter().fold(0.0, f32::max);
+    assert!(apart > 0.01, "the maps change the drape ({apart} m)");
+}
