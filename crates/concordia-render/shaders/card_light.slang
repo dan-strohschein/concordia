@@ -1,5 +1,6 @@
 // Light for the surface cache's cards (M9 9.4a, 9.4b; `src/gi/photon/card_light.rs`): one thread
-// per texel of each captured card (group z is the card; `card_cache.slang`'s table), its world
+// per texel of each card the scheduler picked (group z indexes the work list, 9.4c; cards are
+// `card_cache.slang`'s table), its world
 // position rebuilt from the card's clip → world rows and the captured depth, lit by the sun and
 // the punctual lights, shadowed through the global distance field, plus the indirect irradiance
 // radiosity gathered; writes albedo / π · irradiance + emission.
@@ -12,13 +13,15 @@ import light;
 struct LightPush {
     uint cards; uint count; uint albedo; uint normal; uint emission; uint radiance;
     uint lights; uint light_count; uint sun; uint clip; uint levels; uint indirect;
+    uint work; uint _a; uint _b; uint _c;
 };
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void card_light(uint3 id : SV_DispatchThreadID, uniform LightPush push) {
     if (id.z >= push.count) return;
-    float4* rows = ((float4*)g_buffers.ptr[push.cards]) + id.z * CARD_ROWS;
+    uint card = g_buffers.ptr[push.work][id.z];
+    float4* rows = ((float4*)g_buffers.ptr[push.cards]) + card * CARD_ROWS;
     uint4 rect = asuint(rows[8]);
     if (id.x >= rect.z || id.y >= rect.w) return;
     int2 px = int2(rect.xy + id.xy);

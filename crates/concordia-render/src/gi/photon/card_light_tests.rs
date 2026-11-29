@@ -2,13 +2,13 @@
 //! and a point light over a ground slab, a box casting shadows on it.
 
 use concordia_core::id::EntityId;
-use concordia_core::math::{Mat4, Quat, Vec3, Vec4};
+use concordia_core::math::{Quat, Vec3};
 use concordia_photon::clipmap::ClipmapSettings;
 use concordia_render_types::{candela, distance_window};
 
-use super::card_light::RadiositySettings;
+use super::card_light::CardLightSettings;
 use super::surface_cache::CacheTarget;
-use super::test_support::{Boxes, renderer};
+use super::test_support::{Boxes, renderer, texel_point};
 use crate::{DirectionalLight, PointLight, Renderer};
 
 const ALBEDO: f32 = 0.6;
@@ -47,9 +47,10 @@ fn scene(boxes: &mut Boxes) -> EntityId {
 
 /// Direct light alone: no radiosity.
 fn direct_only() -> Option<Renderer> {
-    renderer(RadiositySettings {
+    renderer(CardLightSettings {
         rays: 0,
-        ..RadiositySettings::default()
+        budget: u64::MAX,
+        ..CardLightSettings::default()
     })
 }
 
@@ -131,13 +132,7 @@ fn card_direct_lighting_matches_forward_shading() {
             if covered < 0.5 {
                 continue;
             }
-            let ndc = Vec4::new(
-                (x as f32 + 0.5) / w as f32 * 2.0 - 1.0,
-                1.0 - (y as f32 + 0.5) / h as f32 * 2.0,
-                1.0 - d,
-                1.0,
-            );
-            let p = world_point(&inv, ndc);
+            let p = texel_point(&inv, x, y, (w, h), d);
             let Some(e) = cpu_irradiance(p, margin) else {
                 continue;
             };
@@ -156,9 +151,4 @@ fn card_direct_lighting_matches_forward_shading() {
         }
     }
     assert!(lit > 500 && shadowed > 20, "lit {lit}, shadowed {shadowed}");
-}
-
-fn world_point(inv: &Mat4, ndc: Vec4) -> Vec3 {
-    let h = *inv * ndc;
-    h.truncate() / h.w
 }

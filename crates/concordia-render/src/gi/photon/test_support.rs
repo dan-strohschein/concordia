@@ -3,12 +3,12 @@
 
 use concordia_assets::{AssetRef, Material, MaterialNode, MeshData, MeshRenderer, Slab};
 use concordia_core::id::{DeterministicIdGen, EntityId};
-use concordia_core::math::{Quat, Vec3};
+use concordia_core::math::{Mat4, Quat, Vec3, Vec4};
 use concordia_photon::clipmap::ClipmapSettings;
 use concordia_scene::builtin::Transform;
 use concordia_terra::World;
 
-use super::card_light::{CardLightInputs, CardLighting, RadiositySettings};
+use super::card_light::{CardLightInputs, CardLightSettings, CardLighting};
 use super::scene::PhotonScene;
 use super::surface_cache::{SurfaceCache, SurfaceCacheSettings};
 use crate::gi::technique::{GiFrame, Prepared, ScreenInputs, Technique};
@@ -49,6 +49,7 @@ impl Technique for Lit {
                 .collect(),
             sky: None,
             clip: self.scene.clip_refs(),
+            eye: frame.camera.w_axis.truncate(),
         };
         let light = self
             .lighting
@@ -72,7 +73,7 @@ impl Technique for Lit {
 
 /// A renderer running [`Lit`] with `radiosity` and a cache capturing everything at once, or
 /// `None` without a device.
-pub(super) fn renderer(radiosity: RadiositySettings) -> Option<Renderer> {
+pub(super) fn renderer(radiosity: CardLightSettings) -> Option<Renderer> {
     let device = crate::test_gpu::device()?;
     let compiler = || {
         concordia_shaders::SlangcCompiler::new(
@@ -180,4 +181,17 @@ impl Boxes {
         let world = RenderWorld::extract(&self.world);
         renderer.render(&world, &mut self.assets, &request).unwrap();
     }
+}
+
+/// The world point of texel (`x`, `y`) of a card `w` × `h` texels whose capture's clip → world is
+/// `inv`, at captured `depth`.
+pub(super) fn texel_point(inv: &Mat4, x: u32, y: u32, (w, h): (u32, u32), depth: f32) -> Vec3 {
+    let ndc = Vec4::new(
+        (x as f32 + 0.5) / w as f32 * 2.0 - 1.0,
+        1.0 - (y as f32 + 0.5) / h as f32 * 2.0,
+        1.0 - depth,
+        1.0,
+    );
+    let p = *inv * ndc;
+    p.truncate() / p.w
 }

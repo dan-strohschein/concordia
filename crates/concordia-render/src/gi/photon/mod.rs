@@ -8,6 +8,8 @@ pub(crate) mod card_light;
 mod card_light_tests;
 #[cfg(test)]
 mod card_radiosity_tests;
+#[cfg(test)]
+mod card_schedule_tests;
 pub(crate) mod card_tables;
 pub(crate) mod clipmap_gpu;
 #[cfg(test)]
