@@ -37,7 +37,13 @@ pub(crate) fn aspect(format: Format) -> vk::ImageAspectFlags {
 }
 
 /// Buffer usage. Storage and bindless buffers are reached through device addresses.
-pub(crate) fn buffer_usage(usage: BufferUsage) -> vk::BufferUsageFlags {
+/// Buffer usage; `ray`: the device has ray queries enabled (`ACCEL_INPUT` is then a build input,
+/// otherwise a plain storage buffer).
+pub(crate) fn buffer_usage(usage: BufferUsage, ray: bool) -> vk::BufferUsageFlags {
+    let accel_input = match ray {
+        true => vk::BufferUsageFlags::ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_KHR,
+        false => vk::BufferUsageFlags::empty(),
+    };
     let mut flags = vk::BufferUsageFlags::empty();
     for (rhi, vk_flags) in [
         (
@@ -51,6 +57,12 @@ pub(crate) fn buffer_usage(usage: BufferUsage) -> vk::BufferUsageFlags {
         (
             BufferUsage::BINDLESS,
             vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS,
+        ),
+        (
+            BufferUsage::ACCEL_INPUT,
+            accel_input
+                | vk::BufferUsageFlags::STORAGE_BUFFER
+                | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS,
         ),
     ] {
         if usage.contains(rhi) {
@@ -313,12 +325,25 @@ mod tests {
     #[test]
     fn bindless_and_storage_buffers_have_device_addresses() {
         for usage in [BufferUsage::BINDLESS, BufferUsage::STORAGE] {
-            assert!(buffer_usage(usage).contains(vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS));
+            assert!(
+                buffer_usage(usage, false).contains(vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS)
+            );
         }
         assert_eq!(
-            buffer_usage(BufferUsage::COPY_DST),
+            buffer_usage(BufferUsage::COPY_DST, false),
             vk::BufferUsageFlags::TRANSFER_DST
         );
+    }
+
+    /// M9 9.0b1: build inputs need the extension's usage, which only exists with it enabled.
+    #[test]
+    fn accel_inputs_are_build_inputs_only_with_ray_queries() {
+        let input = vk::BufferUsageFlags::ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_KHR;
+        let traced = buffer_usage(BufferUsage::ACCEL_INPUT, true);
+        assert!(traced.contains(input | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS));
+        let plain = buffer_usage(BufferUsage::ACCEL_INPUT, false);
+        assert!(!plain.contains(input), "{plain:?}");
+        assert!(!plain.is_empty(), "a buffer needs some usage");
     }
 
     #[test]

@@ -25,6 +25,19 @@ pub struct TriangleGeometry {
     pub triangle_count: u32,
 }
 
+impl TriangleGeometry {
+    /// The end of the last position read from the vertex buffer, in bytes.
+    pub fn vertex_bytes_end(&self) -> u64 {
+        self.vertex_offset + self.vertex_stride * u64::from(self.vertex_count.max(1) - 1) + 12
+    }
+
+    /// The end of the last index read from the index buffer, in bytes (`None` without indices).
+    pub fn index_bytes_end(&self) -> Option<u64> {
+        self.indices
+            .map(|(_, offset)| offset + u64::from(self.triangle_count) * 12)
+    }
+}
+
 /// One placement of a bottom-level structure in a top level.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AccelInstance {
@@ -94,4 +107,30 @@ pub fn validate(desc: &AccelDesc<'_>) -> Result<(), RhiError> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn geometry(indices: Option<(Buffer, u64)>) -> TriangleGeometry {
+        TriangleGeometry {
+            vertices: Buffer::from_raw(0, 0),
+            vertex_offset: 8,
+            vertex_stride: 16,
+            vertex_count: 4,
+            indices,
+            triangle_count: 2,
+        }
+    }
+
+    /// The bytes a build reads, so each backend checks its buffers the same way (M9 9.0b1).
+    #[test]
+    fn triangle_geometry_names_the_bytes_it_reads() {
+        let g = geometry(None);
+        assert_eq!(g.vertex_bytes_end(), 8 + 16 * 3 + 12);
+        assert_eq!(g.index_bytes_end(), None);
+        let indexed = geometry(Some((Buffer::from_raw(1, 0), 4)));
+        assert_eq!(indexed.index_bytes_end(), Some(4 + 2 * 12));
+    }
 }

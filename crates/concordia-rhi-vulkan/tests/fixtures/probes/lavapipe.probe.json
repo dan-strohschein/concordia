@@ -39,6 +39,8 @@
   "timestamp_period_ns": 1.0,
   "extensions": [
     "VK_EXT_mesh_shader",
+    "VK_KHR_acceleration_structure",
+    "VK_KHR_deferred_host_operations",
     "VK_KHR_ray_query",
     "VK_KHR_swapchain",
     "VK_KHR_swapchain_mutable_format"
@@ -70,5 +72,11 @@
       65536
     ],
     "max_task_groups_total": 4194304
+  },
+  "ray": {
+    "acceleration_structure": true,
+    "ray_query": true,
+    "acceleration_structure_update_after_bind": true,
+    "min_scratch_offset_alignment": 8
   }
 }

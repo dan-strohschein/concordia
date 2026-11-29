@@ -3,7 +3,7 @@
 use concordia_rhi::{Backend, Requirement, SampleCount, TimestampGranularity};
 use concordia_rhi_vulkan::BINDLESS_CAPACITY;
 use concordia_rhi_vulkan::record::{
-    DeviceType, MeshRecord, ProbeRecord, ResolveMode, caps_from_record, choose,
+    DeviceType, MeshRecord, ProbeRecord, RayRecord, ResolveMode, caps_from_record, choose,
 };
 
 fn lavapipe() -> ProbeRecord {
@@ -38,8 +38,8 @@ fn rtx3090_meets_m1_with_mesh_shaders_and_discrete_memory() {
         (BINDLESS_CAPACITY, BINDLESS_CAPACITY)
     );
     assert!(
-        !caps.ray_tracing && !caps.hw_ray_tracing,
-        "Vulkan acceleration structures are M9's"
+        caps.ray_tracing && caps.hw_ray_tracing,
+        "a GPU with ray queries traces in hardware: {caps:?}"
     );
 }
 
@@ -71,16 +71,60 @@ fn lavapipe_meets_m1_with_draw_boundary_timestamps() {
         caps.feature_sets,
         [
             "VK_EXT_mesh_shader",
+            "VK_KHR_acceleration_structure",
+            "VK_KHR_deferred_host_operations",
             "VK_KHR_ray_query",
             "VK_KHR_swapchain",
             "VK_KHR_swapchain_mutable_format",
             "vulkan1.4"
         ]
     );
+    assert!(!caps.metalfx_temporal, "MetalFX is Metal's");
+}
+
+/// M9 9.0b1: ray queries need `VK_KHR_acceleration_structure`, `VK_KHR_ray_query`, their
+/// prerequisite and the features; only a non-CPU device traces in hardware.
+#[test]
+fn vulkan_probe_reports_ray_queries_from_extensions() {
+    let lavapipe = caps_from_record(&lavapipe());
     assert!(
-        !caps.ray_tracing && !caps.metalfx_temporal,
-        "not implemented yet (ray queries arrive in 4.8)"
+        lavapipe.ray_tracing && !lavapipe.hw_ray_tracing,
+        "lavapipe traces on the CPU: {lavapipe:?}"
     );
+    let gpu = caps_from_record(&rtx3090());
+    assert!(gpu.ray_tracing && gpu.hw_ray_tracing, "{gpu:?}");
+    for extension in [
+        "VK_KHR_acceleration_structure",
+        "VK_KHR_ray_query",
+        "VK_KHR_deferred_host_operations",
+    ] {
+        let mut record = rtx3090();
+        record.extensions.retain(|e| e != extension);
+        let caps = caps_from_record(&record);
+        assert!(
+            !caps.ray_tracing && !caps.hw_ray_tracing,
+            "without {extension}"
+        );
+    }
+    let lacks: [fn(&mut RayRecord); 3] = [
+        |r| r.acceleration_structure = false,
+        |r| r.ray_query = false,
+        |r| r.acceleration_structure_update_after_bind = false,
+    ];
+    for (i, change) in lacks.into_iter().enumerate() {
+        let mut record = rtx3090();
+        change(record.ray.as_mut().unwrap());
+        assert!(!caps_from_record(&record).ray_tracing, "feature change {i}");
+    }
+    let mut unusable = rtx3090();
+    unusable.features.dynamic_rendering = false;
+    assert!(!caps_from_record(&unusable).ray_tracing);
+    // Records made before 9.0b1 have no `ray` field.
+    let mut json: serde_json::Value = serde_json::to_value(rtx3090()).unwrap();
+    json.as_object_mut().unwrap().remove("ray");
+    let old: ProbeRecord = serde_json::from_value(json).unwrap();
+    assert_eq!(old.ray, None);
+    assert!(!caps_from_record(&old).ray_tracing);
 }
 
 #[test]
