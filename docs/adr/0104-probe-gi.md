@@ -22,6 +22,9 @@ Light in M1–M4.7 stops at its first surface: a red wall doesn't tint the floor
 ### Amendment (M9 9.0b2, 2026-11-28): the technique seam
 Diffuse GI runs behind a crate-internal `Technique` trait (its passes, its meshes and materials, its settings, whether it traces with ray queries). Probes are its first implementation (`ProbeTechnique`, the 4.8 code moved, not copied); Photon (M9 9.6) is the second, and probes stay the low tier and Photon's radiance cache. One factory (`technique_for`) turns `GiTechnique` into a technique; nothing else matches on its variants. `render.stats` gains `gi` (the technique, ray queries, the passes it added) and `RenderStats::passes` the frame graph's passes. The `ScreenProbes` skeleton planned in 4.8 is not built: Photon replaces it. `GiTechnique` keeps `off` and `probes` until Photon works (9.6). What a technique reads from the screen (`needs`) is added with its first consumer, the prepass target (9.0b4).
 
+### Amendment (M9 9.0b5, 2026-11-29): one origin rounding, relocation after moves
+The lattice's origin cell is computed once on the CPU and passed as integers (parameter row 24); the GPU's `round` ties to even on lavapipe and NVIDIA where Rust's rounds away from zero, so the shader no longer rounds. When geometry moves, appears or goes, the probes near its old and new bounds (grown by one spacing) are traced and relocated for the next eight updates; every other probe keeps its offset. Both matter once the probes are Photon's radiance cache (P2).
+
 ## Alternatives considered
 - **Screen-space GI only:** fails exactly for the isometric camera (emitters and occluders just off screen, under roofs). Kept as stage B's start, not built.
 - **Light-propagation volumes / voxel cone tracing:** coarse and leak-prone at ARPG scales; probes test better against the path tracer and run on every backend.

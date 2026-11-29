@@ -5,6 +5,8 @@ mod api;
 mod error;
 mod gpu;
 pub mod octa;
+#[cfg(test)]
+mod origin_check;
 mod probe;
 mod probe_technique;
 mod scene;

@@ -17,6 +17,9 @@ use crate::{PunctualKind, RenderError, RenderWorld};
 const WARMUP: u32 = 40;
 const WARMUP_FAST: u32 = 20;
 const WARMUP_SETTLE: u32 = 32;
+/// Updates that relocate the probes near geometry that moved (M9 9.0b5): relocation reads one
+/// update's rotated rays, so a few in a row settle the offsets.
+const RELOCATE_UPDATES: u32 = 8;
 
 /// DDGI-style probes around the camera (`[render] gi = "probes"`).
 #[derive(Default)]
@@ -27,6 +30,8 @@ pub(crate) struct ProbeTechnique {
     frame: u32,
     /// Lights seen last frame (new ones are light events).
     lights: BTreeSet<EntityId>,
+    /// Bounds of geometry that moved, and the updates left to relocate the probes near them.
+    moved: Vec<((Vec3, Vec3), u32)>,
 }
 
 impl ProbeTechnique {
@@ -92,13 +97,19 @@ impl Technique for ProbeTechnique {
                 world: d.world,
             })
             .collect();
-        self.scene.update(&instances);
-        let inputs = self.inputs(world, camera, sky);
+        let changed = self.scene.update(&instances).changed;
+        self.moved
+            .extend(changed.into_iter().map(|b| (b, RELOCATE_UPDATES)));
+        let mut inputs = self.inputs(world, camera, sky);
+        self.age_moved();
         self.frame = self.frame.wrapping_add(1);
         let Some(probes) = self.probes.as_mut() else {
             return Ok(None);
         };
         if probes.resets_for(&inputs.grid) {
+            // The warm-up relocates every probe, so nothing moved is left to relocate.
+            self.moved.clear();
+            inputs.moved.clear();
             // A new lattice starts dark: settle it now, so this frame (and a capture) sees
             // converged bounces rather than one.
             for k in 0..WARMUP {
@@ -126,6 +137,14 @@ impl Technique for ProbeTechnique {
 }
 
 impl ProbeTechnique {
+    /// Counts one update off each moved bound, forgetting those done.
+    fn age_moved(&mut self) {
+        self.moved.retain_mut(|(_, left)| {
+            *left -= 1;
+            *left > 0
+        });
+    }
+
     /// The update's inputs from the render world and the camera.
     fn inputs(
         &mut self,
@@ -154,6 +173,7 @@ impl ProbeTechnique {
             light_events,
             hysteresis: super::BASE_HYSTERESIS,
             relocate: false,
+            moved: self.moved.iter().map(|(b, _)| *b).collect(),
         }
     }
 }
