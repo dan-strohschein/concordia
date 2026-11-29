@@ -10,6 +10,7 @@ The Metal implementation of `concordia-rhi` (ADR-0040): `MetalDevice` over `objc
 - `slots` (shader buffer slots: 0 buffers, 1 textures, 2 storage textures, 3 push constants), `BINDLESS_CAPACITY`
 
 ## Invariants
+- 3D textures (M9 9.0b3): `MTLTextureType3D`; their slots are a region of the texture table after the static samplers (`Table::region`, `volume_table`), which the storage view reaches by skipping four entries (`bindless.slang`). `max_texture_3d` is 2048 (Apple's feature-set table).
 - Builds on every platform: Apple dependencies are `cfg(target_os = "macos")` only, and off macOS every entry point returns `RhiError::NoDevice`.
 - Resources and heaps are hazard-tracked; bindless resources are declared with `useResource` on every encoder; an RHI barrier ends the current encoder. Push constants are re-applied whenever an encoder starts.
 - `unsafe` stays in this crate; every block has a `// SAFETY:` comment. All mutable state is behind one Mutex.

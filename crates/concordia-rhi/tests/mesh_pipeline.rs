@@ -23,6 +23,7 @@ fn caps() -> RhiCaps {
         depth_resolve_min: false,
         fragment_atomics: false,
         max_render_extent: 0,
+        max_texture_3d: 0,
         timestamp_granularity: TimestampGranularity::StageBoundary,
         max_mesh_output_vertices: 256,
         max_mesh_output_primitives: 512,

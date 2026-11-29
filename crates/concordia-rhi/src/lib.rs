@@ -53,7 +53,10 @@ pub use pipeline::{
     GraphicsPipelineDesc, MAX_MESH_PAYLOAD_BYTES, MAX_MESH_STAGE_THREADS, MeshPipelineDesc,
     MeshStage, ObjectStage, ShaderSource, StaticSampler, pipeline_targets,
 };
-pub use resource::{BufferDesc, BufferUsage, HeapDesc, MemoryLocation, TextureDesc, TextureUsage};
+pub use resource::{
+    BINDLESS_3D_CAPACITY, BufferDesc, BufferUsage, HeapDesc, MAX_TEXTURE_3D_DIM, MemoryLocation,
+    TextureDesc, TextureDimension, TextureUsage,
+};
 pub use slots::Slots;
 pub use surface::{
     GpuTimeCallback, GpuTiming, Present, PresentedCallback, ScopeTime, SurfaceTarget,

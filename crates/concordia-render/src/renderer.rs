@@ -3363,6 +3363,7 @@ pub(crate) fn desc(
         format,
         usage,
         label: label.into(),
+        ..Default::default()
     }
 }
 

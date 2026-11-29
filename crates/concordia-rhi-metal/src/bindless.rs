@@ -19,11 +19,13 @@ pub(crate) type MtlTexture = ProtocolObject<dyn MTLTexture>;
 pub(crate) type MtlSampler = ProtocolObject<dyn MTLSamplerState>;
 
 /// One table of 8-byte entries plus its free slots; `fixed` entries follow the slots (static samplers).
+/// A view ([`Table::region`]) shares another table's buffer from entry `base`.
 #[derive(Debug)]
 pub(crate) struct Table {
     raw: Retained<MtlBuffer>,
     free: Vec<u32>,
     capacity: u32,
+    base: usize,
 }
 
 impl Table {
@@ -50,7 +52,21 @@ impl Table {
             raw,
             capacity,
             free: (0..capacity).rev().collect(),
+            base: 0,
         })
+    }
+
+    /// `capacity` slots of this table's buffer from fixed entry `fixed` on (the 3D textures after
+    /// the static samplers, M9 9.0b3).
+    pub(crate) fn region(&self, fixed: usize, capacity: u32) -> Self {
+        let base = self.base + self.capacity as usize + fixed;
+        debug_assert!((base + capacity as usize) * 8 <= self.raw.length());
+        Self {
+            raw: self.raw.clone(),
+            capacity,
+            free: (0..capacity).rev().collect(),
+            base,
+        }
     }
 
     pub(crate) fn raw(&self) -> &MtlBuffer {
@@ -73,7 +89,7 @@ impl Table {
 
     /// Writes fixed entry `index` (after the slots), e.g. a static sampler's resource id.
     pub(crate) fn write_fixed(&self, index: usize, value: u64) {
-        debug_assert!((self.capacity as usize + index) * 8 < self.raw.length());
+        debug_assert!((self.base + self.capacity as usize + index) * 8 < self.raw.length());
         self.write_at(self.capacity as usize + index, value);
     }
 
@@ -83,10 +99,10 @@ impl Table {
     }
 
     fn write_at(&self, entry: usize, value: u64) {
-        let base = self.raw.contents().as_ptr().cast::<u64>();
-        // SAFETY: callers keep `entry` inside the buffer (asserted above); the buffer is shared
-        // (CPU-visible) and only written between submissions.
-        unsafe { base.add(entry).write(value) };
+        let start = self.raw.contents().as_ptr().cast::<u64>();
+        // SAFETY: callers keep `base + entry` inside the buffer (asserted above); the buffer is
+        // shared (CPU-visible) and only written between submissions.
+        unsafe { start.add(self.base + entry).write(value) };
     }
 }
 

@@ -200,6 +200,7 @@ impl Recorder<'_> {
                 mip,
             } => {
                 let (s, (t, size)) = (buffer(self.inner, *src)?, texture(self.inner, *dst, *mip)?);
+                // One image is a 2D mip, or one slice of a 3D mip.
                 let rows = *bytes_per_row as usize * size.height;
                 let blit = self.blit();
                 // SAFETY: as above; the copy covers the mip's full extent.
@@ -640,7 +641,7 @@ impl Recorder<'_> {
         &mut self,
         (src, from): (Texture, TextureOrigin),
         (dst, to): (Texture, TextureOrigin),
-        extent: [NonZeroU32; 2],
+        extent: [NonZeroU32; 3],
     ) -> Result<(), RhiError> {
         let (s, d) = (
             texture_entry(self.inner, src)?,
@@ -659,12 +660,12 @@ impl Recorder<'_> {
         let origin = |o: TextureOrigin| MTLOrigin {
             x: o.x as usize,
             y: o.y as usize,
-            z: 0,
+            z: o.z as usize,
         };
         let size = MTLSize {
             width: extent[0].get() as usize,
             height: extent[1].get() as usize,
-            depth: 1,
+            depth: extent[2].get() as usize,
         };
         let blit = self.blit();
         // SAFETY: both textures are live, and both regions lie inside their mips (checked).
@@ -784,10 +785,11 @@ fn texture(inner: &Inner, handle: Texture, mip: u32) -> Result<(&MtlTexture, MTL
             format!("mip {mip} of {:?}", entry.desc.label),
         ));
     }
+    let [width, height, depth] = entry.desc.mip_extent(mip);
     let size = MTLSize {
-        width: (entry.desc.width.get() >> mip).max(1) as usize,
-        height: (entry.desc.height.get() >> mip).max(1) as usize,
-        depth: 1,
+        width: width as usize,
+        height: height as usize,
+        depth: depth as usize,
     };
     Ok((&entry.raw, size))
 }

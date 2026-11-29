@@ -42,6 +42,7 @@ pub(crate) fn texture_desc(
         format,
         usage,
         label: "conformance".into(),
+        ..Default::default()
     }
 }
 
