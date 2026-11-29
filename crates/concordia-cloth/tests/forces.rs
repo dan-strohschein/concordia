@@ -112,3 +112,28 @@ fn pushes_from_force_sources_move_cloth() {
             .all(|p| *p == Push::default())
     );
 }
+
+#[test]
+fn a_steady_force_alone_pushes_cloth_away_from_its_source() {
+    // No impulse: only the force's acceleration (force × inverse mass, each substep) moves it.
+    let cloth = hanging();
+    let blast = Blast {
+        at: Vec3::new(0.5, 4.5, -1.0),
+        force: 6.0,
+        impulse: 0.0,
+    };
+    let sources: [&dyn ForceSource; 1] = [&blast];
+    let pushes = concordia_cloth::pushes(&sources, cloth.rest());
+    assert!(pushes.iter().all(|p| p.impulse == Vec3::ZERO));
+    let pushed = drift(
+        &cloth,
+        &Surroundings {
+            pushes,
+            ..Surroundings::default()
+        },
+    );
+    assert!(
+        pushed.z > 0.05,
+        "pushed away from the force, along +z: {pushed}"
+    );
+}

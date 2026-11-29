@@ -70,3 +70,32 @@ fn bad_sheets_are_errors() {
         assert!(SoftReference::new(&bad).is_err());
     }
 }
+
+/// The sheet held out level (in the XZ plane) from its pinned first row, after one second under
+/// `gravity_factor`: the lowest its far row gets.
+fn swung(gravity_factor: f32) -> f32 {
+    let mut s = sheet(11, 0.1);
+    for (v, p) in s.positions.iter_mut().enumerate() {
+        *p = Vec3::new((v % 11) as f32 * 0.1, 5.0, (v / 11) as f32 * 0.1);
+    }
+    s.gravity_factor = gravity_factor;
+    let mut r = SoftReference::new(&s).unwrap();
+    r.step(60, 1.0 / 60.0).unwrap();
+    r.positions()[110..]
+        .iter()
+        .map(|p| p.y)
+        .fold(f32::MAX, f32::min)
+}
+
+#[test]
+fn the_gravity_factor_scales_how_a_level_sheet_falls() {
+    let (falls, floats) = (swung(1.0), swung(0.0));
+    assert!(
+        falls < 4.9,
+        "under gravity the far row swings down: {falls}"
+    );
+    assert!(
+        (floats - 5.0).abs() < 1e-3,
+        "without gravity it stays level: {floats}"
+    );
+}
