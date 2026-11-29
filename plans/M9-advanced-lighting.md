@@ -142,7 +142,7 @@ Six steps, each its own branch and PR from `main`, in this order. 9.0b2 and 9.0b
 
 **9.1b: distance fields on the GPU** (2026-11-29; ADR-0201 amended).
 - `concordia-render`'s `gi::photon::sdf_atlas`: `pack` quantizes every field level's bricks to 8 bits over ± its band into one 3D `R8Unorm` atlas (9.0b3's textures) of `side`³ 8³-texel slots, with per-level records and brick tables; `SdfAtlas` uploads them (a whole-mip copy). `shaders/sdf.slang` (`sdf_field`, `sdf_distance`) samples a level with hardware trilinear filtering inside one brick. `gi::Slot` is shared with probe GI rather than copied.
-- **Tests (first):** `packing_places_every_stored_brick_and_quantizes_by_the_band`, `packing_past_the_atlas_is_an_error`, `gpu_sdf_samples_match_the_cpu_field` (512 points, both levels of a two-level field, within one 8-bit step, on Metal; lavapipe and the 3090 through the Vulkan runs). The SPIR-V check covers both new shaders.
+- **Tests (first):** `packing_places_every_stored_brick_and_quantizes_by_the_band`, `packing_past_the_atlas_is_an_error`, `gpu_sdf_samples_match_the_cpu_field` (512 points, two thirds of them outside the field's bounds, where both sides give the distance to the bounds plus the band; both levels of a two-level field, within one 8-bit step plus Vulkan's minimum filtering precision, on Metal; lavapipe and the 3090 through the Vulkan runs). The SPIR-V check covers both new shaders.
 - **Differs from the refinement:** the per-mesh build as a derived artifact of mesh import moves to 9.2b, where the scene's meshes first need fields (`MeshSdf::build_cached` already caches them in the DDC).
 
 **9.3a: cards, the atlas and the capture budget** (2026-11-29; ADR-0200, ADR-0202).
