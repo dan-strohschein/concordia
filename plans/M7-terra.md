@@ -120,6 +120,33 @@ The author moved these here so M8's perf targets are set and checked with 7.0b's
   - the scripted demo passes in CI, and the live demo has passed once on the author's subscription;
   - both destruction and cloth have measured budgets the author approves.
 
+### Phase 7.0d: M9 lighting quality and cost gaps (moved from M9, 2026-11-29)
+**Why:** the author made M7 the performance and quality milestone. M9's gate checks every view against the plan's bars; views that miss one are recorded as known gaps (`tests/golden/m4_reference/m9_quality_gaps.ron`, read by `concordia_tests::known_gap`), so they can't get worse and fail as soon as they pass until they are removed. Closing them is this phase's work, measured with 7.0b's harness on the reference machines.
+
+**Work** (each gap with its value on the RTX 3090, Vulkan, 2026-11-29, M9 9.6c):
+- **Photon's indirect light against the path tracer** (bar: mean FLIP ≤ 0.08; `photon_gi_matches_path_traced_indirect`):
+
+  | View | hardware RT | ray tracing masked |
+  |---|---|---|
+  | atrium eye / iso | 0.136 / 0.136 | 0.541 / 0.453 |
+  | dark room eye / iso | 0.148 / 0.154 | 0.157 / 0.167 |
+  | gallery eye | (meets: 0.079) | 0.094 |
+  | gallery iso | 0.085 | 0.126 |
+
+  Door meets on both paths (0.031–0.036).
+- **Contact GI** (bar: Photon's indirect FLIP below the probes'; `photon_beats_ddgi_on_contact_gi`): the dark room iso view, Photon 0.154 against the probes' 0.127 with hardware RT (0.167 / 0.152 masked); the gallery iso view masked, 0.126 / 0.120 (it meets with hardware RT, 0.085 / 0.102).
+- **Known causes:**
+  - On the software path the atrium's walls come out black with rings: the distance-field tracer's gather rays fail on them (0.77 without the radiance cache, so it isn't the cache). Find whether rays start inside the coarse clipmap levels' surface (normal offset against voxel size) or the cards under the hits are missing.
+  - Photon's own tracing loses far bounce light: in 9.6c's dark hall the floor gathered 1.01 lux tracing every ray on, against a radiosity solution's 3.35 (the panel's direct light alone is 1.05); the cards' radiosity doesn't carry light that far. The radiance cache recovers it (3.57), but anything the cache doesn't cover still depends on it.
+  - Not yet diagnosed: the atrium and dark room at 0.14–0.15 with hardware RT. Candidates: the cache's probe spacing and leaks near walls, the half-resolution gather, the screen probes 9.6b left out, and the dark room's contact shadows under its furniture.
+- **The high GI tier's cost:** about 175.6 ms at 1280 × 720 on the RTX 3090 (M9 9.9b): `gi.reflect` 98.1 ms, `gi.reflect_second` 35.5 ms, `gi.reflect_haze` 37.4 ms, because 9.7c's per-layer reflection gathers run even when nothing in view has that layer. Skip a lobe's gather when no pixel in view needs it (the prepass's lobes target already says which), then measure the tier against its budget.
+
+**Tests first:**
+- each gap fixed is removed from `m9_quality_gaps.ron` (the gate fails with "known gap now passes: remove it" until it is);
+- a GI cost test at the high tier on a scene with one closure per surface: no `gi.reflect_second` or `gi.reflect_haze` work, and the tier within its 7.0b budget.
+
+**Done when:** `m9_quality_gaps.ron` has no gaps left on either tracing path, or the author accepts what remains with its measured values; and the high tier meets its budget at 1280 × 720 on both reference machines.
+
 ### Phase 7.1: Processors, access declarations & parallel scheduling (moved to M2 phase 2.0)
 - **Tests first:** `conflicting_processors_never_run_concurrently`; `independent_processors_run_in_parallel`; `declared_order_constraints_are_respected`; `schedule_cycle_is_an_error_naming_the_cycle`; `world_hash_identical_for_1_and_8_threads_with_parallel_processors`.
 - **Notes:** processors declare reads/writes (components, resources); the scheduler builds a conflict graph per phase and runs a deterministic topological order; results never depend on thread timing.

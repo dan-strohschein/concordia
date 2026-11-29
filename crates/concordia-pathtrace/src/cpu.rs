@@ -34,6 +34,28 @@ pub struct Settings {
     pub threads: Option<usize>,
     /// The brightest one sample of indirect light may be (None: unbiased).
     pub firefly_cap: Option<FireflyCap>,
+    /// Which light reaches the image (M9 9.6c).
+    pub light: LightPaths,
+}
+
+/// Which light a render keeps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LightPaths {
+    /// All of it.
+    #[default]
+    All,
+    /// Indirect light: all but the punctual lights' and the sun's light at the first surface and
+    /// the emission seen there; camera rays that miss are black. Light from the sky and from
+    /// emitting surfaces onto the first surface stays, as the renderer's GI and environment add it
+    /// (its `gi_only` view).
+    Indirect,
+}
+
+impl LightPaths {
+    /// Whether the lights' direct light and the emission at bounce `bounce` are kept.
+    fn keeps_direct(self, bounce: u32) -> bool {
+        self == Self::All || bounce > 0
+    }
 }
 
 /// A luminance limit on each sample of light that reached the camera over two or more surfaces, in
@@ -159,7 +181,7 @@ fn pixel(scene: &Scene, s: &Settings, x: u32, y: u32) -> [f32; 3] {
     for sample in 0..s.spp {
         let mut rng = SampleStream::new(s.seed, index, sample);
         let ray = camera_ray(&scene.camera, s, x, y, &mut rng);
-        sum += trace(scene, ray, &mut rng, s.max_bounces, cap);
+        sum += trace(scene, ray, &mut rng, s, cap);
     }
     (sum / s.spp as f32 * scene.camera.exposure).to_array()
 }
@@ -257,12 +279,12 @@ fn surface(scene: &Scene, ray: &Ray, hit: &InstanceHit) -> Surface {
 
 /// The radiance arriving along `ray` (not yet exposed). A light hit after `bounce` bounces came
 /// over `bounce` surfaces, a light sample at that bounce over one more; `cap` (cd/m²) limits
-/// those of two or more.
+/// those of two or more. `s.light` may leave out the first surface's direct light.
 fn trace(
     scene: &Scene,
     mut ray: Ray,
     rng: &mut SampleStream,
-    max_bounces: u32,
+    s: &Settings,
     cap: Option<f32>,
 ) -> Vec3 {
     let exposure = scene.camera.exposure.max(f32::MIN_POSITIVE);
@@ -271,8 +293,12 @@ fn trace(
     let mut last_pdf: Option<f32> = None;
     let (mut bounce, mut passes) = (0, 0);
     loop {
+        let direct_kept = s.light.keeps_direct(bounce);
         let Some(hit) = scene.accel.intersect(&ray) else {
-            if bounce == 0 && last_pdf.is_none() && !scene.sky_visible {
+            let camera_miss = bounce == 0 && last_pdf.is_none();
+            if !direct_kept {
+                // An indirect render's camera misses are black.
+            } else if camera_miss && !scene.sky_visible {
                 radiance += beta * scene.camera.clear / exposure;
             } else if let Some(env) = &scene.environment {
                 let w = last_pdf.map_or(1.0, |p| power(p, env.pdf(ray.dir)));
@@ -295,18 +321,21 @@ fn trace(
         passes = 0;
         if m.unlit {
             let shown = sh.program.unlit();
-            radiance += beta * (shown.color + shown.emissive) / exposure;
+            if direct_kept {
+                radiance += beta * (shown.color + shown.emissive) / exposure;
+            }
             break;
         }
-        if sh.emission.max_element() > 0.0 {
+        if direct_kept && sh.emission.max_element() > 0.0 {
             let w = last_pdf.map_or(1.0, |p| power(p, emitter_pdf(scene, &surf, ray.dir)));
             radiance += FireflyCap::limit(cap, beta * sh.emission * w, bounce);
         }
-        if bounce >= max_bounces {
+        if bounce >= s.max_bounces {
             break;
         }
         let v = -ray.dir;
-        radiance += FireflyCap::limit(cap, beta * direct(scene, &surf, &sh, v, rng), bounce + 1);
+        let arriving = direct(scene, &surf, &sh, v, rng, direct_kept);
+        radiance += FireflyCap::limit(cap, beta * arriving, bounce + 1);
         let Some((l, pdf)) = sample_bsdf(&sh, surf.n, v, rng) else {
             break;
         };
@@ -384,15 +413,23 @@ fn shadow_through(scene: &Scene, hit: &InstanceHit) -> f32 {
 }
 
 /// Light arriving directly from the lights, the sky and one emitting triangle (MIS-weighted
-/// against BSDF sampling for the last two).
-fn direct(scene: &Scene, surf: &Surface, sh: &Shading, v: Vec3, rng: &mut SampleStream) -> Vec3 {
+/// against BSDF sampling for the last two); the lights' only when `lights` (their random numbers
+/// are drawn either way, so the sample streams don't change).
+fn direct(
+    scene: &Scene,
+    surf: &Surface,
+    sh: &Shading,
+    v: Vec3,
+    rng: &mut SampleStream,
+    lights: bool,
+) -> Vec3 {
     let mut sum = Vec3::ZERO;
     for light in &scene.lights {
         if let Some((l, dist, irradiance)) = arriving(light, surf.p)
             && l.dot(surf.ng) > 0.0
         {
             let (shadow_l, shadow_dist) = toward_size(light, surf.p, (l, dist), rng);
-            if shadow_l.dot(surf.ng) > 0.0 {
+            if lights && shadow_l.dot(surf.ng) > 0.0 {
                 let through = transmittance(scene, surf, shadow_l, shadow_dist);
                 if through > 0.0 {
                     sum += sh.program.eval(surf.n, v, l).color * irradiance * through;

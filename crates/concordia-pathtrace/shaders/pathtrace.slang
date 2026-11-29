@@ -43,6 +43,9 @@ struct Ctx {
     uint tlas;
     // The brightest one sample of light over two or more surfaces may be (0: no cap; M9 9.0c).
     float firefly_cap;
+    // 1: indirect light only (`LightPaths::Indirect`, M9 9.6c): the first surface's lights and
+    // emission and the camera's misses are left out.
+    uint indirect;
     property float4* tris { get { return (float4*)g_buffers.ptr[tris_index]; } }
     property float4* normals { get { return (float4*)g_buffers.ptr[normals_index]; } }
     property uint4* meshes { get { return (uint4*)g_buffers.ptr[meshes_index]; } }
@@ -77,6 +80,7 @@ Ctx context(uint header) {
     c.bvh = bvh_from_rows(uint4(h[0].x, h[0].y, h[0].z, h[1].x), uint4(h[1].y, h[4].x, h[4].y, 0));
     c.shading_index = h[13].x;
     c.tlas = h[13].y;
+    c.indirect = h[13].z;
     c.mtab_index = h[1].z;
     c.mrows_index = h[1].w;
     c.lights_index = h[2].x;
@@ -489,8 +493,9 @@ void orthonormal_basis(float3 n, out float3 t, out float3 b) {
 
 float window(float d2, float range) { float q = d2 / (range * range); float w = saturate(1.0 - q * q); return w * w / max(d2, 1e-4); }
 
-// Direct light from every light, one sky sample and one emitting triangle.
-float3 direct(Ctx c, Surface s, float3 v, inout Rng rng) {
+// Direct light from every light (only when `lights`; their random numbers are drawn either way),
+// one sky sample and one emitting triangle.
+float3 direct(Ctx c, Surface s, float3 v, inout Rng rng, bool lights) {
     float3 sum = float3(0.0);
     for (uint i = 0; i < c.light_count; i++) {
         float4 p = c.lights[i * 4], a = c.lights[i * 4 + 1], e = c.lights[i * 4 + 2], cone = c.lights[i * 4 + 3];
@@ -531,7 +536,7 @@ float3 direct(Ctx c, Surface s, float3 v, inout Rng rng) {
                 if (!isinf(dist)) { sdist = dist * cos_t - sqrt(max(radius * radius - dist * dist * sin_t * sin_t, 0.0)); }
             }
             float through = 0.0;
-            if (dot(sl, s.ng) > 0.0) through = transmittance(c, s, sl, sdist);
+            if (lights && dot(sl, s.ng) > 0.0) through = transmittance(c, s, sl, sdist);
             if (through > 0.0) {
                 sum += eval_program(c, s.mat, s.uv, s.n, v, l) * irradiance * through;
             }
@@ -584,9 +589,14 @@ float3 trace(Ctx c, Ray ray, inout Rng rng) {
     float last_pdf = -1.0;
     uint bounce = 0, passes = 0;
     for (;;) {
+        // Whether the lights' direct light and emission here count (not at an indirect render's
+        // first surface).
+        bool kept = c.indirect == 0 || bounce > 0;
         Hit h = intersect(c, ray, false);
         if (!h.found) {
-            if (bounce == 0 && last_pdf < 0.0 && c.sky_visible == 0) {
+            if (!kept) {
+                // An indirect render's camera misses are black.
+            } else if (bounce == 0 && last_pdf < 0.0 && c.sky_visible == 0) {
                 radiance += beta * c.clear / exposure;
             } else if (c.has_env != 0) {
                 float w = last_pdf < 0.0 ? 1.0 : power(last_pdf, env_pdf(c, ray.d));
@@ -616,10 +626,10 @@ float3 trace(Ctx c, Ray ray, inout Rng rng) {
         passes = 0;
         float3 emission = sh.emissive;
         if (m0.w != 0) {
-            radiance += beta * (sh.color + emission) / exposure;
+            if (kept) { radiance += beta * (sh.color + emission) / exposure; }
             break;
         }
-        if (max3v(emission) > 0.0) {
+        if (kept && max3v(emission) > 0.0) {
             float w = 1.0;
             if (last_pdf >= 0.0) {
                 float cos_l = abs(dot(s.ng, -ray.d));
@@ -630,7 +640,7 @@ float3 trace(Ctx c, Ray ray, inout Rng rng) {
         }
         if (bounce >= c.max_bounces) break;
         float3 v = -ray.d;
-        radiance += capped(c, beta * direct(c, s, v, rng), bounce + 1);
+        radiance += capped(c, beta * direct(c, s, v, rng, kept), bounce + 1);
         float3 l; float pdf;
         if (!sample_bsdf(c, s.mat, s.uv, s.n, v, rng, l, pdf)) break;
         if (dot(l, s.ng) <= 0.0 || pdf <= 0.0) break;

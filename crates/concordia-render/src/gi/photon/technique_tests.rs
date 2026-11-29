@@ -8,7 +8,7 @@ use super::technique::{PhotonSettings, PhotonTechnique};
 use super::test_support::Boxes;
 use crate::{PointLight, Renderer};
 
-const RHO: f32 = 0.5;
+pub(super) const RHO: f32 = 0.5;
 const WALL: f32 = 0.2;
 
 /// A renderer running Photon with settings that converge in a few dozen frames.
@@ -20,7 +20,7 @@ fn photon() -> Option<Renderer> {
 }
 
 /// A closed room inside `lo`..`hi` of slabs wearing `material` (overlapping at the edges).
-fn room(boxes: &mut Boxes, material: &concordia_assets::AssetRef, lo: Vec3, hi: Vec3) {
+pub(super) fn room(boxes: &mut Boxes, material: &concordia_assets::AssetRef, lo: Vec3, hi: Vec3) {
     let (c, size) = ((lo + hi) / 2.0, hi - lo + Vec3::splat(2.0 * WALL));
     for axis in 0..3 {
         for positive in [false, true] {
@@ -38,7 +38,7 @@ fn room(boxes: &mut Boxes, material: &concordia_assets::AssetRef, lo: Vec3, hi: 
 }
 
 /// The gathered irradiance at the middle `fraction` of the view (rows and columns), averaged.
-fn gathered_centre(r: &mut Renderer, fraction: f32) -> f32 {
+pub(super) fn gathered_centre(r: &mut Renderer, fraction: f32) -> f32 {
     let (texels, (w, h)) = r.read_screen_gi().expect("Photon gathered this frame");
     let (mx, my) = (
         (w as f32 * (1.0 - fraction) / 2.0) as u32,

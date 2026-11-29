@@ -198,6 +198,7 @@ fn traced(s: &mut Scene) -> Image {
         max_bounces: 1,
         threads: None,
         firefly_cap: None,
+        light: concordia_pathtrace::LightPaths::All,
     };
     let hdr = concordia_pathtrace::render(&scene, &settings, &backend).unwrap();
     Image {

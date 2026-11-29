@@ -120,6 +120,18 @@ pub fn render_with(
     technique: &str,
     gi: Option<Value>,
 ) -> Result<(RgbaImage, RgbaImage), String> {
+    render_with_frames(name, scene, golden, (technique, gi), 1)
+}
+
+/// As [`render_with`] (`(shadows, gi)`), the last of `frames` frames at the same view: GI that
+/// accumulates over frames (Photon, M9 9.6c) settles before it is compared.
+pub fn render_with_frames(
+    name: &str,
+    scene: Option<&str>,
+    golden: &Path,
+    (technique, gi): (&str, Option<Value>),
+    frames: u32,
+) -> Result<(RgbaImage, RgbaImage), String> {
     let store = Golden::new(golden.to_path_buf(), golden.join("../review"), false, false);
     let file = store.reference(name).map_err(fail)?;
     let reference = std::fs::read(golden.join(SUITE).join(format!("{name}.png"))).map_err(|e| {
@@ -143,7 +155,7 @@ pub fn render_with(
             gi.unwrap_or_else(|| json!({"technique": "off"})),
         ),
     ];
-    let (image, _) = render_configured(&file, &calls)?;
+    let (image, _) = render_settled(&file, &calls, frames)?;
     Ok((image, reference))
 }
 
@@ -153,11 +165,27 @@ pub fn render_configured(
     file: &ReferenceFile,
     calls: &[(&str, Value)],
 ) -> Result<(RgbaImage, Vec<Value>), String> {
+    render_settled(file, calls, 1)
+}
+
+/// As [`render_configured`], the last of `frames` frames (≥ 1) at the same view: GI that
+/// accumulates over frames (Photon, M9 9.6c) settles before it is compared.
+pub fn render_settled(
+    file: &ReferenceFile,
+    calls: &[(&str, Value)],
+    frames: u32,
+) -> Result<(RgbaImage, Vec<Value>), String> {
+    if frames == 0 {
+        return Err(fail("render at least one frame"));
+    }
     let mut session = Session::open(file)?;
     let results = calls
         .iter()
         .map(|(method, params)| session.call(method, params.clone()))
         .collect::<Result<Vec<_>, _>>()?;
+    for _ in 1..frames {
+        session.screenshot(file)?;
+    }
     Ok((session.screenshot(file)?, results))
 }
 
@@ -230,12 +258,19 @@ impl Session {
         if let Some(cap) = file.firefly_cap {
             params["firefly_cap"] = json!(cap);
         }
+        if file.indirect {
+            params["light"] = json!("indirect");
+        }
         let params = serde_json::from_value(params).map_err(fail)?;
         concordia_pathtrace::trace(&mut self.engine, &params).map_err(|e| fail(e.message))
     }
 
     fn screenshot(&mut self, file: &ReferenceFile) -> Result<RgbaImage, String> {
         let mut params = json!({"width": file.width, "height": file.height, "ui": false});
+        // An indirect-only reference is compared with the `gi_only` view (M9 9.6c).
+        if file.indirect {
+            params["view_mode"] = json!("gi_only");
+        }
         if let Some(view) = view(file) {
             params["view"] = view;
         }

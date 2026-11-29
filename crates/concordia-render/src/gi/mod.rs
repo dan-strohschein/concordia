@@ -10,6 +10,7 @@ pub mod octa;
 mod origin_check;
 mod probe;
 mod probe_technique;
+mod probe_volume;
 mod scene;
 mod settings;
 mod state;

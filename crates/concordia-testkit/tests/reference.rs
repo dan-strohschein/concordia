@@ -19,6 +19,7 @@ fn file() -> ReferenceFile {
         seed: 1,
         max_bounces: 8,
         firefly_cap: None,
+        indirect: false,
         blessed: None,
     }
 }
@@ -138,6 +139,22 @@ fn a_reference_file_may_cap_fireflies() {
         let err = f.validate().unwrap_err();
         assert!(err.to_string().contains("firefly_cap"), "{bad}: {err}");
     }
+}
+
+/// An indirect-only reference (M9 9.6c) says so; a full one writes nothing new.
+#[test]
+fn a_reference_file_may_hold_indirect_light_only() {
+    let indirect = ReferenceFile {
+        indirect: true,
+        ..file()
+    };
+    let text = indirect.to_text().unwrap();
+    assert!(text.contains("indirect: true"), "{text}");
+    assert_eq!(ReferenceFile::from_text(&text).unwrap(), indirect);
+    assert!(
+        !file().to_text().unwrap().contains("indirect"),
+        "full: not written"
+    );
 }
 
 #[test]

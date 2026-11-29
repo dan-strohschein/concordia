@@ -8,7 +8,15 @@ Tolerances(
             mean: 0.1,
             p99: 1.0,
         ),
+        "m9_atrium_eye_indirect": (
+            mean: 0.1,
+            p99: 1.0,
+        ),
         "m9_atrium_iso": (
+            mean: 0.1,
+            p99: 1.0,
+        ),
+        "m9_atrium_iso_indirect": (
             mean: 0.1,
             p99: 1.0,
         ),
@@ -16,7 +24,15 @@ Tolerances(
             mean: 0.1,
             p99: 1.0,
         ),
+        "m9_dark_room_eye_indirect": (
+            mean: 0.1,
+            p99: 1.0,
+        ),
         "m9_dark_room_iso": (
+            mean: 0.1,
+            p99: 1.0,
+        ),
+        "m9_dark_room_iso_indirect": (
             mean: 0.1,
             p99: 1.0,
         ),
@@ -24,7 +40,15 @@ Tolerances(
             mean: 0.1,
             p99: 1.0,
         ),
+        "m9_door_eye_indirect": (
+            mean: 0.1,
+            p99: 1.0,
+        ),
         "m9_door_iso": (
+            mean: 0.1,
+            p99: 1.0,
+        ),
+        "m9_door_iso_indirect": (
             mean: 0.1,
             p99: 1.0,
         ),
@@ -40,7 +64,15 @@ Tolerances(
             mean: 0.1,
             p99: 1.0,
         ),
+        "m9_gallery_eye_indirect": (
+            mean: 0.1,
+            p99: 1.0,
+        ),
         "m9_gallery_iso": (
+            mean: 0.1,
+            p99: 1.0,
+        ),
+        "m9_gallery_iso_indirect": (
             mean: 0.1,
             p99: 1.0,
         ),

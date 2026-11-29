@@ -18,7 +18,7 @@ use concordia_shaders::{CompileRequest, ShaderCompiler, Stage, Target};
 use concordia_bvh::GpuBvh;
 
 use crate::PathTraceError;
-use crate::cpu::{HdrImage, MAX_SIZE, Settings};
+use crate::cpu::{HdrImage, LightPaths, MAX_SIZE, Settings};
 use crate::scene::{Light, Scene};
 
 /// Samples per dispatch.
@@ -383,7 +383,7 @@ impl Packed {
             ],
             f4([cam.clear.x, cam.clear.y, cam.clear.z, 0.0]),
             [ids[15], ids[16], ids[17], scene.textures.len() as u32],
-            [ids[18], tlas, 0, 0],
+            [ids[18], tlas, u32::from(s.light == LightPaths::Indirect), 0],
         ]
     }
 }

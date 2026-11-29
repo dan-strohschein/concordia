@@ -17,7 +17,7 @@ pub use backend::{Backend, render};
 pub use concordia_bvh::{
     Accel, Bvh, Hit, Instance, InstanceHit, Ray, Triangle, accel, bvh, geometry,
 };
-pub use cpu::{FireflyCap, HdrImage, Settings, render_cpu};
+pub use cpu::{FireflyCap, HdrImage, LightPaths, Settings, render_cpu};
 pub use env::EnvMap;
 pub use error::PathTraceError;
 pub use gpu::{GpuTracer, Traversal};

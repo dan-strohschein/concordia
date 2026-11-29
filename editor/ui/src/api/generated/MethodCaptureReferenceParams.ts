@@ -5,6 +5,11 @@
  */
 export type ReferenceBackend = "auto" | "gpu" | "cpu";
 /**
+ * Which light: all (default) or indirect (all but the lights' direct light and the emission at
+ * the first surface; misses black: what the renderer's `gi_only` view shows).
+ */
+export type ReferenceLight = "all" | "indirect";
+/**
  * Projection.
  */
 export type Projection =
@@ -68,6 +73,7 @@ export interface MethodCaptureReferenceParams {
    * Height in pixels (default 216).
    */
   height?: number;
+  light?: ReferenceLight;
   /**
    * Bounces (default 8).
    */

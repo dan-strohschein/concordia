@@ -38,6 +38,8 @@ concordia-terra.workspace = true
 concordia-replay.workspace = true
 concordia-studio.workspace = true
 rmcp.workspace = true
+# src/known_gap.rs: a gate's known gaps, read from text (M9 9.6c).
+serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
 tokio.workspace = true
@@ -46,7 +48,6 @@ toml.workspace = true
 [dev-dependencies]
 concordia-ai.workspace = true
 concordia-nav.workspace = true
-serde.workspace = true
 concordia-graph.workspace = true
 lamplight-types = { path = "../examples/m2-lamplight/scripts/lamplight-types" }
 concordia-audio.workspace = true

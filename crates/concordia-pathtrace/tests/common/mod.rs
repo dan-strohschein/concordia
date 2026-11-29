@@ -38,7 +38,8 @@ pub fn compiler() -> SlangcCompiler {
     SlangcCompiler::new(SlangToolchain::locate().expect("run `just slang-fetch`"))
 }
 
-fn lit_material(base: [f32; 3], emissive: f32) -> Material {
+/// A lit one-slab material of colour `base`, glowing at `emissive` nits.
+pub fn lit_material(base: [f32; 3], emissive: f32) -> Material {
     let slab = Slab {
         base_color: [base[0], base[1], base[2], 1.0],
         emissive: [emissive; 3],

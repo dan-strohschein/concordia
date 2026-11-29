@@ -3,6 +3,7 @@
 pub mod bins;
 pub mod canyon;
 pub mod caped;
+pub mod known_gap;
 pub mod m3_checker;
 pub mod m3_fixture;
 pub mod mcp_client;

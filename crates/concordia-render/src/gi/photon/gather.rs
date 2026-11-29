@@ -162,6 +162,8 @@ pub(crate) struct Gather {
     frames: u32,
     /// Last frame's view (world → clip) and eye, for reprojection.
     last_view: Option<(Mat4, Vec3)>,
+    /// The radiance cache's table, where long rays end (M9 9.6c; none: they trace on).
+    cache: Option<u32>,
 }
 
 impl Gather {
@@ -187,6 +189,7 @@ impl Gather {
             pair: None,
             frames: 0,
             last_view: None,
+            cache: None,
         })
     }
 
@@ -227,6 +230,11 @@ impl Gather {
         self.pair = Some(pair);
         self.reset();
         Ok(pair)
+    }
+
+    /// This frame's radiance cache table (bindless; `None`: rays trace on to the sky).
+    pub(crate) fn set_cache(&mut self, table: Option<u32>) {
+        self.cache = table;
     }
 
     /// The scene changed: the next frame starts the blend over (reprojection still finds where).
@@ -288,6 +296,7 @@ impl Gather {
             },
             pair.display.1,
             self.settings.lobe.index(),
+            self.cache.map_or(0, |t| t + 1),
         ];
         let push_bytes: Vec<u8> = push.iter().flat_map(|w| w.to_le_bytes()).collect();
         let mut commands = vec![
@@ -477,6 +486,7 @@ pub(crate) fn filter_now(
         },
         index(output)?,
         lobe.index(),
+        0,
     ];
     let mut list = CommandList::new("filter test");
     list.push(Command::SetPipeline(filter));

@@ -15,8 +15,8 @@ use concordia_render_types::Projection;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Backend, FireflyCap, GpuTracer, LoadedAssets, PathTraceError, Settings, View, asset_refs,
-    render, scene_from_world,
+    Backend, FireflyCap, GpuTracer, LightPaths, LoadedAssets, PathTraceError, Settings, View,
+    asset_refs, render, scene_from_world,
 };
 
 /// Creates the GPU device on first use (None: CPU only).
@@ -76,6 +76,17 @@ pub enum ReferenceBackend {
     cpu,
 }
 
+/// Which light a reference keeps (M9 9.6c).
+#[allow(non_camel_case_types)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+pub enum ReferenceLight {
+    /// All of it.
+    #[default]
+    all,
+    /// Indirect light only.
+    indirect,
+}
+
 /// A free viewpoint (exposure and tone mapping come from the scene's camera).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
@@ -122,6 +133,10 @@ pub struct CaptureReferenceParams {
     /// light stays exact.
     #[serde(default)]
     pub firefly_cap: Option<f32>,
+    /// Which light: all (default) or indirect (all but the lights' direct light and the emission at
+    /// the first surface; misses black: what the renderer's `gi_only` view shows).
+    #[serde(default)]
+    pub light: ReferenceLight,
     /// Where to trace (default auto: the GPU when there is one).
     #[serde(default)]
     pub backend: ReferenceBackend,
@@ -245,6 +260,10 @@ pub fn trace(engine: &mut Engine, p: &CaptureReferenceParams) -> Result<Traced, 
         max_bounces: p.max_bounces,
         threads: None,
         firefly_cap,
+        light: match p.light {
+            ReferenceLight::all => LightPaths::All,
+            ReferenceLight::indirect => LightPaths::Indirect,
+        },
     };
     let start = std::time::Instant::now();
     let image = render(&scene, &settings, &backend).map_err(api_error)?;

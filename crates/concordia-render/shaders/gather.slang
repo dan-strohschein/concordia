@@ -7,12 +7,24 @@ import bindless;
 import gi;
 import gi_screen;
 import trace;
+import radiance_cache;
 
 // `kind`: 0 diffuse (irradiance), 1 specular (reflected radiance; M9 9.7a). `lobe` (specular): 0
-// the first closure's, 1 the second's, 2 the haze lobe (M9 9.7c).
-struct GatherPush { uint params; uint rays; uint hits; uint target; uint history; uint kind; uint display; uint lobe; };
+// the first closure's, 1 the second's, 2 the haze lobe (M9 9.7c). `cache`: the radiance cache's
+// table + 1 (0: none; M9 9.6c).
+struct GatherPush { uint params; uint rays; uint hits; uint target; uint history; uint kind; uint display; uint lobe; uint cache; };
 
 static const float GATHER_SKIP = -3.0;
+// How far a ray that doesn't end in the radiance cache goes.
+static const float GATHER_FAR = 1e4;
+
+// A ray from `o` along `d` stops at the cache's reach where the cache covers that point (M9
+// 9.6c), else goes on to `GATHER_FAR`.
+float gather_reach(GatherPush push, float3 o, float3 d) {
+    if (push.cache == 0) { return GATHER_FAR; }
+    float reach = cache_reach(push.cache - 1);
+    return cache_covers(push.cache - 1, o + d * reach) ? reach : GATHER_FAR;
+}
 
 uint hash(uint x) {
     x ^= x >> 16; x *= 0x7feb352d; x ^= x >> 15; x *= 0x846ca68b; x ^= x >> 16;
@@ -89,8 +101,9 @@ void gather_rays(uint3 id : SV_DispatchThreadID, uniform GatherPush push) {
     uint seed = hash(pixel * 9781u ^ info.z * 6271u ^ k * 2851u);
     float3 v = normalize(p[4].xyz - x);
     float3 d = push.kind == 1 ? ggx_dir(n, v, roughness, unit(seed), unit(seed + 1u)) : cosine_dir(n, unit(seed), unit(seed + 1u));
-    ray[0] = float4(x + n * p[4].w, 0.0);
-    ray[1] = float4(d, 1e4);
+    float3 o = x + n * p[4].w;
+    ray[0] = float4(o, 0.0);
+    ray[1] = float4(d, gather_reach(push, o, d));
     hit[0] = float4(0.0, 0.0, 0.0, TRACE_PENDING);
 }
 
@@ -114,6 +127,10 @@ void gather_resolve(uint3 id : SV_DispatchThreadID, uniform GatherPush push) {
     float3 sum = float3(0.0);
     for (uint k = 0; k < rays; k++) {
         float4 h = hits[k];
+        if (h.w == TRACE_MISS && push.cache != 0) {
+            float4* r = ((float4*)g_buffers.ptr[push.rays]) + (id.x * rays + k) * 2;
+            if (r[1].w < GATHER_FAR) { h.rgb = cache_radiance(push.cache - 1, r[0].xyz + r[1].xyz * r[1].w, r[1].xyz); }
+        }
         if (h.w != TRACE_PENDING) { sum += h.rgb; }
     }
     // Irradiance is π × the mean radiance; a reflection is the mean radiance itself.

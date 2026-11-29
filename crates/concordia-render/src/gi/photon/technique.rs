@@ -11,6 +11,7 @@ use concordia_shaders::ShaderCompiler;
 
 use super::card_light::{CardLightInputs, CardLightSettings, CardLighting};
 use super::gather::{Gather, GatherSettings, ReflectionLobe};
+use super::radiance_cache::{CacheSettings, RadianceCache};
 use super::scene::PhotonScene;
 use super::surface_cache::{SurfaceCache, SurfaceCacheSettings};
 use super::tracer::{HardwareTracer, SdfTracer, Tracer, TracerKind, chain};
@@ -28,6 +29,8 @@ pub(crate) struct PhotonSettings {
     pub cache: SurfaceCacheSettings,
     pub light: CardLightSettings,
     pub gather: GatherSettings,
+    /// The radiance cache long diffuse rays end in (M9 9.6c; none: they trace on).
+    pub radiance: Option<CacheSettings>,
     /// Traced reflections (M9 9.7a), for each lobe (its `lobe` is set per gather; M9 9.7c);
     /// `None`: the environment's, the medium tier (M9 9.9b).
     pub reflect: Option<GatherSettings>,
@@ -52,6 +55,7 @@ impl Default for PhotonSettings {
             cache: SurfaceCacheSettings::default(),
             light: CardLightSettings::default(),
             gather: GatherSettings::default(),
+            radiance: Some(CacheSettings::default()),
             reflect: Some(GatherSettings::specular()),
             tracing: Tracing::Best,
         }
@@ -114,6 +118,8 @@ pub(crate) struct PhotonTechnique {
     parts: Option<Parts>,
     /// A sky in place of the world's (tests without an environment).
     sky: Option<[Vec3; 9]>,
+    /// The radiance cache (M9 9.6c).
+    radiance: Option<RadianceCache>,
 }
 
 impl PhotonTechnique {
@@ -123,6 +129,7 @@ impl PhotonTechnique {
             pending: Vec::new(),
             parts: None,
             sky: None,
+            radiance: settings.radiance.map(RadianceCache::new),
         }
     }
 
@@ -183,13 +190,18 @@ impl Technique for PhotonTechnique {
     fn configure(&mut self, _: &GiSettings) {}
 
     fn holds_mesh(&self, reference: &AssetRef) -> bool {
-        match &self.parts {
-            Some(p) => p.cache.holds(reference) && p.scene.holds(reference),
-            None => self.pending.iter().any(|(r, _)| r == reference),
-        }
+        let cached = self.radiance.as_ref().is_none_or(|c| c.holds(reference));
+        cached
+            && match &self.parts {
+                Some(p) => p.cache.holds(reference) && p.scene.holds(reference),
+                None => self.pending.iter().any(|(r, _)| r == reference),
+            }
     }
 
     fn add_mesh(&mut self, reference: &AssetRef, mesh: &MeshData) -> Result<(), RenderError> {
+        if let Some(c) = &mut self.radiance {
+            c.add_mesh(reference, mesh)?;
+        }
         match &mut self.parts {
             Some(p) => {
                 p.cache.add_mesh(reference, mesh)?;
@@ -202,13 +214,28 @@ impl Technique for PhotonTechnique {
         }
     }
 
-    /// Materials reach Photon through capture (the material programs themselves).
-    fn add_material(&mut self, _: &AssetRef, _: &Material) {}
+    /// Materials reach the cards through capture (the material programs themselves); the radiance
+    /// cache's probes take their mean looks.
+    fn add_material(&mut self, reference: &AssetRef, material: &Material) {
+        if let Some(c) = &mut self.radiance {
+            c.add_material(reference, material);
+        }
+    }
 
     fn prepare(&mut self, frame: &GiFrame<'_>) -> Result<Option<Prepared>, RenderError> {
         let voxel = self.settings.clip.voxel;
-        let sky = self.sky;
+        let sky = self.sky.or_else(|| frame.physical_sky());
+        let mut passes = Vec::new();
+        let table = match &mut self.radiance {
+            Some(c) => {
+                let (updates, table) = c.prepare(frame, sky)?;
+                passes.extend(updates);
+                Some(table)
+            }
+            None => None,
+        };
         let parts = self.parts(frame.device, frame.compiler)?;
+        parts.gather.set_cache(table);
         let eye = frame.camera.w_axis.truncate();
         let sdf = parts.scene.prepare(frame.device, frame.world, eye)?;
         let inputs = CardLightInputs {
@@ -219,11 +246,7 @@ impl Technique for PhotonTechnique {
                 .iter()
                 .map(GiLight::from_punctual)
                 .collect(),
-            sky: sky.or_else(|| {
-                frame
-                    .sky
-                    .map(|(sh, intensity)| sh.map(|c| Vec3::from(c) * intensity))
-            }),
+            sky,
             clip: parts.scene.clip_refs(),
             eye,
             tlas: parts.scene.tlas(),
@@ -255,8 +278,9 @@ impl Technique for PhotonTechnique {
                 parts.cache.set_view(work);
             }
         }
+        passes.insert(0, ("gi.sdf", sdf));
         Ok(Some(Prepared {
-            passes: vec![("gi.sdf", sdf)],
+            passes,
             params: None,
             screen_gi: parts.gather.target_index(),
             screen_reflection: parts

@@ -1143,6 +1143,20 @@ impl Renderer {
             debug,
             ui,
         } = target;
+        let unclear;
+        let view = match view_mode.shows_clear() {
+            true => view,
+            false => {
+                unclear = CameraView {
+                    camera: crate::Camera {
+                        clear: [0.0, 0.0, 0.0, 1.0],
+                        ..view.camera.clone()
+                    },
+                    ..view.clone()
+                };
+                &unclear
+            }
+        };
         let aspect = width.get() as f32 / height.get() as f32;
         let view_m = view_matrix(&view.world);
         let view_proj = view.camera.projection.matrix(aspect)? * view_m;
