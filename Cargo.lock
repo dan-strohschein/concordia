@@ -1035,6 +1035,7 @@ dependencies = [
  "concordia-command",
  "concordia-core",
  "concordia-reflect",
+ "concordia-sdf",
  "glam",
  "hound",
  "png",
@@ -1606,6 +1607,18 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "wanderers",
+]
+
+[[package]]
+name = "concordia-sdf"
+version = "0.0.0"
+dependencies = [
+ "concordia-assets",
+ "concordia-bvh",
+ "concordia-core",
+ "rayon",
+ "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

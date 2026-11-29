@@ -9,6 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+concordia-sdf.workspace = true
 blake3.workspace = true
 concordia-anim.workspace = true
 concordia-api.workspace = true

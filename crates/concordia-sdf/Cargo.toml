@@ -1,0 +1,22 @@
+[package]
+name = "concordia-sdf"
+description = "Mesh signed distance fields: sparse narrow-band bricks built offline and cached, CPU queries and sphere tracing (M9 9.1)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+concordia-bvh.workspace = true
+concordia-core.workspace = true
+rayon.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+concordia-assets.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

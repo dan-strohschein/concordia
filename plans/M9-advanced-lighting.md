@@ -140,6 +140,11 @@ Six steps, each its own branch and PR from `main`, in this order. 9.0b2 and 9.0b
 ### As built
 (Each step adds its entry here, newest first.)
 
+**9.1a: the CPU mesh distance field** (2026-11-29; ADR-0201).
+- `concordia-sdf` (new; CPU only): `MeshSdf::build(positions, indices, &SdfSettings { resolution, band, mips })` makes levels of 7-cell (8-sample) bricks over the mesh bounds grown by the coarsest band; bricks beyond the band store nothing (`EMPTY_INSIDE` / `EMPTY_OUTSIDE`). Distances are exact to the nearest triangle, through the new `concordia_bvh::Bvh::closest` (`Tree::nearest`, `Triangle::closest_point`); signs come from fast generalized winding numbers (dipoles for far nodes); open meshes (welded edges not shared by two triangles) are reported by `open()`. A ray hits within half a voxel of the surface, so 10 cm walls stop rays in 25 cm voxels. Parallel per brick, collected in order; `encode`/`decode` (versioned, little-endian) and `build_cached` through the DDC, keyed by the version, settings and mesh bytes.
+- **P9:** `concordia-gen`'s `Sdf` shapes and the rock's blend call `concordia_sdf::analytic::{sphere, cuboid, smooth_min}` (the request enum stays in `concordia-gen`, so `gen.run`'s schema is unchanged; its 55 tests and output hashes are too). `analytic::torus` is new.
+- **Tests (first):** `sdf_of_analytic_shapes_matches_exact_distance` (sphere, box, torus within half a voxel plus the chord error), `sdf_sign_is_correct_for_closed_and_reports_open_meshes`, `sdf_build_is_deterministic_and_cached`, `sphere_trace_hits_match_triangle_raycast` (within a voxel; a graze, where a ray passes within half a voxel of the torus before hitting it, is allowed if it really is that close, and must stay under 5%), `thin_walls_keep_a_minimum_thickness`, `coarser_mips_halve_the_voxels`, `settings_and_meshes_are_validated`, `analytic_shapes_are_exact_distances`; `concordia-bvh`'s `closest_triangle_matches_brute_force` (property test) and the closest-point regions.
+
 **9.0b4: normals and roughness from the prepass** (2026-11-29).
 - `gi::Technique::needs() -> ScreenInputs` (deferred from 9.0b2 to here, its first consumer); the prepass runs when VSM is on or the technique needs depth, normals or the HZB, and draws the normals target when it needs normals, the new `ViewMode::prepass_normals` is shown, or `Renderer::set_prepass_readback` is on.
 - The target (`Rgba16Float`): octahedral normal in xy (`gi_octa_encode`, the GI module's mapping), roughness in z, and **w = 1 where a surface was drawn** (the plan reserved w as 0; coverage is what consumers and tests need). It is a per-frame texture imported into the graph, its bindless index in the frame block's `gi.y`, so the view (and later Photon) read it by index.
@@ -258,6 +263,7 @@ M4's open question 4 ("stage B: M4.5 or backlog?") is answered by this milestone
 See *Phase 9.0b plan* in the refinement section: Vulkan ray queries, the `gi::Technique` seam, 3D textures, prepass normals and roughness, probe fixes, the TAA and VSM defaults, and the gate scenes.
 
 ### Phase 9.1: Mesh distance fields (`concordia-sdf`)
+**Refined (2026-11-29), in two steps:** **9.1a** (`m9/9.1a-mesh-sdf`): the CPU field, its build, cache, queries and sphere tracing, the analytic distances moved from `concordia-gen`, and `Bvh::closest`, with every test below; ADR-0201. **9.1b**: the GPU form, bricks quantized into a 3D atlas texture (9.0b3) with a Slang sampling module, tested against the CPU field on Metal, lavapipe and the 3090, and the per-mesh build as a derived artifact of mesh import. The field is built on proxies (GI's simplified meshes), so the clipmap (9.2) and the tracers (9.5) read the same surfaces probes do.
 - **Deliverables:**
   - sparse-brick SDFs per mesh: resolution from bounds and a quality setting, a narrow band, mips;
   - a deterministic build stored in the DDC;
