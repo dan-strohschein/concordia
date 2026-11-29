@@ -30,7 +30,7 @@ pub struct GiInstance {
 }
 
 /// What [`GiScene::update`] did.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct UpdateReport {
     /// The instance level was rebuilt (else refitted).
     pub rebuilt: bool,
@@ -38,6 +38,9 @@ pub struct UpdateReport {
     pub moved: usize,
     /// Instances left out (their mesh has no proxy).
     pub skipped: usize,
+    /// World bounds (min, max) of what changed: a moved instance's old and new place, and every
+    /// instance that appeared or went (M9 9.0b5; probes there relocate).
+    pub changed: Vec<(Vec3, Vec3)>,
 }
 
 /// GI's scene, kept across frames.
@@ -209,12 +212,55 @@ impl GiScene {
             );
         }
         let moved = if refit { moves.len() } else { placed.len() };
+        let changed = self.changed_bounds(&placed);
         self.placed = placed;
         UpdateReport {
             rebuilt: !refit,
             moved,
             skipped,
+            changed,
         }
+    }
+
+    /// The world bounds of the placements in `placed` or `self.placed` but not both (by mesh and
+    /// exact transform, counting repeats).
+    fn changed_bounds(&self, placed: &[(u32, Mat4)]) -> Vec<(Vec3, Vec3)> {
+        let key = |&(mesh, world): &(u32, Mat4)| (mesh, world.to_cols_array().map(f32::to_bits));
+        let mut count: BTreeMap<(u32, [u32; 16]), i64> = BTreeMap::new();
+        for p in placed {
+            *count.entry(key(p)).or_default() += 1;
+        }
+        for p in &self.placed {
+            *count.entry(key(p)).or_default() -= 1;
+        }
+        let mut changed = Vec::new();
+        for (side, list) in [(1, placed), (-1, self.placed.as_slice())] {
+            for p in list {
+                let left = count.get_mut(&key(p));
+                if let Some(n) = left.filter(|n| **n * side > 0) {
+                    *n -= side;
+                    changed.extend(self.world_bounds(*p));
+                }
+            }
+        }
+        changed
+    }
+
+    /// Placement `(mesh, world)`'s world-space bounds (`None` for an unknown mesh).
+    fn world_bounds(&self, (mesh, world): (u32, Mat4)) -> Option<(Vec3, Vec3)> {
+        let (lo, hi) = self.proxies.get(mesh as usize)?.bounds();
+        let corners = (0..8).map(|i| {
+            let pick = |bit: u32, a: f32, b: f32| if i & bit == 0 { a } else { b };
+            world.transform_point3(Vec3::new(
+                pick(1, lo.x, hi.x),
+                pick(2, lo.y, hi.y),
+                pick(4, lo.z, hi.z),
+            ))
+        });
+        Some(corners.fold(
+            (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY)),
+            |(a, b), c| (a.min(c), b.max(c)),
+        ))
     }
 
     /// `reference`'s look index (the fallback's when GI doesn't know it).

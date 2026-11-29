@@ -25,8 +25,12 @@ public static const float GI_BACKFACE = 0.2;
 //  12-20 the sky's SH9 irradiance  21 base hysteresis, max distance, normal bias, view bias
 //  22 the top level's acceleration-structure index (ray queries, M4 4.8c), 1 when used
 //  23 the old origin cell (int xyz) and 1 when the lattice scrolled this update (M4 4.8d)
+//  24 the origin cell (int xyz), rounded once on the CPU (M9 9.0b5)
+//  25 the moved bounds (buffer index, count; two float4 rows each) (M9 9.0b5)
 public struct GiVolume {
     public float3 origin; public float spacing;
+    // The world cell of probe (0, 0, 0) (row 24): never rounded here, so the CPU agrees.
+    public int3 origin_cell;
     public uint3 counts; public uint rays;
     // Bindless indices (structs passed by value must not hold pointers on Vulkan).
     public uint probes; public uint rays_buf; public uint irr; public uint dist;
@@ -37,7 +41,7 @@ public GiVolume gi_volume(uint params) {
     float4* p = (float4*)g_buffers.ptr[params];
     uint4* u = (uint4*)g_buffers.ptr[params];
     GiVolume v = {
-        p[0].xyz, p[0].w, u[1].xyz, u[1].w,
+        p[0].xyz, p[0].w, int3(asint(u[24].x), asint(u[24].y), asint(u[24].z)), u[1].xyz, u[1].w,
         u[2].x, u[2].y, u[2].z, u[2].w,
         p[21].y, p[21].z, p[21].w, p[21].x,
     };
@@ -59,12 +63,11 @@ public uint3 gi_probe_cell(GiVolume v, uint index) {
 
 // Toroidal addressing (M4 4.8d): a probe's slot is its world cell modulo the counts, so moving the
 // lattice by whole cells keeps every probe still inside in its slot.
-public int3 gi_origin_cell(GiVolume v) { return int3(round(v.origin / v.spacing)); }
 
 
 // The world cell the probe in slot `index` stands for.
 public int3 gi_world_cell(GiVolume v, uint index) {
-    int3 o = gi_origin_cell(v);
+    int3 o = v.origin_cell;
     int3 n = int3(v.counts);
     return o + wrap(int3(gi_probe_cell(v, index)) - o, n);
 }
@@ -78,7 +81,7 @@ public uint gi_slot(GiVolume v, int3 w) {
 // Probe `index`'s position: its world cell's grid point (keeping the origin's offset within a
 // cell, so origins needn't sit on multiples of the spacing) plus its relocation offset.
 public float3 gi_probe_position(GiVolume v, uint index) {
-    float3 within = v.origin - float3(gi_origin_cell(v)) * v.spacing;
+    float3 within = v.origin - float3(v.origin_cell) * v.spacing;
     return float3(gi_world_cell(v, index)) * v.spacing + within + gi_probes(v)[index].xyz;
 }
 
@@ -174,7 +177,7 @@ public float3 gi_irradiance(GiVolume v, float3 p, float3 n, float3 to_eye) {
     for (uint k = 0; k < 8; k++) {
         uint3 o = uint3(k & 1, (k >> 1) & 1, (k >> 2) & 1);
         uint3 cell = min(uint3(base) + o, v.counts - 1);
-        uint probe = gi_slot(v, gi_origin_cell(v) + int3(cell));
+        uint probe = gi_slot(v, v.origin_cell + int3(cell));
         if (!gi_probe_active(v, probe)) continue;
         float3 at = gi_probe_position(v, probe);
         float3 tri = lerp(1.0 - alpha, alpha, float3(o));

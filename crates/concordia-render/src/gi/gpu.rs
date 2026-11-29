@@ -4,7 +4,7 @@
 use std::num::NonZeroU64;
 
 use concordia_bvh::GpuBvh;
-use concordia_core::math::{IVec3, Mat3, UVec3, Vec3};
+use concordia_core::math::{IVec3, Mat3, UVec3, Vec3, Vec4};
 use concordia_rhi::{
     AccelDesc, AccelInstance, AccelerationStructure, Buffer, BufferDesc, BufferUsage, Command,
     CommandList, Device, MemoryLocation, Pipeline, QueueKind, Submit, TriangleGeometry,
@@ -85,6 +85,10 @@ pub struct GiInputs {
     /// Move probes out of geometry this update (the renderer does it while a lattice settles;
     /// relocating every frame on rotating rays jitters probes near the threshold).
     pub relocate: bool,
+    /// World bounds (min, max) of geometry that moved, appeared or went (`GiScene::update`'s
+    /// `changed`): probes whose grid points lie within them, grown by a spacing, relocate this
+    /// update while the others keep their offsets (M9 9.0b5).
+    pub moved: Vec<(Vec3, Vec3)>,
 }
 
 impl Default for GiInputs {
@@ -99,12 +103,13 @@ impl Default for GiInputs {
             light_events: Vec::new(),
             hysteresis: super::BASE_HYSTERESIS,
             relocate: true,
+            moved: Vec::new(),
         }
     }
 }
 
 /// Rows of the parameter block (`gi.slang`).
-const PARAM_ROWS: usize = 24;
+const PARAM_ROWS: usize = 26;
 /// Bordered tile sizes in texels (`gi.slang`).
 const IRR_TILE: u64 = 10;
 const DIST_TILE: u64 = 18;
@@ -185,6 +190,8 @@ pub struct GiProbes {
     instance_looks: Slot,
     lights: Slot,
     events: Slot,
+    /// The moved bounds (`GiInputs::moved`), two rows each.
+    moved: Slot,
     /// The instance tree's first node and order entry.
     tlas: (u32, u32),
     /// The scene as acceleration structures (with ray queries).
@@ -228,6 +235,7 @@ impl GiProbes {
             instance_looks: Slot::default(),
             lights: Slot::default(),
             events: Slot::default(),
+            moved: Slot::default(),
             tlas: (u32::MAX, 0),
             grid: None,
         })
@@ -280,6 +288,13 @@ impl GiProbes {
             .map(|e| e.extend(0.0).to_array())
             .collect();
         self.events.write(device, &bytes(&events), "gi events")?;
+        let moved: Vec<[f32; 4]> = inputs
+            .moved
+            .iter()
+            .flat_map(|(lo, hi)| [lo.extend(0.0).to_array(), hi.extend(0.0).to_array()])
+            .collect();
+        self.moved
+            .write(device, &bytes(&moved), "gi moved bounds")?;
         self.grid = Some(grid);
         let mut rows = self.param_rows(inputs, reset);
         rows[22] = [tlas.unwrap_or(0), u32::from(tlas.is_some()), 0, 0];
@@ -333,6 +348,24 @@ impl GiProbes {
         }
         let slot = IVec3::from(cell).rem_euclid(counts).as_uvec3();
         Some(slot.x + grid.counts.x * (slot.y + grid.counts.y * slot.z))
+    }
+
+    /// Every probe's relocation offset (xyz) and state (w: 0 inactive, 1 active, 2 fresh), by slot.
+    pub fn probe_states(&self, device: &dyn Device) -> Result<Vec<Vec4>, RenderError> {
+        let grid = self
+            .grid
+            .ok_or_else(|| RenderError::InvalidSettings("GI has no lattice yet".into()))?;
+        let count = u64::from(grid.counts.x * grid.counts.y * grid.counts.z);
+        let raw = download(device, self.probes.buffer()?, count * 16)?;
+        Ok(raw
+            .as_chunks::<16>()
+            .0
+            .iter()
+            .map(|t| {
+                let f = |k: usize| f32::from_le_bytes([t[k], t[k + 1], t[k + 2], t[k + 3]]);
+                Vec4::new(f(0), f(4), f(8), f(12))
+            })
+            .collect())
     }
 
     /// The parameter block's bindless index (what sampling reads; valid after `prepare`).
@@ -451,6 +484,8 @@ impl GiProbes {
             NORMAL_BIAS,
             VIEW_BIAS,
         ]);
+        rows[24] = origin_row(&g);
+        rows[25] = [self.moved.index, inputs.moved.len() as u32, 0, 0];
         rows
     }
 
@@ -540,9 +575,15 @@ impl GiProbes {
 /// The update's stages, each a named list of commands (a graph pass apiece, so each is timed).
 pub type GiPasses = Vec<(&'static str, Vec<Command>)>;
 
-/// The world cell of the lattice's probe (0, 0, 0).
+/// The world cell of the lattice's probe (0, 0, 0): rounded once, here, for the CPU and the GPU.
 fn origin_cell(grid: &ProbeGrid) -> [i32; 3] {
     (grid.origin / grid.spacing).round().as_ivec3().to_array()
+}
+
+/// The parameter block's row 24: the origin cell as integers (`gi.slang` reads it, M9 9.0b5).
+pub(super) fn origin_row(grid: &ProbeGrid) -> [u32; 4] {
+    let [x, y, z] = origin_cell(grid);
+    [x as u32, y as u32, z as u32, 0]
 }
 
 /// The grid, checked: counts 1..=256, a finite spacing and origin, 1..=512 rays (what the blend

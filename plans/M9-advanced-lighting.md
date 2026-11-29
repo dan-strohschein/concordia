@@ -1,5 +1,5 @@
 # M9: Advanced lighting (Photon global illumination)
-Status: **In progress (2026-11-28: P1–P12 approved); Phase 9.0 done; 9.0b2 done; 9.0b1 in review; next: 9.0b3** (ADR-0013) · Depends on: M4 (ray queries and proxy BLAS, HZB, VSM, temporal AA/upscaling, the reference path tracer, the probe volume, the perf harness), M2 phase 2.3 (Substrate-style material programs); M7 7.0b (perf measurement, for the budgets) · Detail level: **Refined after M4 and M8; 9.0b ready to execute, later phases refined as each starts** · Estimated effort: ~31 weeks (range 25–40), author plus agents
+Status: **In progress (2026-11-28: P1–P12 approved); Phase 9.0 done; 9.0b2 done; 9.0b1, 9.0b3, 9.0b4 and 9.0b5 in review; next: 9.0b6** (ADR-0013) · Depends on: M4 (ray queries and proxy BLAS, HZB, VSM, temporal AA/upscaling, the reference path tracer, the probe volume, the perf harness), M2 phase 2.3 (Substrate-style material programs); M7 7.0b (perf measurement, for the budgets) · Detail level: **Refined after M4 and M8; 9.0b ready to execute, later phases refined as each starts** · Estimated effort: ~31 weeks (range 25–40), author plus agents
 
 ## M9 refinement (2026-11-28, against the code after M4 and M8)
 **Approved by the author on 2026-11-28** ("go ahead": P1–P12 as recommended, P5's first option). Where it disagrees with the phase text below, this section wins.
@@ -139,6 +139,11 @@ Six steps, each its own branch and PR from `main`, in this order. 9.0b2 and 9.0b
 
 ### As built
 (Each step adds its entry here, newest first.)
+
+**9.0b5: probe fixes for the radiance cache** (2026-11-29; ADR-0104 amended; both backlog lines removed).
+- Origin cell: rounded once on the CPU, parameter row 24 (`GiVolume::origin_cell`); `gi_origin_cell` is gone from the shaders. Pinned by `the_parameter_block_carries_the_origin_cell` and `origin_cell_agrees_between_cpu_and_gpu_on_half_cells` (a check kernel, `gi_check.slang`, writes every slot's world cell; `probe_at` maps each back).
+- Relocation after moves: `UpdateReport::changed` (world bounds of moved, added and removed placements, by exact transform, counting repeats); `GiInputs::moved` (row 25 and a bounds buffer); probes whose grid points lie within the bounds grown by a spacing are **traced every update** (the round-robin and inactive-probe skips would otherwise leave relocation reading stale rays; found by the test) and relocated; `ProbeTechnique` keeps each bound for 8 updates and drops them on a lattice reset. `GiProbes::probe_states` reads offsets back.
+- **Tests:** first: `updates_report_the_bounds_of_what_changed`, `probes_relocate_after_a_wall_moves_into_them`, `relocation_after_a_move_is_local` (bit for bit), and the two origin tests. Unchanged: `gi_probes` (furnace, scroll, sunlit floor, hysteresis), `gi_render` (leak, stability, the BVH/ray-query match), `gi_model`, the renderer's 485 tests and the M4 gates.
 
 **9.0b2: the `gi::Technique` seam** (2026-11-28; ADR-0104 amended).
 - `gi::technique`: the crate's `Technique` trait (`name`, `configure`, `holds_mesh`, `add_mesh`, `add_material`, `prepare` → `Prepared { passes, params: Option<u32> }`, `ray_queries`), `GiFrame` (what `prepare` gets) and `technique_for`, the only match on `GiTechnique`'s variants (`grep 'GiTechnique::' crates/concordia-render/src` hits it and the tests). `ProbeTechnique` (`gi/probe_technique.rs`) is the probe code moved from `GiState`; `GiState` holds `Option<Box<dyn Technique>>`, rebuilds it when the technique changes and `configure`s it otherwise.

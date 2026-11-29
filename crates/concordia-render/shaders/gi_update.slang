@@ -156,8 +156,21 @@ bool light_event(GiVolume v, uint4* u, uint probe) {
 // or blended otherwise.
 static const uint GI_ROUND_ROBIN = 1;
 
+// Whether probe `index`'s grid point lies within moved bounds (row 25) grown by a spacing.
+bool gi_near_moved(GiVolume v, uint4* u, uint index) {
+    float3 point = float3(gi_world_cell(v, index)) * v.spacing + (v.origin - float3(v.origin_cell) * v.spacing);
+    float4* bounds = (float4*)g_buffers.ptr[u[25].x];
+    for (uint k = 0; k < u[25].y; k++) {
+        float3 lo = bounds[k * 2].xyz - v.spacing;
+        float3 hi = bounds[k * 2 + 1].xyz + v.spacing;
+        if (all(point >= lo) && all(point <= hi)) { return true; }
+    }
+    return false;
+}
+
 bool skipped(GiVolume v, uint4* u, uint probe) {
-    if (u[7].w != 0 || u[11].w != 0 || gi_probe_fresh(v, probe)) return false;
+    // Probes near moved geometry trace every update, active or not, so relocation reads fresh rays.
+    if (u[7].w != 0 || u[11].w != 0 || gi_probe_fresh(v, probe) || gi_near_moved(v, u, probe)) return false;
     if (!gi_probe_active(v, probe)) return true;
     return probe % GI_ROUND_ROBIN != u[4].w % GI_ROUND_ROBIN && !light_event(v, u, probe);
 }
@@ -284,14 +297,15 @@ void gi_border(uint3 id : SV_DispatchThreadID, uniform Push push) {
     }
 }
 
-// One thread per probe: move it out of geometry and decide whether it's active (`relocate`).
+// One thread per probe: move it out of geometry and decide whether it's active (`relocate`; fresh
+// probes; probes near moved geometry, M9 9.0b5).
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void gi_relocate(uint3 id : SV_DispatchThreadID, uniform Push push) {
     GiVolume v = gi_volume(push.params);
     if (id.x >= gi_probe_count(v)) return;
     uint4* u = (uint4*)g_buffers.ptr[push.params];
-    if (u[7].w == 0 && !gi_probe_fresh(v, id.x)) return;
+    if (u[7].w == 0 && !gi_probe_fresh(v, id.x) && !gi_near_moved(v, u, id.x)) return;
     float4* p = (float4*)g_buffers.ptr[push.params];
     uint backs = 0, hits = 0;
     float near_back = GI_MISS, near_front = GI_MISS;
