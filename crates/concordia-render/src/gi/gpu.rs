@@ -132,7 +132,7 @@ struct Kernels {
 
 /// A bindless buffer GI writes from the CPU or the GPU (Upload memory, grown as needed).
 #[derive(Debug, Default)]
-struct Slot {
+pub(crate) struct Slot {
     buffer: Option<Buffer>,
     size: u64,
     index: u32,
@@ -140,7 +140,12 @@ struct Slot {
 
 impl Slot {
     /// Holds at least `size` bytes (contents undefined after growing).
-    fn ensure(&mut self, device: &dyn Device, size: u64, label: &str) -> Result<(), RenderError> {
+    pub(crate) fn ensure(
+        &mut self,
+        device: &dyn Device,
+        size: u64,
+        label: &str,
+    ) -> Result<(), RenderError> {
         let size = size.max(16);
         if self.buffer.is_some() && self.size >= size {
             return Ok(());
@@ -161,7 +166,12 @@ impl Slot {
     }
 
     /// Writes `bytes` (growing first).
-    fn write(&mut self, device: &dyn Device, bytes: &[u8], label: &str) -> Result<(), RenderError> {
+    pub(crate) fn write(
+        &mut self,
+        device: &dyn Device,
+        bytes: &[u8],
+        label: &str,
+    ) -> Result<(), RenderError> {
         self.ensure(device, bytes.len() as u64, label)?;
         if let Some(b) = self.buffer
             && !bytes.is_empty()
@@ -171,7 +181,13 @@ impl Slot {
         Ok(())
     }
 
-    fn buffer(&self) -> Result<Buffer, RenderError> {
+    /// Its bindless index (valid once written).
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn index(&self) -> u32 {
+        self.index
+    }
+
+    pub(crate) fn buffer(&self) -> Result<Buffer, RenderError> {
         self.buffer
             .ok_or_else(|| RenderError::Shader("a GI buffer was used before it existed".into()))
     }

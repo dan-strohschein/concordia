@@ -1,5 +1,5 @@
 # M9: Advanced lighting (Photon global illumination)
-Status: **In progress (2026-11-28: P1–P12 approved); Phase 9.0 done; 9.0b1–9.0b5, 9.1a and 9.3a done; 9.0b6 in review; next: 9.1b, 9.2** (ADR-0013) · Depends on: M4 (ray queries and proxy BLAS, HZB, VSM, temporal AA/upscaling, the reference path tracer, the probe volume, the perf harness), M2 phase 2.3 (Substrate-style material programs); M7 7.0b (perf measurement, for the budgets) · Detail level: **Refined after M4 and M8; 9.0b ready to execute, later phases refined as each starts** · Estimated effort: ~31 weeks (range 25–40), author plus agents
+Status: **In progress (2026-11-28: P1–P12 approved); Phase 9.0 done; 9.0b1–9.0b5, 9.1a and 9.3a done; 9.0b6, 9.1b and 9.2a in review; next: 9.2b** (ADR-0013) · Depends on: M4 (ray queries and proxy BLAS, HZB, VSM, temporal AA/upscaling, the reference path tracer, the probe volume, the perf harness), M2 phase 2.3 (Substrate-style material programs); M7 7.0b (perf measurement, for the budgets) · Detail level: **Refined after M4 and M8; 9.0b ready to execute, later phases refined as each starts** · Estimated effort: ~31 weeks (range 25–40), author plus agents
 
 ## M9 refinement (2026-11-28, against the code after M4 and M8)
 **Approved by the author on 2026-11-28** ("go ahead": P1–P12 as recommended, P5's first option). Where it disagrees with the phase text below, this section wins.
@@ -139,6 +139,11 @@ Six steps, each its own branch and PR from `main`, in this order. 9.0b2 and 9.0b
 
 ### As built
 (Each step adds its entry here, newest first.)
+
+**9.1b: distance fields on the GPU** (2026-11-29; ADR-0201 amended).
+- `concordia-render`'s `gi::photon::sdf_atlas`: `pack` quantizes every field level's bricks to 8 bits over ± its band into one 3D `R8Unorm` atlas (9.0b3's textures) of `side`³ 8³-texel slots, with per-level records and brick tables; `SdfAtlas` uploads them (a whole-mip copy). `shaders/sdf.slang` (`sdf_field`, `sdf_distance`) samples a level with hardware trilinear filtering inside one brick. `gi::Slot` is shared with probe GI rather than copied.
+- **Tests (first):** `packing_places_every_stored_brick_and_quantizes_by_the_band`, `packing_past_the_atlas_is_an_error`, `gpu_sdf_samples_match_the_cpu_field` (512 points, both levels of a two-level field, within one 8-bit step, on Metal; lavapipe and the 3090 through the Vulkan runs). The SPIR-V check covers both new shaders.
+- **Differs from the refinement:** the per-mesh build as a derived artifact of mesh import moves to 9.2b, where the scene's meshes first need fields (`MeshSdf::build_cached` already caches them in the DDC).
 
 **9.3a: cards, the atlas and the capture budget** (2026-11-29; ADR-0200, ADR-0202).
 - `concordia-photon` (new; CPU only; ADR-0200 puts Photon's passes in `concordia-render` and its renderer-free parts here): `cards::place_cards` (dominant-axis groups split into depth layers, the nearest merged down to `max_cards`), `Card::{resolution, lod_for}`, `cards::coverage`; `atlas::Atlas` (a deterministic power-of-two quadtree whose freed squares merge back) and `atlas::schedule` (the per-frame capture budget).

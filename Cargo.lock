@@ -1366,6 +1366,7 @@ dependencies = [
  "concordia-rhi-select",
  "concordia-rhi-vulkan",
  "concordia-scene",
+ "concordia-sdf",
  "concordia-shaders",
  "concordia-terra",
  "concordia-testkit",

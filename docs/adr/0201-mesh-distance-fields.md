@@ -15,7 +15,7 @@ Photon traces its software rays through distance fields: per-mesh fields near th
 
 ## Consequences
 - Fields are exact to half a voxel against analytic shapes and agree with triangle ray casts to a voxel (grazes allowed and counted).
-- The CPU form keeps samples as `f32`; the GPU upload (9.1b) quantizes them into a 3D brick atlas.
+- The CPU form keeps samples as `f32`. The GPU form (9.1b) quantizes them to 8 bits over ± each level's band (a step of a sixteenth of a voxel at the default band) into one 3D `R8Unorm` atlas of 8³-texel brick slots; hardware trilinear filtering stays inside a brick because bricks share their border samples. GPU samples match the CPU field within one step.
 - Building costs a closest-point query and a winding number per band sample; proxy meshes keep it small. A coarse sign grid or quantized storage can come later if builds are slow.
 
 ## Alternatives considered
