@@ -69,6 +69,10 @@ pub(crate) trait Technique: Send {
     fn ray_queries(&self) -> bool;
     /// The screen inputs it reads.
     fn needs(&self) -> ScreenInputs;
+    /// Its surface cache, whose cards the renderer captures each frame (M9 9.3b; none by default).
+    fn surface_cache(&mut self) -> Option<&mut crate::gi::photon::surface_cache::SurfaceCache> {
+        None
+    }
 }
 
 /// The technique `gi` runs (`None` while off); the one place that matches on [`GiTechnique`].

@@ -265,6 +265,16 @@ struct FrameBlocks {
 }
 
 /// Everything `execute` records for one frame.
+/// What capturing an instance's cards draws (M9 9.3b): its M1 draw, the card's frame block
+/// substituted.
+#[derive(Clone)]
+struct CaptureSource {
+    push: DrawPush,
+    vertices: u32,
+    shape: Option<crate::shape::ProgramShape>,
+    double_sided: bool,
+}
+
 struct FramePlan<'a> {
     draws: Vec<Draw>,
     /// The meshlet path's code buffer, its layout, the CPU's counts and the GPU tally's inputs:
@@ -300,6 +310,8 @@ struct FramePlan<'a> {
     vsm_drawn: Option<Buffer>,
     /// The GI probes' update (M4 4.8).
     gi: Option<crate::gi::GiPasses>,
+    /// The surface cache's card captures (M9 9.3b).
+    capture: Option<crate::gi::photon::capture::CapturePass>,
     /// Skybox pipeline and push constants, drawn first in the forward pass.
     sky: Option<(Pipeline, Vec<u8>)>,
     output: Output,
@@ -1353,7 +1365,7 @@ impl Renderer {
         })?;
         let gi_params = gi.as_ref().and_then(|(_, index)| *index);
         let mut gi_update = gi.map(|(commands, _)| commands);
-        let block = frame_block(&FrameParams {
+        let frame_params = FrameParams {
             view_proj,
             view: view_m,
             eye: eye(&view.world),
@@ -1390,7 +1402,8 @@ impl Renderer {
             prepass_normals: normals_target
                 .map(|t| device.texture_index(t).map(|i| i.0))
                 .transpose()?,
-        });
+        };
+        let block = frame_block(&frame_params);
         let frame_buf = frame.keep(up.buffer(device, &block, "frame")?);
         let inst_buf = frame.keep(up.buffer(device, &instances, "instances")?);
         let mat_buf = frame.keep(up.buffer(device, &material_bytes, "materials")?);
@@ -1433,6 +1446,9 @@ impl Renderer {
         let mut path_instances: Vec<Option<(concordia_core::id::EntityId, u32)>> =
             vec![None; order.len()];
         let mut casting = std::hash::DefaultHasher::new();
+        // The surface cache captures any drawn instance's cards, seen or culled (M9 9.3b).
+        let capturing = self.gi.surface_cache().is_some();
+        let mut capture_sources: Vec<Option<CaptureSource>> = vec![None; world.draws.len()];
         for (
             instance,
             DrawOrder {
@@ -1467,6 +1483,28 @@ impl Renderer {
             }
             let shape = self.programs.shape(&world.draws[item].material).cloned();
             let variant = (samples, double_sided, blend);
+            let push = DrawPush {
+                frame: frame_i,
+                instances: inst_i,
+                instance,
+                materials: mat_i,
+                material: material_index,
+                indices: mesh.indices,
+                positions: mesh.positions,
+                normals: mesh.normals,
+                tangents: mesh.tangents,
+                uvs: mesh.uvs,
+                joints: mesh.joints,
+                weights: mesh.weights,
+            };
+            if capturing {
+                capture_sources[item] = Some(CaptureSource {
+                    push,
+                    vertices: mesh.count,
+                    shape: shape.clone(),
+                    double_sided,
+                });
+            }
             if let (Some(mesh_row), Some((_, info))) = (meshlet_row, mesh.meshlets) {
                 // The GPU culls meshlet-path instances (M4 4.4): every one gets its bucket.
                 path_instances[instance as usize] = Some((world.draws[item].entity, info.meshlets));
@@ -1532,20 +1570,6 @@ impl Renderer {
                     }),
                 }
             }
-            let push = DrawPush {
-                frame: frame_i,
-                instances: inst_i,
-                instance,
-                materials: mat_i,
-                material: material_index,
-                indices: mesh.indices,
-                positions: mesh.positions,
-                normals: mesh.normals,
-                tangents: mesh.tangents,
-                uvs: mesh.uvs,
-                joints: mesh.joints,
-                weights: mesh.weights,
-            };
             let pipeline = self.pipelines.for_view(
                 device,
                 view_mode,
@@ -1569,6 +1593,14 @@ impl Renderer {
                 }),
             }
         }
+        let capture = self.capture_pass(
+            device,
+            world,
+            &frame_params,
+            &capture_sources,
+            &mut up,
+            frame,
+        )?;
         // Reused shadow maps draw nothing, so their casters are neither culled nor laid out. The
         // culling switches are part of the key, so comparing culling on and off redraws them.
         std::hash::Hash::hash(&self.culling, &mut casting);
@@ -1839,6 +1871,7 @@ impl Renderer {
             vsm_draws,
             vsm_drawn,
             gi: gi_update.take(),
+            capture,
             sky,
             output,
             uploads,
@@ -2411,6 +2444,77 @@ impl Renderer {
     /// True if the frame splits for two-pass occlusion: the test is on, something takes the
     /// meshlet path, the HZB can come from the depth (single-sample, or resolved with min), and
     /// the occlusion test takes the projection.
+    /// The surface cache's captures this frame (M9 9.3b), when the GI technique keeps a cache:
+    /// each planned card's instance drawn with the capture pipeline and the card's frame block.
+    fn capture_pass(
+        &mut self,
+        device: &dyn Device,
+        world: &RenderWorld,
+        params: &FrameParams<'_>,
+        sources: &[Option<CaptureSource>],
+        up: &mut Uploads,
+        frame: &mut FrameResources,
+    ) -> Result<Option<crate::gi::photon::capture::CapturePass>, RenderError> {
+        use crate::gi::photon::{capture, surface_cache::CacheTarget};
+        let Some(cache) = self.gi.surface_cache() else {
+            return Ok(None);
+        };
+        let jobs = cache.plan(world, params.eye);
+        if jobs.is_empty() {
+            return Ok(None);
+        }
+        let textures = CacheTarget::ALL.map(|t| cache.texture(t));
+        let side = NonZeroU32::new(cache.side()).unwrap_or(NonZeroU32::MIN);
+        let first_use = cache.take_first_use();
+        let mut draws = Vec::with_capacity(jobs.len());
+        for job in jobs {
+            let Some(source) = &sources[job.item] else {
+                continue;
+            };
+            let block = frame_block(&FrameParams {
+                view_proj: job.view_proj,
+                view: job.view,
+                eye: job.eye,
+                size: (job.rect.width, job.rect.height),
+                view_mode: 0,
+                prev_view_proj: job.view_proj,
+                jitter: [0.0; 2],
+                hzb: None,
+                ..*params
+            });
+            let buffer = frame.keep(up.buffer(device, &block, "card frame")?);
+            let push = DrawPush {
+                frame: device.buffer_index(buffer)?.0,
+                ..source.push
+            };
+            draws.push(capture::CaptureDraw {
+                pipeline: self.pipelines.card_capture(
+                    device,
+                    source.double_sided,
+                    source.shape.as_ref(),
+                )?,
+                push: push.bytes(),
+                vertices: source.vertices,
+                rect: job.rect,
+            });
+        }
+        Ok(Some(capture::CapturePass {
+            draws,
+            clear: self.pipelines.card_clear(device)?,
+            textures,
+            side,
+            first_use,
+        }))
+    }
+
+    /// The technique's surface cache (the capture tests).
+    #[cfg(test)]
+    pub(crate) fn surface_cache(
+        &mut self,
+    ) -> Option<&mut crate::gi::photon::surface_cache::SurfaceCache> {
+        self.gi.surface_cache()
+    }
+
     /// Records the frame's shadow technique in the stats (page counts arrive with the readback).
     fn note_shadows(&mut self, vsm_on: bool) {
         use crate::vsm::ShadowTechnique;
@@ -2560,6 +2664,7 @@ impl Renderer {
             vsm_draws,
             vsm_drawn,
             gi,
+            capture,
             sky,
             output,
             uploads,
@@ -2680,6 +2785,9 @@ impl Renderer {
             }
             None => None,
         };
+        if let Some(capture) = capture {
+            crate::gi::photon::capture::add_capture(&mut graph, capture);
+        }
         for (name, commands) in gi.into_iter().flatten() {
             graph.add_pass_recorded(
                 name,

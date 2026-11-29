@@ -96,6 +96,13 @@ impl GiState {
         Ok(prepared.map(|Prepared { passes, params }| (passes, params)))
     }
 
+    /// The technique's surface cache, if it keeps one (M9 9.3b).
+    pub(crate) fn surface_cache(
+        &mut self,
+    ) -> Option<&mut crate::gi::photon::surface_cache::SurfaceCache> {
+        self.technique.as_mut().and_then(|t| t.surface_cache())
+    }
+
     /// What GI did last frame.
     pub(crate) fn stats(&self) -> &GiStats {
         &self.stats

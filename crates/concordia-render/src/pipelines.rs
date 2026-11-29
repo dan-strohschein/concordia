@@ -267,6 +267,12 @@ pub(crate) struct Pipelines {
     prepass_normals_fs: Option<ShaderSource>,
     /// Its pipelines by vertex source.
     prepass_normals: BTreeMap<Geometry, Pipeline>,
+    /// The surface cache's capture fragment shader per program shape (M9 9.3b), compiled on use.
+    capture_shaped: BTreeMap<Option<ProgramShape>, ShaderSource>,
+    /// Its pipelines by face culling and shape.
+    captures: BTreeMap<(bool, Option<ProgramShape>), Pipeline>,
+    /// The pipeline clearing a card's rectangle.
+    capture_clear: Option<Pipeline>,
     /// Full-screen pipelines by fragment shader and sample count.
     skies: BTreeMap<(Fullscreen, u8), Pipeline>,
     grid: (ShaderSource, ShaderSource),
@@ -384,6 +390,9 @@ impl Pipelines {
             hzb_view,
             prepass_normals_fs: None,
             prepass_normals: BTreeMap::new(),
+            capture_shaped: BTreeMap::new(),
+            captures: BTreeMap::new(),
+            capture_clear: None,
             skies: BTreeMap::new(),
             overlay,
             overlays: BTreeMap::new(),
@@ -567,16 +576,104 @@ impl Pipelines {
         if let Some(source) = self.shaped.get(shape) {
             return Ok(source.clone());
         }
+        let source = self.compile_fragment(device, "fs", Some(shape))?;
+        self.shaped.insert(shape.clone(), source.clone());
+        Ok(source)
+    }
+
+    /// `forward.slang`'s fragment entry `entry`, specialized to `shape` (none: the base shader).
+    fn compile_fragment(
+        &self,
+        device: &dyn Device,
+        entry: &str,
+        shape: Option<&ProgramShape>,
+    ) -> Result<ShaderSource, RenderError> {
+        let defines = shape.map(ProgramShape::defines).unwrap_or_default();
         let module = compile_with(
             device,
             self.compiler.as_ref(),
             "forward.slang",
-            "fs",
+            entry,
             Stage::Fragment,
-            shape.defines(),
+            defines,
         )?;
-        self.shaped.insert(shape.clone(), module.source());
         Ok(module.source())
+    }
+
+    /// The surface cache's capture pipeline (M9 9.3b) for M1 draws of a program `shape`: the
+    /// atlas's three targets, single-sample, depth-tested, back faces culled unless
+    /// `double_sided`, the forward pass's push constants.
+    pub(crate) fn card_capture(
+        &mut self,
+        device: &dyn Device,
+        double_sided: bool,
+        shape: Option<&ProgramShape>,
+    ) -> Result<Pipeline, RenderError> {
+        let key = (double_sided, shape.cloned());
+        if let Some(p) = self.captures.get(&key) {
+            return Ok(*p);
+        }
+        let fragment = match self.capture_shaped.get(&key.1) {
+            Some(f) => f.clone(),
+            None => {
+                let f = self.compile_fragment(device, "card_capture_fs", shape)?;
+                self.capture_shaped.insert(key.1.clone(), f.clone());
+                f
+            }
+        };
+        let raster = Raster {
+            fragment: Some(fragment),
+            colors: crate::gi::photon::surface_cache::CacheTarget::ALL
+                .map(|t| t.format())
+                .to_vec(),
+            depth: DepthState {
+                format: DEPTH,
+                compare: CompareOp::GreaterEqual,
+                write: true,
+            },
+            samples: SampleCount::X1,
+            cull: match double_sided {
+                true => CullMode::None,
+                false => CullMode::Back,
+            },
+            blend: BlendMode::Opaque,
+            color_writes: ColorWrites::ALL,
+            label: format!(
+                "card capture{}",
+                if shape.is_some() { " layered" } else { "" }
+            ),
+        };
+        let pipeline = self.create(device, Geometry::Mesh, raster)?;
+        self.captures.insert(key, pipeline);
+        Ok(pipeline)
+    }
+
+    /// The pipeline clearing a card's rectangle: a full-screen triangle writing zeros to the
+    /// atlas's targets and far depth.
+    pub(crate) fn card_clear(&mut self, device: &dyn Device) -> Result<Pipeline, RenderError> {
+        if let Some(p) = self.capture_clear {
+            return Ok(p);
+        }
+        let fragment = self.compile_fragment(device, "card_clear_fs", None)?;
+        let pipeline = device.create_graphics_pipeline(&GraphicsPipelineDesc {
+            vertex: self.sky.0.clone(),
+            fragment: Some(fragment),
+            color_formats: crate::gi::photon::surface_cache::CacheTarget::ALL
+                .map(|t| t.format())
+                .to_vec(),
+            depth: Some(DepthState {
+                format: DEPTH,
+                compare: CompareOp::Always,
+                write: true,
+            }),
+            samples: SampleCount::X1,
+            cull: CullMode::None,
+            blend: BlendMode::Opaque,
+            color_writes: ColorWrites::ALL,
+            label: "card clear".into(),
+        })?;
+        self.capture_clear = Some(pipeline);
+        Ok(pipeline)
     }
 
     /// The camera prepass's pipeline writing depth, normals and roughness (M9 9.0b4) for draws
