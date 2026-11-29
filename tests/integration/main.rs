@@ -58,6 +58,10 @@ mod m4_graph_enemy;
 mod m4_lighting_quality;
 #[path = "../gates/m4_meshlet_geometry.rs"]
 mod m4_meshlet_geometry;
+#[path = "../gates/m8_destruction.rs"]
+mod m8_destruction;
+#[path = "../gates/m8_garments.rs"]
+mod m8_garments;
 #[path = "../gates/m_minus1_scaffold.rs"]
 mod m_minus1_scaffold;
 mod quarry;

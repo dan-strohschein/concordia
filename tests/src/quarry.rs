@@ -160,11 +160,21 @@ impl Quarry {
     /// Copies the example as git holds it (generated meshes left out), stages the mannequin,
     /// restores the generated meshes with `gen.restore` and opens the scene.
     pub fn fresh() -> Self {
+        Self::fresh_with(|_| {}, |_| {})
+    }
+
+    /// [`Quarry::fresh`], with `prepare` run on the copy before its engine starts (e.g. to edit
+    /// its manifest) and `configure` on the engine's config (e.g. its thread count).
+    pub fn fresh_with(
+        prepare: impl FnOnce(&Path),
+        configure: impl FnOnce(&mut EngineConfig),
+    ) -> Self {
         let dir = tempfile::tempdir().expect("a temporary folder");
         copy_tree(&project(), dir.path()).expect("the example copies");
         remove_generated(dir.path());
         stage_character(dir.path()).expect("the mannequin stages");
-        let (engine, session) = engine(dir.path());
+        prepare(dir.path());
+        let (engine, session) = engine_with(dir.path(), configure);
         let mut q = Self {
             dir,
             engine,
@@ -238,6 +248,20 @@ impl Quarry {
     }
 }
 
+/// Sets `[section]`'s body in the manifest at `root` to `body` (the section must be there).
+pub fn set_section(root: &Path, section: &str, body: &str) {
+    let path = root.join("concordia.toml");
+    let text = std::fs::read_to_string(&path).expect("the quarry's manifest");
+    let header = format!("[{section}]\n");
+    assert_eq!(
+        text.matches(&header).count(),
+        1,
+        "one {header:?} in the manifest"
+    );
+    let text = text.replace(&header, &format!("{header}{body}\n"));
+    std::fs::write(path, text).expect("the manifest writes");
+}
+
 /// Removes the generated meshes from a copy (git doesn't hold them), so a restore must make them.
 fn remove_generated(root: &Path) {
     for dir in ["assets/meshes", "assets/garments"] {
@@ -254,9 +278,15 @@ fn remove_generated(root: &Path) {
 
 /// An engine on the project at `root` (its modules; deterministic ids) and a session.
 pub fn engine(root: &Path) -> (Engine, SessionId) {
+    engine_with(root, |_| {})
+}
+
+/// [`engine`] with `configure` run on its config first.
+pub fn engine_with(root: &Path, configure: impl FnOnce(&mut EngineConfig)) -> (Engine, SessionId) {
     let project = concordia_app::Project::load(root).expect("the quarry's manifest");
     let mut config: EngineConfig = project.engine_config().expect("the quarry's modules");
     config.deterministic_ids = Some(8);
+    configure(&mut config);
     let mut engine = Engine::new(config).expect("an engine");
     let session = engine.open_session();
     (engine, session)
