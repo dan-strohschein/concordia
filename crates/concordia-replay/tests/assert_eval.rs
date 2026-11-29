@@ -202,3 +202,37 @@ fn assert_eval_refuses_bad_text_naming_the_problem() {
     );
     assert!(err.message.contains("Transform"), "did you mean: {err:?}");
 }
+
+/// A replay recorded on another platform (or build) is refused unless `force` is set, as with
+/// `replay.run`; forced, it evaluates as usual (M8 8.12d: committed replays are recorded on the
+/// reference Mac, and their gates must run on Linux too).
+#[test]
+fn assert_eval_over_a_replay_from_another_platform_needs_force() {
+    let mut rig = walked();
+    let file = rig.dir.path().join(PATH);
+    let text = std::fs::read_to_string(&file).unwrap();
+    let here = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
+    assert!(text.contains(&here), "the recording names this platform");
+    std::fs::write(&file, text.replace(&here, "elsewhere-cpu")).unwrap();
+
+    let refused = rig.err(
+        "assert.eval",
+        json!({"assertions": [REACH], "source": "replay", "path": PATH}),
+    );
+    assert_eq!(
+        refused.kind,
+        concordia_api::ApiErrorKind::ReplayMismatch,
+        "{refused:?}"
+    );
+
+    let forced = rig.ok(
+        "assert.eval",
+        json!({"assertions": [REACH], "source": "replay", "path": PATH, "force": true}),
+    );
+    let r = &forced["results"][0];
+    assert_eq!(
+        (&r["status"], &r["decided_at"]),
+        (&json!("passed"), &json!(241)),
+        "{forced}"
+    );
+}

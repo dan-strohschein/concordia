@@ -70,13 +70,19 @@ fn snuffer_graph_replay_verifies_tick_for_tick() {
     assert_eq!(run["ticks"], REPLAY_TICKS);
 }
 
+/// Exact on the platform the replay was recorded on; elsewhere floats may differ, so the run is
+/// forced past the platform and module checks (as `snuffer_graph_replay_verifies_tick_for_tick`;
+/// M8 8.12d: it failed on every Linux machine, the replay being recorded on macOS).
 #[test]
 fn snuffer_graph_replay_assertions_pass() {
     let mut n = with_committed();
-    let checked = n.ok(
-        "assert.eval",
-        json!({"source": "replay", "path": REPLAY, "assertions": SNUFFER_ASSERTIONS}),
-    );
+    let text = std::fs::read_to_string(n.root().join(REPLAY)).unwrap();
+    let here = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
+    let mut params = json!({"source": "replay", "path": REPLAY, "assertions": SNUFFER_ASSERTIONS});
+    if !text.contains(&here) {
+        params["force"] = json!(true);
+    }
+    let checked = n.ok("assert.eval", params);
     assert_eq!(checked["ok"], true, "{checked:#}");
 }
 

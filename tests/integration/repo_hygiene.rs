@@ -667,6 +667,9 @@ fn vulkan_gpu_workflow_runs_on_the_self_hosted_gpu_only_on_demand() {
             "nextest run -p concordia-rhi-vulkan",
             "nextest run --workspace",
             "golden-vulkan-gpu",
+            // M8 8.12d: `cargo metadata --offline` (the dependency tests) needs every platform's
+            // crates downloaded, which a fresh runner hasn't done.
+            "cargo fetch",
         ],
     );
     let workflow =
