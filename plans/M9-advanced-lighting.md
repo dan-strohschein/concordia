@@ -1,5 +1,5 @@
 # M9: Advanced lighting (Photon global illumination)
-Status: **In progress (2026-11-28: P1–P12 approved); Phase 9.0 done; 9.0b1–9.0b5, 9.1a–9.1b, 9.2a–9.2b, 9.3a–9.3b, 9.4a–9.4c, 9.5a–9.5c, 9.6a–9.6b and 9.7a done; 9.0b6, 9.7b and 9.9a in review; next: 9.0b6, then 9.6c** (ADR-0013) · Depends on: M4 (ray queries and proxy BLAS, HZB, VSM, temporal AA/upscaling, the reference path tracer, the probe volume, the perf harness), M2 phase 2.3 (Substrate-style material programs); M7 7.0b (perf measurement, for the budgets) · Detail level: **Refined after M4 and M8; 9.0b ready to execute, later phases refined as each starts** · Estimated effort: ~31 weeks (range 25–40), author plus agents
+Status: **In progress (2026-11-28: P1–P12 approved); Phase 9.0 done; 9.0b1–9.0b5, 9.1a and 9.3a done; 9.2a done; 9.0b6, 9.1b, 9.2b, 9.3b, 9.4a–9.4c 9.5a–9.5c, 9.6a–9.6b, 9.7a–9.7b and 9.9a in review; next: 9.0b6, then 9.6c** (ADR-0013) · Depends on: M4 (ray queries and proxy BLAS, HZB, VSM, temporal AA/upscaling, the reference path tracer, the probe volume, the perf harness), M2 phase 2.3 (Substrate-style material programs); M7 7.0b (perf measurement, for the budgets) · Detail level: **Refined after M4 and M8; 9.0b ready to execute, later phases refined as each starts** · Estimated effort: ~31 weeks (range 25–40), author plus agents
 
 ## M9 refinement (2026-11-28, against the code after M4 and M8)
 **Approved by the author on 2026-11-28** ("go ahead": P1–P12 as recommended, P5's first option). Where it disagrees with the phase text below, this section wins.
@@ -139,6 +139,10 @@ Six steps, each its own branch and PR from `main`, in this order. 9.0b2 and 9.0b
 
 ### As built
 (Each step adds its entry here, newest first.)
+
+**9.9a: the GI report** (2026-11-29).
+- `render.stats` `gi.photon` (`PhotonStats`, from `Technique::photon_stats`, filled by `SurfaceCache::report`): cards with atlas space, captured, lit last frame, atlas texels used and in all, update lag (frames since the longest-waiting captured card was lit), and the entities whose cards are missing (no atlas space in the last plan) or stale (unlit for over `STALE_FRAMES`, 8). Absent for other techniques, so other stats are unchanged. The agents guide and the editor's generated types list it.
+- **Tests (first):** `gi_report_names_stale_and_missing_cards` (a room under the fast settings: 36 cards, all captured, none missing or stale, lag ≤ 1; with a 512² atlas and one card lit a frame: fewer cards, the slabs without room named as missing, a lag over 8 and the waiting slabs named as stale; every name parses as an entity id). Not recording missing cards fails it.
 
 **9.7b: the gathers' spatial filter** (2026-11-29).
 - `gather_filter` (`gather.slang`): after each gather's resolve (an in-pass barrier between), an edge-aware 5 × 5 blur into a third "display" texture the forward pass reads; the unfiltered pair stays the history, so filtering never feeds back. Weights: screen distance (for reflections out to their lobe's width, roughness / 0.5, so a mirror isn't blurred), the prepass normals' agreement (cos³²) and view distance (within 2% + 2 cm). The gather pass declares both its writes (`add_compute`).
@@ -460,6 +464,7 @@ See *Phase 9.0b plan* in the refinement section: Vulkan ray queries, the `gi::Te
   - `far_field_hits_are_lit_from_the_coarse_level`.
 
 ### Phase 9.9: Scalability, tooling and Studio
+**Refined (2026-11-29), in steps:** **9.9a** (`m9/9.9a-gi-report`): the MCP-readable GI report (`render.stats` `gi.photon`), with `gi_report_names_stale_and_missing_cards`; tiers, view modes, per-pass stats, the tech artist's scope and skill follow once the gate scenes are in (9.0b6) and 9.10's budgets can be measured.
 - **Deliverables:**
   - tiers (low = DDGI; medium = Photon with software tracing and probe reflections; high = hardware tracing; epic = hit shading), selected in `concordia.toml` `[render] gi` with a per-platform default;
   - view modes: surface cache, cards, distance fields, screen probes, radiance cache and GI only;

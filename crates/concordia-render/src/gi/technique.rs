@@ -77,6 +77,10 @@ pub(crate) trait Technique: Send {
     fn ray_queries(&self) -> bool;
     /// The screen inputs it reads.
     fn needs(&self) -> ScreenInputs;
+    /// Its surface cache's report (Photon; none for others).
+    fn photon_stats(&self) -> Option<PhotonStats> {
+        None
+    }
     /// Its surface cache, whose cards the renderer captures each frame (M9 9.3b; none by default).
     fn surface_cache(&mut self) -> Option<&mut crate::gi::photon::surface_cache::SurfaceCache> {
         None
@@ -113,6 +117,30 @@ pub struct GiStats {
     pub ray_queries: bool,
     /// The passes it added to the frame graph, in order.
     pub passes: Vec<String>,
+    /// Photon's surface cache, when Photon ran (M9 9.9a).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photon: Option<PhotonStats>,
+}
+
+/// Photon's surface cache as an agent sees it (`render.stats` `gi.photon`; M9 9.9a).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub struct PhotonStats {
+    /// Cards with atlas space.
+    pub cards: u32,
+    /// Of those, cards captured.
+    pub captured: u32,
+    /// Cards lit last frame.
+    pub lit: u32,
+    /// Atlas texels in use.
+    pub atlas_used: u64,
+    /// The atlas's texels.
+    pub atlas_texels: u64,
+    /// Frames since the longest-waiting captured card was lit.
+    pub update_lag: u64,
+    /// Entities whose cards found no atlas space (their GI hits read black).
+    pub missing: Vec<String>,
+    /// Entities with a card unlit for over `STALE_FRAMES` (its light lags changes).
+    pub stale: Vec<String>,
 }
 
 #[cfg(test)]

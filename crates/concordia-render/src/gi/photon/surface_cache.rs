@@ -19,6 +19,9 @@ use concordia_rhi::{
 
 use crate::{RenderError, RenderWorld};
 
+/// A captured card unlit for more frames than this is stale in the GI report.
+pub(crate) const STALE_FRAMES: u64 = 8;
+
 /// The atlas's albedo and opacity format.
 pub(crate) const ALBEDO: Format = Format::Rgba8Unorm;
 /// Normal (octahedral xy), depth across the card (0 at its face) and coverage.
@@ -168,6 +171,10 @@ pub(crate) struct SurfaceCache {
     frame: u64,
     /// The scene changed (every card was marked dirty) since the gather last asked.
     changed: bool,
+    /// Entities whose cards found no atlas space in the last plan.
+    missing: std::collections::BTreeSet<EntityId>,
+    /// Cards lit by the last table upload.
+    lit_last: u32,
 }
 
 impl SurfaceCache {
@@ -230,6 +237,8 @@ impl SurfaceCache {
             captured_last: 0,
             frame: 0,
             changed: false,
+            missing: std::collections::BTreeSet::new(),
+            lit_last: 0,
         })
     }
 
@@ -274,10 +283,12 @@ impl SurfaceCache {
         }
         let mut requests = Vec::new();
         let mut pending = Vec::new();
+        self.missing.clear();
         for (key, (item, card, world_m, material)) in &seen {
             if !self.entries.contains_key(key) {
                 let [w, h] = self.texels(card, world_m);
                 let Some(rect) = self.atlas.alloc(w, h) else {
+                    self.missing.insert(key.0);
                     continue;
                 };
                 let entry = CachedCard {
@@ -393,6 +404,29 @@ impl SurfaceCache {
     /// Frames lit so far.
     pub(crate) fn frame(&self) -> u64 {
         self.frame
+    }
+
+    /// What an agent reads of the cache (`render.stats` `gi.photon`).
+    pub(crate) fn report(&self) -> crate::gi::PhotonStats {
+        let captured: Vec<&CachedCard> = self.entries.values().filter(|c| c.captured).collect();
+        let lag = |c: &CachedCard| self.frame.saturating_sub(c.last_lit);
+        let mut stale: Vec<String> = captured
+            .iter()
+            .filter(|c| lag(c) > STALE_FRAMES)
+            .map(|c| c.entity.to_string())
+            .collect();
+        stale.dedup();
+        let side = u64::from(self.settings.atlas);
+        crate::gi::PhotonStats {
+            cards: self.entries.len() as u32,
+            captured: captured.len() as u32,
+            lit: self.lit_last,
+            atlas_used: self.atlas.used_texels(),
+            atlas_texels: side * side,
+            update_lag: captured.iter().map(|c| lag(c)).max().unwrap_or(0),
+            missing: self.missing.iter().map(|e| e.to_string()).collect(),
+            stale,
+        }
     }
 
     /// A card's texels across at LOD 0 on an instance placed by `world`, within `max_card`.
@@ -515,6 +549,7 @@ impl SurfaceCache {
         let work = light_schedule(&captured, eye, budget);
         let refs = self.tables.upload(device, &captured, &work)?;
         self.frame += 1;
+        self.lit_last = work.len() as u32;
         let keys: Vec<_> = self
             .entries
             .iter()

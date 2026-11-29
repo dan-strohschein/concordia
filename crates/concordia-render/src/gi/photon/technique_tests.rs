@@ -313,3 +313,65 @@ fn gather_history_follows_the_camera() {
         );
     }
 }
+
+/// Photon with a small atlas and lighting budget, so some cards find no room and some wait.
+fn starved() -> Option<Renderer> {
+    let device = crate::test_gpu::device()?;
+    let mut r = Renderer::new(device, Box::new(crate::test_gpu::compiler())).unwrap();
+    let mut settings = PhotonSettings::fast();
+    settings.cache.atlas = 512;
+    settings.light.budget = 1;
+    r.plug_gi_technique(Box::new(PhotonTechnique::new(settings)));
+    Some(r)
+}
+
+#[test]
+fn gi_report_names_stale_and_missing_cards() {
+    let (Some(mut healthy), Some(mut starved)) = (photon(), starved()) else {
+        return;
+    };
+    let mut boxes = Boxes::new();
+    let walls = boxes.material("wall", RHO, 0.0);
+    room(
+        &mut boxes,
+        &walls,
+        Vec3::new(-2.0, 0.0, -2.0),
+        Vec3::new(2.0, 3.0, 2.0),
+    );
+    for _ in 0..40 {
+        boxes.frame(&mut healthy, Vec3::new(0.0, 2.5, 0.3), Vec3::ZERO);
+        boxes.frame(&mut starved, Vec3::new(0.0, 2.5, 0.3), Vec3::ZERO);
+    }
+    let ok = healthy.stats().gi.photon.expect("Photon reports");
+    assert_eq!(ok.cards, 36, "six cards for each of six slabs: {ok:?}");
+    assert_eq!(ok.captured, 36);
+    assert!(ok.missing.is_empty() && ok.stale.is_empty(), "{ok:?}");
+    assert!(ok.update_lag <= 1, "every card lit every frame: {ok:?}");
+    assert!(
+        ok.atlas_used > 0 && ok.atlas_used <= ok.atlas_texels,
+        "{ok:?}"
+    );
+    let bad = starved.stats().gi.photon.expect("Photon reports");
+    assert!(
+        bad.cards < 36,
+        "the 512² atlas holds only some cards: {bad:?}"
+    );
+    assert!(
+        !bad.missing.is_empty(),
+        "the slabs without room are named: {bad:?}"
+    );
+    assert!(
+        bad.update_lag > 8,
+        "one card lit a frame leaves the rest waiting: {bad:?}"
+    );
+    assert!(
+        !bad.stale.is_empty(),
+        "the slabs left waiting are named: {bad:?}"
+    );
+    for e in bad.missing.iter().chain(&bad.stale) {
+        assert!(
+            e.parse::<concordia_core::id::EntityId>().is_ok(),
+            "an entity id: {e}"
+        );
+    }
+}
