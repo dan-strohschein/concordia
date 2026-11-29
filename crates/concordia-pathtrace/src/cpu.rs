@@ -36,8 +36,9 @@ pub struct Settings {
     pub firefly_cap: Option<FireflyCap>,
 }
 
-/// A luminance limit (cd/m², before exposure) on each sample of light that reached the camera
-/// over two or more surfaces: it removes fireflies for slight darkening. Direct light is exact.
+/// A luminance limit on each sample of light that reached the camera over two or more surfaces, in
+/// exposed units (1: the exposure's white), so it trims a sunlit and a lamplit scene alike. It
+/// removes fireflies for slight darkening; direct light is exact.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 pub struct FireflyCap(f32);
 
@@ -45,24 +46,29 @@ pub struct FireflyCap(f32);
 impl Eq for FireflyCap {}
 
 impl FireflyCap {
-    /// A cap of `nits` (finite and positive).
-    pub fn new(nits: f32) -> Result<Self, PathTraceError> {
-        match nits.is_finite() && nits > 0.0 {
-            true => Ok(Self(nits)),
+    /// A cap of `exposed` times the exposure's white (finite and positive).
+    pub fn new(exposed: f32) -> Result<Self, PathTraceError> {
+        match exposed.is_finite() && exposed > 0.0 {
+            true => Ok(Self(exposed)),
             false => Err(PathTraceError::Settings(format!(
-                "a firefly cap must be finite and positive, not {nits}"
+                "a firefly cap must be finite and positive, not {exposed}"
             ))),
         }
     }
 
-    /// The limit in cd/m².
-    pub fn nits(self) -> f32 {
+    /// The limit in exposed units.
+    pub fn exposed(self) -> f32 {
         self.0
     }
 
-    /// `term`, scaled down to the cap's luminance when it reached the camera over `surfaces` ≥ 2.
-    fn limit(cap: Option<Self>, term: Vec3, surfaces: u32) -> Vec3 {
-        let Some(Self(nits)) = cap.filter(|_| surfaces >= 2) else {
+    /// The limit in cd/m² at `exposure` (a camera's `Camera::exposure`).
+    pub fn nits(self, exposure: f32) -> f32 {
+        self.0 / exposure.max(f32::MIN_POSITIVE)
+    }
+
+    /// `term`, scaled down to `nits` of luminance when it reached the camera over `surfaces` ≥ 2.
+    fn limit(nits: Option<f32>, term: Vec3, surfaces: u32) -> Vec3 {
+        let Some(nits) = nits.filter(|_| surfaces >= 2) else {
             return term;
         };
         let l = luminance(term);
@@ -149,10 +155,11 @@ fn validate(s: &Settings) -> Result<(), PathTraceError> {
 fn pixel(scene: &Scene, s: &Settings, x: u32, y: u32) -> [f32; 3] {
     let index = y * s.width + x;
     let mut sum = Vec3::ZERO;
+    let cap = s.firefly_cap.map(|c| c.nits(scene.camera.exposure));
     for sample in 0..s.spp {
         let mut rng = SampleStream::new(s.seed, index, sample);
         let ray = camera_ray(&scene.camera, s, x, y, &mut rng);
-        sum += trace(scene, ray, &mut rng, s.max_bounces, s.firefly_cap);
+        sum += trace(scene, ray, &mut rng, s.max_bounces, cap);
     }
     (sum / s.spp as f32 * scene.camera.exposure).to_array()
 }
@@ -249,14 +256,14 @@ fn surface(scene: &Scene, ray: &Ray, hit: &InstanceHit) -> Surface {
 }
 
 /// The radiance arriving along `ray` (not yet exposed). A light hit after `bounce` bounces came
-/// over `bounce` surfaces, a light sample at that bounce over one more; `cap` limits those of two
-/// or more.
+/// over `bounce` surfaces, a light sample at that bounce over one more; `cap` (cd/m²) limits
+/// those of two or more.
 fn trace(
     scene: &Scene,
     mut ray: Ray,
     rng: &mut SampleStream,
     max_bounces: u32,
-    cap: Option<FireflyCap>,
+    cap: Option<f32>,
 ) -> Vec3 {
     let exposure = scene.camera.exposure.max(f32::MIN_POSITIVE);
     let (mut radiance, mut beta) = (Vec3::ZERO, Vec3::ONE);

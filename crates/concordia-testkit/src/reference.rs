@@ -58,8 +58,8 @@ pub struct ReferenceFile {
     pub seed: u32,
     /// Bounces.
     pub max_bounces: u32,
-    /// The firefly cap in cd/m² (M9 9.0c; None: unbiased): light over two or more surfaces is
-    /// limited per sample, for slight darkening.
+    /// The firefly cap in exposed units (1: the exposure's white; M9 9.0c; None: unbiased): light
+    /// over two or more surfaces is limited per sample, for slight darkening.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub firefly_cap: Option<f32>,
     /// Set by blessing.

@@ -47,6 +47,12 @@ fn lit_material(base: [f32; 3], emissive: f32) -> Material {
 /// The test scene: a floor, three boxes (one rotated), a smooth ball (its normals interpolated by the hit's
 /// barycentrics), a glowing panel, a point light, a sun and a sky.
 pub fn lit_boxes() -> concordia_pathtrace::Scene {
+    lit_boxes_brighter(1.0)
+}
+
+/// [`lit_boxes`] with every light `k` times brighter and the exposure `k` times lower: the same
+/// exposed image.
+pub fn lit_boxes_brighter(k: f32) -> concordia_pathtrace::Scene {
     let mut b = SceneBuilder::new();
     let cube = match concordia_assets::Builtin::of(&"builtin:mesh/cube".parse().unwrap()) {
         Some(concordia_assets::BuiltinAsset::Mesh(m)) => b.mesh(&m).unwrap(),
@@ -58,7 +64,9 @@ pub fn lit_boxes() -> concordia_pathtrace::Scene {
     };
     let grey = b.material(&lit_material([0.6, 0.6, 0.6], 0.0)).unwrap();
     let red = b.material(&lit_material([0.7, 0.2, 0.1], 0.0)).unwrap();
-    let glow = b.material(&lit_material([0.0, 0.0, 0.0], 20.0)).unwrap();
+    let glow = b
+        .material(&lit_material([0.0, 0.0, 0.0], 20.0 * k))
+        .unwrap();
     let place = |at: Vec3, scale: Vec3, angle: f32| {
         Mat4::from_scale_rotation_translation(scale, Quat::from_rotation_y(angle), at)
     };
@@ -90,7 +98,7 @@ pub fn lit_boxes() -> concordia_pathtrace::Scene {
     b.point_light(
         Vec3::new(1.5, 2.0, 1.0),
         &PointLight {
-            intensity_lumens: 2000.0,
+            intensity_lumens: 2000.0 * k,
             range: 20.0,
             ..PointLight::default()
         },
@@ -98,11 +106,11 @@ pub fn lit_boxes() -> concordia_pathtrace::Scene {
     b.sun(
         Vec3::new(-0.4, -1.0, -0.2).normalize(),
         &DirectionalLight {
-            illuminance_lux: 3.0,
+            illuminance_lux: 3.0 * k,
             ..DirectionalLight::default()
         },
     );
-    b.environment(EnvMap::uniform([0.3, 0.4, 0.6], 1.0));
+    b.environment(EnvMap::uniform([0.3, 0.4, 0.6], k));
     let eye = Vec3::new(2.5, 2.2, 3.5);
     let forward = (Vec3::new(0.0, 0.4, 0.0) - eye).normalize();
     let right = forward.cross(Vec3::Y).normalize();
@@ -118,7 +126,7 @@ pub fn lit_boxes() -> concordia_pathtrace::Scene {
             near: 0.1,
             far: 100.0,
         },
-        exposure_ev100: (1.0f32 / 1.2).log2(),
+        exposure_ev100: (k / 1.2).log2(),
         ..Camera::default()
     };
     b.camera(world, &camera);
