@@ -187,7 +187,7 @@ const LEGENDS: [(&str, f32, f32, &str, &str, &str); 6] = [
     ("backstop_radius", 0.0, 0.1, "m", "none", "large"),
     ("stiffness", 0.0, 1.0, "", "loose", "stiff"),
     ("mass", 0.0, 0.05, "kg", "light", "heavy"),
-    ("damping", 0.0, 1.0, "", "free", "damped"),
+    ("damping", 0.0, 4.0, "/s", "free", "damped"),
 ];
 /// The tint's ends (sRGB): blue, to orange.
 const LOW_COLOR: [f32; 3] = [0.16, 0.42, 0.95];

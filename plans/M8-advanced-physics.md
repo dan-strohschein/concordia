@@ -1,5 +1,5 @@
 # M8: Advanced physics (destruction and GPU garments)
-Status: Planned (ADR-0012) · Depends on: M1 (Jolt, physics module, RHI compute, Slang), M2 (skeletal animation and skinning, mesh import) · Destruction phases 8.1–8.6 may start right after M1; garment phases 8.7–8.10 need M2 · Detail level: **Refined after M4 (2026-11-27; Q1–Q8 approved)** · **Phase 8.0 done** (8.0a–d: hull and compound colliders, contact impacts, mid-play bodies, the soft-body reference) · **Phase 8.5 done** (8.5a debris budget; 8.5b pieces drawn as two instanced draws per breakable, the broken-wall golden, the bench; 8.5c one palette per breakable; distance LOD and the bench's numbers deferred) · **Phase 8.11 in progress** (8.11b done: the quarry, `examples/m8-quarry`, with linear patterns' 4,096-cell cap, generated garment panels skinned by joint name and `InputButton` for graphs; 8.11c done: the gate's items 1–4, `tests/gates/m8_destruction.rs` and `m8_garments.rs`, two goldens, Jolt on the engine's threads, `ClothStatus.gpu_ms`; 8.11c2 done: an impact's push goes to the parts it frees from an anchored breakable (`ContactImpact.normal`, `Absorbed`), so the gate's shot needs no force field; 8.11d's agent demo moved to M7 7.0c; 8.11f done on the RTX 3090: check full, vulkan, regression (the fracture blake3 matches across platforms) and the mutation sweep (all 142 killed), with the cache angle fix and cloth's GPU tests running on Vulkan; the author's decision summary next) · **Phase 8.10 done** (8.10a garments in play: `WornGarment`, `cloth.step` in the Presentation phase, `ClothStatus`, `cloth.proxies`, the render mesh deformed on the GPU, the cape golden; 8.10b Studio roles get the fracture, destruction and cloth tools, two skills; 8.10c the editor's Fracture and Garment paint panels, the engine-side paint brush (`cloth.vertices`, `cloth.paint`, `cloth.brush`), the explode preview and engine-drawn layers for bonds, clusters, strain, fields and garment constraints; garment views in the edit world deferred) · **Phase 8.9 done** (collision and forces: body proxies, Jolt's world through `bodies_in_box`, friction, wind and 8.4's fields, teleport reset, simulation LOD, on the CPU and GPU; self-collision on the CPU only, GPU self-collision deferred) · **Phase 8.8 done** (8.8a CPU reference solver, ADR-0182, ADR-0183; 8.8b the GPU solver: coloured Gauss–Seidel in Slang compute, its deterministic mode, the CPU/GPU backend choice) · **Phase 8.15 planned** (fractured pieces keep the source's UVs and normals) · **Phase 8.14 built** (culling statistics tallied on the GPU: the canyon's frame 2.5–3.4× faster on the RTX 3090) · **Phase 8.13 built** (perf measurement that keeps the GPU busy, V7/V8: queued offscreen frames, readback apart, `stats.readback`; the Mac budgets await the author) · **Phase 8.12 in progress** (Vulkan on real hardware, added 2026-11-28: 8.12a done: device lifetime at exit, X11 test surfaces, the perf probe; 8.12b done: GI probe lookups fixed, NVIDIA miscomputes negative `OpSRem`; 8.12c the editor viewport, follow-ups and the real-GPU runner) · **Phase 8.7 done** (the garment asset: 8.7a simulation mesh, embedding, maps, tethers; 8.7b DDC store, `[cloth]`, `cloth.create` / `inspect` / `set_map`) · **Phase 8.6 done** (destruction caches, ADR-0181: 8.6a record, play, staleness, switching to live; 8.6b rebuilding from the replay, exported `.dcache` files) · **Phase 8.4 done** (fields: strain, crumble, anchor, kill, force, impulse, sleep, disable) · **8.3 done** (breaking on Jolt) · **8.2 done** (connection graph, cluster levels) · **Phase 8.1 done** (8.1a–c: Manifold cutter and five patterns; hulls and interior UVs; `.breakable.ron` and `fracture.generate`) · Estimated effort: ~20 weeks (range 16–26), author plus agents
+Status: Planned (ADR-0012) · Depends on: M1 (Jolt, physics module, RHI compute, Slang), M2 (skeletal animation and skinning, mesh import) · Destruction phases 8.1–8.6 may start right after M1; garment phases 8.7–8.10 need M2 · Detail level: **Refined after M4 (2026-11-27; Q1–Q8 approved)** · **Phase 8.0 done** (8.0a–d: hull and compound colliders, contact impacts, mid-play bodies, the soft-body reference) · **Phase 8.5 done** (8.5a debris budget; 8.5b pieces drawn as two instanced draws per breakable, the broken-wall golden, the bench; 8.5c one palette per breakable; distance LOD and the bench's numbers deferred) · **Phase 8.11 in progress** (8.11b done: the quarry, `examples/m8-quarry`, with linear patterns' 4,096-cell cap, generated garment panels skinned by joint name and `InputButton` for graphs; 8.11c done: the gate's items 1–4, `tests/gates/m8_destruction.rs` and `m8_garments.rs`, two goldens, Jolt on the engine's threads, `ClothStatus.gpu_ms`; 8.11c2 done: an impact's push goes to the parts it frees from an anchored breakable (`ContactImpact.normal`, `Absorbed`), so the gate's shot needs no force field; 8.11d's agent demo moved to M7 7.0c; 8.11f done on the RTX 3090: check full, vulkan, regression (the fracture blake3 matches across platforms) and the mutation sweep (all 142 killed), with the cache angle fix and cloth's GPU tests running on Vulkan; the author's decision summary next) · **Phase 8.10 done** (8.10a garments in play: `WornGarment`, `cloth.step` in the Presentation phase, `ClothStatus`, `cloth.proxies`, the render mesh deformed on the GPU, the cape golden; 8.10b Studio roles get the fracture, destruction and cloth tools, two skills; 8.10c the editor's Fracture and Garment paint panels, the engine-side paint brush (`cloth.vertices`, `cloth.paint`, `cloth.brush`), the explode preview and engine-drawn layers for bonds, clusters, strain, fields and garment constraints; garment views in the edit world deferred) · **Phase 8.9 done** (collision and forces: body proxies, Jolt's world through `bodies_in_box`, friction, wind and 8.4's fields, teleport reset, simulation LOD, on the CPU and GPU; self-collision on the CPU only, GPU self-collision deferred) · **Phase 8.8 done** (8.8a CPU reference solver, ADR-0182, ADR-0183; 8.8b the GPU solver: coloured Gauss–Seidel in Slang compute, its deterministic mode, the CPU/GPU backend choice) · **Phase 8.15 planned** (fractured pieces keep the source's UVs and normals) · **Phase 8.16 built** (the backstop, stiffness and damping maps in the solver, CPU and GPU; Q1–Q4 approved) · **Phase 8.14 built** (culling statistics tallied on the GPU: the canyon's frame 2.5–3.4× faster on the RTX 3090) · **Phase 8.13 built** (perf measurement that keeps the GPU busy, V7/V8: queued offscreen frames, readback apart, `stats.readback`; the Mac budgets await the author) · **Phase 8.12 in progress** (Vulkan on real hardware, added 2026-11-28: 8.12a done: device lifetime at exit, X11 test surfaces, the perf probe; 8.12b done: GI probe lookups fixed, NVIDIA miscomputes negative `OpSRem`; 8.12c the editor viewport, follow-ups and the real-GPU runner) · **Phase 8.7 done** (the garment asset: 8.7a simulation mesh, embedding, maps, tethers; 8.7b DDC store, `[cloth]`, `cloth.create` / `inspect` / `set_map`) · **Phase 8.6 done** (destruction caches, ADR-0181: 8.6a record, play, staleness, switching to live; 8.6b rebuilding from the replay, exported `.dcache` files) · **Phase 8.4 done** (fields: strain, crumble, anchor, kill, force, impulse, sleep, disable) · **8.3 done** (breaking on Jolt) · **8.2 done** (connection graph, cluster levels) · **Phase 8.1 done** (8.1a–c: Manifold cutter and five patterns; hulls and interior UVs; `.breakable.ron` and `fracture.generate`) · Estimated effort: ~20 weeks (range 16–26), author plus agents
 
 > Outline plan with phase breakdowns and test lists. Refine when M2 lands: the skinning data layout (8.7, 8.10), the mesh import path for garments, and M3's replay format if caches build on it (8.6).
 
@@ -1503,6 +1503,145 @@ Bring Chaos-class physics to Concordia **on top of Jolt**, not instead of it:
   - the broken-wall golden re-blessed once, after review, since its surfaces now show the texture
 - **References:** the Manifold library's documentation on `MeshGL` properties (Apache-2.0, already
   vendored).
+
+### Phase 8.16: The garment maps the solver doesn't read yet (backstop, stiffness, damping)
+- **Status:** **built** (`m8/8.16-cloth-maps`, 2026-11-29). Planned the same day at the author's
+  request, after 8.11f's mutation sweep; **Q1–Q4 approved by the author as recommended**.
+- **Objective:** every painted garment map changes the simulation. 8.7 stores, validates and paints
+  six maps (`Maps` in `maps.rs`; the brush and legends in `paint.rs`), but `play.rs` resolves only
+  `max_distance` and `mass`:
+  - **backstop distance and radius:** unused; deferred in 8.9 and named in
+    `docs/guides/garments.md`'s Limits;
+  - **stiffness:** unused, and its deferral was never recorded;
+  - **damping:** unused, and its deferral was never recorded. The solver applies one global
+    `SolverSettings::damping` (per second, 0 or more, default 0.1), while the map says "0 to 1" and
+    defaults to 0.02. The two disagree on meaning as well as use.
+  M8's goal names max distance, backstop and stiffness as painted controls, so this closes a gap in
+  the goal rather than adding a feature.
+- **Questions for the author** (each with my recommendation):
+  - **Q1, what stiffness means.** XPBD stiffness lives in compliance α (ADR-0182).
+    - **Recommended:** a per-link factor s, taken as the lower of its two vertices' values, so one
+      loose vertex loosens its links. The range narrows to 0..=1, which the paint legend already
+      uses. The link's compliance becomes α + α_loose · (1 − s) / s, with one new setting
+      `SolverSettings::loose_compliance` (m/N; default to be measured on the cape). With s = 1 it
+      is exactly today's solver; at s = 0 the link is skipped. It stays substep-independent, and
+      it also works for inextensible stretch (α = 0), where a plain α / s would do nothing.
+    - **Alternative:** scale each correction by s, as plain PBD's k does. It's simpler, but it
+      depends on the substep count, which ADR-0182 chose XPBD to avoid.
+  - **Q2, what damping means.**
+    - **Recommended:** the map is each vertex's damping rate per second, so `keep` is
+      (1 − d_v · h), and the range becomes "0 or more" to match the setting. `SolverSettings::damping`
+      stays only for plain sheets (`ClothSolver::sheet`), where there are no maps. The default
+      garment map becomes `Uniform(0.1)`, so worn garments keep today's look and the cape golden
+      doesn't change.
+    - **Alternative:** the map multiplies the global rate. With today's default of 0.02, every
+      garment would become almost undamped unless the default changed too.
+  - **Q3, the backstop's shape.**
+    - **Recommended:** one sphere per vertex. Its centre is
+      `c = skinned − n · (backstop_distance + backstop_radius)`, where n is the vertex's skinned
+      normal, and the vertex is pushed out to `c + r · (p − c) / |p − c|` whenever it is inside.
+      A radius of 0 means no backstop, which is today's default. Each substep needs skinned
+      normals: on the CPU from `concordia_anim::skin_vertices`, which already moves normals;
+      `play.rs`'s `skin` returns only positions today. On the GPU, normals go up beside the
+      positions.
+    - **Alternative:** a plane through `skinned − n · d`. It's cheaper, but it isn't how the maps
+      are documented (8.7: "the backstop sphere").
+  - **Q4, where it lands.**
+    - **Recommended:** as M8's last phase, before 8.11f's write-up closes the milestone.
+    - **Alternative:** move it to M12 (rigging), next to the other character work.
+- **Work** (assuming Q1–Q3 as recommended):
+  - **Solver (CPU, `solver.rs`):**
+    - `ClothSolver::garment` takes the three maps;
+    - per-link stiffness factors are built once, beside the colouring;
+    - `predict` damps per vertex;
+    - `solve` projects the backstop after the tethers and before max distance, so max distance stays
+      the final word.
+  - **GPU (`gpu.rs`, `cloth.slang`):**
+    - per-link compliances go into the link buffer (one float each, in place of the push constant's
+      single compliance);
+    - per-vertex damping goes beside `limits`;
+    - the backstop rows `[distance, radius]` and the skinned normals are uploaded each step;
+    - `finish` gains the backstop before its max-distance case;
+    - deterministic mode is unchanged (ADR-0183: no atomics, the same colour order).
+  - **Play (`play.rs`):** resolves all six maps, and skins normals as well as positions.
+  - **Settings:** add `loose_compliance` and validate it (finite, 0 or more). The damping map's range
+    changes in `Maps::check` and the paint legend; the default maps change as in Q2.
+  - **Debug:** a `cloth_backstop` layer that draws each vertex's sphere, as `cloth_max_distance`
+    draws its circle.
+  - **Docs:** `docs/guides/garments.md` describes what each map does and drops "Backstop maps aren't
+    used by the solver yet"; ADR-0182 gains a note on the per-link compliance.
+- **Tests first:**
+  - `backstop_keeps_vertices_outside_their_sphere` (a sheet pushed against its skin stays at least
+    the radius from each centre)
+  - `a_zero_backstop_radius_changes_nothing` (bitwise equal to today's solver)
+  - `backstop_follows_the_skinned_normal` (a rotated skin moves the spheres with it)
+  - `lower_stiffness_stretches_more_under_gravity` (a sheet with s = 0.25 sags more than s = 1, and
+    the sag is monotonic in s)
+  - `stiffness_one_is_exactly_todays_solver` (bitwise, over every existing solver fixture)
+  - `zero_stiffness_links_are_skipped`
+  - `per_vertex_damping_slows_only_its_vertices` (two halves of one sheet with different rates)
+  - `a_uniform_damping_map_matches_the_old_global_rate` (bitwise)
+  - **GPU parity:** `gpu_matches_cpu_with_painted_backstop_stiffness_and_damping`, and the existing
+    parity and determinism tests unchanged
+  - **Maps:** `maps_check_rejects_a_damping_rate_below_zero`, and the new setting's validation
+  - **Integration (`concordia-tests`):** a painted cape's backstop keeps it off the mannequin's back
+    while walking, measured against the body proxies; the cape golden stays unchanged under the Q2
+    default
+  - **Editor e2e:** painting stiffness changes the played drape (Mac; see 8.11f's note on Linux e2e)
+- **As built** (2026-11-29, on the RTX 3090, Vulkan, strict validation):
+  - **Q1, stiffness:** `Link.looseness` holds k = (1 − s) / s for the lower of a link's two s
+    values (−1 at s = 0, when the link is skipped). Its compliance over h² is the solver's plus
+    `loose_compliance` / h² × k, which is Q1's formula rearranged so that at s = 1 it is the old
+    arithmetic bit for bit, on the GPU as well (k rides in the link row's spare word).
+    `loose_compliance` defaults to 1e-3 m/N and is not yet tuned on the cape.
+  - **Q2, damping:** `Cloth::keep` is 1 − rate × h per vertex, at least 0. The GPU gets those
+    factors uploaded each step rather than computing them itself, so a uniform map is bitwise the
+    old global rate on both backends. The default map is `Uniform(0.1)`.
+    - The quarry's cape and skirt ran at their solver setting of 2.0 per second, while their maps
+      said 0.02 (unused). Their maps are now `Uniform(2.0)`, and the caped test fixture sets its
+      damping with `cloth.set_map`.
+    - Every golden is unchanged: the cape at rest, the walking caped mannequin, the quarry.
+  - **Q3, backstop:** as planned. The normals are the end-of-step skin's, area-weighted
+    (`Cloth::skin_normals`), computed once a step and only when some radius is above 0; the GPU
+    gets them as a per-step input. The limit row's two spare words hold distance and radius.
+  - **Maps:** `Maps::resolve -> VertexMaps` (new), and `Cloth::from_sim(sim, &VertexMaps, ..)`
+    replaces the max-distance and mass slices. The range rules live once, in `VertexMaps::check`,
+    which `Maps::check` and `from_sim` both use. `Maps::default` replaces `methods.rs`'s
+    `default_maps`. The damping legend is 0–4 per second.
+  - **Debug:** `cloth_backstop` draws two circles of each free vertex's sphere.
+  - **Docs:** the garments guide, the Studio skill (and its M3 fixture copy), the cloth
+    `AGENTS.md`, and ADR-0182 point 6.
+  - **Test log:**
+    - `tests/painted.rs` (10 tests) failed first to compile (no `VertexMaps`, `Maps::resolve` or
+      `loose_compliance`).
+    - `zero_stiffness_links_are_skipped` then failed on its own expectation: it asked for bitwise
+      equal velocities across vertices, which differ by rounding (velocities come from each
+      vertex's move: about 1e-3 m/s over 240 substeps). It now allows 1e-2 m/s, against the m/s a
+      working link would hold back. It fails when zero-stiffness links aren't skipped.
+    - Before the change, a temporary digest test hashed 120 ticks of the sheet and the walking
+      cape on the CPU and the GPU; all four hashes are unchanged after it.
+    - The GPU parity test `gpu_matches_cpu_with_painted_backstop_stiffness_and_damping` was written
+      after the kernels (worst 1.2 mm, 49 % of its bound). It fails with the shader's backstop off,
+      its looseness ignored, or its per-vertex damping replaced by one factor.
+    - `cloth_a_painted_backstop_holds_the_cape_off_the_back`, measured on the mannequin: unbacked
+      the cape falls 0.111 m onto the back (0.010 m off it, the thickness); with 5 cm spheres it
+      holds its pose (falls 0.0001 m), 0.026 m off the body. So the skin's normals face away from
+      the body. The test fails with the solver's backstop off.
+    - `cloth_paint_backstop_layer_draws_each_sphere_behind_the_skin` failed first (no layer). Its
+      unpainted case then expected empty geometry where the layer returns none; it accepts both.
+    - The cloth crate, Studio, and the cloth, quarry, M8 garment and M3 Studio integration tests
+      pass. In a full parallel run the three `m3s_studio_sync` tests timed out waiting on the
+      build lock (they build the fixture's module); alone they take 1–2 s.
+    - **Checks:** fmt; clippy `-D warnings` on concordia-cloth and concordia-tests;
+      `just editor-schemas` changed nothing (garments aren't in the schema project).
+  - **Deferred:**
+    - tuning `loose_compliance` on the cape (it ships at 1e-3);
+    - the editor e2e test for painting stiffness (Mac; Linux e2e times out on cold shaders, 8.11f).
+- **References:** Macklin, Müller and Chentanez, "XPBD: Position-Based Simulation of Compliant
+  Constrained Dynamics" (2016), for per-constraint compliance; NVIDIA NvCloth (BSD-3), for the idea
+  of motion and separation constraints against a skinned pose. Unreal's Chaos cloth is
+  source-available only and must not be read (`docs/clean-room.md`); its public documentation says
+  which maps users expect, which 8.7 already followed.
 
 ## Milestone gate (the executable acceptance test: exact command and what it asserts)
 `just gate M8` runs `tests/gates/m8_*.rs`, which asserts:

@@ -24,6 +24,7 @@ Garments need a solver that is stable with stiff cloth and fast motion, runs the
    VBD was not built. From its papers, VBD wins on very stiff materials and large mass ratios, at the cost of a 3 × 3 solve per vertex and a vertex colouring. Neither is a stated need for cosmetic garments, so a second solver isn't worth two weeks now.
 4. **VBD stays the fallback.** If 8.11's perf baseline (1.5 ms per character) or stiffness targets fail with XPBD, the spike is reopened and this ADR revisited.
 5. **Settings** live in the garment (`.garment.ron`'s `solver`): substeps, gravity, stretch and bending compliance, damping, maximum speed.
+6. **Painted stiffness stays XPBD (M8 8.16, 2026-11-29).** A link's stiffness s (0 to 1, the lower of its vertices') adds compliance rather than scaling corrections: α' = α + α_loose · (1 − s) / s, with one setting `loose_compliance`. It stays substep-independent, works for inextensible stretch (α = 0), is exactly the old solver at s = 1, and skips the link at s = 0. Scaling each correction by s, as plain PBD's k does, was rejected because it depends on the substep count. Damping became per vertex for garments (the map, per second); the backstop is a sphere behind each vertex's skinned place, projected after the tethers and before max distance.
 
 ## Consequences
 - One simple solver; the GPU port (8.8b) maps each constraint group to a coloured compute pass.
