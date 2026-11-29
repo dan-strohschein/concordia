@@ -7,7 +7,7 @@ Records play sessions as input changes, checkpoint hashes and every tick's hash 
 - `ReplayModule` (EngineModule, `[replay]`; `with_factory(EngineFactory)` for `ab`): `replay.record` (`ReplayRecord`, `RecordAction::start|stop`) and `replay.run` (`ReplayRun`, `RunMode::verify|resimulate`, `force`)
 - `Replay` (`tick_hash`), `ReplayHeader`, `InputChange`, `Checkpoint`, `FORMAT_VERSION` (1), `VERSION_0`, `TICK_HASH_HEX`, `TICKS_PER_LINE`, `read_replay` (versions 0 and 1), `write_replay` (version 1), `ReplayError`
 - Results: `ReplayRecordResult`, `ReplayRunResult`, `Divergence` (with `fields`, `FieldDiff`), `Mismatch`, `TickHash`
-- `assert.eval` (`AssertEval`, `AssertEvalParams { assertions, source: live|replay|scenario, path }`, `AssertEvalResult`, `AssertOutcome`, `AssertStatus`) and the `.playtest.ron` format (`Playtest`)
+- `assert.eval` (`AssertEval`, `AssertEvalParams { assertions, source: live|replay|scenario, path, force }` (`force`: past a replay's header differences, as `replay.run`; M8 8.12d), `AssertEvalResult`, `AssertOutcome`, `AssertStatus`) and the `.playtest.ron` format (`Playtest`)
 - `compare_replays(a, b, ddc) -> ReplayDiff` (offline: header, first input and hash tick, parts, fields)
 - Layout: `methods.rs` (API types and dispatch), `recorder.rs` (start/stop), `runner.rs` (prepare/run), `record.rs` (the recording and its tick-end hook, also used to re-bless), `verify.rs` (header and checkpoint comparisons), `still.rs` (stills: take, store, load, diff), `diff.rs` (two files), `ab.rs` (two builds), `assert_method.rs` (`assert.eval`, playtests), `eval.rs` (a predicate on one tick's world), `monitor.rs` (temporal operators, early exit, closest approach), `format.rs`
 

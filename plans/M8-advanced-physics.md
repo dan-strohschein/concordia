@@ -1039,8 +1039,16 @@ Bring Chaos-class physics to Concordia **on top of Jolt**, not instead of it:
     `cargo fetch` first (the hygiene test requires it; it failed first).
   - **`m4_graph_enemy::snuffer_graph_replay_assertions_pass`** fails on any Linux machine (N1: the
     committed replay was recorded on macOS, and Lamplight's WASM module hashes differently when
-    built on Linux). The regression workflow's last run predates the test, so its Linux gate will
-    fail too. Open: the author's decision.
+    built on Linux). The regression workflow's last run predates the test, so its Linux gate would
+    fail too. The test now follows the repository's pattern for committed replays (exact on the
+    recording platform, forced elsewhere, as `snuffer_graph_replay_verifies_tick_for_tick` and
+    the M1 physics replay do). That needed `force` on `assert.eval` itself, which had none, though
+    its mismatch error suggested it: `AssertEvalParams.force` now works as `replay.run`'s, for a
+    replay and for a scenario's replay. `assert_eval_over_a_replay_from_another_platform_needs_force`
+    failed first (refused without `force`, as it should; "unknown field" with it).
+  - **Found, not changed:** Lamplight's WASM module embeds the build machine's absolute paths
+    (panic locations under `~/.cargo/registry`), so its hash differs on every machine, not only
+    across platforms. In `later-backlog.md`: build guests with `--remap-path-prefix`.
 
 ## Milestone gate (the executable acceptance test: exact command and what it asserts)
 `just gate M8` runs `tests/gates/m8_*.rs`, which asserts:

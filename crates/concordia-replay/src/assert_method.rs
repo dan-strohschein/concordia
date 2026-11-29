@@ -49,6 +49,9 @@ pub struct AssertEvalParams {
     pub source: Option<AssertSource>,
     /// With replay or scenario: the file.
     pub path: Option<String>,
+    /// With replay (or a scenario's replay): run even if the engine, platform, scene, seed or code
+    /// differ (as `replay.run`).
+    pub force: Option<bool>,
     /// Who is asking (log only).
     pub actor: Option<Actor>,
 }
@@ -124,8 +127,12 @@ impl Method for AssertEval {
     ) -> Result<AssertEvalResult, ApiError> {
         let result = match p.source.unwrap_or_default() {
             AssertSource::live => live(engine, &p.assertions)?,
-            AssertSource::replay => over_replay(engine, &p.assertions, &path(&p)?)?,
-            AssertSource::scenario => scenario(engine, &p.assertions, &path(&p)?)?,
+            AssertSource::replay => {
+                over_replay(engine, &p.assertions, &path(&p)?, p.force.unwrap_or(false))?
+            }
+            AssertSource::scenario => {
+                scenario(engine, &p.assertions, &path(&p)?, p.force.unwrap_or(false))?
+            }
         };
         tracing::info!(
             target: "concordia::replay",
@@ -261,11 +268,12 @@ fn live(engine: &mut Engine, texts: &[String]) -> Result<AssertEvalResult, ApiEr
     })
 }
 
-/// The assertions over a replay's inputs on a fresh play world.
+/// The assertions over a replay's inputs on a fresh play world (`force`: past header differences).
 fn over_replay(
     engine: &mut Engine,
     texts: &[String],
     rel: &str,
+    force: bool,
 ) -> Result<AssertEvalResult, ApiError> {
     let monitors = monitors(engine, texts)?;
     let file = engine.project_file(rel, EXTENSION)?;
@@ -275,7 +283,7 @@ fn over_replay(
         ApiError::new(ApiErrorKind::InvalidParams, format!("{rel}: {e}")).at("/path")
     })?;
     let found = prepare(engine, &replay)?;
-    if !found.is_empty() {
+    if !found.is_empty() && !force {
         return Err(mismatch_error(
             "the replay was recorded differently",
             &found,
@@ -284,11 +292,12 @@ fn over_replay(
     run(engine, monitors, replay.ticks)
 }
 
-/// A `.playtest.ron` scenario on the open scene.
+/// A `.playtest.ron` scenario on the open scene (`force`: past its replay's header differences).
 fn scenario(
     engine: &mut Engine,
     extra: &[String],
     rel: &str,
+    force: bool,
 ) -> Result<AssertEvalResult, ApiError> {
     let file = engine.project_file(rel, PLAYTEST)?;
     let text = std::fs::read_to_string(&file)
@@ -305,7 +314,7 @@ fn scenario(
     }
     let texts: Vec<String> = playtest.assertions.iter().chain(extra).cloned().collect();
     if let Some(replay) = &playtest.replay {
-        let mut out = over_replay(engine, &texts, replay)?;
+        let mut out = over_replay(engine, &texts, replay, force)?;
         out.ticks = out.ticks.min(playtest.max_ticks);
         return Ok(out);
     }
