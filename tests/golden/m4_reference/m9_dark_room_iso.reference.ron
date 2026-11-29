@@ -1,0 +1,15 @@
+ReferenceFile(
+    blessed: None,
+    height: 360,
+    max_bounces: 8,
+    project: "examples/m9-photon",
+    scene: Some("scenes/dark_room.scene.ron"),
+    seed: 1,
+    spp: 16384,
+    view: Some((
+        eye: (-3.7, 3.7, 3.7),
+        fov_y_degrees: 65.0,
+        target: (0.8, 0.0, -0.8),
+    )),
+    width: 640,
+)

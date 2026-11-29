@@ -62,6 +62,14 @@ mod m4_meshlet_geometry;
 mod m8_destruction;
 #[path = "../gates/m8_garments.rs"]
 mod m8_garments;
+#[path = "../gates/m9_dynamics.rs"]
+mod m9_dynamics;
+#[path = "../gates/m9_fallbacks.rs"]
+mod m9_fallbacks;
+#[path = "../gates/m9_perf.rs"]
+mod m9_perf;
+#[path = "../gates/m9_quality.rs"]
+mod m9_quality;
 #[path = "../gates/m_minus1_scaffold.rs"]
 mod m_minus1_scaffold;
 mod quarry;

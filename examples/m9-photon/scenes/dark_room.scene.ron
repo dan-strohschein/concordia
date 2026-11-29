@@ -1,0 +1,218 @@
+// Concordia scene, format 1. Canonical form: `concordia fmt` rewrites this file.
+Scene(
+    format: 1,
+    id: "01a225f1-83e5-7300-a77a-0638c2d9b096",
+    name: "Dark room",
+    entities: [
+        Entity(
+            id: "01a225f1-83e5-7300-a77a-06396a98c5d0",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a225ed-d34d-735c-a4b3-c9ff1605b5ef",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Floor",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (8.6, 0.3, 8.6),
+                    translation: (0.0, -0.15, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a225f1-83e9-7241-93e2-ce1c638ce024",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a225ed-d34a-77d0-bfc6-5dfcfcdc47ea",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Ceiling",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (8.6, 0.3, 8.6),
+                    translation: (0.0, 4.15, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a225f1-83ea-730d-9f78-19ab2ce868ac",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a225ed-d34a-77d0-bfc6-5dfcfcdc47ea",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "North wall",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (8.6, 4.0, 0.3),
+                    translation: (0.0, 2.0, -4.15),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a225f1-83ee-70ca-b5a6-d95610c71c77",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a225ed-d34a-77d0-bfc6-5dfcfcdc47ea",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "South wall",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (8.6, 4.0, 0.3),
+                    translation: (0.0, 2.0, 4.15),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a225f1-83f1-7165-98b0-e123276f7943",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a225ed-d34a-77d0-bfc6-5dfcfcdc47ea",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "West wall",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.3, 4.0, 8.0),
+                    translation: (-4.15, 2.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a225f1-83f4-72d2-a8bc-ae0218f2d921",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a225ed-d34a-77d0-bfc6-5dfcfcdc47ea",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "East wall",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.3, 4.0, 8.0),
+                    translation: (4.15, 2.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a225f1-83f7-71d8-b318-e861374c3e55",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a225ed-d350-7574-ad73-16f8be70a411",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Panel north",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.6, 0.8, 0.05),
+                    translation: (-1.5, 2.2, -3.92),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a225f1-83f9-76ad-8a4e-9d5dc080a569",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a225ed-d350-7574-ad73-16f8be70a411",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Panel east",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.05, 0.8, 1.6),
+                    translation: (3.92, 1.8, 1.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a225f1-83fd-7488-911d-305dbc22d669",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a225ed-d350-7574-ad73-16f8be70a411",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Panel standing",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.05, 1.2, 0.6),
+                    translation: (1.0, 0.6, 1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a225f1-83ff-7606-9375-2cfea8ecb58b",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a225ed-d34a-77d0-bfc6-5dfcfcdc47ea",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Plinth",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-1.0, 0.5, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a225f1-8403-7391-bb7a-9ea50a6ee24d",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a225ed-d355-7655-a0ae-1d1bcacd0481",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Low table",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.4, 0.7, 0.8),
+                    translation: (1.8, 0.35, -1.2),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a225f1-8405-71d2-b01e-d6fedcd184df",
+            components: {
+                "Camera": (
+                    clear: (0.0, 0.0, 0.0, 1.0),
+                    exposure_ev100: 5.0,
+                    msaa: X4,
+                    priority: 0,
+                    projection: Perspective(
+                        far: 50.0,
+                        fov_y: 1.1,
+                        near: 0.1,
+                    ),
+                    tonemap: AgX,
+                ),
+                "Name": "Camera",
+                "Transform": (
+                    rotation: (-0.046485573, -0.38219866, -0.019254953, 0.92270935),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-3.2, 1.6, 3.2),
+                ),
+            },
+        ),
+    ],
+)

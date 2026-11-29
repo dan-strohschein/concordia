@@ -1,0 +1,11 @@
+ReferenceFile(
+    blessed: None,
+    height: 360,
+    max_bounces: 8,
+    project: "examples/m9-photon",
+    scene: Some("scenes/dark_room.scene.ron"),
+    seed: 1,
+    spp: 16384,
+    view: None,
+    width: 640,
+)

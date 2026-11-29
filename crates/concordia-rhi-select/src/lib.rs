@@ -94,9 +94,19 @@ pub fn choose_from_env(project: BackendChoice) -> Result<Backend, SelectError> {
     choose(std::env::var(BACKEND_ENV).ok().as_deref(), project)
 }
 
-/// A headless device on `backend`.
+/// The variable naming features to hide on the devices [`new_headless`] opens (M9 9.0b6), e.g.
+/// `ray_tracing` to run the software paths on hardware that has the fast ones.
+pub const CAPS_MASK_ENV: &str = "CONCORDIA_CAPS_MASK";
+
+/// The mask for `env` (the value of [`CAPS_MASK_ENV`]; empty or unset hides nothing).
+pub fn mask_from(env: Option<&str>) -> Result<CapsMask, RhiError> {
+    CapsMask::parse(env.unwrap_or_default())
+}
+
+/// A headless device on `backend`, with [`CAPS_MASK_ENV`]'s features hidden.
 pub fn new_headless(backend: Backend) -> Result<Box<dyn Device>, RhiError> {
-    new_headless_masked(backend, &CapsMask::default())
+    let mask = mask_from(std::env::var(CAPS_MASK_ENV).ok().as_deref())?;
+    new_headless_masked(backend, &mask)
 }
 
 /// [`new_headless`] with `mask`'s features hidden (Vulkan validates as

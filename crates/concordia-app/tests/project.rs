@@ -401,7 +401,7 @@ fn m2_scripting_example_spawns_and_runs_its_wanderers() {
     assert_eq!(moved, 200, "every wanderer walked");
 }
 
-/// `[render] temporal` (off by default) picks the temporal resolve and `upscale` (1.0, 1.5 or 2.0)
+/// `[render] temporal` (`own` by default since M9 9.0b6) picks the temporal resolve and `upscale` (1.0, 1.5 or 2.0)
 /// its ratio (M4 4.6); anything else is refused when the project loads, naming the key.
 #[test]
 fn temporal_settings_read_from_the_manifest() {
@@ -413,8 +413,10 @@ fn temporal_settings_read_from_the_manifest() {
     let default = render("[render]\n").unwrap();
     assert_eq!(
         (default.temporal, default.upscale),
-        (TemporalBackend::off, Upscale::X1)
+        (TemporalBackend::own, Upscale::X1)
     );
+    let off = render("[render]\ntemporal = \"off\"\n").unwrap();
+    assert_eq!(off.temporal, TemporalBackend::off);
     let on = render("[render]\ntemporal = \"own\"\nupscale = 1.5\n").unwrap();
     assert_eq!(
         (on.temporal, on.upscale),
@@ -438,7 +440,7 @@ fn temporal_settings_read_from_the_manifest() {
     }
 }
 
-/// `[render] shadows` (`csm` by default during M4 4.7) picks the shadow technique and `[render.vsm]`
+/// `[render] shadows` (`vsm` by default since M9 9.0b6) picks the shadow technique and `[render.vsm]`
 /// sizes the virtual shadow maps; bad values and unknown keys are refused when the project loads,
 /// naming the key.
 #[test]
@@ -449,7 +451,9 @@ fn shadows_setting_parses_and_rejects_unknown_keys() {
         project.map(|p| p.manifest.render.unwrap_or_default())
     };
     let default = render("[render]\n").unwrap();
-    assert_eq!(default.shadows, ShadowTechnique::csm);
+    assert_eq!(default.shadows, ShadowTechnique::vsm);
+    let csm = render("[render]\nshadows = \"csm\"\n").unwrap();
+    assert_eq!(csm.shadows, ShadowTechnique::csm);
     assert_eq!(default.vsm.pool_pages, 4096);
     let on = render("[render]\nshadows = \"vsm\"\n[render.vsm]\npool_pages = 512\nlevels = 10\n")
         .unwrap();
@@ -756,7 +760,7 @@ fn the_projects_meshlets_setting_reaches_the_renderer() {
 }
 
 /// `[render] temporal` and `upscale` reach the renderer: `render.stats` reports the own resolve at
-/// the internal size (M4 4.6); off by default.
+/// the internal size (M4 4.6); the own resolve by default (M9 9.0b6), `off` turns it off.
 #[test]
 fn the_projects_temporal_setting_reaches_the_renderer() {
     if mesh_shaders().is_none() {
@@ -766,20 +770,22 @@ fn the_projects_temporal_setting_reaches_the_renderer() {
         ball_frame("[assets]\n[render]\ntemporal = \"own\"\nupscale = 2.0\n")["temporal"].clone();
     assert_eq!(on["backend"], "own", "{on}");
     assert_eq!(on["internal"], serde_json::json!([16, 16]), "{on}");
-    let off = ball_frame("[assets]\n[render]\n")["temporal"].clone();
+    let default = ball_frame("[assets]\n[render]\n")["temporal"].clone();
+    assert_eq!(default["backend"], "own", "{default}");
+    let off = ball_frame("[assets]\n[render]\ntemporal = \"off\"\n")["temporal"].clone();
     assert_eq!(off["backend"], "off", "{off}");
 }
 
-/// `[render] shadows` (`csm` by default) reaches the renderer: `render.stats` `shadows` reports
+/// `[render] shadows` (`vsm` by default since M9 9.0b6) reaches the renderer: `render.stats` `shadows` reports
 /// what the project asked for (M4 4.7).
 #[test]
 fn the_projects_shadow_setting_reaches_the_renderer() {
     if mesh_shaders().is_none() {
         return;
     }
-    let vsm = ball_frame("[assets]\n[render]\nshadows = \"vsm\"\n")["shadows"].clone();
+    let vsm = ball_frame("[assets]\n[render]\n")["shadows"].clone();
     assert_eq!(vsm["requested"], "vsm", "{vsm}");
-    let csm = ball_frame("[assets]\n[render]\n")["shadows"].clone();
+    let csm = ball_frame("[assets]\n[render]\nshadows = \"csm\"\n")["shadows"].clone();
     assert_eq!(csm["requested"], "csm", "{csm}");
 }
 
@@ -825,4 +831,18 @@ fn an_ai_section_adds_the_ai_module_with_its_budget() {
         Project::load(dir.path()).is_err(),
         "a zero budget is refused"
     );
+}
+
+/// M9 9.0b6 (P8): a project renders with temporal anti-aliasing and virtual shadow maps unless it
+/// says otherwise, with a `[render]` section or without one.
+#[test]
+fn default_render_settings_are_taa_and_vsm() {
+    use concordia_render::temporal::TemporalBackend;
+    use concordia_render::vsm::ShadowTechnique;
+    let section = concordia_app::RenderSection::default();
+    assert_eq!(section.temporal, TemporalBackend::own);
+    assert_eq!(section.shadows, ShadowTechnique::vsm);
+    let (_dir, project) = project_with("[render]\n");
+    let render = project.unwrap().manifest.render.unwrap_or_default();
+    assert_eq!((render.temporal, render.shadows), (TemporalBackend::own, ShadowTechnique::vsm));
 }

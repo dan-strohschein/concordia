@@ -115,3 +115,15 @@ fn probes_and_records_follow_the_backend() {
         }
     }
 }
+
+/// M9 9.0b6: `CONCORDIA_CAPS_MASK` hides features on the devices this crate opens (empty or unset:
+/// nothing), so a project can run its software paths on hardware that has the fast ones.
+#[test]
+fn the_caps_mask_comes_from_the_environment_value() {
+    use concordia_rhi::CapsMask;
+    assert_eq!(concordia_rhi_select::mask_from(None).unwrap(), CapsMask::default());
+    assert_eq!(concordia_rhi_select::mask_from(Some("")).unwrap(), CapsMask::default());
+    assert!(concordia_rhi_select::mask_from(Some("ray_tracing")).unwrap().ray_tracing);
+    assert!(concordia_rhi_select::mask_from(Some("nope")).is_err());
+    assert_eq!(concordia_rhi_select::CAPS_MASK_ENV, "CONCORDIA_CAPS_MASK");
+}

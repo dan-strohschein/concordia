@@ -1,0 +1,15 @@
+ReferenceFile(
+    blessed: None,
+    height: 360,
+    max_bounces: 8,
+    project: "examples/m9-photon",
+    scene: Some("scenes/atrium.scene.ron"),
+    seed: 1,
+    spp: 16384,
+    view: Some((
+        eye: (-5.5, 7.5, 5.5),
+        fov_y_degrees: 60.0,
+        target: (1.0, 0.0, -1.0),
+    )),
+    width: 640,
+)
