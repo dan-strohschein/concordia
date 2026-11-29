@@ -12,3 +12,5 @@ editor/ui/dist/
 *.pending-snap
 .env*
 __pycache__/
+# Worktrees Claude Code makes for parallel agents.
+.claude/worktrees/
