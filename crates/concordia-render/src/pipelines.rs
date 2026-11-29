@@ -263,8 +263,8 @@ pub(crate) struct Pipelines {
     sky: (ShaderSource, ShaderSource),
     /// The `hzb` view's fragment shader (drawn with `sky`'s vertex shader).
     hzb_view: ShaderSource,
-    /// The prepass's normals-and-roughness fragment shader (M9 9.0b4).
-    prepass_normals_fs: ShaderSource,
+    /// The prepass's normals-and-roughness fragment shader (M9 9.0b4), compiled on first use.
+    prepass_normals_fs: Option<ShaderSource>,
     /// Its pipelines by vertex source.
     prepass_normals: BTreeMap<Geometry, Pipeline>,
     /// Full-screen pipelines by fragment shader and sample count.
@@ -365,7 +365,6 @@ impl Pipelines {
             compile("forward.slang", "sky_fs", Stage::Fragment)?,
         );
         let hzb_view = compile("forward.slang", "hzb_view_fs", Stage::Fragment)?;
-        let prepass_normals_fs = compile("forward.slang", "prepass_normals_fs", Stage::Fragment)?;
         Ok(Self {
             compiler,
             forward,
@@ -383,7 +382,7 @@ impl Pipelines {
             mesh_stages,
             sky,
             hzb_view,
-            prepass_normals_fs,
+            prepass_normals_fs: None,
             prepass_normals: BTreeMap::new(),
             skies: BTreeMap::new(),
             overlay,
@@ -591,8 +590,21 @@ impl Pipelines {
         if let Some(p) = self.prepass_normals.get(&geometry) {
             return Ok(*p);
         }
+        let fragment = match &self.prepass_normals_fs {
+            Some(f) => f.clone(),
+            None => {
+                let module = compile(
+                    device,
+                    self.compiler.as_ref(),
+                    "forward.slang",
+                    "prepass_normals_fs",
+                    Stage::Fragment,
+                )?;
+                self.prepass_normals_fs.insert(module.source()).clone()
+            }
+        };
         let raster = Raster {
-            fragment: Some(self.prepass_normals_fs.clone()),
+            fragment: Some(fragment),
             colors: vec![PREPASS_NORMALS],
             depth: DepthState {
                 format: DEPTH,
