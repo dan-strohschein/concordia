@@ -47,6 +47,11 @@ export const VIEW_MODES = [
   { id: "vsm_cache", label: "Shadow Cache" },
   { id: "shadow_mask", label: "Sun Visibility" },
   { id: "prepass_normals", label: "Prepass Normals" },
+  { id: "surface_cache", label: "GI Surface Cache" },
+  { id: "cards", label: "GI Cards" },
+  { id: "distance_fields", label: "GI Distance Fields" },
+  { id: "screen_gather", label: "GI Screen Gather" },
+  { id: "gi_only", label: "GI Only" },
 ] as const;
 export type ViewModeId = (typeof VIEW_MODES)[number]["id"];
 
