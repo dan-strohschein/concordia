@@ -1,0 +1,1951 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-reflect/wire
+@lang rust
+@version 0.0.0
+@purpose The wire codec (ADR-0062): reflect-described fixed layouts for crossing the script boundary
+@depends [concordia-reflect]
+@aid_version 0.2
+@code_version git:2c3fe4b5
+
+---
+
+@const de::MAX_DEPTH
+@purpose Deepest nesting a reader follows (guards against self-referencing arena data)
+@type usize
+@value 128
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 13
+
+---
+
+@const MAX_ZERO_SIZED
+@purpose Most elements a list of zero-sized values may claim
+@type usize
+@value 1 << 20
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 15
+
+---
+
+@const REF
+@purpose Bytes of an arena reference (`u32` offset, `u32` length)
+@type usize
+@value 8
+@source_file crates/concordia-reflect/src/wire/layout.rs
+@source_line 10
+
+---
+
+@const TAG
+@purpose Bytes of an enum tag
+@type usize
+@value 4
+@source_file crates/concordia-reflect/src/wire/layout.rs
+@source_line 12
+
+---
+
+@const MAX_STRIDE
+@purpose Largest stride a type may have (arena references are `u32` offsets)
+@type u32
+@value u32::MAX
+@source_file crates/concordia-reflect/src/wire/layout.rs
+@source_line 14
+
+---
+
+@const walk::MAX_DEPTH
+@type usize
+@value 128
+@source_file crates/concordia-reflect/src/wire/walk.rs
+@source_line 12
+
+---
+
+@type Reader
+@kind struct
+@purpose Bounds-checked access to wire bytes: fixed data, then the arena from `base`
+@fields
+  buf: bytes
+  base: usize
+  cursor: Cell[usize]? — Strict mode: the next arena offset a reference must start at (canonical order)
+@methods new, unread_arena, bytes, array, u32, region, str, zeros
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 18
+
+---
+
+@fn Reader.new
+@purpose A reader whose arena starts at `base`; `strict` also checks canonical arena order
+@sig (buf: bytes, base: usize, strict: bool) -> Reader ! WireError
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 27
+
+---
+
+@fn Reader.unread_arena
+@purpose Strict mode: the arena bytes no reference covered
+@sig (self) -> usize
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 43
+
+---
+
+@fn Reader.bytes
+@sig (self, at: usize, n: usize) -> bytes ! WireError
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 48
+
+---
+
+@fn Reader.array
+@sig [const N: usize](self, at: usize) -> [u8; N] ! WireError
+@calls [Reader.bytes]
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 58
+
+---
+
+@fn Reader.u32
+@sig (self, at: usize) -> u32 ! WireError
+@calls [Reader.array]
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 64
+
+---
+
+@fn Reader.region
+@purpose Follows the reference at `at` to `count * size` arena bytes; returns their position
+@sig (self, at: usize, size: usize) -> (usize, usize) ! WireError
+@calls [Reader.u32]
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 69
+
+---
+
+@fn Reader.str
+@purpose The string referenced at `at`
+@sig (self, at: usize) -> str ! WireError
+@calls [Reader.region]
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 100
+
+---
+
+@fn Reader.zeros
+@purpose Checks that `n` bytes at `at` are zero (strict mode only: padding is canonical zero)
+@sig (self, at: usize, n: usize) -> None ! WireError
+@calls [Reader.bytes]
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 106
+
+---
+
+@type de::Scalar
+@kind enum
+@purpose A decoded scalar
+@variants
+  | Bool(bool)
+  | I64(i64)
+  | U64(u64)
+  | F32(f32)
+  | F64(f64)
+  | Char(char)
+  | Str(str)
+  | Uuid([u8; 16])
+@implements [Clone, Copy]
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 118
+
+---
+
+@type De
+@kind struct
+@purpose Deserializes the value of `ty` at `at`
+@fields
+  r: Reader
+  at: usize
+  ty: Ty
+  field: FieldInfo?
+  depth: usize
+@methods child, of_ref, visit_scalar, any, option_tag, deserialize_any, deserialize_option, deserialize_newtype_struct, deserialize_enum, deserialize_ignored_any
+@implements [Deserializer]
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 214
+
+---
+
+@fn De.child
+@sig (self, at: usize, ty: Ty, field: FieldInfo?) -> De ! WireError
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 223
+
+---
+
+@fn De.of_ref
+@sig (self, at: usize, r: TypeRef, field: FieldInfo?) -> De ! WireError
+@calls [De.child, concordia-reflect.TypeRef.info]
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 243
+
+---
+
+@fn De.visit_scalar
+@sig [V: Visitor](self, p: Primitive, info: TypeInfo, v: V) -> Value ! WireError
+@calls [scalar, uuid_text]
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 252
+
+---
+
+@fn De.any
+@sig [V: Visitor](self, v: V) -> Value ! WireError
+@calls [FieldsAccess.new, ItemsAccess.new, peel, De.visit_scalar, De.of_ref, De.option_tag, of, Layout.stride, Reader.region, Reader.str]
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 270
+
+---
+
+@fn De.option_tag
+@purpose The tag of the `Option` at this position (strict mode: `None` payloads are zero)
+@sig (self) -> bool ! WireError
+@calls [Reader.array, Reader.zeros, of, peel, Layout.stride]
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 321
+
+---
+
+@fn De.deserialize_any
+@sig [V: Visitor](self, v: V) -> Value ! WireError
+@calls [De.any]
+@trait_impl Deserializer
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 343
+
+---
+
+@fn De.deserialize_option
+@sig [V: Visitor](self, v: V) -> Value ! WireError
+@calls [peel, De.any]
+@trait_impl Deserializer
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 347
+
+---
+
+@fn De.deserialize_newtype_struct
+@sig [V: Visitor](self, _: str, v: V) -> Value ! WireError
+@calls [De.of_ref]
+@trait_impl Deserializer
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 354
+
+---
+
+@fn De.deserialize_enum
+@sig [V: Visitor](self, _: str, _: [str], v: V) -> Value ! WireError
+@calls [De.any]
+@trait_impl Deserializer
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 371
+
+---
+
+@fn De.deserialize_ignored_any
+@sig [V: Visitor](self, v: V) -> Value ! WireError
+@calls [De.any]
+@trait_impl Deserializer
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 380
+
+---
+
+@type de::Items
+@kind enum
+@purpose Positional members
+@variants
+  | Refs([TypeRef])
+  | Repeat(TypeRef, usize)
+@methods len, get
+@implements [Clone, Copy]
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 392
+
+---
+
+@fn de::Items.len
+@sig (self) -> usize
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 398
+
+---
+
+@fn de::Items.get
+@sig (self, i: usize) -> TypeRef
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 405
+
+---
+
+@type ItemsAccess
+@kind struct
+@fields
+  de: De
+  items: Items
+  index: usize
+  offset: usize
+@methods new, next_element_seed, size_hint
+@implements [SeqAccess]
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 413
+
+---
+
+@fn ItemsAccess.new
+@sig (de: De, items: Items) -> ItemsAccess
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 421
+
+---
+
+@fn ItemsAccess.next_element_seed
+@sig [T: DeserializeSeed](mut self, seed: T) -> Value? ! WireError
+@calls [de::Items.len, de::Items.get, of, concordia-reflect.TypeRef.info, Layout.stride, De.of_ref]
+@trait_impl SeqAccess
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 434
+
+---
+
+@fn ItemsAccess.size_hint
+@sig (self) -> usize?
+@calls [de::Items.len]
+@trait_impl SeqAccess
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 448
+
+---
+
+@type FieldsAccess
+@kind struct
+@fields
+  de: De
+  fields: [FieldInfo]
+  offsets: [usize]
+  index: usize
+@methods new, next_key_seed, next_value_seed, size_hint
+@implements [MapAccess]
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 453
+
+---
+
+@fn FieldsAccess.new
+@sig (de: De, fields: [FieldInfo]) -> FieldsAccess ! WireError
+@calls [offsets]
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 461
+
+---
+
+@fn FieldsAccess.next_key_seed
+@sig [K: DeserializeSeed](mut self, seed: K) -> Value? ! WireError
+@trait_impl MapAccess
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 474
+
+---
+
+@fn FieldsAccess.next_value_seed
+@sig [V: DeserializeSeed](mut self, seed: V) -> Value ! WireError
+@calls [De.of_ref]
+@trait_impl MapAccess
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 484
+
+---
+
+@fn FieldsAccess.size_hint
+@sig (self) -> usize?
+@trait_impl MapAccess
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 491
+
+---
+
+@type EntriesAccess
+@kind struct
+@fields
+  de: De
+  value: TypeRef
+  stride: usize
+  count: usize
+  index: usize
+  previous: str?
+@methods next_key_seed, next_value_seed, size_hint
+@implements [MapAccess]
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 496
+
+---
+
+@fn EntriesAccess.next_key_seed
+@sig [K: DeserializeSeed](mut self, seed: K) -> Value? ! WireError
+@calls [Reader.str]
+@trait_impl MapAccess
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 508
+
+---
+
+@fn EntriesAccess.next_value_seed
+@sig [V: DeserializeSeed](mut self, seed: V) -> Value ! WireError
+@calls [De.of_ref]
+@trait_impl MapAccess
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 527
+
+---
+
+@fn EntriesAccess.size_hint
+@sig (self) -> usize?
+@trait_impl MapAccess
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 533
+
+---
+
+@type EnumAccess
+@kind newtype
+@fields
+  0: De
+@methods variant_seed
+@implements [EnumAccess]
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 538
+
+---
+
+@fn EnumAccess.variant_seed
+@sig [V: DeserializeSeed](self, seed: V) -> (Value, Variant) ! WireError
+@calls [peel, Reader.u32, of, Layout.stride, Reader.zeros]
+@trait_impl EnumAccess
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 544
+
+---
+
+@type VariantAccess
+@kind struct
+@fields
+  de: De
+  shape: VariantShape
+@methods unit_variant, newtype_variant_seed, tuple_variant, struct_variant
+@implements [VariantAccess]
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 586
+
+---
+
+@fn VariantAccess.unit_variant
+@sig (self) -> None ! WireError
+@trait_impl VariantAccess
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 594
+
+---
+
+@fn VariantAccess.newtype_variant_seed
+@purpose Any payload can be read as one value (serde's `IgnoredAny` reads every variant this way)
+@sig [T: DeserializeSeed](self, seed: T) -> Value ! WireError
+@calls [De.of_ref, De.child]
+@trait_impl VariantAccess
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 602
+
+---
+
+@fn VariantAccess.tuple_variant
+@sig [V: Visitor](self, _: usize, v: V) -> Value ! WireError
+@calls [ItemsAccess.new]
+@trait_impl VariantAccess
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 616
+
+---
+
+@fn VariantAccess.struct_variant
+@sig [V: Visitor](self, _: [str], v: V) -> Value ! WireError
+@calls [FieldsAccess.new]
+@trait_impl VariantAccess
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 623
+
+---
+
+@type Ty
+@kind enum
+@purpose What a value position holds: a type, or an enum variant's payload
+@variants
+  | Info(TypeInfo) — A whole type
+  | Fields([FieldInfo]) — Named fields (a struct variant's payload)
+  | Items([TypeRef]) — Positional values (a tuple variant's payload)
+@methods stride, name
+@implements [Clone, Copy]
+@source_file crates/concordia-reflect/src/wire/layout.rs
+@source_line 18
+
+---
+
+@fn Ty.stride
+@purpose The stride of this position
+@sig (self) -> usize ! WireError
+@calls [of, sum]
+@source_file crates/concordia-reflect/src/wire/layout.rs
+@source_line 29
+
+---
+
+@fn Ty.name
+@purpose A short name for errors
+@sig (self) -> str
+@source_file crates/concordia-reflect/src/wire/layout.rs
+@source_line 38
+
+---
+
+@type WireError
+@kind enum
+@purpose Why bytes could not be encoded or decoded
+@variants
+  | Truncated(at: usize, needed: usize, available: usize) — The input ended early
+  | InvalidTag(at: usize, tag: u32, type_name: str) — An `Option`, `bool` or enum tag is out of range
+  | ArenaOutOfBounds(at: usize, offset: usize, len: usize, arena: usize) — An arena reference points outside the arena
+  | InvalidUtf8(at: usize) — A string is not UTF-8
+  | InvalidScalar(pointer: str, expected: str) — A scalar is invalid (e.g. a zero `NonZero*`, an invalid `char`)
+  | OutOfRange(pointer: str, value: f64, min: f64, max: f64) — A number is outside its declared range
+  | TrailingBytes(extra: usize) — Bytes are left after the value
+  | Unsupported(type_name: str, reason: str) — The type cannot be laid out (e.g. it contains itself inline)
+  | Mismatch(str) — A value did not match the type while encoding, or serde rejected decoded data
+@methods custom
+@implements [Debug, Clone, PartialEq, Error, de.Error, ser.Error]
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 26
+
+---
+
+@fn WireError.custom
+@sig [T: Display](msg: T) -> WireError
+@trait_impl de.Error, ser.Error
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 636
+
+---
+
+@type Layout
+@kind struct
+@purpose A type's fixed layout
+@fields
+  stride: usize
+  has_arena: bool
+@methods stride, has_arena
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 106
+
+---
+
+@fn Layout.stride
+@purpose Bytes per value in a column
+@sig (self) -> usize
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 113
+
+---
+
+@fn Layout.has_arena
+@purpose True if values may reference the arena (strings, lists, maps, `Any`)
+@sig (self) -> bool
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 118
+
+---
+
+@type ColumnWriter
+@kind struct
+@purpose Builds a column: `rows` values of one type, then their shared arena
+@fields
+  info: TypeInfo
+  stride: usize
+  rows: usize
+  w: Writer
+  written: [bool]
+  next: usize
+@methods fmt, new, claim, write, write_value, finish
+@implements [Debug]
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 202
+
+---
+
+@fn ColumnWriter.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 212
+
+---
+
+@fn ColumnWriter.new
+@purpose A column of `rows` values of `info`; every row must be written before [`finish`](Self::finish)
+@sig (info: TypeInfo, rows: usize) -> ColumnWriter ! WireError
+@calls [layout, Layout.stride, Writer.new]
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 219
+
+---
+
+@fn ColumnWriter.claim
+@sig (mut self, row: usize) -> usize ! WireError
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 234
+
+---
+
+@fn ColumnWriter.write
+@purpose Encodes `value` (the Rust type or JSON) as row `row`
+@sig [T: Serialize + ?Sized](mut self, row: usize, value: T) -> None ! WireError
+@calls [ColumnWriter.claim, put_value]
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 252
+
+---
+
+@fn ColumnWriter.write_value
+@purpose Copies a dynamic value of this column's type into row `row`
+@sig (mut self, row: usize, value: DynamicValue) -> None ! WireError
+@calls [concordia-reflect.DynamicValue.info, layout, ColumnWriter.claim, Reader.new, concordia-reflect.DynamicValue.bytes, copy]
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 258
+
+---
+
+@fn ColumnWriter.finish
+@purpose The finished column; fails if a row was never written
+@sig (self) -> WireColumn ! WireError
+@calls [canonical]
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 272
+
+---
+
+@type WireColumn
+@kind struct
+@purpose A column of wire-encoded values: `rows * stride` fixed bytes, then the arena
+@fields
+  info: TypeInfo
+  rows: usize
+  stride: usize
+  bytes: bytes
+@methods eq, from_bytes, info, rows, stride, bytes, into_bytes, reader, read, value, serialize_row
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 292
+
+---
+
+@fn WireColumn.eq
+@sig (self, other: WireColumn) -> bool
+@trait_impl PartialEq
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 300
+
+---
+
+@fn WireColumn.from_bytes
+@purpose Validates raw column bytes (e.g. from a script) as `rows` values of `info`
+@sig (info: TypeInfo, rows: usize, bytes: bytes) -> WireColumn ! WireError
+@calls [layout, Layout.stride, Reader.new, root]
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 307
+
+---
+
+@fn WireColumn.info
+@purpose The column's type
+@sig (self) -> TypeInfo
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 329
+
+---
+
+@fn WireColumn.rows
+@purpose Number of rows
+@sig (self) -> usize
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 334
+
+---
+
+@fn WireColumn.stride
+@purpose Bytes per row
+@sig (self) -> usize
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 339
+
+---
+
+@fn WireColumn.bytes
+@purpose The raw bytes
+@sig (self) -> bytes
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 344
+
+---
+
+@fn WireColumn.into_bytes
+@purpose Consumes the column, returning its bytes
+@sig (self) -> bytes
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 349
+
+---
+
+@fn WireColumn.reader
+@sig (self, row: usize) -> Reader ! WireError
+@calls [Reader.new]
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 353
+
+---
+
+@fn WireColumn.read
+@purpose Decodes row `row` as `T`
+@sig [T: DeserializeOwned](self, row: usize) -> T ! WireError
+@calls [WireColumn.reader, root]
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 364
+
+---
+
+@fn WireColumn.value
+@purpose Row `row` as a dynamic value (canonical bytes)
+@sig (self, row: usize) -> DynamicValue ! WireError
+@calls [WireColumn.reader, Writer.new, copy, concordia-reflect.DynamicValue.from_wire]
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 370
+
+---
+
+@fn WireColumn.serialize_row
+@purpose Serializes row `row` with any serde serializer, as the Rust type of its shape would
+@sig [S: Serializer](self, row: usize, s: S) -> Ok ! S.Error
+@calls [WireColumn.reader, Show.serialize]
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 378
+
+---
+
+@type Writer
+@kind struct
+@purpose A growing buffer: fixed rows first, the arena after `base`
+@fields
+  buf: bytes
+  base: usize
+  unsorted: bool — Arena data may be out of canonical order (fields or keys arrived unsorted, defaults filled late, rows written out of...
+@methods new, put, alloc, put_ref, put_bytes
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 11
+
+---
+
+@fn Writer.new
+@purpose A writer with `fixed` zeroed bytes before the arena
+@sig (fixed: usize) -> Writer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 21
+
+---
+
+@fn Writer.put
+@sig (mut self, at: usize, bytes: bytes) -> None
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 29
+
+---
+
+@fn Writer.alloc
+@purpose Reserves `len` zeroed arena bytes; returns their absolute position and arena offset
+@sig (mut self, len: usize) -> (usize, u32) ! WireError
+@calls [too_big]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 38
+
+---
+
+@fn Writer.put_ref
+@sig (mut self, at: usize, offset: u32, len: u32) -> None
+@calls [Writer.put]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 46
+
+---
+
+@fn Writer.put_bytes
+@purpose Stores `bytes` in the arena and a reference to them at `at`
+@sig (mut self, at: usize, bytes: bytes) -> None ! WireError
+@calls [Writer.alloc, Writer.put, Writer.put_ref]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 52
+
+---
+
+@type Ser
+@kind struct
+@purpose Serializes one value into a writer position
+@fields
+  w: Writer
+  at: usize
+  ty: Ty
+@methods info, implicit_some, scalar, scalar_inner, primitive, unit, variant, fields, seq, seq_inner, strukt, map, serialize_bool, serialize_i8, serialize_i16, serialize_i32, serialize_i64, serialize_i128, serialize_u8, serialize_u16, serialize_u32, serialize_u64, serialize_u128, serialize_f32, serialize_f64, serialize_char, serialize_str, serialize_bytes, serialize_none, serialize_some, serialize_unit, serialize_unit_struct, serialize_unit_variant, serialize_newtype_struct, serialize_newtype_variant, serialize_seq, serialize_tuple, serialize_tuple_struct, serialize_tuple_variant, serialize_map, serialize_struct, serialize_struct_variant
+@implements [Serializer]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 87
+
+---
+
+@fn Ser.info
+@purpose The target type, or a mismatch if this position is a variant payload
+@sig (self) -> TypeInfo ! WireError
+@calls [peel, mismatch]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 106
+
+---
+
+@fn Ser.implicit_some
+@purpose A non-null value for an `Option` position is `Some(value)` (JSON has no `Some`)
+@sig (self) -> Ser
+@calls [peel, Writer.put, concordia-reflect.TypeRef.info]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 114
+
+---
+
+@fn Ser.scalar
+@sig (self, value: Scalar) -> None ! WireError
+@calls [Ser.implicit_some, Ser.scalar_inner]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 129
+
+---
+
+@fn Ser.scalar_inner
+@sig (self, value: Scalar) -> None ! WireError
+@calls [Ser.info, Ser.primitive, find_variant, mismatch, Writer.put]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 134
+
+---
+
+@fn Ser.primitive
+@sig (self, p: Primitive, value: Scalar) -> None ! WireError
+@calls [Writer.put, mismatch, Writer.put_bytes, put_int]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 150
+
+---
+
+@fn Ser.unit
+@sig (self) -> None ! WireError
+@calls [Ser.info, mismatch]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 185
+
+---
+
+@fn Ser.variant
+@sig (mut self, name: str) -> VariantInfo ! WireError
+@calls [peel, Writer.put, concordia-reflect.TypeRef.info, Ser.info, mismatch, find_variant]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 194
+
+---
+
+@fn Ser.fields
+@purpose A struct-like writer over `fields` at `at`
+@sig (self, fields: [FieldInfo], deny_unknown: bool) -> StructSer ! WireError
+@calls [offsets]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 212
+
+---
+
+@fn Ser.seq
+@purpose A sequence writer for this position, given an element count when known
+@sig (self, len: usize?) -> SeqSer ! WireError
+@calls [Ser.implicit_some, Ser.seq_inner]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 230
+
+---
+
+@fn Ser.seq_inner
+@sig (self, len: usize?) -> SeqSer ! WireError
+@calls [mismatch, peel, of, concordia-reflect.TypeRef.info, Writer.alloc, Writer.put_ref, too_big]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 235
+
+---
+
+@fn Ser.strukt
+@sig (self) -> StructSer ! WireError
+@calls [Ser.fields, Ser.info, mismatch]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 274
+
+---
+
+@fn Ser.map
+@sig (self, len: usize?) -> MapSer ! WireError
+@calls [Ser.fields, Ser.info, mismatch, of, concordia-reflect.TypeRef.info, Layout.stride, Writer.alloc, Writer.put_ref, too_big]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 287
+
+---
+
+@fn Ser.serialize_bool
+@sig (self, v: bool) -> None ! WireError
+@calls [Ser.scalar]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 618
+
+---
+
+@fn Ser.serialize_i8
+@sig (self, v: i8) -> None ! WireError
+@calls [Ser.scalar]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 621
+
+---
+
+@fn Ser.serialize_i16
+@sig (self, v: i16) -> None ! WireError
+@calls [Ser.scalar]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 624
+
+---
+
+@fn Ser.serialize_i32
+@sig (self, v: i32) -> None ! WireError
+@calls [Ser.scalar]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 627
+
+---
+
+@fn Ser.serialize_i64
+@sig (self, v: i64) -> None ! WireError
+@calls [Ser.scalar]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 630
+
+---
+
+@fn Ser.serialize_i128
+@sig (self, v: i128) -> None ! WireError
+@calls [Ser.scalar]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 633
+
+---
+
+@fn Ser.serialize_u8
+@sig (self, v: u8) -> None ! WireError
+@calls [Ser.scalar]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 636
+
+---
+
+@fn Ser.serialize_u16
+@sig (self, v: u16) -> None ! WireError
+@calls [Ser.scalar]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 639
+
+---
+
+@fn Ser.serialize_u32
+@sig (self, v: u32) -> None ! WireError
+@calls [Ser.scalar]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 642
+
+---
+
+@fn Ser.serialize_u64
+@sig (self, v: u64) -> None ! WireError
+@calls [Ser.scalar]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 645
+
+---
+
+@fn Ser.serialize_u128
+@sig (self, v: u128) -> None ! WireError
+@calls [Ser.scalar]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 648
+
+---
+
+@fn Ser.serialize_f32
+@sig (self, v: f32) -> None ! WireError
+@calls [Ser.scalar]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 652
+
+---
+
+@fn Ser.serialize_f64
+@sig (self, v: f64) -> None ! WireError
+@calls [Ser.scalar]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 655
+
+---
+
+@fn Ser.serialize_char
+@sig (self, v: char) -> None ! WireError
+@calls [Ser.scalar]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 658
+
+---
+
+@fn Ser.serialize_str
+@sig (self, v: str) -> None ! WireError
+@calls [Ser.scalar]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 661
+
+---
+
+@fn Ser.serialize_bytes
+@sig (self, _: bytes) -> None ! WireError
+@calls [mismatch]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 664
+
+---
+
+@fn Ser.serialize_none
+@sig (self) -> None ! WireError
+@calls [Ser.info, mismatch]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 667
+
+---
+
+@fn Ser.serialize_some
+@sig [T: Serialize + ?Sized](self, value: T) -> None ! WireError
+@calls [Ser.info, mismatch, Writer.put, put_value, concordia-reflect.TypeRef.info]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 673
+
+---
+
+@fn Ser.serialize_unit
+@sig (self) -> None ! WireError
+@calls [Ser.unit]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 680
+
+---
+
+@fn Ser.serialize_unit_struct
+@sig (self, _: str) -> None ! WireError
+@calls [Ser.unit]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 683
+
+---
+
+@fn Ser.serialize_unit_variant
+@sig (self, _: str, _: u32, variant: str) -> None ! WireError
+@calls [Ser.scalar]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 686
+
+---
+
+@fn Ser.serialize_newtype_struct
+@sig [T: Serialize + ?Sized](self, _: str, value: T) -> None ! WireError
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 694
+
+---
+
+@fn Ser.serialize_newtype_variant
+@sig [T: Serialize + ?Sized](self, _: str, _: u32, variant: str, value: T) -> None ! WireError
+@calls [Ser.variant, payload]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 701
+
+---
+
+@fn Ser.serialize_seq
+@sig (self, len: usize?) -> SeqSer ! WireError
+@calls [Ser.seq]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 711
+
+---
+
+@fn Ser.serialize_tuple
+@sig (self, len: usize) -> SeqSer ! WireError
+@calls [Ser.seq]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 714
+
+---
+
+@fn Ser.serialize_tuple_struct
+@sig (self, _: str, len: usize) -> SeqSer ! WireError
+@calls [Ser.seq]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 717
+
+---
+
+@fn Ser.serialize_tuple_variant
+@sig (self, _: str, _: u32, variant: str, len: usize) -> SeqSer ! WireError
+@calls [Ser.variant, mismatch, Ser.seq]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 720
+
+---
+
+@fn Ser.serialize_map
+@sig (self, len: usize?) -> MapSer ! WireError
+@calls [Ser.implicit_some, Ser.map]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 738
+
+---
+
+@fn Ser.serialize_struct
+@sig (self, _: str, _: usize) -> StructSer ! WireError
+@calls [Ser.implicit_some, Ser.strukt]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 742
+
+---
+
+@fn Ser.serialize_struct_variant
+@sig (self, _: str, _: u32, variant: str, _: usize) -> StructSer ! WireError
+@calls [Ser.variant, mismatch, Ser.fields]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 746
+
+---
+
+@type ser::Scalar
+@kind enum
+@purpose A scalar from serde, before it is matched to the target primitive
+@variants
+  | Bool(bool)
+  | Int(i128)
+  | F32(f32)
+  | F64(f64)
+  | Char(char)
+  | Str(str)
+@implements [Clone, Copy]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 95
+
+---
+
+@type ser::Items
+@kind enum
+@purpose Positional members of a sequence position
+@variants
+  | Refs([TypeRef]) — Different types, in order (tuples, tuple structs, tuple variants)
+  | Repeat(TypeRef, usize) — One type `n` times (arrays, list elements)
+@methods len, get
+@implements [Clone, Copy]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 358
+
+---
+
+@fn ser::Items.len
+@sig (self) -> usize
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 366
+
+---
+
+@fn ser::Items.get
+@sig (self, i: usize) -> TypeRef
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 373
+
+---
+
+@type SeqSer
+@kind struct
+@purpose Writes sequence members one after another
+@fields
+  w: Writer
+  at: usize
+  items: Items
+  index: usize
+  offset: usize
+@methods push, finish, serialize_element, end, serialize_field
+@implements [SerializeSeq, SerializeTuple, SerializeTupleStruct, SerializeTupleVariant]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 382
+
+---
+
+@fn SeqSer.push
+@sig [T: Serialize + ?Sized](mut self, value: T) -> None ! WireError
+@calls [ser::Items.len, ser::Items.get, concordia-reflect.TypeRef.info, put_value, of, Layout.stride]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 391
+
+---
+
+@fn SeqSer.finish
+@sig (self) -> None ! WireError
+@calls [ser::Items.len]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 405
+
+---
+
+@fn SeqSer.serialize_element
+@sig [T: Serialize + ?Sized](mut self, value: T) -> None ! WireError
+@calls [SeqSer.push]
+@trait_impl SerializeSeq, SerializeTuple
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 769
+
+---
+
+@fn SeqSer.end
+@sig (self) -> None ! WireError
+@calls [SeqSer.finish]
+@trait_impl SerializeSeq, SerializeTuple, SerializeTupleStruct, SerializeTupleVariant
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 772
+
+---
+
+@fn SeqSer.serialize_field
+@sig [T: Serialize + ?Sized](mut self, value: T) -> None ! WireError
+@calls [SeqSer.push]
+@trait_impl SerializeTupleStruct, SerializeTupleVariant
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 791
+
+---
+
+@type StructSer
+@kind struct
+@purpose Writes named fields at their fixed offsets, in any order
+@fields
+  w: Writer
+  at: usize
+  fields: [FieldInfo]
+  offsets: [usize]
+  seen: [bool]
+  last: usize?
+  deny_unknown: bool
+  pending_key: str? — A map key waiting for its value (JSON objects arrive as maps)
+@methods field, finish, serialize_field, skip_field, end
+@implements [SerializeStruct, SerializeStructVariant]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 419
+
+---
+
+@fn StructSer.field
+@sig [T: Serialize + ?Sized](mut self, key: str, value: T) -> None ! WireError
+@calls [put_value, concordia-reflect.TypeRef.info]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 432
+
+---
+
+@fn StructSer.finish
+@sig (self) -> None ! WireError
+@calls [put_value, concordia-reflect.TypeRef.info, concordia-reflect.DefaultValue.get]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 454
+
+---
+
+@fn StructSer.serialize_field
+@sig [T: Serialize + ?Sized](mut self, key: str, value: T) -> None ! WireError
+@calls [StructSer.field]
+@trait_impl SerializeStruct, SerializeStructVariant
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 813
+
+---
+
+@fn StructSer.skip_field
+@sig (mut self, _: str) -> None ! WireError
+@trait_impl SerializeStruct
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 820
+
+---
+
+@fn StructSer.end
+@sig (self) -> None ! WireError
+@calls [StructSer.finish]
+@trait_impl SerializeStruct, SerializeStructVariant
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 823
+
+---
+
+@type MapSer
+@kind enum
+@purpose Writes a map position: a string-keyed map, a struct given as a JSON object, or an externally tagged enum given as...
+@variants
+  | Entries(w: Writer, at: usize, value: TypeRef, stride: usize, count: usize, index: usize, key: str?, previous: str?) — A `Map` shape: entries in an arena region
+  | Fields(StructSer) — A struct (or struct variant) given as a map
+  | Variant(ser: Ser?, variant: VariantInfo?) — An enum given as a one-entry map
+@methods serialize_key, serialize_value, end
+@implements [SerializeMap]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 481
+
+---
+
+@fn MapSer.serialize_key
+@sig [T: Serialize + ?Sized](mut self, key: T) -> None ! WireError
+@trait_impl SerializeMap
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 506
+
+---
+
+@fn MapSer.serialize_value
+@sig [T: Serialize + ?Sized](mut self, value: T) -> None ! WireError
+@calls [Writer.put_bytes, put_value, concordia-reflect.TypeRef.info, StructSer.field, payload]
+@trait_impl SerializeMap
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 521
+
+---
+
+@fn MapSer.end
+@sig (self) -> None ! WireError
+@calls [StructSer.finish]
+@trait_impl SerializeMap
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 571
+
+---
+
+@type KeyCapture
+@kind struct
+@purpose Captures a map key, which must be a string
+@methods serialize_str, serialize_char, serialize_unit_variant, serialize_newtype_struct, serialize_bool, serialize_i8, serialize_i16, serialize_i32, serialize_i64, serialize_u8, serialize_u16, serialize_u32, serialize_u64, serialize_f32, serialize_f64, serialize_bytes, serialize_none, serialize_some, serialize_unit, serialize_unit_struct, serialize_newtype_variant, serialize_seq, serialize_tuple, serialize_tuple_struct, serialize_tuple_variant, serialize_map, serialize_struct, serialize_struct_variant
+@implements [Serializer]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 844
+
+---
+
+@fn KeyCapture.serialize_str
+@sig (self, v: str) -> str ! WireError
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 861
+
+---
+
+@fn KeyCapture.serialize_char
+@sig (self, v: char) -> str ! WireError
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 864
+
+---
+
+@fn KeyCapture.serialize_unit_variant
+@sig (self, _: str, _: u32, v: str) -> str ! WireError
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 867
+
+---
+
+@fn KeyCapture.serialize_newtype_struct
+@sig [T: Serialize + ?Sized](self, _: str, v: T) -> str ! WireError
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 875
+
+---
+
+@fn KeyCapture.serialize_bool
+@sig (self, _: bool) -> str ! WireError
+@calls [not_a_key]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 882
+
+---
+
+@fn KeyCapture.serialize_i8
+@sig (self, _: i8) -> str ! WireError
+@calls [not_a_key]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 885
+
+---
+
+@fn KeyCapture.serialize_i16
+@sig (self, _: i16) -> str ! WireError
+@calls [not_a_key]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 888
+
+---
+
+@fn KeyCapture.serialize_i32
+@sig (self, _: i32) -> str ! WireError
+@calls [not_a_key]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 891
+
+---
+
+@fn KeyCapture.serialize_i64
+@sig (self, _: i64) -> str ! WireError
+@calls [not_a_key]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 894
+
+---
+
+@fn KeyCapture.serialize_u8
+@sig (self, _: u8) -> str ! WireError
+@calls [not_a_key]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 897
+
+---
+
+@fn KeyCapture.serialize_u16
+@sig (self, _: u16) -> str ! WireError
+@calls [not_a_key]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 900
+
+---
+
+@fn KeyCapture.serialize_u32
+@sig (self, _: u32) -> str ! WireError
+@calls [not_a_key]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 903
+
+---
+
+@fn KeyCapture.serialize_u64
+@sig (self, _: u64) -> str ! WireError
+@calls [not_a_key]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 906
+
+---
+
+@fn KeyCapture.serialize_f32
+@sig (self, _: f32) -> str ! WireError
+@calls [not_a_key]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 909
+
+---
+
+@fn KeyCapture.serialize_f64
+@sig (self, _: f64) -> str ! WireError
+@calls [not_a_key]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 912
+
+---
+
+@fn KeyCapture.serialize_bytes
+@sig (self, _: bytes) -> str ! WireError
+@calls [not_a_key]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 915
+
+---
+
+@fn KeyCapture.serialize_none
+@sig (self) -> str ! WireError
+@calls [not_a_key]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 918
+
+---
+
+@fn KeyCapture.serialize_some
+@sig [T: Serialize + ?Sized](self, _: T) -> str ! WireError
+@calls [not_a_key]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 921
+
+---
+
+@fn KeyCapture.serialize_unit
+@sig (self) -> str ! WireError
+@calls [not_a_key]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 924
+
+---
+
+@fn KeyCapture.serialize_unit_struct
+@sig (self, _: str) -> str ! WireError
+@calls [not_a_key]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 927
+
+---
+
+@fn KeyCapture.serialize_newtype_variant
+@sig [T: Serialize + ?Sized](self, _: str, _: u32, _: str, _: T) -> str ! WireError
+@calls [not_a_key]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 930
+
+---
+
+@fn KeyCapture.serialize_seq
+@sig (self, _: usize?) -> SerializeSeq ! WireError
+@calls [not_a_key]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 939
+
+---
+
+@fn KeyCapture.serialize_tuple
+@sig (self, _: usize) -> SerializeTuple ! WireError
+@calls [not_a_key]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 942
+
+---
+
+@fn KeyCapture.serialize_tuple_struct
+@sig (self, _: str, _: usize) -> SerializeTupleStruct ! WireError
+@calls [not_a_key]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 945
+
+---
+
+@fn KeyCapture.serialize_tuple_variant
+@sig (self, _: str, _: u32, _: str, _: usize) -> SerializeTupleVariant ! WireError
+@calls [not_a_key]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 952
+
+---
+
+@fn KeyCapture.serialize_map
+@sig (self, _: usize?) -> SerializeMap ! WireError
+@calls [not_a_key]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 961
+
+---
+
+@fn KeyCapture.serialize_struct
+@sig (self, _: str, _: usize) -> SerializeStruct ! WireError
+@calls [not_a_key]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 964
+
+---
+
+@fn KeyCapture.serialize_struct_variant
+@sig (self, _: str, _: u32, _: str, _: usize) -> SerializeStructVariant ! WireError
+@calls [not_a_key]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 971
+
+---
+
+@type Show
+@kind struct
+@purpose An encoded value, serializable as the type it encodes
+@fields
+  r: Reader
+  at: usize
+  info: TypeInfo
+  depth: usize
+@methods child, serialize
+@implements [Serialize]
+@source_file crates/concordia-reflect/src/wire/walk.rs
+@source_line 15
+
+---
+
+@fn Show.child
+@sig (self, at: usize, r: TypeRef) -> Show
+@calls [concordia-reflect.TypeRef.info]
+@source_file crates/concordia-reflect/src/wire/walk.rs
+@source_line 23
+
+---
+
+@fn Show.serialize
+@sig [S: Serializer](self, s: S) -> Ok ! S.Error
+@calls [err, scalar, uuid_text, offsets, Show.child, refs_at, of, concordia-reflect.TypeRef.info, Reader.u32, Reader.bytes, Reader.region, Reader.str]
+@trait_impl Serialize
+@source_file crates/concordia-reflect/src/wire/walk.rs
+@source_line 38
+
+---
+
+@fn scalar
+@purpose Reads and checks the scalar `p` at `at`
+@sig (r: Reader, at: usize, p: Primitive, field: FieldInfo?, type_name: str) -> Scalar ! WireError
+@calls [Reader.array, Reader.u32, Reader.str, check_range]
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 130
+
+---
+
+@fn check_range
+@sig (value: Scalar, range: Range, pointer: fn() -> str) -> None ! WireError
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 183
+
+---
+
+@fn uuid_text
+@purpose The hyphenated form of a UUID
+@sig (bytes: [u8; 16]) -> str
+@source_file crates/concordia-reflect/src/wire/de.rs
+@source_line 207
+
+---
+
+@fn peel
+@purpose The type behind any newtype wrappers (they encode as their inner value)
+@sig (info: TypeInfo) -> TypeInfo
+@calls [concordia-reflect.TypeRef.info]
+@source_file crates/concordia-reflect/src/wire/layout.rs
+@source_line 48
+
+---
+
+@fn of
+@purpose The layout of `info` (cached)
+@sig (info: TypeInfo) -> Layout ! WireError
+@calls [compute]
+@source_file crates/concordia-reflect/src/wire/layout.rs
+@source_line 56
+
+---
+
+@fn offsets
+@purpose Offsets of each field, in declaration order
+@sig (refs: impl Iterator[Item=TypeRef]) -> [usize] ! WireError
+@calls [of]
+@source_file crates/concordia-reflect/src/wire/layout.rs
+@source_line 76
+
+---
+
+@fn sum
+@sig (refs: impl Iterator[Item=TypeRef]) -> usize ! WireError
+@calls [of]
+@source_file crates/concordia-reflect/src/wire/layout.rs
+@source_line 86
+
+---
+
+@fn compute
+@sig (info: TypeInfo, stack: [usize]) -> Layout ! WireError
+@calls [shape]
+@source_file crates/concordia-reflect/src/wire/layout.rs
+@source_line 94
+
+---
+
+@fn shape
+@sig (shape: Shape, stack: [usize]) -> Layout ! WireError
+@calls [all, primitive, compute, concordia-reflect.TypeRef.info, fixed, arena_ref]
+@source_file crates/concordia-reflect/src/wire/layout.rs
+@source_line 115
+
+---
+
+@fn all
+@sig (refs: impl Iterator[Item=TypeRef], stack: [usize]) -> Layout ! WireError
+@calls [fixed, compute]
+@source_file crates/concordia-reflect/src/wire/layout.rs
+@source_line 160
+
+---
+
+@fn fixed
+@sig (stride: usize) -> Layout
+@const_fn true
+@source_file crates/concordia-reflect/src/wire/layout.rs
+@source_line 172
+
+---
+
+@fn arena_ref
+@sig () -> Layout
+@const_fn true
+@source_file crates/concordia-reflect/src/wire/layout.rs
+@source_line 179
+
+---
+
+@fn primitive
+@purpose Size of a scalar
+@sig (p: Primitive) -> Layout
+@calls [fixed, arena_ref]
+@source_file crates/concordia-reflect/src/wire/layout.rs
+@source_line 187
+
+---
+
+@fn layout
+@purpose The layout of `info`
+@sig (info: TypeInfo) -> Layout ! WireError
+@calls [of]
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 124
+
+---
+
+@fn field_offsets
+@purpose Byte offsets of a struct's fields within one value, in declaration order (M4 4.10b: compiled graphs read and write...
+@sig (info: TypeInfo) -> [usize] ! WireError
+@calls [peel, offsets]
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 130
+
+---
+
+@fn encode
+@purpose Encodes one value (fixed part, then its arena); `value` may be the Rust type or JSON
+@sig [T: Serialize + ?Sized](value: T, info: TypeInfo) -> bytes ! WireError
+@calls [layout, Layout.stride, Writer.new, put_value, canonical]
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 141
+
+---
+
+@fn decode
+@purpose Decodes one value encoded by [`encode`] (validating it, but not its canonical order)
+@sig [T: DeserializeOwned](bytes: bytes, info: TypeInfo) -> T ! WireError
+@calls [layout, Layout.stride, Reader.new, root]
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 155
+
+---
+
+@fn validate
+@purpose Checks that `bytes` are exactly one canonical, valid value of `info` (tags, arena bounds and order, UTF-8, scalars,...
+@sig (bytes: bytes, info: TypeInfo) -> None ! WireError
+@calls [layout, Layout.stride, Reader.new, root, Reader.unread_arena]
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 163
+
+---
+
+@fn root
+@sig (r: Reader, at: usize, info: TypeInfo) -> De
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 175
+
+---
+
+@fn canonical
+@purpose Re-encodes `rows` values in canonical arena order
+@sig (bytes: bytes, stride: usize, rows: usize, info: TypeInfo) -> bytes ! WireError
+@calls [Reader.new, Writer.new, copy]
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 186
+
+---
+
+@fn serialize_value
+@purpose Serializes one encoded value (fixed part, then its arena) as the type `info`
+@sig [S: Serializer](bytes: bytes, info: TypeInfo, s: S) -> Ok ! S.Error
+@calls [layout, Reader.new, Show.serialize]
+@source_file crates/concordia-reflect/src/wire/mod.rs
+@source_line 391
+
+---
+
+@fn too_big
+@sig () -> WireError
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 60
+
+---
+
+@fn mismatch
+@sig (expected: str, ty: Ty) -> WireError
+@calls [Ty.name]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 64
+
+---
+
+@fn put_value
+@purpose Encodes `value` as type `info` at `at` (JSON for `Any`)
+@sig [T: Serialize + ?Sized](w: Writer, at: usize, info: TypeInfo, value: T) -> None ! WireError
+@calls [peel, Writer.put_bytes]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 69
+
+---
+
+@fn find_variant
+@sig (variants: [VariantInfo], name: str, ty: Ty) -> (u32, VariantInfo) ! WireError
+@calls [Ty.name]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 327
+
+---
+
+@fn put_int
+@sig (w: Writer, at: usize, p: Primitive, i: i128, ty: Ty) -> None ! WireError
+@calls [concordia-reflect.Primitive.int_bounds, mismatch, Ty.name, primitive, Layout.stride, Writer.put]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 340
+
+---
+
+@fn payload
+@purpose Writes an enum payload given as one serde value (from a JSON `{"Variant": payload}`)
+@sig [T: Serialize + ?Sized](w: Writer, at: usize, variant: VariantInfo, value: T) -> None ! WireError
+@calls [put_value, concordia-reflect.TypeRef.info]
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 587
+
+---
+
+@fn not_a_key
+@sig () -> WireError
+@source_file crates/concordia-reflect/src/wire/ser.rs
+@source_line 846
+
+---
+
+@fn err
+@sig [E: ser.Error](e: WireError) -> E
+@source_file crates/concordia-reflect/src/wire/walk.rs
+@source_line 33
+
+---
+
+@fn refs_at
+@purpose Each reference with its absolute position, laid out from `at`
+@sig (refs: [TypeRef], at: usize) -> [(TypeRef, usize)] ! WireError
+@calls [offsets]
+@source_file crates/concordia-reflect/src/wire/walk.rs
+@source_line 180
+
+---
+
+@fn copy
+@purpose Copies the value of `ty` at `from` in `r` to `to` in `w`, laying out its arena data in canonical order (map entries...
+@sig (r: Reader, from: usize, w: Writer, to: usize, ty: Ty, depth: usize) -> None ! WireError
+@calls [copy_fields, copy_refs, peel, Writer.put_bytes, Reader.str, of, Layout.stride, Writer.put, Reader.bytes, Reader.u32, Reader.region, Writer.alloc, Writer.put_ref]
+@source_file crates/concordia-reflect/src/wire/walk.rs
+@source_line 191
+
+---
+
+@fn copy_fields
+@sig (r: Reader, from: usize, w: Writer, to: usize, fields: [FieldInfo], depth: usize) -> None ! WireError
+@calls [offsets, copy]
+@source_file crates/concordia-reflect/src/wire/walk.rs
+@source_line 311
+
+---
+
+@fn copy_refs
+@sig (r: Reader, from: usize, w: Writer, to: usize, refs: [TypeRef], depth: usize) -> None ! WireError
+@calls [offsets, copy]
+@source_file crates/concordia-reflect/src/wire/walk.rs
+@source_line 326

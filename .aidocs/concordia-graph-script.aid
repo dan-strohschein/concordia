@@ -1,0 +1,264 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-graph-script
+@lang rust
+@version 0.0.0
+@purpose Compiled gameplay graphs as script modules (M4 4.10b, J1): a `.graph.ron` Event graph loads as a...
+@depends [concordia-graph, concordia-graph/ir, concordia-script, concordia-script-protocol, concordia-script-wasm]
+@aid_version 0.2
+@code_version git:cf1cb932
+
+---
+
+@type Mode
+@kind enum
+@purpose How a graph's processors run
+@variants
+  | Wasm(WasmConfig) — Compiled to WASM, under the scripts' Wasmtime settings and fuel
+  | Interpret(budget: u64?) — The IR interpreter (the oracle and the debugger), with an optional instruction budget
+@methods default
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-graph-script/src/backend.rs
+@source_line 15
+
+---
+
+@fn Mode.default
+@sig () -> Mode
+@calls [concordia-script-wasm.WasmConfig.default]
+@trait_impl Default
+@source_file crates/concordia-graph-script/src/backend.rs
+@source_line 26
+
+---
+
+@type GraphBackend
+@kind struct
+@purpose Loads `.graph.ron` Event graphs as script modules
+@fields
+  mode: Mode
+  engine: Engine?
+@methods fmt, new, load, load_text, load_graph
+@implements [Debug]
+@source_file crates/concordia-graph-script/src/backend.rs
+@source_line 32
+
+---
+
+@fn GraphBackend.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-graph-script/src/backend.rs
+@source_line 38
+
+---
+
+@fn GraphBackend.new
+@purpose A backend running graphs in `mode`
+@sig (mode: Mode) -> GraphBackend ! ScriptError
+@calls [concordia-script-wasm.engine_config]
+@source_file crates/concordia-graph-script/src/backend.rs
+@source_line 47
+
+---
+
+@fn GraphBackend.load
+@purpose Loads a graph file (the module is named after it) or graph text
+@sig (self, source: ModuleSource, registry: TypeRegistry) -> Arc[dyn ScriptModule] ! ScriptError
+@calls [GraphBackend.load_text, module_name]
+@source_file crates/concordia-graph-script/src/backend.rs
+@source_line 62
+
+---
+
+@fn GraphBackend.load_text
+@purpose Loads graph text as module `name`; a graph that doesn't check or compile fails with its diagnostics
+@sig (self, name: str, text: str, registry: TypeRegistry) -> Arc[dyn ScriptModule] ! ScriptError
+@calls [GraphBackend.load_graph]
+@source_file crates/concordia-graph-script/src/backend.rs
+@source_line 87
+
+---
+
+@fn GraphBackend.load_graph
+@purpose As [`GraphBackend::load_text`], as the concrete module (for traces)
+@sig (self, name: str, text: str, registry: TypeRegistry) -> Arc[GraphModule] ! ScriptError
+@calls [concordia-graph.read_graph, concordia-graph/ir.compile_event, engine_library, GraphModule.new]
+@source_file crates/concordia-graph-script/src/backend.rs
+@source_line 98
+
+---
+
+@type Runner
+@kind enum
+@purpose How one processor runs
+@variants
+  | Wasm(engine: Engine, module: Module, fuel: Fuel?)
+  | Interpret(budget: u64?)
+@source_file crates/concordia-graph-script/src/module.rs
+@source_line 22
+
+---
+
+@type GraphModule
+@kind struct
+@purpose A compiled Event graph as a script module
+@fields
+  desc: ModuleDesc
+  processors: dict[str, (Program, Runner)]
+  calls: AtomicU64
+  trace: Mutex[Tracing?]
+@methods fmt, new, start_trace, take_trace, record, describe, run, stats
+@implements [Debug, ScriptModule]
+@source_file crates/concordia-graph-script/src/module.rs
+@source_line 34
+
+---
+
+@fn GraphModule.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-graph-script/src/module.rs
+@source_line 59
+
+---
+
+@fn GraphModule.new
+@purpose The module for `module`, its processors prepared for `mode`
+@sig (module: EventModule, mode: Mode, engine: Engine?) -> GraphModule ! ScriptError
+@calls [describe, concordia-graph.Program.wasm]
+@source_file crates/concordia-graph-script/src/module.rs
+@source_line 68
+
+---
+
+@fn GraphModule.start_trace
+@purpose Starts recording what this module's processors do for `entity` (replacing any trace)
+@sig (self, entity: EntityId) -> None
+@source_file crates/concordia-graph-script/src/module.rs
+@source_line 102
+
+---
+
+@fn GraphModule.take_trace
+@purpose Stops recording and returns what was recorded, in run order
+@sig (self) -> [TickTrace]
+@source_file crates/concordia-graph-script/src/module.rs
+@source_line 110
+
+---
+
+@fn GraphModule.record
+@purpose Records the traced entity's jobs in `image` (before the run changes it)
+@sig (self, p: Program, tick: u64, ids: [EntityId], image: Image) -> None
+@calls [concordia-graph.Program.jobs, concordia-graph.Program.job_row, concordia-graph.Program.trace_job]
+@source_file crates/concordia-graph-script/src/module.rs
+@source_line 120
+
+---
+
+@fn GraphModule.describe
+@sig (self) -> ModuleDesc ! ScriptFault
+@trait_impl ScriptModule
+@source_file crates/concordia-graph-script/src/module.rs
+@source_line 170
+
+---
+
+@fn GraphModule.run
+@sig (self, processor: str, ctx: TickContext, batch: Batch) -> RunReport
+@calls [run, GraphModule.record]
+@trait_impl ScriptModule
+@source_file crates/concordia-graph-script/src/module.rs
+@source_line 175
+
+---
+
+@fn GraphModule.stats
+@sig (self) -> ModuleStats
+@trait_impl ScriptModule
+@source_file crates/concordia-graph-script/src/module.rs
+@source_line 189
+
+---
+
+@type Tracing
+@kind struct
+@purpose An entity being traced and what was recorded so far
+@fields
+  entity: EntityId
+  records: [TickTrace]
+@source_file crates/concordia-graph-script/src/module.rs
+@source_line 42
+
+---
+
+@type TickTrace
+@kind struct
+@purpose One run's trace for the traced entity (M4 4.10c, `graph.trace`).
+@fields
+  tick: u64 — The tick
+  processor: str — The processor (one per event node)
+  jobs: [JobTrace] — Per job on the entity (one for a tick; one per delivered signal): what ran and the values
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-graph-script/src/module.rs
+@source_line 49
+
+---
+
+@fn engine_library
+@purpose The node library over a registry's components (terra's registrations) and signals
+@sig (registry: TypeRegistry) -> NodeLibrary
+@calls [concordia-graph.NodeLibrary.build]
+@source_file crates/concordia-graph-script/src/backend.rs
+@source_line 134
+
+---
+
+@fn module_name
+@purpose `enemy.graph.ron` → `enemy`
+@sig (path: Path) -> str
+@source_file crates/concordia-graph-script/src/backend.rs
+@source_line 141
+
+---
+
+@fn describe
+@purpose The module's description: the `Vars` component and one processor per program
+@sig (module: EventModule) -> ModuleDesc
+@source_file crates/concordia-graph-script/src/module.rs
+@source_line 143
+
+---
+
+@fn run
+@purpose One run: lay out the image, run the jobs, read back the writes and the raises
+@sig (p: Program, runner: Runner, ctx: TickContext, batch: Batch, record: fn(Image) -> None) -> RunOutput ! ScriptFault
+@calls [concordia-graph.Program.columns, concordia-script-protocol.Batch.column, concordia-graph.Image.tick, concordia-script-protocol.Batch.signal, concordia-graph.Image.signals, execute]
+@source_file crates/concordia-graph-script/src/module.rs
+@source_line 198
+
+---
+
+@fn protocol
+@sig (e: RuntimeError) -> ScriptFault
+@source_file crates/concordia-graph-script/src/module.rs
+@source_line 279
+
+---
+
+@fn execute
+@purpose Runs the image's jobs in place
+@sig (p: Program, runner: Runner, image: Image, rows: usize) -> None ! ScriptFault
+@calls [concordia-graph.Program.interpret_with, protocol, run_wasm]
+@source_file crates/concordia-graph-script/src/module.rs
+@source_line 284
+
+---
+
+@fn run_wasm
+@purpose A fresh instance per run (no state survives), fuel as scripts get it
+@sig (engine: Engine, module: Module, fuel: Fuel?, image: Image, rows: usize) -> None ! ScriptFault
+@calls [concordia-script-wasm.Fuel.budget]
+@source_file crates/concordia-graph-script/src/module.rs
+@source_line 306

@@ -1,0 +1,137 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module manifold-sys
+@lang rust
+@version 0.0.0
+@purpose Raw FFI to vendored Manifold v3.5.5 (built with `cc`, M8 8.1a, ADR-0180) and a checked wrapper, [`safe`], so callers...
+@aid_version 0.2
+@code_version git:ec95ad3e
+
+---
+
+@const CM_OK
+@type CmStatus
+@value 0
+@source_file crates/manifold-sys/src/bindings.rs
+@source_line 12
+
+---
+
+@const CM_INVALID_INPUT
+@type CmStatus
+@value 1
+@source_file crates/manifold-sys/src/bindings.rs
+@source_line 13
+
+---
+
+@const CM_NOT_MANIFOLD
+@type CmStatus
+@value 2
+@source_file crates/manifold-sys/src/bindings.rs
+@source_line 14
+
+---
+
+@const CM_FAILED
+@type CmStatus
+@value 3
+@source_file crates/manifold-sys/src/bindings.rs
+@source_line 15
+
+---
+
+@const MANIFOLD_VERSION
+@purpose The vendored Manifold release
+@type str
+@value "3.5.5"
+@source_file crates/manifold-sys/src/lib.rs
+@source_line 16
+
+---
+
+@type CmPiece
+@kind struct
+@purpose An opaque clipped piece
+@fields
+  _private: [u8; 0]
+@source_file crates/manifold-sys/src/bindings.rs
+@source_line 6
+
+---
+
+@type CmStatus
+@kind alias
+@purpose `CmStatus`
+@fields
+  (alias): u32
+@source_file crates/manifold-sys/src/bindings.rs
+@source_line 11
+
+---
+
+@type ManifoldError
+@kind enum
+@purpose Clipping failed
+@variants
+  | Invalid(str) — The input is malformed (an index out of range, a value not finite, a zero normal)
+  | NotManifold — The mesh isn't closed and manifold
+  | Failed — Manifold itself failed
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/manifold-sys/src/error.rs
+@source_line 5
+
+---
+
+@type Mesh
+@kind struct
+@purpose A closed triangle mesh
+@fields
+  positions: [f32] — Vertex positions
+  triangles: [u32] — Triangles, counter-clockwise seen from outside
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/manifold-sys/src/safe.rs
+@source_line 8
+
+---
+
+@type Plane
+@kind struct
+@purpose The half-space `normal · x ≤ offset` (the normal need not be unit length)
+@fields
+  normal: [f32; 3] — The outward normal
+  offset: f32 — The plane's offset along the normal
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/manifold-sys/src/safe.rs
+@source_line 17
+
+---
+
+@type Piece
+@kind struct
+@purpose A clipped piece
+@fields
+  positions: [f32] — Vertex positions
+  triangles: [u32] — Triangles
+  interior: [bool] — Per triangle: it lies on a cut (an interior face)
+  volume: f64 — Its volume
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/manifold-sys/src/safe.rs
+@source_line 26
+
+---
+
+@fn clip_convex
+@purpose `mesh` clipped by the convex cell where every plane's `normal · x ≤ offset` holds
+@sig (mesh: Mesh, planes: [Plane]) -> Piece ! ManifoldError
+@calls [copy_out]
+@source_file crates/manifold-sys/src/safe.rs
+@source_line 38
+
+---
+
+@fn copy_out
+@purpose Copies and frees a piece
+@sig (raw: *CmPiece) -> Piece
+@source_file crates/manifold-sys/src/safe.rs
+@source_line 75

@@ -1,0 +1,1956 @@
+@module concordia-rhi
+@lang rust
+@version 0.0.0
+@purpose Concordia's render hardware interface: backend-neutral types and the [`Device`] trait (ADR-0040)
+@aid_version 0.2
+@code_version git:4ee49e26
+@aid_status draft
+@aid_generated_by layer2-generator
+@depends [bitflags, serde, thiserror]
+@platform The `conformance` module (a backend-agnostic test suite each backend runs) exists only with `--features conformance` [src: crates/concordia-rhi/src/lib.rs:23-24]
+@note Resources are typed handles owned by the device; work is recorded as data into a CommandList and translated by the backend at Device::submit, so the render graph and tests can build and inspect commands without a GPU; shaders see resources only through BindlessIndex values [src: crates/concordia-rhi/src/lib.rs:3-6]
+
+---
+@const ACCEL_CAPACITY
+@purpose The most acceleration structures a device holds at once (`raytracing.slang`'s table)
+@type u32
+@value 256
+@source_file crates/concordia-rhi/src/accel.rs
+@source_line 9
+@note Not enforced anywhere in this crate; backends size their `raytracing.slang` table with it [src: crates/concordia-rhi/src/accel.rs:8-9]
+---
+@type TriangleGeometry
+@methods vertex_bytes_end, index_bytes_end
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-rhi/src/accel.rs
+@source_line 13
+@kind struct
+@purpose Triangles from a vertex buffer (`float3` positions) and an optional `u32` index buffer
+@fields
+  vertices: Buffer — Positions (created with `BufferUsage::ACCEL_INPUT`)
+  vertex_offset: u64 — Byte offset of the first position
+  vertex_stride: u64 — Bytes between positions (at least 12)
+  vertex_count: u32 — Positions in the buffer
+  indices: (Buffer, u64)? — Corner indices (`u32`) and their byte offset (`None`: consecutive vertices make triangles)
+  triangle_count: u32 — Triangles
+@invariants vertex_stride >= 12 (one float3) and vertex_count, triangle_count > 0, checked by `validate` [src: crates/concordia-rhi/src/accel.rs:77-85]; without indices, triangle_count * 3 <= vertex_count [src: crates/concordia-rhi/src/accel.rs:86-95]
+@note `vertex_bytes_end`/`index_bytes_end` exist so every backend bounds-checks build inputs the same way (M9 9.0b1) [src: crates/concordia-rhi/src/accel.rs:127-135]
+---
+@fn TriangleGeometry.vertex_bytes_end
+@sig (self) -> u64
+@source_file crates/concordia-rhi/src/accel.rs
+@source_line 30
+@purpose Byte end of the last float3 position (offset + stride * (count - 1) + 12), so each backend checks the vertex buffer is large enough before a build
+@pre vertex_offset + vertex_stride * (vertex_count - 1) + 12 must fit in u64: the arithmetic is unchecked (overflow panics in debug builds, wraps in release) [src: crates/concordia-rhi/src/accel.rs:31]
+@post A vertex_count of 0 is treated as 1 (`max(1) - 1`), so the result is never below vertex_offset + 12 [src: crates/concordia-rhi/src/accel.rs:31]
+---
+@fn TriangleGeometry.index_bytes_end
+@source_line 35
+@purpose Byte end of the index data (offset + triangle_count * 12, three u32 per triangle), so backends can bounds-check the index buffer
+@sig (self) -> u64?
+@source_file crates/concordia-rhi/src/accel.rs
+@pre offset + triangle_count * 12 must fit in u64 (unchecked add) [src: crates/concordia-rhi/src/accel.rs:37]
+---
+@type AccelInstance
+@kind struct
+@purpose One placement of a bottom-level structure in a top level
+@fields
+  geometry: AccelerationStructure — The triangles placed
+  transform: [[f32; 4]; 3] — Object → world, three rows of a 3 × 4 matrix
+  id: u32 — What shaders see as the instance id (24 bits)
+  mask: u8 — Ray mask bits it answers to
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-rhi/src/accel.rs
+@source_line 43
+@invariants transform entries are finite and id < 2^24, checked by `validate` [src: crates/concordia-rhi/src/accel.rs:100-105]; mask and the geometry handle are not checked here (backends resolve the handle)
+---
+@type AccelDesc
+@kind enum
+@purpose What to build
+@variants
+  | Triangles([TriangleGeometry]) — A bottom level over triangles
+  | Instances([AccelInstance]) — A top level over instances of bottom levels
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-rhi/src/accel.rs
+@source_line 56
+@note Borrows its geometry/instance slice for 'a; Copy, so passing it is free [src: crates/concordia-rhi/src/accel.rs:55-61]
+---
+@fn validate
+@source_file crates/concordia-rhi/src/accel.rs
+@source_line 64
+@purpose Backend-shared shape checks on an acceleration-structure description, run before any backend build; re-exported as `validate_accel` [src: crates/concordia-rhi/src/lib.rs:28]
+@sig (desc: AccelDesc) -> None ! RhiError
+@errors RhiError::Invalid{what: "acceleration structure desc"} when: Triangles is empty [src: crates/concordia-rhi/src/accel.rs:73-75]; a geometry has 0 triangles or vertices [src: crates/concordia-rhi/src/accel.rs:77-79]; stride < 12 [src: crates/concordia-rhi/src/accel.rs:80-85]; non-indexed geometry has fewer than 3 vertices per triangle [src: crates/concordia-rhi/src/accel.rs:86-95]; an instance transform has a non-finite value [src: crates/concordia-rhi/src/accel.rs:100-102]; an instance id is >= 2^24 [src: crates/concordia-rhi/src/accel.rs:103-105]. First failure wins.
+@post An empty Instances slice is accepted (only Triangles rejects emptiness) [src: crates/concordia-rhi/src/accel.rs:98-107]
+@note Does not check buffer usage (ACCEL_INPUT) or buffer sizes; those need live descriptors and are left to backends
+---
+@const MAX_PUSH_CONSTANTS
+@purpose Largest push-constant block in bytes
+@type usize
+@value 128
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 11
+@note Enforced by CommandList.validate on every PushConstants command [src: crates/concordia-rhi/src/command.rs:458-461]
+---
+@const DRAW_INDIRECT_BYTES
+@purpose Bytes of one [`Command::DrawIndirect`] record: vertex count, instance count, first vertex, first instance (`u32`...
+@type u64
+@value 16
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 97
+---
+@const DRAW_INDEXED_INDIRECT_BYTES
+@purpose Bytes of one [`Command::DrawIndexedIndirect`] record: index count, instance count, first index, vertex offset...
+@type u64
+@value 20
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 100
+---
+@const MAX_MESH_TASK_GROUPS
+@type u32
+@value 65_535
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 103
+@purpose Most mesh-task groups per dimension of one draw on every backend (Vulkan's minimum)
+@note Enforced per dimension by `mesh_task_groups` [src: crates/concordia-rhi/src/command.rs:364-366]
+---
+@const MAX_MESH_TASK_GROUPS_TOTAL
+@value 1 << 22
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 105
+@purpose Most mesh-task groups in one draw on every backend (Vulkan's minimum)
+@type u64
+@note Enforced on the u64 product of the three counts by `mesh_task_groups` [src: crates/concordia-rhi/src/command.rs:367-368]
+---
+@type ClearValue
+@kind enum
+@purpose A clear value
+@variants
+  | Color([f32; 4]) — RGBA color
+  | Depth(f32) — Depth (0 is far with reverse-Z)
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 15
+---
+@type LoadOp
+@source_line 24
+@kind enum
+@purpose What happens to an attachment at the start of a pass
+@variants
+  | Load — Keep previous contents
+  | Clear(ClearValue) — Clear to a value
+  | DontCare — Contents are undefined
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-rhi/src/command.rs
+---
+@type StoreOp
+@variants
+  | Store — Keep the results
+  | DontCare — Discard (e.g. an MSAA target that was resolved)
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 35
+@kind enum
+@purpose What happens to an attachment at the end of a pass
+---
+@type ColorAttachment
+@fields
+  texture: Texture — The target
+  resolve: Texture? — Single-sample resolve target
+  load: LoadOp — Load action
+  store: StoreOp — Store action
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 44
+@kind struct
+@purpose A color attachment, optionally resolved (MSAA) into a single-sample texture
+---
+@type DepthResolve
+@purpose How a multisampled depth attachment is resolved to one sample (M4 4.4b).
+@variants
+  | Min — The smallest sample: the farthest depth with reverse-Z (needs `RhiCaps::depth_resolve_min`)
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 57
+@kind enum
+---
+@type DepthResolveTarget
+@purpose A single-sample depth texture a multisampled depth attachment resolves into
+@fields
+  texture: Texture — The target (same size and format as the attachment, `RENDER_TARGET` usage)
+  filter: DepthResolve — How the samples combine
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 64
+@kind struct
+---
+@type DepthAttachment
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 73
+@kind struct
+@purpose A depth attachment
+@fields
+  texture: Texture — The depth texture
+  resolve: DepthResolveTarget? — Resolved at the end of the pass into this target (multisampled attachments only)
+  load: LoadOp — Load action
+  store: StoreOp — Store action
+@implements [Debug, Clone, PartialEq]
+---
+@type RenderPassDesc
+@source_line 86
+@kind struct
+@purpose A render pass's attachments
+@fields
+  colors: [ColorAttachment] — Color attachments (1..=8).
+  depth: DepthAttachment? — Optional depth attachment
+  extent: [NonZeroU32; 2]? — Width and height of a pass with no attachments (exactly then; ≤ `RhiCaps::max_render_extent`)
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-rhi/src/command.rs
+@invariants Enforced by CommandList.validate: at most 8 colors [src: crates/concordia-rhi/src/command.rs:408-410]; `extent` is Some exactly when there are no colors and no depth [src: crates/concordia-rhi/src/command.rs:398-407]. Zero colors with a depth attachment (depth-only) is accepted, despite the field doc's "1..=8" [src: crates/concordia-rhi/src/command.rs:87, crates/concordia-rhi/src/command.rs:395-414]
+@note `extent <= RhiCaps::max_render_extent` is not checked by CommandList.validate; backends call `check::render_extent` [src: crates/concordia-rhi/src/check.rs:186-198]
+---
+@type Viewport
+@kind struct
+@purpose The region of the targets a draw maps clip space into, in pixels (y down from the top-left)
+@fields
+  x: f32 — Left edge
+  y: f32 — Top edge
+  width: f32 — Width (> 0)
+  height: f32 — Height (> 0)
+  min_depth: f32 — Depth that clip z = 0 maps to (0..=1).
+  max_depth: f32 — Depth that clip z = 1 maps to (`min_depth..=1`).
+@methods validate
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 109
+@invariants Pixels, y down from the top-left [src: crates/concordia-rhi/src/command.rs:107]; bounds against the pass's targets are checked separately by `check::viewport_in` [src: crates/concordia-rhi/src/check.rs:200-214]
+---
+@fn Viewport.validate
+@source_line 126
+@purpose Private shape check run for every SetViewport inside a pass: all six values finite, corner >= 0, size > 0, 0 <= min_depth <= max_depth <= 1
+@sig (self) -> None ! str
+@source_file crates/concordia-rhi/src/command.rs
+@errors Err(String "invalid viewport {..}") when any condition fails; wrapped into RhiError::Invalid by CommandList.validate [src: crates/concordia-rhi/src/command.rs:126-148, crates/concordia-rhi/src/command.rs:441]
+---
+@type Rect
+@fields
+  x: u32 — Left edge
+  y: u32 — Top edge
+  width: NonZeroU32 — Width
+  height: NonZeroU32 — Height
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 153
+@kind struct
+@purpose A pixel rectangle (y down from the top-left)
+@note NonZeroU32 width/height make an empty scissor unrepresentable; bounds are checked by `check::scissor_in` with overflow-safe adds [src: crates/concordia-rhi/src/command.rs:153-162, crates/concordia-rhi/src/check.rs:217-230]
+---
+@type TextureOrigin
+@kind struct
+@purpose A texel of one mip, the corner of a copied region
+@fields
+  mip: u32 — Mip level
+  x: u32 — Column
+  y: u32 — Row
+  z: u32 — Slice (0 for 2D textures)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default]
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 166
+---
+@type Command
+@source_line 179
+@kind enum
+@purpose One recorded command
+@variants
+  | Barrier(buffers: [BufferBarrier], textures: [TextureBarrier]) — Dependencies between earlier and later work
+  | CopyBuffer(src: Buffer, src_offset: u64, dst: Buffer, dst_offset: u64, size: u64) — Copy bytes between buffers
+  | CopyBufferToTexture(src: Buffer, offset: u64, bytes_per_row: u32, dst: Texture, mip: u32) — Copy tightly packed rows from a buffer into a texture mip
+  | CopyTextureToBuffer(src: Texture, mip: u32, dst: Buffer, offset: u64, bytes_per_row: u32) — Copy a texture mip into a buffer as rows of `bytes_per_row`
+  | BeginRenderPass(RenderPassDesc) — Begin a render pass
+  | EndRenderPass — End the current render pass
+  | SetPipeline(Pipeline) — Bind a pipeline (graphics inside a pass, compute outside)
+  | PushConstants(bytes) — Set the push-constant block (≤ [`MAX_PUSH_CONSTANTS`] bytes) for following draws/dispatches
+  | Draw(vertices: Range[u32], instances: Range[u32]) — Draw without an index buffer (vertex pulling)
+  | DrawIndexed(indices: Buffer, offset: u64, count: u32, instances: Range[u32]) — Draw with 32-bit indices
+  | DrawIndirect(args: Buffer, offset: u64) — One draw (vertex pulling) whose [`DRAW_INDIRECT_BYTES`] arguments are read from `args` at draw time; `args` needs...
+  | DrawIndexedIndirect(indices: Buffer, args: Buffer, offset: u64) — One draw with 32-bit indices whose [`DRAW_INDEXED_INDIRECT_BYTES`] arguments are read from `args` at draw time
+  | SetViewport(Viewport) — Maps clip space into a region of the pass's targets for the following draws (each pass starts with the whole target)
+  | SetScissor(Rect) — Discards fragments outside a rectangle for the following draws (each pass starts with the whole target)
+  | CopyTexture(src: Texture, src_origin: TextureOrigin, dst: Texture, dst_origin: TextureOrigin, extent: [NonZeroU32; 3]) — Copies a region between single-sample textures of the same format (not depth)
+  | DrawMeshTasks(groups: [u32; 3]) — Draws `groups` object groups (or mesh groups, without an object stage) with the bound mesh pipeline; each count is...
+  | Dispatch(groups: [u32; 3]) — Dispatch compute thread groups
+  | DispatchIndirect(buffer: Buffer, offset: u64) — Dispatch with group counts read from a buffer (three `u32`)
+  | TemporalScale(TemporalScale) — Upscales one frame with a device-provided temporal scaler (outside render passes)
+  | BeginTimer(TimerScope) — Start timing the commands up to the next [`Command::EndTimer`] (outside render passes; no nesting)
+  | EndTimer — Stop the open timer
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-rhi/src/command.rs
+@invariants Placement rules (CommandList.validate): Draw, DrawIndexed, DrawIndirect, DrawIndexedIndirect, DrawMeshTasks, SetViewport and SetScissor only inside a render pass [src: crates/concordia-rhi/src/command.rs:422-433]; Dispatch, DispatchIndirect, every copy, Barrier and TemporalScale only outside [src: crates/concordia-rhi/src/command.rs:443-456]; BeginTimer/EndTimer outside passes, unnested [src: crates/concordia-rhi/src/command.rs:466-487]; SetPipeline and PushConstants anywhere [src: crates/concordia-rhi/src/command.rs:458-462]
+@invariants DrawIndirect/DrawIndexedIndirect offsets must be multiples of 4 [src: crates/concordia-rhi/src/command.rs:434-440]; DispatchIndirect and DrawIndexed offsets are not alignment-checked here [src: crates/concordia-rhi/src/command.rs:443-449]
+@note Clone is a deep copy (Vec payloads in Barrier, PushConstants, BeginRenderPass) [src: crates/concordia-rhi/src/command.rs:178-186, crates/concordia-rhi/src/command.rs:233]
+---
+@type TimerScope
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 319
+@kind newtype
+@purpose Names one timed range within a command list (unique per list)
+@fields
+  0: u32
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
+@invariants Unique per command list: a scope id reused in the same list is rejected [src: crates/concordia-rhi/src/command.rs:482-484]
+---
+@type CommandList
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 323
+@kind struct
+@purpose A labelled sequence of commands
+@fields
+  label: str — Debug label
+  commands: [Command] — Commands in order
+@methods new, push, validate
+@note Plain data: building one touches no GPU, so the render graph and tests can construct and inspect lists offline [src: crates/concordia-rhi/src/lib.rs:3-5]. Clone deep-copies every command.
+---
+@fn CommandList.new
+@purpose An empty list
+@sig (label: impl Into[str]) -> CommandList
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 332
+---
+@fn CommandList.push
+@purpose Appends a command and returns `&mut Self` for chaining; performs no validation (that happens at validate/submit) [src: crates/concordia-rhi/src/command.rs:340-343]
+@sig (mut self, command: Command) -> CommandList
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 340
+---
+@fn CommandList.validate
+@purpose Structural check of the whole list before a backend translates it: pass nesting and closure, which commands belong inside or outside passes, timer pairing, push-constant size, viewport, mesh-task and temporal-scale arguments
+@sig (self) -> None ! RhiError
+@calls [RhiError.invalid]
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 346
+@errors RhiError::Invalid{what: "command list"} with the reason prefixed by the list label and command index for per-command failures [src: crates/concordia-rhi/src/command.rs:348-355], or by the label alone for an unclosed pass or timer [src: crates/concordia-rhi/src/command.rs:356-358]. Stops at the first failure.
+@note Checks no handles, resource usages or sizes; backends use the `check` module against live descriptors for that [src: crates/concordia-rhi/src/check.rs:1]
+@complexity O(n) in commands; the timer-scope set is a BTreeSet, so O(n log n) worst case [src: crates/concordia-rhi/src/command.rs:382]
+---
+@type Structure
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 379
+@kind struct
+@purpose The private validation state machine for CommandList.validate: whether a render pass is open, which timer is open, and timer scopes seen so far
+@fields
+  in_pass: bool
+  timer: TimerScope?
+  scopes: set[TimerScope]
+@methods step, pass_step, timer_step, begin_timer, end_timer, finish
+@implements [Default]
+---
+@fn Structure.step
+@purpose Routes BeginTimer/EndTimer to timer_step and every other command to pass_step [src: crates/concordia-rhi/src/command.rs:386-391]
+@sig (mut self, command: Command) -> None ! str
+@calls [Structure.timer_step, Structure.pass_step]
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 386
+---
+@fn Structure.pass_step
+@purpose Applies the per-command rules for passes, draws, viewports, indirect offsets, mesh-task groups, temporal scales and push constants
+@source_line 393
+@sig (mut self, command: Command) -> None ! str
+@calls [Viewport.validate, mesh_task_groups, TemporalScale.validate]
+@source_file crates/concordia-rhi/src/command.rs
+@note Match-arm order matters: the "not inside a pass" check for draws runs before the indirect-offset check, and the in-pass check for TemporalScale runs before its argument check [src: crates/concordia-rhi/src/command.rs:422-457]
+@errors Err(String) naming the rule broken: nested pass [src: crates/concordia-rhi/src/command.rs:395-397]; attachment-less pass without extent [src: crates/concordia-rhi/src/command.rs:398-402]; extent with attachments [src: crates/concordia-rhi/src/command.rs:403-407]; >8 colors [src: crates/concordia-rhi/src/command.rs:408-410]; EndRenderPass with no pass [src: crates/concordia-rhi/src/command.rs:415-417]; draw outside a pass [src: crates/concordia-rhi/src/command.rs:422-430]; viewport/scissor outside a pass [src: crates/concordia-rhi/src/command.rs:431-433]; misaligned indirect offset [src: crates/concordia-rhi/src/command.rs:434-440]; copy/dispatch/barrier inside a pass [src: crates/concordia-rhi/src/command.rs:443-453]; TemporalScale inside a pass or with bad scalars [src: crates/concordia-rhi/src/command.rs:454-457]; push constants > 128 bytes [src: crates/concordia-rhi/src/command.rs:458-461]
+---
+@fn Structure.timer_step
+@purpose Rejects any timer command inside a render pass, then begins or ends the timer [src: crates/concordia-rhi/src/command.rs:466-474]
+@source_line 466
+@sig (mut self, command: Command) -> None ! str
+@calls [Structure.begin_timer, Structure.end_timer]
+@source_file crates/concordia-rhi/src/command.rs
+---
+@fn Structure.begin_timer
+@purpose Opens a timer scope; timers do not nest and each scope id is used once per list
+@sig (mut self, scope: TimerScope) -> None ! str
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 476
+@errors Err(String) if a timer is already open [src: crates/concordia-rhi/src/command.rs:477-481] or the scope was used before [src: crates/concordia-rhi/src/command.rs:482-484]
+---
+@fn Structure.end_timer
+@purpose Closes the open timer
+@sig (mut self) -> None ! str
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 489
+@errors Err("EndTimer without an open timer") [src: crates/concordia-rhi/src/command.rs:489-494]
+---
+@fn Structure.finish
+@purpose End-of-list check: no pass and no timer left open; an open pass is reported before an open timer [src: crates/concordia-rhi/src/command.rs:496-502]
+@sig (self) -> None ! str
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 496
+---
+@fn mesh_task_groups
+@purpose Each count is 1..=[`MAX_MESH_TASK_GROUPS`] and the product at most [`MAX_MESH_TASK_GROUPS_TOTAL`]
+@sig (groups: [u32; 3]) -> None ! str
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 363
+@note Product computed in u64, so it cannot overflow [src: crates/concordia-rhi/src/command.rs:367]
+---
+@const MAX_MESH_STAGE_THREADS
+@source_line 158
+@purpose Most threads in one object or mesh threadgroup on every backend (Vulkan's guaranteed minimum)
+@type u32
+@value 128
+@source_file crates/concordia-rhi/src/pipeline.rs
+@note Bounds the product of the three thread counts, not each dimension [src: crates/concordia-rhi/src/pipeline.rs:254-257]
+---
+@const MAX_MESH_PAYLOAD_BYTES
+@purpose Largest object-to-mesh payload in bytes on every backend (Metal's limit, Vulkan's minimum)
+@type u32
+@value 16 * 1024
+@source_file crates/concordia-rhi/src/pipeline.rs
+@source_line 160
+@note Enforced in MeshPipelineDesc.validate as 1..=16384 [src: crates/concordia-rhi/src/pipeline.rs:229-234]
+---
+@type ShaderSource
+@purpose Shader code for a backend
+@variants
+  | Msl(source: str, entry: str) — Metal Shading Language source and entry point
+  | SpirV(words: [u32], entry: str) — SPIR-V words and entry point (Vulkan)
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-rhi/src/pipeline.rs
+@source_line 9
+@kind enum
+@note Nothing in this crate checks that the variant matches the device's backend (Msl for Metal, SpirV for Vulkan); backends decide [src: crates/concordia-rhi/src/pipeline.rs:7-24]
+---
+@type ComputePipelineDesc
+@kind struct
+@purpose A compute pipeline
+@fields
+  shader: ShaderSource — The kernel
+  threads_per_group: [u32; 3] — Threads per group (from the shader's numthreads; Metal needs it at dispatch)
+  label: str — Debug label
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-rhi/src/pipeline.rs
+@source_line 28
+@note threads_per_group is not validated in this crate; Metal needs it at dispatch time [src: crates/concordia-rhi/src/pipeline.rs:31-32]
+---
+@type CompareOp
+@purpose Comparison for depth tests (reverse-Z uses `GreaterEqual`)
+@variants
+  | Never — Never passes
+  | Less — Passes if less
+  | LessEqual — Passes if less or equal
+  | Greater — Passes if greater
+  | GreaterEqual — Passes if greater or equal
+  | Always — Always passes
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-rhi/src/pipeline.rs
+@source_line 39
+@kind enum
+---
+@type DepthState
+@kind struct
+@purpose Depth testing and writing
+@fields
+  format: Format — Depth format
+  compare: CompareOp — Comparison
+  write: bool — Write depth
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-rhi/src/pipeline.rs
+@source_line 56
+---
+@type CullMode
+@kind enum
+@purpose Face culling
+@variants
+  | None — Draw both faces
+  | Back — Cull back faces (counter-clockwise is front)
+  | Front — Cull front faces
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-rhi/src/pipeline.rs
+@source_line 67
+---
+@type BlendMode
+@kind enum
+@purpose Color blending
+@variants
+  | Opaque — Overwrite
+  | PremultipliedAlpha — Premultiplied alpha over
+  | Additive — Add source to destination (color and alpha), e.g. for overdraw counting
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-rhi/src/pipeline.rs
+@source_line 78
+---
+@type ColorWrites
+@source_file crates/concordia-rhi/src/pipeline.rs
+@source_line 89
+@kind newtype
+@purpose Which color targets a pipeline writes (bit `i`: target `i`); the others keep their contents
+@fields
+  0: u8
+@methods only, writes, default
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash, Default]
+@invariants Bit i means target i is written; Default is ALL (0xFF) [src: crates/concordia-rhi/src/pipeline.rs:93, crates/concordia-rhi/src/pipeline.rs:112-116]
+---
+@fn ColorWrites.only
+@purpose Only `targets` (each below 8); an error names a target past the eighth
+@sig (targets: [usize]) -> ColorWrites ! RhiError
+@calls [RhiError.invalid]
+@source_file crates/concordia-rhi/src/pipeline.rs
+@source_line 96
+@errors RhiError::Invalid{what: "color writes"} for any target >= 8 [src: crates/concordia-rhi/src/pipeline.rs:97-103]
+@post An empty slice gives a mask that writes no target [src: crates/concordia-rhi/src/pipeline.rs:97]
+---
+@fn ColorWrites.writes
+@sig (self, target: usize) -> bool
+@source_file crates/concordia-rhi/src/pipeline.rs
+@source_line 107
+@purpose Whether target `target` is written
+@post False for target >= 8 (checked before the shift, so no overflow panic) [src: crates/concordia-rhi/src/pipeline.rs:108]
+---
+@fn ColorWrites.default
+@source_file crates/concordia-rhi/src/pipeline.rs
+@source_line 113
+@sig () -> ColorWrites
+@trait_impl Default
+---
+@type GraphicsPipelineDesc
+@fields
+  vertex: ShaderSource — Vertex shader
+  fragment: ShaderSource? — Fragment shader (none for depth-only)
+  color_formats: [Format] — Color target formats
+  depth: DepthState? — Depth state
+  samples: SampleCount — MSAA samples of the targets
+  cull: CullMode — Culling
+  blend: BlendMode — Blending for every color target
+  color_writes: ColorWrites — The color targets it writes
+  label: str — Debug label
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-rhi/src/pipeline.rs
+@source_line 120
+@kind struct
+@purpose A graphics pipeline (vertex pulling: no vertex input layout)
+@note No validate method of its own; backends can call the public `pipeline_targets` [src: crates/concordia-rhi/src/lib.rs:54, crates/concordia-rhi/src/pipeline.rs:143-155]
+---
+@type ObjectStage
+@fields
+  shader: ShaderSource — The shader
+  threads_per_group: [u32; 3] — Threads per group (from the shader's numthreads; Metal needs it at draw time)
+  payload_bytes: u32 — Bytes of the payload it passes to its mesh groups (1..=[`MAX_MESH_PAYLOAD_BYTES`]).
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-rhi/src/pipeline.rs
+@source_line 164
+@kind struct
+@purpose The object (task/amplification) stage of a mesh pipeline; needs `RhiCaps::object_shaders`
+---
+@type MeshStage
+@kind struct
+@purpose The mesh stage of a mesh pipeline
+@fields
+  shader: ShaderSource — The shader
+  threads_per_group: [u32; 3] — Threads per group (from the shader's numthreads; Metal needs it at draw time)
+  max_vertices: u32 — Most vertices the shader declares per group (≤ `RhiCaps::max_mesh_output_vertices`)
+  max_primitives: u32 — Most triangles the shader declares per group (≤ `RhiCaps::max_mesh_output_primitives`)
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-rhi/src/pipeline.rs
+@source_line 175
+---
+@type MeshPipelineDesc
+@source_line 189
+@kind struct
+@purpose A mesh-shader pipeline (optional object stage, mesh stage, optional fragment stage); needs `RhiCaps::mesh_shaders`
+@fields
+  object: ObjectStage? — Object (task) stage
+  mesh: MeshStage — Mesh stage
+  fragment: ShaderSource? — Fragment shader (none for depth-only)
+  color_formats: [Format] — Color target formats
+  depth: DepthState? — Depth state
+  samples: SampleCount — MSAA samples of the targets
+  cull: CullMode — Culling
+  blend: BlendMode — Blending for every color target
+  color_writes: ColorWrites — The color targets it writes
+  label: str — Debug label
+@methods validate, supported
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-rhi/src/pipeline.rs
+---
+@fn MeshPipelineDesc.validate
+@purpose Portable pre-creation check for mesh pipelines so every backend rejects the same descriptors; never clamps a value to fit
+@sig (self, caps: RhiCaps) -> None ! RhiError
+@calls [MeshPipelineDesc.supported, RhiError.invalid, pipeline_targets, stage_threads, outputs]
+@source_file crates/concordia-rhi/src/pipeline.rs
+@source_line 215
+@errors In order: RhiError::Unsupported from `supported` [src: crates/concordia-rhi/src/pipeline.rs:216]; RhiError::Invalid{what: "mesh pipeline"} (reason prefixed with the label) from pipeline_targets, mesh stage_threads, outputs, object stage_threads, then the object payload range [src: crates/concordia-rhi/src/pipeline.rs:217-235]
+---
+@fn MeshPipelineDesc.supported
+@purpose `Unsupported` unless the device has mesh shaders, and object shaders if there is a stage
+@sig (self, caps: RhiCaps) -> None ! RhiError
+@source_file crates/concordia-rhi/src/pipeline.rs
+@source_line 240
+@errors RhiError::Unsupported("mesh pipeline {label}: the device has no mesh shaders|object shaders") [src: crates/concordia-rhi/src/pipeline.rs:241-249]
+---
+@type StaticSampler
+@methods index, slang_name, is_linear, repeats
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash]
+@source_file crates/concordia-rhi/src/pipeline.rs
+@source_line 284
+@kind enum
+@purpose The fixed sampler set every backend provides after the bindless textures (ADR-0040); shaders index...
+@variants
+  | LinearRepeat — Trilinear, 8× anisotropic, repeat (material textures)
+  | LinearClamp — Trilinear, clamp to edge (post-processing, LUTs)
+  | NearestClamp — Point sampling, clamp to edge (exact texel reads)
+  | NearestRepeat — Point sampling, repeat (pixel art, tiling masks)
+@invariants `index()` is the declaration order (`self as u32`), and must match the SAMPLER_* constants in `bindless.slang`: reordering or inserting variants silently changes which sampler shaders get [src: crates/concordia-rhi/src/pipeline.rs:281-282, crates/concordia-rhi/src/pipeline.rs:305-307]
+---
+@fn StaticSampler.index
+@purpose Index into the sampler array
+@sig (self) -> u32
+@const_fn true
+@source_file crates/concordia-rhi/src/pipeline.rs
+@source_line 305
+---
+@fn StaticSampler.slang_name
+@source_file crates/concordia-rhi/src/pipeline.rs
+@source_line 310
+@purpose The constant naming it in `bindless.slang`.
+@sig (self) -> str
+@const_fn true
+---
+@fn StaticSampler.is_linear
+@const_fn true
+@source_file crates/concordia-rhi/src/pipeline.rs
+@source_line 320
+@purpose True for linear (trilinear) filtering
+@sig (self) -> bool
+---
+@fn StaticSampler.repeats
+@purpose True for repeat addressing
+@sig (self) -> bool
+@const_fn true
+@source_file crates/concordia-rhi/src/pipeline.rs
+@source_line 325
+---
+@fn pipeline_targets
+@purpose A pipeline's targets: 0..=8 colours and an optional depth, and at least one of them unless a fragment stage writes...
+@sig (colors: [Format], depth: DepthState?, fragment: bool) -> None ! str
+@source_file crates/concordia-rhi/src/pipeline.rs
+@source_line 143
+@errors Err(String) for > 8 color formats [src: crates/concordia-rhi/src/pipeline.rs:148-150], or no color, no depth and no fragment stage [src: crates/concordia-rhi/src/pipeline.rs:151-154]. No color and no depth is allowed with a fragment stage (attachment-less passes that write storage) [src: crates/concordia-rhi/src/pipeline.rs:141-142]
+---
+@fn stage_threads
+@purpose A stage's group is non-empty and within [`MAX_MESH_STAGE_THREADS`]
+@sig (stage: str, threads: [u32; 3]) -> None ! str
+@source_file crates/concordia-rhi/src/pipeline.rs
+@source_line 254
+@errors Err(String) unless the u64 product of the three counts is in 1..=128 (any zero dimension fails) [src: crates/concordia-rhi/src/pipeline.rs:255-261]
+---
+@fn outputs
+@purpose The mesh stage's declared outputs are non-zero and within the device's caps
+@sig (mesh: MeshStage, caps: RhiCaps) -> None ! str
+@source_file crates/concordia-rhi/src/pipeline.rs
+@source_line 265
+@errors Err(String) unless max_vertices and max_primitives are in 1..=the device cap; a device reporting 0 rejects every mesh stage [src: crates/concordia-rhi/src/pipeline.rs:266-277]
+---
+@const MAX_BUFFER_BYTES
+@purpose Largest buffer the RHI accepts (backends may allow less; see `RhiCaps::max_buffer_bytes`)
+@type u64
+@value 1 << 36
+@source_file crates/concordia-rhi/src/resource.rs
+@source_line 10
+@note Private (`const`, not `pub`): only BufferDesc.validate sees it; the device-specific limit is RhiCaps::max_buffer_bytes [src: crates/concordia-rhi/src/resource.rs:9-10, crates/concordia-rhi/src/resource.rs:102-110]
+---
+@const MAX_TEXTURE_DIM
+@type u32
+@value 16_384
+@source_file crates/concordia-rhi/src/resource.rs
+@source_line 12
+@purpose Largest texture dimension
+@note Private; applies to width and height only. 3D textures are bounded by MAX_TEXTURE_3D_DIM instead [src: crates/concordia-rhi/src/resource.rs:12, crates/concordia-rhi/src/resource.rs:170-172, crates/concordia-rhi/src/resource.rs:206-209]
+---
+@const MAX_TEXTURE_3D_DIM
+@purpose Largest side of a 3D texture the RHI accepts (backends may allow less; see `RhiCaps::max_texture_3d`)
+@type u32
+@value 2048
+@source_file crates/concordia-rhi/src/resource.rs
+@source_line 15
+---
+@const BINDLESS_3D_CAPACITY
+@purpose Bindless slots for 3D textures (their own index space; `bindless.slang`'s `tex3d` tables)
+@type u32
+@value 1024
+@source_file crates/concordia-rhi/src/resource.rs
+@source_line 17
+@note Not enforced in this crate; 3D textures have their own bindless index space [src: crates/concordia-rhi/src/resource.rs:16-17]
+---
+@type TextureDimension
+@kind enum
+@purpose A texture's shape (M9 9.0b3).
+@variants
+  | D2 — Width × height (and mips)
+  | D3 — Width × height × depth (and mips): volumes such as distance-field bricks
+@implements [Debug, Clone, Copy, Default, PartialEq, Eq, Hash]
+@source_file crates/concordia-rhi/src/resource.rs
+@source_line 21
+---
+@type MemoryLocation
+@kind enum
+@purpose Where buffer memory lives
+@variants
+  | GpuOnly — GPU only (fastest for the GPU; not CPU-visible)
+  | Upload — CPU writes, GPU reads (staging, per-frame data)
+  | Readback — GPU writes, CPU reads (readback)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash]
+@source_file crates/concordia-rhi/src/resource.rs
+@source_line 71
+---
+@type BufferDesc
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-rhi/src/resource.rs
+@source_line 82
+@kind struct
+@purpose A buffer to create
+@fields
+  size: NonZeroU64 — Size in bytes
+  usage: BufferUsage — Usage flags (at least one)
+  memory: MemoryLocation — Memory location
+  label: str — Debug label
+@methods validate
+---
+@fn BufferDesc.validate
+@purpose Device-independent check of a buffer descriptor (size is already non-zero by type)
+@sig (self) -> None ! RhiError
+@calls [RhiError.invalid]
+@source_file crates/concordia-rhi/src/resource.rs
+@source_line 95
+@errors RhiError::Invalid{what: "buffer desc"} if usage is empty [src: crates/concordia-rhi/src/resource.rs:96-101] or size > 2^36 bytes [src: crates/concordia-rhi/src/resource.rs:102-110]
+@note Does not compare against RhiCaps::max_buffer_bytes
+---
+@type TextureDesc
+@kind struct
+@purpose A texture to create (2D unless `dimension` says otherwise)
+@fields
+  width: NonZeroU32 — Width in pixels
+  height: NonZeroU32 — Height in pixels
+  depth: NonZeroU32 — Depth in pixels (1 for 2D textures)
+  dimension: TextureDimension — 2D or 3D
+  mip_levels: NonZeroU32 — Mip levels (1 = no mips)
+  samples: SampleCount — MSAA samples (multisampled textures have one mip)
+  format: Format — Pixel format
+  usage: TextureUsage — Usage flags (at least one)
+  label: str — Debug label
+@methods default, mip_extent, validate, check_dimension
+@implements [Debug, Clone, PartialEq, Eq, Default]
+@source_file crates/concordia-rhi/src/resource.rs
+@source_line 117
+---
+@fn TextureDesc.default
+@purpose A 1 × 1 sampled `Rgba8Unorm` 2D texture with one mip, for struct-update syntax
+@sig () -> TextureDesc
+@trait_impl Default
+@source_file crates/concordia-rhi/src/resource.rs
+@source_line 140
+---
+@fn TextureDesc.mip_extent
+@source_file crates/concordia-rhi/src/resource.rs
+@source_line 157
+@purpose Width, height and depth of mip `mip` (each at least 1)
+@sig (self, mip: u32) -> [u32; 3]
+@post The shift amount is clamped to 31, so huge `mip` values cannot panic; does not check mip < mip_levels [src: crates/concordia-rhi/src/resource.rs:158]
+---
+@fn TextureDesc.validate
+@calls [RhiError.invalid, TextureDesc.check_dimension, Format.is_depth]
+@source_file crates/concordia-rhi/src/resource.rs
+@source_line 162
+@purpose Device-independent check of a texture descriptor; device limits (3D support) are in `check::texture_supported`
+@sig (self) -> None ! RhiError
+@errors RhiError::Invalid{what: "texture desc"}, reason prefixed with the label, in this order: width/height > 16384 [src: crates/concordia-rhi/src/resource.rs:170-172]; dimension rules [src: crates/concordia-rhi/src/resource.rs:173-175]; more mips than floor(log2(max side)) + 1 [src: crates/concordia-rhi/src/resource.rs:176-182]; MSAA with more than one mip [src: crates/concordia-rhi/src/resource.rs:183-185]; empty usage [src: crates/concordia-rhi/src/resource.rs:186-188]; depth format with STORAGE [src: crates/concordia-rhi/src/resource.rs:189-191]; MSAA with STORAGE [src: crates/concordia-rhi/src/resource.rs:192-194]
+---
+@fn TextureDesc.check_dimension
+@purpose The rules of the texture's dimension: 2D has depth 1; 3D is single-sample, never a render target or a depth format,...
+@sig (self) -> None ! str
+@calls [Format.is_depth]
+@source_file crates/concordia-rhi/src/resource.rs
+@source_line 200
+@errors Err(String) for a 2D texture with depth != 1 [src: crates/concordia-rhi/src/resource.rs:203]; for 3D: a side > 2048, MSAA, RENDER_TARGET usage, or a depth format [src: crates/concordia-rhi/src/resource.rs:205-218]
+---
+@type HeapDesc
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-rhi/src/resource.rs
+@source_line 226
+@kind struct
+@purpose Memory for placed (aliased) resources
+@fields
+  size: NonZeroU64 — Size in bytes
+  label: str — Debug label
+---
+@const MIN_BUFFER_BYTES
+@source_file crates/concordia-rhi/src/transfer.rs
+@source_line 12
+@purpose The smallest buffer made, so every bindless index names real memory
+@type u64
+@value 16
+@note Every helper buffer is rounded up to it, so a bindless index never names a zero-sized allocation [src: crates/concordia-rhi/src/transfer.rs:11, crates/concordia-rhi/src/transfer.rs:16]
+---
+@fn desc
+@purpose Builds a BufferDesc with the size raised to MIN_BUFFER_BYTES (the `unwrap_or` fallback cannot trigger after the max) [src: crates/concordia-rhi/src/transfer.rs:14-21]
+@sig (size: u64, usage: BufferUsage, memory: MemoryLocation, label: str) -> BufferDesc
+@source_file crates/concordia-rhi/src/transfer.rs
+@source_line 14
+---
+@fn storage_buffer
+@purpose A GPU-only bindless storage buffer of `size` bytes (at least [`MIN_BUFFER_BYTES`])
+@sig (device: dyn Device, size: u64, label: str) -> Buffer ! RhiError
+@calls [Device.create_buffer, desc]
+@source_file crates/concordia-rhi/src/transfer.rs
+@source_line 24
+@post The buffer is GpuOnly with STORAGE | BINDLESS | COPY_DST | COPY_SRC, so it can be bound bindlessly and used by `write`/`download` [src: crates/concordia-rhi/src/transfer.rs:25-29]
+@errors Whatever Device.create_buffer returns [from: Device.create_buffer] [src: crates/concordia-rhi/src/transfer.rs:29]
+---
+@fn upload
+@purpose A storage buffer holding `data`, zero-padded to at least [`MIN_BUFFER_BYTES`]
+@sig (device: dyn Device, data: bytes, label: str) -> Buffer ! RhiError
+@calls [storage_buffer, write, Device.destroy_buffer]
+@source_file crates/concordia-rhi/src/transfer.rs
+@source_line 33
+@post On a failed write the new buffer is destroyed before the error is returned, so nothing leaks [src: crates/concordia-rhi/src/transfer.rs:38-41]
+@note Copies `data` into a padded Vec first (one allocation of the data size) and blocks on device idle through `write` [src: crates/concordia-rhi/src/transfer.rs:36-38]
+@errors [from: storage_buffer] via ? [src: crates/concordia-rhi/src/transfer.rs:35]; [from: write] [src: crates/concordia-rhi/src/transfer.rs:38-40]
+---
+@fn write
+@purpose Blocking upload helper for setup-time data: writes `data` into a temporary Upload staging buffer, copies it to offset 0 of `buffer`, waits for the whole device, and frees the staging buffer
+@sig (device: dyn Device, buffer: Buffer, data: bytes) -> None ! RhiError
+@calls [Device.create_buffer, desc, Device.write_buffer, CommandList.new, CommandList.push, submit_and_wait, Device.destroy_buffer]
+@source_file crates/concordia-rhi/src/transfer.rs
+@source_line 46
+@pre `buffer` has COPY_DST and is at least data.len() bytes; no barrier is recorded, so no in-flight GPU work may still use `buffer` [src: crates/concordia-rhi/src/transfer.rs:58-66]
+@post Empty `data` returns Ok without touching the device [src: crates/concordia-rhi/src/transfer.rs:47-49]; the staging buffer is destroyed on success and on failure [src: crates/concordia-rhi/src/transfer.rs:68]
+@errors [from: Device.create_buffer] via ? [src: crates/concordia-rhi/src/transfer.rs:51-56]; [from: Device.write_buffer] or [from: submit_and_wait] returned after cleanup [src: crates/concordia-rhi/src/transfer.rs:57-69]
+---
+@fn download
+@source_line 73
+@purpose Blocking readback helper: copies the first `size` bytes into a temporary Readback buffer, waits for the whole device, reads them, and frees the readback buffer
+@sig (device: dyn Device, buffer: Buffer, size: u64) -> bytes ! RhiError
+@calls [Device.create_buffer, desc, CommandList.new, CommandList.push, submit_and_wait, Device.read_buffer, Device.destroy_buffer]
+@source_file crates/concordia-rhi/src/transfer.rs
+@pre `buffer` has COPY_SRC and at least `size` bytes; no barrier is recorded, so GPU writes to `buffer` must already be finished and visible [src: crates/concordia-rhi/src/transfer.rs:80-88]
+@post The readback buffer is destroyed on success and on failure [src: crates/concordia-rhi/src/transfer.rs:89]
+@note Unlike `write`, size 0 is not short-circuited: it records a zero-byte CopyBuffer [src: crates/concordia-rhi/src/transfer.rs:73-87]
+@errors [from: Device.create_buffer] via ? [src: crates/concordia-rhi/src/transfer.rs:74-79]; [from: submit_and_wait] or [from: Device.read_buffer] [src: crates/concordia-rhi/src/transfer.rs:88]
+---
+@fn submit_and_wait
+@purpose Submits `list` on the graphics queue and waits for the device to go idle
+@sig (device: dyn Device, list: CommandList) -> None ! RhiError
+@calls [Device.submit, Device.wait_idle]
+@source_file crates/concordia-rhi/src/transfer.rs
+@source_line 94
+@post Waits with wait_idle, so it blocks on all work submitted to the device, not just this list [src: crates/concordia-rhi/src/transfer.rs:101]; if submit fails it returns without waiting [src: crates/concordia-rhi/src/transfer.rs:95-100]
+---
+@fn compute_barrier
+@sig (buffers: [Buffer]) -> Command
+@source_file crates/concordia-rhi/src/transfer.rs
+@source_line 105
+@purpose Compute writes to `buffers` finish before later compute reads or writes them
+@post One BufferBarrier per buffer: before COMPUTE/SHADER_WRITE, after COMPUTE/SHADER_READ|SHADER_WRITE, layout General [src: crates/concordia-rhi/src/transfer.rs:106-126]
+@note Covers compute-to-compute hazards only; a later copy, vertex or fragment read needs its own barrier
+---
+@type Layout
+@kind enum
+@purpose Texture layout (a no-op on Metal; meaningful on Vulkan)
+@variants
+  | Undefined — Contents may be discarded
+  | General — Any access (slow path)
+  | ColorAttachment — Color attachment
+  | DepthAttachment — Depth attachment
+  | ShaderRead — Read-only in shaders
+  | CopySrc — Copy source
+  | CopyDst — Copy destination
+  | Present — Ready to present
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-rhi/src/barrier.rs
+@source_line 61
+@note `Layout::ALL` lists every layout in declaration order [src: crates/concordia-rhi/src/barrier.rs:81-91]
+---
+@type Access
+@source_file crates/concordia-rhi/src/barrier.rs
+@source_line 96
+@kind struct
+@purpose How a resource is accessed on one side of a barrier
+@fields
+  stages: Stages — Stages that access it
+  access: AccessFlags — How
+  layout: Layout — Texture layout (ignored for buffers)
+@methods merge
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash]
+---
+@fn Access.merge
+@sig (self, other: Access) -> Access
+@source_file crates/concordia-rhi/src/barrier.rs
+@source_line 107
+@purpose Combines two accesses of the same side: union of stages and flags; differing layouts fall back to `General`
+@note Used to combine several uses of one resource on the same side of a barrier; mismatched layouts degrade to General (the slow path) [src: crates/concordia-rhi/src/barrier.rs:107-117]
+---
+@type BufferBarrier
+@kind struct
+@purpose A buffer dependency
+@fields
+  buffer: Buffer — The buffer
+  before: Access — Access before
+  after: Access — Access after
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash]
+@source_file crates/concordia-rhi/src/barrier.rs
+@source_line 122
+---
+@type TextureBarrier
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash]
+@source_file crates/concordia-rhi/src/barrier.rs
+@source_line 133
+@kind struct
+@purpose A texture dependency (or an aliasing switch when `aliasing` is set)
+@fields
+  texture: Texture — The texture
+  before: Access — Access before
+  after: Access — Access after
+  aliasing: Texture? — The previous occupant of the same heap memory, if this begins an aliased resource's use
+@note When `aliasing` is Some, the barrier starts a placed texture's use of heap memory previously held by that texture [src: crates/concordia-rhi/src/barrier.rs:131, crates/concordia-rhi/src/barrier.rs:140-141]
+---
+@type Backend
+@variants
+  | Metal — Apple Metal
+  | Vulkan — Khronos Vulkan
+@methods as_str, fmt, from_str
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Display, FromStr]
+@source_file crates/concordia-rhi/src/caps.rs
+@source_line 8
+@kind enum
+@purpose Graphics API behind a device
+---
+@fn Backend.as_str
+@purpose The lowercase name (as serialized)
+@sig (self) -> str
+@source_file crates/concordia-rhi/src/caps.rs
+@source_line 20
+---
+@fn Backend.fmt
+@calls [Backend.as_str]
+@trait_impl Display
+@source_file crates/concordia-rhi/src/caps.rs
+@source_line 29
+@sig (self, f: Formatter) -> None ! fmt.Error
+---
+@fn Backend.from_str
+@purpose Parses "metal" or "vulkan" (exact, case-sensitive) [src: crates/concordia-rhi/src/caps.rs:42-47]
+@trait_impl FromStr
+@source_file crates/concordia-rhi/src/caps.rs
+@source_line 42
+@sig (name: str) -> Backend ! Err
+@errors UnknownBackend(name) for anything else [src: crates/concordia-rhi/src/caps.rs:46]
+---
+@type UnknownBackend
+@purpose A name that is no backend
+@fields
+  0: str
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-rhi/src/caps.rs
+@source_line 37
+@kind newtype
+---
+@type SampleCount
+@kind newtype
+@purpose A valid MSAA sample count (1, 2, 4 or 8); serializes as the number
+@fields
+  0: u8
+@methods new, get, try_from
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TryFrom[u8]]
+@source_file crates/concordia-rhi/src/caps.rs
+@source_line 53
+@invariants The field is private and every constructor (consts, new, try_from, serde) admits only 1, 2, 4 or 8, so a SampleCount is always valid [src: crates/concordia-rhi/src/caps.rs:52-53, crates/concordia-rhi/src/caps.rs:57-70]
+---
+@fn SampleCount.new
+@purpose The count, if it is 1, 2, 4 or 8
+@sig (count: u8) -> SampleCount?
+@source_file crates/concordia-rhi/src/caps.rs
+@source_line 68
+---
+@fn SampleCount.get
+@purpose The number of samples
+@sig (self) -> u8
+@source_file crates/concordia-rhi/src/caps.rs
+@source_line 73
+---
+@fn SampleCount.try_from
+@source_file crates/concordia-rhi/src/caps.rs
+@source_line 81
+@sig (count: u8) -> SampleCount ! Self.Error
+@calls [SampleCount.new]
+@trait_impl TryFrom[u8]
+@errors Err(String "sample count must be 1, 2, 4 or 8, got {count}"); serde deserialization uses it, so bad JSON values are rejected [src: crates/concordia-rhi/src/caps.rs:52, crates/concordia-rhi/src/caps.rs:81-83]
+---
+@type RhiCaps
+@kind struct
+@purpose Device capabilities, as reported by a backend's probe
+@fields
+  backend: Backend — Graphics API
+  device_name: str — Device name as the driver reports it
+  unified_memory: bool — CPU and GPU share memory
+  msaa_sample_counts: [SampleCount] — Supported MSAA counts for color textures, ascending
+  bindless: bool — Bindless resource tables (Metal: argument buffers tier 2; Vulkan: descriptor indexing and buffer device addresses)
+  mesh_shaders: bool — Mesh shaders
+  object_shaders: bool — Object (task/amplification) shaders
+  ray_tracing: bool — The ray-tracing API (intersection queries; may run in software)
+  hw_ray_tracing: bool — Hardware-accelerated ray tracing
+  metalfx_temporal: bool — A temporal upscaler (Metal: MetalFX's temporal scaler)
+  depth_resolve_min: bool — Multisampled depth resolves to the smallest sample ([`crate::DepthResolve::Min`]; M4 4.4b).
+  fragment_atomics: bool — Fragment shaders may write storage buffers with atomics (M4 4.7a; Vulkan `fragmentStoresAndAtomics`)
+  max_render_extent: u32 — Largest width and height of an attachment-less render pass (0: none; M4 4.7a).
+  max_texture_3d: u32 — Largest side of a 3D texture (0: no 3D textures; M9 9.0b3).
+  timestamp_granularity: TimestampGranularity — The finest point at which GPU timestamps can be sampled
+  max_mesh_output_vertices: u32 — Most vertices one mesh-shader threadgroup may output (0 without mesh shaders)
+  max_mesh_output_primitives: u32 — Most primitives one mesh-shader threadgroup may output (0 without mesh shaders)
+  max_buffer_bytes: u64 — Largest single buffer in bytes
+  max_bindless_textures: u32 — Bindless table capacity for textures
+  max_bindless_buffers: u32 — Bindless table capacity for buffers
+  feature_sets: [str] — Backend feature-set names (e.g. Metal GPU families `apple9`, `metal3`), sorted
+@methods masked, missing, missing_for_m1
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-rhi/src/caps.rs
+@source_line 94
+@note depth_resolve_min, fragment_atomics, max_render_extent and max_texture_3d are `#[serde(default)]`, so caps serialized before they existed deserialize as false/0 [src: crates/concordia-rhi/src/caps.rs:117-128]
+---
+@fn RhiCaps.masked
+@purpose Returns a copy with features hidden so one machine can exercise every fallback path
+@sig (self, mask: CapsMask) -> RhiCaps
+@source_file crates/concordia-rhi/src/caps.rs
+@source_line 239
+@post Hiding mesh_shaders also clears object_shaders and zeroes the mesh output caps [src: crates/concordia-rhi/src/caps.rs:241-246]; hiding ray_tracing also clears hw_ray_tracing [src: crates/concordia-rhi/src/caps.rs:247-252]; attachmentless_passes sets max_render_extent to 0 [src: crates/concordia-rhi/src/caps.rs:262-264]; timestamps lowers granularity to at most CommandBuffer [src: crates/concordia-rhi/src/caps.rs:265-269]
+@note Clones the whole RhiCaps (two Vecs and a String) [src: crates/concordia-rhi/src/caps.rs:240]
+---
+@fn RhiCaps.missing
+@purpose Human-readable reasons the device falls short of `requirement` (empty if it meets it)
+@sig (self, requirement: Requirement) -> [str]
+@calls [RhiCaps.missing_for_m1]
+@source_file crates/concordia-rhi/src/caps.rs
+@source_line 274
+---
+@fn RhiCaps.missing_for_m1
+@purpose M1 requirements: 4x MSAA in msaa_sample_counts and bindless support, with a backend-specific explanation [src: crates/concordia-rhi/src/caps.rs:280-294]
+@sig (self) -> [str]
+@source_file crates/concordia-rhi/src/caps.rs
+@source_line 280
+---
+@type TimestampGranularity
+@methods times_passes
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize]
+@source_file crates/concordia-rhi/src/caps.rs
+@source_line 148
+@kind enum
+@purpose Where a device can sample GPU timestamps, coarsest first
+@variants
+  | None — No GPU timestamps
+  | CommandBuffer — Only a whole submission's start and end
+  | StageBoundary — At encoder (stage) boundaries: enough to time each render-graph pass
+  | DrawBoundary — Between individual draws and dispatches
+@invariants Variant order is coarsest to finest; `Ord` is used for comparisons and clamping [src: crates/concordia-rhi/src/caps.rs:145-157, crates/concordia-rhi/src/caps.rs:162, crates/concordia-rhi/src/caps.rs:266-268]
+---
+@fn TimestampGranularity.times_passes
+@purpose True if each render-graph pass can be timed on its own
+@sig (self) -> bool
+@source_file crates/concordia-rhi/src/caps.rs
+@source_line 161
+@post True for StageBoundary and DrawBoundary [src: crates/concordia-rhi/src/caps.rs:162]
+---
+@type CapsMask
+@source_line 169
+@kind struct
+@purpose Features to hide from a device, so one machine can test every fallback path
+@fields
+  mesh_shaders: bool — Hide mesh and object shaders
+  ray_tracing: bool — Hide the ray-tracing API (and so hardware ray tracing)
+  hw_ray_tracing: bool — Hide hardware ray tracing only
+  metalfx_temporal: bool — Hide the temporal upscaler
+  timestamps: bool — Hide per-pass timestamps (whole-submission timing stays)
+  depth_resolve_min: bool — Hide min depth resolves (and so occlusion culling with MSAA)
+  fragment_atomics: bool — Hide fragment-shader storage atomics (and so virtual shadow maps)
+  attachmentless_passes: bool — Hide attachment-less render passes (and so virtual shadow maps)
+@methods parse
+@implements [Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-rhi/src/caps.rs
+@note Deserializes with `deny_unknown_fields`, so a misspelt feature in a config is an error [src: crates/concordia-rhi/src/caps.rs:168]
+---
+@fn CapsMask.parse
+@purpose Builds a mask from a comma-separated list (e.g. a CLI flag or env value); names are trimmed and blanks skipped
+@sig (names: str) -> CapsMask ! RhiError
+@calls [RhiError.invalid]
+@source_file crates/concordia-rhi/src/caps.rs
+@source_line 202
+@errors RhiError::Invalid{what: "caps mask"} naming the unknown feature and listing the valid ones [src: crates/concordia-rhi/src/caps.rs:214-222]
+---
+@type Requirement
+@purpose A capability bar a milestone needs
+@variants
+  | M1 — M1 rendering: 4x MSAA and bindless resources
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-rhi/src/caps.rs
+@source_line 232
+@kind enum
+---
+@type CopySide
+@source_line 73
+@kind struct
+@purpose One side of a texture copy: the texture, its descriptor and the region's corner
+@fields
+  texture: Texture — The texture
+  desc: TextureDesc — Its descriptor
+  origin: TextureOrigin — The region's corner and mip
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-rhi/src/check.rs
+@note Borrows the descriptor; backends fill it from their live resource tables [src: crates/concordia-rhi/src/check.rs:71-80]
+---
+@type TemporalTextures
+@kind struct
+@purpose A temporal scale's textures, as their descriptors
+@fields
+  color: TextureDesc — This frame's color
+  depth: TextureDesc — This frame's depth
+  motion: TextureDesc — Motion vectors
+  reactive: TextureDesc? — The reactive mask
+  output: TextureDesc — The result
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-rhi/src/check.rs
+@source_line 234
+---
+@fn indirect_args
+@purpose `bytes` of indirect arguments at `offset` fit `args`, which has `BufferUsage::INDIRECT`
+@sig (args: BufferDesc, offset: u64, bytes: u64) -> None ! RhiError
+@calls [RhiError.invalid]
+@source_file crates/concordia-rhi/src/check.rs
+@source_line 12
+@errors RhiError::Invalid{what: "indirect arguments"} if INDIRECT usage is missing [src: crates/concordia-rhi/src/check.rs:14-16] or offset + bytes overflows or passes the buffer end [src: crates/concordia-rhi/src/check.rs:17-23]
+---
+@fn depth_resolve
+@purpose A multisampled depth attachment `source` can resolve into `target`: a single-sample texture of its size and depth...
+@sig (source: TextureDesc, target: TextureDesc, min_supported: bool) -> None ! RhiError
+@calls [RhiError.invalid, Format.is_depth]
+@source_file crates/concordia-rhi/src/check.rs
+@source_line 28
+@errors RhiError::Invalid{what: "depth resolve"}, in order: no min resolves on the device; source not a depth format; source single-sample; target multisampled; width/height/format differ; target lacks RENDER_TARGET [src: crates/concordia-rhi/src/check.rs:34-67]
+@note An unsupported device gets Invalid here, not Unsupported [src: crates/concordia-rhi/src/check.rs:34-36]
+---
+@fn texture_copy
+@calls [RhiError.invalid, Format.is_depth, region_in, overlap]
+@source_file crates/concordia-rhi/src/check.rs
+@source_line 84
+@purpose Checks a CopyTexture command against both live descriptors before a backend records it
+@sig (from: CopySide, to: CopySide, extent: [NonZeroU32; 3]) -> None ! RhiError
+@errors RhiError::Invalid{what: "texture copy"}, in order: dimension differs; format differs; depth format; either side multisampled; src lacks COPY_SRC; dst lacks COPY_DST; region outside either mip; same texture with overlapping regions [src: crates/concordia-rhi/src/check.rs:91-122]
+---
+@fn overlap
+@purpose Two same-sized boxes of one mip share a texel
+@sig (a: TextureOrigin, b: TextureOrigin, extent: [NonZeroU32; 3]) -> bool
+@source_file crates/concordia-rhi/src/check.rs
+@source_line 127
+@post False when the mips differ; otherwise true when the boxes are closer than `extent` on every axis [src: crates/concordia-rhi/src/check.rs:128-132]
+---
+@fn region_in
+@sig (desc: TextureDesc, origin: TextureOrigin, extent: [NonZeroU32; 3]) -> None ! str
+@calls [TextureDesc.mip_extent]
+@source_file crates/concordia-rhi/src/check.rs
+@source_line 136
+@purpose The box lies inside its mip of `desc`
+@errors Err(String) if the mip is past mip_levels [src: crates/concordia-rhi/src/check.rs:141-143] or any axis of origin + extent overflows or exceeds the mip size [src: crates/concordia-rhi/src/check.rs:144-157]
+---
+@fn texture_supported
+@source_file crates/concordia-rhi/src/check.rs
+@source_line 161
+@purpose The device can make `desc`: a 3D texture needs `max_texture_3d` to cover every side (M9 9.0b3).
+@sig (desc: TextureDesc, caps: RhiCaps) -> None ! RhiError
+@calls [RhiError.invalid]
+@errors RhiError::Unsupported if a 3D texture is requested and max_texture_3d is 0 [src: crates/concordia-rhi/src/check.rs:171-174]; RhiError::Invalid{what: "texture desc"} if its largest side exceeds max_texture_3d [src: crates/concordia-rhi/src/check.rs:176-182]. 2D textures always pass [src: crates/concordia-rhi/src/check.rs:162-164]
+---
+@fn render_extent
+@purpose An attachment-less pass's `extent` is within the device's `max_render_extent`
+@sig (extent: [NonZeroU32; 2], max: u32) -> None ! RhiError
+@calls [RhiError.invalid]
+@source_file crates/concordia-rhi/src/check.rs
+@source_line 187
+@errors RhiError::Invalid{what: "render pass"} if either side exceeds `max`; when max is 0 (no attachment-less passes) every extent fails with Invalid, not Unsupported [src: crates/concordia-rhi/src/check.rs:188-197]
+---
+@fn viewport_in
+@purpose `viewport` lies inside a pass whose targets are `size` (width, height)
+@sig (viewport: Viewport, size: [NonZeroU32; 2]) -> None ! RhiError
+@calls [RhiError.invalid]
+@source_file crates/concordia-rhi/src/check.rs
+@source_line 201
+@note Only the far edges are compared (in f32); the near edges and finiteness are covered by Viewport.validate at list validation [src: crates/concordia-rhi/src/check.rs:202-203, crates/concordia-rhi/src/command.rs:137-143]
+---
+@fn scissor_in
+@calls [RhiError.invalid]
+@source_file crates/concordia-rhi/src/check.rs
+@source_line 217
+@purpose `rect` lies inside a pass whose targets are `size` (width, height)
+@sig (rect: Rect, size: [NonZeroU32; 2]) -> None ! RhiError
+@errors RhiError::Invalid{what: "scissor"}; adds are overflow-checked [src: crates/concordia-rhi/src/check.rs:218-229]
+---
+@fn temporal_scale
+@purpose Each texture is single-sample, of the scaler's size and format; inputs are `SAMPLED` and the output `STORAGE`; a...
+@sig (desc: TemporalScalerDesc, textures: TemporalTextures) -> None ! RhiError
+@calls [RhiError.invalid]
+@source_file crates/concordia-rhi/src/check.rs
+@source_line 249
+@errors RhiError::Invalid{what: "temporal scale"} if a reactive mask is given without the scaler reading one or vice versa [src: crates/concordia-rhi/src/check.rs:254-258], or any texture is multisampled, the wrong size, the wrong format or missing its usage (SAMPLED for inputs, STORAGE for output) [src: crates/concordia-rhi/src/check.rs:280-302]
+@note Inputs are compared with the input size and the output with the output size [src: crates/concordia-rhi/src/check.rs:259-279]
+---
+@type QueueKind
+@variants
+  | Graphics — Graphics and everything else
+  | Compute — Async compute
+  | Transfer — Copies
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash]
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 14
+@kind enum
+@purpose Which hardware queue runs a submission (M1 runs everything on `Graphics`)
+@note The transfer helpers always submit on Graphics [src: crates/concordia-rhi/src/transfer.rs:96]
+---
+@type Submit
+@kind struct
+@purpose One submission: commands plus timeline waits and signals
+@fields
+  queue: QueueKind — Queue
+  commands: CommandList — Commands (validated before translation)
+  wait: [(Timeline, u64)] — Wait for each timeline to reach its value first
+  signal: [(Timeline, u64)] — Signal each timeline to its value when done
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 25
+@note Borrows the command list and timeline slices only for the call; Copy [src: crates/concordia-rhi/src/device.rs:24-34]
+---
+@trait Device
+@requires
+  fn caps(self) -> RhiCaps
+  fn create_buffer(self, desc: BufferDesc) -> Buffer ! RhiError
+  fn create_texture(self, desc: TextureDesc) -> Texture ! RhiError
+  fn create_heap(self, desc: HeapDesc) -> Heap ! RhiError
+  fn texture_heap_footprint(self, desc: TextureDesc) -> (u64, u64) ! RhiError
+  fn create_placed_texture(self, heap: Heap, offset: u64, desc: TextureDesc) -> Texture ! RhiError
+  fn create_compute_pipeline(self, desc: ComputePipelineDesc) -> Pipeline ! RhiError
+  fn create_graphics_pipeline(self, desc: GraphicsPipelineDesc) -> Pipeline ! RhiError
+  fn create_mesh_pipeline(self, desc: MeshPipelineDesc) -> Pipeline ! RhiError
+  fn write_buffer(self, buffer: Buffer, offset: u64, data: bytes) -> None ! RhiError
+  fn read_buffer(self, buffer: Buffer, offset: u64, len: u64) -> bytes ! RhiError
+  fn buffer_index(self, buffer: Buffer) -> BindlessIndex ! RhiError
+  fn texture_index(self, texture: Texture) -> BindlessIndex ! RhiError
+  fn create_timeline(self, initial: u64) -> Timeline ! RhiError
+  fn timeline_value(self, timeline: Timeline) -> u64 ! RhiError
+  fn wait_timeline(self, timeline: Timeline, value: u64, timeout: Duration) -> bool ! RhiError
+  fn submit(self, submit: Submit) -> None ! RhiError
+  fn wait_idle(self) -> None ! RhiError
+  fn destroy_buffer(self, buffer: Buffer) -> None
+  fn destroy_texture(self, texture: Texture) -> None
+  fn destroy_heap(self, heap: Heap) -> None
+  fn create_surface(self, target: SurfaceTarget, format: Format) -> Surface ! RhiError
+  fn acquire(self, surface: Surface, width: u32, height: u32) -> Texture? ! RhiError
+  fn present(self, surface: Surface, present: Present) -> None ! RhiError
+  fn destroy_surface(self, surface: Surface) -> None
+@provided
+  fn allocated_bytes(self) -> u64?
+  fn build_acceleration_structure(self, desc: AccelDesc, label: str) -> AccelerationStructure ! RhiError
+  fn accel_index(self, accel: AccelerationStructure) -> BindlessIndex ! RhiError
+  fn destroy_acceleration_structure(self, accel: AccelerationStructure) -> None
+  fn submit_timed(self, submit: Submit, on_gpu_time: GpuTimeCallback) -> None ! RhiError
+  fn create_temporal_scaler(self, desc: TemporalScalerDesc) -> TemporalScaler ! RhiError
+  fn destroy_temporal_scaler(self, _scaler: TemporalScaler) -> None
+@implementors [MetalDevice, VulkanDevice]
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 37
+@purpose A GPU device
+@extends Send, Sync
+@invariants Object-safe and Send + Sync, so one device can be shared behind Arc<dyn Device> / Box<dyn Device> across threads; implementors must synchronize internally [src: crates/concordia-rhi/src/device.rs:36-37, crates/concordia-rhi/src/lib.rs:43-44]
+@invariants destroy_* methods return nothing and must defer the real release until the GPU is done with the resource [src: crates/concordia-rhi/src/device.rs:131-140]
+@note Default methods make optional features opt-in: ray tracing returns Unsupported, temporal scaler returns Unsupported after validating the desc, submit_timed reports empty timing, allocated_bytes is None [src: crates/concordia-rhi/src/device.rs:41-43, crates/concordia-rhi/src/device.rs:73-92, crates/concordia-rhi/src/device.rs:111-132]
+---
+@fn Device.caps
+@purpose Capabilities
+@sig (self) -> RhiCaps
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 39
+---
+@fn Device.allocated_bytes
+@purpose GPU memory this device currently has allocated, in bytes, if the backend can tell
+@sig (self) -> u64?
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 41
+---
+@fn Device.create_buffer
+@source_line 45
+@purpose Creates a buffer
+@sig (self, desc: BufferDesc) -> Buffer ! RhiError
+@source_file crates/concordia-rhi/src/device.rs
+---
+@fn Device.create_texture
+@purpose Creates a texture
+@sig (self, desc: TextureDesc) -> Texture ! RhiError
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 47
+---
+@fn Device.create_heap
+@purpose Creates memory for placed textures
+@sig (self, desc: HeapDesc) -> Heap ! RhiError
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 49
+---
+@fn Device.texture_heap_footprint
+@purpose Size and alignment a texture needs inside a heap
+@sig (self, desc: TextureDesc) -> (u64, u64) ! RhiError
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 51
+---
+@fn Device.create_placed_texture
+@source_line 53
+@purpose Creates a texture at `offset` in `heap` (it may alias other placed textures)
+@sig (self, heap: Heap, offset: u64, desc: TextureDesc) -> Texture ! RhiError
+@source_file crates/concordia-rhi/src/device.rs
+---
+@fn Device.create_compute_pipeline
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 60
+@purpose Creates a compute pipeline
+@sig (self, desc: ComputePipelineDesc) -> Pipeline ! RhiError
+---
+@fn Device.create_graphics_pipeline
+@sig (self, desc: GraphicsPipelineDesc) -> Pipeline ! RhiError
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 62
+@purpose Creates a graphics pipeline
+---
+@fn Device.create_mesh_pipeline
+@purpose Creates a mesh pipeline, or `Unsupported` unless `caps().mesh_shaders`.
+@sig (self, desc: MeshPipelineDesc) -> Pipeline ! RhiError
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 64
+@note MeshPipelineDesc.validate gives backends a shared check that returns this Unsupported [src: crates/concordia-rhi/src/pipeline.rs:213-216]
+---
+@fn Device.write_buffer
+@purpose Writes CPU data into an `Upload` or `Readback` buffer
+@sig (self, buffer: Buffer, offset: u64, data: bytes) -> None ! RhiError
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 66
+@pre The buffer must be CPU-visible (Upload or Readback) [src: crates/concordia-rhi/src/device.rs:65]
+---
+@fn Device.read_buffer
+@purpose Reads a CPU-visible buffer (wait for the GPU first)
+@sig (self, buffer: Buffer, offset: u64, len: u64) -> bytes ! RhiError
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 68
+@pre Wait for the GPU work that writes the buffer first (e.g. wait_timeline or wait_idle) [src: crates/concordia-rhi/src/device.rs:67]
+---
+@fn Device.buffer_index
+@sig (self, buffer: Buffer) -> BindlessIndex ! RhiError
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 70
+@purpose The bindless slot of a buffer created with `BufferUsage::BINDLESS`
+---
+@fn Device.build_acceleration_structure
+@purpose Builds an acceleration structure (waits for the build); `Unsupported` unless `caps().ray_tracing`.
+@sig (self, desc: AccelDesc, label: str) -> AccelerationStructure ! RhiError
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 73
+@post Blocks until the build finishes [src: crates/concordia-rhi/src/device.rs:71]
+@errors Default impl: RhiError::Unsupported("acceleration structures") [src: crates/concordia-rhi/src/device.rs:78-79]
+---
+@fn Device.accel_index
+@source_line 84
+@purpose The bindless slot of a top-level acceleration structure (`raytracing.slang`'s `g_accels`; shaders trace top levels,...
+@sig (self, accel: AccelerationStructure) -> BindlessIndex ! RhiError
+@source_file crates/concordia-rhi/src/device.rs
+@errors Default impl: RhiError::Unsupported("acceleration structures") [src: crates/concordia-rhi/src/device.rs:85-86]
+@note Only top levels have slots (Vulkan gives bottom levels none) [src: crates/concordia-rhi/src/device.rs:82-83]
+---
+@fn Device.destroy_acceleration_structure
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 90
+@purpose Frees an acceleration structure (top levels holding it must be destroyed first)
+@sig (self, accel: AccelerationStructure) -> None
+@pre Destroy every top level that holds this structure first [src: crates/concordia-rhi/src/device.rs:89]
+@note Default impl does nothing [src: crates/concordia-rhi/src/device.rs:90-92]
+---
+@fn Device.texture_index
+@purpose The bindless slot of a texture created with `TextureUsage::BINDLESS`
+@sig (self, texture: Texture) -> BindlessIndex ! RhiError
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 95
+---
+@fn Device.create_timeline
+@purpose Creates a timeline at `initial`
+@sig (self, initial: u64) -> Timeline ! RhiError
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 97
+---
+@fn Device.timeline_value
+@source_line 99
+@purpose The timeline's completed value
+@sig (self, timeline: Timeline) -> u64 ! RhiError
+@source_file crates/concordia-rhi/src/device.rs
+---
+@fn Device.wait_timeline
+@purpose Blocks until the timeline reaches `value` (false on timeout)
+@sig (self, timeline: Timeline, value: u64, timeout: Duration) -> bool ! RhiError
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 101
+@post Ok(false) means the timeout passed, not an error [src: crates/concordia-rhi/src/device.rs:100]
+---
+@fn Device.submit
+@source_line 108
+@purpose Validates and submits work
+@sig (self, submit: Submit) -> None ! RhiError
+@source_file crates/concordia-rhi/src/device.rs
+@note The commands are validated before translation [src: crates/concordia-rhi/src/device.rs:28, crates/concordia-rhi/src/device.rs:107]
+---
+@fn Device.submit_timed
+@purpose [`Device::submit`], reporting the submission's GPU timing once it completes; backends that cannot measure it report...
+@sig (self, submit: Submit, on_gpu_time: GpuTimeCallback) -> None ! RhiError
+@calls [Device.submit]
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 111
+@post Default impl: calls submit, then calls `on_gpu_time` immediately with GpuTiming::default() (total_ms None, no scopes) [src: crates/concordia-rhi/src/device.rs:116-118]
+@errors [from: Device.submit] via ?; on error the callback is dropped without being called [src: crates/concordia-rhi/src/device.rs:116]
+---
+@fn Device.create_temporal_scaler
+@purpose Creates a temporal scaler, or `Unsupported` unless the device has one (`caps().metalfx_temporal` on Metal)
+@sig (self, desc: TemporalScalerDesc) -> TemporalScaler ! RhiError
+@calls [TemporalScalerDesc.validate]
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 122
+@errors Default impl: RhiError::Invalid from TemporalScalerDesc.validate via ? [src: crates/concordia-rhi/src/device.rs:126], otherwise RhiError::Unsupported [src: crates/concordia-rhi/src/device.rs:127-129]
+---
+@fn Device.destroy_temporal_scaler
+@purpose Releases a temporal scaler once the GPU is done with it
+@sig (self, _scaler: TemporalScaler) -> None
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 132
+@note Default impl does nothing [src: crates/concordia-rhi/src/device.rs:132]
+---
+@fn Device.wait_idle
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 134
+@purpose Blocks until all submitted work finished
+@sig (self) -> None ! RhiError
+---
+@fn Device.destroy_buffer
+@purpose Releases a buffer once the GPU is done with it
+@sig (self, buffer: Buffer) -> None
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 136
+---
+@fn Device.destroy_texture
+@source_line 138
+@purpose Releases a texture once the GPU is done with it
+@sig (self, texture: Texture) -> None
+@source_file crates/concordia-rhi/src/device.rs
+---
+@fn Device.destroy_heap
+@source_line 140
+@purpose Releases a heap once the GPU is done with it (its placed textures must be destroyed first)
+@sig (self, heap: Heap) -> None
+@source_file crates/concordia-rhi/src/device.rs
+@pre Destroy every texture placed in the heap first [src: crates/concordia-rhi/src/device.rs:139]
+---
+@fn Device.create_surface
+@purpose Wraps a native window layer for presenting in `format`
+@sig (self, target: SurfaceTarget, format: Format) -> Surface ! RhiError
+@unsafe true
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 145
+@pre SAFETY: the native object behind `target` (CAMetalLayer, Xlib Display*, xcb connection, Wayland display/surface) must stay alive until destroy_surface [src: crates/concordia-rhi/src/device.rs:143-144, crates/concordia-rhi/src/surface.rs:6]
+---
+@fn Device.acquire
+@purpose The surface's next image as a render-target texture, sized `width`×`height` pixels; `None` when every image is still...
+@sig (self, surface: Surface, width: u32, height: u32) -> Texture? ! RhiError
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 153
+@pre Present the previously acquired image before acquiring again (one image at a time) [src: crates/concordia-rhi/src/device.rs:151-152]
+@post Ok(None) means every image is still in use: skip the frame rather than treat it as an error [src: crates/concordia-rhi/src/device.rs:150-151]
+---
+@fn Device.present
+@purpose Submits the commands (which draw into the acquired image), signals the timelines when they finish, and presents the...
+@sig (self, surface: Surface, present: Present) -> None ! RhiError
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 161
+@post The acquired image's texture handle is released; using it afterwards is stale [src: crates/concordia-rhi/src/device.rs:159-160]
+---
+@fn Device.destroy_surface
+@purpose Releases a surface (and any image still acquired from it)
+@sig (self, surface: Surface) -> None
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 164
+@post Also releases any image still acquired from the surface [src: crates/concordia-rhi/src/device.rs:163]
+---
+@type RhiError
+@kind enum
+@purpose Something the RHI could not do
+@variants
+  | NoDevice(reason: str) — No usable GPU device (none present, or the backend is unavailable on this platform)
+  | Invalid(what: str, reason: str) — A descriptor or argument is invalid
+  | StaleHandle(kind: str, index: u32, generation: u32) — A handle does not name a live resource of this device
+  | PipelineCompile(label: str, log: str) — A shader or pipeline failed to compile; `log` is the compiler's message
+  | Unsupported(str) — The device does not support a feature (see `RhiCaps`)
+  | OutOfMemory(str) — The backend failed to allocate
+  | DeviceLost(str) — The GPU was lost (reset, removed, or a fatal command error)
+@methods invalid
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-rhi/src/error.rs
+@source_line 6
+@note `#[non_exhaustive]`: matches outside the crate need a wildcard arm [src: crates/concordia-rhi/src/error.rs:5]. Clone + Eq, so errors can be stored and compared in tests [src: crates/concordia-rhi/src/error.rs:4]
+---
+@fn RhiError.invalid
+@source_line 52
+@purpose Shorthand for RhiError::Invalid with a static `what` and a formatted reason; the crate's main error constructor [src: crates/concordia-rhi/src/error.rs:52-57]
+@sig (what: str, reason: impl Into[str]) -> RhiError
+@source_file crates/concordia-rhi/src/error.rs
+---
+@type Format
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash]
+@source_file crates/concordia-rhi/src/format.rs
+@source_line 5
+@kind enum
+@purpose A texture format
+@variants
+  | R8Unorm — 8-bit red, normalized
+  | Rgba8Unorm — 8-bit RGBA, normalized, linear
+  | Rgba8UnormSrgb — 8-bit RGBA, normalized, sRGB-encoded
+  | Bgra8Unorm — 8-bit BGRA, normalized, linear (swapchains)
+  | Bgra8UnormSrgb — 8-bit BGRA, sRGB-encoded (swapchains)
+  | Rgba16Float — 16-bit float RGBA (HDR targets)
+  | Rg16Float — 16-bit float red and green (motion vectors)
+  | Rgba32Float — 32-bit float RGBA
+  | R32Float — 32-bit float red
+  | R32Uint — 32-bit unsigned red
+  | R64Uint — 64-bit unsigned red (visibility buffer; needs `RhiCaps` 64-bit atomics)
+  | Depth32Float — 32-bit float depth
+@methods bytes_per_pixel, is_depth, is_srgb
+---
+@fn Format.bytes_per_pixel
+@sig (self) -> u32
+@source_file crates/concordia-rhi/src/format.rs
+@source_line 34
+@purpose Bytes per pixel (all M1 formats are uncompressed)
+@note Exhaustive match with no wildcard: adding a Format variant fails to compile until it gets a size [src: crates/concordia-rhi/src/format.rs:35-47]
+---
+@fn Format.is_depth
+@purpose True for depth formats
+@sig (self) -> bool
+@source_file crates/concordia-rhi/src/format.rs
+@source_line 51
+@note Only Depth32Float [src: crates/concordia-rhi/src/format.rs:52]
+---
+@fn Format.is_srgb
+@purpose True for sRGB-encoded formats
+@sig (self) -> bool
+@source_file crates/concordia-rhi/src/format.rs
+@source_line 56
+---
+@type BindlessIndex
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-rhi/src/handle.rs
+@source_line 44
+@kind newtype
+@purpose A resource's slot in the device's bindless table; stable for the resource's lifetime
+@fields
+  0: u32
+@note Shaders receive these (in push constants or buffers) instead of bound resources [src: crates/concordia-rhi/src/lib.rs:5-6]
+---
+@type DeviceFactory
+@kind alias
+@purpose Creates a device on first use (a module that owns one: the renderer, the path tracer, cloth)
+@fields
+  (alias): Arc[dyn fn() -> Result[dyn Device, RhiError] + Send + Sync]
+@source_file crates/concordia-rhi/src/lib.rs
+@source_line 43
+@note Arc'd and Send + Sync, so it can be cloned into any subsystem and called from any thread; returns Box<dyn Device> [src: crates/concordia-rhi/src/lib.rs:43-44]
+---
+@type Slots
+@purpose Generational slot map that backends use behind their handles: a freed slot is reused with its generation bumped, so a stale (index, generation) pair finds nothing instead of aliasing a new resource
+@generic_params T
+@fields
+  items: [(u32, T?)]
+  free: [u32]
+@methods default, insert, get, get_mut, remove, drain, values
+@implements [Debug, Default]
+@source_file crates/concordia-rhi/src/slots.rs
+@source_line 5
+@kind struct
+@thread_safety Not synchronized: `&mut self` for insert/remove/drain; a backend shared across threads (Device: Sync) must keep it behind its own lock [src: crates/concordia-rhi/src/slots.rs:21, crates/concordia-rhi/src/slots.rs:53, crates/concordia-rhi/src/slots.rs:63, crates/concordia-rhi/src/device.rs:37]
+---
+@fn Slots.default
+@source_line 11
+@sig () -> Slots
+@trait_impl Default
+@source_file crates/concordia-rhi/src/slots.rs
+---
+@fn Slots.insert
+@source_line 21
+@purpose Stores `value`, returning its `(index, generation)`
+@sig (mut self, value: T) -> (u32, u32)
+@source_file crates/concordia-rhi/src/slots.rs
+@post Reuses the most recently freed slot first (LIFO) with generation + 1 (wrapping) [src: crates/concordia-rhi/src/slots.rs:22-28]; new slots start at generation 0 [src: crates/concordia-rhi/src/slots.rs:30-31]
+@note Generations wrap after 2^32 reuses of one slot, after which a very old handle could match again [src: crates/concordia-rhi/src/slots.rs:25]; past u32::MAX slots the index saturates to u32::MAX instead of panicking [src: crates/concordia-rhi/src/slots.rs:31]
+---
+@fn Slots.get
+@source_line 37
+@purpose The value, if the handle is current
+@sig (self, index: u32, generation: u32) -> T?
+@source_file crates/concordia-rhi/src/slots.rs
+@post None for an out-of-range index, an empty slot or a generation mismatch [src: crates/concordia-rhi/src/slots.rs:38-41]
+---
+@fn Slots.get_mut
+@purpose The value, mutably, if the handle is current
+@sig (mut self, index: u32, generation: u32) -> T?
+@source_file crates/concordia-rhi/src/slots.rs
+@source_line 45
+---
+@fn Slots.remove
+@purpose Removes the value, if the handle is current
+@sig (mut self, index: u32, generation: u32) -> T?
+@source_file crates/concordia-rhi/src/slots.rs
+@source_line 53
+@post None for a stale or already-removed handle, and the slot is only pushed to the free list on a real removal, so double frees cannot corrupt it [src: crates/concordia-rhi/src/slots.rs:54-59]
+---
+@fn Slots.drain
+@sig (mut self) -> [T]
+@source_file crates/concordia-rhi/src/slots.rs
+@source_line 63
+@purpose Removes every live value, in index order; their handles go stale
+@post Every live slot goes to the free list; generations are bumped on reuse, so drained handles stay stale [src: crates/concordia-rhi/src/slots.rs:65-70, crates/concordia-rhi/src/slots.rs:25]
+---
+@fn Slots.values
+@purpose Live values in index order
+@sig (self) -> impl Iterator[Item=T]
+@source_file crates/concordia-rhi/src/slots.rs
+@source_line 75
+---
+@type SurfaceTarget
+@kind enum
+@purpose The native object a surface wraps; the caller keeps it alive while the surface exists
+@variants
+  | MetalLayer(NonNull[c_void]) — A `CAMetalLayer` (macOS: Metal, or Vulkan through MoltenVK)
+  | Xlib(display: NonNull[c_void], window: u64) — An X11 window through Xlib: its `Display*` and `Window` id (Vulkan)
+  | Xcb(connection: NonNull[c_void], window: u32) — An X11 window through XCB: its `xcb_connection_t*` and window id (Vulkan)
+  | Wayland(display: NonNull[c_void], surface: NonNull[c_void]) — A Wayland surface: its `wl_display*` and `wl_surface*` (Vulkan)
+  | Headless — No window: images are presented into nothing (Vulkan's `VK_EXT_headless_surface`; tests)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Send]
+@source_file crates/concordia-rhi/src/surface.rs
+@source_line 8
+@thread_safety `unsafe impl Send` (not Sync): the raw pointers are only dereferenced by the device under its lock while the caller keeps the native objects alive [src: crates/concordia-rhi/src/surface.rs:36-38]
+---
+@type PresentedCallback
+@kind alias
+@purpose When a presented image reached the display (wall-clock time), or `None` if it never did (e.g. the layer is not on...
+@fields
+  (alias): dyn fn(SystemTime?) -> None + Send
+@source_file crates/concordia-rhi/src/surface.rs
+@source_line 42
+@note FnOnce + Send: called at most once, possibly on a backend thread [src: crates/concordia-rhi/src/surface.rs:42]
+---
+@type Present
+@implements [Debug]
+@source_file crates/concordia-rhi/src/surface.rs
+@source_line 45
+@kind struct
+@purpose What [`crate::Device::present`] submits
+@fields
+  commands: CommandList — Commands drawing into the acquired image
+  signal: [(Timeline, u64)] — Timelines to signal when the GPU finishes these commands
+  on_presented: PresentedCallback? — Called once the image is on screen
+  on_gpu_time: GpuTimeCallback? — Called with the commands' GPU timing once they finish
+@methods new, fmt
+@note Not Clone (it owns FnOnce callbacks); borrows the command list and signal slice [src: crates/concordia-rhi/src/surface.rs:45-54]
+---
+@fn Present.new
+@purpose Just the commands: no signals, no callback
+@sig (commands: CommandList) -> Present
+@source_file crates/concordia-rhi/src/surface.rs
+@source_line 88
+---
+@fn Present.fmt
+@purpose Debug output that shows the command-list label and whether each callback is set, not the commands or closures [src: crates/concordia-rhi/src/surface.rs:99-106]
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-rhi/src/surface.rs
+@source_line 99
+---
+@type GpuTimeCallback
+@kind alias
+@purpose Receives a submission's GPU timing once it completes
+@fields
+  (alias): dyn fn(GpuTiming) -> None + Send
+@source_file crates/concordia-rhi/src/surface.rs
+@source_line 57
+@note FnOnce + Send [src: crates/concordia-rhi/src/surface.rs:57]
+---
+@type GpuTiming
+@source_file crates/concordia-rhi/src/surface.rs
+@source_line 61
+@kind struct
+@purpose What a timed submission measured
+@fields
+  total_ms: f64? — The whole submission's GPU time (ms); `None` if the backend cannot measure it
+  scopes: [ScopeTime] — Each timer scope, in command order; empty without per-pass timestamps
+@implements [Debug, Clone, Default, PartialEq]
+@note Default (total_ms None, no scopes) is what devices without timing report [src: crates/concordia-rhi/src/surface.rs:60-66, crates/concordia-rhi/src/device.rs:117]
+---
+@type ScopeTime
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-rhi/src/surface.rs
+@source_line 70
+@kind struct
+@purpose One timer scope's GPU interval, in ms from the submission's first sample
+@fields
+  scope: TimerScope — The scope
+  start_ms: f64 — Start (ms)
+  end_ms: f64 — End (ms)
+@methods ms
+---
+@fn ScopeTime.ms
+@source_line 81
+@purpose The scope's duration (ms)
+@sig (self) -> f64
+@source_file crates/concordia-rhi/src/surface.rs
+---
+@type TemporalScalerDesc
+@fields
+  input: [NonZeroU32; 2] — Input width and height
+  output: [NonZeroU32; 2] — Output width and height (at least the input's)
+  color: Format — The input color's format
+  depth: Format — The input depth's format
+  motion: Format — The motion vectors' format
+  reactive: Format? — The reactive mask's format, if the scaler reads one
+  output_format: Format — The output's format
+@methods validate
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-rhi/src/temporal.rs
+@source_line 12
+@kind struct
+@purpose A temporal scaler to create: the input (render) and output sizes and the textures' formats
+---
+@fn TemporalScalerDesc.validate
+@purpose Checks sizes and formats: the output at least the input on each axis, float or unorm RGBA color and output,...
+@sig (self) -> None ! RhiError
+@calls [RhiError.invalid]
+@source_file crates/concordia-rhi/src/temporal.rs
+@source_line 32
+@errors RhiError::Invalid{what: "temporal scaler desc"} if the output is smaller than the input on either axis [src: crates/concordia-rhi/src/temporal.rs:34-39], or a format is outside: Rgba16Float/Rgba32Float/Rgba8Unorm for color and output, Depth32Float depth, Rg16Float motion, R8Unorm reactive [src: crates/concordia-rhi/src/temporal.rs:40-54]
+---
+@type TemporalScale
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-rhi/src/temporal.rs
+@source_line 61
+@kind struct
+@purpose One temporal scale: this frame's inputs into `output`
+@fields
+  scaler: TemporalScaler — The scaler
+  color: Texture — This frame's color at the input size
+  depth: Texture — This frame's depth (reverse-Z)
+  motion: Texture — Motion vectors (input size)
+  reactive: Texture? — The reactive mask, if the scaler reads one
+  output: Texture — The upscaled result
+  jitter: [f32; 2] — This frame's sub-pixel jitter, in input pixels (each within ±1)
+  motion_scale: [f32; 2] — Multiplies the motion texture's values into input pixels toward last frame's position
+  pre_exposure: f32 — The exposure already applied to `color` (positive)
+  reset: bool — Starts the history afresh
+@methods validate
+---
+@fn TemporalScale.validate
+@purpose pub(crate) scalar check run by CommandList.validate for each TemporalScale command [src: crates/concordia-rhi/src/command.rs:457]
+@sig (self) -> None ! str
+@source_file crates/concordia-rhi/src/temporal.rs
+@source_line 86
+@errors Err(String) if jitter is non-finite or |jitter| > 1 [src: crates/concordia-rhi/src/temporal.rs:87-89], motion_scale is non-finite [src: crates/concordia-rhi/src/temporal.rs:90-95], or pre_exposure is not finite and positive [src: crates/concordia-rhi/src/temporal.rs:96-101]
+---
+@workflow resource_lifecycle
+@purpose Create, use and release a buffer or texture through the device's generation-checked handles
+@steps
+  1. Describe: fill a BufferDesc / TextureDesc (TextureDesc::default plus struct-update syntax for textures) [src: crates/concordia-rhi/src/resource.rs:80-91, crates/concordia-rhi/src/resource.rs:138-153]
+  2. Validate the device-independent rules: BufferDesc.validate / TextureDesc.validate; check::texture_supported adds the device's 3D limit [src: crates/concordia-rhi/src/resource.rs:95-112, crates/concordia-rhi/src/resource.rs:162-196, crates/concordia-rhi/src/check.rs:161-184]
+  3. Create: Device.create_buffer / create_texture, or create_heap + texture_heap_footprint + create_placed_texture for aliased memory [src: crates/concordia-rhi/src/device.rs:45-58]
+  4. Backends store the resource in Slots and hand out (index, generation) as a typed handle [src: crates/concordia-rhi/src/slots.rs:21-34, crates/concordia-rhi/src/handle.rs:12-16]
+  5. Bind: Device.buffer_index / texture_index give the BindlessIndex shaders read from push constants or buffers [src: crates/concordia-rhi/src/device.rs:69-70, crates/concordia-rhi/src/device.rs:94-95, crates/concordia-rhi/src/lib.rs:5-6]
+  6. Use the handle in CommandList commands; a TextureBarrier with `aliasing` set begins a placed texture's use of shared heap memory [src: crates/concordia-rhi/src/barrier.rs:131-142]
+  7. Release: destroy_buffer / destroy_texture (deferred until the GPU is done); placed textures before their heap [src: crates/concordia-rhi/src/device.rs:135-140]
+  8. A handle used after release fails the generation check and the backend reports RhiError::StaleHandle [src: crates/concordia-rhi/src/slots.rs:37-42, crates/concordia-rhi/src/error.rs:21-30]
+
+---
+
+@workflow record_and_submit
+@purpose Record GPU work as data, validate it, and submit it with timeline synchronization
+@steps
+  1. CommandList::new(label), then push commands (no checks at push time) [src: crates/concordia-rhi/src/command.rs:332-343]
+  2. Structure: Barrier / copies / Dispatch outside passes; BeginRenderPass, SetPipeline, PushConstants, SetViewport/SetScissor, draws, EndRenderPass; optional BeginTimer/EndTimer pairs outside passes [src: crates/concordia-rhi/src/command.rs:393-474]
+  3. Build Submit { queue, commands, wait, signal } borrowing the list and timeline slices [src: crates/concordia-rhi/src/device.rs:24-34]
+  4. Device.submit validates the list (CommandList.validate) before translation [src: crates/concordia-rhi/src/device.rs:28, crates/concordia-rhi/src/device.rs:107-108, crates/concordia-rhi/src/command.rs:346-359]
+  5. Backends check each command against live resources with the check module (indirect_args, texture_copy, depth_resolve, render_extent, viewport_in, scissor_in, temporal_scale) [src: crates/concordia-rhi/src/check.rs:1]
+  6. Synchronize on the CPU with timeline_value / wait_timeline, or wait_idle for everything [src: crates/concordia-rhi/src/device.rs:96-106, crates/concordia-rhi/src/device.rs:133-134]
+  7. Optionally submit_timed: GpuTiming arrives through a FnOnce callback once the work completes [src: crates/concordia-rhi/src/device.rs:109-119, crates/concordia-rhi/src/surface.rs:57-77]
+
+---
+
+@workflow frame_present
+@purpose Draw into a window surface each frame
+@steps
+  1. unsafe Device.create_surface(SurfaceTarget, Format) once; the caller keeps the native window object alive [src: crates/concordia-rhi/src/device.rs:141-149, crates/concordia-rhi/src/surface.rs:6-34]
+  2. Each frame: Device.acquire(surface, width, height); Ok(None) means skip the frame [src: crates/concordia-rhi/src/device.rs:150-158]
+  3. Record a CommandList that renders into the acquired texture [src: crates/concordia-rhi/src/surface.rs:46-47]
+  4. Device.present(surface, Present { commands, signal, on_presented, on_gpu_time }); the acquired texture handle is released [src: crates/concordia-rhi/src/device.rs:159-162, crates/concordia-rhi/src/surface.rs:45-54, crates/concordia-rhi/src/surface.rs:86-96]
+  5. on_presented gets the wall-clock display time, or None if the image never reached the screen [src: crates/concordia-rhi/src/surface.rs:40-42]
+  6. Shutdown: destroy_surface releases any image still acquired [src: crates/concordia-rhi/src/device.rs:163-164]
+
+---
+
+@workflow blocking_transfer
+@purpose Move bytes into and out of GPU-only storage buffers for compute users (path tracer, cloth) [src: crates/concordia-rhi/src/transfer.rs:1-2]
+@steps
+  1. upload(device, data, label): storage_buffer (GpuOnly, STORAGE|BINDLESS|COPY_DST|COPY_SRC, >= 16 bytes), then write; on failure the buffer is destroyed [src: crates/concordia-rhi/src/transfer.rs:24-43]
+  2. write: Upload staging buffer -> write_buffer -> CopyBuffer list -> submit_and_wait -> destroy staging [src: crates/concordia-rhi/src/transfer.rs:46-70]
+  3. Between compute dispatches that touch the same buffers, record compute_barrier(buffers) [src: crates/concordia-rhi/src/transfer.rs:105-127]
+  4. download: Readback buffer -> CopyBuffer -> submit_and_wait -> read_buffer -> destroy readback [src: crates/concordia-rhi/src/transfer.rs:73-91]
+  5. Every step waits on Device.wait_idle, so these helpers are for setup and tooling, not per-frame paths [src: crates/concordia-rhi/src/transfer.rs:94-102]
+
+---
+
+@workflow capability_gating
+@purpose Decide which features and fallbacks a device supports, and test fallbacks on capable hardware
+@steps
+  1. The backend probes the device into RhiCaps (serializable; newer fields default to false/0) [src: crates/concordia-rhi/src/caps.rs:92-143]
+  2. Optionally CapsMask::parse("mesh_shaders,timestamps,...") and RhiCaps.masked to hide features [src: crates/concordia-rhi/src/caps.rs:202-227, crates/concordia-rhi/src/caps.rs:239-271]
+  3. RhiCaps.missing(Requirement::M1) lists human-readable gaps; empty means the bar is met [src: crates/concordia-rhi/src/caps.rs:274-294]
+  4. Feature paths check caps or get Unsupported: MeshPipelineDesc.validate, texture_supported, the Device default methods for ray tracing and temporal scaling [src: crates/concordia-rhi/src/pipeline.rs:240-250, crates/concordia-rhi/src/check.rs:161-184, crates/concordia-rhi/src/device.rs:73-130]
+
+---
+
+@workflow acceleration_structure_build
+@purpose Build ray-query acceleration structures (M4 4.8c)
+@steps
+  1. Bottom level: AccelDesc::Triangles over TriangleGeometry (vertex buffers created with ACCEL_INPUT) [src: crates/concordia-rhi/src/accel.rs:11-26, crates/concordia-rhi/src/accel.rs:56-61]
+  2. validate (validate_accel) checks counts, strides, ids and finite transforms; backends bound-check buffers with vertex_bytes_end / index_bytes_end [src: crates/concordia-rhi/src/accel.rs:29-38, crates/concordia-rhi/src/accel.rs:64-110]
+  3. Device.build_acceleration_structure blocks until the build finishes [src: crates/concordia-rhi/src/device.rs:71-80]
+  4. Top level: AccelDesc::Instances over AccelInstance (3x4 object-to-world transforms, 24-bit ids) and build again [src: crates/concordia-rhi/src/accel.rs:41-52]
+  5. Device.accel_index on the top level gives the `g_accels` slot shaders trace [src: crates/concordia-rhi/src/device.rs:82-87]
+  6. Destroy top levels before the bottom levels they hold [src: crates/concordia-rhi/src/device.rs:89-92]
+
+---
+
+@invariants
+  - Every resource handle is (index, generation); a reused slot bumps the generation, so stale handles match nothing [src: crates/concordia-rhi/src/handle.rs:3-28, crates/concordia-rhi/src/slots.rs:3, crates/concordia-rhi/src/slots.rs:22-28]
+  - BindlessIndex is stable for the resource's lifetime [src: crates/concordia-rhi/src/handle.rs:42-44]
+  - A CommandList that passes validate has every render pass closed, no nested passes, every timer closed, and timers never nested or reused [src: crates/concordia-rhi/src/command.rs:395-417, crates/concordia-rhi/src/command.rs:476-502]
+  - Draws, viewports and scissors only inside render passes; dispatches, copies, barriers and temporal scales only outside [src: crates/concordia-rhi/src/command.rs:422-456]
+  - Push-constant blocks are at most 128 bytes [src: crates/concordia-rhi/src/command.rs:11, crates/concordia-rhi/src/command.rs:458-461]
+  - A render pass has at most 8 color attachments, and `extent` is set exactly when it has no attachments [src: crates/concordia-rhi/src/command.rs:398-410]
+  - Mesh-task draws: each group count 1..=65535 and their product <= 2^22 [src: crates/concordia-rhi/src/command.rs:102-105, crates/concordia-rhi/src/command.rs:363-375]
+  - Mesh and object stage threads: product 1..=128; object payload 1..=16384 bytes [src: crates/concordia-rhi/src/pipeline.rs:157-160, crates/concordia-rhi/src/pipeline.rs:229-234, crates/concordia-rhi/src/pipeline.rs:254-262]
+  - SampleCount is always 1, 2, 4 or 8 [src: crates/concordia-rhi/src/caps.rs:53, crates/concordia-rhi/src/caps.rs:68-70]
+  - Multisampled textures have exactly one mip and are never STORAGE; depth textures are never STORAGE [src: crates/concordia-rhi/src/resource.rs:183-194]
+  - 2D textures have depth 1; 3D textures are single-sample, never render targets or depth, and at most 2048 per side [src: crates/concordia-rhi/src/resource.rs:200-221]
+  - Depth is reverse-Z: clear depth 0 is far, depth tests use GreaterEqual, Min resolves keep the farthest sample [src: crates/concordia-rhi/src/command.rs:18, crates/concordia-rhi/src/pipeline.rs:37, crates/concordia-rhi/src/command.rs:58]
+  - Viewports and rects are in pixels with y down from the top-left [src: crates/concordia-rhi/src/command.rs:107, crates/concordia-rhi/src/command.rs:151]
+  - Helper buffers from the transfer module are at least 16 bytes [src: crates/concordia-rhi/src/transfer.rs:11-16]
+  - StaticSampler::index order matches bindless.slang's SAMPLER_* constants [src: crates/concordia-rhi/src/pipeline.rs:281-282, crates/concordia-rhi/src/pipeline.rs:305-307]
+
+---
+
+@antipatterns
+  - Calling transfer::write / download / upload in per-frame code: each one waits for the whole device to go idle [src: crates/concordia-rhi/src/transfer.rs:94-102]
+  - Treating CommandList.validate as a full check: it is structural only; handles, usages and sizes are checked by backends with the check module [src: crates/concordia-rhi/src/command.rs:345-359, crates/concordia-rhi/src/check.rs:1]
+  - Reading a GPU-written buffer with read_buffer before waiting on a timeline or wait_idle [src: crates/concordia-rhi/src/device.rs:67-68]
+  - Using download right after unfinished GPU writes, or write while the GPU still reads the buffer: neither records a barrier [src: crates/concordia-rhi/src/transfer.rs:58-66, crates/concordia-rhi/src/transfer.rs:80-88]
+  - Using compute_barrier to protect a compute-to-copy or compute-to-graphics hazard: it covers COMPUTE stages only [src: crates/concordia-rhi/src/transfer.rs:106-115]
+  - Acquiring a second surface image before presenting the first [src: crates/concordia-rhi/src/device.rs:151-152]
+  - Treating acquire's Ok(None) as an error instead of skipping the frame [src: crates/concordia-rhi/src/device.rs:150-151]
+  - Keeping the acquired texture handle after present: present releases it [src: crates/concordia-rhi/src/device.rs:159-160]
+  - Letting the native window (CAMetalLayer, X11/Wayland objects) die before destroy_surface: create_surface's safety contract [src: crates/concordia-rhi/src/device.rs:141-149]
+  - Destroying a heap before its placed textures, or a bottom-level structure before the top levels holding it [src: crates/concordia-rhi/src/device.rs:89, crates/concordia-rhi/src/device.rs:139-140]
+  - Reordering or inserting StaticSampler variants without updating bindless.slang [src: crates/concordia-rhi/src/pipeline.rs:305-307]
+  - Making handles with from_raw outside backends and tests: they bypass the generation scheme [src: crates/concordia-rhi/src/handle.rs:13-16]
+  - Expecting submit_timed's callback after a failed submit: the default impl drops it [src: crates/concordia-rhi/src/device.rs:116]
+  - Setting RenderPassDesc.extent together with attachments, or leaving it unset on an attachment-less pass [src: crates/concordia-rhi/src/command.rs:398-407]
+  - Reusing a TimerScope id in one list, or nesting timers [src: crates/concordia-rhi/src/command.rs:476-487]
+  - Matching RhiError exhaustively from another crate (it is non_exhaustive) [src: crates/concordia-rhi/src/error.rs:5]
+
+---
+
+@error_map RhiError
+@purpose The single error type for every fallible RHI operation
+@entries
+  RhiError::NoDevice — no usable GPU, or the backend is unavailable on this platform (e.g. from a DeviceFactory) | fatal | returned | fall back to another backend or exit [src: crates/concordia-rhi/src/error.rs:7-12, crates/concordia-rhi/src/lib.rs:43-44]
+  RhiError::Invalid — a descriptor, argument or command list failed validation; `what` names the area ("command list", "texture desc", "buffer desc", "mesh pipeline", "texture copy", ...) | recoverable | returned, often via RhiError::invalid and map_err from String | fix the caller's input [src: crates/concordia-rhi/src/error.rs:13-20, crates/concordia-rhi/src/error.rs:52-57, crates/concordia-rhi/src/command.rs:349-358]
+  RhiError::StaleHandle — a handle names no live resource (destroyed, or the slot was reused) | recoverable | returned by backends | caller bug: a use-after-destroy [src: crates/concordia-rhi/src/error.rs:21-30, crates/concordia-rhi/src/slots.rs:37-42]
+  RhiError::PipelineCompile — shader or pipeline compilation failed; `log` has the compiler output | recoverable | returned | report the log, keep the previous pipeline [src: crates/concordia-rhi/src/error.rs:31-38]
+  RhiError::Unsupported — the device lacks a feature: mesh/object shaders, ray tracing, temporal scaler, 3D textures [src: crates/concordia-rhi/src/error.rs:39-41, crates/concordia-rhi/src/pipeline.rs:246-249, crates/concordia-rhi/src/device.rs:79, crates/concordia-rhi/src/device.rs:127-129, crates/concordia-rhi/src/check.rs:171-174] | recoverable | returned | take the fallback path
+  RhiError::OutOfMemory — the backend failed to allocate | recoverable | returned | free memory or lower quality [src: crates/concordia-rhi/src/error.rs:42-44]
+  RhiError::DeviceLost — the GPU was reset, removed or hit a fatal command error | fatal | returned | recreate the device [src: crates/concordia-rhi/src/error.rs:45-47]
+
+---
+
+@error_map Internal String errors
+@purpose Private validators return Err(String) that public callers wrap into RhiError::Invalid
+@entries
+  Structure.step / finish, Viewport.validate, mesh_task_groups, TemporalScale.validate — command-list rules | recoverable | map_err into RhiError::invalid("command list", ...) with label and index | returned from CommandList.validate [src: crates/concordia-rhi/src/command.rs:349-358]
+  pipeline_targets, stage_threads, outputs — mesh pipeline rules | recoverable | map_err into RhiError::invalid("mesh pipeline", ...) | returned from MeshPipelineDesc.validate [src: crates/concordia-rhi/src/pipeline.rs:217-228]
+  TextureDesc.check_dimension — dimension rules | recoverable | wrapped as Invalid "texture desc" | returned from TextureDesc.validate [src: crates/concordia-rhi/src/resource.rs:173-175]
+  region_in — copy region outside a mip | recoverable | map_err into Invalid "texture copy" | returned from texture_copy [src: crates/concordia-rhi/src/check.rs:115-116]
+
+---
+
+@error_map Parsing and lookup
+@purpose Non-RhiError failure signals
+@entries
+  UnknownBackend — Backend::from_str got a name other than "metal" or "vulkan" | recoverable | returned (FromStr::Err) | show the expected names [src: crates/concordia-rhi/src/caps.rs:35-47]
+  String (SampleCount TryFrom) — count not 1, 2, 4 or 8; also fails serde deserialization | recoverable | returned | reject the input [src: crates/concordia-rhi/src/caps.rs:52, crates/concordia-rhi/src/caps.rs:78-84]
+  None (SampleCount::new) — invalid count [src: crates/concordia-rhi/src/caps.rs:68-70] | recoverable | Option | caller decides
+  None (Slots.get / get_mut / remove) — stale, empty or out-of-range handle | recoverable | Option | backends turn it into RhiError::StaleHandle [src: crates/concordia-rhi/src/slots.rs:37-60]
+  Ok(None) (Device.acquire) — every swapchain image still in use | recoverable | returned | skip the frame [src: crates/concordia-rhi/src/device.rs:150-151]
+  Ok(false) (Device.wait_timeline) — timeout elapsed | recoverable | returned | retry or give up [src: crates/concordia-rhi/src/device.rs:100-106]
+  silent_drop (Device.submit_timed default) — on submit failure the GPU-time callback is never called | silent_drop | ? returns early | do not wait for the callback [src: crates/concordia-rhi/src/device.rs:116]
+
+---
+
+@lock Device_Send_Sync
+@kind Send + Sync trait bound
+@purpose Lets one device be shared across threads (Arc/Box<dyn Device>); every method takes &self, so implementors must do interior locking of their resource tables
+@protects Backend resource tables (Slots), queues and surfaces inside each implementation
+@acquired_by [Device.create_buffer, Device.submit, Device.destroy_buffer, Device.present]
+@ordering Implementation-defined; nothing in this crate fixes a lock order
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 37
+
+---
+
+@lock DeviceFactory_Arc
+@kind Arc<dyn Fn + Send + Sync>
+@purpose A shared factory that subsystems (renderer, path tracer, cloth) call to create their device on first use
+@protects Nothing mutable; the closure must be callable from any thread
+@acquired_by [DeviceFactory]
+@ordering None
+@source_file crates/concordia-rhi/src/lib.rs
+@source_line 43
+
+---
+
+@lock SurfaceTarget_Send
+@kind unsafe impl Send
+@purpose Lets a SurfaceTarget's raw native pointers move to the device's thread; not Sync
+@protects The CAMetalLayer / Display* / xcb_connection_t* / wl_display* / wl_surface* pointers
+@acquired_by [Device.create_surface]
+@ordering The pointers are dereferenced only by the device under its own lock while the caller keeps the objects alive [src: crates/concordia-rhi/src/surface.rs:36-38]
+@source_file crates/concordia-rhi/src/surface.rs
+@source_line 38
+
+---
+
+@lock Callback_Send
+@kind Box<dyn FnOnce + Send>
+@purpose PresentedCallback and GpuTimeCallback may run on a backend completion thread, once
+@protects Whatever state the closure captures
+@acquired_by [Device.present, Device.submit_timed]
+@ordering Called at most once, after the GPU work (or presentation) completes [src: crates/concordia-rhi/src/surface.rs:40-42, crates/concordia-rhi/src/surface.rs:56-57]
+@source_file crates/concordia-rhi/src/surface.rs
+@source_line 42

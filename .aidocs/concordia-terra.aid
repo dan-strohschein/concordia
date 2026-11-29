@@ -1,0 +1,4053 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-terra
+@lang rust
+@version 0.0.0
+@purpose Concordia ECS: archetype storage keyed by stable entity ids, typed and by-name queries, sequential schedules, a...
+@depends [concordia-core, concordia-reflect, concordia-reflect/wire, concordia-terra/query, concordia-terra/storage]
+@global_state
+  NEXT_WORLD: AtomicU64 — static
+@aid_version 0.2
+@code_version git:2c3fe4b5
+
+---
+
+@const DOMAIN
+@type bytes
+@value b"concordia-world-hash-v1"
+@source_file crates/concordia-terra/src/hash.rs
+@source_line 73
+
+---
+
+@const LOD
+@purpose Name of the built-in LOD system
+@type str
+@value "terra.lod"
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 18
+
+---
+
+@const LOD_LEVELS
+@purpose Number of simulation LOD levels (0 is full detail)
+@type usize
+@value 4
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 21
+
+---
+
+@const CHUNK
+@purpose Entities per parallel piece in `terra.lod` (fixed, never from the thread count)
+@type NonZeroUsize
+@value NonZeroUsize::new(1024).unwrap()
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 206
+
+---
+
+@const DEFAULT_PHASE
+@purpose The phase an exclusive system added with [`Schedule::add`] runs in
+@type Phase
+@value Phase::PostPhysics
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 223
+
+---
+
+@const OBSERVER_ROUNDS
+@purpose Most rounds of observers after one phase; later changes wait for the next phase's end
+@type usize
+@value 8
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 226
+
+---
+
+@const EPSILON
+@purpose Simulated time this close to zero counts as expired (sums of fixed steps aren't exact)
+@type f64
+@value 1e-9
+@source_file crates/concordia-terra/src/timer.rs
+@source_line 12
+
+---
+
+@const NEXT_WORLD
+@type AtomicU64
+@value AtomicU64::new(1)
+@source_file crates/concordia-terra/src/world.rs
+@source_line 18
+
+---
+
+@type Pending
+@kind newtype
+@purpose An entity a buffer will spawn; valid only within that buffer
+@fields
+  0: u32
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-terra/src/command.rs
+@source_line 12
+
+---
+
+@type Target
+@kind enum
+@purpose What a command acts on: a live entity, or one the same buffer spawns
+@variants
+  | Entity(EntityId) — An existing entity
+  | Pending(Pending) — A spawn recorded earlier in the same buffer
+@methods from
+@implements [Debug, Clone, Copy, PartialEq, Eq, From[EntityId], From[Pending]]
+@source_file crates/concordia-terra/src/command.rs
+@source_line 16
+
+---
+
+@fn Target.from
+@sig (id: EntityId) -> Target
+@sig (p: Pending) -> Target
+@trait_impl From[EntityId], From[Pending]
+@source_file crates/concordia-terra/src/command.rs
+@source_line 24
+
+---
+
+@type ApplyReport
+@kind struct
+@purpose What applying a buffer did
+@fields
+  spawned: [EntityId] — Ids given to the buffer's spawns, in spawn order
+  skipped: usize — Commands skipped because their target was gone
+@implements [Debug, Clone, Default, PartialEq, Eq]
+@source_file crates/concordia-terra/src/command.rs
+@source_line 37
+
+---
+
+@type Edit
+@kind alias
+@fields
+  (alias): dyn fn(World, EntityId) -> Result[None, EcsError] + Send
+@source_file crates/concordia-terra/src/command.rs
+@source_line 44
+
+---
+
+@type Op
+@kind enum
+@variants
+  | Spawn
+  | Despawn(Target)
+  | Edit(Target, Edit)
+@source_file crates/concordia-terra/src/command.rs
+@source_line 46
+
+---
+
+@type CommandBuffer
+@kind struct
+@purpose Recorded structural changes, applied in recording order
+@fields
+  ops: [Op]
+  spawns: u32
+@methods fmt, new, len, is_empty, spawn, insert, remove, insert_reflect, remove_named, signal_reflect, despawn, signal, append, apply, edit
+@implements [Default, Debug]
+@source_file crates/concordia-terra/src/command.rs
+@source_line 54
+
+---
+
+@fn CommandBuffer.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-terra/src/command.rs
+@source_line 60
+
+---
+
+@fn CommandBuffer.new
+@purpose An empty buffer
+@sig () -> CommandBuffer
+@source_file crates/concordia-terra/src/command.rs
+@source_line 70
+
+---
+
+@fn CommandBuffer.len
+@purpose Number of recorded commands
+@sig (self) -> usize
+@source_file crates/concordia-terra/src/command.rs
+@source_line 75
+
+---
+
+@fn CommandBuffer.is_empty
+@purpose True if nothing is recorded
+@sig (self) -> bool
+@source_file crates/concordia-terra/src/command.rs
+@source_line 80
+
+---
+
+@fn CommandBuffer.spawn
+@purpose Records a spawn; the entity gets its id when the buffer is applied
+@sig (mut self) -> Pending
+@source_file crates/concordia-terra/src/command.rs
+@source_line 85
+
+---
+
+@fn CommandBuffer.insert
+@purpose Records inserting (or replacing) a component
+@sig [T: Component](mut self, target: impl Into[Target], value: T) -> None
+@calls [CommandBuffer.edit]
+@source_file crates/concordia-terra/src/command.rs
+@source_line 92
+
+---
+
+@fn CommandBuffer.remove
+@purpose Records removing a component (nothing happens if the entity lacks it)
+@sig [T: Component](mut self, target: impl Into[Target]) -> None
+@calls [CommandBuffer.edit]
+@source_file crates/concordia-terra/src/command.rs
+@source_line 97
+
+---
+
+@fn CommandBuffer.insert_reflect
+@purpose Records inserting (or replacing) a reflected value of `component`'s type
+@sig (mut self, target: impl Into[Target], component: ReflectComponent, value: dyn DynReflect) -> None
+@calls [CommandBuffer.edit, ReflectComponent.insert]
+@source_file crates/concordia-terra/src/command.rs
+@source_line 102
+
+---
+
+@fn CommandBuffer.remove_named
+@purpose Records removing the component named `name` (nothing happens if the entity lacks it)
+@sig (mut self, target: impl Into[Target], name: str) -> None
+@calls [CommandBuffer.edit]
+@source_file crates/concordia-terra/src/command.rs
+@source_line 114
+
+---
+
+@fn CommandBuffer.signal_reflect
+@purpose Records raising a reflected signal value of `component`'s type
+@sig (mut self, target: impl Into[Target], component: ReflectComponent, signal: dyn DynReflect) -> None
+@calls [CommandBuffer.edit, ReflectComponent.signal]
+@source_file crates/concordia-terra/src/command.rs
+@source_line 121
+
+---
+
+@fn CommandBuffer.despawn
+@purpose Records a despawn
+@sig (mut self, target: impl Into[Target]) -> None
+@source_file crates/concordia-terra/src/command.rs
+@source_line 131
+
+---
+
+@fn CommandBuffer.signal
+@purpose Records raising signal `S` on an entity (delivered the tick after the buffer applies)
+@sig [S: Component](mut self, target: impl Into[Target], signal: S) -> None
+@calls [CommandBuffer.edit]
+@source_file crates/concordia-terra/src/command.rs
+@source_line 136
+
+---
+
+@fn CommandBuffer.append
+@purpose Appends `other`'s commands after this buffer's
+@sig (mut self, other: CommandBuffer) -> None
+@source_file crates/concordia-terra/src/command.rs
+@source_line 147
+
+---
+
+@fn CommandBuffer.apply
+@purpose Applies every command in order; spawns take ids from `ids`
+@sig (self, world: World, ids: impl IdSource) -> ApplyReport
+@calls [concordia-core.IdSource.next_id, World.spawn_with_id, resolve, World.despawn]
+@source_file crates/concordia-terra/src/command.rs
+@source_line 163
+
+---
+
+@fn CommandBuffer.edit
+@sig (mut self, target: impl Into[Target], f: fn(World, EntityId) -> Result[None, EcsError] + Send) -> None
+@source_file crates/concordia-terra/src/command.rs
+@source_line 187
+
+---
+
+@type TerraStats
+@kind struct
+@purpose Runtime counters for a play world (a resource; never hashed)
+@fields
+  skipped_commands: u64 — Commands skipped because their target was gone
+@implements [Debug, Clone, Default, PartialEq, Eq]
+@source_file crates/concordia-terra/src/command.rs
+@source_line 205
+
+---
+
+@type ComponentId
+@kind newtype
+@purpose Dense per-world component index
+@fields
+  0: usize
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-terra/src/component.rs
+@source_line 22
+
+---
+
+@type ComponentInfo
+@kind struct
+@fields
+  name: str
+  kind: StorageKind
+  new_column: NewColumn
+@implements [Clone]
+@source_file crates/concordia-terra/src/component.rs
+@source_line 25
+
+---
+
+@type NewColumn
+@kind enum
+@purpose How to make an empty column of a component
+@variants
+  | Typed(fn() -> dyn Column) — A Rust type's column
+  | Dynamic(TypeInfo) — A runtime-described type's column (its current version)
+@methods make
+@implements [Clone, Copy]
+@source_file crates/concordia-terra/src/component.rs
+@source_line 33
+
+---
+
+@fn NewColumn.make
+@sig (self) -> dyn Column
+@calls [concordia-terra/storage.DynColumn.new]
+@source_file crates/concordia-terra/src/component.rs
+@source_line 41
+
+---
+
+@type ComponentIndex
+@kind struct
+@purpose The component types a world has seen
+@fields
+  infos: [ComponentInfo]
+  by_type: dict[TypeId, ComponentId]
+  by_name: dict[str, ComponentId]
+@methods register, register_as, register_dynamic, dynamic_version, set_dynamic_version, id_of, by_name, info
+@implements [Clone, Default]
+@source_file crates/concordia-terra/src/component.rs
+@source_line 51
+
+---
+
+@fn ComponentIndex.register
+@purpose The id of `T`, assigning one on first use (zero-sized types become tags)
+@sig [T: Component](mut self) -> ComponentId ! EcsError
+@calls [ComponentIndex.register_as]
+@source_file crates/concordia-terra/src/component.rs
+@source_line 59
+
+---
+
+@fn ComponentIndex.register_as
+@purpose The id of `T`, stored as `kind` if it is new
+@sig [T: Component](mut self, kind: StorageKind) -> ComponentId ! EcsError
+@calls [concordia-reflect.Reflect.type_info, concordia-terra/storage.TypedColumn.default]
+@source_file crates/concordia-terra/src/component.rs
+@source_line 69
+
+---
+
+@fn ComponentIndex.register_dynamic
+@purpose The id of the runtime-described type `info`, assigning one on first use (types with no data become tags)
+@sig (mut self, info: TypeInfo) -> ComponentId ! EcsError
+@calls [concordia-reflect/wire.layout]
+@source_file crates/concordia-terra/src/component.rs
+@source_line 93
+
+---
+
+@fn ComponentIndex.dynamic_version
+@purpose The type version new columns of a runtime-described component use
+@sig (self, id: ComponentId) -> TypeInfo?
+@source_file crates/concordia-terra/src/component.rs
+@source_line 126
+
+---
+
+@fn ComponentIndex.set_dynamic_version
+@purpose Makes `info` the stored version of runtime-described component `id`
+@sig (mut self, id: ComponentId, info: TypeInfo) -> None
+@calls [ComponentIndex.dynamic_version]
+@source_file crates/concordia-terra/src/component.rs
+@source_line 134
+
+---
+
+@fn ComponentIndex.id_of
+@sig (self, type_id: TypeId) -> ComponentId?
+@source_file crates/concordia-terra/src/component.rs
+@source_line 139
+
+---
+
+@fn ComponentIndex.by_name
+@sig (self, name: str) -> ComponentId?
+@source_file crates/concordia-terra/src/component.rs
+@source_line 143
+
+---
+
+@fn ComponentIndex.info
+@sig (self, id: ComponentId) -> ComponentInfo
+@source_file crates/concordia-terra/src/component.rs
+@source_line 147
+
+---
+
+@type InsertDynFn
+@kind alias
+@fields
+  (alias): fn(World, EntityId, dyn DynReflect) -> Result[dyn DynReflect?, EcsError]
+@source_file crates/concordia-terra/src/component.rs
+@source_line 152
+
+---
+
+@type SignalDynFn
+@kind alias
+@fields
+  (alias): fn(World, EntityId, dyn DynReflect) -> Result[None, EcsError]
+@source_file crates/concordia-terra/src/component.rs
+@source_line 154
+
+---
+
+@type FromWireFn
+@kind alias
+@fields
+  (alias): fn(WireColumn, usize) -> Result[dyn DynReflect, WireError]
+@source_file crates/concordia-terra/src/component.rs
+@source_line 155
+
+---
+
+@type ReflectComponent
+@kind struct
+@purpose Registry type data that lets the API, commands, scenes and scripts use components by name
+@fields
+  insert: InsertDynFn
+  register_shared: fn(World) -> Result[None, EcsError]
+  signal: SignalDynFn
+  from_wire: FromWireFn
+@methods of, dynamic, from_wire, signal, register_shared, insert, fmt
+@implements [Clone, Copy, Debug]
+@source_file crates/concordia-terra/src/component.rs
+@source_line 159
+
+---
+
+@fn ReflectComponent.of
+@sig [T: Component]() -> ReflectComponent
+@calls [concordia-terra/storage.downcast, live, concordia-reflect.Reflect.type_info]
+@source_file crates/concordia-terra/src/component.rs
+@source_line 167
+
+---
+
+@fn ReflectComponent.dynamic
+@purpose Operations for runtime-described types (values are [`DynamicValue`]s)
+@sig () -> ReflectComponent
+@calls [concordia-terra/storage.downcast_dynamic, live]
+@source_file crates/concordia-terra/src/component.rs
+@source_line 196
+
+---
+
+@fn ReflectComponent.from_wire
+@purpose Decodes row `row` of `column` as a value of this component's type (a `DynamicValue` for script types)
+@sig (self, column: WireColumn, row: usize) -> dyn DynReflect ! WireError
+@source_file crates/concordia-terra/src/component.rs
+@source_line 223
+
+---
+
+@fn ReflectComponent.signal
+@purpose Raises `value` (a value of this component's type) as a signal on `entity`
+@sig (self, world: World, entity: EntityId, value: dyn DynReflect) -> None ! EcsError
+@source_file crates/concordia-terra/src/component.rs
+@source_line 232
+
+---
+
+@fn ReflectComponent.register_shared
+@purpose Stores the component as shared in `world`, if the world hasn't used it yet (see [`World::register_shared`])
+@sig (self, world: World) -> None ! EcsError
+@source_file crates/concordia-terra/src/component.rs
+@source_line 243
+
+---
+
+@fn ReflectComponent.insert
+@purpose Inserts (or replaces) `value` on `entity`, returning the previous value
+@sig (self, world: World, entity: EntityId, value: dyn DynReflect) -> dyn DynReflect? ! EcsError
+@source_file crates/concordia-terra/src/component.rs
+@source_line 248
+
+---
+
+@fn ReflectComponent.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-terra/src/component.rs
+@source_line 259
+
+---
+
+@type JsonComponent
+@kind struct
+@purpose One component's JSON codec, copied out of the registry so play systems can write components by name without it...
+@fields
+  builder: JsonBuilder
+  reflect: ReflectComponent
+@methods of, name, set
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-terra/src/dynamic.rs
+@source_line 126
+
+---
+
+@fn JsonComponent.of
+@purpose The codec of the component named `name`
+@sig (registry: TypeRegistry, name: str) -> JsonComponent ! EcsError
+@calls [component_registration, concordia-reflect.TypeRegistration.json_builder, reflect_component]
+@source_file crates/concordia-terra/src/dynamic.rs
+@source_line 133
+
+---
+
+@fn JsonComponent.name
+@purpose The component's stable name
+@sig (self) -> str
+@calls [concordia-reflect.JsonBuilder.info]
+@source_file crates/concordia-terra/src/dynamic.rs
+@source_line 142
+
+---
+
+@fn JsonComponent.set
+@purpose Validates `json` and inserts it on `id`; returns the previous value
+@sig (self, world: World, id: EntityId, json: Value) -> dyn DynReflect? ! EcsError
+@calls [concordia-reflect.JsonBuilder.from_json, World.insert_reflected]
+@source_file crates/concordia-terra/src/dynamic.rs
+@source_line 147
+
+---
+
+@type DynamicQuery
+@kind struct
+@purpose A query by component names; returns matching entity ids sorted ascending
+@fields
+  with: [str] — Components every match must have
+  without: [str] — Components no match may have
+@methods run
+@implements [Debug, Clone, Default, PartialEq, Eq]
+@source_file crates/concordia-terra/src/dynamic.rs
+@source_line 168
+
+---
+
+@fn DynamicQuery.run
+@purpose Runs the query; every name must be a registered component
+@sig (self, world: World, registry: TypeRegistry) -> [EntityId] ! EcsError
+@calls [component_registration, ComponentIndex.by_name, concordia-terra/storage.Archetype.has]
+@source_file crates/concordia-terra/src/dynamic.rs
+@source_line 177
+
+---
+
+@type Entity
+@kind struct
+@purpose Fast internal handle; stale handles are detected by generation
+@fields
+  index: u32
+  generation: NonZeroU32
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash]
+@source_file crates/concordia-terra/src/entity.rs
+@source_line 12
+
+---
+
+@type Location
+@kind struct
+@purpose Where an entity's components live
+@fields
+  archetype: usize
+  row: usize
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-terra/src/entity.rs
+@source_line 19
+
+---
+
+@type Slot
+@kind struct
+@fields
+  generation: NonZeroU32
+  id: EntityId?
+  location: Location
+  changed: u64 — The world's change tick when this entity last changed
+@implements [Clone]
+@source_file crates/concordia-terra/src/entity.rs
+@source_line 25
+
+---
+
+@type EntityTable
+@kind struct
+@purpose Slots plus the id → handle map (sorted, so iteration is deterministic)
+@fields
+  slots: [Slot]
+  free: [u32]
+  ids: dict[EntityId, Entity]
+@methods len, contains, handle, ids, id_of, location, touch, changed_since, set_location, alloc, push_slot, free
+@implements [Clone, Default]
+@source_file crates/concordia-terra/src/entity.rs
+@source_line 35
+
+---
+
+@fn EntityTable.len
+@sig (self) -> usize
+@source_file crates/concordia-terra/src/entity.rs
+@source_line 42
+
+---
+
+@fn EntityTable.contains
+@sig (self, id: EntityId) -> bool
+@source_file crates/concordia-terra/src/entity.rs
+@source_line 46
+
+---
+
+@fn EntityTable.handle
+@sig (self, id: EntityId) -> Entity?
+@source_file crates/concordia-terra/src/entity.rs
+@source_line 50
+
+---
+
+@fn EntityTable.ids
+@sig (self) -> impl Iterator[Item=EntityId]
+@source_file crates/concordia-terra/src/entity.rs
+@source_line 54
+
+---
+
+@fn EntityTable.id_of
+@sig (self, entity: Entity) -> EntityId?
+@source_file crates/concordia-terra/src/entity.rs
+@source_line 58
+
+---
+
+@fn EntityTable.location
+@sig (self, id: EntityId) -> Location ! EcsError
+@source_file crates/concordia-terra/src/entity.rs
+@source_line 65
+
+---
+
+@fn EntityTable.touch
+@purpose Records that `id` changed at `tick`
+@sig (mut self, id: EntityId, tick: u64) -> None
+@source_file crates/concordia-terra/src/entity.rs
+@source_line 71
+
+---
+
+@fn EntityTable.changed_since
+@purpose Entities changed after `tick`, in id order; `bulk` gives an archetype's bulk-write tick
+@sig (self, tick: u64, bulk: fn(usize) -> u64) -> [EntityId]
+@source_file crates/concordia-terra/src/entity.rs
+@source_line 81
+
+---
+
+@fn EntityTable.set_location
+@sig (mut self, id: EntityId, location: Location) -> None
+@source_file crates/concordia-terra/src/entity.rs
+@source_line 92
+
+---
+
+@fn EntityTable.alloc
+@sig (mut self, id: EntityId, location: Location) -> Entity ! EcsError
+@calls [EntityTable.contains, EntityTable.push_slot]
+@source_file crates/concordia-terra/src/entity.rs
+@source_line 98
+
+---
+
+@fn EntityTable.push_slot
+@sig (mut self, id: EntityId, location: Location) -> Entity ! EcsError
+@source_file crates/concordia-terra/src/entity.rs
+@source_line 117
+
+---
+
+@fn EntityTable.free
+@purpose Frees `id`'s slot; a slot whose generation would overflow is retired
+@sig (mut self, id: EntityId) -> None
+@source_file crates/concordia-terra/src/entity.rs
+@source_line 130
+
+---
+
+@type EcsError
+@kind enum
+@purpose A world operation failed
+@variants
+  | DuplicateId(EntityId) — An entity with this id already exists
+  | NoSuchEntity(EntityId) — No entity has this id
+  | ComponentNotRegistered(name: str) — The name is not in the type registry
+  | NotAComponent(name: str) — The type is registered but not as a component
+  | ComponentMissing(entity: EntityId, component: str) — The entity lacks the component
+  | NameCollision(name: str) — Two different Rust types share a component name
+  | TypeMismatch(expected: str, found: str) — A dynamic value had a different type than expected
+  | TooManyEntities — The entity table is full (2^32 slots)
+  | InvalidValue(what: str, expected: str, value: str) — A value is out of range
+  | Reflect(ReflectError) — A value could not be built, serialized or hashed
+  | Id(IdError) — An id source failed
+  | Dynamic(component: str, message: str) — A runtime-described (script) type cannot be stored as asked
+  | StorageKindInUse(component: str) — A storage kind was chosen for a type the world already stores another way
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-terra/src/error.rs
+@source_line 8
+
+---
+
+@type QueryError
+@kind enum
+@purpose A query's access pattern is invalid
+@variants
+  | BatchMismatch(component: str, message: str) — A wire batch does not match the view (row count, unknown entity, wrong type)
+  | Wire(component: str, message: str) — A wire column could not be decoded
+  | Conflict(component: str) — A component appears more than once in the query
+  | Undeclared(component: str) — A processor's query uses a component it did not declare
+  | ReadOnly(component: str) — A processor's query writes a component it declared read-only
+  | SharedReadOnly(component: str) — A query writes a shared component (one value per archetype)
+  | MissingResource(resource: str) — A declared resource is not in the world
+  | CommandsInPresentation(processor: str) — A presentation processor asked for a command buffer
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-terra/src/error.rs
+@source_line 90
+
+---
+
+@type ScheduleError
+@kind enum
+@purpose A schedule that cannot run (found when a [`crate::SimLoop`] is built)
+@variants
+  | Cycle(processors: [str]) — Order constraints form a cycle
+  | UnknownProcessor(processor: str, target: str) — A before/after constraint names no processor of the same phase
+  | DuplicateName(name: str) — Two processors share a name
+  | PresentationWritesSimulation(processor: str, component: str) — A presentation processor writes simulation state
+  | SimulationReadsPresentation(processor: str, component: str) — A simulation processor reads or writes presentation-only state
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-terra/src/error.rs
+@source_line 155
+
+---
+
+@type WorldHash
+@kind newtype
+@purpose BLAKE3 digest of a world's state
+@fields
+  0: [u8; 32]
+@methods fmt, from_str, serialize, deserialize
+@implements [Clone, Copy, PartialEq, Eq, Hash, Display, Debug, FromStr, Serialize, Deserialize]
+@source_file crates/concordia-terra/src/hash.rs
+@source_line 15
+
+---
+
+@fn WorldHash.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug, Display
+@source_file crates/concordia-terra/src/hash.rs
+@source_line 18
+
+---
+
+@fn WorldHash.from_str
+@sig (s: str) -> WorldHash ! ParseHashError
+@trait_impl FromStr
+@source_file crates/concordia-terra/src/hash.rs
+@source_line 37
+
+---
+
+@fn WorldHash.serialize
+@sig [S: Serializer](self, s: S) -> Ok ! S.Error
+@trait_impl Serialize
+@source_file crates/concordia-terra/src/hash.rs
+@source_line 51
+
+---
+
+@fn WorldHash.deserialize
+@sig [D: Deserializer](d: D) -> WorldHash ! D.Error
+@trait_impl Deserialize
+@source_file crates/concordia-terra/src/hash.rs
+@source_line 57
+
+---
+
+@type ParseHashError
+@kind newtype
+@purpose A hash string was not 64 hex digits
+@fields
+  0: str
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-terra/src/hash.rs
+@source_line 32
+
+---
+
+@type StateDigest
+@kind struct
+@purpose A world hash plus one hash per part: each hashed component by name, and `@entities`, `@clock`, `@rng` and...
+@fields
+  world: WorldHash — The world hash ([`World::state_hash`])
+  parts: dict[str, WorldHash] — Hashes by part name
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-terra/src/hash.rs
+@source_line 66
+
+---
+
+@type Parts
+@kind newtype
+@purpose Per-part hashers, filled alongside the world hash
+@fields
+  0: dict[str, Hasher]
+@methods part, finish
+@implements [Default]
+@source_file crates/concordia-terra/src/hash.rs
+@source_line 77
+
+---
+
+@fn Parts.part
+@sig (mut self, name: str) -> Hasher
+@source_file crates/concordia-terra/src/hash.rs
+@source_line 80
+
+---
+
+@fn Parts.finish
+@sig (self) -> dict[str, WorldHash]
+@source_file crates/concordia-terra/src/hash.rs
+@source_line 90
+
+---
+
+@type LodViewer
+@kind struct
+@purpose Marks an entity that simulation LOD is measured from (the player, a scene's camera rig)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 26
+
+---
+
+@type LodProfile
+@kind struct
+@purpose Where simulation LOD levels start and how often each level ticks; shared per archetype
+@fields
+  distances: [f32; 3] — Meters from the nearest viewer where levels 1, 2 and 3 start (ascending)
+  rates: [u32; 3] — Ticks between updates at levels 1, 2 and 3 (level 0 updates every tick)
+  hysteresis: f32 — Meters an entity must come back inside a boundary before it regains detail
+@methods default, new, validate, rate, level
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 32
+
+---
+
+@fn LodProfile.default
+@sig () -> LodProfile
+@trait_impl Default
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 42
+
+---
+
+@fn LodProfile.new
+@purpose A checked profile
+@sig (distances: [f32; 3], rates: [u32; 3], hysteresis: f32) -> LodProfile ! EcsError
+@calls [LodProfile.validate]
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 53
+
+---
+
+@fn LodProfile.validate
+@purpose Checks distances (finite, positive, ascending), rates (at least 1, ascending) and hysteresis (finite, at least 0)
+@sig (self) -> None ! EcsError
+@calls [invalid]
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 65
+
+---
+
+@fn LodProfile.rate
+@purpose Ticks between updates at `level` (1 for level 0)
+@sig (self, level: u8) -> u32
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 94
+
+---
+
+@fn LodProfile.level
+@purpose The level for squared distance `dist_sq` from the nearest viewer, coming from `current`: detail is lost at a...
+@sig (self, current: u8, dist_sq: f32) -> u8
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 103
+
+---
+
+@type SimLod
+@kind struct
+@purpose An entity's simulation LOD this tick (hashed; written only by `terra.lod`).
+@fields
+  level: u8 — 0 (full detail) to 3
+  due: bool — LOD-aware processors visit it this tick
+  elapsed: f64 — Scaled seconds this tick's update covers (0 when not due)
+  last_time: f64 — Scaled time its simulation has reached
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 124
+
+---
+
+@type Due
+@kind struct
+@purpose What a LOD-aware query hands each entity it visits
+@fields
+  dt: f32 — Scaled seconds since the entity last ticked (the tick's `dt` at level 0)
+  dt_exact: f64 — The same, at full precision
+  level: u8 — Its level
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 137
+
+---
+
+@type LodPosition
+@kind alias
+@purpose An entity's world position for LOD (`None` if it has none)
+@fields
+  (alias): fn(World, EntityId) -> [f32; 3]?
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 168
+
+---
+
+@type LodSystem
+@kind struct
+@fields
+  position: LodPosition
+@methods name, run
+@implements [System]
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 175
+
+---
+
+@fn LodSystem.name
+@sig (self) -> str
+@trait_impl System
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 180
+
+---
+
+@fn LodSystem.run
+@sig (mut self, world: World, ctx: SystemCtx) -> None
+@calls [World.resource, viewer_positions, sync_sim_lods, profiled, concordia-core.JobSystem.par_chunks_mut, Step.next, write_sim_lods]
+@trait_impl System
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 184
+
+---
+
+@type Step
+@kind struct
+@purpose One tick's inputs to the level and due rules
+@fields
+  tick: u64
+  end: f64
+  viewers: [[f32; 3]]
+  position: LodPosition
+@methods next, level
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 280
+
+---
+
+@fn Step.next
+@purpose An entity's `SimLod` for this tick
+@sig (self, world: World, id: EntityId, profile: LodProfile, lod: SimLod) -> SimLod
+@calls [Step.level, is_due, lod_phase, LodProfile.rate]
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 289
+
+---
+
+@fn Step.level
+@purpose Level 0 without viewers, a position or a valid profile
+@sig (self, world: World, id: EntityId, profile: LodProfile, current: u8) -> u8
+@calls [LodProfile.validate, LodProfile.level]
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 311
+
+---
+
+@type LodStats
+@kind struct
+@purpose Counts for `terra.stats`: viewers, entities per level, and entities due this tick
+@fields
+  viewers: u64 — Entities with `LodViewer`
+  levels: [u64; LOD_LEVELS] — Entities with a `SimLod`, per level
+  due: u64 — Of those, due this tick
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default]
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 332
+
+---
+
+@type Staged
+@kind struct
+@purpose One type's converted values, ready to commit
+@fields
+  to: TypeInfo
+  component: ComponentId?
+  columns: [(usize, usize, [DynamicValue])]
+  shared: [DynamicValue]?
+  signals: ConvertedSignals
+@methods count
+@source_file crates/concordia-terra/src/migrate.rs
+@source_line 14
+
+---
+
+@fn Staged.count
+@sig (self) -> usize
+@source_file crates/concordia-terra/src/migrate.rs
+@source_line 23
+
+---
+
+@type NamedQuery
+@kind struct
+@purpose Which entities a batch covers and which components it carries
+@fields
+  fetch: [str] — Components to encode (every match has all of them)
+  with: [str] — Extra components every match must have (not encoded)
+  without: [str] — Components no match may have
+@methods fetch, with, without
+@implements [Debug, Clone, Default, PartialEq, Eq]
+@source_file crates/concordia-terra/src/named.rs
+@source_line 15
+
+---
+
+@fn NamedQuery.fetch
+@purpose A query fetching `names`
+@sig (names: impl IntoIterator[Item=str]) -> NamedQuery
+@source_file crates/concordia-terra/src/named.rs
+@source_line 26
+
+---
+
+@fn NamedQuery.with
+@purpose Also requires `names`
+@sig (self, names: impl IntoIterator[Item=str]) -> NamedQuery
+@source_file crates/concordia-terra/src/named.rs
+@source_line 35
+
+---
+
+@fn NamedQuery.without
+@purpose Excludes entities with any of `names`
+@sig (self, names: impl IntoIterator[Item=str]) -> NamedQuery
+@source_file crates/concordia-terra/src/named.rs
+@source_line 42
+
+---
+
+@type Batch
+@kind struct
+@purpose Matching entities and their components as wire columns, row `i` belonging to `ids[i]`
+@fields
+  ids: [EntityId] — Matching entities, in iteration order
+  columns: [WireColumn] — One column per fetched component, in fetch order
+@methods column
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-terra/src/named.rs
+@source_line 50
+
+---
+
+@fn Batch.column
+@purpose The column of component `name`
+@sig (self, name: str) -> WireColumn?
+@calls [concordia-reflect/wire.WireColumn.info]
+@source_file crates/concordia-terra/src/named.rs
+@source_line 59
+
+---
+
+@type Observe
+@kind enum
+@purpose Which change an observer reacts to
+@variants
+  | Add — The entity gained the component
+  | Remove — The entity lost it (removed or despawned)
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-terra/src/observer.rs
+@source_line 13
+
+---
+
+@type StructuralLog
+@kind struct
+@purpose Adds and removals of observed component types, in the order they happened
+@fields
+  observed: [str]
+  events: [(str, EntityId, bool)]
+@methods observe, record, is_idle, take_net
+@implements [Clone, Default]
+@source_file crates/concordia-terra/src/observer.rs
+@source_line 30
+
+---
+
+@fn StructuralLog.observe
+@purpose Starts logging changes of `types` (only these cost anything)
+@sig (mut self, types: impl IntoIterator[Item=str]) -> None
+@source_file crates/concordia-terra/src/observer.rs
+@source_line 37
+
+---
+
+@fn StructuralLog.record
+@purpose Records that `entity` gained (`added`) or lost component `name`, if it is observed
+@sig (mut self, name: str, entity: EntityId, added: bool) -> None
+@source_file crates/concordia-terra/src/observer.rs
+@source_line 46
+
+---
+
+@fn StructuralLog.is_idle
+@purpose True if nothing is observed, so callers can skip work
+@sig (self) -> bool
+@source_file crates/concordia-terra/src/observer.rs
+@source_line 53
+
+---
+
+@fn StructuralLog.take_net
+@purpose Takes the log as net changes: per (type, change), the entities in id order
+@sig (mut self) -> dict[(TypeKey, bool), [EntityId]]
+@source_file crates/concordia-terra/src/observer.rs
+@source_line 59
+
+---
+
+@type TypeKey
+@kind newtype
+@purpose A component's stable name as a map key (the order never reaches results: entities are per type)
+@fields
+  0: str
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord]
+@source_file crates/concordia-terra/src/observer.rs
+@source_line 81
+
+---
+
+@type Phase
+@kind enum
+@purpose Processing phases, in run order each tick
+@variants
+  | PrePhysics — Input, intent and anything physics should see this tick
+  | Physics — The physics step
+  | PostPhysics — Gameplay reacting to physics: most game logic
+  | FrameEnd — End-of-tick bookkeeping (cleanup, late writes)
+  | Presentation — Presentation-only state (representation, audio cues); never changes the world hash
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 16
+
+---
+
+@type Key
+@kind struct
+@purpose One declared component (identified by its stable name) or resource (by its type)
+@fields
+  type_id: TypeId
+  name: str
+@methods of, named, resource
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 42
+
+---
+
+@fn Key.of
+@sig [T: Component]() -> Key
+@calls [concordia-reflect.Reflect.type_info]
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 51
+
+---
+
+@fn Key.named
+@sig (name: str) -> Key
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 58
+
+---
+
+@fn Key.resource
+@sig [R: Resource]() -> Key
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 65
+
+---
+
+@type Named
+@kind struct
+@purpose The `type_id` of a component declared by name (only its name identifies it)
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 48
+
+---
+
+@type Access
+@kind struct
+@purpose What a processor touches
+@fields
+  reads: [Key]
+  writes: [Key]
+  presentation: [Key] — Presentation-only components it writes (never hashed)
+  resource_reads: [Key]
+  resource_writes: [Key]
+  receives: [Key] — Signal types it receives (delivered read-only, so they never conflict)
+  lod: bool — LOD-aware: its queries visit only entities due this tick (2.4b.1, ADR-0076)
+@methods written, touched, writes, touches, receives, resources, touches_resource, conflicts
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 75
+
+---
+
+@fn Access.written
+@purpose Every component it may write
+@sig (self) -> impl Iterator[Item=Key]
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 90
+
+---
+
+@fn Access.touched
+@purpose Every component it touches
+@sig (self) -> impl Iterator[Item=Key]
+@calls [Access.written]
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 95
+
+---
+
+@fn Access.writes
+@sig (self, name: str) -> bool
+@calls [Access.written]
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 99
+
+---
+
+@fn Access.touches
+@sig (self, name: str) -> bool
+@calls [Access.touched]
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 103
+
+---
+
+@fn Access.receives
+@sig (self, name: str) -> bool
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 107
+
+---
+
+@fn Access.resources
+@purpose Every resource it touches, with whether it writes it
+@sig (self) -> impl Iterator[Item=(Key, bool)]
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 112
+
+---
+
+@fn Access.touches_resource
+@sig (self, t: TypeId) -> bool
+@calls [Access.resources]
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 117
+
+---
+
+@fn Access.conflicts
+@purpose True if running both at once could race: one writes what the other touches
+@sig (self, other: Access) -> bool
+@calls [Access.written, Access.touches, Access.touches_resource]
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 122
+
+---
+
+@type ProcessorDecl
+@kind struct
+@purpose A processor's name, phase, access and order constraints; built by [`processor`]
+@fields
+  name: str
+  phase: Phase
+  access: Access
+  after: [str]
+  before: [str]
+  trigger: (Key, Observe)? — For an observer: the component and change it reacts to
+@methods reads, reads_named, writes_named, receives_named, writes, writes_presentation, receives, reads_resource, writes_resource, lod, is_lod, after, before, name, phase, is_observer, run
+@implements [Debug, Clone]
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 138
+
+---
+
+@fn ProcessorDecl.reads
+@purpose Declares a component read
+@sig [T: Component](self) -> ProcessorDecl
+@calls [Key.of]
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 163
+
+---
+
+@fn ProcessorDecl.reads_named
+@purpose Declares a component read by stable name (any storage kind, static or dynamic)
+@sig (self, name: str) -> ProcessorDecl
+@calls [Key.named]
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 170
+
+---
+
+@fn ProcessorDecl.writes_named
+@purpose Declares a component write by stable name
+@sig (self, name: str) -> ProcessorDecl
+@calls [Key.named]
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 177
+
+---
+
+@fn ProcessorDecl.receives_named
+@purpose Declares receiving the signal type named `name`
+@sig (self, name: str) -> ProcessorDecl
+@calls [Key.named]
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 184
+
+---
+
+@fn ProcessorDecl.writes
+@purpose Declares a component write
+@sig [T: Component](self) -> ProcessorDecl
+@calls [Key.of]
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 191
+
+---
+
+@fn ProcessorDecl.writes_presentation
+@purpose Declares a write of a presentation-only component (excluded from the world hash)
+@sig [T: Component](self) -> ProcessorDecl
+@calls [Key.of]
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 198
+
+---
+
+@fn ProcessorDecl.receives
+@purpose Declares receiving signal `S` (read with [`View::signals`])
+@sig [S: Component](self) -> ProcessorDecl
+@calls [Key.of]
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 205
+
+---
+
+@fn ProcessorDecl.reads_resource
+@purpose Declares reading resource `R`
+@sig [R: Resource](self) -> ProcessorDecl
+@calls [Key.resource]
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 212
+
+---
+
+@fn ProcessorDecl.writes_resource
+@purpose Declares writing resource `R`
+@sig [R: Resource](self) -> ProcessorDecl
+@calls [Key.resource]
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 219
+
+---
+
+@fn ProcessorDecl.lod
+@purpose Makes it LOD-aware: its queries visit only entities due this tick, and the `*_due` variants hand each its elapsed...
+@sig (self) -> ProcessorDecl
+@calls [Key.of]
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 227
+
+---
+
+@fn ProcessorDecl.is_lod
+@purpose True if LOD-aware
+@sig (self) -> bool
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 236
+
+---
+
+@fn ProcessorDecl.after
+@purpose Runs after the processor or system `name` (same phase)
+@sig (self, name: str) -> ProcessorDecl
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 242
+
+---
+
+@fn ProcessorDecl.before
+@purpose Runs before the processor or system `name` (same phase)
+@sig (self, name: str) -> ProcessorDecl
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 249
+
+---
+
+@fn ProcessorDecl.name
+@purpose The name
+@sig (self) -> str
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 255
+
+---
+
+@fn ProcessorDecl.phase
+@purpose The phase
+@sig (self) -> Phase
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 260
+
+---
+
+@fn ProcessorDecl.is_observer
+@purpose True for an observer (it runs on changes, not in the phase's waves)
+@sig (self) -> bool
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 265
+
+---
+
+@fn ProcessorDecl.run
+@purpose Finishes the processor with its body
+@sig [F: fn(View, SystemCtx) -> None + Send](self, f: F) -> FnProcessor[F]
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 270
+
+---
+
+@type FnProcessor
+@kind struct
+@purpose A processor made from a closure; see [`ProcessorDecl::run`]
+@generic_params F
+@fields
+  decl: ProcessorDecl
+  f: F
+@methods decl, run
+@implements [Processor]
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 287
+
+---
+
+@fn FnProcessor.decl
+@sig (self) -> ProcessorDecl
+@trait_impl Processor
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 296
+
+---
+
+@fn FnProcessor.run
+@sig (mut self, view: View, ctx: SystemCtx) -> None
+@trait_impl Processor
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 300
+
+---
+
+@type Resources
+@kind newtype
+@purpose Resources keyed by type
+@fields
+  0: dict[TypeId, dyn Resource]
+@methods clone, insert, get, get_mut, take, put, remove
+@implements [Default, Clone]
+@source_file crates/concordia-terra/src/resource.rs
+@source_line 35
+
+---
+
+@fn Resources.clone
+@sig (self) -> Resources
+@calls [Resource.clone_resource]
+@trait_impl Clone
+@source_file crates/concordia-terra/src/resource.rs
+@source_line 38
+
+---
+
+@fn Resources.insert
+@sig [R: Resource + Clone](mut self, value: R) -> R?
+@source_file crates/concordia-terra/src/resource.rs
+@source_line 50
+
+---
+
+@fn Resources.get
+@sig [R: Resource](self) -> R?
+@calls [Resource.as_any]
+@source_file crates/concordia-terra/src/resource.rs
+@source_line 55
+
+---
+
+@fn Resources.get_mut
+@sig [R: Resource](mut self) -> R?
+@calls [Resource.as_any_mut]
+@source_file crates/concordia-terra/src/resource.rs
+@source_line 61
+
+---
+
+@fn Resources.take
+@purpose Takes the boxed resource of type `t` out (to lend it to processors)
+@sig (mut self, t: TypeId) -> dyn Resource?
+@source_file crates/concordia-terra/src/resource.rs
+@source_line 68
+
+---
+
+@fn Resources.put
+@purpose Puts a resource taken with [`Resources::take`] back
+@sig (mut self, t: TypeId, value: dyn Resource) -> None
+@source_file crates/concordia-terra/src/resource.rs
+@source_line 73
+
+---
+
+@fn Resources.remove
+@sig [R: Resource](mut self) -> R?
+@calls [Resource.into_any]
+@source_file crates/concordia-terra/src/resource.rs
+@source_line 77
+
+---
+
+@type SystemCtx
+@kind struct
+@purpose Context passed to every system and processor run
+@fields
+  jobs: JobSystem — The engine's job system, for parallel queries
+  tick: Tick — The tick being simulated
+  dt: f32 — This tick's simulated seconds: the fixed step times the time scale
+  dt_exact: f64 — The same, at full precision (for timers and clocks)
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 28
+
+---
+
+@type FnSystem
+@kind struct
+@purpose A system made from a closure; see [`system`]
+@generic_params F
+@fields
+  name: str
+  f: F
+  after: [str]
+  before: [str]
+@methods after_if_present, before_if_present, name, run, order_if_present
+@implements [System]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 53
+
+---
+
+@fn FnSystem.after_if_present
+@purpose Runs after `name` (same phase) when it is scheduled
+@sig (self, name: str) -> FnSystem
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 62
+
+---
+
+@fn FnSystem.before_if_present
+@purpose Runs before `name` (same phase) when it is scheduled
+@sig (self, name: str) -> FnSystem
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 68
+
+---
+
+@fn FnSystem.name
+@sig (self) -> str
+@trait_impl System
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 91
+
+---
+
+@fn FnSystem.run
+@sig (mut self, world: World, ctx: SystemCtx) -> None
+@trait_impl System
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 95
+
+---
+
+@fn FnSystem.order_if_present
+@sig (self) -> ([str], [str])
+@trait_impl System
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 99
+
+---
+
+@type FnTickEnd
+@kind struct
+@purpose An end-of-tick hook made from a closure; see [`tick_end`]
+@generic_params F
+@fields
+  name: str
+  f: F
+@methods name, run
+@implements [TickEnd]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 113
+
+---
+
+@fn FnTickEnd.name
+@sig (self) -> str
+@trait_impl TickEnd
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 133
+
+---
+
+@fn FnTickEnd.run
+@sig (mut self, world: World) -> None
+@trait_impl TickEnd
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 137
+
+---
+
+@type Node
+@kind enum
+@purpose A scheduled unit: an exclusive system or a processor
+@variants
+  | System(phase: Phase, system: dyn System)
+  | Processor(dyn Processor)
+@methods name, phase, access, conflicts, is_observer, order
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 143
+
+---
+
+@fn Node.name
+@sig (self) -> str
+@calls [System.name, Processor.decl, ProcessorDecl.name]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 152
+
+---
+
+@fn Node.phase
+@sig (self) -> Phase
+@calls [Processor.decl, ProcessorDecl.phase]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 159
+
+---
+
+@fn Node.access
+@purpose `None` for an exclusive system (it conflicts with everything)
+@sig (self) -> Access?
+@calls [Processor.decl]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 167
+
+---
+
+@fn Node.conflicts
+@sig (self, other: Node) -> bool
+@calls [Node.access, Access.conflicts]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 174
+
+---
+
+@fn Node.is_observer
+@sig (self) -> bool
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 181
+
+---
+
+@fn Node.order
+@purpose (`after`, `before`) constraints, and whether their targets must be scheduled
+@sig (self) -> ([str], [str], bool)
+@calls [System.order_if_present, Processor.decl]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 186
+
+---
+
+@type PhasePlan
+@kind struct
+@purpose One phase, planned: its waves, and its plan order (the order its command buffers apply in)
+@fields
+  phase: Phase
+  waves: [[usize]]
+  order: [usize]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 198
+
+---
+
+@type Plan
+@kind struct
+@purpose A checked schedule
+@fields
+  phases: [PhasePlan]
+  observers: [usize] — Observers, in registration order
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 205
+
+---
+
+@type Observer
+@kind alias
+@purpose Called with a label and the world after each wave and phase flush of an observed tick
+@fields
+  (alias): dyn fn(str, World) -> None
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 212
+
+---
+
+@type Schedule
+@kind struct
+@purpose Processors and exclusive systems, by phase
+@fields
+  nodes: [Node]
+  plan: Plan?
+  tick_ends: [dyn TickEnd]
+@methods new, add, add_in, add_processor, append, add_tick_end, tick_end_names, run_tick_end, names, waves, observers, plan, run, run_observed, run_inner, check_names, check_presentation, order_waves, constraint_edges, constrained_order, run_wave, run_observers
+@implements [Default]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 216
+
+---
+
+@fn Schedule.new
+@purpose An empty schedule
+@sig () -> Schedule
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 230
+
+---
+
+@fn Schedule.add
+@purpose Appends an exclusive system in the `PostPhysics` phase
+@sig (mut self, system: impl System) -> Schedule
+@calls [Schedule.add_in]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 235
+
+---
+
+@fn Schedule.add_in
+@purpose Appends an exclusive system (it sees the whole world and runs alone) in `phase`
+@sig (mut self, phase: Phase, system: impl System) -> Schedule
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 240
+
+---
+
+@fn Schedule.add_processor
+@purpose Appends a processor (or an observer)
+@sig (mut self, processor: impl Processor) -> Schedule
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 250
+
+---
+
+@fn Schedule.append
+@purpose Appends everything in `other`, keeping its order
+@sig (mut self, other: Schedule) -> Schedule
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 257
+
+---
+
+@fn Schedule.add_tick_end
+@purpose Appends an end-of-tick hook (it runs after every tick, in registration order)
+@sig (mut self, hook: impl TickEnd) -> Schedule
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 265
+
+---
+
+@fn Schedule.tick_end_names
+@purpose End-of-tick hook names in registration order
+@sig (self) -> [str]
+@calls [TickEnd.name]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 271
+
+---
+
+@fn Schedule.run_tick_end
+@purpose Runs the end-of-tick hooks
+@sig (mut self, world: World) -> None
+@calls [TickEnd.run]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 276
+
+---
+
+@fn Schedule.names
+@purpose Names in registration order
+@sig (self) -> [str]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 283
+
+---
+
+@fn Schedule.waves
+@purpose The planned waves of each phase, by name (empty until planned); observers are listed separately by...
+@sig (self) -> [(Phase, [[str]])]
+@calls [Node.name]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 289
+
+---
+
+@fn Schedule.observers
+@purpose Observer names in registration order
+@sig (self) -> [str]
+@calls [Node.is_observer]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 307
+
+---
+
+@fn Schedule.plan
+@purpose Checks the schedule and orders it; registers its presentation components and observed types with `world`
+@sig (mut self, world: World) -> None ! ScheduleError
+@calls [Schedule.check_names, Schedule.check_presentation, Node.phase, Node.is_observer, Schedule.constrained_order, Schedule.order_waves, Processor.decl, StructuralLog.observe]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 317
+
+---
+
+@fn Schedule.run
+@purpose Runs every phase once; plans first if needed (an invalid schedule then runs nothing)
+@sig (mut self, world: World, ctx: SystemCtx) -> None
+@calls [Schedule.run_inner]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 352
+
+---
+
+@fn Schedule.run_observed
+@purpose [`Schedule::run`], calling `observe` after each wave (labelled by its systems' names) and each simulation phase's...
+@sig (mut self, world: World, ctx: SystemCtx, observe: dyn fn(str, World) -> None) -> None
+@calls [Schedule.run_inner]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 358
+
+---
+
+@fn Schedule.run_inner
+@sig (mut self, world: World, ctx: SystemCtx, observe: Observer?) -> None
+@calls [Schedule.plan, Schedule.run_wave, Node.name, concordia-core.DeterministicIdGen.new, flush, Schedule.run_observers]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 367
+
+---
+
+@fn Schedule.check_names
+@sig (self) -> None ! ScheduleError
+@calls [Node.name]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 405
+
+---
+
+@fn Schedule.check_presentation
+@sig (self, registered: set[str]) -> None ! ScheduleError
+@calls [Node.access, Node.name, Node.phase, Node.is_observer]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 417
+
+---
+
+@fn Schedule.order_waves
+@purpose Orders one phase's `members` (already in constrained `order`) into waves of non-conflicting nodes
+@sig (self, members: [usize], order: [usize]) -> [[usize]] ! ScheduleError
+@calls [Schedule.constraint_edges, Node.conflicts]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 459
+
+---
+
+@fn Schedule.constraint_edges
+@purpose `(earlier, later)` pairs from before/after constraints within `members`; an exclusive system's targets that aren't...
+@sig (self, members: [usize]) -> [(usize, usize)] ! ScheduleError
+@calls [Node.name, Node.order]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 495
+
+---
+
+@fn Schedule.constrained_order
+@purpose A topological order of `members` under the constraints, ties broken by registration order
+@sig (self, members: [usize]) -> [usize] ! ScheduleError
+@calls [Schedule.constraint_edges, Node.name]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 523
+
+---
+
+@fn Schedule.run_wave
+@purpose Runs one wave: an exclusive system alone, or processors in parallel on disjoint views
+@sig (mut self, world: World, wave: [usize], ctx: SystemCtx, buffers: [(usize, CommandBuffer)]) -> None
+@calls [System.run, run_processors, apply_touches]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 552
+
+---
+
+@fn Schedule.run_observers
+@purpose Runs observers on the net adds and removals since the last pass, applying their commands, for at most...
+@sig (mut self, world: World, observers: [usize], ctx: SystemCtx, ids: DeterministicIdGen) -> None
+@calls [StructuralLog.take_net, Processor.decl, run_processors, apply_touches, flush]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 586
+
+---
+
+@type Output
+@kind alias
+@purpose What one processor run left behind: the archetypes its mutable queries visited, and its command buffer
+@fields
+  (alias): ([[usize]], CommandBuffer)
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 646
+
+---
+
+@type Typed
+@kind struct
+@purpose A signal type's list, with how to convert a payload raised as another Rust type into `S`
+@generic_params S
+@fields
+  items: [(EntityId, S)]
+  from_dyn: fn(dyn DynReflect) -> S?
+@methods as_any, as_any_mut, clone_box, is_empty, count_for, prepare, hash, push_dyn, entries
+@implements [SignalList]
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 35
+
+---
+
+@fn Typed.as_any
+@sig (self) -> dyn Any
+@trait_impl SignalList
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 56
+
+---
+
+@fn Typed.as_any_mut
+@sig (mut self) -> dyn Any
+@trait_impl SignalList
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 59
+
+---
+
+@fn Typed.clone_box
+@sig (self) -> dyn SignalList
+@trait_impl SignalList
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 62
+
+---
+
+@fn Typed.is_empty
+@sig (self) -> bool
+@trait_impl SignalList
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 68
+
+---
+
+@fn Typed.count_for
+@sig (self, id: EntityId) -> usize
+@trait_impl SignalList
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 71
+
+---
+
+@fn Typed.prepare
+@sig (mut self, entities: EntityTable) -> None
+@calls [EntityTable.contains]
+@trait_impl SignalList
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 74
+
+---
+
+@fn Typed.hash
+@sig (self, h: Hasher) -> None ! EcsError
+@calls [concordia-reflect.canonical_hash]
+@trait_impl SignalList
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 78
+
+---
+
+@fn Typed.push_dyn
+@sig (mut self, target: EntityId, value: dyn DynReflect) -> bool
+@trait_impl SignalList
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 89
+
+---
+
+@fn Typed.entries
+@sig (self) -> [(EntityId, dyn DynReflect)]
+@trait_impl SignalList
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 98
+
+---
+
+@type Lists
+@kind alias
+@fields
+  (alias): dict[str, dyn SignalList]
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 106
+
+---
+
+@type ConvertedSignals
+@kind alias
+@purpose Converted pending and delivered payloads of one dynamic signal type (`None`: no such list)
+@fields
+  (alias): [[(EntityId, DynamicValue)]?; 2]
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 109
+
+---
+
+@type SignalQueue
+@kind struct
+@purpose Pending (raised, not yet delivered) and delivered (this tick's) signals, by stable type name
+@fields
+  pending: Lists
+  delivered: Lists
+@methods clone, raise, raise_dynamic, raise_value, converted, replace_converted, pending, delivered, delivered_named, pending_named_count, pending_for, deliver, hash
+@implements [Default, Clone]
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 113
+
+---
+
+@fn SignalQueue.clone
+@sig (self) -> SignalQueue
+@calls [SignalList.clone_box]
+@trait_impl Clone
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 119
+
+---
+
+@fn SignalQueue.raise
+@purpose Raises a Rust-typed signal
+@sig [S: Component](mut self, target: EntityId, signal: S) -> None
+@calls [concordia-reflect.Reflect.type_info, SignalList.as_any, SignalList.entries, concrete, SignalQueue.raise_value]
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 131
+
+---
+
+@fn SignalQueue.raise_dynamic
+@purpose Raises a dynamic (script or API) signal
+@sig (mut self, target: EntityId, signal: DynamicValue) -> None
+@calls [SignalQueue.raise_value, concordia-reflect.DynamicValue.info]
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 154
+
+---
+
+@fn SignalQueue.raise_value
+@sig [S: DynReflect + Clone](mut self, name: str, target: EntityId, signal: S, from_dyn: fn(dyn DynReflect) -> S?) -> None
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 158
+
+---
+
+@fn SignalQueue.converted
+@purpose The pending and delivered signals named `name` with payloads converted by `convert` (`None` where there is no such...
+@sig [E](self, name: str, convert: fn(DynamicValue) -> Result[DynamicValue, E]) -> ConvertedSignals ! E
+@calls [SignalList.as_any]
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 183
+
+---
+
+@fn SignalQueue.replace_converted
+@purpose Puts back lists made by [`SignalQueue::converted`]
+@sig (mut self, name: str, lists: [[(EntityId, DynamicValue)]?; 2]) -> None
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 210
+
+---
+
+@fn SignalQueue.pending
+@purpose Raised `S` signals not yet delivered, sorted by target (raise order kept per target)
+@sig [S: Component](self) -> [(EntityId, S)]
+@calls [concordia-reflect.Reflect.type_info, SignalList.as_any]
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 231
+
+---
+
+@fn SignalQueue.delivered
+@purpose This tick's `S` signals
+@sig [S: Component](self) -> [(EntityId, S)]
+@calls [concordia-reflect.Reflect.type_info, SignalList.as_any]
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 243
+
+---
+
+@fn SignalQueue.delivered_named
+@purpose This tick's signals of the type named `name` (static or runtime-described)
+@sig (self, name: str) -> [(EntityId, dyn DynReflect)]
+@calls [SignalList.entries]
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 251
+
+---
+
+@fn SignalQueue.pending_named_count
+@purpose How many signals of the type named `name` are pending
+@sig (self, name: str) -> usize
+@calls [SignalList.entries]
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 259
+
+---
+
+@fn SignalQueue.pending_for
+@purpose Pending signal types and counts for `id`, by type name
+@sig (self, id: EntityId) -> [(str, usize)]
+@calls [SignalList.count_for]
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 264
+
+---
+
+@fn SignalQueue.deliver
+@purpose Starts a tick: last tick's raises become this tick's deliveries, in entity order
+@sig (mut self, entities: EntityTable) -> None
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 273
+
+---
+
+@fn SignalQueue.hash
+@purpose Hashes pending signals; adds nothing when there are none, so quiet worlds hash as before
+@sig (self, h: Hasher) -> None ! EcsError
+@calls [SignalList.is_empty]
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 282
+
+---
+
+@type TimeScale
+@kind newtype
+@purpose How fast simulated time runs relative to ticks: 1 is normal, 0 freezes it (hit-stop)
+@fields
+  0: f32
+@methods new, get
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-terra/src/sim.rs
+@source_line 13
+
+---
+
+@fn TimeScale.new
+@purpose A finite, non-negative scale
+@sig (scale: f32) -> TimeScale ! EcsError
+@source_file crates/concordia-terra/src/sim.rs
+@source_line 20
+
+---
+
+@fn TimeScale.get
+@purpose The scale
+@sig (self) -> f32
+@source_file crates/concordia-terra/src/sim.rs
+@source_line 33
+
+---
+
+@type SimClock
+@kind struct
+@purpose Simulation time, stored as a world resource (and hashed)
+@fields
+  tick: Tick — Ticks completed
+  rate: TickRate — Fixed rate
+  time_scale: TimeScale — Scale applied to each tick's simulated time
+  time: f64 — Simulated seconds elapsed (the sum of scaled steps)
+@methods new
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-terra/src/sim.rs
+@source_line 40
+
+---
+
+@fn SimClock.new
+@purpose A clock at tick 0 running at `rate`, normal speed
+@sig (rate: TickRate) -> SimClock
+@source_file crates/concordia-terra/src/sim.rs
+@source_line 53
+
+---
+
+@type SimLoop
+@kind struct
+@purpose Runs a schedule at a fixed rate; time comes only from `step` counts or `advance` durations
+@fields
+  rate: TickRate
+  schedule: Schedule
+  acc: Accumulator
+@methods new, rate, set_rate, schedule, schedule_mut, step, tick, step_observed, until_next_step, fraction, advance, clock
+@source_file crates/concordia-terra/src/sim.rs
+@source_line 64
+
+---
+
+@fn SimLoop.new
+@purpose A loop running `schedule` (plus Terra's built-in processors) at `rate` on `world`; an invalid schedule is an error
+@sig (rate: TickRate, schedule: Schedule, world: World) -> SimLoop ! ScheduleError
+@calls [Schedule.new, Schedule.add_processor, timers_processor, Schedule.append, Schedule.plan, concordia-core.Accumulator.new, SimLoop.clock, World.resource, World.insert_resource]
+@source_file crates/concordia-terra/src/sim.rs
+@source_line 73
+
+---
+
+@fn SimLoop.rate
+@purpose The fixed rate
+@sig (self) -> TickRate
+@source_file crates/concordia-terra/src/sim.rs
+@source_line 95
+
+---
+
+@fn SimLoop.set_rate
+@purpose Changes the fixed rate, keeping the schedule and the tick count; the world's clock follows
+@sig (mut self, world: World, rate: TickRate) -> None
+@calls [concordia-core.Accumulator.new, SimLoop.clock]
+@source_file crates/concordia-terra/src/sim.rs
+@source_line 100
+
+---
+
+@fn SimLoop.schedule
+@purpose The schedule
+@sig (self) -> Schedule
+@source_file crates/concordia-terra/src/sim.rs
+@source_line 107
+
+---
+
+@fn SimLoop.schedule_mut
+@purpose The schedule, for adding systems
+@sig (mut self) -> Schedule
+@source_file crates/concordia-terra/src/sim.rs
+@source_line 112
+
+---
+
+@fn SimLoop.step
+@purpose Runs exactly `ticks` fixed steps; each first delivers the signals raised before it, then advances simulated time by...
+@sig (mut self, world: World, jobs: JobSystem, ticks: u32) -> None
+@calls [SimLoop.tick]
+@source_file crates/concordia-terra/src/sim.rs
+@source_line 119
+
+---
+
+@fn SimLoop.tick
+@purpose One fixed step, observed after each wave and phase flush when `observe` is given
+@sig (mut self, world: World, jobs: JobSystem, observe: Observer?) -> None
+@calls [concordia-core.TickRate.hz, SignalQueue.deliver, SimLoop.clock, TimeScale.get, Schedule.run_observed, Schedule.run, Schedule.run_tick_end]
+@source_file crates/concordia-terra/src/sim.rs
+@source_line 126
+
+---
+
+@fn SimLoop.step_observed
+@purpose Runs one fixed step like [`SimLoop::step`], calling `observe` with a label and the world after each wave of systems...
+@sig (mut self, world: World, jobs: JobSystem, observe: dyn fn(str, World) -> None) -> None
+@calls [SimLoop.tick]
+@source_file crates/concordia-terra/src/sim.rs
+@source_line 155
+
+---
+
+@fn SimLoop.until_next_step
+@purpose Real time until the next tick is due
+@sig (self) -> Duration
+@calls [concordia-core.Accumulator.until_next_step]
+@source_file crates/concordia-terra/src/sim.rs
+@source_line 165
+
+---
+
+@fn SimLoop.fraction
+@purpose How far toward the next tick the simulation is, in [0, 1) (for interpolated drawing)
+@sig (self) -> f32
+@calls [concordia-core.Accumulator.fraction]
+@source_file crates/concordia-terra/src/sim.rs
+@source_line 170
+
+---
+
+@fn SimLoop.advance
+@purpose Adds real elapsed time and runs the steps now due
+@sig (mut self, world: World, jobs: JobSystem, real: Duration) -> Steps
+@calls [concordia-core.Accumulator.push, SimLoop.step]
+@source_file crates/concordia-terra/src/sim.rs
+@source_line 175
+
+---
+
+@fn SimLoop.clock
+@sig (self, world: World) -> SimClock
+@calls [World.resource, World.insert_resource, SimClock.new, World.resource_mut]
+@source_file crates/concordia-terra/src/sim.rs
+@source_line 181
+
+---
+
+@type Timer
+@kind struct
+@purpose Counts down simulated time; fires on the tick it expires (a repeating one every period)
+@fields
+  remaining: f64 — Seconds of simulated time until the next fire
+  period: f64? — Seconds between fires, for a repeating timer
+  fired: u32 — How many times it fired on the latest tick
+  done: bool — True once a one-shot timer has fired
+@methods once, repeating, fired, finished, advance
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-terra/src/timer.rs
+@source_line 16
+
+---
+
+@fn Timer.once
+@purpose Fires once after `seconds` of simulated time
+@sig (seconds_left: f32) -> Timer ! EcsError
+@calls [seconds]
+@source_file crates/concordia-terra/src/timer.rs
+@source_line 41
+
+---
+
+@fn Timer.repeating
+@purpose Fires every `seconds` of simulated time
+@sig (period: f32) -> Timer ! EcsError
+@calls [seconds]
+@source_file crates/concordia-terra/src/timer.rs
+@source_line 51
+
+---
+
+@fn Timer.fired
+@purpose How many times it fired on the latest tick (more than 1 when a step spans several periods)
+@sig (self) -> u32
+@source_file crates/concordia-terra/src/timer.rs
+@source_line 62
+
+---
+
+@fn Timer.finished
+@purpose True once a one-shot timer has fired
+@sig (self) -> bool
+@source_file crates/concordia-terra/src/timer.rs
+@source_line 67
+
+---
+
+@fn Timer.advance
+@purpose Advances by `dt` seconds of simulated time
+@sig (mut self, dt: f64) -> None
+@source_file crates/concordia-terra/src/timer.rs
+@source_line 72
+
+---
+
+@type ViewArch
+@kind struct
+@purpose One archetype as a view sees it: its ids and the declared columns it has
+@fields
+  index: usize
+  ids: [EntityId]
+  columns: [(str, ViewCol)]
+@source_file crates/concordia-terra/src/view.rs
+@source_line 22
+
+---
+
+@type ViewRes
+@kind enum
+@purpose A lent resource: shared for readers, exclusive for the one writer
+@variants
+  | Read(dyn Resource)
+  | Write(dyn Resource)
+@source_file crates/concordia-terra/src/view.rs
+@source_line 29
+
+---
+
+@type View
+@kind struct
+@purpose A processor's restricted view of the world: only what it declared
+@fields
+  name: str
+  phase: Phase
+  access: Access
+  archetypes: [ViewArch]
+  entities: EntityTable
+  signals: SignalQueue
+  resources: [(TypeId, ViewRes)]
+  observed: [EntityId] — For an observer: the entities that triggered it
+  step: Due — This tick's step, handed to entities without a `SimLod` (and to every entity of a processor that isn't LOD-aware)
+  touched: [[usize]] — Archetypes each mutable query visited (their entities count as changed)
+  commands: CommandBuffer — Structural changes, applied at the end of the phase
+@methods batch, write_batch, signal_batch, signals_named, check_names, column_info, write_plan, query, query_filtered, is_shared, commands, signals, resource, resource_mut, observed
+@source_file crates/concordia-terra/src/view.rs
+@source_line 35
+
+---
+
+@fn View.batch
+@purpose Encodes the declared components `query.fetch` of every match, in archetype then row order (the order typed queries...
+@sig (mut self, query: NamedQuery) -> Batch ! QueryError
+@calls [View.check_names, matches, View.column_info, encode]
+@source_file crates/concordia-terra/src/named.rs
+@source_line 68
+
+---
+
+@fn View.write_batch
+@purpose Writes `column` (a declared writable component) back to `ids`, row by row
+@sig (mut self, ids: [EntityId], column: WireColumn) -> None ! QueryError
+@calls [concordia-reflect/wire.WireColumn.info, Access.writes, Access.touches, View.is_shared, concordia-reflect/wire.WireColumn.rows, View.write_plan, concordia-terra/storage.Column.decode, concordia-terra/storage.Column.assign]
+@source_file crates/concordia-terra/src/named.rs
+@source_line 88
+
+---
+
+@fn View.signal_batch
+@purpose This tick's delivered signals of type `info`, as targets and one wire column of payloads (by entity, then raise order)
+@sig (self, info: TypeInfo) -> ([EntityId], WireColumn) ! QueryError
+@calls [Access.receives, SignalQueue.delivered_named, concordia-reflect/wire.ColumnWriter.new, concordia-reflect.DynReflect.info, concordia-terra/storage.encode_reflect]
+@source_file crates/concordia-terra/src/named.rs
+@source_line 137
+
+---
+
+@fn View.signals_named
+@purpose This tick's delivered signals of the type named `name`, by entity then raise order
+@sig (self, name: str) -> [(EntityId, dyn DynReflect)] ! QueryError
+@calls [Access.receives, SignalQueue.delivered_named]
+@source_file crates/concordia-terra/src/named.rs
+@source_line 165
+
+---
+
+@fn View.check_names
+@sig (self, query: NamedQuery) -> None ! QueryError
+@calls [Access.touches]
+@source_file crates/concordia-terra/src/named.rs
+@source_line 175
+
+---
+
+@fn View.column_info
+@purpose The stored type of component `name`, from any archetype the view sees
+@sig (self, name: str) -> TypeInfo?
+@calls [concordia-terra/storage.Column.info, concordia-reflect.DynReflect.info]
+@source_file crates/concordia-terra/src/named.rs
+@source_line 189
+
+---
+
+@fn View.write_plan
+@purpose For each archetype `ids` live in: its (view archetype, column) slot, the rows, and the batch rows they come from
+@sig (self, name: str, ids: [EntityId]) -> [((usize, usize), [usize], [usize])] ! str
+@calls [EntityTable.location]
+@source_file crates/concordia-terra/src/named.rs
+@source_line 205
+
+---
+
+@fn View.query
+@purpose A query over the declared columns; an undeclared component, or a write of one declared read-only, is an error
+@sig [D: QueryData](mut self) -> ViewQuery[D] ! QueryError
+@calls [concordia-terra/query.QueryData.elems, Access.touches, Access.writes, View.is_shared]
+@source_file crates/concordia-terra/src/view.rs
+@source_line 57
+
+---
+
+@fn View.query_filtered
+@purpose Like [`View::query`], keeping only entities that pass `F` (`With`/`Without` filters over declared components)
+@sig [D: QueryData, F: QueryFilter](mut self) -> ViewQuery[D] ! QueryError
+@calls [concordia-terra/query.QueryFilter.names, Access.touches, View.query]
+@source_file crates/concordia-terra/src/view.rs
+@source_line 92
+
+---
+
+@fn View.is_shared
+@sig (self, name: str) -> bool
+@source_file crates/concordia-terra/src/view.rs
+@source_line 111
+
+---
+
+@fn View.commands
+@purpose This processor's command buffer, applied at the end of its phase in plan order
+@sig (mut self) -> CommandBuffer ! QueryError
+@source_file crates/concordia-terra/src/view.rs
+@source_line 120
+
+---
+
+@fn View.signals
+@purpose This tick's delivered `S` signals, by entity then raise order (declare with `receives`)
+@sig [S: Component](self) -> [(EntityId, S)] ! QueryError
+@calls [concordia-reflect.Reflect.type_info, Access.receives, SignalQueue.delivered]
+@source_file crates/concordia-terra/src/view.rs
+@source_line 130
+
+---
+
+@fn View.resource
+@purpose Declared resource `R`
+@sig [R: Resource](self) -> R ! QueryError
+@calls [Access.resources, Resource.as_any]
+@source_file crates/concordia-terra/src/view.rs
+@source_line 139
+
+---
+
+@fn View.resource_mut
+@purpose Declared writable resource `R`
+@sig [R: Resource](mut self) -> R ! QueryError
+@calls [Access.resources, Resource.as_any_mut]
+@source_file crates/concordia-terra/src/view.rs
+@source_line 158
+
+---
+
+@fn View.observed
+@purpose For an observer: the entities that gained or lost its component, in id order
+@sig (self) -> [EntityId]
+@source_file crates/concordia-terra/src/view.rs
+@source_line 181
+
+---
+
+@type ViewQuery
+@kind struct
+@purpose A query over a [`View`]; see [`View::query`]
+@generic_params D: QueryData
+@fields
+  view: View
+  elems: [ElemAccess]
+  with: [str] — Components every match must have, and ones it must lack (`query_filtered`)
+  without: [str]
+  marker: PhantomData[fn() -> D]
+@methods for_each, for_each_due, par_for_each, par_for_each_due, par_for_each_deferred, par_for_each_deferred_due, for_each_of, run
+@source_file crates/concordia-terra/src/view.rs
+@source_line 187
+
+---
+
+@fn ViewQuery.for_each
+@purpose Calls `f` for every matching entity (for a LOD-aware processor, every one due this tick)
+@sig (self, f: fn(EntityId, Item) -> None) -> None
+@calls [ViewQuery.for_each_due]
+@source_file crates/concordia-terra/src/view.rs
+@source_line 247
+
+---
+
+@fn ViewQuery.for_each_due
+@purpose Like [`ViewQuery::for_each`], handing each entity its [`Due`] step
+@sig (self, f: fn(EntityId, Due, Item) -> None) -> None
+@calls [ViewQuery.run, Run.pieces, visit, Touched.record]
+@source_file crates/concordia-terra/src/view.rs
+@source_line 252
+
+---
+
+@fn ViewQuery.par_for_each
+@purpose Calls `f` for every matching (and, if LOD-aware, due) entity in parallel, in fixed `chunk`-row pieces (chunking...
+@sig (self, jobs: JobSystem, chunk: NonZeroUsize, f: fn(EntityId, Item) -> None + Sync) -> None
+@calls [ViewQuery.par_for_each_due]
+@source_file crates/concordia-terra/src/view.rs
+@source_line 263
+
+---
+
+@fn ViewQuery.par_for_each_due
+@purpose Like [`ViewQuery::par_for_each`], handing each entity its [`Due`] step
+@sig (self, jobs: JobSystem, chunk: NonZeroUsize, f: fn(EntityId, Due, Item) -> None + Sync) -> None
+@calls [ViewQuery.run, Run.pieces, concordia-core.JobSystem.par_chunks_mut, visit, Touched.record]
+@source_file crates/concordia-terra/src/view.rs
+@source_line 273
+
+---
+
+@fn ViewQuery.par_for_each_deferred
+@purpose Like [`ViewQuery::par_for_each`], giving each piece its own command buffer; the buffers join this processor's in...
+@sig (self, jobs: JobSystem, chunk: NonZeroUsize, f: fn(CommandBuffer, EntityId, Item) -> None + Sync) -> None
+@calls [ViewQuery.par_for_each_deferred_due]
+@source_file crates/concordia-terra/src/view.rs
+@source_line 293
+
+---
+
+@fn ViewQuery.par_for_each_deferred_due
+@purpose Like [`ViewQuery::par_for_each_deferred`], handing each entity its [`Due`] step
+@sig (self, jobs: JobSystem, chunk: NonZeroUsize, f: fn(CommandBuffer, EntityId, Due, Item) -> None + Sync) -> None
+@calls [ViewQuery.run, Run.pieces, CommandBuffer.new, concordia-core.JobSystem.par_chunks_mut, visit, CommandBuffer.append, Touched.record]
+@source_file crates/concordia-terra/src/view.rs
+@source_line 303
+
+---
+
+@fn ViewQuery.for_each_of
+@purpose Calls `f` for each of `ids` that is alive and matches, in the order given, whatever its LOD (signal targets are...
+@sig (self, ids: [EntityId], f: fn(EntityId, Item) -> None) -> None
+@calls [ViewQuery.run, EntityTable.location, concordia-terra/query.QueryData.get, Touched.record]
+@source_file crates/concordia-terra/src/view.rs
+@source_line 331
+
+---
+
+@fn ViewQuery.run
+@purpose The matching archetypes' slices, split into `chunk`-row pieces, with their `SimLod`s if the view is LOD-aware
+@sig (self, chunk: usize) -> Run[D]
+@calls [sim_lods, concordia-terra/query.split_chunks, concordia-terra/query.QueryData.fetch_view, split_lods]
+@source_file crates/concordia-terra/src/view.rs
+@source_line 348
+
+---
+
+@type Rows
+@kind alias
+@purpose One piece's rows and, for a LOD-aware view, their `SimLod`s (`None`: every row is due)
+@generic_params D
+@fields
+  (alias): (Piece[D], [SimLod]?)
+@source_file crates/concordia-terra/src/view.rs
+@source_line 197
+
+---
+
+@type Matched
+@kind struct
+@purpose One archetype's matching slices
+@generic_params D: QueryData
+@fields
+  archetype: usize
+  pieces: [Rows[D]]
+@source_file crates/concordia-terra/src/view.rs
+@source_line 200
+
+---
+
+@type Run
+@kind struct
+@purpose What a view query borrows to run
+@generic_params D: QueryData
+@fields
+  matched: [Matched[D]]
+  touched: Touched
+  commands: CommandBuffer
+  entities: EntityTable
+  step: Due
+@methods pieces
+@source_file crates/concordia-terra/src/view.rs
+@source_line 206
+
+---
+
+@fn Run.pieces
+@purpose Every piece, in archetype then row order
+@sig (mut self) -> [Rows[D]]
+@source_file crates/concordia-terra/src/view.rs
+@source_line 216
+
+---
+
+@type Touched
+@kind struct
+@purpose Records a mutable query's visited archetypes once it has run
+@fields
+  touched: [[usize]]
+  record: [usize]?
+@methods record
+@source_file crates/concordia-terra/src/view.rs
+@source_line 427
+
+---
+
+@fn Touched.record
+@sig (self) -> None
+@source_file crates/concordia-terra/src/view.rs
+@source_line 433
+
+---
+
+@type World
+@kind struct
+@purpose Entities, components and resources
+@fields
+  uid: u64
+  entities: EntityTable
+  archetypes: Archetypes
+  components: ComponentIndex
+  resources: Resources
+  changes: ChangeLog
+  presentation: set[str] — Presentation-only component types: never hashed (ADR-0063)
+  signals: SignalQueue — Signals raised and delivered (ADR-0069)
+  structural: StructuralLog — Adds and removals of observed component types (ADR-0069)
+  shared: SharedStore — Shared and tag component values (ADR-0069)
+@methods get_dyn, get_json, stores, insert_dyn, insert_reflected, set_json, remove_dyn, state_hash, state_digest, hash_into, hash_entity, hash_clock, hash_rng, migrate_dynamic, migrate_dynamic_all, stage, check_kind, commit, signal, signal_dynamic, signals, pending_signal_count, pending_signals, entity_storage, register_shared, storage_kind, storage_stats, chunk, set_chunk, default, clone, fmt, new, note_presentation, register_presentation, is_presentation, identity, change_tick, changes_since, touch, len, is_empty, contains, entity, id_of, entity_ids_sorted, archetype_count, spawn, spawn_with_id, despawn, insert, insert_dynamic, insert_dense, remove, get, get_mut, component_names, query, query_filtered, check_writes, insert_resource, resource, resource_mut, remove_resource, resource_scope, validate_storage, remove_component, relocate, insert_shared, set_shared, remove_shared, reflect_of, column_of
+@implements [Default, Clone, Debug]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 21
+
+---
+
+@fn World.get_dyn
+@purpose Borrows `id`'s component named `name`
+@sig (self, id: EntityId, name: str) -> dyn DynReflect ! EcsError
+@calls [EntityTable.location, ComponentIndex.by_name, World.reflect_of]
+@source_file crates/concordia-terra/src/dynamic.rs
+@source_line 13
+
+---
+
+@fn World.get_json
+@purpose `id`'s component named `name`, as JSON
+@sig (self, id: EntityId, name: str) -> Value ! EcsError
+@calls [World.get_dyn]
+@source_file crates/concordia-terra/src/dynamic.rs
+@source_line 24
+
+---
+
+@fn World.stores
+@purpose True once this world has stored component `name` (it then holds a version of the type, even with no values left)
+@sig (self, name: str) -> bool
+@calls [ComponentIndex.by_name]
+@source_file crates/concordia-terra/src/dynamic.rs
+@source_line 30
+
+---
+
+@fn World.insert_dyn
+@purpose Inserts or replaces a dynamic component value; returns the previous value
+@sig (mut self, id: EntityId, value: dyn DynReflect, registry: TypeRegistry) -> dyn DynReflect? ! EcsError
+@calls [concordia-reflect.DynReflect.as_any, World.insert_reflected, concordia-reflect.DynReflect.info, concordia-reflect.TypeRegistry.get_by_type_id, reflect_component]
+@source_file crates/concordia-terra/src/dynamic.rs
+@source_line 35
+
+---
+
+@fn World.insert_reflected
+@purpose Inserts a built value: script values directly, Rust values through `reflect`
+@sig (mut self, id: EntityId, value: dyn DynReflect, reflect: ReflectComponent?) -> dyn DynReflect? ! EcsError
+@calls [concordia-reflect.DynReflect.as_any, concordia-terra/storage.downcast_dynamic, World.insert_dynamic, concordia-reflect.DynReflect.info]
+@source_file crates/concordia-terra/src/dynamic.rs
+@source_line 55
+
+---
+
+@fn World.set_json
+@purpose Validates `json` as component `name` and inserts it; returns the previous value as JSON
+@sig (mut self, id: EntityId, name: str, json: Value, registry: TypeRegistry) -> Value? ! EcsError
+@calls [JsonComponent.of, JsonComponent.set]
+@source_file crates/concordia-terra/src/dynamic.rs
+@source_line 75
+
+---
+
+@fn World.remove_dyn
+@purpose Removes the component named `name`; `None` if the entity did not have it
+@sig (mut self, id: EntityId, name: str) -> dyn DynReflect? ! EcsError
+@calls [EntityTable.location, ComponentIndex.by_name, World.remove_component]
+@source_file crates/concordia-terra/src/dynamic.rs
+@source_line 87
+
+---
+
+@fn World.state_hash
+@purpose Hashes entities (by sorted id), their components (by sorted name), the clock and the RNG
+@sig (self) -> WorldHash ! EcsError
+@calls [World.hash_into]
+@source_file crates/concordia-terra/src/hash.rs
+@source_line 100
+
+---
+
+@fn World.state_digest
+@purpose The world hash and the hash of each part, in one pass
+@sig (self) -> StateDigest ! EcsError
+@calls [World.hash_into]
+@source_file crates/concordia-terra/src/hash.rs
+@source_line 105
+
+---
+
+@fn World.hash_into
+@sig (self, parts: Parts?) -> WorldHash ! EcsError
+@calls [World.len, ComponentIndex.by_name, EntityTable.ids, World.hash_entity, World.hash_clock, World.hash_rng, SignalQueue.hash, Parts.part]
+@source_file crates/concordia-terra/src/hash.rs
+@source_line 114
+
+---
+
+@fn World.hash_entity
+@sig (self, id: EntityId, presentation: [ComponentId], h: Hasher, parts: Parts?) -> None ! EcsError
+@calls [EntityTable.location, Parts.part, concordia-terra/storage.Archetype.component_at, ComponentIndex.info, World.reflect_of, concordia-reflect.canonical_hash]
+@source_file crates/concordia-terra/src/hash.rs
+@source_line 137
+
+---
+
+@fn World.hash_clock
+@sig (self, h: Hasher) -> None
+@calls [World.resource]
+@source_file crates/concordia-terra/src/hash.rs
+@source_line 175
+
+---
+
+@fn World.hash_rng
+@sig (self, h: Hasher) -> None
+@calls [World.resource]
+@source_file crates/concordia-terra/src/hash.rs
+@source_line 190
+
+---
+
+@fn World.migrate_dynamic
+@purpose Moves the stored values of runtime-described type `to.name` (with its tag value and pending signals) to the new...
+@sig [E: Display](mut self, to: TypeInfo, convert: fn(DynamicValue) -> Result[DynamicValue, E]) -> usize ! EcsError
+@calls [World.migrate_dynamic_all]
+@source_file crates/concordia-terra/src/migrate.rs
+@source_line 48
+
+---
+
+@fn World.migrate_dynamic_all
+@purpose [`World::migrate_dynamic`] for several types at once: every conversion of every type is staged before any is committed
+@sig [E: Display](mut self, versions: [TypeInfo], convert: fn(DynamicValue, TypeInfo) -> Result[DynamicValue, E]) -> [usize] ! EcsError
+@calls [World.stage, failure, World.commit]
+@source_file crates/concordia-terra/src/migrate.rs
+@source_line 60
+
+---
+
+@fn World.stage
+@purpose Converts `to.name`'s values without changing anything
+@sig (self, to: TypeInfo, convert: fn(DynamicValue) -> Result[DynamicValue, EcsError]) -> Staged ! EcsError
+@calls [SignalQueue.converted, ComponentIndex.by_name, ComponentIndex.dynamic_version, World.check_kind, concordia-terra/storage.Archetype.column_index, concordia-terra/storage.as_dynamic, failure, concordia-terra/storage.SharedStore.dynamic_values]
+@source_file crates/concordia-terra/src/migrate.rs
+@source_line 75
+
+---
+
+@fn World.check_kind
+@purpose A new version may not move a type between dense and tag storage
+@sig (self, cid: ComponentId, to: TypeInfo) -> None ! EcsError
+@calls [concordia-reflect/wire.layout, failure, ComponentIndex.info, kind_name]
+@source_file crates/concordia-terra/src/migrate.rs
+@source_line 115
+
+---
+
+@fn World.commit
+@purpose Applies a staged migration; returns the stored values it converted
+@sig (mut self, staged: Staged) -> usize
+@calls [Staged.count, SignalQueue.replace_converted, ChangeLog.bump, concordia-terra/storage.dynamic_column_mut, concordia-terra/storage.DynColumn.replace, concordia-terra/storage.SharedStore.set_dynamic_values, concordia-terra/storage.Archetype.shared_value, ComponentIndex.set_dynamic_version]
+@source_file crates/concordia-terra/src/migrate.rs
+@source_line 139
+
+---
+
+@fn World.signal
+@purpose Raises `signal` on `target`; it is delivered at the start of the next tick, if `target` is still alive
+@sig [S: Component](mut self, target: EntityId, signal: S) -> None
+@calls [SignalQueue.raise]
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 301
+
+---
+
+@fn World.signal_dynamic
+@purpose Raises a signal of a runtime-described (script) type; delivered like [`World::signal`]
+@sig (mut self, target: EntityId, signal: DynamicValue) -> None
+@calls [SignalQueue.raise_dynamic]
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 306
+
+---
+
+@fn World.signals
+@purpose This tick's delivered `S` signals, by entity then raise order
+@sig [S: Component](self) -> [(EntityId, S)]
+@calls [SignalQueue.delivered]
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 311
+
+---
+
+@fn World.pending_signal_count
+@purpose How many signals of the type named `name` were raised and not yet delivered (raised on the tick just run, when read...
+@sig (self, name: str) -> usize
+@calls [SignalQueue.pending_named_count]
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 317
+
+---
+
+@fn World.pending_signals
+@purpose `S` signals raised and not yet delivered (they arrive next tick), sorted by entity then raise order; read-only, for...
+@sig [S: Component](self) -> [(EntityId, S)]
+@calls [SignalQueue.pending]
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 323
+
+---
+
+@fn World.default
+@sig () -> World
+@calls [World.new]
+@trait_impl Default
+@source_file crates/concordia-terra/src/world.rs
+@source_line 64
+
+---
+
+@fn World.clone
+@purpose Deep copy (used for play worlds)
+@sig (self) -> World
+@calls [next_uid, Resources.clone, SignalQueue.clone]
+@trait_impl Clone
+@source_file crates/concordia-terra/src/world.rs
+@source_line 71
+
+---
+
+@fn World.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@calls [World.len, World.archetype_count]
+@trait_impl Debug
+@source_file crates/concordia-terra/src/world.rs
+@source_line 106
+
+---
+
+@fn World.new
+@purpose An empty world
+@sig () -> World
+@calls [next_uid, concordia-terra/storage.Archetypes.new]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 129
+
+---
+
+@fn World.note_presentation
+@purpose Records `T` as presentation-only if its type says so (`#[reflect(presentation)]`)
+@sig [T: Component](mut self) -> None
+@calls [concordia-reflect.Reflect.type_info]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 145
+
+---
+
+@fn World.register_presentation
+@purpose Declares `T` presentation-only: never part of the world hash, and off limits to simulation processors (ADR-0063)
+@sig [T: Component](mut self) -> None
+@calls [concordia-reflect.Reflect.type_info]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 154
+
+---
+
+@fn World.is_presentation
+@purpose Whether component `name` is presentation-only (never hashed; ADR-0063)
+@sig (self, name: str) -> bool
+@source_file crates/concordia-terra/src/world.rs
+@source_line 159
+
+---
+
+@fn World.identity
+@purpose This world's identity (a clone gets a new one), for caches keyed by world
+@sig (self) -> u64
+@source_file crates/concordia-terra/src/world.rs
+@source_line 167
+
+---
+
+@fn World.change_tick
+@purpose The current change tick: pass it to [`World::changes_since`] later
+@sig (self) -> u64
+@source_file crates/concordia-terra/src/world.rs
+@source_line 172
+
+---
+
+@fn World.changes_since
+@purpose What changed after `tick`; `None` if `tick` predates the despawn history (re-read everything)
+@sig (self, tick: u64) -> Changes?
+@calls [EntityTable.changed_since]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 177
+
+---
+
+@fn World.touch
+@purpose Marks `id` changed now
+@sig (mut self, id: EntityId) -> None
+@calls [ChangeLog.bump, EntityTable.touch]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 196
+
+---
+
+@fn World.len
+@purpose Number of entities
+@sig (self) -> usize
+@calls [EntityTable.len]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 202
+
+---
+
+@fn World.is_empty
+@purpose True if there are no entities
+@sig (self) -> bool
+@calls [World.len]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 207
+
+---
+
+@fn World.contains
+@purpose True if `id` is alive
+@sig (self, id: EntityId) -> bool
+@calls [EntityTable.contains]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 212
+
+---
+
+@fn World.entity
+@purpose The fast handle for `id`
+@sig (self, id: EntityId) -> Entity?
+@calls [EntityTable.handle]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 217
+
+---
+
+@fn World.id_of
+@purpose The id behind a handle, or `None` if the handle is stale
+@sig (self, entity: Entity) -> EntityId?
+@calls [EntityTable.id_of]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 222
+
+---
+
+@fn World.entity_ids_sorted
+@purpose All entity ids, ascending
+@sig (self) -> [EntityId]
+@calls [EntityTable.ids]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 227
+
+---
+
+@fn World.archetype_count
+@purpose Number of archetypes (distinct component sets ever seen, including the empty one)
+@sig (self) -> usize
+@source_file crates/concordia-terra/src/world.rs
+@source_line 232
+
+---
+
+@fn World.spawn
+@purpose Spawns an entity with a fresh id from `ids`
+@sig (mut self, ids: impl IdSource) -> EntityId ! EcsError
+@calls [concordia-core.IdSource.next_id, World.spawn_with_id]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 237
+
+---
+
+@fn World.spawn_with_id
+@purpose Spawns an entity with no components and the given id
+@sig (mut self, id: EntityId) -> EntityWorldMut ! EcsError
+@calls [World.contains, EntityTable.alloc, World.touch]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 244
+
+---
+
+@fn World.despawn
+@purpose Despawns `id`, dropping its components
+@sig (mut self, id: EntityId) -> None ! EcsError
+@calls [EntityTable.location, StructuralLog.is_idle, concordia-terra/storage.Archetype.all_components, ComponentIndex.info, StructuralLog.record, concordia-terra/storage.Archetypes.remove_row, EntityTable.set_location, EntityTable.free, ChangeLog.bump]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 260
+
+---
+
+@fn World.insert
+@purpose Inserts or replaces a component; returns the previous value
+@sig [C: Component](mut self, id: EntityId, component: C) -> C? ! EcsError
+@calls [EntityTable.location, ComponentIndex.register, World.note_presentation, ComponentIndex.info, World.insert_shared, World.insert_dense]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 285
+
+---
+
+@fn World.insert_dynamic
+@purpose Inserts or replaces a value of a runtime-described (script) type; returns the previous value
+@sig (mut self, id: EntityId, value: DynamicValue) -> DynamicValue? ! EcsError
+@calls [EntityTable.location, ComponentIndex.register_dynamic, concordia-reflect.DynamicValue.info, ComponentIndex.info, concordia-terra/storage.SharedStore.intern_dynamic, concordia-terra/storage.Archetype.shared_value, concordia-terra/storage.SharedStore.get_dynamic, World.set_shared, World.insert_dense]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 301
+
+---
+
+@fn World.insert_dense
+@purpose Stores a dense value, replacing in place or moving `id` to the archetype that has it
+@sig [V](mut self, id: EntityId, loc: Location, cid: ComponentId, value: V, values: fn(dyn Column) -> [V]) -> V?
+@calls [World.touch, concordia-terra/storage.Archetype.column_index, concordia-terra/storage.Archetypes.with_added, World.relocate, StructuralLog.record, ComponentIndex.info]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 319
+
+---
+
+@fn World.remove
+@purpose Removes a component; returns it, or `None` if the entity did not have it
+@sig [C: Component](mut self, id: EntityId) -> C? ! EcsError
+@calls [ComponentIndex.id_of, EntityTable.location, World.remove_component]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 347
+
+---
+
+@fn World.get
+@purpose Borrows a component
+@sig [C: Component](self, id: EntityId) -> C?
+@calls [ComponentIndex.id_of, EntityTable.location, concordia-terra/storage.Archetype.column_index, concordia-terra/storage.typed, concordia-terra/storage.SharedStore.get, concordia-terra/storage.Archetype.shared_value]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 358
+
+---
+
+@fn World.get_mut
+@purpose Mutably borrows a dense component (`None` for a shared or tag one: insert a new value)
+@sig [C: Component](mut self, id: EntityId) -> C?
+@calls [World.column_of, World.touch, concordia-terra/storage.typed_mut]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 370
+
+---
+
+@fn World.component_names
+@purpose Stable names of `id`'s components, sorted; `None` if `id` is not alive
+@sig (self, id: EntityId) -> [str]?
+@calls [EntityTable.location, ComponentIndex.info, concordia-terra/storage.Archetype.component_at]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 378
+
+---
+
+@fn World.query
+@purpose A typed query over entities with all of `D`'s components
+@sig [D: QueryData](self) -> QueryState[D] ! QueryError
+@calls [World.check_writes, concordia-terra/query.QueryState.new]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 390
+
+---
+
+@fn World.query_filtered
+@purpose A typed query with a `With`/`Without` filter
+@sig [D: QueryData, F: QueryFilter](self) -> QueryState[D, F] ! QueryError
+@calls [World.check_writes, concordia-terra/query.QueryState.new]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 396
+
+---
+
+@fn World.check_writes
+@purpose Shared and tag components can't be written through a query
+@sig [D: QueryData](self) -> None ! QueryError
+@calls [concordia-terra/query.QueryData.elems, ComponentIndex.id_of, ComponentIndex.info]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 404
+
+---
+
+@fn World.insert_resource
+@purpose Inserts a resource; returns the previous value
+@sig [R: Resource + Clone](mut self, value: R) -> R?
+@calls [Resources.insert]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 418
+
+---
+
+@fn World.resource
+@purpose Borrows a resource
+@sig [R: Resource](self) -> R?
+@calls [Resources.get]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 423
+
+---
+
+@fn World.resource_mut
+@purpose Mutably borrows a resource
+@sig [R: Resource](mut self) -> R?
+@calls [Resources.get_mut]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 428
+
+---
+
+@fn World.remove_resource
+@purpose Removes a resource
+@sig [R: Resource](mut self) -> R?
+@calls [Resources.remove]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 433
+
+---
+
+@fn World.resource_scope
+@purpose Takes resource `R` out, runs `f` with the world and the resource, then puts it back
+@sig [R: Resource + Clone, T](mut self, f: fn(World, R) -> T) -> T?
+@calls [World.remove_resource, World.insert_resource]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 438
+
+---
+
+@fn World.validate_storage
+@purpose Checks storage invariants (column lengths, locations); for tests and debugging
+@sig (self) -> None ! str
+@calls [concordia-terra/storage.Column.len, EntityTable.location, World.len]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 449
+
+---
+
+@fn World.remove_component
+@sig (mut self, id: EntityId, cid: ComponentId) -> dyn DynReflect? ! EcsError
+@calls [EntityTable.location, World.touch, concordia-terra/storage.Archetype.column_index, World.remove_shared, concordia-terra/storage.Column.swap_remove_boxed, concordia-terra/storage.Archetypes.with_removed, World.relocate, ComponentIndex.info, StructuralLog.record]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 473
+
+---
+
+@fn World.relocate
+@purpose Moves `id` from `loc` to archetype `dst`, fixing up the entity swapped into its old row
+@sig (mut self, id: EntityId, loc: Location, dst: usize, skip: usize?) -> Location
+@calls [concordia-terra/storage.Archetypes.move_row, EntityTable.set_location]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 495
+
+---
+
+@fn World.insert_shared
+@purpose Sets shared or tag `component` on `id`, moving it to the archetype for that value
+@sig [C: Component](mut self, id: EntityId, loc: Location, cid: ComponentId, component: C) -> C? ! EcsError
+@calls [concordia-terra/storage.SharedStore.intern, concordia-terra/storage.Archetype.shared_value, concordia-terra/storage.SharedStore.get, World.set_shared]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 515
+
+---
+
+@fn World.set_shared
+@purpose Points `id`'s shared or tag `cid` at stored value `value` (it had `old`)
+@sig (mut self, id: EntityId, loc: Location, cid: ComponentId, value: u32, old: u32?) -> None
+@calls [World.touch, concordia-terra/storage.Archetypes.with_shared, World.relocate, StructuralLog.record, ComponentIndex.info]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 530
+
+---
+
+@fn World.remove_shared
+@purpose Removes shared or tag `cid` from `id`, returning a copy of its value
+@sig (mut self, id: EntityId, loc: Location, cid: ComponentId) -> dyn DynReflect?
+@calls [concordia-terra/storage.Archetype.shared_value, concordia-terra/storage.SharedStore.get_reflect, concordia-reflect.DynReflect.clone_dyn, concordia-terra/storage.Archetypes.with_removed, World.relocate, ComponentIndex.info, StructuralLog.record]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 552
+
+---
+
+@fn World.reflect_of
+@purpose `id`'s component `cid` in any storage kind, reflected
+@sig (self, loc: Location, cid: ComponentId) -> dyn DynReflect?
+@calls [concordia-terra/storage.Archetype.column_index, concordia-terra/storage.Column.get_reflect, concordia-terra/storage.SharedStore.get_reflect, concordia-terra/storage.Archetype.shared_value]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 570
+
+---
+
+@fn World.column_of
+@sig (self, id: EntityId, type_id: TypeId) -> (Location, usize)?
+@calls [EntityTable.location, ComponentIndex.id_of, concordia-terra/storage.Archetype.column_index]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 578
+
+---
+
+@type ChangeLog
+@kind struct
+@purpose The world's change clock and recent despawns
+@fields
+  tick: u64
+  despawned: [(u64, EntityId)]
+  floor: u64 — Changes at or before this tick may be missing from `despawned`
+@methods bump
+@implements [Clone, Default]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 40
+
+---
+
+@fn ChangeLog.bump
+@sig (mut self) -> u64
+@source_file crates/concordia-terra/src/world.rs
+@source_line 48
+
+---
+
+@type Changes
+@kind struct
+@purpose What changed in a world since a tick
+@fields
+  changed: [EntityId] — Entities spawned or changed (component added, replaced, removed or mutably borrowed), in id order
+  despawned: [EntityId] — Entities despawned, oldest first
+@implements [Debug, Clone, Default, PartialEq, Eq]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 56
+
+---
+
+@type EntityWorldMut
+@kind struct
+@purpose Builder returned by spawning, for chaining inserts
+@fields
+  world: World
+  id: EntityId
+@methods fmt, id, insert
+@implements [Debug]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 92
+
+---
+
+@fn EntityWorldMut.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-terra/src/world.rs
+@source_line 98
+
+---
+
+@fn EntityWorldMut.id
+@purpose The entity's id
+@sig (self) -> EntityId
+@source_file crates/concordia-terra/src/world.rs
+@source_line 116
+
+---
+
+@fn EntityWorldMut.insert
+@purpose Inserts a component on this entity
+@sig [C: Component](mut self, component: C) -> EntityWorldMut ! EcsError
+@calls [World.insert]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 121
+
+---
+
+@trait Component
+@purpose A type that can be stored on entities
+@extends Reflect
+@source_file crates/concordia-terra/src/component.rs
+@source_line 16
+
+---
+
+@trait Processor
+@purpose A processor: a named, phased unit of logic with declared access
+@extends Send
+@requires
+  fn decl(self) -> ProcessorDecl
+  fn run(mut self, view: View, ctx: SystemCtx) -> None
+@implementors [Collector, ScriptProcessor, FnProcessor]
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 279
+
+---
+
+@fn Processor.decl
+@purpose Its declaration
+@sig (self) -> ProcessorDecl
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 281
+
+---
+
+@fn Processor.run
+@purpose Runs once per tick, seeing only what it declared
+@sig (mut self, view: View, ctx: SystemCtx) -> None
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 283
+
+---
+
+@trait Resource
+@purpose A world resource: any cloneable, thread-safe value (cloned with the world)
+@extends Any, Send, Sync
+@requires
+  fn clone_resource(self) -> dyn Resource
+  fn as_any(self) -> dyn Any
+  fn as_any_mut(mut self) -> dyn Any
+  fn into_any(self) -> dyn Any
+@source_file crates/concordia-terra/src/resource.rs
+@source_line 7
+
+---
+
+@fn Resource.clone_resource
+@purpose Boxed clone
+@sig (self) -> dyn Resource
+@source_file crates/concordia-terra/src/resource.rs
+@source_line 9
+
+---
+
+@fn Resource.as_any
+@purpose Upcast for downcasting
+@sig (self) -> dyn Any
+@source_file crates/concordia-terra/src/resource.rs
+@source_line 11
+
+---
+
+@fn Resource.as_any_mut
+@purpose Mutable upcast for downcasting
+@sig (mut self) -> dyn Any
+@source_file crates/concordia-terra/src/resource.rs
+@source_line 13
+
+---
+
+@fn Resource.into_any
+@purpose Owned upcast for downcasting
+@sig (self) -> dyn Any
+@source_file crates/concordia-terra/src/resource.rs
+@source_line 15
+
+---
+
+@trait System
+@purpose A unit of simulation logic that sees the whole world (an exclusive system)
+@extends Send
+@requires
+  fn name(self) -> str
+  fn run(mut self, world: World, ctx: SystemCtx) -> None
+@provided
+  fn order_if_present(self) -> ([str], [str])
+@implementors [LodSystem, FnSystem]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 40
+
+---
+
+@fn System.name
+@purpose Name (for logs, schedule listings and order constraints)
+@sig (self) -> str
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 42
+
+---
+
+@fn System.run
+@purpose Runs once per tick
+@sig (mut self, world: World, ctx: SystemCtx) -> None
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 44
+
+---
+
+@fn System.order_if_present
+@purpose (`after`, `before`) names in the same phase, honored only when scheduled (another module's nodes may be absent)
+@sig (self) -> ([str], [str])
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 47
+
+---
+
+@trait TickEnd
+@purpose Read-only logic run after every tick, once the clock has advanced (e.g. replay checkpoints)
+@extends Send
+@requires
+  fn name(self) -> str
+  fn run(mut self, world: World) -> None
+@implementors [FnTickEnd]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 105
+
+---
+
+@fn TickEnd.name
+@purpose Name (for listings)
+@sig (self) -> str
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 107
+
+---
+
+@fn TickEnd.run
+@purpose Runs once after each tick
+@sig (mut self, world: World) -> None
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 109
+
+---
+
+@trait SignalList
+@purpose One signal type's list of (target, payload), in raise order until delivered
+@extends Send, Sync
+@requires
+  fn as_any(self) -> dyn Any
+  fn as_any_mut(mut self) -> dyn Any
+  fn clone_box(self) -> dyn SignalList
+  fn is_empty(self) -> bool
+  fn count_for(self, id: EntityId) -> usize
+  fn prepare(mut self, entities: EntityTable) -> None
+  fn hash(self, h: Hasher) -> None ! EcsError
+  fn entries(self) -> [(EntityId, dyn DynReflect)]
+  fn push_dyn(mut self, target: EntityId, value: dyn DynReflect) -> bool
+@implementors [Typed]
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 16
+
+---
+
+@fn SignalList.as_any
+@sig (self) -> dyn Any
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 17
+
+---
+
+@fn SignalList.as_any_mut
+@sig (mut self) -> dyn Any
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 18
+
+---
+
+@fn SignalList.clone_box
+@sig (self) -> dyn SignalList
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 19
+
+---
+
+@fn SignalList.is_empty
+@sig (self) -> bool
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 20
+
+---
+
+@fn SignalList.count_for
+@purpose Pending signals for `id`
+@sig (self, id: EntityId) -> usize
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 22
+
+---
+
+@fn SignalList.prepare
+@purpose Sorts by target (stable, so raise order holds per target) and drops dead targets
+@sig (mut self, entities: EntityTable) -> None
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 24
+
+---
+
+@fn SignalList.hash
+@purpose Hashes the list in delivery order
+@sig (self, h: Hasher) -> None ! EcsError
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 26
+
+---
+
+@fn SignalList.entries
+@purpose Every (target, payload), in list order
+@sig (self) -> [(EntityId, dyn DynReflect)]
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 28
+
+---
+
+@fn SignalList.push_dyn
+@purpose Appends a payload of another Rust type with the same stable name (a typed and a dynamic raise of one signal),...
+@sig (mut self, target: EntityId, value: dyn DynReflect) -> bool
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 31
+
+---
+
+@fn resolve
+@sig (spawned: [EntityId?], target: Target) -> EntityId?
+@source_file crates/concordia-terra/src/command.rs
+@source_line 196
+
+---
+
+@fn register_component
+@purpose Registers `T` in `registry` and marks it as a component
+@sig [T: Component](registry: TypeRegistry) -> None ! RegistryError
+@calls [concordia-reflect.TypeRegistry.register, concordia-reflect.TypeRegistration.insert_data, ReflectComponent.of]
+@source_file crates/concordia-terra/src/component.rs
+@source_line 265
+
+---
+
+@fn register_dynamic_component
+@purpose Registers a runtime-described type (see [`TypeRegistry::register_dynamic`]) as a component
+@sig (registry: TypeRegistry, desc: TypeDesc) -> TypeInfo ! RegistryError
+@calls [concordia-reflect.TypeRegistry.register_dynamic, concordia-reflect.TypeRegistration.insert_data, ReflectComponent.dynamic, concordia-reflect.TypeRegistration.info]
+@source_file crates/concordia-terra/src/component.rs
+@source_line 273
+
+---
+
+@fn live
+@sig (world: World, id: EntityId) -> None ! EcsError
+@calls [World.contains]
+@source_file crates/concordia-terra/src/component.rs
+@source_line 282
+
+---
+
+@fn component_from_json
+@purpose Builds component `name` from JSON, validating shape and ranges; never touches a world
+@sig (registry: TypeRegistry, name: str, json: Value) -> dyn DynReflect ! EcsError
+@calls [component_registration, concordia-reflect.TypeRegistration.from_json]
+@source_file crates/concordia-terra/src/dynamic.rs
+@source_line 101
+
+---
+
+@fn component_registration
+@sig (registry: TypeRegistry, name: str) -> TypeRegistration ! EcsError
+@calls [concordia-reflect.TypeRegistry.get_by_name, reflect_component]
+@source_file crates/concordia-terra/src/dynamic.rs
+@source_line 109
+
+---
+
+@fn reflect_component
+@sig (registration: TypeRegistration) -> ReflectComponent ! EcsError
+@calls [concordia-reflect.TypeRegistration.data, concordia-reflect.TypeRegistration.info]
+@source_file crates/concordia-terra/src/dynamic.rs
+@source_line 158
+
+---
+
+@fn lod_phase
+@purpose The fixed stagger of `id`: due ticks are those where `(tick + phase) mod rate = 0`
+@sig (id: EntityId) -> u32
+@calls [splitmix64]
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 147
+
+---
+
+@fn splitmix64
+@purpose One step of SplitMix64 (Steele, Lea and Flood, 2014): a fixed 64-bit mixer
+@sig (x: u64) -> u64
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 154
+
+---
+
+@fn is_due
+@purpose Whether an entity with `phase` is due at `tick` at `rate`
+@sig (tick: u64, phase: u32, rate: u32) -> bool
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 162
+
+---
+
+@fn lod_system
+@purpose The `terra.lod` exclusive system; add it first in `PrePhysics`
+@sig (position: LodPosition) -> impl System
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 171
+
+---
+
+@fn invalid
+@sig (what: str, expected: str, value: str) -> EcsError
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 208
+
+---
+
+@fn viewer_positions
+@purpose Every viewer's position, in id order
+@sig (world: World, position: LodPosition) -> [f32]
+@calls [World.query, concordia-terra/query.QueryState.for_each]
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 217
+
+---
+
+@fn sync_sim_lods
+@purpose Gives profiled entities a `SimLod` at level 0 (so their first tick is due: either the level changes or level 0 ticks...
+@sig (world: World, start: f64) -> None
+@calls [World.query_filtered, concordia-terra/query.QueryState.for_each, World.insert, World.remove]
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 230
+
+---
+
+@fn profiled
+@purpose Every profiled entity with its profile and current `SimLod`, in query order
+@sig (world: World) -> [(EntityId, LodProfile, SimLod)]
+@calls [World.query, concordia-terra/query.QueryState.for_each]
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 256
+
+---
+
+@fn write_sim_lods
+@purpose Writes the new `SimLod`s back, in the order [`profiled`] read them
+@sig (world: World, work: [(EntityId, LodProfile, SimLod)]) -> None
+@calls [World.query, concordia-terra/query.QueryState.for_each]
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 265
+
+---
+
+@fn lod_stats
+@purpose The world's LOD counts
+@sig (world: World) -> LodStats
+@calls [World.entity_ids_sorted, World.get]
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 342
+
+---
+
+@fn register_lod
+@purpose Registers `LodViewer`, `LodProfile` and `SimLod` with the type registry
+@sig (registry: TypeRegistry) -> None ! RegistryError
+@calls [register_component]
+@source_file crates/concordia-terra/src/lod.rs
+@source_line 357
+
+---
+
+@fn kind_name
+@sig (kind: StorageKind) -> str
+@source_file crates/concordia-terra/src/migrate.rs
+@source_line 29
+
+---
+
+@fn failure
+@sig (to: TypeInfo, message: str) -> EcsError
+@source_file crates/concordia-terra/src/migrate.rs
+@source_line 36
+
+---
+
+@fn matches
+@purpose True if `arch` has every fetched and `with` component and none of the `without` ones
+@sig (arch: ViewArch, query: NamedQuery) -> bool
+@source_file crates/concordia-terra/src/named.rs
+@source_line 243
+
+---
+
+@fn encode
+@purpose Encodes component `name` of the matched archetypes as one column
+@sig (name: str, info: TypeInfo, matched: [ViewArch], rows: usize) -> WireColumn ! QueryError
+@calls [concordia-reflect/wire.ColumnWriter.new, concordia-terra/storage.Column.encode_row, concordia-terra/storage.encode_reflect]
+@source_file crates/concordia-terra/src/named.rs
+@source_line 249
+
+---
+
+@fn observer
+@purpose Starts an observer of `T` named `name`; it runs after each simulation phase in which some entity gained (or lost)...
+@sig [T: Component](name: str, on: Observe) -> ProcessorDecl
+@calls [processor, Key.of]
+@source_file crates/concordia-terra/src/observer.rs
+@source_line 22
+
+---
+
+@fn processor
+@purpose Starts a processor named `name` in `phase`
+@sig (name: str, phase: Phase) -> ProcessorDecl
+@source_file crates/concordia-terra/src/processor.rs
+@source_line 149
+
+---
+
+@fn system
+@purpose Wraps a closure as a named exclusive system
+@sig [F: fn(World, SystemCtx) -> None + Send](name: impl Into[str], f: F) -> FnSystem[F]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 75
+
+---
+
+@fn tick_end
+@purpose Wraps a closure as a named end-of-tick hook
+@sig [F: fn(World) -> None + Send](name: impl Into[str], f: F) -> FnTickEnd[F]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 119
+
+---
+
+@fn flush
+@purpose Applies `buffers` in order; skipped commands are counted in [`TerraStats`]
+@sig (world: World, buffers: impl Iterator[Item=CommandBuffer], ids: DeterministicIdGen) -> None
+@calls [World.resource, World.insert_resource, World.resource_mut]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 625
+
+---
+
+@fn run_processors
+@purpose Runs non-conflicting processors in parallel (`observed` goes to every view, for observers)
+@sig (world: World, members: [dyn Processor], observed: [EntityId], ctx: SystemCtx) -> [Output]
+@calls [Processor.decl, take_resources, build_views, concordia-core.JobSystem.par_chunks_mut, Resources.put]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 649
+
+---
+
+@fn take_resources
+@purpose Takes every resource the processors declared out of the world, to lend to their views
+@sig (world: World, decls: [ProcessorDecl]) -> [(TypeId, dyn Resource)]
+@calls [Access.resources, Resources.take]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 688
+
+---
+
+@fn build_views
+@purpose One view per processor, holding only its declared columns, resources and signals
+@sig (world: World, decls: [ProcessorDecl], lent: [(TypeId, dyn Resource)]) -> [View]
+@calls [CommandBuffer.new, lend_resources, Access.written, Access.touched, ComponentIndex.by_name, ComponentIndex.info, concordia-terra/storage.SharedStore.get_reflect]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 703
+
+---
+
+@fn lend_resources
+@purpose Gives each view its declared resources: exclusive to the one writer, shared among readers
+@sig (views: [View], decls: [ProcessorDecl], lent: [(TypeId, dyn Resource)]) -> None
+@calls [Access.resources]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 804
+
+---
+
+@fn apply_touches
+@purpose Marks archetypes visited by mutable queries as changed (one change tick per query)
+@sig (world: World, touched: [[[usize]]]) -> None
+@calls [ChangeLog.bump]
+@source_file crates/concordia-terra/src/schedule.rs
+@source_line 836
+
+---
+
+@fn json_of
+@purpose A payload as JSON
+@sig (value: dyn DynReflect) -> Value?
+@calls [concordia-reflect.DynReflect.as_serialize]
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 41
+
+---
+
+@fn concrete
+@purpose Any reflected payload as the Rust type `S`
+@sig [S: Component](value: dyn DynReflect) -> S?
+@calls [json_of]
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 46
+
+---
+
+@fn dynamic
+@purpose Any reflected payload as a dynamic value of its own type
+@sig (value: dyn DynReflect) -> DynamicValue?
+@calls [concordia-reflect.DynamicValue.from_json, concordia-reflect.DynReflect.info, json_of]
+@source_file crates/concordia-terra/src/signal.rs
+@source_line 51
+
+---
+
+@fn seconds
+@sig (what: str, s: f32) -> f64 ! EcsError
+@source_file crates/concordia-terra/src/timer.rs
+@source_line 27
+
+---
+
+@fn timers_processor
+@purpose The built-in processor that advances every [`Timer`] first thing each tick
+@sig () -> impl Processor
+@calls [processor, ProcessorDecl.writes, ProcessorDecl.run, View.query, ViewQuery.for_each]
+@source_file crates/concordia-terra/src/timer.rs
+@source_line 93
+
+---
+
+@fn visit
+@purpose Calls `f` for each due row of one piece (every row without `SimLod`s)
+@sig [D: QueryData]((ids,slices): Piece[D], lod: [SimLod]?, step: Due, f: fn(EntityId, Due, Item) -> None) -> None
+@calls [concordia-terra/query.QueryData.get]
+@source_file crates/concordia-terra/src/view.rs
+@source_line 225
+
+---
+
+@fn sim_lods
+@purpose An archetype's `SimLod` rows, if it has them (a LOD-aware view always reads them)
+@sig (arch: ViewArch) -> [SimLod]?
+@calls [concordia-reflect.Reflect.type_info, concordia-terra/storage.typed]
+@source_file crates/concordia-terra/src/view.rs
+@source_line 406
+
+---
+
+@fn split_lods
+@purpose `lod` split like [`split_chunks`] splits rows into `pieces` pieces of `chunk` rows
+@sig (lod: [SimLod]?, chunk: usize, pieces: usize) -> [[SimLod]?]
+@source_file crates/concordia-terra/src/view.rs
+@source_line 415
+
+---
+
+@fn next_uid
+@sig () -> u64
+@source_file crates/concordia-terra/src/world.rs
+@source_line 87

@@ -1,0 +1,627 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-import-fbx
+@lang rust
+@version 0.0.0
+@purpose The FBX importer (`.fbx`, through ufbx): meshes, materials (one `Slab` each), textures, the node hierarchy as a...
+@depends [concordia-assets, concordia-import-model]
+@aid_version 0.2
+@code_version git:e6c5942f
+
+---
+
+@const DEFAULT_RATE
+@purpose Keys per second when the file declares no frame rate
+@type f64
+@value 30.0
+@source_file crates/concordia-import-fbx/src/anim.rs
+@source_line 11
+
+---
+
+@const PATHS
+@type [(ChannelPath, usize); 3]
+@source_file crates/concordia-import-fbx/src/anim.rs
+@source_line 13
+
+---
+
+@const ERROR_LEN
+@type usize
+@value 512
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 11
+
+---
+
+@const CHANNELS
+@purpose Channel ids for `Bake::keys`
+@type [u32; 3]
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 386
+
+---
+
+@type Node
+@kind struct
+@purpose One node (the implicit root has `is_root`)
+@fields
+  name: str
+  parent: usize?
+  mesh: usize?
+  materials: [usize?]
+  is_root: bool
+  translation: [f32; 3]
+  rotation: [f32; 4]
+  scale: [f32; 3]
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 16
+
+---
+
+@type Mesh
+@kind struct
+@purpose One mesh: its name, triangles per material part, and skin
+@fields
+  name: str
+  triangles: [usize]
+  skin: usize?
+  has_normals: bool
+  has_uvs: bool
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 28
+
+---
+
+@type Cluster
+@kind struct
+@purpose One skin cluster: the bone node and the geometry-to-bone (inverse bind) matrix
+@fields
+  bone: usize
+  geometry_to_bone: [f32; 16]
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 37
+
+---
+
+@type MaterialValues
+@kind struct
+@purpose A material's PBR values and texture files
+@fields
+  name: str
+  base_color: [f32; 4]
+  metallic: f32
+  roughness: f32
+  emissive: [f32; 3]
+  emissive_strength: f32
+  base_color_texture: usize?
+  normal_texture: usize?
+  emissive_texture: usize?
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 43
+
+---
+
+@type TextureFile
+@kind struct
+@purpose An image a texture uses: its relative path and any embedded bytes
+@fields
+  relative_filename: str
+  content: bytes
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 56
+
+---
+
+@type Stack
+@kind struct
+@purpose An animation stack
+@fields
+  name: str
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 62
+
+---
+
+@type Scene
+@kind struct
+@purpose A loaded scene, borrowing the bytes it was read from
+@fields
+  raw: NonNull[cu_scene]
+  _bytes: PhantomData[bytes]
+@methods load, ptr, frames_per_second, nodes, node, meshes, corners, clusters, weights, materials, texture_files, stacks, bake, drop
+@implements [Drop]
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 67
+
+---
+
+@fn Scene.load
+@purpose Loads FBX bytes (normalized to Y-up, right-handed meters) or returns ufbx's message
+@sig (data: bytes) -> Scene ! str
+@calls [message]
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 128
+
+---
+
+@fn Scene.ptr
+@sig (self) -> *cu_scene
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 140
+
+---
+
+@fn Scene.frames_per_second
+@purpose The file's animation frame rate (0 when it declares none)
+@sig (self) -> f64
+@calls [get, Scene.ptr]
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 145
+
+---
+
+@fn Scene.nodes
+@purpose Every node, by index
+@sig (self) -> [Node] ! str
+@calls [Scene.ptr, Scene.node, refused]
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 152
+
+---
+
+@fn Scene.node
+@sig (self, i: usize) -> Node?
+@calls [get, Scene.ptr, index, text]
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 160
+
+---
+
+@fn Scene.meshes
+@purpose Every mesh, by index
+@sig (self) -> [Mesh] ! str
+@calls [Scene.ptr, get, refused, text, index]
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 180
+
+---
+
+@fn Scene.corners
+@purpose A mesh part's triangulated corners (three per triangle)
+@sig (self, mesh: usize, part: usize, triangles: usize) -> [Corner]
+@calls [fill_vec, Scene.ptr]
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 204
+
+---
+
+@fn Scene.clusters
+@purpose A skin's clusters, in cluster order (`None` if any is broken)
+@sig (self, skin: usize) -> [Cluster]?
+@calls [get, Scene.ptr, index]
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 213
+
+---
+
+@fn Scene.weights
+@purpose A logical vertex's (cluster, weight) influences, largest first
+@sig (self, skin: usize, vertex: u32) -> [(u32, f32)]
+@calls [Scene.ptr, fill_vec]
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 230
+
+---
+
+@fn Scene.materials
+@purpose Every material, by index
+@sig (self) -> [MaterialValues] ! str
+@calls [Scene.ptr, get, refused, text, index]
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 246
+
+---
+
+@fn Scene.texture_files
+@purpose Every image file textures refer to, by index
+@sig (self) -> [TextureFile] ! str
+@calls [Scene.ptr, get, refused, text, bytes]
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 271
+
+---
+
+@fn Scene.stacks
+@purpose Every animation stack, by index
+@sig (self) -> [Stack] ! str
+@calls [Scene.ptr, get, refused, text]
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 289
+
+---
+
+@fn Scene.bake
+@purpose Bakes a stack to linear keys from time 0 at `rate` keys per second
+@sig (self, stack: usize, rate: f64) -> Bake ! str
+@calls [Scene.ptr, message]
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 303
+
+---
+
+@fn Scene.drop
+@sig (mut self) -> None
+@trait_impl Drop
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 318
+
+---
+
+@type BakedNode
+@kind struct
+@purpose One baked node: its slot in the bake, which scene node, and how many keys per channel
+@fields
+  slot: usize
+  node: usize
+  keys: [usize; 3]
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 325
+
+---
+
+@type Bake
+@kind struct
+@purpose A baked animation stack, alive no longer than its scene
+@fields
+  raw: NonNull[cu_bake]
+  _scene: PhantomData[None]
+@methods ptr, duration, nodes, keys, drop
+@implements [Drop]
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 332
+
+---
+
+@fn Bake.ptr
+@sig (self) -> *cu_bake
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 338
+
+---
+
+@fn Bake.duration
+@purpose Playback length in seconds
+@sig (self) -> f64
+@calls [Bake.ptr]
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 343
+
+---
+
+@fn Bake.nodes
+@purpose The animated nodes
+@sig (self) -> [BakedNode]
+@calls [Bake.ptr, get, index]
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 349
+
+---
+
+@fn Bake.keys
+@purpose One channel's keys (`CHANNELS`) of a baked node
+@sig (self, node: BakedNode, channel: usize) -> [Key]
+@calls [fill_vec, Bake.ptr]
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 367
+
+---
+
+@fn Bake.drop
+@sig (mut self) -> None
+@trait_impl Drop
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 379
+
+---
+
+@type FbxImporter
+@kind struct
+@purpose The FBX importer
+@methods name, version, extensions, default_settings, import
+@implements [Debug, Clone, Copy, Default, Importer]
+@source_file crates/concordia-import-fbx/src/lib.rs
+@source_line 22
+
+---
+
+@fn FbxImporter.name
+@sig (self) -> str
+@trait_impl Importer
+@source_file crates/concordia-import-fbx/src/lib.rs
+@source_line 25
+
+---
+
+@fn FbxImporter.version
+@sig (self) -> u32
+@trait_impl Importer
+@source_file crates/concordia-import-fbx/src/lib.rs
+@source_line 29
+
+---
+
+@fn FbxImporter.extensions
+@sig (self) -> [str]
+@trait_impl Importer
+@source_file crates/concordia-import-fbx/src/lib.rs
+@source_line 36
+
+---
+
+@fn FbxImporter.default_settings
+@sig (self) -> Value
+@calls [concordia-import-model.ModelSettings.defaults]
+@trait_impl Importer
+@source_file crates/concordia-import-fbx/src/lib.rs
+@source_line 40
+
+---
+
+@fn FbxImporter.import
+@sig (self, input: ImportInput) -> ImportOutput ! AssetError
+@calls [Scene.load, Names.of, textures, concordia-import-model.ModelSettings.from_json, materials, prefab, skins, meshes, clips, concordia-assets.SubIds.id]
+@trait_impl Importer
+@source_file crates/concordia-import-fbx/src/lib.rs
+@source_line 44
+
+---
+
+@type Names
+@kind struct
+@purpose Names for nodes, meshes, materials, texture files and clips
+@fields
+  nodes: [str]
+  meshes: [str]
+  materials: [str]
+  textures: [str]
+  clips: [str]
+@methods of
+@source_file crates/concordia-import-fbx/src/names.rs
+@source_line 10
+
+---
+
+@fn Names.of
+@sig (nodes: [Node], meshes: [Mesh], materials: [MaterialValues], textures: [TextureFile], stacks: [Stack]) -> Names
+@calls [file_stem, concordia-import-model.unique_names]
+@source_file crates/concordia-import-fbx/src/names.rs
+@source_line 19
+
+---
+
+@fn clips
+@purpose Imports every stack as a clip whose channels target prefab entities
+@sig (scene: Scene, stacks: [Stack], names: Names, entities: [EntityId?], settings: ModelSettings, out: ImportOutput) -> None ! str
+@calls [concordia-import-model.ModelSettings.check_clips, Scene.frames_per_second, Scene.bake, channels, concordia-import-model.ModelSettings.apply, concordia-import-model.insert_artifact]
+@source_file crates/concordia-import-fbx/src/anim.rs
+@source_line 20
+
+---
+
+@fn channels
+@purpose Every keyed channel of every baked node that is a prefab entity
+@sig (bake: Bake, names: Names, entities: [EntityId?]) -> [Channel]
+@calls [Bake.nodes, Bake.keys, channel_of]
+@source_file crates/concordia-import-fbx/src/anim.rs
+@source_line 54
+
+---
+
+@fn channel_of
+@sig (target: EntityId, bone: str, path: ChannelPath, width: usize, keys: [Key]) -> Channel
+@source_file crates/concordia-import-fbx/src/anim.rs
+@source_line 71
+
+---
+
+@fn index
+@sig (i: i32) -> usize?
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 72
+
+---
+
+@fn message
+@sig (buffer: [c_char]) -> str
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 76
+
+---
+
+@fn refused
+@sig (what: str, i: usize) -> str
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 88
+
+---
+
+@fn text
+@purpose Copies shim text; a null pointer is the empty string
+@sig (s: cu_str) -> str
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 93
+
+---
+
+@fn bytes
+@purpose Copies shim bytes; a null pointer is empty
+@sig (b: cu_bytes) -> bytes
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 103
+
+---
+
+@fn get
+@purpose Calls a shim getter that fills `T`, or `None` when it refuses
+@sig [T: Copy](fill: fn(*T) -> bool) -> T?
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 112
+
+---
+
+@fn fill_vec
+@purpose Fills a buffer of `len` items from a shim writer, keeping what it wrote
+@sig [T: Copy + Default](len: usize, write: fn(*T, usize) -> usize) -> [T]
+@source_file crates/concordia-import-fbx/src/ffi.rs
+@source_line 119
+
+---
+
+@fn textures
+@purpose Decodes every texture file a material uses (embedded bytes, else the file next to the source)
+@sig (files: [TextureFile], materials: [MaterialValues], names: Names, read_relative: dyn fn(str) -> Result[bytes, AssetError], out: ImportOutput) -> dict[usize, str] ! str
+@calls [usages, file_bytes, concordia-assets.image_importer::decode, concordia-import-model.TextureUsage.settings, concordia-import-model.insert_artifact]
+@source_file crates/concordia-import-fbx/src/material.rs
+@source_line 15
+
+---
+
+@fn file_bytes
+@sig (file: TextureFile, read_relative: dyn fn(str) -> Result[bytes, AssetError]) -> bytes?
+@source_file crates/concordia-import-fbx/src/material.rs
+@source_line 39
+
+---
+
+@fn usages
+@purpose The first use of each file (base color and emissive are color; normal maps are normals)
+@sig (materials: [MaterialValues]) -> dict[usize, TextureUsage]
+@source_file crates/concordia-import-fbx/src/material.rs
+@source_line 57
+
+---
+
+@fn materials
+@purpose Imports every material as one slab
+@sig (materials: [MaterialValues], images: dict[usize, str], names: Names, emission_scale: f32, sub_ids: SubIds, out: ImportOutput) -> None ! AssetError
+@calls [concordia-assets.SubIds.parent, slab, concordia-assets.Material.from_slab, concordia-assets.Material.validate, concordia-import-model.insert_artifact]
+@source_file crates/concordia-import-fbx/src/material.rs
+@source_line 74
+
+---
+
+@fn slab
+@purpose ufbx's PBR values (sanitized into the slab's ranges) and textures as one slab
+@sig (m: MaterialValues, texture: dyn fn(usize?) -> AssetRef?) -> Slab
+@calls [concordia-assets.Slab.default]
+@source_file crates/concordia-import-fbx/src/material.rs
+@source_line 109
+
+---
+
+@fn part_sub
+@purpose The sub-path of one material part
+@sig (names: Names, mesh: usize, part: usize) -> str
+@source_file crates/concordia-import-fbx/src/mesh.rs
+@source_line 14
+
+---
+
+@fn meshes
+@purpose Imports every non-empty part, with meshlets per mesh as `meshlets` says; `clusters` holds each used skin's cluster count
+@sig (scene: Scene, meshes: [Mesh], clusters: dict[usize, usize], names: Names, meshlets: MeshletContext, out: ImportOutput) -> None ! str
+@calls [part_sub, part, concordia-import-model.attach_meshlets, concordia-import-model.insert_artifact]
+@source_file crates/concordia-import-fbx/src/mesh.rs
+@source_line 20
+
+---
+
+@fn part
+@sig (scene: Scene, mesh: Mesh, (m,p,triangles): (usize, usize, usize), clusters: dict[usize, usize]) -> MeshData ! str
+@calls [Scene.corners, weld, weights, concordia-import-model.finish_mesh]
+@source_file crates/concordia-import-fbx/src/mesh.rs
+@source_line 48
+
+---
+
+@fn weld
+@purpose One vertex per distinct corner; returns the mesh and each vertex's logical FBX vertex
+@sig (corners: [Corner]) -> (MeshData, [u32]) ! str
+@calls [key]
+@source_file crates/concordia-import-fbx/src/mesh.rs
+@source_line 81
+
+---
+
+@fn key
+@sig (c: Corner) -> [u32; 9]
+@source_file crates/concordia-import-fbx/src/mesh.rs
+@source_line 107
+
+---
+
+@fn weights
+@purpose The four largest influences of each vertex; joint indices are cluster indices
+@sig (scene: Scene, skin: usize, clusters: usize, logical: [u32], data: MeshData) -> None
+@calls [Scene.weights, concordia-import-model.reduce_influences]
+@source_file crates/concordia-import-fbx/src/mesh.rs
+@source_line 115
+
+---
+
+@fn file_stem
+@purpose A texture is named after its image file (FBX texture names are usually slot names)
+@sig (path: str) -> str?
+@source_file crates/concordia-import-fbx/src/names.rs
+@source_line 41
+
+---
+
+@fn prefab
+@purpose Builds the prefab and returns each FBX node's entity id (`None` for the implicit root)
+@sig (nodes: [Node], meshes: [Mesh], names: Names, stem: str, sub_ids: SubIds, out: ImportOutput) -> [EntityId?] ! AssetError
+@calls [model_indices, concordia-import-model.write_prefab, tree]
+@source_file crates/concordia-import-fbx/src/prefab.rs
+@source_line 14
+
+---
+
+@fn model_indices
+@purpose Each FBX node's index in the tree (`None` for the implicit root, which is skipped)
+@sig (nodes: [Node]) -> [usize?]
+@source_file crates/concordia-import-fbx/src/prefab.rs
+@source_line 28
+
+---
+
+@fn tree
+@sig (nodes: [Node], index: [usize?], meshes: [Mesh], names: Names) -> ModelTree
+@calls [transform, parts]
+@source_file crates/concordia-import-fbx/src/prefab.rs
+@source_line 37
+
+---
+
+@fn transform
+@sig (node: Node) -> Transform
+@source_file crates/concordia-import-fbx/src/prefab.rs
+@source_line 59
+
+---
+
+@fn parts
+@purpose One renderer per non-empty material part, with the node's own material in that slot
+@sig (node: Node, meshes: [Mesh], names: Names) -> [MeshPart]
+@calls [part_sub]
+@source_file crates/concordia-import-fbx/src/prefab.rs
+@source_line 68
+
+---
+
+@fn skins
+@purpose Imports every skin a mesh uses; returns each skin's cluster (joint) count
+@sig (scene: Scene, meshes: [Mesh], names: Names, entities: [EntityId?], out: ImportOutput) -> dict[usize, usize] ! str
+@calls [Scene.clusters, concordia-import-model.insert_artifact]
+@source_file crates/concordia-import-fbx/src/skin.rs
+@source_line 13

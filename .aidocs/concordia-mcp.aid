@@ -1,0 +1,660 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-mcp
+@lang rust
+@version 0.0.0
+@purpose `concordia-mcp`: the Concordia MCP server on stdio
+@depends [concordia-api, concordia-app, concordia-command, concordia-core, concordia-reflect, concordia-studio]
+@aid_version 0.2
+@code_version git:67dec7d2
+
+---
+
+@const AGENT_GUIDE
+@type str
+@value include_str!("../../../docs/guides/agents-engine-api.md")
+@source_file crates/concordia-mcp/src/resources.rs
+@source_line 13
+
+---
+
+@const COMPONENT
+@type str
+@value "concordia://schema/component/"
+@source_file crates/concordia-mcp/src/resources.rs
+@source_line 14
+
+---
+
+@const METHOD
+@type str
+@value "concordia://schema/method/"
+@source_file crates/concordia-mcp/src/resources.rs
+@source_line 15
+
+---
+
+@const ENVELOPE
+@purpose The reserved key the hook adds to tool input
+@type str
+@value "_studio"
+@source_file crates/concordia-mcp/src/studio.rs
+@source_line 20
+
+---
+
+@const SYSTEM
+@purpose Who budget escalations are attributed to
+@type str
+@value "system:studio"
+@source_file crates/concordia-mcp/src/studio.rs
+@source_line 22
+
+---
+
+@const INSTRUCTIONS
+@type str
+@source_file crates/concordia-mcp/src/tools.rs
+@source_line 24
+
+---
+
+@const DESTRUCTIVE
+@purpose Mutating tools that delete or replace data
+@type [str; 3]
+@value ["entity_despawn", "component_remove", "scene_new"]
+@source_file crates/concordia-mcp/src/tools.rs
+@source_line 30
+
+---
+
+@type Options
+@kind struct
+@purpose Server options
+@fields
+  project: PathBuf — Project root
+  actor: Actor — Default actor for every tool call (never `human:*`)
+  scene: str? — Scene to open at startup (project-relative) unless the shared engine already has one open
+  deterministic_ids: u64? — Seed for reproducible ids when this server hosts the engine (tests and gates)
+  threads: NonZeroUsize? — Job system threads when this server hosts the engine (default: all cores)
+  log_ring: Arc[LogRing]? — Log ring served by `log_tail` when this server hosts the engine
+  modules: [Arc[dyn EngineModule]] — Engine modules after the core module; their methods become tools (ADR-0046)
+  studio: PathBuf? — Agent Studio folder (project-relative) when `[studio]` is on: per-agent sessions and scopes (ADR-0080)
+  base: EngineConfig? — The project's engine settings (`Project::engine_config`) the fields above refine
+@methods new, engine_config
+@implements [Debug, Clone]
+@source_file crates/concordia-mcp/src/lib.rs
+@source_line 29
+
+---
+
+@fn Options.new
+@purpose Defaults for `project`, acting as `agent:claude-code`
+@sig (project: impl AsRef[Path]) -> Options
+@source_file crates/concordia-mcp/src/lib.rs
+@source_line 52
+
+---
+
+@fn Options.engine_config
+@sig (self) -> EngineConfig
+@calls [concordia-api.EngineConfig.new]
+@source_file crates/concordia-mcp/src/lib.rs
+@source_line 66
+
+---
+
+@type StartError
+@kind enum
+@purpose The server could not start
+@variants
+  | HumanActor(Actor) — `human:*` actors may not act over MCP
+  | Engine(ApiError) — The engine rejected the configuration or the startup scene
+  | Shared(AppError) — The project's shared engine could not be attached or hosted (ADR-0082)
+@implements [Debug, Error]
+@source_file crates/concordia-mcp/src/lib.rs
+@source_line 84
+
+---
+
+@type Connection
+@kind struct
+@purpose The project's shared engine plus the session plain (unstamped) tool calls use
+@fields
+  engine: SharedEngine
+  base: SessionId
+@methods link, base
+@implements [Debug]
+@source_file crates/concordia-mcp/src/lib.rs
+@source_line 100
+
+---
+
+@fn Connection.link
+@sig (self) -> dyn EngineLink
+@calls [concordia-app.SharedEngine.link]
+@source_file crates/concordia-mcp/src/lib.rs
+@source_line 106
+
+---
+
+@fn Connection.base
+@sig (self) -> SessionId
+@source_file crates/concordia-mcp/src/lib.rs
+@source_line 110
+
+---
+
+@type ConcordiaServer
+@kind struct
+@purpose The MCP server: tools over the project's shared engine (ADR-0080, ADR-0082)
+@fields
+  inner: Arc[Inner]
+@methods start, methods, studio, connection, forget_if_exited, invoke, dispatch, engine_call, scene_text, get_info, list_tools, call_tool, list_resources, list_resource_templates, read_resource
+@implements [Debug, Clone, ServerHandler]
+@source_file crates/concordia-mcp/src/lib.rs
+@source_line 117
+
+---
+
+@fn ConcordiaServer.start
+@purpose Attaches to the project's live engine or hosts one (publishing `.concordia/headless.json`), then opens a session...
+@sig async (options: Options) -> ConcordiaServer ! StartError
+@calls [concordia-command.Actor.is_human, concordia-api.MethodRegistry.with_core, connect, StudioGate.new]
+@source_file crates/concordia-mcp/src/lib.rs
+@source_line 132
+
+---
+
+@fn ConcordiaServer.methods
+@purpose Every method the engine serves; one tool each, except `session.open`.
+@sig (self) -> MethodRegistry
+@source_file crates/concordia-mcp/src/lib.rs
+@source_line 153
+
+---
+
+@fn ConcordiaServer.studio
+@sig (self) -> StudioGate?
+@source_file crates/concordia-mcp/src/lib.rs
+@source_line 157
+
+---
+
+@fn ConcordiaServer.connection
+@purpose The current connection; after the host exited, attaches or hosts again
+@sig async (self) -> Arc[Connection] ! ApiError
+@calls [connect]
+@source_file crates/concordia-mcp/src/lib.rs
+@source_line 162
+
+---
+
+@fn ConcordiaServer.forget_if_exited
+@purpose Drops `connection` after its host exited, so the next call reconnects
+@sig async (self, connection: Arc[Connection], error: ApiError) -> None
+@calls [ConcordiaServer.studio, StudioGate.forget_sessions]
+@source_file crates/concordia-mcp/src/lib.rs
+@source_line 183
+
+---
+
+@fn ConcordiaServer.invoke
+@sig async (self, request: CallToolRequestParams) -> CallToolResult ! McpError
+@calls [ConcordiaServer.methods, tool_methods, concordia-core.did_you_mean, reject_human, tool_error, ConcordiaServer.connection, ConcordiaServer.dispatch, ConcordiaServer.forget_if_exited, tool_result]
+@source_file crates/concordia-mcp/src/tools.rs
+@source_line 134
+
+---
+
+@fn ConcordiaServer.dispatch
+@purpose Admits the call (Studio mode) and runs it in the right engine session
+@sig async (self, connection: Connection, method: MethodInfo, arguments: JsonObject) -> Value ! ApiError
+@calls [Connection.link, ConcordiaServer.studio, StudioGate.admit, Connection.base, concordia-api.EngineLink.call]
+@source_file crates/concordia-mcp/src/tools.rs
+@source_line 168
+
+---
+
+@fn ConcordiaServer.engine_call
+@purpose Calls `method` in the base session (resources), reconnecting after a host exit
+@sig async (self, method: str, params: Value) -> Value ! ApiError
+@calls [ConcordiaServer.connection, Connection.link, concordia-api.EngineLink.call, Connection.base, ConcordiaServer.forget_if_exited]
+@source_file crates/concordia-mcp/src/tools.rs
+@source_line 187
+
+---
+
+@fn ConcordiaServer.scene_text
+@purpose The open scene's text (`scene.text`).
+@sig async (self) -> str ! ApiError
+@calls [ConcordiaServer.engine_call]
+@source_file crates/concordia-mcp/src/tools.rs
+@source_line 200
+
+---
+
+@fn ConcordiaServer.get_info
+@sig (self) -> ServerConfig
+@calls [concordia-core.version]
+@trait_impl ServerHandler
+@source_file crates/concordia-mcp/src/tools.rs
+@source_line 207
+
+---
+
+@fn ConcordiaServer.list_tools
+@sig async (self, _: PaginatedRequestParams?, _: RequestContext[RoleServer]) -> ListToolsResult ! McpError
+@calls [tool_methods, ConcordiaServer.methods]
+@trait_impl ServerHandler
+@source_file crates/concordia-mcp/src/tools.rs
+@source_line 217
+
+---
+
+@fn ConcordiaServer.call_tool
+@sig async (self, request: CallToolRequestParams, _: RequestContext[RoleServer]) -> CallToolResponse ! McpError
+@calls [ConcordiaServer.invoke]
+@trait_impl ServerHandler
+@source_file crates/concordia-mcp/src/tools.rs
+@source_line 226
+
+---
+
+@fn ConcordiaServer.list_resources
+@sig async (self, _: PaginatedRequestParams?, _: RequestContext[RoleServer]) -> ListResourcesResult ! McpError
+@calls [list]
+@trait_impl ServerHandler
+@source_file crates/concordia-mcp/src/tools.rs
+@source_line 234
+
+---
+
+@fn ConcordiaServer.list_resource_templates
+@sig async (self, _: PaginatedRequestParams?, _: RequestContext[RoleServer]) -> ListResourceTemplatesResult ! McpError
+@calls [templates]
+@trait_impl ServerHandler
+@source_file crates/concordia-mcp/src/tools.rs
+@source_line 242
+
+---
+
+@fn ConcordiaServer.read_resource
+@sig async (self, request: ReadResourceRequestParams, _: RequestContext[RoleServer]) -> ReadResourceResponse ! McpError
+@calls [read]
+@trait_impl ServerHandler
+@source_file crates/concordia-mcp/src/tools.rs
+@source_line 250
+
+---
+
+@type Inner
+@kind struct
+@fields
+  options: Options
+  methods: MethodRegistry
+  connection: Mutex[Arc[Connection]?]
+  studio: StudioGate?
+@implements [Debug]
+@source_file crates/concordia-mcp/src/lib.rs
+@source_line 122
+
+---
+
+@type Args
+@kind struct
+@purpose Command-line arguments shared by `concordia-mcp` and `concordia mcp`
+@fields
+  project: PathBuf — Project root
+  actor: Actor — Default actor for tool calls (agent:<role>; human:* is rejected)
+  scene: str? — Scene to open at startup (project-relative path)
+  deterministic_ids: u64? — Reproducible ids from this seed (tests only)
+  threads: NonZeroUsize? — Job system threads
+@implements [Debug, Clone, Args]
+@source_file crates/concordia-mcp/src/lib.rs
+@source_line 226
+
+---
+
+@type Cli
+@kind struct
+@purpose Concordia MCP server (stdio)
+@fields
+  args: Args
+@implements [Debug, Parser]
+@source_file crates/concordia-mcp/src/main.rs
+@source_line 10
+
+---
+
+@type Agent
+@kind struct
+@purpose One agent's engine session
+@fields
+  session: SessionId
+  actor: Actor
+@implements [Debug, Clone]
+@source_file crates/concordia-mcp/src/studio.rs
+@source_line 26
+
+---
+
+@type StudioGate
+@kind struct
+@purpose Studio enforcement for one `concordia mcp` server
+@fields
+  root: PathBuf
+  studio: PathBuf
+  slots: Slots
+  policy: Mutex[Policy?]
+  agents: Mutex[dict[str, Agent]]
+  budgets: Mutex[dict[(str, str), (u32, u32)]]
+@methods new, admit, forget_sessions, policy, check_paths, agent, charge
+@implements [Debug]
+@source_file crates/concordia-mcp/src/studio.rs
+@source_line 33
+
+---
+
+@fn StudioGate.new
+@purpose The gate for the project at `root` with Studio files in `<root>/<studio>`
+@sig (root: Path, studio: Path) -> StudioGate
+@calls [concordia-studio.Slots.of_project]
+@source_file crates/concordia-mcp/src/studio.rs
+@source_line 50
+
+---
+
+@fn StudioGate.admit
+@purpose Checks one call and returns the engine session to run it in; strips `_studio` and `actor`
+@sig async (self, engine: dyn EngineLink, base: SessionId, method: MethodInfo, args: JsonObject) -> SessionId ! ApiError
+@calls [not_permitted, StudioGate.policy, concordia-studio.Policy.tool, concordia-api.MethodInfo.tool_name, StudioGate.check_paths, StudioGate.agent, StudioGate.charge]
+@source_file crates/concordia-mcp/src/studio.rs
+@source_line 62
+
+---
+
+@fn StudioGate.forget_sessions
+@purpose Forgets every agent's engine session (the engine they lived in has exited); slots are kept
+@sig (self) -> None
+@source_file crates/concordia-mcp/src/studio.rs
+@source_line 98
+
+---
+
+@fn StudioGate.policy
+@purpose The policy built from the engine's roster, rebuilt when `studio/` changes
+@sig (self, engine: dyn EngineLink) -> Policy ! ApiError
+@calls [concordia-studio.source_hash, poisoned, concordia-studio.ToolCatalog.from_methods, concordia-api.EngineLink.methods, concordia-studio.Roster.load, concordia-studio.Policy.build]
+@source_file crates/concordia-mcp/src/studio.rs
+@source_line 105
+
+---
+
+@fn StudioGate.check_paths
+@purpose Scene, asset, material, rendered-audio, generated, fracture-recipe, garment, body-proxy and exported-cache writes...
+@sig async (self, engine: dyn EngineLink, base: SessionId, policy: Policy, role: str, method: MethodInfo, args: JsonObject) -> None ! ApiError
+@calls [check_script, check_written, concordia-api.EngineLink.call, import_decision, concordia-studio.Policy.write, not_permitted, concordia-api.ApiError.at]
+@source_file crates/concordia-mcp/src/studio.rs
+@source_line 121
+
+---
+
+@fn StudioGate.agent
+@purpose The agent's session, claiming an instance slot on first use
+@sig async (self, engine: dyn EngineLink, policy: Policy, role: str, key: str) -> Agent ! ApiError
+@calls [poisoned, concordia-studio.Slots.claim, not_permitted, concordia-api.ApiError.new, concordia-api.EngineLink.open_session, concordia-api.EngineLink.call]
+@source_file crates/concordia-mcp/src/studio.rs
+@source_line 161
+
+---
+
+@fn StudioGate.charge
+@purpose Counts the call against the agent's in-progress task; over budget blocks the task
+@sig async (self, engine: dyn EngineLink, base: SessionId, policy: Policy, actor: Actor, mutates: bool) -> None ! ApiError
+@calls [current_task, poisoned, concordia-api.EngineLink.call, not_permitted]
+@source_file crates/concordia-mcp/src/studio.rs
+@source_line 199
+
+---
+
+@type Stamp
+@kind struct
+@purpose The `_studio` stamp
+@fields
+  role: str?
+  agent: str
+@source_file crates/concordia-mcp/src/studio.rs
+@source_line 43
+
+---
+
+@fn connect
+@purpose Attaches or hosts, opens the base session, and opens the startup scene if none is open
+@sig async (options: Options) -> Connection ! StartError
+@calls [concordia-app.SharedEngine.attach_or_host, Options.engine_config, concordia-app.SharedEngine.link, concordia-api.EngineLink.open_session, concordia-api.EngineLink.call]
+@source_file crates/concordia-mcp/src/lib.rs
+@source_line 198
+
+---
+
+@fn reconnect_error
+@sig (error: StartError) -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-mcp/src/lib.rs
+@source_line 217
+
+---
+
+@fn run
+@purpose Runs the server on stdio until the client disconnects, with the project's modules
+@sig async (args: Args) -> None ! dyn Error + Send + Sync
+@calls [concordia-core.init, concordia-core.LogConfig.from_env, concordia-core.LogHandle.ring, concordia-app.Project.load, concordia-app.Project.engine_config, ConcordiaServer.start, serve_stdio]
+@source_file crates/concordia-mcp/src/lib.rs
+@source_line 245
+
+---
+
+@fn main
+@sig () -> ExitCode
+@calls [run]
+@source_file crates/concordia-mcp/src/main.rs
+@source_line 15
+
+---
+
+@fn list
+@sig () -> ListResourcesResult
+@source_file crates/concordia-mcp/src/resources.rs
+@source_line 17
+
+---
+
+@fn templates
+@sig () -> ListResourceTemplatesResult
+@source_file crates/concordia-mcp/src/resources.rs
+@source_line 51
+
+---
+
+@fn read
+@sig async (server: ConcordiaServer, uri: str) -> ReadResourceResult ! McpError
+@calls [json_text, ConcordiaServer.engine_call, errors_markdown, ConcordiaServer.scene_text, ConcordiaServer.methods, concordia-api.MethodRegistry.get]
+@source_file crates/concordia-mcp/src/resources.rs
+@source_line 71
+
+---
+
+@fn json_text
+@sig (result: Result[Value, ApiError]) -> str ! McpError
+@source_file crates/concordia-mcp/src/resources.rs
+@source_line 104
+
+---
+
+@fn not_found
+@sig (error: ApiError) -> McpError
+@source_file crates/concordia-mcp/src/resources.rs
+@source_line 109
+
+---
+
+@fn errors_markdown
+@purpose The error table, generated from `ApiErrorKind::ALL`
+@sig () -> str
+@calls [concordia-api.ApiError.from_kind]
+@source_file crates/concordia-mcp/src/resources.rs
+@source_line 120
+
+---
+
+@fn current_task
+@purpose The task `actor` is working on (in progress and assigned to it), if any
+@sig async (engine: dyn EngineLink, base: SessionId, actor: Actor) -> str?
+@calls [concordia-api.EngineLink.call]
+@source_file crates/concordia-mcp/src/studio.rs
+@source_line 238
+
+---
+
+@fn check_written
+@purpose The file named by `args[key]`, when given, must be one `role` may write
+@sig (policy: Policy, role: str, args: JsonObject, key: str) -> None ! ApiError
+@calls [concordia-studio.Policy.write, not_permitted, concordia-api.ApiError.at]
+@source_file crates/concordia-mcp/src/studio.rs
+@source_line 245
+
+---
+
+@fn import_decision
+@purpose Importing writes only `<path>.import.ron`: a role may import a file it may write, or one whose sidecar it may write...
+@sig (policy: Policy, role: str, path: str) -> Decision
+@calls [concordia-studio.Policy.write]
+@source_file crates/concordia-mcp/src/studio.rs
+@source_line 262
+
+---
+
+@fn parse_stamp
+@sig (value: Value) -> Stamp ! ApiError
+@calls [not_permitted]
+@source_file crates/concordia-mcp/src/studio.rs
+@source_line 274
+
+---
+
+@fn not_permitted
+@sig (message: str) -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-mcp/src/studio.rs
+@source_line 288
+
+---
+
+@fn config
+@sig (e: StudioError) -> ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.suggest]
+@source_file crates/concordia-mcp/src/studio.rs
+@source_line 292
+
+---
+
+@fn poisoned
+@sig () -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-mcp/src/studio.rs
+@source_line 297
+
+---
+
+@fn check_script
+@purpose A Blender script (`gen.run`'s `request.script`) runs as the role's own code, so the role must be allowed to write it...
+@sig (policy: Policy, role: str, args: JsonObject) -> None ! ApiError
+@calls [concordia-studio.Policy.write, not_permitted, concordia-api.ApiError.at]
+@source_file crates/concordia-mcp/src/studio.rs
+@source_line 306
+
+---
+
+@fn tool_methods
+@purpose The engine's methods exposed as tools
+@sig (methods: MethodRegistry) -> impl Iterator[Item=MethodInfo]
+@calls [concordia-api.MethodRegistry.iter, is_tool]
+@source_file crates/concordia-mcp/src/tools.rs
+@source_line 33
+
+---
+
+@fn is_tool
+@purpose True for methods MCP exposes as tools ([`MethodInfo::is_agent_tool`])
+@sig (method: MethodInfo) -> bool
+@calls [concordia-api.MethodInfo.is_agent_tool]
+@source_file crates/concordia-mcp/src/tools.rs
+@source_line 38
+
+---
+
+@fn tool
+@sig (method: MethodInfo) -> Tool
+@calls [concordia-api.MethodInfo.tool_name, description, object, concordia-api.params_schema, concordia-api.image_fields, concordia-api.result_schema]
+@source_file crates/concordia-mcp/src/tools.rs
+@source_line 42
+
+---
+
+@fn tool_result
+@purpose A successful result: image fields become image items, the rest one JSON text item; other results are structured
+@sig (method: MethodInfo, value: Value) -> CallToolResult
+@calls [concordia-api.image_fields]
+@source_file crates/concordia-mcp/src/tools.rs
+@source_line 62
+
+---
+
+@fn description
+@purpose Doc comment plus one example call (null fields omitted)
+@sig (method: MethodInfo) -> str
+@calls [concordia-reflect.example_json]
+@source_file crates/concordia-mcp/src/tools.rs
+@source_line 81
+
+---
+
+@fn object
+@sig (schema: Value) -> JsonObject
+@source_file crates/concordia-mcp/src/tools.rs
+@source_line 89
+
+---
+
+@fn error_text
+@purpose Text an agent reads to self-correct: message, suggestions, resource to read, raw data
+@sig (error: ApiError) -> str
+@calls [concordia-api.ApiError.to_jsonrpc]
+@source_file crates/concordia-mcp/src/tools.rs
+@source_line 97
+
+---
+
+@fn tool_error
+@sig (error: ApiError) -> CallToolResult
+@calls [error_text, concordia-api.ApiError.to_jsonrpc]
+@source_file crates/concordia-mcp/src/tools.rs
+@source_line 112
+
+---
+
+@fn reject_human
+@purpose `human:*` actors may not act over MCP
+@sig (arguments: JsonObject) -> ApiError?
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.suggest, concordia-api.ApiError.at]
+@source_file crates/concordia-mcp/src/tools.rs
+@source_line 119
+
+---
+
+@fn serve_stdio
+@purpose Serves MCP on stdin/stdout until the client disconnects
+@sig async (server: ConcordiaServer) -> None ! dyn Error + Send + Sync
+@source_file crates/concordia-mcp/src/tools.rs
+@source_line 260

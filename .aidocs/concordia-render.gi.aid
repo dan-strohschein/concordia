@@ -1,0 +1,1432 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-render/gi
+@lang rust
+@version 0.0.0
+@purpose Dynamic diffuse GI from probes (M4 4.8, DDGI: Majercik et al. 2019 and 2021): the CPU model of the math the GPU...
+@depends [concordia-api, concordia-bvh, concordia-render, concordia-render-types, concordia-render/gi/photon, concordia-rhi, meshopt-sys]
+@aid_version 0.2
+@code_version git:b3bcd6fa
+
+---
+
+@const PARAM_ROWS
+@purpose Rows of the parameter block (`gi.slang`).
+@type usize
+@value 26
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 143
+
+---
+
+@const IRR_TILE
+@purpose Bordered tile sizes in texels (`gi.slang`).
+@type u64
+@value 10
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 145
+
+---
+
+@const DIST_TILE
+@type u64
+@value 18
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 146
+
+---
+
+@const NORMAL_BIAS
+@purpose The sampling biases along the normal and toward the eye, in probe spacings
+@type f32
+@value 0.2
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 148
+
+---
+
+@const VIEW_BIAS
+@type f32
+@value 0.1
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 149
+
+---
+
+@const BASE_HYSTERESIS
+@purpose The blend weight of the old value when nothing changes (Majercik et al. 2019)
+@type f32
+@value 0.97
+@source_file crates/concordia-render/src/gi/probe.rs
+@source_line 6
+
+---
+
+@const MAX_OFFSET
+@purpose Probes move at most this many spacings from their grid point
+@type f32
+@value 0.45
+@source_file crates/concordia-render/src/gi/probe.rs
+@source_line 77
+
+---
+
+@const MIN_CLEARANCE
+@purpose A probe keeps this many spacings from the nearest front face
+@type f32
+@value 0.2
+@source_file crates/concordia-render/src/gi/probe.rs
+@source_line 79
+
+---
+
+@const RELOCATE_MARGIN
+@purpose How far past a backface a buried probe moves, in spacings
+@type f32
+@value 0.05
+@source_file crates/concordia-render/src/gi/probe.rs
+@source_line 81
+
+---
+
+@const CHANGE_LOW
+@purpose Relative changes below this are noise (full hysteresis)
+@type f32
+@value 0.08
+@source_file crates/concordia-render/src/gi/probe.rs
+@source_line 104
+
+---
+
+@const CHANGE_HIGH
+@purpose Relative changes above this are real (minimum hysteresis)
+@type f32
+@value 0.2
+@source_file crates/concordia-render/src/gi/probe.rs
+@source_line 106
+
+---
+
+@const MIN_HYSTERESIS
+@purpose The weight of the old value under a large change
+@type f32
+@value 0.3
+@source_file crates/concordia-render/src/gi/probe.rs
+@source_line 108
+
+---
+
+@const WARMUP
+@purpose Updates run at once when the lattice resets (each adds a bounce): the first `WARMUP_FAST` with hysteresis 0.5, then...
+@type u32
+@value 40
+@source_file crates/concordia-render/src/gi/probe_technique.rs
+@source_line 17
+
+---
+
+@const WARMUP_FAST
+@type u32
+@value 20
+@source_file crates/concordia-render/src/gi/probe_technique.rs
+@source_line 18
+
+---
+
+@const WARMUP_SETTLE
+@type u32
+@value 32
+@source_file crates/concordia-render/src/gi/probe_technique.rs
+@source_line 19
+
+---
+
+@const RELOCATE_UPDATES
+@purpose Updates that relocate the probes near geometry that moved (M9 9.0b5): relocation reads one update's rotated rays, so...
+@type u32
+@value 8
+@source_file crates/concordia-render/src/gi/probe_technique.rs
+@source_line 22
+
+---
+
+@const MIN_TRIANGLES
+@purpose Proxies keep at least this many triangles (smaller meshes are used whole)
+@type usize
+@value 32
+@source_file crates/concordia-render/src/gi/scene.rs
+@source_line 64
+
+---
+
+@const PROXY_ERROR
+@purpose Proxies stay within this fraction of their mesh's extent
+@type f32
+@value 0.01
+@source_file crates/concordia-render/src/gi/scene.rs
+@source_line 66
+
+---
+
+@const FALLBACK
+@purpose What GI sees of a material it doesn't know
+@type GiLook
+@source_file crates/concordia-render/src/gi/scene.rs
+@source_line 68
+
+---
+
+@type RenderSetGi
+@kind struct
+@purpose Turn probe GI (`probes`) on or `off`, optionally changing the probe volume (rays per probe, probe counts, spacing in...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-render/src/gi/api.rs
+@source_line 14
+
+---
+
+@fn RenderSetGi.call
+@sig (engine: Engine, _: CallCtx, p: RenderSetGiParams) -> RenderSetGiResult ! ApiError
+@calls [concordia-render.gi, GiSettings.validate, concordia-api.ApiError.new, concordia-render.set_gi]
+@trait_impl Method
+@source_file crates/concordia-render/src/gi/api.rs
+@source_line 58
+
+---
+
+@type RenderSetGiParams
+@kind struct
+@purpose `render.set_gi` params (omitted volume fields keep their current values)
+@fields
+  technique: GiTechnique — `off` or `probes`
+  rays: u32? — Rays per probe per frame, 1..=512.
+  probes: [u32; 3]? — Probes along x, y and z, each 1..=256.
+  spacing: f32? — Metres between probes, (0, 100]
+  center: [f32; 3]? — A fixed centre for the volume (else it follows the camera)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/gi/api.rs
+@source_line 19
+
+---
+
+@type RenderSetGiResult
+@kind struct
+@purpose `render.set_gi` result: what GI now runs with
+@fields
+  technique: GiTechnique — The technique
+  rays: u32 — Rays per probe per frame
+  probes: [u32; 3] — Probes along x, y and z
+  spacing: f32 — Metres between probes
+  center: [f32; 3]? — The fixed centre, if any
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/gi/api.rs
+@source_line 38
+
+---
+
+@type GiError
+@kind enum
+@purpose What went wrong building GI's view of the scene
+@variants
+  | Proxy(mesh: str, reason: str) — A mesh couldn't be simplified into a proxy
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-render/src/gi/error.rs
+@source_line 5
+
+---
+
+@type ProbeGrid
+@kind struct
+@purpose The probe lattice: probe (i, j, k) sits at `origin + (i, j, k) · spacing` (plus its offset)
+@fields
+  origin: Vec3 — Probe (0, 0, 0)'s grid point
+  counts: UVec3 — Probes along each axis
+  spacing: f32 — Metres between neighbours
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Default]
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 21
+
+---
+
+@fn ProbeGrid.default
+@sig () -> ProbeGrid
+@trait_impl Default
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 31
+
+---
+
+@type GiSun
+@kind struct
+@purpose The sun as GI sees it (physical units)
+@fields
+  direction: Vec3 — The direction light travels
+  illuminance: Vec3 — Illuminance (lux) × colour, on a surface facing the sun
+@methods of
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 42
+
+---
+
+@fn GiSun.of
+@purpose The world's sun (its first directional light), if any
+@sig (world: RenderWorld) -> GiSun?
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 51
+
+---
+
+@type GiLight
+@kind struct
+@purpose A point or spot light as GI sees it (physical units)
+@fields
+  position: Vec3 — Position
+  range: f32 — Reach in metres
+  direction: Vec3 — The spot's axis (unused for points)
+  intensity: Vec3 — Intensity (candela) × colour
+  spot: (f32, f32) — Spot attenuation `saturate(cos · scale + offset)²` (points: 0, 1)
+  shadowed: bool — Casts shadows (GI traces a shadow ray to it)
+@methods from_punctual
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 61
+
+---
+
+@fn GiLight.from_punctual
+@purpose A scene light in GI's physical units
+@sig (l: PunctualLight) -> GiLight
+@calls [concordia-render-types.SpotCone.new, concordia-render-types.candela]
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 78
+
+---
+
+@type GiInputs
+@kind struct
+@purpose One frame's inputs to the probe update
+@fields
+  grid: ProbeGrid — The lattice this frame
+  rays: u32 — Rays per probe
+  frame: u32 — The frame number (rotates the rays)
+  sun: GiSun? — The sun, if any
+  lights: [GiLight] — Point and spot lights
+  sky: [Vec3; 9]? — The sky's irradiance as SH9 (physical), if any: what rays that miss see
+  light_events: [Vec3] — Where lights appeared this frame (probes near them react at once)
+  hysteresis: f32 — The old value's weight when nothing changes (a warm-up lowers it to converge fast)
+  relocate: bool — Move probes out of geometry this update (the renderer does it while a lattice settles; relocating every frame on...
+  moved: [(Vec3, Vec3)] — World bounds (min, max) of geometry that moved, appeared or went (`GiScene::update`'s `changed`): probes whose grid...
+@methods default
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 99
+
+---
+
+@fn GiInputs.default
+@sig () -> GiInputs
+@calls [ProbeGrid.default]
+@trait_impl Default
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 126
+
+---
+
+@type Kernels
+@kind struct
+@purpose The update's kernels
+@fields
+  trace: Pipeline
+  trace_rq: Pipeline? — The trace on hardware ray queries (devices with ray tracing, M4 4.8c).
+  blend_irradiance: Pipeline
+  blend_distance: Pipeline
+  border: Pipeline
+  relocate: Pipeline
+  scroll: Pipeline
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 153
+
+---
+
+@type Slot
+@kind struct
+@purpose A bindless buffer GI writes from the CPU or the GPU (Upload memory, grown as needed)
+@fields
+  buffer: Buffer?
+  size: u64
+  index: u32
+@methods ensure, write, index, buffer
+@implements [Debug, Default]
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 166
+
+---
+
+@fn Slot.ensure
+@purpose Holds at least `size` bytes (contents undefined after growing)
+@sig (mut self, device: dyn Device, size: u64, label: str) -> None ! RenderError
+@calls [concordia-rhi.Device.destroy_buffer, concordia-rhi.Device.create_buffer, concordia-rhi.Device.buffer_index]
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 174
+
+---
+
+@fn Slot.write
+@purpose Writes `bytes` (growing first)
+@sig (mut self, device: dyn Device, bytes: bytes, label: str) -> None ! RenderError
+@calls [Slot.ensure, concordia-rhi.Device.write_buffer]
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 200
+
+---
+
+@fn Slot.index
+@purpose Its bindless index (valid once written)
+@sig (self) -> u32
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 217
+
+---
+
+@fn Slot.buffer
+@sig (self) -> Buffer ! RenderError
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 221
+
+---
+
+@type GiProbes
+@kind struct
+@purpose The probes' GPU state and kernels
+@fields
+  kernels: Kernels
+  params: Slot
+  probes: Slot
+  rays: Slot
+  irradiance: Slot
+  distance: Slot
+  bvh: [Slot; 5]
+  looks: Slot
+  instance_looks: Slot
+  lights: Slot
+  events: Slot
+  moved: Slot — The moved bounds (`GiInputs::moved`), two rows each
+  tlas: (u32, u32) — The instance tree's first node and order entry
+  hardware: HardwareScene? — The scene as acceleration structures (with ray queries)
+  grid: ProbeGrid? — The lattice the atlases hold (a different one resets them)
+@methods new, prepare, update, ray_queries, resets_for, probe_at, probe_states, params_index, irradiance, upload_scene, param_rows, commands
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 228
+
+---
+
+@fn GiProbes.new
+@purpose Compiles the kernels
+@sig (device: dyn Device, compiler: dyn ShaderCompiler) -> GiProbes ! RenderError
+@calls [concordia-render.compute_pipeline, concordia-rhi.Device.caps, concordia-render.compute_pipeline_with]
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 252
+
+---
+
+@fn GiProbes.prepare
+@purpose Uploads this frame's scene and inputs and returns the update's commands (record them in order; the atlases are ready...
+@sig (mut self, device: dyn Device, scene: GiScene, inputs: GiInputs) -> GiPasses ! RenderError
+@calls [valid, GiProbes.resets_for, origin_cell, Slot.write, Slot.ensure, GiProbes.upload_scene, HardwareScene.sync, bytes, light_rows, GiProbes.param_rows, words, GiProbes.commands]
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 293
+
+---
+
+@fn GiProbes.update
+@purpose Runs one update (uploads, traces, blends; waits for the GPU)
+@sig (mut self, device: dyn Device, scene: GiScene, inputs: GiInputs) -> None ! RenderError
+@calls [GiProbes.prepare, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, submit]
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 356
+
+---
+
+@fn GiProbes.ray_queries
+@purpose Whether the update traces with hardware ray queries (else the software BVH)
+@sig (self) -> bool
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 371
+
+---
+
+@fn GiProbes.resets_for
+@purpose Whether the next update with `grid` starts over: the first one, or different counts or spacing, or an origin moved...
+@sig (self, grid: ProbeGrid) -> bool
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 377
+
+---
+
+@fn GiProbes.probe_at
+@purpose The slot of world cell `cell` in lattice `grid` (`None` outside it)
+@sig (self, grid: ProbeGrid, cell: [i32; 3]) -> u32?
+@calls [origin_cell]
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 389
+
+---
+
+@fn GiProbes.probe_states
+@purpose Every probe's relocation offset (xyz) and state (w: 0 inactive, 1 active, 2 fresh), by slot
+@sig (self, device: dyn Device) -> [Vec4] ! RenderError
+@calls [download, Slot.buffer]
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 401
+
+---
+
+@fn GiProbes.params_index
+@purpose The parameter block's bindless index (what sampling reads; valid after `prepare`)
+@sig (self) -> u32
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 419
+
+---
+
+@fn GiProbes.irradiance
+@purpose Probe `probe`'s irradiance texels (8 × 8, rows first; physical lux)
+@sig (self, device: dyn Device, probe: u32) -> [Vec3] ! RenderError
+@calls [download, Slot.buffer]
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 424
+
+---
+
+@fn GiProbes.upload_scene
+@purpose The scene's hierarchy, looks and per-instance looks
+@sig (mut self, device: dyn Device, scene: GiScene) -> None ! RenderError
+@calls [concordia-bvh.GpuBvh.pack, GiScene.accel, words, GiScene.looks, Slot.write, bytes, GiScene.instance_materials]
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 443
+
+---
+
+@fn GiProbes.param_rows
+@purpose The parameter block (`gi.slang`).
+@sig (self, inputs: GiInputs, reset: bool) -> [[u32; 4]; PARAM_ROWS]
+@calls [ray_rotation, origin_row]
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 477
+
+---
+
+@fn GiProbes.commands
+@purpose The update: trace, blend, borders, relocation, with barriers between
+@sig (self, probes: u64, rays: u64, scrolled: bool) -> GiPasses ! RenderError
+@calls [Slot.buffer, concordia-render.compute_barrier]
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 540
+
+---
+
+@type GiPasses
+@kind alias
+@purpose The update's stages, each a named list of commands (a graph pass apiece, so each is timed)
+@fields
+  (alias): [(str, [Command])]
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 623
+
+---
+
+@type HardwareScene
+@kind newtype
+@purpose GI's scene as acceleration structures (instance ids = their indices in the scene)
+@fields
+  0: HardwareAccel
+@methods sync
+@implements [Debug, Default]
+@source_file crates/concordia-render/src/gi/hardware.rs
+@source_line 12
+
+---
+
+@fn HardwareScene.sync
+@purpose Rebuilds what changed and returns the top level's bindless index
+@sig (mut self, device: dyn Device, scene: GiScene) -> u32 ! RenderError
+@calls [concordia-bvh.HardwareAccel.sync, GiScene.accel, GiScene.mesh_version]
+@source_file crates/concordia-render/src/gi/hardware.rs
+@source_line 16
+
+---
+
+@type ProbeRay
+@kind struct
+@purpose One of a probe's rays this frame
+@fields
+  dir: Vec3 — Unit direction
+  hit: f32? — Hit distance (`None`: a miss)
+  backface: bool — The hit is a backface (the probe is inside geometry along this ray)
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-render/src/gi/probe.rs
+@source_line 10
+
+---
+
+@type ProbeState
+@kind enum
+@purpose Whether a probe is traced and sampled
+@variants
+  | Active — Traced and sampled
+  | Inactive — Buried in geometry or seeing nothing: skipped
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-render/src/gi/probe.rs
+@source_line 21
+
+---
+
+@type ProbeTechnique
+@kind struct
+@purpose DDGI-style probes around the camera (`[render] gi = "probes"`)
+@fields
+  settings: GiSettings
+  scene: GiScene
+  probes: GiProbes?
+  frame: u32
+  lights: set[EntityId] — Lights seen last frame (new ones are light events)
+  moved: [((Vec3, Vec3), u32)] — Bounds of geometry that moved, and the updates left to relocate the probes near them
+@methods new, name, configure, holds_mesh, add_mesh, add_material, ray_queries, needs, prepare, age_moved, inputs
+@implements [Default, Technique]
+@source_file crates/concordia-render/src/gi/probe_technique.rs
+@source_line 26
+
+---
+
+@fn ProbeTechnique.new
+@purpose Probes with `settings` (validated by the caller); GPU state is made on the first frame
+@sig (settings: GiSettings) -> ProbeTechnique
+@source_file crates/concordia-render/src/gi/probe_technique.rs
+@source_line 39
+
+---
+
+@fn ProbeTechnique.name
+@sig (self) -> str
+@trait_impl Technique
+@source_file crates/concordia-render/src/gi/probe_technique.rs
+@source_line 48
+
+---
+
+@fn ProbeTechnique.configure
+@sig (mut self, settings: GiSettings) -> None
+@trait_impl Technique
+@source_file crates/concordia-render/src/gi/probe_technique.rs
+@source_line 52
+
+---
+
+@fn ProbeTechnique.holds_mesh
+@sig (self, reference: AssetRef) -> bool
+@calls [GiScene.has_mesh]
+@trait_impl Technique
+@source_file crates/concordia-render/src/gi/probe_technique.rs
+@source_line 56
+
+---
+
+@fn ProbeTechnique.add_mesh
+@sig (mut self, reference: AssetRef, mesh: MeshData) -> None ! RenderError
+@calls [GiScene.add_mesh]
+@trait_impl Technique
+@source_file crates/concordia-render/src/gi/probe_technique.rs
+@source_line 60
+
+---
+
+@fn ProbeTechnique.add_material
+@sig (mut self, reference: AssetRef, material: Material) -> None
+@calls [GiScene.add_material]
+@trait_impl Technique
+@source_file crates/concordia-render/src/gi/probe_technique.rs
+@source_line 66
+
+---
+
+@fn ProbeTechnique.ray_queries
+@sig (self) -> bool
+@trait_impl Technique
+@source_file crates/concordia-render/src/gi/probe_technique.rs
+@source_line 70
+
+---
+
+@fn ProbeTechnique.needs
+@purpose Probes trace the scene, not the screen
+@sig (self) -> ScreenInputs
+@trait_impl Technique
+@source_file crates/concordia-render/src/gi/probe_technique.rs
+@source_line 75
+
+---
+
+@fn ProbeTechnique.prepare
+@purpose This frame's probe update and the parameter block's bindless index for sampling
+@sig (mut self, frame: GiFrame) -> Prepared? ! RenderError
+@calls [GiProbes.new, GiScene.update, ProbeTechnique.inputs, ProbeTechnique.age_moved, GiProbes.resets_for, GiProbes.update, GiProbes.prepare, GiProbes.params_index]
+@trait_impl Technique
+@source_file crates/concordia-render/src/gi/probe_technique.rs
+@source_line 80
+
+---
+
+@fn ProbeTechnique.age_moved
+@purpose Counts one update off each moved bound, forgetting those done
+@sig (mut self) -> None
+@source_file crates/concordia-render/src/gi/probe_technique.rs
+@source_line 144
+
+---
+
+@fn ProbeTechnique.inputs
+@purpose The update's inputs from the render world and the camera
+@sig (mut self, world: RenderWorld, camera: Mat4, sky: ([[f32; 3]; 9], f32)?) -> GiInputs
+@calls [grid, GiSun.of]
+@source_file crates/concordia-render/src/gi/probe_technique.rs
+@source_line 152
+
+---
+
+@type GiLook
+@kind struct
+@purpose What a GI ray sees of a material: diffuse albedo and emission (nits)
+@fields
+  albedo: Vec3 — Diffuse albedo (linear)
+  emission: Vec3 — Emitted luminance in nits
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-render/src/gi/scene.rs
+@source_line 14
+
+---
+
+@type GiInstance
+@kind struct
+@purpose A mesh placed with a material this frame
+@fields
+  mesh: AssetRef — The mesh
+  material: AssetRef — Its material
+  world: Mat4 — Object → world
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-render/src/gi/scene.rs
+@source_line 23
+
+---
+
+@type UpdateReport
+@kind struct
+@purpose What [`GiScene::update`] did
+@fields
+  rebuilt: bool — The instance level was rebuilt (else refitted)
+  moved: usize — Instances whose transform changed
+  skipped: usize — Instances left out (their mesh has no proxy)
+  changed: [(Vec3, Vec3)] — World bounds (min, max) of what changed: a moved instance's old and new place, and every instance that appeared or...
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/concordia-render/src/gi/scene.rs
+@source_line 34
+
+---
+
+@type GiScene
+@kind struct
+@purpose GI's scene, kept across frames
+@fields
+  meshes: dict[AssetRef, u32]
+  proxies: [Bvh]
+  mesh_version: u64 — Bumped whenever a proxy is added or replaced (hardware structures rebuild)
+  materials: dict[AssetRef, u32]
+  looks: [GiLook]
+  fallback: u32? — The look of a material GI doesn't know (a mid grey), once needed
+  accel: Accel
+  placed: [(u32, Mat4)] — What the instance level was built over: (proxy, world) per instance
+  instance_materials: [u32]
+@methods add_mesh, add_material, update, changed_bounds, world_bounds, look_of, mesh_version, has_mesh, accel, instance_materials, looks
+@implements [Debug, Default]
+@source_file crates/concordia-render/src/gi/scene.rs
+@source_line 48
+
+---
+
+@fn GiScene.add_mesh
+@purpose Adds (or replaces) `reference`'s proxy
+@sig (mut self, reference: AssetRef, mesh: MeshData) -> None ! GiError
+@calls [concordia-bvh.Bvh.build, proxy]
+@source_file crates/concordia-render/src/gi/scene.rs
+@source_line 149
+
+---
+
+@fn GiScene.add_material
+@purpose Adds (or replaces) `reference`'s look
+@sig (mut self, reference: AssetRef, look: Material) -> None
+@calls [material]
+@source_file crates/concordia-render/src/gi/scene.rs
+@source_line 166
+
+---
+
+@fn GiScene.update
+@purpose Places this frame's instances: a refit when the same meshes keep their order, else a rebuild
+@sig (mut self, instances: [GiInstance]) -> UpdateReport
+@calls [GiScene.look_of, concordia-bvh.Accel.set_transforms, concordia-bvh.Accel.build, GiScene.changed_bounds]
+@source_file crates/concordia-render/src/gi/scene.rs
+@source_line 180
+
+---
+
+@fn GiScene.changed_bounds
+@purpose The world bounds of the placements in `placed` or `self.placed` but not both (by mesh and exact transform, counting...
+@sig (self, placed: [(u32, Mat4)]) -> [(Vec3, Vec3)]
+@calls [GiScene.world_bounds]
+@source_file crates/concordia-render/src/gi/scene.rs
+@source_line 227
+
+---
+
+@fn GiScene.world_bounds
+@purpose Placement `(mesh, world)`'s world-space bounds (`None` for an unknown mesh)
+@sig (self, (mesh,world): (u32, Mat4)) -> (Vec3, Vec3)?
+@calls [concordia-bvh.Bvh.bounds]
+@source_file crates/concordia-render/src/gi/scene.rs
+@source_line 250
+
+---
+
+@fn GiScene.look_of
+@purpose `reference`'s look index (the fallback's when GI doesn't know it)
+@sig (mut self, reference: AssetRef) -> u32
+@source_file crates/concordia-render/src/gi/scene.rs
+@source_line 267
+
+---
+
+@fn GiScene.mesh_version
+@purpose Changes whenever a proxy is added or replaced
+@sig (self) -> u64
+@source_file crates/concordia-render/src/gi/scene.rs
+@source_line 278
+
+---
+
+@fn GiScene.has_mesh
+@purpose Whether `reference` has a proxy
+@sig (self, reference: AssetRef) -> bool
+@source_file crates/concordia-render/src/gi/scene.rs
+@source_line 283
+
+---
+
+@fn GiScene.accel
+@purpose The structure rays are traced against
+@sig (self) -> Accel
+@source_file crates/concordia-render/src/gi/scene.rs
+@source_line 288
+
+---
+
+@fn GiScene.instance_materials
+@purpose Per placed instance, its material's index in [`Self::looks`]
+@sig (self) -> [u32]
+@source_file crates/concordia-render/src/gi/scene.rs
+@source_line 293
+
+---
+
+@fn GiScene.looks
+@purpose Every material's look, by index
+@sig (self) -> [GiLook]
+@source_file crates/concordia-render/src/gi/scene.rs
+@source_line 298
+
+---
+
+@type GiTechnique
+@kind enum
+@purpose How diffuse light bounces (`[render] gi`)
+@variants
+  | off — Direct light only (plus the environment's SH9 ambient)
+  | probes — DDGI-style probes around the camera
+  | photon — Photon: distance fields, the surface cache and a final gather from the screen (M9)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/gi/settings.rs
+@source_line 11
+
+---
+
+@type GiSettings
+@kind struct
+@purpose The probe volume (`[render.probes]`; validated when read)
+@fields
+  rays: u32 — Rays per probe per frame (1..=512).
+  probes: [u32; 3] — Probes along x, y and z (each 1..=256).
+  spacing: f32 — Metres between probes
+  center: [f32; 3]? — A fixed centre for the volume (`None`: it follows the camera)
+@methods default, validate, try_from
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default, TryFrom[RawGiSettings]]
+@source_file crates/concordia-render/src/gi/settings.rs
+@source_line 24
+
+---
+
+@fn GiSettings.default
+@sig () -> GiSettings
+@trait_impl Default
+@source_file crates/concordia-render/src/gi/settings.rs
+@source_line 36
+
+---
+
+@fn GiSettings.validate
+@purpose Refuses values out of range
+@sig (self) -> None ! RenderError
+@source_file crates/concordia-render/src/gi/settings.rs
+@source_line 48
+
+---
+
+@fn GiSettings.try_from
+@sig (r: RawGiSettings) -> GiSettings ! str
+@calls [GiSettings.validate]
+@trait_impl TryFrom[RawGiSettings]
+@source_file crates/concordia-render/src/gi/settings.rs
+@source_line 99
+
+---
+
+@type RawGiSettings
+@kind struct
+@purpose `[render.probes]` as written, before validation
+@fields
+  rays: u32
+  probes: [u32; 3]
+  spacing: f32
+  center: [f32; 3]?
+@methods default, from
+@implements [Debug, Clone, Copy, Serialize, Deserialize, Default, From[GiSettings]]
+@source_file crates/concordia-render/src/gi/settings.rs
+@source_line 72
+
+---
+
+@fn RawGiSettings.default
+@sig () -> RawGiSettings
+@calls [GiSettings.default]
+@trait_impl Default
+@source_file crates/concordia-render/src/gi/settings.rs
+@source_line 80
+
+---
+
+@fn RawGiSettings.from
+@sig (s: GiSettings) -> RawGiSettings
+@trait_impl From[GiSettings]
+@source_file crates/concordia-render/src/gi/settings.rs
+@source_line 86
+
+---
+
+@type Gi
+@kind struct
+@purpose GI's technique and settings
+@fields
+  technique: GiTechnique — The technique
+  settings: GiSettings — The probe volume
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-render/src/gi/settings.rs
+@source_line 113
+
+---
+
+@type GiState
+@kind struct
+@purpose GI as the renderer runs it
+@fields
+  gi: Gi
+  technique: dyn Technique?
+  stats: GiStats
+@methods set, ray_queries, needs, holds_mesh, add_mesh, add_material, prepare, surface_cache, stats
+@implements [Default]
+@source_file crates/concordia-render/src/gi/state.rs
+@source_line 11
+
+---
+
+@fn GiState.set
+@purpose Chooses the technique and volume (refusing settings out of range); a new technique starts fresh, the same one takes...
+@sig (mut self, gi: Gi) -> None ! RenderError
+@calls [GiSettings.validate, Technique.configure, technique_for]
+@source_file crates/concordia-render/src/gi/state.rs
+@source_line 20
+
+---
+
+@fn GiState.ray_queries
+@purpose Whether the technique traces with ray queries
+@sig (self) -> bool
+@calls [Technique.ray_queries]
+@source_file crates/concordia-render/src/gi/state.rs
+@source_line 37
+
+---
+
+@fn GiState.needs
+@purpose The screen inputs the technique reads (none while off)
+@sig (self) -> ScreenInputs
+@calls [Technique.needs]
+@source_file crates/concordia-render/src/gi/state.rs
+@source_line 42
+
+---
+
+@fn GiState.holds_mesh
+@purpose Whether GI has what it needs of mesh `reference` (always, while off)
+@sig (self, reference: AssetRef) -> bool
+@source_file crates/concordia-render/src/gi/state.rs
+@source_line 49
+
+---
+
+@fn GiState.add_mesh
+@purpose Gives GI a mesh (while on)
+@sig (mut self, reference: AssetRef, mesh: MeshData) -> None ! RenderError
+@calls [Technique.add_mesh]
+@source_file crates/concordia-render/src/gi/state.rs
+@source_line 56
+
+---
+
+@fn GiState.add_material
+@purpose Gives GI a material (while on)
+@sig (mut self, reference: AssetRef, material: Material) -> None
+@calls [Technique.add_material]
+@source_file crates/concordia-render/src/gi/state.rs
+@source_line 68
+
+---
+
+@fn GiState.prepare
+@purpose This frame's GI passes and the parameter block's bindless index for sampling (`None` while off); records the stats
+@sig (mut self, frame: GiFrame) -> Prepared? ! RenderError
+@calls [Technique.prepare, Technique.name, GiState.ray_queries, Technique.photon_stats]
+@source_file crates/concordia-render/src/gi/state.rs
+@source_line 76
+
+---
+
+@fn GiState.surface_cache
+@purpose The technique's surface cache, if it keeps one (M9 9.3b).
+@sig (mut self) -> SurfaceCache?
+@calls [Technique.surface_cache]
+@source_file crates/concordia-render/src/gi/state.rs
+@source_line 98
+
+---
+
+@fn GiState.stats
+@purpose What GI did last frame
+@sig (self) -> GiStats
+@source_file crates/concordia-render/src/gi/state.rs
+@source_line 122
+
+---
+
+@type ScreenInputs
+@kind struct
+@purpose The screen inputs a technique reads, so the renderer runs the passes that make them (9.0b4).
+@fields
+  depth: bool — The camera prepass's depth
+  normals: bool — The prepass's normals and roughness (`forward_pass::PrepassNormals`)
+  lobes: bool — With the normals, the second closure's and the haze lobe's (`pipelines::PREPASS_LOBES`; M9 9.7c).
+  hzb: bool — The hierarchical depth buffer
+@methods prepass
+@implements [Debug, Clone, Copy, Default, PartialEq, Eq]
+@source_file crates/concordia-render/src/gi/technique.rs
+@source_line 18
+
+---
+
+@fn ScreenInputs.prepass
+@purpose Whether any of them needs the camera prepass
+@sig (self) -> bool
+@source_file crates/concordia-render/src/gi/technique.rs
+@source_line 32
+
+---
+
+@type GiFrame
+@kind struct
+@purpose What a frame gives GI
+@fields
+  device: dyn Device
+  compiler: dyn ShaderCompiler
+  world: RenderWorld
+  camera: Mat4 — The camera's world transform
+  sky: ([[f32; 3]; 9], f32)? — The environment's SH9 and intensity, if any
+  screen: GiScreen? — The camera prepass, when a technique reads it (M9 9.6a).
+@implements [Clone, Copy]
+@source_file crates/concordia-render/src/gi/technique.rs
+@source_line 39
+
+---
+
+@type Prepared
+@kind struct
+@purpose One frame's GI work
+@fields
+  passes: GiPasses — Named passes for the frame graph, in order
+  params: u32? — The parameter block's bindless index the forward pass samples (`None`: nothing to sample)
+  screen_gi: u32? — A screen-space irradiance texture (half resolution) the forward pass reads for diffuse GI instead (M9 9.6a).
+  screen_reflection: [u32?; 3] — Screen-space reflected-radiance textures (half resolution) the forward pass reads for specular instead of the...
+@source_file crates/concordia-render/src/gi/technique.rs
+@source_line 52
+
+---
+
+@type GiStats
+@kind struct
+@purpose What GI did last frame (`render.stats` `gi`)
+@fields
+  technique: str — The technique that ran (`off` when none did)
+  ray_queries: bool — Whether it traced with ray queries (else the software BVH)
+  passes: [str] — The passes it added to the frame graph, in order
+  photon: PhotonStats? — Photon's surface cache, when Photon ran (M9 9.9a).
+@implements [Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/gi/technique.rs
+@source_line 120
+
+---
+
+@type PhotonStats
+@kind struct
+@purpose Photon's surface cache as an agent sees it (`render.stats` `gi.photon`; M9 9.9a).
+@fields
+  cards: u32 — Cards with atlas space
+  captured: u32 — Of those, cards captured
+  lit: u32 — Cards lit last frame
+  atlas_used: u64 — Atlas texels in use
+  atlas_texels: u64 — The atlas's texels
+  update_lag: u64 — Frames since the longest-waiting captured card was lit
+  missing: [str] — Entities whose cards found no atlas space (their GI hits read black)
+  stale: [str] — Entities with a card unlit for over `STALE_FRAMES` (its light lags changes)
+@implements [Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/gi/technique.rs
+@source_line 134
+
+---
+
+@trait Technique
+@purpose A diffuse GI technique
+@extends Send
+@requires
+  fn name(self) -> str
+  fn configure(mut self, settings: GiSettings) -> None
+  fn holds_mesh(self, reference: AssetRef) -> bool
+  fn add_mesh(mut self, reference: AssetRef, mesh: MeshData) -> None ! RenderError
+  fn add_material(mut self, reference: AssetRef, material: Material) -> None
+  fn prepare(mut self, frame: GiFrame) -> Prepared? ! RenderError
+  fn ray_queries(self) -> bool
+  fn needs(self) -> ScreenInputs
+@provided
+  fn photon_stats(self) -> PhotonStats?
+  fn surface_cache(mut self) -> SurfaceCache?
+  fn screen_gi(self) -> (Texture, (u32, u32))?
+  fn screen_reflection(self, _lobe: ReflectionLobe) -> (Texture, (u32, u32))?
+@implementors [PhotonTechnique, ProbeTechnique]
+@source_file crates/concordia-render/src/gi/technique.rs
+@source_line 67
+
+---
+
+@fn Technique.name
+@purpose Its name in `render.stats`.
+@sig (self) -> str
+@source_file crates/concordia-render/src/gi/technique.rs
+@source_line 69
+
+---
+
+@fn Technique.configure
+@purpose Takes new (validated) settings
+@sig (mut self, settings: GiSettings) -> None
+@source_file crates/concordia-render/src/gi/technique.rs
+@source_line 71
+
+---
+
+@fn Technique.holds_mesh
+@purpose Whether it has what it needs of mesh `reference`
+@sig (self, reference: AssetRef) -> bool
+@source_file crates/concordia-render/src/gi/technique.rs
+@source_line 73
+
+---
+
+@fn Technique.add_mesh
+@purpose Takes a mesh
+@sig (mut self, reference: AssetRef, mesh: MeshData) -> None ! RenderError
+@source_file crates/concordia-render/src/gi/technique.rs
+@source_line 75
+
+---
+
+@fn Technique.add_material
+@purpose Takes a material
+@sig (mut self, reference: AssetRef, material: Material) -> None
+@source_file crates/concordia-render/src/gi/technique.rs
+@source_line 77
+
+---
+
+@fn Technique.prepare
+@purpose This frame's passes and parameter block (`None`: nothing this frame)
+@sig (mut self, frame: GiFrame) -> Prepared? ! RenderError
+@source_file crates/concordia-render/src/gi/technique.rs
+@source_line 79
+
+---
+
+@fn Technique.ray_queries
+@purpose Whether it traces with ray queries
+@sig (self) -> bool
+@source_file crates/concordia-render/src/gi/technique.rs
+@source_line 81
+
+---
+
+@fn Technique.needs
+@purpose The screen inputs it reads
+@sig (self) -> ScreenInputs
+@source_file crates/concordia-render/src/gi/technique.rs
+@source_line 83
+
+---
+
+@fn Technique.photon_stats
+@purpose Its surface cache's report (Photon; none for others)
+@sig (self) -> PhotonStats?
+@source_file crates/concordia-render/src/gi/technique.rs
+@source_line 85
+
+---
+
+@fn Technique.surface_cache
+@purpose Its surface cache, whose cards the renderer captures each frame (M9 9.3b; none by default)
+@sig (mut self) -> SurfaceCache?
+@source_file crates/concordia-render/src/gi/technique.rs
+@source_line 89
+
+---
+
+@fn Technique.screen_gi
+@purpose Its screen-space irradiance texture and size, if it keeps one (M9 9.6a; read back in tests)
+@sig (self) -> (Texture, (u32, u32))?
+@source_file crates/concordia-render/src/gi/technique.rs
+@source_line 94
+
+---
+
+@fn Technique.screen_reflection
+@purpose Its reflections texture for `lobe` and size, if it keeps one (M9 9.7a; read back in tests)
+@sig (self, _lobe: ReflectionLobe) -> (Texture, (u32, u32))?
+@source_file crates/concordia-render/src/gi/technique.rs
+@source_line 99
+
+---
+
+@fn origin_cell
+@purpose The world cell of the lattice's probe (0, 0, 0): rounded once, here, for the CPU and the GPU
+@sig (grid: ProbeGrid) -> [i32; 3]
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 626
+
+---
+
+@fn origin_row
+@purpose The parameter block's row 24: the origin cell as integers (`gi.slang` reads it, M9 9.0b5).
+@sig (grid: ProbeGrid) -> [u32; 4]
+@calls [origin_cell]
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 631
+
+---
+
+@fn valid
+@purpose The grid, checked: counts 1..=256, a finite spacing and origin, 1..=512 rays (what the blend kernels hold in group...
+@sig (inputs: GiInputs) -> ProbeGrid ! RenderError
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 638
+
+---
+
+@fn light_rows
+@purpose Four rows per light: position + range, axis, intensity, (spot scale, offset, shadowed, 0)
+@sig (lights: [GiLight]) -> [f32]
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 657
+
+---
+
+@fn ray_rotation
+@purpose A rotation that changes every frame (so the rays cover every direction over time)
+@sig (frame: u32) -> Mat3
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 672
+
+---
+
+@fn bytes
+@sig (rows: [[f32; 4]]) -> bytes
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 687
+
+---
+
+@fn words
+@sig (rows: [[u32; 4]]) -> bytes
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 694
+
+---
+
+@fn submit
+@sig (device: dyn Device, list: CommandList) -> None ! RenderError
+@calls [concordia-rhi.Device.submit, concordia-rhi.Device.wait_idle]
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 701
+
+---
+
+@fn download
+@purpose `size` bytes of `buffer`, copied to a readback buffer
+@sig (device: dyn Device, buffer: Buffer, size: u64) -> bytes ! RenderError
+@calls [concordia-rhi.Device.create_buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, submit, concordia-rhi.Device.read_buffer, concordia-rhi.Device.destroy_buffer]
+@source_file crates/concordia-render/src/gi/gpu.rs
+@source_line 712
+
+---
+
+@fn encode
+@purpose `d` on the [-1, 1]² square
+@sig (d: Vec3) -> Vec2
+@calls [sign]
+@source_file crates/concordia-render/src/gi/octa.rs
+@source_line 6
+
+---
+
+@fn decode
+@purpose The unit direction at `p` on the square
+@sig (p: Vec2) -> Vec3
+@calls [sign]
+@source_file crates/concordia-render/src/gi/octa.rs
+@source_line 21
+
+---
+
+@fn texel_dir
+@purpose The direction through the centre of texel `t` of a `size`² map (no border)
+@sig (t: UVec2, size: u32) -> Vec3
+@calls [decode]
+@source_file crates/concordia-render/src/gi/octa.rs
+@source_line 33
+
+---
+
+@fn texel_of
+@purpose The texel of a `size`² map that direction `d` falls in
+@sig (d: Vec3, size: u32) -> UVec2
+@calls [encode]
+@source_file crates/concordia-render/src/gi/octa.rs
+@source_line 39
+
+---
+
+@fn sign
+@purpose ±1 per component (0 counts as +1, so the fold is defined on the axes)
+@sig (p: Vec2) -> Vec2
+@source_file crates/concordia-render/src/gi/octa.rs
+@source_line 49
+
+---
+
+@fn chebyshev
+@purpose How visible a point at `distance` is from a probe whose rays toward it had depth moments `(mean, mean²)`...
+@sig (moments: Vec2, distance: f32) -> f32
+@source_file crates/concordia-render/src/gi/probe.rs
+@source_line 30
+
+---
+
+@fn relocate
+@purpose A probe's offset from its grid point after this frame's `rays`, starting from `offset` (moved out of geometry and...
+@sig (rays: [ProbeRay], offset: Vec3, spacing: f32) -> (Vec3, ProbeState)
+@calls [nearest]
+@source_file crates/concordia-render/src/gi/probe.rs
+@source_line 43
+
+---
+
+@fn nearest
+@purpose The nearest of `hits`
+@sig (hits: impl Iterator[Item=(ProbeRay, f32)]) -> (ProbeRay, f32)?
+@source_file crates/concordia-render/src/gi/probe.rs
+@source_line 72
+
+---
+
+@fn hysteresis
+@purpose The weight of the old value when blending in `sample` (adaptive: lower when the value changes a lot, 0.5 at most on...
+@sig (old: f32, sample: f32, base: f32, light_event: bool) -> f32
+@source_file crates/concordia-render/src/gi/probe.rs
+@source_line 85
+
+---
+
+@fn grid
+@purpose The lattice: centred on the settings' centre, else ahead of the camera where its view meets the ground (within half...
+@sig (s: GiSettings, camera: Mat4) -> ProbeGrid
+@source_file crates/concordia-render/src/gi/probe_technique.rs
+@source_line 183
+
+---
+
+@fn proxy
+@purpose `mesh` simplified for GI rays (1% of its extent, at least 32 triangles)
+@sig (mesh: MeshData) -> [Triangle] ! GiError
+@calls [check, meshopt-sys.simplify]
+@source_file crates/concordia-render/src/gi/scene.rs
+@source_line 74
+
+---
+
+@fn check
+@purpose A whole index list is triangles over existing vertices
+@sig (mesh: MeshData) -> None ! str
+@source_file crates/concordia-render/src/gi/scene.rs
+@source_line 103
+
+---
+
+@fn material
+@purpose What a GI ray sees of `material`
+@sig (material: Material) -> GiLook
+@source_file crates/concordia-render/src/gi/scene.rs
+@source_line 118
+
+---
+
+@fn technique_for
+@purpose The technique `gi` runs (`None` while off); the one place that matches on [`GiTechnique`]
+@sig (gi: Gi) -> dyn Technique?
+@calls [ProbeTechnique.new, concordia-render/gi/photon.PhotonTechnique.new]
+@source_file crates/concordia-render/src/gi/technique.rs
+@source_line 108

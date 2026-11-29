@@ -1,0 +1,556 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-platform
+@lang rust
+@version 0.0.0
+@purpose Windowing (winit) and file watching, behind engine-owned types
+@aid_version 0.2
+@code_version git:6cd92ec1
+
+---
+
+@const SCROLL_LINE_PX
+@purpose Logical pixels one scroll line stands for when a trackpad reports pixels
+@type f32
+@value 20.0
+@source_file crates/concordia-platform/src/scroll.rs
+@source_line 7
+
+---
+
+@const STOP_POLL
+@purpose How often [`RunOptions::stop`] is checked
+@type Duration
+@value Duration::from_millis(50)
+@source_file crates/concordia-platform/src/window.rs
+@source_line 179
+
+---
+
+@type CursorIcon
+@kind enum
+@purpose A cursor shape
+@variants
+  | Arrow — The arrow
+  | Pointer — A pointing hand (buttons and other clickables)
+  | Text — A text beam
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default]
+@source_file crates/concordia-platform/src/cursor.rs
+@source_line 5
+
+---
+
+@type PlatformError
+@kind enum
+@purpose A window or watcher could not be created or run
+@variants
+  | EventLoop(str) — The OS event loop failed (or is not on the main thread on macOS)
+  | Window(str) — The window could not be created
+  | Watch(path: str, message: str) — The file watcher could not start
+@implements [Debug, Error]
+@source_file crates/concordia-platform/src/error.rs
+@source_line 5
+
+---
+
+@type Modifiers
+@kind struct
+@purpose The modifiers held with a key
+@fields
+  shift: bool — Shift (extends a selection)
+  command: bool — Ctrl or Cmd (shortcuts)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default]
+@source_file crates/concordia-platform/src/typing.rs
+@source_line 8
+
+---
+
+@type ChangeKind
+@kind enum
+@purpose What happened to a file
+@variants
+  | Created — It appeared
+  | Modified — Its contents changed
+  | Removed — It is gone
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord]
+@source_file crates/concordia-platform/src/watch.rs
+@source_line 16
+
+---
+
+@type FileChanged
+@kind struct
+@purpose One file change, with the path relative to the watched root
+@fields
+  path: PathBuf — Path relative to the root
+  kind: ChangeKind — What happened
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-platform/src/watch.rs
+@source_line 27
+
+---
+
+@type FileWatcher
+@kind struct
+@purpose Watches a directory tree; each debounce window yields at most one change per file, judged by its modification time...
+@fields
+  _debouncer: Debouncer[RecommendedWatcher, RecommendedCache]
+  rx: Receiver[FileChanged]
+@methods fmt, new, recv_timeout, try_iter
+@implements [Debug]
+@source_file crates/concordia-platform/src/watch.rs
+@source_line 36
+
+---
+
+@fn FileWatcher.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-platform/src/watch.rs
+@source_line 42
+
+---
+
+@fn FileWatcher.new
+@purpose Watches `root` recursively; paths matching any `ignore` glob (relative to root) are dropped
+@sig (root: Path, debounce: Duration, ignore: [str]) -> FileWatcher ! PlatformError
+@calls [glob_set, Tracker.new, forward]
+@source_file crates/concordia-platform/src/watch.rs
+@source_line 52
+
+---
+
+@fn FileWatcher.recv_timeout
+@purpose The next change, waiting at most `timeout`
+@sig (self, timeout: Duration) -> FileChanged?
+@source_file crates/concordia-platform/src/watch.rs
+@source_line 78
+
+---
+
+@fn FileWatcher.try_iter
+@purpose Changes already received, without waiting
+@sig (self) -> impl Iterator[Item=FileChanged]
+@source_file crates/concordia-platform/src/watch.rs
+@source_line 83
+
+---
+
+@type Stamp
+@kind alias
+@purpose Modification time and size: a file "changed" only if these differ
+@fields
+  (alias): (SystemTime?, u64)
+@source_file crates/concordia-platform/src/watch.rs
+@source_line 116
+
+---
+
+@type Tracker
+@kind struct
+@purpose Known files under the root; changes are derived by comparing the file system to it, so the result does not depend on...
+@fields
+  root: PathBuf
+  ignores: GlobSet
+  files: dict[PathBuf, Stamp]
+@methods new, observe, diff_file, diff_dir, scan, ignored, relative
+@source_file crates/concordia-platform/src/watch.rs
+@source_line 120
+
+---
+
+@fn Tracker.new
+@sig (root: PathBuf, ignores: GlobSet) -> Tracker
+@calls [Tracker.scan]
+@source_file crates/concordia-platform/src/watch.rs
+@source_line 127
+
+---
+
+@fn Tracker.observe
+@purpose One change per touched file, comparing it (or a touched directory's subtree) to what was known
+@sig (mut self, paths: impl Iterator[Item=PathBuf]) -> [FileChanged]
+@calls [Tracker.relative, Tracker.ignored, Tracker.diff_dir, Tracker.diff_file]
+@source_file crates/concordia-platform/src/watch.rs
+@source_line 138
+
+---
+
+@fn Tracker.diff_file
+@sig (mut self, rel: Path, out: dict[PathBuf, ChangeKind]) -> None
+@calls [stamp]
+@source_file crates/concordia-platform/src/watch.rs
+@source_line 163
+
+---
+
+@fn Tracker.diff_dir
+@sig (mut self, rel: Path, out: dict[PathBuf, ChangeKind]) -> None
+@calls [Tracker.scan, Tracker.diff_file]
+@source_file crates/concordia-platform/src/watch.rs
+@source_line 181
+
+---
+
+@fn Tracker.scan
+@purpose Every non-ignored file under `dir`, by root-relative path
+@sig (self, dir: Path) -> dict[PathBuf, Stamp]
+@calls [Tracker.relative, Tracker.ignored, stamp]
+@source_file crates/concordia-platform/src/watch.rs
+@source_line 200
+
+---
+
+@fn Tracker.ignored
+@sig (self, rel: Path) -> bool
+@source_file crates/concordia-platform/src/watch.rs
+@source_line 228
+
+---
+
+@fn Tracker.relative
+@sig (self, path: Path) -> PathBuf?
+@source_file crates/concordia-platform/src/watch.rs
+@source_line 232
+
+---
+
+@type WindowDesc
+@kind struct
+@purpose How to open a window
+@fields
+  title: str — Title bar text
+  width: NonZeroU32 — Width in logical pixels
+  height: NonZeroU32 — Height in logical pixels
+  resizable: bool — Whether the user can resize it
+  fullscreen: bool — Borderless fullscreen on the current display
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-platform/src/window.rs
+@source_line 29
+
+---
+
+@fn WindowDesc.default
+@sig () -> WindowDesc
+@trait_impl Default
+@source_file crates/concordia-platform/src/window.rs
+@source_line 44
+
+---
+
+@type NativeView
+@kind enum
+@purpose The window's native view, for attaching a GPU surface
+@variants
+  | AppKit(NonNull[c_void]) — macOS: the content `NSView`
+  | Xlib(display: NonNull[c_void], window: u64) — X11 through Xlib: the `Display*` and the window id
+  | Xcb(connection: NonNull[c_void], window: u32) — X11 through XCB: the `xcb_connection_t*` and the window id
+  | Wayland(display: NonNull[c_void], surface: NonNull[c_void]) — Wayland: the `wl_display*` and the `wl_surface*`
+@methods from_raw
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-platform/src/window.rs
+@source_line 58
+
+---
+
+@fn NativeView.from_raw
+@purpose The view behind a window and display handle pair, if the platform has one
+@sig (window: RawWindowHandle, display: RawDisplayHandle) -> NativeView?
+@source_file crates/concordia-platform/src/window.rs
+@source_line 86
+
+---
+
+@type WindowEvent
+@kind enum
+@purpose Something that happened to the window (engine-owned, not winit's)
+@variants
+  | Opened(width: u32, height: u32, scale_factor: f64, view: NativeView?) — The window exists; size in physical pixels
+  | Resized(width: u32, height: u32) — New size in physical pixels
+  | ScaleChanged(scale_factor: f64) — The DPI scale changed (e.g. moved to another display)
+  | Focused(bool) — Keyboard focus gained (true) or lost
+  | CloseRequested — The user asked to close the window
+  | Closing — The window is about to be destroyed (sent once, on every exit path): release anything that refers to it, such as a...
+  | Input(InputEvent) — Keyboard, mouse or scroll input (pointer positions in logical pixels)
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-platform/src/window.rs
+@source_line 114
+
+---
+
+@type Flow
+@kind enum
+@purpose What the app wants after an event
+@variants
+  | Continue — Keep running
+  | Exit — Close the window and return from [`run_window`]
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-platform/src/window.rs
+@source_line 151
+
+---
+
+@type RunOptions
+@kind struct
+@purpose Options for [`run_window`]
+@fields
+  exit_after: Duration? — Close automatically after this long (smoke tests)
+  stop: Arc[AtomicBool]? — Close once another thread sets this (checked every [`STOP_POLL`])
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-platform/src/window.rs
+@source_line 171
+
+---
+
+@type Runner
+@kind struct
+@fields
+  desc: WindowDesc
+  app: dyn WindowApp
+  window: Window?
+  cursor: CursorIcon
+  modifiers: Modifiers
+  deadline: Instant?
+  stop: Arc[AtomicBool]?
+  error: PlatformError?
+@methods send, open, scale, resumed, window_event, device_event, exiting, about_to_wait
+@implements [ApplicationHandler]
+@source_file crates/concordia-platform/src/window.rs
+@source_line 204
+
+---
+
+@fn Runner.send
+@sig (mut self, event_loop: ActiveEventLoop, event: WindowEvent) -> None
+@calls [WindowApp.event, WindowApp.cursor, cursor_to_winit]
+@source_file crates/concordia-platform/src/window.rs
+@source_line 216
+
+---
+
+@fn Runner.open
+@sig (mut self, event_loop: ActiveEventLoop) -> WindowEvent ! PlatformError
+@calls [native_view]
+@source_file crates/concordia-platform/src/window.rs
+@source_line 229
+
+---
+
+@fn Runner.scale
+@sig (self) -> f64
+@source_file crates/concordia-platform/src/window.rs
+@source_line 256
+
+---
+
+@fn Runner.resumed
+@sig (mut self, event_loop: ActiveEventLoop) -> None
+@calls [Runner.open, Runner.send]
+@trait_impl ApplicationHandler
+@source_file crates/concordia-platform/src/window.rs
+@source_line 262
+
+---
+
+@fn Runner.window_event
+@sig (mut self, event_loop: ActiveEventLoop, _: WindowId, event: WindowEvent) -> None
+@calls [convert, Runner.scale, Runner.send, typed]
+@trait_impl ApplicationHandler
+@source_file crates/concordia-platform/src/window.rs
+@source_line 275
+
+---
+
+@fn Runner.device_event
+@sig (mut self, event_loop: ActiveEventLoop, _: DeviceId, event: DeviceEvent) -> None
+@calls [Runner.send]
+@trait_impl ApplicationHandler
+@source_file crates/concordia-platform/src/window.rs
+@source_line 296
+
+---
+
+@fn Runner.exiting
+@sig (mut self, _: ActiveEventLoop) -> None
+@calls [WindowApp.event]
+@trait_impl ApplicationHandler
+@source_file crates/concordia-platform/src/window.rs
+@source_line 306
+
+---
+
+@fn Runner.about_to_wait
+@sig (mut self, event_loop: ActiveEventLoop) -> None
+@trait_impl ApplicationHandler
+@source_file crates/concordia-platform/src/window.rs
+@source_line 312
+
+---
+
+@trait WindowApp
+@purpose Receives window events
+@requires
+  fn event(mut self, event: WindowEvent) -> Flow
+@provided
+  fn cursor(self) -> CursorIcon
+@implementors [Viewer]
+@source_file crates/concordia-platform/src/window.rs
+@source_line 159
+
+---
+
+@fn WindowApp.event
+@purpose Handles one event
+@sig (mut self, event: WindowEvent) -> Flow
+@source_file crates/concordia-platform/src/window.rs
+@source_line 161
+
+---
+
+@fn WindowApp.cursor
+@purpose The cursor to show (asked after every event)
+@sig (self) -> CursorIcon
+@source_file crates/concordia-platform/src/window.rs
+@source_line 164
+
+---
+
+@fn cursor_to_winit
+@purpose winit's cursor for `icon`
+@sig (icon: CursorIcon) -> CursorIcon
+@source_file crates/concordia-platform/src/cursor.rs
+@source_line 16
+
+---
+
+@fn key_from_winit
+@purpose The engine key for a winit physical key (`None` for keys the engine does not name)
+@sig (key: K) -> KeyCode?
+@calls [letter, digit, function, other]
+@source_file crates/concordia-platform/src/keys.rs
+@source_line 8
+
+---
+
+@fn mouse_button_from_winit
+@purpose The engine button for a winit mouse button
+@sig (button: WinitButton) -> MouseButton?
+@source_file crates/concordia-platform/src/keys.rs
+@source_line 16
+
+---
+
+@fn letter
+@sig (key: K) -> KeyCode?
+@source_file crates/concordia-platform/src/keys.rs
+@source_line 27
+
+---
+
+@fn digit
+@sig (key: K) -> KeyCode?
+@source_file crates/concordia-platform/src/keys.rs
+@source_line 60
+
+---
+
+@fn function
+@sig (key: K) -> KeyCode?
+@source_file crates/concordia-platform/src/keys.rs
+@source_line 77
+
+---
+
+@fn other
+@sig (key: K) -> KeyCode?
+@source_file crates/concordia-platform/src/keys.rs
+@source_line 96
+
+---
+
+@fn scroll_from_winit
+@purpose The engine's `Scroll` event (in lines) for a winit scroll delta at a window scale factor
+@sig (delta: MouseScrollDelta, scale: f64) -> InputEvent
+@source_file crates/concordia-platform/src/scroll.rs
+@source_line 10
+
+---
+
+@fn text_from_key
+@purpose The typed input a key press makes, if any
+@sig (key: KeyCode, text: str?, mods: Modifiers) -> TextInput?
+@calls [insert]
+@source_file crates/concordia-platform/src/typing.rs
+@source_line 16
+
+---
+
+@fn insert
+@purpose `text` without control characters, as an insertion (`None` if nothing is left)
+@sig (text: str) -> TextInput?
+@source_file crates/concordia-platform/src/typing.rs
+@source_line 47
+
+---
+
+@fn glob_set
+@sig (patterns: [str]) -> GlobSet ! str
+@source_file crates/concordia-platform/src/watch.rs
+@source_line 88
+
+---
+
+@fn forward
+@sig (raw: Receiver[DebounceEventResult], tx: Sender[FileChanged], tracker: Tracker) -> None
+@calls [Tracker.observe]
+@source_file crates/concordia-platform/src/watch.rs
+@source_line 99
+
+---
+
+@fn stamp
+@sig (path: Path) -> Stamp?
+@source_file crates/concordia-platform/src/watch.rs
+@source_line 246
+
+---
+
+@fn run_window
+@purpose Opens the window and runs the event loop until the app exits; must be called on the main thread
+@sig (desc: WindowDesc, options: RunOptions, app: dyn WindowApp) -> None ! PlatformError
+@source_file crates/concordia-platform/src/window.rs
+@source_line 182
+
+---
+
+@fn native_view
+@sig (window: Window) -> NativeView?
+@calls [NativeView.from_raw]
+@source_file crates/concordia-platform/src/window.rs
+@source_line 329
+
+---
+
+@fn convert
+@sig (event: WindowEvent, scale: f64) -> WindowEvent?
+@calls [input]
+@source_file crates/concordia-platform/src/window.rs
+@source_line 337
+
+---
+
+@fn typed
+@purpose A pressed key's typed text (repeats included, so held editing keys repeat)
+@sig (event: WindowEvent, mods: Modifiers) -> TextInput?
+@calls [key_from_winit, text_from_key, insert]
+@source_file crates/concordia-platform/src/window.rs
+@source_line 354
+
+---
+
+@fn input
+@sig (event: WindowEvent, scale: f64) -> InputEvent?
+@calls [key_from_winit, mouse_button_from_winit, scroll_from_winit]
+@source_file crates/concordia-platform/src/window.rs
+@source_line 372

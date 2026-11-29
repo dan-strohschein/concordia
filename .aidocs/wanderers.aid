@@ -1,0 +1,153 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module wanderers
+@lang rust
+@version 0.0.0
+@purpose Sample gameplay module `wanderers` (M2 phase 2.6d): wanderers drift with a heading that turns at random, spend...
+@depends [concordia-core, concordia-script-guest]
+@aid_version 0.2
+@code_version git:c30b2e13
+
+---
+
+@const SPEND
+@purpose Energy spent per second of wandering
+@type f32
+@value 0.25
+@source_file examples/m2-scripting/scripts/wanderers/src/lib.rs
+@source_line 79
+
+---
+
+@const REGAIN
+@purpose Energy regained per second of rest
+@type f32
+@value 0.5
+@source_file examples/m2-scripting/scripts/wanderers/src/lib.rs
+@source_line 81
+
+---
+
+@type Position
+@kind struct
+@purpose Where a wanderer is
+@fields
+  x: f32 — X (meters)
+  y: f32 — Y (meters)
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-scripting/scripts/wanderers/src/lib.rs
+@source_line 19
+
+---
+
+@type Wander
+@kind struct
+@purpose How a wanderer moves
+@fields
+  heading: f32 — Direction (radians)
+  speed: f32 — Meters per second
+  turn: f32 — Largest turn per second (radians)
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file examples/m2-scripting/scripts/wanderers/src/lib.rs
+@source_line 29
+
+---
+
+@fn Wander.default
+@sig () -> Wander
+@trait_impl Default
+@source_file examples/m2-scripting/scripts/wanderers/src/lib.rs
+@source_line 41
+
+---
+
+@type Energy
+@kind struct
+@purpose Energy: spent while wandering, regained while resting
+@fields
+  value: f32 — 0 to 1
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file examples/m2-scripting/scripts/wanderers/src/lib.rs
+@source_line 53
+
+---
+
+@fn Energy.default
+@sig () -> Energy
+@trait_impl Default
+@source_file examples/m2-scripting/scripts/wanderers/src/lib.rs
+@source_line 60
+
+---
+
+@type Resting
+@kind struct
+@purpose Present while a wanderer rests
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-scripting/scripts/wanderers/src/lib.rs
+@source_line 68
+
+---
+
+@type Tired
+@kind struct
+@purpose Raised when a wanderer runs out of energy
+@fields
+  at: Position — Where it stopped
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-scripting/scripts/wanderers/src/lib.rs
+@source_line 73
+
+---
+
+@type Wanderers
+@kind struct
+@purpose The module
+@methods describe, run
+@implements [Module]
+@source_file examples/m2-scripting/scripts/wanderers/src/lib.rs
+@source_line 84
+
+---
+
+@fn Wanderers.describe
+@sig () -> ModuleDesc
+@calls [concordia-script-guest.describe_type, concordia-script-guest.processor, concordia-script-guest.ProcessorBuilder.writes, concordia-script-guest.ProcessorBuilder.without, concordia-script-guest.ProcessorBuilder.build, concordia-script-guest.ProcessorBuilder.receives, concordia-script-guest.ProcessorBuilder.with, concordia-script-guest.ProcessorBuilder.after]
+@trait_impl Module
+@source_file examples/m2-scripting/scripts/wanderers/src/lib.rs
+@source_line 87
+
+---
+
+@fn Wanderers.run
+@sig (name: str, ctx: RunCtx) -> None ! str
+@calls [walk, tired, rest]
+@trait_impl Module
+@source_file examples/m2-scripting/scripts/wanderers/src/lib.rs
+@source_line 128
+
+---
+
+@fn walk
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.dt, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.rng, concordia-core.SimRng.next_f32, concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.signal, concordia-script-guest.RunCtx.write]
+@source_file examples/m2-scripting/scripts/wanderers/src/lib.rs
+@source_line 138
+
+---
+
+@fn tired
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.signals, concordia-script-guest.RunCtx.log, concordia-script-guest.RunCtx.insert]
+@source_file examples/m2-scripting/scripts/wanderers/src/lib.rs
+@source_line 159
+
+---
+
+@fn rest
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.dt, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.remove, concordia-script-guest.RunCtx.write]
+@source_file examples/m2-scripting/scripts/wanderers/src/lib.rs
+@source_line 167

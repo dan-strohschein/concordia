@@ -1,0 +1,558 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-sdf
+@lang rust
+@version 0.0.0
+@purpose Mesh signed distance fields (M9 9.1, ADR-0201): sparse narrow-band bricks built offline from a mesh, deterministic...
+@depends [concordia-bvh, concordia-core]
+@aid_version 0.2
+@code_version git:2f326131
+
+---
+
+@const MAGIC
+@type [u8; 4]
+@value b"CSDF"
+@source_file crates/concordia-sdf/src/cache.rs
+@source_line 10
+
+---
+
+@const VERSION
+@purpose Bumped whenever the build or the layout changes (old cache entries are then ignored)
+@type u32
+@value 1
+@source_file crates/concordia-sdf/src/cache.rs
+@source_line 12
+
+---
+
+@const BRICK
+@purpose Cells along a brick's side; a brick holds `BRICK + 1` samples per side, sharing its border samples with its neighbours
+@type u32
+@value 7
+@source_file crates/concordia-sdf/src/field.rs
+@source_line 16
+
+---
+
+@const BRICK_SAMPLES
+@purpose Samples per brick (8³)
+@type usize
+@value ((BRICK + 1) * (BRICK + 1) * (BRICK + 1)) as usize
+@source_file crates/concordia-sdf/src/field.rs
+@source_line 18
+
+---
+
+@const EMPTY_OUTSIDE
+@purpose A table entry for a brick wholly outside the band, outside the mesh
+@type u32
+@value u32::MAX
+@source_file crates/concordia-sdf/src/field.rs
+@source_line 20
+
+---
+
+@const EMPTY_INSIDE
+@purpose A table entry for a brick wholly outside the band, inside the mesh
+@type u32
+@value u32::MAX - 1
+@source_file crates/concordia-sdf/src/field.rs
+@source_line 22
+
+---
+
+@const HIT_VOXELS
+@purpose A ray hits when it comes within this many voxels of the surface: walls thinner than a voxel still stop rays (the...
+@type f32
+@value 0.5
+@source_file crates/concordia-sdf/src/field.rs
+@source_line 25
+
+---
+
+@const MAX_STEPS
+@purpose Sphere-tracing steps at most
+@type u32
+@value 512
+@source_file crates/concordia-sdf/src/field.rs
+@source_line 27
+
+---
+
+@const MAX_RESOLUTION
+@purpose Voxels along a field's longest side, at most
+@type u32
+@value 512
+@source_file crates/concordia-sdf/src/settings.rs
+@source_line 8
+
+---
+
+@const MAX_MIPS
+@purpose Levels a field has, at most (each halves the last's voxels)
+@type u32
+@value 4
+@source_file crates/concordia-sdf/src/settings.rs
+@source_line 10
+
+---
+
+@const BETA
+@purpose A node counts as a dipole when the point is this many times its radius away
+@type f32
+@value 2.0
+@source_file crates/concordia-sdf/src/winding.rs
+@source_line 10
+
+---
+
+@type Reader
+@kind struct
+@purpose Reads little-endian values off a byte slice
+@fields
+  bytes: bytes
+  at: usize
+@methods take, u32, f32, vec3
+@source_file crates/concordia-sdf/src/cache.rs
+@source_line 132
+
+---
+
+@fn Reader.take
+@sig (mut self, n: usize) -> bytes ! SdfError
+@source_file crates/concordia-sdf/src/cache.rs
+@source_line 138
+
+---
+
+@fn Reader.u32
+@sig (mut self) -> u32 ! SdfError
+@calls [Reader.take]
+@source_file crates/concordia-sdf/src/cache.rs
+@source_line 146
+
+---
+
+@fn Reader.f32
+@sig (mut self) -> f32 ! SdfError
+@calls [Reader.u32]
+@source_file crates/concordia-sdf/src/cache.rs
+@source_line 151
+
+---
+
+@fn Reader.vec3
+@sig (mut self) -> Vec3 ! SdfError
+@calls [Reader.f32]
+@source_file crates/concordia-sdf/src/cache.rs
+@source_line 155
+
+---
+
+@type SdfError
+@kind enum
+@purpose A distance-field error
+@variants
+  | Invalid(what: str, reason: str) — A setting or input out of range
+  | Decode(str) — Encoded bytes that aren't a field (or another version's)
+  | Cache(str) — The derived-data cache failed
+@methods invalid
+@implements [Debug, Error]
+@source_file crates/concordia-sdf/src/error.rs
+@source_line 7
+
+---
+
+@fn SdfError.invalid
+@sig (what: str, reason: impl Into[str]) -> SdfError
+@source_file crates/concordia-sdf/src/error.rs
+@source_line 25
+
+---
+
+@type SdfLevel
+@kind struct
+@purpose One level of a field
+@fields
+  voxel: f32 — Voxel size in metres
+  bricks: UVec3 — Bricks along x, y and z
+  table: [u32] — Per brick (x fastest): its index in `data`, or [`EMPTY_OUTSIDE`] / [`EMPTY_INSIDE`]
+  data: [f32] — Stored bricks' samples, [`BRICK_SAMPLES`] each (x fastest), in metres
+@methods samples, sample
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-sdf/src/field.rs
+@source_line 31
+
+---
+
+@fn SdfLevel.samples
+@purpose Samples along each axis
+@sig (self) -> UVec3
+@source_file crates/concordia-sdf/src/field.rs
+@source_line 176
+
+---
+
+@fn SdfLevel.sample
+@purpose The trilinear distance at `p` (inside the field's bounds)
+@sig (self, origin: Vec3, band: u32, p: Vec3) -> f32
+@calls [SdfLevel.samples, index]
+@source_file crates/concordia-sdf/src/field.rs
+@source_line 181
+
+---
+
+@type MeshSdf
+@kind struct
+@purpose A mesh's distance field (see the module)
+@fields
+  origin: Vec3
+  extent: Vec3
+  band: u32
+  open: bool
+  levels: [SdfLevel]
+@methods encode, decode, cache_key, build_cached, build, open, bounds, levels, level, voxel, band_width, distance, distance_at, trace
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-sdf/src/field.rs
+@source_line 44
+
+---
+
+@fn MeshSdf.encode
+@purpose The field's bytes (deterministic: one build, one encoding)
+@sig (self) -> bytes
+@calls [put_u32, put_vec3]
+@source_file crates/concordia-sdf/src/cache.rs
+@source_line 16
+
+---
+
+@fn MeshSdf.decode
+@purpose A field from [`MeshSdf::encode`]'s bytes
+@sig (bytes: bytes) -> MeshSdf ! SdfError
+@calls [Reader.take, Reader.u32, Reader.vec3, Reader.f32]
+@source_file crates/concordia-sdf/src/cache.rs
+@source_line 39
+
+---
+
+@fn MeshSdf.cache_key
+@purpose The cache key of the field of `positions` and `indices` with `settings`
+@sig (positions: [[f32; 3]], indices: [u32], settings: SdfSettings) -> DdcKey
+@calls [concordia-core.DdcKey.of, SdfSettings.key_bytes]
+@source_file crates/concordia-sdf/src/cache.rs
+@source_line 86
+
+---
+
+@fn MeshSdf.build_cached
+@purpose The field from `ddc` when it holds it, else built and stored; and whether it was cached
+@sig (ddc: Ddc, positions: [[f32; 3]], indices: [u32], settings: SdfSettings) -> (MeshSdf, bool) ! SdfError
+@calls [MeshSdf.cache_key, concordia-core.Ddc.get, MeshSdf.decode, MeshSdf.build, concordia-core.Ddc.put, MeshSdf.encode]
+@source_file crates/concordia-sdf/src/cache.rs
+@source_line 103
+
+---
+
+@fn MeshSdf.build
+@purpose Builds the field of the triangles `indices` makes of `positions` with `settings`
+@sig (positions: [[f32; 3]], indices: [u32], settings: SdfSettings) -> MeshSdf ! SdfError
+@calls [SdfSettings.validate, triangles, concordia-bvh.Bvh.build, concordia-bvh.Bvh.bounds, SdfError.invalid, Winding.new, LevelJob.build, is_open]
+@source_file crates/concordia-sdf/src/field.rs
+@source_line 54
+
+---
+
+@fn MeshSdf.open
+@purpose Whether the mesh had an edge not shared by exactly two triangles (its sign is the winding number's best answer, not...
+@sig (self) -> bool
+@source_file crates/concordia-sdf/src/field.rs
+@source_line 99
+
+---
+
+@fn MeshSdf.bounds
+@purpose The field's bounds (min, max): the mesh's, grown by the coarsest band
+@sig (self) -> (Vec3, Vec3)
+@source_file crates/concordia-sdf/src/field.rs
+@source_line 104
+
+---
+
+@fn MeshSdf.levels
+@purpose Levels (each with voxels twice the last's)
+@sig (self) -> usize
+@source_file crates/concordia-sdf/src/field.rs
+@source_line 109
+
+---
+
+@fn MeshSdf.level
+@purpose Level `k` (`None` past the last)
+@sig (self, k: usize) -> SdfLevel?
+@source_file crates/concordia-sdf/src/field.rs
+@source_line 114
+
+---
+
+@fn MeshSdf.voxel
+@purpose Level `k`'s voxel size (the last level's past the end)
+@sig (self, k: usize) -> f32
+@source_file crates/concordia-sdf/src/field.rs
+@source_line 119
+
+---
+
+@fn MeshSdf.band_width
+@purpose Level 0's band: distances out to it are kept
+@sig (self) -> f32
+@calls [MeshSdf.voxel]
+@source_file crates/concordia-sdf/src/field.rs
+@source_line 126
+
+---
+
+@fn MeshSdf.distance
+@purpose The signed distance at `p` from level 0 (see [`MeshSdf::distance_at`])
+@sig (self, p: Vec3) -> f32
+@calls [MeshSdf.distance_at]
+@source_file crates/concordia-sdf/src/field.rs
+@source_line 131
+
+---
+
+@fn MeshSdf.distance_at
+@purpose The signed distance at `p` from level `k`: trilinear inside the band, the band's width (signed) beyond it, and...
+@sig (self, k: usize, p: Vec3) -> f32
+@calls [MeshSdf.bounds, SdfLevel.sample]
+@source_file crates/concordia-sdf/src/field.rs
+@source_line 137
+
+---
+
+@fn MeshSdf.trace
+@purpose The first hit of `ray` (sphere tracing, Hart 1996, on level 0): where it comes within half a voxel of the surface,...
+@sig (self, ray: Ray) -> f32?
+@calls [MeshSdf.voxel, MeshSdf.distance]
+@source_file crates/concordia-sdf/src/field.rs
+@source_line 151
+
+---
+
+@type LevelJob
+@kind struct
+@purpose What building one level needs
+@fields
+  bvh: Bvh
+  winding: Winding
+  origin: Vec3
+  voxel: f32
+  band: u32
+@methods build, brick, empty, inside
+@source_file crates/concordia-sdf/src/field.rs
+@source_line 213
+
+---
+
+@fn LevelJob.build
+@sig (self, extent: Vec3) -> SdfLevel
+@calls [LevelJob.brick, unindex, LevelJob.empty]
+@source_file crates/concordia-sdf/src/field.rs
+@source_line 222
+
+---
+
+@fn LevelJob.brick
+@purpose Brick `b`'s samples, or `None` when the whole brick is beyond the band
+@sig (self, b: UVec3) -> [f32]?
+@calls [concordia-bvh.Bvh.closest, unindex, LevelJob.inside]
+@source_file crates/concordia-sdf/src/field.rs
+@source_line 251
+
+---
+
+@fn LevelJob.empty
+@purpose The table entry of empty brick `b`: inside or outside by its centre's winding number
+@sig (self, b: UVec3) -> u32
+@calls [LevelJob.inside]
+@source_file crates/concordia-sdf/src/field.rs
+@source_line 279
+
+---
+
+@fn LevelJob.inside
+@purpose Whether `p` is inside (|winding number| over a half, either orientation)
+@sig (self, p: Vec3) -> bool
+@calls [Winding.at]
+@source_file crates/concordia-sdf/src/field.rs
+@source_line 290
+
+---
+
+@type SdfSettings
+@kind struct
+@purpose A field's build settings (part of its cache key)
+@fields
+  resolution: NonZeroU32 — Voxels along the mesh bounds' longest side at level 0 (1..=[`MAX_RESOLUTION`]).
+  band: u32 — The narrow band's half width in voxels (1..=8): distances further out keep only the sign
+  mips: u32 — Levels, each with voxels twice the last's (1..=[`MAX_MIPS`]).
+@methods default, validate, key_bytes
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default]
+@source_file crates/concordia-sdf/src/settings.rs
+@source_line 14
+
+---
+
+@fn SdfSettings.default
+@sig () -> SdfSettings
+@trait_impl Default
+@source_file crates/concordia-sdf/src/settings.rs
+@source_line 24
+
+---
+
+@fn SdfSettings.validate
+@purpose Refuses settings out of range
+@sig (self) -> None ! SdfError
+@calls [SdfError.invalid]
+@source_file crates/concordia-sdf/src/settings.rs
+@source_line 35
+
+---
+
+@fn SdfSettings.key_bytes
+@purpose The settings' bytes in a cache key
+@sig (self) -> [u8; 12]
+@source_file crates/concordia-sdf/src/settings.rs
+@source_line 58
+
+---
+
+@type NodeSum
+@kind struct
+@purpose A node's sums: its triangles' area-weighted centroid and normal, and a radius about it
+@fields
+  center: Vec3
+  radius: f32
+  normal: Vec3
+@implements [Debug, Clone, Copy, Default]
+@source_file crates/concordia-sdf/src/winding.rs
+@source_line 14
+
+---
+
+@type Winding
+@kind struct
+@purpose The winding-number evaluator over one mesh's hierarchy
+@fields
+  bvh: Bvh
+  sums: [NodeSum]
+@methods new, at
+@source_file crates/concordia-sdf/src/winding.rs
+@source_line 21
+
+---
+
+@fn Winding.new
+@sig (bvh: Bvh) -> Winding
+@calls [concordia-bvh.Bvh.nodes, concordia-bvh.Bvh.order, concordia-bvh.Bvh.triangles]
+@source_file crates/concordia-sdf/src/winding.rs
+@source_line 27
+
+---
+
+@fn Winding.at
+@purpose The winding number at `p`
+@sig (self, p: Vec3) -> f32
+@calls [concordia-bvh.Bvh.nodes, concordia-bvh.Bvh.order, solid_angle, concordia-bvh.Bvh.triangles]
+@source_file crates/concordia-sdf/src/winding.rs
+@source_line 71
+
+---
+
+@fn sphere
+@purpose To a sphere
+@sig (p: Vec3, center: Vec3, radius: f32) -> f32
+@source_file crates/concordia-sdf/src/analytic.rs
+@source_line 7
+
+---
+
+@fn cuboid
+@purpose To an axis-aligned box of half extents `half`
+@sig (p: Vec3, center: Vec3, half: Vec3) -> f32
+@source_file crates/concordia-sdf/src/analytic.rs
+@source_line 12
+
+---
+
+@fn torus
+@purpose To a torus in the XZ plane: `major` from the centre to the tube's centre line, `minor` the tube's radius
+@sig (p: Vec3, center: Vec3, major: f32, minor: f32) -> f32
+@source_file crates/concordia-sdf/src/analytic.rs
+@source_line 19
+
+---
+
+@fn smooth_min
+@purpose A polynomial smooth minimum blending over `k` (0: the plain minimum)
+@sig (a: f32, b: f32, k: f32) -> f32
+@source_file crates/concordia-sdf/src/analytic.rs
+@source_line 25
+
+---
+
+@fn put_u32
+@sig (out: bytes, v: u32) -> None
+@source_file crates/concordia-sdf/src/cache.rs
+@source_line 121
+
+---
+
+@fn put_vec3
+@sig (out: bytes, v: Vec3) -> None
+@source_file crates/concordia-sdf/src/cache.rs
+@source_line 125
+
+---
+
+@fn index
+@purpose The flat index of `at` in a grid of `size` (x fastest)
+@sig (at: UVec3, size: UVec3) -> usize
+@source_file crates/concordia-sdf/src/field.rs
+@source_line 208
+
+---
+
+@fn unindex
+@purpose The grid position of flat index `i` in a grid of `size` (x fastest)
+@sig (i: usize, size: UVec3) -> UVec3
+@source_file crates/concordia-sdf/src/field.rs
+@source_line 296
+
+---
+
+@fn triangles
+@purpose Triangles from `positions` and `indices`, refusing empty, ragged, out-of-range or non-finite input
+@sig (positions: [[f32; 3]], indices: [u32]) -> [Triangle] ! SdfError
+@calls [SdfError.invalid]
+@source_file crates/concordia-sdf/src/mesh.rs
+@source_line 12
+
+---
+
+@fn is_open
+@purpose Whether some edge, with corners welded by exact position, isn't shared by exactly two triangles (split normals and...
+@sig (triangles: [Triangle]) -> bool
+@source_file crates/concordia-sdf/src/mesh.rs
+@source_line 38
+
+---
+
+@fn solid_angle
+@purpose The solid angle `t` subtends at `p` (Van Oosterom & Strackee 1983), signed by its winding
+@sig (t: Triangle, p: Vec3) -> f32
+@source_file crates/concordia-sdf/src/winding.rs
+@source_line 103

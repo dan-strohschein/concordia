@@ -1,0 +1,1035 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-material
+@lang rust
+@version 0.0.0
+@purpose Substrate-style material evaluation (ADR-0068): materials compiled into closure programs, the per-pixel closure...
+@depends [concordia-assets]
+@env
+  CARGO_MANIFEST_DIR: str — read by shader_dir
+@aid_version 0.2
+@code_version git:298ccf0f
+
+---
+
+@const SSS_SCALE
+@purpose Mean free path (metres) at which subsurface wrap reaches one half
+@type f32
+@value 0.01
+@source_file crates/concordia-material/src/bsdf.rs
+@source_line 19
+
+---
+
+@const BRDF_LUT_SIZE
+@purpose Side of the albedo tables
+@type usize
+@value 32
+@source_file crates/concordia-material/src/dfg.rs
+@source_line 35
+
+---
+
+@const BRDF_LUT_SAMPLES
+@purpose Samples per entry (worst error vs a 65 536-sample reference ≈ 4e-4)
+@type u32
+@value 4096
+@source_file crates/concordia-material/src/dfg.rs
+@source_line 37
+
+---
+
+@const WAVELENGTHS_NM
+@purpose Wavelengths sampled for red, green and blue, in nanometres
+@type [f32; 3]
+@value [630.0, 532.0, 465.0]
+@source_file crates/concordia-material/src/film.rs
+@source_line 11
+
+---
+
+@const NO_TEXTURE
+@purpose The texture index meaning "no texture" (the factor alone applies)
+@type u32
+@value u32::MAX
+@source_file crates/concordia-material/src/rows.rs
+@source_line 11
+
+---
+
+@const FLAG_UNLIT
+@purpose Header flag: unlit
+@type u32
+@value 1
+@source_file crates/concordia-material/src/rows.rs
+@source_line 17
+
+---
+
+@const FLAG_MASK
+@purpose Header flag: alpha-tested
+@type u32
+@value 2
+@source_file crates/concordia-material/src/rows.rs
+@source_line 19
+
+---
+
+@const FLAG_BLEND
+@purpose Header flag: alpha-blended
+@type u32
+@value 4
+@source_file crates/concordia-material/src/rows.rs
+@source_line 21
+
+---
+
+@const OP_SLAB
+@purpose Op: push a slab
+@type u32
+@value 0
+@source_file crates/concordia-material/src/rows.rs
+@source_line 24
+
+---
+
+@const OP_VERTICAL
+@purpose Op: layer the top two
+@type u32
+@value 1
+@source_file crates/concordia-material/src/rows.rs
+@source_line 26
+
+---
+
+@const OP_HORIZONTAL
+@purpose Op: mix the top two
+@type u32
+@value 2
+@source_file crates/concordia-material/src/rows.rs
+@source_line 28
+
+---
+
+@const OP_COVERAGE
+@purpose Op: scale the top by coverage
+@type u32
+@value 3
+@source_file crates/concordia-material/src/rows.rs
+@source_line 30
+
+---
+
+@const FEATURE_HAZE
+@purpose Feature bits (`Closure::features` in `material.slang`).
+@type u32
+@value 1
+@source_file crates/concordia-material/src/rows.rs
+@source_line 33
+
+---
+
+@const FEATURE_FUZZ
+@purpose Fuzz (sheen)
+@type u32
+@value 2
+@source_file crates/concordia-material/src/rows.rs
+@source_line 35
+
+---
+
+@const FEATURE_SUBSURFACE
+@purpose Subsurface wrap
+@type u32
+@value 4
+@source_file crates/concordia-material/src/rows.rs
+@source_line 37
+
+---
+
+@const FEATURE_THIN_FILM
+@purpose Thin film
+@type u32
+@value 8
+@source_file crates/concordia-material/src/rows.rs
+@source_line 39
+
+---
+
+@const CLOSURE_ROWS
+@purpose Rows per closure
+@type usize
+@value 8
+@source_file crates/concordia-material/src/rows.rs
+@source_line 42
+
+---
+
+@const MAX_OPS
+@purpose The most ops a program may have (the shader's loop bound)
+@type usize
+@value 64
+@source_file crates/concordia-material/src/rows.rs
+@source_line 44
+
+---
+
+@type Geometry
+@kind struct
+@fields
+  nov: f32
+  nol_raw: f32
+  noh: f32
+  voh: f32
+@methods nol
+@source_file crates/concordia-material/src/bsdf.rs
+@source_line 79
+
+---
+
+@fn Geometry.nol
+@sig (self) -> f32
+@source_file crates/concordia-material/src/bsdf.rs
+@source_line 87
+
+---
+
+@type ClosureBudget
+@kind newtype
+@purpose How many closures a pixel may evaluate (1..=MAX).
+@fields
+  0: u8
+@methods new, get
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-material/src/budget.rs
+@source_line 14
+
+---
+
+@fn ClosureBudget.new
+@purpose A budget of `n` closures
+@sig (n: u8) -> ClosureBudget ! BudgetError
+@source_file crates/concordia-material/src/budget.rs
+@source_line 26
+
+---
+
+@fn ClosureBudget.get
+@purpose The number of closures
+@sig (self) -> u8
+@source_file crates/concordia-material/src/budget.rs
+@source_line 35
+
+---
+
+@type BudgetError
+@kind newtype
+@purpose A budget outside 1..=MAX.
+@fields
+  0: u8
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-material/src/budget.rs
+@source_line 19
+
+---
+
+@type MergeKind
+@kind enum
+@purpose Which operator a merge collapsed
+@variants
+  | Horizontal — A horizontal mix became one slab
+  | Vertical — A vertical layer became one slab
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-material/src/budget.rs
+@source_line 42
+
+---
+
+@type ClosureMerge
+@kind struct
+@purpose One merge: the operator node, the two slabs it combined and what was lost
+@fields
+  node: str — The operator node, now a slab (or a coverage over one)
+  kind: MergeKind — The operator kind
+  slabs: [str; 2] — The merged slabs, as `[a, b]` or `[top, bottom]`
+  dropped: [str] — Inputs that could not be kept, as `node.field`.
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-material/src/budget.rs
+@source_line 51
+
+---
+
+@type ClosureReport
+@kind struct
+@purpose What fitting a material to a budget did
+@fields
+  budget: u8 — The budget
+  before: usize — Closures before
+  after: usize — Closures after
+  merges: [ClosureMerge] — Merges in the order they were made
+@methods downgraded
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-material/src/budget.rs
+@source_line 64
+
+---
+
+@fn ClosureReport.downgraded
+@purpose Whether anything was merged
+@sig (self) -> bool
+@source_file crates/concordia-material/src/budget.rs
+@source_line 77
+
+---
+
+@type Candidate
+@kind struct
+@purpose An operator whose operands are both (covered) slabs
+@fields
+  node: str
+  kind: MergeKind
+  first: Covered
+  second: Covered
+@source_file crates/concordia-material/src/budget.rs
+@source_line 111
+
+---
+
+@type Covered
+@kind struct
+@purpose A slab seen through a chain of coverage nodes
+@fields
+  name: str
+  slab: Slab
+  coverage: f32
+@implements [Clone]
+@source_file crates/concordia-material/src/budget.rs
+@source_line 120
+
+---
+
+@type Op
+@kind enum
+@purpose One instruction of a material program
+@variants
+  | Slab(usize) — Push slab `index` (a closure)
+  | Vertical — Pop bottom then top; push top layered over bottom
+  | Horizontal(mix: f32, mix_texture: AssetRef?) — Pop b then a; push their mix (`mix` of the surface is b)
+  | Coverage(coverage: f32) — Pop x; push x covering `coverage` of the surface
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-material/src/program.rs
+@source_line 11
+
+---
+
+@type MaterialProgram
+@kind struct
+@purpose A material ready to evaluate: its slabs (with node names) and postfix ops
+@fields
+  slabs: [(str, Slab)]
+  ops: [Op]
+  blend: bool
+@methods compile, emit, closures, slabs, ops, textured, samples_textures, sampled_textures, blends, eval, unlit, run, covered
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-material/src/program.rs
+@source_line 32
+
+---
+
+@fn MaterialProgram.compile
+@purpose Validates and compiles `material`
+@sig (material: Material) -> MaterialProgram ! MaterialError
+@calls [concordia-assets.Material.validate, MaterialProgram.emit]
+@source_file crates/concordia-material/src/program.rs
+@source_line 51
+
+---
+
+@fn MaterialProgram.emit
+@purpose Appends the postfix ops of `name` (the material is validated, so names resolve)
+@sig (mut self, material: Material, name: str) -> None
+@calls [concordia-assets.Material.node]
+@source_file crates/concordia-material/src/program.rs
+@source_line 63
+
+---
+
+@fn MaterialProgram.closures
+@purpose Closures evaluated per pixel (one per slab use)
+@sig (self) -> usize
+@source_file crates/concordia-material/src/program.rs
+@source_line 101
+
+---
+
+@fn MaterialProgram.slabs
+@purpose The slabs, by node name, in op order
+@sig (self) -> [(str, Slab)]
+@source_file crates/concordia-material/src/program.rs
+@source_line 106
+
+---
+
+@fn MaterialProgram.ops
+@purpose The postfix ops
+@sig (self) -> [Op]
+@source_file crates/concordia-material/src/program.rs
+@source_line 111
+
+---
+
+@fn MaterialProgram.textured
+@purpose This program with sampled texels applied to its factors, as the renderer's `load_closure` does (`texel` gives a...
+@sig (self, texel: dyn fn(AssetRef) -> [f32; 4]?) -> MaterialProgram
+@source_file crates/concordia-material/src/program.rs
+@source_line 118
+
+---
+
+@fn MaterialProgram.samples_textures
+@purpose Whether [`Self::textured`] would apply any texture (base color, emission, metallic-roughness or a mix texture)
+@sig (self) -> bool
+@calls [MaterialProgram.sampled_textures]
+@source_file crates/concordia-material/src/program.rs
+@source_line 147
+
+---
+
+@fn MaterialProgram.sampled_textures
+@purpose The textures [`Self::textured`] applies, in slab then op order (may repeat)
+@sig (self) -> impl Iterator[Item=AssetRef]
+@source_file crates/concordia-material/src/program.rs
+@source_line 152
+
+---
+
+@fn MaterialProgram.blends
+@purpose Whether slab alpha is coverage (alpha-blended materials)
+@sig (self) -> bool
+@source_file crates/concordia-material/src/program.rs
+@source_line 168
+
+---
+
+@fn MaterialProgram.eval
+@purpose Shades a point with normal `n`, view `v` and light `l` (factor values; no textures)
+@sig (self, n: Vec3, v: Vec3, l: Vec3) -> Shaded
+@calls [MaterialProgram.run, eval_slab, emission, slab_transmittance]
+@source_file crates/concordia-material/src/program.rs
+@source_line 173
+
+---
+
+@fn MaterialProgram.unlit
+@purpose The surface without lighting: each slab's albedo and emission, combined by the operators as seen at normal incidence...
+@sig (self) -> Shaded
+@calls [MaterialProgram.run, slab_transmittance, albedo, emission]
+@source_file crates/concordia-material/src/program.rs
+@source_line 187
+
+---
+
+@fn MaterialProgram.run
+@purpose Runs the ops with `entry` giving each slab's value (made coverage when blending)
+@sig (self, entry: fn(Slab) -> Entry) -> Shaded
+@calls [MaterialProgram.covered, pop2, Entry.cover]
+@source_file crates/concordia-material/src/program.rs
+@source_line 201
+
+---
+
+@fn MaterialProgram.covered
+@purpose A slab's entry, its alpha made coverage when the material blends
+@sig (self, solid: Entry) -> Entry
+@calls [Entry.cover, Entry.with_alpha]
+@source_file crates/concordia-material/src/program.rs
+@source_line 222
+
+---
+
+@type Shaded
+@kind struct
+@purpose The result of shading one point
+@fields
+  color: Vec3 — Reflected light per unit incoming radiance (BSDF × N·L); premultiplied when blending
+  emissive: Vec3 — Emitted light toward the viewer (premultiplied when blending)
+  alpha: f32 — Coverage of the surface (for masking and blending)
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-material/src/program.rs
+@source_line 40
+
+---
+
+@type Entry
+@kind struct
+@purpose One stack value: reflected and emitted light, coverage, and transmittance toward v and l
+@fields
+  color: Vec3
+  emissive: Vec3
+  alpha: f32
+  through_v: Vec3
+  through_l: Vec3
+@methods default, layer, mix, cover, with_alpha
+@implements [Debug, Clone, Copy, PartialEq, Default]
+@source_file crates/concordia-material/src/program.rs
+@source_line 245
+
+---
+
+@fn Entry.default
+@purpose Nothing: no light, no coverage, everything passes
+@sig () -> Entry
+@trait_impl Default
+@source_file crates/concordia-material/src/program.rs
+@source_line 255
+
+---
+
+@fn Entry.layer
+@purpose `self` layered over `bottom`
+@sig (self, bottom: Entry) -> Entry
+@source_file crates/concordia-material/src/program.rs
+@source_line 268
+
+---
+
+@fn Entry.mix
+@purpose `self` and `b` side by side, `mix` of the surface being `b`
+@sig (self, b: Entry, mix: f32) -> Entry
+@source_file crates/concordia-material/src/program.rs
+@source_line 279
+
+---
+
+@fn Entry.cover
+@purpose `self` covering `coverage` of the surface
+@sig (self, coverage: f32) -> Entry
+@calls [Entry.default, Entry.mix]
+@source_file crates/concordia-material/src/program.rs
+@source_line 290
+
+---
+
+@fn Entry.with_alpha
+@sig (self, alpha: f32) -> Entry
+@source_file crates/concordia-material/src/program.rs
+@source_line 294
+
+---
+
+@type Row
+@kind alias
+@purpose One `uint4` row
+@fields
+  (alias): [u32; 4]
+@source_file crates/concordia-material/src/rows.rs
+@source_line 14
+
+---
+
+@fn eval_slab
+@purpose BSDF × N·L of `slab` for view `v` and light `l` around normal `n` (any lengths; zero on bad input)
+@sig (slab: Slab, n: Vec3, v: Vec3, l: Vec3) -> Vec3
+@calls [interface, under_interface, with_fuzz]
+@source_file crates/concordia-material/src/bsdf.rs
+@source_line 22
+
+---
+
+@fn slab_transmittance
+@purpose Fraction of light passing through `slab` along a direction at cosine `cos` to the normal
+@sig (slab: Slab, cos: f32) -> Vec3
+@calls [specular_energy, max3, sheen_albedo]
+@source_file crates/concordia-material/src/bsdf.rs
+@source_line 46
+
+---
+
+@fn f0
+@purpose Normal-incidence reflectance: dielectric 0.08 × specular, or the base color for metals
+@sig (slab: Slab) -> Vec3
+@calls [bsdf::rgb]
+@source_file crates/concordia-material/src/bsdf.rs
+@source_line 63
+
+---
+
+@fn sheen_lobe
+@purpose The Charlie sheen lobe × N·L with the Estevez–Kulla visibility (perceptual roughness)
+@sig (nov: f32, nol: f32, noh: f32, roughness: f32) -> f32
+@calls [alpha, lambda]
+@source_file crates/concordia-material/src/bsdf.rs
+@source_line 69
+
+---
+
+@fn interface
+@purpose Specular lobes × N·L (zero below the horizon)
+@sig (slab: Slab, g: Geometry) -> Vec3
+@calls [Geometry.nol, alpha, d_ggx, v_smith, fresnel]
+@source_file crates/concordia-material/src/bsdf.rs
+@source_line 93
+
+---
+
+@fn under_interface
+@purpose Diffuse under the interface (Lambert × N·L, or wrapped per channel for subsurface), scaled by what the interface...
+@sig (slab: Slab, g: Geometry) -> Vec3
+@calls [bsdf::rgb, wrap, Geometry.nol, specular_energy]
+@source_file crates/concordia-material/src/bsdf.rs
+@source_line 110
+
+---
+
+@fn specular_energy
+@purpose Directional albedo of the slab's specular lobes at view cosine `mu` (direct-lobe table): the light the interface...
+@sig (slab: Slab, mu: f32) -> Vec3
+@calls [thin_film_reflectance, f0, direct_albedo]
+@source_file crates/concordia-material/src/bsdf.rs
+@source_line 122
+
+---
+
+@fn wrap
+@purpose Energy-conserving wrapped diffuse: max(cos + w, 0) / (1 + w)², w = mfp / (mfp + scale)
+@sig (cos: f32, mean_free_path: f32) -> f32
+@source_file crates/concordia-material/src/bsdf.rs
+@source_line 138
+
+---
+
+@fn with_fuzz
+@purpose Sheen over the base, which is scaled by the sheen's tabulated albedo (energy-conserving)
+@sig (fuzz: Fuzz, g: Geometry, base: Vec3) -> Vec3
+@calls [sheen_albedo, sheen_lobe, Geometry.nol, max3]
+@source_file crates/concordia-material/src/bsdf.rs
+@source_line 145
+
+---
+
+@fn fresnel
+@sig (slab: Slab, voh: f32) -> Vec3
+@calls [f0, thin_film_reflectance]
+@source_file crates/concordia-material/src/bsdf.rs
+@source_line 152
+
+---
+
+@fn d_ggx
+@sig (noh: f32, a: f32) -> f32
+@source_file crates/concordia-material/src/bsdf.rs
+@source_line 160
+
+---
+
+@fn v_smith
+@purpose Height-correlated Smith visibility
+@sig (nov: f32, nol: f32, a: f32) -> f32
+@source_file crates/concordia-material/src/bsdf.rs
+@source_line 167
+
+---
+
+@fn lambda
+@purpose Estevez–Kulla Λ for the sheen visibility
+@sig (cos: f32, a: f32) -> f32
+@source_file crates/concordia-material/src/bsdf.rs
+@source_line 175
+
+---
+
+@fn alpha
+@purpose GGX alpha from perceptual roughness (clamped like M1's shader)
+@sig (roughness: f32) -> f32
+@source_file crates/concordia-material/src/bsdf.rs
+@source_line 189
+
+---
+
+@fn bsdf::rgb
+@sig (slab: Slab) -> Vec3
+@source_file crates/concordia-material/src/bsdf.rs
+@source_line 194
+
+---
+
+@fn max3
+@sig (c: [f32; 3]) -> f32
+@source_file crates/concordia-material/src/bsdf.rs
+@source_line 199
+
+---
+
+@fn fit_budget
+@purpose `material` reduced to at most `budget` closures, and the report (an invalid material is refused)
+@sig (material: Material, budget: ClosureBudget) -> (Material, ClosureReport) ! MaterialError
+@calls [closures, ClosureBudget.get, next_merge, merge, prune]
+@source_file crates/concordia-material/src/budget.rs
+@source_line 83
+
+---
+
+@fn closures
+@sig (material: Material) -> usize ! MaterialError
+@calls [MaterialProgram.compile, MaterialProgram.closures]
+@source_file crates/concordia-material/src/budget.rs
+@source_line 106
+
+---
+
+@fn next_merge
+@purpose The first mergeable mix in post-order, else the first mergeable layer
+@sig (material: Material) -> Candidate?
+@calls [post_order, candidate]
+@source_file crates/concordia-material/src/budget.rs
+@source_line 127
+
+---
+
+@fn post_order
+@sig (material: Material, name: str, out: [str]) -> None
+@calls [concordia-assets.Material.node]
+@source_file crates/concordia-material/src/budget.rs
+@source_line 141
+
+---
+
+@fn candidate
+@sig (material: Material, name: str) -> Candidate?
+@calls [concordia-assets.Material.node, covered]
+@source_file crates/concordia-material/src/budget.rs
+@source_line 155
+
+---
+
+@fn covered
+@sig (material: Material, name: str) -> Covered?
+@calls [concordia-assets.Material.node]
+@source_file crates/concordia-material/src/budget.rs
+@source_line 169
+
+---
+
+@fn merge
+@purpose Replaces the candidate operator with one slab (under a coverage node when partial)
+@sig (material: Material, c: Candidate) -> ClosureMerge
+@calls [merge_mix, mix_of, merge_layer, concordia-assets.Material.node, replace]
+@source_file crates/concordia-material/src/budget.rs
+@source_line 185
+
+---
+
+@fn mix_of
+@sig (material: Material, name: str) -> f32
+@calls [concordia-assets.Material.node]
+@source_file crates/concordia-material/src/budget.rs
+@source_line 206
+
+---
+
+@fn merge_mix
+@sig (c: Candidate, mix: f32) -> (Slab, f32, [str])
+@calls [blend]
+@source_file crates/concordia-material/src/budget.rs
+@source_line 213
+
+---
+
+@fn merge_layer
+@purpose A top over a bottom as one slab: the bottom tinted by what passes the top, blended toward the top by its opaque...
+@sig (c: Candidate) -> (Slab, f32, [str])
+@calls [slab_transmittance, budget::rgb, mean, blend, f0]
+@source_file crates/concordia-material/src/budget.rs
+@source_line 227
+
+---
+
+@fn replace
+@sig (material: Material, name: str, slab: Slab, coverage: f32) -> None
+@calls [unique]
+@source_file crates/concordia-material/src/budget.rs
+@source_line 251
+
+---
+
+@fn unique
+@sig (material: Material, base: str) -> str
+@source_file crates/concordia-material/src/budget.rs
+@source_line 271
+
+---
+
+@fn prune
+@purpose Removes nodes the root no longer reaches
+@sig (material: Material) -> None
+@calls [concordia-assets.Material.reachable]
+@source_file crates/concordia-material/src/budget.rs
+@source_line 285
+
+---
+
+@fn blend
+@purpose Parameter blend of two slabs, `t` of the way from `a` to `b`, and the inputs it drops
+@sig (a: Covered, b: Covered, t: f32) -> (Slab, [str])
+@calls [concordia-assets.Slab.default, pick, feature]
+@source_file crates/concordia-material/src/budget.rs
+@source_line 295
+
+---
+
+@fn pick
+@purpose Keeps one of two optional inputs: equal ones, the only one when its side weighs ≥ ½, or the heavier side's; returns...
+@sig [T: PartialEq](p: T?, q: T?, t: f32, a: str, b: str) -> (T?, str?)
+@source_file crates/concordia-material/src/budget.rs
+@source_line 401
+
+---
+
+@fn feature
+@purpose Blends an optional feature: both present → `both`; one present → `scale`d by its side's weight
+@sig [T: Copy](p: T?, q: T?, t: f32, scale: fn(T, f32) -> T, both: fn(T, T) -> T) -> T?
+@source_file crates/concordia-material/src/budget.rs
+@source_line 422
+
+---
+
+@fn budget::rgb
+@sig (slab: Slab) -> Vec3
+@source_file crates/concordia-material/src/budget.rs
+@source_line 437
+
+---
+
+@fn mean
+@sig (v: Vec3) -> f32
+@source_file crates/concordia-material/src/budget.rs
+@source_line 441
+
+---
+
+@fn integrate_brdf
+@purpose Split-sum scale and bias (A, B) for (N·V, roughness): specular ≈ prefiltered · (F0·A + B)
+@sig (nov: f32, roughness: f32, samples: u32) -> [f32; 2]
+@calls [importance_ggx, hammersley]
+@source_file crates/concordia-material/src/dfg.rs
+@source_line 13
+
+---
+
+@fn brdf_lut
+@purpose A `size`×`size` table of [`integrate_brdf`], rows by roughness, columns by N·V (texel centers)
+@sig (size: usize, samples: u32) -> [f32]
+@calls [integrate_brdf]
+@source_file crates/concordia-material/src/dfg.rs
+@source_line 40
+
+---
+
+@fn brdf_lut_cached
+@purpose The renderer's BRDF table, computed once per process
+@sig () -> [[f32; 2]]
+@calls [brdf_lut]
+@source_file crates/concordia-material/src/dfg.rs
+@source_line 50
+
+---
+
+@fn specular_albedo
+@purpose The split-sum (A, B) at (N·V, roughness), read bilinearly from the cached table
+@sig (nov: f32, roughness: f32) -> [f32; 2]
+@calls [brdf_lut_cached, bilinear]
+@source_file crates/concordia-material/src/dfg.rs
+@source_line 56
+
+---
+
+@fn direct_albedo
+@purpose Directional albedo (A, B) of the direct-light specular lobe (GGX, height-correlated Smith): E = F0·A + B, read...
+@sig (nov: f32, roughness: f32) -> [f32; 2]
+@calls [direct_lut_cached, bilinear]
+@source_file crates/concordia-material/src/dfg.rs
+@source_line 66
+
+---
+
+@fn integrate_direct
+@purpose (A, B) of the direct-light lobe at (N·V, roughness) by GGX importance sampling
+@sig (nov: f32, roughness: f32, samples: u32) -> [f32; 2]
+@calls [clean, alpha, importance_ggx, hammersley, v_smith]
+@source_file crates/concordia-material/src/dfg.rs
+@source_line 75
+
+---
+
+@fn direct_lut_cached
+@purpose The direct-lobe albedo table, computed once per process
+@sig () -> [[f32; 2]]
+@calls [integrate_direct]
+@source_file crates/concordia-material/src/dfg.rs
+@source_line 96
+
+---
+
+@fn integrate_sheen
+@purpose Directional albedo of the sheen lobe at (N·V, roughness), by brute-force integration (uniform hemisphere sampling)
+@sig (nov: f32, roughness: f32, samples: u32) -> f32
+@calls [clean, hammersley, sheen_lobe]
+@source_file crates/concordia-material/src/dfg.rs
+@source_line 111
+
+---
+
+@fn sheen_lut
+@purpose A `size`×`size` table of [`integrate_sheen`], rows by roughness, columns by N·V
+@sig (size: usize, samples: u32) -> [f32]
+@calls [integrate_sheen]
+@source_file crates/concordia-material/src/dfg.rs
+@source_line 128
+
+---
+
+@fn sheen_lut_cached
+@purpose The sheen albedo table, computed once per process
+@sig () -> [f32]
+@calls [sheen_lut]
+@source_file crates/concordia-material/src/dfg.rs
+@source_line 138
+
+---
+
+@fn sheen_albedo
+@purpose Directional albedo of the sheen lobe at (N·V, roughness), read bilinearly from the cached table
+@sig (nov: f32, roughness: f32) -> f32
+@calls [sheen_lut_cached, bilinear]
+@source_file crates/concordia-material/src/dfg.rs
+@source_line 144
+
+---
+
+@fn clean
+@purpose 0 for non-finite input, else `x` clamped to 0..=1.
+@sig (x: f32) -> f32
+@source_file crates/concordia-material/src/dfg.rs
+@source_line 150
+
+---
+
+@fn bilinear
+@purpose Bilinear read of a `size`×`size` table at texel centers (columns N·V, rows roughness)
+@sig (size: usize, nov: f32, roughness: f32, at: fn(usize) -> Vec3) -> Vec3
+@calls [clean]
+@source_file crates/concordia-material/src/dfg.rs
+@source_line 159
+
+---
+
+@fn thin_film_reflectance
+@purpose Reflectance at incidence cosine `cos` of `film` over a base whose normal-incidence reflectance is `f0` (its index of...
+@sig (f0: Vec3, cos: f32, film: ThinFilm) -> Vec3
+@calls [airy]
+@source_file crates/concordia-material/src/film.rs
+@source_line 15
+
+---
+
+@fn airy
+@purpose Unpolarized Airy reflectance: air → film (`n1`, thickness `d` nm) → base (`n2`), at `lambda` nm
+@sig (cos0: f32, n1: f32, n2: f32, d: f32, lambda: f32) -> f32
+@source_file crates/concordia-material/src/film.rs
+@source_line 30
+
+---
+
+@fn shader_dir
+@purpose The folder holding `material.slang`, the GPU mirror of this crate's BSDF (add it to a shader's include directories...
+@sig () -> PathBuf
+@source_file crates/concordia-material/src/lib.rs
+@source_line 20
+
+---
+
+@fn albedo
+@purpose Diffuse albedo seen head-on: the medium's share of a dielectric, or the base color of a metal
+@sig (slab: Slab) -> Vec3
+@source_file crates/concordia-material/src/program.rs
+@source_line 232
+
+---
+
+@fn emission
+@sig (slab: Slab) -> Vec3
+@source_file crates/concordia-material/src/program.rs
+@source_line 239
+
+---
+
+@fn pop2
+@purpose Pops b then a and combines them as `f(a, b)`
+@sig (stack: [Entry], f: fn(Entry, Entry) -> Entry) -> Entry
+@source_file crates/concordia-material/src/program.rs
+@source_line 300
+
+---
+
+@fn material_rows
+@purpose The rows of `program` (compiled from `material`), given a texture's bindless index
+@sig (material: Material, program: MaterialProgram, texture: dyn fn(AssetRef) -> u32?) -> [Row] ! str
+@calls [MaterialProgram.closures, MaterialProgram.ops, flags, op_row, MaterialProgram.slabs, closure_rows]
+@source_file crates/concordia-material/src/rows.rs
+@source_line 47
+
+---
+
+@fn flags
+@purpose Shader flags and the mask cutoff
+@sig (material: Material) -> (u32, f32)
+@source_file crates/concordia-material/src/rows.rs
+@source_line 76
+
+---
+
+@fn op_row
+@sig (op: Op, texture: dyn fn(AssetRef?) -> u32) -> Row
+@source_file crates/concordia-material/src/rows.rs
+@source_line 90
+
+---
+
+@fn closure_rows
+@purpose A slab's rows: base color; emission and metallic; transmittance and specular; roughness, normal scale, occlusion...
+@sig (slab: Slab, texture: dyn fn(AssetRef?) -> u32) -> [Row; CLOSURE_ROWS]
+@calls [features]
+@source_file crates/concordia-material/src/rows.rs
+@source_line 104
+
+---
+
+@fn features
+@purpose The optional features a slab has, as shader bits
+@sig (slab: Slab) -> u32
+@source_file crates/concordia-material/src/rows.rs
+@source_line 143
+
+---
+
+@fn material_textures
+@purpose Textures a material references (every slab's and every mix texture)
+@sig (material: Material) -> impl Iterator[Item=AssetRef]
+@source_file crates/concordia-material/src/rows.rs
+@source_line 156
+
+---
+
+@fn hammersley
+@purpose The i-th of `n` Hammersley points (`n` > 0)
+@sig (i: u32, n: u32) -> (f32, f32)
+@source_file crates/concordia-material/src/sampling.rs
+@source_line 8
+
+---
+
+@fn importance_ggx
+@purpose A GGX-distributed half vector around `n` (alpha = roughness²)
+@sig ((u,v): (f32, f32), n: Vec3, alpha: f32) -> Vec3
+@source_file crates/concordia-material/src/sampling.rs
+@source_line 16

@@ -1,0 +1,248 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-terra-crowd/steps
+@lang rust
+@version 0.0.0
+@purpose The crowd's steps, one module each, and what they share
+@depends [concordia-nav, concordia-terra, concordia-terra-crowd]
+@aid_version 0.2
+@code_version git:5b1c3035
+
+---
+
+@const CHUNK
+@purpose Agents per parallel piece (fixed, never from the thread count)
+@type NonZeroUsize
+@value NonZeroUsize::new(256).unwrap()
+@source_file crates/concordia-terra-crowd/src/steps/mod.rs
+@source_line 21
+
+---
+
+@const MAX_VISITED
+@purpose Polygons a surface move may cross (DetourCrowd's `MAX_VISITED`)
+@type usize
+@value 16
+@source_file crates/concordia-terra-crowd/src/steps/mod.rs
+@source_line 23
+
+---
+
+@const MAX_RAY
+@purpose Polygons a visibility shortcut's ray may cross (DetourCrowd's `MAX_RES`)
+@type usize
+@value 32
+@source_file crates/concordia-terra-crowd/src/steps/mod.rs
+@source_line 25
+
+---
+
+@fn avoid_step
+@purpose `crowd.avoid`: the velocity each walking agent picks among its neighbours and walls (the desired one without avoidance)
+@sig (view: View, ctx: SystemCtx) -> None
+@calls [concordia-terra.View.resource, concordia-terra.View.query, concordia-terra.ViewQuery.par_for_each, walking, refresh_boundary, choose]
+@source_file crates/concordia-terra-crowd/src/steps/avoid.rs
+@source_line 16
+
+---
+
+@fn refresh_boundary
+@purpose `dtLocalBoundary::update` when there is no boundary yet or the agent has moved over a quarter of `range` from where...
+@sig (meshes: NavMeshes, nav: NavAgentState, state: CrowdState, at: Vec3, range: f32) -> None
+@calls [concordia-terra-crowd.flat, mesh_of, concordia-terra-crowd.gather]
+@source_file crates/concordia-terra-crowd/src/steps/avoid.rs
+@source_line 39
+
+---
+
+@fn choose
+@purpose The sampled velocity among the neighbours (circles) and the walls in front (segments)
+@sig (grid: CrowdGrid, agent: NavAgent, params: CrowdAvoidance, state: CrowdState, position: Vec3) -> Vec3
+@calls [concordia-terra-crowd.CrowdGrid.get, facing, concordia-terra-crowd.sample_velocity]
+@source_file crates/concordia-terra-crowd/src/steps/avoid.rs
+@source_line 69
+
+---
+
+@fn facing
+@purpose The walls `at` isn't behind (DetourCrowd skips `dtTriArea2D(pos, p, q) < 0`)
+@sig (walls: [Wall], at: Vec3) -> [Segment]
+@calls [concordia-terra-crowd.tri_area]
+@source_file crates/concordia-terra-crowd/src/steps/avoid.rs
+@source_line 94
+
+---
+
+@fn circle
+@sig (e: GridEntry) -> Circle
+@source_file crates/concordia-terra-crowd/src/steps/avoid.rs
+@source_line 102
+
+---
+
+@fn collide_step
+@purpose `crowd.collide`: Jacobi iterations, each reading only the previous iteration's candidates
+@sig (view: View, ctx: SystemCtx) -> None
+@calls [concordia-terra.View.resource, concordia-terra.View.query, concordia-terra.ViewQuery.for_each, concordia-terra.ViewQuery.par_for_each, contacts, concordia-terra-crowd.displacement]
+@source_file crates/concordia-terra-crowd/src/steps/collide.rs
+@source_line 14
+
+---
+
+@fn contacts
+@purpose Who an agent collides with: a surface agent with everyone near (taking the whole push from a solid), a physics agent...
+@sig (grid: CrowdGrid, snapshot: [Vec3?], neighbours: [EntityId], physics: bool) -> [Contact]
+@calls [concordia-terra-crowd.CrowdGrid.slot, concordia-terra-crowd.CrowdGrid.entries]
+@source_file crates/concordia-terra-crowd/src/steps/collide.rs
+@source_line 48
+
+---
+
+@fn corridor_step
+@purpose `crowd.corridor`: a physics agent's corridor follows its body; corners along the corridor; the visibility shortcut
+@sig (view: View, ctx: SystemCtx) -> None
+@calls [concordia-terra.View.resource, concordia-terra.View.query, concordia-terra.ViewQuery.par_for_each, mesh_of, follow_body, pick_corners, walking, shortcut]
+@source_file crates/concordia-terra-crowd/src/steps/corridor.rs
+@source_line 16
+
+---
+
+@fn follow_body
+@purpose `movePosition` for a physics agent: its corridor follows where physics put it
+@sig (mesh: NavMesh, nav: NavAgentState, state: CrowdState, at: Vec3, tick: u64) -> None
+@calls [move_on_surface, replan]
+@source_file crates/concordia-terra-crowd/src/steps/corridor.rs
+@source_line 41
+
+---
+
+@fn pick_corners
+@purpose `findCorners`: up to four straight-path corners from the agent along its corridor
+@sig (mesh: NavMesh, nav: NavAgentState, state: CrowdState) -> None
+@calls [walking, concordia-nav.NavMesh.straight_path, concordia-terra-crowd.corners, concordia-terra-crowd.flat]
+@source_file crates/concordia-terra-crowd/src/steps/corridor.rs
+@source_line 54
+
+---
+
+@fn shortcut
+@purpose `optimizePathVisibility`: a ray toward the corner after next (stretched to `range`) that reaches it shortcuts the...
+@sig (mesh: NavMesh, nav: NavAgentState, state: CrowdState, range: f32) -> None
+@calls [concordia-terra-crowd.flat, concordia-nav.NavMesh.raycast_path, concordia-terra-crowd.merge_start_shortcut]
+@source_file crates/concordia-terra-crowd/src/steps/corridor.rs
+@source_line 73
+
+---
+
+@fn grid_step
+@purpose `crowd.grid`: the snapshot of last tick's state, and states for new crowd agents
+@sig (view: View, _: SystemCtx) -> None
+@calls [concordia-terra.View.query, concordia-terra.ViewQuery.for_each, give_states, concordia-terra.View.resource_mut, concordia-terra-crowd.CrowdGrid.new]
+@source_file crates/concordia-terra-crowd/src/steps/grid.rs
+@source_line 17
+
+---
+
+@fn give_states
+@purpose Queues a standing state for each crowd agent without one (it joins from the next tick)
+@sig (view: View, stated: set[EntityId]) -> None
+@calls [concordia-terra.View.query, concordia-terra.ViewQuery.for_each, concordia-terra.View.commands, concordia-terra.CommandBuffer.insert, concordia-terra-crowd.standing]
+@source_file crates/concordia-terra-crowd/src/steps/grid.rs
+@source_line 73
+
+---
+
+@fn integrate_step
+@purpose `crowd.integrate`: accelerate toward the chosen velocity and take the step
+@sig (view: View, ctx: SystemCtx) -> None
+@calls [concordia-terra.View.resource, concordia-terra.View.query, concordia-terra.ViewQuery.par_for_each, walking, concordia-terra-crowd.integrate]
+@source_file crates/concordia-terra-crowd/src/steps/integrate.rs
+@source_line 13
+
+---
+
+@fn mesh_of
+@purpose The navmesh an agent's corridor is on
+@sig (meshes: NavMeshes, nav: NavAgentState) -> NavMesh?
+@calls [concordia-nav.NavMeshes.get]
+@source_file crates/concordia-terra-crowd/src/steps/mod.rs
+@source_line 28
+
+---
+
+@fn walking
+@purpose Walking: following a planned path (or the old one while a new plan waits)
+@sig (nav: NavAgentState) -> bool
+@source_file crates/concordia-terra-crowd/src/steps/mod.rs
+@source_line 33
+
+---
+
+@fn replan
+@purpose Asks `nav.plan` for a new path (the corridor was lost)
+@sig (nav: NavAgentState, tick: u64) -> None
+@source_file crates/concordia-terra-crowd/src/steps/mod.rs
+@source_line 40
+
+---
+
+@fn move_on_surface
+@purpose `movePosition`: moves along the navmesh from where the agent stands toward `to`, merges the polygons crossed into...
+@sig (mesh: NavMesh, nav: NavAgentState, state: CrowdState, to: Vec3) -> bool
+@calls [concordia-nav.NavMesh.move_along_surface, concordia-terra-crowd.merge_start_moved, concordia-nav.NavMesh.poly_height]
+@source_file crates/concordia-terra-crowd/src/steps/mod.rs
+@source_line 49
+
+---
+
+@fn move_step
+@purpose `crowd.move`: surface agents along the navmesh; physics agents through their motion; arrival
+@sig (view: View, ctx: SystemCtx) -> None
+@calls [concordia-terra.View.resource, concordia-terra.View.query_filtered, concordia-terra.ViewQuery.par_for_each_deferred, mesh_of, slide, arrive, concordia-terra-crowd.flat]
+@source_file crates/concordia-terra-crowd/src/steps/movement.rs
+@source_line 17
+
+---
+
+@fn slide
+@purpose `movePosition` for a surface agent: along the navmesh from where it stands to its candidate
+@sig (mesh: NavMesh, nav: NavAgentState, state: CrowdState, tick: u64) -> None
+@calls [move_on_surface, replan]
+@source_file crates/concordia-terra-crowd/src/steps/movement.rs
+@source_line 59
+
+---
+
+@fn arrive
+@purpose Arrival (2.5b.1's rule): at the path's end within `target_desired_distance` sideways
+@sig (commands: CommandBuffer, id: EntityId, agent: NavAgent, nav: NavAgentState, state: CrowdState, at: Vec3) -> None
+@calls [concordia-nav.NavAgent.near, concordia-terra.CommandBuffer.signal]
+@source_file crates/concordia-terra-crowd/src/steps/movement.rs
+@source_line 68
+
+---
+
+@fn neighbours_step
+@purpose `crowd.neighbours`: everyone in range, overlapping in height, nearest first (ties by id)
+@sig (view: View, ctx: SystemCtx) -> None
+@calls [concordia-terra.View.resource, concordia-terra.View.query, concordia-terra.ViewQuery.par_for_each, nearest]
+@source_file crates/concordia-terra-crowd/src/steps/neighbours.rs
+@source_line 13
+
+---
+
+@fn nearest
+@purpose DetourCrowd's `getNeighbours`, taking everything in range rather than the grid's first 32
+@sig (grid: CrowdGrid, me: GridEntry, range: f32) -> [EntityId]
+@calls [concordia-terra-crowd.CrowdGrid.around, concordia-terra-crowd.flat]
+@source_file crates/concordia-terra-crowd/src/steps/neighbours.rs
+@source_line 27
+
+---
+
+@fn steer_step
+@purpose `crowd.steer`: the desired velocity
+@sig (view: View, ctx: SystemCtx) -> None
+@calls [concordia-terra.View.resource, concordia-terra.View.query, concordia-terra.ViewQuery.par_for_each, walking, concordia-terra-crowd.desired, concordia-terra-crowd.separate]
+@source_file crates/concordia-terra-crowd/src/steps/steer.rs
+@source_line 13

@@ -1,0 +1,1239 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-physics
+@lang rust
+@version 0.0.0
+@purpose Physics for Concordia: Jolt-backed rigid bodies, colliders, characters and raycasts, synced with Terra each fixed...
+@depends [concordia-api, concordia-core, concordia-scene, concordia-terra, jolt-sys]
+@aid_version 0.2
+@code_version git:7f2948c8
+
+---
+
+@const MAX_THREADS
+@purpose Most threads a physics step uses (results are identical for any count)
+@type usize
+@value 8
+@source_file crates/concordia-physics/src/module.rs
+@source_line 23
+
+---
+
+@type BodyKind
+@kind enum
+@purpose How a body moves
+@variants
+  | Static — Never moves (ground, walls)
+  | Dynamic — Moved by the simulation
+  | Kinematic — Follows its `Transform`, pushing dynamic bodies
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-physics/src/components.rs
+@source_line 11
+
+---
+
+@type RigidBody
+@kind struct
+@purpose A rigid body; needs a `Transform` and a `Collider` on the same entity (root entities only)
+@fields
+  kind: BodyKind — Static, dynamic or kinematic
+  mass: f32? — Mass in kg (default: from the shape at 1000 kg/m³)
+  friction: f32 — Friction coefficient
+  restitution: f32 — Bounciness (0 = none, 1 = elastic)
+  linear_damping: f32 — Linear velocity damping per second
+  angular_damping: f32 — Angular velocity damping per second
+  gravity_scale: f32 — Multiplier on world gravity
+  ccd: bool — Continuous collision detection for fast bodies
+@methods default, dynamic, fixed
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-physics/src/components.rs
+@source_line 25
+
+---
+
+@fn RigidBody.default
+@sig () -> RigidBody
+@trait_impl Default
+@source_file crates/concordia-physics/src/components.rs
+@source_line 51
+
+---
+
+@fn RigidBody.dynamic
+@purpose A dynamic body with defaults
+@sig () -> RigidBody
+@calls [RigidBody.default]
+@source_file crates/concordia-physics/src/components.rs
+@source_line 67
+
+---
+
+@fn RigidBody.fixed
+@purpose A static body with defaults
+@sig () -> RigidBody
+@calls [RigidBody.default]
+@source_file crates/concordia-physics/src/components.rs
+@source_line 72
+
+---
+
+@type ColliderShape
+@kind enum
+@purpose A collision shape, centered on the entity (plus the collider's offset)
+@variants
+  | Box(half_extents: Vec3) — A box
+  | Sphere(radius: f32) — A sphere
+  | Capsule(half_height: f32, radius: f32) — A Y-aligned capsule
+  | Cylinder(half_height: f32, radius: f32) — A Y-aligned cylinder
+  | ConvexHull(points: [Vec3]) — The convex hull of points in body space (at least 4, not all in a plane; M8 8.0a).
+  | Compound(parts: [[Vec3]]) — Several convex hulls as one body (a fractured piece's cluster; M8 8.0a).
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-physics/src/components.rs
+@source_line 82
+
+---
+
+@type Collider
+@kind struct
+@purpose The shape a rigid body collides with
+@fields
+  shape: ColliderShape — Geometry
+  layer: PhysicsLayer — Collision layer (0..=15).
+  is_sensor: bool — Detects overlaps (contact signals) without pushing anything
+  offset: Vec3 — Shape offset from the entity's origin, in local space
+@methods default, new
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-physics/src/components.rs
+@source_line 123
+
+---
+
+@fn Collider.default
+@purpose A solid 1 m box
+@sig () -> Collider
+@calls [Collider.new]
+@trait_impl Default
+@source_file crates/concordia-physics/src/components.rs
+@source_line 140
+
+---
+
+@fn Collider.new
+@purpose A solid collider on layer 0 with no offset
+@sig (shape: ColliderShape) -> Collider
+@source_file crates/concordia-physics/src/components.rs
+@source_line 149
+
+---
+
+@type CharacterController
+@kind struct
+@purpose A walking character (Jolt CharacterVirtual): moved by `CharacterMotion`, feet at `Transform.translation`.
+@fields
+  height: f32 — Total capsule height in meters
+  radius: f32 — Capsule radius in meters
+  max_slope_deg: f32 — Steepest walkable slope in degrees
+  step_height: f32 — Tallest step it climbs, in meters
+  layer: PhysicsLayer — Collision layer (0..=15).
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-physics/src/components.rs
+@source_line 163
+
+---
+
+@fn CharacterController.default
+@sig () -> CharacterController
+@trait_impl Default
+@source_file crates/concordia-physics/src/components.rs
+@source_line 182
+
+---
+
+@type CharacterMotion
+@kind struct
+@purpose Desired horizontal velocity of a character this tick (gameplay writes it; y is ignored)
+@fields
+  velocity: Vec3 — Meters per second
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-physics/src/components.rs
+@source_line 197
+
+---
+
+@type ContactReports
+@kind struct
+@purpose Asks for [`crate::ContactImpact`] signals on this entity for contacts that begin at least `min_strength` hard (N·s;...
+@fields
+  min_strength: f32 — The weakest impact reported (N·s, at least 0)
+@methods new
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-physics/src/components.rs
+@source_line 207
+
+---
+
+@fn ContactReports.new
+@purpose Reports impacts at least `min_strength` hard; it must be finite and not negative
+@sig (min_strength: f32) -> ContactReports ! PhysicsError
+@source_file crates/concordia-physics/src/components.rs
+@source_line 215
+
+---
+
+@type Impulse
+@kind struct
+@purpose A one-shot push on a dynamic body (M8 8.4b): applied at the start of the next physics step, then removed
+@fields
+  linear: Vec3 — Linear impulse at the centre of mass (N·s)
+  angular: Vec3 — Angular impulse (N·m·s)
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-physics/src/components.rs
+@source_line 230
+
+---
+
+@type Sleep
+@kind struct
+@purpose A one-shot request to put a body to sleep at the next physics step (M8 8.4b); removed once done
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-physics/src/components.rs
+@source_line 242
+
+---
+
+@type PhysicsDisabled
+@kind struct
+@purpose Takes the entity's body out of the physics world while present (M8 8.4b); removing it puts the body back where it...
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-physics/src/components.rs
+@source_line 249
+
+---
+
+@type PhysicsError
+@kind enum
+@purpose A physics operation failed
+@variants
+  | World(str) — Jolt could not create the world (bad settings or initialization failure)
+  | Step(u32) — A step failed (Jolt reported errors such as too many contacts)
+  | Invalid(str) — A component's value is out of range
+  | Hull(str) — The points have no convex hull (fewer than 4, all in a plane, or not finite)
+  | Restore — Saved state could not be restored (different bodies, or corrupt data)
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-physics/src/error.rs
+@source_line 5
+
+---
+
+@type ContactBegan
+@kind struct
+@purpose Signal: this entity started touching (or, for sensors, overlapping) `other`
+@fields
+  other: EntityId — The other entity
+  sensor: bool — One of them is a sensor
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-physics/src/events.rs
+@source_line 13
+
+---
+
+@type ContactEnded
+@kind struct
+@purpose Signal: this entity stopped touching (or overlapping) `other`
+@fields
+  other: EntityId — The other entity
+  sensor: bool — One of them is a sensor
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-physics/src/events.rs
+@source_line 24
+
+---
+
+@type ContactImpact
+@kind struct
+@purpose Signal: a contact with `other` began this hard (M8 8.0b): the closing speed along the contact normal times the...
+@fields
+  other: EntityId — The other entity
+  strength: f32 — How hard (N·s)
+  point: Vec3 — Where the contact began
+  normal: Vec3 — The unit direction the contact pushes this entity: from `other` towards it (M8 8.11c2).
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-physics/src/events.rs
+@source_line 38
+
+---
+
+@type BodyId
+@kind newtype
+@purpose A Jolt body id
+@fields
+  0: u32
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord]
+@source_file crates/concordia-physics/src/jolt.rs
+@source_line 13
+
+---
+
+@type BodyState
+@kind struct
+@purpose Position, rotation and velocities of a body
+@fields
+  position: Vec3
+  rotation: Quat
+  linear: Vec3
+  angular: Vec3
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-physics/src/jolt.rs
+@source_line 17
+
+---
+
+@type Hit
+@kind struct
+@purpose A raycast hit
+@fields
+  user: u64
+  fraction: f32
+  point: Vec3
+  normal: Vec3
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-physics/src/jolt.rs
+@source_line 26
+
+---
+
+@type JoltWorld
+@kind newtype
+@purpose A Jolt physics world (owned; destroyed on drop)
+@fields
+  0: *CjWorld
+@methods drop, new, add, add_soft, soft_positions, remove, state, move_kinematic, add_impulse, set_active, step, drain_events, raycast, overlap_box, save, restore, character, move_character
+@implements [Debug, Send, Drop]
+@source_file crates/concordia-physics/src/jolt.rs
+@source_line 35
+
+---
+
+@fn JoltWorld.drop
+@sig (mut self) -> None
+@trait_impl Drop
+@source_file crates/concordia-physics/src/jolt.rs
+@source_line 41
+
+---
+
+@fn JoltWorld.new
+@sig (settings: PhysicsSettings, threads: NonZeroUsize) -> JoltWorld ! PhysicsError
+@calls [jolt-sys.init, PhysicsSettings.matrix]
+@source_file crates/concordia-physics/src/jolt.rs
+@source_line 48
+
+---
+
+@fn JoltWorld.add
+@sig (mut self, desc: CjBodyDesc) -> BodyId?
+@source_file crates/concordia-physics/src/jolt.rs
+@source_line 71
+
+---
+
+@fn JoltWorld.add_soft
+@purpose Adds a soft body (the desc's arrays must outlive the call)
+@sig (mut self, desc: CjSoftBodyDesc) -> BodyId?
+@source_file crates/concordia-physics/src/jolt.rs
+@source_line 78
+
+---
+
+@fn JoltWorld.soft_positions
+@purpose A soft body's vertices in world space (empty if `body` isn't one)
+@sig (self, body: BodyId) -> [Vec3]
+@source_file crates/concordia-physics/src/jolt.rs
+@source_line 85
+
+---
+
+@fn JoltWorld.remove
+@sig (mut self, body: BodyId) -> None
+@source_file crates/concordia-physics/src/jolt.rs
+@source_line 98
+
+---
+
+@fn JoltWorld.state
+@sig (self, body: BodyId) -> BodyState?
+@source_file crates/concordia-physics/src/jolt.rs
+@source_line 103
+
+---
+
+@fn JoltWorld.move_kinematic
+@sig (mut self, body: BodyId, position: Vec3, rotation: Quat, dt: f32) -> None
+@source_file crates/concordia-physics/src/jolt.rs
+@source_line 120
+
+---
+
+@fn JoltWorld.add_impulse
+@sig (mut self, body: BodyId, linear: Vec3, angular: Vec3) -> None
+@source_file crates/concordia-physics/src/jolt.rs
+@source_line 126
+
+---
+
+@fn JoltWorld.set_active
+@sig (mut self, body: BodyId, active: bool) -> None
+@source_file crates/concordia-physics/src/jolt.rs
+@source_line 132
+
+---
+
+@fn JoltWorld.step
+@sig (mut self, dt: f32) -> None ! PhysicsError
+@source_file crates/concordia-physics/src/jolt.rs
+@source_line 137
+
+---
+
+@fn JoltWorld.drain_events
+@purpose Every pending contact event
+@sig (mut self) -> [CjContactEvent]
+@source_file crates/concordia-physics/src/jolt.rs
+@source_line 146
+
+---
+
+@fn JoltWorld.raycast
+@sig (self, origin: Vec3, dir_len: Vec3, mask: u16) -> Hit?
+@source_file crates/concordia-physics/src/jolt.rs
+@source_line 167
+
+---
+
+@fn JoltWorld.overlap_box
+@purpose The user ids of the solid bodies on `mask` whose bounds overlap the box (any order)
+@sig (self, min: Vec3, max: Vec3, mask: u16) -> [u64]
+@source_file crates/concordia-physics/src/jolt.rs
+@source_line 186
+
+---
+
+@fn JoltWorld.save
+@sig (self) -> bytes
+@source_file crates/concordia-physics/src/jolt.rs
+@source_line 208
+
+---
+
+@fn JoltWorld.restore
+@sig (mut self, data: bytes) -> bool
+@source_file crates/concordia-physics/src/jolt.rs
+@source_line 217
+
+---
+
+@fn JoltWorld.character
+@sig (mut self, desc: CjCharacterDesc) -> JoltCharacter?
+@source_file crates/concordia-physics/src/jolt.rs
+@source_line 222
+
+---
+
+@fn JoltWorld.move_character
+@sig (mut self, character: JoltCharacter, velocity: Vec3, dt: f32) -> None
+@source_file crates/concordia-physics/src/jolt.rs
+@source_line 228
+
+---
+
+@type JoltCharacter
+@kind newtype
+@purpose A virtual character (owned; destroyed on drop, before its world)
+@fields
+  0: *CjCharacter
+@methods drop, position
+@implements [Debug, Send, Drop]
+@source_file crates/concordia-physics/src/jolt.rs
+@source_line 242
+
+---
+
+@fn JoltCharacter.drop
+@sig (mut self) -> None
+@trait_impl Drop
+@source_file crates/concordia-physics/src/jolt.rs
+@source_line 248
+
+---
+
+@fn JoltCharacter.position
+@sig (self) -> Vec3
+@source_file crates/concordia-physics/src/jolt.rs
+@source_line 255
+
+---
+
+@type PhysicsLayer
+@kind newtype
+@purpose A collision layer, 0..=15 (validated by [`PhysicsLayer::new`] and by the runtime)
+@fields
+  0: u8
+@methods new, index
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-physics/src/layers.rs
+@source_line 22
+
+---
+
+@fn PhysicsLayer.new
+@purpose The layer, if below [`Self::COUNT`]
+@sig (layer: u8) -> PhysicsLayer?
+@source_file crates/concordia-physics/src/layers.rs
+@source_line 29
+
+---
+
+@fn PhysicsLayer.index
+@purpose The index, if valid
+@sig (self) -> u8?
+@source_file crates/concordia-physics/src/layers.rs
+@source_line 34
+
+---
+
+@type LayerMask
+@kind newtype
+@purpose A set of layers
+@fields
+  0: u16
+@methods with, without, contains
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash]
+@source_file crates/concordia-physics/src/layers.rs
+@source_line 41
+
+---
+
+@fn LayerMask.with
+@purpose The mask with `layer` added
+@sig (self, layer: PhysicsLayer) -> LayerMask
+@calls [bit]
+@source_file crates/concordia-physics/src/layers.rs
+@source_line 50
+
+---
+
+@fn LayerMask.without
+@purpose The mask with `layer` removed
+@sig (self, layer: PhysicsLayer) -> LayerMask
+@calls [bit]
+@source_file crates/concordia-physics/src/layers.rs
+@source_line 55
+
+---
+
+@fn LayerMask.contains
+@purpose True if `layer` is in the mask
+@sig (self, layer: PhysicsLayer) -> bool
+@calls [bit]
+@source_file crates/concordia-physics/src/layers.rs
+@source_line 60
+
+---
+
+@type SharedRuntime
+@kind newtype
+@purpose The play session's physics world, shared by the step system and `physics.raycast`.
+@fields
+  0: Arc[Mutex[PhysicsRuntime]]
+@implements [Debug, Clone]
+@source_file crates/concordia-physics/src/module.rs
+@source_line 27
+
+---
+
+@type PhysicsQueries
+@kind newtype
+@purpose Read-only physics queries for processors (a play resource sharing the play session's runtime; not hashed)
+@fields
+  0: SharedRuntime
+@methods threads, raycast, bodies_in_box
+@implements [Debug, Clone]
+@source_file crates/concordia-physics/src/module.rs
+@source_line 32
+
+---
+
+@fn PhysicsQueries.threads
+@purpose The most threads a physics step uses (none when the lock is poisoned: one)
+@sig (self) -> NonZeroUsize
+@source_file crates/concordia-physics/src/module.rs
+@source_line 36
+
+---
+
+@fn PhysicsQueries.raycast
+@purpose The nearest body hit within `max_distance` on `layers`
+@sig (self, ray: Ray, max_distance: f32, layers: LayerMask) -> RayHit?
+@source_file crates/concordia-physics/src/module.rs
+@source_line 41
+
+---
+
+@fn PhysicsQueries.bodies_in_box
+@purpose The solid bodies on `layers` overlapping the box from `min` to `max` ([`PhysicsRuntime::bodies_in_box`])
+@sig (self, min: Vec3, max: Vec3, layers: LayerMask) -> [NearbyBody] ! PhysicsError
+@source_file crates/concordia-physics/src/module.rs
+@source_line 52
+
+---
+
+@type PhysicsModule
+@kind struct
+@purpose Registers physics components and steps Jolt in every play world
+@fields
+  settings: PhysicsSettings
+@methods new, name, register_types, methods, start_play_in, play_on
+@implements [Debug, Clone, Default, EngineModule]
+@source_file crates/concordia-physics/src/module.rs
+@source_line 67
+
+---
+
+@fn PhysicsModule.new
+@purpose A module using `settings` for every play session
+@sig (settings: PhysicsSettings) -> PhysicsModule
+@source_file crates/concordia-physics/src/module.rs
+@source_line 73
+
+---
+
+@fn PhysicsModule.name
+@sig (self) -> str
+@trait_impl EngineModule
+@source_file crates/concordia-physics/src/module.rs
+@source_line 79
+
+---
+
+@fn PhysicsModule.register_types
+@sig (self, registry: TypeRegistry) -> None ! RegistryError
+@calls [concordia-terra.register_component]
+@trait_impl EngineModule
+@source_file crates/concordia-physics/src/module.rs
+@source_line 83
+
+---
+
+@fn PhysicsModule.methods
+@sig (self) -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@trait_impl EngineModule
+@source_file crates/concordia-physics/src/module.rs
+@source_line 98
+
+---
+
+@fn PhysicsModule.start_play_in
+@sig (self, engine: Engine, world: World) -> PlaySetup ! ApiError
+@calls [PhysicsModule.play_on, concordia-api.Engine.threads]
+@trait_impl EngineModule
+@source_file crates/concordia-physics/src/module.rs
+@source_line 102
+
+---
+
+@fn PhysicsModule.play_on
+@purpose A play world's Jolt world, stepping on up to `threads` (at most [`MAX_THREADS`])
+@sig (self, world: World, threads: NonZeroUsize) -> PlaySetup ! ApiError
+@calls [PhysicsRuntime.new, concordia-api.ApiError.new, concordia-terra.World.insert_resource, concordia-terra.Schedule.new, concordia-terra.Schedule.add_in, step_system]
+@source_file crates/concordia-physics/src/module.rs
+@source_line 109
+
+---
+
+@type PhysicsRaycast
+@kind struct
+@purpose Cast a ray against physics bodies (edit or play world) and return the nearest hit, if any
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-physics/src/module.rs
+@source_line 152
+
+---
+
+@fn PhysicsRaycast.call
+@sig (engine: Engine, _: CallCtx, p: RaycastParams) -> RaycastResult ! ApiError
+@calls [concordia-core.Ray.new, invalid, mask, play_raycast, edit_raycast]
+@trait_impl Method
+@source_file crates/concordia-physics/src/module.rs
+@source_line 197
+
+---
+
+@type RaycastParams
+@kind struct
+@purpose `physics.raycast` params
+@fields
+  origin: Vec3 — Ray start, world space
+  direction: Vec3 — Ray direction (any non-zero length)
+  max_distance: f32 — Longest hit distance in meters
+  layers: bytes? — Layers to hit (default: all)
+  world: WorldSel? — Which world (default edit; play uses the running simulation)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-physics/src/module.rs
+@source_line 157
+
+---
+
+@type RaycastHit
+@kind struct
+@purpose One hit
+@fields
+  entity: str — Entity id hit
+  point: Vec3 — World-space hit point
+  normal: Vec3 — Surface normal
+  distance: f32 — Distance from the origin
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-physics/src/module.rs
+@source_line 173
+
+---
+
+@type RaycastResult
+@kind struct
+@purpose `physics.raycast` result
+@fields
+  hit: RaycastHit? — The nearest hit, or null
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-physics/src/module.rs
+@source_line 186
+
+---
+
+@type TickReport
+@kind struct
+@purpose What a tick could not simulate
+@fields
+  rejected: [(EntityId, str)] — Entities whose body or character was invalid, with the reason (they are skipped)
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 25
+
+---
+
+@type RayHit
+@kind struct
+@purpose A raycast hit on an entity's body
+@fields
+  entity: EntityId — The entity hit
+  point: Vec3 — World-space hit point
+  normal: Vec3 — Surface normal at the hit
+  distance: f32 — Distance from the ray origin
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 32
+
+---
+
+@type NearbyBody
+@kind struct
+@purpose A body whose bounds overlap a query box ([`PhysicsRuntime::bodies_in_box`])
+@fields
+  entity: EntityId — Its entity
+  collider: Collider — Its collider
+  position: Vec3 — Its position now
+  rotation: Quat — Its rotation now
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 45
+
+---
+
+@type StateHash
+@kind newtype
+@purpose blake3 of every body and character state, in `EntityId` order
+@fields
+  0: [u8; 32]
+@methods fmt
+@implements [Debug, Clone, Copy, PartialEq, Eq, Display]
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 58
+
+---
+
+@fn StateHash.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 61
+
+---
+
+@type Source
+@kind struct
+@purpose Authoring data a body was built from; a change rebuilds the body
+@fields
+  body: RigidBody
+  collider: Collider
+  fixed_at: (Vec3, Quat)? — Only for static bodies (dynamic ones own their transform; kinematic ones are moved)
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 68
+
+---
+
+@type Tracked
+@kind struct
+@fields
+  id: BodyId
+  source: Source
+@implements [Debug]
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 76
+
+---
+
+@type PhysicsRuntime
+@kind struct
+@purpose Jolt's world for one Terra world
+@fields
+  characters: dict[EntityId, JoltCharacter]
+  bodies: dict[EntityId, Tracked]
+  users: dict[u64, EntityId]
+  next_user: u64
+  threads: NonZeroUsize
+  jolt: JoltWorld
+@methods new, threads, snapshot, tick, body_count, raycast, bodies_in_box, nearby, state_hash, save_state, restore_state, sync_bodies, apply_requests, drive_kinematic, create_body, sync_characters, create_character, move_characters, write_back, raise_contacts
+@implements [Debug]
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 83
+
+---
+
+@fn PhysicsRuntime.new
+@purpose An empty physics world using up to `threads` threads per step
+@sig (settings: PhysicsSettings, threads: NonZeroUsize) -> PhysicsRuntime ! PhysicsError
+@calls [JoltWorld.new]
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 94
+
+---
+
+@fn PhysicsRuntime.threads
+@purpose The most threads a step uses
+@sig (self) -> NonZeroUsize
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 106
+
+---
+
+@fn PhysicsRuntime.snapshot
+@purpose A physics world mirroring `world`'s bodies without stepping (e.g. to raycast the edit world)
+@sig (world: World, settings: PhysicsSettings) -> (PhysicsRuntime, TickReport) ! PhysicsError
+@calls [PhysicsRuntime.new, PhysicsRuntime.sync_bodies]
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 111
+
+---
+
+@fn PhysicsRuntime.tick
+@purpose One fixed step: bodies in, simulate, characters move, transforms and events out
+@sig (mut self, world: World, dt: f32) -> TickReport ! PhysicsError
+@calls [PhysicsRuntime.sync_bodies, PhysicsRuntime.sync_characters, PhysicsRuntime.apply_requests, JoltWorld.step, PhysicsRuntime.move_characters, PhysicsRuntime.write_back, PhysicsRuntime.raise_contacts]
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 121
+
+---
+
+@fn PhysicsRuntime.body_count
+@purpose Bodies in the Jolt world
+@sig (self) -> usize
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 133
+
+---
+
+@fn PhysicsRuntime.raycast
+@purpose The nearest body hit within `max_distance` on `layers`
+@sig (self, ray: Ray, max_distance: f32, layers: LayerMask) -> RayHit?
+@calls [JoltWorld.raycast, concordia-core.Ray.origin, concordia-core.Ray.dir]
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 138
+
+---
+
+@fn PhysicsRuntime.bodies_in_box
+@purpose The solid bodies on `layers` whose bounds overlap the box from `min` to `max`, in entity order (Jolt's broad phase;...
+@sig (self, min: Vec3, max: Vec3, layers: LayerMask) -> [NearbyBody] ! PhysicsError
+@calls [JoltWorld.overlap_box, PhysicsRuntime.nearby]
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 155
+
+---
+
+@fn PhysicsRuntime.nearby
+@purpose `entity`'s body as a [`NearbyBody`] (none for characters)
+@sig (self, entity: EntityId) -> NearbyBody?
+@calls [JoltWorld.state]
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 178
+
+---
+
+@fn PhysicsRuntime.state_hash
+@purpose Hash of every body and character state, in `EntityId` order
+@sig (self) -> StateHash
+@calls [JoltWorld.state, JoltCharacter.position]
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 190
+
+---
+
+@fn PhysicsRuntime.save_state
+@purpose Jolt's body state, for restoring later with the same bodies
+@sig (self) -> bytes
+@calls [JoltWorld.save]
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 218
+
+---
+
+@fn PhysicsRuntime.restore_state
+@purpose Restores [`save_state`](Self::save_state) output; the body set must be unchanged
+@sig (mut self, data: bytes) -> None ! PhysicsError
+@calls [JoltWorld.restore]
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 223
+
+---
+
+@fn PhysicsRuntime.sync_bodies
+@purpose Creates, rebuilds, moves and removes bodies to match the world
+@sig (mut self, world: World, dt: f32?) -> [(EntityId, str)]
+@calls [concordia-terra.World.entity_ids_sorted, source_of, JoltWorld.remove, PhysicsRuntime.drive_kinematic, PhysicsRuntime.create_body]
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 231
+
+---
+
+@fn PhysicsRuntime.apply_requests
+@purpose One-shot `Impulse` and `Sleep` requests, in entity order; each is removed once seen
+@sig (mut self, world: World) -> None
+@calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get, JoltWorld.add_impulse, concordia-terra.World.remove, JoltWorld.set_active]
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 262
+
+---
+
+@fn PhysicsRuntime.drive_kinematic
+@sig (mut self, id: BodyId, source: Source, t: Transform, dt: f32?) -> None
+@calls [JoltWorld.move_kinematic]
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 282
+
+---
+
+@fn PhysicsRuntime.create_body
+@sig (mut self, world: World, entity: EntityId, t: Transform, source: Source) -> None ! str
+@calls [validate, concordia-terra.World.get, Geometry.of, body_desc, JoltWorld.add]
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 288
+
+---
+
+@fn PhysicsRuntime.sync_characters
+@sig (mut self, world: World) -> [(EntityId, str)]
+@calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get, PhysicsRuntime.create_character]
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 314
+
+---
+
+@fn PhysicsRuntime.create_character
+@purpose A Jolt character whose inner body (seen only by sensors) reports contacts as `entity`
+@sig (mut self, entity: EntityId, at: Vec3, c: CharacterController) -> JoltCharacter?
+@calls [PhysicsLayer.index, JoltWorld.character]
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 344
+
+---
+
+@fn PhysicsRuntime.move_characters
+@sig (mut self, world: World, dt: f32) -> None
+@calls [concordia-terra.World.get, JoltWorld.move_character]
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 365
+
+---
+
+@fn PhysicsRuntime.write_back
+@sig (self, world: World) -> None
+@calls [concordia-terra.World.insert_resource, concordia-scene.Driven.new, JoltWorld.state, concordia-terra.World.get_mut, concordia-terra.World.insert, JoltCharacter.position]
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 378
+
+---
+
+@fn PhysicsRuntime.raise_contacts
+@purpose Raises this step's contact changes as signals on both entities, in `(a, b)` id order
+@sig (mut self, world: World) -> None
+@calls [JoltWorld.drain_events, concordia-terra.World.signal, concordia-terra.World.get]
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 415
+
+---
+
+@type Contact
+@kind alias
+@purpose A contact change: the pair in id order, started, sensor, strength, point, and the normal that pushes the higher id
+@fields
+  (alias): (EntityId, EntityId, bool, bool, f32, Vec3, Vec3)
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 456
+
+---
+
+@type Geometry
+@kind struct
+@purpose A collider's points flattened for the shim (kept alive while Jolt reads them)
+@fields
+  points: [f32]
+  part_ends: [u32]
+@methods of
+@implements [Default]
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 489
+
+---
+
+@fn Geometry.of
+@sig (shape: ColliderShape) -> Geometry
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 495
+
+---
+
+@type PhysicsSettings
+@kind struct
+@purpose Gravity, capacity and which layers collide
+@fields
+  gravity: Vec3 — Gravity in m/s²
+  max_bodies: u32 — Most bodies a world can hold (1..=65536).
+  collide: [LayerMask; PhysicsLayer::COUNTasusize]
+@methods default, set_collides, collides, matrix
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-physics/src/settings.rs
+@source_line 9
+
+---
+
+@fn PhysicsSettings.default
+@sig () -> PhysicsSettings
+@trait_impl Default
+@source_file crates/concordia-physics/src/settings.rs
+@source_line 18
+
+---
+
+@fn PhysicsSettings.set_collides
+@purpose Makes `a` and `b` collide or not (symmetric); invalid layers are ignored
+@sig (mut self, a: PhysicsLayer, b: PhysicsLayer, collide: bool) -> None
+@calls [PhysicsLayer.index, LayerMask.with, LayerMask.without]
+@source_file crates/concordia-physics/src/settings.rs
+@source_line 29
+
+---
+
+@fn PhysicsSettings.collides
+@purpose True if `a` and `b` collide
+@sig (self, a: PhysicsLayer, b: PhysicsLayer) -> bool
+@calls [PhysicsLayer.index, LayerMask.contains]
+@source_file crates/concordia-physics/src/settings.rs
+@source_line 42
+
+---
+
+@fn PhysicsSettings.matrix
+@purpose The per-layer masks (Jolt's collide matrix)
+@sig (self) -> [u16; PhysicsLayer::COUNTasusize]
+@source_file crates/concordia-physics/src/settings.rs
+@source_line 48
+
+---
+
+@type SoftSheet
+@kind struct
+@purpose A cloth sheet for the reference: vertices at rest (world space), inverse masses (0 pins a vertex), triangles, and...
+@fields
+  positions: [Vec3] — Vertex positions
+  inv_masses: [f32] — Per-vertex inverse mass; 0 pins
+  faces: [u32] — Triangles
+  compliance: f32 — Stretch compliance (0: stiff)
+  shear_compliance: f32 — Shear compliance
+  bend_compliance: f32? — Bend compliance (`None`: no bending constraints)
+  iterations: u32 — Solver iterations per step
+  gravity_factor: f32 — Gravity multiplier
+@methods default
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-physics/src/soft.rs
+@source_line 16
+
+---
+
+@fn SoftSheet.default
+@sig () -> SoftSheet
+@trait_impl Default
+@source_file crates/concordia-physics/src/soft.rs
+@source_line 36
+
+---
+
+@type SoftReference
+@kind struct
+@purpose One soft body in its own single-threaded Jolt world
+@fields
+  world: JoltWorld
+  body: BodyId
+@methods new, step, positions
+@source_file crates/concordia-physics/src/soft.rs
+@source_line 51
+
+---
+
+@fn SoftReference.new
+@purpose The sheet in a new world with the default gravity
+@sig (sheet: SoftSheet) -> SoftReference ! PhysicsError
+@calls [JoltWorld.new, PhysicsSettings.default, JoltWorld.add_soft]
+@source_file crates/concordia-physics/src/soft.rs
+@source_line 58
+
+---
+
+@fn SoftReference.step
+@purpose Steps `ticks` times by `dt`
+@sig (mut self, ticks: u32, dt: f32) -> None ! PhysicsError
+@calls [JoltWorld.step]
+@source_file crates/concordia-physics/src/soft.rs
+@source_line 90
+
+---
+
+@fn SoftReference.positions
+@purpose The vertices now, in world space
+@sig (self) -> [Vec3]
+@calls [JoltWorld.soft_positions]
+@source_file crates/concordia-physics/src/soft.rs
+@source_line 95
+
+---
+
+@type StaticSolid
+@kind struct
+@purpose A static, non-sensor body physics accepts
+@fields
+  entity: EntityId — Its entity
+  translation: Vec3 — Its position (`Transform.translation`; scale never applies to colliders)
+  rotation: Quat — Its orientation
+  collider: Collider — Its collider (shape and offset)
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-physics/src/solids.rs
+@source_line 13
+
+---
+
+@fn hull_triangles
+@purpose The triangles of the convex hull of `points`, as Jolt builds it for a `ConvexHull` collider
+@sig (points: [Vec3]) -> [Vec3] ! PhysicsError
+@calls [jolt-sys.init]
+@source_file crates/concordia-physics/src/jolt.rs
+@source_line 264
+
+---
+
+@fn bit
+@sig (layer: PhysicsLayer) -> u16
+@calls [PhysicsLayer.index]
+@source_file crates/concordia-physics/src/layers.rs
+@source_line 65
+
+---
+
+@fn step_system
+@purpose The fixed-step system: sync, step, write back; invalid bodies are logged once each
+@sig (shared: SharedRuntime) -> impl System
+@calls [concordia-terra.system]
+@source_file crates/concordia-physics/src/module.rs
+@source_line 126
+
+---
+
+@fn play_raycast
+@sig (engine: Engine, ray: Ray, max: f32, mask: LayerMask) -> RayHit? ! ApiError
+@calls [concordia-api.Engine.world, concordia-api.Engine.play_state, concordia-api.ApiError.new]
+@source_file crates/concordia-physics/src/module.rs
+@source_line 219
+
+---
+
+@fn edit_raycast
+@sig (engine: Engine, ray: Ray, max: f32, mask: LayerMask) -> RayHit? ! ApiError
+@calls [concordia-api.Engine.world, PhysicsSettings.default, concordia-terra.World.len, PhysicsRuntime.snapshot, concordia-api.ApiError.new]
+@source_file crates/concordia-physics/src/module.rs
+@source_line 236
+
+---
+
+@fn mask
+@sig (layers: bytes?) -> LayerMask ! ApiError
+@calls [PhysicsLayer.new, invalid]
+@source_file crates/concordia-physics/src/module.rs
+@source_line 252
+
+---
+
+@fn invalid
+@sig (message: str, pointer: str) -> ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.at]
+@source_file crates/concordia-physics/src/module.rs
+@source_line 271
+
+---
+
+@fn source_of
+@sig (world: World, id: EntityId) -> (Transform, Source)?
+@calls [concordia-terra.World.get]
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 458
+
+---
+
+@fn hull
+@purpose Points that can make a hull: at least 4, all finite (Jolt rejects flat ones)
+@sig (name: str, points: [Vec3]) -> None ! str
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 477
+
+---
+
+@fn validate
+@sig (source: Source, t: Transform) -> None ! str
+@calls [hull, PhysicsLayer.index]
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 510
+
+---
+
+@fn body_desc
+@sig (user: u64, t: Transform, s: Source, v: Velocity, g: Geometry) -> CjBodyDesc
+@source_file crates/concordia-physics/src/runtime.rs
+@source_line 550
+
+---
+
+@fn static_solids
+@purpose Every static solid in `world`, by entity id; bodies physics would reject are left out
+@sig (world: World) -> [StaticSolid]
+@calls [concordia-terra.World.entity_ids_sorted, source_of, validate]
+@source_file crates/concordia-physics/src/solids.rs
+@source_line 25

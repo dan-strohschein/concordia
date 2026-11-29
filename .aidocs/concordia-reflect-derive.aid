@@ -1,0 +1,304 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-reflect-derive
+@lang rust
+@version 0.0.0
+@purpose `#[derive(Reflect)]` for Concordia: generates a `TypeInfo` from a type's shape and doc comments
+@aid_version 0.2
+@code_version git:a44de056
+
+---
+
+@const CONTAINER_SERDE_ALLOWED
+@purpose Serde attributes that keep serde's JSON identical to the reflected shape
+@type [str]
+@source_file crates/concordia-reflect-derive/src/attrs.rs
+@source_line 7
+
+---
+
+@const FIELD_SERDE_ALLOWED
+@type [str]
+@value &["default", "skip", "skip_serializing_if", "bound"]
+@source_file crates/concordia-reflect-derive/src/attrs.rs
+@source_line 15
+
+---
+
+@const VARIANT_SERDE_ALLOWED
+@type [str]
+@value &[]
+@source_file crates/concordia-reflect-derive/src/attrs.rs
+@source_line 16
+
+---
+
+@type ContainerAttrs
+@kind struct
+@purpose Type-level attributes
+@fields
+  name: LitStr?
+  category: LitStr?
+  default: ContainerDefault?
+  presentation: bool
+  signal: bool
+  transparent: bool
+  deny_unknown: bool
+  serde_default: bool
+@implements [Default]
+@source_file crates/concordia-reflect-derive/src/attrs.rs
+@source_line 20
+
+---
+
+@type ContainerDefault
+@kind enum
+@purpose A type-level `#[reflect(default)]` (`Default::default()`) or `#[reflect(default = expr)]`
+@variants
+  | Trait
+  | Expr(Expr)
+@source_file crates/concordia-reflect-derive/src/attrs.rs
+@source_line 32
+
+---
+
+@type FieldAttrs
+@kind struct
+@purpose Field-level attributes
+@fields
+  default: Expr?
+  range: (f64, f64)?
+  widget: LitStr?
+  skip: bool
+  serde_optional: bool
+@implements [Default]
+@source_file crates/concordia-reflect-derive/src/attrs.rs
+@source_line 39
+
+---
+
+@type Args
+@kind struct
+@purpose The attribute's arguments
+@fields
+  category: LitStr?
+  pure: bool
+@implements [Default]
+@source_file crates/concordia-reflect-derive/src/graph_node.rs
+@source_line 10
+
+---
+
+@fn docs
+@purpose Joins `///` lines: each line trimmed, blank lines kept, outer whitespace trimmed
+@sig (attrs: [Attribute]) -> str
+@source_file crates/concordia-reflect-derive/src/attrs.rs
+@source_line 48
+
+---
+
+@fn container
+@purpose Parses type-level `#[reflect]` and `#[serde]` attributes
+@sig (attrs: [Attribute]) -> ContainerAttrs ! syn.Error
+@calls [parse_container_reflect, parse_serde]
+@source_file crates/concordia-reflect-derive/src/attrs.rs
+@source_line 71
+
+---
+
+@fn field
+@purpose Parses field-level `#[reflect]` and `#[serde]` attributes
+@sig (attrs: [Attribute]) -> FieldAttrs ! syn.Error
+@calls [parse_field_reflect, parse_serde]
+@source_file crates/concordia-reflect-derive/src/attrs.rs
+@source_line 89
+
+---
+
+@fn attrs::variant
+@purpose Rejects every `#[serde]` attribute on enum variants, and any `#[reflect]`
+@sig (attrs: [Attribute]) -> None ! syn.Error
+@calls [parse_serde]
+@source_file crates/concordia-reflect-derive/src/attrs.rs
+@source_line 106
+
+---
+
+@fn parse_container_reflect
+@sig (meta: ParseNestedMeta, out: ContainerAttrs) -> None ! syn.Error
+@source_file crates/concordia-reflect-derive/src/attrs.rs
+@source_line 120
+
+---
+
+@fn parse_field_reflect
+@sig (meta: ParseNestedMeta, out: FieldAttrs) -> None ! syn.Error
+@calls [parse_range]
+@source_file crates/concordia-reflect-derive/src/attrs.rs
+@source_line 147
+
+---
+
+@fn parse_range
+@sig (meta: ParseNestedMeta) -> (f64, f64) ! syn.Error
+@calls [number]
+@source_file crates/concordia-reflect-derive/src/attrs.rs
+@source_line 164
+
+---
+
+@fn number
+@purpose A numeric literal, optionally negated
+@sig (expr: Expr) -> f64 ! syn.Error
+@source_file crates/concordia-reflect-derive/src/attrs.rs
+@source_line 185
+
+---
+
+@fn parse_serde
+@sig (attr: Attribute, allowed: [str], on_allowed: fn(str) -> None) -> None ! syn.Error
+@calls [skip_value]
+@source_file crates/concordia-reflect-derive/src/attrs.rs
+@source_line 207
+
+---
+
+@fn skip_value
+@purpose Consumes `= literal` or `(...)` after an allowed serde attribute
+@sig (meta: ParseNestedMeta) -> None ! syn.Error
+@source_file crates/concordia-reflect-derive/src/attrs.rs
+@source_line 227
+
+---
+
+@fn is_option
+@purpose True if the type is spelled `Option<..>` (serde treats missing `Option` fields as `None`)
+@sig (ty: Type) -> bool
+@source_file crates/concordia-reflect-derive/src/attrs.rs
+@source_line 237
+
+---
+
+@fn expand_enum::shape
+@purpose The `Shape` expression for an enum
+@sig (data: DataEnum) -> TokenStream ! syn.Error
+@source_file crates/concordia-reflect-derive/src/expand_enum.rs
+@source_line 10
+
+---
+
+@fn expand_enum::variant
+@sig (variant: Variant) -> TokenStream ! syn.Error
+@calls [attrs::variant, docs, type_ref, unnamed, named]
+@source_file crates/concordia-reflect-derive/src/expand_enum.rs
+@source_line 19
+
+---
+
+@fn expand_struct::shape
+@purpose The `Shape` expression for a struct
+@sig (data: DataStruct, attrs: ContainerAttrs) -> TokenStream ! syn.Error
+@calls [transparent_named, named, kept, newtype, unnamed]
+@source_file crates/concordia-reflect-derive/src/expand_struct.rs
+@source_line 11
+
+---
+
+@fn transparent_named
+@sig (named: FieldsNamed) -> TokenStream ! syn.Error
+@calls [field, newtype]
+@source_file crates/concordia-reflect-derive/src/expand_struct.rs
+@source_line 32
+
+---
+
+@fn newtype
+@sig (ty: Type, transparent: bool) -> TokenStream
+@calls [type_ref]
+@source_file crates/concordia-reflect-derive/src/expand_struct.rs
+@source_line 48
+
+---
+
+@fn named
+@purpose `vec![FieldInfo { .. }, ..]` for named fields (serde-skipped fields omitted)
+@sig (fields: FieldsNamed, all_optional: bool) -> TokenStream ! syn.Error
+@calls [field_info]
+@source_file crates/concordia-reflect-derive/src/fields.rs
+@source_line 11
+
+---
+
+@fn unnamed
+@purpose `vec![TypeRef::of::<T>(), ..]` for positional fields (serde-skipped fields omitted)
+@sig (fields: FieldsUnnamed) -> TokenStream ! syn.Error
+@calls [kept, type_ref]
+@source_file crates/concordia-reflect-derive/src/fields.rs
+@source_line 21
+
+---
+
+@fn kept
+@purpose Positional fields that serde serializes
+@sig (fields: FieldsUnnamed) -> [Field] ! syn.Error
+@calls [field]
+@source_file crates/concordia-reflect-derive/src/fields.rs
+@source_line 27
+
+---
+
+@fn type_ref
+@purpose `TypeRef::of::<T>()`
+@sig (ty: Type) -> TokenStream
+@source_file crates/concordia-reflect-derive/src/fields.rs
+@source_line 38
+
+---
+
+@fn field_info
+@sig (field: Field, all_optional: bool) -> TokenStream? ! syn.Error
+@calls [field, type_ref, docs, is_option]
+@source_file crates/concordia-reflect-derive/src/fields.rs
+@source_line 42
+
+---
+
+@fn graph_node::expand
+@sig (args: TokenStream, item: TokenStream) -> TokenStream ! syn.Error
+@calls [docs]
+@source_file crates/concordia-reflect-derive/src/graph_node.rs
+@source_line 15
+
+---
+
+@fn graph_node
+@purpose Describes a free function for the graph node library (M4 4.9): `#[graph_node(category = "Vector", pure)]` keeps the...
+@sig (args: TokenStream, item: TokenStream) -> TokenStream
+@calls [graph_node::expand]
+@source_file crates/concordia-reflect-derive/src/lib.rs
+@source_line 19
+
+---
+
+@fn derive_reflect
+@purpose Derives `concordia_reflect::Reflect`
+@sig (input: TokenStream) -> TokenStream
+@calls [expand]
+@source_file crates/concordia-reflect-derive/src/lib.rs
+@source_line 27
+
+---
+
+@fn extras
+@purpose Builder calls for the optional type-level `category`, `default`, `presentation` and `signal`
+@sig (container: ContainerAttrs) -> TokenStream
+@source_file crates/concordia-reflect-derive/src/lib.rs
+@source_line 35
+
+---
+
+@fn expand
+@sig (input: DeriveInput) -> TokenStream ! syn.Error
+@calls [container, expand_struct::shape, expand_enum::shape, docs, extras]
+@source_file crates/concordia-reflect-derive/src/lib.rs
+@source_line 61

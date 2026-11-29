@@ -1,0 +1,1083 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-core
+@lang rust
+@version 0.0.0
+@purpose Concordia core: ids, math, fixed-step time, logging, jobs, deterministic RNG and the DDC store
+@depends [concordia-assets, concordia-shaders]
+@env
+  CARGO_PKG_VERSION: str — read by version
+@aid_version 0.2
+@code_version git:a00fd300
+
+---
+
+@const COUNTER_BITS
+@type u32
+@value 12
+@source_file crates/concordia-core/src/id.rs
+@source_line 179
+
+---
+
+@const COUNTER_MASK
+@type u64
+@value (1 << COUNTER_BITS) - 1
+@source_file crates/concordia-core/src/id.rs
+@source_line 180
+
+---
+
+@const NAME
+@purpose The engine's name (ADR-0008)
+@type str
+@value "concordia"
+@source_file crates/concordia-core/src/lib.rs
+@source_line 16
+
+---
+
+@const LOG_ENV
+@purpose Env var holding the tracing filter (e.g. `info,concordia_terra=debug`)
+@type str
+@value "CONCORDIA_LOG"
+@source_file crates/concordia-core/src/log.rs
+@source_line 16
+
+---
+
+@const MIN_SIMILARITY
+@purpose Minimum Jaro-Winkler similarity for a suggestion
+@type f64
+@value 0.8
+@source_file crates/concordia-core/src/suggest.rs
+@source_line 9
+
+---
+
+@const MAX_SUGGESTIONS
+@purpose Maximum number of suggestions
+@type usize
+@value 3
+@source_file crates/concordia-core/src/suggest.rs
+@source_line 11
+
+---
+
+@const NANOS_PER_SEC
+@type u128
+@value 1_000_000_000
+@source_file crates/concordia-core/src/time.rs
+@source_line 6
+
+---
+
+@type DdcError
+@kind enum
+@purpose A DDC failure
+@variants
+  | BadKey(str) — A key was not 64 lowercase hex digits
+  | Io(path: PathBuf, source: io.Error) — Reading or writing failed
+@implements [Debug, Error]
+@source_file crates/concordia-core/src/ddc.rs
+@source_line 9
+
+---
+
+@type DdcKey
+@kind newtype
+@purpose A blake3 cache key
+@fields
+  0: [u8; 32]
+@methods of, fmt, from_str
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Display, FromStr]
+@source_file crates/concordia-core/src/ddc.rs
+@source_line 25
+
+---
+
+@fn DdcKey.of
+@purpose The key of length-delimited `parts` (so `["ab"]` ≠ `["a", "b"]`)
+@sig (parts: [bytes]) -> DdcKey
+@source_file crates/concordia-core/src/ddc.rs
+@source_line 29
+
+---
+
+@fn DdcKey.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-core/src/ddc.rs
+@source_line 40
+
+---
+
+@fn DdcKey.from_str
+@sig (s: str) -> DdcKey ! Err
+@trait_impl FromStr
+@source_file crates/concordia-core/src/ddc.rs
+@source_line 48
+
+---
+
+@type Ddc
+@kind struct
+@purpose A DDC rooted at a directory (created on first write)
+@fields
+  root: PathBuf
+@methods get, put, new, root, path, write_temp_only_for_tests, write_temp
+@implements [Debug, Clone, PartialEq, Eq, DerivedCache, ShaderCache]
+@source_file crates/concordia-core/src/ddc.rs
+@source_line 64
+
+---
+
+@fn Ddc.new
+@purpose A store at `root` (conventionally `<project>/.concordia/ddc`).
+@sig (root: PathBuf) -> Ddc
+@source_file crates/concordia-core/src/ddc.rs
+@source_line 77
+
+---
+
+@fn Ddc.root
+@purpose The root directory
+@sig (self) -> Path
+@source_file crates/concordia-core/src/ddc.rs
+@source_line 82
+
+---
+
+@fn Ddc.path
+@sig (self, key: DdcKey) -> PathBuf
+@source_file crates/concordia-core/src/ddc.rs
+@source_line 86
+
+---
+
+@fn Ddc.get
+@purpose The blob under `key`, or `None` if absent
+@sig (self, key: DdcKey) -> bytes? ! DdcError
+@calls [Ddc.path, io]
+@source_file crates/concordia-core/src/ddc.rs
+@source_line 92
+
+---
+
+@fn Ddc.put
+@purpose Stores `bytes` under `key`: a temp file in the same directory, then a rename
+@sig (self, key: DdcKey, bytes: bytes) -> None ! DdcError
+@calls [Ddc.write_temp, Ddc.path, io]
+@source_file crates/concordia-core/src/ddc.rs
+@source_line 102
+
+---
+
+@fn Ddc.write_temp_only_for_tests
+@purpose Test hook: performs only the first half of [`put`](Self::put), as if the process crashed
+@sig (self, key: DdcKey, bytes: bytes) -> None ! DdcError
+@calls [Ddc.write_temp]
+@source_file crates/concordia-core/src/ddc.rs
+@source_line 109
+
+---
+
+@fn Ddc.write_temp
+@sig (self, key: DdcKey, bytes: bytes) -> PathBuf ! DdcError
+@calls [Ddc.path, write_temp_beside, io]
+@source_file crates/concordia-core/src/ddc.rs
+@source_line 113
+
+---
+
+@type ExternalRecord
+@kind struct
+@purpose One applied output
+@fields
+  tick: u64 — The tick it was applied on
+  source: str — Who asked (`llm:<entity>:<node>`)
+  payload: str — What came back, verbatim
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-core/src/external.rs
+@source_line 9
+
+---
+
+@type ExternalInputs
+@kind struct
+@purpose Applied outputs this session, and (in a replay) the recorded ones to use instead
+@fields
+  applied: [ExternalRecord] — Every output applied so far, in order
+  playback: dict[(u64, str), str]?
+@methods playing, is_playback, recorded, apply
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-core/src/external.rs
+@source_line 20
+
+---
+
+@fn ExternalInputs.playing
+@purpose Plays `records` back: outputs come from them, never from a provider
+@sig (records: impl IntoIterator[Item=ExternalRecord]) -> ExternalInputs
+@source_file crates/concordia-core/src/external.rs
+@source_line 28
+
+---
+
+@fn ExternalInputs.is_playback
+@purpose Whether outputs come from a recording
+@sig (self) -> bool
+@source_file crates/concordia-core/src/external.rs
+@source_line 41
+
+---
+
+@fn ExternalInputs.recorded
+@purpose The recorded output for `source` on `tick` (playback only)
+@sig (self, tick: u64, source: str) -> str?
+@source_file crates/concordia-core/src/external.rs
+@source_line 46
+
+---
+
+@fn ExternalInputs.apply
+@purpose Logs an applied output
+@sig (mut self, tick: u64, source: str, payload: str) -> None
+@source_file crates/concordia-core/src/external.rs
+@source_line 54
+
+---
+
+@type Visibility
+@kind enum
+@purpose Who may read the written file
+@variants
+  | Default — The process umask decides
+  | OwnerOnly — Owner read/write only (mode 0600 on Unix): tokens and connection files
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-core/src/fs.rs
+@source_line 9
+
+---
+
+@type IdError
+@kind enum
+@purpose Errors from id parsing and generation
+@variants
+  | Parse(input: str, reason: str) — The text is not a UUID
+  | WrongVersion(found: usize) — The UUID version is neither 7 (engine) nor 5 (imported)
+  | WrongVariant — The UUID variant is not RFC 9562
+  | Exhausted — A deterministic generator ran past the 48-bit timestamp range
+  | Config(str) — A generator was configured with an out-of-range value
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-core/src/id.rs
+@source_line 13
+
+---
+
+@type SystemIdGen
+@kind struct
+@purpose Production ids from the system clock, ordered within a process
+@methods next_uuid
+@implements [Debug, Clone, Copy, Default, IdSource]
+@source_file crates/concordia-core/src/id.rs
+@source_line 163
+
+---
+
+@fn SystemIdGen.next_uuid
+@sig (mut self) -> Uuid ! IdError
+@trait_impl IdSource
+@source_file crates/concordia-core/src/id.rs
+@source_line 166
+
+---
+
+@type DeterministicIdGen
+@kind struct
+@purpose Reproducible, strictly increasing UUIDv7 ids from a seed (tests, sim, `--deterministic-ids`)
+@fields
+  seed: u64
+  base_ms: u64
+  counter: u64
+@methods new, with_base_ms, timestamp_ms, next_uuid
+@implements [Debug, Clone, IdSource]
+@source_file crates/concordia-core/src/id.rs
+@source_line 173
+
+---
+
+@fn DeterministicIdGen.new
+@purpose Creates a generator with the default timestamp base
+@sig (seed: u64) -> DeterministicIdGen
+@source_file crates/concordia-core/src/id.rs
+@source_line 189
+
+---
+
+@fn DeterministicIdGen.with_base_ms
+@purpose Creates a generator whose ids start at `base_ms` (Unix milliseconds)
+@sig (seed: u64, base_ms: u64) -> DeterministicIdGen ! IdError
+@source_file crates/concordia-core/src/id.rs
+@source_line 198
+
+---
+
+@fn DeterministicIdGen.timestamp_ms
+@sig (self) -> u64 ! IdError
+@source_file crates/concordia-core/src/id.rs
+@source_line 212
+
+---
+
+@fn DeterministicIdGen.next_uuid
+@sig (mut self) -> Uuid ! IdError
+@calls [DeterministicIdGen.timestamp_ms, splitmix64]
+@trait_impl IdSource
+@source_file crates/concordia-core/src/id.rs
+@source_line 221
+
+---
+
+@type JobError
+@kind enum
+@purpose Errors from creating a job system
+@variants
+  | Pool(ThreadPoolBuildError) — The OS refused to create worker threads
+@implements [Debug, Error]
+@source_file crates/concordia-core/src/jobs.rs
+@source_line 13
+
+---
+
+@type JobSystem
+@kind struct
+@purpose A thread pool owned by the engine (never rayon's global pool)
+@fields
+  pool: ThreadPool
+  threads: NonZeroUsize
+@methods new, threads, par_chunks_mut, par_map_reduce
+@implements [Debug]
+@source_file crates/concordia-core/src/jobs.rs
+@source_line 31
+
+---
+
+@fn JobSystem.new
+@purpose Creates a pool with exactly `threads` workers
+@sig (threads: NonZeroUsize) -> JobSystem ! JobError
+@source_file crates/concordia-core/src/jobs.rs
+@source_line 38
+
+---
+
+@fn JobSystem.threads
+@purpose Number of worker threads
+@sig (self) -> NonZeroUsize
+@source_file crates/concordia-core/src/jobs.rs
+@source_line 47
+
+---
+
+@fn JobSystem.par_chunks_mut
+@purpose Calls `f(chunk_index, chunk)` for each `chunk`-sized slice of `data`, in parallel
+@sig [T: Send, F: fn(usize, [T]) -> None + Sync](self, data: [T], chunk: NonZeroUsize, f: F) -> None
+@source_file crates/concordia-core/src/jobs.rs
+@source_line 52
+
+---
+
+@fn JobSystem.par_map_reduce
+@purpose Maps each chunk in parallel, then reduces the results in chunk order; `None` if `data` is empty
+@sig [T: Sync, A: Send, M: fn([T]) -> A + Sync, R: fn(A, A) -> A](self, data: [T], chunk: NonZeroUsize, map: M, reduce: R) -> A?
+@source_file crates/concordia-core/src/jobs.rs
+@source_line 65
+
+---
+
+@type LogError
+@kind enum
+@purpose Errors from logging setup
+@variants
+  | Filter(filter: str, reason: str) — The filter directive did not parse
+  | AlreadyInitialized — A global subscriber is already installed
+@implements [Debug, Error]
+@source_file crates/concordia-core/src/log.rs
+@source_line 20
+
+---
+
+@type LogConfig
+@kind struct
+@purpose Logging configuration
+@fields
+  filter: str — `EnvFilter` directive
+  ring_capacity: NonZeroUsize — Records kept for `log.tail`.
+@methods from_env
+@implements [Debug, Clone]
+@source_file crates/concordia-core/src/log.rs
+@source_line 36
+
+---
+
+@fn LogConfig.from_env
+@purpose Reads the filter from `CONCORDIA_LOG`, defaulting to `info`
+@sig () -> LogConfig
+@source_file crates/concordia-core/src/log.rs
+@source_line 48
+
+---
+
+@type LogHandle
+@kind struct
+@purpose Access to the installed logger
+@fields
+  ring: Arc[LogRing]
+@methods ring
+@implements [Debug, Clone]
+@source_file crates/concordia-core/src/log.rs
+@source_line 58
+
+---
+
+@fn LogHandle.ring
+@purpose The ring of recent records
+@sig (self) -> Arc[LogRing]
+@source_file crates/concordia-core/src/log.rs
+@source_line 64
+
+---
+
+@type LogLevel
+@kind enum
+@purpose Severity of a record
+@variants
+  | Trace — Very verbose
+  | Debug — Debugging detail
+  | Info — Normal operation
+  | Warn — Something unexpected but handled
+  | Error — A failure
+@methods from
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, From[Level]]
+@source_file crates/concordia-core/src/log.rs
+@source_line 88
+
+---
+
+@fn LogLevel.from
+@sig (level: Level) -> LogLevel
+@trait_impl From[Level]
+@source_file crates/concordia-core/src/log.rs
+@source_line 102
+
+---
+
+@type LogRecord
+@kind struct
+@purpose One captured log event
+@fields
+  seq: u64 — Monotonic sequence number, starting at 1
+  level: LogLevel — Severity
+  target: str — Event target (usually the module path)
+  message: str — The event message
+  fields: dict[str, str] — Other fields, formatted as text
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-core/src/log.rs
+@source_line 115
+
+---
+
+@type LogRing
+@kind struct
+@purpose Bounded buffer of the most recent records
+@fields
+  capacity: NonZeroUsize
+  state: Mutex[RingState]
+@methods new, next_seq, tail, layer, push, lock
+@implements [Debug]
+@source_file crates/concordia-core/src/log.rs
+@source_line 140
+
+---
+
+@fn LogRing.new
+@purpose Creates an empty ring holding at most `capacity` records
+@sig (capacity: NonZeroUsize) -> LogRing
+@source_file crates/concordia-core/src/log.rs
+@source_line 153
+
+---
+
+@fn LogRing.next_seq
+@purpose The sequence number the next record will get (1 for an empty ring)
+@sig (self) -> u64
+@calls [LogRing.lock]
+@source_file crates/concordia-core/src/log.rs
+@source_line 164
+
+---
+
+@fn LogRing.tail
+@purpose Records with `seq` greater than `since` (all if `None`), oldest first
+@sig (self, since: u64?) -> [LogRecord]
+@calls [LogRing.lock]
+@source_file crates/concordia-core/src/log.rs
+@source_line 169
+
+---
+
+@fn LogRing.layer
+@purpose A tracing layer that feeds this ring
+@sig (self) -> RingLayer
+@source_file crates/concordia-core/src/log.rs
+@source_line 180
+
+---
+
+@fn LogRing.push
+@sig (self, record: LogRecord) -> None
+@calls [LogRing.lock]
+@source_file crates/concordia-core/src/log.rs
+@source_line 184
+
+---
+
+@fn LogRing.lock
+@sig (self) -> MutexGuard[RingState]
+@source_file crates/concordia-core/src/log.rs
+@source_line 194
+
+---
+
+@type RingState
+@kind struct
+@fields
+  records: [LogRecord]
+  next_seq: u64
+@implements [Debug, Default]
+@source_file crates/concordia-core/src/log.rs
+@source_line 146
+
+---
+
+@type RingLayer
+@kind newtype
+@purpose Tracing layer that copies events into a [`LogRing`]
+@fields
+  0: Arc[LogRing]
+@methods on_event
+@implements [Debug, Clone, Layer[S]]
+@source_file crates/concordia-core/src/log.rs
+@source_line 201
+
+---
+
+@fn RingLayer.on_event
+@sig (self, event: Event, _ctx: Context[S]) -> None
+@calls [LogRing.push]
+@trait_impl Layer[S]
+@source_file crates/concordia-core/src/log.rs
+@source_line 204
+
+---
+
+@type FieldVisitor
+@kind struct
+@fields
+  message: str
+  fields: dict[str, str]
+@methods insert, record_str, record_debug
+@implements [Default, Visit]
+@source_file crates/concordia-core/src/log.rs
+@source_line 219
+
+---
+
+@fn FieldVisitor.insert
+@sig (mut self, field: Field, value: str) -> None
+@source_file crates/concordia-core/src/log.rs
+@source_line 225
+
+---
+
+@fn FieldVisitor.record_str
+@sig (mut self, field: Field, value: str) -> None
+@calls [FieldVisitor.insert]
+@trait_impl Visit
+@source_file crates/concordia-core/src/log.rs
+@source_line 235
+
+---
+
+@fn FieldVisitor.record_debug
+@sig (mut self, field: Field, value: dyn Debug) -> None
+@calls [FieldVisitor.insert]
+@trait_impl Visit
+@source_file crates/concordia-core/src/log.rs
+@source_line 239
+
+---
+
+@type MathError
+@kind enum
+@purpose Invalid geometric input
+@variants
+  | ZeroDirection — A direction had zero length
+  | NonFinite — A value was NaN or infinite
+@implements [Debug, Clone, Copy, PartialEq, Eq, Error]
+@source_file crates/concordia-core/src/math.rs
+@source_line 17
+
+---
+
+@type Ray
+@kind struct
+@purpose A half-line with a unit direction
+@fields
+  origin: Vec3
+  dir: Vec3
+@methods new, origin, dir, at, intersect_plane
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-core/src/math.rs
+@source_line 28
+
+---
+
+@fn Ray.new
+@purpose A ray from `origin` along `dir` (normalized); rejects zero or non-finite input
+@sig (origin: Vec3, dir: Vec3) -> Ray ! MathError
+@source_file crates/concordia-core/src/math.rs
+@source_line 35
+
+---
+
+@fn Ray.origin
+@purpose Start point
+@sig (self) -> Vec3
+@source_file crates/concordia-core/src/math.rs
+@source_line 44
+
+---
+
+@fn Ray.dir
+@purpose Unit direction
+@sig (self) -> Vec3
+@source_file crates/concordia-core/src/math.rs
+@source_line 49
+
+---
+
+@fn Ray.at
+@purpose The point at distance `t` along the ray
+@sig (self, t: f32) -> Vec3
+@source_file crates/concordia-core/src/math.rs
+@source_line 54
+
+---
+
+@fn Ray.intersect_plane
+@purpose Distance to the plane through `point` with `normal`, if the ray hits it in front of the origin
+@sig (self, point: Vec3, normal: Vec3) -> f32?
+@source_file crates/concordia-core/src/math.rs
+@source_line 59
+
+---
+
+@type SimRng
+@kind newtype
+@purpose Deterministic simulation RNG (ChaCha8)
+@fields
+  0: ChaCha8Rng
+@methods new, fork, next_u32, next_u64, next_f32, seed, stream, word_pos, try_next_u32, try_next_u64, try_fill_bytes
+@implements [Debug, Clone, TryRng]
+@source_file crates/concordia-core/src/rng.rs
+@source_line 14
+
+---
+
+@fn SimRng.new
+@purpose Creates stream 0 for `seed`
+@sig (seed: u64) -> SimRng
+@source_file crates/concordia-core/src/rng.rs
+@source_line 18
+
+---
+
+@fn SimRng.fork
+@purpose An independent stream with the same seed; depends only on the seed and `stream`
+@sig (self, stream: u64) -> SimRng
+@source_file crates/concordia-core/src/rng.rs
+@source_line 23
+
+---
+
+@fn SimRng.next_u32
+@purpose Next uniformly random `u32`
+@sig (mut self) -> u32
+@source_file crates/concordia-core/src/rng.rs
+@source_line 30
+
+---
+
+@fn SimRng.next_u64
+@purpose Next uniformly random `u64`
+@sig (mut self) -> u64
+@source_file crates/concordia-core/src/rng.rs
+@source_line 35
+
+---
+
+@fn SimRng.next_f32
+@purpose Next `f32` uniformly in `[0, 1)`, using 24 random bits
+@sig (mut self) -> f32
+@calls [SimRng.next_u32]
+@source_file crates/concordia-core/src/rng.rs
+@source_line 40
+
+---
+
+@fn SimRng.seed
+@purpose The 32-byte ChaCha key (identifies the seed; for state hashing)
+@sig (self) -> [u8; 32]
+@source_file crates/concordia-core/src/rng.rs
+@source_line 45
+
+---
+
+@fn SimRng.stream
+@purpose Current stream id
+@sig (self) -> u64
+@source_file crates/concordia-core/src/rng.rs
+@source_line 50
+
+---
+
+@fn SimRng.word_pos
+@purpose Position in the stream, in 32-bit words (for state hashing)
+@sig (self) -> u128
+@source_file crates/concordia-core/src/rng.rs
+@source_line 55
+
+---
+
+@fn SimRng.try_next_u32
+@sig (mut self) -> u32 ! Self.Error
+@trait_impl TryRng
+@source_file crates/concordia-core/src/rng.rs
+@source_line 64
+
+---
+
+@fn SimRng.try_next_u64
+@sig (mut self) -> u64 ! Self.Error
+@trait_impl TryRng
+@source_file crates/concordia-core/src/rng.rs
+@source_line 68
+
+---
+
+@fn SimRng.try_fill_bytes
+@sig (mut self, dst: bytes) -> None ! Self.Error
+@trait_impl TryRng
+@source_file crates/concordia-core/src/rng.rs
+@source_line 72
+
+---
+
+@type TimeError
+@kind enum
+@purpose Errors from time configuration
+@variants
+  | ZeroRate — A tick rate of 0 Hz was requested
+@implements [Debug, Clone, Copy, PartialEq, Eq, Error]
+@source_file crates/concordia-core/src/time.rs
+@source_line 10
+
+---
+
+@type TickRate
+@kind newtype
+@purpose Fixed simulation rate in ticks per second
+@fields
+  0: NonZeroU32
+@methods new, from_hz, hz
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash]
+@source_file crates/concordia-core/src/time.rs
+@source_line 18
+
+---
+
+@fn TickRate.new
+@purpose Creates a rate from a non-zero frequency
+@sig (hz: NonZeroU32) -> TickRate
+@const_fn true
+@source_file crates/concordia-core/src/time.rs
+@source_line 25
+
+---
+
+@fn TickRate.from_hz
+@purpose Creates a rate, rejecting 0 Hz
+@sig (hz: u32) -> TickRate ! TimeError
+@source_file crates/concordia-core/src/time.rs
+@source_line 30
+
+---
+
+@fn TickRate.hz
+@purpose Ticks per second
+@sig (self) -> u32
+@const_fn true
+@source_file crates/concordia-core/src/time.rs
+@source_line 35
+
+---
+
+@type Tick
+@kind newtype
+@purpose A simulation tick count
+@fields
+  0: u64
+@methods as_secs_f64
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default]
+@source_file crates/concordia-core/src/time.rs
+@source_line 42
+
+---
+
+@fn Tick.as_secs_f64
+@purpose Elapsed simulated seconds at `rate`
+@sig (self, rate: TickRate) -> f64
+@calls [TickRate.hz]
+@source_file crates/concordia-core/src/time.rs
+@source_line 46
+
+---
+
+@type Steps
+@kind struct
+@purpose Whole steps produced by one [`Accumulator::push`]
+@fields
+  steps: u32 — Steps to run now
+  dropped: u32 — Steps discarded by the catch-up clamp
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default]
+@source_file crates/concordia-core/src/time.rs
+@source_line 53
+
+---
+
+@type Accumulator
+@kind struct
+@purpose Converts real elapsed time into fixed steps ("Fix Your Timestep!")
+@fields
+  rate: TickRate
+  scaled_remainder: u128
+  max_catch_up: NonZeroU32
+@methods new, with_max_catch_up, push, remainder, rate, until_next_step, fraction
+@implements [Debug, Clone]
+@source_file crates/concordia-core/src/time.rs
+@source_line 71
+
+---
+
+@fn Accumulator.new
+@purpose Creates an accumulator with the default catch-up cap
+@sig (rate: TickRate) -> Accumulator
+@calls [Accumulator.with_max_catch_up]
+@source_file crates/concordia-core/src/time.rs
+@source_line 82
+
+---
+
+@fn Accumulator.with_max_catch_up
+@purpose Creates an accumulator that emits at most `max_catch_up` steps per push
+@sig (rate: TickRate, max_catch_up: NonZeroU32) -> Accumulator
+@source_file crates/concordia-core/src/time.rs
+@source_line 87
+
+---
+
+@fn Accumulator.push
+@purpose Adds real elapsed time and returns the whole steps now due
+@sig (mut self, real: Duration) -> Steps
+@calls [TickRate.hz]
+@source_file crates/concordia-core/src/time.rs
+@source_line 96
+
+---
+
+@fn Accumulator.remainder
+@purpose Real time accumulated toward the next step (rounded down to whole ns)
+@sig (self) -> Duration
+@calls [TickRate.hz]
+@source_file crates/concordia-core/src/time.rs
+@source_line 108
+
+---
+
+@fn Accumulator.rate
+@purpose The fixed rate
+@sig (self) -> TickRate
+@source_file crates/concordia-core/src/time.rs
+@source_line 114
+
+---
+
+@fn Accumulator.until_next_step
+@purpose Real time still needed before the next step is due (rounded up to whole ns)
+@sig (self) -> Duration
+@calls [TickRate.hz]
+@source_file crates/concordia-core/src/time.rs
+@source_line 119
+
+---
+
+@fn Accumulator.fraction
+@purpose How far toward the next step the accumulated time is, in [0, 1) (for interpolation)
+@sig (self) -> f32
+@source_file crates/concordia-core/src/time.rs
+@source_line 125
+
+---
+
+@trait TypedId
+@purpose A typed id wrapping a validated UUID
+@extends Copy, Ord, Display, FromStr[Err=IdError]
+@requires
+  fn try_from_uuid(uuid: Uuid) -> Self ! IdError
+  fn as_uuid(self) -> Uuid
+@source_file crates/concordia-core/src/id.rs
+@source_line 51
+
+---
+
+@fn TypedId.try_from_uuid
+@purpose Wraps `uuid` after validating it
+@sig (uuid: Uuid) -> Self ! IdError
+@source_file crates/concordia-core/src/id.rs
+@source_line 53
+
+---
+
+@fn TypedId.as_uuid
+@purpose The underlying UUID
+@sig (self) -> Uuid
+@source_file crates/concordia-core/src/id.rs
+@source_line 55
+
+---
+
+@trait IdSource
+@purpose A source of fresh UUIDv7 values
+@requires
+  fn next_uuid(mut self) -> Uuid ! IdError
+@provided
+  fn next_id[I: TypedId, Self: Sized](mut self) -> I ! IdError
+@implementors [Ids, SystemIdGen, DeterministicIdGen]
+@source_file crates/concordia-core/src/id.rs
+@source_line 148
+
+---
+
+@fn IdSource.next_uuid
+@purpose Returns the next UUID
+@sig (mut self) -> Uuid ! IdError
+@source_file crates/concordia-core/src/id.rs
+@source_line 150
+
+---
+
+@fn IdSource.next_id
+@purpose Returns the next UUID as a typed id
+@sig [I: TypedId, Self: Sized](mut self) -> I ! IdError
+@calls [IdSource.next_uuid]
+@source_file crates/concordia-core/src/id.rs
+@source_line 153
+
+---
+
+@fn io
+@sig (path: Path, source: io.Error) -> DdcError
+@source_file crates/concordia-core/src/ddc.rs
+@source_line 68
+
+---
+
+@fn write_atomically
+@purpose Replaces `path` with `bytes` atomically, creating parent directories
+@sig (path: Path, bytes: bytes, visibility: Visibility) -> None ! io.Error
+@calls [write_temp_beside]
+@source_file crates/concordia-core/src/fs.rs
+@source_line 17
+
+---
+
+@fn write_temp_beside
+@purpose Writes `bytes` to a fresh temp file in `path`'s directory and returns it (the first half of [`write_atomically`];...
+@sig (path: Path, bytes: bytes, visibility: Visibility) -> PathBuf ! io.Error
+@source_file crates/concordia-core/src/fs.rs
+@source_line 26
+
+---
+
+@fn validate
+@purpose Checks that `uuid` is an RFC 9562 v7 or v5 UUID
+@sig (uuid: Uuid) -> Uuid ! IdError
+@source_file crates/concordia-core/src/id.rs
+@source_line 40
+
+---
+
+@fn parse_uuid
+@sig (s: str) -> Uuid ! IdError
+@source_file crates/concordia-core/src/id.rs
+@source_line 130
+
+---
+
+@fn splitmix64
+@purpose SplitMix64 finalizer (Steele, Lea & Flood, "Fast splittable PRNGs", 2014)
+@sig (x: u64) -> u64
+@source_file crates/concordia-core/src/id.rs
+@source_line 235
+
+---
+
+@fn version
+@purpose The crate version
+@sig () -> str
+@source_file crates/concordia-core/src/lib.rs
+@source_line 23
+
+---
+
+@fn init
+@purpose Installs the global logger (stderr + ring)
+@sig (cfg: LogConfig) -> LogHandle ! LogError
+@calls [LogRing.new, LogRing.layer]
+@source_file crates/concordia-core/src/log.rs
+@source_line 70
+
+---
+
+@fn alive
+@purpose True if process `pid` exists (on non-Unix platforms, always true)
+@sig (pid: u32) -> bool
+@source_file crates/concordia-core/src/process.rs
+@source_line 4
+
+---
+
+@fn processor_seed
+@purpose Per-processor random seeds (moved from `concordia-script`, M4 4.12: AI processors use them too), so processors never...
+@sig (session: u64, tick: u64, name: str) -> u64
+@source_file crates/concordia-core/src/rng.rs
+@source_line 149
+
+---
+
+@fn did_you_mean
+@purpose Up to three candidates similar to `input` (Jaro-Winkler ≥ 0.8), best first; never `input` itself
+@sig (input: str, candidates: impl IntoIterator[Item=str]) -> [str]
+@source_file crates/concordia-core/src/suggest.rs
+@source_line 14

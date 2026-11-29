@@ -1,0 +1,343 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-scene/syntax
+@lang rust
+@version 0.0.0
+@purpose A small RON reader producing a positioned syntax tree (no type information)
+@aid_version 0.2
+@code_version git:2a02d8d9
+
+---
+
+@const MAX_DEPTH
+@purpose Maximum nesting depth (guards against stack overflow on hostile input)
+@type usize
+@value 128
+@source_file crates/concordia-scene/src/syntax/parser.rs
+@source_line 7
+
+---
+
+@type Tok
+@kind enum
+@variants
+  | Open(char)
+  | Close(char)
+  | Colon
+  | Comma
+  | Str(str)
+  | Num(str)
+  | Ident(str)
+  | Eof
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-scene/src/syntax/lexer.rs
+@source_line 6
+
+---
+
+@type Lexer
+@kind struct
+@fields
+  chars: [char]
+  at: usize
+  pos: Pos
+@methods peek, peek2, bump, error, skip_trivia, block_comment, token, ident, number, string, escape, unicode_escape
+@source_file crates/concordia-scene/src/syntax/lexer.rs
+@source_line 36
+
+---
+
+@fn Lexer.peek
+@sig (self) -> char?
+@source_file crates/concordia-scene/src/syntax/lexer.rs
+@source_line 43
+
+---
+
+@fn Lexer.peek2
+@sig (self) -> char?
+@source_file crates/concordia-scene/src/syntax/lexer.rs
+@source_line 47
+
+---
+
+@fn Lexer.bump
+@sig (mut self) -> char?
+@calls [Lexer.peek]
+@source_file crates/concordia-scene/src/syntax/lexer.rs
+@source_line 51
+
+---
+
+@fn Lexer.error
+@sig (self, message: impl Into[str]) -> SyntaxError
+@source_file crates/concordia-scene/src/syntax/lexer.rs
+@source_line 65
+
+---
+
+@fn Lexer.skip_trivia
+@sig (mut self) -> None ! SyntaxError
+@calls [Lexer.peek, Lexer.peek2, Lexer.bump, Lexer.block_comment]
+@source_file crates/concordia-scene/src/syntax/lexer.rs
+@source_line 72
+
+---
+
+@fn Lexer.block_comment
+@sig (mut self) -> None ! SyntaxError
+@calls [Lexer.error, Lexer.bump, Lexer.peek]
+@source_file crates/concordia-scene/src/syntax/lexer.rs
+@source_line 89
+
+---
+
+@fn Lexer.token
+@sig (mut self) -> Tok ! SyntaxError
+@calls [Lexer.peek, Lexer.bump, Lexer.string, Lexer.number, Lexer.ident, Lexer.error]
+@source_file crates/concordia-scene/src/syntax/lexer.rs
+@source_line 105
+
+---
+
+@fn Lexer.ident
+@purpose An identifier; a `.` followed by a letter continues it, so dotted stable type names (`ai.BehaviorTree`) read back as...
+@sig (mut self) -> Tok
+@calls [Lexer.peek, Lexer.bump, Lexer.peek2]
+@source_file crates/concordia-scene/src/syntax/lexer.rs
+@source_line 135
+
+---
+
+@fn Lexer.number
+@sig (mut self) -> Tok
+@calls [Lexer.peek, Lexer.bump]
+@source_file crates/concordia-scene/src/syntax/lexer.rs
+@source_line 152
+
+---
+
+@fn Lexer.string
+@sig (mut self) -> Tok ! SyntaxError
+@calls [Lexer.error, Lexer.bump, Lexer.escape]
+@source_file crates/concordia-scene/src/syntax/lexer.rs
+@source_line 172
+
+---
+
+@fn Lexer.escape
+@sig (mut self) -> char ! SyntaxError
+@calls [Lexer.bump, Lexer.unicode_escape, Lexer.error]
+@source_file crates/concordia-scene/src/syntax/lexer.rs
+@source_line 186
+
+---
+
+@fn Lexer.unicode_escape
+@sig (mut self) -> char ! SyntaxError
+@calls [Lexer.error, Lexer.bump, Lexer.peek]
+@source_file crates/concordia-scene/src/syntax/lexer.rs
+@source_line 198
+
+---
+
+@type Pos
+@kind struct
+@purpose 1-based line and column (in characters)
+@fields
+  line: usize
+  col: usize
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default]
+@source_file crates/concordia-scene/src/syntax/mod.rs
+@source_line 10
+
+---
+
+@type SyntaxError
+@kind struct
+@purpose A syntax error
+@fields
+  pos: Pos
+  message: str
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-scene/src/syntax/mod.rs
+@source_line 17
+
+---
+
+@type Node
+@kind struct
+@purpose A value with its position
+@fields
+  kind: Kind
+  pos: Pos
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-scene/src/syntax/parser.rs
+@source_line 11
+
+---
+
+@type Kind
+@kind enum
+@variants
+  | Str(str)
+  | Num(str)
+  | Ident(str) — A bare identifier: `true`, `None`, a unit variant
+  | Call(name: str?, body: Body) — `Name(...)` or `(...)`.
+  | List([Node])
+  | Map([(Node, Node)])
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-scene/src/syntax/parser.rs
+@source_line 17
+
+---
+
+@type Body
+@kind enum
+@variants
+  | Fields([Field])
+  | Items([Node])
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-scene/src/syntax/parser.rs
+@source_line 32
+
+---
+
+@type Field
+@kind struct
+@fields
+  name: str
+  pos: Pos
+  value: Node
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-scene/src/syntax/parser.rs
+@source_line 38
+
+---
+
+@type Parser
+@kind struct
+@fields
+  toks: [(Tok, Pos)]
+  at: usize
+@methods peek, peek_at, pos, next, error, expect, value, body, field, list, map, sequence
+@source_file crates/concordia-scene/src/syntax/parser.rs
+@source_line 57
+
+---
+
+@fn Parser.peek
+@sig (self) -> Tok
+@source_file crates/concordia-scene/src/syntax/parser.rs
+@source_line 63
+
+---
+
+@fn Parser.peek_at
+@sig (self, ahead: usize) -> Tok
+@source_file crates/concordia-scene/src/syntax/parser.rs
+@source_line 67
+
+---
+
+@fn Parser.pos
+@sig (self) -> Pos
+@source_file crates/concordia-scene/src/syntax/parser.rs
+@source_line 71
+
+---
+
+@fn Parser.next
+@sig (mut self) -> (Tok, Pos)
+@source_file crates/concordia-scene/src/syntax/parser.rs
+@source_line 75
+
+---
+
+@fn Parser.error
+@sig (self, message: impl Into[str]) -> SyntaxError
+@calls [Parser.pos]
+@source_file crates/concordia-scene/src/syntax/parser.rs
+@source_line 81
+
+---
+
+@fn Parser.expect
+@sig (mut self, tok: Tok, what: str) -> None ! SyntaxError
+@calls [Parser.peek, Parser.next, Parser.error]
+@source_file crates/concordia-scene/src/syntax/parser.rs
+@source_line 88
+
+---
+
+@fn Parser.value
+@sig (mut self, depth: usize) -> Node ! SyntaxError
+@calls [Parser.error, Parser.next, Parser.peek, Parser.body, Parser.list, Parser.map, describe]
+@source_file crates/concordia-scene/src/syntax/parser.rs
+@source_line 97
+
+---
+
+@fn Parser.body
+@purpose After `(`: named fields or positional items, then `)`
+@sig (mut self, depth: usize) -> Body ! SyntaxError
+@calls [Parser.peek, Parser.peek_at, Parser.sequence]
+@source_file crates/concordia-scene/src/syntax/parser.rs
+@source_line 136
+
+---
+
+@fn Parser.field
+@sig (mut self, depth: usize) -> Field ! SyntaxError
+@calls [Parser.next, Parser.expect, Parser.value]
+@source_file crates/concordia-scene/src/syntax/parser.rs
+@source_line 148
+
+---
+
+@fn Parser.list
+@sig (mut self, depth: usize) -> [Node] ! SyntaxError
+@calls [Parser.sequence]
+@source_file crates/concordia-scene/src/syntax/parser.rs
+@source_line 164
+
+---
+
+@fn Parser.map
+@sig (mut self, depth: usize) -> [(Node, Node)] ! SyntaxError
+@calls [Parser.sequence]
+@source_file crates/concordia-scene/src/syntax/parser.rs
+@source_line 168
+
+---
+
+@fn Parser.sequence
+@purpose Comma-separated items (trailing comma allowed) up to `close`
+@sig [T](mut self, close: char, depth: usize, item: fn(Parser, usize) -> Result[T, SyntaxError]) -> [T] ! SyntaxError
+@calls [Parser.peek, Parser.next, Parser.error]
+@source_file crates/concordia-scene/src/syntax/parser.rs
+@source_line 177
+
+---
+
+@fn lex
+@sig (text: str) -> [(Tok, Pos)] ! SyntaxError
+@calls [Lexer.skip_trivia, Lexer.token]
+@source_file crates/concordia-scene/src/syntax/lexer.rs
+@source_line 17
+
+---
+
+@fn parse
+@purpose Parses one complete value
+@sig (text: str) -> Node ! SyntaxError
+@calls [lex, Parser.value, Parser.peek, Parser.error]
+@source_file crates/concordia-scene/src/syntax/parser.rs
+@source_line 45
+
+---
+
+@fn describe
+@sig (tok: Tok) -> str
+@source_file crates/concordia-scene/src/syntax/parser.rs
+@source_line 201

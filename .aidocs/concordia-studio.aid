@@ -1,0 +1,3125 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-studio
+@lang rust
+@version 0.0.0
+@purpose Agent Studio: a team of specialist agents that runs inside the user's own Claude Code
+@depends [concordia-api, concordia-command, concordia-core, concordia-studio/claude_code, concordia-studio/task]
+@env
+  ANTHROPIC_API_KEY: str — read by DoctorEnv.from_process
+  PATH: str — read by DoctorEnv.from_process
+@aid_version 0.2
+@code_version git:67dec7d2
+
+---
+
+@const NAMED
+@purpose Claude Code's agent colors and the editor's shade of each
+@type [(str, [u8; 3]); 8]
+@source_file crates/concordia-studio/src/color.rs
+@source_line 10
+
+---
+
+@const ROLES
+@purpose Role files of the default roster: (id, text), sorted by id
+@type [(str, str); 12]
+@source_file crates/concordia-studio/src/defaults.rs
+@source_line 8
+
+---
+
+@const SKILLS
+@purpose Engine skills of the default roster: (name, `SKILL.md`), sorted by name
+@type [(str, str); 23]
+@source_file crates/concordia-studio/src/defaults.rs
+@source_line 39
+
+---
+
+@const TEAM
+@type str
+@value include_str!("../roster/team.toml")
+@source_file crates/concordia-studio/src/defaults.rs
+@source_line 134
+
+---
+
+@const INSTALL_HINT
+@purpose What to do when Claude Code is missing
+@type str
+@source_file crates/concordia-studio/src/doctor.rs
+@source_line 13
+
+---
+
+@const SUBSCRIPTION_METHODS
+@purpose Login methods that come from a Claude subscription
+@type [str; 2]
+@value ["claude.ai", "oauth_token"]
+@source_file crates/concordia-studio/src/doctor.rs
+@source_line 16
+
+---
+
+@const FENCE
+@type str
+@value "---\n"
+@source_file crates/concordia-studio/src/frontmatter.rs
+@source_line 9
+
+---
+
+@const ENGINE_TOOLS
+@purpose The engine MCP server's tool prefix
+@type str
+@value "mcp__concordia__"
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 62
+
+---
+
+@const FILE_TOOLS
+@type [str; 4]
+@value ["Edit", "Write", "MultiEdit", "NotebookEdit"]
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 63
+
+---
+
+@const AGENT_TOOLS
+@purpose The subagent tool (`Task` is its older name)
+@type [str; 2]
+@value ["Agent", "Task"]
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 65
+
+---
+
+@const STUDIO_JOURNAL_VERSION
+@purpose Current journal format version
+@type u32
+@value 1
+@source_file crates/concordia-studio/src/journal.rs
+@source_line 18
+
+---
+
+@const STUDIO_JOURNAL_PATH
+@purpose Where the journal lives, relative to the project root
+@type str
+@value ".concordia/studio/journal.jsonl"
+@source_file crates/concordia-studio/src/journal.rs
+@source_line 21
+
+---
+
+@const POLICY_PATH
+@purpose Where sync writes the policy, relative to the project root
+@type str
+@value ".claude/concordia/policy.json"
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 20
+
+---
+
+@const MAX_ROLE
+@purpose Longest role id (an actor name is at most 64 characters, including `#n`)
+@type usize
+@value 48
+@source_file crates/concordia-studio/src/role.rs
+@source_line 15
+
+---
+
+@const MODEL_ALIASES
+@purpose Model hints Claude Code understands besides a full model id
+@type [str; 5]
+@value ["inherit", "sonnet", "opus", "haiku", "fable"]
+@source_file crates/concordia-studio/src/role.rs
+@source_line 18
+
+---
+
+@const ROLE_KEYS
+@purpose The frontmatter keys a role file may use
+@type [str; 14]
+@source_file crates/concordia-studio/src/role.rs
+@source_line 193
+
+---
+
+@const LISTING_LIMIT
+@purpose Claude Code truncates `description` plus `when_to_use` beyond this in its skill listing
+@type usize
+@value 1536
+@source_file crates/concordia-studio/src/skill.rs
+@source_line 12
+
+---
+
+@const CURSORS
+@purpose What the hooks remember having delivered: key → journal `seq`
+@type str
+@value ".concordia/studio/cursors.json"
+@source_file crates/concordia-studio/src/team_context.rs
+@source_line 11
+
+---
+
+@type RoleColor
+@kind newtype
+@purpose A role's color (`color:` in a role file): a Claude Code name or `#rrggbb`
+@fields
+  0: Kind
+@methods display_hex, agent_color, from_str, try_from, fmt
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromStr, TryFrom[str], Display]
+@source_file crates/concordia-studio/src/color.rs
+@source_line 24
+
+---
+
+@fn RoleColor.display_hex
+@purpose The editor's color, `#rrggbb`
+@sig (self) -> str
+@source_file crates/concordia-studio/src/color.rs
+@source_line 36
+
+---
+
+@fn RoleColor.agent_color
+@purpose The Claude Code agent color written to the generated agent file
+@sig (self) -> str
+@calls [nearest]
+@source_file crates/concordia-studio/src/color.rs
+@source_line 47
+
+---
+
+@fn RoleColor.from_str
+@sig (s: str) -> RoleColor ! str
+@calls [parse_hex]
+@trait_impl FromStr
+@source_file crates/concordia-studio/src/color.rs
+@source_line 104
+
+---
+
+@fn RoleColor.try_from
+@sig (s: str) -> RoleColor ! str
+@trait_impl TryFrom[str]
+@source_file crates/concordia-studio/src/color.rs
+@source_line 118
+
+---
+
+@fn RoleColor.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-studio/src/color.rs
+@source_line 130
+
+---
+
+@type Kind
+@kind enum
+@variants
+  | Named(usize) — One of Claude Code's agent colors (an index into `NAMED`)
+  | Hex(str, [u8; 3]) — An exact color, as written (its case is kept)
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-studio/src/color.rs
+@source_line 27
+
+---
+
+@type DefaultRoster
+@kind struct
+@purpose The default roster's files
+@fields
+  team: str — `team.toml`.
+  roles: [(str, str)] — Role files: (id, text), sorted by id
+  skills: [(str, str)] — Engine skills: (name, `SKILL.md` text), sorted by name
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-studio/src/defaults.rs
+@source_line 138
+
+---
+
+@type DoctorEnv
+@kind struct
+@purpose What the checks may look at: the search path and whether an API key is set (never its value)
+@fields
+  path: str? — `PATH`
+  api_key_set: bool — True if `ANTHROPIC_API_KEY` is set
+@methods from_process, find, output
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-studio/src/doctor.rs
+@source_line 20
+
+---
+
+@fn DoctorEnv.from_process
+@purpose This process's environment
+@sig () -> DoctorEnv
+@source_file crates/concordia-studio/src/doctor.rs
+@source_line 29
+
+---
+
+@fn DoctorEnv.find
+@purpose `program` on the search path
+@sig (self, program: str) -> PathBuf?
+@source_file crates/concordia-studio/src/doctor.rs
+@source_line 37
+
+---
+
+@fn DoctorEnv.output
+@purpose Runs `program args` from the search path; its stdout if it succeeded
+@sig (self, program: str, args: [str]) -> str?
+@calls [DoctorEnv.find]
+@source_file crates/concordia-studio/src/doctor.rs
+@source_line 44
+
+---
+
+@type CheckStatus
+@kind enum
+@purpose A check's outcome
+@variants
+  | ok — Fine
+  | note — Worth knowing; not a problem
+  | fail — Studio won't work until it is fixed
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/doctor.rs
+@source_line 60
+
+---
+
+@type Check
+@kind struct
+@purpose One check
+@fields
+  id: str — `claude`, `login`, `api_key`, `concordia` or `sync`
+  status: CheckStatus — Outcome
+  text: str — What was found and what to do
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/doctor.rs
+@source_line 71
+
+---
+
+@type StudioError
+@kind enum
+@purpose A Studio file or operation failed
+@variants
+  | Frontmatter(file: str, message: str) — A Markdown file lacks valid `---` YAML frontmatter
+  | UnknownKey(file: str, key: str, did_you_mean: str?) — The frontmatter or TOML has a key the format does not define
+  | Invalid(file: str, message: str) — A value is invalid
+  | RoleStem(role: str, stem: str) — A role file's `role` differs from its file name
+  | UnknownTools(file: str, patterns: [str], suggestions: [str]) — `mcp_tools` patterns that match no tool the project offers
+  | PathOutsideProject(file: str, path: str) — A path pattern escapes the project
+  | Director(message: str) — The team's director role is missing or disabled
+  | Io(path: PathBuf, message: str) — A file could not be read or written
+  | Journal(line: usize, message: str) — The Studio journal is unreadable
+@methods in_file, invalid, io
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-studio/src/error.rs
+@source_line 7
+
+---
+
+@fn StudioError.in_file
+@purpose Names the file for errors raised before it was known
+@sig (self, name: str) -> StudioError
+@source_file crates/concordia-studio/src/error.rs
+@source_line 89
+
+---
+
+@fn StudioError.invalid
+@sig (message: impl Into[str]) -> StudioError
+@source_file crates/concordia-studio/src/error.rs
+@source_line 123
+
+---
+
+@fn StudioError.io
+@sig (path: Path, e: io.Error) -> StudioError
+@source_file crates/concordia-studio/src/error.rs
+@source_line 130
+
+---
+
+@type GateParty
+@kind enum
+@purpose A party a gate accepts: `human` (any `human:*`) or `role:<id>` (any instance of that role)
+@variants
+  | Human — Any human actor
+  | Role(RoleId) — Any `agent:<role>[#n]` actor
+@methods admits, fmt, from_str, try_from
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Display, FromStr, TryFrom[str]]
+@source_file crates/concordia-studio/src/gate.rs
+@source_line 16
+
+---
+
+@fn GateParty.admits
+@purpose True if `actor` is this party
+@sig (self, actor: Actor) -> bool
+@calls [concordia-command.Actor.is_human, concordia-command.Actor.kind, concordia-command.Actor.name, RoleId.as_str]
+@source_file crates/concordia-studio/src/gate.rs
+@source_line 25
+
+---
+
+@fn GateParty.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-studio/src/gate.rs
+@source_line 34
+
+---
+
+@fn GateParty.from_str
+@sig (s: str) -> GateParty ! StudioError
+@calls [RoleId.new, StudioError.invalid]
+@trait_impl FromStr
+@source_file crates/concordia-studio/src/gate.rs
+@source_line 44
+
+---
+
+@fn GateParty.try_from
+@sig (s: str) -> GateParty ! StudioError
+@trait_impl TryFrom[str]
+@source_file crates/concordia-studio/src/gate.rs
+@source_line 57
+
+---
+
+@type GateOn
+@kind enum
+@purpose What a gate guards
+@variants
+  | TaskTransition(from: TaskStatus, to: TaskStatus) — A task status change, e.g. `in_review->done`
+  | Paths([str]) — Writes to these project paths (globs)
+@methods try_from
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TryFrom[RawOn]]
+@source_file crates/concordia-studio/src/gate.rs
+@source_line 71
+
+---
+
+@fn GateOn.try_from
+@sig (raw: RawOn) -> GateOn ! StudioError
+@calls [parse_transition, StudioError.invalid]
+@trait_impl TryFrom[RawOn]
+@source_file crates/concordia-studio/src/gate.rs
+@source_line 95
+
+---
+
+@type RawOn
+@kind struct
+@purpose The TOML form: `{ task_transition = "a->b" }` or `{ paths = [...] }`
+@fields
+  task_transition: str?
+  paths: [str]?
+@methods from
+@implements [Debug, Clone, Serialize, Deserialize, From[GateOn]]
+@source_file crates/concordia-studio/src/gate.rs
+@source_line 86
+
+---
+
+@fn RawOn.from
+@sig (on: GateOn) -> RawOn
+@calls [concordia-studio/task.TaskStatus.as_str]
+@trait_impl From[GateOn]
+@source_file crates/concordia-studio/src/gate.rs
+@source_line 107
+
+---
+
+@type Gate
+@kind struct
+@purpose A gate: what it guards and who may pass it
+@fields
+  on: GateOn — What it guards
+  require_any: [GateParty] — Any one of these may pass
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-studio/src/gate.rs
+@source_line 136
+
+---
+
+@type HookEvent
+@kind enum
+@purpose The hook events Studio handles
+@variants
+  | PreToolUse — Before a tool runs: stamp engine calls, check scopes
+  | PostToolUse — After a tool ran: record file edits
+  | SubagentStart — A subagent started: tell it who it is
+  | SubagentStop — A subagent stopped: release its instance slot
+  | SessionEnd — The session ended: release every slot it held (the main session gets no SubagentStop)
+  | UserPromptSubmit — The human sent a prompt: give the director new human answers
+@methods from_cli
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 20
+
+---
+
+@fn HookEvent.from_cli
+@purpose Parses the CLI name (`pre-tool-use`, ...).
+@sig (name: str) -> HookEvent?
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 37
+
+---
+
+@type HookOutcome
+@kind struct
+@purpose What the hook process prints and returns
+@fields
+  stdout: str — JSON for Claude Code (empty: no decision)
+  stderr: str — Diagnostics
+  exit: i32 — 0 normally; 2 blocks a PreToolUse call
+@implements [Debug, Clone, Default, PartialEq, Eq]
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 52
+
+---
+
+@type Input
+@kind struct
+@purpose The documented hook input fields Studio uses (others are ignored)
+@fields
+  session_id: str
+  agent_id: str?
+  agent_type: str?
+  tool_name: str?
+  tool_input: Value?
+  tool_use_id: str?
+@implements [Debug, Deserialize]
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 69
+
+---
+
+@type Caller
+@kind struct
+@purpose Who is calling: the role (none: an agent outside the team) and the agent key
+@fields
+  role: str?
+  agent: str
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 84
+
+---
+
+@type Change
+@kind alias
+@purpose A field's value before and after a change
+@fields
+  (alias): [Value; 2]
+@source_file crates/concordia-studio/src/journal.rs
+@source_line 24
+
+---
+
+@type JournalEvent
+@kind enum
+@purpose What happened
+@variants
+  | TaskCreated(task: str, title: str, role: str) — A task was created
+  | TaskChanged(task: str, changes: dict[str, Change]) — Task fields changed (status, assignee, priority, ...).
+  | TaskComment(task: str, text: str) — A note was added to a task
+  | TaskReview(task: str, approved: bool, comment: str, changes: dict[str, Change]) — A reviewer approved or rejected a task
+  | FileEdit(path: str, tool: str, before: str?, after: str?) — A file was edited by an agent tool (written by the PostToolUse hook)
+  | Sync(changed: [str]) — `concordia studio sync` regenerated the harness files
+  | QuestionAsked(question: str, to: str, text: str, task: str?, refs: [str]) — A team member asked a question (ADR-0081)
+  | QuestionAnswered(question: str, text: str) — A question was answered (the first answer closes it)
+  | QuestionEscalated(question: str, reason: str) — The director escalated a question to the human
+@methods task, kind
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-studio/src/journal.rs
+@source_line 29
+
+---
+
+@fn JournalEvent.task
+@purpose The task this event is about, if any
+@sig (self) -> str?
+@source_file crates/concordia-studio/src/journal.rs
+@source_line 114
+
+---
+
+@fn JournalEvent.kind
+@purpose The `kind` tag
+@sig (self) -> str
+@source_file crates/concordia-studio/src/journal.rs
+@source_line 129
+
+---
+
+@type JournalEntry
+@kind struct
+@purpose One journal entry
+@fields
+  seq: u64 — Line number (1-based), assigned on read
+  v: u32 — Format version
+  ts_ms: u64 — Unix milliseconds
+  actor: Actor — Who
+  event: JournalEvent — What
+@methods to_json
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-studio/src/journal.rs
+@source_line 146
+
+---
+
+@fn JournalEntry.to_json
+@purpose The entry as API JSON, with its `seq`
+@sig (self) -> Value
+@source_file crates/concordia-studio/src/journal.rs
+@source_line 163
+
+---
+
+@type StudioJournal
+@kind struct
+@purpose A handle on a Studio journal file
+@fields
+  path: PathBuf
+@methods new, of_project, path, append, read, last_seq, open_locked
+@implements [Debug, Clone]
+@source_file crates/concordia-studio/src/journal.rs
+@source_line 172
+
+---
+
+@fn StudioJournal.new
+@purpose The journal at `path` (created on first append)
+@sig (path: impl Into[PathBuf]) -> StudioJournal
+@source_file crates/concordia-studio/src/journal.rs
+@source_line 178
+
+---
+
+@fn StudioJournal.of_project
+@purpose The project's journal
+@sig (root: Path) -> StudioJournal
+@calls [StudioJournal.new]
+@source_file crates/concordia-studio/src/journal.rs
+@source_line 183
+
+---
+
+@fn StudioJournal.path
+@purpose The file path
+@sig (self) -> Path
+@source_file crates/concordia-studio/src/journal.rs
+@source_line 188
+
+---
+
+@fn StudioJournal.append
+@purpose Appends one entry under an exclusive lock, dropping any incomplete last line first
+@sig (self, actor: Actor, event: JournalEvent) -> None ! StudioError
+@calls [now_ms, StudioError.invalid, StudioJournal.open_locked, cut_partial_tail, StudioError.io]
+@source_file crates/concordia-studio/src/journal.rs
+@source_line 193
+
+---
+
+@fn StudioJournal.read
+@purpose Entries after `since` (all when none); an incomplete last line is ignored
+@sig (self, since: u64?) -> [JournalEntry] ! StudioError
+@calls [StudioError.io, complete_lines, parse_line]
+@source_file crates/concordia-studio/src/journal.rs
+@source_line 212
+
+---
+
+@fn StudioJournal.last_seq
+@purpose The last complete entry's `seq` (0 when empty)
+@sig (self) -> u64 ! StudioError
+@calls [complete_lines, StudioError.io]
+@source_file crates/concordia-studio/src/journal.rs
+@source_line 228
+
+---
+
+@fn StudioJournal.open_locked
+@sig (self) -> File ! StudioError
+@calls [StudioError.io]
+@source_file crates/concordia-studio/src/journal.rs
+@source_line 236
+
+---
+
+@type TaskView
+@kind struct
+@purpose A task as the API returns it
+@fields
+  id: str — `T-0001`
+  uid: str — Globally unique id
+  title: str — Title
+  status: TaskStatus — Status
+  role: str — The role that does it
+  assignee: str? — Who holds it
+  priority: Priority — Priority
+  depends_on: [str] — Prerequisite task ids
+  created_by: str — Who created it
+  acceptance: [Acceptance] — Acceptance criteria
+  links: [str] — Links
+  description: str — Description
+  notes: [str] — Notes (`- <actor>: <text>`)
+  review: [str] — Review verdicts
+  path: str — The task file, project-relative
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 45
+
+---
+
+@type TaskResult
+@kind struct
+@purpose One task
+@fields
+  task: TaskView — The task after the call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 80
+
+---
+
+@type TaskCreate
+@kind struct
+@purpose Create a task on the Studio board for an enabled role (the Director plans work this way)
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 87
+
+---
+
+@fn TaskCreate.call
+@sig (engine: Engine, ctx: CallCtx, p: TaskCreateParams) -> TaskResult ! ApiError
+@calls [concordia-api.CallCtx.actor, concordia-api.Engine.ids_mut, concordia-core.IdSource.next_uuid, concordia-api.ApiError.new, write]
+@trait_impl Method
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 461
+
+---
+
+@type TaskCreateParams
+@kind struct
+@purpose `task.create` params
+@fields
+  title: str — Short title, e.g. "Build the arena"
+  role: str — The role that should do it (see studio.roster), e.g. "level-designer"
+  description: str? — What to do, in Markdown
+  priority: Priority? — low, normal (default), high or urgent
+  acceptance: [Acceptance]? — What must be true when it is done; reviewers check these
+  depends_on: [str]? — Task ids that must be done first
+  links: [str]? — Related links or project paths
+  actor: Actor? — Actor (defaults to the session's)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 92
+
+---
+
+@type TaskGet
+@kind struct
+@purpose Get one task and its history (from the Studio journal)
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 113
+
+---
+
+@fn TaskGet.call
+@sig (engine: Engine, _: CallCtx, p: TaskIdParams) -> TaskGetResult ! ApiError
+@calls [methods::read, view]
+@trait_impl Method
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 491
+
+---
+
+@type TaskIdParams
+@kind struct
+@purpose A task id
+@fields
+  id: str — Task id, e.g. "T-0001"
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 118
+
+---
+
+@type TaskGetResult
+@kind struct
+@purpose `task.get` result
+@fields
+  task: TaskView — The task
+  history: [Value] — Its journal entries, oldest first (seq, ts_ms, actor, kind and the kind's fields)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 125
+
+---
+
+@type TaskList
+@kind struct
+@purpose List tasks on the Studio board, optionally filtered
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 134
+
+---
+
+@fn TaskList.call
+@sig (engine: Engine, _: CallCtx, p: TaskListParams) -> TaskListResult ! ApiError
+@calls [methods::read, view]
+@trait_impl Method
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 512
+
+---
+
+@type TaskListParams
+@kind struct
+@purpose `task.list` params
+@fields
+  status: TaskStatus? — Only this status
+  role: str? — Only this role
+  assignee: str? — Only this assignee (an actor)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 139
+
+---
+
+@type TaskListResult
+@kind struct
+@purpose `task.list` result
+@fields
+  tasks: [TaskView] — Tasks by id
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 150
+
+---
+
+@type TaskClaim
+@kind struct
+@purpose Claim a todo or rejected task: it becomes in_progress, assigned to you
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 157
+
+---
+
+@fn TaskClaim.call
+@sig (engine: Engine, ctx: CallCtx, p: TaskActorParams) -> TaskResult ! ApiError
+@calls [concordia-api.CallCtx.actor, write]
+@trait_impl Method
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 542
+
+---
+
+@type TaskActorParams
+@kind struct
+@purpose A task id and the actor
+@fields
+  id: str — Task id
+  actor: Actor? — Actor (defaults to the session's)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 162
+
+---
+
+@type TaskUpdate
+@kind struct
+@purpose Change a task's fields or status (in_progress → in_review when your work is ready; done and rejected go through...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 171
+
+---
+
+@fn TaskUpdate.call
+@sig (engine: Engine, ctx: CallCtx, p: TaskUpdateParams) -> TaskResult ! ApiError
+@calls [concordia-api.CallCtx.actor, write]
+@trait_impl Method
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 557
+
+---
+
+@type TaskUpdateParams
+@kind struct
+@purpose `task.update` params
+@fields
+  id: str — Task id
+  status: TaskStatus? — New status
+  title: str? — New title
+  description: str? — New description
+  priority: Priority? — New priority
+  acceptance: [Acceptance]? — New acceptance criteria
+  links: [str]? — New links
+  depends_on: [str]? — New prerequisites
+  assignee: Actor? — New assignee (an actor)
+  actor: Actor? — Actor (defaults to the session's)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 176
+
+---
+
+@type TaskComment
+@kind struct
+@purpose Add a note to a task (what you did, evidence, questions)
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 201
+
+---
+
+@fn TaskComment.call
+@sig (engine: Engine, ctx: CallCtx, p: TaskCommentParams) -> TaskResult ! ApiError
+@calls [concordia-api.CallCtx.actor, write]
+@trait_impl Method
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 582
+
+---
+
+@type TaskCommentParams
+@kind struct
+@purpose `task.comment` params
+@fields
+  id: str — Task id
+  text: str — The note (one line)
+  actor: Actor? — Actor (defaults to the session's)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 206
+
+---
+
+@type TaskApprove
+@kind struct
+@purpose Approve a task in review: in_review → done (only reviewers the team's gates allow)
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 217
+
+---
+
+@fn TaskApprove.call
+@sig (engine: Engine, ctx: CallCtx, p: TaskApproveParams) -> TaskResult ! ApiError
+@calls [concordia-api.CallCtx.actor, write]
+@trait_impl Method
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 597
+
+---
+
+@type TaskApproveParams
+@kind struct
+@purpose `task.approve` params
+@fields
+  id: str — Task id
+  comment: str? — What you checked
+  actor: Actor? — Actor (defaults to the session's)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 222
+
+---
+
+@type TaskReject
+@kind struct
+@purpose Reject a task in review with a reason: in_review → rejected (blocked for a human after too many attempts)
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 233
+
+---
+
+@fn TaskReject.call
+@sig (engine: Engine, ctx: CallCtx, p: TaskRejectParams) -> TaskResult ! ApiError
+@calls [concordia-api.CallCtx.actor, write]
+@trait_impl Method
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 615
+
+---
+
+@type TaskRejectParams
+@kind struct
+@purpose `task.reject` params
+@fields
+  id: str — Task id
+  comment: str — What is wrong (required)
+  actor: Actor? — Actor (defaults to the session's)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 238
+
+---
+
+@type StudioRoster
+@kind struct
+@purpose The Studio team: enabled roles with their tools and write paths, and disabled roles with reasons
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 249
+
+---
+
+@fn StudioRoster.call
+@sig (engine: Engine, _: CallCtx, _: NoParams) -> StudioRosterResult ! ApiError
+@calls [roster, Roster.roles, RoleColor.agent_color, Roster.disabled, Roster.director, Team.main_session_actor]
+@trait_impl Method
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 632
+
+---
+
+@type NoParams
+@kind struct
+@purpose No params
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 254
+
+---
+
+@type RoleView
+@kind struct
+@purpose One enabled role
+@fields
+  role: str — Role id (agent actors are agent:<role>#n)
+  display_name: str — Name
+  description: str — When to delegate to it
+  count: u32 — Instances
+  model: str — Model hint
+  mcp_tools: [str] — Engine MCP tools it may call
+  harness_tools: [str] — Harness tools (read, search, edit, write, bash)
+  bash_allow: [str] — Allowed shell command patterns
+  write: [str] — Path patterns it may write
+  read: [str] — Path patterns it may read
+  review: [str] — Who must review its tasks
+  skills: [str] — Preloaded skills
+  max_turns: u32? — Turn limit
+  color: str? — The editor's color for the role, `#rrggbb`
+  agent_color: str? — The generated agent's Claude Code color name
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 258
+
+---
+
+@type DisabledView
+@kind struct
+@purpose One disabled role
+@fields
+  role: str — Role id
+  reason: str — Why it is off
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 293
+
+---
+
+@type StudioRosterResult
+@kind struct
+@purpose `studio.roster` result
+@fields
+  team: str — Team name
+  director: str — The role the main session runs as
+  main_session_actor: str — The role for calls with no agent type
+  roles: [RoleView] — Enabled roles, by id
+  disabled: [DisabledView] — Disabled roles, by id
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 302
+
+---
+
+@type StudioStatus
+@kind struct
+@purpose Board overview: task counts by status and tasks waiting for approval
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 317
+
+---
+
+@fn StudioStatus.call
+@sig (engine: Engine, _: CallCtx, _: NoParams) -> StudioStatusResult ! ApiError
+@calls [budget_view, roster, instances, concordia-api.Engine.project, methods::read, last_sync, concordia-studio/task.counts]
+@trait_impl Method
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 683
+
+---
+
+@type StudioStatusResult
+@kind struct
+@purpose `studio.status` result
+@fields
+  tasks: dict[str, u32] — Count per status
+  pending_approvals: [str] — Task ids in review, waiting for a reviewer
+  instances: [InstanceView] — Role instances agents hold now
+  last_sync: SyncSummary? — The last sync that changed files
+  budgets: BudgetView — The team's limits (studio/team.toml [budgets])
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 321
+
+---
+
+@type InstanceView
+@kind struct
+@purpose A held role instance (`agent:<role>#<slot>`)
+@fields
+  role: str — Role id
+  slot: u32 — Instance number
+  agent: str — The Claude Code agent holding it (`<session_id>/<agent_id>`)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 336
+
+---
+
+@type SyncSummary
+@kind struct
+@purpose When files were last regenerated, and by whom
+@fields
+  ts_ms: u64 — Unix milliseconds
+  actor: str — Who synced
+  changed: u32 — How many files changed
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 347
+
+---
+
+@type BudgetView
+@kind struct
+@purpose The team's budget limits (usage is counted by `concordia mcp`)
+@fields
+  max_turns_per_subagent: u32? — Turns per subagent run
+  max_mcp_calls_per_task: u32? — Engine MCP calls per task
+  max_mutations_per_task: u32? — Engine mutations per task
+  headless_max_budget_usd: f64? — `--max-budget-usd` for headless runs the editor launches
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 358
+
+---
+
+@type StudioActivity
+@kind struct
+@purpose Studio activity from the Studio journal (task changes, reviews, file edits by agents), oldest first
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 371
+
+---
+
+@fn StudioActivity.call
+@sig (engine: Engine, _: CallCtx, p: StudioActivityParams) -> StudioActivityResult ! ApiError
+@calls [methods::read, matches_filter]
+@trait_impl Method
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 746
+
+---
+
+@type StudioActivityParams
+@kind struct
+@purpose `studio.activity` params
+@fields
+  since: u64? — Only entries after this seq (use `next` from the last call)
+  actor: str? — Only this actor, e.g. "agent:level-designer#1"
+  role: str? — Only agents in this role, e.g. "level-designer"
+  task: str? — Only this task
+  kind: str? — Only this kind: task_created, task_changed, task_comment, task_review, file_edit, sync
+  limit: u32? — Maximum entries (default 100)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 376
+
+---
+
+@type StudioActivityResult
+@kind struct
+@purpose `studio.activity` result
+@fields
+  entries: [Value] — Entries (seq, ts_ms, actor, kind and the kind's fields)
+  next: u64 — Pass as `since` to continue
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 394
+
+---
+
+@type StudioSync
+@kind struct
+@purpose Regenerate the Claude Code files (.claude/agents, .claude/skills, settings hooks, .mcp.json, the CLAUDE.md block)...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 806
+
+---
+
+@fn StudioSync.call
+@sig (engine: Engine, ctx: CallCtx, p: StudioSyncParams) -> StudioSyncResult ! ApiError
+@calls [concordia-api.CallCtx.actor, run_sync, state, concordia-studio/task.TaskBoard.journal, StudioJournal.append, publish, concordia-studio/claude_code.SyncReport.is_stale]
+@trait_impl Method
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 847
+
+---
+
+@type StudioSyncParams
+@kind struct
+@purpose `studio.sync` params
+@fields
+  check: bool? — Report what would change and write nothing
+  force: bool? — Overwrite generated files that were edited by hand
+  actor: Actor? — Actor (defaults to the session's)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 811
+
+---
+
+@type SyncChangeView
+@kind struct
+@purpose One file's outcome
+@fields
+  path: str — Project-relative path
+  action: str — create, update, delete or unchanged
+  diff: str? — Unified diff (updates only)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 822
+
+---
+
+@type StudioSyncResult
+@kind struct
+@purpose `studio.sync` result
+@fields
+  changes: [SyncChangeView] — Every file sync owns or merges into
+  refused: [str] — Generated files edited by hand and left alone (pass force to overwrite)
+  stale: bool — True if files are (check) or remain (write) out of date
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 833
+
+---
+
+@type StudioDoctor
+@kind struct
+@purpose Check that this machine can run Agent Studio: Claude Code installed and logged in (a subscription is enough; no API...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 894
+
+---
+
+@fn StudioDoctor.call
+@sig (engine: Engine, _: CallCtx, _: NoParams) -> StudioDoctorResult ! ApiError
+@calls [machine_checks, DoctorEnv.from_process, check_sync, sync_check]
+@trait_impl Method
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 911
+
+---
+
+@type StudioDoctorResult
+@kind struct
+@purpose `studio.doctor` result
+@fields
+  checks: [Check] — Every check, in order
+  ok: bool — True if no check failed
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 898
+
+---
+
+@type StudioModule
+@kind struct
+@purpose Adds the task board and the `task.*` / `studio.*` methods for a project
+@fields
+  root: PathBuf
+  dir: PathBuf
+@methods new, name, methods, engine_state
+@implements [Debug, Clone, EngineModule]
+@source_file crates/concordia-studio/src/module.rs
+@source_line 15
+
+---
+
+@fn StudioModule.new
+@purpose The module for the project at `root`, with Studio files in `<root>/<dir>`
+@sig (root: Path, dir: impl Into[PathBuf]) -> StudioModule
+@source_file crates/concordia-studio/src/module.rs
+@source_line 22
+
+---
+
+@fn StudioModule.name
+@sig (self) -> str
+@trait_impl EngineModule
+@source_file crates/concordia-studio/src/module.rs
+@source_line 31
+
+---
+
+@fn StudioModule.methods
+@sig (self) -> [MethodInfo]
+@calls [methods::all]
+@trait_impl EngineModule
+@source_file crates/concordia-studio/src/module.rs
+@source_line 35
+
+---
+
+@fn StudioModule.engine_state
+@sig (self) -> dyn Any + Send?
+@calls [concordia-studio/task.TaskBoard.new, concordia-studio/task.TaskStore.new]
+@trait_impl EngineModule
+@source_file crates/concordia-studio/src/module.rs
+@source_line 39
+
+---
+
+@type StudioState
+@kind struct
+@purpose The module's engine-lifetime state
+@fields
+  studio: PathBuf
+  dir: PathBuf
+  board: TaskBoard
+@implements [Debug]
+@source_file crates/concordia-studio/src/module.rs
+@source_line 50
+
+---
+
+@type RolePolicy
+@kind struct
+@purpose One role's limits
+@fields
+  tools: set[str] — Engine tools it may call
+  write: [str] — Project paths it may change
+  bash: [str]? — Allowed shell patterns; `None` means the role has no shell
+  count: u32 — Instances
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 24
+
+---
+
+@type PathGate
+@kind struct
+@purpose Paths only some parties may change
+@fields
+  paths: [str] — Guarded paths
+  roles: [str] — Roles admitted (humans always are)
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 37
+
+---
+
+@type TaskBudgets
+@kind struct
+@purpose Per-task limits enforced by `concordia mcp`
+@fields
+  calls: u32? — Engine calls per task
+  mutations: u32? — Mutating engine calls per task
+@implements [Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 46
+
+---
+
+@type Policy
+@kind struct
+@purpose The whole policy
+@fields
+  studio: str — The Studio folder, project-relative
+  source_hash: str — Hash of the `studio/` sources it was built from
+  main_session_role: str — The role hook calls without an agent type act as
+  roles: dict[str, RolePolicy] — Enabled roles
+  deny: [str] — Paths no agent may touch
+  path_gates: [PathGate] — Gated paths
+  read_only_tools: set[str] — Tools that only read (all an unknown agent may call)
+  budgets: TaskBudgets — Per-task budgets
+@methods build, load, is_stale, to_text, tool, write, bash
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 55
+
+---
+
+@fn Policy.build
+@purpose Builds the policy for `roster`; `source_hash` identifies the `studio/` sources
+@sig (roster: Roster, catalog: ToolCatalog, studio: Path, source_hash: str) -> Policy
+@calls [Roster.roles, Team.main_session_actor, ToolCatalog.read_only]
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 87
+
+---
+
+@fn Policy.load
+@purpose Reads the policy sync wrote for the project at `root`
+@sig (root: Path) -> Policy ! StudioError
+@calls [StudioError.io]
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 150
+
+---
+
+@fn Policy.is_stale
+@purpose True if `studio/` changed since the policy was built
+@sig (self, root: Path) -> bool
+@calls [source_hash]
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 160
+
+---
+
+@fn Policy.to_text
+@purpose The policy as written by sync
+@sig (self) -> str
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 165
+
+---
+
+@fn Policy.tool
+@purpose May `role` (none: an agent outside the team) call engine tool `tool`?
+@sig (self, role: str?, tool: str) -> Decision
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 172
+
+---
+
+@fn Policy.write
+@purpose May `role` change the project-relative `path`?
+@sig (self, role: str?, path: str) -> Decision
+@calls [any_match]
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 194
+
+---
+
+@fn Policy.bash
+@purpose May `role` run `command`?
+@sig (self, role: str?, command: str) -> Decision
+@calls [command_matches]
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 224
+
+---
+
+@type Decision
+@kind enum
+@purpose A decision: allow, deny with a reason, or leave it to Claude Code
+@variants
+  | Allow — Allowed
+  | Deny(str) — Denied, with the reason the agent sees
+  | Pass — No opinion
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 76
+
+---
+
+@type StudioAsk
+@kind struct
+@purpose Ask a teammate a question (telegraphic, ≤ 280 chars; refer to ids, don't restate context)
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-studio/src/question_methods.rs
+@source_line 24
+
+---
+
+@fn StudioAsk.call
+@sig (engine: Engine, ctx: CallCtx, p: StudioAskParams) -> QuestionResult ! ApiError
+@calls [concordia-api.CallCtx.actor, desk]
+@trait_impl Method
+@source_file crates/concordia-studio/src/question_methods.rs
+@source_line 128
+
+---
+
+@type StudioAskParams
+@kind struct
+@purpose `studio.ask` params
+@fields
+  to: str — An enabled role id (e.g. `qa-playtester`, `director`) or `human`
+  text: str — The question, at most 280 characters
+  task: str? — The task it is about
+  refs: [str]? — Related ids (tasks, questions)
+  actor: Actor? — Actor (defaults to the session's)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/question_methods.rs
+@source_line 29
+
+---
+
+@type StudioAnswer
+@kind struct
+@purpose Answer a question addressed to your role (the director and humans may answer any; escalated ones take only a human...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-studio/src/question_methods.rs
+@source_line 44
+
+---
+
+@fn StudioAnswer.call
+@sig (engine: Engine, ctx: CallCtx, p: StudioAnswerParams) -> QuestionResult ! ApiError
+@calls [concordia-api.CallCtx.actor, desk]
+@trait_impl Method
+@source_file crates/concordia-studio/src/question_methods.rs
+@source_line 149
+
+---
+
+@type StudioAnswerParams
+@kind struct
+@purpose `studio.answer` params
+@fields
+  id: str — Question id (`Q-0001`)
+  text: str — The answer, at most 500 characters
+  actor: Actor? — Actor (defaults to the session's)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/question_methods.rs
+@source_line 49
+
+---
+
+@type StudioEscalate
+@kind struct
+@purpose Escalate a question nobody on the team can answer to the human (director only); its unfinished task becomes blocked...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-studio/src/question_methods.rs
+@source_line 60
+
+---
+
+@fn StudioEscalate.call
+@sig (engine: Engine, ctx: CallCtx, p: StudioEscalateParams) -> QuestionResult ! ApiError
+@calls [concordia-api.CallCtx.actor, desk]
+@trait_impl Method
+@source_file crates/concordia-studio/src/question_methods.rs
+@source_line 166
+
+---
+
+@type StudioEscalateParams
+@kind struct
+@purpose `studio.escalate` params
+@fields
+  id: str — Question id
+  reason: str — Why no role can answer, at most 280 characters
+  actor: Actor? — Actor (defaults to the session's)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/question_methods.rs
+@source_line 65
+
+---
+
+@type StudioQuestions
+@kind struct
+@purpose List team questions, oldest first: who asked what and when, who answered what and when
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-studio/src/question_methods.rs
+@source_line 76
+
+---
+
+@fn StudioQuestions.call
+@sig (engine: Engine, _: CallCtx, p: StudioQuestionsParams) -> StudioQuestionsResult ! ApiError
+@calls [roster, state, concordia-studio/task.TaskBoard.questions, publish, matches]
+@trait_impl Method
+@source_file crates/concordia-studio/src/question_methods.rs
+@source_line 183
+
+---
+
+@type StudioQuestionsParams
+@kind struct
+@purpose `studio.questions` params
+@fields
+  status: QuestionStatus? — Only questions in this state
+  to: str? — Only questions to this role (or `human`)
+  from: str? — Only questions from this role or actor
+  task: str? — Only questions about this task
+  since: u64? — Only questions with an event after this journal `seq` (a previous `next`)
+  limit: u32? — At most this many
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/question_methods.rs
+@source_line 81
+
+---
+
+@type QuestionResult
+@kind struct
+@purpose A question result
+@fields
+  question: Question — The question
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/question_methods.rs
+@source_line 98
+
+---
+
+@type StudioQuestionsResult
+@kind struct
+@purpose `studio.questions` result
+@fields
+  questions: [Question] — Matching questions, in id order
+  next: u64 — Pass as `since` to get only newer changes
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/question_methods.rs
+@source_line 105
+
+---
+
+@type RoleId
+@kind newtype
+@purpose A role id: kebab-case (`level-designer`), at most 48 characters; also the actor name
+@fields
+  0: str
+@methods new, as_str, fmt, from_str, try_from
+@implements [Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Display, FromStr, TryFrom[str]]
+@source_file crates/concordia-studio/src/role.rs
+@source_line 23
+
+---
+
+@fn RoleId.new
+@purpose Validates a role id
+@sig (text: str) -> RoleId ! StudioError
+@calls [StudioError.invalid]
+@source_file crates/concordia-studio/src/role.rs
+@source_line 27
+
+---
+
+@fn RoleId.as_str
+@purpose The id
+@sig (self) -> str
+@source_file crates/concordia-studio/src/role.rs
+@source_line 44
+
+---
+
+@fn RoleId.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-studio/src/role.rs
+@source_line 50
+
+---
+
+@fn RoleId.from_str
+@sig (s: str) -> RoleId ! StudioError
+@calls [RoleId.new]
+@trait_impl FromStr
+@source_file crates/concordia-studio/src/role.rs
+@source_line 57
+
+---
+
+@fn RoleId.try_from
+@sig (s: str) -> RoleId ! StudioError
+@calls [RoleId.new]
+@trait_impl TryFrom[str]
+@source_file crates/concordia-studio/src/role.rs
+@source_line 64
+
+---
+
+@type Effort
+@kind enum
+@purpose Reasoning effort hint
+@variants
+  | Low — Low
+  | Medium — Medium
+  | High — High
+  | Xhigh — Extra high
+  | Max — Maximum
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-studio/src/role.rs
+@source_line 78
+
+---
+
+@type HarnessTool
+@kind enum
+@purpose Harness-neutral tool names, mapped per compile target (e.g. Claude Code `Read, Grep, Glob`)
+@variants
+  | Read — Read files
+  | Search — Search files
+  | Edit — Edit files
+  | Write — Create files
+  | Bash — Run shell commands
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize]
+@source_file crates/concordia-studio/src/role.rs
+@source_line 94
+
+---
+
+@type RolePaths
+@kind struct
+@purpose A role's project path patterns
+@fields
+  write: [str] — Paths the role may write (gitignore-style globs)
+  read: [str] — Paths the role may read
+@methods default
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default]
+@source_file crates/concordia-studio/src/role.rs
+@source_line 110
+
+---
+
+@fn RolePaths.default
+@sig () -> RolePaths
+@calls [everything]
+@trait_impl Default
+@source_file crates/concordia-studio/src/role.rs
+@source_line 120
+
+---
+
+@type Review
+@kind struct
+@purpose Who must review the role's work
+@fields
+  requires: [GateParty] — Parties that may move the role's tasks to done
+@methods is_empty
+@implements [Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-studio/src/role.rs
+@source_line 135
+
+---
+
+@fn Review.is_empty
+@sig (self) -> bool
+@source_file crates/concordia-studio/src/role.rs
+@source_line 142
+
+---
+
+@type RoleSpec
+@kind struct
+@purpose A role file's frontmatter
+@fields
+  role: RoleId — Id; equals the file stem
+  display_name: str — Human-readable name
+  description: str — When the Director should delegate to this role
+  model: str — Model hint: inherit, sonnet, opus, haiku, fable or a full model id
+  effort: Effort? — Effort hint
+  count: NonZeroU32 — Default number of instances
+  harness_tools: [HarnessTool] — Harness tools
+  bash_allow: [str] — Allowed shell command patterns (when `bash` is a harness tool)
+  mcp_tools: [str] — Engine MCP tool name patterns, e.g. `scene_*`
+  paths: RolePaths — Path scopes
+  review: Review — Required reviewers
+  skills: [str] — Skills preloaded for the role
+  max_turns: NonZeroU32? — Turn limit per run
+  color: RoleColor? — Display color (matches the generated agent's `color`)
+@methods new
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-studio/src/role.rs
+@source_line 150
+
+---
+
+@fn RoleSpec.new
+@purpose A spec with defaults for everything but the id, name and description
+@sig (role: RoleId, display_name: impl Into[str], description: impl Into[str]) -> RoleSpec
+@calls [inherit, one, RolePaths.default]
+@source_file crates/concordia-studio/src/role.rs
+@source_line 220
+
+---
+
+@type RoleFile
+@kind struct
+@purpose A parsed role file: frontmatter plus the Markdown body (kept verbatim)
+@fields
+  spec: RoleSpec — Frontmatter
+  body: str — Instructions (Markdown)
+@methods new, parse, to_text, validate
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-studio/src/role.rs
+@source_line 246
+
+---
+
+@fn RoleFile.new
+@purpose A role file from its parts
+@sig (spec: RoleSpec, body: impl Into[str]) -> RoleFile
+@source_file crates/concordia-studio/src/role.rs
+@source_line 255
+
+---
+
+@fn RoleFile.parse
+@purpose Parses a role file; unknown keys are errors (unlike Claude Code's lenient loader)
+@sig (text: str) -> RoleFile ! StudioError
+@calls [split, frontmatter::parse, RoleFile.new]
+@source_file crates/concordia-studio/src/role.rs
+@source_line 263
+
+---
+
+@fn RoleFile.to_text
+@purpose The canonical text
+@sig (self) -> str
+@calls [join]
+@source_file crates/concordia-studio/src/role.rs
+@source_line 270
+
+---
+
+@fn RoleFile.validate
+@purpose Checks the file stem, model hint, tool patterns and path scopes
+@sig (self, stem: str, catalog: ToolCatalog) -> None ! StudioError
+@calls [RoleId.as_str, check_model, ToolCatalog.expand, check_project_pattern]
+@source_file crates/concordia-studio/src/role.rs
+@source_line 275
+
+---
+
+@type ResolvedRole
+@kind struct
+@purpose An enabled role, ready for sync and enforcement
+@fields
+  role: RoleId — Id
+  display_name: str — Human-readable name
+  description: str — When to delegate to it
+  count: NonZeroU32 — Instances
+  model: str — Model hint
+  effort: Effort? — Effort hint
+  mcp_tools: [str] — Engine MCP tools, expanded and sorted
+  harness_tools: [HarnessTool] — Harness tools
+  bash_allow: [str] — Allowed shell command patterns
+  write: [str] — Writable path patterns
+  read: [str] — Readable path patterns
+  review: [GateParty] — Required reviewers
+  skills: [str] — Preloaded skills
+  max_turns: NonZeroU32? — Turn limit (the lower of the role's and the team's)
+  color: RoleColor? — Display color
+  body: str — The role's instructions
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-studio/src/roster.rs
+@source_line 16
+
+---
+
+@type DisabledRole
+@kind struct
+@purpose A role the team turned off
+@fields
+  role: RoleId — Id
+  reason: str — Why
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-studio/src/roster.rs
+@source_line 53
+
+---
+
+@type Roster
+@kind struct
+@purpose The team with every role resolved
+@fields
+  team: Team — The team file
+  roles: [ResolvedRole]
+  disabled: [DisabledRole]
+@methods resolve, load, role, roles, disabled, director, check_director
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-studio/src/roster.rs
+@source_line 62
+
+---
+
+@fn Roster.resolve
+@purpose Applies `team` to `roles`, expanding tool patterns against `catalog`
+@sig (team: Team, roles: [RoleFile], catalog: ToolCatalog) -> Roster ! StudioError
+@calls [check_overrides, RoleId.as_str, resolve_role, Roster.check_director]
+@source_file crates/concordia-studio/src/roster.rs
+@source_line 71
+
+---
+
+@fn Roster.load
+@purpose Reads `<studio>/team.toml` and `<studio>/agents/*.md`, validates and resolves them
+@sig (studio: Path, catalog: ToolCatalog) -> Roster ! StudioError
+@calls [Team.parse, roster::read, load_roles, load_all, check_skills, Roster.resolve]
+@source_file crates/concordia-studio/src/roster.rs
+@source_line 101
+
+---
+
+@fn Roster.role
+@purpose An enabled role
+@sig (self, id: str) -> ResolvedRole?
+@calls [RoleId.as_str]
+@source_file crates/concordia-studio/src/roster.rs
+@source_line 111
+
+---
+
+@fn Roster.roles
+@purpose Enabled roles, sorted by id
+@sig (self) -> [ResolvedRole]
+@source_file crates/concordia-studio/src/roster.rs
+@source_line 116
+
+---
+
+@fn Roster.disabled
+@purpose Disabled roles, sorted by id
+@sig (self) -> [DisabledRole]
+@source_file crates/concordia-studio/src/roster.rs
+@source_line 121
+
+---
+
+@fn Roster.director
+@purpose The director's role id
+@sig (self) -> RoleId
+@source_file crates/concordia-studio/src/roster.rs
+@source_line 126
+
+---
+
+@fn Roster.check_director
+@sig (self) -> None ! StudioError
+@calls [Roster.director, Roster.role, RoleId.as_str]
+@source_file crates/concordia-studio/src/roster.rs
+@source_line 130
+
+---
+
+@type ToolCatalog
+@kind struct
+@purpose The MCP tool names a project offers to agents
+@fields
+  names: set[str]
+  read_only: set[str]
+@methods from_names, with_read_only, read_only, from_methods, names, expand, suggest
+@implements [Debug, Clone, Default, PartialEq, Eq]
+@source_file crates/concordia-studio/src/scope.rs
+@source_line 14
+
+---
+
+@fn ToolCatalog.from_names
+@purpose A catalog of the given tool names
+@sig [S: Into[str]](names: impl IntoIterator[Item=S]) -> ToolCatalog
+@source_file crates/concordia-studio/src/scope.rs
+@source_line 21
+
+---
+
+@fn ToolCatalog.with_read_only
+@purpose Marks tools that only read (never change the project); unknown agents may call only these
+@sig [S: Into[str]](self, names: impl IntoIterator[Item=S]) -> ToolCatalog
+@source_file crates/concordia-studio/src/scope.rs
+@source_line 29
+
+---
+
+@fn ToolCatalog.read_only
+@purpose The read-only tools, sorted
+@sig (self) -> impl Iterator[Item=str]
+@source_file crates/concordia-studio/src/scope.rs
+@source_line 35
+
+---
+
+@fn ToolCatalog.from_methods
+@purpose The agent tools of an engine's methods (what `concordia mcp` lists)
+@sig (methods: MethodRegistry) -> ToolCatalog
+@calls [concordia-api.MethodRegistry.iter, ToolCatalog.from_names, ToolCatalog.with_read_only]
+@source_file crates/concordia-studio/src/scope.rs
+@source_line 40
+
+---
+
+@fn ToolCatalog.names
+@purpose Every tool name, sorted
+@sig (self) -> impl Iterator[Item=str]
+@source_file crates/concordia-studio/src/scope.rs
+@source_line 50
+
+---
+
+@fn ToolCatalog.expand
+@purpose The sorted tools `patterns` match; every pattern must match at least one
+@sig (self, patterns: [str]) -> [str] ! StudioError
+@calls [matcher, ToolCatalog.suggest]
+@source_file crates/concordia-studio/src/scope.rs
+@source_line 55
+
+---
+
+@fn ToolCatalog.suggest
+@sig (self, unknown: [str]) -> [str]
+@calls [concordia-core.did_you_mean, ToolCatalog.names]
+@source_file crates/concordia-studio/src/scope.rs
+@source_line 76
+
+---
+
+@type SkillFile
+@kind struct
+@purpose A parsed, validated skill file
+@fields
+  name: str — The skill's name (its folder name)
+  description: str — What it does; Claude Code lists it
+  when_to_use: str? — When to use it (listed with the description)
+  body: str — The Markdown body
+@methods parse
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-studio/src/skill.rs
+@source_line 16
+
+---
+
+@fn SkillFile.parse
+@purpose Parses `text` as the skill in folder `name`; fields must be documented ones
+@sig (name: str, text: str) -> SkillFile ! StudioError
+@calls [split, frontmatter::parse]
+@source_file crates/concordia-studio/src/skill.rs
+@source_line 37
+
+---
+
+@type Fields
+@kind struct
+@purpose The frontmatter fields Studio reads; the other documented fields pass through to Claude Code
+@fields
+  name: str
+  description: str
+  when_to_use: str?
+@implements [Debug, Deserialize]
+@source_file crates/concordia-studio/src/skill.rs
+@source_line 29
+
+---
+
+@type Holder
+@kind struct
+@purpose Who holds a slot
+@fields
+  agent: str — `<session_id>/<agent_id>` from the hook
+  pid: u32 — The `concordia mcp` process that claimed it (dead holders are reclaimed)
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-studio/src/slots.rs
+@source_line 16
+
+---
+
+@type Table
+@kind alias
+@purpose role → slot number → holder
+@fields
+  (alias): dict[str, dict[u32, Holder]]
+@source_file crates/concordia-studio/src/slots.rs
+@source_line 24
+
+---
+
+@type Slots
+@kind struct
+@purpose The project's slot registry
+@fields
+  path: PathBuf
+@methods of_project, claim, release, release_session, lookup, held, update, read_table
+@implements [Debug, Clone]
+@source_file crates/concordia-studio/src/slots.rs
+@source_line 28
+
+---
+
+@fn Slots.of_project
+@purpose The registry of the project at `root`
+@sig (root: Path) -> Slots
+@source_file crates/concordia-studio/src/slots.rs
+@source_line 34
+
+---
+
+@fn Slots.claim
+@purpose The slot `agent` holds in `role`, else the lowest free one up to `count`, held for `pid`
+@sig (self, role: str, agent: str, count: u32, pid: u32) -> NonZeroU32 ! StudioError
+@calls [Slots.update, concordia-core.alive, StudioError.invalid]
+@source_file crates/concordia-studio/src/slots.rs
+@source_line 41
+
+---
+
+@fn Slots.release
+@purpose Frees every slot `agent` holds
+@sig (self, agent: str) -> None ! StudioError
+@calls [Slots.update]
+@source_file crates/concordia-studio/src/slots.rs
+@source_line 71
+
+---
+
+@fn Slots.release_session
+@purpose Frees every slot held by agents of `session` (keys `<session>/...`).
+@sig (self, session: str) -> None ! StudioError
+@calls [Slots.update]
+@source_file crates/concordia-studio/src/slots.rs
+@source_line 81
+
+---
+
+@fn Slots.lookup
+@purpose The (role, slot) `agent` holds, if any
+@sig (self, agent: str) -> (str, NonZeroU32)? ! StudioError
+@calls [Slots.read_table]
+@source_file crates/concordia-studio/src/slots.rs
+@source_line 92
+
+---
+
+@fn Slots.held
+@purpose Every slot held by a live process, as (role, slot, agent), by role then slot
+@sig (self) -> [(str, NonZeroU32, str)] ! StudioError
+@calls [Slots.read_table, concordia-core.alive]
+@source_file crates/concordia-studio/src/slots.rs
+@source_line 103
+
+---
+
+@fn Slots.update
+@sig [R](self, change: fn(Table) -> Result[R, StudioError]) -> R ! StudioError
+@calls [StudioError.io, slots::parse, slots::read_all, StudioError.invalid]
+@source_file crates/concordia-studio/src/slots.rs
+@source_line 118
+
+---
+
+@fn Slots.read_table
+@sig (self) -> Table ! StudioError
+@calls [slots::parse, StudioError.io]
+@source_file crates/concordia-studio/src/slots.rs
+@source_line 144
+
+---
+
+@type Team
+@kind struct
+@purpose The whole team file
+@fields
+  team: TeamSection — `[team]`
+  roles: dict[str, RoleOverride] — `[roles.<id>]` overrides
+  concurrency: Concurrency — `[concurrency]`
+  budgets: Budgets — `[budgets]`
+  gates: [Gate] — `[[gates]]`
+  escalation: Escalation — `[escalation]`
+  paths: TeamPaths — `[paths]`
+@methods parse, main_session_actor
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-studio/src/team.rs
+@source_line 16
+
+---
+
+@fn Team.parse
+@purpose Parses and checks a team file
+@sig (text: str) -> Team ! StudioError
+@calls [check_project_pattern]
+@source_file crates/concordia-studio/src/team.rs
+@source_line 132
+
+---
+
+@fn Team.main_session_actor
+@purpose The role hook calls without an agent type act as
+@sig (self) -> RoleId
+@source_file crates/concordia-studio/src/team.rs
+@source_line 147
+
+---
+
+@type TeamSection
+@kind struct
+@purpose `[team]`
+@fields
+  name: str — Team name
+  director: RoleId — The role the main session runs as
+  main_session_actor: RoleId? — Role for hook calls with no agent type (default: the director)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-studio/src/team.rs
+@source_line 42
+
+---
+
+@type RoleOverride
+@kind struct
+@purpose `[roles.<id>]`.
+@fields
+  count: NonZeroU32? — Instances (overrides the role file)
+  enabled: bool — False removes the role from the roster
+  reason: str — Why the role is disabled (shown in `studio.roster`).
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-studio/src/team.rs
+@source_line 55
+
+---
+
+@type Concurrency
+@kind struct
+@purpose `[concurrency]`
+@fields
+  max_parallel_subagents: NonZeroU32 — Subagents running at once
+  max_spawn_depth: NonZeroU32 — Spawn depth (1: only the Director spawns)
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
+@source_file crates/concordia-studio/src/team.rs
+@source_line 74
+
+---
+
+@fn Concurrency.default
+@sig () -> Concurrency
+@trait_impl Default
+@source_file crates/concordia-studio/src/team.rs
+@source_line 82
+
+---
+
+@type Budgets
+@kind struct
+@purpose `[budgets]`
+@fields
+  max_turns_per_subagent: NonZeroU32? — Turn limit per subagent run (a role's lower value wins)
+  max_mcp_calls_per_task: NonZeroU32? — Engine MCP calls per task (enforced by `concordia mcp`, phase 3.5).
+  max_mutations_per_task: NonZeroU32? — Engine mutations per task (phase 3.5).
+  headless_max_budget_usd: f64? — Passed as `--max-budget-usd` when the engine launches `claude -p` (phase 3.8).
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-studio/src/team.rs
+@source_line 93
+
+---
+
+@type Escalation
+@kind struct
+@purpose `[escalation]`
+@fields
+  max_attempts_per_task: NonZeroU32 — Rejections before a task is blocked and handed to a human
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
+@source_file crates/concordia-studio/src/team.rs
+@source_line 107
+
+---
+
+@fn Escalation.default
+@sig () -> Escalation
+@trait_impl Default
+@source_file crates/concordia-studio/src/team.rs
+@source_line 113
+
+---
+
+@type TeamPaths
+@kind struct
+@purpose `[paths]`
+@fields
+  deny: [str] — No agent may read or write these
+  shared: [str] — Write paths more than one role may own
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-studio/src/team.rs
+@source_line 123
+
+---
+
+@fn nearest
+@purpose The named color closest to `rgb` in CIELAB
+@sig (rgb: [u8; 3]) -> str
+@calls [lab]
+@source_file crates/concordia-studio/src/color.rs
+@source_line 56
+
+---
+
+@fn lab
+@purpose sRGB → CIELAB (D65)
+@sig (rgb: [u8; 3]) -> [f64; 3]
+@source_file crates/concordia-studio/src/color.rs
+@source_line 69
+
+---
+
+@fn parse_hex
+@sig (s: str) -> [u8; 3]?
+@source_file crates/concordia-studio/src/color.rs
+@source_line 93
+
+---
+
+@fn default_roster
+@purpose The default team: 12 roles, some disabled until their engine features land
+@sig () -> DefaultRoster
+@source_file crates/concordia-studio/src/defaults.rs
+@source_line 148
+
+---
+
+@fn init
+@purpose Writes the default Studio files into `<root>/<dir>`; refuses if that folder exists
+@sig (root: Path, dir: Path) -> [PathBuf] ! StudioError
+@calls [StudioError.invalid, default_roster, StudioError.io]
+@source_file crates/concordia-studio/src/defaults.rs
+@source_line 157
+
+---
+
+@fn claude_path
+@purpose The `claude` executable on the search path
+@sig (env: DoctorEnv) -> PathBuf?
+@calls [DoctorEnv.find]
+@source_file crates/concordia-studio/src/doctor.rs
+@source_line 81
+
+---
+
+@fn claude_version
+@purpose `claude --version`
+@sig (env: DoctorEnv) -> str?
+@calls [DoctorEnv.output]
+@source_file crates/concordia-studio/src/doctor.rs
+@source_line 86
+
+---
+
+@fn auth_method
+@purpose The `authMethod` of `claude auth status` (`claude.ai` for a subscription login)
+@sig (env: DoctorEnv) -> str?
+@calls [DoctorEnv.output]
+@source_file crates/concordia-studio/src/doctor.rs
+@source_line 91
+
+---
+
+@fn machine_checks
+@purpose The checks that need no project: Claude Code, its login, an API key, `concordia` on PATH
+@sig (env: DoctorEnv) -> [Check]
+@calls [claude, login, api_key, concordia]
+@source_file crates/concordia-studio/src/doctor.rs
+@source_line 98
+
+---
+
+@fn sync_check
+@purpose The freshness check from a `studio sync --check` outcome (`Ok(stale)`)
+@sig (stale: Result[bool, str]) -> Check
+@calls [check]
+@source_file crates/concordia-studio/src/doctor.rs
+@source_line 106
+
+---
+
+@fn check
+@sig (id: str, status: CheckStatus, text: impl Into[str]) -> Check
+@source_file crates/concordia-studio/src/doctor.rs
+@source_line 126
+
+---
+
+@fn claude
+@sig (env: DoctorEnv) -> Check?
+@calls [claude_version, check]
+@source_file crates/concordia-studio/src/doctor.rs
+@source_line 134
+
+---
+
+@fn login
+@sig (env: DoctorEnv) -> Check?
+@calls [claude_path, auth_method, check]
+@source_file crates/concordia-studio/src/doctor.rs
+@source_line 141
+
+---
+
+@fn api_key
+@sig (env: DoctorEnv) -> Check?
+@calls [check]
+@source_file crates/concordia-studio/src/doctor.rs
+@source_line 165
+
+---
+
+@fn concordia
+@sig (env: DoctorEnv) -> Check?
+@calls [DoctorEnv.find, check]
+@source_file crates/concordia-studio/src/doctor.rs
+@source_line 175
+
+---
+
+@fn hint
+@sig (did_you_mean: str?) -> str
+@source_file crates/concordia-studio/src/error.rs
+@source_line 138
+
+---
+
+@fn list_hint
+@sig (suggestions: [str]) -> str
+@source_file crates/concordia-studio/src/error.rs
+@source_line 145
+
+---
+
+@fn split
+@purpose Splits `text` into its YAML frontmatter and its Markdown body
+@sig (text: str) -> (str, str) ! StudioError
+@calls [fence_error]
+@source_file crates/concordia-studio/src/frontmatter.rs
+@source_line 12
+
+---
+
+@fn frontmatter::parse
+@purpose Parses frontmatter, rejecting keys outside `known` with a suggestion
+@sig [T: DeserializeOwned](yaml: str, known: [str]) -> T ! StudioError
+@calls [fence_error, concordia-core.did_you_mean]
+@source_file crates/concordia-studio/src/frontmatter.rs
+@source_line 31
+
+---
+
+@fn join
+@purpose Writes `fields` as frontmatter followed by `body`
+@sig [T: Serialize](fields: T, body: str) -> str
+@source_file crates/concordia-studio/src/frontmatter.rs
+@source_line 52
+
+---
+
+@fn fence_error
+@sig (message: str) -> StudioError
+@source_file crates/concordia-studio/src/frontmatter.rs
+@source_line 57
+
+---
+
+@fn yaml_error
+@sig (e: serde_norway.Error) -> StudioError
+@source_file crates/concordia-studio/src/frontmatter.rs
+@source_line 64
+
+---
+
+@fn parse_transition
+@sig (text: str) -> GateOn ! StudioError
+@calls [StudioError.invalid]
+@source_file crates/concordia-studio/src/gate.rs
+@source_line 121
+
+---
+
+@fn run
+@purpose Handles one hook call for the project at `root`
+@sig (event: HookEvent, input: str, root: Path) -> HookOutcome
+@calls [failure, pre_tool_use, post_tool_use, subagent_start, subagent_stop, user_prompt_submit, Slots.of_project, Slots.release_session]
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 90
+
+---
+
+@fn pre_tool_use
+@sig (input: Input, root: Path) -> HookOutcome
+@calls [current_policy, pre_decision, caller, file_decision, stamp]
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 115
+
+---
+
+@fn current_policy
+@purpose The policy, or why the hook can't trust it
+@sig (root: Path) -> Policy ! str
+@calls [Policy.load]
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 158
+
+---
+
+@fn caller
+@purpose The caller's role: the subagent's type, the main session's role, or none (outside the team)
+@sig (input: Input, policy: Policy) -> Caller
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 171
+
+---
+
+@fn stamp
+@purpose The tool input with the reserved `_studio` key that `concordia mcp` reads and strips
+@sig (tool_input: Value, caller: Caller, tool_use_id: str?) -> Value
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 186
+
+---
+
+@fn file_decision
+@sig (policy: Policy, role: str?, tool_input: Value, root: Path, tool_use_id: str?) -> Decision
+@calls [file_path, project_relative, Policy.write, remember_before]
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 195
+
+---
+
+@fn file_path
+@sig (tool_input: Value) -> str?
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 215
+
+---
+
+@fn remember_before
+@purpose Saves the file's hash before an allowed edit, for PostToolUse's audit entry
+@sig (root: Path, tool_use_id: str?, relative: str) -> None
+@calls [file_hash]
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 222
+
+---
+
+@fn post_tool_use
+@sig (input: Input, root: Path) -> HookOutcome ! str
+@calls [agent_returned, file_path, project_relative, take_before, file_hash, audit_actor, StudioJournal.of_project, StudioJournal.append]
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 237
+
+---
+
+@fn agent_returned
+@purpose A subagent returned to the main session: give the director the team questions since its last turn
+@sig (input: Input, root: Path) -> HookOutcome ! str
+@calls [is_main_session, for_director, with_context]
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 265
+
+---
+
+@fn user_prompt_submit
+@purpose The human sent a prompt: give an interactive director the human answers since its last prompt
+@sig (input: Input, root: Path) -> HookOutcome
+@calls [is_main_session, human_answers, with_context, failure]
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 276
+
+---
+
+@fn is_main_session
+@purpose True for the main session (the director), which has no `agent_type`
+@sig (input: Input) -> bool
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 288
+
+---
+
+@fn with_context
+@purpose Hook output that adds `text` to the model's context
+@sig (event: str, text: str) -> HookOutcome
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 293
+
+---
+
+@fn take_before
+@sig (root: Path, tool_use_id: str?) -> str?
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 301
+
+---
+
+@fn audit_actor
+@purpose `agent:<role>#n` when the engine assigned a slot, else `agent:<role>`
+@sig (input: Input, root: Path) -> Actor ! str
+@calls [Policy.load, caller, Slots.of_project, Slots.lookup, actor_name]
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 309
+
+---
+
+@fn actor_name
+@purpose A valid actor name from an arbitrary agent type (`Explore` → `explore`)
+@sig (kind: str) -> str
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 323
+
+---
+
+@fn subagent_start
+@sig (input: Input, root: Path) -> HookOutcome
+@calls [Policy.load, start_context, caller, with_context]
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 341
+
+---
+
+@fn start_context
+@sig (policy: Policy, caller: Caller, root: Path) -> str
+@calls [open_tasks, for_role]
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 349
+
+---
+
+@fn open_tasks
+@purpose The role's tasks that are not done, by id
+@sig (dir: Path, role: str) -> [Task]
+@calls [concordia-studio/task.Task.parse]
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 372
+
+---
+
+@fn subagent_stop
+@sig (input: Input, root: Path) -> HookOutcome ! str
+@calls [Slots.of_project, Slots.release]
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 386
+
+---
+
+@fn pre_decision
+@sig (decision: str, reason: str, updated: Value?) -> HookOutcome
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 398
+
+---
+
+@fn failure
+@purpose PreToolUse fails closed (exit 2 blocks the call); other events warn and carry on
+@sig (event: HookEvent, message: str) -> HookOutcome
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 414
+
+---
+
+@fn file_hash
+@sig (path: Path) -> str?
+@source_file crates/concordia-studio/src/hook.rs
+@source_line 425
+
+---
+
+@fn complete_lines
+@purpose Lines that end with a newline (a crash can leave the last one incomplete)
+@sig (text: str) -> impl Iterator[Item=str]
+@source_file crates/concordia-studio/src/journal.rs
+@source_line 253
+
+---
+
+@fn cut_partial_tail
+@purpose Truncates the file after its last newline and leaves the cursor at the end
+@sig (file: File) -> None ! io.Error
+@source_file crates/concordia-studio/src/journal.rs
+@source_line 260
+
+---
+
+@fn parse_line
+@sig (seq: u64, line: str) -> JournalEntry ! StudioError
+@source_file crates/concordia-studio/src/journal.rs
+@source_line 281
+
+---
+
+@fn now_ms
+@sig () -> u64
+@source_file crates/concordia-studio/src/journal.rs
+@source_line 299
+
+---
+
+@fn methods::all
+@purpose Every Studio method
+@sig () -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of, question_methods::all]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 22
+
+---
+
+@fn view
+@sig (engine_root: Path, board: TaskBoard, task: Task) -> TaskView
+@calls [concordia-studio/task.TaskBoard.file]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 401
+
+---
+
+@fn write
+@purpose Runs a board write with the roster, then publishes the new journal entries as events
+@sig (engine: Engine, op: fn(TaskBoard, Roster) -> Result[Task, BoardError]) -> TaskResult ! ApiError
+@calls [roster, concordia-api.Engine.project, state, view, publish]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 431
+
+---
+
+@fn methods::read
+@purpose Runs a board read (which may log hand edits), then publishes any new entries
+@sig [R](engine: Engine, op: fn(Path, TaskBoard) -> Result[R, BoardError]) -> R ! ApiError
+@calls [roster, concordia-api.Engine.project, state, publish]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 445
+
+---
+
+@fn instances
+@purpose The role instances live agents hold
+@sig (root: Path) -> [InstanceView] ! ApiError
+@calls [Slots.of_project, Slots.held]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 705
+
+---
+
+@fn last_sync
+@purpose The newest `sync` entry
+@sig (entries: [JournalEntry]) -> SyncSummary?
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 720
+
+---
+
+@fn budget_view
+@sig (b: Budgets) -> BudgetView
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 731
+
+---
+
+@fn matches_filter
+@sig (entry: JournalEntry, p: StudioActivityParams) -> bool
+@calls [concordia-command.Actor.kind, concordia-command.Actor.name, JournalEvent.task, JournalEvent.kind]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 772
+
+---
+
+@fn run_sync
+@purpose Runs sync on the engine's project
+@sig (engine: Engine, options: SyncOptions) -> SyncReport ! ApiError
+@calls [roster, ToolCatalog.from_methods, concordia-api.Engine.methods, concordia-api.Engine.project, state, concordia-studio/claude_code.sync]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 785
+
+---
+
+@fn check_sync
+@purpose What `studio.sync {check: true}` would report
+@sig (engine: Engine) -> SyncReport ! ApiError
+@calls [run_sync]
+@source_file crates/concordia-studio/src/methods.rs
+@source_line 794
+
+---
+
+@fn state
+@sig (engine: Engine) -> StudioState ! ApiError
+@calls [concordia-api.Engine.state_mut, concordia-api.ApiError.new]
+@source_file crates/concordia-studio/src/module.rs
+@source_line 56
+
+---
+
+@fn roster
+@purpose The roster, re-read from `studio/` on every call so edits apply at once
+@sig (engine: Engine) -> Roster ! ApiError
+@calls [ToolCatalog.from_methods, concordia-api.Engine.methods, state, concordia-api.ApiError.new, concordia-api.ApiError.suggest, Roster.load]
+@source_file crates/concordia-studio/src/module.rs
+@source_line 63
+
+---
+
+@fn publish
+@purpose Publishes journal entries written since the last call as `studio` events
+@sig (engine: Engine) -> None ! ApiError
+@calls [state, concordia-studio/task.TaskBoard.take_new_entries, concordia-api.Engine.publish_event]
+@source_file crates/concordia-studio/src/module.rs
+@source_line 78
+
+---
+
+@fn config_error
+@purpose Maps a config error to the API
+@sig (e: StudioError) -> ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.suggest]
+@source_file crates/concordia-studio/src/module.rs
+@source_line 90
+
+---
+
+@fn board_error
+@purpose Maps a board error to the API
+@sig (e: BoardError) -> ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.suggest, config_error]
+@source_file crates/concordia-studio/src/module.rs
+@source_line 100
+
+---
+
+@fn source_hash
+@purpose Hash of the Studio sources the policy depends on: `team.toml` and `agents/*.md`, by name
+@sig (studio: Path) -> str ! StudioError
+@calls [StudioError.io]
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 249
+
+---
+
+@fn project_relative
+@purpose `path` relative to `root`, if it stays inside it (resolving `..` and symlinks of existing parents)
+@sig (root: Path, path: Path) -> str?
+@calls [resolve]
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 271
+
+---
+
+@fn resolve
+@purpose Canonicalizes the deepest existing ancestor and appends the rest, refusing `..` after it
+@sig (path: Path) -> PathBuf?
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 284
+
+---
+
+@fn any_match
+@sig (patterns: [str], path: str) -> bool
+@calls [path_glob]
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 301
+
+---
+
+@fn path_glob
+@sig (pattern: str) -> GlobMatcher?
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 308
+
+---
+
+@fn command_matches
+@purpose Shell patterns: `*` matches anything, including spaces and slashes
+@sig (pattern: str, command: str) -> bool
+@source_file crates/concordia-studio/src/policy.rs
+@source_line 317
+
+---
+
+@fn question_methods::all
+@purpose The question methods
+@sig () -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@source_file crates/concordia-studio/src/question_methods.rs
+@source_line 13
+
+---
+
+@fn desk
+@purpose Runs a desk operation with the roster, then publishes the new journal entries
+@sig (engine: Engine, op: fn(TaskBoard, Roster) -> Result[Question, BoardError]) -> QuestionResult ! ApiError
+@calls [roster, state, publish]
+@source_file crates/concordia-studio/src/question_methods.rs
+@source_line 113
+
+---
+
+@fn matches
+@sig (q: Question, p: StudioQuestionsParams) -> bool
+@calls [from_matches]
+@source_file crates/concordia-studio/src/question_methods.rs
+@source_line 201
+
+---
+
+@fn from_matches
+@purpose `from` is a full actor (`agent:qa-playtester#1`) or a role (`qa-playtester`)
+@sig (asker: str, from: str) -> bool
+@source_file crates/concordia-studio/src/question_methods.rs
+@source_line 212
+
+---
+
+@fn everything
+@sig () -> [str]
+@source_file crates/concordia-studio/src/role.rs
+@source_line 128
+
+---
+
+@fn inherit
+@sig () -> str
+@source_file crates/concordia-studio/src/role.rs
+@source_line 210
+
+---
+
+@fn one
+@sig () -> NonZeroU32
+@source_file crates/concordia-studio/src/role.rs
+@source_line 214
+
+---
+
+@fn check_model
+@sig (model: str) -> None ! StudioError
+@calls [StudioError.invalid]
+@source_file crates/concordia-studio/src/role.rs
+@source_line 297
+
+---
+
+@fn check_overrides
+@sig (team: Team, roles: [RoleFile]) -> None ! StudioError
+@calls [RoleId.as_str, concordia-core.did_you_mean]
+@source_file crates/concordia-studio/src/roster.rs
+@source_line 148
+
+---
+
+@fn resolve_role
+@sig (team: Team, file: RoleFile, catalog: ToolCatalog) -> ResolvedRole ! StudioError
+@calls [RoleId.as_str, ToolCatalog.expand]
+@source_file crates/concordia-studio/src/roster.rs
+@source_line 162
+
+---
+
+@fn check_skills
+@purpose Parses and validates every `*.md` in `dir`, sorted by file name
+@sig (roles: [RoleFile], skills: impl Iterator[Item=str] + Clone) -> None ! StudioError
+@calls [concordia-core.did_you_mean, StudioError.invalid]
+@source_file crates/concordia-studio/src/roster.rs
+@source_line 202
+
+---
+
+@fn load_roles
+@sig (dir: Path, catalog: ToolCatalog) -> [RoleFile] ! StudioError
+@calls [StudioError.io, RoleFile.parse, roster::read]
+@source_file crates/concordia-studio/src/roster.rs
+@source_line 224
+
+---
+
+@fn roster::read
+@sig (path: Path) -> str ! StudioError
+@calls [StudioError.io]
+@source_file crates/concordia-studio/src/roster.rs
+@source_line 244
+
+---
+
+@fn matcher
+@sig (pattern: str) -> GlobMatcher ! StudioError
+@calls [StudioError.invalid]
+@source_file crates/concordia-studio/src/scope.rs
+@source_line 85
+
+---
+
+@fn check_project_pattern
+@purpose Checks that a path pattern stays inside the project (relative, no `..`, no `~`)
+@sig (pattern: str) -> None ! StudioError
+@calls [matcher]
+@source_file crates/concordia-studio/src/scope.rs
+@source_line 92
+
+---
+
+@fn skill::read_all
+@purpose `<dir>/<name>/SKILL.md` texts, sorted by name, unvalidated (missing `dir` = none)
+@sig (dir: Path) -> [(str, str)] ! StudioError
+@calls [sorted_dirs]
+@source_file crates/concordia-studio/src/skill.rs
+@source_line 72
+
+---
+
+@fn load_all
+@purpose Like [`read_all`], with every skill validated by [`SkillFile::parse`]
+@sig (dir: Path) -> [(str, str)] ! StudioError
+@calls [skill::read_all, SkillFile.parse]
+@source_file crates/concordia-studio/src/skill.rs
+@source_line 84
+
+---
+
+@fn sorted_dirs
+@sig (dir: Path) -> [PathBuf] ! StudioError
+@calls [StudioError.io]
+@source_file crates/concordia-studio/src/skill.rs
+@source_line 92
+
+---
+
+@fn slots::read_all
+@sig (file: File) -> str ! io.Error
+@source_file crates/concordia-studio/src/slots.rs
+@source_line 153
+
+---
+
+@fn slots::parse
+@purpose A missing or unreadable table is empty (slots are runtime state, safe to rebuild)
+@sig (text: str) -> Table
+@source_file crates/concordia-studio/src/slots.rs
+@source_line 160
+
+---
+
+@fn yes
+@sig () -> bool
+@source_file crates/concordia-studio/src/team.rs
+@source_line 67
+
+---
+
+@fn for_role
+@purpose For a subagent starting as `role`: open questions addressed to it, and answers to its role's questions not delivered...
+@sig (root: Path, role: str) -> str ! str
+@calls [questions, cursor, about, asked_by_role, set_cursor]
+@source_file crates/concordia-studio/src/team_context.rs
+@source_line 15
+
+---
+
+@fn for_director
+@purpose For the director after a subagent returns: questions opened, answered or escalated since its last turn in `session`...
+@sig (root: Path, session: str) -> str? ! str
+@calls [questions, cursor, set_cursor]
+@source_file crates/concordia-studio/src/team_context.rs
+@source_line 48
+
+---
+
+@fn human_answers
+@purpose For an interactive director's next prompt: human answers since its last prompt in `session`
+@sig (root: Path, session: str) -> str? ! str
+@calls [questions, cursor, set_cursor]
+@source_file crates/concordia-studio/src/team_context.rs
+@source_line 70
+
+---
+
+@fn questions
+@sig (root: Path) -> ([Question], u64) ! str
+@calls [StudioJournal.of_project, StudioJournal.read, concordia-studio/task.fold]
+@source_file crates/concordia-studio/src/team_context.rs
+@source_line 96
+
+---
+
+@fn asked_by_role
+@sig (q: Question, role: str) -> bool
+@source_file crates/concordia-studio/src/team_context.rs
+@source_line 103
+
+---
+
+@fn about
+@sig (q: Question) -> str
+@source_file crates/concordia-studio/src/team_context.rs
+@source_line 109
+
+---
+
+@fn answer_line
+@sig (q: Question) -> str?
+@source_file crates/concordia-studio/src/team_context.rs
+@source_line 116
+
+---
+
+@fn director_line
+@sig (q: Question) -> str
+@calls [about]
+@source_file crates/concordia-studio/src/team_context.rs
+@source_line 121
+
+---
+
+@fn cursors_path
+@sig (root: Path) -> PathBuf
+@source_file crates/concordia-studio/src/team_context.rs
+@source_line 134
+
+---
+
+@fn read_cursors
+@sig (root: Path) -> dict[str, u64]
+@calls [cursors_path]
+@source_file crates/concordia-studio/src/team_context.rs
+@source_line 138
+
+---
+
+@fn cursor
+@sig (root: Path, key: str) -> u64?
+@calls [read_cursors]
+@source_file crates/concordia-studio/src/team_context.rs
+@source_line 145
+
+---
+
+@fn set_cursor
+@sig (root: Path, key: str, seq: u64) -> None ! str
+@calls [read_cursors, cursors_path, concordia-core.write_atomically]
+@source_file crates/concordia-studio/src/team_context.rs
+@source_line 149

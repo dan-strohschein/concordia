@@ -1,0 +1,1004 @@
+@module concordia-graph
+@lang rust
+@version 0.0.0
+@purpose Text-first gameplay graphs (M4 4.9): the `.graph.ron` format, the node library built from what the engine exposes,...
+@depends [concordia-graph/ir, concordia-reflect, concordia-scene]
+@aid_version 0.2
+@code_version git:e6acf7e9
+@aid_status draft
+@aid_generated_by layer2-generator
+@global_state none (no `static`s in the documented files)
+@thread_safety Every type here is plain owned data (Strings, Vecs, BTreeMaps); no interior mutability, locks or globals in the documented files. Mutation goes through `&mut` (apply_edits, Program.interpret_with, Image.put) [src: crates/concordia-graph/src/edit.rs:131] [src: crates/concordia-graph/src/runtime.rs:275-279]
+
+---
+@const HEADER_WORDS
+@source_line 189
+@type usize
+@value 9
+@source_file crates/concordia-graph/src/runtime.rs
+@purpose Number of fixed `u32` header words at the start of an Image, before the per-slot column pointers. Word layout: 0 jobs, 1 dt (f32 bits), 2 job-rows ptr, 3 signal-payload ptr, 4 signal stride, 5 raise ptr, 6 raise count, 7 raise record size, 8 rows; column pointer for slot k is word `HEADER_WORDS + k` [src: crates/concordia-graph/src/runtime.rs:4-7] [src: crates/concordia-graph/src/runtime.rs:382-403] [src: crates/concordia-graph/src/runtime.rs:431]
+@invariants
+  - Must agree with the WASM emitter's view of the layout; the interpreter and WASM module "run the same program on the same image" [src: crates/concordia-graph/src/runtime.rs:1-2]
+---
+@type Entry
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 15
+@kind enum
+@purpose What starts a processor: a Tick processor gets one job per row (Image.tick), a Signal processor one job per matched delivered signal (Image.signals) [src: crates/concordia-graph/src/runtime.rs:316-325] [src: crates/concordia-graph/src/runtime.rs:327-346]
+@variants
+  | Tick — Every tick, once per matched entity (`event.on_tick`).
+  | Signal(str) — Once per delivered signal of this type, in order (`on.<S>`).
+---
+@type Kind
+@purpose How a scalar is stored in a column. Storage width differs from IR type: Bool is 1 byte but loads as an IR `i32` [src: crates/concordia-graph/src/runtime.rs:37-43] [src: crates/concordia-graph/src/runtime.rs:455-459]
+@variants
+  | Bool — One byte, 0 or 1 (an `i32` in the IR)
+  | I32 — Four bytes
+  | I64 — Eight bytes
+  | F32 — Four bytes
+@methods scalar
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 24
+@kind enum
+---
+@fn Kind.scalar
+@sig (self) -> ScalarTy
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 37
+@purpose The IR type it loads as (Bool and I32 both map to ScalarTy::I32) [src: crates/concordia-graph/src/runtime.rs:39]
+---
+@type ColumnSlot
+@source_line 48
+@kind struct
+@purpose A column the program touches; its index in `Program.columns` is the slot number used by Load::Column/Store and image header word `HEADER_WORDS + slot` [src: crates/concordia-graph/src/runtime.rs:425-431]
+@fields
+  name: str — Component name
+  stride: usize — Bytes per row
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-graph/src/runtime.rs
+---
+@type Load
+@kind enum
+@purpose Where a function parameter comes from; `Program.loads` is in function-argument order [src: crates/concordia-graph/src/runtime.rs:208-212]
+@variants
+  | Column(slot: usize, offset: usize, kind: Kind) — A field of the job's row in column `slot`
+  | Signal(offset: usize, kind: Kind) — A field of the job's signal payload
+  | Dt — The tick's step in seconds
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 57
+---
+@type Store
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 80
+@kind struct
+@purpose Where a function result goes: a field of the job's row (results come in store order). The first `stores.len()` function results are stores; the rest belong to raise sites [src: crates/concordia-graph/src/runtime.rs:292-296]
+@fields
+  slot: usize — Column slot
+  offset: usize — Byte offset in the row
+  kind: Kind — Stored as
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+---
+@type RaiseSite
+@fields
+  signal: str — Signal type
+  stride: usize — Payload bytes
+  payload: [(usize, Kind)] — Payload fields: (offset, kind)
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 91
+@kind struct
+@purpose A `raise.<S>` node: after the stores, its results are a flag then the payload fields. Each site consumes `1 + payload.len()` results; a non-zero flag writes one raise record (`job u32, site u32, payload`) [src: crates/concordia-graph/src/runtime.rs:297-308]
+---
+@type Program
+@methods wasm, arguments, jobs, job_row, trace_job, columns, record_size, interpret, interpret_with
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 102
+@kind struct
+@purpose One processor of a compiled Event graph: an IR function plus the mapping between image memory and its arguments/results. Runs either via the Rust interpreter (interpret) or as WASM (wasm) over the same Image [src: crates/concordia-graph/src/runtime.rs:1-2] [src: crates/concordia-graph/src/runtime.rs:198-202]
+@fields
+  name: str — Processor name
+  entry: Entry — What starts it
+  reads: [str] — Components read only
+  writes: [str] — Components written
+  with: [str] — Components a row must have (the graph's `Vars`)
+  columns: [ColumnSlot]
+  loads: [Load]
+  stores: [Store]
+  raises: [RaiseSite]
+  func: Function
+  trace: TraceMap
+@invariants
+  - `columns`, `loads`, `stores`, `raises`, `func`, `trace` are `pub(crate)`: only the compiler in this crate can build a Program, so their mutual consistency (result arity = stores + Σ(1+payload) ) is a compiler invariant, not checked at run time [src: crates/concordia-graph/src/runtime.rs:113-118] [src: crates/concordia-graph/src/runtime.rs:296-299]
+@thread_safety Clone is a deep copy (owns two IR Functions and Vecs) [src: crates/concordia-graph/src/runtime.rs:101-119]
+---
+@fn Program.wasm
+@purpose The program as a core WASM module exporting `memory` and `run()` (the image goes at 0)
+@sig (self) -> bytes
+@calls [concordia-graph/ir.emit_program]
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 200
+@post Infallible; regenerates the module on every call (no caching) [src: crates/concordia-graph/src/runtime.rs:200-202]
+---
+@fn Program.arguments
+@purpose Job `job`'s row and the function's arguments for it: reads dt (word 1), the job's row from the job-rows table (word 2 + 4*job), then evaluates each Load in order [src: crates/concordia-graph/src/runtime.rs:205-214]
+@sig (self, image: Image, job: usize) -> (usize, [Scalar]) ! RuntimeError
+@calls [Image.word, Image.word_at, Image.load]
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 205
+@errors RuntimeError::Image [from: Image.word / Image.word_at / Image.load] when a header word, the job-row entry or a loaded field lies outside the image. Does NOT check `job < jobs` or `row < rows`: an out-of-range job reads whatever bytes follow the job table [src: crates/concordia-graph/src/runtime.rs:207]
+---
+@fn Program.jobs
+@purpose How many jobs `image` holds (header word 0)
+@sig (self, image: Image) -> usize ! RuntimeError
+@calls [Image.word]
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 217
+@errors RuntimeError::Image if the image is shorter than 4 bytes [from: Image.word] [src: crates/concordia-graph/src/runtime.rs:410-418]
+---
+@fn Program.job_row
+@sig (self, image: Image, job: usize) -> usize ! RuntimeError
+@calls [Program.arguments]
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 222
+@purpose The row job `job` runs on. Evaluates every Load just to return the row, so it fails if any argument load is out of bounds [src: crates/concordia-graph/src/runtime.rs:222-224]
+---
+@fn Program.trace_job
+@sig (self, image: Image, job: usize) -> JobTrace ! RuntimeError
+@calls [Program.arguments, concordia-graph/ir.Function.eval_all]
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 227
+@purpose What job `job` would do on `image` (read only): statements run and pin values. Evaluates the UNOPTIMIZED `trace.raw` function (not `func`), so every pin's value is still available; a statement counts as executed when its predicate value is not I32(0) [src: crates/concordia-graph/src/runtime.rs:227-245] [src: crates/concordia-graph/src/runtime.rs:124-125]
+@errors RuntimeError::Image [from: Program.arguments]; IR eval errors are stringified into RuntimeError::Image [src: crates/concordia-graph/src/runtime.rs:233]
+@pre `trace.statements` predicate ids and `trace.pins` value ids index into eval_all's result; an out-of-range id panics (direct indexing) [src: crates/concordia-graph/src/runtime.rs:243] [src: crates/concordia-graph/src/runtime.rs:253]
+@post Image is not modified (takes `&Image`); all scalars widened to f64 (I64 via `as f64`, may lose precision above 2^53) [src: crates/concordia-graph/src/runtime.rs:234-238]
+---
+@fn Program.columns
+@source_line 260
+@purpose The columns the image carries, in slot order — callers must pass column bytes to Image.tick/Image.signals in exactly this order [src: crates/concordia-graph/src/runtime.rs:371]
+@sig (self) -> [ColumnSlot]
+@source_file crates/concordia-graph/src/runtime.rs
+---
+@fn Program.record_size
+@purpose Size of one raise record: 8 header bytes (job u32, site u32) plus the largest raise payload; every record slot uses this size regardless of its site [src: crates/concordia-graph/src/runtime.rs:265-267]
+@sig (self) -> usize
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 265
+---
+@fn Program.interpret
+@purpose Runs every job on `image` with no budget (one step per instruction against the budget, if any)
+@sig (self, image: Image) -> None ! RuntimeError
+@calls [Program.interpret_with]
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 270
+@errors Same as Program.interpret_with; never RuntimeError::Budget (budget is None) [src: crates/concordia-graph/src/runtime.rs:270-272]
+---
+@fn Program.interpret_with
+@source_line 275
+@purpose Runs with at most `budget` instructions in all. The budget is a STATIC pre-check (`max(insts,1) × jobs > budget` → Budget before any job runs), not metering during execution [src: crates/concordia-graph/src/runtime.rs:280-284]. Per job: compute arguments, eval the optimized function, write store results into the job's row, then append a raise record for each site whose flag is set; finally write the raise count to header word 6 [src: crates/concordia-graph/src/runtime.rs:286-311]
+@sig (self, image: Image, budget: u64?) -> None ! RuntimeError
+@calls [Image.word, concordia-graph/ir.Function.insts, Program.arguments, concordia-graph/ir.Function.eval, Image.column_at, Image.put, Program.record_size, Image.set_word]
+@source_file crates/concordia-graph/src/runtime.rs
+@errors RuntimeError::Budget — static step estimate exceeds budget, image untouched [src: crates/concordia-graph/src/runtime.rs:282-283]; RuntimeError::Image [from: Program.arguments, Image.column_at, Image.put, Image.word, IR eval (stringified)] [src: crates/concordia-graph/src/runtime.rs:287-294]
+@pre Function result count ≥ stores.len() + Σ(1 + site.payload.len()); otherwise slicing at lines 296/298 panics [src: crates/concordia-graph/src/runtime.rs:296-299]
+@post NOT atomic: an error in job k leaves jobs 0..k's stores and raise records written, and word 6 (raise count) not updated [src: crates/concordia-graph/src/runtime.rs:286-311]
+@post Jobs run sequentially and later jobs see earlier jobs' stores (same image) [src: crates/concordia-graph/src/runtime.rs:286-295]
+@complexity O(jobs × insts); allocates the args and results Vecs per job [src: crates/concordia-graph/src/runtime.rs:208-212] [src: crates/concordia-graph/src/runtime.rs:288-291]
+---
+@type TraceMap
+@purpose What a trace reads: the unoptimized function, its statements and data pins (M4 4.10c).
+@fields
+  raw: Function — Before optimization (every pin's value is still there)
+  statements: [(str, ValueId)] — Statements in exec order and the predicate each runs under
+  pins: [(str, str, [ValueId])] — Data pins as lowered: (node, pin, values)
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 123
+@kind struct
+---
+@type JobTrace
+@kind struct
+@purpose One job's trace: what ran, in order, and the values its data pins carried. Serializable and Reflect so it can be returned to tools/agents [src: crates/concordia-graph/src/runtime.rs:133-136]
+@fields
+  executed: [str] — Statement nodes that ran, in exec order
+  pins: [PinTrace] — Data pins' values (vectors as components, bools as 0 or 1), in lowering order
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 136
+---
+@type PinTrace
+@source_line 147
+@kind struct
+@purpose A data pin's value in a trace
+@fields
+  node: str — The node
+  pin: str — Its output pin
+  values: [f64] — The value's scalars
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-graph/src/runtime.rs
+---
+@type EventModule
+@kind struct
+@purpose A compiled Event graph: its variables' component and its processors
+@fields
+  name: str — Module name
+  vars: TypeDesc — The `graph.<name>.Vars` component (the graph's variables)
+  processors: [Program] — One per event node
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 158
+---
+@type Raise
+@fields
+  job: u32 — The job that raised it (the row for ticks, the signal's index for signals)
+  signal: str — Signal type
+  payload: bytes — One-row wire bytes
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 169
+@kind struct
+@purpose A raised signal, decoded from a raise record by Image.raises. Note `job` is the job index written by the interpreter; for signal images that is the index among MATCHED signals (unmatched targets are dropped before jobs are numbered), not the original signal index [src: crates/concordia-graph/src/runtime.rs:302] [src: crates/concordia-graph/src/runtime.rs:341-345]
+---
+@type RuntimeError
+@variants
+  | Image(str) — The image doesn't fit the program
+  | Budget — The step budget ran out (the interpreter's fuel)
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 180
+@kind enum
+@purpose Why a program couldn't run. `Image` is also the catch-all for IR evaluation errors, which are stringified into it [src: crates/concordia-graph/src/runtime.rs:233] [src: crates/concordia-graph/src/runtime.rs:291]
+---
+@type Image
+@kind struct
+@purpose A program's memory image: one flat little-endian byte buffer holding header, job rows, signal payloads, columns and raise records, shared verbatim with the WASM module's memory at offset 0 [src: crates/concordia-graph/src/runtime.rs:4-7] [src: crates/concordia-graph/src/runtime.rs:199]
+@fields
+  bytes: bytes — The bytes (what the WASM module's memory holds)
+@methods tick, signals, build, word_at, word, set_word, column_at, load, get, put, column, rows, raises
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 193
+@invariants
+  - An Image is tied to the Program that built it: column_at/raises/column take `p` and trust its slots and record size; using an image with a different Program reads garbage or errors [src: crates/concordia-graph/src/runtime.rs:425-431] [src: crates/concordia-graph/src/runtime.rs:502-507]
+@thread_safety Clone deep-copies the whole buffer [src: crates/concordia-graph/src/runtime.rs:192-196]
+---
+@fn Image.tick
+@purpose An image for a tick: jobs are rows `0..rows`; `columns` in slot order. dt is stored; no signal payloads (signal ptr points at an empty region, stride 0) [src: crates/concordia-graph/src/runtime.rs:323-324] [src: crates/concordia-graph/src/runtime.rs:387-389]
+@sig (p: Program, rows: usize, dt: f32, columns: [bytes]) -> Image ! RuntimeError
+@calls [Image.build]
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 317
+@errors RuntimeError::Image [from: Image.build] on column count or length mismatch
+---
+@fn Image.signals
+@calls [Image.build, Image.set_word]
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 329
+@purpose An image for signals: `targets` gives each signal's row (`None`: not matched, skipped); `payloads` holds one wire row per signal. Unmatched signals and their payloads are dropped before jobs are numbered; dt is 0.0; rows are inferred from the first column's length / first slot's stride (0 if the program has no columns); the signal stride is set in word 4 after build [src: crates/concordia-graph/src/runtime.rs:335-353]
+@sig (p: Program, targets: [usize?], payloads: bytes, columns: [bytes]) -> Image ! RuntimeError
+@pre `payloads.len()` should be an exact multiple of `targets.len()`; stride is `payloads.len() / n` (integer division, trailing bytes silently ignored, not checked against the program's signal layout) [src: crates/concordia-graph/src/runtime.rs:335-338]
+@pre Each `Some(row)` must be `< rows`; it is NOT checked here or in column_at, so an oversized row addresses bytes of a later column or the raise area instead of erroring [src: crates/concordia-graph/src/runtime.rs:342-343] [src: crates/concordia-graph/src/runtime.rs:431]
+@errors RuntimeError::Image [from: Image.build, Image.set_word]
+---
+@fn Image.build
+@source_line 356
+@sig (p: Program, rows: usize, jobs: [u32], dt: f32, payloads: bytes, columns: [bytes]) -> Image ! RuntimeError
+@calls [Program.record_size]
+@source_file crates/concordia-graph/src/runtime.rs
+@purpose Lays out the image: zeroed header (HEADER_WORDS + one pointer per slot), job rows, payloads, columns, then a zeroed raise area of `jobs × raises × record_size` bytes (one slot per job and site, the maximum possible), then writes the header words [src: crates/concordia-graph/src/runtime.rs:382-406]
+@errors RuntimeError::Image — `columns.len() != p.columns.len()` [src: crates/concordia-graph/src/runtime.rs:364-370]; a column's byte length ≠ `stride × rows` [src: crates/concordia-graph/src/runtime.rs:371-381]
+@post Word 4 (signal stride) and word 6 (raise count) are 0 [src: crates/concordia-graph/src/runtime.rs:388] [src: crates/concordia-graph/src/runtime.rs:396]
+@pre Offsets/counts are stored as u32 via `as u32`; images ≥ 4 GiB would truncate silently [src: crates/concordia-graph/src/runtime.rs:384-398]
+---
+@fn Image.word_at
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 410
+@sig (self, at: usize) -> u32 ! RuntimeError
+@purpose Bounds-checked little-endian u32 read at byte offset `at`
+@errors RuntimeError::Image("no word at …") when `at+4` exceeds the buffer [src: crates/concordia-graph/src/runtime.rs:410-415]
+---
+@fn Image.word
+@sig (self, k: usize) -> u32 ! RuntimeError
+@calls [Image.word_at]
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 417
+@purpose Header word `k` (byte offset 4k) [src: crates/concordia-graph/src/runtime.rs:417-419]
+---
+@fn Image.set_word
+@sig (mut self, k: usize, v: u32) -> None ! RuntimeError
+@calls [Image.put]
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 421
+@purpose Writes header word `k` (bit-cast through i32) [src: crates/concordia-graph/src/runtime.rs:421-423]
+---
+@fn Image.column_at
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 425
+@sig (self, p: Program, slot: usize, row: usize) -> usize ! RuntimeError
+@calls [Image.word]
+@purpose Byte offset of row `row` in column `slot`: column pointer + row × stride [src: crates/concordia-graph/src/runtime.rs:425-432]
+@errors RuntimeError::Image("no slot …") for an unknown slot [src: crates/concordia-graph/src/runtime.rs:429]
+@pre `row < rows` is not checked; only the later get/put bounds check against the whole buffer
+---
+@fn Image.load
+@sig (self, p: Program, load: Load, job: usize, row: usize, dt: f32) -> Scalar ! RuntimeError
+@calls [Image.get, Image.column_at, Image.word]
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 434
+@purpose Resolves one Load: Dt → dt; Column → the row's field; Signal → payload base (word 3) + job × stride (word 4) + offset [src: crates/concordia-graph/src/runtime.rs:442-451]
+---
+@fn Image.get
+@sig (self, at: usize, kind: Kind) -> Scalar ! RuntimeError
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 454
+@purpose Bounds-checked typed read; Bool reads one byte as I32 (any non-zero byte value is passed through, not normalized to 1) [src: crates/concordia-graph/src/runtime.rs:454-470]
+@errors RuntimeError::Image("no N bytes at …") [src: crates/concordia-graph/src/runtime.rs:463]
+---
+@fn Image.put
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 472
+@sig (mut self, at: usize, kind: Kind, v: Scalar) -> None ! RuntimeError
+@purpose Bounds-checked typed write; Bool writes 0/1 from an I32 (normalizes non-zero to 1) [src: crates/concordia-graph/src/runtime.rs:472-486]
+@errors RuntimeError::Image — scalar type doesn't match kind (e.g. F32 into I32) [src: crates/concordia-graph/src/runtime.rs:478]; target range outside buffer [src: crates/concordia-graph/src/runtime.rs:483]
+---
+@fn Image.column
+@purpose Column `name`'s bytes after a run (how callers read results back into the ECS)
+@sig (self, p: Program, name: str) -> bytes?
+@calls [Image.rows, Image.word]
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 489
+@errors None for an unknown name, unreadable header, or a range past the buffer; errors are flattened with `.ok()` [src: crates/concordia-graph/src/runtime.rs:489-494]
+---
+@fn Image.rows
+@purpose Rows per column (header word 8); the Program argument is unused
+@sig (self, _: Program) -> usize?
+@calls [Image.word]
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 497
+---
+@fn Image.raises
+@sig (self, p: Program) -> [Raise] ! RuntimeError
+@calls [Image.word, Program.record_size, Image.word_at]
+@source_file crates/concordia-graph/src/runtime.rs
+@source_line 502
+@purpose The signals the run raised, in order: decodes `word 6` records from the raise area (word 5), each `record_size` bytes, copying `site.stride` payload bytes [src: crates/concordia-graph/src/runtime.rs:502-527]
+@pre Call after interpret/WASM run; on a fresh image the count is 0 and the result is empty [src: crates/concordia-graph/src/runtime.rs:396]
+@errors RuntimeError::Image — header unreadable, site index out of range ("no raise site"), or payload past buffer ("short raise record") [src: crates/concordia-graph/src/runtime.rs:515] [src: crates/concordia-graph/src/runtime.rs:519]
+---
+@type GraphEdit
+@source_line 14
+@kind enum
+@purpose One structured edit (what `graph.apply` applies). Edits keep the graph structurally well formed (ids, links to existing nodes); pin names and types are left to the checker [src: crates/concordia-graph/src/edit.rs:1-2]
+@variants
+  | AddNode(id: str?, op: str, at: [f32; 2]?) — Adds a node (a fresh UUIDv7 id when `id` is absent), optionally placed in the editor
+  | SetPosition(node: str, at: [f32; 2]) — Moves a node in the editor (layout only: never changes what the graph means)
+  | RemoveNode(id: str) — Removes a node, its layout and every link to or from it
+  | Connect(from: str, from_pin: str, to: str, to_pin: str) — Links `from`'s output to `to`'s input (replacing what was there)
+  | Disconnect(to: str, to_pin: str) — Clears an input (link or value)
+  | ConnectExec(from: str, from_pin: str, to: str, to_pin: str) — Adds control flow from `from`'s exec output to `to`'s exec input
+  | DisconnectExec(from: str, from_pin: str, to: str, to_pin: str) — Removes that control flow
+  | SetValue(node: str, pin: str, value: Literal) — Gives an input a constant
+  | SetVariable(name: str, ty: str, default: Literal?) — Declares a variable (or replaces its declaration)
+  | RemoveVariable(name: str) — Removes a variable
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-graph/src/edit.rs
+---
+@type EditError
+@source_line 104
+@kind struct
+@purpose Why edit `index` couldn't apply (nothing was changed)
+@fields
+  index: usize — Which edit (zero-based)
+  message: str — What's wrong
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-graph/src/edit.rs
+---
+@fn new_graph
+@purpose An empty graph of `kind` with id `id` (a UUIDv7), format version 1
+@sig (kind: GraphKind, id: str) -> Graph
+@source_file crates/concordia-graph/src/edit.rs
+@source_line 112
+@pre `id` is not validated here; a non-v7 id is only caught later by write_graph/validate_ids [src: crates/concordia-graph/src/edit.rs:112-123] [src: crates/concordia-graph/src/format.rs:203]
+---
+@fn fresh_id
+@source_line 126
+@purpose A fresh UUIDv7 as lowercase hyphenated text — the exact form v7() accepts [src: crates/concordia-graph/src/edit.rs:126-128] [src: crates/concordia-graph/src/format.rs:185-186]
+@sig () -> str
+@source_file crates/concordia-graph/src/edit.rs
+---
+@fn apply_edits
+@purpose Applies `edits` in order; on any failure `graph` is unchanged. Works on a clone and swaps it in only on full success, then sorts exec links. Returns the ids of nodes added [src: crates/concordia-graph/src/edit.rs:130-140]
+@sig (graph: Graph, edits: [GraphEdit]) -> [str] ! EditError
+@calls [apply]
+@source_file crates/concordia-graph/src/edit.rs
+@source_line 131
+@errors EditError{index, message} from the first failing edit [from: apply] [src: crates/concordia-graph/src/edit.rs:135]
+@post Returned ids include nodes added and later removed in the same batch [src: crates/concordia-graph/src/edit.rs:168] [src: crates/concordia-graph/src/edit.rs:174-176]
+@complexity Clones the whole graph per call [src: crates/concordia-graph/src/edit.rs:132]
+---
+@fn node
+@sig (g: Graph, id: str) -> Node ! str
+@source_file crates/concordia-graph/src/edit.rs
+@source_line 142
+@purpose Mutable node lookup; Err("no node …") if absent [src: crates/concordia-graph/src/edit.rs:142-144]
+---
+@fn exists
+@sig (g: Graph, id: str) -> None ! str
+@source_file crates/concordia-graph/src/edit.rs
+@source_line 146
+@purpose Existence check; Err("no node …") if absent [src: crates/concordia-graph/src/edit.rs:146-151]
+---
+@fn apply
+@sig (g: Graph, edit: GraphEdit, added: [str]) -> None ! str
+@calls [v7, Node.new, exists, node]
+@source_file crates/concordia-graph/src/edit.rs
+@source_line 153
+@purpose Applies one edit to the working copy
+@errors AddNode: id not v7, id already exists, blank op [src: crates/concordia-graph/src/edit.rs:157-163]; SetPosition/RemoveNode/Connect/Disconnect/ConnectExec/SetValue: missing node [src: crates/concordia-graph/src/edit.rs:171] [src: crates/concordia-graph/src/edit.rs:175] [src: crates/concordia-graph/src/edit.rs:190-191] [src: crates/concordia-graph/src/edit.rs:196] [src: crates/concordia-graph/src/edit.rs:204-205] [src: crates/concordia-graph/src/edit.rs:229]; DisconnectExec: link absent [src: crates/concordia-graph/src/edit.rs:220-222]; SetVariable: blank name [src: crates/concordia-graph/src/edit.rs:234-236]; RemoveVariable: unknown name [src: crates/concordia-graph/src/edit.rs:250-252]
+@post Not checked: op exists in the library, pin names exist, types match, self-links/cycles, variable type parses. Disconnect of an unset pin succeeds silently; ConnectExec of an existing link is a no-op [src: crates/concordia-graph/src/edit.rs:196] [src: crates/concordia-graph/src/edit.rs:207-209]
+---
+@type GraphError
+@kind enum
+@purpose What went wrong with a graph document
+@variants
+  | Parse(str) — The text isn't a valid graph (line, column and pointer in the message)
+  | InvalidId(what: str, id: str) — An id isn't a UUIDv7
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-graph/src/error.rs
+@source_line 5
+---
+@type Graph
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-graph/src/format.rs
+@source_line 15
+@kind struct
+@purpose A graph document (`.graph.ron`). Unknown fields are rejected; all but id/kind/version default when absent [src: crates/concordia-graph/src/format.rs:13-36]
+@fields
+  id: str — The graph's id (UUIDv7)
+  kind: GraphKind — What the graph is
+  version: u32 — Format version
+  signature: Signature — Inputs and outputs (functions) and purity
+  variables: [Variable] — Variables (kept in a component at run time)
+  nodes: dict[str, Node] — Nodes by id (UUIDv7; text order is creation order)
+  exec: [ExecLink] — Control flow: (from node, its exec output, to node, its exec input)
+  layout: dict[str, (f32, f32)] — Node positions for the editor (cosmetic: not in the semantic hash)
+@methods normalized, semantic_hash, validate_ids
+@invariants
+  - BTreeMap keys sort lexicographically, and UUIDv7 text sorts by creation time, so node order in text = creation order [src: crates/concordia-graph/src/format.rs:29-30]
+  - `version` is not checked on read [src: crates/concordia-graph/src/format.rs:194-199]
+---
+@fn Graph.normalized
+@purpose The graph as it prints: exec links sorted (maps are already sorted BTreeMaps)
+@sig (self) -> Graph
+@source_file crates/concordia-graph/src/format.rs
+@source_line 150
+---
+@fn Graph.semantic_hash
+@source_file crates/concordia-graph/src/format.rs
+@source_line 157
+@purpose The hash of what the graph means (hex BLAKE3): canonical, without the layout. Moving nodes never changes it; reordering exec links never changes it [src: crates/concordia-graph/src/format.rs:157-164]
+@sig (self) -> str ! GraphError
+@calls [Graph.normalized, concordia-reflect.canonical_hash]
+@errors GraphError::Parse — a canonical_hash failure is reported under the Parse variant (not a parse error) [src: crates/concordia-graph/src/format.rs:162]
+@post Does not validate ids [src: crates/concordia-graph/src/format.rs:157-164]
+---
+@fn Graph.validate_ids
+@sig (self) -> None ! GraphError
+@calls [v7]
+@source_file crates/concordia-graph/src/format.rs
+@source_line 167
+@purpose Every id is a UUIDv7: the graph id, node keys and layout keys only [src: crates/concordia-graph/src/format.rs:167-176]
+@errors GraphError::InvalidId{what: "graph"|"node"|"layout entry"} for the first bad id [from: v7]
+@post Not checked: exec link endpoints, Input::Link source ids, or that layout keys name existing nodes (dangling references pass) [src: crates/concordia-graph/src/format.rs:167-176]
+---
+@type GraphKind
+@kind enum
+@purpose What a graph is
+@variants
+  | Event — Entry points (`event.on_tick`, `on.<Signal>`): a processor
+  | Function — Callable from other graphs; pure or impure
+  | Behavior — A behavior tree
+  | Utility — Utility considerations and response curves
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-graph/src/format.rs
+@source_line 41
+---
+@type Signature
+@purpose A function graph's interface; every field defaults, unknown fields rejected [src: crates/concordia-graph/src/format.rs:53-54]
+@fields
+  inputs: [PinDecl] — Inputs
+  outputs: [PinDecl] — Outputs
+  pure: bool — No side effects and no control flow
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-graph/src/format.rs
+@source_line 55
+@kind struct
+---
+@type PinDecl
+@fields
+  name: str — Name
+  ty: str — Type (e.g. `f32`, `Vec3`, `List<EntityId>`)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-graph/src/format.rs
+@source_line 67
+@kind struct
+@purpose A named, typed pin of a signature; `ty` is unparsed text (PinType.parse syntax), not validated by read_graph [src: crates/concordia-graph/src/format.rs:70-71]
+---
+@type Variable
+@fields
+  name: str — Name
+  ty: str — Type
+  default: Literal? — Starting value (else the type's default)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-graph/src/format.rs
+@source_line 77
+@kind struct
+@purpose A graph variable
+---
+@type Node
+@purpose A node: its operation and its data inputs. Exec connections live in Graph.exec, not on the node [src: crates/concordia-graph/src/format.rs:31-33] [src: crates/concordia-graph/src/format.rs:90-96]
+@fields
+  op: str — The operation (a node library `op`)
+  inputs: dict[str, Input] — Data inputs by pin: a link from another node's output, or a value
+@methods new, with_input
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-graph/src/format.rs
+@source_line 90
+@kind struct
+---
+@fn Node.new
+@purpose A node of `op` with no inputs set
+@sig (op: str) -> Node
+@source_file crates/concordia-graph/src/format.rs
+@source_line 132
+---
+@fn Node.with_input
+@purpose With input `pin` set (builder; consumes self, replaces any existing input on that pin) [src: crates/concordia-graph/src/format.rs:140-144]
+@sig (self, pin: str, input: Input) -> Node
+@source_file crates/concordia-graph/src/format.rs
+@source_line 141
+---
+@type Input
+@kind enum
+@purpose A data input
+@variants
+  | Link(str, str) — Another node's output: (node id, output pin)
+  | Value(Literal) — A constant
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-graph/src/format.rs
+@source_line 100
+---
+@type Literal
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-graph/src/format.rs
+@source_line 109
+@kind enum
+@purpose A constant value. Int is i64 and Float is f64 in the document even though pins are i32/f32; narrowing is the checker's/compiler's concern [src: crates/concordia-graph/src/format.rs:112-115]
+@variants
+  | Bool(bool) — `bool`
+  | Int(i64) — An integer (`i32` or `i64`)
+  | Float(f64) — A number (`f32`)
+  | Text(str) — `String` (also asset references and enum variants by name)
+  | Vec2([f32; 2]) — `Vec2`
+  | Vec3([f32; 3]) — `Vec3`
+  | Vec4([f32; 4]) — `Vec4`
+---
+@type ExecLink
+@kind struct
+@purpose An exec link: (from node, exec output, to node, exec input). Derives Ord so links can be sorted for canonical output [src: crates/concordia-graph/src/format.rs:127-128] [src: crates/concordia-graph/src/format.rs:152]
+@fields
+  0: str
+  1: str
+  2: str
+  3: str
+@implements [Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-graph/src/format.rs
+@source_line 128
+---
+@fn v7
+@sig (what: str, id: str) -> None ! GraphError
+@source_file crates/concordia-graph/src/format.rs
+@source_line 179
+@purpose Accepts only a version-7 UUID written in canonical lowercase hyphenated form (round-trips exactly); braced, simple, urn or uppercase forms are rejected [src: crates/concordia-graph/src/format.rs:184-190]
+@errors GraphError::InvalidId{what, id}
+---
+@fn read_graph
+@purpose Reads `.graph.ron` text (validated against the format and its ids)
+@sig (text: str) -> Graph ! GraphError
+@calls [concordia-scene.read_document]
+@source_file crates/concordia-graph/src/format.rs
+@source_line 194
+@errors GraphError::Parse [from: concordia-scene.read_document, stringified]; GraphError::InvalidId [from: Graph.validate_ids] [src: crates/concordia-graph/src/format.rs:195-197]
+@post Only structural/id validation; ops, pins and types are not checked (use the checker) [src: crates/concordia-graph/src/format.rs:194-199]
+---
+@fn write_graph
+@source_file crates/concordia-graph/src/format.rs
+@source_line 202
+@purpose Writes a graph as canonical `.graph.ron` text (ids validated first, exec links sorted)
+@sig (graph: Graph) -> str ! GraphError
+@calls [Graph.validate_ids, concordia-scene.write_document, Graph.normalized]
+@errors GraphError::InvalidId [from: Graph.validate_ids]; GraphError::Parse wraps write_document failures [src: crates/concordia-graph/src/format.rs:203-205]
+---
+@type PinDef
+@kind struct
+@purpose A typed data pin of a node
+@fields
+  name: str — Name
+  ty: PinType — Type
+  required: bool — Must be linked or given a value
+@implements [Debug, Clone, PartialEq, Serialize]
+@source_file crates/concordia-graph/src/library.rs
+@source_line 13
+---
+@type NodeDef
+@source_file crates/concordia-graph/src/library.rs
+@source_line 24
+@kind struct
+@purpose A node the library offers
+@fields
+  op: str — Stable operation id (what `.graph.ron` names)
+  category: str — Library category
+  docs: str — What it does
+  pure: bool — No side effects and no control flow (callable from pure graphs)
+  event: bool — An entry point (an event: control starts here)
+  dynamic: bool — Its pins depend on the graph (`graph.input`, `graph.output`).
+  exec_in: [str] — Exec inputs
+  exec_out: [str] — Exec outputs
+  inputs: [PinDef] — Data inputs
+  outputs: [PinDef] — Data outputs
+@methods input, output
+@implements [Debug, Clone, PartialEq, Serialize]
+@invariants
+  - pure ⇔ built with `pure()`: no exec pins; `flow()` sets pure=false; `event()` sets event=true and no exec_in/data inputs. Exception: `graph.output` has no exec pins but pure=false [src: crates/concordia-graph/src/library.rs:150-194] [src: crates/concordia-graph/src/library.rs:338-348]
+---
+@fn NodeDef.input
+@purpose Data input `name` (linear scan)
+@sig (self, name: str) -> PinDef?
+@source_file crates/concordia-graph/src/library.rs
+@source_line 49
+---
+@fn NodeDef.output
+@source_file crates/concordia-graph/src/library.rs
+@source_line 54
+@purpose Data output `name` (linear scan)
+@sig (self, name: str) -> PinDef?
+---
+@type NodeLibrary
+@source_file crates/concordia-graph/src/library.rs
+@source_line 61
+@kind struct
+@purpose Every node a graph can use, by op (BTreeMap: iteration is sorted by op)
+@fields
+  nodes: dict[str, NodeDef]
+@methods core, build, add, get, ops, nodes, to_json
+@implements [Debug, Clone, Default, PartialEq]
+---
+@fn NodeLibrary.core
+@source_file crates/concordia-graph/src/library.rs
+@source_line 67
+@purpose The built-in core and the `#[graph_node]` functions (fns.rs vector math); independent of any registry [src: crates/concordia-graph/src/library.rs:67-76]
+@sig () -> NodeLibrary
+@calls [core_nodes, graph_fns, from_fn]
+---
+@fn NodeLibrary.build
+@purpose The core plus nodes for every registration `is_component` accepts: `raise.`/`on.` for signals, `get.`/`set.` (and field getters and setters) for other components. Registry names that fail get_by_name are skipped silently [src: crates/concordia-graph/src/library.rs:80-101]
+@sig (registry: TypeRegistry, is_component: fn(TypeRegistration) -> bool) -> NodeLibrary
+@calls [NodeLibrary.core, concordia-reflect.TypeRegistry.names, concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.is_signal, signal_nodes, component_nodes, NodeLibrary.add]
+@source_file crates/concordia-graph/src/library.rs
+@source_line 80
+@post Generated nodes are added after the core via `add`, so a generated op equal to a core op would silently replace it [src: crates/concordia-graph/src/library.rs:84] [src: crates/concordia-graph/src/library.rs:96-98] [src: crates/concordia-graph/src/library.rs:104-106]
+---
+@fn NodeLibrary.add
+@sig (mut self, def: NodeDef) -> None
+@source_file crates/concordia-graph/src/library.rs
+@source_line 104
+@purpose Adds (or replaces) a node — last write wins, no warning
+---
+@fn NodeLibrary.get
+@source_file crates/concordia-graph/src/library.rs
+@source_line 109
+@purpose The node `op`
+@sig (self, op: str) -> NodeDef?
+---
+@fn NodeLibrary.ops
+@source_file crates/concordia-graph/src/library.rs
+@source_line 114
+@purpose Every op, sorted
+@sig (self) -> impl Iterator[Item=str]
+---
+@fn NodeLibrary.nodes
+@source_line 119
+@purpose Every node, sorted by op
+@sig (self) -> impl Iterator[Item=NodeDef]
+@source_file crates/concordia-graph/src/library.rs
+---
+@fn NodeLibrary.to_json
+@source_line 124
+@purpose The library as JSON (what `graph.list_nodes` returns): an object keyed by op; PinType serializes as its display text [src: crates/concordia-graph/src/library.rs:124-126] [src: crates/concordia-graph/src/types.rs:139-143]
+@sig (self) -> Value
+@source_file crates/concordia-graph/src/library.rs
+@errors A serialization failure is swallowed and yields JSON null (`unwrap_or_default`) [src: crates/concordia-graph/src/library.rs:125]
+---
+@fn pin
+@source_line 129
+@sig (name: str, ty: PinType, required: bool) -> PinDef
+@source_file crates/concordia-graph/src/library.rs
+@purpose PinDef constructor
+---
+@fn req
+@sig (name: str, ty: PinType) -> PinDef
+@calls [pin]
+@source_file crates/concordia-graph/src/library.rs
+@source_line 137
+@purpose A required pin
+---
+@fn out
+@source_file crates/concordia-graph/src/library.rs
+@source_line 141
+@sig (name: str, ty: PinType) -> PinDef
+@calls [pin]
+@purpose An output pin (required=false)
+---
+@fn names
+@sig (list: [str]) -> [str]
+@source_file crates/concordia-graph/src/library.rs
+@source_line 145
+@purpose &[&str] → Vec<String>
+---
+@fn pure
+@source_file crates/concordia-graph/src/library.rs
+@source_line 150
+@purpose A pure data node (no exec pins, not an event, not dynamic); base for flow/event via struct update [src: crates/concordia-graph/src/library.rs:150-169]
+@sig (op: str, category: str, docs: str, inputs: [PinDef], outputs: [PinDef]) -> NodeDef
+---
+@fn flow
+@purpose A node with control flow (pure=false plus exec pins)
+@sig (op: str, category: str, docs: str, (exec_in,exec_out): ([str], [str]), inputs: [PinDef], outputs: [PinDef]) -> NodeDef
+@calls [names, pure]
+@source_file crates/concordia-graph/src/library.rs
+@source_line 172
+---
+@fn event
+@calls [flow]
+@source_file crates/concordia-graph/src/library.rs
+@source_line 189
+@purpose An entry point: no exec inputs, no data inputs, event=true [src: crates/concordia-graph/src/library.rs:189-194]
+@sig (op: str, category: str, docs: str, exec_out: [str], outputs: [PinDef]) -> NodeDef
+---
+@fn core_nodes
+@source_file crates/concordia-graph/src/library.rs
+@source_line 196
+@sig () -> [NodeDef]
+@calls [event, out, flow, req, pin, pure, behavior_nodes]
+@purpose The built-in node set: events (`event.on_tick`, `behavior.root`), flow (branch, sequence, for_each, gate, query.each), entity.self, math (generic Numeric arithmetic, Scalar min/max/compare/clamp/abs), logic, conversions, `graph.input`/`graph.output` (dynamic), behavior core, `utility.curve`, plus behavior_nodes [src: crates/concordia-graph/src/library.rs:196-438]
+---
+@fn behavior_nodes
+@purpose The behavior-tree node set beyond root, sequence, selector and succeed (M4 4.12e): composites (`child0`–`child3`),...
+@sig () -> [NodeDef]
+@calls [flow, req, pin]
+@source_file crates/concordia-graph/src/library.rs
+@source_line 442
+@post Composites have exactly four child exec outputs `child0`–`child3`; decorators one `child`; tasks none. Parameters are String/F32/I32 constant inputs (e.g. `weights` and `options` are comma-separated text) [src: crates/concordia-graph/src/library.rs:444-454] [src: crates/concordia-graph/src/library.rs:461-463] [src: crates/concordia-graph/src/library.rs:531-540]
+---
+@fn from_fn
+@purpose A `#[graph_node]` function as a node: `<category>.<name>`, output `out`. The op lowercases the category (e.g. `vector.length`) while NodeDef.category keeps the original case; impure fns get exec `in`/`out` [src: crates/concordia-graph/src/library.rs:546-569]
+@sig (info: GraphFnInfo) -> NodeDef
+@calls [req, PinType.of, out, pure, flow]
+@source_file crates/concordia-graph/src/library.rs
+@source_line 546
+---
+@fn component_nodes
+@purpose `get.<C>`, `set.<C>` and a getter and a setter per struct field (`get.<C>.<field>`, `set.<C>.<field>`); every node has an optional `entity` input defaulting to the graph's entity; category defaults to "Components" [src: crates/concordia-graph/src/library.rs:572-613]
+@sig (r: TypeRegistration) -> [NodeDef]
+@calls [concordia-reflect.TypeRegistration.info, pin, pure, out, flow, req, fields]
+@source_file crates/concordia-graph/src/library.rs
+@source_line 572
+---
+@fn field_pin
+@purpose A signal field's pin: its name, or `field_<name>` where that is a fixed pin's name (`target`, `entity`, `signal`), avoiding collisions with raise./on. fixed pins [src: crates/concordia-graph/src/library.rs:616-621] [src: crates/concordia-graph/src/library.rs:640-641]
+@sig (field: str) -> str
+@source_file crates/concordia-graph/src/library.rs
+@source_line 616
+---
+@fn fields
+@source_file crates/concordia-graph/src/library.rs
+@source_line 624
+@purpose A struct's fields: (name, pin type, docs); none for other shapes
+@sig (r: TypeRegistration) -> [(str, PinType, str)]
+@calls [concordia-reflect.TypeRegistration.info, PinType.of]
+---
+@fn signal_nodes
+@calls [concordia-reflect.TypeRegistration.info, req, out, fields, field_pin, flow, event]
+@source_file crates/concordia-graph/src/library.rs
+@source_line 635
+@purpose `raise.<S>` (required `target` + one required input per field; delivered next tick) and `on.<S>` (event with outputs `entity`, `signal` and one per field); category defaults to "Signals" [src: crates/concordia-graph/src/library.rs:635-663]
+@sig (r: TypeRegistration) -> [NodeDef]
+---
+@type PinType
+@kind enum
+@purpose A data pin's type. Display and parse are inverse for well-formed types; Serialize emits the Display text [src: crates/concordia-graph/src/types.rs:116-143]
+@variants
+  | Bool — `bool`
+  | I32 — `i32`
+  | I64 — `i64`
+  | F32 — `f32`
+  | Vec2 — `Vec2`
+  | Vec3 — `Vec3`
+  | Vec4 — `Vec4`
+  | Quat — `Quat`
+  | EntityId — An entity
+  | AssetRef — An asset reference (untyped: reflection has no `AssetRef<T>`)
+  | String — `String`
+  | Named(str) — A reflected struct or enum, by name
+  | List(PinType) — `List<T>`
+  | Option(PinType) — `Option<T>`
+  | Generic(GenericKind) — A type variable resolved per node at check time
+@methods parse, of, fmt, serialize
+@implements [Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Display, Serialize]
+@source_file crates/concordia-graph/src/types.rs
+@source_line 10
+@invariants
+  - No Deserialize impl: PinType is serialize-only; documents store types as text (PinDecl.ty, Variable.ty) and parse on demand [src: crates/concordia-graph/src/types.rs:9] [src: crates/concordia-graph/src/types.rs:139-143]
+---
+@fn PinType.parse
+@source_line 65
+@purpose Parses a type name (`f32`, `List<EntityId>`, `Option<Vec3>`, a reflected name). Recursive on `List<…>`/`Option<…>` prefixes; `Numeric`/`Scalar` parse as generics; any other identifier (letters, digits, `_`, `.`) becomes Named [src: crates/concordia-graph/src/types.rs:65-95]
+@sig (text: str) -> PinType ! str
+@calls [is_identifier]
+@source_file crates/concordia-graph/src/types.rs
+@errors Err("… is not a type") for non-identifiers, e.g. `List <f32>` (space before `<`), `Option<>`, `Vec3[]` [src: crates/concordia-graph/src/types.rs:92]
+---
+@fn PinType.of
+@purpose The pin type of a reflected type: structural Option/List recurse; otherwise the reflected name is parsed, falling back to Named [src: crates/concordia-graph/src/types.rs:98-105]
+@sig (ty: TypeRef) -> PinType
+@calls [concordia-reflect.TypeRef.info, PinType.parse]
+@source_file crates/concordia-graph/src/types.rs
+@source_line 98
+@post Never fails. A reflected type whose name equals a built-in or generic keyword (e.g. a struct named `Scalar` or `Numeric`) maps to that built-in/generic, not to Named [src: crates/concordia-graph/src/types.rs:89-90] [src: crates/concordia-graph/src/types.rs:103]
+---
+@fn PinType.fmt
+@trait_impl Display
+@source_file crates/concordia-graph/src/types.rs
+@source_line 117
+@sig (self, f: Formatter) -> None ! fmt.Error
+---
+@fn PinType.serialize
+@sig [S: Serializer](self, s: S) -> Ok ! S.Error
+@trait_impl Serialize
+@source_file crates/concordia-graph/src/types.rs
+@source_line 140
+@purpose Serializes as the Display string via collect_str [src: crates/concordia-graph/src/types.rs:140-142]
+---
+@type GenericKind
+@variants
+  | Numeric — `i32`, `i64`, `f32`, `Vec2`–`Vec4` (arithmetic)
+  | Scalar — `i32`, `i64`, `f32` (comparisons)
+@methods admits
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-graph/src/types.rs
+@source_line 45
+@kind enum
+@purpose What a generic pin accepts
+---
+@fn GenericKind.admits
+@source_file crates/concordia-graph/src/types.rs
+@source_line 54
+@purpose Whether `ty` satisfies the constraint. Bool, Quat and Generic types are never admitted [src: crates/concordia-graph/src/types.rs:54-60]
+@sig (self, ty: PinType) -> bool
+---
+@fn is_identifier
+@sig (s: str) -> bool
+@source_file crates/concordia-graph/src/types.rs
+@source_line 108
+@purpose ASCII identifier, first char letter or `_`, later chars alphanumeric, `_` or `.` (dotted names allowed) [src: crates/concordia-graph/src/types.rs:108-114]
+---
+@fn length
+@purpose The vector's length (`vector.length` node)
+@sig (v: Vec3) -> f32
+@source_file crates/concordia-graph/src/fns.rs
+@source_line 8
+---
+@fn normalize
+@purpose The vector scaled to length 1 (zero stays zero)
+@sig (v: Vec3) -> Vec3
+@source_file crates/concordia-graph/src/fns.rs
+@source_line 14
+---
+@fn dot
+@purpose `a` · `b`
+@sig (a: Vec3, b: Vec3) -> f32
+@source_file crates/concordia-graph/src/fns.rs
+@source_line 20
+---
+@fn distance
+@purpose The distance between two points
+@sig (a: Vec3, b: Vec3) -> f32
+@source_file crates/concordia-graph/src/fns.rs
+@source_line 26
+---
+@fn graph_fns
+@purpose Every function this crate offers graphs; a new `#[graph_node]` fn is only visible to NodeLibrary.core if it is added to this list by hand [src: crates/concordia-graph/src/fns.rs:31-38] [src: crates/concordia-graph/src/library.rs:72-74]
+@sig () -> [GraphFnInfo]
+@source_file crates/concordia-graph/src/fns.rs
+@source_line 31
+---
+@workflow graph_document_lifecycle
+@purpose Author, edit and persist a `.graph.ron` document
+@steps
+  1. new_graph(kind, fresh_id()) creates an empty v1 graph, or read_graph(text) parses via concordia-scene and validates ids [src: crates/concordia-graph/src/edit.rs:112-128] [src: crates/concordia-graph/src/format.rs:194-199]
+  2. apply_edits(&mut graph, edits) applies a batch to a clone; all-or-nothing; exec links re-sorted [src: crates/concordia-graph/src/edit.rs:131-140]
+  3. (Type checking against a NodeLibrary happens in the checker module, outside these files)
+  4. semantic_hash() for change detection ignoring layout and exec order [src: crates/concordia-graph/src/format.rs:157-164]
+  5. write_graph(&graph) validates ids then writes canonical text with sorted exec links [src: crates/concordia-graph/src/format.rs:202-206]
+---
+@workflow node_library_build
+@purpose Build the palette of nodes a graph may use
+@steps
+  1. NodeLibrary.core(): core_nodes() (incl. behavior_nodes) then from_fn for each graph_fns() entry [src: crates/concordia-graph/src/library.rs:67-76]
+  2. NodeLibrary.build(registry, is_component): for each accepted registration, signal_nodes (is_signal) or component_nodes, added with replace semantics [src: crates/concordia-graph/src/library.rs:80-101]
+  3. to_json() serves `graph.list_nodes` [src: crates/concordia-graph/src/library.rs:123-126]
+---
+@workflow processor_run
+@purpose Run one compiled Event processor over ECS column data (interpreter path; WASM path uses the same image)
+@steps
+  1. Gather column bytes in Program.columns() slot order [src: crates/concordia-graph/src/runtime.rs:259-262]
+  2. Build an image: Image.tick(p, rows, dt, columns) for Entry::Tick, or Image.signals(p, targets, payloads, columns) for Entry::Signal [src: crates/concordia-graph/src/runtime.rs:317-354]
+  3. Execute: p.interpret(&mut image) / interpret_with(budget), or instantiate p.wasm() with the image at memory 0 and call run() [src: crates/concordia-graph/src/runtime.rs:199-202] [src: crates/concordia-graph/src/runtime.rs:270-312]
+  4. Read results: image.column(p, name) for each written component; image.raises(p) for raised signals [src: crates/concordia-graph/src/runtime.rs:489-527]
+  5. Optional debugging: p.trace_job(&image, job) evaluates the unoptimized function read-only [src: crates/concordia-graph/src/runtime.rs:227-257]
+---
+@invariants
+@purpose Cross-cutting constraints for this module
+@entries
+  - Image layout is little-endian u32 header words + data; header has HEADER_WORDS=9 fixed words then one column pointer per slot [src: crates/concordia-graph/src/runtime.rs:4-7] [src: crates/concordia-graph/src/runtime.rs:382-403]
+  - Raise area has room for every job × site, so a run can never overflow it; records are densely packed in raise order with a global counter [src: crates/concordia-graph/src/runtime.rs:399-402] [src: crates/concordia-graph/src/runtime.rs:285] [src: crates/concordia-graph/src/runtime.rs:301]
+  - Function result order: store values, then per raise site one flag followed by its payload values [src: crates/concordia-graph/src/runtime.rs:89] [src: crates/concordia-graph/src/runtime.rs:292-299]
+  - All Image reads/writes are bounds-checked against the whole buffer (RuntimeError::Image), never panic; but column rows are not bounds-checked per column [src: crates/concordia-graph/src/runtime.rs:410-415] [src: crates/concordia-graph/src/runtime.rs:460-463] [src: crates/concordia-graph/src/runtime.rs:480-483] [src: crates/concordia-graph/src/runtime.rs:431]
+  - Graph ids, node ids and layout keys are canonical lowercase hyphenated UUIDv7 on every read and write [src: crates/concordia-graph/src/format.rs:167-191]
+  - Layout is cosmetic: excluded from semantic_hash; SetPosition is the only layout-only edit [src: crates/concordia-graph/src/format.rs:159] [src: crates/concordia-graph/src/edit.rs:24]
+  - apply_edits is transactional: the caller's graph is replaced only after every edit succeeds [src: crates/concordia-graph/src/edit.rs:132-139]
+  - RemoveNode cascades: drops the node's layout, exec links from/to it, and every Input::Link sourced from it [src: crates/concordia-graph/src/edit.rs:174-183]
+---
+@antipatterns
+@purpose Mistakes to avoid
+@entries
+  - Passing Image.signals a `Some(row)` ≥ rows: not rejected; reads/writes land in an adjacent column or the raise area instead of erroring [src: crates/concordia-graph/src/runtime.rs:342-343] [src: crates/concordia-graph/src/runtime.rs:431]
+  - Treating Raise.job as the original signal index on signal images: it is the index among matched signals only [src: crates/concordia-graph/src/runtime.rs:341-345] [src: crates/concordia-graph/src/runtime.rs:302]
+  - Assuming interpret_with's budget meters execution: it is a pre-check of insts × jobs; an over-budget run fails before doing anything, an under-budget one is never stopped [src: crates/concordia-graph/src/runtime.rs:281-284]
+  - Retrying interpret on the same image after an error: earlier jobs' stores are already applied (not atomic) [src: crates/concordia-graph/src/runtime.rs:286-311]
+  - Passing columns in a different order than Program.columns(): build checks only count and lengths, so equal-stride columns swap silently [src: crates/concordia-graph/src/runtime.rs:364-381]
+  - Using an Image with a Program other than the one that built it (column_at/raises trust `p`'s slots and record size) [src: crates/concordia-graph/src/runtime.rs:425-431] [src: crates/concordia-graph/src/runtime.rs:502-507]
+  - Relying on read_graph/validate_ids to catch dangling exec or data links: only id format is checked [src: crates/concordia-graph/src/format.rs:167-176]
+  - Using apply_edits' returned ids without checking they survived the batch (AddNode then RemoveNode still reports the id) [src: crates/concordia-graph/src/edit.rs:168] [src: crates/concordia-graph/src/edit.rs:174-176]
+  - Naming a reflected type `Scalar`, `Numeric` or a built-in name: PinType.of turns it into a generic/built-in [src: crates/concordia-graph/src/types.rs:89-91] [src: crates/concordia-graph/src/types.rs:103]
+  - Adding a `#[graph_node]` fn without listing it in graph_fns(): it never reaches the library [src: crates/concordia-graph/src/fns.rs:31-38]
+---
+@error_map RuntimeError
+@purpose Failures building, running and decoding processor images
+@entries
+  RuntimeError::Image — column count/length mismatch at build | recoverable | returned | fix inputs [src: crates/concordia-graph/src/runtime.rs:364-381]
+  RuntimeError::Image — header/job/field/raise read or write out of buffer | recoverable | ? through arguments/load/column_at/put | image doesn't match program [src: crates/concordia-graph/src/runtime.rs:414] [src: crates/concordia-graph/src/runtime.rs:463] [src: crates/concordia-graph/src/runtime.rs:483]
+  RuntimeError::Image — scalar/kind mismatch on store | recoverable | returned from put | compiler bug [src: crates/concordia-graph/src/runtime.rs:478]
+  RuntimeError::Image — IR eval error | recoverable | map_err to_string | message only [src: crates/concordia-graph/src/runtime.rs:233] [src: crates/concordia-graph/src/runtime.rs:291]
+  RuntimeError::Image — unknown slot / raise site / short raise record | recoverable | returned | [src: crates/concordia-graph/src/runtime.rs:429] [src: crates/concordia-graph/src/runtime.rs:515] [src: crates/concordia-graph/src/runtime.rs:519]
+  RuntimeError::Budget — insts × jobs > budget | recoverable | returned before any work | image untouched [src: crates/concordia-graph/src/runtime.rs:282-283]
+  None — Image.column with unknown name or unreadable header | silent_drop | .ok() | caller sees None [src: crates/concordia-graph/src/runtime.rs:489-494]
+  panic: function result arity shorter than stores + raise layout | panic | slice index | compiler invariant [src: crates/concordia-graph/src/runtime.rs:296-299]
+  panic: trace ValueId out of range in eval_all results | panic | index | compiler invariant [src: crates/concordia-graph/src/runtime.rs:243] [src: crates/concordia-graph/src/runtime.rs:253]
+---
+@error_map GraphError
+@purpose Failures reading, writing and hashing graph documents
+@entries
+  GraphError::Parse — concordia-scene read_document fails (bad RON, unknown field) | recoverable | map_err to_string | report to author [src: crates/concordia-graph/src/format.rs:195-196]
+  GraphError::Parse — write_document fails | recoverable | map_err | [src: crates/concordia-graph/src/format.rs:204-205]
+  GraphError::Parse — canonical_hash fails in semantic_hash (misnamed: not a parse error) | recoverable | map_err | [src: crates/concordia-graph/src/format.rs:161-162]
+  GraphError::InvalidId — graph/node/layout id not canonical UUIDv7 | recoverable | ? from v7 | [src: crates/concordia-graph/src/format.rs:167-191]
+---
+@error_map EditError
+@purpose Failures applying structured edits
+@entries
+  EditError{index, message} — first edit that fails apply (missing node, duplicate/invalid id, blank op/name, missing exec link or variable) | recoverable | map_err with index | graph unchanged; fix edit `index` [src: crates/concordia-graph/src/edit.rs:135] [src: crates/concordia-graph/src/edit.rs:153-256]
+  None — NodeLibrary.to_json serialization failure | silent_drop | unwrap_or_default → null | [src: crates/concordia-graph/src/library.rs:125]

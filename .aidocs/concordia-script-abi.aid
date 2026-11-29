@@ -1,0 +1,231 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-script-abi
+@lang rust
+@version 0.0.0
+@purpose The native script module C ABI (ADR-0061): one versioned function table a module library exports, and the guest-side...
+@depends [concordia-script-protocol]
+@aid_version 0.2
+@code_version git:3cacc58a
+
+---
+
+@const ABI_VERSION
+@purpose The ABI version this crate speaks
+@type u32
+@value 1
+@source_file crates/concordia-script-abi/src/lib.rs
+@source_line 17
+
+---
+
+@const VERSION_SYMBOL
+@purpose The exported version function's name
+@type str
+@value "concordia_module_abi_version"
+@source_file crates/concordia-script-abi/src/lib.rs
+@source_line 19
+
+---
+
+@const TABLE_SYMBOL
+@purpose The exported table function's name
+@type str
+@value "concordia_module_v1"
+@source_file crates/concordia-script-abi/src/lib.rs
+@source_line 21
+
+---
+
+@const STATUS_OK
+@purpose A call succeeded; the buffer holds its result
+@type i32
+@value 0
+@source_file crates/concordia-script-abi/src/lib.rs
+@source_line 24
+
+---
+
+@const STATUS_ERROR
+@purpose A call failed; the buffer holds a UTF-8 message
+@type i32
+@value 1
+@source_file crates/concordia-script-abi/src/lib.rs
+@source_line 26
+
+---
+
+@type Buffer
+@kind struct
+@purpose Bytes owned by the side that allocated them (a `Vec<u8>`'s raw parts)
+@fields
+  ptr: *u8 — Start of the bytes (dangling when empty)
+  len: usize — Bytes in use
+  cap: usize — Allocated capacity
+@methods from_vec
+@implements [Debug]
+@source_file crates/concordia-script-abi/src/lib.rs
+@source_line 31
+
+---
+
+@fn Buffer.from_vec
+@purpose Takes ownership of `bytes`
+@sig (bytes: bytes) -> Buffer
+@source_file crates/concordia-script-abi/src/lib.rs
+@source_line 49
+
+---
+
+@type DescribeFn
+@kind alias
+@purpose Writes a module's description (JSON) into `out`; returns a status
+@fields
+  (alias): fn(*Buffer) -> i32
+@source_file crates/concordia-script-abi/src/lib.rs
+@source_line 60
+
+---
+
+@type RunFn
+@kind alias
+@purpose Runs one call (`call`, `len` bytes of an encoded `Call`), writing an encoded `Reply` into `out`; returns a status
+@fields
+  (alias): fn(*u8, usize, *Buffer) -> i32
+@source_file crates/concordia-script-abi/src/lib.rs
+@source_line 63
+
+---
+
+@type FreeFn
+@kind alias
+@purpose Frees a buffer this module returned
+@fields
+  (alias): fn(Buffer) -> None
+@source_file crates/concordia-script-abi/src/lib.rs
+@source_line 65
+
+---
+
+@type VersionFn
+@kind alias
+@purpose The exported version function
+@fields
+  (alias): fn() -> u32
+@source_file crates/concordia-script-abi/src/lib.rs
+@source_line 67
+
+---
+
+@type TableFn
+@kind alias
+@purpose The exported table function
+@fields
+  (alias): fn() -> *ModuleV1
+@source_file crates/concordia-script-abi/src/lib.rs
+@source_line 69
+
+---
+
+@type ModuleV1
+@kind struct
+@purpose The version 1 function table
+@fields
+  abi_version: u32 — Always [`ABI_VERSION`] for this layout
+  describe: DescribeFn — See [`DescribeFn`]
+  run: RunFn — See [`RunFn`]
+  free: FreeFn — See [`FreeFn`]
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-script-abi/src/lib.rs
+@source_line 74
+
+---
+
+@trait Entry
+@purpose What a module provides to the guest glue (the SDK implements it for every `Module`)
+@requires
+  fn describe() -> ModuleDesc
+  fn run(call: Call, log: dyn fn(str) -> None) -> RunOutput ! str
+@implementors [Adapter]
+@source_file crates/concordia-script-abi/src/lib.rs
+@source_line 87
+
+---
+
+@fn Entry.describe
+@purpose The module's description
+@sig () -> ModuleDesc
+@source_file crates/concordia-script-abi/src/lib.rs
+@source_line 89
+
+---
+
+@fn Entry.run
+@purpose Runs one call; log lines go to `log`
+@sig (call: Call, log: dyn fn(str) -> None) -> RunOutput ! str
+@source_file crates/concordia-script-abi/src/lib.rs
+@source_line 91
+
+---
+
+@fn table
+@purpose The function table for `E`
+@sig [E: Entry]() -> ModuleV1
+@const_fn true
+@source_file crates/concordia-script-abi/src/guest.rs
+@source_line 12
+
+---
+
+@fn panic_message
+@sig (payload: dyn Any + Send) -> str
+@source_file crates/concordia-script-abi/src/guest.rs
+@source_line 21
+
+---
+
+@fn hand_over
+@purpose Hands `bytes` to the host through `out`
+@sig (out: *Buffer, bytes: bytes) -> None
+@calls [Buffer.from_vec]
+@unsafe true
+@source_file crates/concordia-script-abi/src/guest.rs
+@source_line 33
+
+---
+
+@fn describe
+@purpose `out` must be valid for writes
+@sig [E: Entry](out: *Buffer) -> i32
+@calls [Entry.describe, panic_message, hand_over]
+@unsafe true
+@source_file crates/concordia-script-abi/src/guest.rs
+@source_line 40
+
+---
+
+@fn run
+@purpose `call` must point to `len` readable bytes (or be anything when `len` is 0) and `out` must be valid for writes
+@sig [E: Entry](call: *u8, len: usize, out: *Buffer) -> i32
+@calls [reply, hand_over, concordia-script-protocol.encode_reply]
+@unsafe true
+@source_file crates/concordia-script-abi/src/guest.rs
+@source_line 55
+
+---
+
+@fn reply
+@purpose Decodes and runs one call, keeping log lines whatever happens
+@sig [E: Entry](bytes: bytes) -> Reply
+@calls [concordia-script-protocol.decode_call, Entry.run, panic_message]
+@source_file crates/concordia-script-abi/src/guest.rs
+@source_line 68
+
+---
+
+@fn free
+@purpose `buffer` must have come from this library's `describe` or `run`, and be freed once
+@sig (buffer: Buffer) -> None
+@unsafe true
+@source_file crates/concordia-script-abi/src/guest.rs
+@source_line 86

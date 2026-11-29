@@ -1,0 +1,1004 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module lamplight-types
+@lang rust
+@version 0.0.0
+@purpose Lamplight's shared script types (M2 phase 2.10c.1): the engine types both modules use, mirrored field for field...
+@aid_version 0.2
+@code_version git:3d483a93
+
+---
+
+@const TITLE
+@purpose Before the night starts (the title screen)
+@type str
+@value "title"
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/night.rs
+@source_line 8
+
+---
+
+@const PLAYING
+@purpose The night is on
+@type str
+@value "playing"
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/night.rs
+@source_line 10
+
+---
+
+@const PAUSED
+@purpose Paused
+@type str
+@value "paused"
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/night.rs
+@source_line 12
+
+---
+
+@const WON
+@purpose Dawn came with spirit left
+@type str
+@value "won"
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/night.rs
+@source_line 14
+
+---
+
+@const LOST
+@purpose Town Spirit ran out
+@type str
+@value "lost"
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/night.rs
+@source_line 16
+
+---
+
+@type Body
+@kind struct
+@purpose An animated body: the skinned entity a walker (its `walker`) moves and animates
+@fields
+  walker: EntityId? — The entity that walks it
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/body.rs
+@source_line 12
+
+---
+
+@type Stride
+@kind struct
+@purpose Signal: how a body should move this tick (from its walker, on the body)
+@fields
+  walk_amount: f32 — The graph's `walk_amount` (0..1).
+  light: bool — Fire the Light one-shot
+  startle: bool — Fire the Startle one-shot
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/body.rs
+@source_line 20
+
+---
+
+@type Transform
+@kind struct
+@purpose The engine's `Transform`
+@fields
+  translation: Vec3 — Position
+  rotation: Quat — Orientation
+  scale: Vec3 — Scale
+@methods default, at
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 13
+
+---
+
+@fn Transform.default
+@sig () -> Transform
+@calls [Transform.at]
+@trait_impl Default
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 23
+
+---
+
+@fn Transform.at
+@purpose An unrotated, unscaled transform at `at`
+@sig (at: Vec3) -> Transform
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 30
+
+---
+
+@type ActionValue
+@kind enum
+@purpose The engine's `ActionValue`
+@variants
+  | Button(bool) — Button state
+  | Axis1d(f32) — One axis
+  | Axis2d(Vec2) — Two axes
+  | Ray(origin: Vec3, direction: Vec3) — A ray
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 42
+
+---
+
+@type ActionState
+@kind struct
+@purpose The engine's `ActionState`
+@fields
+  pressed: bool — Held at the end of the tick
+  just_pressed: bool — Pressed during the tick
+  just_released: bool — Released during the tick
+  value: ActionValue — The value
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 61
+
+---
+
+@type InputActions
+@kind struct
+@purpose The engine's `InputActions`
+@fields
+  watch: [str] — Watched action names
+  states: dict[str, ActionState] — Their states this tick
+@methods axis, just_pressed
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 75
+
+---
+
+@fn InputActions.axis
+@purpose The 2D value of `action` (zero when absent or not 2D)
+@sig (self, action: str) -> [f32; 2]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 84
+
+---
+
+@fn InputActions.just_pressed
+@purpose Whether `action` was pressed this tick
+@sig (self, action: str) -> bool
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 92
+
+---
+
+@type CharacterMotion
+@kind struct
+@purpose The engine's `CharacterMotion`
+@fields
+  velocity: Vec3 — Meters per second
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 100
+
+---
+
+@type AnimGraphPlayer
+@kind struct
+@purpose The engine's `AnimGraphPlayer`
+@fields
+  graph: str — The graph (an asset reference)
+  floats: dict[str, f32] — Float parameters
+  ints: dict[str, i32] — Int parameters
+  bools: dict[str, bool] — Bool parameters
+  triggers: [str] — Triggers fired this tick
+  travel: dict[str, str] — State machine travel requests
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 108
+
+---
+
+@type AnimEvent
+@kind struct
+@purpose The engine's `AnimEvent` signal
+@fields
+  name: str — The event's name
+  clip: str — The clip (an asset reference)
+  node: str? — The graph node, if any
+  time: f32 — The event's time in the clip
+  weight: f32 — The clip's weight
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 126
+
+---
+
+@type NavAgent
+@kind struct
+@purpose The engine's `NavAgent`
+@fields
+  target: Vec3? — Where to go
+  max_speed: f32 — Speed
+  radius: f32 — Radius
+  height: f32 — Height
+  path_desired_distance: f32 — Corner distance
+  target_desired_distance: f32 — Arrival distance
+  path_max_distance: f32 — Off-path distance
+  volume: EntityId? — Volume
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 142
+
+---
+
+@type NavArrived
+@kind struct
+@purpose The engine's `NavArrived` signal
+@fields
+  target: Vec3 — The target
+  position: Vec3 — Where the feet were
+  partial: bool — Only the closest reachable point
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 164
+
+---
+
+@type AiCast
+@kind struct
+@purpose The AI runtime's `ai.Cast` signal (raised on the caster)
+@fields
+  skill: str — The skill
+  target: EntityId? — Its target, if the key held one
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 176
+
+---
+
+@type ContactBegan
+@kind struct
+@purpose The engine's `ContactBegan` signal
+@fields
+  other: EntityId — The other entity
+  sensor: bool — One of them is a sensor
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 186
+
+---
+
+@type ContactEnded
+@kind struct
+@purpose The engine's `ContactEnded` signal
+@fields
+  other: EntityId — The other entity
+  sensor: bool — One of them is a sensor
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 196
+
+---
+
+@type PointLight
+@kind struct
+@purpose The engine's `PointLight`
+@fields
+  color: [f32; 3] — Linear color
+  intensity_lumens: f32 — Luminous power
+  range: f32 — Reach in meters
+  shadows: LocalShadowSettings? — Shadows (`None`: unshadowed)
+  source_radius: f32 — Radius of the emitting sphere in metres
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 206
+
+---
+
+@type PcfKernel
+@kind enum
+@purpose The engine's `PcfKernel`
+@variants
+  | X3 — 3×3 texels
+  | X5 — 5×5 texels
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 222
+
+---
+
+@type LocalShadowSettings
+@kind struct
+@purpose The engine's `LocalShadowSettings`
+@fields
+  depth_bias: f32 — Receiver depth bias in shadow texels
+  normal_bias: f32 — Receiver offset along the normal, in shadow texels
+  pcf: PcfKernel — Filter
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 233
+
+---
+
+@fn LocalShadowSettings.default
+@sig () -> LocalShadowSettings
+@trait_impl Default
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 243
+
+---
+
+@type PlayCue
+@kind struct
+@purpose The engine's `PlayCue` signal
+@fields
+  cue: str — The cue (an asset reference)
+  volume_db: f32 — Extra volume in dB
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 255
+
+---
+
+@type AudioEmitter
+@kind struct
+@purpose The engine's `AudioEmitter`
+@fields
+  cue: str — The cue (an asset reference)
+  playing: bool — Sounding
+  volume_db: f32 — Extra volume in dB
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 265
+
+---
+
+@type TextAlign
+@kind enum
+@purpose The engine's `TextAlign`
+@variants
+  | Start — Left
+  | Center — Centred
+  | End — Right
+  | Justify — Justified
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 277
+
+---
+
+@type VAlign
+@kind enum
+@purpose The engine's `VAlign`
+@variants
+  | Top — Top
+  | Center — Middle
+  | Bottom — Bottom
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 292
+
+---
+
+@type Wrap
+@kind enum
+@purpose The engine's `Wrap`
+@variants
+  | None — One line
+  | Word — At word breaks
+  | Anywhere — Anywhere
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 305
+
+---
+
+@type Overflow
+@kind enum
+@purpose The engine's `Overflow`
+@variants
+  | Visible — Drawn past the box
+  | Clip — Cut at the box
+  | Ellipsis — Cut with an ellipsis
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 318
+
+---
+
+@type TextRun
+@kind struct
+@purpose The engine's `TextRun`
+@fields
+  text: str — The text
+  font: str? — Font family (an asset reference)
+  size: f32? — Size in logical pixels
+  weight: f32? — Weight
+  italic: bool? — Italic
+  color: [f32; 4]? — Linear RGBA
+  underline: bool — Underlined
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 331
+
+---
+
+@type UiText
+@kind struct
+@purpose The engine's `UiText`
+@fields
+  runs: [TextRun] — Styled runs
+  align: TextAlign — Horizontal alignment
+  valign: VAlign — Vertical alignment
+  wrap: Wrap — Wrapping
+  overflow: Overflow — Overflow
+  line_height: f32 — Line height multiple
+  max_lines: u32? — Most lines
+@methods centred, default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 351
+
+---
+
+@fn UiText.centred
+@purpose One centred run of `text` in the widget's own style
+@sig (text: str) -> UiText
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 370
+
+---
+
+@fn UiText.default
+@sig () -> UiText
+@calls [UiText.centred]
+@trait_impl Default
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 387
+
+---
+
+@type Transition
+@kind enum
+@purpose The engine's tween `Transition`
+@variants
+  | Linear — Constant speed
+  | Sine — Sine
+  | Quint — Quint
+  | Quart — Quart
+  | Quad — Quad
+  | Expo — Expo
+  | Elastic — Elastic
+  | Cubic — Cubic
+  | Circ — Circ
+  | Bounce — Bounce
+  | Back — Back
+  | Spring — Spring
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 395
+
+---
+
+@type Ease
+@kind enum
+@purpose The engine's tween `Ease`
+@variants
+  | In — Slow start
+  | Out — Slow end
+  | InOut — Both
+  | OutIn — Fast both ends
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 426
+
+---
+
+@type PropertyTween
+@kind struct
+@purpose The engine's `PropertyTween`
+@fields
+  component: str — The component
+  field: str — The field path
+  to: [f32] — The end value
+  from: [f32]? — The start value (none: the current one)
+  duration: f32 — Seconds
+  delay: f32 — Seconds before it starts
+  elapsed: f32 — Seconds run so far
+  transition: Transition — The curve
+  ease: Ease — The easing
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 441
+
+---
+
+@type Tweens
+@kind struct
+@purpose The engine's `Tweens`
+@fields
+  tweens: [PropertyTween] — The running tweens
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 465
+
+---
+
+@type VehicleStatus
+@kind enum
+@purpose The engine's `VehicleStatus`
+@variants
+  | Idle — Not on a lane yet
+  | Driving — Driving
+  | Waiting — Waiting at a stop line
+  | Arrived — At its destination
+  | Failed — Its destination can't be reached
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 473
+
+---
+
+@type VehicleState
+@kind struct
+@purpose The engine's `VehicleState` (read only: traffic writes it)
+@fields
+  lane: EntityId? — The lane it is on
+  distance: f32 — How far along the lane (m)
+  speed: f32 — Speed (m/s)
+  route: [EntityId] — The lanes ahead
+  routed_for: EntityId? — The destination the route was planned for
+  status: VehicleStatus — What it is doing
+  waiting_since: u64 — The tick it started waiting
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 490
+
+---
+
+@type SimLod
+@kind struct
+@purpose The engine's `SimLod` (read only: `terra.lod` writes it)
+@fields
+  level: u8 — 0 (full detail) to 3
+  due: bool — LOD-aware processors visit it this tick
+  elapsed: f64 — Scaled seconds this tick's update covers (0 when not due)
+  last_time: f64 — Scaled time its simulation has reached
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 510
+
+---
+
+@type SetBusGain
+@kind struct
+@purpose The engine's `SetBusGain` signal: gameplay setting a bus's gain
+@fields
+  bus: str — The bus
+  gain_db: f32 — Gain in decibels, in [−80, 24]
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/engine.rs
+@source_line 524
+
+---
+
+@type NightTick
+@kind struct
+@purpose Signal: the night this tick (raised on the night entity, delivered next tick)
+@fields
+  phase: str — `title`, `playing`, `paused`, `won` or `lost`
+  clock: f32 — Seconds of night played
+  length: f32 — The night's length in seconds
+  spirit: u32 — Town Spirit left
+  density: f32 — How thick the fog is: wave sizes scale by it (1 is normal)
+  lamps_lit: u32 — Lamps lit this night
+  wisps_burned: u32 — Wisps burned this night
+@methods playing
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/night.rs
+@source_line 21
+
+---
+
+@fn NightTick.playing
+@purpose Whether the night is being played
+@sig (self) -> bool
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/night.rs
+@source_line 40
+
+---
+
+@type NewNight
+@kind struct
+@purpose Signal: a new night starts (raised on the night entity): lamps go dark, wisps go, the can fills and the fog starts over
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/night.rs
+@source_line 49
+
+---
+
+@type Parent
+@kind newtype
+@purpose The engine's `Parent` (a hierarchy link)
+@fields
+  0: EntityId
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
+@source_line 13
+
+---
+
+@type UiPressed
+@kind struct
+@purpose The engine's `UiPressed` signal
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
+@source_line 18
+
+---
+
+@type UiValueChanged
+@kind struct
+@purpose The engine's `UiValueChanged` signal
+@fields
+  value: f32 — The new value
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
+@source_line 23
+
+---
+
+@type UiDropdown
+@kind struct
+@purpose The engine's `UiDropdown`
+@fields
+  options: [str] — The options
+  selected: u32? — The chosen option
+  open: bool — Open
+  max_visible: u32 — Rows shown before scrolling
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
+@source_line 31
+
+---
+
+@type Orientation
+@kind enum
+@purpose The engine's slider `Orientation`
+@variants
+  | Horizontal — Left to right
+  | Vertical — Bottom to top
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
+@source_line 45
+
+---
+
+@type UiSlider
+@kind struct
+@purpose The engine's `UiSlider`
+@fields
+  value: f32 — The value
+  min: f32 — The minimum
+  max: f32 — The maximum
+  step: f32 — The step
+  orientation: Orientation — Its direction
+  page: f32 — The page step
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
+@source_line 55
+
+---
+
+@type UiSpinBox
+@kind struct
+@purpose The engine's `UiSpinBox`
+@fields
+  value: f32 — The value
+  min: f32 — The minimum
+  max: f32 — The maximum
+  step: f32 — The step
+  decimals: u32 — Decimals shown
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
+@source_line 73
+
+---
+
+@type UiTextBox
+@kind struct
+@purpose The engine's `UiTextBox`
+@fields
+  text: str — The text
+  placeholder: str — Shown while empty
+  multiline: bool — Several lines
+  max_len: u32? — The longest text, in characters
+  password: bool — Masked
+  editable: bool — Editable
+  caret: u32 — The caret (byte offset)
+  anchor: u32 — The selection's other end (byte offset)
+  wrap: Wrap — Wrapping
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
+@source_line 89
+
+---
+
+@type Edges
+@kind struct
+@purpose The engine's `Edges`
+@fields
+  left: f32 — Left
+  top: f32 — Top
+  right: f32 — Right
+  bottom: f32 — Bottom
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
+@source_line 113
+
+---
+
+@type Length
+@kind enum
+@purpose The engine's `Length`
+@variants
+  | Auto — From content
+  | Px(f32) — Pixels
+  | Percent(f32) — Percent of the parent
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
+@source_line 127
+
+---
+
+@type Direction
+@kind enum
+@purpose The engine's `Direction`
+@variants
+  | Row — Left to right
+  | Column — Top to bottom
+  | RowReverse — Right to left
+  | ColumnReverse — Bottom to top
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
+@source_line 139
+
+---
+
+@type Align
+@kind enum
+@purpose The engine's `Align`
+@variants
+  | Stretch — Fill
+  | Start — Start
+  | End — End
+  | Center — Centre
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
+@source_line 153
+
+---
+
+@type Justify
+@kind enum
+@purpose The engine's `Justify`
+@variants
+  | Start — Start
+  | End — End
+  | Center — Centre
+  | SpaceBetween — Space between
+  | SpaceAround — Space around
+  | SpaceEvenly — Space evenly
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
+@source_line 167
+
+---
+
+@type Track
+@kind enum
+@purpose The engine's `Track`
+@variants
+  | Px(f32) — Pixels
+  | Fr(f32) — A fraction of the rest
+  | Percent(f32) — Percent
+  | Auto — From content
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
+@source_line 185
+
+---
+
+@type Flex
+@kind struct
+@purpose The engine's `Flex`
+@fields
+  direction: Direction — The main axis
+  wrap: bool — Wraps lines
+  justify: Justify — Along the main axis
+  align_items: Align — Across it
+  align_content: Justify — Lines across it
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
+@source_line 199
+
+---
+
+@type Grid
+@kind struct
+@purpose The engine's `Grid`
+@fields
+  columns: [Track] — Columns
+  rows: [Track] — Rows
+  justify_items: Align — Items along rows
+  align_items: Align — Items along columns
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
+@source_line 215
+
+---
+
+@type Layout
+@kind enum
+@purpose The engine's `Layout`
+@variants
+  | Flex(Flex) — A flex box
+  | Grid(Grid) — A grid
+  | Stack — Stacked
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
+@source_line 229
+
+---
+
+@type Grow
+@kind enum
+@purpose The engine's `Grow`
+@variants
+  | Begin — Toward the start
+  | End — Toward the end
+  | Both — Both ways
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
+@source_line 241
+
+---
+
+@type Anchored
+@kind struct
+@purpose The engine's `Anchored`
+@fields
+  anchors: Edges — Anchors (fractions of the parent)
+  offsets: Edges — Offsets from the anchors (pixels)
+  grow_h: Grow — Horizontal growth
+  grow_v: Grow — Vertical growth
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
+@source_line 253
+
+---
+
+@type Position
+@kind enum
+@purpose The engine's `Position`
+@variants
+  | InFlow — In the parent's layout
+  | Anchored(Anchored) — Anchored to the parent
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
+@source_line 267
+
+---
+
+@type PointerFilter
+@kind enum
+@purpose The engine's `PointerFilter`
+@variants
+  | Auto — By content
+  | Stop — Takes the pointer
+  | Ignore — Lets it through
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
+@source_line 277
+
+---
+
+@type UiNode
+@kind struct
+@purpose The engine's `UiNode` (the rules change only `visible`)
+@fields
+  width: Length — Width
+  height: Length — Height
+  min_width: Length — Least width
+  min_height: Length — Least height
+  max_width: Length — Most width
+  max_height: Length — Most height
+  margin: Edges — Outside space
+  padding: Edges — Inside space
+  gap: [f32; 2] — Gaps between children
+  layout: Layout — How children are laid out
+  position: Position — Where it sits
+  grow: f32 — Growth share
+  shrink: f32 — Shrink share
+  order: i32 — Order among siblings
+  visible: bool — Shown
+  clip: bool — Clips children
+  z: i32 — Draw order
+  pointer: PointerFilter — Pointer handling
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
+@source_line 289
+
+---
+
+@type GradientStop
+@kind struct
+@purpose The engine's `GradientStop`
+@fields
+  offset: f32 — Position, 0..1.
+  color: [f32; 4] — Linear RGBA
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
+@source_line 331
+
+---
+
+@type Background
+@kind enum
+@purpose The engine's `Background`
+@variants
+  | Solid([f32; 4]) — One colour
+  | Linear(angle_deg: f32, stops: [GradientStop]) — A linear gradient
+  | Radial(center: [f32; 2], radius: [f32; 2], stops: [GradientStop]) — A radial gradient
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
+@source_line 341
+
+---
+
+@type FillMode
+@kind enum
+@purpose The engine's `FillMode`
+@variants
+  | LeftToRight — Left to right
+  | RightToLeft — Right to left
+  | TopToBottom — Top to bottom
+  | BottomToTop — Bottom to top
+  | Clockwise — Clockwise
+  | CounterClockwise — Counter-clockwise
+  | BilinearH — Both ways horizontally
+  | BilinearV — Both ways vertically
+  | ClockwiseAndCounter — Clockwise and counter
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
+@source_line 365
+
+---
+
+@type RadialFill
+@kind struct
+@purpose The engine's `RadialFill`
+@fields
+  start_deg: f32 — Start angle
+  sweep_deg: f32 — Sweep
+  center: [f32; 2] — Centre
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
+@source_line 389
+
+---
+
+@type UiProgress
+@kind struct
+@purpose The engine's `UiProgress` (the rules change only `value`)
+@fields
+  value: f32 — The value
+  min: f32 — The minimum
+  max: f32 — The maximum
+  fill: FillMode — How it fills
+  radial: RadialFill — Radial settings
+  under: str? — Texture under
+  progress: str? — Texture of the fill
+  over: str? — Texture over
+  track: Background? — The track's fill
+  bar: Background? — The bar's fill
+  tint: [f32; 4] — Tint
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-types/src/ui.rs
+@source_line 401

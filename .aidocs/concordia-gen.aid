@@ -1,0 +1,1932 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-gen
+@lang rust
+@version 0.0.0
+@purpose Generated content without APIs (M3 phase 3.7): providers turn a request and a seed into a file, `gen.run` writes and...
+@depends [concordia-anim, concordia-api, concordia-assets, concordia-gen/mesh, concordia-reflect]
+@env
+  BLENDER_PATH: str — read by BlenderProvider.executable
+  PATH: str — read by BlenderConfig.default_candidates
+@aid_version 0.2
+@code_version git:bfd42646
+
+---
+
+@const BRIDGE
+@purpose The bridge script Blender runs (also kept in the repository as `tools/blender-bridge/`)
+@type str
+@value include_str!("../../../tools/blender-bridge/bridge.py")
+@source_file crates/concordia-gen/src/blender.rs
+@source_line 18
+
+---
+
+@const MINIMUM
+@purpose The oldest Blender the bridge supports (its glTF exporter options)
+@type (u32, u32, u32)
+@value (4, 2, 0)
+@source_file crates/concordia-gen/src/blender.rs
+@source_line 21
+
+---
+
+@const LENGTH
+@purpose The canyon's length along −Z (m), from its mouth at z = 0
+@type f32
+@value 480.0
+@source_file crates/concordia-gen/src/canyon.rs
+@source_line 9
+
+---
+
+@const WIDTH
+@purpose Its width along X (m), centred on x = 0
+@type f32
+@value 160.0
+@source_file crates/concordia-gen/src/canyon.rs
+@source_line 11
+
+---
+
+@const TILES
+@purpose The strips its ground is cut into
+@type u32
+@value 8
+@source_file crates/concordia-gen/src/canyon.rs
+@source_line 13
+
+---
+
+@const SLOPE
+@purpose How the walls rise: horizontal run (m) from the floor's edge to the rim, and their bands
+@type f32
+@value 22.0
+@source_file crates/concordia-gen/src/canyon.rs
+@source_line 73
+
+---
+
+@const BANDS
+@type f32
+@value 5.0
+@source_file crates/concordia-gen/src/canyon.rs
+@source_line 74
+
+---
+
+@const EYE_HEIGHT
+@purpose The ground-level camera's height over the floor and how far ahead it looks (m)
+@type f32
+@value 2.5
+@source_file crates/concordia-gen/src/canyon.rs
+@source_line 77
+
+---
+
+@const LOOK_AHEAD
+@type f32
+@value 30.0
+@source_file crates/concordia-gen/src/canyon.rs
+@source_line 78
+
+---
+
+@const FAMILIES
+@type [FamilySpec; 3]
+@source_file crates/concordia-gen/src/canyon.rs
+@source_line 93
+
+---
+
+@const PER_FAMILY
+@purpose Unique meshes per rock family
+@type u64
+@value 4
+@source_file crates/concordia-gen/src/canyon.rs
+@source_line 130
+
+---
+
+@const GROUND
+@purpose The ground's material
+@type str
+@value "materials/sandstone.material.ron"
+@source_file crates/concordia-gen/src/canyon.rs
+@source_line 132
+
+---
+
+@const TINTS
+@purpose The two rock tints boulders and stones alternate between
+@type [str; 2]
+@source_file crates/concordia-gen/src/canyon.rs
+@source_line 134
+
+---
+
+@const FLOAT
+@type u32
+@value 5126
+@source_file crates/concordia-gen/src/glb.rs
+@source_line 10
+
+---
+
+@const UNSIGNED_INT
+@type u32
+@value 5125
+@source_file crates/concordia-gen/src/glb.rs
+@source_line 11
+
+---
+
+@const UNSIGNED_SHORT
+@type u32
+@value 5123
+@source_file crates/concordia-gen/src/glb.rs
+@source_line 12
+
+---
+
+@const ARRAY_BUFFER
+@type u32
+@value 34962
+@source_file crates/concordia-gen/src/glb.rs
+@source_line 13
+
+---
+
+@const ELEMENT_ARRAY_BUFFER
+@type u32
+@value 34963
+@source_file crates/concordia-gen/src/glb.rs
+@source_line 14
+
+---
+
+@const RESTORE_THREADS
+@purpose Threads a restore uses at most (each holds one mesh's distance grid, up to 67 MB)
+@type NonZeroUsize
+@value std::num::NonZeroUsize::new(4).unwrap()
+@source_file crates/concordia-gen/src/methods.rs
+@source_line 187
+
+---
+
+@const NO_SKINS
+@purpose No skins
+@type Skins
+@value Skins(BTreeMap::new())
+@source_file crates/concordia-gen/src/skin.rs
+@source_line 53
+
+---
+
+@const RATE
+@purpose The rate every generated sound uses
+@type u32
+@value 48_000
+@source_file crates/concordia-gen/src/wav.rs
+@source_line 6
+
+---
+
+@const PEAK
+@purpose −1 dBFS as a linear peak
+@type f32
+@value 0.891_250_9
+@source_file crates/concordia-gen/src/wav.rs
+@source_line 9
+
+---
+
+@type BlenderRequest
+@kind struct
+@purpose A Blender run
+@fields
+  script: str — The script, project-relative, ending in .py (e.g. assets/blender/scripts/crate.py).
+  timeout_s: u32? — Seconds before Blender is stopped (1–600; default 120)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-gen/src/blender.rs
+@source_line 26
+
+---
+
+@type BlenderProvider
+@kind struct
+@purpose The `blender` provider
+@fields
+  config: BlenderConfig
+@methods new, executable, id, kind, version, extensions, request_schema, procedural, generate
+@implements [Debug, Clone, Default, ContentProvider]
+@source_file crates/concordia-gen/src/blender.rs
+@source_line 84
+
+---
+
+@fn BlenderProvider.new
+@purpose A provider using `config`
+@sig (config: BlenderConfig) -> BlenderProvider
+@source_file crates/concordia-gen/src/blender.rs
+@source_line 90
+
+---
+
+@fn BlenderProvider.executable
+@sig (self) -> PathBuf ! GenError
+@calls [locate, BlenderConfig.default_candidates]
+@source_file crates/concordia-gen/src/blender.rs
+@source_line 94
+
+---
+
+@fn BlenderProvider.id
+@sig (self) -> str
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/blender.rs
+@source_line 141
+
+---
+
+@fn BlenderProvider.kind
+@sig (self) -> GenKind
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/blender.rs
+@source_line 144
+
+---
+
+@fn BlenderProvider.version
+@sig (self) -> u32
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/blender.rs
+@source_line 147
+
+---
+
+@fn BlenderProvider.extensions
+@sig (self) -> [str]
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/blender.rs
+@source_line 150
+
+---
+
+@fn BlenderProvider.request_schema
+@sig (self) -> Value
+@calls [concordia-reflect.schema_for, concordia-reflect.Reflect.type_info]
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/blender.rs
+@source_line 153
+
+---
+
+@fn BlenderProvider.procedural
+@sig (self) -> bool
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/blender.rs
+@source_line 156
+
+---
+
+@fn BlenderProvider.generate
+@sig (self, request: Value, seed: u64, ctx: GenContext) -> Generated ! GenError
+@calls [GenError.invalid, script_file, BlenderProvider.executable, run, check_version, parse_version, scratch, launch]
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/blender.rs
+@source_line 160
+
+---
+
+@type Family
+@kind enum
+@purpose A rock family
+@variants
+  | Cliff — About 18 m, set into the walls
+  | Boulder — About 5 m, at the walls' feet and on the floor
+  | Stone — About 1.2 m, everywhere
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord]
+@source_file crates/concordia-gen/src/canyon.rs
+@source_line 17
+
+---
+
+@type CanyonAsset
+@kind struct
+@purpose One mesh the canyon needs
+@fields
+  path: str — Project-relative `.glb` path
+  request: MeshRequest — The `mesh` provider's request
+  seed: u64 — Its seed
+  family: Family? — The rock family (none: a ground strip)
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-gen/src/canyon.rs
+@source_line 28
+
+---
+
+@type Placement
+@kind struct
+@purpose One instance: a mesh placed in the canyon
+@fields
+  name: str — A unique entity name
+  asset: str — The asset's path ([`CanyonAsset::path`])
+  material: str — Its material's project-relative path
+  translation: [f32; 3] — Position (m)
+  rotation: [f32; 4] — Rotation (x, y, z, w): a yaw only
+  scale: f32 — Uniform scale
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-gen/src/canyon.rs
+@source_line 41
+
+---
+
+@type CameraKey
+@kind struct
+@purpose A camera pose: where it is and what it looks at
+@fields
+  eye: [f32; 3] — Eye position
+  target: [f32; 3] — Point looked at
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-gen/src/canyon.rs
+@source_line 58
+
+---
+
+@type Canyon
+@kind struct
+@purpose A canyon: everything follows from its seed
+@fields
+  seed: u64 — The seed of its shape, rocks and layout
+@methods wander, centre, floor_half_width, wall_height, height, assets, rock_seed, layout, place, ground_path, overhead_path
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-gen/src/canyon.rs
+@source_line 67
+
+---
+
+@fn Canyon.wander
+@purpose 1D value noise along z at `scale` metres a feature, salted
+@sig (self, z: f32, scale: f32, salt: u64) -> f32
+@calls [concordia-gen/mesh.value]
+@source_file crates/concordia-gen/src/canyon.rs
+@source_line 144
+
+---
+
+@fn Canyon.centre
+@purpose The centreline's x at `z` (±20 m)
+@sig (self, z: f32) -> f32
+@calls [Canyon.wander]
+@source_file crates/concordia-gen/src/canyon.rs
+@source_line 149
+
+---
+
+@fn Canyon.floor_half_width
+@purpose Half the floor's width at `z` (13.5–22.5 m)
+@sig (self, z: f32) -> f32
+@calls [Canyon.wander]
+@source_file crates/concordia-gen/src/canyon.rs
+@source_line 154
+
+---
+
+@fn Canyon.wall_height
+@purpose The walls' height at `z` (42–54 m)
+@sig (self, z: f32) -> f32
+@calls [Canyon.wander]
+@source_file crates/concordia-gen/src/canyon.rs
+@source_line 159
+
+---
+
+@fn Canyon.height
+@purpose The ground height at (x, z): sandy dunes on the floor, banded walls rising over [`SLOPE`] metres, a rolling rim beyond
+@sig (self, x: f32, z: f32) -> f32
+@calls [concordia-gen/mesh.fbm2, Canyon.centre, Canyon.floor_half_width, Canyon.wall_height]
+@source_file crates/concordia-gen/src/canyon.rs
+@source_line 165
+
+---
+
+@fn Canyon.assets
+@purpose The meshes: the ground strips, then four rocks of each family
+@sig (self) -> [CanyonAsset]
+@calls [Canyon.rock_seed]
+@source_file crates/concordia-gen/src/canyon.rs
+@source_line 185
+
+---
+
+@fn Canyon.rock_seed
+@sig (self, family: u64, k: u64) -> u64
+@calls [Rng.new, Rng.next_u64]
+@source_file crates/concordia-gen/src/canyon.rs
+@source_line 213
+
+---
+
+@fn Canyon.layout
+@purpose Where every mesh goes: each ground strip at the origin, then each family's instances
+@sig (self) -> [Placement]
+@calls [Rng.new, Canyon.place]
+@source_file crates/concordia-gen/src/canyon.rs
+@source_line 218
+
+---
+
+@fn Canyon.place
+@purpose Instance `n` of a family: cliffs alternate walls, set in halfway up; boulders lie at the walls' feet; stones...
+@sig (self, spec: FamilySpec, n: usize, rng: Rng) -> Placement
+@calls [Rng.next_u64, Rng.range, Canyon.floor_half_width, Canyon.centre, capitalized, Canyon.height]
+@source_file crates/concordia-gen/src/canyon.rs
+@source_line 239
+
+---
+
+@fn Canyon.ground_path
+@purpose The ground-level fly-through: 12 keys from 20 m in to 60 m before the end
+@sig (self) -> [CameraKey]
+@calls [Canyon.centre, Canyon.height]
+@source_file crates/concordia-gen/src/canyon.rs
+@source_line 277
+
+---
+
+@fn Canyon.overhead_path
+@purpose A generic three-quarter view from above (90 m up, about 64 m out at 45°: looking down at about 55°) on a point...
+@sig (self) -> [CameraKey]
+@calls [Canyon.centre, Canyon.height]
+@source_file crates/concordia-gen/src/canyon.rs
+@source_line 294
+
+---
+
+@type FamilySpec
+@kind struct
+@purpose Rocks per family: how many instances, and the request's shape
+@fields
+  family: Family
+  name: str
+  instances: usize
+  size: [f32; 3]
+  detail: u32
+  roughness: f32
+  strata: f32
+  lumps: u32
+  material: str
+@source_file crates/concordia-gen/src/canyon.rs
+@source_line 81
+
+---
+
+@type GenConfig
+@kind struct
+@purpose The `[gen]` section
+@fields
+  blender: BlenderConfig? — `[gen.blender]`.
+  plugin: [PluginConfig] — `[[gen.plugin]]`: out-of-process providers, loaded only when listed here
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-gen/src/config.rs
+@source_line 12
+
+---
+
+@type BlenderConfig
+@kind struct
+@purpose `[gen.blender]`.
+@fields
+  path: PathBuf? — The Blender executable (else `BLENDER_PATH`, the default install, then `PATH`)
+@methods default_candidates
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-gen/src/config.rs
+@source_line 22
+
+---
+
+@fn BlenderConfig.default_candidates
+@purpose Where Blender usually is, in order
+@sig () -> [PathBuf]
+@source_file crates/concordia-gen/src/config.rs
+@source_line 29
+
+---
+
+@type PluginConfig
+@kind struct
+@purpose `[[gen.plugin]]`: a provider run as its own program
+@fields
+  id: str — Its provider id
+  kind: GenKind — What it makes
+  extensions: [str] — File extensions it writes
+  command: [str] — The program and its arguments
+  timeout_s: u32? — Seconds before it is stopped (default 300)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-gen/src/config.rs
+@source_line 51
+
+---
+
+@type GenError
+@kind enum
+@purpose A request a provider can't fulfil
+@variants
+  | Invalid(field: str, reason: str) — A request field is out of range or malformed
+  | Output(str) — The output could not be written
+  | Restore(str) — A generated file could not be restored from its recipe
+@methods invalid
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-gen/src/error.rs
+@source_line 5
+
+---
+
+@fn GenError.invalid
+@purpose An invalid `field`
+@sig (field: str, reason: impl Into[str]) -> GenError
+@source_file crates/concordia-gen/src/error.rs
+@source_line 24
+
+---
+
+@type Bin
+@kind struct
+@purpose The binary buffer and its views and accessors, built attribute by attribute
+@fields
+  bytes: bytes
+  views: [Value]
+  accessors: [Value]
+@methods push, floats, joints
+@implements [Default]
+@source_file crates/concordia-gen/src/glb.rs
+@source_line 18
+
+---
+
+@fn Bin.push
+@purpose Appends one accessor's data (4-byte aligned) and returns its index
+@sig (mut self, data: bytes, target: u32, accessor: Value) -> usize
+@source_file crates/concordia-gen/src/glb.rs
+@source_line 26
+
+---
+
+@fn Bin.floats
+@sig [const N: usize](mut self, values: [[f32; N]], kind: str, bounds: bool) -> usize
+@calls [Bin.push]
+@source_file crates/concordia-gen/src/glb.rs
+@source_line 40
+
+---
+
+@fn Bin.joints
+@purpose Four joint indices per vertex (JOINTS_0)
+@sig (mut self, values: [[u16; 4]]) -> usize
+@calls [Bin.push]
+@source_file crates/concordia-gen/src/glb.rs
+@source_line 61
+
+---
+
+@type GenList
+@kind struct
+@purpose List the content providers (procedural generators and any configured plugins) with what they make, their file...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-gen/src/methods.rs
+@source_line 14
+
+---
+
+@fn GenList.call
+@sig (engine: Engine, _: CallCtx, _: GenListParams) -> GenListResult ! ApiError
+@calls [registry, ProviderRegistry.iter]
+@trait_impl Method
+@source_file crates/concordia-gen/src/methods.rs
+@source_line 86
+
+---
+
+@type GenListParams
+@kind struct
+@purpose `gen.list` params
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-gen/src/methods.rs
+@source_line 19
+
+---
+
+@type ProviderInfo
+@kind struct
+@purpose One provider
+@fields
+  id: str — Its id (gen.run's provider)
+  kind: GenKind — What it makes
+  version: u32 — Its version
+  extensions: [str] — File extensions it writes
+  procedural: bool — Runs in-process from code (not a plugin or external tool)
+  request: Value — JSON Schema of its request
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-gen/src/methods.rs
+@source_line 23
+
+---
+
+@type GenListResult
+@kind struct
+@purpose `gen.list` result
+@fields
+  providers: [ProviderInfo] — The providers
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-gen/src/methods.rs
+@source_line 40
+
+---
+
+@type GenRun
+@kind struct
+@purpose Generate a file with a provider (e.g. {"provider": "mesh", "request": {"Box": {"size": [1, 2, 1]}}, "seed": 1,...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-gen/src/methods.rs
+@source_line 47
+
+---
+
+@fn GenRun.call
+@sig (engine: Engine, ctx: CallCtx, p: GenRunParams) -> GenRunResult ! ApiError
+@calls [actor_for, registry, ProviderRegistry.get, ProviderRegistry.iter, concordia-api.ApiError.new, concordia-api.ApiError.at, concordia-api.Engine.project_file, resolve_skins, concordia-api.Engine.project, write_atomically, concordia-assets.AssetImport.call, merge_settings, inputs_hash, output_hash, record_provenance]
+@trait_impl Method
+@source_file crates/concordia-gen/src/methods.rs
+@source_line 108
+
+---
+
+@type GenRunParams
+@kind struct
+@purpose `gen.run` params
+@fields
+  provider: str — The provider (gen.list).
+  request: Value — Its request (gen.list shows the schema)
+  seed: u64? — Seed (default 0)
+  path: str — Project-relative output path with one of the provider's extensions
+  actor: Actor? — Who is generating (required; logged)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-gen/src/methods.rs
+@source_line 52
+
+---
+
+@type GenRunResult
+@kind struct
+@purpose `gen.run` result
+@fields
+  path: str — The file written
+  id: str — Its asset id (refer to it as "asset:<id>")
+  sub_assets: [str] — Sub-asset paths ("asset:<id>#<path>")
+  inputs_hash: str — BLAKE3 of provider, version, request and seed (also in the sidecar's provenance)
+  info: Value — What the provider reports, e.g. triangles and bounds
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-gen/src/methods.rs
+@source_line 67
+
+---
+
+@type GenRestore
+@kind struct
+@purpose Regenerate every generated file that is missing or whose bytes differ from the hash its sidecar records, from the...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-gen/src/methods.rs
+@source_line 264
+
+---
+
+@fn GenRestore.call
+@sig (engine: Engine, ctx: CallCtx, p: GenRestoreParams) -> GenRestoreResult ! ApiError
+@calls [actor_for, registry, concordia-api.Engine.state, concordia-api.ApiError.new, skins_needed, concordia-api.Engine.project, resolve_skins, restore_with]
+@trait_impl Method
+@source_file crates/concordia-gen/src/methods.rs
+@source_line 291
+
+---
+
+@type GenRestoreParams
+@kind struct
+@purpose `gen.restore` params
+@fields
+  actor: Actor? — Who is restoring (required; logged)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-gen/src/methods.rs
+@source_line 269
+
+---
+
+@type GenRestoreResult
+@kind struct
+@purpose `gen.restore` result (project-relative paths, sorted)
+@fields
+  restored: [str] — Files written again
+  unchanged: [str] — Files that already match their recipe (or record no hash to check)
+  skipped: [str] — Missing files whose provider isn't procedural (Blender, plugins), left alone
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-gen/src/methods.rs
+@source_line 276
+
+---
+
+@type GenModule
+@kind struct
+@purpose Serves `gen.list` and `gen.run`; enabled by `[gen]` in `concordia.toml`.
+@fields
+  registry: ProviderRegistry
+@methods new, registry, name, methods, engine_state
+@implements [Debug, Clone, EngineModule]
+@source_file crates/concordia-gen/src/module.rs
+@source_line 9
+
+---
+
+@fn GenModule.new
+@purpose The module with the procedural providers, Blender, and the plugins `config` lists
+@sig (config: GenConfig) -> GenModule
+@calls [BlenderProvider.new, ProviderRegistry.procedural, ProviderRegistry.with, PluginProvider.new]
+@source_file crates/concordia-gen/src/module.rs
+@source_line 15
+
+---
+
+@fn GenModule.registry
+@purpose The module's providers
+@sig (self) -> ProviderRegistry
+@source_file crates/concordia-gen/src/module.rs
+@source_line 30
+
+---
+
+@fn GenModule.name
+@sig (self) -> str
+@trait_impl EngineModule
+@source_file crates/concordia-gen/src/module.rs
+@source_line 36
+
+---
+
+@fn GenModule.methods
+@sig (self) -> [MethodInfo]
+@calls [all]
+@trait_impl EngineModule
+@source_file crates/concordia-gen/src/module.rs
+@source_line 40
+
+---
+
+@fn GenModule.engine_state
+@sig (self) -> dyn Any + Send?
+@trait_impl EngineModule
+@source_file crates/concordia-gen/src/module.rs
+@source_line 44
+
+---
+
+@type Score
+@kind struct
+@purpose A score: tempo, bars and tracks
+@fields
+  bpm: f32 — Beats per minute (20–300)
+  beats_per_bar: u32 — Beats in a bar (1–16)
+  bars: u32 — Bars (1–256)
+  loop_from_bar: u32? — Where the loop starts, in bars (default 0: the whole piece loops)
+  tracks: [Track] — The parts
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-gen/src/music.rs
+@source_line 17
+
+---
+
+@type Track
+@kind struct
+@purpose One part
+@fields
+  instrument: Instrument — Its sound
+  volume: f32 — Its level (0–1)
+  notes: [Note] — Its notes
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-gen/src/music.rs
+@source_line 34
+
+---
+
+@type Note
+@kind struct
+@purpose A note on the beat grid
+@fields
+  beat: f32 — Start, in beats from the top
+  beats: f32 — Length, in beats
+  pitch: u8 — MIDI pitch (0–127; 60 is middle C)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-gen/src/music.rs
+@source_line 46
+
+---
+
+@type Instrument
+@kind enum
+@purpose A small synthesized instrument
+@variants
+  | Sine — A soft sine
+  | Square — A bright square
+  | Saw — A buzzy saw
+  | Pluck — A plucked string (a fast-decaying saw through a low-pass)
+  | Kick — A falling sine thump
+  | Snare — A short noise burst
+  | Hat — A tick of noise
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-gen/src/music.rs
+@source_line 57
+
+---
+
+@type MusicProvider
+@kind struct
+@purpose The `music` provider: a [`Score`] as a looping `.wav`.
+@methods id, kind, version, extensions, request_schema, generate
+@implements [Debug, Clone, Copy, Default, ContentProvider]
+@source_file crates/concordia-gen/src/music.rs
+@source_line 171
+
+---
+
+@fn MusicProvider.id
+@sig (self) -> str
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/music.rs
+@source_line 174
+
+---
+
+@fn MusicProvider.kind
+@sig (self) -> GenKind
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/music.rs
+@source_line 177
+
+---
+
+@fn MusicProvider.version
+@sig (self) -> u32
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/music.rs
+@source_line 180
+
+---
+
+@fn MusicProvider.extensions
+@sig (self) -> [str]
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/music.rs
+@source_line 183
+
+---
+
+@fn MusicProvider.request_schema
+@sig (self) -> Value
+@calls [concordia-reflect.schema_for, concordia-reflect.Reflect.type_info]
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/music.rs
+@source_line 186
+
+---
+
+@fn MusicProvider.generate
+@sig (self, request: Value, seed: u64, _: GenContext) -> Generated ! GenError
+@calls [GenError.invalid, music::render, encode]
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/music.rs
+@source_line 189
+
+---
+
+@type PluginProvider
+@kind struct
+@purpose A listed plugin
+@fields
+  config: PluginConfig
+@methods new, id, kind, version, extensions, request_schema, procedural, generate
+@implements [Debug, Clone, ContentProvider]
+@source_file crates/concordia-gen/src/plugin.rs
+@source_line 17
+
+---
+
+@fn PluginProvider.new
+@purpose A provider for `config`
+@sig (config: PluginConfig) -> PluginProvider
+@source_file crates/concordia-gen/src/plugin.rs
+@source_line 23
+
+---
+
+@fn PluginProvider.id
+@sig (self) -> str
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/plugin.rs
+@source_line 29
+
+---
+
+@fn PluginProvider.kind
+@sig (self) -> GenKind
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/plugin.rs
+@source_line 32
+
+---
+
+@fn PluginProvider.version
+@sig (self) -> u32
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/plugin.rs
+@source_line 35
+
+---
+
+@fn PluginProvider.extensions
+@sig (self) -> [str]
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/plugin.rs
+@source_line 38
+
+---
+
+@fn PluginProvider.request_schema
+@sig (self) -> Value
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/plugin.rs
+@source_line 41
+
+---
+
+@fn PluginProvider.procedural
+@sig (self) -> bool
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/plugin.rs
+@source_line 44
+
+---
+
+@fn PluginProvider.generate
+@sig (self, request: Value, seed: u64, ctx: GenContext) -> Generated ! GenError
+@calls [run, tail]
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/plugin.rs
+@source_line 48
+
+---
+
+@type Finished
+@kind struct
+@purpose A finished process
+@fields
+  code: i32? — Its exit code (none when killed by a signal)
+  stdout: str
+  stderr: str
+@implements [Debug]
+@source_file crates/concordia-gen/src/process.rs
+@source_line 13
+
+---
+
+@type GenKind
+@kind enum
+@purpose What a provider makes
+@variants
+  | mesh — Meshes (.glb).
+  | texture — Textures (.png).
+  | sfx — Sound effects (.wav).
+  | music — Music (.wav).
+  | blender — Anything a Blender script builds (.glb).
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-gen/src/provider.rs
+@source_line 11
+
+---
+
+@type GenContext
+@kind struct
+@purpose Where a provider works
+@fields
+  project: Path — The project root (scripts are read from it; scratch space is under `.concordia/gen`).
+  skins: Skins — Wearers' skins its request names ([`ContentProvider::skins`]), resolved beforehand
+@methods new
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-gen/src/provider.rs
+@source_line 26
+
+---
+
+@fn GenContext.new
+@purpose A context in `project` with no skins
+@sig (project: Path) -> GenContext
+@source_file crates/concordia-gen/src/provider.rs
+@source_line 35
+
+---
+
+@type Generated
+@kind struct
+@purpose One generated file and what to report about it
+@fields
+  bytes: bytes — The file's bytes
+  info: Value — Facts for the caller, e.g. triangle counts and bounds
+  settings: Value? — Import settings to merge into the sidecar (e.g. a sound's loop points)
+  inputs: [(str, str)] — Files the output depends on beyond the request (project path, BLAKE3), e.g. a script
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-gen/src/provider.rs
+@source_line 45
+
+---
+
+@type ProviderRegistry
+@kind struct
+@purpose Providers by id, in registration order
+@fields
+  providers: [Arc[dyn ContentProvider]]
+@methods fmt, procedural, with, get, iter
+@implements [Clone, Default, Debug]
+@source_file crates/concordia-gen/src/registry.rs
+@source_line 9
+
+---
+
+@fn ProviderRegistry.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@calls [ContentProvider.id]
+@trait_impl Debug
+@source_file crates/concordia-gen/src/registry.rs
+@source_line 14
+
+---
+
+@fn ProviderRegistry.procedural
+@purpose The procedural providers every project has
+@sig () -> ProviderRegistry
+@source_file crates/concordia-gen/src/registry.rs
+@source_line 24
+
+---
+
+@fn ProviderRegistry.with
+@purpose Adds a provider (a later one with the same id replaces it)
+@sig (self, provider: Arc[dyn ContentProvider]) -> ProviderRegistry
+@calls [ContentProvider.id]
+@source_file crates/concordia-gen/src/registry.rs
+@source_line 33
+
+---
+
+@fn ProviderRegistry.get
+@purpose The provider `id`
+@sig (self, id: str) -> Arc[dyn ContentProvider]?
+@calls [ContentProvider.id]
+@source_file crates/concordia-gen/src/registry.rs
+@source_line 40
+
+---
+
+@fn ProviderRegistry.iter
+@purpose Every provider
+@sig (self) -> impl Iterator[Item=Arc[dyn ContentProvider]]
+@source_file crates/concordia-gen/src/registry.rs
+@source_line 45
+
+---
+
+@type RestoreReport
+@kind struct
+@purpose What a restore did, by project-relative path (each list sorted)
+@fields
+  restored: [str] — Files written again
+  unchanged: [str] — Files that match their recipe, or record no hash to check
+  skipped: [str] — Missing files whose provider isn't procedural
+@implements [Debug, Clone, PartialEq, Eq, Default]
+@source_file crates/concordia-gen/src/restore.rs
+@source_line 18
+
+---
+
+@type Outcome
+@kind enum
+@purpose What happened to one source
+@variants
+  | Restored
+  | Unchanged
+  | Skipped
+  | NotGenerated
+@source_file crates/concordia-gen/src/restore.rs
+@source_line 28
+
+---
+
+@type Rng
+@kind newtype
+@purpose Seeded random numbers
+@fields
+  0: u64
+@methods new, next_u64, unit, range
+@implements [Debug, Clone]
+@source_file crates/concordia-gen/src/rng.rs
+@source_line 6
+
+---
+
+@fn Rng.new
+@purpose The stream for `seed`
+@sig (seed: u64) -> Rng
+@source_file crates/concordia-gen/src/rng.rs
+@source_line 10
+
+---
+
+@fn Rng.next_u64
+@purpose The next 64 random bits
+@sig (mut self) -> u64
+@source_file crates/concordia-gen/src/rng.rs
+@source_line 15
+
+---
+
+@fn Rng.unit
+@purpose A number in [0, 1) with 24 random bits
+@sig (mut self) -> f32
+@calls [Rng.next_u64]
+@source_file crates/concordia-gen/src/rng.rs
+@source_line 24
+
+---
+
+@fn Rng.range
+@purpose A number in [lo, hi)
+@sig (mut self, lo: f32, hi: f32) -> f32
+@calls [Rng.unit]
+@source_file crates/concordia-gen/src/rng.rs
+@source_line 29
+
+---
+
+@type SfxPreset
+@kind enum
+@purpose A starting recipe
+@variants
+  | pickup — A bright rising blip
+  | hit — A short noisy thud
+  | jump — A rising square sweep
+  | explosion — A long falling noise burst
+  | ui_click — A tiny click
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-gen/src/sfx.rs
+@source_line 18
+
+---
+
+@type SfxRequest
+@kind struct
+@purpose A sound effect: a preset and optional changes to it
+@fields
+  preset: SfxPreset — The recipe
+  duration_ms: u32? — Length in milliseconds (1–5000; default the preset's)
+  pitch_sweep: f32? — End pitch over start pitch (0.1–10; default the preset's)
+  base_hz: f32? — Start pitch in Hz (20–8000; default the preset's)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-gen/src/sfx.rs
+@source_line 34
+
+---
+
+@type Wave
+@kind enum
+@variants
+  | Square
+  | Sine
+  | Noise
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-gen/src/sfx.rs
+@source_line 49
+
+---
+
+@type SfxProvider
+@kind struct
+@purpose The `sfx` provider: a [`SfxRequest`] as a `.wav`.
+@methods id, kind, version, extensions, request_schema, generate
+@implements [Debug, Clone, Copy, Default, ContentProvider]
+@source_file crates/concordia-gen/src/sfx.rs
+@source_line 128
+
+---
+
+@fn SfxProvider.id
+@sig (self) -> str
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/sfx.rs
+@source_line 131
+
+---
+
+@fn SfxProvider.kind
+@sig (self) -> GenKind
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/sfx.rs
+@source_line 134
+
+---
+
+@fn SfxProvider.version
+@sig (self) -> u32
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/sfx.rs
+@source_line 137
+
+---
+
+@fn SfxProvider.extensions
+@sig (self) -> [str]
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/sfx.rs
+@source_line 140
+
+---
+
+@fn SfxProvider.request_schema
+@sig (self) -> Value
+@calls [concordia-reflect.schema_for, concordia-reflect.Reflect.type_info]
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/sfx.rs
+@source_line 143
+
+---
+
+@fn SfxProvider.generate
+@sig (self, request: Value, seed: u64, _: GenContext) -> Generated ! GenError
+@calls [GenError.invalid, synth, encode]
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/sfx.rs
+@source_line 146
+
+---
+
+@type SkinJoint
+@kind struct
+@purpose One joint of a wearer's skin
+@fields
+  name: str — Its bone name (panels bind by it)
+  bind: [f32; 16] — Its matrix at bind time in the wearer's model space (+Y up, metres; column-major)
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-gen/src/skin.rs
+@source_line 16
+
+---
+
+@type WearerSkin
+@kind struct
+@purpose A wearer's skin as a panel needs it: joints in skin order (vertex joint indices refer to them) and the bind mesh's...
+@fields
+  joints: [SkinJoint] — The joints, in the skin's joint order
+  mesh: [f32; 16] — The bind mesh's model matrix: its space (where vertices live) to model space
+  source: (str, str)? — The file the skin was imported from (project path, BLAKE3), part of a recipe's inputs
+@methods index_of, bind_position
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-gen/src/skin.rs
+@source_line 26
+
+---
+
+@fn WearerSkin.index_of
+@purpose The skin index of the joint named `name`
+@sig (self, name: str) -> usize?
+@source_file crates/concordia-gen/src/skin.rs
+@source_line 37
+
+---
+
+@fn WearerSkin.bind_position
+@purpose Where joint `index` sits at bind time, in model space
+@sig (self, index: usize) -> [f32; 3]?
+@source_file crates/concordia-gen/src/skin.rs
+@source_line 42
+
+---
+
+@type Skins
+@kind newtype
+@purpose Resolved skins by reference (`asset:<id>#skin/<n>`), handed to providers in their context
+@fields
+  0: dict[str, WearerSkin]
+@methods with, get, resolve
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-gen/src/skin.rs
+@source_line 50
+
+---
+
+@fn Skins.with
+@purpose Adds `skin` under `reference`
+@sig (self, reference: str, skin: WearerSkin) -> Skins
+@source_file crates/concordia-gen/src/skin.rs
+@source_line 57
+
+---
+
+@fn Skins.get
+@purpose The skin `reference` names, if resolved
+@sig (self, reference: str) -> WearerSkin?
+@source_file crates/concordia-gen/src/skin.rs
+@source_line 63
+
+---
+
+@fn Skins.resolve
+@purpose Resolves every reference in `references` from `db` (the assets of `project`)
+@sig (project: Path, db: AssetDb, registry: TypeRegistry, references: [str]) -> Skins ! GenError
+@calls [wearer_skin]
+@source_file crates/concordia-gen/src/skin.rs
+@source_line 68
+
+---
+
+@type TextureRequest
+@kind struct
+@purpose A square texture: a pattern between two colours
+@fields
+  size: u32 — Width and height in pixels (a power of two, 4–4096)
+  pattern: Pattern — What to draw
+  colors: [[u8; 4]; 2] — The colours at 0 and 1 (RGBA8)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-gen/src/texture.rs
+@source_line 15
+
+---
+
+@type Pattern
+@kind enum
+@purpose What a texture shows
+@variants
+  | Noise(kind: NoiseKind, cells: u32, octaves: u32) — Tileable fractal noise
+  | Checker(cells: u32) — A checkerboard of `cells` × `cells` squares (cells divides the size)
+  | Stripes(count: u32) — Vertical stripes, alternating colours (count divides the size)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-gen/src/texture.rs
+@source_line 26
+
+---
+
+@type NoiseKind
+@kind enum
+@purpose A noise basis
+@variants
+  | Value — Smoothly interpolated lattice values
+  | Worley — Distance to the nearest of one seeded point per cell
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-gen/src/texture.rs
+@source_line 50
+
+---
+
+@type TextureProvider
+@kind struct
+@purpose The `texture` provider: a [`TextureRequest`] as a `.png`.
+@methods id, kind, version, extensions, request_schema, generate
+@implements [Debug, Clone, Copy, Default, ContentProvider]
+@source_file crates/concordia-gen/src/texture.rs
+@source_line 200
+
+---
+
+@fn TextureProvider.id
+@sig (self) -> str
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/texture.rs
+@source_line 203
+
+---
+
+@fn TextureProvider.kind
+@sig (self) -> GenKind
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/texture.rs
+@source_line 206
+
+---
+
+@fn TextureProvider.version
+@sig (self) -> u32
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/texture.rs
+@source_line 209
+
+---
+
+@fn TextureProvider.extensions
+@sig (self) -> [str]
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/texture.rs
+@source_line 212
+
+---
+
+@fn TextureProvider.request_schema
+@sig (self) -> Value
+@calls [concordia-reflect.schema_for, concordia-reflect.Reflect.type_info]
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/texture.rs
+@source_line 215
+
+---
+
+@fn TextureProvider.generate
+@sig (self, request: Value, seed: u64, _: GenContext) -> Generated ! GenError
+@calls [GenError.invalid, texture::render, png]
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/texture.rs
+@source_line 218
+
+---
+
+@type Noise
+@kind newtype
+@purpose A seeded xorshift noise source in [-1, 1]
+@fields
+  0: u64
+@methods new, next
+@source_file crates/concordia-gen/src/wav.rs
+@source_line 44
+
+---
+
+@fn Noise.new
+@sig (seed: u64) -> Noise
+@source_file crates/concordia-gen/src/wav.rs
+@source_line 47
+
+---
+
+@fn Noise.next
+@sig (mut self) -> f32
+@source_file crates/concordia-gen/src/wav.rs
+@source_line 51
+
+---
+
+@trait ContentProvider
+@purpose Makes content from a request; the same request and seed give the same bytes
+@extends Send, Sync
+@requires
+  fn id(self) -> str
+  fn kind(self) -> GenKind
+  fn version(self) -> u32
+  fn extensions(self) -> [str]
+  fn request_schema(self) -> Value
+  fn generate(self, request: Value, seed: u64, ctx: GenContext) -> Generated ! GenError
+@provided
+  fn procedural(self) -> bool
+  fn skins(self, request: Value) -> [str]
+@implementors [BlenderProvider, MeshProvider, MusicProvider, PluginProvider, SfxProvider, TextureProvider]
+@source_file crates/concordia-gen/src/provider.rs
+@source_line 57
+
+---
+
+@fn ContentProvider.id
+@purpose Its id, e.g. `mesh`
+@sig (self) -> str
+@source_file crates/concordia-gen/src/provider.rs
+@source_line 59
+
+---
+
+@fn ContentProvider.kind
+@purpose What it makes
+@sig (self) -> GenKind
+@source_file crates/concordia-gen/src/provider.rs
+@source_line 61
+
+---
+
+@fn ContentProvider.version
+@purpose Its version: a change that may change output bumps it
+@sig (self) -> u32
+@source_file crates/concordia-gen/src/provider.rs
+@source_line 63
+
+---
+
+@fn ContentProvider.extensions
+@purpose The file extensions it writes (without dots)
+@sig (self) -> [str]
+@source_file crates/concordia-gen/src/provider.rs
+@source_line 65
+
+---
+
+@fn ContentProvider.request_schema
+@purpose The JSON Schema of its request
+@sig (self) -> Value
+@source_file crates/concordia-gen/src/provider.rs
+@source_line 67
+
+---
+
+@fn ContentProvider.procedural
+@purpose Whether it runs in-process from code (not a plugin or an external tool)
+@sig (self) -> bool
+@source_file crates/concordia-gen/src/provider.rs
+@source_line 69
+
+---
+
+@fn ContentProvider.skins
+@purpose The skins (`asset:<id>#skin/<n>`) `request` binds to, which the caller resolves into [`GenContext::skins`] first
+@sig (self, request: Value) -> [str]
+@source_file crates/concordia-gen/src/provider.rs
+@source_line 74
+
+---
+
+@fn ContentProvider.generate
+@purpose Generates the file
+@sig (self, request: Value, seed: u64, ctx: GenContext) -> Generated ! GenError
+@source_file crates/concordia-gen/src/provider.rs
+@source_line 79
+
+---
+
+@fn locate
+@purpose The configured path, then `env` (`BLENDER_PATH`), then the first default that exists
+@sig (configured: Path?, env: str?, defaults: [PathBuf], exists: dyn fn(Path) -> bool) -> PathBuf?
+@source_file crates/concordia-gen/src/blender.rs
+@source_line 35
+
+---
+
+@fn parse_version
+@purpose The version in `blender --version`'s first line, e.g. `Blender 5.2.1 LTS`
+@sig (text: str) -> (u32, u32, u32) ! GenError
+@source_file crates/concordia-gen/src/blender.rs
+@source_line 51
+
+---
+
+@fn check_version
+@purpose Refuses a Blender older than [`MINIMUM`]
+@sig (v: (u32, u32, u32)) -> None ! GenError
+@source_file crates/concordia-gen/src/blender.rs
+@source_line 71
+
+---
+
+@fn script_file
+@purpose The script's file, if it is a `.py` file inside the project
+@sig (project: Path, script: str) -> PathBuf ! GenError
+@calls [GenError.invalid]
+@source_file crates/concordia-gen/src/blender.rs
+@source_line 108
+
+---
+
+@fn scratch
+@purpose A fresh scratch directory under `.concordia/gen`.
+@sig (project: Path) -> PathBuf ! GenError
+@source_file crates/concordia-gen/src/blender.rs
+@source_line 128
+
+---
+
+@fn launch
+@purpose Runs the bridge in `dir`; returns the GLB and the result report
+@sig (blender: Path, dir: Path, script: Path, seed: u64, limit: Duration) -> (bytes, Value) ! GenError
+@calls [run, tail]
+@source_file crates/concordia-gen/src/blender.rs
+@source_line 207
+
+---
+
+@fn capitalized
+@sig (name: str) -> str
+@source_file crates/concordia-gen/src/canyon.rs
+@source_line 309
+
+---
+
+@fn write_glb
+@purpose `mesh` as a GLB file
+@sig (mesh: MeshData) -> bytes ! GenError
+@source_file crates/concordia-gen/src/glb.rs
+@source_line 74
+
+---
+
+@fn registry
+@purpose The engine's providers (`[gen]`)
+@sig (engine: Engine) -> ProviderRegistry ! ApiError
+@calls [concordia-api.Engine.state, concordia-api.ApiError.new]
+@source_file crates/concordia-gen/src/methods.rs
+@source_line 190
+
+---
+
+@fn resolve_skins
+@purpose The wearers' skins named by `references`, from the engine's assets
+@sig (engine: Engine, references: [str]) -> Skins ! ApiError
+@calls [concordia-api.Engine.project, concordia-api.Engine.registry_and_state_mut, concordia-api.ApiError.new, Skins.resolve, concordia-api.ApiError.at]
+@source_file crates/concordia-gen/src/methods.rs
+@source_line 198
+
+---
+
+@fn actor_for
+@purpose The call's actor (`given`, else the session's), or an error saying why one is needed
+@sig (why: str, given: Actor?, ctx: CallCtx) -> Actor ! ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.at]
+@source_file crates/concordia-gen/src/methods.rs
+@source_line 215
+
+---
+
+@fn merge_settings
+@purpose Merges a provider's import settings (e.g. loop points) into `file`'s sidecar
+@sig (file: Path, settings: Value) -> None ! ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-gen/src/methods.rs
+@source_line 226
+
+---
+
+@fn record_provenance
+@purpose Records how `file` was made in its sidecar (which the import just wrote)
+@sig (file: Path, provider: dyn ContentProvider, request: Value, seed: u64, (hash,output): (str, str)) -> None ! ApiError
+@calls [concordia-api.ApiError.new, ContentProvider.id, ContentProvider.version]
+@source_file crates/concordia-gen/src/methods.rs
+@source_line 239
+
+---
+
+@fn all
+@purpose The module's methods
+@sig () -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@source_file crates/concordia-gen/src/methods.rs
+@source_line 327
+
+---
+
+@fn music::check
+@sig (s: Score) -> None ! GenError
+@calls [GenError.invalid]
+@source_file crates/concordia-gen/src/music.rs
+@source_line 74
+
+---
+
+@fn voice
+@purpose One note's samples (`len` of them) for `instrument` at `hz`
+@sig (instrument: Instrument, hz: f32, len: usize, noise: Noise) -> [f32]
+@calls [Noise.next]
+@source_file crates/concordia-gen/src/music.rs
+@source_line 116
+
+---
+
+@fn music::render
+@purpose The mixed samples and the loop's (start, end) frames
+@sig (s: Score, seed: u64) -> ([f32], u64, u64) ! GenError
+@calls [music::check, Noise.new, voice, normalize]
+@source_file crates/concordia-gen/src/music.rs
+@source_line 142
+
+---
+
+@fn run
+@purpose Runs `command` with `stdin`, waiting at most `limit`
+@sig (command: [str], stdin: bytes, limit: Duration) -> Finished ! GenError
+@calls [GenError.invalid, kill_group]
+@source_file crates/concordia-gen/src/process.rs
+@source_line 21
+
+---
+
+@fn kill_group
+@purpose Kills the child and every process it started (its process group on Unix)
+@sig (child: Child) -> None
+@source_file crates/concordia-gen/src/process.rs
+@source_line 85
+
+---
+
+@fn tail
+@purpose The last `n` lines of `text`, for error messages
+@sig (text: str, n: usize) -> str
+@source_file crates/concordia-gen/src/process.rs
+@source_line 98
+
+---
+
+@fn inputs_hash
+@purpose BLAKE3 of a provider, its version, the request (canonical JSON), the seed and any input files (path and hash)
+@sig (provider: str, version: u32, request: Value, seed: u64, inputs: [(str, str)]) -> str
+@source_file crates/concordia-gen/src/provider.rs
+@source_line 89
+
+---
+
+@fn output_hash
+@purpose BLAKE3 of `bytes`, as hex
+@sig (bytes: bytes) -> str
+@source_file crates/concordia-gen/src/restore.rs
+@source_line 36
+
+---
+
+@fn regenerate
+@purpose The bytes `provenance` makes, checked against its inputs hash and (if recorded) its output hash; an error if the...
+@sig (registry: ProviderRegistry, provenance: Provenance, ctx: GenContext) -> bytes ! GenError
+@calls [ProviderRegistry.get, ContentProvider.procedural, ContentProvider.id, ContentProvider.version, ContentProvider.generate, inputs_hash, output_hash]
+@source_file crates/concordia-gen/src/restore.rs
+@source_line 42
+
+---
+
+@fn restore
+@purpose Restores every generated file among `sources` (project-relative) under `project`, on up to `threads` threads (each...
+@sig (project: Path, registry: ProviderRegistry, sources: [str], threads: NonZeroUsize) -> RestoreReport ! GenError
+@calls [restore_with]
+@source_file crates/concordia-gen/src/restore.rs
+@source_line 88
+
+---
+
+@fn skins_needed
+@purpose The skins the recipes among `sources` bind to ([`ContentProvider::skins`]), each once, sorted; sources without a...
+@sig (project: Path, registry: ProviderRegistry, sources: [str]) -> [str]
+@calls [concordia-assets.Sidecar.read, concordia-assets.Sidecar.path_for, ProviderRegistry.get, ContentProvider.skins]
+@source_file crates/concordia-gen/src/restore.rs
+@source_line 101
+
+---
+
+@fn restore_with
+@purpose [`restore`], with the wearers' `skins` its recipes need ([`skins_needed`])
+@sig (project: Path, registry: ProviderRegistry, sources: [str], threads: NonZeroUsize, skins: Skins) -> RestoreReport ! GenError
+@calls [restore_one]
+@source_file crates/concordia-gen/src/restore.rs
+@source_line 122
+
+---
+
+@fn restore_one
+@purpose Restores `source` if its sidecar has provenance and the file is missing or differs
+@sig (project: Path, registry: ProviderRegistry, source: str, skins: Skins) -> Outcome ! GenError
+@calls [concordia-assets.Sidecar.read, concordia-assets.Sidecar.path_for, output_hash, ProviderRegistry.get, ContentProvider.procedural, regenerate, write_atomically]
+@source_file crates/concordia-gen/src/restore.rs
+@source_line 162
+
+---
+
+@fn write_atomically
+@purpose Writes `bytes` to `file` (its directory first) through a temporary file unique to this process and call, then...
+@sig (file: Path, bytes: bytes) -> None ! io.Error
+@source_file crates/concordia-gen/src/restore.rs
+@source_line 198
+
+---
+
+@fn recipe
+@purpose A preset's defaults: wave, length, start pitch, sweep, attack fraction, low-pass (0–1)
+@sig (p: SfxPreset) -> (Wave, u32, f32, f32, f32, f32)
+@source_file crates/concordia-gen/src/sfx.rs
+@source_line 56
+
+---
+
+@fn in_range
+@sig (field: str, v: f32, lo: f32, hi: f32) -> f32 ! GenError
+@calls [GenError.invalid]
+@source_file crates/concordia-gen/src/sfx.rs
+@source_line 66
+
+---
+
+@fn synth
+@purpose The samples of `r` (seeded noise for noisy presets)
+@sig (r: SfxRequest, seed: u64) -> [f32] ! GenError
+@calls [recipe, GenError.invalid, in_range, Noise.new, Noise.next, normalize]
+@source_file crates/concordia-gen/src/sfx.rs
+@source_line 78
+
+---
+
+@fn wearer_skin
+@purpose The skin `reference` names (an imported `#skin/<n>` sub-asset), with its model's bind pose
+@sig (project: Path, db: AssetDb, registry: TypeRegistry, reference: str) -> WearerSkin ! GenError
+@calls [GenError.invalid, concordia-anim.load_skeleton, concordia-assets.AssetDb.path_of, source_hash]
+@source_file crates/concordia-gen/src/skin.rs
+@source_line 82
+
+---
+
+@fn source_hash
+@purpose A source file's project path and the BLAKE3 of its bytes
+@sig (root: Path, path: Path) -> (str, str) ! str
+@source_file crates/concordia-gen/src/skin.rs
+@source_line 119
+
+---
+
+@fn divides
+@sig (field: str, n: u32, size: u32) -> None ! GenError
+@calls [GenError.invalid]
+@source_file crates/concordia-gen/src/texture.rs
+@source_line 57
+
+---
+
+@fn texture::check
+@sig (r: TextureRequest) -> None ! GenError
+@calls [GenError.invalid, divides]
+@source_file crates/concordia-gen/src/texture.rs
+@source_line 67
+
+---
+
+@fn hash
+@purpose A 32-bit hash of a wrapped lattice point
+@sig (x: i64, y: i64, period: i64, seed: u64) -> u32
+@source_file crates/concordia-gen/src/texture.rs
+@source_line 91
+
+---
+
+@fn unit
+@sig (h: u32) -> f32
+@source_file crates/concordia-gen/src/texture.rs
+@source_line 103
+
+---
+
+@fn value
+@purpose Value noise in [0, 1] at (u, v) in lattice units, wrapping every `period` cells
+@sig (u: f32, v: f32, period: i64, seed: u64) -> f32
+@calls [unit, hash]
+@source_file crates/concordia-gen/src/texture.rs
+@source_line 108
+
+---
+
+@fn worley
+@purpose Worley (F1) noise in [0, 1]: distance to the nearest cell point, wrapping every `period`
+@sig (u: f32, v: f32, period: i64, seed: u64) -> f32
+@calls [hash, unit]
+@source_file crates/concordia-gen/src/texture.rs
+@source_line 120
+
+---
+
+@fn sample
+@purpose The pattern's value in [0, 1] at pixel (x, y)
+@sig (r: TextureRequest, x: u32, y: u32, seed: u64) -> f32
+@calls [value, worley]
+@source_file crates/concordia-gen/src/texture.rs
+@source_line 135
+
+---
+
+@fn texture::render
+@purpose RGBA8 pixels of `r`, row by row
+@sig (r: TextureRequest, seed: u64) -> bytes ! GenError
+@calls [texture::check, sample]
+@source_file crates/concordia-gen/src/texture.rs
+@source_line 166
+
+---
+
+@fn png
+@sig (size: u32, rgba: bytes) -> bytes ! GenError
+@source_file crates/concordia-gen/src/texture.rs
+@source_line 181
+
+---
+
+@fn normalize
+@purpose Scales `samples` so the loudest is at [`PEAK`] (silence stays silent)
+@sig (samples: [f32]) -> None
+@source_file crates/concordia-gen/src/wav.rs
+@source_line 12
+
+---
+
+@fn encode
+@purpose `samples` as a mono 16-bit WAV at [`RATE`]
+@sig (samples: [f32]) -> bytes ! GenError
+@source_file crates/concordia-gen/src/wav.rs
+@source_line 21

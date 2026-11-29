@@ -1,0 +1,669 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-terra-sim
+@lang rust
+@version 0.0.0
+@purpose Terra templates, traits and spawners (M2 phase 2.0c): Mass-style traits are Rust types with reflected parameters...
+@depends [concordia-core, concordia-reflect, concordia-scene, concordia-terra]
+@aid_version 0.2
+@code_version git:86c26371
+
+---
+
+@const TEMPLATE_DIR
+@purpose Where project templates live, relative to the project root
+@type str
+@value "templates"
+@source_file crates/concordia-terra-sim/src/catalog.rs
+@source_line 13
+
+---
+
+@const EXTENSION
+@purpose A template file's extension
+@type str
+@value ".template.ron"
+@source_file crates/concordia-terra-sim/src/catalog.rs
+@source_line 16
+
+---
+
+@const COMPONENTS
+@purpose The source name of explicit component values (they override traits)
+@type str
+@value "components"
+@source_file crates/concordia-terra-sim/src/template.rs
+@source_line 18
+
+---
+
+@type TemplateCatalog
+@kind struct
+@purpose Every template an engine can spawn, by name, with where each came from
+@fields
+  templates: [(Template, str)]
+@methods load, get, iter
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-terra-sim/src/catalog.rs
+@source_line 20
+
+---
+
+@fn TemplateCatalog.load
+@purpose Built-ins, then the project's template files (named by file stem), sorted by name
+@sig (project: Path, builtins: [Template], registry: TypeRegistry) -> TemplateCatalog ! TemplateError
+@calls [template_files, read_file]
+@source_file crates/concordia-terra-sim/src/catalog.rs
+@source_line 26
+
+---
+
+@fn TemplateCatalog.get
+@purpose The template named `name`
+@sig (self, name: str) -> Template ! TemplateError
+@calls [TemplateCatalog.iter, concordia-core.did_you_mean]
+@source_file crates/concordia-terra-sim/src/catalog.rs
+@source_line 55
+
+---
+
+@fn TemplateCatalog.iter
+@purpose Every template, sorted by name
+@sig (self) -> impl Iterator[Item=Template]
+@source_file crates/concordia-terra-sim/src/catalog.rs
+@source_line 67
+
+---
+
+@type TemplateError
+@kind enum
+@purpose A template could not be read, compiled or spawned
+@variants
+  | UnknownTrait(name: str, did_you_mean: str?) — No registered trait has this name
+  | NotATrait(name: str) — The name is a registered type, but not a trait
+  | UnknownComponent(name: str, did_you_mean: str?) — No registered component has this name
+  | UnknownTemplate(name: str, did_you_mean: str?) — No template has this name
+  | TraitConflict(component: str, first: str, second: str) — Two traits add the same component
+  | InvalidValue(what: str, reason: str) — A value is out of range or the wrong shape
+  | Duplicate(name: str, first: str, second: str) — Two templates share a name
+  | MissingProcessors(template: str, processors: [str]) — The schedule lacks processors the template's traits need
+  | Io(path: str, message: str) — A template file could not be read
+  | Scene(path: str, source: SceneError) — A template file is malformed
+  | Ecs(EcsError) — A world operation failed
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-terra-sim/src/error.rs
+@source_line 8
+
+---
+
+@type Lod
+@kind struct
+@purpose Trait: ticks less often far from every `LodViewer` (adds a shared `LodProfile`)
+@fields
+  distances: [f32; 3] — Meters from the nearest viewer where levels 1, 2 and 3 start (ascending)
+  rates: [u32; 3] — Ticks between updates at levels 1, 2 and 3 (level 0 updates every tick)
+  hysteresis: f32 — Meters an entity must come back inside a boundary before it regains detail
+@methods build, requires
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, EntityTrait]
+@source_file crates/concordia-terra-sim/src/lod.rs
+@source_line 14
+
+---
+
+@fn Lod.build
+@sig (self, template: TemplateBuilder) -> None ! TemplateError
+@calls [concordia-terra.LodProfile.new, TemplateBuilder.add_shared]
+@trait_impl EntityTrait
+@source_file crates/concordia-terra-sim/src/lod.rs
+@source_line 24
+
+---
+
+@fn Lod.requires
+@sig (self) -> [str]
+@trait_impl EntityTrait
+@source_file crates/concordia-terra-sim/src/lod.rs
+@source_line 35
+
+---
+
+@type Movement
+@kind struct
+@purpose Trait: moves at a constant velocity (adds `Transform` and `Velocity`)
+@fields
+  velocity: Vec3 — Meters per second, world space
+@methods build, requires
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, EntityTrait]
+@source_file crates/concordia-terra-sim/src/movement.rs
+@source_line 15
+
+---
+
+@fn Movement.build
+@sig (self, template: TemplateBuilder) -> None ! TemplateError
+@calls [TemplateBuilder.add, concordia-scene.Transform.default]
+@trait_impl EntityTrait
+@source_file crates/concordia-terra-sim/src/movement.rs
+@source_line 21
+
+---
+
+@fn Movement.requires
+@sig (self) -> [str]
+@trait_impl EntityTrait
+@source_file crates/concordia-terra-sim/src/movement.rs
+@source_line 29
+
+---
+
+@type Distribution
+@kind enum
+@purpose How a spawner arranges its entities around its transform
+@variants
+  | Grid(spacing: f32) — A square grid on the XZ plane, `spacing` meters apart, centered
+  | Box(half_extents: Vec3) — Uniformly in a box of these half extents
+  | Disc(radius: f32) — Uniformly in a disc of this radius on the XZ plane
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-terra-sim/src/spawner.rs
+@source_line 17
+
+---
+
+@type Spawner
+@kind struct
+@purpose Places `count` entities of `template` when play starts (the edit world keeps only this)
+@fields
+  template: str — Template name (see entity.templates).
+  count: u32 — How many entities (1 to 1,000,000)
+  seed: u64 — Seed for the distribution and the spawned ids
+  distribution: Distribution — Where they go, relative to the spawner's transform
+@methods points
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-terra-sim/src/spawner.rs
+@source_line 39
+
+---
+
+@fn Spawner.points
+@purpose The offsets of its entities, in order (deterministic from the seed; no trigonometry, so no platform math differences)
+@sig (self) -> [Vec3] ! TemplateError
+@calls [spawner::invalid, concordia-core.SimRng.new, grid, positive, extents, signed, disc]
+@source_file crates/concordia-terra-sim/src/spawner.rs
+@source_line 56
+
+---
+
+@type Template
+@kind struct
+@purpose A template by name, as JSON (built-ins are written in code; files are read from text)
+@fields
+  name: str — Name: the file stem for project templates
+  description: str — What it is for
+  traits: dict[str, Value] — Trait parameters by trait name
+  components: dict[str, Value] — Component values by component name (override what traits add)
+@methods new, from_doc, to_doc, compile
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-terra-sim/src/template.rs
+@source_line 22
+
+---
+
+@fn Template.new
+@purpose A template of plain component values
+@sig (name: str, description: str, components: impl IntoIterator[Item=(str, Value)]) -> Template
+@source_file crates/concordia-terra-sim/src/template.rs
+@source_line 35
+
+---
+
+@fn Template.from_doc
+@purpose The template named `name` from a read document
+@sig (name: str, doc: TemplateDoc) -> Template ! TemplateError
+@calls [to_json]
+@source_file crates/concordia-terra-sim/src/template.rs
+@source_line 52
+
+---
+
+@fn Template.to_doc
+@purpose This template as a document, for writing
+@sig (self, registry: TypeRegistry) -> TemplateDoc ! TemplateError
+@calls [concordia-reflect.TypeRegistry.from_json, template::invalid]
+@source_file crates/concordia-terra-sim/src/template.rs
+@source_line 62
+
+---
+
+@fn Template.compile
+@purpose Applies the traits (in name order), then the component values, checking every name and value
+@sig (self, registry: TypeRegistry) -> CompiledTemplate ! TemplateError
+@calls [TemplateBuilder.new, trait_of, concordia-reflect.TypeRegistry.from_json, template::invalid, TemplateBuilder.source, ReflectTrait.build, component_of, TemplateBuilder.put]
+@source_file crates/concordia-terra-sim/src/template.rs
+@source_line 84
+
+---
+
+@type CompiledTemplate
+@kind struct
+@purpose A checked template, ready to spawn
+@fields
+  name: str — The template's name
+  parts: [(str, Part)]
+  requires: [str]
+@methods fmt, component_names, requires, missing_processors, components_json, spawn, record, spawn_batch
+@implements [Debug]
+@source_file crates/concordia-terra-sim/src/template.rs
+@source_line 165
+
+---
+
+@fn CompiledTemplate.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@calls [CompiledTemplate.component_names]
+@trait_impl Debug
+@source_file crates/concordia-terra-sim/src/template.rs
+@source_line 173
+
+---
+
+@fn CompiledTemplate.component_names
+@purpose Component names, sorted
+@sig (self) -> [str]
+@source_file crates/concordia-terra-sim/src/template.rs
+@source_line 183
+
+---
+
+@fn CompiledTemplate.requires
+@purpose Processors or systems the traits need, sorted and unique
+@sig (self) -> [str]
+@source_file crates/concordia-terra-sim/src/template.rs
+@source_line 188
+
+---
+
+@fn CompiledTemplate.missing_processors
+@purpose Of [`CompiledTemplate::requires`], those not in `available`
+@sig (self, available: impl IntoIterator[Item=str]) -> [str]
+@source_file crates/concordia-terra-sim/src/template.rs
+@source_line 193
+
+---
+
+@fn CompiledTemplate.components_json
+@purpose Component values as JSON, by name (for edit-world commands)
+@sig (self) -> dict[str, Value]
+@source_file crates/concordia-terra-sim/src/template.rs
+@source_line 206
+
+---
+
+@fn CompiledTemplate.spawn
+@purpose Spawns one entity with id `id`
+@sig (self, world: World, id: EntityId) -> None ! TemplateError
+@calls [concordia-terra.World.spawn_with_id, concordia-terra.ReflectComponent.register_shared, concordia-terra.ReflectComponent.insert, concordia-reflect.DynReflect.clone_dyn]
+@source_file crates/concordia-terra-sim/src/template.rs
+@source_line 215
+
+---
+
+@fn CompiledTemplate.record
+@purpose Records spawning one entity from this template into `commands` (applied with the buffer, at phase end for processors)
+@sig (self, commands: CommandBuffer) -> Pending
+@calls [concordia-terra.CommandBuffer.spawn, concordia-terra.CommandBuffer.insert_reflect, concordia-reflect.DynReflect.clone_dyn]
+@source_file crates/concordia-terra-sim/src/template.rs
+@source_line 231
+
+---
+
+@fn CompiledTemplate.spawn_batch
+@purpose Spawns `count` entities with ids from `ids`; `place(i)` gives entity `i` a translation
+@sig (self, world: World, ids: impl IdSource, count: u32, place: fn(usize) -> Vec3?) -> [EntityId] ! TemplateError
+@calls [concordia-core.IdSource.next_id, CompiledTemplate.spawn, concordia-terra.World.get, concordia-terra.World.insert]
+@source_file crates/concordia-terra-sim/src/template.rs
+@source_line 240
+
+---
+
+@type BuildFn
+@kind alias
+@fields
+  (alias): dyn fn(dyn DynReflect, TemplateBuilder) -> Result[[str], TemplateError] + Send + Sync
+@source_file crates/concordia-terra-sim/src/traits.rs
+@source_line 25
+
+---
+
+@type ReflectTrait
+@kind struct
+@purpose Registry type data that marks a type as a trait and builds it type-erased
+@fields
+  build: Arc[BuildFn]
+@methods of, build, fmt
+@implements [Clone, Debug]
+@source_file crates/concordia-terra-sim/src/traits.rs
+@source_line 31
+
+---
+
+@fn ReflectTrait.of
+@sig [T: EntityTrait]() -> ReflectTrait
+@calls [concordia-reflect.Reflect.type_info]
+@source_file crates/concordia-terra-sim/src/traits.rs
+@source_line 36
+
+---
+
+@fn ReflectTrait.build
+@purpose Adds the trait's components to `builder`; returns the processors it requires
+@sig (self, value: dyn DynReflect, builder: TemplateBuilder) -> [str] ! TemplateError
+@source_file crates/concordia-terra-sim/src/traits.rs
+@source_line 52
+
+---
+
+@fn ReflectTrait.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-terra-sim/src/traits.rs
+@source_line 62
+
+---
+
+@type DynamicTrait
+@kind struct
+@purpose A trait described at runtime (by a script module): components added with their type defaults, and the processors its...
+@fields
+  name: str — Stable name
+  docs: str — Doc text
+  components: [str] — Component names; each needs a type default
+  requires: [str] — Processors its entities need
+@implements [Debug, Clone, PartialEq, Eq, Default]
+@source_file crates/concordia-terra-sim/src/traits.rs
+@source_line 78
+
+---
+
+@type Part
+@kind struct
+@purpose One component a template adds
+@fields
+  value: dyn DynReflect
+  component: ReflectComponent
+  shared: bool
+  from: str — The trait that added it, or `components` for an explicit value
+@source_file crates/concordia-terra-sim/src/traits.rs
+@source_line 194
+
+---
+
+@type TemplateBuilder
+@kind struct
+@purpose Collects the components traits add, catching conflicts between traits
+@fields
+  registry: TypeRegistry
+  current: str
+  parts: dict[str, Part]
+@methods new, source, add, add_shared, put
+@source_file crates/concordia-terra-sim/src/traits.rs
+@source_line 203
+
+---
+
+@fn TemplateBuilder.new
+@sig (registry: TypeRegistry) -> TemplateBuilder
+@source_file crates/concordia-terra-sim/src/traits.rs
+@source_line 210
+
+---
+
+@fn TemplateBuilder.source
+@purpose Following adds come from `source` (a trait name, or `components`)
+@sig (mut self, source: str) -> None
+@source_file crates/concordia-terra-sim/src/traits.rs
+@source_line 219
+
+---
+
+@fn TemplateBuilder.add
+@purpose Adds a component
+@sig [C: Component](mut self, value: C) -> None ! TemplateError
+@calls [TemplateBuilder.put]
+@source_file crates/concordia-terra-sim/src/traits.rs
+@source_line 224
+
+---
+
+@fn TemplateBuilder.add_shared
+@purpose Adds a shared component (one stored value per archetype, where the world allows it)
+@sig [C: Component](mut self, value: C) -> None ! TemplateError
+@calls [TemplateBuilder.put]
+@source_file crates/concordia-terra-sim/src/traits.rs
+@source_line 229
+
+---
+
+@fn TemplateBuilder.put
+@purpose Adds `value`; a second trait adding the same component is a conflict, while explicit component values replace what...
+@sig (mut self, value: dyn DynReflect, shared: bool) -> None ! TemplateError
+@calls [concordia-reflect.DynReflect.info, concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistration.data, ordered]
+@source_file crates/concordia-terra-sim/src/traits.rs
+@source_line 235
+
+---
+
+@trait EntityTrait
+@purpose A Mass-style trait: configured from text, it adds components (and needs processors)
+@extends Reflect
+@requires
+  fn build(self, template: TemplateBuilder) -> None ! TemplateError
+@provided
+  fn requires(self) -> [str]
+@implementors [Traffic, Crowd, Lod, Movement]
+@source_file crates/concordia-terra-sim/src/traits.rs
+@source_line 15
+
+---
+
+@fn EntityTrait.build
+@purpose Adds this trait's components
+@sig (self, template: TemplateBuilder) -> None ! TemplateError
+@source_file crates/concordia-terra-sim/src/traits.rs
+@source_line 17
+
+---
+
+@fn EntityTrait.requires
+@purpose Processors or systems (by name) the trait's entities need to behave
+@sig (self) -> [str]
+@source_file crates/concordia-terra-sim/src/traits.rs
+@source_line 20
+
+---
+
+@fn read_file
+@sig (path: Path, shown: str, registry: TypeRegistry) -> Template ! TemplateError
+@calls [concordia-scene.read_template, Template.from_doc]
+@source_file crates/concordia-terra-sim/src/catalog.rs
+@source_line 72
+
+---
+
+@fn template_files
+@purpose Template files under `dir`, recursively, sorted (no directory is no templates)
+@sig (dir: Path) -> [PathBuf] ! TemplateError
+@source_file crates/concordia-terra-sim/src/catalog.rs
+@source_line 89
+
+---
+
+@fn hint
+@sig (did_you_mean: str?) -> str
+@source_file crates/concordia-terra-sim/src/error.rs
+@source_line 98
+
+---
+
+@fn register
+@purpose Registers this crate's component (`Spawner`) and built-in trait (`Movement`)
+@sig (registry: TypeRegistry) -> None ! RegistryError
+@calls [concordia-terra.register_component, concordia-terra.register_lod, register_trait]
+@source_file crates/concordia-terra-sim/src/lib.rs
+@source_line 28
+
+---
+
+@fn spawner::invalid
+@sig (what: str, reason: str) -> TemplateError
+@source_file crates/concordia-terra-sim/src/spawner.rs
+@source_line 87
+
+---
+
+@fn positive
+@sig (what: str, x: f32) -> f32 ! TemplateError
+@calls [spawner::invalid]
+@source_file crates/concordia-terra-sim/src/spawner.rs
+@source_line 94
+
+---
+
+@fn extents
+@sig (h: Vec3) -> Vec3 ! TemplateError
+@calls [spawner::invalid]
+@source_file crates/concordia-terra-sim/src/spawner.rs
+@source_line 105
+
+---
+
+@fn grid
+@purpose A centered square grid on XZ, row by row
+@sig (n: usize, spacing: f32) -> [Vec3]
+@source_file crates/concordia-terra-sim/src/spawner.rs
+@source_line 117
+
+---
+
+@fn signed
+@purpose Uniform in [-1, 1)
+@sig (rng: SimRng) -> f32
+@calls [concordia-core.SimRng.next_f32]
+@source_file crates/concordia-terra-sim/src/spawner.rs
+@source_line 133
+
+---
+
+@fn disc
+@purpose Uniform in the unit disc on XZ, by rejection
+@sig (rng: SimRng) -> Vec3
+@calls [signed]
+@source_file crates/concordia-terra-sim/src/spawner.rs
+@source_line 138
+
+---
+
+@fn expand_spawners
+@purpose Expands every spawner in `world` (in id order) at its world transform; returns the spawned ids in order
+@sig (world: World, catalog: TemplateCatalog, registry: TypeRegistry) -> [EntityId] ! TemplateError
+@calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get, TemplateCatalog.get, Template.compile, Spawner.points, concordia-scene.world_transform, concordia-core.DeterministicIdGen.new, CompiledTemplate.spawn_batch]
+@source_file crates/concordia-terra-sim/src/spawner.rs
+@source_line 149
+
+---
+
+@fn to_json
+@sig (values: dict[str, dyn DynReflect]) -> dict[str, Value] ! TemplateError
+@calls [template::invalid]
+@source_file crates/concordia-terra-sim/src/template.rs
+@source_line 113
+
+---
+
+@fn template::invalid
+@sig (what: str, e: ReflectError) -> TemplateError
+@source_file crates/concordia-terra-sim/src/template.rs
+@source_line 122
+
+---
+
+@fn trait_of
+@sig (registry: TypeRegistry, name: str) -> ReflectTrait ! TemplateError
+@calls [concordia-reflect.TypeRegistry.get_by_name, concordia-core.did_you_mean, trait_names, concordia-reflect.TypeRegistration.data]
+@source_file crates/concordia-terra-sim/src/template.rs
+@source_line 129
+
+---
+
+@fn component_of
+@sig (registry: TypeRegistry, name: str) -> None ! TemplateError
+@calls [concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistration.data, concordia-reflect.TypeRegistry.names, concordia-core.did_you_mean]
+@source_file crates/concordia-terra-sim/src/template.rs
+@source_line 146
+
+---
+
+@fn register_trait
+@purpose Registers `T` in `registry` as a trait
+@sig [T: EntityTrait](registry: TypeRegistry) -> None ! RegistryError
+@calls [concordia-reflect.TypeRegistry.register, concordia-reflect.TypeRegistration.insert_data, ReflectTrait.of]
+@source_file crates/concordia-terra-sim/src/traits.rs
+@source_line 68
+
+---
+
+@fn register_dynamic_trait
+@purpose Registers (or replaces) `spec` as a parameterless trait in `registry`
+@sig (registry: TypeRegistry, spec: DynamicTrait) -> None ! TemplateError
+@calls [default_component, concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistration.data, concordia-reflect.TypeRegistry.register_dynamic, parameterless]
+@source_file crates/concordia-terra-sim/src/traits.rs
+@source_line 90
+
+---
+
+@fn parameterless
+@purpose The trait's parameter type: an empty struct
+@sig (spec: DynamicTrait) -> TypeDesc
+@source_file crates/concordia-terra-sim/src/traits.rs
+@source_line 127
+
+---
+
+@fn default_component
+@purpose Component `name`'s type default, as a value
+@sig (registry: TypeRegistry, name: str) -> dyn DynReflect ! TemplateError
+@calls [concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistration.data]
+@source_file crates/concordia-terra-sim/src/traits.rs
+@source_line 142
+
+---
+
+@fn trait_names
+@purpose Every registered trait name, sorted
+@sig (registry: TypeRegistry) -> impl Iterator[Item=str]
+@calls [concordia-reflect.TypeRegistry.names, is_trait]
+@source_file crates/concordia-terra-sim/src/traits.rs
+@source_line 174
+
+---
+
+@fn trait_schema
+@purpose The JSON Schema of trait `name`'s parameters
+@sig (registry: TypeRegistry, name: str) -> Value?
+@calls [is_trait, concordia-reflect.TypeRegistry.schema_for]
+@source_file crates/concordia-terra-sim/src/traits.rs
+@source_line 181
+
+---
+
+@fn is_trait
+@sig (registry: TypeRegistry, name: str) -> bool
+@calls [concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistration.data]
+@source_file crates/concordia-terra-sim/src/traits.rs
+@source_line 187
+
+---
+
+@fn ordered
+@sig (a: str, b: str) -> (str, str)
+@source_file crates/concordia-terra-sim/src/traits.rs
+@source_line 274

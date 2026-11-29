@@ -1,0 +1,262 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module conformance-guest
+@lang rust
+@version 0.0.0
+@purpose The script conformance module (`conformance`): one processor per behavior the conformance suite in...
+@depends [concordia-script-guest]
+@global_state
+  RUNS: AtomicU32 — static
+@aid_version 0.2
+@code_version git:3cacc58a
+
+---
+
+@const RUNS
+@type AtomicU32
+@value AtomicU32::new(0)
+@source_file tests/fixtures/script/conformance-guest/src/lib.rs
+@source_line 128
+
+---
+
+@type Position
+@kind struct
+@purpose A 2D position
+@fields
+  x: f32 — X
+  y: f32 — Y
+  z: f32 — Z (the `layout2` build only)
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/conformance-guest/src/lib.rs
+@source_line 20
+
+---
+
+@type Velocity
+@kind struct
+@purpose A 2D velocity (units per simulated second)
+@fields
+  x: f32 — X
+  y: f32 — Y (not in the `layout2` build)
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/conformance-guest/src/lib.rs
+@source_line 34
+
+---
+
+@type Counter
+@kind struct
+@purpose Marks entities the marker processors stamp
+@fields
+  n: u32 — Unused payload
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/conformance-guest/src/lib.rs
+@source_line 45
+
+---
+
+@type Marker
+@kind struct
+@purpose Which marker processor wrote last
+@fields
+  by: str — The processor's letter
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/conformance-guest/src/lib.rs
+@source_line 53
+
+---
+
+@type Faulty
+@kind struct
+@purpose Makes `conf.fault` trap
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/conformance-guest/src/lib.rs
+@source_line 61
+
+---
+
+@type Burn
+@kind struct
+@purpose Makes `conf.burn` loop this many times
+@fields
+  iterations: u64 — Loop iterations
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/conformance-guest/src/lib.rs
+@source_line 66
+
+---
+
+@type NanProbe
+@kind struct
+@purpose `output` = the bits of `f32::from_bits(input) + 1.0`.
+@fields
+  input: u32 — Input bits
+  output: u32 — Output bits
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/conformance-guest/src/lib.rs
+@source_line 74
+
+---
+
+@type WasiProbe
+@kind struct
+@purpose What WASI reports inside a run (zero natively)
+@fields
+  wall_ns: u64 — Wall clock, nanoseconds since the epoch
+  mono_ns: u64 — Monotonic clock, nanoseconds
+  random: u64 — `get-random-u64`
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/conformance-guest/src/lib.rs
+@source_line 84
+
+---
+
+@type StaticProbe
+@kind struct
+@purpose How many runs this instance's static counter has seen
+@fields
+  runs: u32 — Runs seen
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/conformance-guest/src/lib.rs
+@source_line 96
+
+---
+
+@type SpawnRequest
+@kind struct
+@purpose Asks `conf.spawner` to spawn a template, then despawns itself
+@fields
+  template: str — Template name
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/conformance-guest/src/lib.rs
+@source_line 104
+
+---
+
+@type Ping
+@kind struct
+@purpose Raised on an entity to get a `conf.Pong` back
+@fields
+  amount: u32 — Any number
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/conformance-guest/src/lib.rs
+@source_line 112
+
+---
+
+@type Pong
+@kind struct
+@purpose `conf.pong`'s answer: the ping's amount plus one
+@fields
+  amount: u32 — The ping's amount plus one
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/conformance-guest/src/lib.rs
+@source_line 120
+
+---
+
+@type Conformance
+@kind struct
+@purpose The conformance module
+@methods describe, run
+@implements [Module]
+@source_file tests/fixtures/script/conformance-guest/src/lib.rs
+@source_line 126
+
+---
+
+@fn Conformance.describe
+@sig () -> ModuleDesc
+@calls [concordia-script-guest.describe_type, concordia-script-guest.processor, concordia-script-guest.ProcessorBuilder.reads, concordia-script-guest.ProcessorBuilder.writes, concordia-script-guest.ProcessorBuilder.build, concordia-script-guest.ProcessorBuilder.with, concordia-script-guest.ProcessorBuilder.after, concordia-script-guest.ProcessorBuilder.receives]
+@trait_impl Module
+@source_file tests/fixtures/script/conformance-guest/src/lib.rs
+@source_line 131
+
+---
+
+@fn Conformance.run
+@sig (name: str, ctx: RunCtx) -> None ! str
+@calls [integrate, mark, pong, fault, spawner, burn, nan, wasi, statics]
+@trait_impl Module
+@source_file tests/fixtures/script/conformance-guest/src/lib.rs
+@source_line 192
+
+---
+
+@fn integrate
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.dt, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.write]
+@source_file tests/fixtures/script/conformance-guest/src/lib.rs
+@source_line 209
+
+---
+
+@fn mark
+@sig (ctx: RunCtx, by: str) -> None ! str
+@calls [concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.insert]
+@source_file tests/fixtures/script/conformance-guest/src/lib.rs
+@source_line 224
+
+---
+
+@fn pong
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.signals, concordia-script-guest.RunCtx.signal]
+@source_file tests/fixtures/script/conformance-guest/src/lib.rs
+@source_line 232
+
+---
+
+@fn fault
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.log]
+@source_file tests/fixtures/script/conformance-guest/src/lib.rs
+@source_line 244
+
+---
+
+@fn spawner
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.spawn_template, concordia-script-guest.RunCtx.despawn]
+@source_file tests/fixtures/script/conformance-guest/src/lib.rs
+@source_line 252
+
+---
+
+@fn burn
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.log]
+@source_file tests/fixtures/script/conformance-guest/src/lib.rs
+@source_line 261
+
+---
+
+@fn nan
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.write]
+@source_file tests/fixtures/script/conformance-guest/src/lib.rs
+@source_line 275
+
+---
+
+@fn wasi
+@sig (ctx: RunCtx) -> None ! str
+@calls [wasi_probe, concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.tick, concordia-script-guest.RunCtx.write]
+@source_file tests/fixtures/script/conformance-guest/src/lib.rs
+@source_line 283
+
+---
+
+@fn wasi_probe
+@sig () -> WasiProbe
+@source_file tests/fixtures/script/conformance-guest/src/lib.rs
+@source_line 293
+
+---
+
+@fn statics
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.write]
+@source_file tests/fixtures/script/conformance-guest/src/lib.rs
+@source_line 310

@@ -1,0 +1,2429 @@
+@module concordia-api
+@lang rust
+@version 0.0.0
+@purpose The Concordia Engine API: one typed API for the editor, CLI, tests and agents
+@depends [concordia-api/methods, concordia-command, concordia-core, concordia-reflect, concordia-scene, concordia-terra, concordia-terra-sim]
+@aid_version 0.2
+@code_version git:4afe6233
+@global_state
+  method::methods::REGISTRY: OnceLock<MethodRegistry> — core-only method registry, built once per process [src: crates/concordia-api/src/method.rs:179-185]
+@aid_status draft
+@aid_generated_by layer2-generator
+
+---
+
+@const PROTOCOL_VERSION
+@purpose Engine API protocol version reported by `session.open`.
+@type u32
+@value 1
+@source_file crates/concordia-api/src/lib.rs
+@source_line 60
+
+---
+
+@const UI_BOUNDS_LAYER
+@purpose The debug layer that outlines every UI node (drawn by the UI module, not as geometry); hosts request it through `UiFrame.bounds` rather than `Engine.debug_geometry` [src: crates/concordia-api/src/ui_draw.rs:6-7] [src: crates/concordia-api/src/ui_draw.rs:18-19]
+@type str
+@value "ui_bounds"
+@source_file crates/concordia-api/src/ui_draw.rs
+@source_line 7
+
+---
+
+@type UiFrame
+@kind struct
+@purpose What the UI is drawn into: the target's pixel size and its pixels per logical pixel. Built by the host per draw and passed by reference to every module's `ui_draw` [src: crates/concordia-api/src/engine.rs:204-213]
+@fields
+  width: u32 — Width in pixels
+  height: u32 — Height in pixels
+  scale: f32 — Pixels per logical pixel (the window's scale factor; 1 for captures)
+  bounds: bool — Outline every node (the `ui_bounds` debug layer)
+  clip_from_world: Mat4? — The drawing camera's clip-from-world matrix, which places world-space UI (none: world roots aren't drawn)
+@methods new, logical
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-api/src/ui_draw.rs
+@source_line 11
+@invariants
+  - `width`/`height` are physical target pixels; logical size is derived by dividing by `scale` [src: crates/concordia-api/src/ui_draw.rs:38-45]
+  - `clip_from_world: None` means world-space UI roots are not drawn at all [src: crates/concordia-api/src/ui_draw.rs:20-22]
+
+---
+
+@fn UiFrame.new
+@purpose A frame of `width` × `height` pixels at scale 1
+@sig (width: u32, height: u32) -> UiFrame
+@source_file crates/concordia-api/src/ui_draw.rs
+@source_line 27
+@post scale = 1.0, bounds = false, clip_from_world = None [src: crates/concordia-api/src/ui_draw.rs:27-35]
+
+---
+
+@fn UiFrame.logical
+@purpose The viewport in logical pixels (`width / scale`, `height / scale`). A non-finite or non-positive `scale` is treated as 1, so this never divides by zero or yields NaN/inf from a bad scale [src: crates/concordia-api/src/ui_draw.rs:38-45]
+@sig (self) -> [f32; 2]
+@source_file crates/concordia-api/src/ui_draw.rs
+@source_line 38
+
+---
+
+@type UiDrawList
+@kind struct
+@purpose Every quad to draw, in order, plus the textures they sample
+@fields
+  quads: [UiQuad] — Quads, back to front
+  textures: [UiTexture] — Textures the quads name by index
+@methods is_empty, append
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/concordia-api/src/ui_draw.rs
+@source_line 50
+@invariants
+  - Every `UiPaint::Texture.texture` and `UiPaint::Glyph.texture` is an index into this list's own `textures` [src: crates/concordia-api/src/ui_draw.rs:142-143] [src: crates/concordia-api/src/ui_draw.rs:151-152]
+  - Quads are drawn in vector order, back to front [src: crates/concordia-api/src/ui_draw.rs:51-52]
+
+---
+
+@fn UiDrawList.is_empty
+@purpose Whether there is nothing to draw: looks only at `quads`, so a list holding textures but no quads counts as empty [src: crates/concordia-api/src/ui_draw.rs:59-61]
+@sig (self) -> bool
+@source_file crates/concordia-api/src/ui_draw.rs
+@source_line 59
+
+---
+
+@fn UiDrawList.append
+@purpose Concatenates `other` onto this list, shifting each of `other`'s Texture/Glyph indices by the number of textures already here so they still name the right texture [src: crates/concordia-api/src/ui_draw.rs:64-75]
+@sig (mut self, other: UiDrawList) -> None
+@source_file crates/concordia-api/src/ui_draw.rs
+@source_line 64
+@post Textures are appended, not deduplicated: two modules that sample the same atlas each contribute a copy; dedup is left to the renderer's `(key, generation)` cache [src: crates/concordia-api/src/ui_draw.rs:73-74] [src: crates/concordia-api/src/ui_draw.rs:200]
+
+---
+
+@type UiQuad
+@kind struct
+@purpose One rectangle: its paint, rounded corners, border, clip and an optional fill mask
+@fields
+  rect: [f32; 4] — `[x, y, w, h]` in target pixels (origin top left, y down)
+  clip: [f32; 4] — `[x0, y0, x1, y1]`: pixels outside are discarded
+  radius: [f32; 4] — Corner radii `[top left, top right, bottom right, bottom left]` in pixels
+  border: f32 — Border width in pixels (drawn inside the rect)
+  border_color: [f32; 4] — Linear RGBA border color
+  paint: UiPaint — What fills the inside
+  mask: UiMask — Which part of the quad shows
+  opacity: f32 — Multiplies the whole quad's alpha
+@methods new
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-api/src/ui_draw.rs
+@source_line 80
+@invariants
+  - All geometry (`rect`, `clip`, `radius`, `border`) is in target pixels, origin top-left, y down [src: crates/concordia-api/src/ui_draw.rs:81-88]
+  - Colors are linear RGBA, not sRGB [src: crates/concordia-api/src/ui_draw.rs:89-90]
+
+---
+
+@fn UiQuad.new
+@purpose A quad of `paint` over `rect`, unclipped, square, borderless and opaque
+@sig (rect: [f32; 4], paint: UiPaint) -> UiQuad
+@source_file crates/concordia-api/src/ui_draw.rs
+@source_line 101
+@post clip = [f32::MIN, f32::MIN, f32::MAX, f32::MAX] (effectively unclipped), radius 0, border 0, mask None, opacity 1 [src: crates/concordia-api/src/ui_draw.rs:101-112]
+
+---
+
+@type UiPaint
+@kind enum
+@purpose A quad's fill
+@variants
+  | None — Nothing (a border only)
+  | Solid([f32; 4]) — One linear RGBA color
+  | Linear(from: [f32; 2], to: [f32; 2], stops: [UiStop]) — A linear gradient from `from` to `to` (pixels)
+  | Radial(center: [f32; 2], radius: [f32; 2], stops: [UiStop]) — A radial gradient: offset 1 at `radius` (pixels, per axis) from `center`
+  | Texture(texture: u32, uv: [f32; 4], tint: [f32; 4]) — A texture's `uv` rect (`[u0, v0, u1, v1]`), multiplied by `tint`
+  | Glyph(texture: u32, uv: [f32; 4], color: [f32; 4]) — A glyph: the atlas's coverage at `uv` times `color`
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-api/src/ui_draw.rs
+@source_line 117
+@invariants
+  - Linear and Radial gradients carry 2–8 ascending stops; this is a documented contract only and is not checked in this crate [src: crates/concordia-api/src/ui_draw.rs:128-129] [src: crates/concordia-api/src/ui_draw.rs:137-138]
+  - Glyph paints index an `R8` atlas page [src: crates/concordia-api/src/ui_draw.rs:151-152]
+
+---
+
+@type UiStop
+@kind struct
+@purpose A gradient stop
+@fields
+  offset: f32 — Position along the gradient, 0..1.
+  color: [f32; 4] — Linear RGBA
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-api/src/ui_draw.rs
+@source_line 162
+
+---
+
+@type UiMask
+@kind enum
+@purpose Which part of a quad shows (progress fills). `Angular` keeps the pixels whose angle about `center` lies within `cw` radians clockwise or `ccw` radians counterclockwise of `start` (radians, 0 is up, clockwise positive) [src: crates/concordia-api/src/ui_draw.rs:169-187]
+@variants
+  | None — All of it
+  | Angular(center: [f32; 2], start: f32, cw: f32, ccw: f32) — The pixels whose angle about `center` lies within `cw` radians clockwise or `ccw` radians counterclockwise of...
+@implements [Debug, Clone, Copy, PartialEq, Default]
+@source_file crates/concordia-api/src/ui_draw.rs
+@source_line 171
+
+---
+
+@type UiTextureFormat
+@kind enum
+@purpose A texture's pixel format
+@variants
+  | Rgba8Srgb — sRGB RGBA8 (images)
+  | Rgba8Linear — Linear RGBA8
+  | R8 — One coverage byte per pixel (glyph atlases)
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-api/src/ui_draw.rs
+@source_line 191
+
+---
+
+@type UiTexture
+@kind struct
+@purpose A texture the UI samples, cached by the renderer under `(key, generation)`
+@fields
+  key: u64 — Stable identity (an image's asset, an atlas page)
+  generation: u64 — Changes whenever the pixels do
+  width: u32 — Width in pixels
+  height: u32 — Height in pixels
+  format: UiTextureFormat — The format
+  pixels: Arc[bytes] — Rows top to bottom
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-api/src/ui_draw.rs
+@source_line 202
+@invariants
+  - `generation` must change whenever `pixels` change, because the renderer caches by `(key, generation)` [src: crates/concordia-api/src/ui_draw.rs:200] [src: crates/concordia-api/src/ui_draw.rs:205-206]
+  - `pixels` is an `Arc<[u8]>`, so cloning a texture or a draw list shares the pixel buffer rather than copying it [src: crates/concordia-api/src/ui_draw.rs:213-214]
+
+---
+
+@type DebugGeometry
+@kind struct
+@purpose A layer's world-space geometry for one world, returned by the module that owns the layer and projected by the renderer over a view [src: crates/concordia-api/src/debug_draw.rs:1-2] [src: crates/concordia-api/src/debug_draw.rs:6-13]
+@fields
+  lines: [DebugLine] — Line segments
+  triangles: [DebugTriangle] — Filled triangles
+@methods line, circle
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/concordia-api/src/debug_draw.rs
+@source_line 8
+
+---
+
+@fn DebugGeometry.line
+@purpose Adds a segment from `from` to `to`
+@sig (mut self, from: Vec3, to: Vec3, color: [f32; 4]) -> None
+@source_file crates/concordia-api/src/debug_draw.rs
+@source_line 37
+
+---
+
+@fn DebugGeometry.circle
+@purpose Adds a circle of `radius` around `centre` in the plane of the unit axes `u` and `v`, as `segments` joined segments (none for 0). The last segment ends at angle TAU, so the loop is closed [src: crates/concordia-api/src/debug_draw.rs:41-59]
+@sig (mut self, centre: Vec3, u: Vec3, v: Vec3, radius: f32, segments: usize, color: [f32; 4]) -> None
+@calls [DebugGeometry.line]
+@source_file crates/concordia-api/src/debug_draw.rs
+@source_line 43
+@pre `u` and `v` should be unit length and orthogonal for a true circle; this is not checked [src: crates/concordia-api/src/debug_draw.rs:41] [src: crates/concordia-api/src/debug_draw.rs:54]
+@complexity O(segments) line pushes [src: crates/concordia-api/src/debug_draw.rs:56-58]
+
+---
+
+@type DebugLine
+@kind struct
+@purpose A segment in world space
+@fields
+  from: Vec3 — One end
+  to: Vec3 — The other end
+  color: [f32; 4] — Linear RGBA
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-api/src/debug_draw.rs
+@source_line 17
+
+---
+
+@type DebugTriangle
+@kind struct
+@purpose A filled triangle in world space
+@fields
+  points: [Vec3; 3] — Its corners
+  color: [f32; 4] — Linear RGBA
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-api/src/debug_draw.rs
+@source_line 28
+
+---
+
+@type EngineConfig
+@kind struct
+@purpose Engine settings, consumed by `Engine.new`. Clone is shallow for `log_ring` and `modules`, which are `Arc`s, so clones share the same module instances and log ring [src: crates/concordia-api/src/engine.rs:43-45]
+@fields
+  project: PathBuf — Project root; scene paths are relative to it
+  threads: NonZeroUsize — Job system threads
+  deterministic_ids: u64? — Seed for reproducible ids (tests and gates); `None` uses the clock
+  txn_timeout: Duration — Open transactions are aborted after this long
+  journal: JournalConfig — Journal options
+  sim_rate: TickRate — Default simulation rate
+  sim_seed: u64 — Seed for the play world's `SimRng`
+  log_ring: Arc[LogRing]? — Log ring served by `log.tail` (a private ring if `None`)
+  modules: [Arc[dyn EngineModule]] — Modules added after the core module, in order (ADR-0046)
+@methods new
+@implements [Debug, Clone]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 27
+
+---
+
+@fn EngineConfig.new
+@purpose Defaults for a project at `project`
+@sig (project: impl AsRef[Path]) -> EngineConfig
+@calls [concordia-command.JournalConfig.default]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 50
+@post threads = available_parallelism (1 if unknown), deterministic_ids None, txn_timeout 120 s, TickRate::HZ_60, sim_seed 0, no log ring, no extra modules [src: crates/concordia-api/src/engine.rs:50-62]
+
+---
+
+@type Ids
+@kind enum
+@purpose Id source chosen by `EngineConfig.deterministic_ids`. One instance serves session ids and the ids that edits introduce, so a deterministic run's id sequence depends on how many sessions were opened [src: crates/concordia-api/src/engine.rs:162-165] [src: crates/concordia-api/src/engine.rs:465-468] [src: crates/concordia-api/src/methods/mod.rs:166] [src: crates/concordia-api/src/methods/mod.rs:187]
+@variants
+  | System(SystemIdGen)
+  | Deterministic(DeterministicIdGen)
+@methods next_uuid
+@implements [IdSource]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 66
+
+---
+
+@fn Ids.next_uuid
+@purpose Forwards to the configured generator [src: crates/concordia-api/src/engine.rs:72-77]
+@sig (mut self) -> Uuid ! IdError
+@calls [concordia-core.SystemIdGen.next_uuid, concordia-core.DeterministicIdGen.next_uuid]
+@trait_impl IdSource
+@source_file crates/concordia-api/src/engine.rs
+@source_line 72
+
+---
+
+@type Session
+@kind struct
+@purpose Per-session state
+@fields
+  client: str?
+  actor: Actor?
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 82
+
+---
+
+@type TxnHold
+@kind struct
+@purpose Which session holds the open transaction, and since when. `since` drives the timeout in `Engine.poll` and `Engine.idle_timeout` [src: crates/concordia-api/src/engine.rs:509-511] [src: crates/concordia-api/src/engine.rs:535-536]
+@fields
+  session: SessionId
+  txn: TxnId
+  since: Instant
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 89
+
+---
+
+@type DocumentEdit
+@kind struct
+@purpose One committed edit of a document: who made it, and the texts before and after (`None`: the file was absent). (The L1 purpose came from a doc line that belongs to `OpenScene` [src: crates/concordia-api/src/engine.rs:95-98].) Returned by `Engine.document_history` [src: crates/concordia-api/src/engine.rs:96-105]
+@fields
+  actor: Actor — Who made it
+  before: str? — The text before
+  after: str? — The text after
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 98
+
+---
+
+@type OpenScene
+@purpose The open scene: its edit world, its command log (history), unsaved-changes flag and the current transaction holder [src: crates/concordia-api/src/engine.rs:95] [src: crates/concordia-api/src/engine.rs:107-114]
+@kind struct
+@fields
+  meta: SceneMeta
+  path: str
+  world: World
+  log: CommandLog
+  dirty: bool
+  hold: TxnHold?
+@source_file crates/concordia-api/src/engine.rs
+@source_line 107
+@invariants
+  - `hold` is set while a session holds a transaction opened in `log`; it is cleared before `log.abort` and when an op inside the held transaction fails [src: crates/concordia-api/src/engine.rs:543-547] [src: crates/concordia-api/src/methods/mod.rs:196-199]
+
+---
+
+@type Play
+@kind struct
+@purpose The play world (a clone of the edit world; simulation never touches the edit world)
+@fields
+  world: World
+  sim: SimLoop
+  playing: bool
+  last: Instant
+  states: [dyn Any + Send] — Module runtime state for this play session, dropped with it
+@source_file crates/concordia-api/src/engine.rs
+@source_line 117
+@invariants
+  - Created only from a clone of the open scene's edit world, so simulation never mutates the edit world [src: crates/concordia-api/src/methods/sim.rs:158-159]
+  - Starts paused (`playing: false`) [src: crates/concordia-api/src/methods/sim.rs:166-171]
+  - `states` holds each module's `PlaySetup.state`; it is dropped with the play world [src: crates/concordia-api/src/engine.rs:122-123] [src: crates/concordia-api/src/methods/sim.rs:192-196]
+
+---
+
+@type Engine
+@kind struct
+@purpose Owns all engine state; every call runs on one thread, so mutations are serialized
+@fields
+  config: EngineConfig
+  registry: TypeRegistry
+  modules: [Arc[dyn EngineModule]]
+  methods: Arc[MethodRegistry]
+  states: [dyn Any + Send]
+  ids: Ids
+  jobs: JobSystem
+  sessions: dict[SessionId, Session]
+  scene: OpenScene?
+  play: Play?
+  ring: Arc[LogRing]
+  events: EventHub
+@methods fmt, new, debug_layers, debug_geometry, ui_draw, registry, methods, world, play_world_mut, state, state_mut, registry_and_state_mut, play_state, ids_mut, apply_edits, commit_edits_as, commit_edits, read_text, write_text, document_history, undo_as, registry_and_play_mut, template_catalog, sim_seed, fingerprints, restart_play, step_play, step_play_observed, scene_path, threads, sim_rate, project_file, project, open_session, close_session, call, publish_event, set_event_sink, poll, idle_timeout, abort_held, scene, scene_mut, spawn, spawn_with_thread, scene_text, handle_jsonrpc, request
+@implements [Debug]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 127
+@thread_safety Not shared: all methods take `&self`/`&mut self` on one thread. `Engine.spawn` moves it onto a dedicated thread and hands out `EngineHandle`s that serialize every request through a channel [src: crates/concordia-api/src/engine.rs:126] [src: crates/concordia-api/src/handle.rs:53-61]
+
+---
+
+@fn Engine.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-api/src/engine.rs
+@source_line 143
+
+---
+
+@fn Engine.new
+@purpose Creates an engine with the core module followed by `config.modules`: checks names and debug layers are unique, registers every module's types, builds the method registry, collects engine-lifetime states, starts the job system and picks the id source [src: crates/concordia-api/src/engine.rs:154-184]
+@sig (config: EngineConfig) -> Engine ! ApiError
+@calls [with_core, require_unique_names, require_unique_layers, register_types, MethodRegistry.build, EngineModule.engine_state, concordia-core.JobSystem.new, concordia-core.DeterministicIdGen.new, concordia-core.LogRing.new]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 154
+@errors
+  - ApiErrorKind::Internal — two modules share a name [from: require_unique_names] [src: crates/concordia-api/src/engine.rs:156]
+  - ApiErrorKind::Internal — a debug layer is listed twice [from: require_unique_layers] [src: crates/concordia-api/src/engine.rs:157]
+  - ApiErrorKind::Internal — a module's register_types failed [from: register_types] [src: crates/concordia-api/src/engine.rs:158]
+  - ApiErrorKind::Internal — a method name is provided twice [from: MethodRegistry.build] [src: crates/concordia-api/src/engine.rs:159] [src: crates/concordia-api/src/method.rs:137-145]
+  - ApiErrorKind::Internal — JobSystem::new failed [src: crates/concordia-api/src/engine.rs:161]
+@post Without `config.log_ring`, a private `LogRing` of `LogConfig::DEFAULT_RING_CAPACITY` is created [src: crates/concordia-api/src/engine.rs:166-169]
+
+---
+
+@fn Engine.debug_layers
+@purpose Every module's debug layers, sorted
+@sig (self) -> [str]
+@calls [EngineModule.debug_layers]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 187
+
+---
+
+@fn Engine.debug_geometry
+@purpose `layer`'s geometry in `world` from the first module that lists the layer (`None`: no module draws it, or that module has nothing). Layer names are unique across modules (checked in `Engine.new`) [src: crates/concordia-api/src/engine.rs:195-201] [src: crates/concordia-api/src/engine.rs:575-586]
+@sig (self, layer: str, world: WorldSel) -> DebugGeometry?
+@calls [EngineModule.debug_layers, EngineModule.debug_geometry]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 195
+
+---
+
+@fn Engine.ui_draw
+@purpose Every module's in-game UI for `world`, appended in module order (empty when none draws). Takes `&mut self` so modules can update UI state while drawing [src: crates/concordia-api/src/engine.rs:204-213]
+@sig (mut self, world: WorldSel, frame: UiFrame) -> UiDrawList
+@calls [EngineModule.ui_draw]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 204
+@complexity Allocates per call: it clones the module `Vec` (Arc clones) so each module can borrow the engine mutably [src: crates/concordia-api/src/engine.rs:205-207]
+
+---
+
+@fn Engine.registry
+@purpose The type registry
+@sig (self) -> TypeRegistry
+@source_file crates/concordia-api/src/engine.rs
+@source_line 216
+
+---
+
+@fn Engine.methods
+@purpose Every method this engine serves (core and modules), sorted by name
+@sig (self) -> Arc[MethodRegistry]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 221
+
+---
+
+@fn Engine.world
+@purpose The edit or play world (`NotPlaying` if there is no play world)
+@sig (self, which: WorldSel) -> World ! ApiError
+@calls [concordia-api/methods.world_of]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 226
+@errors
+  - ApiErrorKind::NoSceneOpen — `WorldSel::edit` with no open scene [src: crates/concordia-api/src/methods/mod.rs:99]
+  - ApiErrorKind::NotPlaying — `WorldSel::play` with no play world [src: crates/concordia-api/src/methods/mod.rs:100-104]
+
+---
+
+@fn Engine.play_world_mut
+@purpose The play world for writing (e.g. injected input), created paused from the edit world if there is none
+@sig (mut self) -> World ! ApiError
+@calls [concordia-api/methods.ensure_play]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 231
+@errors
+  - ApiErrorKind::NoSceneOpen — no scene to clone a play world from [from: ensure_play] [src: crates/concordia-api/src/methods/sim.rs:159]
+  - any error a module's `start_play_in` returns [src: crates/concordia-api/src/methods/sim.rs:193]
+  - template errors while expanding spawners [from: expand_play_spawners] [src: crates/concordia-api/src/methods/sim.rs:162]
+  - ApiErrorKind::Internal — SimLoop::new failed [src: crates/concordia-api/src/methods/sim.rs:164-165]
+
+---
+
+@fn Engine.state
+@purpose A module's engine-lifetime state of type `T`, if any: the first state, in module order, that downcasts to `T`. If two modules create states of the same type, only the first one can be reached [src: crates/concordia-api/src/engine.rs:236-238] [src: crates/concordia-api/src/engine.rs:160]
+@sig [T: Any](self) -> T?
+@source_file crates/concordia-api/src/engine.rs
+@source_line 236
+
+---
+
+@fn Engine.state_mut
+@purpose A module's engine-lifetime state of type `T`, mutable
+@sig [T: Any](mut self) -> T?
+@source_file crates/concordia-api/src/engine.rs
+@source_line 241
+
+---
+
+@fn Engine.registry_and_state_mut
+@purpose The type registry and a module's engine-lifetime state of type `T`, borrowed together
+@sig [T: Any](mut self) -> (TypeRegistry, T?)
+@source_file crates/concordia-api/src/engine.rs
+@source_line 246
+
+---
+
+@fn Engine.play_state
+@purpose The state of type `T` a module created for the current play session, if any
+@sig [T: Any](self) -> T?
+@source_file crates/concordia-api/src/engine.rs
+@source_line 252
+@post `None` when there is no play world or no module created a `T` for it [src: crates/concordia-api/src/engine.rs:252-258]
+
+---
+
+@fn Engine.ids_mut
+@purpose The engine's id source (deterministic when configured), for ids a module's edits introduce. It is the same source session ids and the built-in edits draw from [src: crates/concordia-api/src/engine.rs:261-263] [src: crates/concordia-api/src/engine.rs:465-467]
+@sig (mut self) -> impl IdSource
+@source_file crates/concordia-api/src/engine.rs
+@source_line 261
+
+---
+
+@fn Engine.apply_edits
+@purpose Applies `ops` for the caller as one undo step labelled `label`, or inside the caller's open transaction. Same body as `Engine.commit_edits` [src: crates/concordia-api/src/engine.rs:265-274] [src: crates/concordia-api/src/engine.rs:289-296]
+@sig (mut self, ctx: CallCtx, label: str, ops: [EditOp]) -> None ! ApiError
+@calls [concordia-api/methods.edit_all]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 267
+@errors
+  - ApiErrorKind::ActorRequired — `ctx.actor` is None [from: CallCtx.actor] [src: crates/concordia-api/src/methods/mod.rs:159-162]
+  - ApiErrorKind::NoSceneOpen [src: crates/concordia-api/src/methods/mod.rs:169-171]
+  - ApiErrorKind::TxnConflict — another session holds the open transaction (with a `holder` field) [src: crates/concordia-api/src/methods/mod.rs:172-177]
+  - any mapped CommandError [from: map.command] [src: crates/concordia-api/src/methods/mod.rs:196-210]
+@post On failure nothing is applied; if the caller held a transaction it is rolled back, its hold is cleared, and the error suggests beginning a new one [src: crates/concordia-api/src/methods/mod.rs:196-210]
+@post On success, including an empty `ops`, the scene is marked dirty [src: crates/concordia-api/src/methods/mod.rs:181] [src: crates/concordia-api/src/methods/mod.rs:212]
+
+---
+
+@fn Engine.commit_edits_as
+@purpose Applies `ops` as one transaction attributed to `actor` with no session (e.g. a script module's own migration). Refused while any transaction is open; `None` if `ops` is empty [src: crates/concordia-api/src/engine.rs:276-285] [src: crates/concordia-api/src/methods/mod.rs:218-266]
+@sig (mut self, actor: Actor, label: str, ops: [EditOp]) -> TxnId? ! ApiError
+@calls [concordia-api/methods.commit_as]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 278
+@errors
+  - ApiErrorKind::NoSceneOpen [src: crates/concordia-api/src/methods/mod.rs:233-235]
+  - ApiErrorKind::TxnConflict — any transaction is open [src: crates/concordia-api/src/methods/mod.rs:236-244]
+  - any mapped CommandError from begin/apply/commit [src: crates/concordia-api/src/methods/mod.rs:249-263]
+
+---
+
+@fn Engine.commit_edits
+@purpose Applies `ops` for a method call: inside the caller's open transaction, or as one new transaction by its actor and session (one undo step), as the built-in edits do. Identical to `Engine.apply_edits` [src: crates/concordia-api/src/engine.rs:287-296]
+@sig (mut self, ctx: CallCtx, label: str, ops: [EditOp]) -> None ! ApiError
+@calls [concordia-api/methods.edit_all]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 289
+@errors Same as Engine.apply_edits [src: crates/concordia-api/src/methods/mod.rs:152-214]
+
+---
+
+@fn Engine.read_text
+@purpose The current on-disk text of project file `path` (ending in `extension`), or `None` when it doesn't exist. Reads the file system, not the command log [src: crates/concordia-api/src/engine.rs:299-309]
+@sig (self, path: str, extension: str) -> str? ! ApiError
+@calls [Engine.project_file, ApiError.new]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 299
+@errors
+  - ApiErrorKind::InvalidParams — path escapes the project or has the wrong extension [from: Engine.project_file] [src: crates/concordia-api/src/engine.rs:300]
+  - ApiErrorKind::SceneIo — any read error other than NotFound [src: crates/concordia-api/src/engine.rs:304-307]
+
+---
+
+@fn Engine.write_text
+@purpose Writes `text` to project file `path` as one undoable `EditOp::Document` by `ctx`'s actor, labelled `label`, with the current disk text as `before`; returns `false` and records nothing when the file already holds `text` [src: crates/concordia-api/src/engine.rs:311-332]
+@sig (mut self, ctx: CallCtx, label: str, path: str, extension: str, text: str) -> bool ! ApiError
+@calls [Engine.read_text, Engine.commit_edits]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 313
+@errors
+  - errors of Engine.read_text [src: crates/concordia-api/src/engine.rs:321]
+  - errors of Engine.commit_edits (e.g. NoSceneOpen, TxnConflict) [src: crates/concordia-api/src/engine.rs:330]
+
+---
+
+@fn Engine.document_history
+@purpose The open scene's committed (not undone) edits of document `path`, oldest first: who made each and the texts before and after (M4 4.11: attribution in the graph panel). Empty when no scene is open [src: crates/concordia-api/src/engine.rs:334-359]
+@sig (self, path: str) -> [DocumentEdit]
+@calls [concordia-command.CommandLog.done]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 336
+@complexity O(total ops in the done stack) per call [src: crates/concordia-api/src/engine.rs:340-358]
+
+---
+
+@fn Engine.undo_as
+@purpose Undoes `txn`, which must be the latest commit, attributed to `actor`
+@sig (mut self, actor: Actor, txn: TxnId) -> None ! ApiError
+@calls [concordia-api/methods.undo_as]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 362
+@errors
+  - ApiErrorKind::NoSceneOpen [src: crates/concordia-api/src/methods/mod.rs:277-279]
+  - ApiErrorKind::TxnNotFound — `txn` is not the latest committed transaction [src: crates/concordia-api/src/methods/mod.rs:280-285]
+  - mapped CommandError from the undo [src: crates/concordia-api/src/methods/mod.rs:290-300]
+
+---
+
+@fn Engine.registry_and_play_mut
+@purpose The type registry and the play world (if any), borrowed together
+@sig (mut self) -> (TypeRegistry, World?)
+@source_file crates/concordia-api/src/engine.rs
+@source_line 371
+
+---
+
+@fn Engine.template_catalog
+@purpose The project's template catalog: module built-ins plus `templates/**/*.template.ron`, read from disk on every call so edits show up at once [src: crates/concordia-api/src/templates.rs:1-2] [src: crates/concordia-api/src/templates.rs:13-16]
+@sig (self) -> TemplateCatalog ! ApiError
+@calls [catalog]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 376
+
+---
+
+@fn Engine.sim_seed
+@purpose The play-world RNG seed (`[sim] seed`)
+@sig (self) -> u64
+@source_file crates/concordia-api/src/engine.rs
+@source_line 381
+
+---
+
+@fn Engine.fingerprints
+@purpose Every module's [`Fingerprint`]s, in module order (2.8).
+@sig (self) -> [Fingerprint]
+@calls [EngineModule.fingerprints]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 386
+
+---
+
+@fn Engine.restart_play
+@purpose Discards any play world and starts a fresh, paused one from the edit world at tick 0 (at `rate`, or the configured rate)
+@sig (mut self, rate: TickRate?) -> World ! ApiError
+@calls [concordia-api/methods.ensure_play]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 392
+@post The old play world is dropped before the new one is built, so if `ensure_play` fails (e.g. NoSceneOpen) there is no play world left [src: crates/concordia-api/src/engine.rs:396-397]
+
+---
+
+@fn Engine.step_play
+@purpose Advances the play world (created paused if needed) by `ticks` and returns its state hash. Steps whether or not the world is playing, and does not call modules' `after_sim` (only `Engine.poll` does) [src: crates/concordia-api/src/engine.rs:401-409] [src: crates/concordia-api/src/engine.rs:518-522]
+@sig (mut self, ticks: u32) -> WorldHash ! ApiError
+@calls [concordia-api/methods.ensure_play, ApiError.from_kind]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 401
+@errors
+  - errors of ensure_play [src: crates/concordia-api/src/engine.rs:402]
+  - ApiErrorKind::Internal — state_hash failed [src: crates/concordia-api/src/engine.rs:408]
+
+---
+
+@fn Engine.step_play_observed
+@purpose Advances the play world exactly one tick, calling `observe` after each wave of systems and each phase's command flush (diagnostics), and returns its hash [src: crates/concordia-api/src/engine.rs:411-424]
+@sig (mut self, observe: dyn fn(str, World) -> None) -> WorldHash ! ApiError
+@calls [concordia-api/methods.ensure_play, ApiError.from_kind]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 413
+
+---
+
+@fn Engine.scene_path
+@purpose The open scene's project-relative path
+@sig (self) -> str?
+@source_file crates/concordia-api/src/engine.rs
+@source_line 427
+
+---
+
+@fn Engine.threads
+@purpose Job system threads
+@sig (self) -> NonZeroUsize
+@calls [concordia-core.JobSystem.threads]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 432
+
+---
+
+@fn Engine.sim_rate
+@purpose The configured tick rate (`[sim] rate_hz`)
+@sig (self) -> TickRate
+@source_file crates/concordia-api/src/engine.rs
+@source_line 437
+
+---
+
+@fn Engine.project_file
+@purpose Resolves a project-relative path ending in `extension`, refusing anything that escapes the project (`InvalidParams` at `/path`). The check is lexical: every component must be `Normal`, so `..`, `.`, a leading `/` or a drive prefix are refused, and the name must be longer than the bare extension [src: crates/concordia-api/src/engine.rs:443-456]
+@sig (self, path: str, extension: str) -> PathBuf ! ApiError
+@calls [ApiError.new, ApiError.at]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 443
+@pre Symlinks inside the project are not resolved, so a link that points outside the project is followed [src: crates/concordia-api/src/engine.rs:444-447] [src: crates/concordia-api/src/engine.rs:455]
+
+---
+
+@fn Engine.project
+@purpose The project root
+@sig (self) -> Path
+@source_file crates/concordia-api/src/engine.rs
+@source_line 459
+
+---
+
+@fn Engine.open_session
+@purpose Starts a session (one per connection) with no client name and no default actor (set later by `session.open`) [src: crates/concordia-api/src/engine.rs:464-471] [src: crates/concordia-api/src/engine.rs:80-85]
+@sig (mut self) -> SessionId
+@calls [concordia-core.IdSource.next_id]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 464
+@errors panic: the fallback `SystemIdGen.next_id()` fails ("system ids never fail") after the configured source fails [src: crates/concordia-api/src/engine.rs:468]
+
+---
+
+@fn Engine.close_session
+@purpose Ends a session: drops its state, its event sink and subscriptions, and aborts the transaction it holds (reason "session_closed") [src: crates/concordia-api/src/engine.rs:474-478]
+@sig (mut self, session: SessionId) -> None
+@calls [EventHub.remove, Engine.abort_held]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 474
+@post No `pending`/`aborted` event is published for this abort; publication only happens inside `Engine.call` [src: crates/concordia-api/src/engine.rs:477] [src: crates/concordia-api/src/engine.rs:490-492]
+
+---
+
+@fn Engine.call
+@purpose Calls `method` for `session`: runs housekeeping first, records the history position, dispatches, and publishes events only if the call succeeded [src: crates/concordia-api/src/engine.rs:481-494]
+@sig (mut self, session: SessionId, method: str, params: Value) -> Value ! ApiError
+@calls [Engine.poll, Marker.of, dispatch, publish_after]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 481
+@errors All dispatch errors pass through unchanged [from: dispatch] [src: crates/concordia-api/src/engine.rs:489]
+@post A failed call publishes nothing, even if it rolled back the caller's open transaction [src: crates/concordia-api/src/engine.rs:490-492] [src: crates/concordia-api/src/methods/mod.rs:196-199]
+
+---
+
+@fn Engine.publish_event
+@purpose Sends an `events.event` on `topic` to subscribed sessions (module methods use it, e.g. Studio)
+@sig (mut self, topic: Topic, params: Value) -> None
+@calls [EventHub.wants, EventHub.publish]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 497
+@pre `params` should be a JSON object, since `EventHub.publish` inserts a `topic` key into it [src: crates/concordia-api/src/events.rs:73-74]
+
+---
+
+@fn Engine.set_event_sink
+@purpose Lets `session` receive pushed events (transports that can push call this once per session)
+@sig (mut self, session: SessionId, sink: EventSink) -> None
+@calls [EventHub.set_sink]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 504
+@post Replaces any earlier sink for the session [src: crates/concordia-api/src/events.rs:45-47]
+
+---
+
+@fn Engine.poll
+@purpose Housekeeping on the engine thread: aborts a transaction held for at least `txn_timeout` (reason "timeout"), advances a playing simulation by the real time since the last poll, and calls every module's `after_sim` if at least one tick ran [src: crates/concordia-api/src/engine.rs:509-523]
+@sig (mut self, now: Instant) -> None
+@calls [Engine.abort_held, EngineModule.after_sim]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 509
+@complexity Clones the module `Vec` when the sim advanced [src: crates/concordia-api/src/engine.rs:519]
+
+---
+
+@fn Engine.idle_timeout
+@purpose How long the engine thread may sleep before `poll` has work: while playing, until the next tick is due; otherwise, until the held transaction times out; `None` (sleep until a request) when neither applies [src: crates/concordia-api/src/engine.rs:526-537]
+@sig (self) -> Duration?
+@source_file crates/concordia-api/src/engine.rs
+@source_line 526
+
+---
+
+@fn Engine.abort_held
+@purpose Clears the hold and aborts the open transaction if the current hold matches `matches`; a failed abort is logged with tracing::error and dropped [src: crates/concordia-api/src/engine.rs:539-552]
+@sig (mut self, matches: fn(TxnHold) -> bool, reason: str) -> None
+@calls [concordia-command.CommandLog.abort]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 539
+
+---
+
+@fn Engine.scene
+@purpose The open scene, or `NoSceneOpen` [src: crates/concordia-api/src/engine.rs:554-558]
+@sig (self) -> OpenScene ! ApiError
+@calls [ApiError.from_kind]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 554
+
+---
+
+@fn Engine.scene_mut
+@purpose The open scene for writing, or `NoSceneOpen` [src: crates/concordia-api/src/engine.rs:560-564]
+@sig (mut self) -> OpenScene ! ApiError
+@calls [ApiError.from_kind]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 560
+
+---
+
+@fn require_unique_names
+@purpose Fails `Engine.new` with Internal if two modules return the same `name()` [src: crates/concordia-api/src/engine.rs:567-573]
+@sig (modules: [Arc[dyn EngineModule]]) -> None ! ApiError
+@calls [EngineModule.name, internal]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 567
+
+---
+
+@fn require_unique_layers
+@purpose Fails `Engine.new` with Internal if a debug layer name appears twice across all modules, including twice within the same module (although the message says "two modules") [src: crates/concordia-api/src/engine.rs:575-586]
+@sig (modules: [Arc[dyn EngineModule]]) -> None ! ApiError
+@calls [EngineModule.debug_layers, internal, EngineModule.name]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 575
+
+---
+
+@fn register_types
+@purpose Builds the type registry by calling every module's `register_types` in module order; the first failure becomes Internal, prefixed with the module name [src: crates/concordia-api/src/engine.rs:588-596]
+@sig (modules: [Arc[dyn EngineModule]]) -> TypeRegistry ! ApiError
+@calls [concordia-reflect.TypeRegistry.new, EngineModule.register_types, internal, EngineModule.name]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 588
+
+---
+
+@fn internal
+@purpose Wraps an unexpected failure
+@sig (e: impl Display) -> ApiError
+@calls [ApiError.new]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 599
+
+---
+
+@fn Engine.spawn
+@purpose Moves the engine onto a dedicated thread (all calls are serialized there) and returns a cloneable handle; consumes the engine [src: crates/concordia-api/src/handle.rs:47-50]
+@sig (self) -> EngineHandle
+@calls [Engine.spawn_with_thread]
+@source_file crates/concordia-api/src/handle.rs
+@source_line 48
+@errors panic: the OS cannot start the thread [src: crates/concordia-api/src/handle.rs:56-59]
+
+---
+
+@fn Engine.spawn_with_thread
+@purpose Like `Engine.spawn`, also returning the join handle of the thread named "concordia-engine", for use with `join_engine` [src: crates/concordia-api/src/handle.rs:53-61]
+@sig (self) -> (EngineHandle, JoinHandle[None])
+@calls [run]
+@source_file crates/concordia-api/src/handle.rs
+@source_line 53
+@errors panic: the OS cannot start the thread [src: crates/concordia-api/src/handle.rs:59]
+
+---
+
+@type Request
+@purpose A message from an `EngineHandle` to the engine thread; replies travel back on tokio oneshot channels [src: crates/concordia-api/src/handle.rs:15-31]
+@kind enum
+@variants
+  | Open(Sender[SessionId])
+  | Close(SessionId)
+  | Sink(SessionId, EventSink)
+  | Run(dyn fn(Engine) -> None + Send)
+  | Rpc(session: SessionId, text: str, reply: Sender[str?])
+  | Call(session: SessionId, method: str, params: Value, reply: Sender[Result[Value, ApiError]])
+@methods fmt
+@implements [Debug]
+@source_file crates/concordia-api/src/handle.rs
+@source_line 15
+
+---
+
+@fn Request.fmt
+@purpose Prints only "Request" (payloads hold closures and sinks) [src: crates/concordia-api/src/handle.rs:40-44]
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-api/src/handle.rs
+@source_line 41
+
+---
+
+@type EngineHandle
+@kind struct
+@purpose A cloneable handle to an engine thread. Cloning is cheap (an mpsc Sender plus an Arc of the method registry). The thread exits once every handle is dropped [src: crates/concordia-api/src/handle.rs:33-38] [src: crates/concordia-api/src/handle.rs:83-87]
+@fields
+  tx: Sender[Request]
+  methods: Arc[MethodRegistry]
+@methods send, methods, open_session, close_session, run, set_event_sink, handle_jsonrpc, call
+@implements [Debug, Clone, EngineLink]
+@source_file crates/concordia-api/src/handle.rs
+@source_line 35
+
+---
+
+@fn EngineHandle.send
+@purpose Queues a request for the engine thread
+@sig (self, request: Request) -> None ! ApiError
+@calls [internal]
+@source_file crates/concordia-api/src/handle.rs
+@source_line 124
+@errors ApiErrorKind::Internal — "the engine thread has stopped" (the receiver is gone) [src: crates/concordia-api/src/handle.rs:124-128]
+
+---
+
+@fn EngineHandle.methods
+@purpose Every method the engine serves (fixed for the engine's lifetime)
+@sig (self) -> MethodRegistry
+@trait_impl EngineLink
+@source_file crates/concordia-api/src/handle.rs
+@source_line 131
+
+---
+
+@fn EngineHandle.open_session
+@purpose Starts a session
+@sig async (self) -> SessionId ! ApiError
+@sig (self) -> BoxFuture[Result[SessionId, ApiError]]
+@calls [EngineHandle.send]
+@trait_impl EngineLink
+@source_file crates/concordia-api/src/handle.rs
+@source_line 136
+@errors ApiErrorKind::Internal — the thread has stopped, or it dropped the reply before answering [src: crates/concordia-api/src/handle.rs:136-140]
+
+---
+
+@fn EngineHandle.close_session
+@purpose Ends a session (aborting its open transaction). Fire and forget: a send failure is ignored [src: crates/concordia-api/src/handle.rs:142-145]
+@sig (self, session: SessionId) -> None
+@calls [EngineHandle.send]
+@trait_impl EngineLink
+@source_file crates/concordia-api/src/handle.rs
+@source_line 143
+
+---
+
+@fn EngineHandle.run
+@purpose Runs `f` with the engine on its thread, in order with calls (for in-process hosts, e.g. the editor shell attaching a window surface) [src: crates/concordia-api/src/handle.rs:147-158]
+@sig async [T: Send](self, f: fn(Engine) -> T + Send) -> T ! ApiError
+@calls [EngineHandle.send]
+@source_file crates/concordia-api/src/handle.rs
+@source_line 149
+@errors ApiErrorKind::Internal — the thread has stopped or the reply was dropped [src: crates/concordia-api/src/handle.rs:156-157]
+@pre `f` must not panic: `serve` calls it directly with no unwind guard, so a panic ends the engine thread, and every later request fails with Internal [src: crates/concordia-api/src/handle.rs:104] [src: crates/concordia-api/src/handle.rs:124-128]
+@post Edits made inside `f` do not go through `Engine.call`, so they publish no events [src: crates/concordia-api/src/handle.rs:104] [src: crates/concordia-api/src/engine.rs:490-492]
+
+---
+
+@fn EngineHandle.set_event_sink
+@purpose Lets `session` receive pushed events (see [`Engine::set_event_sink`])
+@sig (self, session: SessionId, sink: EventSink) -> None
+@calls [EngineHandle.send]
+@source_file crates/concordia-api/src/handle.rs
+@source_line 161
+@post Fire and forget: a send failure is ignored [src: crates/concordia-api/src/handle.rs:161-163]
+
+---
+
+@fn EngineHandle.handle_jsonrpc
+@purpose Handles one JSON-RPC message on the engine thread. Returns `None` when there is nothing to send back, and also when the engine thread has stopped; the two cases cannot be told apart [src: crates/concordia-api/src/handle.rs:165-175]
+@sig async (self, session: SessionId, text: str) -> str?
+@calls [EngineHandle.send]
+@source_file crates/concordia-api/src/handle.rs
+@source_line 166
+
+---
+
+@fn EngineHandle.call
+@purpose Calls a method directly (used by in-process adapters such as MCP)
+@sig async (self, session: SessionId, method: str, params: Value) -> Value ! ApiError
+@sig (self, session: SessionId, method: str, params: Value) -> BoxFuture[Result[Value, ApiError]]
+@calls [EngineHandle.send]
+@trait_impl EngineLink
+@source_file crates/concordia-api/src/handle.rs
+@source_line 178
+@errors
+  - ApiErrorKind::Internal — the thread has stopped or the reply was dropped [src: crates/concordia-api/src/handle.rs:185-191]
+  - any ApiError the engine returns, passed through [src: crates/concordia-api/src/handle.rs:191]
+
+---
+
+@fn join_engine
+@purpose Waits up to `timeout` for the engine thread to finish, which it does once every `EngineHandle` is dropped. Returns false if it is still running at the deadline, and also if the thread panicked (`join` returns Err) [src: crates/concordia-api/src/handle.rs:64-75]
+@sig (thread: JoinHandle[None], timeout: Duration) -> bool
+@source_file crates/concordia-api/src/handle.rs
+@source_line 66
+@complexity Polls `is_finished` every 5 ms [src: crates/concordia-api/src/handle.rs:68-73]
+
+---
+
+@fn run
+@purpose The engine thread's loop: sleeps up to `idle_timeout` (or blocks when it is None), polls every iteration, then serves the request if one arrived; returns when every sender is gone [src: crates/concordia-api/src/handle.rs:77-95]
+@sig (engine: Engine, rx: Receiver[Request]) -> None
+@calls [Engine.idle_timeout, Engine.poll, serve]
+@source_file crates/concordia-api/src/handle.rs
+@source_line 77
+
+---
+
+@fn serve
+@purpose Runs one request against the engine; replies whose receiver has gone away are ignored [src: crates/concordia-api/src/handle.rs:97-121]
+@sig (engine: Engine, request: Request) -> None
+@calls [Engine.open_session, Engine.close_session, Engine.set_event_sink, Engine.handle_jsonrpc, Engine.call]
+@source_file crates/concordia-api/src/handle.rs
+@source_line 97
+
+---
+
+@fn Engine.handle_jsonrpc
+@purpose Handles one JSON-RPC message (request, notification or batch); `None` if nothing should be sent back
+@sig (mut self, session: SessionId, text: str) -> str?
+@calls [error_response, ApiError.new, Engine.request]
+@source_file crates/concordia-api/src/rpc.rs
+@source_line 11
+@errors
+  - ApiErrorKind::ParseError — text is not JSON (response id null) [src: crates/concordia-api/src/rpc.rs:12-23]
+  - ApiErrorKind::InvalidRequest — empty batch array (id null) [src: crates/concordia-api/src/rpc.rs:25-31]
+@post A batch returns an array of only the non-None responses, or `None` if every item was a notification [src: crates/concordia-api/src/rpc.rs:32-38]
+
+---
+
+@fn Engine.request
+@purpose Handles one request object: invalid requests get an error response, using the id if there was one and null otherwise. Valid notifications (no `id` key) still run but get no response. An explicit `"id": null` counts as a request and gets a response [src: crates/concordia-api/src/rpc.rs:43-56]
+@sig (mut self, session: SessionId, request: Value) -> Value?
+@calls [parse_request, error_response, Engine.call]
+@source_file crates/concordia-api/src/rpc.rs
+@source_line 43
+
+---
+
+@fn parse_request
+@purpose Validates the JSON-RPC 2.0 envelope and extracts `(method, params)`; absent or null params become `Value::Null` [src: crates/concordia-api/src/rpc.rs:59-88]
+@sig (request: Value) -> (str, Value) ! ApiError
+@calls [ApiError.new]
+@source_file crates/concordia-api/src/rpc.rs
+@source_line 59
+@errors
+  - ApiErrorKind::InvalidRequest — not an object, `jsonrpc` is not "2.0", `id` is not string/number/null, or `method` is not a string [src: crates/concordia-api/src/rpc.rs:60-76]
+  - ApiErrorKind::InvalidParams — params is present but not an object (positional params are unsupported) [src: crates/concordia-api/src/rpc.rs:77-86]
+
+---
+
+@fn error_response
+@purpose Wraps an ApiError as a JSON-RPC 2.0 error response with `id` [src: crates/concordia-api/src/rpc.rs:90-92]
+@sig (id: Value, error: ApiError) -> Value
+@source_file crates/concordia-api/src/rpc.rs
+@source_line 90
+
+---
+
+@type ApiErrorKind
+@kind enum
+@purpose Every kind of API error
+@variants
+  | ParseError — The text is not JSON
+  | InvalidRequest — The JSON is not a valid JSON-RPC 2.0 request
+  | MethodNotFound — No such method
+  | InvalidParams — Params do not match the method's schema
+  | Internal — An engine bug
+  | EntityNotFound — No entity has the given id
+  | ComponentNotRegistered — The component name is not registered
+  | ValueInvalid — A component value is invalid
+  | ActorRequired — A mutating call has no actor
+  | ActorMalformed — The actor string is malformed
+  | TxnConflict — Another session holds an open transaction
+  | NothingToUndo — The undo stack is empty
+  | NothingToRedo — The redo stack is empty
+  | SceneIo — A file could not be read or written
+  | SceneParse — A scene file could not be parsed
+  | NoSceneOpen — No scene is open
+  | SceneDirty — The open scene has unsaved changes
+  | NotPlaying — There is no play world
+  | TxnNotFound — The transaction id is not open
+  | GpuUnavailable — No GPU device is available for rendering
+  | TaskNotFound — No Studio task has the given id
+  | TaskTransition — The task's status cannot change that way
+  | NotPermitted — A Studio gate or role scope does not allow this actor to do this
+  | EngineExited — The shared engine this client was attached to has exited (ADR-0082)
+  | ScriptFailed — A gameplay script module failed to load, reload or migrate (ADR-0061)
+  | ReplayMismatch — A replay was recorded with a different build, scene, seed or input map (ADR-0072)
+@methods code, from_name, name, default_message, default_suggestion
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash]
+@source_file crates/concordia-api/src/error.rs
+@source_line 8
+@invariants
+  - `ALL` must list every variant: `from_name` searches only `ALL`, so a variant left out cannot be rebuilt from the wire. The compiler checks the array's length but not that it covers every variant [src: crates/concordia-api/src/error.rs:65-92] [src: crates/concordia-api/src/error.rs:125-127]
+  - Codes are not unique: ActorRequired and ActorMalformed share -32004, and NothingToUndo and NothingToRedo share -32006. Clients must tell them apart by `data.kind` [src: crates/concordia-api/src/error.rs:105] [src: crates/concordia-api/src/error.rs:107]
+
+---
+
+@fn ApiErrorKind.code
+@purpose The JSON-RPC error code: standard -32700..-32603 for protocol errors, -32001..-32019 for engine kinds [src: crates/concordia-api/src/error.rs:95-122]
+@sig (self) -> i32
+@source_file crates/concordia-api/src/error.rs
+@source_line 95
+
+---
+
+@fn ApiErrorKind.from_name
+@purpose The kind whose [`ApiErrorKind::name`] is `name`
+@sig (name: str) -> ApiErrorKind?
+@source_file crates/concordia-api/src/error.rs
+@source_line 125
+@post `None` for an unknown name (a linear search of `ALL`) [src: crates/concordia-api/src/error.rs:125-127]
+
+---
+
+@fn ApiErrorKind.name
+@purpose The stable name used in `data.kind`.
+@sig (self) -> str
+@source_file crates/concordia-api/src/error.rs
+@source_line 130
+
+---
+
+@fn ApiErrorKind.default_message
+@purpose The kind's default human message, used by `ApiError.from_kind` and by `from_jsonrpc` when `message` is missing [src: crates/concordia-api/src/error.rs:161-190] [src: crates/concordia-api/src/error.rs:300-302] [src: crates/concordia-api/src/error.rs:347-349]
+@sig (self) -> str
+@source_file crates/concordia-api/src/error.rs
+@source_line 161
+
+---
+
+@fn ApiErrorKind.default_suggestion
+@purpose The kind's built-in next step for an agent; always the last entry of `data.suggestions` unless overwritten [src: crates/concordia-api/src/error.rs:192-242] [src: crates/concordia-api/src/error.rs:289] [src: crates/concordia-api/src/error.rs:310-315]
+@sig (self) -> str
+@source_file crates/concordia-api/src/error.rs
+@source_line 192
+
+---
+
+@type ErrorData
+@kind struct
+@purpose `error.data` of a JSON-RPC error response
+@fields
+  kind: str — The error kind name
+  suggestions: [str] — What to try next, best first
+  pointer: str? — JSON Pointer to the offending value
+  expected: Value? — The schema the value must match
+  example: Value? — A valid example value
+  see: str? — An MCP resource or doc to read
+  extra: Map[str, Value] — Kind-specific fields (e.g. `holder`, `line`, `col`)
+@implements [Debug, Clone, PartialEq, Serialize]
+@source_file crates/concordia-api/src/error.rs
+@source_line 247
+@invariants
+  - Optional fields are left out of the JSON when None; `extra` is flattened into the same object [src: crates/concordia-api/src/error.rs:253-266]
+  - `extra` keys should not reuse the typed field names (kind, suggestions, pointer, expected, example, see): `from_jsonrpc` routes those keys to the typed fields, so they would not round-trip as extras [src: crates/concordia-api/src/error.rs:363-377]
+
+---
+
+@type ApiError
+@kind struct
+@purpose An Engine API error. `Display` is just `message`; `data` is boxed so `Result<_, ApiError>` stays small [src: crates/concordia-api/src/error.rs:269-279]
+@fields
+  kind: ApiErrorKind — The kind
+  message: str — Human- and agent-readable message
+  data: ErrorData — Structured details (boxed to keep `Result<_, ApiError>` small)
+@methods new, from_kind, code, suggest, see, at, with, to_jsonrpc, from_jsonrpc, set_data_field
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-api/src/error.rs
+@source_line 272
+
+---
+
+@fn ApiError.new
+@purpose An error with `message`; `data` starts with the kind's default suggestion
+@sig (kind: ApiErrorKind, message: impl Into[str]) -> ApiError
+@calls [ApiErrorKind.name, ApiErrorKind.default_suggestion]
+@source_file crates/concordia-api/src/error.rs
+@source_line 283
+
+---
+
+@fn ApiError.from_kind
+@purpose An error with the kind's default message
+@sig (kind: ApiErrorKind) -> ApiError
+@calls [ApiError.new, ApiErrorKind.default_message]
+@source_file crates/concordia-api/src/error.rs
+@source_line 300
+
+---
+
+@fn ApiError.code
+@purpose The JSON-RPC code
+@sig (self) -> i32
+@calls [ApiErrorKind.code]
+@source_file crates/concordia-api/src/error.rs
+@source_line 305
+
+---
+
+@fn ApiError.suggest
+@purpose Puts `suggestions` before the existing ones; accepts any IntoIterator of String, including an Option [src: crates/concordia-api/src/error.rs:310-315] [src: crates/concordia-api/src/methods/mod.rs:208-210]
+@sig (self, suggestions: impl IntoIterator[Item=str]) -> ApiError
+@source_file crates/concordia-api/src/error.rs
+@source_line 310
+
+---
+
+@fn ApiError.see
+@purpose Sets `data.see`.
+@sig (self, uri: impl Into[str]) -> ApiError
+@source_file crates/concordia-api/src/error.rs
+@source_line 318
+
+---
+
+@fn ApiError.at
+@purpose Sets `data.pointer`.
+@sig (self, pointer: impl Into[str]) -> ApiError
+@source_file crates/concordia-api/src/error.rs
+@source_line 324
+
+---
+
+@fn ApiError.with
+@purpose Adds a kind-specific field to `data`
+@sig (self, key: str, value: Value) -> ApiError
+@source_file crates/concordia-api/src/error.rs
+@source_line 330
+
+---
+
+@fn ApiError.to_jsonrpc
+@purpose The JSON-RPC `error` object
+@sig (self) -> Value
+@source_file crates/concordia-api/src/error.rs
+@source_line 336
+
+---
+
+@fn ApiError.from_jsonrpc
+@purpose Rebuilds an error from a JSON-RPC `error` object (the inverse of `ApiError.to_jsonrpc`). An unknown `data.kind` becomes Internal, and the original kind name is lost from `data.kind`. A missing message falls back to the kind's default, and a non-object `data` keeps the defaults [src: crates/concordia-api/src/error.rs:341-358] [src: crates/concordia-api/src/error.rs:288]
+@sig (error: Value) -> ApiError
+@calls [ApiError.new, ApiError.set_data_field]
+@source_file crates/concordia-api/src/error.rs
+@source_line 341
+
+---
+
+@fn ApiError.set_data_field
+@purpose Routes one `data` key to its typed field: `kind` is ignored, non-string suggestions are dropped, and unknown keys go to `extra` [src: crates/concordia-api/src/error.rs:360-379]
+@sig (mut self, key: str, value: Value) -> None
+@source_file crates/concordia-api/src/error.rs
+@source_line 360
+
+---
+
+@type EventSink
+@kind alias
+@purpose Receives JSON-RPC notification objects for one session
+@fields
+  (alias): dyn fn(Value) -> None + Send
+@source_file crates/concordia-api/src/events.rs
+@source_line 15
+@thread_safety Must be `Send`; it is called synchronously on the engine thread inside `EventHub.publish`, so a slow sink stalls the engine [src: crates/concordia-api/src/events.rs:15] [src: crates/concordia-api/src/events.rs:76-82]
+
+---
+
+@type Topic
+@kind enum
+@purpose What a session can subscribe to. The lowercase variant names are the wire names [src: crates/concordia-api/src/events.rs:17-35]
+@variants
+  | edit — Committed edit-world changes, undo and redo (with actor and entities)
+  | scene — Scene opened, created or saved
+  | sim — Simulation state and tick after `sim.*` calls
+  | pending — Uncommitted edits inside open transactions (`pending: true`), and aborts (`aborted: true`)
+  | log — New log records (`latest`: the newest record's seq); fetch them with `log.tail`.
+  | studio — Agent Studio activity: task changes, file-edit audits, actor slots (see `studio.activity`).
+  | asset — Asset files written or imported (`path`, `id`, `actor`), e.g. by `material.set` or `asset.import`.
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/events.rs
+@source_line 20
+
+---
+
+@type EventHub
+@kind struct
+@purpose Sinks and subscriptions by session
+@fields
+  sinks: dict[SessionId, EventSink]
+  topics: dict[SessionId, set[Topic]]
+@methods set_sink, has_sink, subscribe, unsubscribe, remove, wants, publish
+@implements [Default]
+@source_file crates/concordia-api/src/events.rs
+@source_line 39
+@invariants
+  - Keyed by BTreeMap, so events reach sessions in SessionId order [src: crates/concordia-api/src/events.rs:40-41] [src: crates/concordia-api/src/events.rs:76]
+  - A session can be subscribed without a sink; it then counts for `wants` but gets nothing [src: crates/concordia-api/src/events.rs:68-70] [src: crates/concordia-api/src/events.rs:77-79]
+
+---
+
+@fn EventHub.set_sink
+@sig (mut self, session: SessionId, sink: EventSink) -> None
+@source_file crates/concordia-api/src/events.rs
+@source_line 45
+@post Replaces any previous sink for the session [src: crates/concordia-api/src/events.rs:45-47]
+
+---
+
+@fn EventHub.has_sink
+@purpose Whether a transport registered a push sink for `session` [src: crates/concordia-api/src/events.rs:49-51]
+@sig (self, session: SessionId) -> bool
+@source_file crates/concordia-api/src/events.rs
+@source_line 49
+
+---
+
+@fn EventHub.subscribe
+@purpose Replaces the session's subscriptions
+@sig (mut self, session: SessionId, topics: [Topic]) -> None
+@source_file crates/concordia-api/src/events.rs
+@source_line 54
+
+---
+
+@fn EventHub.unsubscribe
+@purpose Drops all of the session's subscriptions; keeps its sink [src: crates/concordia-api/src/events.rs:59-61]
+@sig (mut self, session: SessionId) -> None
+@source_file crates/concordia-api/src/events.rs
+@source_line 59
+
+---
+
+@fn EventHub.remove
+@purpose Forgets the session's sink and subscriptions (session closed) [src: crates/concordia-api/src/events.rs:63-66]
+@sig (mut self, session: SessionId) -> None
+@source_file crates/concordia-api/src/events.rs
+@source_line 63
+
+---
+
+@fn EventHub.wants
+@purpose Whether any session subscribes to `topic`; callers check it to skip building event params nobody will receive [src: crates/concordia-api/src/events.rs:68-70] [src: crates/concordia-api/src/events.rs:134]
+@sig (self, topic: Topic) -> bool
+@source_file crates/concordia-api/src/events.rs
+@source_line 68
+
+---
+
+@fn EventHub.publish
+@purpose Sends `events.event` with `params` plus `topic` to every session that subscribes to `topic` and has a sink [src: crates/concordia-api/src/events.rs:72-83]
+@sig (mut self, topic: Topic, params: Value) -> None
+@source_file crates/concordia-api/src/events.rs
+@source_line 73
+@pre `params` must be a JSON object: the function indexes it with `params["topic"] = ...` [src: crates/concordia-api/src/events.rs:74]
+@complexity Clones the message once per recipient [src: crates/concordia-api/src/events.rs:80]
+
+---
+
+@type Marker
+@kind struct
+@purpose A snapshot of the history lengths before a call, so commits, undos, redos and pending edits can be told apart afterwards [src: crates/concordia-api/src/events.rs:86-96]
+@fields
+  log: u64 — The log ring's next sequence number
+  done: usize
+  undone: usize
+  open: (TxnId, usize)? — The open transaction's id and op count
+  open_entities: [str] — Entities of the open transaction (only collected before `txn.abort`).
+@methods of
+@source_file crates/concordia-api/src/events.rs
+@source_line 87
+
+---
+
+@fn Marker.of
+@purpose The edit log's position before `method` runs; `open_entities` is filled only for `txn.abort`, so the abort event can name the entities it reverted [src: crates/concordia-api/src/events.rs:100-122]
+@sig (engine: Engine, method: str) -> Marker
+@calls [concordia-core.LogRing.next_seq, concordia-command.CommandLog.open_txn, entities_of, concordia-command.OpenTxn.ops, concordia-command.CommandLog.done, concordia-command.CommandLog.undone, concordia-command.OpenTxn.op_count]
+@source_file crates/concordia-api/src/events.rs
+@source_line 100
+
+---
+
+@fn publish_after
+@purpose Publishes the events a successful call caused (changes first, then any log records it wrote)
+@sig (engine: Engine, method: str, before: Marker, result: Value) -> None
+@calls [publish_changes, publish_log]
+@source_file crates/concordia-api/src/events.rs
+@source_line 126
+
+---
+
+@fn publish_changes
+@purpose Picks the events for a successful call: scene.open/new/save become `scene` events, sim.step/play/pause/stop become `sim` events (when someone subscribes), and every other method, scene.save included when nobody wants `scene`, is checked for edits and pending ops [src: crates/concordia-api/src/events.rs:131-158]
+@sig (engine: Engine, method: str, before: Marker, result: Value) -> None
+@calls [EventHub.wants, EventHub.publish, publish_edit, publish_pending]
+@source_file crates/concordia-api/src/events.rs
+@source_line 131
+
+---
+
+@fn publish_pending
+@purpose Publishes ops a call added to the open transaction, or the abort that reverted it
+@sig (engine: Engine, method: str, before: Marker) -> None
+@calls [concordia-command.CommandLog.open_txn, concordia-command.OpenTxn.op_count, EventHub.publish]
+@source_file crates/concordia-api/src/events.rs
+@source_line 161
+@post Only aborts via `txn.abort` publish `aborted: true`; aborts by timeout, session close or failed ops publish nothing [src: crates/concordia-api/src/events.rs:182-188] [src: crates/concordia-api/src/engine.rs:511] [src: crates/concordia-api/src/engine.rs:477]
+
+---
+
+@fn publish_edit
+@purpose Detects a commit (done stack grew) or an undo (done shrank, undone grew) by comparing against the Marker, logs it at target `concordia::edit`, and publishes an `edit` event if anyone subscribes [src: crates/concordia-api/src/events.rs:195-229]
+@sig (engine: Engine, method: str, before: Marker) -> None
+@calls [concordia-command.CommandLog.done, concordia-command.CommandLog.undone, edit_params, EventHub.wants, EventHub.publish]
+@source_file crates/concordia-api/src/events.rs
+@source_line 195
+@post Reports only the last transaction (`done.last()` / `undone.last()`); a call that commits or undoes several transactions produces one event [src: crates/concordia-api/src/events.rs:204-205]
+@post The tracing record is written whether or not anyone subscribes, and before `publish_log` runs, so it shows up in the same call's `log` event [src: crates/concordia-api/src/events.rs:215-225] [src: crates/concordia-api/src/events.rs:126-129]
+
+---
+
+@fn edit_params
+@purpose The `edit` event payload: method, txn id, label, actor, touched entities and the undo flag [src: crates/concordia-api/src/events.rs:231-241]
+@sig (method: str, txn: Transaction, undo: bool) -> Value
+@calls [entities_of]
+@source_file crates/concordia-api/src/events.rs
+@source_line 231
+
+---
+
+@fn entities_of
+@purpose The distinct entities `ops` touch, in first-touched order (a type migration names them in its inverse ops)
+@sig (ops: [AppliedOp]) -> [str]
+@source_file crates/concordia-api/src/events.rs
+@source_line 245
+@complexity O(n²) in distinct entities (Vec::contains for dedup) [src: crates/concordia-api/src/events.rs:246-256]
+
+---
+
+@fn publish_log
+@purpose Announces log records the call wrote (no event when there are none)
+@sig (engine: Engine, before: Marker) -> None
+@calls [concordia-core.LogRing.next_seq, EventHub.wants, EventHub.publish]
+@source_file crates/concordia-api/src/events.rs
+@source_line 260
+@post Publishes `{"latest": next_seq - 1}` only if the ring advanced during the call [src: crates/concordia-api/src/events.rs:260-266]
+
+---
+
+@type EncodedImage
+@kind struct
+@purpose An encoded image (PNG in M1) carried as base64; MCP adapters return result fields of this type as image content [src: crates/concordia-api/src/image.rs:1] [src: crates/concordia-api/src/image.rs:7-15]
+@fields
+  mime_type: str — Media type, e.g. `image/png`
+  data_base64: str — The encoded bytes, base64 (standard alphabet, padded)
+@methods from_rgba8, png
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/image.rs
+@source_line 10
+
+---
+
+@fn EncodedImage.from_rgba8
+@purpose A PNG of `width × height` RGBA8 pixels (rows from the top)
+@sig (width: u32, height: u32, rgba: bytes) -> EncodedImage ! str
+@calls [EncodedImage.png]
+@source_file crates/concordia-api/src/image.rs
+@source_line 19
+@errors
+  - Err(String) — `rgba.len()` is not width × height × 4 [src: crates/concordia-api/src/image.rs:20-26]
+  - Err(String) — "PNG encoding failed" from the png encoder [src: crates/concordia-api/src/image.rs:31-34]
+
+---
+
+@fn EncodedImage.png
+@purpose A PNG from its encoded bytes
+@sig (bytes: bytes) -> EncodedImage
+@source_file crates/concordia-api/src/image.rs
+@source_line 39
+@pre `bytes` are assumed to be PNG; nothing is validated [src: crates/concordia-api/src/image.rs:39-44]
+
+---
+
+@fn image_fields
+@purpose Names of a result type's top-level fields that hold an `EncodedImage`, matched by type name and rust_path; non-struct results and nested fields give nothing [src: crates/concordia-api/src/image.rs:48-61]
+@sig (result: TypeInfo) -> [str]
+@calls [concordia-reflect.TypeRef.info]
+@source_file crates/concordia-api/src/image.rs
+@source_line 48
+
+---
+
+@type Hints
+@kind struct
+@purpose Context for building suggestions: the registry for component names, and the world (if any) for entity-name hints [src: crates/concordia-api/src/map.rs:12-16]
+@fields
+  registry: TypeRegistry
+  world: World?
+@source_file crates/concordia-api/src/map.rs
+@source_line 13
+
+---
+
+@fn invalid_params
+@purpose Turns a params schema-validation failure into InvalidParams with `data.pointer`, the sub-schema expected there, a full example value and a `see` link to the method's schema [src: crates/concordia-api/src/map.rs:19-30]
+@sig (e: ReflectError, info: TypeInfo, method: str) -> ApiError
+@calls [concordia-reflect.schema_for, pointer_of, ApiError.new, ApiError.see, schema_at, concordia-reflect.example_json, ApiError.at]
+@source_file crates/concordia-api/src/map.rs
+@source_line 19
+
+---
+
+@fn component_not_registered
+@purpose ComponentNotRegistered with "did you mean" suggestions drawn from the registered component names [src: crates/concordia-api/src/map.rs:33-44]
+@sig (name: str, registry: TypeRegistry) -> ApiError
+@calls [component_names, concordia-core.did_you_mean, ApiError.new, ApiError.suggest, ApiError.see]
+@source_file crates/concordia-api/src/map.rs
+@source_line 33
+
+---
+
+@fn component_names
+@purpose Registered component names, sorted
+@sig (registry: TypeRegistry) -> [str]
+@calls [concordia-reflect.TypeRegistry.names, concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistration.data]
+@source_file crates/concordia-api/src/map.rs
+@source_line 47
+@complexity Walks the whole registry on each call [src: crates/concordia-api/src/map.rs:47-56]
+
+---
+
+@fn value_invalid
+@purpose ValueInvalid at the failing pointer; adds `expected` and `example` only if `component` is registered [src: crates/concordia-api/src/map.rs:59-76]
+@sig (component: str, e: ReflectError, registry: TypeRegistry) -> ApiError
+@calls [pointer_of, ApiError.new, ApiError.see, concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.schema_for, concordia-reflect.TypeRegistration.info, schema_at, concordia-reflect.example_json, ApiError.at]
+@source_file crates/concordia-api/src/map.rs
+@source_line 59
+
+---
+
+@fn entity_not_found
+@purpose EntityNotFound. If `given` is an entity's Name, it suggests that entity's id; it also suggests similarly named entities [src: crates/concordia-api/src/map.rs:79-103]
+@sig (given: str, world: World?) -> ApiError
+@calls [named_entities, concordia-core.did_you_mean, ApiError.new, ApiError.suggest, ApiError.see]
+@source_file crates/concordia-api/src/map.rs
+@source_line 79
+@complexity Scans every entity's Name in `world` [src: crates/concordia-api/src/map.rs:81-95]
+
+---
+
+@fn named_entities
+@purpose `(id, name)` for every entity whose Name component is a JSON string, in id order [src: crates/concordia-api/src/map.rs:105-114]
+@sig (world: World) -> [(str, str)]
+@calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get_json]
+@source_file crates/concordia-api/src/map.rs
+@source_line 105
+
+---
+
+@fn ecs
+@purpose Maps an EcsError: NoSuchEntity → EntityNotFound; unregistered or non-component names → ComponentNotRegistered; ComponentMissing and DuplicateId → ValueInvalid; Reflect errors → ValueInvalid at the pointer (UnknownType → ComponentNotRegistered); anything else → Internal [src: crates/concordia-api/src/map.rs:117-144]
+@sig (e: EcsError, hints: Hints) -> ApiError
+@calls [entity_not_found, component_not_registered, ApiError.new, ApiError.suggest, ApiError.at, pointer_of, internal]
+@source_file crates/concordia-api/src/map.rs
+@source_line 117
+
+---
+
+@fn command
+@purpose Maps a CommandError to an agent-actionable ApiError (see @error_map CommandError mapping) [src: crates/concordia-api/src/map.rs:147-177]
+@sig (e: CommandError, component: str?, hints: Hints) -> ApiError
+@calls [value_invalid, ecs, ApiError.new, ApiError.suggest, ApiError.from_kind, internal]
+@source_file crates/concordia-api/src/map.rs
+@source_line 147
+
+---
+
+@fn scene
+@purpose Maps a SceneError: parse, duplicate, unknown-component and invalid-value errors → SceneParse with `line`/`col` fields; NonFinite → ValueInvalid; World → ecs; anything else → Internal [src: crates/concordia-api/src/map.rs:180-216]
+@sig (e: SceneError, hints: Hints) -> ApiError
+@calls [ApiError.new, ApiError.with, ApiError.suggest, ApiError.see, ApiError.at, ecs, internal]
+@source_file crates/concordia-api/src/map.rs
+@source_line 180
+
+---
+
+@fn io
+@purpose SceneIo with "{path}: {error}" [src: crates/concordia-api/src/map.rs:219-221]
+@sig (path: str, e: io.Error) -> ApiError
+@calls [ApiError.new]
+@source_file crates/concordia-api/src/map.rs
+@source_line 219
+
+---
+
+@fn pointer_of
+@purpose The JSON Pointer a ReflectError carries, or "" (the root) for variants without one [src: crates/concordia-api/src/map.rs:223-231]
+@sig (e: ReflectError) -> str
+@source_file crates/concordia-api/src/map.rs
+@source_line 223
+
+---
+
+@fn schema_at
+@purpose The sub-schema at a value pointer. It unescapes ~1/~0 and walks `properties`, then `prefixItems[i]` or object `items`, and stops at the deepest schema it reaches. Other schema keywords are not followed [src: crates/concordia-api/src/map.rs:234-250]
+@sig (schema: Value, pointer: str) -> Value
+@source_file crates/concordia-api/src/map.rs
+@source_line 234
+
+---
+
+@type Audience
+@kind enum
+@purpose Who a method is for: agents (offered as an MCP tool) or the editor's own plumbing (WebSocket API only)
+@variants
+  | agent — Agents and every other client
+  | editor — The editor's viewport plumbing; not offered to agents
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default]
+@source_file crates/concordia-api/src/method.rs
+@source_line 20
+
+---
+
+@type CallCtx
+@kind struct
+@purpose Who is calling
+@fields
+  session: SessionId — The session
+  actor: Actor? — The resolved actor (explicit param or session default); always set for mutating methods
+  now: Instant — When the call started
+@methods actor
+@implements [Debug, Clone]
+@source_file crates/concordia-api/src/method.rs
+@source_line 50
+@invariants
+  - For a method with `mutates = true`, `actor` is always Some, because dispatch refuses the call otherwise [src: crates/concordia-api/src/method.rs:219-221]
+  - `now` is set when dispatch builds the context [src: crates/concordia-api/src/method.rs:222-226]
+
+---
+
+@fn CallCtx.actor
+@purpose The actor; mutating methods can rely on it
+@sig (self) -> Actor ! ApiError
+@calls [ApiError.from_kind]
+@source_file crates/concordia-api/src/method.rs
+@source_line 61
+@errors ApiErrorKind::ActorRequired — `actor` is None [src: crates/concordia-api/src/method.rs:61-65]
+
+---
+
+@type Invoke
+@kind alias
+@fields
+  (alias): fn(Engine, CallCtx, Value) -> Result[Value, ApiError]
+@source_file crates/concordia-api/src/method.rs
+@source_line 68
+
+---
+
+@type MethodInfo
+@kind struct
+@purpose A registered method
+@fields
+  name: str — Wire name
+  mutates: bool — Requires an actor
+  docs: str — Agent-facing description
+  audience: Audience — Who the method is for
+  params: TypeInfo — Params type
+  result: TypeInfo — Result type
+  invoke: Invoke
+@methods fmt, of, tool_name, is_agent_tool
+@implements [Clone, Copy, Debug]
+@source_file crates/concordia-api/src/method.rs
+@source_line 72
+@invariants
+  - `invoke` is private, so a MethodInfo can only be built through `MethodInfo.of::<M>()` [src: crates/concordia-api/src/method.rs:85] [src: crates/concordia-api/src/method.rs:99-109]
+
+---
+
+@fn MethodInfo.fmt
+@purpose Prints only name and mutates [src: crates/concordia-api/src/method.rs:89-95]
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-api/src/method.rs
+@source_line 89
+
+---
+
+@fn MethodInfo.of
+@purpose Describes method `M`: its consts, the docs from the marker type's doc comment, its params and result TypeInfo, and a monomorphized `invoke::<M>` [src: crates/concordia-api/src/method.rs:99-109] [src: crates/concordia-api/src/method.rs:28]
+@sig [M: Method]() -> MethodInfo
+@calls [concordia-reflect.Reflect.type_info]
+@source_file crates/concordia-api/src/method.rs
+@source_line 99
+
+---
+
+@fn MethodInfo.tool_name
+@purpose The MCP tool name (`entity.spawn` → `entity_spawn`)
+@sig (self) -> str
+@source_file crates/concordia-api/src/method.rs
+@source_line 112
+@pre Mapping `.` to `_` can collide (e.g. `a.b_c` and `a_b.c`), and nothing here checks for that [src: crates/concordia-api/src/method.rs:112-114]
+
+---
+
+@fn MethodInfo.is_agent_tool
+@purpose True for methods offered to agents as MCP tools: agent audience, except `session.open` (the adapter opens the session) and `events.*` (they need a push channel that tool calls lack) [src: crates/concordia-api/src/method.rs:116-122]
+@sig (self) -> bool
+@source_file crates/concordia-api/src/method.rs
+@source_line 118
+
+---
+
+@type MethodRegistry
+@kind struct
+@purpose All methods, sorted by name
+@fields
+  methods: [MethodInfo]
+@methods build, with_core, get, iter, names
+@implements [Debug]
+@source_file crates/concordia-api/src/method.rs
+@source_line 127
+@invariants
+  - `methods` is sorted by name with no duplicates (built from a BTreeMap); `get` relies on this for binary search [src: crates/concordia-api/src/method.rs:134] [src: crates/concordia-api/src/method.rs:149-151] [src: crates/concordia-api/src/method.rs:160-165]
+
+---
+
+@fn MethodRegistry.build
+@purpose Collects every module's methods, sorted by name; a name provided twice is an error
+@sig (modules: [Arc[dyn EngineModule]]) -> MethodRegistry ! ApiError
+@calls [EngineModule.methods, EngineModule.name, ApiError.new]
+@source_file crates/concordia-api/src/method.rs
+@source_line 133
+@errors ApiErrorKind::Internal — a name is provided twice, naming both owners (also when one module lists it twice) [src: crates/concordia-api/src/method.rs:136-146]
+
+---
+
+@fn MethodRegistry.with_core
+@purpose The core methods plus `modules`' methods: the set an engine with those modules serves
+@sig (modules: [Arc[dyn EngineModule]]) -> MethodRegistry ! ApiError
+@calls [MethodRegistry.build, with_core]
+@source_file crates/concordia-api/src/method.rs
+@source_line 155
+
+---
+
+@fn MethodRegistry.get
+@purpose Looks up a method
+@sig (self, name: str) -> MethodInfo?
+@source_file crates/concordia-api/src/method.rs
+@source_line 160
+@complexity O(log n) binary search [src: crates/concordia-api/src/method.rs:160-165]
+
+---
+
+@fn MethodRegistry.iter
+@purpose Methods in name order
+@sig (self) -> impl Iterator[Item=MethodInfo]
+@source_file crates/concordia-api/src/method.rs
+@source_line 168
+
+---
+
+@fn MethodRegistry.names
+@purpose Method names in order
+@sig (self) -> impl Iterator[Item=str]
+@source_file crates/concordia-api/src/method.rs
+@source_line 173
+
+---
+
+@trait Method
+@purpose One Engine API method, a reflected marker type: NAME (`domain.verb`), MUTATES (needs an actor), AUDIENCE (default agent), Params and Result. The marker's doc comment is the agent-facing description [src: crates/concordia-api/src/method.rs:28-46]
+@extends Reflect
+@requires
+  fn call(engine: Engine, ctx: CallCtx, params: Params) -> Self.Result ! ApiError
+@implementors [AiInspect, AiTrace, AnimInspect, ComponentGet, ComponentAdd, ComponentSet, ComponentPatch, ComponentRemove, EntitySpawn, EntityDespawn, EntityGet, EventsSubscribe, EventsUnsubscribe, EntityTemplates, EntityCreate, EntityDuplicate, EntityReparent, LogTail, QueryRun, SceneNew, SceneOpen, SceneSave, SceneInfo, SceneText, SchemaGet, SessionOpen, SimPlay, SimPause, SimStop, SimStep, TerraSpawnBatch, TerraDespawnBatch, TerraStats, TerraInspect, TxnBegin, TxnCommit, TxnAbort, TxnUndo, TxnUndoTo, TxnRedo, TxnHistory, ProjectFiles, MaterialGet, MaterialSet, AssetMeshletStats, AssetImport, AssetList, PrefabInstantiate, AudioPlay, AudioStop, AudioBuses, AudioRender, AudioInspect, ClothProxies, ClothCreate, ClothInspect, ClothSetMap, ClothVertices, ClothPaint, ClothBrush, DestructionRecord, DestructionPlay, DestructionRebuild, DestructionExport, DestructionCrumble, DestructionApplyStrain, DestructionPreview, FractureGenerate, FractureInspect, GenList, GenRun, GenRestore, InputInject, NavBuild, NavPathMethod, CaptureReference, PhysicsRaycast, RenderSetGi, ViewportGizmo, CaptureScreenshot, ViewportPick, ViewportDrop, ViewportPresent, ViewportStats, ViewportNavigate, ViewportOverlays, RenderPerfFrame, RenderPerfResults, ViewportPointerRay, RenderStatsGet, RenderSetTemporal, RenderSetShadows, AssertEval, ReplayRecord, ReplayRun, GraphListNodes, GraphRead, GraphCheck, GraphCompile, GraphApply, GraphTrace, ScriptReload, TaskCreate, TaskGet, TaskList, TaskClaim, TaskUpdate, TaskComment, TaskApprove, TaskReject, StudioRoster, StudioStatus, StudioActivity, StudioSync, StudioDoctor, StudioAsk, StudioAnswer, StudioEscalate, StudioQuestions, UiInspect, UiHitTest, UiClipboardGet]
+@source_file crates/concordia-api/src/method.rs
+@source_line 29
+@invariants
+  - Params must pass `validate_json` against its TypeInfo and then deserialize with serde; Result must serialize to JSON, and a failure there becomes Internal [src: crates/concordia-api/src/method.rs:249-265]
+
+---
+
+@fn Method.call
+@purpose Runs the method
+@sig (engine: Engine, ctx: CallCtx, params: Params) -> Self.Result ! ApiError
+@source_file crates/concordia-api/src/method.rs
+@source_line 41
+@pre For a mutating method, `ctx.actor` is Some [src: crates/concordia-api/src/method.rs:219-221]
+
+---
+
+@fn methods
+@purpose The core (M0) methods only, built once in a process-wide OnceLock. An engine's full set, including modules, is `Engine.methods` [src: crates/concordia-api/src/method.rs:178-185]
+@sig () -> MethodRegistry
+@calls [MethodRegistry.build]
+@source_file crates/concordia-api/src/method.rs
+@source_line 179
+@errors panic: core method names collide ("core method names are unique") [src: crates/concordia-api/src/method.rs:183]
+
+---
+
+@fn params_schema
+@purpose JSON Schema of a method's params, generated from its TypeInfo (never hand-written) [src: crates/concordia-api/src/method.rs:187-190]
+@sig (method: MethodInfo) -> Value
+@calls [concordia-reflect.schema_for]
+@source_file crates/concordia-api/src/method.rs
+@source_line 188
+
+---
+
+@fn result_schema
+@purpose JSON Schema of a method's result
+@sig (method: MethodInfo) -> Value
+@calls [concordia-reflect.schema_for]
+@source_file crates/concordia-api/src/method.rs
+@source_line 193
+
+---
+
+@fn dispatch
+@purpose Resolves `method` and runs it: finds the MethodInfo, turns null params into `{}`, resolves the actor (an explicit `actor` param wins over the session's default), refuses mutating calls without an actor, builds the CallCtx and invokes [src: crates/concordia-api/src/method.rs:198-228]
+@sig (engine: Engine, session: SessionId, method: str, params: Value) -> Value ! ApiError
+@calls [MethodRegistry.get, concordia-core.did_you_mean, MethodRegistry.names, ApiError.new, ApiError.suggest, ApiError.see, explicit_actor, ApiError.from_kind]
+@source_file crates/concordia-api/src/method.rs
+@source_line 198
+@errors
+  - ApiErrorKind::MethodNotFound — with did-you-mean suggestions and a `see` link to the agent guide [src: crates/concordia-api/src/method.rs:204-214]
+  - ApiErrorKind::ActorMalformed [from: explicit_actor] [src: crates/concordia-api/src/method.rs:216]
+  - ApiErrorKind::ActorRequired — mutating method, no actor [src: crates/concordia-api/src/method.rs:219-221]
+  - anything the method's invoke returns [src: crates/concordia-api/src/method.rs:227]
+@pre An unknown `session` is not rejected; it just has no default actor [src: crates/concordia-api/src/method.rs:217]
+
+---
+
+@fn explicit_actor
+@purpose Parses an optional `actor` string from params [src: crates/concordia-api/src/method.rs:230-247]
+@sig (params: Value) -> Actor? ! ApiError
+@calls [ApiError.new, ApiError.suggest, ApiError.at]
+@source_file crates/concordia-api/src/method.rs
+@source_line 230
+@errors
+  - ApiErrorKind::ActorMalformed at /actor — the string fails to parse (with the parser's hint) [src: crates/concordia-api/src/method.rs:233-242]
+  - ApiErrorKind::ActorMalformed at /actor — actor is not a string [src: crates/concordia-api/src/method.rs:243-245]
+
+---
+
+@fn invoke
+@purpose The monomorphized trampoline stored in MethodInfo: decode params, call `M::call`, serialize the result [src: crates/concordia-api/src/method.rs:249-253]
+@sig [M: Method](engine: Engine, ctx: CallCtx, params: Value) -> Value ! ApiError
+@calls [decode, Method.call]
+@source_file crates/concordia-api/src/method.rs
+@source_line 249
+@errors
+  - errors of decode [src: crates/concordia-api/src/method.rs:250]
+  - errors of M::call [src: crates/concordia-api/src/method.rs:251]
+  - ApiErrorKind::Internal — the result failed to serialize [src: crates/concordia-api/src/method.rs:252]
+
+---
+
+@fn decode
+@purpose Decodes params in two stages: schema validation with agent-facing details, then serde deserialization [src: crates/concordia-api/src/method.rs:255-265]
+@sig [P: Reflect](params: Value, method: str) -> P ! ApiError
+@calls [concordia-reflect.validate_json, concordia-reflect.Reflect.type_info, invalid_params, ApiError.new, ApiError.see]
+@source_file crates/concordia-api/src/method.rs
+@source_line 255
+@errors
+  - ApiErrorKind::InvalidParams with pointer, expected and example [from: invalid_params] [src: crates/concordia-api/src/method.rs:256-257]
+  - ApiErrorKind::InvalidParams without a pointer — serde rejected what validation accepted [src: crates/concordia-api/src/method.rs:258-264]
+
+---
+
+@type Fingerprint
+@kind struct
+@purpose One piece of code a module runs, identified by a content hash; replays compare these to detect a different build (ADR-0072). Unknown fields are rejected when deserializing [src: crates/concordia-api/src/module.rs:90-102] [src: crates/concordia-api/src/module.rs:40-44]
+@fields
+  module: str — The engine module, e.g. `"scripts"`
+  name: str — What it runs, e.g. a script module's name
+  kind: str — How it runs, e.g. `"wasm"`, `"native"` or `"linked"`
+  hash: str — BLAKE3 of the code (or of its description), as hex
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/module.rs
+@source_line 93
+
+---
+
+@type PlaySetup
+@kind struct
+@purpose What a module contributes to one play session
+@fields
+  schedule: Schedule — Systems appended to the play schedule
+  state: dyn Any + Send? — Runtime state (e.g. a physics system), reachable through [`crate::Engine::play_state`]
+@methods fmt
+@implements [Default, Debug]
+@source_file crates/concordia-api/src/module.rs
+@source_line 106
+@post `schedule` is appended to the play schedule in module order, and `state` goes into `Play.states` [src: crates/concordia-api/src/methods/sim.rs:192-196]
+
+---
+
+@fn PlaySetup.fmt
+@purpose Prints the system names and whether there is a state [src: crates/concordia-api/src/module.rs:113-120]
+@sig (self, f: Formatter) -> None ! fmt.Error
+@calls [concordia-terra.Schedule.names]
+@trait_impl Debug
+@source_file crates/concordia-api/src/module.rs
+@source_line 114
+
+---
+
+@type CoreModule
+@kind struct
+@purpose The M0 built-ins: `Name`, `Transform`, `Parent`, `Velocity`, `integrate_velocity` and the core methods
+@methods name, register_types, methods, templates, start_play
+@implements [Debug, EngineModule]
+@source_file crates/concordia-api/src/module.rs
+@source_line 132
+
+---
+
+@fn CoreModule.name
+@purpose "core" [src: crates/concordia-api/src/module.rs:135-137]
+@sig (self) -> str
+@trait_impl EngineModule
+@source_file crates/concordia-api/src/module.rs
+@source_line 135
+
+---
+
+@fn CoreModule.register_types
+@purpose Registers the scene built-ins, then Terra-sim's types [src: crates/concordia-api/src/module.rs:139-142]
+@sig (self, registry: TypeRegistry) -> None ! RegistryError
+@calls [concordia-scene.register, concordia-terra-sim.register]
+@trait_impl EngineModule
+@source_file crates/concordia-api/src/module.rs
+@source_line 139
+
+---
+
+@fn CoreModule.methods
+@purpose The built-in method set from `crate::methods::all()` [src: crates/concordia-api/src/module.rs:144-146]
+@sig (self) -> [MethodInfo]
+@calls [concordia-api/methods.all]
+@trait_impl EngineModule
+@source_file crates/concordia-api/src/module.rs
+@source_line 144
+
+---
+
+@fn CoreModule.templates
+@purpose One built-in template, "Empty" (Name + default Transform). If Transform fails to serialize, it becomes JSON null without an error (`unwrap_or_default`) [src: crates/concordia-api/src/module.rs:148-160]
+@sig (self) -> [Template]
+@calls [concordia-terra-sim.Template.new, concordia-scene.Transform.default]
+@trait_impl EngineModule
+@source_file crates/concordia-api/src/module.rs
+@source_line 148
+
+---
+
+@fn CoreModule.start_play
+@purpose Supplies the built-in headless schedule (`builtin::headless_schedule()`), with no play state [src: crates/concordia-api/src/module.rs:162-167] [src: crates/concordia-api/src/module.rs:130]
+@sig (self, _: World) -> PlaySetup ! ApiError
+@calls [concordia-scene.headless_schedule]
+@trait_impl EngineModule
+@source_file crates/concordia-api/src/module.rs
+@source_line 162
+
+---
+
+@trait EngineModule
+@purpose A unit of engine functionality (input, physics, render, ...); every hook has a no-op default
+@extends Send, Sync, Debug
+@requires
+  fn name(self) -> str
+@provided
+  fn register_types(self, _registry: TypeRegistry) -> None ! RegistryError
+  fn methods(self) -> [MethodInfo]
+  fn templates(self) -> [Template]
+  fn engine_state(self) -> dyn Any + Send?
+  fn fingerprints(self) -> [Fingerprint]
+  fn after_sim(self, _engine: Engine) -> None
+  fn start_play(self, _world: World) -> PlaySetup ! ApiError
+  fn debug_layers(self) -> [str]
+  fn debug_geometry(self, _engine: Engine, _world: WorldSel, _layer: str) -> DebugGeometry?
+  fn ui_draw(self, _engine: Engine, _world: WorldSel, _frame: UiFrame) -> UiDrawList?
+  fn start_play_in(self, _engine: Engine, world: World) -> PlaySetup ! ApiError
+@implementors [AiModule, AnimModule, CoreModule, AssetsModule, AudioModule, ClothModule, DestructionModule, FractureModule, GenModule, InputModule, NavModule, PathTraceModule, PhysicsModule, RenderModule, ReplayModule, ScriptsModule, StudioModule, CrowdModule, UiModule]
+@source_file crates/concordia-api/src/module.rs
+@source_line 16
+@invariants
+  - `name()`, method names and debug layer names must be unique across modules, or `Engine.new` fails [src: crates/concordia-api/src/engine.rs:156-159]
+  - Every hook runs on the engine thread; the trait requires Send + Sync because modules are shared as `Arc<dyn EngineModule>` [src: crates/concordia-api/src/module.rs:16] [src: crates/concordia-api/src/engine.rs:130]
+  - The engine calls `start_play_in`, whose default calls `start_play`; overriding `start_play_in` without calling `start_play` skips it [src: crates/concordia-api/src/module.rs:79-87] [src: crates/concordia-api/src/methods/sim.rs:193]
+
+---
+
+@fn EngineModule.name
+@purpose Unique module name, e.g. `"physics"`
+@sig (self) -> str
+@source_file crates/concordia-api/src/module.rs
+@source_line 18
+
+---
+
+@fn EngineModule.register_types
+@purpose Registers the module's reflected types and components
+@sig (self, _registry: TypeRegistry) -> None ! RegistryError
+@source_file crates/concordia-api/src/module.rs
+@source_line 21
+
+---
+
+@fn EngineModule.methods
+@purpose Engine API methods the module adds (names must be unique across modules)
+@sig (self) -> [MethodInfo]
+@source_file crates/concordia-api/src/module.rs
+@source_line 26
+
+---
+
+@fn EngineModule.templates
+@purpose Ready-made entities the module offers to `entity.templates` / `entity.create` (e.g. lights)
+@sig (self) -> [Template]
+@source_file crates/concordia-api/src/module.rs
+@source_line 31
+
+---
+
+@fn EngineModule.engine_state
+@purpose State that lives as long as the engine (e.g. an asset database), reachable through `Engine::state`
+@sig (self) -> dyn Any + Send?
+@source_file crates/concordia-api/src/module.rs
+@source_line 36
+
+---
+
+@fn EngineModule.fingerprints
+@purpose The code this module runs (e.g. loaded script builds), so a replay can tell whether it was recorded with the same code (ADR-0072) [src: crates/concordia-api/src/module.rs:40-44]
+@sig (self) -> [Fingerprint]
+@source_file crates/concordia-api/src/module.rs
+@source_line 42
+
+---
+
+@fn EngineModule.after_sim
+@purpose Called on the engine thread from `Engine.poll` after a playing simulation advanced at least one tick; not called by `Engine.step_play` [src: crates/concordia-api/src/module.rs:46-47] [src: crates/concordia-api/src/engine.rs:518-522]
+@sig (self, _engine: Engine) -> None
+@source_file crates/concordia-api/src/module.rs
+@source_line 47
+
+---
+
+@fn EngineModule.start_play
+@purpose Called once per new play world (which it may prepare, e.g. insert resources). Returns systems to run after earlier modules' systems, and state kept until the play world is discarded [src: crates/concordia-api/src/module.rs:49-52]
+@sig (self, _world: World) -> PlaySetup ! ApiError
+@source_file crates/concordia-api/src/module.rs
+@source_line 50
+@errors An Err aborts creating the play world [src: crates/concordia-api/src/methods/sim.rs:193]
+
+---
+
+@fn EngineModule.debug_layers
+@purpose Debug layers this module draws (names unique across modules), e.g. `"navmesh"`
+@sig (self) -> [str]
+@source_file crates/concordia-api/src/module.rs
+@source_line 55
+
+---
+
+@fn EngineModule.debug_geometry
+@purpose `layer`'s geometry in `world`, or `None` when there is nothing to draw
+@sig (self, _engine: Engine, _world: WorldSel, _layer: str) -> DebugGeometry?
+@source_file crates/concordia-api/src/module.rs
+@source_line 60
+
+---
+
+@fn EngineModule.ui_draw
+@purpose The in-game UI `world` draws into `frame` (ADR-0060), or `None` when it draws none
+@sig (self, _engine: Engine, _world: WorldSel, _frame: UiFrame) -> UiDrawList?
+@source_file crates/concordia-api/src/module.rs
+@source_line 70
+
+---
+
+@fn EngineModule.start_play_in
+@purpose `EngineModule.start_play` with the engine in view (its registry, templates, seed and module states, e.g. to load assets). The engine calls this, and by default it calls `start_play` [src: crates/concordia-api/src/module.rs:79-87]
+@sig (self, _engine: Engine, world: World) -> PlaySetup ! ApiError
+@calls [EngineModule.start_play]
+@source_file crates/concordia-api/src/module.rs
+@source_line 81
+
+---
+
+@fn with_core
+@purpose The core module followed by `modules`: every engine's module list
+@sig (modules: [Arc[dyn EngineModule]]) -> [Arc[dyn EngineModule]]
+@source_file crates/concordia-api/src/module.rs
+@source_line 123
+@post The CoreModule is always first, then `modules` in order (Arc clones) [src: crates/concordia-api/src/module.rs:123-128]
+
+---
+
+@trait EngineLink
+@purpose Sessions and calls on an engine, wherever it runs: in process (`EngineHandle`) or over WebSocket (ADR-0082) [src: crates/concordia-api/src/link.rs:1] [src: crates/concordia-api/src/link.rs:11-29]
+@extends Send, Sync, Debug
+@requires
+  fn methods(self) -> MethodRegistry
+  fn open_session(self) -> BoxFuture[Result[SessionId, ApiError]]
+  fn close_session(self, session: SessionId) -> None
+  fn call(self, session: SessionId, method: str, params: Value) -> BoxFuture[Result[Value, ApiError]]
+@implementors [EngineHandle, RemoteEngine]
+@source_file crates/concordia-api/src/link.rs
+@source_line 12
+
+---
+
+@fn EngineLink.methods
+@purpose Every method the engine serves
+@sig (self) -> MethodRegistry
+@source_file crates/concordia-api/src/link.rs
+@source_line 14
+
+---
+
+@fn EngineLink.open_session
+@purpose Starts a session
+@sig (self) -> BoxFuture[Result[SessionId, ApiError]]
+@source_file crates/concordia-api/src/link.rs
+@source_line 17
+
+---
+
+@fn EngineLink.close_session
+@purpose Ends a session (aborting its open transaction)
+@sig (self, session: SessionId) -> None
+@source_file crates/concordia-api/src/link.rs
+@source_line 20
+
+---
+
+@fn EngineLink.call
+@purpose Calls `method` in `session`
+@sig (self, session: SessionId, method: str, params: Value) -> BoxFuture[Result[Value, ApiError]]
+@source_file crates/concordia-api/src/link.rs
+@source_line 23
+
+---
+
+@fn merge_patch
+@purpose JSON Merge Patch (RFC 7396): objects merge recursively, `null` deletes a key, and anything else replaces. A non-object target is replaced with `{}` before an object patch is merged in [src: crates/concordia-api/src/patch.rs:1-23]
+@sig (target: Value, patch: Value) -> None
+@source_file crates/concordia-api/src/patch.rs
+@source_line 6
+
+---
+
+@fn catalog
+@purpose The catalog: built-in templates in module order, then project files, sorted by name. Reads from disk on every call [src: crates/concordia-api/src/templates.rs:12-16]
+@sig (engine: Engine) -> TemplateCatalog ! ApiError
+@calls [EngineModule.templates, concordia-terra-sim.TemplateCatalog.load, Engine.project, Engine.registry]
+@source_file crates/concordia-api/src/templates.rs
+@source_line 13
+@errors mapped by template_error [src: crates/concordia-api/src/templates.rs:15]
+
+---
+
+@fn compiled
+@purpose Template `name`, compiled against the engine's registry
+@sig (engine: Engine, name: str) -> CompiledTemplate ! ApiError
+@calls [catalog, concordia-terra-sim.TemplateCatalog.get, Engine.registry]
+@source_file crates/concordia-api/src/templates.rs
+@source_line 19
+@errors
+  - template_error: UnknownTemplate (pointer /template) or compile errors [src: crates/concordia-api/src/templates.rs:19-24]
+
+---
+
+@fn template_error
+@purpose A template problem as an API error with a hint where one helps: Ecs → Internal, everything else → InvalidParams; UnknownTemplate also gets pointer `/template` and did-you-mean suggestions [src: crates/concordia-api/src/templates.rs:27-49]
+@sig (e: TemplateError) -> ApiError
+@calls [ApiError.new, ApiError.suggest, ApiError.at]
+@source_file crates/concordia-api/src/templates.rs
+@source_line 27
+
+---
+
+@fn check_processors
+@purpose Errors if `template` needs processors that `schedule` lacks; `terra.timers` counts as always available [src: crates/concordia-api/src/templates.rs:52-65]
+@sig (template: CompiledTemplate, schedule: Schedule) -> None ! ApiError
+@calls [concordia-terra.Schedule.names, concordia-terra-sim.CompiledTemplate.missing_processors, template_error]
+@source_file crates/concordia-api/src/templates.rs
+@source_line 52
+
+---
+
+@fn expand_play_spawners
+@purpose Expands the new play world's spawners, after checking each template's processors against the play schedule; skips loading the catalog when there are no spawners [src: crates/concordia-api/src/templates.rs:68-91]
+@sig (engine: Engine, world: World, schedule: Schedule) -> None ! ApiError
+@calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get, catalog, concordia-terra-sim.TemplateCatalog.get, Engine.registry, check_processors, concordia-terra-sim.expand_spawners]
+@source_file crates/concordia-api/src/templates.rs
+@source_line 68
+
+---
+
+@workflow engine_lifecycle
+@purpose Construct an engine, move it to its own thread, serve sessions, shut down
+@steps
+  1. EngineConfig.new(project) gives defaults; the host sets modules, seeds, rates and an optional shared LogRing [src: crates/concordia-api/src/engine.rs:50-62]
+  2. Engine.new: with_core puts CoreModule first → require_unique_names → require_unique_layers → register_types → MethodRegistry.build → engine_state per module → JobSystem::new → id source → log ring [src: crates/concordia-api/src/engine.rs:154-184]
+  3. Engine.spawn / spawn_with_thread: the engine moves into a "concordia-engine" thread that runs `run`; the caller gets a cloneable EngineHandle (mpsc Sender + Arc<MethodRegistry>) [src: crates/concordia-api/src/handle.rs:53-61]
+  4. A transport opens a session (EngineHandle.open_session → Request::Open → Engine.open_session), optionally registers a push sink (set_event_sink), then sends calls or raw JSON-RPC text [src: crates/concordia-api/src/handle.rs:136-140] [src: crates/concordia-api/src/handle.rs:161-175] [src: crates/concordia-api/src/handle.rs:97-121]
+  5. `run` loop: wait for a request (bounded by idle_timeout) → Engine.poll → serve [src: crates/concordia-api/src/handle.rs:77-95]
+  6. On disconnect the transport calls close_session, which aborts any transaction the session holds [src: crates/concordia-api/src/engine.rs:474-478]
+  7. When every EngineHandle is dropped, recv reports Disconnected and the thread returns; join_engine waits for it with a timeout [src: crates/concordia-api/src/handle.rs:83-87] [src: crates/concordia-api/src/handle.rs:66-75]
+
+@workflow call_pipeline
+@purpose How one JSON-RPC request becomes a method call, a result and events
+@steps
+  1. Engine.handle_jsonrpc parses the text (ParseError on failure) and splits batches (an empty batch is InvalidRequest) [src: crates/concordia-api/src/rpc.rs:11-41]
+  2. Engine.request → parse_request validates the envelope (jsonrpc "2.0", id type, method string, object params) [src: crates/concordia-api/src/rpc.rs:43-49] [src: crates/concordia-api/src/rpc.rs:59-88]
+  3. Engine.call: poll (txn timeouts, sim advance) → Marker.of snapshots history → dispatch [src: crates/concordia-api/src/engine.rs:487-489]
+  4. dispatch: MethodRegistry.get (MethodNotFound with suggestions) → null params become {} → explicit_actor or the session default → ActorRequired check for mutating methods → CallCtx [src: crates/concordia-api/src/method.rs:198-228]
+  5. invoke::<M>: decode (validate_json, then serde) → M::call → serde_json::to_value [src: crates/concordia-api/src/method.rs:249-265]
+  6. Only on Ok: publish_after → publish_changes (scene/sim/edit/pending) → publish_log [src: crates/concordia-api/src/engine.rs:490-492] [src: crates/concordia-api/src/events.rs:126-129]
+  7. Engine.request builds the result or error response; notifications (no id) get none [src: crates/concordia-api/src/rpc.rs:50-55]
+
+@workflow edit_commit
+@purpose How a mutating method changes the edit world (Engine.apply_edits / commit_edits → edit_all)
+@steps
+  1. Resolve the author from ctx.actor (ActorRequired) and session [src: crates/concordia-api/src/methods/mod.rs:159-162]
+  2. Require an open scene (NoSceneOpen); if another session holds a transaction, return TxnConflict with a holder field [src: crates/concordia-api/src/methods/mod.rs:169-179] [src: crates/concordia-api/src/methods/mod.rs:117-138]
+  3. Caller holds the transaction: apply each op into it. Otherwise one op uses apply_one, and several use begin → apply_each → commit (one undo step) [src: crates/concordia-api/src/methods/mod.rs:180-195]
+  4. If an op fails, CommandLog.apply aborts the open transaction; edit_all clears the hold and maps the error with map.command [src: crates/concordia-api/src/methods/mod.rs:196-211] [src: crates/concordia-command/src/log.rs:117-121]
+  5. On success the scene is marked dirty; Engine.call's publish_edit / publish_pending then announce the change [src: crates/concordia-api/src/methods/mod.rs:212-213] [src: crates/concordia-api/src/events.rs:150-156]
+
+@workflow play_world_lifecycle
+@purpose Create, advance and discard the play world; simulation never touches the edit world
+@steps
+  1. ensure_play (from sim.* methods, play_world_mut, restart_play, step_play): clone the edit world, insert SimRng(sim_seed) [src: crates/concordia-api/src/methods/sim.rs:154-160]
+  2. start_modules: each module's start_play_in in module order; schedules are appended and states collected [src: crates/concordia-api/src/methods/sim.rs:185-198]
+  3. expand_play_spawners: check each spawner template's processors against the schedule, then expand [src: crates/concordia-api/src/methods/sim.rs:162] [src: crates/concordia-api/src/templates.rs:68-91]
+  4. SimLoop::new at the requested or configured rate; Play is stored paused [src: crates/concordia-api/src/methods/sim.rs:163-172]
+  5. Advance either by a fixed count (step_play / step_play_observed, no after_sim) or in real time while playing (Engine.poll → SimLoop.advance → every module's after_sim) [src: crates/concordia-api/src/engine.rs:401-424] [src: crates/concordia-api/src/engine.rs:509-523]
+  6. Engine.idle_timeout wakes the engine thread exactly when the next tick is due while playing [src: crates/concordia-api/src/engine.rs:526-534]
+  7. restart_play or sim.stop sets play = None, which drops the world and its module states [src: crates/concordia-api/src/engine.rs:396] [src: crates/concordia-api/src/methods/sim.rs:121]
+
+@workflow event_publication
+@purpose Deriving push notifications from a successful call
+@steps
+  1. A transport registers an EventSink per session; events.subscribe replaces the session's topic set [src: crates/concordia-api/src/events.rs:45-57]
+  2. Before dispatch, Marker.of records the log ring's next seq, the done/undone lengths and the open transaction's op count [src: crates/concordia-api/src/events.rs:100-122]
+  3. After a successful call, publish_changes chooses scene/sim events by method name; otherwise publish_edit compares done/undone lengths and publish_pending compares op counts [src: crates/concordia-api/src/events.rs:131-158]
+  4. publish_edit always writes a tracing record at target concordia::edit; publish_log then announces new ring records [src: crates/concordia-api/src/events.rs:215-228] [src: crates/concordia-api/src/events.rs:260-266]
+  5. EventHub.publish calls each subscribed session's sink synchronously on the engine thread [src: crates/concordia-api/src/events.rs:73-83]
+
+@workflow frame_overlays
+@purpose What a host does per frame to get UI and debug overlays from modules
+@steps
+  1. Build a UiFrame (pixel size, scale, bounds flag, clip_from_world) [src: crates/concordia-api/src/ui_draw.rs:11-23]
+  2. Engine.ui_draw(world, &frame): each module's ui_draw in module order, merged by UiDrawList.append, which re-bases texture indices [src: crates/concordia-api/src/engine.rs:204-213] [src: crates/concordia-api/src/ui_draw.rs:64-75]
+  3. For each enabled layer in Engine.debug_layers, Engine.debug_geometry(layer, world) asks the owning module for lines and triangles [src: crates/concordia-api/src/engine.rs:187-201]
+  4. The renderer draws the quad list in one batched pass after tonemapping, caching textures by (key, generation) [src: crates/concordia-api/src/ui_draw.rs:1-2] [src: crates/concordia-api/src/ui_draw.rs:200]
+
+@workflow remote_error_roundtrip
+@purpose Errors crossing a process boundary (RemoteEngine / WebSocket clients)
+@steps
+  1. The server serializes ApiError.to_jsonrpc: {code, message, data}, with data = ErrorData (kind name, suggestions, optional pointer/expected/example/see, flattened extras) [src: crates/concordia-api/src/error.rs:336-338] [src: crates/concordia-api/src/error.rs:245-267]
+  2. The client calls ApiError.from_jsonrpc: kind by data.kind name (unknown → Internal), message, then set_data_field for each data key [src: crates/concordia-api/src/error.rs:341-379]
+
+@invariants
+  - Every Engine method runs on one thread; EngineHandle serializes all requests through one mpsc channel, so methods never run concurrently [src: crates/concordia-api/src/engine.rs:126] [src: crates/concordia-api/src/handle.rs:77-95]
+  - The method set is fixed at Engine.new and shared by Arc with every handle [src: crates/concordia-api/src/engine.rs:159] [src: crates/concordia-api/src/handle.rs:55] [src: crates/concordia-api/src/handle.rs:130-133]
+  - CoreModule is always module 0, so core types, methods, templates and schedule come first [src: crates/concordia-api/src/module.rs:123-128]
+  - At most one transaction is open per scene, and OpenScene.hold names the session holding it; other sessions' edits fail with TxnConflict until it commits, aborts or times out [src: crates/concordia-api/src/methods/mod.rs:172-177] [src: crates/concordia-api/src/engine.rs:509-511]
+  - The play world is always a clone of the edit world; edits target the edit world (scene.world), and simulation advances only play.world [src: crates/concordia-api/src/methods/sim.rs:159] [src: crates/concordia-api/src/engine.rs:513-517]
+  - Mutating methods always see Some(actor) in CallCtx [src: crates/concordia-api/src/method.rs:219-221]
+  - Events are published only for successful calls made through Engine.call [src: crates/concordia-api/src/engine.rs:490-492]
+  - Project file access is lexically confined to the project root and to the given extension [src: crates/concordia-api/src/engine.rs:443-456]
+  - One id source serves session ids and edit ids, so a deterministic seed reproduces ids only if sessions are opened in the same order [src: crates/concordia-api/src/engine.rs:465-467] [src: crates/concordia-api/src/methods/mod.rs:187]
+  - Every ApiError carries at least the kind's default suggestion, as the last entry [src: crates/concordia-api/src/error.rs:289] [src: crates/concordia-api/src/error.rs:310-315]
+
+@antipatterns
+  - Panicking in an EngineHandle.run closure, Method::call or a module hook: no catch_unwind guards the engine thread, so the panic ends it and every later request fails with Internal "the engine thread has stopped" [src: crates/concordia-api/src/handle.rs:97-121] [src: crates/concordia-api/src/handle.rs:124-128]
+  - Making edits through EngineHandle.run, after_sim or commit_edits_as and expecting `edit` events: only Engine.call runs publish_after [src: crates/concordia-api/src/engine.rs:481-494] [src: crates/concordia-api/src/handle.rs:104]
+  - Expecting a `pending` aborted event for every abort: only txn.abort publishes one, not timeouts, session closes or failed ops [src: crates/concordia-api/src/events.rs:182-188] [src: crates/concordia-api/src/engine.rs:477] [src: crates/concordia-api/src/engine.rs:511]
+  - Treating a None from EngineHandle.handle_jsonrpc as "it was a notification": it also means the engine thread is gone, and a request with an id then gets no reply [src: crates/concordia-api/src/handle.rs:166-175]
+  - Using restart_play to "try" a new play world: the old one is dropped before the new one is built, even if building fails [src: crates/concordia-api/src/engine.rs:396-397]
+  - Calling step_play and expecting modules' after_sim hooks to run: only Engine.poll calls them [src: crates/concordia-api/src/engine.rs:401-409] [src: crates/concordia-api/src/engine.rs:518-522]
+  - Relying on project_file to stop symlink escapes: the check is lexical only [src: crates/concordia-api/src/engine.rs:444-455]
+  - Telling errors apart by JSON-RPC code: some kinds share a code; match on data.kind [src: crates/concordia-api/src/error.rs:105] [src: crates/concordia-api/src/error.rs:107]
+  - Adding an ApiErrorKind variant without adding it to ALL: from_name then cannot rebuild it, and remote clients see Internal [src: crates/concordia-api/src/error.rs:65-92] [src: crates/concordia-api/src/error.rs:343-346]
+  - Two modules that store an engine state of the same concrete type: Engine.state returns only the first [src: crates/concordia-api/src/engine.rs:236-238]
+  - A slow or blocking EventSink: it runs synchronously on the engine thread and stalls every session [src: crates/concordia-api/src/events.rs:76-82]
+  - Passing a non-object Value to Engine.publish_event: EventHub.publish indexes it with a "topic" key [src: crates/concordia-api/src/events.rs:74]
+  - Changing CommandError::Document reason wording: map.command recognizes a stale-document conflict by the substring "changed since" [src: crates/concordia-api/src/map.rs:170-173]
+
+@error_map ApiErrorKind
+@purpose Every API error kind and its JSON-RPC code (clients should match data.kind, since codes repeat)
+@entries
+  ApiErrorKind::ParseError — text is not JSON | recoverable | returned as error response, id null | fix framing [src: crates/concordia-api/src/error.rs:97] [src: crates/concordia-api/src/rpc.rs:12-23]
+  ApiErrorKind::InvalidRequest — bad envelope or empty batch | recoverable | error response | fix the request [src: crates/concordia-api/src/error.rs:98] [src: crates/concordia-api/src/rpc.rs:60-76]
+  ApiErrorKind::MethodNotFound — unknown method name | recoverable | Err from dispatch, with did-you-mean | pick a suggested method [src: crates/concordia-api/src/error.rs:99] [src: crates/concordia-api/src/method.rs:204-214]
+  ApiErrorKind::InvalidParams — schema/serde rejection, positional params, bad project path, template problems | recoverable | Err | read data.pointer/expected/example [src: crates/concordia-api/src/error.rs:100] [src: crates/concordia-api/src/method.rs:255-265] [src: crates/concordia-api/src/engine.rs:448-454] [src: crates/concordia-api/src/templates.rs:42-45]
+  ApiErrorKind::Internal — engine bug: module setup conflicts, thread stopped, serialization or hash failures, unmapped errors | fatal | Err via `internal` | report with log.tail [src: crates/concordia-api/src/error.rs:101] [src: crates/concordia-api/src/engine.rs:599-601]
+  ApiErrorKind::EntityNotFound (-32001) / ComponentNotRegistered (-32002) / ValueInvalid (-32003) — ECS and value errors | recoverable | map.ecs / map.value_invalid | use the suggestions [src: crates/concordia-api/src/error.rs:102-104] [src: crates/concordia-api/src/map.rs:117-144]
+  ApiErrorKind::ActorRequired / ActorMalformed (both -32004) — missing or bad actor | recoverable | Err from dispatch | pass "actor" or session.open with an actor [src: crates/concordia-api/src/error.rs:105] [src: crates/concordia-api/src/method.rs:216-221]
+  ApiErrorKind::TxnConflict (-32005) — another session holds a transaction, any open txn for commit_edits_as, stale document | recoverable | Err with holder | wait and retry, or re-read the file [src: crates/concordia-api/src/error.rs:106] [src: crates/concordia-api/src/methods/mod.rs:117-138] [src: crates/concordia-api/src/map.rs:156-160] [src: crates/concordia-api/src/map.rs:170-173]
+  ApiErrorKind::NothingToUndo / NothingToRedo (both -32006) | recoverable | map.command | see txn.history [src: crates/concordia-api/src/error.rs:107] [src: crates/concordia-api/src/map.rs:162-166]
+  ApiErrorKind::SceneIo (-32007) — file or journal I/O | recoverable | Err | check path and permissions [src: crates/concordia-api/src/error.rs:108] [src: crates/concordia-api/src/engine.rs:304-307] [src: crates/concordia-api/src/map.rs:169] [src: crates/concordia-api/src/map.rs:219-221]
+  ApiErrorKind::SceneParse (-32008) — scene file parse problems, with line/col | recoverable | map.scene | fix the file [src: crates/concordia-api/src/error.rs:109] [src: crates/concordia-api/src/map.rs:183-209]
+  ApiErrorKind::NoSceneOpen (-32009) | recoverable | Engine.scene / scene_mut / edit helpers | scene.new or scene.open [src: crates/concordia-api/src/error.rs:110] [src: crates/concordia-api/src/engine.rs:554-564]
+  ApiErrorKind::NotPlaying (-32011) | recoverable | Engine.world(play) | sim.step / sim.play [src: crates/concordia-api/src/error.rs:112] [src: crates/concordia-api/src/methods/mod.rs:100-104]
+  ApiErrorKind::TxnNotFound (-32012) — no open txn, undo_as of a non-latest txn, NotUndoable | recoverable | Err | use txn.history [src: crates/concordia-api/src/error.rs:113] [src: crates/concordia-api/src/map.rs:161] [src: crates/concordia-api/src/map.rs:167-168] [src: crates/concordia-api/src/methods/mod.rs:280-285]
+  ApiErrorKind::SceneDirty, GpuUnavailable, TaskNotFound, TaskTransition, NotPermitted, EngineExited, ScriptFailed, ReplayMismatch (-32010, -32013..-32019) — raised by method and module code outside this file set | recoverable | Err | follow default_suggestion [src: crates/concordia-api/src/error.rs:111] [src: crates/concordia-api/src/error.rs:114-120]
+
+@error_map CommandError mapping
+@purpose How concordia-command failures become API errors (map.command)
+@entries
+  CommandError::OpFailed{source: EcsError::Reflect} with a component — ValueInvalid with schema hints | recoverable | map_err | fix the value [src: crates/concordia-api/src/map.rs:149-154]
+  CommandError::OpFailed / CommandError::Ecs — mapped through map.ecs | recoverable | map_err | per ECS kind [src: crates/concordia-api/src/map.rs:155]
+  CommandError::AlreadyOpen — TxnConflict | recoverable | map_err | commit or abort first [src: crates/concordia-api/src/map.rs:156-160]
+  CommandError::NoOpenTxn — TxnNotFound | recoverable | map_err | begin a txn [src: crates/concordia-api/src/map.rs:161]
+  CommandError::NothingToUndo / NothingToRedo — NothingToUndo / NothingToRedo | recoverable | map_err | — [src: crates/concordia-api/src/map.rs:162-166]
+  CommandError::NotUndoable — TxnNotFound | recoverable | map_err | pick a non-undone commit [src: crates/concordia-api/src/map.rs:167-168]
+  CommandError::Journal — SceneIo | recoverable | map_err | check disk [src: crates/concordia-api/src/map.rs:169]
+  CommandError::Document ("changed since") — TxnConflict; other Document errors — InvalidParams | recoverable | map_err, matched on a string | re-read the file [src: crates/concordia-api/src/map.rs:170-174]
+  other — Internal | fatal | map_err | report [src: crates/concordia-api/src/map.rs:175]
+
+@error_map silent and logged failures
+@purpose Failures this crate swallows or only logs
+@entries
+  logged: CommandLog.abort failure in abort_held — tracing::error, hold already cleared | logged_only | logged | none [src: crates/concordia-api/src/engine.rs:545-550]
+  dropped: reply send in serve when the caller stopped waiting | silent_drop | let _ = | none [src: crates/concordia-api/src/handle.rs:100] [src: crates/concordia-api/src/handle.rs:110] [src: crates/concordia-api/src/handle.rs:118]
+  dropped: EngineHandle.close_session / set_event_sink send failure | silent_drop | let _ = | none [src: crates/concordia-api/src/handle.rs:144] [src: crates/concordia-api/src/handle.rs:162]
+  None: EngineHandle.handle_jsonrpc when the engine thread is gone | silent_drop | .ok()? | client gets no reply [src: crates/concordia-api/src/handle.rs:173-174]
+  dropped: events for subscribed sessions without a sink | silent_drop | skipped | none [src: crates/concordia-api/src/events.rs:77-79]
+  default: CoreModule "Empty" template Transform serialization failure becomes null | silent_drop | unwrap_or_default | none [src: crates/concordia-api/src/module.rs:156]
+  panic: Engine.spawn when the OS cannot start a thread | panic | expect | — [src: crates/concordia-api/src/handle.rs:59]
+  panic: open_session when both the configured and system id sources fail | panic | expect | — [src: crates/concordia-api/src/engine.rs:468]
+  panic: methods() if core method names collide | panic | expect | — [src: crates/concordia-api/src/method.rs:183]
+
+@lock engine_request_channel
+@kind channel
+@purpose Serializes every engine access onto the engine thread
+@protects Engine (all fields), which is owned by the engine thread
+@acquired_by [EngineHandle.send, run]
+@ordering FIFO per sender; requests from different handle clones interleave in arrival order. Run closures execute in order with calls [src: crates/concordia-api/src/handle.rs:147-148]
+@source_file crates/concordia-api/src/handle.rs
+@source_line 54
+
+@lock reply_oneshots
+@kind channel
+@purpose Return path for Open/Run/Rpc/Call results to async callers
+@protects one reply value per request
+@acquired_by [EngineHandle.open_session, EngineHandle.run, EngineHandle.handle_jsonrpc, EngineHandle.call, serve]
+@ordering The async caller awaits without blocking the engine thread; a dropped sender becomes Internal (or None for handle_jsonrpc) [src: crates/concordia-api/src/handle.rs:139] [src: crates/concordia-api/src/handle.rs:174]
+@source_file crates/concordia-api/src/handle.rs
+@source_line 9
+
+@lock method_registry_arc
+@kind Arc<MethodRegistry>
+@purpose Lets handles list methods without a round trip to the engine thread
+@protects the immutable sorted method list
+@acquired_by [Engine.methods, EngineHandle.methods]
+@ordering Immutable after Engine.new, so no locking is needed [src: crates/concordia-api/src/engine.rs:159] [src: crates/concordia-api/src/handle.rs:55]
+@source_file crates/concordia-api/src/handle.rs
+@source_line 37
+
+@lock log_ring_arc
+@kind Arc<LogRing>
+@purpose A log ring that the host and the engine share (log.tail, log events)
+@protects log records; the ring's own synchronization lives in concordia-core
+@acquired_by [Engine.new, Marker.of, publish_log]
+@ordering —
+@source_file crates/concordia-api/src/engine.rs
+@source_line 138
+
+@lock core_methods_oncelock
+@kind OnceLock (process-wide static)
+@purpose Builds the core-only MethodRegistry once
+@protects REGISTRY
+@acquired_by [methods]
+@ordering get_or_init; the initializer panics on duplicate core names [src: crates/concordia-api/src/method.rs:180-184]
+@source_file crates/concordia-api/src/method.rs
+@source_line 180
+
+@lock send_sync_bounds
+@kind Send/Sync bounds
+@purpose Lets the engine and its contents move to the engine thread and modules be shared by Arc
+@protects EngineModule: Send + Sync; engine and play states: Box<dyn Any + Send>; EventSink: FnMut + Send; Run closures: FnOnce + Send + 'static
+@acquired_by [Engine.spawn_with_thread]
+@ordering Non-Send state (e.g. Rc, thread-bound GPU handles) cannot be stored in engine or module state [src: crates/concordia-api/src/module.rs:16] [src: crates/concordia-api/src/engine.rs:123] [src: crates/concordia-api/src/events.rs:15] [src: crates/concordia-api/src/handle.rs:19]
+@source_file crates/concordia-api/src/module.rs
+@source_line 16

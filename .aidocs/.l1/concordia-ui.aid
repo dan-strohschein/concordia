@@ -1,0 +1,5356 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-ui
+@lang rust
+@version 0.0.0
+@purpose Concordia in-game UI (M2 phase 2.7b, ADR-0060): retained widgets as ECS components, laid out by taffy (flex, grid,...
+@depends [concordia-api, concordia-api/methods, concordia-assets, concordia-input, concordia-reflect, concordia-scene, concordia-terra, concordia-terra-sim, concordia-ui/draw, concordia-ui/interact]
+@aid_version 0.2
+@code_version git:a44de056
+
+---
+
+@const PRESETS
+@purpose Every preset, in Godot's order
+@type [Preset; 16]
+@source_file crates/concordia-ui/src/anchor.rs
+@source_line 48
+
+---
+
+@const PAGE_SIZE
+@purpose The default page side
+@type u32
+@value 1024
+@source_file crates/concordia-ui/src/atlas.rs
+@source_line 12
+
+---
+
+@const PAD
+@purpose Empty pixels around each glyph
+@type u32
+@value 1
+@source_file crates/concordia-ui/src/atlas.rs
+@source_line 14
+
+---
+
+@const MAX_OPTIONS
+@purpose Most dropdown options
+@type usize
+@value 256
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 15
+
+---
+
+@const MAX_TITLES
+@purpose Most tab titles
+@type usize
+@value 64
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 17
+
+---
+
+@const MAX_LABEL_BYTES
+@purpose Longest option or title, in bytes
+@type usize
+@value 256
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 19
+
+---
+
+@const MAX_TOOLTIP_BYTES
+@purpose Longest tooltip, in bytes
+@type usize
+@value 4096
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 21
+
+---
+
+@const BOUNDS_COLOR
+@purpose The `ui_bounds` outline color (linear RGBA)
+@type [f32; 4]
+@value [0.1, 0.9, 1.0, 1.0]
+@source_file crates/concordia-ui/src/draw.rs
+@source_line 30
+
+---
+
+@const ATLAS_KEY
+@purpose Atlas pages' texture keys have this bit set; images' never do
+@type u64
+@value 1 << 63
+@source_file crates/concordia-ui/src/draw.rs
+@source_line 32
+
+---
+
+@const BUILTIN
+@purpose One built-in face: (family asset name, file bytes)
+@type [(str, bytes); 5]
+@source_file crates/concordia-ui/src/fonts.rs
+@source_line 18
+
+---
+
+@const POINTER
+@purpose The pointer position action (Axis2d, logical pixels)
+@type str
+@value "ui_pointer"
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 29
+
+---
+
+@const CLICK
+@purpose The click action (Button)
+@type str
+@value "ui_click"
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 31
+
+---
+
+@const SCROLL
+@purpose The wheel action (Axis2d, lines; positive y scrolls up)
+@type str
+@value "ui_scroll"
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 33
+
+---
+
+@const VIEWPORT
+@purpose The viewport action (Axis2d, logical pixels)
+@type str
+@value "ui_viewport"
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 35
+
+---
+
+@const SHIFT
+@purpose Shift held (Button; extends selections)
+@type str
+@value "ui_shift"
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 37
+
+---
+
+@const CTRL
+@purpose Ctrl or Cmd held (Button; adds to list selections)
+@type str
+@value "ui_ctrl"
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 39
+
+---
+
+@const KEYS
+@purpose Focus and widget keys, in [`Keys`] order
+@type [str; 10]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 41
+
+---
+
+@const UNBOUNDED
+@purpose No clip: a rect far larger than any canvas
+@type Rect
+@value Rect::new(-1.0e7, -1.0e7, 2.0e7, 2.0e7)
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 84
+
+---
+
+@const TIP_MAX_WIDTH
+@purpose The widest a tooltip's text wraps at
+@type f32
+@value 320.0
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 815
+
+---
+
+@const node::NAME
+@type str
+@value "UiNode"
+@source_file crates/concordia-ui/src/node.rs
+@source_line 10
+
+---
+
+@const MAX_TRACKS
+@purpose The most tracks a grid may declare per axis
+@type usize
+@value 64
+@source_file crates/concordia-ui/src/node.rs
+@source_line 12
+
+---
+
+@const GRABBER
+@purpose The grabber's largest side
+@type f32
+@value 16.0
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 11
+
+---
+
+@const TRACK
+@purpose The slider track's thickness
+@type f32
+@value 4.0
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 13
+
+---
+
+@const SLIDER_SIZE
+@purpose A horizontal slider's size when `Auto`
+@type [f32; 2]
+@value [160.0, 20.0]
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 15
+
+---
+
+@const ROW_PAD
+@purpose Space above and below a dropdown row's text
+@type f32
+@value 4.0
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 17
+
+---
+
+@const TAB_PAD_Y
+@purpose Space above and below a tab title
+@type f32
+@value 6.0
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 19
+
+---
+
+@const TAB_PAD_X
+@purpose Space left and right of a tab title
+@type f32
+@value 12.0
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 21
+
+---
+
+@const TIP_OFFSET
+@purpose A tooltip's offset from the pointer
+@type [f32; 2]
+@value [12.0, 18.0]
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 23
+
+---
+
+@const TIP_PAD
+@purpose Space around a tooltip's text
+@type f32
+@value 6.0
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 25
+
+---
+
+@const MIN_THUMB
+@purpose The smallest scroll thumb
+@type f32
+@value 16.0
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 27
+
+---
+
+@const SPIN_W
+@purpose The width of a spin box's arrow column
+@type f32
+@value 20.0
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 70
+
+---
+
+@const CARET_W
+@purpose The caret's width
+@type f32
+@value 1.5
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 72
+
+---
+
+@const CARET_MARGIN
+@purpose How far inside a single-line box the caret is kept when scrolling
+@type f32
+@value 2.0
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 74
+
+---
+
+@const TEXT_BOX_SIZE
+@purpose A single-line text box's size when `Auto`
+@type [f32; 2]
+@value [160.0, 0.0]
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 76
+
+---
+
+@const INTERACT
+@purpose The interaction system's name
+@type str
+@value "ui.interact"
+@source_file crates/concordia-ui/src/play.rs
+@source_line 23
+
+---
+
+@const root::NAME
+@type str
+@value "UiRoot"
+@source_file crates/concordia-ui/src/root.rs
+@source_line 9
+
+---
+
+@const MAX_CANVAS
+@purpose The largest canvas side
+@type f32
+@value 16_384.0
+@source_file crates/concordia-ui/src/root.rs
+@source_line 11
+
+---
+
+@const style::NAME
+@type str
+@value "UiStyle"
+@source_file crates/concordia-ui/src/style.rs
+@source_line 10
+
+---
+
+@const MIN_STOPS
+@purpose Fewest gradient stops
+@type usize
+@value 2
+@source_file crates/concordia-ui/src/style.rs
+@source_line 12
+
+---
+
+@const MAX_STOPS
+@purpose Most gradient stops
+@type usize
+@value 8
+@source_file crates/concordia-ui/src/style.rs
+@source_line 14
+
+---
+
+@const MAX_FONT_SIZE
+@purpose The largest font size
+@type f32
+@value 1024.0
+@source_file crates/concordia-ui/src/style.rs
+@source_line 16
+
+---
+
+@const SANS
+@purpose The built-in sans-serif family
+@type str
+@value "builtin:font/noto_sans"
+@source_file crates/concordia-ui/src/style.rs
+@source_line 19
+
+---
+
+@const MONO
+@purpose The built-in monospace family
+@type str
+@value "builtin:font/noto_sans_mono"
+@source_file crates/concordia-ui/src/style.rs
+@source_line 21
+
+---
+
+@const ELLIPSIS
+@purpose The ellipsis appended to a truncated line
+@type str
+@value "…"
+@source_file crates/concordia-ui/src/text.rs
+@source_line 14
+
+---
+
+@const MAX_BOX_BYTES
+@purpose The most text a box holds, in bytes
+@type usize
+@value 64 * 1024
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 15
+
+---
+
+@const MAX_LEN
+@purpose The most a `max_len` may be
+@type u32
+@value 65536
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 17
+
+---
+
+@const MAX_SELECTED
+@purpose The most list items selected at once
+@type usize
+@value 4096
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 19
+
+---
+
+@const MASK
+@purpose The mask a password box draws for each character
+@type char
+@value '•'
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 21
+
+---
+
+@const MAX_TEXT_BYTES
+@purpose The most text one `UiText` holds, in bytes
+@type usize
+@value 64 * 1024
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 11
+
+---
+
+@const MAX_TILES
+@purpose The most tiles a tiled image or nine-patch draws
+@type usize
+@value 4096
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 13
+
+---
+
+@type Preset
+@kind enum
+@purpose Godot's 16 layout presets
+@variants
+  | TopLeft — Top left corner
+  | TopRight — Top right corner
+  | BottomLeft — Bottom left corner
+  | BottomRight — Bottom right corner
+  | CenterLeft — Middle of the left edge
+  | CenterTop — Middle of the top edge
+  | CenterRight — Middle of the right edge
+  | CenterBottom — Middle of the bottom edge
+  | Center — The center
+  | LeftWide — The left edge, full height
+  | TopWide — The top edge, full width
+  | RightWide — The right edge, full height
+  | BottomWide — The bottom edge, full width
+  | VCenterWide — A vertical band through the center
+  | HCenterWide — A horizontal band through the center
+  | FullRect — The whole parent
+@methods sides
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/anchor.rs
+@source_line 12
+
+---
+
+@fn Preset.sides
+@sig (self) -> (Side, Side)
+@source_file crates/concordia-ui/src/anchor.rs
+@source_line 77
+
+---
+
+@type Side
+@kind enum
+@purpose Where an anchor sits on one axis
+@variants
+  | Begin
+  | Middle
+  | End
+  | Wide
+@implements [Clone, Copy]
+@source_file crates/concordia-ui/src/anchor.rs
+@source_line 69
+
+---
+
+@type ImageData
+@kind struct
+@purpose An image's first mip as RGBA8
+@fields
+  width: u32 — Width in pixels
+  height: u32 — Height in pixels
+  srgb: bool — sRGB-encoded (else linear)
+  pixels: Arc[bytes] — Rows top to bottom
+@methods solid, size
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-ui/src/assets.rs
+@source_line 14
+
+---
+
+@fn ImageData.solid
+@purpose A `width` × `height` image of one sRGB color
+@sig (width: u32, height: u32, rgba: [u8; 4]) -> ImageData
+@source_file crates/concordia-ui/src/assets.rs
+@source_line 27
+
+---
+
+@fn ImageData.size
+@purpose The size as floats
+@sig (self) -> [f32; 2]
+@source_file crates/concordia-ui/src/assets.rs
+@source_line 38
+
+---
+
+@type MemoryAssets
+@kind struct
+@purpose Assets held in memory
+@fields
+  images: dict[str, Arc[ImageData]]
+  themes: dict[str, Arc[Theme]]
+  fonts: dict[str, Arc[Font]]
+@methods insert_image, insert_theme, insert_font, font, image, theme
+@implements [Debug, Default, Clone, FontSource, UiAssets]
+@source_file crates/concordia-ui/src/assets.rs
+@source_line 53
+
+---
+
+@fn MemoryAssets.insert_image
+@purpose Adds an image under `reference`
+@sig (mut self, reference: AssetRef, image: ImageData) -> None
+@source_file crates/concordia-ui/src/assets.rs
+@source_line 61
+
+---
+
+@fn MemoryAssets.insert_theme
+@purpose Adds a theme under `reference`
+@sig (mut self, reference: AssetRef, theme: Theme) -> None
+@source_file crates/concordia-ui/src/assets.rs
+@source_line 66
+
+---
+
+@fn MemoryAssets.insert_font
+@purpose Adds a font under `reference`
+@sig (mut self, reference: AssetRef, font: Font) -> None
+@source_file crates/concordia-ui/src/assets.rs
+@source_line 71
+
+---
+
+@fn MemoryAssets.font
+@sig (mut self, font: AssetRef) -> Arc[Font]?
+@trait_impl FontSource
+@source_file crates/concordia-ui/src/assets.rs
+@source_line 77
+
+---
+
+@fn MemoryAssets.image
+@sig (mut self, image: AssetRef) -> Arc[ImageData]?
+@trait_impl UiAssets
+@source_file crates/concordia-ui/src/assets.rs
+@source_line 83
+
+---
+
+@fn MemoryAssets.theme
+@sig (mut self, theme: AssetRef) -> Arc[Theme]?
+@trait_impl UiAssets
+@source_file crates/concordia-ui/src/assets.rs
+@source_line 87
+
+---
+
+@type AssetCache
+@kind struct
+@purpose Loaded assets kept between frames, keyed by reference (`None`: failed to load)
+@fields
+  images: dict[str, Arc[ImageData]?]
+  themes: dict[str, Arc[Theme]?]
+  fonts: dict[str, Arc[Font]?]
+@methods clear
+@implements [Debug, Default]
+@source_file crates/concordia-ui/src/assets.rs
+@source_line 94
+
+---
+
+@fn AssetCache.clear
+@purpose Forgets everything (assets were re-imported)
+@sig (mut self) -> None
+@source_file crates/concordia-ui/src/assets.rs
+@source_line 102
+
+---
+
+@type DbAssets
+@kind struct
+@purpose Assets from an `AssetDb` through a cache
+@fields
+  db: AssetDb? — The database (`None`: no `[assets]`, so only built-ins)
+  cache: AssetCache — The cache
+@methods load, font, image, theme
+@implements [Debug, FontSource, UiAssets]
+@source_file crates/concordia-ui/src/assets.rs
+@source_line 109
+
+---
+
+@fn DbAssets.load
+@sig [T](db: AssetDb?, map: dict[str, Arc[T]?], reference: AssetRef, load: fn(AssetDb, AssetRef) -> T?) -> Arc[T]?
+@source_file crates/concordia-ui/src/assets.rs
+@source_line 117
+
+---
+
+@fn DbAssets.font
+@sig (mut self, font: AssetRef) -> Arc[Font]?
+@calls [DbAssets.load]
+@trait_impl FontSource
+@source_file crates/concordia-ui/src/assets.rs
+@source_line 140
+
+---
+
+@fn DbAssets.image
+@sig (mut self, image: AssetRef) -> Arc[ImageData]?
+@calls [DbAssets.load]
+@trait_impl UiAssets
+@source_file crates/concordia-ui/src/assets.rs
+@source_line 148
+
+---
+
+@fn DbAssets.theme
+@sig (mut self, theme: AssetRef) -> Arc[Theme]?
+@calls [DbAssets.load]
+@trait_impl UiAssets
+@source_file crates/concordia-ui/src/assets.rs
+@source_line 165
+
+---
+
+@type GlyphSlot
+@kind struct
+@purpose Where a glyph's mask lives and how it sits on the pen
+@fields
+  page: u32 — The page
+  x: u32 — Left, in page pixels
+  y: u32 — Top, in page pixels
+  w: u32 — Width
+  h: u32 — Height
+  left: i32 — The mask's left edge from the pen
+  top: i32 — The mask's top edge above the baseline
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-ui/src/atlas.rs
+@source_line 18
+
+---
+
+@type AtlasPage
+@kind struct
+@purpose One `R8` page
+@fields
+  width: u32 — Width
+  height: u32 — Height
+  pixels: bytes — Coverage, rows top to bottom
+  generation: u64 — Bumped on every write
+  shelves: [Shelf]
+@methods fit
+@implements [Debug, Clone]
+@source_file crates/concordia-ui/src/atlas.rs
+@source_line 37
+
+---
+
+@fn AtlasPage.fit
+@purpose A spot for `w` × `h` (plus padding) on an existing or new shelf
+@sig (mut self, w: u32, h: u32) -> (u32, u32)?
+@source_file crates/concordia-ui/src/atlas.rs
+@source_line 206
+
+---
+
+@type Shelf
+@kind struct
+@fields
+  y: u32
+  height: u32
+  x: u32
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-ui/src/atlas.rs
+@source_line 50
+
+---
+
+@type Key
+@kind struct
+@fields
+  blob: u64
+  index: u32
+  glyph: u32
+  quarter_px: u32
+  sub: u8
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash]
+@source_file crates/concordia-ui/src/atlas.rs
+@source_line 57
+
+---
+
+@type GlyphAtlas
+@kind struct
+@purpose Rasterized glyphs, packed
+@fields
+  page_size: u32
+  pages: [AtlasPage]
+  slots: dict[Key, GlyphSlot?]
+  context: ScaleContext
+@methods fmt, default, new, pages, len, is_empty, glyph, rasterize, place
+@implements [Debug, Default]
+@source_file crates/concordia-ui/src/atlas.rs
+@source_line 66
+
+---
+
+@fn GlyphAtlas.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-ui/src/atlas.rs
+@source_line 74
+
+---
+
+@fn GlyphAtlas.default
+@sig () -> GlyphAtlas
+@calls [GlyphAtlas.new]
+@trait_impl Default
+@source_file crates/concordia-ui/src/atlas.rs
+@source_line 83
+
+---
+
+@fn GlyphAtlas.new
+@purpose An empty atlas of `page_size` square pages (at least 16)
+@sig (page_size: u32) -> GlyphAtlas
+@source_file crates/concordia-ui/src/atlas.rs
+@source_line 90
+
+---
+
+@fn GlyphAtlas.pages
+@purpose The pages
+@sig (self) -> [AtlasPage]
+@source_file crates/concordia-ui/src/atlas.rs
+@source_line 100
+
+---
+
+@fn GlyphAtlas.len
+@purpose How many glyphs are cached (empty ones included)
+@sig (self) -> usize
+@source_file crates/concordia-ui/src/atlas.rs
+@source_line 105
+
+---
+
+@fn GlyphAtlas.is_empty
+@purpose Whether nothing is cached
+@sig (self) -> bool
+@source_file crates/concordia-ui/src/atlas.rs
+@source_line 110
+
+---
+
+@fn GlyphAtlas.glyph
+@purpose Glyph `id` of `font` at `size` pixels, shifted right by `subpixel` (0..1, quantized to quarters); `None` when it has...
+@sig (mut self, font: FontData, id: u32, size: f32, subpixel: f32) -> GlyphSlot?
+@calls [GlyphAtlas.rasterize]
+@source_file crates/concordia-ui/src/atlas.rs
+@source_line 116
+
+---
+
+@fn GlyphAtlas.rasterize
+@sig (mut self, font: FontData, id: u32, size: f32, offset: f32) -> GlyphSlot?
+@calls [GlyphAtlas.place]
+@source_file crates/concordia-ui/src/atlas.rs
+@source_line 142
+
+---
+
+@fn GlyphAtlas.place
+@purpose Room for a `w` × `h` mask: the first shelf on any page that fits, else a new shelf, else a new page
+@sig (mut self, w: u32, h: u32) -> (u32, u32, u32)?
+@calls [AtlasPage.fit]
+@source_file crates/concordia-ui/src/atlas.rs
+@source_line 181
+
+---
+
+@type UiContext
+@kind struct
+@purpose Fonts and the glyph atlas (presentation state, kept outside the world)
+@fields
+  fonts: UiFonts — The font database
+  atlas: GlyphAtlas — Rasterized glyphs
+@methods layout, draw, draw_scene
+@implements [Debug, Default]
+@source_file crates/concordia-ui/src/context.rs
+@source_line 16
+
+---
+
+@fn UiContext.layout
+@purpose `world`'s UI laid out for a `viewport` in logical pixels
+@sig (mut self, world: World, assets: dyn UiAssets, viewport: [f32; 2]) -> (UiScene, UiLayout)
+@calls [UiScene.gather, compute_layout]
+@source_file crates/concordia-ui/src/context.rs
+@source_line 25
+
+---
+
+@fn UiContext.draw
+@purpose `world`'s UI drawn into `frame`
+@sig (mut self, world: World, assets: dyn UiAssets, frame: UiFrame) -> UiDrawList
+@calls [UiContext.draw_scene, UiScene.gather]
+@source_file crates/concordia-ui/src/context.rs
+@source_line 37
+
+---
+
+@fn UiContext.draw_scene
+@purpose A gathered scene drawn into `frame`
+@sig (mut self, scene: UiScene, assets: dyn UiAssets, frame: UiFrame) -> UiDrawList
+@calls [compute_layout_seen, concordia-api.UiFrame.logical, draw_list]
+@source_file crates/concordia-ui/src/context.rs
+@source_line 47
+
+---
+
+@type UiState
+@kind struct
+@purpose What the pointer and keyboard are doing to a widget
+@fields
+  hovered: bool — The pointer is over it
+  pressed: bool — Pressed and not yet released
+  focused: bool — It has keyboard focus
+  disabled: bool — Ignores input and draws its theme's `disabled` style (set by you)
+  hover_ticks: u32 — Ticks it has been hovered (tooltips)
+  item: u32? — The highlighted item (open dropdown)
+  grab: Grab? — A grabbed scroll thumb
+  tip: [f32; 2]? — Where its tooltip shows (UI space of its root)
+@methods check
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 28
+
+---
+
+@fn UiState.check
+@purpose Checks the drag and tooltip points are finite
+@sig (self) -> None ! UiError
+@calls [finite]
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 49
+
+---
+
+@type Grab
+@kind struct
+@purpose A grabbed scroll thumb: which bar, and how far along the thumb it was grabbed
+@fields
+  bar: Orientation — The bar (`Horizontal` scrolls x)
+  at: f32 — Pixels from the thumb's start
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 63
+
+---
+
+@type ActionOn
+@kind enum
+@purpose When a button acts
+@variants
+  | Release — On release over the widget it was pressed on (WAI-ARIA)
+  | Press — On press
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 72
+
+---
+
+@type UiButton
+@kind struct
+@purpose A clickable widget; raises `UiPressed`
+@fields
+  action_on: ActionOn — When it fires
+@methods check
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 84
+
+---
+
+@fn UiButton.check
+@purpose Always valid
+@sig (self) -> None ! UiError
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 91
+
+---
+
+@type ToggleLook
+@kind enum
+@purpose How a toggle draws
+@variants
+  | Checkbox — A box, filled when on
+  | Switch — A track with a knob
+  | Button — The whole widget, in its theme's `pressed` style when on
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 98
+
+---
+
+@type UiToggle
+@kind struct
+@purpose A checkbox, switch or toggle button; in a `group`, a radio
+@fields
+  on: bool — On or off
+  look: ToggleLook — How it draws
+  group: str? — Toggles sharing a group keep at most one on
+  allow_none: bool — In a group, clicking the one that's on turns it off
+  label_gap: f32 — Pixels between the box and the label
+@methods default, check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 112
+
+---
+
+@fn UiToggle.default
+@sig () -> UiToggle
+@trait_impl Default
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 127
+
+---
+
+@fn UiToggle.check
+@purpose Checks the group name and the gap
+@sig (self) -> None ! UiError
+@calls [UiError.field, in_range]
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 140
+
+---
+
+@type UiSlider
+@kind struct
+@purpose A value picked along a track; raises `UiValueChanged`
+@fields
+  value: f32 — The value (clamped to min..max when drawn)
+  min: f32 — The low end
+  max: f32 — The high end
+  step: f32 — Snap step (0: continuous)
+  orientation: Orientation — Its direction
+  page: f32 — What Page Up / Page Down move
+@methods default, check, snap, fraction, key_step
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 154
+
+---
+
+@fn UiSlider.default
+@sig () -> UiSlider
+@trait_impl Default
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 170
+
+---
+
+@fn UiSlider.check
+@purpose Checks finite values, min < max, step in 0..=(max − min) and a positive page
+@sig (self) -> None ! UiError
+@calls [finite, UiError.field, in_range]
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 184
+
+---
+
+@fn UiSlider.snap
+@purpose `v` snapped to the step from `min` (min + round((v − min) / step) · step), then clamped
+@sig (self, v: f32) -> f32
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 197
+
+---
+
+@fn UiSlider.fraction
+@purpose The value's position along the track, 0..1.
+@sig (self) -> f32
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 206
+
+---
+
+@fn UiSlider.key_step
+@purpose One keyboard step: the step, or 1 % of the range when continuous
+@sig (self) -> f32
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 211
+
+---
+
+@type UiDropdown
+@kind struct
+@purpose A button showing the selected option; opens a list
+@fields
+  options: [str] — The choices
+  selected: u32? — The chosen one
+  open: bool — Whether the list is showing
+  max_visible: u32 — Most rows the list shows at once
+@methods default, check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 223
+
+---
+
+@fn UiDropdown.default
+@sig () -> UiDropdown
+@trait_impl Default
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 236
+
+---
+
+@fn UiDropdown.check
+@purpose Checks the options, the selection and the list's height
+@sig (self) -> None ! UiError
+@calls [labels, UiError.field]
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 248
+
+---
+
+@type UiTabs
+@kind struct
+@purpose Pages with a row of titles; the children are the pages and only the selected one is laid out and drawn
+@fields
+  selected: u32 — The shown page (clamped to the pages there are)
+  titles: [str] — One title per page
+@methods check
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 272
+
+---
+
+@fn UiTabs.check
+@purpose Checks the titles
+@sig (self) -> None ! UiError
+@calls [labels]
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 281
+
+---
+
+@type UiTooltip
+@kind struct
+@purpose Text shown near the pointer after the widget is hovered for a while
+@fields
+  text: str — What it says
+  delay_ticks: u32 — Ticks of hovering before it shows
+@methods default, new, check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 290
+
+---
+
+@fn UiTooltip.default
+@sig () -> UiTooltip
+@calls [UiTooltip.new]
+@trait_impl Default
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 299
+
+---
+
+@fn UiTooltip.new
+@purpose A tooltip with the default delay (30 ticks)
+@sig (text: impl Into[str]) -> UiTooltip
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 306
+
+---
+
+@fn UiTooltip.check
+@purpose Checks 1..=4096 bytes of text and a delay of at most 6000 ticks
+@sig (self) -> None ! UiError
+@calls [UiError.field]
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 314
+
+---
+
+@type ScrollBar
+@kind enum
+@purpose When a scroll bar shows
+@variants
+  | Auto — When the content overflows that axis
+  | Always — Always (the axis scrolls)
+  | Never — Never; the axis doesn't scroll and the content fits it
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 327
+
+---
+
+@type UiScroll
+@kind struct
+@purpose Clips its children and scrolls them by `offset` (wheel and bar drags)
+@fields
+  offset: [f32; 2] — How far the content is scrolled, in pixels (clamped to the content)
+  horizontal: ScrollBar — The horizontal bar
+  vertical: ScrollBar — The vertical bar
+  step: f32 — Pixels per wheel line
+  bar_width: f32 — Bar thickness in pixels
+@methods default, check, scrolls
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 341
+
+---
+
+@fn UiScroll.default
+@sig () -> UiScroll
+@trait_impl Default
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 357
+
+---
+
+@fn UiScroll.check
+@purpose Checks a finite offset, a step in (0, 10000] and a bar width in 1..=64.
+@sig (self) -> None ! UiError
+@calls [finite, UiError.field, in_range]
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 370
+
+---
+
+@fn UiScroll.scrolls
+@purpose Whether `axis` (0: x, 1: y) scrolls
+@sig (self, axis: usize) -> bool
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 379
+
+---
+
+@type UiFocus
+@kind struct
+@purpose Keyboard focus order and explicit neighbours
+@fields
+  order: i32? — Tab order (widgets with one come first, ascending; then tree order)
+  up: EntityId? — Up arrow goes here
+  down: EntityId? — Down arrow goes here
+  left: EntityId? — Left arrow goes here
+  right: EntityId? — Right arrow goes here
+  next: EntityId? — Tab goes here
+  prev: EntityId? — Shift-Tab goes here
+@methods check
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 393
+
+---
+
+@fn UiFocus.check
+@purpose Always valid (a missing neighbour falls back to the default order)
+@sig (self) -> None ! UiError
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 412
+
+---
+
+@type UiSounds
+@kind struct
+@purpose Cues raised on the widget (`PlayCue`, unpositioned) as it is used
+@fields
+  hover: AssetRef? — The pointer arrives
+  press: AssetRef? — Pressed
+  release: AssetRef? — Released over it (a button fires)
+  toggle: AssetRef? — A toggle flips
+  change: AssetRef? — A slider, dropdown or tab value changes
+@methods check
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 421
+
+---
+
+@fn UiSounds.check
+@purpose Always valid (a missing cue is the audio module's warning)
+@sig (self) -> None ! UiError
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 436
+
+---
+
+@type UiPressed
+@kind struct
+@purpose A button fired (signal, next tick)
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 444
+
+---
+
+@type UiToggled
+@kind struct
+@purpose A toggle flipped (signal)
+@fields
+  on: bool — Its new state
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 449
+
+---
+
+@type UiValueChanged
+@kind struct
+@purpose A slider moved (signal)
+@fields
+  value: f32 — The new value
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 457
+
+---
+
+@type UiSelected
+@kind struct
+@purpose A dropdown option or tab was chosen (signal)
+@fields
+  index: u32 — Its index
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 465
+
+---
+
+@type UiFocusChanged
+@kind struct
+@purpose Focus arrived or left (signal)
+@fields
+  focused: bool — Whether it now has focus
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 473
+
+---
+
+@type Px
+@kind struct
+@purpose UI space → target pixels
+@fields
+  map: CanvasMap
+  scale: f32
+@methods point, rect, len, clip
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-ui/src/draw.rs
+@source_line 90
+
+---
+
+@fn Px.point
+@sig (self, p: [f32; 2]) -> [f32; 2]
+@calls [CanvasMap.apply]
+@source_file crates/concordia-ui/src/draw.rs
+@source_line 96
+
+---
+
+@fn Px.rect
+@sig (self, r: Rect) -> [f32; 4]
+@calls [Px.point]
+@source_file crates/concordia-ui/src/draw.rs
+@source_line 101
+
+---
+
+@fn Px.len
+@sig (self, v: f32) -> f32
+@source_file crates/concordia-ui/src/draw.rs
+@source_line 111
+
+---
+
+@fn Px.clip
+@sig (self, r: Rect) -> [f32; 4]
+@calls [unbounded, Px.rect]
+@source_file crates/concordia-ui/src/draw.rs
+@source_line 115
+
+---
+
+@type Drawer
+@kind struct
+@fields
+  list: UiDrawList
+  images: dict[str, (u32, Arc[ImageData])?]
+  pages: dict[u32, u32]
+  atlas: GlyphAtlas
+  assets: dyn UiAssets
+@methods controls, text_box, checkbox, switch, slider, arrow, triangle, bars, selections, top, node, push, background, texture, textured, image, nine_patch, progress, text, glyphs, page, bounds, finish
+@source_file crates/concordia-ui/src/draw.rs
+@source_line 132
+
+---
+
+@fn Drawer.node
+@sig (mut self, el: UiElement, node: NodeLayout, text: TextBlock?, px: Px) -> None
+@calls [Px.clip, Px.rect, Drawer.background, Drawer.nine_patch, Drawer.image, Drawer.progress, Drawer.push, separator_rect, Drawer.text]
+@source_file crates/concordia-ui/src/draw.rs
+@source_line 141
+
+---
+
+@fn Drawer.push
+@sig (mut self, rect: [f32; 4], paint: UiPaint, base: Base) -> UiQuad
+@calls [concordia-api.UiQuad.new]
+@source_file crates/concordia-ui/src/draw.rs
+@source_line 169
+
+---
+
+@fn Drawer.background
+@sig (mut self, style: ResolvedStyle, rect: [f32; 4], base: Base, px: Px) -> None
+@calls [background_paint, as_rect, Drawer.push, Px.len]
+@source_file crates/concordia-ui/src/draw.rs
+@source_line 177
+
+---
+
+@fn Drawer.texture
+@purpose The texture index and data for an image, uploaded once per list
+@sig (mut self, image: AssetRef) -> (u32, Arc[ImageData])?
+@calls [UiAssets.image]
+@source_file crates/concordia-ui/src/draw.rs
+@source_line 194
+
+---
+
+@fn Drawer.textured
+@sig (mut self, pieces: [(Rect, [f32; 4])], texture: u32, tint: [f32; 4], base: Base, px: Px) -> None
+@calls [Drawer.push, Px.rect]
+@source_file crates/concordia-ui/src/draw.rs
+@source_line 222
+
+---
+
+@fn Drawer.image
+@sig (mut self, image: UiImage, rect: Rect, base: Base, px: Px) -> None
+@calls [Drawer.texture, region, image_quads, half_texel_inset, ImageData.size, Drawer.textured]
+@source_file crates/concordia-ui/src/draw.rs
+@source_line 235
+
+---
+
+@fn Drawer.nine_patch
+@sig (mut self, nine: UiNinePatch, rect: Rect, base: Base, px: Px) -> None
+@calls [Drawer.texture, nine_patch_quads, ImageData.size, half_texel_inset, Drawer.textured]
+@source_file crates/concordia-ui/src/draw.rs
+@source_line 252
+
+---
+
+@fn Drawer.progress
+@sig (mut self, progress: UiProgress, node: NodeLayout, base: Base, px: Px) -> None
+@calls [Px.rect, Px.len, progress_fill, Px.point, Drawer.texture, Drawer.push, background_paint, as_rect]
+@source_file crates/concordia-ui/src/draw.rs
+@source_line 279
+
+---
+
+@fn Drawer.text
+@sig (mut self, text: UiText, block: TextBlock, node: NodeLayout, base: Base, px: Px) -> None
+@calls [Px.clip, Drawer.glyphs, Rect.new, Drawer.push, Px.rect]
+@source_file crates/concordia-ui/src/draw.rs
+@source_line 346
+
+---
+
+@fn Drawer.glyphs
+@purpose A text block's glyphs with their top left at `origin` (UI space)
+@sig (mut self, block: TextBlock, origin: [f32; 2], base: Base, px: Px) -> None
+@calls [Px.point, GlyphAtlas.glyph, Drawer.page, GlyphAtlas.pages, Drawer.push]
+@source_file crates/concordia-ui/src/draw.rs
+@source_line 368
+
+---
+
+@fn Drawer.page
+@purpose The texture index of atlas page `page` (its pixels are filled in at the end)
+@sig (mut self, page: u32) -> u32
+@source_file crates/concordia-ui/src/draw.rs
+@source_line 409
+
+---
+
+@fn Drawer.bounds
+@sig (mut self, layout: UiLayout, scale: f32) -> None
+@calls [unbounded, Drawer.push, Px.rect]
+@source_file crates/concordia-ui/src/draw.rs
+@source_line 426
+
+---
+
+@fn Drawer.finish
+@sig (self) -> UiDrawList
+@calls [GlyphAtlas.pages]
+@source_file crates/concordia-ui/src/draw.rs
+@source_line 448
+
+---
+
+@type Base
+@kind struct
+@purpose What every quad of a node shares
+@fields
+  clip: [f32; 4]
+  opacity: f32
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-ui/src/draw.rs
+@source_line 466
+
+---
+
+@type UiError
+@kind enum
+@purpose Why a UI component, theme or font was refused
+@variants
+  | Field(component: str, field: str, reason: str) — A field breaks a rule
+  | Read(str) — A file or asset couldn't be read
+@methods field, field_name
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-ui/src/error.rs
+@source_line 7
+
+---
+
+@fn UiError.field
+@purpose A field error
+@sig (component: str, field: impl Into[str], reason: impl Into[str]) -> UiError
+@source_file crates/concordia-ui/src/error.rs
+@source_line 25
+
+---
+
+@fn UiError.field_name
+@purpose The field at fault, if this is a field error
+@sig (self) -> str?
+@source_file crates/concordia-ui/src/error.rs
+@source_line 38
+
+---
+
+@type Dir
+@kind enum
+@purpose An arrow direction
+@variants
+  | Up — Up (−y)
+  | Down — Down (+y)
+  | Left — Left (−x)
+  | Right — Right (+x)
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-ui/src/focus.rs
+@source_line 12
+
+---
+
+@type Font
+@kind struct
+@purpose An imported font file: its bytes and the family name its `name` table gives
+@fields
+  family: str — The family name, as the font names it
+  bytes: bytes — The TrueType or OpenType file
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-ui/src/fonts.rs
+@source_line 34
+
+---
+
+@type NoFonts
+@kind struct
+@purpose No imported fonts (built-ins only)
+@methods font
+@implements [Debug, Default, FontSource]
+@source_file crates/concordia-ui/src/fonts.rs
+@source_line 65
+
+---
+
+@fn NoFonts.font
+@sig (mut self, _font: AssetRef) -> Arc[Font]?
+@trait_impl FontSource
+@source_file crates/concordia-ui/src/fonts.rs
+@source_line 68
+
+---
+
+@type UiFonts
+@kind struct
+@purpose The font database and parley's scratch space
+@fields
+  cx: FontContext
+  layout: LayoutContext[u32]
+  families: dict[str, str?]
+@methods fmt, default, new, family
+@implements [Debug, Default]
+@source_file crates/concordia-ui/src/fonts.rs
+@source_line 74
+
+---
+
+@fn UiFonts.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-ui/src/fonts.rs
+@source_line 81
+
+---
+
+@fn UiFonts.default
+@sig () -> UiFonts
+@calls [UiFonts.new]
+@trait_impl Default
+@source_file crates/concordia-ui/src/fonts.rs
+@source_line 89
+
+---
+
+@fn UiFonts.new
+@purpose A database holding only the built-in fonts
+@sig () -> UiFonts
+@source_file crates/concordia-ui/src/fonts.rs
+@source_line 96
+
+---
+
+@fn UiFonts.family
+@purpose The family name `font` stands for, loading an imported font on first use (`None`: unknown or unloadable)
+@sig (mut self, font: AssetRef, source: dyn FontSource) -> str?
+@calls [FontSource.font]
+@source_file crates/concordia-ui/src/fonts.rs
+@source_line 126
+
+---
+
+@type FontImporter
+@kind struct
+@purpose The font importer: `.ttf` and `.otf` → `Font`
+@methods name, version, extensions, default_settings, import
+@implements [Debug, Clone, Copy, Default, Importer]
+@source_file crates/concordia-ui/src/fonts.rs
+@source_line 148
+
+---
+
+@fn FontImporter.name
+@sig (self) -> str
+@trait_impl Importer
+@source_file crates/concordia-ui/src/fonts.rs
+@source_line 151
+
+---
+
+@fn FontImporter.version
+@sig (self) -> u32
+@trait_impl Importer
+@source_file crates/concordia-ui/src/fonts.rs
+@source_line 155
+
+---
+
+@fn FontImporter.extensions
+@sig (self) -> [str]
+@trait_impl Importer
+@source_file crates/concordia-ui/src/fonts.rs
+@source_line 159
+
+---
+
+@fn FontImporter.default_settings
+@sig (self) -> Value
+@trait_impl Importer
+@source_file crates/concordia-ui/src/fonts.rs
+@source_line 163
+
+---
+
+@fn FontImporter.import
+@sig (self, input: ImportInput) -> ImportOutput ! AssetError
+@calls [read_font, concordia-assets.encode]
+@trait_impl Importer
+@source_file crates/concordia-ui/src/fonts.rs
+@source_line 167
+
+---
+
+@type Rect
+@kind struct
+@purpose A rectangle
+@fields
+  x: f32 — Left
+  y: f32 — Top
+  w: f32 — Width
+  h: f32 — Height
+@methods new, right, bottom, intersect, inset, contains
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/geom.rs
+@source_line 9
+
+---
+
+@fn Rect.new
+@purpose A rect from its corner and size
+@sig (x: f32, y: f32, w: f32, h: f32) -> Rect
+@const_fn true
+@source_file crates/concordia-ui/src/geom.rs
+@source_line 22
+
+---
+
+@fn Rect.right
+@purpose The right edge
+@sig (self) -> f32
+@source_file crates/concordia-ui/src/geom.rs
+@source_line 27
+
+---
+
+@fn Rect.bottom
+@purpose The bottom edge
+@sig (self) -> f32
+@source_file crates/concordia-ui/src/geom.rs
+@source_line 32
+
+---
+
+@fn Rect.intersect
+@purpose The overlap of two rects (empty rects have zero size)
+@sig (self, other: Rect) -> Rect
+@calls [Rect.right, Rect.bottom, Rect.new]
+@source_file crates/concordia-ui/src/geom.rs
+@source_line 37
+
+---
+
+@fn Rect.inset
+@purpose Shrunk by `edges` on each side (never below zero size)
+@sig (self, edges: Edges) -> Rect
+@calls [Rect.new]
+@source_file crates/concordia-ui/src/geom.rs
+@source_line 46
+
+---
+
+@fn Rect.contains
+@purpose Whether `[x, y]` lies inside (left and top edges inclusive)
+@sig (self, point: [f32; 2]) -> bool
+@calls [Rect.right, Rect.bottom]
+@source_file crates/concordia-ui/src/geom.rs
+@source_line 56
+
+---
+
+@type Edges
+@kind struct
+@purpose A value per side
+@fields
+  left: f32 — Left
+  top: f32 — Top
+  right: f32 — Right
+  bottom: f32 — Bottom
+@methods all, new, values, vertical, horizontal
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/geom.rs
+@source_line 68
+
+---
+
+@fn Edges.all
+@purpose The same value on every side
+@sig (v: f32) -> Edges
+@calls [Edges.new]
+@const_fn true
+@source_file crates/concordia-ui/src/geom.rs
+@source_line 81
+
+---
+
+@fn Edges.new
+@purpose Left, top, right, bottom
+@sig (left: f32, top: f32, right: f32, bottom: f32) -> Edges
+@const_fn true
+@source_file crates/concordia-ui/src/geom.rs
+@source_line 86
+
+---
+
+@fn Edges.values
+@purpose The four values in order
+@sig (self) -> [f32; 4]
+@source_file crates/concordia-ui/src/geom.rs
+@source_line 96
+
+---
+
+@fn Edges.vertical
+@purpose Top plus bottom
+@sig (self) -> f32
+@source_file crates/concordia-ui/src/geom.rs
+@source_line 101
+
+---
+
+@fn Edges.horizontal
+@purpose Left plus right
+@sig (self) -> f32
+@source_file crates/concordia-ui/src/geom.rs
+@source_line 106
+
+---
+
+@type HitPart
+@kind enum
+@purpose Which part of a widget was hit
+@variants
+  | Body — Its box
+  | Row(u32) — An open dropdown's row (the option index)
+  | Tab(u32) — A tab title
+  | Thumb(Orientation) — A scroll bar's thumb
+  | Track(Orientation) — A scroll bar's track outside the thumb
+  | SpinUp — A spin box's up arrow
+  | SpinDown — A spin box's down arrow
+  | Item(u32) — A list's item (its index among the list's children)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/hit.rs
+@source_line 19
+
+---
+
+@type Hit
+@kind struct
+@purpose What is under a point
+@fields
+  root: EntityId — The root it belongs to
+  node: EntityId — The topmost node that takes the pointer
+  widget: EntityId? — The widget handling it: the node or its nearest interactive (or scrolling) ancestor
+  part: HitPart — The part of the widget
+  point: [f32; 2] — The point in the root's UI space
+  path: [EntityId] — Root to node
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-ui/src/hit.rs
+@source_line 40
+
+---
+
+@type Index
+@kind struct
+@purpose A scene's elements by id, their parents and tree (preorder) order
+@fields
+  elements: dict[EntityId, UiElement] — Elements by id
+  parents: dict[EntityId, EntityId] — Each element's parent
+  preorder: [EntityId] — Elements in tree order (roots by `z`, then id; children in layout order)
+@methods new, add, ancestry, nearest
+@implements [Debug, Default]
+@source_file crates/concordia-ui/src/hit.rs
+@source_line 57
+
+---
+
+@fn Index.new
+@purpose Indexes `scene`
+@sig (scene: UiScene) -> Index
+@source_file crates/concordia-ui/src/hit.rs
+@source_line 68
+
+---
+
+@fn Index.add
+@sig (mut self, el: UiElement, parent: EntityId?) -> None
+@source_file crates/concordia-ui/src/hit.rs
+@source_line 76
+
+---
+
+@fn Index.ancestry
+@purpose `id` and its ancestors, nearest first
+@sig (self, id: EntityId) -> [EntityId]
+@source_file crates/concordia-ui/src/hit.rs
+@source_line 88
+
+---
+
+@fn Index.nearest
+@purpose The nearest of `id` and its ancestors that `keep` accepts
+@sig (self, id: EntityId, keep: fn(UiElement) -> bool) -> EntityId?
+@calls [Index.ancestry]
+@source_file crates/concordia-ui/src/hit.rs
+@source_line 99
+
+---
+
+@type Press
+@kind struct
+@purpose A button action's edges this tick
+@fields
+  pressed: bool — Held
+  just_pressed: bool — Went down this tick
+  just_released: bool — Went up this tick
+@implements [Debug, Clone, Copy, PartialEq, Default]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 56
+
+---
+
+@type Keys
+@kind struct
+@purpose Keys that went down this tick
+@fields
+  up: bool — ↑
+  down: bool — ↓
+  left: bool — ←
+  right: bool — →
+  accept: bool — Enter or Space
+  cancel: bool — Escape
+  next: bool — Tab
+  prev: bool — Shift-Tab
+  page_up: bool — Page Up
+  page_down: bool — Page Down
+@implements [Debug, Clone, Copy, PartialEq, Default]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 67
+
+---
+
+@type UiInput
+@kind struct
+@purpose What the UI reads from the tick's actions and typed text
+@fields
+  pointer: [f32; 2]? — The pointer in viewport logical pixels (`None` without a `ui_pointer` action)
+  click: Press — The click
+  scroll: [f32; 2] — Wheel lines this tick
+  viewport: [f32; 2]? — The viewport (`None` until one is known)
+  keys: Keys — Keys
+  shift: bool — Shift is held (`ui_shift`)
+  ctrl: bool — Ctrl or Cmd is held (`ui_ctrl`)
+  text: [TextInput] — Text typed this tick, in order
+@methods read
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 92
+
+---
+
+@fn UiInput.read
+@purpose Reads the `ui_*` actions (missing ones read as idle)
+@sig (states: ActionStates) -> UiInput
+@calls [concordia-input.ActionStates.get, interact::axis]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 122
+
+---
+
+@type Consumed
+@kind struct
+@purpose What a tick of interaction took from gameplay
+@fields
+  pointer: bool — The pointer (over the UI, or a press is held)
+  keys: bool — The keyboard (a text box has focus)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 113
+
+---
+
+@type Signal
+@kind enum
+@purpose A raised signal, applied after the tick's changes
+@variants
+  | Pressed
+  | Toggled(bool)
+  | Value(f32)
+  | Selected(u32)
+  | Focus(bool)
+  | Cue(AssetRef)
+  | TextChanged(str)
+  | Submitted(str)
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 170
+
+---
+
+@type Tick
+@kind struct
+@purpose The tick's working copy of widget values and states
+@fields
+  index: Index
+  layout: UiLayout
+  states: dict[EntityId, UiState]
+  toggles: dict[EntityId, UiToggle]
+  sliders: dict[EntityId, UiSlider]
+  dropdowns: dict[EntityId, UiDropdown]
+  tabs: dict[EntityId, UiTabs]
+  scrolls: dict[EntityId, UiScroll]
+  text_boxes: dict[EntityId, UiTextBox]
+  spins: dict[EntityId, UiSpinBox]
+  lists: dict[EntityId, UiList]
+  clipboard: UiClipboard
+  focused_before: EntityId?
+  shift: bool
+  ctrl: bool
+  signals: [(EntityId, Signal)]
+  viewport_point: [f32; 2]?
+@methods place_caret, spin_step, set_spin, commit, list_click, entry_keys, type_text, sync_spins, typing, new, element, state, sounds, cue, point_in, hover, press, drag, release, activate, flip, set_on, set_value, pick, select_tab, grab, bar, drag_thumb, wheel, focused, focus, keys, widget_keys, dropdown_keys, apply
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 182
+
+---
+
+@fn Tick.new
+@sig (scene: UiScene, layout: UiLayout, input: UiInput) -> Tick
+@calls [Index.new, UiElement.is_interactive, interact::copy, Tick.focused]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 242
+
+---
+
+@fn Tick.element
+@sig (self, id: EntityId) -> UiElement?
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 282
+
+---
+
+@fn Tick.state
+@sig (mut self, id: EntityId) -> UiState
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 286
+
+---
+
+@fn Tick.sounds
+@sig (self, id: EntityId) -> UiSounds?
+@calls [Tick.element]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 290
+
+---
+
+@fn Tick.cue
+@sig (mut self, id: EntityId, pick: fn(UiSounds) -> AssetRef?) -> None
+@calls [Tick.sounds]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 294
+
+---
+
+@fn Tick.point_in
+@purpose The pointer in `id`'s root's UI space
+@sig (self, id: EntityId) -> [f32; 2]?
+@calls [CanvasMap.unapply]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 301
+
+---
+
+@fn Tick.hover
+@purpose Hover flags, hover ticks and tooltip anchors
+@sig (mut self, hit: Hit?) -> None
+@calls [Index.nearest, Tick.state, Tick.element, Tick.cue]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 308
+
+---
+
+@fn Tick.press
+@purpose A press: closes lists it misses, presses and focuses the widget, and acts on press for dropdowns, sliders, tabs,...
+@sig (mut self, hit: Hit?) -> bool
+@calls [Tick.state, Tick.cue, Tick.element, Tick.focus, concordia-ui/interact.Tick.spin_step, concordia-ui/interact.Tick.list_click, Tick.pick, Tick.select_tab, Tick.grab, concordia-ui/interact.Tick.place_caret]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 351
+
+---
+
+@fn Tick.drag
+@purpose Sliders follow the pointer; grabbed scroll thumbs move
+@sig (mut self) -> None
+@calls [Tick.point_in, slider_value_at, Tick.set_value, Tick.drag_thumb, concordia-ui/interact.Tick.place_caret]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 399
+
+---
+
+@fn Tick.release
+@purpose A release: fires the widget pressed under the pointer, and clears every press
+@sig (mut self, hit: Hit?) -> None
+@calls [Tick.state, Tick.cue, Tick.activate]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 424
+
+---
+
+@fn Tick.activate
+@purpose What a release over the widget (or Accept) does to a button or toggle
+@sig (mut self, id: EntityId, release: bool) -> None
+@calls [Tick.element, Tick.flip]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 445
+
+---
+
+@fn Tick.flip
+@purpose Flips a toggle; in a group, turning one on turns the rest off, and the one that's on stays on unless it allows none
+@sig (mut self, id: EntityId) -> None
+@calls [Tick.set_on, Tick.cue]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 459
+
+---
+
+@fn Tick.set_on
+@sig (mut self, id: EntityId, on: bool) -> None
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 483
+
+---
+
+@fn Tick.set_value
+@purpose Sets a slider (snapped and clamped), signalling a change
+@sig (mut self, id: EntityId, v: f32) -> None
+@calls [UiSlider.snap, Tick.cue]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 491
+
+---
+
+@fn Tick.pick
+@purpose Picks dropdown row `i` and closes the list
+@sig (mut self, id: EntityId, i: u32) -> None
+@calls [Tick.cue, Tick.state]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 504
+
+---
+
+@fn Tick.select_tab
+@purpose Selects tab `i` (clamped to the pages)
+@sig (mut self, id: EntityId, i: u32) -> None
+@calls [Tick.element, Tick.cue]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 518
+
+---
+
+@fn Tick.grab
+@purpose Grabs a scroll thumb at `q`, remembering where on it
+@sig (mut self, id: EntityId, which: Orientation, q: [f32; 2]) -> None
+@calls [interact::axis, Tick.bar, Tick.state]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 532
+
+---
+
+@fn Tick.bar
+@sig (self, id: EntityId, axis: usize) -> Bar?
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 541
+
+---
+
+@fn Tick.drag_thumb
+@purpose Moves a grabbed thumb so the grab point follows `q`
+@sig (mut self, id: EntityId, grab: Grab, q: [f32; 2]) -> None
+@calls [interact::axis, Tick.bar, offset_for_thumb]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 559
+
+---
+
+@fn Tick.wheel
+@purpose The wheel scrolls the innermost scroll under the pointer (`step` pixels per line)
+@sig (mut self, hit: Hit, lines: [f32; 2]) -> None
+@calls [Index.nearest, clamp_offset]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 576
+
+---
+
+@fn Tick.focused
+@sig (self) -> EntityId?
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 602
+
+---
+
+@fn Tick.focus
+@purpose Moves focus to `to`, signalling both ends
+@sig (mut self, to: EntityId?) -> None
+@calls [Tick.focused, Tick.state]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 610
+
+---
+
+@fn Tick.keys
+@purpose Tab, arrows, Accept, Cancel and Page keys
+@sig (mut self, keys: Keys) -> None
+@calls [Tick.focused, focus::step, Tick.focus, Tick.widget_keys, arrow]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 626
+
+---
+
+@fn Tick.widget_keys
+@purpose Keys the focused widget uses itself; true when it used them
+@sig (mut self, f: EntityId, keys: Keys) -> bool
+@calls [concordia-ui/interact.Tick.entry_keys, Tick.dropdown_keys, Tick.set_value, Tick.select_tab, Tick.cue, Tick.activate]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 654
+
+---
+
+@fn Tick.dropdown_keys
+@sig (mut self, f: EntityId, dd: UiDropdown, keys: Keys) -> bool
+@calls [Tick.state, Tick.pick]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 699
+
+---
+
+@fn Tick.apply
+@purpose Writes changed values and states back, then raises the signals in order
+@sig (self, world: World) -> None
+@calls [write, concordia-terra.World.signal]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 736
+
+---
+
+@type NodeLayout
+@kind struct
+@purpose One node's results
+@fields
+  root: EntityId — Its root
+  rect: Rect — Its box in UI space
+  content: Rect — Its box less padding
+  clip: Rect — What its drawing is clipped to (UI space; unbounded when nothing clips)
+  style: ResolvedStyle — Its resolved style
+  opacity: f32 — Its opacity times every ancestor's
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 38
+
+---
+
+@type RootLayout
+@kind struct
+@purpose One root's results
+@fields
+  entity: EntityId — The root entity
+  map: CanvasMap — How its UI space maps to the viewport
+  z: i32 — Its draw order among roots
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 55
+
+---
+
+@type UiLayout
+@kind struct
+@purpose Everything layout derives from a scene
+@fields
+  roots: [RootLayout] — Roots, back to front
+  nodes: dict[EntityId, NodeLayout] — Every laid-out node
+  texts: dict[EntityId, TextBlock] — Shaped labels
+  order: [EntityId] — Every node, back to front
+  problems: [(EntityId, UiError)] — The scene's problems plus layout's
+  parts: dict[EntityId, Parts] — Interactive widgets' parts
+  tips: dict[EntityId, Tip] — Tooltips showing
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 66
+
+---
+
+@type Leaf
+@kind enum
+@purpose What a taffy leaf measures
+@variants
+  | Text(EntityId, f32) — Text, and the least height it reports (a fixed height that is only a floor)
+  | Fixed([f32; 2])
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 199
+
+---
+
+@type Built
+@kind struct
+@purpose A subtree built into taffy: its node, in-flow children and anchored children
+@fields
+  id: NodeId
+  element: UiElement
+  kids: [Built]
+  anchored: [UiElement]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 206
+
+---
+
+@type Pass
+@kind struct
+@purpose One root's layout in progress
+@fields
+  fonts: UiFonts
+  assets: dyn UiAssets
+  out: UiLayout
+  root: EntityId
+  space: [f32; 2]
+  styles: dict[EntityId, ResolvedStyle]
+  rects: dict[EntityId, Rect]
+@methods resolve, class, island, compute, read, scroll_island, build, build_kids, leaf, extras, text_floor, label, line_height, finish, parts, dropdown, text_box, tip
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 214
+
+---
+
+@fn Pass.resolve
+@purpose Resolves styles top-down (themes, then inheritance)
+@sig (mut self, el: UiElement, parent: ResolvedStyle?) -> None
+@calls [Pass.class, resolve, widget_state]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 226
+
+---
+
+@fn Pass.class
+@sig (mut self, entity: EntityId, themed: UiThemed) -> ThemeClass?
+@calls [UiAssets.theme, UiError.field]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 235
+
+---
+
+@fn Pass.island
+@purpose Lays out `el`'s in-flow subtree in `rect`, then each anchored node as its own island
+@sig (mut self, el: UiElement, rect: Rect) -> None
+@calls [Pass.build, Pass.compute, Pass.read]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 252
+
+---
+
+@fn Pass.compute
+@purpose Runs taffy over a built subtree, measuring its leaves
+@sig (mut self, tree: TaffyTree[Leaf], built: Built, space: Size[AvailableSpace]) -> None ! TaffyError
+@calls [collect_texts, measure]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 268
+
+---
+
+@fn Pass.read
+@purpose Records each built node's rect (origin plus its taffy location), lays out a scroll's content and anchored children...
+@sig (mut self, tree: TaffyTree[Leaf], built: Built, x: f32, y: f32, root: bool) -> None
+@calls [Rect.new, Pass.scroll_island, Length.px, Pass.island, anchored_rect]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 298
+
+---
+
+@fn Pass.scroll_island
+@purpose Lays out a scroll's in-flow children unbounded along its scrolling axes, at least as big as the scroll, shifted by...
+@sig (mut self, el: UiElement, rect: Rect) -> None
+@calls [taffy_style, Pass.extras, Extras.apply, UiScroll.scrolls, Pass.build_kids, Pass.compute, clamp_offset, Pass.read, scroll_bars]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 329
+
+---
+
+@fn Pass.build
+@sig (mut self, tree: TaffyTree[Leaf], el: UiElement, parent: Layout?, fixed: [f32; 2]?) -> Built ! TaffyError
+@calls [taffy_style, Pass.extras, Extras.apply, Pass.build_kids, Pass.leaf]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 394
+
+---
+
+@fn Pass.build_kids
+@purpose `el`'s children to lay out: in-flow ones built (none when `skip_flow`, for a scroll whose content is its own island)...
+@sig (mut self, tree: TaffyTree[Leaf], el: UiElement, skip_flow: bool) -> ([Built], [UiElement]) ! TaffyError
+@calls [Pass.build]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 429
+
+---
+
+@fn Pass.leaf
+@sig (mut self, el: UiElement) -> Leaf?
+@calls [Pass.line_height, Pass.label, text_leaf_floor, UiAssets.image, ImageData.size]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 456
+
+---
+
+@fn Pass.extras
+@purpose Space a widget adds inside its box: a toggle's box left of the label, the tab row on top
+@sig (mut self, el: UiElement) -> Extras
+@calls [toggle_knob, Rect.new, Pass.line_height, Pass.text_floor]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 501
+
+---
+
+@fn Pass.text_floor
+@purpose A label's box never squeezes its text (Godot's `Label`): its minimum height is the text wrapped at the box's fixed...
+@sig (mut self, el: UiElement, text: UiText, style: ResolvedStyle, extras: Extras) -> None
+@calls [Edges.horizontal, shape]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 527
+
+---
+
+@fn Pass.label
+@purpose `text` shaped on one line in `style`
+@sig (mut self, text: str, style: ResolvedStyle) -> TextBlock
+@calls [shape, UiText.plain]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 551
+
+---
+
+@fn Pass.line_height
+@purpose One line's height in `style`
+@sig (mut self, style: ResolvedStyle) -> f32
+@calls [Pass.label]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 563
+
+---
+
+@fn Pass.finish
+@purpose Shapes text at its final size and records every node top-down, clips and opacity accumulating, siblings drawn by...
+@sig (mut self, el: UiElement, clip: Rect, opacity: f32) -> None
+@calls [Pass.extras, Rect.new, shape, Pass.parts, Pass.text_box, Pass.tip, Rect.intersect]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 569
+
+---
+
+@fn Pass.parts
+@purpose Records a toggle's, slider's, dropdown's or tabs' parts (scrolls record theirs when laid out)
+@sig (mut self, el: UiElement, rect: Rect, plain: Rect, style: ResolvedStyle) -> None
+@calls [toggle_knob, slider_parts, Pass.dropdown, Pass.line_height, Pass.label, Rect.new]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 626
+
+---
+
+@fn Pass.dropdown
+@sig (mut self, el: UiElement, dropdown: UiDropdown, rect: Rect, plain: Rect, style: ResolvedStyle) -> Parts
+@calls [Pass.label, dropdown_arrow, Pass.line_height, first_row, list_rect, Rect.new]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 656
+
+---
+
+@fn Pass.text_box
+@purpose A text box's drawn text, caret, selection and scroll (and a spin box's arrows)
+@sig (mut self, el: UiElement, b: UiTextBox, content: Rect, plain: Rect, style: ResolvedStyle) -> TextBoxParts
+@calls [UiTextBox.shown, UiText.plain, shape, caret_x, UiTextBox.shown_offset, Rect.new, UiTextBox.selection]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 700
+
+---
+
+@fn Pass.tip
+@purpose Records a tooltip that has waited out its delay
+@sig (mut self, el: UiElement, style: ResolvedStyle) -> None
+@calls [shape, UiText.plain, tip_rect]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 791
+
+---
+
+@type Extras
+@kind struct
+@purpose What a widget adds inside its box
+@fields
+  left: f32
+  top: f32
+  right: f32
+  min_height: f32 — The least content height (0: none)
+  min_width: f32 — The least content width (0: none)
+@methods apply
+@implements [Debug, Clone, Copy, Default]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 819
+
+---
+
+@fn Extras.apply
+@sig (self, s: Style, node: UiNode) -> None
+@calls [Edges.vertical, Edges.horizontal]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 830
+
+---
+
+@type UiInspect
+@kind struct
+@purpose Lay out a world's UI and report every node's rects, resolved style and text lines (read only; layout is presentation...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-ui/src/methods.rs
+@source_line 39
+
+---
+
+@fn UiInspect.call
+@sig (engine: Engine, _: CallCtx, p: UiInspectParams) -> UiInspectResult ! ApiError
+@calls [concordia-api/methods.EntityRef.resolve, concordia-api.Engine.world, lay_out, subtree, report]
+@trait_impl Method
+@source_file crates/concordia-ui/src/methods.rs
+@source_line 132
+
+---
+
+@type UiInspectParams
+@kind struct
+@purpose `ui.inspect` params
+@fields
+  world: WorldSel? — Which world (default edit)
+  entity: EntityRef? — Only this entity and its descendants (default: every root)
+  width: u32? — Viewport width in logical pixels (1..=16384; default: the first root's canvas)
+  height: u32? — Viewport height in logical pixels (1..=16384; default: the first root's canvas)
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/methods.rs
+@source_line 44
+
+---
+
+@type RootReport
+@kind struct
+@purpose A root's canvas mapping
+@fields
+  entity: EntityId — The root entity
+  map: CanvasMap — UI space → viewport
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/methods.rs
+@source_line 57
+
+---
+
+@type LineReport
+@kind struct
+@purpose One text line
+@fields
+  text: str — Its text
+  x: f32 — Left edge after alignment, from the content box
+  top: f32 — Top, from the content box
+  baseline: f32 — Baseline, from the content box
+  width: f32 — Width without trailing spaces
+  height: f32 — Height
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/methods.rs
+@source_line 66
+
+---
+
+@type NodeReport
+@kind struct
+@purpose One node
+@fields
+  entity: EntityId — The entity
+  root: EntityId — Its root
+  rect: Rect — Its box (UI space)
+  content: Rect — Its box less padding
+  clip: Rect? — What clips it, if anything does
+  opacity: f32 — Opacity with its ancestors'
+  style: ResolvedStyle — Its resolved style
+  lines: [LineReport] — Its text lines, if it is a label
+  state: UiState? — What input is doing to it, if it is a widget
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/methods.rs
+@source_line 83
+
+---
+
+@type ProblemReport
+@kind struct
+@purpose A component that failed its checks
+@fields
+  entity: EntityId — The entity
+  error: str — What is wrong (component.field: reason)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/methods.rs
+@source_line 106
+
+---
+
+@type UiInspectResult
+@kind struct
+@purpose `ui.inspect` result
+@fields
+  viewport: [f32; 2] — The viewport laid out for
+  roots: [RootReport] — Roots, back to front
+  nodes: [NodeReport] — Nodes, back to front
+  problems: [ProblemReport] — Components dropped for failing their checks
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/methods.rs
+@source_line 115
+
+---
+
+@type UiHitTest
+@kind struct
+@purpose Find the topmost UI node and widget under a viewport point, with its path from the root and the cursor it asks for...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-ui/src/methods.rs
+@source_line 179
+
+---
+
+@fn UiHitTest.call
+@sig (engine: Engine, _: CallCtx, p: UiHitTestParams) -> UiHitTestResult ! ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.at, lay_out, Index.new, hit_with]
+@trait_impl Method
+@source_file crates/concordia-ui/src/methods.rs
+@source_line 223
+
+---
+
+@type UiHitTestParams
+@kind struct
+@purpose `ui.hit_test` params
+@fields
+  x: f32 — X in viewport logical pixels
+  y: f32 — Y in viewport logical pixels
+  world: WorldSel? — Which world (default edit)
+  width: u32? — Viewport width in logical pixels (1..=16384; default: the play input's, else the first root's canvas)
+  height: u32? — Viewport height in logical pixels (1..=16384; default as `width`)
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/methods.rs
+@source_line 184
+
+---
+
+@type UiHitTestResult
+@kind struct
+@purpose `ui.hit_test` result
+@fields
+  viewport: [f32; 2] — The viewport laid out for
+  node: EntityId? — The topmost node that takes the pointer (`None`: the pointer reaches the world)
+  widget: EntityId? — The enabled widget that handles it
+  part: HitPart? — Which part of the widget
+  path: [EntityId] — Root to node
+  point: [f32; 2]? — The point in the root's UI space
+  cursor: Cursor — The cursor the widget (else the node) asks for
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/methods.rs
+@source_line 200
+
+---
+
+@type UiClipboardGet
+@kind struct
+@purpose Read the engine clipboard text box copies and cuts wrote (read only)
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-ui/src/methods.rs
+@source_line 367
+
+---
+
+@fn UiClipboardGet.call
+@sig (engine: Engine, _: CallCtx, p: UiClipboardParams) -> UiClipboardResult ! ApiError
+@calls [concordia-api.Engine.world, concordia-terra.World.resource]
+@trait_impl Method
+@source_file crates/concordia-ui/src/methods.rs
+@source_line 392
+
+---
+
+@type UiClipboardParams
+@kind struct
+@purpose `ui.clipboard` params
+@fields
+  world: WorldSel? — Which world (default play)
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/methods.rs
+@source_line 372
+
+---
+
+@type UiClipboardResult
+@kind struct
+@purpose `ui.clipboard` result
+@fields
+  text: str — The text
+  generation: u64 — Bumped on every copy or cut (0: never written)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/methods.rs
+@source_line 379
+
+---
+
+@type UiCore
+@kind struct
+@purpose The UI's presentation state: fonts, the glyph atlas and loaded assets
+@fields
+  context: UiContext — Fonts and the atlas
+  cache: AssetCache — Loaded images, themes and fonts
+@implements [Debug, Default]
+@source_file crates/concordia-ui/src/module.rs
+@source_line 22
+
+---
+
+@type UiLens
+@kind alias
+@purpose The clip-from-world matrix world roots are seen through in `world` for a viewport in logical pixels (`None`: no...
+@fields
+  (alias): Arc[dyn fn(World, [f32; 2]) -> Mat4? + Send + Sync]
+@source_file crates/concordia-ui/src/module.rs
+@source_line 31
+
+---
+
+@type UiShared
+@kind struct
+@purpose The shared UI state (also `Engine::state::<UiShared>()`)
+@fields
+  core: Arc[Mutex[UiCore]]
+  lens: UiLens?
+@methods fmt, lock, clip_from_world, lens
+@implements [Clone, Default, Debug]
+@source_file crates/concordia-ui/src/module.rs
+@source_line 35
+
+---
+
+@fn UiShared.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-ui/src/module.rs
+@source_line 41
+
+---
+
+@fn UiShared.lock
+@purpose Locks the state (a poisoned lock is recovered: the state is a cache)
+@sig (self) -> MutexGuard[UiCore]
+@source_file crates/concordia-ui/src/module.rs
+@source_line 51
+
+---
+
+@fn UiShared.clip_from_world
+@purpose The matrix `world`'s world roots are seen through at `viewport`, if there is a lens
+@sig (self, world: World, viewport: [f32; 2]) -> Mat4?
+@source_file crates/concordia-ui/src/module.rs
+@source_line 56
+
+---
+
+@fn UiShared.lens
+@purpose The lens, for the simulation's layout
+@sig (self) -> UiLens?
+@source_file crates/concordia-ui/src/module.rs
+@source_line 61
+
+---
+
+@type UiModule
+@kind struct
+@purpose Registers the UI types and `ui.inspect`; draws each world's UI for the renderer
+@fields
+  shared: UiShared
+@methods new, with_lens, shared, name, register_types, methods, start_play_in, engine_state, debug_layers, ui_draw
+@implements [Debug, Clone, Default, EngineModule]
+@source_file crates/concordia-ui/src/module.rs
+@source_line 68
+
+---
+
+@fn UiModule.new
+@purpose A module with the built-in fonts loaded
+@sig () -> UiModule
+@source_file crates/concordia-ui/src/module.rs
+@source_line 74
+
+---
+
+@fn UiModule.with_lens
+@purpose Sees world roots through `lens` in the simulation and the `ui.*` queries (the drawn frame keeps the renderer's camera)
+@sig (self, lens: UiLens) -> UiModule
+@source_file crates/concordia-ui/src/module.rs
+@source_line 80
+
+---
+
+@fn UiModule.shared
+@purpose The shared state
+@sig (self) -> UiShared
+@source_file crates/concordia-ui/src/module.rs
+@source_line 86
+
+---
+
+@fn UiModule.name
+@sig (self) -> str
+@trait_impl EngineModule
+@source_file crates/concordia-ui/src/module.rs
+@source_line 116
+
+---
+
+@fn UiModule.register_types
+@sig (self, registry: TypeRegistry) -> None ! RegistryError
+@calls [register_types]
+@trait_impl EngineModule
+@source_file crates/concordia-ui/src/module.rs
+@source_line 120
+
+---
+
+@fn UiModule.methods
+@sig (self) -> [MethodInfo]
+@calls [all]
+@trait_impl EngineModule
+@source_file crates/concordia-ui/src/module.rs
+@source_line 124
+
+---
+
+@fn UiModule.start_play_in
+@purpose Snapshots the assets the play world's UI and the templates name, and adds `ui.interact`.
+@sig (self, engine: Engine, world: World) -> PlaySetup ! ApiError
+@calls [template_components, concordia-api.Engine.state_mut, preload, preload_templates, add_interact, UiShared.lens]
+@trait_impl EngineModule
+@source_file crates/concordia-ui/src/module.rs
+@source_line 129
+
+---
+
+@fn UiModule.engine_state
+@sig (self) -> dyn Any + Send?
+@trait_impl EngineModule
+@source_file crates/concordia-ui/src/module.rs
+@source_line 143
+
+---
+
+@fn UiModule.debug_layers
+@sig (self) -> [str]
+@trait_impl EngineModule
+@source_file crates/concordia-ui/src/module.rs
+@source_line 147
+
+---
+
+@fn UiModule.ui_draw
+@sig (self, engine: Engine, world: WorldSel, frame: UiFrame) -> UiDrawList?
+@calls [scene_and_db, UiScene.is_empty, UiShared.lock, UiContext.draw_scene, concordia-api.UiDrawList.is_empty]
+@trait_impl EngineModule
+@source_file crates/concordia-ui/src/module.rs
+@source_line 151
+
+---
+
+@type Length
+@kind enum
+@purpose A length along one axis
+@variants
+  | Auto — From the content or the layout
+  | Px(f32) — Logical pixels (≥ 0)
+  | Percent(f32) — Percent of the parent's content box (0..100).
+@methods check, px
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/node.rs
+@source_line 16
+
+---
+
+@fn Length.check
+@sig (self, field: str) -> None ! UiError
+@calls [in_range]
+@source_file crates/concordia-ui/src/node.rs
+@source_line 27
+
+---
+
+@fn Length.px
+@purpose The pixel value, if this is `Px`
+@sig (self) -> f32?
+@source_file crates/concordia-ui/src/node.rs
+@source_line 36
+
+---
+
+@type Layout
+@kind enum
+@purpose How a node lays out its in-flow children
+@variants
+  | Flex(Flex) — CSS Flexbox
+  | Grid(Grid) — CSS Grid with explicit tracks
+  | Stack — Children overlap, each filling the content box (like Godot's `PanelContainer`)
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-ui/src/node.rs
+@source_line 46
+
+---
+
+@fn Layout.default
+@sig () -> Layout
+@trait_impl Default
+@source_file crates/concordia-ui/src/node.rs
+@source_line 56
+
+---
+
+@type Flex
+@kind struct
+@purpose Flexbox settings
+@fields
+  direction: Direction — The main axis
+  wrap: bool — Wrap onto more lines
+  justify: Justify — Placement along the main axis
+  align_items: Align — Placement across it
+  align_content: Justify — Placement of wrapped lines
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/node.rs
+@source_line 65
+
+---
+
+@type Direction
+@kind enum
+@purpose A flex main axis
+@variants
+  | Row — Left to right
+  | Column — Top to bottom
+  | RowReverse — Right to left
+  | ColumnReverse — Bottom to top
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/node.rs
+@source_line 80
+
+---
+
+@type Justify
+@kind enum
+@purpose Distribution along an axis
+@variants
+  | Start — Packed at the start
+  | End — Packed at the end
+  | Center — Centered
+  | SpaceBetween — Even gaps between, none at the ends
+  | SpaceAround — Half gaps at the ends
+  | SpaceEvenly — Equal gaps everywhere
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/node.rs
+@source_line 94
+
+---
+
+@type Align
+@kind enum
+@purpose Alignment across an axis
+@variants
+  | Stretch — Filling the line
+  | Start — At the start
+  | End — At the end
+  | Center — Centered
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/node.rs
+@source_line 112
+
+---
+
+@type Grid
+@kind struct
+@purpose Grid settings
+@fields
+  columns: [Track] — Column tracks (children fill row by row)
+  rows: [Track] — Row tracks (more rows are added at `Auto`)
+  justify_items: Align — Cell alignment across columns
+  align_items: Align — Cell alignment across rows
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/node.rs
+@source_line 128
+
+---
+
+@type Track
+@kind enum
+@purpose A grid track's size
+@variants
+  | Px(f32) — Logical pixels
+  | Fr(f32) — A share of the free space
+  | Percent(f32) — Percent of the grid's content box
+  | Auto — Fits its content
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/node.rs
+@source_line 141
+
+---
+
+@type Position
+@kind enum
+@purpose Where a node goes: in its parent's flow, or pinned by anchors
+@variants
+  | InFlow — Laid out by the parent's layout
+  | Anchored(Anchored) — Pinned inside the parent by anchors and offsets
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/node.rs
+@source_line 154
+
+---
+
+@type Anchored
+@kind struct
+@purpose Godot-style anchors: each edge sits at `anchor × parent size + offset`
+@fields
+  anchors: Edges — Anchor fractions of the parent (0..1).
+  offsets: Edges — Pixel offsets from the anchors
+  grow_h: Grow — Which side moves when the rect is narrower than the minimum width
+  grow_v: Grow — Which side moves when the rect is shorter than the minimum height
+@methods preset
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/node.rs
+@source_line 166
+
+---
+
+@fn Anchored.preset
+@purpose A preset's anchors and offsets for a `size` box `margin` pixels from the parent's edges, with Godot's grow...
+@sig (preset: Preset, size: [f32; 2], margin: f32) -> Anchored
+@calls [Preset.sides, anchor::axis, Edges.new]
+@source_file crates/concordia-ui/src/anchor.rs
+@source_line 114
+
+---
+
+@type Grow
+@kind enum
+@purpose Which way a too-small anchored rect grows
+@variants
+  | Begin — Toward the left or top
+  | End — Toward the right or bottom
+  | Both — Both ways, about the center
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/node.rs
+@source_line 179
+
+---
+
+@type UiNode
+@kind struct
+@purpose A widget's box
+@fields
+  width: Length — Width (ignored when anchored)
+  height: Length — Height (ignored when anchored)
+  min_width: Length — Minimum width
+  min_height: Length — Minimum height
+  max_width: Length — Maximum width
+  max_height: Length — Maximum height
+  margin: Edges — Space outside the box
+  padding: Edges — Space inside the box, around the children
+  gap: [f32; 2] — Gaps between children `[column, row]`
+  layout: Layout — How the children lay out
+  position: Position — In flow, or anchored
+  grow: f32 — Flex grow factor
+  shrink: f32 — Flex shrink factor
+  order: i32 — Sibling order (then entity id)
+  visible: bool — Drawn and laid out
+  clip: bool — Clips the children to this box
+  z: i32 — Draw order among siblings (higher on top)
+  pointer: PointerFilter — Whether the pointer stops here or passes to what is below
+@methods default, check, check_anchored
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-ui/src/node.rs
+@source_line 193
+
+---
+
+@fn UiNode.default
+@sig () -> UiNode
+@calls [Layout.default]
+@trait_impl Default
+@source_file crates/concordia-ui/src/node.rs
+@source_line 247
+
+---
+
+@fn UiNode.check
+@purpose Checks every field (finite values, ranges, min ≤ max, anchors in order)
+@sig (self) -> None ! UiError
+@calls [Length.check, min_le_max, check_edges, in_range, check_layout, UiNode.check_anchored]
+@source_file crates/concordia-ui/src/node.rs
+@source_line 273
+
+---
+
+@fn UiNode.check_anchored
+@sig (self, a: Anchored) -> None ! UiError
+@calls [check_edges, UiError.field]
+@source_file crates/concordia-ui/src/node.rs
+@source_line 295
+
+---
+
+@type PointerFilter
+@kind enum
+@purpose Whether a node takes the pointer (Godot's `mouse_filter`, for semantics)
+@variants
+  | Auto — Interactive widgets and boxes with a background stop it; the rest pass it on
+  | Stop — Always stops it (the click never reaches the world)
+  | Ignore — Never stops it
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/node.rs
+@source_line 236
+
+---
+
+@type Piece
+@kind alias
+@purpose A rect and the `[u0, v0, u1, v1]` it samples
+@fields
+  (alias): (Rect, [f32; 4])
+@source_file crates/concordia-ui/src/paint.rs
+@source_line 13
+
+---
+
+@type Seg
+@kind alias
+@purpose One axis of a nine-patch cell: (dest start, dest size, source start, source size)
+@fields
+  (alias): (f32, f32, f32, f32)
+@source_file crates/concordia-ui/src/paint.rs
+@source_line 108
+
+---
+
+@type Label
+@kind struct
+@purpose A label at a rect (its text drawn at the rect's padded origin)
+@fields
+  rect: Rect — Where it sits
+  text: TextBlock — Its shaped text
+@implements [Debug, Clone]
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 31
+
+---
+
+@type Row
+@kind struct
+@purpose One row of an open dropdown
+@fields
+  index: u32 — The option's index
+  rect: Rect — Its box
+  text: TextBlock — Its label
+@implements [Debug, Clone]
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 40
+
+---
+
+@type List
+@kind struct
+@purpose An open dropdown's list (drawn above everything)
+@fields
+  rect: Rect — Its box
+  rows: [Row] — The rows showing
+  highlight: u32 — The highlighted option
+@implements [Debug, Clone]
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 51
+
+---
+
+@type Bar
+@kind struct
+@purpose A scroll bar
+@fields
+  track: Rect — The whole bar
+  thumb: Rect — The draggable part
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 62
+
+---
+
+@type TextBoxParts
+@kind struct
+@purpose A text box's parts (UI space)
+@fields
+  text: TextBlock — What it draws: the (masked) text, or the placeholder
+  origin: [f32; 2] — Where the text block's origin sits (scroll applied)
+  placeholder: bool — The text is the placeholder
+  caret: Rect? — The caret, when focused
+  selection: [Rect] — The selection, one rect per line
+  scroll: f32 — How far single-line text is scrolled left
+  spin: (Rect, Rect)? — A spin box's up and down arrows
+@implements [Debug, Clone]
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 80
+
+---
+
+@type Parts
+@kind enum
+@purpose A widget's parts
+@variants
+  | Toggle(knob: Rect) — A checkbox's box or a switch's track
+  | Slider(track: Rect, grabber: Rect) — A slider
+  | Dropdown(face: TextBlock?, arrow: Rect, list: List?) — A dropdown
+  | TextBox(TextBoxParts) — A text box (and a spin box's arrows)
+  | Tabs(tabs: [Label]) — Tab titles, left to right
+  | Scroll(offset: [f32; 2], content: [f32; 2], vertical: Bar?, horizontal: Bar?) — A scroll container
+@implements [Debug, Clone]
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 99
+
+---
+
+@type Tip
+@kind struct
+@purpose A visible tooltip
+@fields
+  rect: Rect — Its box (UI space of its root)
+  text: TextBlock — Its text, drawn `TIP_PAD` inside
+@implements [Debug, Clone]
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 143
+
+---
+
+@type UiParts
+@kind struct
+@purpose The UI components of one entity or template that name assets
+@fields
+  style: UiStyle?
+  text: UiText?
+  image: UiImage?
+  themed: UiThemed?
+@source_file crates/concordia-ui/src/play.rs
+@source_line 68
+
+---
+
+@type Stretch
+@kind enum
+@purpose Whether the canvas scales with the viewport
+@variants
+  | Disabled — UI space is the viewport, at scale 1
+  | Scale — The canvas scales to the viewport by `aspect`
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/root.rs
+@source_line 15
+
+---
+
+@type Aspect
+@kind enum
+@purpose How a scaled canvas keeps its shape
+@variants
+  | Ignore — Stretched to fill, non-uniformly
+  | Keep — Uniform, with bars
+  | KeepWidth — Uniform; taller viewports show more height
+  | KeepHeight — Uniform; wider viewports show more width
+  | Expand — Uniform; every viewport shows more of the canvas, no bars
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/root.rs
+@source_line 25
+
+---
+
+@type RootSpace
+@kind enum
+@purpose Where a root draws
+@variants
+  | Screen — Over the screen
+  | World(offset: [f32; 3], pixel_size: f32) — At its entity's position in the world (2.7b.3).
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/root.rs
+@source_line 41
+
+---
+
+@type UiRoot
+@kind struct
+@purpose The top of a UI tree: its children are the entity's `Parent` children
+@fields
+  canvas: [f32; 2] — The base canvas size in logical pixels
+  stretch: Stretch — Whether the canvas scales
+  aspect: Aspect — How a scaled canvas keeps its shape
+  space: RootSpace — Screen or world
+  z: i32 — Draw order among roots (higher on top)
+@methods default, check
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-ui/src/root.rs
+@source_line 58
+
+---
+
+@fn UiRoot.default
+@sig () -> UiRoot
+@trait_impl Default
+@source_file crates/concordia-ui/src/root.rs
+@source_line 72
+
+---
+
+@fn UiRoot.check
+@purpose Checks the canvas and the world space's pixel size
+@sig (self) -> None ! UiError
+@calls [in_range, finite]
+@source_file crates/concordia-ui/src/root.rs
+@source_line 85
+
+---
+
+@type CanvasMap
+@kind struct
+@purpose How UI space maps to the viewport: `viewport = ui × scale + offset`
+@fields
+  scale: [f32; 2] — Viewport pixels per UI pixel, per axis
+  offset: [f32; 2] — Where UI (0, 0) lands, in viewport logical pixels
+  size: [f32; 2] — The UI space's size
+@methods apply, unapply
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/root.rs
+@source_line 107
+
+---
+
+@fn CanvasMap.apply
+@purpose Maps a UI point to the viewport
+@sig (self, p: [f32; 2]) -> [f32; 2]
+@source_file crates/concordia-ui/src/root.rs
+@source_line 118
+
+---
+
+@fn CanvasMap.unapply
+@purpose Maps a viewport point back to UI space
+@sig (self, p: [f32; 2]) -> [f32; 2]
+@source_file crates/concordia-ui/src/root.rs
+@source_line 126
+
+---
+
+@type UiElement
+@kind struct
+@purpose One widget and its children
+@fields
+  entity: EntityId — Its entity
+  node: UiNode — Its box (the default when absent or invalid)
+  style: UiStyle? — Its inline style
+  themed: UiThemed? — Its theme class
+  text: UiText? — A label
+  image: UiImage? — A picture
+  nine: UiNinePatch? — A nine-patch
+  progress: UiProgress? — A progress bar
+  separator: UiSeparator? — A separator
+  state: UiState? — What input is doing to it
+  button: UiButton? — A button
+  toggle: UiToggle? — A checkbox, switch or toggle button
+  slider: UiSlider? — A slider
+  dropdown: UiDropdown? — A dropdown
+  tabs: UiTabs? — Tabs (its children are the pages)
+  tooltip: UiTooltip? — A tooltip
+  scroll: UiScroll? — A scroll container
+  focus: UiFocus? — Focus order and neighbours
+  sounds: UiSounds? — Sounds
+  text_box: UiTextBox? — A text box
+  spin: UiSpinBox? — A spin box (with the text box)
+  list: UiList? — A list (its children are items)
+  children: [UiElement] — Children in layout order
+@methods has_widget, is_interactive, disabled
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-ui/src/scene.rs
+@source_line 24
+
+---
+
+@fn UiElement.has_widget
+@purpose Whether it carries any UI component besides `UiNode`
+@sig (self) -> bool
+@calls [UiElement.is_interactive]
+@source_file crates/concordia-ui/src/scene.rs
+@source_line 75
+
+---
+
+@fn UiElement.is_interactive
+@purpose Whether it takes clicks or keys (button, toggle, slider, dropdown, tabs, text box or list)
+@sig (self) -> bool
+@source_file crates/concordia-ui/src/scene.rs
+@source_line 93
+
+---
+
+@fn UiElement.disabled
+@purpose Whether it is disabled
+@sig (self) -> bool
+@source_file crates/concordia-ui/src/scene.rs
+@source_line 104
+
+---
+
+@type UiTree
+@kind struct
+@purpose A root and its tree
+@fields
+  root: UiRoot — The root's settings
+  position: Vec3? — A world-space root's entity position (parents included)
+  element: UiElement — The root's own element (it spans the UI space)
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-ui/src/scene.rs
+@source_line 111
+
+---
+
+@type UiScene
+@kind struct
+@purpose Every UI tree in a world, roots by (`z`, id)
+@fields
+  trees: [UiTree] — The trees
+  problems: [(EntityId, UiError)] — Components that failed their checks (dropped), by entity
+@methods gather, is_empty
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/concordia-ui/src/scene.rs
+@source_line 122
+
+---
+
+@fn UiScene.gather
+@purpose Reads every UI tree in `world`
+@sig (world: World) -> UiScene
+@calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get, Gather.element, concordia-scene.world_transform]
+@source_file crates/concordia-ui/src/scene.rs
+@source_line 131
+
+---
+
+@fn UiScene.is_empty
+@purpose Whether there is no UI
+@sig (self) -> bool
+@source_file crates/concordia-ui/src/scene.rs
+@source_line 176
+
+---
+
+@type Gather
+@kind struct
+@fields
+  world: World
+  children: dict[EntityId, [EntityId]]
+  seen: set[EntityId]
+  problems: [(EntityId, UiError)]
+@methods checked, element
+@source_file crates/concordia-ui/src/scene.rs
+@source_line 181
+
+---
+
+@fn Gather.checked
+@purpose `id`'s component if it passes `check`; a failure is reported and the component dropped
+@sig [C: Component + Clone](mut self, id: EntityId, check: fn(C) -> Result[None, UiError]) -> C?
+@calls [concordia-terra.World.get]
+@source_file crates/concordia-ui/src/scene.rs
+@source_line 190
+
+---
+
+@fn Gather.element
+@sig (mut self, id: EntityId, is_root: bool) -> UiElement?
+@calls [concordia-terra.World.get, Gather.checked, UiElement.has_widget]
+@source_file crates/concordia-ui/src/scene.rs
+@source_line 205
+
+---
+
+@type Background
+@kind enum
+@purpose A box's fill
+@variants
+  | Solid([f32; 4]) — One linear RGBA color
+  | Linear(angle_deg: f32, stops: [GradientStop]) — A linear gradient across the box at `angle_deg` (0: bottom to top, 90: left to right, as CSS `linear-gradient`)
+  | Radial(center: [f32; 2], radius: [f32; 2], stops: [GradientStop]) — A radial gradient: offset 1 at `radius` (fractions of the box) from `center`
+@methods check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/style.rs
+@source_line 25
+
+---
+
+@fn Background.check
+@purpose Checks finite values and 2–8 ascending stops in 0..1 (`component` and `field` name it)
+@sig (self, component: str, field: str) -> None ! UiError
+@calls [finite, check_stops, UiError.field]
+@source_file crates/concordia-ui/src/style.rs
+@source_line 49
+
+---
+
+@type GradientStop
+@kind struct
+@purpose A gradient stop
+@fields
+  offset: f32 — Position, 0..1.
+  color: [f32; 4] — Linear RGBA
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/style.rs
+@source_line 108
+
+---
+
+@type Border
+@kind struct
+@purpose A border drawn inside the box
+@fields
+  width: f32 — Width in logical pixels
+  color: [f32; 4] — Linear RGBA
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/style.rs
+@source_line 120
+
+---
+
+@type Cursor
+@kind enum
+@purpose The pointer's look over a widget (a presentation hint)
+@variants
+  | Arrow — The arrow
+  | Pointer — A pointing hand
+  | Text — A text beam
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/style.rs
+@source_line 131
+
+---
+
+@type UiStyle
+@kind struct
+@purpose How a widget looks; unset fields come from its theme, then the defaults
+@fields
+  background: Background? — The box's fill
+  border: Border? — The border
+  radius: [f32; 4]? — Corner radii `[top left, top right, bottom right, bottom left]`
+  opacity: f32? — Multiplies this widget's and its children's alpha (0..1).
+  font: AssetRef? — The text font family (a font asset)
+  font_size: f32? — The text size in logical pixels
+  weight: f32? — The text weight (100..900; 400 regular, 700 bold)
+  italic: bool? — Italic text
+  color: [f32; 4]? — The text color (linear RGBA)
+  cursor: Cursor? — The pointer's look
+@methods check, or
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/style.rs
+@source_line 145
+
+---
+
+@fn UiStyle.check
+@purpose Checks stops, ranges and finite values
+@sig (self) -> None ! UiError
+@calls [Background.check, in_range, finite, UiError.field]
+@source_file crates/concordia-ui/src/style.rs
+@source_line 170
+
+---
+
+@fn UiStyle.or
+@purpose Fills every unset field from `other`
+@sig (self, other: UiStyle) -> UiStyle
+@source_file crates/concordia-ui/src/style.rs
+@source_line 200
+
+---
+
+@type UiThemed
+@kind struct
+@purpose Names a `.theme.ron` and a class in it
+@fields
+  theme: AssetRef — The theme asset
+  class: str — The class name
+@methods check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/style.rs
+@source_line 220
+
+---
+
+@fn UiThemed.check
+@purpose Checks the class name isn't empty
+@sig (self) -> None ! UiError
+@calls [UiError.field]
+@source_file crates/concordia-ui/src/style.rs
+@source_line 229
+
+---
+
+@type WidgetState
+@kind enum
+@purpose A widget's interaction state, for theme lookups (driven by `UiState` in 2.7b.2).
+@variants
+  | Normal — At rest
+  | Hover — Under the pointer
+  | Pressed — Held down
+  | Disabled — Disabled
+  | Focused — Focused
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/style.rs
+@source_line 239
+
+---
+
+@type ResolvedStyle
+@kind struct
+@purpose A style with every field decided
+@fields
+  background: Background? — The fill
+  border: Border? — The border
+  radius: [f32; 4] — Corner radii
+  opacity: f32 — Opacity
+  font: AssetRef — The font family
+  font_size: f32 — The text size
+  weight: f32 — The text weight
+  italic: bool — Italic
+  color: [f32; 4] — The text color
+  cursor: Cursor — The pointer's look
+@methods default, from_style, over, inherited
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-ui/src/style.rs
+@source_line 255
+
+---
+
+@fn ResolvedStyle.default
+@sig () -> ResolvedStyle
+@calls [sans]
+@trait_impl Default
+@source_file crates/concordia-ui/src/style.rs
+@source_line 287
+
+---
+
+@fn ResolvedStyle.from_style
+@purpose `style`'s set fields over the defaults
+@sig (style: UiStyle) -> ResolvedStyle
+@calls [ResolvedStyle.over, ResolvedStyle.default]
+@source_file crates/concordia-ui/src/style.rs
+@source_line 305
+
+---
+
+@fn ResolvedStyle.over
+@purpose `style`'s set fields over `base`
+@sig (style: UiStyle, base: ResolvedStyle) -> ResolvedStyle
+@source_file crates/concordia-ui/src/style.rs
+@source_line 310
+
+---
+
+@fn ResolvedStyle.inherited
+@purpose The defaults, with the text fields taken from `parent`
+@sig (parent: ResolvedStyle?) -> ResolvedStyle
+@calls [ResolvedStyle.default]
+@source_file crates/concordia-ui/src/style.rs
+@source_line 326
+
+---
+
+@type TextBlock
+@kind struct
+@purpose A shaped text block
+@fields
+  lines: [TextLine] — Lines, top to bottom
+  glyphs: [PlacedGlyph] — Glyphs, in visual order per line
+  underlines: [([f32; 4], u32)] — Underlines `[x, y, w, h]` with their run
+  colors: [f32] — Each run's resolved color (linear RGBA)
+  fonts: [FontData] — The fonts glyphs name by index
+  width: f32 — The widest line
+  height: f32 — All lines' height
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-ui/src/text.rs
+@source_line 18
+
+---
+
+@type TextLine
+@kind struct
+@purpose One line's text and metrics
+@fields
+  text: str — The source text the line holds
+  x: f32 — Where it starts after alignment
+  top: f32 — Its box's top
+  baseline: f32 — Its baseline
+  height: f32 — Its box's height
+  width: f32 — Its content's width, not counting trailing spaces
+  start: usize — Its first byte in the source text
+  end: usize — One past its last byte
+  stops: [(usize, f32)] — Caret stops: (byte offset, x) at every cluster edge, ascending by byte
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-ui/src/text.rs
+@source_line 37
+
+---
+
+@type PlacedGlyph
+@kind struct
+@purpose A glyph at its pen position (on the baseline)
+@fields
+  font: u32 — Index into [`TextBlock::fonts`]
+  id: u32 — The glyph id
+  x: f32 — Pen x
+  y: f32 — Baseline y
+  size: f32 — Font size in logical pixels
+  run: u32 — The run it came from
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-ui/src/text.rs
+@source_line 60
+
+---
+
+@type Run
+@kind struct
+@purpose One run with every style decided
+@fields
+  text: str
+  family: str
+  size: f32
+  weight: f32
+  italic: bool
+  color: [f32; 4]
+  underline: bool
+@implements [Debug, Clone]
+@source_file crates/concordia-ui/src/text.rs
+@source_line 98
+
+---
+
+@type UiTextBox
+@kind struct
+@purpose An editable text field
+@fields
+  text: str — The text
+  placeholder: str — Shown, muted, while the text is empty
+  multiline: bool — Enter breaks lines instead of submitting
+  max_len: u32? — The most characters it takes
+  password: bool — Draws a mask for each character (the text itself stays real)
+  editable: bool — Typing changes it (else it only selects and copies)
+  caret: u32 — The caret, a byte offset
+  anchor: u32 — The selection's other end, a byte offset (equal to `caret` when nothing is selected)
+  wrap: Wrap — How a multi-line box wraps
+@methods default, check, selection, shown, shown_offset, text_offset
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 28
+
+---
+
+@fn UiTextBox.default
+@sig () -> UiTextBox
+@trait_impl Default
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 50
+
+---
+
+@fn UiTextBox.check
+@purpose Checks the sizes, the offsets and that a single-line box has no newline
+@sig (self) -> None ! UiError
+@calls [UiError.field]
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 67
+
+---
+
+@fn UiTextBox.selection
+@purpose The selected byte range (empty when nothing is selected)
+@sig (self) -> Range[usize]
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 98
+
+---
+
+@fn UiTextBox.shown
+@purpose What it draws: the text, or a mask per character for a password box
+@sig (self) -> str
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 104
+
+---
+
+@fn UiTextBox.shown_offset
+@purpose Byte offset `at` of the text in the drawn text (they differ for a password box)
+@sig (self, at: usize) -> usize
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 112
+
+---
+
+@fn UiTextBox.text_offset
+@purpose The text offset of drawn offset `at` (the inverse of `shown_offset`)
+@sig (self, at: usize) -> usize
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 120
+
+---
+
+@type UiSpinBox
+@kind struct
+@purpose A number typed or stepped; needs a `UiTextBox` on the same entity, which shows the value
+@fields
+  value: f32 — The value
+  min: f32 — The low end
+  max: f32 — The high end
+  step: f32 — What the arrows and keys add
+  decimals: u32 — Digits after the point
+@methods default, check, fit, format
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 138
+
+---
+
+@fn UiSpinBox.default
+@sig () -> UiSpinBox
+@trait_impl Default
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 153
+
+---
+
+@fn UiSpinBox.check
+@purpose Checks finite values, min < max, a positive step and at most 6 decimals
+@sig (self) -> None ! UiError
+@calls [finite, UiError.field]
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 166
+
+---
+
+@fn UiSpinBox.fit
+@purpose `v` clamped to min..max and rounded to the decimals
+@sig (self, v: f32) -> f32
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 184
+
+---
+
+@fn UiSpinBox.format
+@purpose The value as text
+@sig (self, v: f32) -> str
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 190
+
+---
+
+@type UiList
+@kind struct
+@purpose A list of items (its children); click selects, Ctrl adds, Shift selects a range
+@fields
+  selected: [u32] — Selected item indices, ascending
+  multi: bool — More than one may be selected
+@methods check
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 199
+
+---
+
+@fn UiList.check
+@purpose Checks ascending, unique indices, one at most unless `multi`
+@sig (self) -> None ! UiError
+@calls [UiError.field]
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 208
+
+---
+
+@type UiTextChanged
+@kind struct
+@purpose The text a box changed to (signal)
+@fields
+  text: str — The new text
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 225
+
+---
+
+@type UiTextSubmitted
+@kind struct
+@purpose Enter in a single-line box (signal)
+@fields
+  text: str — The text submitted
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 233
+
+---
+
+@type UiClipboard
+@kind struct
+@purpose The engine's clipboard (a play-world resource): copies and cuts write it, pastes read it
+@fields
+  text: str — The text
+  generation: u64 — Bumped on every write
+@implements [Debug, Clone, PartialEq, Eq, Default]
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 241
+
+---
+
+@type EditResult
+@kind struct
+@purpose What one edit did
+@fields
+  changed: bool — The text changed
+  submitted: bool — Enter in a single-line box
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default]
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 250
+
+---
+
+@type ThemeClass
+@kind struct
+@purpose One class: a base style and what each state changes
+@fields
+  base: UiStyle — Always applies
+  hover: UiStyle — Under the pointer
+  pressed: UiStyle — Held down
+  disabled: UiStyle — Disabled
+  focused: UiStyle — Focused
+@methods state
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/theme.rs
+@source_line 19
+
+---
+
+@fn ThemeClass.state
+@purpose The style `state` adds
+@sig (self, state: WidgetState) -> UiStyle?
+@source_file crates/concordia-ui/src/theme.rs
+@source_line 34
+
+---
+
+@type Theme
+@kind struct
+@purpose A `.theme.ron` file
+@fields
+  classes: dict[str, ThemeClass] — Class name → class
+@methods check
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/theme.rs
+@source_line 49
+
+---
+
+@fn Theme.check
+@purpose Checks every class's styles and names
+@sig (self) -> None ! UiError
+@calls [UiError.field]
+@source_file crates/concordia-ui/src/theme.rs
+@source_line 56
+
+---
+
+@type ThemeImporter
+@kind struct
+@purpose The theme importer: `.theme.ron` → `Theme`
+@methods name, version, extensions, default_settings, import
+@implements [Debug, Clone, Copy, Default, Importer]
+@source_file crates/concordia-ui/src/theme.rs
+@source_line 120
+
+---
+
+@fn ThemeImporter.name
+@sig (self) -> str
+@trait_impl Importer
+@source_file crates/concordia-ui/src/theme.rs
+@source_line 123
+
+---
+
+@fn ThemeImporter.version
+@sig (self) -> u32
+@trait_impl Importer
+@source_file crates/concordia-ui/src/theme.rs
+@source_line 127
+
+---
+
+@fn ThemeImporter.extensions
+@sig (self) -> [str]
+@trait_impl Importer
+@source_file crates/concordia-ui/src/theme.rs
+@source_line 131
+
+---
+
+@fn ThemeImporter.default_settings
+@sig (self) -> Value
+@trait_impl Importer
+@source_file crates/concordia-ui/src/theme.rs
+@source_line 135
+
+---
+
+@fn ThemeImporter.import
+@sig (self, input: ImportInput) -> ImportOutput ! AssetError
+@calls [read_theme, concordia-assets.encode]
+@trait_impl Importer
+@source_file crates/concordia-ui/src/theme.rs
+@source_line 139
+
+---
+
+@type TextRun
+@kind struct
+@purpose A run of text with its own look; unset fields come from the widget's style
+@fields
+  text: str — The text
+  font: AssetRef? — The font family
+  size: f32? — The size in logical pixels
+  weight: f32? — The weight (100..900).
+  italic: bool? — Italic
+  color: [f32; 4]? — Linear RGBA
+  underline: bool — Underlined
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 19
+
+---
+
+@type TextAlign
+@kind enum
+@purpose Horizontal text alignment
+@variants
+  | Start — The start edge
+  | Center — Centered
+  | End — The end edge
+  | Justify — Both edges (the last line starts)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 38
+
+---
+
+@type VAlign
+@kind enum
+@purpose Vertical text alignment in the box
+@variants
+  | Top — The top
+  | Center — Centered
+  | Bottom — The bottom
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 52
+
+---
+
+@type Wrap
+@kind enum
+@purpose Where lines may break
+@variants
+  | None — Only at newlines
+  | Word — At word boundaries (UAX #14)
+  | Anywhere — Anywhere, when a word doesn't fit
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 64
+
+---
+
+@type Overflow
+@kind enum
+@purpose What text past the box does
+@variants
+  | Visible — Drawn anyway
+  | Clip — Cut at the box
+  | Ellipsis — The last line that fits ends with "…"
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 76
+
+---
+
+@type UiText
+@kind struct
+@purpose A label: styled runs, shaped, wrapped and aligned in the box
+@fields
+  runs: [TextRun] — The runs, in order
+  align: TextAlign — Horizontal alignment
+  valign: VAlign — Vertical alignment
+  wrap: Wrap — Line breaking
+  overflow: Overflow — Past the box
+  line_height: f32 — Line height as a multiple of the font's (0.5..4).
+  max_lines: u32? — At most this many lines (none: unlimited)
+@methods default, plain, text, check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 90
+
+---
+
+@fn UiText.default
+@sig () -> UiText
+@trait_impl Default
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 109
+
+---
+
+@fn UiText.plain
+@purpose One run of plain text
+@sig (text: impl Into[str]) -> UiText
+@calls [UiText.default]
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 124
+
+---
+
+@fn UiText.text
+@purpose Every run's text, joined
+@sig (self) -> str
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 135
+
+---
+
+@fn UiText.check
+@purpose Checks the length, sizes, weights and line settings
+@sig (self) -> None ! UiError
+@calls [UiError.field, in_range, finite]
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 140
+
+---
+
+@type ImageMode
+@kind enum
+@purpose How an image fills its box (Godot's `TextureRect` stretch modes)
+@variants
+  | Scale — Stretched to the box
+  | Tile — Repeated from the top left at its own size
+  | Keep — Its own size at the top left
+  | KeepCentered — Its own size, centered
+  | KeepAspect — Scaled to fit inside, at the top left
+  | KeepAspectCentered — Scaled to fit inside, centered
+  | KeepAspectCovered — Scaled to cover the box, centered and cropped
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 171
+
+---
+
+@type UiImage
+@kind struct
+@purpose A picture
+@fields
+  image: AssetRef — The texture asset
+  region: [u32; 4]? — A sub-rect `[x, y, w, h]` in texture pixels (none: all of it)
+  mode: ImageMode — How it fills the box
+  tint: [f32; 4] — Linear RGBA multiplier
+  flip_h: bool — Mirrored left to right
+  flip_v: bool — Mirrored top to bottom
+@methods check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 193
+
+---
+
+@fn UiImage.check
+@purpose Checks the tint and that a region has a size
+@sig (self) -> None ! UiError
+@calls [check_region, finite]
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 216
+
+---
+
+@type AxisStretch
+@kind enum
+@purpose How a nine-patch's edges and center fill their spans
+@variants
+  | Stretch — Stretched
+  | Tile — Repeated, the last tile cut
+  | TileFit — Repeated a whole number of times, scaled to fit
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 239
+
+---
+
+@type UiNinePatch
+@kind struct
+@purpose A picture cut into nine parts whose corners keep their size (Godot's `NinePatchRect`)
+@fields
+  image: AssetRef — The texture asset
+  region: [u32; 4]? — A sub-rect `[x, y, w, h]` in texture pixels (none: all of it)
+  margins: [u32; 4] — The fixed borders in texture pixels: left, top, right, bottom
+  axis_h: AxisStretch — Horizontal edges and center
+  axis_v: AxisStretch — Vertical edges and center
+  draw_center: bool — Draws the center part
+  tint: [f32; 4] — Linear RGBA multiplier
+@methods check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 253
+
+---
+
+@fn UiNinePatch.check
+@purpose Checks the tint and that a region has a size (margins are checked against the texture when drawing)
+@sig (self) -> None ! UiError
+@calls [check_region, finite]
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 283
+
+---
+
+@type FillMode
+@kind enum
+@purpose How a progress bar fills (Godot's `TextureProgressBar` fill modes)
+@variants
+  | LeftToRight — From the left
+  | RightToLeft — From the right
+  | TopToBottom — From the top
+  | BottomToTop — From the bottom
+  | Clockwise — Around the center, clockwise from `radial.start_deg`.
+  | CounterClockwise — Around the center, counterclockwise
+  | BilinearH — Outward from the vertical center line
+  | BilinearV — Outward from the horizontal center line
+  | ClockwiseAndCounter — Around the center, both ways from the start
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 291
+
+---
+
+@type RadialFill
+@kind struct
+@purpose The radial fill's geometry
+@fields
+  start_deg: f32 — Where the fill starts, in degrees clockwise from up
+  sweep_deg: f32 — The full sweep in degrees (0..360].
+  center: [f32; 2] — The pivot as fractions of the box
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 317
+
+---
+
+@fn RadialFill.default
+@sig () -> RadialFill
+@trait_impl Default
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 327
+
+---
+
+@type UiProgress
+@kind struct
+@purpose A bar or dial showing `value` between `min` and `max`, drawn from textures or fills
+@fields
+  value: f32 — The value
+  min: f32 — The empty end
+  max: f32 — The full end
+  fill: FillMode — How it fills
+  radial: RadialFill — The radial modes' geometry
+  under: AssetRef? — Drawn under the fill (texture mode)
+  progress: AssetRef? — Revealed by the fill (texture mode)
+  over: AssetRef? — Drawn over the fill (texture mode)
+  track: Background? — The empty track (fill mode, when there is no `progress` texture)
+  bar: Background? — The filled part (fill mode)
+  tint: [f32; 4] — Multiplies the progress texture or the bar
+@methods default, fraction, check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 340
+
+---
+
+@fn UiProgress.default
+@sig () -> UiProgress
+@calls [RadialFill.default, white]
+@trait_impl Default
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 367
+
+---
+
+@fn UiProgress.fraction
+@purpose The filled fraction, `clamp((value − min) / (max − min), 0, 1)`
+@sig (self) -> f32
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 386
+
+---
+
+@fn UiProgress.check
+@purpose Checks min < max, finite values and the sweep
+@sig (self) -> None ! UiError
+@calls [finite, UiError.field]
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 395
+
+---
+
+@type Orientation
+@kind enum
+@purpose Which way a separator runs
+@variants
+  | Horizontal — Left to right
+  | Vertical — Top to bottom
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 428
+
+---
+
+@type UiSeparator
+@kind struct
+@purpose A line across its box, centered
+@fields
+  orientation: Orientation — Its direction
+  thickness: f32 — Its thickness in logical pixels
+  color: [f32; 4] — Linear RGBA
+@methods default, check
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 440
+
+---
+
+@fn UiSeparator.default
+@sig () -> UiSeparator
+@trait_impl Default
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 452
+
+---
+
+@fn UiSeparator.check
+@purpose Checks the thickness and color are finite
+@sig (self) -> None ! UiError
+@calls [in_range, finite]
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 463
+
+---
+
+@trait UiAssets
+@purpose The assets layout and drawing need
+@extends FontSource
+@requires
+  fn image(mut self, image: AssetRef) -> Arc[ImageData]?
+  fn theme(mut self, theme: AssetRef) -> Arc[Theme]?
+@implementors [MemoryAssets, DbAssets]
+@source_file crates/concordia-ui/src/assets.rs
+@source_line 44
+
+---
+
+@fn UiAssets.image
+@purpose An image (`None`: missing or not RGBA8)
+@sig (mut self, image: AssetRef) -> Arc[ImageData]?
+@source_file crates/concordia-ui/src/assets.rs
+@source_line 46
+
+---
+
+@fn UiAssets.theme
+@purpose A theme (`None`: missing)
+@sig (mut self, theme: AssetRef) -> Arc[Theme]?
+@source_file crates/concordia-ui/src/assets.rs
+@source_line 48
+
+---
+
+@trait FontSource
+@purpose Where a family comes from: the built-ins or loaded bytes
+@requires
+  fn font(mut self, font: AssetRef) -> Arc[Font]?
+@implementors [MemoryAssets, DbAssets, NoFonts]
+@source_file crates/concordia-ui/src/fonts.rs
+@source_line 58
+
+---
+
+@fn FontSource.font
+@purpose An imported font (`None` if it can't be loaded)
+@sig (mut self, font: AssetRef) -> Arc[Font]?
+@source_file crates/concordia-ui/src/fonts.rs
+@source_line 60
+
+---
+
+@fn anchor::axis
+@purpose One axis of a preset: (anchor begin, anchor end, offset begin, offset end, grow)
+@sig (side: Side, size: f32, margin: f32) -> (f32, f32, f32, f32, Grow)
+@source_file crates/concordia-ui/src/anchor.rs
+@source_line 101
+
+---
+
+@fn anchored_rect
+@purpose The rect `anchored` places inside `parent`, at least `min` in size
+@sig (parent: Rect, anchored: Anchored, min: [f32; 2]) -> Rect
+@calls [span, Rect.new]
+@source_file crates/concordia-ui/src/anchor.rs
+@source_line 128
+
+---
+
+@fn span
+@purpose One axis's start and size: at least `min`, growing as `grow` says
+@sig (begin: f32, end: f32, min: f32, grow: Grow) -> (f32, f32)
+@source_file crates/concordia-ui/src/anchor.rs
+@source_line 146
+
+---
+
+@fn register_types
+@purpose Registers every UI component and signal, plus `Theme`
+@sig (registry: TypeRegistry) -> None ! RegistryError
+@calls [concordia-terra.register_component, concordia-reflect.TypeRegistry.register]
+@source_file crates/concordia-ui/src/components.rs
+@source_line 15
+
+---
+
+@fn labels
+@purpose Checks at most `most` labels of at most 256 bytes each
+@sig (component: str, field: str, labels: [str], most: usize) -> None ! UiError
+@calls [UiError.field]
+@source_file crates/concordia-ui/src/controls.rs
+@source_line 479
+
+---
+
+@fn draw_list
+@purpose Builds the draw list for `layout` (computed for `frame.logical()`).
+@sig (scene: UiScene, layout: UiLayout, atlas: GlyphAtlas, assets: dyn UiAssets, frame: UiFrame) -> UiDrawList
+@calls [index, Drawer.node, Px.clip, concordia-ui/draw.Drawer.controls, concordia-ui/draw.Drawer.bars, concordia-ui/draw.Drawer.top, Drawer.bounds, Drawer.finish]
+@source_file crates/concordia-ui/src/draw.rs
+@source_line 35
+
+---
+
+@fn index
+@sig (el: UiElement, out: dict[EntityId, UiElement]) -> None
+@source_file crates/concordia-ui/src/draw.rs
+@source_line 81
+
+---
+
+@fn unbounded
+@sig () -> [f32; 4]
+@calls [concordia-api.UiQuad.new]
+@source_file crates/concordia-ui/src/draw.rs
+@source_line 124
+
+---
+
+@fn as_rect
+@sig ([x,y,w,h]: [f32; 4]) -> Rect
+@calls [Rect.new]
+@source_file crates/concordia-ui/src/draw.rs
+@source_line 128
+
+---
+
+@fn half_texel_inset
+@purpose `uv` pulled in by half a texel on each side, so linear filtering never samples the neighbouring slice (a mirrored...
+@sig (uv: [f32; 4], texture: [f32; 2]) -> [f32; 4]
+@source_file crates/concordia-ui/src/draw.rs
+@source_line 473
+
+---
+
+@fn region
+@purpose An image region's pixel size and UV rect (`None` when it lies outside the image)
+@sig (data: ImageData, region: [u32; 4]?) -> ([f32; 2], [f32; 4])?
+@source_file crates/concordia-ui/src/draw.rs
+@source_line 488
+
+---
+
+@fn in_range
+@purpose Checks that `value` is finite and within `[min, max]`
+@sig (component: str, field: str, value: f32, min: f32, max: f32) -> None ! UiError
+@calls [UiError.field]
+@source_file crates/concordia-ui/src/error.rs
+@source_line 47
+
+---
+
+@fn finite
+@purpose Checks that every value is finite
+@sig (component: str, field: str, values: [f32]) -> None ! UiError
+@calls [UiError.field]
+@source_file crates/concordia-ui/src/error.rs
+@source_line 65
+
+---
+
+@fn focusable
+@purpose Whether `el` can take focus: an enabled button, toggle, slider, dropdown or tabs
+@sig (el: UiElement) -> bool
+@calls [UiElement.is_interactive, UiElement.disabled]
+@source_file crates/concordia-ui/src/focus.rs
+@source_line 24
+
+---
+
+@fn tab_order
+@purpose Focusable widgets that were laid out, in Tab order: those with a `UiFocus.order` first (ascending), then tree order
+@sig (index: Index, layout: UiLayout) -> [EntityId]
+@calls [focusable]
+@source_file crates/concordia-ui/src/focus.rs
+@source_line 30
+
+---
+
+@fn focus::step
+@purpose Where Tab (or Shift-Tab when `back`) goes from `from`: its explicit neighbour, else the next (previous) in Tab...
+@sig (index: Index, layout: UiLayout, from: EntityId?, back: bool) -> EntityId?
+@calls [tab_order]
+@source_file crates/concordia-ui/src/focus.rs
+@source_line 46
+
+---
+
+@fn arrow
+@purpose Where an arrow goes from `from`: its explicit neighbour, else the focusable widget whose center lies that way with...
+@sig (index: Index, layout: UiLayout, from: EntityId, dir: Dir) -> EntityId?
+@calls [tab_order, center]
+@source_file crates/concordia-ui/src/focus.rs
+@source_line 77
+
+---
+
+@fn center
+@purpose A node's center in viewport space
+@sig (layout: UiLayout, id: EntityId) -> [f32; 2]?
+@calls [CanvasMap.apply]
+@source_file crates/concordia-ui/src/focus.rs
+@source_line 116
+
+---
+
+@fn font_families
+@purpose The family names a font file's faces declare (empty if it isn't a font)
+@sig (bytes: bytes) -> [str]
+@source_file crates/concordia-ui/src/fonts.rs
+@source_line 42
+
+---
+
+@fn read_font
+@purpose Checks `bytes` is a font with a family name and wraps it
+@sig (bytes: bytes) -> Font ! UiError
+@calls [font_families]
+@source_file crates/concordia-ui/src/fonts.rs
+@source_line 185
+
+---
+
+@fn hit::stops
+@purpose Whether `el` takes the pointer: `Stop` always, `Ignore` never; `Auto` when it is interactive, scrolls, has a...
+@sig (el: UiElement, layout: UiLayout) -> bool
+@calls [UiElement.is_interactive]
+@source_file crates/concordia-ui/src/hit.rs
+@source_line 108
+
+---
+
+@fn hit_test
+@purpose The topmost hit at viewport point `p`, if any
+@sig (scene: UiScene, layout: UiLayout, p: [f32; 2]) -> Hit?
+@calls [Index.new, hit_with]
+@source_file crates/concordia-ui/src/hit.rs
+@source_line 126
+
+---
+
+@fn hit_with
+@purpose [`hit_test`] over a built index
+@sig (index: Index, layout: UiLayout, p: [f32; 2]) -> Hit?
+@calls [CanvasMap.unapply, Rect.contains, hit, bar_under, hit::stops, Index.nearest, tab_under, spin_under, item_under]
+@source_file crates/concordia-ui/src/hit.rs
+@source_line 132
+
+---
+
+@fn hit
+@sig (index: Index, root: EntityId, node: EntityId, widget: EntityId?, part: HitPart, point: [f32; 2]) -> Hit
+@calls [Index.ancestry]
+@source_file crates/concordia-ui/src/hit.rs
+@source_line 195
+
+---
+
+@fn bar_under
+@purpose A scroll bar (of `id` or an ancestor scroll) under `q`
+@sig (index: Index, layout: UiLayout, id: EntityId, q: [f32; 2]) -> (EntityId, HitPart)?
+@calls [Index.ancestry, Rect.contains]
+@source_file crates/concordia-ui/src/hit.rs
+@source_line 216
+
+---
+
+@fn tab_under
+@purpose The tab title of tabs widget `w` under `q`
+@sig (layout: UiLayout, w: EntityId, q: [f32; 2]) -> HitPart?
+@calls [Rect.contains]
+@source_file crates/concordia-ui/src/hit.rs
+@source_line 246
+
+---
+
+@fn spin_under
+@purpose The spin arrow of `w` under `q`
+@sig (layout: UiLayout, w: EntityId, q: [f32; 2]) -> HitPart?
+@calls [Rect.contains]
+@source_file crates/concordia-ui/src/hit.rs
+@source_line 256
+
+---
+
+@fn item_under
+@purpose The item of list `w` under `q`
+@sig (index: Index, layout: UiLayout, w: EntityId, q: [f32; 2]) -> HitPart?
+@calls [Rect.contains]
+@source_file crates/concordia-ui/src/hit.rs
+@source_line 271
+
+---
+
+@fn sim_viewport
+@purpose The viewport to lay out for: the input's, else the first root's canvas
+@sig (scene: UiScene, input: UiInput) -> [f32; 2]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 162
+
+---
+
+@fn interact
+@purpose Runs one tick of interaction over `world`'s UI; returns what it took from gameplay
+@sig (world: World, scene: UiScene, layout: UiLayout, input: UiInput) -> Consumed
+@calls [Tick.new, concordia-terra.World.resource, hit_with, Tick.hover, Tick.press, Tick.drag, Tick.release, Tick.wheel, Tick.keys, concordia-ui/interact.Tick.type_text, concordia-ui/interact.Tick.sync_spins, concordia-ui/interact.Tick.typing, Tick.apply, concordia-terra.World.insert_resource]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 203
+
+---
+
+@fn interact::axis
+@purpose The axis index a bar scrolls (0: x, 1: y)
+@sig (bar: Orientation) -> usize
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 770
+
+---
+
+@fn interact::copy
+@sig [C: Clone](map: dict[EntityId, C], id: EntityId, c: C?) -> None
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 777
+
+---
+
+@fn write
+@purpose Inserts `now` when it differs from what the world had
+@sig [C: Component + Clone + PartialEq](world: World, id: EntityId, was: C?, now: C?) -> None
+@calls [concordia-terra.World.insert]
+@source_file crates/concordia-ui/src/interact.rs
+@source_line 784
+
+---
+
+@fn compute_layout
+@purpose Lays out `scene` for a `viewport` in logical pixels (screen roots only)
+@sig (scene: UiScene, fonts: UiFonts, assets: dyn UiAssets, viewport: [f32; 2]) -> UiLayout
+@calls [compute_layout_seen]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 87
+
+---
+
+@fn compute_layout_seen
+@purpose Lays out `scene` for a `viewport` seen through `clip_from_world`: world roots first, far to near (hidden behind the...
+@sig (scene: UiScene, fonts: UiFonts, assets: dyn UiAssets, viewport: [f32; 2], clip_from_world: Mat4?) -> UiLayout
+@calls [placed_roots, Pass.resolve, Pass.island, Rect.new, Pass.finish]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 98
+
+---
+
+@fn placed_roots
+@purpose The roots to lay out with their maps: world roots seen by the camera, far to near, then screen roots in order
+@sig (scene: UiScene, viewport: [f32; 2], clip_from_world: Mat4?) -> [(UiTree, CanvasMap)]
+@calls [project, canvas_map]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 134
+
+---
+
+@fn project
+@purpose A world point's viewport position (logical pixels) and depth (0 far .. 1 near, reversed Z), or `None` behind the eye...
+@sig (clip_from_world: Mat4, p: Vec3, viewport: [f32; 2]) -> ([f32; 2], f32)?
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 179
+
+---
+
+@fn widget_state
+@purpose The theme state a widget draws in: disabled, pressed (or an on `Button` toggle), hovered, focused, else normal
+@sig (el: UiElement) -> WidgetState
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 848
+
+---
+
+@fn collect_texts
+@purpose Every text element in a built subtree, by entity
+@sig (built: Built) -> dict[EntityId, UiText]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 868
+
+---
+
+@fn text_leaf_floor
+@purpose The fixed height a wrapping, unclipped text leaf treats as a floor when layout sets its width (Godot's `Label`: the...
+@sig (el: UiElement, text: UiText) -> f32?
+@calls [Edges.vertical]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 882
+
+---
+
+@fn measure
+@purpose A leaf's intrinsic size: text shaped at the known or available width; images at their size
+@sig (leaf: Leaf?, known: Size[f32?], available: Size[AvailableSpace], fonts: UiFonts, assets: dyn UiAssets, styles: dict[EntityId, ResolvedStyle], texts: dict[EntityId, UiText]) -> Size[f32]
+@calls [shape]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 894
+
+---
+
+@fn dimension
+@sig (length: Length) -> Dimension
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 925
+
+---
+
+@fn bound
+@sig (length: Length) -> LengthPercentageAuto
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 933
+
+---
+
+@fn track
+@sig (t: Track) -> GridTemplateComponent[str]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 941
+
+---
+
+@fn justify
+@sig (j: Justify, flex: bool) -> JustifyContent
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 950
+
+---
+
+@fn align
+@sig (a: Align, flex: bool) -> AlignItems
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 963
+
+---
+
+@fn taffy_style
+@purpose A node's taffy style; `fixed` sizes an island's root, `parent` places stack children
+@sig (node: UiNode, parent: Layout?, fixed: [f32; 2]?) -> Style
+@calls [dimension, bound, justify, align]
+@source_file crates/concordia-ui/src/layout.rs
+@source_line 975
+
+---
+
+@fn importers
+@purpose The importers every project registers for UI (`font`: ttf, otf; `theme`: .theme.ron).
+@sig () -> [Arc[dyn Importer]]
+@source_file crates/concordia-ui/src/lib.rs
+@source_line 98
+
+---
+
+@fn all
+@purpose Every UI method
+@sig () -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@source_file crates/concordia-ui/src/methods.rs
+@source_line 28
+
+---
+
+@fn lay_out
+@purpose `world`'s UI laid out with the UI module's fonts and assets, for the given or default viewport
+@sig (engine: Engine, world: WorldSel, width: u32?, height: u32?) -> (UiScene, UiLayout, [f32; 2]) ! ApiError
+@calls [concordia-api.Engine.state, concordia-api.ApiError.new, concordia-api.Engine.world, concordia-terra.World.resource, UiScene.gather, viewport, concordia-api.Engine.state_mut, compute_layout_seen]
+@source_file crates/concordia-ui/src/methods.rs
+@source_line 150
+
+---
+
+@fn viewport
+@purpose The viewport: the sides given, else the world's input viewport, else the first root's canvas (1280 × 720 with no roots)
+@sig (width: u32?, height: u32?, input: [f32; 2]?, scene: UiScene) -> [f32; 2] ! ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.at]
+@source_file crates/concordia-ui/src/methods.rs
+@source_line 255
+
+---
+
+@fn subtree
+@purpose `id` and every descendant, as the scene holds them
+@sig (scene: UiScene, id: EntityId) -> set[EntityId]
+@calls [all]
+@source_file crates/concordia-ui/src/methods.rs
+@source_line 285
+
+---
+
+@fn report
+@sig (scene: UiScene, layout: UiLayout, viewport: [f32; 2], keep: set[EntityId]?) -> UiInspectResult
+@calls [Index.new]
+@source_file crates/concordia-ui/src/methods.rs
+@source_line 303
+
+---
+
+@fn template_components
+@purpose Every template's components as JSON (none if the catalog can't be read; the template methods report that)
+@sig (engine: Engine) -> [dict[str, Value]]
+@calls [concordia-api.Engine.template_catalog, concordia-terra-sim.TemplateCatalog.iter, concordia-api.Engine.registry]
+@source_file crates/concordia-ui/src/module.rs
+@source_line 93
+
+---
+
+@fn scene_and_db
+@purpose `world`'s UI scene and the asset database, borrowed together
+@sig (engine: Engine, world: WorldSel) -> (UiScene, AssetDb?)?
+@calls [UiScene.gather, concordia-api.Engine.world, concordia-api.Engine.state_mut]
+@source_file crates/concordia-ui/src/module.rs
+@source_line 107
+
+---
+
+@fn min_le_max
+@sig (axis: str, min: Length, max: Length) -> None ! UiError
+@calls [Length.px, UiError.field]
+@source_file crates/concordia-ui/src/node.rs
+@source_line 323
+
+---
+
+@fn check_edges
+@sig (field: str, edges: Edges, min: f32, max: f32) -> None ! UiError
+@calls [finite, Edges.values, in_range]
+@source_file crates/concordia-ui/src/node.rs
+@source_line 334
+
+---
+
+@fn check_layout
+@sig (layout: Layout) -> None ! UiError
+@calls [UiError.field, in_range]
+@source_file crates/concordia-ui/src/node.rs
+@source_line 345
+
+---
+
+@fn image_quads
+@purpose How an image of `size` pixels (sampling `uv`) fills `rect` in `mode`, mirrored as asked
+@sig (mode: ImageMode, rect: Rect, size: [f32; 2], uv: [f32; 4], flip: [bool; 2]) -> [Piece]
+@calls [tiles, Rect.new, centered, covered, flipped]
+@source_file crates/concordia-ui/src/paint.rs
+@source_line 16
+
+---
+
+@fn centered
+@sig (rect: Rect, w: f32, h: f32) -> Rect
+@calls [Rect.new]
+@source_file crates/concordia-ui/src/paint.rs
+@source_line 43
+
+---
+
+@fn flipped
+@sig (uv: [f32; 4], [h,v]: [bool; 2]) -> [f32; 4]
+@source_file crates/concordia-ui/src/paint.rs
+@source_line 52
+
+---
+
+@fn covered
+@purpose The part of `uv` an image scaled to cover `rect` (centered) shows
+@sig (rect: Rect, [w,h]: [f32; 2], uv: [f32; 4]) -> [f32; 4]
+@source_file crates/concordia-ui/src/paint.rs
+@source_line 64
+
+---
+
+@fn tiles
+@purpose Tiles of `size` from `rect`'s corner, row by row, the last row and column cut
+@sig (rect: Rect, size: [f32; 2], uv: [f32; 4]) -> [Piece]
+@calls [spans, Rect.new]
+@source_file crates/concordia-ui/src/paint.rs
+@source_line 78
+
+---
+
+@fn spans
+@purpose Whole tiles of `tile` along `[start, start + len)`, then a cut one: (start, size, fraction)
+@sig (start: f32, len: f32, tile: f32) -> [(f32, f32, f32)]
+@source_file crates/concordia-ui/src/paint.rs
+@source_line 96
+
+---
+
+@fn middle
+@purpose The middle cell's segments along one axis
+@sig (dest: (f32, f32), src: (f32, f32), mode: AxisStretch, f: f32) -> [Seg]
+@calls [spans]
+@source_file crates/concordia-ui/src/paint.rs
+@source_line 111
+
+---
+
+@fn axis_cells
+@purpose The three cells along one axis: begin edge, middle, end edge
+@sig (start: f32, len: f32, src: (f32, f32), margins: (f32, f32), f: f32, mode: AxisStretch) -> [[Seg]; 3]
+@calls [middle]
+@source_file crates/concordia-ui/src/paint.rs
+@source_line 134
+
+---
+
+@fn nine_patch_quads
+@purpose A nine-patch's pieces: `region` (texture pixels `[x, y, w, h]`) of a `texture`-sized image, with fixed `margins`...
+@sig (rect: Rect, region: [f32; 4], texture: [f32; 2], margins: [f32; 4], axes: [AxisStretch; 2], draw_center: bool) -> [Piece]
+@calls [axis_cells, Rect.new]
+@source_file crates/concordia-ui/src/paint.rs
+@source_line 158
+
+---
+
+@fn progress_fill
+@purpose The filled part of a progress bar in `rect`: its rect and UV, plus a mask for radial modes (`None` when nothing is...
+@sig (progress: UiProgress, rect: Rect) -> (Rect, [f32; 4], UiMask)?
+@calls [UiProgress.fraction, Rect.new]
+@source_file crates/concordia-ui/src/paint.rs
+@source_line 204
+
+---
+
+@fn separator_rect
+@purpose The line a separator draws in `rect`
+@sig (separator: UiSeparator, rect: Rect) -> Rect
+@calls [Rect.new]
+@source_file crates/concordia-ui/src/paint.rs
+@source_line 250
+
+---
+
+@fn background_paint
+@purpose A background's paint over `rect` (pixels)
+@sig (background: Background, rect: Rect) -> UiPaint
+@source_file crates/concordia-ui/src/paint.rs
+@source_line 259
+
+---
+
+@fn toggle_knob
+@purpose The box a toggle draws, at `content`'s left and centered: side `size` (twice as wide for a switch)
+@sig (look: ToggleLook, content: Rect, size: f32) -> Rect?
+@calls [Rect.new]
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 152
+
+---
+
+@fn slider_parts
+@purpose The track and grabber of `slider` in `content`
+@sig (slider: UiSlider, content: Rect) -> (Rect, Rect)
+@calls [UiSlider.fraction, Rect.new]
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 167
+
+---
+
+@fn slider_value_at
+@purpose The slider value at a point on its track (snapped, clamped)
+@sig (slider: UiSlider, track: Rect, p: [f32; 2]) -> f32
+@calls [UiSlider.snap]
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 199
+
+---
+
+@fn dropdown_arrow
+@purpose The arrow's box: half the font size wide, a quarter tall, at `content`'s right, centered
+@sig (content: Rect, size: f32) -> Rect
+@calls [Rect.new]
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 209
+
+---
+
+@fn first_row
+@purpose The first row shown so `highlight` is visible in `visible` rows of `count`
+@sig (highlight: u32, visible: u32, count: u32) -> u32
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 220
+
+---
+
+@fn list_rect
+@purpose The list's box under `face` (above it when it would leave a `space_h`-tall root)
+@sig (face: Rect, rows: u32, row_h: f32, space_h: f32) -> Rect
+@calls [Rect.new]
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 226
+
+---
+
+@fn clamp_offset
+@purpose The offset clamped to 0..(content − view) on scrolling axes (0 on the others)
+@sig (scroll: UiScroll, view: [f32; 2], content: [f32; 2]) -> [f32; 2]
+@calls [UiScroll.scrolls]
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 238
+
+---
+
+@fn scroll_bars
+@purpose The bars of a scroll at `rect` with `content` scrolled by `offset` (overlaying its edges)
+@sig (scroll: UiScroll, rect: Rect, content: [f32; 2], offset: [f32; 2]) -> (Bar?, Bar?)
+@calls [Rect.new, bar]
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 247
+
+---
+
+@fn bar
+@purpose A bar along `axis`: the thumb is view / content of the track, placed by offset / range
+@sig (track: Rect, axis: usize, view: f32, content: f32, offset: f32) -> Bar
+@calls [Rect.new]
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 284
+
+---
+
+@fn offset_for_thumb
+@purpose The offset a thumb dragged so its start is at `start` (along its track) gives
+@sig (bar: Bar, axis: usize, start: f32, view: f32, content: f32) -> f32
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 302
+
+---
+
+@fn tip_rect
+@purpose A tooltip's box: `TIP_OFFSET` from the point, padded, kept inside `space`
+@sig (at: [f32; 2], text: [f32; 2], space: [f32; 2]) -> Rect
+@calls [Rect.new]
+@source_file crates/concordia-ui/src/parts.rs
+@source_line 317
+
+---
+
+@fn preload
+@purpose Loads every asset UI layout can read (themes and their fonts, run and style fonts, measured images) that `world`'s...
+@sig (world: World, assets: dyn UiAssets) -> None
+@calls [concordia-terra.World.entity_ids_sorted, preload_parts, concordia-terra.World.get]
+@source_file crates/concordia-ui/src/play.rs
+@source_line 27
+
+---
+
+@fn preload_templates
+@purpose Loads what templates' UI components name (by component name, as `components_json` gives them), so entities spawned...
+@sig (templates: impl IntoIterator[Item=dict[str, Value]], assets: dyn UiAssets) -> None
+@calls [preload_parts]
+@source_file crates/concordia-ui/src/play.rs
+@source_line 43
+
+---
+
+@fn preload_parts
+@sig (parts: UiParts, assets: dyn UiAssets) -> None
+@calls [concordia-assets.AssetRef.id, FontSource.font, UiAssets.image, UiAssets.theme]
+@source_file crates/concordia-ui/src/play.rs
+@source_line 75
+
+---
+
+@fn add_interact
+@purpose Adds `ui.interact` to `PrePhysics`: after `input.sample`, before `nav.click` (each when scheduled), with `cache` as...
+@sig (schedule: Schedule, cache: AssetCache, lens: UiLens?) -> None
+@calls [concordia-terra.Schedule.add_in, interact_system]
+@source_file crates/concordia-ui/src/play.rs
+@source_line 112
+
+---
+
+@fn interact_system
+@sig (cache: AssetCache, lens: UiLens?) -> FnSystem[fn(World, SystemCtx) -> None + Send]
+@calls [UiFonts.new, concordia-terra.system, concordia-terra.World.resource, concordia-terra.World.entity_ids_sorted, concordia-terra.World.get, UiInput.read, UiScene.gather, sim_viewport, compute_layout_seen, interact, concordia-terra.World.resource_mut, concordia-terra.FnSystem.after_if_present, concordia-terra.FnSystem.before_if_present]
+@source_file crates/concordia-ui/src/play.rs
+@source_line 116
+
+---
+
+@fn canvas_map
+@purpose How `root`'s canvas maps onto a `viewport` (logical pixels)
+@sig (root: UiRoot, viewport: [f32; 2]) -> CanvasMap
+@source_file crates/concordia-ui/src/root.rs
+@source_line 135
+
+---
+
+@fn check_stops
+@sig (component: str, field: str, stops: [GradientStop]) -> None ! UiError
+@calls [UiError.field, in_range, finite]
+@source_file crates/concordia-ui/src/style.rs
+@source_line 76
+
+---
+
+@fn sans
+@purpose The built-in sans-serif family's reference
+@sig () -> AssetRef
+@source_file crates/concordia-ui/src/style.rs
+@source_line 279
+
+---
+
+@fn shape
+@purpose Shapes `text` in `style`, wrapped at `max_width` and cut at `max_height` (logical pixels)
+@sig (fonts: UiFonts, source: dyn FontSource, text: UiText, style: ResolvedStyle, max_width: f32?, max_height: f32?) -> TextBlock
+@calls [resolve_runs, layout, lines_that_fit, ellipsize, truncate]
+@source_file crates/concordia-ui/src/text.rs
+@source_line 76
+
+---
+
+@fn resolve_runs
+@sig (fonts: UiFonts, source: dyn FontSource, text: UiText, style: ResolvedStyle) -> [Run]
+@calls [UiFonts.family, sans]
+@source_file crates/concordia-ui/src/text.rs
+@source_line 108
+
+---
+
+@fn alignment
+@sig (align: TextAlign) -> Alignment
+@source_file crates/concordia-ui/src/text.rs
+@source_line 136
+
+---
+
+@fn layout
+@purpose Shapes and breaks `runs` into a block
+@sig (fonts: UiFonts, text: UiText, runs: [Run], max_width: f32?) -> TextBlock
+@calls [alignment, collect]
+@source_file crates/concordia-ui/src/text.rs
+@source_line 146
+
+---
+
+@fn collect
+@purpose Reads parley's lines and glyph runs into a block
+@sig (shaped: Layout[u32], joined: str, runs: [Run]) -> TextBlock
+@calls [text::stops, font_index]
+@source_file crates/concordia-ui/src/text.rs
+@source_line 182
+
+---
+
+@fn text::stops
+@purpose A line's caret stops: each cluster's leading edge, then the line's end
+@sig (line: Line[u32], range: Range[usize], offset: f32) -> [(usize, f32)]
+@source_file crates/concordia-ui/src/text.rs
+@source_line 235
+
+---
+
+@fn caret_x
+@purpose The x of byte offset `at` (the nearest stop at or before it) and its line's index
+@sig (block: TextBlock, at: usize) -> (f32, usize)?
+@source_file crates/concordia-ui/src/text.rs
+@source_line 264
+
+---
+
+@fn byte_at
+@purpose The byte offset of the stop nearest `p` (block space): the line under y (clamped), then the closest x
+@sig (block: TextBlock, p: [f32; 2]) -> usize
+@source_file crates/concordia-ui/src/text.rs
+@source_line 283
+
+---
+
+@fn font_index
+@sig (fonts: [FontData], font: FontData) -> u32
+@source_file crates/concordia-ui/src/text.rs
+@source_line 299
+
+---
+
+@fn lines_that_fit
+@purpose How many lines `max_lines` and `max_height` leave (at least one)
+@sig (text: UiText, block: TextBlock, max_height: f32?) -> usize
+@source_file crates/concordia-ui/src/text.rs
+@source_line 311
+
+---
+
+@fn truncate
+@purpose Keeps the first `keep` lines and their glyphs
+@sig (block: TextBlock, keep: usize) -> TextBlock
+@source_file crates/concordia-ui/src/text.rs
+@source_line 325
+
+---
+
+@fn ellipsize
+@purpose The longest prefix of the text through line `keep − 1` that, with "…" appended, still lays out in `keep` lines
+@sig (fonts: UiFonts, text: UiText, runs: [Run], max_width: f32?, full: TextBlock, keep: usize) -> TextBlock
+@calls [cut_runs, layout, truncate]
+@source_file crates/concordia-ui/src/text.rs
+@source_line 337
+
+---
+
+@fn cut_runs
+@purpose `runs` cut to their first `bytes` bytes, with the ellipsis appended to the last run kept
+@sig (runs: [Run], bytes: usize) -> [Run]
+@source_file crates/concordia-ui/src/text.rs
+@source_line 365
+
+---
+
+@fn edit
+@purpose Applies one typed input to `b`
+@sig (b: UiTextBox, input: TextInput, clip: UiClipboard) -> EditResult
+@calls [insert, textbox::step, delete, textbox::copy, replace]
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 258
+
+---
+
+@fn insert
+@purpose Inserts `s` over the selection, cut to `max_len`; single-line boxes turn newlines to spaces
+@sig (b: UiTextBox, s: str) -> bool
+@calls [UiTextBox.selection, replace]
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 291
+
+---
+
+@fn replace
+@purpose Replaces the selection with `s` and puts the caret after it
+@sig (b: UiTextBox, s: str) -> bool
+@calls [UiTextBox.selection]
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 312
+
+---
+
+@fn delete
+@purpose Deletes the selection, else the character before (Backspace) or after (Delete) the caret
+@sig (b: UiTextBox, key: EditKey) -> bool
+@calls [UiTextBox.selection, prev, next, replace]
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 325
+
+---
+
+@fn textbox::copy
+@purpose Copies the selection unless it is a password box; true when it copied
+@sig (b: UiTextBox, clip: UiClipboard) -> bool
+@calls [UiTextBox.selection]
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 341
+
+---
+
+@fn textbox::step
+@purpose Moves the caret (extending the selection when `select`)
+@sig (b: UiTextBox, key: EditKey, select: bool) -> None
+@calls [UiTextBox.selection, prev, next, line_start, line_end, vertical]
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 352
+
+---
+
+@fn prev
+@purpose The character boundary before `at`
+@sig (text: str, at: usize) -> usize
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 374
+
+---
+
+@fn next
+@purpose The character boundary after `at`
+@sig (text: str, at: usize) -> usize
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 379
+
+---
+
+@fn line_start
+@sig (text: str, at: usize) -> usize
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 383
+
+---
+
+@fn line_end
+@sig (text: str, at: usize) -> usize
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 387
+
+---
+
+@fn vertical
+@purpose The same column (in characters) on the line below (`down`) or above
+@sig (text: str, at: usize, down: bool) -> usize
+@calls [line_start, line_end]
+@source_file crates/concordia-ui/src/textbox.rs
+@source_line 392
+
+---
+
+@fn read_theme
+@purpose Reads and checks `.theme.ron` text
+@sig (text: str) -> Theme ! UiError
+@calls [concordia-scene.read_document]
+@source_file crates/concordia-ui/src/theme.rs
+@source_line 85
+
+---
+
+@fn write_theme
+@purpose Writes a theme as canonical `.theme.ron` text
+@sig (theme: Theme) -> str ! UiError
+@calls [Theme.check, concordia-scene.write_document]
+@source_file crates/concordia-ui/src/theme.rs
+@source_line 93
+
+---
+
+@fn resolve
+@purpose Resolves a widget's style: the inline field, then the class's `state` style, then the class's base; text fields not...
+@sig (inline: UiStyle?, class: ThemeClass?, state: WidgetState, parent: ResolvedStyle?) -> ResolvedStyle
+@calls [ThemeClass.state, UiStyle.or, ResolvedStyle.over, ResolvedStyle.inherited]
+@source_file crates/concordia-ui/src/theme.rs
+@source_line 100
+
+---
+
+@fn check_region
+@sig (component: str, region: [u32; 4]?) -> None ! UiError
+@calls [UiError.field]
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 222
+
+---
+
+@fn white
+@sig () -> [f32; 4]
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 233
+
+---
+
+@fn yes
+@sig () -> bool
+@source_file crates/concordia-ui/src/widgets.rs
+@source_line 276

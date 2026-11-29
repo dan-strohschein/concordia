@@ -1,0 +1,2277 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-api/methods
+@lang rust
+@version 0.0.0
+@purpose The M0 methods and the helpers they share
+@depends [concordia-api, concordia-command, concordia-core, concordia-reflect, concordia-scene, concordia-terra, concordia-terra-sim, concordia-terra/storage]
+@aid_version 0.2
+@code_version git:cf1cb932
+
+---
+
+@const DEFAULT_LIMIT
+@type u32
+@value 100
+@source_file crates/concordia-api/src/methods/query.rs
+@source_line 17
+
+---
+
+@const PROTOCOL_VERSION
+@purpose Engine API protocol version
+@type u32
+@value 1
+@source_file crates/concordia-api/src/methods/session.rs
+@source_line 13
+
+---
+
+@const LISTED
+@purpose Most ids `terra.spawn_batch` returns
+@type usize
+@value 1000
+@source_file crates/concordia-api/src/methods/terra.rs
+@source_line 23
+
+---
+
+@type ComponentGet
+@kind struct
+@purpose Read one component value as JSON
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/component.rs
+@source_line 19
+
+---
+
+@fn ComponentGet.call
+@sig (engine: Engine, _: CallCtx, p: ComponentGetParams) -> ValueResult ! ApiError
+@calls [require_component, world_of, resolve, current]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/component.rs
+@source_line 132
+
+---
+
+@type ComponentGetParams
+@kind struct
+@purpose `component.get` params
+@fields
+  entity: EntityRef — The entity
+  component: str — Component name, e.g. "Transform"
+  world: WorldSel? — "edit" (default) or "play"
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/component.rs
+@source_line 24
+
+---
+
+@type ValueResult
+@kind struct
+@purpose A component value
+@fields
+  value: Value — The value
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/component.rs
+@source_line 35
+
+---
+
+@type ComponentAdd
+@kind struct
+@purpose Add a component with its default value (see the `components` list of schema.get for what is addable)
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/component.rs
+@source_line 42
+
+---
+
+@fn ComponentAdd.call
+@sig (engine: Engine, ctx: CallCtx, p: ComponentAddParams) -> ValueResult ! ApiError
+@calls [require_component, default_of, concordia-api.Engine.scene, resolve, concordia-terra.World.get_json, already_has, edit, current]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/component.rs
+@source_line 152
+
+---
+
+@type ComponentAddParams
+@kind struct
+@purpose `component.add` params
+@fields
+  entity: EntityRef — The entity (it must not have the component yet)
+  component: str — Component name, e.g. "PointLight"
+  actor: Actor? — Actor (defaults to the session's)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/component.rs
+@source_line 47
+
+---
+
+@type ComponentSet
+@kind struct
+@purpose Insert or replace a component (the whole value; use component.patch to change some fields)
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/component.rs
+@source_line 58
+
+---
+
+@fn ComponentSet.call
+@sig (engine: Engine, ctx: CallCtx, p: ComponentSetParams) -> SetResult ! ApiError
+@calls [require_component, write_play, concordia-api.Engine.scene, resolve, concordia-terra.World.get_json, edit]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/component.rs
+@source_line 182
+
+---
+
+@type ComponentSetParams
+@kind struct
+@purpose `component.set` params
+@fields
+  entity: EntityRef — The entity
+  component: str — Component name
+  value: Value — The complete new value (see concordia://schema/component/{name})
+  actor: Actor? — Actor (defaults to the session's)
+  world: WorldSel? — "edit" (default, journaled) or "play" (the running simulation, not journaled)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/component.rs
+@source_line 63
+
+---
+
+@type SetResult
+@kind struct
+@purpose `component.set` result
+@fields
+  previous: Value? — The value before, if the entity had the component
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/component.rs
+@source_line 78
+
+---
+
+@type ComponentPatch
+@kind struct
+@purpose Change some fields of a component with an RFC 7396 merge patch, e.g. {"scale": [2, 2, 2]}
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/component.rs
+@source_line 85
+
+---
+
+@fn ComponentPatch.call
+@sig (engine: Engine, ctx: CallCtx, p: ComponentPatchParams) -> ValueResult ! ApiError
+@calls [require_component, concordia-api.merge_patch, write_play, world_of, resolve, current, concordia-api.Engine.scene, edit]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/component.rs
+@source_line 213
+
+---
+
+@type ComponentPatchParams
+@kind struct
+@purpose `component.patch` params
+@fields
+  entity: EntityRef — The entity
+  component: str — Component name (the entity must have it)
+  patch: Value — Merge patch: objects merge, null deletes a field, anything else replaces
+  actor: Actor? — Actor (defaults to the session's)
+  world: WorldSel? — "edit" (default, journaled) or "play" (the running simulation, not journaled)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/component.rs
+@source_line 90
+
+---
+
+@type ComponentRemove
+@kind struct
+@purpose Remove a component from an entity (undoable)
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/component.rs
+@source_line 105
+
+---
+
+@fn ComponentRemove.call
+@sig (engine: Engine, ctx: CallCtx, p: ComponentRemoveParams) -> RemoveResult ! ApiError
+@calls [require_component, concordia-api.Engine.scene, resolve, current, edit]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/component.rs
+@source_line 254
+
+---
+
+@type ComponentRemoveParams
+@kind struct
+@purpose `component.remove` params
+@fields
+  entity: EntityRef — The entity
+  component: str — Component name
+  actor: Actor? — Actor (defaults to the session's)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/component.rs
+@source_line 110
+
+---
+
+@type RemoveResult
+@kind struct
+@purpose `component.remove` result
+@fields
+  previous: Value — The removed value
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/component.rs
+@source_line 121
+
+---
+
+@type EntitySpawn
+@kind struct
+@purpose Create an entity with components (values as JSON; see concordia://schema/component/{name})
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/entity.rs
+@source_line 20
+
+---
+
+@fn EntitySpawn.call
+@sig (engine: Engine, ctx: CallCtx, p: EntitySpawnParams) -> EntitySpawnResult ! ApiError
+@calls [concordia-api.Engine.scene, require_component, concordia-terra.component_from_json, concordia-api.value_invalid, concordia-api.ApiError.at, pointer, concordia-api.ecs, concordia-core.IdSource.next_id, edit]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/entity.rs
+@source_line 87
+
+---
+
+@type EntitySpawnParams
+@kind struct
+@purpose `entity.spawn` params
+@fields
+  components: dict[str, Value] — Component values by name, e.g. {"Name": "Player", "Transform": {...}}.
+  id: EntityId? — Use this id instead of a fresh one
+  actor: Actor? — Actor (defaults to the session's)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/entity.rs
+@source_line 25
+
+---
+
+@type EntitySpawnResult
+@kind struct
+@purpose `entity.spawn` result
+@fields
+  id: EntityId — The entity's id
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/entity.rs
+@source_line 36
+
+---
+
+@type EntityDespawn
+@kind struct
+@purpose Delete an entity and all its components (undoable)
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/entity.rs
+@source_line 43
+
+---
+
+@fn EntityDespawn.call
+@sig (engine: Engine, ctx: CallCtx, p: EntityDespawnParams) -> Empty ! ApiError
+@calls [concordia-api.Engine.scene, resolve, edit, subtree, children_of, concordia-api.Engine.apply_edits]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/entity.rs
+@source_line 133
+
+---
+
+@type EntityDespawnParams
+@kind struct
+@purpose `entity.despawn` params
+@fields
+  id: EntityRef — The entity
+  recursive: bool? — Also remove all its descendants, in the same undo step (default false: children become top-level)
+  actor: Actor? — Actor (defaults to the session's)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/entity.rs
+@source_line 48
+
+---
+
+@type EntityGet
+@kind struct
+@purpose Read an entity's components
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/entity.rs
+@source_line 60
+
+---
+
+@fn EntityGet.call
+@sig (engine: Engine, _: CallCtx, p: EntityGetParams) -> EntityGetResult ! ApiError
+@calls [world_of, resolve, concordia-terra.World.component_names, concordia-terra.World.get_json]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/entity.rs
+@source_line 156
+
+---
+
+@type EntityGetParams
+@kind struct
+@purpose `entity.get` params
+@fields
+  id: EntityRef — The entity
+  world: WorldSel? — "edit" (default) or "play"
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/entity.rs
+@source_line 65
+
+---
+
+@type EntityGetResult
+@kind struct
+@purpose `entity.get` result
+@fields
+  id: EntityId — The entity
+  components: dict[str, Value] — Component values by name
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/entity.rs
+@source_line 74
+
+---
+
+@type EventsSubscribe
+@kind struct
+@purpose Receive `events.event` notifications for the given topics (replaces earlier subscriptions)
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/events.rs
+@source_line 14
+
+---
+
+@fn EventsSubscribe.call
+@sig (engine: Engine, ctx: CallCtx, p: EventsSubscribeParams) -> EventsSubscribeResult ! ApiError
+@calls [concordia-api.EventHub.has_sink, concordia-api.ApiError.new, concordia-api.ApiError.suggest, concordia-api.EventHub.subscribe]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/events.rs
+@source_line 37
+
+---
+
+@type EventsSubscribeParams
+@kind struct
+@purpose `events.subscribe` params
+@fields
+  topics: [Topic] — Topics: `edit` (committed changes, undo, redo), `scene` (opened, new, saved), `sim` (play state and tick)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/events.rs
+@source_line 19
+
+---
+
+@type EventsSubscribeResult
+@kind struct
+@purpose `events.subscribe` result
+@fields
+  topics: [Topic] — The topics now subscribed
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/events.rs
+@source_line 26
+
+---
+
+@type EventsUnsubscribe
+@kind struct
+@purpose Stop receiving events on this session
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/events.rs
+@source_line 58
+
+---
+
+@fn EventsUnsubscribe.call
+@sig (engine: Engine, ctx: CallCtx, _: Empty) -> Empty ! ApiError
+@calls [concordia-api.EventHub.unsubscribe]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/events.rs
+@source_line 66
+
+---
+
+@type EntityTemplates
+@kind struct
+@purpose List the ready-made entities (templates) that entity.create can spawn, with what each is for and its components
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/hierarchy.rs
+@source_line 23
+
+---
+
+@fn EntityTemplates.call
+@sig (engine: Engine, _: CallCtx, _: Empty) -> EntityTemplatesResult ! ApiError
+@calls [concordia-api.catalog, concordia-terra-sim.TemplateCatalog.iter, concordia-api.Engine.registry]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/hierarchy.rs
+@source_line 53
+
+---
+
+@type EntityTemplatesResult
+@kind struct
+@purpose `entity.templates` result
+@fields
+  templates: [TemplateSummary] — Templates sorted by name: module built-ins and the project's templates/**/*.template.ron.
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/hierarchy.rs
+@source_line 27
+
+---
+
+@type TemplateSummary
+@kind struct
+@purpose One template, as listed
+@fields
+  name: str — Name to pass to entity.create or terra.spawn_batch.
+  description: str — What it is for
+  traits: [str] — The traits it composes, by name
+  components: [str] — The components it starts with (from its traits and component values)
+  problem: str? — Why it can't be spawned, if it can't (e.g. two traits add one component)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/hierarchy.rs
+@source_line 34
+
+---
+
+@type EntityCreate
+@kind struct
+@purpose Spawn a ready-made entity (see entity.templates), optionally named, parented and placed; sibling names are kept...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/hierarchy.rs
+@source_line 77
+
+---
+
+@fn EntityCreate.call
+@sig (engine: Engine, ctx: CallCtx, p: EntityCreateParams) -> CreatedEntity ! ApiError
+@calls [concordia-api.compiled, concordia-api.Engine.scene, resolve_parent, concordia-terra-sim.CompiledTemplate.components_json, unique_name, concordia-core.IdSource.next_id, concordia-api.Engine.apply_edits]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/hierarchy.rs
+@source_line 111
+
+---
+
+@type EntityCreateParams
+@kind struct
+@purpose `entity.create` params
+@fields
+  template: str — Template name from entity.templates, e.g. "Point Light"
+  parent: EntityRef? — Parent entity (default: none, a top-level entity)
+  name: str? — Entity name (default: the template's); made unique among its siblings
+  translation: [f32; 3]? — Local translation (default: the template's, usually the origin)
+  actor: Actor? — Actor (defaults to the session's)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/hierarchy.rs
+@source_line 82
+
+---
+
+@type CreatedEntity
+@kind struct
+@purpose The new entity
+@fields
+  id: EntityId — Its id
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/hierarchy.rs
+@source_line 100
+
+---
+
+@type EntityDuplicate
+@kind struct
+@purpose Copy entities with all their descendants (new ids; references inside the copies point at the copies) as one undo step
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/hierarchy.rs
+@source_line 145
+
+---
+
+@fn EntityDuplicate.call
+@sig (engine: Engine, ctx: CallCtx, p: EntityDuplicateParams) -> DuplicatedEntities ! ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.at, concordia-api.Engine.scene, resolve, top_most, children_of, subtree, concordia-core.IdSource.next_id, copy_op, concordia-api.Engine.apply_edits]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/hierarchy.rs
+@source_line 170
+
+---
+
+@type EntityDuplicateParams
+@kind struct
+@purpose `entity.duplicate` params
+@fields
+  ids: [EntityRef] — Entities to copy; one that is a descendant of another listed entity is copied with it
+  actor: Actor? — Actor (defaults to the session's)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/hierarchy.rs
+@source_line 150
+
+---
+
+@type DuplicatedEntities
+@kind struct
+@purpose `entity.duplicate` result
+@fields
+  ids: [EntityId] — The copies' root ids, in the order given
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/hierarchy.rs
+@source_line 159
+
+---
+
+@type EntityReparent
+@kind struct
+@purpose Move an entity under a new parent (null: top level)
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/hierarchy.rs
+@source_line 207
+
+---
+
+@fn EntityReparent.call
+@sig (engine: Engine, ctx: CallCtx, p: EntityReparentParams) -> Empty ! ApiError
+@calls [concordia-api.Engine.scene, resolve, resolve_parent, reject_cycle, concordia-terra.World.get, keep_world_op, concordia-api.Engine.apply_edits]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/hierarchy.rs
+@source_line 230
+
+---
+
+@type EntityReparentParams
+@kind struct
+@purpose `entity.reparent` params
+@fields
+  id: EntityRef — The entity to move
+  parent: EntityRef? — The new parent, or null for top level
+  keep_world: bool? — Keep the world transform (default true); false keeps the local transform instead
+  actor: Actor? — Actor (defaults to the session's)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/hierarchy.rs
+@source_line 212
+
+---
+
+@type LogTail
+@kind struct
+@purpose Read recent engine log records (stderr logs are also kept in memory for this)
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/log.rs
+@source_line 15
+
+---
+
+@fn LogTail.call
+@sig (engine: Engine, _: CallCtx, p: LogTailParams) -> LogTailResult ! ApiError
+@calls [concordia-core.LogRing.tail, name]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/log.rs
+@source_line 76
+
+---
+
+@type Level
+@kind enum
+@purpose Minimum level
+@variants
+  | trace — Everything
+  | debug — Debug and above
+  | info — Info and above
+  | warn — Warnings and errors
+  | error — Errors only
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/log.rs
+@source_line 20
+
+---
+
+@type LogTailParams
+@kind struct
+@purpose `log.tail` params
+@fields
+  since: u64? — Only records after this sequence number (use `next` from the last call)
+  level: Level? — Minimum level (default trace)
+  limit: u32? — Maximum records (default 100)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/log.rs
+@source_line 36
+
+---
+
+@type LogRow
+@kind struct
+@purpose One log record
+@fields
+  seq: u64 — Sequence number
+  level: str — "trace" … "error"
+  target: str — Event target (module)
+  message: str — Message
+  fields: dict[str, str] — Structured fields
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/log.rs
+@source_line 48
+
+---
+
+@type LogTailResult
+@kind struct
+@purpose `log.tail` result
+@fields
+  records: [LogRow] — Records, oldest first
+  next: u64 — Pass as `since` to continue
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/log.rs
+@source_line 63
+
+---
+
+@type EntityRef
+@kind newtype
+@purpose An entity id given by a client (validated against the world when used)
+@fields
+  0: str
+@methods type_info, resolve
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/mod.rs
+@source_line 51
+
+---
+
+@fn EntityRef.type_info
+@sig () -> TypeInfo
+@calls [concordia-reflect.TypeInfo.named]
+@trait_impl Reflect
+@source_file crates/concordia-api/src/methods/mod.rs
+@source_line 54
+
+---
+
+@fn EntityRef.resolve
+@purpose The entity this names in `world`, or `EntityNotFound` with suggestions
+@sig (self, world: World) -> EntityId ! ApiError
+@calls [resolve]
+@source_file crates/concordia-api/src/methods/mod.rs
+@source_line 84
+
+---
+
+@type WorldSel
+@kind enum
+@purpose Which world: the scene being edited or the running simulation
+@variants
+  | edit — The scene being edited (default)
+  | play — The running simulation (exists after sim.play or sim.step).
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/mod.rs
+@source_line 68
+
+---
+
+@type Empty
+@kind struct
+@purpose No params or no result
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/mod.rs
+@source_line 79
+
+---
+
+@type QueryRun
+@kind struct
+@purpose Find entities by components and field conditions; rows are sorted by id and paged with a cursor
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/query.rs
+@source_line 21
+
+---
+
+@fn QueryRun.call
+@sig (engine: Engine, _: CallCtx, p: QueryRunParams) -> QueryRunResult ! ApiError
+@calls [parse_conditions, require_component, world_of, concordia-terra.DynamicQuery.run, concordia-api.ecs, concordia-api.ApiError.new, concordia-api.ApiError.at, Parsed.holds, row]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/query.rs
+@source_line 100
+
+---
+
+@type CmpOp
+@kind enum
+@purpose Comparison operator
+@variants
+  | eq — Equal (any JSON value)
+  | ne — Not equal
+  | lt — Less than (numbers or strings)
+  | le — Less than or equal
+  | gt — Greater than
+  | ge — Greater than or equal
+  | contains — Substring of a string, or element of an array
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/query.rs
+@source_line 26
+
+---
+
+@type Condition
+@kind struct
+@purpose A field condition
+@fields
+  path: str — Component name then JSON Pointer, e.g. "Transform/translation/0" or "Name"
+  op: CmpOp — Operator
+  value: Value — Value to compare with
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/query.rs
+@source_line 46
+
+---
+
+@type QueryRunParams
+@kind struct
+@purpose `query.run` params
+@fields
+  with: [str] — Components every match has
+  without: [str]? — Components no match has
+  r#where: [Condition]? — Conditions that must all hold (entities missing the field do not match)
+  select: [str]? — Components to return per row (default: all)
+  world: WorldSel? — "edit" (default) or "play"
+  limit: u32? — Maximum rows (1 to 1000, default 100)
+  cursor: str? — `next_cursor` from the previous page
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/query.rs
+@source_line 58
+
+---
+
+@type Row
+@kind struct
+@purpose One result row
+@fields
+  id: EntityId — Entity id
+  components: dict[str, Value] — Selected component values
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/query.rs
+@source_line 78
+
+---
+
+@type QueryRunResult
+@kind struct
+@purpose `query.run` result
+@fields
+  rows: [Row] — Matching rows, sorted by id
+  next_cursor: str? — Pass as `cursor` to get the next page; absent on the last page
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/query.rs
+@source_line 87
+
+---
+
+@type Parsed
+@kind struct
+@fields
+  component: str
+  pointer: str
+  op: CmpOp
+  value: Value
+@methods holds
+@source_file crates/concordia-api/src/methods/query.rs
+@source_line 153
+
+---
+
+@fn Parsed.holds
+@sig (self, world: World, id: EntityId) -> bool
+@calls [concordia-terra.World.get_json, compare]
+@source_file crates/concordia-api/src/methods/query.rs
+@source_line 161
+
+---
+
+@type SceneNew
+@kind struct
+@purpose Create a new empty scene at a project-relative path (written on scene.save).
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/scene.rs
+@source_line 20
+
+---
+
+@fn SceneNew.call
+@sig (engine: Engine, ctx: CallCtx, p: SceneNewParams) -> SceneNewResult ! ApiError
+@calls [ensure_replaceable, project_path, concordia-api.ApiError.new, concordia-api.ApiError.suggest, concordia-core.IdSource.next_id, open_journal, concordia-command.CommandLog.new, concordia-command.CommandLog.attach_journal, concordia-command.CommandLog.attach_documents, project_documents, concordia-terra.World.new]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/scene.rs
+@source_line 135
+
+---
+
+@type SceneNewParams
+@kind struct
+@purpose `scene.new` params
+@fields
+  path: str — Project-relative path ending in `.scene.ron`, e.g. `scenes/arena.scene.ron`.
+  name: str — Display name
+  discard: bool? — Throw away unsaved changes in the currently open scene
+  actor: Actor? — Actor (defaults to the session's)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/scene.rs
+@source_line 25
+
+---
+
+@type SceneNewResult
+@kind struct
+@purpose `scene.new` result
+@fields
+  scene_id: SceneId — The new scene's id
+  path: str — Its path
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/scene.rs
+@source_line 38
+
+---
+
+@type SceneOpen
+@kind struct
+@purpose Open a scene file; its undo history is restored if the journal matches the file
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/scene.rs
+@source_line 47
+
+---
+
+@fn SceneOpen.call
+@sig (engine: Engine, ctx: CallCtx, p: SceneOpenParams) -> SceneOpenResult ! ApiError
+@calls [ensure_replaceable, project_path, concordia-api.io, concordia-scene.read_scene, concordia-api.scene, concordia-terra.World.new, concordia-scene.load_into_world, open_journal, concordia-command.CommandLog.resume, concordia-terra.World.state_hash, concordia-command.CommandLog.attach_journal, concordia-command.CommandLog.attach_documents, project_documents, concordia-terra.World.len]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/scene.rs
+@source_line 180
+
+---
+
+@type SceneOpenParams
+@kind struct
+@purpose `scene.open` params
+@fields
+  path: str — Project-relative path to a `.scene.ron` file
+  discard: bool? — Throw away unsaved changes in the currently open scene
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/scene.rs
+@source_line 52
+
+---
+
+@type SceneOpenResult
+@kind struct
+@purpose `scene.open` result
+@fields
+  scene_id: SceneId — Scene id
+  entity_count: u64 — Number of entities
+  history: str — "restored", "stale" (file changed outside the engine; undo unavailable) or "none"
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/scene.rs
+@source_line 61
+
+---
+
+@type SceneSave
+@kind struct
+@purpose Write the open scene in canonical form (to its path, or to a new path)
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/scene.rs
+@source_line 72
+
+---
+
+@fn SceneSave.call
+@sig (engine: Engine, ctx: CallCtx, p: SceneSaveParams) -> SceneSaveResult ! ApiError
+@calls [conflict, concordia-api.Engine.scene, concordia-api.ApiError.suggest, project_path, Engine.scene_text, write_atomically, concordia-api.io, concordia-terra.World.state_hash, concordia-api.Engine.scene_mut, concordia-command.CommandLog.record_save, concordia-api.ApiError.new]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/scene.rs
+@source_line 230
+
+---
+
+@type SceneSaveParams
+@kind struct
+@purpose `scene.save` params
+@fields
+  path: str? — Save to this project-relative path instead (becomes the scene's path)
+  actor: Actor? — Actor recorded in the journal (defaults to the session's, else system:engine)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/scene.rs
+@source_line 77
+
+---
+
+@type SceneSaveResult
+@kind struct
+@purpose `scene.save` result
+@fields
+  path: str — Path written
+  bytes: u64 — Bytes written
+  hash: str — World hash at save
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/scene.rs
+@source_line 86
+
+---
+
+@type SceneInfo
+@kind struct
+@purpose Describe the open scene
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/scene.rs
+@source_line 97
+
+---
+
+@fn SceneInfo.call
+@sig (engine: Engine, _: CallCtx, _: Empty) -> SceneInfoResult ! ApiError
+@calls [concordia-api.Engine.scene, concordia-terra.World.entity_ids_sorted, concordia-terra.World.component_names, concordia-terra.World.len]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/scene.rs
+@source_line 280
+
+---
+
+@type SceneInfoResult
+@kind struct
+@purpose `scene.info` result
+@fields
+  scene_id: SceneId — Scene id
+  name: str — Display name
+  path: str — Project-relative path
+  dirty: bool — True if there are unsaved changes
+  entity_count: u64 — Number of entities
+  components_in_use: [str] — Component names used by at least one entity, sorted
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/scene.rs
+@source_line 101
+
+---
+
+@type SceneText
+@kind struct
+@purpose The open scene as canonical RON, exactly as `scene.save` would write it, without saving
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/scene.rs
+@source_line 118
+
+---
+
+@fn SceneText.call
+@sig (engine: Engine, _: CallCtx, _: Empty) -> SceneTextResult ! ApiError
+@calls [concordia-api.Engine.scene, Engine.scene_text]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/scene.rs
+@source_line 312
+
+---
+
+@type SceneTextResult
+@kind struct
+@purpose `scene.text` result
+@fields
+  path: str — Project-relative path of the open scene
+  text: str — The scene file's text
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/scene.rs
+@source_line 122
+
+---
+
+@type SchemaGet
+@kind struct
+@purpose Get the JSON Schema of a component, type or method; with no name, the index of all types and methods
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/schema.rs
+@source_line 14
+
+---
+
+@fn SchemaGet.call
+@sig (engine: Engine, _: CallCtx, p: SchemaGetParams) -> SchemaGetResult ! ApiError
+@calls [concordia-reflect.TypeRegistry.schema_index, components, concordia-api.MethodRegistry.names, concordia-api.MethodRegistry.get, concordia-reflect.TypeRegistry.schema_for, unknown]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/schema.rs
+@source_line 37
+
+---
+
+@type SchemaGetParams
+@kind struct
+@purpose `schema.get` params
+@fields
+  name: str? — A type name (e.g. "Transform") or method name (e.g. "entity.spawn").
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/schema.rs
+@source_line 19
+
+---
+
+@type SchemaGetResult
+@kind struct
+@purpose `schema.get` result
+@fields
+  schema: Value — The schema, method description or index
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/schema.rs
+@source_line 26
+
+---
+
+@type SessionOpen
+@kind struct
+@purpose Identify the client and set this session's default actor, used when a mutating call omits "actor"
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/session.rs
+@source_line 17
+
+---
+
+@fn SessionOpen.call
+@sig (engine: Engine, ctx: CallCtx, p: SessionOpenParams) -> SessionOpenResult ! ApiError
+@calls [concordia-core.version]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/session.rs
+@source_line 46
+
+---
+
+@type SessionOpenParams
+@kind struct
+@purpose `session.open` params
+@fields
+  client: str — Client name, e.g. "claude-code" or "editor"
+  actor: Actor? — Default actor for mutating calls in this session
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/session.rs
+@source_line 22
+
+---
+
+@type SessionOpenResult
+@kind struct
+@purpose `session.open` result
+@fields
+  session: SessionId — This session's id
+  concordia_version: str — Engine version
+  protocol: u32 — Engine API protocol version
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/session.rs
+@source_line 31
+
+---
+
+@type SimPlay
+@kind struct
+@purpose Run the simulation in real time on a play world cloned from the edit world (the scene is never changed)
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/sim.rs
+@source_line 16
+
+---
+
+@fn SimPlay.call
+@sig (engine: Engine, ctx: CallCtx, p: SimPlayParams) -> SimState ! ApiError
+@calls [ensure_play, state]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/sim.rs
+@source_line 84
+
+---
+
+@type SimPlayParams
+@kind struct
+@purpose `sim.play` params
+@fields
+  rate_hz: u32? — Fixed tick rate (default 60)
+  actor: Actor? — Who is asking (attribution in the log only; the scene is never changed)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/sim.rs
+@source_line 21
+
+---
+
+@type SimControlParams
+@kind struct
+@purpose `sim.pause` / `sim.stop` params
+@fields
+  actor: Actor? — Who is asking (attribution in the log only)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/sim.rs
+@source_line 32
+
+---
+
+@type SimPause
+@kind struct
+@purpose Pause the play world (keeps it for reads and sim.step).
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/sim.rs
+@source_line 39
+
+---
+
+@fn SimPause.call
+@sig (engine: Engine, _: CallCtx, _: SimControlParams) -> SimState ! ApiError
+@calls [concordia-api.ApiError.from_kind, state]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/sim.rs
+@source_line 103
+
+---
+
+@type SimStop
+@kind struct
+@purpose Discard the play world
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/sim.rs
+@source_line 43
+
+---
+
+@fn SimStop.call
+@sig (engine: Engine, _: CallCtx, _: SimControlParams) -> SimState ! ApiError
+@calls [tick_of]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/sim.rs
+@source_line 119
+
+---
+
+@type SimState
+@kind struct
+@purpose `sim.play` / `sim.pause` / `sim.stop` result
+@fields
+  state: str — "playing", "paused" or "stopped"
+  tick: u64 — Ticks simulated in the play world
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/sim.rs
+@source_line 47
+
+---
+
+@type SimStep
+@kind struct
+@purpose Advance the play world by exactly N fixed ticks (creating it, paused, if needed) and return its state hash
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/sim.rs
+@source_line 56
+
+---
+
+@fn SimStep.call
+@sig (engine: Engine, ctx: CallCtx, p: SimStepParams) -> SimStepResult ! ApiError
+@calls [concordia-api.Engine.step_play, tick_of]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/sim.rs
+@source_line 135
+
+---
+
+@type SimStepParams
+@kind struct
+@purpose `sim.step` params
+@fields
+  ticks: u32 — Ticks to simulate
+  actor: Actor? — Who is asking (attribution in the log only; the scene is never changed)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/sim.rs
+@source_line 61
+
+---
+
+@type SimStepResult
+@kind struct
+@purpose `sim.step` result
+@fields
+  tick: u64 — Ticks simulated so far
+  world_hash: str — Play world state hash (identical across thread counts)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/sim.rs
+@source_line 71
+
+---
+
+@type PlayState
+@kind alias
+@fields
+  (alias): dyn Any + Send
+@source_file crates/concordia-api/src/methods/sim.rs
+@source_line 200
+
+---
+
+@type TerraSpawnBatch
+@kind struct
+@purpose Spawn many entities from a template into the play world (never journaled), placed with a seeded distribution
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/terra.rs
+@source_line 27
+
+---
+
+@fn TerraSpawnBatch.call
+@sig (engine: Engine, _: CallCtx, p: SpawnBatchParams) -> SpawnBatchResult ! ApiError
+@calls [concordia-terra-sim.Spawner.points, concordia-api.template_error, concordia-api.ApiError.at, concordia-api.compiled, ensure_play, concordia-api.ApiError.from_kind, concordia-api.check_processors, concordia-terra-sim.CompiledTemplate.spawn_batch]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/terra.rs
+@source_line 60
+
+---
+
+@type SpawnBatchParams
+@kind struct
+@purpose `terra.spawn_batch` params
+@fields
+  template: str — Template name
+  count: u32 — 1 to 1,000,000
+  seed: u64? — Default 0
+  distribution: Distribution? — Default: a 1 m grid
+  origin: [f32; 3]? — Center (default origin)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/terra.rs
+@source_line 32
+
+---
+
+@type SpawnBatchResult
+@kind struct
+@purpose `terra.spawn_batch` result
+@fields
+  count: u32 — Spawned
+  entities: [EntityId] — The first 1,000 ids
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/terra.rs
+@source_line 47
+
+---
+
+@type TerraDespawnBatch
+@kind struct
+@purpose Despawn play-world entities by id, or every entity with the given components
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/terra.rs
+@source_line 96
+
+---
+
+@fn TerraDespawnBatch.call
+@sig (engine: Engine, _: CallCtx, p: DespawnBatchParams) -> DespawnBatchResult ! ApiError
+@calls [concordia-api.ApiError.new, concordia-api.Engine.world, concordia-terra.DynamicQuery.run, concordia-api.Engine.registry, concordia-api.ApiError.at, concordia-api.Engine.play_world_mut, concordia-terra.World.despawn]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/terra.rs
+@source_line 121
+
+---
+
+@type DespawnBatchParams
+@kind struct
+@purpose `terra.despawn_batch` params
+@fields
+  entities: [EntityId]? — Entity ids
+  with: [str]? — Components every despawned entity has
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/terra.rs
+@source_line 101
+
+---
+
+@type DespawnBatchResult
+@kind struct
+@purpose `terra.despawn_batch` result
+@fields
+  count: u32 — Despawned
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/terra.rs
+@source_line 110
+
+---
+
+@type TerraStats
+@kind struct
+@purpose Terra storage counts, skipped commands, and the play schedule's phases and waves
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/terra.rs
+@source_line 157
+
+---
+
+@fn TerraStats.call
+@sig (engine: Engine, _: CallCtx, p: StatsParams) -> StatsResult ! ApiError
+@calls [concordia-api.Engine.world, concordia-terra/storage.World.storage_stats, concordia-terra.World.len, concordia-terra.World.resource, buckets]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/terra.rs
+@source_line 212
+
+---
+
+@type StatsParams
+@kind struct
+@purpose `terra.stats` params
+@fields
+  world: WorldSel? — "edit" (default) or "play"
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/terra.rs
+@source_line 162
+
+---
+
+@type PhaseStats
+@kind struct
+@purpose One phase of the play schedule
+@fields
+  phase: str — e.g. "PostPhysics"
+  waves: [[str]] — In order; a wave's names run in parallel
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/terra.rs
+@source_line 169
+
+---
+
+@type LodBuckets
+@kind struct
+@purpose Simulation LOD counts
+@fields
+  viewers: u64 — Entities with `LodViewer`
+  levels: [u64] — Entities with a `SimLod` at levels 0–3
+  due: u64 — Of those, due this tick
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/terra.rs
+@source_line 178
+
+---
+
+@type StatsResult
+@kind struct
+@purpose `terra.stats` result
+@fields
+  entities: u64 — Entities
+  archetypes: u64 — Archetypes
+  columns: u64 — Columns
+  shared_values: u64 — Shared and tag values
+  skipped_commands: u64 — Commands whose target was gone
+  phases: [PhaseStats] — Play schedule (empty for edit)
+  lod: LodBuckets — Simulation LOD
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/terra.rs
+@source_line 189
+
+---
+
+@type TerraInspect
+@kind struct
+@purpose How Terra stores one entity: archetype, chunk, component storage kinds, pending signals
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/terra.rs
+@source_line 236
+
+---
+
+@fn TerraInspect.call
+@sig (engine: Engine, _: CallCtx, p: InspectParams) -> InspectResult ! ApiError
+@calls [concordia-api.Engine.world, concordia-terra/storage.World.entity_storage, concordia-api.ApiError.new, concordia-api.ApiError.at, storage_name]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/terra.rs
+@source_line 285
+
+---
+
+@type InspectParams
+@kind struct
+@purpose `terra.inspect` params
+@fields
+  entity: EntityId — The entity
+  world: WorldSel? — "edit" (default) or "play"
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/terra.rs
+@source_line 241
+
+---
+
+@type ComponentStorage
+@kind struct
+@purpose One component's storage
+@fields
+  name: str — Component
+  storage: str — dense, shared or tag
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/terra.rs
+@source_line 250
+
+---
+
+@type PendingSignal
+@kind struct
+@purpose One pending signal type
+@fields
+  name: str — Signal type
+  count: u32 — Pending count
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/terra.rs
+@source_line 259
+
+---
+
+@type InspectResult
+@kind struct
+@purpose `terra.inspect` result
+@fields
+  archetype: u64 — Archetype index
+  chunk: u64 — Chunk index
+  components: [ComponentStorage] — By name
+  pending_signals: [PendingSignal] — Delivered next tick
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/terra.rs
+@source_line 268
+
+---
+
+@type TxnBegin
+@kind struct
+@purpose Start a transaction: later mutating calls from this session join it until txn.commit or txn.abort.
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 16
+
+---
+
+@fn TxnBegin.call
+@sig (engine: Engine, ctx: CallCtx, p: TxnBeginParams) -> TxnBeginResult ! ApiError
+@calls [conflict, concordia-api.Engine.scene, author, concordia-api.ApiError.from_kind, concordia-api.command]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 163
+
+---
+
+@type TxnBeginParams
+@kind struct
+@purpose `txn.begin` params
+@fields
+  label: str — What the transaction does, e.g. "build arena"
+  actor: Actor? — Actor (defaults to the session's)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 21
+
+---
+
+@type TxnBeginResult
+@kind struct
+@purpose `txn.begin` result
+@fields
+  txn: TxnId — Pass this to txn.commit or txn.abort.
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 30
+
+---
+
+@type TxnCommit
+@kind struct
+@purpose Commit this session's open transaction (one undo step)
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 37
+
+---
+
+@fn TxnCommit.call
+@sig (engine: Engine, ctx: CallCtx, p: TxnRefParams) -> OpsResult ! ApiError
+@calls [own_txn, concordia-api.ApiError.from_kind, concordia-api.command]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 227
+
+---
+
+@type TxnAbort
+@kind struct
+@purpose Roll back and close this session's open transaction
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 41
+
+---
+
+@fn TxnAbort.call
+@sig (engine: Engine, ctx: CallCtx, p: TxnRefParams) -> OpsResult ! ApiError
+@calls [own_txn, concordia-api.ApiError.from_kind, concordia-api.command]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 258
+
+---
+
+@type TxnRefParams
+@kind struct
+@purpose `txn.commit` / `txn.abort` params
+@fields
+  txn: str — The id from txn.begin.
+  actor: Actor? — Actor (defaults to the session's)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 46
+
+---
+
+@type OpsResult
+@kind struct
+@purpose `txn.commit` / `txn.abort` result
+@fields
+  ops: u64 — Number of ops in the transaction
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 55
+
+---
+
+@type TxnUndo
+@kind struct
+@purpose Undo the latest committed transaction (any session's), attributed to the caller
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 62
+
+---
+
+@fn TxnUndo.call
+@sig (engine: Engine, ctx: CallCtx, _: ActorOnly) -> UndoResult ! ApiError
+@calls [step]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 291
+
+---
+
+@type TxnUndoTo
+@kind struct
+@purpose Undo every transaction back to and including `txn` (from txn.history), each attributed to the caller
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 66
+
+---
+
+@fn TxnUndoTo.call
+@sig (engine: Engine, ctx: CallCtx, p: TxnUndoToParams) -> UndoToResult ! ApiError
+@calls [txn_id, conflict, concordia-api.Engine.scene, author, concordia-api.ApiError.from_kind, concordia-api.command, concordia-api.ApiError.at]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 302
+
+---
+
+@type TxnUndoToParams
+@kind struct
+@purpose `txn.undo_to` params
+@fields
+  txn: str — The oldest transaction to undo (a commit's `txn` from txn.history).
+  actor: Actor? — Actor (defaults to the session's)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 71
+
+---
+
+@type UndoToResult
+@kind struct
+@purpose `txn.undo_to` result
+@fields
+  undone: [TxnId] — The transactions undone, latest first (txn.redo replays them oldest first)
+  by: Actor — Who undid them
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 80
+
+---
+
+@type TxnRedo
+@kind struct
+@purpose Redo the latest undone transaction, attributed to the caller
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 89
+
+---
+
+@fn TxnRedo.call
+@sig (engine: Engine, ctx: CallCtx, _: ActorOnly) -> UndoResult ! ApiError
+@calls [step]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 345
+
+---
+
+@type ActorOnly
+@kind struct
+@purpose `txn.undo` / `txn.redo` params
+@fields
+  actor: Actor? — Actor (defaults to the session's)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 94
+
+---
+
+@type UndoResult
+@kind struct
+@purpose `txn.undo` / `txn.redo` result
+@fields
+  txn: TxnId — The transaction undone or redone
+  label: str — Its label
+  by: Actor — Who undid or redid it
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 101
+
+---
+
+@type TxnHistory
+@kind struct
+@purpose List recent history events (commit, undo, redo, abort, save), oldest first
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 112
+
+---
+
+@fn TxnHistory.call
+@sig (engine: Engine, _: CallCtx, p: TxnHistoryParams) -> TxnHistoryResult ! ApiError
+@calls [concordia-api.Engine.scene, concordia-command.CommandLog.undone, concordia-command.CommandLog.history, kind]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 394
+
+---
+
+@type TxnHistoryParams
+@kind struct
+@purpose `txn.history` params
+@fields
+  limit: u32? — Maximum entries (default 50)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 117
+
+---
+
+@type HistoryRow
+@kind struct
+@purpose One history event
+@fields
+  seq: u64 — Sequence number
+  kind: str — "commit", "undo", "redo", "abort" or "save"
+  txn: TxnId? — The transaction (commit, abort)
+  target: TxnId? — The target transaction (undo, redo)
+  actor: Actor — Who
+  label: str — Transaction label (or saved path)
+  ops: u64 — Op count (commit)
+  reason: str? — Abort reason
+  time_ms: u64 — When, in milliseconds since the Unix epoch
+  entities: [EntityId] — Entities the transaction touched (commit, undo, redo)
+  undone: bool — For a commit: whether it is currently undone
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 125
+
+---
+
+@type TxnHistoryResult
+@kind struct
+@purpose `txn.history` result
+@fields
+  entries: [HistoryRow] — Events, oldest first
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 152
+
+---
+
+@fn Engine.scene_text
+@purpose The open scene in canonical RON, exactly as `scene.save` would write it
+@sig (self) -> str ! ApiError
+@calls [concordia-api.Engine.scene, concordia-scene.snapshot_world, concordia-api.scene, concordia-scene.write_scene]
+@source_file crates/concordia-api/src/methods/scene.rs
+@source_line 326
+
+---
+
+@fn write_play
+@purpose Writes `component` of `entity` in the play world (ADR-0075): `value` maps the current value to the new one (`None`:...
+@sig (engine: Engine, ctx: CallCtx, method: str, entity: EntityRef, component: str, value: fn(Value?) -> Value?) -> Value? ! ApiError
+@calls [concordia-api.CallCtx.actor, concordia-api.Engine.registry_and_play_mut, concordia-api.ApiError.from_kind, resolve, missing, concordia-api.value_invalid, concordia-api.ecs]
+@source_file crates/concordia-api/src/methods/component.rs
+@source_line 280
+
+---
+
+@fn default_of
+@purpose The registered default of `component`, or an error saying how to add it with a value
+@sig (engine: Engine, component: str) -> Value ! ApiError
+@calls [concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistration.info, concordia-api.internal, concordia-api.ApiError.new, concordia-api.ApiError.suggest, concordia-api.ApiError.see]
+@source_file crates/concordia-api/src/methods/component.rs
+@source_line 311
+
+---
+
+@fn already_has
+@sig (id: EntityId, component: str) -> ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.suggest]
+@source_file crates/concordia-api/src/methods/component.rs
+@source_line 329
+
+---
+
+@fn current
+@purpose The component's current JSON value, or an error naming what the entity does have
+@sig (world: World, id: EntityId, component: str) -> Value ! ApiError
+@calls [concordia-terra.World.get_json, missing]
+@source_file crates/concordia-api/src/methods/component.rs
+@source_line 338
+
+---
+
+@fn missing
+@purpose The entity has no `component`: the error names what it does have
+@sig (world: World, id: EntityId, component: str) -> ApiError
+@calls [concordia-terra.World.component_names, concordia-api.ApiError.new, concordia-api.ApiError.suggest]
+@source_file crates/concordia-api/src/methods/component.rs
+@source_line 345
+
+---
+
+@fn component::methods
+@sig () -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@source_file crates/concordia-api/src/methods/component.rs
+@source_line 354
+
+---
+
+@fn pointer
+@purpose The JSON Pointer inside a component value that a reflect error refers to
+@sig (e: ReflectError) -> str
+@source_file crates/concordia-api/src/methods/entity.rs
+@source_line 174
+
+---
+
+@fn entity::methods
+@sig () -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@source_file crates/concordia-api/src/methods/entity.rs
+@source_line 185
+
+---
+
+@fn events::methods
+@sig () -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@source_file crates/concordia-api/src/methods/events.rs
+@source_line 72
+
+---
+
+@fn resolve_parent
+@sig (world: World, given: EntityRef) -> EntityId ! ApiError
+@calls [resolve, concordia-api.ApiError.new, concordia-api.ApiError.at]
+@source_file crates/concordia-api/src/methods/hierarchy.rs
+@source_line 268
+
+---
+
+@fn children_of
+@purpose Children by parent, each list sorted by id
+@sig (world: World) -> dict[EntityId, [EntityId]]
+@calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get]
+@source_file crates/concordia-api/src/methods/hierarchy.rs
+@source_line 279
+
+---
+
+@fn subtree
+@purpose `root` and all its descendants, parents before children (cycle-safe)
+@sig (children: dict[EntityId, [EntityId]], root: EntityId) -> [EntityId]
+@source_file crates/concordia-api/src/methods/hierarchy.rs
+@source_line 290
+
+---
+
+@fn top_most
+@purpose The given entities without those that have another given entity as an ancestor (order kept, no repeats)
+@sig (world: World, given: [EntityId]) -> [EntityId]
+@calls [ancestors]
+@source_file crates/concordia-api/src/methods/hierarchy.rs
+@source_line 309
+
+---
+
+@fn ancestors
+@purpose Parent, grandparent, ... (stops at a cycle)
+@sig (world: World, id: EntityId) -> [EntityId]
+@calls [concordia-terra.World.get]
+@source_file crates/concordia-api/src/methods/hierarchy.rs
+@source_line 321
+
+---
+
+@fn reject_cycle
+@sig (world: World, id: EntityId, parent: EntityId) -> None ! ApiError
+@calls [ancestors, concordia-api.ApiError.new, concordia-api.ApiError.at]
+@source_file crates/concordia-api/src/methods/hierarchy.rs
+@source_line 334
+
+---
+
+@fn unique_name
+@purpose `base`, or "base N" with the smallest free N ≥ 2, among the children of `parent` (or top-level entities)
+@sig (world: World, parent: EntityId?, base: str) -> str
+@calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get, strip_number]
+@source_file crates/concordia-api/src/methods/hierarchy.rs
+@source_line 346
+
+---
+
+@fn strip_number
+@purpose "Crate 3" → "Crate"; other names unchanged
+@sig (name: str) -> str
+@source_file crates/concordia-api/src/methods/hierarchy.rs
+@source_line 364
+
+---
+
+@fn copy_op
+@purpose A spawn op copying `old` under its new id, references remapped; a copied root gets a unique name
+@sig (world: World, old: EntityId, mapping: dict[str, EntityId], root: bool) -> EditOp ! ApiError
+@calls [concordia-terra.World.component_names, concordia-terra.World.get_json, concordia-scene.remap, concordia-terra.World.get, unique_name]
+@source_file crates/concordia-api/src/methods/hierarchy.rs
+@source_line 372
+
+---
+
+@fn keep_world_op
+@purpose The Transform that keeps `id`'s world pose under `parent`
+@sig (world: World, id: EntityId, parent: EntityId?) -> EditOp? ! ApiError
+@calls [concordia-scene.world_transform, concordia-api.ApiError.new, concordia-api.ApiError.at, snap]
+@source_file crates/concordia-api/src/methods/hierarchy.rs
+@source_line 394
+
+---
+
+@fn snap
+@purpose Rounds away float noise from matrix decomposition (1.0000001 → 1.0).
+@sig (v: Vec3) -> Vec3
+@source_file crates/concordia-api/src/methods/hierarchy.rs
+@source_line 429
+
+---
+
+@fn hierarchy::methods
+@sig () -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@source_file crates/concordia-api/src/methods/hierarchy.rs
+@source_line 437
+
+---
+
+@fn level
+@sig (level: Level) -> LogLevel
+@source_file crates/concordia-api/src/methods/log.rs
+@source_line 100
+
+---
+
+@fn name
+@sig (level: LogLevel) -> str
+@source_file crates/concordia-api/src/methods/log.rs
+@source_line 110
+
+---
+
+@fn log::methods
+@sig () -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@source_file crates/concordia-api/src/methods/log.rs
+@source_line 120
+
+---
+
+@fn all
+@purpose Every core method (M0, plus `events.*` from M1)
+@sig () -> [MethodInfo]
+@calls [session::methods, scene::methods, entity::methods, hierarchy::methods, component::methods, query::methods, schema::methods, txn::methods, sim::methods, log::methods, events::methods, terra::methods]
+@source_file crates/concordia-api/src/methods/mod.rs
+@source_line 31
+
+---
+
+@fn resolve
+@sig (world: World, given: EntityRef) -> EntityId ! ApiError
+@calls [concordia-terra.World.contains, concordia-api.entity_not_found]
+@source_file crates/concordia-api/src/methods/mod.rs
+@source_line 89
+
+---
+
+@fn world_of
+@purpose The world a read targets
+@sig (engine: Engine, which: WorldSel?) -> World ! ApiError
+@calls [concordia-api.Engine.scene, concordia-api.ApiError.from_kind]
+@source_file crates/concordia-api/src/methods/mod.rs
+@source_line 97
+
+---
+
+@fn require_component
+@purpose Fails if a component name is not a registered component
+@sig (engine: Engine, name: str) -> None ! ApiError
+@calls [concordia-api.component_names, concordia-api.component_not_registered]
+@source_file crates/concordia-api/src/methods/mod.rs
+@source_line 109
+
+---
+
+@fn conflict
+@purpose `TxnConflict` naming the holder, if another session holds the open transaction
+@sig (scene: OpenScene, ctx: CallCtx) -> ApiError?
+@calls [concordia-command.CommandLog.open_txn, concordia-api.ApiError.new, concordia-api.ApiError.with]
+@source_file crates/concordia-api/src/methods/mod.rs
+@source_line 117
+
+---
+
+@fn edit
+@purpose Applies one edit: inside the caller's open transaction, or as its own transaction
+@sig (engine: Engine, ctx: CallCtx, label: str, op: EditOp, component: str?) -> None ! ApiError
+@calls [edit_all]
+@source_file crates/concordia-api/src/methods/mod.rs
+@source_line 141
+
+---
+
+@fn edit_all
+@purpose Applies edits inside the caller's open transaction, or as one new transaction (one undo step)
+@sig (engine: Engine, ctx: CallCtx, label: str, ops: [EditOp], component: str?) -> None ! ApiError
+@calls [concordia-api.CallCtx.actor, concordia-api.ApiError.from_kind, conflict, apply_each, concordia-api.command, concordia-api.ApiError.suggest]
+@source_file crates/concordia-api/src/methods/mod.rs
+@source_line 152
+
+---
+
+@fn commit_as
+@purpose Applies `ops` as one transaction by `actor` with no session (see [`Engine::commit_edits_as`])
+@sig (engine: Engine, actor: Actor, label: str, ops: [EditOp]) -> TxnId? ! ApiError
+@calls [concordia-api.ApiError.from_kind, concordia-api.ApiError.new, apply_each, concordia-api.command]
+@source_file crates/concordia-api/src/methods/mod.rs
+@source_line 218
+
+---
+
+@fn undo_as
+@purpose Undoes `txn` (the latest commit) by `actor` with no session
+@sig (engine: Engine, actor: Actor, txn: TxnId) -> None ! ApiError
+@calls [concordia-api.ApiError.from_kind, concordia-api.ApiError.new, concordia-api.command]
+@source_file crates/concordia-api/src/methods/mod.rs
+@source_line 269
+
+---
+
+@fn apply_each
+@purpose Applies ops inside the open transaction (the log rolls it back on the first failure)
+@sig (scene: OpenScene, registry: TypeRegistry, ops: [EditOp]) -> None ! CommandError
+@calls [concordia-command.CommandLog.apply]
+@source_file crates/concordia-api/src/methods/mod.rs
+@source_line 308
+
+---
+
+@fn txn_id
+@purpose Parses a txn id given by a client
+@sig (text: str) -> TxnId ! ApiError
+@calls [concordia-api.ApiError.from_kind, concordia-api.ApiError.at]
+@source_file crates/concordia-api/src/methods/mod.rs
+@source_line 318
+
+---
+
+@fn parse_conditions
+@sig (engine: Engine, conditions: [Condition]) -> [Parsed] ! ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.at, require_component]
+@source_file crates/concordia-api/src/methods/query.rs
+@source_line 170
+
+---
+
+@fn compare
+@sig (actual: Value, op: CmpOp, expected: Value) -> bool
+@source_file crates/concordia-api/src/methods/query.rs
+@source_line 199
+
+---
+
+@fn row
+@sig (world: World, id: EntityId, select: [str]?) -> Row
+@calls [concordia-terra.World.component_names, concordia-terra.World.get_json]
+@source_file crates/concordia-api/src/methods/query.rs
+@source_line 224
+
+---
+
+@fn query::methods
+@sig () -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@source_file crates/concordia-api/src/methods/query.rs
+@source_line 241
+
+---
+
+@fn ensure_replaceable
+@purpose Refuses to replace the open scene while a transaction is open or (without `discard`) it is dirty
+@sig (engine: Engine, ctx: CallCtx, discard: bool?) -> None ! ApiError
+@calls [conflict, concordia-api.ApiError.new]
+@source_file crates/concordia-api/src/methods/scene.rs
+@source_line 338
+
+---
+
+@fn project_path
+@purpose Resolves a project-relative `.scene.ron` path, rejecting anything that escapes the project
+@sig (engine: Engine, path: str) -> PathBuf ! ApiError
+@calls [concordia-api.Engine.project_file]
+@source_file crates/concordia-api/src/methods/scene.rs
+@source_line 359
+
+---
+
+@fn project_documents
+@purpose The project folder, for document ops (M4 4.10c).
+@sig (engine: Engine) -> Arc[dyn Documents]
+@calls [concordia-command.ProjectDocuments.new, concordia-api.Engine.project]
+@source_file crates/concordia-api/src/methods/scene.rs
+@source_line 366
+
+---
+
+@fn open_journal
+@sig (engine: Engine, scene: SceneId) -> (Journal, Loaded) ! ApiError
+@calls [concordia-api.Engine.project, concordia-command.Journal.open, concordia-api.ApiError.new]
+@source_file crates/concordia-api/src/methods/scene.rs
+@source_line 370
+
+---
+
+@fn write_atomically
+@purpose Writes via a temporary file and rename, so a crash never leaves a half-written scene
+@sig (file: Path, text: str) -> None ! io.Error
+@calls [concordia-core.write_atomically]
+@source_file crates/concordia-api/src/methods/scene.rs
+@source_line 383
+
+---
+
+@fn scene::methods
+@sig () -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@source_file crates/concordia-api/src/methods/scene.rs
+@source_line 391
+
+---
+
+@fn components
+@purpose One row per component: name, category, first doc line and whether `component.add` works
+@sig (engine: Engine) -> Value
+@calls [concordia-api.component_names, concordia-reflect.TypeRegistry.get_by_name]
+@source_file crates/concordia-api/src/methods/schema.rs
+@source_line 68
+
+---
+
+@fn unknown
+@sig (engine: Engine, name: str) -> ApiError
+@calls [concordia-reflect.TypeRegistry.names, concordia-api.MethodRegistry.names, concordia-core.did_you_mean, concordia-api.ApiError.new, concordia-api.ApiError.suggest, concordia-api.ApiError.see]
+@source_file crates/concordia-api/src/methods/schema.rs
+@source_line 85
+
+---
+
+@fn schema::methods
+@sig () -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@source_file crates/concordia-api/src/methods/schema.rs
+@source_line 102
+
+---
+
+@fn session::methods
+@sig () -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@source_file crates/concordia-api/src/methods/session.rs
+@source_line 62
+
+---
+
+@fn ensure_play
+@purpose The play world, cloned from the edit world on first use; `rate` changes the tick rate in place
+@sig (engine: Engine, rate: TickRate?) -> Play ! ApiError
+@calls [concordia-api.Engine.scene, concordia-terra.World.clone, concordia-terra.World.insert_resource, concordia-core.SimRng.new, start_modules, concordia-api.expand_play_spawners, concordia-terra.SimLoop.new, concordia-api.ApiError.new, concordia-api.ApiError.from_kind]
+@source_file crates/concordia-api/src/methods/sim.rs
+@source_line 154
+
+---
+
+@fn start_modules
+@purpose Every module's systems (in module order) and play-time state for a new play world
+@sig (engine: Engine, world: World) -> (Schedule, [PlayState]) ! ApiError
+@calls [concordia-terra.Schedule.new, concordia-api.EngineModule.start_play_in, concordia-terra.Schedule.append]
+@source_file crates/concordia-api/src/methods/sim.rs
+@source_line 185
+
+---
+
+@fn tick_of
+@sig (engine: Engine) -> u64
+@calls [concordia-terra.World.resource]
+@source_file crates/concordia-api/src/methods/sim.rs
+@source_line 202
+
+---
+
+@fn state
+@sig (engine: Engine) -> SimState
+@calls [tick_of]
+@source_file crates/concordia-api/src/methods/sim.rs
+@source_line 210
+
+---
+
+@fn sim::methods
+@sig () -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@source_file crates/concordia-api/src/methods/sim.rs
+@source_line 222
+
+---
+
+@fn buckets
+@purpose The world's simulation LOD counts
+@sig (world: World) -> LodBuckets
+@calls [concordia-terra.lod_stats]
+@source_file crates/concordia-api/src/methods/terra.rs
+@source_line 318
+
+---
+
+@fn phases
+@purpose The play schedule's waves, by phase
+@sig (sim: SimLoop) -> [PhaseStats]
+@calls [concordia-terra.SimLoop.schedule, concordia-terra.Schedule.waves]
+@source_file crates/concordia-api/src/methods/terra.rs
+@source_line 328
+
+---
+
+@fn storage_name
+@sig (kind: StorageKind) -> str
+@source_file crates/concordia-api/src/methods/terra.rs
+@source_line 342
+
+---
+
+@fn terra::methods
+@sig () -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@source_file crates/concordia-api/src/methods/terra.rs
+@source_line 350
+
+---
+
+@fn own_txn
+@purpose Checks that `given` is the caller's open transaction
+@sig (engine: Engine, ctx: CallCtx, given: str) -> None ! ApiError
+@calls [concordia-api.Engine.scene, txn_id, conflict, concordia-api.ApiError.from_kind, concordia-api.ApiError.new, concordia-api.ApiError.at]
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 204
+
+---
+
+@fn step
+@purpose Undo (`back`) or redo, reporting the transaction's label
+@sig (engine: Engine, ctx: CallCtx, back: bool) -> UndoResult ! ApiError
+@calls [conflict, concordia-api.Engine.scene, author, concordia-api.ApiError.from_kind, concordia-api.command]
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 351
+
+---
+
+@fn kind
+@sig (kind: EntryKind) -> str
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 422
+
+---
+
+@fn author
+@sig (ctx: CallCtx) -> Author ! ApiError
+@calls [concordia-api.CallCtx.actor]
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 432
+
+---
+
+@fn txn::methods
+@sig () -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@source_file crates/concordia-api/src/methods/txn.rs
+@source_line 439

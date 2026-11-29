@@ -1,0 +1,69 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module audio-guest
+@lang rust
+@version 0.0.0
+@purpose The audio guest module (`aud`, M2 phase 2.7a.2): a WASM guest that plays a cue
+@depends [concordia-script-guest]
+@aid_version 0.2
+@code_version git:a1121c29
+
+---
+
+@type Chime
+@kind struct
+@purpose Chime a cue every `every` ticks
+@fields
+  cue: str — The cue (`asset:<id>`)
+  every: u32 — Ticks between chimes (0: never)
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/audio-guest/src/lib.rs
+@source_line 15
+
+---
+
+@type PlayCue
+@kind struct
+@purpose The engine's `PlayCue`, mirrored
+@fields
+  cue: str — The cue
+  volume_db: f32 — Extra volume in decibels
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/audio-guest/src/lib.rs
+@source_line 25
+
+---
+
+@type AudioGuest
+@kind struct
+@purpose The module
+@methods describe, run
+@implements [Module]
+@source_file tests/fixtures/script/audio-guest/src/lib.rs
+@source_line 33
+
+---
+
+@fn AudioGuest.describe
+@sig () -> ModuleDesc
+@calls [concordia-script-guest.describe_type, concordia-script-guest.processor, concordia-script-guest.ProcessorBuilder.reads, concordia-script-guest.ProcessorBuilder.build]
+@trait_impl Module
+@source_file tests/fixtures/script/audio-guest/src/lib.rs
+@source_line 36
+
+---
+
+@fn AudioGuest.run
+@sig (name: str, ctx: RunCtx) -> None ! str
+@calls [chime]
+@trait_impl Module
+@source_file tests/fixtures/script/audio-guest/src/lib.rs
+@source_line 52
+
+---
+
+@fn chime
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.tick, concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.signal]
+@source_file tests/fixtures/script/audio-guest/src/lib.rs
+@source_line 60

@@ -1,0 +1,3028 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-assets
+@lang rust
+@version 0.0.0
+@purpose Concordia assets: source files plus `<file>.import.ron` sidecars (stable ids), importers that produce derived data...
+@depends [concordia-api, concordia-cluster, concordia-core, concordia-reflect, concordia-scene, concordia-terra]
+@aid_version 0.2
+@code_version git:64441132
+
+---
+
+@const PLATFORM
+@purpose The target platform tag in import keys (derived data may differ per GPU backend)
+@type str
+@source_file crates/concordia-assets/src/key.rs
+@source_line 6
+
+---
+
+@const SURFACE
+@purpose The node name a migrated or default material uses for its one slab
+@type str
+@value "surface"
+@source_file crates/concordia-assets/src/material.rs
+@source_line 275
+
+---
+
+@const MAX_MEAN_FREE_PATH
+@purpose The longest subsurface mean free path, in metres
+@type f32
+@value 0.1
+@source_file crates/concordia-assets/src/material.rs
+@source_line 456
+
+---
+
+@const PATTERN
+@purpose JSON Schema pattern for asset references
+@type str
+@source_file crates/concordia-assets/src/reference.rs
+@source_line 13
+
+---
+
+@type AnimGraph
+@kind struct
+@purpose An animation graph: parameters, named nodes and the node whose output is the pose
+@fields
+  parameters: dict[str, Parameter] — Parameters by name, with their types and defaults
+  nodes: dict[str, AnimNode] — Nodes by name
+  root: str — The node whose output is the pose
+@methods validate, node, clips, reachable, check_parameters, check_acyclic, visit, check_parents, check_node, check_blend_n, check_machine, float, typed
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 15
+
+---
+
+@fn AnimGraph.validate
+@purpose Checks names, references, parameter types, cycles, parents, reachability and values
+@sig (self) -> None ! AnimGraphError
+@calls [AnimGraph.check_parameters, anim_graph::check_name, node_error, AnimNode.children, AnimGraph.check_acyclic, AnimGraph.check_parents, AnimGraph.reachable, AnimGraph.check_node]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 274
+
+---
+
+@fn AnimGraph.node
+@purpose The node named `name`
+@sig (self, name: str) -> AnimNode?
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 311
+
+---
+
+@fn AnimGraph.clips
+@purpose Every clip the graph can play, sorted, once each
+@sig (self) -> set[AssetRef]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 316
+
+---
+
+@fn AnimGraph.reachable
+@purpose Nodes reachable from the root (missing names are skipped)
+@sig (self) -> set[str]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 327
+
+---
+
+@fn AnimGraph.check_parameters
+@sig (self) -> None ! AnimGraphError
+@calls [anim_graph::check_name]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 341
+
+---
+
+@fn AnimGraph.check_acyclic
+@sig (self) -> None ! AnimGraphError
+@calls [AnimGraph.visit]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 357
+
+---
+
+@fn AnimGraph.visit
+@purpose Depth-first search; `path` holds the nodes being visited, `done` the finished ones
+@sig (self, name: str, path: [str], done: set[str]) -> None ! AnimGraphError
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 366
+
+---
+
+@fn AnimGraph.check_parents
+@purpose Each node is played by at most one other (node playback is kept per node)
+@sig (self) -> None ! AnimGraphError
+@calls [AnimNode.children, node_error]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 391
+
+---
+
+@fn AnimGraph.check_node
+@sig (self, node: AnimNode) -> None ! str
+@calls [AnimGraph.float, AnimGraph.check_blend_n, AnimGraph.typed, seconds, AnimGraph.check_machine]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 406
+
+---
+
+@fn AnimGraph.check_blend_n
+@sig (self, inputs: [str], weights: [str]) -> None ! str
+@calls [AnimGraph.float]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 454
+
+---
+
+@fn AnimGraph.check_machine
+@sig (self, states: dict[str, str], start: str, transitions: [StateTransition]) -> None ! str
+@calls [anim_graph::check_name, seconds, reachable_states]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 471
+
+---
+
+@fn AnimGraph.float
+@purpose The default of float parameter `name`
+@sig (self, name: str) -> f32 ! str
+@calls [AnimGraph.typed]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 514
+
+---
+
+@fn AnimGraph.typed
+@purpose Parameter `name`, which must be of `kind`
+@sig (self, name: str, kind: Kind) -> Parameter ! str
+@calls [Kind.of]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 522
+
+---
+
+@type Parameter
+@kind enum
+@purpose A graph parameter: its type and default value
+@variants
+  | Float(f32) — A number (blend amounts, weights, time scales)
+  | Int(i32) — An integer (a transition node's input)
+  | Bool(bool) — A flag (state machine conditions)
+  | Trigger — A one-tick request (one-shots, conditions), cleared after every evaluation
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 26
+
+---
+
+@type FadeCurve
+@kind enum
+@purpose How a fade's progress (0..1) becomes a blend weight
+@variants
+  | Linear — The progress itself
+  | Smooth — Smoothstep: 3x² − 2x³
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 39
+
+---
+
+@type SwitchMode
+@kind enum
+@purpose When a state machine transition may switch (Godot's switch modes)
+@variants
+  | Immediate — Switch now; the destination starts from its beginning (or where it was, without reset)
+  | Sync — Switch now, seeking the destination to the current state's playback position
+  | AtEnd — Wait until the current state's playback ends
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 49
+
+---
+
+@type AdvanceMode
+@kind enum
+@purpose Whether a transition is used (Godot's advance modes)
+@variants
+  | Disabled — Never used, not even by travel
+  | Enabled — Used only by travel
+  | Auto — Taken automatically when its condition holds
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 61
+
+---
+
+@type TransitionInput
+@kind struct
+@purpose One input of a transition node
+@fields
+  node: str — The input node
+  reset: bool — Restart the input when switching to it
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 74
+
+---
+
+@type StateTransition
+@kind struct
+@purpose A state machine transition
+@fields
+  from: str — The state it leaves
+  to: str — The state it enters
+  switch: SwitchMode — When it may switch
+  advance: AdvanceMode — Whether it is used
+  condition: str? — A bool or trigger parameter that must hold for `Auto` (none: always)
+  xfade: f32 — Cross-fade seconds
+  curve: FadeCurve — Cross-fade curve
+  reset: bool — Play the destination from its beginning
+  priority: u32 — Lower is preferred by travel and `Auto`
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 85
+
+---
+
+@type AnimNode
+@kind enum
+@purpose One node of a graph; other nodes and parameters are named
+@variants
+  | Clip(clip: AssetRef, looping: bool) — Plays a clip, bound to the player's skeleton by bone name
+  | Blend2(a: str, b: str, amount: str, filter: [str]) — `a` blended toward `b` by `amount` (0..1).
+  | BlendN(inputs: [str], weights: [str]) — Inputs blended by their weights, normalized by the sum
+  | OneShot(base: str, shot: str, request: str, fade_in: f32, fade_out: f32, curve: FadeCurve, filter: [str]) — Plays `shot` once over `base` when `request` fires, fading in and out
+  | TimeScale(input: str, scale: str) — Plays `input` at `scale` times the rate
+  | Transition(inputs: [TransitionInput], select: str, xfade: f32, curve: FadeCurve) — Plays the input named by `select`, cross-fading when it changes
+  | StateMachine(states: dict[str, str], start: str, transitions: [StateTransition]) — States (each a node) joined by transitions; one state plays at a time
+@methods children
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 124
+
+---
+
+@fn AnimNode.children
+@purpose The nodes this one plays (states in name order)
+@sig (self) -> [str]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 210
+
+---
+
+@type AnimGraphError
+@kind enum
+@purpose A graph is malformed (each error names the node, or the parameter)
+@variants
+  | Node(node: str, reason: str) — Something about one node is wrong
+  | Cycle(path: [str]) — Nodes play each other in a cycle
+  | Parameter(parameter: str, reason: str) — A parameter is malformed
+  | MissingRoot(root: str, known: str) — The root names no node
+  | Parse(str) — The text is not a graph
+@methods node
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 225
+
+---
+
+@fn AnimGraphError.node
+@purpose The node at fault (node and cycle errors)
+@sig (self) -> str?
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 263
+
+---
+
+@type Kind
+@kind enum
+@purpose A parameter's type
+@variants
+  | Float
+  | Int
+  | Bool
+  | Trigger
+@methods of
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 536
+
+---
+
+@fn Kind.of
+@sig (p: Parameter) -> Kind
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 544
+
+---
+
+@type AnimGraphImporter
+@kind struct
+@purpose The animation graph importer
+@methods name, version, extensions, default_settings, import
+@implements [Debug, Clone, Copy, Default, Importer]
+@source_file crates/concordia-assets/src/anim_graph_importer.rs
+@source_line 10
+
+---
+
+@fn AnimGraphImporter.name
+@sig (self) -> str
+@trait_impl Importer
+@source_file crates/concordia-assets/src/anim_graph_importer.rs
+@source_line 13
+
+---
+
+@fn AnimGraphImporter.version
+@sig (self) -> u32
+@trait_impl Importer
+@source_file crates/concordia-assets/src/anim_graph_importer.rs
+@source_line 17
+
+---
+
+@fn AnimGraphImporter.extensions
+@sig (self) -> [str]
+@trait_impl Importer
+@source_file crates/concordia-assets/src/anim_graph_importer.rs
+@source_line 21
+
+---
+
+@fn AnimGraphImporter.default_settings
+@sig (self) -> Value
+@trait_impl Importer
+@source_file crates/concordia-assets/src/anim_graph_importer.rs
+@source_line 25
+
+---
+
+@fn AnimGraphImporter.import
+@sig (self, input: ImportInput) -> ImportOutput ! AssetError
+@calls [read_animgraph, encode]
+@trait_impl Importer
+@source_file crates/concordia-assets/src/anim_graph_importer.rs
+@source_line 29
+
+---
+
+@type BuiltinAsset
+@kind enum
+@purpose A built-in asset's data
+@variants
+  | Mesh(MeshData) — A mesh
+  | Texture(TextureData) — A texture
+  | Material(Material) — A material
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-assets/src/builtin.rs
+@source_line 10
+
+---
+
+@type Builtin
+@kind struct
+@purpose Lookup of built-in assets
+@methods of, mesh, texture
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-assets/src/builtin.rs
+@source_line 21
+
+---
+
+@fn Builtin.of
+@purpose The built-in a reference names, if any
+@sig (reference: AssetRef) -> BuiltinAsset?
+@calls [Builtin.mesh, Builtin.texture, Material.from_slab, Slab.default]
+@source_file crates/concordia-assets/src/builtin.rs
+@source_line 25
+
+---
+
+@fn Builtin.mesh
+@purpose `cube` (1 m), `plane` (1 m, +Y up) or `sphere` (radius 0.5).
+@sig (name: str) -> MeshData?
+@calls [cube, plane, sphere]
+@source_file crates/concordia-assets/src/builtin.rs
+@source_line 43
+
+---
+
+@fn Builtin.texture
+@purpose `white`, `black` or `normal_flat` (1×1 linear RGBA8)
+@sig (name: str) -> TextureData?
+@source_file crates/concordia-assets/src/builtin.rs
+@source_line 53
+
+---
+
+@type ClothBinding
+@kind struct
+@purpose A simulation mesh and a render mesh's place on it: what never changes for a garment
+@fields
+  key: str
+  triangles: [u32]
+  vertices: u32
+  embedding: Embedding
+@methods new, key, triangles, vertices, embedding
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-assets/src/cloth.rs
+@source_line 15
+
+---
+
+@fn ClothBinding.new
+@purpose A binding named `key` (the garment's derived-data key) of a simulation mesh of `vertices` vertices and `triangles`,...
+@sig (key: str, triangles: [u32], vertices: u32, embedding: Embedding) -> ClothBinding ! AssetError
+@source_file crates/concordia-assets/src/cloth.rs
+@source_line 25
+
+---
+
+@fn ClothBinding.key
+@purpose Its name (the same data has the same name)
+@sig (self) -> str
+@source_file crates/concordia-assets/src/cloth.rs
+@source_line 59
+
+---
+
+@fn ClothBinding.triangles
+@purpose The simulation mesh's triangles
+@sig (self) -> [u32]
+@source_file crates/concordia-assets/src/cloth.rs
+@source_line 64
+
+---
+
+@fn ClothBinding.vertices
+@purpose The simulation mesh's vertex count
+@sig (self) -> u32
+@source_file crates/concordia-assets/src/cloth.rs
+@source_line 69
+
+---
+
+@fn ClothBinding.embedding
+@purpose Where each render vertex sits
+@sig (self) -> Embedding
+@source_file crates/concordia-assets/src/cloth.rs
+@source_line 74
+
+---
+
+@type ClothRenderer
+@kind struct
+@purpose Draws a garment's render mesh where its cloth is, instead of the entity's skinned `MeshRenderer` (M8 8.10a). Kept by...
+@fields
+  mesh: MeshRenderer — The garment's render mesh and its material
+  space: EntityId? — The entity whose space `positions` are in (the wearer whose pose the garment follows)
+  positions: [Vec3] — The simulation vertices this tick
+  binding: Arc[ClothBinding] — The simulation mesh and the render mesh's place on it (shared, not serialized)
+@methods drawable
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/cloth.rs
+@source_line 84
+
+---
+
+@fn ClothRenderer.drawable
+@purpose It can be drawn: a binding and one position per simulation vertex, all finite
+@sig (self) -> bool
+@source_file crates/concordia-assets/src/cloth.rs
+@source_line 98
+
+---
+
+@type TextureFormat
+@kind enum
+@purpose Pixel format of imported textures
+@variants
+  | Rgba8Srgb — 8-bit RGBA, sRGB-encoded (color)
+  | Rgba8Linear — 8-bit RGBA, linear (normals, masks)
+  | Rgba16Float — 16-bit float RGBA (HDR)
+  | R8 — One 8-bit linear channel (coverage masks, e.g. glyph atlases)
+@methods bytes_per_pixel
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-assets/src/data.rs
+@source_line 11
+
+---
+
+@fn TextureFormat.bytes_per_pixel
+@purpose Bytes per pixel
+@sig (self) -> usize
+@source_file crates/concordia-assets/src/data.rs
+@source_line 24
+
+---
+
+@type TextureData
+@kind struct
+@purpose A 2D texture with its mip chain (mip 0 first, tightly packed rows)
+@fields
+  width: u32 — Width of mip 0
+  height: u32 — Height of mip 0
+  format: TextureFormat — Pixel format
+  mips: [bytes] — Mip levels
+@methods linear_rgba, linear_rgb
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-assets/src/data.rs
+@source_line 35
+
+---
+
+@fn TextureData.linear_rgba
+@purpose Mip 0 as linear RGBA, rows from the top, as the GPU samples it (sRGB color decoded, alpha linear; R8 reads as (r, 0,...
+@sig (self) -> [f32] ! str
+@calls [TextureFormat.bytes_per_pixel]
+@source_file crates/concordia-assets/src/data.rs
+@source_line 49
+
+---
+
+@fn TextureData.linear_rgb
+@purpose Mip 0 as linear RGB, rows from the top (alpha dropped; sRGB decoded)
+@sig (self) -> [f32] ! str
+@calls [TextureData.linear_rgba]
+@source_file crates/concordia-assets/src/data.rs
+@source_line 89
+
+---
+
+@type MeshData
+@kind struct
+@purpose A triangle mesh as de-interleaved streams (pulled from bindless buffers by shaders)
+@fields
+  positions: [f32] — Positions
+  normals: [f32] — Unit normals
+  tangents: [f32] — Tangents (xyz) with bitangent sign (w)
+  uv0: [f32] — First UV set
+  uv1: [f32] — Second UV set (optional)
+  colors: [f32] — Vertex colors (optional)
+  joints: [u16] — Skin joint indices (optional)
+  weights: [f32] — Skin weights (optional)
+  indices: [u32] — Triangle list indices
+  aabb: ([f32; 3], [f32; 3]) — Axis-aligned bounds (min, max)
+  meshlets: bytes — Meshlets for virtualized geometry (empty until M4)
+@methods validate, compute_aabb
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-assets/src/data.rs
+@source_line 113
+
+---
+
+@fn MeshData.validate
+@purpose Checks stream lengths and index range
+@sig (self) -> None ! AssetError
+@source_file crates/concordia-assets/src/data.rs
+@source_line 140
+
+---
+
+@fn MeshData.compute_aabb
+@purpose Bounds of the positions
+@sig (positions: [[f32; 3]]) -> ([f32; 3], [f32; 3])
+@source_file crates/concordia-assets/src/data.rs
+@source_line 172
+
+---
+
+@type AlphaMode
+@kind enum
+@purpose How alpha is used
+@variants
+  | Opaque — Fully opaque
+  | Mask(cutoff: f32) — Alpha-tested at a cutoff
+  | Blend — Alpha-blended (sorted back to front)
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/data.rs
+@source_line 186
+
+---
+
+@type MeshRenderer
+@kind struct
+@purpose Draws an imported or built-in mesh with a material (read by the renderer)
+@fields
+  mesh: AssetRef — The mesh
+  material: AssetRef — The material
+  cast_shadows: bool — Casts shadows
+  mobility: Mobility — Whether it moves, as a hint for the shadow cache (M4 4.7b); `Auto` watches it move
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-assets/src/data.rs
+@source_line 203
+
+---
+
+@fn MeshRenderer.default
+@purpose The built-in cube with the default material
+@sig () -> MeshRenderer
+@trait_impl Default
+@source_file crates/concordia-assets/src/data.rs
+@source_line 253
+
+---
+
+@type PieceRenderer
+@kind struct
+@purpose Draws rigid pieces of shared meshes (a broken breakable's parts, M8 8.5b): each vertex's first joint is its piece,...
+@fields
+  meshes: [MeshRenderer] — The meshes, each with its material (a breakable's surface and interior)
+  pieces: u32 — How many pieces the meshes hold
+  shown: [u32] — The pieces drawn, ascending
+  group: EntityId? — The breakable whose single palette this part joins (8.5c); none: a palette of its own
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/data.rs
+@source_line 221
+
+---
+
+@type Mobility
+@kind enum
+@purpose How a mesh moves, a hint for virtual shadow maps' cache (M4 4.7b). A wrong hint never changes the picture, only the cost
+@variants
+  | Auto — Dynamic while it has moved in the last 60 frames, static otherwise
+  | Static — Kept in the static pages even when it moves (each move redraws them): for things that move once
+  | Movable — Drawn into the dynamic pages from its first frame: doors, platforms, projectiles
+@implements [Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/data.rs
+@source_line 236
+
+---
+
+@type Skinned
+@kind struct
+@purpose Deforms this entity's `MeshRenderer` mesh with a skin (`asset:<id>#skin/<index>`); its bones are found by name
+@fields
+  skin: AssetRef — The skin sub-asset
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/data.rs
+@source_line 271
+
+---
+
+@type SkinData
+@kind struct
+@purpose A skin: joints (prefab entity ids) and inverse bind matrices (column-major)
+@fields
+  joint_names: [str] — Joint names in joint-index order
+  joints: [EntityId] — Joint entity ids in the prefab, in joint-index order
+  inverse_bind: [f32] — Inverse bind matrices, one per joint
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-assets/src/data.rs
+@source_line 278
+
+---
+
+@type ChannelPath
+@kind enum
+@purpose What an animation channel drives
+@variants
+  | Translation — Translation (vec3)
+  | Rotation — Rotation (quat xyzw)
+  | Scale — Scale (vec3)
+  | Weights — Morph target weights
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-assets/src/data.rs
+@source_line 289
+
+---
+
+@type Interpolation
+@kind enum
+@purpose How keyframes are interpolated
+@variants
+  | Linear — Linear (slerp for rotations)
+  | Step — Hold the previous key
+  | CubicSpline — Cubic spline (values hold in-tangent, value, out-tangent)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-assets/src/data.rs
+@source_line 302
+
+---
+
+@type Channel
+@kind struct
+@purpose One animated property of one node
+@fields
+  target: EntityId — Target entity id in the prefab
+  target_name: str — The target node's name (bone names bind clips to other skeletons)
+  path: ChannelPath — Property
+  interpolation: Interpolation — Interpolation
+  times: [f32] — Key times in seconds
+  values: [f32] — Flattened key values
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-assets/src/data.rs
+@source_line 313
+
+---
+
+@type ClipData
+@kind struct
+@purpose An animation clip (played from M2)
+@fields
+  name: str — Clip name
+  duration: f32 — Length in seconds
+  frame_rate: f32? — Keys per second as authored (FBX); `None` when the format has none (glTF)
+  channels: [Channel] — Channels
+  events: [ClipEvent] — Named moments (footsteps, hits), sorted by time; from the import settings (2.4.4).
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-assets/src/data.rs
+@source_line 330
+
+---
+
+@type ClipEvent
+@kind struct
+@purpose A named moment in a clip, raised as a signal when playback crosses it (M2 phase 2.4.4).
+@fields
+  time: f32 — Seconds from the clip's start (0..=duration).
+  name: str — What happens (gameplay matches on it)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/data.rs
+@source_line 346
+
+---
+
+@type LightData
+@kind enum
+@purpose A punctual light from an imported file (turned into light components when rendering arrives)
+@variants
+  | Directional(color: [f32; 3], intensity: f32) — Directional light (illuminance in lux)
+  | Point(color: [f32; 3], intensity: f32, range: f32?) — Point light (candela)
+  | Spot(color: [f32; 3], intensity: f32, range: f32?, inner: f32, outer: f32) — Spot light (candela)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-assets/src/data.rs
+@source_line 377
+
+---
+
+@type CameraData
+@kind enum
+@purpose A camera from an imported file
+@variants
+  | Perspective(yfov: f32, znear: f32, zfar: f32?) — Perspective (vertical fov in radians)
+  | Orthographic(xmag: f32, ymag: f32, znear: f32, zfar: f32) — Orthographic
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-assets/src/data.rs
+@source_line 411
+
+---
+
+@type ImportReport
+@kind struct
+@purpose What an import produced
+@fields
+  id: AssetId — The asset id (from the sidecar)
+  key: DdcKey — The DDC key of this import
+  cached: bool — True if the DDC already had the result
+  sub_assets: dict[str, AssetId] — Sub-asset ids by path
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 27
+
+---
+
+@type AssetInfo
+@kind struct
+@purpose One known asset (for `asset.list` and pickers)
+@fields
+  id: AssetId — Asset id
+  path: str — Project-relative source path
+  importer: str — Importer name
+  sub_assets: [str] — Sub-asset paths (refer to them as `asset:<id>#<path>`)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 40
+
+---
+
+@type ImportIndex
+@kind struct
+@purpose The artifact list stored under an import's own key
+@fields
+  artifacts: [(str, AssetKind)]
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 53
+
+---
+
+@type Record
+@kind struct
+@fields
+  path: PathBuf
+  sidecar: Sidecar
+@implements [Debug, Clone]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 58
+
+---
+
+@type AssetDb
+@kind struct
+@purpose A project's assets
+@fields
+  root: PathBuf
+  ddc: Ddc
+  ids: dyn IdSource + Send
+  importers: [Arc[dyn Importer]]
+  records: dict[AssetId, Record]
+  generations: dict[AssetId, u64]
+  keys: dict[AssetId, DdcKey] — Each asset's import key as of its last import (sources are not re-hashed per load)
+  memory: ArtifactMemory — Small artifacts already read, by asset and sub-asset
+  setting_defaults: dict[str, Value] — The project's values for import settings importers declare as `null`
+  derived_meshes: dict[AssetRef, MeshData] — Meshes made at runtime from other derived data (`insert_derived_mesh`)
+@methods fmt, new, set_setting_default, effective_settings, register, scan, import, new_sidecar, run, importer_name, importer_for, load_artifact, key_of, load_as, load_texture, load_mesh, insert_derived_mesh, load_material, load_prefab_doc, load, id_at, path_of, generation, on_files_changed, subs_and_settings, list, meshlet_stats, mesh, material, texture
+@implements [Debug, AssetSource]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 64
+
+---
+
+@fn AssetDb.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-assets/src/db.rs
+@source_line 131
+
+---
+
+@fn AssetDb.new
+@purpose The database of the project at `root` (DDC at `.concordia/ddc`), with the image, material and animation graph...
+@sig (root: Path, ids: dyn IdSource + Send) -> AssetDb ! AssetError
+@calls [concordia-core.Ddc.new, AssetDb.scan]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 142
+
+---
+
+@fn AssetDb.set_setting_default
+@purpose Sets the project's value for import setting `key`, used wherever an importer declares the key as `null` and the...
+@sig (mut self, key: str, value: Value) -> None
+@source_file crates/concordia-assets/src/db.rs
+@source_line 165
+
+---
+
+@fn AssetDb.effective_settings
+@purpose `sidecar`'s settings with every key the importer declares as `null` (and the sidecar leaves `null` or absent) taken...
+@sig (self, importer: dyn Importer, settings: Value) -> Value
+@calls [Importer.default_settings]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 172
+
+---
+
+@fn AssetDb.register
+@purpose Adds an importer (later registrations win for shared extensions)
+@sig (mut self, importer: Arc[dyn Importer]) -> None
+@source_file crates/concordia-assets/src/db.rs
+@source_line 196
+
+---
+
+@fn AssetDb.scan
+@purpose Rebuilds the id → path index from every sidecar in the project
+@sig (mut self) -> None ! AssetError
+@calls [io, Sidecar.read]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 201
+
+---
+
+@fn AssetDb.import
+@purpose Imports `path` (project-relative): creates or updates its sidecar and fills the DDC
+@sig (mut self, path: Path) -> ImportReport ! AssetError
+@calls [relative, io, AssetDb.importer_for, Sidecar.path_for, Sidecar.read, AssetDb.new_sidecar, import_key, Importer.name, Importer.version, AssetDb.effective_settings, concordia-core.Ddc.get, AssetDb.run, ArtifactMemory.forget]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 229
+
+---
+
+@fn AssetDb.new_sidecar
+@sig (mut self, importer: dyn Importer) -> Sidecar ! AssetError
+@calls [concordia-core.IdSource.next_uuid, Importer.name, Importer.version, Importer.default_settings]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 272
+
+---
+
+@fn AssetDb.run
+@purpose Runs the importer and stores its artifacts plus their index; returns the sub-asset ids
+@sig (self, importer: dyn Importer, rel: Path, bytes: bytes, sidecar: Sidecar, key: DdcKey) -> dict[str, AssetId] ! AssetError
+@calls [relative, io, SubIds.new, Importer.import, AssetDb.effective_settings, import_jobs, concordia-core.Ddc.put, artifact_key, encode, SubIds.into_map]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 289
+
+---
+
+@fn AssetDb.importer_name
+@purpose The importer that would import `rel` (by extension), if any
+@sig (self, rel: Path) -> str?
+@calls [AssetDb.importer_for, Importer.name]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 331
+
+---
+
+@fn AssetDb.importer_for
+@purpose The importer claiming `rel`'s name suffix (`png`, `material.ron`, ...).
+@sig (self, rel: Path) -> Arc[dyn Importer] ! AssetError
+@calls [Importer.extensions]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 336
+
+---
+
+@fn AssetDb.load_artifact
+@purpose The artifact a reference names, re-importing if the DDC lacks it
+@sig (mut self, reference: AssetRef) -> (AssetKind, bytes) ! AssetError
+@calls [ArtifactMemory.get, AssetDb.key_of, AssetDb.import, concordia-core.Ddc.get, artifact_key, ArtifactMemory.keep]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 370
+
+---
+
+@fn AssetDb.key_of
+@sig (self, record: Record) -> DdcKey ! AssetError
+@calls [io, AssetDb.importer_for, import_key, Importer.name, Importer.version, AssetDb.effective_settings]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 419
+
+---
+
+@fn AssetDb.load_as
+@sig [T: DeserializeOwned](mut self, reference: AssetRef, want: AssetKind) -> T ! AssetError
+@calls [AssetDb.load_artifact]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 432
+
+---
+
+@fn AssetDb.load_texture
+@purpose A texture (imported or built-in)
+@sig (mut self, reference: AssetRef) -> TextureData ! AssetError
+@calls [Builtin.of, AssetDb.load_as]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 447
+
+---
+
+@fn AssetDb.load_mesh
+@purpose A mesh (imported or built-in)
+@sig (mut self, reference: AssetRef) -> MeshData ! AssetError
+@calls [Builtin.of, AssetDb.load_as]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 456
+
+---
+
+@fn AssetDb.insert_derived_mesh
+@purpose Holds `mesh` under `reference`, a mesh made at runtime from other derived data
+@sig (mut self, reference: AssetRef, mesh: MeshData) -> None ! AssetError
+@calls [MeshData.validate]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 470
+
+---
+
+@fn AssetDb.load_material
+@purpose A material (imported or built-in)
+@sig (mut self, reference: AssetRef) -> Material ! AssetError
+@calls [Builtin.of, AssetDb.load_as]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 486
+
+---
+
+@fn AssetDb.load_prefab_doc
+@purpose The prefab document an imported model's main artifact holds, read with `registry`'s types
+@sig (mut self, reference: AssetRef, registry: TypeRegistry) -> PrefabDoc ! AssetError
+@calls [AssetDb.load_artifact, prefab_doc]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 495
+
+---
+
+@fn AssetDb.load
+@purpose Any postcard-encoded artifact of the expected kind (skins, clips, lights, cameras)
+@sig [T: DeserializeOwned](mut self, reference: AssetRef, kind: AssetKind) -> T ! AssetError
+@calls [AssetDb.load_as]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 505
+
+---
+
+@fn AssetDb.id_at
+@purpose The id of the asset whose source is `rel` (project-relative), if it has been imported
+@sig (self, rel: Path) -> AssetId?
+@source_file crates/concordia-assets/src/db.rs
+@source_line 514
+
+---
+
+@fn AssetDb.path_of
+@purpose Where an asset's source lives (project-relative)
+@sig (self, id: AssetId) -> Path?
+@source_file crates/concordia-assets/src/db.rs
+@source_line 522
+
+---
+
+@fn AssetDb.generation
+@purpose Bumped each time an import finds the asset's content (source or settings) changed
+@sig (self, id: AssetId) -> u64
+@source_file crates/concordia-assets/src/db.rs
+@source_line 527
+
+---
+
+@fn AssetDb.on_files_changed
+@purpose Re-imports assets whose source or sidecar changed; returns their ids (failures are logged and skipped)
+@sig (mut self, changed: [PathBuf]) -> [AssetId]
+@calls [Sidecar.path_for, AssetDb.import]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 532
+
+---
+
+@fn AssetDb.subs_and_settings
+@purpose An imported asset's sub-asset paths and effective import settings (crate-internal)
+@sig (self, id: AssetId) -> ([str], Value)?
+@calls [AssetDb.importer_for, AssetDb.effective_settings]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 557
+
+---
+
+@fn AssetDb.list
+@purpose Every known asset, by id
+@sig (self) -> [AssetInfo]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 571
+
+---
+
+@fn AssetDb.meshlet_stats
+@purpose Meshlet statistics for every mesh of `asset` (or the one sub-asset it names)
+@sig (mut self, asset: AssetRef) -> [MeshMeshlets] ! AssetError
+@calls [AssetDb.subs_and_settings, AssetDb.load_mesh, mesh_totals, meshlet_stats::describe, mesh_of]
+@source_file crates/concordia-assets/src/meshlet_stats.rs
+@source_line 29
+
+---
+
+@fn AssetDb.mesh
+@sig (mut self, reference: AssetRef) -> MeshData ! str
+@calls [AssetDb.load_mesh]
+@trait_impl AssetSource
+@source_file crates/concordia-assets/src/source.rs
+@source_line 17
+
+---
+
+@fn AssetDb.material
+@sig (mut self, reference: AssetRef) -> Material ! str
+@calls [AssetDb.load_material]
+@trait_impl AssetSource
+@source_file crates/concordia-assets/src/source.rs
+@source_line 21
+
+---
+
+@fn AssetDb.texture
+@sig (mut self, reference: AssetRef) -> TextureData ! str
+@calls [AssetDb.load_texture]
+@trait_impl AssetSource
+@source_file crates/concordia-assets/src/source.rs
+@source_line 25
+
+---
+
+@type KeptArtifact
+@kind alias
+@purpose An artifact's kind and bytes
+@fields
+  (alias): (AssetKind, Arc[bytes])
+@source_file crates/concordia-assets/src/db.rs
+@source_line 82
+
+---
+
+@type ArtifactMemory
+@kind struct
+@purpose Recently loaded artifacts kept in memory (small ones only, within a total budget)
+@fields
+  artifacts: dict[(AssetId, str), KeptArtifact]
+  bytes: usize
+@methods get, keep, forget
+@implements [Default]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 86
+
+---
+
+@fn ArtifactMemory.get
+@sig (self, id: AssetId, sub: str) -> (AssetKind, bytes)?
+@source_file crates/concordia-assets/src/db.rs
+@source_line 97
+
+---
+
+@fn ArtifactMemory.keep
+@sig (mut self, id: AssetId, sub: str, kind: AssetKind, bytes: bytes) -> None
+@source_file crates/concordia-assets/src/db.rs
+@source_line 102
+
+---
+
+@fn ArtifactMemory.forget
+@sig (mut self, id: AssetId) -> None
+@source_file crates/concordia-assets/src/db.rs
+@source_line 115
+
+---
+
+@type Embedded
+@kind struct
+@purpose Where one render vertex sits on the simulation mesh
+@fields
+  triangle: u32 — The simulation triangle
+  weights: [f32; 3] — Barycentric weights of its corners
+  offset: f32 — Metres along the triangle's normal
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-assets/src/embedding.rs
+@source_line 10
+
+---
+
+@type Embedding
+@kind newtype
+@purpose Every render vertex's place on the simulation mesh
+@fields
+  0: [Embedded]
+@methods apply, deform, reach
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-assets/src/embedding.rs
+@source_line 21
+
+---
+
+@fn Embedding.apply
+@purpose The render positions for simulation positions `sim` (triangles `indices`); a vertex on a triangle that isn't there...
+@sig (self, sim: [Vec3], indices: [u32]) -> [Vec3]
+@calls [corners, triangle_normal]
+@source_file crates/concordia-assets/src/embedding.rs
+@source_line 37
+
+---
+
+@fn Embedding.deform
+@purpose The render surface for `sim`: positions as [`Embedding::apply`]; normals blended from the simulation's area-weighted...
+@sig (self, sim: [Vec3], indices: [u32], tangents: [[f32; 4]]) -> Deformed
+@calls [vertex_normals, embedded_normal, square_tangent, Embedding.apply]
+@source_file crates/concordia-assets/src/embedding.rs
+@source_line 53
+
+---
+
+@fn Embedding.reach
+@purpose The largest distance a render vertex sits off its triangle (m)
+@sig (self) -> f32
+@source_file crates/concordia-assets/src/embedding.rs
+@source_line 77
+
+---
+
+@type Deformed
+@kind struct
+@purpose The render surface for one set of simulation positions
+@fields
+  positions: [Vec3] — Render positions
+  normals: [Vec3] — Unit render normals
+  tangents: [f32] — Render tangents (xyz unit, at right angles to the normal) with the bitangent sign (w)
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-assets/src/embedding.rs
+@source_line 25
+
+---
+
+@type AssetError
+@kind enum
+@purpose An asset operation failed
+@variants
+  | Io(str) — A file could not be read or written
+  | Path(str) — A path is absolute or leaves the project
+  | NoImporter(path: PathBuf, extension: str, known: str) — No importer handles the file's extension
+  | Import(path: PathBuf, reason: str) — An importer rejected the source
+  | Sidecar(path: PathBuf, reason: str) — A sidecar is malformed
+  | NotFound(str) — A reference names nothing known
+  | Reference(input: str, reason: str) — A reference is malformed
+  | Decode(str) — Derived data could not be decoded (the DDC entry is rebuilt on the next load)
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-assets/src/error.rs
+@source_line 7
+
+---
+
+@type ProjectFiles
+@kind struct
+@purpose List the project's files (project-relative, sorted) with kind, size and import status
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-assets/src/files.rs
+@source_line 18
+
+---
+
+@fn ProjectFiles.call
+@sig (engine: Engine, _: CallCtx, p: ProjectFilesParams) -> ProjectFilesResult ! ApiError
+@calls [concordia-api.Engine.project, checked_dir, db, AssetDb.list, walk, files::describe]
+@trait_impl Method
+@source_file crates/concordia-assets/src/files.rs
+@source_line 75
+
+---
+
+@type ProjectFilesParams
+@kind struct
+@purpose `project.files` params
+@fields
+  dir: str? — Only files under this project-relative directory (default: the whole project)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/files.rs
+@source_line 23
+
+---
+
+@type FileKind
+@kind enum
+@purpose What a file is, by name
+@variants
+  | scene — A `.scene.ron` scene
+  | prefab — A `.prefab.ron` prefab
+  | model — A glTF model (`.gltf`, `.glb`).
+  | image — An image (`.png`, `.jpg`, `.jpeg`, `.hdr`).
+  | material — A `.material.ron` material
+  | other — Anything else
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/files.rs
+@source_line 32
+
+---
+
+@type ProjectFile
+@kind struct
+@purpose One project file
+@fields
+  path: str — Project-relative path with `/` separators
+  kind: FileKind — What it is
+  size: u64 — Size in bytes
+  asset: AssetId? — The asset id if it has been imported
+  importer: str? — The importer that handles it, if any (null: it cannot be imported)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/files.rs
+@source_line 49
+
+---
+
+@type ProjectFilesResult
+@kind struct
+@purpose `project.files` result
+@fields
+  files: [ProjectFile] — Files sorted by path
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/files.rs
+@source_line 64
+
+---
+
+@type ColorSpace
+@kind enum
+@purpose How 8-bit pixels are encoded
+@variants
+  | Srgb — Color data (base color, emissive)
+  | Linear — Non-color data (normals, roughness, masks)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/image_importer.rs
+@source_line 12
+
+---
+
+@type ImageSettings
+@kind struct
+@purpose Image import settings (in the sidecar)
+@fields
+  color_space: ColorSpace — Color space of 8-bit images (HDR is always linear float)
+  generate_mips: bool — Build the full mip chain
+  normal_map: bool — Treat as a normal map (linear, renormalized mips)
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-assets/src/image_importer.rs
+@source_line 23
+
+---
+
+@fn ImageSettings.default
+@sig () -> ImageSettings
+@trait_impl Default
+@source_file crates/concordia-assets/src/image_importer.rs
+@source_line 33
+
+---
+
+@type ImageImporter
+@kind struct
+@purpose The image importer
+@methods name, version, extensions, default_settings, import
+@implements [Debug, Clone, Copy, Default, Importer]
+@source_file crates/concordia-assets/src/image_importer.rs
+@source_line 44
+
+---
+
+@fn ImageImporter.name
+@sig (self) -> str
+@trait_impl Importer
+@source_file crates/concordia-assets/src/image_importer.rs
+@source_line 47
+
+---
+
+@fn ImageImporter.version
+@sig (self) -> u32
+@trait_impl Importer
+@source_file crates/concordia-assets/src/image_importer.rs
+@source_line 51
+
+---
+
+@fn ImageImporter.extensions
+@sig (self) -> [str]
+@trait_impl Importer
+@source_file crates/concordia-assets/src/image_importer.rs
+@source_line 55
+
+---
+
+@fn ImageImporter.default_settings
+@sig (self) -> Value
+@calls [ImageSettings.default]
+@trait_impl Importer
+@source_file crates/concordia-assets/src/image_importer.rs
+@source_line 59
+
+---
+
+@fn ImageImporter.import
+@sig (self, input: ImportInput) -> ImportOutput ! AssetError
+@calls [image_importer::decode, encode]
+@trait_impl Importer
+@source_file crates/concordia-assets/src/image_importer.rs
+@source_line 63
+
+---
+
+@type AssetKind
+@kind enum
+@purpose What an artifact contains (decides how it is decoded)
+@variants
+  | Texture — `TextureData`
+  | Mesh — `MeshData`
+  | Material — `Material` (layered, ADR-0068)
+  | Prefab — Prefab RON text (`concordia-scene`)
+  | Skin — Skin data (joints, inverse bind matrices)
+  | Light — A punctual light
+  | Camera — A camera
+  | Clip — Animation clip
+  | AnimGraph — `AnimGraph` (M2 phase 2.4.3).
+  | Sound — `concordia_audio::Sound` (M2 phase 2.7a).
+  | Cue — `concordia_audio::Cue` (M2 phase 2.7a).
+  | Font — `concordia_ui::Font` (M2 phase 2.7b).
+  | Theme — `concordia_ui::Theme` (M2 phase 2.7b).
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-assets/src/importer.rs
+@source_line 15
+
+---
+
+@type Artifact
+@kind struct
+@purpose One derived artifact
+@fields
+  kind: AssetKind — Content kind
+  bytes: bytes — Postcard-encoded data (prefabs: UTF-8 RON)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-assets/src/importer.rs
+@source_line 46
+
+---
+
+@type ImportOutput
+@kind struct
+@purpose An importer's result: artifacts by sub-path (`""` is the main asset)
+@fields
+  artifacts: dict[str, Artifact] — Artifacts
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-assets/src/importer.rs
+@source_line 55
+
+---
+
+@type SubIds
+@kind struct
+@purpose Sub-asset ids: existing ones from the sidecar, new ones as UUIDv5(parent, sub-path)
+@fields
+  parent: AssetId
+  ids: dict[str, AssetId]
+@methods new, id, parent, into_map
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-assets/src/importer.rs
+@source_line 62
+
+---
+
+@fn SubIds.new
+@purpose Ids for `parent`, seeded from its sidecar
+@sig (parent: AssetId, existing: dict[str, AssetId]) -> SubIds
+@source_file crates/concordia-assets/src/importer.rs
+@source_line 69
+
+---
+
+@fn SubIds.id
+@purpose The id of `sub_path`, creating a deterministic one if new
+@sig (mut self, sub_path: str) -> AssetId
+@source_file crates/concordia-assets/src/importer.rs
+@source_line 77
+
+---
+
+@fn SubIds.parent
+@purpose The parent asset (sub-asset references are `asset:<parent>#<path>`)
+@sig (self) -> AssetId
+@source_file crates/concordia-assets/src/importer.rs
+@source_line 86
+
+---
+
+@fn SubIds.into_map
+@purpose All ids, for writing back to the sidecar
+@sig (self) -> dict[str, AssetId]
+@source_file crates/concordia-assets/src/importer.rs
+@source_line 91
+
+---
+
+@type ImportInput
+@kind struct
+@purpose What an importer sees
+@fields
+  path: Path — Project-relative source path
+  bytes: bytes — Source bytes
+  settings: Value — Settings from the sidecar
+  read_relative: dyn fn(str) -> Result[bytes, AssetError] — Reads a file relative to the source's directory (glTF buffers, images)
+  sub_ids: SubIds — Sub-asset ids
+  derived: dyn DerivedCache — A cache for derived sub-results keyed by what produced them (meshlets), shared across imports and settings
+  jobs: JobSystem — The import job pool (deterministic chunked parallelism)
+@source_file crates/concordia-assets/src/importer.rs
+@source_line 97
+
+---
+
+@type NoDerivedCache
+@kind struct
+@purpose A cache that never hits (direct importer calls in tests and tools)
+@methods get, put
+@implements [Debug, Clone, Copy, Default, DerivedCache]
+@source_file crates/concordia-assets/src/importer.rs
+@source_line 135
+
+---
+
+@fn NoDerivedCache.get
+@sig (self, _key: DdcKey) -> bytes? ! AssetError
+@trait_impl DerivedCache
+@source_file crates/concordia-assets/src/importer.rs
+@source_line 138
+
+---
+
+@fn NoDerivedCache.put
+@sig (self, _key: DdcKey, _bytes: bytes) -> None ! AssetError
+@trait_impl DerivedCache
+@source_file crates/concordia-assets/src/importer.rs
+@source_line 142
+
+---
+
+@type Material
+@kind struct
+@purpose A layered material: named nodes, the root node, and how the surface is drawn
+@fields
+  nodes: dict[str, MaterialNode] — Slabs and the operators combining them, by name
+  root: str — The node whose result is the surface
+  alpha_mode: AlphaMode — Alpha handling
+  double_sided: bool — Render both faces
+  unlit: bool — Ignore lighting: the root's base color plus emission
+@methods default, validate, from_slab, reachable, node, check_acyclic, visit
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 16
+
+---
+
+@fn Material.default
+@sig () -> Material
+@calls [Slab.default]
+@trait_impl Default
+@source_file crates/concordia-assets/src/material.rs
+@source_line 238
+
+---
+
+@fn Material.validate
+@purpose Checks names, references, cycles, reachability and value ranges
+@sig (self) -> None ! MaterialError
+@calls [material::check_name, MaterialNode.children, Material.check_acyclic, Material.reachable, MaterialNode.check_ranges]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 279
+
+---
+
+@fn Material.from_slab
+@purpose One slab named `surface`, opaque and single-sided
+@sig (slab: Slab) -> Material
+@calls [Material.default]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 314
+
+---
+
+@fn Material.reachable
+@purpose Nodes reachable from the root, in name order (missing names are skipped)
+@sig (self) -> set[str]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 322
+
+---
+
+@fn Material.node
+@purpose The node named `name`
+@sig (self, name: str) -> MaterialNode?
+@source_file crates/concordia-assets/src/material.rs
+@source_line 337
+
+---
+
+@fn Material.check_acyclic
+@sig (self) -> None ! MaterialError
+@calls [Material.visit]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 341
+
+---
+
+@fn Material.visit
+@purpose Depth-first search; `path` holds the nodes being visited, `done` the finished ones
+@sig (self, name: str, path: [str], done: set[str]) -> None ! MaterialError
+@source_file crates/concordia-assets/src/material.rs
+@source_line 351
+
+---
+
+@type MaterialNode
+@kind enum
+@purpose One node of a material: a slab or an operator over other nodes (by name)
+@variants
+  | Slab(Slab) — A slab: one BSDF closure
+  | Vertical(top: str, bottom: str) — `top` layered over `bottom`; light reaches the bottom through the top
+  | Horizontal(a: str, b: str, mix: f32, mix_texture: AssetRef?) — `a` and `b` side by side; `mix` of the surface is `b`
+  | Coverage(node: str, coverage: f32) — `node` covers only `coverage` of the surface; the rest shows what is below
+@methods children, check_ranges
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 35
+
+---
+
+@fn MaterialNode.children
+@purpose The nodes this one combines (empty for a slab)
+@sig (self) -> [str]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 383
+
+---
+
+@fn MaterialNode.check_ranges
+@sig (self, name: str) -> None ! MaterialError
+@calls [Slab.check_ranges, in_range]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 392
+
+---
+
+@type Slab
+@kind struct
+@purpose A slab: an interface (specular) over a medium (diffuse), with optional features
+@fields
+  base_color: [f32; 4] — Linear base color; alpha is the slab's opacity
+  base_color_texture: AssetRef? — Base color texture (sRGB)
+  metallic: f32 — Metalness 0..1.
+  specular: f32 — Dielectric specular 0..1 (F0 = 0.08 × specular; 0.5 is F0 0.04).
+  roughness: f32 — Perceptual roughness 0..1.
+  metallic_roughness_texture: AssetRef? — Metallic (B) and roughness (G) texture (linear)
+  normal_texture: AssetRef? — Tangent-space normal map (linear)
+  normal_scale: f32 — Normal map strength
+  occlusion_texture: AssetRef? — Ambient occlusion texture (R, linear)
+  occlusion_strength: f32 — Occlusion strength
+  emissive: [f32; 3] — Linear emissive color
+  emissive_strength: f32 — Emissive multiplier
+  emissive_texture: AssetRef? — Emissive texture (sRGB)
+  transmittance: [f32; 3] — Light passing through the slab's medium at normal incidence (matters above another node)
+  haze: Haze? — A second, blended specular lobe
+  fuzz: Fuzz? — A sheen lobe for cloth and dust
+  subsurface: Subsurface? — Light scattering under the surface (a forward approximation)
+  thin_film: ThinFilm? — An interference film on the interface
+@methods default, check_ranges
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 70
+
+---
+
+@fn Slab.default
+@sig () -> Slab
+@trait_impl Default
+@source_file crates/concordia-assets/src/material.rs
+@source_line 250
+
+---
+
+@fn Slab.check_ranges
+@sig (self, name: str) -> None ! MaterialError
+@calls [all_in_range, in_range]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 405
+
+---
+
+@type Haze
+@kind struct
+@purpose Haze: a second specular lobe sharing the slab's F0
+@fields
+  roughness: f32 — Perceptual roughness of the second lobe
+  weight: f32 — Weight of the second lobe
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 121
+
+---
+
+@type Fuzz
+@kind struct
+@purpose Fuzz: a Charlie sheen lobe over the slab
+@fields
+  color: [f32; 3] — Sheen color (its maximum is the fuzz amount)
+  roughness: f32 — Perceptual sheen roughness
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 133
+
+---
+
+@type Subsurface
+@kind struct
+@purpose Subsurface scattering: wrapped diffuse per channel from the mean free path
+@fields
+  mean_free_path: [f32; 3] — Mean free path per channel, in metres (0..0.1).
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 145
+
+---
+
+@type ThinFilm
+@kind struct
+@purpose A thin dielectric film on the interface (soap bubbles, oil, anodized metal)
+@fields
+  thickness_nm: f32 — Film thickness in nanometres
+  ior: f32 — Film index of refraction
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 153
+
+---
+
+@type MaterialError
+@kind enum
+@purpose A material is malformed (each error names the node or field)
+@variants
+  | MissingRoot(root: str, known: str) — The root names no node
+  | MissingNode(from: str, node: str) — An operator names a node that doesn't exist
+  | Cycle(path: [str]) — Nodes refer to each other in a cycle
+  | Unreachable(node: str, root: str) — A node is not reachable from the root
+  | BadName(str) — A node name is empty or uses characters other than letters, digits, `_` and `-`
+  | OutOfRange(field: str, value: f32, min: f32, max: f32) — A value is out of its range or not finite
+  | Parse(str) — The text is not a material
+@methods field, node
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 164
+
+---
+
+@fn MaterialError.field
+@purpose The value at fault, as `node.field[index]` (range errors)
+@sig (self) -> str?
+@source_file crates/concordia-assets/src/material.rs
+@source_line 217
+
+---
+
+@fn MaterialError.node
+@purpose The node at fault (reference, reachability, name and range errors)
+@sig (self) -> str?
+@source_file crates/concordia-assets/src/material.rs
+@source_line 225
+
+---
+
+@type MaterialFormat
+@kind enum
+@purpose Which format a `.material.ron` file was written in
+@variants
+  | Layered — The layered format (ADR-0068)
+  | M1 — M1's flat metallic-roughness format, migrated to one slab named `surface`
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 491
+
+---
+
+@type MaterialImporter
+@kind struct
+@purpose The material importer
+@methods name, version, extensions, default_settings, import
+@implements [Debug, Clone, Copy, Default, Importer]
+@source_file crates/concordia-assets/src/material_importer.rs
+@source_line 10
+
+---
+
+@fn MaterialImporter.name
+@sig (self) -> str
+@trait_impl Importer
+@source_file crates/concordia-assets/src/material_importer.rs
+@source_line 13
+
+---
+
+@fn MaterialImporter.version
+@sig (self) -> u32
+@trait_impl Importer
+@source_file crates/concordia-assets/src/material_importer.rs
+@source_line 17
+
+---
+
+@fn MaterialImporter.extensions
+@sig (self) -> [str]
+@trait_impl Importer
+@source_file crates/concordia-assets/src/material_importer.rs
+@source_line 21
+
+---
+
+@fn MaterialImporter.default_settings
+@sig (self) -> Value
+@trait_impl Importer
+@source_file crates/concordia-assets/src/material_importer.rs
+@source_line 25
+
+---
+
+@fn MaterialImporter.import
+@sig (self, input: ImportInput) -> ImportOutput ! AssetError
+@calls [read_material, encode]
+@trait_impl Importer
+@source_file crates/concordia-assets/src/material_importer.rs
+@source_line 29
+
+---
+
+@type M1Material
+@kind struct
+@purpose The fields and defaults of M1's material file
+@fields
+  base_color: [f32; 4]
+  base_color_texture: AssetRef?
+  metallic: f32
+  roughness: f32
+  metallic_roughness_texture: AssetRef?
+  normal_texture: AssetRef?
+  normal_scale: f32
+  occlusion_texture: AssetRef?
+  occlusion_strength: f32
+  emissive: [f32; 3]
+  emissive_strength: f32
+  emissive_texture: AssetRef?
+  alpha_mode: AlphaMode
+  double_sided: bool
+  unlit: bool
+@methods default, migrate
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-assets/src/material_m1.rs
+@source_line 14
+
+---
+
+@fn M1Material.default
+@sig () -> M1Material
+@trait_impl Default
+@source_file crates/concordia-assets/src/material_m1.rs
+@source_line 33
+
+---
+
+@fn M1Material.migrate
+@purpose The equal one-slab material (its slab is named `surface`)
+@sig (self) -> Material
+@calls [Slab.default, Material.from_slab]
+@source_file crates/concordia-assets/src/material_m1.rs
+@source_line 56
+
+---
+
+@type MaterialGet
+@kind struct
+@purpose Read a `.material.ron` file as a layered material (M1's flat files read as one slab, `migrated: true`)
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-assets/src/material_method.rs
+@source_line 21
+
+---
+
+@fn MaterialGet.call
+@sig (engine: Engine, _: CallCtx, p: MaterialGetParams) -> MaterialGetResult ! ApiError
+@calls [material_path, concordia-api.Engine.project, concordia-api.ApiError.new, read_material_with_format, db, AssetDb.id_at]
+@trait_impl Method
+@source_file crates/concordia-assets/src/material_method.rs
+@source_line 48
+
+---
+
+@type MaterialGetParams
+@kind struct
+@purpose `material.get` params
+@fields
+  path: str — Project-relative path, e.g. "assets/materials/steel.material.ron".
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/material_method.rs
+@source_line 26
+
+---
+
+@type MaterialGetResult
+@kind struct
+@purpose `material.get` result
+@fields
+  material: Material — The material
+  migrated: bool — True if the file is M1's flat format (saving rewrites it as layered text)
+  id: AssetId? — The asset id, if the file has been imported
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/material_method.rs
+@source_line 33
+
+---
+
+@type MaterialSet
+@kind struct
+@purpose Write a material to a `.material.ron` file (created if missing) as canonical text and import it, so the renderer...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-assets/src/material_method.rs
+@source_line 73
+
+---
+
+@fn MaterialSet.call
+@sig (engine: Engine, ctx: CallCtx, p: MaterialSetParams) -> MaterialSetResult ! ApiError
+@calls [material_path, write_material, refused, concordia-api.Engine.project, write_file, db, AssetDb.import, publish_asset]
+@trait_impl Method
+@source_file crates/concordia-assets/src/material_method.rs
+@source_line 102
+
+---
+
+@type MaterialSetParams
+@kind struct
+@purpose `material.set` params
+@fields
+  path: str — Project-relative path ending in ".material.ron".
+  material: Material — The whole material (read it with material.get, change it, send it back)
+  actor: Actor? — Who is writing (attribution in the log)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/material_method.rs
+@source_line 78
+
+---
+
+@type MaterialSetResult
+@kind struct
+@purpose `material.set` result
+@fields
+  id: AssetId — Asset id (refer to it as "asset:<id>")
+  written: bool — False if the file already held this text
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/material_method.rs
+@source_line 89
+
+---
+
+@type MeshMeshlets
+@kind struct
+@purpose One mesh sub-asset's meshlets, or why it has none
+@fields
+  sub_asset: str — The sub-asset path, e.g. "mesh/Rock/0"
+  triangles: u32 — Triangles in the mesh
+  meshlets: MeshletStats? — The meshlet statistics, if the mesh has meshlets
+  missing: str? — Why the mesh has no meshlets (none when it has them)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/meshlet_stats.rs
+@source_line 16
+
+---
+
+@type AssetMeshletStats
+@kind struct
+@purpose Meshlet statistics of an imported model's meshes (meshlet counts, triangles and vertices per meshlet, bounds and...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-assets/src/meshlet_stats.rs
+@source_line 115
+
+---
+
+@fn AssetMeshletStats.call
+@sig (engine: Engine, _: CallCtx, p: AssetMeshletStatsParams) -> AssetMeshletStatsResult ! ApiError
+@calls [api_error, db, AssetDb.meshlet_stats]
+@trait_impl Method
+@source_file crates/concordia-assets/src/meshlet_stats.rs
+@source_line 138
+
+---
+
+@type AssetMeshletStatsParams
+@kind struct
+@purpose `asset.meshlet_stats` params
+@fields
+  asset: str — "asset:<id>" for every mesh of a model, or "asset:<id>#mesh/<name>/<part>" for one
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/meshlet_stats.rs
+@source_line 120
+
+---
+
+@type AssetMeshletStatsResult
+@kind struct
+@purpose `asset.meshlet_stats` result
+@fields
+  meshes: [MeshMeshlets] — Each mesh sub-asset, in sub-asset order
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/meshlet_stats.rs
+@source_line 127
+
+---
+
+@type AssetsModule
+@kind struct
+@purpose Adds the project's asset database, asset components and the `asset.*` methods
+@fields
+  root: PathBuf
+  importers: [Arc[dyn Importer]]
+  setting_defaults: [(str, Value)]
+@methods fmt, new, with_importer, with_setting_default, name, register_types, methods, engine_state
+@implements [Clone, Debug, EngineModule]
+@source_file crates/concordia-assets/src/module.rs
+@source_line 18
+
+---
+
+@fn AssetsModule.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@calls [Importer.name]
+@trait_impl Debug
+@source_file crates/concordia-assets/src/module.rs
+@source_line 25
+
+---
+
+@fn AssetsModule.new
+@purpose A module for the project at `root` (the image importer is built in)
+@sig (root: Path) -> AssetsModule
+@source_file crates/concordia-assets/src/module.rs
+@source_line 36
+
+---
+
+@fn AssetsModule.with_importer
+@purpose Adds an importer (e.g. glTF) to the module's database
+@sig (self, importer: Arc[dyn Importer]) -> AssetsModule
+@source_file crates/concordia-assets/src/module.rs
+@source_line 45
+
+---
+
+@fn AssetsModule.with_setting_default
+@purpose The project's value for import setting `key` (see [`AssetDb::set_setting_default`])
+@sig (self, key: str, value: Value) -> AssetsModule
+@source_file crates/concordia-assets/src/module.rs
+@source_line 51
+
+---
+
+@fn AssetsModule.name
+@sig (self) -> str
+@trait_impl EngineModule
+@source_file crates/concordia-assets/src/module.rs
+@source_line 58
+
+---
+
+@fn AssetsModule.register_types
+@sig (self, registry: TypeRegistry) -> None ! RegistryError
+@calls [register_types]
+@trait_impl EngineModule
+@source_file crates/concordia-assets/src/module.rs
+@source_line 62
+
+---
+
+@fn AssetsModule.methods
+@sig (self) -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@trait_impl EngineModule
+@source_file crates/concordia-assets/src/module.rs
+@source_line 69
+
+---
+
+@fn AssetsModule.engine_state
+@sig (self) -> dyn Any + Send?
+@calls [AssetDb.new, AssetDb.register, AssetDb.set_setting_default]
+@trait_impl EngineModule
+@source_file crates/concordia-assets/src/module.rs
+@source_line 81
+
+---
+
+@type AssetImport
+@kind struct
+@purpose Import (or re-import) a source file under the project: writes its `.import.ron` sidecar and fills the derived-data cache
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-assets/src/module.rs
+@source_line 131
+
+---
+
+@fn AssetImport.call
+@sig (engine: Engine, ctx: CallCtx, p: AssetImportParams) -> AssetImportResult ! ApiError
+@calls [db, AssetDb.import, publish_asset]
+@trait_impl Method
+@source_file crates/concordia-assets/src/module.rs
+@source_line 160
+
+---
+
+@type AssetImportParams
+@kind struct
+@purpose `asset.import` params
+@fields
+  path: str — Project-relative source path, e.g. "textures/crate.png".
+  actor: Actor? — Who is importing (attribution in the log)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/module.rs
+@source_line 136
+
+---
+
+@type AssetImportResult
+@kind struct
+@purpose `asset.import` result
+@fields
+  id: AssetId — Asset id (refer to it as "asset:<id>")
+  cached: bool — True if nothing changed since the last import
+  sub_assets: [str] — Sub-asset paths ("asset:<id>#<path>")
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/module.rs
+@source_line 145
+
+---
+
+@type AssetList
+@kind struct
+@purpose List every imported asset with its id, path, importer and sub-assets
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-assets/src/module.rs
+@source_line 182
+
+---
+
+@fn AssetList.call
+@sig (engine: Engine, _: CallCtx, _: AssetListParams) -> AssetListResult ! ApiError
+@calls [db, AssetDb.list]
+@trait_impl Method
+@source_file crates/concordia-assets/src/module.rs
+@source_line 202
+
+---
+
+@type AssetListParams
+@kind struct
+@purpose `asset.list` params
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/module.rs
+@source_line 187
+
+---
+
+@type AssetListResult
+@kind struct
+@purpose `asset.list` result
+@fields
+  assets: [AssetInfo] — Assets by id
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/module.rs
+@source_line 191
+
+---
+
+@type PrefabInstantiate
+@kind struct
+@purpose Spawn a fresh copy of an imported model's (prefab's) entity hierarchy as one undo step; the root can be parented and...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-assets/src/prefab_method.rs
+@source_line 20
+
+---
+
+@fn PrefabInstantiate.call
+@sig (engine: Engine, ctx: CallCtx, p: PrefabInstantiateParams) -> PrefabInstantiateResult ! ApiError
+@calls [check_parent, load, concordia-scene.instantiate_prefab, concordia-api.Engine.ids_mut, prefab_method::invalid, place, concordia-api.Engine.apply_edits]
+@trait_impl Method
+@source_file crates/concordia-assets/src/prefab_method.rs
+@source_line 53
+
+---
+
+@type PrefabInstantiateParams
+@kind struct
+@purpose `prefab.instantiate` params
+@fields
+  asset: AssetRef — The prefab: an imported model, e.g. "asset:<id>" from asset.import or project.files.
+  parent: EntityId? — Parent entity for the new root (default: none, a top-level entity)
+  translation: [f32; 3]? — The root's local translation (default: the prefab's own, usually the origin)
+  actor: Actor? — Who is editing
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/prefab_method.rs
+@source_line 25
+
+---
+
+@type PrefabInstantiateResult
+@kind struct
+@purpose `prefab.instantiate` result
+@fields
+  root: EntityId — The new root entity
+  entities: [EntityId] — Every new entity, root first
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/prefab_method.rs
+@source_line 40
+
+---
+
+@type AssetRef
+@kind enum
+@purpose A reference to an imported asset, one of its sub-assets, or a built-in
+@variants
+  | Asset(id: AssetId, sub: str?) — An imported asset (or a sub-asset at `sub`, e.g. `mesh/Body`)
+  | Builtin(kind: str, name: str) — A built-in asset
+@methods sub_path, id, fmt, from_str, serialize, deserialize, type_info
+@implements [Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Display, FromStr, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/reference.rs
+@source_line 17
+
+---
+
+@fn AssetRef.sub_path
+@purpose The sub-asset path, if any
+@sig (self) -> str?
+@source_file crates/concordia-assets/src/reference.rs
+@source_line 36
+
+---
+
+@fn AssetRef.id
+@purpose The asset id, unless built-in
+@sig (self) -> AssetId?
+@source_file crates/concordia-assets/src/reference.rs
+@source_line 44
+
+---
+
+@fn AssetRef.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-assets/src/reference.rs
+@source_line 53
+
+---
+
+@fn AssetRef.from_str
+@sig (s: str) -> AssetRef ! Err
+@trait_impl FromStr
+@source_file crates/concordia-assets/src/reference.rs
+@source_line 65
+
+---
+
+@fn AssetRef.serialize
+@sig [S: Serializer](self, s: S) -> Ok ! S.Error
+@trait_impl Serialize
+@source_file crates/concordia-assets/src/reference.rs
+@source_line 97
+
+---
+
+@fn AssetRef.deserialize
+@sig [D: Deserializer](d: D) -> AssetRef ! D.Error
+@trait_impl Deserialize
+@source_file crates/concordia-assets/src/reference.rs
+@source_line 103
+
+---
+
+@fn AssetRef.type_info
+@sig () -> TypeInfo
+@calls [concordia-reflect.TypeInfo.named]
+@trait_impl Reflect
+@source_file crates/concordia-assets/src/reference.rs
+@source_line 110
+
+---
+
+@type Vertex
+@kind alias
+@purpose Position, normal, tangent, uv
+@fields
+  (alias): ([f32; 3], [f32; 3], [f32; 4], [f32; 2])
+@source_file crates/concordia-assets/src/shapes.rs
+@source_line 8
+
+---
+
+@type Sidecar
+@kind struct
+@purpose The sidecar next to a source file
+@fields
+  id: AssetId — Stable asset id (UUIDv7); survives moves and re-imports
+  importer: str — Importer name
+  importer_version: u32 — Importer version that wrote these settings
+  settings: Value — Importer settings (each importer validates its own)
+  sub_assets: dict[str, AssetId] — Sub-asset ids by path (`mesh/Body`, `material/Steel`, ...), kept stable across re-imports
+  provenance: Provenance? — How a generator made the source file, so it can be made again (none: made by hand)
+@methods path_for, read, write
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/sidecar.rs
+@source_line 16
+
+---
+
+@fn Sidecar.path_for
+@purpose The sidecar path for `source`
+@sig (source: Path) -> PathBuf
+@source_file crates/concordia-assets/src/sidecar.rs
+@source_line 57
+
+---
+
+@fn Sidecar.read
+@purpose Reads a sidecar
+@sig (path: Path) -> Sidecar ! AssetError
+@calls [io, concordia-scene.read_document]
+@source_file crates/concordia-assets/src/sidecar.rs
+@source_line 64
+
+---
+
+@fn Sidecar.write
+@purpose Writes a sidecar in canonical form (only if it changed)
+@sig (self, path: Path) -> None ! AssetError
+@calls [concordia-scene.write_document, io]
+@source_file crates/concordia-assets/src/sidecar.rs
+@source_line 73
+
+---
+
+@type Provenance
+@kind struct
+@purpose What generated a source file (`concordia-gen`): enough to regenerate the same bytes
+@fields
+  provider: str — The provider, e.g. `mesh`
+  provider_version: u32 — The provider's version (a change may change its output)
+  request: Value — The request, as given
+  seed: u64 — The seed
+  inputs_hash: str — BLAKE3 of the provider, version, request and seed (and any input files)
+  output: str? — BLAKE3 of the generated bytes (M4 4.4c), so the file can be checked and left out of git; none in sidecars written...
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/sidecar.rs
+@source_line 35
+
+---
+
+@type Welded
+@kind struct
+@purpose Welded positions, and where each original vertex went
+@fields
+  positions: [f32] — The distinct positions, in order of first occurrence
+  remap: [u32] — For each original vertex, its index in `positions`
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-assets/src/weld.rs
+@source_line 7
+
+---
+
+@fn Ddc.get
+@sig (self, key: DdcKey) -> bytes? ! AssetError
+@calls [concordia-core.Ddc.get]
+@trait_impl DerivedCache
+@source_file crates/concordia-assets/src/importer.rs
+@source_line 124
+
+---
+
+@fn Ddc.put
+@sig (self, key: DdcKey, bytes: bytes) -> None ! AssetError
+@calls [concordia-core.Ddc.put]
+@trait_impl DerivedCache
+@source_file crates/concordia-assets/src/importer.rs
+@source_line 128
+
+---
+
+@trait DerivedCache
+@purpose Derived sub-results an importer can reuse across imports, keyed by their own inputs
+@extends Sync
+@requires
+  fn get(self, key: DdcKey) -> bytes? ! AssetError
+  fn put(self, key: DdcKey, bytes: bytes) -> None ! AssetError
+@implementors [Ddc, NoDerivedCache]
+@source_file crates/concordia-assets/src/importer.rs
+@source_line 116
+
+---
+
+@fn DerivedCache.get
+@purpose The blob under `key`, if cached
+@sig (self, key: DdcKey) -> bytes? ! AssetError
+@source_file crates/concordia-assets/src/importer.rs
+@source_line 118
+
+---
+
+@fn DerivedCache.put
+@purpose Caches `bytes` under `key`
+@sig (self, key: DdcKey, bytes: bytes) -> None ! AssetError
+@source_file crates/concordia-assets/src/importer.rs
+@source_line 120
+
+---
+
+@trait Importer
+@purpose Turns source files into derived data
+@extends Send, Sync
+@requires
+  fn name(self) -> str
+  fn version(self) -> u32
+  fn extensions(self) -> [str]
+  fn default_settings(self) -> Value
+  fn import(self, input: ImportInput) -> ImportOutput ! AssetError
+@implementors [AnimGraphImporter, ImageImporter, MaterialImporter, CueImporter, SoundImporter, FbxImporter, GltfImporter, FontImporter, ThemeImporter]
+@source_file crates/concordia-assets/src/importer.rs
+@source_line 159
+
+---
+
+@fn Importer.name
+@purpose Unique name (written to sidecars)
+@sig (self) -> str
+@source_file crates/concordia-assets/src/importer.rs
+@source_line 161
+
+---
+
+@fn Importer.version
+@purpose Bumped when output changes (part of the DDC key)
+@sig (self) -> u32
+@source_file crates/concordia-assets/src/importer.rs
+@source_line 163
+
+---
+
+@fn Importer.extensions
+@purpose Lowercase extensions handled, without the dot
+@sig (self) -> [str]
+@source_file crates/concordia-assets/src/importer.rs
+@source_line 165
+
+---
+
+@fn Importer.default_settings
+@purpose Settings for a new sidecar
+@sig (self) -> Value
+@source_file crates/concordia-assets/src/importer.rs
+@source_line 167
+
+---
+
+@fn Importer.import
+@purpose Imports one file; must be deterministic
+@sig (self, input: ImportInput) -> ImportOutput ! AssetError
+@source_file crates/concordia-assets/src/importer.rs
+@source_line 169
+
+---
+
+@trait AssetSource
+@purpose Loads mesh, material and texture data by reference (errors are human-readable)
+@requires
+  fn mesh(mut self, reference: AssetRef) -> MeshData ! str
+  fn material(mut self, reference: AssetRef) -> Material ! str
+  fn texture(mut self, reference: AssetRef) -> TextureData ! str
+@implementors [AssetDb, BuiltinsOnly, LoadedAssets, MemoryAssets]
+@source_file crates/concordia-assets/src/source.rs
+@source_line 7
+
+---
+
+@fn AssetSource.mesh
+@purpose A mesh
+@sig (mut self, reference: AssetRef) -> MeshData ! str
+@source_file crates/concordia-assets/src/source.rs
+@source_line 9
+
+---
+
+@fn AssetSource.material
+@purpose A material
+@sig (mut self, reference: AssetRef) -> Material ! str
+@source_file crates/concordia-assets/src/source.rs
+@source_line 11
+
+---
+
+@fn AssetSource.texture
+@purpose A texture
+@sig (mut self, reference: AssetRef) -> TextureData ! str
+@source_file crates/concordia-assets/src/source.rs
+@source_line 13
+
+---
+
+@fn anim_graph::yes
+@sig () -> bool
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 114
+
+---
+
+@fn one
+@sig () -> u32
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 118
+
+---
+
+@fn reachable_states
+@purpose States reachable from `start` through transitions that aren't disabled
+@sig (start: str, transitions: [StateTransition]) -> set[str]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 555
+
+---
+
+@fn node_error
+@sig (node: str, reason: impl Into[str]) -> AnimGraphError
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 568
+
+---
+
+@fn anim_graph::check_name
+@sig (name: str) -> None ! str
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 575
+
+---
+
+@fn seconds
+@purpose A duration field: finite and not negative
+@sig (field: str, value: f32) -> None ! str
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 590
+
+---
+
+@fn read_animgraph
+@purpose Reads and validates `.animgraph.ron` text
+@sig (text: str) -> AnimGraph ! AnimGraphError
+@calls [concordia-scene.read_document]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 599
+
+---
+
+@fn write_animgraph
+@purpose Writes a graph as canonical `.animgraph.ron` text
+@sig (graph: AnimGraph) -> str ! AnimGraphError
+@calls [AnimGraph.validate, concordia-scene.write_document]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 607
+
+---
+
+@fn srgb_to_linear
+@purpose An 8-bit sRGB-encoded value as linear
+@sig (c: u8) -> f32
+@source_file crates/concordia-assets/src/data.rs
+@source_line 102
+
+---
+
+@fn data::yes
+@sig () -> bool
+@source_file crates/concordia-assets/src/data.rs
+@source_line 247
+
+---
+
+@fn validate_events
+@purpose Checks a clip's events: finite times within `0..=duration`, in order, with non-empty names
+@sig (clip: ClipData) -> None ! str
+@source_file crates/concordia-assets/src/data.rs
+@source_line 354
+
+---
+
+@fn relative
+@purpose A project-relative path without `..`, roots or prefixes
+@sig (path: Path) -> PathBuf ! AssetError
+@source_file crates/concordia-assets/src/db.rs
+@source_line 585
+
+---
+
+@fn prefab_doc
+@purpose Reads a loaded artifact as a prefab document (an error if it is another kind)
+@sig (reference: AssetRef, kind: AssetKind, bytes: bytes, registry: TypeRegistry) -> PrefabDoc ! AssetError
+@calls [concordia-scene.read_prefab]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 600
+
+---
+
+@fn embedded_normal
+@purpose One render vertex's normal: its corners' smooth normals blended by its weights
+@sig (e: Embedded, sim: [Vec3], smooth: [Vec3], indices: [u32]) -> Vec3
+@calls [corners, triangle_normal]
+@source_file crates/concordia-assets/src/embedding.rs
+@source_line 83
+
+---
+
+@fn square_tangent
+@purpose `tangent` with its part along `normal` removed, then normalized (kept when nothing is left)
+@sig (tangent: [f32; 4], normal: Vec3) -> [f32; 4]
+@source_file crates/concordia-assets/src/embedding.rs
+@source_line 98
+
+---
+
+@fn corners
+@purpose Triangle `t`'s corners (none when it or a corner is out of range)
+@sig (points: [Vec3], indices: [u32], t: u32) -> [Vec3; 3]?
+@source_file crates/concordia-assets/src/embedding.rs
+@source_line 105
+
+---
+
+@fn triangle_normal
+@purpose A triangle's unit normal (zero when degenerate)
+@sig (t: [Vec3; 3]) -> Vec3
+@source_file crates/concordia-assets/src/embedding.rs
+@source_line 115
+
+---
+
+@fn vertex_normals
+@purpose Area-weighted vertex normals: each vertex sums its triangles' cross products in triangle order, then normalizes (+y...
+@sig (positions: [[f32; 3]], indices: [u32]) -> [f32]
+@calls [cross, sub, normalize]
+@source_file crates/concordia-assets/src/embedding.rs
+@source_line 121
+
+---
+
+@fn sub
+@sig (a: [f32; 3], b: [f32; 3]) -> [f32; 3]
+@source_file crates/concordia-assets/src/embedding.rs
+@source_line 139
+
+---
+
+@fn cross
+@sig (a: [f32; 3], b: [f32; 3]) -> [f32; 3]
+@source_file crates/concordia-assets/src/embedding.rs
+@source_line 143
+
+---
+
+@fn normalize
+@sig (v: [f32; 3]) -> [f32; 3]?
+@source_file crates/concordia-assets/src/embedding.rs
+@source_line 151
+
+---
+
+@fn io
+@sig (path: Path, e: impl Display) -> AssetError
+@source_file crates/concordia-assets/src/error.rs
+@source_line 56
+
+---
+
+@fn checked_dir
+@purpose `dir` resolved under `root`; it must be relative, stay inside, and exist
+@sig (root: Path, dir: str) -> PathBuf ! ApiError
+@calls [files::invalid]
+@source_file crates/concordia-assets/src/files.rs
+@source_line 98
+
+---
+
+@fn walk
+@purpose Project-relative paths and sizes of the visible files under `dir`
+@sig (root: Path, dir: Path) -> [(str, u64)]
+@source_file crates/concordia-assets/src/files.rs
+@source_line 117
+
+---
+
+@fn files::describe
+@sig (db: AssetDb, imported: dict[str, AssetId], path: str, size: u64) -> ProjectFile
+@calls [kind_of, AssetDb.importer_name]
+@source_file crates/concordia-assets/src/files.rs
+@source_line 133
+
+---
+
+@fn kind_of
+@purpose A file's kind from its name
+@sig (path: str) -> FileKind
+@source_file crates/concordia-assets/src/files.rs
+@source_line 149
+
+---
+
+@fn files::invalid
+@sig (message: str) -> ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.at]
+@source_file crates/concordia-assets/src/files.rs
+@source_line 162
+
+---
+
+@fn image_importer::decode
+@purpose Decodes image bytes into a texture (used by the glTF importer for embedded images too)
+@sig (bytes: bytes, settings: ImageSettings) -> TextureData ! str
+@calls [half_bytes, downsample]
+@source_file crates/concordia-assets/src/image_importer.rs
+@source_line 86
+
+---
+
+@fn downsample
+@purpose 2×2 box filter of RGBA8 (normal maps renormalized)
+@sig (src: bytes, w: u32, h: u32, normal: bool) -> bytes
+@calls [renormalize]
+@source_file crates/concordia-assets/src/image_importer.rs
+@source_line 134
+
+---
+
+@fn renormalize
+@sig (texel: [u8; 4]) -> None
+@source_file crates/concordia-assets/src/image_importer.rs
+@source_line 158
+
+---
+
+@fn half_bytes
+@purpose f32 RGBA → IEEE half RGBA bytes (round to nearest even via f32 bit manipulation)
+@sig (values: [f32]) -> bytes
+@calls [f32_to_f16]
+@source_file crates/concordia-assets/src/image_importer.rs
+@source_line 167
+
+---
+
+@fn f32_to_f16
+@sig (value: f32) -> u16
+@source_file crates/concordia-assets/src/image_importer.rs
+@source_line 174
+
+---
+
+@fn import_jobs
+@purpose The process's import job pool, created on first use with one thread per core
+@sig () -> JobSystem ! AssetError
+@calls [concordia-core.JobSystem.new]
+@source_file crates/concordia-assets/src/importer.rs
+@source_line 148
+
+---
+
+@fn encode
+@purpose Postcard-encodes derived data (what importers put in `Artifact::bytes`)
+@sig [T: Serialize](value: T) -> bytes ! AssetError
+@source_file crates/concordia-assets/src/importer.rs
+@source_line 173
+
+---
+
+@fn importer::decode
+@purpose Decodes postcard-encoded derived data
+@sig [T: DeserializeOwned](bytes: bytes) -> T ! AssetError
+@source_file crates/concordia-assets/src/importer.rs
+@source_line 178
+
+---
+
+@fn import_key
+@purpose blake3 over importer name and version, platform, canonical settings and source bytes
+@sig (importer: str, version: u32, platform: str, settings: Value, source: bytes) -> DdcKey
+@calls [concordia-core.DdcKey.of]
+@source_file crates/concordia-assets/src/key.rs
+@source_line 13
+
+---
+
+@fn artifact_key
+@purpose The key of one artifact of an import
+@sig (import: DdcKey, sub_path: str) -> DdcKey
+@calls [concordia-core.DdcKey.of]
+@source_file crates/concordia-assets/src/key.rs
+@source_line 33
+
+---
+
+@fn register_types
+@purpose Registers the asset components (`MeshRenderer`, `Skinned`, `PieceRenderer`, `ClothRenderer`) and the `Material` and...
+@sig (registry: TypeRegistry) -> None ! RegistryError
+@calls [concordia-terra.register_component, concordia-reflect.TypeRegistry.register]
+@source_file crates/concordia-assets/src/lib.rs
+@source_line 75
+
+---
+
+@fn material::check_name
+@sig (name: str) -> None ! MaterialError
+@source_file crates/concordia-assets/src/material.rs
+@source_line 458
+
+---
+
+@fn in_range
+@sig (field: str, value: f32, min: f32, max: f32) -> None ! MaterialError
+@source_file crates/concordia-assets/src/material.rs
+@source_line 470
+
+---
+
+@fn all_in_range
+@sig (field: str, values: [f32], min: f32, max: f32) -> None ! MaterialError
+@calls [in_range]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 482
+
+---
+
+@fn read_material
+@purpose Reads `.material.ron` text: the layered format, or an M1 flat material migrated to one slab
+@sig (text: str) -> Material ! MaterialError
+@calls [read_material_with_format]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 499
+
+---
+
+@fn read_material_with_format
+@purpose [`read_material`], also saying which format the text was in
+@sig (text: str) -> (Material, MaterialFormat) ! MaterialError
+@calls [concordia-scene.read_document]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 504
+
+---
+
+@fn write_material
+@purpose Writes a material as canonical `.material.ron` text
+@sig (material: Material) -> str ! MaterialError
+@calls [Material.validate, concordia-scene.write_document]
+@source_file crates/concordia-assets/src/material.rs
+@source_line 517
+
+---
+
+@fn material_path
+@purpose A project-relative `.material.ron` path
+@sig (path: str) -> PathBuf ! ApiError
+@calls [concordia-api.ApiError.new, relative]
+@source_file crates/concordia-assets/src/material_method.rs
+@source_line 126
+
+---
+
+@fn write_file
+@sig (abs: Path, text: str) -> None ! ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-assets/src/material_method.rs
+@source_line 136
+
+---
+
+@fn refused
+@purpose An invalid material, with the node, the `node.field` and a pointer into the params
+@sig (e: MaterialError, material: Material) -> ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.see, MaterialError.field, concordia-api.ApiError.with, MaterialError.node, pointer, concordia-api.ApiError.at]
+@source_file crates/concordia-assets/src/material_method.rs
+@source_line 146
+
+---
+
+@fn pointer
+@purpose `/material/nodes/<node>/<Variant>[/<field path>]` for `node.field[i]`.
+@sig (material: Material, node: str, field: str?) -> str?
+@calls [Material.node]
+@source_file crates/concordia-assets/src/material_method.rs
+@source_line 162
+
+---
+
+@fn mesh_of
+@purpose The mesh a part belongs to: "mesh/<name>/<part>" → "mesh/<name>"
+@sig (path: str) -> str
+@source_file crates/concordia-assets/src/meshlet_stats.rs
+@source_line 59
+
+---
+
+@fn mesh_totals
+@purpose Triangles per mesh, over all its parts (the `auto` rule counts whole meshes)
+@sig (meshes: [(str, MeshData)]) -> dict[str, usize]
+@calls [mesh_of]
+@source_file crates/concordia-assets/src/meshlet_stats.rs
+@source_line 64
+
+---
+
+@fn meshlet_stats::describe
+@purpose One part's entry: its statistics, or why it has no meshlets
+@sig (path: str, mesh: MeshData, mesh_triangles: usize, settings: Value) -> MeshMeshlets ! AssetError
+@calls [concordia-cluster.MeshletMesh.decode, concordia-cluster.MeshletStats.of, missing_reason]
+@source_file crates/concordia-assets/src/meshlet_stats.rs
+@source_line 73
+
+---
+
+@fn missing_reason
+@purpose Why a mesh has no meshlets, from its import setting and content
+@sig (mesh: MeshData, mesh_triangles: usize, settings: Value) -> str
+@source_file crates/concordia-assets/src/meshlet_stats.rs
+@source_line 99
+
+---
+
+@fn db
+@sig (engine: Engine) -> AssetDb ! ApiError
+@calls [concordia-api.Engine.state_mut, concordia-api.ApiError.new]
+@source_file crates/concordia-assets/src/module.rs
+@source_line 100
+
+---
+
+@fn publish_asset
+@purpose Tells `asset` subscribers that a file was written or imported
+@sig (engine: Engine, path: str, id: AssetId, actor: str) -> None
+@calls [concordia-api.Engine.publish_event]
+@source_file crates/concordia-assets/src/module.rs
+@source_line 110
+
+---
+
+@fn api_error
+@sig (e: AssetError) -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-assets/src/module.rs
+@source_line 117
+
+---
+
+@fn check_parent
+@purpose A parent must exist in the edit world
+@sig (engine: Engine, parent: EntityId?) -> None ! ApiError
+@calls [concordia-api.Engine.world, concordia-terra.World.contains, concordia-api.ApiError.new, concordia-api.ApiError.at]
+@source_file crates/concordia-assets/src/prefab_method.rs
+@source_line 78
+
+---
+
+@fn load
+@purpose Reads the prefab artifact `asset` names
+@sig (engine: Engine, asset: AssetRef) -> PrefabDoc ! ApiError
+@calls [db, AssetDb.load_artifact, api_error, concordia-api.ApiError.at, prefab_doc, concordia-api.Engine.registry, prefab_method::invalid]
+@source_file crates/concordia-assets/src/prefab_method.rs
+@source_line 90
+
+---
+
+@fn place
+@purpose Sets the root's parent and translation
+@sig (components: dict[str, Value], parent: EntityId?, at: [f32; 3]?) -> None
+@source_file crates/concordia-assets/src/prefab_method.rs
+@source_line 101
+
+---
+
+@fn prefab_method::invalid
+@sig (message: str) -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-assets/src/prefab_method.rs
+@source_line 110
+
+---
+
+@fn mesh
+@purpose Builds a mesh (with bounds) from vertices and a triangle list
+@sig (vertices: [Vertex], indices: [u32]) -> MeshData
+@calls [MeshData.compute_aabb]
+@source_file crates/concordia-assets/src/shapes.rs
+@source_line 11
+
+---
+
+@fn cube
+@purpose A box of `size` centred on the origin: 24 vertices (flat faces), 12 triangles
+@sig (size: [f32; 3]) -> MeshData
+@calls [mesh]
+@source_file crates/concordia-assets/src/shapes.rs
+@source_line 25
+
+---
+
+@fn plane
+@purpose A `size` plane on XZ facing +Y, centred on the origin
+@sig (size: [f32; 2]) -> MeshData
+@calls [mesh]
+@source_file crates/concordia-assets/src/shapes.rs
+@source_line 53
+
+---
+
+@fn sphere
+@purpose A UV sphere of `radius` with `segments` around and `rings` from pole to pole
+@sig (radius: f32, segments: u32, rings: u32) -> MeshData
+@calls [mesh]
+@source_file crates/concordia-assets/src/shapes.rs
+@source_line 66
+
+---
+
+@fn weld_positions
+@purpose `positions` with bit-identical points merged (-0 and 0 are one), first occurrence first
+@sig (positions: [[f32; 3]]) -> Welded
+@source_file crates/concordia-assets/src/weld.rs
+@source_line 15

@@ -1,0 +1,356 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-terra/query
+@lang rust
+@version 0.0.0
+@purpose Typed queries over archetypes, sequential and parallel
+@depends [concordia-core, concordia-reflect, concordia-terra, concordia-terra/storage]
+@aid_version 0.2
+@code_version git:084072a8
+
+---
+
+@const ONE
+@type NonZeroUsize
+@value NonZeroUsize::MIN
+@source_file crates/concordia-terra/src/query/mod.rs
+@source_line 53
+
+---
+
+@type ViewColumn
+@kind newtype
+@purpose A column (or shared value) as a query fetches it (implementation detail of [`QueryElem`])
+@fields
+  0: ViewCol
+@source_file crates/concordia-terra/src/query/data.rs
+@source_line 12
+
+---
+
+@type ViewCol
+@kind enum
+@purpose Shared for reads, exclusive for writes; a shared or tag component is one value for all rows
+@variants
+  | Read(dyn Column) — Read-only
+  | Write(dyn Column) — Writable
+  | Shared(dyn DynReflect) — One value for every row (shared and tag components; read-only)
+@source_file crates/concordia-terra/src/query/data.rs
+@source_line 15
+
+---
+
+@type ReadSlice
+@kind enum
+@purpose The rows a `&T` element reads: a column, or one shared value for every row
+@generic_params T
+@variants
+  | Rows([T]) — One value per row
+  | One(T) — The same value for every row
+@source_file crates/concordia-terra/src/query/data.rs
+@source_line 26
+
+---
+
+@type ElemAccess
+@kind struct
+@purpose Which component an element touches, and how
+@fields
+  type_id: TypeId — The component's Rust type
+  name: str — Its stable name
+  mutable: bool — True for `&mut T`
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-terra/src/query/data.rs
+@source_line 35
+
+---
+
+@type With
+@kind newtype
+@purpose Matches entities that have `T` (without fetching it)
+@generic_params T
+@fields
+  0: PhantomData[T]
+@methods collect, names
+@implements [QueryFilter]
+@source_file crates/concordia-terra/src/query/filter.rs
+@source_line 22
+
+---
+
+@fn With.collect
+@sig (with: [TypeId], _: [TypeId]) -> None
+@trait_impl QueryFilter
+@source_file crates/concordia-terra/src/query/filter.rs
+@source_line 28
+
+---
+
+@fn With.names
+@sig (with: [str], _: [str]) -> None
+@calls [name_of]
+@trait_impl QueryFilter
+@source_file crates/concordia-terra/src/query/filter.rs
+@source_line 32
+
+---
+
+@type Without
+@kind newtype
+@purpose Matches entities that lack `T`
+@generic_params T
+@fields
+  0: PhantomData[T]
+@methods collect, names
+@implements [QueryFilter]
+@source_file crates/concordia-terra/src/query/filter.rs
+@source_line 25
+
+---
+
+@fn Without.collect
+@sig (_: [TypeId], without: [TypeId]) -> None
+@trait_impl QueryFilter
+@source_file crates/concordia-terra/src/query/filter.rs
+@source_line 38
+
+---
+
+@fn Without.names
+@sig (_: [str], without: [str]) -> None
+@calls [name_of]
+@trait_impl QueryFilter
+@source_file crates/concordia-terra/src/query/filter.rs
+@source_line 42
+
+---
+
+@type Source
+@kind enum
+@purpose Where one query element reads from in one archetype
+@variants
+  | Column(usize)
+  | Shared(ComponentId, u32)
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-terra/src/query/mod.rs
+@source_line 26
+
+---
+
+@type QueryState
+@kind struct
+@purpose Cached matching state for query `D` with filter `F`; new archetypes are picked up on each run
+@generic_params D: QueryData, F: QueryFilter
+@fields
+  elems: [ElemAccess]
+  with: [TypeId]
+  without: [TypeId]
+  world: u64
+  columns: [[Source]?] — Per archetype: where `D`'s elements come from, if it matches
+  marker: PhantomData[fn() -> (D, F)]
+@methods new, for_each, par_for_each, mark_written, update, match_archetype
+@source_file crates/concordia-terra/src/query/mod.rs
+@source_line 56
+
+---
+
+@fn QueryState.new
+@purpose Builds the query, rejecting repeated components
+@sig () -> QueryState ! QueryError
+@calls [QueryData.elems, QueryFilter.collect]
+@source_file crates/concordia-terra/src/query/mod.rs
+@source_line 68
+
+---
+
+@fn QueryState.for_each
+@purpose Calls `f` for every matching entity
+@sig (mut self, world: World, f: fn(EntityId, Item) -> None) -> None
+@calls [QueryState.update, matched, fetch, QueryData.get, QueryState.mark_written]
+@source_file crates/concordia-terra/src/query/mod.rs
+@source_line 90
+
+---
+
+@fn QueryState.par_for_each
+@purpose Calls `f` for every matching entity in parallel, in fixed `chunk`-row pieces
+@sig (mut self, world: World, jobs: JobSystem, chunk: NonZeroUsize, f: fn(EntityId, Item) -> None + Sync) -> None
+@calls [QueryState.update, matched, fetch, split_chunks, concordia-core.JobSystem.par_chunks_mut, QueryData.get, QueryState.mark_written]
+@source_file crates/concordia-terra/src/query/mod.rs
+@source_line 106
+
+---
+
+@fn QueryState.mark_written
+@purpose A query with `&mut` access counts as changing every entity it visited
+@sig (self, world: World) -> None
+@calls [concordia-terra.ChangeLog.bump, matched]
+@source_file crates/concordia-terra/src/query/mod.rs
+@source_line 133
+
+---
+
+@fn QueryState.update
+@sig (mut self, world: World) -> None
+@calls [QueryState.match_archetype]
+@source_file crates/concordia-terra/src/query/mod.rs
+@source_line 143
+
+---
+
+@fn QueryState.match_archetype
+@sig (self, arch: Archetype, world: World) -> [Source]?
+@calls [concordia-terra.ComponentIndex.id_of, concordia-terra/storage.Archetype.has, concordia-terra/storage.Archetype.column_index, concordia-terra/storage.Archetype.shared_value]
+@source_file crates/concordia-terra/src/query/mod.rs
+@source_line 154
+
+---
+
+@type Piece
+@kind alias
+@generic_params D
+@fields
+  (alias): ([EntityId], D::Slices)
+@source_file crates/concordia-terra/src/query/mod.rs
+@source_line 184
+
+---
+
+@trait QueryElem
+@purpose One component access in a query: `&T` or `&mut T`
+@requires
+  fn access() -> ElemAccess
+  fn slice_view(column: ViewColumn) -> Slice
+  fn get(slice: Slice, row: usize) -> Item
+  fn split_at(slice: Slice, mid: usize) -> (Slice, Slice)
+@source_file crates/concordia-terra/src/query/data.rs
+@source_line 45
+
+---
+
+@fn QueryElem.access
+@purpose The access this element needs
+@sig () -> ElemAccess
+@source_file crates/concordia-terra/src/query/data.rs
+@source_line 51
+
+---
+
+@fn QueryElem.slice_view
+@sig (column: ViewColumn) -> Slice
+@source_file crates/concordia-terra/src/query/data.rs
+@source_line 53
+
+---
+
+@fn QueryElem.get
+@sig (slice: Slice, row: usize) -> Item
+@source_file crates/concordia-terra/src/query/data.rs
+@source_line 55
+
+---
+
+@fn QueryElem.split_at
+@sig (slice: Slice, mid: usize) -> (Slice, Slice)
+@source_file crates/concordia-terra/src/query/data.rs
+@source_line 57
+
+---
+
+@trait QueryData
+@purpose The data a query yields per entity
+@requires
+  fn elems() -> [ElemAccess]
+  fn fetch_view(columns: [ViewColumn]) -> Slices
+  fn get(slices: Slices, row: usize) -> Item
+  fn split_at(slices: Slices, mid: usize) -> (Slices, Slices)
+@source_file crates/concordia-terra/src/query/data.rs
+@source_line 131
+
+---
+
+@fn QueryData.elems
+@purpose Accesses, one per element, in order
+@sig () -> [ElemAccess]
+@source_file crates/concordia-terra/src/query/data.rs
+@source_line 137
+
+---
+
+@fn QueryData.fetch_view
+@sig (columns: [ViewColumn]) -> Slices
+@source_file crates/concordia-terra/src/query/data.rs
+@source_line 139
+
+---
+
+@fn QueryData.get
+@sig (slices: Slices, row: usize) -> Item
+@source_file crates/concordia-terra/src/query/data.rs
+@source_line 141
+
+---
+
+@fn QueryData.split_at
+@sig (slices: Slices, mid: usize) -> (Slices, Slices)
+@source_file crates/concordia-terra/src/query/data.rs
+@source_line 143
+
+---
+
+@trait QueryFilter
+@purpose Restricts which archetypes a query matches
+@requires
+  fn collect(with: [TypeId], without: [TypeId]) -> None
+  fn names(with: [str], without: [str]) -> None
+@implementors [With, Without]
+@source_file crates/concordia-terra/src/query/filter.rs
+@source_line 9
+
+---
+
+@fn QueryFilter.collect
+@purpose Adds required and excluded component types
+@sig (with: [TypeId], without: [TypeId]) -> None
+@source_file crates/concordia-terra/src/query/filter.rs
+@source_line 11
+
+---
+
+@fn QueryFilter.names
+@purpose Adds required and excluded components by stable name (for processor views)
+@sig (with: [str], without: [str]) -> None
+@source_file crates/concordia-terra/src/query/filter.rs
+@source_line 14
+
+---
+
+@fn name_of
+@sig [T: Component]() -> str
+@calls [concordia-reflect.Reflect.type_info]
+@source_file crates/concordia-terra/src/query/filter.rs
+@source_line 17
+
+---
+
+@fn fetch
+@purpose The slices for `sources`, from `columns` and the world's shared values
+@sig [D: QueryData](columns: [dyn Column], shared: SharedStore, sources: [Source]) -> Slices
+@calls [concordia-terra/storage.SharedStore.get_reflect, QueryData.fetch_view]
+@source_file crates/concordia-terra/src/query/mod.rs
+@source_line 32
+
+---
+
+@fn matched
+@sig (list: [Archetype], columns: [[Source]?]) -> impl Iterator[Item=(Archetype, [Source])]
+@source_file crates/concordia-terra/src/query/mod.rs
+@source_line 174
+
+---
+
+@fn split_chunks
+@sig [D: QueryData](ids: [EntityId], slices: Slices, chunk: usize, out: [Piece[D]]) -> None
+@calls [QueryData.split_at]
+@source_file crates/concordia-terra/src/query/mod.rs
+@source_line 186

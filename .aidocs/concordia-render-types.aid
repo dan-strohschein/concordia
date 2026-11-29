@@ -1,0 +1,458 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-render-types
+@lang rust
+@version 0.0.0
+@purpose The render vocabulary shared by the GPU renderer (`concordia-render`) and the reference path tracer...
+@depends [concordia-terra]
+@aid_version 0.2
+@code_version git:13b53baf
+
+---
+
+@const AGX_INSET
+@purpose AgX inset matrix (rows)
+@type [[f32; 3]; 3]
+@source_file crates/concordia-render-types/src/tonemap.rs
+@source_line 12
+
+---
+
+@const AGX_OUTSET
+@purpose AgX outset matrix (rows; the inverse transform back to display primaries)
+@type [[f32; 3]; 3]
+@source_file crates/concordia-render-types/src/tonemap.rs
+@source_line 18
+
+---
+
+@const AGX_MIN_EV
+@type f32
+@value -12.473_93
+@source_file crates/concordia-render-types/src/tonemap.rs
+@source_line 23
+
+---
+
+@const AGX_MAX_EV
+@type f32
+@value 4.026_069
+@source_file crates/concordia-render-types/src/tonemap.rs
+@source_line 24
+
+---
+
+@type ProjectionError
+@kind newtype
+@purpose Why a projection cannot make a matrix
+@fields
+  0: str
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-render-types/src/camera.rs
+@source_line 12
+
+---
+
+@type Projection
+@kind enum
+@purpose How the camera projects (reverse-Z for both)
+@variants
+  | Perspective(fov_y: f32, near: f32, far: f32) — Perspective with a vertical field of view in radians
+  | Orthographic(height: f32, near: f32, far: f32) — Orthographic; `height` world units fill the image vertically
+@methods matrix, default
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-render-types/src/components.rs
+@source_line 9
+
+---
+
+@fn Projection.matrix
+@purpose The projection matrix for `aspect` (width / height); near maps to depth 1, far to 0
+@sig (self, aspect: f32) -> Mat4 ! ProjectionError
+@source_file crates/concordia-render-types/src/camera.rs
+@source_line 16
+
+---
+
+@fn Projection.default
+@sig () -> Projection
+@trait_impl Default
+@source_file crates/concordia-render-types/src/components.rs
+@source_line 31
+
+---
+
+@type Msaa
+@kind enum
+@purpose Multisample anti-aliasing
+@variants
+  | Off — One sample per pixel
+  | X4 — Four samples per pixel
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render-types/src/components.rs
+@source_line 42
+
+---
+
+@type Tonemap
+@kind enum
+@purpose Maps HDR scene color to the display
+@variants
+  | AgX — AgX: filmic, hue-stable highlight roll-off (Godot 4.4+ offers the same curve)
+  | KhronosPbrNeutral — Khronos PBR Neutral: keeps base colors faithful, compresses only highlights
+  | AcesFitted — ACES fitted curve (Narkowicz): punchy contrast
+  | Linear — Clamp to [0, 1] (exact colors for tests and unlit UI-like scenes)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render-types/src/components.rs
+@source_line 52
+
+---
+
+@type Camera
+@kind struct
+@purpose A view into the world (the entity's `Transform` places it; it looks down its -Z)
+@fields
+  projection: Projection — Projection
+  clear: [f32; 4] — Linear clear color (RGBA)
+  msaa: Msaa — Anti-aliasing
+  exposure_ev100: f32 — Exposure as EV100 (physical camera; 15 suits direct sunlight)
+  tonemap: Tonemap — Tone mapping
+  priority: i32 — The highest priority camera is the default view
+@methods default, exposure
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-render-types/src/components.rs
+@source_line 68
+
+---
+
+@fn Camera.default
+@sig () -> Camera
+@calls [Projection.default]
+@trait_impl Default
+@source_file crates/concordia-render-types/src/components.rs
+@source_line 86
+
+---
+
+@fn Camera.exposure
+@purpose Multiplier from scene luminance to display: 1 / (1.2 · 2^EV100) (Lagarde & de Rousiers 2014)
+@sig (self) -> f32
+@source_file crates/concordia-render-types/src/components.rs
+@source_line 100
+
+---
+
+@type DirectionalLight
+@kind struct
+@purpose Sun-like light shining along the entity's -Z
+@fields
+  color: [f32; 3] — Linear color
+  illuminance_lux: f32 — Illuminance in lux (direct sunlight ≈ 100 000)
+  shadows: CascadeSettings? — Cascaded shadows (off when absent; only the first directional light casts them)
+  angular_radius: f32 — Angular radius of the sun's disc in radians (0: a hard sun; the real sun ≈ 0.0047; M4 4.7d).
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-render-types/src/components.rs
+@source_line 109
+
+---
+
+@fn DirectionalLight.default
+@sig () -> DirectionalLight
+@trait_impl Default
+@source_file crates/concordia-render-types/src/components.rs
+@source_line 125
+
+---
+
+@type PointLight
+@kind struct
+@purpose Omnidirectional light at the entity's position
+@fields
+  color: [f32; 3] — Linear color
+  intensity_lumens: f32 — Luminous power in lumens (a 60 W bulb ≈ 800)
+  range: f32 — Distance where the light fades to zero (also its clustering bound)
+  shadows: LocalShadowSettings? — Shadows on virtual shadow maps (M4 4.7c); `None`: unshadowed (the default)
+  source_radius: f32 — Radius of the emitting sphere in metres (0: a point; softens shadows, M4 4.7d).
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-render-types/src/components.rs
+@source_line 139
+
+---
+
+@fn PointLight.default
+@sig () -> PointLight
+@trait_impl Default
+@source_file crates/concordia-render-types/src/components.rs
+@source_line 157
+
+---
+
+@type SpotLight
+@kind struct
+@purpose Cone light along the entity's -Z
+@fields
+  color: [f32; 3] — Linear color
+  intensity_lumens: f32 — Luminous power in lumens (as if unshielded; the cone does not concentrate it)
+  range: f32 — Distance where the light fades to zero
+  inner_angle: f32 — Half-angle (radians) of full intensity
+  outer_angle: f32 — Half-angle (radians) where the light reaches zero (≥ inner)
+  shadows: LocalShadowSettings? — Shadows on virtual shadow maps (M4 4.7c); `None`: unshadowed (the default)
+  source_radius: f32 — Radius of the emitting sphere in metres (0: a point; softens shadows, M4 4.7d).
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-render-types/src/components.rs
+@source_line 172
+
+---
+
+@fn SpotLight.default
+@sig () -> SpotLight
+@trait_impl Default
+@source_file crates/concordia-render-types/src/components.rs
+@source_line 196
+
+---
+
+@type Environment
+@kind struct
+@purpose Sky light and background from an HDR equirectangular texture (the first one in the world is used)
+@fields
+  map: AssetRef — HDR equirectangular texture (an imported `.hdr`).
+  intensity: f32 — Radiance multiplier (nits per texel unit; exposure applies as for lights)
+  skybox: bool — Draw the map behind everything
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render-types/src/components.rs
+@source_line 213
+
+---
+
+@type PcfKernel
+@kind enum
+@purpose Percentage-closer filter size
+@variants
+  | X3 — 3×3 texels (tent-filtered)
+  | X5 — 5×5 texels (softer)
+@methods radius
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render-types/src/shadow_settings.rs
+@source_line 8
+
+---
+
+@fn PcfKernel.radius
+@purpose Kernel radius in texels
+@sig (self) -> u32
+@source_file crates/concordia-render-types/src/shadow_settings.rs
+@source_line 18
+
+---
+
+@type LocalShadowSettings
+@kind struct
+@purpose Shadow settings of a point or spot light (M4 4.7c; `None` on the light: unshadowed)
+@fields
+  depth_bias: f32 — Receiver depth bias in shadow texels
+  normal_bias: f32 — Receiver offset along the normal, in shadow texels
+  pcf: PcfKernel — Filter
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-render-types/src/shadow_settings.rs
+@source_line 29
+
+---
+
+@fn LocalShadowSettings.default
+@sig () -> LocalShadowSettings
+@trait_impl Default
+@source_file crates/concordia-render-types/src/shadow_settings.rs
+@source_line 41
+
+---
+
+@type CascadeSettings
+@kind struct
+@purpose Shadow settings of a directional light
+@fields
+  cascades: u8 — Cascades (1..=4).
+  max_distance: f32 — Shadows end this far from the camera (view distance)
+  split_lambda: f32 — Blend between logarithmic (1) and uniform (0) splits
+  resolution: u32 — Shadow map size per cascade (texels per side)
+  depth_bias: f32 — Constant depth bias in world units
+  normal_bias: f32 — Receiver offset along the normal, in shadow texels
+  pcf: PcfKernel — Filter
+  stabilize: bool — Snap cascades to the texel grid so shadows do not shimmer while the camera moves
+@methods default, validate
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-render-types/src/shadow_settings.rs
+@source_line 53
+
+---
+
+@fn CascadeSettings.default
+@sig () -> CascadeSettings
+@trait_impl Default
+@source_file crates/concordia-render-types/src/shadow_settings.rs
+@source_line 79
+
+---
+
+@fn CascadeSettings.validate
+@purpose Why these settings are invalid, if they are
+@sig (self) -> None ! str
+@source_file crates/concordia-render-types/src/shadow_settings.rs
+@source_line 95
+
+---
+
+@type SpotCone
+@kind struct
+@purpose A spot light's cone: attenuation saturate(cos θ · scale + offset)², full inside the inner half-angle and zero...
+@fields
+  scale: f32 — 1 / (cos inner − cos outer)
+  offset: f32 — −cos outer · scale
+@methods new, attenuation
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-render-types/src/units.rs
+@source_line 19
+
+---
+
+@fn SpotCone.new
+@purpose The cone between half-angles `inner` and `outer` (radians)
+@sig (inner: f32, outer: f32) -> SpotCone
+@source_file crates/concordia-render-types/src/units.rs
+@source_line 28
+
+---
+
+@fn SpotCone.attenuation
+@purpose The attenuation at `cos_theta` from the spot's axis
+@sig (self, cos_theta: f32) -> f32
+@source_file crates/concordia-render-types/src/units.rs
+@source_line 38
+
+---
+
+@fn view_matrix
+@purpose The view matrix of a camera entity's world matrix (scale removed; looks down -Z)
+@sig (world: Mat4) -> Mat4
+@source_file crates/concordia-render-types/src/camera.rs
+@source_line 50
+
+---
+
+@fn pick_camera
+@purpose The camera a frame uses: `requested` if it is among `cameras` (entity, priority), else, with no request, the highest...
+@sig (cameras: impl IntoIterator[Item=(EntityId, i32)], requested: EntityId?) -> EntityId?
+@source_file crates/concordia-render-types/src/camera.rs
+@source_line 57
+
+---
+
+@fn one
+@sig () -> f32
+@source_file crates/concordia-render-types/src/components.rs
+@source_line 225
+
+---
+
+@fn yes
+@sig () -> bool
+@source_file crates/concordia-render-types/src/components.rs
+@source_line 229
+
+---
+
+@fn dir_to_uv
+@purpose Direction → (u, v)
+@sig (d: Vec3) -> [f32; 2]
+@source_file crates/concordia-render-types/src/equirect.rs
+@source_line 8
+
+---
+
+@fn uv_to_dir
+@purpose (u, v) → unit direction (inverse of [`dir_to_uv`])
+@sig ([u,v]: [f32; 2]) -> Vec3
+@source_file crates/concordia-render-types/src/equirect.rs
+@source_line 17
+
+---
+
+@fn register_components
+@purpose Registers the render components (`RenderModule` does this in a project; hosts without the renderer, like the path...
+@sig (registry: TypeRegistry) -> None ! RegistryError
+@calls [concordia-terra.register_component]
+@source_file crates/concordia-render-types/src/lib.rs
+@source_line 21
+
+---
+
+@fn apply
+@purpose Maps a linear HDR color to linear display values in [0, 1] (before sRGB encoding)
+@sig (tonemap: Tonemap, color: [f32; 3]) -> [f32; 3]
+@calls [agx, pbr_neutral, aces]
+@source_file crates/concordia-render-types/src/tonemap.rs
+@source_line 27
+
+---
+
+@fn srgb_encode
+@purpose The sRGB transfer function (linear → encoded), as the GPU applies when writing sRGB targets
+@sig (linear: f32) -> f32
+@source_file crates/concordia-render-types/src/tonemap.rs
+@source_line 37
+
+---
+
+@fn mul
+@sig (m: [[f32; 3]; 3], v: [f32; 3]) -> [f32; 3]
+@source_file crates/concordia-render-types/src/tonemap.rs
+@source_line 46
+
+---
+
+@fn agx_contrast
+@sig (x: f32) -> f32
+@source_file crates/concordia-render-types/src/tonemap.rs
+@source_line 50
+
+---
+
+@fn agx
+@sig (color: [f32; 3]) -> [f32; 3]
+@calls [mul, agx_contrast]
+@source_file crates/concordia-render-types/src/tonemap.rs
+@source_line 56
+
+---
+
+@fn pbr_neutral
+@sig (color: [f32; 3]) -> [f32; 3]
+@source_file crates/concordia-render-types/src/tonemap.rs
+@source_line 64
+
+---
+
+@fn aces
+@sig (x: f32) -> f32
+@source_file crates/concordia-render-types/src/tonemap.rs
+@source_line 80
+
+---
+
+@fn candela
+@purpose Luminous intensity (cd) of `lumens` radiated uniformly (spots are not concentrated by their cone)
+@sig (lumens: f32) -> f32
+@source_file crates/concordia-render-types/src/units.rs
+@source_line 4
+
+---
+
+@fn distance_window
+@purpose Inverse-square falloff windowed smoothly to zero at `range`: (1 − (d²/r²)²)² / d², the renderer's...
+@sig (d2: f32, range: f32) -> f32
+@source_file crates/concordia-render-types/src/units.rs
+@source_line 10

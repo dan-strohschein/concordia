@@ -1,0 +1,234 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module jolt-sys
+@lang rust
+@version 0.0.0
+@purpose Raw FFI to vendored Jolt Physics v5.7.0 through Concordia's C++ shim (built with CMake)
+@aid_version 0.2
+@code_version git:7f2948c8
+
+---
+
+@const CJ_LAYERS
+@type u32
+@value 16
+@source_file crates/jolt-sys/src/bindings.rs
+@source_line 5
+
+---
+
+@const CJ_NO_BODY
+@type u32
+@value 4294967295
+@source_file crates/jolt-sys/src/bindings.rs
+@source_line 6
+
+---
+
+@type CjWorld
+@kind struct
+@fields
+  _unused: [u8; 0]
+@implements [Debug]
+@source_file crates/jolt-sys/src/bindings.rs
+@source_line 18
+
+---
+
+@type CjCharacter
+@kind struct
+@fields
+  _unused: [u8; 0]
+@implements [Debug]
+@source_file crates/jolt-sys/src/bindings.rs
+@source_line 23
+
+---
+
+@type CjWorldDesc
+@kind struct
+@fields
+  max_bodies: u32
+  threads: u32
+  gravity: [f32; 3usize]
+  collide: [u16; 16usize]
+@implements [Debug, Copy, Clone]
+@source_file crates/jolt-sys/src/bindings.rs
+@source_line 28
+
+---
+
+@type CjShapeKind
+@kind enum
+@variants
+  | CJ_SHAPE_BOX = 0
+  | CJ_SHAPE_SPHERE = 1
+  | CJ_SHAPE_CAPSULE = 2
+  | CJ_SHAPE_CYLINDER = 3
+  | CJ_SHAPE_CONVEX_HULL = 4
+  | CJ_SHAPE_COMPOUND = 5
+@implements [Debug, Copy, Clone, Hash, PartialEq, Eq]
+@source_file crates/jolt-sys/src/bindings.rs
+@source_line 36
+
+---
+
+@type CjMotion
+@kind enum
+@variants
+  | CJ_MOTION_STATIC = 0
+  | CJ_MOTION_KINEMATIC = 1
+  | CJ_MOTION_DYNAMIC = 2
+@implements [Debug, Copy, Clone, Hash, PartialEq, Eq]
+@source_file crates/jolt-sys/src/bindings.rs
+@source_line 46
+
+---
+
+@type CjBodyDesc
+@kind struct
+@fields
+  user: u64
+  shape: CjShapeKind
+  dims: [f32; 3usize]
+  offset: [f32; 3usize]
+  position: [f32; 3usize]
+  rotation: [f32; 4usize]
+  linear_velocity: [f32; 3usize]
+  angular_velocity: [f32; 3usize]
+  motion: CjMotion
+  layer: u8
+  sensor: bool
+  ccd: bool
+  mass: f32
+  friction: f32
+  restitution: f32
+  linear_damping: f32
+  angular_damping: f32
+  gravity_scale: f32
+  points: *f32
+  point_count: u32
+  part_ends: *u32
+  part_count: u32
+@implements [Debug, Copy, Clone]
+@source_file crates/jolt-sys/src/bindings.rs
+@source_line 53
+
+---
+
+@type CjBodyState
+@kind struct
+@fields
+  position: [f32; 3usize]
+  rotation: [f32; 4usize]
+  linear_velocity: [f32; 3usize]
+  angular_velocity: [f32; 3usize]
+@implements [Debug, Copy, Clone]
+@source_file crates/jolt-sys/src/bindings.rs
+@source_line 79
+
+---
+
+@type CjContactEvent
+@kind struct
+@fields
+  a: u64
+  b: u64
+  started: bool
+  sensor: bool
+  strength: f32
+  point: [f32; 3usize]
+  normal: [f32; 3usize]
+@implements [Debug, Copy, Clone]
+@source_file crates/jolt-sys/src/bindings.rs
+@source_line 87
+
+---
+
+@type CjRayHit
+@kind struct
+@fields
+  user: u64
+  fraction: f32
+  point: [f32; 3usize]
+  normal: [f32; 3usize]
+@implements [Debug, Copy, Clone]
+@source_file crates/jolt-sys/src/bindings.rs
+@source_line 98
+
+---
+
+@type CjCharacterDesc
+@kind struct
+@fields
+  height: f32
+  radius: f32
+  max_slope_radians: f32
+  step_height: f32
+  position: [f32; 3usize]
+  layer: u8
+  user: u64
+@implements [Debug, Copy, Clone]
+@source_file crates/jolt-sys/src/bindings.rs
+@source_line 106
+
+---
+
+@type CjSoftBodyDesc
+@kind struct
+@fields
+  positions: *f32
+  inv_masses: *f32
+  vertex_count: u32
+  faces: *u32
+  face_count: u32
+  compliance: f32
+  shear_compliance: f32
+  bend_compliance: f32
+  iterations: u32
+  gravity_factor: f32
+@implements [Debug, Copy, Clone]
+@source_file crates/jolt-sys/src/bindings.rs
+@source_line 173
+
+---
+
+@type InitError
+@kind struct
+@purpose Jolt failed to initialize
+@methods fmt
+@implements [Debug, Clone, Copy, PartialEq, Eq, Display, Error]
+@source_file crates/jolt-sys/src/lib.rs
+@source_line 17
+
+---
+
+@fn InitError.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/jolt-sys/src/lib.rs
+@source_line 20
+
+---
+
+@fn init
+@purpose Initializes Jolt once per process (idempotent, thread-safe) with counted allocations
+@sig () -> None ! InitError
+@source_file crates/jolt-sys/src/lib.rs
+@source_line 28
+
+---
+
+@fn jolt_version
+@purpose Jolt's (major, minor, patch) version
+@sig () -> (u32, u32, u32)
+@source_file crates/jolt-sys/src/lib.rs
+@source_line 37
+
+---
+
+@fn live_allocations
+@purpose Jolt heap blocks currently allocated (after [`init`]); used by leak tests
+@sig () -> i64
+@source_file crates/jolt-sys/src/lib.rs
+@source_line 45

@@ -1,0 +1,586 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-photon
+@lang rust
+@version 0.0.0
+@purpose Photon's renderer-free parts (M9, ADR-0200): the surface cache's cards, placed per mesh; its atlas and per-frame...
+@depends [concordia-bvh, concordia-sdf]
+@aid_version 0.2
+@code_version git:27a010b3
+
+---
+
+@const MAX_LEVELS
+@purpose Levels at most
+@type u32
+@value 8
+@source_file crates/concordia-photon/src/clipmap.rs
+@source_line 16
+
+---
+
+@const MAX_BRICKS
+@purpose Bricks per level side at most
+@type u32
+@value 64
+@source_file crates/concordia-photon/src/clipmap.rs
+@source_line 18
+
+---
+
+@const MARGIN_VOXELS
+@purpose A changed instance's distances reach this many voxels round it (the field's truncation)
+@type f32
+@value 4.0
+@source_file crates/concordia-photon/src/clipmap.rs
+@source_line 20
+
+---
+
+@type Rect
+@kind struct
+@purpose A square of the atlas, in texels
+@fields
+  x: u32 — Left
+  y: u32 — Top
+  width: u32 — Width
+  height: u32 — Height
+@methods overlaps
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-photon/src/atlas.rs
+@source_line 10
+
+---
+
+@fn Rect.overlaps
+@purpose Whether the two share a texel
+@sig (self, other: Rect) -> bool
+@source_file crates/concordia-photon/src/atlas.rs
+@source_line 23
+
+---
+
+@type Node
+@kind enum
+@purpose A node of the quadtree
+@variants
+  | Free
+  | Used
+  | Split([Node; 4])
+@implements [Debug, Clone]
+@source_file crates/concordia-photon/src/atlas.rs
+@source_line 33
+
+---
+
+@type Atlas
+@kind struct
+@purpose The atlas
+@fields
+  size: u32
+  root: Node
+  used: u64
+@methods new, alloc, free, used_texels, size
+@implements [Debug, Clone]
+@source_file crates/concordia-photon/src/atlas.rs
+@source_line 41
+
+---
+
+@fn Atlas.new
+@purpose An empty atlas `size` texels square (a power of two)
+@sig (size: u32) -> Atlas ! PhotonError
+@calls [PhotonError.invalid]
+@source_file crates/concordia-photon/src/atlas.rs
+@source_line 49
+
+---
+
+@fn Atlas.alloc
+@purpose A square holding `width` × `height` texels, or `None` when nothing that size is free
+@sig (mut self, width: u32, height: u32) -> Rect?
+@calls [place]
+@source_file crates/concordia-photon/src/atlas.rs
+@source_line 64
+
+---
+
+@fn Atlas.free
+@purpose Returns `rect` (from [`Atlas::alloc`]); free siblings merge back into their parent
+@sig (mut self, rect: Rect) -> None
+@calls [release]
+@source_file crates/concordia-photon/src/atlas.rs
+@source_line 80
+
+---
+
+@fn Atlas.used_texels
+@purpose Texels allocated
+@sig (self) -> u64
+@source_file crates/concordia-photon/src/atlas.rs
+@source_line 87
+
+---
+
+@fn Atlas.size
+@purpose Side in texels
+@sig (self) -> u32
+@source_file crates/concordia-photon/src/atlas.rs
+@source_line 92
+
+---
+
+@type CaptureRequest
+@kind struct
+@purpose A card waiting to be captured this frame
+@fields
+  card: u32 — The card
+  texels: u64 — Texels its capture writes
+  screen: f32 — How large it is on screen (pixels across): larger first
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-photon/src/atlas.rs
+@source_line 160
+
+---
+
+@type CardSettings
+@kind struct
+@purpose How cards are placed
+@fields
+  max_cards: NonZeroU32 — Cards per mesh at most (6 or more: one per axis)
+  layer_gap: f32 — A gap between depth layers, as a share of the mesh's size, that starts a new card
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Default]
+@source_file crates/concordia-photon/src/cards.rs
+@source_line 16
+
+---
+
+@fn CardSettings.default
+@sig () -> CardSettings
+@trait_impl Default
+@source_file crates/concordia-photon/src/cards.rs
+@source_line 24
+
+---
+
+@type Facing
+@kind struct
+@purpose One of the six directions a card faces
+@fields
+  axis: usize — 0, 1 or 2: x, y or z
+  positive: bool — Facing the positive direction
+@methods normal, tangents, of
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-photon/src/cards.rs
+@source_line 34
+
+---
+
+@fn Facing.normal
+@purpose The unit vector it faces
+@sig (self) -> Vec3
+@source_file crates/concordia-photon/src/cards.rs
+@source_line 43
+
+---
+
+@fn Facing.tangents
+@purpose The two axes across the card (its texture's u and v)
+@sig (self) -> [usize; 2]
+@source_file crates/concordia-photon/src/cards.rs
+@source_line 50
+
+---
+
+@fn Facing.of
+@purpose The direction `n` faces most
+@sig (n: Vec3) -> Facing
+@source_file crates/concordia-photon/src/cards.rs
+@source_line 59
+
+---
+
+@type Card
+@kind struct
+@purpose A card: a box in the mesh's space, seen from its face toward `facing`
+@fields
+  facing: Facing — The direction its surfaces face
+  min: Vec3 — The box's minimum corner
+  max: Vec3 — The box's maximum corner
+  area: f32 — The surface area it was placed for, in m²
+@methods normal, resolution, lod_for, holds
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-photon/src/cards.rs
+@source_line 77
+
+---
+
+@fn Card.normal
+@purpose The direction its surfaces face
+@sig (self) -> Vec3
+@calls [Facing.normal]
+@source_file crates/concordia-photon/src/cards.rs
+@source_line 90
+
+---
+
+@fn Card.resolution
+@purpose Texels across (u, v) at `texels_per_metre`, halved per `lod`, at least one each
+@sig (self, texels_per_metre: f32, lod: u32) -> [u32; 2]
+@calls [Facing.tangents]
+@source_file crates/concordia-photon/src/cards.rs
+@source_line 95
+
+---
+
+@fn Card.lod_for
+@purpose The LOD whose resolution matches `screen_pixels` across the card's longer side
+@sig (self, screen_pixels: f32, texels_per_metre: f32) -> u32
+@calls [Card.resolution]
+@source_file crates/concordia-photon/src/cards.rs
+@source_line 105
+
+---
+
+@fn Card.holds
+@purpose Whether `p` lies inside the box (grown by `eps`)
+@sig (self, p: Vec3, eps: f32) -> bool
+@source_file crates/concordia-photon/src/cards.rs
+@source_line 115
+
+---
+
+@type Layer
+@kind struct
+@purpose A group of triangles facing one way, spanning `depth` along it
+@fields
+  facing: Facing
+  depth: (f32, f32)
+  min: Vec3
+  max: Vec3
+  area: f32
+@implements [Debug, Clone]
+@source_file crates/concordia-photon/src/cards.rs
+@source_line 122
+
+---
+
+@type ClipmapSettings
+@kind struct
+@purpose The clipmap's shape
+@fields
+  levels: u32 — Levels (1..=[`MAX_LEVELS`]), each with voxels twice the last's
+  bricks: NonZeroU32 — Bricks along each side of a level (1..=[`MAX_BRICKS`]).
+  brick_voxels: NonZeroU32 — Voxels along a brick's side (1..=16).
+  voxel: f32 — Level 0's voxel in metres
+@methods default, validate
+@implements [Debug, Clone, Copy, PartialEq, Default]
+@source_file crates/concordia-photon/src/clipmap.rs
+@source_line 24
+
+---
+
+@fn ClipmapSettings.default
+@sig () -> ClipmapSettings
+@trait_impl Default
+@source_file crates/concordia-photon/src/clipmap.rs
+@source_line 36
+
+---
+
+@fn ClipmapSettings.validate
+@sig (self) -> None ! PhotonError
+@calls [PhotonError.invalid]
+@source_file crates/concordia-photon/src/clipmap.rs
+@source_line 47
+
+---
+
+@type Level
+@kind struct
+@purpose One level's place and the bricks it still has to rebuild
+@fields
+  origin: IVec3? — The world brick at its minimum corner (`None` before the first placement)
+  camera: IVec3 — The brick the camera is in
+  dirty: set[(i32, i32, i32)]
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-photon/src/clipmap.rs
+@source_line 67
+
+---
+
+@type Clipmap
+@kind struct
+@purpose The clipmap (see the module)
+@fields
+  settings: ClipmapSettings
+  levels: [Level]
+@methods new, levels, voxel, brick_size, margin, camera_brick, level_bounds, bricks_in, slot, follow, mark_changed, dirty, dirty_count, take_dirty
+@implements [Debug, Clone]
+@source_file crates/concordia-photon/src/clipmap.rs
+@source_line 77
+
+---
+
+@fn Clipmap.new
+@purpose A clipmap with `settings`, not yet placed
+@sig (settings: ClipmapSettings) -> Clipmap ! PhotonError
+@calls [ClipmapSettings.validate]
+@source_file crates/concordia-photon/src/clipmap.rs
+@source_line 84
+
+---
+
+@fn Clipmap.levels
+@purpose Levels
+@sig (self) -> usize
+@source_file crates/concordia-photon/src/clipmap.rs
+@source_line 93
+
+---
+
+@fn Clipmap.voxel
+@purpose Level `k`'s voxel in metres
+@sig (self, k: usize) -> f32
+@source_file crates/concordia-photon/src/clipmap.rs
+@source_line 98
+
+---
+
+@fn Clipmap.brick_size
+@purpose Level `k`'s brick side in metres
+@sig (self, k: usize) -> f32
+@calls [Clipmap.voxel]
+@source_file crates/concordia-photon/src/clipmap.rs
+@source_line 103
+
+---
+
+@fn Clipmap.margin
+@purpose How far round a change level `k` rebuilds, in metres
+@sig (self, k: usize) -> f32
+@calls [Clipmap.voxel]
+@source_file crates/concordia-photon/src/clipmap.rs
+@source_line 108
+
+---
+
+@fn Clipmap.camera_brick
+@purpose The world brick the camera is in at level `k`
+@sig (self, k: usize) -> IVec3
+@source_file crates/concordia-photon/src/clipmap.rs
+@source_line 113
+
+---
+
+@fn Clipmap.level_bounds
+@purpose Level `k`'s bounds (min, max), once placed
+@sig (self, k: usize) -> (Vec3, Vec3)?
+@calls [Clipmap.brick_size]
+@source_file crates/concordia-photon/src/clipmap.rs
+@source_line 118
+
+---
+
+@fn Clipmap.bricks_in
+@purpose The world bricks of level `k` (none before it is placed), x fastest
+@sig (self, k: usize) -> impl Iterator[Item=IVec3]
+@source_file crates/concordia-photon/src/clipmap.rs
+@source_line 129
+
+---
+
+@fn Clipmap.slot
+@purpose The toroidal slot of world brick `brick` (the same rule at every level)
+@sig (self, brick: IVec3) -> UVec3
+@source_file crates/concordia-photon/src/clipmap.rs
+@source_line 138
+
+---
+
+@fn Clipmap.follow
+@purpose Places every level round `camera`: the first time every brick is dirty, after that only those that entered (a level...
+@sig (mut self, camera: Vec3) -> None
+@calls [Clipmap.brick_size]
+@source_file crates/concordia-photon/src/clipmap.rs
+@source_line 146
+
+---
+
+@fn Clipmap.mark_changed
+@purpose Marks the bricks near geometry changed within `min..max` (grown by each level's margin)
+@sig (mut self, min: Vec3, max: Vec3) -> None
+@calls [Clipmap.brick_size, Clipmap.margin, Clipmap.level_bounds]
+@source_file crates/concordia-photon/src/clipmap.rs
+@source_line 175
+
+---
+
+@fn Clipmap.dirty
+@purpose Level `k`'s dirty bricks, without taking them (position order)
+@sig (self, k: usize) -> [IVec3]
+@source_file crates/concordia-photon/src/clipmap.rs
+@source_line 201
+
+---
+
+@fn Clipmap.dirty_count
+@purpose Bricks of level `k` waiting to be rebuilt
+@sig (self, k: usize) -> usize
+@source_file crates/concordia-photon/src/clipmap.rs
+@source_line 211
+
+---
+
+@fn Clipmap.take_dirty
+@purpose Up to `max` of level `k`'s dirty bricks, nearest the camera first (ties by position), no longer dirty: the rebuilds...
+@sig (mut self, k: usize, max: usize) -> [IVec3]
+@source_file crates/concordia-photon/src/clipmap.rs
+@source_line 217
+
+---
+
+@type PhotonError
+@kind enum
+@purpose A Photon error
+@variants
+  | Invalid(what: str, reason: str) — An input or setting out of range
+@methods invalid
+@implements [Debug, Error]
+@source_file crates/concordia-photon/src/error.rs
+@source_line 7
+
+---
+
+@fn PhotonError.invalid
+@sig (what: str, reason: impl Into[str]) -> PhotonError
+@source_file crates/concordia-photon/src/error.rs
+@source_line 19
+
+---
+
+@fn quarters
+@purpose The four quarters of square (x, y, size): top-left, top-right, bottom-left, bottom-right
+@sig ((x,y,size): (u32, u32, u32)) -> [(u32, u32, u32); 4]
+@source_file crates/concordia-photon/src/atlas.rs
+@source_line 98
+
+---
+
+@fn place
+@purpose Places a `side` square in `node` (covering `at`), splitting free squares that are larger
+@sig (node: Node, at: (u32, u32, u32), side: u32) -> (u32, u32)?
+@calls [quarters]
+@source_file crates/concordia-photon/src/atlas.rs
+@source_line 104
+
+---
+
+@fn release
+@purpose Frees `rect` under `node`; true if it was allocated there
+@sig (node: Node, at: (u32, u32, u32), rect: Rect) -> bool
+@calls [quarters, contains]
+@source_file crates/concordia-photon/src/atlas.rs
+@source_line 133
+
+---
+
+@fn contains
+@sig ((x,y,size): (u32, u32, u32), r: Rect) -> bool
+@source_file crates/concordia-photon/src/atlas.rs
+@source_line 154
+
+---
+
+@fn schedule
+@purpose The cards captured this frame within `budget` texels: largest on screen first (ties by card), smaller ones filling...
+@sig (requests: [CaptureRequest], budget: u64) -> [u32]
+@source_file crates/concordia-photon/src/atlas.rs
+@source_line 172
+
+---
+
+@fn place_cards
+@purpose Cards for the mesh `triangles`, at most `settings.max_cards`, the same every time
+@sig (triangles: [Triangle], settings: CardSettings) -> [Card] ! PhotonError
+@calls [PhotonError.invalid, Facing.of, bounds, layers, merge_closest]
+@source_file crates/concordia-photon/src/cards.rs
+@source_line 131
+
+---
+
+@fn layers
+@purpose Each facing's triangles split into depth layers `gap` apart, facings in order
+@sig (faced: [(Facing, Triangle, f32)], gap: f32) -> [Layer]
+@calls [bounds]
+@source_file crates/concordia-photon/src/cards.rs
+@source_line 180
+
+---
+
+@fn merge_closest
+@purpose Merges the two layers of one facing whose depths are nearest (the first such pair on ties)
+@sig (layers: [Layer]) -> None
+@source_file crates/concordia-photon/src/cards.rs
+@source_line 227
+
+---
+
+@fn bounds
+@sig (triangles: [Triangle]) -> (Vec3, Vec3)
+@source_file crates/concordia-photon/src/cards.rs
+@source_line 249
+
+---
+
+@fn coverage
+@purpose The share of the mesh's area some card sees: points `samples_per_m2` per square metre (at least one per triangle),...
+@sig (triangles: [Triangle], cards: [Card], samples_per_m2: f32) -> f32
+@calls [concordia-bvh.Bvh.build, concordia-bvh.Bvh.bounds, sample, sees]
+@source_file crates/concordia-photon/src/cards.rs
+@source_line 259
+
+---
+
+@fn sees
+@purpose Whether card `c` sees point `p` (normal `n`): facing within 60°, inside the box, and nothing between `p` and the...
+@sig (c: Card, bvh: Bvh, p: Vec3, n: Vec3, eps: f32) -> bool
+@calls [Card.normal, Card.holds, concordia-bvh.Bvh.occluded]
+@source_file crates/concordia-photon/src/cards.rs
+@source_line 289
+
+---
+
+@fn sample
+@purpose Point `k` spread over triangle `t` (Roberts's R2 low-discrepancy sequence, folded into it)
+@sig (t: Triangle, k: u32) -> Vec3
+@source_file crates/concordia-photon/src/cards.rs
+@source_line 311
+
+---
+
+@fn mesh_bounds
+@purpose The mesh's own bounds in its space: the field's, less their padding (the coarsest band)
+@sig (field: MeshSdf) -> (Vec3, Vec3)
+@calls [concordia-sdf.MeshSdf.bounds, concordia-sdf.MeshSdf.voxel, concordia-sdf.MeshSdf.levels, concordia-sdf.MeshSdf.band_width]
+@source_file crates/concordia-photon/src/clipmap.rs
+@source_line 237
+
+---
+
+@fn union_distance
+@purpose The distance at `p` to the nearest of `instances` (fields placed by their world matrices): the CPU reference the...
+@sig (instances: [(MeshSdf, Mat4)], p: Vec3) -> f32
+@calls [instance_distance]
+@source_file crates/concordia-photon/src/clipmap.rs
+@source_line 247
+
+---
+
+@fn instance_distance
+@purpose The distance at `p` to `field` placed by `world`
+@sig (field: MeshSdf, world: Mat4, p: Vec3) -> f32
+@calls [concordia-sdf.MeshSdf.bounds, mesh_bounds, concordia-sdf.MeshSdf.distance, concordia-sdf.MeshSdf.voxel]
+@source_file crates/concordia-photon/src/clipmap.rs
+@source_line 260

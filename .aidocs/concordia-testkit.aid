@@ -1,0 +1,727 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-testkit
+@lang rust
+@version 0.0.0
+@purpose Dev-only test helpers: GPU test guards and golden-image comparison with NVIDIA FLIP
+@depends [concordia-rhi, concordia-rhi/conformance, concordia-scene]
+@env
+  CARGO_MANIFEST_DIR: str — read by Golden.from_env
+  CI: str — read by Golden.from_env
+  CONCORDIA_BLESS: str — read by Golden.from_env
+  CONCORDIA_GOLDEN_KEEP: str — read by Golden.from_env
+  DISPLAY: str — read by vulkan_test_surface
+@aid_version 0.2
+@code_version git:b3bcd6fa
+
+---
+
+@const REQUIRE_GPU_ENV
+@purpose Environment variable that makes GPU tests fail instead of skipping when no device exists
+@type str
+@value "CONCORDIA_REQUIRE_GPU"
+@source_file crates/concordia-testkit/src/lib.rs
+@source_line 10
+
+---
+
+@const REQUIRE_VULKAN_ENV
+@purpose Environment variable that makes Vulkan tests fail instead of skipping without a Vulkan device and validation layers...
+@type str
+@value "CONCORDIA_REQUIRE_VULKAN"
+@source_file crates/concordia-testkit/src/lib.rs
+@source_line 24
+
+---
+
+@const SUITE
+@purpose The golden suite references live in
+@type str
+@value "m4_reference"
+@source_file crates/concordia-testkit/src/reference.rs
+@source_line 10
+
+---
+
+@type FlickerError
+@kind enum
+@purpose Why a flicker measurement was refused
+@variants
+  | NoTracks — There were no tracks
+  | ShortTrack(track: usize, len: usize) — A track had fewer than three frames
+  | NotFinite(track: usize, frame: usize) — A value was NaN or infinite
+  | Black — Every value was zero, so there is nothing to compare the flicker with
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-testkit/src/flicker.rs
+@source_line 10
+
+---
+
+@type RgbaImage
+@kind struct
+@purpose An 8-bit RGBA image (sRGB-encoded, as captured)
+@fields
+  width: u32
+  height: u32
+  pixels: bytes
+@methods new, width, height, pixels, pixels_mut, rgb, save, load, from_png
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 15
+
+---
+
+@fn RgbaImage.new
+@purpose An image from tightly packed RGBA rows
+@sig (width: u32, height: u32, pixels: bytes) -> RgbaImage ! GoldenError
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 23
+
+---
+
+@fn RgbaImage.width
+@purpose Width in pixels
+@sig (self) -> u32
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 39
+
+---
+
+@fn RgbaImage.height
+@purpose Height in pixels
+@sig (self) -> u32
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 44
+
+---
+
+@fn RgbaImage.pixels
+@purpose RGBA bytes
+@sig (self) -> bytes
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 49
+
+---
+
+@fn RgbaImage.pixels_mut
+@purpose RGBA bytes, mutable
+@sig (mut self) -> bytes
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 54
+
+---
+
+@fn RgbaImage.rgb
+@sig (self) -> bytes
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 58
+
+---
+
+@fn RgbaImage.save
+@sig (self, path: Path) -> None ! GoldenError
+@calls [io]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 67
+
+---
+
+@fn RgbaImage.load
+@sig (path: Path) -> RgbaImage ! GoldenError
+@calls [RgbaImage.new]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 81
+
+---
+
+@fn RgbaImage.from_png
+@purpose Decodes PNG bytes (e.g. a `capture.screenshot` result)
+@sig (bytes: bytes) -> RgbaImage ! GoldenError
+@calls [RgbaImage.new]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 89
+
+---
+
+@type FlipScore
+@kind struct
+@purpose FLIP statistics of a comparison (0 = identical, 1 = maximally different)
+@fields
+  mean: f32 — Mean error
+  p99: f32 — 99th-percentile error
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 100
+
+---
+
+@type Tolerance
+@kind struct
+@purpose Accepted FLIP error (per suite in `tests/golden/<suite>/tolerances.ron`).
+@fields
+  mean: f32 — Largest accepted mean
+  p99: f32 — Largest accepted 99th percentile
+@methods default, accepts
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 110
+
+---
+
+@fn Tolerance.default
+@sig () -> Tolerance
+@trait_impl Default
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 234
+
+---
+
+@fn Tolerance.accepts
+@purpose True if `score` is within tolerance
+@sig (self, score: FlipScore) -> bool
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 244
+
+---
+
+@type Tolerances
+@kind struct
+@purpose `tests/golden/<suite>/tolerances.ron`: the suite's default and per-golden tolerances
+@fields
+  default: Tolerance — For goldens not listed
+  goldens: dict[str, Tolerance] — By golden name
+  paths: dict[str, Tolerance] — How closely two draw paths of a golden's scene agree (e.g. the compute fallback against the mesh-shader path, M4...
+  culling: dict[str, Tolerance] — How closely a golden's scene rendered with GPU culling on agrees with it rendered with culling off (M4 4.4), by...
+  backends: dict[str, BackendTolerances] — Per-backend overrides, by backend name (D4: each backend has its own tolerance)
+@methods for_paths, for_comparison, for_golden, validate
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 122
+
+---
+
+@fn Tolerances.for_paths
+@purpose How closely two draw paths of golden `name`'s scene must agree on `backend`: the backend's `paths` entry, else the...
+@sig (self, backend: Backend?, name: str) -> Tolerance?
+@calls [Tolerances.for_comparison]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 182
+
+---
+
+@fn Tolerances.for_comparison
+@purpose How closely `comparison`'s two renders of golden `name`'s scene must agree on `backend`: the backend's entry, else...
+@sig (self, backend: Backend?, name: str, comparison: Comparison) -> Tolerance?
+@calls [concordia-rhi.Backend.as_str, Comparison.pick]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 188
+
+---
+
+@fn Tolerances.for_golden
+@purpose The tolerance for `name` on `backend`: the backend's entry, the shared entry, the backend's default, then the shared...
+@sig (self, backend: Backend?, name: str) -> Tolerance
+@calls [concordia-rhi.Backend.as_str]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 203
+
+---
+
+@fn Tolerances.validate
+@purpose Checks every backend key names a backend
+@sig (self) -> None ! str
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 213
+
+---
+
+@type BackendTolerances
+@kind struct
+@purpose One backend's overrides in a suite's `tolerances.ron`.
+@fields
+  default: Tolerance? — For goldens with no entry here or in the shared `goldens` (None: the shared default)
+  goldens: dict[str, Tolerance] — By golden name
+  paths: dict[str, Tolerance] — Path agreement by golden name (see [`Tolerances::paths`])
+  culling: dict[str, Tolerance] — Culling agreement by golden name (see [`Tolerances::culling`])
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 143
+
+---
+
+@type Comparison
+@kind enum
+@purpose Two renders of one golden's scene that must agree, each with its own entries
+@variants
+  | Paths — Two draw paths ([`Tolerances::paths`])
+  | Culling — GPU culling on and off ([`Tolerances::culling`])
+@methods pick
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 158
+
+---
+
+@fn Comparison.pick
+@purpose This comparison's map of a file or backend section
+@sig (self, paths: dict[str, Tolerance], culling: dict[str, Tolerance]) -> dict[str, Tolerance]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 167
+
+---
+
+@type KeptScore
+@kind struct
+@purpose What a kept check measured (`<name>.score.ron`).
+@fields
+  score: FlipScore — The comparison
+  tolerance: Tolerance — The tolerance it was held to
+  passed: bool — Whether it was within tolerance
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 224
+
+---
+
+@type GoldenError
+@kind enum
+@purpose Why a golden check failed
+@variants
+  | Tolerances(path: PathBuf, message: str) — A suite's `tolerances.ron` is unreadable or invalid
+  | Missing(path: PathBuf) — No golden exists yet
+  | Mismatch(path: PathBuf, score: FlipScore, tolerance: Tolerance, failures: str) — The image differs beyond tolerance
+  | BlessOnBackend(suite: str, name: str, backend: Backend) — Blessing was requested on a backend other than Metal, whose images are the goldens
+  | BlessInCi — Blessing was requested while `CI=true`
+  | NoisyReference(name: str, noise: FlipScore, tolerance: Tolerance) — A reference's own noise is too large to measure the renderer against it
+  | Reference(str) — A reference file is invalid
+  | Size(str) — Images or buffers have the wrong size
+  | Name(str) — A suite or name is not a plain file name
+  | Io(str) — Reading or writing a PNG failed
+@implements [Debug, Error]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 251
+
+---
+
+@type Golden
+@kind struct
+@purpose A golden store: where goldens and failure artifacts live, and whether to bless
+@fields
+  root: PathBuf
+  failures: PathBuf
+  bless: bool
+  ci: bool
+  keep: bool
+@methods new, with_keep, from_env, tolerance, tolerance_on, path_tolerance_on, comparison_tolerance_on, tolerances_file, check, check_on, is_ci, path, write_comparison, comparison_dir, write_comparison_in, reference, bless_reference, reference_path
+@implements [Debug, Clone]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 344
+
+---
+
+@fn Golden.new
+@purpose A store at explicit paths (tests)
+@sig (root: PathBuf, failures: PathBuf, bless: bool, ci: bool) -> Golden
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 354
+
+---
+
+@fn Golden.with_keep
+@purpose Also writes the comparison and its score for checks that pass
+@sig (self, keep: bool) -> Golden
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 365
+
+---
+
+@fn Golden.from_env
+@purpose The repository store: `tests/golden`, `target/golden-failures`, `CONCORDIA_BLESS=1`, `CI=true`
+@sig () -> Golden
+@calls [Golden.new, Golden.with_keep]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 370
+
+---
+
+@fn Golden.tolerance
+@purpose The tolerance for golden `name` in `suite`: its entry in the suite's `tolerances.ron`, else the file's default, else...
+@sig (self, suite: str, name: str) -> Tolerance ! GoldenError
+@calls [Golden.tolerance_on]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 383
+
+---
+
+@fn Golden.tolerance_on
+@purpose [`Golden::tolerance`] on `backend` (see [`Tolerances::for_golden`])
+@sig (self, backend: Backend?, suite: str, name: str) -> Tolerance ! GoldenError
+@calls [Golden.tolerances_file, Tolerances.for_golden]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 388
+
+---
+
+@fn Golden.path_tolerance_on
+@purpose [`Tolerances::for_paths`] from `<suite>/tolerances.ron` (`None` without the file)
+@sig (self, backend: Backend?, suite: str, name: str) -> Tolerance? ! GoldenError
+@calls [Golden.comparison_tolerance_on]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 400
+
+---
+
+@fn Golden.comparison_tolerance_on
+@purpose [`Tolerances::for_comparison`] from `<suite>/tolerances.ron` (`None` without the file)
+@sig (self, backend: Backend?, suite: str, name: str, comparison: Comparison) -> Tolerance? ! GoldenError
+@calls [Golden.tolerances_file, Tolerances.for_comparison]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 410
+
+---
+
+@fn Golden.tolerances_file
+@purpose `<suite>/tolerances.ron`, validated; `None` without one
+@sig (self, suite: str, name: str) -> Tolerances? ! GoldenError
+@calls [Golden.path, tolerances_error, concordia-scene.read_document, Tolerances.validate]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 423
+
+---
+
+@fn Golden.check
+@purpose Compares `image` with `<suite>/<name>.png` within its tolerance (or writes it when blessing)
+@sig (self, suite: str, name: str, image: RgbaImage) -> FlipScore ! GoldenError
+@calls [Golden.check_on]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 437
+
+---
+
+@fn Golden.check_on
+@purpose [`Golden::check`] on `backend`: its tolerance, and its failures under `<suite>/<backend>/`
+@sig (self, backend: Backend?, suite: str, name: str, image: RgbaImage) -> FlipScore ! GoldenError
+@calls [Golden.path, Golden.tolerance_on, RgbaImage.save, Golden.comparison_dir, RgbaImage.load, flip_score, Tolerance.accepts, Golden.write_comparison_in, write_score]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 448
+
+---
+
+@fn Golden.is_ci
+@purpose True when running in CI (blessing is refused there)
+@sig (self) -> bool
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 501
+
+---
+
+@fn Golden.path
+@sig (self, suite: str, name: str) -> PathBuf ! GoldenError
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 505
+
+---
+
+@fn Golden.write_comparison
+@purpose Writes `<name>.actual.png`, `.expected.png` and the FLIP heat map `.flip.png` under the failures directory's...
+@sig (self, suite: str, name: str, expected: RgbaImage, actual: RgbaImage) -> str ! GoldenError
+@calls [Golden.write_comparison_in, Golden.comparison_dir]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 522
+
+---
+
+@fn Golden.comparison_dir
+@sig (self, suite: str, backend: Backend?) -> PathBuf
+@calls [concordia-rhi.Backend.as_str]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 532
+
+---
+
+@fn Golden.write_comparison_in
+@sig (self, dir: Path, name: str, expected: RgbaImage, actual: RgbaImage) -> str ! GoldenError
+@calls [RgbaImage.save, flip_map, RgbaImage.new]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 540
+
+---
+
+@fn Golden.reference
+@purpose The reference file `<name>.reference.ron`.
+@sig (self, name: str) -> ReferenceFile ! GoldenError
+@calls [Golden.reference_path, ReferenceFile.from_text]
+@source_file crates/concordia-testkit/src/reference.rs
+@source_line 113
+
+---
+
+@fn Golden.bless_reference
+@purpose Writes a blessed reference's image and file; refused in CI, without a `blessed` record, and when its noise exceeds a...
+@sig (self, name: str, file: ReferenceFile, image: RgbaImage) -> None ! GoldenError
+@calls [Golden.is_ci, Golden.tolerance, ReferenceFile.to_text, Golden.reference_path, RgbaImage.save]
+@source_file crates/concordia-testkit/src/reference.rs
+@source_line 123
+
+---
+
+@fn Golden.reference_path
+@sig (self, name: str) -> PathBuf ! GoldenError
+@calls [Golden.path]
+@source_file crates/concordia-testkit/src/reference.rs
+@source_line 151
+
+---
+
+@type RhiGoldens
+@kind newtype
+@purpose The RHI conformance suite's golden check: `name` in suite `rhi` (`tests/golden/rhi/`), with the backend's tolerance
+@fields
+  0: Backend
+@methods check
+@implements [Debug, Clone, Copy, GoldenCheck]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 605
+
+---
+
+@fn RhiGoldens.check
+@sig (self, name: str, width: u32, height: u32, rgba: bytes) -> None
+@calls [RgbaImage.new, assert_golden_on]
+@trait_impl GoldenCheck
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 609
+
+---
+
+@type ReferenceLook
+@kind struct
+@purpose A free viewpoint for a reference (perspective)
+@fields
+  eye: [f32; 3] — Camera position
+  target: [f32; 3] — Point looked at
+  fov_y_degrees: f32 — Vertical field of view in degrees
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-testkit/src/reference.rs
+@source_line 15
+
+---
+
+@type Blessed
+@kind struct
+@purpose What was measured when a reference was blessed
+@fields
+  backend: str — Where it was traced: gpu or cpu
+  git: str — The commit it was traced at
+  baseline: FlipScore — The renderer's FLIP against the reference (the baseline features must beat)
+  noise: FlipScore — FLIP between two seeds of the reference (its grain)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-testkit/src/reference.rs
+@source_line 28
+
+---
+
+@type ReferenceFile
+@kind struct
+@purpose `<scene>.reference.ron`.
+@fields
+  project: str — Project directory, relative to the repository
+  scene: str? — Scene file in the project (default: its main scene)
+  view: ReferenceLook? — Viewpoint (default: the scene's highest-priority camera)
+  width: u32 — Width in pixels
+  height: u32 — Height in pixels
+  spp: u32 — Samples per pixel
+  seed: u32 — Seed
+  max_bounces: u32 — Bounces
+  firefly_cap: f32? — The firefly cap in exposed units (1: the exposure's white; M9 9.0c; None: unbiased): light over two or more surfaces...
+  blessed: Blessed? — Set by blessing
+@methods from_text, to_text, validate
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-testkit/src/reference.rs
+@source_line 42
+
+---
+
+@fn ReferenceFile.from_text
+@purpose Parses and validates a reference file
+@sig (text: str) -> ReferenceFile ! GoldenError
+@calls [concordia-scene.read_document, ReferenceFile.validate]
+@source_file crates/concordia-testkit/src/reference.rs
+@source_line 72
+
+---
+
+@fn ReferenceFile.to_text
+@purpose The canonical text (refused for an invalid file)
+@sig (self) -> str ! GoldenError
+@calls [ReferenceFile.validate, concordia-scene.write_document]
+@source_file crates/concordia-testkit/src/reference.rs
+@source_line 79
+
+---
+
+@fn ReferenceFile.validate
+@purpose A project, a nonempty image, at least one sample and bounce, and a finite positive cap
+@sig (self) -> None ! GoldenError
+@source_file crates/concordia-testkit/src/reference.rs
+@source_line 85
+
+---
+
+@fn temporal_flicker
+@purpose The mean absolute second difference over `tracks`, relative to their mean absolute value
+@sig (tracks: [[f32]]) -> f32 ! FlickerError
+@calls [validate]
+@source_file crates/concordia-testkit/src/flicker.rs
+@source_line 36
+
+---
+
+@fn validate
+@purpose Every track long enough and finite
+@sig (tracks: [[f32]]) -> None ! FlickerError
+@source_file crates/concordia-testkit/src/flicker.rs
+@source_line 55
+
+---
+
+@fn io
+@sig (path: Path, e: io.Error) -> GoldenError
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 315
+
+---
+
+@fn flip_score
+@purpose FLIP between two equally sized images (alpha ignored)
+@sig (expected: RgbaImage, actual: RgbaImage) -> FlipScore ! GoldenError
+@calls [flip_map]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 320
+
+---
+
+@fn flip_map
+@sig (expected: RgbaImage, actual: RgbaImage) -> FlipImageFloat
+@calls [RgbaImage.rgb]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 335
+
+---
+
+@fn write_score
+@sig (dir: Path, name: str, score: FlipScore, tolerance: Tolerance, passed: bool) -> None ! GoldenError
+@calls [concordia-scene.write_document, io]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 563
+
+---
+
+@fn tolerances_error
+@sig (path: Path, e: impl Display) -> GoldenError
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 581
+
+---
+
+@fn assert_golden
+@purpose Asserts `image` matches its golden under the repository store; panics with the reason
+@sig (suite: str, name: str, image: RgbaImage) -> None
+@calls [assert_golden_on]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 589
+
+---
+
+@fn assert_golden_on
+@purpose [`assert_golden`] rendered on `backend` (its own tolerance and failure folder)
+@sig (backend: Backend?, suite: str, name: str, image: RgbaImage) -> None
+@calls [Golden.from_env, Golden.check_on]
+@source_file crates/concordia-testkit/src/golden.rs
+@source_line 594
+
+---
+
+@fn gpu_required
+@purpose True if this run must have a GPU (`CONCORDIA_REQUIRE_GPU=1`)
+@sig () -> bool
+@calls [gpu_required_from]
+@source_file crates/concordia-testkit/src/lib.rs
+@source_line 13
+
+---
+
+@fn gpu_required_from
+@purpose [`gpu_required`] for a given variable value; only exactly `"1"` requires a GPU
+@sig (value: str?) -> bool
+@source_file crates/concordia-testkit/src/lib.rs
+@source_line 18
+
+---
+
+@fn vulkan_required
+@purpose True if this run must have a Vulkan device (`CONCORDIA_REQUIRE_VULKAN=1`)
+@sig () -> bool
+@calls [vulkan_required_from]
+@source_file crates/concordia-testkit/src/lib.rs
+@source_line 27
+
+---
+
+@fn vulkan_required_from
+@purpose [`vulkan_required`] for a given variable value; only exactly `"1"` requires Vulkan
+@sig (value: str?) -> bool
+@calls [gpu_required_from]
+@source_file crates/concordia-testkit/src/lib.rs
+@source_line 32
+
+---
+
+@fn device_required
+@purpose True if this run must have a `backend` device: Metal by `CONCORDIA_REQUIRE_GPU=1`, Vulkan by...
+@sig (backend: Backend) -> bool
+@calls [device_required_from]
+@source_file crates/concordia-testkit/src/lib.rs
+@source_line 38
+
+---
+
+@fn device_required_from
+@purpose [`device_required`] for given values of the two variables
+@sig (backend: Backend, gpu: str?, vulkan: str?) -> bool
+@calls [gpu_required_from, vulkan_required_from]
+@source_file crates/concordia-testkit/src/lib.rs
+@source_line 47
+
+---
+
+@fn invalid
+@sig (e: impl Display) -> GoldenError
+@source_file crates/concordia-testkit/src/reference.rs
+@source_line 107
+
+---
+
+@fn vulkan_test_surface
+@purpose A Vulkan test surface of `width`×`height`: a small X11 window when `DISPLAY` is set (Linux and the BSDs), else...
+@sig (width: u32, height: u32) -> TestSurface
+@calls [window, concordia-rhi/conformance.TestSurface.new]
+@source_file crates/concordia-testkit/src/surface.rs
+@source_line 10
+
+---
+
+@fn window
+@purpose A `width`×`height` window at the default display's top-left corner, resized on request
+@sig (width: u32, height: u32) -> TestSurface ! str
+@calls [sync, concordia-rhi/conformance.TestSurface.new, concordia-rhi/conformance.TestSurface.with_resize]
+@source_file crates/concordia-testkit/src/surface.rs
+@source_line 39
+
+---
+
+@fn sync
+@purpose Waits until the server has applied every request sent so far
+@sig (conn: XCBConnection) -> None ! str
+@source_file crates/concordia-testkit/src/surface.rs
+@source_line 84

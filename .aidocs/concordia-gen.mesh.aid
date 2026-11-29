@@ -1,0 +1,905 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-gen/mesh
+@lang rust
+@version 0.0.0
+@purpose The `mesh` provider: primitives, sweeps, heightfields and signed-distance shapes, as GLB
+@depends [concordia-assets, concordia-gen, concordia-reflect, concordia-sdf]
+@aid_version 0.2
+@code_version git:bfd42646
+
+---
+
+@const MAX_CELLS
+@purpose Cells per axis, at most
+@type u32
+@value 4096
+@source_file crates/concordia-gen/src/mesh/canyon_tile.rs
+@source_line 11
+
+---
+
+@const MAX_PANEL_JOINTS
+@purpose The most joints a panel hangs from (a vertex holds four weights)
+@type usize
+@value 4
+@source_file crates/concordia-gen/src/mesh/panel.rs
+@source_line 14
+
+---
+
+@const MAX_PANEL_SEGMENTS
+@purpose The most quads along either side of a panel
+@type u32
+@value 256
+@source_file crates/concordia-gen/src/mesh/panel.rs
+@source_line 16
+
+---
+
+@const OCTAVES
+@purpose Noise octaves on a rock, at most: finer ones are dropped until each spans 4 cells
+@type u32
+@value 4
+@source_file crates/concordia-gen/src/mesh/rock.rs
+@source_line 14
+
+---
+
+@const FINEST_CELLS
+@purpose The finest noise wavelength and the narrowest ledge lip, in cells (finer features would be thinner than the grid and...
+@type f32
+@value 4.0
+@source_file crates/concordia-gen/src/mesh/rock.rs
+@source_line 17
+
+---
+
+@const LIP_CELLS
+@type f32
+@value 2.5
+@source_file crates/concordia-gen/src/mesh/rock.rs
+@source_line 18
+
+---
+
+@const BAND_CELLS
+@purpose Band half-width, in cells, past the noise's reach
+@type f32
+@value 3.0
+@source_file crates/concordia-gen/src/mesh/rock.rs
+@source_line 20
+
+---
+
+@const MAX_POINTS
+@purpose At most this many grid points per axis
+@type usize
+@value 256
+@source_file crates/concordia-gen/src/mesh/sdf.rs
+@source_line 17
+
+---
+
+@const MAX_RESOLVE_PASSES
+@purpose Passes of [`resolve_ambiguous_faces`] at most
+@type usize
+@value 16
+@source_file crates/concordia-gen/src/mesh/sdf.rs
+@source_line 259
+
+---
+
+@type Builder
+@kind struct
+@purpose Vertices and triangles, before they become [`MeshData`]
+@fields
+  positions: [f32]
+  normals: [f32]
+  uvs: [f32]
+  indices: [u32]
+@methods vertex, triangle, wound_triangles, quad, finish
+@implements [Debug, Default]
+@source_file crates/concordia-gen/src/mesh/build.rs
+@source_line 7
+
+---
+
+@fn Builder.vertex
+@purpose Adds a vertex; returns its index
+@sig (mut self, p: [f32; 3], n: [f32; 3], uv: [f32; 2]) -> u32
+@calls [normalize]
+@source_file crates/concordia-gen/src/mesh/build.rs
+@source_line 41
+
+---
+
+@fn Builder.triangle
+@purpose Adds a triangle wound counter-clockwise when seen from outside: its geometric normal is turned to agree with its...
+@sig (mut self, a: u32, b: u32, c: u32) -> None
+@calls [cross, sub, dot]
+@source_file crates/concordia-gen/src/mesh/build.rs
+@source_line 50
+
+---
+
+@fn Builder.wound_triangles
+@purpose Triangles already counter-clockwise from outside, kept as given whatever the vertex normals say (three indices each)
+@sig (mut self, indices: [u32]) -> None
+@source_file crates/concordia-gen/src/mesh/build.rs
+@source_line 66
+
+---
+
+@fn Builder.quad
+@purpose Two triangles over the quad `a b c d` (in order around it)
+@sig (mut self, a: u32, b: u32, c: u32, d: u32) -> None
+@calls [Builder.triangle]
+@source_file crates/concordia-gen/src/mesh/build.rs
+@source_line 72
+
+---
+
+@fn Builder.finish
+@purpose The finished mesh, with bounds
+@sig (self) -> MeshData
+@calls [concordia-assets.MeshData.compute_aabb]
+@source_file crates/concordia-gen/src/mesh/build.rs
+@source_line 78
+
+---
+
+@type MeshRequest
+@kind enum
+@purpose A mesh to build (meters, +Y up, centred on the origin unless the shape says otherwise)
+@variants
+  | Box(size: [f32; 3]) — A box of `size`
+  | Sphere(radius: f32, segments: u32, rings: u32) — A UV sphere
+  | Capsule(radius: f32, height: f32, segments: u32, rings: u32) — A cylinder capped by hemispheres, along Y
+  | Cylinder(radius: f32, height: f32, segments: u32) — A capped cylinder along Y
+  | Torus(major: f32, minor: f32, segments: u32, sides: u32) — A torus around Y
+  | Extrude(profile: [f32], depth: f32) — A closed counter-clockwise polygon in XY, extruded along +Z with caps
+  | Lathe(profile: [f32], segments: u32) — A profile of (radius, y) points revolved around Y; ends on the axis close the solid
+  | Heightfield(size: [f32; 2], cells: [u32; 2], amplitude: f32, frequency: f32) — A seeded rolling ground on XZ
+  | Sdf(shapes: [SdfShape], smooth: f32, cell: f32) — Shapes joined by a (smooth) union, meshed by surface nets
+  | Rock(size: [f32; 3], detail: u32, roughness: f32, strata: f32, lumps: u32) — A seeded rock (M4 4.4c): lumps smooth-unioned, displaced by 3D noise, with ledges and a flat base, meshed by surface...
+  | CanyonTile(tile: u32, of: u32, cells: [u32; 2]) — One strip of the canyon (M4 4.4c, `crate::canyon`), seeded by the canyon's seed
+  | ClothPanel(ClothPanel) — A garment panel (cape or skirt) skinned to a wearer's joints by name (M8 8.11b); made only with the wearer's skin at...
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-gen/src/mesh/mod.rs
+@source_line 22
+
+---
+
+@type SdfShape
+@kind enum
+@purpose A signed-distance shape
+@variants
+  | Sphere(center: [f32; 3], radius: f32) — A sphere
+  | Box(center: [f32; 3], half: [f32; 3]) — A box
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-gen/src/mesh/mod.rs
+@source_line 132
+
+---
+
+@type MeshProvider
+@kind struct
+@purpose The `mesh` provider: a [`MeshRequest`] as a `.glb`.
+@methods id, kind, version, extensions, request_schema, generate, skins
+@implements [Debug, Clone, Copy, Default, ContentProvider]
+@source_file crates/concordia-gen/src/mesh/mod.rs
+@source_line 239
+
+---
+
+@fn MeshProvider.id
+@sig (self) -> str
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/mesh/mod.rs
+@source_line 242
+
+---
+
+@fn MeshProvider.kind
+@sig (self) -> GenKind
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/mesh/mod.rs
+@source_line 246
+
+---
+
+@fn MeshProvider.version
+@sig (self) -> u32
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/mesh/mod.rs
+@source_line 250
+
+---
+
+@fn MeshProvider.extensions
+@sig (self) -> [str]
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/mesh/mod.rs
+@source_line 254
+
+---
+
+@fn MeshProvider.request_schema
+@sig (self) -> Value
+@calls [concordia-reflect.schema_for, concordia-reflect.Reflect.type_info]
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/mesh/mod.rs
+@source_line 258
+
+---
+
+@fn MeshProvider.generate
+@sig (self, request: Value, seed: u64, ctx: GenContext) -> Generated ! GenError
+@calls [concordia-gen.GenError.invalid, build_with, concordia-gen.write_glb, import_settings, skin_inputs]
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/mesh/mod.rs
+@source_line 262
+
+---
+
+@fn MeshProvider.skins
+@sig (self, request: Value) -> [str]
+@trait_impl ContentProvider
+@source_file crates/concordia-gen/src/mesh/mod.rs
+@source_line 284
+
+---
+
+@type ClothPanel
+@kind struct
+@purpose A cloth panel hung from a wearer's joints, in the bind mesh's space of their skin
+@fields
+  skin: str — The wearer's skin (`asset:<id>#skin/<n>`); vertex joints are its joint indices
+  joints: [str] — The joints it hangs from, by bone name (1–4, distinct); each vertex weighs them by inverse squared distance
+  form: PanelForm — Its shape
+  segments: [u32; 2] — Quads across (around, for a skirt) and down (each 1–256; a skirt needs 3 around)
+  offset: [f32; 3] — The top edge's centre, from the joints' mean place at bind time, in the wearer's model space (metres, +Y up, the...
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-gen/src/mesh/panel.rs
+@source_line 21
+
+---
+
+@type PanelForm
+@kind enum
+@purpose A panel's shape, in the wearer's model space
+@variants
+  | Cape(width: f32, length: f32, flare: f32) — A sheet down the wearer's back (−Z), its face away from them
+  | Skirt(top: f32, hem: f32, length: f32) — An open cone around the wearer (about +Y), its face outward
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-gen/src/mesh/panel.rs
+@source_line 38
+
+---
+
+@type Surface
+@kind struct
+@purpose A panel's vertices in model space, row by row (top first), `across + 1` to a row
+@fields
+  positions: [Vec3]
+  normals: [Vec3]
+  tangents: [Vec3]
+  uvs: [f32]
+@source_file crates/concordia-gen/src/mesh/panel.rs
+@source_line 179
+
+---
+
+@type RockShape
+@kind struct
+@purpose A rock's parameters (see `MeshRequest::Rock`)
+@fields
+  size: [f32; 3]
+  detail: u32
+  roughness: f32
+  strata: f32
+  lumps: u32
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-gen/src/mesh/rock.rs
+@source_line 24
+
+---
+
+@type Lump
+@kind struct
+@purpose One lump: an ellipsoid or a rounded box
+@fields
+  centre: [f32; 3]
+  radii: [f32; 3]
+  boxy: bool
+@methods distance
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-gen/src/mesh/rock.rs
+@source_line 34
+
+---
+
+@fn Lump.distance
+@sig (self, p: [f32; 3]) -> f32
+@calls [rounded_box, ellipsoid]
+@source_file crates/concordia-gen/src/mesh/rock.rs
+@source_line 190
+
+---
+
+@type Field
+@kind struct
+@purpose A rock's distance field, built once from its shape and seed
+@fields
+  lumps: [Lump]
+  blend: f32
+  amplitude: f32
+  frequency: f32
+  offset: [f32; 3]
+  strata: f32
+  ledge: f32
+  lip: f32
+  octaves: u32
+  phase: f32
+  base: f32
+  band: f32
+  seed: u64
+@methods new, distance, lumps, detail
+@source_file crates/concordia-gen/src/mesh/rock.rs
+@source_line 41
+
+---
+
+@fn Field.new
+@sig (shape: RockShape, seed: u64, amplitude: f32, ledge: f32, half: [f32; 3]) -> Field
+@calls [concordia-gen.Rng.new, concordia-gen.Rng.range, concordia-gen.Rng.unit]
+@source_file crates/concordia-gen/src/mesh/rock.rs
+@source_line 115
+
+---
+
+@fn Field.distance
+@purpose The signed distance at `p` (negative inside)
+@sig (self, p: [f32; 3]) -> f32
+@calls [Field.lumps, Field.detail]
+@source_file crates/concordia-gen/src/mesh/rock.rs
+@source_line 150
+
+---
+
+@fn Field.lumps
+@purpose The lumps' smooth union
+@sig (self, p: [f32; 3]) -> f32
+@calls [Lump.distance, concordia-sdf.smooth_min]
+@source_file crates/concordia-gen/src/mesh/rock.rs
+@source_line 160
+
+---
+
+@fn Field.detail
+@purpose The noise and the ledges at `p` (in −amplitude ..= amplitude + ledge)
+@sig (self, p: [f32; 3]) -> f32
+@calls [fbm3]
+@source_file crates/concordia-gen/src/mesh/rock.rs
+@source_line 169
+
+---
+
+@type Grid
+@kind struct
+@purpose A sampling grid: `counts` points per axis, `cell` apart, from `origin`
+@fields
+  origin: [f32; 3]
+  counts: [usize; 3]
+  cell: f32
+@methods around
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-gen/src/mesh/sdf.rs
+@source_line 99
+
+---
+
+@fn Grid.around
+@purpose The grid around the box `lo..hi` grown by `margin`, `cell` apart; at most `MAX_POINTS` per axis
+@sig (lo: [f32; 3], hi: [f32; 3], margin: f32, cell: f32) -> Grid ! GenError
+@calls [concordia-gen.GenError.invalid]
+@source_file crates/concordia-gen/src/mesh/sdf.rs
+@source_line 108
+
+---
+
+@type ProfilePoint
+@kind alias
+@purpose A profile point: (radius, y) and its outward normal in the (radius, y) plane
+@fields
+  (alias): ([f32; 2], [f32; 2])
+@source_file crates/concordia-gen/src/mesh/sweep.rs
+@source_line 11
+
+---
+
+@fn sub
+@sig (a: [f32; 3], b: [f32; 3]) -> [f32; 3]
+@source_file crates/concordia-gen/src/mesh/build.rs
+@source_line 14
+
+---
+
+@fn cross
+@sig (a: [f32; 3], b: [f32; 3]) -> [f32; 3]
+@source_file crates/concordia-gen/src/mesh/build.rs
+@source_line 18
+
+---
+
+@fn dot
+@sig (a: [f32; 3], b: [f32; 3]) -> f32
+@source_file crates/concordia-gen/src/mesh/build.rs
+@source_line 26
+
+---
+
+@fn normalize
+@sig (v: [f32; 3]) -> [f32; 3]
+@calls [dot]
+@source_file crates/concordia-gen/src/mesh/build.rs
+@source_line 30
+
+---
+
+@fn tile
+@purpose Strip `tile` of `of` of `canyon`, in `cells` (across X, along Z)
+@sig (canyon: Canyon, tile: u32, of: u32, cells: [u32; 2]) -> MeshData ! GenError
+@calls [canyon_tile::validate, concordia-gen.Canyon.height, normalize]
+@source_file crates/concordia-gen/src/mesh/canyon_tile.rs
+@source_line 14
+
+---
+
+@fn canyon_tile::validate
+@sig (tile: u32, of: u32, cells: [u32; 2]) -> None ! GenError
+@calls [concordia-gen.GenError.invalid]
+@source_file crates/concordia-gen/src/mesh/canyon_tile.rs
+@source_line 51
+
+---
+
+@fn heightfield
+@purpose `size` metres on XZ, centred, in `cells`, heights ±`amplitude` of value noise at `frequency`
+@sig (size: [f32; 2], cells: [u32; 2], amplitude: f32, frequency: f32, seed: u64) -> MeshData ! GenError
+@calls [positive, segments_ok, concordia-gen.GenError.invalid, value, normalize]
+@source_file crates/concordia-gen/src/mesh/ground.rs
+@source_line 11
+
+---
+
+@fn build
+@purpose Builds the mesh for `request` (`seed` drives seeded shapes); a cloth panel needs its skin ([`build_with`])
+@sig (request: MeshRequest, seed: u64) -> MeshData ! GenError
+@calls [build_with]
+@source_file crates/concordia-gen/src/mesh/mod.rs
+@source_line 151
+
+---
+
+@fn build_with
+@purpose Builds the mesh for `request`, finding a cloth panel's wearer in `skins`
+@sig (request: MeshRequest, seed: u64, skins: Skins) -> MeshData ! GenError
+@calls [concordia-gen.Skins.get, concordia-gen.GenError.invalid, cloth_panel, positive, concordia-assets.cube, segments_ok, concordia-assets.sphere, capsule, cylinder, torus, extrude, lathe, heightfield, sdf, rock, tile]
+@source_file crates/concordia-gen/src/mesh/mod.rs
+@source_line 156
+
+---
+
+@fn skin_inputs
+@purpose The file a cloth panel's skin comes from, so a changed wearer changes the recipe's inputs
+@sig (request: MeshRequest, skins: Skins) -> [(str, str)]
+@calls [concordia-gen.Skins.get]
+@source_file crates/concordia-gen/src/mesh/mod.rs
+@source_line 293
+
+---
+
+@fn import_settings
+@purpose Import settings a request's mesh needs: rocks and canyon strips always take the meshlet path (M4 4.4c), whatever the...
+@sig (request: MeshRequest) -> Value?
+@source_file crates/concordia-gen/src/mesh/mod.rs
+@source_line 306
+
+---
+
+@fn hash
+@purpose A 32-bit hash of lattice coordinates and the seed (xorshift-multiply mixing)
+@sig (coords: [i32], seed: u64) -> u32
+@source_file crates/concordia-gen/src/mesh/noise.rs
+@source_line 5
+
+---
+
+@fn lattice
+@purpose The lattice value at `coords` in [-1, 1]
+@sig (coords: [i32], seed: u64) -> f32
+@calls [hash]
+@source_file crates/concordia-gen/src/mesh/noise.rs
+@source_line 19
+
+---
+
+@fn smooth
+@sig (t: f32) -> f32
+@source_file crates/concordia-gen/src/mesh/noise.rs
+@source_line 23
+
+---
+
+@fn lerp
+@sig (a: f32, b: f32, t: f32) -> f32
+@source_file crates/concordia-gen/src/mesh/noise.rs
+@source_line 27
+
+---
+
+@fn value
+@purpose Smooth value noise in [-1, 1] at (x, y)
+@sig (x: f32, y: f32, seed: u64) -> f32
+@calls [smooth, lerp, lattice]
+@source_file crates/concordia-gen/src/mesh/noise.rs
+@source_line 32
+
+---
+
+@fn value3
+@purpose Smooth value noise in [-1, 1] at `p`
+@sig (p: [f32; 3], seed: u64) -> f32
+@calls [smooth, lattice, lerp]
+@source_file crates/concordia-gen/src/mesh/noise.rs
+@source_line 46
+
+---
+
+@fn fbm2
+@purpose `octaves` of 2D value noise, each twice the frequency and half the amplitude of the last, normalized to [-1, 1]
+@sig (x: f32, y: f32, seed: u64, octaves: u32) -> f32
+@calls [fractal, value]
+@source_file crates/concordia-gen/src/mesh/noise.rs
+@source_line 61
+
+---
+
+@fn fbm3
+@purpose `octaves` of 3D value noise, as [`fbm2`]
+@sig (p: [f32; 3], seed: u64, octaves: u32) -> f32
+@calls [fractal, value3]
+@source_file crates/concordia-gen/src/mesh/noise.rs
+@source_line 66
+
+---
+
+@fn fractal
+@purpose The normalized sum of `octave(frequency, index)` over `octaves` (at least one)
+@sig (octaves: u32, octave: fn(f32, u64) -> f32) -> f32
+@source_file crates/concordia-gen/src/mesh/noise.rs
+@source_line 73
+
+---
+
+@fn cloth_panel
+@purpose The panel `request` describes on `skin`: its vertices in the bind mesh's space, each weighted to the named joints by...
+@sig (request: ClothPanel, skin: WearerSkin) -> MeshData ! GenError
+@calls [joint_indices, check_offset, grid, concordia-gen.WearerSkin.bind_position, concordia-gen.GenError.invalid, surface, into_mesh_space, skin_weights]
+@source_file crates/concordia-gen/src/mesh/panel.rs
+@source_line 61
+
+---
+
+@fn grid
+@purpose Quads across and down, checked against the form
+@sig (request: ClothPanel) -> [u32; 2] ! GenError
+@calls [concordia-gen.GenError.invalid, check_form]
+@source_file crates/concordia-gen/src/mesh/panel.rs
+@source_line 92
+
+---
+
+@fn check_form
+@purpose Sizes positive and finite; a cape's flare finite
+@sig (form: PanelForm) -> None ! GenError
+@calls [concordia-gen.GenError.invalid]
+@source_file crates/concordia-gen/src/mesh/panel.rs
+@source_line 112
+
+---
+
+@fn check_offset
+@sig (offset: [f32; 3]) -> None ! GenError
+@calls [concordia-gen.GenError.invalid]
+@source_file crates/concordia-gen/src/mesh/panel.rs
+@source_line 131
+
+---
+
+@fn joint_indices
+@purpose The skin indices of the named joints (1–4, distinct, each in the skin)
+@sig (request: ClothPanel, skin: WearerSkin) -> [usize] ! GenError
+@calls [concordia-gen.GenError.invalid, concordia-gen.WearerSkin.index_of]
+@source_file crates/concordia-gen/src/mesh/panel.rs
+@source_line 143
+
+---
+
+@fn surface
+@purpose The form's vertices with `top` as its top edge's centre
+@sig (form: PanelForm, top: Vec3, [across,down]: [u32; 2]) -> Surface
+@calls [cape_vertex, skirt_vertex, turn]
+@source_file crates/concordia-gen/src/mesh/panel.rs
+@source_line 187
+
+---
+
+@fn cape_vertex
+@purpose A cape vertex at (u, v): position, normal (away from the wearer), tangent (+x)
+@sig (top: Vec3, (width,length,flare): (f32, f32, f32), u: f32, v: f32) -> (Vec3, Vec3, Vec3)
+@source_file crates/concordia-gen/src/mesh/panel.rs
+@source_line 220
+
+---
+
+@fn skirt_vertex
+@purpose A skirt vertex at the angle (cos, sin) and v: position, normal (outward), tangent (around)
+@sig (top: Vec3, (r0,hem,length): (f32, f32, f32), (c,s): (f32, f32), v: f32) -> (Vec3, Vec3, Vec3)
+@source_file crates/concordia-gen/src/mesh/panel.rs
+@source_line 232
+
+---
+
+@fn turn
+@purpose The cosine and sine of `k / n` of a turn, by Taylor series in `f64` (arithmetic only, so every platform makes the...
+@sig (k: u32, n: u32) -> (f32, f32)
+@source_file crates/concordia-gen/src/mesh/panel.rs
+@source_line 246
+
+---
+
+@fn into_mesh_space
+@purpose The surface in the bind mesh's space, with its quads wound to face along the normals
+@sig (s: Surface, to_model: DMat4, [across,down]: [u32; 2]) -> MeshData
+@calls [concordia-assets.MeshData.compute_aabb, quads]
+@source_file crates/concordia-gen/src/mesh/panel.rs
+@source_line 269
+
+---
+
+@fn quads
+@purpose Two triangles per quad, counter-clockwise seen from the normals' side (in model space; turned over when the mesh's...
+@sig (across: u32, down: u32, mirrored: bool) -> [u32]
+@source_file crates/concordia-gen/src/mesh/panel.rs
+@source_line 302
+
+---
+
+@fn skin_weights
+@purpose `p`'s weights on the joints at `places` (skin indices `joints`): inverse squared distance, summing to 1, unused...
+@sig (p: Vec3, places: [Vec3], joints: [usize]) -> ([u16; 4], [f32; 4])
+@source_file crates/concordia-gen/src/mesh/panel.rs
+@source_line 324
+
+---
+
+@fn rock
+@purpose The rock `shape` for `seed`
+@sig (shape: RockShape, seed: u64) -> MeshData ! GenError
+@calls [mesh]
+@source_file crates/concordia-gen/src/mesh/rock.rs
+@source_line 58
+
+---
+
+@fn mesh
+@purpose The rock, its noise evaluated in the narrow band only (`band`) or everywhere
+@sig (shape: RockShape, seed: u64, band: bool) -> MeshData ! GenError
+@calls [rock::validate, Grid.around, Field.new, octaves, surface_nets, Field.distance]
+@source_file crates/concordia-gen/src/mesh/rock.rs
+@source_line 63
+
+---
+
+@fn octaves
+@purpose Octaves of noise at `frequency` whose wavelength spans at least `FINEST_CELLS` cells (1–`OCTAVES`)
+@sig (frequency: f32, cell: f32) -> u32
+@source_file crates/concordia-gen/src/mesh/rock.rs
+@source_line 87
+
+---
+
+@fn rock::validate
+@sig (s: RockShape) -> None ! GenError
+@calls [positive, concordia-gen.GenError.invalid]
+@source_file crates/concordia-gen/src/mesh/rock.rs
+@source_line 97
+
+---
+
+@fn ellipsoid
+@purpose Quílez's ellipsoid bound: k0 (k0 − 1) / k1 with k0 = |p / r| and k1 = |p / r²|
+@sig (p: [f32; 3], r: [f32; 3]) -> f32
+@source_file crates/concordia-gen/src/mesh/rock.rs
+@source_line 200
+
+---
+
+@fn rounded_box
+@purpose A box of half extents `r` with its edges rounded by a third of the smallest
+@sig (p: [f32; 3], r: [f32; 3]) -> f32
+@source_file crates/concordia-gen/src/mesh/rock.rs
+@source_line 211
+
+---
+
+@fn distance
+@purpose The signed distance at `p` of `shapes`' union, smoothed over `k`
+@sig (shapes: [SdfShape], k: f32, p: [f32; 3]) -> f32
+@calls [shape, concordia-sdf.smooth_min]
+@source_file crates/concordia-gen/src/mesh/sdf.rs
+@source_line 20
+
+---
+
+@fn shape
+@purpose `s`'s exact distance at `p` (`concordia-sdf`'s analytic shapes, M9 P9)
+@sig (s: SdfShape, p: [f32; 3]) -> f32
+@calls [concordia-sdf.sphere, concordia-sdf.cuboid]
+@source_file crates/concordia-gen/src/mesh/sdf.rs
+@source_line 29
+
+---
+
+@fn bounds
+@sig (s: SdfShape) -> ([f32; 3], [f32; 3])
+@source_file crates/concordia-gen/src/mesh/sdf.rs
+@source_line 41
+
+---
+
+@fn check
+@sig (shapes: [SdfShape], smooth: f32, cell: f32) -> ([f32; 3], [usize; 3]) ! GenError
+@calls [concordia-gen.GenError.invalid, positive, bounds, Grid.around]
+@source_file crates/concordia-gen/src/mesh/sdf.rs
+@source_line 53
+
+---
+
+@fn sdf
+@purpose The union of `shapes` (smoothed over `smooth`), meshed at `cell`
+@sig (shapes: [SdfShape], smooth: f32, cell: f32) -> MeshData ! GenError
+@calls [check, surface_nets, distance]
+@source_file crates/concordia-gen/src/mesh/sdf.rs
+@source_line 85
+
+---
+
+@fn surface_nets
+@purpose The surface where `distance` is zero (negative inside), sampled on `grid` by surface nets; normals from the...
+@sig (distance: dyn fn([f32; 3]) -> f32, grid: Grid) -> MeshData
+@calls [distance, resolve_ambiguous_faces, normalize, Builder.wound_triangles]
+@source_file crates/concordia-gen/src/mesh/sdf.rs
+@source_line 128
+
+---
+
+@fn resolve_ambiguous_faces
+@purpose Removes ambiguous faces (four corners alternating inside and outside), where surface nets would join two cells by an...
+@sig (field: [f32], [nx,ny,nz]: [usize; 3]) -> None
+@calls [resolve_face]
+@source_file crates/concordia-gen/src/mesh/sdf.rs
+@source_line 264
+
+---
+
+@fn resolve_face
+@purpose Resolves one face (corners in order around it); true if it was ambiguous
+@sig (field: [f32], face: [usize; 4]) -> bool
+@source_file crates/concordia-gen/src/mesh/sdf.rs
+@source_line 311
+
+---
+
+@fn revolve
+@purpose Revolves `rings` (each a run of profile points, joined in order) around Y in `segments`
+@sig (rings: [[ProfilePoint]], segments: u32) -> MeshData
+@calls [on_axis]
+@source_file crates/concordia-gen/src/mesh/sweep.rs
+@source_line 14
+
+---
+
+@fn on_axis
+@purpose Whether a profile point lies on the Y axis
+@sig (p: [f32; 2]) -> bool
+@source_file crates/concordia-gen/src/mesh/sweep.rs
+@source_line 53
+
+---
+
+@fn flat_bands
+@purpose Flat-shaded bands between consecutive profile points (each band its own normal)
+@sig (profile: [[f32; 2]]) -> [[ProfilePoint]]
+@source_file crates/concordia-gen/src/mesh/sweep.rs
+@source_line 58
+
+---
+
+@fn segments_ok
+@sig (field: str, n: u32, least: u32) -> None ! GenError
+@calls [concordia-gen.GenError.invalid]
+@source_file crates/concordia-gen/src/mesh/sweep.rs
+@source_line 70
+
+---
+
+@fn positive
+@sig (field: str, v: f32) -> None ! GenError
+@calls [concordia-gen.GenError.invalid]
+@source_file crates/concordia-gen/src/mesh/sweep.rs
+@source_line 83
+
+---
+
+@fn lathe
+@purpose A profile of (radius, y) revolved around Y
+@sig (profile: [[f32; 2]], segments: u32) -> MeshData ! GenError
+@calls [segments_ok, concordia-gen.GenError.invalid, revolve, flat_bands]
+@source_file crates/concordia-gen/src/mesh/sweep.rs
+@source_line 94
+
+---
+
+@fn cylinder
+@purpose A capped cylinder of `radius` and `height` along Y, centred
+@sig (radius: f32, height: f32, segments: u32) -> MeshData ! GenError
+@calls [positive, lathe]
+@source_file crates/concordia-gen/src/mesh/sweep.rs
+@source_line 109
+
+---
+
+@fn capsule
+@purpose A cylinder part of `height` capped by hemispheres of `radius`, along Y, centred
+@sig (radius: f32, height: f32, segments: u32, rings: u32) -> MeshData ! GenError
+@calls [positive, concordia-gen.GenError.invalid, segments_ok, revolve]
+@source_file crates/concordia-gen/src/mesh/sweep.rs
+@source_line 117
+
+---
+
+@fn torus
+@purpose A torus around Y
+@sig (major: f32, minor: f32, segments: u32, sides: u32) -> MeshData ! GenError
+@calls [positive, concordia-gen.GenError.invalid, segments_ok, revolve]
+@source_file crates/concordia-gen/src/mesh/sweep.rs
+@source_line 151
+
+---
+
+@fn extrude
+@purpose A counter-clockwise (or clockwise, reversed) simple polygon in XY extruded along +Z
+@sig (profile: [[f32; 2]], depth: f32) -> MeshData ! GenError
+@calls [positive, concordia-gen.GenError.invalid, area, ear_clip]
+@source_file crates/concordia-gen/src/mesh/sweep.rs
+@source_line 175
+
+---
+
+@fn area
+@purpose Twice the signed area (positive: counter-clockwise)
+@sig (poly: [[f32; 2]]) -> f32
+@source_file crates/concordia-gen/src/mesh/sweep.rs
+@source_line 223
+
+---
+
+@fn ear_clip
+@purpose Ear clipping of a counter-clockwise simple polygon into triangles (indices into it)
+@sig (poly: [[f32; 2]]) -> [usize]?
+@source_file crates/concordia-gen/src/mesh/sweep.rs
+@source_line 233

@@ -1,0 +1,874 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-terra-crowd
+@lang rust
+@version 0.0.0
+@purpose Concordia crowds (M2 phase 2.5c, ADR-0077): `NavAgent`s with a `CrowdAgent` steered together by Terra processors in...
+@depends [concordia-api, concordia-nav, concordia-scene, concordia-terra, concordia-terra-crowd/traffic, concordia-terra-sim, concordia-terra/query]
+@aid_version 0.2
+@code_version git:a44de056
+
+---
+
+@const MAX_DIVS
+@purpose Most samples per ring (DetourCrowd's `DT_MAX_PATTERN_DIVS`)
+@type usize
+@value 32
+@source_file crates/concordia-terra-crowd/src/avoid.rs
+@source_line 11
+
+---
+
+@const MAX_RINGS
+@purpose Most rings (DetourCrowd's `DT_MAX_PATTERN_RINGS`)
+@type usize
+@value 4
+@source_file crates/concordia-terra-crowd/src/avoid.rs
+@source_line 13
+
+---
+
+@const MAX_WALLS
+@purpose Most walls kept (DetourCrowd's `MAX_LOCAL_SEGS`)
+@type usize
+@value 8
+@source_file crates/concordia-terra-crowd/src/boundary.rs
+@source_line 11
+
+---
+
+@const MAX_POLYS
+@purpose Most polygons searched (DetourCrowd's `MAX_LOCAL_POLYS`)
+@type usize
+@value 16
+@source_file crates/concordia-terra-crowd/src/boundary.rs
+@source_line 13
+
+---
+
+@const WALLS_PER_POLY
+@purpose Most walls read per polygon (DetourCrowd's `DT_VERTS_PER_POLYGON × 3`)
+@type usize
+@value 18
+@source_file crates/concordia-terra-crowd/src/boundary.rs
+@source_line 15
+
+---
+
+@const ITERATIONS
+@purpose Iterations per tick (DetourCrowd's)
+@type usize
+@value 4
+@source_file crates/concordia-terra-crowd/src/collide.rs
+@source_line 10
+
+---
+
+@const RESOLVE
+@purpose Share of a penetration resolved per iteration (DetourCrowd's `COLLISION_RESOLVE_FACTOR`)
+@type f32
+@value 0.7
+@source_file crates/concordia-terra-crowd/src/collide.rs
+@source_line 12
+
+---
+
+@const MAX_CORRIDOR
+@purpose Longest corridor kept, in polygons (as `nav.plan`'s path queries)
+@type usize
+@value 8192
+@source_file crates/concordia-terra-crowd/src/corridor.rs
+@source_line 8
+
+---
+
+@const MIN_CORNER_DISTANCE
+@purpose Corners closer than this sideways to the agent are dropped (DetourCrowd's `MIN_TARGET_DIST`)
+@type f32
+@value 0.01
+@source_file crates/concordia-terra-crowd/src/corridor.rs
+@source_line 11
+
+---
+
+@const LIFT
+@purpose Lines sit this far above the feet, as nav's layers
+@type f32
+@value 0.02
+@source_file crates/concordia-terra-crowd/src/debug.rs
+@source_line 16
+
+---
+
+@const SECONDS
+@purpose Velocities are drawn as this many seconds of travel
+@type f32
+@value 0.5
+@source_file crates/concordia-terra-crowd/src/debug.rs
+@source_line 18
+
+---
+
+@const RING
+@type [f32; 4]
+@value [0.3, 0.8, 1.0, 1.0]
+@source_file crates/concordia-terra-crowd/src/debug.rs
+@source_line 19
+
+---
+
+@const VELOCITY
+@type [f32; 4]
+@value [0.2, 1.0, 0.3, 1.0]
+@source_file crates/concordia-terra-crowd/src/debug.rs
+@source_line 20
+
+---
+
+@const DESIRED
+@type [f32; 4]
+@value [1.0, 0.5, 0.1, 1.0]
+@source_file crates/concordia-terra-crowd/src/debug.rs
+@source_line 21
+
+---
+
+@const CORNERS
+@type [f32; 4]
+@value [1.0, 0.85, 0.1, 1.0]
+@source_file crates/concordia-terra-crowd/src/debug.rs
+@source_line 22
+
+---
+
+@const LINK
+@type [f32; 4]
+@value [0.8, 0.3, 1.0, 1.0]
+@source_file crates/concordia-terra-crowd/src/debug.rs
+@source_line 23
+
+---
+
+@const WALL
+@type [f32; 4]
+@value [1.0, 0.2, 0.2, 1.0]
+@source_file crates/concordia-terra-crowd/src/debug.rs
+@source_line 24
+
+---
+
+@const CROWD_LAYER
+@purpose The debug layer that draws crowd agents
+@type str
+@value "crowd"
+@source_file crates/concordia-terra-crowd/src/module.rs
+@source_line 13
+
+---
+
+@const LANES_LAYER
+@purpose The debug layer that draws lanes, junctions and vehicles
+@type str
+@value "lanes"
+@source_file crates/concordia-terra-crowd/src/module.rs
+@source_line 15
+
+---
+
+@const GRID
+@purpose `crowd.grid`: snapshots every crowd agent and character into the `CrowdGrid`
+@type str
+@value "crowd.grid"
+@source_file crates/concordia-terra-crowd/src/processors.rs
+@source_line 16
+
+---
+
+@const CORRIDOR
+@purpose `crowd.corridor`: keeps corridors and picks corners (LOD-aware)
+@type str
+@value "crowd.corridor"
+@source_file crates/concordia-terra-crowd/src/processors.rs
+@source_line 18
+
+---
+
+@const NEIGHBOURS
+@purpose `crowd.neighbours`: the nearest agents and characters in range
+@type str
+@value "crowd.neighbours"
+@source_file crates/concordia-terra-crowd/src/processors.rs
+@source_line 20
+
+---
+
+@const STEER
+@purpose `crowd.steer`: desired velocities, slowing at the end, with separation (LOD-aware)
+@type str
+@value "crowd.steer"
+@source_file crates/concordia-terra-crowd/src/processors.rs
+@source_line 22
+
+---
+
+@const AVOID
+@purpose `crowd.avoid`: the local boundary and sampled velocity obstacles (LOD-aware)
+@type str
+@value "crowd.avoid"
+@source_file crates/concordia-terra-crowd/src/processors.rs
+@source_line 24
+
+---
+
+@const INTEGRATE
+@purpose `crowd.integrate`: velocities toward the chosen one, and candidate positions
+@type str
+@value "crowd.integrate"
+@source_file crates/concordia-terra-crowd/src/processors.rs
+@source_line 26
+
+---
+
+@const COLLIDE
+@purpose `crowd.collide`: pushes overlapping agents apart (Jacobi iterations)
+@type str
+@value "crowd.collide"
+@source_file crates/concordia-terra-crowd/src/processors.rs
+@source_line 28
+
+---
+
+@const MOVE
+@purpose `crowd.move`: moves surface agents along the navmesh, drives physics agents, and arrives
+@type str
+@value "crowd.move"
+@source_file crates/concordia-terra-crowd/src/processors.rs
+@source_line 30
+
+---
+
+@const MAX_NEIGHBOURS
+@purpose Most neighbours an agent considers (DetourCrowd's `DT_CROWDAGENT_MAX_NEIGHBOURS`)
+@type usize
+@value 6
+@source_file crates/concordia-terra-crowd/src/state.rs
+@source_line 9
+
+---
+
+@const MAX_CORNERS
+@purpose Most corners an agent steers by (DetourCrowd's `DT_CROWDAGENT_MAX_CORNERS`)
+@type usize
+@value 4
+@source_file crates/concordia-terra-crowd/src/state.rs
+@source_line 11
+
+---
+
+@const TURNS
+@purpose `[cos 2π/n, sin 2π/n, cos π/n, sin π/n]` at index n − 1
+@type [[f32; 4]; 32]
+@source_file crates/concordia-terra-crowd/src/tables.rs
+@source_line 6
+
+---
+
+@type Me
+@kind struct
+@purpose The agent choosing a velocity
+@fields
+  position: Vec3
+  radius: f32
+  max_speed: f32 — The fastest it may go (DetourCrowd's `desiredSpeed`)
+  velocity: Vec3
+  desired: Vec3
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-terra-crowd/src/avoid.rs
+@source_line 17
+
+---
+
+@type Circle
+@kind struct
+@purpose A neighbour as an obstacle
+@fields
+  position: Vec3
+  radius: f32
+  velocity: Vec3
+  desired: Vec3
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-terra-crowd/src/avoid.rs
+@source_line 28
+
+---
+
+@type Segment
+@kind struct
+@purpose A wall as an obstacle
+@fields
+  p: Vec3
+  q: Vec3
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-terra-crowd/src/avoid.rs
+@source_line 37
+
+---
+
+@type Sampler
+@kind struct
+@purpose The obstacles prepared for one agent (`prepare`): each circle's direction and side normal, and which walls it touches
+@fields
+  me: Me
+  params: CrowdAvoidance
+  circles: [(Circle, Vec3, Vec3)]
+  segments: [(Segment, bool)]
+  inv_max_speed: f32
+  inv_horizon: f32
+@methods new, penalty
+@source_file crates/concordia-terra-crowd/src/avoid.rs
+@source_line 44
+
+---
+
+@fn Sampler.new
+@purpose `prepare`: obstacles seen from `me`
+@sig (me: Me, circles: [Circle], segments: [Segment], params: CrowdAvoidance) -> Sampler
+@calls [tri_area, distance_to_segment_sqr]
+@source_file crates/concordia-terra-crowd/src/avoid.rs
+@source_line 55
+
+---
+
+@fn Sampler.penalty
+@purpose `processSample`: the penalty of `candidate`, or `min_penalty` once it can't beat it
+@sig (self, candidate: Vec3, min_penalty: f32) -> f32
+@calls [dist2, dot2, sweep, ray_segment]
+@source_file crates/concordia-terra-crowd/src/avoid.rs
+@source_line 97
+
+---
+
+@type Contact
+@kind struct
+@purpose A contact candidate: where the other is, its radius, and whether this agent takes the whole push (it can't push the...
+@fields
+  id: EntityId
+  position: Vec3
+  radius: f32
+  whole: bool
+@source_file crates/concordia-terra-crowd/src/collide.rs
+@source_line 16
+
+---
+
+@type GridEntry
+@kind struct
+@purpose One agent or character in the snapshot
+@fields
+  id: EntityId — The entity
+  position: Vec3 — Its feet
+  radius: f32 — Its radius
+  height: f32 — Its height
+  velocity: Vec3 — Its velocity
+  desired_velocity: Vec3 — The velocity it wants
+  solid: bool — It has a body physics moves (a `CharacterController`): surface agents never push it
+  crowd: bool — It is a crowd agent
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-terra-crowd/src/grid.rs
+@source_line 14
+
+---
+
+@type CrowdGrid
+@kind newtype
+@purpose Every agent and character by cell, in id order within a cell
+@fields
+  0: Arc[Cells]
+@methods new, slot, get, entries, around
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-terra-crowd/src/grid.rs
+@source_line 35
+
+---
+
+@fn CrowdGrid.new
+@purpose A grid of `entries` (sorted by id here) in cells `cell` meters wide (at least 0.01).
+@sig (entries: [GridEntry], cell: f32) -> CrowdGrid
+@calls [cell_of]
+@source_file crates/concordia-terra-crowd/src/grid.rs
+@source_line 47
+
+---
+
+@fn CrowdGrid.slot
+@purpose Where `id` is in [`CrowdGrid::entries`]
+@sig (self, id: EntityId) -> usize?
+@source_file crates/concordia-terra-crowd/src/grid.rs
+@source_line 72
+
+---
+
+@fn CrowdGrid.get
+@purpose The entry of `id`
+@sig (self, id: EntityId) -> GridEntry?
+@source_file crates/concordia-terra-crowd/src/grid.rs
+@source_line 77
+
+---
+
+@fn CrowdGrid.entries
+@purpose Every entry, by id
+@sig (self) -> [GridEntry]
+@source_file crates/concordia-terra-crowd/src/grid.rs
+@source_line 82
+
+---
+
+@fn CrowdGrid.around
+@purpose Entries whose cell overlaps the square `center ± range` (a superset of those within range)
+@sig (self, center: Vec3, range: f32) -> impl Iterator[Item=GridEntry]
+@calls [cell_of]
+@source_file crates/concordia-terra-crowd/src/grid.rs
+@source_line 87
+
+---
+
+@type Cells
+@kind struct
+@fields
+  cell: f32
+  entries: [GridEntry]
+  index: dict[EntityId, usize]
+  cells: dict[(i32, i32), [u32]]
+@implements [Debug, Default]
+@source_file crates/concordia-terra-crowd/src/grid.rs
+@source_line 38
+
+---
+
+@type CrowdModule
+@kind struct
+@purpose Crowds over `[nav]`'s navmeshes
+@methods new, name, register_types, start_play, debug_layers, debug_geometry
+@implements [Debug, Clone, Default, EngineModule]
+@source_file crates/concordia-terra-crowd/src/module.rs
+@source_line 19
+
+---
+
+@fn CrowdModule.new
+@purpose The module
+@sig () -> CrowdModule
+@source_file crates/concordia-terra-crowd/src/module.rs
+@source_line 23
+
+---
+
+@fn CrowdModule.name
+@sig (self) -> str
+@trait_impl EngineModule
+@source_file crates/concordia-terra-crowd/src/module.rs
+@source_line 29
+
+---
+
+@fn CrowdModule.register_types
+@sig (self, registry: TypeRegistry) -> None ! RegistryError
+@calls [register_types]
+@trait_impl EngineModule
+@source_file crates/concordia-terra-crowd/src/module.rs
+@source_line 33
+
+---
+
+@fn CrowdModule.start_play
+@sig (self, world: World) -> PlaySetup ! ApiError
+@calls [insert_crowd_states, concordia-terra-crowd/traffic.insert_traffic, add_crowd_processors, concordia-terra-crowd/traffic.add_traffic_processors]
+@trait_impl EngineModule
+@source_file crates/concordia-terra-crowd/src/module.rs
+@source_line 37
+
+---
+
+@fn CrowdModule.debug_layers
+@sig (self) -> [str]
+@trait_impl EngineModule
+@source_file crates/concordia-terra-crowd/src/module.rs
+@source_line 46
+
+---
+
+@fn CrowdModule.debug_geometry
+@sig (self, engine: Engine, world: WorldSel, layer: str) -> DebugGeometry?
+@calls [concordia-api.Engine.world, crowd_geometry, concordia-terra-crowd/traffic.lanes_geometry]
+@trait_impl EngineModule
+@source_file crates/concordia-terra-crowd/src/module.rs
+@source_line 50
+
+---
+
+@type CrowdState
+@kind struct
+@purpose What the crowd keeps for a crowd agent: where it stands on the navmesh, its velocities, the corners it steers by and...
+@fields
+  surface: Vec3 — Where it stands on the navmesh (its corridor's start)
+  velocity: Vec3 — Its velocity
+  desired_velocity: Vec3 — The velocity steering wants
+  desired_speed: f32 — The speed steering wants
+  new_velocity: Vec3 — The velocity chosen this tick (avoidance's, or the desired one)
+  candidate: Vec3 — Where it would be after integrating, before collisions (within a tick)
+  correction: Vec3 — A physics agent's collision push this tick (handed to its body as velocity)
+  corners: [Vec3] — The next corners along its corridor (at most 4)
+  at_end: bool — The last corner is the path's end
+  neighbours: [EntityId] — Neighbours by distance, nearest first (at most 6)
+  boundary_center: Vec3? — Where its walls were gathered (none: not yet)
+  walls: [Wall] — The nearest walls around it, nearest first (at most 8)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-terra-crowd/src/state.rs
+@source_line 18
+
+---
+
+@type Wall
+@kind struct
+@purpose A navmesh wall near a crowd agent: an edge with no passable neighbour
+@fields
+  from: Vec3 — One end
+  to: Vec3 — The other end
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-terra-crowd/src/state.rs
+@source_line 49
+
+---
+
+@type Steering
+@kind struct
+@purpose What steering knows about one agent
+@fields
+  position: Vec3
+  corners: [Vec3]
+  at_end: bool
+  radius: f32
+  max_speed: f32
+  anticipate_turns: bool
+@source_file crates/concordia-terra-crowd/src/steer.rs
+@source_line 8
+
+---
+
+@type Near
+@kind struct
+@purpose One neighbour as separation sees it
+@fields
+  position: Vec3
+@source_file crates/concordia-terra-crowd/src/steer.rs
+@source_line 47
+
+---
+
+@type Crowd
+@kind struct
+@purpose Trait: a crowd agent (adds `Transform`, a `NavAgent` with no target and a `CrowdAgent`)
+@fields
+  agent: NavAgent — Speed, sizes and distances
+  crowd: CrowdAgent — The crowd's tuning
+@methods build, requires
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect, EntityTrait]
+@source_file crates/concordia-terra-crowd/src/traits.rs
+@source_line 15
+
+---
+
+@fn Crowd.build
+@sig (self, template: TemplateBuilder) -> None ! TemplateError
+@calls [concordia-terra-sim.TemplateBuilder.add, concordia-scene.Transform.default]
+@trait_impl EntityTrait
+@source_file crates/concordia-terra-crowd/src/traits.rs
+@source_line 23
+
+---
+
+@fn Crowd.requires
+@sig (self) -> [str]
+@trait_impl EntityTrait
+@source_file crates/concordia-terra-crowd/src/traits.rs
+@source_line 29
+
+---
+
+@fn pattern
+@purpose `sampleVelocityAdaptive`'s pattern: zero, then `rings` rings of `divs` unit-scaled samples aligned to `desired`,...
+@sig (desired: Vec3, divs: u8, rings: u8) -> [f32]
+@calls [turns, normalize2]
+@source_file crates/concordia-terra-crowd/src/avoid.rs
+@source_line 161
+
+---
+
+@fn sample_velocity
+@purpose `sampleVelocityAdaptive`: the least-penalty velocity, refined `depth` times
+@sig (me: Me, circles: [Circle], segments: [Segment], params: CrowdAvoidance) -> Vec3
+@calls [Sampler.new, pattern, Sampler.penalty]
+@source_file crates/concordia-terra-crowd/src/avoid.rs
+@source_line 191
+
+---
+
+@fn sweep
+@purpose `sweepCircleCircle`: when a circle at `c0` moving at `v` overlaps one at `c1` (entry, exit)
+@sig (c0: Vec3, r0: f32, v: Vec3, c1: Vec3, r1: f32) -> (f32, f32)?
+@calls [dot2]
+@source_file crates/concordia-terra-crowd/src/avoid.rs
+@source_line 224
+
+---
+
+@fn ray_segment
+@purpose `isectRaySeg`: where the ray from `ap` along `u` crosses `bp`–`bq`, as a multiple of `u`
+@sig (ap: Vec3, u: Vec3, bp: Vec3, bq: Vec3) -> f32?
+@calls [perp2]
+@source_file crates/concordia-terra-crowd/src/avoid.rs
+@source_line 243
+
+---
+
+@fn distance_to_segment_sqr
+@purpose Detour's `dtDistancePtSegSqr2D`: the squared sideways distance from `pt` to `p`–`q`
+@sig (pt: Vec3, p: Vec3, q: Vec3) -> f32
+@source_file crates/concordia-terra-crowd/src/avoid.rs
+@source_line 263
+
+---
+
+@fn tri_area
+@purpose Detour's `dtTriArea2D(a, b, c)`: twice the signed sideways area (`acx·abz − abx·acz`)
+@sig (a: Vec3, b: Vec3, c: Vec3) -> f32
+@source_file crates/concordia-terra-crowd/src/avoid.rs
+@source_line 277
+
+---
+
+@fn dot2
+@purpose Detour's `dtVdot2D`
+@sig (a: Vec3, b: Vec3) -> f32
+@source_file crates/concordia-terra-crowd/src/avoid.rs
+@source_line 284
+
+---
+
+@fn perp2
+@purpose Detour's `dtVperp2D`
+@sig (u: Vec3, v: Vec3) -> f32
+@source_file crates/concordia-terra-crowd/src/avoid.rs
+@source_line 289
+
+---
+
+@fn dist2
+@purpose Detour's `dtVdist2D`
+@sig (a: Vec3, b: Vec3) -> f32
+@source_file crates/concordia-terra-crowd/src/avoid.rs
+@source_line 294
+
+---
+
+@fn normalize2
+@purpose `dtNormalize2D` of `v`'s sideways part (zero stays zero)
+@sig (v: Vec3) -> [f32; 2]
+@source_file crates/concordia-terra-crowd/src/avoid.rs
+@source_line 300
+
+---
+
+@fn keep_nearest
+@purpose `addSegment`: inserts `wall` at squared distance `d` into `kept` (nearest first, at most 8)
+@sig (kept: [(f32, Wall)], d: f32, wall: Wall) -> None
+@source_file crates/concordia-terra-crowd/src/boundary.rs
+@source_line 19
+
+---
+
+@fn gather
+@purpose `dtLocalBoundary::update`: the walls within `range` of `at`, around polygon `poly`
+@sig (mesh: NavMesh, poly: u64, at: Vec3, range: f32) -> [Wall]?
+@calls [concordia-nav.NavMesh.local_neighbourhood, concordia-nav.NavMesh.wall_segments, distance_to_segment_sqr, keep_nearest]
+@source_file crates/concordia-terra-crowd/src/boundary.rs
+@source_line 35
+
+---
+
+@fn displacement
+@purpose This iteration's displacement for agent `me` at `position`, averaged over its contacts
+@sig (me: EntityId, position: Vec3, radius: f32, desired: Vec3, contacts: [Contact]) -> Vec3
+@calls [flat, coincident_push]
+@source_file crates/concordia-terra-crowd/src/collide.rs
+@source_line 24
+
+---
+
+@fn merge_start_moved
+@purpose `dtMergeCorridorStartMoved`: the corridor after moving from its first polygon through `visited` (the start's polygon...
+@sig (path: [u64], visited: [u64]) -> [u64]
+@calls [furthest_common]
+@source_file crates/concordia-terra-crowd/src/corridor.rs
+@source_line 15
+
+---
+
+@fn merge_start_shortcut
+@purpose `dtMergeCorridorStartShortcut`: the corridor after a visible shortcut through `visited` (a raycast's polygons, the...
+@sig (path: [u64], visited: [u64]) -> [u64]
+@calls [furthest_common]
+@source_file crates/concordia-terra-crowd/src/corridor.rs
+@source_line 30
+
+---
+
+@fn furthest_common
+@purpose The furthest corridor polygon `visited` also holds, as (its index in `path`, in `visited`)
+@sig (path: [u64], visited: [u64]) -> (usize, usize)?
+@source_file crates/concordia-terra-crowd/src/corridor.rs
+@source_line 43
+
+---
+
+@fn corners
+@purpose `findCorners`' pruning: drops the leading points within 0.01 m of `position` sideways
+@sig (position: Vec3, points: [Vec3]) -> [Vec3]
+@source_file crates/concordia-terra-crowd/src/corridor.rs
+@source_line 51
+
+---
+
+@fn crowd_geometry
+@purpose Every crowd agent's geometry, by id
+@sig (world: World) -> DebugGeometry
+@calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get, ring, arrow, line]
+@source_file crates/concordia-terra-crowd/src/debug.rs
+@source_line 27
+
+---
+
+@fn ring
+@sig (out: DebugGeometry, at: Vec3, radius: f32) -> None
+@calls [concordia-nav.unit, line]
+@source_file crates/concordia-terra-crowd/src/debug.rs
+@source_line 65
+
+---
+
+@fn arrow
+@sig (out: DebugGeometry, at: Vec3, velocity: Vec3, color: [f32; 4]) -> None
+@calls [line]
+@source_file crates/concordia-terra-crowd/src/debug.rs
+@source_line 75
+
+---
+
+@fn line
+@sig (out: DebugGeometry, from: Vec3, to: Vec3, color: [f32; 4]) -> None
+@source_file crates/concordia-terra-crowd/src/debug.rs
+@source_line 81
+
+---
+
+@fn cell_of
+@purpose The cell holding `p` sideways
+@sig (p: Vec3, cell: f32) -> (i32, i32)
+@source_file crates/concordia-terra-crowd/src/grid.rs
+@source_line 100
+
+---
+
+@fn register_types
+@purpose Registers `CrowdState`, traffic's components and signals, and the `Crowd` and `Traffic` traits
+@sig (registry: TypeRegistry) -> None ! RegistryError
+@calls [concordia-terra-sim.register_trait]
+@source_file crates/concordia-terra-crowd/src/lib.rs
+@source_line 47
+
+---
+
+@fn integrate
+@purpose One tick of integration: the new velocity and the candidate position
+@sig (position: Vec3, velocity: Vec3, chosen: Vec3, max_acceleration: f32, dt: f32, end: Vec3?) -> (Vec3, Vec3)
+@calls [flat]
+@source_file crates/concordia-terra-crowd/src/motion.rs
+@source_line 9
+
+---
+
+@fn insert_crowd_states
+@purpose Gives every crowd agent without one a `CrowdState` standing where it is, and the world a `CrowdGrid` (at play start)
+@sig (world: World) -> None
+@calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, concordia-terra.World.get, concordia-terra.World.insert, standing, concordia-terra.World.resource, concordia-terra.World.insert_resource]
+@source_file crates/concordia-terra-crowd/src/processors.rs
+@source_line 34
+
+---
+
+@fn standing
+@purpose A state standing at `at`
+@sig (at: Vec3) -> CrowdState
+@source_file crates/concordia-terra-crowd/src/processors.rs
+@source_line 51
+
+---
+
+@fn add_crowd_processors
+@purpose Adds the crowd's processors to `PrePhysics`, after `nav.plan`, in DetourCrowd's order
+@sig (schedule: Schedule) -> None
+@calls [concordia-terra.Schedule.add_processor]
+@source_file crates/concordia-terra-crowd/src/processors.rs
+@source_line 60
+
+---
+
+@fn desired
+@purpose The desired velocity toward the corners, slowed within two radii of the end
+@sig (s: Steering) -> Vec3
+@calls [smooth_direction, flat]
+@source_file crates/concordia-terra-crowd/src/steer.rs
+@source_line 18
+
+---
+
+@fn smooth_direction
+@purpose `calcSmoothSteerDirection`: toward the first corner, turned early toward the second
+@sig (position: Vec3, p0: Vec3, p1: Vec3) -> Vec3
+@calls [flat]
+@source_file crates/concordia-terra-crowd/src/steer.rs
+@source_line 35
+
+---
+
+@fn separate
+@purpose DetourCrowd's separation: `desired` pushed away from `neighbours` within `range`, weighted 1 − (d / range)²,...
+@sig (position: Vec3, desired: Vec3, speed: f32, neighbours: [Near], range: f32, weight: f32) -> Vec3
+@calls [flat]
+@source_file crates/concordia-terra-crowd/src/steer.rs
+@source_line 53
+
+---
+
+@fn coincident_push
+@purpose The side DetourCrowd pushes coincident agents to: perpendicular to `desired`, mirrored by id order so the two go...
+@sig (me: EntityId, other: EntityId, desired: Vec3) -> Vec3
+@source_file crates/concordia-terra-crowd/src/steer.rs
+@source_line 87
+
+---
+
+@fn flat
+@purpose `v` on the ground plane
+@sig (v: Vec3) -> Vec3
+@source_file crates/concordia-terra-crowd/src/steer.rs
+@source_line 95
+
+---
+
+@fn turns
+@purpose `[cos 2π/n, sin 2π/n, cos π/n, sin π/n]` for `n` clamped to 1..=32.
+@sig (n: usize) -> [f32; 4]
+@source_file crates/concordia-terra-crowd/src/tables.rs
+@source_line 42

@@ -1,0 +1,148 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-ui/draw
+@lang rust
+@version 0.0.0
+@purpose The draw list: every laid-out node's background, border, nine-patch, image, progress, separator and glyphs, mapped...
+@depends [concordia-ui]
+@aid_version 0.2
+@code_version git:ce56b685
+
+---
+
+@const FOCUS_COLOR
+@purpose The focus ring's color (linear RGBA)
+@type [f32; 4]
+@value [0.35, 0.65, 1.0, 1.0]
+@source_file crates/concordia-ui/src/draw/controls.rs
+@source_line 15
+
+---
+
+@const KNOB_DARK
+@purpose A switch's knob when on
+@type [f32; 4]
+@value [0.08, 0.08, 0.1, 1.0]
+@source_file crates/concordia-ui/src/draw/controls.rs
+@source_line 17
+
+---
+
+@const LIST_BG
+@purpose An open list's background when its style has none
+@type [f32; 4]
+@value [0.1, 0.11, 0.14, 0.98]
+@source_file crates/concordia-ui/src/draw/controls.rs
+@source_line 19
+
+---
+
+@const TIP_BG
+@purpose A tooltip's background
+@type [f32; 4]
+@value [0.06, 0.06, 0.08, 0.95]
+@source_file crates/concordia-ui/src/draw/controls.rs
+@source_line 21
+
+---
+
+@const RING
+@purpose The focus ring's width and its distance outside the box
+@type f32
+@value 2.0
+@source_file crates/concordia-ui/src/draw/controls.rs
+@source_line 23
+
+---
+
+@fn Drawer.controls
+@purpose A widget's own parts and its focus ring, drawn with its node
+@sig (mut self, el: UiElement, node: NodeLayout, parts: Parts?, base: Base, px: Px) -> None
+@calls [Drawer.switch, Drawer.checkbox, Drawer.slider, concordia-ui.Drawer.glyphs, Drawer.arrow, Drawer.text_box, concordia-ui.Drawer.push, concordia-ui.Px.rect, alpha, concordia-ui.Px.len, concordia-ui.Rect.new]
+@source_file crates/concordia-ui/src/draw/controls.rs
+@source_line 31
+
+---
+
+@fn Drawer.text_box
+@purpose The selection, the (masked) text or placeholder, and the caret, clipped to the content; then a spin box's arrows
+@sig (mut self, p: TextBoxParts, node: NodeLayout, c: [f32; 4], base: Base, px: Px) -> None
+@calls [concordia-ui.Px.clip, concordia-ui.Drawer.push, concordia-ui.Px.rect, alpha, concordia-ui.Drawer.glyphs, concordia-ui.Rect.new, Drawer.triangle]
+@source_file crates/concordia-ui/src/draw/controls.rs
+@source_line 92
+
+---
+
+@fn Drawer.checkbox
+@sig (mut self, knob: Rect, on: bool, c: [f32; 4], base: Base, px: Px) -> None
+@calls [concordia-ui.Drawer.push, concordia-ui.Px.rect, concordia-ui.Px.len, concordia-ui.Rect.new]
+@source_file crates/concordia-ui/src/draw/controls.rs
+@source_line 130
+
+---
+
+@fn Drawer.switch
+@sig (mut self, track: Rect, on: bool, c: [f32; 4], base: Base, px: Px) -> None
+@calls [alpha, concordia-ui.Drawer.push, concordia-ui.Px.rect, concordia-ui.Px.len, concordia-ui.Rect.new]
+@source_file crates/concordia-ui/src/draw/controls.rs
+@source_line 141
+
+---
+
+@fn Drawer.slider
+@sig (mut self, track: Rect, grabber: Rect, el: UiElement, c: [f32; 4], base: Base, px: Px) -> None
+@calls [concordia-ui.Px.len, concordia-ui.Drawer.push, concordia-ui.Px.rect, alpha, concordia-ui.Rect.new]
+@source_file crates/concordia-ui/src/draw/controls.rs
+@source_line 155
+
+---
+
+@fn Drawer.arrow
+@purpose A downward triangle: the box masked to a wedge about its bottom middle
+@sig (mut self, r: Rect, c: [f32; 4], base: Base, px: Px) -> None
+@calls [Drawer.triangle]
+@source_file crates/concordia-ui/src/draw/controls.rs
+@source_line 181
+
+---
+
+@fn Drawer.triangle
+@purpose A triangle filling `r`, pointing up or down: the box masked to a wedge about the middle of the edge the point is on
+@sig (mut self, r: Rect, up: bool, c: [f32; 4], base: Base, px: Px) -> None
+@calls [concordia-ui.Px.point, concordia-ui.Drawer.push, concordia-ui.Px.rect]
+@source_file crates/concordia-ui/src/draw/controls.rs
+@source_line 187
+
+---
+
+@fn Drawer.bars
+@purpose The scroll bars of `root`'s nodes and its lists' selections, over their content
+@sig (mut self, layout: UiLayout, elements: dict[EntityId, UiElement], root: EntityId, px: Px) -> None
+@calls [Drawer.selections, concordia-ui.Px.clip, concordia-ui.Px.len, concordia-ui.Drawer.push, concordia-ui.Px.rect, alpha]
+@source_file crates/concordia-ui/src/draw/controls.rs
+@source_line 204
+
+---
+
+@fn Drawer.selections
+@purpose A list's selected items, highlighted over them
+@sig (mut self, layout: UiLayout, el: UiElement, list: UiList, px: Px) -> None
+@calls [concordia-ui.Px.clip, concordia-ui.Drawer.push, concordia-ui.Px.rect, alpha]
+@source_file crates/concordia-ui/src/draw/controls.rs
+@source_line 246
+
+---
+
+@fn Drawer.top
+@purpose Open lists, then tooltips, above every root
+@sig (mut self, layout: UiLayout, scale: f32) -> None
+@calls [concordia-ui.unbounded, concordia-ui.Drawer.push, alpha, concordia-ui.Drawer.glyphs]
+@source_file crates/concordia-ui/src/draw/controls.rs
+@source_line 274
+
+---
+
+@fn alpha
+@sig (c: [f32; 4], a: f32) -> [f32; 4]
+@source_file crates/concordia-ui/src/draw/controls.rs
+@source_line 25

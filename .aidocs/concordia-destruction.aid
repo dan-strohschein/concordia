@@ -1,0 +1,2139 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-destruction
+@lang rust
+@version 0.0.0
+@purpose Destruction at runtime (M8 8.3): a fractured breakable is one Jolt body until impacts strain its bonds past their...
+@depends [concordia-api, concordia-assets, concordia-cloth, concordia-core, concordia-fracture, concordia-physics, concordia-scene, concordia-terra, concordia-terra/query]
+@aid_version 0.2
+@code_version git:1a556432
+
+---
+
+@const CACHE_VERSION
+@purpose Bumped when the encoding changes
+@type u32
+@value 1
+@source_file crates/concordia-destruction/src/cache.rs
+@source_line 15
+
+---
+
+@const TURN_SCALE
+@purpose Largest stored magnitude of a smallest-three component (1/√2) per `i16` unit
+@type f32
+@value i16::MAX as f32 * std::f32::consts::SQRT_2
+@source_file crates/concordia-destruction/src/cache.rs
+@source_line 332
+
+---
+
+@const EXPORT_EXTENSION
+@purpose A cache file's extension (`destruction.export`).
+@type str
+@value ".dcache"
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 306
+
+---
+
+@const PIECES
+@purpose The pieces, pushed apart by the preview's explode factor
+@type str
+@value "fracture_pieces"
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 20
+
+---
+
+@const BONDS
+@purpose Bonds between piece centres, coloured by strength
+@type str
+@value "fracture_bonds"
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 22
+
+---
+
+@const CLUSTERS
+@purpose Each cluster level: spokes to its members and its bonds, coloured by level
+@type str
+@value "fracture_clusters"
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 24
+
+---
+
+@const STRAIN
+@purpose The strain heat map (play)
+@type str
+@value "destruction_strain"
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 26
+
+---
+
+@const FIELDS
+@purpose Fields as gizmos
+@type str
+@value "fields"
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 28
+
+---
+
+@const LAYERS
+@purpose Every layer destruction draws
+@type [str; 5]
+@value [PIECES, BONDS, CLUSTERS, STRAIN, FIELDS]
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 31
+
+---
+
+@const SEGMENTS
+@purpose Segments per circle
+@type usize
+@value 32
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 34
+
+---
+
+@const LIGHT
+@purpose The light the preview's pieces are shaded by (towards it)
+@type Vec3
+@value Vec3::new(0.3, 0.8, 0.5)
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 36
+
+---
+
+@const RING_WEIGHTS
+@purpose The weights falloff rings are drawn at
+@type [f32; 3]
+@value [0.75, 0.5, 0.25]
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 38
+
+---
+
+@const PLANE_HALF
+@purpose A plane field's drawn half size and its normal's length (m)
+@type f32
+@value 1.0
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 40
+
+---
+
+@const NORMAL_LENGTH
+@type f32
+@value 0.5
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 41
+
+---
+
+@const LEVEL_COLORS
+@purpose Cluster level colours, lowest level first (cycling)
+@type [[f32; 4]; 4]
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 43
+
+---
+
+@const MAX_EXPLODE
+@purpose The most `explode` may be
+@type f32
+@value 10.0
+@source_file crates/concordia-destruction/src/preview.rs
+@source_line 14
+
+---
+
+@type CacheSpec
+@kind struct
+@purpose How finely a cache records
+@fields
+  step: f32 — Position step in metres; playback stays within it
+  angle: f32 — Rotation tolerance in radians; playback stays within it
+  checkpoint_every: u32 — Ticks between keyframes (replay format 2's checkpoint interval)
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Default]
+@source_file crates/concordia-destruction/src/cache.rs
+@source_line 19
+
+---
+
+@fn CacheSpec.default
+@purpose 1 mm, 0.1° and keyframes every 60 ticks
+@sig () -> CacheSpec
+@trait_impl Default
+@source_file crates/concordia-destruction/src/cache.rs
+@source_line 30
+
+---
+
+@type PartState
+@kind struct
+@purpose One part of the breakable on one tick, as recorded
+@fields
+  id: EntityId — Its entity (deterministic: derived from its parent and lowest piece)
+  transform: Transform — Where it is
+  velocity: Velocity — How it moves
+  fragment: Fragment — Its fragment state
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-destruction/src/cache.rs
+@source_line 48
+
+---
+
+@type Keyframe
+@kind struct
+@purpose A part's state at a keyframe, for switching to live simulation
+@fields
+  tick: u32 — The cache tick
+  velocity: Velocity — Its velocity then
+  fragment: Fragment — Its fragment then
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-destruction/src/cache.rs
+@source_line 61
+
+---
+
+@type Posed
+@kind struct
+@purpose A part as played back on one tick
+@fields
+  id: EntityId — Its entity
+  pieces: [u32] — Its pieces
+  transform: Transform — Where it is
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-destruction/src/cache.rs
+@source_line 72
+
+---
+
+@type Sample
+@kind struct
+@purpose One stored sample: a quantized position and a smallest-three rotation
+@fields
+  tick: u32
+  at: [i32; 3]
+  turn: [i16; 3]
+  largest: u8
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-destruction/src/cache.rs
+@source_line 83
+
+---
+
+@type Track
+@kind struct
+@purpose One part's life in the cache
+@fields
+  id: EntityId
+  pieces: [u32]
+  from: u32
+  to: u32
+  scale: Vec3
+  samples: [Sample]
+  keys: [Keyframe]
+@methods pose
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-destruction/src/cache.rs
+@source_line 92
+
+---
+
+@fn Track.pose
+@purpose Its transform at `tick` (within its life), interpolated between stored samples
+@sig (self, tick: u32, step: f32) -> Transform
+@calls [between]
+@source_file crates/concordia-destruction/src/cache.rs
+@source_line 307
+
+---
+
+@type Cache
+@kind struct
+@purpose A recorded collapse
+@fields
+  version: u32 — The encoding's version ([`CACHE_VERSION`])
+  rate_hz: u32 — The tick rate it was recorded at
+  ticks: u32 — Ticks recorded
+  step: f32 — The position step in metres
+  checkpoint_every: u32 — Ticks between keyframes
+  tracks: [Track]
+@methods at, keyframe, parts, samples, encode, decode
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-destruction/src/cache.rs
+@source_line 104
+
+---
+
+@fn Cache.at
+@purpose Every part alive at `tick`, in id order
+@sig (self, tick: u32) -> [Posed]
+@calls [Track.pose]
+@source_file crates/concordia-destruction/src/cache.rs
+@source_line 256
+
+---
+
+@fn Cache.keyframe
+@purpose `id`'s latest keyframe at or before `tick`, while it is alive then
+@sig (self, id: EntityId, tick: u32) -> Keyframe?
+@source_file crates/concordia-destruction/src/cache.rs
+@source_line 269
+
+---
+
+@fn Cache.parts
+@purpose Parts held over the cache's whole length
+@sig (self) -> u32
+@source_file crates/concordia-destruction/src/cache.rs
+@source_line 279
+
+---
+
+@fn Cache.samples
+@purpose Samples stored, over every part
+@sig (self) -> usize
+@source_file crates/concordia-destruction/src/cache.rs
+@source_line 284
+
+---
+
+@fn Cache.encode
+@purpose The cache's bytes
+@sig (self) -> bytes ! DestructionError
+@calls [concordia-assets.encode, bad]
+@source_file crates/concordia-destruction/src/cache.rs
+@source_line 289
+
+---
+
+@fn Cache.decode
+@purpose A cache from its bytes; another version is an error
+@sig (bytes: bytes) -> Cache ! DestructionError
+@calls [concordia-assets.importer::decode, bad]
+@source_file crates/concordia-destruction/src/cache.rs
+@source_line 294
+
+---
+
+@type Recorder
+@kind struct
+@purpose Builds a cache tick by tick
+@fields
+  spec: CacheSpec
+  rate_hz: u32
+  tick: u32
+  open: dict[EntityId, Raw]
+  done: [Raw]
+@methods new, push, ticks, finish
+@implements [Debug, Clone]
+@source_file crates/concordia-destruction/src/cache.rs
+@source_line 120
+
+---
+
+@fn Recorder.new
+@purpose A recorder at `rate_hz`; the spec's step and angle must be positive and its interval at least 1
+@sig (spec: CacheSpec, rate_hz: u32) -> Recorder ! DestructionError
+@calls [bad]
+@source_file crates/concordia-destruction/src/cache.rs
+@source_line 142
+
+---
+
+@fn Recorder.push
+@purpose Records one tick: every part alive after it
+@sig (mut self, parts: [PartState]) -> None
+@source_file crates/concordia-destruction/src/cache.rs
+@source_line 162
+
+---
+
+@fn Recorder.ticks
+@purpose Ticks pushed so far
+@sig (self) -> u32
+@source_file crates/concordia-destruction/src/cache.rs
+@source_line 192
+
+---
+
+@fn Recorder.finish
+@purpose The cache of every tick pushed
+@sig (self) -> Cache
+@calls [thin]
+@source_file crates/concordia-destruction/src/cache.rs
+@source_line 197
+
+---
+
+@type Raw
+@kind struct
+@purpose A part's unthinned life while recording
+@fields
+  id: EntityId
+  pieces: [u32]
+  from: u32
+  scale: Vec3
+  poses: [(Vec3, Quat)]
+  keys: [Keyframe]
+@implements [Debug, Clone]
+@source_file crates/concordia-destruction/src/cache.rs
+@source_line 130
+
+---
+
+@type CacheRecordAction
+@kind enum
+@purpose A `destruction.record` action
+@variants
+  | start — Start recording the breakable's parts each tick
+  | stop — Store the cache in the DDC and name it in the recipe
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 25
+
+---
+
+@type DestructionRecord
+@kind struct
+@purpose Record a breakable's collapse in play: start samples every part of it each tick; stop stores the cache in...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 35
+
+---
+
+@fn DestructionRecord.call
+@sig (engine: Engine, ctx: CallCtx, p: CacheRecordParams) -> CacheRecordResult ! ApiError
+@calls [start, stop]
+@trait_impl Method
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 100
+
+---
+
+@type CacheRecordParams
+@kind struct
+@purpose `destruction.record` params
+@fields
+  action: CacheRecordAction? — start (default) or stop
+  entity: EntityId — The breakable in play (as authored; its parts are followed through every split)
+  name: str? — With start: the cache's name in the recipe, e.g. collapse
+  checkpoint_every: u32? — With start: ticks between keyframes, where play can switch to live simulation (default 60)
+  replay: str? — With start: the replay being recorded alongside (replay.record), so destruction.rebuild can rebuild the cache from it
+  actor: Actor? — Who records (the recipe edit's actor)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 40
+
+---
+
+@type CacheRecordResult
+@kind struct
+@purpose `destruction.record` result
+@fields
+  state: str — recording or stopped
+  ticks: u32 — Ticks recorded so far
+  key: str? — With stop: the cache's DDC key
+  recipe: str? — With stop: the recipe that names it
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 58
+
+---
+
+@type DestructionPlay
+@kind struct
+@purpose Play a recorded collapse on a breakable in play: its parts follow the cache with no simulation, then switch to live...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 71
+
+---
+
+@fn DestructionPlay.call
+@sig (engine: Engine, _: CallCtx, p: CachePlayParams) -> CachePlayResult ! ApiError
+@calls [play_world, concordia-terra.World.get, cache_methods::invalid, concordia-api.ApiError.at, playbacks, load_cache, concordia-api.Engine.play_world_mut, stop_simulating, concordia-terra.World.insert_resource, Cache.parts]
+@trait_impl Method
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 118
+
+---
+
+@type CachePlayParams
+@kind struct
+@purpose `destruction.play` params
+@fields
+  entity: EntityId — The breakable in play, not yet broken
+  name: str — The cache's name in its recipe
+  live_at: u32? — The cache tick at which its parts become simulated again (none: hold the last pose)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 76
+
+---
+
+@type CachePlayResult
+@kind struct
+@purpose `destruction.play` result
+@fields
+  ticks: u32 — Ticks in the cache
+  parts: u32 — Parts it holds over its whole length
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 87
+
+---
+
+@type DestructionRebuild
+@kind struct
+@purpose Rebuild a recipe's cache by running the replay it was recorded with (when .concordia/ddc lacks it); the rebuilt...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 368
+
+---
+
+@fn DestructionRebuild.call
+@sig (engine: Engine, ctx: CallCtx, p: CacheRebuildParams) -> CacheKeyResult ! ApiError
+@calls [entry, cache_methods::invalid, concordia-api.ApiError.at, arm_rebuild, concordia-api.Engine.call, rebuild, rebuilt, Cache.encode, cache_key, concordia-api.ApiError.suggest, store]
+@trait_impl Method
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 415
+
+---
+
+@type DestructionExport
+@kind struct
+@purpose Write a recipe's cache to a project file (.dcache) to commit, read when .concordia/ddc lacks it
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 372
+
+---
+
+@fn DestructionExport.call
+@sig (engine: Engine, ctx: CallCtx, p: CacheExportParams) -> CacheKeyResult ! ApiError
+@calls [concordia-api.Engine.project_file, entry, cache_bytes, cache_methods::invalid, concordia-api.ApiError.at, Cache.decode, concordia-api.ApiError.new, concordia-fracture.write_recipe]
+@trait_impl Method
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 506
+
+---
+
+@type CacheRebuildParams
+@kind struct
+@purpose `destruction.rebuild` params
+@fields
+  recipe: str — The .breakable.ron recipe
+  name: str — The cache's name in it
+  actor: Actor? — Who asks
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 377
+
+---
+
+@type CacheExportParams
+@kind struct
+@purpose `destruction.export` params
+@fields
+  recipe: str — The .breakable.ron recipe
+  name: str — The cache's name in it
+  path: str — The project file to write, ending in .dcache.
+  actor: Actor? — Who exports (the recipe edit's actor)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 389
+
+---
+
+@type CacheKeyResult
+@kind struct
+@purpose `destruction.rebuild` and `destruction.export` result
+@fields
+  key: str — The cache's DDC key
+  ticks: u32 — Ticks it holds
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 402
+
+---
+
+@type Recordings
+@kind newtype
+@purpose Breakables being recorded, by their (authored) entity
+@fields
+  0: dict[EntityId, Recording]
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-destruction/src/caching.rs
+@source_line 20
+
+---
+
+@type Recording
+@kind struct
+@purpose One recording: the cache so far and the parts it follows
+@fields
+  name: str — The cache's name in the recipe
+  recipe: str — The recipe's path
+  recorder: Recorder — The samples so far
+  alive: set[EntityId] — The breakable's parts alive after the last tick recorded
+  replay: str? — The replay recorded alongside, if any
+  first: u64? — The play clock's tick at the first sample
+  armed: (u64, u32)? — A rebuild's recording: the clock tick of its first sample, and how many it takes
+@implements [Debug, Clone]
+@source_file crates/concordia-destruction/src/caching.rs
+@source_line 24
+
+---
+
+@type PendingRebuild
+@kind newtype
+@purpose A rebuild waiting for its replay's play session (engine state, `destruction.rebuild`).
+@fields
+  0: (EntityId, Recording)?
+@implements [Debug, Default]
+@source_file crates/concordia-destruction/src/caching.rs
+@source_line 43
+
+---
+
+@type Playbacks
+@kind newtype
+@purpose Breakables playing a cache, by their (authored) entity
+@fields
+  0: dict[EntityId, Playback]
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-destruction/src/caching.rs
+@source_line 57
+
+---
+
+@type Playback
+@kind struct
+@purpose One playback
+@fields
+  name: str — The cache's name in the recipe
+  cache: Arc[Cache] — The cache
+  tick: u32 — The next cache tick to show
+  live_at: u32? — The cache tick at which parts become simulated again
+  breakable: Breakable — The breakable as authored (restored on its entity when it goes live whole)
+  body: RigidBody — Its body, the template for every live part
+  drawn: PieceRenderer? — Its renderer, the template for every part shown
+  shown: set[EntityId] — Parts in the play world now
+@implements [Debug, Clone]
+@source_file crates/concordia-destruction/src/caching.rs
+@source_line 61
+
+---
+
+@type ClothPushes
+@kind struct
+@purpose The force and impulse fields acting on cloth this tick
+@fields
+  fields: [(Field, Transform, bool)] — Each field, where it is, and whether this is its first tick (impulses act only then)
+@methods new, of, push_at
+@implements [Debug, Clone, PartialEq, Default, ForceSource]
+@source_file crates/concordia-destruction/src/cloth.rs
+@source_line 13
+
+---
+
+@fn ClothPushes.new
+@purpose Pushes from `fields`: each with its place and whether this is its first tick
+@sig (fields: [(Field, Transform, bool)]) -> ClothPushes
+@source_file crates/concordia-destruction/src/cloth.rs
+@source_line 20
+
+---
+
+@fn ClothPushes.of
+@purpose The fields in `world`, in entity order; a field with no `FieldAge` yet is on its first tick (read this before the...
+@sig (world: World) -> ClothPushes
+@calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get]
+@source_file crates/concordia-destruction/src/cloth.rs
+@source_line 26
+
+---
+
+@fn ClothPushes.push_at
+@purpose Force fields push with `magnitude` newtons per vertex, impulse fields kick with `magnitude` N·s per vertex on their...
+@sig (self, p: Vec3) -> Push
+@calls [Field.weight, Field.away]
+@trait_impl ForceSource
+@source_file crates/concordia-destruction/src/cloth.rs
+@source_line 46
+
+---
+
+@type Breakable
+@kind struct
+@purpose Breaks under impacts in play: the entity (with a `Transform` and a `RigidBody`) becomes one body made of the...
+@fields
+  recipe: str — Project-relative `.breakable.ron`.
+  anchors: [u32] — Cells held in place: parts holding one stay static
+  impact_radius: f32 — How far from an impact bonds take damage (metres; damage falls off linearly)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-destruction/src/components.rs
+@source_line 12
+
+---
+
+@type Fragment
+@kind struct
+@purpose One body of a breakable in play: which pieces it holds and the damage its bonds have taken
+@fields
+  recipe: str — The breakable's recipe
+  anchors: [u32] — Cells held in place
+  impact_radius: f32 — How far from an impact bonds take damage
+  pieces: [u32] — Its pieces (indices into the recipe's pieces), ascending
+  damage: [f32] — Damage per bond of the structure (only its own bonds change)
+  broken: [u32] — Bonds that broke, ascending
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-destruction/src/components.rs
+@source_line 26
+
+---
+
+@type Played
+@kind struct
+@purpose A part driven by a destruction cache (8.6), not simulated: its cache and the tick it shows
+@fields
+  cache: str — The cache's name in its recipe
+  tick: u32 — The cache tick it shows
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-destruction/src/components.rs
+@source_line 45
+
+---
+
+@type DebrisAge
+@kind struct
+@purpose How long a piece of debris (a part split off a breakable) has lived, in play
+@fields
+  seconds: f32 — Seconds since it split off
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-destruction/src/components.rs
+@source_line 56
+
+---
+
+@type Absorbed
+@kind struct
+@purpose Blows a static fragment absorbed while their breaks are still due (play-only, M8 8.11c2): each part they free gets...
+@fields
+  blows: [AbsorbedBlow] — In the order they landed
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-destruction/src/components.rs
+@source_line 66
+
+---
+
+@type AbsorbedBlow
+@kind struct
+@purpose One absorbed blow
+@fields
+  point: Vec3 — Where it landed (mesh space)
+  push: Vec3 — The unit direction it pushed (mesh space)
+  speed: f32 — Its strength over the reach-weighted mass of `pieces` (m/s)
+  pieces: [u32] — The pieces it frees (left anchored by no bond still holding), ascending
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-destruction/src/components.rs
+@source_line 77
+
+---
+
+@type Previewed
+@kind struct
+@purpose A previewed breakable: its pieces' lookups, world matrix and each piece's explode offset
+@fields
+  prepared: Prepared
+  at: Mat4
+  offsets: [Vec3]
+  explode: f32
+  whole: Vec3
+@methods centre, pushed
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 92
+
+---
+
+@fn Previewed.centre
+@purpose Piece `p`'s centre, pushed apart, in the world
+@sig (self, p: u32) -> Vec3
+@calls [Prepared.centre]
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 102
+
+---
+
+@fn Previewed.pushed
+@purpose A mesh-space point `c` (a cluster's centre) pushed apart like a piece, in the world
+@sig (self, c: Vec3) -> Vec3
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 108
+
+---
+
+@type InPlay
+@kind struct
+@purpose A fragment in play: its state, world matrix and its breakable's lookups
+@fields
+  fragment: Fragment
+  at: Mat4
+  prepared: Prepared
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 223
+
+---
+
+@type DestructionError
+@kind enum
+@purpose Why a breakable couldn't be set up
+@variants
+  | Load(recipe: str, why: str) — Its recipe or pieces couldn't be loaded
+  | Cache(str) — A destruction cache couldn't be built or read (ADR-0181)
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-destruction/src/error.rs
+@source_line 5
+
+---
+
+@type Field
+@kind struct
+@purpose A region of space that acts on breakables in play
+@fields
+  shape: FieldShape — Where it acts, around its entity's position
+  falloff: Falloff — How its effect fades away from its centre
+  effect: FieldEffect — What it does
+  magnitude: f32 — How strongly: strain per second for `Strain`; unused by the others
+  duration: f32 — Seconds it acts in play (0: for ever); it is removed from the play world when it ends
+@methods away, weight
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-destruction/src/fields.rs
+@source_line 13
+
+---
+
+@fn Field.away
+@purpose The way it pushes a world point `p`, for a field at `at`: away from its centre, or along its normal for a plane...
+@sig (self, at: Transform, p: Vec3) -> Vec3
+@source_file crates/concordia-destruction/src/fields.rs
+@source_line 95
+
+---
+
+@fn Field.weight
+@purpose The effect's weight at world point `p` (0 outside the shape), for a field at `at`
+@sig (self, at: Transform, p: Vec3) -> f32
+@source_file crates/concordia-destruction/src/fields.rs
+@source_line 103
+
+---
+
+@type FieldShape
+@kind enum
+@purpose A field's region
+@variants
+  | Sphere(radius: f32) — A ball
+  | Box(half_extents: Vec3) — A box aligned with the entity's rotation
+  | Plane(normal: Vec3) — Everything on the back side of a plane through the entity
+  | Everywhere — Everywhere
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-destruction/src/fields.rs
+@source_line 30
+
+---
+
+@type Falloff
+@kind enum
+@purpose How an effect fades with distance from the field's centre
+@variants
+  | None — Full strength everywhere inside
+  | Linear — From full at the centre to nothing at the shape's reach (sphere radius, box half diagonal; planes and `Everywhere`...
+  | InverseSquare — 1 / (1 + d²), d in metres
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-destruction/src/fields.rs
+@source_line 52
+
+---
+
+@type FieldEffect
+@kind enum
+@purpose What a field does to the fragments it covers
+@variants
+  | Strain — Damages the bonds inside it by `magnitude` per second
+  | Crumble — Breaks every bond of each fragment with a piece inside it
+  | Anchor — Holds the pieces inside it in place: their fragments become static
+  | Kill — Removes debris (parts already split off) whose centre of mass is inside it
+  | Force — Pushes what it covers with `magnitude` newtons, every tick, away from its centre (along the normal for a plane)
+  | Impulse — Kicks what it covers with `magnitude` N·s once, on its first tick, the same way
+  | Sleep — Puts what it covers to sleep (a contact or a push wakes it)
+  | Disable — Takes what it covers out of physics while it lasts
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-destruction/src/fields.rs
+@source_line 64
+
+---
+
+@type FieldAge
+@kind struct
+@purpose How long a field has acted in play
+@fields
+  seconds: f32 — Seconds
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-destruction/src/fields.rs
+@source_line 87
+
+---
+
+@type PlayLibrary
+@kind newtype
+@purpose The play session's breakables, for the methods (the module's play state)
+@fields
+  0: Arc[dyn BreakableSource]
+@source_file crates/concordia-destruction/src/methods.rs
+@source_line 17
+
+---
+
+@type DestructionCrumble
+@kind struct
+@purpose Break every bond of a breakable in play (it falls apart on the next tick, within the break budget)
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-destruction/src/methods.rs
+@source_line 21
+
+---
+
+@fn DestructionCrumble.call
+@sig (engine: Engine, _: CallCtx, p: CrumbleParams) -> BondsResult ! ApiError
+@calls [library, concordia-api.Engine.play_world_mut, concordia-terra.World.get, methods::invalid, concordia-api.ApiError.at, prepare, open_bonds, breaking_damage, concordia-terra.World.insert]
+@trait_impl Method
+@source_file crates/concordia-destruction/src/methods.rs
+@source_line 60
+
+---
+
+@type CrumbleParams
+@kind struct
+@purpose `destruction.crumble` params
+@fields
+  entity: EntityId — A fragment in the play world (a breakable after its first play tick, or a part of one)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-destruction/src/methods.rs
+@source_line 26
+
+---
+
+@type BondsResult
+@kind struct
+@purpose How many bonds a call made due to break
+@fields
+  bonds: u32 — Bonds affected
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-destruction/src/methods.rs
+@source_line 33
+
+---
+
+@type DestructionApplyStrain
+@kind struct
+@purpose Strain the bonds of breakables in play within `radius` of `center`, by `amount` at the centre falling linearly to...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-destruction/src/methods.rs
+@source_line 40
+
+---
+
+@fn DestructionApplyStrain.call
+@sig (engine: Engine, _: CallCtx, p: ApplyStrainParams) -> BondsResult ! ApiError
+@calls [methods::invalid, concordia-api.ApiError.at, library, concordia-api.Engine.play_world_mut, methods::fragments, prepare, open_bonds, concordia-terra.World.insert]
+@trait_impl Method
+@source_file crates/concordia-destruction/src/methods.rs
+@source_line 85
+
+---
+
+@type ApplyStrainParams
+@kind struct
+@purpose `destruction.apply_strain` params
+@fields
+  center: Vec3 — World-space centre
+  radius: f32 — Reach in metres (more than 0)
+  amount: f32 — Strain at the centre (0 or more)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-destruction/src/methods.rs
+@source_line 45
+
+---
+
+@type EngineState
+@kind struct
+@purpose Destruction's engine-lifetime state: a pending cache rebuild and the edit world's preview
+@fields
+  rebuild: PendingRebuild
+  preview: Preview
+@implements [Debug, Default]
+@source_file crates/concordia-destruction/src/module.rs
+@source_line 21
+
+---
+
+@type DestructionModule
+@kind struct
+@purpose Breaks the play world's breakables; the edit world is never touched (ADR-0032)
+@fields
+  settings: DestructionSettings
+@methods new, name, engine_state, register_types, methods, start_play_in, debug_layers, debug_geometry
+@implements [Debug, Clone, Copy, Default, EngineModule]
+@source_file crates/concordia-destruction/src/module.rs
+@source_line 33
+
+---
+
+@fn DestructionModule.new
+@purpose The module with `settings`
+@sig (settings: DestructionSettings) -> DestructionModule
+@source_file crates/concordia-destruction/src/module.rs
+@source_line 39
+
+---
+
+@fn DestructionModule.name
+@sig (self) -> str
+@trait_impl EngineModule
+@source_file crates/concordia-destruction/src/module.rs
+@source_line 45
+
+---
+
+@fn DestructionModule.engine_state
+@sig (self) -> dyn Any + Send?
+@trait_impl EngineModule
+@source_file crates/concordia-destruction/src/module.rs
+@source_line 49
+
+---
+
+@fn DestructionModule.register_types
+@sig (self, registry: TypeRegistry) -> None ! RegistryError
+@calls [concordia-terra.register_component]
+@trait_impl EngineModule
+@source_file crates/concordia-destruction/src/module.rs
+@source_line 53
+
+---
+
+@fn DestructionModule.methods
+@sig (self) -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@trait_impl EngineModule
+@source_file crates/concordia-destruction/src/module.rs
+@source_line 63
+
+---
+
+@fn DestructionModule.start_play_in
+@purpose Loads every recipe the play world's breakables name, then schedules `destruction.break`.
+@sig (self, engine: Engine, world: World) -> PlaySetup ! ApiError
+@calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, module::load, rebuild, arm, concordia-terra.Schedule.new, concordia-terra.Schedule.add_in, destruction_system]
+@trait_impl EngineModule
+@source_file crates/concordia-destruction/src/module.rs
+@source_line 76
+
+---
+
+@fn DestructionModule.debug_layers
+@sig (self) -> [str]
+@trait_impl EngineModule
+@source_file crates/concordia-destruction/src/module.rs
+@source_line 108
+
+---
+
+@fn DestructionModule.debug_geometry
+@sig (self, engine: Engine, world: WorldSel, layer: str) -> DebugGeometry?
+@calls [geometry]
+@trait_impl EngineModule
+@source_file crates/concordia-destruction/src/module.rs
+@source_line 112
+
+---
+
+@type Prepared
+@kind struct
+@purpose Per-recipe lookups
+@fields
+  loaded: Arc[Loaded]
+  piece_of_cell: dict[u32, u32] — Piece index of each cell
+  bond_pieces: [(u32, u32)] — Each bond's two pieces
+  bond_centre: [Vec3] — Each bond's centre: the midpoint of its pieces' centres (mesh space)
+@methods new, mass, centre, mass_and_centre, internal_bonds, hulls
+@source_file crates/concordia-destruction/src/prepared.rs
+@source_line 12
+
+---
+
+@fn Prepared.new
+@sig (loaded: Arc[Loaded]) -> Prepared
+@calls [centre_of]
+@source_file crates/concordia-destruction/src/prepared.rs
+@source_line 23
+
+---
+
+@fn Prepared.mass
+@purpose A piece's mass
+@sig (self, piece: u32) -> f64
+@source_file crates/concordia-destruction/src/prepared.rs
+@source_line 51
+
+---
+
+@fn Prepared.centre
+@purpose A piece's centre of mass (mesh space)
+@sig (self, piece: u32) -> Vec3
+@calls [centre_of]
+@source_file crates/concordia-destruction/src/prepared.rs
+@source_line 56
+
+---
+
+@fn Prepared.mass_and_centre
+@purpose The pieces' total mass and centre of mass
+@sig (self, pieces: [u32]) -> (f64, Vec3)
+@calls [Prepared.mass]
+@source_file crates/concordia-destruction/src/prepared.rs
+@source_line 61
+
+---
+
+@fn Prepared.internal_bonds
+@purpose Bonds with both pieces in `pieces` (sorted), as bond indices
+@sig (self, pieces: [u32]) -> impl Iterator[Item=usize]
+@source_file crates/concordia-destruction/src/prepared.rs
+@source_line 78
+
+---
+
+@fn Prepared.hulls
+@purpose The pieces' points (mesh space), one hull per piece
+@sig (self, pieces: [u32]) -> [[Vec3]]
+@source_file crates/concordia-destruction/src/prepared.rs
+@source_line 89
+
+---
+
+@type Preview
+@kind struct
+@purpose The edit world's breakables loaded for the fracture layers, and how far apart they are drawn
+@fields
+  explode: f32 — How far apart the pieces are drawn
+  recipes: dict[str, Arc[Loaded]] — Each recipe loaded, by path
+@implements [Debug, Default]
+@source_file crates/concordia-destruction/src/preview.rs
+@source_line 18
+
+---
+
+@type DestructionPreview
+@kind struct
+@purpose Load every breakable's pieces in the edit world for the fracture debug layers (fracture_pieces, fracture_bonds,...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-destruction/src/preview.rs
+@source_line 27
+
+---
+
+@fn DestructionPreview.call
+@sig (engine: Engine, _: CallCtx, p: PreviewParams) -> PreviewResult ! ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.at, edit_recipes, preview::load, concordia-api.Engine.state_mut]
+@trait_impl Method
+@source_file crates/concordia-destruction/src/preview.rs
+@source_line 53
+
+---
+
+@type PreviewParams
+@kind struct
+@purpose `destruction.preview` params
+@fields
+  explode: f32 — How far apart the pieces are drawn (0 to 10)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-destruction/src/preview.rs
+@source_line 32
+
+---
+
+@type PreviewResult
+@kind struct
+@purpose `destruction.preview` result
+@fields
+  breakables: u32 — Breakables loaded
+  pieces: u32 — Their pieces
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-destruction/src/preview.rs
+@source_line 40
+
+---
+
+@type Loaded
+@kind struct
+@purpose A breakable's pieces and the structure that holds them
+@fields
+  fracture: Fracture — The pieces
+  structure: Structure — Bonds, masses and cluster levels
+  looks: PieceLooks? — How its pieces are drawn (none: not drawn, as without a renderer)
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-destruction/src/source.rs
+@source_line 13
+
+---
+
+@type PieceLooks
+@kind struct
+@purpose How a breakable's pieces are drawn: its baked meshes and the interior's material (M8 8.5b).
+@fields
+  surface: AssetRef? — Every piece's surface faces (none: there are none)
+  interior: AssetRef? — Every piece's interior faces (none: there are none, as with one piece)
+  interior_material: AssetRef? — The interior's material; none uses the breakable's own
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-destruction/src/source.rs
+@source_line 24
+
+---
+
+@type MemorySource
+@kind newtype
+@purpose Breakables held in memory (tests, and play sessions that loaded them up front)
+@fields
+  0: dict[str, Arc[Loaded]]
+@methods with, load
+@implements [Debug, Clone, Default, BreakableSource]
+@source_file crates/concordia-destruction/src/source.rs
+@source_line 41
+
+---
+
+@fn MemorySource.with
+@purpose This source plus `loaded` under `recipe`
+@sig (self, recipe: str, loaded: Loaded) -> MemorySource
+@source_file crates/concordia-destruction/src/source.rs
+@source_line 45
+
+---
+
+@fn MemorySource.load
+@sig (self, recipe: str) -> Arc[Loaded] ! DestructionError
+@trait_impl BreakableSource
+@source_file crates/concordia-destruction/src/source.rs
+@source_line 52
+
+---
+
+@type DestructionSettings
+@kind struct
+@purpose Runtime limits
+@fields
+  breaks_per_tick: u32 — The most bonds that break in one tick; the rest wait for later ticks
+  max_debris: u32 — The most debris (parts split off) alive at once; past it, the oldest go first
+  debris_lifetime: f32 — Seconds debris lives (0: for ever)
+  min_debris_volume: f32 — Debris smaller than this (m³) loses its collision
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Default]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 25
+
+---
+
+@fn DestructionSettings.default
+@sig () -> DestructionSettings
+@trait_impl Default
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 37
+
+---
+
+@type State
+@kind struct
+@fields
+  source: Arc[dyn BreakableSource]
+  settings: DestructionSettings
+  prepared: dict[str, Arc[Prepared]]
+  failed: set[str]
+@methods tick, debris, prepared, set_up, fields, damage, settle_absorbed, break_bonds
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 64
+
+---
+
+@fn State.tick
+@sig (mut self, world: World, dt: f32) -> None
+@calls [play, State.prepared, State.set_up, State.fields, State.damage, State.break_bonds, State.settle_absorbed, State.debris, record]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 72
+
+---
+
+@fn State.debris
+@purpose Ages debris, removes what is past its lifetime or over budget, drops small debris' collision
+@sig (mut self, world: World, dt: f32) -> None
+@calls [concordia-terra.World.query_filtered, concordia-terra/query.QueryState.for_each, concordia-terra.World.get, concordia-terra.World.despawn, concordia-terra.World.insert, State.prepared, concordia-terra.World.remove]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 84
+
+---
+
+@fn State.prepared
+@sig (mut self, recipe: str) -> Arc[Prepared]?
+@calls [BreakableSource.load, Prepared.new]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 123
+
+---
+
+@fn State.set_up
+@purpose Breakables without a fragment become one: a compound of all their pieces
+@sig (mut self, world: World) -> None
+@calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, concordia-terra.World.get, State.prepared, draw_whole, attach]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 145
+
+---
+
+@fn State.fields
+@purpose Fields act on fragments, before impacts and in id order, at the same point every tick
+@sig (mut self, world: World, dt: f32) -> None
+@calls [active_fields, concordia-terra.World.query, concordia-terra/query.QueryState.for_each, State.prepared, concordia-terra.World.get, apply_fields, concordia-terra.World.despawn, pushes, anchored, concordia-terra.World.insert, pin, Pushes.apply]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 180
+
+---
+
+@fn State.damage
+@purpose Each impact on a fragment damages its unbroken bonds within `impact_radius`
+@sig (mut self, world: World) -> None
+@calls [concordia-terra.World.signals, concordia-terra.World.get, State.prepared, Prepared.internal_bonds, is_static, due_bonds, absorb, concordia-terra.World.insert]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 212
+
+---
+
+@fn State.settle_absorbed
+@purpose Drops the blows of fragments with no breaks left due: what they didn't free stays put
+@sig (mut self, world: World) -> None
+@calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, concordia-terra.World.get, State.prepared, due_bonds, concordia-terra.World.remove]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 246
+
+---
+
+@fn State.break_bonds
+@purpose Breaks bonds past their strength (at most the budget, by fragment then bond) and splits
+@sig (mut self, world: World) -> None
+@calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, State.prepared, due_bonds, split]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 265
+
+---
+
+@type Acting
+@kind alias
+@purpose A field acting this tick: where it is, and whether this is its first tick
+@fields
+  (alias): (Field, Transform, bool)
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 394
+
+---
+
+@type Pushes
+@kind struct
+@purpose What fields do to a fragment's body this tick
+@fields
+  impulse: Vec3
+  sleep: bool
+  disable: bool
+@methods apply
+@implements [Default]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 490
+
+---
+
+@fn Pushes.apply
+@sig (self, world: World, id: EntityId) -> None
+@calls [concordia-terra.World.get, concordia-terra.World.insert, concordia-terra.World.remove]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 519
+
+---
+
+@trait BreakableSource
+@purpose Loads breakables by recipe path
+@extends Send, Sync
+@requires
+  fn load(self, recipe: str) -> Arc[Loaded] ! DestructionError
+@implementors [MemorySource]
+@source_file crates/concordia-destruction/src/source.rs
+@source_line 34
+
+---
+
+@fn BreakableSource.load
+@purpose The pieces and structure of the recipe at `recipe`
+@sig (self, recipe: str) -> Arc[Loaded] ! DestructionError
+@source_file crates/concordia-destruction/src/source.rs
+@source_line 36
+
+---
+
+@fn turn_between
+@purpose The angle in radians between two unit rotations, exact for small turns (unlike glam's `angle_between`, whose 2·acos...
+@sig (a: Quat, b: Quat) -> f32
+@source_file crates/concordia-destruction/src/cache.rs
+@source_line 41
+
+---
+
+@fn thin
+@purpose `raw` as a track: the samples linear interpolation can't recover within the spec, plus its ends and keyframes
+@sig (raw: Raw, spec: CacheSpec) -> Track
+@calls [sample, between, turn_between]
+@source_file crates/concordia-destruction/src/cache.rs
+@source_line 215
+
+---
+
+@fn between
+@purpose The pose at `tick` between samples `a` and `b`: linear in position, spherical in rotation
+@sig (a: Sample, b: Sample, tick: u32, step: f32) -> (Vec3, Quat)
+@calls [unpack]
+@source_file crates/concordia-destruction/src/cache.rs
+@source_line 321
+
+---
+
+@fn sample
+@purpose `pose` at `tick`, quantized: positions to `step`, rotations as their three smallest components with the largest made...
+@sig (tick: u32, (at,turn): (Vec3, Quat), step: f32) -> Sample
+@source_file crates/concordia-destruction/src/cache.rs
+@source_line 336
+
+---
+
+@fn unpack
+@purpose A sample's position and rotation
+@sig (s: Sample, step: f32) -> (Vec3, Quat)
+@source_file crates/concordia-destruction/src/cache.rs
+@source_line 356
+
+---
+
+@fn bad
+@sig (message: impl Into[str]) -> DestructionError
+@source_file crates/concordia-destruction/src/cache.rs
+@source_line 371
+
+---
+
+@fn start
+@purpose Starts recording `p.entity`, a breakable set up in play
+@sig (engine: Engine, p: CacheRecordParams) -> CacheRecordResult ! ApiError
+@calls [cache_methods::invalid, concordia-api.ApiError.at, CacheSpec.default, Recorder.new, concordia-api.Engine.sim_rate, concordia-core.TickRate.hz, play_world, concordia-terra.World.get, recordings, concordia-api.Engine.play_world_mut, concordia-terra.World.insert_resource]
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 166
+
+---
+
+@fn stop
+@purpose Stops recording `entity`: stores the cache and names it in the recipe
+@sig (engine: Engine, ctx: CallCtx, entity: EntityId) -> CacheRecordResult ! ApiError
+@calls [concordia-api.Engine.play_world_mut, recordings, cache_methods::invalid, concordia-api.ApiError.at, concordia-terra.World.insert_resource, store, concordia-fracture.read_recipe, concordia-fracture.recipe_hash, concordia-fracture.write_recipe]
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 217
+
+---
+
+@fn load_cache
+@purpose The cache `name` of the recipe at `path`, refusing a stale or missing one
+@sig (engine: Engine, path: str, name: str) -> Cache ! ApiError
+@calls [concordia-fracture.read_recipe, cache_methods::invalid, concordia-api.ApiError.at, concordia-fracture.recipe_hash, concordia-api.ApiError.suggest, cache_bytes, Cache.decode]
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 267
+
+---
+
+@fn cache_bytes
+@purpose A cache's bytes: from the DDC, else from its exported file when that holds the same key
+@sig (engine: Engine, entry: CacheEntry) -> bytes?
+@calls [ddc, concordia-core.Ddc.get, concordia-api.Engine.project_file, cache_key]
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 293
+
+---
+
+@fn cache_key
+@purpose The DDC key of a cache's bytes
+@sig (bytes: bytes) -> DdcKey
+@calls [concordia-core.DdcKey.of]
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 309
+
+---
+
+@fn store
+@purpose Stores `cache` in the DDC; returns its key
+@sig (engine: Engine, cache: Cache) -> DdcKey ! ApiError
+@calls [Cache.encode, cache_key, ddc, concordia-core.Ddc.put]
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 314
+
+---
+
+@fn entry
+@purpose The recipe at `path` and its cache entry `name`
+@sig (engine: Engine, path: str, name: str) -> (Breakable, CacheEntry) ! ApiError
+@calls [concordia-fracture.read_recipe, cache_methods::invalid, concordia-api.ApiError.at]
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 322
+
+---
+
+@fn ddc
+@sig (engine: Engine) -> Ddc
+@calls [concordia-core.Ddc.new, concordia-api.Engine.project]
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 339
+
+---
+
+@fn play_world
+@purpose The play world (an error when nothing is playing)
+@sig (engine: Engine) -> World ! ApiError
+@calls [concordia-api.Engine.world, cache_methods::invalid]
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 344
+
+---
+
+@fn recordings
+@sig (world: World) -> Recordings
+@calls [concordia-terra.World.resource]
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 350
+
+---
+
+@fn playbacks
+@sig (world: World) -> Playbacks
+@calls [concordia-terra.World.resource]
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 354
+
+---
+
+@fn cache_methods::invalid
+@sig (message: impl Into[str]) -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 358
+
+---
+
+@fn cache_methods::internal
+@sig (e: impl Display) -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 362
+
+---
+
+@fn arm_rebuild
+@purpose Leaves a recorder for the next play session, armed at the cache's first tick
+@sig (engine: Engine, p: CacheRebuildParams, entry: CacheEntry, source: CacheReplay) -> None ! ApiError
+@calls [CacheSpec.default, Recorder.new, rebuild, cache_methods::internal]
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 457
+
+---
+
+@fn rebuilt
+@purpose The cache the replay's play session recorded, when it holds every tick
+@sig (engine: Engine, entry: CacheEntry, source: CacheReplay) -> Cache ! ApiError
+@calls [concordia-api.Engine.play_world_mut, recordings, Recorder.finish, concordia-terra.World.insert_resource, cache_methods::invalid]
+@source_file crates/concordia-destruction/src/cache_methods.rs
+@source_line 483
+
+---
+
+@fn arm
+@purpose Arms the pending rebuild's recorder in a new play world
+@sig (pending: PendingRebuild, world: World) -> None
+@calls [concordia-terra.World.resource, concordia-terra.World.insert_resource]
+@source_file crates/concordia-destruction/src/caching.rs
+@source_line 46
+
+---
+
+@fn stop_simulating
+@purpose Takes `id` out of simulation for playback: its fragment, body and collision go
+@sig (world: World, id: EntityId) -> None ! EcsError
+@calls [concordia-terra.World.remove]
+@source_file crates/concordia-destruction/src/caching.rs
+@source_line 81
+
+---
+
+@fn play
+@purpose Shows each playback's next tick, or switches its parts to live simulation at `live_at`
+@sig (world: World, prepared: dyn fn(str) -> Arc[Prepared]?) -> None
+@calls [concordia-terra.World.resource, go_live, show, concordia-terra.World.insert_resource]
+@source_file crates/concordia-destruction/src/caching.rs
+@source_line 91
+
+---
+
+@fn shown_tick
+@purpose The cache tick a playback shows: its next one, held at the last
+@sig (playback: Playback) -> u32
+@source_file crates/concordia-destruction/src/caching.rs
+@source_line 116
+
+---
+
+@fn show
+@purpose Places every part the cache holds at the playback's tick; parts it no longer holds go
+@sig (world: World, playback: Playback) -> None ! EcsError
+@calls [shown_tick, Cache.at, concordia-terra.World.contains, concordia-terra.World.despawn, concordia-terra.World.spawn_with_id, concordia-terra.World.get, draw_part, concordia-terra.World.insert]
+@source_file crates/concordia-destruction/src/caching.rs
+@source_line 121
+
+---
+
+@fn go_live
+@purpose Makes every part at the playback's tick a live fragment again, with its latest keyframe's velocity and fragment state
+@sig (world: World, origin: EntityId, playback: Playback, prepared: dyn fn(str) -> Arc[Prepared]?) -> None ! EcsError
+@calls [show, shown_tick, Cache.at, Cache.keyframe, concordia-terra.World.remove, concordia-terra.World.insert, attach]
+@source_file crates/concordia-destruction/src/caching.rs
+@source_line 153
+
+---
+
+@fn record
+@purpose Samples every recording's parts after this tick: the parts it followed, and the parts split off any of them that...
+@sig (world: World) -> None
+@calls [concordia-terra.World.resource, caching::fragments, child_id, concordia-terra.World.insert_resource]
+@source_file crates/concordia-destruction/src/caching.rs
+@source_line 186
+
+---
+
+@fn caching::fragments
+@purpose Every fragment with its transform and velocity, by id
+@sig (world: World) -> dict[EntityId, (Fragment, Transform, Velocity)]
+@calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, concordia-terra.World.get]
+@source_file crates/concordia-destruction/src/caching.rs
+@source_line 228
+
+---
+
+@fn strain_color
+@purpose A bond's colour for `ratio` of its damage to its strength: green, through yellow, to red
+@sig (ratio: f32) -> [f32; 4]
+@calls [mix]
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 51
+
+---
+
+@fn strength_color
+@purpose A bond's colour for its strength relative to the recipe's strongest (0 to 1): blue to red
+@sig (relative: f32) -> [f32; 4]
+@calls [mix]
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 66
+
+---
+
+@fn geometry
+@purpose The geometry of `layer` in `world`, if it draws anything
+@sig (engine: Engine, world: WorldSel, layer: str) -> DebugGeometry?
+@calls [for_each_preview, pieces, preview_bonds, clusters, for_each_fragment, fragment_bonds, fields, concordia-api.Engine.world]
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 77
+
+---
+
+@fn for_each_preview
+@purpose Calls `draw` for each edit-world breakable the preview loaded, in entity order
+@sig (engine: Engine, draw: fn(Previewed) -> None) -> None
+@calls [concordia-api.Engine.state, concordia-api.Engine.world, concordia-terra.World.entity_ids_sorted, concordia-terra.World.get, concordia-scene.world_transform, previewed]
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 115
+
+---
+
+@fn previewed
+@sig (loaded: Arc[Loaded], at: Mat4, explode: f32) -> Previewed
+@calls [Prepared.new, Prepared.mass_and_centre, Prepared.centre]
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 137
+
+---
+
+@fn pieces
+@purpose Each piece's triangles, moved by its offset, in its own colour shaded towards `LIGHT`
+@sig (g: DebugGeometry, b: Previewed) -> None
+@calls [piece_color]
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 155
+
+---
+
+@fn piece_color
+@purpose A piece's colour: hues a golden angle apart
+@sig (i: usize) -> [f32; 3]
+@calls [hsv]
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 175
+
+---
+
+@fn preview_bonds
+@purpose Each bond between pushed-apart piece centres, coloured by strength
+@sig (g: DebugGeometry, b: Previewed) -> None
+@calls [relative, concordia-api.DebugGeometry.line, Previewed.centre, strength_color]
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 181
+
+---
+
+@fn relative
+@purpose `strength` over `strongest` (0 when there is none)
+@sig (strength: f64, strongest: f64) -> f32
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 191
+
+---
+
+@fn clusters
+@purpose Each level's spokes (cluster centre to its members' centres) and bonds (between its clusters' centres), in the...
+@sig (g: DebugGeometry, b: Previewed) -> None
+@calls [Previewed.pushed, Previewed.centre, concordia-api.DebugGeometry.line]
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 200
+
+---
+
+@fn for_each_fragment
+@purpose Calls `draw` for each play-world fragment whose breakable loaded, in entity order
+@sig (engine: Engine, draw: fn(InPlay) -> None) -> None
+@calls [concordia-api.Engine.play_state, concordia-api.Engine.world, concordia-terra.World.entity_ids_sorted, in_play]
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 230
+
+---
+
+@fn in_play
+@sig (world: World, library: PlayLibrary, id: EntityId) -> InPlay?
+@calls [concordia-terra.World.get, BreakableSource.load, concordia-scene.world_transform, Prepared.new]
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 244
+
+---
+
+@fn fragment_bonds
+@purpose A fragment's unbroken bonds between its piece centres: by damage over strength (`strain`), else by strength
+@sig (g: DebugGeometry, f: InPlay, strain: bool) -> None
+@calls [Prepared.internal_bonds, strain_color, relative, strength_color, Prepared.centre, concordia-api.DebugGeometry.line]
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 256
+
+---
+
+@fn fields
+@purpose Every field in `world`, in entity order: its shape and its falloff rings
+@sig (g: DebugGeometry, world: World) -> None
+@calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get, effect_color, shape, rings]
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 275
+
+---
+
+@fn shape
+@purpose A field's shape: three great circles, a box's edges, a square in a plane and its normal, or an axis cross for everywhere
+@sig (g: DebugGeometry, field: Field, at: Transform, color: [f32; 4]) -> None
+@calls [frame, concordia-api.DebugGeometry.circle, box_edges, plane, concordia-api.DebugGeometry.line]
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 288
+
+---
+
+@fn frame
+@purpose A field's centre and its rotated unit axes
+@sig (at: Transform) -> (Vec3, [Vec3; 3])
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 307
+
+---
+
+@fn box_edges
+@purpose A box's twelve edges
+@sig (g: DebugGeometry, c: Vec3, axes: [Vec3; 3], half: Vec3, color: [f32; 4]) -> None
+@calls [concordia-api.DebugGeometry.line]
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 313
+
+---
+
+@fn plane
+@purpose A square of the plane through `c` facing `normal`, and the normal
+@sig (g: DebugGeometry, c: Vec3, normal: Vec3, color: [f32; 4]) -> None
+@calls [concordia-api.DebugGeometry.line]
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 328
+
+---
+
+@fn rings
+@purpose Horizontal rings (in the field's x–z plane) where its weight falls to each of `RING_WEIGHTS`, within its reach
+@sig (g: DebugGeometry, field: Field, at: Transform, color: [f32; 4]) -> None
+@calls [frame, concordia-api.DebugGeometry.circle]
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 350
+
+---
+
+@fn effect_color
+@purpose Each effect's colour
+@sig (effect: FieldEffect) -> [f32; 4]
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 371
+
+---
+
+@fn mix
+@sig (a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3]
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 385
+
+---
+
+@fn hsv
+@purpose Linear RGB of a hue (0 to 1), saturation and value
+@sig (h: f32, s: f32, v: f32) -> [f32; 3]
+@source_file crates/concordia-destruction/src/debug.rs
+@source_line 390
+
+---
+
+@fn whole
+@purpose The renderer of breakable `id`'s first fragment: `looks`' meshes with `source`'s material (the entity's own...
+@sig (id: EntityId, looks: PieceLooks, source: MeshRenderer?, count: u32) -> PieceRenderer
+@source_file crates/concordia-destruction/src/looks.rs
+@source_line 13
+
+---
+
+@fn draw_whole
+@purpose Swaps `id`'s `MeshRenderer` (the source mesh) for its pieces, when the recipe has `looks`
+@sig (world: World, id: EntityId, looks: PieceLooks?, count: u32) -> None ! EcsError
+@calls [whole, concordia-terra.World.get, concordia-terra.World.remove, concordia-terra.World.insert]
+@source_file crates/concordia-destruction/src/looks.rs
+@source_line 41
+
+---
+
+@fn draw_part
+@purpose Gives `child` its parent's renderer (`drawn`, palette group included), showing only `pieces`
+@sig (world: World, child: EntityId, drawn: PieceRenderer?, pieces: [u32]) -> None ! EcsError
+@calls [concordia-terra.World.insert]
+@source_file crates/concordia-destruction/src/looks.rs
+@source_line 58
+
+---
+
+@fn methods::invalid
+@sig (message: impl Into[str]) -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-destruction/src/methods.rs
+@source_line 123
+
+---
+
+@fn methods::internal
+@sig (e: impl Display) -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-destruction/src/methods.rs
+@source_line 127
+
+---
+
+@fn library
+@purpose The play session's breakables (an error when nothing is playing)
+@sig (engine: Engine) -> Arc[dyn BreakableSource] ! ApiError
+@calls [concordia-api.Engine.world, methods::invalid, concordia-api.Engine.play_state]
+@source_file crates/concordia-destruction/src/methods.rs
+@source_line 132
+
+---
+
+@fn prepare
+@sig (source: dyn BreakableSource, recipe: str) -> Prepared ! ApiError
+@calls [BreakableSource.load, concordia-api.ApiError.new]
+@source_file crates/concordia-destruction/src/methods.rs
+@source_line 144
+
+---
+
+@fn open_bonds
+@purpose The fragment's unbroken bonds
+@sig (p: Prepared, f: Fragment) -> impl Iterator[Item=usize]
+@calls [Prepared.internal_bonds]
+@source_file crates/concordia-destruction/src/methods.rs
+@source_line 152
+
+---
+
+@fn methods::fragments
+@purpose Every fragment with its transform, in id order
+@sig (world: World) -> [(EntityId, Fragment, Transform)]
+@calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each]
+@source_file crates/concordia-destruction/src/methods.rs
+@source_line 158
+
+---
+
+@fn rebuild
+@purpose The pending cache rebuild, when the module is on
+@sig (engine: Engine) -> PendingRebuild?
+@calls [concordia-api.Engine.state_mut]
+@source_file crates/concordia-destruction/src/module.rs
+@source_line 27
+
+---
+
+@fn module::load
+@sig (engine: Engine, path: str) -> Loaded ! ApiError
+@calls [structured, bake]
+@source_file crates/concordia-destruction/src/module.rs
+@source_line 122
+
+---
+
+@fn structured
+@purpose The recipe at `path`, its pieces (through the DDC) and their structure
+@sig (engine: Engine, path: str) -> (Breakable, Stored, Structure) ! ApiError
+@calls [concordia-fracture.load, concordia-api.ApiError.new]
+@source_file crates/concordia-destruction/src/module.rs
+@source_line 136
+
+---
+
+@fn bake
+@purpose Bakes the pieces into one surface and one interior mesh and hands them to the asset database, under references...
+@sig (engine: Engine, recipe: Breakable, stored: Stored) -> PieceLooks? ! str
+@calls [concordia-api.Engine.state_mut, concordia-fracture.piece_mesh, concordia-fracture.piece_mesh_ref]
+@source_file crates/concordia-destruction/src/module.rs
+@source_line 155
+
+---
+
+@fn centre_of
+@sig (loaded: Loaded, piece: u32) -> Vec3
+@source_file crates/concordia-destruction/src/prepared.rs
+@source_line 103
+
+---
+
+@fn edit_recipes
+@purpose The recipes the edit world's breakables name
+@sig (engine: Engine) -> set[str] ! ApiError
+@calls [concordia-api.Engine.world, concordia-terra.World.entity_ids_sorted, concordia-terra.World.get]
+@source_file crates/concordia-destruction/src/preview.rs
+@source_line 88
+
+---
+
+@fn preview::load
+@purpose A recipe's pieces and structure (not baked: the layers draw them)
+@sig (engine: Engine, path: str) -> Loaded ! ApiError
+@calls [structured]
+@source_file crates/concordia-destruction/src/preview.rs
+@source_line 98
+
+---
+
+@fn destruction_system
+@purpose The system `destruction.break`, for the `PostPhysics` phase of a play schedule
+@sig (source: Arc[dyn BreakableSource], settings: DestructionSettings) -> impl System
+@calls [concordia-terra.system, State.tick]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 48
+
+---
+
+@fn due_bonds
+@purpose The fragment's unbroken bonds whose damage has reached their strength, in bond order
+@sig (p: Prepared, f: Fragment) -> impl Iterator[Item=usize]
+@calls [Prepared.internal_bonds]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 297
+
+---
+
+@fn is_static
+@purpose A body that takes no push from contacts (static or kinematic), so an impact's momentum goes into it
+@sig (world: World, id: EntityId) -> bool
+@calls [concordia-terra.World.get]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 306
+
+---
+
+@fn absorb
+@purpose Keeps an impact on a static fragment that will break it, so the parts it frees get its push
+@sig (world: World, id: EntityId, p: Prepared, f: Fragment, t: Transform, impact: ContactImpact) -> None
+@calls [freed_by_due, reach_mass, concordia-terra.World.get, concordia-terra.World.insert]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 313
+
+---
+
+@fn freed_by_due
+@purpose The pieces that come loose once every due bond has broken (in no part holding an anchor), ascending
+@sig (p: Prepared, f: Fragment) -> [u32]
+@calls [due_bonds, components, anchored]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 346
+
+---
+
+@fn reach_mass
+@purpose The mass of `pieces` weighted by how much of a blow at `point` reaches each
+@sig (p: Prepared, pieces: [u32], point: Vec3, radius: f32) -> f64
+@calls [Prepared.mass, reach]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 366
+
+---
+
+@fn reach
+@purpose How much of a blow at `point` reaches piece `q`: 1 at the point, 0 from `radius` on
+@sig (p: Prepared, q: u32, point: Vec3, radius: f32) -> f32
+@calls [Prepared.centre]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 374
+
+---
+
+@fn owed
+@purpose The impulse a freed part's pieces are owed by the blows, in world space
+@sig (p: Prepared, absorbed: Absorbed, pieces: [u32], radius: f32, t: Transform) -> Vec3
+@calls [reach_mass]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 379
+
+---
+
+@fn active_fields
+@purpose Fields that act this tick, in id order; expired ones leave the play world
+@sig (world: World, dt: f32) -> [Acting]
+@calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, concordia-terra.World.get, concordia-terra.World.despawn, concordia-terra.World.insert]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 397
+
+---
+
+@fn apply_fields
+@purpose One fragment under every field: its new state, or `None` if a kill field removes it
+@sig (p: Prepared, fields: [Acting], f: Fragment, t: Transform, debris: bool, dt: f32) -> Fragment?
+@calls [Prepared.internal_bonds, Field.weight, Prepared.centre, breaking_damage, Prepared.mass_and_centre]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 423
+
+---
+
+@fn breaking_damage
+@purpose The least damage that breaks a bond of `strength` (bonds break once damage, widened to `f64`, reaches it)
+@sig (strength: f64) -> f32
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 479
+
+---
+
+@fn pushes
+@purpose The fragment's pushes from force, impulse, sleep and disable fields, at its centre of mass
+@sig (p: Prepared, fields: [Acting], f: Fragment, t: Transform, dt: f32) -> Pushes
+@calls [Prepared.mass_and_centre, Field.weight, Field.away]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 497
+
+---
+
+@fn pin
+@purpose Makes a newly anchored fragment static and still
+@sig (world: World, id: EntityId) -> None
+@calls [concordia-terra.World.get, concordia-terra.World.insert]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 538
+
+---
+
+@fn attach
+@purpose Gives `id` the fragment's body: a compound of its pieces with their mass, static if anchored
+@sig (world: World, id: EntityId, p: Prepared, fragment: Fragment, body: RigidBody) -> None ! EcsError
+@calls [Prepared.mass_and_centre, anchored, concordia-terra.World.insert, concordia-physics.Collider.new, Prepared.hulls]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 547
+
+---
+
+@fn anchored
+@sig (p: Prepared, fragment: Fragment) -> bool
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 570
+
+---
+
+@fn split
+@purpose Replaces `id` by one entity per connected part of its pieces (or keeps it if still whole)
+@sig (world: World, id: EntityId, p: Prepared, fragment: Fragment) -> None ! EcsError
+@calls [components, concordia-terra.World.insert, concordia-terra.World.get, Prepared.mass_and_centre, concordia-terra.World.despawn, child_id, concordia-terra.World.spawn_with_id, draw_part, anchored, owed, attach]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 579
+
+---
+
+@fn components
+@purpose The fragment's pieces in connected groups over its unbroken bonds, ordered by lowest piece
+@sig (p: Prepared, fragment: Fragment) -> [[u32]]
+@calls [Prepared.internal_bonds]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 658
+
+---
+
+@fn child_id
+@purpose A part's id: derived from its parent and its lowest piece, so it is the same on every run
+@sig (parent: EntityId, lowest: u32) -> EntityId
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 694

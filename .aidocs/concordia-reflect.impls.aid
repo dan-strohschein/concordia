@@ -1,0 +1,17 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-reflect/impls
+@lang rust
+@version 0.0.0
+@purpose `Reflect` impls for std, glam, serde_json and concordia-core types
+@depends [concordia-reflect]
+@aid_version 0.2
+@code_version git:6bc68d4a
+
+---
+
+@fn structural
+@sig [T](name: str, shape: fn() -> Shape) -> TypeInfo
+@calls [concordia-reflect.generic_type_info, concordia-reflect.TypeInfo.structural, concordia-reflect.leak_name]
+@source_file crates/concordia-reflect/src/impls/std_types.rs
+@source_line 9

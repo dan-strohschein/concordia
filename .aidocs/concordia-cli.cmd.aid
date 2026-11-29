@@ -1,0 +1,1270 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-cli/cmd
+@lang rust
+@version 0.0.0
+@purpose Subcommands
+@depends [concordia-api, concordia-api/transport, concordia-app, concordia-assets, concordia-cli, concordia-core, concordia-input, concordia-perf, concordia-platform, concordia-reflect, concordia-render, concordia-replay, concordia-rhi-metal, concordia-rhi-select, concordia-scene, concordia-studio]
+@env
+  CLAUDE_PROJECT_DIR: str — read by hook
+@aid_version 0.2
+@code_version git:4ee49e26
+
+---
+
+@const EXTENSIONS
+@type [str; 2]
+@value [".scene.ron", ".prefab.ron"]
+@source_file crates/concordia-cli/src/cmd/fmt.rs
+@source_line 26
+
+---
+
+@const MANIFEST
+@type str
+@value "concordia.toml"
+@source_file crates/concordia-cli/src/cmd/fmt.rs
+@source_line 27
+
+---
+
+@const STARTER_MAP
+@purpose Where new projects keep their input map
+@type str
+@value "input/default.input.ron"
+@source_file crates/concordia-cli/src/cmd/new.rs
+@source_line 153
+
+---
+
+@const ACTOR
+@purpose Who the CLI records as
+@type str
+@value "human:local"
+@source_file crates/concordia-cli/src/cmd/replay.rs
+@source_line 14
+
+---
+
+@const ENGINE_SHUTDOWN
+@purpose The longest `concordia run` waits for the engine to stop after the window closes
+@type Duration
+@value Duration::from_secs(30)
+@source_file crates/concordia-cli/src/cmd/run.rs
+@source_line 114
+
+---
+
+@const BENCH_WARM_UP
+@purpose The longest the bench waits for the window's first frame (pipelines and the scene upload take seconds in a debug build)
+@type Duration
+@value Duration::from_secs(30)
+@source_file crates/concordia-cli/src/cmd/run.rs
+@source_line 128
+
+---
+
+@const HUMAN
+@type str
+@value "human:local"
+@source_file crates/concordia-cli/src/cmd/studio.rs
+@source_line 12
+
+---
+
+@type AssertArgs
+@kind struct
+@purpose `concordia assert` arguments
+@fields
+  command: AssertCommand
+@implements [Debug, Args]
+@source_file crates/concordia-cli/src/cmd/assert.rs
+@source_line 12
+
+---
+
+@type AssertCommand
+@kind enum
+@variants
+  | Eval(EvalArgs) — Check assertions over a replay, a playtest or the scene now (exit 0 pass, 1 fail, 2 error)
+@implements [Debug, Subcommand]
+@source_file crates/concordia-cli/src/cmd/assert.rs
+@source_line 18
+
+---
+
+@type EvalArgs
+@kind struct
+@fields
+  assertions: [str] — Assertions, e.g. "within 600 ticks: distance(tag(\"a\"), tag(\"b\")) < 2m"
+  replay: str? — Check over this replay's inputs
+  scenario: str? — Check over this playtest (its assertions too)
+  json: bool — Print the result object as JSON
+  project: PathBuf — Project root
+@implements [Debug, Args]
+@source_file crates/concordia-cli/src/cmd/assert.rs
+@source_line 24
+
+---
+
+@type TestArgs
+@kind struct
+@purpose `concordia test` arguments
+@fields
+  command: TestCommand
+@implements [Debug, Args]
+@source_file crates/concordia-cli/src/cmd/assert.rs
+@source_line 44
+
+---
+
+@type TestCommand
+@kind enum
+@variants
+  | Playtests(PlaytestArgs) — Run every tests/playtests/**/*.playtest.ron (exit 1 if any fails)
+@implements [Debug, Subcommand]
+@source_file crates/concordia-cli/src/cmd/assert.rs
+@source_line 50
+
+---
+
+@type PlaytestArgs
+@kind struct
+@fields
+  project: PathBuf — Project root
+@implements [Debug, Args]
+@source_file crates/concordia-cli/src/cmd/assert.rs
+@source_line 56
+
+---
+
+@type ClusterArgs
+@kind struct
+@purpose `concordia cluster` arguments
+@fields
+  command: ClusterCommand
+@implements [Debug, Args]
+@source_file crates/concordia-cli/src/cmd/cluster.rs
+@source_line 14
+
+---
+
+@type ClusterCommand
+@kind enum
+@variants
+  | Stats(StatsArgs) — Print meshlet statistics for a model's meshes (count, triangles and vertices per meshlet, bounds, normal cones), or...
+@implements [Debug, Subcommand]
+@source_file crates/concordia-cli/src/cmd/cluster.rs
+@source_line 20
+
+---
+
+@type StatsArgs
+@kind struct
+@purpose `concordia cluster stats` arguments
+@fields
+  project: PathBuf — Project root
+  json: bool — Print JSON (the `asset.meshlet_stats` result) instead of text
+  asset: str — A project-relative model file (imported first, so its stats are current) or an asset reference ("asset:<id>" or...
+@implements [Debug, Args]
+@source_file crates/concordia-cli/src/cmd/cluster.rs
+@source_line 28
+
+---
+
+@type fmt::Args
+@kind struct
+@purpose `concordia fmt` arguments
+@fields
+  check: bool — Report files that are not canonical (exit 1) instead of rewriting them
+  project: PathBuf? — Project whose modules define the components (default: each file's nearest `concordia.toml`).
+  paths: [PathBuf] — Files or directories (default: the current directory)
+@implements [Debug, Args]
+@source_file crates/concordia-cli/src/cmd/fmt.rs
+@source_line 15
+
+---
+
+@type ProjectRoot
+@kind alias
+@purpose The project a file is formatted against: a root, or none (built-in components only)
+@fields
+  (alias): PathBuf?
+@source_file crates/concordia-cli/src/cmd/fmt.rs
+@source_line 30
+
+---
+
+@type Engines
+@kind newtype
+@purpose Engines by project root, built on first use (none: the core components only)
+@fields
+  0: dict[ProjectRoot, Engine]
+@methods registry
+@implements [Default]
+@source_file crates/concordia-cli/src/cmd/fmt.rs
+@source_line 44
+
+---
+
+@fn Engines.registry
+@sig (mut self, root: ProjectRoot) -> TypeRegistry ! Failure
+@calls [project_engine, concordia-api.Engine.registry]
+@source_file crates/concordia-cli/src/cmd/fmt.rs
+@source_line 47
+
+---
+
+@type FormatError
+@kind enum
+@purpose Why one file could not be formatted
+@variants
+  | Io(io.Error)
+  | Scene(SceneError)
+@methods fmt, from
+@implements [Debug, Display, From[io.Error], From[SceneError]]
+@source_file crates/concordia-cli/src/cmd/fmt.rs
+@source_line 116
+
+---
+
+@fn FormatError.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-cli/src/cmd/fmt.rs
+@source_line 122
+
+---
+
+@fn FormatError.from
+@sig (e: io.Error) -> FormatError
+@sig (e: SceneError) -> FormatError
+@trait_impl From[SceneError], From[io.Error]
+@source_file crates/concordia-cli/src/cmd/fmt.rs
+@source_line 131
+
+---
+
+@type gpu_probe::Args
+@kind struct
+@purpose `concordia gpu-probe` arguments
+@fields
+  require_m1: bool — Exit with code 1 unless the device meets M1's rendering requirements
+  record: bool — Print the raw probe record (families, sampling points, …) instead; a test fixture
+  backend: BackendChoice? — The backend to probe: auto (Metal on macOS, Vulkan elsewhere), metal or vulkan (default: `CONCORDIA_BACKEND`, else auto)
+@implements [Debug, Args]
+@source_file crates/concordia-cli/src/cmd/gpu_probe.rs
+@source_line 11
+
+---
+
+@type headless::Args
+@kind struct
+@purpose `concordia headless` arguments
+@fields
+  project: PathBuf — Project root
+  ws: bool — Serve JSON-RPC over WebSocket on localhost instead of stdio
+  port: u16 — WebSocket port (0 picks a free one)
+  deterministic_ids: u64? — Reproducible ids from this seed (tests only)
+  threads: NonZeroUsize? — Job system threads
+@implements [Debug, Args]
+@source_file crates/concordia-cli/src/cmd/headless.rs
+@source_line 18
+
+---
+
+@type import::Args
+@kind struct
+@purpose `concordia import` arguments
+@fields
+  project: PathBuf — Project root
+  paths: [PathBuf] — Project-relative source files
+@implements [Debug, Args]
+@source_file crates/concordia-cli/src/cmd/import.rs
+@source_line 12
+
+---
+
+@type new::Args
+@kind struct
+@purpose `concordia new` arguments
+@fields
+  dir: PathBuf — Project directory (created if missing)
+  name: str? — Project name (default: the directory name)
+  force: bool — Write into a non-empty directory (existing files other than the project files are kept)
+  no_studio: bool — Leave out Agent Studio (add it later with `concordia studio init`)
+  minimal: bool — Only the core engine: no physics, assets, render or Agent Studio
+@implements [Debug, Args]
+@source_file crates/concordia-cli/src/cmd/new.rs
+@source_line 13
+
+---
+
+@type Features
+@kind struct
+@purpose What the project's manifest switches on
+@fields
+  modules: bool
+  studio: bool
+@source_file crates/concordia-cli/src/cmd/new.rs
+@source_line 31
+
+---
+
+@type PerfArgs
+@kind struct
+@purpose `concordia perf` arguments
+@fields
+  command: PerfCommand
+@implements [Debug, Args]
+@source_file crates/concordia-cli/src/cmd/perf.rs
+@source_line 13
+
+---
+
+@type PerfCommand
+@kind enum
+@variants
+  | Run(RunArgs) — Measure `<perf>/scenes/<name>.perf.ron`, write `<out>/<name>.perf.ron`; exit 1 over budget on the reference machine
+@implements [Debug, Subcommand]
+@source_file crates/concordia-cli/src/cmd/perf.rs
+@source_line 19
+
+---
+
+@type perf::RunArgs
+@kind struct
+@purpose `concordia perf run` arguments
+@fields
+  scene: PathBuf — The perf scene file
+  out: PathBuf — Where to write the report
+  warmup: u32? — Warm-up frames (default: the scene's)
+  frames: u32? — Measured frames (default: the scene's)
+  require_reference: bool — Exit 2 when this is not the reference machine (gates); otherwise that only reports
+@implements [Debug, Args]
+@source_file crates/concordia-cli/src/cmd/perf.rs
+@source_line 27
+
+---
+
+@type ReplayArgs
+@kind struct
+@purpose `concordia replay` arguments
+@fields
+  command: ReplayCommand
+@implements [Debug, Args]
+@source_file crates/concordia-cli/src/cmd/replay.rs
+@source_line 18
+
+---
+
+@type ReplayCommand
+@kind enum
+@variants
+  | Record(RecordArgs) — Record a scripted scenario: open the scene, inject the inputs, step, write the replay
+  | Run(RunArgs) — Replay a file on its scene and check its checkpoints (exit 1 on a mismatch or divergence)
+  | Migrate(MigrateArgs) — Rewrite a version 0 replay as version 1, in place
+  | Diff(DiffArgs) — Compare two replays offline: header fields, the first differing tick, parts and fields (exit 1 if they differ)
+@implements [Debug, Subcommand]
+@source_file crates/concordia-cli/src/cmd/replay.rs
+@source_line 24
+
+---
+
+@type DiffArgs
+@kind struct
+@purpose `concordia replay diff` arguments
+@fields
+  a: str — The expected replay (project-relative)
+  b: str — The replay to compare with it
+  project: PathBuf — Project root (its .concordia/ddc holds the stills)
+@implements [Debug, Args]
+@source_file crates/concordia-cli/src/cmd/replay.rs
+@source_line 38
+
+---
+
+@type MigrateArgs
+@kind struct
+@purpose `concordia replay migrate` arguments
+@fields
+  path: str — The replay to rewrite (project-relative)
+  project: PathBuf — Project root
+@implements [Debug, Args]
+@source_file crates/concordia-cli/src/cmd/replay.rs
+@source_line 50
+
+---
+
+@type RecordArgs
+@kind struct
+@purpose `concordia replay record` arguments
+@fields
+  path: str — The replay to write (project-relative, ending in .replay.ron).
+  ticks: u32 — Ticks to simulate
+  scene: str? — Scene to open (default: [scene] main)
+  inputs: PathBuf? — A JSON file of input.inject events: [{"tick": 3, "event": {...}}, ...].
+  checkpoint_every: u32? — Ticks between checkpoint hashes
+  project: PathBuf — Project root
+@implements [Debug, Args]
+@source_file crates/concordia-cli/src/cmd/replay.rs
+@source_line 60
+
+---
+
+@type replay::RunArgs
+@kind struct
+@purpose `concordia replay run` arguments
+@fields
+  path: str — The replay to run (project-relative)
+  mode: str — verify (default), resimulate, or ab (with --other)
+  other: str? — With --mode ab: the other project's directory (another build of the same game)
+  force: bool — Run even if the engine, scene, seed or code differ from the recording
+  update: bool — With --mode resimulate: rewrite the file on current code (re-bless; never in CI)
+  threads: NonZeroUsize? — Job system threads
+  project: PathBuf — Project root
+@implements [Debug, Args]
+@source_file crates/concordia-cli/src/cmd/replay.rs
+@source_line 82
+
+---
+
+@type Cli
+@kind struct
+@purpose An in-process engine with a session as the local human and `scene` open
+@fields
+  engine: Engine
+  session: SessionId
+@methods open, call, try_call
+@source_file crates/concordia-cli/src/cmd/replay.rs
+@source_line 208
+
+---
+
+@fn Cli.open
+@sig (root: Path, threads: NonZeroUsize?, scene: str) -> Cli ! Failure
+@calls [project_engine_on, concordia-api.Engine.open_session, Cli.call]
+@source_file crates/concordia-cli/src/cmd/replay.rs
+@source_line 214
+
+---
+
+@fn Cli.call
+@sig (mut self, method: str, params: Value) -> Value ! Failure
+@calls [Cli.try_call, api_failure]
+@source_file crates/concordia-cli/src/cmd/replay.rs
+@source_line 230
+
+---
+
+@fn Cli.try_call
+@purpose The call's own error, for callers that map it (e.g. exit codes)
+@sig (mut self, method: str, params: Value) -> Value ! ApiError
+@calls [concordia-api.Engine.call]
+@source_file crates/concordia-cli/src/cmd/replay.rs
+@source_line 235
+
+---
+
+@type run::Args
+@kind struct
+@purpose `concordia run` arguments: plays the main scene in a window (window input reaches the play world; it is drawn from...
+@fields
+  project: PathBuf — Project root
+  exit_after_ms: u64? — Close the window after this many milliseconds (smoke tests)
+  bench_latency: PathBuf? — Measure input-to-photon latency of the engine's own window and write the frames here
+  bench_frames: u32 — Camera moves the latency bench makes (one per display refresh)
+  bench_hz: f64 — The display refresh rate the bench paces its input to
+  fullscreen: bool — Open borderless fullscreen (overrides the manifest)
+  edit: bool — Show the edit world from the editor camera instead of playing
+@implements [Debug, Args]
+@source_file crates/concordia-cli/src/cmd/run.rs
+@source_line 25
+
+---
+
+@type Bench
+@kind struct
+@purpose The latency bench's settings
+@fields
+  out: PathBuf
+  frames: u32
+  hz: f64
+  done: Arc[AtomicBool] — Set when the bench has finished, which closes the window
+@implements [Debug, Clone]
+@source_file crates/concordia-cli/src/cmd/run.rs
+@source_line 118
+
+---
+
+@type Viewer
+@kind struct
+@purpose Draws the scene into the window (when the project renders) and runs the latency bench
+@fields
+  handle: EngineHandle
+  session: SessionId
+  runtime: Runtime
+  layer: ViewLayer?
+  layer: None?
+  size: (u32, u32)
+  bench: Bench?
+  failure: Failure?
+  player: Player? — Plays the scene (absent with `--edit` or `--bench-latency`)
+@methods call, attach, detach, present, opened, play, event, cursor
+@implements [WindowApp]
+@source_file crates/concordia-cli/src/cmd/run.rs
+@source_line 131
+
+---
+
+@fn Viewer.call
+@sig (self, method: str, params: Value) -> Value ! Failure
+@calls [concordia-api.EngineHandle.call, api_failure]
+@source_file crates/concordia-cli/src/cmd/run.rs
+@source_line 147
+
+---
+
+@fn Viewer.attach
+@purpose Makes the window's content view the engine's viewport surface
+@sig (mut self, view: NativeView) -> None ! Failure
+@calls [concordia-cli.Failure.usage, concordia-rhi-metal.layer_for_view, concordia-api.EngineHandle.run, concordia-render.attach_surface, api_failure, vulkan_target]
+@source_file crates/concordia-cli/src/cmd/run.rs
+@source_line 155
+
+---
+
+@fn Viewer.detach
+@purpose Releases the viewport surface before the platform destroys the window
+@sig (mut self) -> None
+@calls [concordia-api.EngineHandle.run]
+@source_file crates/concordia-cli/src/cmd/run.rs
+@source_line 192
+
+---
+
+@fn Viewer.present
+@purpose Draws the scene from the editor camera at the window's size
+@sig (self) -> None ! Failure
+@calls [Viewer.call]
+@source_file crates/concordia-cli/src/cmd/run.rs
+@source_line 208
+
+---
+
+@fn Viewer.opened
+@sig (mut self, width: u32, height: u32, view: NativeView?) -> None ! Failure
+@calls [renders, Viewer.attach, concordia-app.Player.new, Viewer.present, latency_bench]
+@source_file crates/concordia-cli/src/cmd/run.rs
+@source_line 218
+
+---
+
+@fn Viewer.play
+@purpose Hands `event` to the player, through the engine handle
+@sig (mut self, event: WindowEvent) -> None ! Failure
+@calls [concordia-api.EngineHandle.call, concordia-app.Player.event, api_failure]
+@source_file crates/concordia-cli/src/cmd/run.rs
+@source_line 246
+
+---
+
+@fn Viewer.event
+@sig (mut self, event: WindowEvent) -> Flow
+@calls [Viewer.detach, Viewer.opened, Viewer.play, Viewer.present]
+@trait_impl WindowApp
+@source_file crates/concordia-cli/src/cmd/run.rs
+@source_line 261
+
+---
+
+@fn Viewer.cursor
+@sig (self) -> CursorIcon
+@trait_impl WindowApp
+@source_file crates/concordia-cli/src/cmd/run.rs
+@source_line 309
+
+---
+
+@type schema::Args
+@kind struct
+@purpose `concordia schema` arguments
+@fields
+  name: str? — A type (e.g. Transform) or method (e.g. entity.spawn); omit for the index
+  method: str? — Print a method's params schema
+  out: PathBuf? — Write one `<Type>.schema.json` per registered type, and `methods/<name>.{params,result}.schema.json`, into this...
+  project: PathBuf? — Include the modules this project enables (default: core types and methods only)
+@implements [Debug, Args]
+@source_file crates/concordia-cli/src/cmd/schema.rs
+@source_line 13
+
+---
+
+@type StudioArgs
+@kind struct
+@purpose `concordia studio` arguments
+@fields
+  project: PathBuf — Project root
+  command: StudioCommand
+@implements [Debug, Args]
+@source_file crates/concordia-cli/src/cmd/studio.rs
+@source_line 16
+
+---
+
+@type StudioCommand
+@kind enum
+@variants
+  | Init(no_sync: bool) — Add the default Agent Studio files and a [studio] section (and [scripts], [replay], [gen], [anim], [audio], [ui],...
+  | Sync(check: bool, dry_run: bool, force: bool) — Generate the Claude Code files (.claude/, .mcp.json, CLAUDE.md block) from studio/
+  | Hook(event: str) — Claude Code hook entry point: reads the hook's JSON on stdin, answers with a decision (ADR-0080)
+  | Roster — Print the resolved team (enabled roles with tools and paths, disabled roles with reasons)
+  | Status — Print task counts and tasks waiting for approval
+  | Doctor — Check the environment: Claude Code installed and logged in, `concordia` on PATH, files in sync
+  | Questions(status: str?, to: str?, task: str?) — List team questions (who asked what and when, who answered what and when)
+  | Answer(id: str, text: str) — Answer a team question as the local human (escalated questions take only human answers)
+@implements [Debug, Subcommand]
+@source_file crates/concordia-cli/src/cmd/studio.rs
+@source_line 25
+
+---
+
+@type TaskArgs
+@kind struct
+@purpose `concordia task` arguments
+@fields
+  project: PathBuf — Project root
+  actor: str — Who acts (default human:local)
+  command: TaskCommand
+@implements [Debug, Args]
+@source_file crates/concordia-cli/src/cmd/studio.rs
+@source_line 78
+
+---
+
+@type TaskCommand
+@kind enum
+@variants
+  | List(status: str?, role: str?) — List tasks
+  | Show(id: str) — Show a task and its history
+  | Create(title: str, role: str, description: str?) — Create a task
+  | Claim(id: str) — Claim a task (in_progress, assigned to the actor)
+  | Update(id: str, status: str) — Change a task's status
+  | Comment(id: str, text: str) — Add a note
+  | Approve(id: str, comment: str?) — Approve a task in review
+  | Reject(id: str, comment: str) — Reject a task in review
+@implements [Debug, Subcommand]
+@source_file crates/concordia-cli/src/cmd/studio.rs
+@source_line 90
+
+---
+
+@fn run_assert
+@sig (args: AssertArgs) -> None ! Failure
+@calls [concordia-cli.Failure.usage, scene_of, assert::main_scene, Cli.open, evaluate, print_results, assert::verdict]
+@source_file crates/concordia-cli/src/cmd/assert.rs
+@source_line 62
+
+---
+
+@fn run_test
+@sig (args: TestArgs) -> None ! Failure
+@calls [playtests, scene_of, Cli.open, evaluate, print_results, concordia-cli.Failure.usage]
+@source_file crates/concordia-cli/src/cmd/assert.rs
+@source_line 85
+
+---
+
+@fn evaluate
+@purpose `assert.eval`; a parse or type error exits 2
+@sig (cli: Cli, params: Value) -> Value ! Failure
+@calls [Cli.try_call, api_failure]
+@source_file crates/concordia-cli/src/cmd/assert.rs
+@source_line 108
+
+---
+
+@fn assert::verdict
+@sig (result: Value, what: str) -> None ! Failure
+@calls [concordia-cli.Failure.usage]
+@source_file crates/concordia-cli/src/cmd/assert.rs
+@source_line 119
+
+---
+
+@fn print_results
+@sig (result: Value) -> None
+@source_file crates/concordia-cli/src/cmd/assert.rs
+@source_line 126
+
+---
+
+@fn scene_of
+@purpose The scene a replay or playtest runs on
+@sig (root: Path, source: str, rel: str) -> str ! Failure
+@calls [concordia-cli.Failure.usage, concordia-replay.read_replay, concordia-scene.read_document]
+@source_file crates/concordia-cli/src/cmd/assert.rs
+@source_line 146
+
+---
+
+@fn assert::main_scene
+@sig (root: Path) -> str ! Failure
+@calls [concordia-app.Project.load, concordia-cli.Failure.usage]
+@source_file crates/concordia-cli/src/cmd/assert.rs
+@source_line 165
+
+---
+
+@fn playtests
+@purpose Every `tests/playtests/**/*.playtest.ron` in the project at `root`, project-relative and sorted
+@sig (root: Path) -> [str] ! Failure
+@source_file crates/concordia-cli/src/cmd/assert.rs
+@source_line 176
+
+---
+
+@fn cluster::run
+@sig (args: ClusterArgs) -> None ! Failure
+@calls [print_stats]
+@source_file crates/concordia-cli/src/cmd/cluster.rs
+@source_line 40
+
+---
+
+@fn print_stats
+@sig (args: StatsArgs) -> None ! Failure
+@calls [concordia-cli.Failure.usage, concordia-assets.AssetDb.new, concordia-app.asset_importers, resolve, text]
+@source_file crates/concordia-cli/src/cmd/cluster.rs
+@source_line 46
+
+---
+
+@fn resolve
+@purpose An asset reference as given, or the asset a file path imports to
+@sig (db: AssetDb, asset: str) -> AssetRef ! AssetError
+@calls [concordia-assets.AssetDb.import]
+@source_file crates/concordia-cli/src/cmd/cluster.rs
+@source_line 67
+
+---
+
+@fn text
+@purpose The text report
+@sig (asset: str, meshes: [MeshMeshlets]) -> str
+@calls [cluster::describe]
+@source_file crates/concordia-cli/src/cmd/cluster.rs
+@source_line 79
+
+---
+
+@fn cluster::describe
+@sig (sub: str, s: MeshletStats) -> str
+@source_file crates/concordia-cli/src/cmd/cluster.rs
+@source_line 98
+
+---
+
+@fn doctor::run
+@sig (project: Path) -> None ! Failure
+@calls [concordia-studio.machine_checks, concordia-studio.DoctorEnv.from_process, in_sync]
+@source_file crates/concordia-cli/src/cmd/doctor.rs
+@source_line 12
+
+---
+
+@fn doctor::print
+@sig (check: Check) -> None
+@source_file crates/concordia-cli/src/cmd/doctor.rs
+@source_line 29
+
+---
+
+@fn in_sync
+@purpose The freshness check, for Studio projects only
+@sig (project: Path) -> Check?
+@calls [concordia-app.Project.load, project_engine, concordia-api.Engine.open_session, concordia-api.Engine.call, concordia-studio.sync_check]
+@source_file crates/concordia-cli/src/cmd/doctor.rs
+@source_line 39
+
+---
+
+@fn nearest_project
+@purpose The nearest ancestor directory of `file` that holds a `concordia.toml`.
+@sig (file: Path) -> ProjectRoot
+@source_file crates/concordia-cli/src/cmd/fmt.rs
+@source_line 33
+
+---
+
+@fn fmt::run
+@sig (args: Args) -> None ! Failure
+@calls [collect, concordia-cli.Failure.usage, nearest_project, format_file, fmt::describe]
+@source_file crates/concordia-cli/src/cmd/fmt.rs
+@source_line 56
+
+---
+
+@fn fmt::describe
+@purpose A file's error, with a hint when a module component may be unknown only for lack of a project
+@sig (error: FormatError, project: ProjectRoot) -> str
+@source_file crates/concordia-cli/src/cmd/fmt.rs
+@source_line 105
+
+---
+
+@fn format_file
+@purpose Formats one file; returns whether it was (or, with `check`, would be) changed
+@sig (file: Path, registry: TypeRegistry, check: bool) -> bool ! FormatError
+@calls [concordia-scene.format]
+@source_file crates/concordia-cli/src/cmd/fmt.rs
+@source_line 143
+
+---
+
+@fn collect
+@purpose Scene and prefab files under `path`, skipping hidden directories (such as `.concordia`) and `target`
+@sig (path: Path, out: [PathBuf]) -> None ! io.Error
+@source_file crates/concordia-cli/src/cmd/fmt.rs
+@source_line 156
+
+---
+
+@fn gpu_probe::run
+@sig (args: Args) -> None ! Failure
+@calls [concordia-rhi-select.BackendChoice.resolve, concordia-rhi-select.choose_from_env, concordia-cli.Failure.usage, print_record, concordia-rhi-select.probe, report, gpu_probe::verdict]
+@source_file crates/concordia-cli/src/cmd/gpu_probe.rs
+@source_line 24
+
+---
+
+@fn report
+@sig (backend: Backend, probed: Result[RhiCaps, RhiError]) -> Value
+@source_file crates/concordia-cli/src/cmd/gpu_probe.rs
+@source_line 43
+
+---
+
+@fn gpu_probe::verdict
+@sig (probed: Result[RhiCaps, RhiError]) -> None ! str
+@source_file crates/concordia-cli/src/cmd/gpu_probe.rs
+@source_line 60
+
+---
+
+@fn print_record
+@sig (backend: Backend) -> None ! Failure
+@calls [concordia-rhi-select.probe_record, concordia-cli.Failure.usage]
+@source_file crates/concordia-cli/src/cmd/gpu_probe.rs
+@source_line 68
+
+---
+
+@fn headless::run
+@sig async (args: Args) -> None ! Failure
+@calls [concordia-core.init, concordia-core.LogConfig.from_env, concordia-cli.Failure.usage, concordia-app.Project.load, concordia-api.Engine.new, api_failure, concordia-api/transport.stdio::serve, concordia-app.SharedEngine.attach_or_host_on, concordia-api/transport.ConnectionInfo.path, shutdown_signal]
+@source_file crates/concordia-cli/src/cmd/headless.rs
+@source_line 36
+
+---
+
+@fn shutdown_signal
+@purpose Ctrl-C, or SIGTERM on Unix; the hosted engine then removes its connection file
+@sig async () -> None ! Failure
+@calls [concordia-cli.Failure.usage]
+@source_file crates/concordia-cli/src/cmd/headless.rs
+@source_line 73
+
+---
+
+@fn import::run
+@sig (args: Args) -> None ! Failure
+@calls [concordia-assets.AssetDb.new, concordia-cli.Failure.usage, concordia-app.asset_importers]
+@source_file crates/concordia-cli/src/cmd/import.rs
+@source_line 21
+
+---
+
+@fn block_on
+@purpose Runs an async subcommand on a fresh multi-threaded runtime
+@sig [T](task: impl Future[Output=Result[T, Failure]]) -> T ! Failure
+@calls [concordia-cli.Failure.usage]
+@source_file crates/concordia-cli/src/cmd/mod.rs
+@source_line 26
+
+---
+
+@fn api_failure
+@purpose An API error as a CLI failure: message plus suggestions
+@sig (error: ApiError) -> Failure
+@calls [concordia-cli.Failure.usage]
+@source_file crates/concordia-cli/src/cmd/mod.rs
+@source_line 35
+
+---
+
+@fn project_engine
+@purpose An in-process engine with the project's modules
+@sig (root: Path) -> Engine ! Failure
+@calls [project_engine_on]
+@source_file crates/concordia-cli/src/cmd/mod.rs
+@source_line 46
+
+---
+
+@fn project_engine_on
+@purpose [`project_engine`] with `threads` job threads (default: the engine's)
+@sig (root: Path, threads: NonZeroUsize?) -> Engine ! Failure
+@calls [concordia-app.Project.load, concordia-cli.Failure.usage, concordia-api.Engine.new]
+@source_file crates/concordia-cli/src/cmd/mod.rs
+@source_line 51
+
+---
+
+@fn new::run
+@sig (args: Args) -> None ! Failure
+@calls [ensure_usable, default_name, write_file, manifest, new::main_scene, starter_map, mcp_json, concordia-studio.init, concordia-cli.Failure.usage, sync]
+@source_file crates/concordia-cli/src/cmd/new.rs
+@source_line 36
+
+---
+
+@fn ensure_usable
+@sig (dir: Path, force: bool) -> None ! Failure
+@calls [concordia-cli.Failure.usage]
+@source_file crates/concordia-cli/src/cmd/new.rs
+@source_line 65
+
+---
+
+@fn default_name
+@sig (dir: Path) -> str
+@source_file crates/concordia-cli/src/cmd/new.rs
+@source_line 76
+
+---
+
+@fn manifest
+@sig (name: str, features: Features) -> str
+@source_file crates/concordia-cli/src/cmd/new.rs
+@source_line 83
+
+---
+
+@fn starter_map
+@purpose The starter input map's text
+@sig () -> str ! Failure
+@calls [concordia-input.InputMap.starter, concordia-input.InputMap.to_ron, concordia-cli.Failure.usage]
+@source_file crates/concordia-cli/src/cmd/new.rs
+@source_line 156
+
+---
+
+@fn new::main_scene
+@sig () -> str ! Failure
+@calls [concordia-cli.Failure.usage, concordia-scene.write_scene]
+@source_file crates/concordia-cli/src/cmd/new.rs
+@source_line 162
+
+---
+
+@fn mcp_json
+@purpose Registers the MCP server as "concordia" for Claude Code: `concordia` on PATH, no user paths
+@sig () -> str ! Failure
+@calls [concordia-cli.Failure.usage]
+@source_file crates/concordia-cli/src/cmd/new.rs
+@source_line 176
+
+---
+
+@fn write_file
+@sig (path: Path, text: str) -> None ! Failure
+@calls [concordia-cli.Failure.usage]
+@source_file crates/concordia-cli/src/cmd/new.rs
+@source_line 187
+
+---
+
+@fn perf::run
+@sig (args: PerfArgs) -> None ! Failure
+@calls [run_scene]
+@source_file crates/concordia-cli/src/cmd/perf.rs
+@source_line 44
+
+---
+
+@fn run_scene
+@sig (args: RunArgs) -> None ! Failure
+@calls [concordia-perf.run, concordia-cli.Failure.usage, summary, exit_for]
+@source_file crates/concordia-cli/src/cmd/perf.rs
+@source_line 50
+
+---
+
+@fn summary
+@purpose The status line, then the frame, each pass and each transfer: median and p95
+@sig (report: PerfReport) -> str
+@source_file crates/concordia-cli/src/cmd/perf.rs
+@source_line 66
+
+---
+
+@fn exit_for
+@purpose 0 for a pass or a report-only run; 1 over budget; 2 off the reference when it is required
+@sig (verdict: Verdict, require_reference: bool) -> None ! Failure
+@calls [concordia-cli.Failure.usage]
+@source_file crates/concordia-cli/src/cmd/perf.rs
+@source_line 88
+
+---
+
+@fn replay::run
+@sig (args: ReplayArgs) -> None ! Failure
+@calls [record, replay, migrate, diff]
+@source_file crates/concordia-cli/src/cmd/replay.rs
+@source_line 105
+
+---
+
+@fn record
+@sig (args: RecordArgs) -> None ! Failure
+@calls [concordia-app.Project.load, concordia-cli.Failure.usage, read_json, Cli.open, Cli.call]
+@source_file crates/concordia-cli/src/cmd/replay.rs
+@source_line 114
+
+---
+
+@fn diff
+@purpose Prints how two replay files differ; fails if they do
+@sig (args: DiffArgs) -> None ! Failure
+@calls [concordia-cli.Failure.usage, concordia-replay.read_replay, concordia-replay.compare_replays, concordia-replay.ReplayDiff.same]
+@source_file crates/concordia-cli/src/cmd/replay.rs
+@source_line 141
+
+---
+
+@fn migrate
+@purpose Reads any supported version and writes version 1 back, unless it already is
+@sig (args: MigrateArgs) -> None ! Failure
+@calls [concordia-cli.Failure.usage, concordia-replay.read_replay, concordia-replay.write_replay]
+@source_file crates/concordia-cli/src/cmd/replay.rs
+@source_line 160
+
+---
+
+@fn replay
+@sig (args: RunArgs) -> None ! Failure
+@calls [concordia-cli.Failure.usage, concordia-replay.read_replay, Cli.open, Cli.call]
+@source_file crates/concordia-cli/src/cmd/replay.rs
+@source_line 178
+
+---
+
+@fn read_json
+@sig (file: Path) -> Value ! Failure
+@calls [concordia-cli.Failure.usage]
+@source_file crates/concordia-cli/src/cmd/replay.rs
+@source_line 244
+
+---
+
+@fn run::run
+@sig (args: Args) -> None ! Failure
+@calls [concordia-app.Project.load, concordia-cli.Failure.usage, concordia-api.Engine.new, api_failure, concordia-app.Player.new, concordia-platform.run_window, concordia-api.join_engine]
+@source_file crates/concordia-cli/src/cmd/run.rs
+@source_line 49
+
+---
+
+@fn vulkan_target
+@purpose The Vulkan surface target for a Linux window (`None` for an AppKit view, which Metal draws into through its own layer)
+@sig (view: NativeView) -> SurfaceTarget?
+@source_file crates/concordia-cli/src/cmd/run.rs
+@source_line 319
+
+---
+
+@fn renders
+@purpose Whether the project has the render module (`[render]`)
+@sig (handle: EngineHandle, runtime: Runtime) -> bool
+@calls [concordia-api.EngineHandle.run]
+@source_file crates/concordia-cli/src/cmd/run.rs
+@source_line 330
+
+---
+
+@fn latency_bench
+@purpose Orbits the camera once per display refresh through the engine's viewport control (the same path the editor's native...
+@sig (handle: EngineHandle, bench: Bench) -> usize ! str
+@calls [concordia-api.EngineHandle.run, concordia-api.EngineHandle.open_session, concordia-api.EngineHandle.call, wait_for, submitted, unix_ms, presented]
+@source_file crates/concordia-cli/src/cmd/run.rs
+@source_line 338
+
+---
+
+@fn wait_for
+@purpose Polls `done` every 50 ms until it holds, failing after `limit`
+@sig (limit: Duration, done: fn() -> Result[bool, str]) -> None ! str
+@source_file crates/concordia-cli/src/cmd/run.rs
+@source_line 391
+
+---
+
+@fn frames_with
+@purpose How many logged frames have `field` set
+@sig (stats: Value, field: str) -> usize
+@source_file crates/concordia-cli/src/cmd/run.rs
+@source_line 403
+
+---
+
+@fn submitted
+@purpose How many logged frames were submitted to the GPU
+@sig (stats: Value) -> usize
+@calls [frames_with]
+@source_file crates/concordia-cli/src/cmd/run.rs
+@source_line 410
+
+---
+
+@fn presented
+@purpose How many logged frames reached the display
+@sig (stats: Value) -> usize
+@calls [frames_with]
+@source_file crates/concordia-cli/src/cmd/run.rs
+@source_line 415
+
+---
+
+@fn unix_ms
+@sig () -> f64
+@source_file crates/concordia-cli/src/cmd/run.rs
+@source_line 419
+
+---
+
+@fn schema::run
+@sig (args: Args) -> None ! Failure
+@calls [concordia-cli.Failure.usage, schema::print, concordia-api.params_schema, engine, write_all, concordia-api.Engine.open_session, concordia-api.Engine.call, api_failure]
+@source_file crates/concordia-cli/src/cmd/schema.rs
+@source_line 27
+
+---
+
+@fn engine
+@purpose An engine with the core modules, plus the project's when given
+@sig (project: Path?) -> Engine ! Failure
+@calls [concordia-api.Engine.new, concordia-api.EngineConfig.new, api_failure, concordia-app.Project.load, concordia-cli.Failure.usage]
+@source_file crates/concordia-cli/src/cmd/schema.rs
+@source_line 52
+
+---
+
+@fn schema::print
+@sig (value: Value) -> None ! Failure
+@calls [concordia-cli.Failure.usage]
+@source_file crates/concordia-cli/src/cmd/schema.rs
+@source_line 64
+
+---
+
+@fn write_all
+@sig (engine: Engine, dir: Path) -> None ! Failure
+@calls [concordia-cli.Failure.usage, concordia-api.Engine.registry, concordia-reflect.TypeRegistry.names, concordia-reflect.TypeRegistry.schema_for, write_methods]
+@source_file crates/concordia-cli/src/cmd/schema.rs
+@source_line 70
+
+---
+
+@fn write_methods
+@purpose `<method>.params.schema.json` and `<method>.result.schema.json` for every method
+@sig (engine: Engine, dir: Path) -> None ! Failure
+@calls [concordia-cli.Failure.usage, concordia-api.Engine.methods, concordia-api.MethodRegistry.iter, concordia-api.params_schema, concordia-api.result_schema]
+@source_file crates/concordia-cli/src/cmd/schema.rs
+@source_line 89
+
+---
+
+@fn run_studio
+@sig (args: StudioArgs) -> None ! Failure
+@calls [init, sync, hook, doctor::run, call, without_nulls]
+@source_file crates/concordia-cli/src/cmd/studio.rs
+@source_line 155
+
+---
+
+@fn run_task
+@sig (args: TaskArgs) -> None ! Failure
+@calls [call, without_nulls]
+@source_file crates/concordia-cli/src/cmd/studio.rs
+@source_line 186
+
+---
+
+@fn call
+@purpose Calls one Studio method and prints the result as JSON
+@sig (project: Path, method: str, params: Value) -> None ! Failure
+@calls [studio_call, concordia-cli.Failure.usage]
+@source_file crates/concordia-cli/src/cmd/studio.rs
+@source_line 223
+
+---
+
+@fn studio_call
+@purpose Runs a Studio method on the project's live engine if one is running (ADR-0082), else on a short-lived in-process...
+@sig (root: Path, method: str, params: Value) -> Value ! Failure
+@calls [studio_project, concordia-app.Project.modules, concordia-cli.Failure.usage, block_on, concordia-app.SharedEngine.attach_live, project_engine, concordia-api.Engine.open_session, concordia-api.Engine.call, api_failure]
+@source_file crates/concordia-cli/src/cmd/studio.rs
+@source_line 232
+
+---
+
+@fn studio_project
+@purpose The project, which must have `[studio]`
+@sig (root: Path) -> Project ! Failure
+@calls [concordia-app.Project.load, concordia-cli.Failure.usage]
+@source_file crates/concordia-cli/src/cmd/studio.rs
+@source_line 257
+
+---
+
+@fn init
+@purpose Writes the default Studio files and adds `[studio]` to `concordia.toml`, plus `[scripts]`, `[replay]`, `[gen]`,...
+@sig (project: Path) -> None ! Failure
+@calls [concordia-studio.init, concordia-cli.Failure.usage, concordia-app.Project.load, add_starter_map]
+@source_file crates/concordia-cli/src/cmd/studio.rs
+@source_line 274
+
+---
+
+@fn add_starter_map
+@purpose Writes the starter input map (unless the file exists) and points `[input] map` at it: in an existing `[input]`...
+@sig (project: Path, text: str, sections: [str]) -> None ! Failure
+@calls [concordia-cli.Failure.usage]
+@source_file crates/concordia-cli/src/cmd/studio.rs
+@source_line 345
+
+---
+
+@fn sync
+@purpose Runs `studio.sync` and reports it; `--check` fails when anything is stale
+@sig (project: Path, check: bool, dry_run: bool, force: bool) -> None ! Failure
+@calls [studio_call]
+@source_file crates/concordia-cli/src/cmd/studio.rs
+@source_line 372
+
+---
+
+@fn hook
+@purpose The hook entry point: stdin → decision JSON on stdout; exits 2 to block when the input is unreadable
+@sig (project: Path, event: str) -> None ! Failure
+@calls [concordia-studio.HookEvent.from_cli, concordia-cli.Failure.usage, concordia-studio.run]
+@source_file crates/concordia-cli/src/cmd/studio.rs
+@source_line 420
+
+---
+
+@fn without_nulls
+@sig (params: Value) -> Value
+@source_file crates/concordia-cli/src/cmd/studio.rs
+@source_line 449

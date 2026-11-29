@@ -1,0 +1,633 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-cluster
+@lang rust
+@version 0.0.0
+@purpose Meshlet building for GPU culling (M4 4.2, ADR-0100): splits a static mesh into small clusters with bounding spheres...
+@depends [concordia-core, meshopt-sys]
+@aid_version 0.2
+@code_version git:7c4ee0cb
+
+---
+
+@const FORMAT_VERSION
+@purpose The encoded format's version (bumped on any layout change)
+@type u32
+@value 1
+@source_file crates/concordia-cluster/src/blob.rs
+@source_line 19
+
+---
+
+@const BUILD_VERSION
+@purpose The build algorithm's version (piles, bounds fix-ups); bumped whenever output changes
+@type u32
+@value 1
+@source_file crates/concordia-cluster/src/blob.rs
+@source_line 21
+
+---
+
+@const MAGIC
+@type [u8; 4]
+@value b"CMLT"
+@source_file crates/concordia-cluster/src/blob.rs
+@source_line 22
+
+---
+
+@const HEADER_BYTES
+@type usize
+@value 48
+@source_file crates/concordia-cluster/src/blob.rs
+@source_line 23
+
+---
+
+@const RECORD_BYTES
+@type usize
+@value 32
+@source_file crates/concordia-cluster/src/blob.rs
+@source_line 24
+
+---
+
+@const PILE_TRIANGLES
+@purpose Triangles per pile: a material with more is split spatially into piles of this size, built in parallel (never...
+@type u32
+@value 131_072
+@source_file crates/concordia-cluster/src/build.rs
+@source_line 15
+
+---
+
+@const MORTON_MAX
+@purpose The largest 21-bit coordinate
+@type f32
+@value ((1 << 21) - 1) as f32
+@source_file crates/concordia-cluster/src/build.rs
+@source_line 82
+
+---
+
+@const AUTO_MIN_TRIANGLES
+@purpose Import's `meshlets: auto` builds meshlets for static meshes with more than this many triangles (all material parts...
+@type usize
+@value 8192
+@source_file crates/concordia-cluster/src/settings.rs
+@source_line 7
+
+---
+
+@type Counts
+@kind struct
+@purpose The header's counts
+@fields
+  meshlets: u32
+  vertices: u32
+  triangle_bytes: u32
+@source_file crates/concordia-cluster/src/blob.rs
+@source_line 147
+
+---
+
+@type Reader
+@kind struct
+@purpose A bounds-checked little-endian cursor
+@fields
+  bytes: bytes
+  at: usize
+@methods take, u16, u32, f32
+@source_file crates/concordia-cluster/src/blob.rs
+@source_line 249
+
+---
+
+@fn Reader.take
+@sig (mut self, n: usize) -> bytes ! ClusterError
+@calls [invalid]
+@source_file crates/concordia-cluster/src/blob.rs
+@source_line 255
+
+---
+
+@fn Reader.u16
+@sig (mut self) -> u16 ! ClusterError
+@calls [Reader.take]
+@source_file crates/concordia-cluster/src/blob.rs
+@source_line 263
+
+---
+
+@fn Reader.u32
+@sig (mut self) -> u32 ! ClusterError
+@calls [Reader.take]
+@source_file crates/concordia-cluster/src/blob.rs
+@source_line 269
+
+---
+
+@fn Reader.f32
+@sig (mut self) -> f32 ! ClusterError
+@calls [Reader.u32]
+@source_file crates/concordia-cluster/src/blob.rs
+@source_line 275
+
+---
+
+@type Pile
+@kind struct
+@purpose One unit of parallel work: some triangles of one material
+@fields
+  material: u16 — The material
+  triangles: [u32] — Source triangle numbers
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-cluster/src/build.rs
+@source_line 19
+
+---
+
+@type ClusterError
+@kind enum
+@purpose Why a meshlet operation failed
+@variants
+  | Settings(str) — Build settings are out of range
+  | Input(str) — The input mesh is malformed
+  | Limits(vertices: u32, primitives: u32) — No meshlet size fits the device's mesh-output limits
+  | Decode(str) — Encoded meshlets are malformed or of another format version
+  | Meshopt(MeshoptError) — meshoptimizer refused the call
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-cluster/src/error.rs
+@source_line 5
+
+---
+
+@type ClusterInput
+@kind struct
+@purpose A validated triangle mesh to split into meshlets
+@fields
+  positions: [[f32; 3]]
+  indices: [u32]
+  materials: [u16]?
+@methods new, positions, indices, material, triangle_count
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-cluster/src/input.rs
+@source_line 7
+
+---
+
+@fn ClusterInput.new
+@purpose Checks the triangle list, index range, finite positions and one material per triangle (`None`: every triangle is...
+@sig (positions: [[f32; 3]], indices: [u32], materials: [u16]?) -> ClusterInput ! ClusterError
+@source_file crates/concordia-cluster/src/input.rs
+@source_line 16
+
+---
+
+@fn ClusterInput.positions
+@purpose Positions
+@sig (self) -> [[f32; 3]]
+@source_file crates/concordia-cluster/src/input.rs
+@source_line 49
+
+---
+
+@fn ClusterInput.indices
+@purpose The triangle list
+@sig (self) -> [u32]
+@source_file crates/concordia-cluster/src/input.rs
+@source_line 54
+
+---
+
+@fn ClusterInput.material
+@purpose Triangle `t`'s material
+@sig (self, t: usize) -> u16
+@source_file crates/concordia-cluster/src/input.rs
+@source_line 59
+
+---
+
+@fn ClusterInput.triangle_count
+@purpose The number of triangles
+@sig (self) -> usize
+@source_file crates/concordia-cluster/src/input.rs
+@source_line 64
+
+---
+
+@type Sphere
+@kind struct
+@purpose A bounding sphere
+@fields
+  center: [f32; 3] — Center
+  radius: f32 — Radius
+@implements [Debug, Clone, Copy, PartialEq, Default]
+@source_file crates/concordia-cluster/src/meshlet.rs
+@source_line 9
+
+---
+
+@type NormalCone
+@kind struct
+@purpose A normal cone in 8-bit SNORM (decode with `x / 127`), rounded so culling stays conservative
+@fields
+  axis: [i8; 3] — Cone axis
+  cutoff: i8 — Sine of the normal cone's half-angle (the visibility test's cutoff), rounded up for the axis's quantization; 127...
+@methods rejects, can_cull
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default]
+@source_file crates/concordia-cluster/src/meshlet.rs
+@source_line 18
+
+---
+
+@fn NormalCone.rejects
+@purpose True if every triangle bounded by `sphere` faces away from `eye` (the sphere form of the cone test, the one GPU...
+@sig (self, sphere: Sphere, eye: [f32; 3]) -> bool
+@source_file crates/concordia-cluster/src/meshlet.rs
+@source_line 29
+
+---
+
+@fn NormalCone.can_cull
+@purpose True if some view can reject this cone (cutoff below 1)
+@sig (self) -> bool
+@source_file crates/concordia-cluster/src/meshlet.rs
+@source_line 38
+
+---
+
+@type Meshlet
+@kind struct
+@purpose One meshlet: bounds, cone, material and its ranges in [`MeshletMesh`]'s arrays
+@fields
+  bounds: Sphere — Bounding sphere of its vertices
+  cone: NormalCone — Normal cone of its triangles
+  material: u16 — The material all its triangles share
+  vertex_offset: u32 — First entry in [`MeshletMesh::vertices`]
+  vertex_count: u8 — Entries in [`MeshletMesh::vertices`]
+  triangle_offset: u32 — First byte in [`MeshletMesh::triangles`]
+  triangle_count: u8 — Triangles (3 bytes each)
+@methods vertex_range, triangle_range
+@implements [Debug, Clone, Copy, PartialEq, Default]
+@source_file crates/concordia-cluster/src/meshlet.rs
+@source_line 45
+
+---
+
+@fn Meshlet.vertex_range
+@purpose Its range in [`MeshletMesh::vertices`]
+@sig (self) -> Range[usize]
+@source_file crates/concordia-cluster/src/meshlet.rs
+@source_line 64
+
+---
+
+@fn Meshlet.triangle_range
+@purpose Its range in [`MeshletMesh::triangles`] (3 bytes per triangle)
+@sig (self) -> Range[usize]
+@source_file crates/concordia-cluster/src/meshlet.rs
+@source_line 70
+
+---
+
+@type MeshletMesh
+@kind struct
+@purpose A mesh split into meshlets
+@fields
+  meshlets: [Meshlet] — Meshlets, grouped by material in ascending order
+  vertices: [u32] — Vertex references into the source mesh
+  triangles: bytes — Local corners (indices into a meshlet's vertex range), 3 per triangle; each meshlet's run starts 4-byte aligned...
+  source_triangles: u32 — Triangles in the source mesh
+  source_vertices: u32 — Vertices in the source mesh (every vertex reference is below it)
+  settings: MeshletBuildSettings — The settings it was built with
+@methods encode, decode, validate, triangles_of
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-cluster/src/meshlet.rs
+@source_line 78
+
+---
+
+@fn MeshletMesh.encode
+@purpose Encodes to `MeshletBlob` v1, refusing a mesh that isn't in the canonical layout
+@sig (self) -> bytes ! ClusterError
+@calls [MeshletMesh.validate, write_header, write_record]
+@source_file crates/concordia-cluster/src/blob.rs
+@source_line 28
+
+---
+
+@fn MeshletMesh.decode
+@purpose Decodes and fully validates `MeshletBlob` v1
+@sig (bytes: bytes) -> MeshletMesh ! ClusterError
+@calls [read_header, invalid, read_record, Reader.u32, Reader.take, MeshletMesh.validate]
+@source_file crates/concordia-cluster/src/blob.rs
+@source_line 48
+
+---
+
+@fn MeshletMesh.validate
+@purpose Checks the canonical layout and every range (shared by encode and decode)
+@sig (self) -> None ! ClusterError
+@calls [validate_meshlet, invalid]
+@source_file crates/concordia-cluster/src/blob.rs
+@source_line 72
+
+---
+
+@fn MeshletMesh.triangles_of
+@purpose Meshlet `m`'s triangles as source vertex indices, in stored winding
+@sig (self, m: Meshlet) -> impl Iterator[Item=[u32; 3]]
+@calls [Meshlet.vertex_range, Meshlet.triangle_range]
+@source_file crates/concordia-cluster/src/meshlet.rs
+@source_line 96
+
+---
+
+@type MeshletSize
+@kind enum
+@purpose Triangles per meshlet (and the default vertex cap)
+@variants
+  | S64 — 64 triangles
+  | S128 — 128 triangles: the portable default (Metal 256/512, `VK_EXT_mesh_shader` ≥ 256/256)
+@methods triangles, for_limits
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord]
+@source_file crates/concordia-cluster/src/settings.rs
+@source_line 11
+
+---
+
+@fn MeshletSize.triangles
+@purpose The triangle count
+@sig (self) -> u32
+@source_file crates/concordia-cluster/src/settings.rs
+@source_line 20
+
+---
+
+@fn MeshletSize.for_limits
+@purpose The largest size a device's mesh-output limits take; any size without mesh shaders
+@sig (mesh_shaders: bool, max_vertices: u32, max_primitives: u32) -> MeshletSize ! ClusterError
+@source_file crates/concordia-cluster/src/settings.rs
+@source_line 28
+
+---
+
+@type MeshletBuildSettings
+@kind struct
+@purpose How meshlets are built; validated on construction
+@fields
+  size: MeshletSize
+  max_vertices: u32
+  cone_weight: f32
+@methods new, for_size, size, max_vertices, cone_weight, default
+@implements [Debug, Clone, Copy, PartialEq, Default]
+@source_file crates/concordia-cluster/src/settings.rs
+@source_line 48
+
+---
+
+@fn MeshletBuildSettings.new
+@purpose Settings with `max_vertices` in 64..=128 and `cone_weight` in 0..=1.
+@sig (size: MeshletSize, max_vertices: u32, cone_weight: f32) -> MeshletBuildSettings ! ClusterError
+@source_file crates/concordia-cluster/src/settings.rs
+@source_line 56
+
+---
+
+@fn MeshletBuildSettings.for_size
+@purpose The default for `size`: as many vertices as triangles, cone weight 0.25.
+@sig (size: MeshletSize) -> MeshletBuildSettings
+@calls [MeshletSize.triangles]
+@source_file crates/concordia-cluster/src/settings.rs
+@source_line 79
+
+---
+
+@fn MeshletBuildSettings.size
+@purpose Triangles per meshlet
+@sig (self) -> MeshletSize
+@source_file crates/concordia-cluster/src/settings.rs
+@source_line 88
+
+---
+
+@fn MeshletBuildSettings.max_vertices
+@purpose Vertices per meshlet
+@sig (self) -> u32
+@source_file crates/concordia-cluster/src/settings.rs
+@source_line 93
+
+---
+
+@fn MeshletBuildSettings.cone_weight
+@purpose meshoptimizer's balance between cluster size and cone tightness
+@sig (self) -> f32
+@source_file crates/concordia-cluster/src/settings.rs
+@source_line 98
+
+---
+
+@fn MeshletBuildSettings.default
+@sig () -> MeshletBuildSettings
+@calls [MeshletBuildSettings.for_size]
+@trait_impl Default
+@source_file crates/concordia-cluster/src/settings.rs
+@source_line 104
+
+---
+
+@type Spread
+@kind struct
+@purpose Minimum, mean and maximum of a quantity over meshlets (all 0 without meshlets)
+@fields
+  min: f32 — Smallest value
+  mean: f32 — Mean value
+  max: f32 — Largest value
+@methods of
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-cluster/src/stats.rs
+@source_line 10
+
+---
+
+@fn Spread.of
+@purpose The spread of `values` (all 0 when empty)
+@sig (values: impl Iterator[Item=f32]) -> Spread
+@source_file crates/concordia-cluster/src/stats.rs
+@source_line 87
+
+---
+
+@type MeshletStats
+@kind struct
+@purpose How a mesh was split into meshlets
+@fields
+  source_triangles: u32 — Triangles in the source mesh
+  source_vertices: u32 — Vertices in the source mesh
+  meshlets: u32 — Meshlets built
+  max_triangles: u32 — Triangle limit per meshlet (64 or 128)
+  max_vertices: u32 — Vertex limit per meshlet
+  cone_weight: f32 — The build's cone weight
+  triangles_per_meshlet: Spread — Triangles per meshlet
+  triangle_fill: f32 — Mean triangles per meshlet over the limit (1 is full)
+  vertices_per_meshlet: Spread — Vertices per meshlet
+  radius: Spread — Bounding-sphere radius (mesh units)
+  cullable_share: f32 — Share of meshlets whose normal cone can cull from some view
+  mean_cone_half_angle_deg: f32? — Mean half-angle of the cullable meshlets' normal cones, in degrees (none if none can cull)
+  encoded_bytes: u64 — Size of the encoded meshlets
+@methods of
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-cluster/src/stats.rs
+@source_line 21
+
+---
+
+@fn MeshletStats.of
+@purpose The statistics of `mesh`, whose encoded form is `encoded_bytes` long
+@sig (mesh: MeshletMesh, encoded_bytes: usize) -> MeshletStats
+@calls [Spread.of, MeshletBuildSettings.size, MeshletSize.triangles, NormalCone.can_cull, MeshletBuildSettings.max_vertices, MeshletBuildSettings.cone_weight, share]
+@source_file crates/concordia-cluster/src/stats.rs
+@source_line 52
+
+---
+
+@fn validate_meshlet
+@purpose One meshlet at running offsets `(v, t, previous material)`
+@sig (mesh: MeshletMesh, m: Meshlet, (v,t,material): (usize, usize, u16)) -> None ! str
+@calls [MeshletBuildSettings.max_vertices, MeshletBuildSettings.size, MeshletSize.triangles]
+@source_file crates/concordia-cluster/src/blob.rs
+@source_line 106
+
+---
+
+@fn invalid
+@sig (message: str) -> ClusterError
+@source_file crates/concordia-cluster/src/blob.rs
+@source_line 142
+
+---
+
+@fn write_header
+@sig (mesh: MeshletMesh, out: bytes) -> None
+@calls [MeshletBuildSettings.size, MeshletSize.triangles, MeshletBuildSettings.max_vertices, MeshletBuildSettings.cone_weight]
+@source_file crates/concordia-cluster/src/blob.rs
+@source_line 153
+
+---
+
+@fn read_header
+@sig (r: Reader) -> (MeshletMesh, Counts) ! ClusterError
+@calls [invalid, Reader.take, Reader.u32, Reader.u16, MeshletBuildSettings.new, Reader.f32]
+@source_file crates/concordia-cluster/src/blob.rs
+@source_line 172
+
+---
+
+@fn write_record
+@sig (m: Meshlet, out: bytes) -> None
+@source_file crates/concordia-cluster/src/blob.rs
+@source_line 213
+
+---
+
+@fn read_record
+@sig (r: Reader) -> Meshlet ! ClusterError
+@calls [Reader.f32, Reader.take, Reader.u32, Reader.u16]
+@source_file crates/concordia-cluster/src/blob.rs
+@source_line 224
+
+---
+
+@fn cache_key
+@purpose The DDC key of building `input` with `settings`: only what the build reads (positions, indices, per-triangle...
+@sig (input: ClusterInput, settings: MeshletBuildSettings) -> DdcKey
+@calls [ClusterInput.positions, ClusterInput.indices, ClusterInput.triangle_count, ClusterInput.material, MeshletBuildSettings.size, MeshletSize.triangles, MeshletBuildSettings.max_vertices, MeshletBuildSettings.cone_weight, concordia-core.DdcKey.of]
+@source_file crates/concordia-cluster/src/blob.rs
+@source_line 284
+
+---
+
+@fn piles
+@purpose The piles a build makes, in output order: by material, then by position along a Morton curve
+@sig (input: ClusterInput) -> [Pile]
+@calls [ClusterInput.triangle_count, ClusterInput.material, morton_order]
+@source_file crates/concordia-cluster/src/build.rs
+@source_line 27
+
+---
+
+@fn morton_order
+@purpose Sorts triangles by the Morton code of their centroids (ties by triangle number)
+@sig (input: ClusterInput, triangles: [u32]) -> None
+@calls [ClusterInput.indices, ClusterInput.positions, spread]
+@source_file crates/concordia-cluster/src/build.rs
+@source_line 47
+
+---
+
+@fn spread
+@purpose Spreads 21 bits so two zero bits follow each one
+@sig (v: u64) -> u64
+@source_file crates/concordia-cluster/src/build.rs
+@source_line 85
+
+---
+
+@fn build
+@purpose Splits `input` into meshlets; the output is identical for any number of threads
+@sig (input: ClusterInput, settings: MeshletBuildSettings, jobs: JobSystem) -> MeshletMesh ! ClusterError
+@calls [ClusterInput.triangle_count, piles, concordia-core.JobSystem.par_chunks_mut, pile_indices, build_group, ClusterInput.positions, append]
+@source_file crates/concordia-cluster/src/build.rs
+@source_line 95
+
+---
+
+@fn pile_indices
+@purpose The triangle list of `triangles`
+@sig (input: ClusterInput, triangles: [u32]) -> [u32]
+@calls [ClusterInput.indices]
+@source_file crates/concordia-cluster/src/build.rs
+@source_line 130
+
+---
+
+@fn build_group
+@purpose One pile's meshlets, optimized, bounded and with 4-byte aligned triangle runs; offsets are local to this part
+@sig (indices: [u32], positions: [[f32; 3]], material: u16, settings: MeshletBuildSettings) -> MeshletMesh ! ClusterError
+@calls [meshopt-sys.build_meshlets, MeshletBuildSettings.max_vertices, MeshletBuildSettings.size, MeshletSize.triangles, MeshletBuildSettings.cone_weight, meshopt-sys.optimize_meshlet, bounds_and_cone]
+@source_file crates/concordia-cluster/src/build.rs
+@source_line 140
+
+---
+
+@fn bounds_and_cone
+@purpose A meshlet's sphere and cone from meshoptimizer, enclosing all-zero-area meshlets ourselves
+@sig (vertices: [u32], triangles: bytes, positions: [[f32; 3]]) -> (Sphere, NormalCone) ! ClusterError
+@calls [meshopt-sys.meshlet_bounds, enclosing_sphere]
+@source_file crates/concordia-cluster/src/build.rs
+@source_line 183
+
+---
+
+@fn enclosing_sphere
+@purpose A sphere around `vertices` (the box's center, the farthest vertex's distance)
+@sig (vertices: [u32], positions: [[f32; 3]]) -> Sphere
+@source_file crates/concordia-cluster/src/build.rs
+@source_line 206
+
+---
+
+@fn append
+@purpose Appends `part`, rebasing its offsets onto `out`'s arrays
+@sig (out: MeshletMesh, part: MeshletMesh) -> None
+@source_file crates/concordia-cluster/src/build.rs
+@source_line 226
+
+---
+
+@fn share
+@purpose `part / whole`, 0 when `whole` is 0
+@sig (part: usize, whole: usize) -> f32
+@source_file crates/concordia-cluster/src/stats.rs
+@source_line 107

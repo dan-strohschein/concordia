@@ -1,0 +1,1428 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-rhi/conformance
+@lang rust
+@version 0.0.0
+@purpose The backend-agnostic conformance suite
+@depends [concordia-rhi]
+@env
+  CARGO_MANIFEST_DIR: str — read by shader_dir
+@aid_version 0.2
+@code_version git:c7eab318
+
+---
+
+@const attachmentless::N
+@purpose Side of the written region in pixels
+@type u32
+@value 64
+@source_file crates/concordia-rhi/src/conformance/attachmentless.rs
+@source_line 15
+
+---
+
+@const EXTENT
+@purpose The virtual extent the case asks for (the sun's virtual shadow map, ADR-0091)
+@type u32
+@value 16_384
+@source_file crates/concordia-rhi/src/conformance/attachmentless.rs
+@source_line 17
+
+---
+
+@const SIZE
+@type u32
+@value 256
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 24
+
+---
+
+@const depth::N
+@purpose Side of the depth targets in pixels
+@type u32
+@value 64
+@source_file crates/concordia-rhi/src/conformance/depth.rs
+@source_line 19
+
+---
+
+@const FAR
+@purpose The cleared (far, reverse-Z) depth
+@type f32
+@value 0.25
+@source_file crates/concordia-rhi/src/conformance/depth.rs
+@source_line 21
+
+---
+
+@const NEAR
+@purpose The triangle's (near) depth
+@type f32
+@value 0.75
+@source_file crates/concordia-rhi/src/conformance/depth.rs
+@source_line 23
+
+---
+
+@const SAMPLES_4X
+@purpose The standard 4x sample positions within a pixel (Vulkan's standard locations; Metal's default)
+@type [[f32; 2]; 4]
+@source_file crates/concordia-rhi/src/conformance/depth.rs
+@source_line 110
+
+---
+
+@const indirect::RED
+@type [f32; 4]
+@value [1.0, 0.0, 0.0, 1.0]
+@source_file crates/concordia-rhi/src/conformance/indirect.rs
+@source_line 16
+
+---
+
+@const LEFT
+@type (u32, u32)
+@value (SIZE / 4, SIZE / 2)
+@source_file crates/concordia-rhi/src/conformance/indirect.rs
+@source_line 62
+
+---
+
+@const RIGHT
+@type (u32, u32)
+@value (SIZE * 3 / 4, SIZE / 2)
+@source_file crates/concordia-rhi/src/conformance/indirect.rs
+@source_line 63
+
+---
+
+@const indirect::BLACK
+@type [u8; 4]
+@value [0, 0, 0, 255]
+@source_file crates/concordia-rhi/src/conformance/indirect.rs
+@source_line 64
+
+---
+
+@const mesh::BLACK
+@type [u8; 4]
+@value [0, 0, 0, 255]
+@source_file crates/concordia-rhi/src/conformance/mesh.rs
+@source_line 19
+
+---
+
+@const HALF
+@purpose `ms_half`'s colour
+@type [u8; 4]
+@value [200, 0, 0, 255]
+@source_file crates/concordia-rhi/src/conformance/mesh.rs
+@source_line 21
+
+---
+
+@const ENTRIES
+@purpose Entries `object_main` spreads over two object groups (32 + 4)
+@type u32
+@value 36
+@source_file crates/concordia-rhi/src/conformance/mesh.rs
+@source_line 23
+
+---
+
+@const regions::RED
+@type [f32; 4]
+@value [1.0, 0.0, 0.0, 1.0]
+@source_file crates/concordia-rhi/src/conformance/regions.rs
+@source_line 16
+
+---
+
+@const LIT
+@type [u8; 4]
+@value [255, 0, 0, 255]
+@source_file crates/concordia-rhi/src/conformance/regions.rs
+@source_line 17
+
+---
+
+@const regions::BLACK
+@type [u8; 4]
+@value [0, 0, 0, 255]
+@source_file crates/concordia-rhi/src/conformance/regions.rs
+@source_line 18
+
+---
+
+@const surface::WAIT
+@type Duration
+@value Duration::from_secs(5)
+@source_file crates/concordia-rhi/src/conformance/surface.rs
+@source_line 55
+
+---
+
+@const targets::RED
+@type [f32; 4]
+@value [1.0, 0.0, 0.0, 1.0]
+@source_file crates/concordia-rhi/src/conformance/targets.rs
+@source_line 15
+
+---
+
+@const BLUE
+@type [f32; 4]
+@value [0.0, 0.0, 1.0, 1.0]
+@source_file crates/concordia-rhi/src/conformance/targets.rs
+@source_line 16
+
+---
+
+@const INPUT
+@type u32
+@value 32
+@source_file crates/concordia-rhi/src/conformance/temporal.rs
+@source_line 13
+
+---
+
+@const OUTPUT
+@type u32
+@value 64
+@source_file crates/concordia-rhi/src/conformance/temporal.rs
+@source_line 14
+
+---
+
+@const util::WAIT
+@type Duration
+@value Duration::from_secs(10)
+@source_file crates/concordia-rhi/src/conformance/util.rs
+@source_line 221
+
+---
+
+@type ShaderStage
+@kind enum
+@purpose A pipeline stage, for shader lookup
+@variants
+  | Compute — Compute kernel
+  | Vertex — Vertex shader
+  | Fragment — Fragment shader
+  | Mesh — Mesh shader
+  | Object — Object (task/amplification) shader
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash]
+@source_file crates/concordia-rhi/src/conformance/mod.rs
+@source_line 40
+
+---
+
+@type Harness
+@kind struct
+@purpose What each case gets besides the device
+@fields
+  golden: dyn GoldenCheck — Golden comparisons
+  shaders: dyn ShaderProvider — Shader compilation
+@source_file crates/concordia-rhi/src/conformance/mod.rs
+@source_line 65
+
+---
+
+@type TestSurface
+@kind struct
+@purpose A backend's test surface: its target, whatever keeps the native object alive, and how to resize it (a window...
+@fields
+  target: SurfaceTarget — What to pass to [`Device::create_surface`]
+  keep: dyn Any — Keeps the native object (e.g. a `CAMetalLayer`) alive while the surface exists
+  resize: dyn fn(u32, u32) -> None?
+@methods new, with_resize, fit
+@source_file crates/concordia-rhi/src/conformance/surface.rs
+@source_line 17
+
+---
+
+@fn TestSurface.new
+@purpose A target whose size follows each acquire (headless surfaces, layers)
+@sig (target: SurfaceTarget, keep: dyn Any) -> TestSurface
+@source_file crates/concordia-rhi/src/conformance/surface.rs
+@source_line 27
+
+---
+
+@fn TestSurface.with_resize
+@purpose Adds `resize`, which gives the native window a size before an acquire at that size
+@sig (self, resize: fn(u32, u32) -> None) -> TestSurface
+@source_file crates/concordia-rhi/src/conformance/surface.rs
+@source_line 36
+
+---
+
+@fn TestSurface.fit
+@purpose Gives the native window `width`×`height` (nothing for a target without a fixed size)
+@sig (self, width: u32, height: u32) -> None
+@source_file crates/concordia-rhi/src/conformance/surface.rs
+@source_line 42
+
+---
+
+@type SurfaceMaker
+@kind alias
+@purpose Makes a fresh test surface target
+@fields
+  (alias): dyn fn() -> TestSurface
+@source_file crates/concordia-rhi/src/conformance/surface.rs
+@source_line 53
+
+---
+
+@type Frame
+@kind struct
+@purpose The inputs and output of one scale
+@fields
+  color: Texture
+  depth: Texture
+  motion: Texture
+  reactive: Texture
+  output: Texture
+@source_file crates/concordia-rhi/src/conformance/temporal.rs
+@source_line 33
+
+---
+
+@trait ShaderProvider
+@purpose Compiles conformance shaders for the device under test (backends compile `shader_dir()/<name>.slang`).
+@requires
+  fn shader(self, name: str, entry: str, stage: ShaderStage) -> (ShaderSource, [u32; 3]?)
+@implementors [SlangShaders]
+@source_file crates/concordia-rhi/src/conformance/mod.rs
+@source_line 54
+
+---
+
+@fn ShaderProvider.shader
+@purpose The `entry` of conformance shader `name`, and its thread group size (compute, mesh, object)
+@sig (self, name: str, entry: str, stage: ShaderStage) -> (ShaderSource, [u32; 3]?)
+@source_file crates/concordia-rhi/src/conformance/mod.rs
+@source_line 56
+
+---
+
+@trait GoldenCheck
+@purpose Compares a rendered RGBA8 image with a golden (backends pass a `concordia-testkit` implementation)
+@requires
+  fn check(self, name: str, width: u32, height: u32, rgba: bytes) -> None
+@implementors [RhiGoldens]
+@source_file crates/concordia-rhi/src/conformance/mod.rs
+@source_line 73
+
+---
+
+@fn GoldenCheck.check
+@purpose Panics if `rgba` (tightly packed `width`×`height`) does not match golden `name` within its tolerance...
+@sig (self, name: str, width: u32, height: u32, rgba: bytes) -> None
+@source_file crates/concordia-rhi/src/conformance/mod.rs
+@source_line 76
+
+---
+
+@fn quad_vertices
+@purpose Two triangles side by side in the plane z = 0 around the origin (x in [-1, 1], y in [-1, 1]), as 6 consecutive...
+@sig () -> bytes
+@source_file crates/concordia-rhi/src/conformance/accel.rs
+@source_line 15
+
+---
+
+@fn translation
+@sig (x: f32) -> [[f32; 4]; 3]
+@source_file crates/concordia-rhi/src/conformance/accel.rs
+@source_line 27
+
+---
+
+@fn ray_queries_hit_a_built_scene
+@purpose A quad placed at x = 0 (id 0) and x = 10 (id 7): rays at x = 0 and 10 hit at t = 1, rays at x = 3 and 13 miss
+@sig (device: dyn Device, h: Harness) -> None
+@calls [upload_with, quad_vertices, concordia-rhi.Device.build_acceleration_structure, concordia-rhi.Device.caps, translation, concordia-rhi.Device.accel_index, upload, compute, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, util::push, concordia-rhi.Device.buffer_index, run, util::words, download, concordia-rhi.Device.destroy_acceleration_structure]
+@source_file crates/concordia-rhi/src/conformance/accel.rs
+@source_line 37
+
+---
+
+@fn acceleration_structure_misuse_is_reported
+@purpose Bad descriptions are errors, never panics
+@sig (device: dyn Device, _h: Harness) -> None
+@calls [upload_with, quad_vertices, concordia-rhi.Device.build_acceleration_structure, concordia-rhi.Device.caps, concordia-rhi.Device.destroy_acceleration_structure, translation, concordia-rhi.Device.accel_index]
+@source_file crates/concordia-rhi/src/conformance/accel.rs
+@source_line 95
+
+---
+
+@fn attachmentless_pass_writes_storage_from_fragments
+@purpose Two triangles drawn far-then-near and near-then-far into an attachment-less pass of [`EXTENT`]², in a viewport at...
+@sig (device: dyn Device, h: Harness) -> None
+@calls [concordia-rhi.Device.caps, ShaderProvider.shader, concordia-rhi.Device.create_graphics_pipeline, triangle, upload, vertices, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, util::push, concordia-rhi.Device.buffer_index, run, download, concordia-rhi.Device.submit]
+@source_file crates/concordia-rhi/src/conformance/attachmentless.rs
+@source_line 23
+
+---
+
+@fn pass
+@sig (texture: Texture, load: LoadOp, resolve: Texture?, depth: DepthAttachment?) -> Command
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 26
+
+---
+
+@fn cases::clear
+@sig (rgba: [f32; 4]) -> LoadOp
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 48
+
+---
+
+@fn vertices
+@purpose Vertex data: per vertex a clip-space position then a color (float4 each)
+@sig (points: [([f32; 4], [f32; 4])]) -> bytes
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 53
+
+---
+
+@fn triangle
+@sig (z: f32, color: [f32; 4]) -> [([f32; 4], [f32; 4])]
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 61
+
+---
+
+@fn pixel
+@sig (image: bytes, x: u32, y: u32) -> [u8; 4]
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 69
+
+---
+
+@fn cases::draw
+@purpose Draws `vertices` (bindless) with the triangle pipeline into `color`
+@sig (device: dyn Device, h: Harness, color: Texture, data: bytes, samples: SampleCount, resolve: Texture?, count: u32) -> None
+@calls [graphics, upload, concordia-rhi.Device.buffer_index, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, util::push, run]
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 75
+
+---
+
+@fn device_reports_caps_and_limits
+@purpose Caps are populated and serialize; the bindless tables are large enough for M1
+@sig (device: dyn Device, _: Harness) -> None
+@calls [concordia-rhi.Device.caps]
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 100
+
+---
+
+@fn buffer_upload_and_readback_round_trips
+@purpose 1 MiB of patterned bytes survives upload → GPU buffer → readback
+@sig (device: dyn Device, _: Harness) -> None
+@calls [upload, download]
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 112
+
+---
+
+@fn compute_dispatch_writes_expected_values
+@purpose A kernel writes out[i] = i * 3 + 1 for 65 536 elements through a bindless pointer
+@sig (device: dyn Device, h: Harness) -> None
+@calls [upload, compute, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, util::push, concordia-rhi.Device.buffer_index, run, util::words, download]
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 121
+
+---
+
+@fn compute_reads_bindless_buffer_by_index
+@purpose A kernel receives only bindless indices and sums the referenced buffer
+@sig (device: dyn Device, h: Harness) -> None
+@calls [upload, compute, concordia-rhi.Device.buffer_index, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, util::push, run, util::words, download]
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 141
+
+---
+
+@fn triangle_renders_golden
+@purpose One vertex-pulled triangle, no vertex buffers bound
+@sig (device: dyn Device, h: Harness) -> None
+@calls [target, cases::draw, vertices, read_texture, pixel, GoldenCheck.check]
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 159
+
+---
+
+@fn clear_color_readback_is_exact
+@purpose Clearing RGBA8 to (0.25, 128/255, 0.75, 1) reads back (64, 128, 191, 255)
+@sig (device: dyn Device, _: Harness) -> None
+@calls [target, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, run, read_texture, pixel]
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 186
+
+---
+
+@fn depth_test_orders_overlapping_triangles
+@purpose Reverse-Z (clear 0, GreaterEqual): the nearer triangle wins whatever the draw order
+@sig (device: dyn Device, h: Harness) -> None
+@calls [graphics, concordia-rhi.Device.create_texture, texture_desc, triangle, target, upload, vertices, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, util::push, concordia-rhi.Device.buffer_index, run, pixel, read_texture]
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 202
+
+---
+
+@fn msaa4x_resolve_produces_antialiased_edge
+@purpose A 4× MSAA triangle resolves to a single-sample image with intermediate edge values
+@sig (device: dyn Device, h: Harness) -> None
+@calls [target, cases::draw, vertices, triangle, read_texture, GoldenCheck.check]
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 265
+
+---
+
+@fn barrier_between_compute_write_and_fragment_read_is_respected
+@purpose A compute write to a texture is visible to a fragment read in the same submission, every time
+@sig (device: dyn Device, h: Harness) -> None
+@calls [concordia-rhi.Device.create_texture, texture_desc, concordia-rhi.Device.texture_index, compute, graphics, target, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, util::push, pass, run, pixel, read_texture]
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 292
+
+---
+
+@fn transient_textures_aliased_in_same_heap_do_not_corrupt
+@purpose Two textures placed at the same heap offset, used one after the other, each produce their own output
+@sig (device: dyn Device, _: Harness) -> None
+@calls [texture_desc, concordia-rhi.Device.texture_heap_footprint, concordia-rhi.Device.create_heap, concordia-rhi.Device.create_placed_texture, buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, run, concordia-rhi.Device.read_buffer]
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 349
+
+---
+
+@fn timeline_fence_signals_monotonically
+@purpose Values 1..=10 signalled in order are observed in order; the completed value never decreases
+@sig (device: dyn Device, _: Harness) -> None
+@calls [concordia-rhi.Device.create_timeline, concordia-rhi.CommandList.new, concordia-rhi.Device.submit, concordia-rhi.Device.wait_timeline, concordia-rhi.Device.timeline_value]
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 425
+
+---
+
+@fn readback_of_frame_n_does_not_block_frame_n_plus_1_submission
+@purpose Two frames in flight with their own readbacks: submitting frame 2 does not wait for frame 1
+@sig (device: dyn Device, _: Harness) -> None
+@calls [concordia-rhi.Device.create_timeline, target, buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, concordia-rhi.Device.submit, concordia-rhi.Device.wait_timeline, concordia-rhi.Device.read_buffer]
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 452
+
+---
+
+@fn pipeline_creation_error_is_reported_not_panicked
+@purpose Broken shader source is a `PipelineCompile` error carrying the compiler log
+@sig (device: dyn Device, _: Harness) -> None
+@calls [concordia-rhi.Device.caps, concordia-rhi.Device.create_compute_pipeline]
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 503
+
+---
+
+@fn invalid_descriptors_and_stale_handles_are_errors
+@purpose Invalid descriptors, stale handles and invalid command lists are errors, never panics
+@sig (device: dyn Device, _: Harness) -> None
+@calls [texture_desc, concordia-rhi.Device.create_texture, buffer, concordia-rhi.Device.buffer_index, concordia-rhi.Device.destroy_buffer, concordia-rhi.Device.read_buffer, concordia-rhi.Device.create_heap, concordia-rhi.Device.destroy_heap, concordia-rhi.Device.create_placed_texture, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, concordia-rhi.Device.submit]
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 531
+
+---
+
+@fn black_white_texture
+@purpose Uploads a 2×2 RGBA8 texture whose left column is black and right column white
+@sig (device: dyn Device) -> u32
+@calls [concordia-rhi.Device.create_texture, texture_desc, buffer, concordia-rhi.Device.write_buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, run, concordia-rhi.Device.texture_index]
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 585
+
+---
+
+@fn unwritten_and_freed_texture_slots_read_zero
+@purpose A bindless texture slot that was never written, or whose texture was destroyed, reads as zero (black, alpha 0 or 1)...
+@sig (device: dyn Device, h: Harness) -> None
+@calls [concordia-rhi.Device.create_texture, texture_desc, concordia-rhi.Device.texture_index, concordia-rhi.Device.destroy_texture, concordia-rhi.Device.wait_idle, concordia-rhi.Device.caps, graphics, target, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, util::push, run, pixel, read_texture]
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 614
+
+---
+
+@fn static_samplers_filter_and_address_as_named
+@purpose Every static sampler filters and addresses as named (and buffer-to-texture uploads land)
+@sig (device: dyn Device, h: Harness) -> None
+@calls [black_white_texture, graphics, target, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, util::push, concordia-rhi.StaticSampler.index, run, pixel, read_texture]
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 652
+
+---
+
+@fn additive_blend_sums_overlapping_draws
+@purpose Additive blending adds each draw to the target: a clear plus two equal draws is their sum
+@sig (device: dyn Device, h: Harness) -> None
+@calls [graphics_blended, target, upload, vertices, triangle, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, util::push, concordia-rhi.Device.buffer_index, run, pixel, read_texture]
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 712
+
+---
+
+@fn submit_timed_reports_the_gpu_time_once
+@purpose `submit_timed` calls back exactly once after the work: a finite, non-negative total in ms, or `None` when the...
+@sig (device: dyn Device, _: Harness) -> None
+@calls [target, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, concordia-rhi.Device.submit_timed, concordia-rhi.Device.wait_idle]
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 747
+
+---
+
+@fn timer_scopes_report_each_scope_once_in_order
+@purpose Timer scopes around a render pass, a dispatch and a copy each report once, in command order, when the device times...
+@sig (device: dyn Device, h: Harness) -> None
+@calls [target, upload, compute, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, util::push, concordia-rhi.Device.buffer_index, concordia-rhi.Device.submit_timed, concordia-rhi.Device.wait_idle, util::words, download, concordia-rhi.Device.caps, concordia-rhi.TimestampGranularity.times_passes]
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 778
+
+---
+
+@fn clip_space_y_is_up_and_back_faces_cull
+@purpose Clip-space Y points up and `CullMode::Back` keeps counter-clockwise triangles: a CCW triangle high in clip space...
+@sig (device: dyn Device, h: Harness) -> None
+@calls [vertices, concordia-rhi.Device.create_graphics_pipeline, ShaderProvider.shader, target, upload, concordia-rhi.Device.buffer_index, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, util::push, run, read_texture, pixel]
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 848
+
+---
+
+@fn depth_texture
+@sig (device: dyn Device, samples: SampleCount, sampled: bool) -> Texture
+@calls [concordia-rhi.Device.create_texture, texture_desc]
+@source_file crates/concordia-rhi/src/conformance/depth.rs
+@source_line 25
+
+---
+
+@fn draw_list
+@purpose Draws the conformance triangle at [`NEAR`] over a depth cleared to [`FAR`], with `samples`
+@sig (device: dyn Device, h: Harness, samples: SampleCount, depth: DepthAttachment) -> CommandList
+@calls [graphics, target, upload, vertices, triangle, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, util::push, concordia-rhi.Device.buffer_index]
+@source_file crates/concordia-rhi/src/conformance/depth.rs
+@source_line 36
+
+---
+
+@fn attachment
+@sig (texture: Texture, resolve: Texture?) -> DepthAttachment
+@source_file crates/concordia-rhi/src/conformance/depth.rs
+@source_line 66
+
+---
+
+@fn read_depth
+@purpose Every texel of single-sample depth texture `source`, read by a compute kernel
+@sig (device: dyn Device, h: Harness, source: Texture) -> [f32]
+@calls [upload, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, compute_entry, util::push, concordia-rhi.Device.texture_index, concordia-rhi.Device.buffer_index, run, download]
+@source_file crates/concordia-rhi/src/conformance/depth.rs
+@source_line 79
+
+---
+
+@fn inside
+@purpose True if framebuffer point (x, y) (y down) lies inside the conformance triangle
+@sig (x: f32, y: f32) -> bool
+@source_file crates/concordia-rhi/src/conformance/depth.rs
+@source_line 118
+
+---
+
+@fn depth_resolve_min_keeps_the_farthest_sample
+@purpose A 4x depth attachment resolved with min keeps each pixel's farthest sample (the smallest value with reverse-Z): a...
+@sig (device: dyn Device, h: Harness) -> None
+@calls [concordia-rhi.Device.caps, depth_texture, run, draw_list, attachment, read_depth, inside, concordia-rhi.Device.submit, concordia-rhi.Device.wait_idle]
+@source_file crates/concordia-rhi/src/conformance/depth.rs
+@source_line 130
+
+---
+
+@fn left_triangle
+@purpose A small triangle left of center (instance 1 lands right of center with a step of 1)
+@sig () -> bytes
+@calls [vertices]
+@source_file crates/concordia-rhi/src/conformance/indirect.rs
+@source_line 19
+
+---
+
+@fn indirect::words
+@sig (values: [u32]) -> bytes
+@source_file crates/concordia-rhi/src/conformance/indirect.rs
+@source_line 27
+
+---
+
+@fn indirect::push
+@purpose Push constants of `indirect.slang`: vertex buffer, instance step, then the compute fields
+@sig (vertices: u32, step: f32, args: u32, count: u32, instances: u32) -> Command
+@calls [indirect::words]
+@source_file crates/concordia-rhi/src/conformance/indirect.rs
+@source_line 32
+
+---
+
+@fn indirect::pipeline
+@sig (device: dyn Device, h: Harness) -> Pipeline
+@calls [graphics]
+@source_file crates/concordia-rhi/src/conformance/indirect.rs
+@source_line 39
+
+---
+
+@fn indirect::render
+@purpose Draws `draw` with the indirect pipeline over the left triangle; returns the image
+@sig (device: dyn Device, h: Harness, before: [Command], draw: Command) -> bytes
+@calls [target, upload, left_triangle, concordia-rhi.Device.buffer_index, indirect::pipeline, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, indirect::push, run, read_texture]
+@source_file crates/concordia-rhi/src/conformance/indirect.rs
+@source_line 44
+
+---
+
+@fn indirect::at
+@sig (image: bytes, (x,y): (u32, u32)) -> [u8; 4]
+@calls [pixel]
+@source_file crates/concordia-rhi/src/conformance/indirect.rs
+@source_line 66
+
+---
+
+@fn draw_indirect_reads_its_arguments_from_a_buffer
+@purpose A draw's arguments come from a buffer at the given offset
+@sig (device: dyn Device, h: Harness) -> None
+@calls [upload_with, indirect::words, indirect::render, indirect::at]
+@source_file crates/concordia-rhi/src/conformance/indirect.rs
+@source_line 71
+
+---
+
+@fn draw_indexed_indirect_reads_its_arguments_from_a_buffer
+@purpose An indexed draw's arguments come from a buffer, with the indices from the index buffer
+@sig (device: dyn Device, h: Harness) -> None
+@calls [upload_with, indirect::words, indirect::render, indirect::at]
+@source_file crates/concordia-rhi/src/conformance/indirect.rs
+@source_line 88
+
+---
+
+@fn compute_written_arguments_drive_an_indirect_draw
+@purpose A compute pass writes the arguments; a barrier makes them visible to the indirect draw
+@sig (device: dyn Device, h: Harness) -> None
+@calls [buffer, concordia-rhi.Device.buffer_index, compute_entry, indirect::push, indirect::render, indirect::at]
+@source_file crates/concordia-rhi/src/conformance/indirect.rs
+@source_line 105
+
+---
+
+@fn indirect_draws_see_vertex_and_instance_ids_from_zero
+@purpose `SV_VertexID` and `SV_InstanceID` count from zero under indirect draws
+@sig (device: dyn Device, h: Harness) -> None
+@calls [upload_with, indirect::words, indirect::render, indirect::at]
+@source_file crates/concordia-rhi/src/conformance/indirect.rs
+@source_line 145
+
+---
+
+@fn indirect_arguments_out_of_range_are_errors
+@purpose Arguments past the buffer's end, a buffer without `INDIRECT` and a freed buffer are errors
+@sig (device: dyn Device, h: Harness) -> None
+@calls [target, indirect::pipeline, upload_with, indirect::words, upload, concordia-rhi.Device.destroy_buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, concordia-rhi.Device.submit, concordia-rhi.Device.wait_idle]
+@source_file crates/concordia-rhi/src/conformance/indirect.rs
+@source_line 161
+
+---
+
+@fn depth_state
+@sig () -> DepthState
+@source_file crates/concordia-rhi/src/conformance/mesh.rs
+@source_line 25
+
+---
+
+@fn mesh::desc
+@purpose `mesh.slang`'s pipeline: `ms_half` alone, or `object_main` + `ms_column`
+@sig (h: Harness, object: bool, depth: DepthState?) -> MeshPipelineDesc
+@calls [ShaderProvider.shader]
+@source_file crates/concordia-rhi/src/conformance/mesh.rs
+@source_line 34
+
+---
+
+@fn mesh_pipeline
+@purpose The pipeline, or `None` after checking that a device without mesh shaders refuses it
+@sig (device: dyn Device, h: Harness, object: bool, depth: DepthState?) -> Pipeline?
+@calls [concordia-rhi.Device.create_mesh_pipeline, mesh::desc, concordia-rhi.Device.caps]
+@source_file crates/concordia-rhi/src/conformance/mesh.rs
+@source_line 68
+
+---
+
+@fn mesh_push
+@sig (values: u32, count: u32, depth: f32) -> Command
+@calls [util::push]
+@source_file crates/concordia-rhi/src/conformance/mesh.rs
+@source_line 87
+
+---
+
+@fn mesh::render
+@purpose Draws `commands` inside one pass over a cleared target (and depth, if given); returns the image
+@sig (device: dyn Device, depth: bool, commands: [Command]) -> bytes
+@calls [target, concordia-rhi.Device.create_texture, texture_desc, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, run, read_texture]
+@source_file crates/concordia-rhi/src/conformance/mesh.rs
+@source_line 92
+
+---
+
+@fn mesh_stage_draws_without_an_object_stage
+@purpose A mesh-only pipeline draws what its mesh stage emits
+@sig (device: dyn Device, h: Harness) -> None
+@calls [mesh_pipeline, mesh::render, mesh_push, pixel]
+@source_file crates/concordia-rhi/src/conformance/mesh.rs
+@source_line 118
+
+---
+
+@fn object_payload_reaches_every_mesh_group
+@purpose An object stage's payload (an array filled from a bindless buffer) reaches each of the mesh groups it launches,...
+@sig (device: dyn Device, h: Harness) -> None
+@calls [mesh_pipeline, upload, concordia-rhi.Device.buffer_index, mesh::render, mesh_push, pixel]
+@source_file crates/concordia-rhi/src/conformance/mesh.rs
+@source_line 141
+
+---
+
+@fn mesh_output_counts_below_the_declared_maximum_draw_only_those
+@purpose Output counts set below the declared maximum draw only those primitives
+@sig (device: dyn Device, h: Harness) -> None
+@calls [mesh_pipeline, mesh::render, mesh_push, pixel]
+@source_file crates/concordia-rhi/src/conformance/mesh.rs
+@source_line 172
+
+---
+
+@fn mesh_and_vertex_draws_share_one_depth_buffer
+@purpose Mesh and vertex draws in one pass test against the same depth buffer, in either order
+@sig (device: dyn Device, h: Harness) -> None
+@calls [mesh_pipeline, depth_state, graphics, vertices, upload, util::push, concordia-rhi.Device.buffer_index, mesh_push, mesh::render, pixel]
+@source_file crates/concordia-rhi/src/conformance/mesh.rs
+@source_line 200
+
+---
+
+@fn mesh_pipeline_misuse_is_reported
+@purpose Outputs beyond the caps are refused at creation; a mesh draw with a vertex pipeline bound, and a vertex draw with a...
+@sig (device: dyn Device, h: Harness) -> None
+@calls [mesh::desc, concordia-rhi.Device.caps, concordia-rhi.Device.create_mesh_pipeline, mesh_pipeline, graphics, target, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, concordia-rhi.Device.submit, concordia-rhi.Device.wait_idle]
+@source_file crates/concordia-rhi/src/conformance/mesh.rs
+@source_line 257
+
+---
+
+@fn shader_dir
+@purpose Directory of the conformance shaders (`*.slang`; `import bindless;` from `concordia-shaders`)
+@sig () -> PathBuf
+@source_file crates/concordia-rhi/src/conformance/mod.rs
+@source_line 34
+
+---
+
+@fn regions::nz
+@sig (v: u32) -> NonZeroU32
+@source_file crates/concordia-rhi/src/conformance/regions.rs
+@source_line 20
+
+---
+
+@fn covering
+@purpose A triangle covering all of clip space (y ≥ `bottom` when given a half-space cut)
+@sig (bottom: f32) -> bytes
+@calls [vertices]
+@source_file crates/concordia-rhi/src/conformance/regions.rs
+@source_line 25
+
+---
+
+@fn viewport
+@sig (x: f32, y: f32, width: f32, height: f32) -> Viewport
+@source_file crates/concordia-rhi/src/conformance/regions.rs
+@source_line 33
+
+---
+
+@fn rect
+@sig (x: u32, y: u32, width: u32, height: u32) -> Rect
+@calls [regions::nz]
+@source_file crates/concordia-rhi/src/conformance/regions.rs
+@source_line 44
+
+---
+
+@fn draw_into
+@purpose The commands drawing `data` with the triangle pipeline inside a pass on `color`
+@sig (device: dyn Device, h: Harness, color: Texture, load: LoadOp, data: bytes, state: [Command]) -> CommandList
+@calls [graphics, upload, concordia-rhi.Device.buffer_index, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, util::push]
+@source_file crates/concordia-rhi/src/conformance/regions.rs
+@source_line 54
+
+---
+
+@fn regions::render
+@sig (device: dyn Device, h: Harness, data: bytes, state: [Command]) -> bytes
+@calls [target, cases::clear, run, draw_into, read_texture]
+@source_file crates/concordia-rhi/src/conformance/regions.rs
+@source_line 80
+
+---
+
+@fn viewport_maps_clip_space_into_its_rectangle
+@purpose Clip space maps into the viewport's rectangle (y down in pixels, y up in clip space)
+@sig (device: dyn Device, h: Harness) -> None
+@calls [viewport, regions::render, covering, pixel]
+@source_file crates/concordia-rhi/src/conformance/regions.rs
+@source_line 88
+
+---
+
+@fn scissor_discards_outside_its_rectangle
+@purpose Fragments outside the scissor rectangle are discarded
+@sig (device: dyn Device, h: Harness) -> None
+@calls [rect, regions::render, covering, pixel]
+@source_file crates/concordia-rhi/src/conformance/regions.rs
+@source_line 116
+
+---
+
+@fn each_pass_starts_with_the_full_viewport
+@purpose A new pass draws to its whole target whatever the previous pass set
+@sig (device: dyn Device, h: Harness) -> None
+@calls [target, viewport, rect, draw_into, cases::clear, covering, run, read_texture, pixel]
+@source_file crates/concordia-rhi/src/conformance/regions.rs
+@source_line 133
+
+---
+
+@fn viewport_and_scissor_outside_the_target_are_errors
+@purpose A viewport or scissor reaching outside the pass's targets is an error
+@sig (device: dyn Device, h: Harness) -> None
+@calls [target, viewport, rect, draw_into, cases::clear, covering, regions::submit, concordia-rhi.Device.wait_idle]
+@source_file crates/concordia-rhi/src/conformance/regions.rs
+@source_line 164
+
+---
+
+@fn regions::submit
+@sig (device: dyn Device, list: CommandList) -> None ! RhiError
+@calls [concordia-rhi.Device.submit]
+@source_file crates/concordia-rhi/src/conformance/regions.rs
+@source_line 185
+
+---
+
+@fn regions::texture
+@sig (device: dyn Device, size: u32, mips: u32, format: Format) -> Texture
+@calls [concordia-rhi.Device.create_texture, regions::nz]
+@source_file crates/concordia-rhi/src/conformance/regions.rs
+@source_line 194
+
+---
+
+@fn texels
+@purpose RGBA8 texels of a `size`² mip: (x, y, mip tag, 255)
+@sig (size: u32, tag: u8) -> bytes
+@source_file crates/concordia-rhi/src/conformance/regions.rs
+@source_line 210
+
+---
+
+@fn regions::fill
+@purpose Fills every mip of an RGBA8 texture with [`texels`] (tag = mip + 1)
+@sig (device: dyn Device, texture: Texture, size: u32, mips: u32) -> None
+@calls [concordia-rhi.CommandList.new, texels, buffer, concordia-rhi.Device.write_buffer, concordia-rhi.CommandList.push, run]
+@source_file crates/concordia-rhi/src/conformance/regions.rs
+@source_line 217
+
+---
+
+@fn read_mip0
+@sig (device: dyn Device, texture: Texture, size: u32) -> bytes
+@calls [buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, run, concordia-rhi.Device.read_buffer]
+@source_file crates/concordia-rhi/src/conformance/regions.rs
+@source_line 240
+
+---
+
+@fn copy
+@sig (src: Texture, s: TextureOrigin, dst: Texture, d: TextureOrigin, w: u32, h: u32) -> Command
+@calls [regions::nz]
+@source_file crates/concordia-rhi/src/conformance/regions.rs
+@source_line 260
+
+---
+
+@fn regions::at
+@sig (mip: u32, x: u32, y: u32) -> TextureOrigin
+@source_file crates/concordia-rhi/src/conformance/regions.rs
+@source_line 270
+
+---
+
+@fn copy_texture_copies_a_region_between_mips_and_textures
+@purpose Regions copy texel for texel from any mip to any position of another texture
+@sig (device: dyn Device, _: Harness) -> None
+@calls [regions::texture, regions::fill, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, copy, regions::at, run, read_mip0]
+@source_file crates/concordia-rhi/src/conformance/regions.rs
+@source_line 275
+
+---
+
+@fn copy_texture_rejects_mismatched_formats_and_out_of_range_regions
+@purpose Mismatched formats, regions past a mip's edge and freed textures are errors
+@sig (device: dyn Device, _: Harness) -> None
+@calls [regions::texture, concordia-rhi.Device.destroy_texture, copy, regions::at, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, regions::submit, concordia-rhi.Device.wait_idle]
+@source_file crates/concordia-rhi/src/conformance/regions.rs
+@source_line 301
+
+---
+
+@fn create
+@sig (device: dyn Device, surface: TestSurface, format: Format) -> Surface ! RhiError
+@calls [concordia-rhi.Device.create_surface]
+@source_file crates/concordia-rhi/src/conformance/surface.rs
+@source_line 57
+
+---
+
+@fn acquire
+@purpose Fits `native` to `width`×`height`, then acquires an image of that size
+@sig (device: dyn Device, native: TestSurface, surface: Surface, width: u32, height: u32) -> Texture? ! RhiError
+@calls [TestSurface.fit, concordia-rhi.Device.acquire]
+@source_file crates/concordia-rhi/src/conformance/surface.rs
+@source_line 63
+
+---
+
+@fn surface::clear
+@sig (texture: Texture) -> CommandList
+@calls [concordia-rhi.CommandList.new, concordia-rhi.CommandList.push]
+@source_file crates/concordia-rhi/src/conformance/surface.rs
+@source_line 74
+
+---
+
+@fn acquire_clear_present_cycles_without_leaking_handles
+@purpose Acquiring, clearing and presenting repeatedly releases each image's handle
+@sig (device: dyn Device, make: SurfaceMaker) -> None
+@calls [create, acquire, concordia-rhi.Device.present, concordia-rhi.Present.new, surface::clear, concordia-rhi.Device.texture_index, concordia-rhi.Device.wait_idle, concordia-rhi.Device.destroy_surface]
+@source_file crates/concordia-rhi/src/conformance/surface.rs
+@source_line 91
+
+---
+
+@fn surface_misuse_is_reported
+@purpose Presenting without an image, zero sizes and unpresentable formats are errors
+@sig (device: dyn Device, make: SurfaceMaker) -> None
+@calls [create, concordia-rhi.Device.present, concordia-rhi.Present.new, concordia-rhi.CommandList.new, acquire, surface::clear, concordia-rhi.Device.destroy_surface]
+@source_file crates/concordia-rhi/src/conformance/surface.rs
+@source_line 118
+
+---
+
+@fn present_signals_timelines_and_reports_presentation
+@purpose Present signals the frame's timelines and reports when the image was presented
+@sig (device: dyn Device, make: SurfaceMaker) -> None
+@calls [create, concordia-rhi.Device.create_timeline, acquire, surface::clear, concordia-rhi.Device.present, concordia-rhi.Device.wait_timeline, concordia-rhi.Device.timeline_value, concordia-rhi.Device.destroy_surface]
+@source_file crates/concordia-rhi/src/conformance/surface.rs
+@source_line 151
+
+---
+
+@fn present_reports_the_gpu_time_of_its_commands
+@purpose Present reports its commands' GPU time once (when the device measures it)
+@sig (device: dyn Device, make: SurfaceMaker) -> None
+@calls [create, acquire, surface::clear, concordia-rhi.Present.new, concordia-rhi.Device.present, concordia-rhi.Device.wait_idle, concordia-rhi.Device.caps, concordia-rhi.Device.destroy_surface]
+@source_file crates/concordia-rhi/src/conformance/surface.rs
+@source_line 189
+
+---
+
+@fn acquire_follows_the_requested_size
+@purpose The surface follows the requested size from frame to frame
+@sig (device: dyn Device, make: SurfaceMaker) -> None
+@calls [create, acquire, concordia-rhi.Device.present, concordia-rhi.Present.new, surface::clear, concordia-rhi.Device.wait_idle, concordia-rhi.Device.destroy_surface]
+@source_file crates/concordia-rhi/src/conformance/surface.rs
+@source_line 212
+
+---
+
+@fn destroying_a_surface_releases_its_acquired_image
+@purpose Destroying a surface with an image acquired releases the image
+@sig (device: dyn Device, make: SurfaceMaker) -> None
+@calls [create, acquire, concordia-rhi.Device.destroy_surface, concordia-rhi.Device.texture_index, concordia-rhi.Device.wait_idle]
+@source_file crates/concordia-rhi/src/conformance/surface.rs
+@source_line 228
+
+---
+
+@fn reports_arrive_without_another_device_call
+@purpose A presented frame reports its GPU time and presentation on its own, with no further device call (a viewport going...
+@sig (device: dyn Device, make: SurfaceMaker) -> None
+@calls [create, acquire, surface::clear, concordia-rhi.Present.new, concordia-rhi.Device.present, concordia-rhi.Device.destroy_surface]
+@source_file crates/concordia-rhi/src/conformance/surface.rs
+@source_line 247
+
+---
+
+@fn targets::texture
+@sig (device: dyn Device, format: Format) -> Texture
+@calls [concordia-rhi.Device.create_texture, texture_desc]
+@source_file crates/concordia-rhi/src/conformance/targets.rs
+@source_line 18
+
+---
+
+@fn targets::pipeline
+@sig (device: dyn Device, h: Harness, fragment: str, formats: [Format], color_writes: ColorWrites) -> Pipeline
+@calls [concordia-rhi.Device.create_graphics_pipeline, ShaderProvider.shader]
+@source_file crates/concordia-rhi/src/conformance/targets.rs
+@source_line 25
+
+---
+
+@fn targets::draw
+@purpose One full-screen draw of `pipeline` into `targets`, each cleared to blue first
+@sig (device: dyn Device, pipeline: Pipeline, targets: [Texture], first: [f32; 4]) -> None
+@calls [cases::clear, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, util::push, run]
+@source_file crates/concordia-rhi/src/conformance/targets.rs
+@source_line 52
+
+---
+
+@fn rg16_float_renders_and_reads_back
+@purpose An `Rg16Float` target takes two half floats per pixel, read back bit for bit
+@sig (device: dyn Device, h: Harness) -> None
+@calls [targets::texture, targets::pipeline, targets::draw, read_texture, pixel]
+@source_file crates/concordia-rhi/src/conformance/targets.rs
+@source_line 84
+
+---
+
+@fn write_mask_leaves_a_target_untouched
+@purpose A pipeline that writes only target 0 leaves target 1 as the pass cleared it; one that writes both changes both
+@sig (device: dyn Device, h: Harness) -> None
+@calls [concordia-rhi.ColorWrites.only, targets::texture, targets::pipeline, targets::draw, pixel, read_texture]
+@source_file crates/concordia-rhi/src/conformance/targets.rs
+@source_line 102
+
+---
+
+@fn temporal::nz
+@sig (x: u32) -> NonZeroU32
+@source_file crates/concordia-rhi/src/conformance/temporal.rs
+@source_line 16
+
+---
+
+@fn temporal::desc
+@sig () -> TemporalScalerDesc
+@calls [temporal::nz]
+@source_file crates/concordia-rhi/src/conformance/temporal.rs
+@source_line 20
+
+---
+
+@fn make
+@sig (device: dyn Device, size: u32, format: Format, usage: TextureUsage) -> Texture
+@calls [concordia-rhi.Device.create_texture, texture_desc]
+@source_file crates/concordia-rhi/src/conformance/temporal.rs
+@source_line 41
+
+---
+
+@fn temporal::fill
+@purpose Uploads `texel` (bytes) into every texel of `texture`
+@sig (device: dyn Device, texture: Texture, size: u32, texel: bytes) -> None
+@calls [upload, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, run]
+@source_file crates/concordia-rhi/src/conformance/temporal.rs
+@source_line 49
+
+---
+
+@fn frame
+@purpose A flat color (0.5, 0.25, 0.125, 1), far depth, no motion and no reactive mask
+@sig (device: dyn Device) -> Frame
+@calls [make, temporal::fill, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, run]
+@source_file crates/concordia-rhi/src/conformance/temporal.rs
+@source_line 64
+
+---
+
+@fn scale
+@sig (scaler: TemporalScaler, f: Frame, output: Texture, reset: bool) -> Command
+@source_file crates/concordia-rhi/src/conformance/temporal.rs
+@source_line 107
+
+---
+
+@fn temporal::submit
+@sig (device: dyn Device, command: Command) -> None ! RhiError
+@calls [concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, concordia-rhi.Device.submit, concordia-rhi.Device.wait_idle]
+@source_file crates/concordia-rhi/src/conformance/temporal.rs
+@source_line 122
+
+---
+
+@fn half
+@sig (bits: u16) -> f32
+@source_file crates/concordia-rhi/src/conformance/temporal.rs
+@source_line 135
+
+---
+
+@fn read_output
+@purpose The output's RGBA texels
+@sig (device: dyn Device, output: Texture) -> [f32]
+@calls [buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, run, concordia-rhi.Device.read_buffer, half]
+@source_file crates/concordia-rhi/src/conformance/temporal.rs
+@source_line 146
+
+---
+
+@fn temporal_scaler_upscales_a_frame
+@purpose A device with a temporal scaler upscales a flat frame to the same flat color, and refuses a scale whose textures...
+@sig (device: dyn Device, _: Harness) -> None
+@calls [concordia-rhi.Device.caps, concordia-rhi.Device.create_temporal_scaler, temporal::desc, frame, temporal::submit, scale, read_output, make, concordia-rhi.Device.destroy_temporal_scaler]
+@source_file crates/concordia-rhi/src/conformance/temporal.rs
+@source_line 172
+
+---
+
+@fn buffer
+@sig (device: dyn Device, size: u64, usage: BufferUsage, memory: MemoryLocation) -> Buffer
+@calls [concordia-rhi.Device.create_buffer]
+@source_file crates/concordia-rhi/src/conformance/util.rs
+@source_line 16
+
+---
+
+@fn texture_desc
+@sig (size: u32, format: Format, samples: SampleCount, usage: TextureUsage) -> TextureDesc
+@source_file crates/concordia-rhi/src/conformance/util.rs
+@source_line 31
+
+---
+
+@fn target
+@sig (device: dyn Device, size: u32, samples: SampleCount) -> Texture
+@calls [concordia-rhi.Device.create_texture, texture_desc]
+@source_file crates/concordia-rhi/src/conformance/util.rs
+@source_line 49
+
+---
+
+@fn run
+@purpose Submits `commands` and waits until they finish
+@sig (device: dyn Device, commands: CommandList) -> None
+@calls [concordia-rhi.Device.submit, concordia-rhi.Device.wait_idle]
+@source_file crates/concordia-rhi/src/conformance/util.rs
+@source_line 57
+
+---
+
+@fn read_texture
+@purpose Copies a single-sample RGBA8 texture to the CPU
+@sig (device: dyn Device, texture: Texture, size: u32) -> bytes
+@calls [buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, run, concordia-rhi.Device.read_buffer]
+@source_file crates/concordia-rhi/src/conformance/util.rs
+@source_line 70
+
+---
+
+@fn compute
+@sig (device: dyn Device, h: Harness, name: str) -> Pipeline
+@calls [compute_entry]
+@source_file crates/concordia-rhi/src/conformance/util.rs
+@source_line 90
+
+---
+
+@fn compute_entry
+@purpose The compute pipeline of `entry` in conformance shader `name`
+@sig (device: dyn Device, h: Harness, name: str, entry: str) -> Pipeline
+@calls [ShaderProvider.shader, concordia-rhi.Device.create_compute_pipeline]
+@source_file crates/concordia-rhi/src/conformance/util.rs
+@source_line 95
+
+---
+
+@fn graphics
+@sig (device: dyn Device, h: Harness, name: str, entries: (str, str), samples: SampleCount, depth: DepthState?) -> Pipeline
+@calls [graphics_blended]
+@source_file crates/concordia-rhi/src/conformance/util.rs
+@source_line 112
+
+---
+
+@fn graphics_blended
+@purpose [`graphics`] with a blend mode
+@sig (device: dyn Device, h: Harness, name: str, entries: (str, str), (samples,depth): (SampleCount, DepthState?), blend: BlendMode) -> Pipeline
+@calls [ShaderProvider.shader, concordia-rhi.Device.create_graphics_pipeline]
+@source_file crates/concordia-rhi/src/conformance/util.rs
+@source_line 131
+
+---
+
+@fn util::push
+@purpose Push-constant bytes from u32 words followed by f32s
+@sig (words: [u32], floats: [f32]) -> Command
+@source_file crates/concordia-rhi/src/conformance/util.rs
+@source_line 156
+
+---
+
+@fn upload
+@purpose A bindless buffer filled with `data` through a staging upload
+@sig (device: dyn Device, data: bytes) -> Buffer
+@calls [upload_with]
+@source_file crates/concordia-rhi/src/conformance/util.rs
+@source_line 163
+
+---
+
+@fn upload_with
+@purpose [`upload`] with `extra` usages (e.g. `INDIRECT`, `INDEX`)
+@sig (device: dyn Device, data: bytes, extra: BufferUsage) -> Buffer
+@calls [buffer, concordia-rhi.Device.write_buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, run]
+@source_file crates/concordia-rhi/src/conformance/util.rs
+@source_line 168
+
+---
+
+@fn download
+@purpose Reads back a GPU buffer through a staging copy
+@sig (device: dyn Device, gpu: Buffer, size: u64) -> bytes
+@calls [buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, run, concordia-rhi.Device.read_buffer]
+@source_file crates/concordia-rhi/src/conformance/util.rs
+@source_line 193
+
+---
+
+@fn util::words
+@sig (bytes: bytes) -> [u32]
+@source_file crates/concordia-rhi/src/conformance/util.rs
+@source_line 212
+
+---
+
+@fn volume::nz
+@sig (v: u32) -> NonZeroU32
+@source_file crates/concordia-rhi/src/conformance/volume.rs
+@source_line 16
+
+---
+
+@fn volume_desc
+@sig (side: u32, format: Format, usage: TextureUsage) -> TextureDesc
+@calls [volume::nz, concordia-rhi.TextureDesc.default]
+@source_file crates/concordia-rhi/src/conformance/volume.rs
+@source_line 20
+
+---
+
+@fn volume
+@purpose A volume, or `None` (after checking the refusal) on a device without 3D textures
+@sig (device: dyn Device, side: u32, format: Format, usage: TextureUsage) -> Texture?
+@calls [concordia-rhi.Device.create_texture, volume_desc, concordia-rhi.Device.caps]
+@source_file crates/concordia-rhi/src/conformance/volume.rs
+@source_line 34
+
+---
+
+@fn ramp
+@purpose `side`³ R32Float texels, each x + 10 y + 100 z
+@sig (side: u32) -> [f32]
+@source_file crates/concordia-rhi/src/conformance/volume.rs
+@source_line 44
+
+---
+
+@fn bytes
+@sig (values: [f32]) -> bytes
+@source_file crates/concordia-rhi/src/conformance/volume.rs
+@source_line 56
+
+---
+
+@fn floats
+@sig (bytes: bytes) -> [f32]
+@source_file crates/concordia-rhi/src/conformance/volume.rs
+@source_line 60
+
+---
+
+@fn volume::fill
+@purpose Uploads `values` (R32Float, tightly packed) into mip 0 of `texture`
+@sig (device: dyn Device, texture: Texture, side: u32, values: [f32]) -> None
+@calls [bytes, buffer, concordia-rhi.Device.write_buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, run, concordia-rhi.Device.destroy_buffer]
+@source_file crates/concordia-rhi/src/conformance/volume.rs
+@source_line 70
+
+---
+
+@fn read_back
+@purpose Mip 0 of an R32Float `side`³ texture, read back
+@sig (device: dyn Device, texture: Texture, side: u32) -> [f32]
+@calls [buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, run, floats, concordia-rhi.Device.read_buffer]
+@source_file crates/concordia-rhi/src/conformance/volume.rs
+@source_line 94
+
+---
+
+@fn texture_3d_round_trips_through_upload_and_readback
+@purpose Every slice of a whole-mip upload comes back in place
+@sig (device: dyn Device, _h: Harness) -> None
+@calls [volume, ramp, volume::fill, read_back, concordia-rhi.Device.destroy_texture]
+@source_file crates/concordia-rhi/src/conformance/volume.rs
+@source_line 115
+
+---
+
+@fn texture_3d_samples_trilinearly
+@purpose A 2³ volume sampled at its centre with linear filtering returns the mean of its corners
+@sig (device: dyn Device, h: Harness) -> None
+@calls [volume, volume::fill, concordia-rhi.Device.texture_index, upload, compute_entry, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, util::push, concordia-rhi.Device.buffer_index, run, floats, download, concordia-rhi.Device.destroy_texture]
+@source_file crates/concordia-rhi/src/conformance/volume.rs
+@source_line 127
+
+---
+
+@fn texture_3d_storage_writes_are_visible_to_a_later_dispatch
+@purpose One dispatch writes a storage volume; the next reads every texel of it
+@sig (device: dyn Device, h: Harness) -> None
+@calls [volume, concordia-rhi.Device.texture_index, upload, concordia-rhi.Device.buffer_index, compute_entry, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, util::push, run, floats, download, ramp, concordia-rhi.Device.destroy_texture]
+@source_file crates/concordia-rhi/src/conformance/volume.rs
+@source_line 151
+
+---
+
+@fn texture_3d_box_copy_moves_only_its_region
+@purpose A box copy moves exactly its region, in all three axes
+@sig (device: dyn Device, _h: Harness) -> None
+@calls [volume, ramp, volume::fill, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, volume::nz, run, read_back, concordia-rhi.Device.destroy_texture]
+@source_file crates/concordia-rhi/src/conformance/volume.rs
+@source_line 179

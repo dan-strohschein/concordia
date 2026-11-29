@@ -1,0 +1,123 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module nav-guest
+@lang rust
+@version 0.0.0
+@purpose The nav guest module (`navg`, M2 phase 2.5b.1): a WASM guest that drives an engine component and hears engine...
+@depends [concordia-script-guest]
+@aid_version 0.2
+@code_version git:574b6a62
+
+---
+
+@type Goal
+@kind struct
+@purpose Where an agent should walk
+@fields
+  at: Vec3 — The target
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/nav-guest/src/lib.rs
+@source_line 17
+
+---
+
+@type Heard
+@kind struct
+@purpose What the entity heard
+@fields
+  anim: [str] — Animation events heard, as "name@time in clip"
+  arrived: u32 — Arrivals heard
+  arrived_at: Vec3 — Where the last arrival was
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/nav-guest/src/lib.rs
+@source_line 25
+
+---
+
+@type AnimEvent
+@kind struct
+@purpose The engine's `AnimEvent`, mirrored
+@fields
+  name: str — The event's name
+  clip: str — The clip (an asset reference)
+  node: str? — The graph node, if any
+  time: f32 — The event's time in the clip
+  weight: f32 — The clip's weight
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/nav-guest/src/lib.rs
+@source_line 37
+
+---
+
+@type NavArrived
+@kind struct
+@purpose The engine's `NavArrived`, mirrored
+@fields
+  target: Vec3 — The target
+  position: Vec3 — Where the feet were
+  partial: bool — Only the closest reachable point
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/nav-guest/src/lib.rs
+@source_line 53
+
+---
+
+@type NavAgent
+@kind struct
+@purpose The engine's `NavAgent`, mirrored
+@fields
+  target: Vec3? — Where to go
+  max_speed: f32 — Speed
+  radius: f32 — Radius
+  height: f32 — Height
+  path_desired_distance: f32 — Corner distance
+  target_desired_distance: f32 — Arrival distance
+  path_max_distance: f32 — Off-path distance
+  volume: EntityId? — Volume
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/nav-guest/src/lib.rs
+@source_line 65
+
+---
+
+@type NavGuest
+@kind struct
+@purpose The module
+@methods describe, run
+@implements [Module]
+@source_file tests/fixtures/script/nav-guest/src/lib.rs
+@source_line 85
+
+---
+
+@fn NavGuest.describe
+@sig () -> ModuleDesc
+@calls [concordia-script-guest.describe_type, concordia-script-guest.processor, concordia-script-guest.ProcessorBuilder.reads, concordia-script-guest.ProcessorBuilder.writes, concordia-script-guest.ProcessorBuilder.build, concordia-script-guest.ProcessorBuilder.receives]
+@trait_impl Module
+@source_file tests/fixtures/script/nav-guest/src/lib.rs
+@source_line 88
+
+---
+
+@fn NavGuest.run
+@sig (name: str, ctx: RunCtx) -> None ! str
+@calls [go, listen]
+@trait_impl Module
+@source_file tests/fixtures/script/nav-guest/src/lib.rs
+@source_line 110
+
+---
+
+@fn go
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.write]
+@source_file tests/fixtures/script/nav-guest/src/lib.rs
+@source_line 119
+
+---
+
+@fn listen
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.signals, concordia-script-guest.RunCtx.write]
+@source_file tests/fixtures/script/nav-guest/src/lib.rs
+@source_line 128

@@ -1,0 +1,483 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-render/graph
+@lang rust
+@version 0.0.0
+@purpose The render graph: passes declare how they use textures; `compile` orders and culls passes, derives barriers and...
+@depends [concordia-render, concordia-rhi]
+@aid_version 0.2
+@code_version git:692b692a
+
+---
+
+@type GraphError
+@kind enum
+@purpose The graph cannot be compiled
+@variants
+  | NeverWritten(str) — A transient texture is read but no pass writes it
+  | Cycle(str) — Passes depend on each other in a cycle
+  | MissingTransient(str) — `execute` was not given an RHI texture for a transient
+  | Record(pass: str, error: RhiError) — A pass's record function failed
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-render/src/graph/compile.rs
+@source_line 13
+
+---
+
+@type GraphBarrier
+@kind struct
+@purpose A barrier before a pass (or after the last one)
+@fields
+  texture: GraphTexture — The texture
+  before: Access — Access before
+  after: Access — Access after
+  aliasing: GraphTexture? — The texture that previously occupied the same memory, if this starts an aliased use
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-render/src/graph/compile.rs
+@source_line 35
+
+---
+
+@type Placement
+@kind struct
+@purpose Where a transient texture lives in the frame heap
+@fields
+  offset: u64 — Byte offset
+  size: u64 — Byte size
+  lifetime: (usize, usize) — First and last pass position using it
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-render/src/graph/compile.rs
+@source_line 48
+
+---
+
+@type CompiledGraph
+@kind struct
+@purpose A compiled graph: pass order, barriers and the transient memory plan
+@fields
+  order: [usize]
+  names: [str]
+  barriers: [[GraphBarrier]]
+  final_barriers: [GraphBarrier]
+  placements: dict[GraphTexture, Placement]
+  labels: dict[GraphTexture, str]
+  heap_size: u64
+@methods pass_names, barriers_before, final_barriers, heap_size, placements, execute_timed, execute, record, resolve, order, memory_plan, to_dot
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-render/src/graph/compile.rs
+@source_line 59
+
+---
+
+@fn CompiledGraph.pass_names
+@purpose Executed pass names in order
+@sig (self) -> [str]
+@source_file crates/concordia-render/src/graph/compile.rs
+@source_line 71
+
+---
+
+@fn CompiledGraph.barriers_before
+@purpose Barriers recorded before the named pass
+@sig (self, pass: str) -> [GraphBarrier]
+@source_file crates/concordia-render/src/graph/compile.rs
+@source_line 76
+
+---
+
+@fn CompiledGraph.final_barriers
+@purpose Barriers after the last pass (imported textures' final layouts)
+@sig (self) -> [GraphBarrier]
+@source_file crates/concordia-render/src/graph/compile.rs
+@source_line 85
+
+---
+
+@fn CompiledGraph.heap_size
+@purpose Bytes of transient memory the frame needs
+@sig (self) -> u64
+@source_file crates/concordia-render/src/graph/compile.rs
+@source_line 90
+
+---
+
+@fn CompiledGraph.placements
+@purpose Transient placements
+@sig (self) -> dict[GraphTexture, Placement]
+@source_file crates/concordia-render/src/graph/compile.rs
+@source_line 95
+
+---
+
+@fn CompiledGraph.execute_timed
+@purpose [`CompiledGraph::execute`], with each pass (after its barriers) in its own timer scope
+@sig (self, graph: RenderGraph, transients: dict[GraphTexture, Texture], commands: CommandList, timer: PassTimer) -> None ! GraphError
+@calls [CompiledGraph.record]
+@source_file crates/concordia-render/src/graph/compile.rs
+@source_line 100
+
+---
+
+@fn CompiledGraph.execute
+@purpose Records the frame: each pass's barriers, then its commands; then the final barriers
+@sig (self, graph: RenderGraph, transients: dict[GraphTexture, Texture], commands: CommandList) -> None ! GraphError
+@calls [CompiledGraph.record]
+@source_file crates/concordia-render/src/graph/compile.rs
+@source_line 112
+
+---
+
+@fn CompiledGraph.record
+@sig (self, graph: RenderGraph, transients: dict[GraphTexture, Texture], commands: CommandList, timer: PassTimer?) -> None ! GraphError
+@calls [CompiledGraph.resolve, push_barriers, concordia-render.PassTimer.begin, concordia-render.PassTimer.end]
+@source_file crates/concordia-render/src/graph/compile.rs
+@source_line 121
+
+---
+
+@fn CompiledGraph.resolve
+@purpose Imported textures plus the caller's transients; every transient used must be present
+@sig (self, graph: RenderGraph, transients: dict[GraphTexture, Texture]) -> dict[GraphTexture, Texture] ! GraphError
+@source_file crates/concordia-render/src/graph/compile.rs
+@source_line 154
+
+---
+
+@fn CompiledGraph.order
+@purpose The pass indices (in `RenderGraph` insertion order) in execution order
+@sig (self) -> [usize]
+@source_file crates/concordia-render/src/graph/compile.rs
+@source_line 179
+
+---
+
+@fn CompiledGraph.memory_plan
+@purpose One line per transient: name, offset, size and lifetime (for snapshots and agents)
+@sig (self) -> str
+@source_file crates/concordia-render/src/graph/compile.rs
+@source_line 184
+
+---
+
+@fn CompiledGraph.to_dot
+@purpose A `digraph`: passes in execution order, textures as boxes, writes and reads as edges
+@sig (self, graph: RenderGraph) -> str
+@calls [CompiledGraph.order, Use.is_write, name]
+@source_file crates/concordia-render/src/graph/dot.rs
+@source_line 7
+
+---
+
+@type GraphTexture
+@kind newtype
+@purpose A texture in the graph (transient or imported)
+@fields
+  0: u32
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-render/src/graph/mod.rs
+@source_line 13
+
+---
+
+@type Use
+@kind enum
+@purpose How a pass uses a texture
+@variants
+  | ColorWrite — Color attachment write
+  | DepthWrite — Depth attachment write (and test)
+  | DepthRead — Depth test only
+  | SampledRead — Sampled in fragment or compute shaders
+  | StorageRead — Read as a storage texture
+  | StorageWrite — Written as a storage texture
+  | CopySrc — Copy source
+  | CopyDst — Copy destination
+@methods is_write, access
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash]
+@source_file crates/concordia-render/src/graph/mod.rs
+@source_line 17
+
+---
+
+@fn Use.is_write
+@purpose True if the use writes the texture
+@sig (self) -> bool
+@source_file crates/concordia-render/src/graph/mod.rs
+@source_line 38
+
+---
+
+@fn Use.access
+@purpose The RHI access this use needs
+@sig (self) -> Access
+@source_file crates/concordia-render/src/graph/mod.rs
+@source_line 46
+
+---
+
+@type ResourceKind
+@kind enum
+@variants
+  | Transient
+  | Imported(texture: Texture, initial: Layout, final_layout: Layout?)
+@implements [Debug, Clone]
+@source_file crates/concordia-render/src/graph/mod.rs
+@source_line 86
+
+---
+
+@type Resource
+@kind struct
+@fields
+  desc: TextureDesc
+  kind: ResourceKind
+@implements [Debug, Clone]
+@source_file crates/concordia-render/src/graph/mod.rs
+@source_line 96
+
+---
+
+@type Record
+@kind alias
+@purpose Records what a pass does when executed (an error aborts `execute`, naming the pass)
+@fields
+  (alias): dyn fn(PassContext) -> Result[None, RhiError] + Send + Sync
+@source_file crates/concordia-render/src/graph/mod.rs
+@source_line 102
+
+---
+
+@type Pass
+@kind struct
+@fields
+  name: str
+  uses: [(GraphTexture, Use)]
+  side_effect: bool
+  record: Record?
+@source_file crates/concordia-render/src/graph/mod.rs
+@source_line 105
+
+---
+
+@type PassBuilder
+@kind struct
+@purpose Declares a pass's texture uses
+@fields
+  pass: Pass
+@methods uses, side_effect
+@source_file crates/concordia-render/src/graph/mod.rs
+@source_line 113
+
+---
+
+@fn PassBuilder.uses
+@purpose The pass uses `texture` this way
+@sig (mut self, texture: GraphTexture, how: Use) -> None
+@source_file crates/concordia-render/src/graph/mod.rs
+@source_line 119
+
+---
+
+@fn PassBuilder.side_effect
+@purpose Keep the pass even if nothing reads its outputs (readbacks, captures)
+@sig (mut self) -> None
+@source_file crates/concordia-render/src/graph/mod.rs
+@source_line 124
+
+---
+
+@type PassContext
+@kind struct
+@purpose What a pass's record function gets: the command list and real textures
+@fields
+  commands: CommandList — Commands for the frame
+  textures: dict[GraphTexture, Texture]
+@methods texture
+@source_file crates/concordia-render/src/graph/mod.rs
+@source_line 130
+
+---
+
+@fn PassContext.texture
+@purpose The RHI texture behind a graph texture
+@sig (self, texture: GraphTexture) -> Texture
+@source_file crates/concordia-render/src/graph/mod.rs
+@source_line 138
+
+---
+
+@type RenderGraph
+@kind struct
+@purpose A frame's passes and textures
+@fields
+  resources: [Resource]
+  passes: [Pass]
+@methods compile, is_transient, check_written, needed, edges, ordered, lifetimes, allocate, barriers, fmt, new, create_texture, import_texture, add, add_pass, add_pass_recorded, texture_desc, name
+@implements [Default, Debug]
+@source_file crates/concordia-render/src/graph/mod.rs
+@source_line 145
+
+---
+
+@fn RenderGraph.compile
+@purpose Compiles the graph; `footprint` gives a transient texture's (size, alignment) in a heap
+@sig (self, footprint: dyn fn(TextureDesc) -> (u64, u64)) -> CompiledGraph ! GraphError
+@calls [RenderGraph.check_written, RenderGraph.ordered, RenderGraph.needed, RenderGraph.lifetimes, RenderGraph.allocate, RenderGraph.barriers]
+@source_file crates/concordia-render/src/graph/compile.rs
+@source_line 202
+
+---
+
+@fn RenderGraph.is_transient
+@sig (self, t: GraphTexture) -> bool
+@source_file crates/concordia-render/src/graph/compile.rs
+@source_line 224
+
+---
+
+@fn RenderGraph.check_written
+@sig (self) -> None ! GraphError
+@calls [RenderGraph.is_transient, RenderGraph.name]
+@source_file crates/concordia-render/src/graph/compile.rs
+@source_line 228
+
+---
+
+@fn RenderGraph.needed
+@purpose Passes that must run: side effects, writers of imported textures, and what they read, transitively
+@sig (self) -> set[usize]
+@calls [Use.is_write, RenderGraph.is_transient]
+@source_file crates/concordia-render/src/graph/compile.rs
+@source_line 248
+
+---
+
+@fn RenderGraph.edges
+@purpose Writers of a texture run in insertion order
+@sig (self, needed: set[usize]) -> dict[usize, set[usize]]
+@calls [Use.is_write]
+@source_file crates/concordia-render/src/graph/compile.rs
+@source_line 284
+
+---
+
+@fn RenderGraph.ordered
+@purpose Kahn's algorithm, always picking the earliest-inserted ready pass
+@sig (self, needed: set[usize]) -> [usize] ! GraphError
+@calls [RenderGraph.edges]
+@source_file crates/concordia-render/src/graph/compile.rs
+@source_line 325
+
+---
+
+@fn RenderGraph.lifetimes
+@purpose First and last position (in `order`) of each transient texture
+@sig (self, order: [usize]) -> dict[GraphTexture, (usize, usize)]
+@calls [RenderGraph.is_transient]
+@source_file crates/concordia-render/src/graph/compile.rs
+@source_line 348
+
+---
+
+@fn RenderGraph.allocate
+@purpose First-fit slots by lifetime start: a slot is reused once its occupant's lifetime has ended
+@sig (self, lifetimes: dict[GraphTexture, (usize, usize)], footprint: dyn fn(TextureDesc) -> (u64, u64)) -> (dict[GraphTexture, Placement], dict[GraphTexture, GraphTexture], u64)
+@source_file crates/concordia-render/src/graph/compile.rs
+@source_line 363
+
+---
+
+@fn RenderGraph.barriers
+@purpose A transient's first use transitions from `Undefined`; later conflicting uses get barriers; read-after-read with the...
+@sig (self, order: [usize], aliases: dict[GraphTexture, GraphTexture]) -> ([[GraphBarrier]], [GraphBarrier])
+@calls [Use.access, Use.is_write]
+@source_file crates/concordia-render/src/graph/compile.rs
+@source_line 421
+
+---
+
+@fn RenderGraph.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-render/src/graph/mod.rs
+@source_line 151
+
+---
+
+@fn RenderGraph.new
+@purpose An empty graph
+@sig () -> RenderGraph
+@source_file crates/concordia-render/src/graph/mod.rs
+@source_line 162
+
+---
+
+@fn RenderGraph.create_texture
+@purpose A transient texture, allocated (possibly aliased) by the graph for this frame
+@sig (mut self, desc: TextureDesc) -> GraphTexture
+@calls [RenderGraph.add]
+@source_file crates/concordia-render/src/graph/mod.rs
+@source_line 167
+
+---
+
+@fn RenderGraph.import_texture
+@purpose An existing texture (swapchain, capture target, history); `final_layout` is applied after its last use
+@sig (mut self, name: str, texture: Texture, desc: TextureDesc, initial: Layout, final_layout: Layout?) -> GraphTexture
+@calls [RenderGraph.add]
+@source_file crates/concordia-render/src/graph/mod.rs
+@source_line 175
+
+---
+
+@fn RenderGraph.add
+@sig (mut self, resource: Resource) -> GraphTexture
+@source_file crates/concordia-render/src/graph/mod.rs
+@source_line 194
+
+---
+
+@fn RenderGraph.add_pass
+@purpose Adds a pass that only declares uses (planning and tests)
+@sig (mut self, name: str, setup: fn(PassBuilder) -> None) -> None
+@calls [RenderGraph.add_pass_recorded]
+@source_file crates/concordia-render/src/graph/mod.rs
+@source_line 200
+
+---
+
+@fn RenderGraph.add_pass_recorded
+@purpose Adds a pass with a function that records its commands at execution
+@sig (mut self, name: str, setup: fn(PassBuilder) -> None, record: Record?) -> None
+@source_file crates/concordia-render/src/graph/mod.rs
+@source_line 205
+
+---
+
+@fn RenderGraph.texture_desc
+@purpose A texture's description
+@sig (self, t: GraphTexture) -> TextureDesc
+@source_file crates/concordia-render/src/graph/mod.rs
+@source_line 222
+
+---
+
+@fn RenderGraph.name
+@sig (self, t: GraphTexture) -> str
+@source_file crates/concordia-render/src/graph/mod.rs
+@source_line 226
+
+---
+
+@fn push_barriers
+@purpose One `Barrier` command for a group, if it is non-empty
+@sig (commands: CommandList, barriers: [GraphBarrier], textures: dict[GraphTexture, Texture]) -> None
+@calls [concordia-rhi.CommandList.push]
+@source_file crates/concordia-render/src/graph/compile.rs
+@source_line 497
+
+---
+
+@fn name
+@sig (how: Use) -> str
+@source_file crates/concordia-render/src/graph/dot.rs
+@source_line 42
