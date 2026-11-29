@@ -178,6 +178,43 @@ impl MeshRecord {
     }
 }
 
+/// `VK_KHR_acceleration_structure`'s and `VK_KHR_ray_query`'s features and limits (M9 9.0b1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RayRecord {
+    /// `accelerationStructure`.
+    pub acceleration_structure: bool,
+    /// `rayQuery`.
+    pub ray_query: bool,
+    /// `descriptorBindingAccelerationStructureUpdateAfterBind` (set 3 is update-after-bind).
+    pub acceleration_structure_update_after_bind: bool,
+    /// `minAccelerationStructureScratchOffsetAlignment`.
+    pub min_scratch_offset_alignment: u32,
+}
+
+/// The device extensions ray queries need.
+pub const RAY_EXTENSIONS: [&std::ffi::CStr; 3] = [
+    c"VK_KHR_acceleration_structure",
+    c"VK_KHR_deferred_host_operations",
+    c"VK_KHR_ray_query",
+];
+
+/// `extensions` (as recorded) has every one of [`RAY_EXTENSIONS`].
+pub fn has_ray_extensions(extensions: &[String]) -> bool {
+    RAY_EXTENSIONS
+        .iter()
+        .all(|name| extensions.iter().any(|e| e.as_bytes() == name.to_bytes()))
+}
+
+impl RayRecord {
+    /// Every feature ray queries need is present.
+    pub fn complete(&self) -> bool {
+        self.acceleration_structure
+            && self.ray_query
+            && self.acceleration_structure_update_after_bind
+    }
+}
+
 /// One `VkResolveModeFlagBits` mode, as the probe reports it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -224,7 +261,7 @@ pub struct ProbeRecord {
     pub queue_timestamp_valid_bits: u32,
     /// `timestampPeriod` in nanoseconds per tick.
     pub timestamp_period_ns: f32,
-    /// Device extensions of interest present (`VK_EXT_mesh_shader`, `VK_KHR_ray_query`,
+    /// Device extensions of interest present (`VK_EXT_mesh_shader`, [`RAY_EXTENSIONS`],
     /// `VK_KHR_portability_subset`, `VK_KHR_swapchain`), sorted.
     pub extensions: Vec<String>,
     /// The instance's surface extensions (`VK_KHR_surface` and the platform ones), sorted; empty
@@ -245,6 +282,10 @@ pub struct ProbeRecord {
     /// `maxImageDimension3D`; 0 in records made before 9.0b3.
     #[serde(default)]
     pub max_image_dimension_3d: u32,
+    /// Ray-query features when [`RAY_EXTENSIONS`] are present; `None` without them and in records
+    /// made before 9.0b1.
+    #[serde(default)]
+    pub ray: Option<RayRecord>,
 }
 
 impl ProbeRecord {
@@ -260,6 +301,13 @@ impl ProbeRecord {
         }
         missing.extend(self.features.missing().into_iter().map(str::to_owned));
         missing
+    }
+
+    /// The device can trace ray queries (extensions and features present).
+    pub fn ray_queries(&self) -> bool {
+        self.missing().is_empty()
+            && has_ray_extensions(&self.extensions)
+            && self.ray.is_some_and(|r| r.complete())
     }
 
     /// 2D textures the bindless table can hold on this device, after the 3D tables' share of the
@@ -305,9 +353,8 @@ pub fn caps_from_record(record: &ProbeRecord) -> RhiCaps {
         bindless: usable && record.bindless_textures() >= BINDLESS_CAPACITY,
         mesh_shaders: mesh.is_some(),
         object_shaders: mesh.is_some_and(|m| m.task_shader),
-        // Not implemented yet: ray queries arrive in 4.8.
-        ray_tracing: false,
-        hw_ray_tracing: false,
+        ray_tracing: record.ray_queries(),
+        hw_ray_tracing: record.ray_queries() && record.device_type != DeviceType::Cpu,
         metalfx_temporal: false,
         depth_resolve_min: usable && record.depth_resolve_modes.contains(&ResolveMode::Min),
         fragment_atomics: usable && record.features.fragment_stores_and_atomics,

@@ -7,13 +7,17 @@ use concordia_rhi::RhiError;
 
 use crate::Validation;
 use crate::convert::{error, sample_counts};
-use crate::record::{DeviceType, Features, MeshRecord, ProbeRecord, ResolveMode};
+use crate::record::{
+    DeviceType, Features, MeshRecord, ProbeRecord, RayRecord, ResolveMode, has_ray_extensions,
+};
 use crate::validation::{ValidationLog, callback};
 
 const VALIDATION_LAYER: &CStr = c"VK_LAYER_KHRONOS_validation";
-/// Device extensions the probe reports when present.
-const NOTED_EXTENSIONS: [&CStr; 5] = [
+/// Device extensions the probe reports when present (including `record::RAY_EXTENSIONS`).
+const NOTED_EXTENSIONS: [&CStr; 7] = [
     c"VK_EXT_mesh_shader",
+    c"VK_KHR_acceleration_structure",
+    c"VK_KHR_deferred_host_operations",
     c"VK_KHR_ray_query",
     c"VK_KHR_portability_subset",
     c"VK_KHR_swapchain",
@@ -183,6 +187,7 @@ impl Instance {
             extensions: self.noted_extensions(physical)?,
             surface_extensions: self.surface_names(),
             mesh: None,
+            ray: None,
             depth_resolve_modes: resolve_modes(v12.supported_depth_resolve_modes),
             max_framebuffer_extent: limits
                 .max_framebuffer_width
@@ -195,6 +200,7 @@ impl Instance {
                 .iter()
                 .any(|e| e == "VK_EXT_mesh_shader")
                 .then(|| self.mesh_record(physical)),
+            ray: has_ray_extensions(&record.extensions).then(|| self.ray_record(physical)),
             ..record
         };
         Ok(Candidate {
@@ -310,6 +316,33 @@ impl Instance {
             max_mesh_groups_total: limits.max_mesh_work_group_total_count,
             max_task_groups: limits.max_task_work_group_count,
             max_task_groups_total: limits.max_task_work_group_total_count,
+        }
+    }
+
+    /// The ray-query features and limits (only for devices with [`RAY_EXTENSIONS`]).
+    fn ray_record(&self, physical: vk::PhysicalDevice) -> RayRecord {
+        let mut accel = vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default();
+        let mut query = vk::PhysicalDeviceRayQueryFeaturesKHR::default();
+        let mut all = vk::PhysicalDeviceFeatures2::default()
+            .push_next(&mut accel)
+            .push_next(&mut query);
+        // SAFETY: `physical` has the extensions (checked by the caller); the chain is writable.
+        unsafe { self.raw.get_physical_device_features2(physical, &mut all) };
+        let mut limits = vk::PhysicalDeviceAccelerationStructurePropertiesKHR::default();
+        let mut props = vk::PhysicalDeviceProperties2::default().push_next(&mut limits);
+        // SAFETY: as above.
+        unsafe {
+            self.raw
+                .get_physical_device_properties2(physical, &mut props)
+        };
+        RayRecord {
+            acceleration_structure: accel.acceleration_structure == vk::TRUE,
+            ray_query: query.ray_query == vk::TRUE,
+            acceleration_structure_update_after_bind: accel
+                .descriptor_binding_acceleration_structure_update_after_bind
+                == vk::TRUE,
+            min_scratch_offset_alignment: limits
+                .min_acceleration_structure_scratch_offset_alignment,
         }
     }
 

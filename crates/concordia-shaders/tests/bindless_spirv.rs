@@ -110,6 +110,14 @@ fn msl_3d_tables_share_one_offset() {
     assert_eq!(order(&msl("write_volume"), "StorageTable_default_0"), want);
 }
 
+/// M9 9.0b1: the Vulkan backend's set 3 holds the acceleration structures `raytracing.slang` reads.
+#[test]
+fn spirv_accel_table_is_set_3_binding_0() {
+    let accels = spirv("accel", "accel", Stage::Compute);
+    assert_eq!(accels.get(&(3, 0)), Some(&UNIFORM_CONSTANT), "{accels:?}");
+    assert_eq!(accels.get(&(0, 0)), Some(&STORAGE_BUFFER), "{accels:?}");
+}
+
 #[test]
 fn msl_bindless_layout_is_unchanged() {
     let ShaderCode::Msl(msl) = compile("sum", "sum", Stage::Compute, Target::Msl) else {
