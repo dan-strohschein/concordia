@@ -88,5 +88,6 @@
     "ray_query": true,
     "acceleration_structure_update_after_bind": true,
     "min_scratch_offset_alignment": 128
-  }
+  },
+  "max_image_dimension_3d": 16384
 }

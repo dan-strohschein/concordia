@@ -528,16 +528,14 @@ mod tests {
             src,
             src_origin: concordia_rhi::TextureOrigin {
                 mip: src_mip,
-                x: 0,
-                y: 0,
+                ..Default::default()
             },
             dst,
             dst_origin: concordia_rhi::TextureOrigin {
                 mip: dst_mip,
-                x: 0,
-                y: 0,
+                ..Default::default()
             },
-            extent: [std::num::NonZeroU32::MIN; 2],
+            extent: [std::num::NonZeroU32::MIN; 3],
         }
     }
 

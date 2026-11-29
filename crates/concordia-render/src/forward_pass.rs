@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use concordia_rhi::{
     ClearValue, ColorAttachment, Command, DepthAttachment, DepthResolve, DepthResolveTarget,
-    Device, LoadOp, Pipeline, RenderPassDesc, SampleCount, StoreOp, TextureUsage,
+    Device, Layout, LoadOp, Pipeline, RenderPassDesc, SampleCount, StoreOp, TextureUsage,
 };
 
 use crate::CameraView;
@@ -59,24 +59,52 @@ pub(crate) struct Split {
     pub(crate) view: FullDraw,
 }
 
-/// The camera's depth-only prepass (virtual shadow maps mark pages from it): the depth pipeline, the
-/// M1 opaque draws as depth draws, and pass 1's and pass 2's buckets on the depth pipelines.
+/// The camera's prepass (virtual shadow maps mark pages from it; GI techniques read it, M9 9.0b4):
+/// depth only, or with the normals target.
 pub(crate) struct Prepass {
+    /// The depth pipeline and the M1 opaque draws as depth draws (depth only).
     pub(crate) pipeline: Pipeline,
     pub(crate) draws: Vec<ShadowDraw>,
+    /// Pass 1's and pass 2's buckets on the depth pipelines (depth only).
+    pub(crate) early: Vec<BucketDraw>,
+    pub(crate) late: Vec<BucketDraw>,
+    /// Draw the normals target instead (the depth-only draws are then unused).
+    pub(crate) normals: Option<PrepassNormals>,
+}
+
+/// The prepass's normals and roughness (`pipelines::PREPASS_NORMALS`, M9 9.0b4): its target and
+/// the draws that write it with depth.
+pub(crate) struct PrepassNormals {
+    /// The target, made by the frame (its bindless index is in the frame block).
+    pub(crate) texture: concordia_rhi::Texture,
+    /// The M1 opaque draws on the normals pipeline (the forward pass's push constants).
+    pub(crate) draws: Vec<Draw>,
+    /// Pass 1's and pass 2's forward buckets on the routes' normals pipelines.
     pub(crate) early: Vec<BucketDraw>,
     pub(crate) late: Vec<BucketDraw>,
 }
 
+/// What one prepass part draws: depth alone, or depth and the normals target.
+enum PrepassPart {
+    Depth(Pipeline, Vec<ShadowDraw>, Vec<BucketDraw>),
+    Normals(GraphTexture, Vec<Draw>, Vec<BucketDraw>),
+}
+
+/// The prepass's graph textures: single-sample depth (sampled) and the normals target, if drawn.
+pub(crate) struct PrepassTargets {
+    pub(crate) depth: GraphTexture,
+    pub(crate) normals: Option<GraphTexture>,
+}
+
 /// Adds the prepass (and, with `split`, the HZB from its depth, pass 2's culling and pass 2's
-/// prepass); returns the single-sample depth (sampled) and the `hzb` view's draw for `forward`.
+/// prepass); returns its targets and the `hzb` view's draw for `forward`.
 pub(crate) fn add_prepass(
     graph: &mut RenderGraph,
     size: (NonZeroU32, NonZeroU32),
     prepass: Prepass,
     split: Option<Split>,
     meshlets: Option<&MeshletJob>,
-) -> (GraphTexture, FullDraw) {
+) -> (PrepassTargets, FullDraw) {
     let usage = TextureUsage::RENDER_TARGET | TextureUsage::SAMPLED | TextureUsage::BINDLESS;
     let depth = graph.create_texture(desc(size, DEPTH, SampleCount::X1, usage, "prepass_depth"));
     let Prepass {
@@ -84,49 +112,90 @@ pub(crate) fn add_prepass(
         draws,
         early,
         late,
+        normals,
     } = prepass;
-    add_depth_part(
-        graph,
-        "forward.prepass",
-        depth,
-        true,
-        (pipeline, draws, early),
-    );
+    let (first, second, normals) = match normals {
+        Some(n) => {
+            let target = graph.import_texture(
+                "prepass_normals",
+                n.texture,
+                desc(
+                    size,
+                    crate::pipelines::PREPASS_NORMALS,
+                    SampleCount::X1,
+                    NORMALS_USAGE,
+                    "",
+                ),
+                Layout::Undefined,
+                None,
+            );
+            (
+                PrepassPart::Normals(target, n.draws, n.early),
+                PrepassPart::Normals(target, Vec::new(), n.late),
+                Some(target),
+            )
+        }
+        None => (
+            PrepassPart::Depth(pipeline, draws, early),
+            PrepassPart::Depth(pipeline, Vec::new(), late),
+            None,
+        ),
+    };
+    add_depth_part(graph, "forward.prepass", depth, true, first);
+    let targets = PrepassTargets { depth, normals };
     let Some(split) = split else {
-        return (depth, None);
+        return (targets, None);
     };
     let view = split.view.clone();
     add_hzb(graph, depth, split);
     if let Some(m) = meshlets {
         m.add_late_pass(graph);
     }
-    add_depth_part(
-        graph,
-        "forward.prepass_late",
-        depth,
-        false,
-        (pipeline, Vec::new(), late),
-    );
-    (depth, view)
+    add_depth_part(graph, "forward.prepass_late", depth, false, second);
+    (targets, view)
 }
 
-/// One depth-only pass into `depth` (cleared when `clear`): `draws` then `buckets`.
+/// The normals target's usages: drawn, sampled by bindless index, read back by tests.
+pub(crate) const NORMALS_USAGE: TextureUsage = TextureUsage::RENDER_TARGET
+    .union(TextureUsage::SAMPLED)
+    .union(TextureUsage::BINDLESS)
+    .union(TextureUsage::COPY_SRC);
+
+/// One prepass part into `depth` (cleared when `clear`, as is the normals target).
 fn add_depth_part(
     graph: &mut RenderGraph,
     name: &str,
     depth: GraphTexture,
     clear: bool,
-    (pipeline, draws, buckets): (Pipeline, Vec<ShadowDraw>, Vec<BucketDraw>),
+    part: PrepassPart,
 ) {
+    let normals = match &part {
+        PrepassPart::Normals(target, ..) => Some(*target),
+        PrepassPart::Depth(..) => None,
+    };
     graph.add_pass_recorded(
         name,
         |p| {
             p.uses(depth, Use::DepthWrite);
+            if let Some(target) = normals {
+                p.uses(target, Use::ColorWrite);
+            }
             p.side_effect();
         },
         Some(Box::new(move |ctx: &mut PassContext<'_>| {
+            let colors = normals.map_or_else(Vec::new, |target| {
+                vec![ColorAttachment {
+                    texture: ctx.texture(target),
+                    resolve: None,
+                    load: match clear {
+                        true => LoadOp::Clear(ClearValue::Color([0.0; 4])),
+                        false => LoadOp::Load,
+                    },
+                    store: StoreOp::Store,
+                }]
+            });
             ctx.commands.push(Command::BeginRenderPass(RenderPassDesc {
-                colors: Vec::new(),
+                colors,
                 depth: Some(DepthAttachment {
                     texture: ctx.texture(depth),
                     resolve: None,
@@ -138,17 +207,25 @@ fn add_depth_part(
                 }),
                 extent: None,
             }));
-            if !draws.is_empty() {
-                ctx.commands.push(Command::SetPipeline(pipeline));
+            match &part {
+                PrepassPart::Depth(pipeline, draws, buckets) => {
+                    if !draws.is_empty() {
+                        ctx.commands.push(Command::SetPipeline(*pipeline));
+                    }
+                    for draw in draws {
+                        ctx.commands.push(Command::PushConstants(draw.push.bytes()));
+                        ctx.commands.push(Command::Draw {
+                            vertices: 0..draw.vertices,
+                            instances: 0..draw.instances,
+                        });
+                    }
+                    draw_buckets(buckets, &mut ctx.commands.commands, None);
+                }
+                PrepassPart::Normals(_, draws, buckets) => {
+                    let bound = draw_m1(draws, &mut ctx.commands.commands, None);
+                    draw_buckets(buckets, &mut ctx.commands.commands, bound);
+                }
             }
-            for draw in &draws {
-                ctx.commands.push(Command::PushConstants(draw.push.bytes()));
-                ctx.commands.push(Command::Draw {
-                    vertices: 0..draw.vertices,
-                    instances: 0..draw.instances,
-                });
-            }
-            draw_buckets(&buckets, &mut ctx.commands.commands, None);
             ctx.commands.push(Command::EndRenderPass);
             Ok(())
         })),
@@ -450,12 +527,21 @@ fn record(c: &Contents, commands: &mut Vec<Command>) {
         }
     };
     full(&c.sky, 3, commands);
-    let mut bound = None;
     let opaque = c.draws.iter().take_while(|d| !d.blend).count();
-    for (i, draw) in c.draws.iter().enumerate() {
-        if i == opaque {
-            bound = draw_buckets(&c.buckets, commands, bound);
-        }
+    let bound = draw_m1(&c.draws[..opaque], commands, None);
+    let bound = draw_buckets(&c.buckets, commands, bound);
+    draw_m1(&c.draws[opaque..], commands, bound);
+    full(&c.grid, 6, commands);
+    full(&c.over, 3, commands);
+}
+
+/// Records M1 draws, binding each one's pipeline when it changes; returns the pipeline left bound.
+fn draw_m1(
+    draws: &[Draw],
+    commands: &mut Vec<Command>,
+    mut bound: Option<Pipeline>,
+) -> Option<Pipeline> {
+    for draw in draws {
         if bound != Some(draw.pipeline) {
             commands.push(Command::SetPipeline(draw.pipeline));
             bound = Some(draw.pipeline);
@@ -466,11 +552,7 @@ fn record(c: &Contents, commands: &mut Vec<Command>) {
             instances: 0..draw.instances,
         });
     }
-    if opaque == c.draws.len() {
-        draw_buckets(&c.buckets, commands, bound);
-    }
-    full(&c.grid, 6, commands);
-    full(&c.over, 3, commands);
+    bound
 }
 
 /// Records the buckets' draws; returns the pipeline left bound.

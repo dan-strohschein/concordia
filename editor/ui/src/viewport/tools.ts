@@ -46,6 +46,7 @@ export const VIEW_MODES = [
   { id: "vsm_levels", label: "Shadow Levels" },
   { id: "vsm_cache", label: "Shadow Cache" },
   { id: "shadow_mask", label: "Sun Visibility" },
+  { id: "prepass_normals", label: "Prepass Normals" },
 ] as const;
 export type ViewModeId = (typeof VIEW_MODES)[number]["id"];
 

@@ -128,6 +128,8 @@ pub(crate) struct FrameParams<'a> {
     pub(crate) vsm: Option<[u32; 4]>,
     /// The GI probes' parameter block (bindless; None: GI off; M4 4.8).
     pub(crate) gi: Option<u32>,
+    /// The camera prepass's normals target (bindless; None: not drawn; M9 9.0b4).
+    pub(crate) prepass_normals: Option<u32>,
 }
 
 /// The environment as the shader sees it.
@@ -182,7 +184,12 @@ pub(crate) fn frame_block(p: &FrameParams<'_>) -> Vec<u8> {
         [views + 1, params, table, levels]
     });
     out.extend(vsm.iter().flat_map(|w| w.to_le_bytes()));
-    let gi = [p.gi.map_or(0, |i| i + 1), 0, 0, 0];
+    let gi = [
+        p.gi.map_or(0, |i| i + 1),
+        p.prepass_normals.map_or(0, |i| i + 1),
+        0,
+        0,
+    ];
     out.extend(gi.iter().flat_map(|w| w.to_le_bytes()));
     out
 }

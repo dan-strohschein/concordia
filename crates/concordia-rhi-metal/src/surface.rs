@@ -114,6 +114,7 @@ impl SurfaceEntry {
             format: self.format,
             usage: TextureUsage::RENDER_TARGET,
             label: "surface image".into(),
+            ..Default::default()
         };
         Ok(Some((drawable, desc)))
     }

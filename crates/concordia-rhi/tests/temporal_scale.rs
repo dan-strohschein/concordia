@@ -111,6 +111,7 @@ fn texture_desc(size: [u32; 2], format: Format, usage: TextureUsage) -> TextureD
         format,
         usage,
         label: "t".into(),
+        ..Default::default()
     }
 }
 

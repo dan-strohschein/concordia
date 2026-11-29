@@ -7,7 +7,7 @@ use concordia_assets::{AssetRef, Material, MeshData};
 use concordia_core::id::EntityId;
 use concordia_core::math::{Mat4, UVec3, Vec3};
 
-use super::technique::{GiFrame, Prepared, Technique};
+use super::technique::{GiFrame, Prepared, ScreenInputs, Technique};
 use super::{GiInputs, GiInstance, GiLight, GiProbes, GiScene, GiSettings, GiSun, ProbeGrid};
 use crate::{PunctualKind, RenderError, RenderWorld};
 
@@ -69,6 +69,11 @@ impl Technique for ProbeTechnique {
 
     fn ray_queries(&self) -> bool {
         self.probes.as_ref().is_some_and(GiProbes::ray_queries)
+    }
+
+    /// Probes trace the scene, not the screen.
+    fn needs(&self) -> ScreenInputs {
+        ScreenInputs::default()
     }
 
     /// This frame's probe update and the parameter block's bindless index for sampling.

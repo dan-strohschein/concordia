@@ -13,6 +13,24 @@ use super::probe_technique::ProbeTechnique;
 use super::{Gi, GiSettings, GiTechnique};
 use crate::{RenderError, RenderWorld};
 
+/// The screen inputs a technique reads, so the renderer runs the passes that make them (9.0b4).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct ScreenInputs {
+    /// The camera prepass's depth.
+    pub depth: bool,
+    /// The prepass's normals and roughness (`forward_pass::PrepassNormals`).
+    pub normals: bool,
+    /// The hierarchical depth buffer.
+    pub hzb: bool,
+}
+
+impl ScreenInputs {
+    /// Whether any of them needs the camera prepass.
+    pub(crate) fn prepass(self) -> bool {
+        self.depth || self.normals || self.hzb
+    }
+}
+
 /// What a frame gives GI.
 #[derive(Clone, Copy)]
 pub(crate) struct GiFrame<'a> {
@@ -49,6 +67,8 @@ pub(crate) trait Technique: Send {
     fn prepare(&mut self, frame: &GiFrame<'_>) -> Result<Option<Prepared>, RenderError>;
     /// Whether it traces with ray queries.
     fn ray_queries(&self) -> bool;
+    /// The screen inputs it reads.
+    fn needs(&self) -> ScreenInputs;
 }
 
 /// The technique `gi` runs (`None` while off); the one place that matches on [`GiTechnique`].
@@ -87,8 +107,11 @@ mod tests {
         assert_eq!(made.name(), "probes");
     }
 
-    /// Adds one named pass and no parameter block.
-    struct OnePass;
+    /// Adds one named pass and no parameter block, reading `needs` from the screen.
+    #[derive(Default)]
+    struct OnePass {
+        needs: ScreenInputs,
+    }
 
     impl Technique for OnePass {
         fn name(&self) -> &'static str {
@@ -111,18 +134,26 @@ mod tests {
         fn ray_queries(&self) -> bool {
             false
         }
+        fn needs(&self) -> ScreenInputs {
+            self.needs
+        }
     }
 
-    #[test]
-    fn a_technique_plugs_in_without_renderer_changes() {
-        let Some(device) = crate::test_gpu::device() else {
-            return;
-        };
+    /// A renderer running `technique` (no GI when `None`), or `None` without a device.
+    fn renderer_with(technique: Option<OnePass>) -> Option<crate::Renderer> {
+        let device = crate::test_gpu::device()?;
         let toolchain =
             concordia_shaders::SlangToolchain::locate().expect("run `just slang-fetch`");
         let compiler = concordia_shaders::SlangcCompiler::new(toolchain);
         let mut renderer = crate::Renderer::new(device, Box::new(compiler)).unwrap();
-        renderer.plug_gi_technique(Box::new(OnePass));
+        if let Some(t) = technique {
+            renderer.plug_gi_technique(Box::new(t));
+        }
+        Some(renderer)
+    }
+
+    /// One 16 × 16 frame of an empty world; returns the frame graph's passes.
+    fn passes(renderer: &mut crate::Renderer) -> Vec<String> {
         let request = crate::RenderRequest {
             camera: None,
             view: Some(crate::View {
@@ -141,6 +172,15 @@ mod tests {
         renderer
             .render(&crate::RenderWorld::default(), &mut assets, &request)
             .unwrap();
+        renderer.stats().passes
+    }
+
+    #[test]
+    fn a_technique_plugs_in_without_renderer_changes() {
+        let Some(mut renderer) = renderer_with(Some(OnePass::default())) else {
+            return;
+        };
+        let _ = passes(&mut renderer);
         let stats = renderer.stats();
         assert!(
             stats.passes.iter().any(|p| p == "gi.test"),
@@ -150,5 +190,39 @@ mod tests {
         assert_eq!(stats.gi.technique, "test");
         assert_eq!(stats.gi.passes, ["gi.test"]);
         assert!(!stats.gi.ray_queries);
+    }
+
+    /// M9 9.0b4: a technique reading normals gets the prepass without virtual shadow maps.
+    #[test]
+    fn prepass_runs_without_vsm_when_the_technique_asks() {
+        let normals = ScreenInputs {
+            depth: true,
+            normals: true,
+            hzb: false,
+        };
+        let Some(mut renderer) = renderer_with(Some(OnePass { needs: normals })) else {
+            return;
+        };
+        let names = passes(&mut renderer);
+        assert!(names.iter().any(|p| p == "forward.prepass"), "{names:?}");
+        let at = |n: &str| names.iter().position(|p| p == n);
+        assert!(
+            at("forward.prepass") < at("gi.test"),
+            "the prepass runs before GI: {names:?}"
+        );
+    }
+
+    #[test]
+    fn no_prepass_when_nothing_asks() {
+        for technique in [None, Some(OnePass::default())] {
+            let Some(mut renderer) = renderer_with(technique) else {
+                return;
+            };
+            let names = passes(&mut renderer);
+            assert!(
+                !names.iter().any(|p| p.starts_with("forward.prepass")),
+                "{names:?}"
+            );
+        }
     }
 }

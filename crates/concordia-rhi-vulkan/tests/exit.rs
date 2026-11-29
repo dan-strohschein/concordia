@@ -46,6 +46,7 @@ fn busy(device: &dyn Device) {
             format: Format::Rgba8Unorm,
             usage: TextureUsage::RENDER_TARGET,
             label: "busy".into(),
+            ..Default::default()
         })
         .expect("a target");
     let mut list = CommandList::new("busy");

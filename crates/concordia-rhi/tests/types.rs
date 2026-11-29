@@ -5,7 +5,7 @@ use std::num::{NonZeroU32, NonZeroU64};
 use concordia_rhi::{
     Access, AccessFlags, BufferDesc, BufferUsage, ClearValue, ColorAttachment, Command,
     CommandList, Format, Layout, LoadOp, MemoryLocation, RenderPassDesc, SampleCount, Stages,
-    StoreOp, Texture, TextureDesc, TextureUsage,
+    StoreOp, Texture, TextureDesc, TextureDimension, TextureUsage,
 };
 use proptest::prelude::*;
 
@@ -22,7 +22,69 @@ fn tex(width: u32, height: u32) -> TextureDesc {
         format: Format::Rgba8Unorm,
         usage: TextureUsage::RENDER_TARGET | TextureUsage::COPY_SRC,
         label: "t".into(),
+        ..TextureDesc::default()
     }
+}
+
+fn volume(side: u32, depth: u32) -> TextureDesc {
+    TextureDesc {
+        width: nz(side),
+        height: nz(side),
+        depth: nz(depth),
+        dimension: TextureDimension::D3,
+        format: Format::Rgba16Float,
+        usage: TextureUsage::SAMPLED | TextureUsage::STORAGE | TextureUsage::COPY_DST,
+        label: "volume".into(),
+        ..TextureDesc::default()
+    }
+}
+
+/// M9 9.0b3: 3D textures are single-sample, sampled or storage, never depth or render targets, and
+/// at most `MAX_TEXTURE_3D_DIM` on each side; a 2D texture has depth 1.
+#[test]
+fn texture_3d_descriptors_are_validated() {
+    assert!(volume(8, 4).validate().is_ok());
+    let refused = |desc: TextureDesc, why: &str| {
+        let e = desc.validate().expect_err(why);
+        assert!(e.to_string().contains(why), "{why}: {e}");
+    };
+    refused(
+        TextureDesc {
+            samples: SampleCount::X4,
+            ..volume(8, 4)
+        },
+        "single-sample",
+    );
+    refused(
+        TextureDesc {
+            usage: TextureUsage::RENDER_TARGET | TextureUsage::SAMPLED,
+            ..volume(8, 4)
+        },
+        "render target",
+    );
+    refused(
+        TextureDesc {
+            format: Format::Depth32Float,
+            usage: TextureUsage::SAMPLED,
+            ..volume(8, 4)
+        },
+        "depth format",
+    );
+    refused(volume(8, concordia_rhi::MAX_TEXTURE_3D_DIM + 1), "exceeds");
+    refused(volume(concordia_rhi::MAX_TEXTURE_3D_DIM + 1, 1), "exceeds");
+    refused(
+        TextureDesc {
+            depth: nz(2),
+            ..tex(8, 8)
+        },
+        "depth 1",
+    );
+    // Mips shrink every side, depth included: an 8 × 8 × 32 volume has six.
+    let mut deep = volume(8, 32);
+    deep.mip_levels = nz(6);
+    assert!(deep.validate().is_ok());
+    deep.mip_levels = nz(7);
+    assert!(deep.validate().is_err());
 }
 
 #[test]

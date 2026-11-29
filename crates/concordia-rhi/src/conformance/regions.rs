@@ -201,6 +201,7 @@ fn texture(device: &dyn Device, size: u32, mips: u32, format: Format) -> Texture
             format,
             usage: TextureUsage::COPY_SRC | TextureUsage::COPY_DST,
             label: "copy".into(),
+            ..Default::default()
         })
         .expect("create texture")
 }
@@ -262,12 +263,12 @@ fn copy(src: Texture, s: TextureOrigin, dst: Texture, d: TextureOrigin, w: u32, 
         src_origin: s,
         dst,
         dst_origin: d,
-        extent: [nz(w), nz(h)],
+        extent: [nz(w), nz(h), nz(1)],
     }
 }
 
 fn at(mip: u32, x: u32, y: u32) -> TextureOrigin {
-    TextureOrigin { mip, x, y }
+    TextureOrigin { mip, x, y, z: 0 }
 }
 
 /// Regions copy texel for texel from any mip to any position of another texture.
