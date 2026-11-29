@@ -11,8 +11,7 @@ use concordia_pathtrace::{GpuTracer, Settings, Traversal};
 
 /// The device, when it has ray queries.
 fn ray_query_device() -> Option<Arc<dyn concordia_rhi::Device>> {
-    let device: Arc<dyn concordia_rhi::Device> =
-        Arc::from(concordia_rhi_metal::new_headless().ok()?);
+    let device = common::device().ok()?;
     if !device.caps().ray_tracing {
         eprintln!("no ray queries on this device: skipped");
         return None;
@@ -61,10 +60,9 @@ fn hardware_and_software_traversal_trace_the_same_image() {
 
 #[test]
 fn the_tracer_traverses_in_hardware_where_it_is_accelerated() {
-    let Ok(device) = concordia_rhi_metal::new_headless() else {
+    let Ok(device) = common::device() else {
         return;
     };
-    let device: Arc<dyn concordia_rhi::Device> = Arc::from(device);
     let caps = device.caps();
     let want = match caps.ray_tracing && caps.hw_ray_tracing {
         true => Traversal::Hardware,
