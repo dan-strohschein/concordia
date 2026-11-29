@@ -29,8 +29,9 @@ pub struct ContactEnded {
 }
 
 /// Signal: a contact with `other` began this hard (M8 8.0b): the closing speed along the contact
-/// normal times the pair's reduced mass, in N·s, at `point` (world space). Raised only on
-/// entities with [`crate::ContactReports`] whose threshold it meets, and never for sensors.
+/// normal times the pair's reduced mass, in N·s, at `point` (world space), pushing this entity
+/// along `normal`. Raised only on entities with [`crate::ContactReports`] whose threshold it
+/// meets, and never for sensors.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[reflect(signal, category = "Physics")]
 #[serde(deny_unknown_fields)]
@@ -41,4 +42,6 @@ pub struct ContactImpact {
     pub strength: f32,
     /// Where the contact began.
     pub point: Vec3,
+    /// The unit direction the contact pushes this entity: from `other` towards it (M8 8.11c2).
+    pub normal: Vec3,
 }

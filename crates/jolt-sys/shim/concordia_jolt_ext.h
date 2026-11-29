@@ -86,10 +86,12 @@ typedef struct CjContactEvent {
     uint64_t b;
     bool started; /* false: ended */
     bool sensor;
-    /* Started only: closing speed along the normal times the pair's reduced mass (N s), and the
-     * first contact point (world space). */
+    /* Started only: closing speed along the normal times the pair's reduced mass (N s), the
+     * first contact point (world space) and the unit contact normal from a towards b (the way
+     * the contact pushes b). */
     float strength;
     float point[3];
+    float normal[3];
 } CjContactEvent;
 
 typedef struct CjRayHit {

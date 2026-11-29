@@ -43,6 +43,8 @@ M8 8.9: `cj_overlap_box` (Jolt's broad-phase `CollideAABox` over a layer mask, w
 
 M8 8.0b: a started `CjContactEvent` carries `strength` (closing speed along the normal times the reduced mass) and the first contact `point`.
 
+M8 8.11c2: and the unit contact `normal` from `a` towards `b` (Jolt's manifold normal points from body 1 to body 2; flipped when body 1 is `b`); bindings regenerated.
+
 ## Engineering rules
 These apply to every change, by humans and agents alike.
 1. **TDD on every phase.** Write the tests first, see them fail, implement, then refactor.

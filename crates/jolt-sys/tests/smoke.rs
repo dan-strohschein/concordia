@@ -436,3 +436,65 @@ fn overlap_box_finds_bodies_by_their_bounds() {
         j::cj_world_destroy(world);
     }
 }
+
+/// The started events of a sphere (user 2) dropped onto a floor (user 1), the floor added to
+/// the world first or second.
+fn landing_events(floor_first: bool) -> Vec<j::CjContactEvent> {
+    j::init().unwrap();
+    // SAFETY: the world is created, used and destroyed here; descs and buffers outlive the calls.
+    unsafe {
+        let world = j::cj_world_create(&world_desc());
+        let mut floor = body(
+            j::CjShapeKind::CJ_SHAPE_BOX,
+            [50.0, 1.0, 50.0],
+            [0.0, -1.0, 0.0],
+            j::CjMotion::CJ_MOTION_STATIC,
+        );
+        floor.user = 1;
+        let mut sphere = body(
+            j::CjShapeKind::CJ_SHAPE_SPHERE,
+            [0.5, 0.0, 0.0],
+            [0.0, 2.0, 0.0],
+            j::CjMotion::CJ_MOTION_DYNAMIC,
+        );
+        sphere.user = 2;
+        let order = match floor_first {
+            true => [floor, sphere],
+            false => [sphere, floor],
+        };
+        for d in &order {
+            assert_ne!(j::cj_body_add(world, d), j::CJ_NO_BODY);
+        }
+        let mut events = Vec::new();
+        for _ in 0..60 {
+            assert_eq!(j::cj_world_step(world, 1.0 / 60.0, 1), 0);
+            let mut out = [std::mem::zeroed::<j::CjContactEvent>(); 8];
+            let n = j::cj_world_drain_events(world, out.as_mut_ptr(), out.len());
+            events.extend(out[..n].iter().filter(|e| e.started).copied());
+        }
+        j::cj_world_destroy(world);
+        events
+    }
+}
+
+/// A started contact reports a unit normal pointing from `a` towards `b` (the way it pushes
+/// `b`), whichever body Jolt numbered first (M8 8.11c2).
+#[test]
+fn contact_events_carry_a_unit_normal_from_a_to_b() {
+    for floor_first in [true, false] {
+        let events = landing_events(floor_first);
+        assert_eq!(events.len(), 1, "one landing: {events:?}");
+        let e = events[0];
+        let n = e.normal;
+        let length = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+        assert!((length - 1.0).abs() < 1e-4, "unit: {n:?}");
+        // The floor pushes the sphere up, and the sphere the floor down.
+        let up = if e.b == 2 { 1.0 } else { -1.0 };
+        assert!(
+            (n[1] - up).abs() < 1e-3,
+            "floor first {floor_first}: a {} b {} normal {n:?}",
+            e.a,
+            e.b
+        );
+    }
+}

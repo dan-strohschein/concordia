@@ -106,12 +106,14 @@ fn loaded(looks: Option<PieceLooks>) -> Arc<MemorySource> {
     ))
 }
 
-/// A blow: on tick `tick`, an impact of `strength` at `local` (in the slab's mesh space).
+/// A blow: on tick `tick`, an impact of `strength` at `local` (in the slab's mesh space),
+/// pushing along `normal` (world space; zero: no direction).
 #[derive(Clone, Copy)]
 pub struct Blow {
     pub tick: u64,
     pub local: Vec3,
     pub strength: f32,
+    pub normal: Vec3,
 }
 
 pub struct Run {
@@ -241,6 +243,7 @@ pub fn run_with(r: &Run, ticks: u32, source: Arc<MemorySource>) -> World {
                                 other: id,
                                 strength: b.strength,
                                 point,
+                                normal: b.normal,
                             },
                         );
                     }
@@ -290,5 +293,6 @@ pub fn middle(tick: u64) -> Blow {
         tick,
         local: Vec3::new(1.0, 0.5, 0.5),
         strength: 150.0,
+        normal: Vec3::ZERO,
     }
 }

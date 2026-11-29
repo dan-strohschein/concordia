@@ -161,6 +161,7 @@ fn break_budget_defers_excess_breaks_to_later_ticks() {
             tick: 5,
             local: Vec3::new(1.0, 0.5, 0.5),
             strength: 1000.0,
+            normal: Vec3::ZERO,
         }],
         ..Run::default()
     };
@@ -192,6 +193,7 @@ fn destruction_hash_is_identical_at_1_2_and_8_threads() {
                     tick: 20,
                     local: Vec3::new(0.5, 0.5, 0.5),
                     strength: 500.0,
+                    normal: Vec3::ZERO,
                 },
             ],
             ..Run::default()

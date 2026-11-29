@@ -4,7 +4,7 @@
 Destruction at runtime: a fractured breakable (`concordia-fracture`) is one Jolt body in play until impacts strain its bonds past their strength. Then it splits into its connected parts, deterministically. Play only; the edit world is never touched (ADR-0032).
 
 ## Public entry points
-- Components: `Breakable { recipe, anchors, impact_radius }` (authored, with a `Transform` and a `RigidBody`), `Fragment { recipe, anchors, impact_radius, pieces, damage, broken }` (runtime)
+- Components: `Breakable { recipe, anchors, impact_radius }` (authored, with a `Transform` and a `RigidBody`), `Fragment { recipe, anchors, impact_radius, pieces, damage, broken }` (runtime), `Absorbed { blows: [AbsorbedBlow { point, push, speed, pieces }] }` (runtime, 8.11c2)
 - `destruction_system(Arc<dyn BreakableSource>, DestructionSettings { breaks_per_tick, max_debris, debris_lifetime, min_debris_volume })`: the `destruction.break` system for `PostPhysics`
 - `BreakableSource` (`load(recipe) -> Arc<Loaded { fracture, structure, looks }>`), `MemorySource` (`with(recipe, loaded)`); `PieceLooks { surface, interior, interior_material }`: how the pieces are drawn (none: not drawn)
 - `Field { shape: FieldShape { Sphere, Box, Plane, Everywhere }, falloff: Falloff { None, Linear, InverseSquare }, effect: FieldEffect { Strain, Crumble, Anchor, Kill, Force, Impulse, Sleep, Disable }, magnitude, duration }` (an ordinary component, placed by its `Transform`), `FieldAge` (play-only), `Field::weight`, `Field::away` (the way it pushes a point)
@@ -24,6 +24,10 @@ Destruction at runtime: a fractured breakable (`concordia-fracture`) is one Jolt
   - keeps the parent's transform;
   - moves as it did inside the whole (v + ω × r at its centre of mass, same ω), so momentum is kept;
   - is static if it holds an anchor, otherwise dynamic.
+- The push an anchor absorbed (8.11c2): a static (or kinematic) fragment takes no push from a contact, so an impact's momentum would be lost to it.
+  - When a `ContactImpact` on such a fragment leaves bonds due, `damage` keeps it as an `AbsorbedBlow`: the impact point and normal (mesh space), the pieces it frees (those in no anchored part once every due bond breaks) and speed = strength / Σ mass × reach over them, where reach = 1 − d / `impact_radius` (0 beyond) and d is the distance to the piece's centre.
+  - At a split, each loose part gets an `Impulse` (at its centre of mass) of speed × Σ mass × reach over its pieces in the blow, along the normal; anchored parts carry the blows on, for breaks the budget deferred. So nearer parts fly faster, and the parts never get more than the strength in all.
+  - `settle_absorbed` drops a fragment's blows once it has no bond due. Dynamic wholes never absorb: their parts inherit v + ω × r as before.
 - Fragment state is a component, so it is hashed, saved and restored with the play world. Nothing iterates a hash map.
 - Fields act at one point each tick: after setup, before impacts, fields in id order over fragments in id order.
   - `Strain` adds magnitude × weight × dt to each bond inside it.
@@ -62,7 +66,7 @@ The debug layers and the preview: `tests/debug.rs`.
 - Müller, Chentanez and Kim, "Real Time Dynamic Fracture with Volumetric Approximate Convex Decompositions" (SIGGRAPH 2013); Jolt Physics documentation (compound shapes, contact listeners); Glenn Fiedler, "Snapshot Compression" (Gaffer On Games, 2015: smallest-three quaternions, quantized positions) for the cache's samples.
 
 ## Status
-M8 8.3: breakables, strain, the break budget, splits with momentum, anchors, the `[destruction]` module. 8.4a: fields (strain, crumble, anchor, kill), `destruction.crumble` and `destruction.apply_strain`. 8.5a: the debris budget, lifetime and small-debris collision. 8.4b: force, impulse, sleep and disable through `concordia-physics`'s `Impulse`, `Sleep` and `PhysicsDisabled`. 8.5b: fragments drawn as rigid pieces of two shared meshes (2 instanced draws per breakable), the `destruction` bench, `breaking_damage` (crumble reached only bonds whose strength rounded up in `f32`). 8.5c: one palette per breakable (`PieceRenderer.group`). Distance LOD (coarser breaking far away) waits for cluster levels at runtime. 8.6a: destruction caches (record, play, staleness, switching to live). 8.6b: rebuilding from the replay, exported `.dcache` files. 8.9: `ClothPushes`, the fields' adapter for cloth; `Field::away` shared with the fragments' pushes.
+M8 8.3: breakables, strain, the break budget, splits with momentum, anchors, the `[destruction]` module. 8.4a: fields (strain, crumble, anchor, kill), `destruction.crumble` and `destruction.apply_strain`. 8.5a: the debris budget, lifetime and small-debris collision. 8.4b: force, impulse, sleep and disable through `concordia-physics`'s `Impulse`, `Sleep` and `PhysicsDisabled`. 8.5b: fragments drawn as rigid pieces of two shared meshes (2 instanced draws per breakable), the `destruction` bench, `breaking_damage` (crumble reached only bonds whose strength rounded up in `f32`). 8.5c: one palette per breakable (`PieceRenderer.group`). Distance LOD (coarser breaking far away) waits for cluster levels at runtime. 8.6a: destruction caches (record, play, staleness, switching to live). 8.6b: rebuilding from the replay, exported `.dcache` files. 8.9: `ClothPushes`, the fields' adapter for cloth; `Field::away` shared with the fragments' pushes. 8.11c2: `Absorbed`, the push an anchor absorbed, given to the parts an impact frees (`tests/impact_push.rs`).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

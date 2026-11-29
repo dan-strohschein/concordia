@@ -154,6 +154,7 @@ impl JoltWorld {
                 sensor: false,
                 strength: 0.0,
                 point: [0.0; 3],
+                normal: [0.0; 3],
             };
             pending
         ];

@@ -112,3 +112,55 @@ fn contact_reports_reject_bad_thresholds() {
     }
     assert_eq!(ContactReports::new(0.0).unwrap().min_strength, 0.0);
 }
+
+/// Each side of an impact hears the unit normal along which the contact pushes it (M8 8.11c2):
+/// the ground pushes the ball up and the ball the ground down, whichever entity came first and
+/// whichever body Jolt made first (the late ground has the lower id but the later body).
+#[test]
+fn impacts_report_the_unit_normal_that_pushes_each_side() {
+    for order in ["ground first", "ball first", "late ground"] {
+        let mut sim = Sim::new();
+        let (ground, heard) = match order {
+            "ground first" => {
+                let g = sim.ground();
+                (g, ball(&mut sim, 0.0))
+            }
+            "ball first" => {
+                let b = ball(&mut sim, 0.0);
+                (sim.ground(), b)
+            }
+            _ => {
+                let b = ball(&mut sim, 0.0);
+                sim.step(1);
+                let g: EntityId = "00000000-0000-7000-8000-000000000001".parse().unwrap();
+                assert!(g < b);
+                sim.world.spawn_with_id(g).unwrap();
+                let floor = ColliderShape::Box {
+                    half_extents: Vec3::new(30.0, 0.5, 30.0),
+                };
+                let at = Vec3::new(0.0, -0.5, 0.0);
+                sim.insert(g, at, RigidBody::fixed(), Collider::new(floor));
+                (g, b)
+            }
+        };
+        for id in [ground, heard] {
+            sim.world
+                .insert(id, ContactReports { min_strength: 1.0 })
+                .unwrap();
+        }
+        let log = run(sim, 90);
+        assert_eq!(log.len(), 2, "both sides, once: {log:?}");
+        for (on, impact) in &log {
+            let up = if *on == heard { 1.0 } else { -1.0 };
+            assert!(
+                (impact.normal.length() - 1.0).abs() < 1e-4,
+                "unit: {impact:?}"
+            );
+            assert!(
+                (impact.normal - Vec3::new(0.0, up, 0.0)).length() < 1e-3,
+                "{order}, on the {}: {impact:?}",
+                if *on == heard { "ball" } else { "ground" }
+            );
+        }
+    }
+}

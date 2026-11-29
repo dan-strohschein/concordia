@@ -413,19 +413,22 @@ impl PhysicsRuntime {
 
     /// Raises this step's contact changes as signals on both entities, in `(a, b)` id order.
     fn raise_contacts(&mut self, world: &mut World) {
-        let mut contacts: Vec<(EntityId, EntityId, bool, bool, f32, Vec3)> = self
+        let mut contacts: Vec<Contact> = self
             .jolt
             .drain_events()
             .into_iter()
             .filter_map(|e| {
                 let (x, y) = (*self.users.get(&e.a)?, *self.users.get(&e.b)?);
                 let point = Vec3::from_array(e.point);
-                Some((x.min(y), x.max(y), e.started, e.sensor, e.strength, point))
+                // Jolt's normal pushes its `b`; here it pushes the higher entity id.
+                let normal = Vec3::from_array(e.normal) * if x < y { 1.0 } else { -1.0 };
+                let (started, sensor, strength) = (e.started, e.sensor, e.strength);
+                Some((x.min(y), x.max(y), started, sensor, strength, point, normal))
             })
             .collect();
         contacts.sort_by_key(|c| (c.0, c.1, c.2, c.3));
-        for (a, b, started, sensor, strength, point) in contacts {
-            for (on, other) in [(a, b), (b, a)] {
+        for (a, b, started, sensor, strength, point, normal) in contacts {
+            for (on, other, normal) in [(a, b, -normal), (b, a, normal)] {
                 if !started {
                     world.signal(on, ContactEnded { other, sensor });
                     continue;
@@ -439,6 +442,7 @@ impl PhysicsRuntime {
                             other,
                             strength,
                             point,
+                            normal,
                         },
                     );
                 }
@@ -446,6 +450,10 @@ impl PhysicsRuntime {
         }
     }
 }
+
+/// A contact change: the pair in id order, started, sensor, strength, point, and the normal that
+/// pushes the higher id.
+type Contact = (EntityId, EntityId, bool, bool, f32, Vec3, Vec3);
 
 pub(crate) fn source_of(world: &World, id: EntityId) -> Option<(Transform, Source)> {
     if world.get::<PhysicsDisabled>(id).is_some() {

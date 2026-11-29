@@ -23,7 +23,7 @@ pub use cache_methods::{
     DestructionRebuild, DestructionRecord,
 };
 pub use cloth::ClothPushes;
-pub use components::{Breakable, DebrisAge, Fragment, Played};
+pub use components::{Absorbed, AbsorbedBlow, Breakable, DebrisAge, Fragment, Played};
 pub use debug::{strain_color, strength_color};
 pub use error::DestructionError;
 pub use fields::{Falloff, Field, FieldAge, FieldEffect, FieldShape};

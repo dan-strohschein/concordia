@@ -4,12 +4,10 @@
 //! budget; a golden of the aftermath), a strain field crumbles only the region it covers, and a
 //! recorded collapse plays back within the cache's quantization.
 //!
-//! **The blast.** The anchored wall is one static body until it splits, so the projectile's blow
-//! goes into the anchor: the ball bounces off, and the parts it breaks free start at rest (the
-//! whole's momentum, zero), wedged in their courses. Debris that never moves would make settling
-//! and playback trivial, so the shot's scenes add a force field behind the impact (as 8.5b's
-//! golden does). It acts only on what is loose (a static body takes no push), so it throws the
-//! freed bricks out after the split, and the ground is outside it.
+//! **The shot alone throws the bricks** (8.11c2). The anchored wall is one static body until it
+//! splits, so the projectile's blow goes into the anchor and the ball bounces off; the parts the
+//! blow frees get the push the anchor absorbed, along the impact's normal (8.11c used a force
+//! field behind the impact instead).
 //!
 //! Counted in ticks, not wall-clock time (`[sim] rate_hz` is 60): the gate runs as a debug build.
 
@@ -33,7 +31,7 @@ const FIRE_AT: u64 = 20;
 /// Ticks from firing within which the wall must first split (the ball flies 9.6 m at 30 m/s:
 /// about 19 ticks; measured: the first split 22 ticks after the press).
 const SPLITS_WITHIN: u32 = 40;
-/// Ticks after the first split within which debris must settle: 3 s (measured: 122 ticks).
+/// Ticks after the first split within which debris must settle: 3 s (measured: 147 ticks).
 const SETTLES_WITHIN: u32 = 180;
 /// Ticks debris must then stay settled.
 const STAYS_SETTLED: u32 = 30;
@@ -48,33 +46,25 @@ const MOMENTUM_EPSILON: f32 = 1e-3;
 const CACHE_STEP: f32 = 0.001;
 const CACHE_ANGLE_DEG: f32 = 0.1;
 /// Ticks the thread-count runs compare: the press, the hit, the splits (from tick 42) and the
-/// blast throwing the debris out, about 40 ticks after.
+/// debris flying, about 40 ticks after.
 const HASHED_TICKS: u64 = FIRE_AT + 60;
-/// The blast behind the impact: a sphere around this point (the ball meets the wall about 2.15 m
-/// up, at x = 0; this is 0.6 m behind it) ...
-const BLAST_AT: [f32; 3] = [0.0, 2.15, -0.6];
-/// ... this big (m; it stops 0.75 m above the ground) ...
-const BLAST_RADIUS: f32 = 1.4;
-/// ... pushing what is loose inside it with this force (N), fading to nothing at its edge.
-const BLAST_FORCE: f32 = 1500.0;
+/// Thrown: a loose part flew away from the shooter (along −z) at least this fast (m/s; measured:
+/// 2.26 to 4.14) ...
+const THROWN_SPEED: f32 = 2.0;
+/// ... and ended behind the wall, at least this far past where it was (m: a brick's depth;
+/// measured: 0.38 to 4.5).
+const THROWN_BEHIND: f32 = 0.25;
+/// At least this many loose parts must be thrown (measured: all 30).
+const THROWN_PARTS: usize = 25;
 
-/// The quarry with the blast behind the wall and the launcher set to fire at [`FIRE_AT`];
-/// `configure` runs on its engine's config, and `setup` on the edit world before play starts.
+/// The quarry with the launcher set to fire at [`FIRE_AT`]; `configure` runs on its engine's
+/// config, and `setup` on the edit world before play starts.
 fn the_shot(
     configure: impl FnOnce(&mut concordia_api::EngineConfig),
     setup: impl FnOnce(&mut Quarry),
 ) -> Quarry {
     let mut q = Quarry::fresh_with(|_| {}, configure);
     setup(&mut q);
-    q.ok(
-        "entity.spawn",
-        json!({"actor": "agent:gate", "components": {
-            "Name": "Blast",
-            "Transform": {"translation": BLAST_AT, "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
-            "Field": {"shape": {"Sphere": {"radius": BLAST_RADIUS}}, "falloff": "Linear",
-                      "effect": "Force", "magnitude": BLAST_FORCE, "duration": 0.0}
-        }}),
-    );
     q.fire(FIRE_AT);
     q
 }
@@ -186,8 +176,9 @@ fn momentum(parts: &[&Part]) -> (Vec3, f32) {
 
 /// Item 1: the projectile, fired by injected input, hits the wall and breaks it. Every tick the
 /// anchored pieces stay exactly where the wall stood and the debris stays within the budget; on
-/// the tick of the first split the parts carry the whole's mass and momentum; and the debris,
-/// thrown out by the blast, settles within [`SETTLES_WITHIN`] ticks and stays settled.
+/// the tick of the first split the parts carry the whole's mass and momentum; the shot alone
+/// throws loose parts out behind the wall, away from the shooter; and the debris settles within
+/// [`SETTLES_WITHIN`] ticks and stays settled.
 #[test]
 fn m8_destruction_the_projectile_breaks_the_wall() {
     let started = std::time::Instant::now();
@@ -226,6 +217,8 @@ fn m8_destruction_the_projectile_breaks_the_wall() {
     // Then until the debris has settled and stayed so.
     let mut calm_since: Option<u64> = None;
     let mut fastest: f32 = 0.0;
+    // Each loose part's fastest speed away from the shooter (−z).
+    let mut away: BTreeMap<EntityId, f32> = BTreeMap::new();
     let end = split_at + u64::from(SETTLES_WITHIN + STAYS_SETTLED);
     while tick < end {
         q.step(1);
@@ -240,6 +233,10 @@ fn m8_destruction_the_projectile_breaks_the_wall() {
         );
         let speeds = loose.iter().map(|p| p.velocity.linear.length());
         fastest = speeds.fold(fastest, f32::max);
+        for p in loose.iter().filter(|p| p.kind == BodyKind::Dynamic) {
+            let v = away.entry(p.id).or_insert(0.0);
+            *v = v.max(-p.velocity.linear.z);
+        }
         match (loose.iter().all(|p| settled(p)), calm_since) {
             (true, None) => calm_since = Some(tick),
             (false, _) => calm_since = None,
@@ -265,17 +262,34 @@ fn m8_destruction_the_projectile_breaks_the_wall() {
         "the wall broke into loose parts: {}",
         loose.len()
     );
+    let thrown: Vec<(f32, f32)> = loose
+        .iter()
+        .map(|p| {
+            (
+                away.get(&p.id).copied().unwrap_or(0.0),
+                p.at.translation.z - placed().translation.z,
+            )
+        })
+        .filter(|&(speed, z)| speed >= THROWN_SPEED && z <= -THROWN_BEHIND)
+        .collect();
     assert!(
-        fastest > 1.0,
-        "the blast threw the debris out: {fastest} m/s"
+        thrown.len() >= THROWN_PARTS,
+        "the shot threw {} loose parts out behind the wall at {THROWN_SPEED} m/s or more \
+         (want {THROWN_PARTS}): {thrown:?}",
+        thrown.len()
     );
+    let mut flung: Vec<f32> = away.values().copied().collect();
+    flung.sort_by(|a, b| b.total_cmp(a));
     println!(
         "the shot: first split {} ticks after the press; {} bonds broke into {} parts ({} loose); \
-         the fastest flew at {fastest} m/s; settled {} ticks after the split; {:?} in all",
+         {} thrown behind the wall; fastest away from the shooter {:?} m/s; the fastest flew at \
+         {fastest} m/s; settled {} ticks after the split; {:?} in all",
         split_at - FIRE_AT,
         broken.len(),
         before.len(),
         loose.len(),
+        thrown.len(),
+        &flung[..flung.len().min(8)],
         calm - split_at,
         started.elapsed()
     );
@@ -351,14 +365,14 @@ fn hashes(threads: usize) -> Vec<String> {
     hashes
 }
 
-/// Item 1: a golden of the aftermath, two seconds after the shot, from in front of the wall and to
-/// the side: the hole, and the debris the blast threw out lying in front of the wall.
+/// Item 1: a golden of the aftermath, two seconds after the shot, from behind the wall and to the
+/// side (the shot throws the bricks away from the shooter): the hole, and the debris behind it.
 #[test]
 fn m8_destruction_golden_aftermath() {
     let mut camera = Value::Null;
     let mut q = the_shot(
         |_| {},
-        |q| camera = spawn_camera(q, Vec3::new(4.5, 3.0, 8.5), Vec3::new(-0.5, 1.8, 0.0)),
+        |q| camera = spawn_camera(q, Vec3::new(4.5, 3.0, -8.5), Vec3::new(-0.5, 1.2, -1.5)),
     );
     q.step(FIRE_AT as u32 + 120);
     assert!(parts(&q).len() > 3, "the wall broke");
@@ -464,7 +478,7 @@ fn seen(q: &mut Quarry, marker: &str) -> Seen {
         .collect()
 }
 
-/// Item 3: the shot's collapse (the blast throwing the debris out), recorded with
+/// Item 3: the shot's collapse (the debris thrown out), recorded with
 /// `destruction.record`, plays back with
 /// `destruction.play` on a new play session: the same parts every tick, each within the cache's
 /// quantization (1 mm, 0.1°) of where the simulation put it.
@@ -473,7 +487,7 @@ fn m8_caches_a_recorded_collapse_plays_back_within_quantization() {
     let started = std::time::Instant::now();
     let mut q = the_shot(|_| {}, |_| {});
     let wall = q.named("Gate wall");
-    // The shot, the blast and the debris landing.
+    // The shot and the debris landing.
     let ticks = FIRE_AT as u32 + 100;
     q.step(1);
     q.ok(
