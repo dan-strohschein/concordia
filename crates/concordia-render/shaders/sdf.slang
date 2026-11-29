@@ -1,6 +1,6 @@
 // Mesh distance fields on the GPU (M9 9.1b, ADR-0201; `src/gi/photon/sdf_atlas.rs`): a field
-// level's record (three uint4 rows: origin and voxel; bricks and table offset; band and the atlas's
-// side in bricks), its brick table, and the 8-bit atlas of 8³-sample bricks (7 cells each, borders
+// level's record (four uint4 rows: origin and voxel; bricks and table offset; band and the atlas's
+// side in bricks; the bounds' max), its brick table, and the 8-bit atlas of 8³-sample bricks (7 cells each, borders
 // shared), sampled with hardware trilinear filtering inside one brick. Mirrors `concordia-sdf`.
 module sdf;
 import bindless;
@@ -14,11 +14,12 @@ public struct SdfField {
     public float3 origin; public float voxel;
     public uint3 bricks; public uint table;
     public float band; public uint side;
+    public float3 far;
 };
 
 // Record `level` of the records buffer `fields`.
 public SdfField sdf_field(uint fields, uint level) {
-    uint4* r = ((uint4*)g_buffers.ptr[fields]) + level * 3;
+    uint4* r = ((uint4*)g_buffers.ptr[fields]) + level * 4;
     SdfField f;
     f.origin = asfloat(r[0].xyz);
     f.voxel = asfloat(r[0].w);
@@ -26,12 +27,15 @@ public SdfField sdf_field(uint fields, uint level) {
     f.table = r[1].w;
     f.band = asfloat(r[2].x);
     f.side = r[2].y;
+    f.far = asfloat(r[3].xyz);
     return f;
 }
 
-// The signed distance at `p` (inside the field's bounds): trilinear within its brick, ± the band
-// in an empty one.
+// The signed distance at `p`: trilinear within its brick, ± the band in an empty one, and outside
+// the field's bounds the distance to them plus the band (as `MeshSdf::distance_at`).
 public float sdf_distance(SdfField f, uint tables, uint atlas, float3 p) {
+    float outside = length(max(max(f.origin - p, p - f.far), float3(0.0)));
+    if (outside > 0.0) { return outside + f.band; }
     float3 cells = float3(f.bricks * SDF_BRICK);
     float3 g = clamp((p - f.origin) / f.voxel, float3(0.0), cells);
     uint3 cell = uint3(min(floor(g), cells - 1.0));

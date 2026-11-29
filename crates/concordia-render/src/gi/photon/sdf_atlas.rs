@@ -34,7 +34,7 @@ pub(crate) struct Packed {
     pub atlas: Vec<u8>,
     /// Every level's brick table: an atlas slot, or the empty markers.
     pub tables: Vec<u32>,
-    /// Three uint4 rows per level (`sdf.slang`'s `SdfField`).
+    /// Four uint4 rows per level (`sdf.slang`'s `SdfField`).
     pub records: Vec<[u32; 4]>,
     /// One per level, in record order.
     pub levels: Vec<PackedLevel>,
@@ -101,7 +101,7 @@ pub(crate) fn pack(fields: &[&MeshSdf], side: u32) -> Result<Packed, RenderError
                 }
             }
             packed.bricks += stored;
-            let (origin, _) = field.bounds();
+            let (origin, far) = field.bounds();
             let f32s = |v: [f32; 4]| v.map(f32::to_bits);
             packed
                 .records
@@ -110,6 +110,7 @@ pub(crate) fn pack(fields: &[&MeshSdf], side: u32) -> Result<Packed, RenderError
                 .records
                 .push([level.bricks.x, level.bricks.y, level.bricks.z, table]);
             packed.records.push([band.to_bits(), side, 0, 0]);
+            packed.records.push(f32s([far.x, far.y, far.z, 0.0]));
             packed.levels.push(PackedLevel {
                 field: f as u32,
                 level: k as u32,
@@ -316,7 +317,8 @@ mod tests {
                 ((i / 8) % 8) as f32 + 0.61,
                 (i / 64) as f32 + 0.13,
             ) / 8.0;
-            points.push(lo + (hi - lo) * t);
+            // A quarter beyond the bounds on every side: outside, at least the distance to them.
+            points.push(lo + (hi - lo) * (t * 1.5 - Vec3::splat(0.25)));
         }
         let bytes: Vec<u8> = points
             .iter()
