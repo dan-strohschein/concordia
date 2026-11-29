@@ -442,6 +442,10 @@ pub struct RenderStats {
     pub shadows: crate::vsm::ShadowStats,
     /// Garments deformed on the GPU (M8 8.10a).
     pub cloth: crate::ClothStats,
+    /// The frame graph's passes, in run order (M9 9.0b2).
+    pub passes: Vec<String>,
+    /// What diffuse GI ran (M9 9.0b2).
+    pub gi: crate::gi::GiStats,
 }
 
 impl Renderer {
@@ -927,6 +931,12 @@ impl Renderer {
         self.gi.ray_queries()
     }
 
+    /// Runs GI `technique` instead of the settings' (the technique seam's tests).
+    #[cfg(test)]
+    pub(crate) fn plug_gi_technique(&mut self, technique: Box<dyn crate::gi::Technique>) {
+        self.gi.plug(technique);
+    }
+
     /// Clears the virtual shadow maps' kept pages before the next frame (a scene opened or re-sent;
     /// camera cuts keep them, M4 4.7b).
     pub fn reset_shadow_cache(&mut self) {
@@ -1295,14 +1305,14 @@ impl Renderer {
         let sky_sh = environment
             .as_ref()
             .map(|(sh, _, _)| (*sh, world.environment.as_ref().map_or(0.0, |e| e.intensity)));
-        let gi = self.gi.prepare(
+        let gi = self.gi.prepare(&crate::gi::GiFrame {
             device,
-            self.pipelines.compiler(),
+            compiler: self.pipelines.compiler(),
             world,
-            &view.world,
-            sky_sh,
-        )?;
-        let gi_params = gi.as_ref().map(|(_, index)| *index);
+            camera: &view.world,
+            sky: sky_sh,
+        })?;
+        let gi_params = gi.as_ref().and_then(|(_, index)| *index);
         let mut gi_update = gi.map(|(commands, _)| commands);
         let block = frame_block(&FrameParams {
             view_proj,
@@ -2654,6 +2664,12 @@ impl Renderer {
         };
         let compiled =
             graph.compile(&|d: &TextureDesc| device.texture_heap_footprint(d).unwrap_or((0, 1)))?;
+        self.stats.passes = compiled
+            .pass_names()
+            .iter()
+            .map(|&n| n.to_owned())
+            .collect();
+        self.stats.gi = self.gi.stats().clone();
         let transients = frame.place(device, &graph, &compiled, &mut self.recycle)?;
         let mut list = uploads;
         list.label = "frame".into();

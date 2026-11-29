@@ -1,5 +1,5 @@
 # M9: Advanced lighting (Photon global illumination)
-Status: **Refined (2026-11-28: P1–P12 approved); Phase 9.0 done; next: Phase 9.0b, step 9.0b1** (ADR-0013) · Depends on: M4 (ray queries and proxy BLAS, HZB, VSM, temporal AA/upscaling, the reference path tracer, the probe volume, the perf harness), M2 phase 2.3 (Substrate-style material programs); M7 7.0b (perf measurement, for the budgets) · Detail level: **Refined after M4 and M8; 9.0b ready to execute, later phases refined as each starts** · Estimated effort: ~31 weeks (range 25–40), author plus agents
+Status: **In progress (2026-11-28: P1–P12 approved); Phase 9.0 done; 9.0b2 done; 9.0b1 in review; next: 9.0b3** (ADR-0013) · Depends on: M4 (ray queries and proxy BLAS, HZB, VSM, temporal AA/upscaling, the reference path tracer, the probe volume, the perf harness), M2 phase 2.3 (Substrate-style material programs); M7 7.0b (perf measurement, for the budgets) · Detail level: **Refined after M4 and M8; 9.0b ready to execute, later phases refined as each starts** · Estimated effort: ~31 weeks (range 25–40), author plus agents
 
 ## M9 refinement (2026-11-28, against the code after M4 and M8)
 **Approved by the author on 2026-11-28** ("go ahead": P1–P12 as recommended, P5's first option). Where it disagrees with the phase text below, this section wins.
@@ -139,6 +139,12 @@ Six steps, each its own branch and PR from `main`, in this order. 9.0b2 and 9.0b
 
 ### As built
 (Each step adds its entry here, newest first.)
+
+**9.0b2: the `gi::Technique` seam** (2026-11-28; ADR-0104 amended).
+- `gi::technique`: the crate's `Technique` trait (`name`, `configure`, `holds_mesh`, `add_mesh`, `add_material`, `prepare` → `Prepared { passes, params: Option<u32> }`, `ray_queries`), `GiFrame` (what `prepare` gets) and `technique_for`, the only match on `GiTechnique`'s variants (`grep 'GiTechnique::' crates/concordia-render/src` hits it and the tests). `ProbeTechnique` (`gi/probe_technique.rs`) is the probe code moved from `GiState`; `GiState` holds `Option<Box<dyn Technique>>`, rebuilds it when the technique changes and `configure`s it otherwise.
+- **Stats:** `GiStats` (technique, `ray_queries`, passes) in `RenderStats::gi` and `render.stats`' `frame.gi`; `RenderStats::passes` holds the compiled frame graph's passes (9.0b4's pass-list tests use it). The editor's generated types were regenerated.
+- **Differs from the plan:** `stats` is kept by `GiState` from the trait's `name`, `ray_queries` and the passes `prepare` returned, not a trait method; `needs() -> ScreenInputs` waits for its first consumer, 9.0b4 (no dead code now); `configure` is new (settings changed on a running technique, as `set_gi` did before).
+- **Tests:** `gi_technique_factory_maps_each_setting`, `a_technique_plugs_in_without_renderer_changes` (a one-pass test technique; on Metal); unchanged and passing: `gi_render`, `gi_probes`, `gi_scene`, `gi_model`, `m4_lighting_quality`, `m4_fallbacks`, `m4_meshlet_geometry`, `m1_mcp_screenshot`.
 
 ### Effort, re-estimated
 9.0b adds 3 weeks (Vulkan ray queries 1, the seam and 3D textures 1, the prepass target and probe fixes 1); 9.8 grows from 2 to 4 (a translucent pass and a froxel volume that didn't exist). 9.0 shrinks to this section. **~31 weeks (range 25–40).**
