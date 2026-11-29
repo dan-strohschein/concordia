@@ -8,7 +8,7 @@ pub mod geometry;
 pub mod gpu;
 
 pub use accel::{Accel, Instance, InstanceHit};
-pub use bvh::{Bvh, Node, Tree};
+pub use bvh::{Bvh, Closest, Node, Tree};
 pub use error::BvhError;
 pub use gpu::{GpuBvh, INSTANCE_ROWS};
 

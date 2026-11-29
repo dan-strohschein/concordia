@@ -15,6 +15,16 @@ pub struct Ray {
     pub t_max: f32,
 }
 
+/// The point of segment `s`..`e` nearest `p`.
+fn segment_point(s: Vec3, e: Vec3, p: Vec3) -> Vec3 {
+    let d = e - s;
+    let len2 = d.length_squared();
+    if len2 < f32::MIN_POSITIVE {
+        return s;
+    }
+    s + d * ((p - s).dot(d) / len2).clamp(0.0, 1.0)
+}
+
 /// A triangle by its corners.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Triangle {
@@ -36,6 +46,54 @@ pub struct Hit {
 }
 
 impl Triangle {
+    /// The triangle's point nearest `p` (Ericson, *Real-Time Collision Detection*, 5.1.5: the
+    /// Voronoi region of a corner, an edge or the face).
+    pub fn closest_point(&self, p: Vec3) -> Vec3 {
+        let [a, b, c] = self.v;
+        let (ab, ac, ap) = (b - a, c - a, p - a);
+        let (d1, d2) = (ab.dot(ap), ac.dot(ap));
+        if d1 <= 0.0 && d2 <= 0.0 {
+            return a;
+        }
+        let bp = p - b;
+        let (d3, d4) = (ab.dot(bp), ac.dot(bp));
+        if d3 >= 0.0 && d4 <= d3 {
+            return b;
+        }
+        let vc = d1 * d4 - d3 * d2;
+        if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 {
+            return a + ab * (d1 / (d1 - d3));
+        }
+        let cp = p - c;
+        let (d5, d6) = (ab.dot(cp), ac.dot(cp));
+        if d6 >= 0.0 && d5 <= d6 {
+            return c;
+        }
+        let vb = d5 * d2 - d1 * d6;
+        if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 {
+            return a + ac * (d2 / (d2 - d6));
+        }
+        let va = d3 * d6 - d5 * d4;
+        if va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0 {
+            return b + (c - b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6)));
+        }
+        let denom = va + vb + vc;
+        if denom.abs() < f32::MIN_POSITIVE || !denom.is_finite() {
+            // Degenerate: the nearest of its edges.
+            return [(a, b), (b, c), (c, a)]
+                .into_iter()
+                .map(|(s, e)| segment_point(s, e, p))
+                .min_by(|x, y| {
+                    (*x - p)
+                        .length_squared()
+                        .total_cmp(&(*y - p).length_squared())
+                })
+                .unwrap_or(a);
+        }
+        let (v, w) = (vb / denom, vc / denom);
+        a + ab * v + ac * w
+    }
+
     /// The ray's hit on this triangle (either side), if inside (`t_min`, `t_max`).
     pub fn intersect(&self, ray: &Ray, prim: u32) -> Option<Hit> {
         // Möller & Trumbore (1997), both faces.
