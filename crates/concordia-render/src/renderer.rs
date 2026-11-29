@@ -264,11 +264,13 @@ struct FrameBlocks {
 /// Everything `execute` records for one frame.
 struct FramePlan<'a> {
     draws: Vec<Draw>,
-    /// The meshlet path's code buffer, its layout and the CPU's counts, read back after the frame.
+    /// The meshlet path's code buffer, its layout, the CPU's counts and the GPU tally's inputs:
+    /// the statistics read back after the frame (M8 8.14).
     cull: Option<(
         Buffer,
         crate::cull_stats::CullLayout,
         crate::cull_stats::CpuCounts,
+        Option<crate::cull_stats::TallyJob>,
     )>,
     /// This frame's HZB, when it splits for two-pass occlusion (M4 4.4b).
     hzb: Option<crate::hzb::Hzb>,
@@ -291,6 +293,8 @@ struct FramePlan<'a> {
     vsm: Option<crate::vsm::VsmJob>,
     /// Their casters.
     vsm_draws: Option<crate::vsm::CasterDraws>,
+    /// The zeroed word their drawn cull codes are counted into (M8 8.14).
+    vsm_drawn: Option<Buffer>,
     /// The GI probes' update (M4 4.8).
     gi: Option<crate::gi::GiPasses>,
     /// Skybox pipeline and push constants, drawn first in the forward pass.
@@ -995,22 +999,31 @@ impl Renderer {
 
     /// Reads a frame's cull codes back into the stats (and the records, if kept).
     fn read_cull(&mut self, cull: &crate::cull_stats::CullReadback) -> Result<(), RenderError> {
-        let bytes = u64::from(cull.layout.entries) * 4;
-        let words: Vec<u32> = match bytes {
-            0 => Vec::new(),
-            _ => self
+        let words = |buffer: Buffer, count: u32| -> Result<Vec<u32>, RenderError> {
+            Ok(self
                 .device
-                .read_buffer(cull.buffer, 0, bytes)?
+                .read_buffer(buffer, 0, u64::from(count) * 4)?
                 .as_chunks::<4>()
                 .0
                 .iter()
                 .map(|c| u32::from_le_bytes(*c))
-                .collect(),
+                .collect())
         };
-        let tally = crate::cull_stats::tally(&words, &cull.layout);
+        let tally = match cull.counts {
+            Some(b) => crate::cull_stats::from_words(&words(b, crate::cull_stats::TALLY_WORDS)?),
+            None => crate::cull_stats::CullTally::default(),
+        };
+        let records = match (self.cull_readback, cull.codes) {
+            (true, Some(b)) => Some(crate::cull_stats::records(
+                &words(b, cull.layout.entries)?,
+                &cull.layout,
+            )),
+            (true, None) => Some(crate::cull_stats::records(&[], &cull.layout)),
+            (false, _) => None,
+        };
         self.apply_cull(cull.cpu, &tally);
-        if self.cull_readback {
-            self.last_culling = Some(crate::cull_stats::records(&words, &cull.layout));
+        if records.is_some() {
+            self.last_culling = records;
         }
         Ok(())
     }
@@ -1642,11 +1655,6 @@ impl Renderer {
         kept.into_iter().for_each(|b| {
             frame.keep(b);
         });
-        let (uploads, staging) = up.into_commands();
-        staging.into_iter().for_each(|b| {
-            frame.keep(b);
-        });
-        self.stats.meshlets = meshlet_counts(&meshlet_plan, route);
         let views: Vec<u32> = meshlet_plan.buckets.iter().map(|b| b.view).collect();
         let layout = crate::cull_stats::CullLayout::new(
             &meshlet_plan.items,
@@ -1654,6 +1662,41 @@ impl Renderer {
             &path_instances,
             meshlet_plan.entries,
         );
+        // Culling statistics are tallied on the GPU; only counters come back (M8 8.14).
+        let tally_job = match (&meshlets, layout.spans.is_empty()) {
+            (Some(_), false) => {
+                let spans: Vec<u8> = crate::cull_stats::span_table(&layout)
+                    .iter()
+                    .flat_map(|w| w.to_le_bytes())
+                    .collect();
+                let job = crate::cull_stats::TallyJob {
+                    spans: up.buffer(device, &spans, "cull spans")?,
+                    out: crate::cull_stats::counters(
+                        device,
+                        &mut up,
+                        crate::cull_stats::TALLY_WORDS,
+                        "cull tally",
+                    )?,
+                };
+                frame.keep(job.spans);
+                frame.keep(job.out);
+                Some(job)
+            }
+            _ => None,
+        };
+        let vsm_drawn = match vsm_draws.as_ref().and_then(|d| d.cull.as_ref()) {
+            Some(_) => {
+                let out = crate::cull_stats::counters(device, &mut up, 1, "vsm drawn")?;
+                frame.keep(out);
+                Some(out)
+            }
+            None => None,
+        };
+        let (uploads, staging) = up.into_commands();
+        staging.into_iter().for_each(|b| {
+            frame.keep(b);
+        });
+        self.stats.meshlets = meshlet_counts(&meshlet_plan, route);
         self.stats.raster_path = match meshlets.as_ref().map(|m| m.route) {
             Some(crate::meshlet::Route::ComputeIndirect) => crate::RasterPath::compute_indirect,
             Some(crate::meshlet::Route::MeshTasks) => crate::RasterPath::mesh_shader,
@@ -1671,7 +1714,7 @@ impl Renderer {
         };
         // Until the codes are read back, nothing is known of the meshlet path.
         self.apply_cull(cpu, &crate::cull_stats::CullTally::default());
-        let cull = meshlets.as_ref().map(|m| (m.codes, layout, cpu));
+        let cull = meshlets.as_ref().map(|m| (m.codes, layout, cpu, tally_job));
         self.stats.memory_bytes = device.allocated_bytes();
         let job = ClusterJob {
             buffers: &cluster,
@@ -1738,6 +1781,7 @@ impl Renderer {
             prepass,
             vsm,
             vsm_draws,
+            vsm_drawn,
             gi: gi_update.take(),
             sky,
             output,
@@ -2420,6 +2464,7 @@ impl Renderer {
             prepass,
             vsm,
             vsm_draws,
+            vsm_drawn,
             gi,
             sky,
             output,
@@ -2508,7 +2553,7 @@ impl Renderer {
             let totals: Vec<Buffer> = vsm_draws.as_ref().map_or_else(Vec::new, |d| {
                 d.layers.iter().flat_map(|l| l.totals()).collect()
             });
-            (job.work.counts, codes, totals)
+            (job.work.counts, codes, totals, vsm_drawn)
         });
         let over = match prepass {
             Some(p) => {
@@ -2647,8 +2692,10 @@ impl Renderer {
             dst_offset: 0,
             size: clusters * 4,
         });
+        let tally_pipelines = self.pipelines.cull();
+        let index = |b: Buffer| device.buffer_index(b).map(|i| i.0);
         let vsm_readback = match vsm_counts {
-            Some((counts, codes, totals)) => {
+            Some((counts, codes, totals, drawn_out)) => {
                 let readback = |bytes: u64, label: &str| {
                     self.recycle.buffer(
                         device,
@@ -2671,17 +2718,26 @@ impl Renderer {
                     dst_offset: 0,
                     size: u64::from(crate::vsm::COUNT_WORDS) * 4,
                 });
-                let codes = match codes {
-                    Some((src, entries)) if entries > 0 => {
-                        let rb = frame.keep(readback(u64::from(entries) * 4, "vsm cull codes")?);
+                let drawn = match (codes, drawn_out) {
+                    (Some((src, entries)), Some(out)) => {
+                        for c in crate::cull_stats::drawn_commands(
+                            tally_pipelines.count_drawn,
+                            index(src)?,
+                            entries,
+                            index(out)?,
+                        ) {
+                            list.push(c);
+                        }
+                        list.push(crate::scan::compute_barrier(&[out]));
+                        let rb = frame.keep(readback(4, "vsm drawn")?);
                         list.push(Command::CopyBuffer {
-                            src,
+                            src: out,
                             src_offset: 0,
                             dst: rb,
                             dst_offset: 0,
-                            size: u64::from(entries) * 4,
+                            size: 4,
                         });
-                        Some((rb, entries))
+                        Some(rb)
                     }
                     _ => None,
                 };
@@ -2699,35 +2755,68 @@ impl Renderer {
                 }
                 Some(crate::vsm::VsmReadback {
                     counts: counts_rb,
-                    codes,
+                    drawn,
                     totals: pair_totals,
                 })
             }
             None => None,
         };
         let cull = match cull {
-            Some((codes, layout, cpu)) => {
+            Some((codes, layout, cpu, job)) => {
+                let readback = |bytes: u64, label: &str| {
+                    self.recycle.buffer(
+                        device,
+                        &BufferDesc {
+                            size: NonZeroU64::new(bytes).unwrap_or(NonZeroU64::MIN),
+                            usage: BufferUsage::COPY_DST,
+                            memory: MemoryLocation::Readback,
+                            label: label.into(),
+                        },
+                    )
+                };
+                let counts = match job {
+                    Some(job) => {
+                        for c in crate::cull_stats::tally_commands(
+                            tally_pipelines.tally,
+                            (index(codes)?, index(job.spans)?),
+                            layout.spans.len() as u32,
+                            index(job.out)?,
+                        ) {
+                            list.push(c);
+                        }
+                        list.push(crate::scan::compute_barrier(&[job.out]));
+                        let bytes = u64::from(crate::cull_stats::TALLY_WORDS) * 4;
+                        let rb = frame.keep(readback(bytes, "cull tally")?);
+                        list.push(Command::CopyBuffer {
+                            src: job.out,
+                            src_offset: 0,
+                            dst: rb,
+                            dst_offset: 0,
+                            size: bytes,
+                        });
+                        Some(rb)
+                    }
+                    None => None,
+                };
+                // Every code word only when the per-meshlet records are kept (tests, agents).
                 let bytes = u64::from(layout.entries) * 4;
-                let buffer = frame.keep(self.recycle.buffer(
-                    device,
-                    &BufferDesc {
-                        size: NonZeroU64::new(bytes).unwrap_or(NonZeroU64::MIN),
-                        usage: BufferUsage::COPY_DST,
-                        memory: MemoryLocation::Readback,
-                        label: "meshlet cull codes".into(),
-                    },
-                )?);
-                if bytes > 0 {
-                    list.push(Command::CopyBuffer {
-                        src: codes,
-                        src_offset: 0,
-                        dst: buffer,
-                        dst_offset: 0,
-                        size: bytes,
-                    });
-                }
+                let codes = match self.cull_readback && bytes > 0 {
+                    true => {
+                        let rb = frame.keep(readback(bytes, "meshlet cull codes")?);
+                        list.push(Command::CopyBuffer {
+                            src: codes,
+                            src_offset: 0,
+                            dst: rb,
+                            dst_offset: 0,
+                            size: bytes,
+                        });
+                        Some(rb)
+                    }
+                    false => None,
+                };
                 Some(crate::cull_stats::CullReadback {
-                    buffer,
+                    counts,
+                    codes,
                     layout,
                     cpu,
                 })
