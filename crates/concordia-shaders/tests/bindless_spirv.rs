@@ -72,6 +72,44 @@ fn spirv_bindless_tables_use_sets_0_1_2() {
     assert_eq!(storage.get(&(2, 0)), Some(&UNIFORM_CONSTANT), "{storage:?}");
 }
 
+/// M9 9.0b3: the 3D tables are set 1 binding 2 (sampled) and set 2 binding 1 (storage).
+#[test]
+fn spirv_3d_tables_follow_the_2d_ones() {
+    let sampled = spirv("volume", "sample_volume", Stage::Compute);
+    assert_eq!(sampled.get(&(1, 2)), Some(&UNIFORM_CONSTANT), "{sampled:?}");
+    let storage = spirv("volume", "write_volume", Stage::Compute);
+    assert_eq!(storage.get(&(2, 1)), Some(&UNIFORM_CONSTANT), "{storage:?}");
+}
+
+/// The Metal storage view skips the samplers' entries, so `tex3d` sits at the same entry in both.
+#[test]
+fn msl_3d_tables_share_one_offset() {
+    let msl = |entry: &str| match compile("volume", entry, Stage::Compute, Target::Msl) {
+        ShaderCode::Msl(msl) => msl,
+        ShaderCode::SpirV(_) => panic!("expected MSL"),
+    };
+    /// The member types of struct `name`, in order.
+    fn members(msl: &str, name: &str) -> Vec<String> {
+        let start = msl
+            .find(&format!("struct {name}"))
+            .expect("the table struct");
+        let body = &msl[start..start + msl[start..].find("};").expect("its end")];
+        body.lines()
+            .filter_map(|l| l.split_whitespace().next().map(str::to_owned))
+            .filter(|t| t.starts_with("_Array"))
+            .collect()
+    }
+    let order = |msl: &str, name: &str| {
+        members(msl, name)
+            .iter()
+            .map(|t| t.trim_start_matches("_Array_default_").to_owned())
+            .collect::<Vec<_>>()
+    };
+    let want = ["Texture2D16384_0", "SamplerState4_0", "Texture3D1024_0"];
+    assert_eq!(order(&msl("sample_volume"), "TextureTable_default_0"), want);
+    assert_eq!(order(&msl("write_volume"), "StorageTable_default_0"), want);
+}
+
 #[test]
 fn msl_bindless_layout_is_unchanged() {
     let ShaderCode::Msl(msl) = compile("sum", "sum", Stage::Compute, Target::Msl) else {

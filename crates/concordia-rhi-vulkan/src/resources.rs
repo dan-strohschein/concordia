@@ -1,7 +1,9 @@
 //! Buffers, textures and heaps: Vulkan objects with gpu-allocator memory.
 
 use ash::vk;
-use concordia_rhi::{BufferDesc, MemoryLocation, RhiError, TextureDesc, TextureUsage};
+use concordia_rhi::{
+    BufferDesc, MemoryLocation, RhiError, TextureDesc, TextureDimension, TextureUsage,
+};
 use gpu_allocator::vulkan::{Allocation, AllocationCreateDesc, AllocationScheme, Allocator};
 
 use crate::convert::{self, error};
@@ -160,13 +162,17 @@ impl VkBuffer {
 
 /// The image create info for `desc`.
 pub(crate) fn image_info(desc: &TextureDesc) -> vk::ImageCreateInfo<'static> {
+    let image_type = match desc.dimension {
+        TextureDimension::D2 => vk::ImageType::TYPE_2D,
+        TextureDimension::D3 => vk::ImageType::TYPE_3D,
+    };
     vk::ImageCreateInfo::default()
-        .image_type(vk::ImageType::TYPE_2D)
+        .image_type(image_type)
         .format(convert::format(desc.format))
         .extent(vk::Extent3D {
             width: desc.width.get(),
             height: desc.height.get(),
-            depth: 1,
+            depth: desc.depth.get(),
         })
         .mip_levels(desc.mip_levels.get())
         .array_layers(1)
@@ -351,7 +357,10 @@ fn create_view(
 ) -> Result<vk::ImageView, RhiError> {
     let info = vk::ImageViewCreateInfo::default()
         .image(raw)
-        .view_type(vk::ImageViewType::TYPE_2D)
+        .view_type(match desc.dimension {
+            TextureDimension::D2 => vk::ImageViewType::TYPE_2D,
+            TextureDimension::D3 => vk::ImageViewType::TYPE_3D,
+        })
         .format(convert::format(desc.format))
         .subresource_range(range(desc, mips));
     // SAFETY: `raw` is a live image with bound memory; the range lies within it.

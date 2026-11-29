@@ -12,6 +12,7 @@ mod surface;
 mod targets;
 mod temporal;
 mod util;
+mod volume;
 
 pub use accel::*;
 pub use attachmentless::*;
@@ -23,6 +24,7 @@ pub use regions::*;
 pub use surface::*;
 pub use targets::*;
 pub use temporal::*;
+pub use volume::*;
 
 use std::path::PathBuf;
 
@@ -126,7 +128,11 @@ macro_rules! conformance_tests {
             write_mask_leaves_a_target_untouched,
             depth_resolve_min_keeps_the_farthest_sample,
             temporal_scaler_upscales_a_frame,
-            attachmentless_pass_writes_storage_from_fragments
+            attachmentless_pass_writes_storage_from_fragments,
+            texture_3d_round_trips_through_upload_and_readback,
+            texture_3d_samples_trilinearly,
+            texture_3d_storage_writes_are_visible_to_a_later_dispatch,
+            texture_3d_box_copy_moves_only_its_region
         );
     };
     (@cases $make:expr, $golden:expr, $shaders:expr, $finish:expr; $($name:ident),+) => {$(

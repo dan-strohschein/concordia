@@ -93,6 +93,7 @@ fn frame(
             format: Format::Rgba8Unorm,
             usage: TextureUsage::RENDER_TARGET | TextureUsage::COPY_SRC,
             label: "frame".into(),
+            ..Default::default()
         })
         .unwrap();
     let readback = device

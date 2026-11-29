@@ -123,6 +123,9 @@ pub struct RhiCaps {
     /// Largest width and height of an attachment-less render pass (0: none; M4 4.7a).
     #[serde(default)]
     pub max_render_extent: u32,
+    /// Largest side of a 3D texture (0: no 3D textures; M9 9.0b3).
+    #[serde(default)]
+    pub max_texture_3d: u32,
     /// The finest point at which GPU timestamps can be sampled.
     pub timestamp_granularity: TimestampGranularity,
     /// Most vertices one mesh-shader threadgroup may output (0 without mesh shaders).

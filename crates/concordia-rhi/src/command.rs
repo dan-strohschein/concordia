@@ -170,6 +170,8 @@ pub struct TextureOrigin {
     pub x: u32,
     /// Row.
     pub y: u32,
+    /// Slice (0 for 2D textures).
+    pub z: u32,
 }
 
 /// One recorded command.
@@ -281,8 +283,8 @@ pub enum Command {
         dst: Texture,
         /// Destination corner and mip.
         dst_origin: TextureOrigin,
-        /// Width and height of the region.
-        extent: [NonZeroU32; 2],
+        /// Width, height and depth of the region (depth 1 for 2D textures).
+        extent: [NonZeroU32; 3],
     },
     /// Draws `groups` object groups (or mesh groups, without an object stage) with the bound mesh
     /// pipeline; each count is 1..=[`MAX_MESH_TASK_GROUPS`] and their product at most

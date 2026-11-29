@@ -187,6 +187,7 @@ impl Instance {
             max_framebuffer_extent: limits
                 .max_framebuffer_width
                 .min(limits.max_framebuffer_height),
+            max_image_dimension_3d: limits.max_image_dimension3_d,
         };
         let record = ProbeRecord {
             mesh: record

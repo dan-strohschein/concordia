@@ -242,6 +242,9 @@ pub struct ProbeRecord {
     /// 4.7a.
     #[serde(default)]
     pub max_framebuffer_extent: u32,
+    /// `maxImageDimension3D`; 0 in records made before 9.0b3.
+    #[serde(default)]
+    pub max_image_dimension_3d: u32,
 }
 
 impl ProbeRecord {
@@ -259,14 +262,21 @@ impl ProbeRecord {
         missing
     }
 
-    /// Textures the bindless table can hold on this device.
+    /// 2D textures the bindless table can hold on this device, after the 3D tables' share of the
+    /// per-set limits.
     fn bindless_textures(&self) -> u32 {
+        self.texture_descriptors()
+            .saturating_sub(concordia_rhi::BINDLESS_3D_CAPACITY)
+            .min(BINDLESS_CAPACITY)
+    }
+
+    /// Image descriptors one set can hold on this device.
+    fn texture_descriptors(&self) -> u32 {
         [
             self.max_update_after_bind_sampled_images,
             self.max_update_after_bind_storage_images,
             self.max_per_stage_update_after_bind_sampled_images,
             self.max_per_stage_update_after_bind_storage_images,
-            BINDLESS_CAPACITY,
         ]
         .into_iter()
         .min()
@@ -301,6 +311,12 @@ pub fn caps_from_record(record: &ProbeRecord) -> RhiCaps {
         metalfx_temporal: false,
         depth_resolve_min: usable && record.depth_resolve_modes.contains(&ResolveMode::Min),
         fragment_atomics: usable && record.features.fragment_stores_and_atomics,
+        max_texture_3d: match usable {
+            true => record
+                .max_image_dimension_3d
+                .min(concordia_rhi::MAX_TEXTURE_3D_DIM),
+            false => 0,
+        },
         max_render_extent: if usable {
             record.max_framebuffer_extent
         } else {

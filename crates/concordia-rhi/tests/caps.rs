@@ -17,6 +17,7 @@ fn metal_caps() -> RhiCaps {
         depth_resolve_min: true,
         fragment_atomics: true,
         max_render_extent: 16_384,
+        max_texture_3d: 2048,
         timestamp_granularity: TimestampGranularity::StageBoundary,
         max_mesh_output_vertices: 256,
         max_mesh_output_primitives: 512,
@@ -221,4 +222,29 @@ fn unknown_backend_names_list_the_choices() {
         "{err}"
     );
     assert!("Metal".parse::<Backend>().is_err(), "names are lowercase");
+}
+
+/// M9 9.0b3: a device refuses 3D textures past its `max_texture_3d` (0: none at all).
+#[test]
+fn textures_beyond_the_device_3d_limit_are_refused() {
+    use concordia_rhi::{TextureDesc, TextureDimension, check};
+    use std::num::NonZeroU32;
+    let volume = |side: u32| TextureDesc {
+        width: NonZeroU32::new(side).unwrap(),
+        height: NonZeroU32::new(side).unwrap(),
+        depth: NonZeroU32::new(side).unwrap(),
+        dimension: TextureDimension::D3,
+        ..TextureDesc::default()
+    };
+    let mut caps = metal_caps();
+    caps.max_texture_3d = 256;
+    assert!(check::texture_supported(&volume(256), &caps).is_ok());
+    let err = check::texture_supported(&volume(257), &caps).unwrap_err();
+    assert!(err.to_string().contains("256"), "{err}");
+    caps.max_texture_3d = 0;
+    assert!(check::texture_supported(&volume(1), &caps).is_err());
+    assert!(
+        check::texture_supported(&TextureDesc::default(), &caps).is_ok(),
+        "2D is unaffected"
+    );
 }

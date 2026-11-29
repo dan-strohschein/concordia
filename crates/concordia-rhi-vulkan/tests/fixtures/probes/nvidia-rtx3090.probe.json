@@ -80,5 +80,6 @@
     "min",
     "max"
   ],
-  "max_framebuffer_extent": 32768
+  "max_framebuffer_extent": 32768,
+  "max_image_dimension_3d": 16384
 }
