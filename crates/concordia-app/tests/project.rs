@@ -529,6 +529,40 @@ fn gi_tier_parses_and_rejects_bad_names() {
     }
 }
 
+/// `[render.fog]` (on, 160 × 90 × 64 froxels to 100 m by default) sets how a scene's `Fog` is
+/// drawn (M9 9.8a2); bad values and unknown keys are refused when the project loads, naming the key.
+#[test]
+fn fog_setting_parses_and_rejects_bad_values() {
+    let render = |text: &str| {
+        let (_dir, project) = project_with(text);
+        project.map(|p| p.manifest.render.unwrap_or_default())
+    };
+    let default = render("[render]\n").unwrap();
+    assert!(default.fog.enabled);
+    assert_eq!(default.fog.grid, [160, 90, 64]);
+    let set = render("[render.fog]\nenabled = false\ngrid = [80, 45, 32]\nmax_distance = 40.0\n")
+        .unwrap();
+    assert_eq!(
+        (set.fog.enabled, set.fog.grid, set.fog.max_distance),
+        (false, [80, 45, 32], 40.0)
+    );
+    for (bad, words) in [
+        ("[render.fog]\ngrid = [0, 90, 64]\n", ["grid", "1..=256"]),
+        (
+            "[render.fog]\nmax_distance = -1.0\n",
+            ["max_distance", "0.1"],
+        ),
+        ("[render.fog]\ndensity = 0.1\n", ["density", "unknown"]),
+    ] {
+        let err = render(bad).unwrap_err();
+        assert!(matches!(err, AppError::Manifest { .. }), "{err}");
+        let text = err.to_string();
+        for w in words {
+            assert!(text.contains(w), "{bad}: {text}");
+        }
+    }
+}
+
 /// `[render] closure_budget` may lower the platform's closure budget (8 on Metal) but never raise
 /// it: values outside 1..=8 are refused when the project loads (ADR-0068).
 #[test]

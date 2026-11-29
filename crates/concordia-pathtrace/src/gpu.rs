@@ -24,7 +24,7 @@ use crate::scene::{Light, Scene};
 /// Samples per dispatch.
 const BATCH: u32 = 16;
 /// Header rows.
-const HEADER_ROWS: usize = 14;
+const HEADER_ROWS: usize = 16;
 
 /// The folder holding `pathtrace.slang`.
 pub fn shader_dir() -> PathBuf {
@@ -346,6 +346,7 @@ impl Packed {
         };
         let (env_w, env_h) = scene.environment.as_ref().map_or((1, 1), |e| e.size());
         let flags = u32::from(scene.environment.is_some()) | (u32::from(scene.sky_visible) << 1);
+        let fog = fog_rows(scene);
         let area: f32 = scene
             .emitters
             .iter()
@@ -384,7 +385,25 @@ impl Packed {
             f4([cam.clear.x, cam.clear.y, cam.clear.z, 0.0]),
             [ids[15], ids[16], ids[17], scene.textures.len() as u32],
             [ids[18], tlas, u32::from(s.light == LightPaths::Indirect), 0],
+            fog[0],
+            fog[1],
         ]
+    }
+}
+
+/// The fog's two header rows: [density, falloff, base height, anisotropy], [albedo, active].
+fn fog_rows(scene: &Scene) -> [Row; 2] {
+    match scene.active_fog() {
+        Some(f) => [
+            f4([f.density, f.height_falloff, f.base_height, f.anisotropy]),
+            [
+                f.albedo[0].to_bits(),
+                f.albedo[1].to_bits(),
+                f.albedo[2].to_bits(),
+                1,
+            ],
+        ],
+        None => [[0; 4]; 2],
     }
 }
 

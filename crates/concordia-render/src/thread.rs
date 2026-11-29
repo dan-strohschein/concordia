@@ -68,6 +68,8 @@ enum Job {
     /// Switch the sun's shadows (`render.set_shadows`).
     Shadows(crate::vsm::Shadows),
     Gi(crate::gi::Gi),
+    /// Change the fog volume (`render.set_fog`).
+    Fog(crate::fog::FogSettings),
     Attach {
         target: SurfaceTarget,
         reply: mpsc::Sender<Result<(), RenderError>>,
@@ -162,6 +164,11 @@ impl RenderThread {
     /// Switches the sun's shadows; returns at once.
     pub(crate) fn set_shadows(&self, shadows: crate::vsm::Shadows) -> Result<(), RenderError> {
         self.send(Job::Shadows(shadows))
+    }
+
+    /// Sets the fog volume; returns at once.
+    pub(crate) fn set_fog(&self, fog: crate::fog::FogSettings) -> Result<(), RenderError> {
+        self.send(Job::Fog(fog))
     }
 
     /// Sets diffuse GI.
@@ -485,6 +492,12 @@ impl Worker {
             }
             Job::Temporal(temporal) => {
                 self.renderer.set_temporal(temporal);
+                latest
+            }
+            Job::Fog(fog) => {
+                if let Err(e) = self.renderer.set_fog(fog) {
+                    tracing::warn!(target: "concordia::render", error = %e, "fog settings refused");
+                }
                 latest
             }
             Job::Gi(gi) => {

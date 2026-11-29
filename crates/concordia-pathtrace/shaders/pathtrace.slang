@@ -5,6 +5,7 @@ import bindless;
 import wrap;
 import bvh;
 import material;
+import fog_medium;
 #ifdef PT_RAY_QUERY
 import raytracing;
 #endif
@@ -62,6 +63,8 @@ struct Ctx {
     property float4* uvs { get { return (float4*)g_buffers.ptr[uvs_index]; } }
     property uint4* ttab { get { return (uint4*)g_buffers.ptr[ttab_index]; } }
     property float4* texels { get { return (float4*)g_buffers.ptr[texels_index]; } }
+    // Fog between the camera and what it sees (M9 9.8a2; has_fog 0: none).
+    FogMedium fog; float3 fog_albedo; uint has_fog;
 };
 
 // `term`, scaled down to the cap's luminance when it reached the camera over `surfaces` >= 2.
@@ -113,6 +116,13 @@ Ctx context(uint header) {
     c.ttab_index = h[12].y;
     c.texels_index = h[12].z;
     c.texture_count = h[12].w;
+    float4 medium = asfloat(h[14]);
+    c.fog.density = medium.x;
+    c.fog.falloff = medium.y;
+    c.fog.base = medium.z;
+    c.fog.g = medium.w;
+    c.fog_albedo = asfloat(h[15].xyz);
+    c.has_fog = h[15].w;
     return c;
 }
 
@@ -463,14 +473,19 @@ float shadow_through(Ctx c, Hit h) {
 }
 
 // The fraction of light reaching the surface from the point `dist` along `l` (or from anywhere
-// when `dist` is infinite): 1 when nothing lies between, else the product of what each surface
-// between lets through; aimed at that point from the offset origin (`cpu.rs` `transmittance`).
+// when `dist` is infinite); aimed at that point from the offset origin (`cpu.rs` `transmittance`).
 float transmittance(Ctx c, Surface s, float3 l, float dist) {
+    return transmittance_from(c, s.p + s.ng * offset_of(s.p), s.p, l, dist);
+}
+
+// The fraction of light reaching `origin` from the point `dist` along `l` from `p`: 1 when nothing
+// lies between, else the product of what each surface between lets through (`transmittance_from`).
+float transmittance_from(Ctx c, float3 origin, float3 p, float3 l, float dist) {
     Ray r;
-    r.o = s.p + s.ng * offset_of(s.p);
+    r.o = origin;
     r.tmin = 0.0;
     if (isinf(dist)) { r.d = l; r.tmax = INF; }
-    else { r.d = s.p + l * dist - r.o; r.tmax = 1.0 - 1e-4; }
+    else { r.d = p + l * dist - r.o; r.tmax = 1.0 - 1e-4; }
     if (!intersect(c, r, true).found) return 1.0;
     float len = length(r.d);
     float through = 1.0;
@@ -493,48 +508,62 @@ void orthonormal_basis(float3 n, out float3 t, out float3 b) {
 
 float window(float d2, float range) { float q = d2 / (range * range); float w = saturate(1.0 - q * q); return w * w / max(d2, 1e-4); }
 
+// Light i at `x` (`cpu.rs` `arriving`): direction, distance and the irradiance it delivers; false
+// where it delivers none.
+bool arriving(Ctx c, uint i, float3 x, out float3 l, out float dist, out float3 irradiance) {
+    float4 p = c.lights[i * 4], a = c.lights[i * 4 + 1], e = c.lights[i * 4 + 2], cone = c.lights[i * 4 + 3];
+    uint kind = asuint(a.w);
+    l = float3(0.0); dist = 0.0; irradiance = float3(0.0);
+    if (kind == 2) {
+        l = -a.xyz; dist = INF; irradiance = e.xyz;
+        return true;
+    }
+    float3 to = p.xyz - x;
+    float d2 = dot(to, to);
+    dist = sqrt(d2);
+    if (dist <= 0.0) return false;
+    l = to / dist;
+    irradiance = e.xyz * window(d2, p.w);
+    if (kind == 1) {
+        float t = saturate(dot(-l, a.xyz) * cone.x + cone.y);
+        if (t <= 0.0) return false;
+        irradiance *= t * t;
+    }
+    return true;
+}
+
+// The shadow ray toward light i (`toward_size`): aimed at a point on a sized light (M4 4.7d),
+// drawing random numbers only for one; `l` and `dist` become the ray's direction and length.
+void toward_size(Ctx c, uint i, inout float3 l, inout float dist, inout Rng rng) {
+    uint kind = asuint(c.lights[i * 4 + 1].w);
+    float size = c.lights[i * 4 + 2].w;
+    float cos_max = 1.0;
+    float radius = 0.0;
+    if (kind == 2 && size > 0.0) { cos_max = cos(size); }
+    else if (kind != 2 && size > 0.0 && dist > size) { float r = size / dist; cos_max = sqrt(1.0 - r * r); radius = size; }
+    if (cos_max >= 1.0) return;
+    float u = next(rng), w = next(rng);
+    float cos_t = 1.0 - u * (1.0 - cos_max);
+    float sin_t = sqrt(max(1.0 - cos_t * cos_t, 0.0));
+    float phi = 6.28318530718 * w;
+    float3 t, b;
+    orthonormal_basis(l, t, b);
+    float3 centre = l;
+    l = normalize(t * (cos(phi) * sin_t) + b * (sin(phi) * sin_t) + centre * cos_t);
+    if (!isinf(dist)) { dist = dist * cos_t - sqrt(max(radius * radius - dist * dist * sin_t * sin_t, 0.0)); }
+}
+
 // Direct light from every light (only when `lights`; their random numbers are drawn either way),
 // one sky sample and one emitting triangle.
 float3 direct(Ctx c, Surface s, float3 v, inout Rng rng, bool lights) {
     float3 sum = float3(0.0);
     for (uint i = 0; i < c.light_count; i++) {
-        float4 p = c.lights[i * 4], a = c.lights[i * 4 + 1], e = c.lights[i * 4 + 2], cone = c.lights[i * 4 + 3];
-        uint kind = asuint(a.w);
         float3 l; float dist; float3 irradiance;
-        if (kind == 2) {
-            l = -a.xyz; dist = INF; irradiance = e.xyz;
-        } else {
-            float3 to = p.xyz - s.p;
-            float d2 = dot(to, to);
-            dist = sqrt(d2);
-            if (dist <= 0.0) continue;
-            l = to / dist;
-            irradiance = e.xyz * window(d2, p.w);
-            if (kind == 1) {
-                float t = saturate(dot(-l, a.xyz) * cone.x + cone.y);
-                if (t <= 0.0) continue;
-                irradiance *= t * t;
-            }
-        }
+        if (!arriving(c, i, s.p, l, dist, irradiance)) continue;
         if (dot(l, s.ng) > 0.0) {
-            // A sized light (M4 4.7d, `toward_size`): the shadow ray aims at a point on it.
             float3 sl = l;
             float sdist = dist;
-            float size = e.w;
-            float cos_max = 1.0;
-            float radius = 0.0;
-            if (kind == 2 && size > 0.0) { cos_max = cos(size); }
-            else if (kind != 2 && size > 0.0 && dist > size) { float r = size / dist; cos_max = sqrt(1.0 - r * r); radius = size; }
-            if (cos_max < 1.0) {
-                float u = next(rng), w = next(rng);
-                float cos_t = 1.0 - u * (1.0 - cos_max);
-                float sin_t = sqrt(max(1.0 - cos_t * cos_t, 0.0));
-                float phi = 6.28318530718 * w;
-                float3 t, b;
-                orthonormal_basis(l, t, b);
-                sl = normalize(t * (cos(phi) * sin_t) + b * (sin(phi) * sin_t) + l * cos_t);
-                if (!isinf(dist)) { sdist = dist * cos_t - sqrt(max(radius * radius - dist * dist * sin_t * sin_t, 0.0)); }
-            }
+            toward_size(c, i, sl, sdist, rng);
             float through = 0.0;
             if (lights && dot(sl, s.ng) > 0.0) through = transmittance(c, s, sl, sdist);
             if (through > 0.0) {
@@ -582,6 +611,28 @@ float3 direct(Ctx c, Surface s, float3 v, inout Rng rng, bool lights) {
     return sum;
 }
 
+// The light the fog scatters once toward the camera along `ray` before `reach` (`through_fog`, M9
+// 9.8a2): one point drawn by optical depth, lit by every light it sees.
+float3 through_fog(Ctx c, Ray ray, float reach, inout Rng rng) {
+    float u = next(rng);
+    float scatter = 1.0 - exp(-fog_optical_depth(c.fog, ray.o, ray.d, reach));
+    if (scatter <= 0.0) return float3(0.0);
+    float depth = -log(max(1.0 - u * scatter, 1.17549435e-38));
+    float t = fog_distance_for_depth(c.fog, ray.o, ray.d, depth);
+    t = t < 0.0 ? reach : min(t, reach);
+    float3 x = ray.o + ray.d * t;
+    float3 sum = float3(0.0);
+    for (uint i = 0; i < c.light_count; i++) {
+        float3 l; float dist; float3 irradiance;
+        if (!arriving(c, i, x, l, dist, irradiance)) continue;
+        float phase = fog_phase(c.fog, dot(l, ray.d));
+        toward_size(c, i, l, dist, rng);
+        float through = transmittance_from(c, x, x, l, dist);
+        if (through > 0.0) { sum += irradiance * phase * through; }
+    }
+    return c.fog_albedo * scatter * sum;
+}
+
 // The radiance arriving along `ray` (not yet exposed): `cpu.rs` `trace`.
 float3 trace(Ctx c, Ray ray, inout Rng rng) {
     float exposure = max(c.exposure, 1.17549435e-38);
@@ -593,6 +644,13 @@ float3 trace(Ctx c, Ray ray, inout Rng rng) {
         // first surface).
         bool kept = c.indirect == 0 || bounce > 0;
         Hit h = intersect(c, ray, false);
+        if (bounce == 0 && c.has_fog != 0) {
+            float reach = h.found ? h.t : INF;
+            // An indirect render leaves out the lights' single scattering too (drawn either way).
+            float3 scattered = through_fog(c, ray, reach, rng);
+            if (kept) radiance += beta * scattered;
+            beta *= exp(-fog_optical_depth(c.fog, ray.o, ray.d, reach));
+        }
         if (!h.found) {
             if (!kept) {
                 // An indirect render's camera misses are black.

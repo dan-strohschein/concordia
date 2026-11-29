@@ -1,5 +1,6 @@
-//! The backends a test runs on: the CPU always, and the GPU when this machine has one (required
-//! with CONCORDIA_REQUIRE_GPU=1).
+//! The backends a test runs on: the CPU always, and the GPU when this machine has one on the
+//! backend under test (`CONCORDIA_BACKEND`, else the platform's; required as `device_required`
+//! says, e.g. CONCORDIA_REQUIRE_GPU=1 on Metal, CONCORDIA_REQUIRE_VULKAN=1 on Vulkan).
 #![allow(dead_code)]
 
 use std::sync::Arc;
@@ -17,8 +18,8 @@ pub fn backends() -> Vec<(&'static str, Backend)> {
             all.push(("gpu", Backend::Gpu(Arc::new(tracer))));
         }
         Err(e) => assert!(
-            !concordia_testkit::gpu_required(),
-            "CONCORDIA_REQUIRE_GPU=1 but {e}"
+            !concordia_testkit::device_required(backend),
+            "a {backend} device is required but {e}"
         ),
     }
     all

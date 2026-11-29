@@ -44,7 +44,7 @@ base64.workspace = true
 concordia-import-fbx.workspace = true
 concordia-import-gltf.workspace = true
 concordia-pathtrace.workspace = true
-concordia-rhi ={ workspace = true, features = ["conformance"] }
+concordia-rhi = { workspace = true, features = ["conformance"] }
 concordia-rhi-metal.workspace = true
 concordia-rhi-select.workspace = true
 concordia-rhi-vulkan.workspace = true

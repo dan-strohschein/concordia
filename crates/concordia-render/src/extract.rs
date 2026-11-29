@@ -9,7 +9,7 @@ use concordia_core::math::{Mat4, Vec3};
 use concordia_scene::builtin::{Parent, Transform, world_transform, world_transforms};
 use concordia_terra::{SimLod, World};
 
-use crate::{Camera, DirectionalLight, Environment, PointLight, RenderError, SpotLight};
+use crate::{Camera, DirectionalLight, Environment, Fog, PointLight, RenderError, SpotLight};
 
 /// A mesh to draw.
 #[derive(Debug, Clone, PartialEq)]
@@ -137,6 +137,8 @@ pub struct RenderWorld {
     pub punctual: Vec<PunctualLight>,
     /// The first environment (sky light and background).
     pub environment: Option<Environment>,
+    /// The first fog (M9 9.8a2).
+    pub fog: Option<Fog>,
     /// Cameras.
     pub cameras: Vec<CameraView>,
     /// Posed characters as extracted, in entity-id order.
@@ -175,6 +177,9 @@ impl RenderWorld {
             out.punctual.extend(item.punctual);
             if out.environment.is_none() {
                 out.environment = item.environment;
+            }
+            if out.fog.is_none() {
+                out.fog = item.fog;
             }
             out.cameras.extend(item.camera);
         }
@@ -218,6 +223,8 @@ pub struct EntityItems {
     pub punctual: Vec<PunctualLight>,
     /// Its environment.
     pub environment: Option<Environment>,
+    /// Its fog.
+    pub fog: Option<Fog>,
     /// Its camera.
     pub camera: Option<CameraView>,
     /// Its pose, when it is a posed character.
@@ -235,7 +242,7 @@ pub(crate) fn placements(world: &World) -> std::collections::BTreeMap<EntityId, 
         .map(|(&entity, &matrix)| (entity, matrix))
         .collect();
     for id in world.entity_ids_sorted() {
-        if world.get::<Environment>(id).is_some() {
+        if world.get::<Environment>(id).is_some() || world.get::<Fog>(id).is_some() {
             placed.entry(id).or_insert(Mat4::IDENTITY);
         }
     }
@@ -247,7 +254,8 @@ pub(crate) fn placements(world: &World) -> std::collections::BTreeMap<EntityId, 
 pub(crate) fn placement(world: &World, id: EntityId) -> Option<Mat4> {
     match world.get::<Transform>(id) {
         Some(_) => world_transform(world, id),
-        None => world.get::<Environment>(id).map(|_| Mat4::IDENTITY),
+        None => (world.get::<Environment>(id).is_some() || world.get::<Fog>(id).is_some())
+            .then_some(Mat4::IDENTITY),
     }
 }
 
@@ -430,6 +438,7 @@ impl EntityItems {
                 }),
             punctual,
             environment: world.get::<Environment>(entity).cloned(),
+            fog: world.get::<Fog>(entity).cloned(),
             camera: world.get::<Camera>(entity).map(|camera| CameraView {
                 entity,
                 world: matrix,

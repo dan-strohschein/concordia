@@ -15,6 +15,9 @@ pub enum PathTraceError {
     /// A texture is malformed.
     #[error("texture: {0}")]
     Texture(String),
+    /// A fog is out of range.
+    #[error("fog: {0}")]
+    Fog(String),
     /// The scene has no camera.
     #[error("the scene has no camera")]
     NoCamera,
