@@ -14,7 +14,7 @@ use concordia_photon::atlas::{Atlas, CaptureRequest, Rect, schedule};
 use concordia_photon::cards::{Card, CardSettings, place_cards};
 use concordia_rhi::{
     BufferDesc, BufferUsage, Command, CommandList, Device, Format, MemoryLocation, Texture,
-    TextureDesc, transfer,
+    TextureDesc, TextureUsage, transfer,
 };
 
 use crate::{RenderError, RenderWorld};
@@ -25,6 +25,8 @@ pub(crate) const ALBEDO: Format = Format::Rgba8Unorm;
 pub(crate) const NORMAL: Format = Format::Rgba16Float;
 /// Emission in nits (unexposed).
 pub(crate) const EMISSION: Format = Format::Rgba16Float;
+/// The cards' lit radiance (M9 9.4a).
+pub(crate) const RADIANCE: Format = Format::Rgba16Float;
 
 /// One of the atlas's textures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,16 +34,28 @@ pub(crate) enum CacheTarget {
     Albedo,
     Normal,
     Emission,
+    Radiance,
 }
 
 impl CacheTarget {
-    pub(crate) const ALL: [Self; 3] = [Self::Albedo, Self::Normal, Self::Emission];
+    /// The targets capture writes.
+    pub(crate) const CAPTURED: [Self; 3] = [Self::Albedo, Self::Normal, Self::Emission];
+    pub(crate) const ALL: [Self; 4] = [Self::Albedo, Self::Normal, Self::Emission, Self::Radiance];
 
     pub(crate) fn format(self) -> Format {
         match self {
             Self::Albedo => ALBEDO,
             Self::Normal => NORMAL,
             Self::Emission => EMISSION,
+            Self::Radiance => RADIANCE,
+        }
+    }
+
+    /// How its texture is made: drawn into by capture, or written by the lighting pass.
+    pub(crate) fn usage(self) -> TextureUsage {
+        match self {
+            Self::Radiance => super::card_light::RADIANCE_USAGE,
+            _ => super::capture::ATLAS_USAGE,
         }
     }
 }
@@ -80,6 +94,8 @@ pub(crate) struct CachedCard {
     pub card: Card,
     pub rect: Rect,
     pub captured: bool,
+    /// Clip → world of its capture (identity until captured).
+    pub inv_view_proj: Mat4,
 }
 
 /// A card to capture this frame: the draw it belongs to, where it goes, and its view.
@@ -100,9 +116,15 @@ pub(crate) struct CardJob {
 pub(crate) struct SurfaceCache {
     settings: SurfaceCacheSettings,
     atlas: Atlas,
-    textures: [Texture; 3],
-    /// Whether the textures hold anything yet (their first use discards them).
+    textures: [Texture; 4],
+    /// Their bindless indices.
+    indices: [u32; 4],
+    /// Whether the captured textures hold anything yet (their first use discards them).
     written: bool,
+    /// Whether the radiance texture does.
+    lit: bool,
+    /// This frame's lighting commands, set by the technique.
+    lighting: Option<Vec<Command>>,
     cards: BTreeMap<AssetRef, Vec<Card>>,
     entries: BTreeMap<(EntityId, usize), CachedCard>,
     captured_last: usize,
@@ -133,7 +155,7 @@ impl SurfaceCache {
                 width: side,
                 height: side,
                 format: target.format(),
-                usage: super::capture::ATLAS_USAGE,
+                usage: target.usage(),
                 label: format!("surface cache {target:?}"),
                 ..TextureDesc::default()
             })
@@ -142,12 +164,20 @@ impl SurfaceCache {
             make(CacheTarget::Albedo)?,
             make(CacheTarget::Normal)?,
             make(CacheTarget::Emission)?,
+            make(CacheTarget::Radiance)?,
         ];
+        let mut indices = [0; 4];
+        for (i, t) in textures.iter().enumerate() {
+            indices[i] = device.texture_index(*t)?.0;
+        }
         Ok(Self {
             settings,
             atlas,
             textures,
+            indices,
             written: false,
+            lit: false,
+            lighting: None,
             cards: BTreeMap::new(),
             entries: BTreeMap::new(),
             captured_last: 0,
@@ -200,6 +230,7 @@ impl SurfaceCache {
                     card: *card,
                     rect,
                     captured: false,
+                    inv_view_proj: Mat4::IDENTITY,
                 };
                 self.entries.insert(*key, entry);
             }
@@ -226,6 +257,7 @@ impl SurfaceCache {
                 let entry = self.entries.get_mut(&key).expect("planned above");
                 entry.captured = true;
                 let (view_proj, view, eye) = card_view(&entry.card, &world_m);
+                entry.inv_view_proj = view_proj.inverse();
                 CardJob {
                     item,
                     rect: entry.rect,
@@ -287,6 +319,26 @@ impl SurfaceCache {
     /// Whether the atlas has been written (else its first use may discard it); marks it written.
     pub(crate) fn take_first_use(&mut self) -> bool {
         !std::mem::replace(&mut self.written, true)
+    }
+
+    /// The same for the radiance texture.
+    pub(crate) fn take_first_light(&mut self) -> bool {
+        !std::mem::replace(&mut self.lit, true)
+    }
+
+    /// `target`'s bindless index.
+    pub(crate) fn texture_index(&self, target: CacheTarget) -> u32 {
+        self.indices[target as usize]
+    }
+
+    /// Hands the frame the commands lighting the cards (the technique's, from `prepare`).
+    pub(crate) fn set_lighting(&mut self, commands: Option<Vec<Command>>) {
+        self.lighting = commands;
+    }
+
+    /// This frame's lighting commands, taken.
+    pub(crate) fn take_lighting(&mut self) -> Option<Vec<Command>> {
+        self.lighting.take()
     }
 
     /// `target`'s texels in `rect`, row by row, as floats (tests and tools).

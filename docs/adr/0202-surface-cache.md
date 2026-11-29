@@ -1,5 +1,5 @@
 # ADR-0202: The surface cache
-- Status: Accepted in part (M9 9.3a, 2026-11-29: cards, the atlas, the capture budget; 9.3b, 2026-11-29: capture); lighting (9.4) is added as it is built
+- Status: Accepted in part (M9 9.3a, 2026-11-29: cards, the atlas, the capture budget; 9.3b, 2026-11-29: capture; 9.4a, 2026-11-29: direct light); radiosity and the scheduler (9.4b, 9.4c) are added as they are built
 - Date: 2026-11-29
 - Builds on: ADR-0200 (Photon's architecture), ADR-0068 (the material programs that capture will run)
 
@@ -12,6 +12,7 @@ A GI ray that hits a surface needs its lit colour without shading the full mater
 3. **Atlas:** one power-of-two square; a quadtree gives each card the smallest power-of-two square holding it, first free depth-first, with freed squares merging back. Deterministic for a given sequence of requests.
 4. **Capture budget:** per frame, cards largest on screen first (ties by id) until the texel budget is spent, smaller ones filling what remains; the first is captured even over budget so a large card isn't starved.
 5. **Capture (9.3b):** the renderer draws each scheduled card's instance with its own material program (`card_capture_fs`, specialized to the program's shape like the forward shader) under an orthographic view of the card's box from outside its face, into the card's whole atlas square (u along its first tangent axis, v along its second, so a long card is stretched to fill its square). Three atlas textures: albedo and opacity (`Rgba8Unorm`); octahedral shading normal, depth across the card (0 at its face) and coverage (`Rgba16Float`); emission in nits, unexposed (`Rgba16Float`). One render pass captures every card of a frame: each card's square is cleared and drawn under its viewport and scissor, against one atlas-sized depth target cleared once, since squares never overlap. A GI technique opts in through `Technique::surface_cache`. An instance's cards are captured once and kept until it leaves the frame; recapture on change is 9.4's.
+6. **Direct light (9.4a):** a compute pass lights every captured card texel (world position from the card's clip → world and captured depth) with the sun and the punctual lights, shadowed by sphere tracing the global distance field rather than the camera's shadow maps, which don't cover off-screen cards; the result, albedo / π · irradiance + emission, goes to a fourth atlas texture (radiance, `Rgba16Float`, written as storage).
 
 ## Consequences
 - Axis-aligned cards can't see into deep cavities; coverage is measured per mesh and reported (the GI report, 9.9), and hits there fall back to the mesh's mean material (the plan's risk table).

@@ -2460,12 +2460,15 @@ impl Renderer {
             return Ok(None);
         };
         let jobs = cache.plan(world, params.eye);
-        if jobs.is_empty() {
+        let light = cache
+            .take_lighting()
+            .map(|commands| (commands, cache.take_first_light()));
+        if jobs.is_empty() && light.is_none() {
             return Ok(None);
         }
         let textures = CacheTarget::ALL.map(|t| cache.texture(t));
         let side = NonZeroU32::new(cache.side()).unwrap_or(NonZeroU32::MIN);
-        let first_use = cache.take_first_use();
+        let first_use = !jobs.is_empty() && cache.take_first_use();
         let mut draws = Vec::with_capacity(jobs.len());
         for job in jobs {
             let Some(source) = &sources[job.item] else {
@@ -2504,6 +2507,7 @@ impl Renderer {
             textures,
             side,
             first_use,
+            light,
         }))
     }
 
@@ -2785,9 +2789,6 @@ impl Renderer {
             }
             None => None,
         };
-        if let Some(capture) = capture {
-            crate::gi::photon::capture::add_capture(&mut graph, capture);
-        }
         for (name, commands) in gi.into_iter().flatten() {
             graph.add_pass_recorded(
                 name,
@@ -2797,6 +2798,10 @@ impl Renderer {
                     Ok(())
                 })),
             );
+        }
+        // After GI's passes, so lighting sees this frame's scene (M9 9.4a).
+        if let Some(capture) = capture {
+            crate::gi::photon::capture::add_capture(&mut graph, capture);
         }
         let targets = add_forward(
             &mut graph,
