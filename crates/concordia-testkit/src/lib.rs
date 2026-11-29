@@ -1,5 +1,6 @@
 //! Dev-only test helpers: GPU test guards and golden-image comparison with NVIDIA FLIP.
 
+pub mod flicker;
 pub mod golden;
 pub mod reference;
 #[cfg(feature = "rhi")]

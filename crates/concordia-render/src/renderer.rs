@@ -1227,6 +1227,17 @@ impl Renderer {
             ))?)),
             false => None,
         };
+        // The lobes target beside it, when the technique reads per-closure lobes (M9 9.7c).
+        let lobes_target = match normals_on && needs.lobes {
+            true => Some(frame.texture(device.create_texture(&desc(
+                (width, height),
+                crate::pipelines::PREPASS_LOBES,
+                SampleCount::X1,
+                crate::forward_pass::NORMALS_USAGE,
+                "prepass_lobes",
+            ))?)),
+            false => None,
+        };
         let vsm_set = match vsm_on {
             true => self.pipelines.vsm(device)?,
             false => None,
@@ -1363,6 +1374,9 @@ impl Renderer {
                 view_proj,
                 inv_view_proj: view_proj.inverse(),
                 eye: eye(&view.world),
+                lobes: lobes_target
+                    .map(|l| device.texture_index(l).map(|i| i.0))
+                    .transpose()?,
             }),
             None => None,
         };
@@ -1376,7 +1390,7 @@ impl Renderer {
         })?;
         let gi_params = gi.as_ref().and_then(|p| p.params);
         let gi_screen = gi.as_ref().and_then(|p| p.screen_gi);
-        let gi_reflection = gi.as_ref().and_then(|p| p.screen_reflection);
+        let gi_reflection = gi.as_ref().map_or([None; 3], |p| p.screen_reflection);
         let mut gi_update = gi.map(|p| p.passes);
         let frame_params = FrameParams {
             view_proj,
@@ -1826,9 +1840,12 @@ impl Renderer {
             false => None,
         };
         let normals = match normals_target {
-            Some(texture) => {
-                Some(self.prepass_normals(device, texture, &draws, meshlets.as_ref())?)
-            }
+            Some(texture) => Some(self.prepass_normals(
+                device,
+                (texture, lobes_target),
+                &draws,
+                meshlets.as_ref(),
+            )?),
             None => None,
         };
         let prepass = prepass_on.then(|| {
@@ -2532,10 +2549,13 @@ impl Renderer {
         }))
     }
 
-    /// The GI technique's reflections, read back, and their size (Photon's tests).
+    /// The GI technique's reflections of `lobe`, read back, and their size (Photon's tests).
     #[cfg(test)]
-    pub(crate) fn read_screen_reflection(&self) -> Option<crate::gi::photon::gather::GatherImage> {
-        let (texture, (w, h)) = self.gi.screen_reflection()?;
+    pub(crate) fn read_screen_reflection(
+        &self,
+        lobe: crate::gi::photon::gather::ReflectionLobe,
+    ) -> Option<crate::gi::photon::gather::GatherImage> {
+        let (texture, (w, h)) = self.gi.screen_reflection(lobe)?;
         let format = crate::gi::photon::gather::GATHER;
         crate::gi::photon::surface_cache::read_rgba(self.device.as_ref(), texture, (w, h), format)
             .ok()
@@ -2596,16 +2616,20 @@ impl Renderer {
 
     /// Whether this frame draws the sun's shadows with virtual shadow maps: asked for, the device
     /// can run them, and the first directional light casts shadows.
-    /// The prepass's normals draws into `texture`: the opaque M1 `draws` and the meshlet job's
-    /// forward buckets, each on its route's normals pipeline (M9 9.0b4).
+    /// The prepass's normals draws into `texture` (and its lobes target, if any; M9 9.7c): the
+    /// opaque M1 `draws` and the meshlet job's forward buckets, each on its route's normals
+    /// pipeline (M9 9.0b4).
     fn prepass_normals(
         &mut self,
         device: &dyn Device,
-        texture: Texture,
+        (texture, lobes): (Texture, Option<Texture>),
         draws: &[crate::forward_pass::Draw],
         meshlets: Option<&crate::meshlet_pass::MeshletJob>,
     ) -> Result<crate::forward_pass::PrepassNormals, RenderError> {
-        let mesh = self.pipelines.prepass_normals(device, Geometry::Mesh)?;
+        let with_lobes = lobes.is_some();
+        let mesh = self
+            .pipelines
+            .prepass_normals(device, Geometry::Mesh, with_lobes)?;
         let m1 = draws
             .iter()
             .filter(|d| !d.blend)
@@ -2616,9 +2640,9 @@ impl Renderer {
             .collect();
         let (early, late) = match meshlets {
             Some(m) => {
-                let pipeline = self
-                    .pipelines
-                    .prepass_normals(device, Geometry::of(m.route))?;
+                let pipeline =
+                    self.pipelines
+                        .prepass_normals(device, Geometry::of(m.route), with_lobes)?;
                 (
                     m.forward.iter().map(|b| b.on(pipeline)).collect(),
                     m.forward_late.iter().map(|b| b.on(pipeline)).collect(),
@@ -2628,6 +2652,7 @@ impl Renderer {
         };
         Ok(crate::forward_pass::PrepassNormals {
             texture,
+            lobes,
             draws: m1,
             early,
             late,
@@ -2801,6 +2826,7 @@ impl Renderer {
         });
         let mut sampled = shadow_maps;
         let mut prepass_normals = None;
+        let mut prepass_lobes = None;
         let over = match prepass {
             Some(p) => {
                 let (prepass_targets, over) = crate::forward_pass::add_prepass(
@@ -2812,6 +2838,7 @@ impl Renderer {
                 );
                 let depth = prepass_targets.depth;
                 prepass_normals = prepass_targets.normals;
+                prepass_lobes = prepass_targets.lobes;
                 // The `prepass_normals` view reads the target in the forward pass.
                 sampled.extend(prepass_normals);
                 if let Some(job) = &vsm {
@@ -2842,7 +2869,8 @@ impl Renderer {
         }
         // After GI's passes, so lighting sees this frame's scene (M9 9.4a).
         if let Some(capture) = capture {
-            crate::gi::photon::capture::add_capture(&mut graph, capture, prepass_normals);
+            let prepass = prepass_normals.map(|n| (n, prepass_lobes));
+            crate::gi::photon::capture::add_capture(&mut graph, capture, prepass);
         }
         let targets = add_forward(
             &mut graph,

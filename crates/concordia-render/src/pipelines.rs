@@ -25,6 +25,9 @@ pub(crate) const OUTPUT: Format = Format::Rgba8UnormSrgb;
 /// The camera prepass's normals and roughness (M9 9.0b4): octahedral normal, roughness, and
 /// 1 + the view distance where drawn (0 where not; M9 9.6a).
 pub(crate) const PREPASS_NORMALS: Format = Format::Rgba16Float;
+/// The prepass's lobes target (M9 9.7c): the second closure's octahedral normal and 1 + its
+/// roughness (0: none), and ±(1 + the haze roughness) (+ on the first closure, − on the second).
+pub(crate) const PREPASS_LOBES: Format = Format::Rgba16Float;
 
 /// The render crate's Slang sources.
 pub fn shader_dir() -> PathBuf {
@@ -264,10 +267,11 @@ pub(crate) struct Pipelines {
     sky: (ShaderSource, ShaderSource),
     /// The `hzb` view's fragment shader (drawn with `sky`'s vertex shader).
     hzb_view: ShaderSource,
-    /// The prepass's normals-and-roughness fragment shader (M9 9.0b4), compiled on first use.
-    prepass_normals_fs: Option<ShaderSource>,
-    /// Its pipelines by vertex source.
-    prepass_normals: BTreeMap<Geometry, Pipeline>,
+    /// The prepass's normals-and-roughness fragment shaders (M9 9.0b4), without and with the
+    /// lobes target (M9 9.7c), compiled on first use.
+    prepass_normals_fs: [Option<ShaderSource>; 2],
+    /// Their pipelines by vertex source and whether they write the lobes.
+    prepass_normals: BTreeMap<(Geometry, bool), Pipeline>,
     /// The surface cache's capture fragment shader per program shape (M9 9.3b), compiled on use.
     capture_shaped: BTreeMap<Option<ProgramShape>, ShaderSource>,
     /// Its pipelines by face culling and shape.
@@ -389,7 +393,7 @@ impl Pipelines {
             mesh_stages,
             sky,
             hzb_view,
-            prepass_normals_fs: None,
+            prepass_normals_fs: [None, None],
             prepass_normals: BTreeMap::new(),
             capture_shaped: BTreeMap::new(),
             captures: BTreeMap::new(),
@@ -677,33 +681,43 @@ impl Pipelines {
         Ok(pipeline)
     }
 
-    /// The camera prepass's pipeline writing depth, normals and roughness (M9 9.0b4) for draws
-    /// from `geometry`: single-sample, both faces (as the depth-only prepass), the forward pass's
-    /// push constants.
+    /// The camera prepass's pipeline writing depth, normals and roughness (M9 9.0b4), and with
+    /// `lobes` the lobes target too (M9 9.7c), for draws from `geometry`: single-sample, both
+    /// faces (as the depth-only prepass), the forward pass's push constants.
     pub(crate) fn prepass_normals(
         &mut self,
         device: &dyn Device,
         geometry: Geometry,
+        lobes: bool,
     ) -> Result<Pipeline, RenderError> {
-        if let Some(p) = self.prepass_normals.get(&geometry) {
+        if let Some(p) = self.prepass_normals.get(&(geometry, lobes)) {
             return Ok(*p);
         }
-        let fragment = match &self.prepass_normals_fs {
+        let slot = usize::from(lobes);
+        let fragment = match &self.prepass_normals_fs[slot] {
             Some(f) => f.clone(),
             None => {
                 let module = compile(
                     device,
                     self.compiler.as_ref(),
                     "forward.slang",
-                    "prepass_normals_fs",
+                    if lobes {
+                        "prepass_lobes_fs"
+                    } else {
+                        "prepass_normals_fs"
+                    },
                     Stage::Fragment,
                 )?;
-                self.prepass_normals_fs.insert(module.source()).clone()
+                self.prepass_normals_fs[slot]
+                    .insert(module.source())
+                    .clone()
             }
         };
+        let mut colors = vec![PREPASS_NORMALS];
+        colors.extend(lobes.then_some(PREPASS_LOBES));
         let raster = Raster {
             fragment: Some(fragment),
-            colors: vec![PREPASS_NORMALS],
+            colors,
             depth: DepthState {
                 format: DEPTH,
                 compare: CompareOp::GreaterEqual,
@@ -713,10 +727,10 @@ impl Pipelines {
             cull: CullMode::None,
             blend: BlendMode::Opaque,
             color_writes: ColorWrites::ALL,
-            label: format!("prepass normals {geometry:?}"),
+            label: format!("prepass normals {geometry:?} lobes {lobes}"),
         };
         let pipeline = self.create(device, geometry, raster)?;
-        self.prepass_normals.insert(geometry, pipeline);
+        self.prepass_normals.insert((geometry, lobes), pipeline);
         Ok(pipeline)
     }
 

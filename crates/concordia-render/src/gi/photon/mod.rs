@@ -15,6 +15,8 @@ pub(crate) mod clipmap_gpu;
 #[cfg(test)]
 mod clipmap_tests;
 #[cfg(test)]
+mod coat_reflection_tests;
+#[cfg(test)]
 mod denoise_tests;
 pub(crate) mod gather;
 #[cfg(test)]

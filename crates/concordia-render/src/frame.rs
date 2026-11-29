@@ -133,8 +133,9 @@ pub(crate) struct FrameParams<'a> {
     pub(crate) prepass_normals: Option<u32>,
     /// The GI technique's screen-space irradiance (bindless, half resolution; M9 9.6a).
     pub(crate) gi_screen: Option<u32>,
-    /// Its reflections (bindless, half resolution; M9 9.7a).
-    pub(crate) gi_reflection: Option<u32>,
+    /// Its reflections (bindless, half resolution; M9 9.7a), per lobe in `ReflectionLobe::ALL`
+    /// order (M9 9.7c).
+    pub(crate) gi_reflection: [Option<u32>; 3],
 }
 
 /// The environment as the shader sees it.
@@ -194,9 +195,17 @@ pub(crate) fn frame_block(p: &FrameParams<'_>) -> Vec<u8> {
         p.gi.map_or(0, |i| i + 1),
         p.prepass_normals.map_or(0, |i| i + 1),
         p.gi_screen.map_or(0, |i| i + 1),
-        p.gi_reflection.map_or(0, |i| i + 1),
+        p.gi_reflection[0].map_or(0, |i| i + 1),
     ];
     out.extend(gi.iter().flat_map(|w| w.to_le_bytes()));
+    // The second closure's and the haze lobe's reflections (M9 9.7c).
+    let lobes = [
+        p.gi_reflection[1].map_or(0, |i| i + 1),
+        p.gi_reflection[2].map_or(0, |i| i + 1),
+        0,
+        0,
+    ];
+    out.extend(lobes.iter().flat_map(|w| w.to_le_bytes()));
     out
 }
 

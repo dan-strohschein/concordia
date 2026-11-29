@@ -10,6 +10,7 @@ Dev-dependency-only test helpers: GPU test guards and golden images compared wit
 - `device_required(Backend)` / `device_required_from`: Metal by `CONCORDIA_REQUIRE_GPU=1`, Vulkan by `CONCORDIA_REQUIRE_VULKAN=1` (M4 4.1v(b))
 - `golden::{assert_golden, Golden, RgbaImage, Tolerance, Tolerances, FlipScore, flip_score, GoldenError}`; `Golden::tolerance(suite, name)` and `tolerance_on(backend, ..)`, `Golden::check_on(backend, ..)` and `assert_golden_on`, `Golden::with_keep`, `BackendTolerances`, `KeptScore`, `Golden::write_comparison` (actual, expected and FLIP heat map), `Golden::is_ci`
 - `surface::vulkan_test_surface(width, height)` (feature `rhi`; M8 8.12a): a Vulkan `TestSurface`, an X11 window through XCB at the display's top-left when `DISPLAY` is set (Linux, BSDs), else `SurfaceTarget::Headless`; its `fit` resizes the window
+- `flicker::{temporal_flicker, FlickerError}` (M9 9.7c): a temporal flicker metric over tracks of one world point's value per frame (the caller reprojects): the mean absolute second difference over the mean absolute value; refuses empty, short (< 3 frames), non-finite or all-zero input
 - `reference::{ReferenceFile, ReferenceLook, Blessed, SUITE}` (M4 4.1b4, ADR-0090): `<name>.reference.ron` in `tests/golden/m4_reference/` (inputs, and when blessed the backend, git hash, baseline FLIP and noise FLIP), canonical and validated; `Golden::reference(name)` and `Golden::bless_reference(name, file, image)`
 
 ## Invariants
