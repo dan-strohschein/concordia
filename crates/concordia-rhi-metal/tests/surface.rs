@@ -75,6 +75,7 @@ fn frame_resources_are_freed_on_a_long_lived_thread() {
         format: Format::Rgba16Float,
         usage: concordia_rhi::TextureUsage::RENDER_TARGET,
         label: "frame target".into(),
+        ..Default::default()
     };
     let frame = |device: &dyn Device| {
         let scratch = device.create_texture(&desc).unwrap();

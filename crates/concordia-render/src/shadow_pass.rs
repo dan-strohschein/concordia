@@ -41,6 +41,7 @@ impl ShadowMaps {
                         | TextureUsage::SAMPLED
                         | TextureUsage::BINDLESS,
                     label: format!("shadow cascade {i}"),
+                    ..Default::default()
                 })?;
                 self.maps.push((texture, device.texture_index(texture)?.0));
             }
@@ -144,6 +145,7 @@ pub(crate) fn add_shadow_passes(graph: &mut RenderGraph, job: ShadowJob) -> Vec<
             format: DEPTH,
             usage: TextureUsage::RENDER_TARGET | TextureUsage::SAMPLED,
             label: String::new(),
+            ..Default::default()
         };
         let before = if job.reuse {
             Layout::ShaderRead

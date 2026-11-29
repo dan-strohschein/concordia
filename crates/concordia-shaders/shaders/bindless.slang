@@ -19,8 +19,28 @@ public struct BufferTable { public StructuredBuffer<uint*> ptr; };
 #else
 public struct BufferTable { public uint* ptr[BINDLESS_CAPACITY]; };
 #endif
-public struct TextureTable { public Texture2D<float4> tex[BINDLESS_CAPACITY]; public SamplerState samplers[4]; };
-public struct StorageTable { public RWTexture2D<float4> tex[BINDLESS_CAPACITY]; };
+// 3D textures (M9 9.0b3) have their own index space of BINDLESS_3D_CAPACITY slots, `tex3d`: on
+// Metal after the samplers in the shared texture table (the storage view skips the samplers'
+// entries), on SPIR-V set 1 binding 2 and set 2 binding 1.
+public static const uint BINDLESS_3D_CAPACITY = 1024;
+
+public struct TextureTable {
+    public Texture2D<float4> tex[BINDLESS_CAPACITY];
+    public SamplerState samplers[4];
+    public Texture3D<float4> tex3d[BINDLESS_3D_CAPACITY];
+};
+#ifdef CONCORDIA_SPIRV
+public struct StorageTable {
+    public RWTexture2D<float4> tex[BINDLESS_CAPACITY];
+    public RWTexture3D<float4> tex3d[BINDLESS_3D_CAPACITY];
+};
+#else
+public struct StorageTable {
+    public RWTexture2D<float4> tex[BINDLESS_CAPACITY];
+    SamplerState _samplers[4];
+    public RWTexture3D<float4> tex3d[BINDLESS_3D_CAPACITY];
+};
+#endif
 
 public ParameterBlock<BufferTable> g_buffers;
 public ParameterBlock<TextureTable> g_textures;

@@ -13,7 +13,7 @@ use concordia_rhi::{
     AccelDesc, AccelerationStructure, BindlessIndex, Buffer, BufferDesc, BufferUsage,
     ComputePipelineDesc, Device, GpuTimeCallback, GpuTiming, GraphicsPipelineDesc, Heap, HeapDesc,
     Layout, MeshPipelineDesc, Pipeline, PresentedCallback, RhiCaps, RhiError, SampleCount, Slots,
-    Submit, Surface, SurfaceTarget, Texture, TextureDesc, TextureUsage, Timeline,
+    Submit, Surface, SurfaceTarget, Texture, TextureDesc, TextureDimension, TextureUsage, Timeline,
     TimestampGranularity,
 };
 use gpu_allocator::vulkan::{Allocator, AllocatorCreateDesc};
@@ -120,8 +120,8 @@ struct State {
     inits: Vec<Texture>,
     heap_memory_types: Option<u32>,
     surfaces: Slots<VkSurface>,
-    /// The texture every empty bindless slot shows.
-    empty_slot: Option<VkTexture>,
+    /// The 2D texture and the volume every empty bindless slot shows.
+    empty_slots: Vec<VkTexture>,
     lost: bool,
 }
 
@@ -303,7 +303,7 @@ impl Inner {
                 inits: Vec::new(),
                 heap_memory_types: None,
                 surfaces: Slots::default(),
-                empty_slot: None,
+                empty_slots: Vec::new(),
                 lost: false,
             }),
             instance: std::mem::ManuallyDrop::new(instance),
@@ -348,9 +348,9 @@ impl Inner {
         self.fill_empty_slots()
     }
 
-    /// Creates the 1×1 texture (cleared to zero, resting in `General`) that every empty bindless
-    /// slot shows, in both texture sets: an unwritten or freed descriptor is undefined to read, and
-    /// lavapipe faults on one, whereas Metal reads its nil entries as zero.
+    /// Creates the 1×1 texture and 1×1×1 volume (cleared to zero, resting in `General`) that every
+    /// empty bindless slot shows, in both texture sets: an unwritten or freed descriptor is
+    /// undefined to read, and lavapipe faults on one, whereas Metal reads its nil entries as zero.
     fn fill_empty_slots(&mut self) -> Result<(), RhiError> {
         let (device, queue) = (&self.device, self.queue);
         let state = self
@@ -361,24 +361,25 @@ impl Inner {
             .allocator
             .as_mut()
             .ok_or_else(|| RhiError::DeviceLost("no allocator".into()))?;
-        let desc = TextureDesc {
-            width: std::num::NonZeroU32::MIN,
-            height: std::num::NonZeroU32::MIN,
-            mip_levels: std::num::NonZeroU32::MIN,
-            samples: concordia_rhi::SampleCount::X1,
-            format: concordia_rhi::Format::Rgba8Unorm,
-            usage: TextureUsage::SAMPLED | TextureUsage::STORAGE | TextureUsage::COPY_DST,
-            label: "empty bindless slot".into(),
-        };
-        let texture =
-            resources::create_texture(&mut Ctx { device, allocator }, &desc, Placement::Own)?;
-        let (image, sampled, storage) = (texture.raw, texture.view, texture.mip0);
-        state.empty_slot = Some(texture);
-        run_once(device, queue, state.command_pool, |cb| {
-            clear_to_general(device, cb, image)
-        })?;
-        if let Some(tables) = state.bindless.as_mut() {
-            tables.fill_empty(device, sampled, storage);
+        let mut views = Vec::new();
+        for dimension in [TextureDimension::D2, TextureDimension::D3] {
+            let desc = TextureDesc {
+                dimension,
+                usage: TextureUsage::SAMPLED | TextureUsage::STORAGE | TextureUsage::COPY_DST,
+                label: "empty bindless slot".into(),
+                ..Default::default()
+            };
+            let texture =
+                resources::create_texture(&mut Ctx { device, allocator }, &desc, Placement::Own)?;
+            let (image, sampled, storage) = (texture.raw, texture.view, texture.mip0);
+            state.empty_slots.push(texture);
+            run_once(device, queue, state.command_pool, |cb| {
+                clear_to_general(device, cb, image)
+            })?;
+            views.push((sampled, storage));
+        }
+        if let (Some(tables), &[flat, volume]) = (state.bindless.as_mut(), views.as_slice()) {
+            tables.fill_empty(device, crate::bindless::Fallbacks { flat, volume });
         }
         Ok(())
     }
@@ -507,6 +508,7 @@ impl Inner {
                 format: entry.format,
                 usage: TextureUsage::RENDER_TARGET,
                 label: "surface image".into(),
+                ..Default::default()
             },
             // Moved from `Undefined` to `Present` at the start of the frame's submission.
             state: TexState {
@@ -698,8 +700,7 @@ impl Inner {
                 }
                 Dead::Texture(t) => {
                     if let Some(slot) = t.bindless {
-                        tables.clear_texture(&self.device, slot);
-                        tables.texture_slots.give_back(slot);
+                        tables.free_texture(&self.device, t.desc.dimension, slot);
                     }
                 }
                 _ => {}
@@ -884,6 +885,7 @@ impl Inner {
     }
 
     fn supports(&self, desc: &TextureDesc) -> Result<(), RhiError> {
+        concordia_rhi::check::texture_supported(desc, &self.caps)?;
         if desc.samples != SampleCount::X1 && !self.caps.msaa_sample_counts.contains(&desc.samples)
         {
             return Err(RhiError::Unsupported(format!(
@@ -918,11 +920,11 @@ impl Inner {
                 .bindless
                 .as_mut()
                 .ok_or_else(|| RhiError::DeviceLost("no bindless tables".into()))?;
-            let Some(slot) = tables.texture_slots.take() else {
+            let dimension = texture.desc.dimension;
+            let Some(slot) = tables.take_texture(dimension) else {
                 self.free(state, Dead::Texture(texture));
                 return Err(RhiError::OutOfMemory(format!(
-                    "bindless texture table ({} slots)",
-                    record::BINDLESS_CAPACITY
+                    "bindless {dimension:?} texture table is full"
                 )));
             };
             let sampled = texture
@@ -935,7 +937,7 @@ impl Inner {
                 .usage
                 .contains(TextureUsage::STORAGE)
                 .then_some(texture.mip0);
-            tables.write_texture(&self.device, slot, sampled, storage);
+            tables.write_texture(&self.device, (dimension, slot), sampled, storage);
             texture.bindless = Some(slot);
         }
         let (index, generation) = state.resources.textures.insert(texture);
@@ -955,6 +957,7 @@ impl Inner {
                     format,
                     usage,
                     label: "heap probe".into(),
+                    ..Default::default()
                 };
                 resources::requirements(&self.device, &desc).memory_type_bits
             };
@@ -2031,7 +2034,7 @@ impl Drop for Inner {
                 .into_iter()
                 .map(Dead::Texture),
         );
-        dead.extend(state.empty_slot.take().map(Dead::Texture));
+        dead.extend(state.empty_slots.drain(..).map(Dead::Texture));
         dead.extend(state.resources.heaps.drain().into_iter().map(Dead::Heap));
         dead.extend(
             state

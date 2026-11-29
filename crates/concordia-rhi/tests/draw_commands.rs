@@ -6,7 +6,7 @@ use std::num::{NonZeroU32, NonZeroU64};
 use concordia_rhi::{
     BufferDesc, BufferUsage, ClearValue, ColorAttachment, Command, CommandList, Format, LoadOp,
     MemoryLocation, Rect, RenderPassDesc, SampleCount, StoreOp, Texture, TextureDesc,
-    TextureOrigin, TextureUsage, Viewport, check,
+    TextureDimension, TextureOrigin, TextureUsage, Viewport, check,
 };
 
 fn nz(x: u32) -> NonZeroU32 {
@@ -74,7 +74,7 @@ fn copy() -> Command {
         src_origin: TextureOrigin::default(),
         dst: texture(),
         dst_origin: TextureOrigin::default(),
-        extent: [nz(4), nz(4)],
+        extent: [nz(4), nz(4), nz(1)],
     }
 }
 
@@ -187,11 +187,12 @@ fn tex(width: u32, height: u32, mips: u32, format: Format, samples: SampleCount)
         format,
         usage: TextureUsage::COPY_SRC | TextureUsage::COPY_DST | TextureUsage::SAMPLED,
         label: "t".into(),
+        ..Default::default()
     }
 }
 
 fn origin(mip: u32, x: u32, y: u32) -> TextureOrigin {
-    TextureOrigin { mip, x, y }
+    TextureOrigin { mip, x, y, z: 0 }
 }
 
 #[test]
@@ -206,7 +207,7 @@ fn texture_copies_stay_inside_matching_single_sample_textures() {
             desc,
             origin,
         };
-        check::texture_copy(side(src, s), side(dst, d), [nz(e[0]), nz(e[1])])
+        check::texture_copy(side(src, s), side(dst, d), [nz(e[0]), nz(e[1]), nz(1)])
     };
     assert!(ok(&a, origin(0, 8, 8), &b, origin(0, 0, 0), [8, 8]).is_ok());
     assert!(ok(&a, origin(1, 0, 0), &b, origin(0, 0, 0), [8, 8]).is_ok());
@@ -297,6 +298,7 @@ fn depth_desc(
         format,
         usage,
         label: "depth".into(),
+        ..Default::default()
     }
 }
 
@@ -354,4 +356,58 @@ fn depth_resolve_needs_a_single_sample_depth_target() {
         check::depth_resolve(&source, &sampled_only, true),
         "RENDER_TARGET",
     );
+}
+
+fn volume(side: u32, depth: u32) -> TextureDesc {
+    TextureDesc {
+        width: nz(side),
+        height: nz(side),
+        depth: nz(depth),
+        dimension: TextureDimension::D3,
+        format: Format::R32Float,
+        usage: TextureUsage::COPY_SRC | TextureUsage::COPY_DST | TextureUsage::SAMPLED,
+        label: "volume".into(),
+        ..TextureDesc::default()
+    }
+}
+
+/// M9 9.0b3: a box copy stays inside both mips in z too, doesn't overlap itself in 3D, and never
+/// mixes dimensions.
+#[test]
+fn texture_3d_box_copies_are_checked() {
+    let v = volume(8, 4);
+    fn side(texture: u32, desc: &TextureDesc, x: u32, z: u32) -> check::CopySide<'_> {
+        check::CopySide {
+            texture: Texture::from_raw(texture, 1),
+            desc,
+            origin: TextureOrigin {
+                x,
+                z,
+                ..TextureOrigin::default()
+            },
+        }
+    }
+    let ok = check::texture_copy(side(1, &v, 0, 0), side(2, &v, 4, 2), [nz(4), nz(4), nz(2)]);
+    assert!(ok.is_ok(), "{ok:?}");
+    let deep = check::texture_copy(side(1, &v, 0, 3), side(2, &v, 0, 0), [nz(1), nz(1), nz(2)]);
+    assert!(deep.unwrap_err().to_string().contains("outside"));
+    // Same texture: x overlaps, z keeps them apart.
+    let apart = check::texture_copy(side(1, &v, 0, 0), side(1, &v, 2, 2), [nz(4), nz(4), nz(2)]);
+    assert!(apart.is_ok(), "{apart:?}");
+    let over = check::texture_copy(side(1, &v, 0, 0), side(1, &v, 2, 1), [nz(4), nz(4), nz(2)]);
+    assert!(over.unwrap_err().to_string().contains("overlap"));
+    let mut flat = v.clone();
+    (flat.dimension, flat.depth) = (TextureDimension::D2, nz(1));
+    let mixed = check::texture_copy(
+        side(1, &v, 0, 0),
+        side(2, &flat, 0, 0),
+        [nz(1), nz(1), nz(1)],
+    );
+    assert!(mixed.unwrap_err().to_string().contains("dimension"));
+    let thick = check::texture_copy(
+        side(1, &flat, 0, 0),
+        side(2, &flat, 0, 0),
+        [nz(1), nz(1), nz(2)],
+    );
+    assert!(thick.is_err(), "a 2D copy is one layer deep");
 }

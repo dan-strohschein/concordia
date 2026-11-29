@@ -206,6 +206,7 @@ impl Uploads {
             format,
             usage,
             label: label.into(),
+            ..Default::default()
         })?;
         self.textures.push(texture);
         for (mip, bytes) in data.mips.iter().enumerate() {

@@ -239,7 +239,11 @@ fn few_bindless_slots_withhold_bindless() {
     let mut record = lavapipe();
     record.max_per_stage_update_after_bind_storage_images = 4096;
     let caps = caps_from_record(&record);
-    assert_eq!(caps.max_bindless_textures, 4096);
+    // The 3D tables take their 1024 of the set's descriptors first (M9 9.0b3).
+    assert_eq!(
+        caps.max_bindless_textures,
+        4096 - concordia_rhi::BINDLESS_3D_CAPACITY
+    );
     assert!(!caps.bindless);
 }
 
@@ -391,4 +395,32 @@ fn vulkan_caps_from_record_read_depth_resolve_modes() {
     );
     let json = serde_json::to_value(ResolveMode::SampleZero).unwrap();
     assert_eq!(json, serde_json::json!("sample_zero"));
+}
+
+/// M9 9.0b3: 3D textures follow `maxImageDimension3D`, capped at the RHI's limit; records made
+/// before 9.0b3 (no field) have none.
+#[test]
+fn vulkan_caps_take_3d_textures_from_the_record() {
+    assert_eq!(caps_from_record(&rtx3090()).max_texture_3d, 2048);
+    let mut small = rtx3090();
+    small.max_image_dimension_3d = 256;
+    assert_eq!(caps_from_record(&small).max_texture_3d, 256);
+    let mut json: serde_json::Value = serde_json::to_value(rtx3090()).unwrap();
+    json.as_object_mut()
+        .unwrap()
+        .remove("max_image_dimension_3d");
+    let old: ProbeRecord = serde_json::from_value(json).unwrap();
+    assert_eq!(caps_from_record(&old).max_texture_3d, 0);
+    let mut unusable = rtx3090();
+    unusable.features.dynamic_rendering = false;
+    assert_eq!(caps_from_record(&unusable).max_texture_3d, 0);
+}
+
+/// The bindless texture sets hold the 2D and the 3D tables.
+#[test]
+fn bindless_needs_room_for_the_3d_tables() {
+    let mut record = rtx3090();
+    record.max_per_stage_update_after_bind_sampled_images =
+        BINDLESS_CAPACITY + concordia_rhi::BINDLESS_3D_CAPACITY - 1;
+    assert!(!caps_from_record(&record).bindless);
 }

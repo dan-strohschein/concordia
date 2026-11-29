@@ -165,3 +165,9 @@ fn live_probe_agrees_with_its_record() {
         );
     }
 }
+
+/// M9 9.0b3: every Metal GPU family takes 3D textures up to 2048 on a side (Apple's table).
+#[test]
+fn metal_caps_take_3d_textures_up_to_2048() {
+    assert_eq!(caps_from_record(&fixture("apple7-m1")).max_texture_3d, 2048);
+}

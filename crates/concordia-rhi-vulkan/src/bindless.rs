@@ -1,9 +1,13 @@
 //! The bindless tables (ADR-0088): set 0 a storage buffer of buffer addresses, set 1 sampled images
-//! and the static samplers, set 2 storage images, and set 3 acceleration structures when ray
-//! queries are enabled (M9 9.0b1); one pipeline layout with 128 bytes of push constants.
+//! and the static samplers (binding 2: sampled 3D images; M9 9.0b3), set 2 storage images
+//! (binding 1: storage 3D images), and set 3 acceleration structures when ray queries are enabled
+//! (M9 9.0b1); one pipeline layout with 128 bytes of push constants.
 
 use ash::vk;
-use concordia_rhi::{ACCEL_CAPACITY, MAX_PUSH_CONSTANTS, RhiError, StaticSampler};
+use concordia_rhi::{
+    ACCEL_CAPACITY, BINDLESS_3D_CAPACITY, MAX_PUSH_CONSTANTS, RhiError, StaticSampler,
+    TextureDimension,
+};
 use gpu_allocator::vulkan::Allocator;
 
 use crate::convert::{self, error};
@@ -77,12 +81,32 @@ pub(crate) struct Bindless {
     /// `BINDLESS_CAPACITY` device addresses (set 0, binding 0).
     pub addresses: VkBuffer,
     pub buffer_slots: Indices,
+    /// 2D texture slots (sets 1 and 2, binding 0).
     pub texture_slots: Indices,
+    /// 3D texture slots (set 1 binding 2, set 2 binding 1).
+    pub volume_slots: Indices,
     /// Set 3's [`ACCEL_CAPACITY`] slots (unused without ray queries).
     pub accel_slots: Indices,
-    /// The fallback texture's views (sampled, storage), shown by every empty texture slot: an
+    /// The fallback textures' views for 2D and 3D slots, shown by every empty texture slot: an
     /// unwritten or freed descriptor is undefined to read, whereas Metal reads nil entries as zero.
-    pub empty: Option<(vk::ImageView, vk::ImageView)>,
+    pub empty: Option<Fallbacks>,
+}
+
+/// Views of the fallback textures empty slots show.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Fallbacks {
+    /// The 1 × 1 texture's (sampled, storage) views.
+    pub flat: (vk::ImageView, vk::ImageView),
+    /// The 1 × 1 × 1 volume's (sampled, storage) views.
+    pub volume: (vk::ImageView, vk::ImageView),
+}
+
+/// Where a dimension's textures live: their slots' capacity, and their binding in sets 1 and 2.
+fn place(dimension: TextureDimension) -> (u32, u32, u32) {
+    match dimension {
+        TextureDimension::D2 => (BINDLESS_CAPACITY, 0, 0),
+        TextureDimension::D3 => (BINDLESS_3D_CAPACITY, 2, 1),
+    }
 }
 
 impl Bindless {
@@ -141,43 +165,81 @@ impl Bindless {
         unsafe { device.update_descriptor_sets(&[write], &[]) };
     }
 
-    /// Points texture slot `index` back at the fallback texture in both sets, after its texture is
-    /// freed.
-    pub fn clear_texture(&self, device: &ash::Device, index: u32) {
-        self.write_texture(device, index, None, None);
+    /// A free slot for a texture of `dimension`.
+    pub fn take_texture(&mut self, dimension: TextureDimension) -> Option<u32> {
+        self.slots(dimension).take()
     }
 
-    /// Makes `sampled` and `storage` (the fallback texture's views, in `General`) what every empty
-    /// slot shows, and points every slot at them.
-    pub fn fill_empty(
-        &mut self,
-        device: &ash::Device,
-        sampled: vk::ImageView,
-        storage: vk::ImageView,
-    ) {
-        self.empty = Some((sampled, storage));
+    /// Returns a texture slot of `dimension` (once the GPU has finished with it), pointing it back
+    /// at the fallback texture.
+    pub fn free_texture(&mut self, device: &ash::Device, dimension: TextureDimension, index: u32) {
+        self.write_texture(device, (dimension, index), None, None);
+        self.slots(dimension).give_back(index);
+    }
+
+    fn slots(&mut self, dimension: TextureDimension) -> &mut Indices {
+        match dimension {
+            TextureDimension::D2 => &mut self.texture_slots,
+            TextureDimension::D3 => &mut self.volume_slots,
+        }
+    }
+
+    /// Makes the fallback textures' views (in `General`) what every empty slot shows, and points
+    /// every slot at them.
+    pub fn fill_empty(&mut self, device: &ash::Device, fallbacks: Fallbacks) {
+        self.empty = Some(fallbacks);
         let general = |view| {
             vk::DescriptorImageInfo::default()
                 .image_view(view)
                 .image_layout(vk::ImageLayout::GENERAL)
         };
-        let sampled = vec![general(sampled); BINDLESS_CAPACITY as usize];
-        let storage = vec![general(storage); BINDLESS_CAPACITY as usize];
+        let fill = |(sampled, storage): (vk::ImageView, vk::ImageView), dimension| {
+            let (capacity, _, _) = place(dimension);
+            (
+                vec![general(sampled); capacity as usize],
+                vec![general(storage); capacity as usize],
+            )
+        };
+        let (flat_sampled, flat_storage) = fill(fallbacks.flat, TextureDimension::D2);
+        let (volume_sampled, volume_storage) = fill(fallbacks.volume, TextureDimension::D3);
+        let (_, sampled_3d, storage_3d) = place(TextureDimension::D3);
         let writes = [
-            image_write(self.sets[1], 0, vk::DescriptorType::SAMPLED_IMAGE, &sampled),
-            image_write(self.sets[2], 0, vk::DescriptorType::STORAGE_IMAGE, &storage),
+            image_write(
+                self.sets[1],
+                (0, 0),
+                vk::DescriptorType::SAMPLED_IMAGE,
+                &flat_sampled,
+            ),
+            image_write(
+                self.sets[2],
+                (0, 0),
+                vk::DescriptorType::STORAGE_IMAGE,
+                &flat_storage,
+            ),
+            image_write(
+                self.sets[1],
+                (sampled_3d, 0),
+                vk::DescriptorType::SAMPLED_IMAGE,
+                &volume_sampled,
+            ),
+            image_write(
+                self.sets[2],
+                (storage_3d, 0),
+                vk::DescriptorType::STORAGE_IMAGE,
+                &volume_storage,
+            ),
         ];
         // SAFETY: the sets are unused (the device is opening), the views are live, and each write
-        // covers the binding's BINDLESS_CAPACITY elements.
+        // covers its binding's elements.
         unsafe { device.update_descriptor_sets(&writes, &[]) };
     }
 
-    /// Points texture slot `index` at `sampled` (set 1) and/or `storage` (set 2) views; a set
-    /// given no view shows the fallback texture.
+    /// Points slot `index` of `dimension`'s tables at `sampled` (set 1) and/or `storage` (set 2)
+    /// views; a set given no view shows the fallback texture.
     pub fn write_texture(
         &self,
         device: &ash::Device,
-        index: u32,
+        (dimension, index): (TextureDimension, u32),
         sampled: Option<(vk::ImageView, vk::ImageLayout)>,
         storage: Option<vk::ImageView>,
     ) {
@@ -187,14 +249,21 @@ impl Bindless {
                 .image_layout(layout)]
         };
         let general = vk::ImageLayout::GENERAL;
-        let (empty_sampled, empty_storage) = self.empty.unzip();
+        let (_, sampled_binding, storage_binding) = place(dimension);
+        let (empty_sampled, empty_storage) = self
+            .empty
+            .map(|f| match dimension {
+                TextureDimension::D2 => f.flat,
+                TextureDimension::D3 => f.volume,
+            })
+            .unzip();
         let sampled_info = sampled.or(empty_sampled.map(|v| (v, general))).map(info);
         let storage_info = storage.or(empty_storage).map(|v| info((v, general)));
         let mut writes = Vec::new();
         if let Some(info) = &sampled_info {
             writes.push(image_write(
                 self.sets[1],
-                index,
+                (sampled_binding, index),
                 vk::DescriptorType::SAMPLED_IMAGE,
                 info,
             ));
@@ -202,7 +271,7 @@ impl Bindless {
         if let Some(info) = &storage_info {
             writes.push(image_write(
                 self.sets[2],
-                index,
+                (storage_binding, index),
                 vk::DescriptorType::STORAGE_IMAGE,
                 info,
             ));
@@ -234,16 +303,16 @@ impl Bindless {
     }
 }
 
-/// A write of `info.len()` image descriptors from element `index`.
+/// A write of `info.len()` image descriptors into `binding` from element `index`.
 fn image_write<'a>(
     set: vk::DescriptorSet,
-    index: u32,
+    (binding, index): (u32, u32),
     kind: vk::DescriptorType,
     info: &'a [vk::DescriptorImageInfo],
 ) -> vk::WriteDescriptorSet<'a> {
     vk::WriteDescriptorSet::default()
         .dst_set(set)
-        .dst_binding(0)
+        .dst_binding(binding)
         .dst_array_element(index)
         .descriptor_type(kind)
         .image_info(info)
@@ -308,6 +377,7 @@ impl<'d> Partial<'d> {
             addresses,
             buffer_slots: Indices::default(),
             texture_slots: Indices::default(),
+            volume_slots: Indices::with_capacity(BINDLESS_3D_CAPACITY),
             accel_slots: Indices::with_capacity(ACCEL_CAPACITY),
             empty: None,
         })
@@ -355,21 +425,37 @@ impl<'d> Partial<'d> {
                 .descriptor_type(vk::DescriptorType::SAMPLER)
                 .stage_flags(self.stages)
                 .immutable_samplers(&self.samplers),
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(2)
+                .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                .descriptor_count(BINDLESS_3D_CAPACITY)
+                .stage_flags(self.stages),
         ];
         self.set_layout(
             &bindings,
-            &[table_flags(), vk::DescriptorBindingFlags::empty()],
+            &[
+                table_flags(),
+                vk::DescriptorBindingFlags::empty(),
+                table_flags(),
+            ],
             true,
         )
     }
 
     fn storage_layout(&self) -> Result<vk::DescriptorSetLayout, RhiError> {
-        let binding = [vk::DescriptorSetLayoutBinding::default()
-            .binding(0)
-            .descriptor_type(vk::DescriptorType::STORAGE_IMAGE)
-            .descriptor_count(BINDLESS_CAPACITY)
-            .stage_flags(self.stages)];
-        self.set_layout(&binding, &[table_flags()], true)
+        let bindings = [
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(0)
+                .descriptor_type(vk::DescriptorType::STORAGE_IMAGE)
+                .descriptor_count(BINDLESS_CAPACITY)
+                .stage_flags(self.stages),
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(1)
+                .descriptor_type(vk::DescriptorType::STORAGE_IMAGE)
+                .descriptor_count(BINDLESS_3D_CAPACITY)
+                .stage_flags(self.stages),
+        ];
+        self.set_layout(&bindings, &[table_flags(), table_flags()], true)
     }
 
     fn accel_layout(&self) -> Result<vk::DescriptorSetLayout, RhiError> {
@@ -402,7 +488,7 @@ impl<'d> Partial<'d> {
             },
             vk::DescriptorPoolSize {
                 ty: vk::DescriptorType::SAMPLED_IMAGE,
-                descriptor_count: BINDLESS_CAPACITY,
+                descriptor_count: BINDLESS_CAPACITY + BINDLESS_3D_CAPACITY,
             },
             vk::DescriptorPoolSize {
                 ty: vk::DescriptorType::SAMPLER,
@@ -410,7 +496,7 @@ impl<'d> Partial<'d> {
             },
             vk::DescriptorPoolSize {
                 ty: vk::DescriptorType::STORAGE_IMAGE,
-                descriptor_count: BINDLESS_CAPACITY,
+                descriptor_count: BINDLESS_CAPACITY + BINDLESS_3D_CAPACITY,
             },
         ];
         if self.accels {

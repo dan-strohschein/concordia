@@ -19,6 +19,7 @@ fn caps(backend: Backend) -> RhiCaps {
         depth_resolve_min: false,
         fragment_atomics: false,
         max_render_extent: 0,
+        max_texture_3d: 0,
         timestamp_granularity: TimestampGranularity::CommandBuffer,
         max_mesh_output_vertices: 0,
         max_mesh_output_primitives: 0,
