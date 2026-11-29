@@ -9,9 +9,7 @@ mod gpu;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use concordia_shaders::{
-    CompileRequest, ShaderCode, ShaderCompiler, SlangToolchain, SlangcCompiler, Stage, Target,
-};
+use concordia_shaders::{CompileRequest, ShaderCode, ShaderCompiler, Stage, Target};
 
 use crate::spirv::{self, Model};
 
@@ -24,7 +22,7 @@ fn source(file: &str) -> PathBuf {
 
 /// `entry` of `file` as SPIR-V words, checked as pipeline creation checks it.
 fn spirv(file: &str, entry: &str, stage: Stage, model: Model) -> Vec<u32> {
-    let compiler = SlangcCompiler::new(SlangToolchain::locate().expect("run `just slang-fetch`"));
+    let compiler = concordia_testkit::shaders::shader_compiler();
     let request = CompileRequest {
         path: source(file),
         entry: entry.into(),

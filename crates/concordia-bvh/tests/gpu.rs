@@ -9,9 +9,7 @@ use concordia_rhi::{
     Buffer, BufferDesc, BufferUsage, Command, CommandList, ComputePipelineDesc, Device,
     MemoryLocation, QueueKind, Submit,
 };
-use concordia_shaders::{
-    CompileRequest, ShaderCompiler, SlangToolchain, SlangcCompiler, Stage, Target,
-};
+use concordia_shaders::{CompileRequest, ShaderCompiler, Stage, Target};
 use proptest::prelude::*;
 use proptest::test_runner::{Config, TestRunner};
 
@@ -91,7 +89,7 @@ type GpuHit = (Option<(f32, f32, f32, u32, u32)>, bool);
 
 /// The test kernel's pipeline.
 fn pipeline(device: &dyn Device) -> concordia_rhi::Pipeline {
-    let compiler = SlangcCompiler::new(SlangToolchain::locate().expect("run `just slang-fetch`"));
+    let compiler = concordia_testkit::shaders::shader_compiler();
     let module = compiler
         .compile(&CompileRequest {
             path: concat!(env!("CARGO_MANIFEST_DIR"), "/tests/shaders/bvh_rays.slang").into(),

@@ -13,7 +13,6 @@ use concordia_core::id::EntityId;
 use concordia_render::{Camera, RenderRequest, RenderWorld, Renderer, Tonemap};
 use concordia_rhi::RhiError;
 use concordia_scene::builtin::Transform;
-use concordia_shaders::{SlangToolchain, SlangcCompiler};
 use concordia_testkit::golden::{Golden, GoldenError, RgbaImage};
 use concordia_testkit::gpu_required;
 use concordia_ui::*;
@@ -30,7 +29,7 @@ fn renderer() -> Option<Renderer> {
         }
         Err(other) => panic!("unexpected device error: {other}"),
     };
-    let compiler = SlangcCompiler::new(SlangToolchain::locate().expect("run `just slang-fetch`"));
+    let compiler = concordia_testkit::shaders::shader_compiler();
     Some(Renderer::new(device, Box::new(compiler)).expect("renderer"))
 }
 

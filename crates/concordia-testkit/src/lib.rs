@@ -3,6 +3,8 @@
 pub mod flicker;
 pub mod golden;
 pub mod reference;
+#[cfg(feature = "shaders")]
+pub mod shaders;
 #[cfg(feature = "rhi")]
 pub mod surface;
 

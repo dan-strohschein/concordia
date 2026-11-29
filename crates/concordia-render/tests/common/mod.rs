@@ -18,7 +18,6 @@ use concordia_render::{
 use concordia_rhi::Backend;
 use concordia_rhi::RhiError;
 use concordia_scene::builtin::Transform;
-use concordia_shaders::{SlangToolchain, SlangcCompiler};
 use concordia_terra::World;
 use concordia_testkit::device_required;
 use concordia_testkit::golden::{RgbaImage, assert_golden_on};
@@ -31,7 +30,7 @@ pub fn renderer() -> Option<Renderer> {
 /// A renderer on the default device with `mask`'s features hidden, or None (skip) as above.
 pub fn renderer_masked(mask: &concordia_rhi::CapsMask) -> Option<Renderer> {
     let device = device_masked(mask)?;
-    let compiler = SlangcCompiler::new(SlangToolchain::locate().expect("run `just slang-fetch`"));
+    let compiler = concordia_testkit::shaders::shader_compiler();
     Some(Renderer::new(device, Box::new(compiler)).expect("renderer"))
 }
 

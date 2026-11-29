@@ -4,9 +4,7 @@
 use std::collections::BTreeMap;
 
 use concordia_render::{include_dirs, shader_dir};
-use concordia_shaders::{
-    CompileRequest, ShaderCode, ShaderCompiler, SlangToolchain, SlangcCompiler, Stage, Target,
-};
+use concordia_shaders::{CompileRequest, ShaderCode, ShaderCompiler, Stage, Target};
 
 /// `(file, entry, stage)` for every `[shader("…")]` in the render crate's shaders.
 fn entry_points() -> Vec<(String, String, Stage)> {
@@ -50,7 +48,7 @@ fn entry_points() -> Vec<(String, String, Stage)> {
 
 #[test]
 fn every_render_entry_point_compiles_to_spirv_the_vulkan_backend_accepts() {
-    let compiler = SlangcCompiler::new(SlangToolchain::locate().expect("run `just slang-fetch`"));
+    let compiler = concordia_testkit::shaders::shader_compiler();
     let entries = entry_points();
     assert!(entries.len() >= 10, "found {entries:?}");
     let mut refused = Vec::new();
@@ -74,4 +72,37 @@ fn every_render_entry_point_compiles_to_spirv_the_vulkan_backend_accepts() {
         }
     }
     assert!(refused.is_empty(), "{}", refused.join("\n"));
+}
+
+/// The modules `file` imports (`import a.b;` → `b`).
+fn imported_modules(file: &std::path::Path) -> Vec<String> {
+    std::fs::read_to_string(file)
+        .unwrap()
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("import ")?.strip_suffix(';'))
+        .map(|m| m.trim().rsplit('.').next().unwrap_or_default().to_owned())
+        .collect()
+}
+
+/// Shader cache keys hash every dependency `concordia_shaders::dependencies` finds, so an import
+/// it missed could serve a stale module (the tests share a DDC): every import must resolve.
+#[test]
+fn every_render_shader_import_is_in_its_cache_key() {
+    let mut missed = Vec::new();
+    for (file, _, _) in entry_points() {
+        let deps = concordia_shaders::dependencies(&shader_dir().join(&file), &include_dirs())
+            .unwrap_or_else(|e| panic!("{file}: {e}"));
+        let stems: Vec<_> = deps
+            .iter()
+            .filter_map(|d| d.file_stem().map(|s| s.to_string_lossy().into_owned()))
+            .collect();
+        for dep in &deps {
+            for module in imported_modules(dep) {
+                if !stems.contains(&module) {
+                    missed.push(format!("{file}: {} imports {module}", dep.display()));
+                }
+            }
+        }
+    }
+    assert!(missed.is_empty(), "{}", missed.join("\n"));
 }

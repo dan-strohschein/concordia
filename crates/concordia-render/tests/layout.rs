@@ -5,8 +5,7 @@ use concordia_render::{
     TaskPush, shader_dir,
 };
 use concordia_shaders::{
-    CompileRequest, ShaderCompiler, ShaderStruct, SlangToolchain, SlangcCompiler, Stage, Target,
-    check_layout,
+    CompileRequest, ShaderCompiler, ShaderStruct, Stage, Target, check_layout,
 };
 
 /// Checks `T` against the push constants of `forward.slang`'s vertex entry point `entry`.
@@ -16,7 +15,7 @@ fn check_push<T: ShaderStruct>(entry: &str) {
 
 /// Checks `T` against the push constants of entry point `entry` of `file`.
 fn check_push_in<T: ShaderStruct>(file: &str, entry: &str, stage: Stage) {
-    let compiler = SlangcCompiler::new(SlangToolchain::locate().expect("run `just slang-fetch`"));
+    let compiler = concordia_testkit::shaders::shader_compiler();
     for target in [Target::Msl, Target::SpirV] {
         let module = compiler
             .compile(&CompileRequest {

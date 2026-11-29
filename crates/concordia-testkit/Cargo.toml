@@ -11,9 +11,13 @@ publish.workspace = true
 [features]
 # `golden::RhiGoldens`, the RHI conformance suite's golden check.
 rhi = ["concordia-rhi/conformance", "dep:x11rb"]
+# `shaders::shader_compiler`, the tests' cached Slang compiler.
+shaders = ["dep:concordia-shaders", "dep:concordia-core"]
 
 [dependencies]
+concordia-core = { workspace = true, optional = true }
 concordia-rhi.workspace = true
+concordia-shaders = { workspace = true, optional = true }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 nv-flip = "0.1.2"
 thiserror.workspace = true
@@ -26,6 +30,8 @@ serde.workspace = true
 x11rb = { version = "0.13.2", default-features = false, features = ["allow-unsafe-code", "dl-libxcb"], optional = true }
 
 [dev-dependencies]
+# Self with `shaders`, so its tests run in a plain workspace build.
+concordia-testkit = { path = ".", features = ["shaders"] }
 insta.workspace = true
 tempfile.workspace = true
 

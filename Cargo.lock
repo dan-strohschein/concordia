@@ -1164,6 +1164,7 @@ dependencies = [
  "concordia-assets",
  "concordia-core",
  "concordia-shaders",
+ "concordia-testkit",
  "proptest",
  "thiserror 2.0.21",
 ]
@@ -1745,9 +1746,12 @@ dependencies = [
 name = "concordia-testkit"
 version = "0.0.0"
 dependencies = [
+ "concordia-core",
  "concordia-reflect",
  "concordia-rhi",
  "concordia-scene",
+ "concordia-shaders",
+ "concordia-testkit",
  "image",
  "insta",
  "nv-flip",

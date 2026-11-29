@@ -11,9 +11,7 @@ mod common;
 
 use concordia_api::{UiDrawList, UiMask, UiPaint, UiQuad, UiStop, UiTexture, UiTextureFormat};
 use concordia_render::{UI_QUAD_FLOATS, UI_STOP_FLOATS, UiPush, encode_ui, shader_dir};
-use concordia_shaders::{
-    CompileRequest, ShaderCompiler, SlangToolchain, SlangcCompiler, Stage, Target, check_layout,
-};
+use concordia_shaders::{CompileRequest, ShaderCompiler, Stage, Target, check_layout};
 
 fn texture(format: UiTextureFormat) -> UiTexture {
     UiTexture {
@@ -116,7 +114,7 @@ fn ui_quads_encode_to_forty_floats_and_stops_to_eight() {
 
 #[test]
 fn ui_push_matches_ui_slang() {
-    let compiler = SlangcCompiler::new(SlangToolchain::locate().expect("run `just slang-fetch`"));
+    let compiler = concordia_testkit::shaders::shader_compiler();
     for target in [Target::Msl, Target::SpirV] {
         let module = compiler
             .compile(&CompileRequest {

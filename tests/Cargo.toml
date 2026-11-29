@@ -15,7 +15,7 @@ autotests = false
 base64.workspace = true
 concordia-api.workspace = true
 concordia-pathtrace.workspace = true
-concordia-testkit.workspace = true
+concordia-testkit = { workspace = true, features = ["shaders"] }
 concordia-app.workspace = true
 concordia-core.workspace = true
 # The canyon (M4 4.4c): its builder, and src/canyon.rs, which the canyon tests and the M4 gate

@@ -18,4 +18,5 @@ thiserror.workspace = true
 
 [dev-dependencies]
 concordia-shaders.workspace = true
+concordia-testkit = { workspace = true, features = ["shaders"] }
 proptest.workspace = true
