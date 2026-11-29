@@ -43,7 +43,7 @@ struct Frame {
     // debug.x = view mode (ViewMode order: 0 lit, 1 unlit, 2 wireframe, 3 normals, 4 albedo,
     // 5 roughness/metallic, 6 overdraw, 7 shadow cascades, 8 light clusters, 9 closures, 10–13 the
     // feature views, 14 lod, 15 meshlets, 16 triangles, 17 motion, 18 occlusion, 19 hzb, 20 vsm_pages,
-    // 21 vsm_levels, 22 vsm_cache, 23 shadow_mask); debug.y = the exposure as float
+    // 21 vsm_levels, 22 vsm_cache, 23 shadow_mask, 24 prepass_normals); debug.y = the exposure as float
     // bits (emission is in nits); debug.z = the HZB's bindless index + 1 (0: none), debug.w = its finest level's width.
     uint4 debug;
     // The camera's view-projection last frame (motion vectors; view_proj without one).
@@ -55,7 +55,8 @@ struct Frame {
     // views are the cascades in cascade_vp), vsm.y = the VSM parameter buffer, vsm.z = the page
     // table, vsm.w = clipmap levels.
     uint4 vsm;
-    // Probe GI (M4 4.8): gi.x = the probes' parameter block + 1 (0: off).
+    // Probe GI (M4 4.8): gi.x = the probes' parameter block + 1 (0: off); gi.y = the camera
+    // prepass's normals target + 1 (0: none; M9 9.0b4).
     uint4 gi;
 };
 // Per light: position+range, direction, exposed radiance, spot (scale, offset).
@@ -106,6 +107,8 @@ static const uint MODE_VSM_PAGES = 20;
 static const uint MODE_VSM_LEVELS = 21;
 static const uint MODE_VSM_CACHE = 22;
 static const uint MODE_SHADOW_MASK = 23;
+// The camera prepass's normals target (M9 9.0b4).
+static const uint MODE_PREPASS_NORMALS = 24;
 
 // UV (y down) of a clip position.
 float2 clip_uv(float4 clip) { return clip.xy / clip.w * float2(0.5, -0.5) + 0.5; }
@@ -895,6 +898,7 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     // The `hzb` view draws the HZB over everything at the end (`hzb_view_fs`); surfaces only need
     // their depth.
     if (mode == MODE_HZB) { return float4(0.0, 0.0, 0.0, 1.0); }
+    if (mode == MODE_PREPASS_NORMALS) { return prepass_normal_view(frame, i.position.xy); }
     // A one-slab material shaded lit (the common case) skips the interpreter; everything else
     // loads the shape's closures into `g_closures` and runs it.
     bool single = SHAPE_OPS == 1 && (flags & FLAG_UNLIT) == 0 && (mode == 0 || mode == 7 || mode == 8 || mode >= MODE_VSM_PAGES);
@@ -992,6 +996,29 @@ float3 motion_color(float2 px) {
 }
 
 static const uint MODE_MOTION = 17;
+
+// The prepass target's normal at pixel `px`, as the `normals` view colours it (black without one).
+float4 prepass_normal_view(Frame* frame, float2 px) {
+    if (frame.gi.y == 0) { return float4(0.0, 0.0, 0.0, 1.0); }
+    float4 t = g_textures.tex[in_table(frame.gi.y - 1)].Load(int3(int2(px), 0));
+    return float4(gi_octa_decode(t.xy) * 0.5 + 0.5, 1.0);
+}
+
+// The camera prepass's normals target (M9 9.0b4): the first closure's shading normal (normal maps
+// applied, facing the viewer) octahedral in xy, its roughness in z, and 1 in w where a surface
+// was drawn; the same closure the `normals` and `roughness_metallic` views show. Every meshlet
+// route's push constants start like `DrawPush` (frame, instances, item, materials, material).
+[shader("fragment")]
+float4 prepass_normals_fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push) : SV_Target0 {
+    Frame* frame = (Frame*)g_buffers.ptr[push.frame];
+    g_mip_bias = frame.temporal.z;
+    uint4* rows = ((uint4*)g_buffers.ptr[push.materials]) + push.material;
+    if ((rows[0].z & FLAG_MASK) != 0 && program_alpha(rows, i.uv) < asfloat(rows[0].w)) { discard; }
+    float3 v = normalize(frame.eye.xyz - i.world);
+    uint4* r = rows + 1 + rows[0].y;
+    Closure c = load_closure(frame, r, i, front, v, false, closure_features(r, 0));
+    return float4(gi_octa_encode(c.n), c.roughness, 1.0);
+}
 
 [shader("fragment")]
 ForwardOut fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push) {

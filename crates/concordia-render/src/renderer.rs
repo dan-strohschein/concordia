@@ -130,6 +130,9 @@ pub struct Renderer {
     motion: crate::motion::MotionHistory,
     /// Read each readback frame's motion vectors (`set_motion_readback`).
     motion_readback: bool,
+    /// Draw and read each readback frame's prepass normals (`set_prepass_readback`; M9 9.0b4).
+    prepass_readback: bool,
+    last_prepass: Option<crate::prepass::PrepassImage>,
     /// The last one read.
     last_motion: Option<MotionImage>,
     /// Draw static meshes with meshlets through the meshlet path (ADR-0100).
@@ -367,15 +370,19 @@ fn add_readback(
     recycle: &Recycler,
 ) -> Result<Buffer, RenderError> {
     let (w, h) = (size.0.get(), size.1.get());
-    let readback = frame.keep(recycle.buffer(
-        device,
-        &BufferDesc {
-            size: NonZeroU64::new(u64::from(w) * u64::from(h) * 4).unwrap_or(NonZeroU64::MIN),
-            usage: BufferUsage::COPY_DST,
-            memory: MemoryLocation::Readback,
-            label: "readback".into(),
-        },
-    )?);
+    let bpp = graph.texture_desc(out).format.bytes_per_pixel();
+    let readback = frame.keep(
+        recycle.buffer(
+            device,
+            &BufferDesc {
+                size: NonZeroU64::new(u64::from(w) * u64::from(h) * u64::from(bpp))
+                    .unwrap_or(NonZeroU64::MIN),
+                usage: BufferUsage::COPY_DST,
+                memory: MemoryLocation::Readback,
+                label: "readback".into(),
+            },
+        )?,
+    );
     graph.add_pass_recorded(
         name,
         |p| {
@@ -388,7 +395,7 @@ fn add_readback(
                 mip: 0,
                 dst: readback,
                 offset: 0,
-                bytes_per_row: w * 4,
+                bytes_per_row: w * bpp,
             });
             Ok(())
         })),
@@ -467,6 +474,8 @@ impl Renderer {
             motion: crate::motion::MotionHistory::default(),
             motion_readback: false,
             last_motion: None,
+            prepass_readback: false,
+            last_prepass: None,
             meshlets: true,
             culling: crate::Culling::default(),
             subpixel: None,
@@ -873,6 +882,20 @@ impl Renderer {
         self.meshlets = on;
     }
 
+    /// Draws the camera prepass's normals target in each readback frame and reads it back, for
+    /// [`Renderer::read_prepass`] (off by default; M9 9.0b4).
+    pub fn set_prepass_readback(&mut self, on: bool) {
+        self.prepass_readback = on;
+        if !on {
+            self.last_prepass = None;
+        }
+    }
+
+    /// The last readback frame's prepass normals and roughness (`set_prepass_readback`).
+    pub fn read_prepass(&self) -> Option<&crate::prepass::PrepassImage> {
+        self.last_prepass.as_ref()
+    }
+
     /// Reads each rendered frame's motion vectors back, for [`Renderer::read_motion`] (off by
     /// default: one more copy per frame).
     pub fn set_motion_readback(&mut self, on: bool) {
@@ -1176,6 +1199,22 @@ impl Renderer {
         let index = |b: Buffer| device.buffer_index(b).map(|i| i.0);
         let vsm_on = self.vsm_runs(world);
         self.note_shadows(vsm_on);
+        // The camera prepass runs for virtual shadow maps or what GI reads, with the normals target
+        // when GI, the `prepass_normals` view or a readback asks (M9 9.0b4).
+        let needs = self.gi.needs();
+        let normals_on =
+            needs.normals || view_mode == crate::ViewMode::prepass_normals || self.prepass_readback;
+        let prepass_on = vsm_on || needs.prepass() || normals_on;
+        let normals_target = match normals_on {
+            true => Some(frame.texture(device.create_texture(&desc(
+                (width, height),
+                crate::pipelines::PREPASS_NORMALS,
+                SampleCount::X1,
+                crate::forward_pass::NORMALS_USAGE,
+                "prepass_normals",
+            ))?)),
+            false => None,
+        };
         let vsm_set = match vsm_on {
             true => self.pipelines.vsm(device)?,
             false => None,
@@ -1348,6 +1387,9 @@ impl Renderer {
             },
             vsm: vsm_rows,
             gi: gi_params,
+            prepass_normals: normals_target
+                .map(|t| device.texture_index(t).map(|i| i.0))
+                .transpose()?,
         });
         let frame_buf = frame.keep(up.buffer(device, &block, "frame")?);
         let inst_buf = frame.keep(up.buffer(device, &instances, "instances")?);
@@ -1356,10 +1398,7 @@ impl Renderer {
         let ui = self.ui_prepare(device, &mut up, frame, &ui)?;
         let (frame_i, inst_i, mat_i) = (index(frame_buf)?, index(inst_buf)?, index(mat_buf)?);
         let route = crate::meshlet::route(device.caps(), view_mode);
-        let meshlet_geometry = match route {
-            crate::meshlet::Route::ComputeIndirect => Geometry::Meshlets,
-            crate::meshlet::Route::MeshTasks => Geometry::MeshTasks,
-        };
+        let meshlet_geometry = Geometry::of(route);
         let mut path_draws: Vec<crate::meshlet::PathDraw<BucketKey>> = Vec::new();
         let mut draws: Vec<Draw> = Vec::with_capacity(order.len());
         let mut casters: Vec<ShadowDraw> = Vec::new();
@@ -1629,7 +1668,7 @@ impl Renderer {
             &mut up,
             &meshlet_plan,
             (tables, pipelines, passes),
-            vsm_on,
+            prepass_on && !normals_on,
             &mut kept,
         )?;
         // The levels' casters always take the compute route: binning reads their survivors.
@@ -1739,7 +1778,13 @@ impl Renderer {
             )),
             false => None,
         };
-        let prepass = vsm_on.then(|| {
+        let normals = match normals_target {
+            Some(texture) => {
+                Some(self.prepass_normals(device, texture, &draws, meshlets.as_ref())?)
+            }
+            None => None,
+        };
+        let prepass = prepass_on.then(|| {
             let (early, late) = meshlets
                 .as_ref()
                 .map_or_else(Default::default, |m| m.prepass.clone());
@@ -1748,6 +1793,7 @@ impl Renderer {
                 draws: prepass_draws,
                 early,
                 late,
+                normals,
             }
         });
         let shadow = shadows.map(|(_, settings, maps)| ShadowJob {
@@ -2401,6 +2447,44 @@ impl Renderer {
 
     /// Whether this frame draws the sun's shadows with virtual shadow maps: asked for, the device
     /// can run them, and the first directional light casts shadows.
+    /// The prepass's normals draws into `texture`: the opaque M1 `draws` and the meshlet job's
+    /// forward buckets, each on its route's normals pipeline (M9 9.0b4).
+    fn prepass_normals(
+        &mut self,
+        device: &dyn Device,
+        texture: Texture,
+        draws: &[crate::forward_pass::Draw],
+        meshlets: Option<&crate::meshlet_pass::MeshletJob>,
+    ) -> Result<crate::forward_pass::PrepassNormals, RenderError> {
+        let mesh = self.pipelines.prepass_normals(device, Geometry::Mesh)?;
+        let m1 = draws
+            .iter()
+            .filter(|d| !d.blend)
+            .map(|d| crate::forward_pass::Draw {
+                pipeline: mesh,
+                ..d.clone()
+            })
+            .collect();
+        let (early, late) = match meshlets {
+            Some(m) => {
+                let pipeline = self
+                    .pipelines
+                    .prepass_normals(device, Geometry::of(m.route))?;
+                (
+                    m.forward.iter().map(|b| b.on(pipeline)).collect(),
+                    m.forward_late.iter().map(|b| b.on(pipeline)).collect(),
+                )
+            }
+            None => (Vec::new(), Vec::new()),
+        };
+        Ok(crate::forward_pass::PrepassNormals {
+            texture,
+            draws: m1,
+            early,
+            late,
+        })
+    }
+
     fn vsm_runs(&self, world: &RenderWorld) -> bool {
         self.shadow_technique == crate::vsm::ShadowTechnique::vsm
             && self.pipelines.vsm_supported()
@@ -2565,15 +2649,21 @@ impl Renderer {
             });
             (job.work.counts, codes, totals, vsm_drawn)
         });
+        let mut sampled = shadow_maps;
+        let mut prepass_normals = None;
         let over = match prepass {
             Some(p) => {
-                let (depth, over) = crate::forward_pass::add_prepass(
+                let (prepass_targets, over) = crate::forward_pass::add_prepass(
                     &mut graph,
                     scene,
                     p,
                     split.take(),
                     meshlets.as_ref(),
                 );
+                let depth = prepass_targets.depth;
+                prepass_normals = prepass_targets.normals;
+                // The `prepass_normals` view reads the target in the forward pass.
+                sampled.extend(prepass_normals);
                 if let Some(job) = &vsm {
                     let size = [scene.0.get(), scene.1.get()];
                     crate::vsm::add_page_passes(
@@ -2605,7 +2695,7 @@ impl Renderer {
             view,
             (draws, meshlets),
             (samples, scene),
-            &shadow_maps,
+            &sampled,
             (sky, grid, over),
             (split, temporal.is_some()),
         );
@@ -2650,6 +2740,17 @@ impl Renderer {
                 &self.recycle,
             )?),
             Output::Surface { .. } | Output::Offscreen => None,
+        };
+        let prepass_readback = match (output, self.prepass_readback, prepass_normals) {
+            (Output::Readback, true, Some(normals)) => Some(add_readback(
+                &mut graph,
+                ("prepass readback", normals),
+                frame,
+                device,
+                scene,
+                &self.recycle,
+            )?),
+            _ => None,
         };
         let motion_readback = match (output, self.motion_readback) {
             (Output::Readback, true) => Some(add_readback(
@@ -2905,6 +3006,11 @@ impl Renderer {
         }
         if let Some(v) = &vsm_readback {
             v.read(device, &mut self.stats.shadows)?;
+        }
+        if let Some(buffer) = prepass_readback {
+            let (sw, sh) = (scene.0.get(), scene.1.get());
+            let bytes = device.read_buffer(buffer, 0, u64::from(sw) * u64::from(sh) * 8)?;
+            self.last_prepass = Some(crate::prepass::PrepassImage::decode(sw, sh, bytes));
         }
         if let Some(buffer) = motion_readback {
             let bytes = device.read_buffer(buffer, 0, u64::from(w) * u64::from(h) * 4)?;

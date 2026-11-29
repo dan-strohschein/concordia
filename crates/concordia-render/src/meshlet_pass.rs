@@ -100,6 +100,14 @@ pub(crate) struct BucketDraw {
 }
 
 impl BucketDraw {
+    /// The same draw on `pipeline` (one taking the same push constants).
+    pub(crate) fn on(&self, pipeline: Pipeline) -> Self {
+        Self {
+            pipeline,
+            ..self.clone()
+        }
+    }
+
     /// The push constants and draw (the pipeline is set by the caller).
     pub(crate) fn commands(&self) -> [Command; 2] {
         [Command::PushConstants(self.push.clone()), self.draw.clone()]

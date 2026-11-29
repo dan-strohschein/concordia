@@ -57,7 +57,8 @@ export type ViewMode =
   | "vsm_pages"
   | "vsm_levels"
   | "vsm_cache"
-  | "shadow_mask";
+  | "shadow_mask"
+  | "prepass_normals";
 
 /**
  * `render.stats` result.

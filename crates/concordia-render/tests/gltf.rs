@@ -53,6 +53,29 @@ fn registry() -> concordia_reflect::TypeRegistry {
 /// Imports `Models/<model>/<variant>/<file>`, instantiates it with the sky, and renders it framed.
 fn render_model(model: &str, variant: &str, file: &str) -> Option<Image> {
     let mut r = renderer()?;
+    let (_dir, mut db, rw) = load_model(model, variant, file);
+    Some(
+        r.render(&rw, &mut db, &request(Default::default()))
+            .unwrap(),
+    )
+}
+
+/// A 384 × 384 frame of the scene's camera in `view_mode`.
+fn request(view_mode: concordia_render::ViewMode) -> RenderRequest {
+    RenderRequest {
+        camera: None,
+        view: None,
+        width: 384,
+        height: 384,
+        overlays: None,
+        view_mode,
+        debug: Vec::new(),
+        ui: Default::default(),
+    }
+}
+
+/// The model imported into a temporary project, lit by the sky and a sun, framed by a camera.
+fn load_model(model: &str, variant: &str, file: &str) -> (tempfile::TempDir, AssetDb, RenderWorld) {
     let dir = tempfile::tempdir().unwrap();
     let dst = dir.path().join(model);
     std::fs::create_dir_all(&dst).unwrap();
@@ -168,23 +191,7 @@ fn render_model(model: &str, variant: &str, file: &str) -> Option<Image> {
         )
         .unwrap();
     let rw = RenderWorld::extract(&world);
-    Some(
-        r.render(
-            &rw,
-            &mut db,
-            &RenderRequest {
-                camera: None,
-                view: None,
-                width: 384,
-                height: 384,
-                overlays: None,
-                view_mode: Default::default(),
-                debug: Vec::new(),
-                ui: Default::default(),
-            },
-        )
-        .unwrap(),
-    )
+    (dir, db, rw)
 }
 
 /// Bounding-sphere center and radius of every mesh in world space.
@@ -272,4 +279,22 @@ fn gltf_flight_helmet_golden() {
     if let Some(image) = render_model("FlightHelmet", "glTF", "FlightHelmet.gltf") {
         golden("gltf_flight_helmet", &image);
     }
+}
+
+/// M9 9.0b4: the prepass's normals (normal maps applied) agree with the `normals` view on a
+/// normal-mapped model: within 1° on 99% of the pixels both cover.
+#[test]
+fn prepass_normals_match_forward_shading_normals() {
+    let Some(mut r) = renderer() else { return };
+    let (_dir, mut db, mut rw) = load_model("FlightHelmet", "glTF", "FlightHelmet.gltf");
+    // Single-sample, as the prepass: MSAA resolves average the helmet's dense triangles.
+    rw.cameras[0].camera.msaa = concordia_render::Msaa::Off;
+    let view = r
+        .render(&rw, &mut db, &request(concordia_render::ViewMode::normals))
+        .unwrap();
+    r.set_prepass_readback(true);
+    r.render(&rw, &mut db, &request(Default::default()))
+        .unwrap();
+    let prepass = r.read_prepass().expect("the prepass was read back").clone();
+    common::prepass::assert_normals_match(&prepass, &view, 1.0, 0.99);
 }

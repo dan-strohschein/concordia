@@ -3,6 +3,8 @@
 //! with the backend's tolerance, and small scene builders.
 #![allow(dead_code)]
 
+pub mod prepass;
+
 use std::sync::Arc;
 
 use concordia_assets::{
