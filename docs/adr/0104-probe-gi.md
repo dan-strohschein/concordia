@@ -19,6 +19,9 @@ Light in M1–M4.7 stops at its first surface: a red wall doesn't tint the floor
 - **Cost is far over M4's budget:** the canyon's update is 15.6 ms plus 2.8 ms of sampling on an M3 Pro's hardware ray queries, against 2.0 ms. A round-robin of 4 reached 4.9 ms but leaked through thin walls (2.25%), so it is off. GI is on by default only in `m4-lighting`; the canyon and the gate scenes keep it off until the budget work (`later-backlog.md`).
 - Not done (backlog): a second, finer cascade near the camera (small rooms without a hand-placed volume), the stage B screen-space cache and its `gi::Technique` scaffold, texture means in material looks, the proxies' DDC cache, relocation after geometry moves.
 
+### Amendment (M9 9.0b2, 2026-11-28): the technique seam
+Diffuse GI runs behind a crate-internal `Technique` trait (its passes, its meshes and materials, its settings, whether it traces with ray queries). Probes are its first implementation (`ProbeTechnique`, the 4.8 code moved, not copied); Photon (M9 9.6) is the second, and probes stay the low tier and Photon's radiance cache. One factory (`technique_for`) turns `GiTechnique` into a technique; nothing else matches on its variants. `render.stats` gains `gi` (the technique, ray queries, the passes it added) and `RenderStats::passes` the frame graph's passes. The `ScreenProbes` skeleton planned in 4.8 is not built: Photon replaces it. `GiTechnique` keeps `off` and `probes` until Photon works (9.6). What a technique reads from the screen (`needs`) is added with its first consumer, the prepass target (9.0b4).
+
 ## Alternatives considered
 - **Screen-space GI only:** fails exactly for the isometric camera (emitters and occluders just off screen, under roofs). Kept as stage B's start, not built.
 - **Light-propagation volumes / voxel cone tracing:** coarse and leak-prone at ARPG scales; probes test better against the path tracer and run on every backend.

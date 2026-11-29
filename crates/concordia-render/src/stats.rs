@@ -66,6 +66,9 @@ pub struct FrameStats {
     pub shadows: crate::vsm::ShadowStats,
     /// Garments: how many the GPU deformed, their vertices and what was uploaded (M8 8.10a).
     pub cloth: crate::ClothStats,
+    /// Diffuse GI: the technique that ran, whether it traced with ray queries, and its passes
+    /// (M9 9.0b2).
+    pub gi: crate::gi::GiStats,
 }
 
 /// How the frame's opaque static geometry reached the rasterizer (ADR-0100).
@@ -214,6 +217,7 @@ pub(crate) fn record(
         temporal: stats.temporal,
         shadows: stats.shadows,
         cloth: stats.cloth,
+        gi: stats.gi,
     });
     if let Some(timing) = early {
         last.apply(&timing);
