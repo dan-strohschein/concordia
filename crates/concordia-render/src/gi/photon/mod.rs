@@ -19,3 +19,6 @@ pub(crate) mod sdf_atlas;
 pub(crate) mod surface_cache;
 #[cfg(test)]
 mod test_support;
+pub(crate) mod tracer;
+#[cfg(test)]
+mod tracer_tests;

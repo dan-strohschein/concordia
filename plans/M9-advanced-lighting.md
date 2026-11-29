@@ -1,5 +1,5 @@
 # M9: Advanced lighting (Photon global illumination)
-Status: **In progress (2026-11-28: P1–P12 approved); Phase 9.0 done; 9.0b1–9.0b5, 9.1a and 9.3a done; 9.2a done; 9.0b6, 9.1b, 9.2b, 9.3b and 9.4a–9.4c in review; next: 9.5** (ADR-0013) · Depends on: M4 (ray queries and proxy BLAS, HZB, VSM, temporal AA/upscaling, the reference path tracer, the probe volume, the perf harness), M2 phase 2.3 (Substrate-style material programs); M7 7.0b (perf measurement, for the budgets) · Detail level: **Refined after M4 and M8; 9.0b ready to execute, later phases refined as each starts** · Estimated effort: ~31 weeks (range 25–40), author plus agents
+Status: **In progress (2026-11-28: P1–P12 approved); Phase 9.0 done; 9.0b1–9.0b5, 9.1a and 9.3a done; 9.2a done; 9.0b6, 9.1b, 9.2b, 9.3b, 9.4a–9.4c and 9.5a in review; next: 9.5b** (ADR-0013) · Depends on: M4 (ray queries and proxy BLAS, HZB, VSM, temporal AA/upscaling, the reference path tracer, the probe volume, the perf harness), M2 phase 2.3 (Substrate-style material programs); M7 7.0b (perf measurement, for the budgets) · Detail level: **Refined after M4 and M8; 9.0b ready to execute, later phases refined as each starts** · Estimated effort: ~31 weeks (range 25–40), author plus agents
 
 ## M9 refinement (2026-11-28, against the code after M4 and M8)
 **Approved by the author on 2026-11-28** ("go ahead": P1–P12 as recommended, P5's first option). Where it disagrees with the phase text below, this section wins.
@@ -139,6 +139,12 @@ Six steps, each its own branch and PR from `main`, in this order. 9.0b2 and 9.0b
 
 ### As built
 (Each step adds its entry here, newest first.)
+
+**9.5a: the tracer seam and the distance-field tracer** (2026-11-29).
+- `gi::photon::tracer`: `Ray` (two float4 rows), `RayBatch` (rays and hits by bindless index; a hit is radiance and distance, or `TRACE_PENDING` / `TRACE_MISS`), `TraceScene` (the clipmap, the card tables, the cache's normal and radiance, the sky; `CardLighting` records it on the cache each frame), the `Tracer` trait, `chain(caps)` (the screen, then hardware ray queries where accelerated, else the distance field) and `SdfTracer` (`trace_sdf.slang`: `clip_trace_all`, then `card_lookup` with two of the hit level's voxels of slack (`clip_voxel_at`); misses read the sky's SH9).
+- Shared, not copied: `test_gpu::compiler()` and `test_gpu::caps()` (from the meshlet tests) replace per-file copies.
+- **Tests (first):** `tracer_choice_follows_caps` (accelerated ray queries → hardware; software ray queries, masked ray tracing, or none → the field), `hit_lighting_reads_the_card_under_the_hit` (16 rays onto a lit ground within 8% of its CPU lighting; 5 into a glowing box's faces reading its emission), `missing_rays_fall_back_to_sky_and_far_field` (rays up, out, and short of a far box see a uniform sky's radiance; a ray to a box beyond the finest level hits it at 10 m and reads its cards). Hits ignoring their cards fail both GPU tests.
+- **Differs from the refinement:** a hit with no card under it reads black for now (the plan's risk table names the mesh's mean material as the fallback; it needs a per-instance mean that 9.6's report will show the need for).
 
 **9.4c: the update scheduler and recapture** (2026-11-29; ADR-0202 amended).
 - Cards are lit within a texel budget a frame (`CardLightSettings::budget`, 256 Ki by default): dirty cards first, largest on screen first, then the rest round robin, longest unlit first (the first card even over the budget). A per-frame work list in the card tables tells both kernels which cards to process. A card is dirty when newly captured or recaptured, and every card turns dirty when the sun, a light or the sky changes (`CardLighting` compares their bits frame to frame) or an instance moves, changes material, comes or goes.
@@ -363,6 +369,7 @@ See *Phase 9.0b plan* in the refinement section: Vulkan ray queries, the `gi::Te
   - `moving_light_updates_card_lighting_within_n_frames`.
 
 ### Phase 9.5: Tracing pipeline
+**Refined (2026-11-29), in three steps:** **9.5a** (`m9/9.5a-sdf-tracer`): the `Tracer` seam (rays and hits in one format, each tracer resolving what it can and leaving the rest pending), the chain from `RhiCaps`, and `SdfTracer` (the global distance field, finest level first, the coarser levels the far field; hits lit from the surface cache through 9.4b's lookup; misses the sky), with `tracer_choice_follows_caps`, `hit_lighting_reads_the_card_under_the_hit` and `missing_rays_fall_back_to_sky_and_far_field`. **9.5b**: `HardwareTracer` (ray queries over the proxy acceleration structures of 9.0b1), with `software_and_hardware_tracers_agree_on_hit_distance`. **9.5c**: `ScreenTracer` (an HZB march over the camera's depth), with `screen_trace_hits_match_depth_buffer_geometry`. Tracing near the camera with each mesh's own field (finer than the clipmap) waits for 9.6's contact-GI test, which will show whether the clipmap's 12.5 cm voxels are enough.
 - **Deliverables:**
   - a `Tracer` trait with `ScreenTracer` (HZB), `SdfTracer` (mesh SDFs near, global SDF far) and `HardwareTracer` (ray queries over the proxy BLAS);
   - a hit-lighting lookup in the surface cache;

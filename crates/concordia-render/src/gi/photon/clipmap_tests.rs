@@ -12,12 +12,6 @@ use super::clipmap_gpu::{ClipInstance, GpuClipmap};
 use super::sdf_atlas::SdfAtlas;
 use crate::test_gpu;
 
-fn compiler() -> concordia_shaders::SlangcCompiler {
-    concordia_shaders::SlangcCompiler::new(
-        concordia_shaders::SlangToolchain::locate().expect("run `just slang-fetch`"),
-    )
-}
-
 fn field(mesh: &concordia_assets::MeshData) -> MeshSdf {
     MeshSdf::build(
         &mesh.positions,
@@ -76,7 +70,7 @@ impl Scene {
         atlas
             .set_fields(device.as_ref(), &fields.iter().collect::<Vec<_>>())
             .unwrap();
-        let map = GpuClipmap::new(device.as_ref(), &compiler(), settings()).unwrap();
+        let map = GpuClipmap::new(device.as_ref(), &test_gpu::compiler(), settings()).unwrap();
         let worlds = vec![
             Mat4::from_translation(Vec3::new(-1.0, 0.2, 0.3)),
             Mat4::from_scale_rotation_translation(

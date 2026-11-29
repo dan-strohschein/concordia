@@ -11,6 +11,7 @@ use concordia_shaders::ShaderCompiler;
 use concordia_core::math::Vec3;
 
 use super::surface_cache::{CacheTarget, CardWork, SurfaceCache};
+use super::tracer::TraceScene;
 use crate::RenderError;
 use crate::gi::gpu::light_rows;
 use crate::gi::{GiLight, GiSun, Slot};
@@ -168,6 +169,19 @@ impl CardLighting {
             0,
             0,
         ];
+        cache.set_trace_scene(TraceScene {
+            clip: inputs.clip,
+            cards: tables.cards,
+            instances: tables.instances,
+            instance_count: tables.instance_count,
+            normal: index(CacheTarget::Normal),
+            radiance: index(CacheTarget::Radiance),
+            sky: if inputs.sky.is_some() {
+                self.sky.index()
+            } else {
+                NONE
+            },
+        });
         self.frame = self.frame.wrapping_add(1);
         Ok(Some(CardWork {
             radiosity,
