@@ -8,10 +8,10 @@ trigger: when you need to read a function's source code, understand code relatio
 
 ## Concordia rules (these override anything below)
 
-- **Never run `squire generate`** (or `aid-gen-rust --output .aidocs`). It overwrites the Layer 2 files with Layer 1, and squire's expected file names don't match `.aidocs/` (it would regenerate all 96 modules). To refresh docs, follow `.aidocs/README.md`.
+- **Never run `squire generate`** (or `aid-gen-rust --output .aidocs`). For Rust it runs `aid-gen-rust --internal --output .aidocs .` straight into `.aidocs/` and rewrites the manifest as `@layer skeleton`, overwriting the Layer 2 files (core, render, rhi, scene, api, physics, assets, script, app, graph, ui) with Layer 1. To refresh docs, follow `.aidocs/README.md`.
 - **Don't use `squire test`.** It runs plain `cargo test`, outside the memory gate, the Vulkan env and nextest. Run tests as the repo documents, through `cgate` (e.g. `cgate cargo nextest run -p concordia-render -E 'test(name)'`).
 - **`squire refactor` is preview-only by default; review the diff before `--apply`,** then build and test the touched crates through `cgate`.
-- `squire status` reports every module as "Missing" because of the file-name mismatch above. Ignore it; queries and `show` work.
+- `squire status` (squire >= 0.4.1) is safe and useful: it lists the modules whose `.aid` is stale against `main`. Read source for those modules' recently changed code. Ignore its closing "Run `squire generate`" advice.
 - `.aidocs/` describes `main`. Code added on your branch (or in unmerged PRs) is not in it, so fall back to reading source for that.
 - `squire query` is Cartograph embedded. The standalone `cartograph` binary takes the same queries plus `--format json` and `--depth <n>` (e.g. `cartograph callstack Renderer.render_frame --down --depth 2 --format json`); use `--depth` on hub functions, which can have hundreds of callees. Its graph cache `.aidocs/cartograph.cache` is git-ignored.
 - `.aidocs/FINDINGS.md` lists unverified likely bugs; check it when touching a module, but verify before acting.
