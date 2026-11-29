@@ -111,21 +111,30 @@ impl BodyProxies {
 
     /// Each proxy moved by its joint's skinning matrix (`palette`, as `skin_vertices` takes).
     pub fn pose(&self, palette: &[Mat4]) -> Result<Vec<Primitive>, ClothError> {
+        self.posed(palette)?
+            .into_iter()
+            .map(|(a, b, ra, rb)| Primitive::tapered_capsule(a, b, ra, rb))
+            .collect()
+    }
+
+    /// Each proxy's ends and radii (as `ProxyShape::round`) moved by its joint's matrix.
+    pub fn posed(&self, palette: &[Mat4]) -> Result<Vec<(Vec3, Vec3, f32, f32)>, ClothError> {
         self.validate(palette.len())?;
-        self.proxies
+        Ok(self
+            .proxies
             .iter()
             .map(|proxy| {
                 let m = palette[proxy.joint as usize];
                 let (a, b, ra, rb) = proxy.shape.round();
                 let scale = mean_scale(&m);
-                Primitive::tapered_capsule(
+                (
                     m.transform_point3(a),
                     m.transform_point3(b),
                     ra * scale,
                     rb * scale,
                 )
             })
-            .collect()
+            .collect())
     }
 }
 

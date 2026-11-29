@@ -58,3 +58,21 @@ fn debug_layer_names_are_unique_across_modules() {
     let e = engine(vec![Arc::new(Dots("a")), Arc::new(Dots("b"))]).unwrap_err();
     assert!(e.message.contains("dots"), "{e:?}");
 }
+
+#[test]
+fn circles_are_closed_loops_of_segments_in_their_plane() {
+    let mut g = DebugGeometry::default();
+    let centre = Vec3::new(1.0, 2.0, 3.0);
+    g.circle(centre, Vec3::X, Vec3::Z, 0.5, 8, [1.0; 4]);
+    assert_eq!(g.lines.len(), 8);
+    for l in &g.lines {
+        assert!((l.from.distance(centre) - 0.5).abs() < 1e-6, "{l:?}");
+        assert!((l.from.y - 2.0).abs() < 1e-6, "in the x–z plane: {l:?}");
+    }
+    assert!(g.lines.windows(2).all(|w| w[0].to == w[1].from), "joined");
+    assert!(g.lines[7].to.distance(g.lines[0].from) < 1e-6, "closed");
+    g.line(Vec3::ZERO, Vec3::Y, [0.0, 1.0, 0.0, 1.0]);
+    assert_eq!(g.lines.len(), 9);
+    g.circle(centre, Vec3::X, Vec3::Z, 0.5, 0, [1.0; 4]);
+    assert_eq!(g.lines.len(), 9, "no segments, no circle");
+}

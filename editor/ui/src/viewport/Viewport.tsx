@@ -1,7 +1,8 @@
 // The viewport: Godot's tool strip, View menu and navigation (middle-drag orbit, Shift+middle-drag
 // pan, wheel zoom; Alt+left-drag emulates the middle button), click-to-select through
-// `viewport.pick`, the Move/Rotate/Scale gizmos, debug view modes and a render stats readout. In a browser the picture is a streamed
-// `capture.screenshot` from the editor's own view (ADR-0043 approach D).
+// `viewport.pick`, the Move/Rotate/Scale gizmos, debug view modes, the engine's debug layers and a render stats readout. In a browser
+// the picture is a streamed `capture.screenshot` from the editor's own view (ADR-0043 approach D). A pointer tool (the garment
+// brush) takes the left button while a panel provides one.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { EDITOR_ACTOR, type EditorSession } from "../engine/session";
@@ -14,6 +15,7 @@ import { GizmoDrag } from "./gizmoDrag";
 import { inputTags } from "./latency";
 import { isNative, onNativeView, pageGrabsGizmo, reportSlot, slotSize } from "./native";
 import { type NavParams, useNavigate } from "./navigate";
+import type { Pointer, PointerTool } from "./pointer";
 import { RenderStatsReadout } from "./RenderStatsReadout";
 import { VIEW_MODES, gizmoMode, toolForKey, type Tool, type ViewModeId } from "./tools";
 
@@ -25,6 +27,8 @@ interface Drag {
   shift: boolean;
   moved: boolean;
   grab: Promise<boolean> | undefined;
+  /** The press went to the pointer tool. */
+  tool: boolean;
 }
 
 interface Capture {
@@ -39,6 +43,10 @@ interface Props {
   /** Draw the ground grid (View menu). */
   grid: boolean;
   onToggleGrid: () => void;
+  /** Debug layers panels ask for, drawn with the ones picked in the View menu. */
+  layers?: readonly string[];
+  /** A tool that takes the left button instead of picking. */
+  pointerTool?: PointerTool | undefined;
 }
 
 /** Renders the latest view: streamed `capture.screenshot` in a browser, `viewport.present` into the
@@ -94,10 +102,14 @@ interface Frame {
   viewMode: ViewModeId;
 }
 
-export function Viewport({ session, world, selected, onSelect, grid, onToggleGrid }: Props) {
+export function Viewport({ session, world, selected, onSelect, grid, onToggleGrid, layers = [], pointerTool }: Props) {
   const native = isNative();
   const [tool, setTool] = useState<Tool>("select");
   const [viewMode, setViewMode] = useState<ViewModeId>("lit");
+  // The engine's debug layers (`viewport.overlays` lists them) and those picked in the View menu.
+  const [available, setAvailable] = useState<readonly string[]>([]);
+  const [picked, setPicked] = useState<readonly string[]>([]);
+  const debug = useMemo(() => [...new Set([...picked, ...layers])], [picked, layers]);
   const [view, setView] = useState<View>();
   const [size, setSize] = useState({ width: 640, height: 360 });
   const slot = useRef<HTMLDivElement>(null);
@@ -143,9 +155,13 @@ export function Viewport({ session, world, selected, onSelect, grid, onToggleGri
       grid,
       scale: window.devicePixelRatio || 1,
       view_mode: viewMode,
+      debug,
     };
-    void session.call("viewport.overlays", overlays).then(() => (native ? undefined : redraw()));
-  }, [session, selected, mode, grid, viewMode, native, redraw]);
+    void session.call<{ layers?: string[] }>("viewport.overlays", overlays).then((r) => {
+      if (Array.isArray(r.layers)) setAvailable(r.layers);
+      if (!native) redraw();
+    });
+  }, [session, selected, mode, grid, viewMode, debug, native, redraw]);
   // In the native shell: keep the Metal view on the slot (while playing, the engine redraws it each tick).
   useEffect(() => {
     if (!native || !slot.current) return;
@@ -191,18 +207,42 @@ export function Viewport({ session, world, selected, onSelect, grid, onToggleGri
     const box = slot.current?.getBoundingClientRect();
     return { x: Math.floor(e.clientX - (box?.left ?? 0)), y: Math.floor(e.clientY - (box?.top ?? 0)) };
   };
+  /** Where the pointer is, for the pointer tool (inside the slot only). */
+  const pointer = (e: React.MouseEvent): Pointer | undefined => {
+    const p = local(e);
+    const inside = p.x >= 0 && p.y >= 0 && p.x < size.width && p.y < size.height;
+    return view && inside ? { view, ...p, ...size } : undefined;
+  };
+  const toTool = (send: (p: Pointer) => Promise<void>, e: React.MouseEvent) => {
+    const p = pointer(e);
+    if (p) void send(p).then(redraw);
+  };
   const onMouseDown = (e: React.MouseEvent) => {
     const button = e.altKey && e.button === 0 ? 1 : e.button;
+    if (pointerTool && button === 0) {
+      drag.current = {
+        x: e.clientX,
+        y: e.clientY,
+        button,
+        shift: e.shiftKey,
+        moved: true,
+        grab: undefined,
+        tool: true,
+      };
+      toTool((p) => pointerTool.down(p), e);
+      return;
+    }
     // A left press may grab the engine-drawn gizmo, unless the shell's native input does (macOS).
     const grab =
       pageGrabsGizmo() && button === 0 && mode !== undefined && selected !== undefined
         ? gizmo.start(local(e).x, local(e).y, size)
         : undefined;
-    drag.current = { x: e.clientX, y: e.clientY, button, shift: e.shiftKey, moved: false, grab };
+    drag.current = { x: e.clientX, y: e.clientY, button, shift: e.shiftKey, moved: false, grab, tool: false };
   };
   const onMouseMove = (e: React.MouseEvent) => {
     const d = drag.current;
-    if (!d) return;
+    if (pointerTool && (d === undefined || d.tool)) toTool((p) => pointerTool.move(p), e);
+    if (!d || d.tool) return;
     const [dx, dy] = [e.clientX - d.x, e.clientY - d.y];
     if (Math.abs(dx) + Math.abs(dy) > 3) d.moved = true;
     if (d.grab) gizmo.move(local(e).x, local(e).y, e.timeStamp);
@@ -212,6 +252,7 @@ export function Viewport({ session, world, selected, onSelect, grid, onToggleGri
   };
   const release = (d: Drag | undefined) => {
     if (d?.grab) void d.grab.then(() => gizmo.end());
+    if (d?.tool && pointerTool) void pointerTool.up().then(redraw);
   };
   const onMouseUp = (e: React.MouseEvent) => {
     const d = drag.current;
@@ -225,6 +266,7 @@ export function Viewport({ session, world, selected, onSelect, grid, onToggleGri
   const onWheel = (e: React.WheelEvent) => navigate({ zoom: Math.sign(e.deltaY) });
   const onViewMenu = (choice: string) => {
     if (choice.startsWith("mode:")) setViewMode(choice.slice(5) as ViewModeId);
+    else if (choice.startsWith("layer:")) setPicked((old) => toggled(old, choice.slice(6)));
     else if (choice === "grid") onToggleGrid();
     else if (choice === "ortho") navigate({ toggle_ortho: true });
     else if (choice === "focus") void focusSelection();
@@ -261,6 +303,16 @@ export function Viewport({ session, world, selected, onSelect, grid, onToggleGri
           <option value="top">Top (Num 7)</option>
           <option value="iso">Isometric</option>
           <option value="focus">Focus selection (F)</option>
+          {available.length > 0 && (
+            <optgroup label="Debug layers">
+              {available.map((l) => (
+                <option key={l} value={`layer:${l}`}>
+                  {debug.includes(l) ? "✓ " : ""}
+                  {l}
+                </option>
+              ))}
+            </optgroup>
+          )}
           <optgroup label="Display">
             {VIEW_MODES.map((m) => (
               <option key={m.id} value={`mode:${m.id}`}>
@@ -324,4 +376,9 @@ export function Viewport({ session, world, selected, onSelect, grid, onToggleGri
       </div>
     </div>
   );
+}
+
+/** `list` with `item` added, or removed when it was there. */
+function toggled(list: readonly string[], item: string): readonly string[] {
+  return list.includes(item) ? list.filter((l) => l !== item) : [...list, item];
 }

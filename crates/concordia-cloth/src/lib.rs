@@ -2,15 +2,18 @@
 //! worn in play.
 
 mod backend;
+mod brush;
 mod collide;
 mod colour;
 mod components;
+mod debug;
 mod embed;
 mod error;
 pub mod gpu;
 mod maps;
 mod methods;
 mod module;
+mod paint;
 mod play;
 mod proxies;
 mod recipe;
@@ -20,9 +23,13 @@ mod solver;
 mod store;
 mod surroundings;
 mod tethers;
+mod view;
 pub mod world;
 
 pub use backend::{Backend, Simulation};
+pub use brush::{
+    Brush, BrushFalloff, BrushMode, SurfaceHit, dab, hit, mirror_x, neighbours, stroke,
+};
 pub use collide::{Plane, Primitive};
 pub use colour::{Batch, ConstraintKind, colour};
 pub use components::{ClothStatus, ClothWind, WornGarment};
@@ -36,6 +43,10 @@ pub use methods::{
     ClothProxiesParams, ClothProxiesResult, ClothSetMap, ClothSetMapParams, ClothSummary,
 };
 pub use module::{BackendChoice, ClothModule, ClothSettings};
+pub use paint::{
+    ClothBrush, ClothBrushParams, ClothBrushResult, ClothPaint, ClothPaintParams, ClothPainted,
+    ClothVertices, ClothVerticesParams, ClothVerticesResult, MapLegend,
+};
 pub use proxies::{BodyProxies, BodyProxy, PROXIES_EXTENSION, ProxyShape};
 pub use recipe::{EXTENSION, Garment, SimSpec};
 pub use sim_mesh::sim_mesh;
