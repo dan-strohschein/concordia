@@ -1,0 +1,3508 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-cloth
+@lang rust
+@version 0.0.0
+@purpose Garments (M8 8.7–8.10): the garment asset, the cloth solver and its collision, and garments worn in play
+@depends [concordia-anim, concordia-api, concordia-assets, concordia-bvh, concordia-core, concordia-physics, concordia-rhi, concordia-scene, concordia-shaders, concordia-terra, concordia-terra/query, meshopt-sys]
+@env
+  CARGO_MANIFEST_DIR: str — read by shader_dir
+@aid_version 0.2
+@code_version git:b07361c8
+
+---
+
+@const TINY
+@purpose Below this, a length counts as zero (a point on an axis, two coincident centres)
+@type f32
+@value 1e-7
+@source_file crates/concordia-cloth/src/collide.rs
+@source_line 13
+
+---
+
+@const PAINT_LAYER
+@purpose The brush's tint and ring
+@type str
+@value "garment_paint"
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 20
+
+---
+
+@const MESH
+@purpose The simulation mesh's edges (play)
+@type str
+@value "cloth_mesh"
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 22
+
+---
+
+@const TETHERS
+@purpose Each free vertex's tether to its anchor (play)
+@type str
+@value "cloth_tethers"
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 24
+
+---
+
+@const MAX_DISTANCE
+@purpose A circle of each free vertex's max distance around its skinned place (play)
+@type str
+@value "cloth_max_distance"
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 26
+
+---
+
+@const BACKSTOP
+@purpose Each free vertex's backstop sphere behind its skinned place (play; 8.16).
+@type str
+@value "cloth_backstop"
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 28
+
+---
+
+@const PROXIES
+@purpose The body proxies the garment collides with (play)
+@type str
+@value "cloth_proxies"
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 30
+
+---
+
+@const LAYERS
+@purpose Every layer cloth draws
+@type [str; 6]
+@value [PAINT_LAYER, MESH, TETHERS, MAX_DISTANCE, BACKSTOP, PROXIES]
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 32
+
+---
+
+@const RING_SEGMENTS
+@purpose Segments of the brush ring, and of smaller circles
+@type usize
+@value 48
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 35
+
+---
+
+@const SEGMENTS
+@type usize
+@value 12
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 36
+
+---
+
+@const LIFT
+@purpose How far the ring sits off the surface (m), so it isn't inside it
+@type f32
+@value 0.002
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 38
+
+---
+
+@const TINT_ALPHA
+@purpose The tint's opacity
+@type f32
+@value 0.65
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 40
+
+---
+
+@const RING
+@type [f32; 4]
+@value [1.0, 1.0, 1.0, 1.0]
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 41
+
+---
+
+@const MIRRORED
+@type [f32; 4]
+@value [1.0, 1.0, 1.0, 0.5]
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 42
+
+---
+
+@const MESH_COLOR
+@type [f32; 4]
+@value [0.3, 0.9, 1.0, 1.0]
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 43
+
+---
+
+@const TETHER_COLOR
+@type [f32; 4]
+@value [1.0, 0.85, 0.2, 0.8]
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 44
+
+---
+
+@const SPHERE_COLOR
+@type [f32; 4]
+@value [0.6, 0.6, 1.0, 0.5]
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 45
+
+---
+
+@const BACKSTOP_COLOR
+@type [f32; 4]
+@value [1.0, 0.45, 0.35, 0.6]
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 46
+
+---
+
+@const PROXY_COLOR
+@type [f32; 4]
+@value [0.4, 1.0, 0.45, 1.0]
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 47
+
+---
+
+@const THREADS
+@purpose Threads per group in every kernel (`numthreads(64, 1, 1)`)
+@type u32
+@value 64
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 30
+
+---
+
+@const ROW
+@purpose Bytes per vector row (`float4`)
+@type u64
+@value 16
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 32
+
+---
+
+@const SKINNED
+@purpose A limit's kind (`cloth.slang`): follows the skin, kept within its distance, or free
+@type u32
+@value 0
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 34
+
+---
+
+@const BOUNDED
+@type u32
+@value 1
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 35
+
+---
+
+@const FREE
+@type u32
+@value 2
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 36
+
+---
+
+@const ROUND
+@purpose A collider's kind (`cloth.slang`).
+@type u32
+@value 0
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 38
+
+---
+
+@const CONVEX
+@type u32
+@value 1
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 39
+
+---
+
+@const AT_LEAST_ZERO
+@type Range
+@value ("0 or more", |v| v >= 0.0)
+@source_file crates/concordia-cloth/src/maps.rs
+@source_line 36
+
+---
+
+@const ANY
+@type Range
+@value ("finite", |_| true)
+@source_file crates/concordia-cloth/src/maps.rs
+@source_line 37
+
+---
+
+@const UNIT
+@type Range
+@value ("from 0 to 1", |v| (0.0..=1.0).contains(&v))
+@source_file crates/concordia-cloth/src/maps.rs
+@source_line 38
+
+---
+
+@const POSITIVE
+@type Range
+@value ("more than 0", |v| v > 0.0)
+@source_file crates/concordia-cloth/src/maps.rs
+@source_line 39
+
+---
+
+@const MAP_NAMES
+@purpose The maps `cloth.set_map` can set, by name
+@type [str; 6]
+@source_file crates/concordia-cloth/src/methods.rs
+@source_line 250
+
+---
+
+@const RADIUS
+@purpose The default brush radius (m)
+@type f32
+@value 0.15
+@source_file crates/concordia-cloth/src/paint.rs
+@source_line 156
+
+---
+
+@const LEGENDS
+@purpose Each map's tint: its range, unit and labels (the low end, then the high end)
+@type [(str, f32, f32, str, str, str); 6]
+@source_file crates/concordia-cloth/src/paint.rs
+@source_line 184
+
+---
+
+@const LOW_COLOR
+@purpose The tint's ends (sRGB): blue, to orange
+@type [f32; 3]
+@value [0.16, 0.42, 0.95]
+@source_file crates/concordia-cloth/src/paint.rs
+@source_line 193
+
+---
+
+@const HIGH_COLOR
+@type [f32; 3]
+@value [1.0, 0.5, 0.1]
+@source_file crates/concordia-cloth/src/paint.rs
+@source_line 194
+
+---
+
+@const REACH
+@purpose How far around the cloth world colliders are looked for (m)
+@type f32
+@value 0.5
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 29
+
+---
+
+@const PROXIES_EXTENSION
+@purpose A body proxies file's extension
+@type str
+@value ".proxies.ron"
+@source_file crates/concordia-cloth/src/proxies.rs
+@source_line 14
+
+---
+
+@const EXTENSION
+@purpose A garment's file extension
+@type str
+@value ".garment.ron"
+@source_file crates/concordia-cloth/src/recipe.rs
+@source_line 9
+
+---
+
+@const CLOTH_VERSION
+@purpose Bumped when the simulation mesh or embedding a spec derives changes (part of the key)
+@type u32
+@value 1
+@source_file crates/concordia-cloth/src/store.rs
+@source_line 12
+
+---
+
+@const CYLINDER_SIDES
+@purpose Sides of the prism standing in for a cylinder (its faces touch the cylinder)
+@type u32
+@value 16
+@source_file crates/concordia-cloth/src/world.rs
+@source_line 11
+
+---
+
+@type Backend
+@kind enum
+@purpose Where a cloth is solved
+@variants
+  | Cpu — The CPU reference (always available)
+  | Gpu(Arc[GpuSolver]) — A GPU
+@methods auto, prepare
+@implements [Debug, Clone]
+@source_file crates/concordia-cloth/src/backend.rs
+@source_line 14
+
+---
+
+@fn Backend.auto
+@purpose The GPU on `device` when there is one and the solver builds there, else the CPU
+@sig (device: (Arc[dyn Device], dyn ShaderCompiler)?) -> Backend
+@calls [GpuSolver.new]
+@source_file crates/concordia-cloth/src/backend.rs
+@source_line 23
+
+---
+
+@fn Backend.prepare
+@purpose Readies `cloth` to be solved here (on a GPU, its constraints are uploaded once)
+@sig (self, cloth: Cloth) -> Simulation ! ClothError
+@calls [GpuSolver.upload]
+@source_file crates/concordia-cloth/src/backend.rs
+@source_line 30
+
+---
+
+@type Simulation
+@kind newtype
+@purpose A cloth ready to step on one backend
+@fields
+  0: On
+@methods cloth, on_gpu, gpu_ms, step, step_in
+@implements [Debug]
+@source_file crates/concordia-cloth/src/backend.rs
+@source_line 41
+
+---
+
+@fn Simulation.cloth
+@purpose The cloth's constraints
+@sig (self) -> Cloth
+@calls [GpuCloth.cloth]
+@source_file crates/concordia-cloth/src/backend.rs
+@source_line 51
+
+---
+
+@fn Simulation.on_gpu
+@purpose Runs on a GPU
+@sig (self) -> bool
+@source_file crates/concordia-cloth/src/backend.rs
+@source_line 59
+
+---
+
+@fn Simulation.gpu_ms
+@purpose The GPU time of the last step (ms); `None` on the CPU, before a step, or when the device can't measure it
+@sig (self) -> f32?
+@calls [GpuCloth.gpu_ms]
+@source_file crates/concordia-cloth/src/backend.rs
+@source_line 65
+
+---
+
+@fn Simulation.step
+@purpose Advances `state` by `dt` while the skin moves to `skinned` ([`Cloth::step`])
+@sig (self, state: ClothState, skinned: [Vec3], dt: f32, settings: SolverSettings) -> None ! ClothError
+@calls [Simulation.step_in]
+@source_file crates/concordia-cloth/src/backend.rs
+@source_line 73
+
+---
+
+@fn Simulation.step_in
+@purpose Advances `state` by `dt` among `around` ([`Cloth::step_in`])
+@sig (self, state: ClothState, skinned: [Vec3], dt: f32, settings: SolverSettings, around: Surroundings) -> None ! ClothError
+@calls [Cloth.step_in, GpuCloth.step_in]
+@source_file crates/concordia-cloth/src/backend.rs
+@source_line 84
+
+---
+
+@type On
+@kind enum
+@variants
+  | Cpu(Cloth)
+  | Gpu(GpuCloth)
+@implements [Debug]
+@source_file crates/concordia-cloth/src/backend.rs
+@source_line 44
+
+---
+
+@type BrushMode
+@kind enum
+@purpose What a dab does to the values under it
+@variants
+  | Paint — Moves values towards the brush's value
+  | Erase — Moves values back to the map's default
+  | Smooth — Moves values towards the mean of their mesh neighbours
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-cloth/src/brush.rs
+@source_line 13
+
+---
+
+@type BrushFalloff
+@kind enum
+@purpose How a dab's weight fades from its centre (1) to its rim (0)
+@variants
+  | Smooth — 1 − smoothstep: flat near the centre, soft at the rim
+  | Linear — Straight from 1 to 0
+  | Constant — 1 everywhere inside
+@methods weight
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-cloth/src/brush.rs
+@source_line 25
+
+---
+
+@fn BrushFalloff.weight
+@purpose The weight at `distance` from a dab of `radius` (0 outside it)
+@sig (self, distance: f32, radius: f32) -> f32
+@source_file crates/concordia-cloth/src/brush.rs
+@source_line 61
+
+---
+
+@type Brush
+@kind struct
+@purpose One brush: its mode, value, radius and falloff
+@fields
+  mode: BrushMode — What it does
+  value: f32 — The value it paints
+  radius: f32 — Its radius (m, more than 0)
+  falloff: BrushFalloff — How it fades
+@methods validate, apply
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-cloth/src/brush.rs
+@source_line 37
+
+---
+
+@fn Brush.validate
+@purpose Checks the value is finite and the radius finite and more than 0
+@sig (self) -> None ! ClothError
+@calls [brush::invalid]
+@source_file crates/concordia-cloth/src/brush.rs
+@source_line 76
+
+---
+
+@fn Brush.apply
+@purpose Where a value of `old` goes at `weight`, given its neighbours' mean and the erased value
+@sig (self, old: f32, weight: f32, mean: f32, erased: f32) -> f32
+@source_file crates/concordia-cloth/src/brush.rs
+@source_line 93
+
+---
+
+@type SurfaceHit
+@kind struct
+@purpose Where a ray meets a surface
+@fields
+  point: Vec3 — The point
+  normal: Vec3 — The unit normal of the triangle hit (facing the ray's origin)
+  distance: f32 — Distance along the ray's unit direction
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-cloth/src/brush.rs
+@source_line 50
+
+---
+
+@type Plane
+@kind struct
+@purpose A plane bounding a convex shape: points with `normal · p <= offset` are on its inside
+@fields
+  normal: Vec3
+  offset: f32
+@methods new, through, normal, offset
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-cloth/src/collide.rs
+@source_line 17
+
+---
+
+@fn Plane.new
+@purpose A plane with outward `normal` (normalized here) at signed distance `offset` from the origin
+@sig (normal: Vec3, offset: f32) -> Plane ! ClothError
+@source_file crates/concordia-cloth/src/collide.rs
+@source_line 24
+
+---
+
+@fn Plane.through
+@purpose The plane through `point` facing `normal`
+@sig (point: Vec3, normal: Vec3) -> Plane ! ClothError
+@calls [Plane.new]
+@source_file crates/concordia-cloth/src/collide.rs
+@source_line 39
+
+---
+
+@fn Plane.normal
+@purpose The unit outward normal
+@sig (self) -> Vec3
+@source_file crates/concordia-cloth/src/collide.rs
+@source_line 44
+
+---
+
+@fn Plane.offset
+@purpose The signed distance of the plane from the origin, along its normal
+@sig (self) -> f32
+@source_file crates/concordia-cloth/src/collide.rs
+@source_line 49
+
+---
+
+@type Primitive
+@kind newtype
+@purpose A shape cloth collides with, in world space
+@fields
+  0: Shape
+@methods sphere, capsule, tapered_capsule, convex, half_space, distance, contact
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-cloth/src/collide.rs
+@source_line 56
+
+---
+
+@fn Primitive.sphere
+@purpose A sphere
+@sig (centre: Vec3, radius: f32) -> Primitive ! ClothError
+@calls [Primitive.tapered_capsule]
+@source_file crates/concordia-cloth/src/collide.rs
+@source_line 178
+
+---
+
+@fn Primitive.capsule
+@purpose A capsule: the segment from `a` to `b`, `radius` thick
+@sig (a: Vec3, b: Vec3, radius: f32) -> Primitive ! ClothError
+@calls [Primitive.tapered_capsule]
+@source_file crates/concordia-cloth/src/collide.rs
+@source_line 183
+
+---
+
+@fn Primitive.tapered_capsule
+@purpose A tapered capsule: the convex hull of a sphere at `a` and one at `b`
+@sig (a: Vec3, b: Vec3, radius_a: f32, radius_b: f32) -> Primitive ! ClothError
+@calls [radius, Round.new]
+@source_file crates/concordia-cloth/src/collide.rs
+@source_line 188
+
+---
+
+@fn Primitive.convex
+@purpose The convex shape inside every plane (at least one)
+@sig (planes: [Plane]) -> Primitive ! ClothError
+@source_file crates/concordia-cloth/src/collide.rs
+@source_line 205
+
+---
+
+@fn Primitive.half_space
+@purpose Everything behind the plane through `point` facing `normal` (a floor, a wall)
+@sig (point: Vec3, normal: Vec3) -> Primitive ! ClothError
+@calls [Primitive.convex, Plane.through]
+@source_file crates/concordia-cloth/src/collide.rs
+@source_line 215
+
+---
+
+@fn Primitive.distance
+@purpose The signed distance from `p` to the surface (negative inside)
+@sig (self, p: Vec3) -> f32
+@calls [Primitive.contact]
+@source_file crates/concordia-cloth/src/collide.rs
+@source_line 220
+
+---
+
+@fn Primitive.contact
+@purpose The signed distance from `p` and the outward normal there
+@sig (self, p: Vec3) -> (f32, Vec3)
+@calls [Round.contact, convex_contact]
+@source_file crates/concordia-cloth/src/collide.rs
+@source_line 225
+
+---
+
+@type Shape
+@kind enum
+@purpose A primitive's geometry, with what both solvers need precomputed
+@variants
+  | Round(Round) — The convex hull of two spheres
+  | Convex([Plane]) — The intersection of half-spaces
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-cloth/src/collide.rs
+@source_line 60
+
+---
+
+@type Round
+@kind struct
+@purpose The convex hull of the spheres at `a` (radius `ra`) and `b` (radius `rb`)
+@fields
+  a: Vec3
+  ra: f32
+  b: Vec3
+  rb: f32
+  axis: Vec3 — The unit direction from `a` to `b` (any unit vector for a sphere)
+  length: f32
+  across: Vec3 — A unit vector across the axis: the outward direction of a point on the axis
+  k: f32
+  c: f32
+@methods new, sphere, contact
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-cloth/src/collide.rs
+@source_line 72
+
+---
+
+@fn Round.new
+@sig (a: Vec3, b: Vec3, ra: f32, rb: f32) -> Round
+@calls [Round.sphere]
+@source_file crates/concordia-cloth/src/collide.rs
+@source_line 87
+
+---
+
+@fn Round.sphere
+@sig (centre: Vec3, r: f32) -> Round
+@source_file crates/concordia-cloth/src/collide.rs
+@source_line 108
+
+---
+
+@fn Round.contact
+@purpose The signed distance from `p` and the outward normal there
+@sig (self, p: Vec3) -> (f32, Vec3)
+@calls [sphere_contact]
+@source_file crates/concordia-cloth/src/collide.rs
+@source_line 123
+
+---
+
+@type ConstraintKind
+@kind enum
+@purpose Which constraint group a batch belongs to, in solve order
+@variants
+  | Stretch — Triangle edges
+  | Bend — The vertices opposite interior edges
+  | Tether — Long-range attachments to anchors
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-cloth/src/colour.rs
+@source_line 9
+
+---
+
+@type Batch
+@kind struct
+@purpose One colour of one constraint group: the vertices each of its constraints moves
+@fields
+  kind: ConstraintKind — The group
+  moved: [[u32]] — Per constraint, the vertices it moves
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-cloth/src/colour.rs
+@source_line 20
+
+---
+
+@type Coloured
+@kind struct
+@purpose Constraints sorted by colour (stable), with where each colour starts
+@generic_params T
+@fields
+  items: [T]
+  starts: [u32] — One start per colour, then the end
+@methods default, new, items, ranges, colours
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-cloth/src/colour.rs
+@source_line 58
+
+---
+
+@fn Coloured.default
+@sig () -> Coloured
+@trait_impl Default
+@source_file crates/concordia-cloth/src/colour.rs
+@source_line 65
+
+---
+
+@fn Coloured.new
+@purpose Colours `items` by the vertices `moved` says each one moves
+@sig [const K: usize](vertex_count: usize, items: [T], moved: fn(T) -> [u32; K]) -> Coloured ! ClothError
+@calls [colour]
+@source_file crates/concordia-cloth/src/colour.rs
+@source_line 75
+
+---
+
+@fn Coloured.items
+@purpose Every constraint, colour by colour
+@sig (self) -> [T]
+@source_file crates/concordia-cloth/src/colour.rs
+@source_line 99
+
+---
+
+@fn Coloured.ranges
+@purpose Each colour's `(first, count)`
+@sig (self) -> impl Iterator[Item=(u32, u32)]
+@source_file crates/concordia-cloth/src/colour.rs
+@source_line 104
+
+---
+
+@fn Coloured.colours
+@purpose Each colour's constraints
+@sig (self) -> impl Iterator[Item=[T]]
+@calls [Coloured.ranges]
+@source_file crates/concordia-cloth/src/colour.rs
+@source_line 109
+
+---
+
+@type WornGarment
+@kind struct
+@purpose Wears a garment in play: the entity's skinned mesh is the garment's source; `[cloth]` solves it each tick from its...
+@fields
+  garment: str — Project-relative `.garment.ron`.
+  proxies: str? — Project-relative `.proxies.ron`: the wearer's body as cloth collides with it (none: none)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-cloth/src/components.rs
+@source_line 13
+
+---
+
+@type ClothWind
+@kind struct
+@purpose Wind for every garment in play (the first one in entity order counts)
+@fields
+  velocity: Vec3 — The air's velocity (m/s)
+  drag: f32 — How quickly cloth takes it up (per second, 0 or more)
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-cloth/src/components.rs
+@source_line 25
+
+---
+
+@type ClothStatus
+@kind struct
+@purpose What a worn garment is doing this tick (presentation-only, never hashed; for agents)
+@fields
+  backend: str — Where it is solved: `cpu` or `gpu`
+  vertices: u32 — Simulation vertices
+  anchors: u32 — Vertices skinned exactly (max distance 0)
+  ticks: u64 — Ticks solved so far
+  colliders: u32 — Colliders it met this tick (body proxies and world shapes)
+  max_speed: f32 — Its fastest vertex this tick (m/s)
+  max_from_skin: f32 — How far its furthest vertex is from the skinned pose (m)
+  error: str? — Why it stopped being solved (it then holds its last shape)
+  gpu_ms: f32? — The GPU time of its last step (ms; none on the CPU or when the device can't measure it)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-cloth/src/components.rs
+@source_line 37
+
+---
+
+@type InPlay
+@kind struct
+@purpose One worn garment in play: its prepared data, simulated and skinned positions, and its posed body proxies
+@fields
+  prepared: Prepared
+  positions: [Vec3]
+  skinned: [Vec3]
+  proxies: [(Vec3, Vec3, f32, f32)]
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 119
+
+---
+
+@type ClothError
+@kind enum
+@purpose Why a garment or its data is invalid
+@variants
+  | Invalid(str) — A map or setting is out of range
+  | Mesh(str) — The render or simulation mesh can't be used
+  | Gpu(str) — The GPU solver failed (device, shader or submission)
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-cloth/src/error.rs
+@source_line 5
+
+---
+
+@type Kernels
+@kind struct
+@purpose The solver's compute pipelines
+@fields
+  predict: Pipeline
+  links: Pipeline
+  tethers: Pipeline
+  finish: Pipeline
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 77
+
+---
+
+@type GpuSolver
+@kind struct
+@purpose The GPU solver: a device and its compiled kernels
+@fields
+  device: Arc[dyn Device]
+  kernels: Kernels
+@methods fmt, new, upload
+@implements [Debug]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 85
+
+---
+
+@fn GpuSolver.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 91
+
+---
+
+@fn GpuSolver.new
+@purpose Compiles the kernels for `device` (it needs bindless buffers)
+@sig (device: Arc[dyn Device], compiler: dyn ShaderCompiler) -> GpuSolver ! ClothError
+@calls [concordia-rhi.Device.caps, gpu, kernel]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 98
+
+---
+
+@fn GpuSolver.upload
+@purpose Uploads `cloth`'s constraints, ready to step
+@sig (self, cloth: Cloth) -> GpuCloth ! ClothError
+@calls [Cloth.rest, owned_storage, Owned.upload, floats, Cloth.inv_masses, limit_rows, Cloth.max_distance, Cloth.backstop, link_rows, Cloth.stretch, Cloth.bend, tether_rows, Cloth.tethers]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 113
+
+---
+
+@type Slot
+@kind struct
+@purpose A buffer and its bindless index
+@fields
+  buffer: Buffer
+  index: u32
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 176
+
+---
+
+@type Slots
+@kind struct
+@purpose Every buffer a cloth uses on the GPU
+@fields
+  w: Slot — Inverse masses (`float`)
+  limits: Slot — Max distances and backstops (`[distance, kind, behind, radius]`)
+  stretch: Slot
+  bend: Slot
+  tethers: Slot
+  x: Slot — Positions, velocities, the skin at the start and end of the step, this substep's skin and the predicted positions...
+  v: Slot
+  from: Slot
+  to: Slot
+  target: Slot
+  predicted: Slot
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 183
+
+---
+
+@type Owned
+@kind struct
+@purpose The buffers a cloth owns, destroyed with it
+@fields
+  device: Arc[dyn Device]
+  buffers: [Buffer]
+@methods keep, upload, drop
+@implements [Drop]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 202
+
+---
+
+@fn Owned.keep
+@sig (mut self, buffer: Result[Buffer, RhiError]) -> Slot ! ClothError
+@calls [concordia-rhi.Device.buffer_index]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 208
+
+---
+
+@fn Owned.upload
+@sig (mut self, data: bytes) -> Slot ! ClothError
+@calls [concordia-rhi.upload, Owned.keep]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 215
+
+---
+
+@fn Owned.drop
+@sig (mut self) -> None
+@calls [concordia-rhi.Device.destroy_buffer]
+@trait_impl Drop
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 227
+
+---
+
+@type GpuCloth
+@kind struct
+@purpose A cloth's constraints on the GPU, ready to step
+@fields
+  kernels: Kernels
+  cloth: Cloth
+  slots: Slots
+  owned: Owned
+  gpu_ms: Mutex[f32?] — The last step's GPU time (ms)
+@methods fmt, cloth, gpu_ms, step, step_in, inputs, write, read, commands, predict, links, tethers, finish, dispatch, vertices
+@implements [Debug]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 235
+
+---
+
+@fn GpuCloth.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 245
+
+---
+
+@fn GpuCloth.cloth
+@purpose The cloth's constraints
+@sig (self) -> Cloth
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 254
+
+---
+
+@fn GpuCloth.gpu_ms
+@purpose The last step's GPU time (ms); `None` before a step or when the device can't measure it
+@sig (self) -> f32?
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 259
+
+---
+
+@fn GpuCloth.step
+@purpose Advances `state` by `dt` while the skin moves to `skinned` (as [`Cloth::step`] does)
+@sig (self, state: ClothState, skinned: [Vec3], dt: f32, settings: SolverSettings) -> None ! ClothError
+@calls [GpuCloth.step_in]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 264
+
+---
+
+@fn GpuCloth.step_in
+@purpose Advances `state` by `dt` among `around` (as [`Cloth::step_in`] does)
+@sig (self, state: ClothState, skinned: [Vec3], dt: f32, settings: SolverSettings, around: Surroundings) -> None ! ClothError
+@calls [gpu, Cloth.begin, Cloth.keep, Cloth.skin_normals, GpuCloth.inputs, GpuCloth.write, GpuCloth.commands, submit_timed_and_wait, GpuCloth.read]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 275
+
+---
+
+@fn GpuCloth.inputs
+@purpose Uploads this step's accelerations, damping, skin normals and colliders (freed when the step is done)
+@sig (self, accel: [Vec3], keep: [f32], normals: [Vec3]?, colliders: [Primitive]) -> Inputs ! ClothError
+@calls [collider_rows, Owned.upload, vector_rows, floats]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 314
+
+---
+
+@fn GpuCloth.write
+@sig (self, slot: Slot, vectors: [Vec3]) -> None ! ClothError
+@calls [concordia-rhi.write, vector_rows]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 337
+
+---
+
+@fn GpuCloth.read
+@sig (self, slot: Slot) -> [Vec3] ! ClothError
+@calls [Cloth.rest, concordia-rhi.download]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 346
+
+---
+
+@fn GpuCloth.commands
+@purpose Every substep's dispatches, in the CPU reference's order, a barrier after each
+@sig (self, dt: f32, settings: SolverSettings, around: Surroundings, inputs: Inputs) -> CommandList
+@calls [concordia-rhi.CommandList.new, GpuCloth.predict, GpuCloth.links, Cloth.stretch, Cloth.bend, GpuCloth.tethers, GpuCloth.finish]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 365
+
+---
+
+@fn GpuCloth.predict
+@sig (self, list: CommandList, f: f32, h: f32, s: SolverSettings, around: Surroundings, inputs: Inputs) -> None
+@calls [GpuCloth.vertices, Surroundings.wind_blend, GpuCloth.dispatch]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 390
+
+---
+
+@fn GpuCloth.links
+@sig (self, list: CommandList, links: Slot, coloured: Coloured[Link], compliances: [f32; 2]) -> None
+@calls [Coloured.ranges, GpuCloth.dispatch]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 424
+
+---
+
+@fn GpuCloth.tethers
+@sig (self, list: CommandList) -> None
+@calls [Cloth.tethers, Coloured.ranges, GpuCloth.dispatch]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 438
+
+---
+
+@fn GpuCloth.finish
+@sig (self, list: CommandList, h: f32, s: SolverSettings, inputs: Inputs) -> None
+@calls [GpuCloth.vertices, GpuCloth.dispatch]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 447
+
+---
+
+@fn GpuCloth.dispatch
+@purpose One dispatch of `threads` threads (none when 0), then a barrier on the moving state
+@sig (self, list: CommandList, kernel: Pipeline, words: [u32], floats: [f32], threads: u32) -> None
+@calls [concordia-rhi.CommandList.push, concordia-rhi.compute_barrier]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 468
+
+---
+
+@fn GpuCloth.vertices
+@sig (self) -> u32
+@calls [Cloth.rest]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 492
+
+---
+
+@type Inputs
+@kind struct
+@purpose One step's uploaded inputs; its buffers go when it does
+@fields
+  accel: Slot
+  keep: Slot — Each vertex's velocity kept per substep (`float`)
+  normals: Slot — The skin's normals (`float4`; one zero row without a backstop)
+  colliders: Slot
+  planes: Slot
+  count: u32
+  _owned: Owned
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 498
+
+---
+
+@type Map
+@kind enum
+@purpose One value per simulation vertex, or the same for all
+@variants
+  | Uniform(f32) — Every vertex
+  | PerVertex([f32]) — Vertex by vertex
+@methods resolve
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-cloth/src/maps.rs
+@source_line 12
+
+---
+
+@fn Map.resolve
+@purpose One value per vertex of `vertices` (a per-vertex map must have exactly that many)
+@sig (self, vertices: usize) -> [f32] ! ClothError
+@source_file crates/concordia-cloth/src/maps.rs
+@source_line 21
+
+---
+
+@type Range
+@kind alias
+@purpose A map's range: in words, and the test of a (finite) value
+@fields
+  (alias): (str, fn(f32) -> bool)
+@source_file crates/concordia-cloth/src/maps.rs
+@source_line 34
+
+---
+
+@type Maps
+@kind struct
+@purpose A garment's maps
+@fields
+  max_distance: Map — Metres a vertex may move from its skinned place (0: skinned exactly)
+  backstop_distance: Map — How far behind the skinned surface the backstop sphere sits (metres, along the normal)
+  backstop_radius: Map — The backstop sphere's radius (metres, 0: none)
+  stiffness: Map — Scales the stiffness of the links a vertex is in (0: loose, 1: the solver's own)
+  mass: Map — Kilograms per vertex (more than 0)
+  damping: Map — Velocity damping per second (0 or more)
+@methods default, resolve, check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-cloth/src/maps.rs
+@source_line 44
+
+---
+
+@fn Maps.default
+@purpose Every vertex skinned (max distance 0) until freed; light cloth, damped at 0.1 per second
+@sig () -> Maps
+@trait_impl Default
+@source_file crates/concordia-cloth/src/maps.rs
+@source_line 61
+
+---
+
+@fn Maps.resolve
+@purpose Every map resolved for `vertices` and checked against its range; errors name the map
+@sig (self, vertices: usize) -> VertexMaps ! ClothError
+@calls [Map.resolve, VertexMaps.check]
+@source_file crates/concordia-cloth/src/maps.rs
+@source_line 92
+
+---
+
+@fn Maps.check
+@purpose [`Maps::resolve`]'s checks alone
+@sig (self, vertices: usize) -> None ! ClothError
+@calls [Maps.resolve]
+@source_file crates/concordia-cloth/src/maps.rs
+@source_line 110
+
+---
+
+@type VertexMaps
+@kind struct
+@purpose A garment's maps, one value per simulation vertex each
+@fields
+  max_distance: [f32] — Metres from the skinned place (0: skinned)
+  backstop_distance: [f32] — Metres the backstop sphere sits behind the skin
+  backstop_radius: [f32] — The backstop sphere's radius (0: none)
+  stiffness: [f32] — Link stiffness, 0 to 1
+  mass: [f32] — Kilograms
+  damping: [f32] — Damping per second
+@methods check
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-cloth/src/maps.rs
+@source_line 75
+
+---
+
+@fn VertexMaps.check
+@purpose Every map has `vertices` values, each finite and in its range; errors name the map
+@sig (self, vertices: usize) -> None ! ClothError
+@source_file crates/concordia-cloth/src/maps.rs
+@source_line 117
+
+---
+
+@type ClothCreate
+@kind struct
+@purpose Make a garment from a skinned mesh and write it as a .garment.ron (e.g. {"mesh": "asset:<id>#mesh/Cape", "path":...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-cloth/src/methods.rs
+@source_line 18
+
+---
+
+@fn ClothCreate.call
+@sig (engine: Engine, ctx: CallCtx, p: ClothCreateParams) -> ClothSummary ! ApiError
+@calls [concordia-api.Engine.project_file, Maps.default, SolverSettings.default, methods::invalid, concordia-api.ApiError.at, store, write, summary]
+@trait_impl Method
+@source_file crates/concordia-cloth/src/methods.rs
+@source_line 173
+
+---
+
+@type ClothCreateParams
+@kind struct
+@purpose `cloth.create` params
+@fields
+  mesh: str — The skinned render mesh ("asset:<id>#mesh/…")
+  path: str — Project-relative output path ending in .garment.ron.
+  triangles: u32? — Target triangles of the simulation mesh (at least 1; default 400)
+  max_error: f32? — The most simplifying may move the surface, relative to its extent (default 0.01).
+  tethers: TetherMode? — How tethers measure (default Geodesic)
+  actor: Actor? — Who is creating it (required; logged)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-cloth/src/methods.rs
+@source_line 23
+
+---
+
+@type ClothSummary
+@kind struct
+@purpose `cloth.create` and `cloth.inspect` result
+@fields
+  path: str — The garment file
+  vertices: u32 — Simulation vertices (per-vertex maps have this many values)
+  triangles: u32 — Simulation triangles
+  anchors: u32 — Vertices with max distance 0 (skinned exactly)
+  tethers: u32 — Tethers (one per free vertex)
+  cache_key: str — The derived data's DDC key
+  cached: bool — It was read from the DDC rather than rebuilt
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-cloth/src/methods.rs
+@source_line 40
+
+---
+
+@type ClothInspect
+@kind struct
+@purpose Summarise a garment: its simulation mesh, anchors and tethers (rebuilding the derived data if the DDC lacks it)
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-cloth/src/methods.rs
+@source_line 59
+
+---
+
+@fn ClothInspect.call
+@sig (engine: Engine, _: CallCtx, p: ClothInspectParams) -> ClothSummary ! ApiError
+@calls [read, store, methods::invalid, summary]
+@trait_impl Method
+@source_file crates/concordia-cloth/src/methods.rs
+@source_line 208
+
+---
+
+@type ClothInspectParams
+@kind struct
+@purpose `cloth.inspect` params
+@fields
+  path: str — The .garment.ron file
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-cloth/src/methods.rs
+@source_line 64
+
+---
+
+@type ClothSetMap
+@kind struct
+@purpose Set one of a garment's per-vertex maps (max_distance, backstop_distance, backstop_radius, stiffness, mass or...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-cloth/src/methods.rs
+@source_line 71
+
+---
+
+@fn ClothSetMap.call
+@sig (engine: Engine, ctx: CallCtx, p: ClothSetMapParams) -> ClothSummary ! ApiError
+@calls [read, store, methods::invalid, map_named, concordia-api.ApiError.at, Garment.validate, write, summary]
+@trait_impl Method
+@source_file crates/concordia-cloth/src/methods.rs
+@source_line 225
+
+---
+
+@type ClothSetMapParams
+@kind struct
+@purpose `cloth.set_map` params
+@fields
+  path: str — The .garment.ron file
+  map: str — The map's name
+  value: Map — Its new values
+  actor: Actor? — Who is editing (required; logged)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-cloth/src/methods.rs
+@source_line 76
+
+---
+
+@type ClothProxies
+@kind struct
+@purpose Fit body proxies (spheres and tapered capsules on joints) to a skinned body and write them as a .proxies.ron, for...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-cloth/src/methods.rs
+@source_line 89
+
+---
+
+@fn ClothProxies.call
+@sig (engine: Engine, ctx: CallCtx, p: ClothProxiesParams) -> ClothProxiesResult ! ApiError
+@calls [concordia-api.Engine.project_file, methods::invalid, concordia-api.ApiError.at, concordia-api.Engine.registry_and_state_mut, concordia-anim.load_skeleton, merged_skin, BodyProxies.generate, concordia-scene.write_document, concordia-api.Engine.write_text]
+@trait_impl Method
+@source_file crates/concordia-cloth/src/methods.rs
+@source_line 120
+
+---
+
+@type ClothProxiesParams
+@kind struct
+@purpose `cloth.proxies` params
+@fields
+  skin: str — The body's skin ("asset:<id>#skin/…")
+  meshes: [str] — The body's meshes on that skin ("asset:<id>#mesh/…"; at least one)
+  path: str — Project-relative output path ending in .proxies.ron.
+  actor: Actor? — Who is writing it (required; logged)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-cloth/src/methods.rs
+@source_line 94
+
+---
+
+@type ClothProxiesResult
+@kind struct
+@purpose `cloth.proxies` result
+@fields
+  path: str — The proxies file
+  proxies: u32 — Proxies written (one per joint that holds vertices)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-cloth/src/methods.rs
+@source_line 107
+
+---
+
+@type EngineState
+@kind struct
+@purpose Cloth's engine-lifetime state: the solvers and the editor's brush view
+@fields
+  solvers: Solvers
+  brush: BrushView?
+@source_file crates/concordia-cloth/src/module.rs
+@source_line 17
+
+---
+
+@type BackendChoice
+@kind enum
+@purpose Where garments are solved in play (`[cloth] backend`)
+@variants
+  | auto — The GPU when one builds, else the CPU
+  | cpu — The CPU reference
+  | gpu — The GPU (the CPU, logged, when there is none)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize]
+@source_file crates/concordia-cloth/src/module.rs
+@source_line 25
+
+---
+
+@type ClothSettings
+@kind struct
+@purpose `[cloth]`'s play settings
+@fields
+  backend: BackendChoice — Where garments are solved
+  simulate: bool — Whether garments are solved in play at all (off: they are drawn skinned)
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default]
+@source_file crates/concordia-cloth/src/module.rs
+@source_line 37
+
+---
+
+@fn ClothSettings.default
+@sig () -> ClothSettings
+@trait_impl Default
+@source_file crates/concordia-cloth/src/module.rs
+@source_line 45
+
+---
+
+@type ClothModule
+@kind struct
+@purpose Serves `cloth.*` and solves worn garments in play; enabled by `[cloth]` (needs `[assets]`; garments follow poses...
+@fields
+  settings: ClothSettings
+  device: DeviceFactory?
+@methods fmt, new, name, engine_state, register_types, methods, start_play_in, debug_layers, debug_geometry
+@implements [Clone, Default, Debug, EngineModule]
+@source_file crates/concordia-cloth/src/module.rs
+@source_line 56
+
+---
+
+@fn ClothModule.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-cloth/src/module.rs
+@source_line 62
+
+---
+
+@fn ClothModule.new
+@purpose The module with `settings`, solving on GPUs from `device` (none: always the CPU)
+@sig (settings: ClothSettings, device: DeviceFactory?) -> ClothModule
+@source_file crates/concordia-cloth/src/module.rs
+@source_line 72
+
+---
+
+@fn ClothModule.name
+@sig (self) -> str
+@trait_impl EngineModule
+@source_file crates/concordia-cloth/src/module.rs
+@source_line 78
+
+---
+
+@fn ClothModule.engine_state
+@sig (self) -> dyn Any + Send?
+@calls [Solvers.new]
+@trait_impl EngineModule
+@source_file crates/concordia-cloth/src/module.rs
+@source_line 82
+
+---
+
+@fn ClothModule.register_types
+@sig (self, registry: TypeRegistry) -> None ! RegistryError
+@calls [concordia-terra.register_component]
+@trait_impl EngineModule
+@source_file crates/concordia-cloth/src/module.rs
+@source_line 89
+
+---
+
+@fn ClothModule.methods
+@sig (self) -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@trait_impl EngineModule
+@source_file crates/concordia-cloth/src/module.rs
+@source_line 95
+
+---
+
+@fn ClothModule.start_play_in
+@purpose Loads every garment the play world's wearers name, then schedules `cloth.step`.
+@sig (self, engine: Engine, world: World) -> PlaySetup ! ApiError
+@calls [load, concordia-api.Engine.project, Library.is_empty, concordia-api.Engine.state_mut, setup]
+@trait_impl EngineModule
+@source_file crates/concordia-cloth/src/module.rs
+@source_line 108
+
+---
+
+@fn ClothModule.debug_layers
+@sig (self) -> [str]
+@trait_impl EngineModule
+@source_file crates/concordia-cloth/src/module.rs
+@source_line 124
+
+---
+
+@fn ClothModule.debug_geometry
+@sig (self, engine: Engine, world: WorldSel, layer: str) -> DebugGeometry?
+@calls [geometry]
+@trait_impl EngineModule
+@source_file crates/concordia-cloth/src/module.rs
+@source_line 128
+
+---
+
+@type ClothVertices
+@kind struct
+@purpose Where a worn garment's simulation vertices are in the world (simulated in play, skinned in the edit world), with its...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-cloth/src/paint.rs
+@source_line 18
+
+---
+
+@fn ClothVertices.call
+@sig (engine: Engine, _: CallCtx, p: ClothVerticesParams) -> ClothVerticesResult ! ApiError
+@calls [worn_view, values_of]
+@trait_impl Method
+@source_file crates/concordia-cloth/src/paint.rs
+@source_line 230
+
+---
+
+@type ClothVerticesParams
+@kind struct
+@purpose `cloth.vertices` params
+@fields
+  entity: EntityId — The wearer (an entity with a WornGarment)
+  world: WorldSel? — Which world: edit (default) or play
+  map: str? — A map to report per vertex (e.g. "max_distance")
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-cloth/src/paint.rs
+@source_line 23
+
+---
+
+@type ClothVerticesResult
+@kind struct
+@purpose `cloth.vertices` result
+@fields
+  garment: str — The garment file
+  positions: [Vec3] — Each simulation vertex now, in the world
+  skinned: [Vec3] — Each simulation vertex's skinned place, in the world
+  indices: [u32] — The simulation triangles (three vertex indices each)
+  values: [f32]? — The map's value per vertex, when one was asked for
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-cloth/src/paint.rs
+@source_line 36
+
+---
+
+@type ClothPaint
+@kind struct
+@purpose Paint one of a worn garment's maps around world points (dabs from cloth.vertices or a brush hit): Paint moves values...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-cloth/src/paint.rs
+@source_line 51
+
+---
+
+@fn ClothPaint.call
+@sig (engine: Engine, ctx: CallCtx, p: ClothPaintParams) -> ClothPainted ! ApiError
+@calls [brush_of, erased, worn_view, values_of, neighbours, methods::invalid, stroke, concordia-api.ApiError.at, map_named, no_map, Garment.validate, write, retint]
+@trait_impl Method
+@source_file crates/concordia-cloth/src/paint.rs
+@source_line 277
+
+---
+
+@type ClothPaintParams
+@kind struct
+@purpose `cloth.paint` params
+@fields
+  entity: EntityId — The wearer, in the edit world
+  map: str — The map's name (max_distance, backstop_distance, backstop_radius, stiffness, mass or damping)
+  at: [Vec3] — The dabs' centres, in the world
+  mode: BrushMode? — What the dabs do (default Paint)
+  value: f32? — The value painted (required for Paint)
+  radius: f32 — The brush's radius (m, more than 0)
+  falloff: BrushFalloff? — How each dab fades (default Smooth)
+  mirror: bool? — Also paint across the wearer's sides (its x = 0 plane)
+  actor: Actor? — Who is painting (required; logged)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-cloth/src/paint.rs
+@source_line 56
+
+---
+
+@type ClothPainted
+@kind struct
+@purpose `cloth.paint` result
+@fields
+  path: str — The garment file
+  changed: u32 — Values the stroke changed (counted once per dab)
+  anchors: u32 — Vertices with max distance 0 afterwards (skinned exactly)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-cloth/src/paint.rs
+@source_line 83
+
+---
+
+@type ClothBrush
+@kind struct
+@purpose Show a worn garment tinted by one of its maps, and the brush ring where a ray from the viewport meets it, in the...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-cloth/src/paint.rs
+@source_line 94
+
+---
+
+@fn ClothBrush.call
+@sig (engine: Engine, _: CallCtx, p: ClothBrushParams) -> ClothBrushResult ! ApiError
+@calls [brush_view, concordia-api.Engine.state_mut, concordia-api.ApiError.new]
+@trait_impl Method
+@source_file crates/concordia-cloth/src/paint.rs
+@source_line 362
+
+---
+
+@type ClothBrushParams
+@kind struct
+@purpose `cloth.brush` params
+@fields
+  entity: EntityId? — The wearer (none: the layer draws nothing)
+  world: WorldSel? — Which world: edit (default) or play
+  map: str? — The map shown (default max_distance)
+  origin: Vec3? — The pointer ray's origin (from viewport.pointer_ray).
+  direction: Vec3? — The pointer ray's direction
+  radius: f32? — The ring's radius (m; default 0.15).
+  mirror: bool? — Also draw the mirrored ring
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-cloth/src/paint.rs
+@source_line 99
+
+---
+
+@type ClothBrushResult
+@kind struct
+@purpose `cloth.brush` result
+@fields
+  hit: Vec3? — Where the ray meets the garment, if it does
+  normal: Vec3? — The garment's normal there, facing the ray
+  legend: MapLegend? — What the tint's colours mean
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-cloth/src/paint.rs
+@source_line 125
+
+---
+
+@type MapLegend
+@kind struct
+@purpose A map's tint: the values at its two ends, their unit and labels, and their sRGB colours
+@fields
+  map: str — The map
+  low: f32 — The value tinted `low_color`
+  high: f32 — The value tinted `high_color` (and above)
+  unit: str — The values' unit ("m", "kg" or "")
+  low_label: str — What the low end means
+  high_label: str — What the high end means
+  low_color: [f32; 3] — The low end's colour (sRGB)
+  high_color: [f32; 3] — The high end's colour (sRGB)
+@methods color
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-cloth/src/paint.rs
+@source_line 136
+
+---
+
+@fn MapLegend.color
+@purpose The tint of `value` (sRGB): `low_color` at `low` to `high_color` at `high` and above
+@sig (self, value: f32) -> [f32; 3]
+@source_file crates/concordia-cloth/src/paint.rs
+@source_line 214
+
+---
+
+@type BrushView
+@kind struct
+@purpose What the `garment_paint` layer draws: one garment tinted by a map, and the brush ring
+@fields
+  world: WorldSel — The world it is drawn in
+  entity: EntityId — The wearer
+  map: str — The map shown
+  legend: MapLegend — The tint's legend
+  positions: [Vec3] — The simulation vertices, in the world
+  indices: [u32] — The simulation triangles
+  values: [f32] — The map's value per vertex
+  ring: (Vec3, Vec3)? — Where the ring is: the hit and the surface's normal there
+  radius: f32 — The ring's radius
+  mirror: Mat4? — The wearer's frame, when the mirrored ring is drawn
+@implements [Debug, Clone]
+@source_file crates/concordia-cloth/src/paint.rs
+@source_line 160
+
+---
+
+@type Solvers
+@kind struct
+@purpose The engine's cloth solvers: the device factory and the GPU backend once built
+@fields
+  factory: DeviceFactory?
+  gpu: Backend??
+@methods new, backend, build
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 32
+
+---
+
+@fn Solvers.new
+@sig (factory: DeviceFactory?) -> Solvers
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 38
+
+---
+
+@fn Solvers.backend
+@purpose The backend for `choice`; the GPU solver is built once per engine, its kernels cached in the DDC at `ddc`
+@sig (mut self, choice: BackendChoice, ddc: Path) -> Backend
+@calls [Solvers.build]
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 44
+
+---
+
+@fn Solvers.build
+@sig (self, ddc: Path) -> Backend?
+@calls [concordia-shaders.SlangToolchain.locate, concordia-shaders.CachedCompiler.new, concordia-shaders.SlangcCompiler.new, concordia-core.Ddc.new, Backend.auto]
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 62
+
+---
+
+@type Prepared
+@kind struct
+@purpose One garment, ready to wear: its recipe, simulation mesh, maps and binding
+@fields
+  garment: Garment
+  sim: MeshData
+  maps: VertexMaps — Every map, one value per simulation vertex
+  binding: Arc[ClothBinding]
+  anchors: u32
+  tethers: [Tether] — Each free vertex's tether (for the `cloth_tethers` layer)
+@methods cloth
+@implements [Debug]
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 78
+
+---
+
+@fn Prepared.cloth
+@purpose Its constraints at the size it is worn: rest lengths from the skinned pose `worn` (the simulation mesh is in the...
+@sig (self, worn: [Vec3]) -> Cloth ! ClothError
+@calls [Cloth.from_sim]
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 92
+
+---
+
+@type Library
+@kind struct
+@purpose Every garment and proxies file worn in play, loaded at play start
+@fields
+  garments: dict[str, Arc[Prepared]]
+  proxies: dict[str, Arc[BodyProxies]]
+@methods is_empty
+@implements [Debug, Default]
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 108
+
+---
+
+@fn Library.is_empty
+@purpose No garment is worn
+@sig (self) -> bool
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 118
+
+---
+
+@type PlayGarments
+@kind newtype
+@purpose The play session's garments, for the debug layers (the module's play state)
+@fields
+  0: Arc[Library]
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 114
+
+---
+
+@type Live
+@kind struct
+@purpose A worn garment being solved
+@fields
+  prepared: Arc[Prepared]
+  simulation: Simulation
+  state: ClothState
+  ticks: u64
+  failed: str?
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 235
+
+---
+
+@type Worn
+@kind struct
+@purpose Where a wearer is this tick: its pose owner, its world matrix and its world-space palette
+@fields
+  owner: EntityId
+  world: Mat4
+  palette: [Mat4]
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 244
+
+---
+
+@type Stepper
+@kind struct
+@purpose `cloth.step`'s state: the loaded garments, the backend and each wearer's live cloth
+@fields
+  library: Arc[Library]
+  backend: Backend
+  live: dict[EntityId, Live]
+  warned: set[EntityId]
+@methods tick, wear, live_for
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 251
+
+---
+
+@fn Stepper.tick
+@sig (mut self, world: World, dt: f32) -> None
+@calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, wind, Stepper.wear]
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 259
+
+---
+
+@fn Stepper.wear
+@purpose Solves `id`'s garment one step and writes what it draws and reports
+@sig (mut self, world: World, id: EntityId, worn: WornGarment, wind: Wind, dt: f32) -> None ! str
+@calls [play::wearer, skin, surroundings, Stepper.live_for, Simulation.step_in, status, drawn, concordia-terra.World.insert]
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 281
+
+---
+
+@fn Stepper.live_for
+@purpose `id`'s live cloth, made on its first tick at the skinned pose
+@sig (mut self, id: EntityId, prepared: Arc[Prepared], skinned: [Vec3]) -> Live ! str
+@calls [Backend.prepare, Prepared.cloth]
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 324
+
+---
+
+@type QueryColliders
+@kind newtype
+@purpose The play world's bodies as colliders (every layer)
+@fields
+  0: PhysicsQueries
+@methods colliders_near
+@implements [ColliderSource]
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 466
+
+---
+
+@fn QueryColliders.colliders_near
+@sig (self, min: Vec3, max: Vec3) -> [Primitive] ! ClothError
+@calls [concordia-physics.PhysicsQueries.bodies_in_box, primitives]
+@trait_impl ColliderSource
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 469
+
+---
+
+@type BodyProxies
+@kind struct
+@purpose A wearer's body proxies (`.proxies.ron`), shared by every garment it wears
+@fields
+  proxies: [BodyProxy] — The proxies, in joint order
+@methods generate, validate, pose, posed
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-cloth/src/proxies.rs
+@source_line 19
+
+---
+
+@fn BodyProxies.generate
+@purpose Proxies for `skeleton` from its skinned `mesh`: a segment from each joint to its children (a sphere for a leaf), its...
+@sig (skeleton: Skeleton, mesh: MeshData) -> BodyProxies ! ClothError
+@calls [held_by, concordia-anim.Skeleton.len, bind_positions, concordia-anim.Skeleton.joints, fit]
+@source_file crates/concordia-cloth/src/proxies.rs
+@source_line 69
+
+---
+
+@fn BodyProxies.validate
+@purpose Checks every proxy against a skeleton of `joints` joints
+@sig (self, joints: usize) -> None ! ClothError
+@calls [ProxyShape.round, Primitive.tapered_capsule]
+@source_file crates/concordia-cloth/src/proxies.rs
+@source_line 97
+
+---
+
+@fn BodyProxies.pose
+@purpose Each proxy moved by its joint's skinning matrix (`palette`, as `skin_vertices` takes)
+@sig (self, palette: [Mat4]) -> [Primitive] ! ClothError
+@calls [BodyProxies.posed, Primitive.tapered_capsule]
+@source_file crates/concordia-cloth/src/proxies.rs
+@source_line 113
+
+---
+
+@fn BodyProxies.posed
+@purpose Each proxy's ends and radii (as `ProxyShape::round`) moved by its joint's matrix
+@sig (self, palette: [Mat4]) -> [(Vec3, Vec3, f32, f32)] ! ClothError
+@calls [BodyProxies.validate, ProxyShape.round, mean_scale]
+@source_file crates/concordia-cloth/src/proxies.rs
+@source_line 121
+
+---
+
+@type BodyProxy
+@kind struct
+@purpose One proxy, moved by one joint
+@fields
+  joint: u32 — The joint that moves it (the skin's joint index)
+  shape: ProxyShape — Its shape, in the bind mesh's space
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-cloth/src/proxies.rs
+@source_line 27
+
+---
+
+@type ProxyShape
+@kind enum
+@purpose A proxy's shape, in the bind mesh's space (where the skinned mesh is at rest)
+@variants
+  | Sphere(centre: Vec3, radius: f32) — A sphere
+  | Capsule(a: Vec3, b: Vec3, radius: f32) — A capsule around the segment from `a` to `b`
+  | TaperedCapsule(a: Vec3, b: Vec3, radius_a: f32, radius_b: f32) — The convex hull of a sphere at `a` and one at `b`
+@methods round
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-cloth/src/proxies.rs
+@source_line 36
+
+---
+
+@fn ProxyShape.round
+@purpose The ends and radii of the round shape it is (a sphere has both ends at its centre)
+@sig (self) -> (Vec3, Vec3, f32, f32)
+@source_file crates/concordia-cloth/src/proxies.rs
+@source_line 143
+
+---
+
+@type Garment
+@kind struct
+@purpose How a render mesh is worn as cloth: written by `cloth.create`, tuned by painting its maps
+@fields
+  source: str — The skinned render mesh ("asset:<id>#mesh/…")
+  simulation: SimSpec — How coarse the simulation mesh is
+  maps: Maps — Per-vertex maps over the simulation mesh
+  tethers: TetherMode — How tethers measure distance to their anchor
+  solver: SolverSettings — How it is solved (8.8; defaults when absent)
+@methods validate
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-cloth/src/recipe.rs
+@source_line 14
+
+---
+
+@fn Garment.validate
+@purpose Checks the settings and that every map fits a simulation mesh of `vertices`
+@sig (self, vertices: usize) -> None ! ClothError
+@calls [SolverSettings.validate, Maps.check]
+@source_file crates/concordia-cloth/src/recipe.rs
+@source_line 40
+
+---
+
+@type SimSpec
+@kind struct
+@purpose The simulation mesh: the render mesh welded, then simplified
+@fields
+  triangles: u32 — Target triangle count (at least 1)
+  max_error: f32 — The most the surface may move, relative to the mesh's extent (0 to 1)
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-cloth/src/recipe.rs
+@source_line 31
+
+---
+
+@type Cell
+@kind alias
+@purpose A grid cell's integer coordinates
+@fields
+  (alias): [i32; 3]
+@source_file crates/concordia-cloth/src/self_collision.rs
+@source_line 14
+
+---
+
+@type Grid
+@kind struct
+@purpose The triangles touching each cell (each triangle's box grown by the gap)
+@fields
+  size: f32
+  cells: dict[Cell, [u32]]
+@methods build, near
+@source_file crates/concordia-cloth/src/self_collision.rs
+@source_line 17
+
+---
+
+@fn Grid.build
+@sig (p: [Vec3], faces: [[u32; 3]], size: f32, gap: f32) -> Grid
+@calls [cell_of]
+@source_file crates/concordia-cloth/src/self_collision.rs
+@source_line 23
+
+---
+
+@fn Grid.near
+@purpose The triangles near `p` (in triangle order)
+@sig (self, p: Vec3) -> [u32]
+@calls [cell_of]
+@source_file crates/concordia-cloth/src/self_collision.rs
+@source_line 42
+
+---
+
+@type SolverSettings
+@kind struct
+@purpose How a cloth is solved (a garment's `solver`)
+@fields
+  substeps: u32 — Substeps per tick, one constraint iteration each (at least 1)
+  gravity: Vec3 — Gravity (m/s²)
+  stretch_compliance: f32 — Stretch compliance (m/N; 0: inextensible)
+  bend_compliance: f32? — Bending compliance (none: no bending constraints)
+  loose_compliance: f32 — The compliance a link at stiffness ½ adds; at stiffness s it adds this × (1 − s) / s (m/N, 0 or more; 8.16).
+  damping: f32 — Velocity damping per second (0 or more)
+  max_speed: f32 — The fastest a vertex may move (m/s, more than 0)
+  thickness: f32 — How far cloth keeps from colliders (m, 0 or more; 8.9).
+  friction: f32 — Friction against colliders (0 or more; 8.9).
+  self_collision: f32? — How far apart cloth keeps its own layers (m, more than 0; none: no self-collision; opt-in, CPU only for now; 8.9).
+  teleport_distance: f32 — A skin moving further than this in one step is a teleport: the cloth snaps to the skinned pose, still (m, more than...
+  lod_distance: f32? — Beyond this distance from the viewer the cloth is skinned, not solved (m, more than 0; none: always solved; 8.9).
+@methods default, validate
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 26
+
+---
+
+@fn SolverSettings.default
+@sig () -> SolverSettings
+@trait_impl Default
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 58
+
+---
+
+@fn SolverSettings.validate
+@purpose Checks every setting
+@sig (self) -> None ! ClothError
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 78
+
+---
+
+@type ClothState
+@kind struct
+@purpose A cloth's moving state
+@fields
+  positions: [Vec3] — Positions
+  velocities: [Vec3] — Velocities
+  skinned: [Vec3] — The skinned pose at the end of the last step (substeps interpolate from it)
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 119
+
+---
+
+@type Link
+@kind struct
+@purpose A distance constraint between two vertices
+@fields
+  a: u32
+  b: u32
+  rest: f32
+  looseness: f32 — (1 − s) / s for the link's stiffness s, the lower of its vertices' (0 at full stiffness; below 0: skipped, at...
+@methods compliance
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 130
+
+---
+
+@fn Link.compliance
+@purpose Its compliance over h², given the solver's `compliance` and `loose` compliance, each already over h² (none: the link...
+@sig (self, compliance: f32, loose: f32) -> f32?
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 142
+
+---
+
+@type Painted
+@kind struct
+@purpose What a garment paints beyond max distance and mass (8.16); a plain sheet has none of it
+@fields
+  stiffness: [f32]? — Per vertex, 0 to 1 (none: every link at full stiffness)
+  damping: [f32]? — Per vertex, per second (none: the solver's own rate)
+  backstop: [f32] — Per vertex `[distance behind, radius]` (empty: no backstop)
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 155
+
+---
+
+@type Cloth
+@kind struct
+@purpose A cloth's constraints, ready to solve
+@fields
+  rest: [Vec3]
+  faces: [u32]
+  inv_masses: [f32]
+  max_distance: [f32]
+  damping: [f32]? — Per-vertex damping rates (none: the solver's own)
+  backstop: [f32] — Per-vertex `[distance behind, radius]` of the backstop (empty: none)
+  stretch: Coloured[Link]
+  bend: Coloured[Link]
+  tethers: Coloured[Tether]
+@methods from_sheet, from_sim, build, rest, faces, inv_masses, max_distance, backstop, keep, skin_normals, batches, stretch, bend, tethers, rest_state, step, step_in, begin, collide, check, predict, solve
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 166
+
+---
+
+@fn Cloth.from_sheet
+@purpose A sheet: vertices with inverse mass 0 follow the skinned pose; the rest are free
+@sig (positions: [Vec3], faces: [[u32; 3]], inv_masses: [f32], settings: SolverSettings, tethers: TetherMode?) -> Cloth ! ClothError
+@calls [Cloth.build]
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 182
+
+---
+
+@fn Cloth.from_sim
+@purpose A garment's simulation mesh with its painted `maps` (one value per vertex each): vertices with max distance 0 follow...
+@sig (sim: MeshData, maps: VertexMaps, settings: SolverSettings, tethers: TetherMode?) -> Cloth ! ClothError
+@calls [VertexMaps.check, Cloth.build]
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 216
+
+---
+
+@fn Cloth.build
+@sig (rest: [Vec3], faces: [[u32; 3]], vertices: Vertices, settings: SolverSettings, mode: TetherMode?) -> Cloth ! ClothError
+@calls [SolverSettings.validate, looseness, Coloured.new]
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 253
+
+---
+
+@fn Cloth.rest
+@purpose Rest positions
+@sig (self) -> [Vec3]
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 319
+
+---
+
+@fn Cloth.faces
+@purpose Triangles
+@sig (self) -> [[u32; 3]]
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 324
+
+---
+
+@fn Cloth.inv_masses
+@purpose Inverse masses (0: follows the skin)
+@sig (self) -> [f32]
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 329
+
+---
+
+@fn Cloth.max_distance
+@purpose Max distances from the skin (0: skinned; infinite: unbounded)
+@sig (self) -> [f32]
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 334
+
+---
+
+@fn Cloth.backstop
+@purpose Each vertex's backstop, `[distance behind, radius]` (empty: no backstop)
+@sig (self) -> [[f32; 2]]
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 339
+
+---
+
+@fn Cloth.keep
+@purpose Each vertex's velocity kept over a substep of `h`: 1 − rate × h, at least 0, with its own damping rate or else the...
+@sig (self, h: f32, s: SolverSettings) -> [f32]
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 345
+
+---
+
+@fn Cloth.skin_normals
+@purpose The skin's normals at `skinned` when the cloth has a backstop (else none)
+@sig (self, skinned: [Vec3]) -> [Vec3]?
+@calls [concordia-assets.vertex_normals]
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 354
+
+---
+
+@fn Cloth.batches
+@purpose The constraints colour by colour, in solve order: stretch, bending, then tethers
+@sig (self) -> [Batch]
+@calls [Coloured.colours]
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 365
+
+---
+
+@fn Cloth.stretch
+@sig (self) -> Coloured[Link]
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 383
+
+---
+
+@fn Cloth.bend
+@sig (self) -> Coloured[Link]
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 387
+
+---
+
+@fn Cloth.tethers
+@sig (self) -> Coloured[Tether]
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 391
+
+---
+
+@fn Cloth.rest_state
+@purpose The cloth at rest and still, its skin at rest
+@sig (self) -> ClothState
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 396
+
+---
+
+@fn Cloth.step
+@purpose Advances `state` by `dt` while the skin moves to `skinned`, with nothing around it
+@sig (self, state: ClothState, skinned: [Vec3], dt: f32, settings: SolverSettings) -> None ! ClothError
+@calls [Cloth.step_in]
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 405
+
+---
+
+@fn Cloth.step_in
+@purpose Advances `state` by `dt` while the skin moves to `skinned`, among `around` (8.9).
+@sig (self, state: ClothState, skinned: [Vec3], dt: f32, settings: SolverSettings, around: Surroundings) -> None ! ClothError
+@calls [Cloth.begin, Cloth.keep, Surroundings.wind_blend, Cloth.skin_normals, Cloth.predict, Cloth.solve, Cloth.collide]
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 416
+
+---
+
+@fn Cloth.begin
+@purpose What every backend does before solving (8.9): checks the input; beyond the LOD distance skins the cloth and returns...
+@sig (self, state: ClothState, skinned: [Vec3], dt: f32, settings: SolverSettings, around: Surroundings) -> [Vec3]? ! ClothError
+@calls [Cloth.check, SolverSettings.validate, Surroundings.validate, beyond_lod, snap, teleported]
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 468
+
+---
+
+@fn Cloth.collide
+@purpose Pushes each free vertex out of the colliders, with friction (last in a substep)
+@sig (self, p: [Vec3], from: [Vec3], s: SolverSettings, colliders: [Primitive]) -> None
+@calls [collide]
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 502
+
+---
+
+@fn Cloth.check
+@purpose One state per vertex, one skinned position per vertex, and a positive finite step
+@sig (self, state: ClothState, skinned: [Vec3], dt: f32) -> None ! ClothError
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 514
+
+---
+
+@fn Cloth.predict
+@purpose Free vertices fall under gravity and the forces, take up the wind, are damped (speed clamped); skinned ones go to...
+@sig (self, state: ClothState, target: [Vec3], predicted: [Vec3], h: f32, s: SolverSettings, forces: Forces) -> None
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 542
+
+---
+
+@fn Cloth.solve
+@purpose Projects every constraint once (self-collision, when on, after the tethers)
+@sig (self, p: [Vec3], from: [Vec3], skin: Skin, h: f32, s: SolverSettings) -> None ! ClothError
+@calls [Coloured.items, distance, self_collide, backstop, project_max_distance]
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 567
+
+---
+
+@type Vertices
+@kind struct
+@purpose A cloth's vertices before its constraints are built
+@fields
+  inv_masses: [f32]
+  max_distance: [f32]
+  painted: Painted
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 616
+
+---
+
+@type Skin
+@kind struct
+@purpose The skin at a substep: where each vertex's skinned place is, and the skin's normals (only when the cloth has a backstop)
+@fields
+  at: [Vec3]
+  normals: [Vec3]?
+@implements [Clone, Copy]
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 625
+
+---
+
+@type Forces
+@kind struct
+@purpose The forces in a step: accelerations per vertex, and the wind with how much of it a substep takes up
+@fields
+  accel: [Vec3]
+  keep: [f32] — Each vertex's velocity kept over a substep
+  wind: Vec3
+  blend: f32
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 645
+
+---
+
+@type Derived
+@kind struct
+@purpose What a garment derives from its render mesh
+@fields
+  sim: MeshData — The simulation mesh
+  embedding: Embedding — The render mesh on it
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-cloth/src/store.rs
+@source_line 16
+
+---
+
+@type Stored
+@kind struct
+@purpose Derived data and where it came from
+@fields
+  derived: Derived — The data
+  key: str — Its DDC key (hex)
+  cached: bool — It was read from the DDC rather than built
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-cloth/src/store.rs
+@source_line 25
+
+---
+
+@type Surroundings
+@kind struct
+@purpose Everything outside the cloth that acts on it this step
+@fields
+  colliders: [Primitive] — What it collides with, in world space (body proxies and nearby world shapes)
+  wind: Wind — The wind
+  pushes: [Push] — Pushes per vertex (empty: none; otherwise exactly one per vertex)
+  viewer: Vec3? — Where the garment is seen from, for simulation LOD (none: always simulated)
+@methods validate, wind_blend
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-cloth/src/surroundings.rs
+@source_line 11
+
+---
+
+@fn Surroundings.validate
+@purpose Checks the wind, the viewer, and that there is no push or one per vertex of `vertices`
+@sig (self, vertices: usize) -> None ! ClothError
+@source_file crates/concordia-cloth/src/surroundings.rs
+@source_line 70
+
+---
+
+@fn Surroundings.wind_blend
+@purpose How much of the gap to the wind's velocity a substep of `h` seconds closes (0 to 1)
+@sig (self, h: f32) -> f32
+@source_file crates/concordia-cloth/src/surroundings.rs
+@source_line 98
+
+---
+
+@type Wind
+@kind struct
+@purpose Moving air: each free vertex's velocity relaxes toward `velocity` at `drag` per second
+@fields
+  velocity: Vec3 — The air's velocity (m/s)
+  drag: f32 — How quickly cloth takes up the air's velocity (per second, 0 or more; 0: no wind)
+@implements [Debug, Clone, Copy, PartialEq, Default]
+@source_file crates/concordia-cloth/src/surroundings.rs
+@source_line 24
+
+---
+
+@type Push
+@kind struct
+@purpose A push on one vertex this step
+@fields
+  force: Vec3 — A force (N), acting through every substep
+  impulse: Vec3 — An impulse (N·s), applied once at the start of the step
+@implements [Debug, Clone, Copy, PartialEq, Default]
+@source_file crates/concordia-cloth/src/surroundings.rs
+@source_line 33
+
+---
+
+@type TetherMode
+@kind enum
+@purpose How a tether's length is measured
+@variants
+  | Geodesic — Along the mesh's edges
+  | Euclidean — In a straight line
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-cloth/src/tethers.rs
+@source_line 16
+
+---
+
+@type Tether
+@kind struct
+@purpose One tether
+@fields
+  vertex: u32 — The free vertex
+  anchor: u32 — Its anchor
+  length: f32 — The rest distance between them
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-cloth/src/tethers.rs
+@source_line 26
+
+---
+
+@type Visit
+@kind struct
+@purpose A queued vertex, nearest first (ties: lower vertex)
+@fields
+  distance: f32
+  vertex: u32
+  anchor: u32
+@methods cmp, partial_cmp
+@implements [Debug, Clone, Copy, PartialEq, Eq, Ord, PartialOrd]
+@source_file crates/concordia-cloth/src/tethers.rs
+@source_line 129
+
+---
+
+@fn Visit.cmp
+@sig (self, other: Visit) -> Ordering
+@trait_impl Ord
+@source_file crates/concordia-cloth/src/tethers.rs
+@source_line 138
+
+---
+
+@fn Visit.partial_cmp
+@sig (self, other: Visit) -> Ordering?
+@calls [Visit.cmp]
+@trait_impl PartialOrd
+@source_file crates/concordia-cloth/src/tethers.rs
+@source_line 147
+
+---
+
+@type WornView
+@kind struct
+@purpose A worn garment in one world
+@fields
+  path: str — The garment file
+  garment: Garment — Its recipe
+  sim: MeshData — Its simulation mesh (bind space; positions, skin and triangles)
+  frame: Mat4 — The pose owner's world matrix (the wearer's frame: its x = 0 plane splits left and right)
+  skinned: [Vec3] — Each simulation vertex skinned, in the world
+  positions: [Vec3] — Each simulation vertex now: simulated in play, else skinned
+@source_file crates/concordia-cloth/src/view.rs
+@source_line 15
+
+---
+
+@type Wearer
+@kind struct
+@purpose What a world says about a wearer before anything is loaded
+@fields
+  worn: WornGarment
+  skin: AssetRef
+  pose: Pose?
+  frame: Mat4
+  drawn: (ClothRenderer, Mat4)?
+@source_file crates/concordia-cloth/src/view.rs
+@source_line 31
+
+---
+
+@type WorldColliders
+@kind struct
+@purpose A physics world's solid bodies on some layers, as a [`ColliderSource`]
+@fields
+  physics: PhysicsRuntime — The physics world
+  layers: LayerMask — The layers cloth collides with
+@methods colliders_near
+@implements [Debug, Clone, Copy, ColliderSource]
+@source_file crates/concordia-cloth/src/world.rs
+@source_line 15
+
+---
+
+@fn WorldColliders.colliders_near
+@sig (self, min: Vec3, max: Vec3) -> [Primitive] ! ClothError
+@calls [concordia-physics.PhysicsRuntime.bodies_in_box, primitives]
+@trait_impl ColliderSource
+@source_file crates/concordia-cloth/src/world.rs
+@source_line 23
+
+---
+
+@type Pose
+@kind struct
+@purpose Where a collider sits in the world: its body's pose, then its offset
+@fields
+  position: Vec3
+  rotation: Quat
+@methods point
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-cloth/src/world.rs
+@source_line 38
+
+---
+
+@fn Pose.point
+@sig (self, local: Vec3) -> Vec3
+@source_file crates/concordia-cloth/src/world.rs
+@source_line 44
+
+---
+
+@trait ColliderSource
+@purpose Something cloth collides with, asked for what lies in a box each step
+@requires
+  fn colliders_near(self, min: Vec3, max: Vec3) -> [Primitive] ! ClothError
+@implementors [QueryColliders, WorldColliders]
+@source_file crates/concordia-cloth/src/surroundings.rs
+@source_line 41
+
+---
+
+@fn ColliderSource.colliders_near
+@purpose The primitives near the box from `min` to `max`, in a fixed order
+@sig (self, min: Vec3, max: Vec3) -> [Primitive] ! ClothError
+@source_file crates/concordia-cloth/src/surroundings.rs
+@source_line 43
+
+---
+
+@trait ForceSource
+@purpose Something that pushes cloth, such as a force field
+@requires
+  fn push_at(self, p: Vec3) -> Push
+@implementors [ClothPushes]
+@source_file crates/concordia-cloth/src/surroundings.rs
+@source_line 47
+
+---
+
+@fn ForceSource.push_at
+@purpose The push on a vertex at world point `p`
+@sig (self, p: Vec3) -> Push
+@source_file crates/concordia-cloth/src/surroundings.rs
+@source_line 49
+
+---
+
+@fn neighbours
+@purpose Each vertex's neighbours along the triangles' edges, ascending and without repeats
+@sig (vertices: usize, indices: [u32]) -> [[u32]] ! ClothError
+@calls [brush::invalid]
+@source_file crates/concordia-cloth/src/brush.rs
+@source_line 104
+
+---
+
+@fn mirror_x
+@purpose `point` reflected through the plane x = 0 of `frame`'s space (the wearer's left and right)
+@sig (point: Vec3, frame: Mat4) -> Vec3
+@source_file crates/concordia-cloth/src/brush.rs
+@source_line 130
+
+---
+
+@fn dab
+@purpose One dab at `centre`: each value within the radius moves by the falloff's weight towards the brush's value (`Paint`),...
+@sig (values: [f32], positions: [Vec3], neighbours: [[u32]], centre: Vec3, brush: Brush, erased: f32) -> usize ! ClothError
+@calls [brush::check, BrushFalloff.weight, mean_of, Brush.apply]
+@source_file crates/concordia-cloth/src/brush.rs
+@source_line 138
+
+---
+
+@fn stroke
+@purpose A dab at each of `centres` in turn, and at its mirror image through `mirror`'s x = 0 plane when given
+@sig (values: [f32], positions: [Vec3], neighbours: [[u32]], centres: [Vec3], brush: Brush, erased: f32, mirror: Mat4?) -> usize ! ClothError
+@calls [mirror_x, dab]
+@source_file crates/concordia-cloth/src/brush.rs
+@source_line 166
+
+---
+
+@fn hit
+@purpose The nearest hit of the ray from `origin` along `direction` on the triangles `indices` of `positions`, if any
+@sig (positions: [Vec3], indices: [u32], origin: Vec3, direction: Vec3) -> SurfaceHit?
+@calls [concordia-bvh.Triangle.intersect]
+@source_file crates/concordia-cloth/src/brush.rs
+@source_line 187
+
+---
+
+@fn mean_of
+@purpose The mean of `values` at `of`, if `of` isn't empty
+@sig (values: [f32], of: [u32]) -> f32?
+@source_file crates/concordia-cloth/src/brush.rs
+@source_line 229
+
+---
+
+@fn brush::check
+@purpose A dab's inputs, checked: matching lengths, a valid brush, a finite centre and erased value
+@sig (values: [f32], positions: [Vec3], neighbours: [[u32]], centre: Vec3, brush: Brush, erased: f32) -> None ! ClothError
+@calls [Brush.validate, brush::invalid]
+@source_file crates/concordia-cloth/src/brush.rs
+@source_line 235
+
+---
+
+@fn brush::invalid
+@sig (message: str) -> ClothError
+@source_file crates/concordia-cloth/src/brush.rs
+@source_line 270
+
+---
+
+@fn sphere_contact
+@purpose The signed distance from `p` to a sphere and its outward normal (`fallback` at the centre)
+@sig (p: Vec3, centre: Vec3, r: f32, fallback: Vec3) -> (f32, Vec3)
+@source_file crates/concordia-cloth/src/collide.rs
+@source_line 145
+
+---
+
+@fn convex_contact
+@purpose The deepest plane: the signed distance from `p` and that plane's normal (the first of equals; no infinities, like...
+@sig (planes: [Plane], p: Vec3) -> (f32, Vec3)
+@source_file crates/concordia-cloth/src/collide.rs
+@source_line 154
+
+---
+
+@fn radius
+@purpose A radius: finite and 0 or more
+@sig (name: str, r: f32) -> None ! ClothError
+@source_file crates/concordia-cloth/src/collide.rs
+@source_line 167
+
+---
+
+@fn collide
+@purpose Pushes `p` (which was at `from` when the substep began) out to `thickness` from each collider in turn, then takes...
+@sig (p: Vec3, from: Vec3, colliders: [Primitive], thickness: f32, mu: f32) -> None
+@calls [Primitive.contact]
+@source_file crates/concordia-cloth/src/collide.rs
+@source_line 236
+
+---
+
+@fn colour
+@purpose Colours `constraints` (each the `K` vertices it moves) over `vertex_count` vertices: each gets the lowest colour...
+@sig [const K: usize](vertex_count: usize, constraints: [[u32; K]]) -> [u32] ! ClothError
+@source_file crates/concordia-cloth/src/colour.rs
+@source_line 29
+
+---
+
+@fn geometry
+@purpose The geometry of `layer` in `world`, if it draws anything
+@sig (engine: Engine, world: WorldSel, layer: str) -> DebugGeometry?
+@calls [paint, brush, concordia-api.Engine.play_state, concordia-api.Engine.world, concordia-terra.World.entity_ids_sorted, worn_in_play, constraints]
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 50
+
+---
+
+@fn brush
+@purpose The brush view, when it is drawn in `world`
+@sig (engine: Engine, world: WorldSel) -> BrushView?
+@calls [concordia-api.Engine.state]
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 69
+
+---
+
+@fn paint
+@purpose The garment tinted by its map (each triangle by its corners' mean), and the ring
+@sig (g: DebugGeometry, b: BrushView) -> None
+@calls [MapLegend.color, ring, mirror_x]
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 78
+
+---
+
+@fn ring
+@purpose A circle of `radius` around `at` across `normal`, lifted off the surface
+@sig (g: DebugGeometry, at: Vec3, normal: Vec3, radius: f32, color: [f32; 4]) -> None
+@calls [concordia-api.DebugGeometry.circle]
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 108
+
+---
+
+@fn worn_in_play
+@sig (world: World, library: Library, id: EntityId) -> InPlay?
+@calls [concordia-terra.World.get, concordia-scene.world_transform, play::wearer, skin]
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 126
+
+---
+
+@fn constraints
+@purpose One of the play layers for one garment
+@sig (g: DebugGeometry, layer: str, worn: InPlay) -> None
+@calls [mesh, debug::tethers, spheres, backstops, proxies]
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 154
+
+---
+
+@fn mesh
+@purpose Each simulation edge once, between the simulated positions
+@sig (g: DebugGeometry, worn: InPlay) -> None
+@calls [concordia-api.DebugGeometry.line]
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 165
+
+---
+
+@fn debug::tethers
+@purpose Each tether, from its free vertex to its anchor, where they are now
+@sig (g: DebugGeometry, worn: InPlay) -> None
+@calls [concordia-api.DebugGeometry.line]
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 183
+
+---
+
+@fn skinned_normals
+@purpose The skinned pose's unit normals
+@sig (worn: InPlay) -> [Vec3]
+@calls [concordia-assets.vertex_normals]
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 196
+
+---
+
+@fn spheres
+@purpose A circle of each free vertex's max distance around its skinned place, across its normal
+@sig (g: DebugGeometry, worn: InPlay) -> None
+@calls [skinned_normals, concordia-api.DebugGeometry.circle]
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 205
+
+---
+
+@fn backstops
+@purpose Each free vertex's backstop sphere, `distance` + `radius` behind its skinned place along the normal: a circle across...
+@sig (g: DebugGeometry, worn: InPlay) -> None
+@calls [skinned_normals, concordia-api.DebugGeometry.circle]
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 221
+
+---
+
+@fn proxies
+@purpose Each body proxy: circles at its ends across its axis and four lines along its sides (three circles for a sphere)
+@sig (g: DebugGeometry, posed: [(Vec3, Vec3, f32, f32)]) -> None
+@calls [concordia-api.DebugGeometry.circle, concordia-api.DebugGeometry.line]
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 245
+
+---
+
+@fn linear
+@purpose An sRGB channel in linear light
+@sig (c: f32) -> f32
+@source_file crates/concordia-cloth/src/debug.rs
+@source_line 264
+
+---
+
+@fn embed
+@purpose Embeds `render` in `sim`: each render vertex at the closest point of the closest simulation triangle (ties: the...
+@sig (render: MeshData, sim: MeshData) -> Embedding ! ClothError
+@calls [concordia-assets.corners, closest_on_triangle, concordia-assets.triangle_normal]
+@source_file crates/concordia-cloth/src/embed.rs
+@source_line 14
+
+---
+
+@fn closest_on_triangle
+@purpose The point of triangle `t` closest to `p`, and its barycentric weights (Ericson, Real-Time Collision Detection, 5.1.5).
+@sig (p: Vec3, t: [Vec3; 3]) -> (Vec3, [f32; 3])
+@source_file crates/concordia-cloth/src/embed.rs
+@source_line 56
+
+---
+
+@fn shader_dir
+@purpose The folder holding `cloth.slang`.
+@sig () -> PathBuf
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 42
+
+---
+
+@fn submit_timed_and_wait
+@purpose Submits `commands`, waits for the device and returns their GPU time (ms) when it can measure it
+@sig (device: dyn Device, commands: CommandList) -> f32? ! RhiError
+@calls [concordia-rhi.Device.submit_timed, concordia-rhi.Device.wait_idle]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 47
+
+---
+
+@fn gpu
+@sig (e: impl Display) -> ClothError
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 71
+
+---
+
+@fn kernel
+@purpose Compiles one entry point of `cloth.slang` as a compute pipeline
+@sig (device: dyn Device, compiler: dyn ShaderCompiler, entry: str) -> Pipeline ! ClothError
+@calls [concordia-shaders.ShaderCompiler.compile, shader_dir, concordia-shaders.Target.from, concordia-rhi.Device.caps, concordia-shaders.builtin_dir, gpu, concordia-rhi.Device.create_compute_pipeline]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 146
+
+---
+
+@fn owned_storage
+@sig (owned: Owned, size: u64) -> Slot ! ClothError
+@calls [concordia-rhi.storage_buffer, Owned.keep]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 221
+
+---
+
+@fn collider_rows
+@purpose Five rows per collider, `[a, ra]`, `[b, rb]`, `[axis, length]`, `[across, k]`, `[c, kind, first plane, planes]`, and...
+@sig (colliders: [Primitive]) -> (bytes, bytes)
+@calls [Plane.normal, Plane.offset, words]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 513
+
+---
+
+@fn floats
+@sig (values: [f32]) -> bytes
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 541
+
+---
+
+@fn words
+@sig (rows: impl IntoIterator[Item=[u32; 4]]) -> bytes
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 545
+
+---
+
+@fn vector_rows
+@sig (vectors: [Vec3]) -> bytes
+@calls [words]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 552
+
+---
+
+@fn limit_rows
+@purpose `[distance, kind, behind, radius]`: the kinds are `project_max_distance`'s cases, decided here so the kernel never...
+@sig (max_distance: [f32], backstop: [[f32; 2]]) -> bytes
+@calls [words]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 562
+
+---
+
+@fn link_rows
+@sig (links: Coloured[Link]) -> bytes
+@calls [words, Coloured.items]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 577
+
+---
+
+@fn tether_rows
+@sig (tethers: Coloured[Tether]) -> bytes
+@calls [words, Coloured.items]
+@source_file crates/concordia-cloth/src/gpu.rs
+@source_line 586
+
+---
+
+@fn project_max_distance
+@purpose Pulls each vertex back within its max distance of its skinned place (0: onto it exactly)
+@sig (positions: [Vec3], skinned: [Vec3], max_distance: [f32]) -> None ! ClothError
+@source_file crates/concordia-cloth/src/maps.rs
+@source_line 145
+
+---
+
+@fn merged_skin
+@purpose The positions and skin of `meshes`, one after another (what proxy fitting reads)
+@sig (db: AssetDb, meshes: [str]) -> MeshData ! ApiError
+@calls [methods::invalid, concordia-api.ApiError.at, concordia-assets.AssetDb.load_mesh]
+@source_file crates/concordia-cloth/src/methods.rs
+@source_line 150
+
+---
+
+@fn map_named
+@purpose The map called `name`
+@sig (maps: Maps, name: str) -> Map?
+@source_file crates/concordia-cloth/src/methods.rs
+@source_line 260
+
+---
+
+@fn store
+@purpose The garment's derived data, through the project's DDC and asset database
+@sig (engine: Engine, garment: Garment) -> Stored ! ClothError
+@calls [concordia-core.Ddc.new, concordia-api.Engine.project, concordia-api.Engine.state_mut, derived]
+@source_file crates/concordia-cloth/src/methods.rs
+@source_line 273
+
+---
+
+@fn read
+@purpose The garment at `path` (`InvalidParams` at `/path` when missing or malformed)
+@sig (engine: Engine, path: str) -> Garment ! ApiError
+@calls [concordia-api.Engine.read_text, methods::invalid, concordia-api.ApiError.at, concordia-scene.read_document]
+@source_file crates/concordia-cloth/src/methods.rs
+@source_line 282
+
+---
+
+@fn write
+@purpose Writes `garment` to `path` as one undoable edit
+@sig (engine: Engine, ctx: CallCtx, label: str, path: str, garment: Garment) -> None ! ApiError
+@calls [concordia-scene.write_document, methods::invalid, concordia-api.Engine.write_text]
+@source_file crates/concordia-cloth/src/methods.rs
+@source_line 290
+
+---
+
+@fn summary
+@purpose The garment's counts: vertices, triangles, anchors and tethers
+@sig (path: str, garment: Garment, stored: Stored) -> ClothSummary ! ApiError
+@calls [Map.resolve, methods::invalid]
+@source_file crates/concordia-cloth/src/methods.rs
+@source_line 304
+
+---
+
+@fn methods::invalid
+@sig (message: impl Into[str]) -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-cloth/src/methods.rs
+@source_line 325
+
+---
+
+@fn legend
+@purpose The legend of the map called `name`, if there is one
+@sig (name: str) -> MapLegend?
+@source_file crates/concordia-cloth/src/paint.rs
+@source_line 197
+
+---
+
+@fn values_of
+@purpose The map `name`'s value per vertex of `vertices` (`InvalidParams` at `/map` for no such map)
+@sig (garment: Garment, name: str, vertices: usize) -> [f32] ! ApiError
+@calls [map_named, no_map, methods::invalid, concordia-api.ApiError.at]
+@source_file crates/concordia-cloth/src/paint.rs
+@source_line 251
+
+---
+
+@fn no_map
+@sig (name: str) -> ApiError
+@calls [methods::invalid, concordia-api.ApiError.at]
+@source_file crates/concordia-cloth/src/paint.rs
+@source_line 258
+
+---
+
+@fn erased
+@purpose The value `Erase` returns the map `name` to: a new garment's
+@sig (name: str) -> f32 ! ApiError
+@calls [Maps.default, map_named, no_map]
+@source_file crates/concordia-cloth/src/paint.rs
+@source_line 263
+
+---
+
+@fn brush_of
+@purpose The stroke's brush, checked: a positive radius, a value for `Paint`, finite dab centres
+@sig (p: ClothPaintParams) -> Brush ! ApiError
+@calls [methods::invalid, concordia-api.ApiError.at, Brush.validate]
+@source_file crates/concordia-cloth/src/paint.rs
+@source_line 319
+
+---
+
+@fn retint
+@purpose Updates the brush view's tint after `entity`'s `map` was painted to `values`
+@sig (engine: Engine, entity: EntityId, map: str, values: [f32]) -> None
+@calls [concordia-api.Engine.state_mut]
+@source_file crates/concordia-cloth/src/paint.rs
+@source_line 345
+
+---
+
+@fn brush_view
+@purpose The brush view `p` asks for on `entity`'s garment
+@sig (engine: Engine, entity: EntityId, p: ClothBrushParams) -> BrushView ! ApiError
+@calls [legend, no_map, methods::invalid, concordia-api.ApiError.at, worn_view, values_of, hit]
+@source_file crates/concordia-cloth/src/paint.rs
+@source_line 385
+
+---
+
+@fn load
+@purpose Loads the garments and proxies the play world's wearers name (failures are logged; those wearers stay skinned)
+@sig (engine: Engine, world: World) -> Arc[Library]
+@calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, prepare, read_proxies]
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 125
+
+---
+
+@fn prepare
+@purpose The garment at `path`, its derived data and its constraints
+@sig (engine: Engine, path: str) -> Prepared ! str
+@calls [concordia-api.Engine.read_text, concordia-scene.read_document, concordia-core.Ddc.new, concordia-api.Engine.project, concordia-api.Engine.state_mut, derived, skinnable, Garment.validate, Maps.resolve, concordia-assets.ClothBinding.new]
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 158
+
+---
+
+@fn skinnable
+@purpose `sim` with the streams `skin_vertices` checks (it reads only positions and skin; the normals and tangents it also...
+@sig (sim: MeshData) -> MeshData
+@calls [concordia-assets.vertex_normals]
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 195
+
+---
+
+@fn read_proxies
+@purpose The body proxies at `path`
+@sig (engine: Engine, path: str) -> BodyProxies ! str
+@calls [concordia-api.Engine.read_text, concordia-scene.read_document]
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 204
+
+---
+
+@fn setup
+@purpose The play setup: `cloth.step` in the Presentation phase
+@sig (library: Arc[Library], backend: Backend) -> PlaySetup ! ApiError
+@calls [concordia-terra.Schedule.new, concordia-terra.Schedule.add_in, concordia-terra.system, Stepper.tick]
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 213
+
+---
+
+@fn wind
+@purpose The wind: the first `ClothWind` in entity order (none: still air)
+@sig (world: World) -> Wind
+@calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get]
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 363
+
+---
+
+@fn play::wearer
+@purpose Where `id`'s garment is worn: the entity whose pose skins it (itself, or the nearest ancestor posed on the same...
+@sig (world: World, id: EntityId) -> Worn ! str
+@calls [concordia-terra.World.get, concordia-terra.World.resource, pose_owner, concordia-scene.world_transform, world_palette]
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 376
+
+---
+
+@fn pose_owner
+@purpose The entity whose pose skins `id`: itself or its nearest ancestor on the skin `skin` with a `Pose`; without one (a...
+@sig (world: World, id: EntityId, skin: AssetRef) -> EntityId
+@calls [concordia-terra.World.get]
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 399
+
+---
+
+@fn world_palette
+@purpose The skinning palette of `pose`, each matrix moved by `at` into the world
+@sig (skeleton: Skeleton, pose: Pose, at: Mat4) -> [Mat4] ! str
+@calls [concordia-anim.Skeleton.palette]
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 420
+
+---
+
+@fn skin
+@purpose The simulation mesh skinned by `palette` (world space)
+@sig (sim: MeshData, palette: [Mat4]) -> [Vec3] ! str
+@calls [concordia-anim.skin_vertices]
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 430
+
+---
+
+@fn surroundings
+@purpose What the cloth meets this step: its posed body proxies, the world's solid bodies around it, and the wind
+@sig (world: World, proxies: Arc[BodyProxies]?, palette: [Mat4], skinned: [Vec3], wind: Wind) -> Surroundings ! str
+@calls [BodyProxies.pose, concordia-terra.World.resource, bounds, QueryColliders.colliders_near]
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 438
+
+---
+
+@fn bounds
+@sig (points: [Vec3]) -> (Vec3, Vec3)
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 482
+
+---
+
+@fn drawn
+@purpose The garment's `ClothRenderer`: its positions in its wearer's space, drawn with the entity's own mesh and material
+@sig (world: World, id: EntityId, prepared: Prepared, live: Live, at: Worn) -> ClothRenderer ! str
+@calls [concordia-terra.World.get, concordia-assets.MeshRenderer.default]
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 491
+
+---
+
+@fn status
+@purpose The garment's summary this tick
+@sig (live: Live, skinned: [Vec3], colliders: usize) -> ClothStatus
+@calls [Simulation.on_gpu, Simulation.gpu_ms]
+@source_file crates/concordia-cloth/src/play.rs
+@source_line 524
+
+---
+
+@fn mean_scale
+@purpose The mean length of a matrix's axes (how much it scales a radius)
+@sig (m: Mat4) -> f32
+@source_file crates/concordia-cloth/src/proxies.rs
+@source_line 158
+
+---
+
+@fn held_by
+@purpose Each joint's vertices: those it has the largest weight on (ties: its first slot)
+@sig (joints: usize, mesh: MeshData) -> [[usize]] ! ClothError
+@source_file crates/concordia-cloth/src/proxies.rs
+@source_line 164
+
+---
+
+@fn bind_positions
+@purpose Where each joint is at bind time, in the bind mesh's space
+@sig (skeleton: Skeleton) -> [Vec3] ! ClothError
+@calls [concordia-anim.Skeleton.joints]
+@source_file crates/concordia-cloth/src/proxies.rs
+@source_line 194
+
+---
+
+@fn fit
+@purpose A joint's proxy: toward its children's mean, with radii fitted to `points`, or a sphere around `points` for a leaf...
+@sig (at: Vec3, children: [Vec3], points: [Vec3]) -> ProxyShape
+@calls [fit_radii]
+@source_file crates/concordia-cloth/src/proxies.rs
+@source_line 213
+
+---
+
+@fn fit_radii
+@purpose The radii at `a` and `b` of the line, in the distance from the segment against how far along it each point lies,...
+@sig (a: Vec3, b: Vec3, points: [Vec3]) -> (f32, f32)
+@source_file crates/concordia-cloth/src/proxies.rs
+@source_line 239
+
+---
+
+@fn cell_of
+@sig (p: Vec3, size: f32) -> Cell
+@source_file crates/concordia-cloth/src/self_collision.rs
+@source_line 49
+
+---
+
+@fn mean_edge
+@purpose The mean rest length of the triangles' edges
+@sig (rest: [Vec3], faces: [[u32; 3]]) -> f32
+@source_file crates/concordia-cloth/src/self_collision.rs
+@source_line 54
+
+---
+
+@fn self_collide
+@purpose Keeps every vertex at least `gap` from the triangles near it, one Gauss–Seidel pass in vertex then triangle order
+@sig (p: [Vec3], from: [Vec3], rest: [Vec3], faces: [[u32; 3]], w: [f32], gap: f32) -> None
+@calls [mean_edge, Grid.build, Grid.near, apart_at_rest, separate]
+@source_file crates/concordia-cloth/src/self_collision.rs
+@source_line 66
+
+---
+
+@fn apart_at_rest
+@purpose Vertex `v` is at least `gap` from triangle `face` at rest
+@sig (rest: [Vec3], face: [u32; 3], v: usize, gap: f32) -> bool
+@calls [closest_on_triangle]
+@source_file crates/concordia-cloth/src/self_collision.rs
+@source_line 88
+
+---
+
+@fn separate
+@purpose One vertex–triangle constraint: `v` stays `gap` in front of the triangle, on its side at `from`, when it is near the...
+@sig (p: [Vec3], from: [Vec3], w: [f32], face: [u32; 3], v: usize, gap: f32) -> None
+@calls [concordia-assets.triangle_normal, closest_on_triangle]
+@source_file crates/concordia-cloth/src/self_collision.rs
+@source_line 95
+
+---
+
+@fn sim_mesh
+@purpose `render`'s simulation mesh: positions, triangles, joints and weights (each welded vertex keeps its first original's...
+@sig (render: MeshData, spec: SimSpec) -> MeshData ! ClothError
+@calls [sim_mesh::check, concordia-assets.weld_positions, welded_triangles, meshopt-sys.simplify, compact]
+@source_file crates/concordia-cloth/src/sim_mesh.rs
+@source_line 9
+
+---
+
+@fn sim_mesh::check
+@purpose A render mesh with triangles and a skin on every vertex
+@sig (render: MeshData) -> None ! ClothError
+@source_file crates/concordia-cloth/src/sim_mesh.rs
+@source_line 33
+
+---
+
+@fn welded_triangles
+@purpose `indices` through `remap`, without triangles a weld collapsed
+@sig (indices: [u32], remap: [u32]) -> [u32]
+@source_file crates/concordia-cloth/src/sim_mesh.rs
+@source_line 52
+
+---
+
+@fn compact
+@purpose Only the vertices `indices` uses, in order of first use, with their original's skin
+@sig (render: MeshData, positions: [[f32; 3]], first_of: [u32], indices: [u32]) -> MeshData
+@calls [concordia-assets.MeshData.compute_aabb]
+@source_file crates/concordia-cloth/src/sim_mesh.rs
+@source_line 68
+
+---
+
+@fn looseness
+@purpose [`Link::looseness`] for stiffness `s` (0 to 1)
+@sig (s: f32) -> f32
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 148
+
+---
+
+@fn backstop
+@purpose `p` pushed out of the sphere of `radius` centred `behind` + `radius` behind `skinned` along `normal` (8.16; straight...
+@sig (p: Vec3, skinned: Vec3, normal: Vec3, behind: f32, radius: f32) -> Vec3
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 632
+
+---
+
+@fn beyond_lod
+@purpose The skin's centre is further than `lod` from the viewer
+@sig (skinned: [Vec3], viewer: Vec3?, lod: f32?) -> bool
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 654
+
+---
+
+@fn teleported
+@purpose Some skinned vertex moved further than `limit` since the last step
+@sig (before: [Vec3], now: [Vec3], limit: f32) -> bool
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 663
+
+---
+
+@fn snap
+@purpose The cloth on the skinned pose, still
+@sig (state: ClothState, skinned: [Vec3]) -> None
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 668
+
+---
+
+@fn distance
+@purpose One XPBD distance projection (small steps: one iteration, so the multiplier starts at 0)
+@sig (p: [Vec3], w: [f32], link: Link, compliance: f32) -> None
+@source_file crates/concordia-cloth/src/solver.rs
+@source_line 675
+
+---
+
+@fn derived
+@purpose `garment`'s derived data: from `ddc` if there, otherwise built from its render mesh and cached
+@sig (garment: Garment, db: AssetDb, ddc: Ddc) -> Stored ! ClothError
+@calls [load_render, derived_key, concordia-core.Ddc.get, concordia-assets.importer::decode, concordia-assets.encode, concordia-core.Ddc.put]
+@source_file crates/concordia-cloth/src/store.rs
+@source_line 35
+
+---
+
+@fn derived_key
+@purpose The DDC key of what `garment` derives from `render`
+@sig (garment: Garment, render: MeshData) -> DdcKey ! ClothError
+@calls [concordia-scene.write_document, concordia-assets.encode, concordia-core.DdcKey.of]
+@source_file crates/concordia-cloth/src/store.rs
+@source_line 61
+
+---
+
+@fn load_render
+@purpose The garment's render mesh, through the asset database
+@sig (garment: Garment, db: AssetDb) -> MeshData ! ClothError
+@calls [concordia-assets.AssetDb.load_mesh]
+@source_file crates/concordia-cloth/src/store.rs
+@source_line 74
+
+---
+
+@fn pushes
+@purpose The summed push of every source on each of `positions`
+@sig (sources: [dyn ForceSource], positions: [Vec3]) -> [Push]
+@source_file crates/concordia-cloth/src/surroundings.rs
+@source_line 53
+
+---
+
+@fn tethers::tethers
+@purpose A tether for every free vertex of `sim` (one whose max distance isn't 0), in vertex order
+@sig (sim: MeshData, max_distance: [f32], mode: TetherMode) -> [Tether] ! ClothError
+@calls [geodesic, straight]
+@source_file crates/concordia-cloth/src/tethers.rs
+@source_line 38
+
+---
+
+@fn straight
+@purpose The nearest anchor to `v` in a straight line (ties: the lower)
+@sig (points: [Vec3], anchors: [u32], v: u32) -> (u32, f32)
+@source_file crates/concordia-cloth/src/tethers.rs
+@source_line 76
+
+---
+
+@fn geodesic
+@purpose For each vertex, its nearest anchor along edges and the distance (multi-source Dijkstra)
+@sig (points: [Vec3], indices: [u32], anchors: [u32]) -> [(u32, f32)?]
+@source_file crates/concordia-cloth/src/tethers.rs
+@source_line 85
+
+---
+
+@fn worn_view
+@purpose `entity`'s garment as `world` has it (`InvalidParams` at `/entity` when it wears none)
+@sig (engine: Engine, world: WorldSel, entity: EntityId) -> WornView ! ApiError
+@calls [view::wearer, read, store, methods::invalid, concordia-api.ApiError.at, skinnable, concordia-api.Engine.registry_and_state_mut, concordia-anim.load_skeleton, world_palette, skin]
+@source_file crates/concordia-cloth/src/view.rs
+@source_line 40
+
+---
+
+@fn view::wearer
+@purpose The wearer's garment, skin, pose owner's pose and frame, and its drawn cloth, from `world`
+@sig (engine: Engine, world: WorldSel, entity: EntityId) -> Wearer ! ApiError
+@calls [concordia-api.Engine.world, concordia-terra.World.get, methods::invalid, concordia-api.ApiError.at, pose_owner, concordia-scene.world_transform]
+@source_file crates/concordia-cloth/src/view.rs
+@source_line 77
+
+---
+
+@fn primitives
+@purpose A body's collider as primitives, where it is now (a compound gives one per part)
+@sig (body: NearbyBody) -> [Primitive] ! ClothError
+@calls [Pose.point, box_shape, Primitive.sphere, Primitive.capsule, cylinder, hull]
+@source_file crates/concordia-cloth/src/world.rs
+@source_line 50
+
+---
+
+@fn box_shape
+@purpose A box as its six face planes
+@sig (centre: Vec3, r: Quat, half: Vec3) -> Primitive ! ClothError
+@calls [Plane.new, Primitive.convex]
+@source_file crates/concordia-cloth/src/world.rs
+@source_line 81
+
+---
+
+@fn cylinder
+@purpose A Y-aligned cylinder as a prism whose sides touch it, and its two caps
+@sig (centre: Vec3, r: Quat, half_height: f32, radius: f32) -> Primitive ! ClothError
+@calls [Plane.new, Primitive.convex]
+@source_file crates/concordia-cloth/src/world.rs
+@source_line 92
+
+---
+
+@fn hull
+@purpose A hull's face planes: the normals of Jolt's hull faces, each pushed out to the furthest point (Jolt places those...
+@sig (pose: Pose, offset: Vec3, points: [Vec3]) -> Primitive ! ClothError
+@calls [concordia-physics.hull_triangles, Pose.point, Plane.new, Primitive.convex]
+@source_file crates/concordia-cloth/src/world.rs
+@source_line 107

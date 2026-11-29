@@ -1,0 +1,1964 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-nav
+@lang rust
+@version 0.0.0
+@purpose Concordia navigation (M2 phase 2.5a, ADR-0077): tiled navmeshes built with Recast from the static colliders inside a...
+@depends [concordia-api, concordia-api/methods, concordia-core, concordia-input, concordia-physics, concordia-terra, concordia-terra/query, recast-sys]
+@aid_version 0.2
+@code_version git:c528b72a
+
+---
+
+@const PLAN
+@purpose `nav.plan`: plans paths for the agents that need one, longest-waiting first
+@type str
+@value "nav.plan"
+@source_file crates/concordia-nav/src/agents.rs
+@source_line 22
+
+---
+
+@const FOLLOW
+@purpose `nav.follow`: walks agents along their paths and raises the signals
+@type str
+@value "nav.follow"
+@source_file crates/concordia-nav/src/agents.rs
+@source_line 24
+
+---
+
+@const CHUNK
+@purpose Agents per parallel piece in `nav.follow` (fixed, never from the thread count)
+@type NonZeroUsize
+@value NonZeroUsize::new(256).unwrap()
+@source_file crates/concordia-nav/src/agents.rs
+@source_line 27
+
+---
+
+@const CLICK
+@purpose `nav.click`: turns clicks into targets, before `nav.plan`.
+@type str
+@value "nav.click"
+@source_file crates/concordia-nav/src/click.rs
+@source_line 53
+
+---
+
+@const MAGIC
+@type [u8; 4]
+@value b"CNAV"
+@source_file crates/concordia-nav/src/data.rs
+@source_line 5
+
+---
+
+@const VERSION
+@type u32
+@value 1
+@source_file crates/concordia-nav/src/data.rs
+@source_line 6
+
+---
+
+@const PATH
+@purpose The color of agents' paths (linear RGBA)
+@type [f32; 4]
+@value [1.0, 0.85, 0.1, 1.0]
+@source_file crates/concordia-nav/src/debug.rs
+@source_line 14
+
+---
+
+@const LIFT
+@purpose How far the layer floats above the surface, in meters
+@type f32
+@value 0.02
+@source_file crates/concordia-nav/src/debug.rs
+@source_line 17
+
+---
+
+@const PALETTE
+@purpose Island fill colors (linear RGB), repeating
+@type [[f32; 3]; 6]
+@source_file crates/concordia-nav/src/debug.rs
+@source_line 20
+
+---
+
+@const MAX_COSTS
+@purpose Distinct costs a world may use (Recast area ids 2..=62).
+@type usize
+@value (Area::LAST_COST - Area::FIRST_COST + 1) as usize
+@source_file crates/concordia-nav/src/gather.rs
+@source_line 18
+
+---
+
+@const NAVMESH_LAYER
+@purpose The debug layer that draws navmeshes
+@type str
+@value "navmesh"
+@source_file crates/concordia-nav/src/module.rs
+@source_line 23
+
+---
+
+@const NAV_PATHS_LAYER
+@purpose The debug layer that draws agents' remaining paths
+@type str
+@value "nav_paths"
+@source_file crates/concordia-nav/src/module.rs
+@source_line 25
+
+---
+
+@const MAX_NODES
+@purpose Search nodes per query (Detour's most)
+@type u16
+@value u16::MAX
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 15
+
+---
+
+@const MAX_CORRIDOR
+@purpose Longest corridor a path query returns, in polygons
+@type usize
+@value 8192
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 17
+
+---
+
+@const SHARDS
+@purpose Query pools per navmesh; a thread uses the one its id hashes to
+@type usize
+@value 16
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 107
+
+---
+
+@const SEGMENTS
+@purpose Steps around a circle
+@type usize
+@value 16
+@source_file crates/concordia-nav/src/tessellate.rs
+@source_line 8
+
+---
+
+@const QUARTER
+@purpose cos and sin of 2πk/16 for k in 0..4 (the rest follow by symmetry)
+@type [(f32, f32); 4]
+@source_file crates/concordia-nav/src/tessellate.rs
+@source_line 11
+
+---
+
+@type NavAgent
+@kind struct
+@purpose Walks its entity's `CharacterController` along navmesh paths to `target` (Godot `NavigationAgent3D` semantics)
+@fields
+  target: Vec3? — Where to go (none: stand still)
+  max_speed: f32 — Walking speed in meters per second
+  radius: f32 — Agent radius in meters (should match the controller and fit the navmesh)
+  height: f32 — Agent height in meters (should match the controller)
+  path_desired_distance: f32 — A path corner counts as reached within this sideways distance, in meters
+  target_desired_distance: f32 — The target counts as reached within this sideways distance, in meters
+  path_max_distance: f32 — Farther than this sideways from its path, the agent plans again, in meters
+  volume: EntityId? — The volume whose navmesh to use (none: the first by id whose box holds the agent)
+@methods default, validate, check, near
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-nav/src/agent.rs
+@source_line 16
+
+---
+
+@fn NavAgent.default
+@purpose Idle, sized like the default character controller
+@sig () -> NavAgent
+@trait_impl Default
+@source_file crates/concordia-nav/src/agent.rs
+@source_line 43
+
+---
+
+@fn NavAgent.validate
+@purpose Checks every field on `entity`'s agent, naming the first bad one
+@sig (self, entity: EntityId) -> None ! NavError
+@calls [NavAgent.check]
+@source_file crates/concordia-nav/src/agent.rs
+@source_line 59
+
+---
+
+@fn NavAgent.check
+@sig (self) -> None ! str
+@source_file crates/concordia-nav/src/agent.rs
+@source_line 64
+
+---
+
+@fn NavAgent.near
+@purpose `a` is within `distance` of `b` sideways and within half the agent's height vertically
+@sig (self, a: Vec3, b: Vec3, distance: f32) -> bool
+@calls [sideways]
+@source_file crates/concordia-nav/src/agent.rs
+@source_line 84
+
+---
+
+@type NavStatus
+@kind enum
+@purpose Where an agent is in following its target
+@variants
+  | Idle — No target
+  | Waiting — Needs a plan and is waiting for the per-tick budget
+  | Moving — Following its path
+  | Arrived — Reached its target (or the closest reachable point)
+  | Failed — No path for this target; retried when the target moves
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-nav/src/agent.rs
+@source_line 96
+
+---
+
+@type NavAgentState
+@kind struct
+@purpose The engine's following state for a `NavAgent` (hashed; written only by `nav.plan` and `nav.follow`).
+@fields
+  status: NavStatus — Where it is in following
+  planned_for: Vec3? — The target its path (or failure) is for
+  waypoints: [Vec3] — The path's corners, from the start to the end (on the navmesh surface)
+  next: u32 — The index of the corner being walked to
+  partial: bool — The path ends at the closest reachable point, not the target
+  volume: EntityId? — The volume whose navmesh the path is on
+  waiting_since: u64 — The tick it started waiting for a plan (for the budget's order)
+  corridor: [u64] — A crowd agent's polygon corridor: Detour references from its polygon to the end (empty for other agents)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-nav/src/agent.rs
+@source_line 115
+
+---
+
+@type NavArrived
+@kind struct
+@purpose Raised on an agent when it reaches its target, or the closest reachable point; delivered next tick
+@fields
+  target: Vec3 — The target it was asked to reach
+  position: Vec3 — Where its feet were when it arrived
+  partial: bool — The target was unreachable; it arrived at the closest reachable point
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-nav/src/agent.rs
+@source_line 140
+
+---
+
+@type NavFailure
+@kind enum
+@purpose Why an agent has no path
+@variants
+  | NoNavmesh — No volume holds the agent, or its navmesh wasn't built
+  | StartOffNavmesh — The agent is too far from the navmesh
+  | TargetOffNavmesh — The target is too far from the navmesh
+  | InvalidAgent — The agent's settings are invalid, or it has no `CharacterController`
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-nav/src/agent.rs
+@source_line 151
+
+---
+
+@type NavPathFailed
+@kind struct
+@purpose Raised on an agent, once per target, when no path can be planned; delivered next tick
+@fields
+  target: Vec3 — The target it was asked to reach
+  reason: NavFailure — Why
+  detail: str — A sentence saying what was wrong
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-nav/src/agent.rs
+@source_line 166
+
+---
+
+@type AgentConfig
+@kind struct
+@purpose How the agent processors run
+@fields
+  plans_per_tick: NonZeroU32 — Most path plans per tick
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default]
+@source_file crates/concordia-nav/src/agents.rs
+@source_line 31
+
+---
+
+@fn AgentConfig.default
+@sig () -> AgentConfig
+@trait_impl Default
+@source_file crates/concordia-nav/src/agents.rs
+@source_line 37
+
+---
+
+@type BuiltTile
+@kind alias
+@purpose A built tile: its grid position and Detour data
+@fields
+  (alias): ([i32; 2], bytes)
+@source_file crates/concordia-nav/src/build.rs
+@source_line 41
+
+---
+
+@type Grid
+@kind struct
+@purpose The tile grid over a volume
+@fields
+  min: Vec3
+  max: Vec3
+  width: f32
+  border: f32
+  nx: u32
+  nz: u32
+@methods of, coords, span, bucket, bounds, build
+@source_file crates/concordia-nav/src/build.rs
+@source_line 44
+
+---
+
+@fn Grid.of
+@sig (input: NavInput) -> Grid
+@calls [NavSettings.tile_width]
+@source_file crates/concordia-nav/src/build.rs
+@source_line 54
+
+---
+
+@fn Grid.coords
+@purpose Tiles in (z, x) order
+@sig (self) -> [i32]
+@source_file crates/concordia-nav/src/build.rs
+@source_line 71
+
+---
+
+@fn Grid.span
+@purpose The range of tile indices along an axis that `lo..hi` (plus the border) touches
+@sig (self, lo: f32, hi: f32, origin: f32, n: u32) -> RangeInclusive[u32]
+@source_file crates/concordia-nav/src/build.rs
+@source_line 78
+
+---
+
+@fn Grid.bucket
+@purpose Each tile's triangle indices, in input order
+@sig (self, input: NavInput) -> [[u32]]
+@calls [Grid.span]
+@source_file crates/concordia-nav/src/build.rs
+@source_line 84
+
+---
+
+@fn Grid.bounds
+@sig (self, [x,z]: [i32; 2]) -> (Vec3, Vec3)
+@source_file crates/concordia-nav/src/build.rs
+@source_line 98
+
+---
+
+@fn Grid.build
+@sig (self, input: NavInput, tile: [i32; 2], triangles: [[u32; 3]]) -> BuiltTile? ! NavError
+@calls [Grid.bounds, recast-sys.build_tile, recast-sys.TileData.bytes]
+@source_file crates/concordia-nav/src/build.rs
+@source_line 110
+
+---
+
+@type Loaded
+@kind struct
+@purpose A navmesh and whether it came from the cache
+@fields
+  navmesh: NavMesh — The navmesh
+  cached: bool — Read from the DDC rather than built
+@implements [Debug]
+@source_file crates/concordia-nav/src/cache.rs
+@source_line 15
+
+---
+
+@type NavCache
+@kind struct
+@purpose Builds navmeshes, or reads them from the DDC when their input is unchanged
+@fields
+  ddc: Ddc
+@methods new, load_or_build
+@implements [Debug, Clone]
+@source_file crates/concordia-nav/src/cache.rs
+@source_line 24
+
+---
+
+@fn NavCache.new
+@purpose A cache over `ddc`
+@sig (ddc: Ddc) -> NavCache
+@source_file crates/concordia-nav/src/cache.rs
+@source_line 30
+
+---
+
+@fn NavCache.load_or_build
+@purpose The navmesh for `input`: from the DDC if present and readable, else built and stored
+@sig (self, input: NavInput, threads: NonZeroUsize) -> Loaded ! NavError
+@calls [NavInput.key, concordia-core.Ddc.get, NavMeshData.from_bytes, build_tiles, concordia-core.Ddc.put, NavMeshData.to_bytes, NavMesh.from_data]
+@source_file crates/concordia-nav/src/cache.rs
+@source_line 35
+
+---
+
+@type ClickToMove
+@kind struct
+@purpose Sets its entity's `NavAgent.target` where the `click` action points its `pointer` ray: the nearest physics hit,...
+@fields
+  click: str — The `Button` action that clicks
+  pointer: str — The `Ray` action that points
+  hold: bool — Retarget every tick while the button is held (false: only when it is pressed)
+  layers: bytes — Physics layers the ray hits (empty: all)
+  max_distance: f32 — Longest hit distance in meters
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-nav/src/click.rs
+@source_line 26
+
+---
+
+@fn ClickToMove.default
+@sig () -> ClickToMove
+@trait_impl Default
+@source_file crates/concordia-nav/src/click.rs
+@source_line 41
+
+---
+
+@type Scene
+@kind struct
+@purpose What a click needs from the world
+@fields
+  states: ActionStates
+  consumed: ConsumedActions
+  physics: PhysicsQueries
+  meshes: NavMeshes
+  volumes: [Volume]
+@source_file crates/concordia-nav/src/click.rs
+@source_line 75
+
+---
+
+@type NavMeshVolume
+@kind struct
+@purpose A navmesh is built inside this box (centred on the entity; rotation and scale are ignored) from the static colliders...
+@fields
+  half_extents: Vec3 — Half the box's size along each axis, in meters
+  agent_radius: f32 — Agent radius: walls and blocked areas are kept this far away
+  agent_height: f32 — Agent height: the clearance a walkable surface needs
+  agent_max_climb: f32 — Tallest step an agent climbs
+  agent_max_slope_deg: f32 — Steepest walkable slope in degrees
+  cell_size: f32 — Voxel size on the ground plane (smaller is more precise and slower)
+  cell_height: f32 — Voxel height
+  tile_size: u32 — Cells per tile side
+  edge_max_error: f32 — How far outlines may cut inside walls, in cells (Recast's default 1.3; below 0.7 they are exact to the cell)
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-nav/src/components.rs
+@source_line 13
+
+---
+
+@fn NavMeshVolume.default
+@purpose A 100 × 20 × 100 m box for the default character controller's capsule
+@sig () -> NavMeshVolume
+@trait_impl Default
+@source_file crates/concordia-nav/src/components.rs
+@source_line 45
+
+---
+
+@type NavAreaKind
+@kind enum
+@purpose What a [`NavArea`] does to the walkable ground inside it
+@variants
+  | Blocked — Not walkable
+  | Cost(cost: f32) — Walkable at `cost` times the normal travel cost
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-nav/src/components.rs
+@source_line 62
+
+---
+
+@type NavArea
+@kind struct
+@purpose Marks the walkable ground inside a box (centred on the entity, axis-aligned)
+@fields
+  half_extents: Vec3 — Half the box's size along each axis, in meters
+  kind: NavAreaKind — Blocked, or a travel cost
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-nav/src/components.rs
+@source_line 77
+
+---
+
+@fn NavArea.default
+@sig () -> NavArea
+@trait_impl Default
+@source_file crates/concordia-nav/src/components.rs
+@source_line 85
+
+---
+
+@type NavAreaGrid
+@kind struct
+@purpose A walkability grid over the ground plane, applied after [`NavArea`]s
+@fields
+  cell_size: f32 — Cell size in meters
+  rows: [str] — One string per row, all the same length
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-nav/src/components.rs
+@source_line 99
+
+---
+
+@fn NavAreaGrid.default
+@sig () -> NavAreaGrid
+@trait_impl Default
+@source_file crates/concordia-nav/src/components.rs
+@source_line 108
+
+---
+
+@type CrowdAgent
+@kind struct
+@purpose The crowd steers this entity's `NavAgent`: neighbours, separation, avoidance and collision (Godot's `avoidance_enabled`)
+@fields
+  max_acceleration: f32 — Most change of velocity per second, in meters per second squared
+  collision_query_range: f32 — Neighbours and walls within this sideways distance are considered, in meters
+  path_optimization_range: f32 — Farthest a visibility shortcut looks ahead, in meters
+  anticipate_turns: bool — Steer early toward the corner after next
+  optimize_visibility: bool — Shortcut the corridor toward corners in plain sight
+  separation: bool — Push away from neighbours while steering
+  separation_weight: f32 — How strongly separation pushes
+  avoidance: CrowdAvoidance? — Sampled velocity-obstacle avoidance (none: off)
+@methods default, validate, check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-nav/src/crowd_agent.rs
+@source_line 17
+
+---
+
+@fn CrowdAgent.default
+@sig () -> CrowdAgent
+@calls [CrowdAvoidance.default]
+@trait_impl Default
+@source_file crates/concordia-nav/src/crowd_agent.rs
+@source_line 41
+
+---
+
+@fn CrowdAgent.validate
+@purpose Checks every field on `entity`'s crowd agent, naming the first bad one
+@sig (self, entity: EntityId) -> None ! NavError
+@calls [CrowdAgent.check]
+@source_file crates/concordia-nav/src/crowd_agent.rs
+@source_line 105
+
+---
+
+@fn CrowdAgent.check
+@sig (self) -> None ! str
+@calls [positive, at_least_zero]
+@source_file crates/concordia-nav/src/crowd_agent.rs
+@source_line 110
+
+---
+
+@type CrowdAvoidance
+@kind struct
+@purpose DetourCrowd's adaptive velocity sampling (`dtObstacleAvoidanceParams`)
+@fields
+  velocity_bias: f32 — How much the first sample ring leans toward the desired velocity (0..=1).
+  weight_desired: f32 — Penalty for straying from the desired velocity
+  weight_current: f32 — Penalty for changing the current velocity
+  weight_side: f32 — Penalty for passing obstacles on the wrong side
+  weight_toi: f32 — Penalty for an early time of impact
+  horizon: f32 — Seconds ahead that impacts count
+  divs: u8 — Samples per ring (1..=32).
+  rings: u8 — Rings (1..=4).
+  depth: u8 — Refinement passes, each halving the ring radius (1..=8).
+@methods default, check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-nav/src/crowd_agent.rs
+@source_line 59
+
+---
+
+@fn CrowdAvoidance.default
+@purpose `dtCrowd::init`'s parameters
+@sig () -> CrowdAvoidance
+@trait_impl Default
+@source_file crates/concordia-nav/src/crowd_agent.rs
+@source_line 88
+
+---
+
+@fn CrowdAvoidance.check
+@sig (self) -> None ! str
+@calls [at_least_zero, positive, within]
+@source_file crates/concordia-nav/src/crowd_agent.rs
+@source_line 128
+
+---
+
+@type NavMeshData
+@kind struct
+@purpose A built navmesh as bytes-to-be: canonical, so equal inputs give equal bytes
+@fields
+  origin: [f32; 3] — World position of tile (0, 0)'s lower corner
+  tile_width: f32 — Tile side in meters
+  grid: [u32; 2] — Tiles along x and z
+  search: [f32; 3] — Search reach for snapping points (half extents)
+  costs: [(u8, f32)] — Travel cost of each cost area id
+  tiles: [([i32; 2], bytes)] — Built tiles in (z, x) order: grid position and Detour data
+@methods to_bytes, from_bytes
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-nav/src/data.rs
+@source_line 10
+
+---
+
+@fn NavMeshData.to_bytes
+@purpose The canonical bytes
+@sig (self) -> bytes
+@source_file crates/concordia-nav/src/data.rs
+@source_line 27
+
+---
+
+@fn NavMeshData.from_bytes
+@purpose Reads [`to_bytes`](Self::to_bytes) output
+@sig (bytes: bytes) -> NavMeshData ! NavError
+@calls [Reader.take, Reader.u32, Reader.f32, Reader.count]
+@source_file crates/concordia-nav/src/data.rs
+@source_line 51
+
+---
+
+@type Reader
+@kind struct
+@fields
+  bytes: bytes
+  at: usize
+@methods take, u32, f32, count
+@source_file crates/concordia-nav/src/data.rs
+@source_line 93
+
+---
+
+@fn Reader.take
+@sig (mut self, n: usize) -> bytes ! NavError
+@source_file crates/concordia-nav/src/data.rs
+@source_line 99
+
+---
+
+@fn Reader.u32
+@sig (mut self) -> u32 ! NavError
+@calls [Reader.take]
+@source_file crates/concordia-nav/src/data.rs
+@source_line 107
+
+---
+
+@fn Reader.f32
+@sig (mut self) -> f32 ! NavError
+@calls [Reader.u32]
+@source_file crates/concordia-nav/src/data.rs
+@source_line 112
+
+---
+
+@fn Reader.count
+@purpose A count whose items take at least `min_size` bytes each (so a bad count can't allocate)
+@sig (mut self, min_size: usize) -> usize ! NavError
+@calls [Reader.u32]
+@source_file crates/concordia-nav/src/data.rs
+@source_line 117
+
+---
+
+@type NavError
+@kind enum
+@purpose A navigation failure
+@variants
+  | Invalid(entity: EntityId, message: str) — A component's settings are invalid; the message names the field
+  | NoVolume(EntityId) — The entity has no `NavMeshVolume` (or no `Transform`)
+  | TooManyCosts(count: usize, max: usize) — More distinct area costs than Recast has area ids
+  | OffNavmesh(Vec3) — No navmesh polygon within reach of the point
+  | Data(str) — Serialized navmesh data is malformed
+  | Cache(str) — The cache could not be read or written
+  | Recast(RecastError) — Recast or Detour failed
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-nav/src/error.rs
+@source_line 8
+
+---
+
+@type NavInput
+@kind struct
+@purpose Everything a navmesh is built from, in a canonical order
+@fields
+  volume: EntityId — The volume
+  settings: NavSettings — Build settings
+  min: Vec3 — The volume's bounds
+  max: Vec3 — The volume's bounds
+  vertices: [f32] — Triangle vertices (world space)
+  triangles: [u32] — Triangles, facing outward from their solids
+  marks: [BoxMark] — Area marks in order: `NavArea`s, then `NavAreaGrid`s, each by entity id
+  costs: [(u8, f32)] — Travel cost of each cost area id
+@methods gather, key, add_solids, cost_area, push_mark, add_grid
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-nav/src/gather.rs
+@source_line 22
+
+---
+
+@fn NavInput.gather
+@purpose Gathers `volume`'s input from `world`
+@sig (world: World, volume: EntityId) -> NavInput ! NavError
+@calls [concordia-terra.World.get, NavSettings.from_volume, NavInput.add_solids, areas, cost_ids, NavInput.cost_area, NavInput.push_mark, grids, NavInput.add_grid]
+@source_file crates/concordia-nav/src/gather.rs
+@source_line 43
+
+---
+
+@fn NavInput.key
+@purpose The cache key of this input (format, Recast version, settings, geometry and marks)
+@sig (self) -> DdcKey
+@calls [recast-sys.Area.id, concordia-core.DdcKey.of]
+@source_file crates/concordia-nav/src/gather.rs
+@source_line 82
+
+---
+
+@fn NavInput.add_solids
+@sig (mut self, world: World) -> None
+@calls [concordia-physics.static_solids, triangles]
+@source_file crates/concordia-nav/src/gather.rs
+@source_line 135
+
+---
+
+@fn NavInput.cost_area
+@sig (self, cost: f32) -> Area
+@calls [recast-sys.Area.cost]
+@source_file crates/concordia-nav/src/gather.rs
+@source_line 151
+
+---
+
+@fn NavInput.push_mark
+@purpose Keeps marks that touch the volume
+@sig (mut self, min: Vec3, max: Vec3, area: Area) -> None
+@source_file crates/concordia-nav/src/gather.rs
+@source_line 160
+
+---
+
+@fn NavInput.add_grid
+@sig (mut self, entity: EntityId, corner: Vec3, grid: NavAreaGrid) -> None ! NavError
+@calls [parse_grid, runs, NavInput.push_mark]
+@source_file crates/concordia-nav/src/gather.rs
+@source_line 176
+
+---
+
+@type NavBuild
+@kind struct
+@purpose Build (or load from the cache) the navmesh of every `NavMeshVolume` in a world, or of one, and report tiles,...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-nav/src/methods.rs
+@source_line 18
+
+---
+
+@fn NavBuild.call
+@sig (engine: Engine, _: CallCtx, p: NavBuildParams) -> NavBuildResult ! ApiError
+@calls [built, no_volumes]
+@trait_impl Method
+@source_file crates/concordia-nav/src/methods.rs
+@source_line 64
+
+---
+
+@type NavBuildParams
+@kind struct
+@purpose `nav.build` params
+@fields
+  volume: EntityRef? — Only this volume (default: every one)
+  world: WorldSel? — Which world (default edit; play uses the navmeshes built when play started)
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-nav/src/methods.rs
+@source_line 23
+
+---
+
+@type NavBuildReport
+@kind struct
+@purpose One volume's navmesh
+@fields
+  volume: EntityId — The `NavMeshVolume` entity
+  tiles: u32 — Built tiles
+  polygons: u32 — Polygons
+  islands: u32 — Connected parts
+  min: Vec3 — Lower corner of every polygon's bounds
+  max: Vec3 — Upper corner
+  cached: bool — Loaded unchanged rather than built
+  key: str — The cache key (hex)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-nav/src/methods.rs
+@source_line 32
+
+---
+
+@type NavBuildResult
+@kind struct
+@purpose `nav.build` result
+@fields
+  navmeshes: [NavBuildReport] — One per volume, by entity id
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-nav/src/methods.rs
+@source_line 53
+
+---
+
+@type NavPathMethod
+@kind struct
+@purpose Find a walking path between two points on a navmesh: corner waypoints from the start to the end (both snapped to the...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-nav/src/methods.rs
+@source_line 83
+
+---
+
+@fn NavPathMethod.call
+@sig (engine: Engine, _: CallCtx, p: NavPathParams) -> NavPathResult ! ApiError
+@calls [navmeshes, no_volumes, NavMesh.nearest_point, api_error]
+@trait_impl Method
+@source_file crates/concordia-nav/src/methods.rs
+@source_line 116
+
+---
+
+@type NavPathParams
+@kind struct
+@purpose `nav.path` params
+@fields
+  from: Vec3 — Start, world space (snapped to the navmesh within 2 m sideways)
+  to: Vec3 — Goal, world space (snapped the same way)
+  volume: EntityRef? — The volume whose navmesh to use (default: the first one under `from`)
+  world: WorldSel? — Which world (default edit)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-nav/src/methods.rs
+@source_line 88
+
+---
+
+@type NavPathResult
+@kind struct
+@purpose `nav.path` result
+@fields
+  waypoints: [Vec3] — Corner points, start and end included
+  partial: bool — The goal is unreachable; the path ends at the closest reachable point
+  length: f32 — Length in meters
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-nav/src/methods.rs
+@source_line 101
+
+---
+
+@type NavMeshes
+@kind newtype
+@purpose The play world's navmeshes by volume, built when play starts (a resource; not hashed, since it is derived from...
+@fields
+  0: Arc[dict[EntityId, Arc[NavMesh]]]
+@methods new, len, is_empty, get, iter
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-nav/src/module.rs
+@source_line 30
+
+---
+
+@fn NavMeshes.new
+@purpose Navmeshes by volume id
+@sig (meshes: impl IntoIterator[Item=(EntityId, Arc[NavMesh])]) -> NavMeshes
+@source_file crates/concordia-nav/src/module.rs
+@source_line 34
+
+---
+
+@fn NavMeshes.len
+@purpose Volumes with a navmesh
+@sig (self) -> usize
+@source_file crates/concordia-nav/src/module.rs
+@source_line 39
+
+---
+
+@fn NavMeshes.is_empty
+@purpose No navmeshes
+@sig (self) -> bool
+@source_file crates/concordia-nav/src/module.rs
+@source_line 44
+
+---
+
+@fn NavMeshes.get
+@purpose `volume`'s navmesh
+@sig (self, volume: EntityId) -> Arc[NavMesh]?
+@source_file crates/concordia-nav/src/module.rs
+@source_line 49
+
+---
+
+@fn NavMeshes.iter
+@purpose Every navmesh by volume id
+@sig (self) -> impl Iterator[Item=(EntityId, Arc[NavMesh])]
+@source_file crates/concordia-nav/src/module.rs
+@source_line 54
+
+---
+
+@type NavModule
+@kind struct
+@purpose Registers navigation components and serves `nav.build` and `nav.path`.
+@fields
+  agents: AgentConfig
+@methods new, with_plans_per_tick, agent_config, name, register_types, methods, engine_state, start_play_in, debug_layers, debug_geometry
+@implements [Debug, Clone, Default, EngineModule]
+@source_file crates/concordia-nav/src/module.rs
+@source_line 61
+
+---
+
+@fn NavModule.new
+@purpose The module
+@sig () -> NavModule
+@source_file crates/concordia-nav/src/module.rs
+@source_line 67
+
+---
+
+@fn NavModule.with_plans_per_tick
+@purpose The module with at most `plans_per_tick` agent path plans per tick
+@sig (plans_per_tick: NonZeroU32) -> NavModule
+@source_file crates/concordia-nav/src/module.rs
+@source_line 72
+
+---
+
+@fn NavModule.agent_config
+@purpose The agent processors' settings
+@sig (self) -> AgentConfig
+@source_file crates/concordia-nav/src/module.rs
+@source_line 79
+
+---
+
+@fn NavModule.name
+@sig (self) -> str
+@trait_impl EngineModule
+@source_file crates/concordia-nav/src/module.rs
+@source_line 85
+
+---
+
+@fn NavModule.register_types
+@sig (self, registry: TypeRegistry) -> None ! RegistryError
+@calls [register_types]
+@trait_impl EngineModule
+@source_file crates/concordia-nav/src/module.rs
+@source_line 89
+
+---
+
+@fn NavModule.methods
+@sig (self) -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@trait_impl EngineModule
+@source_file crates/concordia-nav/src/module.rs
+@source_line 93
+
+---
+
+@fn NavModule.engine_state
+@sig (self) -> dyn Any + Send?
+@trait_impl EngineModule
+@source_file crates/concordia-nav/src/module.rs
+@source_line 100
+
+---
+
+@fn NavModule.start_play_in
+@purpose Builds (or loads) every volume's navmesh as the `NavMeshes` resource (a volume that fails is logged and left out, so...
+@sig (self, engine: Engine, world: World) -> PlaySetup ! ApiError
+@calls [concordia-api.Engine.state, concordia-api.Engine.project, concordia-api.Engine.threads, service::volumes, Builder.build, concordia-terra.World.insert_resource, insert_agent_states, add_agent_processors, add_click_processor]
+@trait_impl EngineModule
+@source_file crates/concordia-nav/src/module.rs
+@source_line 106
+
+---
+
+@fn NavModule.debug_layers
+@sig (self) -> [str]
+@trait_impl EngineModule
+@source_file crates/concordia-nav/src/module.rs
+@source_line 133
+
+---
+
+@fn NavModule.debug_geometry
+@sig (self, engine: Engine, world: WorldSel, layer: str) -> DebugGeometry?
+@calls [path_geometry, concordia-api.Engine.world, navmeshes, navmesh_geometry]
+@trait_impl EngineModule
+@source_file crates/concordia-nav/src/module.rs
+@source_line 137
+
+---
+
+@type NavPoly
+@kind struct
+@purpose One polygon, for drawing and inspection
+@fields
+  vertices: [Vec3] — Vertices, counter-clockwise seen from above
+  area: u8 — Recast area id (63 walkable, 2..=62 cost areas)
+  island: u32 — Connected component, numbered in polygon order
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 21
+
+---
+
+@type NavStats
+@kind struct
+@purpose Summary numbers
+@fields
+  tiles: usize — Built tiles
+  polygons: usize — Polygons
+  islands: usize — Connected components
+  min: Vec3 — Bounds of every polygon (zero when empty)
+  max: Vec3 — Bounds of every polygon
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 32
+
+---
+
+@type NavPoint
+@kind struct
+@purpose A point on the navmesh
+@fields
+  position: Vec3 — Position on the surface
+  island: u32 — Its island
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 47
+
+---
+
+@type NavPath
+@kind struct
+@purpose A path's corner points
+@fields
+  waypoints: [Vec3] — From the snapped start to the snapped end (or the closest reachable point), inclusive
+  partial: bool — The end isn't reachable; the path ends at the closest reachable point
+  length: f32 — Total length in meters
+  corridor: [u64] — The polygon corridor (raw Detour references), from the start's polygon
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 56
+
+---
+
+@type SurfaceMove
+@kind struct
+@purpose A surface move's end and the polygons it crossed
+@fields
+  position: Vec3 — The reached point (its height is the target's; see [`NavMesh::poly_height`])
+  visited: [u64] — Polygons crossed (raw references), from the start's
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 69
+
+---
+
+@type SurfaceRay
+@kind struct
+@purpose A surface raycast's stop and the polygons it crossed
+@fields
+  hit: f32? — The fraction along the ray where it hit an edge, or `None` if it reached the end
+  polys: [u64] — Polygons crossed (raw references), from the start's
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 78
+
+---
+
+@type NavRay
+@kind struct
+@purpose A surface raycast's result
+@fields
+  hit: Vec3? — Where the walk stopped at an edge, or `None` if it reached the end
+  normal: Vec3 — The edge's normal (zero without a hit)
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 87
+
+---
+
+@type NavMesh
+@kind struct
+@purpose A navmesh with its polygons and islands, safe to query from any thread
+@fields
+  data: NavMeshData
+  mesh: Arc[DtNavMesh]
+  costs: AreaCosts
+  polygons: [NavPoly]
+  index: dict[PolyRef, usize]
+  islands: usize
+  queries: [Mutex[[DtQuery]]; SHARDS]
+@methods from_data, data, stats, polygons, nearest_point, island_at, path, raycast, nearest_poly, straight_path, move_along_surface, poly_height, raycast_path, local_neighbourhood, wall_segments, nearest_within, with_query
+@implements [Debug]
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 96
+
+---
+
+@fn NavMesh.from_data
+@purpose Loads built data into Detour
+@sig (data: NavMeshData) -> NavMesh ! NavError
+@calls [recast-sys.DtNavMesh.new, recast-sys.DtNavMesh.add_tile, recast-sys.TileData.from_bytes, recast-sys.AreaCosts.default, recast-sys.AreaCosts.set, recast-sys.DtNavMesh.polys, islands]
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 111
+
+---
+
+@fn NavMesh.data
+@purpose The data it was loaded from
+@sig (self) -> NavMeshData
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 156
+
+---
+
+@fn NavMesh.stats
+@purpose Summary numbers
+@sig (self) -> NavStats
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 161
+
+---
+
+@fn NavMesh.polygons
+@purpose Every polygon, tile by tile
+@sig (self) -> [NavPoly]
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 181
+
+---
+
+@fn NavMesh.nearest_point
+@purpose The nearest point on the navmesh within the search reach
+@sig (self, point: Vec3) -> NavPoint?
+@calls [NavMesh.nearest_within]
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 186
+
+---
+
+@fn NavMesh.island_at
+@purpose The island directly under (or over) `point`, if it lies on the navmesh
+@sig (self, point: Vec3) -> u32?
+@calls [NavMesh.nearest_within]
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 194
+
+---
+
+@fn NavMesh.path
+@purpose The shortest path from `from` to `to`, both snapped to the navmesh
+@sig (self, from: Vec3, to: Vec3) -> NavPath ! NavError
+@calls [NavMesh.nearest_within, NavMesh.with_query]
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 202
+
+---
+
+@fn NavMesh.raycast
+@purpose Walks the surface from `from` toward `to`, stopping at an edge
+@sig (self, from: Vec3, to: Vec3) -> NavRay ! NavError
+@calls [NavMesh.nearest_within, NavMesh.with_query]
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 236
+
+---
+
+@fn NavMesh.nearest_poly
+@purpose The nearest polygon (a raw reference) and point within the search reach
+@sig (self, point: Vec3) -> (u64, NavPoint)?
+@calls [NavMesh.nearest_within]
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 252
+
+---
+
+@fn NavMesh.straight_path
+@purpose Corners along `corridor` from `from` to `to` (both included), at most `max`; an end outside the last polygon is...
+@sig (self, from: Vec3, to: Vec3, corridor: [u64], max: usize) -> [Vec3] ! NavError
+@calls [poly_ref, NavMesh.with_query]
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 261
+
+---
+
+@fn NavMesh.move_along_surface
+@purpose Moves from `from` (on `poly`) toward `to` along the surface, sliding along walls and crossing at most `max_visited`...
+@sig (self, poly: u64, from: Vec3, to: Vec3, max_visited: usize) -> SurfaceMove ! NavError
+@calls [poly_ref, NavMesh.with_query]
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 279
+
+---
+
+@fn NavMesh.poly_height
+@purpose The surface height of `poly` under `at`, or `None` when `at` is outside it
+@sig (self, poly: u64, at: Vec3) -> f32? ! NavError
+@calls [poly_ref, NavMesh.with_query]
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 303
+
+---
+
+@fn NavMesh.raycast_path
+@purpose Walks the surface from `from` (on `poly`) toward `to`, listing at most `max` polygons
+@sig (self, poly: u64, from: Vec3, to: Vec3, max: usize) -> SurfaceRay ! NavError
+@calls [poly_ref, NavMesh.with_query]
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 309
+
+---
+
+@fn NavMesh.local_neighbourhood
+@purpose Up to `max` polygons around `poly` (its own first) within `radius` of `center` (`findLocalNeighbourhood`)
+@sig (self, poly: u64, center: Vec3, radius: f32, max: usize) -> [u64] ! NavError
+@calls [poly_ref, NavMesh.with_query]
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 328
+
+---
+
+@fn NavMesh.wall_segments
+@purpose Up to `max` of `poly`'s walls, the edges with no passable neighbour (`getPolyWallSegments`)
+@sig (self, poly: u64, max: usize) -> [Vec3] ! NavError
+@calls [poly_ref, NavMesh.with_query]
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 343
+
+---
+
+@fn NavMesh.nearest_within
+@sig (self, point: Vec3, reach: Vec3) -> (PolyRef, NavPoint)? ! NavError
+@calls [NavMesh.with_query]
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 352
+
+---
+
+@fn NavMesh.with_query
+@purpose Runs `f` with a pooled query object
+@sig [T](self, f: fn(DtQuery) -> Result[T, NavError]) -> T ! NavError
+@calls [shard_of, recast-sys.DtQuery.new]
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 372
+
+---
+
+@type Volume
+@kind struct
+@purpose A navmesh volume as agents see it
+@fields
+  id: EntityId
+  center: Vec3
+  half: Vec3
+  agent_radius: f32
+@methods holds
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-nav/src/plan.rs
+@source_line 13
+
+---
+
+@fn Volume.holds
+@sig (self, p: Vec3) -> bool
+@source_file crates/concordia-nav/src/plan.rs
+@source_line 21
+
+---
+
+@type Planned
+@kind enum
+@purpose What planning one agent gave
+@variants
+  | Path(volume: EntityId, waypoints: [Vec3], partial: bool, corridor: [u64]) — A path (possibly partial) on `volume`'s navmesh
+  | Failed(reason: NavFailure, detail: str) — No path
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-nav/src/plan.rs
+@source_line 80
+
+---
+
+@type Request
+@kind struct
+@purpose What one agent's plan needs to know
+@fields
+  entity: EntityId
+  agent: NavAgent
+  target: Vec3
+  position: Vec3
+  controller: bool
+  crowd: CrowdAgent? — The crowd's settings, for a crowd agent (which needs no controller)
+@source_file crates/concordia-nav/src/plan.rs
+@source_line 93
+
+---
+
+@type Slot
+@kind alias
+@purpose A memo slot: (play world?, volume)
+@fields
+  (alias): (bool, EntityId)
+@source_file crates/concordia-nav/src/service.rs
+@source_line 21
+
+---
+
+@type Stamp
+@kind alias
+@purpose A world's state when a navmesh was memoized: (identity, change tick)
+@fields
+  (alias): (u64, u64)
+@source_file crates/concordia-nav/src/service.rs
+@source_line 24
+
+---
+
+@type Memo
+@kind alias
+@purpose A memoized navmesh: the world stamp it was gathered at, its input key and the mesh
+@fields
+  (alias): (Stamp, DdcKey, Arc[NavMesh])
+@source_file crates/concordia-nav/src/service.rs
+@source_line 27
+
+---
+
+@type NavState
+@kind struct
+@purpose The engine-lifetime memo of built navmeshes
+@fields
+  memo: Mutex[dict[Slot, Memo]]
+  gathers: AtomicU64
+@methods gathers
+@implements [Debug, Default]
+@source_file crates/concordia-nav/src/service.rs
+@source_line 31
+
+---
+
+@fn NavState.gathers
+@purpose How many times navmesh input has been gathered
+@sig (self) -> u64
+@source_file crates/concordia-nav/src/service.rs
+@source_line 38
+
+---
+
+@type Built
+@kind struct
+@purpose A volume's navmesh and how it was obtained
+@fields
+  volume: EntityId
+  navmesh: Arc[NavMesh]
+  cached: bool
+  key: DdcKey
+@implements [Debug, Clone]
+@source_file crates/concordia-nav/src/service.rs
+@source_line 45
+
+---
+
+@type Builder
+@kind struct
+@purpose Where and how navmeshes are built
+@fields
+  state: NavState
+  project: Path
+  threads: NonZeroUsize
+@methods build, remember, build_all
+@source_file crates/concordia-nav/src/service.rs
+@source_line 53
+
+---
+
+@fn Builder.build
+@purpose `volume`'s navmesh in `world`: the memo if its input is unchanged, else the DDC or a build
+@sig (self, world: World, which: WorldSel, volume: EntityId) -> Built ! NavError
+@calls [concordia-terra.World.identity, concordia-terra.World.change_tick, NavInput.gather, NavInput.key, Builder.remember, NavCache.new, concordia-core.Ddc.new, NavCache.load_or_build]
+@source_file crates/concordia-nav/src/service.rs
+@source_line 61
+
+---
+
+@fn Builder.remember
+@purpose Memoizes a slot's navmesh
+@sig (self, slot: Slot, memo: Memo) -> None
+@source_file crates/concordia-nav/src/service.rs
+@source_line 112
+
+---
+
+@fn Builder.build_all
+@purpose Every volume's navmesh in `world`, by entity id
+@sig (self, world: World, which: WorldSel) -> [Built] ! NavError
+@calls [service::volumes, Builder.build]
+@source_file crates/concordia-nav/src/service.rs
+@source_line 119
+
+---
+
+@type NavSettings
+@kind struct
+@purpose A volume's settings, checked, as Recast's build configuration
+@fields
+  config: BuildConfig — What Recast builds with
+@methods from_volume, tile_width
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-nav/src/settings.rs
+@source_line 11
+
+---
+
+@fn NavSettings.from_volume
+@purpose Checks `volume` (on `entity`) and derives Recast's configuration
+@sig (entity: EntityId, volume: NavMeshVolume) -> NavSettings ! NavError
+@calls [settings::check, config]
+@source_file crates/concordia-nav/src/settings.rs
+@source_line 18
+
+---
+
+@fn NavSettings.tile_width
+@purpose One tile's side in meters
+@sig (self) -> f32
+@source_file crates/concordia-nav/src/settings.rs
+@source_line 26
+
+---
+
+@fn sideways
+@purpose The distance from `a` to `b` on the ground plane
+@sig (a: Vec3, b: Vec3) -> f32
+@source_file crates/concordia-nav/src/agent.rs
+@source_line 90
+
+---
+
+@fn insert_agent_states
+@purpose Gives every `NavAgent` without one an idle `NavAgentState` (at play start)
+@sig (world: World) -> None
+@calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, concordia-terra.World.get, concordia-terra.World.insert]
+@source_file crates/concordia-nav/src/agents.rs
+@source_line 45
+
+---
+
+@fn add_agent_processors
+@purpose Adds `nav.plan` and then `nav.follow` to `PrePhysics`
+@sig (schedule: Schedule, config: AgentConfig) -> None
+@calls [concordia-terra.Schedule.add_processor, plan_all]
+@source_file crates/concordia-nav/src/agents.rs
+@source_line 59
+
+---
+
+@fn agents::volumes
+@purpose Volumes by id
+@sig (view: View) -> [Volume]
+@calls [concordia-terra.View.query, concordia-terra.ViewQuery.for_each]
+@source_file crates/concordia-nav/src/agents.rs
+@source_line 87
+
+---
+
+@fn controllers
+@purpose Each controller's (radius, height), by entity
+@sig (view: View) -> dict[EntityId, (f32, f32)]
+@calls [concordia-terra.View.query, concordia-terra.ViewQuery.for_each]
+@source_file crates/concordia-nav/src/agents.rs
+@source_line 104
+
+---
+
+@fn crowd_agents
+@purpose Each crowd agent's settings, by entity
+@sig (view: View) -> dict[EntityId, CrowdAgent]
+@calls [concordia-terra.View.query, concordia-terra.ViewQuery.for_each]
+@source_file crates/concordia-nav/src/agents.rs
+@source_line 115
+
+---
+
+@fn plan_all
+@purpose Gives new agents a state, marks who needs a plan, and plans the budget's worth
+@sig (view: View, ctx: SystemCtx, config: AgentConfig, warned: set[(EntityId, EntityId)]) -> None
+@calls [concordia-terra.View.resource, agents::volumes, controllers, crowd_agents, give_states, concordia-terra.View.query, concordia-terra.ViewQuery.for_each, wants_plan, place, concordia-terra.ViewQuery.for_each_of, plan, volume_for, warn_sizes, apply, concordia-terra.View.commands, concordia-terra.CommandBuffer.signal]
+@source_file crates/concordia-nav/src/agents.rs
+@source_line 126
+
+---
+
+@fn give_states
+@purpose Queues an idle state for each agent without one (it plans from the next tick)
+@sig (view: View) -> None
+@calls [concordia-terra.View.query, concordia-terra.ViewQuery.for_each, concordia-terra.View.commands, concordia-terra.CommandBuffer.insert]
+@source_file crates/concordia-nav/src/agents.rs
+@source_line 188
+
+---
+
+@fn warn_sizes
+@purpose Warns (once per agent and volume) when the agent's size disagrees with its body or navmesh
+@sig (id: EntityId, agent: NavAgent, (radius,height): (f32, f32), volume: Volume) -> None
+@calls [mismatch]
+@source_file crates/concordia-nav/src/agents.rs
+@source_line 211
+
+---
+
+@fn follow_all
+@purpose Walks every agent but crowd agents one tick, in parallel; arrivals are raised as signals
+@sig (view: View, ctx: SystemCtx) -> None
+@calls [concordia-terra.View.query_filtered, concordia-terra.ViewQuery.par_for_each_deferred, follow]
+@source_file crates/concordia-nav/src/agents.rs
+@source_line 230
+
+---
+
+@fn build_tiles
+@purpose Builds every tile of `input` on `threads` threads; the result is identical for any count
+@sig (input: NavInput, threads: NonZeroUsize) -> NavMeshData ! NavError
+@calls [Grid.of, Grid.bucket, Grid.coords, Grid.build]
+@source_file crates/concordia-nav/src/build.rs
+@source_line 14
+
+---
+
+@fn add_click_processor
+@purpose Adds `nav.click` to `PrePhysics`, before `nav.plan` (after input sampling, which input's module registers first; the...
+@sig (schedule: Schedule) -> None
+@calls [concordia-terra.Schedule.add_processor, click_all]
+@source_file crates/concordia-nav/src/click.rs
+@source_line 57
+
+---
+
+@fn click_all
+@purpose Retargets every agent whose click fired this tick
+@sig (view: View, warned: set[EntityId]) -> None
+@calls [concordia-terra.View.resource, agents::volumes, concordia-terra.View.query, concordia-terra.ViewQuery.for_each, fired_ray, clicked_point]
+@source_file crates/concordia-nav/src/click.rs
+@source_line 84
+
+---
+
+@fn fired_ray
+@purpose The pointer ray if the click fired this tick and the UI didn't take it; an error names a bad setting
+@sig (click: ClickToMove, states: ActionStates, consumed: ConsumedActions) -> Ray? ! str
+@calls [click::check, concordia-input.ActionStates.get, concordia-input.ActionStates.unconsumed, concordia-core.Ray.new]
+@source_file crates/concordia-nav/src/click.rs
+@source_line 123
+
+---
+
+@fn click::check
+@purpose Checks the reach and the layers
+@sig (click: ClickToMove) -> None ! str
+@calls [concordia-physics.PhysicsLayer.new]
+@source_file crates/concordia-nav/src/click.rs
+@source_line 153
+
+---
+
+@fn clicked_point
+@purpose The nearest physics hit along `ray`, snapped onto the agent's navmesh (none: a miss)
+@sig (click: ClickToMove, ray: Ray, agent: NavAgent, position: Vec3, scene: Scene) -> Vec3?
+@calls [concordia-physics.PhysicsQueries.raycast, mask, volume_for, NavMesh.nearest_point]
+@source_file crates/concordia-nav/src/click.rs
+@source_line 171
+
+---
+
+@fn mask
+@purpose The layers as a mask (empty: all); `check` has refused bad ones
+@sig (layers: bytes) -> LayerMask
+@calls [concordia-physics.PhysicsLayer.new]
+@source_file crates/concordia-nav/src/click.rs
+@source_line 186
+
+---
+
+@fn register_types
+@purpose Registers the navigation components
+@sig (registry: TypeRegistry) -> None ! RegistryError
+@calls [concordia-terra.register_component]
+@source_file crates/concordia-nav/src/components.rs
+@source_line 117
+
+---
+
+@fn positive
+@sig (name: str, x: f32) -> None ! str
+@source_file crates/concordia-nav/src/crowd_agent.rs
+@source_line 146
+
+---
+
+@fn at_least_zero
+@sig (name: str, x: f32) -> None ! str
+@source_file crates/concordia-nav/src/crowd_agent.rs
+@source_line 153
+
+---
+
+@fn within
+@sig (name: str, n: u8, max: u8) -> None ! str
+@source_file crates/concordia-nav/src/crowd_agent.rs
+@source_line 160
+
+---
+
+@fn navmesh_geometry
+@purpose Every polygon of `meshes` as a triangle fan (by island) and an outline
+@sig (meshes: impl Iterator[Item=NavMesh]) -> DebugGeometry
+@source_file crates/concordia-nav/src/debug.rs
+@source_line 30
+
+---
+
+@fn path_geometry
+@purpose Each walking agent's remaining path: its feet to the next corner, then corner to corner
+@sig (world: World) -> DebugGeometry
+@calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get]
+@source_file crates/concordia-nav/src/debug.rs
+@source_line 58
+
+---
+
+@fn follow
+@purpose One tick of following: the velocity to walk at, and the arrival to raise, if any
+@sig (agent: NavAgent, state: NavAgentState, position: Vec3, dt: f32) -> (Vec3, NavArrived?)
+@calls [NavAgent.near, arrive, velocity]
+@source_file crates/concordia-nav/src/follow.rs
+@source_line 8
+
+---
+
+@fn arrive
+@purpose Marks a moving agent arrived; a waiting one only stops at its old path's end
+@sig (agent: NavAgent, state: NavAgentState, position: Vec3) -> NavArrived?
+@source_file crates/concordia-nav/src/follow.rs
+@source_line 37
+
+---
+
+@fn velocity
+@purpose Toward `corner` at full speed, slowed on the last stretch so a tick never passes the end
+@sig (agent: NavAgent, position: Vec3, corner: Vec3, last: bool, dt: f32) -> Vec3
+@calls [sideways]
+@source_file crates/concordia-nav/src/follow.rs
+@source_line 51
+
+---
+
+@fn areas
+@purpose Every `NavArea` with its centre, checked, by entity id
+@sig (world: World) -> [(EntityId, Vec3, NavArea)] ! NavError
+@calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get, check_area]
+@source_file crates/concordia-nav/src/gather.rs
+@source_line 204
+
+---
+
+@fn check_area
+@sig (area: NavArea) -> None ! str
+@source_file crates/concordia-nav/src/gather.rs
+@source_line 217
+
+---
+
+@fn cost_ids
+@purpose One area id per distinct cost, in ascending cost order
+@sig (areas: [(EntityId, Vec3, NavArea)]) -> [(u8, f32)] ! NavError
+@source_file crates/concordia-nav/src/gather.rs
+@source_line 238
+
+---
+
+@fn grids
+@purpose Every `NavAreaGrid` with its corner, by entity id
+@sig (world: World) -> [(EntityId, Vec3, NavAreaGrid)]
+@calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get]
+@source_file crates/concordia-nav/src/gather.rs
+@source_line 262
+
+---
+
+@fn parse_grid
+@purpose A grid's cells: `None` keeps, `Some(area)` marks
+@sig (grid: NavAreaGrid) -> [[Area?]] ! str
+@source_file crates/concordia-nav/src/gather.rs
+@source_line 277
+
+---
+
+@fn runs
+@purpose Runs of equal marks in a row: (first column, one past the last, area)
+@sig (row: [Area?]) -> [(usize, usize, Area)]
+@source_file crates/concordia-nav/src/gather.rs
+@source_line 307
+
+---
+
+@fn report
+@sig (b: Built) -> NavBuildReport
+@calls [NavMesh.stats]
+@source_file crates/concordia-nav/src/methods.rs
+@source_line 135
+
+---
+
+@fn built
+@purpose The navmeshes of `which` (all volumes, or `only`), built or reused
+@sig (engine: Engine, which: WorldSel, only: EntityRef?) -> [Built] ! ApiError
+@calls [concordia-api.Engine.world, concordia-api.Engine.state, concordia-api.ApiError.new, concordia-api.Engine.project, concordia-api.Engine.threads, Builder.build, concordia-api/methods.EntityRef.resolve, Builder.build_all]
+@source_file crates/concordia-nav/src/methods.rs
+@source_line 150
+
+---
+
+@fn navmeshes
+@purpose The navmeshes queries use: the edit world's, current; the play world's, from play start
+@sig (engine: Engine, which: WorldSel, only: EntityRef?) -> [Arc[NavMesh]] ! ApiError
+@calls [built, concordia-api.Engine.world, concordia-terra.World.resource, concordia-api/methods.EntityRef.resolve, api_error]
+@source_file crates/concordia-nav/src/methods.rs
+@source_line 175
+
+---
+
+@fn shard_of
+@purpose The pool shard of thread `id` (which shard never affects results)
+@sig (id: ThreadId) -> usize
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 391
+
+---
+
+@fn poly_ref
+@purpose A raw reference as a `PolyRef` (zero is no polygon)
+@sig (raw: u64) -> PolyRef ! NavError
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 399
+
+---
+
+@fn islands
+@purpose Each polygon's island (numbered by first polygon) and the island count
+@sig (mesh: DtNavMesh, polys: [Poly], index: dict[PolyRef, usize]) -> ([u32], usize)
+@calls [recast-sys.DtNavMesh.links]
+@source_file crates/concordia-nav/src/navmesh.rs
+@source_line 406
+
+---
+
+@fn wants_plan
+@purpose Updates an agent's status before the budget (idle without a target, waiting when it needs a plan) and says whether...
+@sig (agent: NavAgent, state: NavAgentState, position: Vec3, tick: u64, crowd: bool) -> bool
+@calls [NavAgent.near, off_path]
+@source_file crates/concordia-nav/src/plan.rs
+@source_line 28
+
+---
+
+@fn off_path
+@purpose How far `position` is, sideways, from the segment the agent is walking
+@sig (state: NavAgentState, position: Vec3) -> f32
+@source_file crates/concordia-nav/src/plan.rs
+@source_line 60
+
+---
+
+@fn plan
+@purpose Plans `request` on the navmesh of its volume
+@sig (request: Request, volumes: [Volume], meshes: NavMeshes) -> Planned
+@calls [NavAgent.validate, CrowdAgent.validate, volume_for, NavMesh.nearest_point, NavMesh.path]
+@source_file crates/concordia-nav/src/plan.rs
+@source_line 104
+
+---
+
+@fn volume_for
+@purpose The agent's volume (its own, or the first by id that holds it) and its navmesh
+@sig (agent: NavAgent, position: Vec3, volumes: [Volume], meshes: NavMeshes) -> (Volume, NavMesh)?
+@calls [Volume.holds, NavMeshes.get]
+@source_file crates/concordia-nav/src/plan.rs
+@source_line 157
+
+---
+
+@fn apply
+@purpose Writes a plan into the agent's state, returning the failure signal to raise, if any
+@sig (state: NavAgentState, target: Vec3, planned: Planned) -> NavPathFailed?
+@source_file crates/concordia-nav/src/plan.rs
+@source_line 171
+
+---
+
+@fn place
+@purpose Puts a crowd agent without a corridor on its navmesh: its polygon and volume (it can then be pushed and kept on the...
+@sig (agent: NavAgent, state: NavAgentState, position: Vec3, volumes: [Volume], meshes: NavMeshes) -> None
+@calls [volume_for, NavMesh.nearest_poly]
+@source_file crates/concordia-nav/src/plan.rs
+@source_line 210
+
+---
+
+@fn mismatch
+@purpose Two sizes differ by more than a millimeter
+@sig (a: f32, b: f32) -> bool
+@source_file crates/concordia-nav/src/plan.rs
+@source_line 230
+
+---
+
+@fn service::volumes
+@purpose Entities with a `NavMeshVolume`, by id
+@sig (world: World) -> [EntityId]
+@calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get]
+@source_file crates/concordia-nav/src/service.rs
+@source_line 128
+
+---
+
+@fn no_volumes
+@purpose The error for a world without volumes
+@sig (which: WorldSel) -> ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.suggest]
+@source_file crates/concordia-nav/src/service.rs
+@source_line 137
+
+---
+
+@fn api_error
+@purpose The Engine API error for a navigation failure
+@sig (e: NavError) -> ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.suggest]
+@source_file crates/concordia-nav/src/service.rs
+@source_line 143
+
+---
+
+@fn gathers
+@purpose How many times the engine's nav module has gathered navmesh input (diagnostics; 0 without it)
+@sig (engine: Engine) -> u64
+@calls [concordia-api.Engine.state]
+@source_file crates/concordia-nav/src/service.rs
+@source_line 165
+
+---
+
+@fn settings::check
+@sig (v: NavMeshVolume) -> None ! str
+@source_file crates/concordia-nav/src/settings.rs
+@source_line 31
+
+---
+
+@fn config
+@sig (v: NavMeshVolume) -> BuildConfig
+@source_file crates/concordia-nav/src/settings.rs
+@source_line 76
+
+---
+
+@fn unit
+@purpose cos and sin of 2πk/16, from a fixed table (no trigonometry)
+@sig (k: usize) -> (f32, f32)
+@source_file crates/concordia-nav/src/tessellate.rs
+@source_line 22
+
+---
+
+@fn triangles
+@purpose A shape's triangles in local space, facing outward
+@sig (shape: ColliderShape) -> [Vec3]
+@calls [concordia-physics.hull_triangles, cuboid, lathe, arc]
+@source_file crates/concordia-nav/src/tessellate.rs
+@source_line 33
+
+---
+
+@fn arc
+@purpose Profile points (radius, y) from the top down: polar angle πi/8 for each i
+@sig (radius: f32, center_y: f32, steps: RangeInclusive[usize]) -> [(f32, f32)]
+@calls [unit]
+@source_file crates/concordia-nav/src/tessellate.rs
+@source_line 71
+
+---
+
+@fn lathe
+@purpose A surface of revolution about y from a (radius, y) profile
+@sig (profile: [(f32, f32)]) -> [Vec3]
+@calls [unit]
+@source_file crates/concordia-nav/src/tessellate.rs
+@source_line 81
+
+---
+
+@fn cuboid
+@sig (h: Vec3) -> [Vec3]
+@source_file crates/concordia-nav/src/tessellate.rs
+@source_line 98
+
+---
+
+@fn outward
+@purpose The triangle facing away from the (convex) shape's centre, or `None` if degenerate
+@sig ([a,b,c]: [Vec3; 3]) -> [Vec3; 3]?
+@source_file crates/concordia-nav/src/tessellate.rs
+@source_line 145

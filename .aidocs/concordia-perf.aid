@@ -1,0 +1,714 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-perf
+@lang rust
+@version 0.0.0
+@purpose Perf testing on reference hardware (ADR-0089): per-scene budgets as text, the reference machine, measured reports,...
+@depends [concordia-api, concordia-app, concordia-render/temporal, concordia-rhi-select, concordia-scene]
+@aid_version 0.2
+@code_version git:a5582178
+
+---
+
+@const TRANSFERS
+@purpose Measured as transfers, never as passes of the frame (M8 8.13).
+@type [str; 1]
+@value ["readback"]
+@source_file crates/concordia-perf/src/budget.rs
+@source_line 38
+
+---
+
+@const NEAR
+@type f32
+@value 0.1
+@source_file crates/concordia-perf/src/runner.rs
+@source_line 308
+
+---
+
+@const FAR
+@type f32
+@value 1000.0
+@source_file crates/concordia-perf/src/runner.rs
+@source_line 309
+
+---
+
+@const STATS_TIMEOUT
+@type Duration
+@value Duration::from_secs(5)
+@source_file crates/concordia-perf/src/runner.rs
+@source_line 310
+
+---
+
+@const READBACK_CAPTURES
+@purpose Captures timed for readback after the frames (M8 8.13, Q3)
+@type u32
+@value 30
+@source_file crates/concordia-perf/src/runner.rs
+@source_line 312
+
+---
+
+@type Limit
+@kind struct
+@purpose Largest median and/or 95th-percentile GPU time (ms); an absent bound is not checked
+@fields
+  median_ms: f64? — Largest median (ms)
+  p95_ms: f64? — Largest 95th percentile (ms)
+@methods bounds, validate
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-perf/src/budget.rs
+@source_line 13
+
+---
+
+@fn Limit.bounds
+@purpose The bounds that are set, with their statistic
+@sig (self) -> impl Iterator[Item=(Stat, f64)]
+@source_file crates/concordia-perf/src/budget.rs
+@source_line 76
+
+---
+
+@fn Limit.validate
+@sig (self, name: str) -> None ! PerfError
+@calls [Limit.bounds]
+@source_file crates/concordia-perf/src/budget.rs
+@source_line 85
+
+---
+
+@type BudgetFile
+@kind struct
+@purpose A scene's budgets: the whole frame and each named pass
+@fields
+  scene: str — The perf scene these budgets are for
+  frame: Limit — The whole frame's GPU time
+  passes: dict[str, Limit] — Each pass's GPU time, by pass name (`render.stats` `passes`)
+  transfer: dict[str, Limit] — Transfers measured apart from the frame, by name (`readback`; M8 8.13).
+@methods read, to_text, validate
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-perf/src/budget.rs
+@source_line 25
+
+---
+
+@fn BudgetFile.read
+@purpose Reads and validates a budget file's text
+@sig (text: str) -> BudgetFile ! PerfError
+@calls [concordia-scene.read_document, BudgetFile.validate]
+@source_file crates/concordia-perf/src/budget.rs
+@source_line 42
+
+---
+
+@fn BudgetFile.to_text
+@purpose The canonical text of this budget file
+@sig (self) -> str ! PerfError
+@calls [BudgetFile.validate, concordia-scene.write_document]
+@source_file crates/concordia-perf/src/budget.rs
+@source_line 50
+
+---
+
+@fn BudgetFile.validate
+@purpose Every limit has a bound, and every bound is a positive, finite time
+@sig (self) -> None ! PerfError
+@calls [Limit.validate]
+@source_file crates/concordia-perf/src/budget.rs
+@source_line 56
+
+---
+
+@type PerfError
+@kind enum
+@purpose What went wrong
+@variants
+  | File(path: str, message: str) — A perf file is not valid
+  | Invalid(str) — A value breaks a rule (negative budget, no frames, ...).
+  | Engine(method: str, message: str) — The engine refused a call while running a scene
+@implements [Debug, Error]
+@source_file crates/concordia-perf/src/error.rs
+@source_line 5
+
+---
+
+@type ReferenceMachine
+@kind struct
+@purpose The machine perf budgets hold on (the author's M3 Pro)
+@fields
+  name: str — A short name for reports
+  device_name: str — The GPU as the driver names it (`RhiCaps::device_name`)
+  gpu_cores: u32 — GPU cores
+  memory_gb: u32 — Memory (GB)
+  os: str — The OS (`macOS`)
+  os_major: u32 — The OS's major version
+  families: [str] — GPU feature sets (`RhiCaps::feature_sets`), sorted
+@methods read, mismatch
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-perf/src/machine.rs
+@source_line 12
+
+---
+
+@fn ReferenceMachine.read
+@purpose Reads a reference file's text
+@sig (text: str) -> ReferenceMachine ! PerfError
+@calls [concordia-scene.read_document]
+@source_file crates/concordia-perf/src/machine.rs
+@source_line 49
+
+---
+
+@fn ReferenceMachine.mismatch
+@purpose Why `host` is not this machine (None when it is)
+@sig (self, host: HostInfo) -> str?
+@calls [os_major]
+@source_file crates/concordia-perf/src/machine.rs
+@source_line 54
+
+---
+
+@type HostInfo
+@kind struct
+@purpose What this host is, as far as perf is concerned
+@fields
+  device_name: str — The GPU's name
+  gpu_cores: u32? — GPU cores, if known
+  memory_gb: u32? — Memory (GB), if known
+  os: str — The OS
+  os_version: str — The OS version (e.g. `26.2`).
+  families: [str] — GPU feature sets, sorted
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-perf/src/machine.rs
+@source_line 32
+
+---
+
+@type SystemProbe
+@kind struct
+@purpose Reads this host through the OS's tools (`ioreg`, `sysctl`, `sw_vers` on macOS)
+@methods host
+@implements [Debug, Clone, Copy, Default, HostProbe]
+@source_file crates/concordia-perf/src/machine.rs
+@source_line 107
+
+---
+
+@fn SystemProbe.host
+@sig (self, caps: RhiCaps) -> HostInfo
+@calls [tool, parse_gpu_cores, parse_memory_gb]
+@trait_impl HostProbe
+@source_file crates/concordia-perf/src/machine.rs
+@source_line 110
+
+---
+
+@type Summary
+@kind struct
+@purpose Statistics of one series of GPU times (ms)
+@fields
+  median_ms: f64 — Median
+  p95_ms: f64 — 95th percentile (nearest rank)
+  min_ms: f64 — Fastest
+  max_ms: f64 — Slowest
+@methods of
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-perf/src/report.rs
+@source_line 13
+
+---
+
+@fn Summary.of
+@purpose The statistics of `samples` (None when empty or any is not finite)
+@sig (samples: [f64]) -> Summary?
+@source_file crates/concordia-perf/src/report.rs
+@source_line 26
+
+---
+
+@type FrameSample
+@kind struct
+@purpose One measured frame: its GPU time and each timed pass's
+@fields
+  gpu_ms: f64 — The whole frame (ms)
+  passes: [(str, f64)] — Each pass (name, ms), in order
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-perf/src/report.rs
+@source_line 50
+
+---
+
+@type Status
+@kind enum
+@purpose Whether a run met its budgets (the report's verdict, as text)
+@variants
+  | pass — On the reference machine, within every budget
+  | fail — On the reference machine, over a budget
+  | not_reference — Not the reference machine: measured and reported, never a pass
+  | no_budget — No budget file for the scene yet
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-perf/src/report.rs
+@source_line 60
+
+---
+
+@type PerfReport
+@kind struct
+@purpose A run's measurements
+@fields
+  scene: str — The perf scene
+  host: HostInfo — Where it ran
+  frames: u32 — Frames measured (after warm-up)
+  frame: Summary — The whole frame's GPU time
+  passes: dict[str, Summary] — Each pass's GPU time, by name
+  transfer: dict[str, Summary] — Transfers measured apart from the frame, by name (`readback`: copying a frame to the CPU; M8 8.13).
+  status: Status — The verdict
+  notes: [str] — Why: each violation, or why this is not the reference machine
+@methods from_samples, record, to_text
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-perf/src/report.rs
+@source_line 74
+
+---
+
+@fn PerfReport.from_samples
+@purpose A report of `samples` (status `no_budget` until judged)
+@sig (scene: str, host: HostInfo, samples: [FrameSample], transfer: [(str, f64)]) -> PerfReport ! PerfError
+@calls [summaries, Summary.of]
+@source_file crates/concordia-perf/src/report.rs
+@source_line 97
+
+---
+
+@fn PerfReport.record
+@purpose Writes `verdict` into the report's status and notes
+@sig (mut self, verdict: Verdict) -> None
+@source_file crates/concordia-perf/src/report.rs
+@source_line 128
+
+---
+
+@fn PerfReport.to_text
+@purpose The canonical text of this report
+@sig (self) -> str ! PerfError
+@calls [concordia-scene.write_document]
+@source_file crates/concordia-perf/src/report.rs
+@source_line 145
+
+---
+
+@type RunOptions
+@kind struct
+@purpose Overrides for a run (smoke tests measure a few frames)
+@fields
+  warmup_frames: u32? — Warm-up frames instead of the scene's
+  frames: u32? — Measured frames instead of the scene's
+@implements [Debug, Clone, Copy, Default]
+@source_file crates/concordia-perf/src/runner.rs
+@source_line 24
+
+---
+
+@type Run
+@kind struct
+@purpose A finished run: the report (with its verdict written in) and the verdict
+@fields
+  report: PerfReport — What was measured
+  verdict: Verdict — Against the scene's budget, on the reference machine
+@methods write
+@implements [Debug, Clone]
+@source_file crates/concordia-perf/src/runner.rs
+@source_line 33
+
+---
+
+@fn Run.write
+@purpose Writes `<out>/<scene>.perf.ron` and returns its path
+@sig (self, out: Path) -> PathBuf ! PerfError
+@calls [file_error, PerfReport.to_text]
+@source_file crates/concordia-perf/src/runner.rs
+@source_line 42
+
+---
+
+@type Session
+@kind struct
+@purpose An engine on the perf scene's project, with perf mode on and the scene open
+@fields
+  engine: Engine
+  session: SessionId
+@methods open, restore_generated, call, measure, queue, collect, readback
+@source_file crates/concordia-perf/src/runner.rs
+@source_line 120
+
+---
+
+@fn Session.open
+@sig (project: Path, scene: str) -> Session ! PerfError
+@calls [file_error, concordia-app.Project.load, concordia-api.Engine.new, Session.call, Session.restore_generated]
+@source_file crates/concordia-perf/src/runner.rs
+@source_line 126
+
+---
+
+@fn Session.restore_generated
+@purpose Remakes generated files left out of the project (`gen.restore`, when it has `[gen]`)
+@sig (mut self) -> None ! PerfError
+@calls [concordia-api.Engine.call]
+@source_file crates/concordia-perf/src/runner.rs
+@source_line 148
+
+---
+
+@fn Session.call
+@sig (mut self, method: str, params: Value) -> Value ! PerfError
+@calls [concordia-api.Engine.call]
+@source_file crates/concordia-perf/src/runner.rs
+@source_line 160
+
+---
+
+@fn Session.measure
+@purpose Draws the warm-up frames, then returns each measured frame's GPU times
+@sig (mut self, scene: PerfScene, options: RunOptions) -> Measured ! PerfError
+@calls [Session.call, PerfScene.pose, Session.queue, Session.collect, Session.readback]
+@source_file crates/concordia-perf/src/runner.rs
+@source_line 171
+
+---
+
+@fn Session.queue
+@purpose Queues frame `seq` from `pose` (returns before it renders)
+@sig (mut self, scene: PerfScene, pose: CameraKey, seq: u32) -> None ! PerfError
+@calls [Session.call]
+@source_file crates/concordia-perf/src/runner.rs
+@source_line 202
+
+---
+
+@fn Session.collect
+@purpose Every queued frame's sample, in `seq` order; fails if none arrives for a while
+@sig (mut self, total: u32) -> [FrameSample] ! PerfError
+@calls [Session.call, engine_error, sample]
+@source_file crates/concordia-perf/src/runner.rs
+@source_line 209
+
+---
+
+@fn Session.readback
+@purpose One capture from `pose`; returns its readback pass's GPU time
+@sig (mut self, scene: PerfScene, pose: CameraKey) -> f64 ! PerfError
+@calls [Session.call, sample, engine_error]
+@source_file crates/concordia-perf/src/runner.rs
+@source_line 249
+
+---
+
+@type Measured
+@kind struct
+@purpose What a session measured: each frame, and each transfer timed apart (`name`, ms)
+@fields
+  frames: [FrameSample]
+  transfer: [(str, f64)]
+@source_file crates/concordia-perf/src/runner.rs
+@source_line 278
+
+---
+
+@type CameraKey
+@kind struct
+@purpose One camera pose on the path
+@fields
+  eye: [f32; 3] — Camera position
+  target: [f32; 3] — Point looked at
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-perf/src/scene.rs
+@source_line 13
+
+---
+
+@type PerfTemporal
+@kind struct
+@purpose The temporal resolve a perf scene measures with (`render.set_temporal`'s parameters)
+@fields
+  backend: TemporalBackend — Which resolve runs
+  upscale: f32 — Output over internal size: 1.0, 1.5 or 2.0.
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-perf/src/scene.rs
+@source_line 23
+
+---
+
+@type PerfScene
+@kind struct
+@purpose A scene to measure
+@fields
+  project: str — The project folder, relative to this file
+  scene: str — The scene, relative to the project
+  width: u32 — Width in pixels
+  height: u32 — Height in pixels
+  warmup_frames: u32 — Frames drawn before measuring (shader compiles, caches, clocks)
+  frames: u32 — Frames measured
+  fov_y: f32 — Vertical field of view (radians); the scene camera's exposure, MSAA and tonemap apply
+  path: [CameraKey] — Poses the measured frames move through, evenly and linearly (warm-up holds the first)
+  temporal: PerfTemporal? — The temporal resolve to measure with (absent: the project's setting)
+  shadows: ShadowTechnique? — The sun's shadow technique to measure with (absent: the project's setting; M4 4.7).
+@methods read, validate, pose
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-perf/src/scene.rs
+@source_line 33
+
+---
+
+@fn PerfScene.read
+@purpose Reads and validates a perf scene's text
+@sig (text: str) -> PerfScene ! PerfError
+@calls [concordia-scene.read_document, PerfScene.validate]
+@source_file crates/concordia-perf/src/scene.rs
+@source_line 60
+
+---
+
+@fn PerfScene.validate
+@purpose At least one frame and one key, a drawable size, a field of view in (0, π) and a supported upscale
+@sig (self) -> None ! PerfError
+@calls [concordia-render/temporal.Upscale.try_from]
+@source_file crates/concordia-perf/src/scene.rs
+@source_line 69
+
+---
+
+@fn PerfScene.pose
+@purpose The pose for measured frame `i` of `frames`
+@sig (self, i: u32, frames: u32) -> CameraKey
+@source_file crates/concordia-perf/src/scene.rs
+@source_line 91
+
+---
+
+@type Stat
+@kind enum
+@purpose Which statistic broke a budget
+@variants
+  | Median — The median
+  | P95 — The 95th percentile
+@methods fmt
+@implements [Debug, Clone, Copy, PartialEq, Eq, Display]
+@source_file crates/concordia-perf/src/verdict.rs
+@source_line 9
+
+---
+
+@fn Stat.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-perf/src/verdict.rs
+@source_line 30
+
+---
+
+@type Violation
+@kind struct
+@purpose A pass (or `frame`) over its budget, or budgeted but never measured
+@fields
+  pass: str — The pass, or `frame`
+  stat: Stat — The statistic
+  measured_ms: f64? — What was measured (ms); None when the pass never ran
+  budget_ms: f64 — The budget (ms)
+@methods fmt
+@implements [Debug, Clone, PartialEq, Display]
+@source_file crates/concordia-perf/src/verdict.rs
+@source_line 18
+
+---
+
+@fn Violation.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-perf/src/verdict.rs
+@source_line 39
+
+---
+
+@type Verdict
+@kind enum
+@purpose A run's outcome
+@variants
+  | Pass — Within every budget, on the reference machine
+  | Fail([Violation]) — Over budget on the reference machine
+  | NotReference(reason: str, violations: [Violation]) — Not the reference machine: what would have failed is reported, nothing passes
+  | NoBudget — The scene has no budget file
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-perf/src/verdict.rs
+@source_line 54
+
+---
+
+@trait HostProbe
+@purpose Finds out what this host is
+@requires
+  fn host(self, caps: RhiCaps) -> HostInfo
+@implementors [SystemProbe]
+@source_file crates/concordia-perf/src/machine.rs
+@source_line 100
+
+---
+
+@fn HostProbe.host
+@purpose This host, given its GPU's capabilities
+@sig (self, caps: RhiCaps) -> HostInfo
+@source_file crates/concordia-perf/src/machine.rs
+@source_line 102
+
+---
+
+@fn os_major
+@purpose The major version in `26.2` or `26`
+@sig (version: str) -> u32?
+@source_file crates/concordia-perf/src/machine.rs
+@source_line 95
+
+---
+
+@fn tool
+@purpose A tool's standard output, if it ran and succeeded
+@sig (program: str, args: [str]) -> str?
+@source_file crates/concordia-perf/src/machine.rs
+@source_line 134
+
+---
+
+@fn parse_gpu_cores
+@purpose `"gpu-core-count" = 18` in `ioreg -rc AGXAccelerator -d1` output
+@sig (ioreg: str) -> u32?
+@source_file crates/concordia-perf/src/machine.rs
+@source_line 145
+
+---
+
+@fn parse_memory_gb
+@purpose Whole gigabytes (GiB) from `sysctl -n hw.memsize` bytes
+@sig (memsize: str) -> u32?
+@source_file crates/concordia-perf/src/machine.rs
+@source_line 151
+
+---
+
+@fn summaries
+@purpose Each named series' summary; any non-finite series is `invalid`
+@sig (series: dict[str, [f64]], invalid: fn() -> PerfError) -> dict[str, Summary] ! PerfError
+@calls [Summary.of]
+@source_file crates/concordia-perf/src/report.rs
+@source_line 151
+
+---
+
+@fn run
+@purpose Measures the scene in `scene_file` (`<perf>/scenes/<name>.perf.ron`).
+@sig (scene_file: Path, options: RunOptions, probe: dyn HostProbe) -> Run ! PerfError
+@calls [scene_name, PerfScene.read, read, in_file, ReferenceMachine.read, read_budget, HostProbe.host, project_caps, Session.open, Session.measure, PerfReport.from_samples, judge, PerfReport.record]
+@source_file crates/concordia-perf/src/runner.rs
+@source_line 51
+
+---
+
+@fn project_caps
+@purpose The capabilities of the GPU `project` renders on (`CONCORDIA_BACKEND`, then `[render] backend`)
+@sig (project: Path) -> RhiCaps ! PerfError
+@calls [concordia-app.Project.load, file_error, concordia-rhi-select.probe]
+@source_file crates/concordia-perf/src/runner.rs
+@source_line 75
+
+---
+
+@fn scene_name
+@purpose `<name>` of `<name>.perf.ron`.
+@sig (file: Path) -> str ! PerfError
+@source_file crates/concordia-perf/src/runner.rs
+@source_line 83
+
+---
+
+@fn read
+@sig (path: Path) -> str ! PerfError
+@calls [file_error]
+@source_file crates/concordia-perf/src/runner.rs
+@source_line 94
+
+---
+
+@fn read_budget
+@purpose The budget file, if the scene has one
+@sig (path: Path) -> BudgetFile? ! PerfError
+@calls [BudgetFile.read, read, in_file]
+@source_file crates/concordia-perf/src/runner.rs
+@source_line 99
+
+---
+
+@fn file_error
+@sig (path: Path, e: impl Display) -> PerfError
+@source_file crates/concordia-perf/src/runner.rs
+@source_line 108
+
+---
+
+@fn in_file
+@sig (path: Path, e: PerfError) -> PerfError
+@calls [file_error]
+@source_file crates/concordia-perf/src/runner.rs
+@source_line 115
+
+---
+
+@fn view
+@purpose The perf scene's camera at `pose`
+@sig (scene: PerfScene, pose: CameraKey) -> Value
+@source_file crates/concordia-perf/src/runner.rs
+@source_line 284
+
+---
+
+@fn engine_error
+@sig (method: str, message: str) -> PerfError
+@source_file crates/concordia-perf/src/runner.rs
+@source_line 289
+
+---
+
+@fn sample
+@purpose A frame's GPU times from `render.stats`, once they have all arrived
+@sig (stats: Value) -> FrameSample?
+@source_file crates/concordia-perf/src/runner.rs
+@source_line 297
+
+---
+
+@fn check
+@purpose Every budget `report` breaks
+@sig (report: PerfReport, budget: BudgetFile) -> [Violation]
+@calls [over]
+@source_file crates/concordia-perf/src/verdict.rs
+@source_line 71
+
+---
+
+@fn over
+@purpose The bounds of `limit` that `measured` breaks (all of them when it never ran)
+@sig (pass: str, measured: Summary?, limit: Limit) -> impl Iterator[Item=Violation]
+@calls [Limit.bounds]
+@source_file crates/concordia-perf/src/verdict.rs
+@source_line 85
+
+---
+
+@fn judge
+@purpose The verdict for `report` against `budget`, on `reference`
+@sig (report: PerfReport, budget: BudgetFile?, reference: ReferenceMachine) -> Verdict
+@calls [check, ReferenceMachine.mismatch]
+@source_file crates/concordia-perf/src/verdict.rs
+@source_line 105

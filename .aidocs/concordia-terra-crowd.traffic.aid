@@ -1,0 +1,1057 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-terra-crowd/traffic
+@lang rust
+@version 0.0.0
+@purpose Lane traffic (M2 phase 2.5d, ADR-0079): lanes and junctions as scene entities (N6), vehicles following them with the...
+@depends [concordia-scene, concordia-terra, concordia-terra-crowd, concordia-terra-sim, concordia-terra/query]
+@aid_version 0.2
+@code_version git:a44de056
+
+---
+
+@const LIFT
+@purpose Lines sit this far above the lanes, as nav's layers
+@type f32
+@value 0.02
+@source_file crates/concordia-terra-crowd/src/traffic/debug.rs
+@source_line 16
+
+---
+
+@const ARROW_EVERY
+@purpose Meters between direction arrows
+@type f32
+@value 5.0
+@source_file crates/concordia-terra-crowd/src/traffic/debug.rs
+@source_line 18
+
+---
+
+@const WIDTH
+@purpose Vehicles are drawn this wide
+@type f32
+@value 1.8
+@source_file crates/concordia-terra-crowd/src/traffic/debug.rs
+@source_line 20
+
+---
+
+@const LANE
+@type [f32; 4]
+@value [0.85, 0.85, 0.9, 1.0]
+@source_file crates/concordia-terra-crowd/src/traffic/debug.rs
+@source_line 21
+
+---
+
+@const FREE
+@type [f32; 4]
+@value [0.3, 0.9, 0.4, 1.0]
+@source_file crates/concordia-terra-crowd/src/traffic/debug.rs
+@source_line 22
+
+---
+
+@const GRANTED
+@type [f32; 4]
+@value [1.0, 0.85, 0.1, 1.0]
+@source_file crates/concordia-terra-crowd/src/traffic/debug.rs
+@source_line 23
+
+---
+
+@const OCCUPIED
+@type [f32; 4]
+@value [1.0, 0.5, 0.1, 1.0]
+@source_file crates/concordia-terra-crowd/src/traffic/debug.rs
+@source_line 24
+
+---
+
+@const VEHICLE
+@type [f32; 4]
+@value [0.3, 0.7, 1.0, 1.0]
+@source_file crates/concordia-terra-crowd/src/traffic/debug.rs
+@source_line 25
+
+---
+
+@const STOP
+@type [f32; 4]
+@value [1.0, 0.3, 0.8, 1.0]
+@source_file crates/concordia-terra-crowd/src/traffic/debug.rs
+@source_line 26
+
+---
+
+@const PROBLEM
+@type [f32; 4]
+@value [1.0, 0.1, 0.1, 1.0]
+@source_file crates/concordia-terra-crowd/src/traffic/debug.rs
+@source_line 27
+
+---
+
+@const LOOK_AHEAD
+@purpose How far ahead a vehicle looks for what to follow, in meters
+@type f32
+@value 150.0
+@source_file crates/concordia-terra-crowd/src/traffic/drive.rs
+@source_line 16
+
+---
+
+@const ARRIVED_WITHIN
+@purpose A vehicle this close to its destination's end, and this slow, has arrived
+@type f32
+@value 0.5
+@source_file crates/concordia-terra-crowd/src/traffic/drive.rs
+@source_line 18
+
+---
+
+@const ARRIVED_BELOW
+@type f32
+@value 0.05
+@source_file crates/concordia-terra-crowd/src/traffic/drive.rs
+@source_line 19
+
+---
+
+@const TOUCH
+@purpose Tolerance for where two lanes touch, as a fraction of a segment
+@type f32
+@value 1e-4
+@source_file crates/concordia-terra-crowd/src/traffic/graph.rs
+@source_line 303
+
+---
+
+@const MIN_GAP
+@purpose Gaps are kept above this, so a touching leader brakes hard rather than dividing by zero
+@type f32
+@value 1e-3
+@source_file crates/concordia-terra-crowd/src/traffic/idm.rs
+@source_line 27
+
+---
+
+@const PEOPLE_HEIGHT
+@purpose People more than this far above or below a lane aren't in it, in meters
+@type f32
+@value 2.0
+@source_file crates/concordia-terra-crowd/src/traffic/snapshot.rs
+@source_line 16
+
+---
+
+@const PLACE
+@purpose `traffic.place`: puts new vehicles on their nearest lane and routes them
+@type str
+@value "traffic.place"
+@source_file crates/concordia-terra-crowd/src/traffic/steps.rs
+@source_line 25
+
+---
+
+@const SNAPSHOT
+@purpose `traffic.snapshot`: every vehicle's lane position, and people in each lane
+@type str
+@value "traffic.snapshot"
+@source_file crates/concordia-terra-crowd/src/traffic/steps.rs
+@source_line 27
+
+---
+
+@const JUNCTIONS
+@purpose `traffic.junctions`: who may drive into which connector
+@type str
+@value "traffic.junctions"
+@source_file crates/concordia-terra-crowd/src/traffic/steps.rs
+@source_line 29
+
+---
+
+@const DRIVE
+@purpose `traffic.drive`: the IDM along lanes, junction stops and arrival
+@type str
+@value "traffic.drive"
+@source_file crates/concordia-terra-crowd/src/traffic/steps.rs
+@source_line 31
+
+---
+
+@type Lane
+@kind struct
+@purpose A lane: a polyline vehicles drive along, in its entity's space (translation and rotation, not scale), from its first...
+@fields
+  points: [Vec3] — The centre line, at least two points, in driving order
+  speed_limit: f32 — The fastest a vehicle may drive along it, in meters per second
+  width: f32 — How wide it is, in meters (people within half of it are in the way)
+  next: [EntityId] — The lanes it leads to
+  priority: u8 — Higher goes first where junction lanes conflict
+@methods default, check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-terra-crowd/src/traffic/components.rs
+@source_line 14
+
+---
+
+@fn Lane.default
+@sig () -> Lane
+@trait_impl Default
+@source_file crates/concordia-terra-crowd/src/traffic/components.rs
+@source_line 30
+
+---
+
+@fn Lane.check
+@purpose Checks the fields that don't need the rest of the graph, naming the first bad one
+@sig (self) -> None ! str
+@calls [positive]
+@source_file crates/concordia-terra-crowd/src/traffic/components.rs
+@source_line 108
+
+---
+
+@type Junction
+@kind struct
+@purpose A junction: the lanes inside it, of which conflicting ones (crossing, or merging into the same lane) are never...
+@fields
+  lanes: [EntityId] — Its connector lanes
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-terra-crowd/src/traffic/components.rs
+@source_line 46
+
+---
+
+@type Vehicle
+@kind struct
+@purpose A vehicle: the Intelligent Driver Model's parameters (Treiber, Hennecke and Helbing 2000) and where it is going
+@fields
+  max_speed: f32 — Its own top speed, in meters per second (a lane's limit may be lower)
+  max_acceleration: f32 — How hard it accelerates, in meters per second squared
+  comfortable_braking: f32 — How hard it likes to brake, in meters per second squared
+  time_headway: f32 — Seconds of gap it keeps to the vehicle ahead
+  min_gap: f32 — The gap it keeps when stopped, in meters
+  length: f32 — Bumper to bumper, in meters
+  destination: EntityId? — The lane to drive to (none: wander)
+@methods default, check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-terra-crowd/src/traffic/components.rs
+@source_line 56
+
+---
+
+@fn Vehicle.default
+@purpose The IDM paper's urban values
+@sig () -> Vehicle
+@trait_impl Default
+@source_file crates/concordia-terra-crowd/src/traffic/components.rs
+@source_line 81
+
+---
+
+@fn Vehicle.check
+@purpose Checks every field, naming the first bad one
+@sig (self) -> None ! str
+@calls [positive, at_least_zero]
+@source_file crates/concordia-terra-crowd/src/traffic/components.rs
+@source_line 96
+
+---
+
+@type VehicleStatus
+@kind enum
+@purpose What a vehicle is doing
+@variants
+  | Idle — Not on a lane yet
+  | Driving — Driving
+  | Waiting — Stopped or braking at a junction it hasn't been let into
+  | Arrived — Stopped at the end of its destination lane
+  | Failed — Its lane is bad, or its destination unreachable
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-terra-crowd/src/traffic/components.rs
+@source_line 125
+
+---
+
+@type VehicleState
+@kind struct
+@purpose Where a vehicle is on the lane graph (hashed; written only by `traffic.*`).
+@fields
+  lane: EntityId? — The lane its centre is on
+  distance: f32 — Meters along that lane, to its centre
+  speed: f32 — Its speed
+  route: [EntityId] — Lanes still to drive, toward its destination
+  routed_for: EntityId? — The destination its route is for
+  status: VehicleStatus — What it is doing
+  waiting_since: u64 — The tick it started waiting at its junction
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-terra-crowd/src/traffic/components.rs
+@source_line 143
+
+---
+
+@type Grant
+@kind struct
+@purpose One vehicle let into one connector lane
+@fields
+  vehicle: EntityId — The vehicle
+  lane: EntityId — The connector it may drive
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-terra-crowd/src/traffic/components.rs
+@source_line 164
+
+---
+
+@type JunctionState
+@kind struct
+@purpose Who a junction has let in (hashed; written only by `traffic.junctions`).
+@fields
+  granted: [Grant] — Grants still held, by vehicle id
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-terra-crowd/src/traffic/components.rs
+@source_line 175
+
+---
+
+@type TrafficProblems
+@kind struct
+@purpose What is wrong with a lane or junction, put on it in the play world at play start (so `query.run` finds it); traffic...
+@fields
+  messages: [str] — Each problem, naming the component and field
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-terra-crowd/src/traffic/components.rs
+@source_line 185
+
+---
+
+@type VehicleArrived
+@kind struct
+@purpose Raised on a vehicle when it stops at the end of its destination lane; delivered next tick
+@fields
+  destination: EntityId — The lane it was sent to
+  position: Vec3 — Where its centre stopped
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-terra-crowd/src/traffic/components.rs
+@source_line 194
+
+---
+
+@type VehicleRouteFailed
+@kind struct
+@purpose Raised on a vehicle once per destination it can't reach; delivered next tick
+@fields
+  destination: EntityId — The lane it was sent to
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-terra-crowd/src/traffic/components.rs
+@source_line 205
+
+---
+
+@type Road
+@kind struct
+@purpose What a vehicle sees this tick
+@fields
+  graph: TrafficGraph
+  snapshot: TrafficSnapshot
+  grants: set[(EntityId, EntityId)] — (vehicle, connector) pairs let in this tick
+  tick: u64
+  dt: f32
+@source_file crates/concordia-terra-crowd/src/traffic/drive.rs
+@source_line 22
+
+---
+
+@type Driven
+@kind struct
+@purpose What driving a tick produced
+@fields
+  pose: (Vec3, Vec3)? — Its centre and the direction it faces
+  arrived: (EntityId, Vec3)? — It stopped at its destination's end this tick
+@source_file crates/concordia-terra-crowd/src/traffic/drive.rs
+@source_line 32
+
+---
+
+@type LaneInfo
+@kind struct
+@purpose One lane, ready to drive
+@fields
+  points: [Vec3] — World-space points, in driving order
+  lengths: [f32] — Distance along the lane to each point (the first is 0)
+  speed_limit: f32 — Its speed limit
+  width: f32 — Its width
+  next: [EntityId] — The lanes it leads to that exist
+  priority: u8 — Its priority at a junction
+  junction: EntityId? — The junction it is a connector of
+@methods length, at, project
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-terra-crowd/src/traffic/graph.rs
+@source_line 15
+
+---
+
+@fn LaneInfo.length
+@purpose Its length
+@sig (self) -> f32
+@source_file crates/concordia-terra-crowd/src/traffic/graph.rs
+@source_line 86
+
+---
+
+@fn LaneInfo.at
+@purpose The point `along` meters in (clamped to the lane) and the direction there
+@sig (self, along: f32) -> (Vec3, Vec3)
+@calls [LaneInfo.length]
+@source_file crates/concordia-terra-crowd/src/traffic/graph.rs
+@source_line 91
+
+---
+
+@fn LaneInfo.project
+@purpose The closest point of the lane to `p` (sideways), and how far `p` is from it
+@sig (self, p: Vec3) -> Projection
+@source_file crates/concordia-terra-crowd/src/traffic/graph.rs
+@source_line 107
+
+---
+
+@type Projection
+@kind struct
+@purpose Where a point is relative to a lane
+@fields
+  along: f32 — Distance along the lane to the closest point
+  off: f32 — Sideways distance from the lane to the point
+  up: f32 — The point's height above the lane there
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-terra-crowd/src/traffic/graph.rs
+@source_line 34
+
+---
+
+@type JunctionInfo
+@kind struct
+@purpose One junction's connectors and which pairs conflict
+@fields
+  lanes: [EntityId] — Its connectors, by id
+  conflicts: set[(EntityId, EntityId)] — Conflicting pairs (lower id first)
+  approaches: [EntityId] — The lanes leading into its connectors, by id
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-terra-crowd/src/traffic/graph.rs
+@source_line 45
+
+---
+
+@type TrafficProblem
+@kind struct
+@purpose Something wrong with a lane or junction: logged once and drawn red; it never stops play
+@fields
+  entity: EntityId — The lane or junction
+  message: str — What is wrong, naming the component and field
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-terra-crowd/src/traffic/graph.rs
+@source_line 56
+
+---
+
+@type TrafficGraph
+@kind struct
+@purpose The lane graph
+@fields
+  lanes: Arc[dict[EntityId, LaneInfo]]
+  junctions: Arc[dict[EntityId, JunctionInfo]]
+  problems: Arc[[TrafficProblem]]
+@methods build, add_junctions, conflicts_among, problem, lane, lanes, junction, junctions, conflict, problems
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-terra-crowd/src/traffic/graph.rs
+@source_line 65
+
+---
+
+@fn TrafficGraph.build
+@purpose Builds the graph from lane and junction entities (in any order)
+@sig (lanes: [LaneInput], junctions: [(EntityId, Junction)]) -> TrafficGraph
+@calls [graph::place]
+@source_file crates/concordia-terra-crowd/src/traffic/graph.rs
+@source_line 137
+
+---
+
+@fn TrafficGraph.add_junctions
+@sig (mut self, junctions: [(EntityId, Junction)], exists: set[EntityId]) -> None
+@calls [TrafficGraph.problem, TrafficGraph.conflicts_among]
+@source_file crates/concordia-terra-crowd/src/traffic/graph.rs
+@source_line 165
+
+---
+
+@fn TrafficGraph.conflicts_among
+@purpose Pairs of `lanes` that cross (away from a shared end) or lead into a common lane
+@sig (self, lanes: [EntityId]) -> set[(EntityId, EntityId)]
+@calls [crosses]
+@source_file crates/concordia-terra-crowd/src/traffic/graph.rs
+@source_line 220
+
+---
+
+@fn TrafficGraph.problem
+@sig (mut self, entity: EntityId, message: str) -> None
+@source_file crates/concordia-terra-crowd/src/traffic/graph.rs
+@source_line 234
+
+---
+
+@fn TrafficGraph.lane
+@purpose The lane `id`, if it is valid
+@sig (self, id: EntityId) -> LaneInfo?
+@source_file crates/concordia-terra-crowd/src/traffic/graph.rs
+@source_line 239
+
+---
+
+@fn TrafficGraph.lanes
+@purpose Every valid lane, by id
+@sig (self) -> impl Iterator[Item=(EntityId, LaneInfo)]
+@source_file crates/concordia-terra-crowd/src/traffic/graph.rs
+@source_line 244
+
+---
+
+@fn TrafficGraph.junction
+@purpose The junction `id`, if it is valid
+@sig (self, id: EntityId) -> JunctionInfo?
+@source_file crates/concordia-terra-crowd/src/traffic/graph.rs
+@source_line 249
+
+---
+
+@fn TrafficGraph.junctions
+@purpose Every valid junction, by id
+@sig (self) -> impl Iterator[Item=(EntityId, JunctionInfo)]
+@source_file crates/concordia-terra-crowd/src/traffic/graph.rs
+@source_line 254
+
+---
+
+@fn TrafficGraph.conflict
+@purpose Whether connectors `a` and `b` of one junction conflict
+@sig (self, junction: EntityId, a: EntityId, b: EntityId) -> bool
+@source_file crates/concordia-terra-crowd/src/traffic/graph.rs
+@source_line 259
+
+---
+
+@fn TrafficGraph.problems
+@purpose What was wrong, by entity
+@sig (self) -> [TrafficProblem]
+@source_file crates/concordia-terra-crowd/src/traffic/graph.rs
+@source_line 267
+
+---
+
+@type LaneInput
+@kind struct
+@purpose A lane entity as the graph is built from it
+@fields
+  id: EntityId — The entity
+  lane: Lane — Its lane
+  translation: Vec3 — Its world translation
+  rotation: Quat — Its world rotation (scale never applies)
+@implements [Debug, Clone]
+@source_file crates/concordia-terra-crowd/src/traffic/graph.rs
+@source_line 73
+
+---
+
+@type Idm
+@kind struct
+@purpose One vehicle's IDM parameters on its lane
+@fields
+  v0: f32 — Desired speed v₀: the lower of its top speed and the lane's limit
+  a: f32 — Maximum acceleration a
+  b: f32 — Comfortable braking b
+  t: f32 — Time headway T
+  s0: f32 — Minimum gap s₀
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-terra-crowd/src/traffic/idm.rs
+@source_line 6
+
+---
+
+@type Ahead
+@kind struct
+@purpose What is ahead: the bumper gap and the speed of whatever is there
+@fields
+  gap: f32
+  speed: f32
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-terra-crowd/src/traffic/idm.rs
+@source_line 21
+
+---
+
+@type Request
+@kind struct
+@purpose A vehicle asking to enter a connector
+@fields
+  vehicle: EntityId
+  lane: EntityId
+  priority: u8
+  waiting_since: u64
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-terra-crowd/src/traffic/junction.rs
+@source_line 9
+
+---
+
+@type Visit
+@kind struct
+@purpose A lane to visit at a cost: the cheapest first, then the lowest id
+@fields
+  0: f32
+  1: EntityId
+@methods cmp, partial_cmp
+@implements [Debug, Clone, Copy, PartialEq, Eq, Ord, PartialOrd]
+@source_file crates/concordia-terra-crowd/src/traffic/route.rs
+@source_line 68
+
+---
+
+@fn Visit.cmp
+@sig (self, other: Visit) -> Ordering
+@trait_impl Ord
+@source_file crates/concordia-terra-crowd/src/traffic/route.rs
+@source_line 73
+
+---
+
+@fn Visit.partial_cmp
+@sig (self, other: Visit) -> Ordering?
+@calls [Visit.cmp]
+@trait_impl PartialOrd
+@source_file crates/concordia-terra-crowd/src/traffic/route.rs
+@source_line 82
+
+---
+
+@type VehicleSnap
+@kind struct
+@purpose One vehicle in the snapshot
+@fields
+  lane: EntityId — Its lane
+  along: f32 — Meters along it, to its centre
+  speed: f32 — Its speed
+  length: f32 — Its length
+  next: EntityId? — The lane it drives into next (none: it stops at this lane's end)
+  status: VehicleStatus — What it was doing
+  waiting_since: u64 — The tick it started waiting
+  desired_gap: f32 — The IDM's desired gap at its speed, s₀ + vT + v² / (2√(ab))
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-terra-crowd/src/traffic/snapshot.rs
+@source_line 20
+
+---
+
+@type Inner
+@kind struct
+@fields
+  vehicles: dict[EntityId, VehicleSnap]
+  on_lane: dict[EntityId, [(f32, EntityId)]]
+  people: dict[EntityId, [(f32, f32)]]
+@implements [Debug, Default]
+@source_file crates/concordia-terra-crowd/src/traffic/snapshot.rs
+@source_line 40
+
+---
+
+@type TrafficSnapshot
+@kind newtype
+@purpose Every vehicle on the graph, and the people in each lane
+@fields
+  0: Arc[Inner]
+@methods new, vehicle, vehicles, on_lane, people
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-terra-crowd/src/traffic/snapshot.rs
+@source_line 48
+
+---
+
+@fn TrafficSnapshot.new
+@purpose The snapshot of `vehicles` on `graph`, with the people `grid` holds
+@sig (graph: TrafficGraph, vehicles: [(EntityId, Vehicle, VehicleState)], grid: CrowdGrid?) -> TrafficSnapshot
+@calls [TrafficGraph.lane, next_lane, people]
+@source_file crates/concordia-terra-crowd/src/traffic/snapshot.rs
+@source_line 52
+
+---
+
+@fn TrafficSnapshot.vehicle
+@purpose Vehicle `id`
+@sig (self, id: EntityId) -> VehicleSnap?
+@source_file crates/concordia-terra-crowd/src/traffic/snapshot.rs
+@source_line 93
+
+---
+
+@fn TrafficSnapshot.vehicles
+@purpose Every vehicle, by id
+@sig (self) -> impl Iterator[Item=(EntityId, VehicleSnap)]
+@source_file crates/concordia-terra-crowd/src/traffic/snapshot.rs
+@source_line 98
+
+---
+
+@fn TrafficSnapshot.on_lane
+@purpose The vehicles on `lane`, by (distance, id)
+@sig (self, lane: EntityId) -> [(f32, EntityId)]
+@source_file crates/concordia-terra-crowd/src/traffic/snapshot.rs
+@source_line 103
+
+---
+
+@fn TrafficSnapshot.people
+@purpose The people in `lane`, as (distance along it, radius), nearest the start first
+@sig (self, lane: EntityId) -> [(f32, f32)]
+@source_file crates/concordia-terra-crowd/src/traffic/snapshot.rs
+@source_line 108
+
+---
+
+@type Traffic
+@kind struct
+@purpose Trait: a vehicle (adds `Transform` and a `Vehicle`)
+@fields
+  vehicle: Vehicle — How it drives, and where to
+@methods build, requires
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect, EntityTrait]
+@source_file crates/concordia-terra-crowd/src/traffic/traits.rs
+@source_line 15
+
+---
+
+@fn Traffic.build
+@sig (self, template: TemplateBuilder) -> None ! TemplateError
+@calls [concordia-terra-sim.TemplateBuilder.add, concordia-scene.Transform.default]
+@trait_impl EntityTrait
+@source_file crates/concordia-terra-crowd/src/traffic/traits.rs
+@source_line 21
+
+---
+
+@fn Traffic.requires
+@sig (self) -> [str]
+@trait_impl EntityTrait
+@source_file crates/concordia-terra-crowd/src/traffic/traits.rs
+@source_line 26
+
+---
+
+@fn positive
+@sig (name: str, x: f32) -> None ! str
+@source_file crates/concordia-terra-crowd/src/traffic/components.rs
+@source_line 210
+
+---
+
+@fn at_least_zero
+@sig (name: str, x: f32) -> None ! str
+@source_file crates/concordia-terra-crowd/src/traffic/components.rs
+@source_line 217
+
+---
+
+@fn lanes_geometry
+@purpose The lanes layer of a world that is driving (none without a lane graph)
+@sig (world: World) -> DebugGeometry
+@calls [concordia-terra.World.resource, concordia-terra.World.entity_ids_sorted, connector_states, line, vehicle, problems]
+@source_file crates/concordia-terra-crowd/src/traffic/debug.rs
+@source_line 30
+
+---
+
+@fn connector_states
+@purpose Connectors granted to someone, and connectors a vehicle is on
+@sig (world: World, ids: [EntityId]) -> (set[EntityId], set[EntityId])
+@calls [concordia-terra.World.get]
+@source_file crates/concordia-terra-crowd/src/traffic/debug.rs
+@source_line 64
+
+---
+
+@fn vehicle
+@purpose A vehicle's footprint, and a line from its front to the stop line it waits at
+@sig (out: DebugGeometry, world: World, graph: TrafficGraph, id: EntityId) -> None
+@calls [concordia-terra.World.get, line, TrafficGraph.lane]
+@source_file crates/concordia-terra-crowd/src/traffic/debug.rs
+@source_line 79
+
+---
+
+@fn problems
+@purpose A red cross at each problem lane's first point (or a problem junction's position)
+@sig (out: DebugGeometry, world: World, graph: TrafficGraph) -> None
+@calls [TrafficGraph.problems, concordia-scene.world_transform, concordia-terra.World.get, line]
+@source_file crates/concordia-terra-crowd/src/traffic/debug.rs
+@source_line 109
+
+---
+
+@fn line
+@sig (out: DebugGeometry, from: Vec3, to: Vec3, color: [f32; 4]) -> None
+@source_file crates/concordia-terra-crowd/src/traffic/debug.rs
+@source_line 124
+
+---
+
+@fn request_distance
+@purpose The request distance at a junction: twice the IDM's desired gap
+@sig (desired_gap: f32) -> f32
+@source_file crates/concordia-terra-crowd/src/traffic/drive.rs
+@source_line 40
+
+---
+
+@fn drive
+@purpose Drives `id` one tick
+@sig (road: Road, id: EntityId, vehicle: Vehicle, state: VehicleState) -> Driven
+@calls [TrafficGraph.lane, look_ahead, request_distance, desired_gap, acceleration, advance, cross_lane_ends, arrive]
+@source_file crates/concordia-terra-crowd/src/traffic/drive.rs
+@source_line 45
+
+---
+
+@fn desired_gap
+@purpose The IDM's desired gap s₀ + vT + v² / (2√(ab))
+@sig (vehicle: Vehicle, v: f32) -> f32
+@source_file crates/concordia-terra-crowd/src/traffic/drive.rs
+@source_line 100
+
+---
+
+@fn look_ahead
+@purpose The nearest thing ahead within `LOOK_AHEAD` (its bumper gap and speed), and the distance from the front to the next...
+@sig (road: Road, id: EntityId, vehicle: Vehicle, state: VehicleState) -> (Ahead?, f32?)
+@calls [TrafficSnapshot.on_lane, TrafficSnapshot.vehicle, TrafficSnapshot.people, TrafficGraph.lane, LaneInfo.length, next_lane, wander]
+@source_file crates/concordia-terra-crowd/src/traffic/drive.rs
+@source_line 107
+
+---
+
+@fn cross_lane_ends
+@purpose Moves past lane ends into the next lane while its centre is beyond the end
+@sig (road: Road, id: EntityId, state: VehicleState) -> None
+@calls [TrafficGraph.lane, next_lane]
+@source_file crates/concordia-terra-crowd/src/traffic/drive.rs
+@source_line 187
+
+---
+
+@fn arrive
+@purpose Arrival on its destination lane: stopped at its end, or stopped in the queue behind a vehicle that has arrived there...
+@sig (road: Road, id: EntityId, vehicle: Vehicle, state: VehicleState) -> EntityId?
+@calls [TrafficGraph.lane, LaneInfo.length, TrafficSnapshot.on_lane, TrafficSnapshot.vehicle]
+@source_file crates/concordia-terra-crowd/src/traffic/drive.rs
+@source_line 219
+
+---
+
+@fn heading
+@purpose The rotation that turns +z to `dir`: a turn about y to its ground direction, then a pitch about the vehicle's own x...
+@sig (dir: Vec3) -> Quat
+@source_file crates/concordia-terra-crowd/src/traffic/drive.rs
+@source_line 252
+
+---
+
+@fn graph::place
+@purpose A lane in world space, or what is wrong with it
+@sig (input: LaneInput) -> LaneInfo ! str
+@calls [Lane.check]
+@source_file crates/concordia-terra-crowd/src/traffic/graph.rs
+@source_line 273
+
+---
+
+@fn crosses
+@purpose Whether `a` and `b` cross sideways anywhere except where both are at one of their ends
+@sig (a: LaneInfo, b: LaneInfo) -> bool
+@calls [segments_meet]
+@source_file crates/concordia-terra-crowd/src/traffic/graph.rs
+@source_line 306
+
+---
+
+@fn segments_meet
+@purpose Where segments p1–p2 and q1–q2 meet sideways, as fractions along each (parallel ones don't)
+@sig (p1: Vec3, p2: Vec3, q1: Vec3, q2: Vec3) -> (f32, f32)?
+@source_file crates/concordia-terra-crowd/src/traffic/graph.rs
+@source_line 326
+
+---
+
+@fn acceleration
+@purpose The IDM acceleration at speed `v` with `ahead` (none: a free road)
+@sig (idm: Idm, v: f32, ahead: Ahead?) -> f32
+@source_file crates/concordia-terra-crowd/src/traffic/idm.rs
+@source_line 30
+
+---
+
+@fn advance
+@purpose The ballistic update over `dt`: (distance moved, new speed); never moves backwards
+@sig (v: f32, a: f32, dt: f32) -> (f32, f32)
+@source_file crates/concordia-terra-crowd/src/traffic/idm.rs
+@source_line 49
+
+---
+
+@fn grant
+@purpose Grants `held` plus each request, in order of (priority descending, waiting since, vehicle id), whose connector...
+@sig (held: [Grant], requests: [Request], conflict: fn(EntityId, EntityId) -> bool) -> [Grant]
+@source_file crates/concordia-terra-crowd/src/traffic/junction.rs
+@source_line 18
+
+---
+
+@fn route
+@purpose The quickest lanes from the end of `from` to the end of `to` (travel time = length / speed limit; ties by lane id),...
+@sig (graph: TrafficGraph, from: EntityId, to: EntityId) -> [EntityId]?
+@calls [TrafficGraph.lane, path_to, LaneInfo.length]
+@source_file crates/concordia-terra-crowd/src/traffic/route.rs
+@source_line 13
+
+---
+
+@fn path_to
+@purpose The lanes after `from` up to `to`, walking the predecessors back
+@sig (best: dict[EntityId, (f32, EntityId)], from: EntityId, to: EntityId) -> [EntityId]
+@source_file crates/concordia-terra-crowd/src/traffic/route.rs
+@source_line 48
+
+---
+
+@fn wander
+@purpose The lane a wandering vehicle takes after `lane`: a fixed choice among `next` by its ids
+@sig (vehicle: EntityId, lane: EntityId, next: [EntityId]) -> EntityId?
+@calls [concordia-terra.splitmix64, fold]
+@source_file crates/concordia-terra-crowd/src/traffic/route.rs
+@source_line 88
+
+---
+
+@fn fold
+@purpose An id's two 64-bit halves XORed
+@sig (id: EntityId) -> u64
+@source_file crates/concordia-terra-crowd/src/traffic/route.rs
+@source_line 97
+
+---
+
+@fn next_lane
+@purpose The lane a vehicle drives into after its own: its route's next, or a wandering choice
+@sig (graph: TrafficGraph, id: EntityId, state: VehicleState) -> EntityId?
+@calls [wander, TrafficGraph.lane]
+@source_file crates/concordia-terra-crowd/src/traffic/snapshot.rs
+@source_line 114
+
+---
+
+@fn people
+@purpose Everyone in the grid whose feet are within width / 2 + their radius of a lane (sideways) and `PEOPLE_HEIGHT` of it...
+@sig (graph: TrafficGraph, grid: CrowdGrid) -> dict[EntityId, [(f32, f32)]]
+@calls [concordia-terra-crowd.CrowdGrid.entries, TrafficGraph.lanes, concordia-terra-crowd.CrowdGrid.around, concordia-terra-crowd.CrowdGrid.get]
+@source_file crates/concordia-terra-crowd/src/traffic/snapshot.rs
+@source_line 128
+
+---
+
+@fn insert_traffic
+@purpose Builds the lane graph (logging each problem once) and gives vehicles and junctions their states (at play start)
+@sig (world: World) -> None
+@calls [build_graph, TrafficGraph.problems, concordia-terra.World.insert, concordia-terra.World.insert_resource, concordia-terra.World.query, concordia-terra/query.QueryState.for_each, concordia-terra.World.get]
+@source_file crates/concordia-terra-crowd/src/traffic/steps.rs
+@source_line 35
+
+---
+
+@fn build_graph
+@purpose The lane graph of `world`'s `Lane` and `Junction` entities
+@sig (world: World) -> TrafficGraph
+@calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, concordia-scene.world_transform, TrafficGraph.build]
+@source_file crates/concordia-terra-crowd/src/traffic/steps.rs
+@source_line 74
+
+---
+
+@fn add_traffic_processors
+@purpose Adds traffic's processors to `PrePhysics`, after the crowd's `crowd.move`.
+@sig (schedule: Schedule) -> None
+@calls [concordia-terra.Schedule.add_processor]
+@source_file crates/concordia-terra-crowd/src/traffic/steps.rs
+@source_line 101
+
+---
+
+@fn place_step
+@purpose `traffic.place`: new vehicles go to their nearest lane; destinations are routed when they change; a bad vehicle or...
+@sig (view: View, ctx: SystemCtx) -> None
+@calls [concordia-terra.View.resource, concordia-terra.View.query_filtered, concordia-terra.ViewQuery.for_each, concordia-terra.View.commands, concordia-terra.CommandBuffer.insert, concordia-terra.View.query, concordia-terra.ViewQuery.par_for_each_deferred, steps::place, reroute]
+@source_file crates/concordia-terra-crowd/src/traffic/steps.rs
+@source_line 145
+
+---
+
+@fn steps::place
+@purpose Puts `state` on the lane nearest `at` (sideways; ties by lane id)
+@sig (graph: TrafficGraph, state: VehicleState, at: Vec3) -> None
+@calls [TrafficGraph.lanes]
+@source_file crates/concordia-terra-crowd/src/traffic/steps.rs
+@source_line 177
+
+---
+
+@fn reroute
+@purpose Routes `state` when its vehicle's destination changed; the failure, once per destination
+@sig (graph: TrafficGraph, vehicle: Vehicle, state: VehicleState) -> VehicleRouteFailed?
+@calls [route]
+@source_file crates/concordia-terra-crowd/src/traffic/steps.rs
+@source_line 193
+
+---
+
+@fn snapshot_step
+@purpose `traffic.snapshot`: last tick's vehicles and this tick's people per lane
+@sig (view: View, _: SystemCtx) -> None
+@calls [concordia-terra.View.resource, concordia-terra.View.query, concordia-terra.ViewQuery.for_each, TrafficSnapshot.new, concordia-terra.View.resource_mut]
+@source_file crates/concordia-terra-crowd/src/traffic/steps.rs
+@source_line 226
+
+---
+
+@fn junctions_step
+@purpose `traffic.junctions`: each junction keeps its grants for vehicles still in it and grants new requests by priority,...
+@sig (view: View, ctx: SystemCtx) -> None
+@calls [concordia-terra.View.resource, concordia-terra.View.query, concordia-terra.ViewQuery.par_for_each, still_in, request_distance, grant]
+@source_file crates/concordia-terra-crowd/src/traffic/steps.rs
+@source_line 241
+
+---
+
+@fn still_in
+@purpose A grant holds while its vehicle is about to enter, is on, or still has its rear in the connector
+@sig (graph: TrafficGraph, snapshot: TrafficSnapshot, g: Grant) -> bool
+@calls [TrafficSnapshot.vehicle, TrafficGraph.lane]
+@source_file crates/concordia-terra-crowd/src/traffic/steps.rs
+@source_line 293
+
+---
+
+@fn drive_step
+@purpose `traffic.drive`: every vehicle one tick along its lanes
+@sig (view: View, ctx: SystemCtx) -> None
+@calls [concordia-terra.View.resource, concordia-terra.View.query, concordia-terra.ViewQuery.for_each, concordia-terra.ViewQuery.par_for_each_deferred, drive, heading]
+@source_file crates/concordia-terra-crowd/src/traffic/steps.rs
+@source_line 305

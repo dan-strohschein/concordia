@@ -1,0 +1,1504 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-replay
+@lang rust
+@version 0.0.0
+@purpose Replay (ADR-0072; v1 in M3 phase 3.1): record a play session as per-tick action changes, checkpoint hashes and every...
+@depends [concordia-api, concordia-core, concordia-scene, concordia-terra, concordia-terra-sim]
+@aid_version 0.2
+@code_version git:ce985f5c
+
+---
+
+@const PLAYTEST
+@purpose The playtest file extension
+@type str
+@value ".playtest.ron"
+@source_file crates/concordia-replay/src/assert_method.rs
+@source_line 22
+
+---
+
+@const FORMAT_VERSION
+@purpose The format version this crate writes (it also reads versions 0 and 1)
+@type u32
+@value 2
+@source_file crates/concordia-replay/src/format.rs
+@source_line 15
+
+---
+
+@const VERSION_1
+@purpose Version 1 (M3 3.1a): version 2 without `external`
+@type u32
+@value 1
+@source_file crates/concordia-replay/src/format.rs
+@source_line 18
+
+---
+
+@const TICK_HASH_HEX
+@purpose Hex digits kept of each tick's world hash in [`Replay::hashes`]
+@type usize
+@value 16
+@source_file crates/concordia-replay/src/format.rs
+@source_line 21
+
+---
+
+@const TICKS_PER_LINE
+@purpose Ticks per line of [`Replay::hashes`]
+@type usize
+@value 64
+@source_file crates/concordia-replay/src/format.rs
+@source_line 24
+
+---
+
+@const VERSION_0
+@purpose The version 0 format (M2 phase 2.8): version 1 without the fields it added, all optional
+@type u32
+@value 0
+@source_file crates/concordia-replay/src/format.rs
+@source_line 139
+
+---
+
+@const EXTENSION
+@purpose The replay file extension
+@type str
+@value ".replay.ron"
+@source_file crates/concordia-replay/src/methods.rs
+@source_line 14
+
+---
+
+@const DEFAULT_EVERY
+@purpose Ticks between checkpoints unless a recording asks otherwise
+@type u32
+@value 60
+@source_file crates/concordia-replay/src/recorder.rs
+@source_line 12
+
+---
+
+@const DDC
+@purpose The derived-data cache, where stills live
+@type str
+@value ".concordia/ddc"
+@source_file crates/concordia-replay/src/runner.rs
+@source_line 17
+
+---
+
+@const MAX_FIELDS
+@purpose The most field differences a report lists
+@type usize
+@value 32
+@source_file crates/concordia-replay/src/still.rs
+@source_line 18
+
+---
+
+@type AssertEval
+@kind struct
+@purpose Check playtest assertions, e.g. "within 600 ticks: distance(tag(\"player\"), tag(\"door\")) < 2m": over a replay...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-replay/src/assert_method.rs
+@source_line 26
+
+---
+
+@fn AssertEval.call
+@sig (engine: Engine, ctx: CallCtx, p: AssertEvalParams) -> AssertEvalResult ! ApiError
+@calls [live, over_replay, path, scenario]
+@trait_impl Method
+@source_file crates/concordia-replay/src/assert_method.rs
+@source_line 123
+
+---
+
+@type AssertSource
+@kind enum
+@purpose Where assertions are checked
+@variants
+  | live — The current play world, now (its predicate only)
+  | replay — A replay's inputs on a fresh play world (path: the .replay.ron).
+  | scenario — A .playtest.ron scenario (path), with its own assertions
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-replay/src/assert_method.rs
+@source_line 31
+
+---
+
+@type AssertEvalParams
+@kind struct
+@purpose `assert.eval` params
+@fields
+  assertions: [str] — Assertions in text (a scenario adds its own)
+  source: AssertSource? — live (default), replay or scenario
+  path: str? — With replay or scenario: the file
+  force: bool? — With replay (or a scenario's replay): run even if the engine, platform, scene, seed or code differ (as `replay.run`).
+  actor: Actor? — Who is asking (log only)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-replay/src/assert_method.rs
+@source_line 44
+
+---
+
+@type AssertStatus
+@kind enum
+@purpose How an assertion ended
+@variants
+  | passed — It held
+  | failed — It didn't
+  | undecided — The run ended before it was decided
+  | error — A value couldn't be read (see witness.error).
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-replay/src/assert_method.rs
+@source_line 62
+
+---
+
+@type AssertOutcome
+@kind struct
+@purpose One assertion's result
+@fields
+  assertion: str — The assertion, in canonical text
+  status: AssertStatus — passed, failed, undecided or error
+  decided_at: u64? — The tick it was decided on
+  witness: dict[str, Value] — Values behind the verdict: the comparison's left side by its text; for a within that ran out, the closest value and...
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-replay/src/assert_method.rs
+@source_line 75
+
+---
+
+@type AssertEvalResult
+@kind struct
+@purpose `assert.eval` result
+@fields
+  ok: bool — Every assertion passed
+  results: [AssertOutcome] — One result per assertion, in order
+  ticks: u64 — Ticks simulated (0 for live)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-replay/src/assert_method.rs
+@source_line 89
+
+---
+
+@type Playtest
+@kind struct
+@purpose A `.playtest.ron` suite: a scene, inputs (or a replay's), assertions and a tick budget
+@fields
+  scene: str — The scene it runs on (must be the open one)
+  max_ticks: u64 — Ticks to run at most
+  inputs: [InjectedEvent] — Input events by tick
+  replay: str? — A replay whose inputs to use instead
+  assertions: [str] — The assertions
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-replay/src/assert_method.rs
+@source_line 101
+
+---
+
+@type ReplayDiff
+@kind struct
+@purpose How two replays differ
+@fields
+  mismatches: [Mismatch] — Header fields that differ
+  first_input_tick: u64? — The first tick whose recorded input differs
+  first_tick: u64? — The first tick whose hash differs
+  parts_tick: u64? — The checkpoint the parts are compared at
+  parts: [str] — Differing parts there
+  fields: [FieldDiff] — Differing values there
+  fields_note: str? — Why `fields` is empty although parts differ
+@methods same
+@implements [Debug, Clone, Default, PartialEq, Serialize]
+@source_file crates/concordia-replay/src/diff.rs
+@source_line 13
+
+---
+
+@fn ReplayDiff.same
+@purpose Nothing differs
+@sig (self) -> bool
+@source_file crates/concordia-replay/src/diff.rs
+@source_line 32
+
+---
+
+@type ReplayError
+@kind enum
+@purpose A replay file could not be read or written
+@variants
+  | Parse(SceneError) — The text did not parse or match the schema
+  | Version(found: u32) — The file is another format version
+  | Hash(at: str, value: str) — A hash is not 64 hex digits
+  | Order(at: str, tick: u64, ticks: u64) — Ticks are not in increasing order, or past the recorded length
+  | TickHashes(line: usize, reason: str) — The per-tick hashes don't cover every tick in full lines of hex digits
+@implements [Debug, Error]
+@source_file crates/concordia-replay/src/error.rs
+@source_line 7
+
+---
+
+@type Sample
+@kind struct
+@purpose One tick's verdict: whether the predicate holds, and the comparison's left value (when the predicate is a single...
+@fields
+  holds: bool
+  lhs: f64?
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-replay/src/eval.rs
+@source_line 15
+
+---
+
+@type Eval
+@kind struct
+@purpose Values read on one tick
+@fields
+  world: World
+  rate_hz: f64
+@methods sample, pred, truth, cmp, numbers, distance, positions, fields, select
+@source_file crates/concordia-replay/src/eval.rs
+@source_line 21
+
+---
+
+@fn Eval.sample
+@purpose Evaluates `p`; errors name what can't be read (e.g. a selector matching nothing)
+@sig (self, p: Pred) -> Sample ! str
+@calls [Eval.numbers, Eval.pred]
+@source_file crates/concordia-replay/src/eval.rs
+@source_line 34
+
+---
+
+@fn Eval.pred
+@sig (self, p: Pred) -> bool ! str
+@calls [Eval.truth, Eval.cmp]
+@source_file crates/concordia-replay/src/eval.rs
+@source_line 52
+
+---
+
+@fn Eval.truth
+@sig (self, e: Expr) -> bool ! str
+@calls [Eval.select, concordia-terra.World.pending_signal_count, Eval.fields]
+@source_file crates/concordia-replay/src/eval.rs
+@source_line 62
+
+---
+
+@fn Eval.cmp
+@sig (self, lhs: Expr, op: Cmp, rhs: Expr) -> bool ! str
+@calls [Eval.numbers]
+@source_file crates/concordia-replay/src/eval.rs
+@source_line 81
+
+---
+
+@fn Eval.numbers
+@sig (self, e: Expr) -> Values ! str
+@calls [Eval.distance, Eval.select, Eval.fields]
+@source_file crates/concordia-replay/src/eval.rs
+@source_line 103
+
+---
+
+@fn Eval.distance
+@purpose The smallest distance between an entity of `a` and an entity of `b` (world positions)
+@sig (self, a: Sel, b: Sel) -> f64 ! str
+@calls [Eval.positions]
+@source_file crates/concordia-replay/src/eval.rs
+@source_line 128
+
+---
+
+@fn Eval.positions
+@sig (self, s: Sel) -> [Vec3] ! str
+@calls [Eval.select, concordia-scene.world_transform]
+@source_file crates/concordia-replay/src/eval.rs
+@source_line 138
+
+---
+
+@fn Eval.fields
+@purpose Field values for the entities `sel` matches; one entity exactly when not quantified
+@sig (self, quant: Quant, sel: Sel, path: [str]) -> [Value] ! str
+@calls [Eval.select, concordia-terra.World.get_dyn, walk]
+@source_file crates/concordia-replay/src/eval.rs
+@source_line 148
+
+---
+
+@fn Eval.select
+@purpose The entities `s` matches, by id
+@sig (self, s: Sel) -> [EntityId] ! str
+@calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get, concordia-terra.World.component_names]
+@source_file crates/concordia-replay/src/eval.rs
+@source_line 172
+
+---
+
+@type Values
+@kind struct
+@purpose A numeric expression's values: one, or several read through `any` or `all`
+@fields
+  quant: Quant
+  values: [f64]
+@source_file crates/concordia-replay/src/eval.rs
+@source_line 27
+
+---
+
+@type Replay
+@kind struct
+@purpose A recorded play session (`.replay.ron`, version 2)
+@fields
+  version: u32 — Format version (2)
+  header: ReplayHeader — What the session ran on
+  ticks: u64 — Ticks recorded
+  inputs: [InputChange] — The ticks where some action's state changed, with those actions' new states
+  external: [ExternalOutput] — Outputs from outside the simulation applied on each tick (LLM answers), in tick order; a run feeds them back instead...
+  checkpoints: [Checkpoint] — World hashes at tick 0, every `checkpoint_every` ticks and the last tick
+  hashes: [str] — Every tick's world hash after it ran (ticks 1..=`ticks`), the first 16 hex digits each, 64 ticks per line; empty in...
+@methods tick_hash
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-replay/src/format.rs
+@source_line 29
+
+---
+
+@fn Replay.tick_hash
+@purpose Tick `tick`'s world hash prefix (ticks 1..=`ticks`; none without per-tick hashes)
+@sig (self, tick: u64) -> str?
+@source_file crates/concordia-replay/src/format.rs
+@source_line 52
+
+---
+
+@type ReplayHeader
+@kind struct
+@purpose What a replay was recorded with; a run refuses a different engine, scene, seed or code
+@fields
+  engine: str — Engine version
+  platform: str? — OS and CPU, e.g. `macos-aarch64` (replays are exact on one platform; none: migrated)
+  manifest_hash: str? — BLAKE3 of `concordia.toml` (of nothing when absent; none: migrated)
+  scene: str — Project-relative scene path
+  scene_hash: str — The scene's edit-world hash when recording started
+  seed: u64 — Play-world RNG seed (`[sim] seed`)
+  rate_hz: u32 — Fixed tick rate
+  threads: u32 — Job threads of the recording engine (for information; runs may use any count)
+  checkpoint_every: u32 — Ticks between checkpoints
+  modules: [Fingerprint] — The code and content the engine ran: module fingerprints (e.g. script builds, the input map) and the template catalog
+  recorded_by: str — Who recorded it
+  task: str? — The task it is evidence for, e.g. `T-0001`
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-replay/src/format.rs
+@source_line 66
+
+---
+
+@type ExternalOutput
+@kind struct
+@purpose One output from outside the simulation, applied on a tick (M4 4.12d).
+@fields
+  tick: u64 — The tick it was applied on
+  source: str — Who asked (`llm:<entity>:<node>`)
+  payload: str — What came back, verbatim (validated again when replayed)
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-replay/src/format.rs
+@source_line 100
+
+---
+
+@type InputChange
+@kind struct
+@purpose The actions whose state changed on one tick, and the text typed on it
+@fields
+  tick: u64 — The tick
+  actions: dict[str, ActionState] — New states by action name
+  text: [TextInput] — Text typed on the tick, in order (omitted when none)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-replay/src/format.rs
+@source_line 112
+
+---
+
+@type Checkpoint
+@kind struct
+@purpose The world's hashes after a tick
+@fields
+  tick: u64 — Ticks completed
+  world: str — The world hash (what `sim.step` reports)
+  parts: dict[str, str] — Hashes by part: each component by name, and `@entities`, `@clock`, `@rng`, `@signals`
+  still: str? — The DDC key of the world's component values here (a cache for field diffs; none when recorded without stills)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-replay/src/format.rs
+@source_line 125
+
+---
+
+@type RecordAction
+@kind enum
+@purpose A `replay.record` action
+@variants
+  | start — Record a fresh play world
+  | stop — Write the replay
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-replay/src/methods.rs
+@source_line 19
+
+---
+
+@type ReplayRecord
+@kind struct
+@purpose Record play to a .replay.ron file: start begins a fresh play world from the open scene (drive it with input.inject...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-replay/src/methods.rs
+@source_line 29
+
+---
+
+@fn ReplayRecord.call
+@sig (engine: Engine, ctx: CallCtx, p: ReplayRecordParams) -> ReplayRecordResult ! ApiError
+@calls [start, stop]
+@trait_impl Method
+@source_file crates/concordia-replay/src/methods.rs
+@source_line 186
+
+---
+
+@type ReplayRecordParams
+@kind struct
+@purpose `replay.record` params
+@fields
+  action: RecordAction? — start (default) or stop
+  path: str? — With start: e.g. tests/replays/jump.replay.ron.
+  checkpoint_every: u32? — Ticks between checkpoint hashes (default 60)
+  actor: Actor? — Who is recording (log and replay header)
+  task: str? — With start: the task this replay is evidence for, e.g. T-0001 (kept in its header)
+  stills: bool? — With start: keep the world's values at each checkpoint in .concordia/ddc, so a divergence names fields and values...
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-replay/src/methods.rs
+@source_line 34
+
+---
+
+@type ReplayRecordResult
+@kind struct
+@purpose `replay.record` result
+@fields
+  state: str — recording or stopped
+  path: str — The replay file
+  tick: u64 — Ticks recorded
+  inputs: u32 — Ticks with input changes
+  checkpoints: u32 — Checkpoints taken
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-replay/src/methods.rs
+@source_line 53
+
+---
+
+@type RunMode
+@kind enum
+@purpose How `replay.run` checks
+@variants
+  | verify — Compare checkpoints; stop at the first divergence
+  | resimulate — Report new checkpoint hashes
+  | ab — Run here and on `other` (another build) in lockstep; report where they first differ
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-replay/src/methods.rs
+@source_line 69
+
+---
+
+@type ReplayRun
+@kind struct
+@purpose Replay a .replay.ron file headless (faster than real time) on a fresh play world from the open scene and check its...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-replay/src/methods.rs
+@source_line 81
+
+---
+
+@fn ReplayRun.call
+@sig (engine: Engine, ctx: CallCtx, p: ReplayRunParams) -> ReplayRunResult ! ApiError
+@calls [concordia-api.Engine.project_file, concordia-api.ApiError.new, concordia-api.ApiError.at, read_replay, prepare, mismatch_error, concordia-api.ApiError.suggest, run_ab, rebless, actor_name, runner::run]
+@trait_impl Method
+@source_file crates/concordia-replay/src/methods.rs
+@source_line 204
+
+---
+
+@type ReplayRunParams
+@kind struct
+@purpose `replay.run` params
+@fields
+  path: str — The replay file
+  mode: RunMode? — verify (default) or resimulate
+  force: bool? — Run even if the engine, scene, seed or code differ
+  update: bool? — With resimulate: rewrite the file with the new hashes (re-bless on current code)
+  other: str? — With ab: the other project directory (another build of the same game)
+  actor: Actor? — Who is asking (log only)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-replay/src/methods.rs
+@source_line 86
+
+---
+
+@type Mismatch
+@kind struct
+@purpose A header field that differs from the recording
+@fields
+  field: str — e.g. scene_hash or modules
+  recorded: str — Recorded value
+  current: str — This engine's value
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-replay/src/methods.rs
+@source_line 103
+
+---
+
+@type Divergence
+@kind struct
+@purpose Where a run first differs from the recording
+@fields
+  tick: u64 — The first tick that differs (exact with per-tick hashes; else the first differing checkpoint)
+  last_matching_tick: u64? — The last tick (or checkpoint, without per-tick hashes) that matched
+  parts_tick: u64 — The checkpoint the parts were compared at: the first at or after `tick`
+  parts: [str] — Differing parts there: components, @entities, @clock, @rng, @signals
+  expected: str — Recorded world hash at `parts_tick`
+  actual: str — Replayed world hash at `parts_tick`
+  fields: [FieldDiff] — Differing values at `parts_tick` (at most 32), from the recording's still
+  fields_note: str? — Why `fields` is empty although parts differ (no still recorded, or not in the cache)
+  suspect_system: str? — With ab: the system (or phase flush) after which the two builds first differ
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-replay/src/methods.rs
+@source_line 114
+
+---
+
+@type FieldDiff
+@kind struct
+@purpose One value that differs
+@fields
+  entity: str — The entity's id
+  component: str — The component (`@entity` when the entity itself is missing on one side)
+  path: str — The path inside the component, e.g. translation/0 (empty: the whole value)
+  expected: Value — The recorded value (null when absent)
+  actual: Value — The replayed value (null when absent)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-replay/src/methods.rs
+@source_line 137
+
+---
+
+@type TickHash
+@kind struct
+@purpose A checkpoint's world hash
+@fields
+  tick: u64 — Tick
+  world_hash: str — World hash
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-replay/src/methods.rs
+@source_line 152
+
+---
+
+@type ReplayRunResult
+@kind struct
+@purpose `replay.run` result
+@fields
+  ok: bool — No divergence
+  ticks: u64 — Ticks simulated
+  matched: u32 — Checkpoints that matched (verify)
+  divergence: Divergence? — The first divergence (verify)
+  mismatches: [Mismatch] — Header differences run anyway (force)
+  checkpoints: [TickHash] — New checkpoint hashes (resimulate)
+  world_hash: str — Final play-world hash
+  elapsed_ms: f64 — Wall-clock milliseconds
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-replay/src/methods.rs
+@source_line 161
+
+---
+
+@type Pending
+@kind newtype
+@purpose A recording waiting for its play world (set by `replay.record`, taken by `start_play_in`)
+@fields
+  0: Arc[Mutex[Recording?]]
+@methods set, take
+@implements [Clone, Default]
+@source_file crates/concordia-replay/src/module.rs
+@source_line 13
+
+---
+
+@fn Pending.set
+@sig (self, recording: Recording) -> None
+@source_file crates/concordia-replay/src/module.rs
+@source_line 16
+
+---
+
+@fn Pending.take
+@sig (self) -> Recording?
+@source_file crates/concordia-replay/src/module.rs
+@source_line 20
+
+---
+
+@type EngineFactory
+@kind alias
+@purpose Builds an engine for another project directory with `threads` job threads (the app injects one, so `ab` runs can...
+@fields
+  (alias): Arc[dyn fn(Path, NonZeroUsize) -> Result[Engine, ApiError] + Send + Sync]
+@source_file crates/concordia-replay/src/module.rs
+@source_line 27
+
+---
+
+@type ReplayState
+@kind struct
+@purpose The module's engine-lifetime state
+@fields
+  pending: Pending
+  factory: EngineFactory?
+@implements [Clone, Default]
+@source_file crates/concordia-replay/src/module.rs
+@source_line 32
+
+---
+
+@type ReplayModule
+@kind struct
+@purpose Serves `replay.record` and `replay.run`; enabled by `[replay]` in `concordia.toml`.
+@fields
+  state: ReplayState
+@methods fmt, new, with_factory, name, methods, engine_state, start_play_in
+@implements [Default, Debug, EngineModule]
+@source_file crates/concordia-replay/src/module.rs
+@source_line 39
+
+---
+
+@fn ReplayModule.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-replay/src/module.rs
+@source_line 44
+
+---
+
+@fn ReplayModule.new
+@purpose A replay module
+@sig () -> ReplayModule
+@source_file crates/concordia-replay/src/module.rs
+@source_line 51
+
+---
+
+@fn ReplayModule.with_factory
+@purpose Lets `ab` runs build the other engine with `factory`
+@sig (self, factory: EngineFactory) -> ReplayModule
+@source_file crates/concordia-replay/src/module.rs
+@source_line 56
+
+---
+
+@fn ReplayModule.name
+@sig (self) -> str
+@trait_impl EngineModule
+@source_file crates/concordia-replay/src/module.rs
+@source_line 63
+
+---
+
+@fn ReplayModule.methods
+@sig (self) -> [MethodInfo]
+@calls [methods]
+@trait_impl EngineModule
+@source_file crates/concordia-replay/src/module.rs
+@source_line 67
+
+---
+
+@fn ReplayModule.engine_state
+@sig (self) -> dyn Any + Send?
+@trait_impl EngineModule
+@source_file crates/concordia-replay/src/module.rs
+@source_line 71
+
+---
+
+@fn ReplayModule.start_play_in
+@purpose A pending recording joins the new play world: an end-of-tick hook fills it
+@sig (self, _: Engine, _: World) -> PlaySetup ! ApiError
+@calls [Pending.take, RecordingHandle.new, concordia-terra.Schedule.new, concordia-terra.Schedule.add_tick_end, concordia-terra.tick_end, RecordingHandle.lock]
+@trait_impl EngineModule
+@source_file crates/concordia-replay/src/module.rs
+@source_line 76
+
+---
+
+@type Rule
+@kind enum
+@purpose What a temporal operator waits for, with every duration in ticks
+@variants
+  | Within(u64)
+  | Always(u64?)
+  | Never(u64?)
+  | Eventually
+  | At(u64)
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-replay/src/monitor.rs
+@source_line 14
+
+---
+
+@type Monitor
+@kind struct
+@purpose One assertion being decided
+@fields
+  assertion: Assertion
+  start: u64
+  rule: Rule
+  aim: bool? — Lower is better (`<`, `<=`), or higher (`>`, `>=`); none for other predicates
+  closest: (f64, u64)?
+  outcome: AssertOutcome?
+@methods new, decided, observe, finish, track, decide
+@source_file crates/concordia-replay/src/monitor.rs
+@source_line 23
+
+---
+
+@fn Monitor.new
+@purpose A monitor for a checked assertion (durations already in ticks)
+@sig (assertion: Assertion) -> Monitor
+@calls [rule]
+@source_file crates/concordia-replay/src/monitor.rs
+@source_line 35
+
+---
+
+@fn Monitor.decided
+@purpose Whether it is decided
+@sig (self) -> bool
+@source_file crates/concordia-replay/src/monitor.rs
+@source_line 59
+
+---
+
+@fn Monitor.observe
+@purpose Takes tick `tick`'s sample (or the error reading it)
+@sig (mut self, tick: u64, sample: Result[Sample, str]) -> None
+@calls [Monitor.decided, Monitor.decide, Monitor.track, witness]
+@source_file crates/concordia-replay/src/monitor.rs
+@source_line 64
+
+---
+
+@fn Monitor.finish
+@purpose The run ended after `last` ticks: `always` and `never` over the whole run pass; the rest stay undecided
+@sig (mut self, last: u64) -> None
+@calls [Monitor.decided, Monitor.decide]
+@source_file crates/concordia-replay/src/monitor.rs
+@source_line 108
+
+---
+
+@fn Monitor.track
+@sig (mut self, tick: u64, sample: Sample) -> None
+@source_file crates/concordia-replay/src/monitor.rs
+@source_line 127
+
+---
+
+@fn Monitor.decide
+@sig (mut self, status: AssertStatus, tick: u64, witness: dict[str, Value]) -> None
+@source_file crates/concordia-replay/src/monitor.rs
+@source_line 139
+
+---
+
+@type Recording
+@kind struct
+@purpose Input changes and checkpoints of one recording
+@fields
+  header: ReplayHeader
+  rel: str — Project-relative path, as given
+  file: PathBuf — Where the replay is written
+  last: ActionStates?
+  inputs: [InputChange]
+  external: [ExternalOutput] — External outputs applied (LLM answers), and how many of the world's log were taken
+  external_seen: usize
+  checkpoints: [Checkpoint]
+  ticks: [str] — Each tick's world hash prefix, ticks 1, 2, … in order
+  stills: PathBuf? — Where checkpoint stills go (`.concordia/ddc`); none: recorded without stills
+  error: str?
+@methods new, begin, after_tick, note_inputs, note_external, note_state, tick_hash, counts, begin_state, finish_with, finish, checkpoint
+@source_file crates/concordia-replay/src/record.rs
+@source_line 17
+
+---
+
+@fn Recording.new
+@purpose An empty recording; [`Recording::begin`] takes its baseline
+@sig (header: ReplayHeader, rel: str, file: PathBuf, stills: PathBuf?) -> Recording
+@source_file crates/concordia-replay/src/record.rs
+@source_line 38
+
+---
+
+@fn Recording.begin
+@purpose Takes the action states before tick 0 and the tick-0 checkpoint
+@sig (mut self, world: World) -> None
+@calls [concordia-terra.World.resource, Recording.checkpoint]
+@source_file crates/concordia-replay/src/record.rs
+@source_line 60
+
+---
+
+@fn Recording.after_tick
+@purpose Records the tick just simulated: its input changes, its hash, and a checkpoint when due
+@sig (mut self, world: World) -> None
+@calls [Recording.note_inputs, Recording.note_external, Recording.note_state]
+@source_file crates/concordia-replay/src/record.rs
+@source_line 69
+
+---
+
+@fn Recording.note_inputs
+@purpose The action changes and typed text of the tick just simulated
+@sig (mut self, world: World) -> None
+@calls [tick_of, concordia-terra.World.resource]
+@source_file crates/concordia-replay/src/record.rs
+@source_line 76
+
+---
+
+@fn Recording.note_external
+@purpose External outputs applied since the last tick (the world logs them as they apply)
+@sig (mut self, world: World) -> None
+@calls [concordia-terra.World.resource]
+@source_file crates/concordia-replay/src/record.rs
+@source_line 96
+
+---
+
+@fn Recording.note_state
+@purpose The hash of the tick just simulated, and a checkpoint when one is due
+@sig (mut self, world: World) -> None
+@calls [tick_of, Recording.checkpoint, Recording.tick_hash]
+@source_file crates/concordia-replay/src/record.rs
+@source_line 111
+
+---
+
+@fn Recording.tick_hash
+@purpose Notes `tick`'s world hash (reusing a checkpoint taken on it)
+@sig (mut self, world: World, tick: u64) -> None
+@calls [concordia-terra.World.state_hash]
+@source_file crates/concordia-replay/src/record.rs
+@source_line 120
+
+---
+
+@fn Recording.counts
+@purpose Ticks with an input change, and checkpoints taken
+@sig (self) -> (usize, usize)
+@source_file crates/concordia-replay/src/record.rs
+@source_line 135
+
+---
+
+@fn Recording.begin_state
+@purpose Takes the tick-0 checkpoint only (inputs come from elsewhere: re-blessing a replay)
+@sig (mut self, world: World) -> None
+@calls [Recording.checkpoint]
+@source_file crates/concordia-replay/src/record.rs
+@source_line 140
+
+---
+
+@fn Recording.finish_with
+@purpose The finished replay with `inputs` in place of recorded ones
+@sig (self, world: World, inputs: [InputChange]) -> Replay ! str
+@calls [Recording.finish]
+@source_file crates/concordia-replay/src/record.rs
+@source_line 145
+
+---
+
+@fn Recording.finish
+@purpose The finished replay, with a last checkpoint at the current tick
+@sig (self, world: World) -> Replay ! str
+@calls [tick_of, Recording.checkpoint]
+@source_file crates/concordia-replay/src/record.rs
+@source_line 155
+
+---
+
+@fn Recording.checkpoint
+@sig (mut self, world: World) -> None
+@calls [checkpoint, store, take]
+@source_file crates/concordia-replay/src/record.rs
+@source_line 178
+
+---
+
+@type RecordingHandle
+@kind newtype
+@purpose The current play session's recording, shared with its end-of-tick hook; empty once stopped
+@fields
+  0: Arc[Mutex[Recording?]]
+@methods new, lock
+@implements [Clone, Default]
+@source_file crates/concordia-replay/src/record.rs
+@source_line 218
+
+---
+
+@fn RecordingHandle.new
+@sig (recording: Recording) -> RecordingHandle
+@source_file crates/concordia-replay/src/record.rs
+@source_line 221
+
+---
+
+@fn RecordingHandle.lock
+@sig (self) -> MutexGuard[Recording?]
+@source_file crates/concordia-replay/src/record.rs
+@source_line 225
+
+---
+
+@type Still
+@kind alias
+@purpose Component values by entity id, then component name (presentation-only components left out, as in the world hash)
+@fields
+  (alias): dict[str, dict[str, Value]]
+@source_file crates/concordia-replay/src/still.rs
+@source_line 15
+
+---
+
+@fn run_ab
+@purpose Runs `replay` here (expected) and on the build in `other` (actual) in lockstep
+@sig (engine: Engine, replay: Replay, other: str, mismatches: [Mismatch]) -> ReplayRunResult ! ApiError
+@calls [other_engine, first_difference, hash_of, examine]
+@source_file crates/concordia-replay/src/ab.rs
+@source_line 21
+
+---
+
+@fn other_engine
+@purpose The other build: an engine for `other` (absolute, or relative to this project) with the replay's scene open and its...
+@sig (engine: Engine, replay: Replay, other: str) -> Engine ! ApiError
+@calls [concordia-api.Engine.state, concordia-api.ApiError.new, concordia-api.Engine.project, concordia-api.ApiError.at, concordia-api.Engine.threads, ab::load]
+@source_file crates/concordia-replay/src/ab.rs
+@source_line 58
+
+---
+
+@fn ab::load
+@purpose A fresh play world with the replay's inputs; unknown actions refuse the run
+@sig (engine: Engine, replay: Replay) -> None ! ApiError
+@calls [prepare, concordia-api.ApiError.new]
+@source_file crates/concordia-replay/src/ab.rs
+@source_line 91
+
+---
+
+@fn first_difference
+@purpose Steps both a tick at a time; the first tick whose hashes differ
+@sig (a: Engine, b: Engine, ticks: u64) -> u64? ! ApiError
+@calls [concordia-api.Engine.step_play]
+@source_file crates/concordia-replay/src/ab.rs
+@source_line 103
+
+---
+
+@fn examine
+@purpose Replays both to just before `tick`, runs it observed, and reports the parts, the fields and the first system after...
+@sig (a: Engine, b: Engine, replay: Replay, tick: u64) -> Divergence ! ApiError
+@calls [ab::load, concordia-api.Engine.step_play, observed, concordia-api.Engine.world, concordia-api.ApiError.new, checkpoint, diff, take, diverged_parts]
+@source_file crates/concordia-replay/src/ab.rs
+@source_line 114
+
+---
+
+@fn observed
+@purpose One tick, with the world hash after each wave and phase flush
+@sig (engine: Engine) -> [(str, WorldHash)] ! ApiError
+@calls [concordia-api.Engine.step_play_observed, concordia-api.ApiError.new]
+@source_file crates/concordia-replay/src/ab.rs
+@source_line 164
+
+---
+
+@fn hash_of
+@sig (engine: Engine) -> str ! ApiError
+@calls [concordia-api.Engine.world, concordia-terra.World.state_hash, concordia-api.ApiError.new]
+@source_file crates/concordia-replay/src/ab.rs
+@source_line 179
+
+---
+
+@fn path
+@sig (p: AssertEvalParams) -> str ! ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.at]
+@source_file crates/concordia-replay/src/assert_method.rs
+@source_line 148
+
+---
+
+@fn monitors
+@purpose Parses and checks each assertion; the first problem names its index and the fix
+@sig (engine: Engine, texts: [str]) -> [Monitor] ! ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.at, concordia-api.Engine.registry, concordia-api.Engine.sim_rate, concordia-core.TickRate.hz, Monitor.new]
+@source_file crates/concordia-replay/src/assert_method.rs
+@source_line 159
+
+---
+
+@fn sample
+@sig (engine: Engine, monitors: [Monitor]) -> None ! ApiError
+@calls [concordia-api.Engine.world, tick_of, concordia-api.Engine.sim_rate, concordia-core.TickRate.hz, Eval.sample, Monitor.observe]
+@source_file crates/concordia-replay/src/assert_method.rs
+@source_line 183
+
+---
+
+@fn assert_method::run
+@purpose Samples tick 0, then steps one tick at a time until every assertion is decided or `until`
+@sig (engine: Engine, monitors: [Monitor], until: u64) -> AssertEvalResult ! ApiError
+@calls [sample, tick_of, concordia-api.Engine.world, concordia-api.Engine.step_play, Monitor.finish, result]
+@source_file crates/concordia-replay/src/assert_method.rs
+@source_line 198
+
+---
+
+@fn result
+@sig (monitors: [Monitor], ticks: u64) -> AssertEvalResult
+@source_file crates/concordia-replay/src/assert_method.rs
+@source_line 216
+
+---
+
+@fn live
+@purpose The predicate on the current play world (the edit world when not playing), now
+@sig (engine: Engine, texts: [str]) -> AssertEvalResult ! ApiError
+@calls [monitors, concordia-api.Engine.world, tick_of, concordia-api.Engine.sim_rate, concordia-core.TickRate.hz, Eval.sample, witness]
+@source_file crates/concordia-replay/src/assert_method.rs
+@source_line 226
+
+---
+
+@fn over_replay
+@purpose The assertions over a replay's inputs on a fresh play world (`force`: past header differences)
+@sig (engine: Engine, texts: [str], rel: str, force: bool) -> AssertEvalResult ! ApiError
+@calls [monitors, concordia-api.Engine.project_file, concordia-api.ApiError.new, concordia-api.ApiError.at, read_replay, prepare, mismatch_error, assert_method::run]
+@source_file crates/concordia-replay/src/assert_method.rs
+@source_line 272
+
+---
+
+@fn scenario
+@purpose A `.playtest.ron` scenario on the open scene (`force`: past its replay's header differences)
+@sig (engine: Engine, extra: [str], rel: str, force: bool) -> AssertEvalResult ! ApiError
+@calls [concordia-api.Engine.project_file, concordia-api.ApiError.new, concordia-api.ApiError.at, concordia-scene.read_document, concordia-api.Engine.scene_path, concordia-api.ApiError.suggest, over_replay, monitors, concordia-api.Engine.restart_play, concordia-terra.World.resource_mut, assert_method::run]
+@source_file crates/concordia-replay/src/assert_method.rs
+@source_line 296
+
+---
+
+@fn compare_replays
+@purpose Compares `a` (expected) with `b`, reading stills from the DDC at `ddc`: header fields, the first tick whose hash...
+@sig (a: Replay, b: Replay, ddc: Path) -> ReplayDiff
+@calls [mismatches, first_input_tick, first_tick, diverged_parts, still::load, diff]
+@source_file crates/concordia-replay/src/diff.rs
+@source_line 40
+
+---
+
+@fn first_input_tick
+@purpose The first tick where one replay's input change differs from the other's (or only one has one)
+@sig (a: Replay, b: Replay) -> u64?
+@source_file crates/concordia-replay/src/diff.rs
+@source_line 77
+
+---
+
+@fn first_tick
+@purpose The first tick (or common checkpoint, without per-tick hashes on both) that differs
+@sig (a: Replay, b: Replay) -> u64?
+@calls [Replay.tick_hash]
+@source_file crates/concordia-replay/src/diff.rs
+@source_line 87
+
+---
+
+@fn walk
+@purpose Follows `path` (object keys; `x`, `y`, `z`, `w` or digits index arrays)
+@sig (value: Value, path: [str]) -> Value?
+@source_file crates/concordia-replay/src/eval.rs
+@source_line 202
+
+---
+
+@fn witness
+@purpose The witness a report shows for a sample: the comparison's left side by its text
+@sig (p: Pred, sample: Sample) -> dict[str, Value]
+@source_file crates/concordia-replay/src/eval.rs
+@source_line 223
+
+---
+
+@fn read_replay
+@purpose Reads and checks replay text (version 1, or 0 migrated to 1): every hash, the per-tick hashes and tick order
+@sig (text: str) -> Replay ! ReplayError
+@calls [concordia-scene.read_document, check_hash, check_order, check_ticks, check_tick_hashes]
+@source_file crates/concordia-replay/src/format.rs
+@source_line 144
+
+---
+
+@fn write_replay
+@purpose Writes a replay as canonical RON
+@sig (replay: Replay) -> str ! ReplayError
+@calls [concordia-scene.write_document]
+@source_file crates/concordia-replay/src/format.rs
+@source_line 179
+
+---
+
+@fn check_tick_hashes
+@purpose Per-tick hashes (when present) cover ticks 1..=`ticks`: full lines of 64 ticks, then the rest, 16 hex digits each
+@sig (replay: Replay) -> None ! ReplayError
+@source_file crates/concordia-replay/src/format.rs
+@source_line 185
+
+---
+
+@fn check_hash
+@sig (at: str, value: str) -> None ! ReplayError
+@source_file crates/concordia-replay/src/format.rs
+@source_line 220
+
+---
+
+@fn check_order
+@purpose Ticks must strictly increase and not pass `ticks` (inputs: below it)
+@sig (list: str, ticks_of: impl Iterator[Item=u64], ticks: u64) -> None ! ReplayError
+@calls [check_ticks]
+@source_file crates/concordia-replay/src/format.rs
+@source_line 231
+
+---
+
+@fn check_ticks
+@purpose Ticks in order within the recording: strictly increasing, or (`strict` false) non-decreasing
+@sig (list: str, ticks_of: impl Iterator[Item=u64], ticks: u64, strict: bool) -> None ! ReplayError
+@source_file crates/concordia-replay/src/format.rs
+@source_line 240
+
+---
+
+@fn actor_name
+@sig (ctx: CallCtx) -> str
+@source_file crates/concordia-replay/src/methods.rs
+@source_line 262
+
+---
+
+@fn methods
+@purpose The module's methods
+@sig () -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@source_file crates/concordia-replay/src/methods.rs
+@source_line 269
+
+---
+
+@fn rule
+@purpose The start tick and the rule, unwrapping `after`
+@sig (t: Temporal, start: u64) -> (u64, Rule)
+@source_file crates/concordia-replay/src/monitor.rs
+@source_line 150
+
+---
+
+@fn checkpoint
+@purpose The world's hashes now
+@sig (world: World) -> Checkpoint ! EcsError
+@calls [concordia-terra.World.state_digest, tick_of]
+@source_file crates/concordia-replay/src/record.rs
+@source_line 197
+
+---
+
+@fn tick_of
+@purpose Ticks completed (0 before the clock exists)
+@sig (world: World) -> u64
+@calls [concordia-terra.World.resource]
+@source_file crates/concordia-replay/src/record.rs
+@source_line 212
+
+---
+
+@fn start
+@purpose `replay.record {action: start}`: a fresh play world from the scene, recorded
+@sig (engine: Engine, ctx: CallCtx, p: ReplayRecordParams) -> ReplayRecordResult ! ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.at, concordia-api.ApiError.suggest, concordia-api.Engine.project_file, current_header, actor_name, concordia-api.Engine.state, concordia-api.Engine.project, Recording.new, concordia-api.Engine.restart_play, recording, concordia-api.Engine.world, RecordingHandle.lock, status]
+@source_file crates/concordia-replay/src/recorder.rs
+@source_line 15
+
+---
+
+@fn stop
+@purpose `replay.record {action: stop}`: writes the replay, unless the code changed meanwhile
+@sig (engine: Engine, ctx: CallCtx) -> ReplayRecordResult ! ApiError
+@calls [recording, fingerprints, RecordingHandle.lock, not_recording, modules_mismatch, mismatch_error, concordia-api.Engine.world, concordia-api.ApiError.new, write, status]
+@source_file crates/concordia-replay/src/recorder.rs
+@source_line 61
+
+---
+
+@fn recording
+@purpose The play session's recording handle
+@sig (engine: Engine) -> RecordingHandle ! ApiError
+@calls [concordia-api.Engine.play_state]
+@source_file crates/concordia-replay/src/recorder.rs
+@source_line 98
+
+---
+
+@fn not_recording
+@sig () -> ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.suggest]
+@source_file crates/concordia-replay/src/recorder.rs
+@source_line 105
+
+---
+
+@fn write
+@purpose Writes `replay` to `file`, creating its directory
+@sig (file: Path, replay: Replay) -> None ! str
+@calls [write_replay]
+@source_file crates/concordia-replay/src/recorder.rs
+@source_line 114
+
+---
+
+@fn status
+@sig (state: str, path: str, tick: u64, counts: (usize, usize)) -> ReplayRecordResult
+@source_file crates/concordia-replay/src/recorder.rs
+@source_line 122
+
+---
+
+@fn prepare
+@purpose Starts a fresh play world at the replay's rate and loads its inputs; returns what differs from the recording (header...
+@sig (engine: Engine, replay: Replay) -> [Mismatch] ! ApiError
+@calls [mismatches, current_header, concordia-core.TickRate.from_hz, concordia-api.ApiError.new, concordia-api.Engine.restart_play, concordia-terra.World.insert_resource, concordia-core.ExternalInputs.playing, concordia-terra.World.resource_mut]
+@source_file crates/concordia-replay/src/runner.rs
+@source_line 22
+
+---
+
+@fn runner::run
+@purpose Steps the play world checkpoint by checkpoint, comparing (verify) or collecting (resimulate)
+@sig (engine: Engine, replay: Replay, mode: RunMode, mismatches: [Mismatch]) -> ReplayRunResult ! ApiError
+@calls [step_checking, advance_to, fields_at, diverged_parts, concordia-api.Engine.world, tick_of, concordia-terra.World.state_hash, concordia-api.ApiError.new]
+@source_file crates/concordia-replay/src/runner.rs
+@source_line 83
+
+---
+
+@fn fields_at
+@purpose The values that differ at `expected`'s tick, from its still; or why they aren't known
+@sig (engine: Engine, expected: Checkpoint) -> ([FieldDiff], str?) ! ApiError
+@calls [concordia-api.Engine.project, still::load, take, concordia-api.Engine.world, concordia-api.ApiError.new, diff]
+@source_file crates/concordia-replay/src/runner.rs
+@source_line 149
+
+---
+
+@fn rebless
+@purpose Replays `replay`'s inputs on the current code and rewrites `file` with fresh hashes, stills (when it had them) and...
+@sig (engine: Engine, replay: Replay, (rel,file): (str, Path), recorded_by: str, mismatches: [Mismatch]) -> ReplayRunResult ! ApiError
+@calls [current_header, concordia-api.Engine.project, Recording.new, Recording.begin_state, concordia-api.Engine.world, concordia-api.Engine.step_play, Recording.note_state, concordia-terra.World.state_hash, concordia-api.ApiError.new, Recording.finish_with, write]
+@source_file crates/concordia-replay/src/runner.rs
+@source_line 173
+
+---
+
+@fn step_checking
+@purpose Steps the play world one tick at a time up to `to`, comparing each tick's hash with the recorded one; returns the...
+@sig (engine: Engine, replay: Replay, to: u64) -> u64? ! ApiError
+@calls [tick_of, concordia-api.Engine.world, concordia-api.Engine.step_play, Replay.tick_hash]
+@source_file crates/concordia-replay/src/runner.rs
+@source_line 228
+
+---
+
+@fn advance_to
+@purpose Steps the play world to `tick` (if it is behind) and returns its checkpoint there
+@sig (engine: Engine, tick: u64) -> Checkpoint ! ApiError
+@calls [tick_of, concordia-api.Engine.world, concordia-api.Engine.step_play, checkpoint, concordia-api.ApiError.new]
+@source_file crates/concordia-replay/src/runner.rs
+@source_line 244
+
+---
+
+@fn take
+@purpose `world`'s hashed component values
+@sig (world: World) -> Still ! str
+@calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.component_names, concordia-terra.World.is_presentation, concordia-terra.World.get_dyn]
+@source_file crates/concordia-replay/src/still.rs
+@source_line 21
+
+---
+
+@fn store
+@purpose Stores `still` in the DDC at `root`; returns its key
+@sig (root: Path, still: Still) -> str ! str
+@calls [concordia-core.DdcKey.of, concordia-core.Ddc.new, concordia-core.Ddc.put]
+@source_file crates/concordia-replay/src/still.rs
+@source_line 42
+
+---
+
+@fn still::load
+@purpose The still under `key` in the DDC at `root` (`None` if it is not cached)
+@sig (root: Path, key: str) -> Still?
+@calls [concordia-core.Ddc.new, concordia-core.Ddc.get]
+@source_file crates/concordia-replay/src/still.rs
+@source_line 52
+
+---
+
+@fn diff
+@purpose The values that differ between `expected` and `actual`, entity by entity and component by component, at most...
+@sig (expected: Still, actual: Still) -> [FieldDiff]
+@calls [components, field, present]
+@source_file crates/concordia-replay/src/still.rs
+@source_line 60
+
+---
+
+@fn present
+@sig [T](v: T?) -> Value
+@source_file crates/concordia-replay/src/still.rs
+@source_line 76
+
+---
+
+@fn components
+@sig (id: str, a: dict[str, Value], b: dict[str, Value], out: [FieldDiff]) -> None
+@calls [values, field]
+@source_file crates/concordia-replay/src/still.rs
+@source_line 80
+
+---
+
+@fn values
+@purpose Descends objects and arrays of the same shape; reports leaves (or shapes) that differ
+@sig (id: str, component: str, path: str, a: Value, b: Value, out: [FieldDiff]) -> None
+@calls [field]
+@source_file crates/concordia-replay/src/still.rs
+@source_line 102
+
+---
+
+@fn field
+@sig (entity: str, component: str, path: str, expected: Value, actual: Value) -> FieldDiff
+@source_file crates/concordia-replay/src/still.rs
+@source_line 133
+
+---
+
+@fn current_header
+@purpose The header a recording started now would have (for `task`, when given)
+@sig (engine: Engine, recorded_by: str, checkpoint_every: u32, task: str?) -> ReplayHeader ! ApiError
+@calls [concordia-api.Engine.scene_path, concordia-api.ApiError.from_kind, concordia-api.Engine.world, concordia-terra.World.state_hash, concordia-api.ApiError.new, concordia-core.version, platform, manifest_hash, concordia-api.Engine.sim_seed, concordia-api.Engine.sim_rate, concordia-core.TickRate.hz, concordia-api.Engine.threads, fingerprints]
+@source_file crates/concordia-replay/src/verify.rs
+@source_line 11
+
+---
+
+@fn platform
+@purpose This build's OS and CPU, e.g. `macos-aarch64`
+@sig () -> str
+@source_file crates/concordia-replay/src/verify.rs
+@source_line 42
+
+---
+
+@fn manifest_hash
+@purpose BLAKE3 of the project's `concordia.toml` (of nothing when there is none)
+@sig (engine: Engine) -> str
+@calls [concordia-api.Engine.project]
+@source_file crates/concordia-replay/src/verify.rs
+@source_line 47
+
+---
+
+@fn fingerprints
+@purpose What the engine runs: every module's fingerprints, then the template catalog's
+@sig (engine: Engine) -> [Fingerprint]
+@calls [concordia-api.Engine.fingerprints, templates_fingerprint]
+@source_file crates/concordia-replay/src/verify.rs
+@source_line 53
+
+---
+
+@fn templates_fingerprint
+@purpose The template catalog (built-ins and project files) by the BLAKE3 of each template's name, traits and components; a...
+@sig (engine: Engine) -> Fingerprint
+@calls [concordia-api.Engine.template_catalog, concordia-terra-sim.TemplateCatalog.iter]
+@source_file crates/concordia-replay/src/verify.rs
+@source_line 61
+
+---
+
+@fn mismatches
+@purpose The fields a run must match: engine, platform, manifest, scene, scene hash, seed, tick rate, and module code and content
+@sig (recorded: ReplayHeader, current: ReplayHeader) -> [Mismatch]
+@calls [modules_mismatch]
+@source_file crates/concordia-replay/src/verify.rs
+@source_line 86
+
+---
+
+@fn modules_mismatch
+@purpose The module fingerprints that differ, as `module/name@hash` lists
+@sig (recorded: ReplayHeader, current: ReplayHeader) -> Mismatch
+@source_file crates/concordia-replay/src/verify.rs
+@source_line 132
+
+---
+
+@fn diverged_parts
+@purpose The parts whose hash differs between two checkpoints (missing on either side included)
+@sig (expected: Checkpoint, actual: Checkpoint) -> [str]
+@source_file crates/concordia-replay/src/verify.rs
+@source_line 149
+
+---
+
+@fn mismatch_error
+@purpose `ReplayMismatch` listing `mismatches`
+@sig (what: str, mismatches: [Mismatch]) -> ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.with]
+@source_file crates/concordia-replay/src/verify.rs
+@source_line 159

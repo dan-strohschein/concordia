@@ -1,0 +1,1926 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-render/vsm
+@lang rust
+@version 0.0.0
+@purpose Virtual shadow maps (M4 4.7, ADR-0091): page-based shadows for the sun (a clipmap) with a physical page pool, page...
+@depends [concordia-api, concordia-render, concordia-render-types, concordia-render/graph, concordia-rhi]
+@aid_version 0.2
+@code_version git:21f6544c
+
+---
+
+@const PAIR_BYTES
+@purpose Bytes of one pair: (caster, level, page in the level, physical page)
+@type u64
+@value 16
+@source_file crates/concordia-render/src/vsm/bin.rs
+@source_line 17
+
+---
+
+@const LEVEL0_EXTENT
+@purpose Width of level 0 in metres (level `i` is `LEVEL0_EXTENT · 2^i`)
+@type f32
+@value 8.0
+@source_file crates/concordia-render/src/vsm/clipmap.rs
+@source_line 14
+
+---
+
+@const ROW_LEVELS
+@purpose Row of the first level's origin (`VSM_ROW_LEVELS`)
+@type usize
+@value 14
+@source_file crates/concordia-render/src/vsm/frame.rs
+@source_line 11
+
+---
+
+@const MAX_CHUNKS
+@purpose Most pool buffers (16 384 pages of 1024)
+@type usize
+@value 16
+@source_file crates/concordia-render/src/vsm/frame.rs
+@source_line 13
+
+---
+
+@const LEVEL_ENTRIES
+@purpose Table entries per level
+@type u32
+@value PAGES_PER_SIDE * PAGES_PER_SIDE
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 21
+
+---
+
+@const HISTOGRAM_WORDS
+@purpose Words of the eviction histogram (one per age) and its result (threshold, quota, deficit)
+@type u32
+@value 256 + 4
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 23
+
+---
+
+@const COUNT_WORDS
+@purpose Words of the counts buffer: requested, resident, starved, the clear's dispatch (3 words), new, drawn, evicted, kept,...
+@type u32
+@value 18
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 27
+
+---
+
+@const FLAG_DIRTY
+@purpose Entry flags as the kernels take them (`PageFlags` in bits 16–23)
+@type u32
+@value (PageFlags::DIRTY.bits() as u32) << 16
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 701
+
+---
+
+@const FLAG_DYNAMIC
+@type u32
+@value (PageFlags::DYNAMIC.bits() as u32) << 16
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 702
+
+---
+
+@const FLAG_INVALIDATED
+@type u32
+@value (PageFlags::INVALIDATED.bits() as u32) << 16
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 703
+
+---
+
+@const FLAG_HELD
+@purpose `flag_spheres`' need: any entry holding a page
+@type u32
+@value 0
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 705
+
+---
+
+@const FLAG_RESIDENT
+@purpose `flag_spheres`' need: resident entries (requested and valid)
+@type u32
+@value ((PageFlags::REQUESTED.bits() | PageFlags::VALID.bits()) as u32) << 16
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 707
+
+---
+
+@const DYNAMIC_FRAMES
+@purpose Frames an `Auto` caster stays dynamic after it last moved
+@type u64
+@value 60
+@source_file crates/concordia-render/src/vsm/ledger.rs
+@source_line 11
+
+---
+
+@const LOCAL_TEXELS
+@purpose Texels per map side at mip 0
+@type u32
+@value 8192
+@source_file crates/concordia-render/src/vsm/local.rs
+@source_line 13
+
+---
+
+@const LOCAL_PAGES
+@purpose Pages per map side at mip 0
+@type u32
+@value LOCAL_TEXELS / super::PAGE_TEXELS
+@source_file crates/concordia-render/src/vsm/local.rs
+@source_line 15
+
+---
+
+@const LOCAL_MIPS
+@purpose Mips per map (64² pages down to 1)
+@type u32
+@value 7
+@source_file crates/concordia-render/src/vsm/local.rs
+@source_line 17
+
+---
+
+@const MAP_ENTRIES
+@purpose Table entries per map (64² + 32² + … + 1²)
+@type u32
+@value 5461
+@source_file crates/concordia-render/src/vsm/local.rs
+@source_line 19
+
+---
+
+@const FACES
+@purpose Maps per light slot (a point light's six faces; a spot uses the first)
+@type u32
+@value 6
+@source_file crates/concordia-render/src/vsm/local.rs
+@source_line 21
+
+---
+
+@const NEAR
+@purpose The maps' near plane (m)
+@type f32
+@value 0.05
+@source_file crates/concordia-render/src/vsm/local.rs
+@source_line 23
+
+---
+
+@const MAX_SPOT_FOV
+@purpose Widest spot cone (full angle, radians) drawn as one map; wider cones use six faces
+@type f32
+@value 120.0 * std::f32::consts::PI / 180.0
+@source_file crates/concordia-render/src/vsm/local.rs
+@source_line 25
+
+---
+
+@const GUARD_TEXELS
+@purpose Texels of guard band past a cube face's edge at mip 0
+@type f32
+@value 2.0
+@source_file crates/concordia-render/src/vsm/local.rs
+@source_line 27
+
+---
+
+@const FACE_AXES
+@purpose The cube face axes, in face order (+X, −X, +Y, −Y, +Z, −Z)
+@type [Vec3; 6]
+@source_file crates/concordia-render/src/vsm/local.rs
+@source_line 80
+
+---
+
+@const CHUNK_PAGES
+@purpose Pages per pool buffer
+@type u32
+@value 1024
+@source_file crates/concordia-render/src/vsm/pool.rs
+@source_line 7
+
+---
+
+@const PAGE_WORDS
+@purpose `u32` texels per page
+@type u32
+@value PAGE_TEXELS * PAGE_TEXELS
+@source_file crates/concordia-render/src/vsm/pool.rs
+@source_line 9
+
+---
+
+@const PAGE_TEXELS
+@purpose Texels per page side
+@type u32
+@value 128
+@source_file crates/concordia-render/src/vsm/table.rs
+@source_line 5
+
+---
+
+@const PAGES_PER_SIDE
+@purpose Pages per virtual map side
+@type u32
+@value 128
+@source_file crates/concordia-render/src/vsm/table.rs
+@source_line 7
+
+---
+
+@const VIRTUAL_TEXELS
+@purpose Texels per virtual map side
+@type u32
+@value PAGE_TEXELS * PAGES_PER_SIDE
+@source_file crates/concordia-render/src/vsm/table.rs
+@source_line 9
+
+---
+
+@type RenderSetShadows
+@kind struct
+@purpose Switch the sun's shadows between cascaded (`csm`) and virtual shadow maps (`vsm`; falls back to `csm` where the...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-render/src/vsm/api.rs
+@source_line 13
+
+---
+
+@fn RenderSetShadows.call
+@sig (engine: Engine, _: CallCtx, p: RenderSetShadowsParams) -> RenderSetShadowsResult ! ApiError
+@calls [concordia-render.set_shadow_technique]
+@trait_impl Method
+@source_file crates/concordia-render/src/vsm/api.rs
+@source_line 37
+
+---
+
+@type RenderSetShadowsParams
+@kind struct
+@purpose `render.set_shadows` params
+@fields
+  technique: ShadowTechnique — `csm` or `vsm`
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/vsm/api.rs
+@source_line 18
+
+---
+
+@type RenderSetShadowsResult
+@kind struct
+@purpose `render.set_shadows` result: the technique asked for
+@fields
+  technique: ShadowTechnique — The technique asked for
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/vsm/api.rs
+@source_line 25
+
+---
+
+@type BinPipelines
+@kind struct
+@purpose The binning pipelines
+@fields
+  unit_count: Pipeline
+  unit_emit: Pipeline
+  unit_args: Pipeline
+  meshlet_count: Pipeline
+  meshlet_emit: Pipeline
+  meshlet_args: Pipeline
+  meshlet_ranks: Pipeline
+  zero: Pipeline — `vsm_zero` (the counts past the survivors)
+  scan: ScanPipelines
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-render/src/vsm/bin.rs
+@source_line 21
+
+---
+
+@type BinInputs
+@kind struct
+@purpose What binning the levels' meshlet survivors reads (`MeshletJob::bin_inputs`)
+@fields
+  buckets: u32
+  entries: Buffer — The compacted entries (a buffer: the page draw reads it too)
+  args: Buffer — The cull's arguments (survivors per bucket)
+  total: u32
+  instances: u32
+  meshes: u32
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-render/src/vsm/bin.rs
+@source_line 36
+
+---
+
+@type MeshletBins
+@kind struct
+@purpose One frame's binning of the levels' meshlet survivors, recorded: one draw of every pair
+@fields
+  pairs: Buffer
+  args: Buffer — One `DrawIndirect` record
+  totals: Buffer — [pairs wanted, pairs kept]
+  entries: Buffer — The survivors the pairs name
+  commands: [Command]
+@methods prepare, commands
+@implements [Debug, Clone]
+@source_file crates/concordia-render/src/vsm/bin.rs
+@source_line 49
+
+---
+
+@fn MeshletBins.prepare
+@purpose Allocates the ranks, counts, scan and room for `capacity` pairs of `vertices` vertices each, over the plan's...
+@sig (device: dyn Device, up: Uploads, pipelines: BinPipelines, (input,buckets,capacity,vertices): (BinInputs, u32, u32, u32), (params,views,table): (u32, u32, u32), class: u32, keep: [Buffer]) -> MeshletBins ! RenderError
+@calls [bin::storage, concordia-render.Scan.prepare, concordia-rhi.Device.buffer_index, bin::words, concordia-render.groups, indirect_barrier, concordia-render.compute_barrier, concordia-render.Scan.commands]
+@source_file crates/concordia-render/src/vsm/bin.rs
+@source_line 63
+
+---
+
+@fn MeshletBins.commands
+@purpose The binning's dispatches
+@sig (self) -> [Command]
+@source_file crates/concordia-render/src/vsm/bin.rs
+@source_line 156
+
+---
+
+@type Unit
+@kind struct
+@purpose A non-meshlet caster instance in one level: its world bounding sphere and where it draws
+@fields
+  sphere: Vec4 — Centre (xyz) and radius (w)
+  draw: u32 — Its draw (an index into the caster draws)
+  level: u32
+  instance: u32 — Its row in the frame's instance table
+  dynamic: bool — Drawn into dynamic pages (4.7b).
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-render/src/vsm/bin.rs
+@source_line 163
+
+---
+
+@type DrawSpan
+@kind struct
+@purpose One caster draw's units (consecutive) and vertex count
+@fields
+  first: u32
+  units: u32
+  vertices: u32
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-render/src/vsm/bin.rs
+@source_line 177
+
+---
+
+@type UnitBins
+@kind struct
+@purpose One frame's binning of non-meshlet casters, recorded
+@fields
+  units: Buffer — The units (the page draw reads their instances)
+  pairs: Buffer — The pairs, by draw
+  args: Buffer — One `DrawIndirect` record per draw
+  bases: Buffer — Each draw's first pair
+  totals: Buffer — [pairs wanted, pairs kept]
+  commands: [Command]
+@methods prepare, commands
+@implements [Debug, Clone]
+@source_file crates/concordia-render/src/vsm/bin.rs
+@source_line 185
+
+---
+
+@fn UnitBins.prepare
+@purpose Uploads `units` (ordered by draw, then level) and `spans`, and allocates room for `capacity` pairs; `None` without units
+@sig (device: dyn Device, up: Uploads, pipelines: BinPipelines, (units,spans,capacity): ([Unit], [DrawSpan], u32), (params,views,table): (u32, u32, u32), class: u32, keep: [Buffer]) -> UnitBins? ! RenderError
+@calls [concordia-render.push_rows, concordia-render.push_rows_u32, concordia-render.Uploads.buffer, bin::storage, concordia-render.Scan.prepare, concordia-rhi.Device.buffer_index, bin::words, group_rows, concordia-render.compute_barrier, concordia-render.Scan.commands, indirect_barrier]
+@source_file crates/concordia-render/src/vsm/bin.rs
+@source_line 202
+
+---
+
+@fn UnitBins.commands
+@purpose The binning's dispatches; the pairs, arguments and bases are ready for indirect draws and vertex reads after them
+@sig (self) -> [Command]
+@source_file crates/concordia-render/src/vsm/bin.rs
+@source_line 309
+
+---
+
+@type CacheKey
+@kind struct
+@purpose What kept pages depend on as a whole; a change clears the cache
+@fields
+  view: u64 — The view the pages were requested for (one cached view at a time)
+  light_dir: Vec3 — The sun's travel direction (compared bit for bit)
+  levels: u8 — Clipmap levels
+  pool_pages: u32 — Physical pages
+  depth: (f32, f32) — The light-space depth range (far, near) stored depth is relative to
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-render/src/vsm/cache.rs
+@source_line 10
+
+---
+
+@type CacheReset
+@kind enum
+@purpose Why the cache was cleared
+@variants
+  | First — Nothing was cached yet
+  | View — Another view was drawn
+  | Light — The sun turned
+  | Settings — `levels` or `pool_pages` changed
+  | DepthRange — The casters outgrew the depth range
+  | Off — `cache = false`: every frame starts empty
+  | Scene — A scene was opened or re-sent
+  | Technique — The shadow technique changed
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/vsm/cache.rs
+@source_line 26
+
+---
+
+@type CacheState
+@kind struct
+@purpose The key the cache was built for and the reset waiting for the next frame
+@fields
+  key: CacheKey?
+  pending: CacheReset?
+  last: CacheReset?
+  was_off: bool
+@methods begin, reset, last_reset
+@implements [Debug, Default, Clone]
+@source_file crates/concordia-render/src/vsm/cache.rs
+@source_line 47
+
+---
+
+@fn CacheState.begin
+@purpose Starts a frame with `key`; returns why the cache must be cleared first, if it must
+@sig (mut self, key: CacheKey, cache: bool) -> CacheReset?
+@calls [change]
+@source_file crates/concordia-render/src/vsm/cache.rs
+@source_line 56
+
+---
+
+@fn CacheState.reset
+@purpose Clears the cache at the next frame for `why`
+@sig (mut self, why: CacheReset) -> None
+@source_file crates/concordia-render/src/vsm/cache.rs
+@source_line 76
+
+---
+
+@fn CacheState.last_reset
+@purpose The last reason the cache was cleared
+@sig (self) -> CacheReset?
+@source_file crates/concordia-render/src/vsm/cache.rs
+@source_line 81
+
+---
+
+@type ClipLevel
+@kind struct
+@purpose One clipmap level
+@fields
+  index: u32 — Level index
+  view_proj: Mat4 — World → light clip (reverse-Z orthographic) over the level's square
+  origin_page: IVec2
+  camera_light: Vec2
+@methods extent, page_world, origin_page, origin_world, world_page, camera_light
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-render/src/vsm/clipmap.rs
+@source_line 18
+
+---
+
+@fn ClipLevel.extent
+@purpose Width in metres
+@sig (self) -> f32
+@calls [level_extent]
+@source_file crates/concordia-render/src/vsm/clipmap.rs
+@source_line 29
+
+---
+
+@fn ClipLevel.page_world
+@purpose Width of one page in metres
+@sig (self) -> f32
+@calls [ClipLevel.extent]
+@source_file crates/concordia-render/src/vsm/clipmap.rs
+@source_line 34
+
+---
+
+@fn ClipLevel.origin_page
+@purpose The level's corner in light space, in pages
+@sig (self) -> IVec2
+@source_file crates/concordia-render/src/vsm/clipmap.rs
+@source_line 39
+
+---
+
+@fn ClipLevel.origin_world
+@purpose The level's corner in light space (m)
+@sig (self) -> Vec2
+@calls [ClipLevel.page_world]
+@source_file crates/concordia-render/src/vsm/clipmap.rs
+@source_line 44
+
+---
+
+@fn ClipLevel.world_page
+@purpose The world page (light space, y up; the table's key) of in-level page `page` (row 0 at the top, as the virtual texels...
+@sig (self, page: IVec2) -> IVec2
+@source_file crates/concordia-render/src/vsm/clipmap.rs
+@source_line 50
+
+---
+
+@fn ClipLevel.camera_light
+@purpose The camera in light space (m)
+@sig (self) -> Vec2
+@source_file crates/concordia-render/src/vsm/clipmap.rs
+@source_line 59
+
+---
+
+@type Clipmap
+@kind struct
+@purpose Every level of the sun's clipmap for one frame
+@fields
+  light_view: Mat4 — World → light view (rotation only; shared by every level)
+  levels: [ClipLevel] — Finest first
+  depth: (f32, f32) — The light-space depth range (far, near) every level covers
+@methods fit, depth_span
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-render/src/vsm/clipmap.rs
+@source_line 66
+
+---
+
+@fn Clipmap.fit
+@purpose `levels` levels for a light travelling along `light_dir`, centred on `camera`, over the light-space depths `depth`...
+@sig (light_dir: Vec3, camera: Vec3, levels: u8, depth: (f32, f32)) -> Clipmap
+@calls [concordia-render.light_rotation, level]
+@source_file crates/concordia-render/src/vsm/clipmap.rs
+@source_line 78
+
+---
+
+@fn Clipmap.depth_span
+@purpose Metres of light-space depth the levels cover
+@sig (self) -> f32
+@source_file crates/concordia-render/src/vsm/clipmap.rs
+@source_line 92
+
+---
+
+@type Footprint
+@kind enum
+@purpose How big one screen pixel is in the world
+@variants
+  | PerMetre(f32) — Perspective: metres per pixel per metre of distance (`2 tan(fov/2) / height`)
+  | Fixed(f32) — Orthographic: metres per pixel
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-render/src/vsm/frame.rs
+@source_line 17
+
+---
+
+@type ParamsIn
+@kind struct
+@purpose What the parameter block holds
+@fields
+  settings: VsmSettings
+  clipmap: Clipmap
+  eye: Vec3
+  footprint: Footprint
+  pcf_radius: u32
+  chunks: [u32] — Bindless indices of the pool buffers
+  inv_view_proj: Mat4 — The camera's (unjittered) inverse view-projection
+  previous: [IVec2] — Each level's origin (in pages) last frame, for releasing slots scrolled out (4.7b).
+  tables: [u32; 3] — Bindless indices of the page table, the dynamic table (4.7b) and the local lights' rows (4.7c; a header row of zeros...
+  sun: bool — Whether the sun casts (its pages are marked; 4.7c).
+  soft: (u32, f32, u32) — Soft shadows (4.7d): samples, the sun's angular radius, the noise's frame (0: fixed)
+@source_file crates/concordia-render/src/vsm/frame.rs
+@source_line 25
+
+---
+
+@type VsmPipelines
+@kind struct
+@purpose The page work's compute pipelines
+@fields
+  zero: Pipeline
+  age: Pipeline
+  invalidate: Pipeline
+  release_dynamic: Pipeline
+  release_range: Pipeline
+  entry_flags: Pipeline
+  dynamic_allocate: Pipeline
+  composite: Pipeline
+  mark: Pipeline
+  flags: Pipeline
+  update: Pipeline
+  free_flags: Pipeline
+  age_histogram: Pipeline
+  threshold: Pipeline
+  age_flags: Pipeline
+  evict: Pipeline
+  free_list: Pipeline
+  allocate: Pipeline
+  draw_list: Pipeline
+  counts: Pipeline
+  clear: Pipeline
+  scan: ScanPipelines
+@methods create
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 35
+
+---
+
+@fn VsmPipelines.create
+@purpose Every page-work kernel of `vsm_page.slang`, made by `kernel`, with the shared scan
+@sig (kernel: fn(str) -> Result[Pipeline, RenderError], scan: ScanPipelines) -> VsmPipelines ! RenderError
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 62
+
+---
+
+@type VsmPool
+@kind struct
+@purpose The physical page pool: persistent buffers of at most 1024 pages, re-made when its size changes
+@fields
+  layout: PoolLayout?
+  chunks: [(Buffer, u32)]
+@methods ensure, destroy
+@implements [Default]
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 95
+
+---
+
+@fn VsmPool.ensure
+@purpose The pool's buffers (and bindless indices) for `layout`
+@sig (mut self, device: dyn Device, layout: PoolLayout) -> [(Buffer, u32)] ! RenderError
+@calls [VsmPool.destroy, PoolLayout.chunks, concordia-rhi.Device.create_buffer, PoolLayout.chunk_bytes, concordia-rhi.Device.buffer_index]
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 102
+
+---
+
+@fn VsmPool.destroy
+@purpose Frees the buffers
+@sig (mut self, device: dyn Device) -> None
+@calls [concordia-rhi.Device.destroy_buffer]
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 127
+
+---
+
+@type PageStore
+@kind struct
+@purpose The pages kept across frames (M4 4.7b): the page table and the physical pages' owners (entry + 1, 0 free), re-made...
+@fields
+  shape: (u32, u32)?
+  buffers: (Buffer, Buffer)?
+@methods ensure, destroy
+@implements [Default]
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 138
+
+---
+
+@fn PageStore.ensure
+@purpose The table (`entries` entries: the sun's levels, then the local maps) and owner buffers over `pool` pages, and...
+@sig (mut self, device: dyn Device, (entries,pool): (u32, u32)) -> ((Buffer, Buffer), bool) ! RenderError
+@calls [PageStore.destroy, concordia-rhi.Device.create_buffer, page_usage]
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 146
+
+---
+
+@fn PageStore.destroy
+@purpose Frees the buffers
+@sig (mut self, device: dyn Device) -> None
+@calls [concordia-rhi.Device.destroy_buffer]
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 171
+
+---
+
+@type PageWork
+@kind struct
+@purpose One frame's page buffers and their recorded work
+@fields
+  pipelines: VsmPipelines
+  levels: u32
+  local_entries: u32 — Table entries of the local maps (after the sun's levels; 4.7c).
+  pool: u32
+  keep_frames: u32
+  table: Buffer — The page table (levels × 128² entries, then the local maps; persistent)
+  pages: Buffer — Physical page → its table entry + 1 (0 free; persistent)
+  counts: Buffer — [`COUNT_WORDS`] words
+  list: Buffer — The physical pages to draw this frame, in allocation order
+  dynamic: Buffer — Each entry's dynamic physical page + 1 this frame (0: none)
+  copies: Buffer — (static page, dynamic page) per dynamic page, for the composite
+  bufs: Bufs
+  scans: Scans
+  index: Indices
+@methods prepare, views, entries, begin, invalidate, flag_spheres, entry_flags, composite, mark, allocate, free_scan, clear
+@implements [Debug, Clone]
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 190
+
+---
+
+@fn PageWork.prepare
+@purpose Allocates a frame's request, scan, free, eviction, list and count buffers (returned in `keep`) around the persistent...
+@sig (device: dyn Device, up: Uploads, pipelines: VsmPipelines, shape: WorkShape, keep: [Buffer]) -> PageWork ! RenderError
+@calls [gpu::storage, concordia-render.Scan.prepare, concordia-rhi.Device.buffer_index]
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 303
+
+---
+
+@fn PageWork.views
+@purpose Views: the sun's levels, then every local map's mips (4.7c).
+@sig (self) -> u32
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 398
+
+---
+
+@fn PageWork.entries
+@purpose Table entries: the sun's levels, then the local maps
+@sig (self) -> u32
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 404
+
+---
+
+@fn PageWork.begin
+@purpose Starts the frame: clears the store when `reset`, releases the table ranges in `releases` (first entry, count: local...
+@sig (self, reset: bool, params: u32, releases: [(u32, u32)]) -> [Command]
+@calls [PageWork.entries, gpu::words, dispatch, concordia-render.compute_barrier]
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 411
+
+---
+
+@fn PageWork.invalidate
+@purpose Flags the held pages under each of `count` world spheres (bindless buffer `spheres`, one `float4` each) in every...
+@sig (self, spheres: (u32, u32), blocks: (u32, u32)) -> [Command]
+@calls [PageWork.flag_spheres]
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 450
+
+---
+
+@fn PageWork.flag_spheres
+@purpose Ors `flag` into every entry under each of `count` spheres that holds a page and has `need`
+@sig (self, (spheres,count): (u32, u32), (params,views): (u32, u32), (flag,need): (u32, u32)) -> [Command]
+@calls [gpu::words, PageWork.views, concordia-render.compute_barrier]
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 455
+
+---
+
+@fn PageWork.entry_flags
+@purpose `out[j]` = 1 for each entry (allocation order) holding a page with `mask` set
+@sig (self, (buffer,index): (Buffer, u32), mask: u32) -> [Command]
+@calls [gpu::words, PageWork.entries, dispatch, concordia-render.compute_barrier]
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 476
+
+---
+
+@fn PageWork.composite
+@purpose Copies each dynamic page's static page into it (one group per page), before the dynamic casters draw
+@sig (self, params: u32, pool: [Buffer]) -> [Command]
+@calls [gpu::words, pool_barrier]
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 487
+
+---
+
+@fn PageWork.mark
+@purpose Marks the table from depth texture `depth` (bindless, `size` pixels) with parameter block `params` and depth views...
+@sig (self, (depth,size): (u32, [u32; 2]), (params,views): (u32, u32)) -> [Command]
+@calls [gpu::words, concordia-render.compute_barrier]
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 501
+
+---
+
+@fn PageWork.allocate
+@purpose Decides residency, releases, evicts and allocates; gives resident pages under the dynamic casters' `movers` spheres...
+@sig (self, movers: (u32, u32), blocks: (u32, u32)) -> [Command]
+@calls [PageWork.entries, gpu::words, dispatch, concordia-render.compute_barrier, concordia-render.Scan.commands, PageWork.free_scan, PageWork.flag_spheres, PageWork.entry_flags, indirect_barrier]
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 519
+
+---
+
+@fn PageWork.free_scan
+@purpose The free flags of the pool's pages and their scan
+@sig (self) -> [Command]
+@calls [gpu::words, dispatch, concordia-render.compute_barrier, concordia-render.Scan.commands]
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 654
+
+---
+
+@fn PageWork.clear
+@purpose Clears the listed pages of the pool described by `params` (one group per page)
+@sig (self, params: u32, pool: [Buffer]) -> [Command]
+@calls [gpu::words]
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 667
+
+---
+
+@type Bufs
+@kind struct
+@fields
+  requests: Buffer
+  needs: Buffer
+  free: Buffer
+  histogram: Buffer
+  eq: Buffer
+  dirty: Buffer
+  free_list: Buffer
+  movers: Buffer
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 215
+
+---
+
+@type Scans
+@kind struct
+@fields
+  requests: Scan
+  needs: Scan
+  free: Scan
+  eq: Scan
+  dirty: Scan
+  movers: Scan
+@implements [Debug, Clone]
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 227
+
+---
+
+@type Indices
+@kind struct
+@fields
+  table: u32
+  pages: u32
+  counts: u32
+  list: u32
+  requests: u32
+  scanned: u32
+  needs: u32
+  need_scan: u32
+  free: u32
+  free_scan: u32
+  free_list: u32
+  histogram: u32
+  eq: u32
+  eq_scan: u32
+  dirty: u32
+  dirty_scan: u32
+  dynamic: u32
+  copies: u32
+  movers: u32
+  mover_scan: u32
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 237
+
+---
+
+@type WorkShape
+@kind struct
+@purpose What a frame's page work keeps and sizes: the persistent table and owners, the levels, the pool and `keep_frames`
+@fields
+  store: (Buffer, Buffer)
+  levels: u32
+  local_entries: u32 — Table entries of the local maps (4.7c).
+  pool: u32
+  keep_frames: u32
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 291
+
+---
+
+@type JobIn
+@kind struct
+@purpose What a frame's VSM work is planned from
+@fields
+  settings: VsmSettings
+  light_dir: Vec3 — The sun's travel direction
+  eye: Vec3 — The camera's position and (unjittered) view-projection
+  camera: Mat4
+  footprint: Footprint
+  pcf_radius: u32
+  casters: (Vec3, Vec3) — Every caster's world bounds (min, max)
+  view: u64 — The view the frame is for (one cached view at a time)
+  states: [(VisKey, CasterInput)] — Every shadow caster this frame, by key (the ledger compares them with last frame's)
+  locals: [(EntityId, SlotLight, f32)] — Shadowed spot and point lights in view: entity, light, importance (4.7c).
+  sun: bool — Whether the sun casts (else only local lights mark pages)
+  soft: (f32, u32) — The sun's angular radius (4.7d) and the soft shadows' noise frame (0: a fixed pattern)
+@source_file crates/concordia-render/src/vsm/job.rs
+@source_line 21
+
+---
+
+@type VsmResources
+@kind struct
+@purpose What virtual shadow maps keep between frames: the pool, the page store, the depth range, each level's last origin...
+@fields
+  pool: VsmPool
+  store: PageStore
+  depth_range: (f32, f32)?
+  cache: CacheState
+  origins: [IVec2]
+  ledger: CasterLedger[VisKey]
+  locals: LocalSlots
+@methods destroy, forget_depth_range
+@implements [Default]
+@source_file crates/concordia-render/src/vsm/job.rs
+@source_line 47
+
+---
+
+@fn VsmResources.destroy
+@purpose Frees the GPU buffers
+@sig (mut self, device: dyn Device) -> None
+@calls [VsmPool.destroy, PageStore.destroy]
+@source_file crates/concordia-render/src/vsm/job.rs
+@source_line 59
+
+---
+
+@fn VsmResources.forget_depth_range
+@purpose Forgets the depth range (its settings changed)
+@sig (mut self) -> None
+@source_file crates/concordia-render/src/vsm/job.rs
+@source_line 65
+
+---
+
+@type VsmJob
+@kind struct
+@purpose One frame's VSM work
+@fields
+  clipmap: Clipmap
+  work: PageWork
+  params: u32 — Bindless index of the parameter block
+  views: u32 — Bindless index of the depth views (the camera, then each level)
+  pool: [Buffer] — The pool's buffers
+  reset: CacheReset? — Why the store is cleared before this frame, if it is
+  stale: (u32, u32) — Bindless index and count of the spheres whose pages are stale
+  movers: (u32, u32) — Bindless index and count of the dynamic casters' spheres
+  dynamic: set[VisKey] — The dynamic casters' keys (the renderer draws them into dynamic pages)
+  static_hint_moved: [VisKey] — `Static`-hinted casters that moved this frame
+  releases: [(u32, u32)] — Table ranges (first entry, count) released at the frame's start: local lights that changed or left their slot (4.7c).
+  local_lights: [EntityId?] — Each slot's light (4.7c; its rows carry the slot)
+  local_slots: [SlotLight?] — Each slot's light as its maps were made
+  local_dropped: usize — Shadowed local lights beyond the slots
+@methods prepare
+@implements [Debug, Clone]
+@source_file crates/concordia-render/src/vsm/job.rs
+@source_line 72
+
+---
+
+@fn VsmJob.prepare
+@purpose Plans the frame: fits the clipmap (keeping `depth_range` while the casters fit in it), ensures the pool, uploads the...
+@sig (device: dyn Device, up: Uploads, pipelines: VsmPipelines, input: JobIn, res: VsmResources, keep: [Buffer]) -> VsmJob ! RenderError
+@calls [PoolLayout.new, concordia-render.light_rotation, stable_depth_range, light_z_range, Clipmap.fit, LocalSlots.update, PageStore.ensure, CacheState.reset, CacheState.begin, CasterLedger.update, concordia-render.Uploads.buffer, ClipLevel.origin_page, VsmPool.ensure, PageWork.prepare, local_rows, concordia-rhi.Device.buffer_index, params_rows, local_views, depth_views]
+@source_file crates/concordia-render/src/vsm/job.rs
+@source_line 105
+
+---
+
+@type CasterDraws
+@kind struct
+@purpose What draws a frame's VSM casters, one page per pair (M4 4.7a2): the levels' meshlet job (its cull runs as...
+@fields
+  cull: MeshletJob?
+  pipelines: (Pipeline, Pipeline) — The page pipelines (M1 casters, meshlets)
+  layers: [CasterLayer; 2] — Static casters into pages to redraw, then dynamic casters into dynamic (or polluted) pages
+  composite: [Command] — The composite's dispatch (static → dynamic copies)
+  pool: [Buffer] — The pool, written here and read by `forward`
+  entries: u32 — Slots in the levels' meshlet plan (their cull codes are read back)
+@source_file crates/concordia-render/src/vsm/job.rs
+@source_line 317
+
+---
+
+@type CasterLayer
+@kind struct
+@purpose One class of casters' binning and draws
+@fields
+  meshlet_bins: MeshletBins?
+  unit_bins: UnitBins?
+  m1: [bytes] — Per M1 caster draw: its push constants (`VsmPagePush`)
+  meshlet_push: bytes — The meshlet pairs' push constants (`MeshletPagePush`)
+@methods bin, draw, totals
+@implements [Default]
+@source_file crates/concordia-render/src/vsm/job.rs
+@source_line 333
+
+---
+
+@fn CasterLayer.bin
+@purpose The binning's dispatches
+@sig (self) -> impl Iterator[Item=Command]
+@calls [MeshletBins.commands, UnitBins.commands]
+@source_file crates/concordia-render/src/vsm/job.rs
+@source_line 344
+
+---
+
+@fn CasterLayer.draw
+@purpose The layer's page draws, inside a 128 × 128 attachment-less pass
+@sig (self, (m1,meshlets): (Pipeline, Pipeline)) -> [Command]
+@source_file crates/concordia-render/src/vsm/job.rs
+@source_line 350
+
+---
+
+@fn CasterLayer.totals
+@purpose The pair totals' buffers (for the stats)
+@sig (self) -> impl Iterator[Item=Buffer]
+@source_file crates/concordia-render/src/vsm/job.rs
+@source_line 378
+
+---
+
+@type CasterState
+@kind struct
+@purpose What a caster looks like to the shadow pages: its world sphere (the one binning and invalidation use) and a hash of...
+@fields
+  sphere: Vec4 — World centre and radius
+  shape: u64 — Hash of what else changes its depth
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-render/src/vsm/ledger.rs
+@source_line 16
+
+---
+
+@type CasterInput
+@kind struct
+@purpose A caster as the frame sees it: its state, whether it is skinned, and its hint
+@fields
+  state: CasterState — Sphere and shape
+  skinned: bool — Skinned casters are always dynamic
+  hint: Mobility — `MeshRenderer.mobility`.
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-render/src/vsm/ledger.rs
+@source_line 25
+
+---
+
+@type LedgerFrame
+@kind struct
+@purpose One frame's verdict
+@generic_params K
+@fields
+  stale: [Vec4] — Spheres whose static pages are stale, in key order
+  dynamic: [K] — The dynamic casters, in key order
+  dynamic_spheres: [Vec4] — Their spheres, in the same order
+  static_hint_moved: [K] — `Static`-hinted casters that moved this frame
+@methods default
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-render/src/vsm/ledger.rs
+@source_line 36
+
+---
+
+@fn LedgerFrame.default
+@sig () -> LedgerFrame
+@trait_impl Default
+@source_file crates/concordia-render/src/vsm/ledger.rs
+@source_line 48
+
+---
+
+@type Entry
+@kind struct
+@fields
+  state: CasterState
+  dynamic: bool
+  moved_at: u64?
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-render/src/vsm/ledger.rs
+@source_line 59
+
+---
+
+@type CasterLedger
+@kind struct
+@purpose Last frame's casters by key
+@generic_params K
+@fields
+  last: dict[K, Entry]
+  frame: u64
+@methods default, update, clear
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-render/src/vsm/ledger.rs
+@source_line 67
+
+---
+
+@fn CasterLedger.default
+@sig () -> CasterLedger
+@trait_impl Default
+@source_file crates/concordia-render/src/vsm/ledger.rs
+@source_line 73
+
+---
+
+@fn CasterLedger.update
+@purpose Records this frame's casters, classifies them and lists what went stale
+@sig (mut self, now: impl IntoIterator[Item=(K, CasterInput)]) -> LedgerFrame[K]
+@calls [LedgerFrame.default, same]
+@source_file crates/concordia-render/src/vsm/ledger.rs
+@source_line 83
+
+---
+
+@fn CasterLedger.clear
+@purpose Forgets every caster (the cache was cleared)
+@sig (mut self) -> None
+@source_file crates/concordia-render/src/vsm/ledger.rs
+@source_line 138
+
+---
+
+@type LocalMap
+@kind struct
+@purpose One local map: world → its reverse-Z clip space, and its full field of view
+@fields
+  view_proj: Mat4 — World → clip (reverse-Z: the near plane at depth 1)
+  fov: f32 — Full field of view (radians), square
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-render/src/vsm/local.rs
+@source_line 53
+
+---
+
+@type SlotLight
+@kind struct
+@purpose A selected light as its slot holds it (M4 4.7c).
+@fields
+  position: Vec3 — World position
+  direction: Vec3 — Travel direction (spots)
+  range: f32 — Range (the maps' far plane)
+  spot: f32? — A spot's outer half-angle (`None`: a point light)
+  settings: LocalShadowSettings — Its shadow settings
+  source_radius: f32 — The emitting sphere's radius (4.7d; 0: a point)
+@methods maps
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-render/src/vsm/local.rs
+@source_line 119
+
+---
+
+@fn SlotLight.maps
+@purpose Its maps: one for a spot that fits [`MAX_SPOT_FOV`], else six cube faces
+@sig (self) -> [LocalMap]
+@calls [spot_map, cube_faces]
+@source_file crates/concordia-render/src/vsm/local.rs
+@source_line 136
+
+---
+
+@type LocalFrame
+@kind struct
+@purpose One frame's local slots: each slot's light (or none) and the slots whose pages must go (their light changed, left or...
+@fields
+  slots: [SlotLight?]
+  entities: [EntityId?] — Each slot's light's entity
+  released: [u32] — Slot indices to release at the frame's start
+  dropped: usize — Shadowed lights beyond the slots (shaded unshadowed)
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-render/src/vsm/local.rs
+@source_line 203
+
+---
+
+@type LocalSlots
+@kind struct
+@purpose The selected local lights across frames: the selection (its slot count follows the shadowed lights present, rounded...
+@fields
+  selection: LocalSelection[EntityId]?
+  last: [SlotLight?]
+@methods update
+@implements [Debug, Default]
+@source_file crates/concordia-render/src/vsm/local.rs
+@source_line 216
+
+---
+
+@fn LocalSlots.update
+@purpose Selects from `candidates` (entity, light, importance) into at most `max` slots
+@sig (mut self, max: u8, candidates: [(EntityId, SlotLight, f32)]) -> LocalFrame
+@calls [concordia-render.LocalSelection.new, concordia-render.LocalSelection.select, concordia-render.LocalSelection.key]
+@source_file crates/concordia-render/src/vsm/local.rs
+@source_line 223
+
+---
+
+@type PoolError
+@kind newtype
+@purpose A pool size outside 64..=16 384 pages
+@fields
+  0: u32
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-render/src/vsm/pool.rs
+@source_line 14
+
+---
+
+@type PoolLayout
+@kind struct
+@purpose Where each physical page lives
+@fields
+  pages: u32
+@methods new, pages, chunks, chunk_bytes, total_bytes, address
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-render/src/vsm/pool.rs
+@source_line 18
+
+---
+
+@fn PoolLayout.new
+@purpose A pool of `pages` (64..=16 384)
+@sig (pages: u32) -> PoolLayout ! PoolError
+@source_file crates/concordia-render/src/vsm/pool.rs
+@source_line 24
+
+---
+
+@fn PoolLayout.pages
+@purpose Physical pages
+@sig (self) -> u32
+@source_file crates/concordia-render/src/vsm/pool.rs
+@source_line 32
+
+---
+
+@fn PoolLayout.chunks
+@purpose Buffers
+@sig (self) -> u32
+@source_file crates/concordia-render/src/vsm/pool.rs
+@source_line 37
+
+---
+
+@fn PoolLayout.chunk_bytes
+@purpose Bytes of buffer `chunk` (0 past the last)
+@sig (self, chunk: u32) -> u64
+@source_file crates/concordia-render/src/vsm/pool.rs
+@source_line 42
+
+---
+
+@fn PoolLayout.total_bytes
+@purpose Bytes of the whole pool
+@sig (self) -> u64
+@source_file crates/concordia-render/src/vsm/pool.rs
+@source_line 51
+
+---
+
+@fn PoolLayout.address
+@purpose Buffer and first `u32` of physical page `page`
+@sig (self, page: u32) -> (u32, u32)
+@source_file crates/concordia-render/src/vsm/pool.rs
+@source_line 56
+
+---
+
+@type ShadowTechnique
+@kind enum
+@purpose Which shadow technique the sun uses (`[render] shadows`)
+@variants
+  | csm — Cascaded shadow maps (M1)
+  | vsm — Virtual shadow maps (falls back to `csm` where the device can't run them)
+@implements [Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/vsm/settings.rs
+@source_line 9
+
+---
+
+@type Shadows
+@kind struct
+@purpose The sun's shadow settings a renderer runs with: the technique and `[render.vsm]`.
+@fields
+  technique: ShadowTechnique — `csm` or `vsm`
+  vsm: VsmSettings — The virtual shadow maps' pool, levels and biases
+@implements [Debug, Clone, Copy, Default, PartialEq]
+@source_file crates/concordia-render/src/vsm/settings.rs
+@source_line 19
+
+---
+
+@type VsmSettings
+@kind struct
+@purpose `[render.vsm]`: the virtual shadow maps' sizes and biases (validated when read)
+@fields
+  pool_pages: u32 — Physical pages (128² texels, 64 KB each), 64..=16 384
+  levels: u8 — Clipmap levels, 1..=24.
+  resolution_bias: f32 — Level offset, −4..=4: −1 finer, +1 coarser
+  max_distance: f32 — Distance the coarse floor covers in metres, (0, 100 000]
+  depth_bias: f32 — Receiver depth bias in shadow texels, 0..=10.
+  normal_bias: f32 — Receiver offset along the normal in shadow texels, 0..=10.
+  keep_frames: u8 — Frames an unrequested page is kept before it is freed, 0..=255 (M4 4.7b).
+  cache: bool — Keep pages across frames; off redraws every page every frame (the oracle)
+  max_local_lights: u8 — Shadowed spot and point lights given virtual shadow maps per frame, 0..=64 (M4 4.7c).
+  soft_samples: u8 — Samples of a sized light's soft shadow (blocker search and filter each), 1..=64 (M4 4.7d).
+@methods validate, default, try_from
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default, TryFrom[RawVsm]]
+@source_file crates/concordia-render/src/vsm/settings.rs
+@source_line 29
+
+---
+
+@fn VsmSettings.validate
+@purpose Checks every field's range (as reading `[render.vsm]` does)
+@sig (self) -> None ! str
+@calls [VsmSettings.try_from, RawVsm.from]
+@source_file crates/concordia-render/src/vsm/settings.rs
+@source_line 56
+
+---
+
+@fn VsmSettings.default
+@sig () -> VsmSettings
+@trait_impl Default
+@source_file crates/concordia-render/src/vsm/settings.rs
+@source_line 62
+
+---
+
+@fn VsmSettings.try_from
+@sig (r: RawVsm) -> VsmSettings ! str
+@calls [within]
+@trait_impl TryFrom[RawVsm]
+@source_file crates/concordia-render/src/vsm/settings.rs
+@source_line 120
+
+---
+
+@type RawVsm
+@kind struct
+@purpose `[render.vsm]` as written, before validation
+@fields
+  pool_pages: u32
+  levels: u8
+  resolution_bias: f32
+  max_distance: f32
+  depth_bias: f32
+  normal_bias: f32
+  keep_frames: u32
+  cache: bool
+  max_local_lights: u32
+  soft_samples: u32
+@methods default, from
+@implements [Debug, Clone, Copy, Serialize, Deserialize, Default, From[VsmSettings]]
+@source_file crates/concordia-render/src/vsm/settings.rs
+@source_line 81
+
+---
+
+@fn RawVsm.default
+@sig () -> RawVsm
+@calls [VsmSettings.default]
+@trait_impl Default
+@source_file crates/concordia-render/src/vsm/settings.rs
+@source_line 95
+
+---
+
+@fn RawVsm.from
+@sig (s: VsmSettings) -> RawVsm
+@trait_impl From[VsmSettings]
+@source_file crates/concordia-render/src/vsm/settings.rs
+@source_line 101
+
+---
+
+@type ShadowStats
+@kind struct
+@purpose The sun's shadows in the last frame
+@fields
+  requested: ShadowTechnique — The technique asked for (`[render] shadows` or `render.set_shadows`).
+  technique: ShadowTechnique — The technique that ran (`csm` when `vsm` can't run on the device)
+  reason: str? — Why `vsm` fell back to `csm`, when it did
+  pool_pages: u32 — Physical pages in the pool (virtual shadow maps)
+  levels: u32 — Clipmap levels
+  pages_requested: u64 — Pages some pixel asked for
+  pages_allocated: u64 — Requested pages that hold a physical page this frame (resident)
+  pages_starved: u64 — Requested pages the pool had no room for (their pixels read a coarser level)
+  shadow_meshlets: u64 — Meshlets drawn into the levels (each culled for its level and its pages)
+  page_draws: u64 — Caster-page pairs drawn: each caster drawn once per page due under it (4.7a2).
+  page_draws_dropped: u64 — Pairs past the pair buffers' room, not drawn (their pages lose those casters' shadows)
+  cache: bool — Whether pages are kept across frames (`[render.vsm] cache`, M4 4.7b).
+  cache_reset: CacheReset? — Why kept pages were last thrown away, if they ever were
+  pages_cached: u64 — Resident pages kept from earlier frames and not drawn
+  pages_new: u64 — Resident pages that got a physical page this frame (drawn)
+  pages_rendered_static: u64 — Static pages drawn this frame (new or invalidated)
+  pages_invalidated: u64 — Resident pages redrawn because a caster under them changed
+  pages_kept: u64 — Pages held though no pixel asked for them (kept for `keep_frames`)
+  pages_evicted: u64 — Kept pages evicted, oldest first, to make room for new ones
+  pool_used: u64 — Physical pages in use (resident, kept and dynamic)
+  pages_dynamic: u64 — Resident pages with a dynamic page this frame (redrawn with the dynamic casters)
+  pages_dynamic_fallback: u64 — Pages under dynamic casters without room for a dynamic page (drawn into the static page, which is redrawn next frame)
+  casters_dynamic: u64 — Casters drawn into dynamic pages (skinned, `Movable`, or moved in the last 60 frames)
+  static_hint_moved: u64 — `Static`-hinted casters that moved this frame (their static pages were redrawn)
+  local_lights_shadowed: u64 — Spot and point lights given virtual shadow maps this frame (4.7c).
+  local_lights_dropped: u64 — Shadowed spot and point lights beyond `max_local_lights` (shaded unshadowed)
+  local_pages_requested: u64 — The local lights' pages some pixel asked for
+  local_pages_allocated: u64 — The local lights' requested pages that hold a physical page
+@implements [Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/vsm/stats.rs
+@source_line 15
+
+---
+
+@type VsmReadback
+@kind struct
+@purpose A frame's VSM counts and the levels' cull codes on their way back (readback buffers)
+@fields
+  counts: Buffer
+  drawn: Buffer? — How many of the levels' cull codes say Drawn (one word, tallied on the GPU; M8 8.14).
+  totals: [Buffer] — Each binning's (pairs wanted, pairs kept)
+@methods read
+@implements [Debug, Clone]
+@source_file crates/concordia-render/src/vsm/stats.rs
+@source_line 77
+
+---
+
+@fn VsmReadback.read
+@purpose Reads the counts into `stats`
+@sig (self, device: dyn Device, stats: ShadowStats) -> None ! RenderError
+@calls [words_of]
+@source_file crates/concordia-render/src/vsm/stats.rs
+@source_line 87
+
+---
+
+@type PageEntry
+@kind newtype
+@purpose One page-table entry: bits 0–15 the physical page + 1 (0: none), 16–23 flags, 24–31 age
+@fields
+  0: u32
+@methods new, from_bits, bits, physical, flags, age
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-render/src/vsm/table.rs
+@source_line 32
+
+---
+
+@fn PageEntry.new
+@purpose An entry; `physical` is below `u16::MAX`
+@sig (physical: u16?, flags: PageFlags, age: u8) -> PageEntry
+@source_file crates/concordia-render/src/vsm/table.rs
+@source_line 39
+
+---
+
+@fn PageEntry.from_bits
+@purpose From its bits
+@sig (bits: u32) -> PageEntry
+@source_file crates/concordia-render/src/vsm/table.rs
+@source_line 46
+
+---
+
+@fn PageEntry.bits
+@purpose Its bits
+@sig (self) -> u32
+@source_file crates/concordia-render/src/vsm/table.rs
+@source_line 51
+
+---
+
+@fn PageEntry.physical
+@purpose The physical page
+@sig (self) -> u16?
+@source_file crates/concordia-render/src/vsm/table.rs
+@source_line 56
+
+---
+
+@fn PageEntry.flags
+@purpose The flags
+@sig (self) -> PageFlags
+@source_file crates/concordia-render/src/vsm/table.rs
+@source_line 61
+
+---
+
+@fn PageEntry.age
+@purpose Frames since last requested
+@sig (self) -> u8
+@source_file crates/concordia-render/src/vsm/table.rs
+@source_line 66
+
+---
+
+@fn units_for
+@purpose The units of instance caster draws `casters` (consecutive instances each, whose world spheres and dynamic flags are...
+@sig (casters: [ShadowDraw], spheres: [(Vec4, bool)], views: fn(usize, Vec4) -> [u32]) -> ([Unit], [DrawSpan])
+@source_file crates/concordia-render/src/vsm/bin.rs
+@source_line 318
+
+---
+
+@fn world_sphere
+@purpose The world bounding sphere (centre, radius) of the object box `bounds` placed by `world`
+@sig (bounds: (Vec3, Vec3), world: Mat4) -> Vec4
+@calls [concordia-render.world_bounds]
+@source_file crates/concordia-render/src/vsm/bin.rs
+@source_line 357
+
+---
+
+@fn caster_sphere
+@purpose The sphere VSM invalidation uses for a caster with object-space box `bounds` placed by `world` (M4 4.7b): it holds...
+@sig (bounds: (Vec3, Vec3), world: Mat4) -> Vec4
+@calls [world_sphere, enclose]
+@source_file crates/concordia-render/src/vsm/bin.rs
+@source_line 368
+
+---
+
+@fn enclose
+@purpose The smallest sphere holding spheres `a` and `b` (centre, radius)
+@sig (a: Vec4, b: Vec4) -> Vec4
+@source_file crates/concordia-render/src/vsm/bin.rs
+@source_line 386
+
+---
+
+@fn group_rows
+@purpose One group per item for `n` items, in rows of 65 535 groups
+@sig (n: u32) -> [u32; 3]
+@source_file crates/concordia-render/src/vsm/bin.rs
+@source_line 400
+
+---
+
+@fn bin::words
+@purpose Push constants of `words`
+@sig (w: [u32]) -> Command
+@source_file crates/concordia-render/src/vsm/bin.rs
+@source_line 409
+
+---
+
+@fn bin::storage
+@purpose A frame's GPU-only storage buffer of `bytes` bytes (indirect arguments too)
+@sig (device: dyn Device, up: Uploads, bytes: u64, label: str) -> Buffer ! RenderError
+@calls [concordia-render.Uploads.alloc]
+@source_file crates/concordia-render/src/vsm/bin.rs
+@source_line 414
+
+---
+
+@fn change
+@purpose Why kept pages stop matching when the key goes from `old` to `new`, if they do
+@sig (old: CacheKey, new: CacheKey) -> CacheReset?
+@source_file crates/concordia-render/src/vsm/cache.rs
+@source_line 87
+
+---
+
+@fn level
+@sig (light_view: Mat4, eye: Vec3, index: u32, (z_far,z_near): (f32, f32)) -> ClipLevel
+@calls [level_extent]
+@source_file crates/concordia-render/src/vsm/clipmap.rs
+@source_line 97
+
+---
+
+@fn level_extent
+@purpose Width of level `level` in metres
+@sig (level: u32) -> f32
+@source_file crates/concordia-render/src/vsm/clipmap.rs
+@source_line 114
+
+---
+
+@fn texel_world
+@purpose World size of one texel of level `level`
+@sig (level: u32) -> f32
+@calls [level_extent]
+@source_file crates/concordia-render/src/vsm/clipmap.rs
+@source_line 119
+
+---
+
+@fn pixel_footprint
+@purpose World size one pixel covers at `distance` with vertical field of view `fov_y` over `height` pixels (orthographic...
+@sig (distance: f32, fov_y: f32, height: u32) -> f32
+@source_file crates/concordia-render/src/vsm/clipmap.rs
+@source_line 125
+
+---
+
+@fn level_for_footprint
+@purpose The finest level whose texels are at least `footprint · 2^bias` wide (at most one shadow texel per screen pixel),...
+@sig (footprint: f32, bias: f32, levels: u8) -> u32
+@calls [texel_world]
+@source_file crates/concordia-render/src/vsm/clipmap.rs
+@source_line 131
+
+---
+
+@fn stable_depth_range
+@purpose A light-space depth range `(far, near)` covering `casters` (their z range): `previous` while the casters fit inside...
+@sig (casters: (f32, f32), previous: (f32, f32)?) -> (f32, f32)
+@source_file crates/concordia-render/src/vsm/clipmap.rs
+@source_line 144
+
+---
+
+@fn floor_level
+@purpose The coarse floor: the finest level at least eight times `max_distance` wide, so a frame's floor pages stay few (at...
+@sig (max_distance: f32, levels: u8) -> u32
+@source_file crates/concordia-render/src/vsm/frame.rs
+@source_line 48
+
+---
+
+@fn params_rows
+@purpose The parameter rows (mirrors `VsmParams`, `vsm_origin` and `vsm_previous_origin` in `vsm.slang`): the fixed rows,...
+@sig (p: ParamsIn) -> bytes
+@calls [floor_level, concordia-render.push_rows_u32, concordia-render.push_rows, texel_world, concordia-render.columns, ClipLevel.origin_page, Clipmap.depth_span]
+@source_file crates/concordia-render/src/vsm/frame.rs
+@source_line 55
+
+---
+
+@fn depth_views
+@purpose The depth views: the camera's view-projection, each level's (`cascade_xform` rows), the light view...
+@sig (camera: Mat4, clipmap: Clipmap, locals: [Mat4]) -> bytes
+@calls [concordia-render.push_rows, concordia-render.columns]
+@source_file crates/concordia-render/src/vsm/frame.rs
+@source_line 117
+
+---
+
+@fn page_usage
+@sig () -> BufferUsage
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 180
+
+---
+
+@fn gpu::storage
+@sig (device: dyn Device, up: Uploads, words: u32, label: str) -> Buffer ! RenderError
+@calls [concordia-render.Uploads.alloc, page_usage]
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 260
+
+---
+
+@fn gpu::words
+@sig [const N: usize](w: [u32; N]) -> Command
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 277
+
+---
+
+@fn dispatch
+@purpose A dispatch of 256-thread groups covering `count` threads
+@sig (count: u32) -> Command
+@calls [concordia-render.groups]
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 282
+
+---
+
+@fn pool_barrier
+@purpose Compute writes of the pool before page draws, composites and `forward`'s reads
+@sig (pool: [Buffer]) -> Command
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 710
+
+---
+
+@fn indirect_barrier
+@purpose Compute writes of `buffers` before indirect dispatches and later shader reads
+@sig (buffers: [Buffer]) -> Command
+@source_file crates/concordia-render/src/vsm/gpu.rs
+@source_line 733
+
+---
+
+@fn light_z_range
+@purpose The light-space z range (far, near) of the box `bounds`
+@sig (light_view: Mat4, (lo,hi): (Vec3, Vec3)) -> (f32, f32)
+@source_file crates/concordia-render/src/vsm/job.rs
+@source_line 237
+
+---
+
+@fn add_page_passes
+@purpose `vsm.age`, `vsm.mark` (from the camera's single-sample `depth`, `size` pixels), `vsm.allocate` and `vsm.clear`, in...
+@sig (graph: RenderGraph, job: VsmJob, (depth,size): (GraphTexture, [u32; 2]), device: Arc[dyn Device]) -> None
+@calls [PageWork.begin, concordia-render/graph.RenderGraph.add_pass_recorded, PageWork.invalidate, concordia-rhi.Device.texture_index, concordia-render/graph.PassContext.texture, PageWork.mark, PageWork.allocate, PageWork.clear]
+@source_file crates/concordia-render/src/vsm/job.rs
+@source_line 251
+
+---
+
+@fn add_render_pass
+@purpose `vsm.cull` (compute route), `vsm.bin` (both layers) and `vsm.render`: a 128 × 128 attachment-less pass of the static...
+@sig (graph: RenderGraph, draws: CasterDraws) -> None
+@calls [concordia-render.MeshletJob.add_named_pass, concordia-render/graph.RenderGraph.add_pass_recorded, concordia-rhi.CommandList.push, pool_written]
+@source_file crates/concordia-render/src/vsm/job.rs
+@source_line 386
+
+---
+
+@fn pool_written
+@purpose Fragment writes of the pool before the composite's and `forward`'s reads and the next draws
+@sig (pool: [Buffer]) -> Command
+@source_file crates/concordia-render/src/vsm/job.rs
+@source_line 436
+
+---
+
+@fn caster_box
+@purpose A caster's box for invalidation: its mesh's bounds `aabb` grown to hold each meshlet sphere (centre, radius) in...
+@sig (aabb: (Vec3, Vec3), spheres: impl IntoIterator[Item=(Vec3, f32)]) -> (Vec3, Vec3)
+@source_file crates/concordia-render/src/vsm/ledger.rs
+@source_line 145
+
+---
+
+@fn same
+@purpose Whether two states are the same bit for bit
+@sig (a: CasterState, b: CasterState) -> bool
+@source_file crates/concordia-render/src/vsm/ledger.rs
+@source_line 155
+
+---
+
+@fn mip_side
+@purpose Pages per side of `mip`
+@sig (mip: u32) -> u32
+@source_file crates/concordia-render/src/vsm/local.rs
+@source_line 30
+
+---
+
+@fn mip_offset
+@purpose Where `mip` starts within a map (coarsest first)
+@sig (mip: u32) -> u32
+@calls [mip_side]
+@source_file crates/concordia-render/src/vsm/local.rs
+@source_line 36
+
+---
+
+@fn map_entry
+@purpose The table entry of page `page` (x, y) of `mip` of map `map`, the maps starting at entry `base`
+@sig (base: u32, map: u32, mip: u32, page: [u32; 2]) -> u32
+@calls [mip_side, mip_offset]
+@source_file crates/concordia-render/src/vsm/local.rs
+@source_line 43
+
+---
+
+@fn map
+@purpose A map at `position` looking along `dir` with full field of view `fov` out to `range`
+@sig (position: Vec3, dir: Vec3, fov: f32, range: f32) -> LocalMap
+@source_file crates/concordia-render/src/vsm/local.rs
+@source_line 61
+
+---
+
+@fn spot_map
+@purpose A spot light's map (full field of view twice the outer angle), or `None` when the cone is wider than...
+@sig (position: Vec3, dir: Vec3, outer: f32, range: f32) -> LocalMap?
+@calls [map]
+@source_file crates/concordia-render/src/vsm/local.rs
+@source_line 74
+
+---
+
+@fn cube_faces
+@purpose A point light's six faces: 90° plus a guard band of [`GUARD_TEXELS`] at mip 0 on each side
+@sig (position: Vec3, range: f32) -> [LocalMap; 6]
+@calls [map]
+@source_file crates/concordia-render/src/vsm/local.rs
+@source_line 90
+
+---
+
+@fn cube_face_of
+@purpose The cube face whose axis is `dir`'s major axis
+@sig (dir: Vec3) -> u32
+@source_file crates/concordia-render/src/vsm/local.rs
+@source_line 96
+
+---
+
+@fn local_mip
+@purpose The finest mip whose texel is at least `footprint · 2^bias` wide at `distance` from the light, for a map of full...
+@sig (footprint: f32, distance: f32, fov: f32, bias: f32) -> u32
+@source_file crates/concordia-render/src/vsm/local.rs
+@source_line 107
+
+---
+
+@fn local_rows
+@purpose The locals buffer (`VsmLocal` in `vsm.slang`): a header row (slots, first local depth view, first local table entry,...
+@sig (slots: [SlotLight?], view_base: u32, entry_base: u32) -> bytes
+@calls [SlotLight.maps, concordia-render-types.PcfKernel.radius]
+@source_file crates/concordia-render/src/vsm/local.rs
+@source_line 151
+
+---
+
+@fn local_views
+@purpose Every slot's map views, slot by slot, six per slot (unused ones the identity)
+@sig (slots: [SlotLight?]) -> [Mat4]
+@source_file crates/concordia-render/src/vsm/local.rs
+@source_line 190
+
+---
+
+@fn views_in_range
+@purpose The local views (`levels + map * LOCAL_MIPS + mip`) a caster with world sphere `sphere` (centre, radius) may draw...
+@sig (slots: [SlotLight?], levels: u32, sphere: Vec4) -> [u32]
+@calls [SlotLight.maps]
+@source_file crates/concordia-render/src/vsm/local.rs
+@source_line 271
+
+---
+
+@fn supported
+@purpose Whether a device can run virtual shadow maps, or why not (the renderer then runs CSM)
+@sig (caps: RhiCaps) -> None ! str
+@source_file crates/concordia-render/src/vsm/mod.rs
+@source_line 47
+
+---
+
+@fn within
+@purpose `value` lies in `lo..=hi` (NaN does not)
+@sig (key: str, value: f64, lo: f64, hi: f64) -> None ! str
+@source_file crates/concordia-render/src/vsm/settings.rs
+@source_line 151
+
+---
+
+@fn words_of
+@sig (device: dyn Device, buffer: Buffer, count: u32) -> [u32] ! RenderError
+@calls [concordia-rhi.Device.read_buffer]
+@source_file crates/concordia-render/src/vsm/stats.rs
+@source_line 121
+
+---
+
+@fn table_slot
+@purpose The table index of world page `page` (in that level's page units) of level `level`
+@sig (level: u32, page: [i32; 2]) -> u32
+@source_file crates/concordia-render/src/vsm/table.rs
+@source_line 72
+
+---
+
+@fn slot_page
+@purpose The world page slot `slot` (x, y in 0..128) holds while its level's origin is `origin`: the one world page of the...
+@sig (origin: [i32; 2], slot: [u32; 2]) -> [i32; 2]
+@source_file crates/concordia-render/src/vsm/table.rs
+@source_line 80

@@ -1,0 +1,586 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-render/temporal
+@lang rust
+@version 0.0.0
+@purpose Temporal anti-aliasing and upscaling (M4 4.6, ADR-0103): the settings, the internal size, the jitter sequence, the...
+@depends [concordia-api, concordia-render, concordia-render/graph, concordia-rhi]
+@aid_version 0.2
+@code_version git:6bed1df9
+
+---
+
+@const KEPT
+@purpose What a frame keeps for the next one's disocclusion test: linear depth (half float is 0.05 % relative, well inside...
+@type Format
+@value concordia_rhi::Format::Rg16Float
+@source_file crates/concordia-render/src/temporal/history.rs
+@source_line 13
+
+---
+
+@const history::REACTIVE
+@purpose MetalFX's reactive mask format
+@type Format
+@value concordia_rhi::Format::R8Unorm
+@source_file crates/concordia-render/src/temporal/history.rs
+@source_line 16
+
+---
+
+@const HAS_HISTORY
+@purpose Flags of `TaaPush` (mirrors `temporal.slang`).
+@type u32
+@value 1
+@source_file crates/concordia-render/src/temporal/own.rs
+@source_line 16
+
+---
+
+@const DISOCCLUSION
+@type u32
+@value 2
+@source_file crates/concordia-render/src/temporal/own.rs
+@source_line 17
+
+---
+
+@const own::REACTIVE
+@type u32
+@value 4
+@source_file crates/concordia-render/src/temporal/own.rs
+@source_line 18
+
+---
+
+@const MIP_BIAS_EPSILON
+@purpose Subtracted from `log2(internal / output)` so textures stay slightly sharper than the internal size alone would pick...
+@type f32
+@value 0.5
+@source_file crates/concordia-render/src/temporal/settings.rs
+@source_line 10
+
+---
+
+@type RenderSetTemporal
+@kind struct
+@purpose Switch the temporal anti-aliasing and upscaling: off, the engine's own, or MetalFX (Apple; falls back to own elsewhere)
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-render/src/temporal/api.rs
+@source_line 13
+
+---
+
+@fn RenderSetTemporal.call
+@sig (engine: Engine, _: CallCtx, p: RenderSetTemporalParams) -> RenderSetTemporalResult ! ApiError
+@calls [Upscale.try_from, concordia-api.ApiError.new, concordia-api.ApiError.at, concordia-render.set_temporal]
+@trait_impl Method
+@source_file crates/concordia-render/src/temporal/api.rs
+@source_line 42
+
+---
+
+@type RenderSetTemporalParams
+@kind struct
+@purpose `render.set_temporal` params
+@fields
+  backend: TemporalBackend — `off`, `own` or `metalfx`
+  upscale: f32? — Output over internal size: 1.0 (default), 1.5 or 2.0.
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/temporal/api.rs
+@source_line 18
+
+---
+
+@type RenderSetTemporalResult
+@kind struct
+@purpose `render.set_temporal` result: the settings now in force
+@fields
+  backend: TemporalBackend — The backend asked for
+  upscale: f32 — The ratio
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/temporal/api.rs
+@source_line 28
+
+---
+
+@type FrameExposure
+@kind struct
+@purpose A view's exposure this frame and last frame
+@fields
+  value: f32 — This frame's multiplier from scene luminance to the HDR target
+  previous: f32 — Last frame's (this frame's on a view's first frame)
+  base: f32 — The exposure the view's history started at
+@methods first, next, history_scale, relative
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-render/src/temporal/exposure.rs
+@source_line 6
+
+---
+
+@fn FrameExposure.first
+@purpose A view's first frame
+@sig (value: f32) -> FrameExposure
+@source_file crates/concordia-render/src/temporal/exposure.rs
+@source_line 17
+
+---
+
+@fn FrameExposure.next
+@purpose The next frame at `value`
+@sig (self, value: f32) -> FrameExposure
+@source_file crates/concordia-render/src/temporal/exposure.rs
+@source_line 27
+
+---
+
+@fn FrameExposure.history_scale
+@purpose What history made last frame is multiplied by to match this frame
+@sig (self) -> f32
+@source_file crates/concordia-render/src/temporal/exposure.rs
+@source_line 37
+
+---
+
+@fn FrameExposure.relative
+@purpose This frame's exposure relative to the history's start (MetalFX's pre-exposure: its history stays in the start's...
+@sig (self) -> f32
+@source_file crates/concordia-render/src/temporal/exposure.rs
+@source_line 43
+
+---
+
+@type Freed
+@kind struct
+@purpose A view's GPU objects to free once the GPU is done with them
+@fields
+  textures: [Texture]
+  scaler: TemporalScaler?
+@implements [Debug, Default]
+@source_file crates/concordia-render/src/temporal/history.rs
+@source_line 20
+
+---
+
+@type HistoryKey
+@kind enum
+@purpose Which view a history belongs to
+@variants
+  | Offscreen(u64) — Offscreen renders (`Renderer::select_history`)
+  | Surface(Surface) — A window surface's presents
+@methods id
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash]
+@source_file crates/concordia-render/src/temporal/history.rs
+@source_line 27
+
+---
+
+@fn HistoryKey.id
+@purpose A number naming the view (the same key gives the same number)
+@sig (self) -> u64
+@source_file crates/concordia-render/src/temporal/history.rs
+@source_line 36
+
+---
+
+@type HistoryTextures
+@kind struct
+@purpose The ping-ponged textures of one view
+@fields
+  history: [Texture; 2] — History (`Rgba16Float`, output size; alpha: accumulated samples)
+  depth: [Texture; 2] — Linear depth and motion length in pixels ([`KEPT`], internal size)
+  reactive: Texture? — MetalFX's reactive mask (`R8Unorm`, internal size; the `metalfx` backend only)
+  read: usize — Which of each pair holds last frame's
+  written: bool — Whether last frame's were written (their layout is `ShaderRead`)
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-render/src/temporal/history.rs
+@source_line 46
+
+---
+
+@type Shape
+@kind alias
+@purpose The settings, output size and internal size the textures were made for
+@fields
+  (alias): (Temporal, (u32, u32), (u32, u32))
+@source_file crates/concordia-render/src/temporal/history.rs
+@source_line 60
+
+---
+
+@type ViewHistory
+@kind struct
+@purpose One view's temporal state
+@fields
+  key: HistoryKey
+  shape: Shape? — The settings and sizes the textures were made for (output, internal)
+  textures: HistoryTextures?
+  scaler: TemporalScaler? — MetalFX's scaler (it keeps its own history; the `metalfx` backend only)
+  frames: u64 — Frames accumulated since the last reset (the jitter index)
+  exposure: FrameExposure?
+  last_used: u64 — The renderer frame this view was last drawn in
+  motion: MotionHistory — Last frame's transforms, for this view's motion vectors
+@methods new, forget, pause, take_textures, fit, has_history, advance
+@source_file crates/concordia-render/src/temporal/history.rs
+@source_line 63
+
+---
+
+@fn ViewHistory.new
+@purpose A view with no history
+@sig (key: HistoryKey) -> ViewHistory
+@source_file crates/concordia-render/src/temporal/history.rs
+@source_line 81
+
+---
+
+@fn ViewHistory.forget
+@purpose Forgets the accumulated history and motion: the next frame starts fresh
+@sig (mut self) -> None
+@calls [ViewHistory.pause, concordia-render.MotionHistory.reset]
+@source_file crates/concordia-render/src/temporal/history.rs
+@source_line 95
+
+---
+
+@fn ViewHistory.pause
+@purpose Forgets the accumulated history but keeps the motion (a frame without temporal)
+@sig (mut self) -> None
+@source_file crates/concordia-render/src/temporal/history.rs
+@source_line 101
+
+---
+
+@fn ViewHistory.take_textures
+@purpose The textures and scaler, for freeing once the GPU is done with them
+@sig (mut self) -> Freed
+@source_file crates/concordia-render/src/temporal/history.rs
+@source_line 110
+
+---
+
+@fn ViewHistory.fit
+@purpose Makes the textures (and MetalFX's scaler, for `metalfx`) fit `temporal` at `output` from `internal`, resetting on...
+@sig (mut self, device: dyn Device, temporal: Temporal, output: (u32, u32), internal: (u32, u32)) -> Freed ! RenderError
+@calls [ViewHistory.pause, ViewHistory.take_textures, concordia-rhi.Device.create_texture, concordia-render.desc, concordia-rhi.Device.create_temporal_scaler, scaler_desc]
+@source_file crates/concordia-render/src/temporal/history.rs
+@source_line 127
+
+---
+
+@fn ViewHistory.has_history
+@purpose Whether last frame left history to reproject
+@sig (self) -> bool
+@source_file crates/concordia-render/src/temporal/history.rs
+@source_line 188
+
+---
+
+@fn ViewHistory.advance
+@purpose After a frame that wrote the textures: swap them and count the frame
+@sig (mut self) -> None
+@source_file crates/concordia-render/src/temporal/history.rs
+@source_line 193
+
+---
+
+@type MetalFxTemporal
+@kind struct
+@purpose MetalFX's temporal scaler for one view
+@fields
+  pipelines: OwnPipelines
+  device: Arc[dyn Device]
+  scaler: TemporalScaler
+@methods add_pass
+@implements [TemporalUpscaler]
+@source_file crates/concordia-render/src/temporal/metalfx.rs
+@source_line 39
+
+---
+
+@fn MetalFxTemporal.add_pass
+@sig (self, graph: RenderGraph, inputs: TemporalInputs, textures: HistoryTextures, has_history: bool) -> GraphTexture ! RenderError
+@calls [concordia-rhi.RhiError.invalid, concordia-render/graph.RenderGraph.import_texture, concordia-render.desc, concordia-render/graph.RenderGraph.add_pass_recorded, concordia-rhi.Device.texture_index, concordia-render/graph.PassContext.texture, concordia-rhi.CommandList.push, dispatch, FrameExposure.relative]
+@trait_impl TemporalUpscaler
+@source_file crates/concordia-render/src/temporal/metalfx.rs
+@source_line 46
+
+---
+
+@type SubpixelOverride
+@kind struct
+@purpose A fixed sub-pixel offset and texture mip bias for the camera, used instead of the temporal sequence (supersampled...
+@fields
+  offset: [f32; 2] — Offset in pixels of the rendered size (x right, y down)
+  mip_bias: f32 — Added to every material texture's mip level
+@implements [Debug, Clone, Copy, Default, PartialEq]
+@source_file crates/concordia-render/src/temporal/mod.rs
+@source_line 30
+
+---
+
+@type TemporalInputs
+@kind struct
+@purpose What a temporal resolve reads this frame
+@fields
+  color: GraphTexture — Internal HDR (alpha: the reactive mask), depth (reverse-Z) and motion
+  depth: GraphTexture
+  motion: GraphTexture
+  internal: (NonZeroU32, NonZeroU32)
+  output: (NonZeroU32, NonZeroU32)
+  jitter: [f32; 2] — This frame's jitter in input pixels (x right, y down)
+  exposure: FrameExposure
+  max_count: f32 — The most samples a pixel accumulates (the jitter phases)
+  depth_terms: [f32; 4] — Linearizes depth: `z = −(a·d + b) / (c·d + e)` from the inverse projection
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-render/src/temporal/mod.rs
+@source_line 39
+
+---
+
+@type TemporalSwitches
+@kind struct
+@purpose Parts of the own resolve that can be switched off (tests show what each prevents)
+@fields
+  disocclusion: bool — Reset history where last frame's depth says the surface was hidden
+  reactive: bool — Trust this frame where translucent draws cover (the HDR alpha)
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default]
+@source_file crates/concordia-render/src/temporal/mod.rs
+@source_line 77
+
+---
+
+@fn TemporalSwitches.default
+@sig () -> TemporalSwitches
+@trait_impl Default
+@source_file crates/concordia-render/src/temporal/mod.rs
+@source_line 85
+
+---
+
+@type TemporalStats
+@kind struct
+@purpose What the temporal resolve did in a frame (`render.stats` `temporal`)
+@fields
+  backend: TemporalBackend — What ran: `off` (temporal off, or a debug view), `own` or `metalfx`
+  internal: [u32; 2] — The scene's size (the output's with temporal off)
+  output: [u32; 2] — The image's size
+  phase: u64 — The jitter phase (frames since the history started)
+  reset: bool — No history was reprojected (the first frame, or after a change or reset)
+@implements [Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/temporal/mod.rs
+@source_line 95
+
+---
+
+@type OwnPipelines
+@kind struct
+@purpose The two compute pipelines
+@fields
+  resolve: Pipeline
+  keep_depth: Pipeline
+  reactive_mask: Pipeline — The HDR alpha into MetalFX's reactive mask (4.6b).
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-render/src/temporal/own.rs
+@source_line 22
+
+---
+
+@type OwnTaau
+@kind struct
+@purpose The engine's own temporal resolve
+@fields
+  pipelines: OwnPipelines
+  device: Arc[dyn Device]
+  disocclusion: bool — The disocclusion test and the reactive mask (both on; tests switch them off)
+  reactive: bool
+@methods add_pass
+@implements [TemporalUpscaler]
+@source_file crates/concordia-render/src/temporal/own.rs
+@source_line 30
+
+---
+
+@fn OwnTaau.add_pass
+@sig (self, graph: RenderGraph, inputs: TemporalInputs, textures: HistoryTextures, has_history: bool) -> GraphTexture ! RenderError
+@calls [concordia-render/graph.RenderGraph.import_texture, concordia-render.desc, concordia-render/graph.RenderGraph.add_pass_recorded, concordia-rhi.Device.texture_index, concordia-render/graph.PassContext.texture, FrameExposure.history_scale, concordia-rhi.CommandList.push, dispatch]
+@trait_impl TemporalUpscaler
+@source_file crates/concordia-render/src/temporal/own.rs
+@source_line 39
+
+---
+
+@type TemporalBackend
+@kind enum
+@purpose Which temporal resolve runs (`[render] temporal`)
+@variants
+  | off — None: the frame renders at the output size with the camera's MSAA
+  | own — The engine's own TAA/TAAU (every backend)
+  | metalfx — Apple's MetalFX temporal scaler (falls back to `own` where it is unavailable)
+@implements [Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/temporal/settings.rs
+@source_line 15
+
+---
+
+@type Upscale
+@kind enum
+@purpose Output size over internal size (`[render] upscale`: 1.0, 1.5 or 2.0).
+@variants
+  | X1 — Native: TAA only
+  | X1_5 — 1.5× (the M4 gate's 1706 × 960 → 2560 × 1440)
+  | X2 — 2×
+@methods ratio, phases, shrink, try_from
+@implements [Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TryFrom[f64]]
+@source_file crates/concordia-render/src/temporal/settings.rs
+@source_line 28
+
+---
+
+@fn Upscale.ratio
+@purpose Output size over internal size
+@sig (self) -> f32
+@source_file crates/concordia-render/src/temporal/settings.rs
+@source_line 45
+
+---
+
+@fn Upscale.phases
+@purpose Jitter phases: `ceil(8 · ratio²)` (8, 18, 32)
+@sig (self) -> u32
+@source_file crates/concordia-render/src/temporal/settings.rs
+@source_line 54
+
+---
+
+@fn Upscale.shrink
+@purpose `n · 1 / ratio`, rounded down (exact: the ratios are 1, 3/2 and 2)
+@sig (self, n: u32) -> u32
+@source_file crates/concordia-render/src/temporal/settings.rs
+@source_line 63
+
+---
+
+@fn Upscale.try_from
+@sig (value: f64) -> Upscale ! Self.Error
+@trait_impl TryFrom[f64]
+@source_file crates/concordia-render/src/temporal/settings.rs
+@source_line 75
+
+---
+
+@type UpscaleError
+@kind newtype
+@purpose An `upscale` that isn't 1.0, 1.5 or 2.0.
+@fields
+  0: f64
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-render/src/temporal/settings.rs
+@source_line 41
+
+---
+
+@type Temporal
+@kind struct
+@purpose The temporal settings
+@fields
+  backend: TemporalBackend — Which resolve runs
+  upscale: Upscale — Output over internal size (ignored while `backend` is `off`)
+@methods is_on
+@implements [Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-render/src/temporal/settings.rs
+@source_line 92
+
+---
+
+@fn Temporal.is_on
+@purpose Whether a temporal resolve runs
+@sig (self) -> bool
+@source_file crates/concordia-render/src/temporal/settings.rs
+@source_line 101
+
+---
+
+@trait TemporalUpscaler
+@purpose A temporal resolve: reads the frame's internal targets and a view's history, writes the next history at the output...
+@requires
+  fn add_pass(self, graph: RenderGraph, inputs: TemporalInputs, textures: HistoryTextures, has_history: bool) -> GraphTexture ! RenderError
+@implementors [MetalFxTemporal, OwnTaau]
+@source_file crates/concordia-render/src/temporal/mod.rs
+@source_line 57
+
+---
+
+@fn TemporalUpscaler.add_pass
+@purpose Adds its passes to `graph`
+@sig (self, graph: RenderGraph, inputs: TemporalInputs, textures: HistoryTextures, has_history: bool) -> GraphTexture ! RenderError
+@source_file crates/concordia-render/src/temporal/mod.rs
+@source_line 59
+
+---
+
+@fn halton
+@purpose The radical inverse of `index` in `base` (Halton 1960), in [0, 1)
+@sig (index: u32, base: u32) -> f32
+@source_file crates/concordia-render/src/temporal/jitter.rs
+@source_line 4
+
+---
+
+@fn jitter
+@purpose Frame `frame`'s offset in [−0.5, 0.5)² input pixels (x right, y down), cycling every `phases` frames; `phases` of 0...
+@sig (frame: u64, phases: u32) -> [f32; 2]
+@calls [halton]
+@source_file crates/concordia-render/src/temporal/jitter.rs
+@source_line 18
+
+---
+
+@fn ndc_offset
+@purpose `offset` pixels as a clip-space offset per unit `w` at `size` (NDC y is up)
+@sig (offset: [f32; 2], size: (u32, u32)) -> [f32; 2]
+@source_file crates/concordia-render/src/temporal/jitter.rs
+@source_line 24
+
+---
+
+@fn scaler_desc
+@purpose The scaler a view needs for `internal` → `output` (the forward pass's formats)
+@sig (internal: (NonZeroU32, NonZeroU32), output: (NonZeroU32, NonZeroU32)) -> TemporalScalerDesc
+@source_file crates/concordia-render/src/temporal/metalfx.rs
+@source_line 23
+
+---
+
+@fn depth_terms
+@purpose The depth-linearizing terms of projection `proj` (its inverse's z and w rows' depth and constant columns)
+@sig (proj: Mat4) -> [f32; 4]
+@source_file crates/concordia-render/src/temporal/mod.rs
+@source_line 70
+
+---
+
+@fn dispatch
+@purpose One 8 × 8 group per tile of `size`
+@sig (size: (NonZeroU32, NonZeroU32)) -> Command
+@source_file crates/concordia-render/src/temporal/own.rs
+@source_line 177
+
+---
+
+@fn internal_size
+@purpose The size the scene renders at for `output`: `floor(output / ratio)`, at least 1
+@sig (output: (NonZeroU32, NonZeroU32), upscale: Upscale) -> (NonZeroU32, NonZeroU32)
+@calls [Upscale.shrink]
+@source_file crates/concordia-render/src/temporal/settings.rs
+@source_line 107
+
+---
+
+@fn mip_bias
+@purpose The texture mip bias at `internal` of `output` pixels across: `log2(internal / output) − ε`
+@sig (internal: NonZeroU32, output: NonZeroU32) -> f32
+@source_file crates/concordia-render/src/temporal/settings.rs
+@source_line 117

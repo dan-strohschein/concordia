@@ -1,0 +1,581 @@
+@manifest
+@project wt-main
+@aid_version 0.1
+@lang rust
+
+---
+
+@package audio-guest
+@aid_file audio-guest.aid
+@layer skeleton
+
+---
+
+@package bad-abi-guest
+@aid_file bad-abi-guest.aid
+@layer skeleton
+
+---
+
+@package concordia-ai
+@aid_file concordia-ai.aid
+@layer skeleton
+
+---
+
+@package concordia-anim
+@aid_file concordia-anim.aid
+@layer skeleton
+
+---
+
+@package concordia-api
+@aid_file concordia-api.aid
+@layer l2
+
+---
+
+@package concordia-api.methods
+@aid_file concordia-api.methods.aid
+@layer skeleton
+
+---
+
+@package concordia-api.transport
+@aid_file concordia-api.transport.aid
+@layer skeleton
+
+---
+
+@package concordia-app
+@aid_file concordia-app.aid
+@layer l2
+
+---
+
+@package concordia-assert
+@aid_file concordia-assert.aid
+@layer skeleton
+
+---
+
+@package concordia-assets
+@aid_file concordia-assets.aid
+@layer l2
+
+---
+
+@package concordia-audio
+@aid_file concordia-audio.aid
+@layer skeleton
+
+---
+
+@package concordia-bvh
+@aid_file concordia-bvh.aid
+@layer skeleton
+
+---
+
+@package concordia-cli
+@aid_file concordia-cli.aid
+@layer skeleton
+
+---
+
+@package concordia-cli.cmd
+@aid_file concordia-cli.cmd.aid
+@layer skeleton
+
+---
+
+@package concordia-cloth
+@aid_file concordia-cloth.aid
+@layer skeleton
+
+---
+
+@package concordia-cluster
+@aid_file concordia-cluster.aid
+@layer skeleton
+
+---
+
+@package concordia-command
+@aid_file concordia-command.aid
+@layer skeleton
+
+---
+
+@package concordia-core
+@aid_file concordia-core.aid
+@layer l2
+
+---
+
+@package concordia-destruction
+@aid_file concordia-destruction.aid
+@layer skeleton
+
+---
+
+@package concordia-fracture
+@aid_file concordia-fracture.aid
+@layer skeleton
+
+---
+
+@package concordia-gen
+@aid_file concordia-gen.aid
+@layer skeleton
+
+---
+
+@package concordia-gen.mesh
+@aid_file concordia-gen.mesh.aid
+@layer skeleton
+
+---
+
+@package concordia-graph-script
+@aid_file concordia-graph-script.aid
+@layer skeleton
+
+---
+
+@package concordia-graph
+@aid_file concordia-graph.aid
+@layer l2
+
+---
+
+@package concordia-graph.check
+@aid_file concordia-graph.check.aid
+@layer skeleton
+
+---
+
+@package concordia-graph.ir
+@aid_file concordia-graph.ir.aid
+@layer skeleton
+
+---
+
+@package concordia-import-fbx
+@aid_file concordia-import-fbx.aid
+@layer skeleton
+
+---
+
+@package concordia-import-gltf
+@aid_file concordia-import-gltf.aid
+@layer skeleton
+
+---
+
+@package concordia-import-model
+@aid_file concordia-import-model.aid
+@layer skeleton
+
+---
+
+@package concordia-input
+@aid_file concordia-input.aid
+@layer skeleton
+
+---
+
+@package concordia-material
+@aid_file concordia-material.aid
+@layer skeleton
+
+---
+
+@package concordia-mcp
+@aid_file concordia-mcp.aid
+@layer skeleton
+
+---
+
+@package concordia-nav
+@aid_file concordia-nav.aid
+@layer skeleton
+
+---
+
+@package concordia-pathtrace
+@aid_file concordia-pathtrace.aid
+@layer skeleton
+
+---
+
+@package concordia-perf
+@aid_file concordia-perf.aid
+@layer skeleton
+
+---
+
+@package concordia-photon
+@aid_file concordia-photon.aid
+@layer skeleton
+
+---
+
+@package concordia-physics
+@aid_file concordia-physics.aid
+@layer l2
+
+---
+
+@package concordia-platform
+@aid_file concordia-platform.aid
+@layer skeleton
+
+---
+
+@package concordia-reflect-derive
+@aid_file concordia-reflect-derive.aid
+@layer skeleton
+
+---
+
+@package concordia-reflect
+@aid_file concordia-reflect.aid
+@layer skeleton
+
+---
+
+@package concordia-reflect.impls
+@aid_file concordia-reflect.impls.aid
+@layer skeleton
+
+---
+
+@package concordia-reflect.wire
+@aid_file concordia-reflect.wire.aid
+@layer skeleton
+
+---
+
+@package concordia-render-types
+@aid_file concordia-render-types.aid
+@layer skeleton
+
+---
+
+@package concordia-render
+@aid_file concordia-render.aid
+@layer l2
+
+---
+
+@package concordia-render.gi
+@aid_file concordia-render.gi.aid
+@layer skeleton
+
+---
+
+@package concordia-render.gi.photon
+@aid_file concordia-render.gi.photon.aid
+@layer skeleton
+
+---
+
+@package concordia-render.graph
+@aid_file concordia-render.graph.aid
+@layer skeleton
+
+---
+
+@package concordia-render.temporal
+@aid_file concordia-render.temporal.aid
+@layer skeleton
+
+---
+
+@package concordia-render.vsm
+@aid_file concordia-render.vsm.aid
+@layer skeleton
+
+---
+
+@package concordia-replay
+@aid_file concordia-replay.aid
+@layer skeleton
+
+---
+
+@package concordia-rhi-metal
+@aid_file concordia-rhi-metal.aid
+@layer skeleton
+
+---
+
+@package concordia-rhi-select
+@aid_file concordia-rhi-select.aid
+@layer skeleton
+
+---
+
+@package concordia-rhi-vulkan
+@aid_file concordia-rhi-vulkan.aid
+@layer skeleton
+
+---
+
+@package concordia-rhi-vulkan.spike
+@aid_file concordia-rhi-vulkan.spike.aid
+@layer skeleton
+
+---
+
+@package concordia-rhi
+@aid_file concordia-rhi.aid
+@layer l2
+
+---
+
+@package concordia-rhi.conformance
+@aid_file concordia-rhi.conformance.aid
+@layer skeleton
+
+---
+
+@package concordia-scene
+@aid_file concordia-scene.aid
+@layer l2
+
+---
+
+@package concordia-scene.syntax
+@aid_file concordia-scene.syntax.aid
+@layer skeleton
+
+---
+
+@package concordia-script-abi
+@aid_file concordia-script-abi.aid
+@layer skeleton
+
+---
+
+@package concordia-script-guest
+@aid_file concordia-script-guest.aid
+@layer skeleton
+
+---
+
+@package concordia-script-guest.ctx
+@aid_file concordia-script-guest.ctx.aid
+@layer skeleton
+
+---
+
+@package concordia-script-native
+@aid_file concordia-script-native.aid
+@layer skeleton
+
+---
+
+@package concordia-script-protocol
+@aid_file concordia-script-protocol.aid
+@layer skeleton
+
+---
+
+@package concordia-script-protocol.codec
+@aid_file concordia-script-protocol.codec.aid
+@layer skeleton
+
+---
+
+@package concordia-script-wasm
+@aid_file concordia-script-wasm.aid
+@layer skeleton
+
+---
+
+@package concordia-script
+@aid_file concordia-script.aid
+@layer l2
+
+---
+
+@package concordia-scripting
+@aid_file concordia-scripting.aid
+@layer skeleton
+
+---
+
+@package concordia-sdf
+@aid_file concordia-sdf.aid
+@layer skeleton
+
+---
+
+@package concordia-shaders
+@aid_file concordia-shaders.aid
+@layer skeleton
+
+---
+
+@package concordia-studio
+@aid_file concordia-studio.aid
+@layer skeleton
+
+---
+
+@package concordia-studio.claude_code
+@aid_file concordia-studio.claude_code.aid
+@layer skeleton
+
+---
+
+@package concordia-studio.task
+@aid_file concordia-studio.task.aid
+@layer skeleton
+
+---
+
+@package concordia-terra-crowd
+@aid_file concordia-terra-crowd.aid
+@layer skeleton
+
+---
+
+@package concordia-terra-crowd.steps
+@aid_file concordia-terra-crowd.steps.aid
+@layer skeleton
+
+---
+
+@package concordia-terra-crowd.traffic
+@aid_file concordia-terra-crowd.traffic.aid
+@layer skeleton
+
+---
+
+@package concordia-terra-sim
+@aid_file concordia-terra-sim.aid
+@layer skeleton
+
+---
+
+@package concordia-terra
+@aid_file concordia-terra.aid
+@layer skeleton
+
+---
+
+@package concordia-terra.query
+@aid_file concordia-terra.query.aid
+@layer skeleton
+
+---
+
+@package concordia-terra.storage
+@aid_file concordia-terra.storage.aid
+@layer skeleton
+
+---
+
+@package concordia-testkit
+@aid_file concordia-testkit.aid
+@layer skeleton
+
+---
+
+@package concordia-tests
+@aid_file concordia-tests.aid
+@layer skeleton
+
+---
+
+@package concordia-ui
+@aid_file concordia-ui.aid
+@layer l2
+
+---
+
+@package concordia-ui.draw
+@aid_file concordia-ui.draw.aid
+@layer skeleton
+
+---
+
+@package concordia-ui.interact
+@aid_file concordia-ui.interact.aid
+@layer skeleton
+
+---
+
+@package conformance-guest
+@aid_file conformance-guest.aid
+@layer skeleton
+
+---
+
+@package input-guest
+@aid_file input-guest.aid
+@layer skeleton
+
+---
+
+@package jolt-sys
+@aid_file jolt-sys.aid
+@layer skeleton
+
+---
+
+@package lamplight-fog
+@aid_file lamplight-fog.aid
+@layer skeleton
+
+---
+
+@package lamplight-rules
+@aid_file lamplight-rules.aid
+@layer skeleton
+
+---
+
+@package lamplight-types
+@aid_file lamplight-types.aid
+@layer skeleton
+
+---
+
+@package manifold-sys
+@aid_file manifold-sys.aid
+@layer skeleton
+
+---
+
+@package meshopt-sys
+@aid_file meshopt-sys.aid
+@layer skeleton
+
+---
+
+@package nav-guest
+@aid_file nav-guest.aid
+@layer skeleton
+
+---
+
+@package recast-sys
+@aid_file recast-sys.aid
+@layer skeleton
+
+---
+
+@package ufbx-sys
+@aid_file ufbx-sys.aid
+@layer skeleton
+
+---
+
+@package wanderers
+@aid_file wanderers.aid
+@layer skeleton
+

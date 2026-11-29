@@ -1,0 +1,1020 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-studio/task
+@lang rust
+@version 0.0.0
+@purpose The task board: `studio/tasks/<id>-<slug>.task.md`, its state machine, gates and journal
+@depends [concordia-command, concordia-core, concordia-studio]
+@aid_version 0.2
+@code_version git:66a89d0f
+
+---
+
+@const SYSTEM
+@purpose Who escalations are attributed to when they block a task
+@type str
+@value "system:studio"
+@source_file crates/concordia-studio/src/task/desk.rs
+@source_line 17
+
+---
+
+@const TASK_KEYS
+@type [str; 11]
+@source_file crates/concordia-studio/src/task/model.rs
+@source_line 177
+
+---
+
+@const NOTES
+@type str
+@value "## Notes"
+@source_file crates/concordia-studio/src/task/model.rs
+@source_line 191
+
+---
+
+@const REVIEW
+@type str
+@value "## Review"
+@source_file crates/concordia-studio/src/task/model.rs
+@source_line 192
+
+---
+
+@const HUMAN
+@purpose The addressee for questions only a person can answer
+@type str
+@value "human"
+@source_file crates/concordia-studio/src/task/question.rs
+@source_line 11
+
+---
+
+@const ASK_LIMIT
+@purpose Longest question, in characters
+@type usize
+@value 280
+@source_file crates/concordia-studio/src/task/question.rs
+@source_line 13
+
+---
+
+@const ANSWER_LIMIT
+@purpose Longest answer, in characters
+@type usize
+@value 500
+@source_file crates/concordia-studio/src/task/question.rs
+@source_line 15
+
+---
+
+@const REASON_LIMIT
+@purpose Longest escalation reason, in characters
+@type usize
+@value 280
+@source_file crates/concordia-studio/src/task/question.rs
+@source_line 17
+
+---
+
+@const LOCK
+@type str
+@value ".concordia/studio/board.lock"
+@source_file crates/concordia-studio/src/task/store.rs
+@source_line 18
+
+---
+
+@const SUFFIX
+@type str
+@value ".task.md"
+@source_file crates/concordia-studio/src/task/store.rs
+@source_line 19
+
+---
+
+@const LOCAL_HUMAN
+@purpose The actor hand edits are attributed to
+@type str
+@value "human:local"
+@source_file crates/concordia-studio/src/task/store.rs
+@source_line 22
+
+---
+
+@type BoardError
+@kind enum
+@purpose Why a board operation was refused
+@variants
+  | NotFound(str) — No such task
+  | Transition(message: str, suggestions: [str]) — The status cannot change that way
+  | NotPermitted(str) — A gate refuses the actor
+  | Invalid(message: str, suggestions: [str]) — Bad input
+  | Studio(StudioError) — A file or the journal failed
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 19
+
+---
+
+@type NewTask
+@kind struct
+@purpose A new task
+@fields
+  title: str — Title
+  role: str — The role that does it
+  description: str — Description
+  priority: Priority — Priority
+  acceptance: [Acceptance] — Acceptance criteria
+  depends_on: [str] — Prerequisites
+  links: [str] — Links
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 49
+
+---
+
+@type TaskEdit
+@kind struct
+@purpose Field changes for `task.update` (`None`: unchanged)
+@fields
+  status: TaskStatus? — New status
+  title: str? — New title
+  description: str? — New description
+  priority: Priority? — New priority
+  acceptance: [Acceptance]? — New acceptance criteria
+  links: [str]? — New links
+  depends_on: [str]? — New prerequisites
+  assignee: Actor? — New assignee (an actor)
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 68
+
+---
+
+@type TaskBoard
+@kind struct
+@purpose The task board: the store plus the rules
+@fields
+  store: TaskStore
+  published: u64
+@methods new, create, get, sync, list, history, file, claim, update, comment, review, take_new_entries, journal, change, change_locked, task, check_ids, rejections, ask, answer, escalate, questions, all_questions, question, set_task_status
+@implements [Debug]
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 89
+
+---
+
+@fn TaskBoard.new
+@purpose The board over `store`; events start after the journal's current end
+@sig (store: TaskStore) -> TaskBoard
+@calls [TaskStore.journal, concordia-studio.StudioJournal.last_seq]
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 96
+
+---
+
+@fn TaskBoard.create
+@purpose Creates a task for an enabled role; ids are sequential across processes
+@sig (mut self, new: NewTask, uid: str, actor: Actor, roster: Roster) -> Task ! BoardError
+@calls [check_role, board::invalid, TaskStore.lock, TaskBoard.check_ids, TaskStore.next_id, TaskStore.write]
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 102
+
+---
+
+@fn TaskBoard.get
+@purpose A task (after syncing with the files)
+@sig (mut self, id: str) -> Task ! BoardError
+@calls [TaskStore.lock, TaskBoard.task]
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 144
+
+---
+
+@fn TaskBoard.sync
+@purpose Syncs with the task files and the journal (logging hand edits)
+@sig (mut self) -> None ! BoardError
+@calls [TaskStore.lock]
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 150
+
+---
+
+@fn TaskBoard.list
+@purpose Every task, by id
+@sig (mut self) -> [Task] ! BoardError
+@calls [TaskStore.lock, TaskStore.tasks]
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 155
+
+---
+
+@fn TaskBoard.history
+@purpose The task's history from the journal, oldest first
+@sig (self, id: str) -> [JournalEntry] ! BoardError
+@calls [TaskStore.journal, concordia-studio.StudioJournal.read, concordia-studio.JournalEvent.task]
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 161
+
+---
+
+@fn TaskBoard.file
+@purpose The project-relative-ish file path of a task
+@sig (self, task: Task) -> PathBuf?
+@calls [Task.id, TaskStore.file]
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 172
+
+---
+
+@fn TaskBoard.claim
+@purpose Claims a todo or rejected task: in_progress, assigned to `actor`
+@sig (mut self, id: str, actor: Actor) -> Task ! BoardError
+@calls [TaskBoard.change, board::apply, transition]
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 180
+
+---
+
+@fn TaskBoard.update
+@purpose Edits fields and status (done and rejected go through approve and reject)
+@sig (mut self, id: str, edit: TaskEdit, actor: Actor) -> Task ! BoardError
+@calls [TaskStore.lock, TaskBoard.check_ids, TaskBoard.change, check_update_status, board::apply]
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 193
+
+---
+
+@fn TaskBoard.comment
+@purpose Appends a note
+@sig (mut self, id: str, text: str, actor: Actor) -> Task ! BoardError
+@calls [one_line, board::invalid, TaskStore.lock, TaskBoard.task, TaskStore.write]
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 207
+
+---
+
+@fn TaskBoard.review
+@purpose Approves (in_review → done) or rejects (→ rejected, or blocked after too many attempts)
+@sig (mut self, id: str, approved: bool, comment: str, actor: Actor, roster: Roster) -> Task ! BoardError
+@calls [one_line, board::invalid, TaskStore.lock, TaskBoard.task, transition, check_reviewer, tail, TaskBoard.rejections, diff, TaskStore.write]
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 221
+
+---
+
+@fn TaskBoard.take_new_entries
+@purpose Journal entries not yet returned by this call, as JSON (for `studio` events)
+@sig (mut self) -> [Value] ! BoardError
+@calls [TaskStore.journal, concordia-studio.StudioJournal.read]
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 271
+
+---
+
+@fn TaskBoard.journal
+@purpose The Studio journal
+@sig (self) -> StudioJournal
+@calls [TaskStore.journal]
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 278
+
+---
+
+@fn TaskBoard.change
+@sig (mut self, id: str, actor: Actor, edit: fn(Task) -> Result[None, BoardError]) -> Task ! BoardError
+@calls [TaskStore.lock, TaskBoard.change_locked]
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 282
+
+---
+
+@fn TaskBoard.change_locked
+@purpose [`TaskBoard::change`] under a lock the caller already holds
+@sig (mut self, lock: BoardLock, id: str, actor: Actor, edit: fn(Task) -> Result[None, BoardError]) -> Task ! BoardError
+@calls [TaskBoard.task, diff, TaskStore.write]
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 293
+
+---
+
+@fn TaskBoard.task
+@sig (self, id: str) -> Task ! BoardError
+@calls [TaskStore.get]
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 315
+
+---
+
+@fn TaskBoard.check_ids
+@sig (self, ids: [str]) -> None ! BoardError
+@calls [TaskBoard.task]
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 322
+
+---
+
+@fn TaskBoard.rejections
+@sig (self, id: str) -> u64 ! BoardError
+@calls [TaskBoard.history]
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 326
+
+---
+
+@fn TaskBoard.ask
+@purpose Records a question to an enabled role or `human`; ids are sequential across processes
+@sig (mut self, new: NewQuestion, actor: Actor, roster: Roster) -> Question ! BoardError
+@calls [check_addressee, checked_text, TaskStore.lock, TaskBoard.task, next_id, TaskBoard.all_questions, TaskStore.record, TaskBoard.question]
+@source_file crates/concordia-studio/src/task/desk.rs
+@source_line 34
+
+---
+
+@fn TaskBoard.answer
+@purpose Answers a question; a human answer to an escalated question unblocks its task
+@sig (mut self, id: str, text: str, actor: Actor, roster: Roster) -> Question ! BoardError
+@calls [checked_text, TaskStore.lock, TaskBoard.question, check_answer, concordia-studio.Roster.director, concordia-studio.RoleId.as_str, TaskStore.record, TaskBoard.set_task_status]
+@source_file crates/concordia-studio/src/task/desk.rs
+@source_line 59
+
+---
+
+@fn TaskBoard.escalate
+@purpose Re-addresses an open question to the human (director only) and blocks its unfinished task
+@sig (mut self, id: str, reason: str, actor: Actor, roster: Roster) -> Question ! BoardError
+@calls [checked_text, TaskStore.lock, TaskBoard.question, check_escalate, concordia-studio.Roster.director, concordia-studio.RoleId.as_str, TaskStore.record, TaskBoard.task, TaskBoard.set_task_status]
+@source_file crates/concordia-studio/src/task/desk.rs
+@source_line 88
+
+---
+
+@fn TaskBoard.questions
+@purpose Every question, in id order, plus the journal's last `seq` (pass it as `since`)
+@sig (mut self) -> ([Question], u64) ! BoardError
+@calls [TaskStore.lock, TaskBoard.all_questions, TaskBoard.journal, concordia-studio.StudioJournal.last_seq]
+@source_file crates/concordia-studio/src/task/desk.rs
+@source_line 115
+
+---
+
+@fn TaskBoard.all_questions
+@sig (self) -> [Question] ! BoardError
+@calls [fold, TaskBoard.journal, concordia-studio.StudioJournal.read]
+@source_file crates/concordia-studio/src/task/desk.rs
+@source_line 122
+
+---
+
+@fn TaskBoard.question
+@sig (self, id: str) -> Question ! BoardError
+@calls [TaskBoard.all_questions]
+@source_file crates/concordia-studio/src/task/desk.rs
+@source_line 126
+
+---
+
+@fn TaskBoard.set_task_status
+@purpose Moves `task` from `from` to `to` (no-op without a task or in another status)
+@sig (mut self, lock: BoardLock, task: str?, from: TaskStatus, to: TaskStatus, actor: Actor) -> None ! BoardError
+@calls [TaskBoard.task, TaskBoard.change_locked]
+@source_file crates/concordia-studio/src/task/desk.rs
+@source_line 137
+
+---
+
+@type NewQuestion
+@kind struct
+@purpose A new question
+@fields
+  to: str — A role id or `human`
+  text: str — The question
+  task: str? — The task it is about
+  refs: [str] — Related ids
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-studio/src/task/desk.rs
+@source_line 21
+
+---
+
+@type TaskId
+@kind newtype
+@purpose A task id: `T-0001`, sequential per project
+@fields
+  0: NonZeroU32
+@methods new, number, next, fmt, from_str
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Display, FromStr]
+@source_file crates/concordia-studio/src/task/model.rs
+@source_line 15
+
+---
+
+@fn TaskId.new
+@purpose The id numbered `n`
+@sig (n: NonZeroU32) -> TaskId
+@source_file crates/concordia-studio/src/task/model.rs
+@source_line 19
+
+---
+
+@fn TaskId.number
+@purpose The number
+@sig (self) -> NonZeroU32
+@source_file crates/concordia-studio/src/task/model.rs
+@source_line 24
+
+---
+
+@fn TaskId.next
+@purpose The next id
+@sig (self) -> TaskId
+@source_file crates/concordia-studio/src/task/model.rs
+@source_line 29
+
+---
+
+@fn TaskId.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-studio/src/task/model.rs
+@source_line 35
+
+---
+
+@fn TaskId.from_str
+@sig (s: str) -> TaskId ! StudioError
+@calls [concordia-studio.StudioError.invalid]
+@trait_impl FromStr
+@source_file crates/concordia-studio/src/task/model.rs
+@source_line 42
+
+---
+
+@type TaskStatus
+@kind enum
+@purpose Where a task is in its life
+@variants
+  | todo — Not started
+  | in_progress — Claimed and being worked on
+  | in_review — Waiting for review
+  | done — Approved
+  | blocked — Needs a human
+  | rejected — Sent back by a reviewer
+@methods as_str, fmt, from_str
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Reflect, Display, FromStr]
+@source_file crates/concordia-studio/src/task/model.rs
+@source_line 56
+
+---
+
+@fn TaskStatus.as_str
+@purpose The wire name
+@sig (self) -> str
+@source_file crates/concordia-studio/src/task/model.rs
+@source_line 83
+
+---
+
+@fn TaskStatus.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@calls [TaskStatus.as_str]
+@trait_impl Display
+@source_file crates/concordia-studio/src/task/model.rs
+@source_line 96
+
+---
+
+@fn TaskStatus.from_str
+@sig (s: str) -> TaskStatus ! StudioError
+@calls [concordia-studio.StudioError.invalid]
+@trait_impl FromStr
+@source_file crates/concordia-studio/src/task/model.rs
+@source_line 103
+
+---
+
+@type Priority
+@kind enum
+@purpose How urgent a task is
+@variants
+  | low — Low
+  | normal — Normal (default)
+  | high — High
+  | urgent — Urgent
+@implements [Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/task/model.rs
+@source_line 118
+
+---
+
+@type Acceptance
+@kind struct
+@purpose One acceptance criterion
+@fields
+  assert: str — What must be true, in words (checked by the reviewer)
+  playtest: str? — A playtest suite that proves it (M3 phase 3.2).
+  replay: str? — A replay that proves it (M3 phase 3.1).
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/task/model.rs
+@source_line 133
+
+---
+
+@type TaskMeta
+@kind struct
+@purpose A task file's frontmatter
+@fields
+  id: str — `T-0001`
+  uid: str — Globally unique id (UUIDv7)
+  title: str — Title
+  status: TaskStatus — Status
+  role: str — The role that does it
+  assignee: str? — Who holds it (an actor)
+  priority: Priority — Priority
+  depends_on: [str] — Tasks that must be done first
+  created_by: str — Who created it (an actor)
+  acceptance: [Acceptance] — Acceptance criteria
+  links: [str] — Related links or paths
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-studio/src/task/model.rs
+@source_line 147
+
+---
+
+@type Task
+@kind struct
+@purpose A task: frontmatter, description and the notes and review lines the API appends
+@fields
+  meta: TaskMeta — Frontmatter
+  description: str — Description (Markdown)
+  notes: [str] — `## Notes` lines
+  review: [str] — `## Review` lines
+@methods parse, to_text, id
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-studio/src/task/model.rs
+@source_line 196
+
+---
+
+@fn Task.parse
+@purpose Parses a `.task.md` file
+@sig (text: str) -> Task ! StudioError
+@calls [concordia-studio.split, concordia-studio.frontmatter::parse, section, lines]
+@source_file crates/concordia-studio/src/task/model.rs
+@source_line 209
+
+---
+
+@fn Task.to_text
+@purpose The canonical text
+@sig (self) -> str
+@calls [concordia-studio.join]
+@source_file crates/concordia-studio/src/task/model.rs
+@source_line 230
+
+---
+
+@fn Task.id
+@purpose The id
+@sig (self) -> TaskId ! StudioError
+@source_file crates/concordia-studio/src/task/model.rs
+@source_line 245
+
+---
+
+@type QuestionStatus
+@kind enum
+@purpose Where a question stands
+@variants
+  | open — Waiting for an answer from its addressee
+  | answered — Answered; closed
+  | escalated — Escalated to the human; waiting for a human answer
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/task/question.rs
+@source_line 22
+
+---
+
+@type QuestionAnswer
+@kind struct
+@purpose An answer: who, what, when
+@fields
+  by: str — Who answered
+  text: str — The answer
+  ms: u64 — Unix milliseconds
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/task/question.rs
+@source_line 33
+
+---
+
+@type QuestionEscalation
+@kind struct
+@purpose An escalation: who, why, when
+@fields
+  by: str — Who escalated (the director)
+  reason: str — Why no one on the team can answer
+  ms: u64 — Unix milliseconds
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/task/question.rs
+@source_line 44
+
+---
+
+@type Question
+@kind struct
+@purpose A question as the API returns it
+@fields
+  id: str — Id (`Q-0001`)
+  from: str — Who asked
+  to: str — Addressee: a role id or `human` (after escalation, `human`)
+  task: str? — The task it is about
+  refs: [str] — Related ids
+  text: str — The question
+  asked_ms: u64 — When it was asked (Unix milliseconds)
+  status: QuestionStatus — Where it stands
+  answer: QuestionAnswer? — The answer, once there is one
+  escalation: QuestionEscalation? — The escalation, if any
+  last_seq: u64 — The journal `seq` of its latest event (for `since`)
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-studio/src/task/question.rs
+@source_line 55
+
+---
+
+@type Cached
+@kind struct
+@fields
+  file: PathBuf
+  text: str
+  task: Task
+@implements [Debug, Clone]
+@source_file crates/concordia-studio/src/task/store.rs
+@source_line 25
+
+---
+
+@type TaskStore
+@kind struct
+@purpose The project's task files and the journal that explains their changes
+@fields
+  dir: PathBuf
+  lock: PathBuf
+  journal: StudioJournal
+  cache: dict[TaskId, Cached]
+  cursor: u64
+@methods new, journal, lock, get, tasks, next_id, file, record, write, sync, reload, log_hand_edit, scan
+@implements [Debug]
+@source_file crates/concordia-studio/src/task/store.rs
+@source_line 33
+
+---
+
+@fn TaskStore.new
+@purpose The store for `<root>/<studio>/tasks`
+@sig (root: Path, studio: Path) -> TaskStore
+@calls [concordia-studio.StudioJournal.of_project]
+@source_file crates/concordia-studio/src/task/store.rs
+@source_line 49
+
+---
+
+@fn TaskStore.journal
+@purpose The journal
+@sig (self) -> StudioJournal
+@source_file crates/concordia-studio/src/task/store.rs
+@source_line 60
+
+---
+
+@fn TaskStore.lock
+@purpose Takes the board lock, then syncs with the files and the journal
+@sig (mut self) -> BoardLock ! StudioError
+@calls [concordia-studio.StudioError.io, TaskStore.sync]
+@source_file crates/concordia-studio/src/task/store.rs
+@source_line 65
+
+---
+
+@fn TaskStore.get
+@purpose A task by id
+@sig (self, id: TaskId) -> Task?
+@source_file crates/concordia-studio/src/task/store.rs
+@source_line 81
+
+---
+
+@fn TaskStore.tasks
+@purpose Every task, by id
+@sig (self) -> impl Iterator[Item=Task]
+@source_file crates/concordia-studio/src/task/store.rs
+@source_line 86
+
+---
+
+@fn TaskStore.next_id
+@purpose The id after the highest existing one
+@sig (self) -> TaskId
+@calls [TaskId.new]
+@source_file crates/concordia-studio/src/task/store.rs
+@source_line 91
+
+---
+
+@fn TaskStore.file
+@purpose The task's file path
+@sig (self, id: TaskId) -> Path?
+@source_file crates/concordia-studio/src/task/store.rs
+@source_line 99
+
+---
+
+@fn TaskStore.record
+@purpose Records `event` by `actor` in the journal only (no task file); requires the lock
+@sig (mut self, _: BoardLock, actor: Actor, event: JournalEvent) -> None ! StudioError
+@calls [concordia-studio.StudioJournal.append, concordia-studio.StudioJournal.last_seq]
+@source_file crates/concordia-studio/src/task/store.rs
+@source_line 104
+
+---
+
+@fn TaskStore.write
+@purpose Writes `task` (atomically) and records `event` by `actor`; requires the lock
+@sig (mut self, _: BoardLock, task: Task, actor: Actor, event: JournalEvent) -> None ! StudioError
+@calls [Task.id, slug, Task.to_text, write_atomic, concordia-studio.StudioJournal.append, concordia-studio.StudioJournal.last_seq]
+@source_file crates/concordia-studio/src/task/store.rs
+@source_line 116
+
+---
+
+@fn TaskStore.sync
+@purpose Reads journal entries since the last sync, then reloads changed files, logging hand edits
+@sig (mut self) -> None ! StudioError
+@calls [concordia-studio.StudioJournal.read, concordia-studio.JournalEvent.task, TaskStore.scan, TaskStore.reload, concordia-studio.StudioJournal.last_seq]
+@source_file crates/concordia-studio/src/task/store.rs
+@source_line 139
+
+---
+
+@fn TaskStore.reload
+@sig (mut self, id: TaskId, file: PathBuf, text: str, explained: set[str]) -> None ! StudioError
+@calls [Task.parse, TaskStore.log_hand_edit]
+@source_file crates/concordia-studio/src/task/store.rs
+@source_line 155
+
+---
+
+@fn TaskStore.log_hand_edit
+@sig (self, id: TaskId, task: Task) -> None ! StudioError
+@calls [concordia-studio.StudioError.invalid, diff, concordia-studio.StudioJournal.append]
+@source_file crates/concordia-studio/src/task/store.rs
+@source_line 179
+
+---
+
+@fn TaskStore.scan
+@purpose Task files by id: (path, text)
+@sig (self) -> dict[TaskId, (PathBuf, str)] ! StudioError
+@calls [concordia-studio.StudioError.io, file_id]
+@source_file crates/concordia-studio/src/task/store.rs
+@source_line 204
+
+---
+
+@type BoardLock
+@kind struct
+@purpose Proof that the board lock is held (released on drop)
+@fields
+  _held: File
+@implements [Debug]
+@source_file crates/concordia-studio/src/task/store.rs
+@source_line 43
+
+---
+
+@fn board::apply
+@sig (task: Task, edit: TaskEdit) -> None ! BoardError
+@calls [one_line, board::invalid]
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 343
+
+---
+
+@fn check_update_status
+@sig (from: TaskStatus, to: TaskStatus, actor: Actor) -> None ! BoardError
+@calls [can_move, transition, concordia-command.Actor.is_human]
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 372
+
+---
+
+@fn check_reviewer
+@purpose The reviewer passes every gate on in_review → done and the role's own review rule, and is not the assignee
+@sig (task: Task, actor: Actor, roster: Roster) -> None ! BoardError
+@calls [check_gates]
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 396
+
+---
+
+@fn check_gates
+@sig (task: Task, actor: Actor, roster: Roster) -> None ! BoardError
+@calls [concordia-studio.Roster.role, concordia-studio.GateParty.admits]
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 407
+
+---
+
+@fn check_role
+@sig (role: str, roster: Roster) -> None ! BoardError
+@calls [concordia-studio.Roster.role, concordia-studio.Roster.disabled, concordia-studio.RoleId.as_str, board::invalid, concordia-studio.Roster.roles, concordia-core.did_you_mean]
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 438
+
+---
+
+@fn transition
+@sig (from: TaskStatus, to: TaskStatus) -> BoardError
+@calls [next_statuses, TaskStatus.as_str]
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 458
+
+---
+
+@fn board::invalid
+@sig (message: impl Into[str], suggestions: impl IntoIterator[Item=str]) -> BoardError
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 469
+
+---
+
+@fn one_line
+@purpose The text on one line, or none if blank
+@sig (text: str) -> str?
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 480
+
+---
+
+@fn tail
+@sig (comment: str) -> str
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 485
+
+---
+
+@fn counts
+@purpose Task counts by status (every status present)
+@sig (tasks: impl IntoIterator[Item=Task]) -> dict[str, u32]
+@source_file crates/concordia-studio/src/task/board.rs
+@source_line 493
+
+---
+
+@fn check_addressee
+@purpose `to` must be an enabled role or `human`
+@sig (to: str, roster: Roster) -> None ! BoardError
+@calls [concordia-studio.Roster.role, concordia-studio.Roster.roles, concordia-studio.RoleId.as_str, concordia-core.did_you_mean]
+@source_file crates/concordia-studio/src/task/desk.rs
+@source_line 160
+
+---
+
+@fn section
+@purpose Splits `body` at a heading line: (before, after the heading) or (body, None)
+@sig (body: str, heading: str) -> (str, str?)
+@source_file crates/concordia-studio/src/task/model.rs
+@source_line 251
+
+---
+
+@fn lines
+@sig (text: str) -> [str]
+@source_file crates/concordia-studio/src/task/model.rs
+@source_line 263
+
+---
+
+@fn slug
+@purpose A file-name slug from a title: lowercase words joined by `-`, at most 40 characters
+@sig (title: str) -> str
+@source_file crates/concordia-studio/src/task/model.rs
+@source_line 272
+
+---
+
+@fn fold
+@purpose Every question in the journal, in id order
+@sig (entries: [JournalEntry]) -> [Question]
+@calls [question::apply]
+@source_file crates/concordia-studio/src/task/question.rs
+@source_line 82
+
+---
+
+@fn question::apply
+@sig (questions: [Question], entry: JournalEntry) -> None
+@calls [find_mut]
+@source_file crates/concordia-studio/src/task/question.rs
+@source_line 90
+
+---
+
+@fn find_mut
+@sig (questions: [Question], id: str) -> Question?
+@source_file crates/concordia-studio/src/task/question.rs
+@source_line 139
+
+---
+
+@fn next_id
+@purpose The id after the last question (`Q-0001` first)
+@sig (questions: [Question]) -> str
+@source_file crates/concordia-studio/src/task/question.rs
+@source_line 144
+
+---
+
+@fn checked_text
+@purpose `text` trimmed, non-empty and at most `limit` characters
+@sig (text: str, limit: usize, what: str) -> str ! BoardError
+@calls [question::invalid]
+@source_file crates/concordia-studio/src/task/question.rs
+@source_line 149
+
+---
+
+@fn is_director
+@purpose True if `actor` is an instance of the director role
+@sig (actor: Actor, director: str) -> bool
+@calls [concordia-command.Actor.kind, concordia-command.Actor.name]
+@source_file crates/concordia-studio/src/task/question.rs
+@source_line 164
+
+---
+
+@fn check_answer
+@purpose An unanswered question may be answered by its addressee's role, the director or a human; an escalated one only by a...
+@sig (q: Question, actor: Actor, director: str) -> None ! BoardError
+@calls [question::invalid, concordia-command.Actor.is_human, concordia-command.Actor.kind, concordia-command.Actor.name, is_director]
+@source_file crates/concordia-studio/src/task/question.rs
+@source_line 170
+
+---
+
+@fn check_escalate
+@purpose Only the director escalates, and only an open question
+@sig (q: Question, actor: Actor, director: str) -> None ! BoardError
+@calls [is_director, question::invalid]
+@source_file crates/concordia-studio/src/task/question.rs
+@source_line 197
+
+---
+
+@fn question::invalid
+@sig (message: str) -> BoardError
+@source_file crates/concordia-studio/src/task/question.rs
+@source_line 210
+
+---
+
+@fn next_statuses
+@purpose Statuses `from` may move to (approval gates are checked separately)
+@sig (from: TaskStatus) -> [TaskStatus]
+@source_file crates/concordia-studio/src/task/state.rs
+@source_line 6
+
+---
+
+@fn can_move
+@purpose True if `from → to` is a legal transition
+@sig (from: TaskStatus, to: TaskStatus) -> bool
+@calls [next_statuses]
+@source_file crates/concordia-studio/src/task/state.rs
+@source_line 18
+
+---
+
+@fn file_id
+@purpose `T-0001-build-the-arena.task.md` → `T-0001`
+@sig (path: Path) -> TaskId?
+@source_file crates/concordia-studio/src/task/store.rs
+@source_line 221
+
+---
+
+@fn diff
+@purpose Field-level changes between two versions of a task
+@sig (old: Task, new: Task) -> dict[str, Change]
+@source_file crates/concordia-studio/src/task/store.rs
+@source_line 232
+
+---
+
+@fn write_atomic
+@sig (path: Path, text: str) -> None ! StudioError
+@calls [concordia-studio.StudioError.io]
+@source_file crates/concordia-studio/src/task/store.rs
+@source_line 255

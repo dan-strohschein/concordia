@@ -1,0 +1,1040 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-app
+@lang rust
+@version 0.0.0
+@purpose The composition root: a project's manifest (`concordia.toml`) and the engine modules it runs with
+@depends [concordia-ai, concordia-anim, concordia-api, concordia-api/transport, concordia-assets, concordia-audio, concordia-cloth, concordia-core, concordia-destruction, concordia-gen, concordia-input, concordia-material, concordia-nav, concordia-pathtrace, concordia-physics, concordia-render, concordia-render-types, concordia-replay, concordia-rhi-select, concordia-scene, concordia-scripting, concordia-studio, concordia-terra-crowd, concordia-ui]
+@aid_version 0.2
+@code_version git:4ee49e26
+
+---
+
+@const START_WAIT
+@purpose How long a start waits for another process that is starting the engine
+@type Duration
+@value Duration::from_secs(10)
+@source_file crates/concordia-app/src/shared.rs
+@source_line 17
+
+---
+
+@type OsClipboard
+@kind struct
+@purpose The OS clipboard (arboard), opened on first use; a failure is warned about once and the clipboard reads as empty
+@fields
+  board: Clipboard?
+  failed: bool
+@methods board, get, set
+@implements [Default, Clipboard]
+@source_file crates/concordia-app/src/clipboard.rs
+@source_line 15
+
+---
+
+@fn OsClipboard.board
+@sig (mut self) -> Clipboard?
+@source_file crates/concordia-app/src/clipboard.rs
+@source_line 21
+
+---
+
+@fn OsClipboard.get
+@sig (mut self) -> str?
+@calls [OsClipboard.board]
+@trait_impl Clipboard
+@source_file crates/concordia-app/src/clipboard.rs
+@source_line 36
+
+---
+
+@fn OsClipboard.set
+@sig (mut self, text: str) -> None
+@calls [OsClipboard.board]
+@trait_impl Clipboard
+@source_file crates/concordia-app/src/clipboard.rs
+@source_line 40
+
+---
+
+@type AppError
+@kind enum
+@purpose A project could not be loaded
+@variants
+  | Manifest(path: PathBuf, message: str) — `concordia.toml` is unreadable or invalid
+  | File(path: PathBuf, message: str) — A file the manifest names is unreadable or invalid
+  | Backend(SelectError) — `CONCORDIA_BACKEND` names no backend
+  | Engine(ApiError) — The engine could not start
+  | VersionMismatch(pid: u32, host: HostKind, theirs: str, ours: str) — A live engine for this project runs another Concordia version (ADR-0082)
+@implements [Debug, Error]
+@source_file crates/concordia-app/src/error.rs
+@source_line 10
+
+---
+
+@type Manifest
+@kind struct
+@purpose The whole manifest
+@fields
+  project: ProjectSection — `[project]`
+  scene: SceneSection — `[scene]`
+  sim: SimSection — `[sim]`
+  journal: JournalSection — `[journal]`
+  window: WindowDesc — `[window]` (used by `concordia run`)
+  input: InputSection — `[input]`
+  physics: PhysicsSection? — `[physics]`; the physics module runs only if this section exists
+  assets: AssetsSection? — `[assets]`; the asset database (image and glTF importers) runs only if this section exists
+  render: RenderSection? — `[render]`; render components and `capture.screenshot` exist only if this section exists
+  studio: StudioSection? — `[studio]`; Agent Studio (`task.*`, `studio.*`) runs only if this section exists
+  scripts: ScriptsSection? — `[scripts]`; gameplay modules and `script.reload` run only if this section exists
+  replay: ReplaySection? — `[replay]`; `replay.record` and `replay.run` exist only if this section exists
+  generators: GenConfig? — `[gen]`: generated content (`gen.list`, `gen.run`; M3 3.7).
+  anim: AnimSection? — `[anim]`; animation components and play processors exist only if this section exists (needs `[assets]`)
+  ai: AiSection? — `[ai]`; brains (`ai.Brain`, behavior trees from `.bt.ron` files), `ai.*` and `ai.think` exist only if this section...
+  audio: AudioSection? — `[audio]`; audio components, `audio.*` and the mixer exist only if this section exists (cues load through `[assets]`)
+  nav: NavSection? — `[nav]`; navigation components and `nav.*` exist only if this section exists (navmeshes are built from `[physics]`...
+  ui: UiSection? — `[ui]`; UI components, `ui.inspect` and the UI pass exist only if this section exists (images, fonts and themes load...
+  fracture: FractureSection? — `[fracture]`; `fracture.generate` and `fracture.inspect` exist only if this section exists (meshes load through...
+  destruction: DestructionSection? — `[destruction]`; breakables break in play only if this section exists (recipes load through `[fracture]`'s store and...
+  cloth: ClothSection? — `[cloth]`; `cloth.*` and garments in play exist only if this section exists (meshes load through `[assets]`; M8 8.7).
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 9
+
+---
+
+@type ClothSection
+@kind struct
+@purpose `[cloth]` (M8 8.10a): where garments are solved in play, and whether they are at all
+@fields
+  backend: BackendChoice — `auto` (the GPU when one builds, the default), `cpu` or `gpu`
+  simulate: bool — Solve garments in play (default true; false draws them skinned, e.g. on a server)
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 65
+
+---
+
+@fn ClothSection.default
+@sig () -> ClothSection
+@calls [concordia-cloth.ClothSettings.default]
+@trait_impl Default
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 73
+
+---
+
+@type DestructionSection
+@kind struct
+@purpose `[destruction]` (ADR-0180)
+@fields
+  breaks_per_tick: NonZeroU32 — The most bonds that break in one tick (at least 1; default 64)
+  max_debris: u32 — The most debris alive at once (default 512)
+  debris_lifetime: f32 — Seconds debris lives (0, the default: for ever)
+  min_debris_volume: f32 — Debris smaller than this many m³ loses its collision (default 0)
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 85
+
+---
+
+@fn DestructionSection.default
+@sig () -> DestructionSection
+@trait_impl Default
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 97
+
+---
+
+@type FractureSection
+@kind struct
+@purpose `[fracture]` (no settings yet; ADR-0180)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 110
+
+---
+
+@type UiSection
+@kind struct
+@purpose `[ui]` (no settings yet; ADR-0060)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 115
+
+---
+
+@type NavSection
+@kind struct
+@purpose `[nav]` (ADR-0077)
+@fields
+  plans_per_tick: NonZeroU32 — Most agent path plans per tick (at least 1; default 32)
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 120
+
+---
+
+@fn NavSection.default
+@sig () -> NavSection
+@calls [concordia-nav.AgentConfig.default]
+@trait_impl Default
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 126
+
+---
+
+@type AudioSection
+@kind struct
+@purpose `[audio]` (ADR-0066)
+@fields
+  voices: u16 — The voice pool (1–256; default 32)
+  buses: str? — A project-relative `.buses.ron` layout (default: Master, SFX and Music)
+  backend: AudioBackendChoice — Where the mix goes
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 136
+
+---
+
+@fn AudioSection.default
+@sig () -> AudioSection
+@trait_impl Default
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 146
+
+---
+
+@type AudioBackendChoice
+@kind enum
+@purpose `[audio] backend`
+@variants
+  | Auto — The default device in `concordia run`; offline everywhere else
+  | Offline — Always offline (sample-exact, no device)
+  | None — No mixing
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 158
+
+---
+
+@type AnimSection
+@kind struct
+@purpose `[anim]` (no settings yet; ADR-0074)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 171
+
+---
+
+@type AiSection
+@kind struct
+@purpose `[ai]` (M4 4.12).
+@fields
+  agents_per_tick: NonZeroU32 — Agents that re-think their tree a tick (the rest keep running their tasks)
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 176
+
+---
+
+@fn AiSection.default
+@sig () -> AiSection
+@trait_impl Default
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 182
+
+---
+
+@type ReplaySection
+@kind struct
+@purpose `[replay]` (no settings yet; ADR-0072)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 192
+
+---
+
+@type ScriptsSection
+@kind struct
+@purpose `[scripts]`: the project's gameplay modules (ADR-0061, ADR-0062)
+@fields
+  module: [ScriptModuleSection] — `[[scripts.module]]`, in load order
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 197
+
+---
+
+@type ScriptModuleKind
+@kind enum
+@purpose How a gameplay module runs
+@variants
+  | Wasm — A WebAssembly component (sandboxed)
+  | Native — A native module library (trusted, hot-reloadable)
+  | Graph — A `.graph.ron` Event graph (compiled to WASM; M4 4.10b).
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 205
+
+---
+
+@type ScriptModuleSection
+@kind struct
+@purpose `[[scripts.module]]`.
+@fields
+  kind: ScriptModuleKind — `wasm`, `native` or `graph`
+  path: str — Project-relative module file (a native library may omit its extension)
+  source: str? — A native module's source folder, checked for hidden state before every load
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 217
+
+---
+
+@type StudioSection
+@kind struct
+@purpose `[studio]`
+@fields
+  dir: str — The Studio folder (project-relative): team.toml, agents/, skills/, tasks/
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 229
+
+---
+
+@fn StudioSection.default
+@sig () -> StudioSection
+@trait_impl Default
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 235
+
+---
+
+@type RenderSection
+@kind struct
+@purpose `[render]` (the device is created on the first capture)
+@fields
+  closure_budget: u8? — Closures a pixel may evaluate, 1..=8; only lowers the platform's budget (ADR-0068)
+  perf_mode: bool — Time each pass of every frame (`render.stats` `passes`; `concordia perf run` sets it)
+  backend: BackendChoice — GPU backend: `auto` (Metal on macOS, Vulkan elsewhere), `metal` or `vulkan`; `CONCORDIA_BACKEND` overrides it
+  meshlets: bool — Draw static meshes with meshlets through the meshlet path (ADR-0100); on by default
+  culling: bool — Cull the meshlet path's instances and meshlets on the GPU (M4 4.4); on by default
+  temporal: TemporalBackend — The temporal resolve: `own` (the default since M9 9.0b6), `off` or `metalfx` (M4 4.6).
+  upscale: Upscale — Output over internal size while `temporal` is on: 1.0 (the default), 1.5 or 2.0.
+  shadows: ShadowTechnique — The sun's shadows: `vsm` (the default since M9 9.0b6; falls back to `csm` where the device can't run virtual shadow...
+  vsm: VsmSettings — `[render.vsm]`: the virtual shadow maps' pool, levels and biases
+  gi: GiTechnique — Diffuse GI: `off` (the default) or `probes` (M4 4.8).
+  probes: GiSettings — `[render.probes]`: GI's probe volume (rays, probe counts, spacing, an optional fixed centre)
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 245
+
+---
+
+@fn RenderSection.default
+@sig () -> RenderSection
+@trait_impl Default
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 273
+
+---
+
+@type AssetsSection
+@kind struct
+@purpose `[assets]` (no settings yet)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 293
+
+---
+
+@type ProjectSection
+@kind struct
+@purpose `[project]`
+@fields
+  name: str — Project name
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 298
+
+---
+
+@type SceneSection
+@kind struct
+@purpose `[scene]`
+@fields
+  main: str? — Scene opened by default (project-relative)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 306
+
+---
+
+@type SimSection
+@kind struct
+@purpose `[sim]`
+@fields
+  rate_hz: u32 — Fixed tick rate
+  seed: u64 — Play-world RNG seed
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 314
+
+---
+
+@fn SimSection.default
+@sig () -> SimSection
+@trait_impl Default
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 322
+
+---
+
+@type JournalSection
+@kind struct
+@purpose `[journal]`
+@fields
+  sync: bool — fsync every journal write
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 333
+
+---
+
+@fn JournalSection.default
+@sig () -> JournalSection
+@trait_impl Default
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 339
+
+---
+
+@type PhysicsSection
+@kind struct
+@purpose `[physics]`
+@fields
+  gravity: [f32; 3] — Gravity in m/s²
+  max_bodies: u32 — Most bodies per world (1..=65536).
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 347
+
+---
+
+@fn PhysicsSection.default
+@sig () -> PhysicsSection
+@trait_impl Default
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 355
+
+---
+
+@type InputSection
+@kind struct
+@purpose `[input]`
+@fields
+  map: str? — Input map (`.input.ron`, project-relative); none means no actions
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 366
+
+---
+
+@type ApiCall
+@kind alias
+@purpose One Engine API call: a method and its params
+@fields
+  (alias): dyn fn(str, Value) -> Result[Value, ApiError]
+@source_file crates/concordia-app/src/player.rs
+@source_line 14
+
+---
+
+@type Player
+@kind struct
+@purpose Plays the scene in a window: starts the simulation, sends input (cursor moves also as world rays from the drawing...
+@fields
+  draws: bool
+  size: (u32, u32)
+  scale: f64
+  keys: set[KeyCode]
+  buttons: set[MouseButton]
+  warned: set[str]
+  cursor: CursorIcon
+  has_ui: bool
+  clipboard: dyn Clipboard
+  copied: u64
+@methods fmt, new, with_clipboard, cursor, event, resize, rescale, logical, viewport, hover, paste, sync_clipboard, present, input, track, ray, release_all, warn_once
+@implements [Debug]
+@source_file crates/concordia-app/src/player.rs
+@source_line 18
+
+---
+
+@fn Player.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-app/src/player.rs
+@source_line 32
+
+---
+
+@fn Player.new
+@purpose A player; `draws` says whether a viewport surface is attached to present into
+@sig (draws: bool) -> Player
+@calls [Player.with_clipboard]
+@source_file crates/concordia-app/src/player.rs
+@source_line 45
+
+---
+
+@fn Player.with_clipboard
+@purpose A player with its own clipboard (tests, or no OS clipboard)
+@sig (draws: bool, clipboard: dyn Clipboard) -> Player
+@source_file crates/concordia-app/src/player.rs
+@source_line 50
+
+---
+
+@fn Player.cursor
+@purpose The cursor the widget under the pointer asks for
+@sig (self) -> CursorIcon
+@source_file crates/concordia-app/src/player.rs
+@source_line 66
+
+---
+
+@fn Player.event
+@purpose Handles one window event through `api`
+@sig (mut self, event: WindowEvent, api: ApiCall) -> None ! ApiError
+@calls [Player.resize, Player.rescale, Player.viewport, Player.present, Player.release_all, Player.input, Player.sync_clipboard]
+@source_file crates/concordia-app/src/player.rs
+@source_line 72
+
+---
+
+@fn Player.resize
+@sig (mut self, width: u32, height: u32) -> None
+@source_file crates/concordia-app/src/player.rs
+@source_line 109
+
+---
+
+@fn Player.rescale
+@sig (mut self, scale: f64) -> None
+@source_file crates/concordia-app/src/player.rs
+@source_line 113
+
+---
+
+@fn Player.logical
+@purpose The window in logical pixels (the unit of cursor positions)
+@sig (self) -> (u32, u32)
+@source_file crates/concordia-app/src/player.rs
+@source_line 120
+
+---
+
+@fn Player.viewport
+@purpose Tells the simulation (the UI) the window's size in logical pixels
+@sig (self, api: ApiCall) -> None ! ApiError
+@calls [inject]
+@source_file crates/concordia-app/src/player.rs
+@source_line 126
+
+---
+
+@fn Player.hover
+@purpose Asks the UI which cursor the widget at (x, y) wants (projects without `[ui]` are asked once)
+@sig (mut self, x: f32, y: f32, api: ApiCall) -> None
+@calls [Player.warn_once]
+@source_file crates/concordia-app/src/player.rs
+@source_line 137
+
+---
+
+@fn Player.paste
+@purpose A paste becomes the OS clipboard's text as typed text (the engine's own paste when the OS has none)
+@sig (mut self, input: InputEvent) -> InputEvent
+@calls [Clipboard.get, cut]
+@source_file crates/concordia-app/src/player.rs
+@source_line 159
+
+---
+
+@fn Player.sync_clipboard
+@purpose Writes the UI's latest copy to the OS clipboard (once per `ui.clipboard` generation)
+@sig (mut self, api: ApiCall) -> None
+@calls [Clipboard.set, Player.warn_once]
+@source_file crates/concordia-app/src/player.rs
+@source_line 181
+
+---
+
+@fn Player.present
+@purpose Presents the play world from its game camera (later ticks redraw it by themselves)
+@sig (mut self, api: ApiCall) -> None
+@calls [Player.warn_once]
+@source_file crates/concordia-app/src/player.rs
+@source_line 201
+
+---
+
+@fn Player.input
+@purpose Sends one input event (plus its ray, for a cursor move) for the next tick
+@sig (mut self, input: InputEvent, api: ApiCall) -> None ! ApiError
+@calls [Player.track, Player.paste, Player.ray, Player.hover, inject]
+@source_file crates/concordia-app/src/player.rs
+@source_line 214
+
+---
+
+@fn Player.track
+@purpose Remembers held keys and buttons, so losing focus can release them
+@sig (mut self, input: InputEvent) -> None
+@calls [toggle]
+@source_file crates/concordia-app/src/player.rs
+@source_line 228
+
+---
+
+@fn Player.ray
+@purpose The pointer's world ray from the drawing camera, as a `PointerRay` event
+@sig (mut self, x: f32, y: f32, api: ApiCall) -> Value?
+@calls [Player.logical, Player.warn_once]
+@source_file crates/concordia-app/src/player.rs
+@source_line 239
+
+---
+
+@fn Player.release_all
+@purpose Releases every held key and button (the window lost focus; it won't see their key-ups)
+@sig (mut self, api: ApiCall) -> None ! ApiError
+@calls [inject]
+@source_file crates/concordia-app/src/player.rs
+@source_line 255
+
+---
+
+@fn Player.warn_once
+@sig (mut self, what: str, error: ApiError) -> None
+@source_file crates/concordia-app/src/player.rs
+@source_line 279
+
+---
+
+@type Project
+@kind struct
+@purpose A project root and its parsed manifest
+@fields
+  root: PathBuf — Project root
+  manifest: Manifest — `concordia.toml` (defaults if the file is absent)
+@methods load, engine_config, engine_config_for, input_map, main_camera_ev100, closure_budget, backend_choice, render_backend, render_backend_with, modules, modules_for, audio_settings, audio_module, scripts_config
+@implements [Debug, Clone]
+@source_file crates/concordia-app/src/project.rs
+@source_line 29
+
+---
+
+@fn Project.load
+@purpose Loads `root/concordia.toml`; a missing file means every default
+@sig (root: Path) -> Project ! AppError
+@calls [parse, manifest_error, inside, check_scripts, closure_budget]
+@source_file crates/concordia-app/src/project.rs
+@source_line 62
+
+---
+
+@fn Project.engine_config
+@purpose Engine settings for this project: its modules, `[sim]` rate and seed, `[journal]` sync
+@sig (self) -> EngineConfig ! AppError
+@calls [Project.engine_config_for]
+@source_file crates/concordia-app/src/project.rs
+@source_line 88
+
+---
+
+@fn Project.engine_config_for
+@purpose [`Project::engine_config`] for `playback` (`concordia run` passes `Windowed`)
+@sig (self, playback: Playback) -> EngineConfig ! AppError
+@calls [concordia-api.EngineConfig.new, concordia-core.TickRate.from_hz, manifest_error, Project.modules_for]
+@source_file crates/concordia-app/src/project.rs
+@source_line 93
+
+---
+
+@fn Project.input_map
+@purpose The input map the manifest names (empty if none)
+@sig (self) -> InputMap ! AppError
+@calls [concordia-input.InputMap.parse]
+@source_file crates/concordia-app/src/project.rs
+@source_line 112
+
+---
+
+@fn Project.main_camera_ev100
+@purpose The main scene camera's EV100: the default reference exposure for imported emission
+@sig (self) -> f32?
+@calls [concordia-scene.read_components, concordia-render-types.pick_camera]
+@source_file crates/concordia-app/src/project.rs
+@source_line 126
+
+---
+
+@fn Project.closure_budget
+@purpose The project's closure budget (`[render] closure_budget`; None: the platform's)
+@sig (self) -> ClosureBudget?
+@calls [closure_budget]
+@source_file crates/concordia-app/src/project.rs
+@source_line 150
+
+---
+
+@fn Project.backend_choice
+@purpose The project's `[render] backend` (`auto` without one)
+@sig (self) -> BackendChoice
+@source_file crates/concordia-app/src/project.rs
+@source_line 158
+
+---
+
+@fn Project.render_backend
+@purpose The GPU backend: `CONCORDIA_BACKEND`, then `[render] backend`, then the platform's
+@sig (self) -> Backend ! AppError
+@calls [Project.render_backend_with]
+@source_file crates/concordia-app/src/project.rs
+@source_line 167
+
+---
+
+@fn Project.render_backend_with
+@purpose [`Project::render_backend`] for a given `CONCORDIA_BACKEND` value
+@sig (self, env: str?) -> Backend ! AppError
+@calls [concordia-rhi-select.choose, Project.backend_choice]
+@source_file crates/concordia-app/src/project.rs
+@source_line 173
+
+---
+
+@fn Project.modules
+@purpose Engine modules after the core module, in order (only those the manifest configures)
+@sig (self) -> [Arc[dyn EngineModule]] ! AppError
+@calls [Project.modules_for]
+@source_file crates/concordia-app/src/project.rs
+@source_line 181
+
+---
+
+@fn Project.modules_for
+@purpose [`Project::modules`] for `playback`
+@sig (self, playback: Playback) -> [Arc[dyn EngineModule]] ! AppError
+@calls [concordia-input.InputModule.new, Project.input_map, concordia-physics.PhysicsSettings.default, concordia-physics.PhysicsModule.new, concordia-nav.NavModule.with_plans_per_tick, concordia-terra-crowd.CrowdModule.new, asset_importers, concordia-assets.AssetsModule.new, Project.main_camera_ev100, concordia-anim.AnimModule.new, concordia-ai.AiModule.new, Project.audio_module, concordia-ui.UiModule.new, concordia-ui.UiModule.with_lens, Project.render_backend, concordia-rhi-select.new_headless, concordia-render.RenderModule.new, concordia-render.RenderModule.with_closure_budget, Project.closure_budget, concordia-render.RenderModule.with_perf_mode, concordia-render.RenderModule.with_meshlets, concordia-render.RenderModule.with_culling, concordia-render.RenderModule.with_temporal, concordia-render.RenderModule.with_shadows, concordia-render.RenderModule.with_gi, concordia-pathtrace.PathTraceModule.new, concordia-studio.StudioModule.new, concordia-gen.GenModule.new, concordia-cloth.ClothModule.new, concordia-destruction.DestructionModule.new, concordia-replay.ReplayModule.new, concordia-replay.ReplayModule.with_factory, concordia-scripting.ScriptsModule.new, Project.scripts_config]
+@source_file crates/concordia-app/src/project.rs
+@source_line 186
+
+---
+
+@fn Project.audio_settings
+@purpose `[audio]`'s settings for `playback` (none without the section): the voice pool, the bus layout file (read and...
+@sig (self, playback: Playback) -> AudioSettings? ! AppError
+@calls [manifest_error, concordia-audio.BusLayout.default, inside, concordia-audio.read_buses]
+@source_file crates/concordia-app/src/project.rs
+@source_line 326
+
+---
+
+@fn Project.audio_module
+@purpose The `audio` module for `playback`
+@sig (self, playback: Playback) -> AudioModule ! AppError
+@calls [Project.audio_settings, concordia-audio.AudioModule.new, manifest_error]
+@source_file crates/concordia-app/src/project.rs
+@source_line 371
+
+---
+
+@fn Project.scripts_config
+@purpose `[scripts]` resolved against the project root
+@sig (self, scripts: ScriptsSection) -> ScriptsConfig
+@calls [concordia-scripting.ScriptsConfig.for_project]
+@source_file crates/concordia-app/src/project.rs
+@source_line 378
+
+---
+
+@type Playback
+@kind enum
+@purpose Where the engine runs: decides the audio output for `[audio] backend = "auto"`
+@variants
+  | Headless — Headless (MCP, CLI, tests, CI, the editor): audio mixes offline
+  | Windowed — `concordia run`: audio plays on the default device
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default]
+@source_file crates/concordia-app/src/project.rs
+@source_line 52
+
+---
+
+@type SharedEngine
+@kind enum
+@purpose This process's way into the project's engine
+@variants
+  | Hosted(HostedEngine) — The engine runs here and is published for others
+  | Attached(RemoteEngine) — The engine runs in another process
+@methods attach_or_host, attach_or_host_on, attach_live, link, handle, info, is_host
+@implements [Debug]
+@source_file crates/concordia-app/src/shared.rs
+@source_line 21
+
+---
+
+@fn SharedEngine.attach_or_host
+@purpose Attaches to the project's live engine, or hosts one from `config` and publishes it as `host`
+@sig async (config: EngineConfig, host: HostKind) -> SharedEngine ! AppError
+@calls [SharedEngine.attach_or_host_on]
+@source_file crates/concordia-app/src/shared.rs
+@source_line 40
+
+---
+
+@fn SharedEngine.attach_or_host_on
+@purpose [`SharedEngine::attach_or_host`], hosting on localhost `port` (0 picks a free one)
+@sig async (config: EngineConfig, host: HostKind, port: u16) -> SharedEngine ! AppError
+@calls [start_lock, concordia-api.MethodRegistry.with_core, live, HostedEngine.start]
+@source_file crates/concordia-app/src/shared.rs
+@source_line 45
+
+---
+
+@fn SharedEngine.attach_live
+@purpose The project's live engine, if one answers; `modules` are the project's (to list its methods)
+@sig async (project: Path, modules: [Arc[dyn EngineModule]]) -> RemoteEngine? ! AppError
+@calls [live, concordia-api.MethodRegistry.with_core]
+@source_file crates/concordia-app/src/shared.rs
+@source_line 59
+
+---
+
+@fn SharedEngine.link
+@purpose Sessions and calls on the engine, wherever it runs
+@sig (self) -> dyn EngineLink
+@source_file crates/concordia-app/src/shared.rs
+@source_line 67
+
+---
+
+@fn SharedEngine.handle
+@purpose The in-process engine, when this process hosts it
+@sig (self) -> EngineHandle?
+@source_file crates/concordia-app/src/shared.rs
+@source_line 75
+
+---
+
+@fn SharedEngine.info
+@purpose The published connection details
+@sig (self) -> ConnectionInfo
+@calls [concordia-api/transport.RemoteEngine.info]
+@source_file crates/concordia-app/src/shared.rs
+@source_line 83
+
+---
+
+@fn SharedEngine.is_host
+@purpose True when the engine runs in this process
+@sig (self) -> bool
+@source_file crates/concordia-app/src/shared.rs
+@source_line 91
+
+---
+
+@type HostedEngine
+@kind struct
+@purpose An engine hosted by this process; dropping it stops the server and removes its connection file
+@fields
+  handle: EngineHandle
+  server: WsServer
+  info: ConnectionInfo
+  root: PathBuf
+@methods start, server, drop
+@implements [Debug, Drop]
+@source_file crates/concordia-app/src/shared.rs
+@source_line 30
+
+---
+
+@fn HostedEngine.start
+@purpose Starts the engine and its WebSocket server, then publishes the connection file
+@sig async (config: EngineConfig, host: HostKind, port: u16) -> HostedEngine ! AppError
+@calls [concordia-api.Engine.new, concordia-api.Engine.spawn, concordia-api/transport.ws::serve, concordia-api/transport.WsConfig.localhost, concordia-api/transport.ConnectionInfo.for_server, concordia-api/transport.ConnectionInfo.write, file_error, concordia-api/transport.ConnectionInfo.path]
+@source_file crates/concordia-app/src/shared.rs
+@source_line 98
+
+---
+
+@fn HostedEngine.server
+@purpose The WebSocket server clients attach through
+@sig (self) -> WsServer
+@source_file crates/concordia-app/src/shared.rs
+@source_line 114
+
+---
+
+@fn HostedEngine.drop
+@sig (mut self) -> None
+@calls [concordia-api/transport.ConnectionInfo.remove_if_current]
+@trait_impl Drop
+@source_file crates/concordia-app/src/shared.rs
+@source_line 120
+
+---
+
+@trait Clipboard
+@purpose A clipboard the player reads and writes
+@extends Send
+@requires
+  fn get(mut self) -> str?
+  fn set(mut self, text: str) -> None
+@implementors [OsClipboard]
+@source_file crates/concordia-app/src/clipboard.rs
+@source_line 5
+
+---
+
+@fn Clipboard.get
+@purpose Its text, if it holds any
+@sig (mut self) -> str?
+@source_file crates/concordia-app/src/clipboard.rs
+@source_line 7
+
+---
+
+@fn Clipboard.set
+@purpose Replaces its text
+@sig (mut self, text: str) -> None
+@source_file crates/concordia-app/src/clipboard.rs
+@source_line 9
+
+---
+
+@fn cut
+@purpose `text` cut to at most `max` bytes on a character boundary
+@sig (text: str, max: usize) -> str
+@source_file crates/concordia-app/src/clipboard.rs
+@source_line 50
+
+---
+
+@fn inject
+@purpose `input.inject` of `events` for the next tick
+@sig (api: ApiCall, events: [Value]) -> None ! ApiError
+@source_file crates/concordia-app/src/player.rs
+@source_line 287
+
+---
+
+@fn toggle
+@sig [T: Ord](set: set[T], item: T, on: bool) -> None
+@source_file crates/concordia-app/src/player.rs
+@source_line 296
+
+---
+
+@fn model_importers
+@purpose The model importers every project registers (glTF, FBX), beside the built-in image and material ones
+@sig () -> [Arc[dyn Importer]]
+@source_file crates/concordia-app/src/project.rs
+@source_line 37
+
+---
+
+@fn asset_importers
+@purpose Every importer `[assets]` registers beside the built-in ones: models, audio and UI
+@sig () -> [Arc[dyn Importer]]
+@calls [model_importers, concordia-audio.importers, concordia-ui.importers]
+@source_file crates/concordia-app/src/project.rs
+@source_line 42
+
+---
+
+@fn closure_budget
+@purpose `[render] closure_budget`, checked: 1..=8, and it can only lower the platform's budget
+@sig (render: RenderSection) -> ClosureBudget? ! str
+@calls [concordia-material.ClosureBudget.new]
+@source_file crates/concordia-app/src/project.rs
+@source_line 398
+
+---
+
+@fn check_scripts
+@purpose Every `[[scripts.module]]` path stays inside the project
+@sig (scripts: ScriptsSection) -> None ! str
+@calls [inside]
+@source_file crates/concordia-app/src/project.rs
+@source_line 412
+
+---
+
+@fn parse
+@sig (text: str, path: Path) -> Manifest ! AppError
+@calls [manifest_error]
+@source_file crates/concordia-app/src/project.rs
+@source_line 422
+
+---
+
+@fn manifest_error
+@sig (path: Path, message: str) -> AppError
+@source_file crates/concordia-app/src/project.rs
+@source_line 426
+
+---
+
+@fn inside
+@purpose A project-relative path must not be absolute or climb out with `..`.
+@sig (rel: str) -> None ! str
+@source_file crates/concordia-app/src/project.rs
+@source_line 434
+
+---
+
+@fn other_engine
+@purpose The engine for another project directory (`replay.run`'s `ab` mode): its own manifest's modules and settings, with...
+@sig (dir: Path, threads: NonZeroUsize) -> Engine ! ApiError
+@calls [concordia-api.ApiError.new, Project.load, concordia-api.Engine.new]
+@source_file crates/concordia-app/src/project.rs
+@source_line 450
+
+---
+
+@fn live
+@purpose The engine the project's connection file names, if it is alive, accepts its token and runs this version; `None`...
+@sig async (project: Path, methods: Arc[MethodRegistry]) -> RemoteEngine? ! AppError
+@calls [concordia-api/transport.ConnectionInfo.path, concordia-api/transport.ConnectionInfo.read, file_error, concordia-core.alive, concordia-api/transport.RemoteEngine.connect, concordia-core.version]
+@source_file crates/concordia-app/src/shared.rs
+@source_line 127
+
+---
+
+@fn start_lock
+@purpose Serializes attach-or-host decisions per project (`.concordia/engine.lock`, released on drop)
+@sig async (project: Path) -> File ! AppError
+@calls [file_error]
+@source_file crates/concordia-app/src/shared.rs
+@source_line 154
+
+---
+
+@fn file_error
+@sig (path: Path, e: io.Error) -> AppError
+@source_file crates/concordia-app/src/shared.rs
+@source_line 185

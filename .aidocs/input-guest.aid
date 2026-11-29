@@ -1,0 +1,108 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module input-guest
+@lang rust
+@version 0.0.0
+@purpose The input guest module (`inputg`, M2 phase 2.10a): a guest that reads player input through the engine's...
+@depends [concordia-script-guest]
+@aid_version 0.2
+@code_version git:22b1e8e2
+
+---
+
+@type Walker
+@kind struct
+@purpose A walker's speed and how many presses it has seen
+@fields
+  speed: f32 — Meters per second at full stick
+  presses: u32 — `spawn_box` presses seen
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/input-guest/src/lib.rs
+@source_line 19
+
+---
+
+@type ActionValue
+@kind enum
+@purpose The engine's `ActionValue`, mirrored
+@variants
+  | Button(bool) — Button state
+  | Axis1d(f32) — One axis
+  | Axis2d(Vec2) — Two axes
+  | Ray(origin: Vec3, direction: Vec3) — A ray
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/input-guest/src/lib.rs
+@source_line 29
+
+---
+
+@type ActionState
+@kind struct
+@purpose The engine's `ActionState`, mirrored
+@fields
+  pressed: bool — Held at the end of the tick
+  just_pressed: bool — Pressed during the tick
+  just_released: bool — Released during the tick
+  value: ActionValue — The value
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/input-guest/src/lib.rs
+@source_line 48
+
+---
+
+@type InputActions
+@kind struct
+@purpose The engine's `InputActions`, mirrored
+@fields
+  watch: [str] — Watched action names
+  states: dict[str, ActionState] — Their states this tick
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/input-guest/src/lib.rs
+@source_line 62
+
+---
+
+@type CharacterMotion
+@kind struct
+@purpose The engine's `CharacterMotion`, mirrored
+@fields
+  velocity: Vec3 — Meters per second
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/input-guest/src/lib.rs
+@source_line 72
+
+---
+
+@type InputGuest
+@kind struct
+@purpose The module
+@methods describe, run
+@implements [Module]
+@source_file tests/fixtures/script/input-guest/src/lib.rs
+@source_line 78
+
+---
+
+@fn InputGuest.describe
+@sig () -> ModuleDesc
+@calls [concordia-script-guest.describe_type, concordia-script-guest.processor, concordia-script-guest.ProcessorBuilder.reads, concordia-script-guest.ProcessorBuilder.writes, concordia-script-guest.ProcessorBuilder.after, concordia-script-guest.ProcessorBuilder.build]
+@trait_impl Module
+@source_file tests/fixtures/script/input-guest/src/lib.rs
+@source_line 81
+
+---
+
+@fn InputGuest.run
+@sig (name: str, ctx: RunCtx) -> None ! str
+@calls [walk]
+@trait_impl Module
+@source_file tests/fixtures/script/input-guest/src/lib.rs
+@source_line 100
+
+---
+
+@fn walk
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.write]
+@source_file tests/fixtures/script/input-guest/src/lib.rs
+@source_line 108

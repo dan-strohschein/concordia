@@ -1,0 +1,835 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-scripting
+@lang rust
+@version 0.0.0
+@purpose The scripts engine module (M2 phase 2.6d, ADR-0061/0062): a project's gameplay modules, configured by `[scripts]` in...
+@depends [concordia-api, concordia-api/methods, concordia-core, concordia-graph, concordia-graph-script, concordia-graph/ir, concordia-script, concordia-script-guest, concordia-script-native, concordia-script-wasm, concordia-terra, concordia-terra-sim]
+@aid_version 0.2
+@code_version git:7dcac1de
+
+---
+
+@const EXTENSION
+@purpose Graph files end in this
+@type str
+@value ".graph.ron"
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 22
+
+---
+
+@const EMIT_LOGS
+@purpose The system that logs what scripts reported during a tick
+@type str
+@value "scripts.emit_logs"
+@source_file crates/concordia-scripting/src/module.rs
+@source_line 20
+
+---
+
+@type ScriptKind
+@kind enum
+@purpose How a module file is run
+@variants
+  | Wasm — A WebAssembly component (sandboxed; ADR-0062)
+  | Native — A native module library (trusted; ADR-0061)
+  | Graph — A `.graph.ron` Event graph, compiled to WASM (sandboxed; M4 4.10b). Loads after the other modules, so it can use...
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-scripting/src/config.rs
+@source_line 7
+
+---
+
+@type ScriptEntry
+@kind struct
+@purpose One module file
+@fields
+  kind: ScriptKind — How it runs
+  path: PathBuf — The `.wasm` file, or the native library (without an extension, the platform's is added)
+  source: PathBuf? — A native module's source folder, checked for hidden state before every load
+@methods file
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-scripting/src/config.rs
+@source_line 19
+
+---
+
+@fn ScriptEntry.file
+@purpose The file to load: `path`, with the platform's library extension for a native module that names none
+@sig (self) -> PathBuf
+@source_file crates/concordia-scripting/src/config.rs
+@source_line 31
+
+---
+
+@type ScriptsConfig
+@kind struct
+@purpose The module's settings
+@fields
+  modules: [ScriptEntry] — Module files, in load order
+  cache: PathBuf? — Derived-data cache for precompiled WASM (`<project>/.concordia/ddc`); `None` compiles every time
+  copies: PathBuf — Where native libraries are copied before loading (`<project>/.concordia/native`).
+  session_seed: u64 — The session seed processor seeds derive from (`[sim] seed`)
+@methods for_project
+@implements [Debug, Clone, PartialEq, Eq, Default]
+@source_file crates/concordia-scripting/src/config.rs
+@source_line 42
+
+---
+
+@fn ScriptsConfig.for_project
+@purpose Defaults for a project at `root`: the DDC and the native copy folder under `.concordia/`.
+@sig (root: Path, session_seed: u64) -> ScriptsConfig
+@source_file crates/concordia-scripting/src/config.rs
+@source_line 57
+
+---
+
+@type GraphListNodes
+@kind struct
+@purpose List every node a graph can use in this project: the built-in core, the vector functions, and for every registered...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 52
+
+---
+
+@fn GraphListNodes.call
+@sig (engine: Engine, _: CallCtx, _: GraphListNodesParams) -> GraphListNodesResult ! ApiError
+@calls [concordia-graph-script.engine_library, concordia-api.Engine.registry, concordia-graph.NodeLibrary.to_json]
+@trait_impl Method
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 72
+
+---
+
+@type GraphListNodesParams
+@kind struct
+@purpose `graph.list_nodes` params
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 57
+
+---
+
+@type GraphListNodesResult
+@kind struct
+@purpose `graph.list_nodes` result
+@fields
+  nodes: Value — Nodes by op: category, docs, purity, exec pins and typed data pins
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 61
+
+---
+
+@type GraphRead
+@kind struct
+@purpose Read a graph file for display: its canonical text, the graph as JSON, its diagnostics, and for each node the actor...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 86
+
+---
+
+@fn GraphRead.call
+@sig (engine: Engine, _: CallCtx, p: GraphReadParams) -> GraphReadResult ! ApiError
+@calls [read_file, invalid, parse, concordia-graph-script.engine_library, concordia-api.Engine.registry, authors, concordia-api.Engine.document_history]
+@trait_impl Method
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 115
+
+---
+
+@type GraphReadParams
+@kind struct
+@purpose `graph.read` params
+@fields
+  path: str — Project-relative `.graph.ron` file
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 91
+
+---
+
+@type GraphReadResult
+@kind struct
+@purpose `graph.read` result
+@fields
+  text: str — The file's text
+  graph: Value — The graph (the `.graph.ron` structure as JSON)
+  diagnostics: [Diagnostic] — What to fix
+  authors: dict[str, str] — Node id → the actor who last changed it (nodes no committed edit touched are absent)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 98
+
+---
+
+@type GraphCheck
+@kind struct
+@purpose Type-check a graph (a `.graph.ron` file, or its text) against this project's nodes
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 175
+
+---
+
+@fn GraphCheck.call
+@sig (engine: Engine, _: CallCtx, p: GraphCheckParams) -> GraphCheckResult ! ApiError
+@calls [graph_at, parse, invalid, concordia-graph-script.engine_library, concordia-api.Engine.registry]
+@trait_impl Method
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 202
+
+---
+
+@type GraphCheckParams
+@kind struct
+@purpose `graph.check` params: `path` or `text`
+@fields
+  path: str? — Project-relative `.graph.ron` file
+  text: str? — Graph text (instead of a file)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 180
+
+---
+
+@type GraphCheckResult
+@kind struct
+@purpose `graph.check` result
+@fields
+  ok: bool — No diagnostics
+  diagnostics: [Diagnostic] — What to fix
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 189
+
+---
+
+@type GraphCompile
+@kind struct
+@purpose Compile an Event graph file to WASM processors (without loading it): its diagnostics, or each processor with what it...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 223
+
+---
+
+@fn GraphCompile.call
+@sig (engine: Engine, _: CallCtx, p: GraphCompileParams) -> GraphCompileResult ! ApiError
+@calls [graph_at, graph_module_name, concordia-api.Engine.project_file, concordia-graph/ir.compile_event, concordia-graph-script.engine_library, concordia-api.Engine.registry, concordia-graph.Program.wasm]
+@trait_impl Method
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 269
+
+---
+
+@type GraphCompileParams
+@kind struct
+@purpose `graph.compile` params
+@fields
+  path: str — Project-relative `.graph.ron` file
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 228
+
+---
+
+@type CompiledProcessor
+@kind struct
+@purpose One compiled processor
+@fields
+  name: str — Processor name (`graph.<module>.tick`, `graph.<module>.on.<Signal>`).
+  reads: [str] — Components read only
+  writes: [str] — Components written
+  receives: str? — Signal it runs on, if any
+  wasm_bytes: u64 — WASM module bytes
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 235
+
+---
+
+@type GraphCompileResult
+@kind struct
+@purpose `graph.compile` result
+@fields
+  ok: bool — Compiled
+  diagnostics: [Diagnostic] — Why not (checker and compiler diagnostics)
+  processors: [CompiledProcessor] — The processors
+  vars: str? — The `graph.<module>.Vars` component that attaches the graph
+  compile_ms: f64 — Milliseconds to check and compile
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 250
+
+---
+
+@type GraphApply
+@kind struct
+@purpose Edit a graph file with structured edits (add/remove nodes, connect/disconnect data and exec pins, set constants,...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 322
+
+---
+
+@fn GraphApply.call
+@sig (engine: Engine, ctx: CallCtx, p: GraphApplyParams) -> GraphApplyResult ! ApiError
+@calls [concordia-api.Engine.project_file, read_file, parse, concordia-graph.new_graph, concordia-graph.fresh_id, concordia-graph.apply_edits, invalid, concordia-api.ApiError.at, concordia-graph.write_graph, concordia-api.Engine.write_text, concordia-graph-script.engine_library, concordia-api.Engine.registry, reload, graph_module_name]
+@trait_impl Method
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 359
+
+---
+
+@type GraphApplyParams
+@kind struct
+@purpose `graph.apply` params
+@fields
+  path: str — Project-relative `.graph.ron` file
+  edits: [GraphEdit] — The edits, applied in order, all or nothing
+  kind: GraphKind? — A new graph's kind (default `Event`)
+  actor: Actor? — Who is editing (default: the session's actor)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 327
+
+---
+
+@type GraphApplyResult
+@kind struct
+@purpose `graph.apply` result
+@fields
+  ok: bool — The graph checks clean
+  diagnostics: [Diagnostic] — What to fix next
+  added: [str] — Ids of the nodes added, in order
+  reloaded: bool — The graph's module was reloaded (or joined) with this version
+  reload_error: str? — Why a reload failed (the edit itself was committed)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 340
+
+---
+
+@type GraphTrace
+@kind struct
+@purpose Step play `ticks` ticks while graph module `module` records, for `entity`, each tick's executed statement nodes (in...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 406
+
+---
+
+@fn GraphTrace.call
+@sig (engine: Engine, _: CallCtx, p: GraphTraceParams) -> GraphTraceResult ! ApiError
+@calls [invalid, concordia-api.ApiError.at, concordia-api/methods.EntityRef.resolve, concordia-api.Engine.world, concordia-api.Engine.state, concordia-api.Engine.step_play]
+@trait_impl Method
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 435
+
+---
+
+@type GraphTraceParams
+@kind struct
+@purpose `graph.trace` params
+@fields
+  module: str — The graph module (its file name without `.graph.ron`).
+  entity: EntityRef — The entity to follow
+  ticks: u32 — Ticks to step (1 to 600)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 411
+
+---
+
+@type GraphTraceResult
+@kind struct
+@purpose `graph.trace` result
+@fields
+  runs: [TickTrace] — One entry per processor run on the entity, in order
+  world_hash: str — The play world's hash after stepping
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 422
+
+---
+
+@type ScriptsModule
+@kind struct
+@purpose Loads a project's gameplay modules, runs their processors in play and serves `script.reload`.
+@fields
+  handle: Handle
+@methods fmt, new, link, name, register_types, methods, fingerprints, engine_state, start_play_in
+@implements [Debug, EngineModule]
+@source_file crates/concordia-scripting/src/module.rs
+@source_line 24
+
+---
+
+@fn ScriptsModule.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@calls [Handle.lock, Scripts.sources]
+@trait_impl Debug
+@source_file crates/concordia-scripting/src/module.rs
+@source_line 29
+
+---
+
+@fn ScriptsModule.new
+@purpose A module loading `config`'s files
+@sig (config: ScriptsConfig) -> ScriptsModule
+@calls [Handle.new, concordia-script.TestBackend.new]
+@source_file crates/concordia-scripting/src/module.rs
+@source_line 38
+
+---
+
+@fn ScriptsModule.link
+@purpose Also runs module `M`, linked into the engine (the static path)
+@sig [M: Module](self) -> ScriptsModule
+@calls [Handle.lock, concordia-script-guest.Module.describe]
+@source_file crates/concordia-scripting/src/module.rs
+@source_line 46
+
+---
+
+@fn ScriptsModule.name
+@sig (self) -> str
+@trait_impl EngineModule
+@source_file crates/concordia-scripting/src/module.rs
+@source_line 57
+
+---
+
+@fn ScriptsModule.register_types
+@purpose Loads every module and registers its types; a module that fails is logged and skipped (`script.reload` reports it),...
+@sig (self, registry: TypeRegistry) -> None ! RegistryError
+@calls [Handle.lock, Scripts.sources, Scripts.load, concordia-script.ScriptHost.load, Scripts.adopt]
+@trait_impl EngineModule
+@source_file crates/concordia-scripting/src/module.rs
+@source_line 63
+
+---
+
+@fn ScriptsModule.methods
+@sig (self) -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@trait_impl EngineModule
+@source_file crates/concordia-scripting/src/module.rs
+@source_line 88
+
+---
+
+@fn ScriptsModule.fingerprints
+@purpose Each loaded module's build, by content hash (ADR-0072)
+@sig (self) -> [Fingerprint]
+@calls [Handle.lock, concordia-script.ScriptHost.desc, Source.backend]
+@trait_impl EngineModule
+@source_file crates/concordia-scripting/src/module.rs
+@source_line 104
+
+---
+
+@fn ScriptsModule.engine_state
+@sig (self) -> dyn Any + Send?
+@trait_impl EngineModule
+@source_file crates/concordia-scripting/src/module.rs
+@source_line 118
+
+---
+
+@fn ScriptsModule.start_play_in
+@purpose Every module's processors, in load order; faulted processors get a fresh start
+@sig (self, engine: Engine, _world: World) -> PlaySetup ! ApiError
+@calls [Handle.lock, compiled_templates, concordia-script.ScriptHost.enable_all, concordia-script.ScriptHost.processors, concordia-api.Engine.registry, concordia-api.ApiError.new, concordia-terra.system]
+@trait_impl EngineModule
+@source_file crates/concordia-scripting/src/module.rs
+@source_line 123
+
+---
+
+@type ScriptReload
+@kind struct
+@purpose Reload the project's gameplay modules from disk (WASM components and native libraries; this never builds)
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-scripting/src/reload.rs
+@source_line 19
+
+---
+
+@fn ScriptReload.call
+@sig (engine: Engine, ctx: CallCtx, params: ScriptReloadParams) -> ScriptReloadResult ! ApiError
+@calls [concordia-api.CallCtx.actor, concordia-api.Engine.state, failed, position, reload_one, retry_failed]
+@trait_impl Method
+@source_file crates/concordia-scripting/src/reload.rs
+@source_line 72
+
+---
+
+@type ScriptReloadParams
+@kind struct
+@purpose `script.reload` params
+@fields
+  module: str? — Reload only this module (by its declared name); all of them when absent
+  actor: Actor? — Who is asking
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scripting/src/reload.rs
+@source_line 24
+
+---
+
+@type MigratedType
+@kind struct
+@purpose One migrated type
+@fields
+  name: str — Component or signal type
+  values: u64 — Play-world values converted
+  added: [str] — Fields added (JSON Pointer paths; stored values took their defaults)
+  removed: [str] — Fields removed (JSON Pointer paths; their values are gone)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scripting/src/reload.rs
+@source_line 33
+
+---
+
+@type ReloadedModule
+@kind struct
+@purpose One reloaded module
+@fields
+  name: str — The module's declared name
+  backend: str — `wasm`, `native` or `linked`
+  version: u32 — The new build's declared version
+  migrated: [MigratedType] — Types whose layout changed
+  edit_txn: str? — The edit-world migration transaction, if the edit world held a changed type
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scripting/src/reload.rs
+@source_line 46
+
+---
+
+@type ScriptReloadResult
+@kind struct
+@purpose `script.reload` result
+@fields
+  modules: [ReloadedModule] — Reloaded modules, in load order
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scripting/src/reload.rs
+@source_line 61
+
+---
+
+@type Source
+@kind enum
+@purpose Where a loaded module comes from
+@variants
+  | File(ScriptEntry) — A file on disk
+  | Linked(str) — A module linked into the engine, by name
+@methods backend
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-scripting/src/state.rs
+@source_line 19
+
+---
+
+@fn Source.backend
+@purpose The backend's name, for reports
+@sig (self) -> str
+@source_file crates/concordia-scripting/src/state.rs
+@source_line 28
+
+---
+
+@type Loaded
+@kind struct
+@purpose One loaded module
+@fields
+  source: Source
+  host: ScriptHost
+  hash: str — BLAKE3 of the loaded build (the file, or a linked module's description), as hex
+@source_file crates/concordia-scripting/src/state.rs
+@source_line 41
+
+---
+
+@type Build
+@kind struct
+@purpose A module build loaded from its source, with its content hash
+@fields
+  module: Arc[dyn ScriptModule]
+  hash: str
+  graph: Arc[GraphModule]? — The same module, for a graph (so `graph.trace` can reach it)
+@source_file crates/concordia-scripting/src/state.rs
+@source_line 49
+
+---
+
+@type Scripts
+@kind struct
+@purpose Backends and loaded modules
+@fields
+  config: ScriptsConfig
+  linked: TestBackend
+  native: NativeBackend
+  wasm: WasmBackend?
+  graph: GraphBackend?
+  graphs: dict[str, Arc[GraphModule]] — Loaded graph modules by name (for traces)
+  linked_names: [str]
+  loaded: [Loaded]
+  failed: [(Source, str)] — Sources that failed to load, with why (reported by `script.reload`).
+@methods load, load_file, graph, wasm, sources, adopt
+@source_file crates/concordia-scripting/src/state.rs
+@source_line 57
+
+---
+
+@fn Scripts.load
+@purpose Loads the current build of `source` from disk (checking a native module's source first; compiling a graph against...
+@sig (mut self, source: Source, registry: TypeRegistry) -> Build ! str
+@calls [concordia-script.TestBackend.load, ScriptEntry.file, graph_module_name, Scripts.graph, concordia-graph-script.GraphBackend.load_graph, Scripts.load_file, concordia-script.ScriptModule.describe, native_fingerprint]
+@source_file crates/concordia-scripting/src/state.rs
+@source_line 102
+
+---
+
+@fn Scripts.load_file
+@sig (mut self, entry: ScriptEntry) -> Arc[dyn ScriptModule] ! str
+@calls [ScriptEntry.file, Scripts.wasm, concordia-script-wasm.WasmBackend.load, concordia-script-native.check_module_source, concordia-script-native.NativeBackend.load]
+@source_file crates/concordia-scripting/src/state.rs
+@source_line 159
+
+---
+
+@fn Scripts.graph
+@purpose The graph backend, created on first use
+@sig (mut self) -> GraphBackend ! str
+@calls [concordia-graph-script.GraphBackend.new, concordia-graph-script.Mode.default]
+@source_file crates/concordia-scripting/src/state.rs
+@source_line 180
+
+---
+
+@fn Scripts.wasm
+@purpose The WASM backend, created on first use
+@sig (mut self) -> WasmBackend ! str
+@calls [concordia-script-wasm.WasmBackend.new, concordia-script-wasm.WasmConfig.default, concordia-core.Ddc.new]
+@source_file crates/concordia-scripting/src/state.rs
+@source_line 190
+
+---
+
+@fn Scripts.sources
+@purpose Every configured source: script files in order, linked modules, then graphs (which may use the others' types)
+@sig (self) -> [Source]
+@source_file crates/concordia-scripting/src/state.rs
+@source_line 205
+
+---
+
+@fn Scripts.adopt
+@purpose Keeps a successfully loaded build's graph module, under its module name
+@sig (mut self, name: str, graph: Arc[GraphModule]?) -> None
+@source_file crates/concordia-scripting/src/state.rs
+@source_line 230
+
+---
+
+@type Handle
+@kind newtype
+@purpose Shared access to [`Scripts`] (the module, its play setup and its methods)
+@fields
+  0: Arc[Mutex[Scripts]]
+@methods new, lock
+@implements [Clone]
+@source_file crates/concordia-scripting/src/state.rs
+@source_line 73
+
+---
+
+@fn Handle.new
+@sig (config: ScriptsConfig, linked: TestBackend) -> Handle
+@calls [concordia-script-native.NativeBackend.new]
+@source_file crates/concordia-scripting/src/state.rs
+@source_line 76
+
+---
+
+@fn Handle.lock
+@sig (self) -> MutexGuard[Scripts]
+@source_file crates/concordia-scripting/src/state.rs
+@source_line 91
+
+---
+
+@type ScriptsState
+@kind newtype
+@purpose The engine-lifetime state the module registers, so its methods can find it
+@fields
+  0: Handle
+@source_file crates/concordia-scripting/src/state.rs
+@source_line 97
+
+---
+
+@fn native_fingerprint
+@purpose BLAKE3 (hex) of a native module's description JSON and, when it names one, every `.rs` file under its source folder...
+@sig (description: bytes, source: Path?) -> str ! str
+@calls [concordia-script-native.module_source_files]
+@source_file crates/concordia-scripting/src/fingerprint.rs
+@source_line 9
+
+---
+
+@fn invalid
+@sig (message: str) -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 24
+
+---
+
+@fn read_file
+@purpose A graph file's text, if it exists
+@sig (engine: Engine, path: str) -> str? ! ApiError
+@calls [concordia-api.Engine.read_text]
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 29
+
+---
+
+@fn parse
+@sig (text: str) -> Graph ! ApiError
+@calls [concordia-graph.read_graph, invalid]
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 33
+
+---
+
+@fn graph_at
+@purpose The graph at `path` (which must exist)
+@sig (engine: Engine, path: str) -> Graph ! ApiError
+@calls [read_file, invalid, concordia-api.ApiError.suggest, parse]
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 38
+
+---
+
+@fn authors
+@purpose For each node, the actor of the last edit that changed its definition, position or exec links
+@sig (history: [DocumentEdit]) -> dict[str, str]
+@calls [concordia-graph.read_graph, node_changed]
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 136
+
+---
+
+@fn node_changed
+@purpose Whether node `id` differs between the graphs (definition, position, or an exec link on it)
+@sig (before: Graph?, after: Graph, id: str) -> bool
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 156
+
+---
+
+@fn reload
+@purpose Reloads module `name` if it is configured: (reloaded, why not)
+@sig (engine: Engine, ctx: CallCtx, name: str) -> (bool, str?)
+@calls [concordia-api.Engine.state, concordia-api.CallCtx.actor, reload_graph]
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 391
+
+---
+
+@fn compiled_templates
+@purpose The project's templates, compiled; ones that don't compile are skipped (`entity.templates` reports their problems)
+@sig (engine: Engine) -> Templates ! ApiError
+@calls [concordia-api.Engine.template_catalog, concordia-terra-sim.TemplateCatalog.iter, concordia-api.Engine.registry]
+@source_file crates/concordia-scripting/src/module.rs
+@source_line 155
+
+---
+
+@fn failed
+@sig (message: str) -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-scripting/src/reload.rs
+@source_line 100
+
+---
+
+@fn position
+@purpose The loaded module named `name`
+@sig (scripts: Scripts, name: str) -> usize ! ApiError
+@calls [concordia-script.ScriptHost.desc, failed]
+@source_file crates/concordia-scripting/src/reload.rs
+@source_line 105
+
+---
+
+@fn retry_failed
+@purpose Loads modules that failed earlier; they join play from the next session
+@sig (engine: Engine, scripts: Scripts) -> [ReloadedModule] ! ApiError
+@calls [join]
+@source_file crates/concordia-scripting/src/reload.rs
+@source_line 119
+
+---
+
+@fn join
+@purpose Loads one module that failed earlier (it stays failed if it fails again)
+@sig (engine: Engine, scripts: Scripts, source: Source) -> ReloadedModule ! ApiError
+@calls [concordia-api.Engine.registry_and_play_mut, Scripts.load, concordia-script.ScriptHost.load, failed, Scripts.adopt, Source.backend]
+@source_file crates/concordia-scripting/src/reload.rs
+@source_line 131
+
+---
+
+@fn reload_graph
+@purpose Reloads (or, if it failed to load before, loads) the graph module `name`; false if no configured module has that name
+@sig (engine: Engine, scripts: Scripts, name: str, actor: str) -> bool ! ApiError
+@calls [position, reload_one, graph_module_name, ScriptEntry.file, join]
+@source_file crates/concordia-scripting/src/reload.rs
+@source_line 166
+
+---
+
+@fn reload_one
+@purpose Reloads loaded module `index`: edit world first (as `script:<module>`), then the registry and play world; if the...
+@sig (engine: Engine, scripts: Scripts, index: usize, actor: str) -> ReloadedModule ! ApiError
+@calls [Scripts.load, concordia-api.Engine.registry, failed, concordia-script.ScriptHost.desc, migrate_edit_world, concordia-api.Engine.registry_and_play_mut, concordia-terra.World.new, concordia-script.ScriptHost.reload, concordia-api.Engine.undo_as, Scripts.adopt, Source.backend]
+@source_file crates/concordia-scripting/src/reload.rs
+@source_line 194
+
+---
+
+@fn migrate_edit_world
+@purpose One transaction migrating the changed types the edit world has stored
+@sig (engine: Engine, actor: Actor, old: ModuleDesc, new: ModuleDesc) -> TxnId? ! ApiError
+@calls [concordia-api.Engine.world, concordia-script.changed_types, concordia-terra.World.stores, failed, concordia-api.Engine.commit_edits_as]
+@source_file crates/concordia-scripting/src/reload.rs
+@source_line 251
+
+---
+
+@fn migrated_type
+@sig (m: TypeMigration) -> MigratedType
+@source_file crates/concordia-scripting/src/reload.rs
+@source_line 279
+
+---
+
+@fn graph_module_name
+@purpose A graph module's name: its file's, without `.graph.ron` (`graphs/enemy.graph.ron` → `enemy`)
+@sig (file: Path) -> str
+@source_file crates/concordia-scripting/src/state.rs
+@source_line 220

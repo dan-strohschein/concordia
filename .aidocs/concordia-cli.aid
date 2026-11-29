@@ -1,0 +1,72 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-cli
+@lang rust
+@version 0.0.0
+@purpose `concordia`: create projects, run the engine headless or as an MCP server, print schemas, format scenes, probe the...
+@depends [concordia-cli/cmd, concordia-mcp]
+@aid_version 0.2
+@code_version git:4ee49e26
+
+---
+
+@type Cli
+@kind struct
+@purpose The Concordia game engine command line
+@fields
+  command: Command
+@implements [Debug, Parser]
+@source_file crates/concordia-cli/src/main.rs
+@source_line 14
+
+---
+
+@type Command
+@kind enum
+@variants
+  | New(Args) — Create a project: concordia.toml, scenes/main.scene.ron, .gitignore, .mcp.json and Agent Studio
+  | Run(Args) — Open the project's window and play its main scene there (`--edit`: show the edit world)
+  | Headless(Args) — Run the engine headless, serving the Engine API over stdio (default) or WebSocket
+  | Mcp(Args) — Run the MCP server on stdio (what .mcp.json launches)
+  | Import(Args) — Import source files (images, glTF) into the project's derived-data cache, writing sidecars
+  | Cluster(ClusterArgs) — Meshlets: `cluster stats` prints how a model's meshes were split for GPU culling
+  | Schema(Args) — Print JSON Schemas of types and methods
+  | Fmt(Args) — Rewrite scene and prefab files in canonical form (or check them with --check)
+  | GpuProbe(Args) — Print the GPU's capabilities as JSON (--require-m1 fails if they fall short of M1)
+  | Studio(StudioArgs) — Agent Studio: add it to a project, show the team and board status
+  | Task(TaskArgs) — The Agent Studio task board: list, show, create, claim, update, comment, approve, reject
+  | Replay(ReplayArgs) — Record a scripted scenario to a .replay.ron file, or replay one and check its checkpoints
+  | Assert(AssertArgs) — Check playtest assertions over a replay, a playtest or the scene now
+  | Test(TestArgs) — Run the project's tests: playtests
+  | Perf(PerfArgs) — Measure a perf scene's GPU time per pass and judge it against its budget (`perf run`)
+@implements [Debug, Subcommand]
+@source_file crates/concordia-cli/src/main.rs
+@source_line 20
+
+---
+
+@type Failure
+@kind struct
+@purpose A failure with a process exit code
+@fields
+  code: u8
+  message: str
+@methods usage
+@implements [Debug]
+@source_file crates/concordia-cli/src/main.rs
+@source_line 55
+
+---
+
+@fn Failure.usage
+@sig (message: impl Into[str]) -> Failure
+@source_file crates/concordia-cli/src/main.rs
+@source_line 61
+
+---
+
+@fn main
+@sig () -> ExitCode
+@calls [concordia-cli/cmd.new::run, concordia-cli/cmd.run::run, concordia-cli/cmd.block_on, concordia-cli/cmd.headless::run, concordia-mcp.run, Failure.usage, concordia-cli/cmd.import::run, concordia-cli/cmd.cluster::run, concordia-cli/cmd.schema::run, concordia-cli/cmd.fmt::run, concordia-cli/cmd.gpu_probe::run, concordia-cli/cmd.run_studio, concordia-cli/cmd.run_task, concordia-cli/cmd.replay::run, concordia-cli/cmd.run_assert, concordia-cli/cmd.run_test, concordia-cli/cmd.perf::run]
+@source_file crates/concordia-cli/src/main.rs
+@source_line 69

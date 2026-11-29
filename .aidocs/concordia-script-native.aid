@@ -1,0 +1,321 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-script-native
+@lang rust
+@version 0.0.0
+@purpose The native script backend (ADR-0061): gameplay modules as native libraries speaking the `concordia_module_v1` C ABI...
+@depends [concordia-script, concordia-script-protocol]
+@global_state
+  NEXT_COPY: AtomicU64 — static
+@aid_version 0.2
+@code_version git:d0fc25e8
+
+---
+
+@const NEXT_COPY
+@purpose Distinguishes copies made by different backends in one process
+@type AtomicU64
+@value AtomicU64::new(0)
+@source_file crates/concordia-script-native/src/backend.rs
+@source_line 19
+
+---
+
+@const INTERIOR_MUTABLE
+@purpose Interior-mutable types: a static of one of these can change after start-up
+@type [str; 12]
+@source_file crates/concordia-script-native/src/source_check.rs
+@source_line 57
+
+---
+
+@const STATE_MACROS
+@purpose Macros that declare hidden state
+@type [str; 2]
+@value ["thread_local", "lazy_static"]
+@source_file crates/concordia-script-native/src/source_check.rs
+@source_line 73
+
+---
+
+@type NativeBackend
+@kind struct
+@purpose The native backend: dylib modules, plus modules linked into the engine
+@fields
+  linked: TestBackend
+  copy_dir: PathBuf
+  libraries: Mutex[[(Arc[Library], PathBuf)]] — Every library loaded, kept until the backend is dropped (play stops)
+@methods fmt, new, link, load_library, copy, loaded_libraries, drop, name, load
+@implements [Debug, Drop, ScriptBackend]
+@source_file crates/concordia-script-native/src/backend.rs
+@source_line 22
+
+---
+
+@fn NativeBackend.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@calls [NativeBackend.loaded_libraries]
+@trait_impl Debug
+@source_file crates/concordia-script-native/src/backend.rs
+@source_line 30
+
+---
+
+@fn NativeBackend.new
+@purpose A backend that copies libraries into `copy_dir` before loading them
+@sig (copy_dir: impl Into[PathBuf]) -> NativeBackend
+@calls [concordia-script.TestBackend.new]
+@source_file crates/concordia-script-native/src/backend.rs
+@source_line 44
+
+---
+
+@fn NativeBackend.link
+@purpose Links module `M` into the engine (the static path, `ModuleSource::Linked`)
+@sig [M: Module](self) -> NativeBackend
+@source_file crates/concordia-script-native/src/backend.rs
+@source_line 54
+
+---
+
+@fn NativeBackend.load_library
+@purpose Loads the module library at `path`: copies it, checks its ABI version, then reads its function table
+@sig (self, path: Path) -> Arc[NativeModule] ! ScriptError
+@calls [NativeBackend.copy, load_error, read_table]
+@source_file crates/concordia-script-native/src/backend.rs
+@source_line 61
+
+---
+
+@fn NativeBackend.copy
+@purpose Copies `path` to a fresh name in the copy directory
+@sig (self, path: Path) -> PathBuf ! ScriptError
+@calls [load_error]
+@source_file crates/concordia-script-native/src/backend.rs
+@source_line 82
+
+---
+
+@fn NativeBackend.loaded_libraries
+@purpose Libraries loaded so far (old builds stay loaded until the backend is dropped)
+@sig (self) -> usize
+@source_file crates/concordia-script-native/src/backend.rs
+@source_line 100
+
+---
+
+@fn NativeBackend.drop
+@sig (mut self) -> None
+@trait_impl Drop
+@source_file crates/concordia-script-native/src/backend.rs
+@source_line 109
+
+---
+
+@fn NativeBackend.name
+@sig (self) -> str
+@trait_impl ScriptBackend
+@source_file crates/concordia-script-native/src/backend.rs
+@source_line 124
+
+---
+
+@fn NativeBackend.load
+@sig (self, source: ModuleSource) -> Arc[dyn ScriptModule] ! ScriptError
+@calls [concordia-script.TestBackend.load, NativeBackend.load_library, NativeBackend.name]
+@trait_impl ScriptBackend
+@source_file crates/concordia-script-native/src/backend.rs
+@source_line 128
+
+---
+
+@type NativeModule
+@kind struct
+@purpose A loaded module library
+@fields
+  table: ModuleV1
+  _library: Arc[Library] — Keeps the code `table` points into loaded
+  copy: PathBuf
+  calls_in: AtomicU64
+@methods copy_path, take, describe, run, stats
+@implements [ScriptModule]
+@source_file crates/concordia-script-native/src/backend.rs
+@source_line 174
+
+---
+
+@fn NativeModule.copy_path
+@purpose Where the loaded copy lives
+@sig (self) -> Path
+@source_file crates/concordia-script-native/src/backend.rs
+@source_line 184
+
+---
+
+@fn NativeModule.take
+@purpose Takes a buffer the module filled, then frees it with the module's `free`
+@sig (self, buffer: Buffer) -> bytes
+@source_file crates/concordia-script-native/src/backend.rs
+@source_line 189
+
+---
+
+@fn NativeModule.describe
+@sig (self) -> ModuleDesc ! ScriptFault
+@calls [NativeModule.take]
+@trait_impl ScriptModule
+@source_file crates/concordia-script-native/src/backend.rs
+@source_line 203
+
+---
+
+@fn NativeModule.run
+@sig (self, processor: str, ctx: TickContext, batch: Batch) -> RunReport
+@calls [concordia-script-protocol.encode_call, NativeModule.take, concordia-script-protocol.decode_reply]
+@trait_impl ScriptModule
+@source_file crates/concordia-script-native/src/backend.rs
+@source_line 218
+
+---
+
+@fn NativeModule.stats
+@sig (self) -> ModuleStats
+@trait_impl ScriptModule
+@source_file crates/concordia-script-native/src/backend.rs
+@source_line 248
+
+---
+
+@type Finding
+@kind struct
+@purpose One place that keeps hidden state
+@fields
+  file: str — The file
+  line: usize — 1-based line
+  item: str — The item (`static NAME` or the macro)
+  reason: str — Why it is rejected
+@methods fmt
+@implements [Debug, Clone, PartialEq, Eq, Display]
+@source_file crates/concordia-script-native/src/source_check.rs
+@source_line 11
+
+---
+
+@fn Finding.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-script-native/src/source_check.rs
+@source_line 23
+
+---
+
+@type SourceCheckError
+@kind enum
+@purpose Why a module's source failed the check
+@variants
+  | HiddenState([Finding]) — It keeps hidden state
+  | Unreadable(path: PathBuf, message: str) — A file couldn't be read or parsed
+@implements [Debug, Error]
+@source_file crates/concordia-script-native/src/source_check.rs
+@source_line 34
+
+---
+
+@type Visitor
+@kind struct
+@fields
+  file: str
+  findings: [Finding]
+@methods found, visit_item_static, visit_macro
+@implements [Visit]
+@source_file crates/concordia-script-native/src/source_check.rs
+@source_line 130
+
+---
+
+@fn Visitor.found
+@sig (mut self, line: usize, item: str, reason: str) -> None
+@source_file crates/concordia-script-native/src/source_check.rs
+@source_line 136
+
+---
+
+@fn Visitor.visit_item_static
+@sig (mut self, item: ItemStatic) -> None
+@calls [Visitor.found, mentions_interior_mutability]
+@trait_impl Visit
+@source_file crates/concordia-script-native/src/source_check.rs
+@source_line 159
+
+---
+
+@fn Visitor.visit_macro
+@sig (mut self, mac: Macro) -> None
+@calls [Visitor.found]
+@trait_impl Visit
+@source_file crates/concordia-script-native/src/source_check.rs
+@source_line 174
+
+---
+
+@fn load_error
+@sig (path: Path, message: impl Display) -> ScriptError
+@source_file crates/concordia-script-native/src/backend.rs
+@source_line 38
+
+---
+
+@fn read_table
+@purpose Checks the ABI version, then reads the table (in that order: a module for another ABI may lay its table out differently)
+@sig (library: Library, path: Path) -> ModuleV1 ! ScriptError
+@calls [load_error]
+@source_file crates/concordia-script-native/src/backend.rs
+@source_line 142
+
+---
+
+@fn list
+@sig (findings: [Finding]) -> str
+@source_file crates/concordia-script-native/src/source_check.rs
+@source_line 48
+
+---
+
+@fn check_module_source
+@purpose Checks every `.rs` file under `dir` (sorted, so findings come in a stable order)
+@sig (dir: Path) -> None ! SourceCheckError
+@calls [module_source_files, check_source]
+@source_file crates/concordia-script-native/src/source_check.rs
+@source_line 76
+
+---
+
+@fn module_source_files
+@purpose Every `.rs` file under a module's source folder, sorted (what the check and fingerprints read)
+@sig (dir: Path) -> [PathBuf] ! SourceCheckError
+@calls [collect_rust_files]
+@source_file crates/concordia-script-native/src/source_check.rs
+@source_line 93
+
+---
+
+@fn collect_rust_files
+@sig (dir: Path, out: [PathBuf]) -> None ! SourceCheckError
+@source_file crates/concordia-script-native/src/source_check.rs
+@source_line 100
+
+---
+
+@fn check_source
+@purpose The findings in one file's text (`file` names it in findings); a parse error is `Err`
+@sig (file: str, text: str) -> [Finding] ! str
+@source_file crates/concordia-script-native/src/source_check.rs
+@source_line 117
+
+---
+
+@fn mentions_interior_mutability
+@purpose True if any identifier in `tokens` names an interior-mutable or atomic type
+@sig (tokens: TokenStream) -> bool
+@source_file crates/concordia-script-native/src/source_check.rs
+@source_line 147

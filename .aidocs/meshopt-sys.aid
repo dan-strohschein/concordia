@@ -1,0 +1,176 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module meshopt-sys
+@lang rust
+@version 0.0.0
+@purpose Raw FFI to vendored meshoptimizer v1.3 (built with `cc`) and a small checked wrapper, [`safe`], that validates every...
+@aid_version 0.2
+@code_version git:37e0a930
+
+---
+
+@const MESHOPTIMIZER_VERSION
+@purpose The vendored meshoptimizer release
+@type str
+@value "1.3"
+@source_file crates/meshopt-sys/src/lib.rs
+@source_line 16
+
+---
+
+@const MAX_VERTICES
+@purpose meshoptimizer's per-meshlet vertex limit
+@type usize
+@value 256
+@source_file crates/meshopt-sys/src/safe.rs
+@source_line 7
+
+---
+
+@const MAX_TRIANGLES
+@purpose meshoptimizer's per-meshlet triangle limit
+@type usize
+@value 512
+@source_file crates/meshopt-sys/src/safe.rs
+@source_line 9
+
+---
+
+@const STRIDE
+@purpose The byte stride of `[f32; 3]` positions
+@type usize
+@value size_of::<[f32; 3]>()
+@source_file crates/meshopt-sys/src/safe.rs
+@source_line 11
+
+---
+
+@type meshopt_Meshlet
+@kind struct
+@purpose `struct meshopt_Meshlet`: offsets into the shared vertex and triangle arrays, and counts
+@fields
+  vertex_offset: c_uint
+  triangle_offset: c_uint
+  vertex_count: c_uint
+  triangle_count: c_uint
+@implements [Debug, Clone, Copy, Default, PartialEq, Eq]
+@source_file crates/meshopt-sys/src/bindings.rs
+@source_line 9
+
+---
+
+@type meshopt_Bounds
+@kind struct
+@purpose `struct meshopt_Bounds`: bounding sphere and normal cone (float and 8-bit SNORM)
+@fields
+  center: [c_float; 3]
+  radius: c_float
+  cone_apex: [c_float; 3]
+  cone_axis: [c_float; 3]
+  cone_cutoff: c_float
+  cone_axis_s8: [i8; 3]
+  cone_cutoff_s8: i8
+@implements [Debug, Clone, Copy, Default, PartialEq]
+@source_file crates/meshopt-sys/src/bindings.rs
+@source_line 19
+
+---
+
+@type MeshoptError
+@kind enum
+@purpose An input meshoptimizer would reject (by assertion) or read out of bounds
+@variants
+  | IndexCount(usize) — The index count isn't a multiple of 3
+  | IndexRange(index: u32, vertices: usize) — An index points past the vertex array
+  | MaxVertices(usize) — `max_vertices` is outside 3..=256.
+  | MaxTriangles(usize) — `max_triangles` is outside 1..=512.
+  | ConeWeight(f32) — `cone_weight` isn't a finite value in 0..=1.
+  | TargetError(f32) — A simplification's target error isn't a finite value in 0..=1.
+  | NonFinitePosition(usize) — A position has a NaN or infinite coordinate
+  | Meshlet(str) — A meshlet's local data is malformed
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/meshopt-sys/src/error.rs
+@source_line 5
+
+---
+
+@type Meshlets
+@kind struct
+@purpose Meshlets in meshoptimizer's packed layout, trimmed to what was written
+@fields
+  meshlets: [meshopt_Meshlet] — Per-meshlet offsets and counts
+  vertices: [u32] — Vertex references into the mesh (indexed by `vertex_offset`)
+  triangles: bytes — Local triangle corners, 3 per triangle (indexed by `triangle_offset`)
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/meshopt-sys/src/safe.rs
+@source_line 15
+
+---
+
+@type Simplified
+@kind struct
+@purpose A simplified triangle list
+@fields
+  indices: [u32] — The kept triangles' corners (into the same positions)
+  error: f32 — The error reached, relative to the mesh's extent
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/meshopt-sys/src/safe.rs
+@source_line 81
+
+---
+
+@fn build_meshlets
+@purpose Splits a triangle list into meshlets (`meshopt_buildMeshlets`)
+@sig (indices: [u32], positions: [[f32; 3]], max_vertices: usize, max_triangles: usize, cone_weight: f32) -> Meshlets ! MeshoptError
+@calls [check_limits, check_refs]
+@source_file crates/meshopt-sys/src/safe.rs
+@source_line 25
+
+---
+
+@fn simplify
+@purpose Simplifies a triangle list toward `target_index_count` corners (0: as few as the error allows) without moving its...
+@sig (indices: [u32], positions: [[f32; 3]], target_index_count: usize, target_error: f32) -> Simplified ! MeshoptError
+@calls [check_refs]
+@source_file crates/meshopt-sys/src/safe.rs
+@source_line 91
+
+---
+
+@fn optimize_meshlet
+@purpose Reorders one meshlet's vertices and triangles for locality (`meshopt_optimizeMeshlet`)
+@sig (vertices: [u32], triangles: bytes) -> None ! MeshoptError
+@calls [check_meshlet]
+@source_file crates/meshopt-sys/src/safe.rs
+@source_line 141
+
+---
+
+@fn meshlet_bounds
+@purpose One meshlet's bounding sphere and normal cone (`meshopt_computeMeshletBounds`)
+@sig (vertices: [u32], triangles: bytes, positions: [[f32; 3]]) -> meshopt_Bounds ! MeshoptError
+@calls [check_meshlet, check_refs]
+@source_file crates/meshopt-sys/src/safe.rs
+@source_line 157
+
+---
+
+@fn check_limits
+@sig (max_vertices: usize, max_triangles: usize, cone_weight: f32) -> None ! MeshoptError
+@source_file crates/meshopt-sys/src/safe.rs
+@source_line 178
+
+---
+
+@fn check_refs
+@purpose Every reference points at a finite position (only referenced positions are read)
+@sig (indices: [u32], positions: [[f32; 3]]) -> None ! MeshoptError
+@source_file crates/meshopt-sys/src/safe.rs
+@source_line 196
+
+---
+
+@fn check_meshlet
+@sig (vertices: [u32], triangles: bytes) -> None ! MeshoptError
+@source_file crates/meshopt-sys/src/safe.rs
+@source_line 211

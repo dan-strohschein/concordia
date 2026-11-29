@@ -1,0 +1,420 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-api/transport
+@lang rust
+@version 0.0.0
+@purpose Transports: newline-delimited JSON over stdio, and WebSocket on localhost
+@depends [concordia-api, concordia-core]
+@aid_version 0.2
+@code_version git:ac763c34
+
+---
+
+@const EVENT_QUEUE
+@purpose Pushed events buffered per connection; newer events are dropped while it is full
+@type usize
+@value 1024
+@source_file crates/concordia-api/src/transport/ws.rs
+@source_line 60
+
+---
+
+@type HostKind
+@kind enum
+@purpose Which kind of process hosts the engine
+@variants
+  | Editor — The editor (`concordia-editor`)
+  | Mcp — `concordia mcp`, started by Claude Code
+  | Headless — `concordia headless --ws`
+@methods fmt
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Display]
+@source_file crates/concordia-api/src/transport/connection.rs
+@source_line 12
+
+---
+
+@fn HostKind.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-api/src/transport/connection.rs
+@source_line 22
+
+---
+
+@type ConnectionInfo
+@kind struct
+@purpose The contents of `.concordia/headless.json`.
+@fields
+  url: str — `ws://127.0.0.1:<port>/`.
+  token: str — The access token (`?token=`)
+  pid: u32 — The hosting process
+  version: str — The host's engine version
+  host: HostKind — The kind of host
+@methods path, for_server, connect_url, read, write, remove_if_current
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-api/src/transport/connection.rs
+@source_line 33
+
+---
+
+@fn ConnectionInfo.path
+@purpose The file's path in `project`
+@sig (project: Path) -> PathBuf
+@source_file crates/concordia-api/src/transport/connection.rs
+@source_line 48
+
+---
+
+@fn ConnectionInfo.for_server
+@purpose The details of `server`, hosted by this process
+@sig (server: WsServer, host: HostKind) -> ConnectionInfo
+@calls [WsServer.url, concordia-core.version]
+@source_file crates/concordia-api/src/transport/connection.rs
+@source_line 53
+
+---
+
+@fn ConnectionInfo.connect_url
+@purpose The URL with the token, ready to connect
+@sig (self) -> str
+@source_file crates/concordia-api/src/transport/connection.rs
+@source_line 64
+
+---
+
+@fn ConnectionInfo.read
+@purpose Reads the file; `None` if it is missing or unreadable as a connection file
+@sig (project: Path) -> ConnectionInfo? ! io.Error
+@calls [ConnectionInfo.path]
+@source_file crates/concordia-api/src/transport/connection.rs
+@source_line 69
+
+---
+
+@fn ConnectionInfo.write
+@purpose Writes the file atomically, readable only by the owner
+@sig (self, project: Path) -> PathBuf ! io.Error
+@calls [ConnectionInfo.path, concordia-core.write_atomically]
+@source_file crates/concordia-api/src/transport/connection.rs
+@source_line 78
+
+---
+
+@fn ConnectionInfo.remove_if_current
+@purpose Deletes the file if it still describes this engine (same token); true if it did
+@sig (self, project: Path) -> bool ! io.Error
+@calls [ConnectionInfo.read, ConnectionInfo.path]
+@source_file crates/concordia-api/src/transport/connection.rs
+@source_line 93
+
+---
+
+@type Reply
+@kind alias
+@fields
+  (alias): Sender[Result[Value, ApiError]]
+@source_file crates/concordia-api/src/transport/remote.rs
+@source_line 24
+
+---
+
+@type Socket
+@kind alias
+@fields
+  (alias): WebSocketStream[MaybeTlsStream[TcpStream]]
+@source_file crates/concordia-api/src/transport/remote.rs
+@source_line 25
+
+---
+
+@type RemoteEngine
+@kind struct
+@purpose A live engine in another process
+@fields
+  inner: Arc[Inner]
+@methods connect, info, exited, gone, connection, request, new_session, methods, open_session, close_session, call
+@implements [Debug, Clone, EngineLink]
+@source_file crates/concordia-api/src/transport/remote.rs
+@source_line 30
+
+---
+
+@fn RemoteEngine.connect
+@purpose Connects to the engine `info` describes; `methods` is the set it serves (built from the same project)
+@sig async (info: ConnectionInfo, methods: Arc[MethodRegistry]) -> RemoteEngine ! ApiError
+@calls [open]
+@source_file crates/concordia-api/src/transport/remote.rs
+@source_line 53
+
+---
+
+@fn RemoteEngine.info
+@purpose The connection file this engine was found through
+@sig (self) -> ConnectionInfo
+@source_file crates/concordia-api/src/transport/remote.rs
+@source_line 71
+
+---
+
+@fn RemoteEngine.exited
+@purpose True once the host has gone away
+@sig (self) -> bool
+@source_file crates/concordia-api/src/transport/remote.rs
+@source_line 76
+
+---
+
+@fn RemoteEngine.gone
+@sig (self) -> ApiError
+@calls [exited_error]
+@source_file crates/concordia-api/src/transport/remote.rs
+@source_line 80
+
+---
+
+@fn RemoteEngine.connection
+@sig (self, session: SessionId) -> Connection ! ApiError
+@calls [concordia-api.internal, concordia-api.ApiError.new]
+@source_file crates/concordia-api/src/transport/remote.rs
+@source_line 84
+
+---
+
+@fn RemoteEngine.request
+@sig async (self, session: SessionId, method: str, params: Value) -> Value ! ApiError
+@calls [RemoteEngine.exited, RemoteEngine.gone, RemoteEngine.connection]
+@source_file crates/concordia-api/src/transport/remote.rs
+@source_line 98
+
+---
+
+@fn RemoteEngine.new_session
+@sig async (self) -> SessionId ! ApiError
+@calls [RemoteEngine.exited, RemoteEngine.gone, open, concordia-api.internal]
+@source_file crates/concordia-api/src/transport/remote.rs
+@source_line 116
+
+---
+
+@fn RemoteEngine.methods
+@sig (self) -> MethodRegistry
+@trait_impl EngineLink
+@source_file crates/concordia-api/src/transport/remote.rs
+@source_line 132
+
+---
+
+@fn RemoteEngine.open_session
+@sig (self) -> BoxFuture[Result[SessionId, ApiError]]
+@calls [RemoteEngine.new_session]
+@trait_impl EngineLink
+@source_file crates/concordia-api/src/transport/remote.rs
+@source_line 136
+
+---
+
+@fn RemoteEngine.close_session
+@sig (self, session: SessionId) -> None
+@trait_impl EngineLink
+@source_file crates/concordia-api/src/transport/remote.rs
+@source_line 140
+
+---
+
+@fn RemoteEngine.call
+@sig (self, session: SessionId, method: str, params: Value) -> BoxFuture[Result[Value, ApiError]]
+@calls [RemoteEngine.request]
+@trait_impl EngineLink
+@source_file crates/concordia-api/src/transport/remote.rs
+@source_line 146
+
+---
+
+@type Inner
+@kind struct
+@fields
+  info: ConnectionInfo
+  methods: Arc[MethodRegistry]
+  exited: Arc[AtomicBool]
+  sessions: Mutex[dict[SessionId, Connection]]
+  _watch: Connection — Held open so an idle client still notices the host's exit
+@implements [Debug]
+@source_file crates/concordia-api/src/transport/remote.rs
+@source_line 35
+
+---
+
+@type Connection
+@kind struct
+@purpose One WebSocket connection (one host session); its task ends when this is dropped
+@fields
+  requests: UnboundedSender[(str, Value, Reply)]
+@implements [Debug, Clone]
+@source_file crates/concordia-api/src/transport/remote.rs
+@source_line 46
+
+---
+
+@type WsConfig
+@kind struct
+@purpose WebSocket settings
+@fields
+  addr: SocketAddr — Bind address; must be a loopback address
+  token: str — Clients pass it as `?token=...`.
+@methods localhost
+@implements [Debug, Clone]
+@source_file crates/concordia-api/src/transport/ws.rs
+@source_line 19
+
+---
+
+@fn WsConfig.localhost
+@purpose `127.0.0.1:port` (0 picks a free port) with a fresh random token
+@sig (port: u16) -> WsConfig
+@source_file crates/concordia-api/src/transport/ws.rs
+@source_line 28
+
+---
+
+@type WsServer
+@kind struct
+@purpose A running WebSocket server; dropping it stops it and closes every connection
+@fields
+  local_addr: SocketAddr — The bound address
+  token: str — The access token
+  task: JoinHandle[None]
+@methods url, drop
+@implements [Debug, Drop]
+@source_file crates/concordia-api/src/transport/ws.rs
+@source_line 38
+
+---
+
+@fn WsServer.url
+@purpose `ws://127.0.0.1:<port>/` (append `?token=...`).
+@sig (self) -> str
+@source_file crates/concordia-api/src/transport/ws.rs
+@source_line 48
+
+---
+
+@fn WsServer.drop
+@sig (mut self) -> None
+@trait_impl Drop
+@source_file crates/concordia-api/src/transport/ws.rs
+@source_line 54
+
+---
+
+@type Handshake
+@kind struct
+@purpose Token and Origin check run during the WebSocket handshake
+@fields
+  token: str
+@methods on_request
+@implements [Callback]
+@source_file crates/concordia-api/src/transport/ws.rs
+@source_line 140
+
+---
+
+@fn Handshake.on_request
+@sig (self, request: Request, response: Response) -> Response ! ErrorResponse
+@calls [authorize]
+@trait_impl Callback
+@source_file crates/concordia-api/src/transport/ws.rs
+@source_line 146
+
+---
+
+@fn exited_error
+@purpose `EngineExited`, naming the host
+@sig (info: ConnectionInfo) -> ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.with]
+@source_file crates/concordia-api/src/transport/remote.rs
+@source_line 157
+
+---
+
+@fn open
+@purpose Opens one WebSocket connection and starts its task
+@sig async (info: ConnectionInfo, exited: Arc[AtomicBool]) -> Connection ! ApiError
+@calls [ConnectionInfo.connect_url, unreachable, run]
+@source_file crates/concordia-api/src/transport/remote.rs
+@source_line 169
+
+---
+
+@fn unreachable
+@sig (info: ConnectionInfo, why: str) -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-api/src/transport/remote.rs
+@source_line 188
+
+---
+
+@fn run
+@purpose Sends queued requests and routes replies by id until the queue closes or the host goes away
+@sig async (socket: Socket, queue: UnboundedReceiver[(str, Value, Reply)], info: ConnectionInfo, exited: Arc[AtomicBool]) -> None
+@calls [exited_error]
+@source_file crates/concordia-api/src/transport/remote.rs
+@source_line 196
+
+---
+
+@fn route
+@purpose Answers the pending request a response belongs to; notifications are ignored
+@sig (text: str, pending: dict[u64, Reply]) -> None
+@calls [concordia-api.ApiError.from_jsonrpc]
+@source_file crates/concordia-api/src/transport/remote.rs
+@source_line 236
+
+---
+
+@fn stdio::serve
+@purpose Serves requests read line by line from `reader`, writing one response line per reply, until EOF
+@sig async [R: AsyncRead + Unpin, W: AsyncWrite + Unpin](handle: EngineHandle, reader: R, writer: W) -> None ! io.Error
+@calls [concordia-api.EngineHandle.open_session, concordia-api.EngineHandle.handle_jsonrpc, concordia-api.EngineHandle.close_session]
+@source_file crates/concordia-api/src/transport/stdio.rs
+@source_line 8
+
+---
+
+@fn ws::serve
+@purpose Starts serving; each connection is one session (with an event sink for `events.subscribe`).
+@sig async (handle: EngineHandle, config: WsConfig) -> WsServer ! ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.suggest, accept]
+@source_file crates/concordia-api/src/transport/ws.rs
+@source_line 63
+
+---
+
+@fn accept
+@purpose Accepts connections; they live in a set owned by this task, so stopping it closes them all
+@sig async (listener: TcpListener, handle: EngineHandle, token: str) -> None
+@source_file crates/concordia-api/src/transport/ws.rs
+@source_line 83
+
+---
+
+@fn connection
+@sig async (handle: EngineHandle, stream: TcpStream, token: str) -> None
+@calls [concordia-api.EngineHandle.open_session, concordia-api.EngineHandle.set_event_sink, concordia-api.EngineHandle.close_session]
+@source_file crates/concordia-api/src/transport/ws.rs
+@source_line 99
+
+---
+
+@fn authorize
+@purpose 401 without the right token; 403 for a non-local browser Origin
+@sig (request: Request, token: str) -> None ! (StatusCode, str)
+@calls [local_origin]
+@source_file crates/concordia-api/src/transport/ws.rs
+@source_line 159
+
+---
+
+@fn local_origin
+@sig (origin: str) -> bool
+@source_file crates/concordia-api/src/transport/ws.rs
+@source_line 182

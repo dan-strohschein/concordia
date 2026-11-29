@@ -1,0 +1,8 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-script-guest/ctx
+@lang rust
+@version 0.0.0
+@purpose A run's context: the tick, the batch, a seeded RNG, the log and the output being built
+@aid_version 0.2
+@code_version git:b2d2acca

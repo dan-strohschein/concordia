@@ -1,0 +1,167 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-rhi-select
+@lang rust
+@version 0.0.0
+@purpose Chooses and opens a GPU backend: `auto`, `metal` or `vulkan` (ADR-0088)
+@depends [concordia-rhi, concordia-rhi-metal, concordia-rhi-vulkan]
+@aid_version 0.2
+@code_version git:4ee49e26
+
+---
+
+@const BACKEND_ENV
+@purpose Environment variable that overrides the project's backend
+@type str
+@value "CONCORDIA_BACKEND"
+@source_file crates/concordia-rhi-select/src/lib.rs
+@source_line 10
+
+---
+
+@const CAPS_MASK_ENV
+@purpose The variable naming features to hide on the devices [`new_headless`] opens (M9 9.0b6), e.g. `ray_tracing` to run the...
+@type str
+@value "CONCORDIA_CAPS_MASK"
+@source_file crates/concordia-rhi-select/src/lib.rs
+@source_line 99
+
+---
+
+@type BackendChoice
+@kind enum
+@purpose A backend, or `auto` for the platform's
+@variants
+  | Auto — Metal on macOS, Vulkan elsewhere
+  | Metal — Apple Metal
+  | Vulkan — Khronos Vulkan
+@methods as_str, resolve, resolve_for, fmt, from_str
+@implements [Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Display, FromStr]
+@source_file crates/concordia-rhi-select/src/lib.rs
+@source_line 15
+
+---
+
+@fn BackendChoice.as_str
+@purpose The lowercase name
+@sig (self) -> str
+@source_file crates/concordia-rhi-select/src/lib.rs
+@source_line 29
+
+---
+
+@fn BackendChoice.resolve
+@purpose The backend on this platform
+@sig (self) -> Backend
+@calls [BackendChoice.resolve_for]
+@source_file crates/concordia-rhi-select/src/lib.rs
+@source_line 38
+
+---
+
+@fn BackendChoice.resolve_for
+@purpose The backend on macOS (`macos`) or elsewhere
+@sig (self, macos: bool) -> Backend
+@source_file crates/concordia-rhi-select/src/lib.rs
+@source_line 43
+
+---
+
+@fn BackendChoice.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@calls [BackendChoice.as_str]
+@trait_impl Display
+@source_file crates/concordia-rhi-select/src/lib.rs
+@source_line 54
+
+---
+
+@fn BackendChoice.from_str
+@sig (name: str) -> BackendChoice ! Err
+@trait_impl FromStr
+@source_file crates/concordia-rhi-select/src/lib.rs
+@source_line 67
+
+---
+
+@type UnknownChoice
+@kind newtype
+@purpose A name that is no backend choice
+@fields
+  0: str
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-rhi-select/src/lib.rs
+@source_line 62
+
+---
+
+@type SelectError
+@kind enum
+@purpose Why no backend could be chosen
+@variants
+  | Env(UnknownChoice) — `CONCORDIA_BACKEND` names no backend
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-rhi-select/src/lib.rs
+@source_line 77
+
+---
+
+@fn choose
+@purpose The backend for `env` (the value of `CONCORDIA_BACKEND`; empty is unset) over `project`
+@sig (env: str?, project: BackendChoice) -> Backend ! SelectError
+@source_file crates/concordia-rhi-select/src/lib.rs
+@source_line 84
+
+---
+
+@fn choose_from_env
+@purpose [`choose`] with this process's `CONCORDIA_BACKEND`
+@sig (project: BackendChoice) -> Backend ! SelectError
+@calls [choose]
+@source_file crates/concordia-rhi-select/src/lib.rs
+@source_line 93
+
+---
+
+@fn mask_from
+@purpose The mask for `env` (the value of [`CAPS_MASK_ENV`]; empty or unset hides nothing)
+@sig (env: str?) -> CapsMask ! RhiError
+@calls [concordia-rhi.CapsMask.parse]
+@source_file crates/concordia-rhi-select/src/lib.rs
+@source_line 102
+
+---
+
+@fn new_headless
+@purpose A headless device on `backend`, with [`CAPS_MASK_ENV`]'s features hidden
+@sig (backend: Backend) -> dyn Device ! RhiError
+@calls [mask_from, new_headless_masked]
+@source_file crates/concordia-rhi-select/src/lib.rs
+@source_line 107
+
+---
+
+@fn new_headless_masked
+@purpose [`new_headless`] with `mask`'s features hidden (Vulkan validates as `CONCORDIA_VULKAN_VALIDATION` says)
+@sig (backend: Backend, mask: CapsMask) -> dyn Device ! RhiError
+@calls [concordia-rhi-metal.new_headless_masked, concordia-rhi-vulkan.new_headless_masked]
+@source_file crates/concordia-rhi-select/src/lib.rs
+@source_line 114
+
+---
+
+@fn probe
+@purpose The capabilities of the device [`new_headless`] would open
+@sig (backend: Backend) -> RhiCaps ! RhiError
+@calls [concordia-rhi-metal.probe, concordia-rhi-vulkan.probe]
+@source_file crates/concordia-rhi-select/src/lib.rs
+@source_line 122
+
+---
+
+@fn probe_record
+@purpose The backend's raw probe record (test fixtures), as JSON
+@sig (backend: Backend) -> Value ! RhiError
+@calls [concordia-rhi.RhiError.invalid, concordia-rhi-metal.probe_record, concordia-rhi-vulkan.probe_record]
+@source_file crates/concordia-rhi-select/src/lib.rs
+@source_line 130

@@ -1,0 +1,24 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module bad-abi-guest
+@lang rust
+@version 0.0.0
+@purpose A native module library that claims ABI version 999: hosts must refuse it before touching its table
+@aid_version 0.2
+@code_version git:3cacc58a
+
+---
+
+@fn concordia_module_abi_version
+@purpose A future ABI version
+@sig () -> u32
+@source_file tests/fixtures/script/bad-abi-guest/src/lib.rs
+@source_line 6
+
+---
+
+@fn concordia_module_v1
+@purpose A table this host can't read (null: it must never be called)
+@sig () -> *u8
+@source_file tests/fixtures/script/bad-abi-guest/src/lib.rs
+@source_line 12

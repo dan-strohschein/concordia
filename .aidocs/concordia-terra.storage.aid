@@ -1,0 +1,1040 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-terra/storage
+@lang rust
+@version 0.0.0
+@purpose Archetype storage: one table of typed columns per distinct component set
+@depends [concordia-reflect, concordia-reflect/wire, concordia-terra]
+@aid_version 0.2
+@code_version git:27fec60d
+
+---
+
+@const CHUNK_ROWS
+@purpose Rows per logical chunk of an archetype table (chunk components hold one value per chunk)
+@type usize
+@value 1024
+@source_file crates/concordia-terra/src/storage/kind.rs
+@source_line 15
+
+---
+
+@type Slot
+@kind enum
+@purpose Where a component of an archetype lives, in name order (for hashing and listing)
+@variants
+  | Column(usize) — Dense: column `i`
+  | Shared(usize) — Shared or tag: entry `i` of `shared`
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-terra/src/storage/archetype.rs
+@source_line 15
+
+---
+
+@type SharedKey
+@kind alias
+@purpose Shared and tag components with their value indices, sorted by component id
+@fields
+  (alias): [(ComponentId, u32)]
+@source_file crates/concordia-terra/src/storage/archetype.rs
+@source_line 23
+
+---
+
+@type Archetype
+@kind struct
+@purpose Entities sharing exactly the same component set and shared values
+@fields
+  components: [ComponentId] — Sorted dense component ids; column `i` holds `components[i]`
+  shared: SharedKey — Shared and tag components, with the index of their one value
+  table: Table
+  by_name: [Slot] — Every component in stable-name order (for hashing and listing)
+  changed: u64 — Change tick of the last write that touched every row (one tick per bulk write)
+  chunks: [(TypeId, dyn ChunkColumn)] — Chunk components by type; value `k` belongs to rows `k * CHUNK_ROWS ..`.
+  add_edges: dict[ComponentId, usize]
+  remove_edges: dict[ComponentId, usize]
+  shared_edges: dict[(ComponentId, u32), usize]
+@methods new, column_index, shared_value, has, component_at, all_components, trim_chunks
+@implements [Clone]
+@source_file crates/concordia-terra/src/storage/archetype.rs
+@source_line 27
+
+---
+
+@fn Archetype.new
+@sig (components: [ComponentId], shared: SharedKey, index: ComponentIndex) -> Archetype
+@calls [concordia-terra.ComponentIndex.info, concordia-terra.NewColumn.make]
+@source_file crates/concordia-terra/src/storage/archetype.rs
+@source_line 45
+
+---
+
+@fn Archetype.column_index
+@purpose Column index of dense `component`, if this archetype has it
+@sig (self, component: ComponentId) -> usize?
+@source_file crates/concordia-terra/src/storage/archetype.rs
+@source_line 79
+
+---
+
+@fn Archetype.shared_value
+@purpose The value index of shared or tag `component`, if this archetype has it
+@sig (self, component: ComponentId) -> u32?
+@source_file crates/concordia-terra/src/storage/archetype.rs
+@source_line 84
+
+---
+
+@fn Archetype.has
+@purpose True if entities here have `component`, in any storage kind
+@sig (self, component: ComponentId) -> bool
+@calls [Archetype.column_index, Archetype.shared_value]
+@source_file crates/concordia-terra/src/storage/archetype.rs
+@source_line 92
+
+---
+
+@fn Archetype.component_at
+@purpose The component a name-order slot holds
+@sig (self, slot: Slot) -> ComponentId
+@source_file crates/concordia-terra/src/storage/archetype.rs
+@source_line 97
+
+---
+
+@fn Archetype.all_components
+@purpose Every component id (dense, then shared and tag)
+@sig (self) -> impl Iterator[Item=ComponentId]
+@source_file crates/concordia-terra/src/storage/archetype.rs
+@source_line 105
+
+---
+
+@fn Archetype.trim_chunks
+@purpose Drops chunk values of chunks the table no longer reaches
+@sig (mut self) -> None
+@calls [ChunkColumn.truncate]
+@source_file crates/concordia-terra/src/storage/archetype.rs
+@source_line 113
+
+---
+
+@type Archetypes
+@kind struct
+@purpose All archetypes; index 0 is the empty archetype
+@fields
+  list: [Archetype]
+  by_key: dict[([ComponentId], SharedKey), usize]
+@methods new, get_or_create, with_added, with_removed, with_shared, move_row, remove_row
+@implements [Clone]
+@source_file crates/concordia-terra/src/storage/archetype.rs
+@source_line 123
+
+---
+
+@fn Archetypes.new
+@sig () -> Archetypes
+@calls [Archetype.new]
+@source_file crates/concordia-terra/src/storage/archetype.rs
+@source_line 131
+
+---
+
+@fn Archetypes.get_or_create
+@sig (mut self, components: [ComponentId], shared: SharedKey, index: ComponentIndex) -> usize
+@calls [Archetype.new]
+@source_file crates/concordia-terra/src/storage/archetype.rs
+@source_line 139
+
+---
+
+@fn Archetypes.with_added
+@purpose The archetype reached by adding dense `component` to `src`
+@sig (mut self, src: usize, component: ComponentId, index: ComponentIndex) -> usize
+@calls [Archetypes.get_or_create]
+@source_file crates/concordia-terra/src/storage/archetype.rs
+@source_line 157
+
+---
+
+@fn Archetypes.with_removed
+@purpose The archetype reached by removing `component` (dense, shared or tag) from `src`
+@sig (mut self, src: usize, component: ComponentId, index: ComponentIndex) -> usize
+@calls [Archetypes.get_or_create]
+@source_file crates/concordia-terra/src/storage/archetype.rs
+@source_line 177
+
+---
+
+@fn Archetypes.with_shared
+@purpose The archetype reached by setting shared or tag `component` to value `value` in `src`
+@sig (mut self, src: usize, component: ComponentId, value: u32, index: ComponentIndex) -> usize
+@calls [Archetypes.get_or_create]
+@source_file crates/concordia-terra/src/storage/archetype.rs
+@source_line 196
+
+---
+
+@fn Archetypes.move_row
+@purpose Moves `row` of `src` to the end of `dst`
+@sig (mut self, src: usize, row: usize, dst: usize, skip: usize?) -> (EntityId?, usize)
+@source_file crates/concordia-terra/src/storage/archetype.rs
+@source_line 222
+
+---
+
+@fn Archetypes.remove_row
+@purpose Removes `row` of archetype `a` (dropping its values); returns the id swapped into `row`
+@sig (mut self, a: usize, row: usize) -> EntityId?
+@calls [Table.swap_remove_drop, Archetype.trim_chunks]
+@source_file crates/concordia-terra/src/storage/archetype.rs
+@source_line 250
+
+---
+
+@type TypedChunks
+@kind newtype
+@purpose Chunk values of `T`; `None` until set
+@generic_params T
+@fields
+  0: [T?]
+@methods as_any, as_any_mut, clone_box, truncate
+@implements [Clone, ChunkColumn]
+@source_file crates/concordia-terra/src/storage/chunk.rs
+@source_line 25
+
+---
+
+@fn TypedChunks.as_any
+@sig (self) -> dyn Any
+@trait_impl ChunkColumn
+@source_file crates/concordia-terra/src/storage/chunk.rs
+@source_line 28
+
+---
+
+@fn TypedChunks.as_any_mut
+@sig (mut self) -> dyn Any
+@trait_impl ChunkColumn
+@source_file crates/concordia-terra/src/storage/chunk.rs
+@source_line 31
+
+---
+
+@fn TypedChunks.clone_box
+@sig (self) -> dyn ChunkColumn
+@trait_impl ChunkColumn
+@source_file crates/concordia-terra/src/storage/chunk.rs
+@source_line 34
+
+---
+
+@fn TypedChunks.truncate
+@sig (mut self, chunks: usize) -> None
+@trait_impl ChunkColumn
+@source_file crates/concordia-terra/src/storage/chunk.rs
+@source_line 37
+
+---
+
+@type TypedColumn
+@kind newtype
+@purpose Column storage for component `T`
+@generic_params T
+@fields
+  0: [T]
+@methods default, as_any, as_any_mut, len, clone_box, swap_remove_drop, swap_remove_into, swap_remove_boxed, get_reflect, info, encode_row, decode, assign
+@implements [Clone, Default, Column]
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 44
+
+---
+
+@fn TypedColumn.default
+@sig () -> TypedColumn
+@trait_impl Default
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 47
+
+---
+
+@fn TypedColumn.as_any
+@sig (self) -> dyn Any
+@trait_impl Column
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 53
+
+---
+
+@fn TypedColumn.as_any_mut
+@sig (mut self) -> dyn Any
+@trait_impl Column
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 57
+
+---
+
+@fn TypedColumn.len
+@sig (self) -> usize
+@trait_impl Column
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 61
+
+---
+
+@fn TypedColumn.clone_box
+@sig (self) -> dyn Column
+@trait_impl Column
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 65
+
+---
+
+@fn TypedColumn.swap_remove_drop
+@sig (mut self, row: usize) -> None
+@trait_impl Column
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 69
+
+---
+
+@fn TypedColumn.swap_remove_into
+@sig (mut self, row: usize, dst: dyn Column) -> None
+@calls [typed_mut]
+@trait_impl Column
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 73
+
+---
+
+@fn TypedColumn.swap_remove_boxed
+@sig (mut self, row: usize) -> dyn DynReflect
+@trait_impl Column
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 78
+
+---
+
+@fn TypedColumn.get_reflect
+@sig (self, row: usize) -> dyn DynReflect
+@trait_impl Column
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 82
+
+---
+
+@fn TypedColumn.info
+@sig (self) -> TypeInfo
+@calls [concordia-reflect.Reflect.type_info]
+@trait_impl Column
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 86
+
+---
+
+@fn TypedColumn.encode_row
+@sig (self, row: usize, w: ColumnWriter, out: usize) -> None ! WireError
+@calls [concordia-reflect/wire.ColumnWriter.write]
+@trait_impl Column
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 90
+
+---
+
+@fn TypedColumn.decode
+@sig (self, column: WireColumn, srcs: [usize]) -> dyn Any + Send ! WireError
+@calls [concordia-reflect/wire.WireColumn.read]
+@trait_impl Column
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 94
+
+---
+
+@fn TypedColumn.assign
+@sig (mut self, rows: [usize], decoded: dyn Any + Send) -> None
+@trait_impl Column
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 106
+
+---
+
+@type DynColumn
+@kind struct
+@purpose Column storage for a runtime-described type: its values with their (current) type
+@fields
+  info: TypeInfo
+  rows: [DynamicValue]
+@methods converted, replace, new, as_any, as_any_mut, len, clone_box, swap_remove_drop, swap_remove_into, swap_remove_boxed, get_reflect, info, encode_row, decode, assign
+@implements [Clone, Column]
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 118
+
+---
+
+@fn DynColumn.converted
+@purpose Its values converted by `convert`, without changing anything
+@sig [E](self, convert: fn(DynamicValue) -> Result[DynamicValue, E]) -> [DynamicValue] ! E
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 125
+
+---
+
+@fn DynColumn.replace
+@purpose Becomes a column of version `info` holding `rows`
+@sig (mut self, info: TypeInfo, rows: [DynamicValue]) -> None
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 133
+
+---
+
+@fn DynColumn.new
+@sig (info: TypeInfo) -> DynColumn
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 139
+
+---
+
+@fn DynColumn.as_any
+@sig (self) -> dyn Any
+@trait_impl Column
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 148
+
+---
+
+@fn DynColumn.as_any_mut
+@sig (mut self) -> dyn Any
+@trait_impl Column
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 152
+
+---
+
+@fn DynColumn.len
+@sig (self) -> usize
+@trait_impl Column
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 156
+
+---
+
+@fn DynColumn.clone_box
+@sig (self) -> dyn Column
+@trait_impl Column
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 160
+
+---
+
+@fn DynColumn.swap_remove_drop
+@sig (mut self, row: usize) -> None
+@trait_impl Column
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 164
+
+---
+
+@fn DynColumn.swap_remove_into
+@sig (mut self, row: usize, dst: dyn Column) -> None
+@calls [dynamic_mut]
+@trait_impl Column
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 168
+
+---
+
+@fn DynColumn.swap_remove_boxed
+@sig (mut self, row: usize) -> dyn DynReflect
+@trait_impl Column
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 173
+
+---
+
+@fn DynColumn.get_reflect
+@sig (self, row: usize) -> dyn DynReflect
+@trait_impl Column
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 177
+
+---
+
+@fn DynColumn.info
+@sig (self) -> TypeInfo
+@trait_impl Column
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 181
+
+---
+
+@fn DynColumn.encode_row
+@sig (self, row: usize, w: ColumnWriter, out: usize) -> None ! WireError
+@calls [concordia-reflect/wire.ColumnWriter.write_value]
+@trait_impl Column
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 185
+
+---
+
+@fn DynColumn.decode
+@sig (self, column: WireColumn, srcs: [usize]) -> dyn Any + Send ! WireError
+@calls [concordia-reflect/wire.WireColumn.info, concordia-reflect/wire.WireColumn.value]
+@trait_impl Column
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 189
+
+---
+
+@fn DynColumn.assign
+@sig (mut self, rows: [usize], decoded: dyn Any + Send) -> None
+@trait_impl Column
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 208
+
+---
+
+@type StorageKind
+@kind enum
+@purpose How a component type is stored
+@variants
+  | Dense — One value per entity, in a column
+  | Shared — One value per archetype; entities with different values live in different archetypes
+  | Tag — Zero-sized: in the archetype's key, with no column
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-terra/src/storage/kind.rs
+@source_line 19
+
+---
+
+@type StorageStats
+@kind struct
+@purpose Storage counters
+@fields
+  archetypes: usize — Archetypes, including the empty one
+  columns: usize — Component columns across all archetypes
+  shared_values: usize — Distinct stored shared and tag values
+@implements [Debug, Clone, Copy, Default, PartialEq, Eq]
+@source_file crates/concordia-terra/src/storage/kind.rs
+@source_line 30
+
+---
+
+@type EntityStorage
+@kind struct
+@purpose How one entity is stored (for inspection tools)
+@fields
+  archetype: usize — Archetype index
+  chunk: usize — Logical chunk index within the archetype
+  components: [(str, StorageKind)] — Components in stable-name order, with their storage kind
+  pending_signals: [(str, usize)] — Pending signals raised on it, by type name and count
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-terra/src/storage/kind.rs
+@source_line 41
+
+---
+
+@type Typed
+@kind newtype
+@generic_params T
+@fields
+  0: [T]
+@methods as_any, as_any_mut, clone_box, len, get_reflect
+@implements [Clone, SharedValues]
+@source_file crates/concordia-terra/src/storage/shared.rs
+@source_line 29
+
+---
+
+@fn Typed.as_any
+@sig (self) -> dyn Any
+@trait_impl SharedValues
+@source_file crates/concordia-terra/src/storage/shared.rs
+@source_line 32
+
+---
+
+@fn Typed.as_any_mut
+@sig (mut self) -> dyn Any
+@trait_impl SharedValues
+@source_file crates/concordia-terra/src/storage/shared.rs
+@source_line 35
+
+---
+
+@fn Typed.clone_box
+@sig (self) -> dyn SharedValues
+@trait_impl SharedValues
+@source_file crates/concordia-terra/src/storage/shared.rs
+@source_line 38
+
+---
+
+@fn Typed.len
+@sig (self) -> usize
+@trait_impl SharedValues
+@source_file crates/concordia-terra/src/storage/shared.rs
+@source_line 41
+
+---
+
+@fn Typed.get_reflect
+@sig (self, index: usize) -> dyn DynReflect
+@trait_impl SharedValues
+@source_file crates/concordia-terra/src/storage/shared.rs
+@source_line 44
+
+---
+
+@type SharedStore
+@kind struct
+@purpose Every shared value of a world
+@fields
+  by_component: dict[ComponentId, dyn SharedValues]
+  index: dict[(ComponentId, [u8; 32]), u32]
+@methods intern, intern_dynamic, intern_value, get, get_dynamic, get_value, dynamic_values, set_dynamic_values, get_reflect, len
+@implements [Clone, Default]
+@source_file crates/concordia-terra/src/storage/shared.rs
+@source_line 51
+
+---
+
+@fn SharedStore.intern
+@purpose The index of `value`, storing it if it is new
+@sig [T: Component](mut self, component: ComponentId, value: T) -> u32 ! EcsError
+@calls [SharedStore.intern_value]
+@source_file crates/concordia-terra/src/storage/shared.rs
+@source_line 58
+
+---
+
+@fn SharedStore.intern_dynamic
+@purpose The index of a runtime-described value (`tag`: the type has no data)
+@sig (mut self, component: ComponentId, value: DynamicValue, tag: bool) -> u32 ! EcsError
+@calls [SharedStore.intern_value]
+@source_file crates/concordia-terra/src/storage/shared.rs
+@source_line 67
+
+---
+
+@fn SharedStore.intern_value
+@sig [T: DynReflect + Clone](mut self, component: ComponentId, value: T, tag: bool) -> u32 ! EcsError
+@calls [concordia-reflect.canonical_hash]
+@source_file crates/concordia-terra/src/storage/shared.rs
+@source_line 76
+
+---
+
+@fn SharedStore.get
+@purpose The stored value `index` of `component`, typed
+@sig [T: Component](self, component: ComponentId, index: u32) -> T?
+@calls [SharedStore.get_value]
+@source_file crates/concordia-terra/src/storage/shared.rs
+@source_line 111
+
+---
+
+@fn SharedStore.get_dynamic
+@purpose The stored value `index` of a runtime-described `component`
+@sig (self, component: ComponentId, index: u32) -> DynamicValue?
+@calls [SharedStore.get_value]
+@source_file crates/concordia-terra/src/storage/shared.rs
+@source_line 116
+
+---
+
+@fn SharedStore.get_value
+@sig [T](self, component: ComponentId, index: u32) -> T?
+@calls [SharedValues.as_any]
+@source_file crates/concordia-terra/src/storage/shared.rs
+@source_line 124
+
+---
+
+@fn SharedStore.dynamic_values
+@purpose The stored values of a runtime-described `component`, in index order
+@sig (self, component: ComponentId) -> [DynamicValue]?
+@calls [SharedValues.as_any]
+@source_file crates/concordia-terra/src/storage/shared.rs
+@source_line 134
+
+---
+
+@fn SharedStore.set_dynamic_values
+@purpose Replaces the stored values of a runtime-described `component` (same count and order; for a new version of the type,...
+@sig (mut self, component: ComponentId, values: [DynamicValue]) -> None
+@calls [SharedValues.as_any_mut]
+@source_file crates/concordia-terra/src/storage/shared.rs
+@source_line 147
+
+---
+
+@fn SharedStore.get_reflect
+@purpose The stored value `index` of `component`, reflected
+@sig (self, component: ComponentId, index: u32) -> dyn DynReflect
+@calls [SharedValues.get_reflect]
+@source_file crates/concordia-terra/src/storage/shared.rs
+@source_line 162
+
+---
+
+@fn SharedStore.len
+@purpose Stored values across all components
+@sig (self) -> usize
+@calls [SharedValues.len]
+@source_file crates/concordia-terra/src/storage/shared.rs
+@source_line 167
+
+---
+
+@type Table
+@kind struct
+@purpose Entity ids by row, plus one column per component (sorted by component id)
+@fields
+  ids: [EntityId]
+  columns: [dyn Column]
+@methods swap_remove_drop
+@implements [Clone, Default]
+@source_file crates/concordia-terra/src/storage/table.rs
+@source_line 9
+
+---
+
+@fn Table.swap_remove_drop
+@purpose Removes `row` from every column (dropping values) and returns the id now at `row`, if any
+@sig (mut self, row: usize) -> EntityId?
+@calls [Column.swap_remove_drop]
+@source_file crates/concordia-terra/src/storage/table.rs
+@source_line 16
+
+---
+
+@fn World.entity_storage
+@purpose How `id` is stored, or `None` if it is not alive
+@sig (self, id: EntityId) -> EntityStorage?
+@calls [concordia-terra.EntityTable.location, concordia-terra.ComponentIndex.info, Archetype.component_at, concordia-terra.SignalQueue.pending_for]
+@source_file crates/concordia-terra/src/storage/kind.rs
+@source_line 54
+
+---
+
+@fn World.register_shared
+@purpose Stores `T` as a shared component; must come before `T`'s first use
+@sig [T: Component](mut self) -> None ! EcsError
+@calls [concordia-reflect.Reflect.type_info, concordia-terra.ComponentIndex.id_of, concordia-terra.ComponentIndex.info, concordia-terra.ComponentIndex.register_as, concordia-terra.World.note_presentation]
+@source_file crates/concordia-terra/src/storage/kind.rs
+@source_line 74
+
+---
+
+@fn World.storage_kind
+@purpose How `T` is stored, if the world has seen it
+@sig [T: Component](self) -> StorageKind?
+@calls [concordia-terra.ComponentIndex.id_of, concordia-terra.ComponentIndex.info]
+@source_file crates/concordia-terra/src/storage/kind.rs
+@source_line 88
+
+---
+
+@fn World.storage_stats
+@purpose Storage counters
+@sig (self) -> StorageStats
+@calls [SharedStore.len]
+@source_file crates/concordia-terra/src/storage/kind.rs
+@source_line 94
+
+---
+
+@fn World.chunk
+@purpose The chunk component `C` of the chunk holding `id`
+@sig [C: Component](self, id: EntityId) -> C?
+@calls [concordia-terra.EntityTable.location, ChunkColumn.as_any]
+@source_file crates/concordia-terra/src/storage/kind.rs
+@source_line 108
+
+---
+
+@fn World.set_chunk
+@purpose Sets the chunk component `C` of the chunk holding `id`; returns the previous value
+@sig [C: Component](mut self, id: EntityId, value: C) -> C? ! EcsError
+@calls [concordia-terra.EntityTable.location, ChunkColumn.as_any_mut]
+@source_file crates/concordia-terra/src/storage/kind.rs
+@source_line 117
+
+---
+
+@trait ChunkColumn
+@purpose One chunk component type's values, by chunk index
+@extends Send, Sync
+@requires
+  fn as_any(self) -> dyn Any
+  fn as_any_mut(mut self) -> dyn Any
+  fn clone_box(self) -> dyn ChunkColumn
+  fn truncate(mut self, chunks: usize) -> None
+@implementors [TypedChunks]
+@source_file crates/concordia-terra/src/storage/chunk.rs
+@source_line 9
+
+---
+
+@fn ChunkColumn.as_any
+@sig (self) -> dyn Any
+@source_file crates/concordia-terra/src/storage/chunk.rs
+@source_line 10
+
+---
+
+@fn ChunkColumn.as_any_mut
+@sig (mut self) -> dyn Any
+@source_file crates/concordia-terra/src/storage/chunk.rs
+@source_line 11
+
+---
+
+@fn ChunkColumn.clone_box
+@sig (self) -> dyn ChunkColumn
+@source_file crates/concordia-terra/src/storage/chunk.rs
+@source_line 12
+
+---
+
+@fn ChunkColumn.truncate
+@purpose Drops the values of chunks at or past `chunks`
+@sig (mut self, chunks: usize) -> None
+@source_file crates/concordia-terra/src/storage/chunk.rs
+@source_line 14
+
+---
+
+@trait Column
+@purpose Operations on one component column, independent of its element type
+@extends Send, Sync
+@requires
+  fn as_any(self) -> dyn Any
+  fn as_any_mut(mut self) -> dyn Any
+  fn len(self) -> usize
+  fn clone_box(self) -> dyn Column
+  fn swap_remove_drop(mut self, row: usize) -> None
+  fn swap_remove_into(mut self, row: usize, dst: dyn Column) -> None
+  fn swap_remove_boxed(mut self, row: usize) -> dyn DynReflect
+  fn get_reflect(self, row: usize) -> dyn DynReflect
+  fn info(self) -> TypeInfo
+  fn encode_row(self, row: usize, w: ColumnWriter, out: usize) -> None ! WireError
+  fn decode(self, column: WireColumn, srcs: [usize]) -> dyn Any + Send ! WireError
+  fn assign(mut self, rows: [usize], decoded: dyn Any + Send) -> None
+@implementors [TypedColumn, DynColumn]
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 12
+
+---
+
+@fn Column.as_any
+@sig (self) -> dyn Any
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 13
+
+---
+
+@fn Column.as_any_mut
+@sig (mut self) -> dyn Any
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 14
+
+---
+
+@fn Column.len
+@sig (self) -> usize
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 15
+
+---
+
+@fn Column.clone_box
+@sig (self) -> dyn Column
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 16
+
+---
+
+@fn Column.swap_remove_drop
+@purpose Removes `row` by swapping in the last element, dropping the value
+@sig (mut self, row: usize) -> None
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 18
+
+---
+
+@fn Column.swap_remove_into
+@purpose Removes `row` by swapping in the last element, pushing the value onto `dst` (same type)
+@sig (mut self, row: usize, dst: dyn Column) -> None
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 20
+
+---
+
+@fn Column.swap_remove_boxed
+@purpose Removes `row` by swapping in the last element, returning the value boxed
+@sig (mut self, row: usize) -> dyn DynReflect
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 22
+
+---
+
+@fn Column.get_reflect
+@purpose Reflected view of `row`
+@sig (self, row: usize) -> dyn DynReflect
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 24
+
+---
+
+@fn Column.info
+@purpose The stored type
+@sig (self) -> TypeInfo
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 26
+
+---
+
+@fn Column.encode_row
+@purpose Encodes `row` as row `out` of a wire column
+@sig (self, row: usize, w: ColumnWriter, out: usize) -> None ! WireError
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 28
+
+---
+
+@fn Column.decode
+@purpose Decodes rows `srcs` of a wire column of this type, without storing them yet
+@sig (self, column: WireColumn, srcs: [usize]) -> dyn Any + Send ! WireError
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 30
+
+---
+
+@fn Column.assign
+@purpose Stores values from [`Column::decode`] at `rows`
+@sig (mut self, rows: [usize], decoded: dyn Any + Send) -> None
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 33
+
+---
+
+@trait SharedValues
+@purpose One component type's stored values
+@extends Send, Sync
+@requires
+  fn as_any(self) -> dyn Any
+  fn as_any_mut(mut self) -> dyn Any
+  fn clone_box(self) -> dyn SharedValues
+  fn len(self) -> usize
+  fn get_reflect(self, index: usize) -> dyn DynReflect
+@implementors [Typed]
+@source_file crates/concordia-terra/src/storage/shared.rs
+@source_line 14
+
+---
+
+@fn SharedValues.as_any
+@sig (self) -> dyn Any
+@source_file crates/concordia-terra/src/storage/shared.rs
+@source_line 15
+
+---
+
+@fn SharedValues.as_any_mut
+@sig (mut self) -> dyn Any
+@source_file crates/concordia-terra/src/storage/shared.rs
+@source_line 16
+
+---
+
+@fn SharedValues.clone_box
+@sig (self) -> dyn SharedValues
+@source_file crates/concordia-terra/src/storage/shared.rs
+@source_line 17
+
+---
+
+@fn SharedValues.len
+@sig (self) -> usize
+@source_file crates/concordia-terra/src/storage/shared.rs
+@source_line 18
+
+---
+
+@fn SharedValues.get_reflect
+@sig (self, index: usize) -> dyn DynReflect
+@source_file crates/concordia-terra/src/storage/shared.rs
+@source_line 19
+
+---
+
+@fn as_dynamic
+@purpose The dynamic column behind `column`, if it holds a runtime-described type
+@sig (column: dyn Column) -> DynColumn?
+@calls [Column.as_any]
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 219
+
+---
+
+@fn dynamic_column_mut
+@purpose The dynamic column behind a column known to hold a runtime-described type
+@sig (column: dyn Column) -> DynColumn
+@calls [Column.as_any_mut]
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 224
+
+---
+
+@fn dynamic_mut
+@purpose The values behind a column known to hold a runtime-described type
+@sig (column: dyn Column) -> [DynamicValue]
+@calls [Column.as_any_mut]
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 232
+
+---
+
+@fn downcast_dynamic
+@purpose Unboxes a dynamic value of a runtime-described type
+@sig (value: dyn DynReflect) -> DynamicValue ! EcsError
+@calls [concordia-reflect.DynReflect.info, concordia-reflect.DynReflect.into_any]
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 241
+
+---
+
+@fn encode_reflect
+@purpose Encodes one reflected value (a shared value, or a signal payload) as row `out`
+@sig (value: dyn DynReflect, w: ColumnWriter, out: usize) -> None ! WireError
+@calls [concordia-reflect.DynReflect.as_any, concordia-reflect/wire.ColumnWriter.write_value, concordia-reflect/wire.ColumnWriter.write, concordia-reflect.DynReflect.as_serialize]
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 254
+
+---
+
+@fn typed
+@purpose The typed vector behind a column known to hold `T`
+@sig [T: Component](column: dyn Column) -> [T]
+@calls [Column.as_any]
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 266
+
+---
+
+@fn typed_mut
+@purpose Mutable typed vector behind a column known to hold `T`
+@sig [T: Component](column: dyn Column) -> [T]
+@calls [Column.as_any_mut]
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 275
+
+---
+
+@fn downcast
+@purpose Unboxes a dynamic value into `T`
+@sig [T: Component](value: dyn DynReflect) -> T ! EcsError
+@calls [concordia-reflect.DynReflect.info, concordia-reflect.DynReflect.into_any, concordia-reflect.Reflect.type_info]
+@source_file crates/concordia-terra/src/storage/column.rs
+@source_line 284

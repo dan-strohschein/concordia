@@ -1,0 +1,487 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-script-guest
+@lang rust
+@version 0.0.0
+@purpose The guest SDK for Concordia gameplay modules (ADR-0062)
+@depends [concordia-core, concordia-reflect, concordia-reflect/wire, concordia-script-abi, concordia-script-protocol]
+@aid_version 0.2
+@code_version git:3cacc58a
+
+---
+
+@type RunCtx
+@kind struct
+@purpose One run of one processor: read the batch, compute, record writes and commands
+@fields
+  tick: TickContext
+  batch: Batch
+  rng: SimRng
+  log: dyn fn(str) -> None
+  out: RunOutput
+  spawns: u32
+@methods fmt, new, tick, dt, time, rng, ids, read, write, signals, spawn, spawn_template, next_pending, insert, remove, despawn, signal, log, finish
+@implements [Debug]
+@source_file crates/concordia-script-guest/src/ctx.rs
+@source_line 14
+
+---
+
+@fn RunCtx.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-script-guest/src/ctx.rs
+@source_line 24
+
+---
+
+@fn RunCtx.new
+@purpose A context for one run
+@sig (tick: TickContext, batch: Batch, log: dyn fn(str) -> None) -> RunCtx
+@calls [concordia-core.SimRng.new]
+@source_file crates/concordia-script-guest/src/ctx.rs
+@source_line 78
+
+---
+
+@fn RunCtx.tick
+@purpose The tick being simulated
+@sig (self) -> u64
+@source_file crates/concordia-script-guest/src/ctx.rs
+@source_line 90
+
+---
+
+@fn RunCtx.dt
+@purpose Simulated seconds this tick
+@sig (self) -> f32
+@source_file crates/concordia-script-guest/src/ctx.rs
+@source_line 95
+
+---
+
+@fn RunCtx.time
+@purpose Simulated seconds since play started
+@sig (self) -> f64
+@source_file crates/concordia-script-guest/src/ctx.rs
+@source_line 100
+
+---
+
+@fn RunCtx.rng
+@purpose This processor's random stream for this tick (seeded by the engine)
+@sig (mut self) -> SimRng
+@source_file crates/concordia-script-guest/src/ctx.rs
+@source_line 105
+
+---
+
+@fn RunCtx.ids
+@purpose The matched entities; row `i` of every column belongs to `ids()[i]`
+@sig (self) -> [EntityId]
+@source_file crates/concordia-script-guest/src/ctx.rs
+@source_line 110
+
+---
+
+@fn RunCtx.read
+@purpose Every row of component `T` (a declared read or write)
+@sig [T: Reflect + DeserializeOwned](self) -> [T] ! str
+@calls [concordia-reflect.Reflect.type_info, concordia-script-protocol.Batch.column, decode]
+@source_file crates/concordia-script-guest/src/ctx.rs
+@source_line 115
+
+---
+
+@fn RunCtx.write
+@purpose Writes component `T` for every row (a declared write)
+@sig [T: Reflect + Serialize](mut self, values: [T]) -> None ! str
+@calls [concordia-reflect.Reflect.type_info, encode]
+@source_file crates/concordia-script-guest/src/ctx.rs
+@source_line 125
+
+---
+
+@fn RunCtx.signals
+@purpose The delivered signals of type `T`, by entity then raise order
+@sig [T: Reflect + DeserializeOwned](self) -> [(EntityId, T)] ! str
+@calls [concordia-reflect.Reflect.type_info, concordia-script-protocol.Batch.signal, decode]
+@source_file crates/concordia-script-guest/src/ctx.rs
+@source_line 146
+
+---
+
+@fn RunCtx.spawn
+@purpose Spawns an entity with `components` (see [`value`]); returns its pending target
+@sig (mut self, components: [Value]) -> Target
+@calls [RunCtx.next_pending]
+@source_file crates/concordia-script-guest/src/ctx.rs
+@source_line 156
+
+---
+
+@fn RunCtx.spawn_template
+@purpose Spawns an entity from template `name`; returns its pending target
+@sig (mut self, name: str) -> Target
+@calls [RunCtx.next_pending]
+@source_file crates/concordia-script-guest/src/ctx.rs
+@source_line 162
+
+---
+
+@fn RunCtx.next_pending
+@sig (mut self) -> Target
+@source_file crates/concordia-script-guest/src/ctx.rs
+@source_line 169
+
+---
+
+@fn RunCtx.insert
+@purpose Inserts or replaces component `T` on `target`
+@sig [T: Reflect + Serialize](mut self, target: impl Into[Target], component: T) -> None ! str
+@calls [ctx::value]
+@source_file crates/concordia-script-guest/src/ctx.rs
+@source_line 176
+
+---
+
+@fn RunCtx.remove
+@purpose Removes component `T` from `target`
+@sig [T: Reflect](mut self, target: impl Into[Target]) -> None
+@calls [concordia-reflect.Reflect.type_info]
+@source_file crates/concordia-script-guest/src/ctx.rs
+@source_line 187
+
+---
+
+@fn RunCtx.despawn
+@purpose Despawns `target`
+@sig (mut self, target: impl Into[Target]) -> None
+@source_file crates/concordia-script-guest/src/ctx.rs
+@source_line 193
+
+---
+
+@fn RunCtx.signal
+@purpose Raises signal `T` on `target` (delivered next tick)
+@sig [T: Reflect + Serialize](mut self, target: impl Into[Target], signal: T) -> None ! str
+@calls [ctx::value]
+@source_file crates/concordia-script-guest/src/ctx.rs
+@source_line 198
+
+---
+
+@fn RunCtx.log
+@purpose Logs a line, attributed to the module
+@sig (mut self, message: str) -> None
+@source_file crates/concordia-script-guest/src/ctx.rs
+@source_line 209
+
+---
+
+@fn RunCtx.finish
+@purpose The run's output
+@sig (self) -> RunOutput
+@source_file crates/concordia-script-guest/src/ctx.rs
+@source_line 214
+
+---
+
+@type ProcessorBuilder
+@kind newtype
+@purpose Declares a processor's access with Rust types; finish with [`build`](Self::build)
+@fields
+  0: ProcessorDesc
+@methods reads, writes, with, without, receives, reads_named, writes_named, after, before, build
+@implements [Debug, Clone]
+@source_file crates/concordia-script-guest/src/describe.rs
+@source_line 22
+
+---
+
+@fn ProcessorBuilder.reads
+@purpose Reads component `T` (delivered in the batch)
+@sig [T: Reflect](self) -> ProcessorBuilder
+@calls [name_of]
+@source_file crates/concordia-script-guest/src/describe.rs
+@source_line 31
+
+---
+
+@fn ProcessorBuilder.writes
+@purpose Writes component `T` (delivered, and written back if the run writes it)
+@sig [T: Reflect](self) -> ProcessorBuilder
+@calls [name_of]
+@source_file crates/concordia-script-guest/src/describe.rs
+@source_line 38
+
+---
+
+@fn ProcessorBuilder.with
+@purpose Requires component `T` without delivering it
+@sig [T: Reflect](self) -> ProcessorBuilder
+@calls [name_of]
+@source_file crates/concordia-script-guest/src/describe.rs
+@source_line 45
+
+---
+
+@fn ProcessorBuilder.without
+@purpose Excludes entities with component `T`
+@sig [T: Reflect](self) -> ProcessorBuilder
+@calls [name_of]
+@source_file crates/concordia-script-guest/src/describe.rs
+@source_line 52
+
+---
+
+@fn ProcessorBuilder.receives
+@purpose Receives signal `T`
+@sig [T: Reflect](self) -> ProcessorBuilder
+@calls [name_of]
+@source_file crates/concordia-script-guest/src/describe.rs
+@source_line 59
+
+---
+
+@fn ProcessorBuilder.reads_named
+@purpose Reads a component by stable name (e.g. an engine component)
+@sig (self, name: str) -> ProcessorBuilder
+@source_file crates/concordia-script-guest/src/describe.rs
+@source_line 66
+
+---
+
+@fn ProcessorBuilder.writes_named
+@purpose Writes a component by stable name
+@sig (self, name: str) -> ProcessorBuilder
+@source_file crates/concordia-script-guest/src/describe.rs
+@source_line 73
+
+---
+
+@fn ProcessorBuilder.after
+@purpose Runs after processor `name`
+@sig (self, name: str) -> ProcessorBuilder
+@source_file crates/concordia-script-guest/src/describe.rs
+@source_line 80
+
+---
+
+@fn ProcessorBuilder.before
+@purpose Runs before processor `name`
+@sig (self, name: str) -> ProcessorBuilder
+@source_file crates/concordia-script-guest/src/describe.rs
+@source_line 87
+
+---
+
+@fn ProcessorBuilder.build
+@purpose The finished description
+@sig (self) -> ProcessorDesc
+@source_file crates/concordia-script-guest/src/describe.rs
+@source_line 93
+
+---
+
+@type Adapter
+@kind newtype
+@purpose `M` as a native module entry
+@generic_params M
+@fields
+  0: PhantomData[M]
+@methods describe, run
+@implements [Entry]
+@source_file crates/concordia-script-guest/src/native.rs
+@source_line 12
+
+---
+
+@fn Adapter.describe
+@sig () -> ModuleDesc
+@calls [Module.describe]
+@trait_impl Entry
+@source_file crates/concordia-script-guest/src/native.rs
+@source_line 15
+
+---
+
+@fn Adapter.run
+@sig (call: Call, log: dyn fn(str) -> None) -> RunOutput ! str
+@calls [run_module]
+@trait_impl Entry
+@source_file crates/concordia-script-guest/src/native.rs
+@source_line 19
+
+---
+
+@trait Module
+@purpose A gameplay module
+@requires
+  fn describe() -> ModuleDesc
+  fn run(processor: str, ctx: RunCtx) -> None ! str
+@implementors [FogModule, Lamplight, Wanderers, AudioGuest, Conformance, InputGuest, NavGuest]
+@source_file crates/concordia-script-guest/src/lib.rs
+@source_line 34
+
+---
+
+@fn Module.describe
+@purpose Declares the module's types, traits and processors
+@sig () -> ModuleDesc
+@source_file crates/concordia-script-guest/src/lib.rs
+@source_line 36
+
+---
+
+@fn Module.run
+@purpose Runs processor `processor` once for this tick
+@sig (processor: str, ctx: RunCtx) -> None ! str
+@source_file crates/concordia-script-guest/src/lib.rs
+@source_line 40
+
+---
+
+@fn ctx::value
+@purpose Encodes `value` as a one-row wire value of its type
+@sig [T: Reflect + Serialize](value: T) -> Value ! str
+@calls [concordia-reflect.Reflect.type_info, encode]
+@source_file crates/concordia-script-guest/src/ctx.rs
+@source_line 33
+
+---
+
+@fn encode
+@purpose Encodes `values` as one wire column of `T`
+@sig [T: Reflect + Serialize](values: [T]) -> bytes ! str
+@calls [concordia-reflect.Reflect.type_info, concordia-reflect/wire.ColumnWriter.new]
+@source_file crates/concordia-script-guest/src/ctx.rs
+@source_line 41
+
+---
+
+@fn decode
+@purpose Decodes all `rows` rows of a column of `info` into `T`s
+@sig [T: DeserializeOwned](info: TypeInfo, rows: usize, data: bytes) -> [T] ! str
+@calls [concordia-reflect/wire.WireColumn.from_bytes]
+@source_file crates/concordia-script-guest/src/ctx.rs
+@source_line 52
+
+---
+
+@fn run_module
+@purpose Runs `M`'s processor `processor` on `batch`; log lines go to `log`
+@sig [M: Module](processor: str, tick: TickContext, batch: Batch, log: dyn fn(str) -> None) -> RunOutput ! str
+@calls [RunCtx.new, Module.run, RunCtx.finish]
+@source_file crates/concordia-script-guest/src/ctx.rs
+@source_line 65
+
+---
+
+@fn describe_type
+@purpose The description of reflected type `T`, for [`ModuleDesc`](crate::ModuleDesc) lists
+@sig [T: Reflect]() -> TypeDesc
+@calls [concordia-reflect.Reflect.type_info, concordia-reflect.TypeInfo.to_desc]
+@source_file crates/concordia-script-guest/src/describe.rs
+@source_line 7
+
+---
+
+@fn processor
+@purpose Starts a processor named `name` in `phase`
+@sig (name: str, phase: Phase) -> ProcessorBuilder
+@source_file crates/concordia-script-guest/src/describe.rs
+@source_line 12
+
+---
+
+@fn name_of
+@sig [T: Reflect]() -> str
+@calls [concordia-reflect.Reflect.type_info]
+@source_file crates/concordia-script-guest/src/describe.rs
+@source_line 24
+
+---
+
+@fn describe
+@purpose `describe`, converted to WIT types
+@sig [M: Module]() -> ModuleDesc
+@calls [Module.describe]
+@source_file crates/concordia-script-guest/src/wasm.rs
+@source_line 22
+
+---
+
+@fn run
+@purpose `run`, converted from and to WIT types
+@sig [M: Module](processor: str, ctx: TickContext, batch: Batch) -> RunOutput ! str
+@calls [from_batch, run_module]
+@source_file crates/concordia-script-guest/src/wasm.rs
+@source_line 39
+
+---
+
+@fn trait_desc
+@sig (t: TraitDesc) -> TraitDesc
+@source_file crates/concordia-script-guest/src/wasm.rs
+@source_line 59
+
+---
+
+@fn phase
+@sig (phase: Phase) -> Phase
+@source_file crates/concordia-script-guest/src/wasm.rs
+@source_line 68
+
+---
+
+@fn processor_desc
+@sig (d: ProcessorDesc) -> ProcessorDesc
+@calls [phase]
+@source_file crates/concordia-script-guest/src/wasm.rs
+@source_line 78
+
+---
+
+@fn from_batch
+@sig (b: Batch) -> Batch ! str
+@calls [concordia-script-protocol.ids_from_bytes]
+@source_file crates/concordia-script-guest/src/wasm.rs
+@source_line 92
+
+---
+
+@fn column
+@sig (c: Column) -> Column
+@source_file crates/concordia-script-guest/src/wasm.rs
+@source_line 116
+
+---
+
+@fn wasm::value
+@sig (v: Value) -> Value
+@source_file crates/concordia-script-guest/src/wasm.rs
+@source_line 123
+
+---
+
+@fn entity
+@sig (id: EntityId) -> EntityId
+@source_file crates/concordia-script-guest/src/wasm.rs
+@source_line 130
+
+---
+
+@fn target
+@sig (t: Target) -> Target
+@calls [entity]
+@source_file crates/concordia-script-guest/src/wasm.rs
+@source_line 138
+
+---
+
+@fn command
+@sig (c: Command) -> Command
+@calls [target, wasm::value]
+@source_file crates/concordia-script-guest/src/wasm.rs
+@source_line 145

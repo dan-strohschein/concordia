@@ -1,0 +1,326 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-graph/check
+@lang rust
+@version 0.0.0
+@purpose The type checker (M4 4.9, H7–H9): every problem as a located [`Diagnostic`]
+@depends [concordia-core, concordia-graph]
+@aid_version 0.2
+@code_version git:da69cbd8
+
+---
+
+@const SCORE_OPS
+@purpose Ops that keep a utility score in [0, 1]
+@type [str; 2]
+@value ["utility.curve", "math.saturate"]
+@source_file crates/concordia-graph/src/check/rules.rs
+@source_line 11
+
+---
+
+@type Code
+@kind enum
+@purpose What kind of problem a diagnostic reports
+@variants
+  | unknown_op — The node's `op` isn't in the library
+  | unknown_variable — A `var.get`/`var.set` names a variable the graph doesn't declare
+  | unknown_type — A type name (a variable's or the signature's) doesn't parse
+  | unknown_pin — A pin the node (or the linked node) doesn't have
+  | unknown_node — A link to a node the graph doesn't have
+  | type_mismatch — A link or value of the wrong type
+  | unconnected_input — A required input with no link and no value
+  | data_cycle — Data links that loop
+  | impure_in_pure — A node with side effects in a pure graph
+  | generic_unresolved — A generic pin bound to a type its constraint doesn't admit
+  | kind_rule — The graph breaks a rule of its kind
+  | exec_mismatch — An exec link from or to a node that has no such control flow
+  | unsupported_node — A node or type the compiler can't lower yet (M4 4.10).
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-graph/src/check/diagnostic.rs
+@source_line 9
+
+---
+
+@type Diagnostic
+@kind struct
+@purpose One problem, located
+@fields
+  code: Code — What kind of problem
+  node_id: str? — The node to fix (none: the graph as a whole)
+  pin: str? — The pin to fix
+  message: str — What's wrong
+  suggestion: str? — A likely fix (the closest names)
+@methods at, suggesting
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-graph/src/check/diagnostic.rs
+@source_line 40
+
+---
+
+@fn Diagnostic.at
+@purpose A diagnostic at `node` (and `pin`)
+@sig (code: Code, node: str?, pin: str?, message: str) -> Diagnostic
+@source_file crates/concordia-graph/src/check/diagnostic.rs
+@source_line 55
+
+---
+
+@fn Diagnostic.suggesting
+@purpose With the closest of `candidates` to `input` as the suggestion
+@sig (self, input: str, candidates: impl IntoIterator[Item=str]) -> Diagnostic
+@calls [concordia-core.did_you_mean]
+@source_file crates/concordia-graph/src/check/diagnostic.rs
+@source_line 67
+
+---
+
+@type PinTypes
+@kind alias
+@purpose Output pin types: (node, pin) → type
+@fields
+  (alias): dict[(str, str), PinType]
+@source_file crates/concordia-graph/src/check/infer.rs
+@source_line 11
+
+---
+
+@type Arrival
+@kind enum
+@purpose What arrives at an input
+@variants
+  | Typed(PinType)
+  | Value(Literal)
+  | Unknown
+@source_file crates/concordia-graph/src/check/infer.rs
+@source_line 14
+
+---
+
+@type Report
+@kind struct
+@purpose What checking a graph found
+@fields
+  diagnostics: [Diagnostic] — Every problem, in a stable order
+  types: PinTypes
+@methods is_ok, pin_type
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-graph/src/check/mod.rs
+@source_line 15
+
+---
+
+@fn Report.is_ok
+@purpose No problems
+@sig (self) -> bool
+@source_file crates/concordia-graph/src/check/mod.rs
+@source_line 23
+
+---
+
+@fn Report.pin_type
+@purpose The inferred type of `node`'s output `pin`
+@sig (self, node: str, pin: str) -> PinType?
+@source_file crates/concordia-graph/src/check/mod.rs
+@source_line 28
+
+---
+
+@type Mark
+@kind enum
+@variants
+  | Open
+  | Done
+@implements [Clone, Copy, PartialEq]
+@source_file crates/concordia-graph/src/check/structure.rs
+@source_line 161
+
+---
+
+@fn infer
+@purpose Infers and checks every node in `order`
+@sig (graph: Graph, defs: dict[str, NodeDef], order: [str], diags: [Diagnostic]) -> PinTypes
+@calls [node]
+@source_file crates/concordia-graph/src/check/infer.rs
+@source_line 21
+
+---
+
+@fn node
+@sig (graph: Graph, id: str, def: NodeDef, types: PinTypes, diags: [Diagnostic]) -> None
+@calls [arrival, bind_generics, concrete, mismatch, Diagnostic.at]
+@source_file crates/concordia-graph/src/check/infer.rs
+@source_line 34
+
+---
+
+@fn arrival
+@sig (input: Input, types: PinTypes) -> Arrival
+@source_file crates/concordia-graph/src/check/infer.rs
+@source_line 69
+
+---
+
+@fn bind_generics
+@purpose Binds each generic to the first linked type (else the first value's type) on its pins
+@sig (id: str, def: NodeDef, arrivals: [(PinDef, Arrival)], diags: [Diagnostic]) -> dict[GenericKind, PinType]
+@calls [literal_type, Diagnostic.at]
+@source_file crates/concordia-graph/src/check/infer.rs
+@source_line 79
+
+---
+
+@fn concrete
+@purpose The pin's type with generics replaced (`None`: an unbound generic)
+@sig (ty: PinType, bound: dict[GenericKind, PinType]) -> PinType?
+@source_file crates/concordia-graph/src/check/infer.rs
+@source_line 125
+
+---
+
+@fn mismatch
+@purpose What arrived, when it isn't `expected`
+@sig (arrival: Arrival, expected: PinType) -> str?
+@calls [literal_fits, literal_type]
+@source_file crates/concordia-graph/src/check/infer.rs
+@source_line 133
+
+---
+
+@fn literal_type
+@purpose A value's own type
+@sig (v: Literal) -> PinType
+@source_file crates/concordia-graph/src/check/infer.rs
+@source_line 144
+
+---
+
+@fn literal_fits
+@purpose Whether a value can stand for `ty` (integers for numbers, text for names and assets)
+@sig (v: Literal, ty: PinType) -> bool
+@source_file crates/concordia-graph/src/check/infer.rs
+@source_line 157
+
+---
+
+@fn check
+@purpose Checks `graph` against `lib`
+@sig (graph: Graph, lib: NodeLibrary) -> Report
+@calls [resolve, data_pins, exec_links, data_order, infer, purity, kind]
+@source_file crates/concordia-graph/src/check/mod.rs
+@source_line 34
+
+---
+
+@fn resolve
+@purpose The definitions of the nodes that resolve; diagnostics for those that don't
+@sig (graph: Graph, lib: NodeLibrary, diags: [Diagnostic]) -> dict[str, NodeDef]
+@calls [resolve_node]
+@source_file crates/concordia-graph/src/check/resolve.rs
+@source_line 11
+
+---
+
+@fn resolve_node
+@sig (graph: Graph, lib: NodeLibrary, id: str, node: Node) -> NodeDef ! Diagnostic
+@calls [variable, concordia-graph.pure, concordia-graph.out, concordia-graph.flow, concordia-graph.req, concordia-graph.NodeLibrary.get, Diagnostic.at, Diagnostic.suggesting, concordia-graph.NodeLibrary.ops, pins]
+@source_file crates/concordia-graph/src/check/resolve.rs
+@source_line 28
+
+---
+
+@fn variable
+@purpose The declared type of variable `name`
+@sig (graph: Graph, id: str, op: str, name: str) -> PinType ! Diagnostic
+@calls [Diagnostic.at, Diagnostic.suggesting, parse_type]
+@source_file crates/concordia-graph/src/check/resolve.rs
+@source_line 81
+
+---
+
+@fn pins
+@purpose A signature's pins as node pins
+@sig (id: str, decls: [PinDecl], required: bool) -> [PinDef] ! Diagnostic
+@calls [parse_type]
+@source_file crates/concordia-graph/src/check/resolve.rs
+@source_line 101
+
+---
+
+@fn parse_type
+@purpose Parses a declared type name
+@sig (text: str, node: str?, what: str) -> PinType ! Diagnostic
+@calls [concordia-graph.PinType.parse, Diagnostic.at]
+@source_file crates/concordia-graph/src/check/resolve.rs
+@source_line 116
+
+---
+
+@fn purity
+@purpose Side-effect-free graphs hold no impure nodes
+@sig (graph: Graph, defs: dict[str, NodeDef], diags: [Diagnostic]) -> None
+@calls [Diagnostic.at]
+@source_file crates/concordia-graph/src/check/rules.rs
+@source_line 14
+
+---
+
+@fn kind
+@purpose The rules of the graph's kind
+@sig (graph: Graph, defs: dict[str, NodeDef], diags: [Diagnostic]) -> None
+@calls [Diagnostic.at, utility_scores]
+@source_file crates/concordia-graph/src/check/rules.rs
+@source_line 32
+
+---
+
+@fn utility_scores
+@purpose A utility graph returns f32 scores, each straight from a node that keeps it in [0, 1]
+@sig (graph: Graph, defs: dict[str, NodeDef], diags: [Diagnostic]) -> None
+@calls [parse_type, Diagnostic.at]
+@source_file crates/concordia-graph/src/check/rules.rs
+@source_line 65
+
+---
+
+@fn data_pins
+@purpose Unknown pins and nodes, unset required inputs
+@sig (graph: Graph, defs: dict[str, NodeDef], diags: [Diagnostic]) -> None
+@calls [concordia-graph.NodeDef.input, Diagnostic.at, Diagnostic.suggesting, link_source]
+@source_file crates/concordia-graph/src/check/structure.rs
+@source_line 11
+
+---
+
+@fn link_source
+@purpose The linked node exists and has the output
+@sig (graph: Graph, defs: dict[str, NodeDef], (id,pin): (str, str), (src,src_pin): (str, str), diags: [Diagnostic]) -> None
+@calls [Diagnostic.at, concordia-graph.NodeDef.output, Diagnostic.suggesting]
+@source_file crates/concordia-graph/src/check/structure.rs
+@source_line 54
+
+---
+
+@fn exec_links
+@purpose Exec links join an exec output to an exec input
+@sig (graph: Graph, defs: dict[str, NodeDef], diags: [Diagnostic]) -> None
+@calls [Diagnostic.at, Diagnostic.suggesting]
+@source_file crates/concordia-graph/src/check/structure.rs
+@source_line 91
+
+---
+
+@fn data_order
+@purpose The nodes in data order (sources first); a diagnostic per looping link
+@sig (graph: Graph, defs: dict[str, NodeDef], diags: [Diagnostic]) -> [str]
+@calls [visit]
+@source_file crates/concordia-graph/src/check/structure.rs
+@source_line 145
+
+---
+
+@fn visit
+@sig (graph: Graph, defs: dict[str, NodeDef], id: str, state: dict[str, Mark], order: [str], looping: set[str], diags: [Diagnostic]) -> None
+@calls [Diagnostic.at]
+@source_file crates/concordia-graph/src/check/structure.rs
+@source_line 166

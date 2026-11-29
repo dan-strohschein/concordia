@@ -1,0 +1,716 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-shaders
+@lang rust
+@version 0.0.0
+@purpose Concordia shaders: Slang → MSL / SPIR-V through the pinned `slangc` (ADR-0045), reflection, Rust/Slang layout...
+@depends [concordia-core, concordia-rhi/conformance]
+@env
+  CARGO_MANIFEST_DIR: str — read by builtin_dir, SlangToolchain.locate
+  SLANG_DIR: str — read by SlangToolchain.locate
+@aid_version 0.2
+@code_version git:fc50f2aa
+
+---
+
+@const SPIRV_DEFINE
+@purpose Defined (as 1) in every SPIR-V compile; `bindless.slang` switches its buffer table on it
+@type str
+@value "CONCORDIA_SPIRV"
+@source_file crates/concordia-shaders/src/request.rs
+@source_line 59
+
+---
+
+@const PIN
+@purpose The repository's pin file (dev builds and CI)
+@type str
+@value include_str!("../../../tools/slang/slang.toml")
+@source_file crates/concordia-shaders/src/toolchain.rs
+@source_line 9
+
+---
+
+@type CachedCompiler
+@kind struct
+@purpose A compiler that consults a cache first
+@generic_params C, K
+@fields
+  inner: C
+  cache: K
+@methods new, inner, compile, version
+@implements [Debug, ShaderCompiler]
+@source_file crates/concordia-shaders/src/cache.rs
+@source_line 78
+
+---
+
+@fn CachedCompiler.new
+@purpose Wraps `inner` with `cache`
+@sig (inner: C, cache: K) -> CachedCompiler
+@source_file crates/concordia-shaders/src/cache.rs
+@source_line 85
+
+---
+
+@fn CachedCompiler.inner
+@purpose The wrapped compiler
+@sig (self) -> C
+@source_file crates/concordia-shaders/src/cache.rs
+@source_line 90
+
+---
+
+@fn CachedCompiler.compile
+@sig (self, request: CompileRequest) -> ShaderModule ! ShaderError
+@calls [cache_key]
+@trait_impl ShaderCompiler
+@source_file crates/concordia-shaders/src/cache.rs
+@source_line 96
+
+---
+
+@fn CachedCompiler.version
+@sig (self) -> str
+@trait_impl ShaderCompiler
+@source_file crates/concordia-shaders/src/cache.rs
+@source_line 113
+
+---
+
+@type SlangShaders
+@kind struct
+@purpose Conformance shaders for one backend's target (tests only: panics when compilation fails)
+@fields
+  target: Target
+  compiled: Mutex[dict[(str, str), ShaderModule]]
+@methods new, compiled_count, compile, shader
+@implements [Debug, ShaderProvider]
+@source_file crates/concordia-shaders/src/conformance.rs
+@source_line 16
+
+---
+
+@fn SlangShaders.new
+@purpose A provider compiling for `target`
+@sig (target: Target) -> SlangShaders
+@source_file crates/concordia-shaders/src/conformance.rs
+@source_line 23
+
+---
+
+@fn SlangShaders.compiled_count
+@purpose How many (shader, entry) pairs have been compiled
+@sig (self) -> usize
+@source_file crates/concordia-shaders/src/conformance.rs
+@source_line 31
+
+---
+
+@fn SlangShaders.compile
+@sig (self, name: str, entry: str, stage: ShaderStage) -> ShaderModule
+@calls [SlangcCompiler.new, SlangToolchain.locate, concordia-rhi/conformance.shader_dir, builtin_dir, SlangcCompiler.compile]
+@source_file crates/concordia-shaders/src/conformance.rs
+@source_line 35
+
+---
+
+@fn SlangShaders.shader
+@sig (self, name: str, entry: str, stage: ShaderStage) -> (ShaderSource, [u32; 3]?)
+@calls [SlangShaders.compile]
+@trait_impl ShaderProvider
+@source_file crates/concordia-shaders/src/conformance.rs
+@source_line 59
+
+---
+
+@type Diagnostic
+@kind struct
+@purpose One compiler message with its position
+@fields
+  file: PathBuf — Source file
+  line: u32 — 1-based line
+  col: u32 — 1-based column
+  message: str — The message
+@methods fmt
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Display]
+@source_file crates/concordia-shaders/src/error.rs
+@source_line 7
+
+---
+
+@fn Diagnostic.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-shaders/src/error.rs
+@source_line 19
+
+---
+
+@type ShaderError
+@kind enum
+@purpose Something went wrong compiling or checking a shader
+@variants
+  | Toolchain(str) — The Slang toolchain is missing or unusable
+  | Io(str) — A file could not be read or written
+  | Compile(path: PathBuf, diagnostics: [Diagnostic]) — The shader did not compile
+  | Reflection(str) — Reflection output could not be understood
+  | Layout(name: str, reason: str) — A Rust struct does not match its Slang counterpart
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-shaders/src/error.rs
+@source_line 33
+
+---
+
+@type Layout
+@kind struct
+@purpose A Rust struct's layout (fields in declaration order)
+@fields
+  name: str — Rust type name
+  size: usize — `size_of`
+  fields: [FieldLayout] — Fields shared with the shader (padding fields are not listed)
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-shaders/src/layout.rs
+@source_line 8
+
+---
+
+@type ReloadOutcome
+@kind enum
+@purpose What happened to one module after a file change
+@variants
+  | Reloaded(str) — Recompiled; callers rebuild pipelines that use it (between frames)
+  | Failed(str, ShaderError) — The edit does not compile; the previous module stays in use
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-shaders/src/library.rs
+@source_line 13
+
+---
+
+@type Entry
+@kind struct
+@fields
+  request: CompileRequest
+  module: ShaderModule
+  files: [PathBuf]
+@source_file crates/concordia-shaders/src/library.rs
+@source_line 20
+
+---
+
+@type ShaderLibrary
+@kind struct
+@purpose Compiled modules by name, with hot reload
+@fields
+  compiler: dyn ShaderCompiler
+  entries: dict[str, Entry]
+@methods fmt, new, load, get, on_files_changed
+@implements [Debug]
+@source_file crates/concordia-shaders/src/library.rs
+@source_line 27
+
+---
+
+@fn ShaderLibrary.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-shaders/src/library.rs
+@source_line 33
+
+---
+
+@fn ShaderLibrary.new
+@purpose An empty library compiling with `compiler`
+@sig (compiler: dyn ShaderCompiler) -> ShaderLibrary
+@source_file crates/concordia-shaders/src/library.rs
+@source_line 42
+
+---
+
+@fn ShaderLibrary.load
+@purpose Compiles `request` and stores it as `name` (replacing any previous one)
+@sig (mut self, name: str, request: CompileRequest) -> ShaderModule ! ShaderError
+@calls [ShaderCompiler.compile, dependencies]
+@source_file crates/concordia-shaders/src/library.rs
+@source_line 50
+
+---
+
+@fn ShaderLibrary.get
+@purpose The current (last good) module
+@sig (self, name: str) -> ShaderModule?
+@source_file crates/concordia-shaders/src/library.rs
+@source_line 66
+
+---
+
+@fn ShaderLibrary.on_files_changed
+@purpose Recompiles every module depending on a changed file; failures keep the previous module and are logged
+@sig (mut self, changed: [PathBuf]) -> [ReloadOutcome]
+@calls [ShaderCompiler.compile, dependencies]
+@source_file crates/concordia-shaders/src/library.rs
+@source_line 71
+
+---
+
+@type Binding
+@kind struct
+@purpose A global parameter and its slot (Metal buffer index)
+@fields
+  name: str — Parameter name
+  index: u32 — Slot index
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-shaders/src/reflect.rs
+@source_line 10
+
+---
+
+@type FieldLayout
+@kind struct
+@purpose One field of a reflected struct
+@fields
+  name: str — Name
+  offset: usize — Byte offset
+  size: usize — Byte size
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-shaders/src/reflect.rs
+@source_line 19
+
+---
+
+@type StructLayout
+@kind struct
+@purpose A reflected struct (e.g. the push-constant block)
+@fields
+  name: str — Slang type name
+  size: usize — Total size in bytes
+  fields: [FieldLayout] — Fields in declaration order
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-shaders/src/reflect.rs
+@source_line 30
+
+---
+
+@type ShaderReflection
+@kind struct
+@purpose What a compiled entry point exposes
+@fields
+  threads_per_group: [u32; 3]? — Compute thread group size
+  bindings: [Binding] — Global parameters by slot
+  push: StructLayout? — The entry point's `uniform push` parameter layout, if any (bound at slot 3)
+@implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
+@source_file crates/concordia-shaders/src/reflect.rs
+@source_line 41
+
+---
+
+@type Stage
+@kind enum
+@purpose Pipeline stage of an entry point
+@variants
+  | Compute — Compute kernel
+  | Vertex — Vertex shader
+  | Fragment — Fragment shader
+  | Mesh — Mesh shader (`VK_EXT_mesh_shader`, Metal's object/mesh pipeline)
+  | Amplification — Amplification (task) shader, which launches mesh shader groups
+@methods slang
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize]
+@source_file crates/concordia-shaders/src/request.rs
+@source_line 13
+
+---
+
+@fn Stage.slang
+@sig (self) -> str
+@source_file crates/concordia-shaders/src/request.rs
+@source_line 27
+
+---
+
+@type Target
+@kind enum
+@purpose Output language
+@variants
+  | Msl — Metal Shading Language (Metal backend)
+  | SpirV — SPIR-V (Vulkan backend)
+@methods from, slang
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, From[Backend]]
+@source_file crates/concordia-shaders/src/request.rs
+@source_line 63
+
+---
+
+@fn Target.from
+@purpose The shader target a device's backend runs
+@sig (backend: Backend) -> Target
+@trait_impl From[Backend]
+@source_file crates/concordia-shaders/src/request.rs
+@source_line 72
+
+---
+
+@fn Target.slang
+@sig (self) -> str
+@source_file crates/concordia-shaders/src/request.rs
+@source_line 81
+
+---
+
+@type CompileRequest
+@kind struct
+@purpose One entry point to compile
+@fields
+  path: PathBuf — Root `.slang` file
+  entry: str — Entry point name
+  stage: Stage — Its stage
+  target: Target — Output language
+  defines: dict[str, str] — Preprocessor defines
+  include_dirs: [PathBuf] — Directories searched by `import` and `#include` (include [`crate::builtin_dir`])
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-shaders/src/request.rs
+@source_line 91
+
+---
+
+@type ShaderCode
+@kind enum
+@purpose Compiled code
+@variants
+  | Msl(str) — MSL source
+  | SpirV([u32]) — SPIR-V words
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-shaders/src/request.rs
+@source_line 108
+
+---
+
+@type ShaderModule
+@kind struct
+@purpose A compiled entry point and its reflection
+@fields
+  entry: str — Entry point name in the generated code
+  code: ShaderCode — The code
+  reflection: ShaderReflection — Bindings, push constants, thread group size
+@methods source
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-shaders/src/request.rs
+@source_line 117
+
+---
+
+@fn ShaderModule.source
+@purpose The RHI shader source for pipeline creation
+@sig (self) -> ShaderSource
+@source_file crates/concordia-shaders/src/request.rs
+@source_line 128
+
+---
+
+@type SlangcCompiler
+@kind struct
+@purpose Runs `slangc` in a temporary directory per compile
+@fields
+  toolchain: SlangToolchain
+@methods new, command, compile, version
+@implements [Debug, Clone, ShaderCompiler]
+@source_file crates/concordia-shaders/src/slangc.rs
+@source_line 13
+
+---
+
+@fn SlangcCompiler.new
+@purpose A compiler using `toolchain`
+@sig (toolchain: SlangToolchain) -> SlangcCompiler
+@source_file crates/concordia-shaders/src/slangc.rs
+@source_line 31
+
+---
+
+@fn SlangcCompiler.command
+@sig (self, request: CompileRequest, out: Path, reflection: Path) -> Command
+@calls [SlangToolchain.slangc, Target.slang, Stage.slang, target_args]
+@source_file crates/concordia-shaders/src/slangc.rs
+@source_line 35
+
+---
+
+@fn SlangcCompiler.compile
+@sig (self, request: CompileRequest) -> ShaderModule ! ShaderError
+@calls [io, tempdir, SlangcCompiler.command, SlangToolchain.slangc, finish]
+@trait_impl ShaderCompiler
+@source_file crates/concordia-shaders/src/slangc.rs
+@source_line 62
+
+---
+
+@fn SlangcCompiler.version
+@sig (self) -> str
+@calls [SlangToolchain.version]
+@trait_impl ShaderCompiler
+@source_file crates/concordia-shaders/src/slangc.rs
+@source_line 79
+
+---
+
+@type SlangToolchain
+@kind struct
+@purpose A located `slangc` and its version
+@fields
+  slangc: PathBuf
+  version: str
+@methods locate, at, slangc, version
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-shaders/src/toolchain.rs
+@source_line 13
+
+---
+
+@fn SlangToolchain.locate
+@purpose `SLANG_DIR`, else `target/toolchain/slang/<pinned version>` from `just slang-fetch`
+@sig () -> SlangToolchain ! ShaderError
+@calls [pinned_version, SlangToolchain.at]
+@source_file crates/concordia-shaders/src/toolchain.rs
+@source_line 20
+
+---
+
+@fn SlangToolchain.at
+@purpose The toolchain unpacked at `dir` (containing `bin/slangc`)
+@sig (dir: Path) -> SlangToolchain ! ShaderError
+@source_file crates/concordia-shaders/src/toolchain.rs
+@source_line 31
+
+---
+
+@fn SlangToolchain.slangc
+@purpose Path to `slangc`
+@sig (self) -> Path
+@source_file crates/concordia-shaders/src/toolchain.rs
+@source_line 60
+
+---
+
+@fn SlangToolchain.version
+@purpose Version, e.g. "2026.22".
+@sig (self) -> str
+@source_file crates/concordia-shaders/src/toolchain.rs
+@source_line 65
+
+---
+
+@fn Ddc.get
+@sig (self, key: str) -> bytes?
+@calls [concordia-core.Ddc.get]
+@trait_impl ShaderCache
+@source_file crates/concordia-shaders/src/cache.rs
+@source_line 19
+
+---
+
+@fn Ddc.put
+@sig (self, key: str, bytes: bytes) -> None ! ShaderError
+@calls [concordia-core.Ddc.put]
+@trait_impl ShaderCache
+@source_file crates/concordia-shaders/src/cache.rs
+@source_line 23
+
+---
+
+@trait ShaderCache
+@purpose Stores compiled modules by key (implemented by the project DDC)
+@extends Send, Sync
+@requires
+  fn get(self, key: str) -> bytes?
+  fn put(self, key: str, bytes: bytes) -> None ! ShaderError
+@implementors [Ddc]
+@source_file crates/concordia-shaders/src/cache.rs
+@source_line 11
+
+---
+
+@fn ShaderCache.get
+@purpose Bytes stored under `key`, if any
+@sig (self, key: str) -> bytes?
+@source_file crates/concordia-shaders/src/cache.rs
+@source_line 13
+
+---
+
+@fn ShaderCache.put
+@purpose Stores `bytes` under `key` atomically
+@sig (self, key: str, bytes: bytes) -> None ! ShaderError
+@source_file crates/concordia-shaders/src/cache.rs
+@source_line 15
+
+---
+
+@trait ShaderStruct
+@purpose A `#[repr(C)]` struct mirrored in Slang; implement it with [`shader_struct!`](crate::shader_struct)
+@requires
+  fn layout() -> Layout
+@source_file crates/concordia-shaders/src/layout.rs
+@source_line 18
+
+---
+
+@fn ShaderStruct.layout
+@purpose The Rust layout
+@sig () -> Layout
+@source_file crates/concordia-shaders/src/layout.rs
+@source_line 20
+
+---
+
+@trait ShaderCompiler
+@purpose Compiles shaders
+@extends Send, Sync
+@requires
+  fn compile(self, request: CompileRequest) -> ShaderModule ! ShaderError
+  fn version(self) -> str
+@implementors [CachedCompiler, SlangcCompiler]
+@source_file crates/concordia-shaders/src/lib.rs
+@source_line 31
+
+---
+
+@fn ShaderCompiler.compile
+@purpose Compiles one entry point
+@sig (self, request: CompileRequest) -> ShaderModule ! ShaderError
+@source_file crates/concordia-shaders/src/lib.rs
+@source_line 33
+
+---
+
+@fn ShaderCompiler.version
+@purpose The compiler version (part of every cache key)
+@sig (self) -> str
+@source_file crates/concordia-shaders/src/lib.rs
+@source_line 35
+
+---
+
+@fn cache_key
+@purpose The cache key: blake3 of the compiler version, target, stage, entry, the target's compiler arguments, sorted...
+@sig (request: CompileRequest, version: str) -> str ! ShaderError
+@calls [key_parts, dependencies, io]
+@source_file crates/concordia-shaders/src/cache.rs
+@source_line 34
+
+---
+
+@fn key_parts
+@purpose The request's hashed words: version, target, stage, entry, the target's arguments, defines
+@sig (request: CompileRequest, version: str) -> [str]
+@calls [Target.slang, Stage.slang, target_args]
+@source_file crates/concordia-shaders/src/cache.rs
+@source_line 57
+
+---
+
+@fn dependencies
+@purpose The root file and every file it imports or includes, transitively, sorted
+@sig (root: Path, include_dirs: [PathBuf]) -> [PathBuf] ! ShaderError
+@calls [io, references]
+@source_file crates/concordia-shaders/src/deps.rs
+@source_line 9
+
+---
+
+@fn references
+@purpose Relative paths named by `import` / `#include` lines
+@sig (text: str) -> [PathBuf]
+@source_file crates/concordia-shaders/src/deps.rs
+@source_line 33
+
+---
+
+@fn io
+@sig (path: Path, e: impl Display) -> ShaderError
+@source_file crates/concordia-shaders/src/error.rs
+@source_line 61
+
+---
+
+@fn check_layout
+@purpose Fails if any Slang field is missing in Rust or differs in offset or size, or if total sizes differ
+@sig [T: ShaderStruct](slang: StructLayout) -> None ! ShaderError
+@calls [ShaderStruct.layout]
+@source_file crates/concordia-shaders/src/layout.rs
+@source_line 47
+
+---
+
+@fn builtin_dir
+@purpose The engine's built-in Slang modules (`bindless.slang`, ...); add it to every request's include dirs
+@sig () -> PathBuf
+@source_file crates/concordia-shaders/src/lib.rs
+@source_line 39
+
+---
+
+@fn parse
+@purpose Parses reflection JSON for `entry`
+@sig (json: str, entry: str) -> ShaderReflection ! ShaderError
+@calls [struct_layout]
+@source_file crates/concordia-shaders/src/reflect.rs
+@source_line 51
+
+---
+
+@fn struct_layout
+@sig (ty: Value) -> StructLayout ! ShaderError
+@source_file crates/concordia-shaders/src/reflect.rs
+@source_line 89
+
+---
+
+@fn target_args
+@purpose Arguments every compile for `target` adds (part of the cache key)
+@sig (target: Target) -> [str]
+@source_file crates/concordia-shaders/src/slangc.rs
+@source_line 19
+
+---
+
+@fn finish
+@sig (request: CompileRequest, output: Output, out: Path, reflection: Path) -> ShaderModule ! ShaderError
+@calls [diagnostics, io, words, parse]
+@source_file crates/concordia-shaders/src/slangc.rs
+@source_line 84
+
+---
+
+@fn diagnostics
+@purpose Parses `error[E…]: message` followed by ` --> file:line:col`
+@sig (stderr: str, root: Path) -> [Diagnostic]
+@source_file crates/concordia-shaders/src/slangc.rs
+@source_line 110
+
+---
+
+@fn parse_location
+@sig (text: str) -> (PathBuf, u32, u32)?
+@source_file crates/concordia-shaders/src/slangc.rs
+@source_line 144
+
+---
+
+@fn words
+@sig (bytes: bytes) -> [u32] ! ShaderError
+@source_file crates/concordia-shaders/src/slangc.rs
+@source_line 151
+
+---
+
+@fn tempdir
+@sig () -> PathBuf ! ShaderError
+@calls [io]
+@source_file crates/concordia-shaders/src/slangc.rs
+@source_line 162
+
+---
+
+@fn pinned_version
+@sig () -> str ! ShaderError
+@source_file crates/concordia-shaders/src/toolchain.rs
+@source_line 70

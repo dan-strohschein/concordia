@@ -1,0 +1,1221 @@
+@module concordia-app
+@lang rust
+@version 0.0.0
+@purpose The composition root: a project's manifest (`concordia.toml`) and the engine modules it runs with. It turns the manifest into an ordered module list and EngineConfig, makes sure each project runs one engine (attach to a live one or host one and publish `.concordia/headless.json`), and drives windowed play by turning window events into Engine API calls.
+@depends [concordia-ai, concordia-anim, concordia-api, concordia-api/transport, concordia-assets, concordia-audio, concordia-cloth, concordia-core, concordia-destruction, concordia-gen, concordia-input, concordia-material, concordia-nav, concordia-pathtrace, concordia-physics, concordia-render, concordia-render-types, concordia-replay, concordia-rhi-select, concordia-scene, concordia-scripting, concordia-studio, concordia-terra-crowd, concordia-ui]
+@aid_version 0.2
+@code_version git:4ee49e26
+@env CONCORDIA_BACKEND (read by Project.render_backend through concordia_rhi_select::BACKEND_ENV) [src: crates/concordia-app/src/project.rs:168]
+@global_state none
+@aid_status draft
+@aid_generated_by layer2-generator
+
+---
+
+@const START_WAIT
+@value Duration::from_secs(10)
+@source_file crates/concordia-app/src/shared.rs
+@source_line 17
+@purpose How long a start waits for another process that is starting the engine. Once it passes, `start_lock` gives up with `AppError::File` instead of waiting forever on a stuck starter [src: crates/concordia-app/src/shared.rs:164-178]
+@type Duration
+
+---
+
+@type SharedEngine
+@kind enum
+@purpose This process's way into the project's engine. It is the single entry point for "one engine per project" (ADR-0082): callers use `link()` and stay the same whether the engine is in-process or remote [src: crates/concordia-app/src/shared.rs:1-2, crates/concordia-app/src/shared.rs:67-72]
+@variants
+  | Hosted(HostedEngine) — The engine runs here and is published for others
+  | Attached(RemoteEngine) — The engine runs in another process
+@methods attach_or_host, attach_or_host_on, attach_live, link, handle, info, is_host
+@implements [Debug]
+@source_file crates/concordia-app/src/shared.rs
+@source_line 21
+@ownership Dropping a `Hosted` value runs `HostedEngine::drop`, which removes the connection file. Keep the SharedEngine alive for as long as other processes should be able to attach [src: crates/concordia-app/src/shared.rs:119-123]
+
+---
+
+@fn SharedEngine.attach_or_host
+@source_line 40
+@purpose Attaches to the project's live engine, or hosts one from `config` and publishes it as `host`. A stale connection file (dead pid, refused token) is replaced. Shorthand for `attach_or_host_on(config, host, 0)` [src: crates/concordia-app/src/shared.rs:38-42]
+@sig async (config: EngineConfig, host: HostKind) -> SharedEngine ! AppError
+@calls [SharedEngine.attach_or_host_on]
+@source_file crates/concordia-app/src/shared.rs
+@errors Same as SharedEngine.attach_or_host_on
+
+---
+
+@fn SharedEngine.attach_or_host_on
+@purpose [`SharedEngine::attach_or_host`], hosting on localhost `port` (0 picks a free one). The whole check-then-host decision runs under the per-project `engine.lock`, so two processes starting at once don't both host [src: crates/concordia-app/src/shared.rs:50-55]
+@sig async (config: EngineConfig, host: HostKind, port: u16) -> SharedEngine ! AppError
+@calls [start_lock, concordia-api.MethodRegistry.with_core, live, HostedEngine.start]
+@source_file crates/concordia-app/src/shared.rs
+@source_line 45
+@pre Must run inside a tokio runtime (start_lock waits with `tokio::time::sleep`) [src: crates/concordia-app/src/shared.rs:169]
+@post The lock guard `_lock` is held until this returns, through Engine::new, ws::serve and the connection-file write, then released on drop [src: crates/concordia-app/src/shared.rs:50, crates/concordia-app/src/shared.rs:98-111]
+@errors AppError::File [from: start_lock] — can't create `.concordia`/lock file, or timed out after START_WAIT [src: crates/concordia-app/src/shared.rs:50]; AppError::Engine [from: MethodRegistry::with_core via From<ApiError>] [src: crates/concordia-app/src/shared.rs:51]; AppError::File / AppError::VersionMismatch [from: live] [src: crates/concordia-app/src/shared.rs:52]; AppError::Engine / AppError::File [from: HostedEngine.start] [src: crates/concordia-app/src/shared.rs:54]
+
+---
+
+@fn SharedEngine.attach_live
+@purpose The project's live engine, if one answers; `modules` are the project's (to list its methods). Attach-only: it never hosts and does NOT take `engine.lock` [src: crates/concordia-app/src/shared.rs:59-64]
+@sig async (project: Path, modules: [Arc[dyn EngineModule]]) -> RemoteEngine? ! AppError
+@calls [live, concordia-api.MethodRegistry.with_core]
+@source_file crates/concordia-app/src/shared.rs
+@source_line 59
+@errors AppError::Engine [from: MethodRegistry::with_core]; AppError::File / AppError::VersionMismatch [from: live] [src: crates/concordia-app/src/shared.rs:63]
+@post Ok(None) when there is no connection file, it is unparsable, its pid is dead, or connecting fails [src: crates/concordia-app/src/shared.rs:132-140]
+
+---
+
+@fn SharedEngine.link
+@purpose Sessions and calls on the engine, wherever it runs: the in-process EngineHandle or the RemoteEngine, as the same `dyn EngineLink` [src: crates/concordia-app/src/shared.rs:67-72]
+@sig (self) -> dyn EngineLink
+@source_file crates/concordia-app/src/shared.rs
+@source_line 67
+
+---
+
+@fn SharedEngine.handle
+@purpose The in-process engine, when this process hosts it; None when attached [src: crates/concordia-app/src/shared.rs:75-80]
+@sig (self) -> EngineHandle?
+@source_file crates/concordia-app/src/shared.rs
+@source_line 75
+
+---
+
+@fn SharedEngine.info
+@purpose The published connection details: this process's own for a host, the remote's for an attach [src: crates/concordia-app/src/shared.rs:83-88]
+@sig (self) -> ConnectionInfo
+@calls [concordia-api/transport.RemoteEngine.info]
+@source_file crates/concordia-app/src/shared.rs
+@source_line 83
+
+---
+
+@fn SharedEngine.is_host
+@purpose True when the engine runs in this process
+@sig (self) -> bool
+@source_file crates/concordia-app/src/shared.rs
+@source_line 91
+
+---
+
+@type HostedEngine
+@source_line 30
+@kind struct
+@purpose An engine hosted by this process; dropping it stops the server and removes its connection file. `root` is kept only so Drop can find the file [src: crates/concordia-app/src/shared.rs:28-35, crates/concordia-app/src/shared.rs:121]
+@fields
+  handle: EngineHandle
+  server: WsServer
+  info: ConnectionInfo
+  root: PathBuf
+@methods start, server, drop
+@implements [Debug, Drop]
+@source_file crates/concordia-app/src/shared.rs
+
+---
+
+@fn HostedEngine.start
+@purpose Starts the engine and its WebSocket server, then publishes the connection file. The file is written last, so it only names a server that is already listening [src: crates/concordia-app/src/shared.rs:98-111]
+@sig async (config: EngineConfig, host: HostKind, port: u16) -> HostedEngine ! AppError
+@calls [concordia-api.Engine.new, concordia-api.Engine.spawn, concordia-api/transport.ws::serve, concordia-api/transport.WsConfig.localhost, concordia-api/transport.ConnectionInfo.for_server, concordia-api/transport.ConnectionInfo.write, file_error, concordia-api/transport.ConnectionInfo.path]
+@source_file crates/concordia-app/src/shared.rs
+@source_line 98
+@errors AppError::Engine [from: Engine::new via From<ApiError>] [src: crates/concordia-app/src/shared.rs:100]; AppError::Engine [from: ws::serve, which returns ApiError (e.g. non-loopback addr)] [src: crates/concordia-app/src/shared.rs:101, crates/concordia-api/src/transport/ws.rs:63-66]; AppError::File [from: ConnectionInfo::write, mapped to the headless.json path] [src: crates/concordia-app/src/shared.rs:103-104]
+@pre Caller holds `engine.lock` (only called from attach_or_host_on) [src: crates/concordia-app/src/shared.rs:50-54]
+
+---
+
+@fn HostedEngine.server
+@purpose The WebSocket server clients attach through
+@sig (self) -> WsServer
+@source_file crates/concordia-app/src/shared.rs
+@source_line 114
+
+---
+
+@fn HostedEngine.drop
+@source_line 120
+@sig (mut self) -> None
+@calls [concordia-api/transport.ConnectionInfo.remove_if_current]
+@trait_impl Drop
+@source_file crates/concordia-app/src/shared.rs
+@purpose Removes `.concordia/headless.json` only if it still carries this host's token, so a newer host's file is left alone. IO errors are dropped (`let _ =`). The fields (handle, server) drop after this body, so the file goes before the server stops [src: crates/concordia-app/src/shared.rs:120-122, crates/concordia-api/src/transport/connection.rs:93-96]
+
+---
+
+@fn live
+@source_file crates/concordia-app/src/shared.rs
+@source_line 127
+@purpose The engine the project's connection file names, if it is alive, accepts its token and runs this version; `None` means there is none or the file is stale.
+@sig async (project: Path, methods: Arc[MethodRegistry]) -> RemoteEngine? ! AppError
+@calls [concordia-api/transport.ConnectionInfo.path, concordia-api/transport.ConnectionInfo.read, file_error, concordia-core.alive, concordia-api/transport.RemoteEngine.connect, concordia-core.version]
+@post Ok(None) for: no file or unparsable JSON (`ConnectionInfo::read` returns Ok(None)), dead pid, or any connect failure (error discarded) [src: crates/concordia-app/src/shared.rs:132-140, crates/concordia-api/src/transport/connection.rs:69-72]
+@errors AppError::File — the connection file exists but can't be read [src: crates/concordia-app/src/shared.rs:132]; AppError::VersionMismatch — connected, but `info.version != concordia_core::version()` [src: crates/concordia-app/src/shared.rs:141-149]
+@notes The version is checked only after a successful connect, so the fatal VersionMismatch only shows up for engines that accept the connection [src: crates/concordia-app/src/shared.rs:138-142]
+
+---
+
+@fn start_lock
+@purpose Serializes attach-or-host decisions per project (`.concordia/engine.lock`, released on drop). Polls `File::try_lock` every 20 ms until START_WAIT runs out [src: crates/concordia-app/src/shared.rs:154-183]
+@sig async (project: Path) -> File ! AppError
+@calls [file_error]
+@source_file crates/concordia-app/src/shared.rs
+@source_line 154
+@errors AppError::File — create_dir_all or open failed; lock still held by another process after START_WAIT ("another process has been starting this project's engine for over 10s"); any other try_lock IO error [src: crates/concordia-app/src/shared.rs:157-180]
+@lock engine.lock is an OS advisory file lock held by the returned File; dropping the File releases it. The file is opened with truncate(false) and never written [src: crates/concordia-app/src/shared.rs:158-167]
+
+---
+
+@fn file_error
+@sig (path: Path, e: io.Error) -> AppError
+@source_file crates/concordia-app/src/shared.rs
+@source_line 185
+@purpose Wraps an io::Error as AppError::File with the path and `e.to_string()` [src: crates/concordia-app/src/shared.rs:185-190]
+
+---
+
+@type OsClipboard
+@kind struct
+@purpose The OS clipboard (arboard), opened on first use; a failure is warned about once and the clipboard reads as empty
+@fields
+  board: Clipboard?
+  failed: bool
+@methods board, get, set
+@implements [Default, Clipboard]
+@source_file crates/concordia-app/src/clipboard.rs
+@source_line 15
+@invariants Once `failed` is true, the board is never opened again for this value's lifetime [src: crates/concordia-app/src/clipboard.rs:22-27]
+
+---
+
+@fn OsClipboard.board
+@sig (mut self) -> Clipboard?
+@source_file crates/concordia-app/src/clipboard.rs
+@source_line 21
+@purpose Lazily opens the arboard clipboard. On failure it sets `failed` and logs one warning on target `concordia::app`; afterwards it returns None without retrying [src: crates/concordia-app/src/clipboard.rs:21-32]
+
+---
+
+@fn OsClipboard.get
+@sig (mut self) -> str?
+@calls [OsClipboard.board]
+@trait_impl Clipboard
+@source_file crates/concordia-app/src/clipboard.rs
+@source_line 36
+@purpose The OS clipboard text. Read errors (e.g. non-text content) and empty text both come back as None, silently [src: crates/concordia-app/src/clipboard.rs:37]
+
+---
+
+@fn OsClipboard.set
+@source_line 40
+@sig (mut self, text: str) -> None
+@calls [OsClipboard.board]
+@trait_impl Clipboard
+@source_file crates/concordia-app/src/clipboard.rs
+@purpose Writes text to the OS clipboard. A write failure is logged on every call (it isn't limited to once like the open failure); with no board it does nothing [src: crates/concordia-app/src/clipboard.rs:40-46]
+
+---
+
+@trait Clipboard
+@extends Send
+@requires
+  fn get(mut self) -> str?
+  fn set(mut self, text: str) -> None
+@implementors [OsClipboard]
+@source_file crates/concordia-app/src/clipboard.rs
+@source_line 5
+@purpose A clipboard the player reads and writes. It is a trait so play can be tested without an OS clipboard (`Player::with_clipboard`) [src: crates/concordia-app/src/clipboard.rs:1-2, crates/concordia-app/src/player.rs:50]
+@contract Implementors must not fail loudly: both methods have no error channel, so they should degrade (get → None, set → no-op). Player treats None as "fall back to the engine's own paste" [src: crates/concordia-app/src/player.rs:174-177]
+
+---
+
+@fn Clipboard.get
+@purpose Its text, if it holds any
+@sig (mut self) -> str?
+@source_file crates/concordia-app/src/clipboard.rs
+@source_line 7
+
+---
+
+@fn Clipboard.set
+@purpose Replaces its text
+@sig (mut self, text: str) -> None
+@source_file crates/concordia-app/src/clipboard.rs
+@source_line 9
+
+---
+
+@fn cut
+@purpose `text` cut to at most `max` bytes on a character boundary. Used to keep pastes under `MAX_INSERT_BYTES`; it backs off to the previous UTF-8 boundary, so slicing never panics [src: crates/concordia-app/src/clipboard.rs:50-56, crates/concordia-app/src/player.rs:172]
+@sig (text: str, max: usize) -> str
+@source_file crates/concordia-app/src/clipboard.rs
+@source_line 50
+@complexity O(1) amortized: at most 3 back-steps (a UTF-8 char is at most 4 bytes)
+
+---
+
+@type AppError
+@source_line 10
+@kind enum
+@purpose A project could not be loaded, or its engine could not be started or attached. `Backend` and `Engine` convert by `#[from]`, so `?` on SelectError / ApiError becomes these variants without any visible mapping [src: crates/concordia-app/src/error.rs:27-32]
+@variants
+  | Manifest(path: PathBuf, message: str) — `concordia.toml` is unreadable or invalid
+  | File(path: PathBuf, message: str) — A file the manifest names is unreadable or invalid
+  | Backend(SelectError) — `CONCORDIA_BACKEND` names no backend
+  | Engine(ApiError) — The engine could not start
+  | VersionMismatch(pid: u32, host: HostKind, theirs: str, ours: str) — A live engine for this project runs another Concordia version (ADR-0082)
+@implements [Debug, Error]
+@source_file crates/concordia-app/src/error.rs
+@notes `File` is also used for non-manifest files: the connection file and `engine.lock`, including the start-lock timeout [src: crates/concordia-app/src/shared.rs:172-178, crates/concordia-app/src/shared.rs:185-190]
+
+---
+
+@type Manifest
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 9
+@kind struct
+@purpose The whole manifest. Every section is optional (`serde(default)`) and unknown keys are errors (`deny_unknown_fields`). An optional section's presence, even if empty, is the switch that turns on its engine module(s) [src: crates/concordia-app/src/manifest.rs:1, crates/concordia-app/src/manifest.rs:7-8, crates/concordia-app/src/project.rs:186-321]
+@fields
+  project: ProjectSection — `[project]`
+  scene: SceneSection — `[scene]`
+  sim: SimSection — `[sim]`
+  journal: JournalSection — `[journal]`
+  window: WindowDesc — `[window]` (used by `concordia run`)
+  input: InputSection — `[input]`
+  physics: PhysicsSection? — `[physics]`; the physics module runs only if this section exists
+  assets: AssetsSection? — `[assets]`; the asset database (image and glTF importers) runs only if this section exists
+  render: RenderSection? — `[render]`; render components and `capture.screenshot` exist only if this section exists
+  studio: StudioSection? — `[studio]`; Agent Studio (`task.*`, `studio.*`) runs only if this section exists
+  scripts: ScriptsSection? — `[scripts]`; gameplay modules and `script.reload` run only if this section exists
+  replay: ReplaySection? — `[replay]`; `replay.record` and `replay.run` exist only if this section exists
+  generators: GenConfig? — `[gen]`: generated content (`gen.list`, `gen.run`; M3 3.7).
+  anim: AnimSection? — `[anim]`; animation components and play processors exist only if this section exists (needs `[assets]`)
+  ai: AiSection? — `[ai]`; brains (`ai.Brain`, behavior trees from `.bt.ron` files), `ai.*` and `ai.think` exist only if this section...
+  audio: AudioSection? — `[audio]`; audio components, `audio.*` and the mixer exist only if this section exists (cues load through `[assets]`)
+  nav: NavSection? — `[nav]`; navigation components and `nav.*` exist only if this section exists (navmeshes are built from `[physics]`...
+  ui: UiSection? — `[ui]`; UI components, `ui.inspect` and the UI pass exist only if this section exists (images, fonts and themes load...
+  fracture: FractureSection? — `[fracture]`; `fracture.generate` and `fracture.inspect` exist only if this section exists (meshes load through...
+  destruction: DestructionSection? — `[destruction]`; breakables break in play only if this section exists (recipes load through `[fracture]`'s store and...
+  cloth: ClothSection? — `[cloth]`; `cloth.*` and garments in play exist only if this section exists (meshes load through `[assets]`; M8 8.7).
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@notes The TOML key for `generators` is `gen` (`serde(rename)`) [src: crates/concordia-app/src/manifest.rs:35-36]. Cross-section needs ("needs [assets]", "bodies need [physics]") are only documented; nothing in this crate enforces them [src: crates/concordia-app/src/manifest.rs:37, crates/concordia-app/src/manifest.rs:54-55, crates/concordia-app/src/project.rs:62-85]
+@clone Deep copy (owned Strings, Vecs and plain values)
+
+---
+
+@type ClothSection
+@purpose `[cloth]` (M8 8.10a): where garments are solved in play, and whether they are at all
+@fields
+  backend: BackendChoice — `auto` (the GPU when one builds, the default), `cpu` or `gpu`
+  simulate: bool — Solve garments in play (default true; false draws them skinned, e.g. on a server)
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 65
+@kind struct
+@notes Any backend other than `cpu` makes modules_for resolve the render backend (CONCORDIA_BACKEND / `[render] backend`), even without a `[render]` section [src: crates/concordia-app/src/project.rs:289-296]
+
+---
+
+@fn ClothSection.default
+@source_line 73
+@sig () -> ClothSection
+@calls [concordia-cloth.ClothSettings.default]
+@trait_impl Default
+@source_file crates/concordia-app/src/manifest.rs
+@purpose Mirrors concordia_cloth::ClothSettings::default so manifest defaults and the cloth crate's agree [src: crates/concordia-app/src/manifest.rs:73-79]
+
+---
+
+@type DestructionSection
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 85
+@kind struct
+@purpose `[destruction]` (ADR-0180)
+@fields
+  breaks_per_tick: NonZeroU32 — The most bonds that break in one tick (at least 1; default 64)
+  max_debris: u32 — The most debris alive at once (default 512)
+  debris_lifetime: f32 — Seconds debris lives (0, the default: for ever)
+  min_debris_volume: f32 — Debris smaller than this many m³ loses its collision (default 0)
+@methods default
+@notes Negative `debris_lifetime`/`min_debris_volume` are clamped to 0 when the module is built, not rejected at load [src: crates/concordia-app/src/project.rs:307-308]. `breaks_per_tick = 0` fails TOML deserialization (NonZeroU32) [src: crates/concordia-app/src/manifest.rs:87]
+
+---
+
+@fn DestructionSection.default
+@trait_impl Default
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 97
+@sig () -> DestructionSection
+@purpose 64 breaks per tick, 512 debris, lifetime 0 (for ever), min volume 0 [src: crates/concordia-app/src/manifest.rs:97-104]
+
+---
+
+@type FractureSection
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 110
+@kind struct
+@purpose `[fracture]` (no settings yet; ADR-0180). An empty `[fracture]` table is enough to register `FractureModule` [src: crates/concordia-app/src/project.rs:281-283]
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+
+---
+
+@type UiSection
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 115
+@kind struct
+@purpose `[ui]` (no settings yet; ADR-0060). Its presence registers UiModule; with `[render]` too, the UI gets the world-UI lens [src: crates/concordia-app/src/project.rs:228-236]
+
+---
+
+@type NavSection
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 120
+@kind struct
+@purpose `[nav]` (ADR-0077). Registers both NavModule and CrowdModule [src: crates/concordia-app/src/project.rs:197-200]
+@fields
+  plans_per_tick: NonZeroU32 — Most agent path plans per tick (at least 1; default 32)
+
+---
+
+@fn NavSection.default
+@sig () -> NavSection
+@calls [concordia-nav.AgentConfig.default]
+@trait_impl Default
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 126
+@purpose Takes plans_per_tick from concordia_nav::AgentConfig::default [src: crates/concordia-app/src/manifest.rs:126-130]
+
+---
+
+@type AudioSection
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 136
+@kind struct
+@purpose `[audio]` (ADR-0066)
+@fields
+  voices: u16 — The voice pool (1–256; default 32)
+  buses: str? — A project-relative `.buses.ron` layout (default: Master, SFX and Music)
+  backend: AudioBackendChoice — Where the mix goes
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
+@notes `voices` and `buses` are validated in Project.audio_settings when modules are built, not in Project.load [src: crates/concordia-app/src/project.rs:331-353]
+
+---
+
+@fn AudioSection.default
+@source_line 146
+@sig () -> AudioSection
+@trait_impl Default
+@source_file crates/concordia-app/src/manifest.rs
+@purpose 32 voices, default bus layout, `auto` backend [src: crates/concordia-app/src/manifest.rs:146-152]
+
+---
+
+@type AudioBackendChoice
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 158
+@kind enum
+@purpose `[audio] backend` (lowercase in TOML). Combined with Playback in Project.audio_settings: only `Auto` + `Windowed` opens a real device [src: crates/concordia-app/src/manifest.rs:157, crates/concordia-app/src/project.rs:354-362]
+@variants
+  | Auto — The default device in `concordia run`; offline everywhere else
+  | Offline — Always offline (sample-exact, no device)
+  | None — No mixing
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize]
+
+---
+
+@type AnimSection
+@kind struct
+@purpose `[anim]` (no settings yet; ADR-0074)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 171
+
+---
+
+@type AiSection
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 176
+@kind struct
+@purpose `[ai]` (M4 4.12). Only `agents_per_tick` comes from the manifest; every other AiConfig field takes its default [src: crates/concordia-app/src/project.rs:219-222]
+@fields
+  agents_per_tick: NonZeroU32 — Agents that re-think their tree a tick (the rest keep running their tasks)
+
+---
+
+@fn AiSection.default
+@sig () -> AiSection
+@trait_impl Default
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 182
+@purpose agents_per_tick = 64 [src: crates/concordia-app/src/manifest.rs:182-186]
+
+---
+
+@type ReplaySection
+@purpose `[replay]` (no settings yet; ADR-0072). Its presence registers ReplayModule with `other_engine` as the factory for A/B runs [src: crates/concordia-app/src/project.rs:312-316]
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 192
+@kind struct
+
+---
+
+@type ScriptsSection
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 197
+@kind struct
+@purpose `[scripts]`: the project's gameplay modules (ADR-0061, ADR-0062)
+@fields
+  module: [ScriptModuleSection] — `[[scripts.module]]`, in load order
+
+---
+
+@type ScriptModuleKind
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 205
+@kind enum
+@purpose How a gameplay module runs (lowercase in TOML); maps 1:1 onto concordia_scripting::ScriptKind [src: crates/concordia-app/src/manifest.rs:204, crates/concordia-app/src/project.rs:384-388]
+@variants
+  | Wasm — A WebAssembly component (sandboxed)
+  | Native — A native module library (trusted, hot-reloadable)
+  | Graph — A `.graph.ron` Event graph (compiled to WASM; M4 4.10b).
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
+
+---
+
+@type ScriptModuleSection
+@kind struct
+@purpose `[[scripts.module]]`. Unlike the other sections it has no `serde(default)`, so `kind` and `path` are required [src: crates/concordia-app/src/manifest.rs:215-224]
+@fields
+  kind: ScriptModuleKind — `wasm`, `native` or `graph`
+  path: str — Project-relative module file (a native library may omit its extension)
+  source: str? — A native module's source folder, checked for hidden state before every load
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 217
+
+---
+
+@type StudioSection
+@kind struct
+@purpose `[studio]`
+@fields
+  dir: str — The Studio folder (project-relative): team.toml, agents/, skills/, tasks/
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 229
+
+---
+
+@fn StudioSection.default
+@sig () -> StudioSection
+@trait_impl Default
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 235
+@purpose dir = "studio" [src: crates/concordia-app/src/manifest.rs:235-239]
+
+---
+
+@type RenderSection
+@purpose `[render]` (the device is created on the first capture). Its presence registers both RenderModule and PathTraceModule, which share one headless device factory [src: crates/concordia-app/src/project.rs:237-274]
+@fields
+  closure_budget: u8? — Closures a pixel may evaluate, 1..=8; only lowers the platform's budget (ADR-0068)
+  perf_mode: bool — Time each pass of every frame (`render.stats` `passes`; `concordia perf run` sets it)
+  backend: BackendChoice — GPU backend: `auto` (Metal on macOS, Vulkan elsewhere), `metal` or `vulkan`; `CONCORDIA_BACKEND` overrides it
+  meshlets: bool — Draw static meshes with meshlets through the meshlet path (ADR-0100); on by default
+  culling: bool — Cull the meshlet path's instances and meshlets on the GPU (M4 4.4); on by default
+  temporal: TemporalBackend — The temporal resolve: `own` (the default since M9 9.0b6), `off` or `metalfx` (M4 4.6).
+  upscale: Upscale — Output over internal size while `temporal` is on: 1.0 (the default), 1.5 or 2.0.
+  shadows: ShadowTechnique — The sun's shadows: `vsm` (the default since M9 9.0b6; falls back to `csm` where the device can't run virtual shadow...
+  vsm: VsmSettings — `[render.vsm]`: the virtual shadow maps' pool, levels and biases
+  gi: GiTechnique — Diffuse GI: `off` (the default) or `probes` (M4 4.8).
+  probes: GiSettings — `[render.probes]`: GI's probe volume (rays, probe counts, spacing, an optional fixed centre)
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 245
+@kind struct
+
+---
+
+@fn RenderSection.default
+@sig () -> RenderSection
+@trait_impl Default
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 273
+@purpose meshlets and culling on, temporal `own`, shadows `vsm`, everything else at its type's default [src: crates/concordia-app/src/manifest.rs:273-287]
+
+---
+
+@type AssetsSection
+@source_line 293
+@kind struct
+@purpose `[assets]` (no settings yet). Its presence registers AssetsModule with every importer from `asset_importers` [src: crates/concordia-app/src/project.rs:201-214]
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-app/src/manifest.rs
+
+---
+
+@type ProjectSection
+@source_line 298
+@kind struct
+@purpose `[project]`
+@fields
+  name: str — Project name
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-app/src/manifest.rs
+
+---
+
+@type SceneSection
+@purpose `[scene]`
+@fields
+  main: str? — Scene opened by default (project-relative)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 306
+@kind struct
+@notes Unlike `[input] map`, `[studio] dir` and script paths, `main` is not checked with `inside` at load [src: crates/concordia-app/src/project.rs:69-80, crates/concordia-app/src/project.rs:127-128]
+
+---
+
+@type SimSection
+@source_line 314
+@kind struct
+@purpose `[sim]`
+@fields
+  rate_hz: u32 — Fixed tick rate
+  seed: u64 — Play-world RNG seed
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
+@source_file crates/concordia-app/src/manifest.rs
+@notes `rate_hz` is validated by TickRate::from_hz only in engine_config_for, not in Project.load [src: crates/concordia-app/src/project.rs:99-104]. `seed` also seeds ScriptsConfig [src: crates/concordia-app/src/project.rs:379]
+
+---
+
+@fn SimSection.default
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 322
+@sig () -> SimSection
+@trait_impl Default
+@purpose 60 Hz, seed 0 [src: crates/concordia-app/src/manifest.rs:322-327]
+
+---
+
+@type JournalSection
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 333
+@kind struct
+@purpose `[journal]`
+@fields
+  sync: bool — fsync every journal write
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
+
+---
+
+@fn JournalSection.default
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 339
+@sig () -> JournalSection
+@trait_impl Default
+@purpose sync = true: durable by default [src: crates/concordia-app/src/manifest.rs:339-341]
+
+---
+
+@type PhysicsSection
+@kind struct
+@purpose `[physics]`
+@fields
+  gravity: [f32; 3] — Gravity in m/s²
+  max_bodies: u32 — Most bodies per world (1..=65536).
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 347
+@notes The 1..=65536 range of `max_bodies` is not checked in this crate; it is passed straight into PhysicsSettings [src: crates/concordia-app/src/project.rs:191-195]
+
+---
+
+@fn PhysicsSection.default
+@source_line 355
+@sig () -> PhysicsSection
+@trait_impl Default
+@source_file crates/concordia-app/src/manifest.rs
+@purpose Gravity (0, -9.81, 0) (Y-up), 16384 bodies [src: crates/concordia-app/src/manifest.rs:355-360]
+
+---
+
+@type InputSection
+@source_line 366
+@kind struct
+@purpose `[input]`. A `map` registers InputModule; without one there is no input module at all [src: crates/concordia-app/src/project.rs:188-190]
+@fields
+  map: str? — Input map (`.input.ron`, project-relative); none means no actions
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-app/src/manifest.rs
+
+---
+
+@type ApiCall
+@source_line 14
+@kind alias
+@purpose One Engine API call: a method and its params. A borrowed `dyn FnMut`, so Player never owns the engine link; the caller decides how calls get there (local handle or remote) [src: crates/concordia-app/src/player.rs:13-14]
+@fields
+  (alias): dyn fn(str, Value) -> Result[Value, ApiError]
+@source_file crates/concordia-app/src/player.rs
+
+---
+
+@type Player
+@source_line 18
+@kind struct
+@purpose Plays the scene in a window: starts the simulation, sends input (cursor moves also as world rays from the drawing camera) and presents the play world from its game camera. It keeps no engine handle; every effect goes through the ApiCall passed to `event` [src: crates/concordia-app/src/player.rs:16-29, crates/concordia-app/src/player.rs:72]
+@fields
+  draws: bool
+  size: (u32, u32)
+  scale: f64
+  keys: set[KeyCode]
+  buttons: set[MouseButton]
+  warned: set[str]
+  cursor: CursorIcon
+  has_ui: bool
+  clipboard: dyn Clipboard
+  copied: u64
+@methods fmt, new, with_clipboard, cursor, event, resize, rescale, logical, viewport, hover, paste, sync_clipboard, present, input, track, ray, release_all, warn_once
+@implements [Debug]
+@source_file crates/concordia-app/src/player.rs
+@invariants `size` is physical pixels and never 0 on either axis; `scale` is always finite and > 0 [src: crates/concordia-app/src/player.rs:110, crates/concordia-app/src/player.rs:114-116]
+
+---
+
+@fn Player.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-app/src/player.rs
+@source_line 32
+@purpose Hand-written because `Box<dyn Clipboard>` isn't Debug; shows draws, size, scale and cursor only [src: crates/concordia-app/src/player.rs:32-39]
+
+---
+
+@fn Player.new
+@source_file crates/concordia-app/src/player.rs
+@source_line 45
+@purpose A player; `draws` says whether a viewport surface is attached to present into. It uses the OS clipboard [src: crates/concordia-app/src/player.rs:43-47]
+@sig (draws: bool) -> Player
+@calls [Player.with_clipboard]
+
+---
+
+@fn Player.with_clipboard
+@purpose A player with its own clipboard (tests, or no OS clipboard). Starts with size (1,1), scale 1.0, and `has_ui = true` (UI is assumed until a call returns MethodNotFound) [src: crates/concordia-app/src/player.rs:50-62]
+@sig (draws: bool, clipboard: dyn Clipboard) -> Player
+@source_file crates/concordia-app/src/player.rs
+@source_line 50
+
+---
+
+@fn Player.cursor
+@purpose The cursor the widget under the pointer asks for (updated by `hover` on pointer moves)
+@sig (self) -> CursorIcon
+@source_file crates/concordia-app/src/player.rs
+@source_line 66
+
+---
+
+@fn Player.event
+@source_line 72
+@purpose Handles one window event through `api`. Drawing and ray failures are warned about once and play goes on; other failures are returned [src: crates/concordia-app/src/player.rs:70-107]
+@sig (mut self, event: WindowEvent, api: ApiCall) -> None ! ApiError
+@calls [Player.resize, Player.rescale, Player.viewport, Player.present, Player.release_all, Player.input, Player.sync_clipboard]
+@source_file crates/concordia-app/src/player.rs
+@errors ApiError from `sim.play` (Opened), `sim.stop` (CloseRequested), or `input.inject` (through viewport / release_all / input); `?` stops at the first, so e.g. a failed `sim.play` skips viewport and present [src: crates/concordia-app/src/player.rs:82-102]
+@notes Focused(false) → release_all; Closing and Focused(true) do nothing; `sync_clipboard` runs after every Input event [src: crates/concordia-app/src/player.rs:95-104]
+
+---
+
+@fn Player.resize
+@sig (mut self, width: u32, height: u32) -> None
+@source_file crates/concordia-app/src/player.rs
+@source_line 109
+@purpose Stores the physical size, clamped to at least 1x1 so later divisions and ray maths stay valid [src: crates/concordia-app/src/player.rs:110]
+
+---
+
+@fn Player.rescale
+@source_file crates/concordia-app/src/player.rs
+@source_line 113
+@sig (mut self, scale: f64) -> None
+@purpose Accepts the scale factor only if finite and > 0; anything else is silently ignored and the old scale is kept [src: crates/concordia-app/src/player.rs:114-116]
+
+---
+
+@fn Player.logical
+@source_file crates/concordia-app/src/player.rs
+@source_line 120
+@purpose The window in logical pixels (the unit of cursor positions), rounded and at least 1 [src: crates/concordia-app/src/player.rs:121-122]
+@sig (self) -> (u32, u32)
+
+---
+
+@fn Player.viewport
+@purpose Tells the simulation (the UI) the window's size in logical pixels, as an injected `Viewport` event. Sends unrounded f32 sizes, while `logical` (used for rays) rounds [src: crates/concordia-app/src/player.rs:126-133, crates/concordia-app/src/player.rs:121]
+@sig (self, api: ApiCall) -> None ! ApiError
+@calls [inject]
+@source_file crates/concordia-app/src/player.rs
+@source_line 126
+@errors ApiError [from: inject]
+
+---
+
+@fn Player.hover
+@source_file crates/concordia-app/src/player.rs
+@source_line 137
+@purpose Asks the UI which cursor the widget at (x, y) wants (projects without `[ui]` are asked once). Maps "Pointer"/"Text" and falls back to Arrow for anything else [src: crates/concordia-app/src/player.rs:137-155]
+@sig (mut self, x: f32, y: f32, api: ApiCall) -> None
+@calls [Player.warn_once]
+@errors MethodNotFound → `has_ui = false` for good (also turns off sync_clipboard); other errors → warn_once("cursor") [src: crates/concordia-app/src/player.rs:149-153]
+
+---
+
+@fn Player.paste
+@sig (mut self, input: InputEvent) -> InputEvent
+@calls [Clipboard.get, cut]
+@source_file crates/concordia-app/src/player.rs
+@source_line 159
+@purpose A paste becomes the OS clipboard's text as typed text (the engine's own paste when the OS has none). Control characters other than \n and \t are removed, and the text is cut to MAX_INSERT_BYTES; anything other than a Paste edit passes through as a clone [src: crates/concordia-app/src/player.rs:159-178]
+@post Returns `TextInput::Insert(text)` with non-empty text, or the original event unchanged [src: crates/concordia-app/src/player.rs:174-177]
+
+---
+
+@fn Player.sync_clipboard
+@purpose Writes the UI's latest copy to the OS clipboard (once per `ui.clipboard` generation). A missing `generation` reads as 0, and only a generation strictly greater than `copied` is written [src: crates/concordia-app/src/player.rs:181-198]
+@sig (mut self, api: ApiCall) -> None
+@calls [Clipboard.set, Player.warn_once]
+@source_file crates/concordia-app/src/player.rs
+@source_line 181
+@errors MethodNotFound → `has_ui = false`; other errors → warn_once("clipboard"); never returned [src: crates/concordia-app/src/player.rs:195-196]
+@performance One extra `ui.clipboard` API round-trip for every input event while `has_ui`, pointer moves included [src: crates/concordia-app/src/player.rs:101-104]
+
+---
+
+@fn Player.present
+@purpose Presents the play world from its game camera (later ticks redraw it by themselves). Sends the physical size plus `scale`; does nothing when `draws` is false; a failure is warned about once [src: crates/concordia-app/src/player.rs:201-211]
+@sig (mut self, api: ApiCall) -> None
+@calls [Player.warn_once]
+@source_file crates/concordia-app/src/player.rs
+@source_line 201
+
+---
+
+@fn Player.input
+@purpose Sends one input event (plus its ray, for a cursor move) for the next tick. Order: track held state on the raw event, turn a paste into an insert, serialize, add the PointerRay, ask hover, then one `input.inject` for all of it [src: crates/concordia-app/src/player.rs:214-225]
+@sig (mut self, input: InputEvent, api: ApiCall) -> None ! ApiError
+@calls [Player.track, Player.paste, Player.ray, Player.hover, inject]
+@source_file crates/concordia-app/src/player.rs
+@source_line 214
+@errors ApiError [from: inject]. Serialization failure is silently turned into a JSON `null` event (`unwrap_or(Value::Null)`) [src: crates/concordia-app/src/player.rs:217]
+@performance Up to three API calls per pointer move (pointer_ray, ui.hit_test, input.inject), plus sync_clipboard from `event` [src: crates/concordia-app/src/player.rs:218-224]
+
+---
+
+@fn Player.track
+@purpose Remembers held keys and buttons, so losing focus can release them
+@sig (mut self, input: InputEvent) -> None
+@calls [toggle]
+@source_file crates/concordia-app/src/player.rs
+@source_line 228
+
+---
+
+@fn Player.ray
+@source_line 239
+@purpose The pointer's world ray from the drawing camera, as a `PointerRay` event. The pointer is clamped to the logical window first [src: crates/concordia-app/src/player.rs:239-252]
+@sig (mut self, x: f32, y: f32, api: ApiCall) -> Value?
+@calls [Player.logical, Player.warn_once]
+@source_file crates/concordia-app/src/player.rs
+@errors Any `viewport.pointer_ray` error → warn_once("ray") and None; the move is still injected without a ray [src: crates/concordia-app/src/player.rs:247-250]
+
+---
+
+@fn Player.release_all
+@source_file crates/concordia-app/src/player.rs
+@source_line 255
+@purpose Releases every held key and button (the window lost focus; it won't see their key-ups). Clears the held sets before injecting, so a failed inject still forgets them; makes no call when nothing is held [src: crates/concordia-app/src/player.rs:255-277]
+@sig (mut self, api: ApiCall) -> None ! ApiError
+@calls [inject]
+@errors ApiError [from: inject]; events that fail to serialize are dropped (`filter_map(.ok())`) [src: crates/concordia-app/src/player.rs:271]
+
+---
+
+@fn Player.warn_once
+@sig (mut self, what: str, error: ApiError) -> None
+@source_file crates/concordia-app/src/player.rs
+@source_line 279
+@purpose Logs one warning per `what` key ("cursor", "clipboard", "present", "ray") for the Player's lifetime; later failures of the same kind are silent [src: crates/concordia-app/src/player.rs:279-283]
+
+---
+
+@fn inject
+@purpose `input.inject` of `events` for the next tick, each wrapped as `{"event": e}`, with actor "human:player" [src: crates/concordia-app/src/player.rs:287-294]
+@sig (api: ApiCall, events: [Value]) -> None ! ApiError
+@source_file crates/concordia-app/src/player.rs
+@source_line 287
+
+---
+
+@fn toggle
+@source_file crates/concordia-app/src/player.rs
+@source_line 296
+@sig [T: Ord](set: set[T], item: T, on: bool) -> None
+@purpose Inserts `item` when `on`, otherwise removes it [src: crates/concordia-app/src/player.rs:296-300]
+
+---
+
+@type Project
+@source_line 29
+@kind struct
+@purpose A project root and its parsed manifest. Builds everything else: EngineConfig, the ordered module list, the input map and render backend [src: crates/concordia-app/src/project.rs:27-34]
+@fields
+  root: PathBuf — Project root
+  manifest: Manifest — `concordia.toml` (defaults if the file is absent)
+@methods load, engine_config, engine_config_for, input_map, main_camera_ev100, closure_budget, backend_choice, render_backend, render_backend_with, modules, modules_for, audio_settings, audio_module, scripts_config
+@implements [Debug, Clone]
+@source_file crates/concordia-app/src/project.rs
+@notes Both fields are `pub`, so a manifest changed after `load` skips load's checks (e.g. Project.closure_budget then silently drops an invalid budget) [src: crates/concordia-app/src/project.rs:31-33, crates/concordia-app/src/project.rs:154]
+
+---
+
+@fn Project.load
+@purpose Loads `root/concordia.toml`; a missing file means every default. Then checks that paths stay inside the project (`[input] map`, `[studio] dir`, script paths) and the closure budget [src: crates/concordia-app/src/project.rs:62-85]
+@sig (root: Path) -> Project ! AppError
+@calls [parse, manifest_error, inside, check_scripts, closure_budget]
+@source_file crates/concordia-app/src/project.rs
+@source_line 62
+@errors AppError::Manifest — read error other than NotFound; TOML/serde error (including unknown keys); a path that escapes; closure_budget outside 1..=8 [src: crates/concordia-app/src/project.rs:64-80]
+@post Reads no other files; referenced files (input map, buses, scene) are read later, when modules are built
+
+---
+
+@fn Project.engine_config
+@purpose Engine settings for this project: its modules, `[sim]` rate and seed, `[journal]` sync. Headless playback
+@sig (self) -> EngineConfig ! AppError
+@calls [Project.engine_config_for]
+@source_file crates/concordia-app/src/project.rs
+@source_line 88
+
+---
+
+@fn Project.engine_config_for
+@calls [concordia-api.EngineConfig.new, concordia-core.TickRate.from_hz, manifest_error, Project.modules_for]
+@source_file crates/concordia-app/src/project.rs
+@source_line 93
+@purpose [`Project::engine_config`] for `playback` (`concordia run` passes `Windowed`)
+@sig (self, playback: Playback) -> EngineConfig ! AppError
+@errors AppError::Manifest — invalid `[sim] rate_hz` [from: TickRate::from_hz] [src: crates/concordia-app/src/project.rs:99-104]; anything from modules_for [src: crates/concordia-app/src/project.rs:107]
+
+---
+
+@fn Project.input_map
+@sig (self) -> InputMap ! AppError
+@calls [concordia-input.InputMap.parse]
+@source_file crates/concordia-app/src/project.rs
+@source_line 112
+@purpose The input map the manifest names (empty if none). Reads and parses the file each call
+@errors AppError::File — read error or InputMap::parse error, with the map's path [src: crates/concordia-app/src/project.rs:117-122]
+
+---
+
+@fn Project.main_camera_ev100
+@purpose The main scene camera's EV100: the default reference exposure for imported emission. The camera is chosen by `pick_camera` over camera priorities; any failure gives None [src: crates/concordia-app/src/project.rs:126-147]
+@sig (self) -> f32?
+@calls [concordia-scene.read_components, concordia-render-types.pick_camera]
+@source_file crates/concordia-app/src/project.rs
+@source_line 126
+@errors None (silent) — no `[scene] main`, unreadable scene file, no camera; None + warning — scene parse error [src: crates/concordia-app/src/project.rs:127-137]
+
+---
+
+@fn Project.closure_budget
+@purpose The project's closure budget (`[render] closure_budget`; None: the platform's). An invalid budget also becomes None here; load is what rejects it [src: crates/concordia-app/src/project.rs:150-155, crates/concordia-app/src/project.rs:78-80]
+@sig (self) -> ClosureBudget?
+@calls [closure_budget]
+@source_file crates/concordia-app/src/project.rs
+@source_line 150
+
+---
+
+@fn Project.backend_choice
+@purpose The project's `[render] backend` (`auto` without one)
+@sig (self) -> BackendChoice
+@source_file crates/concordia-app/src/project.rs
+@source_line 158
+
+---
+
+@fn Project.render_backend
+@source_file crates/concordia-app/src/project.rs
+@source_line 167
+@purpose The GPU backend: `CONCORDIA_BACKEND`, then `[render] backend`, then the platform's. Reads the env var on every call [src: crates/concordia-app/src/project.rs:167-170]
+@sig (self) -> Backend ! AppError
+@calls [Project.render_backend_with]
+@errors AppError::Backend [from: render_backend_with]
+
+---
+
+@fn Project.render_backend_with
+@purpose [`Project::render_backend`] for a given `CONCORDIA_BACKEND` value (lets tests skip the process env)
+@sig (self, env: str?) -> Backend ! AppError
+@calls [concordia-rhi-select.choose, Project.backend_choice]
+@source_file crates/concordia-app/src/project.rs
+@source_line 173
+@errors AppError::Backend [from: concordia_rhi_select::choose via From<SelectError>] [src: crates/concordia-app/src/project.rs:177, crates/concordia-app/src/error.rs:29]
+
+---
+
+@fn Project.modules
+@sig (self) -> [Arc[dyn EngineModule]] ! AppError
+@calls [Project.modules_for]
+@source_file crates/concordia-app/src/project.rs
+@source_line 181
+@purpose Engine modules after the core module, in order (only those the manifest configures). Headless playback
+
+---
+
+@fn Project.modules_for
+@purpose [`Project::modules`] for `playback`. The fixed registration order is input, physics, nav + crowd, assets, anim, ai, audio, ui, render + pathtrace, studio, gen, fracture, cloth, destruction, replay, scripts. Scripts go last so script components can use every other module's types [src: crates/concordia-app/src/project.rs:186-321]
+@sig (self, playback: Playback) -> [Arc[dyn EngineModule]] ! AppError
+@calls [concordia-input.InputModule.new, Project.input_map, concordia-physics.PhysicsSettings.default, concordia-physics.PhysicsModule.new, concordia-nav.NavModule.with_plans_per_tick, concordia-terra-crowd.CrowdModule.new, asset_importers, concordia-assets.AssetsModule.new, Project.main_camera_ev100, concordia-anim.AnimModule.new, concordia-ai.AiModule.new, Project.audio_module, concordia-ui.UiModule.new, concordia-ui.UiModule.with_lens, Project.render_backend, concordia-rhi-select.new_headless, concordia-render.RenderModule.new, concordia-render.RenderModule.with_closure_budget, Project.closure_budget, concordia-render.RenderModule.with_perf_mode, concordia-render.RenderModule.with_meshlets, concordia-render.RenderModule.with_culling, concordia-render.RenderModule.with_temporal, concordia-render.RenderModule.with_shadows, concordia-render.RenderModule.with_gi, concordia-pathtrace.PathTraceModule.new, concordia-studio.StudioModule.new, concordia-gen.GenModule.new, concordia-cloth.ClothModule.new, concordia-destruction.DestructionModule.new, concordia-replay.ReplayModule.new, concordia-replay.ReplayModule.with_factory, concordia-scripting.ScriptsModule.new, Project.scripts_config]
+@source_file crates/concordia-app/src/project.rs
+@source_line 186
+@errors AppError::File [from: input_map] [src: crates/concordia-app/src/project.rs:189]; AppError::Manifest / AppError::File [from: audio_module] [src: crates/concordia-app/src/project.rs:226]; AppError::Backend [from: render_backend], for `[render]` and for `[cloth]` unless backend = cpu [src: crates/concordia-app/src/project.rs:238, crates/concordia-app/src/project.rs:292]
+@post No GPU device is created here; RenderModule, PathTraceModule and ClothModule get factories (`new_headless(backend)`) [src: crates/concordia-app/src/project.rs:239-241, crates/concordia-app/src/project.rs:271-273, crates/concordia-app/src/project.rs:293-295]
+@side_effects Reads the input map, the main scene (for the EV100 default, only with `[assets]`) and the buses file from disk [src: crates/concordia-app/src/project.rs:189, crates/concordia-app/src/project.rs:207, crates/concordia-app/src/project.rs:350]
+
+---
+
+@fn Project.audio_settings
+@source_line 326
+@purpose `[audio]`'s settings for `playback` (none without the section): the voice pool, the bus layout file (read and validated) and the backend. Only Auto + Windowed opens a real device (CpalDevice) [src: crates/concordia-app/src/project.rs:324-368]
+@sig (self, playback: Playback) -> AudioSettings? ! AppError
+@calls [manifest_error, concordia-audio.BusLayout.default, inside, concordia-audio.read_buses]
+@source_file crates/concordia-app/src/project.rs
+@errors AppError::Manifest — voices 0 or > MAX_VOICES; `buses` path escapes [src: crates/concordia-app/src/project.rs:332-344]; AppError::File — buses file unreadable or invalid [src: crates/concordia-app/src/project.rs:346-351]
+@notes The error text hardcodes "1..=256" while the check uses concordia_audio::MAX_VOICES [src: crates/concordia-app/src/project.rs:333-337]
+
+---
+
+@fn Project.audio_module
+@calls [Project.audio_settings, concordia-audio.AudioModule.new, manifest_error]
+@source_file crates/concordia-app/src/project.rs
+@source_line 371
+@purpose The `audio` module for `playback`. AudioModule::new failures (e.g. no device) become AppError::Manifest "[audio]: ..." [src: crates/concordia-app/src/project.rs:371-375]
+@sig (self, playback: Playback) -> AudioModule ! AppError
+
+---
+
+@fn Project.scripts_config
+@calls [concordia-scripting.ScriptsConfig.for_project]
+@source_file crates/concordia-app/src/project.rs
+@source_line 378
+@purpose `[scripts]` resolved against the project root: kinds mapped to ScriptKind, paths and sources joined to `root`, seeded with `[sim] seed` [src: crates/concordia-app/src/project.rs:378-394]
+@sig (self, scripts: ScriptsSection) -> ScriptsConfig
+
+---
+
+@type Playback
+@kind enum
+@purpose Where the engine runs: decides the audio output for `[audio] backend = "auto"`. Default is Headless, so only `concordia run` passing Windowed can open a sound device [src: crates/concordia-app/src/project.rs:50-58, crates/concordia-app/src/project.rs:354-362]
+@variants
+  | Headless — Headless (MCP, CLI, tests, CI, the editor): audio mixes offline
+  | Windowed — `concordia run`: audio plays on the default device
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default]
+@source_file crates/concordia-app/src/project.rs
+@source_line 52
+
+---
+
+@fn model_importers
+@purpose The model importers every project registers (glTF, FBX), beside the built-in image and material ones
+@sig () -> [Arc[dyn Importer]]
+@source_file crates/concordia-app/src/project.rs
+@source_line 37
+
+---
+
+@fn asset_importers
+@calls [model_importers, concordia-audio.importers, concordia-ui.importers]
+@source_file crates/concordia-app/src/project.rs
+@source_line 42
+@purpose Every importer `[assets]` registers beside the built-in ones: models, audio and UI. Audio and UI importers are registered whether or not `[audio]`/`[ui]` exist [src: crates/concordia-app/src/project.rs:42-48, crates/concordia-app/src/project.rs:201-204]
+@sig () -> [Arc[dyn Importer]]
+
+---
+
+@fn closure_budget
+@purpose `[render] closure_budget`, checked: 1..=8, and it can only lower the platform's budget. Ok(None) when unset [src: crates/concordia-app/src/project.rs:398-409]
+@sig (render: RenderSection) -> ClosureBudget? ! str
+@calls [concordia-material.ClosureBudget.new]
+@source_file crates/concordia-app/src/project.rs
+@source_line 398
+
+---
+
+@fn check_scripts
+@sig (scripts: ScriptsSection) -> None ! str
+@calls [inside]
+@source_file crates/concordia-app/src/project.rs
+@source_line 412
+@purpose Every `[[scripts.module]]` path stays inside the project. Checks both `path` and `source`; the error names the module's index [src: crates/concordia-app/src/project.rs:412-420]
+
+---
+
+@fn parse
+@sig (text: str, path: Path) -> Manifest ! AppError
+@calls [manifest_error]
+@source_file crates/concordia-app/src/project.rs
+@source_line 422
+@purpose `toml::from_str` into Manifest; the error becomes AppError::Manifest [src: crates/concordia-app/src/project.rs:422-424]
+
+---
+
+@fn manifest_error
+@sig (path: Path, message: str) -> AppError
+@source_file crates/concordia-app/src/project.rs
+@source_line 426
+@purpose Builds AppError::Manifest [src: crates/concordia-app/src/project.rs:426-431]
+
+---
+
+@fn inside
+@purpose A project-relative path must not be absolute or climb out with `..`. Rejects `is_absolute()`, any ParentDir component, and any Windows Prefix component [src: crates/concordia-app/src/project.rs:434-446]
+@sig (rel: str) -> None ! str
+@source_file crates/concordia-app/src/project.rs
+@source_line 434
+@platform windows: a root-relative path like `\foo` has a RootDir but no Prefix and isn't `is_absolute()`, so it passes; `root.join` of it then leaves the project (RootDir isn't checked) [src: crates/concordia-app/src/project.rs:436-439]
+@notes Purely lexical: symlinks inside the project aren't resolved
+
+---
+
+@fn other_engine
+@calls [concordia-api.ApiError.new, Project.load, concordia-api.Engine.new]
+@source_file crates/concordia-app/src/project.rs
+@source_line 450
+@purpose The engine for another project directory (`replay.run`'s `ab` mode): its own manifest's modules and settings, with `threads` job threads. Always Headless; builds a bare Engine, not a SharedEngine, so it neither publishes nor attaches [src: crates/concordia-app/src/project.rs:448-466]
+@sig (dir: Path, threads: NonZeroUsize) -> Engine ! ApiError
+@errors ApiError(InvalidParams) "other project <dir>: ..." for any AppError from load/engine_config [src: crates/concordia-app/src/project.rs:454-463]; Engine::new's ApiError as is [src: crates/concordia-app/src/project.rs:465]
+
+---
+
+@workflow project_to_engine
+@purpose From a project directory to a running, shared engine (headless tools and `concordia run`)
+@steps
+  1. Project::load(root): read `concordia.toml` (missing = defaults), deserialize with deny_unknown_fields, check paths and closure_budget [src: crates/concordia-app/src/project.rs:62-85]
+  2. Project::engine_config_for(playback): EngineConfig::new(root), validate `[sim] rate_hz`, copy seed and journal sync [src: crates/concordia-app/src/project.rs:97-106]
+  3. modules_for(playback): build modules in a fixed order, only for sections that exist; scripts last [src: crates/concordia-app/src/project.rs:186-321]
+  4. SharedEngine::attach_or_host_on: take `.concordia/engine.lock` (poll 20 ms, up to 10 s) [src: crates/concordia-app/src/shared.rs:50, crates/concordia-app/src/shared.rs:164-170]
+  5. Build MethodRegistry::with_core(modules) so a remote engine's methods can be listed locally [src: crates/concordia-app/src/shared.rs:51]
+  6. live(): read headless.json → check pid alive → RemoteEngine::connect → compare versions; Some → Attached [src: crates/concordia-app/src/shared.rs:131-150]
+  7. Otherwise HostedEngine::start: Engine::new(config).spawn() → ws::serve(localhost:port) → ConnectionInfo::for_server → write headless.json [src: crates/concordia-app/src/shared.rs:98-111]
+  8. The lock is released when attach_or_host_on returns [src: crates/concordia-app/src/shared.rs:50]
+  9. Shutdown: dropping HostedEngine removes headless.json if its token still matches, then the server and handle drop [src: crates/concordia-app/src/shared.rs:119-123]
+
+---
+
+@workflow windowed_play
+@purpose How `Player` turns window events into Engine API calls for one window
+@steps
+  1. Opened: store size/scale → `sim.play` → inject Viewport (logical size) → `viewport.present` if draws [src: crates/concordia-app/src/player.rs:74-85]
+  2. Resized: store size → Viewport → present; ScaleChanged: store scale → Viewport only [src: crates/concordia-app/src/player.rs:86-94]
+  3. Input: track held keys/buttons → paste becomes Insert of OS clipboard text → for PointerMove add `viewport.pointer_ray` PointerRay and update cursor via `ui.hit_test` → one `input.inject` (actor human:player) [src: crates/concordia-app/src/player.rs:214-225, crates/concordia-app/src/player.rs:287-294]
+  4. After each Input: `ui.clipboard`; a new generation is written to the OS clipboard [src: crates/concordia-app/src/player.rs:101-104, crates/concordia-app/src/player.rs:181-198]
+  5. Focused(false): inject key-up/button-up for everything held [src: crates/concordia-app/src/player.rs:95, crates/concordia-app/src/player.rs:255-277]
+  6. CloseRequested: `sim.stop` [src: crates/concordia-app/src/player.rs:97-99]
+
+---
+
+@workflow paste_and_copy
+@purpose Clipboard round-trip between the OS and the game UI
+@steps
+  1. A Paste edit arrives as InputEvent::Text(Edit{Paste}) [src: crates/concordia-app/src/player.rs:160-166]
+  2. Clipboard::get (OsClipboard opens arboard on first use; a failure is warned once and the clipboard reads as empty) [src: crates/concordia-app/src/clipboard.rs:21-38]
+  3. Remove control chars except \n and \t, cut to MAX_INSERT_BYTES on a char boundary, send as Insert; empty/none → original Paste goes to the engine [src: crates/concordia-app/src/player.rs:167-177]
+  4. Copy direction: poll `ui.clipboard` after each input; a higher `generation` → Clipboard::set [src: crates/concordia-app/src/player.rs:185-193]
+
+---
+
+@invariants
+  - One engine per project: the attach-or-host decision runs under the `.concordia/engine.lock` file lock, and only the host that wrote headless.json can remove it (token compare) [src: crates/concordia-app/src/shared.rs:50-55, crates/concordia-app/src/shared.rs:121, crates/concordia-api/src/transport/connection.rs:93-96]
+  - headless.json is written only after the WebSocket server is listening [src: crates/concordia-app/src/shared.rs:101-104]
+  - Attaching to an engine of another Concordia version is an error, never silent [src: crates/concordia-app/src/shared.rs:141-149]
+  - An optional manifest section's presence alone turns its module(s) on; no section, no module and no `*.` methods [src: crates/concordia-app/src/manifest.rs:22-59, crates/concordia-app/src/project.rs:186-321]
+  - Module order is fixed and ScriptsModule is always last [src: crates/concordia-app/src/project.rs:317-320]
+  - Manifest keys not known to the structs are rejected at load (deny_unknown_fields on every section) [src: crates/concordia-app/src/manifest.rs:8]
+  - Paths from `[input] map`, `[studio] dir`, `[audio] buses` and `[[scripts.module]]` path/source are rejected if absolute or contain `..` [src: crates/concordia-app/src/project.rs:69-77, crates/concordia-app/src/project.rs:343, crates/concordia-app/src/project.rs:412-420]
+  - Only Playback::Windowed with `[audio] backend = auto` opens a real audio device; headless tools always mix offline or not at all [src: crates/concordia-app/src/project.rs:354-362]
+  - Cursor positions, Viewport and pointer_ray use logical pixels; `viewport.present` uses physical pixels plus `scale` [src: crates/concordia-app/src/player.rs:119-133, crates/concordia-app/src/player.rs:205-207, crates/concordia-app/src/player.rs:240-242]
+  - A MethodNotFound from `ui.hit_test` or `ui.clipboard` turns off both UI features for the Player's lifetime [src: crates/concordia-app/src/player.rs:149-151, crates/concordia-app/src/player.rs:195]
+  - GPU devices are never created while modules are built; only factories are handed over [src: crates/concordia-app/src/project.rs:239, crates/concordia-app/src/project.rs:293-295]
+
+---
+
+@antipatterns
+  - Don't drop a SharedEngine::Hosted early (e.g. binding it to `_`): Drop removes headless.json at once and other tools can't attach [src: crates/concordia-app/src/shared.rs:119-123]
+  - Don't call SharedEngine::attach_live and then host yourself: attach_live takes no lock, so two processes can both decide to host. Use attach_or_host [src: crates/concordia-app/src/shared.rs:59-64, crates/concordia-app/src/shared.rs:50]
+  - Don't call attach_or_host outside a tokio runtime: start_lock sleeps with tokio::time::sleep [src: crates/concordia-app/src/shared.rs:169]
+  - Don't build `Project { root, manifest }` by hand or edit `manifest` after load expecting validation: path and closure_budget checks run only in Project::load [src: crates/concordia-app/src/project.rs:62-85, crates/concordia-app/src/project.rs:154]
+  - Don't expect Project::load to catch every manifest error: rate_hz, audio voices/buses, the input map's contents and the backend env var fail later, in engine_config_for/modules_for [src: crates/concordia-app/src/project.rs:99-104, crates/concordia-app/src/project.rs:331-351, crates/concordia-app/src/project.rs:189, crates/concordia-app/src/project.rs:238]
+  - Don't use engine_config()/modules() for `concordia run`: they assume Headless, so `[audio] backend = auto` stays offline. Use engine_config_for(Playback::Windowed) [src: crates/concordia-app/src/project.rs:88-90, crates/concordia-app/src/project.rs:181-183]
+  - Don't expect `[cloth]` without `backend = "cpu"` to skip GPU backend selection on render-less servers; an invalid CONCORDIA_BACKEND fails module building [src: crates/concordia-app/src/project.rs:289-296]
+  - Don't swallow Player::event errors: drawing/ray/cursor/clipboard failures are already only warned about, so what comes back (sim.play, sim.stop, input.inject) is real [src: crates/concordia-app/src/player.rs:70-72]
+  - Don't feed Player physical cursor coordinates; rays and hit tests expect logical pixels [src: crates/concordia-app/src/player.rs:119-122, crates/concordia-app/src/player.rs:239-242]
+
+---
+
+@error_map AppError
+@purpose Project load, module build and engine attach/host failures
+@entries
+  AppError::Manifest — concordia.toml unreadable (not NotFound) or invalid TOML/unknown key | recoverable | parse/manifest_error | report path + message to the user [src: crates/concordia-app/src/project.rs:64-67, crates/concordia-app/src/project.rs:422-424]
+  AppError::Manifest — escaping path, closure_budget outside 1..=8 | recoverable | map_err | fix manifest [src: crates/concordia-app/src/project.rs:69-80]
+  AppError::Manifest — invalid `[sim] rate_hz` | recoverable | map_err | fix manifest [src: crates/concordia-app/src/project.rs:99-104]
+  AppError::Manifest — `[audio]` voices out of range, buses path escapes, AudioModule::new failure | recoverable | map_err | fix manifest/device [src: crates/concordia-app/src/project.rs:332-344, crates/concordia-app/src/project.rs:374]
+  AppError::File — input map or buses file unreadable/invalid | recoverable | map_err | fix the named file [src: crates/concordia-app/src/project.rs:117-122, crates/concordia-app/src/project.rs:346-351]
+  AppError::File — headless.json unreadable or unwritable; engine.lock dir/open/lock error | recoverable | map_err via file_error | report [src: crates/concordia-app/src/shared.rs:132, crates/concordia-app/src/shared.rs:103-104, crates/concordia-app/src/shared.rs:157-163, crates/concordia-app/src/shared.rs:180]
+  AppError::File — engine.lock still held after START_WAIT (10 s) | recoverable | returned | retry later or find the stuck starter [src: crates/concordia-app/src/shared.rs:171-178]
+  AppError::Backend — CONCORDIA_BACKEND / backend choice unusable | recoverable | From<SelectError> via ? | fix env var [src: crates/concordia-app/src/project.rs:177, crates/concordia-app/src/error.rs:29]
+  AppError::Engine — MethodRegistry::with_core, Engine::new or ws::serve failed | fatal | From<ApiError> via ? | report [src: crates/concordia-app/src/shared.rs:51, crates/concordia-app/src/shared.rs:100-101]
+  AppError::VersionMismatch — live engine runs another Concordia version | recoverable | returned from live | close the other host or use same version [src: crates/concordia-app/src/shared.rs:141-149]
+  None (live) — no/unparsable connection file, dead pid, connect failure | silent_drop | error discarded | caller hosts a new engine [src: crates/concordia-app/src/shared.rs:132-140]
+  dropped — remove_if_current IO error in HostedEngine::drop | silent_drop | `let _ =` | stale file may stay; next live() sees a dead pid [src: crates/concordia-app/src/shared.rs:121]
+
+---
+
+@error_map Player
+@purpose Windowed-play failures
+@entries
+  ApiError (returned) — sim.play, sim.stop, input.inject fail | recoverable | ? | caller decides whether play stops [src: crates/concordia-app/src/player.rs:82-102]
+  logged_once — viewport.present, viewport.pointer_ray, ui.hit_test, ui.clipboard errors (not MethodNotFound) | logged_only | warn_once | play goes on [src: crates/concordia-app/src/player.rs:153, crates/concordia-app/src/player.rs:196, crates/concordia-app/src/player.rs:208-210, crates/concordia-app/src/player.rs:247-249]
+  MethodNotFound (ui.*) — project has no `[ui]` | silent_drop | has_ui = false | cursor stays Arrow, no clipboard sync [src: crates/concordia-app/src/player.rs:149-152, crates/concordia-app/src/player.rs:195]
+  silent — InputEvent serialization failure becomes `null` (input) or is dropped (release_all) | silent_drop | unwrap_or / filter_map | none [src: crates/concordia-app/src/player.rs:217, crates/concordia-app/src/player.rs:271]
+  silent — OS clipboard read error or empty → None; open failure warned once; write failure warned each time | logged_only | .ok() / tracing::warn | paste falls back to engine paste [src: crates/concordia-app/src/clipboard.rs:25-27, crates/concordia-app/src/clipboard.rs:37, crates/concordia-app/src/clipboard.rs:42-44]
+
+---
+
+@lock engine.lock
+@purpose Per-project OS file lock (`.concordia/engine.lock`) serializing attach-or-host between processes
+@scope Held from start_lock's return until attach_or_host_on returns, covering live() and HostedEngine::start [src: crates/concordia-app/src/shared.rs:50-55]
+@acquire Non-blocking File::try_lock polled every 20 ms, giving up after START_WAIT [src: crates/concordia-app/src/shared.rs:164-182]
+@release Dropping the returned File [src: crates/concordia-app/src/shared.rs:153]
+@notes Not taken by attach_live or other_engine [src: crates/concordia-app/src/shared.rs:59-64, crates/concordia-app/src/project.rs:450-466]

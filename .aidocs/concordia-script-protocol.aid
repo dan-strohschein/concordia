@@ -1,0 +1,574 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-script-protocol
+@lang rust
+@version 0.0.0
+@purpose The script protocol (ADR-0062): what a gameplay module declares and what it exchanges with the engine each tick
+@aid_version 0.2
+@code_version git:3cacc58a
+
+---
+
+@const ID_BYTES
+@purpose Bytes per packed id
+@type usize
+@value 16
+@source_file crates/concordia-script-protocol/src/ids.rs
+@source_line 8
+
+---
+
+@const PROTOCOL_VERSION
+@purpose The protocol's version; a module built against another major is refused
+@type u32
+@value 1
+@source_file crates/concordia-script-protocol/src/lib.rs
+@source_line 16
+
+---
+
+@type GuestError
+@kind enum
+@purpose Why a guest produced no output
+@variants
+  | Returned(str) — `Module::run` returned an error
+  | Panicked(str) — The guest panicked (caught at the boundary)
+  | BadCall(str) — The guest couldn't decode the call
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 15
+
+---
+
+@type Reply
+@kind struct
+@purpose A run's reply: log lines (kept even on error), then the outcome
+@fields
+  logs: [str] — Lines the guest logged, in order
+  outcome: Result[RunOutput, GuestError] — The output, or why there is none
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 26
+
+---
+
+@type Call
+@kind struct
+@purpose One run call, decoded
+@fields
+  processor: str — The processor to run
+  tick: TickContext — Time and seed
+  batch: Batch — The processor's batch
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 35
+
+---
+
+@type Writer
+@kind newtype
+@fields
+  0: bytes
+@methods u8, u32, u64, len, bytes, str, ids, value, target, command
+@implements [Default]
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 164
+
+---
+
+@fn Writer.u8
+@sig (mut self, v: u8) -> None
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 167
+
+---
+
+@fn Writer.u32
+@sig (mut self, v: u32) -> None
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 170
+
+---
+
+@fn Writer.u64
+@sig (mut self, v: u64) -> None
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 173
+
+---
+
+@fn Writer.len
+@purpose A length or count; envelopes never exceed `u32` sizes (columns are capped by the wire)
+@sig (mut self, n: usize) -> None
+@calls [Writer.u32]
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 177
+
+---
+
+@fn Writer.bytes
+@sig (mut self, b: bytes) -> None
+@calls [Writer.len]
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 181
+
+---
+
+@fn Writer.str
+@sig (mut self, s: str) -> None
+@calls [Writer.bytes]
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 185
+
+---
+
+@fn Writer.ids
+@sig (mut self, ids: [EntityId]) -> None
+@calls [Writer.bytes, ids_to_bytes]
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 188
+
+---
+
+@fn Writer.value
+@sig (mut self, v: Value) -> None
+@calls [Writer.str, Writer.bytes]
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 191
+
+---
+
+@fn Writer.target
+@sig (mut self, t: Target) -> None
+@calls [Writer.u8, Writer.u32]
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 195
+
+---
+
+@fn Writer.command
+@sig (mut self, c: Command) -> None
+@calls [Writer.u8, Writer.len, Writer.value, Writer.str, Writer.target]
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 207
+
+---
+
+@type Reader
+@kind newtype
+@fields
+  0: bytes
+@methods take, array, u8, u32, u64, bytes, string, ids, list, value, target, command, end
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 241
+
+---
+
+@fn Reader.take
+@sig (mut self, n: usize) -> bytes ! ProtocolError
+@calls [codec::invalid]
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 244
+
+---
+
+@fn Reader.array
+@sig [const N: usize](mut self) -> [u8; N] ! ProtocolError
+@calls [Reader.take]
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 255
+
+---
+
+@fn Reader.u8
+@sig (mut self) -> u8 ! ProtocolError
+@calls [Reader.array]
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 260
+
+---
+
+@fn Reader.u32
+@sig (mut self) -> u32 ! ProtocolError
+@calls [Reader.array]
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 263
+
+---
+
+@fn Reader.u64
+@sig (mut self) -> u64 ! ProtocolError
+@calls [Reader.array]
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 266
+
+---
+
+@fn Reader.bytes
+@sig (mut self) -> bytes ! ProtocolError
+@calls [Reader.u32, Reader.take]
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 269
+
+---
+
+@fn Reader.string
+@sig (mut self) -> str ! ProtocolError
+@calls [Reader.bytes, codec::invalid]
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 273
+
+---
+
+@fn Reader.ids
+@sig (mut self) -> [EntityId] ! ProtocolError
+@calls [ids_from_bytes, Reader.bytes]
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 276
+
+---
+
+@fn Reader.list
+@purpose A counted list; the count is checked against the bytes left (each item takes 1+)
+@sig [T](mut self, item: fn(Reader) -> Result[T, ProtocolError]) -> [T] ! ProtocolError
+@calls [Reader.u32, codec::invalid]
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 280
+
+---
+
+@fn Reader.value
+@sig (mut self) -> Value ! ProtocolError
+@calls [Reader.string, Reader.bytes]
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 290
+
+---
+
+@fn Reader.target
+@sig (mut self) -> Target ! ProtocolError
+@calls [Reader.u8, ids_from_bytes, Reader.array, Reader.u32, codec::invalid]
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 296
+
+---
+
+@fn Reader.command
+@sig (mut self) -> Command ! ProtocolError
+@calls [Reader.u8, Reader.list, Reader.string, Reader.target, Reader.value, codec::invalid]
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 306
+
+---
+
+@fn Reader.end
+@sig (self) -> None ! ProtocolError
+@calls [codec::invalid]
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 317
+
+---
+
+@type ProtocolError
+@kind enum
+@purpose A protocol violation: a malformed description or run output
+@variants
+  | InvalidDesc(str) — A description is malformed
+  | InvalidIds(str) — Packed entity ids are malformed
+  | InvalidEnvelope(str) — A native run envelope is malformed
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-script-protocol/src/lib.rs
+@source_line 20
+
+---
+
+@type Phase
+@kind enum
+@purpose A processing phase, in tick order (mirrors Terra's `Phase`)
+@variants
+  | PrePhysics — Input and intent
+  | Physics — The physics step
+  | PostPhysics — Gameplay reacting to physics (the default)
+  | FrameEnd — End-of-tick bookkeeping
+  | Presentation — Presentation-only state
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/lib.rs
+@source_line 36
+
+---
+
+@type ProcessorDesc
+@kind struct
+@purpose A processor: phase, access by stable name, and order constraints
+@fields
+  name: str — Unique name (Terra's processor name)
+  phase: Phase — The phase it runs in
+  reads: [str] — Components read; every batch row has them
+  writes: [str] — Components written; every batch row has them
+  with: [str] — Components a row must also have (not delivered)
+  without: [str] — Components a row must not have
+  receives: [str] — Signals delivered to it
+  after: [str] — Processors that run before it (same phase)
+  before: [str] — Processors that run after it (same phase)
+@implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/lib.rs
+@source_line 52
+
+---
+
+@type TraitDesc
+@kind struct
+@purpose A trait: components (with their type defaults) and the processors its entities need
+@fields
+  name: str — Stable name, used in `.template.ron` files
+  docs: str — Doc text
+  components: [str] — Component names it adds
+  requires: [str] — Processors its entities need
+@implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/lib.rs
+@source_line 75
+
+---
+
+@type ModuleDesc
+@kind struct
+@purpose Everything a module declares
+@fields
+  name: str — Module name (the `script:<name>` actor)
+  version: u32 — Module version (informational; reloads compare types, not this)
+  types: [TypeDesc] — Helper types, registered first, in order
+  components: [TypeDesc] — Component types
+  signals: [TypeDesc] — Signal types
+  traits: [TraitDesc] — Traits
+  processors: [ProcessorDesc] — Processors
+@methods validate
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/lib.rs
+@source_line 88
+
+---
+
+@fn ModuleDesc.validate
+@purpose Checks names are non-empty and unique, processors don't name a component twice, and traits name only components
+@sig (self) -> None ! ProtocolError
+@calls [validate::invalid, unique]
+@source_file crates/concordia-script-protocol/src/validate.rs
+@source_line 14
+
+---
+
+@type TickContext
+@kind struct
+@purpose Simulation time and the processor's seed for one run
+@fields
+  tick: u64 — The tick being simulated
+  dt: f32 — Simulated seconds this tick
+  time: f64 — Simulated seconds since play started
+  seed: u64 — Derived from the session seed, the tick and the processor's name
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/lib.rs
+@source_line 107
+
+---
+
+@type Column
+@kind struct
+@purpose One component's values for every row, as a wire column
+@fields
+  name: str — Component name
+  data: bytes — Wire bytes (`rows × stride` then the arena)
+@implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/lib.rs
+@source_line 120
+
+---
+
+@type SignalColumn
+@kind struct
+@purpose Delivered signals of one type, by entity then raise order
+@fields
+  name: str — Signal type name
+  targets: [EntityId] — Target of each row
+  data: bytes — Payloads as a wire column
+@implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/lib.rs
+@source_line 129
+
+---
+
+@type Batch
+@kind struct
+@purpose A processor's matches: ids, declared columns (reads then writes) and delivered signals
+@fields
+  ids: [EntityId] — Matching entities; row `i` is `ids[i]`
+  columns: [Column] — One column per declared read or write
+  signals: [SignalColumn] — One column per received signal type
+@methods column, signal
+@implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/lib.rs
+@source_line 140
+
+---
+
+@fn Batch.column
+@purpose The column of component `name`
+@sig (self, name: str) -> Column?
+@source_file crates/concordia-script-protocol/src/lib.rs
+@source_line 151
+
+---
+
+@fn Batch.signal
+@purpose The delivered signals of type `name`
+@sig (self, name: str) -> SignalColumn?
+@source_file crates/concordia-script-protocol/src/lib.rs
+@source_line 156
+
+---
+
+@type Target
+@kind enum
+@purpose A command's target
+@variants
+  | Entity(EntityId) — An existing entity
+  | Pending(u32) — The n-th spawn (`Spawn` or `SpawnTemplate`) of this run
+@methods from
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, From[EntityId]]
+@source_file crates/concordia-script-protocol/src/lib.rs
+@source_line 163
+
+---
+
+@fn Target.from
+@sig (id: EntityId) -> Target
+@trait_impl From[EntityId]
+@source_file crates/concordia-script-protocol/src/lib.rs
+@source_line 171
+
+---
+
+@type Value
+@kind struct
+@purpose One component or signal value: a one-row wire column
+@fields
+  name: str — Type name
+  data: bytes — One-row wire bytes
+@implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/lib.rs
+@source_line 178
+
+---
+
+@type Command
+@kind enum
+@purpose A structural change, applied at the end of the phase in plan order
+@variants
+  | Spawn([Value]) — Spawns an entity with these components
+  | SpawnTemplate(str) — Spawns an entity from the named template
+  | Insert(Target, Value) — Inserts or replaces a component
+  | Remove(Target, str) — Removes the named component
+  | Despawn(Target) — Despawns an entity
+  | Signal(Target, Value) — Raises a signal (delivered next tick)
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/lib.rs
+@source_line 187
+
+---
+
+@type RunOutput
+@kind struct
+@purpose A run's effects: full columns written back to the batch rows, then commands
+@fields
+  writes: [Column] — Written columns (each a declared write, one row per batch id)
+  commands: [Command] — Commands, in recording order
+@implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/lib.rs
+@source_line 204
+
+---
+
+@fn encode_call
+@purpose Encodes a run call
+@sig (processor: str, tick: TickContext, batch: Batch) -> bytes
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 45
+
+---
+
+@fn decode_call
+@purpose Decodes a run call
+@sig (bytes: bytes) -> Call ! ProtocolError
+@calls [Reader.string, Reader.u64, Reader.u32, Reader.ids, Reader.list, Reader.end]
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 68
+
+---
+
+@fn encode_reply
+@purpose Encodes a reply
+@sig (reply: Reply) -> bytes
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 104
+
+---
+
+@fn decode_reply
+@purpose Decodes a reply
+@sig (bytes: bytes) -> Reply ! ProtocolError
+@calls [Reader.list, Reader.u8, Reader.string, codec::invalid, Reader.end]
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 137
+
+---
+
+@fn codec::invalid
+@sig (message: str) -> ProtocolError
+@source_file crates/concordia-script-protocol/src/codec.rs
+@source_line 159
+
+---
+
+@fn ids_to_bytes
+@purpose Packs `ids` back to back
+@sig (ids: [EntityId]) -> bytes
+@source_file crates/concordia-script-protocol/src/ids.rs
+@source_line 11
+
+---
+
+@fn ids_from_bytes
+@purpose Unpacks ids; the length must be a multiple of 16 and every id a valid entity id
+@sig (bytes: bytes) -> [EntityId] ! ProtocolError
+@source_file crates/concordia-script-protocol/src/ids.rs
+@source_line 16
+
+---
+
+@fn validate::invalid
+@sig (message: str) -> ProtocolError
+@source_file crates/concordia-script-protocol/src/validate.rs
+@source_line 7
+
+---
+
+@fn unique
+@sig (what: str, names: impl Iterator[Item=str]) -> None ! ProtocolError
+@calls [validate::invalid]
+@source_file crates/concordia-script-protocol/src/validate.rs
+@source_line 31
+
+---
+
+@fn check_processor
+@sig (p: ProcessorDesc) -> None ! ProtocolError
+@calls [validate::invalid, unique]
+@source_file crates/concordia-script-protocol/src/validate.rs
+@source_line 44
+
+---
+
+@fn check_trait
+@sig (t: TraitDesc) -> None ! ProtocolError
+@calls [validate::invalid, unique]
+@source_file crates/concordia-script-protocol/src/validate.rs
+@source_line 59

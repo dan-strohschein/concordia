@@ -1,0 +1,241 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-import-gltf
+@lang rust
+@version 0.0.0
+@purpose The glTF 2.0 importer (`.gltf`, `.glb`): meshes, metallic-roughness materials, textures, the node hierarchy as a...
+@depends [concordia-assets, concordia-import-model]
+@aid_version 0.2
+@code_version git:e6c5942f
+
+---
+
+@const IDENTITY
+@type [f32; 16]
+@source_file crates/concordia-import-gltf/src/anim.rs
+@source_line 12
+
+---
+
+@const SUPPORTED_EXTENSIONS
+@purpose Extensions the importer understands (anything else in `extensionsRequired` is an error)
+@type [str; 5]
+@source_file crates/concordia-import-gltf/src/lib.rs
+@source_line 20
+
+---
+
+@type GltfImporter
+@kind struct
+@purpose The glTF importer
+@methods name, version, extensions, default_settings, import
+@implements [Debug, Clone, Copy, Default, Importer]
+@source_file crates/concordia-import-gltf/src/lib.rs
+@source_line 30
+
+---
+
+@fn GltfImporter.name
+@sig (self) -> str
+@trait_impl Importer
+@source_file crates/concordia-import-gltf/src/lib.rs
+@source_line 33
+
+---
+
+@fn GltfImporter.version
+@sig (self) -> u32
+@trait_impl Importer
+@source_file crates/concordia-import-gltf/src/lib.rs
+@source_line 37
+
+---
+
+@fn GltfImporter.extensions
+@sig (self) -> [str]
+@trait_impl Importer
+@source_file crates/concordia-import-gltf/src/lib.rs
+@source_line 44
+
+---
+
+@fn GltfImporter.default_settings
+@sig (self) -> Value
+@calls [concordia-import-model.ModelSettings.defaults]
+@trait_impl Importer
+@source_file crates/concordia-import-gltf/src/lib.rs
+@source_line 48
+
+---
+
+@fn GltfImporter.import
+@sig (self, input: ImportInput) -> ImportOutput ! AssetError
+@calls [buffers, Names.of, textures, concordia-import-model.ModelSettings.from_json, materials, meshes, lights_and_cameras, prefab, skins_and_clips, concordia-assets.SubIds.id]
+@trait_impl Importer
+@source_file crates/concordia-import-gltf/src/lib.rs
+@source_line 52
+
+---
+
+@type Names
+@kind struct
+@purpose Names for meshes, materials, images, nodes, clips, lights and cameras
+@fields
+  meshes: [str]
+  materials: [str]
+  images: [str]
+  nodes: [str]
+  clips: [str]
+  lights: [str]
+  cameras: [str]
+@methods of
+@source_file crates/concordia-import-gltf/src/names.rs
+@source_line 6
+
+---
+
+@fn Names.of
+@sig (doc: Document) -> Names
+@calls [concordia-import-model.unique_names]
+@source_file crates/concordia-import-gltf/src/names.rs
+@source_line 17
+
+---
+
+@fn skins_and_clips
+@sig (doc: Document, buffers: [bytes], names: Names, entities: [EntityId], settings: ModelSettings, out: ImportOutput) -> None ! str
+@calls [concordia-import-model.ModelSettings.check_clips, entity, concordia-assets.encode, channel, concordia-import-model.ModelSettings.apply]
+@source_file crates/concordia-import-gltf/src/anim.rs
+@source_line 16
+
+---
+
+@fn channel
+@sig [F: Clone + fn(Buffer) -> bytes?](c: Channel, get: F, names: Names, entities: [EntityId]) -> Channel ! str
+@calls [entity]
+@source_file crates/concordia-import-gltf/src/anim.rs
+@source_line 83
+
+---
+
+@fn entity
+@sig (entities: [EntityId], node: usize) -> EntityId ! str
+@source_file crates/concordia-import-gltf/src/anim.rs
+@source_line 124
+
+---
+
+@fn lights_and_cameras
+@sig (doc: Document, names: Names, out: ImportOutput) -> None ! AssetError
+@calls [concordia-assets.encode]
+@source_file crates/concordia-import-gltf/src/extras.rs
+@source_line 9
+
+---
+
+@fn textures
+@purpose Decodes every image used by a material; returns the image index → sub-path map
+@sig (doc: Document, buffers: [bytes], read_relative: dyn fn(str) -> Result[bytes, AssetError], names: Names, out: ImportOutput) -> dict[usize, str] ! str
+@calls [usages, uri_bytes, concordia-assets.image_importer::decode, concordia-import-model.TextureUsage.settings, concordia-assets.encode]
+@source_file crates/concordia-import-gltf/src/material.rs
+@source_line 15
+
+---
+
+@fn usages
+@purpose The first use of each image (base color and emissive are color; normal maps are normals)
+@sig (doc: Document) -> dict[usize, Usage]
+@source_file crates/concordia-import-gltf/src/material.rs
+@source_line 55
+
+---
+
+@fn materials
+@purpose Imports every material
+@sig (doc: Document, images: dict[usize, str], names: Names, emission_scale: f32, sub_ids: SubIds, out: ImportOutput) -> None ! AssetError
+@calls [concordia-assets.SubIds.parent, alpha_mode, concordia-assets.Material.from_slab, slab, concordia-assets.encode]
+@source_file crates/concordia-import-gltf/src/material.rs
+@source_line 77
+
+---
+
+@fn slab
+@purpose glTF's metallic-roughness factors and textures as one slab (specular 0.5: F0 0.04).
+@sig (m: Material, texture: dyn fn(Texture?) -> AssetRef?) -> Slab
+@calls [concordia-assets.Slab.default]
+@source_file crates/concordia-import-gltf/src/material.rs
+@source_line 114
+
+---
+
+@fn alpha_mode
+@sig (m: Material) -> AlphaMode
+@source_file crates/concordia-import-gltf/src/material.rs
+@source_line 136
+
+---
+
+@fn meshes
+@purpose Imports every triangle primitive, with meshlets per mesh as `meshlets` says
+@sig (doc: Document, buffers: [bytes], names: Names, meshlets: MeshletContext, out: ImportOutput) -> None ! str
+@calls [primitive_data, concordia-import-model.attach_meshlets, concordia-assets.encode]
+@source_file crates/concordia-import-gltf/src/mesh.rs
+@source_line 9
+
+---
+
+@fn primitive_data
+@sig (primitive: Primitive, buffers: [bytes]) -> MeshData ! str
+@calls [concordia-import-model.finish_mesh]
+@source_file crates/concordia-import-gltf/src/mesh.rs
+@source_line 45
+
+---
+
+@fn prefab
+@purpose Builds the prefab and returns each node's entity id, by node index (for skins and clips)
+@sig (doc: Document, names: Names, stem: str, sub_ids: SubIds, out: ImportOutput) -> [EntityId] ! AssetError
+@calls [node, concordia-import-model.write_prefab]
+@source_file crates/concordia-import-gltf/src/prefab.rs
+@source_line 12
+
+---
+
+@fn node
+@sig (node: Node, names: Names) -> ModelNode
+@calls [parts]
+@source_file crates/concordia-import-gltf/src/prefab.rs
+@source_line 31
+
+---
+
+@fn parts
+@purpose One part per primitive; every part of a skinned node's mesh is deformed by its skin
+@sig (mesh: Mesh, names: Names, skin: str?) -> [MeshPart]
+@source_file crates/concordia-import-gltf/src/prefab.rs
+@source_line 52
+
+---
+
+@fn buffers
+@purpose Bytes of every buffer, by index
+@sig (gltf: Gltf, read_relative: dyn fn(str) -> Result[bytes, AssetError]) -> [bytes] ! str
+@calls [uri_bytes]
+@source_file crates/concordia-import-gltf/src/source.rs
+@source_line 6
+
+---
+
+@fn uri_bytes
+@purpose Bytes of a `data:` URI or a relative file
+@sig (uri: str, read_relative: dyn fn(str) -> Result[bytes, AssetError]) -> bytes ! str
+@calls [percent_decode]
+@source_file crates/concordia-import-gltf/src/source.rs
+@source_line 23
+
+---
+
+@fn percent_decode
+@sig (uri: str) -> str
+@source_file crates/concordia-import-gltf/src/source.rs
+@source_line 40

@@ -1,0 +1,1055 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-input
+@lang rust
+@version 0.0.0
+@purpose Input actions and bindings (`.input.ron`), deterministic per-tick sampling, pointer rays and `input.inject`. Raw...
+@depends [concordia-api, concordia-core, concordia-scene, concordia-terra]
+@aid_version 0.2
+@code_version git:0a0d6b19
+
+---
+
+@const ACTIONS
+@purpose The name of the system that fills [`InputActions`]
+@type str
+@value "input.actions"
+@source_file crates/concordia-input/src/actions.rs
+@source_line 15
+
+---
+
+@const MAX_INSERT_BYTES
+@purpose The longest insertion, in bytes
+@type usize
+@value 4096
+@source_file crates/concordia-input/src/text.rs
+@source_line 11
+
+---
+
+@type InputActions
+@kind struct
+@purpose The watched actions' states this tick, written by `input.actions`.
+@fields
+  watch: [str] — Action names to mirror (unknown names are left out of `states`)
+  states: dict[str, ActionState] — Their states this tick (consumed actions read as released)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-input/src/actions.rs
+@source_line 21
+
+---
+
+@type InputButton
+@kind struct
+@purpose One watched button action's state this tick as plain fields (M8 8.11b), written by `input.actions`, so graphs (which...
+@fields
+  action: str — The action's name (an unknown name reads released)
+  pressed: bool — Held this tick
+  just_pressed: bool — Went down this tick
+  just_released: bool — Went up this tick
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-input/src/actions.rs
+@source_line 34
+
+---
+
+@type ConsumedActions
+@kind struct
+@purpose Which actions were consumed this tick; a play-world resource cleared by `input.sample`.
+@fields
+  pointer_actions: set[str]
+  key_actions: set[str]
+  pointer: bool
+  keys: bool
+@methods new, consume_pointer, pointer_consumed, consume_keys, keys_consumed, is_consumed, clear
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/concordia-input/src/consumed.rs
+@source_line 11
+
+---
+
+@fn ConsumedActions.new
+@purpose Nothing consumed; `map`'s actions with a pointer binding are the ones the pointer hides
+@sig (map: InputMap) -> ConsumedActions
+@source_file crates/concordia-input/src/consumed.rs
+@source_line 20
+
+---
+
+@fn ConsumedActions.consume_pointer
+@purpose The pointer was used (e.g. it is over the UI): every pointer-bound action is hidden
+@sig (mut self) -> None
+@source_file crates/concordia-input/src/consumed.rs
+@source_line 42
+
+---
+
+@fn ConsumedActions.pointer_consumed
+@purpose Whether the pointer was consumed
+@sig (self) -> bool
+@source_file crates/concordia-input/src/consumed.rs
+@source_line 47
+
+---
+
+@fn ConsumedActions.consume_keys
+@purpose The keyboard was taken (a focused text field): every key-bound action is hidden
+@sig (mut self) -> None
+@source_file crates/concordia-input/src/consumed.rs
+@source_line 52
+
+---
+
+@fn ConsumedActions.keys_consumed
+@purpose Whether the keyboard was consumed
+@sig (self) -> bool
+@source_file crates/concordia-input/src/consumed.rs
+@source_line 57
+
+---
+
+@fn ConsumedActions.is_consumed
+@purpose Whether `action` is hidden this tick
+@sig (self, action: str) -> bool
+@source_file crates/concordia-input/src/consumed.rs
+@source_line 62
+
+---
+
+@fn ConsumedActions.clear
+@purpose Forgets this tick's consumption
+@sig (mut self) -> None
+@source_file crates/concordia-input/src/consumed.rs
+@source_line 68
+
+---
+
+@type KeyCode
+@kind enum
+@purpose A physical key, named by its US-layout position
+@variants
+  | A
+  | B
+  | C
+  | D
+  | E
+  | F
+  | G
+  | H
+  | I
+  | J
+  | K
+  | L
+  | M
+  | N
+  | O
+  | P
+  | Q
+  | R
+  | S
+  | T
+  | U
+  | V
+  | W
+  | X
+  | Y
+  | Z
+  | Digit0
+  | Digit1
+  | Digit2
+  | Digit3
+  | Digit4
+  | Digit5
+  | Digit6
+  | Digit7
+  | Digit8
+  | Digit9
+  | F1
+  | F2
+  | F3
+  | F4
+  | F5
+  | F6
+  | F7
+  | F8
+  | F9
+  | F10
+  | F11
+  | F12
+  | Space
+  | Enter
+  | Escape
+  | Tab
+  | Backspace
+  | Delete
+  | Minus
+  | Equal
+  | Comma
+  | Period
+  | Slash
+  | ArrowUp
+  | ArrowDown
+  | ArrowLeft
+  | ArrowRight
+  | PageUp
+  | PageDown
+  | Home
+  | End
+  | ShiftLeft
+  | ShiftRight
+  | ControlLeft
+  | ControlRight
+  | AltLeft
+  | AltRight
+  | SuperLeft
+  | SuperRight
+@methods modifier
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-input/src/device.rs
+@source_line 11
+
+---
+
+@fn KeyCode.modifier
+@purpose The modifier this key acts as, if any
+@sig (self) -> Modifier?
+@source_file crates/concordia-input/src/device.rs
+@source_line 91
+
+---
+
+@type MouseButton
+@kind enum
+@purpose A mouse button
+@variants
+  | Left — Primary button
+  | Right — Secondary button
+  | Middle — Wheel button
+  | Back — Back side button
+  | Forward — Forward side button
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-input/src/device.rs
+@source_line 106
+
+---
+
+@type Modifier
+@kind enum
+@purpose A modifier, satisfied by either side's key
+@variants
+  | Shift — Either Shift
+  | Control — Either Control
+  | Alt — Either Alt / Option
+  | Super — Either Super / Command
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-input/src/device.rs
+@source_line 123
+
+---
+
+@type InputError
+@kind enum
+@purpose An input map or event was invalid
+@variants
+  | Parse(str) — The `.input.ron` text did not parse or match the schema
+  | ActionName(name: str) — An action name breaks the naming rule
+  | BindingKind(action: str, kind: str, binding: str) — A binding does not fit the action's kind
+  | UnknownAction(action: str, known: [str]) — An event names an action the map does not have
+  | ValueKind(action: str, kind: str) — An action event's value does not fit the action's kind
+  | TickInPast(tick: u64, next: u64) — An event targets a tick that has already been simulated
+  | Pointer(str) — A pointer position or viewport was not usable
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-input/src/error.rs
+@source_line 5
+
+---
+
+@type InputEvent
+@kind enum
+@purpose One input event, from the OS or injected through `input.inject`.
+@variants
+  | Key(key: KeyCode, pressed: bool) — A key changed
+  | MouseButton(button: MouseButton, pressed: bool) — A mouse button changed
+  | PointerMove(x: f32, y: f32) — The pointer moved to a position in logical pixels (origin top-left of the viewport)
+  | PointerRay(origin: Vec3, direction: Vec3) — The pointer as a world-space ray, from the camera the pointer is over
+  | MouseMotion(dx: f32, dy: f32) — Relative mouse motion
+  | Scroll(dx: f32, dy: f32) — Scroll wheel or trackpad scroll
+  | Viewport(width: f32, height: f32) — The viewport's size in logical pixels (window open, resize, scale change); it holds until the next
+  | Text(TextInput) — Typed text or an editing command (text fields)
+  | Action(action: str, value: ActionValue) — Set an action's value directly, bypassing bindings (it holds until set again)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-input/src/event.rs
+@source_line 13
+
+---
+
+@type ActionKind
+@kind enum
+@purpose What an action produces
+@variants
+  | Button — Pressed or not
+  | Axis1d — One value (keys give -1..1, scroll adds its delta)
+  | Axis2d — Two values (key axes are normalized; pointer is in logical pixels)
+  | Ray — A world-space ray (the pointer through the camera)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-input/src/map.rs
+@source_line 14
+
+---
+
+@type Binding
+@kind enum
+@purpose A device input that drives an action
+@variants
+  | Key(KeyCode) — A key (Button: pressed; Axis1d: +1)
+  | MouseButton(MouseButton) — A mouse button (Button)
+  | Chord(modifiers: [Modifier], key: KeyCode) — A key while every modifier is held (Button)
+  | KeyAxis(negative: KeyCode, positive: KeyCode) — Two keys as -1 / +1 (Axis1d)
+  | KeyAxis2d(up: KeyCode, down: KeyCode, left: KeyCode, right: KeyCode) — Four keys as a normalized 2D direction (Axis2d; up is +y)
+  | PointerPosition — Pointer position in logical pixels, origin top-left (Axis2d)
+  | MouseDelta — Mouse motion this tick (Axis2d)
+  | Scroll — Scroll this tick (Axis2d; Axis1d uses the vertical delta)
+  | PointerRay — The latest world-space pointer ray (Ray)
+  | Viewport — The viewport's size in logical pixels (Axis2d; zero until the first `Viewport` event)
+@methods fits
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-input/src/map.rs
+@source_line 27
+
+---
+
+@fn Binding.fits
+@sig (self, kind: ActionKind) -> bool
+@source_file crates/concordia-input/src/map.rs
+@source_line 70
+
+---
+
+@type ActionDef
+@kind struct
+@purpose One action: its kind and bindings
+@fields
+  kind: ActionKind — What the action produces
+  bindings: [Binding] — Inputs that drive it (any of them)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-input/src/map.rs
+@source_line 88
+
+---
+
+@type InputMap
+@kind struct
+@purpose Actions by name; the contents of an `.input.ron` file
+@fields
+  actions: dict[str, ActionDef] — Actions, keyed by name (`[a-z][a-z0-9_]*`)
+@methods parse, single, to_ron, validate, starter, is_key, is_pointer, action_names, action
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-input/src/map.rs
+@source_line 98
+
+---
+
+@fn InputMap.parse
+@purpose Parses and validates `.input.ron` text
+@sig (text: str) -> InputMap ! InputError
+@calls [concordia-scene.read_document, InputMap.validate]
+@source_file crates/concordia-input/src/map.rs
+@source_line 105
+
+---
+
+@fn InputMap.single
+@purpose A map with one action (validated)
+@sig (name: str, kind: ActionKind, bindings: [Binding]) -> InputMap ! InputError
+@calls [InputMap.validate]
+@source_file crates/concordia-input/src/map.rs
+@source_line 112
+
+---
+
+@fn InputMap.to_ron
+@purpose Canonical `.input.ron` text
+@sig (self) -> str ! InputError
+@calls [concordia-scene.write_document]
+@source_file crates/concordia-input/src/map.rs
+@source_line 125
+
+---
+
+@fn InputMap.validate
+@purpose Checks action names and that every binding fits its action's kind
+@sig (self) -> None ! InputError
+@calls [validate_name, Binding.fits]
+@source_file crates/concordia-input/src/map.rs
+@source_line 130
+
+---
+
+@fn InputMap.starter
+@purpose The map new projects start with: `move` (left click) and `pointer_ray` (the pointer as a world ray), the actions...
+@sig () -> InputMap
+@source_file crates/concordia-input/src/map.rs
+@source_line 147
+
+---
+
+@fn InputMap.is_key
+@purpose Whether `binding` reads the keyboard
+@sig (binding: Binding) -> bool
+@source_file crates/concordia-input/src/map.rs
+@source_line 211
+
+---
+
+@fn InputMap.is_pointer
+@purpose Whether `binding` reads the pointer device (buttons, position, ray, motion, scroll)
+@sig (binding: Binding) -> bool
+@source_file crates/concordia-input/src/map.rs
+@source_line 222
+
+---
+
+@fn InputMap.action_names
+@purpose Action names in id order (sorted)
+@sig (self) -> impl Iterator[Item=str]
+@source_file crates/concordia-input/src/map.rs
+@source_line 234
+
+---
+
+@fn InputMap.action
+@purpose An action by name
+@sig (self, name: str) -> ActionDef?
+@source_file crates/concordia-input/src/map.rs
+@source_line 239
+
+---
+
+@type InputModule
+@kind struct
+@purpose Adds input sampling to every play world and the `input.inject` method
+@fields
+  map: InputMap
+@methods new, name, register_types, methods, fingerprints, start_play
+@implements [Debug, Clone, Default, EngineModule]
+@source_file crates/concordia-input/src/module.rs
+@source_line 24
+
+---
+
+@fn InputModule.new
+@purpose A module for a validated input map
+@sig (map: InputMap) -> InputModule
+@source_file crates/concordia-input/src/module.rs
+@source_line 30
+
+---
+
+@fn InputModule.name
+@sig (self) -> str
+@trait_impl EngineModule
+@source_file crates/concordia-input/src/module.rs
+@source_line 36
+
+---
+
+@fn InputModule.register_types
+@sig (self, registry: TypeRegistry) -> None ! RegistryError
+@calls [concordia-terra.register_component]
+@trait_impl EngineModule
+@source_file crates/concordia-input/src/module.rs
+@source_line 40
+
+---
+
+@fn InputModule.methods
+@sig (self) -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@trait_impl EngineModule
+@source_file crates/concordia-input/src/module.rs
+@source_line 45
+
+---
+
+@fn InputModule.fingerprints
+@purpose The input map, by the BLAKE3 of its canonical text: a replay recorded with other bindings or actions is a different...
+@sig (self) -> [Fingerprint]
+@calls [InputMap.to_ron]
+@trait_impl EngineModule
+@source_file crates/concordia-input/src/module.rs
+@source_line 51
+
+---
+
+@fn InputModule.start_play
+@sig (self, world: World) -> PlaySetup ! ApiError
+@calls [InputSampler.new, concordia-terra.World.insert_resource, InputSampler.states, ConsumedActions.new, concordia-terra.Schedule.new, concordia-terra.Schedule.add_in, concordia-terra.system, actions_system]
+@trait_impl EngineModule
+@source_file crates/concordia-input/src/module.rs
+@source_line 61
+
+---
+
+@type InputInject
+@kind struct
+@purpose Queue input for the play world (keys, mouse, pointer, scroll, or action values) at a tick; creates a paused play...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-input/src/module.rs
+@source_line 93
+
+---
+
+@fn InputInject.call
+@sig (engine: Engine, ctx: CallCtx, p: InputInjectParams) -> InputInjectResult ! ApiError
+@calls [concordia-api.Engine.play_world_mut, concordia-terra.World.resource_mut, concordia-api.ApiError.new, invalid]
+@trait_impl Method
+@source_file crates/concordia-input/src/module.rs
+@source_line 130
+
+---
+
+@type InjectedEvent
+@kind struct
+@purpose One event and the tick it applies at
+@fields
+  tick: u64? — Tick to apply at (default: the next tick to simulate)
+  event: InputEvent — The event
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-input/src/module.rs
+@source_line 98
+
+---
+
+@type InputInjectParams
+@kind struct
+@purpose `input.inject` params
+@fields
+  events: [InjectedEvent] — Events, applied in order within a tick
+  actor: Actor? — Who is pressing (attribution in the log only)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-input/src/module.rs
+@source_line 108
+
+---
+
+@type InputInjectResult
+@kind struct
+@purpose `input.inject` result
+@fields
+  accepted: u32 — Events queued
+  next_tick: u64 — The next tick to simulate
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-input/src/module.rs
+@source_line 117
+
+---
+
+@type Devices
+@kind struct
+@purpose Held keys and buttons, pointer position, and this tick's motion and scroll
+@fields
+  keys: set[KeyCode]
+  buttons: set[MouseButton]
+  pointer: Vec2
+  ray: ActionValue?
+  motion: Vec2
+  scroll: Vec2
+  viewport: Vec2
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 24
+
+---
+
+@type InputSampler
+@kind struct
+@purpose Turns queued events into [`ActionStates`] once per tick; a play-world resource
+@fields
+  map: InputMap
+  devices: Devices
+  forced: dict[str, ActionValue]
+  queue: dict[u64, [InputEvent]]
+  states: ActionStates
+  typed: [TextInput]
+  next_tick: u64
+  playback: Playback?
+@methods new, map, next_tick, states, typed, check, push, play_back, play_back_text, play, sample, check_action, apply, active_now, compute, value
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 36
+
+---
+
+@fn InputSampler.new
+@purpose A sampler for a validated map, before tick 0
+@sig (map: InputMap) -> InputSampler
+@calls [idle]
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 57
+
+---
+
+@fn InputSampler.map
+@purpose The input map
+@sig (self) -> InputMap
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 78
+
+---
+
+@fn InputSampler.next_tick
+@purpose The first tick that can still take input
+@sig (self) -> u64
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 83
+
+---
+
+@fn InputSampler.states
+@purpose The states computed by the last [`sample`](Self::sample)
+@sig (self) -> ActionStates
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 88
+
+---
+
+@fn InputSampler.typed
+@purpose The text typed on the last sampled tick, in order
+@sig (self) -> [TextInput]
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 93
+
+---
+
+@fn InputSampler.check
+@purpose Checks that `event` could be queued for `tick`, without queuing it
+@sig (self, tick: u64, event: InputEvent) -> None ! InputError
+@calls [InputSampler.check_action, ray_value, normalized_ray, check_viewport, TextInput.check]
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 98
+
+---
+
+@fn InputSampler.push
+@purpose Queues `event` for `tick` (events of one tick apply in push order)
+@sig (mut self, tick: u64, event: InputEvent) -> None ! InputError
+@calls [InputSampler.check]
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 120
+
+---
+
+@fn InputSampler.play_back
+@purpose Plays recorded action states back (e.g. a replay): until tick `until`, each tick's states are the previous tick's...
+@sig (mut self, changes: dict[u64, dict[str, ActionState]], until: u64) -> None ! InputError
+@calls [InputSampler.check_action]
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 129
+
+---
+
+@fn InputSampler.play_back_text
+@purpose Recorded typed text by tick, played back with the action changes (call after [`play_back`](Self::play_back))
+@sig (mut self, text: dict[u64, [TextInput]]) -> None
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 147
+
+---
+
+@fn InputSampler.play
+@purpose The tick's states from the playback, if `tick` is one it covers
+@sig (mut self, tick: u64) -> ActionStates?
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 154
+
+---
+
+@fn InputSampler.sample
+@purpose Applies every event queued up to `tick` and returns the tick's action states
+@sig (mut self, tick: u64) -> ActionStates
+@calls [InputSampler.play, InputSampler.active_now, InputSampler.apply, InputSampler.compute]
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 166
+
+---
+
+@fn InputSampler.check_action
+@sig (self, action: str, value: ActionValue) -> None ! InputError
+@calls [InputMap.action, InputMap.action_names, ActionValue.kind]
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 197
+
+---
+
+@fn InputSampler.apply
+@sig (mut self, event: InputEvent) -> None
+@calls [toggle, normalized_ray, ray_value]
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 214
+
+---
+
+@fn InputSampler.active_now
+@sig (self) -> dict[str, bool]
+@calls [InputSampler.value, ActionValue.is_active]
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 238
+
+---
+
+@fn InputSampler.compute
+@sig (self, before: dict[str, bool], rose: set[str], fell: set[str]) -> ActionStates
+@calls [InputSampler.value, ActionValue.is_active]
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 246
+
+---
+
+@fn InputSampler.value
+@sig (self, name: str, def: ActionDef) -> ActionValue
+@calls [bound_value, merge]
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 272
+
+---
+
+@type Playback
+@kind struct
+@purpose Recorded action-state changes by tick, played back until `until`
+@fields
+  changes: dict[u64, dict[str, ActionState]]
+  text: dict[u64, [TextInput]]
+  until: u64
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 49
+
+---
+
+@type EditKey
+@kind enum
+@purpose An editing command
+@variants
+  | Left — One character back
+  | Right — One character on
+  | Up — The line above
+  | Down — The line below
+  | Home — The line's start
+  | End — The line's end
+  | Backspace — Delete back
+  | Delete — Delete on
+  | SelectAll — Select everything
+  | Copy — Copy the selection to the clipboard
+  | Cut — Cut the selection to the clipboard
+  | Paste — Insert the clipboard
+  | Enter — Submit, or a new line when multi-line
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-input/src/text.rs
+@source_line 15
+
+---
+
+@type TextInput
+@kind enum
+@purpose One piece of typed input
+@variants
+  | Insert(str) — Text to insert (typed characters or a paste)
+  | Edit(key: EditKey, select: bool) — An editing command; `select` extends the selection (Shift)
+@methods check
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-input/src/text.rs
+@source_line 46
+
+---
+
+@fn TextInput.check
+@purpose Checks an insertion: 1..=4096 bytes, no control characters but newline and tab
+@sig (self) -> None ! InputError
+@source_file crates/concordia-input/src/text.rs
+@source_line 60
+
+---
+
+@type TypedText
+@kind newtype
+@purpose The text typed this tick, in order; a play-world resource published by `input.sample`.
+@fields
+  0: [TextInput]
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/concordia-input/src/text.rs
+@source_line 80
+
+---
+
+@type ActionValue
+@kind enum
+@purpose An action's value, shaped by its kind
+@variants
+  | Button(bool) — Button state
+  | Axis1d(f32) — One axis
+  | Axis2d(Vec2) — Two axes
+  | Ray(origin: Vec3, direction: Vec3) — A world-space ray (the direction is normalized; zero before any ray arrives)
+@methods zero, kind, is_active
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-input/src/value.rs
+@source_line 13
+
+---
+
+@fn ActionValue.zero
+@purpose The zero value of `kind`
+@sig (kind: ActionKind) -> ActionValue
+@source_file crates/concordia-input/src/value.rs
+@source_line 31
+
+---
+
+@fn ActionValue.kind
+@purpose The kind this value belongs to
+@sig (self) -> ActionKind
+@source_file crates/concordia-input/src/value.rs
+@source_line 44
+
+---
+
+@fn ActionValue.is_active
+@purpose True for a pressed button, a non-zero axis or a ray
+@sig (self) -> bool
+@source_file crates/concordia-input/src/value.rs
+@source_line 54
+
+---
+
+@type ActionState
+@kind struct
+@purpose One action's state for the current tick
+@fields
+  pressed: bool — Active at the end of the tick
+  just_pressed: bool — Became active during this tick (even if released again within it)
+  just_released: bool — Became inactive during this tick
+  value: ActionValue — Value at the end of the tick
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-input/src/value.rs
+@source_line 66
+
+---
+
+@type ActionStates
+@kind struct
+@purpose Every action's state, by name; a play-world resource updated once per tick
+@fields
+  actions: dict[str, ActionState] — States by action name
+@methods unconsumed, get, changed_since, frame
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-input/src/value.rs
+@source_line 79
+
+---
+
+@fn ActionStates.unconsumed
+@purpose `name`'s state unless it was consumed this tick (`None` too when unknown)
+@sig (self, name: str, consumed: ConsumedActions) -> ActionState?
+@calls [ActionStates.get, ConsumedActions.is_consumed]
+@source_file crates/concordia-input/src/consumed.rs
+@source_line 76
+
+---
+
+@fn ActionStates.get
+@purpose An action's state
+@sig (self, action: str) -> ActionState?
+@source_file crates/concordia-input/src/value.rs
+@source_line 86
+
+---
+
+@fn ActionStates.changed_since
+@purpose The actions whose state differs from `earlier` (new actions included), with their state now
+@sig (self, earlier: ActionStates) -> dict[str, ActionState]
+@source_file crates/concordia-input/src/value.rs
+@source_line 91
+
+---
+
+@fn ActionStates.frame
+@purpose The tick's values as an [`InputFrame`] (action ids are sorted-name indices)
+@sig (self) -> InputFrame
+@source_file crates/concordia-input/src/value.rs
+@source_line 100
+
+---
+
+@type InputFrame
+@kind newtype
+@purpose One tick's post-mapping input, sorted by action id; what M3 replays record
+@fields
+  0: [(u32, ActionValue)]
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-input/src/value.rs
+@source_line 113
+
+---
+
+@fn mirror_action
+@purpose One action's mirrored state, from last tick's mirror, this tick's raw state and consumption
+@sig (previous: ActionState?, raw: ActionState, consumed: bool) -> ActionState
+@calls [ActionValue.zero, ActionValue.kind]
+@source_file crates/concordia-input/src/actions.rs
+@source_line 49
+
+---
+
+@fn actions_system
+@purpose `input.actions` in `PrePhysics`: after sampling and the UI's consumption, before click-to-move
+@sig () -> FnSystem[fn(World, SystemCtx) -> None + Send]
+@calls [concordia-terra.system, mirror_all, concordia-terra.FnSystem.after_if_present, concordia-terra.FnSystem.before_if_present]
+@source_file crates/concordia-input/src/actions.rs
+@source_line 73
+
+---
+
+@fn mirror_all
+@sig (world: World) -> None
+@calls [concordia-terra.World.resource, concordia-terra.World.entity_ids_sorted, concordia-terra.World.get, concordia-terra.World.get_mut, mirrored, mirror_buttons]
+@source_file crates/concordia-input/src/actions.rs
+@source_line 82
+
+---
+
+@fn mirror_buttons
+@purpose Every `InputButton`'s action, by the same rules as `InputActions`
+@sig (world: World, states: ActionStates, consumed: ConsumedActions) -> None
+@calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get, concordia-terra.World.get_mut, ActionStates.get, mirror_action, ConsumedActions.is_consumed]
+@source_file crates/concordia-input/src/actions.rs
+@source_line 104
+
+---
+
+@fn mirrored
+@sig (actions: InputActions, states: ActionStates, consumed: ConsumedActions) -> dict[str, ActionState]
+@calls [ActionStates.get, mirror_action, ConsumedActions.is_consumed]
+@source_file crates/concordia-input/src/actions.rs
+@source_line 133
+
+---
+
+@fn validate_name
+@sig (name: str) -> None ! InputError
+@source_file crates/concordia-input/src/map.rs
+@source_line 244
+
+---
+
+@fn sample_input
+@purpose Samples queued input for the tick, publishes [`ActionStates`] and clears [`ConsumedActions`]
+@sig (world: World, ctx: SystemCtx) -> None
+@calls [concordia-terra.World.resource_mut, concordia-terra.World.insert_resource]
+@source_file crates/concordia-input/src/module.rs
+@source_line 78
+
+---
+
+@fn invalid
+@purpose An input error as `InvalidParams` pointing at the event
+@sig (error: InputError, index: usize) -> ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.at, concordia-api.ApiError.with, concordia-api.ApiError.suggest]
+@source_file crates/concordia-input/src/module.rs
+@source_line 165
+
+---
+
+@fn pointer_ray
+@purpose The world ray under `cursor` (logical pixels, origin top-left) for a reverse-Z, Y-up `inv_view_proj`; works for...
+@sig (cursor: Vec2, viewport: Vec2, inv_view_proj: Mat4) -> Ray ! InputError
+@calls [concordia-core.Ray.new]
+@source_file crates/concordia-input/src/pointer.rs
+@source_line 9
+
+---
+
+@fn tick_for_time
+@purpose The tick an OS event at `since_start` belongs to: events in (N, N+1] tick times apply at tick N+1
+@sig (since_start: Duration, rate: TickRate) -> u64
+@calls [concordia-core.TickRate.hz]
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 17
+
+---
+
+@fn normalized_ray
+@purpose A ray value with its direction normalized; rejects non-finite or zero rays
+@sig (origin: Vec3, direction: Vec3) -> ActionValue ! InputError
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 282
+
+---
+
+@fn check_viewport
+@purpose A viewport must be finite and positive
+@sig (width: f32, height: f32) -> None ! InputError
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 293
+
+---
+
+@fn ray_value
+@purpose `value` normalized if it is a ray (other kinds pass through)
+@sig (value: ActionValue) -> ActionValue ! InputError
+@calls [normalized_ray]
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 303
+
+---
+
+@fn idle
+@sig (kind: ActionKind) -> ActionState
+@calls [ActionValue.zero]
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 310
+
+---
+
+@fn toggle
+@sig [T: Ord](set: set[T], item: T, on: bool) -> None
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 319
+
+---
+
+@fn bound_value
+@sig (d: Devices, def: ActionDef) -> ActionValue
+@calls [held, axis1d, axis2d, ActionValue.zero]
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 326
+
+---
+
+@fn held
+@sig (d: Devices, binding: Binding) -> bool
+@calls [KeyCode.modifier]
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 339
+
+---
+
+@fn axis1d
+@sig (d: Devices, binding: Binding) -> f32
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 353
+
+---
+
+@fn axis2d
+@sig (d: Devices, binding: Binding) -> Vec2
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 363
+
+---
+
+@fn merge
+@purpose A forced value wins for buttons when pressed and replaces axis values
+@sig (bound: ActionValue, forced: ActionValue) -> ActionValue
+@source_file crates/concordia-input/src/sampler.rs
+@source_line 381

@@ -1,0 +1,3615 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-rhi-vulkan
+@lang rust
+@version 0.0.0
+@purpose Concordia's Vulkan backend (ADR-0088): `VulkanDevice` implements `concordia_rhi::Device` over `ash` on Vulkan 1.3...
+@depends [concordia-rhi]
+@global_state
+  LIVE: Mutex[[Weak[dyn Quiesce]]] — static
+@aid_version 0.2
+@code_version git:c7eab318
+
+---
+
+@const FRONT_FACE
+@purpose Every triangle that is counter-clockwise in clip space (Y up) is front-facing, as on Metal
+@type FrontFace
+@value vk::FrontFace::COUNTER_CLOCKWISE
+@source_file crates/concordia-rhi-vulkan/src/convert.rs
+@source_line 11
+
+---
+
+@const RETIRE_BUSY
+@purpose How often the retire thread looks at the progress timeline while work is in flight
+@type Duration
+@value Duration::from_millis(1)
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 184
+
+---
+
+@const RETIRE_IDLE
+@purpose How long it sleeps with nothing in flight (a submission wakes it)
+@type Duration
+@value Duration::from_millis(50)
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 186
+
+---
+
+@const MUTABLE_FORMAT
+@type str
+@value "VK_KHR_swapchain_mutable_format"
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1219
+
+---
+
+@const DROP_WAIT
+@purpose How long the exit hook waits for devices being destroyed on other threads
+@type Duration
+@value Duration::from_secs(5)
+@source_file crates/concordia-rhi-vulkan/src/exit.rs
+@source_line 9
+
+---
+
+@const GATE
+@type ExitGate
+@value ExitGate::new()
+@source_file crates/concordia-rhi-vulkan/src/exit.rs
+@source_line 65
+
+---
+
+@const LIVE
+@type Mutex[[Weak[dyn Quiesce]]]
+@value Mutex::new(Vec::new())
+@source_file crates/concordia-rhi-vulkan/src/exit.rs
+@source_line 66
+
+---
+
+@const HOOK
+@type Once
+@value Once::new()
+@source_file crates/concordia-rhi-vulkan/src/exit.rs
+@source_line 67
+
+---
+
+@const VALIDATION_LAYER
+@type str
+@value c"VK_LAYER_KHRONOS_validation"
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 15
+
+---
+
+@const NOTED_EXTENSIONS
+@purpose Device extensions the probe reports when present (including `record::RAY_EXTENSIONS`)
+@type [str; 7]
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 17
+
+---
+
+@const SURFACE
+@purpose `VK_KHR_surface`, which every platform surface extension needs
+@type str
+@value c"VK_KHR_surface"
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 27
+
+---
+
+@const PLATFORM_SURFACES
+@purpose Platform surface extensions, enabled when the loader has them (with `VK_KHR_surface`)
+@type [str; 5]
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 29
+
+---
+
+@const PORTABILITY_ENUMERATION
+@type str
+@value c"VK_KHR_portability_enumeration"
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 36
+
+---
+
+@const VALIDATION_ENV
+@purpose Environment variable choosing validation for devices the engine opens: `off` (default), `auto` (the layer when...
+@type str
+@value "CONCORDIA_VULKAN_VALIDATION"
+@source_file crates/concordia-rhi-vulkan/src/lib.rs
+@source_line 62
+
+---
+
+@const BINDLESS_CAPACITY
+@purpose Bindless table capacity this backend allocates (textures and buffers each), as on Metal
+@type u32
+@value 16_384
+@source_file crates/concordia-rhi-vulkan/src/record.rs
+@source_line 8
+
+---
+
+@const RAY_EXTENSIONS
+@purpose The device extensions ray queries need
+@type [str; 3]
+@source_file crates/concordia-rhi-vulkan/src/record.rs
+@source_line 196
+
+---
+
+@const MAGIC
+@purpose The SPIR-V magic number
+@type u32
+@value 0x0723_0203
+@source_file crates/concordia-rhi-vulkan/src/spirv.rs
+@source_line 6
+
+---
+
+@const OP_ENTRY_POINT
+@purpose `OpEntryPoint`
+@type u32
+@value 15
+@source_file crates/concordia-rhi-vulkan/src/spirv.rs
+@source_line 8
+
+---
+
+@const OP_TYPE_POINTER
+@purpose `OpTypePointer`
+@type u32
+@value 32
+@source_file crates/concordia-rhi-vulkan/src/spirv.rs
+@source_line 10
+
+---
+
+@const OP_VARIABLE
+@purpose `OpVariable`
+@type u32
+@value 59
+@source_file crates/concordia-rhi-vulkan/src/spirv.rs
+@source_line 12
+
+---
+
+@const OP_DECORATE
+@purpose `OpDecorate`
+@type u32
+@value 71
+@source_file crates/concordia-rhi-vulkan/src/spirv.rs
+@source_line 14
+
+---
+
+@const FUNCTION
+@purpose Storage class `Function`
+@type u32
+@value 7
+@source_file crates/concordia-rhi-vulkan/src/spirv.rs
+@source_line 16
+
+---
+
+@const PHYSICAL_STORAGE_BUFFER
+@purpose Storage class `PhysicalStorageBuffer`
+@type u32
+@value 5349
+@source_file crates/concordia-rhi-vulkan/src/spirv.rs
+@source_line 18
+
+---
+
+@const RESTRICT_POINTER
+@purpose Decoration `RestrictPointer`
+@type u32
+@value 5355
+@source_file crates/concordia-rhi-vulkan/src/spirv.rs
+@source_line 20
+
+---
+
+@const ALIASED_POINTER
+@purpose Decoration `AliasedPointer`
+@type u32
+@value 5356
+@source_file crates/concordia-rhi-vulkan/src/spirv.rs
+@source_line 22
+
+---
+
+@const MAX_MINOR
+@purpose Highest SPIR-V version Vulkan 1.3 consumes (1.6).
+@type u32
+@value 6
+@source_file crates/concordia-rhi-vulkan/src/spirv.rs
+@source_line 24
+
+---
+
+@const IMAGES
+@purpose Images per swapchain when the surface allows (like Metal's two drawables: short latency)
+@type u32
+@value 2
+@source_file crates/concordia-rhi-vulkan/src/swapchain.rs
+@source_line 42
+
+---
+
+@const ACQUIRE_TIMEOUT_NS
+@purpose How long `acquire` waits for a free image before skipping the frame (Metal's `nextDrawable` waits up to a second too)
+@type u64
+@value 1_000_000_000
+@source_file crates/concordia-rhi-vulkan/src/wsi.rs
+@source_line 15
+
+---
+
+@type VkAccel
+@kind struct
+@purpose A built structure
+@fields
+  raw: AccelerationStructureKHR
+  storage: VkBuffer — The memory it lives in
+  address: DeviceAddress — What instances reference it by
+  slot: u32? — Its slot in set 3 (top levels only: Vulkan binds no bottom level)
+  top: bool — A top level (instances can only place bottom levels)
+@source_file crates/concordia-rhi-vulkan/src/accel.rs
+@source_line 19
+
+---
+
+@type accel::Plan
+@kind struct
+@purpose What one build reads: geometry descriptions and their ranges, plus a top level's instance rows
+@fields
+  kind: AccelerationStructureTypeKHR
+  geometries: [AccelerationStructureGeometryKHR]
+  ranges: [AccelerationStructureBuildRangeInfoKHR]
+  instances: VkBuffer? — A top level's instance rows, freed once the build retires
+@methods counts, info
+@source_file crates/concordia-rhi-vulkan/src/accel.rs
+@source_line 32
+
+---
+
+@fn accel::Plan.counts
+@sig (self) -> [u32]
+@source_file crates/concordia-rhi-vulkan/src/accel.rs
+@source_line 41
+
+---
+
+@fn accel::Plan.info
+@sig (self) -> AccelerationStructureBuildGeometryInfoKHR
+@source_file crates/concordia-rhi-vulkan/src/accel.rs
+@source_line 45
+
+---
+
+@type Indices
+@kind struct
+@purpose Free slots in one table
+@fields
+  next: u32
+  free: [u32]
+  capacity: u32
+@methods default, with_capacity, take, give_back
+@implements [Debug, Default]
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 32
+
+---
+
+@fn Indices.default
+@sig () -> Indices
+@calls [Indices.with_capacity]
+@trait_impl Default
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 39
+
+---
+
+@fn Indices.with_capacity
+@purpose A table of `capacity` slots
+@sig (capacity: u32) -> Indices
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 46
+
+---
+
+@fn Indices.take
+@purpose A free slot, or `None` when all are taken
+@sig (mut self) -> u32?
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 55
+
+---
+
+@fn Indices.give_back
+@purpose Returns a slot (once the GPU has finished with it)
+@sig (mut self, index: u32) -> None
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 65
+
+---
+
+@type Bindless
+@kind struct
+@purpose The device's bindless tables
+@fields
+  layouts: [DescriptorSetLayout] — Sets 0–2, and 3 with ray queries
+  pool: DescriptorPool
+  sets: [DescriptorSet]
+  pipeline_layout: PipelineLayout
+  stages: ShaderStageFlags — The stages of the layout's tables and push-constant range
+  samplers: [Sampler]
+  addresses: VkBuffer — `BINDLESS_CAPACITY` device addresses (set 0, binding 0)
+  buffer_slots: Indices
+  texture_slots: Indices — 2D texture slots (sets 1 and 2, binding 0)
+  volume_slots: Indices — 3D texture slots (set 1 binding 2, set 2 binding 1)
+  accel_slots: Indices — Set 3's [`ACCEL_CAPACITY`] slots (unused without ray queries)
+  empty: Fallbacks? — The fallback textures' views for 2D and 3D slots, shown by every empty texture slot: an unwritten or freed...
+@methods new, write_address, write_accel, take_texture, free_texture, slots, fill_empty, write_texture, destroy
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 72
+
+---
+
+@fn Bindless.new
+@purpose Creates the tables (`anisotropy`: the device's sampler anisotropy feature; `stages`: see [`stages`]; `accels`: add...
+@sig (device: Device, allocator: Allocator, anisotropy: bool, stages: ShaderStageFlags, accels: bool) -> Bindless ! RhiError
+@calls [Partial.new, Partial.build, Partial.destroy]
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 115
+
+---
+
+@fn Bindless.write_address
+@purpose Points buffer slot `index` at `address` (0 clears it)
+@sig (mut self, index: u32, address: DeviceAddress) -> None
+@calls [VkBuffer.mapped]
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 134
+
+---
+
+@fn Bindless.write_accel
+@purpose Points set 3's slot `index` at `accel` (the slot is not in use by pending work)
+@sig (self, device: Device, index: u32, accel: AccelerationStructureKHR) -> None
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 144
+
+---
+
+@fn Bindless.take_texture
+@purpose A free slot for a texture of `dimension`
+@sig (mut self, dimension: TextureDimension) -> u32?
+@calls [Bindless.slots, Indices.take]
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 169
+
+---
+
+@fn Bindless.free_texture
+@purpose Returns a texture slot of `dimension` (once the GPU has finished with it), pointing it back at the fallback texture
+@sig (mut self, device: Device, dimension: TextureDimension, index: u32) -> None
+@calls [Bindless.write_texture, Bindless.slots, Indices.give_back]
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 175
+
+---
+
+@fn Bindless.slots
+@sig (mut self, dimension: TextureDimension) -> Indices
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 180
+
+---
+
+@fn Bindless.fill_empty
+@purpose Makes the fallback textures' views (in `General`) what every empty slot shows, and points every slot at them
+@sig (mut self, device: Device, fallbacks: Fallbacks) -> None
+@calls [place, image_write]
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 189
+
+---
+
+@fn Bindless.write_texture
+@purpose Points slot `index` of `dimension`'s tables at `sampled` (set 1) and/or `storage` (set 2) views; a set given no view...
+@sig (self, device: Device, (dimension,index): (TextureDimension, u32), sampled: (ImageView, ImageLayout)?, storage: ImageView?) -> None
+@calls [place, image_write]
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 239
+
+---
+
+@fn Bindless.destroy
+@purpose Destroys the tables (the GPU must be idle)
+@sig (self, device: Device, allocator: Allocator) -> None
+@calls [Partial.destroy, free]
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 288
+
+---
+
+@type Fallbacks
+@kind struct
+@purpose Views of the fallback textures empty slots show
+@fields
+  flat: (ImageView, ImageView) — The 1 × 1 texture's (sampled, storage) views
+  volume: (ImageView, ImageView) — The 1 × 1 × 1 volume's (sampled, storage) views
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 97
+
+---
+
+@type Partial
+@kind struct
+@purpose Objects created so far, so a failed build can undo them
+@fields
+  device: Device
+  stages: ShaderStageFlags
+  accels: bool
+  layouts: [DescriptorSetLayout]
+  pool: DescriptorPool
+  pipeline_layout: PipelineLayout
+  samplers: [Sampler]
+@methods new, build, set_layout, buffer_layout, texture_layout, storage_layout, accel_layout, create_pipeline_layout, create_pool, allocate_sets, point_set0_at, destroy
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 322
+
+---
+
+@fn Partial.new
+@sig (device: Device, stages: ShaderStageFlags, accels: bool) -> Partial
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 333
+
+---
+
+@fn Partial.build
+@sig (mut self, allocator: Allocator, anisotropy: bool) -> Bindless ! RhiError
+@calls [sampler, error, Partial.buffer_layout, Partial.texture_layout, Partial.storage_layout, Partial.accel_layout, Partial.create_pipeline_layout, Partial.create_pool, Partial.allocate_sets, create_address_table, Partial.point_set0_at, Indices.default, Indices.with_capacity]
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 345
+
+---
+
+@fn Partial.set_layout
+@sig (self, bindings: [DescriptorSetLayoutBinding], flags: [DescriptorBindingFlags], update_after_bind: bool) -> DescriptorSetLayout ! RhiError
+@calls [error]
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 386
+
+---
+
+@fn Partial.buffer_layout
+@sig (self) -> DescriptorSetLayout ! RhiError
+@calls [Partial.set_layout]
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 407
+
+---
+
+@fn Partial.texture_layout
+@sig (self) -> DescriptorSetLayout ! RhiError
+@calls [Partial.set_layout, table_flags]
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 416
+
+---
+
+@fn Partial.storage_layout
+@sig (self) -> DescriptorSetLayout ! RhiError
+@calls [Partial.set_layout, table_flags]
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 445
+
+---
+
+@fn Partial.accel_layout
+@sig (self) -> DescriptorSetLayout ! RhiError
+@calls [Partial.set_layout, table_flags]
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 461
+
+---
+
+@fn Partial.create_pipeline_layout
+@sig (self) -> PipelineLayout ! RhiError
+@calls [error]
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 470
+
+---
+
+@fn Partial.create_pool
+@sig (self) -> DescriptorPool ! RhiError
+@calls [error]
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 483
+
+---
+
+@fn Partial.allocate_sets
+@sig (self) -> [DescriptorSet] ! RhiError
+@calls [error]
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 517
+
+---
+
+@fn Partial.point_set0_at
+@sig (self, set: DescriptorSet, addresses: VkBuffer) -> None
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 526
+
+---
+
+@fn Partial.destroy
+@sig (mut self) -> None
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 540
+
+---
+
+@type VkTimeline
+@kind struct
+@purpose A timeline and the highest value any submission will signal on it
+@fields
+  raw: Semaphore
+  signaled: u64
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 36
+
+---
+
+@type Resources
+@kind struct
+@purpose Every live object, addressed by RHI handles
+@fields
+  buffers: Slots[VkBuffer]
+  textures: Slots[VkTexture]
+  pipelines: Slots[VkPipeline]
+  heaps: Slots[VkHeap]
+  timelines: Slots[VkTimeline]
+  accels: Slots[VkAccel]
+@methods buffer, texture, pipeline, accel, buffer_mut, timeline
+@implements [Default]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 43
+
+---
+
+@fn Resources.buffer
+@sig (self, h: Buffer) -> VkBuffer ! RhiError
+@calls [concordia-rhi.Slots.get, stale]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 53
+
+---
+
+@fn Resources.texture
+@sig (self, h: Texture) -> VkTexture ! RhiError
+@calls [concordia-rhi.Slots.get, stale]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 59
+
+---
+
+@fn Resources.pipeline
+@sig (self, h: Pipeline) -> VkPipeline ! RhiError
+@calls [concordia-rhi.Slots.get, stale]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 65
+
+---
+
+@fn Resources.accel
+@sig (self, h: AccelerationStructure) -> VkAccel ! RhiError
+@calls [concordia-rhi.Slots.get, stale]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 71
+
+---
+
+@fn Resources.buffer_mut
+@sig (mut self, h: Buffer) -> VkBuffer ! RhiError
+@calls [concordia-rhi.Slots.get_mut, stale]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 77
+
+---
+
+@fn Resources.timeline
+@sig (mut self, h: Timeline) -> VkTimeline ! RhiError
+@calls [concordia-rhi.Slots.get_mut, stale]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 83
+
+---
+
+@type InFlight
+@kind struct
+@purpose A submission the GPU may still be running
+@fields
+  value: u64
+  cb: CommandBuffer
+  queries: (QueryPool, Queries)?
+  callback: GpuTimeCallback?
+  presented: PresentedCallback? — Called when the frame presented with this submission retires
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 91
+
+---
+
+@type Extra
+@kind struct
+@purpose What a present adds to a submission: the acquired image's init, and its semaphores
+@fields
+  inits: [Texture]
+  waits: [SemaphoreSubmitInfo]
+  signals: [SemaphoreSubmitInfo]
+@implements [Default]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 102
+
+---
+
+@type State
+@kind struct
+@fields
+  allocator: Allocator?
+  bindless: Bindless?
+  resources: Resources
+  command_pool: CommandPool
+  spare: [CommandBuffer]
+  submitted: u64 — Submissions so far (the progress timeline's last signal)
+  in_flight: [InFlight]
+  graveyard: [(u64, Dead)] — Objects freed once progress reaches their value
+  inits: [Texture] — New textures to move to their home layouts at the start of the next submission
+  heap_memory_types: u32?
+  surfaces: Slots[VkSurface]
+  empty_slots: [VkTexture] — The 2D texture and the volume every empty bindless slot shows
+  lost: bool
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 108
+
+---
+
+@type VulkanDevice
+@kind struct
+@purpose A Vulkan 1.3 device (ADR-0088): the device state, shared with a retire thread that fires timing and presentation...
+@fields
+  inner: Arc[Inner]
+  retirer: (Arc[AtomicBool], JoinHandle[None])?
+@methods fmt, deref, new, drop, caps, allocated_bytes, create_buffer, create_texture, create_heap, texture_heap_footprint, create_placed_texture, create_compute_pipeline, create_graphics_pipeline, create_mesh_pipeline, write_buffer, read_buffer, buffer_index, build_acceleration_structure, accel_index, destroy_acceleration_structure, texture_index, create_timeline, timeline_value, wait_timeline, submit, submit_timed, wait_idle, destroy_buffer, destroy_texture, destroy_heap, create_surface, acquire, present, destroy_surface
+@implements [Debug, Deref, Drop, Device]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 130
+
+---
+
+@fn VulkanDevice.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 168
+
+---
+
+@fn VulkanDevice.deref
+@sig (self) -> Inner
+@trait_impl Deref
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 178
+
+---
+
+@fn VulkanDevice.new
+@purpose Opens the best Vulkan 1.3 device with `options`
+@sig (options: Options) -> VulkanDevice ! RhiError
+@calls [Inner.new, register, retire_loop, concordia-rhi.RhiError.invalid]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 190
+
+---
+
+@fn VulkanDevice.drop
+@sig (mut self) -> None
+@trait_impl Drop
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 221
+
+---
+
+@fn VulkanDevice.caps
+@sig (self) -> RhiCaps
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1482
+
+---
+
+@fn VulkanDevice.allocated_bytes
+@sig (self) -> u64?
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1486
+
+---
+
+@fn VulkanDevice.create_buffer
+@sig (self, desc: BufferDesc) -> Buffer ! RhiError
+@calls [concordia-rhi.BufferDesc.validate, concordia-rhi.RhiError.invalid, create_buffer]
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1497
+
+---
+
+@fn VulkanDevice.create_texture
+@sig (self, desc: TextureDesc) -> Texture ! RhiError
+@calls [concordia-rhi.TextureDesc.validate, bindless_texture, create_texture]
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1541
+
+---
+
+@fn VulkanDevice.create_heap
+@sig (self, desc: HeapDesc) -> Heap ! RhiError
+@calls [create_heap]
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1562
+
+---
+
+@fn VulkanDevice.texture_heap_footprint
+@sig (self, desc: TextureDesc) -> (u64, u64) ! RhiError
+@calls [concordia-rhi.TextureDesc.validate, requirements]
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1583
+
+---
+
+@fn VulkanDevice.create_placed_texture
+@sig (self, heap: Heap, offset: u64, desc: TextureDesc) -> Texture ! RhiError
+@calls [concordia-rhi.TextureDesc.validate, bindless_texture, stale, create_texture]
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1590
+
+---
+
+@fn VulkanDevice.create_compute_pipeline
+@sig (self, desc: ComputePipelineDesc) -> Pipeline ! RhiError
+@calls [compute]
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1624
+
+---
+
+@fn VulkanDevice.create_graphics_pipeline
+@sig (self, desc: GraphicsPipelineDesc) -> Pipeline ! RhiError
+@calls [graphics]
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1636
+
+---
+
+@fn VulkanDevice.create_mesh_pipeline
+@sig (self, desc: MeshPipelineDesc) -> Pipeline ! RhiError
+@calls [concordia-rhi.MeshPipelineDesc.validate, mesh]
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1648
+
+---
+
+@fn VulkanDevice.write_buffer
+@sig (self, buffer: Buffer, offset: u64, data: bytes) -> None ! RhiError
+@calls [byte_range]
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1661
+
+---
+
+@fn VulkanDevice.read_buffer
+@sig (self, buffer: Buffer, offset: u64, len: u64) -> bytes ! RhiError
+@calls [byte_range]
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1669
+
+---
+
+@fn VulkanDevice.buffer_index
+@sig (self, buffer: Buffer) -> BindlessIndex ! RhiError
+@calls [concordia-rhi.RhiError.invalid]
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1679
+
+---
+
+@fn VulkanDevice.build_acceleration_structure
+@sig (self, desc: AccelDesc, label: str) -> AccelerationStructure ! RhiError
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1690
+
+---
+
+@fn VulkanDevice.accel_index
+@sig (self, accel: AccelerationStructure) -> BindlessIndex ! RhiError
+@calls [concordia-rhi.RhiError.invalid]
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1698
+
+---
+
+@fn VulkanDevice.destroy_acceleration_structure
+@sig (self, accel: AccelerationStructure) -> None
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1709
+
+---
+
+@fn VulkanDevice.texture_index
+@sig (self, texture: Texture) -> BindlessIndex ! RhiError
+@calls [concordia-rhi.RhiError.invalid]
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1720
+
+---
+
+@fn VulkanDevice.create_timeline
+@sig (self, initial: u64) -> Timeline ! RhiError
+@calls [timeline_semaphore]
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1731
+
+---
+
+@fn VulkanDevice.timeline_value
+@sig (self, timeline: Timeline) -> u64 ! RhiError
+@calls [error]
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1741
+
+---
+
+@fn VulkanDevice.wait_timeline
+@sig (self, timeline: Timeline, value: u64, timeout: Duration) -> bool ! RhiError
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1750
+
+---
+
+@fn VulkanDevice.submit
+@sig (self, submit: Submit) -> None ! RhiError
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1763
+
+---
+
+@fn VulkanDevice.submit_timed
+@sig (self, submit: Submit, on_gpu_time: GpuTimeCallback) -> None ! RhiError
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1767
+
+---
+
+@fn VulkanDevice.wait_idle
+@sig (self) -> None ! RhiError
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1775
+
+---
+
+@fn VulkanDevice.destroy_buffer
+@sig (self, buffer: Buffer) -> None
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1782
+
+---
+
+@fn VulkanDevice.destroy_texture
+@sig (self, texture: Texture) -> None
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1793
+
+---
+
+@fn VulkanDevice.destroy_heap
+@sig (self, heap: Heap) -> None
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1808
+
+---
+
+@fn VulkanDevice.create_surface
+@sig (self, target: SurfaceTarget, format: Format) -> Surface ! RhiError
+@calls [create_raw]
+@trait_impl Device
+@unsafe true
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1819
+
+---
+
+@fn VulkanDevice.acquire
+@sig (self, surface: Surface, width: u32, height: u32) -> Texture? ! RhiError
+@calls [stale, concordia-rhi.RhiError.invalid, swapchain::plan]
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1840
+
+---
+
+@fn VulkanDevice.present
+@sig (self, surface: Surface, present: Present) -> None ! RhiError
+@calls [concordia-rhi.CommandList.validate, stale, concordia-rhi.RhiError.invalid, binary_info]
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1882
+
+---
+
+@fn VulkanDevice.destroy_surface
+@sig (self, surface: Surface) -> None
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1946
+
+---
+
+@type Inner
+@kind struct
+@purpose A [`VulkanDevice`]'s state (reached through `Deref`)
+@fields
+  waker: OnceLock[Thread] — Wakes the retire thread when work is submitted
+  caps: RhiCaps
+  timestamp_period_ns: f32
+  timestamp_bits: u32
+  device: Device
+  physical: PhysicalDevice
+  family: u32 — The universal queue's family
+  wsi: Wsi? — Surface and swapchain functions (when the instance and device have the extensions)
+  mutable_format: bool — `VK_KHR_swapchain_mutable_format` is enabled (sRGB views of UNORM swapchains)
+  mesh: Device? — `VK_EXT_mesh_shader`'s commands, when the (masked) caps have mesh shaders
+  accel: Device? — `VK_KHR_acceleration_structure`'s commands, when the (masked) caps have ray tracing
+  scratch_align: u64 — `minAccelerationStructureScratchOffsetAlignment`
+  queue: Queue — Used only while `state` is locked (queues need external synchronization)
+  progress: Semaphore — Signalled to `State::submitted` by every submission
+  strict: bool — Fail calls once the validation log has errors (`Options::strict`)
+  state: Mutex[State]
+  instance: ManuallyDrop[Instance] — Destroyed last by `Drop`, inside the exit gate (leaked once the process is ending)
+@methods new, init, fill_empty_slots, wsi, surface_entry, ensure_chain, next_image, queue_present, mark_stale, release_surface, validation_enabled, validation_log, report_validation_error_for_tests, checked, oldest_in_flight, lock, retire, retire_to, free, build_accel, submit_once, read_queries, bury, supports, insert_texture, heap_memory_types, submit_with, submit_locked, record_and_submit, commit, command_buffer, query_pool, wait_value, quiesce, drop
+@implements [Quiesce, Drop]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 136
+
+---
+
+@fn Inner.new
+@purpose Opens the best Vulkan 1.3 device with `options`
+@sig (options: Options) -> Inner ! RhiError
+@calls [Instance.new, device::choose, caps_from_record, concordia-rhi.RhiCaps.masked, device::no_device, can_present, create_logical, concordia-rhi.Slots.default, Inner.init]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 246
+
+---
+
+@fn Inner.init
+@purpose Creates the allocator, bindless tables, command pool, progress timeline and the texture empty slots show (`Drop`...
+@sig (mut self, family: u32, anisotropy: bool) -> None ! RhiError
+@calls [stages, Bindless.new, error, timeline_semaphore, Inner.fill_empty_slots]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 317
+
+---
+
+@fn Inner.fill_empty_slots
+@purpose Creates the 1×1 texture and 1×1×1 volume (cleared to zero, resting in `General`) that every empty bindless slot...
+@sig (mut self) -> None ! RhiError
+@calls [create_texture, run_once, clear_to_general]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 354
+
+---
+
+@fn Inner.wsi
+@sig (self) -> Wsi ! RhiError
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 387
+
+---
+
+@fn Inner.surface_entry
+@purpose A surface entry for `raw` after checking the queue can present to it in `format`
+@sig (self, wsi: Wsi, raw: SurfaceKHR, format: Format, target: SurfaceTarget) -> VkSurface ! RhiError
+@calls [Wsi.supports, Wsi.formats, surface_format]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 397
+
+---
+
+@fn Inner.ensure_chain
+@purpose Rebuilds `entry`'s swapchain when it has none, its size changed or it went stale
+@sig (self, wsi: Wsi, entry: VkSurface, plan: Plan) -> None ! RhiError
+@calls [error, Wsi.transform, Wsi.build, Wsi.destroy]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 424
+
+---
+
+@fn Inner.next_image
+@purpose Acquires the chain's next image as a texture, or `None` (no image in time, or out of date: then `entry.stale` is set)
+@sig (self, wsi: Wsi, entry: VkSurface, resources: Resources) -> Acquired? ! RhiError
+@calls [concordia-rhi.RhiError.invalid, binary_semaphore, error, concordia-rhi.Slots.insert]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 455
+
+---
+
+@fn Inner.queue_present
+@purpose Queues the image for presentation; `Ok(true)` when the swapchain should be rebuilt
+@sig (self, wsi: Wsi, swapchain: SwapchainKHR, index: u32, rendered: Semaphore) -> bool ! RhiError
+@calls [error]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 530
+
+---
+
+@fn Inner.mark_stale
+@sig (self, state: State, surface: Surface, stale: bool) -> None
+@calls [concordia-rhi.Slots.get_mut]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 551
+
+---
+
+@fn Inner.release_surface
+@purpose Waits for the surface's work (and a pending acquire) to finish, then destroys it
+@sig (self, wsi: Wsi, entry: VkSurface) -> None
+@calls [binary_info, Wsi.destroy_surface]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 562
+
+---
+
+@fn Inner.validation_enabled
+@purpose True when the Khronos validation layer is on
+@sig (self) -> bool
+@calls [Instance.validating]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 579
+
+---
+
+@fn Inner.validation_log
+@purpose The validation layer's error messages
+@sig (self) -> ValidationLog
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 584
+
+---
+
+@fn Inner.report_validation_error_for_tests
+@purpose Reports `message` as a validation error through the messenger (tests the log's wiring)
+@sig (self, message: str) -> None
+@calls [Instance.report]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 590
+
+---
+
+@fn Inner.checked
+@purpose In strict mode, an error naming the validation layer's errors so far
+@sig (self) -> None ! RhiError
+@calls [ValidationLog.errors, concordia-rhi.RhiError.invalid]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 597
+
+---
+
+@fn Inner.oldest_in_flight
+@purpose The oldest submission the GPU may still be running
+@sig (self) -> u64?
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 616
+
+---
+
+@fn Inner.lock
+@sig (self) -> MutexGuard[State] ! RhiError
+@calls [gate, ExitGate.is_shut, ending]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 620
+
+---
+
+@fn Inner.retire
+@purpose Frees what finished submissions held and reports their timing
+@sig (self) -> None
+@calls [gate, ExitGate.is_shut, Inner.retire_to]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 632
+
+---
+
+@fn Inner.retire_to
+@sig (self, state: State, done: u64, reports: Reports) -> None
+@calls [Inner.read_queries, Inner.free]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 648
+
+---
+
+@fn Inner.free
+@sig (self, state: State, dead: Dead) -> None
+@calls [Indices.give_back, destroy_accel, Bindless.write_address, Bindless.free_texture, free]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 682
+
+---
+
+@fn Inner.build_accel
+@purpose Builds `desc` and waits for it (validated; `Unsupported` without ray tracing)
+@sig (self, desc: AccelDesc, label: str) -> AccelerationStructure ! RhiError
+@calls [concordia-rhi.validate, Inner.retire, Inner.lock, accel::plan, accel::allocate, free, Inner.submit_once, record_build, concordia-rhi.Slots.insert, Inner.wait_value, Inner.checked]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 721
+
+---
+
+@fn Inner.submit_once
+@purpose Records `record` into a command buffer and submits it on the progress timeline, as a submission of its own (no...
+@sig (self, state: State, record: fn(CommandBuffer) -> None) -> None ! RhiError
+@calls [Inner.command_buffer, semaphore_info, error]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 805
+
+---
+
+@fn Inner.read_queries
+@sig (self, pool: QueryPool, queries: Queries) -> GpuTiming
+@calls [Queries.timing]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 862
+
+---
+
+@fn Inner.bury
+@purpose Queues `dead` to be freed once every submission so far completes
+@sig (self, dead: Dead) -> None
+@calls [Inner.retire]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 879
+
+---
+
+@fn Inner.supports
+@sig (self, desc: TextureDesc) -> None ! RhiError
+@calls [concordia-rhi.texture_supported, concordia-rhi.SampleCount.get, format, format_features]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 887
+
+---
+
+@fn Inner.insert_texture
+@sig (self, state: State, texture: VkTexture) -> Texture ! RhiError
+@calls [bindless_texture, Inner.free, layout, concordia-rhi.Slots.insert]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 913
+
+---
+
+@fn Inner.heap_memory_types
+@sig (self, state: State) -> u32
+@calls [requirements]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 949
+
+---
+
+@fn Inner.submit_with
+@sig (self, submit: Submit, on_time: GpuTimeCallback?) -> None ! RhiError
+@calls [concordia-rhi.CommandList.validate, Inner.retire, Inner.lock, Inner.submit_locked, Inner.checked]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 979
+
+---
+
+@fn Inner.submit_locked
+@purpose Records and submits under the lock; returns a timing callback to call (unlocked) at once when the submission can't...
+@sig (self, state: State, submit: Submit, on_time: GpuTimeCallback?, extra: Extra) -> GpuTimeCallback? ! RhiError
+@calls [waits, signals, Queries.plan, concordia-rhi.TimestampGranularity.times_passes, Inner.query_pool, Inner.command_buffer, Inner.record_and_submit, Inner.commit]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 997
+
+---
+
+@fn Inner.record_and_submit
+@sig (self, state: State, cb: CommandBuffer, queries: (QueryPool, Queries)?, submit: Submit, (waits,signals): ([SemaphoreSubmitInfo], [SemaphoreSubmitInfo]), extra_inits: [Texture]) -> dict[Texture, TexState] ! RhiError
+@calls [error, record, semaphore_info]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1069
+
+---
+
+@fn Inner.commit
+@purpose After a successful submission: texture states, pending inits and timeline signals
+@sig (self, state: State, states: dict[Texture, TexState], signal: [(Timeline, u64)]) -> None
+@calls [concordia-rhi.Slots.get_mut, Resources.timeline]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1126
+
+---
+
+@fn Inner.command_buffer
+@sig (self, state: State) -> CommandBuffer ! RhiError
+@calls [error]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1149
+
+---
+
+@fn Inner.query_pool
+@sig (self, count: u32) -> QueryPool ! RhiError
+@calls [error]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1165
+
+---
+
+@fn Inner.wait_value
+@sig (self, semaphore: Semaphore, value: u64, timeout: Duration) -> bool ! RhiError
+@calls [gate, ExitGate.is_shut, ending, error]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1174
+
+---
+
+@fn Inner.quiesce
+@sig (self) -> None
+@trait_impl Quiesce
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1975
+
+---
+
+@fn Inner.drop
+@sig (mut self) -> None
+@calls [gate, ExitGate.begin_drop, Inner.retire, Wsi.destroy_surface, destroy_accel, free]
+@trait_impl Drop
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1992
+
+---
+
+@type Reports
+@kind struct
+@purpose Callbacks collected under the lock and fired after it
+@fields
+  timings: [(GpuTimeCallback, GpuTiming)]
+  presented: [PresentedCallback]
+@methods fire
+@implements [Default]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1200
+
+---
+
+@fn Reports.fire
+@sig (self) -> None
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1206
+
+---
+
+@type Target
+@kind struct
+@purpose Where a command buffer records into, and what it binds
+@fields
+  device: Device
+  cb: CommandBuffer
+  layout: PipelineLayout
+  stages: ShaderStageFlags — The layout's push-constant stages
+  sets: [DescriptorSet] — The bindless sets, from set 0
+  mesh: Device? — `VK_EXT_mesh_shader`'s commands, when enabled
+  queries: (QueryPool, Queries)? — Timestamp queries, when timed
+  depth_resolve_min: bool — The device resolves depth with the min mode
+  max_render_extent: u32 — `RhiCaps::max_render_extent`, checked against attachment-less passes
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 21
+
+---
+
+@type Recorder
+@kind struct
+@fields
+  t: Target
+  resources: Resources
+  bound: Kind?
+  in_pass: bool
+  timer: TimerScope?
+  pass_size: [NonZeroU32; 2]? — The open render pass's target size (width, height)
+@methods device, begin, abandon, finish, barrier, command, timestamp, buffer, texture, copy_buffer, copy_image, begin_pass, depth_resolve, resolve_target, set_pipeline, push, require, draw_mesh_tasks, draw, draw_indexed, draw_indirect, pass_size, set_viewport, set_scissor, copy_texture, dispatch_indirect
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 116
+
+---
+
+@fn Recorder.device
+@sig (self) -> Device
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 140
+
+---
+
+@fn Recorder.begin
+@sig (mut self, inits: [Texture]) -> None ! RhiError
+@calls [Recorder.device, Resources.texture, Recorder.barrier]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 144
+
+---
+
+@fn Recorder.abandon
+@purpose Leaves the command buffer endable after a failed command: closes an open render pass
+@sig (mut self) -> None
+@calls [Recorder.device]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 195
+
+---
+
+@fn Recorder.finish
+@sig (mut self) -> None
+@calls [Recorder.device]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 203
+
+---
+
+@fn Recorder.barrier
+@sig (mut self, transitions: [Transition]) -> None ! RhiError
+@calls [Resources.texture, layout, range, global, Recorder.device]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 230
+
+---
+
+@fn Recorder.command
+@sig (mut self, command: Command) -> None ! RhiError
+@calls [Recorder.copy_buffer, Recorder.copy_image, Recorder.begin_pass, Recorder.device, Recorder.set_pipeline, Recorder.push, Recorder.draw, Recorder.draw_indexed, Recorder.draw_mesh_tasks, Recorder.require, Recorder.dispatch_indirect, Recorder.timestamp, Queries.begin, Recorder.draw_indirect, Recorder.set_viewport, Recorder.set_scissor, Recorder.copy_texture]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 257
+
+---
+
+@fn Recorder.timestamp
+@sig (self, query: u32?) -> None
+@calls [Recorder.device]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 348
+
+---
+
+@fn Recorder.buffer
+@sig (self, handle: Buffer, usage: BufferUsage, needs: str) -> VkBuffer ! RhiError
+@calls [Resources.buffer, encode::invalid]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 362
+
+---
+
+@fn Recorder.texture
+@sig (self, handle: Texture, usage: TextureUsage, needs: str) -> VkTexture ! RhiError
+@calls [Resources.texture, encode::invalid]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 378
+
+---
+
+@fn Recorder.copy_buffer
+@sig (self, src: Buffer, src_offset: u64, dst: Buffer, dst_offset: u64, size: u64) -> None ! RhiError
+@calls [Recorder.buffer, within, Recorder.device]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 394
+
+---
+
+@fn Recorder.copy_image
+@purpose Buffer ↔ texture copy (`upload`: buffer to texture)
+@sig (self, buffer: Buffer, offset: u64, bytes_per_row: u32, texture: Texture, mip: u32, upload: bool) -> None ! RhiError
+@calls [Recorder.buffer, Recorder.texture, image_region, layout, copy_layout, Recorder.device]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 423
+
+---
+
+@fn Recorder.begin_pass
+@sig (mut self, desc: RenderPassDesc) -> None ! RhiError
+@calls [Recorder.texture, concordia-rhi.Format.is_depth, encode::invalid, shrink, load, store, Recorder.resolve_target, resolve_mode, layout, Recorder.depth_resolve, concordia-rhi.render_extent, Recorder.device]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 470
+
+---
+
+@fn Recorder.depth_resolve
+@purpose `info` resolving depth texture `source` into `resolve` (the shared check first)
+@sig (self, info: RenderingAttachmentInfo, source: VkTexture, resolve: DepthResolveTarget) -> RenderingAttachmentInfo ! RhiError
+@calls [Recorder.texture, concordia-rhi.depth_resolve, layout]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 571
+
+---
+
+@fn Recorder.resolve_target
+@sig (self, source: VkTexture, resolve: Texture) -> VkTexture ! RhiError
+@calls [Recorder.texture, encode::invalid]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 592
+
+---
+
+@fn Recorder.set_pipeline
+@sig (mut self, handle: Pipeline) -> None ! RhiError
+@calls [Resources.pipeline, encode::invalid, Recorder.device]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 611
+
+---
+
+@fn Recorder.push
+@sig (self, bytes: bytes) -> None
+@calls [Recorder.device]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 632
+
+---
+
+@fn Recorder.require
+@sig (self, kind: Kind) -> None ! RhiError
+@calls [encode::invalid]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 645
+
+---
+
+@fn Recorder.draw_mesh_tasks
+@purpose `groups` task (or mesh) groups of the bound mesh pipeline
+@sig (self, groups: [u32; 3]) -> None ! RhiError
+@calls [Recorder.require]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 653
+
+---
+
+@fn Recorder.draw
+@sig (self, vertices: Range[u32], instances: Range[u32]) -> None ! RhiError
+@calls [Recorder.require, span, Recorder.device]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 666
+
+---
+
+@fn Recorder.draw_indexed
+@sig (self, indices: Buffer, offset: u64, count: u32, instances: Range[u32]) -> None ! RhiError
+@calls [Recorder.require, Recorder.buffer, encode::invalid, within, span, Recorder.device]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 681
+
+---
+
+@fn Recorder.draw_indirect
+@purpose One indirect draw, indexed when `indices` is given, after the shared argument check
+@sig (self, indices: Buffer?, args: Buffer, offset: u64) -> None ! RhiError
+@calls [Recorder.require, Resources.buffer, concordia-rhi.indirect_args, Recorder.buffer, Recorder.device]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 708
+
+---
+
+@fn Recorder.pass_size
+@sig (self) -> [NonZeroU32; 2] ! RhiError
+@calls [encode::invalid]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 743
+
+---
+
+@fn Recorder.set_viewport
+@purpose Maps clip space into `viewport`, flipped so Y stays up as on Metal (ADR-0088)
+@sig (self, viewport: Viewport) -> None ! RhiError
+@calls [concordia-rhi.viewport_in, Recorder.pass_size, flipped_viewport, Recorder.device]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 749
+
+---
+
+@fn Recorder.set_scissor
+@sig (self, rect: Rect) -> None ! RhiError
+@calls [concordia-rhi.scissor_in, Recorder.pass_size, Recorder.device]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 757
+
+---
+
+@fn Recorder.copy_texture
+@purpose Copies one region between textures in the layouts the planner chose
+@sig (self, (src,from): (Texture, TextureOrigin), (dst,to): (Texture, TextureOrigin), extent: [NonZeroU32; 3]) -> None ! RhiError
+@calls [Resources.texture, concordia-rhi.texture_copy, copy_layout, aspect, Recorder.device, layout]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 776
+
+---
+
+@fn Recorder.dispatch_indirect
+@sig (self, buffer: Buffer, offset: u64) -> None ! RhiError
+@calls [Recorder.require, Recorder.buffer, encode::invalid, within, Recorder.device]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 833
+
+---
+
+@type ExitGate
+@kind struct
+@purpose The process-wide shutdown flag and the device drops in progress
+@fields
+  shut: AtomicBool
+  drops: RwLock[None]
+@methods new, is_shut, begin_drop, shut, wait_for_drops
+@source_file crates/concordia-rhi-vulkan/src/exit.rs
+@source_line 18
+
+---
+
+@fn ExitGate.new
+@purpose An open gate
+@sig () -> ExitGate
+@const_fn true
+@source_file crates/concordia-rhi-vulkan/src/exit.rs
+@source_line 25
+
+---
+
+@fn ExitGate.is_shut
+@purpose True once the process is ending: make no Vulkan call
+@sig (self) -> bool
+@source_file crates/concordia-rhi-vulkan/src/exit.rs
+@source_line 33
+
+---
+
+@fn ExitGate.begin_drop
+@purpose Holds off the end of the process while a device is destroyed; `None` once it is ending (leak the device instead)
+@sig (self) -> RwLockReadGuard[None]?
+@calls [ExitGate.is_shut]
+@source_file crates/concordia-rhi-vulkan/src/exit.rs
+@source_line 39
+
+---
+
+@fn ExitGate.shut
+@purpose Marks the process as ending
+@sig (self) -> None
+@source_file crates/concordia-rhi-vulkan/src/exit.rs
+@source_line 46
+
+---
+
+@fn ExitGate.wait_for_drops
+@purpose Waits up to `bound` for the drops in progress; false if one outlasts it
+@sig (self, bound: Duration) -> bool
+@source_file crates/concordia-rhi-vulkan/src/exit.rs
+@source_line 51
+
+---
+
+@type Candidate
+@kind struct
+@purpose A physical device the backend could open
+@fields
+  physical: PhysicalDevice — The device
+  family: u32 — Its first graphics-and-compute queue family
+  record: ProbeRecord — What the probe saw
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 39
+
+---
+
+@type Instance
+@kind struct
+@purpose An instance, with a validation messenger when the layer is enabled
+@fields
+  entry: Entry
+  raw: Instance
+  debug: (Instance, DebugUtilsMessengerEXT)?
+  log: ValidationLog — Kept alive while the messenger may call back into it
+  surfaces: [str] — Surface extensions enabled on the instance
+@methods new, validating, has_surface, messenger, report, candidates, candidate, surface_names, queue_family, unified_memory, features, mesh_record, ray_record, noted_extensions, drop
+@implements [Drop]
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 49
+
+---
+
+@fn Instance.new
+@purpose Loads the Vulkan loader and creates a 1.3 instance
+@sig (validation: Validation, log: ValidationLog) -> Instance ! RhiError
+@calls [instance::no_device, check_instance_version, choose_layer, has_instance_extension, surface_extensions, create_instance, Instance.messenger]
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 67
+
+---
+
+@fn Instance.validating
+@purpose True when the validation layer is on
+@sig (self) -> bool
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 90
+
+---
+
+@fn Instance.has_surface
+@purpose True when surface extension `name` is enabled
+@sig (self, name: str) -> bool
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 95
+
+---
+
+@fn Instance.messenger
+@sig (self) -> (Instance, DebugUtilsMessengerEXT) ! RhiError
+@calls [ValidationLog.user_data, error]
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 99
+
+---
+
+@fn Instance.report
+@purpose Reports an error-severity message as the validation layer would (test hook)
+@sig (self, message: str) -> None
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 123
+
+---
+
+@fn Instance.candidates
+@purpose Every physical device with a probe record
+@sig (self) -> [Candidate] ! RhiError
+@calls [error, Instance.candidate]
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 139
+
+---
+
+@fn Instance.candidate
+@sig (self, physical: PhysicalDevice) -> Candidate ! RhiError
+@calls [Instance.queue_family, device_type, Instance.unified_memory, Instance.features, sample_counts, Instance.noted_extensions, Instance.surface_names, resolve_modes, Instance.mesh_record, has_ray_extensions, Instance.ray_record]
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 146
+
+---
+
+@fn Instance.surface_names
+@sig (self) -> [str]
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 213
+
+---
+
+@fn Instance.queue_family
+@sig (self, physical: PhysicalDevice) -> (u32?, u32)
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 223
+
+---
+
+@fn Instance.unified_memory
+@sig (self, physical: PhysicalDevice) -> bool
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 238
+
+---
+
+@fn Instance.features
+@sig (self, physical: PhysicalDevice) -> Features
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 247
+
+---
+
+@fn Instance.mesh_record
+@purpose `VK_EXT_mesh_shader`'s features and limits (only for devices with the extension)
+@sig (self, physical: PhysicalDevice) -> MeshRecord
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 295
+
+---
+
+@fn Instance.ray_record
+@purpose The ray-query features and limits (only for devices with [`RAY_EXTENSIONS`])
+@sig (self, physical: PhysicalDevice) -> RayRecord
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 323
+
+---
+
+@fn Instance.noted_extensions
+@sig (self, physical: PhysicalDevice) -> [str] ! RhiError
+@calls [error]
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 349
+
+---
+
+@fn Instance.drop
+@sig (mut self) -> None
+@trait_impl Drop
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 365
+
+---
+
+@type Validation
+@kind enum
+@purpose Whether to run with the Khronos validation layer
+@variants
+  | Off — No layer
+  | IfAvailable — The layer when it is installed
+  | Required — The layer, or `NoDevice` without it (CI under `CONCORDIA_REQUIRE_VULKAN=1`)
+@implements [Debug, Clone, Copy, Default, PartialEq, Eq]
+@source_file crates/concordia-rhi-vulkan/src/lib.rs
+@source_line 37
+
+---
+
+@type Options
+@kind struct
+@purpose How to open a device
+@fields
+  validation: Validation — Validation layer
+  mask: CapsMask — Features to hide (testing fallbacks)
+  log: ValidationLog? — Where validation errors go (a fresh log when `None`)
+  strict: bool — Any validation error makes the device's next submit, present, wait or read fail
+@methods from_env, from_env_value
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-rhi-vulkan/src/lib.rs
+@source_line 49
+
+---
+
+@fn Options.from_env
+@purpose Options from this process's `CONCORDIA_VULKAN_VALIDATION`
+@sig () -> Options ! RhiError
+@calls [Options.from_env_value]
+@source_file crates/concordia-rhi-vulkan/src/lib.rs
+@source_line 66
+
+---
+
+@fn Options.from_env_value
+@purpose Options for a `CONCORDIA_VULKAN_VALIDATION` value (empty is unset)
+@sig (value: str?) -> Options ! RhiError
+@calls [concordia-rhi.RhiError.invalid]
+@source_file crates/concordia-rhi-vulkan/src/lib.rs
+@source_line 71
+
+---
+
+@type Kind
+@kind enum
+@purpose What a pipeline binds to
+@variants
+  | Compute
+  | Graphics
+  | Mesh
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-rhi-vulkan/src/pipeline.rs
+@source_line 17
+
+---
+
+@type VkPipeline
+@kind struct
+@purpose A live pipeline
+@fields
+  raw: Pipeline
+  kind: Kind
+@source_file crates/concordia-rhi-vulkan/src/pipeline.rs
+@source_line 24
+
+---
+
+@type Module
+@kind struct
+@purpose A checked shader module and its entry point name
+@fields
+  device: Device
+  raw: ShaderModule
+  entry: str
+@methods drop
+@implements [Drop]
+@source_file crates/concordia-rhi-vulkan/src/pipeline.rs
+@source_line 30
+
+---
+
+@fn Module.drop
+@sig (mut self) -> None
+@trait_impl Drop
+@source_file crates/concordia-rhi-vulkan/src/pipeline.rs
+@source_line 37
+
+---
+
+@type Fixed
+@kind struct
+@purpose The fixed-function state graphics and mesh pipelines share
+@fields
+  color_formats: [Format]
+  depth: DepthState?
+  samples: SampleCount
+  cull: CullMode
+  blend: BlendMode
+  color_writes: ColorWrites
+@methods create
+@source_file crates/concordia-rhi-vulkan/src/pipeline.rs
+@source_line 232
+
+---
+
+@fn Fixed.create
+@purpose Creates the pipeline from `stages`; `vertex` adds the (empty) vertex input and the triangle-list assembly a vertex...
+@sig (self, device: Device, layout: PipelineLayout, stages: [PipelineShaderStageCreateInfo], vertex: bool, label: str) -> Pipeline ! RhiError
+@calls [format, cull, samples, compare, concordia-rhi.ColorWrites.writes, blend, compile_error]
+@source_file crates/concordia-rhi-vulkan/src/pipeline.rs
+@source_line 244
+
+---
+
+@type DeviceType
+@kind enum
+@purpose `VkPhysicalDeviceType`, as the probe reports it
+@variants
+  | Discrete — A discrete GPU
+  | Integrated — A GPU in the same package as the CPU
+  | Virtual — A virtualized GPU
+  | Cpu — Software rendering on the CPU (lavapipe, SwiftShader)
+  | Other — Anything else
+@methods rank
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize]
+@source_file crates/concordia-rhi-vulkan/src/record.rs
+@source_line 13
+
+---
+
+@fn DeviceType.rank
+@purpose Selection preference, best first: discrete, integrated, virtual, CPU, other
+@sig (self) -> u8
+@source_file crates/concordia-rhi-vulkan/src/record.rs
+@source_line 28
+
+---
+
+@type Features
+@kind struct
+@purpose The Vulkan 1.3 features the backend needs (ADR-0088), each `true` if present
+@fields
+  dynamic_rendering: bool — `dynamicRendering`
+  synchronization2: bool — `synchronization2`
+  timeline_semaphore: bool — `timelineSemaphore`
+  buffer_device_address: bool — `bufferDeviceAddress`
+  descriptor_binding_partially_bound: bool — `descriptorBindingPartiallyBound`
+  descriptor_binding_sampled_image_update_after_bind: bool — `descriptorBindingSampledImageUpdateAfterBind`
+  descriptor_binding_storage_image_update_after_bind: bool — `descriptorBindingStorageImageUpdateAfterBind`
+  descriptor_binding_update_unused_while_pending: bool — `descriptorBindingUpdateUnusedWhilePending`
+  shader_storage_image_read_without_format: bool — `shaderStorageImageReadWithoutFormat`
+  shader_storage_image_write_without_format: bool — `shaderStorageImageWriteWithoutFormat`
+  shader_int64: bool — `shaderInt64` (buffer pointers)
+  shader_draw_parameters: bool — `shaderDrawParameters` (Slang's `SV_VertexID` declares `DrawParameters`)
+  sampler_anisotropy: bool — `samplerAnisotropy` (optional: without it `LinearRepeat` is not anisotropic)
+  shader_sampled_image_array_non_uniform_indexing: bool — `shaderSampledImageArrayNonUniformIndexing` (per-pixel bindless texture indices)
+  shader_storage_image_array_non_uniform_indexing: bool — `shaderStorageImageArrayNonUniformIndexing`
+  independent_blend: bool — `independentBlend` (per-target write masks; absent in records made before 4.3b2).
+  fragment_stores_and_atomics: bool — `fragmentStoresAndAtomics` (optional; virtual shadow maps, M4 4.7a); false in records made before 4.7a.
+@methods missing
+@implements [Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-rhi-vulkan/src/record.rs
+@source_line 42
+
+---
+
+@fn Features.missing
+@purpose The required features this set lacks, by Vulkan name (`samplerAnisotropy` is optional)
+@sig (self) -> [str]
+@source_file crates/concordia-rhi-vulkan/src/record.rs
+@source_line 84
+
+---
+
+@type MeshRecord
+@kind struct
+@purpose `VK_EXT_mesh_shader`'s features and limits, as the probe reads them (M4 4.3b).
+@fields
+  mesh_shader: bool — `meshShader`
+  task_shader: bool — `taskShader`
+  max_output_vertices: u32 — `maxMeshOutputVertices`
+  max_output_primitives: u32 — `maxMeshOutputPrimitives`
+  max_payload_bytes: u32 — `maxTaskPayloadSize`
+  max_mesh_invocations: u32 — `maxMeshWorkGroupInvocations`
+  max_task_invocations: u32 — `maxTaskWorkGroupInvocations`
+  max_mesh_groups: [u32; 3] — `maxMeshWorkGroupCount`
+  max_mesh_groups_total: u32 — `maxMeshWorkGroupTotalCount`
+  max_task_groups: [u32; 3] — `maxTaskWorkGroupCount`
+  max_task_groups_total: u32 — `maxTaskWorkGroupTotalCount`
+@methods meets_portable_limits
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-rhi-vulkan/src/record.rs
+@source_line 135
+
+---
+
+@fn MeshRecord.meets_portable_limits
+@purpose The device takes what the RHI lets a mesh pipeline or draw ask for (the portable limits)
+@sig (self) -> bool
+@source_file crates/concordia-rhi-vulkan/src/record.rs
+@source_line 162
+
+---
+
+@type RayRecord
+@kind struct
+@purpose `VK_KHR_acceleration_structure`'s and `VK_KHR_ray_query`'s features and limits (M9 9.0b1).
+@fields
+  acceleration_structure: bool — `accelerationStructure`
+  ray_query: bool — `rayQuery`
+  acceleration_structure_update_after_bind: bool — `descriptorBindingAccelerationStructureUpdateAfterBind` (set 3 is update-after-bind)
+  min_scratch_offset_alignment: u32 — `minAccelerationStructureScratchOffsetAlignment`
+@methods complete
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-rhi-vulkan/src/record.rs
+@source_line 184
+
+---
+
+@fn RayRecord.complete
+@purpose Every feature ray queries need is present
+@sig (self) -> bool
+@source_file crates/concordia-rhi-vulkan/src/record.rs
+@source_line 211
+
+---
+
+@type ResolveMode
+@kind enum
+@purpose One `VkResolveModeFlagBits` mode, as the probe reports it
+@variants
+  | SampleZero — `SAMPLE_ZERO`
+  | Average — `AVERAGE`
+  | Min — `MIN`
+  | Max — `MAX`
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize]
+@source_file crates/concordia-rhi-vulkan/src/record.rs
+@source_line 221
+
+---
+
+@type ProbeRecord
+@kind struct
+@purpose The raw facts a Vulkan probe reads from a physical device
+@fields
+  device_name: str — `deviceName`
+  device_type: DeviceType — `deviceType`
+  api_version: [u32; 3] — `apiVersion` as `major.minor.patch`.
+  unified_memory: bool — Every memory heap is device-local and some host-visible type is device-local
+  features: Features — The required (and optional) features
+  msaa_sample_counts: [SampleCount] — Color MSAA counts both color and depth framebuffers support, ascending
+  max_buffer_bytes: u64 — `maxBufferSize` (maintenance4)
+  max_update_after_bind_sampled_images: u32 — `maxDescriptorSetUpdateAfterBindSampledImages`
+  max_update_after_bind_storage_images: u32 — `maxDescriptorSetUpdateAfterBindStorageImages`
+  max_per_stage_update_after_bind_sampled_images: u32 — `maxPerStageDescriptorUpdateAfterBindSampledImages`
+  max_per_stage_update_after_bind_storage_images: u32 — `maxPerStageDescriptorUpdateAfterBindStorageImages`
+  graphics_compute_queue: bool — Some queue family supports graphics and compute
+  queue_timestamp_valid_bits: u32 — `timestampValidBits` of the chosen graphics queue (0: no timestamps)
+  timestamp_period_ns: f32 — `timestampPeriod` in nanoseconds per tick
+  extensions: [str] — Device extensions of interest present (`VK_EXT_mesh_shader`, [`RAY_EXTENSIONS`], `VK_KHR_portability_subset`,...
+  surface_extensions: [str] — The instance's surface extensions (`VK_KHR_surface` and the platform ones), sorted; empty in records made before...
+  mesh: MeshRecord? — Mesh-shader features and limits when `VK_EXT_mesh_shader` is present; `None` without it and in records made before 4.3b.
+  depth_resolve_modes: [ResolveMode] — `supportedDepthResolveModes`, ascending; empty in records made before 4.4b.
+  max_framebuffer_extent: u32 — The smaller of `maxFramebufferWidth` and `maxFramebufferHeight`; 0 in records made before 4.7a.
+  max_image_dimension_3d: u32 — `maxImageDimension3D`; 0 in records made before 9.0b3.
+  ray: RayRecord? — Ray-query features when [`RAY_EXTENSIONS`] are present; `None` without them and in records made before 9.0b1.
+@methods missing, ray_queries, bindless_textures, texture_descriptors
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-rhi-vulkan/src/record.rs
+@source_line 235
+
+---
+
+@fn ProbeRecord.missing
+@purpose Why this device can't run the backend (empty if it can)
+@sig (self) -> [str]
+@calls [Features.missing]
+@source_file crates/concordia-rhi-vulkan/src/record.rs
+@source_line 293
+
+---
+
+@fn ProbeRecord.ray_queries
+@purpose The device can trace ray queries (extensions and features present)
+@sig (self) -> bool
+@calls [ProbeRecord.missing, has_ray_extensions, RayRecord.complete]
+@source_file crates/concordia-rhi-vulkan/src/record.rs
+@source_line 307
+
+---
+
+@fn ProbeRecord.bindless_textures
+@purpose 2D textures the bindless table can hold on this device, after the 3D tables' share of the per-set limits
+@sig (self) -> u32
+@calls [ProbeRecord.texture_descriptors]
+@source_file crates/concordia-rhi-vulkan/src/record.rs
+@source_line 315
+
+---
+
+@fn ProbeRecord.texture_descriptors
+@purpose Image descriptors one set can hold on this device
+@sig (self) -> u32
+@source_file crates/concordia-rhi-vulkan/src/record.rs
+@source_line 322
+
+---
+
+@type VkBuffer
+@kind struct
+@purpose A live buffer
+@fields
+  raw: Buffer
+  allocation: Allocation
+  desc: BufferDesc
+  bindless: u32? — Its slot in the buffer address table
+  address: DeviceAddress — Its device address (0 without one)
+@methods mapped
+@source_file crates/concordia-rhi-vulkan/src/resources.rs
+@source_line 13
+
+---
+
+@fn VkBuffer.mapped
+@purpose Its mapped bytes, for `Upload` and `Readback` buffers
+@sig (mut self) -> bytes ! RhiError
+@calls [concordia-rhi.RhiError.invalid]
+@source_file crates/concordia-rhi-vulkan/src/resources.rs
+@source_line 157
+
+---
+
+@type VkTexture
+@kind struct
+@purpose A live texture
+@fields
+  raw: Image
+  view: ImageView — Every mip (sampling)
+  mip0: ImageView — Mip 0 only (attachments, storage); equal to `view` for single-mip textures
+  allocation: Allocation? — Its own memory, or `None` when placed in a heap
+  desc: TextureDesc
+  state: TexState
+  bindless: u32? — Its slot in the texture tables
+  swapchain: bool — A swapchain image: the swapchain owns the image and its view, so freeing skips them
+@source_file crates/concordia-rhi-vulkan/src/resources.rs
+@source_line 24
+
+---
+
+@type VkHeap
+@kind struct
+@purpose Memory for placed textures
+@fields
+  allocation: Allocation
+  size: u64
+  memory_type_bits: u32 — Memory types every placed texture must accept
+@source_file crates/concordia-rhi-vulkan/src/resources.rs
+@source_line 41
+
+---
+
+@type Dead
+@kind enum
+@purpose Anything waiting for the GPU to finish before it is freed
+@variants
+  | Buffer(VkBuffer)
+  | Texture(VkTexture)
+  | Heap(VkHeap)
+  | Pipeline(Pipeline)
+  | Semaphore(Semaphore)
+  | Accel(VkAccel) — An acceleration structure: the device destroys the structure (`accel::destroy`), then this frees its memory
+@source_file crates/concordia-rhi-vulkan/src/resources.rs
+@source_line 49
+
+---
+
+@type Ctx
+@kind struct
+@purpose What resource creation needs from the device
+@fields
+  device: Device
+  allocator: Allocator
+@source_file crates/concordia-rhi-vulkan/src/resources.rs
+@source_line 61
+
+---
+
+@type Placement
+@kind enum
+@purpose Where a texture's memory comes from
+@variants
+  | Own — Its own allocation
+  | Placed(VkHeap, u64) — `offset` bytes into a heap
+@source_file crates/concordia-rhi-vulkan/src/resources.rs
+@source_line 213
+
+---
+
+@type Model
+@kind enum
+@purpose A shader stage's SPIR-V execution model
+@variants
+  | Vertex = 0 — `Vertex`
+  | Fragment = 4 — `Fragment`
+  | Compute = 5 — `GLCompute`
+  | Task = 5364 — `TaskEXT` (`VK_EXT_mesh_shader`)
+  | Mesh = 5365 — `MeshEXT`
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-rhi-vulkan/src/spirv.rs
+@source_line 28
+
+---
+
+@type Facts
+@kind struct
+@purpose What one pass over the module finds
+@fields
+  entries: [(u32, str)] — Every `(execution model, name)` declared
+  pointers: dict[u32, (u32, u32)] — `OpTypePointer` result ids: storage class and pointee
+  function_variables: [(u32, u32)] — Function-storage `OpVariable`s: result id and type
+  pointer_decorated: set[u32] — Ids decorated `AliasedPointer` or `RestrictPointer`
+@methods pointer_rule
+@implements [Default]
+@source_file crates/concordia-rhi-vulkan/src/spirv.rs
+@source_line 76
+
+---
+
+@fn Facts.pointer_rule
+@purpose A function variable holding a physical-storage-buffer pointer must say how it aliases
+@sig (self) -> None ! str
+@source_file crates/concordia-rhi-vulkan/src/spirv.rs
+@source_line 89
+
+---
+
+@type SurfaceLimits
+@kind struct
+@purpose What a surface allows (`vkGetPhysicalDeviceSurfaceCapabilitiesKHR` and present modes)
+@fields
+  min_images: u32 — `minImageCount`
+  max_images: u32 — `maxImageCount` (0: no limit)
+  current_extent: [u32; 2]? — `currentExtent`, or `None` when the swapchain decides (`0xFFFFFFFF`)
+  min_extent: [u32; 2] — `minImageExtent`
+  max_extent: [u32; 2] — `maxImageExtent`
+  usage: ImageUsageFlags — `supportedUsageFlags`
+  composite_alpha: CompositeAlphaFlagsKHR — `supportedCompositeAlpha`
+  present_modes: [PresentModeKHR] — The surface's present modes
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-rhi-vulkan/src/swapchain.rs
+@source_line 9
+
+---
+
+@type swapchain::Plan
+@kind struct
+@purpose How to build a swapchain
+@fields
+  images: u32 — Images to ask for
+  extent: [u32; 2] — Image size
+  present_mode: PresentModeKHR — Present mode
+  composite_alpha: CompositeAlphaFlagsKHR — Composite alpha
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-rhi-vulkan/src/swapchain.rs
+@source_line 30
+
+---
+
+@type SurfaceChoice
+@kind struct
+@purpose The swapchain's surface format and the format its image views use
+@fields
+  surface: SurfaceFormatKHR — The swapchain's format and color space
+  view: Format — The views' format (sRGB over a UNORM swapchain when `mutable`)
+  mutable: bool — The swapchain needs `MUTABLE_FORMAT` (`VK_KHR_swapchain_mutable_format`)
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-rhi-vulkan/src/swapchain.rs
+@source_line 46
+
+---
+
+@type Queries
+@kind struct
+@purpose Which queries a timed submission writes
+@fields
+  scopes: [(TimerScope, u32, u32)] — Each scope with its begin and end query
+  count: u32 — Total queries (the first and last bracket the list)
+@methods plan, begin, end, timing
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-rhi-vulkan/src/timing.rs
+@source_line 8
+
+---
+
+@fn Queries.plan
+@purpose The queries for `commands`, with scopes only if the device times passes
+@sig (commands: [Command], scopes: bool) -> Queries
+@source_file crates/concordia-rhi-vulkan/src/timing.rs
+@source_line 17
+
+---
+
+@fn Queries.begin
+@purpose The query `BeginTimer(scope)` writes, if timed
+@sig (self, scope: TimerScope) -> u32?
+@source_file crates/concordia-rhi-vulkan/src/timing.rs
+@source_line 35
+
+---
+
+@fn Queries.end
+@purpose The query the `EndTimer` closing `scope` writes, if timed
+@sig (self, scope: TimerScope) -> u32?
+@source_file crates/concordia-rhi-vulkan/src/timing.rs
+@source_line 40
+
+---
+
+@fn Queries.timing
+@purpose The timing from each query's ticks (`None`: not available), `period_ns` per tick and the queue's `valid_bits`
+@sig (self, ticks: [u64?], period_ns: f32, valid_bits: u32) -> GpuTiming
+@source_file crates/concordia-rhi-vulkan/src/timing.rs
+@source_line 46
+
+---
+
+@type TexState
+@kind struct
+@purpose What the planner knows about a texture
+@fields
+  home: Layout — The layout it rests in between steps
+  defined: bool — False after an aliasing barrier: its next use discards the contents (from `Undefined`)
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-rhi-vulkan/src/track.rs
+@source_line 11
+
+---
+
+@type Transition
+@kind struct
+@purpose One layout transition
+@fields
+  texture: Texture — The texture
+  from: Layout — Layout before
+  to: Layout — Layout after
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-rhi-vulkan/src/track.rs
+@source_line 20
+
+---
+
+@type Op
+@kind enum
+@purpose What the encoder emits, in order
+@variants
+  | Barrier([Transition]) — A global memory barrier (all commands, all memory) plus these transitions
+  | Command(usize) — Translate command `n` of the list
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-rhi-vulkan/src/track.rs
+@source_line 31
+
+---
+
+@type Planner
+@kind struct
+@fields
+  textures: dict[Texture, TexState]
+  ops: [Op]
+  pending: [Transition] — Transitions back to home layouts owed by the previous step
+@methods command, pass, step, enter, leave, flush_returns, copy_layout, state
+@source_file crates/concordia-rhi-vulkan/src/track.rs
+@source_line 82
+
+---
+
+@fn Planner.command
+@purpose Plans the command at `at`; returns the index of the next unplanned command
+@sig (mut self, commands: [Command], at: usize) -> usize ! Texture
+@calls [Planner.pass, Planner.step, Planner.copy_layout, Planner.state]
+@source_file crates/concordia-rhi-vulkan/src/track.rs
+@source_line 91
+
+---
+
+@fn Planner.pass
+@purpose A render pass is one step: every command up to its `EndRenderPass`, with no barriers inside
+@sig (mut self, commands: [Command], at: usize, desc: RenderPassDesc) -> usize ! Texture
+@calls [Planner.enter, Planner.leave]
+@source_file crates/concordia-rhi-vulkan/src/track.rs
+@source_line 128
+
+---
+
+@fn Planner.step
+@purpose A one-command step
+@sig (mut self, at: usize, needs: [(Texture, Layout)]) -> usize ! Texture
+@calls [Planner.enter, Planner.leave]
+@source_file crates/concordia-rhi-vulkan/src/track.rs
+@source_line 154
+
+---
+
+@fn Planner.enter
+@purpose The barrier before a step: last step's returns, this step's entries, and the global barrier
+@sig (mut self, needs: [(Texture, Layout)]) -> None ! Texture
+@calls [Planner.state]
+@source_file crates/concordia-rhi-vulkan/src/track.rs
+@source_line 162
+
+---
+
+@fn Planner.leave
+@purpose Owes a return to home for every texture this step moved
+@sig (mut self, needs: [(Texture, Layout)]) -> None ! Texture
+@calls [Planner.state]
+@source_file crates/concordia-rhi-vulkan/src/track.rs
+@source_line 185
+
+---
+
+@fn Planner.flush_returns
+@purpose Emits the returns still owed at the end of the list
+@sig (mut self) -> None
+@source_file crates/concordia-rhi-vulkan/src/track.rs
+@source_line 200
+
+---
+
+@fn Planner.copy_layout
+@sig (mut self, texture: Texture, optimal: Layout) -> Layout ! Texture
+@calls [copy_layout, Planner.state]
+@source_file crates/concordia-rhi-vulkan/src/track.rs
+@source_line 207
+
+---
+
+@fn Planner.state
+@sig (mut self, texture: Texture) -> TexState ! Texture
+@source_file crates/concordia-rhi-vulkan/src/track.rs
+@source_line 211
+
+---
+
+@type ValidationLog
+@kind newtype
+@purpose Error-severity messages the validation layer reported; tests fail when it is not empty
+@fields
+  0: Arc[Mutex[[str]]]
+@methods new, errors, take, push, user_data
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-rhi-vulkan/src/validation.rs
+@source_line 10
+
+---
+
+@fn ValidationLog.new
+@purpose An empty log
+@sig () -> ValidationLog
+@source_file crates/concordia-rhi-vulkan/src/validation.rs
+@source_line 14
+
+---
+
+@fn ValidationLog.errors
+@purpose Every error reported so far
+@sig (self) -> [str]
+@source_file crates/concordia-rhi-vulkan/src/validation.rs
+@source_line 19
+
+---
+
+@fn ValidationLog.take
+@purpose Removes and returns every error reported so far
+@sig (self) -> [str]
+@source_file crates/concordia-rhi-vulkan/src/validation.rs
+@source_line 24
+
+---
+
+@fn ValidationLog.push
+@sig (self, message: str) -> None
+@source_file crates/concordia-rhi-vulkan/src/validation.rs
+@source_line 31
+
+---
+
+@fn ValidationLog.user_data
+@purpose The pointer the messenger hands back to [`callback`]; valid while this log lives
+@sig (self) -> *c_void
+@source_file crates/concordia-rhi-vulkan/src/validation.rs
+@source_line 38
+
+---
+
+@type Wsi
+@kind struct
+@purpose The window-system functions a device with `VK_KHR_swapchain` loads
+@fields
+  surface: Instance
+  swapchain: Device
+@methods supports, formats, limits, build, fill, destroy, destroy_surface, transform
+@source_file crates/concordia-rhi-vulkan/src/wsi.rs
+@source_line 18
+
+---
+
+@fn Wsi.supports
+@purpose Whether `family` on `physical` can present to `surface`
+@sig (self, physical: PhysicalDevice, family: u32, surface: SurfaceKHR) -> bool ! RhiError
+@calls [error]
+@source_file crates/concordia-rhi-vulkan/src/wsi.rs
+@source_line 118
+
+---
+
+@fn Wsi.formats
+@purpose The formats `surface` offers
+@sig (self, physical: PhysicalDevice, surface: SurfaceKHR) -> [SurfaceFormatKHR] ! RhiError
+@calls [error]
+@source_file crates/concordia-rhi-vulkan/src/wsi.rs
+@source_line 133
+
+---
+
+@fn Wsi.limits
+@purpose What `surface` allows now
+@sig (self, physical: PhysicalDevice, surface: SurfaceKHR) -> SurfaceLimits ! RhiError
+@calls [error]
+@source_file crates/concordia-rhi-vulkan/src/wsi.rs
+@source_line 147
+
+---
+
+@fn Wsi.build
+@purpose Builds a swapchain for `surface` following `plan`, replacing `old` (may be null)
+@sig (self, device: Device, surface: VkSurface, plan: Plan, transform: SurfaceTransformFlagsKHR, old: SwapchainKHR) -> Chain ! RhiError
+@calls [error, Wsi.fill, Wsi.destroy]
+@source_file crates/concordia-rhi-vulkan/src/wsi.rs
+@source_line 178
+
+---
+
+@fn Wsi.fill
+@purpose Gets the chain's images and makes a view and a rendered semaphore for each
+@sig (self, device: Device, format: Format, chain: Chain) -> None ! RhiError
+@calls [error, binary_semaphore]
+@source_file crates/concordia-rhi-vulkan/src/wsi.rs
+@source_line 230
+
+---
+
+@fn Wsi.destroy
+@purpose Destroys a chain whose images the GPU no longer uses
+@sig (self, device: Device, chain: Chain) -> None
+@source_file crates/concordia-rhi-vulkan/src/wsi.rs
+@source_line 262
+
+---
+
+@fn Wsi.destroy_surface
+@purpose Destroys a surface, its chain and its semaphores (after the queue went idle)
+@sig (self, device: Device, surface: VkSurface) -> None
+@calls [Wsi.destroy]
+@source_file crates/concordia-rhi-vulkan/src/wsi.rs
+@source_line 276
+
+---
+
+@fn Wsi.transform
+@purpose The surface's current transform (for `preTransform`)
+@sig (self, physical: PhysicalDevice, surface: SurfaceKHR) -> SurfaceTransformFlagsKHR ! RhiError
+@calls [error]
+@source_file crates/concordia-rhi-vulkan/src/wsi.rs
+@source_line 293
+
+---
+
+@type Chain
+@kind struct
+@purpose A swapchain and what is made per image
+@fields
+  raw: SwapchainKHR
+  extent: [u32; 2]
+  images: [Image]
+  views: [ImageView]
+  rendered: [Semaphore] — Signalled by the frame drawing into each image; presentation waits on it
+@source_file crates/concordia-rhi-vulkan/src/wsi.rs
+@source_line 24
+
+---
+
+@type Acquired
+@kind struct
+@purpose The image currently acquired from a surface
+@fields
+  index: u32
+  texture: Texture
+  semaphore: Semaphore — Signalled when the image is ready; the frame's submission waits on it
+@source_file crates/concordia-rhi-vulkan/src/wsi.rs
+@source_line 34
+
+---
+
+@type VkSurface
+@kind struct
+@purpose A surface: the native target's `VkSurfaceKHR`, its format and its swapchain
+@fields
+  raw: SurfaceKHR
+  format: Format
+  choice: SurfaceChoice
+  chain: Chain?
+  acquired: Acquired?
+  spare: [Semaphore] — Unsignalled acquire semaphores to reuse
+  stale: bool — Out of date or suboptimal: rebuild before the next acquire
+@source_file crates/concordia-rhi-vulkan/src/wsi.rs
+@source_line 42
+
+---
+
+@trait Quiesce
+@purpose A device the exit hook makes idle
+@extends Send, Sync
+@requires
+  fn quiesce(self) -> None
+@implementors [Inner]
+@source_file crates/concordia-rhi-vulkan/src/exit.rs
+@source_line 12
+
+---
+
+@fn Quiesce.quiesce
+@purpose Waits for the GPU under the device's lock (after [`gate`] is shut, no call follows)
+@sig (self) -> None
+@source_file crates/concordia-rhi-vulkan/src/exit.rs
+@source_line 14
+
+---
+
+@fn accel::plan
+@purpose Plans `desc` (validated by the caller): buffers looked up and checked, a top level's instance rows written to a new...
+@sig (ctx: Ctx, resources: Resources, desc: AccelDesc) -> Plan ! RhiError
+@calls [triangles, instances_plan]
+@source_file crates/concordia-rhi-vulkan/src/accel.rs
+@source_line 56
+
+---
+
+@fn triangles
+@sig (resources: Resources, geometry: [TriangleGeometry]) -> Plan ! RhiError
+@calls [input_buffer, check_input, concordia-rhi.TriangleGeometry.vertex_bytes_end, concordia-rhi.TriangleGeometry.index_bytes_end]
+@source_file crates/concordia-rhi-vulkan/src/accel.rs
+@source_line 67
+
+---
+
+@fn input_buffer
+@sig (resources: Resources, buffer: Buffer, k: usize, what: str) -> VkBuffer ! RhiError
+@calls [Resources.buffer, accel::invalid]
+@source_file crates/concordia-rhi-vulkan/src/accel.rs
+@source_line 112
+
+---
+
+@fn instances_plan
+@sig (ctx: Ctx, resources: Resources, instances: [AccelInstance]) -> Plan ! RhiError
+@calls [Resources.accel, accel::invalid, instance_row, create_buffer, VkBuffer.mapped, free]
+@source_file crates/concordia-rhi-vulkan/src/accel.rs
+@source_line 125
+
+---
+
+@fn instance_row
+@purpose One instance row: the transform's rows, `id` as the custom index, opaque as on Metal
+@sig (i: AccelInstance, bottom: DeviceAddress) -> AccelerationStructureInstanceKHR
+@source_file crates/concordia-rhi-vulkan/src/accel.rs
+@source_line 186
+
+---
+
+@fn check_input
+@purpose A build input must have `ACCEL_INPUT` and hold `needed` bytes
+@sig (desc: BufferDesc, needed: u64, what: str) -> None ! RhiError
+@calls [accel::invalid]
+@source_file crates/concordia-rhi-vulkan/src/accel.rs
+@source_line 208
+
+---
+
+@fn align_up
+@purpose `value` rounded up to a multiple of `align` (0 or 1: unchanged)
+@sig (value: u64, align: u64) -> u64
+@source_file crates/concordia-rhi-vulkan/src/accel.rs
+@source_line 225
+
+---
+
+@fn accel::allocate
+@purpose The structure `plan` needs, created (not yet built), and its scratch buffer
+@sig (ctx: Ctx, fns: Device, plan: Plan, label: str, scratch_align: u64) -> (VkAccel, VkBuffer) ! RhiError
+@calls [accel::Plan.info, accel::Plan.counts, create_buffer_with, gpu_buffer, free, error]
+@source_file crates/concordia-rhi-vulkan/src/accel.rs
+@source_line 233
+
+---
+
+@fn gpu_buffer
+@sig (size: u64, label: str) -> BufferDesc
+@source_file crates/concordia-rhi-vulkan/src/accel.rs
+@source_line 296
+
+---
+
+@fn record_build
+@purpose Records the build of `accel` from `plan`, after every earlier write and before any later read
+@sig (device: Device, fns: Device, cb: CommandBuffer, (plan,accel,scratch): (Plan, VkAccel, VkBuffer), scratch_align: u64) -> None
+@calls [accel::Plan.info, align_up]
+@source_file crates/concordia-rhi-vulkan/src/accel.rs
+@source_line 306
+
+---
+
+@fn destroy
+@purpose Destroys `accel`'s structure (the GPU has finished with it) and returns its memory to free
+@sig (fns: Device, accel: VkAccel) -> VkBuffer
+@source_file crates/concordia-rhi-vulkan/src/accel.rs
+@source_line 342
+
+---
+
+@fn accel::invalid
+@sig (reason: str) -> RhiError
+@source_file crates/concordia-rhi-vulkan/src/accel.rs
+@source_line 348
+
+---
+
+@fn stages
+@purpose The stages that read the tables and push constants: every stage the device has (the object and mesh stages only with...
+@sig (mesh: bool, task: bool) -> ShaderStageFlags
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 19
+
+---
+
+@fn place
+@purpose Where a dimension's textures live: their slots' capacity, and their binding in sets 1 and 2
+@sig (dimension: TextureDimension) -> (u32, u32, u32)
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 105
+
+---
+
+@fn image_write
+@purpose A write of `info.len()` image descriptors into `binding` from element `index`
+@sig (set: DescriptorSet, (binding,index): (u32, u32), kind: DescriptorType, info: [DescriptorImageInfo]) -> WriteDescriptorSet
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 307
+
+---
+
+@fn table_flags
+@sig () -> DescriptorBindingFlags
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 560
+
+---
+
+@fn create_address_table
+@sig (ctx: Ctx) -> VkBuffer ! RhiError
+@calls [create_buffer, VkBuffer.mapped]
+@source_file crates/concordia-rhi-vulkan/src/bindless.rs
+@source_line 566
+
+---
+
+@fn format
+@purpose The pixel format
+@sig (format: Format) -> Format
+@source_file crates/concordia-rhi-vulkan/src/convert.rs
+@source_line 14
+
+---
+
+@fn aspect
+@purpose The aspect a format's views and copies address
+@sig (format: Format) -> ImageAspectFlags
+@calls [concordia-rhi.Format.is_depth]
+@source_file crates/concordia-rhi-vulkan/src/convert.rs
+@source_line 32
+
+---
+
+@fn buffer_usage
+@purpose Buffer usage
+@sig (usage: BufferUsage, ray: bool) -> BufferUsageFlags
+@source_file crates/concordia-rhi-vulkan/src/convert.rs
+@source_line 42
+
+---
+
+@fn texture_usage
+@purpose Image usage; render targets become color or depth attachments by format
+@sig (usage: TextureUsage, format: Format) -> ImageUsageFlags
+@calls [concordia-rhi.Format.is_depth]
+@source_file crates/concordia-rhi-vulkan/src/convert.rs
+@source_line 76
+
+---
+
+@fn format_features
+@purpose The format features `usage` needs
+@sig (usage: TextureUsage, format: Format) -> FormatFeatureFlags
+@calls [concordia-rhi.Format.is_depth]
+@source_file crates/concordia-rhi-vulkan/src/convert.rs
+@source_line 97
+
+---
+
+@fn layout
+@purpose The image layout
+@sig (layout: Layout) -> ImageLayout
+@source_file crates/concordia-rhi-vulkan/src/convert.rs
+@source_line 118
+
+---
+
+@fn samples
+@purpose The sample count flag
+@sig (count: SampleCount) -> SampleCountFlags
+@calls [concordia-rhi.SampleCount.get]
+@source_file crates/concordia-rhi-vulkan/src/convert.rs
+@source_line 133
+
+---
+
+@fn sample_counts
+@purpose The sample counts in a Vulkan mask, ascending
+@sig (mask: SampleCountFlags) -> [SampleCount]
+@calls [samples]
+@source_file crates/concordia-rhi-vulkan/src/convert.rs
+@source_line 138
+
+---
+
+@fn compare
+@purpose The depth comparison
+@sig (op: CompareOp) -> CompareOp
+@source_file crates/concordia-rhi-vulkan/src/convert.rs
+@source_line 146
+
+---
+
+@fn cull
+@purpose Face culling
+@sig (mode: CullMode) -> CullModeFlags
+@source_file crates/concordia-rhi-vulkan/src/convert.rs
+@source_line 158
+
+---
+
+@fn blend
+@purpose One color target's blend state
+@sig (mode: BlendMode) -> PipelineColorBlendAttachmentState
+@source_file crates/concordia-rhi-vulkan/src/convert.rs
+@source_line 167
+
+---
+
+@fn sampler
+@purpose A static sampler (`anisotropy`: the device's sampler anisotropy feature)
+@sig (sampler: StaticSampler, anisotropy: bool) -> SamplerCreateInfo
+@calls [concordia-rhi.StaticSampler.is_linear, concordia-rhi.StaticSampler.repeats]
+@source_file crates/concordia-rhi-vulkan/src/convert.rs
+@source_line 188
+
+---
+
+@fn load
+@purpose The attachment load op and clear value
+@sig (op: LoadOp) -> (AttachmentLoadOp, ClearValue)
+@calls [clear]
+@source_file crates/concordia-rhi-vulkan/src/convert.rs
+@source_line 212
+
+---
+
+@fn clear
+@sig (value: ClearValue) -> ClearValue
+@source_file crates/concordia-rhi-vulkan/src/convert.rs
+@source_line 220
+
+---
+
+@fn store
+@purpose The attachment store op
+@sig (op: StoreOp) -> AttachmentStoreOp
+@source_file crates/concordia-rhi-vulkan/src/convert.rs
+@source_line 232
+
+---
+
+@fn memory
+@purpose Where gpu-allocator places a buffer
+@sig (location: MemoryLocation) -> MemoryLocation
+@source_file crates/concordia-rhi-vulkan/src/convert.rs
+@source_line 240
+
+---
+
+@fn error
+@purpose A failed Vulkan call as an RHI error; `what` names the call
+@sig (what: str, result: vk.Result) -> RhiError
+@calls [concordia-rhi.RhiError.invalid]
+@source_file crates/concordia-rhi-vulkan/src/convert.rs
+@source_line 249
+
+---
+
+@fn retire_loop
+@purpose Retires finished submissions until `stop`, polling the timeline under the state lock (`retire`) and making no Vulkan...
+@sig (inner: Inner, stop: AtomicBool) -> None
+@calls [Inner.oldest_in_flight, Inner.retire]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 210
+
+---
+
+@fn device::no_device
+@sig (reason: impl Into[str]) -> RhiError
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 230
+
+---
+
+@fn device::choose
+@purpose The chosen physical device and its record
+@sig (instance: Instance) -> Candidate ! RhiError
+@calls [Instance.candidates, record::choose]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 237
+
+---
+
+@fn can_present
+@purpose Whether the instance can make surfaces and the device can present (`VK_KHR_swapchain`)
+@sig (instance: Instance, chosen: Candidate) -> bool
+@calls [Instance.has_surface]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1222
+
+---
+
+@fn binary_info
+@purpose A binary semaphore in a submission (waited on or signalled by all commands)
+@sig (semaphore: Semaphore) -> SemaphoreSubmitInfo
+@calls [semaphore_info]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1232
+
+---
+
+@fn semaphore_info
+@sig (semaphore: Semaphore, value: u64) -> SemaphoreSubmitInfo
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1236
+
+---
+
+@fn waits
+@sig (state: State, wait: [(Timeline, u64)]) -> [SemaphoreSubmitInfo] ! RhiError
+@calls [semaphore_info, Resources.timeline]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1243
+
+---
+
+@fn signals
+@sig (state: State, signal: [(Timeline, u64)]) -> [SemaphoreSubmitInfo] ! RhiError
+@calls [Resources.timeline, semaphore_info, concordia-rhi.RhiError.invalid]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1252
+
+---
+
+@fn timeline_semaphore
+@sig (device: Device, initial: u64) -> Semaphore ! RhiError
+@calls [error]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1274
+
+---
+
+@fn create_logical
+@purpose The logical device: the required features, plus `VK_EXT_mesh_shader` when `caps` (masked) has mesh shaders, the...
+@sig (chosen: Candidate, instance: Instance, (presents,mutable_format): (bool, bool), caps: RhiCaps) -> Device ! RhiError
+@calls [error]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1286
+
+---
+
+@fn destroy_accel
+@purpose Destroys an acceleration structure's object (with `fns`), leaving its memory to free
+@sig (fns: Device?, dead: Dead) -> Dead
+@calls [destroy]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1368
+
+---
+
+@fn run_once
+@purpose Records `record` into a one-off command buffer from `pool`, submits it to `queue` and waits
+@sig (device: Device, queue: Queue, pool: CommandPool, record: fn(CommandBuffer) -> None) -> None ! RhiError
+@calls [error]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1376
+
+---
+
+@fn clear_to_general
+@purpose Records moving a 1×1 color `image` from `Undefined` to `General`, cleared to zero and visible to any later read
+@sig (device: Device, cb: CommandBuffer, image: Image) -> None
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1426
+
+---
+
+@fn byte_range
+@sig (available: usize, offset: u64, len: u64) -> Range[usize] ! RhiError
+@calls [concordia-rhi.RhiError.invalid]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1961
+
+---
+
+@fn ending
+@purpose The error for a call made after the process began to end
+@sig () -> RhiError
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1987
+
+---
+
+@fn device::probe_record
+@purpose The record of the device `new` would open, without opening it
+@sig (validation: Validation) -> ProbeRecord ! RhiError
+@calls [Instance.new, device::choose]
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 2093
+
+---
+
+@fn record
+@purpose Records `commands` after `inits` (new textures' moves to their home layouts)
+@sig (target: Target, resources: Resources, commands: [Command], inits: [Texture]) -> dict[Texture, TexState] ! RhiError
+@calls [named_textures, track::plan, stale, Recorder.begin, Recorder.barrier, Recorder.command, Recorder.abandon, Recorder.finish]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 41
+
+---
+
+@fn stale
+@sig (kind: str, index: u32, generation: u32) -> RhiError
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 73
+
+---
+
+@fn named_textures
+@purpose Every texture the list names, with its current state
+@sig (resources: Resources, commands: [Command]) -> dict[Texture, TexState] ! RhiError
+@calls [Resources.texture]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 82
+
+---
+
+@fn textures_of
+@sig (command: Command) -> [Texture]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 93
+
+---
+
+@fn encode::invalid
+@sig (reason: impl Into[str]) -> RhiError
+@calls [concordia-rhi.RhiError.invalid]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 126
+
+---
+
+@fn global
+@purpose A dependency on everything before by everything after, through all memory
+@sig () -> MemoryBarrier2
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 131
+
+---
+
+@fn span
+@sig (range: Range[u32]) -> u32 ! RhiError
+@calls [encode::invalid]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 851
+
+---
+
+@fn flipped_viewport
+@purpose A Y-up viewport: Vulkan's framebuffer y points down, so the height is negated (core since 1.1).
+@sig (v: Viewport) -> Viewport
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 859
+
+---
+
+@fn shrink
+@sig (extent: Extent2D, t: VkTexture) -> None
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 870
+
+---
+
+@fn resolve_mode
+@sig (format: Format) -> ResolveModeFlags
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 875
+
+---
+
+@fn within
+@sig (buffer: VkBuffer, offset: u64, size: u64) -> None ! RhiError
+@calls [encode::invalid]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 882
+
+---
+
+@fn image_region
+@purpose The copy region for mip `mip` of `desc` with rows of `bytes_per_row` at `offset` in `buffer`
+@sig (desc: TextureDesc, buffer: VkBuffer, offset: u64, bytes_per_row: u32, mip: u32) -> BufferImageCopy ! RhiError
+@calls [encode::invalid, concordia-rhi.Format.bytes_per_pixel, concordia-rhi.TextureDesc.mip_extent, within, aspect]
+@source_file crates/concordia-rhi-vulkan/src/encode.rs
+@source_line 893
+
+---
+
+@fn gate
+@purpose The process's gate
+@sig () -> ExitGate
+@source_file crates/concordia-rhi-vulkan/src/exit.rs
+@source_line 70
+
+---
+
+@fn register
+@purpose Tracks `device` for the exit hook, installing the hook on first use
+@sig (device: Weak[dyn Quiesce]) -> None
+@source_file crates/concordia-rhi-vulkan/src/exit.rs
+@source_line 76
+
+---
+
+@fn on_exit
+@purpose Shuts the gate, makes every live device idle, then waits for drops on other threads
+@sig () -> None
+@calls [ExitGate.shut, ExitGate.wait_for_drops]
+@source_file crates/concordia-rhi-vulkan/src/exit.rs
+@source_line 94
+
+---
+
+@fn instance::no_device
+@sig (reason: impl Into[str]) -> RhiError
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 59
+
+---
+
+@fn check_instance_version
+@sig (entry: Entry) -> None ! RhiError
+@calls [error, instance::no_device]
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 377
+
+---
+
+@fn choose_layer
+@purpose Whether to enable the validation layer
+@sig (entry: Entry, validation: Validation) -> bool ! RhiError
+@calls [error, instance::no_device]
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 393
+
+---
+
+@fn has_instance_extension
+@sig (entry: Entry, name: str) -> bool
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 412
+
+---
+
+@fn surface_extensions
+@purpose `VK_KHR_surface` and the platform surface extensions the loader has (none without it)
+@sig (entry: Entry) -> [str]
+@calls [has_instance_extension]
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 420
+
+---
+
+@fn create_instance
+@sig (entry: Entry, layer: bool, portability: bool, surfaces: [str]) -> Instance ! RhiError
+@calls [instance::no_device, error]
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 433
+
+---
+
+@fn device_type
+@sig (raw: PhysicalDeviceType) -> DeviceType
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 470
+
+---
+
+@fn resolve_modes
+@purpose The modes in `flags`, ascending
+@sig (flags: ResolveModeFlags) -> [ResolveMode]
+@source_file crates/concordia-rhi-vulkan/src/instance.rs
+@source_line 481
+
+---
+
+@fn probe
+@purpose Capabilities of the device [`new_headless`] would open
+@sig () -> RhiCaps ! RhiError
+@calls [probe_record, caps_from_record]
+@source_file crates/concordia-rhi-vulkan/src/lib.rs
+@source_line 93
+
+---
+
+@fn probe_record
+@purpose What the probe reads from the device [`new_headless`] would open
+@sig () -> ProbeRecord ! RhiError
+@calls [device::probe_record]
+@source_file crates/concordia-rhi-vulkan/src/lib.rs
+@source_line 98
+
+---
+
+@fn new_headless
+@purpose The best Vulkan device as an RHI device, validated as `CONCORDIA_VULKAN_VALIDATION` says
+@sig () -> dyn Device ! RhiError
+@calls [new_headless_masked]
+@source_file crates/concordia-rhi-vulkan/src/lib.rs
+@source_line 103
+
+---
+
+@fn new_headless_masked
+@purpose [`new_headless`] with `mask`'s features hidden: its caps report them missing and the device refuses them
+@sig (mask: CapsMask) -> dyn Device ! RhiError
+@calls [new_headless_with, Options.from_env]
+@source_file crates/concordia-rhi-vulkan/src/lib.rs
+@source_line 109
+
+---
+
+@fn new_headless_with
+@purpose The best Vulkan device opened with `options`
+@sig (options: Options) -> dyn Device ! RhiError
+@calls [VulkanDevice.new]
+@source_file crates/concordia-rhi-vulkan/src/lib.rs
+@source_line 117
+
+---
+
+@fn compile_error
+@sig (label: str, log: impl Into[str]) -> RhiError
+@source_file crates/concordia-rhi-vulkan/src/pipeline.rs
+@source_line 43
+
+---
+
+@fn module
+@sig (device: Device, source: ShaderSource, model: Model, label: str) -> Module ! RhiError
+@calls [concordia-rhi.RhiError.invalid, check, compile_error]
+@source_file crates/concordia-rhi-vulkan/src/pipeline.rs
+@source_line 50
+
+---
+
+@fn stage
+@sig (module: Module, flag: ShaderStageFlags) -> PipelineShaderStageCreateInfo
+@source_file crates/concordia-rhi-vulkan/src/pipeline.rs
+@source_line 74
+
+---
+
+@fn compute
+@purpose A compute pipeline (the group size comes from the shader's `LocalSize`)
+@sig (device: Device, layout: PipelineLayout, desc: ComputePipelineDesc) -> VkPipeline ! RhiError
+@calls [concordia-rhi.RhiError.invalid, module, stage, compile_error]
+@source_file crates/concordia-rhi-vulkan/src/pipeline.rs
+@source_line 85
+
+---
+
+@fn check_graphics
+@sig (desc: GraphicsPipelineDesc, caps: RhiCaps) -> None ! RhiError
+@calls [concordia-rhi.RhiError.invalid, concordia-rhi.pipeline_targets, concordia-rhi.Format.is_depth, concordia-rhi.SampleCount.get]
+@source_file crates/concordia-rhi-vulkan/src/pipeline.rs
+@source_line 110
+
+---
+
+@fn graphics
+@purpose A graphics pipeline: vertex pulling, triangle lists, dynamic viewport and scissor
+@sig (device: Device, layout: PipelineLayout, desc: GraphicsPipelineDesc, caps: RhiCaps) -> VkPipeline ! RhiError
+@calls [check_graphics, module, stage, Fixed.create]
+@source_file crates/concordia-rhi-vulkan/src/pipeline.rs
+@source_line 144
+
+---
+
+@fn mesh
+@purpose A mesh pipeline: optional task stage, mesh stage, optional fragment stage, with the graphics pipelines'...
+@sig (device: Device, layout: PipelineLayout, desc: MeshPipelineDesc, caps: RhiCaps) -> VkPipeline ! RhiError
+@calls [concordia-rhi.MeshPipelineDesc.validate, module, stage, concordia-rhi.SampleCount.get, Fixed.create]
+@source_file crates/concordia-rhi-vulkan/src/pipeline.rs
+@source_line 180
+
+---
+
+@fn has_ray_extensions
+@purpose `extensions` (as recorded) has every one of [`RAY_EXTENSIONS`]
+@sig (extensions: [str]) -> bool
+@source_file crates/concordia-rhi-vulkan/src/record.rs
+@source_line 203
+
+---
+
+@fn caps_from_record
+@purpose The capabilities a device with `record` has on this backend
+@sig (record: ProbeRecord) -> RhiCaps
+@calls [ProbeRecord.missing, MeshRecord.meets_portable_limits, ProbeRecord.bindless_textures, ProbeRecord.ray_queries]
+@source_file crates/concordia-rhi-vulkan/src/record.rs
+@source_line 336
+
+---
+
+@fn record::choose
+@purpose The best usable device among `records` (by [`DeviceType::rank`], then order), or every device's reasons for being...
+@sig (records: [ProbeRecord]) -> usize ! str
+@calls [ProbeRecord.missing, DeviceType.rank]
+@source_file crates/concordia-rhi-vulkan/src/record.rs
+@source_line 387
+
+---
+
+@fn resources::allocate
+@sig (ctx: Ctx, name: str, requirements: MemoryRequirements, location: MemoryLocation, linear: bool) -> Allocation ! RhiError
+@source_file crates/concordia-rhi-vulkan/src/resources.rs
+@source_line 66
+
+---
+
+@fn create_buffer
+@purpose Creates a buffer and binds its memory (`ray`: see [`convert::buffer_usage`])
+@sig (ctx: Ctx, desc: BufferDesc, ray: bool) -> VkBuffer ! RhiError
+@calls [create_buffer_with, buffer_usage]
+@source_file crates/concordia-rhi-vulkan/src/resources.rs
+@source_line 85
+
+---
+
+@fn create_buffer_with
+@purpose Creates a buffer with Vulkan `usage` (backend-internal buffers such as acceleration-structure storage, which have no...
+@sig (ctx: Ctx, desc: BufferDesc, usage: BufferUsageFlags) -> VkBuffer ! RhiError
+@calls [error, resources::allocate, memory, free_buffer_parts]
+@source_file crates/concordia-rhi-vulkan/src/resources.rs
+@source_line 95
+
+---
+
+@fn free_buffer_parts
+@sig (ctx: Ctx, raw: Buffer, allocation: Allocation) -> None
+@source_file crates/concordia-rhi-vulkan/src/resources.rs
+@source_line 149
+
+---
+
+@fn image_info
+@purpose The image create info for `desc`
+@sig (desc: TextureDesc) -> ImageCreateInfo
+@calls [format, samples, texture_usage]
+@source_file crates/concordia-rhi-vulkan/src/resources.rs
+@source_line 180
+
+---
+
+@fn requirements
+@purpose Size, alignment and memory types a texture needs, without creating it
+@sig (device: Device, desc: TextureDesc) -> MemoryRequirements
+@calls [image_info]
+@source_file crates/concordia-rhi-vulkan/src/resources.rs
+@source_line 203
+
+---
+
+@fn create_texture
+@purpose Creates a texture (image, views and memory) resting in its home layout once initialised
+@sig (ctx: Ctx, desc: TextureDesc, placement: Placement) -> VkTexture ! RhiError
+@calls [image_info, error, bind_image, create_views, home]
+@source_file crates/concordia-rhi-vulkan/src/resources.rs
+@source_line 221
+
+---
+
+@fn bind_image
+@sig (ctx: Ctx, raw: Image, desc: TextureDesc, placement: Placement) -> Allocation? ! RhiError
+@calls [resources::allocate, check_placement, error]
+@source_file crates/concordia-rhi-vulkan/src/resources.rs
+@source_line 265
+
+---
+
+@fn check_placement
+@sig (heap: VkHeap, offset: u64, req: MemoryRequirements, label: str) -> None ! RhiError
+@calls [concordia-rhi.RhiError.invalid]
+@source_file crates/concordia-rhi-vulkan/src/resources.rs
+@source_line 307
+
+---
+
+@fn has_views
+@purpose Whether a texture of `usage` gets image views (copy-only textures may not have any)
+@sig (usage: TextureUsage) -> bool
+@source_file crates/concordia-rhi-vulkan/src/resources.rs
+@source_line 341
+
+---
+
+@fn create_views
+@sig (device: Device, raw: Image, desc: TextureDesc) -> (ImageView, ImageView) ! RhiError
+@calls [has_views, create_view]
+@source_file crates/concordia-rhi-vulkan/src/resources.rs
+@source_line 346
+
+---
+
+@fn create_view
+@sig (device: Device, raw: Image, desc: TextureDesc, mips: u32) -> ImageView ! RhiError
+@calls [format, range, error]
+@source_file crates/concordia-rhi-vulkan/src/resources.rs
+@source_line 368
+
+---
+
+@fn range
+@purpose The first `mips` levels of a texture's single layer
+@sig (desc: TextureDesc, mips: u32) -> ImageSubresourceRange
+@calls [aspect]
+@source_file crates/concordia-rhi-vulkan/src/resources.rs
+@source_line 387
+
+---
+
+@fn create_heap
+@purpose Creates heap memory every common texture kind accepts
+@sig (ctx: Ctx, size: u64, label: str, memory_type_bits: u32) -> VkHeap ! RhiError
+@calls [resources::allocate]
+@source_file crates/concordia-rhi-vulkan/src/resources.rs
+@source_line 397
+
+---
+
+@fn free
+@purpose Frees an object the GPU has finished with
+@sig (ctx: Ctx, dead: Dead) -> None
+@calls [free_buffer_parts]
+@source_file crates/concordia-rhi-vulkan/src/resources.rs
+@source_line 428
+
+---
+
+@fn bindless_texture
+@purpose True when `usage` gets bindless slots (it must be sampled or storage)
+@sig (usage: TextureUsage) -> bool ! RhiError
+@calls [concordia-rhi.RhiError.invalid]
+@source_file crates/concordia-rhi-vulkan/src/resources.rs
+@source_line 457
+
+---
+
+@fn check
+@purpose Ok if `words` is a SPIR-V module (≤ 1.6) with entry point `entry` for `model` and passes [`check_module`]; else the log
+@sig (words: [u32], entry: str, model: Model) -> None ! str
+@calls [scan, Facts.pointer_rule]
+@source_file crates/concordia-rhi-vulkan/src/spirv.rs
+@source_line 43
+
+---
+
+@fn check_module
+@purpose The module-wide rules pipeline creation applies (header, framing, pointer decorations), for checking shaders without...
+@sig (words: [u32]) -> None ! str
+@calls [scan, Facts.pointer_rule]
+@source_file crates/concordia-rhi-vulkan/src/spirv.rs
+@source_line 70
+
+---
+
+@fn scan
+@purpose Checks the header and framing and gathers [`Facts`]
+@sig (words: [u32]) -> Facts ! str
+@calls [header, literal]
+@source_file crates/concordia-rhi-vulkan/src/spirv.rs
+@source_line 116
+
+---
+
+@fn header
+@sig (words: [u32]) -> None ! str
+@source_file crates/concordia-rhi-vulkan/src/spirv.rs
+@source_line 147
+
+---
+
+@fn literal
+@purpose A nul-terminated UTF-8 string packed little-endian into words
+@sig (words: [u32]) -> str?
+@source_file crates/concordia-rhi-vulkan/src/spirv.rs
+@source_line 164
+
+---
+
+@fn surface_format
+@purpose The surface format for `format`, from those the surface offers; `mutable_format` says whether the device can view a...
+@sig (offered: [SurfaceFormatKHR], format: Format, mutable_format: bool) -> SurfaceChoice ! RhiError
+@source_file crates/concordia-rhi-vulkan/src/swapchain.rs
+@source_line 57
+
+---
+
+@fn swapchain::plan
+@purpose The swapchain for a `width`×`height` image, or `None` when the surface has a fixed size that differs (skip the frame...
+@sig (limits: SurfaceLimits, width: u32, height: u32) -> Plan? ! RhiError
+@calls [concordia-rhi.RhiError.invalid, composite_alpha]
+@source_file crates/concordia-rhi-vulkan/src/swapchain.rs
+@source_line 115
+
+---
+
+@fn composite_alpha
+@sig (supported: CompositeAlphaFlagsKHR) -> CompositeAlphaFlagsKHR
+@source_file crates/concordia-rhi-vulkan/src/swapchain.rs
+@source_line 158
+
+---
+
+@fn home
+@purpose The layout a texture rests in: storage → `General`, sampled → `ShaderRead`, attachment-only → its attachment layout,...
+@sig (usage: TextureUsage, format: Format) -> Layout
+@calls [concordia-rhi.Format.is_depth]
+@source_file crates/concordia-rhi-vulkan/src/track.rs
+@source_line 40
+
+---
+
+@fn copy_layout
+@purpose The layout a copy uses: `General` when the texture rests there, else `optimal`
+@sig (home: Layout, optimal: Layout) -> Layout
+@source_file crates/concordia-rhi-vulkan/src/track.rs
+@source_line 56
+
+---
+
+@fn track::plan
+@purpose Plans a validated command list
+@sig (commands: [Command], textures: dict[Texture, TexState]) -> [Op] ! Texture
+@calls [Planner.command, Planner.flush_returns]
+@source_file crates/concordia-rhi-vulkan/src/track.rs
+@source_line 65
+
+---
+
+@fn callback
+@purpose The messenger: records error-severity messages and never aborts the call
+@sig (severity: DebugUtilsMessageSeverityFlagsEXT, _types: DebugUtilsMessageTypeFlagsEXT, data: *DebugUtilsMessengerCallbackDataEXT, user_data: *c_void) -> Bool32
+@unsafe true
+@source_file crates/concordia-rhi-vulkan/src/validation.rs
+@source_line 48
+
+---
+
+@fn needs
+@sig (instance: Instance, name: str, target: SurfaceTarget) -> None ! RhiError
+@calls [Instance.has_surface]
+@source_file crates/concordia-rhi-vulkan/src/wsi.rs
+@source_line 54
+
+---
+
+@fn create_raw
+@purpose Creates the `VkSurfaceKHR` for `target`
+@sig (instance: Instance, target: SurfaceTarget) -> SurfaceKHR ! RhiError
+@calls [needs, concordia-rhi.RhiError.invalid, error]
+@unsafe true
+@source_file crates/concordia-rhi-vulkan/src/wsi.rs
+@source_line 68
+
+---
+
+@fn binary_semaphore
+@purpose A new binary semaphore
+@sig (device: Device) -> Semaphore ! RhiError
+@calls [error]
+@source_file crates/concordia-rhi-vulkan/src/wsi.rs
+@source_line 309

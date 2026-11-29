@@ -1,0 +1,979 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-scene
+@lang rust
+@version 0.0.0
+@purpose Concordia scenes and prefabs: the text source of truth
+@depends [concordia-core, concordia-reflect, concordia-scene/syntax, concordia-terra, concordia-terra/query]
+@aid_version 0.2
+@code_version git:3869fc38
+
+---
+
+@const CHUNK
+@type NonZeroUsize
+@value NonZeroUsize::new(1024).unwrap()
+@source_file crates/concordia-scene/src/builtin.rs
+@source_line 77
+
+---
+
+@const FORMAT_VERSION
+@purpose The scene format version this engine reads and writes
+@type u32
+@value 1
+@source_file crates/concordia-scene/src/model.rs
+@source_line 9
+
+---
+
+@const FIELDS
+@type [str; 4]
+@value ["format", "description", "traits", "components"]
+@source_file crates/concordia-scene/src/template.rs
+@source_line 15
+
+---
+
+@const INDENT
+@type str
+@value "    "
+@source_file crates/concordia-scene/src/write.rs
+@source_line 14
+
+---
+
+@type Name
+@kind newtype
+@purpose Human-readable entity name
+@fields
+  0: str
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scene/src/builtin.rs
+@source_line 15
+
+---
+
+@type Transform
+@kind struct
+@purpose Local transform relative to `Parent` (or to the world if there is no parent)
+@fields
+  translation: Vec3 — Position in meters
+  rotation: Quat — Orientation (unit quaternion)
+  scale: Vec3 — Per-axis scale factor
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-scene/src/builtin.rs
+@source_line 20
+
+---
+
+@fn Transform.default
+@sig () -> Transform
+@trait_impl Default
+@source_file crates/concordia-scene/src/builtin.rs
+@source_line 30
+
+---
+
+@type Parent
+@kind newtype
+@purpose Hierarchy link to the parent entity's stable id
+@fields
+  0: EntityId
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scene/src/builtin.rs
+@source_line 43
+
+---
+
+@type Velocity
+@kind struct
+@purpose Velocity integrated into `Transform` by `integrate_velocity` every fixed tick
+@fields
+  linear: Vec3 — Meters per second
+  angular: Vec3 — Rotation axis scaled by radians per second
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scene/src/builtin.rs
+@source_line 48
+
+---
+
+@type Tags
+@kind newtype
+@purpose Words that label an entity for selectors (e.g. the playtest assertions' `tag("player")`)
+@fields
+  0: [str]
+@methods has
+@implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scene/src/builtin.rs
+@source_line 59
+
+---
+
+@fn Tags.has
+@purpose Whether `tag` is one of them
+@sig (self, tag: str) -> bool
+@source_file crates/concordia-scene/src/builtin.rs
+@source_line 63
+
+---
+
+@type Driven
+@kind newtype
+@purpose Entities whose `Transform` a simulation moves (physics' dynamic bodies), so `integrate_velocity` leaves them alone
+@fields
+  0: set[EntityId]
+@methods new, contains
+@implements [Debug, Clone, Default, PartialEq, Eq]
+@source_file crates/concordia-scene/src/builtin.rs
+@source_line 82
+
+---
+
+@fn Driven.new
+@purpose The set of `ids`
+@sig (ids: impl IntoIterator[Item=EntityId]) -> Driven
+@source_file crates/concordia-scene/src/builtin.rs
+@source_line 86
+
+---
+
+@fn Driven.contains
+@purpose Whether `id` is driven
+@sig (self, id: EntityId) -> bool
+@source_file crates/concordia-scene/src/builtin.rs
+@source_line 91
+
+---
+
+@type WorldTransforms
+@kind struct
+@purpose World-space transforms of every entity with a `Transform`, from the `Parent` chain
+@fields
+  transforms: dict[EntityId, Mat4]
+  problems: [(EntityId, str)] — Entities whose parent is missing or part of a cycle (they are treated as roots)
+@methods get, iter
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-scene/src/builtin.rs
+@source_line 127
+
+---
+
+@fn WorldTransforms.get
+@purpose The entity's world matrix
+@sig (self, id: EntityId) -> Mat4?
+@source_file crates/concordia-scene/src/builtin.rs
+@source_line 135
+
+---
+
+@fn WorldTransforms.iter
+@purpose Every (entity, world matrix), sorted by id
+@sig (self) -> impl Iterator[Item=(EntityId, Mat4)]
+@source_file crates/concordia-scene/src/builtin.rs
+@source_line 140
+
+---
+
+@type ConvertError
+@kind struct
+@purpose A value did not have the shape its type expects
+@fields
+  pointer: str
+  pos: Pos
+  expected: str
+  found: str
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-scene/src/convert.rs
+@source_line 11
+
+---
+
+@type Converter
+@kind struct
+@purpose Converts nodes, remembering where each pointer came from
+@fields
+  spans: [(str, Pos)]
+@methods pos_of, value, shape, structure, tuple, items, map, variant, any
+@implements [Default]
+@source_file crates/concordia-scene/src/convert.rs
+@source_line 20
+
+---
+
+@fn Converter.pos_of
+@purpose Position of `pointer`, or of its nearest recorded ancestor
+@sig (self, pointer: str) -> Pos
+@source_file crates/concordia-scene/src/convert.rs
+@source_line 28
+
+---
+
+@fn Converter.value
+@purpose Converts `node` as a value of `info`
+@sig (mut self, node: Node, info: TypeInfo, at: str) -> Value ! ConvertError
+@calls [Converter.shape]
+@source_file crates/concordia-scene/src/convert.rs
+@source_line 42
+
+---
+
+@fn Converter.shape
+@sig (mut self, node: Node, shape: Shape, at: str) -> Value ! ConvertError
+@calls [convert::primitive, Converter.structure, Converter.tuple, Converter.value, concordia-reflect.TypeRef.info, mismatch, Converter.variant, Converter.items, Converter.map, Converter.any]
+@source_file crates/concordia-scene/src/convert.rs
+@source_line 47
+
+---
+
+@fn Converter.structure
+@sig (mut self, node: Node, fields: [FieldInfo], at: str) -> Value ! ConvertError
+@calls [mismatch, child, Converter.value, concordia-reflect.TypeRef.info, Converter.any]
+@source_file crates/concordia-scene/src/convert.rs
+@source_line 88
+
+---
+
+@fn Converter.tuple
+@sig (mut self, node: Node, infos: [TypeInfo], at: str) -> Value ! ConvertError
+@calls [mismatch, Converter.value, child]
+@source_file crates/concordia-scene/src/convert.rs
+@source_line 123
+
+---
+
+@fn Converter.items
+@sig (mut self, items: [Node], elem: TypeInfo, at: str) -> Value ! ConvertError
+@calls [Converter.value, child]
+@source_file crates/concordia-scene/src/convert.rs
+@source_line 145
+
+---
+
+@fn Converter.map
+@sig (mut self, node: Node, value_info: TypeInfo?, at: str) -> Value ! ConvertError
+@calls [mismatch, child, Converter.value, Converter.any]
+@source_file crates/concordia-scene/src/convert.rs
+@source_line 154
+
+---
+
+@fn Converter.variant
+@sig (mut self, node: Node, variants: [VariantInfo], at: str) -> Value ! ConvertError
+@calls [mismatch, child, Converter.value, Converter.tuple, Converter.structure]
+@source_file crates/concordia-scene/src/convert.rs
+@source_line 173
+
+---
+
+@fn Converter.any
+@purpose Converts without type guidance (for `Any` and unknown fields)
+@sig (mut self, node: Node, at: str) -> Value ! ConvertError
+@calls [untyped_number, mismatch, child, Converter.map]
+@source_file crates/concordia-scene/src/convert.rs
+@source_line 229
+
+---
+
+@type Result
+@kind alias
+@generic_params T
+@fields
+  (alias): Result[T, ConvertError]
+@source_file crates/concordia-scene/src/convert.rs
+@source_line 24
+
+---
+
+@type SceneError
+@kind enum
+@purpose A scene or prefab could not be read, written or loaded
+@variants
+  | Parse(line: usize, col: usize, message: str) — The text is not valid scene RON
+  | UnknownComponent(name: str, line: usize, col: usize, did_you_mean: str?) — A component name is not a registered component
+  | UnknownType(name: str, line: usize, col: usize, did_you_mean: str?) — A trait (or other typed value) name is not a registered type
+  | InvalidValue(component: str, pointer: str, expected: str, found: str, line: usize, col: usize) — A component value has the wrong shape or is out of range
+  | DuplicateEntity(id: EntityId, line: usize, col: usize) — Two entities share an id
+  | UnsupportedFormat(found: u64, supported: u32) — The file was written by a newer engine
+  | NonFinite(entity: EntityId, component: str, pointer: str) — A value cannot be saved because it contains NaN or infinity
+  | NonFiniteValue(document: str, pointer: str) — A document value is NaN or infinite (RON has no spelling for it)
+  | World(EcsError) — A world operation failed while loading
+  | Reflect(ReflectError) — A value could not be converted
+  | Id(IdError) — Id generation failed
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-scene/src/error.rs
+@source_line 9
+
+---
+
+@type SceneMeta
+@kind struct
+@purpose Scene identity
+@fields
+  id: SceneId — Stable scene id
+  name: str — Display name
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-scene/src/model.rs
+@source_line 13
+
+---
+
+@type EntityDoc
+@kind struct
+@purpose One entity: its stable id and components by stable name
+@fields
+  id: EntityId — Stable id
+  components: dict[str, dyn DynReflect] — Component values by stable name
+@methods eq
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-scene/src/model.rs
+@source_line 22
+
+---
+
+@fn EntityDoc.eq
+@sig (self, other: EntityDoc) -> bool
+@trait_impl PartialEq
+@source_file crates/concordia-scene/src/model.rs
+@source_line 30
+
+---
+
+@type SceneDoc
+@kind struct
+@purpose A `.scene.ron` document
+@fields
+  format: u32 — Format version (always [`FORMAT_VERSION`] once read)
+  id: SceneId — Stable scene id
+  name: str — Display name
+  entities: [EntityDoc] — Entities (written sorted by id)
+@methods meta
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-scene/src/model.rs
+@source_line 43
+
+---
+
+@fn SceneDoc.meta
+@purpose The scene's identity
+@sig (self) -> SceneMeta
+@source_file crates/concordia-scene/src/model.rs
+@source_line 56
+
+---
+
+@type PrefabDoc
+@kind struct
+@purpose A `.prefab.ron` document
+@fields
+  format: u32 — Format version
+  id: PrefabId — Stable prefab id
+  name: str — Display name
+  root: EntityId — The root entity (must be one of `entities`)
+  entities: [EntityDoc] — Entities (written sorted by id)
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-scene/src/model.rs
+@source_line 66
+
+---
+
+@type TemplateDoc
+@kind struct
+@purpose A `.template.ron` document (M2 phase 2.0c): Terra traits with their parameters, and component values, by stable name
+@fields
+  format: u32 — Format version (always [`FORMAT_VERSION`] once read)
+  description: str — What the template is for
+  traits: dict[str, dyn DynReflect] — Trait parameters by trait name (any registered reflected type)
+  components: dict[str, dyn DynReflect] — Component values by component name
+@methods eq
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-scene/src/model.rs
+@source_line 82
+
+---
+
+@fn TemplateDoc.eq
+@sig (self, other: TemplateDoc) -> bool
+@trait_impl PartialEq
+@source_file crates/concordia-scene/src/model.rs
+@source_line 94
+
+---
+
+@type Fields
+@kind struct
+@purpose The named fields of a `Name(...)` document node
+@fields
+  node: Node
+  fields: [Field]
+@methods of, get, string, parsed, format
+@source_file crates/concordia-scene/src/read.rs
+@source_line 106
+
+---
+
+@fn Fields.of
+@sig (node: Node, kind: str, allowed: [str]) -> Fields ! SceneError
+@calls [parse_error]
+@source_file crates/concordia-scene/src/read.rs
+@source_line 112
+
+---
+
+@fn Fields.get
+@sig (self, name: str) -> Node ! SceneError
+@calls [parse_error]
+@source_file crates/concordia-scene/src/read.rs
+@source_line 147
+
+---
+
+@fn Fields.string
+@sig (self, name: str) -> str ! SceneError
+@calls [Fields.get, parse_error, found]
+@source_file crates/concordia-scene/src/read.rs
+@source_line 155
+
+---
+
+@fn Fields.parsed
+@sig [T: FromStr](self, name: str) -> T ! SceneError
+@calls [Fields.get, Fields.string, parse_error]
+@source_file crates/concordia-scene/src/read.rs
+@source_line 166
+
+---
+
+@fn Fields.format
+@sig (self) -> u32 ! SceneError
+@calls [Fields.get, parse_error]
+@source_file crates/concordia-scene/src/read.rs
+@source_line 176
+
+---
+
+@type Writer
+@kind struct
+@purpose Renders one value; the first line is unindented, closing brackets sit at `indent`
+@fields
+  indent: usize
+@methods inner, pad, value, structure, tuple, positional, variant, list, map, any
+@implements [Clone, Copy]
+@source_file crates/concordia-scene/src/write.rs
+@source_line 151
+
+---
+
+@fn Writer.inner
+@sig (self) -> Writer
+@source_file crates/concordia-scene/src/write.rs
+@source_line 156
+
+---
+
+@fn Writer.pad
+@sig (self) -> str
+@source_file crates/concordia-scene/src/write.rs
+@source_line 162
+
+---
+
+@fn Writer.value
+@sig (self, json: Value, info: TypeInfo) -> str
+@calls [write::primitive, Writer.structure, Writer.tuple, concordia-reflect.TypeRef.info, Writer.variant, Writer.list, Writer.map, Writer.any]
+@source_file crates/concordia-scene/src/write.rs
+@source_line 166
+
+---
+
+@fn Writer.structure
+@sig (self, name: str?, json: Value, fields: [FieldInfo]) -> str
+@calls [Writer.inner, Writer.value, concordia-reflect.TypeRef.info, Writer.any, Writer.pad]
+@source_file crates/concordia-scene/src/write.rs
+@source_line 188
+
+---
+
+@fn Writer.tuple
+@sig (self, name: str?, json: Value, infos: [TypeInfo]) -> str
+@calls [Writer.inner, Writer.value, Writer.positional]
+@source_file crates/concordia-scene/src/write.rs
+@source_line 206
+
+---
+
+@fn Writer.positional
+@purpose `(a, b)` when every item fits on one line, otherwise one item per line
+@sig (self, prefix: str, rendered: [str]) -> str
+@calls [Writer.inner, Writer.pad]
+@source_file crates/concordia-scene/src/write.rs
+@source_line 217
+
+---
+
+@fn Writer.variant
+@sig (self, json: Value, variants: [VariantInfo]) -> str
+@calls [Writer.any, Writer.value, Writer.tuple, Writer.structure]
+@source_file crates/concordia-scene/src/write.rs
+@source_line 229
+
+---
+
+@fn Writer.list
+@sig (self, json: Value, elem: TypeInfo?) -> str
+@calls [Writer.inner, Writer.any, Writer.value, Writer.pad]
+@source_file crates/concordia-scene/src/write.rs
+@source_line 252
+
+---
+
+@fn Writer.map
+@sig (self, json: Value, value_info: TypeInfo?) -> str
+@calls [Writer.inner, Writer.any, Writer.value, Writer.pad, quote]
+@source_file crates/concordia-scene/src/write.rs
+@source_line 267
+
+---
+
+@fn Writer.any
+@sig (self, json: Value) -> str
+@calls [float64, quote, Writer.list, Writer.map]
+@source_file crates/concordia-scene/src/write.rs
+@source_line 282
+
+---
+
+@fn register
+@purpose Registers the built-in components
+@sig (registry: TypeRegistry) -> None ! RegistryError
+@calls [concordia-terra.register_component]
+@source_file crates/concordia-scene/src/builtin.rs
+@source_line 69
+
+---
+
+@fn integrate_velocity
+@purpose Moves and rotates every entity with `Transform` and `Velocity` by one fixed step, except those a simulation drives...
+@sig (world: World, ctx: SystemCtx) -> None
+@calls [concordia-terra.World.resource, concordia-terra.World.query, concordia-terra/query.QueryState.par_for_each]
+@source_file crates/concordia-scene/src/builtin.rs
+@source_line 98
+
+---
+
+@fn headless_schedule
+@purpose The default headless schedule: `terra.lod` (first in `PrePhysics`, from world positions) and `integrate_velocity`
+@sig () -> Schedule
+@calls [concordia-terra.Schedule.new, concordia-terra.Schedule.add_in, concordia-terra.lod_system, concordia-terra.Schedule.add, concordia-terra.system]
+@source_file crates/concordia-scene/src/builtin.rs
+@source_line 118
+
+---
+
+@fn world_transforms
+@purpose Computes world transforms in `EntityId` order (deterministic); bad parents become roots
+@sig (world: World) -> WorldTransforms
+@calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get, local_matrix, resolve]
+@source_file crates/concordia-scene/src/builtin.rs
+@source_line 146
+
+---
+
+@fn local_matrix
+@purpose A transform's matrix relative to its parent
+@sig (t: Transform) -> Mat4
+@source_file crates/concordia-scene/src/builtin.rs
+@source_line 162
+
+---
+
+@fn world_transform
+@purpose One entity's world matrix (`None` without a `Transform`); same rules as [`world_transforms`]
+@sig (world: World, id: EntityId) -> Mat4?
+@calls [world_matrix_with, concordia-terra.World.get]
+@source_file crates/concordia-scene/src/builtin.rs
+@source_line 167
+
+---
+
+@fn world_matrix_with
+@purpose One entity's world matrix from lookups (a processor's `Transform` and `Parent` columns): the same rules as...
+@sig (id: EntityId, transform: dyn fn(EntityId) -> Transform?, parent: dyn fn(EntityId) -> EntityId?) -> Mat4?
+@calls [local_matrix]
+@source_file crates/concordia-scene/src/builtin.rs
+@source_line 175
+
+---
+
+@fn resolve
+@purpose Walks up to the first resolved ancestor (or a root), then composes back down
+@sig (world: World, id: EntityId, out: WorldTransforms) -> None
+@calls [concordia-terra.World.get, local_matrix]
+@source_file crates/concordia-scene/src/builtin.rs
+@source_line 200
+
+---
+
+@fn lod_position
+@purpose An entity's world position for simulation LOD (`terra.lod`); `None` without a `Transform`
+@sig (world: World, id: EntityId) -> [f32; 3]?
+@calls [concordia-terra.World.get, world_transform]
+@source_file crates/concordia-scene/src/builtin.rs
+@source_line 232
+
+---
+
+@fn convert::primitive
+@sig (node: Node, p: Primitive, at: str) -> Value ! ConvertError
+@calls [concordia-reflect.Primitive.int_bounds, integer, mismatch]
+@source_file crates/concordia-scene/src/convert.rs
+@source_line 284
+
+---
+
+@fn integer
+@sig (text: str) -> Value?
+@source_file crates/concordia-scene/src/convert.rs
+@source_line 316
+
+---
+
+@fn untyped_number
+@sig (text: str) -> Value?
+@calls [integer]
+@source_file crates/concordia-scene/src/convert.rs
+@source_line 323
+
+---
+
+@fn mismatch
+@sig (node: Node, expected: str, at: str) -> ConvertError
+@calls [found]
+@source_file crates/concordia-scene/src/convert.rs
+@source_line 332
+
+---
+
+@fn found
+@purpose Describes what a node is, for error messages
+@sig (node: Node) -> str
+@source_file crates/concordia-scene/src/convert.rs
+@source_line 342
+
+---
+
+@fn child
+@purpose Appends an escaped RFC 6901 token
+@sig (at: str, token: str) -> str
+@source_file crates/concordia-scene/src/convert.rs
+@source_line 362
+
+---
+
+@fn read_document
+@purpose Reads a RON document as `T`, validated against `T`'s reflected schema (errors carry line, column and pointer)
+@sig [T: Reflect](text: str) -> T ! SceneError
+@calls [concordia-reflect.Reflect.type_info, concordia-scene/syntax.parse, convert_error, concordia-reflect.validate_json, reflect_error]
+@source_file crates/concordia-scene/src/document.rs
+@source_line 11
+
+---
+
+@fn write_document
+@purpose Writes `value` as canonical RON: sorted fields and map keys, 4-space indent, trailing commas
+@sig [T: Reflect](value: T) -> str ! SceneError
+@calls [concordia-reflect.Reflect.type_info, concordia-reflect.find_non_finite, document]
+@source_file crates/concordia-scene/src/document.rs
+@source_line 27
+
+---
+
+@fn hint
+@sig (did_you_mean: str?) -> str
+@source_file crates/concordia-scene/src/error.rs
+@source_line 114
+
+---
+
+@fn instantiate_prefab
+@purpose Spawn ops for a fresh copy of `prefab` (root first), with every reference to a prefab entity remapped
+@sig (prefab: PrefabDoc, ids: impl IdSource) -> (EntityId, [EditOp]) ! SceneError
+@calls [concordia-core.IdSource.next_id, remap]
+@source_file crates/concordia-scene/src/prefab.rs
+@source_line 13
+
+---
+
+@fn remap
+@purpose Replaces every string in `value` equal to an old id (a key of `mapping`) with its new id
+@sig (value: Value, mapping: dict[str, EntityId]) -> Value
+@source_file crates/concordia-scene/src/prefab.rs
+@source_line 41
+
+---
+
+@fn read_scene
+@purpose Reads a scene, validating every component against the registry
+@sig (text: str, registry: TypeRegistry) -> SceneDoc ! SceneError
+@calls [concordia-scene/syntax.parse, Fields.of, Fields.format, Fields.parsed, Fields.string, entities, Fields.get]
+@source_file crates/concordia-scene/src/read.rs
+@source_line 16
+
+---
+
+@fn read_components
+@purpose Every entity's value of component `name`, as `T`, skipping the scene's other components (no registry: tools that...
+@sig [T: Reflect](text: str, name: str) -> [(EntityId, T)] ! SceneError
+@calls [concordia-scene/syntax.parse, Fields.of, Fields.format, Fields.get, parse_error, Fields.parsed, typed_component]
+@source_file crates/concordia-scene/src/read.rs
+@source_line 30
+
+---
+
+@fn typed_component
+@purpose One component node as `T`, validated against `T`'s reflected schema
+@sig [T: Reflect](name: str, node: Node) -> T ! SceneError
+@calls [concordia-reflect.Reflect.type_info, convert_error, concordia-reflect.validate_json, reflect_error]
+@source_file crates/concordia-scene/src/read.rs
+@source_line 61
+
+---
+
+@fn read_prefab
+@purpose Reads a prefab, validating every component against the registry
+@sig (text: str, registry: TypeRegistry) -> PrefabDoc ! SceneError
+@calls [concordia-scene/syntax.parse, Fields.of, Fields.format, Fields.parsed, Fields.string, entities, Fields.get, parse_error]
+@source_file crates/concordia-scene/src/read.rs
+@source_line 80
+
+---
+
+@fn entities
+@sig (node: Node, registry: TypeRegistry) -> [EntityDoc] ! SceneError
+@calls [parse_error, Fields.of, Fields.parsed, Fields.get, components]
+@source_file crates/concordia-scene/src/read.rs
+@source_line 196
+
+---
+
+@fn components
+@sig (node: Node, registry: TypeRegistry) -> dict[str, dyn DynReflect] ! SceneError
+@calls [parse_error, read::component, component_value]
+@source_file crates/concordia-scene/src/read.rs
+@source_line 224
+
+---
+
+@fn read::component
+@sig (registry: TypeRegistry, name: str, pos: Pos) -> TypeRegistration ! SceneError
+@calls [concordia-reflect.TypeRegistration.data, concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistry.names, concordia-core.did_you_mean]
+@source_file crates/concordia-scene/src/read.rs
+@source_line 251
+
+---
+
+@fn component_value
+@sig (registration: TypeRegistration, name: str, node: Node) -> dyn DynReflect ! SceneError
+@calls [concordia-reflect.TypeRegistration.info, convert_error, concordia-reflect.TypeRegistration.from_json, reflect_error]
+@source_file crates/concordia-scene/src/read.rs
+@source_line 273
+
+---
+
+@fn convert_error
+@sig (component: str, e: ConvertError) -> SceneError
+@source_file crates/concordia-scene/src/read.rs
+@source_line 287
+
+---
+
+@fn reflect_error
+@sig (component: str, e: ReflectError, converter: Converter) -> SceneError
+@calls [sorted, Converter.pos_of]
+@source_file crates/concordia-scene/src/read.rs
+@source_line 298
+
+---
+
+@fn sorted
+@purpose Field names in canonical (sorted) order
+@sig (names: [str]) -> [str]
+@source_file crates/concordia-scene/src/read.rs
+@source_line 360
+
+---
+
+@fn syntax
+@sig (e: SyntaxError) -> SceneError
+@calls [parse_error]
+@source_file crates/concordia-scene/src/read.rs
+@source_line 366
+
+---
+
+@fn parse_error
+@sig (pos: Pos, message: str) -> SceneError
+@source_file crates/concordia-scene/src/read.rs
+@source_line 370
+
+---
+
+@fn read_template
+@purpose Reads a template, validating its trait parameters and components against the registry
+@sig (text: str, registry: TypeRegistry) -> TemplateDoc ! SceneError
+@calls [concordia-scene/syntax.parse, Fields.of, Fields.format, Fields.string, typed_values, Fields.get, components]
+@source_file crates/concordia-scene/src/template.rs
+@source_line 18
+
+---
+
+@fn write_template
+@purpose Writes a template in canonical form
+@sig (doc: TemplateDoc) -> str ! SceneError
+@calls [header, quote, named_values]
+@source_file crates/concordia-scene/src/template.rs
+@source_line 30
+
+---
+
+@fn typed_values
+@purpose A `{"TypeName": value, ...}` map whose values are any registered type
+@sig (node: Node, registry: TypeRegistry) -> dict[str, dyn DynReflect] ! SceneError
+@calls [parse_error, concordia-reflect.TypeRegistry.get_by_name, concordia-core.did_you_mean, concordia-reflect.TypeRegistry.names, component_value]
+@source_file crates/concordia-scene/src/template.rs
+@source_line 49
+
+---
+
+@fn load_into_world
+@purpose Spawns every entity of `doc` into `world` (loading is not an edit; it is not journaled)
+@sig (doc: SceneDoc, world: World, registry: TypeRegistry) -> None ! SceneError
+@calls [concordia-terra.World.spawn_with_id, concordia-terra.World.insert_dyn, concordia-reflect.DynReflect.clone_dyn]
+@source_file crates/concordia-scene/src/world.rs
+@source_line 12
+
+---
+
+@fn snapshot_world
+@purpose Captures `world` as a scene document, entities sorted by id
+@sig (meta: SceneMeta, world: World) -> SceneDoc ! SceneError
+@calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.component_names, concordia-terra.World.get_dyn, concordia-reflect.DynReflect.clone_dyn]
+@source_file crates/concordia-scene/src/world.rs
+@source_line 27
+
+---
+
+@fn write_scene
+@purpose Writes a scene in canonical form
+@sig (doc: SceneDoc) -> str ! SceneError
+@calls [header, quote, write_entities]
+@source_file crates/concordia-scene/src/write.rs
+@source_line 17
+
+---
+
+@fn write_prefab
+@purpose Writes a prefab in canonical form
+@sig (doc: PrefabDoc) -> str ! SceneError
+@calls [header, quote, write_entities]
+@source_file crates/concordia-scene/src/write.rs
+@source_line 31
+
+---
+
+@fn format
+@purpose Rewrites scene, prefab or template text in canonical form
+@sig (text: str, registry: TypeRegistry) -> str ! SceneError
+@calls [write_template, read_template, read_scene, write_scene, read_prefab, write_prefab]
+@source_file crates/concordia-scene/src/write.rs
+@source_line 46
+
+---
+
+@fn header
+@sig (kind: str) -> str
+@source_file crates/concordia-scene/src/write.rs
+@source_line 62
+
+---
+
+@fn write_entities
+@sig (out: str, entities: [EntityDoc]) -> None ! SceneError
+@calls [quote, write_components]
+@source_file crates/concordia-scene/src/write.rs
+@source_line 68
+
+---
+
+@fn write_components
+@sig (out: str, entity: EntityDoc) -> None ! SceneError
+@calls [write::component, quote]
+@source_file crates/concordia-scene/src/write.rs
+@source_line 88
+
+---
+
+@fn write::component
+@sig (entity: EntityId, name: str, value: dyn DynReflect) -> str ! SceneError
+@calls [concordia-reflect.find_non_finite, Writer.value, concordia-reflect.DynReflect.info]
+@source_file crates/concordia-scene/src/write.rs
+@source_line 102
+
+---
+
+@fn named_values
+@purpose Writes `name: { "Key": value, ... },` at one level of indent, values `levels` deep
+@sig (out: str, field: str, values: dict[str, dyn DynReflect], document: str) -> None ! SceneError
+@calls [concordia-reflect.find_non_finite, Writer.value, concordia-reflect.DynReflect.info, quote]
+@source_file crates/concordia-scene/src/write.rs
+@source_line 114
+
+---
+
+@fn document
+@purpose Renders a document value as canonical RON, naming the root struct after its type
+@sig (json: Value, info: TypeInfo) -> str
+@calls [Writer.structure, Writer.value]
+@source_file crates/concordia-scene/src/write.rs
+@source_line 140
+
+---
+
+@fn write::primitive
+@sig (json: Value, p: Primitive) -> str
+@calls [float32, float64, quote]
+@source_file crates/concordia-scene/src/write.rs
+@source_line 295
+
+---
+
+@fn float32
+@sig (x: f32) -> str
+@calls [with_point]
+@source_file crates/concordia-scene/src/write.rs
+@source_line 304
+
+---
+
+@fn float64
+@sig (x: f64) -> str
+@calls [with_point]
+@source_file crates/concordia-scene/src/write.rs
+@source_line 308
+
+---
+
+@fn with_point
+@purpose Ensures a `.` in the mantissa (`1e-7` → `1.0e-7`) so floats never read as integers
+@sig (text: str) -> str
+@source_file crates/concordia-scene/src/write.rs
+@source_line 313
+
+---
+
+@fn quote
+@purpose A RON string literal with minimal escaping
+@sig (s: str) -> str
+@source_file crates/concordia-scene/src/write.rs
+@source_line 322

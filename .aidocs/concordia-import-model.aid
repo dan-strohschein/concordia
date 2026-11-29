@@ -1,0 +1,441 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-import-model
+@lang rust
+@version 0.0.0
+@purpose Format-neutral model import shared by the glTF and FBX importers
+@depends [concordia-assets, concordia-cluster, concordia-core, concordia-reflect, concordia-scene]
+@aid_version 0.2
+@code_version git:64441132
+
+---
+
+@const MAX_INFLUENCES
+@purpose Joints a vertex may follow (`MeshData::joints` / `weights`)
+@type usize
+@value 4
+@source_file crates/concordia-import-model/src/skin.rs
+@source_line 4
+
+---
+
+@type Geometry
+@kind struct
+@fields
+  mesh: MeshData
+  n: usize
+@methods vertex, num_faces, num_vertices_of_face, position, normal, tex_coord, set_tangent
+@implements [Geometry]
+@source_file crates/concordia-import-model/src/mesh.rs
+@source_line 33
+
+---
+
+@fn Geometry.vertex
+@sig (self, face: usize, vert: usize) -> usize
+@source_file crates/concordia-import-model/src/mesh.rs
+@source_line 39
+
+---
+
+@fn Geometry.num_faces
+@sig (self) -> usize
+@trait_impl Geometry
+@source_file crates/concordia-import-model/src/mesh.rs
+@source_line 45
+
+---
+
+@fn Geometry.num_vertices_of_face
+@sig (self, _: usize) -> usize
+@trait_impl Geometry
+@source_file crates/concordia-import-model/src/mesh.rs
+@source_line 49
+
+---
+
+@fn Geometry.position
+@sig (self, face: usize, vert: usize) -> [f32; 3]
+@calls [Geometry.vertex]
+@trait_impl Geometry
+@source_file crates/concordia-import-model/src/mesh.rs
+@source_line 53
+
+---
+
+@fn Geometry.normal
+@sig (self, face: usize, vert: usize) -> [f32; 3]
+@calls [Geometry.vertex]
+@trait_impl Geometry
+@source_file crates/concordia-import-model/src/mesh.rs
+@source_line 57
+
+---
+
+@fn Geometry.tex_coord
+@purpose glTF's V axis points down; MikkTSpace assumes up, so V is flipped to get glTF's handedness (w)
+@sig (self, face: usize, vert: usize) -> [f32; 2]
+@calls [Geometry.vertex]
+@trait_impl Geometry
+@source_file crates/concordia-import-model/src/mesh.rs
+@source_line 62
+
+---
+
+@fn Geometry.set_tangent
+@sig (mut self, tangent_space: TangentSpace?, face: usize, vert: usize) -> None
+@calls [Geometry.vertex]
+@trait_impl Geometry
+@source_file crates/concordia-import-model/src/mesh.rs
+@source_line 67
+
+---
+
+@type MeshletMode
+@kind enum
+@purpose The sidecar's `meshlets`: `"auto"`, `true` or `false`
+@variants
+  | Auto — Static meshes with more than [`AUTO_MIN_TRIANGLES`] triangles
+  | Always — Every static mesh; a skinned mesh is an error
+  | Never — Never
+@methods deserialize
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize]
+@source_file crates/concordia-import-model/src/meshlets.rs
+@source_line 14
+
+---
+
+@fn MeshletMode.deserialize
+@sig [D: Deserializer](d: D) -> MeshletMode ! D.Error
+@trait_impl Deserialize
+@source_file crates/concordia-import-model/src/meshlets.rs
+@source_line 25
+
+---
+
+@type MeshletContext
+@kind struct
+@purpose What a meshlet build needs from the import
+@fields
+  mode: MeshletMode — The setting
+  jobs: JobSystem — The import job pool
+  cache: dyn DerivedCache — The build cache (the DDC in an import)
+@source_file crates/concordia-import-model/src/meshlets.rs
+@source_line 38
+
+---
+
+@type MeshPart
+@kind struct
+@purpose A mesh sub-asset drawn with a material sub-asset (`None`: the built-in default)
+@fields
+  mesh: str — Sub-path of the mesh (`mesh/<mesh>/<part>`)
+  material: str? — Sub-path of the material (`material/<name>`)
+  skin: str? — Sub-path of the skin deforming it (`skin/<index>`), if any
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-model/src/prefab.rs
+@source_line 17
+
+---
+
+@type ModelNode
+@kind struct
+@purpose One node: its unique name, local transform, children and the mesh parts it draws
+@fields
+  name: str — Unique among the model's nodes (see `unique_names`)
+  transform: Transform — Local transform
+  children: [usize] — Child node indices
+  parts: [MeshPart] — The first part is drawn by the node; each other part by a child entity
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-model/src/prefab.rs
+@source_line 28
+
+---
+
+@type ModelTree
+@kind struct
+@purpose A model's nodes and the indices of the top-level ones
+@fields
+  nodes: [ModelNode] — Nodes by index
+  roots: [usize] — Nodes parented to the prefab's root entity
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-import-model/src/prefab.rs
+@source_line 41
+
+---
+
+@type Named
+@kind alias
+@purpose A component by stable name, as a prefab entity holds it
+@fields
+  (alias): (str, dyn DynReflect)
+@source_file crates/concordia-import-model/src/prefab.rs
+@source_line 55
+
+---
+
+@type EntitySummary
+@kind struct
+@purpose One prefab entity
+@fields
+  id: EntityId — Entity id
+  name: str? — Its `Name`, if any
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-import-model/src/prefab.rs
+@source_line 182
+
+---
+
+@type PrefabSummary
+@kind struct
+@purpose A prefab's entities (enough for tests and tools without a full registry)
+@fields
+  root: EntityId — Root entity
+  entities: [EntitySummary] — Entities sorted by id
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-import-model/src/prefab.rs
+@source_line 191
+
+---
+
+@type ModelSettings
+@kind struct
+@purpose A model file's import settings
+@fields
+  clip_events: dict[str, [ClipEvent]] — Events to add to each clip, by clip name (seconds from the clip's start)
+  emissive_reference_ev100: f32? — The exposure (EV100) at which the file's emission looks right: imported emission is screen brightness at this...
+  meshlets: MeshletMode — Which static meshes get meshlets (`"auto"`, `true` or `false`; M4 4.2).
+@methods from_json, defaults, emission_scale, apply, check_clips
+@implements [Debug, Clone, PartialEq, Default, Deserialize]
+@source_file crates/concordia-import-model/src/settings.rs
+@source_line 12
+
+---
+
+@fn ModelSettings.from_json
+@purpose Reads settings from the sidecar's JSON; unknown keys are errors
+@sig (json: Value) -> ModelSettings ! str
+@source_file crates/concordia-import-model/src/settings.rs
+@source_line 27
+
+---
+
+@fn ModelSettings.defaults
+@purpose The settings every model importer declares (null: filled from the project's defaults)
+@sig () -> Value
+@source_file crates/concordia-import-model/src/settings.rs
+@source_line 38
+
+---
+
+@fn ModelSettings.emission_scale
+@purpose Nits per unit of imported emission: 1.2 · 2^EV at the reference exposure (EV 0 when unset)
+@sig (self) -> f32
+@source_file crates/concordia-import-model/src/settings.rs
+@source_line 43
+
+---
+
+@fn ModelSettings.apply
+@purpose Gives `clip` its events (sorted by time, ties in authored order) and validates them
+@sig (self, clip: ClipData) -> None ! str
+@calls [concordia-assets.validate_events]
+@source_file crates/concordia-import-model/src/settings.rs
+@source_line 48
+
+---
+
+@fn ModelSettings.check_clips
+@purpose Fails when an event names a clip the file doesn't have (`clips` are the file's names)
+@sig (self, clips: impl IntoIterator[Item=str]) -> None ! str
+@source_file crates/concordia-import-model/src/settings.rs
+@source_line 58
+
+---
+
+@type TextureUsage
+@kind enum
+@purpose A texture's role: color (sRGB), data (linear) or a normal map
+@variants
+  | Color — Base color and emissive (sRGB)
+  | Data — Masks such as metallic-roughness and occlusion (linear)
+  | Normal — Normal maps (linear, renormalized mips)
+@methods settings
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-import-model/src/texture.rs
+@source_line 7
+
+---
+
+@fn TextureUsage.settings
+@purpose Decode settings for this usage (always with mips)
+@sig (self) -> ImageSettings
+@source_file crates/concordia-import-model/src/texture.rs
+@source_line 18
+
+---
+
+@fn insert_artifact
+@purpose Postcard-encodes `data` as the artifact at `sub`
+@sig [T: Serialize](out: ImportOutput, sub: str, kind: AssetKind, data: T) -> None ! AssetError
+@calls [concordia-assets.encode]
+@source_file crates/concordia-import-model/src/lib.rs
+@source_line 29
+
+---
+
+@fn finish_mesh
+@purpose Fills what the source left out (bounds; smooth normals; zero UVs; tangents) and validates
+@sig (mesh: MeshData) -> None ! str
+@calls [concordia-assets.MeshData.compute_aabb, concordia-assets.vertex_normals, generate_tangents, concordia-assets.MeshData.validate]
+@source_file crates/concordia-import-model/src/mesh.rs
+@source_line 7
+
+---
+
+@fn generate_tangents
+@purpose MikkTSpace tangents (or any perpendicular when the mesh has no UVs)
+@sig (mesh: MeshData) -> None ! str
+@calls [perpendicular]
+@source_file crates/concordia-import-model/src/mesh.rs
+@source_line 23
+
+---
+
+@fn perpendicular
+@sig (n: [f32; 3]) -> [f32; 4]
+@calls [normalize, cross]
+@source_file crates/concordia-import-model/src/mesh.rs
+@source_line 80
+
+---
+
+@fn cross
+@sig (a: [f32; 3], b: [f32; 3]) -> [f32; 3]
+@source_file crates/concordia-import-model/src/mesh.rs
+@source_line 90
+
+---
+
+@fn normalize
+@sig (v: [f32; 3]) -> [f32; 3]?
+@source_file crates/concordia-import-model/src/mesh.rs
+@source_line 98
+
+---
+
+@fn attach_meshlets
+@purpose Fills `meshlets` on one source mesh's material parts, as `ctx.mode` says
+@sig (parts: [MeshData], ctx: MeshletContext) -> None ! str
+@calls [wanted, concordia-cluster.MeshletBuildSettings.default, meshlets_for]
+@source_file crates/concordia-import-model/src/meshlets.rs
+@source_line 48
+
+---
+
+@fn wanted
+@purpose Whether `mode` builds meshlets for a mesh made of `parts`
+@sig (parts: [MeshData], mode: MeshletMode) -> bool ! str
+@source_file crates/concordia-import-model/src/meshlets.rs
+@source_line 60
+
+---
+
+@fn meshlets_for
+@purpose One part's encoded meshlets: from the cache when a valid entry exists, else built and cached
+@sig (part: MeshData, settings: MeshletBuildSettings, ctx: MeshletContext) -> bytes ! str
+@calls [concordia-cluster.ClusterInput.new, concordia-cluster.cache_key, concordia-assets.DerivedCache.get, concordia-cluster.MeshletMesh.decode, concordia-assets.DerivedCache.put]
+@source_file crates/concordia-import-model/src/meshlets.rs
+@source_line 76
+
+---
+
+@fn unique_names
+@purpose Each name, or its index when missing; duplicates get `#<index>`
+@sig (names: impl IntoIterator[Item=str?]) -> [str]
+@source_file crates/concordia-import-model/src/names.rs
+@source_line 6
+
+---
+
+@fn derived
+@purpose A deterministic id under the asset
+@sig [T: TypedId](asset: AssetId, key: str) -> T ! AssetError
+@calls [concordia-core.TypedId.try_from_uuid]
+@source_file crates/concordia-import-model/src/prefab.rs
+@source_line 49
+
+---
+
+@fn component
+@sig [T: Reflect](value: T) -> Named
+@calls [concordia-reflect.Reflect.type_info]
+@source_file crates/concordia-import-model/src/prefab.rs
+@source_line 57
+
+---
+
+@fn write_prefab
+@purpose Writes the prefab (sub-path `""`) and returns every node's entity id, by node index
+@sig (tree: ModelTree, stem: str, sub_ids: SubIds, out: ImportOutput) -> [EntityId] ! AssetError
+@calls [concordia-assets.SubIds.parent, derived, component, concordia-scene.Transform.default, bad_node, node_entities, concordia-scene.write_prefab]
+@source_file crates/concordia-import-model/src/prefab.rs
+@source_line 62
+
+---
+
+@fn bad_node
+@sig (index: usize) -> AssetError
+@source_file crates/concordia-import-model/src/prefab.rs
+@source_line 114
+
+---
+
+@fn node_entities
+@purpose The node's entity, plus one child entity per extra mesh part
+@sig (node: ModelNode, id: EntityId, parent: EntityId, asset: AssetId) -> [EntityDoc] ! AssetError
+@calls [component, drawing, derived, concordia-scene.Transform.default]
+@source_file crates/concordia-import-model/src/prefab.rs
+@source_line 119
+
+---
+
+@fn drawing
+@purpose The part's `MeshRenderer`, and its `Skinned` when a skin deforms it
+@sig (part: MeshPart, asset: AssetId) -> [Named] ! AssetError
+@calls [component, renderer]
+@source_file crates/concordia-import-model/src/prefab.rs
+@source_line 157
+
+---
+
+@fn renderer
+@sig (part: MeshPart, asset: AssetId) -> MeshRenderer ! AssetError
+@source_file crates/concordia-import-model/src/prefab.rs
+@source_line 166
+
+---
+
+@fn load_prefab
+@purpose Loads the prefab an import produced
+@sig (db: AssetDb, report: ImportReport) -> PrefabSummary ! AssetError
+@calls [load_prefab_doc]
+@source_file crates/concordia-import-model/src/prefab.rs
+@source_line 199
+
+---
+
+@fn load_prefab_doc
+@purpose Loads the full prefab document an import produced
+@sig (db: AssetDb, report: ImportReport) -> PrefabDoc ! AssetError
+@calls [concordia-reflect.TypeRegistry.new, concordia-scene.register, concordia-assets.register_types, concordia-assets.AssetDb.load_prefab_doc]
+@source_file crates/concordia-import-model/src/prefab.rs
+@source_line 220
+
+---
+
+@fn reduce_influences
+@purpose The four largest finite, positive influences, normalized to sum to 1 (ties keep the lower joint)
+@sig (influences: [(u16, f32)]) -> ([u16; 4], [f32; 4])
+@source_file crates/concordia-import-model/src/skin.rs
+@source_line 8

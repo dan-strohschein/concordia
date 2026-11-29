@@ -1,0 +1,1747 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-rhi-metal
+@lang rust
+@version 0.0.0
+@purpose Concordia's Metal backend (ADR-0040): `MetalDevice` implements `concordia_rhi::Device` over `objc2-metal` (Metal 3...
+@depends [concordia-rhi]
+@aid_version 0.2
+@code_version git:c7eab318
+
+---
+
+@const BINDLESS_CAPACITY
+@purpose Bindless table capacity (textures and buffers each)
+@type u32
+@value 16_384
+@source_file crates/concordia-rhi-metal/src/lib.rs
+@source_line 29
+
+---
+
+@const BUFFERS
+@purpose `constant BufferTable&` (device pointers)
+@type usize
+@value 0
+@source_file crates/concordia-rhi-metal/src/lib.rs
+@source_line 34
+
+---
+
+@const TEXTURES
+@purpose `constant TextureTable&` (sampled textures)
+@type usize
+@value 1
+@source_file crates/concordia-rhi-metal/src/lib.rs
+@source_line 36
+
+---
+
+@const STORAGE_TEXTURES
+@purpose `constant StorageTable&` (read-write textures; same table as `TEXTURES`)
+@type usize
+@value 2
+@source_file crates/concordia-rhi-metal/src/lib.rs
+@source_line 38
+
+---
+
+@const PUSH
+@purpose Push constants (`setBytes`)
+@type usize
+@value 3
+@source_file crates/concordia-rhi-metal/src/lib.rs
+@source_line 40
+
+---
+
+@const ACCELS
+@purpose The acceleration-structure table (`raytracing.slang`'s `g_accels`, M4 4.8c).
+@type usize
+@value 4
+@source_file crates/concordia-rhi-metal/src/lib.rs
+@source_line 42
+
+---
+
+@const FAMILIES
+@purpose Named Metal GPU families reported in `feature_sets`
+@type [(str, MTLGPUFamily); 9]
+@source_file crates/concordia-rhi-metal/src/probe.rs
+@source_line 17
+
+---
+
+@const SAMPLING_POINTS
+@purpose Counter sampling points, by the name the record uses
+@type [(SamplingPoint, MTLCounterSamplingPoint); 5]
+@source_file crates/concordia-rhi-metal/src/probe.rs
+@source_line 30
+
+---
+
+@const MESH_OUTPUT_LIMITS
+@purpose Metal's per-threadgroup mesh output limits (vertices, primitives)
+@type (u32, u32)
+@value (256, 512)
+@source_file crates/concordia-rhi-metal/src/record.rs
+@source_line 50
+
+---
+
+@const MAX_SIDE
+@purpose Largest drawable side (Metal's texture limit on Apple GPUs)
+@type u32
+@value 16_384
+@source_file crates/concordia-rhi-metal/src/surface.rs
+@source_line 14
+
+---
+
+@const ERROR_VALUE
+@purpose `MTLCounterErrorValue`: a sample the GPU didn't write
+@type u64
+@value u64::MAX
+@source_file crates/concordia-rhi-metal/src/timing.rs
+@source_line 19
+
+---
+
+@const MAX_SAMPLES
+@purpose Largest sample buffer we allocate (Metal caps one at 32 KB of 8-byte samples)
+@type usize
+@value 4096
+@source_file crates/concordia-rhi-metal/src/timing.rs
+@source_line 21
+
+---
+
+@type MtlAccel
+@kind alias
+@fields
+  (alias): ProtocolObject[dyn MTLAccelerationStructure]
+@source_file crates/concordia-rhi-metal/src/accel.rs
+@source_line 24
+
+---
+
+@type AccelEntry
+@kind struct
+@purpose A built structure: its object, bindless slot and (top levels) the bottom levels it holds
+@fields
+  raw: Retained[MtlAccel]
+  slot: u32
+  children: [AccelerationStructure]
+@implements [Debug]
+@source_file crates/concordia-rhi-metal/src/accel.rs
+@source_line 28
+
+---
+
+@type MtlBuffer
+@kind alias
+@fields
+  (alias): ProtocolObject[dyn MTLBuffer]
+@source_file crates/concordia-rhi-metal/src/bindless.rs
+@source_line 17
+
+---
+
+@type MtlTexture
+@kind alias
+@fields
+  (alias): ProtocolObject[dyn MTLTexture]
+@source_file crates/concordia-rhi-metal/src/bindless.rs
+@source_line 18
+
+---
+
+@type MtlSampler
+@kind alias
+@fields
+  (alias): ProtocolObject[dyn MTLSamplerState]
+@source_file crates/concordia-rhi-metal/src/bindless.rs
+@source_line 19
+
+---
+
+@type Table
+@kind struct
+@purpose One table of 8-byte entries plus its free slots; `fixed` entries follow the slots (static samplers)
+@fields
+  raw: Retained[MtlBuffer]
+  free: [u32]
+  capacity: u32
+  base: usize
+@methods new, with_capacity, region, raw, insert, release, write_fixed, write, write_at
+@implements [Debug]
+@source_file crates/concordia-rhi-metal/src/bindless.rs
+@source_line 24
+
+---
+
+@fn Table.new
+@sig (device: ProtocolObject[dyn MTLDevice], label: str, fixed: usize) -> Table ! RhiError
+@calls [Table.with_capacity]
+@source_file crates/concordia-rhi-metal/src/bindless.rs
+@source_line 32
+
+---
+
+@fn Table.with_capacity
+@purpose A table of `capacity` slots (the acceleration-structure table is smaller, M4 4.8c).
+@sig (device: ProtocolObject[dyn MTLDevice], label: str, capacity: u32, fixed: usize) -> Table ! RhiError
+@source_file crates/concordia-rhi-metal/src/bindless.rs
+@source_line 41
+
+---
+
+@fn Table.region
+@purpose `capacity` slots of this table's buffer from fixed entry `fixed` on (the 3D textures after the static samplers, M9...
+@sig (self, fixed: usize, capacity: u32) -> Table
+@source_file crates/concordia-rhi-metal/src/bindless.rs
+@source_line 61
+
+---
+
+@fn Table.raw
+@sig (self) -> MtlBuffer
+@source_file crates/concordia-rhi-metal/src/bindless.rs
+@source_line 72
+
+---
+
+@fn Table.insert
+@purpose Takes a slot and writes `value` (a GPU address or resource id) into it
+@sig (mut self, value: u64) -> u32 ! RhiError
+@calls [Table.write]
+@source_file crates/concordia-rhi-metal/src/bindless.rs
+@source_line 77
+
+---
+
+@fn Table.release
+@sig (mut self, slot: u32) -> None
+@calls [Table.write]
+@source_file crates/concordia-rhi-metal/src/bindless.rs
+@source_line 85
+
+---
+
+@fn Table.write_fixed
+@purpose Writes fixed entry `index` (after the slots), e.g. a static sampler's resource id
+@sig (self, index: usize, value: u64) -> None
+@calls [Table.write_at]
+@source_file crates/concordia-rhi-metal/src/bindless.rs
+@source_line 91
+
+---
+
+@fn Table.write
+@sig (self, slot: u32, value: u64) -> None
+@calls [Table.write_at]
+@source_file crates/concordia-rhi-metal/src/bindless.rs
+@source_line 96
+
+---
+
+@fn Table.write_at
+@sig (self, entry: usize, value: u64) -> None
+@source_file crates/concordia-rhi-metal/src/bindless.rs
+@source_line 101
+
+---
+
+@type MtlHeap
+@kind alias
+@fields
+  (alias): ProtocolObject[dyn MTLHeap]
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 34
+
+---
+
+@type MtlEvent
+@kind alias
+@fields
+  (alias): ProtocolObject[dyn MTLSharedEvent]
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 35
+
+---
+
+@type BufferEntry
+@kind struct
+@fields
+  raw: Retained[MtlBuffer]
+  desc: BufferDesc
+  bindless: u32?
+@implements [Debug]
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 38
+
+---
+
+@type TextureEntry
+@kind struct
+@fields
+  raw: Retained[MtlTexture]
+  desc: TextureDesc
+  bindless: u32?
+@implements [Debug]
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 45
+
+---
+
+@type PipelineEntry
+@kind enum
+@variants
+  | Compute(state: Retained[ProtocolObject[dyn MTLComputePipelineState]], threads: MTLSize)
+  | Graphics(state: Retained[ProtocolObject[dyn MTLRenderPipelineState]], depth: Retained[ProtocolObject[dyn MTLDepthStencilState]]?, cull: MTLCullMode)
+  | Mesh(state: Retained[ProtocolObject[dyn MTLRenderPipelineState]], depth: Retained[ProtocolObject[dyn MTLDepthStencilState]]?, cull: MTLCullMode, object_threads: MTLSize, mesh_threads: MTLSize) — A mesh pipeline and its stages' thread counts (Metal needs them at draw time)
+@implements [Debug]
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 52
+
+---
+
+@type Inner
+@kind struct
+@purpose Everything mutable, behind one lock
+@fields
+  device: Retained[MtlDevice]
+  queue: Retained[ProtocolObject[dyn MTLCommandQueue]]
+  buffers: Slots[BufferEntry]
+  textures: Slots[TextureEntry]
+  pipelines: Slots[PipelineEntry]
+  heaps: Slots[Retained[MtlHeap]]
+  surfaces: Slots[SurfaceEntry]
+  timelines: Slots[Retained[MtlEvent]]
+  scalers: Slots[ScalerEntry]
+  buffer_table: Table
+  texture_table: Table
+  volume_table: Table — The 3D textures' slots: a region of the texture table after the static samplers
+  accels: Slots[AccelEntry] — Acceleration structures (M4 4.8c) and their resource-id table
+  accel_table: Table
+  _samplers: [Retained[MtlSampler]] — Static samplers referenced from the texture table (kept alive here)
+  last: Retained[ProtocolObject[dyn MTLCommandBuffer]]?
+  calibration: Calibration — The GPU clock when the device was created (turns timer ticks into time)
+@implements [Debug, Send]
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 74
+
+---
+
+@type MetalDevice
+@kind struct
+@purpose A Metal device implementing the RHI
+@fields
+  caps: RhiCaps
+  inner: Mutex[Inner]
+  lost: AtomicBool
+@methods commit, system_default, system_default_masked, simulate_device_lost, lock, texture_descriptor, register_texture, library, function, color_targets, depth_state, caps, allocated_bytes, create_buffer, create_texture, create_heap, texture_heap_footprint, create_placed_texture, create_compute_pipeline, create_graphics_pipeline, create_mesh_pipeline, write_buffer, read_buffer, buffer_index, build_acceleration_structure, accel_index, destroy_acceleration_structure, texture_index, create_timeline, timeline_value, wait_timeline, submit, submit_timed, wait_idle, destroy_buffer, create_temporal_scaler, destroy_temporal_scaler, destroy_texture, create_surface, acquire, present, destroy_surface, destroy_heap
+@implements [Debug, Device]
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 103
+
+---
+
+@fn MetalDevice.commit
+@purpose Records and commits `submit`, reporting its GPU time to `on_gpu_time` when it completes
+@sig (self, submit: Submit, on_gpu_time: GpuTimeCallback?) -> None ! RhiError
+@calls [concordia-rhi.CommandList.validate, MetalDevice.lock, concordia-rhi.TimestampGranularity.times_passes, encode::record, on_gpu_time]
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 119
+
+---
+
+@fn MetalDevice.system_default
+@purpose The system default GPU, headless
+@sig () -> MetalDevice ! RhiError
+@calls [MetalDevice.system_default_masked]
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 147
+
+---
+
+@fn MetalDevice.system_default_masked
+@purpose The system default GPU, headless, with `mask`'s features hidden (testing fallbacks)
+@sig (mask: CapsMask) -> MetalDevice ! RhiError
+@calls [default_device, caps, concordia-rhi.RhiCaps.masked, Calibration.sample, Table.new, Table.region, install_static_samplers, concordia-rhi.Slots.default, Table.with_capacity]
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 152
+
+---
+
+@fn MetalDevice.simulate_device_lost
+@purpose Test hook: makes every later submission fail with `DeviceLost`
+@sig (self) -> None
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 196
+
+---
+
+@fn MetalDevice.lock
+@sig (self) -> MutexGuard[Inner] ! RhiError
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 200
+
+---
+
+@fn MetalDevice.texture_descriptor
+@sig (desc: TextureDesc) -> Retained[MTLTextureDescriptor] ! RhiError
+@calls [concordia-rhi.TextureDesc.validate, convert::pixel_format, concordia-rhi.SampleCount.get, texture_usage, private_storage]
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 206
+
+---
+
+@fn MetalDevice.register_texture
+@sig (self, inner: Inner, raw: Retained[MtlTexture], desc: TextureDesc) -> Texture ! RhiError
+@calls [table_for, Table.insert, bindless::texture_entry, concordia-rhi.Slots.insert]
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 230
+
+---
+
+@fn MetalDevice.library
+@sig (inner: Inner, source: ShaderSource, label: str) -> (Retained[ProtocolObject[dyn MTLLibrary]], str) ! RhiError
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 248
+
+---
+
+@fn MetalDevice.function
+@sig (inner: Inner, source: ShaderSource, label: str) -> Retained[ProtocolObject[dyn MTLFunction]] ! RhiError
+@calls [MetalDevice.library]
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 271
+
+---
+
+@fn MetalDevice.color_targets
+@purpose Sets `formats` (≤ 8, validated), the blend and the write mask on a pipeline's color attachments
+@sig (attachments: MTLRenderPipelineColorAttachmentDescriptorArray, formats: [Format], (blend,writes): (BlendMode, ColorWrites)) -> None ! RhiError
+@calls [convert::pixel_format, concordia-rhi.ColorWrites.writes, blend]
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 287
+
+---
+
+@fn MetalDevice.depth_state
+@sig (inner: Inner, state: DepthState?) -> Retained[ProtocolObject[dyn MTLDepthStencilState]]?
+@calls [compare]
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 310
+
+---
+
+@fn MetalDevice.caps
+@sig (self) -> RhiCaps
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 323
+
+---
+
+@fn MetalDevice.allocated_bytes
+@sig (self) -> u64?
+@calls [MetalDevice.lock]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 327
+
+---
+
+@fn MetalDevice.create_buffer
+@sig (self, desc: BufferDesc) -> Buffer ! RhiError
+@calls [concordia-rhi.BufferDesc.validate, MetalDevice.lock, concordia-rhi.RhiError.invalid, buffer_options, Table.insert, bindless::buffer_entry, concordia-rhi.Slots.insert]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 332
+
+---
+
+@fn MetalDevice.create_texture
+@sig (self, desc: TextureDesc) -> Texture ! RhiError
+@calls [MetalDevice.texture_descriptor, concordia-rhi.texture_supported, MetalDevice.lock, MetalDevice.register_texture]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 356
+
+---
+
+@fn MetalDevice.create_heap
+@sig (self, desc: HeapDesc) -> Heap ! RhiError
+@calls [MetalDevice.lock, concordia-rhi.RhiError.invalid, private_storage, concordia-rhi.Slots.insert]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 368
+
+---
+
+@fn MetalDevice.texture_heap_footprint
+@sig (self, desc: TextureDesc) -> (u64, u64) ! RhiError
+@calls [MetalDevice.texture_descriptor, MetalDevice.lock]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 386
+
+---
+
+@fn MetalDevice.create_placed_texture
+@sig (self, heap: Heap, offset: u64, desc: TextureDesc) -> Texture ! RhiError
+@calls [MetalDevice.texture_descriptor, MetalDevice.lock, concordia-rhi.Slots.get, device::stale, concordia-rhi.RhiError.invalid, MetalDevice.register_texture]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 393
+
+---
+
+@fn MetalDevice.create_compute_pipeline
+@sig (self, desc: ComputePipelineDesc) -> Pipeline ! RhiError
+@calls [concordia-rhi.RhiError.invalid, MetalDevice.lock, MetalDevice.function, concordia-rhi.Slots.insert]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 424
+
+---
+
+@fn MetalDevice.create_graphics_pipeline
+@sig (self, desc: GraphicsPipelineDesc) -> Pipeline ! RhiError
+@calls [concordia-rhi.pipeline_targets, concordia-rhi.RhiError.invalid, MetalDevice.lock, MetalDevice.function, MetalDevice.color_targets, convert::pixel_format, concordia-rhi.SampleCount.get, MetalDevice.depth_state, cull, concordia-rhi.Slots.insert]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 455
+
+---
+
+@fn MetalDevice.create_mesh_pipeline
+@sig (self, desc: MeshPipelineDesc) -> Pipeline ! RhiError
+@calls [concordia-rhi.MeshPipelineDesc.validate, MetalDevice.lock, MetalDevice.function, MetalDevice.color_targets, convert::pixel_format, concordia-rhi.SampleCount.get, MetalDevice.depth_state, cull, concordia-rhi.Slots.insert]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 499
+
+---
+
+@fn MetalDevice.write_buffer
+@sig (self, buffer: Buffer, offset: u64, data: bytes) -> None ! RhiError
+@calls [MetalDevice.lock, concordia-rhi.Slots.get, device::stale, check_cpu_range]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 559
+
+---
+
+@fn MetalDevice.read_buffer
+@sig (self, buffer: Buffer, offset: u64, len: u64) -> bytes ! RhiError
+@calls [MetalDevice.lock, concordia-rhi.Slots.get, device::stale, check_cpu_range]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 574
+
+---
+
+@fn MetalDevice.buffer_index
+@sig (self, buffer: Buffer) -> BindlessIndex ! RhiError
+@calls [MetalDevice.lock, concordia-rhi.Slots.get, device::stale, concordia-rhi.RhiError.invalid]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 590
+
+---
+
+@fn MetalDevice.build_acceleration_structure
+@sig (self, desc: AccelDesc, label: str) -> AccelerationStructure ! RhiError
+@calls [concordia-rhi.validate, MetalDevice.lock, build]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 607
+
+---
+
+@fn MetalDevice.accel_index
+@sig (self, accel: AccelerationStructure) -> BindlessIndex ! RhiError
+@calls [MetalDevice.lock, index]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 620
+
+---
+
+@fn MetalDevice.destroy_acceleration_structure
+@sig (self, accel: AccelerationStructure) -> None
+@calls [MetalDevice.lock, destroy]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 628
+
+---
+
+@fn MetalDevice.texture_index
+@sig (self, texture: Texture) -> BindlessIndex ! RhiError
+@calls [MetalDevice.lock, concordia-rhi.Slots.get, device::stale, concordia-rhi.RhiError.invalid]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 634
+
+---
+
+@fn MetalDevice.create_timeline
+@sig (self, initial: u64) -> Timeline ! RhiError
+@calls [MetalDevice.lock, concordia-rhi.Slots.insert]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 651
+
+---
+
+@fn MetalDevice.timeline_value
+@sig (self, timeline: Timeline) -> u64 ! RhiError
+@calls [MetalDevice.lock, concordia-rhi.Slots.get, device::stale]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 662
+
+---
+
+@fn MetalDevice.wait_timeline
+@sig (self, timeline: Timeline, value: u64, timeout: Duration) -> bool ! RhiError
+@calls [MetalDevice.lock, concordia-rhi.Slots.get, device::stale]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 671
+
+---
+
+@fn MetalDevice.submit
+@sig (self, submit: Submit) -> None ! RhiError
+@calls [MetalDevice.commit]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 689
+
+---
+
+@fn MetalDevice.submit_timed
+@sig (self, submit: Submit, on_gpu_time: GpuTimeCallback) -> None ! RhiError
+@calls [MetalDevice.commit]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 693
+
+---
+
+@fn MetalDevice.wait_idle
+@sig (self) -> None ! RhiError
+@calls [MetalDevice.lock]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 701
+
+---
+
+@fn MetalDevice.destroy_buffer
+@sig (self, buffer: Buffer) -> None
+@calls [MetalDevice.lock, concordia-rhi.Slots.remove, Table.release]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 718
+
+---
+
+@fn MetalDevice.create_temporal_scaler
+@sig (self, desc: TemporalScalerDesc) -> TemporalScaler ! RhiError
+@calls [concordia-rhi.TemporalScalerDesc.validate, MetalDevice.lock, create, concordia-rhi.Slots.insert]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 727
+
+---
+
+@fn MetalDevice.destroy_temporal_scaler
+@sig (self, scaler: TemporalScaler) -> None
+@calls [MetalDevice.lock, concordia-rhi.Slots.remove]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 746
+
+---
+
+@fn MetalDevice.destroy_texture
+@sig (self, texture: Texture) -> None
+@calls [MetalDevice.lock, concordia-rhi.Slots.remove, table_for, Table.release]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 751
+
+---
+
+@fn MetalDevice.create_surface
+@sig (self, target: SurfaceTarget, format: Format) -> Surface ! RhiError
+@calls [MetalDevice.lock, SurfaceEntry.new, concordia-rhi.Slots.insert]
+@trait_impl Device
+@unsafe true
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 760
+
+---
+
+@fn MetalDevice.acquire
+@sig (self, surface: Surface, width: u32, height: u32) -> Texture? ! RhiError
+@calls [MetalDevice.lock, concordia-rhi.Slots.get_mut, device::stale, MetalDevice.register_texture]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 772
+
+---
+
+@fn MetalDevice.present
+@sig (self, surface: Surface, present: Present) -> None ! RhiError
+@calls [concordia-rhi.CommandList.validate, MetalDevice.lock, concordia-rhi.Slots.get_mut, device::stale, concordia-rhi.RhiError.invalid, concordia-rhi.TimestampGranularity.times_passes, encode::record, concordia-rhi.Slots.remove, on_gpu_time, on_presented]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 800
+
+---
+
+@fn MetalDevice.destroy_surface
+@sig (self, surface: Surface) -> None
+@calls [MetalDevice.lock, concordia-rhi.Slots.remove]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 839
+
+---
+
+@fn MetalDevice.destroy_heap
+@sig (self, heap: Heap) -> None
+@calls [MetalDevice.lock, concordia-rhi.Slots.remove]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 848
+
+---
+
+@type CommandBuffer
+@kind alias
+@fields
+  (alias): ProtocolObject[dyn MTLCommandBuffer]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 25
+
+---
+
+@type ComputeEncoder
+@kind alias
+@fields
+  (alias): ProtocolObject[dyn MTLComputeCommandEncoder]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 26
+
+---
+
+@type RenderEncoder
+@kind alias
+@fields
+  (alias): ProtocolObject[dyn MTLRenderCommandEncoder]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 27
+
+---
+
+@type BlitEncoder
+@kind alias
+@fields
+  (alias): ProtocolObject[dyn MTLBlitCommandEncoder]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 28
+
+---
+
+@type Encoder
+@kind enum
+@variants
+  | None
+  | Compute(Retained[ComputeEncoder], MTLSize)
+  | Render(Retained[RenderEncoder])
+  | Blit(Retained[BlitEncoder])
+@methods end
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 30
+
+---
+
+@fn Encoder.end
+@sig (mut self) -> None
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 38
+
+---
+
+@type Recorder
+@kind struct
+@fields
+  inner: Inner
+  cb: Retained[CommandBuffer]
+  encoder: Encoder
+  push: bytes
+  timer: TimerPlan?
+  pass_size: [NonZeroU32; 2]? — The open render pass's target size (width, height)
+  bound: Bound — What kind of pipeline the open render pass has bound
+  mesh_stages: bool — The device has object and mesh stages (their tables and push constants are bound)
+  depth_resolve_min: bool — The device resolves depth with the min filter
+  max_render_extent: u32 — `RhiCaps::max_render_extent`, checked against attachment-less passes
+@methods command, blit, compute, begin_pass, set_pipeline, apply_push, vertex_bound, draw_mesh_tasks, draw, draw_indexed, draw_indirect, pass_size, set_viewport, set_scissor, copy_texture, temporal_scale, dispatch, dispatch_indirect
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 48
+
+---
+
+@fn Recorder.command
+@sig (mut self, command: Command) -> None ! RhiError
+@calls [Encoder.end, TimerPlan.begin, TimerPlan.end, Recorder.begin_pass, Recorder.temporal_scale, Recorder.set_pipeline, Recorder.apply_push, Recorder.vertex_bound, Recorder.draw, Recorder.draw_indexed, Recorder.dispatch, Recorder.draw_mesh_tasks, Recorder.dispatch_indirect, buffer, Recorder.blit, texture, Recorder.draw_indirect, Recorder.set_viewport, Recorder.set_scissor, Recorder.copy_texture]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 127
+
+---
+
+@fn Recorder.blit
+@sig (mut self) -> Retained[BlitEncoder]
+@calls [Encoder.end]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 255
+
+---
+
+@fn Recorder.compute
+@sig (mut self) -> (Retained[ComputeEncoder], MTLSize)
+@calls [Encoder.end, Table.raw, bindless_resources, Recorder.apply_push]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 269
+
+---
+
+@fn Recorder.begin_pass
+@sig (mut self, desc: RenderPassDesc) -> None ! RhiError
+@calls [Encoder.end, encode::texture_entry, concordia-rhi.render_extent, texture, load_action, concordia-rhi.depth_resolve, TimerPlan.attach_render, concordia-rhi.RhiError.invalid, Table.raw, bindless_resources, Recorder.apply_push]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 303
+
+---
+
+@fn Recorder.set_pipeline
+@sig (mut self, pipeline: Pipeline) -> None ! RhiError
+@calls [concordia-rhi.Slots.get, set_render_state, concordia-rhi.RhiError.invalid, Recorder.compute]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 414
+
+---
+
+@fn Recorder.apply_push
+@sig (self) -> None
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 462
+
+---
+
+@fn Recorder.vertex_bound
+@purpose Vertex draws need a vertex pipeline bound in the pass
+@sig (self) -> None ! RhiError
+@calls [concordia-rhi.RhiError.invalid]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 488
+
+---
+
+@fn Recorder.draw_mesh_tasks
+@purpose `groups` object (or mesh) threadgroups of the bound mesh pipeline
+@sig (self, groups: [u32; 3]) -> None ! RhiError
+@calls [concordia-rhi.RhiError.invalid]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 500
+
+---
+
+@fn Recorder.draw
+@sig (self, vertices: Range[u32], instances: Range[u32]) -> None
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 522
+
+---
+
+@fn Recorder.draw_indexed
+@sig (self, indices: Buffer, offset: u64, count: u32, instances: Range[u32]) -> None ! RhiError
+@calls [buffer]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 537
+
+---
+
+@fn Recorder.draw_indirect
+@purpose One indirect draw, indexed when `indices` is given; the argument range is checked first
+@sig (self, indices: Buffer?, args: Buffer, offset: u64) -> None ! RhiError
+@calls [encode::buffer_entry, concordia-rhi.indirect_args, buffer]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 564
+
+---
+
+@fn Recorder.pass_size
+@sig (self) -> [NonZeroU32; 2] ! RhiError
+@calls [concordia-rhi.RhiError.invalid]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 605
+
+---
+
+@fn Recorder.set_viewport
+@purpose Maps clip space into `viewport` (y down from the top-left, as Metal's)
+@sig (self, viewport: Viewport) -> None ! RhiError
+@calls [concordia-rhi.viewport_in, Recorder.pass_size]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 611
+
+---
+
+@fn Recorder.set_scissor
+@sig (self, rect: Rect) -> None ! RhiError
+@calls [concordia-rhi.scissor_in, Recorder.pass_size]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 626
+
+---
+
+@fn Recorder.copy_texture
+@purpose Copies one region between textures after the shared checks
+@sig (mut self, (src,from): (Texture, TextureOrigin), (dst,to): (Texture, TextureOrigin), extent: [NonZeroU32; 3]) -> None ! RhiError
+@calls [encode::texture_entry, concordia-rhi.texture_copy, Recorder.blit]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 640
+
+---
+
+@fn Recorder.temporal_scale
+@purpose Ends the open encoder and lets MetalFX encode the scale after the shared checks
+@sig (mut self, scale: TemporalScale) -> None ! RhiError
+@calls [concordia-rhi.Slots.get, encode::texture_entry, concordia-rhi.temporal_scale, check_usage, Encoder.end, encode]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 681
+
+---
+
+@fn Recorder.dispatch
+@sig (mut self, groups: [u32; 3]) -> None ! RhiError
+@calls [concordia-rhi.RhiError.invalid]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 720
+
+---
+
+@fn Recorder.dispatch_indirect
+@sig (mut self, args: Buffer, offset: u64) -> None ! RhiError
+@calls [buffer, concordia-rhi.RhiError.invalid]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 736
+
+---
+
+@type Bound
+@kind enum
+@purpose The pipeline bound in a render pass: draws must match it
+@variants
+  | None
+  | Vertex
+  | Mesh(object: MTLSize, mesh: MTLSize)
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 68
+
+---
+
+@type Recorded
+@kind struct
+@purpose A recorded command buffer (not yet committed) and its timer scopes, if any are sampled
+@fields
+  cb: Retained[CommandBuffer]
+  timer: TimerPlan?
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 75
+
+---
+
+@type MtlScaler
+@kind alias
+@fields
+  (alias): ProtocolObject[dyn MTLFXTemporalScaler]
+@source_file crates/concordia-rhi-metal/src/metalfx.rs
+@source_line 14
+
+---
+
+@type ScalerEntry
+@kind struct
+@purpose A live scaler and what it was made for
+@fields
+  raw: Retained[MtlScaler]
+  desc: TemporalScalerDesc
+@implements [Debug]
+@source_file crates/concordia-rhi-metal/src/metalfx.rs
+@source_line 18
+
+---
+
+@type Textures
+@kind struct
+@purpose The textures of one scale, resolved and checked against the scaler
+@fields
+  color: MtlTexture
+  depth: MtlTexture
+  motion: MtlTexture
+  reactive: MtlTexture?
+  output: MtlTexture
+@source_file crates/concordia-rhi-metal/src/metalfx.rs
+@source_line 64
+
+---
+
+@type Device
+@kind alias
+@fields
+  (alias): ProtocolObject[dyn MTLDevice]
+@source_file crates/concordia-rhi-metal/src/probe.rs
+@source_line 14
+
+---
+
+@type SamplingPoint
+@kind enum
+@purpose Where a Metal device can sample counters (`MTLCounterSamplingPoint`)
+@variants
+  | Stage — At encoder (stage) boundaries
+  | Draw — Between draws
+  | Dispatch — Between dispatches
+  | TileDispatch — Between tile dispatches
+  | Blit — Between blits
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize]
+@source_file crates/concordia-rhi-metal/src/record.rs
+@source_line 10
+
+---
+
+@type ProbeRecord
+@kind struct
+@purpose The raw facts a Metal probe reads from a device
+@fields
+  device_name: str — `MTLDevice.name`.
+  unified_memory: bool — `hasUnifiedMemory`
+  families: [str] — Supported GPU families (`apple6`…`apple10`, `common3`, `mac2`, `metal3`, `metal4`), sorted
+  msaa_sample_counts: [SampleCount] — Supported color MSAA counts, ascending
+  argument_buffers_tier: u8 — `argumentBuffersSupport` (1 or 2)
+  supports_raytracing: bool — `supportsRaytracing`
+  timestamp_counter_set: bool — The device has the common timestamp counter set
+  counter_sampling: [SamplingPoint] — Supported counter sampling points
+  metalfx_temporal: bool — `MTLFXTemporalScalerDescriptor.supportsDevice`.
+  max_buffer_bytes: u64 — `maxBufferLength`
+@methods has
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-rhi-metal/src/record.rs
+@source_line 26
+
+---
+
+@fn ProbeRecord.has
+@purpose True if the device supports GPU family `name`
+@sig (self, name: str) -> bool
+@source_file crates/concordia-rhi-metal/src/record.rs
+@source_line 97
+
+---
+
+@type Drawable
+@kind alias
+@fields
+  (alias): Retained[ProtocolObject[dyn CAMetalDrawable]]
+@source_file crates/concordia-rhi-metal/src/surface.rs
+@source_line 16
+
+---
+
+@type SurfaceEntry
+@kind struct
+@fields
+  layer: Retained[CAMetalLayer]
+  format: Format
+  current: (Drawable, Texture)?
+@methods fmt, new, next, hold, take
+@implements [Debug]
+@source_file crates/concordia-rhi-metal/src/surface.rs
+@source_line 18
+
+---
+
+@fn SurfaceEntry.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-rhi-metal/src/surface.rs
+@source_line 25
+
+---
+
+@fn SurfaceEntry.new
+@purpose Configures the layer for `device` and `format`
+@sig (device: ProtocolObject[dyn MTLDevice], target: SurfaceTarget, format: Format) -> SurfaceEntry ! RhiError
+@calls [surface::pixel_format, concordia-rhi.RhiError.invalid]
+@unsafe true
+@source_file crates/concordia-rhi-metal/src/surface.rs
+@source_line 49
+
+---
+
+@fn SurfaceEntry.next
+@purpose The next drawable at `width`×`height`, with the texture description to register it under
+@sig (mut self, width: u32, height: u32) -> (Drawable, TextureDesc)? ! RhiError
+@calls [concordia-rhi.RhiError.invalid]
+@source_file crates/concordia-rhi-metal/src/surface.rs
+@source_line 75
+
+---
+
+@fn SurfaceEntry.hold
+@purpose Records the acquired drawable and its texture handle
+@sig (mut self, drawable: Drawable, texture: Texture) -> None
+@source_file crates/concordia-rhi-metal/src/surface.rs
+@source_line 123
+
+---
+
+@fn SurfaceEntry.take
+@purpose Takes the acquired drawable, if any
+@sig (mut self) -> (Drawable, Texture)?
+@source_file crates/concordia-rhi-metal/src/surface.rs
+@source_line 128
+
+---
+
+@type ViewLayer
+@kind newtype
+@purpose Keeps a view's Metal layer alive (see [`layer_for_view`])
+@fields
+  0: Retained[CAMetalLayer]
+@implements [Debug]
+@source_file crates/concordia-rhi-metal/src/surface.rs
+@source_line 216
+
+---
+
+@type SampleBuffer
+@kind alias
+@fields
+  (alias): ProtocolObject[dyn MTLCounterSampleBuffer]
+@source_file crates/concordia-rhi-metal/src/timing.rs
+@source_line 15
+
+---
+
+@type MtlDevice
+@kind alias
+@fields
+  (alias): ProtocolObject[dyn MTLDevice]
+@source_file crates/concordia-rhi-metal/src/timing.rs
+@source_line 16
+
+---
+
+@type Calibration
+@kind struct
+@purpose A GPU timestamp paired with the CPU instant it was taken, to turn GPU ticks into time
+@fields
+  gpu: u64
+  at: Instant
+@methods sample, ns_per_tick
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-rhi-metal/src/timing.rs
+@source_line 25
+
+---
+
+@fn Calibration.sample
+@purpose Samples `device`'s GPU clock now
+@sig (device: MtlDevice) -> Calibration
+@source_file crates/concordia-rhi-metal/src/timing.rs
+@source_line 32
+
+---
+
+@fn Calibration.ns_per_tick
+@purpose Nanoseconds per GPU tick between `self` and a later sample (1 when the clock didn't move)
+@sig (self, later: Calibration) -> f64
+@source_file crates/concordia-rhi-metal/src/timing.rs
+@source_line 48
+
+---
+
+@type TimerPlan
+@kind struct
+@purpose The encoders opened inside timer scopes, and where their samples go
+@fields
+  buffer: Retained[SampleBuffer]
+  capacity: usize
+  encoders: [(TimerScope, usize, usize)] — (scope, first sample index, sample count) per timed encoder, in order
+  open: TimerScope?
+  scopes: [TimerScope]
+@methods for_list, begin, end, reserve, attach_render, compute_pass, blit_pass, resolve, samples
+@source_file crates/concordia-rhi-metal/src/timing.rs
+@source_line 60
+
+---
+
+@fn TimerPlan.for_list
+@purpose A plan for `list` if it has timer scopes and the device can sample them
+@sig (device: MtlDevice, list: CommandList, enabled: bool) -> TimerPlan?
+@calls [encoders_upper_bound, timestamp_counter_set]
+@source_file crates/concordia-rhi-metal/src/timing.rs
+@source_line 71
+
+---
+
+@fn TimerPlan.begin
+@purpose Opens `scope`: encoders until [`TimerPlan::end`] are sampled for it
+@sig (mut self, scope: TimerScope) -> None
+@source_file crates/concordia-rhi-metal/src/timing.rs
+@source_line 98
+
+---
+
+@fn TimerPlan.end
+@purpose Closes the open scope
+@sig (mut self) -> None
+@source_file crates/concordia-rhi-metal/src/timing.rs
+@source_line 104
+
+---
+
+@fn TimerPlan.reserve
+@purpose Reserves `count` samples for a new encoder in the open scope
+@sig (mut self, count: usize) -> usize?
+@source_file crates/concordia-rhi-metal/src/timing.rs
+@source_line 109
+
+---
+
+@fn TimerPlan.attach_render
+@purpose Samples a render pass's vertex and fragment stages, if a scope is open
+@sig (mut self, rp: MTLRenderPassDescriptor) -> None
+@calls [TimerPlan.reserve]
+@source_file crates/concordia-rhi-metal/src/timing.rs
+@source_line 120
+
+---
+
+@fn TimerPlan.compute_pass
+@purpose A compute pass descriptor sampling the encoder's start and end, if a scope is open
+@sig (mut self) -> Retained[MTLComputePassDescriptor]?
+@calls [TimerPlan.reserve]
+@source_file crates/concordia-rhi-metal/src/timing.rs
+@source_line 134
+
+---
+
+@fn TimerPlan.blit_pass
+@purpose A blit pass descriptor sampling the encoder's start and end, if a scope is open
+@sig (mut self) -> Retained[MTLBlitPassDescriptor]?
+@calls [TimerPlan.reserve]
+@source_file crates/concordia-rhi-metal/src/timing.rs
+@source_line 148
+
+---
+
+@fn TimerPlan.resolve
+@purpose Each scope's interval, once the command buffer has completed
+@sig (self, device: MtlDevice, since: Calibration) -> [ScopeTime]
+@calls [TimerPlan.samples, Calibration.ns_per_tick, Calibration.sample, valid]
+@source_file crates/concordia-rhi-metal/src/timing.rs
+@source_line 162
+
+---
+
+@fn TimerPlan.samples
+@purpose The first `count` resolved samples (error values where none was written)
+@sig (self, count: usize) -> [u64]
+@source_file crates/concordia-rhi-metal/src/timing.rs
+@source_line 193
+
+---
+
+@fn accel_entry
+@purpose The structure's table entry (its resource id)
+@sig (accel: MtlAccel) -> u64
+@calls [resource_id]
+@source_file crates/concordia-rhi-metal/src/accel.rs
+@source_line 35
+
+---
+
+@fn build
+@purpose Builds `desc` and stores it (validated first; instances must name live bottom levels)
+@sig (inner: Inner, desc: AccelDesc, label: str) -> AccelerationStructure ! RhiError
+@calls [concordia-rhi.validate, triangles, instances_desc, encode_build, Table.insert, accel_entry, concordia-rhi.Slots.insert]
+@source_file crates/concordia-rhi-metal/src/accel.rs
+@source_line 40
+
+---
+
+@fn triangles
+@purpose A primitive descriptor over `geometry` (buffers checked against their sizes)
+@sig (inner: Inner, geometry: [TriangleGeometry]) -> Retained[MTLAccelerationStructureDescriptor] ! RhiError
+@calls [buffer_for, concordia-rhi.TriangleGeometry.vertex_bytes_end, invalid, concordia-rhi.TriangleGeometry.index_bytes_end]
+@source_file crates/concordia-rhi-metal/src/accel.rs
+@source_line 65
+
+---
+
+@fn instances_desc
+@purpose An instance descriptor over `instances`, the bottom levels it holds and its instance buffer
+@sig (inner: Inner, instances: [AccelInstance]) -> (Retained[MTLAccelerationStructureDescriptor], [AccelerationStructure], Retained[ProtocolObject[dyn MTLBuffer]]) ! RhiError
+@calls [concordia-rhi.Slots.get, invalid]
+@source_file crates/concordia-rhi-metal/src/accel.rs
+@source_line 113
+
+---
+
+@fn encode_build
+@purpose Allocates and builds `descriptor`, waiting for the GPU
+@sig (inner: Inner, descriptor: MTLAccelerationStructureDescriptor, label: str) -> Retained[MtlAccel] ! RhiError
+@source_file crates/concordia-rhi-metal/src/accel.rs
+@source_line 190
+
+---
+
+@fn index
+@purpose The bindless slot of `accel`
+@sig (inner: Inner, accel: AccelerationStructure) -> u32 ! RhiError
+@calls [concordia-rhi.Slots.get, accel::stale]
+@source_file crates/concordia-rhi-metal/src/accel.rs
+@source_line 232
+
+---
+
+@fn destroy
+@purpose Frees `accel` and its slot
+@sig (inner: Inner, accel: AccelerationStructure) -> None
+@calls [concordia-rhi.Slots.remove, Table.release]
+@source_file crates/concordia-rhi-metal/src/accel.rs
+@source_line 241
+
+---
+
+@fn buffer_for
+@sig (inner: Inner, buffer: Buffer, what: str) -> Retained[ProtocolObject[dyn MTLBuffer]] ! RhiError
+@calls [concordia-rhi.Slots.get, invalid]
+@source_file crates/concordia-rhi-metal/src/accel.rs
+@source_line 247
+
+---
+
+@fn invalid
+@sig (reason: str) -> RhiError
+@source_file crates/concordia-rhi-metal/src/accel.rs
+@source_line 259
+
+---
+
+@fn accel::stale
+@sig (accel: AccelerationStructure) -> RhiError
+@source_file crates/concordia-rhi-metal/src/accel.rs
+@source_line 266
+
+---
+
+@fn bindless::buffer_entry
+@purpose A buffer's GPU address for the buffer table
+@sig (buffer: MtlBuffer) -> u64
+@source_file crates/concordia-rhi-metal/src/bindless.rs
+@source_line 110
+
+---
+
+@fn bindless::texture_entry
+@purpose A texture's resource id for the texture table
+@sig (texture: MtlTexture) -> u64
+@calls [resource_id]
+@source_file crates/concordia-rhi-metal/src/bindless.rs
+@source_line 115
+
+---
+
+@fn install_static_samplers
+@purpose Creates the static samplers (argument-buffer capable) and writes them after the texture slots
+@sig (device: ProtocolObject[dyn MTLDevice], textures: Table) -> [Retained[MtlSampler]] ! RhiError
+@calls [new_sampler, Table.write_fixed, resource_id]
+@source_file crates/concordia-rhi-metal/src/bindless.rs
+@source_line 120
+
+---
+
+@fn new_sampler
+@sig (device: ProtocolObject[dyn MTLDevice], kind: StaticSampler) -> Retained[MtlSampler] ! RhiError
+@calls [concordia-rhi.StaticSampler.is_linear, concordia-rhi.StaticSampler.repeats]
+@source_file crates/concordia-rhi-metal/src/bindless.rs
+@source_line 134
+
+---
+
+@fn resource_id
+@purpose An `MTLResourceID` as the 8-byte table entry
+@sig (id: MTLResourceID) -> u64
+@source_file crates/concordia-rhi-metal/src/bindless.rs
+@source_line 166
+
+---
+
+@fn convert::pixel_format
+@sig (format: Format) -> MTLPixelFormat ! RhiError
+@source_file crates/concordia-rhi-metal/src/convert.rs
+@source_line 11
+
+---
+
+@fn texture_usage
+@sig (usage: TextureUsage) -> MTLTextureUsage
+@source_file crates/concordia-rhi-metal/src/convert.rs
+@source_line 32
+
+---
+
+@fn buffer_options
+@sig (memory: MemoryLocation) -> MTLResourceOptions
+@source_file crates/concordia-rhi-metal/src/convert.rs
+@source_line 46
+
+---
+
+@fn private_storage
+@sig () -> MTLStorageMode
+@source_file crates/concordia-rhi-metal/src/convert.rs
+@source_line 54
+
+---
+
+@fn compare
+@sig (op: CompareOp) -> MTLCompareFunction
+@source_file crates/concordia-rhi-metal/src/convert.rs
+@source_line 58
+
+---
+
+@fn cull
+@sig (mode: CullMode) -> MTLCullMode
+@source_file crates/concordia-rhi-metal/src/convert.rs
+@source_line 69
+
+---
+
+@fn blend
+@purpose (source, destination) factors for color and alpha, or `None` for no blending
+@sig (mode: BlendMode) -> (MTLBlendFactor, MTLBlendFactor)?
+@source_file crates/concordia-rhi-metal/src/convert.rs
+@source_line 78
+
+---
+
+@fn device::stale
+@sig (kind: str, index: u32, generation: u32) -> RhiError
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 109
+
+---
+
+@fn check_cpu_range
+@purpose CPU access must stay inside a CPU-visible buffer
+@sig (entry: BufferEntry, offset: u64, len: u64) -> None ! RhiError
+@calls [concordia-rhi.RhiError.invalid]
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 855
+
+---
+
+@fn as_event
+@purpose Keeps Metal event types in scope for `encode`
+@sig (event: MtlEvent) -> ProtocolObject[dyn MTLEvent]
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 878
+
+---
+
+@fn table_for
+@purpose The bindless table a texture's slot lives in (3D textures have their own, M9 9.0b3).
+@sig (inner: Inner, desc: TextureDesc) -> Table
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 883
+
+---
+
+@fn encode::record
+@purpose Records `submit` into a new command buffer for a device with `caps`; `timed` samples its timer scopes
+@sig (inner: Inner, submit: Submit, timed: bool, caps: RhiCaps) -> Recorded ! RhiError
+@calls [as_event, event, TimerPlan.for_list, Recorder.command, Encoder.end]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 82
+
+---
+
+@fn load_action
+@sig (load: LoadOp) -> (MTLLoadAction, ClearValue?)
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 756
+
+---
+
+@fn buffer
+@sig (inner: Inner, handle: Buffer) -> MtlBuffer ! RhiError
+@calls [encode::buffer_entry]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 764
+
+---
+
+@fn encode::buffer_entry
+@sig (inner: Inner, handle: Buffer) -> BufferEntry ! RhiError
+@calls [concordia-rhi.Slots.get]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 768
+
+---
+
+@fn texture
+@purpose The texture and the size of one of its mips
+@sig (inner: Inner, handle: Texture, mip: u32) -> (MtlTexture, MTLSize) ! RhiError
+@calls [encode::texture_entry, concordia-rhi.RhiError.invalid, concordia-rhi.TextureDesc.mip_extent]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 780
+
+---
+
+@fn encode::texture_entry
+@sig (inner: Inner, handle: Texture) -> TextureEntry ! RhiError
+@calls [concordia-rhi.Slots.get]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 797
+
+---
+
+@fn event
+@sig (inner: Inner, timeline: Timeline) -> MtlEvent ! RhiError
+@calls [concordia-rhi.Slots.get]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 808
+
+---
+
+@fn bindless_resources
+@purpose Every resource reachable through the bindless tables
+@sig (inner: Inner) -> impl Iterator[Item=ProtocolObject[dyn MTLResource]]
+@calls [concordia-rhi.Slots.values]
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 821
+
+---
+
+@fn set_render_state
+@purpose Binds a render pipeline with its depth state and culling
+@sig (e: RenderEncoder, state: ProtocolObject[dyn MTLRenderPipelineState], depth: ProtocolObject[dyn MTLDepthStencilState]?, cull: MTLCullMode) -> None
+@source_file crates/concordia-rhi-metal/src/encode.rs
+@source_line 842
+
+---
+
+@fn probe
+@purpose Capabilities of the system default Metal device
+@sig () -> RhiCaps ! RhiError
+@calls [system_default]
+@source_file crates/concordia-rhi-metal/src/lib.rs
+@source_line 51
+
+---
+
+@fn probe_record
+@purpose What the system default Metal device reports (`concordia gpu-probe --record`)
+@sig () -> ProbeRecord ! RhiError
+@calls [system_default_record]
+@source_file crates/concordia-rhi-metal/src/lib.rs
+@source_line 65
+
+---
+
+@fn new_headless
+@purpose The system default Metal device as an RHI device, without a window
+@sig () -> dyn Device ! RhiError
+@calls [new_headless_masked]
+@source_file crates/concordia-rhi-metal/src/lib.rs
+@source_line 79
+
+---
+
+@fn new_headless_masked
+@purpose [`new_headless`] with `mask`'s features hidden: its caps report them missing and the device refuses them, so one...
+@sig (mask: CapsMask) -> dyn Device ! RhiError
+@calls [MetalDevice.system_default_masked]
+@source_file crates/concordia-rhi-metal/src/lib.rs
+@source_line 85
+
+---
+
+@fn create
+@purpose Creates a scaler for `desc` (validated) on `device`, which supports MetalFX's temporal scaler
+@sig (device: MtlDevice, desc: TemporalScalerDesc) -> Retained[MtlScaler] ! RhiError
+@calls [convert::pixel_format]
+@source_file crates/concordia-rhi-metal/src/metalfx.rs
+@source_line 24
+
+---
+
+@fn check_usage
+@purpose Each texture has the usage the scaler asks for (MetalFX reports it per texture)
+@sig (scaler: MtlScaler, t: Textures) -> None ! RhiError
+@calls [concordia-rhi.RhiError.invalid]
+@source_file crates/concordia-rhi-metal/src/metalfx.rs
+@source_line 73
+
+---
+
+@fn encode
+@purpose Encodes `scale` into `cb` (no encoder open) with checked textures
+@sig (scaler: MtlScaler, cb: ProtocolObject[dyn MTLCommandBuffer], t: Textures, scale: TemporalScale) -> None
+@source_file crates/concordia-rhi-metal/src/metalfx.rs
+@source_line 98
+
+---
+
+@fn system_default
+@sig () -> RhiCaps ! RhiError
+@calls [caps, default_device]
+@source_file crates/concordia-rhi-metal/src/probe.rs
+@source_line 47
+
+---
+
+@fn system_default_record
+@sig () -> ProbeRecord ! RhiError
+@calls [probe::record, default_device]
+@source_file crates/concordia-rhi-metal/src/probe.rs
+@source_line 51
+
+---
+
+@fn default_device
+@purpose The system default device
+@sig () -> Retained[Device] ! RhiError
+@source_file crates/concordia-rhi-metal/src/probe.rs
+@source_line 56
+
+---
+
+@fn caps
+@sig (device: Retained[Device]) -> RhiCaps
+@calls [caps_from_record, probe::record]
+@source_file crates/concordia-rhi-metal/src/probe.rs
+@source_line 63
+
+---
+
+@fn probe::record
+@purpose What `device` reports
+@sig (device: Retained[Device]) -> ProbeRecord
+@calls [feature_sets, sample_counts, timestamp_counter_set]
+@source_file crates/concordia-rhi-metal/src/probe.rs
+@source_line 68
+
+---
+
+@fn timestamp_counter_set
+@purpose The device's common timestamp counter set, if it has one
+@sig (device: Device) -> Retained[ProtocolObject[dyn MTLCounterSet]]?
+@source_file crates/concordia-rhi-metal/src/probe.rs
+@source_line 92
+
+---
+
+@fn sample_counts
+@sig (device: Device) -> [SampleCount]
+@source_file crates/concordia-rhi-metal/src/probe.rs
+@source_line 103
+
+---
+
+@fn feature_sets
+@sig (device: Device) -> [str]
+@source_file crates/concordia-rhi-metal/src/probe.rs
+@source_line 110
+
+---
+
+@fn caps_from_record
+@purpose The capabilities a device with `record` has, by Apple's family table
+@sig (record: ProbeRecord) -> RhiCaps
+@calls [ProbeRecord.has, timestamp_granularity]
+@source_file crates/concordia-rhi-metal/src/record.rs
+@source_line 53
+
+---
+
+@fn timestamp_granularity
+@purpose The finest timestamp sampling the record allows (command buffers can always be timed)
+@sig (record: ProbeRecord) -> TimestampGranularity
+@source_file crates/concordia-rhi-metal/src/record.rs
+@source_line 103
+
+---
+
+@fn surface::pixel_format
+@sig (format: Format) -> MTLPixelFormat ! RhiError
+@source_file crates/concordia-rhi-metal/src/surface.rs
+@source_line 33
+
+---
+
+@fn on_presented
+@purpose Calls `callback` with the wall-clock time the drawable reached the display (`None` if it never did)
+@sig (drawable: Drawable, callback: PresentedCallback) -> None
+@source_file crates/concordia-rhi-metal/src/surface.rs
+@source_line 136
+
+---
+
+@fn on_gpu_time
+@purpose Calls `callback` with the recorded command buffer's GPU timing once it completes
+@sig (inner: Inner, recorded: Recorded, callback: GpuTimeCallback) -> None
+@calls [TimerPlan.resolve]
+@source_file crates/concordia-rhi-metal/src/surface.rs
+@source_line 159
+
+---
+
+@fn layer_for_view
+@purpose Makes `view` (an `NSView`) layer-backed by a new opaque `CAMetalLayer` and returns it with its surface target
+@sig (view: NonNull[c_void]) -> (ViewLayer, SurfaceTarget)
+@unsafe true
+@source_file crates/concordia-rhi-metal/src/surface.rs
+@source_line 198
+
+---
+
+@fn valid
+@purpose A sample the GPU wrote (not the error value, and not zero, which Apple writes for stages that didn't run)
+@sig (tick: u64) -> bool
+@source_file crates/concordia-rhi-metal/src/timing.rs
+@source_line 220
+
+---
+
+@fn encoders_upper_bound
+@purpose How many encoders `list` can open inside timer scopes, at most
+@sig (list: CommandList) -> usize
+@source_file crates/concordia-rhi-metal/src/timing.rs
+@source_line 225

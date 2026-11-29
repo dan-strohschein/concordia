@@ -1,0 +1,228 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module lamplight-fog
+@lang rust
+@version 0.0.0
+@purpose Lamplight's fog module, `fog` (M2 phase 2.10c.1), loaded as a native library so it can be hot-reloaded mid-night:...
+@depends [concordia-core, concordia-script-guest, lamplight-types]
+@aid_version 0.2
+@code_version git:77623e20
+
+---
+
+@const AT_HOME
+@purpose How close to their door a frightened townsperson counts as home (m)
+@type f32
+@value 1.0
+@source_file examples/m2-lamplight/scripts/lamplight-fog/src/people.rs
+@source_line 14
+
+---
+
+@const FEAR_RADIUS
+@purpose How close a wisp must come to frighten a townsperson (m, on the ground)
+@type f32
+@value 5.0
+@source_file examples/m2-lamplight/scripts/lamplight-fog/src/townsfolk.rs
+@source_line 6
+
+---
+
+@const STROLL_SPEED
+@purpose Strolling speed (m/s)
+@type f32
+@value 1.2
+@source_file examples/m2-lamplight/scripts/lamplight-fog/src/townsfolk.rs
+@source_line 8
+
+---
+
+@const FLEE_SPEED
+@purpose Fleeing speed (m/s)
+@type f32
+@value 3.0
+@source_file examples/m2-lamplight/scripts/lamplight-fog/src/townsfolk.rs
+@source_line 10
+
+---
+
+@const CALM_SECONDS
+@purpose Seconds a frightened townsperson stays home before strolling again
+@type f32
+@value 8.0
+@source_file examples/m2-lamplight/scripts/lamplight-fog/src/townsfolk.rs
+@source_line 12
+
+---
+
+@type Fog
+@kind struct
+@purpose The fog's director: when the next wave comes, how big waves are, and where they come from
+@fields
+  every: f32 — Seconds between waves
+  first: f32 — Seconds from a night's start to its first wave
+  next: f32 — Seconds until the next wave
+  per_wave: u32 — Wisps in a wave at density 1
+  waves: u32 — Waves sent this night
+  origin: Vec3 — The harbour edge's centre, where wisps rise
+  half_extents: Vec3 — Half the harbour edge's size (x and z)
+  square: Vec3 — Where wisps head
+  inner: f32 — Wisps aim at a ring around the square from this far out (the fountain fills the middle)
+  outer: f32 — To this far out
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file examples/m2-lamplight/scripts/lamplight-fog/src/lib.rs
+@source_line 21
+
+---
+
+@fn Fog.default
+@sig () -> Fog
+@trait_impl Default
+@source_file examples/m2-lamplight/scripts/lamplight-fog/src/lib.rs
+@source_line 46
+
+---
+
+@type Drifter
+@kind struct
+@purpose Where a wisp drifts to (the fog sets its `NavAgent` target from it)
+@fields
+  target: Vec3 — The point it heads for
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-fog/src/lib.rs
+@source_line 65
+
+---
+
+@type Townsperson
+@kind struct
+@purpose A townsperson: strolls between home and the market, and flees home from wisps
+@fields
+  home: Vec3 — Their front door
+  market: Vec3 — Their market stall
+  homeward: bool — Walking home (else to market)
+  scared: bool — Frightened: fleeing, or sheltering until `calm_in` runs out
+  calm_in: f32 — Seconds until a frightened townsperson strolls again
+  last: Vec3 — Where they stood at their last update
+  updates: u32 — Updates they have had (simulation LOD makes far ones update less often)
+  body: EntityId? — Their animated body
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file examples/m2-lamplight/scripts/lamplight-fog/src/lib.rs
+@source_line 73
+
+---
+
+@fn Townsperson.default
+@sig () -> Townsperson
+@trait_impl Default
+@source_file examples/m2-lamplight/scripts/lamplight-fog/src/lib.rs
+@source_line 93
+
+---
+
+@type WispAt
+@kind struct
+@purpose Signal: a wisp is at `at` (on the wisp, every tick)
+@fields
+  at: Vec3 — Where
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-fog/src/lib.rs
+@source_line 110
+
+---
+
+@type FogModule
+@kind struct
+@purpose The module
+@methods describe, run
+@implements [Module]
+@source_file examples/m2-lamplight/scripts/lamplight-fog/src/lib.rs
+@source_line 116
+
+---
+
+@fn FogModule.describe
+@sig () -> ModuleDesc
+@calls [concordia-script-guest.describe_type, concordia-script-guest.processor, concordia-script-guest.ProcessorBuilder.writes, concordia-script-guest.ProcessorBuilder.receives, concordia-script-guest.ProcessorBuilder.build, concordia-script-guest.ProcessorBuilder.reads, concordia-script-guest.ProcessorBuilder.with, concordia-script-guest.ProcessorBuilder.after]
+@trait_impl Module
+@source_file examples/m2-lamplight/scripts/lamplight-fog/src/lib.rs
+@source_line 119
+
+---
+
+@fn FogModule.run
+@sig (name: str, ctx: RunCtx) -> None ! str
+@calls [waves, steer, watch, townsfolk]
+@trait_impl Module
+@source_file examples/m2-lamplight/scripts/lamplight-fog/src/lib.rs
+@source_line 158
+
+---
+
+@fn watch
+@purpose Every wisp says where it is (heard next tick)
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.signal]
+@source_file examples/m2-lamplight/scripts/lamplight-fog/src/people.rs
+@source_line 17
+
+---
+
+@fn flat_distance
+@sig (a: Vec3, b: Vec3) -> f32
+@source_file examples/m2-lamplight/scripts/lamplight-fog/src/people.rs
+@source_line 26
+
+---
+
+@fn townsfolk
+@purpose Townsfolk, each when due: face the way they walk, blend the walk, take fright at a close wisp (fleeing home at a run...
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.signals, concordia-script-guest.RunCtx.read, flat_distance, frightened, walk_amount, concordia-script-guest.RunCtx.signal, concordia-script-guest.RunCtx.write]
+@source_file examples/m2-lamplight/scripts/lamplight-fog/src/people.rs
+@source_line 34
+
+---
+
+@fn frightened
+@purpose Whether any wisp in `wisps` is within `FEAR_RADIUS` of `at` on the ground
+@sig (at: Vec3, wisps: [Vec3]) -> bool
+@source_file examples/m2-lamplight/scripts/lamplight-fog/src/townsfolk.rs
+@source_line 15
+
+---
+
+@fn walk_amount
+@purpose The walk blend for moving `moved` metres in `dt` seconds (0..1 of the strolling speed)
+@sig (moved: f32, dt: f32) -> f32
+@source_file examples/m2-lamplight/scripts/lamplight-fog/src/townsfolk.rs
+@source_line 23
+
+---
+
+@fn waves
+@purpose Counts down to each wave and sends it: `per_wave × density` wisps (at least one) at random points on the harbour...
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.signals, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.write, concordia-script-guest.RunCtx.dt, concordia-script-guest.RunCtx.rng, concordia-core.SimRng.next_f32, ring, concordia-script-guest.RunCtx.spawn_template, concordia-script-guest.RunCtx.insert, lamplight-types.Transform.at]
+@source_file examples/m2-lamplight/scripts/lamplight-fog/src/waves.rs
+@source_line 14
+
+---
+
+@fn ring
+@purpose A random point on the ground between `inner` and `outer` from the origin: a random direction (by rejection in the...
+@sig (ctx: RunCtx, inner: f32, outer: f32) -> Vec3
+@calls [concordia-script-guest.RunCtx.rng, concordia-core.SimRng.next_f32]
+@source_file examples/m2-lamplight/scripts/lamplight-fog/src/waves.rs
+@source_line 57
+
+---
+
+@fn steer
+@purpose Gives every drifter without a target its drift target
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.write]
+@source_file examples/m2-lamplight/scripts/lamplight-fog/src/waves.rs
+@source_line 72

@@ -1,0 +1,1375 @@
+@module concordia-script
+@lang rust
+@version 0.0.0
+@purpose The scripting host seam (ADR-0062): every engine-side scripting feature is written once, here, against ScriptBackend and ScriptModule. Backends (WASM, native, the in-process TestBackend) only load modules and carry the protocol's calls. ScriptHost::load registers a module's components, signals and traits; its ScriptProcessors join Terra's schedule like any processor, one protocol call per processor per tick. A run's column writes and commands are checked in full before any is applied, so a fault applies nothing; it disables that processor and is reported as `script:<module>`. [src: crates/concordia-script/src/lib.rs:1-9]
+@depends [concordia-core, concordia-reflect, concordia-reflect/wire, concordia-script-guest, concordia-script-protocol, concordia-terra, concordia-terra-sim]
+@aid_version 0.2
+@code_version git:2a02d8d9
+@aid_status draft
+@aid_generated_by layer2-generator
+@platform The `conformance` module (Rig, PROCESSORS, conformance_suite!, run_all) exists only with `#[cfg(feature = "conformance")]` and is `#[doc(hidden)]`. [src: crates/concordia-script/src/lib.rs:28-30] [src: crates/concordia-script/Cargo.toml:11-13]
+
+---
+
+@const PROCESSORS
+@source_file crates/concordia-script/src/conformance.rs
+@source_line 26
+@purpose The ten processor names the conformance guest module declares. Tests use its length as the expected number of `run` calls per tick: one per processor, whatever the entity count. [src: crates/concordia-script/src/conformance.rs:26-37] [src: crates/concordia-script/src/conformance.rs:281-285]
+@type [str; 10]
+
+---
+
+@const SESSION_SEED
+@purpose The session seed every Rig passes to ScriptHost through HostConfig, so processor seeds, and with them world hashes, match from run to run. [src: crates/concordia-script/src/conformance.rs:125-127]
+@type u64
+@value 42
+@source_file crates/concordia-script/src/conformance.rs
+@source_line 40
+
+---
+
+@type Loader
+@source_line 23
+@kind alias
+@purpose Loads the conformance module on the backend under test. It is a plain `fn` pointer (Copy), so each conformance case and each `scenario` call loads a fresh module instance. [src: crates/concordia-script/src/conformance.rs:23] [src: crates/concordia-script/src/conformance.rs:102]
+@fields
+  (alias): fn() -> Arc[dyn ScriptModule]
+@source_file crates/concordia-script/src/conformance.rs
+
+---
+
+@type Rig
+@fields
+  world: World
+  registry: TypeRegistry
+  host: ScriptHost
+  sim: SimLoop
+  jobs: JobSystem
+  ids: DeterministicIdGen
+@methods new, build, with_host, with_host_in, spawn, get, with, signal, step, hash, dt
+@source_file crates/concordia-script/src/conformance.rs
+@source_line 69
+@kind struct
+@purpose A play world running one script module, plus optional Rust processors. This is the test harness the backend conformance suite runs on. Its `ids` generator is seeded with 7, so entity IDs are deterministic. [src: crates/concordia-script/src/conformance.rs:69-76] [src: crates/concordia-script/src/conformance.rs:155]
+@errors Every helper panics (`unwrap`/`expect`) on failure. It is test-only code. [src: crates/concordia-script/src/conformance.rs:5]
+
+---
+
+@fn Rig.new
+@purpose The module alone, one thread
+@sig (load: Loader) -> Rig
+@calls [Rig.build]
+@source_file crates/concordia-script/src/conformance.rs
+@source_line 91
+
+---
+
+@fn Rig.build
+@calls [Rig.with_host]
+@source_file crates/concordia-script/src/conformance.rs
+@source_line 96
+@purpose The module with `templates`, on `threads` threads, plus Rust processors from `extra`
+@sig (load: Loader, threads: usize, templates: [Template], extra: fn(Schedule) -> None) -> Rig
+
+---
+
+@fn Rig.with_host
+@purpose As [`Rig::build`], with an already loaded module. Starts from a fresh TypeRegistry with concordia-terra-sim's types registered. [src: crates/concordia-script/src/conformance.rs:112-114]
+@sig (module: Arc[dyn ScriptModule], threads: usize, templates: [Template], extra: fn(Schedule) -> None) -> Rig
+@calls [concordia-terra-sim.register, Rig.with_host_in]
+@source_file crates/concordia-script/src/conformance.rs
+@source_line 106
+@errors panic: concordia_terra_sim::register fails [src: crates/concordia-script/src/conformance.rs:113]
+
+---
+
+@fn Rig.with_host_in
+@purpose As [`Rig::with_host`], starting from `registry` (which must hold the sim's types). This is the reference wiring a real engine follows: ScriptHost::load, then compile templates against the now-extended registry, then host.processors into a Schedule, then add the extra Rust processors, then SimLoop::new at 60 Hz. [src: crates/concordia-script/src/conformance.rs:125-157]
+@sig (module: Arc[dyn ScriptModule], registry: TypeRegistry, threads: usize, templates: [Template], extra: fn(Schedule) -> None) -> Rig
+@calls [ScriptHost.load, concordia-terra-sim.Template.compile, concordia-terra.Schedule.new, ScriptHost.processors, concordia-terra.Schedule.add_processor, concordia-terra.World.new, concordia-terra.SimLoop.new, concordia-core.JobSystem.new, concordia-core.DeterministicIdGen.new]
+@source_file crates/concordia-script/src/conformance.rs
+@source_line 118
+@pre Templates must be compiled after ScriptHost::load, because they may name script components or traits that only exist once the module is registered. [src: crates/concordia-script/src/conformance.rs:128-137]
+@errors panic: the module fails to load ("module loads"), a template fails to compile, processors fail to build, the schedule fails to plan, or `threads == 0` (NonZeroUsize::new(..).unwrap()) [src: crates/concordia-script/src/conformance.rs:128] [src: crates/concordia-script/src/conformance.rs:134] [src: crates/concordia-script/src/conformance.rs:141] [src: crates/concordia-script/src/conformance.rs:147-148]
+
+---
+
+@fn Rig.spawn
+@purpose Spawns an entity with component values given as JSON
+@sig (mut self, components: [(str, Value)]) -> EntityId
+@calls [concordia-terra.World.spawn, concordia-terra.World.set_json]
+@source_file crates/concordia-script/src/conformance.rs
+@source_line 160
+@errors panic: the ID source fails, or a component name or value is rejected (the message includes the name) [src: crates/concordia-script/src/conformance.rs:161-165]
+
+---
+
+@fn Rig.get
+@source_file crates/concordia-script/src/conformance.rs
+@source_line 171
+@purpose Component `name` of `id` as JSON, if present. Every error, not only "absent", becomes None (`.ok()`). [src: crates/concordia-script/src/conformance.rs:172]
+@sig (self, id: EntityId, name: str) -> Value?
+@calls [concordia-terra.World.get_json]
+
+---
+
+@fn Rig.with
+@source_line 176
+@purpose Entities with every component in `names`
+@sig (self, names: [str]) -> [EntityId]
+@calls [concordia-terra.DynamicQuery.run]
+@source_file crates/concordia-script/src/conformance.rs
+@errors panic: the query fails [src: crates/concordia-script/src/conformance.rs:182]
+
+---
+
+@fn Rig.signal
+@source_file crates/concordia-script/src/conformance.rs
+@source_line 186
+@purpose Raises signal `name` on `target` (delivered next tick)
+@sig (mut self, target: EntityId, name: str, value: Value) -> None
+@calls [concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistration.info, concordia-terra.World.signal_dynamic, concordia-reflect.DynamicValue.from_json]
+@errors panic: `name` is not registered ("signal registered"), or `value` doesn't fit the type [src: crates/concordia-script/src/conformance.rs:187-193]
+
+---
+
+@fn Rig.step
+@source_line 197
+@purpose Runs `ticks` ticks
+@sig (mut self, ticks: u32) -> None
+@calls [concordia-terra.SimLoop.step]
+@source_file crates/concordia-script/src/conformance.rs
+
+---
+
+@fn Rig.hash
+@source_file crates/concordia-script/src/conformance.rs
+@source_line 202
+@purpose The world hash
+@sig (self) -> WorldHash
+@calls [concordia-terra.World.state_hash]
+
+---
+
+@fn Rig.dt
+@purpose The simulated seconds of the last tick, recomputed from SimClock as 1/rate.hz * time_scale. It is not read from the tick's own `dt`. [src: crates/concordia-script/src/conformance.rs:207-210]
+@sig (self) -> f32
+@calls [concordia-terra.World.resource]
+@source_file crates/concordia-script/src/conformance.rs
+@source_line 207
+@errors panic: there is no SimClock resource [src: crates/concordia-script/src/conformance.rs:208]
+
+---
+
+@fn mover_template
+@source_line 79
+@purpose The `mover` template: the `conf.Mover` trait with velocity (2, 0)
+@sig () -> Template
+@calls [concordia-terra-sim.Template.new]
+@source_file crates/concordia-script/src/conformance.rs
+
+---
+
+@fn f32_of
+@sig (value: Value, field: str) -> f32
+@source_file crates/concordia-script/src/conformance.rs
+@source_line 213
+@purpose Reads JSON field `field` as an f32. Panics if the field is missing or isn't a number. [src: crates/concordia-script/src/conformance.rs:213-217]
+
+---
+
+@fn movers
+@sig (rig: Rig, n: usize) -> [EntityId]
+@calls [Rig.spawn]
+@source_file crates/concordia-script/src/conformance.rs
+@source_line 219
+@purpose Spawns `n` entities with Position (0, 0) and Velocity (i, 1), so each row's expected position after one tick is distinct. [src: crates/concordia-script/src/conformance.rs:219-228]
+
+---
+
+@fn describe_registers_processors_components_signals_and_traits
+@source_line 230
+@sig (load: Loader) -> None
+@calls [Rig.new, ScriptHost.desc, concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistration.is_dynamic, concordia-reflect.TypeRegistration.data, concordia-reflect.TypeRegistry.schema_for, concordia-terra-sim.trait_names, concordia-terra.SimLoop.schedule, concordia-terra.Schedule.names, concordia-terra.Schedule.waves]
+@source_file crates/concordia-script/src/conformance.rs
+@purpose Conformance: after load, every script type is a dynamic registration with ReflectComponent data and a schema; the trait `conf.Mover` exists; all PROCESSORS are scheduled; `conf.integrate` runs in PostPhysics; `conf.mark_a` runs before `conf.mark_b` in FrameEnd. [src: crates/concordia-script/src/conformance.rs:230-273]
+
+---
+
+@fn batch_delivers_1000_matches_columnar_in_one_call
+@sig (load: Loader) -> None
+@calls [Rig.new, movers, ScriptHost.stats, Rig.step, Rig.dt, Rig.get, f32_of]
+@source_file crates/concordia-script/src/conformance.rs
+@source_line 275
+@purpose Conformance: 1000 matching entities cost exactly one `run` call per processor in a tick, and every row is integrated correctly. [src: crates/concordia-script/src/conformance.rs:275-292]
+
+---
+
+@fn boundary_crossings_per_tick_are_constant_in_entity_count
+@sig (load: Loader) -> None
+@calls [Rig.new, movers, Rig.step, ScriptHost.stats, ModuleStats.crossings]
+@source_file crates/concordia-script/src/conformance.rs
+@source_line 294
+@purpose Conformance: after the first tick, per-tick crossings (in plus out) are the same for 10 and 1000 entities and equal PROCESSORS.len(). So the guest makes no host-import calls per entity in steady state. [src: crates/concordia-script/src/conformance.rs:294-306]
+
+---
+
+@fn guest_commands_apply_at_phase_end_in_plan_order
+@sig (load: Loader) -> None
+@calls [Rig.build, concordia-terra.NamedQuery.fetch, Rig.spawn, Rig.step, Rig.get]
+@source_file crates/concordia-script/src/conformance.rs
+@source_line 308
+@purpose Conformance: guest commands are deferred to the end of the phase. A FrameEnd watcher ordered after `conf.mark_b` sees no Marker in the first tick. When both mark processors insert, the one later in plan order wins (`by: "b"`). Runs on 8 threads. [src: crates/concordia-script/src/conformance.rs:308-336]
+
+---
+
+@fn signals_reach_guests_and_guests_raise_signals
+@sig (load: Loader) -> None
+@calls [Rig.build, Rig.spawn, Rig.signal, Rig.step]
+@source_file crates/concordia-script/src/conformance.rs
+@source_line 338
+@purpose Conformance: a host-raised Ping reaches the guest, and the Pong the guest raises arrives one tick later (two ticks in total). [src: crates/concordia-script/src/conformance.rs:338-361]
+
+---
+
+@fn fault_is_contained_reported_and_processor_disabled
+@calls [Rig.new, movers, Rig.spawn, Rig.step, ScriptHost.faults, ScriptHost.is_disabled, ScriptHost.logs, f32_of, Rig.get, ScriptHost.stats]
+@source_file crates/concordia-script/src/conformance.rs
+@source_line 363
+@sig (load: Loader) -> None
+@purpose Conformance: a trapping processor yields exactly one FaultReport (actor `script:conformance`, tick 0, ScriptFault::Trap). Its log lines from before the trap are kept, other processors still run, and the disabled processor is never called again. [src: crates/concordia-script/src/conformance.rs:363-400]
+
+---
+
+@fn script_trait_composes_into_a_template
+@source_file crates/concordia-script/src/conformance.rs
+@source_line 402
+@sig (load: Loader) -> None
+@calls [Rig.new, mover_template, concordia-terra-sim.Template.compile, concordia-terra-sim.CompiledTemplate.component_names, concordia-terra-sim.CompiledTemplate.requires, concordia-terra-sim.CompiledTemplate.missing_processors, concordia-terra.SimLoop.schedule, concordia-terra.Schedule.names, concordia-core.IdSource.next_id, concordia-terra-sim.CompiledTemplate.spawn, Rig.get, Rig.step, f32_of, Rig.dt]
+@purpose Conformance: a script-declared trait can be used in a Rust template. It adds the trait's default components and its required processor `conf.integrate`. [src: crates/concordia-script/src/conformance.rs:402-427]
+
+---
+
+@fn script_spawns_from_a_template
+@source_file crates/concordia-script/src/conformance.rs
+@source_line 429
+@sig (load: Loader) -> None
+@calls [Rig.build, mover_template, Rig.spawn, Rig.step, concordia-terra.World.contains, Rig.with, Rig.get, ScriptHost.faults]
+@purpose Conformance: the `spawn-template` command spawns a compiled template. An unknown template name faults the run, and nothing from that run is spawned. [src: crates/concordia-script/src/conformance.rs:429-456]
+
+---
+
+@fn scenario
+@sig (load: Loader, threads: usize) -> [WorldHash]
+@calls [Rig.build, mover_template, movers, Rig.signal, concordia-terra.World.set_json, Rig.spawn, Rig.step, Rig.hash]
+@source_file crates/concordia-script/src/conformance.rs
+@source_line 460
+@purpose A mixed scenario (movers, signals, markers, template spawns) on `threads` threads; the world hash after ticks 1, 10 and 30 (it steps 1, then 9, then 20). [src: crates/concordia-script/src/conformance.rs:458-478]
+
+---
+
+@fn script_processors_hash_identically_at_1_and_8_threads
+@sig (load: Loader) -> None
+@calls [scenario]
+@source_file crates/concordia-script/src/conformance.rs
+@source_line 480
+@purpose Conformance determinism check: the scenario's hashes match at 1 and 8 threads, and again on a second run. [src: crates/concordia-script/src/conformance.rs:480-484]
+
+---
+
+@fn run_all
+@purpose Every conformance behavior in turn (for a backend's single umbrella test). It runs the same list the `conformance_suite!` macro expands to one `#[test]` each. [src: crates/concordia-script/src/conformance.rs:44-66] [src: crates/concordia-script/src/conformance.rs:487-497]
+@sig (load: Loader) -> None
+@calls [describe_registers_processors_components_signals_and_traits, batch_delivers_1000_matches_columnar_in_one_call, boundary_crossings_per_tick_are_constant_in_entity_count, guest_commands_apply_at_phase_end_in_plan_order, signals_reach_guests_and_guests_raise_signals, fault_is_contained_reported_and_processor_disabled, script_trait_composes_into_a_template, script_spawns_from_a_template, script_processors_hash_identically_at_1_and_8_threads]
+@source_file crates/concordia-script/src/conformance.rs
+@source_line 487
+
+---
+
+@type ScriptError
+@kind enum
+@purpose Loading, registering or reloading a module failed. These are load-time and reload-time errors. Per-tick failures are ScriptFault, which is never surfaced as a Result to the engine. [src: crates/concordia-script/src/error.rs:3-65]
+@variants
+  | Unsupported(backend: str, source_kind: str) — The backend can't load this kind of source
+  | UnknownModule(str) — No linked module has this name
+  | Load(str) — The module couldn't be compiled or instantiated
+  | Describe(ScriptFault) — `describe` faulted
+  | Protocol(ProtocolError) — The description is malformed
+  | Type(module: str, name: str, reason: str) — A type couldn't be registered
+  | UnknownType(processor: str, name: str) — A processor names a component or signal the registry doesn't know
+  | ReloadChangesProcessors(module: str, reason: str) — A reload changed the processor set or access (rebuild the schedule instead)
+  | Migration(module: str, name: str, reason: str) — Stored values of a changed type couldn't be converted; nothing was changed
+  | Cache(str) — The DDC failed
+@implements [Debug, Error]
+@source_file crates/concordia-script/src/error.rs
+@source_line 5
+@notes `Protocol` has `#[from] ProtocolError`, so `desc.validate()?` converts silently. `Load` and `Cache` are never constructed in this crate; other backends use them. [src: crates/concordia-script/src/error.rs:24-25]
+
+---
+
+@type ScriptFault
+@purpose Why a run produced no effects. It is Clone + Eq so it can be stored in a FaultReport and compared in tests. Faults raised by the host while staging or applying output are all `Protocol`. [src: crates/concordia-script/src/error.rs:67-82] [src: crates/concordia-script/src/processor.rs:96] [src: crates/concordia-script/src/processor.rs:107-111]
+@variants
+  | Trap(str) — The module trapped (a WASM trap, a native panic)
+  | OutOfFuel(str) — The run used up its fuel
+  | Returned(str) — The module returned an error
+  | Protocol(str) — The output broke the protocol (an undeclared write, a bad value, a bad target)
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-script/src/error.rs
+@source_line 69
+@kind enum
+
+---
+
+@type Templates
+@kind alias
+@purpose Compiled templates by name, for `spawn-template` commands. A BTreeMap, so iteration order is deterministic. [src: crates/concordia-script/src/host.rs:15]
+@fields
+  (alias): dict[str, Arc[CompiledTemplate]]
+@source_file crates/concordia-script/src/host.rs
+@source_line 15
+
+---
+
+@type HostConfig
+@source_file crates/concordia-script/src/host.rs
+@source_line 19
+@kind struct
+@purpose Host settings for one play session. Its `session_seed`, together with the tick and the processor name, gives each run's TickContext.seed. [src: crates/concordia-script/src/processor.rs:102]
+@fields
+  session_seed: u64 — The session's seed; processor seeds derive from it (see [`crate::processor_seed`])
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default]
+
+---
+
+@type FaultReport
+@kind struct
+@purpose A run that faulted: nothing it produced was applied, and its processor is disabled
+@fields
+  actor: str — `script:<module>`
+  processor: str — The processor
+  tick: u64 — The tick it ran in
+  fault: ScriptFault — What went wrong
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-script/src/host.rs
+@source_line 26
+
+---
+
+@type LogLine
+@kind struct
+@purpose A line a module logged
+@fields
+  actor: str — `script:<module>`
+  processor: str — The processor that was running
+  tick: u64 — The tick
+  message: str — The text
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-script/src/host.rs
+@source_line 39
+
+---
+
+@type Shared
+@methods module, types, templates, is_disabled, fault, log
+@source_file crates/concordia-script/src/host.rs
+@source_line 51
+@kind struct
+@purpose State shared by a host and its processors. One `Arc<Shared>` is held by the ScriptHost (and its clones) and by every ScriptProcessor, so a reload on the host is seen by processors already in the schedule. [src: crates/concordia-script/src/host.rs:200-202] [src: crates/concordia-script/src/host.rs:307]
+@fields
+  actor: str
+  module: RwLock[Arc[dyn ScriptModule]]
+  desc: RwLock[ModuleDesc]
+  config: HostConfig
+  faults: Mutex[[FaultReport]]
+  logs: Mutex[[LogLine]]
+  disabled: Mutex[set[str]]
+  types: RwLock[Arc[Types]] — Registered components and signals, as processors resolve them (refreshed on reload)
+  templates: RwLock[Arc[Templates]] — Compiled templates for `spawn-template`
+  emitted: Mutex[(usize, usize)] — How many log lines and faults [`ScriptHost::emit_logs`] has sent
+@thread_safety Every lock is taken through the `read`, `write` and `lock` helpers, which recover from poisoning, so a panic in one processor doesn't wedge the others. Only ScriptHost::desc reads without them. [src: crates/concordia-script/src/host.rs:67-81]
+
+---
+
+@fn Shared.module
+@sig (self) -> Arc[dyn ScriptModule]
+@calls [read]
+@source_file crates/concordia-script/src/host.rs
+@source_line 85
+@purpose The current build of the module, as a cloned Arc. The read lock is released before the caller runs the module, so a run never holds the lock and a concurrent reload's write isn't blocked for the length of a run. [src: crates/concordia-script/src/host.rs:67-71] [src: crates/concordia-script/src/host.rs:85-87]
+
+---
+
+@fn Shared.types
+@purpose The current component and signal types
+@sig (self) -> Arc[Types]
+@calls [read]
+@source_file crates/concordia-script/src/host.rs
+@source_line 90
+
+---
+
+@fn Shared.templates
+@source_line 95
+@purpose The current templates
+@sig (self) -> Arc[Templates]
+@calls [read]
+@source_file crates/concordia-script/src/host.rs
+
+---
+
+@fn Shared.is_disabled
+@sig (self, processor: str) -> bool
+@calls [lock]
+@source_file crates/concordia-script/src/host.rs
+@source_line 99
+@purpose True if `processor` is in the disabled set. ScriptProcessor::run checks this first and returns without calling the module. [src: crates/concordia-script/src/host.rs:99-101] [src: crates/concordia-script/src/processor.rs:58-60]
+
+---
+
+@fn Shared.fault
+@purpose Records a fault and disables the processor
+@sig (self, processor: str, tick: u64, fault: ScriptFault) -> None
+@calls [lock]
+@source_file crates/concordia-script/src/host.rs
+@source_line 104
+@post `processor` is in `disabled` before the FaultReport is pushed. The two locks are taken one after the other, never nested. [src: crates/concordia-script/src/host.rs:105-111]
+
+---
+
+@fn Shared.log
+@source_line 115
+@purpose Records a run's log lines
+@sig (self, processor: str, tick: u64, lines: [str]) -> None
+@calls [lock]
+@source_file crates/concordia-script/src/host.rs
+@notes An empty `lines` returns early without locking, which keeps the common no-log run off the mutex. [src: crates/concordia-script/src/host.rs:116-118]
+
+---
+
+@type ReloadReport
+@kind struct
+@purpose What a reload changed: the component and signal types it migrated
+@fields
+  migrated: [TypeMigration] — One entry per changed type, in declaration order
+@implements [Debug, Clone, PartialEq, Eq, Default]
+@source_file crates/concordia-script/src/host.rs
+@source_line 180
+
+---
+
+@type TypeMigration
+@kind struct
+@purpose One type moved to its new version. `added` and `removed` are the union, without duplicates, across all of that type's migrated values. [src: crates/concordia-script/src/reload.rs:83-85] [src: crates/concordia-script/src/reload.rs:112-118]
+@fields
+  name: str — The type
+  values: usize — Stored values converted
+  added: [str] — Fields the new version added, as JSON Pointer paths (stored values took their defaults)
+  removed: [str] — Fields the new version dropped, as JSON Pointer paths (their values are gone)
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-script/src/host.rs
+@source_line 187
+
+---
+
+@type ScriptHost
+@implements [Clone, Debug]
+@source_file crates/concordia-script/src/host.rs
+@source_line 200
+@kind struct
+@purpose One loaded module. Cloning is cheap: it copies the `Arc<Shared>` handle, and clones share the faults, logs, disabled set and module build. [src: crates/concordia-script/src/host.rs:198-202]
+@fields
+  shared: Arc[Shared]
+@methods fmt, load, actor, desc, processors, set_templates, processor, faults, logs, emit_logs, enable_all, is_disabled, stats, reload
+
+---
+
+@fn ScriptHost.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-script/src/host.rs
+@source_line 205
+@purpose Debug-prints only the actor. [src: crates/concordia-script/src/host.rs:205-209]
+
+---
+
+@fn ScriptHost.load
+@source_line 214
+@purpose Describes `module`, validates the description and registers its types and traits
+@sig (module: Arc[dyn ScriptModule], registry: TypeRegistry, config: HostConfig) -> ScriptHost ! ScriptError
+@calls [ScriptModule.describe, register_module, component_types]
+@source_file crates/concordia-script/src/host.rs
+@errors ScriptError::Describe [from: ScriptModule.describe, map_err]; ScriptError::Protocol and ScriptError::Type [from: register_module, ?] [src: crates/concordia-script/src/host.rs:219-220]
+@post Registry holds the module's types and traits. Shared.types is a snapshot of every ReflectComponent registration in the registry at this point, including non-script ones. Templates start empty. Nothing is disabled. [src: crates/concordia-script/src/host.rs:221-232]
+@notes If register_module fails partway, the types it already registered stay in the registry. There is no rollback. [src: crates/concordia-script/src/register.rs:18-32]
+
+---
+
+@fn ScriptHost.actor
+@purpose The `script:<module>` actor its faults and logs are attributed to
+@sig (self) -> str
+@source_file crates/concordia-script/src/host.rs
+@source_line 239
+
+---
+
+@fn ScriptHost.desc
+@purpose The module's description, cloned on every call. Unlike the other lock helpers, a poisoned lock here returns `ModuleDesc::default()` and is not recovered. [src: crates/concordia-script/src/host.rs:244-250]
+@sig (self) -> ModuleDesc
+@source_file crates/concordia-script/src/host.rs
+@source_line 244
+
+---
+
+@fn ScriptHost.processors
+@source_line 253
+@purpose One Terra processor per declared processor; names must all be registered
+@sig (self, registry: TypeRegistry, templates: Templates) -> [ScriptProcessor] ! ScriptError
+@calls [component_types, write, ScriptHost.desc, ScriptHost.processor]
+@source_file crates/concordia-script/src/host.rs
+@errors ScriptError::UnknownType [from: ScriptHost.processor → host::resolve]. The result is all-or-nothing (`collect` into Result). [src: crates/concordia-script/src/host.rs:262-266]
+@post Also overwrites Shared.types and Shared.templates with fresh snapshots, before any processor is built, so they are overwritten even when this returns Err. [src: crates/concordia-script/src/host.rs:258-261]
+@complexity O(processors × declared names) BTreeMap lookups, plus a full registry scan in component_types.
+
+---
+
+@fn ScriptHost.set_templates
+@purpose Replaces the templates `spawn-template` uses (recompile them after a reload changes a type they contain). Processors pick the change up at their next run's refresh. [src: crates/concordia-script/src/processor.rs:75]
+@sig (self, templates: Templates) -> None
+@calls [write]
+@source_file crates/concordia-script/src/host.rs
+@source_line 271
+
+---
+
+@fn ScriptHost.processor
+@sig (self, p: ProcessorDesc, types: Arc[Types], templates: Arc[Templates]) -> ScriptProcessor ! ScriptError
+@calls [names, host::resolve, phase, concordia-terra.NamedQuery.fetch, concordia-terra.NamedQuery.with, concordia-terra.NamedQuery.without]
+@source_file crates/concordia-script/src/host.rs
+@source_line 275
+@purpose Builds one processor's Terra declaration from its protocol description. It always reads the SimClock resource. `reads`, `with` and `without` become named reads; `writes` become named writes; `receives` become signal receives; `after`/`before` set ordering. The query fetches reads then writes, filtered by with/without. [src: crates/concordia-script/src/host.rs:281-304]
+@errors ScriptError::UnknownType for the first unregistered name, checked in the order reads, writes, with, without, receives [from: host::resolve, ?] [src: crates/concordia-script/src/host.rs:281-285]
+
+---
+
+@fn ScriptHost.faults
+@source_line 318
+@purpose Faults so far, in order of recording. With several threads that order depends on scheduling; use emit_logs for a deterministic order. [src: crates/concordia-script/src/host.rs:318-320] [src: crates/concordia-script/src/host.rs:327-330]
+@sig (self) -> [FaultReport]
+@calls [lock]
+@source_file crates/concordia-script/src/host.rs
+
+---
+
+@fn ScriptHost.logs
+@source_file crates/concordia-script/src/host.rs
+@source_line 323
+@purpose Log lines so far, in order of recording (see ScriptHost.faults about thread order). The full history is kept and cloned on every call. It is never truncated. [src: crates/concordia-script/src/host.rs:323-325]
+@sig (self) -> [LogLine]
+@calls [lock]
+
+---
+
+@fn ScriptHost.emit_logs
+@source_line 331
+@purpose Sends the log lines and faults recorded since the last call to `tracing` (target `concordia::script`; lines at info, faults at warn), attributed to `script:<module>`. They are ordered by tick, then by processor declaration order, with each run's lines before its fault, so the log is the same at any thread count. Call it from the engine thread. [src: crates/concordia-script/src/host.rs:327-363]
+@sig (self) -> None
+@calls [ScriptHost.desc, lock]
+@source_file crates/concordia-script/src/host.rs
+@thread_safety Holds `emitted`, `logs` and `faults` at the same time, taken in that order, for the whole sort and emit. Concurrent Shared.log and Shared.fault calls block until it finishes. [src: crates/concordia-script/src/host.rs:339-341]
+@notes Sort key (tick, rank, kind, index). A processor not in the description ranks usize::MAX. Within one processor and tick, insertion index breaks ties. [src: crates/concordia-script/src/host.rs:333-349]
+
+---
+
+@fn ScriptHost.enable_all
+@source_file crates/concordia-script/src/host.rs
+@source_line 366
+@purpose Enables every processor again (a new play session)
+@sig (self) -> None
+@calls [lock]
+@notes Clears only the disabled set. Faults, logs and the emit cursor are kept. [src: crates/concordia-script/src/host.rs:366-368]
+
+---
+
+@fn ScriptHost.is_disabled
+@purpose True once `processor` has faulted, until a reload or enable_all clears the set. [src: crates/concordia-script/src/host.rs:367] [src: crates/concordia-script/src/host.rs:400]
+@sig (self, processor: str) -> bool
+@calls [Shared.is_disabled]
+@source_file crates/concordia-script/src/host.rs
+@source_line 371
+
+---
+
+@fn ScriptHost.stats
+@calls [Shared.module, ScriptModule.stats]
+@source_file crates/concordia-script/src/host.rs
+@source_line 376
+@purpose Boundary crossings of the current module. Counters belong to the module instance, so after a reload they are the new build's counters. [src: crates/concordia-script/src/host.rs:376-378]
+@sig (self) -> ModuleStats
+
+---
+
+@fn ScriptHost.reload
+@purpose Swaps in a new build of the module between ticks, keeping the world. Changed types are re-registered and their world values migrated all-or-nothing; traits are re-registered; disabled processors are enabled again. The module's name and processors (names, phases, access, order) must not change, and no type may be removed. [src: crates/concordia-script/src/host.rs:380-402]
+@sig (self, module: Arc[dyn ScriptModule], registry: TypeRegistry, world: World) -> ReloadReport ! ScriptError
+@calls [ScriptModule.describe, ScriptHost.desc, check_reload, migrate_types, write, component_types, lock]
+@source_file crates/concordia-script/src/host.rs
+@source_line 385
+@pre Call it between ticks. `&mut World` means it can't overlap a SimLoop::step that borrows the same world. [src: crates/concordia-script/src/host.rs:385-390]
+@errors ScriptError::Describe [from: describe, map_err]; ScriptError::Protocol [from: ModuleDesc.validate, ?/From]; ScriptError::ReloadChangesProcessors [from: check_reload]; ScriptError::Type or ScriptError::Migration [from: migrate_types] [src: crates/concordia-script/src/host.rs:391-397]
+@post Shared.types is refreshed from the registry whether or not migration succeeded, so it matches the registry, restored or new. Module, desc and the disabled set change only on success. [src: crates/concordia-script/src/host.rs:395-400]
+@notes Processors already in the schedule keep the same Arc<Shared>, so the new module and types take effect at their next run with no schedule rebuild. Templates are not recompiled; call set_templates if a template contains a changed type. [src: crates/concordia-script/src/processor.rs:73-76] [src: crates/concordia-script/src/host.rs:269-273]
+
+---
+
+@fn read
+@source_line 67
+@sig [T: Clone](lock: RwLock[T]) -> T
+@source_file crates/concordia-script/src/host.rs
+@purpose Clones the value under a read lock and recovers from poisoning (PoisonError::into_inner). [src: crates/concordia-script/src/host.rs:67-71]
+
+---
+
+@fn write
+@source_file crates/concordia-script/src/host.rs
+@source_line 73
+@sig [T](lock: RwLock[T], value: T) -> None
+@purpose Replaces the value under a write lock and recovers from poisoning. [src: crates/concordia-script/src/host.rs:73-77]
+
+---
+
+@fn lock
+@sig [T](m: Mutex[T]) -> MutexGuard[T]
+@source_file crates/concordia-script/src/host.rs
+@source_line 79
+@purpose Locks a mutex and recovers from poisoning. [src: crates/concordia-script/src/host.rs:79-81]
+
+---
+
+@fn phase
+@sig (p: WirePhase) -> Phase
+@source_file crates/concordia-script/src/host.rs
+@source_line 132
+@purpose Terra's phase for a protocol phase (a 1:1 mapping of five variants). [src: crates/concordia-script/src/host.rs:132-140]
+
+---
+
+@fn component_types
+@source_line 143
+@purpose Every registered component and signal, for decoding commands by name. It covers every registry entry with ReflectComponent data, not only the module's own types, so a guest can insert or remove engine components by name. Keys are the registration's `info().name`. [src: crates/concordia-script/src/host.rs:143-152]
+@sig (registry: TypeRegistry) -> Types
+@calls [concordia-reflect.TypeRegistry.names, concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistration.data, concordia-reflect.TypeRegistration.info]
+@source_file crates/concordia-script/src/host.rs
+@complexity O(registered types)
+
+---
+
+@fn host::resolve
+@purpose The registered (static-lifetime) names of `names`
+@sig (types: Types, p: ProcessorDesc, names: [str]) -> [TypeInfo] ! ScriptError
+@source_file crates/concordia-script/src/host.rs
+@source_line 155
+@errors ScriptError::UnknownType(processor = p.name, name) for the first name not in `types` [src: crates/concordia-script/src/host.rs:166-169]
+
+---
+
+@fn names
+@sig (infos: [TypeInfo]) -> [str]
+@source_file crates/concordia-script/src/host.rs
+@source_line 174
+@purpose The `&'static str` names of `infos`, as Terra's named declarations need them. [src: crates/concordia-script/src/host.rs:174-176]
+
+---
+
+@fn check_reload
+@source_line 407
+@purpose A reload may change behavior and types, not the module's name or processors (that needs a schedule rebuild: 2.6d), and may not remove types
+@sig (old: ModuleDesc, new: ModuleDesc) -> None ! ScriptError
+@calls [declared_types]
+@source_file crates/concordia-script/src/host.rs
+@errors ScriptError::ReloadChangesProcessors, checked in order: name changed; `processors` not equal (whole ProcessorDesc list, so order, phase, access and before/after all count); an old type (helper, component or signal) missing from the new description [src: crates/concordia-script/src/host.rs:412-424]
+@complexity O(old × new) declared types (Vec::contains). [src: crates/concordia-script/src/host.rs:418-421]
+
+---
+
+@type ModuleSource
+@purpose Where a module comes from; each backend accepts the kinds it can load
+@variants
+  | File(PathBuf) — A module file (a `.wasm` component, a native library)
+  | Bytes(bytes) — A module's bytes
+  | Linked(str) — A module linked into the engine, by module name
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-script/src/lib.rs
+@source_line 44
+@kind enum
+
+---
+
+@type RunReport
+@purpose One run's result and the log lines the module wrote during it (kept even on a fault). The host records the logs before checking the result. [src: crates/concordia-script/src/processor.rs:104-106]
+@fields
+  result: Result[RunOutput, ScriptFault] — The output, or why the run failed
+  logs: [str] — Log lines, in order
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-script/src/lib.rs
+@source_line 55
+@kind struct
+
+---
+
+@type ModuleStats
+@kind struct
+@purpose Boundary crossings so far: calls into the module and calls out of it
+@fields
+  calls_in: u64 — `describe` and `run` calls
+  calls_out: u64 — Host imports called by the module (`log`)
+@methods crossings
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default]
+@source_file crates/concordia-script/src/lib.rs
+@source_line 64
+
+---
+
+@fn ModuleStats.crossings
+@source_file crates/concordia-script/src/lib.rs
+@source_line 73
+@purpose Every crossing, both directions
+@sig (self) -> u64
+@errors panic: u64 overflow of calls_in + calls_out in debug builds (not realistic in practice) [src: crates/concordia-script/src/lib.rs:74]
+
+---
+
+@trait ScriptModule
+@purpose A loaded module. Runs share nothing: a module keeps no state between them. [src: crates/concordia-script/src/lib.rs:78]
+@extends Send, Sync
+@requires
+  fn describe(self) -> ModuleDesc ! ScriptFault
+  fn run(self, processor: str, ctx: TickContext, batch: Batch) -> RunReport
+  fn stats(self) -> ModuleStats
+@implementors [GraphModule, TestModule, NativeModule, WasmModule]
+@source_file crates/concordia-script/src/lib.rs
+@source_line 79
+@thread_safety `run(&self, ..)` is called from many processors of the same module at once in parallel Terra waves, through one shared Arc. Implementors must be reentrant and must keep their counters thread-safe (TestModule uses atomics). [src: crates/concordia-script/src/lib.rs:79-86] [src: crates/concordia-script/src/processor.rs:104] [src: crates/concordia-script/src/test_backend.rs:87-91]
+@notes Contract: `run` must not panic out. Failures are reported in RunReport.result (TestModule catches panics as Trap). Logs written before a failure are still returned. `describe` must give the same name and processors on reload. [src: crates/concordia-script/src/test_backend.rs:108-124] [src: crates/concordia-script/src/host.rs:407-425]
+
+---
+
+@fn ScriptModule.describe
+@purpose Declares the module's types, traits and processors
+@sig (self) -> ModuleDesc ! ScriptFault
+@source_file crates/concordia-script/src/lib.rs
+@source_line 81
+
+---
+
+@fn ScriptModule.run
+@purpose Runs processor `processor` once on `batch`
+@sig (self, processor: str, ctx: TickContext, batch: Batch) -> RunReport
+@source_file crates/concordia-script/src/lib.rs
+@source_line 83
+
+---
+
+@fn ScriptModule.stats
+@purpose Boundary crossings so far
+@sig (self) -> ModuleStats
+@source_file crates/concordia-script/src/lib.rs
+@source_line 85
+
+---
+
+@trait ScriptBackend
+@extends Send, Sync
+@requires
+  fn name(self) -> str
+  fn load(self, source: ModuleSource) -> Arc[dyn ScriptModule] ! ScriptError
+@implementors [TestBackend, NativeBackend, WasmBackend]
+@source_file crates/concordia-script/src/lib.rs
+@source_line 89
+@purpose A way of loading modules (WASM, native, in-process). A backend only loads modules. Registering and scheduling them is ScriptHost's job. [src: crates/concordia-script/src/lib.rs:1-3]
+
+---
+
+@fn ScriptBackend.name
+@purpose The backend's name, for logs and errors
+@sig (self) -> str
+@source_file crates/concordia-script/src/lib.rs
+@source_line 91
+
+---
+
+@fn ScriptBackend.load
+@source_line 93
+@purpose Loads a module; sources this backend can't load are [`ScriptError::Unsupported`]
+@sig (self, source: ModuleSource) -> Arc[dyn ScriptModule] ! ScriptError
+@source_file crates/concordia-script/src/lib.rs
+
+---
+
+@type Types
+@source_line 19
+@kind alias
+@purpose Every registered component and signal by name: its type and its operations. Keys and TypeInfo are `'static` because the registry leaks its dynamic infos. A reload adds a new `&'static TypeInfo` version under the same name. [src: crates/concordia-script/src/processor.rs:19] [src: crates/concordia-script/src/reload.rs:120-122]
+@fields
+  (alias): dict[str, (TypeInfo, ReflectComponent)]
+@source_file crates/concordia-script/src/processor.rs
+
+---
+
+@type ScriptProcessor
+@kind struct
+@purpose One of a module's processors, scheduled in Terra like any other
+@fields
+  decl: ProcessorDecl
+  shared: Arc[Shared]
+  query: NamedQuery
+  writes: [str]
+  receive_names: [str] — Received signal types by name (their versions come from `types`)
+  receives: [TypeInfo] — This run's snapshots of the host's types and templates (refreshed every run, so a reload's new type versions apply...
+  types: Arc[Types]
+  templates: Arc[Templates]
+@methods fmt, decl, run, refresh, run_once, collect, stage, stage_commands, type_of, decode, apply
+@implements [Debug, Processor]
+@source_file crates/concordia-script/src/processor.rs
+@source_line 22
+@notes `receives` holds the resolved signal TypeInfos and is rebuilt from `receive_names` on every refresh. The doc comment on it at lines 29-30 actually describes `types` and `templates`. [src: crates/concordia-script/src/processor.rs:27-33] [src: crates/concordia-script/src/processor.rs:76-84]
+
+---
+
+@fn ScriptProcessor.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@calls [concordia-terra.ProcessorDecl.name]
+@trait_impl Debug
+@source_file crates/concordia-script/src/processor.rs
+@source_line 37
+
+---
+
+@fn ScriptProcessor.decl
+@sig (self) -> ProcessorDecl
+@trait_impl Processor
+@source_file crates/concordia-script/src/processor.rs
+@source_line 52
+
+---
+
+@fn ScriptProcessor.run
+@source_file crates/concordia-script/src/processor.rs
+@source_line 56
+@sig (mut self, view: View, ctx: SystemCtx) -> None
+@calls [concordia-terra.ProcessorDecl.name, Shared.is_disabled, ScriptProcessor.refresh, ScriptProcessor.run_once, Shared.fault]
+@trait_impl Processor
+@purpose Terra's per-tick entry point. It skips the run if the processor is disabled, refreshes the snapshots, then runs once. Any ScriptFault from refresh or run_once is recorded through Shared.fault, which disables the processor. Faults never propagate to Terra. [src: crates/concordia-script/src/processor.rs:56-68]
+@errors logged_only: ScriptFault is recorded as a FaultReport with tick = ctx.tick.0 [src: crates/concordia-script/src/processor.rs:61-67]
+
+---
+
+@fn ScriptProcessor.refresh
+@purpose Takes the host's current types and templates, then re-resolves `receives` by name, so a reload's new signal versions are delivered. [src: crates/concordia-script/src/processor.rs:73-86]
+@sig (mut self) -> None ! ScriptFault
+@calls [Shared.types, Shared.templates]
+@source_file crates/concordia-script/src/processor.rs
+@source_line 73
+@errors ScriptFault::Protocol("signal type {n} is no longer registered") [src: crates/concordia-script/src/processor.rs:80-82]
+
+---
+
+@fn ScriptProcessor.run_once
+@source_line 89
+@purpose Collects the batch, calls the module, then stages and applies its output
+@sig (self, view: View, ctx: SystemCtx, name: str) -> None ! ScriptFault
+@calls [ScriptProcessor.collect, concordia-terra.View.resource, concordia-core.processor_seed, Shared.module, ScriptModule.run, Shared.log, ScriptProcessor.stage, ScriptProcessor.apply]
+@source_file crates/concordia-script/src/processor.rs
+@errors ScriptFault::Protocol [from: collect, stage, apply via map_err]; whatever fault the module returned [from: ScriptModule.run → report.result?] [src: crates/concordia-script/src/processor.rs:96] [src: crates/concordia-script/src/processor.rs:106-111]
+@post Log lines are recorded before the result is checked, so a faulting run's logs survive. TickContext.time falls back to 0.0 when there is no SimClock. The seed is processor_seed(session_seed, tick, name). [src: crates/concordia-script/src/processor.rs:97-105]
+@notes Exactly one module.run per call: this is the "one crossing per processor per tick" guarantee. [src: crates/concordia-script/src/processor.rs:104]
+
+---
+
+@fn ScriptProcessor.collect
+@purpose The declared columns of every match, and the delivered signals. A fetched type the world has never stored gets an empty column, so the guest always sees every declared column. [src: crates/concordia-script/src/processor.rs:115-149]
+@sig (self, view: View) -> ([EntityId], Batch) ! str
+@calls [concordia-terra.View.batch, concordia-terra.View.signal_batch]
+@source_file crates/concordia-script/src/processor.rs
+@source_line 115
+@errors String (stringified Terra error) from view.batch or view.signal_batch [src: crates/concordia-script/src/processor.rs:116] [src: crates/concordia-script/src/processor.rs:136]
+@complexity Allocates and copies every fetched column into owned bytes and clones the ID list once, on every run (hot path). [src: crates/concordia-script/src/processor.rs:117-124] [src: crates/concordia-script/src/processor.rs:144]
+
+---
+
+@fn ScriptProcessor.stage
+@purpose Decodes and checks every write and command; nothing touches the world yet
+@sig (self, output: RunOutput, rows: usize) -> Staged ! str
+@calls [concordia-reflect/wire.WireColumn.info, ScriptProcessor.type_of, concordia-reflect/wire.WireColumn.from_bytes, concordia-terra.ProcessorDecl.phase, ScriptProcessor.stage_commands]
+@source_file crates/concordia-script/src/processor.rs
+@source_line 152
+@errors String: a write the processor didn't declare; the same column written twice; a column that won't decode at `rows` rows; any command from a Presentation-phase processor; any stage_commands error [src: crates/concordia-script/src/processor.rs:155-172]
+@notes Each written column's bytes are cloned before decoding. [src: crates/concordia-script/src/processor.rs:165]
+
+---
+
+@fn ScriptProcessor.stage_commands
+@source_file crates/concordia-script/src/processor.rs
+@source_line 176
+@sig (self, commands: [Command]) -> CommandBuffer ! str
+@calls [concordia-terra.CommandBuffer.new, concordia-terra.CommandBuffer.spawn, ScriptProcessor.decode, concordia-terra.CommandBuffer.insert_reflect, processor::resolve, ScriptProcessor.type_of, concordia-terra.CommandBuffer.remove_named, concordia-terra.CommandBuffer.despawn, concordia-terra.CommandBuffer.signal_reflect]
+@purpose Builds a private CommandBuffer from the guest's commands in order. Spawn and SpawnTemplate each push a Pending entry, so later commands can name them as `Target::Pending(n)`, where n counts spawns in order. [src: crates/concordia-script/src/processor.rs:176-215]
+@errors String: unknown template name; undecodable value; unregistered type; a pending index with no earlier spawn [src: crates/concordia-script/src/processor.rs:190-193] [src: crates/concordia-script/src/processor.rs:247-255]
+
+---
+
+@fn ScriptProcessor.type_of
+@sig (self, name: str) -> (TypeInfo, ReflectComponent) ! str
+@source_file crates/concordia-script/src/processor.rs
+@source_line 217
+@purpose Looks a component or signal up by name in this run's types snapshot. [src: crates/concordia-script/src/processor.rs:217-222]
+
+---
+
+@fn ScriptProcessor.decode
+@purpose A one-row value as its component's value
+@sig (self, value: Value) -> (ReflectComponent, dyn DynReflect) ! str
+@calls [ScriptProcessor.type_of, concordia-reflect/wire.WireColumn.from_bytes, concordia-terra.ReflectComponent.from_wire]
+@source_file crates/concordia-script/src/processor.rs
+@source_line 225
+@errors String from type_of, or "{name}: {WireError}" from from_bytes or from_wire [src: crates/concordia-script/src/processor.rs:226-229]
+
+---
+
+@fn ScriptProcessor.apply
+@purpose Writes the staged columns back to the batch rows, then queues the commands
+@sig (self, view: View, ids: [EntityId], staged: Staged) -> None ! str
+@calls [concordia-terra.View.write_batch, concordia-terra.CommandBuffer.is_empty, concordia-terra.View.commands]
+@source_file crates/concordia-script/src/processor.rs
+@source_line 233
+@notes This is the only step that touches the world, and it is not transactional. If write_batch fails on the second column, the first is already written. The commands are only queued; Terra applies them at the end of the phase. [src: crates/concordia-script/src/processor.rs:234-242] [src: crates/concordia-script/src/conformance.rs:323-328]
+
+---
+
+@type Staged
+@purpose A run's effects, checked and ready to apply
+@fields
+  writes: [WireColumn]
+  commands: CommandBuffer
+@source_file crates/concordia-script/src/processor.rs
+@source_line 46
+@kind struct
+
+---
+
+@fn processor::resolve
+@purpose A protocol target as a command-buffer target; pending targets name earlier spawns
+@sig (target: Target, spawned: [Pending]) -> Target ! str
+@source_file crates/concordia-script/src/processor.rs
+@source_line 247
+@errors String "pending target {n} names no earlier spawn" [src: crates/concordia-script/src/processor.rs:250-253]
+
+---
+
+@type DescribeFn
+@kind alias
+@fields
+  (alias): fn() -> ModuleDesc
+@source_file crates/concordia-script/src/test_backend.rs
+@source_line 17
+
+---
+
+@type RunFn
+@source_file crates/concordia-script/src/test_backend.rs
+@source_line 18
+@kind alias
+@fields
+  (alias): fn(str, TickContext, Batch, dyn fn(str) -> None) -> Result[RunOutput, str]
+@purpose The guest SDK's `run_module::<M>` entry point. The `&mut dyn FnMut(&str)` is the log sink, the in-process stand-in for the `log` host import. [src: crates/concordia-script/src/test_backend.rs:18-23] [src: crates/concordia-script/src/test_backend.rs:56]
+
+---
+
+@type Linked
+@kind struct
+@fields
+  describe: DescribeFn
+  run: RunFn
+@implements [Clone, Copy]
+@source_file crates/concordia-script/src/test_backend.rs
+@source_line 26
+@purpose A linked module's two function pointers. They are Copy, so each load makes an independent TestModule. [src: crates/concordia-script/src/test_backend.rs:25-29] [src: crates/concordia-script/src/test_backend.rs:75-83]
+
+---
+
+@type TestBackend
+@kind struct
+@purpose Loads modules linked into this process ([`ModuleSource::Linked`] by module name). Panics count as traps. Unlike WASM, statics survive between runs. [src: crates/concordia-script/src/test_backend.rs:1-3]
+@fields
+  modules: dict[str, Linked]
+@methods fmt, new, link, name, load
+@implements [Default, Clone, Debug, ScriptBackend]
+@source_file crates/concordia-script/src/test_backend.rs
+@source_line 33
+
+---
+
+@fn TestBackend.fmt
+@trait_impl Debug
+@source_file crates/concordia-script/src/test_backend.rs
+@source_line 38
+@sig (self, f: Formatter) -> None ! fmt.Error
+
+---
+
+@fn TestBackend.new
+@source_line 47
+@purpose A backend with no modules
+@sig () -> TestBackend
+@source_file crates/concordia-script/src/test_backend.rs
+
+---
+
+@fn TestBackend.link
+@sig [M: Module](self) -> TestBackend
+@calls [concordia-script-guest.Module.describe]
+@source_file crates/concordia-script/src/test_backend.rs
+@source_line 53
+@purpose Links module `M` under the name its description gives
+@notes Calls M::describe() right away, outside catch_unwind, so a panicking describe panics here. Linking a second module with the same name replaces the first. Consumes and returns self (builder style, `#[must_use]`). [src: crates/concordia-script/src/test_backend.rs:52-60]
+
+---
+
+@fn TestBackend.name
+@source_line 64
+@sig (self) -> str
+@trait_impl ScriptBackend
+@source_file crates/concordia-script/src/test_backend.rs
+@purpose Returns "test". [src: crates/concordia-script/src/test_backend.rs:65]
+
+---
+
+@fn TestBackend.load
+@sig (self, source: ModuleSource) -> Arc[dyn ScriptModule] ! ScriptError
+@calls [TestBackend.name]
+@trait_impl ScriptBackend
+@source_file crates/concordia-script/src/test_backend.rs
+@source_line 68
+@purpose Returns a fresh TestModule, with counters at zero, for a linked name. [src: crates/concordia-script/src/test_backend.rs:68-84]
+@errors ScriptError::Unsupported for File or Bytes sources; ScriptError::UnknownModule for an unlinked name [src: crates/concordia-script/src/test_backend.rs:69-78]
+
+---
+
+@type TestModule
+@methods describe, run, stats
+@implements [ScriptModule]
+@source_file crates/concordia-script/src/test_backend.rs
+@source_line 87
+@kind struct
+@fields
+  linked: Linked
+  calls_in: AtomicU64
+  calls_out: AtomicU64
+
+---
+
+@fn TestModule.describe
+@trait_impl ScriptModule
+@source_file crates/concordia-script/src/test_backend.rs
+@source_line 102
+@sig (self) -> ModuleDesc ! ScriptFault
+@calls [panic_message]
+@purpose Counts one call in, then calls the linked describe under catch_unwind. A panic becomes ScriptFault::Trap. [src: crates/concordia-script/src/test_backend.rs:102-106]
+
+---
+
+@fn TestModule.run
+@source_file crates/concordia-script/src/test_backend.rs
+@source_line 108
+@sig (self, processor: str, ctx: TickContext, batch: Batch) -> RunReport
+@calls [panic_message]
+@trait_impl ScriptModule
+@purpose Counts one call in, plus one call out per log line. Runs the guest under catch_unwind (AssertUnwindSafe) and maps the outcome: Ok(Ok) is the output, Ok(Err) is ScriptFault::Returned, and a panic is ScriptFault::Trap. Logs collected before the panic are kept. [src: crates/concordia-script/src/test_backend.rs:108-124]
+@notes catch_unwind cannot catch anything under `panic = "abort"`. Under that profile a guest panic aborts the process instead of faulting. (This follows from catch_unwind's semantics; the crate sets no panic strategy.)
+
+---
+
+@fn TestModule.stats
+@trait_impl ScriptModule
+@source_file crates/concordia-script/src/test_backend.rs
+@source_line 126
+@sig (self) -> ModuleStats
+@purpose Relaxed loads of both counters. There is no cross-counter consistency, which is fine between ticks. [src: crates/concordia-script/src/test_backend.rs:126-131]
+
+---
+
+@fn panic_message
+@sig (payload: dyn Any + Send) -> str
+@source_file crates/concordia-script/src/test_backend.rs
+@source_line 93
+@purpose The panic payload as text (&str or String), or "panic" for any other payload. [src: crates/concordia-script/src/test_backend.rs:93-99]
+
+---
+
+@fn register_module
+@source_file crates/concordia-script/src/register.rs
+@source_line 11
+@purpose Validates `desc`, then registers (or, on reload, replaces) its helper types, components, signals and traits in `registry`. Order: helper types, then components and signals as dynamic components, then the SignalMarker on each signal (script signals can't carry `#[reflect(signal)]`), then traits. [src: crates/concordia-script/src/register.rs:9-33]
+@sig (registry: TypeRegistry, desc: ModuleDesc) -> None ! ScriptError
+@calls [concordia-script-protocol.ModuleDesc.validate, concordia-reflect.TypeRegistry.register_dynamic, concordia-terra.register_dynamic_component, concordia-reflect.TypeRegistry.get_by_name_mut, concordia-reflect.TypeRegistration.insert_data, register_traits]
+@errors ScriptError::Protocol [from: validate, ?/From]; ScriptError::Type [from: register_dynamic, register_dynamic_component, register_traits] [src: crates/concordia-script/src/register.rs:12-32]
+@notes Not atomic: types registered before a failure stay. A signal whose registration can't be found by name is skipped silently (`if let Some`). [src: crates/concordia-script/src/register.rs:28-30]
+
+---
+
+@fn declared_types
+@purpose Every type a description declares, in registration order
+@sig (desc: ModuleDesc) -> impl Iterator[Item=TypeDesc]
+@source_file crates/concordia-script/src/register.rs
+@source_line 36
+
+---
+
+@fn changed
+@purpose The component and signal types to re-register: those that changed or are new (all of them when a helper type changed, since components refer to helpers). Each pair holds the old description (None if the type is new) and the new one, in new-declaration order. [src: crates/concordia-script/src/reload.rs:15-34]
+@sig (old: ModuleDesc, new: ModuleDesc) -> [(TypeDesc?, TypeDesc)]
+@source_file crates/concordia-script/src/reload.rs
+@source_line 17
+
+---
+
+@fn changed_types
+@purpose The new descriptions of `new`'s component and signal types that differ from `old`'s (or are new); every one of them when a helper type changed. Public, so tools can preview what a reload would migrate. [src: crates/concordia-script/src/lib.rs:38] [src: crates/concordia-script/src/reload.rs:36-40]
+@sig (old: ModuleDesc, new: ModuleDesc) -> [TypeDesc]
+@calls [changed]
+@source_file crates/concordia-script/src/reload.rs
+@source_line 38
+
+---
+
+@fn register
+@calls [concordia-reflect.TypeRegistry.register_dynamic, concordia-terra.register_dynamic_component]
+@source_file crates/concordia-script/src/reload.rs
+@source_line 43
+@purpose Registers helper `types` and component/signal `descs`; returns the latter's new infos
+@sig (registry: TypeRegistry, module: str, types: [TypeDesc], descs: [TypeDesc]) -> [TypeInfo] ! ScriptError
+@errors ScriptError::Type for the first type that fails. Earlier ones stay registered. [src: crates/concordia-script/src/reload.rs:49-62]
+@notes Unlike register_module, this does not insert SignalMarker on re-registered signals. Whether register_dynamic_component carries the marker over to the new version is not shown in this crate. [src: crates/concordia-script/src/register.rs:26-31] [src: crates/concordia-script/src/reload.rs:43-63]
+
+---
+
+@fn migrate_types
+@sig (registry: TypeRegistry, world: World, old: ModuleDesc, new: ModuleDesc) -> [TypeMigration] ! ScriptError
+@calls [changed, register, concordia-terra.World.migrate_dynamic_all, concordia-reflect.migrate, union, register_traits, restore, migration_error]
+@source_file crates/concordia-script/src/reload.rs
+@source_line 66
+@purpose Moves the world to `new`'s types; returns what was migrated. On failure nothing changes (the intended contract). Steps: register new helpers (only if any helper changed) and the changed types; migrate every stored value through reflect::migrate in one world call; on success, re-register traits and build one TypeMigration per changed type; on failure, restore the old versions. [src: crates/concordia-script/src/reload.rs:65-110]
+@errors ScriptError::Type [from: register, register_traits or restore]; ScriptError::Migration [from: migration_error(EcsError)] [src: crates/concordia-script/src/reload.rs:79] [src: crates/concordia-script/src/reload.rs:90] [src: crates/concordia-script/src/reload.rs:105-107]
+@pre The `counts` from migrate_dynamic_all must line up with `infos` by position (they are zipped). [src: crates/concordia-script/src/reload.rs:91-93]
+
+---
+
+@fn union
+@sig (into: [str], more: [str]) -> None
+@source_file crates/concordia-script/src/reload.rs
+@source_line 112
+@purpose Appends the fields of `more` that `into` lacks, keeping first-seen order. O(n·m). [src: crates/concordia-script/src/reload.rs:112-118]
+
+---
+
+@fn restore
+@source_file crates/concordia-script/src/reload.rs
+@source_line 123
+@purpose Puts the old versions back. Registering a known description restores its exact version (TypeRegistry::register_dynamic), and the failed migration left the world unchanged, so registry and world agree again. Only types that existed before (`before` is Some) are re-registered. Newly added types stay registered at their new version. [src: crates/concordia-script/src/reload.rs:120-131]
+@sig (registry: TypeRegistry, old: ModuleDesc, changed: [(TypeDesc?, TypeDesc)]) -> None ! ScriptError
+@calls [register, register_traits]
+
+---
+
+@fn migration_error
+@source_line 133
+@sig (module: str, e: EcsError) -> ScriptError
+@source_file crates/concordia-script/src/reload.rs
+@purpose Maps an EcsError to ScriptError::Migration. EcsError::Dynamic gives the component name; any other variant gives an empty name and the error's text. [src: crates/concordia-script/src/reload.rs:133-143]
+
+---
+
+@fn register_traits
+@purpose (Re-)registers `desc`'s traits against the current component versions
+@sig (registry: TypeRegistry, desc: ModuleDesc) -> None ! ScriptError
+@calls [concordia-terra-sim.register_dynamic_trait]
+@source_file crates/concordia-script/src/reload.rs
+@source_line 146
+@errors ScriptError::Type(name = trait name) for the first trait that fails [src: crates/concordia-script/src/reload.rs:157-161]
+
+---
+
+@workflow Load and schedule a module
+@purpose From a backend source to script processors running in Terra's schedule
+@steps
+  1. A backend loads a module: `ScriptBackend::load(&ModuleSource)` returns `Arc<dyn ScriptModule>`. For TestBackend that means a fresh TestModule, from a Linked name only. [src: crates/concordia-script/src/test_backend.rs:68-84]
+  2. `ScriptHost::load(module, &mut registry, config)` calls describe once, then register_module: validate, then helper types, then components and signals, then SignalMarker, then traits. [src: crates/concordia-script/src/host.rs:214-236] [src: crates/concordia-script/src/register.rs:11-33]
+  3. Compile templates against the now-extended registry, since they may use script traits and components. [src: crates/concordia-script/src/conformance.rs:129-137]
+  4. `host.processors(&registry, &templates)` snapshots types and templates into Shared and builds one ScriptProcessor per ProcessorDesc (named reads and writes, receives, after/before, NamedQuery). [src: crates/concordia-script/src/host.rs:253-315]
+  5. Add each processor to a Schedule, add any Rust processors, then `SimLoop::new` plans it. [src: crates/concordia-script/src/conformance.rs:138-147]
+
+---
+
+@workflow One script processor run (per tick)
+@purpose How one Terra wave slot becomes one guest call, with all-or-nothing effects
+@steps
+  1. Terra calls `ScriptProcessor::run`. If the processor is disabled, it returns at once without calling the module. [src: crates/concordia-script/src/processor.rs:56-60]
+  2. refresh: take Shared.types and Shared.templates, and re-resolve the received signal infos by name. [src: crates/concordia-script/src/processor.rs:73-86]
+  3. collect: build a columnar Batch with view.batch(query), adding empty columns for types never stored, and one SignalColumn per received signal. [src: crates/concordia-script/src/processor.rs:115-149]
+  4. Build a TickContext (tick, dt, SimClock time, processor_seed), then make one call to `module.run(name, &ctx, &batch)`. [src: crates/concordia-script/src/processor.rs:97-104]
+  5. Record the run's logs, whatever the result. [src: crates/concordia-script/src/processor.rs:105]
+  6. stage: decode every written column (declared, not duplicated, right row count) and every command into a private CommandBuffer; reject commands from Presentation-phase processors. Nothing touches the world yet. [src: crates/concordia-script/src/processor.rs:152-215]
+  7. apply: write_batch each staged column back to the same entity IDs, then append the commands to the view's buffer. Terra applies them at the end of the phase. [src: crates/concordia-script/src/processor.rs:233-243]
+  8. Any fault in steps 2-7 goes to Shared::fault: the processor is disabled and a FaultReport is pushed. [src: crates/concordia-script/src/processor.rs:65-67] [src: crates/concordia-script/src/host.rs:104-112]
+  9. Between ticks, on the engine thread, `ScriptHost::emit_logs` sends the new lines and faults to `tracing` in a deterministic order. [src: crates/concordia-script/src/host.rs:327-363]
+
+---
+
+@workflow Hot reload a module
+@purpose Swap a new build in between ticks without rebuilding the schedule, migrating world values
+@steps
+  1. Load the new build through the backend, then call `host.reload(new_module, &mut registry, &mut world)`. [src: crates/concordia-script/src/host.rs:385-390]
+  2. describe and validate the new build, then check_reload: same name, identical processors, no declared type removed. Otherwise ScriptError::ReloadChangesProcessors. [src: crates/concordia-script/src/host.rs:391-394] [src: crates/concordia-script/src/host.rs:407-425]
+  3. migrate_types: changed() picks the new or changed component and signal types (all of them if helpers changed); register them; `world.migrate_dynamic_all` converts each value with reflect::migrate. [src: crates/concordia-script/src/reload.rs:66-87]
+  4. On success, re-register traits and return one TypeMigration per changed type. On failure, restore() re-registers the old descriptions (exact old versions) and traits, and the result is ScriptError::Migration. [src: crates/concordia-script/src/reload.rs:88-109]
+  5. Either way, Shared.types is re-snapshotted from the registry. Only on success are module, desc and the disabled set replaced or cleared. [src: crates/concordia-script/src/host.rs:395-400]
+  6. Running ScriptProcessors pick up the new module and types at their next refresh. The caller should recompile templates and call set_templates if a template contains a migrated type. [src: crates/concordia-script/src/processor.rs:73-75] [src: crates/concordia-script/src/host.rs:269-273]
+
+---
+
+@workflow Backend conformance testing
+@purpose How a backend crate proves it behaves like every other backend
+@steps
+  1. The backend crate enables the `conformance` feature and writes a Loader that loads the conformance guest on that backend. [src: crates/concordia-script/Cargo.toml:11-13] [src: crates/concordia-script/src/conformance.rs:22-23]
+  2. `conformance_suite!(loader)` expands to one `#[test]` per behavior; `run_all(loader)` runs them in one test instead. [src: crates/concordia-script/src/conformance.rs:43-66] [src: crates/concordia-script/src/conformance.rs:487-497]
+  3. Each behavior builds a Rig (registry, host, schedule, world, jobs), spawns entities, steps, and checks crossings, ordering, signals, faults, templates and the determinism hash at 1 and 8 threads. [src: crates/concordia-script/src/conformance.rs:118-157] [src: crates/concordia-script/src/conformance.rs:480-484]
+
+---
+
+@invariants
+  - One module crossing per processor per tick: run_once calls module.run exactly once, whatever the batch size. [src: crates/concordia-script/src/processor.rs:104] [src: crates/concordia-script/src/conformance.rs:280-285]
+  - A run's output is fully decoded and checked (stage) before anything is written (apply). An undeclared write, a duplicate write, a bad value, an unknown template or a bad pending target applies none of that run's effects. [src: crates/concordia-script/src/processor.rs:107-111] [src: crates/concordia-script/src/processor.rs:152-215]
+  - Commands from a guest are deferred: they go into the view's command buffer and are applied at the end of the phase, not during the run. [src: crates/concordia-script/src/processor.rs:237-241] [src: crates/concordia-script/src/conformance.rs:323-328]
+  - A processor that faults is disabled at once and not called again until enable_all or a successful reload. [src: crates/concordia-script/src/host.rs:104-105] [src: crates/concordia-script/src/processor.rs:58-60] [src: crates/concordia-script/src/host.rs:366-368] [src: crates/concordia-script/src/host.rs:400]
+  - A run's log lines are kept even when the run faults. [src: crates/concordia-script/src/processor.rs:104-106] [src: crates/concordia-script/src/lib.rs:53]
+  - Faults and logs are always attributed to actor `script:<desc.name>`, fixed at load. Reload cannot change the name. [src: crates/concordia-script/src/host.rs:222] [src: crates/concordia-script/src/host.rs:412-414]
+  - Processor seeds depend only on (session_seed, tick, processor name), so runs are reproducible at any thread count. [src: crates/concordia-script/src/processor.rs:102] [src: crates/concordia-script/src/conformance.rs:480-484]
+  - A reload never changes the schedule: processor names, phases, access and order must match exactly, and declared types may only be added or changed, never removed. [src: crates/concordia-script/src/host.rs:405-425]
+  - Presentation-phase script processors may write columns but may not record commands. [src: crates/concordia-script/src/processor.rs:169-171]
+  - Every processor declaration reads the SimClock resource, so TickContext.time is available. [src: crates/concordia-script/src/host.rs:286] [src: crates/concordia-script/src/processor.rs:97]
+  - Lock poisoning is recovered everywhere except ScriptHost::desc, which falls back to a default description. [src: crates/concordia-script/src/host.rs:67-81] [src: crates/concordia-script/src/host.rs:244-250]
+
+---
+
+@antipatterns
+  - Don't call ScriptHost::reload with a changed processor list to "add a processor". It is refused with ReloadChangesProcessors; load a new host and rebuild the schedule instead. [src: crates/concordia-script/src/host.rs:415-417]
+  - Don't expect templates to follow a reload. Shared.templates is not recompiled; after a reload that migrates a type a template contains, recompile and call set_templates. [src: crates/concordia-script/src/host.rs:269-273] [src: crates/concordia-script/src/host.rs:385-402]
+  - Don't rely on the order of ScriptHost::faults() or logs() across threads. Pushes come from parallel processors; use emit_logs for a thread-count-independent order. [src: crates/concordia-script/src/host.rs:318-325] [src: crates/concordia-script/src/host.rs:327-330]
+  - Don't call emit_logs from a worker thread mid-tick. It holds emitted, logs and faults together and would stall every processor that logs or faults. Its doc says to call it from the engine thread. [src: crates/concordia-script/src/host.rs:329-341]
+  - Don't compile templates before ScriptHost::load. Script components and traits aren't registered until then. [src: crates/concordia-script/src/conformance.rs:128-137]
+  - Don't write a ScriptModule whose run needs exclusive access. Many processors of one module call `run(&self)` at once from different threads. [src: crates/concordia-script/src/lib.rs:79-86] [src: crates/concordia-script/src/conformance.rs:311]
+  - Don't let a native or test-backend guest keep state in statics. It "works" in TestBackend (statics survive) but breaks the no-state-between-runs contract and WASM parity. [src: crates/concordia-script/src/test_backend.rs:1-3] [src: crates/concordia-script/src/lib.rs:78]
+  - Don't treat ModuleStats from before a reload as continuous with later ones. stats() reads the current module instance's counters. [src: crates/concordia-script/src/host.rs:376-378]
+
+---
+
+@error_map ScriptError
+@purpose Load-time, registration and reload failures (returned as Err to the engine)
+@entries
+  ScriptError::Unsupported — the backend can't load that ModuleSource kind | recoverable | returned | try another backend [src: crates/concordia-script/src/test_backend.rs:69-74]
+  ScriptError::UnknownModule — a Linked name isn't linked | recoverable | ok_or_else, ? | link the module first [src: crates/concordia-script/src/test_backend.rs:75-78]
+  ScriptError::Describe — the module's describe faulted on load or reload | recoverable | map_err | fix the module; on reload the old build keeps running [src: crates/concordia-script/src/host.rs:219] [src: crates/concordia-script/src/host.rs:391]
+  ScriptError::Protocol — ModuleDesc::validate rejected the description | recoverable | From (#[from]) via ? | fix the description [src: crates/concordia-script/src/error.rs:24-25] [src: crates/concordia-script/src/register.rs:12] [src: crates/concordia-script/src/host.rs:392]
+  ScriptError::Type — registering a helper type, component, signal or trait failed | recoverable | map_err, ? | registry may hold a partial registration (no rollback in register_module or register) [src: crates/concordia-script/src/register.rs:13-24] [src: crates/concordia-script/src/reload.rs:49-62] [src: crates/concordia-script/src/reload.rs:157-161]
+  ScriptError::UnknownType — a ProcessorDesc names a type not in the registry | recoverable | ok_or_else, ? | register the type, then rebuild processors [src: crates/concordia-script/src/host.rs:166-169]
+  ScriptError::ReloadChangesProcessors — reload changed the name or processors, or removed a type | recoverable | returned | rebuild the schedule with a new host [src: crates/concordia-script/src/host.rs:407-425]
+  ScriptError::Migration — a stored value of a changed type couldn't be converted | recoverable | migration_error | old versions restored; old build keeps running [src: crates/concordia-script/src/reload.rs:105-107] [src: crates/concordia-script/src/reload.rs:133-143]
+
+---
+
+@error_map ScriptFault (per-run)
+@purpose Per-tick processor failures. They never reach Terra as errors; each disables its processor and is recorded.
+@entries
+  ScriptFault::Trap — a guest panic (TestBackend) or a trap | logged_only | Shared::fault | processor disabled; FaultReport stored and emitted at warn by emit_logs [src: crates/concordia-script/src/test_backend.rs:121] [src: crates/concordia-script/src/processor.rs:65-67]
+  ScriptFault::Returned — the guest returned Err | logged_only | Shared::fault | as above [src: crates/concordia-script/src/test_backend.rs:120]
+  ScriptFault::OutOfFuel — the fuel budget ran out (produced by other backends) | logged_only | Shared::fault | as above [src: crates/concordia-script/src/error.rs:73-75]
+  ScriptFault::Protocol — a collect, stage or apply failure, or a received signal type no longer registered | logged_only | map_err(ScriptFault::Protocol) | as above; staged effects dropped [src: crates/concordia-script/src/processor.rs:80-82] [src: crates/concordia-script/src/processor.rs:96] [src: crates/concordia-script/src/processor.rs:107-111]
+  None — Rig::get turns any get_json error into None | silent_drop | .ok() | test helper only [src: crates/concordia-script/src/conformance.rs:172]
+  panic: conformance Rig helpers unwrap or expect every failure | panic | unwrap/expect | test-only (feature `conformance`) [src: crates/concordia-script/src/conformance.rs:128-148]
+
+---
+
+@lock Shared.module
+@kind RwLock
+@purpose The current module build; written only by reload
+@protects Shared.module (Arc<dyn ScriptModule>)
+@acquired_by [Shared.module, ScriptHost.stats, ScriptHost.reload]
+@ordering Never held across a guest call: read clones the Arc and releases at once. [src: crates/concordia-script/src/host.rs:67-71]
+@source_file crates/concordia-script/src/host.rs
+@source_line 53
+
+---
+
+@lock Shared.desc
+@kind RwLock
+@purpose The module description, read for processor order and reload checks
+@protects Shared.desc (ModuleDesc)
+@acquired_by [ScriptHost.desc, ScriptHost.reload, ScriptHost.processors, ScriptHost.emit_logs]
+@ordering Read by desc() and released before emit_logs takes its mutexes (no nesting). [src: crates/concordia-script/src/host.rs:332] [src: crates/concordia-script/src/host.rs:339]
+@source_file crates/concordia-script/src/host.rs
+@source_line 54
+
+---
+
+@lock Shared.types / Shared.templates
+@kind RwLock
+@purpose Snapshot handles (Arc) that processors copy at the start of every run
+@protects Shared.types (Arc<Types>), Shared.templates (Arc<Templates>)
+@acquired_by [Shared.types, Shared.templates, ScriptHost.processors, ScriptHost.set_templates, ScriptHost.reload]
+@ordering Copy-on-write: writers swap the whole Arc, so a run keeps a consistent snapshot even if a write lands mid-run. Taken one at a time. [src: crates/concordia-script/src/processor.rs:73-75] [src: crates/concordia-script/src/host.rs:258-261]
+@source_file crates/concordia-script/src/host.rs
+@source_line 60
+
+---
+
+@lock Shared.disabled
+@kind Mutex
+@purpose The set of faulted processors
+@protects Shared.disabled (BTreeSet<String>)
+@acquired_by [Shared.is_disabled, Shared.fault, ScriptHost.enable_all, ScriptHost.reload]
+@ordering Released before Shared.fault takes the faults mutex (sequential, not nested). Locked once per processor per tick. [src: crates/concordia-script/src/host.rs:105-106] [src: crates/concordia-script/src/processor.rs:58]
+@source_file crates/concordia-script/src/host.rs
+@source_line 58
+
+---
+
+@lock Shared.emitted + logs + faults
+@kind Mutex
+@purpose The append-only fault and log history, and emit_logs' cursor into it
+@protects Shared.faults, Shared.logs, Shared.emitted
+@acquired_by [Shared.fault, Shared.log, ScriptHost.faults, ScriptHost.logs, ScriptHost.emit_logs]
+@ordering emit_logs is the only place that nests them, always emitted → logs → faults. Every other user takes one at a time, so no deadlock is possible. [src: crates/concordia-script/src/host.rs:339-341]
+@source_file crates/concordia-script/src/host.rs
+@source_line 56
+
+---
+
+@lock TestModule.calls_in / calls_out
+@kind Atomic(Relaxed)
+@purpose Boundary-crossing counters, bumped from parallel runs
+@protects TestModule.calls_in, TestModule.calls_out
+@acquired_by [TestModule.describe, TestModule.run, TestModule.stats]
+@ordering Relaxed: counts only, no ordering with other memory. Exact when read between ticks. [src: crates/concordia-script/src/test_backend.rs:103] [src: crates/concordia-script/src/test_backend.rs:109-112] [src: crates/concordia-script/src/test_backend.rs:128-129]
+@source_file crates/concordia-script/src/test_backend.rs
+@source_line 89
+
+---
+
+@lock ScriptModule / ScriptBackend Send + Sync
+@kind Arc<…>
+@purpose Modules are shared as Arc<dyn ScriptModule> across the host and every processor; Terra runs those processors on JobSystem threads
+@protects The module instance
+@acquired_by [ScriptProcessor.run_once, ScriptHost.stats]
+@ordering Implementors must be Sync, and run(&self) must be reentrant. [src: crates/concordia-script/src/lib.rs:79] [src: crates/concordia-script/src/lib.rs:89]
+@source_file crates/concordia-script/src/lib.rs
+@source_line 79

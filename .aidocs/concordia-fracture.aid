@@ -1,0 +1,1050 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-fracture
+@lang rust
+@version 0.0.0
+@purpose Fracture authoring (M8 8.1, ADR-0180): a closed mesh cut into pieces by a seeded pattern of convex cells, each...
+@depends [concordia-api, concordia-assets, concordia-core, concordia-scene, manifold-sys]
+@aid_version 0.2
+@code_version git:0a0d6b19
+
+---
+
+@const BAKED
+@purpose The namespace of baked mesh ids (UUIDv5 of the pieces' DDC key)
+@type Uuid
+@value uuid::uuid!("6f2b8e0c-5a1d-4c3e-9b7a-2d4f6e8a0c1b")
+@source_file crates/concordia-fracture/src/bake.rs
+@source_line 11
+
+---
+
+@const MAX_CELLS
+@purpose The most cells a Voronoi pattern may make (each cell is clipped by every other site: O(n²))
+@type u32
+@value 1024
+@source_file crates/concordia-fracture/src/pattern.rs
+@source_line 12
+
+---
+
+@const MAX_LINEAR_CELLS
+@purpose The most cells `Slices` and `Bricks` may make (each cell has at most six planes: linear)
+@type u32
+@value 4096
+@source_file crates/concordia-fracture/src/pattern.rs
+@source_line 15
+
+---
+
+@const EXTENSION
+@purpose A breakable's file extension
+@type str
+@value ".breakable.ron"
+@source_file crates/concordia-fracture/src/recipe.rs
+@source_line 11
+
+---
+
+@const FRACTURE_VERSION
+@purpose Bumped when the cutter's output changes (part of the pieces' cache key)
+@type u32
+@value 1
+@source_file crates/concordia-fracture/src/recipe.rs
+@source_line 14
+
+---
+
+@const PLANE_EPS
+@type f64
+@value 1e-4
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 261
+
+---
+
+@const AREA_EPS
+@type f64
+@value 1e-8
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 262
+
+---
+
+@type Bounds
+@kind struct
+@purpose An axis-aligned box
+@fields
+  min: [f32; 3] — The lowest corner
+  max: [f32; 3] — The highest corner
+@methods of, size, radius
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-fracture/src/bounds.rs
+@source_line 9
+
+---
+
+@fn Bounds.of
+@purpose The bounds of a mesh's vertices, after checking the mesh is well formed
+@sig (mesh: Mesh) -> Bounds ! FractureError
+@source_file crates/concordia-fracture/src/bounds.rs
+@source_line 18
+
+---
+
+@fn Bounds.size
+@purpose The box's size per axis
+@sig (self) -> [f32; 3]
+@source_file crates/concordia-fracture/src/bounds.rs
+@source_line 44
+
+---
+
+@fn Bounds.radius
+@purpose Half the diagonal's length
+@sig (self) -> f32
+@calls [Bounds.size]
+@source_file crates/concordia-fracture/src/bounds.rs
+@source_line 49
+
+---
+
+@type Slot
+@kind enum
+@purpose Which material a triangle uses
+@variants
+  | Surface = 0 — The source mesh's own surface
+  | Interior = 1 — A face made by a cut
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize]
+@source_file crates/concordia-fracture/src/cut.rs
+@source_line 11
+
+---
+
+@type Piece
+@kind struct
+@purpose One piece of a fractured mesh: closed, manifold and not empty
+@fields
+  cell: u32 — The index of the pattern cell it came from
+  positions: [f32] — Vertex positions
+  triangles: [u32] — Triangles, counter-clockwise seen from outside
+  materials: [Slot] — Each triangle's material
+  volume: f64 — Its volume
+@methods centre_of_mass, collider, interior_uvs
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-fracture/src/cut.rs
+@source_line 20
+
+---
+
+@fn Piece.centre_of_mass
+@purpose The centre of mass of the piece, as a solid of uniform density
+@sig (self) -> Vec3
+@source_file crates/concordia-fracture/src/piece.rs
+@source_line 10
+
+---
+
+@fn Piece.collider
+@purpose The piece's collider: the convex hull of its vertices, in piece space (relative to its centre of mass)
+@sig (self) -> ColliderShape ! FractureError
+@calls [Piece.centre_of_mass]
+@source_file crates/concordia-fracture/src/piece.rs
+@source_line 37
+
+---
+
+@fn Piece.interior_uvs
+@purpose UVs for each triangle's corners: interior faces get a planar projection in world space, `metres_per_tile` metres to...
+@sig (self, metres_per_tile: f32) -> [[f32] ! FractureError
+@calls [basis]
+@source_file crates/concordia-fracture/src/piece.rs
+@source_line 65
+
+---
+
+@type Fracture
+@kind struct
+@purpose A mesh cut into pieces, in cell order
+@fields
+  pieces: [Piece] — The pieces; cells that miss the mesh make none
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-fracture/src/cut.rs
+@source_line 35
+
+---
+
+@type FractureError
+@kind enum
+@purpose Why a mesh couldn't be fractured
+@variants
+  | InvalidMesh(str) — The mesh is empty, has an index out of range or a value that isn't finite
+  | NotClosed — The mesh isn't closed and manifold, so it has no inside to cut
+  | InvalidPattern(str) — The pattern's parameters are out of range
+  | InvalidParameter(str) — A parameter is out of range
+  | Hull(str) — The piece's collision hull couldn't be built
+  | Io(str) — Reading or writing the derived-data cache failed
+  | Cutter — The cutter failed
+@methods from
+@implements [Debug, Clone, PartialEq, Eq, Error, From[ManifoldError]]
+@source_file crates/concordia-fracture/src/error.rs
+@source_line 7
+
+---
+
+@fn FractureError.from
+@sig (e: ManifoldError) -> FractureError
+@trait_impl From[ManifoldError]
+@source_file crates/concordia-fracture/src/error.rs
+@source_line 32
+
+---
+
+@type FractureGenerate
+@kind struct
+@purpose Fracture a mesh into pieces from a seeded pattern and write the recipe as a `.breakable.ron` (e.g. {"mesh":...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-fracture/src/methods.rs
+@source_line 16
+
+---
+
+@fn FractureGenerate.call
+@sig (engine: Engine, ctx: CallCtx, p: FractureGenerateParams) -> FractureGenerateResult ! ApiError
+@calls [concordia-api.Engine.project_file, methods::invalid, concordia-api.ApiError.at, cut, read_recipe, write_recipe, summary]
+@trait_impl Method
+@source_file crates/concordia-fracture/src/methods.rs
+@source_line 95
+
+---
+
+@type FractureGenerateParams
+@kind struct
+@purpose `fracture.generate` params
+@fields
+  mesh: str — The source mesh ("asset:<id>#mesh/…"; asset.list shows sub-assets); it must be closed
+  pattern: Pattern — How to divide it
+  seed: u64? — The pattern's seed (default 0)
+  path: str — Project-relative output path ending in .breakable.ron.
+  metres_per_tile: f32? — Metres per UV unit on interior faces (default 1)
+  interior_material: str? — The interior faces' material (default: the source's)
+  structure: StructureSpec? — Density, bond strength, cluster levels and edge overrides (default: stone, no levels)
+  actor: Actor? — Who is fracturing (required; logged)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-fracture/src/methods.rs
+@source_line 21
+
+---
+
+@type PieceSummary
+@kind struct
+@purpose One piece, summarised
+@fields
+  cell: u32 — The pattern cell it came from
+  triangles: u32 — Its triangles
+  interior_triangles: u32 — Those on a cut (interior material)
+  volume: f64 — Its volume (cubic metres)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-fracture/src/methods.rs
+@source_line 42
+
+---
+
+@type FractureGenerateResult
+@kind struct
+@purpose `fracture.generate` result
+@fields
+  path: str — The recipe written
+  pieces: [PieceSummary] — The pieces, in cell order
+  cache_key: str — The pieces' DDC key
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-fracture/src/methods.rs
+@source_line 55
+
+---
+
+@type FractureInspect
+@kind struct
+@purpose Summarise a `.breakable.ron`'s pieces, rebuilding them from the recipe if the DDC lacks them
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-fracture/src/methods.rs
+@source_line 66
+
+---
+
+@fn FractureInspect.call
+@sig (engine: Engine, _: CallCtx, p: FractureInspectParams) -> FractureInspectResult ! ApiError
+@calls [load, summary]
+@trait_impl Method
+@source_file crates/concordia-fracture/src/methods.rs
+@source_line 139
+
+---
+
+@type FractureInspectParams
+@kind struct
+@purpose `fracture.inspect` params
+@fields
+  path: str — Project-relative .breakable.ron.
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-fracture/src/methods.rs
+@source_line 71
+
+---
+
+@type FractureInspectResult
+@kind struct
+@purpose `fracture.inspect` result
+@fields
+  recipe: Breakable — The recipe
+  pieces: [PieceSummary] — The pieces, in cell order
+  cache_key: str — The pieces' DDC key
+  cached: bool — They were read from the DDC rather than cut again
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-fracture/src/methods.rs
+@source_line 78
+
+---
+
+@type FractureModule
+@kind struct
+@purpose Serves `fracture.generate` and `fracture.inspect`; enabled by `[fracture]` (needs `[assets]`)
+@methods name, methods
+@implements [Debug, Clone, Copy, Default, EngineModule]
+@source_file crates/concordia-fracture/src/module.rs
+@source_line 9
+
+---
+
+@fn FractureModule.name
+@sig (self) -> str
+@trait_impl EngineModule
+@source_file crates/concordia-fracture/src/module.rs
+@source_line 12
+
+---
+
+@fn FractureModule.methods
+@sig (self) -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@trait_impl EngineModule
+@source_file crates/concordia-fracture/src/module.rs
+@source_line 16
+
+---
+
+@type Pattern
+@kind enum
+@purpose How a mesh is divided
+@variants
+  | Uniform(cells: u32) — Voronoi cells around `cells` sites spread evenly over the bounds
+  | Clustered(clusters: u32, per_cluster: u32, spread: f32) — Voronoi cells around sites gathered near `clusters` random centres
+  | Radial(impact: [f32; 3], cells: u32, falloff: f32) — Voronoi cells around sites crowded towards an impact point: smaller pieces near it
+  | Slices(normal: [f32; 3], count: u32) — `count` equal slabs across the bounds, perpendicular to `normal`
+  | Bricks(size: [f32; 3]) — A running bond of boxes aligned with the axes: every other row (along y) is offset by half a brick along x
+@methods cells
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-fracture/src/pattern.rs
+@source_line 19
+
+---
+
+@fn Pattern.cells
+@purpose The cells for a mesh with these bounds
+@sig (self, bounds: Bounds, seed: u64) -> [Cell] ! FractureError
+@calls [concordia-core.SimRng.new, count, voronoi, uniform, pattern::invalid, clustered, radial, slices, bricks]
+@source_file crates/concordia-fracture/src/pattern.rs
+@source_line 69
+
+---
+
+@type Cell
+@kind struct
+@purpose A convex cell: where every plane's `normal · x ≤ offset` holds
+@fields
+  site: [f32; 3] — The cell's site (its centre for slices and bricks)
+  planes: [Plane] — Its bounding half-spaces
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-fracture/src/pattern.rs
+@source_line 60
+
+---
+
+@type Breakable
+@kind struct
+@purpose How to break a mesh: written by `fracture.generate`, read back to rebuild its pieces
+@fields
+  source: str — The source mesh ("asset:<id>#mesh/…")
+  pattern: Pattern — How it is divided
+  seed: u64 — The pattern's seed
+  metres_per_tile: f32 — Metres per UV unit on interior faces
+  interior_material: str? — The interior faces' material ("asset:<id>" or "builtin:material/…"); none uses the source's
+  structure: StructureSpec — What holds the pieces together: density, bond strength, cluster levels and overrides
+  caches: dict[str, CacheEntry] — Recorded collapses by name (ADR-0181); not part of the recipe's hash or pieces' key
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-fracture/src/recipe.rs
+@source_line 19
+
+---
+
+@type CacheEntry
+@kind struct
+@purpose A recorded collapse of this breakable: the binary is in the DDC under `key` (ADR-0181)
+@fields
+  key: str — The cache's DDC key (hex)
+  recipe: str — The recipe hash it was recorded with ([`recipe_hash`]); another means it is stale
+  ticks: u32 — Ticks recorded
+  rate_hz: u32 — The tick rate it was recorded at
+  checkpoint_every: u32 — Ticks between keyframes (velocities and fragment state)
+  replay: CacheReplay? — The replay recorded alongside it, which rebuilds it when the DDC lacks it
+  file: str? — A committed copy (`destruction.export`), read when the DDC lacks it
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-fracture/src/recipe.rs
+@source_line 40
+
+---
+
+@type CacheReplay
+@kind struct
+@purpose Where in a replay a cache was recorded, so running the replay rebuilds it (ADR-0181)
+@fields
+  path: str — The replay file
+  entity: EntityId — The breakable recorded
+  tick: u64 — The play clock's tick at the first sample
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-fracture/src/recipe.rs
+@source_line 62
+
+---
+
+@type Stored
+@kind struct
+@purpose Pieces and where they came from
+@fields
+  fracture: Fracture — The pieces
+  key: str — Their DDC key (hex)
+  cached: bool — They were read from the DDC rather than cut
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-fracture/src/store.rs
+@source_line 12
+
+---
+
+@type StructureSpec
+@kind struct
+@purpose The authored part of a breakable's structure (in `.breakable.ron`).
+@fields
+  density: f32 — Density in kg/m³ (stone is about 2400)
+  strength: f32 — Bond strength per square metre of contact between two pieces
+  levels: [ClusterLevel] — Cluster levels above the pieces, lowest first
+  edges: [EdgeOverride] — Per-edge strengths that replace the computed ones (cells, either order)
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 14
+
+---
+
+@fn StructureSpec.default
+@sig () -> StructureSpec
+@trait_impl Default
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 26
+
+---
+
+@type ClusterLevel
+@kind struct
+@purpose One cluster level: how the level below groups, and the damage that breaks its clusters apart
+@fields
+  grouping: Grouping — How the nodes of the level below group
+  damage_threshold: f32 — Damage a cluster of this level takes before it breaks
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 39
+
+---
+
+@type Grouping
+@kind enum
+@purpose How a level groups the level below
+@variants
+  | KMeans(clusters: u32) — Seedless k-means over the nodes' centres of mass
+  | Manual(groups: [[u32]]) — Groups by hand: cells for the first level, the level below's cluster indices above it
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 48
+
+---
+
+@type EdgeOverride
+@kind struct
+@purpose A strength that replaces an edge's computed one
+@fields
+  a: u32 — One cell
+  b: u32 — The other
+  strength: f32 — The edge's strength
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 64
+
+---
+
+@type PieceMass
+@kind struct
+@purpose A piece's mass properties
+@fields
+  cell: u32 — Its cell
+  mass: f64 — Its mass (kg)
+  centre: [f64; 3] — Its centre of mass
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 75
+
+---
+
+@type Edge
+@kind struct
+@purpose A bond between two nodes of one level (cells for pieces, cluster indices above), `a < b`
+@fields
+  a: u32 — One end
+  b: u32 — The other end
+  area: f64 — The contact area (m²)
+  strength: f64 — The bond's strength
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 86
+
+---
+
+@type Cluster
+@kind struct
+@purpose A cluster of one level
+@fields
+  members: [u32] — Its members: piece indices for the first level, the level below's cluster indices above
+  pieces: [u32] — Every piece in it (piece indices), ascending
+  mass: f64 — Its mass (kg)
+  centre: [f64; 3] — Its centre of mass
+  damage_threshold: f32 — The damage it takes before it breaks
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 99
+
+---
+
+@type Level
+@kind struct
+@purpose One level's clusters and the bonds between them
+@fields
+  clusters: [Cluster] — Its clusters, ordered by their lowest piece
+  edges: [Edge] — Bonds between clusters: the sum of the piece bonds that cross
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 114
+
+---
+
+@type Structure
+@kind struct
+@purpose A fractured mesh's structure
+@fields
+  pieces: [PieceMass] — Mass per piece, in piece order
+  edges: [Edge] — Bonds between touching pieces, by cell, sorted
+  levels: [Level] — Cluster levels, lowest first
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 123
+
+---
+
+@type Face
+@kind struct
+@purpose An interior triangle: its corners, unit normal and offset along it
+@fields
+  corners: [[f64; 3]; 3]
+  normal: [f64; 3]
+  offset: f64
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 265
+
+---
+
+@type Node
+@kind struct
+@purpose A node of the level below
+@fields
+  name: u32 — How a manual grouping names it (cell or cluster index)
+  pieces: [u32]
+  mass: f64
+  centre: [f64; 3]
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 415
+
+---
+
+@fn piece_mesh
+@purpose `slot`'s triangles of every piece as one mesh (flat normals; interior faces get [`Piece::interior_uvs`], surface...
+@sig (fracture: Fracture, slot: Slot, metres_per_tile: f32) -> MeshData? ! FractureError
+@calls [add_piece, concordia-assets.MeshData.compute_aabb]
+@source_file crates/concordia-fracture/src/bake.rs
+@source_line 15
+
+---
+
+@fn piece_mesh_ref
+@purpose The reference the baked mesh of `slot` is held under, for the pieces with DDC key `key`
+@sig (key: str, slot: Slot) -> AssetRef
+@source_file crates/concordia-fracture/src/bake.rs
+@source_line 38
+
+---
+
+@fn add_piece
+@purpose Appends `piece`'s triangles of `slot`, three vertices each, on joint `joint`
+@sig (mesh: MeshData, piece: Piece, joint: u16, slot: Slot, metres_per_tile: f32) -> None ! FractureError
+@calls [Piece.interior_uvs, frame]
+@source_file crates/concordia-fracture/src/bake.rs
+@source_line 53
+
+---
+
+@fn frame
+@purpose A face's unit normal and tangent (the interior UVs' u axis, with the bitangent's sign)
+@sig ([a,b,c]: [Vec3; 3]) -> (Vec3, [f32; 4])
+@calls [basis]
+@source_file crates/concordia-fracture/src/bake.rs
+@source_line 81
+
+---
+
+@fn fracture
+@purpose Cuts `mesh` by `pattern`'s cells for `seed`
+@sig (mesh: Mesh, pattern: Pattern, seed: u64) -> Fracture ! FractureError
+@calls [Bounds.of, Pattern.cells, manifold-sys.clip_convex]
+@source_file crates/concordia-fracture/src/cut.rs
+@source_line 41
+
+---
+
+@fn load
+@purpose The recipe at `path` and its pieces (from the DDC, or cut again and cached)
+@sig (engine: Engine, path: str) -> (Breakable, Stored) ! ApiError
+@calls [read_recipe, cut]
+@source_file crates/concordia-fracture/src/methods.rs
+@source_line 155
+
+---
+
+@fn read_recipe
+@purpose The recipe at `path` (`InvalidParams` at `/path` when missing or malformed)
+@sig (engine: Engine, path: str) -> Breakable ! ApiError
+@calls [read, methods::invalid, concordia-api.ApiError.at, concordia-scene.read_document]
+@source_file crates/concordia-fracture/src/methods.rs
+@source_line 162
+
+---
+
+@fn write_recipe
+@purpose Writes `recipe` to `path` as one undoable document edit by `ctx`'s actor, labelled `label` (nothing when the text is...
+@sig (engine: Engine, ctx: CallCtx, label: str, path: str, recipe: Breakable) -> None ! ApiError
+@calls [concordia-scene.write_document, methods::invalid, concordia-api.Engine.write_text]
+@source_file crates/concordia-fracture/src/methods.rs
+@source_line 170
+
+---
+
+@fn methods::invalid
+@sig (message: impl Into[str]) -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-fracture/src/methods.rs
+@source_line 183
+
+---
+
+@fn cut
+@purpose The recipe's pieces, through the project's DDC
+@sig (engine: Engine, recipe: Breakable) -> Stored ! ApiError
+@calls [concordia-core.Ddc.new, concordia-api.Engine.project, concordia-api.Engine.state_mut, concordia-api.ApiError.new, pieces]
+@source_file crates/concordia-fracture/src/methods.rs
+@source_line 188
+
+---
+
+@fn api_error
+@sig (e: FractureError) -> ApiError
+@calls [methods::invalid, concordia-api.ApiError.at, concordia-api.ApiError.new]
+@source_file crates/concordia-fracture/src/methods.rs
+@source_line 199
+
+---
+
+@fn read
+@sig (engine: Engine, path: str) -> str? ! ApiError
+@calls [concordia-api.Engine.read_text]
+@source_file crates/concordia-fracture/src/methods.rs
+@source_line 212
+
+---
+
+@fn summary
+@sig (f: Fracture) -> [PieceSummary]
+@source_file crates/concordia-fracture/src/methods.rs
+@source_line 216
+
+---
+
+@fn pattern::invalid
+@sig [T](why: str) -> T ! FractureError
+@source_file crates/concordia-fracture/src/pattern.rs
+@source_line 113
+
+---
+
+@fn count
+@purpose Checks a Voronoi pattern's cell count against [`MAX_CELLS`]
+@sig (n: u32) -> None ! FractureError
+@calls [count_within]
+@source_file crates/concordia-fracture/src/pattern.rs
+@source_line 118
+
+---
+
+@fn count_within
+@purpose Checks a cell count is at least one and at most `cap`
+@sig (n: u32, cap: u32) -> None ! FractureError
+@calls [pattern::invalid]
+@source_file crates/concordia-fracture/src/pattern.rs
+@source_line 123
+
+---
+
+@fn uniform
+@sig (b: Bounds, n: u32, rng: SimRng) -> [f32]
+@calls [point_in]
+@source_file crates/concordia-fracture/src/pattern.rs
+@source_line 131
+
+---
+
+@fn point_in
+@sig (b: Bounds, rng: SimRng) -> [f32; 3]
+@calls [Bounds.size, concordia-core.SimRng.next_f32]
+@source_file crates/concordia-fracture/src/pattern.rs
+@source_line 135
+
+---
+
+@fn clustered
+@sig (b: Bounds, clusters: u32, per: u32, spread: f32, rng: SimRng) -> [f32]
+@calls [Bounds.size, point_in, concordia-core.SimRng.next_f32]
+@source_file crates/concordia-fracture/src/pattern.rs
+@source_line 140
+
+---
+
+@fn radial
+@sig (b: Bounds, impact: [f32; 3], n: u32, falloff: f32, rng: SimRng) -> [f32]
+@calls [Bounds.radius, direction, concordia-core.SimRng.next_f32]
+@source_file crates/concordia-fracture/src/pattern.rs
+@source_line 152
+
+---
+
+@fn direction
+@purpose A random unit vector, by rejection from the cube (no trigonometry, so no platform drift)
+@sig (rng: SimRng) -> [f32; 3]
+@calls [concordia-core.SimRng.next_f32]
+@source_file crates/concordia-fracture/src/pattern.rs
+@source_line 164
+
+---
+
+@fn voronoi
+@purpose One Voronoi cell per distinct site: the bisector planes against every other site
+@sig (sites: [f32]) -> [Cell]
+@calls [bisector]
+@source_file crates/concordia-fracture/src/pattern.rs
+@source_line 176
+
+---
+
+@fn bisector
+@purpose The half-space nearer `a` than `b`
+@sig (a: [f32; 3], b: [f32; 3]) -> Plane
+@source_file crates/concordia-fracture/src/pattern.rs
+@source_line 197
+
+---
+
+@fn slab
+@purpose The slab between `lo · n ≤ x · n ≤ hi`, open on a side whose bound is `None`
+@sig (n: [f32; 3], lo: f32?, hi: f32?) -> [Plane]
+@source_file crates/concordia-fracture/src/pattern.rs
+@source_line 207
+
+---
+
+@fn slices
+@sig (b: Bounds, normal: [f32; 3], n: u32) -> [Cell] ! FractureError
+@calls [count_within, pattern::invalid, pattern::dot, slab]
+@source_file crates/concordia-fracture/src/pattern.rs
+@source_line 224
+
+---
+
+@fn pattern::dot
+@sig (a: [f32; 3], b: [f32; 3]) -> f32
+@source_file crates/concordia-fracture/src/pattern.rs
+@source_line 252
+
+---
+
+@fn bricks
+@sig (b: Bounds, size: [f32; 3]) -> [Cell] ! FractureError
+@calls [pattern::invalid, Bounds.size, slab]
+@source_file crates/concordia-fracture/src/pattern.rs
+@source_line 256
+
+---
+
+@fn basis
+@purpose Two tangent axes for a face normal, the same for either side of the face: the normal is flipped so its largest...
+@sig (normal: Vec3) -> (Vec3, Vec3)
+@source_file crates/concordia-fracture/src/piece.rs
+@source_line 89
+
+---
+
+@fn recipe_hash
+@purpose The BLAKE3 (hex) of `recipe`'s canonical text, caches left out
+@sig (recipe: Breakable) -> str ! FractureError
+@calls [recipe_text]
+@source_file crates/concordia-fracture/src/recipe.rs
+@source_line 72
+
+---
+
+@fn recipe_text
+@purpose `recipe`'s canonical text without its caches: what its pieces and caches derive from
+@sig (recipe: Breakable) -> str ! FractureError
+@calls [concordia-scene.write_document]
+@source_file crates/concordia-fracture/src/recipe.rs
+@source_line 79
+
+---
+
+@fn cache_key
+@purpose The DDC key of `recipe`'s pieces cut from `source`
+@sig (recipe: Breakable, source: MeshData) -> DdcKey ! FractureError
+@calls [recipe_text, concordia-assets.encode, concordia-core.DdcKey.of]
+@source_file crates/concordia-fracture/src/store.rs
+@source_line 22
+
+---
+
+@fn pieces
+@purpose `recipe`'s pieces: from `ddc` if there, otherwise cut from its source and cached
+@sig (recipe: Breakable, db: AssetDb, ddc: Ddc) -> Stored ! FractureError
+@calls [load_source, cache_key, concordia-core.Ddc.get, concordia-assets.importer::decode, fracture, mesh_of, concordia-assets.encode, concordia-core.Ddc.put]
+@source_file crates/concordia-fracture/src/store.rs
+@source_line 34
+
+---
+
+@fn load_source
+@sig (recipe: Breakable, db: AssetDb) -> MeshData ! FractureError
+@calls [concordia-assets.AssetDb.load_mesh]
+@source_file crates/concordia-fracture/src/store.rs
+@source_line 57
+
+---
+
+@fn mesh_of
+@purpose An imported mesh as the cutter's input, welded
+@sig (data: MeshData) -> Mesh
+@source_file crates/concordia-fracture/src/store.rs
+@source_line 67
+
+---
+
+@fn structure
+@purpose The structure of `fracture` under `spec`
+@sig (fracture: Fracture, spec: StructureSpec) -> Structure ! FractureError
+@calls [validate, Piece.centre_of_mass, contacts, apply_overrides, kmeans, manual, build_level]
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 133
+
+---
+
+@fn structure::invalid
+@sig [T](why: impl Into[str]) -> T ! FractureError
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 199
+
+---
+
+@fn validate
+@sig (spec: StructureSpec) -> None ! FractureError
+@calls [structure::invalid]
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 203
+
+---
+
+@fn contacts
+@purpose Bonds between pieces whose interior faces meet face to face, sorted by cell
+@sig (pieces: [Piece], strength: f64) -> [Edge]
+@calls [touching_boxes, overlap]
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 230
+
+---
+
+@fn interior_faces
+@sig (p: Piece) -> [Face]
+@calls [cross, sub, structure::dot]
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 271
+
+---
+
+@fn aabb
+@sig (p: Piece) -> ([f64; 3], [f64; 3])
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 292
+
+---
+
+@fn touching_boxes
+@sig (a: ([f64; 3], [f64; 3]), b: ([f64; 3], [f64; 3])) -> bool
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 304
+
+---
+
+@fn overlap
+@purpose The area two faces share, if they lie on one plane facing each other
+@sig (f: Face, g: Face) -> f64
+@calls [structure::dot, tangents, ccw, area, clip_polygon]
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 309
+
+---
+
+@fn tangents
+@sig (n: [f64; 3]) -> ([f64; 3], [f64; 3])
+@calls [cross, structure::dot]
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 322
+
+---
+
+@fn ccw
+@sig (p: [f64]) -> [f64]
+@calls [area_signed]
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 334
+
+---
+
+@fn clip_polygon
+@purpose Sutherland–Hodgman: `subject` clipped by the convex, counter-clockwise `clip`
+@sig (subject: [f64], clip: [[f64; 2]]) -> [f64]
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 342
+
+---
+
+@fn area_signed
+@sig (p: [[f64; 2]]) -> f64
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 365
+
+---
+
+@fn area
+@sig (p: [[f64; 2]]) -> f64
+@calls [area_signed]
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 375
+
+---
+
+@fn sub
+@sig (a: [f64; 3], b: [f64; 3]) -> [f64; 3]
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 383
+
+---
+
+@fn structure::dot
+@sig (a: [f64; 3], b: [f64; 3]) -> f64
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 387
+
+---
+
+@fn cross
+@sig (a: [f64; 3], b: [f64; 3]) -> [f64; 3]
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 391
+
+---
+
+@fn apply_overrides
+@sig (edges: [Edge], overrides: [EdgeOverride]) -> None ! FractureError
+@calls [structure::invalid]
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 399
+
+---
+
+@fn distance2
+@sig (a: [f64; 3], b: [f64; 3]) -> f64
+@calls [sub, structure::dot]
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 423
+
+---
+
+@fn kmeans
+@purpose Mass-weighted k-means with farthest-point starts (no randomness); groups of node indices
+@sig (nodes: [Node], k: usize) -> [[u32]]
+@calls [distance2, weighted_centre]
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 429
+
+---
+
+@fn manual
+@purpose A hand-made grouping, checked to name every node once; groups of node indices
+@sig (nodes: [Node], groups: [[u32]], depth: usize) -> [[u32]] ! FractureError
+@calls [structure::invalid]
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 492
+
+---
+
+@fn weighted_centre
+@sig (items: impl Iterator[Item=(f64, [f64; 3])]) -> [f64; 3]?
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 529
+
+---
+
+@fn build_level
+@sig (nodes: [Node], groups: [[u32]], threshold: f32, bonds: [Edge]) -> Level
+@calls [weighted_centre]
+@source_file crates/concordia-fracture/src/structure.rs
+@source_line 540
+
+---
+
+@fn weld
+@purpose `mesh` with vertices at bit-identical positions merged (first occurrence first)
+@sig (mesh: Mesh) -> Mesh
+@calls [concordia-assets.weld_positions]
+@source_file crates/concordia-fracture/src/weld.rs
+@source_line 7

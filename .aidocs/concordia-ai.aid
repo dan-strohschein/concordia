@@ -1,0 +1,1939 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-ai
+@lang rust
+@version 0.0.0
+@purpose Runtime AI without an LLM (M4 4.12): a typed blackboard, event-driven behavior trees in a flat array, and utility...
+@depends [concordia-api, concordia-api/methods, concordia-core, concordia-graph, concordia-nav, concordia-physics, concordia-reflect, concordia-scene, concordia-terra, concordia-terra/query]
+@aid_version 0.2
+@code_version git:3d483a93
+
+---
+
+@const CHILDREN
+@type [str; 4]
+@value ["child0", "child1", "child2", "child3"]
+@source_file crates/concordia-ai/src/behavior_graph.rs
+@source_line 104
+
+---
+
+@const THINK
+@purpose The `ai.think` processor's name
+@type str
+@value "ai.think"
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 30
+
+---
+
+@const SENSE
+@purpose The `ai.sense` processor's name
+@type str
+@value "ai.sense"
+@source_file crates/concordia-ai/src/perception.rs
+@source_line 19
+
+---
+
+@const EPS
+@type f32
+@value 1e-6
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 111
+
+---
+
+@type Compiler
+@kind struct
+@fields
+  graph: Graph
+  keys: dict[str, BbType]
+  visiting: set[str]
+@methods spec
+@source_file crates/concordia-ai/src/behavior_graph.rs
+@source_line 98
+
+---
+
+@fn Compiler.spec
+@sig (mut self, id: str) -> Spec ! Diagnostic
+@calls [diag, Params.policy, Params.condition, Params.float, Params.int, Params.task, children, Params.weights, Spec.new, Spec.children]
+@source_file crates/concordia-ai/src/behavior_graph.rs
+@source_line 107
+
+---
+
+@type Params
+@kind struct
+@purpose A node's constant parameters
+@fields
+  id: str
+  node: Node
+  keys: dict[str, BbType]
+@methods fail, literal, text, opt_text, float, int, key, value, policy, weights, condition, task
+@source_file crates/concordia-ai/src/behavior_graph.rs
+@source_line 174
+
+---
+
+@fn Params.fail
+@sig [T](self, pin: str, message: str) -> T ! Diagnostic
+@calls [diag]
+@source_file crates/concordia-ai/src/behavior_graph.rs
+@source_line 181
+
+---
+
+@fn Params.literal
+@sig (self, pin: str) -> Literal?
+@source_file crates/concordia-ai/src/behavior_graph.rs
+@source_line 185
+
+---
+
+@fn Params.text
+@sig (self, pin: str) -> str ! Diagnostic
+@calls [Params.literal, Params.fail]
+@source_file crates/concordia-ai/src/behavior_graph.rs
+@source_line 192
+
+---
+
+@fn Params.opt_text
+@sig (self, pin: str) -> str?
+@calls [Params.text]
+@source_file crates/concordia-ai/src/behavior_graph.rs
+@source_line 199
+
+---
+
+@fn Params.float
+@sig (self, pin: str) -> f32 ! Diagnostic
+@calls [Params.literal, Params.fail]
+@source_file crates/concordia-ai/src/behavior_graph.rs
+@source_line 203
+
+---
+
+@fn Params.int
+@sig (self, pin: str) -> i64 ! Diagnostic
+@calls [Params.literal, Params.fail]
+@source_file crates/concordia-ai/src/behavior_graph.rs
+@source_line 211
+
+---
+
+@fn Params.key
+@purpose A key the graph declares
+@sig (self, pin: str) -> (str, BbType) ! Diagnostic
+@calls [Params.text, Params.fail]
+@source_file crates/concordia-ai/src/behavior_graph.rs
+@source_line 219
+
+---
+
+@fn Params.value
+@purpose `text` as a value of `ty`
+@sig (self, pin: str, text: str, ty: BbType) -> BbValue ! Diagnostic
+@calls [diag]
+@source_file crates/concordia-ai/src/behavior_graph.rs
+@source_line 231
+
+---
+
+@fn Params.policy
+@sig (self) -> ParallelPolicy ! Diagnostic
+@calls [Params.opt_text, Params.fail]
+@source_file crates/concordia-ai/src/behavior_graph.rs
+@source_line 257
+
+---
+
+@fn Params.weights
+@sig (self, n: usize) -> [f32] ! Diagnostic
+@calls [Params.opt_text, diag, Params.fail]
+@source_file crates/concordia-ai/src/behavior_graph.rs
+@source_line 265
+
+---
+
+@fn Params.condition
+@sig (self) -> NodeKind ! Diagnostic
+@calls [Params.key, Params.opt_text, Params.fail, Params.value]
+@source_file crates/concordia-ai/src/behavior_graph.rs
+@source_line 286
+
+---
+
+@fn Params.task
+@sig (self) -> TaskKind ! Diagnostic
+@calls [Params.key, Params.float, Params.text, Params.value, Params.int, diag]
+@source_file crates/concordia-ai/src/behavior_graph.rs
+@source_line 322
+
+---
+
+@type BbType
+@kind enum
+@purpose A key's type
+@variants
+  | Bool — `true` or `false`
+  | Int — An integer
+  | Float — A number
+  | Vec3 — A point or direction
+  | Entity — An entity
+  | Text — Text
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/blackboard.rs
+@source_line 11
+
+---
+
+@type BbValue
+@kind enum
+@purpose A value (any key may also be `None`: unset)
+@variants
+  | None — Unset
+  | Bool(bool) — `Bool`
+  | Int(i64) — `Int`
+  | Float(f32) — `Float`
+  | Vec3([f32; 3]) — `Vec3`
+  | Entity(EntityId) — `Entity`
+  | Text(str) — `Text`
+@methods ty, number
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/blackboard.rs
+@source_line 28
+
+---
+
+@fn BbValue.ty
+@purpose Its type (`None` for unset)
+@sig (self) -> BbType?
+@source_file crates/concordia-ai/src/blackboard.rs
+@source_line 48
+
+---
+
+@fn BbValue.number
+@purpose As a number (bools 0 or 1; unset and others `None`)
+@sig (self) -> f32?
+@source_file crates/concordia-ai/src/blackboard.rs
+@source_line 61
+
+---
+
+@type BlackboardError
+@kind enum
+@purpose Why a write was refused
+@variants
+  | UnknownKey(key: str, known: [str]) — The tree declares no such key
+  | WrongType(key: str, expected: BbType, got: BbType) — The value is of another type
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-ai/src/blackboard.rs
+@source_line 73
+
+---
+
+@type Blackboard
+@kind struct
+@purpose An agent's blackboard: declared keys, their values, and a version that changes with them
+@fields
+  keys: dict[str, BbType] — Declared keys and their types
+  values: dict[str, BbValue] — Values by key (absent: unset)
+  version: u64 — Bumped by every change (conditions watch it)
+@methods with_keys, for_tree, get, version, set
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/blackboard.rs
+@source_line 97
+
+---
+
+@fn Blackboard.with_keys
+@purpose An empty blackboard declaring `keys`
+@sig (keys: dict[str, BbType]) -> Blackboard
+@source_file crates/concordia-ai/src/blackboard.rs
+@source_line 108
+
+---
+
+@fn Blackboard.for_tree
+@purpose An empty blackboard declaring `tree`'s keys
+@sig (tree: BehaviorTree) -> Blackboard
+@calls [Blackboard.with_keys]
+@source_file crates/concordia-ai/src/blackboard.rs
+@source_line 116
+
+---
+
+@fn Blackboard.get
+@purpose The value of `key` (`None`: unset or undeclared)
+@sig (self, key: str) -> BbValue?
+@source_file crates/concordia-ai/src/blackboard.rs
+@source_line 121
+
+---
+
+@fn Blackboard.version
+@purpose The version (changes whenever a value does)
+@sig (self) -> u64
+@source_file crates/concordia-ai/src/blackboard.rs
+@source_line 126
+
+---
+
+@fn Blackboard.set
+@purpose Writes `key`, which must be declared, with a value of its type (or `None`)
+@sig (mut self, key: str, value: BbValue) -> None ! BlackboardError
+@calls [BbValue.ty]
+@source_file crates/concordia-ai/src/blackboard.rs
+@source_line 131
+
+---
+
+@type Abort
+@kind enum
+@purpose When a condition is checked again while something runs
+@variants
+  | None — Only when entered
+  | SelfOnly — While its own child runs: it stops the child when it no longer holds
+  | Lower — While lower-priority siblings run: it interrupts them when it starts to hold
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/bt.rs
+@source_line 14
+
+---
+
+@type CmpOp
+@kind enum
+@purpose How a condition compares a key with a value
+@variants
+  | Eq — Equal
+  | Ne — Not equal
+  | Lt — Less (numbers)
+  | Le — Less or equal
+  | Gt — Greater
+  | Ge — Greater or equal
+  | IsSet — The key has a value
+  | NotSet — The key has none
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/bt.rs
+@source_line 26
+
+---
+
+@type ParallelPolicy
+@kind enum
+@purpose When a parallel node finishes
+@variants
+  | All — Succeeds when every child has; fails when one does
+  | One — Succeeds when one child does; fails when every child has
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/bt.rs
+@source_line 47
+
+---
+
+@type TaskKind
+@kind enum
+@purpose What a leaf does
+@variants
+  | MoveTo(key: str) — Walk to the entity or point in a key (succeeds on arrival)
+  | Wait(seconds: f32) — Wait some seconds
+  | PlayAnim(trigger: str) — Fire an animation graph trigger
+  | FaceTarget(key: str) — Turn toward the entity or point in a key
+  | SetBlackboard(key: str, value: BbValue) — Write a key
+  | CastSkill(skill: str, target_key: str) — Cast a skill at the entity in a key (raises `ai.Cast`).
+  | RunGraph(graph: str) — Ask a graph to run (raises `ai.Run`).
+  | Plan(goal: str, deadline_ticks: u32, options: [str], key: str) — Ask the LLM planner (opt-in), failing over to the tree on anything but a valid, timely plan
+  | Succeed — Succeed
+  | Fail — Fail
+  | Custom(name: str) — A host-defined task
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/bt.rs
+@source_line 57
+
+---
+
+@type NodeKind
+@kind enum
+@purpose A node's kind and parameters
+@variants
+  | Sequence — Children in order until one fails
+  | Selector — Children in order until one succeeds
+  | Parallel(policy: ParallelPolicy) — Every child at once
+  | UtilitySelector(options: [UtilityOption], selection: Selection) — The child whose option scores best (one option per child)
+  | RandomSelector(weights: [f32]) — A child picked at random (one weight per child; seeded)
+  | Condition(key: str, op: CmpOp, value: BbValue, abort: Abort) — Runs its child while a key compares true with a value
+  | Cooldown(seconds: f32) — Fails for some seconds after its child finished
+  | Loop(count: u32) — Runs its child `count` times (0: forever) while it succeeds
+  | TimeLimit(seconds: f32) — Fails its child after some seconds
+  | Inverter — Swaps its child's success and failure
+  | Task(TaskKind) — A leaf
+@methods arity
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/bt.rs
+@source_line 121
+
+---
+
+@fn NodeKind.arity
+@purpose How many children it takes: `(min, max)`
+@sig (self) -> (usize, usize)
+@source_file crates/concordia-ai/src/bt.rs
+@source_line 177
+
+---
+
+@type BtNode
+@kind struct
+@purpose A node in the flat array
+@fields
+  kind: NodeKind — What it is
+  end: u32 — One past the last node of its subtree
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/bt.rs
+@source_line 196
+
+---
+
+@type BehaviorTree
+@kind struct
+@purpose A behavior tree: its blackboard keys and its nodes (index 0 is the root)
+@fields
+  keys: dict[str, BbType] — Blackboard keys and their types
+  nodes: [BtNode] — Nodes, depth first
+@methods build, children, validate
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/bt.rs
+@source_line 206
+
+---
+
+@fn BehaviorTree.build
+@purpose Flattens and validates `root` over the declared `keys`
+@sig (keys: dict[str, BbType], root: Spec) -> BehaviorTree ! TreeError
+@calls [flatten, BehaviorTree.validate]
+@source_file crates/concordia-ai/src/bt.rs
+@source_line 249
+
+---
+
+@fn BehaviorTree.children
+@purpose The children of node `i`, in order
+@sig (self, i: u32) -> impl Iterator[Item=u32]
+@source_file crates/concordia-ai/src/bt.rs
+@source_line 258
+
+---
+
+@fn BehaviorTree.validate
+@purpose Arity, declared keys, option counts and finite parameters
+@sig (self) -> None ! TreeError
+@calls [BehaviorTree.children, NodeKind.arity, keys_of]
+@source_file crates/concordia-ai/src/bt.rs
+@source_line 271
+
+---
+
+@type Spec
+@kind struct
+@purpose A tree written as nested nodes (flattened by [`BehaviorTree::build`])
+@fields
+  kind: NodeKind
+  children: [Spec]
+@methods new, children
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-ai/src/bt.rs
+@source_line 215
+
+---
+
+@fn Spec.new
+@purpose A node of `kind` with no children
+@sig (kind: NodeKind) -> Spec
+@source_file crates/concordia-ai/src/bt.rs
+@source_line 222
+
+---
+
+@fn Spec.children
+@purpose With `children`
+@sig (self, children: [Spec]) -> Spec
+@source_file crates/concordia-ai/src/bt.rs
+@source_line 231
+
+---
+
+@type TreeError
+@kind struct
+@purpose Why a tree is malformed
+@fields
+  node: u32 — The node's index
+  message: str — What's wrong
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-ai/src/bt.rs
+@source_line 240
+
+---
+
+@type Brain
+@kind struct
+@purpose An agent: the behavior tree it runs (a project path: `ai/guard.bt.ron`).
+@fields
+  tree: str — The tree
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 35
+
+---
+
+@type AiDecision
+@kind struct
+@purpose Signal: an agent chose (a selector's child, a utility or random pick) or started a task (D8)
+@fields
+  node: u32 — The node (its index in the tree)
+  choice: u32 — The child chosen (0 for a task)
+  reason: str — `selector`, `utility`, `random` or `task`
+  kind: str — What the chosen node is (`MoveTo`, `Selector`, …)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 43
+
+---
+
+@type AiCast
+@kind struct
+@purpose Signal: an agent casts a skill (graphs or scripts make it happen)
+@fields
+  skill: str — The skill
+  target: EntityId? — Its target, if the key held one
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 57
+
+---
+
+@type AiRun
+@kind struct
+@purpose Signal: an agent asks a graph to run
+@fields
+  graph: str — The graph module
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 67
+
+---
+
+@type Trees
+@kind struct
+@purpose The loaded behavior trees, by project path, and the ones that failed to load (with why)
+@fields
+  trees: Arc[dict[str, Arc[BehaviorTree]]]
+  failed: Arc[dict[str, str]]
+@methods from_trees, with_failures, get
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 74
+
+---
+
+@fn Trees.from_trees
+@purpose From `(path, tree)` pairs
+@sig (trees: impl IntoIterator[Item=(str, BehaviorTree)]) -> Trees
+@calls [Trees.with_failures]
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 81
+
+---
+
+@fn Trees.with_failures
+@purpose Loaded trees and failures by path
+@sig (trees: dict[str, BehaviorTree], failed: dict[str, str]) -> Trees
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 86
+
+---
+
+@fn Trees.get
+@purpose The tree at `path`, or why there is none
+@sig (self, path: str) -> Arc[BehaviorTree] ! str
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 97
+
+---
+
+@type AiStats
+@kind struct
+@purpose The last tick's thinking (not hashed: it holds wall time)
+@fields
+  thought: u32 — Agents that re-thought
+  micros: u64 — Microseconds `ai.think` took
+@implements [Debug, Clone, Copy, Default]
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 109
+
+---
+
+@type AiCursor
+@kind newtype
+@purpose Where the time-slicing rotation resumes
+@fields
+  0: usize
+@implements [Debug, Clone, Copy, Default]
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 118
+
+---
+
+@type AiConfig
+@kind struct
+@purpose `[ai]` settings
+@fields
+  agents_per_tick: u32 — Agents that re-think a tick (the rest keep running their tasks)
+  sight_per_tick: u32 — Perceivers that look a tick (sight rays serialize on physics; all still hear and feel)
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Default]
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 122
+
+---
+
+@fn AiConfig.default
+@sig () -> AiConfig
+@trait_impl Default
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 130
+
+---
+
+@type Shared
+@kind struct
+@purpose What every agent's host reads (shared, read only)
+@fields
+  transforms: dict[EntityId, Transform]
+  navs: dict[EntityId, NavAgent]
+  anims: dict[EntityId, AnimGraphPlayer]
+  arrived: set[EntityId]
+  failed: set[EntityId]
+  chosen: set[EntityId]
+  trees: Trees
+  seed: u64
+  tick: u64
+  dt: f32
+  llm: LlmService
+  external: ExternalInputs
+  applied: Mutex[[ExternalRecord]] — External outputs applied this tick (appended to the world's log, in order, afterwards)
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 178
+
+---
+
+@type EngineHost
+@kind struct
+@purpose Runs a tree's engine tasks for one agent through commands and signals
+@fields
+  id: EntityId
+  shared: Shared
+  own: Transform?
+  commands: CommandBuffer
+  nav: NavAgent?
+@methods point, already_at, set_nav_target, source, submit, answer, start, update, abort
+@implements [TaskHost]
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 382
+
+---
+
+@fn EngineHost.point
+@purpose The point a key names: a `Vec3`, or an entity's position
+@sig (self, bb: Blackboard, key: str) -> Vec3?
+@calls [Blackboard.get]
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 392
+
+---
+
+@fn EngineHost.already_at
+@purpose Whether the agent already stands within its arrival distance of `p` (navigation would never raise `NavArrived` for it)
+@sig (self, p: Vec3) -> bool
+@calls [concordia-nav.NavAgent.near]
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 402
+
+---
+
+@fn EngineHost.set_nav_target
+@sig (mut self, target: Vec3?) -> bool
+@calls [concordia-terra.CommandBuffer.insert]
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 409
+
+---
+
+@fn EngineHost.source
+@purpose Who asked (the source of the answer in the external log)
+@sig (self, node: u32) -> str
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 422
+
+---
+
+@fn EngineHost.submit
+@purpose Starts a plan: asks the provider (live), or waits for the recorded answer (replay)
+@sig (mut self, node: u32, goal: str, deadline_ticks: u32, options: [str], bb: Blackboard) -> Status
+@calls [concordia-core.ExternalInputs.is_playback, LlmProvider.submit, action_schema, LlmService.pending]
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 427
+
+---
+
+@fn EngineHost.answer
+@purpose Checks a plan: a valid answer writes its action; an invalid, failed or late one fails
+@sig (mut self, node: u32, options: [str], key: str, bb: Blackboard) -> Status
+@calls [LlmService.pending, EngineHost.source, concordia-core.ExternalInputs.recorded, LlmProvider.poll, validate_reply, Blackboard.set]
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 456
+
+---
+
+@fn EngineHost.start
+@sig (mut self, node: u32, task: TaskKind, bb: Blackboard) -> Status
+@calls [EngineHost.submit, EngineHost.point, EngineHost.already_at, EngineHost.set_nav_target, concordia-terra.CommandBuffer.insert, Blackboard.get, concordia-terra.CommandBuffer.signal]
+@trait_impl TaskHost
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 508
+
+---
+
+@fn EngineHost.update
+@sig (mut self, node: u32, task: TaskKind, bb: Blackboard) -> Status
+@calls [EngineHost.answer]
+@trait_impl TaskHost
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 570
+
+---
+
+@fn EngineHost.abort
+@sig (mut self, node: u32, task: TaskKind) -> None
+@calls [EngineHost.set_nav_target, LlmService.pending]
+@trait_impl TaskHost
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 580
+
+---
+
+@type LlmTicket
+@kind newtype
+@purpose A request's handle, for polling
+@fields
+  0: u64
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-ai/src/llm.rs
+@source_line 18
+
+---
+
+@type LlmPoll
+@kind enum
+@purpose Where a request stands
+@variants
+  | Pending — Not answered yet
+  | Ready(str) — The answer's text
+  | Failed(str) — It failed (the provider's reason)
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-ai/src/llm.rs
+@source_line 22
+
+---
+
+@type PlannerRequest
+@kind struct
+@purpose Pick one action for a goal
+@fields
+  goal: str — What the agent is trying to do
+  observation: Value — What it knows (its blackboard, as JSON)
+  action_schema: Value — The JSON Schema the answer must match (from [`action_schema`])
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-ai/src/llm.rs
+@source_line 33
+
+---
+
+@type DialogueRequest
+@kind struct
+@purpose Say something in character
+@fields
+  speaker: str — Who speaks
+  prompt: str — What to respond to
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-ai/src/llm.rs
+@source_line 44
+
+---
+
+@type LlmRequest
+@kind enum
+@purpose A request
+@variants
+  | Planner(PlannerRequest) — Planning
+  | Dialogue(DialogueRequest) — Dialogue
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-ai/src/llm.rs
+@source_line 53
+
+---
+
+@type PlannerReply
+@kind struct
+@purpose The answer a planner gives
+@fields
+  action: str — The chosen action (one of the task's)
+  reason: str? — Why (for logs)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/llm.rs
+@source_line 73
+
+---
+
+@type MockReply
+@kind struct
+@purpose A scripted answer
+@fields
+  polls: u32 — Polls before it is answered
+  reply: Result[str, str] — The answer, or the failure
+@methods ready, failed
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-ai/src/llm.rs
+@source_line 100
+
+---
+
+@fn MockReply.ready
+@purpose Answers `text` after `polls` polls
+@sig (polls: u32, text: str) -> MockReply
+@source_file crates/concordia-ai/src/llm.rs
+@source_line 109
+
+---
+
+@fn MockReply.failed
+@purpose Fails with `reason` after `polls` polls
+@sig (polls: u32, reason: str) -> MockReply
+@source_file crates/concordia-ai/src/llm.rs
+@source_line 117
+
+---
+
+@type MockLlmProvider
+@kind struct
+@purpose A deterministic provider for tests and CI: scripted answers, in submission order
+@fields
+  script: Mutex[[MockReply]]
+  open: Mutex[dict[LlmTicket, MockReply]]
+  next: AtomicU64
+  requests: Mutex[[LlmRequest]]
+@methods new, requests, submit, poll
+@implements [Debug, Default, LlmProvider]
+@source_file crates/concordia-ai/src/llm.rs
+@source_line 127
+
+---
+
+@fn MockLlmProvider.new
+@purpose Answers requests with `replies`, in order (then fails every further request)
+@sig (replies: [MockReply]) -> MockLlmProvider
+@source_file crates/concordia-ai/src/llm.rs
+@source_line 136
+
+---
+
+@fn MockLlmProvider.requests
+@purpose Every request submitted so far
+@sig (self) -> [LlmRequest]
+@source_file crates/concordia-ai/src/llm.rs
+@source_line 144
+
+---
+
+@fn MockLlmProvider.submit
+@sig (self, request: LlmRequest) -> LlmTicket
+@calls [MockReply.failed]
+@trait_impl LlmProvider
+@source_file crates/concordia-ai/src/llm.rs
+@source_line 153
+
+---
+
+@fn MockLlmProvider.poll
+@sig (self, ticket: LlmTicket) -> LlmPoll
+@trait_impl LlmProvider
+@source_file crates/concordia-ai/src/llm.rs
+@source_line 172
+
+---
+
+@type Pending
+@kind struct
+@purpose A plan waiting for its answer
+@fields
+  ticket: LlmTicket? — The provider's ticket (none when playing a recording back)
+  deadline: u64 — The last tick it may be answered on
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-ai/src/llm.rs
+@source_line 191
+
+---
+
+@type LlmService
+@kind struct
+@purpose The world's LLM provider (none by default) and the plans waiting on it
+@fields
+  provider: Arc[dyn LlmProvider]?
+  pending: Arc[Mutex[dict[(EntityId, u32), Pending]]]
+@methods fmt, with_provider, pending
+@implements [Clone, Default, Debug]
+@source_file crates/concordia-ai/src/llm.rs
+@source_line 200
+
+---
+
+@fn LlmService.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-ai/src/llm.rs
+@source_line 206
+
+---
+
+@fn LlmService.with_provider
+@purpose With `provider`
+@sig (provider: Arc[dyn LlmProvider]) -> LlmService
+@source_file crates/concordia-ai/src/llm.rs
+@source_line 215
+
+---
+
+@fn LlmService.pending
+@sig (self) -> MutexGuard[dict[(EntityId, u32), Pending]]
+@source_file crates/concordia-ai/src/llm.rs
+@source_line 222
+
+---
+
+@type AiModule
+@kind struct
+@purpose Runtime AI for a project (`[ai]`), with an optional LLM provider the game ships (none by default: `Plan` tasks then...
+@fields
+  config: AiConfig
+  provider: Arc[dyn LlmProvider]?
+@methods fmt, new, with_provider, name, register_types, methods, start_play_in
+@implements [Clone, Default, Debug, EngineModule]
+@source_file crates/concordia-ai/src/module.rs
+@source_line 24
+
+---
+
+@fn AiModule.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-ai/src/module.rs
+@source_line 30
+
+---
+
+@fn AiModule.new
+@purpose With `config`
+@sig (config: AiConfig) -> AiModule
+@source_file crates/concordia-ai/src/module.rs
+@source_line 40
+
+---
+
+@fn AiModule.with_provider
+@purpose With an LLM provider for `Plan` tasks (opt-in; a game's own choice, never a developer's subscription)
+@sig (self, provider: Arc[dyn LlmProvider]) -> AiModule
+@source_file crates/concordia-ai/src/module.rs
+@source_line 50
+
+---
+
+@fn AiModule.name
+@sig (self) -> str
+@trait_impl EngineModule
+@source_file crates/concordia-ai/src/module.rs
+@source_line 57
+
+---
+
+@fn AiModule.register_types
+@sig (self, registry: TypeRegistry) -> None ! RegistryError
+@calls [concordia-terra.register_component]
+@trait_impl EngineModule
+@source_file crates/concordia-ai/src/module.rs
+@source_line 61
+
+---
+
+@fn AiModule.methods
+@sig (self) -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@trait_impl EngineModule
+@source_file crates/concordia-ai/src/module.rs
+@source_line 75
+
+---
+
+@fn AiModule.start_play_in
+@purpose Loads each brain's tree (one that fails is logged and its brains stay idle), gives brains their blackboard and...
+@sig (self, engine: Engine, world: World) -> PlaySetup ! ApiError
+@calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, load_tree, concordia-terra.World.get, concordia-terra.World.insert, Blackboard.for_tree, BtState.new, concordia-terra.World.insert_resource, Trees.with_failures, LlmService.with_provider, insert_ai_resources, add_ai_processors]
+@trait_impl EngineModule
+@source_file crates/concordia-ai/src/module.rs
+@source_line 81
+
+---
+
+@type RunningNode
+@kind struct
+@purpose A node on an agent's running path
+@fields
+  node: u32 — Its index in the tree
+  kind: str — What it is (`Selector`, `MoveTo`, …)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/module.rs
+@source_line 177
+
+---
+
+@type AiInspect
+@kind struct
+@purpose Show an agent's brain in play: its tree, blackboard, the running path and its clock
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-ai/src/module.rs
+@source_line 186
+
+---
+
+@fn AiInspect.call
+@sig (engine: Engine, _: CallCtx, p: AiInspectParams) -> AiInspectResult ! ApiError
+@calls [play, concordia-api/methods.EntityRef.resolve, concordia-terra.World.get, concordia-api.ApiError.new, concordia-terra.World.resource, kind_of]
+@trait_impl Method
+@source_file crates/concordia-ai/src/module.rs
+@source_line 215
+
+---
+
+@type AiInspectParams
+@kind struct
+@purpose `ai.inspect` params
+@fields
+  entity: EntityRef — The agent
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/module.rs
+@source_line 191
+
+---
+
+@type AiInspectResult
+@kind struct
+@purpose `ai.inspect` result
+@fields
+  tree: str — The tree's project path
+  blackboard: Value — The blackboard (keys, values, version)
+  running: [RunningNode] — Running nodes, root first
+  time: f32 — The tree's clock in seconds
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/module.rs
+@source_line 198
+
+---
+
+@type TracedTick
+@kind struct
+@purpose One traced tick
+@fields
+  tick: u64 — The tick
+  decisions: [AiDecision] — The agent's decisions that tick
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/module.rs
+@source_line 263
+
+---
+
+@type AiTrace
+@kind struct
+@purpose Step play `ticks` ticks, returning each tick's decisions for one agent
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-ai/src/module.rs
+@source_line 272
+
+---
+
+@fn AiTrace.call
+@sig (engine: Engine, _: CallCtx, p: AiTraceParams) -> AiTraceResult ! ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.at, concordia-api/methods.EntityRef.resolve, concordia-api.Engine.world, concordia-api.Engine.step_play, play, concordia-terra.World.resource, concordia-terra.World.pending_signals]
+@trait_impl Method
+@source_file crates/concordia-ai/src/module.rs
+@source_line 299
+
+---
+
+@type AiTraceParams
+@kind struct
+@purpose `ai.trace` params
+@fields
+  entity: EntityRef — The agent
+  ticks: u32 — Ticks to step (1 to 600)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/module.rs
+@source_line 277
+
+---
+
+@type AiTraceResult
+@kind struct
+@purpose `ai.trace` result
+@fields
+  ticks: [TracedTick] — Per tick, in order
+  world_hash: str — The play world's hash after stepping
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/module.rs
+@source_line 286
+
+---
+
+@type Perceiver
+@kind struct
+@purpose What an agent senses with
+@fields
+  sight_range: f32 — Metres it sees (0: blind)
+  sight_fov: f32 — Degrees of its view cone (around its facing, +Z)
+  hearing_range: f32 — Metres it hears
+  memory_seconds: f32 — Seconds a full-strength memory lasts
+  eye_height: f32 — Height of its eyes and of what it looks at
+  notices: [str] — Factions it notices (empty: every faction but its own)
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-ai/src/perception.rs
+@source_line 24
+
+---
+
+@fn Perceiver.default
+@sig () -> Perceiver
+@trait_impl Default
+@source_file crates/concordia-ai/src/perception.rs
+@source_line 40
+
+---
+
+@type Faction
+@kind struct
+@purpose Which side an entity is on
+@fields
+  name: str — Its name
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/perception.rs
+@source_line 55
+
+---
+
+@type Sense
+@kind enum
+@purpose How something was sensed
+@variants
+  | Sight — Seen
+  | Hearing — Heard
+  | Damage — Hurt by it
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/perception.rs
+@source_line 62
+
+---
+
+@type Remembered
+@kind struct
+@purpose One remembered entity
+@fields
+  entity: EntityId — The entity
+  position: [f32; 3] — Where it was last sensed
+  sense: Sense — How
+  strength: f32 — 1 when just sensed, falling to 0 over `memory_seconds`
+  last_tick: u64 — The tick it was last sensed
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/perception.rs
+@source_line 74
+
+---
+
+@type Memory
+@kind struct
+@purpose What an agent remembers sensing
+@fields
+  entries: [Remembered] — Remembered entities, by entity id
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/perception.rs
+@source_line 90
+
+---
+
+@type AiNoise
+@kind struct
+@purpose Signal on a noise's source: heard within `radius`, `loudness` falling linearly to 0 at it
+@fields
+  position: [f32; 3] — Where
+  radius: f32 — How far it carries
+  loudness: f32 — How loud at its source (0 to 1)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/perception.rs
+@source_line 98
+
+---
+
+@type AiDamaged
+@kind struct
+@purpose Signal on a victim: `source` hurt it
+@fields
+  source: EntityId — Who
+  amount: f32 — How much
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/perception.rs
+@source_line 110
+
+---
+
+@type SenseCursor
+@kind newtype
+@purpose Where the sight rotation resumes
+@fields
+  0: usize
+@implements [Debug, Clone, Copy, Default]
+@source_file crates/concordia-ai/src/perception.rs
+@source_line 119
+
+---
+
+@type Sensed
+@kind struct
+@purpose A sensing this tick
+@fields
+  entity: EntityId
+  position: Vec3
+  sense: Sense
+  strength: f32
+@source_file crates/concordia-ai/src/perception.rs
+@source_line 140
+
+---
+
+@type World2
+@kind struct
+@purpose Everything perception reads this tick
+@fields
+  factions: dict[EntityId, str]
+  transforms: dict[EntityId, Transform]
+  noises: [(EntityId, AiNoise)]
+  damage: [(EntityId, AiDamaged)]
+  physics: PhysicsQueries?
+@source_file crates/concordia-ai/src/perception.rs
+@source_line 148
+
+---
+
+@type Status
+@kind enum
+@purpose A node's result this tick
+@variants
+  | Success — Done, well
+  | Failure — Done, badly
+  | Running — Not done yet
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 14
+
+---
+
+@type NodeMem
+@kind struct
+@purpose One node's memory between ticks
+@fields
+  running: bool — It is running (resumes next tick)
+  cursor: u32 — The running child (composites)
+  start: f32 — When it started (waits, time limits), in tree seconds
+  until: f32 — When it may run again (cooldowns)
+  count: u32 — Iterations (loops)
+  choice: u32? — The last chosen child (selectors), for decisions
+  done: u8 — A parallel child's finished result this activation: 0 none, 1 success, 2 failure
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 25
+
+---
+
+@type BtState
+@kind struct
+@purpose An agent's tree state: its clock and each node's memory
+@fields
+  time: f32 — Seconds the tree has run
+  last_tick: u64 — The last tick the agent thought (0: never; time slicing catches up from it)
+  nodes: [NodeMem] — Per node, in tree order
+@methods new, running
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 45
+
+---
+
+@fn BtState.new
+@purpose A fresh state for `tree`
+@sig (tree: BehaviorTree) -> BtState
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 56
+
+---
+
+@fn BtState.running
+@purpose The running path: every running node, in tree order
+@sig (self) -> [u32]
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 65
+
+---
+
+@type Decision
+@kind struct
+@purpose A choice the tree made (raised as `ai.Decision` by the engine, D8)
+@fields
+  node: u32 — The choosing node (a selector), or the task that started
+  choice: u32 — The child chosen (0 for a task)
+  reason: str — Why: `selector`, `utility`, `random` or `task`
+@methods choice_node
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 74
+
+---
+
+@fn Decision.choice_node
+@purpose The node the decision picked: the chosen child of a selector, or the task itself
+@sig (self, tree: BehaviorTree) -> u32
+@calls [BehaviorTree.children]
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 370
+
+---
+
+@type Ticker
+@kind struct
+@purpose One tick of one agent's tree
+@fields
+  tree: BehaviorTree — The tree
+  state: BtState — Its state
+  bb: Blackboard — Its blackboard
+  host: dyn TaskHost — What runs the tasks
+  rng: SimRng — Seeded randomness
+  dt: f32 — Seconds this tick
+  decisions: [Decision] — Choices made this tick
+@methods tick, mem, children, finish, abort, decide, exec, sequence, selector, lower_abort_holds, parallel, utility, random, run_chosen, holds, condition, cooldown, repeat, time_limit, task
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 94
+
+---
+
+@fn Ticker.tick
+@purpose Ticks the tree from its root
+@sig (mut self) -> Status
+@calls [BtState.new, Ticker.exec]
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 115
+
+---
+
+@fn Ticker.mem
+@sig (mut self, i: u32) -> NodeMem
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 125
+
+---
+
+@fn Ticker.children
+@sig (self, i: u32) -> [u32]
+@calls [BehaviorTree.children]
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 129
+
+---
+
+@fn Ticker.finish
+@purpose Ends node `i`'s activation (cooldowns and last choices are kept)
+@sig (mut self, i: u32) -> None
+@calls [Ticker.mem]
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 134
+
+---
+
+@fn Ticker.abort
+@purpose Stops every running node of `i`'s subtree
+@sig (mut self, i: u32) -> None
+@calls [builtin, TaskHost.abort, Ticker.finish, Ticker.mem]
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 142
+
+---
+
+@fn Ticker.decide
+@sig (mut self, node: u32, choice: u32, reason: str) -> None
+@calls [Ticker.mem]
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 157
+
+---
+
+@fn Ticker.exec
+@sig (mut self, i: u32) -> Status
+@calls [Ticker.sequence, Ticker.selector, Ticker.parallel, Ticker.utility, Ticker.random, Ticker.condition, Ticker.cooldown, Ticker.repeat, Ticker.time_limit, Ticker.task]
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 168
+
+---
+
+@fn Ticker.sequence
+@purpose Children in order until one fails; a running child resumes
+@sig (mut self, i: u32) -> Status
+@calls [Ticker.children, Ticker.mem, Ticker.exec, Ticker.finish]
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 190
+
+---
+
+@fn Ticker.selector
+@purpose Children in order until one succeeds; a higher-priority `Lower` condition that starts to hold interrupts the running...
+@sig (mut self, i: u32) -> Status
+@calls [Ticker.children, Ticker.mem, Ticker.lower_abort_holds, Ticker.abort, Ticker.exec, Ticker.decide, Ticker.finish]
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 218
+
+---
+
+@fn Ticker.lower_abort_holds
+@sig (self, c: u32) -> bool
+@calls [Ticker.holds]
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 251
+
+---
+
+@fn Ticker.parallel
+@purpose Every child each tick until the policy decides
+@sig (mut self, i: u32, policy: ParallelPolicy) -> Status
+@calls [Ticker.children, Ticker.mem, Ticker.exec, Ticker.abort, Ticker.finish]
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 262
+
+---
+
+@fn Ticker.utility
+@purpose The best-scoring child, chosen on entry
+@sig (mut self, i: u32, options: [UtilityOption], selection: Selection) -> Status
+@calls [Ticker.children, Ticker.mem, choose, Ticker.decide, Ticker.run_chosen]
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 307
+
+---
+
+@fn Ticker.random
+@purpose A child drawn by weight on entry
+@sig (mut self, i: u32, weights: [f32]) -> Status
+@calls [Ticker.children, Ticker.mem, concordia-core.SimRng.next_f32, Ticker.decide, Ticker.run_chosen]
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 323
+
+---
+
+@fn Ticker.run_chosen
+@sig (mut self, i: u32, child: u32, k: usize) -> Status
+@calls [Ticker.exec, Ticker.mem, Ticker.finish]
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 348
+
+---
+
+@fn Ticker.holds
+@purpose Whether condition node `c` holds on the blackboard now
+@sig (self, c: u32) -> bool
+@calls [compare, Blackboard.get]
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 360
+
+---
+
+@fn Ticker.condition
+@sig (mut self, i: u32, abort: Abort) -> Status
+@calls [Ticker.holds, Ticker.mem, Ticker.abort, Ticker.finish, Ticker.exec]
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 367
+
+---
+
+@fn Ticker.cooldown
+@sig (mut self, i: u32, seconds: f32) -> Status
+@calls [Ticker.mem, Ticker.exec]
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 383
+
+---
+
+@fn Ticker.repeat
+@sig (mut self, i: u32, count: u32) -> Status
+@calls [Ticker.exec, Ticker.mem, Ticker.finish]
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 397
+
+---
+
+@fn Ticker.time_limit
+@sig (mut self, i: u32, seconds: f32) -> Status
+@calls [Ticker.mem, Ticker.abort, Ticker.finish, Ticker.exec]
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 419
+
+---
+
+@fn Ticker.task
+@sig (mut self, i: u32, task: TaskKind) -> Status
+@calls [Ticker.mem, Blackboard.set, TaskHost.start, TaskHost.update]
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 433
+
+---
+
+@type Curve
+@kind enum
+@purpose A response curve over [0, 1] (outputs clamped to [0, 1])
+@variants
+  | Linear(slope: f32, intercept: f32) — `slope · x + intercept`
+  | Polynomial(exponent: f32, slope: f32, x_shift: f32, y_shift: f32) — `slope · (x − x_shift)^exponent + y_shift`, with `x − x_shift` clamped to [0, 1]
+  | Logistic(steepness: f32, midpoint: f32) — `1 / (1 + e^(−steepness · (x − midpoint)))`
+  | Logit(scale: f32) — `0.5 + scale · ln(x / (1 − x))`, x kept inside (0, 1)
+  | Piecewise(points: [f32]) — Straight lines through `[x, y]` points (sorted by x), flat beyond the ends
+@methods eval
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/utility.rs
+@source_line 12
+
+---
+
+@fn Curve.eval
+@purpose The curve at `x`, in [0, 1] (0 for a non-finite result)
+@sig (self, x: f32) -> f32
+@calls [piecewise]
+@source_file crates/concordia-ai/src/utility.rs
+@source_line 52
+
+---
+
+@type Input
+@kind enum
+@purpose Where a consideration's input comes from
+@variants
+  | Constant(f32) — A number
+  | Key(str) — A blackboard key (numbers; bools as 0 or 1; unset as 0)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/utility.rs
+@source_line 99
+
+---
+
+@type Consideration
+@kind struct
+@purpose One factor of an option's score
+@fields
+  input: Input — The input
+  curve: Curve — Its response curve
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/utility.rs
+@source_line 108
+
+---
+
+@type UtilityOption
+@kind struct
+@purpose An option: considerations multiplied, then weighted
+@fields
+  name: str — Its name (in decisions and traces)
+  weight: f32 — The score's multiplier
+  considerations: [Consideration] — The factors
+@methods keys
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/utility.rs
+@source_line 117
+
+---
+
+@fn UtilityOption.keys
+@purpose The blackboard keys it reads
+@sig (self) -> impl Iterator[Item=str]
+@source_file crates/concordia-ai/src/utility.rs
+@source_line 128
+
+---
+
+@type Selection
+@kind enum
+@purpose How the winning option is picked
+@variants
+  | Best(momentum: f32) — The highest score (the current choice's multiplied by `1 + momentum`)
+  | TopN(n: u32, momentum: f32) — Weighted random among the `n` highest (seeded)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-ai/src/utility.rs
+@source_line 138
+
+---
+
+@type Choice
+@kind struct
+@purpose A chosen option
+@fields
+  index: usize — Its index
+  score: f32 — Its score (with momentum)
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-ai/src/utility.rs
+@source_line 155
+
+---
+
+@trait LlmProvider
+@purpose A model the game developer chose and ships (never the developer's own subscription)
+@extends Send, Sync
+@requires
+  fn submit(self, request: LlmRequest) -> LlmTicket
+  fn poll(self, ticket: LlmTicket) -> LlmPoll
+@implementors [MockLlmProvider]
+@source_file crates/concordia-ai/src/llm.rs
+@source_line 62
+
+---
+
+@fn LlmProvider.submit
+@purpose Starts a request
+@sig (self, request: LlmRequest) -> LlmTicket
+@source_file crates/concordia-ai/src/llm.rs
+@source_line 64
+
+---
+
+@fn LlmProvider.poll
+@purpose Checks on it
+@sig (self, ticket: LlmTicket) -> LlmPoll
+@source_file crates/concordia-ai/src/llm.rs
+@source_line 66
+
+---
+
+@trait TaskHost
+@purpose Runs the tasks the tree doesn't run itself (movement, animation, signals: the engine)
+@requires
+  fn start(mut self, node: u32, task: TaskKind, bb: Blackboard) -> Status
+  fn update(mut self, node: u32, task: TaskKind, bb: Blackboard) -> Status
+  fn abort(mut self, node: u32, task: TaskKind) -> None
+@implementors [EngineHost]
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 84
+
+---
+
+@fn TaskHost.start
+@purpose Starts task node `node`; its first status
+@sig (mut self, node: u32, task: TaskKind, bb: Blackboard) -> Status
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 86
+
+---
+
+@fn TaskHost.update
+@purpose Continues a running task
+@sig (mut self, node: u32, task: TaskKind, bb: Blackboard) -> Status
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 88
+
+---
+
+@fn TaskHost.abort
+@purpose Stops a running task early
+@sig (mut self, node: u32, task: TaskKind) -> None
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 90
+
+---
+
+@fn compile_behavior
+@purpose Checks and compiles a Behavior graph
+@sig (graph: Graph, lib: NodeLibrary) -> BehaviorTree ! [Diagnostic]
+@calls [diag, keys, children, Compiler.spec, BehaviorTree.build]
+@source_file crates/concordia-ai/src/behavior_graph.rs
+@source_line 16
+
+---
+
+@fn diag
+@sig (node: str?, pin: str?, message: str) -> Diagnostic
+@source_file crates/concordia-ai/src/behavior_graph.rs
+@source_line 50
+
+---
+
+@fn keys
+@purpose The graph's variables as blackboard keys
+@sig (graph: Graph) -> dict[str, BbType] ! [Diagnostic]
+@calls [diag]
+@source_file crates/concordia-ai/src/behavior_graph.rs
+@source_line 61
+
+---
+
+@fn children
+@purpose The nodes linked from `node`'s exec outputs `pins`, in pin order
+@sig (graph: Graph, node: str, pins: [str]) -> [str]
+@source_file crates/concordia-ai/src/behavior_graph.rs
+@source_line 86
+
+---
+
+@fn flatten
+@sig (spec: Spec, nodes: [BtNode]) -> None
+@source_file crates/concordia-ai/src/bt.rs
+@source_line 324
+
+---
+
+@fn keys_of
+@purpose The blackboard keys a node reads or writes
+@sig (kind: NodeKind) -> [str]
+@calls [UtilityOption.keys]
+@source_file crates/concordia-ai/src/bt.rs
+@source_line 337
+
+---
+
+@fn insert_ai_resources
+@purpose Inserts the resources `ai.think` keeps (call once on a play world)
+@sig (world: World) -> None
+@calls [concordia-terra.World.insert_resource, concordia-terra.World.resource]
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 139
+
+---
+
+@fn add_ai_processors
+@purpose Adds `ai.sense` and then `ai.think` to `PostPhysics`
+@sig (schedule: Schedule, config: AiConfig) -> None
+@calls [add_perception, concordia-terra.Schedule.add_processor, think]
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 155
+
+---
+
+@fn think
+@sig (view: View, ctx: SystemCtx, config: AiConfig) -> None
+@calls [gather, concordia-terra.View.query, concordia-terra.ViewQuery.par_for_each_deferred, think_one, concordia-terra.View.resource_mut]
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 195
+
+---
+
+@fn gather
+@purpose Everything agents read this tick, and who re-thinks (the rotation's next agents, plus every agent whose task heard...
+@sig (view: View, ctx: SystemCtx, config: AiConfig) -> Shared?
+@calls [concordia-terra.View.resource, concordia-terra.View.query, concordia-terra.ViewQuery.for_each, concordia-terra.View.signals, concordia-terra.View.resource_mut]
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 232
+
+---
+
+@fn think_one
+@purpose One agent's tick: its tree over its blackboard, then its decisions as signals
+@sig (shared: Shared, commands: CommandBuffer, id: EntityId, brain: Brain, bb: Blackboard, state: BtState) -> None
+@calls [Trees.get, concordia-core.SimRng.new, concordia-core.processor_seed, concordia-core.SimRng.fork, stream, Ticker.tick, kind_name, concordia-terra.CommandBuffer.signal]
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 300
+
+---
+
+@fn stream
+@purpose A per-entity random stream
+@sig (id: EntityId) -> u64
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 351
+
+---
+
+@fn kind_name
+@purpose A node kind's short name (`Selector`, `MoveTo`, …)
+@sig (kind: NodeKind) -> str
+@source_file crates/concordia-ai/src/engine.rs
+@source_line 357
+
+---
+
+@fn action_schema
+@purpose The JSON Schema of a [`PlannerReply`] whose `action` is one of `options` (from reflect)
+@sig (options: [str]) -> Value
+@calls [concordia-reflect.schema_for]
+@source_file crates/concordia-ai/src/llm.rs
+@source_line 82
+
+---
+
+@fn validate_reply
+@purpose The action an answer names, if it is a valid reply naming one of `options`
+@sig (text: str, options: [str]) -> str ! str
+@source_file crates/concordia-ai/src/llm.rs
+@source_line 89
+
+---
+
+@fn load_tree
+@purpose Reads and checks a tree: a `.bt.ron`, or a Behavior `.graph.ron` compiled to one
+@sig (engine: Engine, path: str) -> BehaviorTree ! str
+@calls [load_graph_tree, concordia-api.Engine.project_file, concordia-scene.read_document, BehaviorTree.validate]
+@source_file crates/concordia-ai/src/module.rs
+@source_line 135
+
+---
+
+@fn load_graph_tree
+@purpose Reads a Behavior graph and compiles it to a tree
+@sig (engine: Engine, path: str) -> BehaviorTree ! str
+@calls [concordia-api.Engine.project_file, concordia-graph.read_graph, compile_behavior, concordia-graph.NodeLibrary.core]
+@source_file crates/concordia-ai/src/module.rs
+@source_line 150
+
+---
+
+@fn play
+@sig (engine: Engine) -> World ! ApiError
+@calls [concordia-api.Engine.world, concordia-api.ApiError.new, concordia-api.ApiError.suggest]
+@source_file crates/concordia-ai/src/module.rs
+@source_line 165
+
+---
+
+@fn kind_of
+@sig (kind: NodeKind) -> str
+@source_file crates/concordia-ai/src/module.rs
+@source_line 250
+
+---
+
+@fn add_perception
+@purpose Adds `ai.sense` to `PostPhysics`, before `ai.think`.
+@sig (schedule: Schedule, config: AiConfig) -> None
+@calls [concordia-terra.Schedule.add_processor, sense]
+@source_file crates/concordia-ai/src/perception.rs
+@source_line 122
+
+---
+
+@fn sense
+@sig (view: View, ctx: SystemCtx, config: AiConfig) -> None
+@calls [concordia-terra.View.signals, concordia-terra.View.resource, concordia-terra.View.query, concordia-terra.ViewQuery.for_each, rotation, sense_one, remember, to_blackboard]
+@source_file crates/concordia-ai/src/perception.rs
+@source_line 156
+
+---
+
+@fn rotation
+@purpose Which perceivers look this tick (a rotation of `per_tick`; the rest only hear and feel)
+@sig (view: View, n: usize, per_tick: usize) -> fn(usize) -> bool
+@calls [concordia-terra.View.resource, concordia-terra.View.resource_mut]
+@source_file crates/concordia-ai/src/perception.rs
+@source_line 213
+
+---
+
+@fn hostile
+@sig (w: World2, me: EntityId, p: Perceiver, other: EntityId) -> bool
+@source_file crates/concordia-ai/src/perception.rs
+@source_line 222
+
+---
+
+@fn sense_one
+@sig (w: World2, me: EntityId, p: Perceiver, look: bool) -> [Sensed]
+@calls [hostile, blocked]
+@source_file crates/concordia-ai/src/perception.rs
+@source_line 232
+
+---
+
+@fn blocked
+@purpose Whether something other than `target` stands in the way (no physics: nothing does)
+@sig (physics: PhysicsQueries?, eye: Vec3, dir: Vec3, distance: f32, target: EntityId) -> bool
+@calls [concordia-core.Ray.new, concordia-physics.PhysicsQueries.raycast]
+@source_file crates/concordia-ai/src/perception.rs
+@source_line 297
+
+---
+
+@fn remember
+@purpose Decays every memory by `fade`, forgets the faded, then takes this tick's sensings
+@sig (memory: Memory, sensed: [Sensed], fade: f32, tick: u64) -> None
+@source_file crates/concordia-ai/src/perception.rs
+@source_line 313
+
+---
+
+@fn to_blackboard
+@purpose The strongest memory into `target` / `target_position`, where the tree declares them
+@sig (memory: Memory, bb: Blackboard) -> None
+@calls [Blackboard.set]
+@source_file crates/concordia-ai/src/perception.rs
+@source_line 343
+
+---
+
+@fn builtin
+@purpose Tasks the tree runs itself
+@sig (task: TaskKind) -> bool
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 464
+
+---
+
+@fn compare
+@purpose `value_now op value` (unset compares only with `IsSet`/`NotSet`/`Eq None`/`Ne`)
+@sig (now: BbValue?, op: CmpOp, value: BbValue) -> bool
+@calls [BbValue.number]
+@source_file crates/concordia-ai/src/tick.rs
+@source_line 472
+
+---
+
+@fn piecewise
+@sig (points: [[f32; 2]], x: f32) -> f32
+@source_file crates/concordia-ai/src/utility.rs
+@source_line 78
+
+---
+
+@fn score
+@purpose An option's score: the product of its compensated considerations, times its weight
+@sig (option: UtilityOption, bb: Blackboard) -> f32
+@calls [Blackboard.get, BbValue.number, Curve.eval]
+@source_file crates/concordia-ai/src/utility.rs
+@source_line 163
+
+---
+
+@fn choose
+@purpose The winner among `options` (`None`: every score is zero)
+@sig (options: [UtilityOption], bb: Blackboard, selection: Selection, current: usize?, rng: SimRng) -> Choice?
+@calls [score, concordia-core.SimRng.next_f32]
+@source_file crates/concordia-ai/src/utility.rs
+@source_line 185

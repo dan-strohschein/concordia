@@ -1,0 +1,1206 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-graph/ir
+@lang rust
+@version 0.0.0
+@purpose The graph IR (M4 4.10a, J3): typed scalar SSA in data order
+@depends [concordia-graph, concordia-graph/check, concordia-reflect, concordia-reflect/wire]
+@aid_version 0.2
+@code_version git:cf1cb932
+
+---
+
+@const CANONICAL_NAN
+@purpose The canonical NaN WASM's canonicalization produces
+@type u32
+@value 0x7fc0_0000
+@source_file crates/concordia-graph/src/ir/eval.rs
+@source_line 7
+
+---
+
+@const JOB
+@purpose Locals of a program's `run`: job, row, raise count, record address, then one per value
+@type u32
+@value 0
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 243
+
+---
+
+@const ROW
+@type u32
+@value 1
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 244
+
+---
+
+@const COUNT
+@type u32
+@value 2
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 245
+
+---
+
+@const RECORD
+@type u32
+@value 3
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 246
+
+---
+
+@const FIRST_VALUE
+@type u32
+@value 4
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 247
+
+---
+
+@const JOBS
+@purpose Header word addresses (see `runtime`'s image layout)
+@type u64
+@value 0
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 250
+
+---
+
+@const DT
+@type u64
+@value 4
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 251
+
+---
+
+@const ROWS
+@type i32
+@value 8
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 252
+
+---
+
+@const SIGNALS
+@type i32
+@value 12
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 253
+
+---
+
+@const SIGNAL_STRIDE
+@type i32
+@value 16
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 254
+
+---
+
+@const RAISES
+@type i32
+@value 20
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 255
+
+---
+
+@const RAISE_COUNT
+@type i32
+@value 24
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 256
+
+---
+
+@const RECORD_SIZE
+@type i32
+@value 28
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 257
+
+---
+
+@const COLUMNS
+@type i32
+@value 36
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 258
+
+---
+
+@type EvalError
+@kind enum
+@purpose Why a function couldn't run
+@variants
+  | Arguments(expected: usize, types: [ScalarTy], got: [ScalarTy]) — The arguments don't match the parameters
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-graph/src/ir/eval.rs
+@source_line 11
+
+---
+
+@type Scalars
+@kind alias
+@purpose A value's scalars in a wire row: (offset, kind)
+@fields
+  (alias): [(usize, Kind)]
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 147
+
+---
+
+@type Column
+@kind struct
+@purpose A column the program touches, and its fields
+@fields
+  name: str
+  info: TypeInfo
+  fields: [(str, Scalars?)] — (field name, its scalars)
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 178
+
+---
+
+@type EventSources
+@kind struct
+@purpose An event processor's state sources: columns, loads, the current value of each touched field
+@fields
+  registry: TypeRegistry
+  vars: TypeInfo
+  entry_id: str
+  entry: Entry
+  columns: [Column]
+  loads: [Load]
+  cached: dict[LoadKey, ValueId]
+  state: dict[(usize, usize), [ValueId]]
+  written: set[(usize, usize)]
+  raises: [(RaiseSite, ValueId, [ValueId])]
+  statements: [(str, ValueId)] — Statements in exec order, with the predicate under which each runs (for traces)
+@methods new, info, slot, param, field, target, whole, assign, signal_fields, entry_outputs, read, layout
+@implements [Sources]
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 186
+
+---
+
+@fn EventSources.new
+@sig (registry: TypeRegistry, vars: TypeInfo, entry_id: str, entry: Entry) -> EventSources
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 210
+
+---
+
+@fn EventSources.info
+@sig (self, name: str) -> TypeInfo?
+@calls [concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistration.info]
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 231
+
+---
+
+@fn EventSources.slot
+@purpose The slot of component `name` (added on first use)
+@sig (mut self, name: str) -> usize?
+@calls [EventSources.info, concordia-reflect/wire.field_offsets, slots]
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 239
+
+---
+
+@fn EventSources.param
+@sig (mut self, b: Builder, key: LoadKey, load: Load, kind: Kind) -> ValueId
+@calls [Builder.param_count, Builder.param, concordia-graph.Kind.scalar]
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 266
+
+---
+
+@fn EventSources.field
+@purpose A field's current value (loaded on first use)
+@sig (mut self, b: Builder, slot: usize, field: usize) -> [ValueId]?
+@calls [EventSources.param]
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 278
+
+---
+
+@fn EventSources.target
+@purpose Component `name`'s field `field` (or every field), resolved from an op's rest
+@sig (mut self, rest: str) -> (usize, usize?)?
+@calls [concordia-reflect.TypeRegistry.get_by_name, EventSources.slot]
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 299
+
+---
+
+@fn EventSources.whole
+@purpose Every field of a whole component, concatenated
+@sig (mut self, b: Builder, slot: usize) -> [ValueId]?
+@calls [EventSources.field]
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 318
+
+---
+
+@fn EventSources.assign
+@purpose Replaces a field's value where `pred` holds
+@sig (mut self, b: Builder, slot: usize, field: usize, new: [ValueId], pred: ValueId) -> None?
+@calls [EventSources.field, concordia-graph.Kind.scalar, Builder.select]
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 327
+
+---
+
+@fn EventSources.signal_fields
+@purpose The entry's signal payload fields: (pin, offset-shifted scalars)
+@sig (self, signal: str) -> (TypeInfo, [(str, Scalars)])?
+@calls [concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistration.info, concordia-reflect/wire.field_offsets, slots, concordia-graph.field_pin]
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 354
+
+---
+
+@fn EventSources.entry_outputs
+@sig (mut self, b: Builder, id: str, op: str) -> Outputs ! Diagnostic
+@calls [unsupported, EventSources.param, EventSources.signal_fields]
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 369
+
+---
+
+@fn EventSources.read
+@sig (mut self, b: Builder, graph: Graph, id: str) -> Result[Outputs, Diagnostic]?
+@calls [EventSources.entry_outputs, EventSources.field, EventSources.whole, is_self, unsupported, EventSources.target, EventSources.slot]
+@trait_impl Sources
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 435
+
+---
+
+@fn EventSources.layout
+@sig (self, ty: PinType) -> [ScalarTy]?
+@calls [EventSources.info, slots, concordia-graph.Kind.scalar]
+@trait_impl Sources
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 483
+
+---
+
+@type LoadKey
+@kind enum
+@purpose A load's identity (for reusing its parameter)
+@variants
+  | Column(usize, usize)
+  | Signal(usize)
+  | Dt
+@implements [Clone, Copy, PartialEq, Eq, Hash]
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 203
+
+---
+
+@type Outputs
+@kind alias
+@purpose A node's lowered outputs: pin → its scalar values
+@fields
+  (alias): dict[str, [ValueId]]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 13
+
+---
+
+@type NoSources
+@kind struct
+@purpose No state: a pure function's sources
+@methods read, layout
+@implements [Sources]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 30
+
+---
+
+@fn NoSources.read
+@sig (mut self, _: Builder, _: Graph, _: str) -> Result[Outputs, Diagnostic]?
+@trait_impl Sources
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 33
+
+---
+
+@fn NoSources.layout
+@sig (self, _: PinType) -> [ScalarTy]?
+@trait_impl Sources
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 37
+
+---
+
+@type Builder
+@kind struct
+@purpose Appends typed instructions
+@fields
+  params: [ScalarTy]
+  insts: [Inst]
+  tys: [ScalarTy]
+@methods push, param_count, param, konst, f32, un, bin, select, zip, dot, length, clamp, saturate, finish
+@implements [Default]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 91
+
+---
+
+@fn Builder.push
+@sig (mut self, inst: Inst, ty: ScalarTy) -> ValueId
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 98
+
+---
+
+@fn Builder.param_count
+@purpose Parameters so far
+@sig (self) -> usize
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 106
+
+---
+
+@fn Builder.param
+@sig (mut self, ty: ScalarTy) -> ValueId
+@calls [Builder.push]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 110
+
+---
+
+@fn Builder.konst
+@sig (mut self, c: Scalar) -> ValueId
+@calls [Builder.push, Scalar.ty]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 116
+
+---
+
+@fn Builder.f32
+@sig (mut self, v: f32) -> ValueId
+@calls [Builder.konst]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 120
+
+---
+
+@fn Builder.un
+@sig (mut self, op: UnOp, ty: ScalarTy, a: ValueId) -> ValueId
+@calls [Builder.push]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 124
+
+---
+
+@fn Builder.bin
+@sig (mut self, op: BinOp, ty: ScalarTy, a: ValueId, b: ValueId) -> ValueId
+@calls [Builder.push]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 133
+
+---
+
+@fn Builder.select
+@sig (mut self, ty: ScalarTy, c: ValueId, a: ValueId, b: ValueId) -> ValueId
+@calls [Builder.push]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 141
+
+---
+
+@fn Builder.zip
+@purpose Componentwise `op`
+@sig (mut self, op: BinOp, ty: ScalarTy, a: [ValueId], b: [ValueId]) -> [ValueId]
+@calls [Builder.bin]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 146
+
+---
+
+@fn Builder.dot
+@purpose x₀y₀ + x₁y₁ + … (left to right)
+@sig (mut self, a: [ValueId], b: [ValueId]) -> ValueId
+@calls [Builder.zip, Builder.bin]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 160
+
+---
+
+@fn Builder.length
+@sig (mut self, v: [ValueId]) -> ValueId
+@calls [Builder.dot, Builder.un]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 168
+
+---
+
+@fn Builder.clamp
+@purpose max(lo, min(x, hi))
+@sig (mut self, ty: ScalarTy, x: ValueId, lo: ValueId, hi: ValueId) -> ValueId
+@calls [Builder.bin]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 174
+
+---
+
+@fn Builder.saturate
+@sig (mut self, x: ValueId) -> ValueId
+@calls [Builder.f32, Builder.clamp]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 179
+
+---
+
+@fn Builder.finish
+@sig (self, outputs: [ValueId]) -> Function
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 184
+
+---
+
+@type Lower
+@kind struct
+@generic_params S: Sources
+@fields
+  graph: Graph
+  lib: NodeLibrary
+  report: Report
+  b: Builder
+  params: dict[str, [ValueId]] — Signature input → its parameters
+  memo: dict[str, Outputs] — Lowered data nodes (cleared when state changes: a read after a write sees the write)
+  errors: [Diagnostic]
+  sources: S
+  lowered: [(str, Outputs)] — Every data node as lowered, in order (a node lowers again after each write): for traces
+@methods layout, unsupported, params, outputs, value_of, literal, node, bound, lower_node, lower_op, curve
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 194
+
+---
+
+@fn Lower.layout
+@purpose A pin type's scalar layout, including the sources' types
+@sig (self, ty: PinType) -> [ScalarTy]?
+@calls [scalars, Sources.layout]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 211
+
+---
+
+@fn Lower.unsupported
+@sig [T](mut self, node: str?, pin: str?, message: str) -> T?
+@calls [concordia-graph/check.Diagnostic.at]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 215
+
+---
+
+@fn Lower.params
+@purpose One parameter per scalar of each signature input, in order
+@sig (mut self) -> None
+@calls [concordia-graph.PinType.parse, Lower.unsupported, Builder.param]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 227
+
+---
+
+@fn Lower.outputs
+@purpose The first `graph.output`'s inputs, in signature order
+@sig (mut self) -> [ValueId]?
+@calls [concordia-graph.PinType.parse, scalars, Lower.unsupported, Lower.value_of]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 247
+
+---
+
+@fn Lower.value_of
+@purpose An input's scalar values, for a pin of type `ty`
+@sig (mut self, input: Input, ty: PinType) -> [ValueId]?
+@calls [Lower.literal, Lower.node]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 262
+
+---
+
+@fn Lower.literal
+@sig (mut self, lit: Literal, ty: PinType) -> [ValueId]?
+@calls [Builder.konst]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 272
+
+---
+
+@fn Lower.node
+@purpose A node's outputs, lowering it on first use
+@sig (mut self, id: str) -> Outputs?
+@calls [Lower.lower_node]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 288
+
+---
+
+@fn Lower.bound
+@purpose The type a node's generic pins took (as the checker bound it)
+@sig (self, id: str, def: NodeDef) -> PinType?
+@calls [concordia-graph/check.Report.pin_type, concordia-graph/check.literal_type]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 298
+
+---
+
+@fn Lower.lower_node
+@sig (mut self, id: str) -> Outputs?
+@calls [Sources.read, concordia-graph.NodeLibrary.get, Lower.unsupported, Lower.bound, Lower.layout, Lower.value_of, Lower.lower_op]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 317
+
+---
+
+@fn Lower.lower_op
+@purpose The op itself, on lowered inputs
+@sig (mut self, id: str, op: str, sty: ScalarTy, ins: dict[str, [ValueId]]) -> Outputs?
+@calls [Builder.zip, Builder.bin, Builder.clamp, Builder.un, Builder.saturate, Builder.length, Builder.dot, normalize, Lower.curve, Lower.unsupported]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 365
+
+---
+
+@fn Lower.curve
+@purpose `utility.curve` of x (its `curve` is a literal)
+@sig (mut self, id: str, x: ValueId) -> Outputs?
+@calls [Lower.unsupported, Builder.saturate, Builder.bin, Builder.f32]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 442
+
+---
+
+@type ValueId
+@kind alias
+@purpose A value's index: the instruction that defines it
+@fields
+  (alias): u32
+@source_file crates/concordia-graph/src/ir/mod.rs
+@source_line 17
+
+---
+
+@type ScalarTy
+@kind enum
+@purpose A scalar type
+@variants
+  | I32 — 32-bit integer (bools are 0 or 1)
+  | I64 — 64-bit integer
+  | F32 — 32-bit float
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash]
+@source_file crates/concordia-graph/src/ir/mod.rs
+@source_line 21
+
+---
+
+@type Scalar
+@kind enum
+@purpose A scalar value
+@variants
+  | I32(i32) — 32-bit integer (bools are 0 or 1)
+  | I64(i64) — 64-bit integer
+  | F32(f32) — 32-bit float
+@methods ty, bits
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-graph/src/ir/mod.rs
+@source_line 32
+
+---
+
+@fn Scalar.ty
+@purpose Its type
+@sig (self) -> ScalarTy
+@source_file crates/concordia-graph/src/ir/mod.rs
+@source_line 43
+
+---
+
+@fn Scalar.bits
+@purpose (type tag, bit pattern): equal exactly when two values are bit-identical
+@sig (self) -> (u8, u64)
+@source_file crates/concordia-graph/src/ir/mod.rs
+@source_line 52
+
+---
+
+@type UnOp
+@kind enum
+@purpose One-operand operations
+@variants
+  | Neg — −x (floats: the sign bit flips)
+  | Abs — |x| (integers wrap: |MIN| = MIN)
+  | Sqrt — √x
+  | Not — A bool's negation
+  | F32FromI32 — An `i32` as an `f32`
+  | I32FromF32 — An `f32` truncated to an `i32`, saturating (NaN is 0)
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-graph/src/ir/mod.rs
+@source_line 63
+
+---
+
+@type BinOp
+@kind enum
+@purpose Two-operand operations (comparisons give an `i32` bool)
+@variants
+  | Add — a + b (integers wrap)
+  | Sub — a − b
+  | Mul — a × b
+  | Div — a ÷ b (integers: ÷0 is 0, MIN ÷ −1 is MIN)
+  | Min — The smaller (floats: NaN wins, −0 < +0)
+  | Max — The larger
+  | Eq — a = b
+  | Ne — a ≠ b
+  | Lt — a < b
+  | Le — a ≤ b
+  | Gt — a > b
+  | Ge — a ≥ b
+  | And — Both bools
+  | Or — Either bool
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-graph/src/ir/mod.rs
+@source_line 80
+
+---
+
+@type Inst
+@kind enum
+@purpose An instruction; its result is the value with its index
+@variants
+  | Param(u32) — The function's `n`th scalar parameter
+  | Const(Scalar) — A constant
+  | Unary(UnOp, ScalarTy, ValueId) — `op` on a value of type `ty`
+  | Binary(BinOp, ScalarTy, ValueId, ValueId) — `op` on two values of type `ty`
+  | Select(ScalarTy, ValueId, ValueId, ValueId) — `cond ? a : b` (values of type `ty`)
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-graph/src/ir/mod.rs
+@source_line 113
+
+---
+
+@type Function
+@kind struct
+@purpose A lowered pure function
+@fields
+  params: [ScalarTy]
+  insts: [Inst]
+  tys: [ScalarTy]
+  outputs: [ValueId]
+@methods eval, eval_all, insts, params, results
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-graph/src/ir/mod.rs
+@source_line 128
+
+---
+
+@fn Function.eval
+@purpose Runs the function on scalar arguments
+@sig (self, args: [Scalar]) -> [Scalar] ! EvalError
+@calls [Function.eval_all]
+@source_file crates/concordia-graph/src/ir/eval.rs
+@source_line 26
+
+---
+
+@fn Function.eval_all
+@purpose Every value the function computes, by id (for traces)
+@sig (self, args: [Scalar]) -> [Scalar] ! EvalError
+@calls [eval::unary, eval::binary, select]
+@source_file crates/concordia-graph/src/ir/eval.rs
+@source_line 32
+
+---
+
+@fn Function.insts
+@purpose The instructions, in order
+@sig (self) -> [Inst]
+@source_file crates/concordia-graph/src/ir/mod.rs
+@source_line 137
+
+---
+
+@fn Function.params
+@purpose Scalar parameter types
+@sig (self) -> [ScalarTy]
+@source_file crates/concordia-graph/src/ir/mod.rs
+@source_line 142
+
+---
+
+@fn Function.results
+@purpose Scalar result types
+@sig (self) -> [ScalarTy]
+@source_file crates/concordia-graph/src/ir/mod.rs
+@source_line 147
+
+---
+
+@type CompiledFunction
+@kind struct
+@purpose A compiled pure Function graph
+@fields
+  ir: Function — The optimized IR (the interpreter runs it)
+  wasm: bytes — A core WASM module exporting `run(params…) -> (results…)`
+  params: [ScalarTy] — Scalar parameters: the signature's inputs in order, vectors as components
+  results: [ScalarTy] — Scalar results: the signature's outputs in order
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-graph/src/ir/mod.rs
+@source_line 154
+
+---
+
+@trait Sources
+@purpose Where state-dependent values come from: an event graph's component fields, variables and entry pins (M4 4.10b)....
+@requires
+  fn read(mut self, b: Builder, graph: Graph, id: str) -> Result[Outputs, Diagnostic]?
+  fn layout(self, ty: PinType) -> [ScalarTy]?
+@implementors [EventSources, NoSources]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 17
+
+---
+
+@fn Sources.read
+@purpose The node's outputs when it reads state (`None`: an ordinary node)
+@sig (mut self, b: Builder, graph: Graph, id: str) -> Result[Outputs, Diagnostic]?
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 19
+
+---
+
+@fn Sources.layout
+@purpose The scalar layout of a type the plain layout lacks (component structs)
+@sig (self, ty: PinType) -> [ScalarTy]?
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 26
+
+---
+
+@fn canon
+@sig (x: f32) -> f32
+@source_file crates/concordia-graph/src/ir/eval.rs
+@source_line 57
+
+---
+
+@fn bool32
+@sig (b: bool) -> Scalar
+@source_file crates/concordia-graph/src/ir/eval.rs
+@source_line 64
+
+---
+
+@fn eval::unary
+@purpose `op` on one value
+@sig (op: UnOp, a: Scalar) -> Scalar
+@calls [canon, bool32]
+@source_file crates/concordia-graph/src/ir/eval.rs
+@source_line 69
+
+---
+
+@fn eval::binary
+@purpose `op` on two values of one type
+@sig (op: BinOp, a: Scalar, b: Scalar) -> Scalar
+@calls [float, int]
+@source_file crates/concordia-graph/src/ir/eval.rs
+@source_line 87
+
+---
+
+@fn float
+@sig (op: BinOp, x: f32, y: f32) -> Scalar
+@calls [canon, wasm_min, wasm_max, bool32]
+@source_file crates/concordia-graph/src/ir/eval.rs
+@source_line 102
+
+---
+
+@fn wasm_min
+@purpose WASM `f32.min`: NaN if either is, −0 below +0
+@sig (x: f32, y: f32) -> f32
+@source_file crates/concordia-graph/src/ir/eval.rs
+@source_line 122
+
+---
+
+@fn wasm_max
+@purpose WASM `f32.max`: NaN if either is, +0 above −0
+@sig (x: f32, y: f32) -> f32
+@source_file crates/concordia-graph/src/ir/eval.rs
+@source_line 133
+
+---
+
+@fn int
+@purpose Integer `op` in `width` bits (values held as i64; `wrap` narrows the result)
+@sig (op: BinOp, x: i64, y: i64, wrap: fn(i64) -> Scalar, width: u32) -> Scalar
+@calls [bool32]
+@source_file crates/concordia-graph/src/ir/eval.rs
+@source_line 144
+
+---
+
+@fn select
+@purpose `cond ? a : b`
+@sig (cond: Scalar, a: Scalar, b: Scalar) -> Scalar
+@source_file crates/concordia-graph/src/ir/eval.rs
+@source_line 176
+
+---
+
+@fn compile_event
+@purpose Checks and compiles an Event graph named `name` against `lib` and `registry`
+@sig (name: str, graph: Graph, lib: NodeLibrary, registry: TypeRegistry) -> EventModule ! [Diagnostic]
+@calls [unsupported, vars_desc, concordia-reflect.TypeDesc.to_info, EventSources.new, lower_entry, finish]
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 22
+
+---
+
+@fn unsupported
+@sig (node: str?, pin: str?, message: str) -> Diagnostic
+@calls [concordia-graph/check.Diagnostic.at]
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 82
+
+---
+
+@fn vars_desc
+@purpose The graph's variables as a component (`graph.<name>.Vars`), defaults from the declarations; variables of types...
+@sig (name: str, graph: Graph, errors: [Diagnostic]) -> TypeDesc
+@calls [concordia-graph.PinType.parse, unsupported]
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 88
+
+---
+
+@fn literal_json
+@sig (l: Literal) -> Value?
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 134
+
+---
+
+@fn slots
+@purpose A type's scalars in a wire row: (offset, kind); `None` if any part isn't a scalar
+@sig (info: TypeInfo) -> [(usize, Kind)]?
+@calls [concordia-reflect.TypeRef.info, concordia-reflect/wire.layout, concordia-reflect/wire.Layout.stride, concordia-reflect/wire.field_offsets]
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 150
+
+---
+
+@fn is_self
+@purpose Whether an `entity`/`target` input names the graph's own entity (absent means it does)
+@sig (graph: Graph, input: Input?) -> bool
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 422
+
+---
+
+@fn lower_entry
+@purpose Walks the exec flow from the entry with a constant-true predicate
+@sig (l: Lower[EventSources], entry: str) -> None?
+@calls [Builder.konst, walk]
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 493
+
+---
+
+@fn walk
+@purpose Runs every statement linked from `from`'s exec output `pin`, under `pred`
+@sig (l: Lower[EventSources], from: str, pin: str, pred: ValueId, stack: [str]) -> None?
+@calls [Lower.unsupported, statement]
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 499
+
+---
+
+@fn input
+@purpose A data input's value for a pin of type `ty`
+@sig (l: Lower[EventSources], id: str, pin: str, ty: PinType) -> [ValueId]?
+@calls [Lower.value_of]
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 524
+
+---
+
+@fn and
+@sig (l: Lower[EventSources], a: ValueId, b: ValueId) -> ValueId
+@calls [Builder.bin]
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 534
+
+---
+
+@fn statement
+@sig (l: Lower[EventSources], id: str, pred: ValueId, stack: [str]) -> None?
+@calls [input, and, Builder.un, walk, set, raise, Lower.unsupported]
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 538
+
+---
+
+@fn set
+@purpose `set.<C>[.<field>]` or `var.set.<v>`.
+@sig (l: Lower[EventSources], id: str, op: str, pred: ValueId) -> None?
+@calls [is_self, Lower.unsupported, concordia-graph.PinType.of, field_type, input]
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 581
+
+---
+
+@fn field_type
+@sig (info: TypeInfo, field: usize) -> TypeRef?
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 630
+
+---
+
+@fn raise
+@purpose `raise.<S>`: a flag (the predicate) and the payload's fields
+@sig (l: Lower[EventSources], id: str, signal: str, pred: ValueId) -> None?
+@calls [is_self, Lower.unsupported, concordia-reflect/wire.layout, concordia-reflect/wire.Layout.stride, input, concordia-graph.PinType.of]
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 638
+
+---
+
+@fn finish
+@purpose The program: stores for written fields, then each raise's flag and payload
+@sig (l: Lower[EventSources], name: str, entry: Entry, index: usize) -> Program
+@calls [concordia-reflect/wire.layout, Builder.finish, optimize]
+@source_file crates/concordia-graph/src/ir/event.rs
+@source_line 680
+
+---
+
+@fn lower
+@purpose Lowers `graph` (already checked clean against `lib`)
+@sig (graph: Graph, lib: NodeLibrary, report: Report) -> Function ! [Diagnostic]
+@calls [concordia-graph/check.Diagnostic.at, Lower.params, Lower.outputs, Builder.finish]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 43
+
+---
+
+@fn scalars
+@purpose The scalar layout of a pin type (`None`: not compilable in 4.10).
+@sig (ty: PinType) -> [ScalarTy]?
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 76
+
+---
+
+@fn normalize
+@purpose v × (1/|v|) where that is finite and positive, else zero (as `normalize_or_zero`)
+@sig (b: Builder, v: [ValueId]) -> [ValueId]
+@calls [Builder.length, Builder.f32, Builder.bin, Builder.un, Builder.select]
+@source_file crates/concordia-graph/src/ir/lower.rs
+@source_line 478
+
+---
+
+@fn compile_function
+@purpose Checks, lowers, optimizes and compiles a pure Function graph
+@sig (graph: Graph, lib: NodeLibrary) -> CompiledFunction ! [Diagnostic]
+@calls [optimize, lower, emit, Function.results]
+@source_file crates/concordia-graph/src/ir/mod.rs
+@source_line 166
+
+---
+
+@fn optimize
+@purpose Folds constants and drops values nothing needs (parameters always stay)
+@sig (f: Function) -> Function
+@calls [eliminate, fold]
+@source_file crates/concordia-graph/src/ir/opt.rs
+@source_line 7
+
+---
+
+@fn fold
+@sig (f: Function) -> Function
+@calls [eval::unary, eval::binary, select]
+@source_file crates/concordia-graph/src/ir/opt.rs
+@source_line 11
+
+---
+
+@fn operands
+@sig (inst: Inst) -> [ValueId]
+@source_file crates/concordia-graph/src/ir/opt.rs
+@source_line 39
+
+---
+
+@fn eliminate
+@sig (f: Function) -> Function
+@calls [operands]
+@source_file crates/concordia-graph/src/ir/opt.rs
+@source_line 48
+
+---
+
+@fn val
+@sig (ty: ScalarTy) -> ValType
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 12
+
+---
+
+@fn emit
+@purpose The module's bytes
+@sig (f: Function) -> bytes
+@calls [val, Function.results, body]
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 21
+
+---
+
+@fn local
+@purpose Where value `v` lives: parameters keep their own slots, the rest follow them
+@sig (f: Function, v: ValueId) -> u32
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 43
+
+---
+
+@fn body
+@sig (f: Function) -> WasmFn
+@calls [val, compute, local]
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 50
+
+---
+
+@fn compute
+@purpose Pushes a (non-parameter) instruction's value; `loc` maps values to locals
+@sig (sink: InstructionSink, inst: Inst, loc: dyn fn(ValueId) -> u32) -> None
+@calls [konst, wasm::unary, wasm::binary]
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 67
+
+---
+
+@fn konst
+@sig (s: InstructionSink, c: Scalar) -> None
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 82
+
+---
+
+@fn wasm::unary
+@sig (s: InstructionSink, op: UnOp, ty: ScalarTy, a: fn() -> u32) -> None
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 90
+
+---
+
+@fn wasm::binary
+@sig (s: InstructionSink, op: BinOp, ty: ScalarTy, a: u32, b: u32) -> None
+@calls [int_div, f32_op, i32_op, i64_op]
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 122
+
+---
+
+@fn f32_op
+@sig (s: InstructionSink, op: BinOp) -> None
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 147
+
+---
+
+@fn i32_op
+@sig (s: InstructionSink, op: BinOp) -> None
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 165
+
+---
+
+@fn i64_op
+@sig (s: InstructionSink, op: BinOp) -> None
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 182
+
+---
+
+@fn int_div
+@purpose b == 0 ? 0 : (a == MIN && b == −1 ? a : a / b)
+@sig (s: InstructionSink, ty: ScalarTy, a: u32, b: u32) -> None
+@calls [val]
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 200
+
+---
+
+@fn mem
+@sig (offset: u64, align: u32) -> MemArg
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 260
+
+---
+
+@fn emit_program
+@purpose A program as a module exporting `memory` and `run()`, which runs every job of the image
+@sig (p: Program) -> bytes
+@calls [program_body]
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 270
+
+---
+
+@fn program_body
+@sig (p: Program) -> WasmFn
+@calls [val, mem, load, compute, row_address, put]
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 299
+
+---
+
+@fn row_address
+@purpose Pushes the address of the job's row in column `slot`
+@sig (s: InstructionSink, p: Program, slot: usize) -> None
+@calls [mem]
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 368
+
+---
+
+@fn load
+@purpose Pushes a parameter's value
+@sig (s: InstructionSink, p: Program, l: Load) -> None
+@calls [mem, row_address, get]
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 379
+
+---
+
+@fn get
+@sig (s: InstructionSink, kind: Kind, offset: u64) -> None
+@calls [mem]
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 401
+
+---
+
+@fn put
+@purpose Stores the value on the stack at the address below it; bools as one byte (0 or 1)
+@sig (s: InstructionSink, kind: Kind, offset: u64) -> None
+@calls [mem]
+@source_file crates/concordia-graph/src/ir/wasm.rs
+@source_line 411

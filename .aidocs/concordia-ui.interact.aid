@@ -1,0 +1,90 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-ui/interact
+@lang rust
+@version 0.0.0
+@purpose One tick of interaction (`ui.interact`, 2.7b.2): the `ui_*` actions move the pointer, press, drag, scroll and focus...
+@depends [concordia-ui]
+@aid_version 0.2
+@code_version git:ce56b685
+
+---
+
+@fn Tick.place_caret
+@purpose Puts `w`'s caret at UI point `q` (extending the selection when `extend`)
+@sig (mut self, w: EntityId, q: [f32; 2], extend: bool) -> None
+@calls [concordia-ui.byte_at, concordia-ui.UiTextBox.text_offset]
+@source_file crates/concordia-ui/src/interact/entry.rs
+@source_line 15
+
+---
+
+@fn Tick.spin_step
+@purpose Steps a spin box by `dir` steps and shows the new value
+@sig (mut self, w: EntityId, dir: f32) -> None
+@calls [Tick.set_spin]
+@source_file crates/concordia-ui/src/interact/entry.rs
+@source_line 35
+
+---
+
+@fn Tick.set_spin
+@purpose Sets a spin box's value (signalling a change) and rewrites its text
+@sig (mut self, w: EntityId, v: f32) -> None
+@calls [concordia-ui.UiSpinBox.format, concordia-ui.Tick.cue]
+@source_file crates/concordia-ui/src/interact/entry.rs
+@source_line 43
+
+---
+
+@fn Tick.commit
+@purpose Reads a spin box's typed text back into its value (clamped, rounded)
+@sig (mut self, w: EntityId) -> None
+@calls [Tick.set_spin]
+@source_file crates/concordia-ui/src/interact/entry.rs
+@source_line 64
+
+---
+
+@fn Tick.list_click
+@purpose Selects list item `i`: alone; added or removed with Ctrl; a range from the anchor with Shift (multi-select lists only)
+@sig (mut self, w: EntityId, i: u32) -> None
+@calls [concordia-ui.Tick.state, concordia-ui.Tick.cue]
+@source_file crates/concordia-ui/src/interact/entry.rs
+@source_line 74
+
+---
+
+@fn Tick.entry_keys
+@purpose Keys a focused text box, spin box or list uses (`None`: not one of them)
+@sig (mut self, f: EntityId, keys: Keys) -> bool?
+@calls [Tick.spin_step, concordia-ui.Tick.element, Tick.list_click]
+@source_file crates/concordia-ui/src/interact/entry.rs
+@source_line 104
+
+---
+
+@fn Tick.type_text
+@purpose Applies the tick's typed text to the focused, enabled text box
+@sig (mut self, inputs: [TextInput]) -> None
+@calls [concordia-ui.Tick.focused, concordia-ui.edit, Tick.commit]
+@source_file crates/concordia-ui/src/interact/entry.rs
+@source_line 134
+
+---
+
+@fn Tick.sync_spins
+@purpose Spin boxes show their value unless being typed in; leaving one commits what was typed
+@sig (mut self) -> None
+@calls [Tick.commit, Tick.set_spin]
+@source_file crates/concordia-ui/src/interact/entry.rs
+@source_line 156
+
+---
+
+@fn Tick.typing
+@purpose Whether a text box has focus (it takes the keyboard)
+@sig (self) -> bool
+@calls [concordia-ui.Tick.focused]
+@source_file crates/concordia-ui/src/interact/entry.rs
+@source_line 170

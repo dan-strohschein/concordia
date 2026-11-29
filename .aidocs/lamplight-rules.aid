@@ -1,0 +1,954 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module lamplight-rules
+@lang rust
+@version 0.0.0
+@purpose Lamplight's rules module, `lamplight` (M2 phase 2.10c.1): the lamplighter walks and lights lamps, lamps burn oil and...
+@depends [concordia-script-guest, lamplight-types]
+@aid_version 0.2
+@code_version git:3d483a93
+
+---
+
+@const CAN_MAX
+@purpose Oil a full can holds
+@type f32
+@value 100.0
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 4
+
+---
+
+@const LIGHT_COST
+@purpose Oil lighting a lamp takes from the can
+@type f32
+@value 20.0
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 6
+
+---
+
+@const LAMP_SECONDS
+@purpose Seconds a lamp burns on one lighting
+@type f32
+@value 60.0
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 8
+
+---
+
+@const SCORCH_PER_SECOND
+@purpose Health a lit light takes from a wisp per second
+@type f32
+@value 30.0
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 10
+
+---
+
+@const WISP_HEALTH
+@purpose A wisp's health
+@type f32
+@value 40.0
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 12
+
+---
+
+@const rules::NUMBER_TICKS
+@purpose Ticks of burning between burn numbers
+@type u32
+@value 30
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 14
+
+---
+
+@const SPIRIT_START
+@purpose Town Spirit at dusk
+@type u32
+@value 10
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 16
+
+---
+
+@const NIGHT_SECONDS
+@purpose The default night, in seconds
+@type f32
+@value 180.0
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 18
+
+---
+
+@const WALK_SPEED
+@purpose The lamplighter's walking speed (m/s)
+@type f32
+@value 3.5
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 20
+
+---
+
+@const REACH
+@purpose How far the lamplighter reaches to light a lamp (m)
+@type f32
+@value 2.0
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 22
+
+---
+
+@const REFILL_REACH
+@purpose How close a wagon's centre must be to refill the can (m)
+@type f32
+@value 4.5
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 25
+
+---
+
+@const STOPPED
+@purpose A wagon at or below this speed counts as stopped (m/s): the IDM creeps up on a standing person rather than halting
+@type f32
+@value 0.5
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 28
+
+---
+
+@const REFILL_COOLDOWN
+@purpose Seconds before a wagon refills again
+@type f32
+@value 5.0
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 30
+
+---
+
+@const SNUFF_REACH
+@purpose How close a Snuffer must be to snuff the can (m)
+@type f32
+@value 1.6
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 118
+
+---
+
+@const SNUFF_COST
+@purpose Oil one snuff takes
+@type f32
+@value 25.0
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 120
+
+---
+
+@const WALK_AMOUNT
+@purpose The graph parameter the walk blend reads
+@type str
+@value "walk_amount"
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/world.rs
+@source_line 22
+
+---
+
+@const LIGHT_NOW
+@purpose The trigger that fires the Light one-shot
+@type str
+@value "light_now"
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/world.rs
+@source_line 24
+
+---
+
+@const STARTLE_NOW
+@purpose The trigger that fires the Startle one-shot
+@type str
+@value "startle_now"
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/world.rs
+@source_line 26
+
+---
+
+@const LIT_EVENT
+@purpose The clip event at the top of the reach
+@type str
+@value "lit"
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/world.rs
+@source_line 28
+
+---
+
+@const NUMBER_HEIGHT
+@purpose How high above a wisp its numbers start, and how far they rise (m)
+@type f32
+@value 2.2
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/world.rs
+@source_line 30
+
+---
+
+@const NUMBER_RISE
+@type f32
+@value 1.5
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/world.rs
+@source_line 31
+
+---
+
+@const world::NUMBER_TICKS
+@purpose How long a number lasts (ticks at 60 Hz) and its rise (s)
+@type u32
+@value 60
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/world.rs
+@source_line 33
+
+---
+
+@const NUMBER_SECONDS
+@type f32
+@value 1.0
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/world.rs
+@source_line 34
+
+---
+
+@const SPIRIT_HEIGHT
+@purpose Spirit numbers rise over the fountain from this high (m)
+@type f32
+@value 4.0
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/world.rs
+@source_line 36
+
+---
+
+@type Lamplighter
+@kind struct
+@purpose The lamplighter: the oil in their can
+@fields
+  can: f32 — Oil in the can (0..100).
+  lit: u32 — Lamps they have lit this night
+  body: EntityId? — Their animated body (the skinned entity under them)
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 30
+
+---
+
+@fn Lamplighter.default
+@sig () -> Lamplighter
+@trait_impl Default
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 41
+
+---
+
+@type Lamp
+@kind struct
+@purpose A lamp's light (a static sphere sensor with a `PointLight`)
+@fields
+  oil: f32 — Seconds of oil left while lit
+  lit: bool — Burning
+  inside: [EntityId] — What stands in its light (from contact signals)
+  lumens: f32 — The `PointLight` power when lit
+  lit_cue: str — The cue played when it is lit (an asset reference; empty: none)
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 53
+
+---
+
+@fn Lamp.default
+@sig () -> Lamp
+@trait_impl Default
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 67
+
+---
+
+@type Wisp
+@kind struct
+@purpose A fog wisp
+@fields
+  health: f32 — Health left
+  burn_ticks: u32 — Ticks it has burned
+  pop_cue: str — The cue played when it pops (an asset reference; empty: none)
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 81
+
+---
+
+@fn Wisp.default
+@sig () -> Wisp
+@trait_impl Default
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 91
+
+---
+
+@type Night
+@kind struct
+@purpose The night: its phase, clock and score
+@fields
+  phase: str — `title`, `playing`, `paused`, `won` or `lost`
+  clock: f32 — Seconds played
+  length: f32 — The night's length in seconds
+  spirit: u32 — Town Spirit left
+  density: f32 — Fog thickness (wave sizes scale by it)
+  lamps_lit: u32 — Lamps lit this night
+  wisps_burned: u32 — Wisps burned away this night
+  name: str — The lamplighter's name
+  square: Vec3 — The square's centre (spirit numbers rise above it)
+  dawn_cues: [str] — Cues played at dawn (asset references)
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 103
+
+---
+
+@fn Night.default
+@sig () -> Night
+@trait_impl Default
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 129
+
+---
+
+@type Chase
+@kind struct
+@purpose A camera that follows the lamplighter at `offset`, looking down at them
+@fields
+  offset: Vec3 — Where the camera sits relative to the lamplighter
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 148
+
+---
+
+@fn Chase.default
+@sig () -> Chase
+@trait_impl Default
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 154
+
+---
+
+@type Wagon
+@kind struct
+@purpose An oil wagon: refills the lamplighter's can when stopped beside them
+@fields
+  cooldown: f32 — Seconds before it refills again
+  refills: u32 — Cans refilled this night
+  refill_cue: str — The cue played at a refill (an asset reference; empty: none)
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 164
+
+---
+
+@fn Wagon.default
+@sig () -> Wagon
+@trait_impl Default
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 174
+
+---
+
+@type Number
+@kind struct
+@purpose A floating number: it despawns when `ticks_left` runs out
+@fields
+  ticks_left: u32 — Ticks until it goes
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 186
+
+---
+
+@type Snuffer
+@kind struct
+@purpose A Snuffer (M4 4.13a): a shade from the harbour fog that snuffs the lamplighter's can
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 195
+
+---
+
+@type Snuff
+@kind struct
+@purpose Signal: a Snuffer at `at` cast `snuff` at this lamplighter
+@fields
+  at: Vec3 — Where the Snuffer stood
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 200
+
+---
+
+@type Snuffed
+@kind struct
+@purpose Signal: a snuff landed on this lamplighter, taking `amount` oil
+@fields
+  amount: f32 — Oil taken
+  at: Vec3 — Where the Snuffer stood
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 208
+
+---
+
+@type Reached
+@kind struct
+@purpose Signal: the body's `lit` event fired (on its walker)
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 218
+
+---
+
+@type Kindle
+@kind struct
+@purpose Signal: the lamplighter's `lit` event fired at `at` (on the lamplighter)
+@fields
+  at: Vec3 — Where the lamplighter stands
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 223
+
+---
+
+@type Lit
+@kind struct
+@purpose Signal: a lamp was lit for this lamplighter (on the lamplighter)
+@fields
+  lamp: EntityId? — The lamp's light
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 231
+
+---
+
+@type Scorch
+@kind struct
+@purpose Signal: this entity stands in a lit lamp's light this tick (one per light)
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 239
+
+---
+
+@type Popped
+@kind struct
+@purpose Signal: a wisp burned away at `at` (on the night entity)
+@fields
+  wisp: EntityId? — The wisp (now gone)
+  at: Vec3 — Where
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 244
+
+---
+
+@type SpiritLost
+@kind struct
+@purpose Signal: a wisp reached the square (on the night entity)
+@fields
+  wisp: EntityId? — The wisp (now gone)
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 254
+
+---
+
+@type Refill
+@kind struct
+@purpose Signal: a wagon filled this lamplighter's can (on the lamplighter)
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 262
+
+---
+
+@type Where
+@kind struct
+@purpose Signal: where the lamplighter is (on the lamplighter, every tick)
+@fields
+  at: Vec3 — Their feet
+  can: f32 — The oil in their can
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 267
+
+---
+
+@type Control
+@kind struct
+@purpose A control on a menu, by what it does: `name`, `length`, `fog`, `start`, `resume`, `again`, or a bus name (`Music`,...
+@fields
+  role: str — What it does
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 278
+
+---
+
+@type Screen
+@kind struct
+@purpose A screen (a UI root) shown in some of the night's phases
+@fields
+  phases: [str] — The phases it shows in
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 286
+
+---
+
+@type Readout
+@kind struct
+@purpose A HUD or end-screen readout: `oil`, `spirit` (bars), `clock`, `lamps` or `result` (text)
+@fields
+  field: str — What it shows
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 294
+
+---
+
+@type Records
+@kind struct
+@purpose The night-records list (a `UiList`): one row per night played this session
+@fields
+  rows: u32 — Rows so far
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 302
+
+---
+
+@type RecordRow
+@kind struct
+@purpose A row of the night-records list
+@fields
+  night: u32 — Which night (from 0)
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 310
+
+---
+
+@type Setting
+@kind struct
+@purpose Signal: a title-screen control's value (on the night entity, every tick)
+@fields
+  role: str — The control's role
+  value: f32 — A number (length, fog choice)
+  text: str — Text (the name)
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 318
+
+---
+
+@type Command
+@kind struct
+@purpose Signal: a button or key asks the night to `start`, `pause`, `resume` or go `again`
+@fields
+  action: str — What to do
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 330
+
+---
+
+@type Ended
+@kind struct
+@purpose Signal: a night ended (on the night entity)
+@fields
+  name: str — The lamplighter's name
+  won: bool — Dawn came with spirit left
+  lamps: u32 — Lamps lit
+  burned: u32 — Wisps burned
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 338
+
+---
+
+@type Lamplight
+@kind struct
+@purpose The module
+@methods describe, run
+@implements [Module]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 350
+
+---
+
+@fn Lamplight.describe
+@sig () -> ModuleDesc
+@calls [concordia-script-guest.describe_type, concordia-script-guest.processor, concordia-script-guest.ProcessorBuilder.writes, concordia-script-guest.ProcessorBuilder.reads, concordia-script-guest.ProcessorBuilder.receives, concordia-script-guest.ProcessorBuilder.after, concordia-script-guest.ProcessorBuilder.build, concordia-script-guest.ProcessorBuilder.with, concordia-script-guest.ProcessorBuilder.without]
+@trait_impl Module
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 353
+
+---
+
+@fn Lamplight.run
+@sig (name: str, ctx: RunCtx) -> None ! str
+@calls [world::walk, body, lamps, wisps, numbers, wagons, night, screens, readouts, bars, records, spinners, dropdowns, textboxes, sliders, buttons, chase, snuffers]
+@trait_impl Module
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
+@source_line 513
+
+---
+
+@type Outcome
+@kind enum
+@purpose How a night ended
+@variants
+  | Won — Dawn came with spirit left
+  | Lost — Town Spirit ran out
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 34
+
+---
+
+@fn can_light
+@purpose Whether the can holds enough oil to light a lamp
+@sig (can: f32) -> bool
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 42
+
+---
+
+@fn burn_lamp
+@purpose A lit lamp's oil after `dt` seconds (never below 0; at 0 the lamp is out)
+@sig (oil: f32, dt: f32) -> f32
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 47
+
+---
+
+@fn scorch
+@purpose A wisp's health after `dt` seconds in `lights` lit lights, and whether it popped
+@sig (health: f32, lights: u32, dt: f32) -> (f32, bool)
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 52
+
+---
+
+@fn burn_number
+@purpose The burn number to show after `ticks` ticks of burning (at 60 Hz) in `lights` lights, if one is due: the health...
+@sig (ticks: u32, lights: u32) -> u32?
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 62
+
+---
+
+@fn pop_number
+@purpose The number a popping wisp shows after `ticks` ticks of burning in `lights` lights: the burn since its last burn...
+@sig (ticks: u32, lights: u32) -> u32?
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 72
+
+---
+
+@fn outcome
+@purpose The night's outcome at `clock` seconds of `length`, with `spirit` left, if it is over
+@sig (clock: f32, length: f32, spirit: u32) -> Outcome?
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 79
+
+---
+
+@fn rules::walk
+@purpose The walking velocity for the `walk` axis (x right, y up = north, −Z), and the graph's `walk_amount` (0..1). Axes...
+@sig (axis: [f32; 2]) -> ([f32; 3], f32)
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 91
+
+---
+
+@fn nearest_unlit
+@purpose The nearest unlit lamp within `REACH` of `at`, as an index into `lamps` (position, lit); the first wins a tie
+@sig (at: [f32; 3], lamps: [([f32; 3], bool)]) -> usize?
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 101
+
+---
+
+@fn can_refill
+@purpose Whether a wagon `distance` away, going `speed`, with `cooldown` seconds left, refills a can holding `can` oil
+@sig (distance: f32, speed: f32, cooldown: f32, can: f32) -> bool
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 113
+
+---
+
+@fn snuff
+@purpose The oil a `snuff` from `distance` takes from a can holding `can`, if it lands
+@sig (can: f32, distance: f32) -> f32?
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 123
+
+---
+
+@fn next_phase
+@purpose The phase a command moves the night to from `phase`, if it applies there
+@sig (phase: str, action: str) -> str?
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 129
+
+---
+
+@fn dawn_in
+@purpose "Dawn in m:ss": the whole seconds left until dawn, rounded up
+@sig (clock: f32, length: f32) -> str
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 141
+
+---
+
+@fn result_line
+@purpose The end screen's line for an outcome phase
+@sig (phase: str) -> str
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 147
+
+---
+
+@fn density
+@purpose The fog density each fog choice (Thin, Normal, Thick) stands for
+@sig (choice: u32) -> f32
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/rules.rs
+@source_line 156
+
+---
+
+@fn screens::night_tick
+@purpose The night as last broadcast, and the night entity
+@sig (ctx: RunCtx) -> (EntityId, NightTick)? ! str
+@calls [concordia-script-guest.RunCtx.signals]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/screens.rs
+@source_line 15
+
+---
+
+@fn screens
+@purpose Screens show in their phases
+@sig (ctx: RunCtx) -> None ! str
+@calls [screens::night_tick, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.write]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/screens.rs
+@source_line 20
+
+---
+
+@fn readouts
+@purpose Text readouts: the dawn clock, lamps lit, and the night's result
+@sig (ctx: RunCtx) -> None ! str
+@calls [screens::night_tick, concordia-script-guest.RunCtx.read, dawn_in, result_line, lamplight-types.UiText.centred, concordia-script-guest.RunCtx.write]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/screens.rs
+@source_line 33
+
+---
+
+@fn bars
+@purpose Bars: the can's oil and Town Spirit
+@sig (ctx: RunCtx) -> None ! str
+@calls [screens::night_tick, concordia-script-guest.RunCtx.signals, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.write]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/screens.rs
+@source_line 55
+
+---
+
+@fn records
+@purpose The records list gains a row for each night that ends
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.signals, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.spawn_template, concordia-script-guest.RunCtx.insert, lamplight-types.UiText.centred, concordia-script-guest.RunCtx.write]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/screens.rs
+@source_line 75
+
+---
+
+@fn report
+@purpose Tells the night a control's value
+@sig (ctx: RunCtx, night: EntityId, setting: Setting) -> None ! str
+@calls [concordia-script-guest.RunCtx.signal]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/screens.rs
+@source_line 111
+
+---
+
+@fn spinners
+@purpose Spin boxes report their numbers (the night's length)
+@sig (ctx: RunCtx) -> None ! str
+@calls [screens::night_tick, concordia-script-guest.RunCtx.read, report]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/screens.rs
+@source_line 116
+
+---
+
+@fn dropdowns
+@purpose Dropdowns report their choices (the fog)
+@sig (ctx: RunCtx) -> None ! str
+@calls [screens::night_tick, concordia-script-guest.RunCtx.read, report]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/screens.rs
+@source_line 134
+
+---
+
+@fn textboxes
+@purpose Text boxes report their text (the name)
+@sig (ctx: RunCtx) -> None ! str
+@calls [screens::night_tick, concordia-script-guest.RunCtx.read, report]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/screens.rs
+@source_line 153
+
+---
+
+@fn sliders
+@purpose Volume sliders set their bus's gain as they move
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.signals, concordia-script-guest.RunCtx.signal]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/screens.rs
+@source_line 171
+
+---
+
+@fn buttons
+@purpose Buttons ask the night to do what they say
+@sig (ctx: RunCtx) -> None ! str
+@calls [screens::night_tick, concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.signals, concordia-script-guest.RunCtx.signal]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/screens.rs
+@source_line 187
+
+---
+
+@fn row
+@purpose The row of `id` in this batch
+@sig (ids: [EntityId], id: EntityId) -> usize?
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/world.rs
+@source_line 39
+
+---
+
+@fn world::night_tick
+@purpose The night as last broadcast (none before the first broadcast arrives) and the night entity
+@sig (ctx: RunCtx) -> (EntityId, NightTick)? ! str
+@calls [concordia-script-guest.RunCtx.signals]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/world.rs
+@source_line 44
+
+---
+
+@fn vec3
+@sig (v: [f32; 3]) -> Vec3
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/world.rs
+@source_line 48
+
+---
+
+@fn yaw
+@sig (angle: f32) -> Quat
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/world.rs
+@source_line 52
+
+---
+
+@fn world::walk
+@purpose The lamplighter: walks by the `walk` axis, asks the body for the Light one-shot, kindles at the `lit` event, pays...
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.ids, world::night_tick, lamplight-types.NightTick.playing, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.signals, row, snuff, concordia-script-guest.RunCtx.signal, rules::walk, lamplight-types.InputActions.axis, vec3, yaw, lamplight-types.InputActions.just_pressed, can_light, concordia-script-guest.RunCtx.write]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/world.rs
+@source_line 58
+
+---
+
+@fn snuffers
+@purpose Snuffers: each `snuff` a Snuffer casts goes to its target with where the Snuffer stands
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.signals, row, concordia-script-guest.RunCtx.signal]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/world.rs
+@source_line 151
+
+---
+
+@fn body
+@purpose A walker's body: takes its `Stride` into the graph, and tells the walker when `lit` fires
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.signals, row, concordia-script-guest.RunCtx.signal, concordia-script-guest.RunCtx.write]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/world.rs
+@source_line 170
+
+---
+
+@fn lamps
+@purpose Lamps: track what stands in their light, light at a kindle in reach, burn oil, go out, and scorch what is inside...
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.dt, world::night_tick, lamplight-types.NightTick.playing, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.signals, row, nearest_unlit, concordia-script-guest.RunCtx.signal, burn_lamp, concordia-script-guest.RunCtx.write]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/world.rs
+@source_line 199
+
+---
+
+@fn number
+@purpose Spawns a rising number reading `text` from template `template` at `at`
+@sig (ctx: RunCtx, template: str, at: Vec3, text: str, cue: str?) -> None ! str
+@calls [concordia-script-guest.RunCtx.spawn_template, concordia-script-guest.RunCtx.insert, lamplight-types.Transform.at, lamplight-types.UiText.centred, concordia-script-guest.RunCtx.signal]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/world.rs
+@source_line 273
+
+---
+
+@fn wisps
+@purpose Wisps: burn in lamplight (with numbers and a sizzle), pop at no health, and cost spirit when they reach the square
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.dt, concordia-script-guest.RunCtx.signals, concordia-script-guest.RunCtx.despawn, world::night_tick, concordia-script-guest.RunCtx.read, row, concordia-script-guest.RunCtx.signal, lamplight-types.NightTick.playing, scorch, pop_number, number, burn_number, concordia-script-guest.RunCtx.write]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/world.rs
+@source_line 314
+
+---
+
+@fn wagons
+@purpose Wagons: refill a lamplighter's can when stopped close by, then wait out a cooldown
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.dt, world::night_tick, lamplight-types.NightTick.playing, concordia-script-guest.RunCtx.signals, concordia-script-guest.RunCtx.read, can_refill, concordia-script-guest.RunCtx.signal, concordia-script-guest.RunCtx.write]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/world.rs
+@source_line 383
+
+---
+
+@fn numbers
+@purpose Floating numbers: count down and go
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.despawn, concordia-script-guest.RunCtx.write]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/world.rs
+@source_line 418
+
+---
+
+@fn night
+@purpose The night: runs the clock while played, counts lamps, pops and spirit, ends at dawn or with no spirit, and tells...
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.dt, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.signals, density, next_phase, concordia-script-guest.RunCtx.signal, number, outcome, concordia-script-guest.RunCtx.write]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/world.rs
+@source_line 432
+
+---
+
+@fn chase
+@purpose The chase camera: sits at `offset` from where the lamplighter was, looking down at them
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.signals, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.write]
+@source_file examples/m2-lamplight/scripts/lamplight-rules/src/world.rs
+@source_line 520

@@ -1,0 +1,761 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module recast-sys
+@lang rust
+@version 0.0.0
+@purpose Vendored Recast and Detour v1.6.0 (zlib) through Concordia's flat C shim, and the safe API over it
+@aid_version 0.2
+@code_version git:5b1c3035
+
+---
+
+@const CR_OK
+@type i32
+@value 0
+@source_file crates/recast-sys/src/ffi.rs
+@source_line 6
+
+---
+
+@const CR_EMPTY
+@type i32
+@value 1
+@source_file crates/recast-sys/src/ffi.rs
+@source_line 7
+
+---
+
+@const CR_ERR_NOT_FOUND
+@type i32
+@value -21
+@source_file crates/recast-sys/src/ffi.rs
+@source_line 8
+
+---
+
+@const CR_AREA_BLOCKED
+@type u8
+@value 1
+@source_file crates/recast-sys/src/ffi.rs
+@source_line 9
+
+---
+
+@const CR_AREA_WALKABLE
+@type u8
+@value 63
+@source_file crates/recast-sys/src/ffi.rs
+@source_line 10
+
+---
+
+@const CR_MAX_AREAS
+@type usize
+@value 64
+@source_file crates/recast-sys/src/ffi.rs
+@source_line 11
+
+---
+
+@const CR_MAX_VERTS_PER_POLY
+@type usize
+@value 6
+@source_file crates/recast-sys/src/ffi.rs
+@source_line 12
+
+---
+
+@const RECAST_VERSION
+@purpose The vendored recastnavigation release
+@type str
+@value "1.6.0"
+@source_file crates/recast-sys/src/lib.rs
+@source_line 16
+
+---
+
+@const MAX_VERTS_PER_POLY
+@purpose Most vertices a navmesh polygon has
+@type usize
+@value ffi::CR_MAX_VERTS_PER_POLY
+@source_file crates/recast-sys/src/lib.rs
+@source_line 19
+
+---
+
+@type BuildStage
+@kind enum
+@purpose The Recast build stage that failed
+@variants
+  | Heightfield — Creating the voxel heightfield
+  | Rasterize — Rasterizing triangles
+  | Compact — Compacting the heightfield
+  | Erode — Eroding by the agent radius
+  | Regions — Partitioning into regions
+  | Contours — Tracing contours
+  | PolyMesh — Building polygons
+  | Detail — Building the detail mesh
+  | NavData — Packing Detour tile data
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/recast-sys/src/error.rs
+@source_line 5
+
+---
+
+@type RecastError
+@kind enum
+@purpose A Recast or Detour failure
+@variants
+  | Input(str) — Input was rejected before or by the shim
+  | Alloc — Recast or Detour ran out of memory
+  | Build(BuildStage) — A build stage failed
+  | AddTile — A tile could not be added (bad data, or its slot is taken)
+  | NotFound — No polygon near the point, or a stale polygon reference
+  | Query — A Detour query failed
+@methods from_code
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/recast-sys/src/error.rs
+@source_line 28
+
+---
+
+@fn RecastError.from_code
+@purpose The error for a shim status code (`CR_OK` and `CR_EMPTY` are not errors)
+@sig (code: i32) -> RecastError
+@source_file crates/recast-sys/src/error.rs
+@source_line 51
+
+---
+
+@type cr_config
+@kind struct
+@fields
+  cell_size: f32
+  cell_height: f32
+  agent_height: f32
+  agent_radius: f32
+  agent_max_climb: f32
+  agent_max_slope_deg: f32
+  tile_size: i32
+  region_min_size: i32
+  region_merge_size: i32
+  edge_max_len: f32
+  edge_max_error: f32
+  verts_per_poly: i32
+  detail_sample_dist: f32
+  detail_sample_max_error: f32
+@implements [Debug, Clone, Copy]
+@source_file crates/recast-sys/src/ffi.rs
+@source_line 16
+
+---
+
+@type cr_box_mark
+@kind struct
+@fields
+  min: [f32; 3]
+  max: [f32; 3]
+  area: u8
+  pad: [u8; 3]
+@implements [Debug, Clone, Copy]
+@source_file crates/recast-sys/src/ffi.rs
+@source_line 35
+
+---
+
+@type cr_tile_input
+@kind struct
+@fields
+  verts: *f32
+  tris: *i32
+  marks: *cr_box_mark
+  vert_count: i32
+  tri_count: i32
+  mark_count: i32
+  tile_x: i32
+  tile_y: i32
+  bmin: [f32; 3]
+  bmax: [f32; 3]
+@implements [Debug, Clone, Copy]
+@source_file crates/recast-sys/src/ffi.rs
+@source_line 44
+
+---
+
+@type cr_poly
+@kind struct
+@fields
+  r#ref: u64
+  verts: [f32; CR_MAX_VERTS_PER_POLY*3]
+  vert_count: u8
+  area: u8
+  pad: [u8; 6]
+@implements [Debug, Clone, Copy]
+@source_file crates/recast-sys/src/ffi.rs
+@source_line 59
+
+---
+
+@type cr_filter
+@kind struct
+@fields
+  area_cost: [f32; CR_MAX_AREAS]
+@implements [Debug, Clone, Copy]
+@source_file crates/recast-sys/src/ffi.rs
+@source_line 69
+
+---
+
+@type cr_navmesh
+@kind struct
+@fields
+  _private: [u8; 0]
+@source_file crates/recast-sys/src/ffi.rs
+@source_line 74
+
+---
+
+@type cr_query
+@kind struct
+@fields
+  _private: [u8; 0]
+@source_file crates/recast-sys/src/ffi.rs
+@source_line 79
+
+---
+
+@type PolyRef
+@kind newtype
+@purpose A navmesh polygon reference
+@fields
+  0: NonZeroU64
+@methods new, raw
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/recast-sys/src/navmesh.rs
+@source_line 12
+
+---
+
+@fn PolyRef.new
+@sig (raw: u64) -> PolyRef?
+@source_file crates/recast-sys/src/navmesh.rs
+@source_line 15
+
+---
+
+@fn PolyRef.raw
+@sig (self) -> u64
+@source_file crates/recast-sys/src/navmesh.rs
+@source_line 19
+
+---
+
+@type NavMeshParams
+@kind struct
+@purpose The tile grid
+@fields
+  origin: [f32; 3] — World position of tile (0, 0)'s lower corner
+  tile_width: f32 — Tile width along x
+  tile_depth: f32 — Tile depth along z
+  max_tiles: u32 — Most tiles
+  max_polys_per_tile: u32 — Most polygons in one tile
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/recast-sys/src/navmesh.rs
+@source_line 26
+
+---
+
+@type TileInfo
+@kind struct
+@purpose A filled tile
+@fields
+  slot: u32 — Its slot (for [`DtNavMesh::poly`])
+  tile: [i32; 2] — Grid position
+  polys: u32 — Ground polygons
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/recast-sys/src/navmesh.rs
+@source_line 41
+
+---
+
+@type Poly
+@kind struct
+@purpose One ground polygon
+@fields
+  reference: PolyRef — Its reference
+  vertices: [f32] — Its vertices, counter-clockwise seen from above
+  area: Area — Its area
+@implements [Debug, Clone, PartialEq]
+@source_file crates/recast-sys/src/navmesh.rs
+@source_line 52
+
+---
+
+@type DtNavMesh
+@kind struct
+@purpose A Detour navmesh (owned; freed on drop)
+@fields
+  ptr: NonNull[cr_navmesh]
+@methods new, add_tile, as_ptr, tiles, poly, polys, links, drop
+@implements [Debug, Send, Sync, Drop]
+@source_file crates/recast-sys/src/navmesh.rs
+@source_line 63
+
+---
+
+@fn DtNavMesh.new
+@purpose An empty navmesh over `params`' tile grid
+@sig (params: NavMeshParams) -> DtNavMesh ! RecastError
+@source_file crates/recast-sys/src/navmesh.rs
+@source_line 75
+
+---
+
+@fn DtNavMesh.add_tile
+@purpose Adds a built tile at its grid position (the data is copied)
+@sig (mut self, tile: TileData) -> None ! RecastError
+@calls [TileData.bytes, RecastError.from_code]
+@source_file crates/recast-sys/src/navmesh.rs
+@source_line 95
+
+---
+
+@fn DtNavMesh.as_ptr
+@sig (self) -> *cr_navmesh
+@source_file crates/recast-sys/src/navmesh.rs
+@source_line 106
+
+---
+
+@fn DtNavMesh.tiles
+@purpose Every filled tile, in slot order
+@sig (self) -> [TileInfo]
+@calls [DtNavMesh.as_ptr]
+@source_file crates/recast-sys/src/navmesh.rs
+@source_line 111
+
+---
+
+@fn DtNavMesh.poly
+@purpose Ground polygon `index` of the tile in `slot`
+@sig (self, slot: u32, index: u32) -> Poly ! RecastError
+@calls [DtNavMesh.as_ptr, RecastError.from_code, PolyRef.new, Area.cost]
+@source_file crates/recast-sys/src/navmesh.rs
+@source_line 131
+
+---
+
+@fn DtNavMesh.polys
+@purpose Every ground polygon, tile by tile
+@sig (self) -> [Poly]
+@calls [DtNavMesh.tiles, DtNavMesh.poly]
+@source_file crates/recast-sys/src/navmesh.rs
+@source_line 163
+
+---
+
+@fn DtNavMesh.links
+@purpose The polygons linked to `poly` across its edges (within and between tiles)
+@sig (self, poly: PolyRef) -> [PolyRef] ! RecastError
+@calls [DtNavMesh.as_ptr, PolyRef.raw, RecastError.from_code, PolyRef.new]
+@source_file crates/recast-sys/src/navmesh.rs
+@source_line 171
+
+---
+
+@fn DtNavMesh.drop
+@sig (mut self) -> None
+@trait_impl Drop
+@source_file crates/recast-sys/src/navmesh.rs
+@source_line 193
+
+---
+
+@type AreaCosts
+@kind newtype
+@purpose Travel cost per area id
+@fields
+  0: [f32; ffi::CR_MAX_AREAS]
+@methods default, set, filter
+@implements [Debug, Clone, Copy, PartialEq, Default]
+@source_file crates/recast-sys/src/query.rs
+@source_line 12
+
+---
+
+@fn AreaCosts.default
+@sig () -> AreaCosts
+@trait_impl Default
+@source_file crates/recast-sys/src/query.rs
+@source_line 15
+
+---
+
+@fn AreaCosts.set
+@purpose Sets area `id`'s cost (finite, at least 1)
+@sig (mut self, id: u8, cost: f32) -> None ! RecastError
+@source_file crates/recast-sys/src/query.rs
+@source_line 22
+
+---
+
+@fn AreaCosts.filter
+@sig (self) -> cr_filter
+@source_file crates/recast-sys/src/query.rs
+@source_line 32
+
+---
+
+@type Corridor
+@kind struct
+@purpose A polygon corridor
+@fields
+  polys: [PolyRef] — Polygons from start to the last one reached
+  partial: bool — The end polygon was not reached; the corridor ends at the closest polygon instead
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/recast-sys/src/query.rs
+@source_line 39
+
+---
+
+@type RayResult
+@kind struct
+@purpose A surface raycast's result
+@fields
+  hit: f32? — Fraction along the ray where a wall was hit, or `None` when the end was reached
+  normal: [f32; 3] — The wall's normal (zero when nothing was hit)
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/recast-sys/src/query.rs
+@source_line 48
+
+---
+
+@type SurfaceMove
+@kind struct
+@purpose Where a surface move ended, and the polygons it crossed
+@fields
+  position: [f32; 3] — The reached point (its height is the end's; read the surface with `poly_height`)
+  visited: [PolyRef] — Polygons crossed, from the start's to the one holding `position`
+@implements [Debug, Clone, PartialEq]
+@source_file crates/recast-sys/src/query.rs
+@source_line 57
+
+---
+
+@type RayPath
+@kind struct
+@purpose A surface raycast and the polygons it crossed
+@fields
+  ray: RayResult — Where it stopped
+  polys: [PolyRef] — Polygons crossed, from the start's
+@implements [Debug, Clone, PartialEq]
+@source_file crates/recast-sys/src/query.rs
+@source_line 66
+
+---
+
+@type DtQuery
+@kind struct
+@purpose A Detour query object (its node pool is reused between calls)
+@fields
+  ptr: NonNull[cr_query]
+  _mesh: Arc[DtNavMesh]
+@methods new, nearest, find_path, straight_path, raycast, move_along_surface, poly_height, raycast_path, local_neighbourhood, wall_segments, drop
+@implements [Debug, Send, Drop]
+@source_file crates/recast-sys/src/query.rs
+@source_line 75
+
+---
+
+@fn DtQuery.new
+@purpose A query over `mesh` with a pool of `max_nodes` search nodes (1..=65535).
+@sig (mesh: Arc[DtNavMesh], max_nodes: u16) -> DtQuery ! RecastError
+@calls [DtNavMesh.as_ptr]
+@source_file crates/recast-sys/src/query.rs
+@source_line 100
+
+---
+
+@fn DtQuery.nearest
+@purpose The nearest polygon and point within `center ± half_extents`, if any
+@sig (mut self, costs: AreaCosts, center: [f32; 3], half_extents: [f32; 3]) -> (PolyRef, [f32; 3])? ! RecastError
+@calls [finite, AreaCosts.filter, check, from_raw]
+@source_file crates/recast-sys/src/query.rs
+@source_line 109
+
+---
+
+@fn DtQuery.find_path
+@purpose The corridor from `start` to `end` (each a polygon and a point on it), at most `max` polygons
+@sig (mut self, costs: AreaCosts, start: (PolyRef, [f32; 3]), end: (PolyRef, [f32; 3]), max: usize) -> Corridor ! RecastError
+@calls [finite, AreaCosts.filter, raw, check]
+@source_file crates/recast-sys/src/query.rs
+@source_line 136
+
+---
+
+@fn DtQuery.straight_path
+@purpose Corner points along `corridor` from `start` to `end` (both included), at most `max`
+@sig (mut self, start: [f32; 3], end: [f32; 3], corridor: [PolyRef], max: usize) -> [f32] ! RecastError
+@calls [finite, raw, check]
+@source_file crates/recast-sys/src/query.rs
+@source_line 171
+
+---
+
+@fn DtQuery.raycast
+@purpose Walks the surface from `start` (on `poly`) toward `end`
+@sig (mut self, costs: AreaCosts, poly: PolyRef, start: [f32; 3], end: [f32; 3]) -> RayResult ! RecastError
+@calls [finite, AreaCosts.filter, raw, check]
+@source_file crates/recast-sys/src/query.rs
+@source_line 204
+
+---
+
+@fn DtQuery.move_along_surface
+@purpose Moves from `start` (on `poly`) toward `end` along the surface, sliding along walls, crossing at most `max_visited`...
+@sig (mut self, costs: AreaCosts, poly: PolyRef, start: [f32; 3], end: [f32; 3], max_visited: usize) -> SurfaceMove ! RecastError
+@calls [finite, slots, AreaCosts.filter, raw, check, refs]
+@source_file crates/recast-sys/src/query.rs
+@source_line 237
+
+---
+
+@fn DtQuery.poly_height
+@purpose The surface height of `poly` under `pos`, or `None` when `pos` is outside it
+@sig (mut self, poly: PolyRef, pos: [f32; 3]) -> f32? ! RecastError
+@calls [finite, raw, check]
+@source_file crates/recast-sys/src/query.rs
+@source_line 272
+
+---
+
+@fn DtQuery.raycast_path
+@purpose `raycast`, also listing up to `max` polygons the ray crossed (1..=65536).
+@sig (mut self, costs: AreaCosts, poly: PolyRef, start: [f32; 3], end: [f32; 3], max: usize) -> RayPath ! RecastError
+@calls [finite, slots, AreaCosts.filter, raw, check, refs]
+@source_file crates/recast-sys/src/query.rs
+@source_line 289
+
+---
+
+@fn DtQuery.local_neighbourhood
+@purpose `findLocalNeighbourhood`: up to `max` polygons (1..=65536) around `poly`, its own first, reachable within `radius`...
+@sig (mut self, costs: AreaCosts, poly: PolyRef, center: [f32; 3], radius: f32, max: usize) -> [PolyRef] ! RecastError
+@calls [finite, slots, AreaCosts.filter, raw, check, refs]
+@source_file crates/recast-sys/src/query.rs
+@source_line 329
+
+---
+
+@fn DtQuery.wall_segments
+@purpose `getPolyWallSegments`: up to `max` (1..=65536) of `poly`'s walls, the edges with no passable neighbour, as point...
+@sig (mut self, costs: AreaCosts, poly: PolyRef, max: usize) -> [[f32] ! RecastError
+@calls [slots, AreaCosts.filter, raw, check]
+@source_file crates/recast-sys/src/query.rs
+@source_line 366
+
+---
+
+@fn DtQuery.drop
+@sig (mut self) -> None
+@trait_impl Drop
+@source_file crates/recast-sys/src/query.rs
+@source_line 413
+
+---
+
+@type BuildConfig
+@kind struct
+@purpose Recast build settings, in world units unless noted
+@fields
+  cell_size: f32 — Voxel size on the ground plane
+  cell_height: f32 — Voxel height
+  agent_height: f32 — Agent height (clearance)
+  agent_radius: f32 — Agent radius (walls are eroded by it)
+  agent_max_climb: f32 — Tallest step an agent climbs
+  agent_max_slope_deg: f32 — Steepest walkable slope in degrees
+  tile_size: u32 — Cells per tile side
+  region_min_size: u32 — Cells per side of the smallest region kept
+  region_merge_size: u32 — Cells per side under which regions are merged
+  edge_max_len: f32 — Longest polygon edge along walls
+  edge_max_error: f32 — How far simplified contours may stray from the voxels
+  verts_per_poly: u32 — Vertices per polygon (3..=6).
+  detail_sample_dist: f32 — Detail mesh sample spacing (0 disables height samples)
+  detail_sample_max_error: f32 — Detail mesh height error
+@methods to_ffi
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/recast-sys/src/tile.rs
+@source_line 8
+
+---
+
+@fn BuildConfig.to_ffi
+@sig (self) -> cr_config ! RecastError
+@source_file crates/recast-sys/src/tile.rs
+@source_line 40
+
+---
+
+@type Area
+@kind newtype
+@purpose A Recast area id: blocked, walkable (cost 1) or one of the cost areas
+@fields
+  0: u8
+@methods cost, id
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/recast-sys/src/tile.rs
+@source_line 64
+
+---
+
+@fn Area.cost
+@purpose Cost area `id` (2..=62).
+@sig (id: u8) -> Area?
+@source_file crates/recast-sys/src/tile.rs
+@source_line 77
+
+---
+
+@fn Area.id
+@purpose The raw id
+@sig (self) -> u8
+@source_file crates/recast-sys/src/tile.rs
+@source_line 84
+
+---
+
+@type BoxMark
+@kind struct
+@purpose An axis-aligned box whose walkable cells take `area`; marks apply in order
+@fields
+  min: [f32; 3] — Lower corner
+  max: [f32; 3] — Upper corner
+  area: Area — The area it gives
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/recast-sys/src/tile.rs
+@source_line 91
+
+---
+
+@type TileInput
+@kind struct
+@purpose One tile's input: the triangles overlapping it (counter-clockwise seen from above is walkable up) and the marks
+@fields
+  vertices: [[f32; 3]] — Vertex positions
+  triangles: [[u32; 3]] — Vertex indices
+  marks: [BoxMark] — Area marks, applied in order
+  tile: [i32; 2] — Grid position
+  min: [f32; 3] — Tile bounds (without the border)
+  max: [f32; 3] — Tile bounds (without the border)
+@methods validate
+@implements [Debug, Clone, Copy]
+@source_file crates/recast-sys/src/tile.rs
+@source_line 103
+
+---
+
+@fn TileInput.validate
+@sig (self) -> None ! RecastError
+@source_file crates/recast-sys/src/tile.rs
+@source_line 119
+
+---
+
+@type TileData
+@kind newtype
+@purpose Detour tile data, as built (or as read back from a cache)
+@fields
+  0: bytes
+@methods from_bytes, bytes
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/recast-sys/src/tile.rs
+@source_line 148
+
+---
+
+@fn TileData.from_bytes
+@purpose Wraps bytes from an earlier build; Detour checks them when the tile is added
+@sig (bytes: bytes) -> TileData
+@source_file crates/recast-sys/src/tile.rs
+@source_line 152
+
+---
+
+@fn TileData.bytes
+@purpose The bytes
+@sig (self) -> bytes
+@source_file crates/recast-sys/src/tile.rs
+@source_line 157
+
+---
+
+@fn live_allocations
+@purpose Recast/Detour heap blocks currently allocated (counted by the shim); used by leak tests
+@sig () -> i64
+@source_file crates/recast-sys/src/lib.rs
+@source_line 22
+
+---
+
+@fn abi_mismatches
+@purpose Structs whose Rust size differs from the C compiler's (empty when the bindings match)
+@sig () -> [str]
+@source_file crates/recast-sys/src/lib.rs
+@source_line 28
+
+---
+
+@fn raw
+@sig (poly: PolyRef) -> u64
+@calls [PolyRef.raw]
+@source_file crates/recast-sys/src/navmesh.rs
+@source_line 199
+
+---
+
+@fn from_raw
+@sig (raw: u64) -> PolyRef?
+@calls [PolyRef.new]
+@source_file crates/recast-sys/src/navmesh.rs
+@source_line 203
+
+---
+
+@fn check
+@sig (code: i32) -> None ! RecastError
+@calls [RecastError.from_code]
+@source_file crates/recast-sys/src/query.rs
+@source_line 84
+
+---
+
+@fn finite
+@sig (points: [[f32; 3]]) -> None ! RecastError
+@source_file crates/recast-sys/src/query.rs
+@source_line 91
+
+---
+
+@fn slots
+@purpose A buffer size in 1..=65536.
+@sig (n: usize, what: str) -> usize ! RecastError
+@source_file crates/recast-sys/src/query.rs
+@source_line 397
+
+---
+
+@fn refs
+@purpose The first `count` references of `buffer`
+@sig (buffer: [u64], count: i32) -> [PolyRef]
+@source_file crates/recast-sys/src/query.rs
+@source_line 407
+
+---
+
+@fn build_tile
+@purpose Builds one tile; `None` when it has no walkable polygons
+@sig (config: BuildConfig, input: TileInput) -> TileData? ! RecastError
+@calls [TileInput.validate, BuildConfig.to_ffi, RecastError.from_code]
+@source_file crates/recast-sys/src/tile.rs
+@source_line 163

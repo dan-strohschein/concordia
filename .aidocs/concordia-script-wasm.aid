@@ -1,0 +1,453 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-script-wasm
+@lang rust
+@version 0.0.0
+@purpose The WASM script backend (ADR-0062): gameplay modules as WebAssembly components of the WIT world...
+@depends [concordia-core, concordia-script, concordia-script-protocol]
+@aid_version 0.2
+@code_version git:2c3fe4b5
+
+---
+
+@const WASMTIME_VERSION
+@purpose The Wasmtime version components are compiled with (pinned in the workspace manifest)
+@type str
+@value "51.0.0"
+@source_file crates/concordia-script-wasm/src/backend.rs
+@source_line 23
+
+---
+
+@const CACHE_NAMESPACE
+@purpose The DDC namespace of precompiled components (bump to invalidate every entry)
+@type bytes
+@value b"concordia-script-wasm/component/v1"
+@source_file crates/concordia-script-wasm/src/backend.rs
+@source_line 26
+
+---
+
+@const PIPE_CAPACITY
+@purpose Most bytes of stdout or stderr kept per run
+@type usize
+@value 64 << 10
+@source_file crates/concordia-script-wasm/src/wasi.rs
+@source_line 12
+
+---
+
+@type WasmBackend
+@kind struct
+@purpose The WASM backend: one Wasmtime engine with the determinism settings, and an optional DDC
+@fields
+  config: WasmConfig
+  engine: Engine
+  compat: [u8; 32]
+  ddc: Ddc?
+@methods fmt, new, with_cache, cache_key, load_wasm, component, name, load
+@implements [Debug, ScriptBackend]
+@source_file crates/concordia-script-wasm/src/backend.rs
+@source_line 29
+
+---
+
+@fn WasmBackend.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-script-wasm/src/backend.rs
+@source_line 37
+
+---
+
+@fn WasmBackend.new
+@purpose A backend with `config`
+@sig (config: WasmConfig) -> WasmBackend ! ScriptError
+@calls [engine_config]
+@source_file crates/concordia-script-wasm/src/backend.rs
+@source_line 85
+
+---
+
+@fn WasmBackend.with_cache
+@purpose Caches precompiled components in `ddc`
+@sig (self, ddc: Ddc) -> WasmBackend
+@source_file crates/concordia-script-wasm/src/backend.rs
+@source_line 106
+
+---
+
+@fn WasmBackend.cache_key
+@purpose The DDC key of `wasm`'s precompiled form under this backend's engine: the wasm, the Wasmtime version and the...
+@sig (self, wasm: bytes) -> DdcKey
+@calls [concordia-core.DdcKey.of]
+@source_file crates/concordia-script-wasm/src/backend.rs
+@source_line 113
+
+---
+
+@fn WasmBackend.load_wasm
+@purpose Loads a component from its bytes, from the DDC when it holds a precompiled copy
+@sig (self, wasm: bytes) -> Arc[WasmModule] ! ScriptError
+@calls [WasmBackend.component]
+@source_file crates/concordia-script-wasm/src/backend.rs
+@source_line 123
+
+---
+
+@fn WasmBackend.component
+@purpose The compiled component: deserialized from the DDC, or compiled (and then cached)
+@sig (self, wasm: bytes) -> (Component, bool) ! ScriptError
+@calls [WasmBackend.cache_key, concordia-core.Ddc.get, concordia-core.Ddc.put]
+@source_file crates/concordia-script-wasm/src/backend.rs
+@source_line 145
+
+---
+
+@fn WasmBackend.name
+@sig (self) -> str
+@trait_impl ScriptBackend
+@source_file crates/concordia-script-wasm/src/backend.rs
+@source_line 171
+
+---
+
+@fn WasmBackend.load
+@sig (self, source: ModuleSource) -> Arc[dyn ScriptModule] ! ScriptError
+@calls [WasmBackend.name, WasmBackend.load_wasm]
+@trait_impl ScriptBackend
+@source_file crates/concordia-script-wasm/src/backend.rs
+@source_line 175
+
+---
+
+@type Blake3Hasher
+@kind newtype
+@purpose A `Hasher` that feeds blake3, to fingerprint Wasmtime's compatibility hash stably
+@fields
+  0: Hasher
+@methods finish, write
+@implements [Hasher]
+@source_file crates/concordia-script-wasm/src/backend.rs
+@source_line 46
+
+---
+
+@fn Blake3Hasher.finish
+@sig (self) -> u64
+@trait_impl Hasher
+@source_file crates/concordia-script-wasm/src/backend.rs
+@source_line 49
+
+---
+
+@fn Blake3Hasher.write
+@sig (mut self, bytes: bytes) -> None
+@trait_impl Hasher
+@source_file crates/concordia-script-wasm/src/backend.rs
+@source_line 55
+
+---
+
+@type RunState
+@kind struct
+@purpose One run's store data: virtual WASI and the log
+@fields
+  wasi: RunWasi
+  table: ResourceTable
+  logs: [str]
+  calls_out: Arc[AtomicU64]
+@methods ctx, log
+@implements [WasiView, Host]
+@source_file crates/concordia-script-wasm/src/backend.rs
+@source_line 192
+
+---
+
+@fn RunState.ctx
+@sig (mut self) -> WasiCtxView
+@trait_impl WasiView
+@source_file crates/concordia-script-wasm/src/backend.rs
+@source_line 200
+
+---
+
+@fn RunState.log
+@sig (mut self, message: str) -> None
+@trait_impl Host
+@source_file crates/concordia-script-wasm/src/backend.rs
+@source_line 209
+
+---
+
+@type WasmModule
+@kind struct
+@purpose A loaded component
+@fields
+  engine: Engine
+  pre: GameplayPre[RunState]
+  config: WasmConfig
+  from_cache: bool
+  calls_in: AtomicU64
+  calls_out: Arc[AtomicU64]
+@methods from_cache, store, fault, describe, run, stats
+@implements [ScriptModule]
+@source_file crates/concordia-script-wasm/src/backend.rs
+@source_line 218
+
+---
+
+@fn WasmModule.from_cache
+@purpose True if the precompiled component came from the DDC
+@sig (self) -> bool
+@source_file crates/concordia-script-wasm/src/backend.rs
+@source_line 229
+
+---
+
+@fn WasmModule.store
+@purpose A fresh store for one call, fueled for `rows` rows
+@sig (self, time: f64, seed: u64, rows: usize) -> Store[RunState] ! ScriptFault
+@calls [RunWasi.new, Fuel.budget]
+@source_file crates/concordia-script-wasm/src/backend.rs
+@source_line 234
+
+---
+
+@fn WasmModule.fault
+@purpose The fault a failed call becomes (deterministic: the trap kind, never a backtrace)
+@sig (self, error: wasmtime.Error) -> ScriptFault
+@source_file crates/concordia-script-wasm/src/backend.rs
+@source_line 251
+
+---
+
+@fn WasmModule.describe
+@sig (self) -> ModuleDesc ! ScriptFault
+@calls [WasmModule.store, WasmModule.fault, module_desc]
+@trait_impl ScriptModule
+@source_file crates/concordia-script-wasm/src/backend.rs
+@source_line 263
+
+---
+
+@fn WasmModule.run
+@sig (self, processor: str, ctx: TickContext, batch: Batch) -> RunReport
+@calls [WasmModule.store, tick, batch, run_output, WasmModule.fault]
+@trait_impl ScriptModule
+@source_file crates/concordia-script-wasm/src/backend.rs
+@source_line 274
+
+---
+
+@fn WasmModule.stats
+@sig (self) -> ModuleStats
+@trait_impl ScriptModule
+@source_file crates/concordia-script-wasm/src/backend.rs
+@source_line 305
+
+---
+
+@type Fuel
+@kind struct
+@purpose A run's fuel budget: `per_run`, plus `per_row` for each batch row and delivered signal
+@fields
+  per_run: u64 — Fuel every run gets
+  per_row: u64 — Extra fuel per batch row and per delivered signal
+@methods budget
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-script-wasm/src/config.rs
+@source_line 5
+
+---
+
+@fn Fuel.budget
+@purpose The budget for a run over `rows` rows
+@sig (self, rows: usize) -> u64
+@source_file crates/concordia-script-wasm/src/config.rs
+@source_line 14
+
+---
+
+@type WasmConfig
+@kind struct
+@purpose Settings for a [`WasmBackend`](crate::WasmBackend)
+@fields
+  fuel: Fuel? — Fuel per run; `None` runs unmetered (benchmarks only)
+  nan_canonicalization: bool — Canonicalize NaNs so float results are bit-identical on every host
+  memory_cap: usize — Largest linear memory an instance may grow to, in bytes
+  max_instances: u32 — Most instances alive at once (the pooling allocator's size; parallel runs need one each)
+@methods default, unguarded
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default]
+@source_file crates/concordia-script-wasm/src/config.rs
+@source_line 22
+
+---
+
+@fn WasmConfig.default
+@sig () -> WasmConfig
+@trait_impl Default
+@source_file crates/concordia-script-wasm/src/config.rs
+@source_line 34
+
+---
+
+@fn WasmConfig.unguarded
+@purpose No fuel and no NaN canonicalization: for benchmarks that measure the guards' cost
+@sig () -> WasmConfig
+@calls [WasmConfig.default]
+@source_file crates/concordia-script-wasm/src/config.rs
+@source_line 49
+
+---
+
+@type SimClock
+@kind newtype
+@purpose A clock frozen at the run's simulated time (both wall and monotonic)
+@fields
+  0: u64
+@methods resolution, now
+@implements [Debug, Clone, Copy, HostWallClock, HostMonotonicClock]
+@source_file crates/concordia-script-wasm/src/wasi.rs
+@source_line 26
+
+---
+
+@fn SimClock.resolution
+@sig (self) -> Duration
+@sig (self) -> u64
+@trait_impl HostMonotonicClock, HostWallClock
+@source_file crates/concordia-script-wasm/src/wasi.rs
+@source_line 29
+
+---
+
+@fn SimClock.now
+@sig (self) -> Duration
+@sig (self) -> u64
+@trait_impl HostMonotonicClock, HostWallClock
+@source_file crates/concordia-script-wasm/src/wasi.rs
+@source_line 33
+
+---
+
+@type RunWasi
+@kind struct
+@purpose A run's WASI context and its captured stdout and stderr
+@fields
+  ctx: WasiCtx
+  stdout: MemoryOutputPipe
+  stderr: MemoryOutputPipe
+@methods new, lines
+@source_file crates/concordia-script-wasm/src/wasi.rs
+@source_line 49
+
+---
+
+@fn RunWasi.new
+@purpose A closed context at simulated `time`, with randomness from `seed`'s streams 1 and 2
+@sig (time: f64, seed: u64) -> RunWasi
+@calls [sim_nanos, concordia-core.SimRng.new, concordia-core.SimRng.fork]
+@source_file crates/concordia-script-wasm/src/wasi.rs
+@source_line 57
+
+---
+
+@fn RunWasi.lines
+@purpose Captured output as log lines: stdout, then stderr
+@sig (self) -> [str]
+@source_file crates/concordia-script-wasm/src/wasi.rs
+@source_line 79
+
+---
+
+@fn engine_config
+@purpose The engine configuration: AOT Cranelift, deterministic, metered, pooled
+@sig (config: WasmConfig) -> Config
+@source_file crates/concordia-script-wasm/src/backend.rs
+@source_line 63
+
+---
+
+@fn module_desc
+@purpose A description from the guest; type descriptions arrive as JSON
+@sig (d: ModuleDesc) -> ModuleDesc ! str
+@source_file crates/concordia-script-wasm/src/convert.rs
+@source_line 9
+
+---
+
+@fn trait_desc
+@sig (t: TraitDesc) -> TraitDesc
+@source_file crates/concordia-script-wasm/src/convert.rs
+@source_line 26
+
+---
+
+@fn phase
+@sig (phase: Phase) -> Phase
+@source_file crates/concordia-script-wasm/src/convert.rs
+@source_line 35
+
+---
+
+@fn processor_desc
+@sig (d: ProcessorDesc) -> ProcessorDesc
+@calls [phase]
+@source_file crates/concordia-script-wasm/src/convert.rs
+@source_line 45
+
+---
+
+@fn batch
+@purpose A batch for the guest
+@sig (b: Batch) -> Batch
+@calls [concordia-script-protocol.ids_to_bytes]
+@source_file crates/concordia-script-wasm/src/convert.rs
+@source_line 60
+
+---
+
+@fn tick
+@purpose A tick context for the guest
+@sig (t: TickContext) -> TickContext
+@source_file crates/concordia-script-wasm/src/convert.rs
+@source_line 84
+
+---
+
+@fn run_output
+@purpose A run's output from the guest
+@sig (o: RunOutput) -> RunOutput ! str
+@source_file crates/concordia-script-wasm/src/convert.rs
+@source_line 94
+
+---
+
+@fn value
+@sig (v: Value) -> Value
+@source_file crates/concordia-script-wasm/src/convert.rs
+@source_line 112
+
+---
+
+@fn target
+@sig (t: Target) -> Target ! str
+@source_file crates/concordia-script-wasm/src/convert.rs
+@source_line 119
+
+---
+
+@fn command
+@sig (c: Command) -> Command ! str
+@calls [target, value]
+@source_file crates/concordia-script-wasm/src/convert.rs
+@source_line 131
+
+---
+
+@fn sim_nanos
+@purpose Simulated seconds as whole nanoseconds (what the guest's clocks report); negative or non-finite times read as zero
+@sig (time: f64) -> u64
+@source_file crates/concordia-script-wasm/src/wasi.rs
+@source_line 16

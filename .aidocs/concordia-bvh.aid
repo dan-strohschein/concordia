@@ -1,0 +1,654 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-bvh
+@lang rust
+@version 0.0.0
+@purpose Bounding-volume hierarchies for ray queries: a binned-SAH tree over boxes, triangle meshes over it, and a two-level...
+@depends [concordia-rhi]
+@env
+  CARGO_MANIFEST_DIR: str — read by shader_dir
+@aid_version 0.2
+@code_version git:800dae80
+
+---
+
+@const BINS
+@purpose Bins per split axis
+@type usize
+@value 16
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 10
+
+---
+
+@const MAX_LEAF
+@purpose Leaves hold at most this many triangles
+@type usize
+@value 4
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 12
+
+---
+
+@const ROBUST
+@purpose Conservative slab test: tmax grows by 2·γ(3) (Ize, "Robust BVH Ray Traversal", JCGT 2013)
+@type f32
+@value 1.0 + 2.0 * (3.0 * f32::EPSILON * 0.5) / (1.0 - 3.0 * f32::EPSILON * 0.5)
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 14
+
+---
+
+@const EMPTY
+@purpose Bounds containing nothing
+@type (Vec3, Vec3)
+@value (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY))
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 305
+
+---
+
+@const INSTANCE_ROWS
+@purpose Rows per instance in [`GpuBvh::instances`]: world → object (3), then `[mesh, 0, 0, 0]`
+@type u32
+@value 4
+@source_file crates/concordia-bvh/src/gpu.rs
+@source_line 8
+
+---
+
+@const NO_TLAS
+@purpose `tlas_node` when there are no instances
+@type u32
+@value u32::MAX
+@source_file crates/concordia-bvh/src/gpu.rs
+@source_line 10
+
+---
+
+@type Instance
+@kind struct
+@purpose A mesh placed in the world
+@fields
+  mesh: u32 — Which mesh (index into the meshes)
+  world: Mat4 — Object → world
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-bvh/src/accel.rs
+@source_line 12
+
+---
+
+@type InstanceHit
+@kind struct
+@purpose Where a ray met an instanced triangle
+@fields
+  instance: u32 — The instance
+  t: f32 — Distance along the world ray
+  u: f32 — Barycentric weight of corner 1
+  w: f32 — Barycentric weight of corner 2
+  prim: u32 — The triangle within the instance's mesh
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-bvh/src/accel.rs
+@source_line 21
+
+---
+
+@type Accel
+@kind struct
+@purpose The two-level acceleration structure
+@fields
+  meshes: [Bvh]
+  instances: [Instance]
+  inverse: [Mat4] — World → object, per instance
+  tree: Tree
+@methods build, set_transforms, intersect, occluded, local, hit_instance, instances, meshes, tree, inverses
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-bvh/src/accel.rs
+@source_line 36
+
+---
+
+@fn Accel.build
+@purpose Builds the instance level over `instances` of `meshes`
+@sig (meshes: [Bvh], instances: [Instance]) -> Accel
+@calls [world_bounds, Bvh.bounds, Tree.build]
+@source_file crates/concordia-bvh/src/accel.rs
+@source_line 47
+
+---
+
+@fn Accel.set_transforms
+@purpose Moves instances (`(index, world)`) and refits the instance level
+@sig (mut self, moves: [(u32, Mat4)]) -> None ! BvhError
+@calls [world_bounds, Bvh.bounds, Tree.refit]
+@source_file crates/concordia-bvh/src/accel.rs
+@source_line 66
+
+---
+
+@fn Accel.intersect
+@purpose The nearest hit along `ray`
+@sig (self, ray: Ray) -> InstanceHit?
+@calls [Tree.walk, Accel.hit_instance]
+@source_file crates/concordia-bvh/src/accel.rs
+@source_line 92
+
+---
+
+@fn Accel.occluded
+@purpose True if anything blocks `ray`
+@sig (self, ray: Ray) -> bool
+@calls [Tree.walk, Accel.local, Bvh.occluded]
+@source_file crates/concordia-bvh/src/accel.rs
+@source_line 105
+
+---
+
+@fn Accel.local
+@purpose `ray` in instance `i`'s object space (the same `t` along it: the map is affine)
+@sig (self, i: u32, ray: Ray) -> Ray
+@source_file crates/concordia-bvh/src/accel.rs
+@source_line 116
+
+---
+
+@fn Accel.hit_instance
+@sig (self, i: u32, ray: Ray) -> InstanceHit?
+@calls [Bvh.intersect, Accel.local]
+@source_file crates/concordia-bvh/src/accel.rs
+@source_line 125
+
+---
+
+@fn Accel.instances
+@purpose The instances
+@sig (self) -> [Instance]
+@source_file crates/concordia-bvh/src/accel.rs
+@source_line 137
+
+---
+
+@fn Accel.meshes
+@purpose The meshes
+@sig (self) -> [Bvh]
+@source_file crates/concordia-bvh/src/accel.rs
+@source_line 142
+
+---
+
+@fn Accel.tree
+@purpose The instance level's tree (over `instances`)
+@sig (self) -> Tree
+@source_file crates/concordia-bvh/src/accel.rs
+@source_line 147
+
+---
+
+@fn Accel.inverses
+@purpose World → object, per instance
+@sig (self) -> [Mat4]
+@source_file crates/concordia-bvh/src/accel.rs
+@source_line 152
+
+---
+
+@type Node
+@kind struct
+@purpose One node: bounds and either two children (`count == 0`: the left child is the next node, the right one is `first`)...
+@fields
+  min: Vec3 — Bounds' minimum corner
+  max: Vec3 — Bounds' maximum corner
+  first: u32 — Right child (inner node) or first index into `order` (leaf)
+  count: u32 — Triangles in the leaf (0 for inner nodes)
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 19
+
+---
+
+@type Tree
+@kind struct
+@purpose A hierarchy over boxes (triangles, or instances): flattened nodes and the leaf order
+@fields
+  nodes: [Node]
+  order: [u32]
+@methods build, nodes, order, refit, nearest, walk
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 32
+
+---
+
+@fn Tree.build
+@purpose Builds a hierarchy over primitives with these (min, max) bounds
+@sig (bounds: [(Vec3, Vec3)]) -> Tree
+@calls [Builder.node]
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 39
+
+---
+
+@fn Tree.nodes
+@purpose The flattened nodes (root first)
+@sig (self) -> [Node]
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 55
+
+---
+
+@fn Tree.order
+@purpose Primitive indices in leaf order
+@sig (self) -> [u32]
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 60
+
+---
+
+@fn Tree.refit
+@purpose Recomputes every node's bounds from the primitives' new `bounds` (same count and order as the build), keeping the...
+@sig (mut self, bounds: [(Vec3, Vec3)]) -> None ! BvhError
+@calls [merge]
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 66
+
+---
+
+@fn Tree.nearest
+@purpose Visits the primitives whose boxes lie within `radius` of `point`, nearest box first
+@sig (self, point: Vec3, radius: f32, leaf: fn(u32, f32) -> f32?) -> None
+@calls [box_distance]
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 93
+
+---
+
+@fn Tree.walk
+@purpose Visits the primitives whose boxes `ray` crosses, nearest box first
+@sig (self, ray: Ray, leaf: fn(u32, Ray) -> bool) -> None
+@calls [slab]
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 136
+
+---
+
+@type Closest
+@kind struct
+@purpose The triangle nearest a point: where on it, how far, and which
+@fields
+  point: Vec3 — The nearest point on the triangle
+  distance: f32 — Its distance from the query point
+  prim: u32 — The triangle's index
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 182
+
+---
+
+@type Bvh
+@kind struct
+@purpose A hierarchy over a triangle list (hits name indices into that list)
+@fields
+  triangles: [Triangle]
+  tree: Tree
+@methods build, refit, intersect, closest, occluded, triangles, bounds, nodes, order
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 193
+
+---
+
+@fn Bvh.build
+@purpose Builds a hierarchy over `triangles`
+@sig (triangles: [Triangle]) -> Bvh
+@calls [Tree.build]
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 200
+
+---
+
+@fn Bvh.refit
+@purpose Moves the triangles to `triangles` (same count and order) and refits the bounds, keeping the tree's shape: cheaper...
+@sig (mut self, triangles: [Triangle]) -> None ! BvhError
+@calls [Tree.refit]
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 210
+
+---
+
+@fn Bvh.intersect
+@purpose The nearest hit along `ray`
+@sig (self, ray: Ray) -> Hit?
+@calls [Tree.walk, Triangle.intersect]
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 218
+
+---
+
+@fn Bvh.closest
+@purpose The triangle nearest `point` within `radius` (M9 9.1a: distance fields; ties keep the lowest index)
+@sig (self, point: Vec3, radius: f32) -> Closest?
+@calls [Tree.nearest, Triangle.closest_point]
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 233
+
+---
+
+@fn Bvh.occluded
+@purpose True if anything blocks `ray` (shadow rays; stops at the first hit)
+@sig (self, ray: Ray) -> bool
+@calls [Tree.walk, Triangle.intersect]
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 256
+
+---
+
+@fn Bvh.triangles
+@purpose The triangles, in the caller's order
+@sig (self) -> [Triangle]
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 266
+
+---
+
+@fn Bvh.bounds
+@purpose The mesh's bounds (min, max); empty meshes have inverted bounds
+@sig (self) -> (Vec3, Vec3)
+@calls [Tree.nodes]
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 271
+
+---
+
+@fn Bvh.nodes
+@purpose The flattened nodes (root first)
+@sig (self) -> [Node]
+@calls [Tree.nodes]
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 279
+
+---
+
+@fn Bvh.order
+@purpose Triangle indices in leaf order
+@sig (self) -> [u32]
+@calls [Tree.order]
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 284
+
+---
+
+@type Builder
+@kind struct
+@purpose Builds nodes over `order[start..end]`.
+@fields
+  centroids: [Vec3]
+  bounds: [(Vec3, Vec3)]
+@methods node, span, split
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 313
+
+---
+
+@fn Builder.node
+@sig (self, nodes: [Node], order: [u32], start: usize, end: usize) -> u32
+@calls [Builder.span, Builder.split]
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 319
+
+---
+
+@fn Builder.span
+@sig (self, prims: [u32]) -> (Vec3, Vec3)
+@calls [merge]
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 341
+
+---
+
+@fn Builder.split
+@purpose Partitions `order[start..end]` at the cheapest binned SAH split; None when no split beats a leaf (or all centroids...
+@sig (self, order: [u32], start: usize, end: usize) -> usize?
+@calls [Builder.span, merge]
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 349
+
+---
+
+@type BvhError
+@kind enum
+@purpose What went wrong updating a hierarchy in place
+@variants
+  | CountMismatch(expected: usize, got: usize) — A refit got a different number of primitives than the tree was built over
+  | NoInstance(index: u32, count: usize) — A transform names an instance that doesn't exist
+  | Singular(index: u32) — A transform can't be inverted (rays couldn't be moved into the instance)
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-bvh/src/error.rs
+@source_line 5
+
+---
+
+@type Ray
+@kind struct
+@purpose A ray from `origin` along `dir`, considered on (`t_min`, `t_max`)
+@fields
+  origin: Vec3 — Start
+  dir: Vec3 — Direction (need not be unit length; `t` is in its units)
+  t_min: f32 — Nearest distance that counts
+  t_max: f32 — Farthest distance that counts
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-bvh/src/geometry.rs
+@source_line 7
+
+---
+
+@type Triangle
+@kind struct
+@purpose A triangle by its corners
+@fields
+  v: [Vec3; 3] — Corners in winding order
+@methods closest_point, intersect, bounds, centroid
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-bvh/src/geometry.rs
+@source_line 30
+
+---
+
+@fn Triangle.closest_point
+@purpose The triangle's point nearest `p` (Ericson, *Real-Time Collision Detection*, 5.1.5: the Voronoi region of a corner,...
+@sig (self, p: Vec3) -> Vec3
+@calls [segment_point]
+@source_file crates/concordia-bvh/src/geometry.rs
+@source_line 51
+
+---
+
+@fn Triangle.intersect
+@purpose The ray's hit on this triangle (either side), if inside (`t_min`, `t_max`)
+@sig (self, ray: Ray, prim: u32) -> Hit?
+@source_file crates/concordia-bvh/src/geometry.rs
+@source_line 98
+
+---
+
+@fn Triangle.bounds
+@purpose The triangle's bounds (min, max)
+@sig (self) -> (Vec3, Vec3)
+@source_file crates/concordia-bvh/src/geometry.rs
+@source_line 123
+
+---
+
+@fn Triangle.centroid
+@purpose The centroid
+@sig (self) -> Vec3
+@source_file crates/concordia-bvh/src/geometry.rs
+@source_line 129
+
+---
+
+@type Hit
+@kind struct
+@purpose Where a ray met a triangle
+@fields
+  t: f32 — Distance along the ray
+  u: f32 — Barycentric weight of corner 1
+  w: f32 — Barycentric weight of corner 2
+  prim: u32 — The triangle's index
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-bvh/src/geometry.rs
+@source_line 37
+
+---
+
+@type GpuBvh
+@kind struct
+@purpose An [`Accel`] in the GPU layout; upload each buffer and pass their bindless indices
+@fields
+  nodes: [u32] — Every tree's nodes (mesh trees, then the instance tree), 2 rows each: `[min, first]`, `[max, count]` (floats as bits)
+  order: [u32] — Every tree's leaf order, concatenated
+  tris: [u32] — Every mesh's triangles, 3 rows each (corners, floats as bits)
+  meshes: [u32] — Per mesh: `[first node, first triangle, first order entry, 0]`
+  instances: [u32] — Per instance, [`INSTANCE_ROWS`] rows
+  tlas_node: u32 — The instance tree's first node ([`NO_TLAS`] when empty)
+  tlas_order: u32 — The instance tree's first order entry
+@methods pack, push_tree
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/concordia-bvh/src/gpu.rs
+@source_line 14
+
+---
+
+@fn GpuBvh.pack
+@purpose Flattens `accel`
+@sig (accel: Accel) -> GpuBvh
+@calls [Accel.meshes, Bvh.triangles, bits, Bvh.nodes, Bvh.order, Accel.instances, Accel.inverses, row, Accel.tree, Tree.nodes, Tree.order]
+@source_file crates/concordia-bvh/src/gpu.rs
+@source_line 34
+
+---
+
+@fn GpuBvh.push_tree
+@sig (mut self, nodes: [Node], order: [u32]) -> None
+@calls [corner]
+@source_file crates/concordia-bvh/src/gpu.rs
+@source_line 62
+
+---
+
+@type HardwareAccel
+@kind struct
+@purpose A scene's [`Accel`] as acceleration structures: one bottom level per mesh (its triangles in the software BVH's...
+@fields
+  bottoms: [(AccelerationStructure, Buffer)]
+  top: AccelerationStructure?
+  mesh_version: u64?
+  placed: [(u32, [[f32; 4]; 3])]
+@methods sync, clear
+@implements [Debug, Default]
+@source_file crates/concordia-bvh/src/hardware.rs
+@source_line 18
+
+---
+
+@fn HardwareAccel.sync
+@purpose Rebuilds what changed (the bottom levels when `mesh_version` differs from the last, the top level when the...
+@sig (mut self, device: dyn Device, accel: Accel, mesh_version: u64) -> u32 ! RhiError
+@calls [HardwareAccel.clear, Accel.meshes, bottom, Bvh.triangles, Accel.instances, rows3x4, concordia-rhi.Device.destroy_acceleration_structure, concordia-rhi.Device.build_acceleration_structure, concordia-rhi.Device.accel_index]
+@source_file crates/concordia-bvh/src/hardware.rs
+@source_line 28
+
+---
+
+@fn HardwareAccel.clear
+@purpose Frees every structure and vertex buffer (the top level first)
+@sig (mut self, device: dyn Device) -> None
+@calls [concordia-rhi.Device.destroy_acceleration_structure, concordia-rhi.Device.destroy_buffer]
+@source_file crates/concordia-bvh/src/hardware.rs
+@source_line 78
+
+---
+
+@fn world_bounds
+@purpose The world bounds of object bounds moved by `world` (all eight corners)
+@sig ((lo,hi): (Vec3, Vec3), world: Mat4) -> (Vec3, Vec3)
+@source_file crates/concordia-bvh/src/accel.rs
+@source_line 158
+
+---
+
+@fn box_distance
+@purpose How far `p` is from `node`'s box (0 inside it)
+@sig (node: Node, p: Vec3) -> f32
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 290
+
+---
+
+@fn slab
+@purpose The entry distance into `node`'s box, if the ray crosses it within its range
+@sig (node: Node, ray: Ray, inv: Vec3) -> f32?
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 295
+
+---
+
+@fn merge
+@purpose The bounds of both
+@sig (a: (Vec3, Vec3), b: (Vec3, Vec3)) -> (Vec3, Vec3)
+@source_file crates/concordia-bvh/src/bvh.rs
+@source_line 308
+
+---
+
+@fn segment_point
+@purpose The point of segment `s`..`e` nearest `p`
+@sig (s: Vec3, e: Vec3, p: Vec3) -> Vec3
+@source_file crates/concordia-bvh/src/geometry.rs
+@source_line 19
+
+---
+
+@fn corner
+@sig (p: Vec3, word: u32) -> [u32; 4]
+@source_file crates/concordia-bvh/src/gpu.rs
+@source_line 71
+
+---
+
+@fn bits
+@sig (v: [f32; 4]) -> [u32; 4]
+@source_file crates/concordia-bvh/src/gpu.rs
+@source_line 75
+
+---
+
+@fn row
+@purpose Row `r` of `m` (so `dot(row, (p, 1))` is that coordinate of `m · p`)
+@sig (m: Mat4, r: usize) -> [f32; 4]
+@source_file crates/concordia-bvh/src/gpu.rs
+@source_line 80
+
+---
+
+@fn bottom
+@purpose A bottom level over `triangles` (a GpuOnly copy of their corners)
+@sig (device: dyn Device, triangles: [Triangle], k: usize) -> (AccelerationStructure, Buffer) ! RhiError
+@calls [concordia-rhi.Device.create_buffer, concordia-rhi.Device.write_buffer, concordia-rhi.Device.build_acceleration_structure]
+@source_file crates/concordia-bvh/src/hardware.rs
+@source_line 91
+
+---
+
+@fn rows3x4
+@purpose Object → world as three rows of a 3 × 4 matrix
+@sig (m: Mat4) -> [[f32; 4]; 3]
+@source_file crates/concordia-bvh/src/hardware.rs
+@source_line 123
+
+---
+
+@fn shader_dir
+@purpose The directory holding `bvh.slang`; add it to a shader request's include dirs
+@sig () -> PathBuf
+@source_file crates/concordia-bvh/src/lib.rs
+@source_line 18

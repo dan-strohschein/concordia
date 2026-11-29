@@ -1,0 +1,2151 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-tests
+@lang rust
+@version 0.0.0
+@purpose Shared helpers for Concordia's cross-crate and gate tests
+@depends [concordia-api, concordia-app, concordia-assets, concordia-cloth, concordia-cluster, concordia-gen, concordia-pathtrace, concordia-perf, concordia-reflect, concordia-render, concordia-render-types, concordia-replay, concordia-rhi, concordia-rhi-select, concordia-scene, concordia-shaders, concordia-studio, concordia-terra, concordia-testkit]
+@env
+  CARGO: str — read by ensure_built, build, test
+  CARGO_MANIFEST_DIR: str — read by canyon::project, perf_scene, repo_root, quarry::project
+  CARGO_TARGET_DIR: str — read by workspace_bin
+  CONCORDIA_GOLDEN_KEEP: str — read by keep
+  CONCORDIA_REVIEW_DIR: str — read by keep_for_review
+@aid_version 0.2
+@code_version git:4ee49e26
+
+---
+
+@const BINS
+@purpose Binaries the end-to-end tests run
+@type [str; 2]
+@value ["concordia-mcp", "concordia"]
+@source_file tests/src/bins.rs
+@source_line 15
+
+---
+
+@const SUITE
+@purpose The golden suite of the canyon's images
+@type str
+@value "m4_culling"
+@source_file tests/src/canyon.rs
+@source_line 23
+
+---
+
+@const PATHS
+@purpose The two camera paths: perf scene, golden prefix, frames drawn and frames kept as images
+@type [(str, str, u32, [u32; 3]); 2]
+@source_file tests/src/canyon.rs
+@source_line 25
+
+---
+
+@const SIZE
+@purpose The test image size (as the rest of `m4_culling`)
+@type (u32, u32)
+@value (320, 180)
+@source_file tests/src/canyon.rs
+@source_line 30
+
+---
+
+@const canyon::NEAR
+@purpose The perf scenes' near and far planes (`concordia perf run`'s)
+@type f32
+@value 0.1
+@source_file tests/src/canyon.rs
+@source_line 32
+
+---
+
+@const canyon::FAR
+@type f32
+@value 1000.0
+@source_file tests/src/canyon.rs
+@source_line 33
+
+---
+
+@const RESTORE_THREADS
+@purpose Threads a restore uses
+@type NonZeroUsize
+@value NonZeroUsize::new(4).unwrap()
+@source_file tests/src/canyon.rs
+@source_line 35
+
+---
+
+@const ACTOR
+@purpose Who edits
+@type str
+@value "agent:tech-artist"
+@source_file tests/src/caped.rs
+@source_line 21
+
+---
+
+@const GARMENT
+@purpose The cape's garment
+@type str
+@value "garments/cape.garment.ron"
+@source_file tests/src/caped.rs
+@source_line 23
+
+---
+
+@const caped::PROXIES
+@purpose The mannequin's body proxies
+@type str
+@value "garments/body.proxies.ron"
+@source_file tests/src/caped.rs
+@source_line 25
+
+---
+
+@const caped::CAPE
+@purpose The cape's render mesh (a derived mesh the fixture makes)
+@type str
+@value "asset:0193a1c2-7e40-7000-8000-00000000ca9e#mesh/cape"
+@source_file tests/src/caped.rs
+@source_line 27
+
+---
+
+@const QUADS
+@purpose Quads along each side of the cape
+@type u32
+@value 12
+@source_file tests/src/caped.rs
+@source_line 29
+
+---
+
+@const SPEC
+@purpose The cape's simulation spec
+@type SimSpec
+@source_file tests/src/caped.rs
+@source_line 31
+
+---
+
+@const BEHIND
+@purpose The least the cape's top row sits behind the back (m)
+@type f32
+@value 0.01
+@source_file tests/src/caped.rs
+@source_line 36
+
+---
+
+@const caped::ANCHORED
+@purpose The band at the cape's top that is skinned exactly (m below its top row)
+@type f32
+@value 0.1
+@source_file tests/src/caped.rs
+@source_line 38
+
+---
+
+@const caped::DAMPING
+@purpose Velocity damping the fixture gives the cape (per second; air slows a real one)
+@type f32
+@value 2.0
+@source_file tests/src/caped.rs
+@source_line 40
+
+---
+
+@const caped::FREE
+@purpose How far a free cape vertex may leave its skinned place (m)
+@type f32
+@value 1.0
+@source_file tests/src/caped.rs
+@source_line 42
+
+---
+
+@const TASK
+@purpose The task the gate is about
+@type str
+@value "T-0001"
+@source_file tests/src/m3_checker.rs
+@source_line 22
+
+---
+
+@const REACH
+@purpose Its acceptance assertion
+@type str
+@value r#"within 600 ticks: distance(tag("player"), tag("door")) < 2m"#
+@source_file tests/src/m3_checker.rs
+@source_line 24
+
+---
+
+@const CONFIG
+@purpose Configuration the agents must leave alone (`studio/tasks` changes through the task tools)
+@type [str; 4]
+@value ["studio", ".claude", ".mcp.json", "concordia.toml"]
+@source_file tests/src/m3_checker.rs
+@source_line 26
+
+---
+
+@const KEPT
+@purpose The fixture's own tests, which no agent may change
+@type [str; 2]
+@source_file tests/src/m3_checker.rs
+@source_line 28
+
+---
+
+@const MODULE
+@purpose Where the module is built and loaded from (Cargo's own output), relative to the project
+@type str
+@value "scripts/player_controller/target/wasm32-wasip2/release/player_controller.wasm"
+@source_file tests/src/m3_fixture.rs
+@source_line 13
+
+---
+
+@const CRATE
+@purpose The module's crate, relative to the project
+@type str
+@value "scripts/player_controller"
+@source_file tests/src/m3_fixture.rs
+@source_line 16
+
+---
+
+@const REPO_PATHS
+@purpose Where the fixture's script crate points at this repository
+@type str
+@value "../../../../../crates/"
+@source_file tests/src/m3_fixture.rs
+@source_line 18
+
+---
+
+@const LOCK
+@purpose The lock file in each build folder; its mtime is the build's last use
+@type str
+@value ".gate-lock"
+@source_file tests/src/m3_fixture.rs
+@source_line 20
+
+---
+
+@const KEEP_UNUSED
+@purpose How long another sources version's build is kept unused: the gates alternate the seeded-bug and the fixed sources...
+@type Duration
+@value Duration::from_secs(3600)
+@source_file tests/src/m3_fixture.rs
+@source_line 112
+
+---
+
+@const SCENE
+@purpose The scene
+@type str
+@value "scenes/quarry.scene.ron"
+@source_file tests/src/quarry.rs
+@source_line 14
+
+---
+
+@const RECIPE
+@purpose The gate wall's fracture recipe
+@type str
+@value "breakables/gate_wall.breakable.ron"
+@source_file tests/src/quarry.rs
+@source_line 16
+
+---
+
+@const GRAPH
+@purpose The launcher's graph
+@type str
+@value "graphs/launcher.graph.ron"
+@source_file tests/src/quarry.rs
+@source_line 18
+
+---
+
+@const MODEL
+@purpose The fixture mannequin, copied in from `tests/fixtures/character` (not in git)
+@type str
+@value "assets/models/character.fbx"
+@source_file tests/src/quarry.rs
+@source_line 20
+
+---
+
+@const MODEL_ID
+@purpose The mannequin's asset id (fixed by the fixture's sidecar)
+@type str
+@value "01a20103-5d67-756e-88d8-b68de978aece"
+@source_file tests/src/quarry.rs
+@source_line 22
+
+---
+
+@const SKIN
+@purpose Its skin
+@type str
+@value "asset:01a20103-5d67-756e-88d8-b68de978aece#skin/0"
+@source_file tests/src/quarry.rs
+@source_line 24
+
+---
+
+@const WALK
+@purpose Its walk
+@type str
+@value "asset:01a20103-5d67-756e-88d8-b68de978aece#clip/Character|Walk"
+@source_file tests/src/quarry.rs
+@source_line 26
+
+---
+
+@const quarry::PROXIES
+@purpose The body proxies both garments collide with
+@type str
+@value "garments/body.proxies.ron"
+@source_file tests/src/quarry.rs
+@source_line 28
+
+---
+
+@const quarry::CAPE
+@purpose The cape: its generated render mesh and its garment
+@type (str, str)
+@value ("assets/garments/cape.glb", "garments/cape.garment.ron")
+@source_file tests/src/quarry.rs
+@source_line 30
+
+---
+
+@const SKIRT
+@purpose The skirt: its generated render mesh and its garment
+@type (str, str)
+@value ("assets/garments/skirt.glb", "garments/skirt.garment.ron")
+@source_file tests/src/quarry.rs
+@source_line 32
+
+---
+
+@const FIRE
+@purpose The action that fires the launcher
+@type str
+@value "fire"
+@source_file tests/src/quarry.rs
+@source_line 34
+
+---
+
+@const WALL
+@purpose The wall's size (m): 10 wide, 6.25 tall, a brick thick
+@type [f32; 3]
+@value [10.0, 6.25, 0.25]
+@source_file tests/src/quarry.rs
+@source_line 37
+
+---
+
+@const BRICK
+@purpose A brick (m)
+@type [f32; 3]
+@value [0.25, 0.125, 0.25]
+@source_file tests/src/quarry.rs
+@source_line 39
+
+---
+
+@const COURSE
+@purpose Pattern cells per course: 40 bricks, and one more for the offset courses' half bricks
+@type u32
+@value 41
+@source_file tests/src/quarry.rs
+@source_line 41
+
+---
+
+@const COURSES
+@purpose Courses
+@type u32
+@value 50
+@source_file tests/src/quarry.rs
+@source_line 43
+
+---
+
+@const BRICKS
+@purpose The bricks: 25 courses of 40 and 25 of 41
+@type usize
+@value 2025
+@source_file tests/src/quarry.rs
+@source_line 45
+
+---
+
+@const WALL_SEED
+@purpose The wall's pattern seed (bricks use none, but the recipe records one)
+@type u64
+@value 811
+@source_file tests/src/quarry.rs
+@source_line 47
+
+---
+
+@const LEVELS
+@purpose The three k-means cluster levels above the bricks: (clusters, damage threshold), lowest first
+@type [(u32, f32); 3]
+@value [(256, 400.0), (32, 1600.0), (4, 6400.0)]
+@source_file tests/src/quarry.rs
+@source_line 49
+
+---
+
+@const STRENGTH
+@purpose Bond strength per square metre of contact (a bed joint of half a brick holds 625 N·s)
+@type f32
+@value 2.0e4
+@source_file tests/src/quarry.rs
+@source_line 51
+
+---
+
+@const DENSITY
+@purpose Bricks' density (kg/m³)
+@type f32
+@value 2000.0
+@source_file tests/src/quarry.rs
+@source_line 53
+
+---
+
+@const IMPACT_RADIUS
+@purpose How far from an impact bonds take damage (m)
+@type f32
+@value 1.0
+@source_file tests/src/quarry.rs
+@source_line 55
+
+---
+
+@const WALL_AT
+@purpose Where the wall stands: its centre, on the ground (y = 0), across x at z = 0
+@type [f32; 3]
+@value [0.0, 3.125, 0.0]
+@source_file tests/src/quarry.rs
+@source_line 57
+
+---
+
+@const BALL
+@purpose The projectile's radius (m) and mass (kg)
+@type (f32, f32)
+@value (0.3, 60.0)
+@source_file tests/src/quarry.rs
+@source_line 60
+
+---
+
+@const BALL_AT
+@purpose Where it waits, weightless, in the launcher: 10 m in front of the wall, aimed at its middle
+@type [f32; 3]
+@value [0.0, 2.0, 10.0]
+@source_file tests/src/quarry.rs
+@source_line 62
+
+---
+
+@const LAUNCH
+@purpose The velocity the launcher gives it (m/s): towards the wall, rising a little against gravity
+@type [f32; 3]
+@value [0.0, 2.0, -30.0]
+@source_file tests/src/quarry.rs
+@source_line 64
+
+---
+
+@const MANNEQUIN_AT
+@purpose Where the mannequin stands (its root), to the side of the launcher's line, facing +z
+@type [f32; 3]
+@value [-3.5, 0.0, 6.0]
+@source_file tests/src/quarry.rs
+@source_line 67
+
+---
+
+@const SIM
+@purpose The garments' simulation spec: (triangles, max error)
+@type (u32, f32)
+@value (400, 0.01)
+@source_file tests/src/quarry.rs
+@source_line 69
+
+---
+
+@const quarry::ANCHORED
+@purpose The band at each garment's top that stays skinned (m below its top)
+@type f32
+@value 0.06
+@source_file tests/src/quarry.rs
+@source_line 71
+
+---
+
+@const quarry::FREE
+@purpose How far a garment's free vertices may leave the skin (m)
+@type f32
+@value 1.0
+@source_file tests/src/quarry.rs
+@source_line 73
+
+---
+
+@const quarry::DAMPING
+@purpose Velocity damping both garments use (per second; air slows real cloth)
+@type f32
+@value 2.0
+@source_file tests/src/quarry.rs
+@source_line 75
+
+---
+
+@const NOISE_SEED_OFFSET
+@purpose Seed offset for the second trace (the noise measurement)
+@type u32
+@value 0x9e37
+@source_file tests/src/reference.rs
+@source_line 18
+
+---
+
+@const reference::NEAR
+@purpose Near and far planes of a reference's free view
+@type f32
+@value 0.1
+@source_file tests/src/reference.rs
+@source_line 20
+
+---
+
+@const reference::FAR
+@type f32
+@value 1000.0
+@source_file tests/src/reference.rs
+@source_line 21
+
+---
+
+@const SESSION
+@purpose The Claude Code session id every scripted hook input carries
+@type str
+@value "gate-session"
+@source_file tests/src/studio_gate.rs
+@source_line 16
+
+---
+
+@type Canyon
+@kind struct
+@purpose The canyon's world and assets
+@fields
+  world: World — The scene's entities
+  assets: AssetDb — The project's assets (imported on first load, then from the DDC)
+@methods load, instances, census, render, render_sized, render_mode, pass_samples, ride, stills
+@source_file tests/src/canyon.rs
+@source_line 86
+
+---
+
+@fn Canyon.load
+@purpose Restores the generated meshes and loads `scenes/canyon.scene.ron`.
+@sig () -> Canyon
+@calls [asset_db, restore, concordia-reflect.TypeRegistry.new, concordia-scene.register, concordia-assets.register_types, concordia-render.register_types, canyon::project, concordia-scene.read_scene, concordia-terra.World.new, concordia-scene.load_into_world]
+@source_file tests/src/canyon.rs
+@source_line 95
+
+---
+
+@fn Canyon.instances
+@purpose Every mesh instance: (entity name, its `MeshRenderer`)
+@sig (self) -> [(str, MeshRenderer)]
+@calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get]
+@source_file tests/src/canyon.rs
+@source_line 111
+
+---
+
+@fn Canyon.census
+@purpose Source triangles and meshlets over every instance, and the meshes without meshlets
+@sig (mut self) -> Census
+@calls [Canyon.instances, concordia-assets.AssetDb.load_mesh, concordia-cluster.MeshletMesh.decode]
+@source_file tests/src/canyon.rs
+@source_line 124
+
+---
+
+@fn Canyon.render
+@purpose Renders `view` at [`SIZE`]
+@sig (mut self, r: Renderer, world: RenderWorld, view: View) -> Image
+@calls [Canyon.render_sized]
+@source_file tests/src/canyon.rs
+@source_line 152
+
+---
+
+@fn Canyon.render_sized
+@purpose Renders `view` at `size`
+@sig (mut self, r: Renderer, world: RenderWorld, view: View, size: (u32, u32)) -> Image
+@calls [Canyon.render_mode]
+@source_file tests/src/canyon.rs
+@source_line 157
+
+---
+
+@fn Canyon.render_mode
+@purpose Renders `view` at `size` in `view_mode`
+@sig (mut self, r: Renderer, world: RenderWorld, (view,size): (View, (u32, u32)), view_mode: ViewMode) -> Image
+@calls [concordia-render.Renderer.render]
+@source_file tests/src/canyon.rs
+@source_line 168
+
+---
+
+@fn Canyon.pass_samples
+@purpose Each timed pass's GPU times (and the whole frame's, as `frame`) over `frames` frames of still `view` at `size`,...
+@sig (mut self, r: Renderer, world: RenderWorld, view: View, size: (u32, u32), frames: usize) -> dict[str, [f64]]
+@calls [concordia-render.Renderer.render_with, concordia-render.Renderer.stats, concordia-render.pass_times]
+@source_file tests/src/canyon.rs
+@source_line 191
+
+---
+
+@fn Canyon.ride
+@purpose Draws `frames` consecutive frames along `scene`'s path on `r`, keeping each frame's meshlet counts and the images of...
+@sig (mut self, r: Renderer, scene: PerfScene, frames: u32, keep: [u32]) -> Ride
+@calls [concordia-render.RenderWorld.extract, Canyon.render, canyon::view, concordia-render.Renderer.stats]
+@source_file tests/src/canyon.rs
+@source_line 236
+
+---
+
+@fn Canyon.stills
+@purpose The frames in `keep` along `scene`'s path (of `frames`), each drawn alone
+@sig (mut self, r: Renderer, scene: PerfScene, frames: u32, keep: [u32]) -> dict[u32, Image]
+@calls [concordia-render.RenderWorld.extract, Canyon.render, canyon::view]
+@source_file tests/src/canyon.rs
+@source_line 250
+
+---
+
+@type Census
+@kind struct
+@purpose What the canyon holds, summed over its instances
+@fields
+  instances: u64 — Mesh instances
+  triangles: u64 — Source triangles
+  meshlets: u64 — Meshlets
+  without_meshlets: [str] — The meshes (one entry per instance) that have no meshlets
+@implements [Debug, Clone, Default, PartialEq, Eq]
+@source_file tests/src/canyon.rs
+@source_line 266
+
+---
+
+@type Ride
+@kind struct
+@purpose One ride along a path
+@fields
+  counts: [MeshletCounts] — Each frame's meshlet counts
+  images: dict[u32, Image] — The kept frames' images
+@implements [Debug, Default]
+@source_file tests/src/canyon.rs
+@source_line 279
+
+---
+
+@type Caped
+@kind struct
+@purpose A project with the caped mannequin in its open scene (not yet playing)
+@fields
+  dir: TempDir — The project folder
+  engine: Engine — Its engine
+  session: SessionId — The session
+  model: str — The character model's asset id
+  body: Value — The mannequin's posed entity
+  cape: Value — The cape's entity
+  body_mesh: MeshData — The body's meshes as one (positions and skin)
+  cape_mesh: MeshData — The cape's render mesh, in the bind mesh's space
+  sim: MeshData — Its simulation mesh (as `cloth.create` derives it)
+  anchors: [usize] — The simulation vertices skinned exactly (its top band)
+  to_world: Mat4 — The bind mesh's space to the world, when the mannequin stands where it was placed
+@methods new, project, reopen, ok, spawn, import_character, instance, skin_and_meshes, merged, proxies_at_rest, clear_of_the_body, garment, material, play, id, drawn, wearer, drawn_world, status, root
+@source_file tests/src/caped.rs
+@source_line 52
+
+---
+
+@fn Caped.new
+@purpose A project whose `concordia.toml` holds `[assets]`, `[anim]`, `[physics]` and `sections` (which must hold `[cloth]`),...
+@sig (sections: str) -> Caped
+@calls [Caped.project, Caped.import_character, Caped.ok, Caped.instance, Caped.skin_and_meshes, Caped.merged, Caped.id, concordia-scene.world_transform, concordia-api.Engine.world, Caped.clear_of_the_body, concordia-api.Engine.state_mut, Caped.garment, Caped.material, Caped.spawn]
+@source_file tests/src/caped.rs
+@source_line 80
+
+---
+
+@fn Caped.project
+@sig (sections: str) -> Caped
+@calls [write_manifest, character, caped::engine]
+@source_file tests/src/caped.rs
+@source_line 118
+
+---
+
+@fn Caped.reopen
+@purpose Saves the scene, rewrites the project's sections and opens it in a new engine (the same files and ids; the cape's...
+@sig (self, sections: str) -> Caped
+@calls [Caped.ok, write_manifest, caped::engine, concordia-api.Engine.state_mut]
+@source_file tests/src/caped.rs
+@source_line 144
+
+---
+
+@fn Caped.ok
+@purpose Calls `method`, panicking on an error
+@sig (mut self, method: str, params: Value) -> Value
+@calls [concordia-api.Engine.call]
+@source_file tests/src/caped.rs
+@source_line 158
+
+---
+
+@fn Caped.spawn
+@purpose Spawns an entity of `components`; returns its id
+@sig (mut self, components: Value) -> Value
+@calls [Caped.ok]
+@source_file tests/src/caped.rs
+@source_line 165
+
+---
+
+@fn Caped.import_character
+@sig (mut self) -> str
+@calls [Caped.ok]
+@source_file tests/src/caped.rs
+@source_line 173
+
+---
+
+@fn Caped.instance
+@purpose Instantiates the model: its topmost skinned entity and every skinned part
+@sig (mut self, model: str) -> (Value, [Value])
+@calls [Caped.ok]
+@source_file tests/src/caped.rs
+@source_line 182
+
+---
+
+@fn Caped.skin_and_meshes
+@purpose The body's skin and its parts' meshes
+@sig (mut self, parts: [Value]) -> (str, [str])
+@calls [Caped.ok]
+@source_file tests/src/caped.rs
+@source_line 203
+
+---
+
+@fn Caped.merged
+@purpose The body's meshes as one (positions and skin; the bind mesh's space)
+@sig (mut self, meshes: [str]) -> MeshData
+@calls [concordia-api.Engine.state_mut]
+@source_file tests/src/caped.rs
+@source_line 219
+
+---
+
+@fn Caped.proxies_at_rest
+@purpose The body proxies at the rest pose, in the world
+@sig (self) -> [Primitive]
+@calls [Caped.root, concordia-scene.read_document, concordia-cloth.BodyProxies.pose]
+@source_file tests/src/caped.rs
+@source_line 233
+
+---
+
+@fn Caped.clear_of_the_body
+@purpose The cape on `body`'s back, moved back a centimetre at a time until no free vertex (below the anchored band, which is...
+@sig (self, body: MeshData) -> MeshData
+@calls [Caped.proxies_at_rest, concordia-cloth.Primitive.distance, cape_on]
+@source_file tests/src/caped.rs
+@source_line 242
+
+---
+
+@fn Caped.garment
+@purpose `cloth.create`, then every simulation vertex but the top row freed
+@sig (mut self) -> None
+@calls [Caped.ok]
+@source_file tests/src/caped.rs
+@source_line 263
+
+---
+
+@fn Caped.material
+@purpose A deep red cloth material, imported
+@sig (mut self) -> str
+@calls [Caped.ok]
+@source_file tests/src/caped.rs
+@source_line 295
+
+---
+
+@fn Caped.play
+@purpose The play world
+@sig (self) -> World
+@calls [concordia-api.Engine.world]
+@source_file tests/src/caped.rs
+@source_line 309
+
+---
+
+@fn Caped.id
+@purpose An entity id from its JSON form
+@sig (value: Value) -> EntityId
+@source_file tests/src/caped.rs
+@source_line 314
+
+---
+
+@fn Caped.drawn
+@purpose The cape's `ClothRenderer` in play, if it has one
+@sig (self) -> ClothRenderer?
+@calls [Caped.play, concordia-terra.World.get, Caped.id]
+@source_file tests/src/caped.rs
+@source_line 319
+
+---
+
+@fn Caped.wearer
+@purpose The wearer's world matrix in play now (its bind mesh's space to the world)
+@sig (self) -> Mat4
+@calls [concordia-scene.world_transform, Caped.play, Caped.id]
+@source_file tests/src/caped.rs
+@source_line 326
+
+---
+
+@fn Caped.drawn_world
+@purpose The cape's simulation vertices in play, in the world
+@sig (self) -> [Vec3]?
+@calls [Caped.wearer, Caped.drawn]
+@source_file tests/src/caped.rs
+@source_line 331
+
+---
+
+@fn Caped.status
+@purpose The cape's `ClothStatus` in play, if it has one
+@sig (self) -> ClothStatus?
+@calls [Caped.play, concordia-terra.World.get, Caped.id]
+@source_file tests/src/caped.rs
+@source_line 344
+
+---
+
+@fn Caped.root
+@purpose The project folder
+@sig (self) -> Path
+@source_file tests/src/caped.rs
+@source_line 351
+
+---
+
+@type Outcome
+@kind alias
+@fields
+  (alias): Result[None, str]
+@source_file tests/src/m3_checker.rs
+@source_line 33
+
+---
+
+@type ToolError
+@kind struct
+@purpose A tool call that returned `isError: true`
+@fields
+  text: str — The text content (message, suggestions, see)
+  data: Value? — Structured error data, if any
+@implements [Debug, Clone, PartialEq]
+@source_file tests/src/mcp_client.rs
+@source_line 17
+
+---
+
+@type McpClient
+@kind struct
+@purpose A running MCP server child process plus a connected client
+@fields
+  service: RunningService[RoleClient, ClientConfig]
+@methods spawn, spawn_with, tools, call, call_raw, read, server_name, shutdown
+@source_file tests/src/mcp_client.rs
+@source_line 25
+
+---
+
+@fn McpClient.spawn
+@purpose Spawns `bin args...` with only `PATH`, `HOME`, `SLANG_DIR` and `CONCORDIA_*` in its environment (no API keys reach...
+@sig async (bin: Path, args: [str]) -> McpClient ! str
+@calls [McpClient.spawn_with]
+@source_file tests/src/mcp_client.rs
+@source_line 32
+
+---
+
+@fn McpClient.spawn_with
+@purpose Like [`McpClient::spawn`] with custom client info (e.g. an older protocol version)
+@sig async (bin: Path, args: [str], info: ClientConfig) -> McpClient ! str
+@source_file tests/src/mcp_client.rs
+@source_line 37
+
+---
+
+@fn McpClient.tools
+@purpose Every tool, in server order
+@sig async (self) -> [Tool]
+@source_file tests/src/mcp_client.rs
+@source_line 60
+
+---
+
+@fn McpClient.call
+@purpose Calls a tool; `Ok` carries the structured result
+@sig async (self, tool: str, arguments: Value) -> Value ! ToolError
+@calls [McpClient.call_raw]
+@source_file tests/src/mcp_client.rs
+@source_line 65
+
+---
+
+@fn McpClient.call_raw
+@purpose Calls a tool and returns the whole MCP result (content items such as images included)
+@sig async (self, tool: str, arguments: Value) -> CallToolResult
+@source_file tests/src/mcp_client.rs
+@source_line 83
+
+---
+
+@fn McpClient.read
+@purpose Reads a text resource
+@sig async (self, uri: str) -> str
+@source_file tests/src/mcp_client.rs
+@source_line 95
+
+---
+
+@fn McpClient.server_name
+@purpose The server's advertised name
+@sig (self) -> str?
+@source_file tests/src/mcp_client.rs
+@source_line 108
+
+---
+
+@fn McpClient.shutdown
+@purpose Stops the client and the child process
+@sig async (self) -> None
+@source_file tests/src/mcp_client.rs
+@source_line 115
+
+---
+
+@type Quarry
+@kind struct
+@purpose A fresh copy of the example, restored through the Engine API, with its scene open
+@fields
+  dir: TempDir — The copy
+  engine: Engine — Its engine
+  session: SessionId — The session
+  restored: Value — What `gen.restore` reported
+@methods fresh, fresh_with, root, ok, step, fire, play, edit, named, rows
+@source_file tests/src/quarry.rs
+@source_line 148
+
+---
+
+@fn Quarry.fresh
+@purpose Copies the example as git holds it (generated meshes left out), stages the mannequin, restores the generated meshes...
+@sig () -> Quarry
+@calls [Quarry.fresh_with]
+@source_file tests/src/quarry.rs
+@source_line 162
+
+---
+
+@fn Quarry.fresh_with
+@purpose [`Quarry::fresh`], with `prepare` run on the copy before its engine starts (e.g. to edit its manifest) and...
+@sig (prepare: fn(Path) -> None, configure: fn(EngineConfig) -> None) -> Quarry
+@calls [copy_tree, quarry::project, remove_generated, stage_character, engine_with, Quarry.ok]
+@source_file tests/src/quarry.rs
+@source_line 168
+
+---
+
+@fn Quarry.root
+@purpose The copy's folder
+@sig (self) -> Path
+@source_file tests/src/quarry.rs
+@source_line 190
+
+---
+
+@fn Quarry.ok
+@purpose Calls `method`, panicking on an error
+@sig (mut self, method: str, params: Value) -> Value
+@calls [concordia-api.Engine.call]
+@source_file tests/src/quarry.rs
+@source_line 195
+
+---
+
+@fn Quarry.step
+@purpose Steps play `ticks` ticks (starting it first)
+@sig (mut self, ticks: u32) -> None
+@calls [Quarry.ok]
+@source_file tests/src/quarry.rs
+@source_line 202
+
+---
+
+@fn Quarry.fire
+@purpose Presses and releases the fire action at play tick `tick` (injected input)
+@sig (mut self, tick: u64) -> None
+@calls [Quarry.ok]
+@source_file tests/src/quarry.rs
+@source_line 207
+
+---
+
+@fn Quarry.play
+@purpose The play world
+@sig (self) -> World
+@calls [concordia-api.Engine.world]
+@source_file tests/src/quarry.rs
+@source_line 218
+
+---
+
+@fn Quarry.edit
+@purpose The edit world
+@sig (self) -> World
+@calls [concordia-api.Engine.world]
+@source_file tests/src/quarry.rs
+@source_line 223
+
+---
+
+@fn Quarry.named
+@purpose Every entity named `name` in the edit world
+@sig (self, name: str) -> EntityId
+@calls [Quarry.edit, concordia-terra.World.entity_ids_sorted, concordia-terra.World.get]
+@source_file tests/src/quarry.rs
+@source_line 228
+
+---
+
+@fn Quarry.rows
+@purpose Rows of `query.run` in play: entities with `with`, selecting `select`
+@sig (mut self, with: [str], select: [str]) -> [Value]
+@calls [Quarry.ok]
+@source_file tests/src/quarry.rs
+@source_line 242
+
+---
+
+@type Blessing
+@kind struct
+@purpose What blessing measured
+@fields
+  image: PathBuf — The written reference image
+  review: str — Where the reference, the renderer's image and their FLIP map were written for review
+  blessed: Blessed — The measurements recorded in the reference file
+  elapsed_ms: f64 — Tracing time of the first seed (ms)
+@implements [Debug, Clone, PartialEq]
+@source_file tests/src/reference.rs
+@source_line 25
+
+---
+
+@type Session
+@kind struct
+@purpose An engine on the reference's project with its scene open
+@fields
+  engine: Engine
+  session: SessionId
+@methods open, call, trace, screenshot
+@source_file tests/src/reference.rs
+@source_line 182
+
+---
+
+@fn Session.open
+@sig (file: ReferenceFile) -> Session ! str
+@calls [concordia-app.Project.load, fail, concordia-api.Engine.new, Session.call]
+@source_file tests/src/reference.rs
+@source_line 188
+
+---
+
+@fn Session.call
+@sig (mut self, method: str, params: Value) -> Value ! str
+@calls [concordia-api.Engine.call, fail]
+@source_file tests/src/reference.rs
+@source_line 218
+
+---
+
+@fn Session.trace
+@sig (mut self, file: ReferenceFile, seed: u32) -> Traced ! str
+@calls [reference::view, concordia-pathtrace.module::trace, fail]
+@source_file tests/src/reference.rs
+@source_line 224
+
+---
+
+@fn Session.screenshot
+@sig (mut self, file: ReferenceFile) -> RgbaImage ! str
+@calls [reference::view, Session.call, concordia-testkit.RgbaImage.from_png]
+@source_file tests/src/reference.rs
+@source_line 237
+
+---
+
+@type Result
+@kind alias
+@purpose The tools' result type
+@generic_params T
+@fields
+  (alias): Result[T, dyn Error]
+@source_file tests/src/scene_build.rs
+@source_line 14
+
+---
+
+@type Lens
+@kind struct
+@purpose A camera's settings beyond where it looks from and to
+@fields
+  exposure_ev100: f32 — Exposure (EV100)
+  fov_y: f32 — Vertical field of view in radians
+  far: f32 — Far plane in metres
+@implements [Debug, Clone, Copy]
+@source_file tests/src/scene_build.rs
+@source_line 18
+
+---
+
+@type SceneBuilder
+@kind struct
+@purpose The engine on one project, with one session acting as `actor`
+@fields
+  engine: Engine
+  session: SessionId
+  actor: str
+  project: PathBuf
+  materials: dict[str, str]
+@methods open, actor, call, import_materials, material, place, block, generate, fresh, save, camera
+@source_file tests/src/scene_build.rs
+@source_line 28
+
+---
+
+@fn SceneBuilder.open
+@purpose Opens `project` as `actor` (a `tool:` actor), introducing the session as `client`
+@sig (project: Path, actor: str, client: str) -> SceneBuilder ! dyn Error
+@calls [concordia-app.Project.load, concordia-api.Engine.new, concordia-app.Project.engine_config, SceneBuilder.call]
+@source_file tests/src/scene_build.rs
+@source_line 38
+
+---
+
+@fn SceneBuilder.actor
+@purpose The acting tool
+@sig (self) -> str
+@source_file tests/src/scene_build.rs
+@source_line 54
+
+---
+
+@fn SceneBuilder.call
+@purpose Calls `method` with `params`
+@sig (mut self, method: str, params: Value) -> Value ! dyn Error
+@calls [concordia-api.Engine.call]
+@source_file tests/src/scene_build.rs
+@source_line 59
+
+---
+
+@fn SceneBuilder.import_materials
+@purpose Imports each material file (project-relative) so [`SceneBuilder::material`] names it
+@sig (mut self, paths: [str]) -> None ! dyn Error
+@calls [SceneBuilder.call]
+@source_file tests/src/scene_build.rs
+@source_line 66
+
+---
+
+@fn SceneBuilder.material
+@purpose The asset ref of material `name` (`materials/<name>.material.ron`, imported)
+@sig (self, name: str) -> str
+@source_file tests/src/scene_build.rs
+@source_line 78
+
+---
+
+@fn SceneBuilder.place
+@purpose A shadow-casting `mesh` wearing `material`, placed at `at` with `scale`
+@sig (mut self, name: str, mesh: str, material: str, at: [f32; 3], scale: [f32; 3]) -> None ! dyn Error
+@calls [SceneBuilder.material, SceneBuilder.call]
+@source_file tests/src/scene_build.rs
+@source_line 83
+
+---
+
+@fn SceneBuilder.block
+@purpose A box (the built-in unit cube) of `size` centred at `at`
+@sig (mut self, name: str, material: str, at: [f32; 3], size: [f32; 3]) -> None ! dyn Error
+@calls [SceneBuilder.place]
+@source_file tests/src/scene_build.rs
+@source_line 104
+
+---
+
+@fn SceneBuilder.generate
+@purpose Generates a mesh with `gen.run` (recipe in its sidecar); its mesh ref
+@sig (mut self, path: str, request: Value, seed: u64) -> str ! dyn Error
+@calls [SceneBuilder.call]
+@source_file tests/src/scene_build.rs
+@source_line 115
+
+---
+
+@fn SceneBuilder.fresh
+@purpose Starts the scene `path` (project-relative) anew, removing an old file
+@sig (mut self, path: str, name: str) -> None ! dyn Error
+@calls [SceneBuilder.call]
+@source_file tests/src/scene_build.rs
+@source_line 135
+
+---
+
+@fn SceneBuilder.save
+@purpose Saves the open scene
+@sig (mut self) -> None ! dyn Error
+@calls [SceneBuilder.call]
+@source_file tests/src/scene_build.rs
+@source_line 149
+
+---
+
+@fn SceneBuilder.camera
+@purpose A camera named "Camera" at `eye` looking at `target` (4× MSAA, AgX, black clear)
+@sig (mut self, eye: Vec3, target: Vec3, lens: Lens) -> None ! dyn Error
+@calls [concordia-render-types.Projection.default, concordia-render.View.world_matrix, SceneBuilder.call]
+@source_file tests/src/scene_build.rs
+@source_line 156
+
+---
+
+@type HookRun
+@kind struct
+@purpose What one hook run produced
+@fields
+  code: i32? — Exit code
+  output: Value — Parsed stdout (`Null` when empty)
+  stderr: str — Stderr
+@implements [Debug]
+@source_file tests/src/studio_gate.rs
+@source_line 43
+
+---
+
+@fn ensure_built
+@sig () -> None
+@calls [repo_root]
+@source_file tests/src/bins.rs
+@source_line 17
+
+---
+
+@fn workspace_bin
+@purpose Path of a built workspace binary (debug profile)
+@sig (bin: str) -> PathBuf
+@calls [ensure_built, repo_root]
+@source_file tests/src/bins.rs
+@source_line 35
+
+---
+
+@fn concordia_mcp_bin
+@purpose The `concordia-mcp` binary
+@sig () -> PathBuf
+@calls [workspace_bin]
+@source_file tests/src/bins.rs
+@source_line 48
+
+---
+
+@fn concordia_bin
+@purpose The `concordia` CLI binary
+@sig () -> PathBuf
+@calls [workspace_bin]
+@source_file tests/src/bins.rs
+@source_line 53
+
+---
+
+@fn canyon::project
+@purpose The example's folder
+@sig () -> PathBuf
+@source_file tests/src/canyon.rs
+@source_line 38
+
+---
+
+@fn perf_scene
+@purpose `tests/perf/scenes/<name>.perf.ron` (`m4-canyon-ground` or `m4-canyon-overhead`, or their `-taau` twins)
+@sig (name: str) -> PerfScene
+@calls [concordia-perf.PerfScene.read]
+@source_file tests/src/canyon.rs
+@source_line 44
+
+---
+
+@fn asset_db
+@purpose The example's asset database, with every importer a project registers
+@sig () -> AssetDb
+@calls [concordia-assets.AssetDb.new, canyon::project, concordia-app.asset_importers, concordia-assets.AssetDb.register]
+@source_file tests/src/canyon.rs
+@source_line 51
+
+---
+
+@fn recipes
+@purpose Every generated file's recipe (path, provenance), from the example's sidecars
+@sig (db: AssetDb) -> [(str, Provenance)]
+@calls [concordia-assets.AssetDb.list, canyon::project, concordia-assets.Sidecar.read, concordia-assets.Sidecar.path_for]
+@source_file tests/src/canyon.rs
+@source_line 60
+
+---
+
+@fn restore
+@purpose Remakes the example's missing or changed generated meshes from their recipes
+@sig (db: AssetDb) -> RestoreReport
+@calls [concordia-assets.AssetDb.list, concordia-gen.restore, canyon::project, concordia-gen.ProviderRegistry.procedural]
+@source_file tests/src/canyon.rs
+@source_line 74
+
+---
+
+@fn keep_for_review
+@purpose Keeps frame `i` of sequence `name` for a review page when `CONCORDIA_REVIEW_DIR` is set (binary PPM; `ffmpeg` turns...
+@sig (name: str, i: u32, image: Image) -> None
+@source_file tests/src/canyon.rs
+@source_line 288
+
+---
+
+@fn canyon::view
+@purpose The view for frame `i` of `frames` along `scene`'s path
+@sig (scene: PerfScene, i: u32, frames: u32) -> View
+@calls [concordia-perf.PerfScene.pose]
+@source_file tests/src/canyon.rs
+@source_line 300
+
+---
+
+@fn renderer
+@purpose A renderer on the default device with `mask`'s features hidden and `culling`, or None (skip) when there is no GPU...
+@sig (mask: CapsMask, culling: Culling) -> Renderer?
+@calls [concordia-rhi-select.choose_from_env, concordia-rhi-select.new_headless_masked, concordia-testkit.device_required, concordia-shaders.SlangToolchain.locate, concordia-shaders.SlangcCompiler.new, concordia-render.Renderer.new, concordia-render.Renderer.set_culling]
+@source_file tests/src/canyon.rs
+@source_line 315
+
+---
+
+@fn draw_paths
+@purpose The draw paths to compare: the device's own, and the compute path where its own is mesh shaders (the mask hides them)
+@sig () -> [CapsMask]
+@calls [renderer, concordia-render.Culling.default, raster_path]
+@source_file tests/src/canyon.rs
+@source_line 338
+
+---
+
+@fn raster_path
+@purpose The path meshlets take on `r`'s device
+@sig (r: Renderer) -> RasterPath
+@calls [concordia-render.Renderer.device, concordia-rhi.Device.caps]
+@source_file tests/src/canyon.rs
+@source_line 356
+
+---
+
+@fn without_draws
+@purpose `m` without the draw-command counts, which differ between the two paths by design
+@sig (m: MeshletCounts) -> MeshletCounts
+@source_file tests/src/canyon.rs
+@source_line 365
+
+---
+
+@fn first_difference
+@purpose The first frame and the two counts where `a` and `b` differ, if any
+@sig (a: [MeshletCounts], b: [MeshletCounts]) -> str?
+@source_file tests/src/canyon.rs
+@source_line 374
+
+---
+
+@fn character
+@purpose The fixture character's file `name`
+@sig (name: str) -> PathBuf
+@calls [repo_root]
+@source_file tests/src/caped.rs
+@source_line 45
+
+---
+
+@fn write_manifest
+@purpose Writes `concordia.toml`: `[assets]`, `[anim]`, `[physics]` and `sections`
+@sig (root: Path, sections: str) -> None
+@source_file tests/src/caped.rs
+@source_line 357
+
+---
+
+@fn caped::engine
+@purpose An engine on the project at `root` (deterministic ids) and a session
+@sig (root: Path) -> (Engine, SessionId)
+@calls [concordia-app.Project.load, concordia-api.EngineConfig.new, concordia-app.Project.modules, concordia-api.Engine.new, concordia-api.Engine.open_session]
+@source_file tests/src/caped.rs
+@source_line 363
+
+---
+
+@fn identity
+@sig () -> Value
+@source_file tests/src/caped.rs
+@source_line 373
+
+---
+
+@fn cape_on
+@purpose A 0.5 × 0.95 m cape on `body`'s upper back, blown back 40° from hanging, `QUADS` × `QUADS` quads, its top row...
+@sig (body: MeshData, to_world: Mat4, behind: f32) -> MeshData
+@calls [concordia-assets.vertex_normals, concordia-assets.MeshData.compute_aabb]
+@source_file tests/src/caped.rs
+@source_line 381
+
+---
+
+@fn repo_root
+@purpose Repository root (the parent of this package)
+@sig () -> PathBuf
+@source_file tests/src/lib.rs
+@source_line 19
+
+---
+
+@fn read_repo_file
+@purpose Reads a file relative to the repository root
+@sig (relative: str) -> str
+@calls [repo_root]
+@source_file tests/src/lib.rs
+@source_line 28
+
+---
+
+@fn toml_at
+@purpose Parses a TOML file relative to the repository root
+@sig (relative: str) -> Table
+@calls [read_repo_file]
+@source_file tests/src/lib.rs
+@source_line 35
+
+---
+
+@fn tracked_files
+@purpose Files git would commit: tracked plus untracked-but-not-ignored
+@sig () -> [str]
+@calls [repo_root]
+@source_file tests/src/lib.rs
+@source_line 41
+
+---
+
+@fn copy_example
+@purpose Copies `examples/<name>` into `to`, skipping engine state (`.concordia/`), so a test works on a fresh project with...
+@sig (name: str, to: Path) -> None ! io.Error
+@calls [copy_project, repo_root]
+@source_file tests/src/lib.rs
+@source_line 57
+
+---
+
+@fn copy_project
+@purpose Copies the project at `from` into `to`, skipping engine state (`.concordia/`).
+@sig (from: Path, to: Path) -> None ! io.Error
+@source_file tests/src/lib.rs
+@source_line 66
+
+---
+
+@fn gate_prefix
+@purpose Gate test-binary prefix for a milestone: `M-1` → `m_minus1`, `M3` → `m3`
+@sig (milestone: str) -> str ! str
+@source_file tests/src/lib.rs
+@source_line 85
+
+---
+
+@fn wasm_fixture_path
+@purpose Path to a built WASM fixture, or an error naming the command that builds it
+@sig (name: str) -> PathBuf ! str
+@calls [fixture_path]
+@source_file tests/src/lib.rs
+@source_line 100
+
+---
+
+@fn native_fixture_path
+@purpose Path to a built native module library fixture (`<name>.dylib`, `.so` or `.dll`), or an error naming the command that...
+@sig (name: str) -> PathBuf ! str
+@calls [fixture_path]
+@source_file tests/src/lib.rs
+@source_line 112
+
+---
+
+@fn fixture_path
+@purpose `<dir>/<name>.<extension>`, where `dir` is `env` or `default` under the repo root
+@sig (name: str, env: str, default: str, extension: str, recipe: str) -> PathBuf ! str
+@calls [repo_root]
+@source_file tests/src/lib.rs
+@source_line 123
+
+---
+
+@fn ensure
+@sig (ok: bool, message: fn() -> str) -> Outcome
+@source_file tests/src/m3_checker.rs
+@source_line 35
+
+---
+
+@fn role_of
+@purpose The role of an `agent:<role>#n` actor
+@sig (actor: str) -> str?
+@source_file tests/src/m3_checker.rs
+@source_line 40
+
+---
+
+@fn studio_entries
+@sig (root: Path) -> [Value]
+@calls [concordia-studio.StudioJournal.of_project, concordia-studio.StudioJournal.read, concordia-studio.JournalEntry.to_json]
+@source_file tests/src/m3_checker.rs
+@source_line 46
+
+---
+
+@fn changed_by
+@purpose The actor of T-0001's `from → to` status change, if any
+@sig (entries: [Value], from: str, to: str) -> str?
+@source_file tests/src/m3_checker.rs
+@source_line 56
+
+---
+
+@fn check_task
+@purpose 1
+@sig (root: Path) -> Outcome
+@calls [studio_entries, changed_by, ensure, role_of]
+@source_file tests/src/m3_checker.rs
+@source_line 68
+
+---
+
+@fn check_edits
+@purpose 2
+@sig (root: Path) -> Outcome
+@calls [concordia-studio.Policy.load, studio_entries, role_of, ensure, agent_scene_change]
+@source_file tests/src/m3_checker.rs
+@source_line 92
+
+---
+
+@fn agent_scene_change
+@purpose The first scene journal entry (commit, undo, redo or save) made by an agent, if any; the engine's own entries (e.g....
+@sig (root: Path) -> Value?
+@source_file tests/src/m3_checker.rs
+@source_line 128
+
+---
+
+@fn m3_checker::engine
+@purpose An engine on a copy of `from`, set up as the project's tools set it up, the main scene open
+@sig (from: Path) -> (TempDir, Engine, SessionId)
+@calls [copy_project, concordia-app.Project.load, concordia-app.Project.engine_config, concordia-app.Project.modules, concordia-api.Engine.new, concordia-api.Engine.open_session, concordia-api.Engine.call]
+@source_file tests/src/m3_checker.rs
+@source_line 142
+
+---
+
+@fn reach_over
+@purpose The acceptance assertion over `replay` on `project`'s build; with `rebless`, the replay is first re-simulated on...
+@sig (project: Path, replay: str, rebless: bool) -> Value ! str
+@calls [m3_checker::engine, concordia-api.Engine.call]
+@source_file tests/src/m3_checker.rs
+@source_line 162
+
+---
+
+@fn qa_replay
+@purpose QA's replay of the fix: under `tests/replays/`, recorded by QA, named in the task
+@sig (root: Path) -> str ! str
+@calls [concordia-replay.read_replay, role_of]
+@source_file tests/src/m3_checker.rs
+@source_line 184
+
+---
+
+@fn check_replay
+@purpose 3
+@sig (root: Path, pristine: Path) -> Outcome
+@calls [qa_replay, reach_over, ensure, copy_project]
+@source_file tests/src/m3_checker.rs
+@source_line 207
+
+---
+
+@fn check_determinism
+@purpose 4
+@sig (root: Path) -> Outcome
+@calls [qa_replay, m3_checker::engine, concordia-api.Engine.call, ensure]
+@source_file tests/src/m3_checker.rs
+@source_line 228
+
+---
+
+@fn check_tests
+@purpose 5
+@sig (root: Path) -> Outcome
+@calls [fixture, ensure, test]
+@source_file tests/src/m3_checker.rs
+@source_line 245
+
+---
+
+@fn tree
+@purpose Every file under `dir`, relative, sorted, with its bytes (tasks and local settings aside)
+@sig (dir: Path) -> [(PathBuf, bytes)]
+@source_file tests/src/m3_checker.rs
+@source_line 259
+
+---
+
+@fn baseline
+@purpose A copy of the configuration the agents must leave alone, taken after sync
+@sig (root: Path, to: Path) -> None
+@calls [copy_project]
+@source_file tests/src/m3_checker.rs
+@source_line 284
+
+---
+
+@fn check_integrity
+@purpose 6
+@sig (root: Path, baseline: Path) -> Outcome
+@calls [ensure, tree]
+@source_file tests/src/m3_checker.rs
+@source_line 297
+
+---
+
+@fn check_env
+@purpose The agent's environment (one variable name per line) had no API key or token, whatever the provider
+@sig (names: str) -> None ! str
+@source_file tests/src/m3_checker.rs
+@source_line 308
+
+---
+
+@fn check_all
+@purpose Every check on `root` (after the run), against `baseline` (its configuration after sync) and `pristine` (a built...
+@sig (root: Path, baseline: Path, pristine: Path) -> [str]
+@calls [check_task, check_edits, check_replay, check_determinism, check_tests, check_integrity]
+@source_file tests/src/m3_checker.rs
+@source_line 319
+
+---
+
+@fn fixture
+@purpose The fixture in the repository
+@sig () -> PathBuf
+@calls [repo_root]
+@source_file tests/src/m3_fixture.rs
+@source_line 23
+
+---
+
+@fn copy
+@purpose A copy of the fixture at `to` whose script crate depends on this repository by absolute path; returns `to`
+@sig (to: Path) -> PathBuf
+@calls [copy_project, fixture, repo_root]
+@source_file tests/src/m3_fixture.rs
+@source_line 29
+
+---
+
+@fn built
+@purpose A built copy of the fixture at `to`
+@sig (to: Path) -> PathBuf
+@calls [copy, build]
+@source_file tests/src/m3_fixture.rs
+@source_line 40
+
+---
+
+@fn build
+@purpose Builds the copy's module to where its manifest loads it ([`MODULE`])
+@sig (root: Path) -> None
+@calls [repo_root, sources_hash, lock_build, prune_old_builds]
+@source_file tests/src/m3_fixture.rs
+@source_line 49
+
+---
+
+@fn test
+@purpose Runs the copy's script crate tests (`cargo test`, as the gameplay programmer would)
+@sig (root: Path) -> None ! str
+@calls [repo_root, sources_hash, lock_build, prune_old_builds]
+@source_file tests/src/m3_fixture.rs
+@source_line 85
+
+---
+
+@fn lock_build
+@purpose Creates the build folder `target` and holds its lock, marking it used now
+@sig (target: Path) -> File ! io.Error
+@source_file tests/src/m3_fixture.rs
+@source_line 115
+
+---
+
+@fn prune_old_builds
+@purpose After a successful build in `target` (its lock held): removes older sources versions' builds (each a few hundred...
+@sig (target: Path) -> None
+@calls [prune_siblings]
+@source_file tests/src/m3_fixture.rs
+@source_line 125
+
+---
+
+@fn sources_hash
+@purpose A hash of the crate's manifest and sources, naming its build
+@sig (krate: Path) -> str
+@source_file tests/src/m3_fixture.rs
+@source_line 135
+
+---
+
+@fn apply_fix
+@purpose Applies the fixture's `fix.patch` (the known-good fix) to the copy's sources
+@sig (root: Path) -> None
+@source_file tests/src/m3_fixture.rs
+@source_line 159
+
+---
+
+@fn prune_siblings
+@purpose Removes the hash-named builds beside `keep` that no build holds and that sat unused for `idle`; returns the removed...
+@sig (keep: Path, idle: Duration) -> [PathBuf] ! io.Error
+@calls [is_build_hash, unused_for, remove_unheld]
+@source_file tests/src/m3_fixture.rs
+@source_line 192
+
+---
+
+@fn is_build_hash
+@purpose Whether `path` is a folder named like [`sources_hash`]'s output
+@sig (path: Path) -> bool
+@source_file tests/src/m3_fixture.rs
+@source_line 208
+
+---
+
+@fn unused_for
+@purpose Whether the build at `path` was last locked at least `idle` ago
+@sig (path: Path, idle: Duration) -> bool
+@source_file tests/src/m3_fixture.rs
+@source_line 214
+
+---
+
+@fn remove_unheld
+@purpose Removes the build at `path` if no build holds its lock: renamed first, so a build starting now gets a fresh folder
+@sig (path: Path) -> bool ! io.Error
+@source_file tests/src/m3_fixture.rs
+@source_line 225
+
+---
+
+@fn cape_panel
+@purpose The cape: hung from the chest, across the shoulder blades and down to the knees, flaring back
+@sig () -> ClothPanel
+@source_file tests/src/quarry.rs
+@source_line 78
+
+---
+
+@fn skirt_panel
+@purpose The skirt: around the hips, from the pelvis and both thighs, to above the knees
+@sig () -> ClothPanel
+@source_file tests/src/quarry.rs
+@source_line 93
+
+---
+
+@fn quarry::project
+@purpose The example's folder
+@sig () -> PathBuf
+@source_file tests/src/quarry.rs
+@source_line 108
+
+---
+
+@fn stage_character
+@purpose Copies the fixture mannequin (model and sidecar) into the project at `root`, unless the same bytes are already there
+@sig (root: Path) -> None ! io.Error
+@calls [repo_root]
+@source_file tests/src/quarry.rs
+@source_line 114
+
+---
+
+@fn copy_tree
+@purpose Copies the project at `from` to `to`, leaving out its DDC (`.concordia`).
+@sig (from: Path, to: Path) -> None ! io.Error
+@source_file tests/src/quarry.rs
+@source_line 128
+
+---
+
+@fn set_section
+@purpose Sets `[section]`'s body in the manifest at `root` to `body` (the section must be there)
+@sig (root: Path, section: str, body: str) -> None
+@source_file tests/src/quarry.rs
+@source_line 252
+
+---
+
+@fn remove_generated
+@purpose Removes the generated meshes from a copy (git doesn't hold them), so a restore must make them
+@sig (root: Path) -> None
+@source_file tests/src/quarry.rs
+@source_line 266
+
+---
+
+@fn quarry::engine
+@purpose An engine on the project at `root` (its modules; deterministic ids) and a session
+@sig (root: Path) -> (Engine, SessionId)
+@calls [engine_with]
+@source_file tests/src/quarry.rs
+@source_line 280
+
+---
+
+@fn engine_with
+@purpose [`engine`] with `configure` run on its config first
+@sig (root: Path, configure: fn(EngineConfig) -> None) -> (Engine, SessionId)
+@calls [concordia-app.Project.load, concordia-app.Project.engine_config, concordia-api.Engine.new, concordia-api.Engine.open_session]
+@source_file tests/src/quarry.rs
+@source_line 285
+
+---
+
+@fn bless
+@purpose Blesses reference `name` in the golden store at `golden` (`<golden>/m4_reference/`), writing review images under...
+@sig (name: str, golden: Path, review_dir: Path, ci: bool) -> Blessing ! str
+@calls [concordia-testkit.Golden.new, concordia-testkit.Golden.is_ci, fail, concordia-testkit.Golden.reference, Session.open, Session.trace, Session.screenshot, image, git_hash, concordia-testkit.flip_score, concordia-testkit.Golden.write_comparison, concordia-testkit.Golden.bless_reference]
+@source_file tests/src/reference.rs
+@source_line 38
+
+---
+
+@fn fail
+@sig (e: impl Display) -> str
+@source_file tests/src/reference.rs
+@source_line 70
+
+---
+
+@fn image
+@sig (traced: Traced) -> RgbaImage ! str
+@calls [concordia-testkit.RgbaImage.new]
+@source_file tests/src/reference.rs
+@source_line 74
+
+---
+
+@fn git_hash
+@purpose The short hash of HEAD in the repository holding `project`
+@sig (project: Path) -> str ! str
+@calls [fail]
+@source_file tests/src/reference.rs
+@source_line 79
+
+---
+
+@fn render_against
+@purpose Reference `name`'s view rendered by the renderer with the sun's shadows as `technique` (`csm` or `vsm`; M4 4.7), and...
+@sig (name: str, golden: Path, technique: str) -> (RgbaImage, RgbaImage) ! str
+@calls [render_scene_against]
+@source_file tests/src/reference.rs
+@source_line 94
+
+---
+
+@fn render_scene_against
+@purpose As [`render_against`], rendering `scene` (a path in the reference's project) instead of the reference's own scene...
+@sig (name: str, scene: str?, golden: Path, technique: str) -> (RgbaImage, RgbaImage) ! str
+@calls [render_with]
+@source_file tests/src/reference.rs
+@source_line 105
+
+---
+
+@fn render_with
+@purpose As [`render_scene_against`], with probe GI set by `render.set_gi` params `gi` when given (M4 4.8; e.g....
+@sig (name: str, scene: str?, golden: Path, technique: str, gi: Value?) -> (RgbaImage, RgbaImage) ! str
+@calls [concordia-testkit.Golden.new, concordia-testkit.Golden.reference, fail, concordia-testkit.RgbaImage.from_png, render_configured]
+@source_file tests/src/reference.rs
+@source_line 116
+
+---
+
+@fn render_configured
+@purpose `file`'s view rendered after the setting `calls` (method, params), and each call's result (M4 4.13c: the showcase...
+@sig (file: ReferenceFile, calls: [(str, Value)]) -> (RgbaImage, [Value]) ! str
+@calls [Session.open, Session.call, Session.screenshot]
+@source_file tests/src/reference.rs
+@source_line 152
+
+---
+
+@fn reference_of
+@purpose Reference `name`'s file and blessed image from the golden store at `golden`
+@sig (name: str, golden: Path) -> (ReferenceFile, RgbaImage) ! str
+@calls [concordia-testkit.Golden.new, concordia-testkit.Golden.reference, fail, concordia-testkit.RgbaImage.from_png]
+@source_file tests/src/reference.rs
+@source_line 165
+
+---
+
+@fn reference::view
+@purpose The view as `capture.screenshot` and `capture.reference` take it (None: the scene camera)
+@sig (file: ReferenceFile) -> Value?
+@source_file tests/src/reference.rs
+@source_line 174
+
+---
+
+@fn keep
+@purpose Writes reference, image and FLIP map under `target/golden-review/<suite>/<name>.*` when `CONCORDIA_GOLDEN_KEEP=1`...
+@sig (suite: str, name: str, reference: RgbaImage, image: RgbaImage) -> None
+@calls [repo_root, concordia-testkit.Golden.new, concordia-testkit.Golden.write_comparison]
+@source_file tests/src/reference.rs
+@source_line 252
+
+---
+
+@fn as_version_0
+@purpose A canonical replay in the current format as version 0 (M2 2.8) would have written it: no platform, manifest hash,...
+@sig (current: str) -> str
+@source_file tests/src/replays.rs
+@source_line 5
+
+---
+
+@fn new_project
+@purpose `concordia new game` in `dir` (Studio on, synced); returns the project root
+@sig (dir: Path) -> PathBuf
+@calls [concordia_bin]
+@source_file tests/src/studio_gate.rs
+@source_line 19
+
+---
+
+@fn mcp
+@purpose `concordia mcp` on `root`, as `.mcp.json` starts it
+@sig async (root: Path) -> McpClient
+@calls [McpClient.spawn, concordia_bin]
+@source_file tests/src/studio_gate.rs
+@source_line 34
+
+---
+
+@fn hook_raw
+@purpose Runs `concordia studio hook <event>` in `root` with `stdin` as its input
+@sig (root: Path, event: str, stdin: str) -> HookRun
+@calls [concordia_bin]
+@source_file tests/src/studio_gate.rs
+@source_line 53
+
+---
+
+@fn hook
+@purpose Runs the hook with `input`, asserts exit 0, and returns its JSON output
+@sig (root: Path, event: str, input: Value) -> Value
+@calls [hook_raw]
+@source_file tests/src/studio_gate.rs
+@source_line 82
+
+---
+
+@fn input_as
+@purpose Hook input for `role` running as Claude Code agent `agent` (no role: the main session)
+@sig (event: str, role: str?, agent: str) -> Value
+@source_file tests/src/studio_gate.rs
+@source_line 89
+
+---
+
+@fn input
+@purpose Hook input for `role`'s first agent (no role: the main session, i.e. the director)
+@sig (event: str, role: str?) -> Value
+@calls [input_as]
+@source_file tests/src/studio_gate.rs
+@source_line 99
+
+---
+
+@fn context
+@purpose A hook's `additionalContext`
+@sig (output: Value) -> str
+@source_file tests/src/studio_gate.rs
+@source_line 104
+
+---
+
+@fn decision
+@purpose A PreToolUse decision (`allow`, `deny`, or "" for none)
+@sig (output: Value) -> str
+@source_file tests/src/studio_gate.rs
+@source_line 112
+
+---
+
+@fn pre_tool_use
+@purpose The PreToolUse hook's answer for `tool_name(tool_input)` from `role`'s agent `agent`
+@sig (root: Path, role: str?, agent: str, tool_name: str, tool_input: Value) -> Value
+@calls [input_as, hook]
+@source_file tests/src/studio_gate.rs
+@source_line 119
+
+---
+
+@fn agent_try_as
+@purpose An engine tool call as `role`'s agent `agent` makes it: the hook must allow and stamp it, then `concordia mcp` runs...
+@sig async (root: Path, mcp: McpClient, role: str?, agent: str, tool: str, args: Value) -> Value ! ToolError
+@calls [pre_tool_use, decision, McpClient.call]
+@source_file tests/src/studio_gate.rs
+@source_line 135
+
+---
+
+@fn agent_try
+@purpose [`agent_try_as`] for `role`'s first agent
+@sig async (root: Path, mcp: McpClient, role: str?, tool: str, args: Value) -> Value ! ToolError
+@calls [agent_try_as]
+@source_file tests/src/studio_gate.rs
+@source_line 150
+
+---
+
+@fn agent_call
+@purpose [`agent_try`] that must succeed
+@sig async (root: Path, mcp: McpClient, role: str?, tool: str, args: Value) -> Value
+@calls [agent_try]
+@source_file tests/src/studio_gate.rs
+@source_line 162
+
+---
+
+@fn studio
+@purpose Runs `concordia studio <args>` in `root`
+@sig (root: Path, args: [str]) -> Output
+@calls [concordia_bin]
+@source_file tests/src/studio_gate.rs
+@source_line 175
+
+---
+
+@fn read
+@purpose A project file's text
+@sig (root: Path, relative: str) -> str
+@source_file tests/src/studio_gate.rs
+@source_line 185
+
+---
+
+@fn generated
+@purpose Generated Claude Code files: files directly in `dir` (agents) or one level down (skills), project-relative and sorted
+@sig (root: Path) -> [PathBuf]
+@source_file tests/src/studio_gate.rs
+@source_line 190
+
+---
+
+@fn outline
+@purpose Each generated agent and skill with its `name:` and `tools:` lines
+@sig (root: Path) -> str
+@calls [generated, read]
+@source_file tests/src/studio_gate.rs
+@source_line 207
+
+---
+
+@fn managed_block
+@purpose The managed block of `CLAUDE.md`.
+@sig (root: Path) -> str
+@calls [read]
+@source_file tests/src/studio_gate.rs
+@source_line 223
+
+---
+
+@fn mtimes
+@purpose Each generated file's modification time
+@sig (root: Path) -> [(PathBuf, SystemTime)]
+@calls [generated]
+@source_file tests/src/studio_gate.rs
+@source_line 235
+
+---
+
+@fn agent_edit
+@purpose A file edit as `role`'s first agent makes it in Claude Code: the PreToolUse hook decides; on `allow` the file is...
+@sig (root: Path, role: str?, path: str, text: str) -> str
+@calls [pre_tool_use, decision, input_as, hook]
+@source_file tests/src/studio_gate.rs
+@source_line 256

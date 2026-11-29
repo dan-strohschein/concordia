@@ -1,0 +1,2656 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-reflect
+@lang rust
+@version 0.0.0
+@purpose Concordia reflection: every engine type describes its shape, docs, defaults and ranges, so tools and agents can...
+@depends [concordia-reflect/wire]
+@aid_version 0.2
+@code_version git:2c3fe4b5
+
+---
+
+@const DYNAMIC_PATH
+@purpose Rust path recorded for runtime-described types
+@type str
+@value "<dynamic>"
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 282
+
+---
+
+@const MAX_DEPTH
+@purpose Recursion guard for self-referential types
+@type usize
+@value 16
+@source_file crates/concordia-reflect/src/example.rs
+@source_line 8
+
+---
+
+@const BOOL
+@type u8
+@value 1
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 34
+
+---
+
+@const INT
+@type u8
+@value 2
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 35
+
+---
+
+@const F32
+@type u8
+@value 3
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 36
+
+---
+
+@const F64
+@type u8
+@value 4
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 37
+
+---
+
+@const CHAR
+@type u8
+@value 5
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 38
+
+---
+
+@const STR
+@type u8
+@value 6
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 39
+
+---
+
+@const BYTES
+@type u8
+@value 7
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 40
+
+---
+
+@const NONE
+@type u8
+@value 8
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 41
+
+---
+
+@const SOME
+@type u8
+@value 9
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 42
+
+---
+
+@const UNIT
+@type u8
+@value 10
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 43
+
+---
+
+@const UNIT_VARIANT
+@type u8
+@value 11
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 44
+
+---
+
+@const NEWTYPE_VARIANT
+@type u8
+@value 12
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 45
+
+---
+
+@const SEQ
+@type u8
+@value 13
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 46
+
+---
+
+@const TUPLE_VARIANT
+@type u8
+@value 14
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 47
+
+---
+
+@const MAP
+@type u8
+@value 15
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 48
+
+---
+
+@const STRUCT
+@type u8
+@value 16
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 49
+
+---
+
+@const STRUCT_VARIANT
+@type u8
+@value 17
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 50
+
+---
+
+@const DRAFT
+@purpose The draft this crate emits
+@type str
+@value "https://json-schema.org/draft/2020-12/schema"
+@source_file crates/concordia-reflect/src/schema.rs
+@source_line 13
+
+---
+
+@type TypeDesc
+@kind struct
+@purpose A named type's description
+@fields
+  name: str — Stable name (unique in a registry)
+  docs: str — Doc comment text
+  shape: ShapeDesc — Wire shape
+  widget: str? — Editor widget hint
+  category: str? — Discovery category
+  default: Value? — The whole value's default
+@methods to_info
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 15
+
+---
+
+@fn TypeDesc.to_info
+@purpose Builds a `TypeInfo` (leaked: types live as long as the process), resolving named references in `registry`
+@sig (self, registry: TypeRegistry) -> TypeInfo ! RegistryError
+@calls [Builder.check_name, Builder.shape, TypeInfo.named, leak, Builder.check_default]
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 287
+
+---
+
+@type ShapeDesc
+@kind enum
+@purpose A shape, as in [`crate::Shape`]
+@variants
+  | Primitive(PrimitiveDesc) — A scalar
+  | Struct(fields: [FieldDesc], deny_unknown: bool) — Named fields
+  | TupleStruct([TypeRefDesc]) — Positional fields (2+)
+  | Newtype(inner: TypeRefDesc, transparent: bool) — A one-field wrapper
+  | Unit — A unit struct (a tag when used as a component)
+  | Enum([VariantDesc]) — An externally tagged enum
+  | Option(TypeRefDesc) — `Option<T>`
+  | List(TypeRefDesc) — `Vec<T>`
+  | Map(TypeRefDesc) — A string-keyed map
+  | Array(elem: TypeRefDesc, len: u32) — A fixed-length array
+  | Tuple([TypeRefDesc]) — A tuple
+  | Any — Any JSON value
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 36
+
+---
+
+@type PrimitiveDesc
+@kind enum
+@purpose Scalar kinds, as in [`crate::Primitive`]
+@variants
+  | Bool
+  | I8
+  | I16
+  | I32
+  | I64
+  | U8
+  | U16
+  | U32
+  | U64
+  | NonZeroU32
+  | NonZeroU64
+  | F32
+  | F64
+  | String
+  | Char
+  | Uuid
+  | Pattern(str) — A string matching a regular expression
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 83
+
+---
+
+@type TypeRefDesc
+@kind enum
+@purpose A reference to another type: a registered named type, or an inline structural one
+@variants
+  | Named(str) — A named type already in the registry (e.g. `f32`, `Vec3`, `Transform`)
+  | Structural(ShapeDesc) — A structural type (`Option`, list, map, array, tuple) described inline
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 106
+
+---
+
+@type FieldDesc
+@kind struct
+@purpose A named field
+@fields
+  name: str — Field name
+  ty: TypeRefDesc — Field type
+  docs: str — Doc comment text
+  default: Value? — Default value
+  range: RangeDesc? — Inclusive numeric bounds
+  widget: str? — Editor widget hint
+  optional: bool — May be absent on input
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 116
+
+---
+
+@type RangeDesc
+@kind struct
+@purpose Inclusive numeric bounds
+@fields
+  min: f64 — Lower bound
+  max: f64 — Upper bound
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 140
+
+---
+
+@type VariantDesc
+@kind struct
+@purpose An enum variant
+@fields
+  name: str — Variant name
+  docs: str — Doc comment text
+  shape: VariantShapeDesc — Payload
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 150
+
+---
+
+@type VariantShapeDesc
+@kind enum
+@purpose An enum variant's payload
+@variants
+  | Unit — No payload
+  | Newtype(TypeRefDesc) — One value
+  | Tuple([TypeRefDesc]) — Positional values
+  | Struct([FieldDesc]) — Named fields
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 162
+
+---
+
+@type Builder
+@kind struct
+@purpose Turns descriptions into leaked infos for one owning type
+@fields
+  registry: TypeRegistry
+  owner: str
+@methods invalid, check_name, check_unique, check_default, shape, reference, refs, fields, field, variants
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 310
+
+---
+
+@fn Builder.invalid
+@sig (self, message: str) -> RegistryError
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 316
+
+---
+
+@fn Builder.check_name
+@sig (self, name: str, what: str) -> None ! RegistryError
+@calls [Builder.invalid]
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 323
+
+---
+
+@fn Builder.check_unique
+@sig (self, names: impl Iterator[Item=str], what: str) -> None ! RegistryError
+@calls [Builder.check_name, Builder.invalid]
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 330
+
+---
+
+@fn Builder.check_default
+@sig (self, default: Value, info: TypeInfo, at: str) -> None ! RegistryError
+@calls [validate_json, Builder.invalid]
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 345
+
+---
+
+@fn Builder.shape
+@sig (self, shape: ShapeDesc) -> Shape ! RegistryError
+@calls [desc::primitive, Builder.fields, Builder.invalid, Builder.refs, Builder.reference, Builder.variants]
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 355
+
+---
+
+@fn Builder.reference
+@sig (self, r: TypeRefDesc) -> TypeRef ! RegistryError
+@calls [TypeRegistry.get_by_name, TypeRef.to, TypeRegistration.info, builtin, Builder.shape, structural_name, TypeInfo.structural, leak]
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 396
+
+---
+
+@fn Builder.refs
+@sig (self, refs: [TypeRefDesc]) -> [TypeRef] ! RegistryError
+@calls [Builder.reference]
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 419
+
+---
+
+@fn Builder.fields
+@sig (self, fields: [FieldDesc]) -> [FieldInfo] ! RegistryError
+@calls [Builder.check_unique, Builder.field]
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 423
+
+---
+
+@fn Builder.field
+@sig (self, f: FieldDesc) -> FieldInfo ! RegistryError
+@calls [Builder.reference, Builder.invalid, Builder.check_default, TypeRef.info, leak]
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 428
+
+---
+
+@fn Builder.variants
+@sig (self, variants: [VariantDesc]) -> [VariantInfo] ! RegistryError
+@calls [Builder.check_unique, leak, Builder.reference, Builder.refs, Builder.fields]
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 457
+
+---
+
+@type ReflectError
+@kind enum
+@purpose A reflected value could not be built, serialized or hashed
+@variants
+  | UnknownType(name: str) — No type is registered under `name`
+  | Invalid(pointer: str, expected: str, found: str) — A value has the wrong JSON type
+  | MissingField(pointer: str, field: str) — A required field is absent
+  | UnknownField(pointer: str, field: str, expected: [str]) — An object has a field the type does not define
+  | OutOfRange(pointer: str, value: f64, min: f64, max: f64) — A number is outside its declared range
+  | Deserialize(type_name: str, message: str) — serde rejected a value that passed shape validation
+  | Serialize(type_name: str, message: str) — A value could not be serialized
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-reflect/src/error.rs
+@source_line 7
+
+---
+
+@type Stop
+@kind enum
+@variants
+  | Found(str)
+  | Other(str)
+@methods fmt, custom
+@implements [Debug, Display, Error, ser.Error]
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 22
+
+---
+
+@fn Stop.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 28
+
+---
+
+@fn Stop.custom
+@sig [T: Display](msg: T) -> Stop
+@trait_impl ser.Error
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 39
+
+---
+
+@type Finder
+@kind newtype
+@fields
+  0: [str]
+@methods float, nested, serialize_f32, serialize_f64, serialize_bool, serialize_i8, serialize_i16, serialize_i32, serialize_i64, serialize_u8, serialize_u16, serialize_u32, serialize_u64, serialize_char, serialize_str, serialize_bytes, serialize_none, serialize_some, serialize_unit, serialize_unit_struct, serialize_unit_variant, serialize_newtype_struct, serialize_newtype_variant, serialize_seq, serialize_tuple, serialize_tuple_struct, serialize_tuple_variant, serialize_map, serialize_struct, serialize_struct_variant
+@implements [Serializer]
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 50
+
+---
+
+@fn Finder.float
+@sig (self, finite: bool) -> None ! Stop
+@calls [pointer]
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 53
+
+---
+
+@fn Finder.nested
+@sig [T: Serialize + ?Sized](mut self, token: str, value: T) -> None ! Stop
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 61
+
+---
+
+@fn Finder.serialize_f32
+@sig (self, v: f32) -> None ! Stop
+@calls [Finder.float]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 104
+
+---
+
+@fn Finder.serialize_f64
+@sig (self, v: f64) -> None ! Stop
+@calls [Finder.float]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 107
+
+---
+
+@fn Finder.serialize_bool
+@sig (self, _: bool) -> None ! Stop
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 110
+
+---
+
+@fn Finder.serialize_i8
+@sig (self, _: i8) -> None ! Stop
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 113
+
+---
+
+@fn Finder.serialize_i16
+@sig (self, _: i16) -> None ! Stop
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 116
+
+---
+
+@fn Finder.serialize_i32
+@sig (self, _: i32) -> None ! Stop
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 119
+
+---
+
+@fn Finder.serialize_i64
+@sig (self, _: i64) -> None ! Stop
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 122
+
+---
+
+@fn Finder.serialize_u8
+@sig (self, _: u8) -> None ! Stop
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 125
+
+---
+
+@fn Finder.serialize_u16
+@sig (self, _: u16) -> None ! Stop
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 128
+
+---
+
+@fn Finder.serialize_u32
+@sig (self, _: u32) -> None ! Stop
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 131
+
+---
+
+@fn Finder.serialize_u64
+@sig (self, _: u64) -> None ! Stop
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 134
+
+---
+
+@fn Finder.serialize_char
+@sig (self, _: char) -> None ! Stop
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 137
+
+---
+
+@fn Finder.serialize_str
+@sig (self, _: str) -> None ! Stop
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 140
+
+---
+
+@fn Finder.serialize_bytes
+@sig (self, _: bytes) -> None ! Stop
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 143
+
+---
+
+@fn Finder.serialize_none
+@sig (self) -> None ! Stop
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 146
+
+---
+
+@fn Finder.serialize_some
+@sig [T: Serialize + ?Sized](self, value: T) -> None ! Stop
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 149
+
+---
+
+@fn Finder.serialize_unit
+@sig (self) -> None ! Stop
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 152
+
+---
+
+@fn Finder.serialize_unit_struct
+@sig (self, _: str) -> None ! Stop
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 155
+
+---
+
+@fn Finder.serialize_unit_variant
+@sig (self, _: str, _: u32, _: str) -> None ! Stop
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 158
+
+---
+
+@fn Finder.serialize_newtype_struct
+@sig [T: Serialize + ?Sized](self, _: str, value: T) -> None ! Stop
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 161
+
+---
+
+@fn Finder.serialize_newtype_variant
+@sig [T: Serialize + ?Sized](self, _: str, _: u32, variant: str, value: T) -> None ! Stop
+@calls [Finder.nested]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 168
+
+---
+
+@fn Finder.serialize_seq
+@sig (self, _: usize?) -> Children ! Stop
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 177
+
+---
+
+@fn Finder.serialize_tuple
+@sig (self, _: usize) -> Children ! Stop
+@calls [Finder.serialize_seq]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 185
+
+---
+
+@fn Finder.serialize_tuple_struct
+@sig (self, _: str, _: usize) -> Children ! Stop
+@calls [Finder.serialize_seq]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 188
+
+---
+
+@fn Finder.serialize_tuple_variant
+@sig (self, _: str, _: u32, variant: str, _: usize) -> Children ! Stop
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 191
+
+---
+
+@fn Finder.serialize_map
+@sig (self, _: usize?) -> Children ! Stop
+@calls [Finder.serialize_seq]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 206
+
+---
+
+@fn Finder.serialize_struct
+@sig (self, _: str, _: usize) -> Children ! Stop
+@calls [Finder.serialize_seq]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 209
+
+---
+
+@fn Finder.serialize_struct_variant
+@sig (self, _: str, _: u32, variant: str, _: usize) -> Children ! Stop
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 212
+
+---
+
+@type Children
+@kind struct
+@purpose Walks compound values, naming each child
+@fields
+  finder: Finder
+  index: usize
+  key: str?
+  in_variant: bool — True if a variant name was pushed and must be popped at `end`
+@methods finish, element, serialize_key, serialize_value, end
+@implements [SerializeMap]
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 70
+
+---
+
+@fn Children.finish
+@sig (self) -> None ! Stop
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 79
+
+---
+
+@fn Children.element
+@sig [T: Serialize + ?Sized](mut self, value: T) -> None ! Stop
+@calls [Finder.nested]
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 86
+
+---
+
+@fn Children.serialize_key
+@sig [T: Serialize + ?Sized](mut self, key: T) -> None ! Stop
+@trait_impl SerializeMap
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 274
+
+---
+
+@fn Children.serialize_value
+@sig [T: Serialize + ?Sized](mut self, value: T) -> None ! Stop
+@calls [Finder.nested]
+@trait_impl SerializeMap
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 282
+
+---
+
+@fn Children.end
+@sig (self) -> None ! Stop
+@trait_impl SerializeMap
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 286
+
+---
+
+@type GraphFnInfo
+@kind struct
+@purpose A Rust function a graph can call: its name, category, purity, typed inputs and output
+@fields
+  name: str — The function's name
+  category: str — The library category (`Vector`, `Math`, …)
+  docs: str — Its doc comment
+  pure: bool — No side effects (callable from pure graphs, no exec pins)
+  inputs: [(str, TypeRef)] — Arguments: (name, type)
+  output: TypeRef? — What it returns (`None`: nothing)
+@implements [Debug, Clone]
+@source_file crates/concordia-reflect/src/graph_fn.rs
+@source_line 7
+
+---
+
+@type Error
+@kind newtype
+@purpose Serialization error carrying serde's message
+@fields
+  0: str
+@methods fmt, custom
+@implements [Debug, Display, Error, ser.Error]
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 55
+
+---
+
+@fn Error.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 58
+
+---
+
+@fn Error.custom
+@sig [T: Display](msg: T) -> Error
+@trait_impl ser.Error
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 66
+
+---
+
+@type Canon
+@kind newtype
+@fields
+  0: bytes
+@methods tag, len, bytes, int, serialize_bool, serialize_i8, serialize_i16, serialize_i32, serialize_i64, serialize_i128, serialize_u8, serialize_u16, serialize_u32, serialize_u64, serialize_f32, serialize_f64, serialize_char, serialize_str, serialize_bytes, serialize_none, serialize_some, serialize_unit, serialize_unit_struct, serialize_unit_variant, serialize_newtype_struct, serialize_newtype_variant, serialize_seq, serialize_tuple, serialize_tuple_struct, serialize_tuple_variant, serialize_map, serialize_struct, serialize_struct_variant
+@implements [Serializer]
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 71
+
+---
+
+@fn Canon.tag
+@sig (mut self, tag: u8) -> None
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 74
+
+---
+
+@fn Canon.len
+@sig (mut self, len: usize) -> None
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 78
+
+---
+
+@fn Canon.bytes
+@sig (mut self, bytes: bytes) -> None
+@calls [Canon.len]
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 82
+
+---
+
+@fn Canon.int
+@sig (self, v: i128) -> None ! Error
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 87
+
+---
+
+@fn Canon.serialize_bool
+@sig (self, v: bool) -> None ! Error
+@calls [Canon.tag]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 156
+
+---
+
+@fn Canon.serialize_i8
+@sig (self, v: i8) -> None ! Error
+@calls [Canon.int]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 161
+
+---
+
+@fn Canon.serialize_i16
+@sig (self, v: i16) -> None ! Error
+@calls [Canon.int]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 164
+
+---
+
+@fn Canon.serialize_i32
+@sig (self, v: i32) -> None ! Error
+@calls [Canon.int]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 167
+
+---
+
+@fn Canon.serialize_i64
+@sig (self, v: i64) -> None ! Error
+@calls [Canon.int]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 170
+
+---
+
+@fn Canon.serialize_i128
+@sig (self, v: i128) -> None ! Error
+@calls [Canon.int]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 173
+
+---
+
+@fn Canon.serialize_u8
+@sig (self, v: u8) -> None ! Error
+@calls [Canon.int]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 176
+
+---
+
+@fn Canon.serialize_u16
+@sig (self, v: u16) -> None ! Error
+@calls [Canon.int]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 179
+
+---
+
+@fn Canon.serialize_u32
+@sig (self, v: u32) -> None ! Error
+@calls [Canon.int]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 182
+
+---
+
+@fn Canon.serialize_u64
+@sig (self, v: u64) -> None ! Error
+@calls [Canon.int]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 185
+
+---
+
+@fn Canon.serialize_f32
+@sig (self, v: f32) -> None ! Error
+@calls [Canon.tag]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 188
+
+---
+
+@fn Canon.serialize_f64
+@sig (self, v: f64) -> None ! Error
+@calls [Canon.tag]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 193
+
+---
+
+@fn Canon.serialize_char
+@sig (self, v: char) -> None ! Error
+@calls [Canon.tag]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 198
+
+---
+
+@fn Canon.serialize_str
+@sig (self, v: str) -> None ! Error
+@calls [Canon.tag, Canon.bytes]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 203
+
+---
+
+@fn Canon.serialize_bytes
+@sig (self, v: bytes) -> None ! Error
+@calls [Canon.tag, Canon.bytes]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 208
+
+---
+
+@fn Canon.serialize_none
+@sig (self) -> None ! Error
+@calls [Canon.tag]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 213
+
+---
+
+@fn Canon.serialize_some
+@sig [T: Serialize + ?Sized](self, value: T) -> None ! Error
+@calls [Canon.tag]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 217
+
+---
+
+@fn Canon.serialize_unit
+@sig (self) -> None ! Error
+@calls [Canon.tag]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 221
+
+---
+
+@fn Canon.serialize_unit_struct
+@sig (self, _name: str) -> None ! Error
+@calls [Canon.serialize_unit]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 225
+
+---
+
+@fn Canon.serialize_unit_variant
+@sig (self, _: str, _: u32, variant: str) -> None ! Error
+@calls [Canon.tag, Canon.bytes]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 228
+
+---
+
+@fn Canon.serialize_newtype_struct
+@sig [T: Serialize + ?Sized](self, _: str, value: T) -> None ! Error
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 238
+
+---
+
+@fn Canon.serialize_newtype_variant
+@sig [T: Serialize + ?Sized](self, _: str, _: u32, variant: str, value: T) -> None ! Error
+@calls [Canon.tag, Canon.bytes]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 245
+
+---
+
+@fn Canon.serialize_seq
+@sig (self, _: usize?) -> Seq ! Error
+@calls [Canon.tag]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 256
+
+---
+
+@fn Canon.serialize_tuple
+@sig (self, len: usize) -> Seq ! Error
+@calls [Canon.serialize_seq]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 264
+
+---
+
+@fn Canon.serialize_tuple_struct
+@sig (self, _: str, len: usize) -> Seq ! Error
+@calls [Canon.serialize_seq]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 267
+
+---
+
+@fn Canon.serialize_tuple_variant
+@sig (self, _: str, _: u32, variant: str, len: usize) -> Seq ! Error
+@calls [Canon.tag, Canon.bytes, Canon.serialize_seq]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 270
+
+---
+
+@fn Canon.serialize_map
+@sig (self, _: usize?) -> Sorted ! Error
+@calls [Canon.tag, sorted]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 281
+
+---
+
+@fn Canon.serialize_struct
+@sig (self, _: str, _: usize) -> Sorted ! Error
+@calls [Canon.tag, sorted]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 285
+
+---
+
+@fn Canon.serialize_struct_variant
+@sig (self, _: str, _: u32, variant: str, _: usize) -> Sorted ! Error
+@calls [Canon.tag, Canon.bytes, sorted]
+@trait_impl Serializer
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 289
+
+---
+
+@type Seq
+@kind struct
+@purpose Collects sequence items in order
+@fields
+  out: bytes
+  items: bytes
+  count: usize
+@methods push, finish
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 95
+
+---
+
+@fn Seq.push
+@sig [T: Serialize + ?Sized](mut self, value: T) -> None ! Error
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 102
+
+---
+
+@fn Seq.finish
+@sig (self) -> None ! Error
+@calls [Canon.len]
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 108
+
+---
+
+@type Sorted
+@kind struct
+@purpose Collects keyed entries, then emits them sorted by encoded key
+@fields
+  out: bytes
+  entries: [(bytes, bytes)]
+  pending_key: bytes?
+@methods entry, finish, serialize_key, serialize_value, end
+@implements [SerializeMap]
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 117
+
+---
+
+@fn Sorted.entry
+@sig [T: Serialize + ?Sized](mut self, key: bytes, value: T) -> None ! Error
+@calls [encode]
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 124
+
+---
+
+@fn Sorted.finish
+@sig (self) -> None ! Error
+@calls [Canon.len, Canon.bytes]
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 129
+
+---
+
+@fn Sorted.serialize_key
+@sig [T: Serialize + ?Sized](mut self, key: T) -> None ! Error
+@calls [encode]
+@trait_impl SerializeMap
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 333
+
+---
+
+@fn Sorted.serialize_value
+@sig [T: Serialize + ?Sized](mut self, value: T) -> None ! Error
+@calls [Sorted.entry]
+@trait_impl SerializeMap
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 337
+
+---
+
+@fn Sorted.end
+@sig (self) -> None ! Error
+@calls [Sorted.finish]
+@trait_impl SerializeMap
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 344
+
+---
+
+@type TypeInfo
+@kind struct
+@purpose Static description of a reflected type
+@fields
+  name: str — Stable name used in files, schemas and the API (e.g. `Transform`)
+  rust_path: str — Rust type path (diagnostics only; not stable across compilers)
+  docs: str — Doc comment text (agent-facing)
+  shape: Shape — Wire shape
+  structural: bool — Structural types (`Option`, `Vec`, maps, arrays, tuples) have no registry entry of their own
+  widget: str? — Editor widget hint (`x-concordia-widget`), e.g. `vec3`, `quat`
+  category: str? — `#[reflect(category = "..")]`: grouping for discovery, e.g. `Lighting`
+  default: DefaultValue? — `#[reflect(default)]` or `#[reflect(default = ..)]`: the whole value's default as JSON
+  presentation: bool — `#[reflect(presentation)]`: a presentation-only component (never hashed, off limits to simulation; ADR-0063)
+  signal: bool — `#[reflect(signal)]`: raised and received as a signal (M4 4.9's node library)
+@methods to_desc, named, with_widget, with_category, with_signal, with_presentation, with_default, structural, is_definition
+@implements [Debug]
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 10
+
+---
+
+@fn TypeInfo.to_desc
+@purpose This type's description; named types it refers to appear by name
+@sig (self) -> TypeDesc
+@calls [shape_desc, DefaultValue.get]
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 175
+
+---
+
+@fn TypeInfo.named
+@purpose A named type with its own registry entry
+@sig (name: str, rust_path: str, docs: str, shape: Shape) -> TypeInfo
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 61
+
+---
+
+@fn TypeInfo.with_widget
+@purpose The same type with an editor widget hint
+@sig (self, widget: str) -> TypeInfo
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 82
+
+---
+
+@fn TypeInfo.with_category
+@purpose The same type in a discovery category
+@sig (self, category: str) -> TypeInfo
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 88
+
+---
+
+@fn TypeInfo.with_signal
+@purpose The same type, marked a signal
+@sig (self) -> TypeInfo
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 95
+
+---
+
+@fn TypeInfo.with_presentation
+@purpose The same type, presentation-only
+@sig (self) -> TypeInfo
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 101
+
+---
+
+@fn TypeInfo.with_default
+@purpose The same type with a default value
+@sig (self, default: fn() -> Value) -> TypeInfo
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 107
+
+---
+
+@fn TypeInfo.structural
+@purpose A structural type that is always inlined in schemas
+@sig (name: str, rust_path: str, shape: Shape) -> TypeInfo
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 113
+
+---
+
+@fn TypeInfo.is_definition
+@purpose True for user-defined data types (structs and enums), which schemas emit as `$defs`
+@sig (self) -> bool
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 129
+
+---
+
+@type DefaultValue
+@kind enum
+@purpose A default value as JSON: computed by a function (derived types) or stored (dynamic types)
+@variants
+  | Fn(fn() -> Value) — Computed on demand
+  | Json(Value) — Stored (leaked with its dynamic type)
+@methods get, fmt
+@implements [Clone, Copy, Debug]
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 36
+
+---
+
+@fn DefaultValue.get
+@purpose The default as JSON
+@sig (self) -> Value
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 45
+
+---
+
+@fn DefaultValue.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@calls [DefaultValue.get]
+@trait_impl Debug
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 54
+
+---
+
+@type Shape
+@kind enum
+@purpose How a value is laid out in serde's data model (JSON form noted per variant)
+@variants
+  | Primitive(Primitive) — A scalar
+  | Struct(fields: [FieldInfo], deny_unknown: bool) — Named fields → JSON object
+  | TupleStruct(fields: [TypeRef]) — Positional fields (2+) → JSON array
+  | Newtype(inner: TypeRef, transparent: bool) — One-field wrapper → the inner value
+  | Unit — Unit struct → `null`
+  | Enum(variants: [VariantInfo]) — Externally tagged enum
+  | Option(TypeRef) — `Option<T>` → `null` or the value
+  | List(TypeRef) — `Vec<T>` → array
+  | Map(value: TypeRef) — `BTreeMap<String, T>` → object
+  | Array(elem: TypeRef, len: usize) — Fixed-length homogeneous array (`[T; N]`, glam vectors) → array of `len`
+  | Tuple([TypeRef]) — Tuple → array
+  | Any — Any JSON value
+@methods refs
+@implements [Debug]
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 144
+
+---
+
+@fn Shape.refs
+@purpose Every type this shape refers to directly
+@sig (self) -> [TypeRef]
+@calls [VariantShape.refs]
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 364
+
+---
+
+@type Primitive
+@kind enum
+@purpose Scalar kinds
+@variants
+  | Bool — `bool`
+  | I8 — `i8`
+  | I16 — `i16`
+  | I32 — `i32`
+  | I64 — `i64`
+  | U8 — `u8`
+  | U16 — `u16`
+  | U32 — `u32`
+  | U64 — `u64`
+  | NonZeroU32 — `NonZeroU32` (1..=u32::MAX).
+  | NonZeroU64 — `NonZeroU64` (1..=u64::MAX).
+  | F32 — `f32`
+  | F64 — `f64`
+  | String — `String`
+  | Char — `char`
+  | Uuid — A UUID string
+  | Pattern(str) — A string matching a regular expression (ECMA-262, as in JSON Schema)
+@methods int_bounds
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 197
+
+---
+
+@fn Primitive.int_bounds
+@purpose Integer bounds, if this is an integer type
+@sig (self) -> (i128, i128)?
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 236
+
+---
+
+@type FieldInfo
+@kind struct
+@purpose A named field
+@fields
+  name: str — Field name on the wire
+  ty: TypeRef — Field type
+  docs: str — Doc comment text
+  default: DefaultValue? — `#[reflect(default = ..)]` as JSON (falls back to `null` if it cannot serialize)
+  range: Range? — `#[reflect(range(..))]`.
+  widget: str? — `#[reflect(widget = "..")]`: editor widget hint, overriding the type's
+  optional: bool — May be absent on input (`#[serde(default)]`, `skip_serializing_if`, or `Option`)
+@implements [Debug]
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 256
+
+---
+
+@type Range
+@kind struct
+@purpose Inclusive numeric bounds
+@fields
+  min: f64 — Lower bound
+  max: f64 — Upper bound
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 275
+
+---
+
+@type VariantInfo
+@kind struct
+@purpose An enum variant
+@fields
+  name: str — Variant name on the wire
+  docs: str — Doc comment text
+  shape: VariantShape — Payload shape
+@implements [Debug]
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 284
+
+---
+
+@type VariantShape
+@kind enum
+@purpose Payload of an enum variant
+@variants
+  | Unit — `"Name"`
+  | Newtype(TypeRef) — `{"Name": value}`
+  | Tuple([TypeRef]) — `{"Name": [a, b]}`
+  | Struct([FieldInfo]) — `{"Name": {fields}}`
+@methods refs
+@implements [Debug]
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 295
+
+---
+
+@fn VariantShape.refs
+@sig (self) -> [TypeRef]
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 380
+
+---
+
+@type TypeRef
+@kind newtype
+@purpose A reference to another reflected type: lazy for Rust types (cheap; safe for recursive types), direct for...
+@fields
+  0: Ref
+@methods of, to, info, name, register, fmt
+@implements [Clone, Copy, Debug]
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 309
+
+---
+
+@fn TypeRef.of
+@purpose Reference to `T`
+@sig [T: Reflect]() -> TypeRef
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 322
+
+---
+
+@fn TypeRef.to
+@purpose Reference to an already-built type (a dynamic type, or one resolved from a registry)
+@sig (info: TypeInfo) -> TypeRef
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 330
+
+---
+
+@fn TypeRef.info
+@purpose The referenced type's info
+@sig (self) -> TypeInfo
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 335
+
+---
+
+@fn TypeRef.name
+@purpose The referenced type's stable name
+@sig (self) -> str
+@calls [TypeRef.info]
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 343
+
+---
+
+@fn TypeRef.register
+@purpose Registers a Rust type; direct references were resolved from (or into) a registry already
+@sig (self, reg: TypeRegistry) -> None ! RegistryError
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 348
+
+---
+
+@fn TypeRef.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@calls [TypeRef.name]
+@trait_impl Debug
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 357
+
+---
+
+@type Ref
+@kind enum
+@variants
+  | Static(info: fn() -> TypeInfo, register: fn(TypeRegistry) -> Result[None, RegistryError])
+  | Info(TypeInfo)
+@implements [Clone, Copy]
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 312
+
+---
+
+@type Cache
+@kind alias
+@fields
+  (alias): RwLock[dict[TypeId, TypeInfo]]
+@source_file crates/concordia-reflect/src/reflect.rs
+@source_line 22
+
+---
+
+@type RegistryError
+@kind enum
+@purpose Errors from registering types
+@variants
+  | NameCollision(name: str, existing: str, new: str) — Two different Rust types claim the same stable name
+  | UnknownType(name: str, referenced_by: str) — A dynamic type refers to a name that is not registered
+  | InvalidDesc(name: str, message: str) — A dynamic type's description is invalid
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 17
+
+---
+
+@type FromJsonFn
+@kind alias
+@fields
+  (alias): fn(Value) -> Result[dyn DynReflect, ReflectError]
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 48
+
+---
+
+@type DeserializeFn
+@kind alias
+@fields
+  (alias): fn(dyn Deserializer) -> Result[dyn DynReflect, erased_serde.Error]
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 49
+
+---
+
+@type Builds
+@kind enum
+@purpose How a registered type builds values
+@variants
+  | Static(from_json: FromJsonFn, deserialize: DeserializeFn) — A Rust type
+  | Dynamic — A runtime-described type; values are [`DynamicValue`]s
+@implements [Clone, Copy]
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 54
+
+---
+
+@type JsonBuilder
+@kind struct
+@purpose Builds values of one registered type from JSON (see [`TypeRegistration::json_builder`])
+@fields
+  info: TypeInfo
+  builds: Builds
+@methods info, from_json, fmt
+@implements [Clone, Copy, Debug]
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 66
+
+---
+
+@fn JsonBuilder.info
+@purpose The type's info
+@sig (self) -> TypeInfo
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 73
+
+---
+
+@fn JsonBuilder.from_json
+@purpose Validates `value` against the type's shape, then deserializes it
+@sig (self, value: Value) -> dyn DynReflect ! ReflectError
+@calls [DynamicValue.from_json]
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 78
+
+---
+
+@fn JsonBuilder.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 87
+
+---
+
+@type TypeRegistration
+@kind struct
+@purpose Everything the engine knows about one registered type
+@fields
+  info: TypeInfo
+  type_id: TypeId
+  builds: Builds
+  data: dict[TypeId, dyn Any + Send + Sync]
+  versions: [Version] — Every version a dynamic type has had, so a known description gets its version back
+@methods of, dynamic, info, desc, is_dynamic, deserialize, type_id, from_json, json_builder, insert_data, data, fmt
+@implements [Debug]
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 95
+
+---
+
+@fn TypeRegistration.of
+@sig [T: Reflect]() -> TypeRegistration
+@calls [Reflect.type_info]
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 113
+
+---
+
+@fn TypeRegistration.dynamic
+@sig (info: TypeInfo) -> TypeRegistration
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 128
+
+---
+
+@fn TypeRegistration.info
+@purpose The type's info
+@sig (self) -> TypeInfo
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 139
+
+---
+
+@fn TypeRegistration.desc
+@purpose The description the current version was built from (dynamic types only)
+@sig (self) -> TypeDesc?
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 144
+
+---
+
+@fn TypeRegistration.is_dynamic
+@purpose True for a type described at runtime (see [`TypeRegistry::register_dynamic`])
+@sig (self) -> bool
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 152
+
+---
+
+@fn TypeRegistration.deserialize
+@purpose Builds a value from any serde deserializer (used by scene loading)
+@sig (self, deserializer: dyn Deserializer) -> dyn DynReflect ! erased_serde.Error
+@calls [TypeRegistration.from_json]
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 157
+
+---
+
+@fn TypeRegistration.type_id
+@purpose The Rust `TypeId` (that of [`DynamicValue`] for every dynamic type)
+@sig (self) -> TypeId
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 172
+
+---
+
+@fn TypeRegistration.from_json
+@purpose Validates `value` against the type's shape, then deserializes it
+@sig (self, value: Value) -> dyn DynReflect ! ReflectError
+@calls [TypeRegistration.json_builder, JsonBuilder.from_json]
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 177
+
+---
+
+@fn TypeRegistration.json_builder
+@purpose A copyable handle that builds this type's current version from JSON, without the registry
+@sig (self) -> JsonBuilder
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 182
+
+---
+
+@fn TypeRegistration.insert_data
+@purpose Attaches extension data (e.g. ECS component operations), replacing any previous `D`
+@sig [D: Any + Send + Sync](mut self, data: D) -> None
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 190
+
+---
+
+@fn TypeRegistration.data
+@purpose Extension data of type `D`, if attached
+@sig [D: Any](self) -> D?
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 195
+
+---
+
+@fn TypeRegistration.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 201
+
+---
+
+@type Version
+@kind struct
+@purpose One built version of a dynamic type: its description, the versions of the named types it referred to when built, and...
+@fields
+  desc: TypeDesc
+  deps: [(str, usize)]
+  info: TypeInfo
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 106
+
+---
+
+@type TypeRegistry
+@kind struct
+@purpose All registered types
+@fields
+  entries: [TypeRegistration]
+  by_name: dict[str, usize]
+  by_id: dict[TypeId, usize]
+@methods new, register, insert, claim_name, register_dynamic, dependency_versions, get, get_mut, get_by_type_id, get_by_name, get_by_name_mut, names, from_json, schema_for, schema_index
+@implements [Debug, Default]
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 237
+
+---
+
+@fn TypeRegistry.new
+@purpose An empty registry
+@sig () -> TypeRegistry
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 245
+
+---
+
+@fn TypeRegistry.register
+@purpose Registers `T` and every named type it refers to
+@sig [T: Reflect](mut self) -> TypeRegistration ! RegistryError
+@calls [TypeRegistry.insert]
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 250
+
+---
+
+@fn TypeRegistry.insert
+@sig [T: Reflect](mut self) -> usize ! RegistryError
+@calls [Reflect.type_info, TypeRegistry.claim_name, TypeRegistration.of, Shape.refs, TypeRef.register]
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 258
+
+---
+
+@fn TypeRegistry.claim_name
+@sig [T: Reflect](self, info: TypeInfo) -> None ! RegistryError
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 276
+
+---
+
+@fn TypeRegistry.register_dynamic
+@purpose Registers (or replaces) a type described at runtime; its values are [`DynamicValue`](crate::DynamicValue)s
+@sig (mut self, desc: TypeDesc) -> TypeRegistration ! RegistryError
+@calls [TypeRegistration.is_dynamic, TypeRegistry.dependency_versions, TypeDesc.to_info, TypeRegistration.dynamic]
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 293
+
+---
+
+@fn TypeRegistry.dependency_versions
+@purpose The current version (by address) of every named type `desc` refers to; 0 if unknown
+@sig (self, desc: TypeDesc) -> [(str, usize)]
+@calls [named_refs, TypeRegistry.get_by_name, TypeRegistration.info]
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 346
+
+---
+
+@fn TypeRegistry.get
+@purpose Lookup by Rust type
+@sig [T](self) -> TypeRegistration?
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 365
+
+---
+
+@fn TypeRegistry.get_mut
+@purpose Mutable lookup by Rust type (to attach type data)
+@sig [T](mut self) -> TypeRegistration?
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 372
+
+---
+
+@fn TypeRegistry.get_by_type_id
+@purpose Lookup by `TypeId`
+@sig (self, id: TypeId) -> TypeRegistration?
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 378
+
+---
+
+@fn TypeRegistry.get_by_name
+@purpose Lookup by stable name
+@sig (self, name: str) -> TypeRegistration?
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 383
+
+---
+
+@fn TypeRegistry.get_by_name_mut
+@purpose Mutable lookup by stable name (to attach type data to dynamic types)
+@sig (mut self, name: str) -> TypeRegistration?
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 388
+
+---
+
+@fn TypeRegistry.names
+@purpose Stable names of named types, sorted
+@sig (self) -> impl Iterator[Item=str]
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 394
+
+---
+
+@fn TypeRegistry.from_json
+@purpose Builds a value of the type named `name` from JSON
+@sig (self, name: str, value: Value) -> dyn DynReflect ! ReflectError
+@calls [TypeRegistry.get_by_name]
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 399
+
+---
+
+@fn TypeRegistry.schema_for
+@purpose JSON Schema (2020-12) for the type named `name`
+@sig (self, name: str) -> Value?
+@calls [TypeRegistry.get_by_name, schema_for]
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 408
+
+---
+
+@fn TypeRegistry.schema_index
+@purpose Sorted index of every named type: name, kind and first doc line
+@sig (self) -> Value
+@calls [index_entry]
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 413
+
+---
+
+@type SignalMarker
+@kind struct
+@purpose Marks a registration as a signal when its type can't say so itself (a script module's signals, M4 4.9).
+@implements [Debug, Clone, Copy, Default]
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 426
+
+---
+
+@type Ctx
+@kind struct
+@fields
+  root: str
+  defs: dict[str, Value?] — `None` marks a definition in progress (breaks recursion)
+@methods definition, reference, body, fields, field, tuple, variants, variant
+@source_file crates/concordia-reflect/src/schema.rs
+@source_line 60
+
+---
+
+@fn Ctx.definition
+@sig (mut self, info: TypeInfo) -> Map[str, Value]
+@calls [Ctx.body, describe, DefaultValue.get]
+@source_file crates/concordia-reflect/src/schema.rs
+@source_line 67
+
+---
+
+@fn Ctx.reference
+@sig (mut self, ty: TypeRef) -> Map[str, Value]
+@calls [TypeRef.info, TypeInfo.is_definition, Ctx.body, describe, object, Ctx.definition]
+@source_file crates/concordia-reflect/src/schema.rs
+@source_line 81
+
+---
+
+@fn Ctx.body
+@sig (mut self, shape: Shape) -> Map[str, Value]
+@calls [schema::primitive, Ctx.fields, Ctx.tuple, Ctx.reference, object, Ctx.variants]
+@source_file crates/concordia-reflect/src/schema.rs
+@source_line 100
+
+---
+
+@fn Ctx.fields
+@sig (mut self, fields: [FieldInfo]) -> Map[str, Value]
+@calls [Ctx.field, object]
+@source_file crates/concordia-reflect/src/schema.rs
+@source_line 133
+
+---
+
+@fn Ctx.field
+@sig (mut self, field: FieldInfo) -> Map[str, Value]
+@calls [Ctx.reference, describe, DefaultValue.get, TypeRef.info]
+@source_file crates/concordia-reflect/src/schema.rs
+@source_line 154
+
+---
+
+@fn Ctx.tuple
+@sig (mut self, items: [TypeRef]) -> Map[str, Value]
+@calls [Ctx.reference, object]
+@source_file crates/concordia-reflect/src/schema.rs
+@source_line 179
+
+---
+
+@fn Ctx.variants
+@sig (mut self, variants: [VariantInfo]) -> Map[str, Value]
+@calls [Ctx.variant, object]
+@source_file crates/concordia-reflect/src/schema.rs
+@source_line 193
+
+---
+
+@fn Ctx.variant
+@sig (mut self, variant: VariantInfo) -> Map[str, Value]
+@calls [object, describe, Ctx.reference, Ctx.tuple, Ctx.fields]
+@source_file crates/concordia-reflect/src/schema.rs
+@source_line 201
+
+---
+
+@type DynamicValue
+@kind struct
+@purpose A value of a dynamic type: its type and its canonical wire encoding
+@fields
+  info: TypeInfo
+  bytes: bytes
+@methods from_json, from_wire, info, bytes, eq, fmt, serialize, as_any, as_any_mut, into_any, clone_dyn, eq_dyn, as_serialize
+@implements [Clone, PartialEq, Debug, Serialize, DynReflect]
+@source_file crates/concordia-reflect/src/value.rs
+@source_line 16
+
+---
+
+@fn DynamicValue.from_json
+@purpose Validates `json` against `info` and encodes it
+@sig (info: TypeInfo, json: Value) -> DynamicValue ! ReflectError
+@calls [validate_json, concordia-reflect/wire.encode]
+@source_file crates/concordia-reflect/src/value.rs
+@source_line 23
+
+---
+
+@fn DynamicValue.from_wire
+@purpose Validates one value's wire bytes (fixed part, then its arena)
+@sig (info: TypeInfo, bytes: bytes) -> DynamicValue ! WireError
+@calls [concordia-reflect/wire.validate]
+@source_file crates/concordia-reflect/src/value.rs
+@source_line 36
+
+---
+
+@fn DynamicValue.info
+@purpose The value's type
+@sig (self) -> TypeInfo
+@trait_impl DynReflect
+@source_file crates/concordia-reflect/src/value.rs
+@source_line 45
+
+---
+
+@fn DynamicValue.bytes
+@purpose The canonical wire bytes
+@sig (self) -> bytes
+@source_file crates/concordia-reflect/src/value.rs
+@source_line 50
+
+---
+
+@fn DynamicValue.eq
+@sig (self, other: DynamicValue) -> bool
+@trait_impl PartialEq
+@source_file crates/concordia-reflect/src/value.rs
+@source_line 56
+
+---
+
+@fn DynamicValue.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-reflect/src/value.rs
+@source_line 62
+
+---
+
+@fn DynamicValue.serialize
+@sig [S: Serializer](self, s: S) -> Ok ! S.Error
+@calls [concordia-reflect/wire.serialize_value]
+@trait_impl Serialize
+@source_file crates/concordia-reflect/src/value.rs
+@source_line 73
+
+---
+
+@fn DynamicValue.as_any
+@sig (self) -> dyn Any
+@trait_impl DynReflect
+@source_file crates/concordia-reflect/src/value.rs
+@source_line 83
+
+---
+
+@fn DynamicValue.as_any_mut
+@sig (mut self) -> dyn Any
+@trait_impl DynReflect
+@source_file crates/concordia-reflect/src/value.rs
+@source_line 87
+
+---
+
+@fn DynamicValue.into_any
+@sig (self) -> dyn Any
+@trait_impl DynReflect
+@source_file crates/concordia-reflect/src/value.rs
+@source_line 91
+
+---
+
+@fn DynamicValue.clone_dyn
+@sig (self) -> dyn DynReflect
+@trait_impl DynReflect
+@source_file crates/concordia-reflect/src/value.rs
+@source_line 95
+
+---
+
+@fn DynamicValue.eq_dyn
+@sig (self, other: dyn DynReflect) -> bool
+@calls [DynReflect.as_any]
+@trait_impl DynReflect
+@source_file crates/concordia-reflect/src/value.rs
+@source_line 99
+
+---
+
+@fn DynamicValue.as_serialize
+@sig (self) -> dyn Serialize
+@trait_impl DynReflect
+@source_file crates/concordia-reflect/src/value.rs
+@source_line 103
+
+---
+
+@type MigrationReport
+@kind struct
+@purpose What a migration changed, as JSON Pointers
+@fields
+  added: [str] — Fields the new type added (filled with defaults)
+  removed: [str] — Fields the new type dropped (their values are lost)
+@implements [Debug, Clone, Default, PartialEq, Eq]
+@source_file crates/concordia-reflect/src/value.rs
+@source_line 110
+
+---
+
+@trait DynReflect
+@purpose Object-safe view of any [`Reflect`] value
+@extends Any, Send, Sync
+@requires
+  fn info(self) -> TypeInfo
+  fn as_any(self) -> dyn Any
+  fn as_any_mut(mut self) -> dyn Any
+  fn into_any(self) -> dyn Any
+  fn clone_dyn(self) -> dyn DynReflect
+  fn eq_dyn(self, other: dyn DynReflect) -> bool
+  fn as_serialize(self) -> dyn Serialize
+@implementors [DynamicValue]
+@source_file crates/concordia-reflect/src/dynamic.rs
+@source_line 10
+
+---
+
+@fn DynReflect.info
+@purpose The value's type info
+@sig (self) -> TypeInfo
+@source_file crates/concordia-reflect/src/dynamic.rs
+@source_line 12
+
+---
+
+@fn DynReflect.as_any
+@purpose Upcast for downcasting
+@sig (self) -> dyn Any
+@source_file crates/concordia-reflect/src/dynamic.rs
+@source_line 14
+
+---
+
+@fn DynReflect.as_any_mut
+@purpose Mutable upcast for downcasting
+@sig (mut self) -> dyn Any
+@source_file crates/concordia-reflect/src/dynamic.rs
+@source_line 16
+
+---
+
+@fn DynReflect.into_any
+@purpose Owned upcast for downcasting by value
+@sig (self) -> dyn Any
+@source_file crates/concordia-reflect/src/dynamic.rs
+@source_line 18
+
+---
+
+@fn DynReflect.clone_dyn
+@purpose Boxed clone
+@sig (self) -> dyn DynReflect
+@source_file crates/concordia-reflect/src/dynamic.rs
+@source_line 20
+
+---
+
+@fn DynReflect.eq_dyn
+@purpose Equality with another value of possibly different type
+@sig (self, other: dyn DynReflect) -> bool
+@source_file crates/concordia-reflect/src/dynamic.rs
+@source_line 22
+
+---
+
+@fn DynReflect.as_serialize
+@purpose Erased serde view
+@sig (self) -> dyn Serialize
+@source_file crates/concordia-reflect/src/dynamic.rs
+@source_line 24
+
+---
+
+@trait Reflect
+@purpose A type that describes itself and round-trips through serde
+@extends Serialize, DeserializeOwned, Clone, PartialEq, Send, Sync
+@requires
+  fn type_info() -> TypeInfo
+@implementors [EntityRef, AssetRef, Actor]
+@source_file crates/concordia-reflect/src/reflect.rs
+@source_line 15
+
+---
+
+@fn Reflect.type_info
+@purpose The type's static description
+@sig () -> TypeInfo
+@source_file crates/concordia-reflect/src/reflect.rs
+@source_line 19
+
+---
+
+@fn shape_desc
+@sig (shape: Shape) -> ShapeDesc
+@calls [primitive_desc, refs_desc, ref_desc]
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 187
+
+---
+
+@fn primitive_desc
+@sig (p: Primitive) -> PrimitiveDesc
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 216
+
+---
+
+@fn ref_desc
+@sig (r: TypeRef) -> TypeRefDesc
+@calls [TypeRef.info, shape_desc]
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 238
+
+---
+
+@fn refs_desc
+@sig (refs: [TypeRef]) -> [TypeRefDesc]
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 247
+
+---
+
+@fn field_desc
+@sig (f: FieldInfo) -> FieldDesc
+@calls [ref_desc, DefaultValue.get]
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 251
+
+---
+
+@fn variant_desc
+@sig (v: VariantInfo) -> VariantDesc
+@calls [ref_desc, refs_desc]
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 266
+
+---
+
+@fn leak
+@sig (s: str) -> str
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 305
+
+---
+
+@fn desc::primitive
+@sig (p: PrimitiveDesc) -> Primitive
+@calls [leak]
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 479
+
+---
+
+@fn structural_name
+@purpose The name a Rust structural type of this shape has (`Option<f32>`, `Vec<T>`, ...).
+@sig (shape: Shape) -> str
+@calls [TypeRef.name]
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 502
+
+---
+
+@fn builtin
+@purpose Built-in types every description may name, registered or not: scalars, `Any` and math types
+@sig (name: str) -> TypeRef?
+@calls [TypeRef.of]
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 517
+
+---
+
+@fn example_json
+@purpose A value that validates against `info`'s schema; declared field defaults are used where present
+@sig (info: TypeInfo) -> Value
+@calls [example]
+@source_file crates/concordia-reflect/src/example.rs
+@source_line 11
+
+---
+
+@fn example
+@sig (shape: Shape, depth: usize) -> Value
+@calls [example::primitive, fields_example, TypeRef.info]
+@source_file crates/concordia-reflect/src/example.rs
+@source_line 15
+
+---
+
+@fn fields_example
+@sig (fields: [FieldInfo], depth: usize) -> Value
+@calls [example, TypeRef.info, DefaultValue.get]
+@source_file crates/concordia-reflect/src/example.rs
+@source_line 50
+
+---
+
+@fn example::primitive
+@sig (p: Primitive) -> Value
+@source_file crates/concordia-reflect/src/example.rs
+@source_line 64
+
+---
+
+@fn find_non_finite
+@purpose JSON Pointer of the first non-finite float in `value`, following serde's JSON layout
+@sig (value: dyn DynReflect) -> str?
+@calls [DynReflect.as_serialize]
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 13
+
+---
+
+@fn pointer
+@sig (path: [str]) -> str
+@source_file crates/concordia-reflect/src/finite.rs
+@source_line 44
+
+---
+
+@fn canonical_hash
+@purpose Feeds the canonical encoding of `value` into `hasher`
+@sig (value: dyn DynReflect, hasher: Hasher) -> None ! ReflectError
+@calls [encode, DynReflect.as_serialize, DynReflect.info]
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 15
+
+---
+
+@fn encode
+@sig [T: Serialize + ?Sized](value: T) -> bytes ! Error
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 27
+
+---
+
+@fn field_key
+@sig (name: str) -> bytes
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 141
+
+---
+
+@fn sorted
+@sig (out: bytes) -> Sorted
+@source_file crates/concordia-reflect/src/hash.rs
+@source_line 302
+
+---
+
+@fn wire_shape
+@purpose The type behind newtype wrappers (how it is laid out and migrated)
+@sig (info: TypeInfo) -> TypeInfo
+@calls [TypeRef.info]
+@source_file crates/concordia-reflect/src/lib.rs
+@source_line 62
+
+---
+
+@fn default_json
+@purpose Serializes a field default for schemas (`null` if it cannot serialize)
+@sig [T: Serialize](value: T) -> Value
+@source_file crates/concordia-reflect/src/lib.rs
+@source_line 74
+
+---
+
+@fn generic_type_info
+@purpose Returns the cached info for generic type `T`, building it once with `build`
+@sig [T](build: fn() -> TypeInfo) -> TypeInfo
+@source_file crates/concordia-reflect/src/reflect.rs
+@source_line 28
+
+---
+
+@fn leak_name
+@purpose Leaks a computed name (once per generic instantiation)
+@sig (name: str) -> str
+@source_file crates/concordia-reflect/src/reflect.rs
+@source_line 47
+
+---
+
+@fn from_json_impl
+@sig [T: Reflect](value: Value) -> dyn DynReflect ! ReflectError
+@calls [validate_json, Reflect.type_info]
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 209
+
+---
+
+@fn named_refs
+@purpose Every `{"Named": name}` reference in a serialized description
+@sig (json: Value, out: [str]) -> None
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 220
+
+---
+
+@fn is_signal
+@purpose Whether `registration`'s type is a signal (`#[reflect(signal)]` or a [`SignalMarker`])
+@sig (registration: TypeRegistration) -> bool
+@calls [TypeRegistration.info, TypeRegistration.data]
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 429
+
+---
+
+@fn schema_for
+@purpose A self-contained schema document for `info`
+@sig (info: TypeInfo) -> Value
+@calls [Ctx.definition]
+@source_file crates/concordia-reflect/src/schema.rs
+@source_line 16
+
+---
+
+@fn index_entry
+@purpose One row of the registry index
+@sig (info: TypeInfo) -> Value
+@source_file crates/concordia-reflect/src/schema.rs
+@source_line 35
+
+---
+
+@fn kind
+@sig (shape: Shape) -> str
+@source_file crates/concordia-reflect/src/schema.rs
+@source_line 47
+
+---
+
+@fn schema::primitive
+@sig (p: Primitive) -> Map[str, Value]
+@calls [Primitive.int_bounds, object, int]
+@source_file crates/concordia-reflect/src/schema.rs
+@source_line 223
+
+---
+
+@fn int
+@purpose Exact JSON integer for any bound of a 64-bit-or-smaller integer type
+@sig (n: i128) -> Value
+@source_file crates/concordia-reflect/src/schema.rs
+@source_line 248
+
+---
+
+@fn describe
+@sig (schema: Map[str, Value], docs: str) -> None
+@source_file crates/concordia-reflect/src/schema.rs
+@source_line 255
+
+---
+
+@fn object
+@sig [const N: usize](entries: [(str, Value); N]) -> Map[str, Value]
+@source_file crates/concordia-reflect/src/schema.rs
+@source_line 261
+
+---
+
+@fn validate_json
+@purpose Checks that `value` has the shape `info` describes and respects declared ranges
+@sig (value: Value, info: TypeInfo) -> None ! ReflectError
+@calls [check_shape]
+@source_file crates/concordia-reflect/src/validate.rs
+@source_line 13
+
+---
+
+@fn check_shape
+@sig (value: Value, shape: Shape, at: str) -> None ! ReflectError
+@calls [check_primitive, check_fields, check_tuple, check_ref, expect, check_enum, check_list, check_map, check_array]
+@source_file crates/concordia-reflect/src/validate.rs
+@source_line 17
+
+---
+
+@fn check_ref
+@sig (value: Value, ty: TypeRef, at: str) -> None ! ReflectError
+@calls [check_shape, TypeRef.info]
+@source_file crates/concordia-reflect/src/validate.rs
+@source_line 34
+
+---
+
+@fn check_primitive
+@sig (value: Value, p: Primitive, at: str) -> None ! ReflectError
+@calls [expect, check_integer]
+@source_file crates/concordia-reflect/src/validate.rs
+@source_line 38
+
+---
+
+@fn check_integer
+@sig (value: Value, p: Primitive, at: str) -> None ! ReflectError
+@calls [Primitive.int_bounds, out_of_range, invalid]
+@source_file crates/concordia-reflect/src/validate.rs
+@source_line 53
+
+---
+
+@fn check_fields
+@sig (value: Value, fields: [FieldInfo], at: str) -> None ! ReflectError
+@calls [as_object, check_field]
+@source_file crates/concordia-reflect/src/validate.rs
+@source_line 68
+
+---
+
+@fn check_field
+@sig (object: Map[str, Value], field: FieldInfo, at: str) -> None ! ReflectError
+@calls [child, check_ref, check_range]
+@source_file crates/concordia-reflect/src/validate.rs
+@source_line 80
+
+---
+
+@fn check_range
+@sig (n: f64, range: Range, at: str) -> None ! ReflectError
+@calls [out_of_range]
+@source_file crates/concordia-reflect/src/validate.rs
+@source_line 102
+
+---
+
+@fn check_tuple
+@sig (value: Value, items: [TypeRef], at: str) -> None ! ReflectError
+@calls [as_array_of_len, check_ref, child]
+@source_file crates/concordia-reflect/src/validate.rs
+@source_line 109
+
+---
+
+@fn check_list
+@sig (value: Value, elem: TypeRef, at: str) -> None ! ReflectError
+@calls [invalid, check_ref, child]
+@source_file crates/concordia-reflect/src/validate.rs
+@source_line 118
+
+---
+
+@fn check_array
+@sig (value: Value, elem: TypeRef, len: usize, at: str) -> None ! ReflectError
+@calls [as_array_of_len, check_ref, child]
+@source_file crates/concordia-reflect/src/validate.rs
+@source_line 128
+
+---
+
+@fn check_map
+@sig (value: Value, elem: TypeRef, at: str) -> None ! ReflectError
+@calls [as_object, check_ref, child]
+@source_file crates/concordia-reflect/src/validate.rs
+@source_line 136
+
+---
+
+@fn check_enum
+@sig (value: Value, variants: [VariantInfo], at: str) -> None ! ReflectError
+@calls [variant_list, invalid, check_variant, child]
+@source_file crates/concordia-reflect/src/validate.rs
+@source_line 142
+
+---
+
+@fn check_variant
+@sig (variant: VariantInfo, payload: Value?, here: str, whole: Value, at: str) -> None ! ReflectError
+@calls [check_ref, check_tuple, check_fields, invalid]
+@source_file crates/concordia-reflect/src/validate.rs
+@source_line 159
+
+---
+
+@fn variant_list
+@sig (variants: [VariantInfo]) -> str
+@source_file crates/concordia-reflect/src/validate.rs
+@source_line 180
+
+---
+
+@fn as_object
+@sig (value: Value, at: str) -> Map[str, Value] ! ReflectError
+@calls [invalid]
+@source_file crates/concordia-reflect/src/validate.rs
+@source_line 185
+
+---
+
+@fn as_array_of_len
+@sig (value: Value, len: usize, at: str) -> [Value] ! ReflectError
+@calls [invalid]
+@source_file crates/concordia-reflect/src/validate.rs
+@source_line 191
+
+---
+
+@fn expect
+@sig (ok: bool, expected: str, value: Value, at: str) -> None ! ReflectError
+@calls [invalid]
+@source_file crates/concordia-reflect/src/validate.rs
+@source_line 207
+
+---
+
+@fn invalid
+@sig (expected: str, value: Value, at: str) -> ReflectError
+@calls [json_kind]
+@source_file crates/concordia-reflect/src/validate.rs
+@source_line 215
+
+---
+
+@fn out_of_range
+@sig (value: f64, min: f64, max: f64, at: str) -> ReflectError
+@source_file crates/concordia-reflect/src/validate.rs
+@source_line 223
+
+---
+
+@fn json_kind
+@purpose JSON type name of a value
+@sig (value: Value) -> str
+@source_file crates/concordia-reflect/src/validate.rs
+@source_line 233
+
+---
+
+@fn child
+@purpose Appends an escaped RFC 6901 token to a pointer
+@sig (at: str, token: str) -> str
+@source_file crates/concordia-reflect/src/validate.rs
+@source_line 245
+
+---
+
+@fn migrate
+@purpose Converts `value` to the type `to` (a new version of its type): kept fields keep their values, added fields take...
+@sig (value: DynamicValue, to: TypeInfo) -> (DynamicValue, MigrationReport) ! ReflectError
+@calls [adapt, wire_shape, DynamicValue.from_json]
+@source_file crates/concordia-reflect/src/value.rs
+@source_line 119
+
+---
+
+@fn adapt
+@purpose Reshapes `json` for `shape`: drops fields it lacks, fills fields it adds
+@sig (json: Value, shape: Shape, at: str, report: MigrationReport) -> Value ! ReflectError
+@calls [wire_shape, TypeRef.info, added]
+@source_file crates/concordia-reflect/src/value.rs
+@source_line 134
+
+---
+
+@fn added
+@purpose The value a field added by a migration starts with
+@sig (field: FieldInfo, pointer: str) -> Value ! ReflectError
+@calls [DefaultValue.get, wire_shape, TypeRef.info]
+@source_file crates/concordia-reflect/src/value.rs
+@source_line 167

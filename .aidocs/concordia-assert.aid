@@ -1,0 +1,1021 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-assert
+@lang rust
+@version 0.0.0
+@purpose The playtest assertion language (M3 phase 3.2): `within 600 ticks: distance(tag("player"), tag("door")) < 2m`
+@depends [concordia-reflect]
+@aid_version 0.2
+@code_version git:3d483a93
+
+---
+
+@const SYMBOLS
+@type [str; 11]
+@value ["<=", ">=", "==", "!=", "<", ">", ":", ",", ".", "(", ")"]
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 36
+
+---
+
+@type Assertion
+@kind struct
+@purpose `temporal ":" pred`, e.g. `within 600 ticks: distance(tag("player"), tag("door")) < 2m`
+@fields
+  temporal: Temporal — When the predicate must hold
+  pred: Pred — What must hold
+@methods fmt
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Display]
+@source_file crates/concordia-assert/src/ast.rs
+@source_line 7
+
+---
+
+@fn Assertion.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-assert/src/print.rs
+@source_line 8
+
+---
+
+@type Temporal
+@kind enum
+@purpose When a predicate must hold
+@variants
+  | Within(Dur) — Passes at the first tick it holds; fails at the deadline
+  | Always(Dur?) — Fails at the first tick it doesn't hold (for the whole run, or for a span)
+  | Never(Dur?) — Fails at the first tick it holds (for the whole run, or for a span)
+  | Eventually — Passes at the first tick it holds; undecided at the end of the run
+  | At(Dur) — Decided on exactly that tick
+  | After(Dur, Temporal) — The inner check, starting that long into the run
+@methods fmt
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Display]
+@source_file crates/concordia-assert/src/ast.rs
+@source_line 16
+
+---
+
+@fn Temporal.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-assert/src/print.rs
+@source_line 14
+
+---
+
+@type Dur
+@kind enum
+@purpose A duration, in ticks or seconds (seconds become ticks at the project's tick rate)
+@variants
+  | Ticks(u64) — Whole ticks
+  | Seconds(f64) — Seconds
+@methods fmt
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Display]
+@source_file crates/concordia-assert/src/ast.rs
+@source_line 33
+
+---
+
+@fn Dur.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-assert/src/print.rs
+@source_line 29
+
+---
+
+@type Pred
+@kind enum
+@purpose A condition on one tick's world
+@variants
+  | And(Pred, Pred) — Both
+  | Or(Pred, Pred) — Either
+  | Not(Pred) — Not
+  | Cmp(lhs: Expr, op: Cmp, rhs: Expr) — A comparison
+  | Is(Expr) — A boolean expression on its own (`exists(..)`, `event(..)`, a boolean field)
+@methods and, or, not, fmt
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Not, Display]
+@source_file crates/concordia-assert/src/ast.rs
+@source_line 42
+
+---
+
+@fn Pred.and
+@purpose Both
+@sig (self, other: Pred) -> Pred
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 170
+
+---
+
+@fn Pred.or
+@purpose Either
+@sig (self, other: Pred) -> Pred
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 174
+
+---
+
+@fn Pred.not
+@sig (self) -> Pred
+@trait_impl Not
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 181
+
+---
+
+@fn Pred.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@calls [operand]
+@trait_impl Display
+@source_file crates/concordia-assert/src/print.rs
+@source_line 57
+
+---
+
+@type Cmp
+@kind enum
+@purpose A comparison operator
+@variants
+  | Lt — `<`
+  | Le — `<=`
+  | Gt — `>`
+  | Ge — `>=`
+  | Eq — `==`
+  | Ne — `!=`
+@methods fmt
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Display]
+@source_file crates/concordia-assert/src/ast.rs
+@source_line 64
+
+---
+
+@fn Cmp.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-assert/src/print.rs
+@source_line 80
+
+---
+
+@type Expr
+@kind enum
+@purpose A value on one tick
+@variants
+  | Num(value: f64, unit: Unit) — A number with an optional unit
+  | Distance(Sel, Sel) — The smallest distance between any entity of each selector (meters)
+  | Count(Sel) — How many entities match
+  | Exists(Sel) — Whether any entity matches
+  | Event(str) — Whether a signal of this type was raised this tick
+  | Field(quant: Quant, sel: Sel, path: [str]) — A component field of the selected entity (or of any / all of them)
+@methods from, cmp, lt, le, gt, ge, equals, differs, fmt
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, From[f64], Display]
+@source_file crates/concordia-assert/src/ast.rs
+@source_line 81
+
+---
+
+@fn Expr.from
+@sig (value: f64) -> Expr
+@calls [num]
+@trait_impl From[f64]
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 58
+
+---
+
+@fn Expr.cmp
+@sig (self, op: Cmp, rhs: impl Into[Expr]) -> Pred
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 135
+
+---
+
+@fn Expr.lt
+@purpose `<`
+@sig (self, rhs: impl Into[Expr]) -> Pred
+@calls [Expr.cmp]
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 143
+
+---
+
+@fn Expr.le
+@purpose `<=`
+@sig (self, rhs: impl Into[Expr]) -> Pred
+@calls [Expr.cmp]
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 147
+
+---
+
+@fn Expr.gt
+@purpose `>`
+@sig (self, rhs: impl Into[Expr]) -> Pred
+@calls [Expr.cmp]
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 151
+
+---
+
+@fn Expr.ge
+@purpose `>=`
+@sig (self, rhs: impl Into[Expr]) -> Pred
+@calls [Expr.cmp]
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 155
+
+---
+
+@fn Expr.equals
+@purpose `==`
+@sig (self, rhs: impl Into[Expr]) -> Pred
+@calls [Expr.cmp]
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 159
+
+---
+
+@fn Expr.differs
+@purpose `!=`
+@sig (self, rhs: impl Into[Expr]) -> Pred
+@calls [Expr.cmp]
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 163
+
+---
+
+@fn Expr.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@calls [quoted]
+@trait_impl Display
+@source_file crates/concordia-assert/src/print.rs
+@source_line 93
+
+---
+
+@type Quant
+@kind enum
+@purpose How a field reads a selector's entities
+@variants
+  | One — Exactly one entity must match
+  | Any — True if it holds for any match
+  | All — True if it holds for every match
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-assert/src/ast.rs
+@source_line 110
+
+---
+
+@type Sel
+@kind enum
+@purpose Which entities
+@variants
+  | Tag(str) — Entities whose `Tags` contain this tag
+  | Name(str) — Entities with this `Name`
+  | Id(str) — The entity with this id
+  | With(str) — Entities with this component
+@methods is_many, fmt
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Display]
+@source_file crates/concordia-assert/src/ast.rs
+@source_line 121
+
+---
+
+@fn Sel.is_many
+@purpose Whether it may match several entities (so a field needs `any` or `all`)
+@sig (self) -> bool
+@source_file crates/concordia-assert/src/ast.rs
+@source_line 134
+
+---
+
+@fn Sel.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@calls [quoted]
+@trait_impl Display
+@source_file crates/concordia-assert/src/print.rs
+@source_line 119
+
+---
+
+@type Unit
+@kind enum
+@purpose A number's unit
+@variants
+  | None — None (a plain number)
+  | M — Meters
+  | S — Seconds
+  | Ticks — Ticks
+  | Deg — Degrees
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-assert/src/ast.rs
+@source_line 141
+
+---
+
+@type Dim
+@kind enum
+@purpose What an expression measures
+@variants
+  | Scalar — A plain number (fields and counts): compares with anything numeric
+  | Length — Meters
+  | Time — Seconds or ticks
+  | Angle — Degrees
+  | Bool — True or false
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-assert/src/check.rs
+@source_line 13
+
+---
+
+@type Checker
+@kind struct
+@fields
+  registry: TypeRegistry
+@methods pred, cmp, expr, sel, component, field, resolve
+@source_file crates/concordia-assert/src/check.rs
+@source_line 114
+
+---
+
+@fn Checker.pred
+@sig (self, p: Pred) -> None ! TypeError
+@calls [Checker.expr, Checker.cmp]
+@source_file crates/concordia-assert/src/check.rs
+@source_line 119
+
+---
+
+@fn Checker.cmp
+@sig (self, lhs: Expr, op: Cmp, rhs: Expr) -> None ! TypeError
+@calls [Checker.expr]
+@source_file crates/concordia-assert/src/check.rs
+@source_line 136
+
+---
+
+@fn Checker.expr
+@sig (self, e: Expr) -> Dim ! TypeError
+@calls [Checker.sel, Sel.is_many, Checker.field]
+@source_file crates/concordia-assert/src/check.rs
+@source_line 152
+
+---
+
+@fn Checker.sel
+@sig (self, s: Sel) -> None ! TypeError
+@calls [Checker.component]
+@source_file crates/concordia-assert/src/check.rs
+@source_line 186
+
+---
+
+@fn Checker.component
+@purpose The schema of component `name`, or a suggestion
+@sig (self, name: str) -> Value ! TypeError
+@calls [concordia-reflect.TypeRegistry.schema_for, nearest, concordia-reflect.TypeRegistry.names]
+@source_file crates/concordia-assert/src/check.rs
+@source_line 194
+
+---
+
+@fn Checker.field
+@purpose The dimension of `path` (component, then fields) through the component's schema
+@sig (self, path: [str]) -> Dim ! TypeError
+@calls [Checker.component, Checker.resolve, nearest, join, kind]
+@source_file crates/concordia-assert/src/check.rs
+@source_line 204
+
+---
+
+@fn Checker.resolve
+@purpose Follows a `$ref` to a registered type and unwraps an optional (`anyOf` with null)
+@sig (self, schema: Value) -> Value
+@calls [concordia-reflect.TypeRegistry.schema_for, kind]
+@source_file crates/concordia-assert/src/check.rs
+@source_line 277
+
+---
+
+@type ParseError
+@kind struct
+@purpose Text that is not an assertion
+@fields
+  start: usize — First column of the offending text (1-based)
+  end: usize — Last column (inclusive)
+  expected: [str] — What would have been accepted there
+  found: str — What was there (empty at the end of the text)
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-assert/src/error.rs
+@source_line 6
+
+---
+
+@type TypeError
+@kind enum
+@purpose An assertion that parses but can't run against this project's types
+@variants
+  | UnknownComponent(name: str, did_you_mean: [str]) — No such component
+  | UnknownField(component: str, field: str, did_you_mean: [str]) — No such field in the component
+  | UnsupportedField(component: str, field: str, found: str) — The field is not a number or a boolean
+  | FieldNeedsQuantifier(selector: str) — A selector that may match several entities, read as one
+  | UnitMismatch(expected: Dim, found: Dim) — Two sides with different units
+  | NotBoolean(str) — A non-boolean used as a condition, or a boolean compared by size
+  | Duration(str) — A duration that is not a whole number of ticks, or not positive
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-assert/src/error.rs
+@source_line 19
+
+---
+
+@type Kind
+@kind enum
+@variants
+  | Ident
+  | Num
+  | Str
+  | Sym
+  | End
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 20
+
+---
+
+@type Token
+@kind struct
+@fields
+  kind: Kind
+  text: str
+  start: usize
+  end: usize
+@implements [Debug, Clone]
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 29
+
+---
+
+@type Parser
+@kind struct
+@fields
+  tokens: [Token]
+  at: usize
+@methods peek, next, fail, is_word, is_symbol, eat_word, symbol, end, temporal, span, dur, or, and, unary, cmp, expr, sel, path, ident, string
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 131
+
+---
+
+@fn Parser.peek
+@sig (self) -> Token
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 137
+
+---
+
+@fn Parser.next
+@sig (mut self) -> Token
+@calls [Parser.peek]
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 141
+
+---
+
+@fn Parser.fail
+@sig [T](self, expected: [str]) -> T ! ParseError
+@calls [Parser.peek, error]
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 149
+
+---
+
+@fn Parser.is_word
+@sig (self, word: str) -> bool
+@calls [Parser.peek]
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 154
+
+---
+
+@fn Parser.is_symbol
+@sig (self, sym: str) -> bool
+@calls [Parser.peek]
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 159
+
+---
+
+@fn Parser.eat_word
+@sig (mut self, word: str) -> bool
+@calls [Parser.is_word]
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 164
+
+---
+
+@fn Parser.symbol
+@sig (mut self, sym: str) -> None ! ParseError
+@calls [Parser.is_symbol, Parser.fail]
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 172
+
+---
+
+@fn Parser.end
+@sig (self) -> None ! ParseError
+@calls [Parser.peek, Parser.fail]
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 181
+
+---
+
+@fn Parser.temporal
+@sig (mut self) -> Temporal ! ParseError
+@calls [Parser.peek, Parser.fail, Parser.next, Parser.dur, Parser.span, Parser.symbol]
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 188
+
+---
+
+@fn Parser.span
+@purpose An optional `for <dur>`
+@sig (mut self) -> Dur? ! ParseError
+@calls [Parser.eat_word, Parser.dur, Parser.is_symbol, Parser.fail]
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 210
+
+---
+
+@fn Parser.dur
+@sig (mut self) -> Dur ! ParseError
+@calls [Parser.peek, Parser.fail, Parser.next, Parser.eat_word, error, number]
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 220
+
+---
+
+@fn Parser.or
+@sig (mut self) -> Pred ! ParseError
+@calls [Parser.and, Parser.eat_word]
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 238
+
+---
+
+@fn Parser.and
+@sig (mut self) -> Pred ! ParseError
+@calls [Parser.unary, Parser.eat_word]
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 246
+
+---
+
+@fn Parser.unary
+@sig (mut self) -> Pred ! ParseError
+@calls [Parser.eat_word, Parser.is_symbol, Parser.next, Parser.or, Parser.symbol, Parser.expr, Parser.cmp]
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 254
+
+---
+
+@fn Parser.cmp
+@sig (mut self) -> Cmp?
+@calls [Parser.peek, Parser.next]
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 275
+
+---
+
+@fn Parser.expr
+@sig (mut self) -> Expr ! ParseError
+@calls [Parser.peek, Parser.next, number, Parser.fail, Parser.symbol, Parser.sel, Parser.string, Parser.path]
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 293
+
+---
+
+@fn Parser.sel
+@sig (mut self) -> Sel ! ParseError
+@calls [Parser.peek, Parser.fail, Parser.next, Parser.symbol, Parser.ident, Parser.string]
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 381
+
+---
+
+@fn Parser.path
+@purpose `.Component.field...`
+@sig (mut self) -> [str] ! ParseError
+@calls [Parser.symbol, Parser.ident, Parser.is_symbol, Parser.next]
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 404
+
+---
+
+@fn Parser.ident
+@sig (mut self) -> str ! ParseError
+@calls [Parser.peek, Parser.next, Parser.fail]
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 415
+
+---
+
+@fn Parser.string
+@sig (mut self) -> str ! ParseError
+@calls [Parser.peek, Parser.next, Parser.fail]
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 422
+
+---
+
+@trait TickCount
+@purpose Durations: `600.ticks()`.
+@requires
+  fn ticks(self) -> Dur
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 15
+
+---
+
+@fn TickCount.ticks
+@purpose This many ticks
+@sig (self) -> Dur
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 17
+
+---
+
+@trait Units
+@purpose Units on numbers: `2.0.m()`, `3.0.s()`, `90.0.deg()`, and `1.5.secs()` as a duration
+@requires
+  fn m(self) -> Expr
+  fn s(self) -> Expr
+  fn deg(self) -> Expr
+  fn secs(self) -> Dur
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 27
+
+---
+
+@fn Units.m
+@purpose Meters
+@sig (self) -> Expr
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 29
+
+---
+
+@fn Units.s
+@purpose Seconds, as a value
+@sig (self) -> Expr
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 31
+
+---
+
+@fn Units.deg
+@purpose Degrees
+@sig (self) -> Expr
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 33
+
+---
+
+@fn Units.secs
+@purpose Seconds, as a duration
+@sig (self) -> Dur
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 35
+
+---
+
+@fn num
+@sig (value: f64, unit: Unit) -> Expr
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 53
+
+---
+
+@fn tag
+@purpose Entities tagged `t`
+@sig (t: str) -> Sel
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 64
+
+---
+
+@fn name
+@purpose Entities named `n`
+@sig (n: str) -> Sel
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 69
+
+---
+
+@fn id
+@purpose The entity with id `id`
+@sig (id: str) -> Sel
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 74
+
+---
+
+@fn with
+@purpose Entities with component `c`
+@sig (c: str) -> Sel
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 79
+
+---
+
+@fn builder::distance
+@purpose The smallest distance between `a`'s and `b`'s entities
+@sig (a: Sel, b: Sel) -> Expr
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 84
+
+---
+
+@fn count
+@purpose How many entities `s` matches
+@sig (s: Sel) -> Expr
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 89
+
+---
+
+@fn exists
+@purpose Whether `s` matches any entity
+@sig (s: Sel) -> Pred
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 94
+
+---
+
+@fn event
+@purpose Whether a `signal` was raised this tick
+@sig (signal: str) -> Pred
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 99
+
+---
+
+@fn path
+@sig (dotted: str) -> [str]
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 103
+
+---
+
+@fn field
+@purpose `dotted` (component, then fields) of the one entity `s` matches
+@sig (s: Sel, dotted: str) -> Expr
+@calls [path]
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 108
+
+---
+
+@fn any
+@purpose `dotted` of any of `s`'s entities
+@sig (s: Sel, dotted: str) -> Expr
+@calls [path]
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 117
+
+---
+
+@fn all
+@purpose `dotted` of all of `s`'s entities
+@sig (s: Sel, dotted: str) -> Expr
+@calls [path]
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 126
+
+---
+
+@fn assertion
+@sig (temporal: Temporal, pred: Pred) -> Assertion
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 186
+
+---
+
+@fn within
+@purpose Passes at the first tick `p` holds within `d`
+@sig (d: Dur, p: Pred) -> Assertion
+@calls [assertion]
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 191
+
+---
+
+@fn always
+@purpose `p` holds on every tick
+@sig (p: Pred) -> Assertion
+@calls [assertion]
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 196
+
+---
+
+@fn always_for
+@purpose `p` holds on every tick for `d`
+@sig (d: Dur, p: Pred) -> Assertion
+@calls [assertion]
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 201
+
+---
+
+@fn never
+@purpose `p` holds on no tick
+@sig (p: Pred) -> Assertion
+@calls [assertion]
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 206
+
+---
+
+@fn never_for
+@purpose `p` holds on no tick for `d`
+@sig (d: Dur, p: Pred) -> Assertion
+@calls [assertion]
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 211
+
+---
+
+@fn eventually
+@purpose `p` holds on some tick before the run ends
+@sig (p: Pred) -> Assertion
+@calls [assertion]
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 216
+
+---
+
+@fn at
+@purpose `p` holds on tick `d`
+@sig (d: Dur, p: Pred) -> Assertion
+@calls [assertion]
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 221
+
+---
+
+@fn after
+@purpose `a`, starting `d` into the run
+@sig (d: Dur, a: Assertion) -> Assertion
+@calls [assertion]
+@source_file crates/concordia-assert/src/builder.rs
+@source_line 226
+
+---
+
+@fn check
+@purpose Checks `assertion` against `registry` and returns it with every duration in ticks at `rate_hz`
+@sig (assertion: Assertion, registry: TypeRegistry, rate_hz: u32) -> Assertion ! TypeError
+@calls [dotted, Checker.pred, temporal]
+@source_file crates/concordia-assert/src/check.rs
+@source_line 28
+
+---
+
+@fn dotted
+@purpose `p` with each field path's component taken as its longest registered dotted prefix (`lamplight.Lamplighter.can`...
+@sig (p: Pred, registry: TypeRegistry) -> Pred
+@calls [dotted_expr]
+@source_file crates/concordia-assert/src/check.rs
+@source_line 44
+
+---
+
+@fn dotted_expr
+@sig (e: Expr, registry: TypeRegistry) -> Expr
+@calls [concordia-reflect.TypeRegistry.schema_for]
+@source_file crates/concordia-assert/src/check.rs
+@source_line 65
+
+---
+
+@fn temporal
+@sig (t: Temporal, rate: u32) -> Temporal ! TypeError
+@calls [ticks]
+@source_file crates/concordia-assert/src/check.rs
+@source_line 85
+
+---
+
+@fn ticks
+@purpose A duration in whole ticks at `rate` Hz
+@sig (d: Dur, rate: u32) -> u64 ! TypeError
+@source_file crates/concordia-assert/src/check.rs
+@source_line 98
+
+---
+
+@fn kind
+@purpose A schema's `type` (the first non-null one when it lists several)
+@sig (schema: Value) -> str
+@source_file crates/concordia-assert/src/check.rs
+@source_line 295
+
+---
+
+@fn join
+@sig (before: [str], last: str) -> str
+@source_file crates/concordia-assert/src/check.rs
+@source_line 308
+
+---
+
+@fn nearest
+@purpose Names within edit distance 2 of `name`, closest first (at most 3)
+@sig (name: str, options: impl Iterator[Item=str]) -> [str]
+@calls [check::distance]
+@source_file crates/concordia-assert/src/check.rs
+@source_line 318
+
+---
+
+@fn check::distance
+@purpose Levenshtein distance (case-insensitive)
+@sig (a: str, b: str) -> usize
+@source_file crates/concordia-assert/src/check.rs
+@source_line 332
+
+---
+
+@fn hint
+@sig (names: [str]) -> str
+@source_file crates/concordia-assert/src/error.rs
+@source_line 70
+
+---
+
+@fn parse
+@purpose Parses one assertion
+@sig (text: str) -> Assertion ! ParseError
+@calls [lex, Parser.temporal, Parser.symbol, Parser.or, Parser.end]
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 7
+
+---
+
+@fn error
+@sig (start: usize, end: usize, expected: [str], found: str) -> ParseError
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 38
+
+---
+
+@fn lex
+@purpose Splits `text` into tokens with 1-based columns
+@sig (text: str) -> [Token] ! ParseError
+@calls [string, error]
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 48
+
+---
+
+@fn string
+@purpose A string literal from the `"` at `open`; returns its value and the index after it
+@sig (chars: [char], open: usize) -> (str, usize) ! ParseError
+@calls [error]
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 112
+
+---
+
+@fn number
+@sig (t: Token) -> f64 ! ParseError
+@calls [error]
+@source_file crates/concordia-assert/src/parse.rs
+@source_line 430
+
+---
+
+@fn strength
+@purpose Binding strength: `or` < `and` < `not` < comparisons
+@sig (p: Pred) -> u8
+@source_file crates/concordia-assert/src/print.rs
+@source_line 38
+
+---
+
+@fn operand
+@purpose `p`, in parentheses if it binds weaker than `need`
+@sig (f: Formatter, p: Pred, need: u8) -> None ! fmt.Error
+@calls [strength]
+@source_file crates/concordia-assert/src/print.rs
+@source_line 48
+
+---
+
+@fn quoted
+@purpose A string literal: `"` and `\` escaped with `\`
+@sig (s: str) -> str
+@source_file crates/concordia-assert/src/print.rs
+@source_line 130
