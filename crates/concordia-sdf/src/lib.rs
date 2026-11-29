@@ -13,4 +13,5 @@ mod winding;
 
 pub use error::SdfError;
 pub use field::{BRICK, BRICK_SAMPLES, EMPTY_INSIDE, EMPTY_OUTSIDE, MeshSdf, SdfLevel};
+pub use mesh::triangles;
 pub use settings::{MAX_MIPS, MAX_RESOLUTION, SdfSettings};

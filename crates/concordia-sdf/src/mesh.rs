@@ -9,10 +9,7 @@ use crate::SdfError;
 
 /// Triangles from `positions` and `indices`, refusing empty, ragged, out-of-range or non-finite
 /// input.
-pub(crate) fn triangles(
-    positions: &[[f32; 3]],
-    indices: &[u32],
-) -> Result<Vec<Triangle>, SdfError> {
+pub fn triangles(positions: &[[f32; 3]], indices: &[u32]) -> Result<Vec<Triangle>, SdfError> {
     if indices.is_empty() || !indices.len().is_multiple_of(3) {
         return Err(SdfError::invalid(
             "mesh",

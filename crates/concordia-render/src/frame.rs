@@ -93,6 +93,7 @@ pub(crate) fn columns(m: &Mat4) -> [Vec4; 4] {
 }
 
 /// What the `Frame` block holds.
+#[derive(Clone, Copy)]
 pub(crate) struct FrameParams<'a> {
     pub(crate) view_proj: Mat4,
     pub(crate) view: Mat4,
@@ -133,6 +134,7 @@ pub(crate) struct FrameParams<'a> {
 }
 
 /// The environment as the shader sees it.
+#[derive(Clone, Copy)]
 pub(crate) struct IblParams<'a> {
     pub(crate) sh: &'a [[f32; 3]; 9],
     /// Intensity × exposure.
