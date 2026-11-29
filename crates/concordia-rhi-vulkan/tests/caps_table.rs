@@ -365,7 +365,13 @@ fn independent_blend_is_required() {
 /// end) read as having no modes.
 #[test]
 fn vulkan_caps_from_record_read_depth_resolve_modes() {
-    let old = lavapipe();
+    // lavapipe resolves depth with sample zero only (recorded 2026-11-29).
+    assert_eq!(lavapipe().depth_resolve_modes, [ResolveMode::SampleZero]);
+    assert!(!caps_from_record(&lavapipe()).depth_resolve_min);
+    // Records made before 4.4b have no field.
+    let mut json: serde_json::Value = serde_json::to_value(lavapipe()).unwrap();
+    json.as_object_mut().unwrap().remove("depth_resolve_modes");
+    let old: ProbeRecord = serde_json::from_value(json).unwrap();
     assert!(old.depth_resolve_modes.is_empty());
     assert!(!caps_from_record(&old).depth_resolve_min);
     let mut record = lavapipe();

@@ -23,7 +23,8 @@
     "sampler_anisotropy": true,
     "shader_sampled_image_array_non_uniform_indexing": true,
     "shader_storage_image_array_non_uniform_indexing": true,
-    "independent_blend": true
+    "independent_blend": true,
+    "fragment_stores_and_atomics": true
   },
   "msaa_sample_counts": [
     1,
@@ -73,6 +74,10 @@
     ],
     "max_task_groups_total": 4194304
   },
+  "depth_resolve_modes": [
+    "sample_zero"
+  ],
+  "max_framebuffer_extent": 16384,
   "ray": {
     "acceleration_structure": true,
     "ray_query": true,
