@@ -14,6 +14,7 @@ fn first(tick: u64) -> Blow {
         tick,
         local: Vec3::new(0.5, 0.5, 0.5),
         strength: 150.0,
+        normal: Vec3::ZERO,
     }
 }
 
@@ -69,6 +70,7 @@ fn small_debris_drops_collision() {
         tick: 5,
         local: Vec3::new(1.0, 0.5, 0.5),
         strength: 1.0e6,
+        normal: Vec3::ZERO,
     };
     let quarters = |min_volume| {
         let r = Run {

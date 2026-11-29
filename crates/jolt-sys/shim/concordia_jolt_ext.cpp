@@ -161,8 +161,12 @@ public:
             pair.a = first ? b1.GetUserData() : b2.GetUserData();
             pair.b = first ? b2.GetUserData() : b1.GetUserData();
             pair.sensor = b1.IsSensor() || b2.IsSensor();
-            CjContactEvent e{pair.a, pair.b, true, pair.sensor, strength, {}};
+            CjContactEvent e{pair.a, pair.b, true, pair.sensor, strength, {}, {}};
             point.StoreFloat3(reinterpret_cast<Float3*>(e.point));
+            // Jolt's normal points from b1 to b2; a is the body with the lower Jolt id.
+            Vec3 normal = m.mWorldSpaceNormal.NormalizedOr(Vec3::sZero());
+            if (!first) normal = -normal;
+            normal.StoreFloat3(reinterpret_cast<Float3*>(e.normal));
             mEvents.push_back(e);
         }
     }
@@ -185,7 +189,7 @@ public:
         auto it = mPairs.find(Key(shapes.GetBody1ID(), shapes.GetBody2ID()));
         if (it == mPairs.end()) return;
         if (--it->second.count == 0) {
-            mEvents.push_back({it->second.a, it->second.b, false, it->second.sensor, 0.0f, {}});
+            mEvents.push_back({it->second.a, it->second.b, false, it->second.sensor, 0.0f, {}, {}});
             mPairs.erase(it);
         }
     }

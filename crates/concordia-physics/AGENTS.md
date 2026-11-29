@@ -27,7 +27,7 @@ Safe, deterministic rigid-body physics for Terra worlds over Jolt (via `jolt-sys
 - Raycasts skip sensors (trigger volumes, not surfaces) and characters' inner bodies (M4 4.13a; the shim's query body filter).
 
 - `ColliderShape::ConvexHull` and `::Compound` (M8 8.0a) are Jolt hulls with its default convex radius. Fewer than 4 finite points, or no volume, makes the body rejected (reported, never a panic). `hull_triangles` gives the same hull to anyone who needs its faces (navigation).
-- `ContactImpact { other, strength, point }` (M8 8.0b) goes only to entities with `ContactReports { min_strength }`. Its strength is the closing speed along the normal times the pair's reduced mass (N·s), measured by the shim when the contact is added; never for sensors. Other entities' signals, and so every existing hash, are unchanged.
+- `ContactImpact { other, strength, point, normal }` (M8 8.0b; `normal` 8.11c2) goes only to entities with `ContactReports { min_strength }`. Its strength is the closing speed along the normal times the pair's reduced mass (N·s), measured by the shim when the contact is added; never for sensors. `normal` is the unit direction the contact pushes the entity that hears it (from `other` towards it), so the two sides hear opposite normals. Other entities' signals, and so every existing hash, are unchanged.
 - Bodies follow their entities every tick, in sorted id order: a spawned entity gets a body with its `Velocity`; a despawned one, or one whose collider changed, loses its body. M8's splits rely on this (8.0c's tests pin it).
 - Pushing live bodies (M8 8.4b). The runtime reads `Velocity` only when it makes a body, so these exist:
   - `Impulse { linear, angular }` is applied to dynamic bodies at the start of the next step, then removed;
@@ -54,7 +54,7 @@ Safe, deterministic rigid-body physics for Terra worlds over Jolt (via `jolt-sys
 - Jolt Physics documentation and samples (MIT); Jorrit Rouwé, "Architecting Jolt Physics for Horizon Forbidden West" (GDC 2022); Glenn Fiedler, "Fix Your Timestep!".
 
 ## Status
-M2 phase 2.10a: characters' inner bodies for sensors; `tests/sensors.rs` (static and kinematic sensors with moving kinematic bodies and characters; no solid contacts) and `raycasts_ignore_a_characters_inner_body`; characters still pass through each other. M2 phase 2.5a: `static_solids` for navigation. M2 phase 2.5b.2a: `PhysicsQueries`, a play resource processors raycast through (bodies as of the last step; nothing on tick 0; not hashed). M1 phase 1.7b.
+M2 phase 2.10a: characters' inner bodies for sensors; `tests/sensors.rs` (static and kinematic sensors with moving kinematic bodies and characters; no solid contacts) and `raycasts_ignore_a_characters_inner_body`; characters still pass through each other. M2 phase 2.5a: `static_solids` for navigation. M2 phase 2.5b.2a: `PhysicsQueries`, a play resource processors raycast through (bodies as of the last step; nothing on tick 0; not hashed). M1 phase 1.7b. M8 8.11c2: `ContactImpact.normal`, from the shim's event normal (which points from its `a` to its `b`), flipped per side and when entity order differs from Jolt's body order.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

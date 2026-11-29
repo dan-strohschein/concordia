@@ -15,7 +15,10 @@ use concordia_terra::{SystemCtx, Without, World, system};
 use crate::prepared::Prepared;
 use concordia_core::math::Vec3;
 
-use crate::{Breakable, BreakableSource, DebrisAge, Field, FieldAge, FieldEffect, Fragment};
+use crate::{
+    Absorbed, AbsorbedBlow, Breakable, BreakableSource, DebrisAge, Field, FieldAge, FieldEffect,
+    Fragment,
+};
 
 /// Runtime limits.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -72,6 +75,7 @@ impl State {
         self.fields(world, dt);
         self.damage(world);
         self.break_bonds(world);
+        self.settle_absorbed(world);
         self.debris(world, dt);
         crate::caching::record(world);
     }
@@ -229,8 +233,30 @@ impl State {
                     next.damage[k] += impact.strength * falloff;
                 }
             }
+            if is_static(world, id) && due_bonds(&p, &next).next().is_some() {
+                absorb(world, id, &p, &next, &t, &impact);
+            }
             if next != fragment {
                 let _ = world.insert(id, next);
+            }
+        }
+    }
+
+    /// Drops the blows of fragments with no breaks left due: what they didn't free stays put.
+    fn settle_absorbed(&mut self, world: &mut World) {
+        let mut holding = Vec::new();
+        if let Ok(mut q) = world.query::<&Absorbed>() {
+            q.for_each(world, |id, _| holding.push(id));
+        }
+        holding.sort_unstable();
+        for id in holding {
+            let fragment = world.get::<Fragment>(id).cloned();
+            let due = fragment.is_some_and(|f| {
+                self.prepared(&f.recipe)
+                    .is_some_and(|p| due_bonds(&p, &f).next().is_some())
+            });
+            if !due {
+                let _ = world.remove::<Absorbed>(id);
             }
         }
     }
@@ -250,12 +276,7 @@ impl State {
             let Some(p) = self.prepared(&fragment.recipe) else {
                 continue;
             };
-            let due: Vec<u32> = p
-                .internal_bonds(&fragment.pieces)
-                .filter(|&k| {
-                    fragment.broken.binary_search(&(k as u32)).is_err()
-                        && f64::from(fragment.damage[k]) >= p.loaded.structure.edges[k].strength
-                })
+            let due: Vec<u32> = due_bonds(&p, &fragment)
                 .map(|k| k as u32)
                 .take(budget)
                 .collect();
@@ -270,6 +291,103 @@ impl State {
             }
         }
     }
+}
+
+/// The fragment's unbroken bonds whose damage has reached their strength, in bond order.
+fn due_bonds<'a>(p: &'a Prepared, f: &'a Fragment) -> impl Iterator<Item = usize> + 'a {
+    p.internal_bonds(&f.pieces).filter(|&k| {
+        f.broken.binary_search(&(k as u32)).is_err()
+            && f64::from(f.damage[k]) >= p.loaded.structure.edges[k].strength
+    })
+}
+
+/// A body that takes no push from contacts (static or kinematic), so an impact's momentum goes
+/// into it.
+fn is_static(world: &World, id: EntityId) -> bool {
+    world
+        .get::<RigidBody>(id)
+        .is_some_and(|b| b.kind != BodyKind::Dynamic)
+}
+
+/// Keeps an impact on a static fragment that will break it, so the parts it frees get its push.
+fn absorb(
+    world: &mut World,
+    id: EntityId,
+    p: &Prepared,
+    f: &Fragment,
+    t: &Transform,
+    impact: &ContactImpact,
+) {
+    let push = t.rotation.inverse() * impact.normal;
+    let finite = push.is_finite() && impact.point.is_finite() && impact.strength.is_finite();
+    if !finite || push.length() < 0.5 || impact.strength <= 0.0 {
+        return;
+    }
+    let point = t.rotation.inverse() * (impact.point - t.translation);
+    let radius = f.impact_radius.max(f32::EPSILON);
+    let pieces = freed_by_due(p, f);
+    let reach_mass = reach_mass(p, &pieces, point, radius);
+    if reach_mass <= 0.0 {
+        return;
+    }
+    let blow = AbsorbedBlow {
+        point,
+        push: push.normalize(),
+        speed: (f64::from(impact.strength) / reach_mass) as f32,
+        pieces,
+    };
+    let mut absorbed = world.get::<Absorbed>(id).cloned().unwrap_or_default();
+    absorbed.blows.push(blow);
+    let _ = world.insert(id, absorbed);
+}
+
+/// The pieces that come loose once every due bond has broken (in no part holding an anchor),
+/// ascending.
+fn freed_by_due(p: &Prepared, f: &Fragment) -> Vec<u32> {
+    let mut after = f.clone();
+    after.broken.extend(due_bonds(p, f).map(|k| k as u32));
+    after.broken.sort_unstable();
+    let mut freed: Vec<u32> = components(p, &after)
+        .into_iter()
+        .filter(|pieces| {
+            let part = Fragment {
+                pieces: pieces.clone(),
+                ..after.clone()
+            };
+            !anchored(p, &part)
+        })
+        .flatten()
+        .collect();
+    freed.sort_unstable();
+    freed
+}
+
+/// The mass of `pieces` weighted by how much of a blow at `point` reaches each.
+fn reach_mass(p: &Prepared, pieces: &[u32], point: Vec3, radius: f32) -> f64 {
+    pieces
+        .iter()
+        .map(|&q| p.mass(q) * f64::from(reach(p, q, point, radius)))
+        .sum()
+}
+
+/// How much of a blow at `point` reaches piece `q`: 1 at the point, 0 from `radius` on.
+fn reach(p: &Prepared, q: u32, point: Vec3, radius: f32) -> f32 {
+    (1.0 - (p.centre(q) - point).length() / radius).max(0.0)
+}
+
+/// The impulse a freed part's pieces are owed by the blows, in world space.
+fn owed(p: &Prepared, absorbed: &Absorbed, pieces: &[u32], radius: f32, t: &Transform) -> Vec3 {
+    let mut total = Vec3::ZERO;
+    for blow in &absorbed.blows {
+        let owed: Vec<u32> = pieces
+            .iter()
+            .copied()
+            .filter(|q| blow.pieces.binary_search(q).is_ok())
+            .collect();
+        let share = reach_mass(p, &owed, blow.point, radius);
+        total += blow.push * (share * f64::from(blow.speed)) as f32;
+    }
+    t.rotation * total
 }
 
 /// A field acting this tick: where it is, and whether this is its first tick.
@@ -476,6 +594,8 @@ fn split(
         .unwrap_or_else(RigidBody::dynamic);
     let (_, whole) = p.mass_and_centre(&fragment.pieces);
     let drawn = world.get::<concordia_assets::PieceRenderer>(id).cloned();
+    let absorbed = world.get::<Absorbed>(id).cloned();
+    let radius = fragment.impact_radius.max(f32::EPSILON);
     world.despawn(id)?;
     for pieces in parts {
         let part = Fragment {
@@ -502,6 +622,24 @@ fn split(
         } else {
             BodyKind::Dynamic
         };
+        if let Some(absorbed) = &absorbed {
+            match still {
+                // Its pieces' shares wait for the breaks still due in it.
+                true => world.insert(child, absorbed.clone()).map(drop)?,
+                false => {
+                    let linear = owed(p, absorbed, &part.pieces, radius, &t);
+                    if linear != Vec3::ZERO {
+                        world.insert(
+                            child,
+                            Impulse {
+                                linear,
+                                angular: Vec3::ZERO,
+                            },
+                        )?;
+                    }
+                }
+            }
+        }
         attach(
             world,
             child,

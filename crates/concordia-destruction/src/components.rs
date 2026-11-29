@@ -1,5 +1,6 @@
 //! The authored `Breakable` and the runtime `Fragment`.
 
+use concordia_core::math::Vec3;
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
@@ -55,4 +56,31 @@ pub struct Played {
 pub struct DebrisAge {
     /// Seconds since it split off.
     pub seconds: f32,
+}
+
+/// Blows a static fragment absorbed while their breaks are still due (play-only, M8 8.11c2):
+/// each part they free gets its pieces' shares back as an `Impulse`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(category = "Physics", default)]
+#[serde(deny_unknown_fields)]
+pub struct Absorbed {
+    /// In the order they landed.
+    pub blows: Vec<AbsorbedBlow>,
+}
+
+/// One absorbed blow. Each of `pieces` (those it frees) within `impact_radius` of `point` is
+/// owed `speed` × its mass × (1 − d / `impact_radius`) along `push`; the shares add up to the
+/// blow's strength.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(category = "Physics", default)]
+#[serde(deny_unknown_fields)]
+pub struct AbsorbedBlow {
+    /// Where it landed (mesh space).
+    pub point: Vec3,
+    /// The unit direction it pushed (mesh space).
+    pub push: Vec3,
+    /// Its strength over the reach-weighted mass of `pieces` (m/s).
+    pub speed: f32,
+    /// The pieces it frees (left anchored by no bond still holding), ascending.
+    pub pieces: Vec<u32>,
 }

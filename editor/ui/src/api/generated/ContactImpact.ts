@@ -2,10 +2,20 @@
 
 /**
  * Signal: a contact with `other` began this hard (M8 8.0b): the closing speed along the contact
- * normal times the pair's reduced mass, in N·s, at `point` (world space). Raised only on
- * entities with [`crate::ContactReports`] whose threshold it meets, and never for sensors.
+ * normal times the pair's reduced mass, in N·s, at `point` (world space), pushing this entity
+ * along `normal`. Raised only on entities with [`crate::ContactReports`] whose threshold it
+ * meets, and never for sensors.
  */
 export interface ContactImpact {
+  /**
+   * The unit direction the contact pushes this entity: from `other` towards it (M8 8.11c2).
+   *
+   * 3D vector as [x, y, z].
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  normal: [number, number, number];
   /**
    * The other entity.
    *

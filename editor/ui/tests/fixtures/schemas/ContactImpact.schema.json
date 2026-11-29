@@ -1,8 +1,18 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Signal: a contact with `other` began this hard (M8 8.0b): the closing speed along the contact\nnormal times the pair's reduced mass, in N·s, at `point` (world space). Raised only on\nentities with [`crate::ContactReports`] whose threshold it meets, and never for sensors.",
+  "description": "Signal: a contact with `other` began this hard (M8 8.0b): the closing speed along the contact\nnormal times the pair's reduced mass, in N·s, at `point` (world space), pushing this entity\nalong `normal`. Raised only on entities with [`crate::ContactReports`] whose threshold it\nmeets, and never for sensors.",
   "properties": {
+    "normal": {
+      "description": "The unit direction the contact pushes this entity: from `other` towards it (M8 8.11c2).\n\n3D vector as [x, y, z].",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 3,
+      "minItems": 3,
+      "type": "array",
+      "x-concordia-widget": "vec3"
+    },
     "other": {
       "description": "The other entity.\n\nStable entity id (UUID string).",
       "format": "uuid",
@@ -26,7 +36,8 @@
   "required": [
     "other",
     "strength",
-    "point"
+    "point",
+    "normal"
   ],
   "title": "ContactImpact",
   "type": "object",
