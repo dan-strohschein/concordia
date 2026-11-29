@@ -14,6 +14,10 @@ Capes, skirts and other cloth worn by skinned characters, simulated with XPBD on
 - **Every vertex starts skinned** (`max_distance` 0). Free the parts that should swing with `cloth.set_map { path, map, value }`, where `value` is `{"Uniform": v}` or `{"PerVertex": [...]}`; a per-vertex map needs one value per simulation vertex.
 - Vertices with max distance 0 are anchors. They follow the skin exactly, and every free vertex is tethered to its nearest anchor (`Geodesic` or `Euclidean`), so cloth never stretches past its rest length from it.
 - The solver reads `max_distance` and `mass` today.
+- **To paint a region:**
+  - `cloth.vertices { entity, world, map }` reports where a wearer's simulation vertices are, and their map values.
+  - `cloth.paint { entity, map, at, mode, value, radius, falloff, mirror }` dabs around world points: `Paint`, `Erase` or `Smooth`, with a `Smooth`, `Linear` or `Constant` falloff and an optional X mirror. It is written per vertex, as one undoable edit.
+  - The editor's **Garment paint** panel does the same with a brush: pick the garment and map, set value, radius, falloff and mirror, and paint. The viewport tints the garment by value, and each stroke is one undo.
 
 ## Solver settings
 A garment's `solver` section (edited in the file) sets:
@@ -35,12 +39,14 @@ See ADR-0182.
 - The render mesh follows on the GPU: only the simulated positions are uploaded, and every visible vertex, normal and tangent is built there.
 - A garment that fails to load is drawn skinned, and the failure is logged.
 - `ClothStatus` (read with `query_run` in play) reports what the garment is doing.
+- **Debug layers** in play: `cloth_mesh` (the simulation mesh), `cloth_tethers`, `cloth_max_distance` (each free vertex's allowed circle around its skinned place) and `cloth_proxies` (the body).
 
 ## CPU and GPU
 - The GPU solver runs the CPU reference's constraints in the same colour order, with no atomics: on one machine it repeats bit for bit, and it matches the CPU within a tolerance (ADR-0183).
 - Without a GPU, `backend = "auto"` runs on the CPU.
 
 ## Limits
+- The garment debug layers draw in play only.
 - Self-collision runs only on the CPU solver.
 - Backstop maps aren't used by the solver yet.
 - Force fields push loose cloth sheets in tests, but not worn garments yet.

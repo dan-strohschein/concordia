@@ -63,9 +63,18 @@ When the recipe's pieces are baked, a breakable draws as one surface mesh and on
 
 See ADR-0181.
 
+## Seeing it
+- **The editor's Fracture panel** fractures a mesh into a breakable in one undo and has an **Explode** slider. That slider calls `destruction.preview { explode }` (0 to 10), which draws each piece pushed out from the centre.
+- **Debug layers**, from the View menu or `viewport.overlays`:
+  - `fracture_pieces`: the exploded preview;
+  - `fracture_bonds`: bonds between piece centres, coloured by strength, in the edit world and in play;
+  - `fracture_clusters`: one colour per cluster level;
+  - `destruction_strain`: in play, each unbroken bond green to red by damage over strength;
+  - `fields`: every field's shape, with falloff rings.
+
 ## Checking it
 - `query_run` with `Fragment` lists the parts and their pieces in play; `Played` lists parts driven by a cache.
-- `capture_screenshot` on the play world shows the break.
+- `capture_screenshot` on the play world shows the break, with any of the layers above.
 
 ## Limits
 - Cluster levels are computed but not used at runtime yet, and far breakables don't break coarser (distance LOD).
