@@ -215,6 +215,14 @@ impl SdfAtlas {
     }
 }
 
+/// What hardware trilinear filtering may add to a distance sampled from voxels of `voxel` (tests):
+/// Vulkan allows filter weights of 4 sub-texel bits (`subTexelPrecisionBits`' minimum), an error
+/// of 1/32 texel per axis, so under √3/32 voxels for a field whose gradient is at most 1.
+#[cfg(test)]
+pub(crate) fn sampler_error(voxel: f32) -> f32 {
+    voxel / 16.0
+}
+
 #[cfg(test)]
 mod tests {
     use std::num::NonZeroU32;
@@ -328,11 +336,12 @@ mod tests {
         let got = crate::test_gpu::download(device.as_ref(), out, 512 * 2 * 4);
         for level in 0..2usize {
             let step = 2.0 * field.voxel(level) * 4.0 / 255.0; // the band over 8 bits
+            let filtering = sampler_error(field.voxel(level));
             for (i, p) in points.iter().enumerate() {
                 let gpu = f32::from_bits(got[i * 2 + level]);
                 let cpu = field.distance_at(level, *p);
                 assert!(
-                    (gpu - cpu).abs() <= step + 1e-3,
+                    (gpu - cpu).abs() <= step + filtering + 1e-3,
                     "level {level} at {p}: GPU {gpu}, CPU {cpu}"
                 );
             }
