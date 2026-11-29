@@ -47,10 +47,10 @@ public float clip_trace(ClipLevel l, float3 origin, float3 dir, float t_min, flo
     return -1.0;
 }
 
-// Whether nothing lies along `dir` (unit) from `origin` within `dist` on the clipmap's `levels`
-// (finest first: the march moves to a coarser level as it leaves one; beyond them all, open). For
-// shadow rays; the caller starts `origin` clear of its own surface.
-public bool clip_visible(uint params, uint levels, float3 origin, float3 dir, float dist) {
+// The first hit along `dir` (unit) from `origin` within `dist` on the clipmap's `levels` (finest
+// first: the march moves to a coarser level as it leaves one; beyond them all, a miss), or -1.
+// The caller starts `origin` clear of its own surface.
+public float clip_trace_all(uint params, uint levels, float3 origin, float3 dir, float dist) {
     float t = 0.0;
     for (uint k = 0; k < levels; k++) {
         ClipLevel l = clip_level(params, k);
@@ -59,12 +59,32 @@ public bool clip_visible(uint params, uint levels, float3 origin, float3 dir, fl
             float3 p = origin + dir * t;
             if (!clip_holds(l, p)) { break; }
             float d = clip_distance(l, p);
-            if (d < eps) { return false; }
+            if (d < eps) { return t; }
             t += max(d, eps);
         }
-        if (t >= dist) { return true; }
+        if (t >= dist) { return -1.0; }
     }
-    return true;
+    return -1.0;
+}
+
+// Whether nothing lies along `dir` from `origin` within `dist` (shadow rays).
+public bool clip_visible(uint params, uint levels, float3 origin, float3 dir, float dist) {
+    return clip_trace_all(params, levels, origin, dir, dist) < 0.0;
+}
+
+// The surface normal near `p`: the distance's gradient on the finest level holding it.
+public float3 clip_normal(uint params, uint levels, float3 p) {
+    for (uint k = 0; k < levels; k++) {
+        ClipLevel l = clip_level(params, k);
+        if (!clip_holds(l, p)) { continue; }
+        float h = 0.5 * l.voxel;
+        float3 g = float3(
+            clip_distance(l, p + float3(h, 0, 0)) - clip_distance(l, p - float3(h, 0, 0)),
+            clip_distance(l, p + float3(0, h, 0)) - clip_distance(l, p - float3(0, h, 0)),
+            clip_distance(l, p + float3(0, 0, h)) - clip_distance(l, p - float3(0, 0, h)));
+        return length(g) > 0.0 ? normalize(g) : float3(0.0, 1.0, 0.0);
+    }
+    return float3(0.0, 1.0, 0.0);
 }
 
 struct ComposePush {

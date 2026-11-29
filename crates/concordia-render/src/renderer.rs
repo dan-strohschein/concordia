@@ -2460,13 +2460,17 @@ impl Renderer {
             return Ok(None);
         };
         let jobs = cache.plan(world, params.eye);
-        let light = cache
-            .take_lighting()
-            .map(|commands| (commands, cache.take_first_light()));
+        let light = cache.take_lighting();
         if jobs.is_empty() && light.is_none() {
             return Ok(None);
         }
-        let textures = CacheTarget::ALL.map(|t| cache.texture(t));
+        let textures = [
+            CacheTarget::Albedo,
+            CacheTarget::Normal,
+            CacheTarget::Emission,
+            CacheTarget::Radiance,
+        ]
+        .map(|t| cache.texture(t));
         let side = NonZeroU32::new(cache.side()).unwrap_or(NonZeroU32::MIN);
         let first_use = !jobs.is_empty() && cache.take_first_use();
         let mut draws = Vec::with_capacity(jobs.len());

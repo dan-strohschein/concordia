@@ -8,6 +8,7 @@ import material;
 import vsm;
 import light;
 import gi;
+import sh;
 
 static const uint NO_TEXTURE = 0xffffffff;
 static const uint FLAG_UNLIT = 1;
@@ -537,14 +538,7 @@ float3 env_sample(Frame* frame, uint level, float3 dir) {
     return color;
 }
 
-float3 sh_irradiance(Frame* frame, float3 n) {
-    float3 e = frame.sh[0].rgb * 0.282095
-        + frame.sh[1].rgb * 0.488603 * n.y + frame.sh[2].rgb * 0.488603 * n.z + frame.sh[3].rgb * 0.488603 * n.x
-        + frame.sh[4].rgb * 1.092548 * n.x * n.y + frame.sh[5].rgb * 1.092548 * n.y * n.z
-        + frame.sh[6].rgb * 0.315392 * (3.0 * n.z * n.z - 1.0) + frame.sh[7].rgb * 1.092548 * n.x * n.z
-        + frame.sh[8].rgb * 0.546274 * (n.x * n.x - n.y * n.y);
-    return max(e, 0.0);
-}
+float3 sh_irradiance(Frame* frame, float3 n) { return sh9_irradiance(frame.sh, n); }
 
 struct SkyPush { uint frame; };
 struct SkyOut { float4 position : SV_Position; float2 ndc : NDC; };

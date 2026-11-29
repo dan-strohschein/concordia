@@ -1,23 +1,25 @@
-// Direct light into the surface cache's cards (M9 9.4a; `src/gi/photon/card_light.rs`): one
-// thread per texel of each captured card (group z is the card), its world position rebuilt from
-// the card's clip → world rows and the captured depth, lit by the sun and the punctual lights,
-// shadowed through the global distance field; writes albedo / π · irradiance + emission.
+// Light for the surface cache's cards (M9 9.4a, 9.4b; `src/gi/photon/card_light.rs`): one thread
+// per texel of each captured card (group z is the card; `card_cache.slang`'s table), its world
+// position rebuilt from the card's clip → world rows and the captured depth, lit by the sun and
+// the punctual lights, shadowed through the global distance field, plus the indirect irradiance
+// radiosity gathered; writes albedo / π · irradiance + emission.
 import bindless;
+import card_cache;
 import clipmap;
 import gi;
 import light;
 
 struct LightPush {
     uint cards; uint count; uint albedo; uint normal; uint emission; uint radiance;
-    uint lights; uint light_count; uint sun; uint clip; uint levels; uint _pad;
+    uint lights; uint light_count; uint sun; uint clip; uint levels; uint indirect;
 };
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void card_light(uint3 id : SV_DispatchThreadID, uniform LightPush push) {
     if (id.z >= push.count) return;
-    float4* rows = ((float4*)g_buffers.ptr[push.cards]) + id.z * 5;
-    uint4 rect = asuint(rows[4]);
+    float4* rows = ((float4*)g_buffers.ptr[push.cards]) + id.z * CARD_ROWS;
+    uint4 rect = asuint(rows[8]);
     if (id.x >= rect.z || id.y >= rect.w) return;
     int2 px = int2(rect.xy + id.xy);
     float4 nd = g_textures.tex[push.normal].Load(int3(px, 0));
@@ -46,6 +48,10 @@ void card_light(uint3 id : SV_DispatchThreadID, uniform LightPush push) {
         float3 to_light = x + s.l * s.dist - from;
         if (s.shadowed && !clip_visible(push.clip, push.levels, from, normalize(to_light), length(to_light))) continue;
         e += s.e;
+    }
+    // Radiosity's indirect irradiance, gathered last frame (none before a card's first gather).
+    if (push.indirect != 0xffffffffu && asuint(rows[10]).x > 0) {
+        e += g_textures.tex[push.indirect].Load(int3(px, 0)).rgb;
     }
     float3 albedo = g_textures.tex[push.albedo].Load(int3(px, 0)).rgb;
     float3 emission = g_textures.tex[push.emission].Load(int3(px, 0)).rgb;

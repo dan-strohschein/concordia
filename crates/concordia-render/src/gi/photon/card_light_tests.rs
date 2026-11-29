@@ -1,23 +1,15 @@
 //! Direct light into the cards (M9 9.4a) against the same lights evaluated on the CPU: the sun
 //! and a point light over a ground slab, a box casting shadows on it.
 
-use concordia_assets::{AssetRef, Material, MaterialNode, MeshData, MeshRenderer, Slab};
-use concordia_core::id::{DeterministicIdGen, EntityId};
+use concordia_core::id::EntityId;
 use concordia_core::math::{Mat4, Quat, Vec3, Vec4};
 use concordia_photon::clipmap::ClipmapSettings;
 use concordia_render_types::{candela, distance_window};
-use concordia_scene::builtin::Transform;
-use concordia_terra::World;
 
-use super::card_light::{CardLightInputs, CardLighting};
-use super::scene::PhotonScene;
-use super::surface_cache::{CacheTarget, SurfaceCache, SurfaceCacheSettings};
-use crate::gi::technique::{GiFrame, Prepared, ScreenInputs, Technique};
-use crate::gi::{GiLight, GiSun};
-use crate::{
-    DirectionalLight, MemoryAssets, PointLight, RenderError, RenderRequest, RenderWorld, Renderer,
-    View,
-};
+use super::card_light::RadiositySettings;
+use super::surface_cache::CacheTarget;
+use super::test_support::{Boxes, renderer};
+use crate::{DirectionalLight, PointLight, Renderer};
 
 const ALBEDO: f32 = 0.6;
 const LIGHT_AT: Vec3 = Vec3::new(0.5, 2.6, 0.3);
@@ -30,178 +22,35 @@ fn sun_dir() -> Vec3 {
     Vec3::new(-0.3, -1.0, -0.4).normalize()
 }
 
-/// A technique that keeps Photon's scene and a lit surface cache.
-struct Lit {
-    scene: PhotonScene,
-    cache: SurfaceCache,
-    lighting: CardLighting,
+/// The ground, the box, the point light and the sun; the ground's entity.
+fn scene(boxes: &mut Boxes) -> EntityId {
+    let grey = boxes.material("grey", ALBEDO, 0.0);
+    let ground = boxes.block(&grey, Vec3::new(0.0, -0.1, 0.0), Vec3::new(6.0, 0.2, 6.0));
+    boxes.block(&grey, OCCLUDER.0, Vec3::splat(OCCLUDER.1 * 2.0));
+    let light = boxes.spawn_at(LIGHT_AT, Quat::IDENTITY);
+    let point = PointLight {
+        intensity_lumens: LUMENS,
+        range: RANGE,
+        shadows: Some(Default::default()),
+        ..PointLight::default()
+    };
+    boxes.world.insert(light, point).unwrap();
+    let sun = boxes.spawn_at(Vec3::ZERO, Quat::from_rotation_arc(Vec3::NEG_Z, sun_dir()));
+    let d = DirectionalLight {
+        illuminance_lux: SUN_LUX,
+        shadows: None,
+        ..Default::default()
+    };
+    boxes.world.insert(sun, d).unwrap();
+    ground
 }
 
-impl Technique for Lit {
-    fn name(&self) -> &'static str {
-        "card-light-test"
-    }
-    fn configure(&mut self, _: &crate::gi::GiSettings) {}
-    fn holds_mesh(&self, reference: &AssetRef) -> bool {
-        self.cache.holds(reference) && self.scene.holds(reference)
-    }
-    fn add_mesh(&mut self, reference: &AssetRef, mesh: &MeshData) -> Result<(), RenderError> {
-        self.cache.add_mesh(reference, mesh)?;
-        self.scene.add_mesh(reference, mesh)
-    }
-    fn add_material(&mut self, _: &AssetRef, _: &Material) {}
-    fn prepare(&mut self, frame: &GiFrame<'_>) -> Result<Option<Prepared>, RenderError> {
-        let sdf = self
-            .scene
-            .prepare(frame.device, frame.world, frame.camera.w_axis.truncate())?;
-        let inputs = CardLightInputs {
-            sun: GiSun::of(frame.world),
-            lights: frame
-                .world
-                .punctual
-                .iter()
-                .map(GiLight::from_punctual)
-                .collect(),
-            clip: self.scene.clip_refs(),
-        };
-        let light = self.lighting.record(frame.device, &self.cache, &inputs)?;
-        self.cache.set_lighting(light);
-        Ok(Some(Prepared {
-            passes: vec![("gi.sdf", sdf)],
-            params: None,
-        }))
-    }
-    fn ray_queries(&self) -> bool {
-        false
-    }
-    fn needs(&self) -> ScreenInputs {
-        ScreenInputs::default()
-    }
-    fn surface_cache(&mut self) -> Option<&mut SurfaceCache> {
-        Some(&mut self.cache)
-    }
-}
-
-struct Fixture {
-    renderer: Renderer,
-    world: World,
-    assets: MemoryAssets,
-    ground: EntityId,
-}
-
-impl Fixture {
-    fn new() -> Option<Self> {
-        let device = crate::test_gpu::device()?;
-        let compiler = || {
-            concordia_shaders::SlangcCompiler::new(
-                concordia_shaders::SlangToolchain::locate().expect("run `just slang-fetch`"),
-            )
-        };
-        let clip = ClipmapSettings {
-            levels: 2,
-            ..ClipmapSettings::default()
-        };
-        let technique = Lit {
-            scene: PhotonScene::new(device.as_ref(), &compiler(), clip, 16).unwrap(),
-            cache: SurfaceCache::new(device.as_ref(), SurfaceCacheSettings::default()).unwrap(),
-            lighting: CardLighting::new(device.as_ref(), &compiler()).unwrap(),
-        };
-        let mut renderer = Renderer::new(device, Box::new(compiler())).unwrap();
-        renderer.plug_gi_technique(Box::new(technique));
-        let (mut world, mut ids, mut assets) = (
-            World::new(),
-            DeterministicIdGen::new(7),
-            MemoryAssets::default(),
-        );
-        let grey = Slab {
-            base_color: [ALBEDO, ALBEDO, ALBEDO, 1.0],
-            roughness: 1.0,
-            ..Slab::default()
-        };
-        let material = assets.insert_material(
-            "grey",
-            Material {
-                nodes: [("s".to_owned(), MaterialNode::Slab(grey))].into(),
-                root: "s".to_owned(),
-                ..Material::default()
-            },
-        );
-        let mut place = |at: Vec3, scale: Vec3| {
-            let id = world.spawn(&mut ids).unwrap();
-            let t = Transform {
-                translation: at,
-                rotation: Quat::IDENTITY,
-                scale,
-            };
-            world.insert(id, t).unwrap();
-            let mesh = MeshRenderer {
-                mesh: "builtin:mesh/cube".parse().unwrap(),
-                material: material.clone(),
-                ..Default::default()
-            };
-            world.insert(id, mesh).unwrap();
-            id
-        };
-        let ground = place(Vec3::new(0.0, -0.1, 0.0), Vec3::new(6.0, 0.2, 6.0));
-        place(OCCLUDER.0, Vec3::splat(OCCLUDER.1 * 2.0));
-        let light = world.spawn(&mut ids).unwrap();
-        world
-            .insert(
-                light,
-                Transform {
-                    translation: LIGHT_AT,
-                    ..Transform::default()
-                },
-            )
-            .unwrap();
-        let point = PointLight {
-            intensity_lumens: LUMENS,
-            range: RANGE,
-            shadows: Some(Default::default()),
-            ..PointLight::default()
-        };
-        world.insert(light, point).unwrap();
-        let sun = world.spawn(&mut ids).unwrap();
-        let rotation = Quat::from_rotation_arc(Vec3::NEG_Z, sun_dir());
-        let t = Transform {
-            rotation,
-            ..Transform::default()
-        };
-        world.insert(sun, t).unwrap();
-        let d = DirectionalLight {
-            illuminance_lux: SUN_LUX,
-            shadows: None,
-            ..Default::default()
-        };
-        world.insert(sun, d).unwrap();
-        Some(Self {
-            renderer,
-            world,
-            assets,
-            ground,
-        })
-    }
-
-    fn frame(&mut self) {
-        let request = RenderRequest {
-            camera: None,
-            view: Some(View {
-                eye: Vec3::new(0.0, 3.0, 5.0),
-                target: Vec3::ZERO,
-                projection: Default::default(),
-            }),
-            width: 64,
-            height: 64,
-            overlays: None,
-            view_mode: crate::ViewMode::default(),
-            debug: Vec::new(),
-            ui: Default::default(),
-        };
-        let world = RenderWorld::extract(&self.world);
-        self.renderer
-            .render(&world, &mut self.assets, &request)
-            .unwrap();
-    }
+/// Direct light alone: no radiosity.
+fn direct_only() -> Option<Renderer> {
+    renderer(RadiositySettings {
+        rays: 0,
+        ..RadiositySettings::default()
+    })
 }
 
 /// Whether the ray from `o` along `d` (unit) meets the occluder cube grown by `grow` before `t`.
@@ -249,15 +98,16 @@ fn cpu_irradiance(p: Vec3, margin: f32) -> Option<f32> {
 
 #[test]
 fn card_direct_lighting_matches_forward_shading() {
-    let Some(mut f) = Fixture::new() else {
+    let Some(mut r) = direct_only() else {
         return;
     };
+    let mut boxes = Boxes::new();
+    let ground = scene(&mut boxes);
     for _ in 0..3 {
-        f.frame();
+        boxes.frame(&mut r, Vec3::new(0.0, 3.0, 5.0), Vec3::ZERO);
     }
-    let device = f.renderer.device().clone();
-    let ground = f.ground;
-    let cache = f.renderer.surface_cache().expect("the technique's cache");
+    let device = r.device().clone();
+    let cache = r.surface_cache().expect("the technique's cache");
     let top = cache
         .cards()
         .into_iter()
