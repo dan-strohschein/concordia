@@ -36,6 +36,13 @@ impl Default for CacheSpec {
     }
 }
 
+/// The angle in radians between two unit rotations, exact for small turns (unlike glam's
+/// `angle_between`, whose 2·acos of the dot is ~10⁻⁴ rad coarse near the cache's 0.1°).
+pub fn turn_between(a: Quat, b: Quat) -> f32 {
+    let r = a.conjugate() * b;
+    2.0 * r.xyz().length().atan2(r.w.abs())
+}
+
 /// One part of the breakable on one tick, as recorded.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PartState {
@@ -216,7 +223,7 @@ fn thin(raw: &Raw, spec: &CacheSpec) -> Track {
         (a + 1..b).all(|i| {
             let (at, turn) = between(&samples[a], &samples[b], raw.from + i as u32, spec.step);
             let (want_at, want_turn) = raw.poses[i];
-            at.distance(want_at) <= spec.step && turn.angle_between(want_turn) <= spec.angle
+            at.distance(want_at) <= spec.step && turn_between(turn, want_turn) <= spec.angle
         })
     };
     let mut kept = vec![samples[0]];

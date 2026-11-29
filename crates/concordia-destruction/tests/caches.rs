@@ -132,7 +132,7 @@ fn playback_matches_the_recorded_simulation_within_quantization() {
             let g = &got[id];
             let off = g.at.distance(w.at);
             assert!(off <= 0.001, "tick {tick} {id}: {off} m off");
-            let turn = g.turn.angle_between(w.turn);
+            let turn = concordia_destruction::cache::turn_between(g.turn, w.turn);
             assert!(
                 turn <= 0.1_f32.to_radians(),
                 "tick {tick} {id}: {turn} rad off"

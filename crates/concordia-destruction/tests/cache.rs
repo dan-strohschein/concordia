@@ -4,7 +4,9 @@
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
 use concordia_destruction::Fragment;
-use concordia_destruction::cache::{CACHE_VERSION, Cache, CacheSpec, PartState, Recorder};
+use concordia_destruction::cache::{
+    CACHE_VERSION, Cache, CacheSpec, PartState, Recorder, turn_between,
+};
 use concordia_scene::builtin::{Transform, Velocity};
 
 const RATE: u32 = 60;
@@ -81,7 +83,7 @@ fn every_recorded_tick_plays_back_within_the_step_and_angle() {
             assert_eq!(g.pieces, w.fragment.pieces.as_slice());
             let off = g.transform.translation.distance(w.transform.translation);
             assert!(off <= spec.step, "tick {tick} {}: {off} m off", g.id);
-            let turn = g.transform.rotation.angle_between(w.transform.rotation);
+            let turn = turn_between(g.transform.rotation, w.transform.rotation);
             assert!(turn <= spec.angle, "tick {tick} {}: {turn} rad off", g.id);
             assert_eq!(g.transform.scale, w.transform.scale);
         }
@@ -175,4 +177,77 @@ fn bad_specs_are_errors() {
         assert!(Recorder::new(bad, RATE).is_err(), "{bad:?}");
     }
     assert!(Recorder::new(ok, 0).is_err(), "rate 0");
+}
+
+/// The angle between two rotations in f64, the reference for `turn_between`.
+fn reference_turn(a: Quat, b: Quat) -> f64 {
+    let (a, b) = (a.to_array(), b.to_array());
+    let norm = |q: [f32; 4]| q.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>().sqrt();
+    let dot: f64 = a
+        .iter()
+        .zip(b)
+        .map(|(x, y)| f64::from(*x) * f64::from(y))
+        .sum();
+    2.0 * (dot.abs() / (norm(a) * norm(b))).min(1.0).acos()
+}
+
+#[test]
+fn turn_between_is_exact_for_the_small_turns_a_cache_is_judged_by() {
+    // A pair from the M8 gate's playback on Linux: 0.0933° apart, which f32 `angle_between`
+    // (2·acos of the dot) reads as 0.1047°, past the cache's 0.1°.
+    let got = Quat::from_xyzw(-0.650_661_2, 0.034_959_357, 0.029_283_853, 0.757_997_45);
+    let want = Quat::from_xyzw(-0.651_124_5, 0.034_649_096, 0.029_721_979, 0.757_596_7);
+    let exact = reference_turn(got, want);
+    assert!((f64::from(turn_between(got, want)) - exact).abs() < 1e-6);
+    assert!(
+        f64::from(got.angle_between(want)) - exact > 1e-4,
+        "glam's f32 measure is coarse here"
+    );
+    for angle in [0.0f32, 1e-5, 1e-3, 0.1_f32.to_radians(), 0.5, 1.5, 3.0] {
+        let base = Quat::from_rotation_y(0.7) * Quat::from_rotation_x(0.3);
+        let turned = base * Quat::from_axis_angle(Vec3::new(1.0, 2.0, 3.0).normalize(), angle);
+        let measured = turn_between(base, turned);
+        assert!(
+            (f64::from(measured) - reference_turn(base, turned)).abs() < 2e-6,
+            "{angle} rad measured {measured}"
+        );
+        assert_eq!(
+            turn_between(base, -turned),
+            measured,
+            "q and -q are one rotation"
+        );
+    }
+}
+
+#[test]
+fn thinning_keeps_every_tick_within_the_angle_measured_exactly() {
+    // Three ticks turning by c·t²: interpolating the ends misses the middle by c, swept just past
+    // the 0.1° tolerance, where f32 `angle_between` reads some misses as within it.
+    let spec = CacheSpec::default();
+    let mut slipped = Vec::new();
+    for i in 0..2000 {
+        let c = spec.angle * (1.0 + 0.08 * i as f32 / 2000.0);
+        let base = Quat::from_rotation_x(0.3 + i as f32 * 1e-3) * Quat::from_rotation_z(1.1);
+        let pose = |t: f32| Transform {
+            translation: Vec3::ONE,
+            rotation: base * Quat::from_rotation_y(c * t * t),
+            scale: Vec3::ONE,
+        };
+        let mut recorder = Recorder::new(spec, RATE).unwrap();
+        for t in 0..3 {
+            let still = (pose(t as f32), Velocity::default());
+            recorder.push(vec![part(id(1), vec![0], still)]);
+        }
+        let cache = recorder.finish();
+        let turn = turn_between(cache.at(1)[0].transform.rotation, pose(1.0).rotation);
+        if turn > spec.angle {
+            slipped.push((c.to_degrees(), turn.to_degrees()));
+        }
+    }
+    assert!(
+        slipped.is_empty(),
+        "{} tracks past 0.1°, first {:?}",
+        slipped.len(),
+        slipped.first()
+    );
 }
