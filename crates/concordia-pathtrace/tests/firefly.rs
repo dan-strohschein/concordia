@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{backends, lit_boxes, mean_value, rmse};
+use common::{backends, lit_boxes, lit_boxes_brighter, mean_value, rmse};
 use concordia_pathtrace::{Backend, FireflyCap, HdrImage, Settings, render};
 
 fn settings(max_bounces: u32, cap: Option<f32>) -> Settings {
@@ -15,7 +15,7 @@ fn settings(max_bounces: u32, cap: Option<f32>) -> Settings {
         seed: 5,
         max_bounces,
         threads: None,
-        firefly_cap: cap.map(|nits| FireflyCap::new(nits).unwrap()),
+        firefly_cap: cap.map(|c| FireflyCap::new(c).unwrap()),
     }
 }
 
@@ -28,7 +28,8 @@ fn a_firefly_cap_is_finite_and_positive() {
     for bad in [0.0, -1.0, f32::NAN, f32::INFINITY] {
         assert!(FireflyCap::new(bad).is_err(), "{bad} is refused");
     }
-    assert_eq!(FireflyCap::new(1000.0).unwrap().nits(), 1000.0);
+    assert_eq!(FireflyCap::new(10.0).unwrap().exposed(), 10.0);
+    assert_eq!(FireflyCap::new(10.0).unwrap().nits(0.01), 1000.0);
 }
 
 /// One bounce gives only direct light, so even a tiny cap leaves the image as it was.
@@ -42,13 +43,12 @@ fn a_firefly_cap_leaves_direct_light_exact() {
     }
 }
 
-/// A loose cap changes nothing. A tight one adds to the direct image no more than the cap for
-/// each capped term of each sample (a light sample and a hit per bounce past the first).
+/// A loose cap changes nothing. A tight one adds to the direct image (exposed) no more than the
+/// cap for each capped term of each sample (a light sample and a hit per bounce past the first).
 #[test]
 fn a_firefly_cap_bounds_each_sample_of_indirect_light() {
     let (cap, bounces) = (0.0005, 8);
     for (name, backend) in backends() {
-        let exposure = f64::from(lit_boxes().camera.exposure);
         let direct = draw(&backend, &settings(1, None));
         let free = draw(&backend, &settings(bounces, None));
         let loose = draw(&backend, &settings(bounces, Some(1e30)));
@@ -57,7 +57,7 @@ fn a_firefly_cap_bounds_each_sample_of_indirect_light() {
             free.pixels, loose.pixels,
             "{name}: a loose cap changes nothing"
         );
-        let bound = 2.0 * f64::from(bounces - 1) * f64::from(cap) * exposure;
+        let bound = 2.0 * f64::from(bounces - 1) * f64::from(cap);
         let indirect = mean_value(&free) - mean_value(&direct);
         assert!(
             indirect > 10.0 * bound,
@@ -73,6 +73,20 @@ fn a_firefly_cap_bounds_each_sample_of_indirect_light() {
                 );
             }
         }
+    }
+}
+
+/// The cap is in exposed units (1: the exposure's white), so a scene eight times brighter and
+/// exposed eight times lower is capped alike: a sunlit room isn't darkened more than a lamplit one.
+#[test]
+fn a_firefly_cap_follows_the_exposure() {
+    for (name, backend) in backends() {
+        let s = settings(8, Some(0.05));
+        let dim = render(&lit_boxes(), &s, &backend).unwrap();
+        let bright = render(&lit_boxes_brighter(8.0), &s, &backend).unwrap();
+        let m = mean_value(&dim);
+        let apart = rmse(&dim, &bright);
+        assert!(apart <= 1e-4 * m, "{name}: rmse {apart} of mean {m}");
     }
 }
 

@@ -18,7 +18,7 @@ use concordia_shaders::{CompileRequest, ShaderCompiler, Stage, Target};
 use concordia_bvh::GpuBvh;
 
 use crate::PathTraceError;
-use crate::cpu::{FireflyCap, HdrImage, MAX_SIZE, Settings};
+use crate::cpu::{HdrImage, MAX_SIZE, Settings};
 use crate::scene::{Light, Scene};
 
 /// Samples per dispatch.
@@ -368,7 +368,9 @@ impl Packed {
                 s.spp,
                 s.seed,
                 s.max_bounces,
-                s.firefly_cap.map_or(0.0, FireflyCap::nits).to_bits(),
+                s.firefly_cap
+                    .map_or(0.0, |c| c.nits(cam.exposure))
+                    .to_bits(),
             ],
             rows(0),
             rows(1),

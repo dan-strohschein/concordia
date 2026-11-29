@@ -117,8 +117,9 @@ pub struct CaptureReferenceParams {
     #[serde(default = "default_bounces")]
     #[reflect(default = 8, range(min = 1.0, max = 64.0))]
     pub max_bounces: u32,
-    /// The brightest one sample of light over two or more surfaces may be, in cd/m² (default
-    /// none: unbiased). Removes fireflies for slight darkening; direct light stays exact.
+    /// The brightest one sample of light over two or more surfaces may be, in exposed units (1: the
+    /// exposure's white; default none: unbiased). Removes fireflies for slight darkening; direct
+    /// light stays exact.
     #[serde(default)]
     pub firefly_cap: Option<f32>,
     /// Where to trace (default auto: the GPU when there is one).

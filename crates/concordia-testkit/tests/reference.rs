@@ -120,11 +120,11 @@ fn a_reference_file_rejects_empty_inputs() {
 #[test]
 fn a_reference_file_may_cap_fireflies() {
     let capped = ReferenceFile {
-        firefly_cap: Some(1000.0),
+        firefly_cap: Some(10.0),
         ..file()
     };
     let text = capped.to_text().unwrap();
-    assert!(text.contains("firefly_cap: Some(1000.0)"), "{text}");
+    assert!(text.contains("firefly_cap: Some(10.0)"), "{text}");
     assert_eq!(ReferenceFile::from_text(&text).unwrap(), capped);
     assert!(
         !file().to_text().unwrap().contains("firefly_cap"),
