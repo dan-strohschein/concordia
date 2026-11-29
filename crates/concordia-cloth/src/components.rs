@@ -52,4 +52,7 @@ pub struct ClothStatus {
     /// Why it stopped being solved (it then holds its last shape).
     #[serde(default)]
     pub error: Option<String>,
+    /// The GPU time of its last step (ms; none on the CPU or when the device can't measure it).
+    #[serde(default)]
+    pub gpu_ms: Option<f32>,
 }

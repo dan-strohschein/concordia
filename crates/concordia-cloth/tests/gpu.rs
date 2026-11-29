@@ -396,3 +396,25 @@ fn gpu_refuses_self_collision_for_now() {
     assert!(message.contains("self-collision"), "{message}");
     assert_eq!(state, case.cloth.rest_state(), "nothing changed");
 }
+
+/// Each GPU step is timed on the GPU (`Device::submit_timed`), so play can report the solver's
+/// cost per garment (8.11c); the CPU reference reports none.
+#[test]
+fn gpu_steps_report_their_gpu_time() {
+    let Some(gpu) = common::gpu() else { return };
+    let case = &cases()[1];
+    for (backend, on_gpu) in [(&gpu, true), (&Backend::Cpu, false)] {
+        let sim = backend.prepare(case.cloth.clone()).unwrap();
+        assert_eq!(sim.gpu_ms(), None, "nothing measured before a step");
+        let mut state = case.cloth.rest_state();
+        let skinned = (case.skin)(case.cloth.rest(), 1);
+        sim.step(&mut state, &skinned, DT, &settings()).unwrap();
+        match on_gpu {
+            true => {
+                let ms = sim.gpu_ms().expect("a timed GPU step");
+                assert!(ms > 0.0 && ms < 1000.0, "{ms} ms");
+            }
+            false => assert_eq!(sim.gpu_ms(), None, "the CPU has no GPU time"),
+        }
+    }
+}

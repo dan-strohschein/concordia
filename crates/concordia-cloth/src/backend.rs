@@ -60,6 +60,15 @@ impl Simulation {
         matches!(self.0, On::Gpu(_))
     }
 
+    /// The GPU time of the last step (ms); `None` on the CPU, before a step, or when the device
+    /// can't measure it.
+    pub fn gpu_ms(&self) -> Option<f32> {
+        match &self.0 {
+            On::Cpu(_) => None,
+            On::Gpu(gpu) => gpu.gpu_ms(),
+        }
+    }
+
     /// Advances `state` by `dt` while the skin moves to `skinned` ([`Cloth::step`]).
     pub fn step(
         &self,

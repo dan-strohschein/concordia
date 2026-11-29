@@ -218,6 +218,10 @@ fn cloth_agents_read_a_garments_state_in_play() {
     assert_eq!(status["anchors"].as_u64(), Some(rig.anchors.len() as u64));
     assert!(status["colliders"].as_u64().unwrap() > 0, "{status}");
     assert!(status["error"].is_null(), "{status}");
+    assert!(
+        status["gpu_ms"].is_null(),
+        "no GPU time on the CPU: {status}"
+    );
 }
 
 #[test]
@@ -258,6 +262,8 @@ fn cloth_garments_are_solved_on_the_gpu_when_there_is_one() {
         "the GPU drapes it like the CPU: {a} {b}"
     );
     assert!(status.error.is_none(), "{status:?}");
+    let ms = status.gpu_ms.expect("the GPU step's time");
+    assert!(ms > 0.0 && ms < 1000.0, "{status:?}");
 }
 
 #[test]

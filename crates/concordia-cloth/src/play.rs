@@ -548,5 +548,6 @@ fn status(live: &Live, skinned: &[Vec3], colliders: usize) -> ClothStatus {
             .map(|(p, k)| p.distance(*k))
             .fold(0.0, f32::max),
         error: live.failed.clone(),
+        gpu_ms: live.simulation.gpu_ms(),
     }
 }

@@ -8,11 +8,13 @@
 //! solver). Self-collision runs only on the CPU for now, so a step asking for it is refused.
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use concordia_core::math::Vec3;
 use concordia_rhi::{
-    Buffer, Command, CommandList, ComputePipelineDesc, Device, Pipeline, RhiError, transfer,
+    Buffer, Command, CommandList, ComputePipelineDesc, Device, Pipeline, QueueKind, RhiError,
+    Submit, transfer,
 };
 use concordia_shaders::{CompileRequest, ShaderCompiler, Stage, Target};
 
@@ -36,6 +38,31 @@ const CONVEX: u32 = 1;
 /// The folder holding `cloth.slang`.
 pub fn shader_dir() -> PathBuf {
     PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/shaders"))
+}
+
+/// Submits `commands`, waits for the device and returns their GPU time (ms) when it can measure it.
+fn submit_timed_and_wait(
+    device: &dyn Device,
+    commands: &CommandList,
+) -> Result<Option<f32>, RhiError> {
+    let (sent, timed) = std::sync::mpsc::channel();
+    let submit = Submit {
+        queue: QueueKind::Graphics,
+        commands,
+        wait: &[],
+        signal: &[],
+    };
+    device.submit_timed(
+        submit,
+        Box::new(move |t| {
+            // A receiver gone (the wait timed out) has nothing left to tell.
+            let _ = sent.send(t.total_ms);
+        }),
+    )?;
+    device.wait_idle()?;
+    // The timing arrives from the device's completion handler, which may lag the wait a little.
+    let ms = timed.recv_timeout(Duration::from_secs(1)).ok().flatten();
+    Ok(ms.map(|ms| ms as f32))
 }
 
 fn gpu(e: impl std::fmt::Display) -> ClothError {
@@ -107,6 +134,7 @@ impl GpuSolver {
             cloth,
             slots,
             owned,
+            gpu_ms: Mutex::new(None),
         })
     }
 }
@@ -206,6 +234,8 @@ pub struct GpuCloth {
     cloth: Cloth,
     slots: Slots,
     owned: Owned,
+    /// The last step's GPU time (ms).
+    gpu_ms: Mutex<Option<f32>>,
 }
 
 impl std::fmt::Debug for GpuCloth {
@@ -220,6 +250,11 @@ impl GpuCloth {
     /// The cloth's constraints.
     pub fn cloth(&self) -> &Cloth {
         &self.cloth
+    }
+
+    /// The last step's GPU time (ms); `None` before a step or when the device can't measure it.
+    pub fn gpu_ms(&self) -> Option<f32> {
+        self.gpu_ms.lock().ok().and_then(|ms| *ms)
     }
 
     /// Advances `state` by `dt` while the skin moves to `skinned` (as [`Cloth::step`] does).
@@ -258,7 +293,10 @@ impl GpuCloth {
         self.write(s.to, skinned)?;
         let device = self.owned.device.as_ref();
         let commands = self.commands(dt, settings, around, &inputs);
-        transfer::submit_and_wait(device, &commands).map_err(gpu)?;
+        let ms = submit_timed_and_wait(device, &commands).map_err(gpu)?;
+        if let Ok(mut last) = self.gpu_ms.lock() {
+            *last = ms;
+        }
         state.positions = self.read(s.x)?;
         state.velocities = self.read(s.v)?;
         state.skinned = skinned.to_vec();
