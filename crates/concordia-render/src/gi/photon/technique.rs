@@ -4,6 +4,7 @@
 //! before wait for them).
 
 use concordia_assets::{AssetRef, Material, MeshData};
+use concordia_core::math::Vec3;
 use concordia_photon::clipmap::ClipmapSettings;
 use concordia_rhi::Device;
 use concordia_shaders::ShaderCompiler;
@@ -26,6 +27,8 @@ pub(crate) struct PhotonSettings {
     pub cache: SurfaceCacheSettings,
     pub light: CardLightSettings,
     pub gather: GatherSettings,
+    /// Reflections (M9 9.7a).
+    pub reflect: GatherSettings,
 }
 
 impl Default for PhotonSettings {
@@ -36,6 +39,7 @@ impl Default for PhotonSettings {
             cache: SurfaceCacheSettings::default(),
             light: CardLightSettings::default(),
             gather: GatherSettings::default(),
+            reflect: GatherSettings::specular(),
         }
     }
 }
@@ -70,6 +74,7 @@ struct Parts {
     lighting: CardLighting,
     tracer: Box<dyn Tracer>,
     gather: Gather,
+    reflect: Gather,
 }
 
 /// The technique.
@@ -77,6 +82,8 @@ pub(crate) struct PhotonTechnique {
     settings: PhotonSettings,
     pending: Vec<(AssetRef, MeshData)>,
     parts: Option<Parts>,
+    /// A sky in place of the world's (tests without an environment).
+    sky: Option<[Vec3; 9]>,
 }
 
 impl PhotonTechnique {
@@ -85,6 +92,16 @@ impl PhotonTechnique {
             settings,
             pending: Vec::new(),
             parts: None,
+            sky: None,
+        }
+    }
+
+    /// The technique under a uniform test sky (SH9 irradiance, physical).
+    #[cfg(test)]
+    pub(crate) fn with_sky(settings: PhotonSettings, sky: [Vec3; 9]) -> Self {
+        Self {
+            sky: Some(sky),
+            ..Self::new(settings)
         }
     }
 
@@ -106,6 +123,7 @@ impl PhotonTechnique {
                 lighting: CardLighting::new(device, compiler, s.light)?,
                 tracer,
                 gather: Gather::new(device, compiler, s.gather)?,
+                reflect: Gather::new(device, compiler, s.reflect)?,
             };
             for (reference, mesh) in self.pending.drain(..) {
                 parts.cache.add_mesh(&reference, &mesh)?;
@@ -152,6 +170,7 @@ impl Technique for PhotonTechnique {
 
     fn prepare(&mut self, frame: &GiFrame<'_>) -> Result<Option<Prepared>, RenderError> {
         let voxel = self.settings.clip.voxel;
+        let sky = self.sky;
         let parts = self.parts(frame.device, frame.compiler)?;
         let eye = frame.camera.w_axis.truncate();
         let sdf = parts.scene.prepare(frame.device, frame.world, eye)?;
@@ -163,9 +182,11 @@ impl Technique for PhotonTechnique {
                 .iter()
                 .map(GiLight::from_punctual)
                 .collect(),
-            sky: frame
-                .sky
-                .map(|(sh, intensity)| sh.map(|c| concordia_core::math::Vec3::from(c) * intensity)),
+            sky: sky.or_else(|| {
+                frame
+                    .sky
+                    .map(|(sh, intensity)| sh.map(|c| Vec3::from(c) * intensity))
+            }),
             clip: parts.scene.clip_refs(),
             eye,
             tlas: parts.scene.tlas(),
@@ -176,18 +197,20 @@ impl Technique for PhotonTechnique {
         parts.cache.set_lighting(light);
         if parts.cache.take_changed() {
             parts.gather.reset();
+            parts.reflect.reset();
         }
         if let (Some(screen), Some(scene)) = (frame.screen, parts.cache.trace_scene()) {
-            let work =
-                parts
-                    .gather
-                    .record(frame.device, &screen, parts.tracer.as_ref(), &scene, voxel)?;
-            parts.cache.set_gather(work);
+            for gather in [&mut parts.gather, &mut parts.reflect] {
+                let work =
+                    gather.record(frame.device, &screen, parts.tracer.as_ref(), &scene, voxel)?;
+                parts.cache.add_gather(work);
+            }
         }
         Ok(Some(Prepared {
             passes: vec![("gi.sdf", sdf)],
             params: None,
             screen_gi: parts.gather.target_index(),
+            screen_reflection: parts.reflect.target_index(),
         }))
     }
 
@@ -213,5 +236,10 @@ impl Technique for PhotonTechnique {
     #[cfg(test)]
     fn screen_gi(&self) -> Option<(concordia_rhi::Texture, (u32, u32))> {
         self.parts.as_ref().and_then(|p| p.gather.target())
+    }
+
+    #[cfg(test)]
+    fn screen_reflection(&self) -> Option<(concordia_rhi::Texture, (u32, u32))> {
+        self.parts.as_ref().and_then(|p| p.reflect.target())
     }
 }

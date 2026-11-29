@@ -54,6 +54,9 @@ pub(crate) struct Prepared {
     /// A screen-space irradiance texture (half resolution) the forward pass reads for diffuse GI
     /// instead (M9 9.6a).
     pub screen_gi: Option<u32>,
+    /// A screen-space reflected-radiance texture (half resolution) the forward pass reads for
+    /// specular instead of the environment (M9 9.7a).
+    pub screen_reflection: Option<u32>,
 }
 
 /// A diffuse GI technique.
@@ -81,6 +84,11 @@ pub(crate) trait Technique: Send {
     /// Its screen-space irradiance texture and size, if it keeps one (M9 9.6a; read back in tests).
     #[cfg(test)]
     fn screen_gi(&self) -> Option<(concordia_rhi::Texture, (u32, u32))> {
+        None
+    }
+    /// Its reflections texture and size, if it keeps one (M9 9.7a; read back in tests).
+    #[cfg(test)]
+    fn screen_reflection(&self) -> Option<(concordia_rhi::Texture, (u32, u32))> {
         None
     }
 }
@@ -147,6 +155,7 @@ mod tests {
                 passes: vec![("gi.test", Vec::new())],
                 params: None,
                 screen_gi: None,
+                screen_reflection: None,
             }))
         }
         fn ray_queries(&self) -> bool {

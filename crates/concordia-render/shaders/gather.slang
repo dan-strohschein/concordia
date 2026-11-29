@@ -6,7 +6,8 @@ import bindless;
 import gi;
 import trace;
 
-struct GatherPush { uint params; uint rays; uint hits; uint target; uint history; uint _a; uint _b; uint _c; };
+// `kind`: 0 diffuse (irradiance), 1 specular (reflected radiance; M9 9.7a).
+struct GatherPush { uint params; uint rays; uint hits; uint target; uint history; uint kind; uint _b; uint _c; };
 
 static const float GATHER_SKIP = -3.0;
 
@@ -25,14 +26,35 @@ float3 cosine_dir(float3 n, float u1, float u2) {
     return normalize(t * (r * cos(phi)) + b * (r * sin(phi)) + n * sqrt(max(0.0, 1.0 - u1)));
 }
 
+// A direction sampling the GGX lobe (α = roughness²) of normal `n` seen from `v`: a microfacet
+// normal drawn from the distribution, the view mirrored about it (about `n` if that falls below).
+float3 ggx_dir(float3 n, float3 v, float roughness, float u1, float u2) {
+    float a = roughness * roughness;
+    float cos_t = sqrt((1.0 - u2) / (1.0 + (a * a - 1.0) * u2));
+    float sin_t = sqrt(max(0.0, 1.0 - cos_t * cos_t));
+    float phi = 6.28318531 * u1;
+    float3 t = abs(n.y) < 0.999 ? normalize(cross(float3(0.0, 1.0, 0.0), n)) : float3(1.0, 0.0, 0.0);
+    float3 b = cross(n, t);
+    float3 m = normalize(t * (sin_t * cos(phi)) + b * (sin_t * sin(phi)) + n * cos_t);
+    float3 l = reflect(-v, m);
+    return dot(l, n) > 0.0 ? l : reflect(-v, n);
+}
+
 // The prepass surface under target pixel `at` (its top-left full-resolution texel): its world
 // position and normal (false where nothing was drawn).
 bool surface(float4* p, uint2 at, out float3 x, out float3 n) {
+    float r;
+    return surface_rough(p, at, x, n, r);
+}
+
+// `surface` with the first closure's roughness.
+bool surface_rough(float4* p, uint2 at, out float3 x, out float3 n, out float roughness) {
     uint4 sizes = asuint(p[5]);
     uint2 full = min(at * 2u, sizes.xy - 1u);
     float4 nd = g_textures.tex[asuint(p[6]).x].Load(int3(int2(full), 0));
     x = float3(0.0);
     n = float3(0.0, 1.0, 0.0);
+    roughness = nd.z;
     if (nd.w < 0.5) { return false; }
     float2 ndc = float2((float(full.x) + 0.5) / float(sizes.x) * 2.0 - 1.0, 1.0 - (float(full.y) + 0.5) / float(sizes.y) * 2.0);
     float4 q = float4(ndc, 1.0, 1.0);
@@ -64,7 +86,8 @@ bool history_at(float4* p, uint history, float3 x, out float3 old) {
 }
 
 // One thread per ray: target pixel `i / rays`, ray `i % rays`, from the prepass surface under the
-// pixel (offset one finest voxel along its normal); pixels with no surface skip their rays.
+// pixel (offset one finest voxel along its normal), cosine-weighted (diffuse) or along the GGX
+// lobe (specular); pixels with no surface skip their rays.
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void gather_rays(uint3 id : SV_DispatchThreadID, uniform GatherPush push) {
@@ -80,12 +103,14 @@ void gather_rays(uint3 id : SV_DispatchThreadID, uniform GatherPush push) {
     uint2 at = uint2(pixel % sizes.z, pixel / sizes.z);
     float3 x;
     float3 n;
-    if (!surface(p, at, x, n)) {
+    float roughness;
+    if (!surface_rough(p, at, x, n, roughness)) {
         hit[0] = float4(0.0, 0.0, 0.0, GATHER_SKIP);
         return;
     }
     uint seed = hash(pixel * 9781u ^ info.z * 6271u ^ k * 2851u);
-    float3 d = cosine_dir(n, unit(seed), unit(seed + 1u));
+    float3 v = normalize(p[4].xyz - x);
+    float3 d = push.kind == 1 ? ggx_dir(n, v, roughness, unit(seed), unit(seed + 1u)) : cosine_dir(n, unit(seed), unit(seed + 1u));
     ray[0] = float4(x + n * p[4].w, 0.0);
     ray[1] = float4(d, 1e4);
     hit[0] = float4(0.0, 0.0, 0.0, TRACE_PENDING);
@@ -113,7 +138,8 @@ void gather_resolve(uint3 id : SV_DispatchThreadID, uniform GatherPush push) {
         float4 h = hits[k];
         if (h.w != TRACE_PENDING) { sum += h.rgb; }
     }
-    float3 e = sum * (3.14159265 / float(rays));
+    // Irradiance is π × the mean radiance; a reflection is the mean radiance itself.
+    float3 e = sum * ((push.kind == 1 ? 1.0 : 3.14159265) / float(rays));
     float3 x;
     float3 n;
     surface(p, uint2(px), x, n);
