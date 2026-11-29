@@ -4,11 +4,11 @@
 Perf testing on reference hardware (ADR-0089): per-scene budgets as text, the reference machine, measured reports, verdicts that never claim a pass off the reference, and the runner that measures a perf scene through the Engine API. Per-pass timing itself lives in the RHI (timer scopes) and `concordia-render::perf` (`PassTimer`, perf mode).
 
 ## Public entry points
-- `run(scene_file, &RunOptions, &dyn HostProbe) -> Run` (`Run::write(out)` writes `<out>/<name>.perf.ron`); `concordia perf run` and `just perf` call it.
+- `run(scene_file, &RunOptions, &dyn HostProbe) -> Run` (`Run::write(out)` writes `<out>/<name>.perf.ron`); `concordia perf run` and `just perf` call it. Since M8 8.13 (ADR-0089 as amended) it queues every warm-up and measured frame with `render.perf_frame` (offscreen, pipelined, never read back), collects them by `seq` with `render.perf_results`, then times readback apart with 30 captures.
 - `PerfScene` (`tests/perf/scenes/<name>.perf.ron`: project, scene, size, warm-up and measured frames, `fov_y`, camera `path`, optional `temporal` (`PerfTemporal`: backend and upscale; the runner sets it with `render.set_temporal` and captures two frames per sample, so the measured one has history; M4 4.6a); `pose(i, frames)`).
-- `BudgetFile` / `Limit` (`tests/perf/budgets/<name>.budget.ron`; `read`, `to_text`, `validate`).
+- `BudgetFile` / `Limit` (`tests/perf/budgets/<name>.budget.ron`; `read`, `to_text`, `validate`): `frame`, `passes` and, since M8 8.13, `transfer` (`TRANSFERS`: `readback`, which is rejected under `passes`).
 - `ReferenceMachine` (`tests/perf/reference.ron`; `mismatch(&HostInfo)`), `HostInfo`, `HostProbe`, `machine::SystemProbe`.
-- `PerfReport` / `Summary` / `report::Status` (`record(&Verdict)`), `check`, `judge`, `Verdict`, `Violation`, `Stat`.
+- `PerfReport` / `Summary` / `report::Status` (`record(&Verdict)`), `check`, `judge`, `Verdict`, `Violation`, `Stat`. Reports carry `transfer` beside `passes`; a transfer's violation is named `transfer.<name>`.
 
 ## Invariants
 - The runner describes the GPU the project renders on, through `concordia-rhi-select` (`Project::render_backend`: `CONCORDIA_BACKEND`, then `[render] backend`); it never names a backend crate (M8 8.12a).
@@ -26,6 +26,7 @@ Perf testing on reference hardware (ADR-0089): per-scene budgets as text, the re
 ## Common tasks
 - **Add a perf scene:** write `tests/perf/scenes/<name>.perf.ron` (canonical; `concordia_scene::write_document` of a `PerfScene`), run `just perf` on the reference Mac, then propose `tests/perf/budgets/<name>.budget.ron` for the author to approve.
 - **Re-derive budgets** (new reference machine or macOS major version): update `reference.ron`, run `just perf` three times, and propose new budget files.
+- **Compare across machines, or against the reference:** fix the GPU's clocks first, since drivers lower them whenever the GPU looks idle. On NVIDIA, `sudo nvidia-smi -lgc <mhz>,<mhz>` (the card's rated boost clock, e.g. 1695 on an RTX 3090) and `sudo nvidia-smi -rgc` afterwards; reports don't record the clock (ADR-0089, M8 8.13). Locking the core clock doesn't lock the PCIe link: on the RTX 3090 it stayed at Gen 1 even with queued frames (about half the GPU busy), so transfers (`transfer.readback`, `stats.readback`) measure a slow link there; the passes don't cross it.
 
 ## Don'ts
 - Don't compare GPU times across machines, or claim a pass off the reference.

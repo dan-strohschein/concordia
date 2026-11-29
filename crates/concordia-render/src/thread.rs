@@ -56,6 +56,13 @@ enum Job {
         settle: Option<u32>,
         reply: mpsc::Sender<Captured>,
     },
+    /// An offscreen frame to time (`render.perf_frame`): rendered in turn, never coalesced.
+    PerfFrame {
+        scene: SceneUpdate,
+        request: RenderRequest,
+        seq: u64,
+        log: crate::perf_frames::PerfLog,
+    },
     /// Switch the temporal resolve (`render.set_temporal`).
     Temporal(crate::temporal::Temporal),
     /// Switch the sun's shadows (`render.set_shadows`).
@@ -109,6 +116,22 @@ impl RenderThread {
     /// Queues a viewport frame; returns at once.
     pub(crate) fn present(&self, frame: ViewportFrame) -> Result<(), RenderError> {
         self.send(Job::Present(frame))
+    }
+
+    /// Queues an offscreen frame to time; returns at once (its times go to `log` under `seq`).
+    pub(crate) fn perf_frame(
+        &self,
+        scene: SceneUpdate,
+        request: RenderRequest,
+        seq: u64,
+        log: crate::perf_frames::PerfLog,
+    ) -> Result<(), RenderError> {
+        self.send(Job::PerfFrame {
+            scene,
+            request,
+            seq,
+            log,
+        })
     }
 
     /// Renders offscreen and waits for the image.
@@ -409,6 +432,27 @@ impl Worker {
                     );
                 }
                 let _ = reply.send(image.map(|image| (image, self.renderer.frames())));
+                latest
+            }
+            Job::PerfFrame {
+                mut scene,
+                request,
+                seq,
+                log,
+            } => {
+                self.update(&mut scene);
+                let world = self.scenes[scene.slot].world();
+                let callbacks = FrameCallbacks {
+                    presented: None,
+                    gpu_time: Some(log.gpu_callback(seq)),
+                };
+                match self
+                    .renderer
+                    .render_offscreen(world, &mut self.store, &request, callbacks)
+                {
+                    Ok(()) => log.recorded(seq, self.renderer.stats().timed_passes),
+                    Err(e) => log.failed(seq, e.to_string()),
+                }
                 latest
             }
             Job::Redraw { view, log, id } => {

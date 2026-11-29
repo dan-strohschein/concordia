@@ -62,7 +62,7 @@ fn run_scene(args: &RunArgs) -> Result<(), Failure> {
     exit_for(&run.verdict, args.require_reference)
 }
 
-/// The status line, then the frame and each pass: median and p95.
+/// The status line, then the frame, each pass and each transfer: median and p95.
 fn summary(report: &PerfReport) -> String {
     let row = |name: &str, s: &concordia_perf::Summary| {
         format!(
@@ -77,6 +77,9 @@ fn summary(report: &PerfReport) -> String {
     text += &row("frame", &report.frame);
     for (name, s) in &report.passes {
         text += &row(name, s);
+    }
+    for (name, s) in &report.transfer {
+        text += &row(&format!("transfer.{name}"), s);
     }
     text
 }

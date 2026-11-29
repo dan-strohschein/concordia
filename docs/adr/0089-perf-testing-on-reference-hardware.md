@@ -1,5 +1,5 @@
 # ADR-0089: Perf testing on reference hardware
-- Status: Accepted (M4 phase 4.1a, 2026-11-24; the plan, `concordia-perf` as its own crate, perf mode only on request and the MetalFX probe approved by the author on 2026-11-24; the first budget files approved in 4.1a's review, 2026-11-24)
+- Status: Accepted (M4 phase 4.1a, 2026-11-24; the plan, `concordia-perf` as its own crate, perf mode only on request and the MetalFX probe approved by the author on 2026-11-24; the first budget files approved in 4.1a's review, 2026-11-24; amended in M8 8.13, 2026-11-28: decisions 2 and 6, see the amendment)
 - Date: 2026-11-24
 - Builds on: ADR-0040 (RHI), ADR-0071 (fast CI, manual regression suite); M4 refinement D1, D5 and D10
 
@@ -28,3 +28,15 @@ M4's rendering phases are judged by speed as much as by pixels, and later milest
 - **Budgets in code:** numbers would drift without review; text files are diffed and approved.
 - **Budgets for every machine:** too many numbers to keep honest; one reference plus `NotReference` elsewhere.
 - **Reading the GPU core count through an IOKit binding:** more `unsafe` for one number; the `ioreg` tool gives it.
+
+## Amendment (2026-11-28, M8 8.13): the runner keeps the GPU busy
+**Why.** On the first discrete GPU measured (an NVIDIA RTX 3090, M8 8.12), decision 6's runner measured the host's power management, not the engine. Each sample was a `capture.screenshot` (two frames, a readback, an image encode, a reply) followed by polling `render.stats`, so the GPU idled most of the time (20–60 % busy). The driver then held the core at idle clocks and the PCIe link at Gen 1: `readback` cost 4–16 ms (on the reference Mac's unified memory about 0.1 ms), and the canyon's "frame" was 19.9 ms while its passes summed to 10.8 ms.
+
+**Decision 6, amended.** The runner queues the warm-up and measured frames with `render.perf_frame`: offscreen frames (`Renderer::render_offscreen`) pipelined as a window's are (`frames_in_flight`, 2 by default), never read back, never coalesced, temporal history carried from frame to frame as in play. It reads each frame's GPU and pass times by `seq` with `render.perf_results` (`render.stats` keeps only the last frame, and a pipelined frame's times arrive after the next is recorded). `render.perf_frame` refuses without perf mode. After the frames, 30 captures time readback, reported as a **transfer** (`PerfReport::transfer`, `transfer.readback`), never inside `frame`. Budget files bound transfers in their own `transfer` section; a `readback` line under `passes` is rejected with a message saying where it moved.
+
+The statistics' copies to the CPU at the end of every frame (the cluster overflow, the VSM's counts and cull codes, the meshlet cull codes `render.stats` tallies) are timed as a pass of their own, `stats.readback`, after the graph's passes. On the canyon they were megabytes and over 11 ms of the RTX 3090's frame, outside every timed pass, so the frame was 3–4× the sum of its passes; timed, that cost shows by name.
+
+**Decision 2, amended.** `pass_timer_overhead_under_2_percent` compares perf mode on and off on one device, so it runs on every backend that can time passes, not only on Metal.
+
+**Consequences.** The reference Mac's `frame` loses its readback and most of the gaps between submissions, so the approved budgets (`m1-gate`, `lamplight-night`) are re-derived there by the existing rule (the worst of three runs × 1.25, rounded up to 0.05 ms), with the author's approval; until then their readback values moved to `transfer` unchanged. The GPU's clock isn't recorded: Vulkan has no portable query, and NVML would add an NVIDIA-only dependency. Comparing machines needs fixed clocks, so `concordia-perf`'s guide says how (`nvidia-smi -lgc`).
+

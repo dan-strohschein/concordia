@@ -74,7 +74,11 @@ pub fn check(report: &PerfReport, budget: &BudgetFile) -> Vec<Violation> {
         .passes
         .iter()
         .flat_map(|(name, limit)| over(name, report.passes.get(name), limit));
-    frame.chain(passes).collect()
+    let transfer = budget.transfer.iter().flat_map(|(name, limit)| {
+        let shown = format!("transfer.{name}");
+        over(&shown, report.transfer.get(name), limit).collect::<Vec<_>>()
+    });
+    frame.chain(passes).chain(transfer).collect()
 }
 
 /// The bounds of `limit` that `measured` breaks (all of them when it never ran).

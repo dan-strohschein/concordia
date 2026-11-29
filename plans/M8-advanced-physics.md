@@ -1,5 +1,5 @@
 # M8: Advanced physics (destruction and GPU garments)
-Status: Planned (ADR-0012) · Depends on: M1 (Jolt, physics module, RHI compute, Slang), M2 (skeletal animation and skinning, mesh import) · Destruction phases 8.1–8.6 may start right after M1; garment phases 8.7–8.10 need M2 · Detail level: **Refined after M4 (2026-11-27; Q1–Q8 approved)** · **Phase 8.0 done** (8.0a–d: hull and compound colliders, contact impacts, mid-play bodies, the soft-body reference) · **Phase 8.5 done** (8.5a debris budget; 8.5b pieces drawn as two instanced draws per breakable, the broken-wall golden, the bench; 8.5c one palette per breakable; distance LOD and the bench's numbers deferred) · **Phase 8.11 in progress** (8.11b done: the quarry, `examples/m8-quarry`, with linear patterns' 4,096-cell cap, generated garment panels skinned by joint name and `InputButton` for graphs; 8.11c done: the gate's items 1–4, `tests/gates/m8_destruction.rs` and `m8_garments.rs`, two goldens, Jolt on the engine's threads, `ClothStatus.gpu_ms`; 8.11d's agent demo next) · **Phase 8.10 done** (8.10a garments in play: `WornGarment`, `cloth.step` in the Presentation phase, `ClothStatus`, `cloth.proxies`, the render mesh deformed on the GPU, the cape golden; 8.10b Studio roles get the fracture, destruction and cloth tools, two skills; 8.10c the editor's Fracture and Garment paint panels, the engine-side paint brush (`cloth.vertices`, `cloth.paint`, `cloth.brush`), the explode preview and engine-drawn layers for bonds, clusters, strain, fields and garment constraints; garment views in the edit world deferred) · **Phase 8.9 done** (collision and forces: body proxies, Jolt's world through `bodies_in_box`, friction, wind and 8.4's fields, teleport reset, simulation LOD, on the CPU and GPU; self-collision on the CPU only, GPU self-collision deferred) · **Phase 8.8 done** (8.8a CPU reference solver, ADR-0182, ADR-0183; 8.8b the GPU solver: coloured Gauss–Seidel in Slang compute, its deterministic mode, the CPU/GPU backend choice) · **Phase 8.12 in progress** (Vulkan on real hardware, added 2026-11-28: 8.12a done: device lifetime at exit, X11 test surfaces, the perf probe; 8.12b done: GI probe lookups fixed, NVIDIA miscomputes negative `OpSRem`; 8.12c the editor viewport, follow-ups and the real-GPU runner) · **Phase 8.7 done** (the garment asset: 8.7a simulation mesh, embedding, maps, tethers; 8.7b DDC store, `[cloth]`, `cloth.create` / `inspect` / `set_map`) · **Phase 8.6 done** (destruction caches, ADR-0181: 8.6a record, play, staleness, switching to live; 8.6b rebuilding from the replay, exported `.dcache` files) · **Phase 8.4 done** (fields: strain, crumble, anchor, kill, force, impulse, sleep, disable) · **8.3 done** (breaking on Jolt) · **8.2 done** (connection graph, cluster levels) · **Phase 8.1 done** (8.1a–c: Manifold cutter and five patterns; hulls and interior UVs; `.breakable.ron` and `fracture.generate`) · Estimated effort: ~20 weeks (range 16–26), author plus agents
+Status: Planned (ADR-0012) · Depends on: M1 (Jolt, physics module, RHI compute, Slang), M2 (skeletal animation and skinning, mesh import) · Destruction phases 8.1–8.6 may start right after M1; garment phases 8.7–8.10 need M2 · Detail level: **Refined after M4 (2026-11-27; Q1–Q8 approved)** · **Phase 8.0 done** (8.0a–d: hull and compound colliders, contact impacts, mid-play bodies, the soft-body reference) · **Phase 8.5 done** (8.5a debris budget; 8.5b pieces drawn as two instanced draws per breakable, the broken-wall golden, the bench; 8.5c one palette per breakable; distance LOD and the bench's numbers deferred) · **Phase 8.11 in progress** (8.11b done: the quarry, `examples/m8-quarry`, with linear patterns' 4,096-cell cap, generated garment panels skinned by joint name and `InputButton` for graphs; 8.11c done: the gate's items 1–4, `tests/gates/m8_destruction.rs` and `m8_garments.rs`, two goldens, Jolt on the engine's threads, `ClothStatus.gpu_ms`; 8.11d's agent demo next) · **Phase 8.10 done** (8.10a garments in play: `WornGarment`, `cloth.step` in the Presentation phase, `ClothStatus`, `cloth.proxies`, the render mesh deformed on the GPU, the cape golden; 8.10b Studio roles get the fracture, destruction and cloth tools, two skills; 8.10c the editor's Fracture and Garment paint panels, the engine-side paint brush (`cloth.vertices`, `cloth.paint`, `cloth.brush`), the explode preview and engine-drawn layers for bonds, clusters, strain, fields and garment constraints; garment views in the edit world deferred) · **Phase 8.9 done** (collision and forces: body proxies, Jolt's world through `bodies_in_box`, friction, wind and 8.4's fields, teleport reset, simulation LOD, on the CPU and GPU; self-collision on the CPU only, GPU self-collision deferred) · **Phase 8.8 done** (8.8a CPU reference solver, ADR-0182, ADR-0183; 8.8b the GPU solver: coloured Gauss–Seidel in Slang compute, its deterministic mode, the CPU/GPU backend choice) · **Phase 8.13 built** (perf measurement that keeps the GPU busy, V7/V8: queued offscreen frames, readback apart, `stats.readback`; the Mac budgets await the author) · **Phase 8.12 in progress** (Vulkan on real hardware, added 2026-11-28: 8.12a done: device lifetime at exit, X11 test surfaces, the perf probe; 8.12b done: GI probe lookups fixed, NVIDIA miscomputes negative `OpSRem`; 8.12c the editor viewport, follow-ups and the real-GPU runner) · **Phase 8.7 done** (the garment asset: 8.7a simulation mesh, embedding, maps, tethers; 8.7b DDC store, `[cloth]`, `cloth.create` / `inspect` / `set_map`) · **Phase 8.6 done** (destruction caches, ADR-0181: 8.6a record, play, staleness, switching to live; 8.6b rebuilding from the replay, exported `.dcache` files) · **Phase 8.4 done** (fields: strain, crumble, anchor, kill, force, impulse, sleep, disable) · **8.3 done** (breaking on Jolt) · **8.2 done** (connection graph, cluster levels) · **Phase 8.1 done** (8.1a–c: Manifold cutter and five patterns; hulls and interior UVs; `.breakable.ron` and `fracture.generate`) · Estimated effort: ~20 weeks (range 16–26), author plus agents
 
 > Outline plan with phase breakdowns and test lists. Refine when M2 lands: the skinning data layout (8.7, 8.10), the mesh import path for garments, and M3's replay format if caches build on it (8.6).
 
@@ -1217,6 +1217,137 @@ Bring Chaos-class physics to Concordia **on top of Jolt**, not instead of it:
   - `just check full`, the mutation sweep over M8's crates, and the on-demand `vulkan` workflow;
   - the fracture blake3 checked cross-platform at the next manual `regression` run;
   - the author's full decision summary.
+
+### Phase 8.13: Perf measurement that keeps the GPU busy (V7, V8)
+- **Status:** planned 2026-11-28; **Q1–Q6 approved by the author the same day** (every recommendation).
+- **Objective:** `concordia perf run` measures the engine, not the host's power management. On a
+  discrete GPU today it measures mostly idle time and a throttled PCIe link, so its frame times
+  are meaningless there; on the reference Mac the same flaw is small but present.
+- **Evidence** (RTX 3090, driver 580, 2026-11-28, `target/vk/perf-locked/` on the author's
+  machine, core clock locked at 1695 MHz with `nvidia-smi -lgc`):
+  - The runner draws each sample through `capture.screenshot`: two frames (temporal history
+    restarts per capture), a readback, an image encode and a JSON reply, then it polls
+    `render.stats` until that frame's times arrive. The GPU idles through all of that: 20–60 %
+    busy, so the driver keeps the PCIe link at **Gen 1** (2.5 GT/s) and, unlocked, the core at P8
+    (~400 MHz). Locking the core clock doesn't lock the link.
+  - `readback` therefore costs 4.3–4.9 ms at 1280 × 720 and 16 ms at 2560 × 1440 (about 1 GB/s;
+    the M3 Pro's unified memory: ~0.1 ms) and dominates every frame total: `m1-gate` 6.2 ms
+    against a `forward` of 0.85 ms.
+  - The canyon ground's passes sum to 10.8 ms of a 19.9 ms "frame": the rest is the GPU waiting
+    between the runner's submissions.
+  - The passes themselves are stable and fast: two passes agree within a few percent (except
+    `lamplight-night`'s `forward`, 0.43 then 1.79 ms); against the M3 Pro, `forward` is 2–2.7×
+    faster, `vsm.bin`/`vsm.cull` about 3×, `temporal.resolve` 6×.
+- **Design (proposed):**
+  - **D1 An offscreen output.** `Renderer` gains `Output::Offscreen`: a frame rendered into the
+    renderer's own targets with no readback, retired like a window frame (`frames_in_flight − 1`
+    kept, so the next frame records while the GPU runs the last). No RHI change: the renderer's
+    pipelining already exists for `Output::Surface`; only the swapchain differs.
+  - **D2 Queued perf frames.** A new Engine API method, `render.perf_frame {view, width, height,
+    seq}`, queues an offscreen frame on the render thread, as `viewport.present` queues a window
+    frame, and returns at once. It needs `[render] perf_mode` and refuses otherwise. Each frame's
+    GPU and pass times land in a perf log keyed by `seq`, read (and drained) with
+    `render.perf_results`. *Refined while building:* `render.stats` keeps only the last frame, and
+    a pipelined frame's times arrive after the next frame is recorded, so they need a log of
+    their own.
+  - **D3 The runner keeps the queue full.** After the warm-up, it queues the measured frames
+    back to back (never more than the renderer keeps in flight, so frames aren't dropped as
+    the viewport's coalescing does), then collects every frame's times by `seq`. The camera path,
+    sizes and settings are unchanged.
+  - **D4 Readback is measured apart.** After the frames, the runner takes a few captures (Q3) and
+    reports their readback as its own `transfer` entry, never inside `frame`. Budgets bound it
+    there.
+  - **D5 Temporal history carries over.** Pipelined frames keep their history as in play, instead
+    of the two-frame restart per capture; temporal scenes then measure the steady state.
+  - **D6 V8: the timer-overhead test runs on every backend.** `pass_timer_overhead_under_2_percent`
+    compares two runs on one device (a ratio), so it holds anywhere timestamps exist; today it
+    returns early off Metal.
+- **What changes for the reference Mac:** `frame` loses the readback (~0.1 ms) and most of the
+  inter-submission gaps, so its numbers fall and the approved budgets (`m1-gate`,
+  `lamplight-night`, both with a `readback` pass line) no longer fit. ADR-0089 decision 6 is
+  amended (the runner no longer draws through `capture.screenshot`), and the budgets are
+  re-derived on the Mac by the existing rule (worst of three runs × 1.25, rounded up to 0.05 ms) in
+  the author's review.
+- **Tests first:**
+  - `offscreen_frames_keep_frames_in_flight_and_never_read_back` (`concordia-render`): no
+    `readback` pass, at most `frames_in_flight` unretired, every frame's GPU time reported
+  - `offscreen_frame_draws_what_a_capture_of_the_same_view_draws` (`concordia-render`: the same
+    draws, triangles and culling counts as a capture of the view; *refined while building*: the
+    offscreen target is never read, so the check is on what is drawn, not on pixels)
+  - `perf_frames_are_all_rendered_and_reported_by_seq` (none coalesced, each with its passes)
+    and `perf_frame_needs_perf_mode` (`concordia-render`'s API tests)
+  - `runner_queues_frames_without_waiting_on_each` and `readback_is_reported_apart_from_the_frame`
+    (`concordia-perf`, on the selected backend)
+  - `budget_files_bound_transfer_apart_from_passes`, and old budget files with a `readback` pass
+    line rejected with a message that says where it moved (`concordia-perf`)
+  - `pass_timer_overhead_under_2_percent` on Vulkan (V8)
+- **Done when:** on the RTX 3090 with the clocks unlocked, a `just perf` run keeps the GPU busy
+  (core above P5 and the PCIe link above Gen 1 while measuring, sampled with `nvidia-smi`, recorded
+  in the As built), `frame` is within 15 % of the sum of its passes, and two runs agree within 5 %;
+  on the Mac, the author's runs re-derive the two budget files.
+- **Open questions (the author's):**
+  - **Q1 A new method or the viewport's?** Recommended: `render.perf_frame` (D2). The alternative,
+    an offscreen "surface" attached to the viewport so `viewport.present` drives it, reuses more
+    but puts perf semantics (no coalescing, one record per frame) into the editor's path.
+  - **Q2 Frames in flight while measuring:** the renderer's default (2), as a game window has.
+    Recommended. A deeper queue would hide CPU cost that a game would pay.
+  - **Q3 How readback is measured:** recommended, 30 captures after the frames, median and p95
+    reported as `transfer.readback`; only `m1-gate`'s and `lamplight-night`'s budgets bound it.
+  - **Q4 Temporal history (D5):** recommended, carry it over as in play.
+  - **Q5 Re-deriving the Mac budgets:** recommended, in this phase's review, by the existing rule.
+    The alternative keeps the old files until M7's perf work, with the two scenes reporting
+    violations meanwhile.
+  - **Q6 The GPU's clock in the report:** recommended, no. Vulkan exposes no clock query, and
+    NVML would be an NVIDIA-only dependency. The perf guide documents locking clocks for
+    comparisons across machines instead.
+- **ADRs:** amend ADR-0089 (decision 6; the overhead test's scope in decision 2) once Q1–Q6 are
+  answered. *Done: amended 2026-11-28.*
+- **As built** (`m8/8.13-perf-plan`, 2026-11-28):
+  - **Renderer:** `Output::Offscreen` and `Renderer::render_offscreen` share the window path's
+    pipelined submit (timeline signal, retire later); `unretired_frames`. **Engine API:**
+    `render.perf_frame` and `render.perf_results` (`perf_frames.rs`), a render-thread job handled
+    in turn like a capture; the four generated editor types. **Runner:** queues every frame,
+    collects by `seq`, then 30 captures for `transfer.readback`. **Reports and budgets:**
+    `transfer` beside `passes`; `readback` under `passes` is rejected with where it moved; the two
+    budget files' readback lines moved to `transfer` unchanged (the Mac re-derivation, Q5, is the
+    author's). **V8:** the overhead test runs on every backend: 1.017 on the RTX 3090, 1.0125 on
+    lavapipe (bound 1.02).
+  - **Found while measuring, and changed:** the canyon's frame was still 3–4× the sum of its
+    passes. Every frame ends with copies to the CPU for `render.stats` (the cluster overflow, the
+    VSM's counts and cull codes, the meshlet cull codes the CPU tallies), outside every timed
+    pass: megabytes on the canyon. They're now timed as `stats.readback`.
+  - **Results** (RTX 3090, clocks unlocked, release, two runs; `target/vk/perf-813b/` on the
+    author's machine), medians in ms:
+
+    | Scene | Frame (runs) | Frame ÷ sum of passes | `stats.readback` | `forward` | `transfer.readback` |
+    |---|---|---|---|---|---|
+    | `lamplight-night` | 0.415 / 0.415 | 1.08 | 0.008 | 0.345 | 2.95 |
+    | `m1-gate` | 0.430 / 0.443 | 1.15 | 0.012 | 0.238 | 4.67 |
+    | `m4-canyon-ground` | 15.81 / 15.94 | 1.00 | **10.49** | 2.83 | 4.31 |
+    | `m4-canyon-ground-taau` | 11.58 / 11.67 | 1.00 | 7.12 | 1.82 | 15.62 |
+    | `m4-canyon-overhead` | 15.99 / 16.12 | 1.00 | **12.10** | 1.82 | 3.77 |
+    | `m4-canyon-overhead-taau` | 10.82 / 10.81 | 1.00 | 7.12 | 1.38 | 15.01 |
+
+    Before (idle clocks, the old runner): `m1-gate` 5.36 ms, `lamplight-night` 7.88 ms, the
+    canyon 19.7–36.8 ms with unexplained gaps. The three courtyard and arena scenes still can't
+    run off macOS (N4, `gen.restore`).
+  - **Done criteria:** frame within 15 % of its passes, met (1.00–1.15); runs within 5 %, met
+    (≤ 3.0 %); the core busy, met (P2 for 93 % of samples, ~1860 MHz). **The PCIe link above Gen 1:
+    not met**: it stayed at Gen 1 × 8 throughout. With frames queued the GPU is still only ~47 %
+    busy (the render thread records each frame on the CPU), and the driver keeps the link at Gen
+    1 at that load. Only the copies across the link (`transfer.readback`, `stats.readback`) pay
+    for it; the passes don't.
+  - **Next (not in this phase):** `stats.readback` is the canyon's largest cost on a discrete GPU,
+    7–12 ms a frame, in window frames as much as in perf runs. Tallying the cull codes on the GPU
+    and reading back counts (not every code) removes it; per-meshlet records stay behind
+    `set_cull_readback`.
+  - **Test log:** the offscreen renderer tests, the API tests, the budget, verdict and report
+    tests and the runner test failed first (missing methods and fields; the runner's on the
+    `readback` pass); the CLI test on the missing transfer line; the `stats.readback` tests on
+    the pass list. Changed deliberately: the exact pass lists in `render_stats_reports_each_pass_in_perf_mode`
+    and `perf_mode_times_every_frame_pass` gain `stats.readback`; my own "no readback" check
+    became an exact match (`stats.readback` contains the word); the `m1_gate_budget` snapshot
+    gains `transfer: {}`.
 
 ## Milestone gate (the executable acceptance test: exact command and what it asserts)
 `just gate M8` runs `tests/gates/m8_*.rs`, which asserts:
