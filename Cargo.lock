@@ -1361,6 +1361,7 @@ dependencies = [
  "concordia-import-gltf",
  "concordia-input",
  "concordia-material",
+ "concordia-pathtrace",
  "concordia-photon",
  "concordia-reflect",
  "concordia-render-types",
