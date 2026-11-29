@@ -17,10 +17,10 @@ pub use backend::{Backend, render};
 pub use concordia_bvh::{
     Accel, Bvh, Hit, Instance, InstanceHit, Ray, Triangle, accel, bvh, geometry,
 };
-pub use cpu::{HdrImage, Settings, render_cpu};
+pub use cpu::{FireflyCap, HdrImage, Settings, render_cpu};
 pub use env::EnvMap;
 pub use error::PathTraceError;
-pub use gpu::GpuTracer;
+pub use gpu::{GpuTracer, Traversal};
 pub use module::{CaptureReference, PathTraceModule, Traced, trace};
 pub use rng::SampleStream;
 pub use scene::{Light, MaterialId, MeshId, Scene, SceneBuilder};

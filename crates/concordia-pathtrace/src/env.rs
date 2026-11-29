@@ -169,7 +169,7 @@ fn distributions(width: u32, height: u32, texels: &[Vec3]) -> (Vec<f32>, Vec<f32
         let (c0, c1) = band_cosines(y as u32, height);
         (c0 - c1).max(0.0)
     };
-    let lum = |t: Vec3| t.dot(Vec3::new(0.2126, 0.7152, 0.0722)).max(0.0);
+    let lum = |t: Vec3| crate::cpu::luminance(t).max(0.0);
     let dark = texels.iter().all(|t| lum(*t) == 0.0);
     let weight = |x: usize, y: usize| {
         if dark {
