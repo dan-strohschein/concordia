@@ -31,7 +31,7 @@ blake3.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
-concordia-rhi-metal.workspace = true
+concordia-rhi-select.workspace = true
 concordia-testkit.workspace = true
 concordia-app.workspace = true
 serde_json.workspace = true
