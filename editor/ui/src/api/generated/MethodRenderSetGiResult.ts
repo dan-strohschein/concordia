@@ -4,6 +4,10 @@
  * The technique.
  */
 export type GiTechnique = "off" | "probes" | "photon";
+/**
+ * GI's quality, cheapest first.
+ */
+export type GiTier = "low" | "medium" | "high" | "epic";
 
 /**
  * `render.set_gi` result: what GI now runs with.
@@ -29,4 +33,8 @@ export interface MethodRenderSetGiResult {
    */
   spacing: number;
   technique: GiTechnique;
+  /**
+   * The tier asked for (null: the device's default; `render.stats` `gi.tier` is what ran).
+   */
+  tier?: null | GiTier;
 }

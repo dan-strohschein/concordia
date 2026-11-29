@@ -115,4 +115,7 @@ pub struct Gi {
     pub technique: GiTechnique,
     /// The probe volume.
     pub settings: GiSettings,
+    /// Photon's tier (`[render] gi_tier`; `None`: the device's default; M9 9.9b).
+    #[serde(default)]
+    pub tier: Option<super::GiTier>,
 }

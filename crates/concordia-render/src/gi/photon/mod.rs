@@ -36,3 +36,6 @@ pub(crate) mod tracer;
 mod tracer_tests;
 #[cfg(test)]
 mod translucent_tests;
+pub(crate) mod view;
+#[cfg(test)]
+mod views_tests;

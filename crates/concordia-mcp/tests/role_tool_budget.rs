@@ -285,3 +285,29 @@ async fn tech_artist_and_level_designer_get_the_m8_tools_under_budget() {
         );
     }
 }
+
+/// M9 9.9b: the tech artist is served `render_set_gi` (tiers and GI's view modes), still under
+/// budget.
+#[tokio::test]
+async fn tech_artist_gets_render_set_gi_under_budget() {
+    let dir = tempfile::tempdir().unwrap();
+    let served = served_tools(&dir).await;
+    let catalog = ToolCatalog::from_names(served.keys().cloned());
+    let roles = synced_role_tools(dir.path(), &catalog);
+    let tools = roles
+        .get("tech-artist")
+        .expect("the tech artist is enabled");
+    for tool in ["render_set_gi", "render_stats", "capture_screenshot"] {
+        assert!(
+            tools.iter().any(|t| t == tool),
+            "tech-artist: {tool}: {tools:?}"
+        );
+    }
+    let size = tokens(tools, &served);
+    println!("tech-artist: {} tools, about {size} tokens", tools.len());
+    assert!(
+        size < ROLE_TOOL_BUDGET,
+        "tech-artist's {} tools take about {size} tokens",
+        tools.len()
+    );
+}

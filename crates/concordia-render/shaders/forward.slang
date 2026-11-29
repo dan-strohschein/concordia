@@ -44,7 +44,8 @@ struct Frame {
     // debug.x = view mode (ViewMode order: 0 lit, 1 unlit, 2 wireframe, 3 normals, 4 albedo,
     // 5 roughness/metallic, 6 overdraw, 7 shadow cascades, 8 light clusters, 9 closures, 10–13 the
     // feature views, 14 lod, 15 meshlets, 16 triangles, 17 motion, 18 occlusion, 19 hzb, 20 vsm_pages,
-    // 21 vsm_levels, 22 vsm_cache, 23 shadow_mask, 24 prepass_normals); debug.y = the exposure as float
+    // 21 vsm_levels, 22 vsm_cache, 23 shadow_mask, 24 prepass_normals, 25 surface_cache, 26 cards,
+    // 27 distance_fields, 28 screen_gather, 29 gi_only); debug.y = the exposure as float
     // bits (emission is in nits); debug.z = the HZB's bindless index + 1 (0: none), debug.w = its finest level's width.
     uint4 debug;
     // The camera's view-projection last frame (motion vectors; view_proj without one).
@@ -64,6 +65,9 @@ struct Frame {
     // Per-closure reflections (M9 9.7c): lobes.x = the second closure's reflected radiance + 1,
     // lobes.y = the haze lobe's + 1 (0: none; that lobe reads gi.w's), zw = 0.
     uint4 lobes;
+    // gi_view.x = GI's debug view at half resolution + 1 (0: none; Photon, M9 9.9b; w 1 where it
+    // holds radiance to expose).
+    uint4 gi_view;
 };
 // Per light: position+range, direction, exposed radiance, spot (scale, offset).
 struct Light { float4 position_range; float4 direction; float4 radiance; float4 spot; };
@@ -115,6 +119,11 @@ static const uint MODE_VSM_CACHE = 22;
 static const uint MODE_SHADOW_MASK = 23;
 // The camera prepass's normals target (M9 9.0b4).
 static const uint MODE_PREPASS_NORMALS = 24;
+// GI's views (M9 9.9b): the first three show GI's own debug view texture (`gi_view`).
+static const uint MODE_SURFACE_CACHE = 25;
+static const uint MODE_DISTANCE_FIELDS = 27;
+static const uint MODE_SCREEN_GATHER = 28;
+static const uint MODE_GI_ONLY = 29;
 
 // UV (y down) of a clip position.
 float2 clip_uv(float4 clip) { return clip.xy / clip.w * float2(0.5, -0.5) + 0.5; }
@@ -934,6 +943,7 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     // their depth.
     if (mode == MODE_HZB) { return float4(0.0, 0.0, 0.0, 1.0); }
     if (mode == MODE_PREPASS_NORMALS) { return prepass_normal_view(frame, i.position.xy); }
+    if (mode >= MODE_SURFACE_CACHE && mode <= MODE_DISTANCE_FIELDS) { return gi_debug_view(frame, i.position.xy); }
     // A one-slab material shaded lit (the common case) skips the interpreter; everything else
     // loads the shape's closures into `g_closures` and runs it.
     bool single = SHAPE_OPS == 1 && (flags & FLAG_UNLIT) == 0 && (mode == 0 || mode == 7 || mode == 8 || mode >= MODE_VSM_PAGES);
@@ -1003,8 +1013,10 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
         bool second_hazy = !single && SHAPE_CLOSURES > 1 && has(g_closures[min(1u, SHAPE_CLOSURES - 1u)], FEATURE_HAZE);
         load_reflections(frame, i.position.xy, has(c0, FEATURE_HAZE), second_hazy);
     }
+    if (mode == MODE_SCREEN_GATHER) { return float4(g_gi_irradiance / 3.14159265, 1.0); }
     Entry ambient_light = single ? covered(slab_entry(frame, c0, 0, EVAL_AMBIENT, v, v, 0, false), blend)
                                  : run(frame, rows, EVAL_AMBIENT, v, v, i.uv, 0, blend);
+    if (mode == MODE_GI_ONLY) { return finish(blend, ambient_light.color, ambient_light.alpha); }
     lit += ambient_light.color;
     // Emission is luminance in nits, exposed like light (ADR-0102); unlit surfaces return above.
     float3 emissive = ambient_light.emissive * asfloat(frame.debug.y);
@@ -1045,6 +1057,14 @@ float4 prepass_normal_view(Frame* frame, float2 px) {
     if (frame.gi.y == 0) { return float4(0.0, 0.0, 0.0, 1.0); }
     float4 t = g_textures.tex[in_table(frame.gi.y - 1)].Load(int3(int2(px), 0));
     return float4(gi_octa_decode(t.xy) * 0.5 + 0.5, 1.0);
+}
+
+// GI's debug view at pixel `px` (M9 9.9b): radiance exposed where the view holds it (w 1), else
+// its colour as is; black without one.
+float4 gi_debug_view(Frame* frame, float2 px) {
+    if (frame.gi_view.x == 0) { return float4(0.0, 0.0, 0.0, 1.0); }
+    float4 t = g_textures.tex[in_table(frame.gi_view.x - 1)].Load(int3(int2(px) / 2, 0));
+    return float4(t.w > 0.5 ? t.rgb * asfloat(frame.debug.y) : t.rgb, 1.0);
 }
 
 // The camera prepass's normals target (M9 9.0b4): the first closure's shading normal (normal maps

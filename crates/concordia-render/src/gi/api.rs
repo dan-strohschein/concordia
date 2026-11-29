@@ -1,15 +1,17 @@
-//! `render.set_gi` (M4 4.8): switches diffuse GI for the engine's renderer, for the session (not a
-//! world mutation; `[render] gi` and `[render.probes]` are the project's defaults).
+//! `render.set_gi` (M4 4.8; the tier, M9 9.9b): switches diffuse GI for the engine's renderer, for
+//! the session (not a world mutation; `[render] gi`, `gi_tier` and `[render.probes]` are the
+//! project's defaults).
 
 use concordia_api::{ApiError, ApiErrorKind, Audience, CallCtx, Engine, Method};
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
-use super::{GiSettings, GiTechnique};
+use super::{GiSettings, GiTechnique, GiTier};
 
-/// Turn probe GI (`probes`) on or `off`, optionally changing the probe volume (rays per probe,
-/// probe counts, spacing in metres, a fixed centre). A new volume settles before the next frame;
-/// `render.stats` shows what ran.
+/// Turn GI on (`probes` or `photon`) or `off`, optionally choosing Photon's tier (`low` probes,
+/// `medium` distance-field tracing, `high` hardware tracing, `epic` = high until hit shading) and
+/// changing the probe volume (rays per probe, probe counts, spacing in metres, a fixed centre).
+/// `render.stats` `gi` shows what ran and why a tier fell back.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct RenderSetGi;
 
@@ -17,8 +19,12 @@ pub struct RenderSetGi;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
 pub struct RenderSetGiParams {
-    /// `off` or `probes`.
+    /// `off`, `probes` or `photon`.
     pub technique: GiTechnique,
+    /// Photon's tier: `low`, `medium`, `high` or `epic` (omitted: unchanged; the device's default
+    /// until set).
+    #[serde(default)]
+    pub tier: Option<GiTier>,
     /// Rays per probe per frame, 1..=512.
     #[serde(default)]
     pub rays: Option<u32>,
@@ -38,6 +44,8 @@ pub struct RenderSetGiParams {
 pub struct RenderSetGiResult {
     /// The technique.
     pub technique: GiTechnique,
+    /// The tier asked for (null: the device's default; `render.stats` `gi.tier` is what ran).
+    pub tier: Option<GiTier>,
     /// Rays per probe per frame.
     pub rays: u32,
     /// Probes along x, y and z.
@@ -60,7 +68,8 @@ impl Method for RenderSetGi {
         _: &CallCtx,
         p: RenderSetGiParams,
     ) -> Result<RenderSetGiResult, ApiError> {
-        let current = crate::module::gi(engine)?.settings;
+        let current_gi = crate::module::gi(engine)?;
+        let current = current_gi.settings;
         let settings = GiSettings {
             rays: p.rays.unwrap_or(current.rays),
             probes: p.probes.unwrap_or(current.probes),
@@ -70,9 +79,11 @@ impl Method for RenderSetGi {
         settings
             .validate()
             .map_err(|e| ApiError::new(ApiErrorKind::InvalidParams, e.to_string()))?;
-        let gi = crate::module::set_gi(engine, p.technique, Some(settings))?;
+        let tier = p.tier.or(current_gi.tier);
+        let gi = crate::module::set_gi(engine, p.technique, tier, Some(settings))?;
         Ok(RenderSetGiResult {
             technique: gi.technique,
+            tier: gi.tier,
             rays: gi.settings.rays,
             probes: gi.settings.probes,
             spacing: gi.settings.spacing,

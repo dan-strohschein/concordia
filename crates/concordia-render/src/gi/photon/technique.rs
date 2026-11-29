@@ -14,9 +14,10 @@ use super::gather::{Gather, GatherSettings, ReflectionLobe};
 use super::scene::PhotonScene;
 use super::surface_cache::{SurfaceCache, SurfaceCacheSettings};
 use super::tracer::{HardwareTracer, SdfTracer, Tracer, TracerKind, chain};
+use super::view::ViewPass;
 use crate::RenderError;
 use crate::gi::technique::{GiFrame, Prepared, ScreenInputs, Technique};
-use crate::gi::{GiLight, GiSettings, GiSun};
+use crate::gi::{GiLight, GiSettings, GiSun, GiTier};
 
 /// Photon's parts' settings.
 #[derive(Debug, Clone, Copy)]
@@ -27,8 +28,20 @@ pub(crate) struct PhotonSettings {
     pub cache: SurfaceCacheSettings,
     pub light: CardLightSettings,
     pub gather: GatherSettings,
-    /// Reflections (M9 9.7a), for each lobe (its `lobe` is set per gather; M9 9.7c).
-    pub reflect: GatherSettings,
+    /// Traced reflections (M9 9.7a), for each lobe (its `lobe` is set per gather; M9 9.7c);
+    /// `None`: the environment's, the medium tier (M9 9.9b).
+    pub reflect: Option<GatherSettings>,
+    /// Which world tracer it may use (M9 9.9b).
+    pub tracing: Tracing,
+}
+
+/// The world tracers a tier allows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Tracing {
+    /// The distance field only (the medium tier).
+    Software,
+    /// Hardware ray queries where the device accelerates them, else the distance field.
+    Best,
 }
 
 impl Default for PhotonSettings {
@@ -39,12 +52,25 @@ impl Default for PhotonSettings {
             cache: SurfaceCacheSettings::default(),
             light: CardLightSettings::default(),
             gather: GatherSettings::default(),
-            reflect: GatherSettings::specular(),
+            reflect: Some(GatherSettings::specular()),
+            tracing: Tracing::Best,
         }
     }
 }
 
 impl PhotonSettings {
+    /// The settings of a Photon tier (`medium` up; `epic` runs as `high` until hit shading exists).
+    pub(crate) fn for_tier(tier: GiTier) -> Self {
+        match tier {
+            GiTier::low | GiTier::medium => Self {
+                reflect: None,
+                tracing: Tracing::Software,
+                ..Self::default()
+            },
+            GiTier::high | GiTier::epic => Self::default(),
+        }
+    }
+
     /// Everything captured and lit every frame, quick to settle (tests).
     #[cfg(test)]
     pub(crate) fn fast() -> Self {
@@ -74,8 +100,11 @@ struct Parts {
     lighting: CardLighting,
     tracer: Box<dyn Tracer>,
     gather: Gather,
-    /// One reflections gather per lobe, in `ReflectionLobe::ALL` order (M9 9.7c).
-    reflect: [Gather; 3],
+    /// One reflections gather per lobe, in `ReflectionLobe::ALL` order (M9 9.7c); none at the
+    /// medium tier (M9 9.9b).
+    reflect: Option<[Gather; 3]>,
+    /// The debug views, made when one is first shown (M9 9.9b).
+    view: Option<ViewPass>,
 }
 
 /// The technique.
@@ -114,8 +143,11 @@ impl PhotonTechnique {
     ) -> Result<&mut Parts, RenderError> {
         if self.parts.is_none() {
             let s = self.settings;
-            let tracer: Box<dyn Tracer> = match chain(device.caps()).last() {
-                Some(TracerKind::Hardware) => Box::new(HardwareTracer::new(device, compiler)?),
+            let world = chain(device.caps()).last().copied();
+            let tracer: Box<dyn Tracer> = match (s.tracing, world) {
+                (Tracing::Best, Some(TracerKind::Hardware)) => {
+                    Box::new(HardwareTracer::new(device, compiler)?)
+                }
                 _ => Box::new(SdfTracer::new(device, compiler)?),
             };
             let mut parts = Parts {
@@ -124,7 +156,11 @@ impl PhotonTechnique {
                 lighting: CardLighting::new(device, compiler, s.light)?,
                 tracer,
                 gather: Gather::new(device, compiler, s.gather)?,
-                reflect: reflect_gathers(device, compiler, s.reflect)?,
+                reflect: s
+                    .reflect
+                    .map(|r| reflect_gathers(device, compiler, r))
+                    .transpose()?,
+                view: None,
             };
             for (reference, mesh) in self.pending.drain(..) {
                 parts.cache.add_mesh(&reference, &mesh)?;
@@ -198,20 +234,40 @@ impl Technique for PhotonTechnique {
         parts.cache.set_lighting(light);
         if parts.cache.take_changed() {
             parts.gather.reset();
-            parts.reflect.iter_mut().for_each(Gather::reset);
+            parts.reflect.iter_mut().flatten().for_each(Gather::reset);
         }
         if let (Some(screen), Some(scene)) = (frame.screen, parts.cache.trace_scene()) {
-            for gather in std::iter::once(&mut parts.gather).chain(&mut parts.reflect) {
+            for gather in
+                std::iter::once(&mut parts.gather).chain(parts.reflect.iter_mut().flatten())
+            {
                 let work =
                     gather.record(frame.device, &screen, parts.tracer.as_ref(), &scene, voxel)?;
                 parts.cache.add_gather(work);
+            }
+            if let Some(view) = frame.view_mode.gi_view() {
+                let pass = match &mut parts.view {
+                    Some(p) => p,
+                    None => parts
+                        .view
+                        .insert(ViewPass::new(frame.device, frame.compiler)?),
+                };
+                let work = pass.record(frame.device, &screen, &scene, voxel, view)?;
+                parts.cache.set_view(work);
             }
         }
         Ok(Some(Prepared {
             passes: vec![("gi.sdf", sdf)],
             params: None,
             screen_gi: parts.gather.target_index(),
-            screen_reflection: parts.reflect.each_ref().map(Gather::target_index),
+            screen_reflection: parts
+                .reflect
+                .as_ref()
+                .map_or([None; 3], |r| r.each_ref().map(Gather::target_index)),
+            view: frame
+                .view_mode
+                .gi_view()
+                .and(parts.view.as_ref())
+                .and_then(ViewPass::target_index),
         }))
     }
 
@@ -251,7 +307,8 @@ impl Technique for PhotonTechnique {
     ) -> Option<(concordia_rhi::Texture, (u32, u32))> {
         self.parts
             .as_ref()
-            .and_then(|p| p.reflect[lobe.index() as usize].target())
+            .and_then(|p| p.reflect.as_ref())
+            .and_then(|r| r[lobe.index() as usize].target())
     }
 }
 

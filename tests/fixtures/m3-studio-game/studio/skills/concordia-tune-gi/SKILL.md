@@ -1,0 +1,50 @@
+---
+name: concordia-tune-gi
+description: "Tunes global illumination: render_set_gi picks GI (probes or Photon) and Photon's tier for the session, the surface_cache, cards, distance_fields, screen_gather and gi_only view modes show what GI sees, and render_stats reports the tier that ran, the surface cache's missing and stale cards and each GI pass's GPU time."
+when_to_use: "Use when bounce light looks wrong (too dark, leaking, blotchy or slow to follow a change), when choosing a GI tier for a platform, or when GI costs too much of the frame."
+user-invocable: false
+---
+# Tuning GI
+
+GI (bounced light) has two techniques: **probes** (a grid of probes round the camera; cheap, soft) and **Photon** (distance fields, a surface cache of lit cards, and a gather from the screen; sharper contact light and traced reflections). Photon runs at a **tier**:
+
+| tier | runs |
+|---|---|
+| `low` | probes (Photon's floor) |
+| `medium` | Photon traced through the distance field; reflections from the environment |
+| `high` | Photon traced with hardware ray queries where the GPU accelerates them, with traced reflections |
+| `epic` | not built yet: runs as `high` (hit shading comes later) |
+
+A tier the device can't run falls back (`high` without hardware ray tracing runs `medium`) and `render_stats` says why. The project's default is `[render] gi` and `[render] gi_tier` in `concordia.toml` (unset: `high` with hardware ray tracing, else `medium`); you change it only for the session.
+
+## Choose GI and a tier
+- `mcp__concordia__render_set_gi {"technique": "photon", "tier": "medium"}` for the rest of the session; omit `tier` to keep the current one. The result echoes what you asked.
+- `mcp__concordia__render_set_gi {"technique": "photon", "tier": "high"}` to compare the hardware path.
+- `mcp__concordia__render_set_gi {"technique": "probes"}` or `{"technique": "off"}` to compare against probes or direct light only.
+- A bad tier or technique is refused, naming the field (`/tier`).
+
+## Look at what GI sees
+Take each from the scene camera, the same size each time:
+- `mcp__concordia__capture_screenshot {"width": 640, "height": 360, "view_mode": "gi_only"}`: indirect light only (GI's diffuse and reflections). Leaks show as light where none should reach.
+- `mcp__concordia__capture_screenshot {"width": 640, "height": 360, "view_mode": "screen_gather"}`: the irradiance each pixel gathers, as a white surface would show it. Blotches here are noise in the gather.
+- `mcp__concordia__capture_screenshot {"width": 640, "height": 360, "view_mode": "surface_cache"}`: the lit cards under each pixel. A **magenta** surface has no card covering it: GI rays that hit it read black.
+- `mcp__concordia__capture_screenshot {"width": 640, "height": 360, "view_mode": "cards"}`: a colour per card; dark grey where none covers the surface.
+- `mcp__concordia__capture_screenshot {"width": 640, "height": 360, "view_mode": "distance_fields"}`: the scene as Photon's rays see it, coloured by normal. A mesh missing here (black where it should be) is invisible to GI; thin walls that vanish leak light.
+- The surface cache, cards and distance field views are Photon's: under probes they are black.
+- Against the truth: `mcp__concordia__capture_reference {"width": 384, "height": 216, "spp": 64}` path-traces the same view.
+
+## Read the report
+`mcp__concordia__render_stats {}` after a capture; its `frame.gi`:
+- `technique`, `tier` (what ran), `requested_tier` (what you asked; absent for the device default) and `tier_reason` (why they differ).
+- `ray_queries`: whether it traced in hardware.
+- `photon`: the surface cache: `cards`, `captured`, `lit` (last frame), `atlas_used` of `atlas_texels`, `update_lag` (frames since the longest-waiting card was lit; over 8 means light lags changes), `missing` (entities whose cards found no atlas space: they read black to GI) and `stale` (entities with a card unlit for over 8 frames).
+- `passes`: GI's passes this frame (`gi.sdf`, `gi.capture` when cards are captured, `gi.card_light`, `gi.card_radiosity`, `gi.gather`, `gi.reflect` from `high`, `gi.view` in a GI view mode).
+
+## Measure the cost
+GPU time per pass needs perf mode (`[render] perf_mode = true` in `concordia.toml`; ask for it on the task if it's off). Then `render_stats` `pass_timing` is `measured` and `passes` lists each pass's `gpu_ms`: add up the `gi.*` passes for GI's cost and compare tiers on the same view. Report the tier, its GI milliseconds and the frame's, before and after.
+
+## What to change
+- Missing cards or a large `update_lag`: fewer, larger meshes, or a lower tier on that platform.
+- Leaks through walls: walls thinner than about 20 cm vanish from the distance field; ask the level designer to thicken them.
+- Too slow: `medium` drops traced reflections and hardware tracing; `low` is probes.
+- Changing GI's settings is session-only: put the decision in the task comment for whoever owns `concordia.toml`.

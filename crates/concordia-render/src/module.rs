@@ -76,7 +76,7 @@ impl RenderModule {
         Self { shadows, ..self }
     }
 
-    /// Sets diffuse GI (`[render] gi`, `[render.probes]`; off by default).
+    /// Sets diffuse GI (`[render] gi`, `gi_tier`, `[render.probes]`; off by default).
     pub fn with_gi(self, gi: crate::gi::Gi) -> Self {
         Self { gi, ..self }
     }
@@ -501,12 +501,14 @@ pub(crate) fn gi(engine: &mut Engine) -> Result<crate::gi::Gi, ApiError> {
 pub(crate) fn set_gi(
     engine: &mut Engine,
     technique: crate::gi::GiTechnique,
+    tier: Option<crate::gi::GiTier>,
     settings: Option<crate::gi::GiSettings>,
 ) -> Result<crate::gi::Gi, ApiError> {
     let state = engine
         .state_mut::<RenderState>()
         .ok_or_else(|| ApiError::new(ApiErrorKind::Internal, "the render module has no state"))?;
     state.gi.technique = technique;
+    state.gi.tier = tier;
     if let Some(s) = settings {
         state.gi.settings = s;
     }

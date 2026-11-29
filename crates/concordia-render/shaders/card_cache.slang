@@ -30,13 +30,16 @@ public bool card_texel(float4* r, float3 x, out int2 px, out float depth) {
     return true;
 }
 
-// The radiance the cards hold at world point `x` with normal `n` (w 1 when a card covers it,
-// else 0): of the instances whose bounds, grown by `slack` metres, hold `x`, the lit card facing
-// most like `n` whose captured surface under `x` lies within `slack` of it. (Every card in the
-// table was lit earlier in the frame.)
-public float4 card_lookup(CardTables t, float3 x, float3 n, float slack) {
+public static const uint NO_CARD = 0xffffffffu;
+
+// The card under world point `x` with normal `n` and its texel there (`NO_CARD` when none): of
+// the instances whose bounds, grown by `slack` metres, hold `x`, the lit card facing most like `n`
+// whose captured surface under `x` lies within `slack` of it. (Every card in the table was lit
+// earlier in the frame.)
+public uint card_find(CardTables t, float3 x, float3 n, float slack, out int2 texel) {
     float best = 0.0;
-    float4 found = float4(0.0);
+    uint found = NO_CARD;
+    texel = int2(0);
     float4* inst = (float4*)g_buffers.ptr[t.instances];
     for (uint i = 0; i < t.instance_count; i++) {
         float4 lo = inst[i * 2];
@@ -54,8 +57,17 @@ public float4 card_lookup(CardTables t, float3 x, float3 n, float slack) {
             float4 nd = g_textures.tex[t.normal].Load(int3(px, 0));
             if (nd.w < 0.5 || abs(depth - nd.z) * r[9].w > slack) { continue; }
             best = facing;
-            found = float4(g_textures.tex[t.radiance].Load(int3(px, 0)).rgb, 1.0);
+            found = c;
+            texel = px;
         }
     }
     return found;
+}
+
+// The radiance the cards hold at world point `x` with normal `n` (w 1 when a card covers it,
+// else 0): `card_find`'s card.
+public float4 card_lookup(CardTables t, float3 x, float3 n, float slack) {
+    int2 px;
+    if (card_find(t, x, n, slack, px) == NO_CARD) { return float4(0.0); }
+    return float4(g_textures.tex[t.radiance].Load(int3(px, 0)).rgb, 1.0);
 }

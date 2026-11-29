@@ -252,17 +252,12 @@ impl Gather {
         self.hits
             .ensure(device, u64::from(count) * 16, "gather hits")?;
         let weight = (1.0 / (self.frames + 1) as f32).max(self.settings.floor);
-        let mut rows: Vec<[u32; 4]> = (0..4)
-            .map(|k| screen.inv_view_proj.row(k).to_array().map(f32::to_bits))
-            .collect();
-        rows.push(screen.eye.extend(voxel).to_array().map(f32::to_bits));
-        rows.push([screen.size.0, screen.size.1, size.0, size.1]);
-        rows.push([
-            screen.normals,
-            self.settings.rays,
-            self.frames,
-            weight.to_bits(),
-        ]);
+        let mut rows = screen_rows(
+            screen,
+            voxel,
+            size,
+            [self.settings.rays, self.frames, weight.to_bits()],
+        );
         // Last frame's view, and whether there is history to reproject (row 11's w).
         let history = pair.written[read];
         let (last_vp, last_eye) = self.last_view.unwrap_or((screen.view_proj, screen.eye));
@@ -365,8 +360,26 @@ fn lobes_row(lobes: Option<u32>) -> [u32; 4] {
     [lobes.map_or(0, |i| i + 1), 0, 0, 0]
 }
 
+/// The parameter rows Photon's screen passes share (`gi_screen.slang`): clip → world (0-3), the
+/// eye and `voxel` (4), the prepass's and the `target`'s sizes (5), and the normals target with
+/// three words of the pass's own (6).
+pub(crate) fn screen_rows(
+    screen: &GiScreen,
+    voxel: f32,
+    target: (u32, u32),
+    own: [u32; 3],
+) -> Vec<[u32; 4]> {
+    let mut rows: Vec<[u32; 4]> = (0..4)
+        .map(|k| screen.inv_view_proj.row(k).to_array().map(f32::to_bits))
+        .collect();
+    rows.push(screen.eye.extend(voxel).to_array().map(f32::to_bits));
+    rows.push([screen.size.0, screen.size.1, target.0, target.1]);
+    rows.push([screen.normals, own[0], own[1], own[2]]);
+    rows
+}
+
 /// Makes a compute pass's storage writes to `texture` visible to its later reads.
-fn storage_to_read(texture: Texture) -> Command {
+pub(crate) fn storage_to_read(texture: Texture) -> Command {
     use concordia_rhi::{Access, AccessFlags, Layout, Stages, TextureBarrier};
     let general = |access| Access {
         stages: Stages::COMPUTE,

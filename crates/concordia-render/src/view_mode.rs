@@ -3,6 +3,14 @@
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
+/// A view GI draws itself (`gi_view.slang`'s modes, in this order).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum GiView {
+    SurfaceCache,
+    Cards,
+    DistanceFields,
+}
+
 /// How the scene is drawn: the lit image, or a debug view of one input or cost.
 #[allow(non_camel_case_types)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, Reflect)]
@@ -64,6 +72,20 @@ pub enum ViewMode {
     /// The camera prepass's normals target, coloured as `normals` (M9 9.0b4; the prepass runs
     /// with normals for it).
     prepass_normals,
+    /// Photon's surface cache: the lit radiance its cards hold under each pixel, magenta where no
+    /// card covers it (M9 9.9b; black under other GI).
+    surface_cache,
+    /// Photon's cards: a colour per card covering each pixel, dark grey where none does.
+    cards,
+    /// Photon's global distance field, traced from the camera: its normal where a ray hits, as
+    /// `normals` colours it; black where none does.
+    distance_fields,
+    /// The diffuse GI irradiance each pixel receives (Photon's screen gather, or the probes'),
+    /// shown as a white surface would reflect it; black with GI off.
+    screen_gather,
+    /// Indirect light only: GI's diffuse and reflections (the environment's where GI is off),
+    /// without direct light or emission.
+    gi_only,
 }
 
 impl ViewMode {
@@ -82,7 +104,20 @@ impl ViewMode {
                 | Self::vsm_pages
                 | Self::vsm_levels
                 | Self::vsm_cache
+                | Self::surface_cache
+                | Self::screen_gather
+                | Self::gi_only
         )
+    }
+
+    /// Whether GI draws this view into a texture the forward pass shows (Photon's views).
+    pub(crate) fn gi_view(self) -> Option<GiView> {
+        match self {
+            Self::surface_cache => Some(GiView::SurfaceCache),
+            Self::cards => Some(GiView::Cards),
+            Self::distance_fields => Some(GiView::DistanceFields),
+            _ => None,
+        }
     }
 
     /// Whether the environment's sky is drawn behind the scene.

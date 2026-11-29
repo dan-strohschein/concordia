@@ -267,6 +267,9 @@ pub struct RenderSection {
     pub gi: concordia_render::gi::GiTechnique,
     /// `[render.probes]`: GI's probe volume (rays, probe counts, spacing, an optional fixed centre).
     pub probes: concordia_render::gi::GiSettings,
+    /// Photon's tier: `low` (probes), `medium`, `high` or `epic` (M9 9.9b); unset, the device's
+    /// default (`high` with hardware ray tracing, else `medium`).
+    pub gi_tier: Option<concordia_render::gi::GiTier>,
 }
 
 impl Default for RenderSection {
@@ -283,6 +286,7 @@ impl Default for RenderSection {
             vsm: Default::default(),
             gi: Default::default(),
             probes: Default::default(),
+            gi_tier: None,
         }
     }
 }

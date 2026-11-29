@@ -8,8 +8,8 @@ use concordia_studio::{CLAUDE_SKILL_FIELDS, Roster, SkillFile, default_roster, i
 
 /// The eight built-in skills the plan names (3.6), plus team comms (3.6b), animation (M2 2.4.5)
 /// navigation (M2 2.5a), sound design and music (M2 2.7a.2), the sample tour (M3 3.9a), and
-/// destruction and garments (M8 8.10b).
-const PLANNED: [&str; 23] = [
+/// destruction and garments (M8 8.10b), and tuning GI (M9 9.9b).
+const PLANNED: [&str; 24] = [
     "concordia-add-material",
     "concordia-animation-graphs",
     "concordia-author-behavior",
@@ -31,6 +31,7 @@ const PLANNED: [&str; 23] = [
     "concordia-team-comms",
     "concordia-terra-templates",
     "concordia-traffic",
+    "concordia-tune-gi",
     "concordia-ui",
     "concordia-write-playtest",
 ];
@@ -1551,6 +1552,63 @@ fn garments_skill_examples_are_real_params_and_components() {
         "Uniform",
         "anchors",
         "solver",
+    ] {
+        assert!(text.contains(needle), "the skill explains {needle}");
+    }
+}
+
+/// M9 9.9b: the GI skill's calls are real params, it shows every tier and GI view mode, and it
+/// says how to read GI's report and its passes' costs.
+#[test]
+fn tune_gi_skill_examples_are_real_params_and_show_every_tier_and_view() {
+    let text = skill("concordia-tune-gi");
+    let mut seen = std::collections::BTreeSet::new();
+    for (tool, args) in examples(text, "") {
+        match tool.as_str() {
+            "render_set_gi" => {
+                parses::<concordia_render::gi::RenderSetGiParams>(&tool, &args);
+                if let Some(tier) = args["tier"].as_str() {
+                    seen.insert(format!("tier {tier}"));
+                }
+            }
+            "capture_screenshot" => {
+                parses::<concordia_render::CaptureScreenshotParams>(&tool, &args);
+                if let Some(mode) = args["view_mode"].as_str() {
+                    seen.insert(format!("view {mode}"));
+                }
+            }
+            "render_stats" => parses::<concordia_render::RenderStatsParams>(&tool, &args),
+            _ => continue,
+        }
+        seen.insert(tool);
+    }
+    for needed in [
+        "render_set_gi",
+        "capture_screenshot",
+        "render_stats",
+        "tier medium",
+        "tier high",
+        "view surface_cache",
+        "view cards",
+        "view distance_fields",
+        "view screen_gather",
+        "view gi_only",
+    ] {
+        assert!(seen.contains(needed), "the skill shows {needed}: {seen:?}");
+    }
+    for needle in [
+        "low",
+        "epic",
+        "gi_tier",
+        "requested_tier",
+        "tier_reason",
+        "missing",
+        "stale",
+        "update_lag",
+        "perf_mode",
+        "gi.gather",
+        "gi.reflect",
+        "magenta",
     ] {
         assert!(text.contains(needle), "the skill explains {needle}");
     }

@@ -1167,6 +1167,35 @@ fn tech_artist_knows_the_mobility_hint() {
     }
 }
 
+/// The tech artist tunes GI (M9 9.9b): `render_set_gi` in its scope, the `concordia-tune-gi`
+/// skill preloaded, and its prompt naming the tool and the GI views.
+#[test]
+fn tech_artist_tunes_gi_with_its_tool_and_skill() {
+    let (_dir, roster) = roster();
+    let artist = roster
+        .role("tech-artist")
+        .expect("the tech artist is enabled");
+    for tool in ["render_set_gi", "render_stats", "capture_screenshot"] {
+        assert!(
+            artist.mcp_tools.iter().any(|t| t == tool),
+            "{tool}: {:?}",
+            artist.mcp_tools
+        );
+    }
+    assert!(
+        artist.skills.iter().any(|s| s == "concordia-tune-gi"),
+        "{:?}",
+        artist.skills
+    );
+    for needle in [
+        "mcp__concordia__render_set_gi",
+        "concordia-tune-gi",
+        "surface_cache",
+    ] {
+        assert!(artist.body.contains(needle), "the prompt explains {needle}");
+    }
+}
+
 /// The tech artist's M8 tools (8.10b): fracture recipes, destruction caches, garments, body
 /// proxies, and `component_set` to put a `Breakable` or `WornGarment` on an entity; 8.10c: where
 /// a garment's vertices are and painting its maps around them.

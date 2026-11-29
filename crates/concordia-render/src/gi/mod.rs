@@ -14,6 +14,7 @@ mod scene;
 mod settings;
 mod state;
 mod technique;
+mod tier;
 
 pub use api::{RenderSetGi, RenderSetGiParams, RenderSetGiResult};
 pub use error::GiError;
@@ -25,6 +26,8 @@ pub use settings::{Gi, GiSettings, GiTechnique};
 pub(crate) use state::GiState;
 pub(crate) use technique::GiFrame;
 pub use technique::{GiStats, PhotonStats};
+pub use tier::{GiTier, photon_supported};
+pub(crate) use tier::{Resolved, resolve};
 
 // Photon is built in steps; its GPU parts land before the passes that use them (9.2b on).
 #[cfg_attr(not(test), allow(dead_code))]

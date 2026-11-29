@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use super::gpu::GiPasses;
 use super::probe_technique::ProbeTechnique;
-use super::{Gi, GiSettings, GiTechnique};
+use super::{Gi, GiSettings, GiTechnique, GiTier, Resolved, resolve};
 use crate::{RenderError, RenderWorld};
 
 /// The screen inputs a technique reads, so the renderer runs the passes that make them (9.0b4).
@@ -46,6 +46,8 @@ pub(crate) struct GiFrame<'a> {
     pub sky: Option<([[f32; 3]; 9], f32)>,
     /// The camera prepass, when a technique reads it (M9 9.6a).
     pub screen: Option<crate::gi::photon::gather::GiScreen>,
+    /// How the frame is drawn (a technique draws its own debug views; M9 9.9b).
+    pub view_mode: crate::ViewMode,
 }
 
 /// One frame's GI work.
@@ -61,6 +63,9 @@ pub(crate) struct Prepared {
     /// specular instead of the environment (M9 9.7a), one per lobe in `ReflectionLobe::ALL`
     /// order (M9 9.7c); a lobe without one reads the first's.
     pub screen_reflection: [Option<u32>; 3],
+    /// A debug view's texture (half resolution) the forward pass shows in that view mode (M9
+    /// 9.9b).
+    pub view: Option<u32>,
 }
 
 /// A diffuse GI technique.
@@ -104,15 +109,22 @@ pub(crate) trait Technique: Send {
     }
 }
 
-/// The technique `gi` runs (`None` while off); the one place that matches on [`GiTechnique`].
-pub(crate) fn technique_for(gi: &Gi) -> Option<Box<dyn Technique>> {
-    match gi.technique {
-        GiTechnique::off => None,
-        GiTechnique::probes => Some(Box::new(ProbeTechnique::new(gi.settings))),
-        GiTechnique::photon => Some(Box::new(
-            crate::gi::photon::technique::PhotonTechnique::new(Default::default()),
-        )),
-    }
+/// The technique `gi` runs on `caps` (`None` while off) and its tier; with `resolve`, the only code
+/// that matches on [`GiTechnique`].
+pub(crate) fn technique_for(
+    gi: &Gi,
+    caps: &concordia_rhi::RhiCaps,
+) -> (Option<Box<dyn Technique>>, Resolved) {
+    use crate::gi::photon::technique::{PhotonSettings, PhotonTechnique};
+    let resolved = resolve(gi.technique, gi.tier, caps);
+    let technique: Option<Box<dyn Technique>> = match (resolved.technique, resolved.tier) {
+        (GiTechnique::off, _) => None,
+        (GiTechnique::probes, _) => Some(Box::new(ProbeTechnique::new(gi.settings))),
+        (GiTechnique::photon, tier) => Some(Box::new(PhotonTechnique::new(
+            PhotonSettings::for_tier(tier.unwrap_or(GiTier::high)),
+        ))),
+    };
+    (technique, resolved)
 }
 
 /// What GI did last frame (`render.stats` `gi`).
@@ -127,6 +139,15 @@ pub struct GiStats {
     /// Photon's surface cache, when Photon ran (M9 9.9a).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub photon: Option<PhotonStats>,
+    /// The tier that ran (`None` while off; M9 9.9b).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tier: Option<GiTier>,
+    /// The tier asked for (`None`: the device's default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requested_tier: Option<GiTier>,
+    /// Why the tier that ran differs from the one asked for, if it does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tier_reason: Option<String>,
 }
 
 /// Photon's surface cache as an agent sees it (`render.stats` `gi.photon`; M9 9.9a).
@@ -157,14 +178,28 @@ mod tests {
 
     #[test]
     fn gi_technique_factory_maps_each_setting() {
+        let caps = concordia_rhi::RhiCaps {
+            max_texture_3d: 2048,
+            ..crate::test_gpu::caps()
+        };
         let off = Gi::default();
-        assert!(technique_for(&off).is_none(), "off runs nothing");
+        assert!(technique_for(&off, &caps).0.is_none(), "off runs nothing");
         let probes = Gi {
             technique: GiTechnique::probes,
             ..Gi::default()
         };
-        let made = technique_for(&probes).expect("probes run a technique");
-        assert_eq!(made.name(), "probes");
+        let (made, _) = technique_for(&probes, &caps);
+        assert_eq!(made.expect("probes run a technique").name(), "probes");
+        let photon = |tier| Gi {
+            technique: GiTechnique::photon,
+            tier,
+            ..Gi::default()
+        };
+        let (made, ran) = technique_for(&photon(None), &caps);
+        assert_eq!(made.expect("Photon runs").name(), "photon");
+        assert_eq!(ran.tier, Some(GiTier::medium), "the device's default");
+        let (made, _) = technique_for(&photon(Some(GiTier::low)), &caps);
+        assert_eq!(made.expect("the low tier runs").name(), "probes");
     }
 
     /// Adds one named pass and no parameter block, reading `needs` from the screen.
@@ -191,6 +226,7 @@ mod tests {
                 params: None,
                 screen_gi: None,
                 screen_reflection: [None; 3],
+                view: None,
             }))
         }
         fn ray_queries(&self) -> bool {

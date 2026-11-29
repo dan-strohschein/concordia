@@ -36,7 +36,12 @@ export type ViewMode =
   | "vsm_levels"
   | "vsm_cache"
   | "shadow_mask"
-  | "prepass_normals";
+  | "prepass_normals"
+  | "surface_cache"
+  | "cards"
+  | "distance_fields"
+  | "screen_gather"
+  | "gi_only";
 
 /**
  * What the engine draws over the viewport.
