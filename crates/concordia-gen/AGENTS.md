@@ -4,6 +4,7 @@
 Generated content without APIs: the `ContentProvider` interface and registry, the `[gen]` engine module (`gen.list`, `gen.run`: write, import, record provenance in the sidecar), and the procedural providers. Meshes as GLB (3.7a); sound effects, scored music and tileable textures (3.7b); the Blender bridge and opt-in out-of-process plugins (3.7c, ADR-0085).
 
 ## Public entry points
+- The `Sdf` shapes' distances and `smooth_min` come from `concordia_sdf::analytic` (M9 P9): one set for the meshing and the distance fields' tests.
 - `ContentProvider` (`id`, `kind`, `version`, `extensions`, `request_schema`, `procedural`, `skins(request)` (the wearers' skins a request binds to; none by default), `generate(request, seed, &GenContext) -> Generated`), `GenContext { project, skins }` (`GenContext::new(project)`: no skins), `GenKind`, `inputs_hash` (provider, version, request, seed and input files)
 - `ProviderRegistry::procedural()` (the `mesh` provider), `with(provider)`
 - `GenModule::new(&GenConfig)` (`[gen]`): `GenList` / `GenRun` (`GenRunParams { provider, request, seed, path, actor }`) / `GenRestore` (`GenRestoreParams { actor }` → `restored`, `unchanged`, `skipped`)

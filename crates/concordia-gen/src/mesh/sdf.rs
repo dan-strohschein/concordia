@@ -5,6 +5,8 @@
 use std::collections::BTreeMap;
 
 use concordia_assets::MeshData;
+use concordia_core::math::Vec3;
+use concordia_sdf::analytic;
 
 use super::SdfShape;
 use super::build::{Builder, normalize};
@@ -23,31 +25,18 @@ fn distance(shapes: &[SdfShape], k: f32, p: [f32; 3]) -> f32 {
         .unwrap_or(f32::MAX)
 }
 
+/// `s`'s exact distance at `p` (`concordia-sdf`'s analytic shapes, M9 P9).
 fn shape(s: &SdfShape, p: [f32; 3]) -> f32 {
+    let p = Vec3::from(p);
     match s {
-        SdfShape::Sphere { center, radius } => {
-            let d = [p[0] - center[0], p[1] - center[1], p[2] - center[2]];
-            (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() - radius
-        }
+        SdfShape::Sphere { center, radius } => analytic::sphere(p, Vec3::from(*center), *radius),
         SdfShape::Box { center, half } => {
-            let q: [f32; 3] = std::array::from_fn(|i| (p[i] - center[i]).abs() - half[i]);
-            let outside = q.map(|c| c.max(0.0));
-            let out_len =
-                (outside[0] * outside[0] + outside[1] * outside[1] + outside[2] * outside[2])
-                    .sqrt();
-            out_len + q[0].max(q[1]).max(q[2]).min(0.0)
+            analytic::cuboid(p, Vec3::from(*center), Vec3::from(*half))
         }
     }
 }
 
-/// A polynomial smooth minimum (Quílez); `k = 0` is the plain minimum.
-pub(crate) fn smooth_min(a: f32, b: f32, k: f32) -> f32 {
-    if k <= 0.0 {
-        return a.min(b);
-    }
-    let h = (k - (a - b).abs()).max(0.0) / k;
-    a.min(b) - h * h * k * 0.25
-}
+pub(crate) use concordia_sdf::analytic::smooth_min;
 
 fn bounds(s: &SdfShape) -> ([f32; 3], [f32; 3]) {
     match s {

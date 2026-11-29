@@ -4,6 +4,7 @@
 Bounding-volume hierarchies for ray queries on the CPU: a binned-SAH tree over boxes, triangle meshes over it, and a two-level structure of instanced meshes, with refit. Shared by the path tracer (its own instances) and the renderer's GI (M4 4.8).
 
 ## Public entry points
+- `Bvh::closest(point, radius)` → `Closest { point, distance, prim }`, over `Tree::nearest` (boxes nearest first, pruned by the best so far) and `Triangle::closest_point` (Ericson's regions): the distance fields' query (M9 9.1a).
 - `Tree` (build over boxes, `refit`, `walk`), `Node` (the flattened layout the GPU reads).
 - `Bvh` (triangles: `build`, `refit`, `intersect`, `occluded`).
 - `Accel` / `Instance` / `InstanceHit` (two levels: `build`, `set_transforms`, `intersect`, `occluded`).

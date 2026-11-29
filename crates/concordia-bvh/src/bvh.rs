@@ -87,6 +87,50 @@ impl Tree {
         Ok(())
     }
 
+    /// Visits the primitives whose boxes lie within `radius` of `point`, nearest box first.
+    /// `leaf` returns the primitive's distance if it is nearer than any so far; the search then
+    /// shrinks to it, so only boxes that could hold something nearer are opened.
+    pub fn nearest(&self, point: Vec3, radius: f32, mut leaf: impl FnMut(u32, f32) -> Option<f32>) {
+        if self.nodes.is_empty() || radius.is_nan() {
+            return;
+        }
+        let mut best = radius;
+        let mut stack = [(0u32, 0.0f32); 64];
+        let mut top = 1;
+        while top > 0 {
+            top -= 1;
+            let (index, entry) = stack[top];
+            if entry > best {
+                continue;
+            }
+            let node = &self.nodes[index as usize];
+            if node.count > 0 {
+                let leaves = &self.order[node.first as usize..(node.first + node.count) as usize];
+                for &prim in leaves {
+                    if let Some(d) = leaf(prim, best) {
+                        best = best.min(d);
+                    }
+                }
+                continue;
+            }
+            let (left, right) = (index + 1, node.first);
+            let gap = |child: u32| box_distance(&self.nodes[child as usize], point);
+            let (dl, dr) = (gap(left), gap(right));
+            // Push the farther child first so the nearer one is opened next.
+            let order = match dl <= dr {
+                true => [(right, dr), (left, dl)],
+                false => [(left, dl), (right, dr)],
+            };
+            for (child, d) in order {
+                debug_assert!(top < stack.len(), "tree deeper than its stack");
+                if d <= best && top < stack.len() {
+                    stack[top] = (child, d);
+                    top += 1;
+                }
+            }
+        }
+    }
+
     /// Visits the primitives whose boxes `ray` crosses, nearest box first. `leaf` may shorten
     /// the ray (`t_max`) and returns true to stop.
     pub fn walk(&self, ray: &mut Ray, mut leaf: impl FnMut(u32, &mut Ray) -> bool) {
@@ -133,6 +177,17 @@ impl Tree {
     }
 }
 
+/// The triangle nearest a point: where on it, how far, and which.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Closest {
+    /// The nearest point on the triangle.
+    pub point: Vec3,
+    /// Its distance from the query point.
+    pub distance: f32,
+    /// The triangle's index.
+    pub prim: u32,
+}
+
 /// A hierarchy over a triangle list (hits name indices into that list).
 #[derive(Debug, Clone, Default)]
 pub struct Bvh {
@@ -173,6 +228,30 @@ impl Bvh {
         nearest
     }
 
+    /// The triangle nearest `point` within `radius` (M9 9.1a: distance fields; ties keep the
+    /// lowest index).
+    pub fn closest(&self, point: Vec3, radius: f32) -> Option<Closest> {
+        let mut found: Option<Closest> = None;
+        self.tree.nearest(point, radius, |prim, best| {
+            let at = self.triangles[prim as usize].closest_point(point);
+            let distance = (at - point).length();
+            let better = match found {
+                Some(f) => distance < f.distance || (distance == f.distance && prim < f.prim),
+                None => distance <= best,
+            };
+            if !better {
+                return None;
+            }
+            found = Some(Closest {
+                point: at,
+                distance,
+                prim,
+            });
+            Some(distance)
+        });
+        found
+    }
+
     /// True if anything blocks `ray` (shadow rays; stops at the first hit).
     pub fn occluded(&self, ray: &Ray) -> bool {
         let mut blocked = false;
@@ -205,6 +284,11 @@ impl Bvh {
     pub fn order(&self) -> &[u32] {
         self.tree.order()
     }
+}
+
+/// How far `p` is from `node`'s box (0 inside it).
+fn box_distance(node: &Node, p: Vec3) -> f32 {
+    (node.min - p).max(p - node.max).max(Vec3::ZERO).length()
 }
 
 /// The entry distance into `node`'s box, if the ray crosses it within its range.
