@@ -149,12 +149,18 @@ impl GpuClipmap {
         let (mut instance_rows, mut brick_rows) = (Vec::new(), Vec::new());
         let mut jobs = Vec::new();
         for k in 0..self.levels.len() {
+            let (lo, hi) = self
+                .model
+                .level_bounds(k)
+                .unwrap_or((Vec3::ZERO, Vec3::ZERO));
             params.push([
                 self.voxel(k).to_bits(),
                 self.res,
                 self.truncation(k).to_bits(),
                 self.levels[k].index,
             ]);
+            params.push(lo.extend(0.0).to_array().map(f32::to_bits));
+            params.push(hi.extend(0.0).to_array().map(f32::to_bits));
             let bricks = self.model.take_dirty(k, budget);
             if bricks.is_empty() {
                 continue;
@@ -295,9 +301,15 @@ impl GpuClipmap {
         Ok(out)
     }
 
-    /// The bindless index of the levels' parameter rows (`clipmap.slang`'s `clip_level`).
+    /// The bindless index of the levels' parameter rows (`clipmap.slang`'s `clip_level`; three
+    /// per level: voxel, resolution, truncation and texture; the bounds' min; their max).
     pub(crate) fn params_index(&self) -> u32 {
         self.params.index()
+    }
+
+    /// Its levels.
+    pub(crate) fn levels(&self) -> u32 {
+        self.levels.len() as u32
     }
 
     /// Each ray's first hit on level `k` (`clip_trace`), or `None` (tests; 9.5's tracer uses

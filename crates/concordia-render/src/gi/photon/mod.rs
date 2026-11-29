@@ -3,8 +3,12 @@
 pub(crate) mod capture;
 #[cfg(test)]
 mod capture_tests;
+pub(crate) mod card_light;
+#[cfg(test)]
+mod card_light_tests;
 pub(crate) mod clipmap_gpu;
 #[cfg(test)]
 mod clipmap_tests;
+pub(crate) mod scene;
 pub(crate) mod sdf_atlas;
 pub(crate) mod surface_cache;

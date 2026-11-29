@@ -46,6 +46,16 @@ pub struct GiSun {
     pub illuminance: Vec3,
 }
 
+impl GiSun {
+    /// The world's sun (its first directional light), if any.
+    pub(crate) fn of(world: &crate::RenderWorld) -> Option<Self> {
+        world.lights.first().map(|l| Self {
+            direction: l.direction,
+            illuminance: Vec3::from(l.light.color) * l.light.illuminance_lux,
+        })
+    }
+}
+
 /// A point or spot light as GI sees it (physical units).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GiLight {
@@ -61,6 +71,27 @@ pub struct GiLight {
     pub spot: (f32, f32),
     /// Casts shadows (GI traces a shadow ray to it).
     pub shadowed: bool,
+}
+
+impl GiLight {
+    /// A scene light in GI's physical units.
+    pub(crate) fn from_punctual(l: &crate::PunctualLight) -> Self {
+        let spot = match l.kind {
+            crate::PunctualKind::Point => (0.0, 1.0),
+            crate::PunctualKind::Spot { inner, outer } => {
+                let cone = concordia_render_types::SpotCone::new(inner, outer);
+                (cone.scale, cone.offset)
+            }
+        };
+        Self {
+            position: l.position,
+            range: l.range,
+            direction: l.direction,
+            intensity: Vec3::from(l.color) * crate::lighting::candela(l.intensity_lumens),
+            spot,
+            shadowed: l.shadows.is_some(),
+        }
+    }
 }
 
 /// One frame's inputs to the probe update.
@@ -623,7 +654,7 @@ fn valid(inputs: &GiInputs) -> Result<ProbeGrid, RenderError> {
 }
 
 /// Four rows per light: position + range, axis, intensity, (spot scale, offset, shadowed, 0).
-fn light_rows(lights: &[GiLight]) -> Vec<[f32; 4]> {
+pub(crate) fn light_rows(lights: &[GiLight]) -> Vec<[f32; 4]> {
     lights
         .iter()
         .flat_map(|l| {

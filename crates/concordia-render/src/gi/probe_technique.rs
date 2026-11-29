@@ -9,7 +9,7 @@ use concordia_core::math::{Mat4, UVec3, Vec3};
 
 use super::technique::{GiFrame, Prepared, ScreenInputs, Technique};
 use super::{GiInputs, GiInstance, GiLight, GiProbes, GiScene, GiSettings, GiSun, ProbeGrid};
-use crate::{PunctualKind, RenderError, RenderWorld};
+use crate::{RenderError, RenderWorld};
 
 /// Updates run at once when the lattice resets (each adds a bounce): the first `WARMUP_FAST` with
 /// hysteresis 0.5, then until `WARMUP_SETTLE` with 0.9, then the steady weight, so the round-robin
@@ -164,36 +164,14 @@ impl ProbeTechnique {
             grid: grid(&self.settings, camera),
             rays: self.settings.rays,
             frame: self.frame,
-            sun: world.lights.first().map(|l| GiSun {
-                direction: l.direction,
-                illuminance: Vec3::from(l.light.color) * l.light.illuminance_lux,
-            }),
-            lights: world.punctual.iter().map(gi_light).collect(),
+            sun: GiSun::of(world),
+            lights: world.punctual.iter().map(GiLight::from_punctual).collect(),
             sky: sky.map(|(sh, intensity)| sh.map(|c| Vec3::from(c) * intensity)),
             light_events,
             hysteresis: super::BASE_HYSTERESIS,
             relocate: false,
             moved: self.moved.iter().map(|(b, _)| *b).collect(),
         }
-    }
-}
-
-/// A punctual light in GI's physical units.
-fn gi_light(l: &crate::PunctualLight) -> GiLight {
-    let spot = match l.kind {
-        PunctualKind::Point => (0.0, 1.0),
-        PunctualKind::Spot { inner, outer } => {
-            let cone = concordia_render_types::SpotCone::new(inner, outer);
-            (cone.scale, cone.offset)
-        }
-    };
-    GiLight {
-        position: l.position,
-        range: l.range,
-        direction: l.direction,
-        intensity: Vec3::from(l.color) * crate::lighting::candela(l.intensity_lumens),
-        spot,
-        shadowed: l.shadows.is_some(),
     }
 }
 

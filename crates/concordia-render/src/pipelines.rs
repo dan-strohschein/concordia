@@ -623,7 +623,7 @@ impl Pipelines {
         };
         let raster = Raster {
             fragment: Some(fragment),
-            colors: crate::gi::photon::surface_cache::CacheTarget::ALL
+            colors: crate::gi::photon::surface_cache::CacheTarget::CAPTURED
                 .map(|t| t.format())
                 .to_vec(),
             depth: DepthState {
@@ -658,7 +658,7 @@ impl Pipelines {
         let pipeline = device.create_graphics_pipeline(&GraphicsPipelineDesc {
             vertex: self.sky.0.clone(),
             fragment: Some(fragment),
-            color_formats: crate::gi::photon::surface_cache::CacheTarget::ALL
+            color_formats: crate::gi::photon::surface_cache::CacheTarget::CAPTURED
                 .map(|t| t.format())
                 .to_vec(),
             depth: Some(DepthState {

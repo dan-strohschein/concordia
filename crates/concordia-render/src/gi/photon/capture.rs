@@ -12,7 +12,7 @@ use concordia_rhi::{
 };
 
 use super::surface_cache::CacheTarget;
-use crate::graph::{PassContext, RenderGraph, Use};
+use crate::graph::{GraphTexture, PassContext, RenderGraph, Use};
 use crate::pipelines::DEPTH;
 use crate::renderer::desc;
 
@@ -24,70 +24,115 @@ pub(crate) struct CaptureDraw {
     pub rect: Rect,
 }
 
-/// This frame's captures into the cache's atlas.
+/// This frame's work on the cache's atlas: captures, then lighting.
 pub(crate) struct CapturePass {
+    /// The cards captured (none: only lighting this frame).
     pub draws: Vec<CaptureDraw>,
     /// Clears a rectangle (a full-screen triangle writing zeros and far depth).
     pub clear: Pipeline,
     /// The atlas textures, in [`CacheTarget::ALL`] order.
-    pub textures: [Texture; 3],
+    pub textures: [Texture; 4],
     pub side: NonZeroU32,
-    /// The atlas's first use: clear it whole (its contents are undefined).
+    /// The captured textures' first use: clear them whole (their contents are undefined).
     pub first_use: bool,
+    /// The lighting commands (M9 9.4a) and whether they write the radiance texture first.
+    pub light: Option<(Vec<Command>, bool)>,
 }
 
-/// The usage the atlas textures are made with.
+/// The usage the captured textures are made with.
 pub(crate) const ATLAS_USAGE: TextureUsage = TextureUsage::SAMPLED
     .union(TextureUsage::BINDLESS)
     .union(TextureUsage::RENDER_TARGET)
     .union(TextureUsage::COPY_SRC);
 
-/// Adds `gi.capture` to the frame.
+/// Adds `gi.capture` (when cards are captured) and `gi.card_light` (when lit) to the frame.
 pub(crate) fn add_capture(graph: &mut RenderGraph, pass: CapturePass) {
-    let size = (pass.side, pass.side);
-    let initial = match pass.first_use {
-        true => Layout::Undefined,
-        false => Layout::ShaderRead,
-    };
-    let targets: Vec<_> = CacheTarget::ALL
+    let first_light = pass.light.as_ref().is_some_and(|(_, first)| *first);
+    let targets: Vec<GraphTexture> = CacheTarget::ALL
         .iter()
         .zip(pass.textures)
-        .map(|(target, texture)| {
+        .map(|(&target, texture)| {
+            let fresh = match target {
+                CacheTarget::Radiance => first_light,
+                _ => pass.first_use,
+            };
             let desc = TextureDesc {
                 width: pass.side,
                 height: pass.side,
                 format: target.format(),
-                usage: ATLAS_USAGE,
+                usage: target.usage(),
                 ..TextureDesc::default()
             };
             graph.import_texture(
                 &format!("surface cache {target:?}"),
                 texture,
                 desc,
-                initial,
+                if fresh {
+                    Layout::Undefined
+                } else {
+                    Layout::ShaderRead
+                },
                 Some(Layout::ShaderRead),
             )
         })
         .collect();
+    let captured = [targets[0], targets[1], targets[2]];
+    if !pass.draws.is_empty() {
+        add_draws(
+            graph,
+            captured,
+            pass.draws,
+            pass.clear,
+            pass.first_use,
+            pass.side,
+        );
+    }
+    if let Some((commands, _)) = pass.light {
+        let radiance = targets[3];
+        graph.add_pass_recorded(
+            "gi.card_light",
+            move |p| {
+                for t in captured {
+                    p.uses(t, Use::SampledRead);
+                }
+                p.uses(radiance, Use::StorageWrite);
+                p.side_effect();
+            },
+            Some(Box::new(move |ctx: &mut PassContext<'_>| {
+                ctx.commands.commands.extend(commands.iter().cloned());
+                Ok(())
+            })),
+        );
+    }
+}
+
+/// The capture render pass: every card's square cleared and drawn.
+fn add_draws(
+    graph: &mut RenderGraph,
+    targets: [GraphTexture; 3],
+    draws: Vec<CaptureDraw>,
+    clear: Pipeline,
+    first_use: bool,
+    side: NonZeroU32,
+) {
     let depth = graph.create_texture(desc(
-        size,
+        (side, side),
         DEPTH,
         SampleCount::X1,
         TextureUsage::RENDER_TARGET,
         "surface cache depth",
     ));
-    let uses = targets.clone();
     graph.add_pass_recorded(
         "gi.capture",
         move |p| {
-            for t in &uses {
-                p.uses(*t, Use::ColorWrite);
+            for t in targets {
+                p.uses(t, Use::ColorWrite);
             }
             p.uses(depth, Use::DepthWrite);
             p.side_effect();
         },
         Some(Box::new(move |ctx: &mut PassContext<'_>| {
-            let load = match pass.first_use {
+            let load = match first_use {
                 true => LoadOp::Clear(ClearValue::Color([0.0; 4])),
                 false => LoadOp::Load,
             };
@@ -110,8 +155,8 @@ pub(crate) fn add_capture(graph: &mut RenderGraph, pass: CapturePass) {
                 }),
                 extent: None,
             }));
-            for draw in &pass.draws {
-                record_card(&mut ctx.commands.commands, draw, pass.clear);
+            for draw in &draws {
+                record_card(&mut ctx.commands.commands, draw, clear);
             }
             ctx.commands.push(Command::EndRenderPass);
             Ok(())

@@ -77,18 +77,10 @@ float3 direct(float4* p, uint4* u, Bvh b, float3 x, float3 n) {
     }
     float4* lights = (float4*)g_buffers.ptr[u[5].x];
     for (uint i = 0; i < u[5].y; i++) {
-        float4 pr = lights[i * 4];
-        float3 to_light = pr.xyz - x;
-        float d2 = dot(to_light, to_light);
-        if (d2 >= pr.w * pr.w) continue;
-        float3 l = to_light * rsqrt(max(d2, 1e-8));
-        float ndl = dot(n, l);
-        if (ndl <= 0.0) continue;
-        float4 spot = lights[i * 4 + 3];
-        float att = distance_attenuation(d2, pr.w) * spot_attenuation(dot(-l, lights[i * 4 + 1].xyz), spot.x, spot.y);
-        if (att <= 0.0) continue;
-        if (spot.z > 0.5 && blocked(u, b, from, l, sqrt(d2) - eps)) continue;
-        e += lights[i * 4 + 2].rgb * att * ndl;
+        LightSample s = punctual_sample(lights, i, x, n);
+        if (!s.reaches) continue;
+        if (s.shadowed && blocked(u, b, from, s.l, s.dist - eps)) continue;
+        e += s.e;
     }
     return e;
 }

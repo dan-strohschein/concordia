@@ -8,18 +8,23 @@ import bindless;
 import sdf;
 import wrap;
 
-// A level's row: voxel (float bits), resolution, truncation (float bits), texture.
-public struct ClipLevel { public float voxel; public uint res; public float trunc; public uint tex; };
+// A level's three rows: voxel (float bits), resolution, truncation (float bits), texture; the
+// bounds' min; their max.
+public struct ClipLevel { public float voxel; public uint res; public float trunc; public uint tex; public float3 lo; public float3 hi; };
 
 public ClipLevel clip_level(uint params, uint k) {
-    uint4 r = ((uint4*)g_buffers.ptr[params])[k];
+    uint4* r = ((uint4*)g_buffers.ptr[params]) + k * 3;
     ClipLevel l;
-    l.voxel = asfloat(r.x);
-    l.res = r.y;
-    l.trunc = asfloat(r.z);
-    l.tex = r.w;
+    l.voxel = asfloat(r[0].x);
+    l.res = r[0].y;
+    l.trunc = asfloat(r[0].z);
+    l.tex = r[0].w;
+    l.lo = asfloat(r[1].xyz);
+    l.hi = asfloat(r[2].xyz);
     return l;
 }
+
+public bool clip_holds(ClipLevel l, float3 p) { return all(p >= l.lo) && all(p <= l.hi); }
 
 // The level's distance at `p` (trilinear; the repeat sampler wraps the toroidal texture).
 public float clip_distance(ClipLevel l, float3 p) {
@@ -27,19 +32,39 @@ public float clip_distance(ClipLevel l, float3 p) {
     return g_textures.tex3d[l.tex].SampleLevel(g_textures.samplers[SAMPLER_LINEAR_REPEAT], uvw, 0.0).r;
 }
 
-// The first hit along `dir` (unit) from `origin` within (`t_min`, `t_max`) on a level whose
-// bounds are `lo`..`hi`: where the ray comes within half a voxel of a surface; -1 for a miss.
-public float clip_trace(ClipLevel l, float3 lo, float3 hi, float3 origin, float3 dir, float t_min, float t_max) {
+// The first hit along `dir` (unit) from `origin` within (`t_min`, `t_max`) on one level: where
+// the ray comes within half a voxel of a surface; -1 for a miss (or on leaving the level).
+public float clip_trace(ClipLevel l, float3 origin, float3 dir, float t_min, float t_max) {
     float eps = 0.5 * l.voxel;
     float t = t_min;
     for (uint i = 0; i < 256 && t <= t_max; i++) {
         float3 p = origin + dir * t;
-        if (any(p < lo) || any(p > hi)) { return -1.0; }
+        if (!clip_holds(l, p)) { return -1.0; }
         float d = clip_distance(l, p);
         if (d < eps) { return t; }
         t += max(d, eps * 0.5);
     }
     return -1.0;
+}
+
+// Whether nothing lies along `dir` (unit) from `origin` within `dist` on the clipmap's `levels`
+// (finest first: the march moves to a coarser level as it leaves one; beyond them all, open). For
+// shadow rays; the caller starts `origin` clear of its own surface.
+public bool clip_visible(uint params, uint levels, float3 origin, float3 dir, float dist) {
+    float t = 0.0;
+    for (uint k = 0; k < levels; k++) {
+        ClipLevel l = clip_level(params, k);
+        float eps = 0.5 * l.voxel;
+        for (uint i = 0; i < 128 && t < dist; i++) {
+            float3 p = origin + dir * t;
+            if (!clip_holds(l, p)) { break; }
+            float d = clip_distance(l, p);
+            if (d < eps) { return false; }
+            t += max(d, eps);
+        }
+        if (t >= dist) { return true; }
+    }
+    return true;
 }
 
 struct ComposePush {
