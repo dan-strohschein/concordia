@@ -7,6 +7,8 @@ editor/ui/dist/
 .DS_Store
 *.profraw
 .claude/settings.local.json
+# The temporary copies Claude Code writes while saving its local settings.
+.claude/settings.local.json.tmp.*
 *.pending-snap
 .env*
 __pycache__/
