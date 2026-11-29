@@ -2,8 +2,8 @@
 
 use concordia_assets::{AssetRef, Material, MeshData};
 
-use super::technique::{GiFrame, GiStats, Prepared, ScreenInputs, Technique, technique_for};
 use super::Gi;
+use super::technique::{GiFrame, GiStats, Prepared, ScreenInputs, Technique, technique_for};
 use crate::RenderError;
 
 /// GI as the renderer runs it.
