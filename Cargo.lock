@@ -1269,6 +1269,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "concordia-photon"
+version = "0.0.0"
+dependencies = [
+ "concordia-assets",
+ "concordia-bvh",
+ "concordia-core",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "concordia-physics"
 version = "0.0.0"
 dependencies = [

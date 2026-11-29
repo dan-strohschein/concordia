@@ -140,6 +140,11 @@ Six steps, each its own branch and PR from `main`, in this order. 9.0b2 and 9.0b
 ### As built
 (Each step adds its entry here, newest first.)
 
+**9.3a: cards, the atlas and the capture budget** (2026-11-29; ADR-0200, ADR-0202).
+- `concordia-photon` (new; CPU only; ADR-0200 puts Photon's passes in `concordia-render` and its renderer-free parts here): `cards::place_cards` (dominant-axis groups split into depth layers, the nearest merged down to `max_cards`), `Card::{resolution, lod_for}`, `cards::coverage`; `atlas::Atlas` (a deterministic power-of-two quadtree whose freed squares merge back) and `atlas::schedule` (the per-frame capture budget).
+- **Tests (first):** `cards_cover_every_visible_surface_of_test_meshes` (a box, a sphere, a torus, a room without a ceiling with walls both sides, a plane: ≥ 99% each), `depth_layers_are_what_covers_a_hole` (one card per facing covers under 90% of the torus), `card_count_is_capped_and_placement_is_deterministic`, `card_resolution_follows_its_size_and_lod`, `bad_meshes_and_settings_are_refused`, `atlas_allocation_is_deterministic_and_reuses_freed_space`, `a_full_atlas_refuses_and_bad_sizes_are_errors`, `capture_respects_the_per_frame_budget_and_prioritizes_by_screen_size`.
+- **Done ahead of 9.2** (it needs no GPU), so the order of the plan's phases is kept for everything that does.
+
 **9.0b5: probe fixes for the radiance cache** (2026-11-29; ADR-0104 amended; both backlog lines removed).
 - Origin cell: rounded once on the CPU, parameter row 24 (`GiVolume::origin_cell`); `gi_origin_cell` is gone from the shaders. Pinned by `the_parameter_block_carries_the_origin_cell` and `origin_cell_agrees_between_cpu_and_gpu_on_half_cells` (a check kernel, `gi_check.slang`, writes every slot's world cell; `probe_at` maps each back).
 - Relocation after moves: `UpdateReport::changed` (world bounds of moved, added and removed placements, by exact transform, counting repeats); `GiInputs::moved` (row 25 and a bounds buffer); probes whose grid points lie within the bounds grown by a spacing are **traced every update** (the round-robin and inactive-probe skips would otherwise leave relocation reading stale rays; found by the test) and relocated; `ProbeTechnique` keeps each bound for 8 updates and drops them on a lattice reset. `GiProbes::probe_states` reads offsets back.
@@ -288,6 +293,7 @@ See *Phase 9.0b plan* in the refinement section: Vulkan ray queries, the `gi::Te
   - `global_sdf_trace_agrees_with_mesh_sdf_trace_near_the_camera`.
 
 ### Phase 9.3: Surface cache: cards and capture
+**Refined (2026-11-29), in two steps:** **9.3a** (`m9/9.3a-cards`; ADR-0200, ADR-0202): the new `concordia-photon` crate with card placement, coverage, the atlas and the capture budget, CPU only, with `cards_cover_every_visible_surface_of_test_meshes`, `atlas_allocation_is_deterministic_and_reuses_freed_space` and `capture_respects_the_per_frame_budget_and_prioritizes_by_screen_size`. **9.3b**: the capture pass in `concordia-render` (`gi::photon`): the material program rasterized per card into the atlas's albedo, normal, emission and opacity, with `card_capture_matches_material_eval`. Done in this order because 9.3a needs no GPU (the M9 references were being blessed) and 9.3b needs 9.2's scene representation only for hits, not for capture.
 - **Deliverables:**
   - automatic card placement per mesh (oriented boxes from surface clustering, a capped count) and card LODs by screen size;
   - a capture pass that rasterizes the material (via the 2.3 material program) into an atlas of albedo, normal, emissive and opacity;

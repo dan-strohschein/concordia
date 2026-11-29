@@ -1,0 +1,21 @@
+# ADR-0202: The surface cache
+- Status: Accepted in part (M9 9.3a, 2026-11-29: cards, the atlas, the capture budget); capture (9.3b) and lighting (9.4) are added as they are built
+- Date: 2026-11-29
+- Builds on: ADR-0200 (Photon's architecture), ADR-0068 (the material programs that capture will run)
+
+## Context
+A GI ray that hits a surface needs its lit colour without shading the full material at the hit. Photon keeps, per mesh, a few cards that capture the material (albedo, normal, emission, opacity) into a shared atlas, lit later in the cards themselves; a hit reads the card under it.
+
+## Decision
+1. **Cards** are axis-aligned boxes in the mesh's space, each seeing the surfaces that face one of the six axes from its front face. Triangles group by dominant axis, each group splits into depth layers at gaps over 5% of the mesh's size (so a torus's hole or a room's inside gets its own card), and the two nearest layers of one facing merge until the count fits (32 by default, at least 6). Placement is deterministic. Test meshes reach ≥ 99% coverage; without layers a torus falls under 90%.
+2. **Resolution and LOD:** texels per metre across the card's two tangent axes, halved per LOD; a card's LOD follows its size on screen.
+3. **Atlas:** one power-of-two square; a quadtree gives each card the smallest power-of-two square holding it, first free depth-first, with freed squares merging back. Deterministic for a given sequence of requests.
+4. **Capture budget:** per frame, cards largest on screen first (ties by id) until the texel budget is spent, smaller ones filling what remains; the first is captured even over budget so a large card isn't starved.
+
+## Consequences
+- Axis-aligned cards can't see into deep cavities; coverage is measured per mesh and reported (the GI report, 9.9), and hits there fall back to the mesh's mean material (the plan's risk table).
+- Power-of-two squares waste up to three quarters of a long card's square; a shelf packer can replace the quadtree later without changing the cards.
+
+## Alternatives considered
+- **Oriented cards from PCA of surface clusters:** fewer cards on rotated geometry, but less predictable and harder to test; the meshes are in their own space, mostly axis-aligned.
+- **A card per triangle cluster with arbitrary planes:** better coverage of curved shapes at a much higher card count.
