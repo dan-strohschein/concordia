@@ -506,6 +506,29 @@ fn gi_setting_parses_and_rejects_bad_values() {
     }
 }
 
+/// `[render] gi_tier` (M9 9.9b) picks Photon's tier (`low`, `medium`, `high`, `epic`; none: the
+/// device's default); a bad name is refused when the project loads, naming the key and the value.
+#[test]
+fn gi_tier_parses_and_rejects_bad_names() {
+    use concordia_render::gi::{GiTechnique, GiTier};
+    let render = |text: &str| {
+        let (_dir, project) = project_with(text);
+        project.map(|p| p.manifest.render.unwrap_or_default())
+    };
+    assert_eq!(render("[render]\n").unwrap().gi_tier, None);
+    let set = render("[render]\ngi = \"photon\"\ngi_tier = \"medium\"\n").unwrap();
+    assert_eq!(
+        (set.gi, set.gi_tier),
+        (GiTechnique::photon, Some(GiTier::medium))
+    );
+    let err = render("[render]\ngi = \"photon\"\ngi_tier = \"ultra\"\n").unwrap_err();
+    assert!(matches!(err, AppError::Manifest { .. }), "{err}");
+    let text = err.to_string();
+    for word in ["gi_tier", "ultra", "medium"] {
+        assert!(text.contains(word), "{text}");
+    }
+}
+
 /// `[render] closure_budget` may lower the platform's closure budget (8 on Metal) but never raise
 /// it: values outside 1..=8 are refused when the project loads (ADR-0068).
 #[test]

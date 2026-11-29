@@ -134,6 +134,7 @@ impl Technique for ProbeTechnique {
             passes,
             screen_gi: None,
             screen_reflection: [None; 3],
+            view: None,
             params: Some(probes.params_index()),
         }))
     }

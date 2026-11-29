@@ -2,28 +2,34 @@
 
 use concordia_assets::{AssetRef, Material, MeshData};
 
-use super::Gi;
 use super::technique::{GiFrame, GiStats, Prepared, ScreenInputs, Technique, technique_for};
+use super::{Gi, Resolved};
 use crate::RenderError;
 
 /// GI as the renderer runs it.
 #[derive(Default)]
 pub(crate) struct GiState {
-    gi: Gi,
     technique: Option<Box<dyn Technique>>,
+    /// What the settings resolved to on the device (`None` before the first `set`).
+    resolved: Option<Resolved>,
     stats: GiStats,
 }
 
 impl GiState {
-    /// Chooses the technique and volume (refusing settings out of range); a new technique starts
-    /// fresh, the same one takes the new settings.
-    pub(crate) fn set(&mut self, gi: Gi) -> Result<(), RenderError> {
+    /// Chooses the technique, tier and volume for a device's `caps` (refusing settings out of
+    /// range); a new technique or tier starts fresh, the same one takes the new settings.
+    pub(crate) fn set(&mut self, gi: Gi, caps: &concordia_rhi::RhiCaps) -> Result<(), RenderError> {
         gi.settings.validate()?;
-        match (&mut self.technique, gi.technique == self.gi.technique) {
+        let resolved = super::resolve(gi.technique, gi.tier, caps);
+        let same = self
+            .resolved
+            .as_ref()
+            .is_some_and(|r| (r.technique, r.tier) == (resolved.technique, resolved.tier));
+        match (&mut self.technique, same) {
             (Some(running), true) => running.configure(&gi.settings),
-            _ => self.technique = technique_for(&gi),
+            _ => self.technique = technique_for(&gi, caps).0,
         }
-        self.gi = gi;
+        self.resolved = Some(resolved);
         Ok(())
     }
 
@@ -90,6 +96,9 @@ impl GiState {
                 .flat_map(|p| p.passes.iter().map(|(name, _)| (*name).to_owned()))
                 .collect(),
             photon: self.technique.as_ref().and_then(|t| t.photon_stats()),
+            tier: self.resolved.as_ref().and_then(|r| r.tier),
+            requested_tier: self.resolved.as_ref().and_then(|r| r.requested),
+            tier_reason: self.resolved.as_ref().and_then(|r| r.reason.clone()),
         };
         Ok(prepared)
     }
@@ -121,5 +130,12 @@ impl GiState {
     /// What GI did last frame.
     pub(crate) fn stats(&self) -> &GiStats {
         &self.stats
+    }
+
+    /// Adds the passes the frame added for the technique beyond its own (the surface cache's).
+    pub(crate) fn note_passes(&mut self, passes: &[&'static str]) {
+        self.stats
+            .passes
+            .extend(passes.iter().map(|p| (*p).to_owned()));
     }
 }

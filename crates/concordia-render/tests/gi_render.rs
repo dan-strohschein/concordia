@@ -86,6 +86,7 @@ fn band(image: &Image, rows: std::ops::Range<u32>) -> f32 {
 
 fn probes() -> Gi {
     Gi {
+        tier: None,
         technique: GiTechnique::probes,
         settings: GiSettings {
             probes: [6, 6, 6],
@@ -138,6 +139,7 @@ fn gi_settings_refuse_out_of_range_values() {
         },
     ] {
         let gi = Gi {
+            tier: None,
             technique: GiTechnique::probes,
             settings: bad,
         };
@@ -201,6 +203,7 @@ fn gi_light_leak_test_thin_wall() {
     );
     renderer
         .set_gi(Gi {
+            tier: None,
             technique: GiTechnique::probes,
             settings: GiSettings {
                 probes: [12, 6, 6],

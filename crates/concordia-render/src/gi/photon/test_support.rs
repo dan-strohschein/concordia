@@ -67,6 +67,7 @@ impl Technique for Lit {
             params: None,
             screen_gi: None,
             screen_reflection: [None; 3],
+            view: None,
         }))
     }
     fn ray_queries(&self) -> bool {
@@ -178,22 +179,34 @@ impl Boxes {
 
     /// One 64 × 64 frame seen from `eye`.
     pub(super) fn frame(&mut self, renderer: &mut Renderer, eye: Vec3, target: Vec3) {
+        let view = View {
+            eye,
+            target,
+            projection: Default::default(),
+        };
+        self.image(renderer, view, crate::ViewMode::default(), (64, 64));
+    }
+
+    /// One frame of `view` in `mode` at `size`, read back.
+    pub(super) fn image(
+        &mut self,
+        renderer: &mut Renderer,
+        view: View,
+        mode: crate::ViewMode,
+        (width, height): (u32, u32),
+    ) -> crate::Image {
         let request = RenderRequest {
             camera: None,
-            view: Some(View {
-                eye,
-                target,
-                projection: Default::default(),
-            }),
-            width: 64,
-            height: 64,
+            view: Some(view),
+            width,
+            height,
             overlays: None,
-            view_mode: crate::ViewMode::default(),
+            view_mode: mode,
             debug: Vec::new(),
             ui: Default::default(),
         };
         let world = RenderWorld::extract(&self.world);
-        renderer.render(&world, &mut self.assets, &request).unwrap();
+        renderer.render(&world, &mut self.assets, &request).unwrap()
     }
 }
 

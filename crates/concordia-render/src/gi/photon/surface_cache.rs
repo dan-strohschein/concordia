@@ -163,6 +163,8 @@ pub(crate) struct SurfaceCache {
     trace_scene: Option<super::tracer::TraceScene>,
     /// This frame's gathers (diffuse, reflections), set by the technique (M9 9.6a, 9.7a).
     gathers: Vec<super::gather::GatherWork>,
+    /// This frame's debug view, set by the technique (M9 9.9b).
+    view: Option<super::view::ViewWork>,
     tables: super::card_tables::CardTables,
     cards: BTreeMap<AssetRef, Vec<Card>>,
     entries: BTreeMap<(EntityId, usize), CachedCard>,
@@ -231,6 +233,7 @@ impl SurfaceCache {
             lighting: None,
             trace_scene: None,
             gathers: Vec::new(),
+            view: None,
             tables: Default::default(),
             cards: BTreeMap::new(),
             entries: BTreeMap::new(),
@@ -519,6 +522,16 @@ impl SurfaceCache {
     /// Hands the frame one of the technique's gathers (they run after the cards are lit).
     pub(crate) fn add_gather(&mut self, work: super::gather::GatherWork) {
         self.gathers.push(work);
+    }
+
+    /// Hands the frame the technique's debug view (it runs after the gathers).
+    pub(crate) fn set_view(&mut self, work: super::view::ViewWork) {
+        self.view = Some(work);
+    }
+
+    /// This frame's debug view, taken.
+    pub(crate) fn take_view(&mut self) -> Option<super::view::ViewWork> {
+        self.view.take()
     }
 
     /// This frame's gathers, taken.

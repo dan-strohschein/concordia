@@ -217,6 +217,26 @@ expression: "params_schema(&MethodInfo::of::<CaptureScreenshot>())"
         {
           "const": "prepass_normals",
           "description": "The camera prepass's normals target, coloured as `normals` (M9 9.0b4; the prepass runs\nwith normals for it)."
+        },
+        {
+          "const": "surface_cache",
+          "description": "Photon's surface cache: the lit radiance its cards hold under each pixel, magenta where no\ncard covers it (M9 9.9b; black under other GI)."
+        },
+        {
+          "const": "cards",
+          "description": "Photon's cards: a colour per card covering each pixel, dark grey where none does."
+        },
+        {
+          "const": "distance_fields",
+          "description": "Photon's global distance field, traced from the camera: its normal where a ray hits, as\n`normals` colours it; black where none does."
+        },
+        {
+          "const": "screen_gather",
+          "description": "The diffuse GI irradiance each pixel receives (Photon's screen gather, or the probes'),\nshown as a white surface would reflect it; black with GI off."
+        },
+        {
+          "const": "gi_only",
+          "description": "Indirect light only: GI's diffuse and reflections (the environment's where GI is off),\nwithout direct light or emission."
         }
       ],
       "title": "ViewMode",

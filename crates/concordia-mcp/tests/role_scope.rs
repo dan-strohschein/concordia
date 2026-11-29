@@ -653,3 +653,101 @@ async fn server_holds_the_tech_artist_to_its_breakable_garment_and_cache_paths()
     .await;
     assert!(!text(&read).contains("NotPermitted"), "{}", text(&read));
 }
+
+/// The tech artist's `capture_screenshot` of `mode` (its image content as JSON), or `None` when
+/// there is no GPU.
+async fn artist_shot(client: &Client, mode: &str) -> Option<String> {
+    let args = json!({"width": 96, "height": 64, "view_mode": mode});
+    let result = call(
+        client,
+        "capture_screenshot",
+        with(args, "tech-artist", "s/1"),
+    )
+    .await;
+    if result.is_error == Some(true) {
+        let gpu_missing = text(&result).contains("GpuUnavailable");
+        assert!(gpu_missing, "capture failed: {}", text(&result));
+        return None;
+    }
+    Some(serde_json::to_value(&result).unwrap()["content"].to_string())
+}
+
+/// The tech artist's `render_stats` `frame.gi`.
+async fn artist_gi(client: &Client) -> Value {
+    let result = call(
+        client,
+        "render_stats",
+        with(json!({}), "tech-artist", "s/1"),
+    )
+    .await;
+    assert_ne!(result.is_error, Some(true), "{}", text(&result));
+    result.structured_content.unwrap()["frame"]["gi"].clone()
+}
+
+/// M9 9.9b, the deterministic agent-gate step: the tech artist, through its own scope, switches GI
+/// to Photon at a tier, looks at GI's views, reads GI's report and passes, and has a bad tier
+/// refused naming the field.
+#[tokio::test]
+async fn tech_artist_can_tune_gi_over_mcp() {
+    let dir = tempfile::tempdir().unwrap();
+    let client = studio(&dir, |t| t).await;
+    let artist = |args: Value| with(args, "tech-artist", "s/1");
+    // The level designer lays out the scene; the tech artist only tunes how it is lit.
+    for (template, at) in [
+        ("Cube", [0.0, 0.5, 0.0]),
+        ("Directional Light", [0.0, 3.0, 0.0]),
+        ("Camera", [0.0, 1.5, 4.0]),
+    ] {
+        let args = json!({"template": template, "translation": at});
+        let made = call(
+            &client,
+            "entity_create",
+            with(args, "level-designer", "s/1"),
+        )
+        .await;
+        assert_ne!(made.is_error, Some(true), "{}", text(&made));
+    }
+    let bad = json!({"technique": "photon", "tier": "ultra"});
+    let bad = call(&client, "render_set_gi", artist(bad)).await;
+    assert_eq!(bad.is_error, Some(true));
+    assert!(
+        text(&bad).contains("tier"),
+        "names the field: {}",
+        text(&bad)
+    );
+    let medium = json!({"technique": "photon", "tier": "medium"});
+    let set = call(&client, "render_set_gi", artist(medium)).await;
+    assert_ne!(set.is_error, Some(true), "{}", text(&set));
+    assert_eq!(set.structured_content.unwrap()["tier"], "medium");
+    let Some(lit) = artist_shot(&client, "lit").await else {
+        return;
+    };
+    let gi = artist_gi(&client).await;
+    assert_eq!(gi["technique"], "photon", "{gi}");
+    assert_eq!(gi["tier"], "medium", "{gi}");
+    assert_eq!(gi["ray_queries"], false, "medium traces the field: {gi}");
+    let passes = gi["passes"].to_string();
+    for pass in ["gi.sdf", "gi.card_light", "gi.gather"] {
+        assert!(passes.contains(pass), "{pass}: {gi}");
+    }
+    assert!(
+        !passes.contains("gi.reflect"),
+        "medium: no traced reflections: {gi}"
+    );
+    assert!(gi["photon"]["cards"].as_u64().unwrap_or(0) > 0, "{gi}");
+    for mode in ["gi_only", "surface_cache", "cards", "distance_fields"] {
+        let view = artist_shot(&client, mode).await.expect("lit rendered");
+        assert_ne!(view, lit, "{mode} differs from lit");
+    }
+    // The last capture was one of Photon's own views, which adds its pass.
+    let gi = artist_gi(&client).await;
+    assert!(gi["passes"].to_string().contains("gi.view"), "{gi}");
+    let epic = json!({"technique": "photon", "tier": "epic"});
+    let set = call(&client, "render_set_gi", artist(epic)).await;
+    assert_ne!(set.is_error, Some(true), "{}", text(&set));
+    artist_shot(&client, "lit").await.expect("lit rendered");
+    let gi = artist_gi(&client).await;
+    assert_eq!(gi["requested_tier"], "epic", "{gi}");
+    let why = gi["tier_reason"].as_str().unwrap_or_default();
+    assert!(why.contains("hit shading"), "{gi}");
+}

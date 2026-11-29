@@ -264,6 +264,7 @@ impl Project {
                             .map_or_else(Default::default, |r| concordia_render::gi::Gi {
                                 technique: r.gi,
                                 settings: r.probes,
+                                tier: r.gi_tier,
                             }),
                     ),
             ));

@@ -957,7 +957,7 @@ impl Renderer {
     /// Chooses diffuse GI (`off` by default; `probes`, M4 4.8) and its probe volume; refuses
     /// settings out of range.
     pub fn set_gi(&mut self, gi: crate::gi::Gi) -> Result<(), RenderError> {
-        self.gi.set(gi)
+        self.gi.set(gi, self.device.caps())
     }
 
     /// Whether GI's probe update traces with hardware ray queries (false while off or on the
@@ -1387,10 +1387,12 @@ impl Renderer {
             camera: &view.world,
             sky: sky_sh,
             screen,
+            view_mode,
         })?;
         let gi_params = gi.as_ref().and_then(|p| p.params);
         let gi_screen = gi.as_ref().and_then(|p| p.screen_gi);
         let gi_reflection = gi.as_ref().map_or([None; 3], |p| p.screen_reflection);
+        let gi_view = gi.as_ref().and_then(|p| p.view);
         let mut gi_update = gi.map(|p| p.passes);
         let frame_params = FrameParams {
             view_proj,
@@ -1431,6 +1433,7 @@ impl Renderer {
                 .transpose()?,
             gi_screen,
             gi_reflection,
+            gi_view,
         };
         let block = frame_block(&frame_params);
         let frame_buf = frame.keep(up.buffer(device, &block, "frame")?);
@@ -2481,7 +2484,8 @@ impl Renderer {
         let jobs = cache.plan(world, params.eye);
         let light = cache.take_lighting();
         let gathers = cache.take_gathers();
-        if jobs.is_empty() && light.is_none() && gathers.is_empty() {
+        let view = cache.take_view();
+        if jobs.is_empty() && light.is_none() && gathers.is_empty() && view.is_none() {
             return Ok(None);
         }
         let textures = [
@@ -2533,6 +2537,7 @@ impl Renderer {
             first_use,
             light,
             gathers,
+            view,
         }))
     }
 
@@ -2857,7 +2862,8 @@ impl Renderer {
         // After GI's passes, so lighting sees this frame's scene (M9 9.4a).
         if let Some(capture) = capture {
             let prepass = prepass_normals.map(|n| (n, prepass_lobes));
-            crate::gi::photon::capture::add_capture(&mut graph, capture, prepass);
+            let names = crate::gi::photon::capture::add_capture(&mut graph, capture, prepass);
+            self.gi.note_passes(&names);
         }
         let targets = add_forward(
             &mut graph,

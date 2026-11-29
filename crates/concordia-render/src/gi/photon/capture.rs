@@ -40,6 +40,8 @@ pub(crate) struct CapturePass {
     pub light: Option<CardWork>,
     /// The gathers (M9 9.6a, 9.7a), after the lighting.
     pub gathers: Vec<super::gather::GatherWork>,
+    /// The debug view (M9 9.9b), after the gathers.
+    pub view: Option<super::view::ViewWork>,
 }
 
 /// The usage the captured textures are made with.
@@ -52,12 +54,14 @@ pub(crate) const ATLAS_USAGE: TextureUsage = TextureUsage::SAMPLED
 /// (when lit), then the gathers (with the camera prepass's normals and lobes targets, `prepass`)
 /// to the frame.
 /// Light goes first, using the indirect irradiance radiosity gathered last frame, so radiosity
-/// reads this frame's radiance: no pass reads what a later one writes.
+/// reads this frame's radiance: no pass reads what a later one writes. Then the debug view
+/// (`gi.view`). Returns the passes' names, in order.
 pub(crate) fn add_capture(
     graph: &mut RenderGraph,
     pass: CapturePass,
     prepass: Option<(GraphTexture, Option<GraphTexture>)>,
-) {
+) -> Vec<&'static str> {
+    let mut names = Vec::new();
     let first_radiance = pass.light.as_ref().is_some_and(|w| w.first_radiance);
     let import = |graph: &mut RenderGraph, target: CacheTarget, texture, fresh: bool| {
         let desc = TextureDesc {
@@ -92,6 +96,7 @@ pub(crate) fn add_capture(
         .collect();
     let captured = [targets[0], targets[1], targets[2]];
     if !pass.draws.is_empty() {
+        names.push("gi.capture");
         add_draws(
             graph,
             captured,
@@ -102,15 +107,45 @@ pub(crate) fn add_capture(
         );
     }
     if let Some(work) = pass.light {
-        add_lighting(graph, captured, targets[3], work, &import);
+        names.extend(add_lighting(graph, captured, targets[3], work, &import));
     }
-    let Some(normals) = prepass else {
-        return;
+    let Some(prepass) = prepass else {
+        return names;
     };
     // After the lighting: the gathers read this frame's radiance.
     for gather in pass.gathers {
-        add_gather(graph, normals, targets[3], gather);
+        names.push(gather.name);
+        add_gather(graph, prepass, targets[3], gather);
     }
+    if let Some(view) = pass.view {
+        names.push("gi.view");
+        add_view(graph, [prepass.0, captured[1], targets[3]], view);
+    }
+    names
+}
+
+/// The debug view's pass, reading the camera prepass and the cache's normals and radiance.
+fn add_view(graph: &mut RenderGraph, reads: [GraphTexture; 3], view: super::view::ViewWork) {
+    let desc = TextureDesc {
+        width: NonZeroU32::new(view.size.0).unwrap_or(NonZeroU32::MIN),
+        height: NonZeroU32::new(view.size.1).unwrap_or(NonZeroU32::MIN),
+        format: super::gather::GATHER,
+        usage: super::gather::GATHER_USAGE,
+        ..TextureDesc::default()
+    };
+    let (texture, fresh) = view.target;
+    let target = graph.import_texture(
+        "gi.view",
+        texture,
+        desc,
+        if fresh {
+            Layout::Undefined
+        } else {
+            Layout::ShaderRead
+        },
+        Some(Layout::ShaderRead),
+    );
+    add_compute(graph, "gi.view", &reads, &[target], view.commands);
 }
 
 /// A gather's pass, reading the camera prepass (normals and lobes), the radiance atlas and its
@@ -155,14 +190,14 @@ fn add_gather(
     );
 }
 
-/// `gi.card_light`, then `gi.card_radiosity` with the indirect pair.
+/// `gi.card_light`, then `gi.card_radiosity` with the indirect pair; returns the names added.
 fn add_lighting(
     graph: &mut RenderGraph,
     captured: [GraphTexture; 3],
     radiance: GraphTexture,
     work: CardWork,
     import: &dyn Fn(&mut RenderGraph, CacheTarget, Texture, bool) -> GraphTexture,
-) {
+) -> Vec<&'static str> {
     let pair = work.indirect.map(|p| {
         (
             import(graph, CacheTarget::Indirect, p.read.0, p.read.2),
@@ -172,7 +207,9 @@ fn add_lighting(
     let mut reads = captured.to_vec();
     reads.extend(pair.map(|(previous, _)| previous));
     add_commands(graph, "gi.card_light", &reads, radiance, work.light);
+    let mut names = vec!["gi.card_light"];
     if let (Some(commands), Some((previous, next))) = (work.radiosity, pair) {
+        names.push("gi.card_radiosity");
         // Reads the radiance just lit at the hits, the cards' normals and last frame's gather.
         add_commands(
             graph,
@@ -182,6 +219,7 @@ fn add_lighting(
             commands,
         );
     }
+    names
 }
 
 /// A compute pass of `commands` reading `reads` and writing `write` as storage.

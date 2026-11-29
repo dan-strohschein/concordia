@@ -430,7 +430,7 @@ fn reflections_are_stable_under_camera_motion() {
     };
     // The same motion with the reflections' history off: every frame's rays alone.
     let mut raw = PhotonSettings::fast();
-    raw.reflect.floor = 1.0;
+    raw.reflect.as_mut().expect("fast traces reflections").floor = 1.0;
     let unfiltered = strafe_flicker(raw).unwrap();
     eprintln!("flicker: {filtered} (history off: {unfiltered})");
     assert!(

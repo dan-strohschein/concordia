@@ -5,6 +5,10 @@
  */
 export type MergedOperator = "horizontal" | "vertical";
 /**
+ * GI's quality, cheapest first.
+ */
+export type GiTier = "low" | "medium" | "high" | "epic";
+/**
  * Whether its passes were timed: `off` unless perf mode is on, `unsupported` when the device
  * cannot time passes.
  */
@@ -58,7 +62,12 @@ export type ViewMode =
   | "vsm_levels"
   | "vsm_cache"
   | "shadow_mask"
-  | "prepass_normals";
+  | "prepass_normals"
+  | "surface_cache"
+  | "cards"
+  | "distance_fields"
+  | "screen_gather"
+  | "gi_only";
 
 /**
  * `render.stats` result.
@@ -230,9 +239,21 @@ export interface GiStats {
    */
   ray_queries: boolean;
   /**
+   * The tier asked for (`None`: the device's default).
+   */
+  requested_tier?: null | GiTier;
+  /**
    * The technique that ran (`off` when none did).
    */
   technique: string;
+  /**
+   * The tier that ran (`None` while off; M9 9.9b).
+   */
+  tier?: null | GiTier;
+  /**
+   * Why the tier that ran differs from the one asked for, if it does.
+   */
+  tier_reason?: null | string;
 }
 /**
  * Photon's surface cache as an agent sees it (`render.stats` `gi.photon`; M9 9.9a).

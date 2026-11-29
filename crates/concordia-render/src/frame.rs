@@ -136,6 +136,8 @@ pub(crate) struct FrameParams<'a> {
     /// Its reflections (bindless, half resolution; M9 9.7a), per lobe in `ReflectionLobe::ALL`
     /// order (M9 9.7c).
     pub(crate) gi_reflection: [Option<u32>; 3],
+    /// Its debug view's texture (bindless, half resolution; M9 9.9b).
+    pub(crate) gi_view: Option<u32>,
 }
 
 /// The environment as the shader sees it.
@@ -206,6 +208,9 @@ pub(crate) fn frame_block(p: &FrameParams<'_>) -> Vec<u8> {
         0,
     ];
     out.extend(lobes.iter().flat_map(|w| w.to_le_bytes()));
+    // GI's debug view (M9 9.9b), the last row.
+    let view = [p.gi_view.map_or(0, |i| i + 1), 0, 0, 0];
+    out.extend(view.iter().flat_map(|w| w.to_le_bytes()));
     out
 }
 

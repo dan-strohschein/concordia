@@ -681,6 +681,50 @@ fn render_set_shadows_switches_and_reports() {
     assert_eq!(shadows["technique"], "csm", "{shadows}");
 }
 
+/// `render.set_gi` takes Photon's `tier` (M9 9.9b): the result echoes it, `render.stats` `gi`
+/// reports the tier asked for and the one that ran (with why they differ), and a bad tier is
+/// refused naming `/tier`.
+#[test]
+fn render_set_gi_selects_a_tier_and_validates() {
+    let Some(mut h) = Harness::gpu() else { return };
+    h.cube_scene();
+    let err = h
+        .call(
+            "render.set_gi",
+            json!({"technique": "photon", "tier": "ultra"}),
+        )
+        .unwrap_err();
+    assert_eq!(
+        err.kind,
+        concordia_api::ApiErrorKind::InvalidParams,
+        "{err:?}"
+    );
+    assert_eq!(err.data.pointer.as_deref(), Some("/tier"), "{err:?}");
+    let set = h.ok(
+        "render.set_gi",
+        json!({"technique": "photon", "tier": "medium"}),
+    );
+    assert_eq!(set["tier"], "medium", "{set}");
+    h.ok("capture.screenshot", json!({"width": 64, "height": 64}));
+    let gi = h.ok("render.stats", json!({}))["frame"]["gi"].clone();
+    assert_eq!(gi["technique"], "photon", "{gi}");
+    assert_eq!(gi["tier"], "medium", "{gi}");
+    assert_eq!(gi["requested_tier"], "medium", "{gi}");
+    h.ok(
+        "render.set_gi",
+        json!({"technique": "photon", "tier": "epic"}),
+    );
+    h.ok("capture.screenshot", json!({"width": 64, "height": 64}));
+    let gi = h.ok("render.stats", json!({}))["frame"]["gi"].clone();
+    assert_eq!(gi["requested_tier"], "epic", "{gi}");
+    assert_ne!(gi["tier"], "epic", "hit shading isn't built: {gi}");
+    let why = gi["tier_reason"].as_str().unwrap_or_default();
+    assert!(why.contains("hit shading"), "{gi}");
+    // Omitting the tier keeps it.
+    let kept = h.ok("render.set_gi", json!({"technique": "photon"}));
+    assert_eq!(kept["tier"], "epic", "{kept}");
+}
+
 /// With temporal on, a capture renders its still pose a whole jitter cycle from a fresh history
 /// (its own), so it is converged and repeatable; `temporal_frames: 1` is one aliased frame.
 #[test]
