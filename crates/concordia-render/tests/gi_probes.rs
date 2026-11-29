@@ -339,3 +339,125 @@ fn scrolling_keeps_probes_that_stay_in_the_volume() {
     };
     assert!(gi.resets_for(&denser));
 }
+
+/// A 5 × 3 × 5 lattice (spacing 1, x and z in [-2, 2], y in [0, 2]) over a floor, with a 0.3 m
+/// wall at x = `wall_x`; settled with relocation on. Returns the probes, scene and wall material.
+fn settled_lattice(
+    device: &dyn concordia_rhi::Device,
+    wall_x: f32,
+) -> (GiProbes, GiScene, Vec<GiInstance>, ProbeGrid) {
+    let mut scene = GiScene::default();
+    let grey = mat_ref("grey");
+    scene.add_material(&grey, &Material::from_slab(Slab::default()));
+    scene
+        .add_mesh(&mesh_ref("floor"), &shapes::cube([8.0, 0.2, 8.0]))
+        .unwrap();
+    scene
+        .add_mesh(&mesh_ref("wall"), &shapes::cube([0.3, 4.0, 6.0]))
+        .unwrap();
+    let instances = vec![
+        GiInstance {
+            mesh: mesh_ref("floor"),
+            material: grey.clone(),
+            world: Mat4::from_translation(Vec3::new(0.0, -0.6, 0.0)),
+        },
+        GiInstance {
+            mesh: mesh_ref("wall"),
+            material: grey,
+            world: Mat4::from_translation(Vec3::new(wall_x, 1.0, 0.0)),
+        },
+    ];
+    scene.update(&instances);
+    let grid = ProbeGrid {
+        origin: Vec3::new(-2.0, 0.0, -2.0),
+        counts: UVec3::new(5, 3, 5),
+        spacing: 1.0,
+    };
+    let mut gi = probes(device);
+    for frame in 0..12 {
+        let inputs = GiInputs {
+            grid,
+            rays: 64,
+            frame,
+            relocate: true,
+            ..Default::default()
+        };
+        gi.update(device, &scene, &inputs).unwrap();
+    }
+    (gi, scene, instances, grid)
+}
+
+/// Slides the wall to x = 0 and runs `updates` updates with the scene's changed bounds marked.
+fn slide_wall(
+    device: &dyn concordia_rhi::Device,
+    (gi, scene, instances, grid): (&mut GiProbes, &mut GiScene, &mut [GiInstance], ProbeGrid),
+    updates: u32,
+) {
+    instances[1].world = Mat4::from_translation(Vec3::new(0.0, 1.0, 0.0));
+    let changed = scene.update(instances).changed;
+    assert!(!changed.is_empty(), "the move is reported");
+    for frame in 0..updates {
+        let inputs = GiInputs {
+            grid,
+            rays: 64,
+            frame: 100 + frame,
+            relocate: false,
+            moved: changed.clone(),
+            ..Default::default()
+        };
+        gi.update(device, scene, &inputs).unwrap();
+    }
+}
+
+/// M9 9.0b5: a wall slides onto the lattice's x = 0 column; those probes end outside it.
+#[test]
+fn probes_relocate_after_a_wall_moves_into_them() {
+    let Some(device) = common::device() else {
+        return;
+    };
+    let (mut gi, mut scene, mut instances, grid) = settled_lattice(device.as_ref(), 6.0);
+    slide_wall(
+        device.as_ref(),
+        (&mut gi, &mut scene, &mut instances, grid),
+        8,
+    );
+    let states = gi.probe_states(device.as_ref()).unwrap();
+    for y in 0..3 {
+        for z in -2..=2 {
+            let probe = gi.probe_at(&grid, [0, y, z]).unwrap();
+            let x = states[probe as usize].x;
+            assert!(
+                x.abs() > 0.15,
+                "probe (0, {y}, {z}) left the wall: offset x {x}"
+            );
+        }
+    }
+}
+
+/// Probes away from the moved wall's bounds (grown by a spacing) keep their offsets bit for bit.
+#[test]
+fn relocation_after_a_move_is_local() {
+    let Some(device) = common::device() else {
+        return;
+    };
+    let (mut gi, mut scene, mut instances, grid) = settled_lattice(device.as_ref(), 6.0);
+    let before = gi.probe_states(device.as_ref()).unwrap();
+    slide_wall(
+        device.as_ref(),
+        (&mut gi, &mut scene, &mut instances, grid),
+        8,
+    );
+    let after = gi.probe_states(device.as_ref()).unwrap();
+    for x in [-2, 2] {
+        for y in 0..3 {
+            for z in -2..=2 {
+                let probe = gi.probe_at(&grid, [x, y, z]).unwrap() as usize;
+                assert_eq!(
+                    before[probe].to_array().map(f32::to_bits),
+                    after[probe].to_array().map(f32::to_bits),
+                    "probe ({x}, {y}, {z}) is untouched"
+                );
+            }
+        }
+    }
+}

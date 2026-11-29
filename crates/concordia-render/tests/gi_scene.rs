@@ -148,3 +148,61 @@ fn instances_of_unknown_meshes_are_left_out() {
     assert_eq!(report.skipped, 1);
     assert!(scene.accel().instances().is_empty());
 }
+
+fn instance(mesh: &AssetRef, material: &AssetRef, at: Vec3) -> GiInstance {
+    GiInstance {
+        mesh: mesh.clone(),
+        material: material.clone(),
+        world: Mat4::from_translation(at),
+    }
+}
+
+/// M9 9.0b5: an update reports the world bounds of what changed (a move's old and new place,
+/// what appeared, what went), so probes there relocate; nothing changed reports nothing.
+#[test]
+fn updates_report_the_bounds_of_what_changed() {
+    let mut scene = GiScene::default();
+    let (cube, other) = (
+        "builtin:mesh/cube".parse::<AssetRef>().unwrap(),
+        "builtin:mesh/slab".parse::<AssetRef>().unwrap(),
+    );
+    scene
+        .add_mesh(&cube, &concordia_assets::shapes::cube([1.0, 1.0, 1.0]))
+        .unwrap();
+    scene
+        .add_mesh(&other, &concordia_assets::shapes::cube([2.0, 0.2, 2.0]))
+        .unwrap();
+    let material: AssetRef = "builtin:material/default".parse().unwrap();
+    let still = instance(&other, &material, Vec3::new(0.0, -1.0, 0.0));
+    let first = [
+        still.clone(),
+        instance(&cube, &material, Vec3::new(5.0, 0.0, 0.0)),
+    ];
+    scene.update(&first);
+    assert!(scene.update(&first).changed.is_empty(), "nothing moved");
+    let near = |a: Vec3, b: Vec3| (a - b).abs().max_element() < 1e-4;
+    let moved = [still.clone(), instance(&cube, &material, Vec3::ZERO)];
+    let report = scene.update(&moved);
+    assert_eq!(report.changed.len(), 2, "{:?}", report.changed);
+    assert!(
+        report
+            .changed
+            .iter()
+            .any(|(lo, hi)| near(*lo, Vec3::new(4.5, -0.5, -0.5))
+                && near(*hi, Vec3::new(5.5, 0.5, 0.5))),
+        "the old place: {:?}",
+        report.changed
+    );
+    assert!(
+        report
+            .changed
+            .iter()
+            .any(|(lo, hi)| near(*lo, Vec3::splat(-0.5)) && near(*hi, Vec3::splat(0.5))),
+        "the new place: {:?}",
+        report.changed
+    );
+    let gone = scene.update(std::slice::from_ref(&still));
+    assert_eq!(gone.changed.len(), 1, "what went: {:?}", gone.changed);
+    let back = scene.update(&moved);
+    assert_eq!(back.changed.len(), 1, "what appeared: {:?}", back.changed);
+}
