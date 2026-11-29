@@ -9,6 +9,7 @@ pub mod mcp_client;
 pub mod quarry;
 pub mod reference;
 pub mod replays;
+pub mod scene_build;
 pub mod studio_gate;
 
 use std::path::PathBuf;

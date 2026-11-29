@@ -32,6 +32,13 @@ The M4 gate renders the canyon at 2560 × 1440 from 1706 × 960 (TAAU 1.5×). 4�
 3. **Inputs:** this frame's HDR color, reverse-Z depth, motion scaled by (−w, −h) into input pixels toward last frame, the jitter in input pixels as the own resolve takes it, an `R8Unorm` reactive mask copied from the HDR alpha, and **pre-exposure relative to the history's start** (`FrameExposure::relative`): the absolute exposure (about 3·10⁻⁵ in daylight) overflowed MetalFX.
 4. **Cost** is estimated from frame times (its work is outside our timers): about 3.6 ms at 1.5× and 5.2–5.5 ms at 1.0× at 2560 × 1440 on the M3 Pro, against the own resolve's 1.9 ms. MetalFX is softer on sub-pixel features (its history clamp), so on this hardware the own resolve is both faster and closer to the reference; `metalfx` stays an option.
 
+## Amendment (M9 9.0b6, 2026-11-29): TAA by default
+`[render] temporal` defaults to `own` (the engine's TAA); `off` and `metalfx` stay available. The
+renderer's own default is unchanged (off), so its unit tests keep single still frames; every test
+or harness that needs one through a project says `temporal = "off"` or calls
+`render.set_temporal` with `off` (the path-tracer reference harness does). Decided in M9's
+refinement (P8).
+
 ## Consequences
 - 1.5× renders 44 % of the pixels. On the canyon at 1440p the frame is 7.6 ms with the own TAAU against 11.1 ms with 4× MSAA at full size.
 - The own resolve costs about 1.8–2.0 ms at 2560 × 1440 on the M3 Pro whatever the ratio, because it runs per output pixel. That is over the provisional 0.8 ms; tuning it is the author's call.

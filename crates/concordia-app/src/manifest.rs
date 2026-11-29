@@ -254,12 +254,12 @@ pub struct RenderSection {
     pub meshlets: bool,
     /// Cull the meshlet path's instances and meshlets on the GPU (M4 4.4); on by default.
     pub culling: bool,
-    /// The temporal resolve: `off` (the default), `own` or `metalfx` (M4 4.6).
+    /// The temporal resolve: `own` (the default since M9 9.0b6), `off` or `metalfx` (M4 4.6).
     pub temporal: concordia_render::temporal::TemporalBackend,
     /// Output over internal size while `temporal` is on: 1.0 (the default), 1.5 or 2.0.
     pub upscale: concordia_render::temporal::Upscale,
-    /// The sun's shadows: `csm` (the default during M4 4.7) or `vsm` (falls back to `csm` where
-    /// the device can't run virtual shadow maps).
+    /// The sun's shadows: `vsm` (the default since M9 9.0b6; falls back to `csm` where the device
+    /// can't run virtual shadow maps) or `csm`.
     pub shadows: concordia_render::vsm::ShadowTechnique,
     /// `[render.vsm]`: the virtual shadow maps' pool, levels and biases.
     pub vsm: concordia_render::vsm::VsmSettings,
@@ -277,9 +277,9 @@ impl Default for RenderSection {
             backend: Default::default(),
             meshlets: true,
             culling: true,
-            temporal: Default::default(),
+            temporal: concordia_render::temporal::TemporalBackend::own,
             upscale: Default::default(),
-            shadows: Default::default(),
+            shadows: concordia_render::vsm::ShadowTechnique::vsm,
             vsm: Default::default(),
             gi: Default::default(),
             probes: Default::default(),

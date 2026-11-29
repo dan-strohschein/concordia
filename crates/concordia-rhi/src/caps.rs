@@ -185,6 +185,48 @@ pub struct CapsMask {
     pub attachmentless_passes: bool,
 }
 
+impl CapsMask {
+    /// The feature names [`CapsMask::parse`] takes (the field names).
+    pub const NAMES: [&'static str; 8] = [
+        "mesh_shaders",
+        "ray_tracing",
+        "hw_ray_tracing",
+        "metalfx_temporal",
+        "timestamps",
+        "depth_resolve_min",
+        "fragment_atomics",
+        "attachmentless_passes",
+    ];
+
+    /// A mask hiding the comma-separated feature `names` (blank: nothing hidden).
+    pub fn parse(names: &str) -> Result<Self, crate::RhiError> {
+        let mut mask = Self::default();
+        for name in names.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+            let field = match name {
+                "mesh_shaders" => &mut mask.mesh_shaders,
+                "ray_tracing" => &mut mask.ray_tracing,
+                "hw_ray_tracing" => &mut mask.hw_ray_tracing,
+                "metalfx_temporal" => &mut mask.metalfx_temporal,
+                "timestamps" => &mut mask.timestamps,
+                "depth_resolve_min" => &mut mask.depth_resolve_min,
+                "fragment_atomics" => &mut mask.fragment_atomics,
+                "attachmentless_passes" => &mut mask.attachmentless_passes,
+                other => {
+                    return Err(crate::RhiError::invalid(
+                        "caps mask",
+                        format!(
+                            "unknown feature {other:?}; one of {}",
+                            Self::NAMES.join(", ")
+                        ),
+                    ));
+                }
+            };
+            *field = true;
+        }
+        Ok(mask)
+    }
+}
+
 /// A capability bar a milestone needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Requirement {

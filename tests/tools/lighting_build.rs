@@ -11,15 +11,11 @@
 //!
 //! `just lighting-build` (from the repository root). Scenes are written anew each time.
 
-use std::collections::BTreeMap;
 use std::path::Path;
 
-use concordia_api::Engine;
-use concordia_core::id::SessionId;
 use concordia_core::math::{Quat, Vec3};
-use serde_json::{Value, json};
-
-type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+use concordia_tests::scene_build::{Lens, Result, SceneBuilder as Builder};
+use serde_json::json;
 
 const ACTOR: &str = "tool:lighting-builder";
 const SCENE: &str = "scenes/sun_courtyard.scene.ron";
@@ -41,96 +37,11 @@ const MATERIALS: [&str; 8] = [
     "materials/spell_glow.material.ron",
 ];
 
-/// The engine on the lighting project, with one session.
-struct Builder {
-    engine: Engine,
-    session: SessionId,
-    materials: BTreeMap<String, String>,
-}
-
-impl Builder {
-    fn open(project: &Path) -> Result<Self> {
-        let loaded = concordia_app::Project::load(project)?;
-        let mut engine = Engine::new(loaded.engine_config()?).map_err(|e| format!("{e:?}"))?;
-        let session = engine.open_session();
-        let mut b = Self {
-            engine,
-            session,
-            materials: BTreeMap::new(),
-        };
-        b.call(
-            "session.open",
-            json!({"client": "lighting-build", "actor": ACTOR}),
-        )?;
-        Ok(b)
-    }
-
-    fn call(&mut self, method: &str, params: Value) -> Result<Value> {
-        self.engine
-            .call(self.session, method, params)
-            .map_err(|e| format!("{method}: {} ({:?})", e.message, e.kind).into())
-    }
-
-    /// The asset ref of material `name` (`materials/<name>.material.ron`).
-    fn material(&self, name: &str) -> String {
-        self.materials[&format!("materials/{name}.material.ron")].clone()
-    }
-
-    /// A shadow-casting `mesh` wearing `material`, placed at `at` with `scale`.
-    fn place(
-        &mut self,
-        name: &str,
-        mesh: &str,
-        material: &str,
-        at: [f32; 3],
-        scale: [f32; 3],
-    ) -> Result<()> {
-        let material = self.material(material);
-        self.call(
-            "entity.spawn",
-            json!({"components": {
-                "Name": name,
-                "Transform": {"translation": at, "rotation": [0.0, 0.0, 0.0, 1.0], "scale": scale},
-                "MeshRenderer": {"mesh": mesh, "material": material, "cast_shadows": true},
-            }, "actor": ACTOR}),
-        )?;
-        Ok(())
-    }
-
-    /// A box (the built-in unit cube) of `size` centred at `at`.
-    fn block(&mut self, name: &str, material: &str, at: [f32; 3], size: [f32; 3]) -> Result<()> {
-        self.place(name, "builtin:mesh/cube", material, at, size)
-    }
-
-    /// Generates a mesh with `gen.run` (recipe in its sidecar); its mesh ref.
-    fn generate(&mut self, path: &str, request: Value, seed: u64) -> Result<String> {
-        let out = self.call(
-            "gen.run",
-            json!({"provider": "mesh", "request": request, "seed": seed, "path": path, "actor": ACTOR}),
-        )?;
-        let id = out["id"].as_str().ok_or("an asset id")?;
-        let mesh = out["sub_assets"]
-            .as_array()
-            .and_then(|s| {
-                s.iter()
-                    .filter_map(Value::as_str)
-                    .find(|s| s.starts_with("mesh/"))
-            })
-            .ok_or_else(|| format!("{path}: a mesh sub-asset in {out}"))?;
-        println!("{path}: {} triangles", out["info"]["triangles"]);
-        Ok(format!("asset:{id}#{mesh}"))
-    }
-}
-
 fn main() -> Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let project = root.join("examples/m4-lighting");
-    let mut b = Builder::open(&project)?;
-    for path in MATERIALS {
-        let out = b.call("asset.import", json!({"path": path, "actor": ACTOR}))?;
-        let id = out["id"].as_str().ok_or("an asset id")?;
-        b.materials.insert(path.to_owned(), format!("asset:{id}"));
-    }
+    let mut b = Builder::open(&project, ACTOR, "lighting-build")?;
+    b.import_materials(&MATERIALS)?;
     let urn = b.generate(
         "assets/urn.glb",
         json!({"Sphere": {"radius": 0.5, "segments": 128, "rings": 64}}),
@@ -146,26 +57,19 @@ fn main() -> Result<()> {
         json!({"Cylinder": {"radius": 0.22, "height": 3.5, "segments": 32}}),
         1,
     )?;
-    let scene = project.join(SCENE);
-    if scene.exists() {
-        std::fs::remove_file(&scene)?;
-    }
-    b.call(
-        "scene.new",
-        json!({"path": SCENE, "name": "Sun courtyard", "actor": ACTOR}),
-    )?;
+    b.fresh(SCENE, "Sun courtyard")?;
     courtyard(&mut b, (&urn, &rock, &column))?;
     sun(&mut b, 0.0)?;
     camera(&mut b)?;
     b.call("scene.save", json!({"actor": ACTOR}))?;
     // The soft variants (4.7d): the courtyard under a sun of angular radius 0.02 (soft enough to
     // see at review size), the arena with lights of radius 0.4 m (spell orbs).
-    fresh(&mut b, &project, COURTYARD_SOFT, "Sun courtyard (soft)")?;
+    b.fresh(COURTYARD_SOFT, "Sun courtyard (soft)")?;
     courtyard(&mut b, (&urn, &rock, &column))?;
     sun(&mut b, 0.02)?;
     camera(&mut b)?;
     b.call("scene.save", json!({"actor": ACTOR}))?;
-    fresh(&mut b, &project, ARENA_SOFT, "Spell arena (soft)")?;
+    b.fresh(ARENA_SOFT, "Spell arena (soft)")?;
     arena(&mut b, (&rock, &column))?;
     arena_lights(&mut b, 0.4)?;
     arena_camera(&mut b)?;
@@ -174,14 +78,7 @@ fn main() -> Result<()> {
         (ARENA, "Spell arena (direct)", false),
         (ARENA_256, "Spell arena, 256 lights", true),
     ] {
-        let file = project.join(path);
-        if file.exists() {
-            std::fs::remove_file(&file)?;
-        }
-        b.call(
-            "scene.new",
-            json!({"path": path, "name": name, "actor": ACTOR}),
-        )?;
+        b.fresh(path, name)?;
         arena(&mut b, (&rock, &column))?;
         arena_lights(&mut b, 0.0)?;
         if spells {
@@ -190,20 +87,13 @@ fn main() -> Result<()> {
         arena_camera(&mut b)?;
         b.call("scene.save", json!({"actor": ACTOR}))?;
     }
-    let file = project.join(SEAMS);
-    if file.exists() {
-        std::fs::remove_file(&file)?;
-    }
-    b.call(
-        "scene.new",
-        json!({"path": SEAMS, "name": "Point light seams", "actor": ACTOR}),
-    )?;
+    b.fresh(SEAMS, "Point light seams")?;
     seams(&mut b)?;
     b.call("scene.save", json!({"actor": ACTOR}))?;
-    fresh(&mut b, &project, CORNELL, "Cornell spell")?;
+    b.fresh(CORNELL, "Cornell spell")?;
     cornell(&mut b, &urn)?;
     b.call("scene.save", json!({"actor": ACTOR}))?;
-    fresh(&mut b, &project, ISO_ARENA, "Iso arena")?;
+    b.fresh(ISO_ARENA, "Iso arena")?;
     arena(&mut b, (&rock, &column))?;
     iso_spells(&mut b, &urn)?;
     iso_camera(&mut b)?;
@@ -245,20 +135,14 @@ fn cornell(b: &mut Builder, urn: &str) -> Result<()> {
         }, "actor": ACTOR}),
     )?;
     let (eye, target) = (Vec3::new(0.0, 2.5, 9.5), Vec3::new(0.0, 2.3, 0.0));
-    let view = concordia_render::View {
+    b.camera(
         eye,
         target,
-        projection: concordia_render::Projection::default(),
-    };
-    let (_, rotation, _) = view.world_matrix()?.to_scale_rotation_translation();
-    b.call(
-        "entity.spawn",
-        json!({"components": {
-            "Name": "Camera",
-            "Transform": {"translation": eye.to_array(), "rotation": rotation.to_array(), "scale": [1.0, 1.0, 1.0]},
-            "Camera": {"clear": [0.0, 0.0, 0.0, 1.0], "exposure_ev100": 6.0, "msaa": "X4", "priority": 0,
-                "projection": {"Perspective": {"far": 100.0, "fov_y": 0.7, "near": 0.1}}, "tonemap": "AgX"},
-        }, "actor": ACTOR}),
+        Lens {
+            exposure_ev100: 6.0,
+            fov_y: 0.7,
+            far: 100.0,
+        },
     )?;
     Ok(())
 }
@@ -303,20 +187,14 @@ fn iso_spells(b: &mut Builder, urn: &str) -> Result<()> {
 /// An isometric camera over the arena (a generic angle: 45° around, about 35° down).
 fn iso_camera(b: &mut Builder) -> Result<()> {
     let (eye, target) = (Vec3::new(-16.0, 15.0, 16.0), Vec3::new(0.0, 0.5, 0.0));
-    let view = concordia_render::View {
+    b.camera(
         eye,
         target,
-        projection: concordia_render::Projection::default(),
-    };
-    let (_, rotation, _) = view.world_matrix()?.to_scale_rotation_translation();
-    b.call(
-        "entity.spawn",
-        json!({"components": {
-            "Name": "Camera",
-            "Transform": {"translation": eye.to_array(), "rotation": rotation.to_array(), "scale": [1.0, 1.0, 1.0]},
-            "Camera": {"clear": [0.0, 0.0, 0.0, 1.0], "exposure_ev100": 6.5, "msaa": "X4", "priority": 0,
-                "projection": {"Perspective": {"far": 1000.0, "fov_y": 0.75, "near": 0.1}}, "tonemap": "AgX"},
-        }, "actor": ACTOR}),
+        Lens {
+            exposure_ev100: 6.5,
+            fov_y: 0.75,
+            far: 1000.0,
+        },
     )?;
     Ok(())
 }
@@ -413,19 +291,6 @@ fn arena(b: &mut Builder, (rock, column): (&str, &str)) -> Result<()> {
     Ok(())
 }
 
-/// Starts the scene `path` anew (removing an old file).
-fn fresh(b: &mut Builder, project: &Path, path: &str, name: &str) -> Result<()> {
-    let file = project.join(path);
-    if file.exists() {
-        std::fs::remove_file(&file)?;
-    }
-    b.call(
-        "scene.new",
-        json!({"path": path, "name": name, "actor": ACTOR}),
-    )?;
-    Ok(())
-}
-
 /// Four shadowed spot lights and four shadowed point lights of several colours, each a sphere of
 /// `radius` metres (0: points).
 fn arena_lights(b: &mut Builder, radius: f32) -> Result<()> {
@@ -501,20 +366,14 @@ fn spell_lights(b: &mut Builder) -> Result<()> {
 /// The arena's camera: a low view across it (the references add the port's isometric angle).
 fn arena_camera(b: &mut Builder) -> Result<()> {
     let (eye, target) = (Vec3::new(-6.5, 2.2, 8.5), Vec3::new(1.0, 0.8, -1.0));
-    let view = concordia_render::View {
+    b.camera(
         eye,
         target,
-        projection: concordia_render::Projection::default(),
-    };
-    let (_, rotation, _) = view.world_matrix()?.to_scale_rotation_translation();
-    b.call(
-        "entity.spawn",
-        json!({"components": {
-            "Name": "Camera",
-            "Transform": {"translation": eye.to_array(), "rotation": rotation.to_array(), "scale": [1.0, 1.0, 1.0]},
-            "Camera": {"clear": [0.0, 0.0, 0.0, 1.0], "exposure_ev100": 7.0, "msaa": "X4", "priority": 0,
-                "projection": {"Perspective": {"far": 1000.0, "fov_y": 1.05, "near": 0.1}}, "tonemap": "AgX"},
-        }, "actor": ACTOR}),
+        Lens {
+            exposure_ev100: 7.0,
+            fov_y: 1.05,
+            far: 1000.0,
+        },
     )?;
     Ok(())
 }
@@ -636,20 +495,14 @@ fn sun(b: &mut Builder, angular_radius: f32) -> Result<()> {
 /// The scene camera: the low ground view the references use too.
 fn camera(b: &mut Builder) -> Result<()> {
     let (eye, target) = (Vec3::new(-5.5, 1.7, -6.5), Vec3::new(3.0, 0.6, 4.5));
-    let view = concordia_render::View {
+    b.camera(
         eye,
         target,
-        projection: concordia_render::Projection::default(),
-    };
-    let (_, rotation, _) = view.world_matrix()?.to_scale_rotation_translation();
-    b.call(
-        "entity.spawn",
-        json!({"components": {
-            "Name": "Camera",
-            "Transform": {"translation": eye.to_array(), "rotation": rotation.to_array(), "scale": [1.0, 1.0, 1.0]},
-            "Camera": {"clear": [0.0, 0.0, 0.0, 1.0], "exposure_ev100": 15.0, "msaa": "X4", "priority": 0,
-                "projection": {"Perspective": {"far": 1000.0, "fov_y": 1.05, "near": 0.1}}, "tonemap": "AgX"},
-        }, "actor": ACTOR}),
+        Lens {
+            exposure_ev100: 15.0,
+            fov_y: 1.05,
+            far: 1000.0,
+        },
     )?;
     Ok(())
 }

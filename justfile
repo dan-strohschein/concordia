@@ -82,6 +82,10 @@ quarry-build:
 lighting-build:
     cargo run -p concordia-tests --bin lighting_build
 
+# Rebuilds examples/m9-photon's gate scenes (M9 9.0b6): closed rooms of built-in meshes.
+photon-build:
+    cargo run -p concordia-tests --bin photon_build
+
 play-sample: lamplight-build
     cargo run --release -p concordia-cli -- run --project examples/m2-lamplight
 

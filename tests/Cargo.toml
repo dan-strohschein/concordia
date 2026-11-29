@@ -74,6 +74,10 @@ name = "lighting_build"
 path = "tools/lighting_build.rs"
 
 [[bin]]
+name = "photon_build"
+path = "tools/photon_build.rs"
+
+[[bin]]
 name = "quarry_build"
 path = "tools/quarry_build.rs"
 

@@ -133,8 +133,10 @@ pub fn render_with(
         file.scene = Some(scene.to_owned());
     }
     // GI is set explicitly (off unless asked), so direct-only references measure direct light
-    // whatever the project's default.
+    // whatever the project's default; so is the temporal resolve (off: one still frame, as the
+    // references are; TAA is on by default since M9 9.0b6).
     let calls = [
+        ("render.set_temporal", json!({"backend": "off"})),
         ("render.set_shadows", json!({"technique": technique})),
         (
             "render.set_gi",

@@ -1,5 +1,5 @@
 # M9: Advanced lighting (Photon global illumination)
-Status: **In progress (2026-11-28: P1–P12 approved); Phase 9.0 done; 9.0b1–9.0b5, 9.0c, 9.1a and 9.3a done; 9.2a done; 9.0b6, 9.1b, 9.2b, 9.3b, 9.4a–9.4c 9.5a–9.5c, 9.6a–9.6b, 9.7a–9.7b and 9.9a in review; next: 9.0b6, then 9.6c** (ADR-0013) · Depends on: M4 (ray queries and proxy BLAS, HZB, VSM, temporal AA/upscaling, the reference path tracer, the probe volume, the perf harness), M2 phase 2.3 (Substrate-style material programs); M7 7.0b (perf measurement, for the budgets) · Detail level: **Refined after M4 and M8; 9.0b ready to execute, later phases refined as each starts** · Estimated effort: ~31 weeks (range 25–40), author plus agents
+Status: **In progress (2026-11-28: P1–P12 approved); Phase 9.0 done; 9.0b1–9.0b6, 9.0c, 9.1a and 9.3a done (**Phase 9.0b done**); 9.2a done; 9.1b, 9.2b, 9.3b, 9.4a–9.4c 9.5a–9.5c, 9.6a–9.6b, 9.7a–9.7b and 9.9a in review; next: 9.6c** (ADR-0013) · Depends on: M4 (ray queries and proxy BLAS, HZB, VSM, temporal AA/upscaling, the reference path tracer, the probe volume, the perf harness), M2 phase 2.3 (Substrate-style material programs); M7 7.0b (perf measurement, for the budgets) · Detail level: **Refined after M4 and M8; 9.0b ready to execute, later phases refined as each starts** · Estimated effort: ~31 weeks (range 25–40), author plus agents
 
 ## M9 refinement (2026-11-28, against the code after M4 and M8)
 **Approved by the author on 2026-11-28** ("go ahead": P1–P12 as recommended, P5's first option). Where it disagrees with the phase text below, this section wins.
@@ -139,6 +139,25 @@ Six steps, each its own branch and PR from `main`, in this order. 9.0b2 and 9.0b
 
 ### As built
 (Each step adds its entry here, newest first.)
+
+**9.0b6: defaults, the gate scenes and baselines** (2026-11-29).
+- **Defaults (P8):** `[render] temporal` defaults to `own` and `shadows` to `vsm`; 14 goldens the change moves were re-blessed (cloth, destruction, the M1 and M2 gates, `cornell_spell`, the Lamplight showcase, the canyon temporal set, the M8 quarry and mannequin). The author reviewed them with the references on one page.
+- **Scenes (P11):** `examples/m9-photon` holds atrium, dark room, door, gallery and fog hall, built by one shared scene builder (`tests/src/scene_build.rs`); fog hall has geometry and lights only (its fog and screen are 9.8a). `CONCORDIA_CAPS_MASK` (comma-separated caps) masks device features for software-path runs.
+- **References:** 640×360, eye and isometric per scene, with the firefly cap at 10 × the exposure's white (9.0c/9.0c2). Samples: gallery 4,096; dark room and door 16,384; atrium and fog hall 65,536. Each view traces in 45 s–12 min on the M3 Pro (the batch, 2 h, ran in the background). **Fog hall's tolerance is 0.125** (noise limit 0.025): at 0.1 it needed 131,072 samples and nearly an hour per view, still only at the limit; its real grading comes with its fog in 9.8a.
+- **Baselines (probe GI's mean FLIP against each reference; gate item 1's denominators):**
+
+  | Scene | Metal, hardware RT | Metal, ray tracing masked |
+  |---|---|---|
+  | atrium eye / iso | 0.143 / 0.178 | 0.146 / 0.188 |
+  | dark room eye / iso | 0.145 / 0.123 | 0.175 / 0.149 |
+  | door eye / iso | 0.063 / 0.050 | 0.063 / 0.049 |
+  | gallery eye / iso | 0.116 / 0.086 | 0.122 / 0.101 |
+  | fog hall eye / iso | 0.244 / 0.281 | 0.269 / 0.296 |
+  | `cornell_spell` | 0.136 | 0.138 |
+  | `iso_arena` | 0.047 | 0.042 |
+
+  Vulkan hardware and software baselines wait for the RTX 3090 runner.
+- **Tests:** `default_render_settings_are_taa_and_vsm`, `new_project_template_names_the_defaults`, `m9_scenes_load_headless`, `m9_references_are_blessed`, `every_m9_scene_has_a_tolerance_entry`, `m9_probe_gi_baselines`; all pass with and without masked ray tracing. Per the test tiers (2026-11-29), only these ran before the PR; full regression is M9's end.
 
 **9.0c: the path tracer on ray-tracing hardware, and a firefly cap** (2026-11-29; added while blessing 9.0b6's references).
 - **Why:** the gallery's unbiased reference needed 131,072 samples and over an hour, and still failed its noise limit: its noise is fireflies (light reaching the camera off the mirror and the coated block), which fall off slowly with samples. Tracing faster alone wouldn't fix that.

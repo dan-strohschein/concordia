@@ -130,7 +130,7 @@ fn new_project_documents_the_shadow_settings() {
     assert!(run(&["new", "g"], dir.path()).status.success());
     let manifest = std::fs::read_to_string(dir.path().join("g/concordia.toml")).unwrap();
     for line in [
-        "# shadows = \"vsm\"",
+        "# shadows = \"csm\"",
         "# [render.vsm]",
         "# pool_pages = 4096",
         "# levels = 16",
@@ -225,4 +225,21 @@ fn new_minimal_has_no_modules() {
         );
     }
     assert!(!dir.path().join("g/studio").exists());
+}
+
+/// M9 9.0b6 (P8): the template says what renders by default (TAA, virtual shadow maps) and how to
+/// turn each off.
+#[test]
+fn new_project_template_names_the_defaults() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(run(&["new", "g"], dir.path()).status.success());
+    let manifest = std::fs::read_to_string(dir.path().join("g/concordia.toml")).unwrap();
+    for line in [
+        "virtual shadow maps (vsm, the default)",
+        "temporal anti-aliasing (own, the default)",
+        "# temporal = \"off\"",
+        "# shadows = \"csm\"",
+    ] {
+        assert!(manifest.contains(line), "{line} missing:\n{manifest}");
+    }
 }

@@ -1,0 +1,27 @@
+ReferenceFile(
+    blessed: Some((
+        backend: "gpu",
+        baseline: (
+            mean: 0.12752832,
+            p99: 0.62471485,
+        ),
+        git: "49825d85",
+        noise: (
+            mean: 0.0175348,
+            p99: 0.040893283,
+        ),
+    )),
+    firefly_cap: Some(10.0),
+    height: 360,
+    max_bounces: 8,
+    project: "examples/m9-photon",
+    scene: Some("scenes/dark_room.scene.ron"),
+    seed: 1,
+    spp: 16384,
+    view: Some((
+        eye: (-3.7, 3.7, 3.7),
+        fov_y_degrees: 65.0,
+        target: (0.8, 0.0, -0.8),
+    )),
+    width: 640,
+)

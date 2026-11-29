@@ -3,5 +3,46 @@ Tolerances(
         mean: 0.1,
         p99: 1.0,
     ),
-    goldens: {},
+    goldens: {
+        "m9_atrium_eye": (
+            mean: 0.1,
+            p99: 1.0,
+        ),
+        "m9_atrium_iso": (
+            mean: 0.1,
+            p99: 1.0,
+        ),
+        "m9_dark_room_eye": (
+            mean: 0.1,
+            p99: 1.0,
+        ),
+        "m9_dark_room_iso": (
+            mean: 0.1,
+            p99: 1.0,
+        ),
+        "m9_door_eye": (
+            mean: 0.1,
+            p99: 1.0,
+        ),
+        "m9_door_iso": (
+            mean: 0.1,
+            p99: 1.0,
+        ),
+        "m9_fog_hall_eye": (
+            mean: 0.125,
+            p99: 1.0,
+        ),
+        "m9_fog_hall_iso": (
+            mean: 0.125,
+            p99: 1.0,
+        ),
+        "m9_gallery_eye": (
+            mean: 0.1,
+            p99: 1.0,
+        ),
+        "m9_gallery_iso": (
+            mean: 0.1,
+            p99: 1.0,
+        ),
+    },
 )

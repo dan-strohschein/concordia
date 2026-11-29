@@ -1,0 +1,13 @@
+# Concordia project manifest.
+[project]
+name = "m9-photon"
+
+[scene]
+main = "scenes/atrium.scene.ron"
+
+[assets]
+
+[render]
+# Bounced light from probes until Photon lands (M9 9.6); these scenes' 8-bounce references measure
+# it. TAA and virtual shadow maps are the defaults (M9 9.0b6).
+gi = "probes"

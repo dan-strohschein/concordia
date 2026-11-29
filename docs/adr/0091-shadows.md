@@ -37,6 +37,12 @@ M1 shadows the sun with three or four stabilized cascades of 2048². Near the ca
 - **Casters are drawn per page** (4.7a2): binned on the GPU to the pages due under them and drawn one page per pair, so the cost follows the casters over needed pages, not the levels' virtual area (the courtyard's page pass fell from 29.7 ms to about 1 ms). Uncached, a dense scene still redraws every caster under its pages each frame (the canyon: 90k–330k meshlets, 11–37 ms); caching (4.7b) is required before VSM can be the default there, and a mesh-shader page path and meshlet LODs are further levers.
 - Memory: 256 MB by default for the pool, about 1 MB of page tables.
 
+### Amendment (M9 9.0b6, 2026-11-29): virtual shadow maps by default
+`[render] shadows` defaults to `vsm` (CSM where the caps can't run it, as before); `csm` stays
+available. The renderer's own default (`Renderer::new`) is unchanged, so its unit tests and
+goldens keep CSM; projects, `concordia new` and the example scenes get VSM unless they say `csm`.
+Decided in M9's refinement (P8), since VSM doesn't depend on Photon.
+
 ## Alternatives considered
 - **Better cascades** (more, larger, SDSM-fitted): cheaper and simpler, but texel density still falls with distance from the camera's split planes, and nothing serves many local lights.
 - **Sparse/tiled textures:** the hardware page table, but not on MoltenVK, partial on lavapipe, and no help with atomic writes.

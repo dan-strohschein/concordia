@@ -10,6 +10,7 @@ The one place that turns a backend choice into a GPU device (ADR-0088, M4 4.1v(b
 
 ## Invariants
 - Precedence: `CONCORDIA_BACKEND` (empty is unset), then the project's `[render] backend`, then `auto` (Metal on macOS, Vulkan elsewhere). An unknown env value is an error naming the variable, never a silent fallback.
+- `new_headless` hides the features `CONCORDIA_CAPS_MASK` names (`CAPS_MASK_ENV`, `mask_from`; comma-separated `CapsMask` field names, e.g. `ray_tracing` for the software tracing paths on hardware that has ray queries; M9 9.0b6). Unknown names are errors listing the choices.
 - No `unsafe`, no backend logic: it only dispatches to `concordia-rhi-metal` and `concordia-rhi-vulkan`, both of which build (and report `NoDevice`) everywhere.
 
 ## How to test
