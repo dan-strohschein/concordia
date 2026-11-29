@@ -73,9 +73,20 @@ fn runner_measures_each_pass_and_judges_on_the_reference() {
     assert_eq!(here.report.scene, "smoke");
     assert_eq!(here.report.frames, 6);
     let names: Vec<&str> = here.report.passes.keys().map(String::as_str).collect();
-    for pass in ["lights.cluster", "forward", "tonemap", "readback"] {
+    for pass in ["lights.cluster", "forward", "tonemap"] {
         assert!(names.contains(&pass), "{pass} in {names:?}");
     }
+    // M8 8.13: frames are pipelined offscreen, never read back; readback is measured apart.
+    assert!(
+        !names.contains(&"readback"),
+        "no readback inside the frame: {names:?}"
+    );
+    let readback = here
+        .report
+        .transfer
+        .get("readback")
+        .expect("readback measured apart");
+    assert!(readback.median_ms > 0.0, "{readback:?}");
     assert!(here.report.frame.median_ms > 0.0);
     assert_eq!(here.verdict, Verdict::Pass, "{:?}", here.report);
     assert_eq!(here.report.status, Status::pass);

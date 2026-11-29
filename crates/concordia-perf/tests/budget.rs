@@ -40,3 +40,28 @@ fn budget_file_rejects_unknown_fields_negative_and_empty_limits() {
     let err = BudgetFile::read(&empty).expect_err("a limit with no bound");
     assert!(err.to_string().contains("forward"), "{err}");
 }
+
+/// Readback is a transfer, budgeted apart from the frame's passes (M8 8.13).
+#[test]
+fn budget_files_bound_transfer_apart_from_passes() {
+    let text = "BudgetFile(scene: \"m1-gate\", frame: (median_ms: Some(3.0), p95_ms: None), passes: {\"forward\": (median_ms: Some(2.0), p95_ms: None)}, transfer: {\"readback\": (median_ms: Some(0.1), p95_ms: Some(0.2))})";
+    let file = BudgetFile::read(text).expect("reads");
+    assert_eq!(file.transfer["readback"].median_ms, Some(0.1));
+    assert!(!file.passes.contains_key("readback"));
+    let back = BudgetFile::read(&file.to_text().unwrap()).unwrap();
+    assert_eq!(back, file, "round-trips");
+    let without =
+        "BudgetFile(scene: \"s\", frame: (median_ms: Some(3.0), p95_ms: None), passes: {})";
+    assert!(
+        BudgetFile::read(without).unwrap().transfer.is_empty(),
+        "transfer is optional"
+    );
+}
+
+/// A `readback` pass line (the format before M8 8.13) says where it moved.
+#[test]
+fn a_readback_pass_budget_says_where_it_moved() {
+    let old = "BudgetFile(scene: \"m1-gate\", frame: (median_ms: Some(3.0), p95_ms: None), passes: {\"readback\": (median_ms: Some(0.1), p95_ms: None)})";
+    let err = BudgetFile::read(old).unwrap_err().to_string();
+    assert!(err.contains("transfer"), "{err}");
+}

@@ -346,6 +346,8 @@ enum Output {
         texture: Texture,
         format: concordia_rhi::Format,
     },
+    /// An owned texture never read back, pipelined like a window frame (perf runs; M8 8.13).
+    Offscreen,
 }
 
 /// Window surfaces present sRGB BGRA (what `CAMetalLayer` offers).
@@ -547,6 +549,26 @@ impl Renderer {
             })
     }
 
+    /// Renders `request` into a texture of its own and never reads it back: pipelined like a window
+    /// frame (up to `frames_in_flight` unretired), for measuring (perf runs; M8 8.13). `callbacks`'
+    /// `gpu_time` reports the frame's GPU and pass times when it finishes.
+    pub fn render_offscreen(
+        &mut self,
+        world: &RenderWorld,
+        assets: &mut dyn AssetSource,
+        request: &RenderRequest,
+        callbacks: FrameCallbacks,
+    ) -> Result<(), RenderError> {
+        self.callbacks = callbacks;
+        self.frame(world, assets, request, Output::Offscreen)
+            .map(drop)
+    }
+
+    /// Frames submitted but not yet retired.
+    pub fn unretired_frames(&self) -> usize {
+        self.in_flight.len()
+    }
+
     /// [`Renderer::render_with`] for a still capture: with temporal on (and the lit view), renders
     /// the pose `frames` times (default: a whole jitter cycle) from a fresh history of its own and
     /// returns the last, so the image is converged; otherwise one frame.
@@ -728,7 +750,7 @@ impl Renderer {
         let aspect = width.get() as f32 / height.get() as f32;
         let grid = ClusterGrid::new(self.clusters, &view.camera.projection, aspect)?;
         let keep = match output {
-            Output::Surface { .. } => self.frames_in_flight - 1,
+            Output::Surface { .. } | Output::Offscreen => self.frames_in_flight - 1,
             Output::Readback => 0,
         };
         self.retire(keep)?;
@@ -755,8 +777,8 @@ impl Renderer {
             &mut frame,
         );
         self.leave_view();
-        if let Output::Surface { .. } = output {
-            // A presented frame's culling arrives when it retires: report the latest retired one.
+        if !matches!(output, Output::Readback) {
+            // A pipelined frame's culling arrives when it retires: report the latest retired one.
             let drawn = self.stats.meshlets;
             self.stats.meshlets = crate::MeshletCounts {
                 indirect_draws: drawn.indirect_draws,
@@ -2440,6 +2462,17 @@ impl Renderer {
             Output::Surface {
                 texture, format, ..
             } => (texture, format, Layout::Present),
+            Output::Offscreen => (
+                frame.texture(device.create_texture(&desc(
+                    size,
+                    OUTPUT,
+                    SampleCount::X1,
+                    TextureUsage::RENDER_TARGET,
+                    "output",
+                ))?),
+                OUTPUT,
+                Layout::ColorAttachment,
+            ),
         };
         let mut graph = RenderGraph::new();
         let out = graph.import_texture(
@@ -2561,7 +2594,7 @@ impl Renderer {
                 size,
                 &self.recycle,
             )?),
-            Output::Surface { .. } => None,
+            Output::Surface { .. } | Output::Offscreen => None,
         };
         let motion_readback = match (output, self.motion_readback) {
             (Output::Readback, true) => Some(add_readback(
@@ -2602,7 +2635,11 @@ impl Renderer {
             }
             None => compiled.execute(&graph, &transients, &mut list)?,
         }
-        self.stats.timed_passes = timer.map(|t| t.names().to_vec()).unwrap_or_default();
+        // The statistics' copies to the CPU are GPU work too (megabytes of cull codes on a large
+        // scene): timed as a pass of their own, so they show rather than hide in the frame (M8 8.13).
+        if let Some(t) = &mut timer {
+            t.begin(&mut list, "stats.readback");
+        }
         list.push(Command::CopyBuffer {
             src: job.buffers.counts,
             src_offset: clusters * 4,
@@ -2697,19 +2734,39 @@ impl Renderer {
             }
             None => None,
         };
-        if let Output::Surface { surface, .. } = output {
+        if let Some(t) = &timer {
+            t.end(&mut list);
+        }
+        self.stats.timed_passes = timer.map(|t| t.names().to_vec()).unwrap_or_default();
+        if !matches!(output, Output::Readback) {
+            // Pipelined: the frame signals its timeline value and retires later (no wait).
             let value = self.frames + 1;
             let timeline = self.timeline(device)?;
             let callbacks = std::mem::take(&mut self.callbacks);
-            device.present(
-                surface,
-                concordia_rhi::Present {
-                    commands: &list,
-                    signal: &[(timeline, value)],
-                    on_presented: callbacks.presented,
-                    on_gpu_time: callbacks.gpu_time,
-                },
-            )?;
+            let signal = [(timeline, value)];
+            match output {
+                Output::Surface { surface, .. } => device.present(
+                    surface,
+                    concordia_rhi::Present {
+                        commands: &list,
+                        signal: &signal,
+                        on_presented: callbacks.presented,
+                        on_gpu_time: callbacks.gpu_time,
+                    },
+                )?,
+                _ => {
+                    let submit = Submit {
+                        queue: QueueKind::Graphics,
+                        commands: &list,
+                        wait: &[],
+                        signal: &signal,
+                    };
+                    match callbacks.gpu_time {
+                        Some(on_gpu_time) => device.submit_timed(submit, on_gpu_time)?,
+                        None => device.submit(submit)?,
+                    }
+                }
+            }
             let pending = Overflow::Pending {
                 buffer: overflow_rb,
                 clusters,
@@ -2935,7 +2992,7 @@ impl Renderer {
         use crate::temporal::history::{HistoryKey, ViewHistory};
         let key = match output {
             Output::Surface { surface, .. } => HistoryKey::Surface(surface),
-            Output::Readback => HistoryKey::Offscreen(self.offscreen),
+            Output::Readback | Output::Offscreen => HistoryKey::Offscreen(self.offscreen),
         };
         let mut view = match self.histories.iter().position(|h| h.key == key) {
             Some(i) => self.histories.swap_remove(i),

@@ -12,14 +12,16 @@ BudgetFile(
             median_ms: Some(0.05),
             p95_ms: None,
         ),
-        "readback": (
-            median_ms: Some(0.1),
-            p95_ms: Some(0.1),
-        ),
         "tonemap": (
             median_ms: Some(0.15),
             p95_ms: Some(0.15),
         ),
     },
     scene: "lamplight-night",
+    transfer: {
+        "readback": (
+            median_ms: Some(0.1),
+            p95_ms: Some(0.1),
+        ),
+    },
 )

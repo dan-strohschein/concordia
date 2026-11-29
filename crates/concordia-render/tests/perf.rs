@@ -251,7 +251,9 @@ fn perf_mode_times_every_frame_pass() {
             "shadow 2",
             "forward",
             "tonemap",
-            "readback"
+            "readback",
+            // M8 8.13: the statistics' copies to the CPU, timed after the graph's passes.
+            "stats.readback"
         ]
     );
     let times = pass_times(&stats.timed_passes, &timing);
@@ -342,9 +344,8 @@ fn masked_caps_hide_features_from_render_paths() {
 /// each pair) and the median of adjacent on/off ratios is compared, which cancels the drift.
 #[test]
 fn pass_timer_overhead_under_2_percent() {
-    if common::backend() != concordia_rhi::Backend::Metal {
-        return; // D4: perf is asserted only on Metal, the reference machine's backend.
-    }
+    // A ratio on one device, so it holds wherever passes can be timed (M8 8.13, V8: it ran on
+    // Metal only before).
     let Some(mut r) = common::renderer() else {
         return;
     };
@@ -380,4 +381,92 @@ fn pass_timer_overhead_under_2_percent() {
         "perf mode costs {:+.1}% of the frame's GPU time",
         (median - 1.0) * 100.0
     );
+}
+
+/// A request for the scene camera at `size`.
+fn request_at(size: (u32, u32)) -> concordia_render::RenderRequest {
+    concordia_render::RenderRequest {
+        camera: None,
+        view: None,
+        width: size.0,
+        height: size.1,
+        overlays: None,
+        view_mode: concordia_render::ViewMode::lit,
+        debug: Vec::new(),
+        ui: Default::default(),
+    }
+}
+
+/// Offscreen frames (M8 8.13) pipeline like a window's: the renderer keeps up to
+/// `frames_in_flight` unretired, never reads the image back, and every frame's GPU time arrives.
+#[test]
+fn offscreen_frames_keep_frames_in_flight_and_never_read_back() {
+    let Some(mut r) = common::renderer() else {
+        return;
+    };
+    r.set_perf_mode(true);
+    let mut scene = busy_scene(8, 4);
+    let rw = concordia_render::RenderWorld::extract(&scene.world);
+    let request = request_at((320, 180));
+    let (tx, rx) = mpsc::channel();
+    for i in 0..8u32 {
+        let tx = tx.clone();
+        let callbacks = concordia_render::FrameCallbacks {
+            presented: None,
+            gpu_time: Some(Box::new(move |t| tx.send((i, t)).unwrap())),
+        };
+        r.render_offscreen(&rw, &mut scene.assets, &request, callbacks)
+            .expect("an offscreen frame");
+        assert!(
+            r.unretired_frames() <= r.frames_in_flight(),
+            "frame {i}: {} unretired, {} in flight",
+            r.unretired_frames(),
+            r.frames_in_flight()
+        );
+        let passes = r.stats().timed_passes;
+        assert!(
+            !passes.iter().any(|p| p == "readback"),
+            "no image readback: {passes:?}"
+        );
+        assert!(passes.iter().any(|p| p == "forward"), "{passes:?}");
+        // The statistics' copies to the CPU are GPU work too: timed, not a gap (M8 8.13).
+        assert_eq!(
+            passes.last().map(String::as_str),
+            Some("stats.readback"),
+            "{passes:?}"
+        );
+    }
+    drop(tx);
+    let mut seen: Vec<u32> = (0..8)
+        .map(|_| {
+            rx.recv_timeout(Duration::from_secs(10))
+                .expect("a frame's GPU time")
+                .0
+        })
+        .collect();
+    seen.sort_unstable();
+    assert_eq!(
+        seen,
+        (0..8).collect::<Vec<_>>(),
+        "every frame reported once"
+    );
+}
+
+/// An offscreen frame draws what a capture of the same view draws.
+#[test]
+fn offscreen_frame_draws_what_a_capture_of_the_same_view_draws() {
+    let Some(mut r) = common::renderer() else {
+        return;
+    };
+    let mut scene = busy_scene(8, 4);
+    let rw = concordia_render::RenderWorld::extract(&scene.world);
+    let request = request_at((320, 180));
+    r.render(&rw, &mut scene.assets, &request)
+        .expect("a capture");
+    let captured = r.stats();
+    r.render_offscreen(&rw, &mut scene.assets, &request, Default::default())
+        .expect("an offscreen frame");
+    let offscreen = r.stats();
+    let drawn = |s: &concordia_render::RenderStats| (s.draws, s.culled, s.draw_calls, s.triangles);
+    assert_eq!(drawn(&offscreen), drawn(&captured));
 }

@@ -82,6 +82,10 @@ pub struct PerfReport {
     pub frame: Summary,
     /// Each pass's GPU time, by name.
     pub passes: BTreeMap<String, Summary>,
+    /// Transfers measured apart from the frame, by name (`readback`: copying a frame to the CPU;
+    /// M8 8.13).
+    #[serde(default)]
+    pub transfer: BTreeMap<String, Summary>,
     /// The verdict.
     pub status: Status,
     /// Why: each violation, or why this is not the reference machine.
@@ -94,6 +98,7 @@ impl PerfReport {
         scene: &str,
         host: HostInfo,
         samples: &[FrameSample],
+        transfer: &[(String, f64)],
     ) -> Result<Self, PerfError> {
         let invalid = || PerfError::Invalid(format!("{scene}: no finite GPU times measured"));
         let frames: Vec<f64> = samples.iter().map(|s| s.gpu_ms).collect();
@@ -101,16 +106,19 @@ impl PerfReport {
         for (name, ms) in samples.iter().flat_map(|s| &s.passes) {
             series.entry(name.clone()).or_default().push(*ms);
         }
-        let passes = series
-            .into_iter()
-            .map(|(name, ms)| Ok((name, Summary::of(&ms).ok_or_else(invalid)?)))
-            .collect::<Result<_, PerfError>>()?;
+        let passes = summaries(series, invalid)?;
+        let mut moved: BTreeMap<String, Vec<f64>> = BTreeMap::new();
+        for (name, ms) in transfer {
+            moved.entry(name.clone()).or_default().push(*ms);
+        }
+        let transfer = summaries(moved, invalid)?;
         Ok(Self {
             scene: scene.to_owned(),
             host,
             frames: u32::try_from(samples.len()).map_err(|_| invalid())?,
             frame: Summary::of(&frames).ok_or_else(invalid)?,
             passes,
+            transfer,
             status: Status::no_budget,
             notes: Vec::new(),
         })
@@ -137,4 +145,15 @@ impl PerfReport {
     pub fn to_text(&self) -> Result<String, PerfError> {
         concordia_scene::write_document(self).map_err(|e| PerfError::Invalid(e.to_string()))
     }
+}
+
+/// Each named series' summary; any non-finite series is `invalid`.
+fn summaries(
+    series: BTreeMap<String, Vec<f64>>,
+    invalid: impl Fn() -> PerfError,
+) -> Result<BTreeMap<String, Summary>, PerfError> {
+    series
+        .into_iter()
+        .map(|(name, ms)| Ok((name, Summary::of(&ms).ok_or_else(&invalid)?)))
+        .collect()
 }

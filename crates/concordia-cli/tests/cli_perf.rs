@@ -70,6 +70,10 @@ fn perf_run_writes_a_report_and_exits_by_its_verdict() {
     let text = stdout(&output);
     assert!(text.contains("not_reference"), "{text}");
     assert!(text.contains("forward"), "per-pass lines: {text}");
+    assert!(
+        text.contains("transfer.readback"),
+        "readback, apart from the frame: {text}"
+    );
     let report = std::fs::read_to_string(out.join("gate.perf.ron")).expect("the report");
     assert!(report.contains("status: not_reference"), "{report}");
 

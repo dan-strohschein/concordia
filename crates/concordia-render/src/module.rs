@@ -139,6 +139,8 @@ pub(crate) struct RenderState {
     scenes: [SceneCache; 2],
     /// Recent native-viewport frames (for `viewport.stats`), keyed by frame number.
     frames: FrameLog,
+    /// Queued perf frames (`render.perf_frame`, `render.perf_results`; M8 8.13).
+    perf_log: crate::perf_frames::PerfLog,
     next_frame: Arc<std::sync::atomic::AtomicU64>,
     /// The editor's camera (`viewport.navigate`).
     pub(crate) camera: SharedCamera,
@@ -189,6 +191,8 @@ impl EngineModule for RenderModule {
             MethodInfo::of::<crate::temporal::RenderSetTemporal>(),
             MethodInfo::of::<crate::vsm::RenderSetShadows>(),
             MethodInfo::of::<crate::gi::RenderSetGi>(),
+            MethodInfo::of::<crate::perf_frames::RenderPerfFrame>(),
+            MethodInfo::of::<crate::perf_frames::RenderPerfResults>(),
         ]
     }
 
@@ -233,6 +237,7 @@ impl EngineModule for RenderModule {
             generations: BTreeMap::new(),
             scenes: Default::default(),
             frames: FrameLog::default(),
+            perf_log: crate::perf_frames::PerfLog::default(),
             next_frame: Arc::default(),
             camera: SharedCamera::default(),
             viewport: None,
@@ -527,8 +532,18 @@ pub(crate) fn set_shadow_technique(
     }
 }
 
+/// Whether perf mode is on, and the queued perf frames' log.
+pub(crate) fn perf_state(
+    engine: &mut Engine,
+) -> Result<(bool, crate::perf_frames::PerfLog), ApiError> {
+    engine
+        .state_mut::<RenderState>()
+        .map(|s| (s.perf_mode, s.perf_log.clone()))
+        .ok_or_else(|| ApiError::new(ApiErrorKind::Internal, "the render module has no state"))
+}
+
 /// The render thread, started on first use (with its device and renderer).
-fn render_thread(engine: &mut Engine) -> Result<&RenderThread, ApiError> {
+pub(crate) fn render_thread(engine: &mut Engine) -> Result<&RenderThread, ApiError> {
     let ddc = engine.project().join(".concordia/ddc");
     let state = engine
         .state_mut::<RenderState>()
@@ -590,7 +605,7 @@ fn make_renderer(
 
 /// The changes to world `sel` since the render thread last saw it, with the asset data they need.
 /// On error the scene is forgotten, so the next update is complete.
-fn scene_update(
+pub(crate) fn scene_update(
     engine: &mut Engine,
     sel: WorldSel,
     tick: Option<std::time::Duration>,
@@ -629,7 +644,7 @@ fn scene_update(
 }
 
 /// Drops what the render thread is believed to hold of a world (its next update is complete).
-fn forget_scene(engine: &mut Engine, slot: usize) {
+pub(crate) fn forget_scene(engine: &mut Engine, slot: usize) {
     if let Some(state) = engine.state_mut::<RenderState>() {
         state.scenes[slot] = SceneCache::default();
     }
@@ -864,7 +879,7 @@ fn with_bounds<R>(
 }
 
 /// A view that cannot be used is a parameter error at `/view`.
-fn check_view(view: &crate::View) -> Result<(), ApiError> {
+pub(crate) fn check_view(view: &crate::View) -> Result<(), ApiError> {
     view.world_matrix()
         .and_then(|_| Ok(view.projection.matrix(1.0)?))
         .map(|_| ())

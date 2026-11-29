@@ -29,7 +29,13 @@ pub struct BudgetFile {
     pub frame: Limit,
     /// Each pass's GPU time, by pass name (`render.stats` `passes`).
     pub passes: BTreeMap<String, Limit>,
+    /// Transfers measured apart from the frame, by name (`readback`; M8 8.13).
+    #[serde(default)]
+    pub transfer: BTreeMap<String, Limit>,
 }
+
+/// Measured as transfers, never as passes of the frame (M8 8.13).
+pub const TRANSFERS: [&str; 1] = ["readback"];
 
 impl BudgetFile {
     /// Reads and validates a budget file's text.
@@ -50,7 +56,16 @@ impl BudgetFile {
     pub fn validate(&self) -> Result<(), PerfError> {
         self.frame.validate("frame")?;
         for (pass, limit) in &self.passes {
+            if TRANSFERS.contains(&pass.as_str()) {
+                return Err(PerfError::Invalid(format!(
+                    "{pass:?} is a transfer, measured apart from the frame since M8 8.13: move its \
+                     budget from passes to transfer"
+                )));
+            }
             limit.validate(pass)?;
+        }
+        for (name, limit) in &self.transfer {
+            limit.validate(name)?;
         }
         Ok(())
     }

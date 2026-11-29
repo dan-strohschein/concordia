@@ -26,11 +26,20 @@ fn report_summarizes_every_pass_and_the_frame() {
         passes: vec![("forward".into(), forward), ("tonemap".into(), 0.1)],
     };
     let samples = [sample(4.0, 2.0), sample(5.0, 3.0), sample(6.0, 4.0)];
-    let r = PerfReport::from_samples("m1-gate", common::reference_host(), &samples).unwrap();
+    let readback: Vec<(String, f64)> = [0.3, 0.1, 0.2]
+        .map(|ms| ("readback".to_owned(), ms))
+        .to_vec();
+    let r =
+        PerfReport::from_samples("m1-gate", common::reference_host(), &samples, &readback).unwrap();
     assert_eq!(r.frames, 3);
     assert_eq!(r.frame.median_ms, 5.0);
     assert_eq!(r.passes["forward"].median_ms, 3.0);
     assert_eq!(r.passes["tonemap"].p95_ms, 0.1);
+    assert_eq!(
+        r.transfer["readback"].median_ms, 0.2,
+        "transfers are summarized apart"
+    );
+    assert!(!r.passes.contains_key("readback"));
     assert_eq!(r.status, Status::no_budget);
-    assert!(PerfReport::from_samples("m1-gate", common::reference_host(), &[]).is_err());
+    assert!(PerfReport::from_samples("m1-gate", common::reference_host(), &[], &[]).is_err());
 }
