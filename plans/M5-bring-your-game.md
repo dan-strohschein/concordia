@@ -1,7 +1,7 @@
 # M5: Bring your game
 > **ADR-0048:** this milestone also takes the reference port from M2: phases 2.1 (Godot text formats and the interchange model), 2.2 (GDScript tools and the translation workflow) and 2.9 (the playable slice). M2's refinement (ADR-0067) also moves here every Godot-specific mapping that was inside M2 2.3–2.7: the gdshader→Slang translator, Godot `.import` and `StandardMaterial3D` mapping, AnimationTree→`.animgraph.ron` import, the `NavigationAgent3D`/`NavigationRegion3D` mapping, `Control`→UI prefab import and sound-bank cues. These map onto M2's engine-native features; the AnimationTree features M2 2.4.3 left out (one-shot requests and additive mix, transition-node auto-advance, advance expressions, `Curve` fades) come in M13 (ADR-0017), which should land before the AnimationTree import. `concordia-interchange` v0 and ADRs 0064–0065 move too, so 5.1 builds interchange v1 directly. The moved phase text stays in the M2 plan until this plan is refined after M4.
 
-Status: Planned · Depends on: M2 (Terra core, WASM host, anim, nav, UI, audio, materials; the importer framework and interchange v0 are now built here, ADR-0067), M3 (replay, playtest assertions, Studio), M4 (visual graphs, `concordia-graph`) · Detail level: **Needs refinement after M4** · Estimated effort: ~19 weeks (range 16–24), author plus agents
+Status: Planned (**Phase 5.0 added 2026-11-28:** materials use UVs fully) · Depends on: M2 (Terra core, WASM host, anim, nav, UI, audio, materials; the importer framework and interchange v0 are now built here, ADR-0067), M3 (replay, playtest assertions, Studio), M4 (visual graphs, `concordia-graph`) · Detail level: **Needs refinement after M4** · Estimated effort: ~19 weeks (range 16–24), author plus agents
 
 > This plan has full phase breakdowns and test lists. It must get a refinement pass when M4 completes, because the shapes of `concordia-interchange` v0 (M2), the replay and assertion APIs (M3) and the `.graph.ron` node set (M4) will change details here. Places that depend on those shapes are marked **(refine)**.
 
@@ -71,6 +71,58 @@ Principles applied: subscription-first (the engine provides tools and the agents
 - `crates/concordia-interchange` (generalized to v1), `crates/concordia-import-godot` (migrated to v1 and `concordia-translate`), `crates/concordia-assets` (texture channel repack/invert derived data, `.ixbundle` registry entries), `crates/concordia-api` and `concordia-mcp` (`import.*` and `translate.*` methods), `crates/concordia-cli` (`concordia import ...`, `concordia translate ...`), `crates/concordia-render` (terrain splat material template), `crates/concordia-physics` (collision-layer matrix from import, friction/restitution combine modes), `crates/concordia-anim` (controller import surface) **(refine)**, `justfile` (`gate M5`, `export-fixtures`, `test-tools`), and CI (a Python tool-test job; `cargo-deny` allowlist for new dependencies).
 
 ## Phases
+
+### Phase 5.0: Materials use UVs fully (UV sets, transforms, triplanar, UV views)
+- **Status:** planned (author, 2026-11-28). Added because no milestone owned UVs: meshes store two
+  UV sets (`uv0`, `uv1`), but the material model never got the parts that use them, and M5's
+  importers are their first real consumers.
+- **Objective:** every texture a material samples says which UV set it reads and how that UV is
+  transformed, a material can project its textures instead (triplanar), and anyone can see a
+  mesh's UVs.
+- **What's wrong today:**
+  - **A silent bug:** `concordia-import-gltf` lists `KHR_texture_transform` as supported (so a file
+    requiring it imports) but ignores it, and a glTF `texCoord` other than 0 is ignored too. Such
+    models render with the wrong tiling, offset or set, with no warning.
+  - **`uv1` never reaches the GPU:** the renderer uploads only `uv0` (`gpu.rs`), so anything
+    authored on the second set (glTF occlusion maps often are) renders wrong. FBX imports only
+    `uv0` (deferred in M2).
+  - **No projection** for surfaces without good UVs (rock, cliffs, the generated canyon), which
+    Godot offers per material (`uv1_triplanar`).
+  - **No way to see UVs:** none of the 18 view modes shows them, so neither agents nor the author
+    can spot stretched, missing or overlapping UVs.
+- **Work:**
+  - **Texture slots carry UV information.** Each of the material's texture slots
+    (`base_color`, `metallic_roughness`, `normal`, `occlusion`, `emissive`, `mix`) gains its UV set
+    (0 or 1) and a transform (offset, scale, rotation, as `KHR_texture_transform`). `.material.ron`
+    stays canonical and backward compatible: the defaults (set 0, identity) are omitted, so
+    existing files don't change. `material.get`/`material.set` and the editor's material panel
+    expose them.
+  - **The renderer** uploads `uv1` when a mesh has it (both draw paths: the M1 streams and the
+    meshlet path's mesh-table row) and applies each slot's set and transform in `forward.slang`,
+    with `concordia-material`'s CPU reference and the path tracer mirroring it (the rule that the
+    forward shader never drifts from `concordia-material`).
+  - **Triplanar projection** as a material option: world or object space, a scale and a blend
+    sharpness, normal maps blended per axis (a whiteout or reoriented-normal blend).
+  - **Importers:** glTF applies `KHR_texture_transform` (and its `texCoord` override) and each
+    texture's `texCoord`; FBX imports its second UV set. Phases 5.4 (Unity `_MainTex_ST`,
+    `_DetailAlbedoMap` on UV2) and the Godot importer (`uv1_scale`, `uv1_offset`, `uv1_triplanar`,
+    `uv2_*`) map onto this model rather than inventing their own.
+  - **Two view modes:** `uv` (a checker in UV space, so stretching and seams show) and
+    `texel_density` (texels per metre, coloured against a target), in `capture.screenshot` and the
+    editor.
+- **Tests first:**
+  - `texture_slots_round_trip_their_uv_set_and_transform_canonically` and
+    `default_uv_settings_are_omitted_so_existing_materials_are_unchanged`
+  - `gltf_texture_transform_and_texcoord_are_applied` (a sample with `KHR_texture_transform`; the
+    current importer fails it) and `fbx_imports_the_second_uv_set`
+  - `uv1_reaches_the_gpu_on_both_draw_paths` and `each_slot_samples_its_own_uv_set`
+  - `texture_transform_matches_the_cpu_reference` (forward against `concordia-material`, and the path
+    tracer, within the suite's FLIP tolerance)
+  - `triplanar_projection_has_no_seams_on_a_rotated_cube` and `triplanar_normal_maps_light_correctly`
+  - `uv_and_texel_density_view_modes_render` (goldens)
+- **References:** the glTF 2.0 specification and `KHR_texture_transform`; Ben Golus, *Normal Mapping
+  for a Triplanar Shader* (2017, public article); Godot's `StandardMaterial3D` documentation (UV1,
+  UV2, triplanar) for the mapping only.
 
 ### Phase 5.1: Interchange v1 (schema, normalization, report, lowering)
 - **Objective:** Turn `concordia-interchange` from the Godot-shaped v0 into a versioned, engine-neutral v1 that all three importers and both external exporters target, and lower it into engine scene, prefab, material and asset files in one transaction.
