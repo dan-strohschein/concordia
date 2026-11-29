@@ -36,22 +36,27 @@ pub(crate) struct CardLightInputs {
     pub sky: Option<[Vec3; 9]>,
     /// The clipmap's parameter block and level count (`PhotonScene::clip_refs`).
     pub clip: [u32; 2],
+    /// The camera (the scheduler relights what is largest on screen first).
+    pub eye: Vec3,
 }
 
-/// How radiosity samples.
+/// How the cards are lit.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct RadiositySettings {
-    /// Rays per texel a frame (0: no radiosity).
+pub(crate) struct CardLightSettings {
+    /// Radiosity's rays per texel a frame (0: no radiosity).
     pub rays: u32,
     /// The smallest weight a frame's estimate gets (a time constant of 1 / floor frames).
     pub floor: f32,
+    /// Card texels lit a frame (the first card is lit even over it).
+    pub budget: u64,
 }
 
-impl Default for RadiositySettings {
+impl Default for CardLightSettings {
     fn default() -> Self {
         Self {
             rays: 4,
             floor: 0.05,
+            budget: 256 * 1024,
         }
     }
 }
@@ -60,18 +65,20 @@ impl Default for RadiositySettings {
 pub(crate) struct CardLighting {
     light: Pipeline,
     gather: Pipeline,
-    settings: RadiositySettings,
+    settings: CardLightSettings,
     sun: Slot,
     lights: Slot,
     sky: Slot,
     frame: u32,
+    /// The lights last frame (a change relights every card first).
+    lit_by: u64,
 }
 
 impl CardLighting {
     pub(crate) fn new(
         device: &dyn Device,
         compiler: &dyn ShaderCompiler,
-        settings: RadiositySettings,
+        settings: CardLightSettings,
     ) -> Result<Self, RenderError> {
         if !(settings.floor > 0.0 && settings.floor <= 1.0) {
             return Err(RenderError::InvalidSettings(format!(
@@ -87,6 +94,7 @@ impl CardLighting {
             lights: Slot::default(),
             sky: Slot::default(),
             frame: 0,
+            lit_by: 0,
         })
     }
 
@@ -106,16 +114,21 @@ impl CardLighting {
         let Some(side) = side else {
             return Ok(None);
         };
-        let tables = cache.upload_tables(device)?;
+        let lights = lights_hash(inputs);
+        if lights != self.lit_by {
+            cache.mark_dirty_all();
+            self.lit_by = lights;
+        }
+        let tables = cache.upload_tables(device, inputs.eye, self.settings.budget)?;
         self.upload_inputs(device, inputs)?;
-        let groups = [side.div_ceil(TILE), side.div_ceil(TILE), tables.card_count];
+        let groups = [side.div_ceil(TILE), side.div_ceil(TILE), tables.work_count];
         let gathering = self.settings.rays > 0;
         let indirect = gathering.then(|| cache.swap_indirect());
         let index = |t| cache.texture_index(t);
         let radiosity = indirect.map(|pair| {
-            let push: [u32; 14] = [
+            let push: [u32; 16] = [
                 tables.cards,
-                tables.card_count,
+                tables.work_count,
                 index(CacheTarget::Normal),
                 index(CacheTarget::Radiance),
                 pair.write.1,
@@ -132,12 +145,14 @@ impl CardLighting {
                 self.settings.rays,
                 self.settings.floor.to_bits(),
                 pair.read.1,
+                tables.work,
+                0,
             ];
             dispatch(self.gather, &push, groups)
         });
-        let push: [u32; 12] = [
+        let push: [u32; 16] = [
             tables.cards,
-            tables.card_count,
+            tables.work_count,
             index(CacheTarget::Albedo),
             index(CacheTarget::Normal),
             index(CacheTarget::Emission),
@@ -148,6 +163,10 @@ impl CardLighting {
             inputs.clip[0],
             inputs.clip[1],
             indirect.map_or(NONE, |pair| pair.read.1),
+            tables.work,
+            0,
+            0,
+            0,
         ];
         self.frame = self.frame.wrapping_add(1);
         Ok(Some(CardWork {
@@ -190,6 +209,27 @@ impl CardLighting {
         self.sky.write(device, &floats(&sky), "card sky")?;
         Ok(())
     }
+}
+
+/// A hash of what lights the cards: the sun, the lights and the sky, by their bits.
+fn lights_hash(inputs: &CardLightInputs) -> u64 {
+    let mut words: Vec<u32> = Vec::new();
+    if let Some(s) = inputs.sun {
+        words.extend(s.direction.to_array().map(f32::to_bits));
+        words.extend(s.illuminance.to_array().map(f32::to_bits));
+    }
+    words.extend(
+        light_rows(&inputs.lights)
+            .iter()
+            .flatten()
+            .map(|f| f.to_bits()),
+    );
+    for c in inputs.sky.iter().flatten() {
+        words.extend(c.to_array().map(f32::to_bits));
+    }
+    let mut h = std::hash::DefaultHasher::new();
+    std::hash::Hash::hash(&words, &mut h);
+    std::hash::Hasher::finish(&h)
 }
 
 /// One dispatch of `pipeline` with `push`.

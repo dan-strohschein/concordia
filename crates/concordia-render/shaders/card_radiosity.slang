@@ -13,6 +13,7 @@ import sh;
 struct GatherPush {
     uint cards; uint count; uint normal; uint radiance; uint indirect; uint instances;
     uint instance_count; uint clip; uint levels; uint sky; uint frame; uint rays; float floor; uint previous;
+    uint work; uint _pad;
 };
 
 uint hash(uint x) {
@@ -41,7 +42,7 @@ void card_gather(uint3 id : SV_DispatchThreadID, uniform GatherPush push) {
     tables.instance_count = push.instance_count;
     tables.normal = push.normal;
     tables.radiance = push.radiance;
-    float4* rows = card_rows(tables, id.z);
+    float4* rows = card_rows(tables, g_buffers.ptr[push.work][id.z]);
     uint4 rect = asuint(rows[8]);
     if (id.x >= rect.z || id.y >= rect.w) return;
     int2 px = int2(rect.xy + id.xy);

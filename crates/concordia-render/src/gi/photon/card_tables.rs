@@ -21,6 +21,9 @@ pub(crate) struct TableRefs {
     pub card_count: u32,
     pub instances: u32,
     pub instance_count: u32,
+    /// The cards lit this frame (indices into the card table).
+    pub work: u32,
+    pub work_count: u32,
 }
 
 /// The two buffers.
@@ -28,14 +31,17 @@ pub(crate) struct TableRefs {
 pub(crate) struct CardTables {
     cards: Slot,
     instances: Slot,
+    work: Slot,
 }
 
 impl CardTables {
-    /// Uploads `cards` (captured ones, grouped by instance, in order) and their instances.
+    /// Uploads `cards` (captured ones, grouped by instance, in order), their instances and
+    /// `work`, the cards lit this frame.
     pub(crate) fn upload(
         &mut self,
         device: &dyn Device,
         cards: &[CachedCard],
+        work: &[u32],
     ) -> Result<TableRefs, RenderError> {
         let mut card_rows: Vec<[u32; 4]> = Vec::with_capacity(cards.len() * CARD_ROWS);
         let mut instance_rows: Vec<[u32; 4]> = Vec::new();
@@ -69,11 +75,18 @@ impl CardTables {
         self.cards.write(device, &words(&card_rows), "card table")?;
         self.instances
             .write(device, &words(&instance_rows), "card instances")?;
+        let work_bytes: Vec<u8> = match work.is_empty() {
+            true => vec![0; 4],
+            false => work.iter().flat_map(|w| w.to_le_bytes()).collect(),
+        };
+        self.work.write(device, &work_bytes, "card work")?;
         Ok(TableRefs {
             cards: self.cards.index(),
             card_count: cards.len() as u32,
             instances: self.instances.index(),
             instance_count: (instance_rows.len() / 2) as u32,
+            work: self.work.index(),
+            work_count: work.len() as u32,
         })
     }
 }

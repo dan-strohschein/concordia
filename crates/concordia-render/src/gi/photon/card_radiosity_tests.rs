@@ -3,12 +3,12 @@
 //! light (the floor's gathered irradiance against a CPU path tracer of the same box).
 
 use concordia_core::id::EntityId;
-use concordia_core::math::{Mat4, Quat, Vec3, Vec4};
+use concordia_core::math::{Quat, Vec3};
 use concordia_render_types::{candela, distance_window};
 
-use super::card_light::RadiositySettings;
+use super::card_light::CardLightSettings;
 use super::surface_cache::{CacheTarget, CachedCard};
-use super::test_support::{Boxes, renderer};
+use super::test_support::{Boxes, renderer, texel_point};
 use crate::{PointLight, Renderer};
 
 const RHO: f32 = 0.5;
@@ -21,10 +21,11 @@ const LIGHT_AT: Vec3 = Vec3::new(0.0, 2.5, 0.0);
 const LUMENS: f32 = 4000.0;
 const RANGE: f32 = 20.0;
 
-fn settings() -> RadiositySettings {
-    RadiositySettings {
+fn settings() -> CardLightSettings {
+    CardLightSettings {
         rays: 4,
         floor: 0.1,
+        budget: u64::MAX,
     }
 }
 
@@ -237,16 +238,4 @@ fn radiosity_converges_to_path_traced_irradiance_in_a_box_room() {
             "floor at {at}: radiosity {gpu}, path traced {cpu}"
         );
     }
-}
-
-/// The world point of a card texel.
-fn texel_point(inv: &Mat4, x: u32, y: u32, (w, h): (u32, u32), depth: f32) -> Vec3 {
-    let ndc = Vec4::new(
-        (x as f32 + 0.5) / w as f32 * 2.0 - 1.0,
-        1.0 - (y as f32 + 0.5) / h as f32 * 2.0,
-        1.0 - depth,
-        1.0,
-    );
-    let p = *inv * ndc;
-    p.truncate() / p.w
 }

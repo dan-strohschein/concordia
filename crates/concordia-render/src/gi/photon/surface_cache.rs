@@ -114,6 +114,12 @@ pub(crate) struct CachedCard {
     pub depth_extent: f32,
     /// Frames the lighting passes have lit it.
     pub lit_frames: u32,
+    /// Its material when captured (a hash of the reference).
+    pub material: u64,
+    /// Something it sees changed since it was last lit (it is relit first).
+    pub dirty: bool,
+    /// The cache frame it was last lit in.
+    pub last_lit: u64,
 }
 
 /// A card to capture this frame: the draw it belongs to, where it goes, and its view.
@@ -151,6 +157,8 @@ pub(crate) struct SurfaceCache {
     cards: BTreeMap<AssetRef, Vec<Card>>,
     entries: BTreeMap<(EntityId, usize), CachedCard>,
     captured_last: usize,
+    /// Frames lit so far.
+    frame: u64,
 }
 
 impl SurfaceCache {
@@ -209,6 +217,7 @@ impl SurfaceCache {
             cards: BTreeMap::new(),
             entries: BTreeMap::new(),
             captured_last: 0,
+            frame: 0,
         })
     }
 
@@ -232,22 +241,28 @@ impl SurfaceCache {
     }
 
     /// This frame's cards to capture: every drawn instance's cards get atlas space (freed when
-    /// the instance goes), and those not yet captured are scheduled within the budget, largest
-    /// on screen (seen from `eye`) first.
+    /// the instance goes); an instance that moved or changed material is captured again (and
+    /// every card relit, since what it shades or shadows changed); and those not captured are
+    /// scheduled within the budget, largest on screen (seen from `eye`) first.
     pub(crate) fn plan(&mut self, world: &RenderWorld, eye: Vec3) -> Vec<CardJob> {
         let mut seen = BTreeMap::new();
         for (item, draw) in world.draws.iter().enumerate() {
             let Some(cards) = self.cards.get(&draw.mesh) else {
                 continue;
             };
+            let material = hash_of(&draw.material);
             for (c, card) in cards.iter().enumerate() {
-                seen.insert((draw.entity, c), (item, *card, draw.world));
+                seen.insert((draw.entity, c), (item, *card, draw.world, material));
             }
         }
-        self.release_unseen(&seen);
+        let gone = self.release_unseen(&seen);
+        let changed = self.recapture_changed(&seen);
+        if gone || changed {
+            self.mark_dirty_all();
+        }
         let mut requests = Vec::new();
         let mut pending = Vec::new();
-        for (key, (item, card, world_m)) in &seen {
+        for (key, (item, card, world_m, material)) in &seen {
             if !self.entries.contains_key(key) {
                 let [w, h] = self.texels(card, world_m);
                 let Some(rect) = self.atlas.alloc(w, h) else {
@@ -263,6 +278,9 @@ impl SurfaceCache {
                     world: *world_m,
                     depth_extent: 0.0,
                     lit_frames: 0,
+                    material: *material,
+                    dirty: true,
+                    last_lit: 0,
                 };
                 self.entries.insert(*key, entry);
             }
@@ -299,6 +317,7 @@ impl SurfaceCache {
                 entry.world = world_m;
                 entry.depth_extent = depth_extent;
                 entry.lit_frames = 0;
+                entry.dirty = true;
                 CardJob {
                     item,
                     rect: entry.rect,
@@ -310,19 +329,50 @@ impl SurfaceCache {
             .collect()
     }
 
-    /// Frees the cards of instances not drawn this frame.
-    fn release_unseen(&mut self, seen: &BTreeMap<(EntityId, usize), (usize, Card, Mat4)>) {
+    /// Frees the cards of instances not drawn this frame; whether any went.
+    fn release_unseen(&mut self, seen: &Seen) -> bool {
         let gone: Vec<_> = self
             .entries
             .keys()
             .filter(|k| !seen.contains_key(k))
             .copied()
             .collect();
-        for key in gone {
-            if let Some(entry) = self.entries.remove(&key) {
+        for key in &gone {
+            if let Some(entry) = self.entries.remove(key) {
                 self.atlas.free(entry.rect);
             }
         }
+        !gone.is_empty()
+    }
+
+    /// Marks the captured cards of instances that moved or changed material for capture again
+    /// (their lighting starts over); whether any did.
+    fn recapture_changed(&mut self, seen: &Seen) -> bool {
+        let mut any = false;
+        for (key, entry) in &mut self.entries {
+            let Some((_, _, world, material)) = seen.get(key) else {
+                continue;
+            };
+            if entry.captured && (entry.world != *world || entry.material != *material) {
+                entry.captured = false;
+                entry.material = *material;
+                any = true;
+            }
+        }
+        any
+    }
+
+    /// Every card is relit before the others' round robin resumes (a light or an instance
+    /// changed).
+    pub(crate) fn mark_dirty_all(&mut self) {
+        for entry in self.entries.values_mut() {
+            entry.dirty = true;
+        }
+    }
+
+    /// Frames lit so far.
+    pub(crate) fn frame(&self) -> u64 {
+        self.frame
     }
 
     /// A card's texels across at LOD 0 on an instance placed by `world`, within `max_card`.
@@ -413,15 +463,30 @@ impl SurfaceCache {
     }
 
     /// Uploads the captured cards and their instances for this frame's lighting and lookups,
-    /// then counts the frame as lit for each (a card's frames lit weight its accumulation).
+    /// with the cards lit this frame within `budget` texels (dirty ones first, largest on screen
+    /// from `eye` first; then the longest unlit), and counts the frame for those.
     pub(crate) fn upload_tables(
         &mut self,
         device: &dyn Device,
+        eye: Vec3,
+        budget: u64,
     ) -> Result<super::card_tables::TableRefs, RenderError> {
         let captured: Vec<CachedCard> = self.cards().into_iter().filter(|c| c.captured).collect();
-        let refs = self.tables.upload(device, &captured)?;
-        for entry in self.entries.values_mut().filter(|e| e.captured) {
-            entry.lit_frames = entry.lit_frames.saturating_add(1);
+        let work = light_schedule(&captured, eye, budget);
+        let refs = self.tables.upload(device, &captured, &work)?;
+        self.frame += 1;
+        let keys: Vec<_> = self
+            .entries
+            .iter()
+            .filter(|(_, e)| e.captured)
+            .map(|(k, _)| *k)
+            .collect();
+        for i in work {
+            if let Some(entry) = self.entries.get_mut(&keys[i as usize]) {
+                entry.lit_frames = entry.lit_frames.saturating_add(1);
+                entry.dirty = false;
+                entry.last_lit = self.frame;
+            }
         }
         Ok(refs)
     }
@@ -466,6 +531,48 @@ impl SurfaceCache {
         }
         Ok(out)
     }
+}
+
+/// Each drawn instance's card this frame: its draw, the card, its placement and material.
+type Seen = BTreeMap<(EntityId, usize), (usize, Card, Mat4, u64)>;
+
+/// A hash of `value` (materials are compared by reference).
+fn hash_of(value: &impl std::hash::Hash) -> u64 {
+    let mut h = std::hash::DefaultHasher::new();
+    value.hash(&mut h);
+    std::hash::Hasher::finish(&h)
+}
+
+/// The cards (indices into `cards`) lit this frame within `budget` texels: dirty ones first,
+/// largest on screen from `eye` first, then the longest unlit (ties by index); the first is lit
+/// even over the budget.
+fn light_schedule(cards: &[CachedCard], eye: Vec3, budget: u64) -> Vec<u32> {
+    let screen = |c: &CachedCard| {
+        let centre = c.world.transform_point3((c.card.min + c.card.max) / 2.0);
+        c.rect.width.max(c.rect.height) as f32 / centre.distance(eye).max(0.01)
+    };
+    let mut order: Vec<u32> = (0..cards.len() as u32).collect();
+    order.sort_by(|&a, &b| {
+        let (x, y) = (&cards[a as usize], &cards[b as usize]);
+        y.dirty
+            .cmp(&x.dirty)
+            .then_with(|| match x.dirty {
+                true => screen(y).total_cmp(&screen(x)),
+                false => x.last_lit.cmp(&y.last_lit),
+            })
+            .then(a.cmp(&b))
+    });
+    let mut spent = 0u64;
+    let mut picked = Vec::new();
+    for i in order {
+        let c = &cards[i as usize];
+        let texels = u64::from(c.rect.width) * u64::from(c.rect.height);
+        if picked.is_empty() || spent + texels <= budget {
+            spent += texels;
+            picked.push(i);
+        }
+    }
+    picked
 }
 
 /// One RGBA texel as floats: 8-bit unorm (4 bytes) or half floats (8).
