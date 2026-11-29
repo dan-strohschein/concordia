@@ -9,22 +9,22 @@ use super::technique::{PhotonSettings, PhotonTechnique};
 use super::test_support::Boxes;
 use crate::{Projection, Renderer, View};
 
-const SIZE: u32 = 64;
-const EYE: Vec3 = Vec3::new(0.0, 1.2, 3.5);
-const TARGET: Vec3 = Vec3::new(0.0, 0.0, 0.0);
-const GLOW: f32 = 5.0;
-const GLOW_BOX: (Vec3, Vec3) = (Vec3::new(-0.4, 0.4, -1.2), Vec3::new(1.2, 0.8, 0.6));
+pub(super) const SIZE: u32 = 64;
+pub(super) const EYE: Vec3 = Vec3::new(0.0, 1.2, 3.5);
+pub(super) const TARGET: Vec3 = Vec3::new(0.0, 0.0, 0.0);
+pub(super) const GLOW: f32 = 5.0;
+pub(super) const GLOW_BOX: (Vec3, Vec3) = (Vec3::new(-0.4, 0.4, -1.2), Vec3::new(1.2, 0.8, 0.6));
 /// A uniform sky of this radiance.
-const SKY: f32 = 0.5;
+pub(super) const SKY: f32 = 0.5;
 
-fn sky() -> [Vec3; 9] {
+pub(super) fn sky() -> [Vec3; 9] {
     let mut sh = [Vec3::ZERO; 9];
     sh[0] = Vec3::splat(SKY * std::f32::consts::PI / 0.282_095);
     sh
 }
 
 /// Where the ray from `o` along `d` enters the box `(centre, size)` grown by `grow`.
-fn hit_box(o: Vec3, d: Vec3, (c, s): (Vec3, Vec3), grow: f32) -> Option<f32> {
+pub(super) fn hit_box(o: Vec3, d: Vec3, (c, s): (Vec3, Vec3), grow: f32) -> Option<f32> {
     let (lo, hi) = (
         c - s / 2.0 - Vec3::splat(grow),
         c + s / 2.0 + Vec3::splat(grow),
@@ -35,13 +35,55 @@ fn hit_box(o: Vec3, d: Vec3, (c, s): (Vec3, Vec3), grow: f32) -> Option<f32> {
     (near <= far && far > 0.0).then_some(near.max(0.0))
 }
 
-fn view_proj() -> Mat4 {
+pub(super) fn view_proj() -> Mat4 {
     let view = View {
         eye: EYE,
         target: TARGET,
         projection: Projection::default(),
     };
     view.projection.matrix(1.0).unwrap() * view_matrix(&view.world_matrix().unwrap())
+}
+
+/// What the floor (y = 0) at a half-resolution pixel sees along its exact mirror ray.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Seen {
+    /// Clearly the glowing box.
+    Glow,
+    /// Clearly the sky.
+    Sky,
+}
+
+/// The floor point a half-resolution pixel stands for (its top-left full-resolution texel), or
+/// `None` off the floor, on the box or near the floor's edge.
+pub(super) fn floor_point(x: u32, y: u32) -> Option<Vec3> {
+    let ndc = Vec4::new(
+        (2.0 * x as f32 + 0.5) / SIZE as f32 * 2.0 - 1.0,
+        1.0 - (2.0 * y as f32 + 0.5) / SIZE as f32 * 2.0,
+        1.0,
+        1.0,
+    );
+    let near = view_proj().inverse() * ndc;
+    let dir = (near.truncate() / near.w - EYE).normalize();
+    if dir.y >= -0.01 || hit_box(EYE, dir, GLOW_BOX, 0.0).is_some() {
+        return None;
+    }
+    let p = EYE + dir * (-EYE.y / dir.y);
+    (p.x.abs() <= 4.5 && p.z.abs() <= 4.5).then_some(p)
+}
+
+/// What half-resolution pixel (`x`, `y`) of the floor clearly sees in its mirror (`None`: off
+/// the floor, or by the box's outline).
+pub(super) fn seen(x: u32, y: u32) -> Option<Seen> {
+    let p = floor_point(x, y)?;
+    let m = (p - EYE).normalize() * Vec3::new(1.0, -1.0, 1.0);
+    match (
+        hit_box(p, m, GLOW_BOX, -0.08),
+        hit_box(p, m, GLOW_BOX, 0.08),
+    ) {
+        (Some(_), Some(_)) => Some(Seen::Glow),
+        (None, None) => Some(Seen::Sky),
+        _ => None,
+    }
 }
 
 #[test]
@@ -80,51 +122,28 @@ fn mirror_reflection_shows_the_scene_and_the_sky() {
         boxes.frame(&mut r, EYE, TARGET);
     }
     let (texels, (w, h)) = r
-        .read_screen_reflection()
+        .read_screen_reflection(super::gather::ReflectionLobe::First)
         .expect("Photon traced reflections");
-    let inv = view_proj().inverse();
     let (mut boxed, mut skied) = (0, 0);
     for y in 0..h {
         for x in 0..w {
-            // The full-resolution texel the half-resolution pixel stands for.
-            let ndc = Vec4::new(
-                (2.0 * x as f32 + 0.5) / SIZE as f32 * 2.0 - 1.0,
-                1.0 - (2.0 * y as f32 + 0.5) / SIZE as f32 * 2.0,
-                1.0,
-                1.0,
-            );
-            let near = inv * ndc;
-            let dir = (near.truncate() / near.w - EYE).normalize();
-            if dir.y >= -0.01 || hit_box(EYE, dir, GLOW_BOX, 0.0).is_some() {
-                continue;
-            }
-            // Onto the floor (y = 0), then mirrored.
-            let p = EYE + dir * (-EYE.y / dir.y);
-            if p.x.abs() > 4.5 || p.z.abs() > 4.5 {
-                continue;
-            }
-            let m = Vec3::new(dir.x, -dir.y, dir.z);
-            let (inner, outer) = (
-                hit_box(p, m, GLOW_BOX, -0.08),
-                hit_box(p, m, GLOW_BOX, 0.08),
-            );
             let got = texels[(y * w + x) as usize];
-            match (inner, outer) {
-                (Some(_), Some(_)) => {
+            match seen(x, y) {
+                Some(Seen::Glow) => {
                     assert!(
                         (got[1] - GLOW).abs() <= 0.1 * GLOW,
                         "pixel {x},{y}: the box's {GLOW}, got {got:?}"
                     );
                     boxed += 1;
                 }
-                (None, None) => {
+                Some(Seen::Sky) => {
                     assert!(
                         (got[1] - SKY).abs() <= 0.1 * SKY,
                         "pixel {x},{y}: the sky's {SKY}, got {got:?}"
                     );
                     skied += 1;
                 }
-                _ => {}
+                None => {}
             }
         }
     }

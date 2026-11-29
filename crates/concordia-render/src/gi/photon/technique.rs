@@ -10,7 +10,7 @@ use concordia_rhi::Device;
 use concordia_shaders::ShaderCompiler;
 
 use super::card_light::{CardLightInputs, CardLightSettings, CardLighting};
-use super::gather::{Gather, GatherSettings};
+use super::gather::{Gather, GatherSettings, ReflectionLobe};
 use super::scene::PhotonScene;
 use super::surface_cache::{SurfaceCache, SurfaceCacheSettings};
 use super::tracer::{HardwareTracer, SdfTracer, Tracer, TracerKind, chain};
@@ -27,7 +27,7 @@ pub(crate) struct PhotonSettings {
     pub cache: SurfaceCacheSettings,
     pub light: CardLightSettings,
     pub gather: GatherSettings,
-    /// Reflections (M9 9.7a).
+    /// Reflections (M9 9.7a), for each lobe (its `lobe` is set per gather; M9 9.7c).
     pub reflect: GatherSettings,
 }
 
@@ -74,7 +74,8 @@ struct Parts {
     lighting: CardLighting,
     tracer: Box<dyn Tracer>,
     gather: Gather,
-    reflect: Gather,
+    /// One reflections gather per lobe, in `ReflectionLobe::ALL` order (M9 9.7c).
+    reflect: [Gather; 3],
 }
 
 /// The technique.
@@ -123,7 +124,7 @@ impl PhotonTechnique {
                 lighting: CardLighting::new(device, compiler, s.light)?,
                 tracer,
                 gather: Gather::new(device, compiler, s.gather)?,
-                reflect: Gather::new(device, compiler, s.reflect)?,
+                reflect: reflect_gathers(device, compiler, s.reflect)?,
             };
             for (reference, mesh) in self.pending.drain(..) {
                 parts.cache.add_mesh(&reference, &mesh)?;
@@ -197,10 +198,10 @@ impl Technique for PhotonTechnique {
         parts.cache.set_lighting(light);
         if parts.cache.take_changed() {
             parts.gather.reset();
-            parts.reflect.reset();
+            parts.reflect.iter_mut().for_each(Gather::reset);
         }
         if let (Some(screen), Some(scene)) = (frame.screen, parts.cache.trace_scene()) {
-            for gather in [&mut parts.gather, &mut parts.reflect] {
+            for gather in std::iter::once(&mut parts.gather).chain(&mut parts.reflect) {
                 let work =
                     gather.record(frame.device, &screen, parts.tracer.as_ref(), &scene, voxel)?;
                 parts.cache.add_gather(work);
@@ -210,7 +211,7 @@ impl Technique for PhotonTechnique {
             passes: vec![("gi.sdf", sdf)],
             params: None,
             screen_gi: parts.gather.target_index(),
-            screen_reflection: parts.reflect.target_index(),
+            screen_reflection: parts.reflect.each_ref().map(Gather::target_index),
         }))
     }
 
@@ -220,11 +221,12 @@ impl Technique for PhotonTechnique {
             .is_some_and(|p| p.tracer.kind() == TracerKind::Hardware)
     }
 
-    /// The prepass's normals and view distances.
+    /// The prepass's normals and view distances, and its lobes for per-closure reflections.
     fn needs(&self) -> ScreenInputs {
         ScreenInputs {
             depth: true,
             normals: true,
+            lobes: true,
             hzb: false,
         }
     }
@@ -243,7 +245,23 @@ impl Technique for PhotonTechnique {
     }
 
     #[cfg(test)]
-    fn screen_reflection(&self) -> Option<(concordia_rhi::Texture, (u32, u32))> {
-        self.parts.as_ref().and_then(|p| p.reflect.target())
+    fn screen_reflection(
+        &self,
+        lobe: ReflectionLobe,
+    ) -> Option<(concordia_rhi::Texture, (u32, u32))> {
+        self.parts
+            .as_ref()
+            .and_then(|p| p.reflect[lobe.index() as usize].target())
     }
+}
+
+/// The reflections gathers, one per lobe.
+fn reflect_gathers(
+    device: &dyn Device,
+    compiler: &dyn ShaderCompiler,
+    settings: GatherSettings,
+) -> Result<[Gather; 3], RenderError> {
+    let [first, second, haze] =
+        ReflectionLobe::ALL.map(|lobe| Gather::new(device, compiler, settings.for_lobe(lobe)));
+    Ok([first?, second?, haze?])
 }

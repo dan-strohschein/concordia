@@ -20,6 +20,9 @@ pub(crate) struct ScreenInputs {
     pub depth: bool,
     /// The prepass's normals and roughness (`forward_pass::PrepassNormals`).
     pub normals: bool,
+    /// With the normals, the second closure's and the haze lobe's (`pipelines::PREPASS_LOBES`;
+    /// M9 9.7c).
+    pub lobes: bool,
     /// The hierarchical depth buffer.
     pub hzb: bool,
 }
@@ -54,9 +57,10 @@ pub(crate) struct Prepared {
     /// A screen-space irradiance texture (half resolution) the forward pass reads for diffuse GI
     /// instead (M9 9.6a).
     pub screen_gi: Option<u32>,
-    /// A screen-space reflected-radiance texture (half resolution) the forward pass reads for
-    /// specular instead of the environment (M9 9.7a).
-    pub screen_reflection: Option<u32>,
+    /// Screen-space reflected-radiance textures (half resolution) the forward pass reads for
+    /// specular instead of the environment (M9 9.7a), one per lobe in `ReflectionLobe::ALL`
+    /// order (M9 9.7c); a lobe without one reads the first's.
+    pub screen_reflection: [Option<u32>; 3],
 }
 
 /// A diffuse GI technique.
@@ -90,9 +94,12 @@ pub(crate) trait Technique: Send {
     fn screen_gi(&self) -> Option<(concordia_rhi::Texture, (u32, u32))> {
         None
     }
-    /// Its reflections texture and size, if it keeps one (M9 9.7a; read back in tests).
+    /// Its reflections texture for `lobe` and size, if it keeps one (M9 9.7a; read back in tests).
     #[cfg(test)]
-    fn screen_reflection(&self) -> Option<(concordia_rhi::Texture, (u32, u32))> {
+    fn screen_reflection(
+        &self,
+        _lobe: crate::gi::photon::gather::ReflectionLobe,
+    ) -> Option<(concordia_rhi::Texture, (u32, u32))> {
         None
     }
 }
@@ -183,7 +190,7 @@ mod tests {
                 passes: vec![("gi.test", Vec::new())],
                 params: None,
                 screen_gi: None,
-                screen_reflection: None,
+                screen_reflection: [None; 3],
             }))
         }
         fn ray_queries(&self) -> bool {
@@ -253,6 +260,7 @@ mod tests {
         let normals = ScreenInputs {
             depth: true,
             normals: true,
+            lobes: false,
             hzb: false,
         };
         let Some(mut renderer) = renderer_with(Some(OnePass { needs: normals })) else {

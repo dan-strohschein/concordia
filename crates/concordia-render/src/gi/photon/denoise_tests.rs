@@ -5,7 +5,7 @@
 
 use concordia_core::math::Vec3;
 
-use super::gather::filter_now;
+use super::gather::{GatherKind, ReflectionLobe, filter_now};
 
 const W: u32 = 32;
 const H: u32 = 32;
@@ -63,7 +63,14 @@ fn spatial_filter_lowers_noise_and_keeps_edges() {
         return;
     };
     let raw = gathered();
-    let out = filter_now(device.as_ref(), &prepass(), (2 * W, 2 * H), &raw, (W, H)).unwrap();
+    let out = filter_now(
+        device.as_ref(),
+        (&prepass(), (2 * W, 2 * H)),
+        None,
+        (&raw, (W, H)),
+        (GatherKind::Diffuse, ReflectionLobe::First),
+    )
+    .unwrap();
     let side = |values: &[[f32; 4]], floor: bool, inset: u32| {
         mean_and_variance((0..W * H).filter_map(|i| {
             let x = i % W;
@@ -100,5 +107,69 @@ fn spatial_filter_lowers_noise_and_keeps_edges() {
             floor >= 0.75 * FLOOR,
             "row {y}: the floor next to the edge reads {floor}"
         );
+    }
+}
+
+/// The second-lobes prepass target (M9 9.7c): the left `EDGE` columns have a second closure
+/// facing up with roughness `roughness`; the rest have none.
+fn lobes(roughness: f32) -> Vec<[f32; 4]> {
+    let e = crate::gi::octa::encode(Vec3::Y);
+    (0..(2 * W) * (2 * H))
+        .map(|i| match i % (2 * W) < 2 * EDGE {
+            true => [e.x, e.y, 1.0 + roughness, 0.0],
+            false => [0.0; 4],
+        })
+        .collect()
+}
+
+#[test]
+fn rough_base_lobe_is_still_filtered() {
+    let Some(device) = crate::test_gpu::device() else {
+        return;
+    };
+    // One floor whose first closure is a mirror (it alone would not be blurred) and whose second
+    // closure, on the left, is rough; the base lobe's gather is noisy there and empty elsewhere.
+    let e = crate::gi::octa::encode(Vec3::Y);
+    let prepass: Vec<[f32; 4]> = (0..(2 * W) * (2 * H))
+        .map(|_| [e.x, e.y, 0.0, 4.0])
+        .collect();
+    let raw: Vec<[f32; 4]> = (0..W * H)
+        .map(|i| match i % W < EDGE {
+            true => {
+                let g = WALL * (1.0 + noise(i, 0.3));
+                [g, g, g, 3.0]
+            }
+            false => [0.0; 4],
+        })
+        .collect();
+    let out = filter_now(
+        device.as_ref(),
+        (&prepass, (2 * W, 2 * H)),
+        Some(&lobes(0.6)),
+        (&raw, (W, H)),
+        (GatherKind::Specular, ReflectionLobe::Second),
+    )
+    .unwrap();
+    let left = |values: &[[f32; 4]]| {
+        mean_and_variance(
+            (0..W * H)
+                .filter(|i| i % W + 3 < EDGE)
+                .map(|i| values[i as usize][1]),
+        )
+    };
+    let ((raw_mean, raw_var), (mean, var)) = (left(&raw), left(&out));
+    assert!(
+        (mean - raw_mean).abs() <= 0.03 * raw_mean && var <= 0.3 * raw_var,
+        "the rough base lobe is blurred by its own roughness: mean {raw_mean} → {mean}, variance \
+         {raw_var} → {var}"
+    );
+    for y in 2..H - 2 {
+        let by_edge = out[(y * W + EDGE - 1) as usize][1];
+        assert!(
+            by_edge >= 0.85 * WALL,
+            "row {y}: pixels without the lobe don't darken it ({by_edge})"
+        );
+        let beyond = out[(y * W + EDGE) as usize][1];
+        assert_eq!(beyond, 0.0, "row {y}: no lobe, no reflection");
     }
 }

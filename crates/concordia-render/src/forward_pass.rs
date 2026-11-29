@@ -77,6 +77,8 @@ pub(crate) struct Prepass {
 pub(crate) struct PrepassNormals {
     /// The target, made by the frame (its bindless index is in the frame block).
     pub(crate) texture: concordia_rhi::Texture,
+    /// The lobes target beside it, when the GI technique reads it (M9 9.7c).
+    pub(crate) lobes: Option<concordia_rhi::Texture>,
     /// The M1 opaque draws on the normals pipeline (the forward pass's push constants).
     pub(crate) draws: Vec<Draw>,
     /// Pass 1's and pass 2's forward buckets on the routes' normals pipelines.
@@ -84,16 +86,22 @@ pub(crate) struct PrepassNormals {
     pub(crate) late: Vec<BucketDraw>,
 }
 
-/// What one prepass part draws: depth alone, or depth and the normals target.
+/// What one prepass part draws: depth alone, or depth and the normals targets (the normals and
+/// the lobes target, if drawn).
 enum PrepassPart {
     Depth(Pipeline, Vec<ShadowDraw>, Vec<BucketDraw>),
-    Normals(GraphTexture, Vec<Draw>, Vec<BucketDraw>),
+    Normals(NormalsTargets, Vec<Draw>, Vec<BucketDraw>),
 }
 
-/// The prepass's graph textures: single-sample depth (sampled) and the normals target, if drawn.
+/// The normals target and the lobes target, if drawn.
+type NormalsTargets = (GraphTexture, Option<GraphTexture>);
+
+/// The prepass's graph textures: single-sample depth (sampled), the normals target and the lobes
+/// target, if drawn.
 pub(crate) struct PrepassTargets {
     pub(crate) depth: GraphTexture,
     pub(crate) normals: Option<GraphTexture>,
+    pub(crate) lobes: Option<GraphTexture>,
 }
 
 /// Adds the prepass (and, with `split`, the HZB from its depth, pass 2's culling and pass 2's
@@ -114,25 +122,29 @@ pub(crate) fn add_prepass(
         late,
         normals,
     } = prepass;
+    let mut import = |name: &str, texture, format| {
+        graph.import_texture(
+            name,
+            texture,
+            desc(size, format, SampleCount::X1, NORMALS_USAGE, ""),
+            Layout::Undefined,
+            None,
+        )
+    };
     let (first, second, normals) = match normals {
         Some(n) => {
-            let target = graph.import_texture(
+            let target = import(
                 "prepass_normals",
                 n.texture,
-                desc(
-                    size,
-                    crate::pipelines::PREPASS_NORMALS,
-                    SampleCount::X1,
-                    NORMALS_USAGE,
-                    "",
-                ),
-                Layout::Undefined,
-                None,
+                crate::pipelines::PREPASS_NORMALS,
             );
+            let lobes = n
+                .lobes
+                .map(|l| import("prepass_lobes", l, crate::pipelines::PREPASS_LOBES));
             (
-                PrepassPart::Normals(target, n.draws, n.early),
-                PrepassPart::Normals(target, Vec::new(), n.late),
-                Some(target),
+                PrepassPart::Normals((target, lobes), n.draws, n.early),
+                PrepassPart::Normals((target, lobes), Vec::new(), n.late),
+                Some((target, lobes)),
             )
         }
         None => (
@@ -142,7 +154,11 @@ pub(crate) fn add_prepass(
         ),
     };
     add_depth_part(graph, "forward.prepass", depth, true, first);
-    let targets = PrepassTargets { depth, normals };
+    let targets = PrepassTargets {
+        depth,
+        normals: normals.map(|n| n.0),
+        lobes: normals.and_then(|n| n.1),
+    };
     let Some(split) = split else {
         return (targets, None);
     };
@@ -169,31 +185,35 @@ fn add_depth_part(
     clear: bool,
     part: PrepassPart,
 ) {
-    let normals = match &part {
-        PrepassPart::Normals(target, ..) => Some(*target),
-        PrepassPart::Depth(..) => None,
+    let colors: Vec<GraphTexture> = match &part {
+        PrepassPart::Normals((target, lobes), ..) => {
+            std::iter::once(*target).chain(*lobes).collect()
+        }
+        PrepassPart::Depth(..) => Vec::new(),
     };
+    let writes = colors.clone();
     graph.add_pass_recorded(
         name,
         |p| {
             p.uses(depth, Use::DepthWrite);
-            if let Some(target) = normals {
+            for target in writes {
                 p.uses(target, Use::ColorWrite);
             }
             p.side_effect();
         },
         Some(Box::new(move |ctx: &mut PassContext<'_>| {
-            let colors = normals.map_or_else(Vec::new, |target| {
-                vec![ColorAttachment {
-                    texture: ctx.texture(target),
+            let colors = colors
+                .iter()
+                .map(|target| ColorAttachment {
+                    texture: ctx.texture(*target),
                     resolve: None,
                     load: match clear {
                         true => LoadOp::Clear(ClearValue::Color([0.0; 4])),
                         false => LoadOp::Load,
                     },
                     store: StoreOp::Store,
-                }]
-            });
+                })
+                .collect();
             ctx.commands.push(Command::BeginRenderPass(RenderPassDesc {
                 colors,
                 depth: Some(DepthAttachment {

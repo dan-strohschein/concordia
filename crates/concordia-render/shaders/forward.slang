@@ -61,6 +61,9 @@ struct Frame {
     // texture at half resolution + 1 (0: none; Photon, M9 9.6a); gi.w = a screen-space
     // reflected-radiance texture at half resolution + 1 (0: none; Photon, M9 9.7a).
     uint4 gi;
+    // Per-closure reflections (M9 9.7c): lobes.x = the second closure's reflected radiance + 1,
+    // lobes.y = the haze lobe's + 1 (0: none; that lobe reads gi.w's), zw = 0.
+    uint4 lobes;
 };
 // Per light: position+range, direction, exposed radiance, spot (scale, offset).
 struct Light { float4 position_range; float4 direction; float4 radiance; float4 spot; };
@@ -673,11 +676,37 @@ float3 prefiltered(Frame* frame, float3 r, float roughness) {
 // This pixel's probe irradiance, exposed (set once per pixel by `shade_pixel`; M4 4.8): what
 // `ambient` uses for diffuse in place of the environment's SH9 while GI is on.
 static float3 g_gi_irradiance = float3(0.0);
-// This pixel's traced reflection, exposed (Photon, M9 9.7a): `ambient`'s specular light in place
-// of the environment's while it is on.
-static float3 g_gi_reflection = float3(0.0);
+// This pixel's traced reflections, exposed (Photon, M9 9.7a, 9.7c): `ambient`'s specular light
+// in place of the environment's while they are on: the first closure's lobe, the second's (which
+// later closures share) and the haze lobe of closure `g_haze_closure`.
+static float3 g_gi_reflection[3] = { float3(0.0), float3(0.0), float3(0.0) };
+static const uint NO_HAZE = 0xffffffff;
+static uint g_haze_closure = NO_HAZE;
 
-float3 ambient(Frame* frame, Closure c, float3 v) {
+// The half-resolution texture `index` + 1 at pixel `px`, exposed.
+float3 screen_light(Frame* frame, uint index, float2 px) {
+    return g_textures.tex[in_table(index - 1)].Load(int3(int2(px) / 2, 0)).rgb * asfloat(frame.debug.y);
+}
+
+// Loads this pixel's traced reflections (M9 9.7c): a lobe the technique doesn't trace reads the
+// first's, and the haze reflection belongs to the first of the first two closures with haze
+// (`first_hazy`, `second_hazy`), as the prepass's lobes target chose.
+void load_reflections(Frame* frame, float2 px, bool first_hazy, bool second_hazy) {
+    g_gi_reflection[0] = screen_light(frame, frame.gi.w, px);
+    g_gi_reflection[1] = frame.lobes.x != 0 ? screen_light(frame, frame.lobes.x, px) : g_gi_reflection[0];
+    if (frame.lobes.y != 0 && (first_hazy || second_hazy)) {
+        g_gi_reflection[2] = screen_light(frame, frame.lobes.y, px);
+        g_haze_closure = first_hazy ? 0 : 1;
+    }
+}
+
+// Closure `k`'s environment light: the environment's, or its traced lobe's.
+float3 lobe_light(Frame* frame, uint k, float3 r, float roughness) {
+    return frame.gi.w != 0 ? g_gi_reflection[min(k, 1u)] : prefiltered(frame, r, roughness) * frame.ibl.x;
+}
+
+// Closure `k` (its index in the program) lit by the environment, or by GI and its traced lobes.
+float3 ambient(Frame* frame, Closure c, float3 v, uint k) {
     bool gi = frame.gi.x != 0 || frame.gi.z != 0;
     bool traced = frame.gi.w != 0;
     float3 gi_diffuse = gi ? c.diffuse * g_gi_irradiance : float3(0.0);
@@ -689,11 +718,11 @@ float3 ambient(Frame* frame, Closure c, float3 v) {
     float3 r = reflect(-v, n);
     float2 ab = split_sum(frame, nov, c.roughness);
     // The light arriving along the reflection: traced (already exposed) or the environment's.
-    float3 incoming = traced ? g_gi_reflection : prefiltered(frame, r, c.roughness) * frame.ibl.x;
+    float3 incoming = lobe_light(frame, k, r, c.roughness);
     float3 specular = incoming * (f0 * ab.x + ab.y);
     if (has(c, FEATURE_HAZE)) {
         float2 hz = split_sum(frame, nov, c.haze_roughness);
-        float3 hazy = traced ? g_gi_reflection : prefiltered(frame, r, c.haze_roughness) * frame.ibl.x;
+        float3 hazy = traced && k == g_haze_closure ? g_gi_reflection[2] : lobe_light(frame, k, r, c.haze_roughness);
         specular = lerp(specular, hazy * (f0 * hz.x + hz.y), c.haze_weight);
     }
     float3 diffuse = gi ? gi_diffuse : (frame.ibl.w < 0.5 ? float3(0.0) : c.diffuse * sh_irradiance(frame, n) * frame.ibl.x);
@@ -720,8 +749,8 @@ float3 feature_value(Closure c, uint mode) {
     return has(c, FEATURE_THIN_FILM) ? float3(saturate(c.film_thickness / 1000.0)) : float3(0.0);
 }
 
-// Light-side transmittance is computed only when `layered`.
-Entry slab_entry(Frame* frame, Closure c, uint eval, float3 v, float3 l, uint mode, bool layered) {
+// Light-side transmittance is computed only when `layered`; `k` is the closure's index.
+Entry slab_entry(Frame* frame, Closure c, uint k, uint eval, float3 v, float3 l, uint mode, bool layered) {
     Entry e;
     e.emissive = c.emissive;
     e.alpha = c.alpha;
@@ -732,7 +761,7 @@ Entry slab_entry(Frame* frame, Closure c, uint eval, float3 v, float3 l, uint mo
         if (layered) { e.tl = transmittance(tables_of(frame), c, dot(c.n, l)); }
     } else if (eval == EVAL_AMBIENT) {
         // The mirror direction has the view's cosine, so light leaves the layer as it arrived.
-        e.color = ambient(frame, c, v) * c.occlusion;
+        e.color = ambient(frame, c, v, k) * c.occlusion;
     } else {
         e.color = eval == EVAL_ALBEDO ? albedo_of(c) : feature_value(c, mode);
         if (layered) {
@@ -759,7 +788,7 @@ Entry run(Frame* frame, uint4* rows, uint eval, float3 v, float3 l, float2 uv, u
     for (uint i = 0; i < SHAPE_OPS; i++) {
         uint4 op = rows[1 + i];
         if (SHAPE_KIND[i] == OP_SLAB) {
-            stack[top] = covered(slab_entry(frame, g_closures[SHAPE_SLAB[i]], eval, v, l, mode, LAYERED), blend);
+            stack[top] = covered(slab_entry(frame, g_closures[SHAPE_SLAB[i]], SHAPE_SLAB[i], eval, v, l, mode, LAYERED), blend);
             top++;
         } else if (SHAPE_KIND[i] == OP_COVERAGE) {
             stack[top - 1] = cover(stack[top - 1], asfloat(op.z));
@@ -967,9 +996,10 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
         g_gi_irradiance = g_textures.tex[in_table(frame.gi.z - 1)].Load(int3(int2(i.position.xy) / 2, 0)).rgb * asfloat(frame.debug.y);
     }
     if (frame.gi.w != 0) {
-        g_gi_reflection = g_textures.tex[in_table(frame.gi.w - 1)].Load(int3(int2(i.position.xy) / 2, 0)).rgb * asfloat(frame.debug.y);
+        bool second_hazy = !single && SHAPE_CLOSURES > 1 && has(g_closures[min(1u, SHAPE_CLOSURES - 1u)], FEATURE_HAZE);
+        load_reflections(frame, i.position.xy, has(c0, FEATURE_HAZE), second_hazy);
     }
-    Entry ambient_light = single ? covered(slab_entry(frame, c0, EVAL_AMBIENT, v, v, 0, false), blend)
+    Entry ambient_light = single ? covered(slab_entry(frame, c0, 0, EVAL_AMBIENT, v, v, 0, false), blend)
                                  : run(frame, rows, EVAL_AMBIENT, v, v, i.uv, 0, blend);
     lit += ambient_light.color;
     // Emission is luminance in nits, exposed like light (ADR-0102); unlit surfaces return above.
@@ -1021,13 +1051,41 @@ float4 prepass_normal_view(Frame* frame, float2 px) {
 [shader("fragment")]
 float4 prepass_normals_fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push) : SV_Target0 {
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
-    g_mip_bias = frame.temporal.z;
     uint4* rows = ((uint4*)g_buffers.ptr[push.materials]) + push.material;
+    Closure c = prepass_closure(frame, rows, 0, i, front);
+    return float4(gi_octa_encode(c.n), c.roughness, 1.0 + distance(frame.eye.xyz, i.world));
+}
+
+// Closure `k` of the material at `rows` for the prepass (masked fragments discarded).
+Closure prepass_closure(Frame* frame, uint4* rows, uint k, VsOut i, bool front) {
+    g_mip_bias = frame.temporal.z;
     if ((rows[0].z & FLAG_MASK) != 0 && program_alpha(rows, i.uv) < asfloat(rows[0].w)) { discard; }
     float3 v = normalize(frame.eye.xyz - i.world);
-    uint4* r = rows + 1 + rows[0].y;
-    Closure c = load_closure(frame, r, i, front, v, false, closure_features(r, 0));
-    return float4(gi_octa_encode(c.n), c.roughness, 1.0 + distance(frame.eye.xyz, i.world));
+    uint4* r = rows + 1 + rows[0].y + k * CLOSURE_ROWS;
+    return load_closure(frame, r, i, front, v, false, closure_features(r, k));
+}
+
+// The prepass with its lobes target (M9 9.7c): the normals target as `prepass_normals_fs` writes
+// it, and the second closure's shading normal (octahedral, xy) and 1 + its roughness (z; 0 with
+// one closure), and in w the haze lobe of the first of the first two closures with one: +(1 + its
+// roughness) on the first, −(1 + its roughness) on the second (0: no haze).
+struct PrepassLobesOut { float4 normals : SV_Target0; float4 lobes : SV_Target1; };
+
+[shader("fragment")]
+PrepassLobesOut prepass_lobes_fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push) {
+    Frame* frame = (Frame*)g_buffers.ptr[push.frame];
+    uint4* rows = ((uint4*)g_buffers.ptr[push.materials]) + push.material;
+    Closure c = prepass_closure(frame, rows, 0, i, front);
+    PrepassLobesOut o;
+    o.normals = float4(gi_octa_encode(c.n), c.roughness, 1.0 + distance(frame.eye.xyz, i.world));
+    o.lobes = float4(0.0);
+    if (has(c, FEATURE_HAZE)) { o.lobes.w = 1.0 + c.haze_roughness; }
+    if (rows[0].x > 1) {
+        Closure b = prepass_closure(frame, rows, 1, i, front);
+        o.lobes.xyz = float3(gi_octa_encode(b.n), 1.0 + b.roughness);
+        if (o.lobes.w == 0.0 && has(b, FEATURE_HAZE)) { o.lobes.w = -(1.0 + b.haze_roughness); }
+    }
+    return o;
 }
 
 // The surface cache's capture (M9 9.3b; `src/gi/photon/capture.rs`): what `run` gives the

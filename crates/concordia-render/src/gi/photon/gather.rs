@@ -4,7 +4,9 @@
 //! irradiance) is blended with last frame's at the same surface (reprojected through last frame's
 //! view into the other texture of a pair, kept where the view distance agrees) into the target the
 //! forward pass reads for diffuse GI. A change in the scene restarts the blend. Three dispatches:
-//! `gather_rays`, the tracer's, `gather_resolve` (`shaders/gather.slang`).
+//! `gather_rays`, the tracer's, `gather_resolve` (`shaders/gather.slang`), then 9.7b's filter.
+//! Reflections gather one lobe each (M9 9.7c): the first closure's, the second's and a haze lobe,
+//! from the prepass's normals and its lobes target.
 
 use std::num::NonZeroU32;
 
@@ -39,6 +41,34 @@ pub(crate) struct GiScreen {
     pub view_proj: Mat4,
     pub inv_view_proj: Mat4,
     pub eye: Vec3,
+    /// The prepass lobes target's bindless index, when drawn (`pipelines::PREPASS_LOBES`, M9
+    /// 9.7c: the second closure's normal and 1 + roughness, and ±(1 + the haze roughness)).
+    pub lobes: Option<u32>,
+}
+
+/// Which of a pixel's specular lobes a reflections gather traces (M9 9.7c).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReflectionLobe {
+    /// The first closure's (the prepass normals target's normal and roughness).
+    First,
+    /// The second closure's (a clear coat's base, or a mix's second slab).
+    Second,
+    /// The haze lobe of the first of the first two closures that has one.
+    Haze,
+}
+
+impl ReflectionLobe {
+    /// Every lobe, in the frame block's order.
+    pub(crate) const ALL: [Self; 3] = [Self::First, Self::Second, Self::Haze];
+
+    /// Its number in the shaders.
+    pub(crate) fn index(self) -> u32 {
+        match self {
+            Self::First => 0,
+            Self::Second => 1,
+            Self::Haze => 2,
+        }
+    }
 }
 
 /// What a gather gathers.
@@ -59,6 +89,8 @@ pub(crate) struct GatherSettings {
     pub rays: u32,
     /// The smallest weight a frame gets (1 / floor frames of history).
     pub floor: f32,
+    /// The lobe a reflections gather traces (diffuse gathers ignore it).
+    pub lobe: ReflectionLobe,
 }
 
 impl Default for GatherSettings {
@@ -67,6 +99,7 @@ impl Default for GatherSettings {
             kind: GatherKind::Diffuse,
             rays: 8,
             floor: 0.1,
+            lobe: ReflectionLobe::First,
         }
     }
 }
@@ -79,6 +112,11 @@ impl GatherSettings {
             rays: 4,
             ..Self::default()
         }
+    }
+
+    /// These settings for `lobe`'s reflections.
+    pub(crate) fn for_lobe(self, lobe: ReflectionLobe) -> Self {
+        Self { lobe, ..self }
     }
 }
 
@@ -169,10 +207,7 @@ impl Gather {
                 height: side(size.1),
                 format: GATHER,
                 usage: GATHER_USAGE,
-                label: match self.settings.kind {
-                    GatherKind::Diffuse => "photon gather".into(),
-                    GatherKind::Specular => "photon reflections".into(),
-                },
+                label: self.name().into(),
                 ..TextureDesc::default()
             })
         };
@@ -238,6 +273,7 @@ impl Gather {
                 .to_array()
                 .map(f32::to_bits),
         );
+        rows.push(lobes_row(screen.lobes));
         let bytes: Vec<u8> = rows
             .iter()
             .flatten()
@@ -256,7 +292,7 @@ impl Gather {
                 GatherKind::Specular => 1,
             },
             pair.display.1,
-            0,
+            self.settings.lobe.index(),
         ];
         let push_bytes: Vec<u8> = push.iter().flat_map(|w| w.to_le_bytes()).collect();
         let mut commands = vec![
@@ -289,10 +325,7 @@ impl Gather {
         self.frames = self.frames.saturating_add(1);
         self.last_view = Some((screen.view_proj, screen.eye));
         let work = GatherWork {
-            name: match self.settings.kind {
-                GatherKind::Diffuse => "gi.gather",
-                GatherKind::Specular => "gi.reflect",
-            },
+            name: self.name(),
             commands,
             target: (pair.textures[write], !pair.written[write]),
             history: (pair.textures[read], !pair.written[read]),
@@ -306,6 +339,16 @@ impl Gather {
         Ok(work)
     }
 
+    /// Its pass's (and its textures') name.
+    fn name(&self) -> &'static str {
+        match (self.settings.kind, self.settings.lobe) {
+            (GatherKind::Diffuse, _) => "gi.gather",
+            (GatherKind::Specular, ReflectionLobe::First) => "gi.reflect",
+            (GatherKind::Specular, ReflectionLobe::Second) => "gi.reflect_second",
+            (GatherKind::Specular, ReflectionLobe::Haze) => "gi.reflect_haze",
+        }
+    }
+
     /// The bindless index of the filtered texture (what the forward pass samples).
     pub(crate) fn target_index(&self) -> Option<u32> {
         self.pair.map(|p| p.display.1)
@@ -315,6 +358,11 @@ impl Gather {
     pub(crate) fn target(&self) -> Option<(Texture, (u32, u32))> {
         self.pair.map(|p| (p.display.0, p.size))
     }
+}
+
+/// Parameter row 12: the lobes target's bindless index + 1 (0: not drawn).
+fn lobes_row(lobes: Option<u32>) -> [u32; 4] {
+    [lobes.map_or(0, |i| i + 1), 0, 0, 0]
 }
 
 /// Makes a compute pass's storage writes to `texture` visible to its later reads.
@@ -336,15 +384,15 @@ fn storage_to_read(texture: Texture) -> Command {
     }
 }
 
-/// Runs the filter alone over a prepass (`full`, texels row by row) and a resolved gather (`half`),
-/// returning the display (tests).
+/// Runs the filter alone over a prepass and its lobes target (texels row by row, at `full` size)
+/// and a resolved gather (at `half` size) of `kind` and lobe, returning the display (tests).
 #[cfg(test)]
 pub(crate) fn filter_now(
     device: &dyn Device,
-    prepass: &[[f32; 4]],
-    full: (u32, u32),
-    gathered: &[[f32; 4]],
-    half: (u32, u32),
+    (prepass, full): (&[[f32; 4]], (u32, u32)),
+    lobes: Option<&[[f32; 4]]>,
+    (gathered, half): (&[[f32; 4]], (u32, u32)),
+    (kind, lobe): (GatherKind, ReflectionLobe),
 ) -> Result<Vec<[f32; 4]>, RenderError> {
     use concordia_rhi::{BufferDesc, BufferUsage, CommandList, MemoryLocation, transfer};
     let texture =
@@ -390,10 +438,12 @@ pub(crate) fn filter_now(
         texture(half, Some(gathered))?,
         texture(half, None)?,
     );
+    let lobes = lobes.map(|l| texture(full, Some(l))).transpose()?;
     let index = |t| device.texture_index(t).map(|i| i.0);
-    let mut rows = [[0u32; 4]; 7];
+    let mut rows = [[0u32; 4]; 13];
     rows[5] = [full.0, full.1, half.0, half.1];
     rows[6] = [index(normals)?, 1, 0, 1.0f32.to_bits()];
+    rows[12] = lobes_row(lobes.map(index).transpose()?);
     let bytes: Vec<u8> = rows
         .iter()
         .flatten()
@@ -408,9 +458,12 @@ pub(crate) fn filter_now(
         0,
         index(input)?,
         0,
-        0,
+        match kind {
+            GatherKind::Diffuse => 0,
+            GatherKind::Specular => 1,
+        },
         index(output)?,
-        0,
+        lobe.index(),
     ];
     let mut list = CommandList::new("filter test");
     list.push(Command::SetPipeline(filter));
@@ -422,7 +475,7 @@ pub(crate) fn filter_now(
     });
     transfer::submit_and_wait(device, &list)?;
     let out = crate::gi::photon::surface_cache::read_rgba(device, output, half, GATHER);
-    for t in [normals, input, output] {
+    for t in [normals, input, output].into_iter().chain(lobes) {
         device.destroy_texture(t);
     }
     device.destroy_buffer(params);

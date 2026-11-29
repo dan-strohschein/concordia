@@ -49,13 +49,14 @@ pub(crate) const ATLAS_USAGE: TextureUsage = TextureUsage::SAMPLED
     .union(TextureUsage::COPY_SRC);
 
 /// Adds `gi.capture` (when cards are captured), then `gi.card_light` and `gi.card_radiosity`
-/// (when lit), then `gi.gather` (with the camera prepass's normals, `prepass`) to the frame.
+/// (when lit), then the gathers (with the camera prepass's normals and lobes targets, `prepass`)
+/// to the frame.
 /// Light goes first, using the indirect irradiance radiosity gathered last frame, so radiosity
 /// reads this frame's radiance: no pass reads what a later one writes.
 pub(crate) fn add_capture(
     graph: &mut RenderGraph,
     pass: CapturePass,
-    prepass: Option<GraphTexture>,
+    prepass: Option<(GraphTexture, Option<GraphTexture>)>,
 ) {
     let first_radiance = pass.light.as_ref().is_some_and(|w| w.first_radiance);
     let import = |graph: &mut RenderGraph, target: CacheTarget, texture, fresh: bool| {
@@ -112,10 +113,11 @@ pub(crate) fn add_capture(
     }
 }
 
-/// A gather's pass, reading the camera prepass, the radiance atlas and its history.
+/// A gather's pass, reading the camera prepass (normals and lobes), the radiance atlas and its
+/// history.
 fn add_gather(
     graph: &mut RenderGraph,
-    normals: GraphTexture,
+    (normals, lobes): (GraphTexture, Option<GraphTexture>),
     radiance: GraphTexture,
     gather: super::gather::GatherWork,
 ) {
@@ -142,10 +144,12 @@ fn add_gather(
     let target = import(gather.name.to_owned(), gather.target);
     let history = import(format!("{} history", gather.name), gather.history);
     let display = import(format!("{} display", gather.name), gather.display);
+    let mut reads = vec![normals, radiance, history];
+    reads.extend(lobes);
     add_compute(
         graph,
         gather.name,
-        &[normals, radiance, history],
+        &reads,
         &[target, display],
         gather.commands,
     );
