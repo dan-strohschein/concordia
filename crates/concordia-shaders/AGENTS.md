@@ -20,6 +20,7 @@ Compiles Slang shaders to MSL or SPIR-V with the pinned toolchain (ADR-0045), ex
 - Cache keys cover the compiler version, target, stage, entry, defines and every dependency's contents; entries are written atomically in the DDC layout.
 - A failed reload never replaces a working module.
 - Mesh and object stages (M4 4.3b): on Metal the object stage takes the same slots (tables 0–2, push 3). A mesh stage writes each output vertex as a whole struct (Metal's rule; field-wise writes fail to compile for MSL). Don't use per-primitive outputs: Slang 2026.22 can't decorate the fragment input `PerPrimitiveEXT`, so Vulkan's interfaces wouldn't match (both pinned in `tests/compile.rs`).
+- Generated Slang marks each pasted module with `#line 1 "<module path>"`; `slangc` then reports `Diagnostic.file` and `line` at the module, on MSL and SPIR-V (`tests/line_directives.rs`, M11 11.0).
 - Rust mirrors of shader structs are `#[repr(C)]` and checked with `check_layout` (Metal `float3` is 16 bytes, 16-byte aligned).
 
 ## How to test
