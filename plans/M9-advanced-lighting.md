@@ -635,6 +635,8 @@ See *Phase 9.0b plan* in the refinement section: Vulkan ray queries, the `gi::Te
 
 ### Phase 9.10: Gate
 
+**As built (9.10u, `m9/9.10u-urn-hash`, 2026-11-30): the urn's hash (M7 7.0b N4).** `gen.restore` made `examples/m4-lighting/assets/urn.glb` with a different hash on Linux than the macOS recording, so `cornell_spell`, `m9_probe_gi_baselines`, `m9_photon_and_probe_measurements_on_m4_scenes` and the m4-courtyard perf scenes couldn't run off the Mac. Cause: the platform `sinf`/`cosf` (glibc's and macOS's differ in the last bit on some of the 128×64 sphere's angles). `shapes::sphere`, the swept shapes and the audio synths now use `libm`; the urn's sidecar records the new hash (`e8e1410d…`), pinned by `urn_generation_is_bit_identical_across_platforms`, and `every_example_recipe_restores_to_its_recorded_hash` regenerates every procedural recipe in `examples/` (27 on Linux, all matching the macOS-recorded hashes but the urn's). Left for the author: the same tests on the Mac.
+
 ## Milestone gate
 `just gate M9` runs M9's tests on the original scenes in `examples/m9-photon/` (our own content):
 - **atrium:** sun through an opening, bounce light;

@@ -121,18 +121,19 @@ fn voice(instrument: Instrument, hz: f32, len: usize, noise: &mut Noise) -> Vec<
             let phase = (hz * t).fract();
             let fade = 1.0 - i as f32 / len as f32;
             match instrument {
-                Instrument::Sine => (TAU * phase).sin() * fade.sqrt(),
+                Instrument::Sine => libm::sinf(TAU * phase) * fade.sqrt(),
                 Instrument::Square => (if phase < 0.5 { 0.5 } else { -0.5 }) * fade.sqrt(),
                 Instrument::Saw => (2.0 * phase - 1.0) * 0.6 * fade.sqrt(),
                 Instrument::Pluck => {
                     low += 0.2 * ((2.0 * phase - 1.0) - low);
-                    low * (-6.0 * t).exp()
+                    low * libm::expf(-6.0 * t)
                 }
                 Instrument::Kick => {
-                    (TAU * 50.0 * t * (1.0 + 2.0 * (-20.0 * t).exp())).sin() * (-8.0 * t).exp()
+                    libm::sinf(TAU * 50.0 * t * (1.0 + 2.0 * libm::expf(-20.0 * t)))
+                        * libm::expf(-8.0 * t)
                 }
-                Instrument::Snare => noise.next() * (-25.0 * t).exp(),
-                Instrument::Hat => noise.next() * (-80.0 * t).exp() * 0.5,
+                Instrument::Snare => noise.next() * libm::expf(-25.0 * t),
+                Instrument::Hat => noise.next() * libm::expf(-80.0 * t) * 0.5,
             }
         })
         .collect()
@@ -150,7 +151,7 @@ pub(crate) fn render(s: &Score, seed: u64) -> Result<(Vec<f32>, u64, u64), GenEr
         for n in &t.notes {
             let start = frame(f64::from(n.beat)) as usize;
             let len = frame(f64::from(n.beats)) as usize;
-            let hz = 440.0 * 2f32.powf((f32::from(n.pitch) - 69.0) / 12.0);
+            let hz = 440.0 * libm::powf(2.0, (f32::from(n.pitch) - 69.0) / 12.0);
             for (i, v) in voice(t.instrument, hz, len, &mut noise)
                 .into_iter()
                 .enumerate()
