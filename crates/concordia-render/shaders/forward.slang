@@ -708,29 +708,65 @@ float3 screen_light(Frame* frame, uint index, float2 px) {
     return g_textures.tex[in_table(index - 1)].Load(int3(int2(px) / 2, 0)).rgb * asfloat(frame.debug.y);
 }
 
-// Loads this pixel's traced reflections (M9 9.7c): a lobe the technique doesn't trace reads the
-// first's, and the haze reflection belongs to the first of the first two closures with haze
-// (`first_hazy`, `second_hazy`), as the prepass's lobes target chose.
-void load_reflections(Frame* frame, float2 px, bool first_hazy, bool second_hazy) {
-    g_gi_reflection[0] = screen_light(frame, frame.gi.w, px);
-    g_gi_reflection[1] = frame.lobes.x != 0 ? screen_light(frame, frame.lobes.x, px) : g_gi_reflection[0];
+// A half-resolution reflections texture `index` + 1 at full-resolution pixel centre `px` of a
+// surface `dist` from the eye, exposed (M9 9.7d): bilinear between the four half-resolution
+// texels round it, each weighted by how near its view distance (the texture's w) is to `dist`, so
+// a mirror's reflection isn't drawn in 2 × 2 blocks and doesn't take another surface's; the
+// texel under it where none agrees.
+float3 screen_reflection(Frame* frame, uint index, float2 px, float dist) {
+    Texture2D t = g_textures.tex[in_table(index - 1)];
+    uint w;
+    uint h;
+    t.GetDimensions(w, h);
+    // Half-resolution texel i was gathered at full-resolution pixel 2i.
+    float2 u = (px - 0.5) * 0.5;
+    int2 base = int2(floor(u));
+    float2 f = u - float2(base);
+    float tolerance = 0.005 * dist + 0.01;
+    float3 sum = float3(0.0);
+    float total = 0.0;
+    for (uint k = 0; k < 4; k++) {
+        int2 o = int2(k & 1u, k >> 1u);
+        int2 q = clamp(base + o, int2(0), int2(int(w), int(h)) - 1);
+        float4 s = t.Load(int3(q, 0));
+        float bilinear = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
+        float weight = bilinear * exp(-abs(s.w - dist) / tolerance);
+        sum += weight * s.rgb;
+        total += weight;
+    }
+    if (total < 1e-4) { return screen_light(frame, index, px); }
+    return sum / total * asfloat(frame.debug.y);
+}
+
+// Loads this pixel's traced reflections (M9 9.7c; upsampled, 9.7d) for a surface `dist` from the
+// eye: a lobe the technique doesn't trace reads the first's, and the haze reflection belongs to
+// the first of the first two closures with haze (`first_hazy`, `second_hazy`), as the prepass's
+// lobes target chose.
+void load_reflections(Frame* frame, float2 px, float dist, bool first_hazy, bool second_hazy) {
+    g_gi_reflection[0] = screen_reflection(frame, frame.gi.w, px, dist);
+    g_gi_reflection[1] = frame.lobes.x != 0 ? screen_reflection(frame, frame.lobes.x, px, dist) : g_gi_reflection[0];
     if (frame.lobes.y != 0 && (first_hazy || second_hazy)) {
-        g_gi_reflection[2] = screen_light(frame, frame.lobes.y, px);
+        g_gi_reflection[2] = screen_reflection(frame, frame.lobes.y, px, dist);
         g_haze_closure = first_hazy ? 0 : 1;
     }
 }
 
-// Closure `k`'s environment light: the environment's, or its traced lobe's.
+// Closure `k`'s environment light: its traced lobe's; else the environment's; else, with the
+// screen's gathered light and no environment (Photon's medium tier indoors, M9 9.7d), the mean
+// light round the surface that gather measured (irradiance / π), so a mirror isn't black.
 float3 lobe_light(Frame* frame, uint k, float3 r, float roughness) {
-    return frame.gi.w != 0 && g_screen_gi ? g_gi_reflection[min(k, 1u)] : prefiltered(frame, r, roughness) * frame.ibl.x;
+    if (frame.gi.w != 0 && g_screen_gi) { return g_gi_reflection[min(k, 1u)]; }
+    if (frame.ibl.w < 0.5) { return g_gi_irradiance / 3.14159265; }
+    return prefiltered(frame, r, roughness) * frame.ibl.x;
 }
 
 // Closure `k` (its index in the program) lit by the environment, or by GI and its traced lobes.
 float3 ambient(Frame* frame, Closure c, float3 v, uint k) {
-    bool gi = frame.gi.x != 0 || (frame.gi.z != 0 && g_screen_gi);
+    bool screen = frame.gi.z != 0 && g_screen_gi;
+    bool gi = frame.gi.x != 0 || screen;
     bool traced = frame.gi.w != 0 && g_screen_gi;
     float3 gi_diffuse = gi ? c.diffuse * g_gi_irradiance : float3(0.0);
-    if (frame.ibl.w < 0.5 && !traced) { return gi_diffuse; }
+    if (frame.ibl.w < 0.5 && !traced && !screen) { return gi_diffuse; }
     float3 n = c.n;
     float nov = saturate(dot(n, v));
     float3 f0 = c.f0;
@@ -1029,7 +1065,7 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     }
     if (frame.gi.w != 0 && g_screen_gi) {
         bool second_hazy = !single && SHAPE_CLOSURES > 1 && has(g_closures[min(1u, SHAPE_CLOSURES - 1u)], FEATURE_HAZE);
-        load_reflections(frame, i.position.xy, has(c0, FEATURE_HAZE), second_hazy);
+        load_reflections(frame, i.position.xy, distance(frame.eye.xyz, i.world), has(c0, FEATURE_HAZE), second_hazy);
     }
     if (mode == MODE_SCREEN_GATHER) { return float4(g_gi_irradiance / 3.14159265, 1.0); }
     Entry ambient_light = single ? covered(slab_entry(frame, c0, 0, EVAL_AMBIENT, v, v, 0, false), blend)

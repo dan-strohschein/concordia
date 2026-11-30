@@ -182,13 +182,18 @@ fn m9_indirect_references_are_blessed() {
     }
 }
 
-/// The gaps file names only the gate's bars and indirect views, each owned by a plan step.
+/// The gaps file names only the gate's bars and their views (indirect views; the reflection
+/// comparisons' objects in the gallery's views), each owned by a plan step.
 #[test]
 fn m9_quality_gaps_name_gate_views() {
     let gaps = gaps();
-    let views = indirect_references();
     for (bar, b) in &gaps.bars {
-        assert!(["indirect", "contact"].contains(&bar.as_str()), "{bar}");
+        let views = match bar.as_str() {
+            "indirect" | "contact" => indirect_references(),
+            "mirror" => reflection_views(&[MIRROR]),
+            "glossy" => reflection_views(&GLOSSY),
+            _ => panic!("{bar} is no gate bar"),
+        };
         for (name, gap) in b.hardware.iter().chain(&b.software) {
             assert!(views.contains(name), "{bar}: {name} is no gate view");
             assert!(!gap.plan.is_empty(), "{bar}: {name} names its plan step");
@@ -293,5 +298,172 @@ fn m9_probe_gi_baselines() {
             score.mean < 0.5,
             "{name}: probe GI is far from the reference: {score:?}"
         );
+    }
+}
+
+/// A reflective object of the gallery (M9 9.7d): its name in the gate's views, and its
+/// material's first closure as the `roughness_metallic` view shows it (roughness, metallic).
+#[derive(Debug, Clone, Copy)]
+struct Reflector {
+    name: &'static str,
+    roughness: f32,
+    metallic: f32,
+}
+
+/// The gallery's mirror (`mirror.material.ron`).
+const MIRROR: Reflector = Reflector {
+    name: "mirror",
+    roughness: 0.02,
+    metallic: 1.0,
+};
+
+/// The gallery's glossy ball and its clear-coated block (the coat's roughness: 0.1 over the
+/// paint's 0.55; `glossy.material.ron`, `coated.material.ron`).
+const GLOSSY: [Reflector; 2] = [
+    Reflector {
+        name: "glossy_ball",
+        roughness: 0.15,
+        metallic: 0.0,
+    },
+    Reflector {
+        name: "coated_block",
+        roughness: 0.1,
+        metallic: 0.0,
+    },
+];
+
+/// The gallery's references the reflections are compared on (9.0b6's, full light).
+const GALLERY_VIEWS: [&str; 2] = ["m9_gallery_eye", "m9_gallery_iso"];
+
+/// Pixels dropped round an object's silhouette, where the path tracer's antialiasing mixes in
+/// what lies behind and FLIP's filters spread the edge.
+const SILHOUETTE: u32 = 2;
+
+/// Fewest pixels an object must cover in a view to be scored there.
+const MIN_OBJECT_PIXELS: usize = 400;
+
+/// Each of `objects` in each gallery view, as the gate names it (`<view>:<object>`).
+fn reflection_views(objects: &[Reflector]) -> Vec<String> {
+    GALLERY_VIEWS
+        .iter()
+        .flat_map(|v| objects.iter().map(move |o| format!("{v}:{}", o.name)))
+        .collect()
+}
+
+/// `object`'s pixels in a `roughness_metallic` view, its silhouette left out.
+fn object_mask(
+    view: &concordia_testkit::golden::RgbaImage,
+    object: Reflector,
+    at: &str,
+) -> concordia_tests::object_mask::Mask {
+    let mask =
+        concordia_tests::object_mask::Mask::of_material(view, object.roughness, object.metallic)
+            .eroded(SILHOUETTE);
+    assert!(
+        mask.count() >= MIN_OBJECT_PIXELS,
+        "{at}:{}: {} pixels found, at least {MIN_OBJECT_PIXELS} expected",
+        object.name,
+        mask.count()
+    );
+    mask
+}
+
+/// Photon's mean FLIP against the gallery's references over each of `objects`' pixels (its
+/// reflections and its own shading), per view, after the frames Photon settles in.
+fn reflection_flips(objects: &[Reflector]) -> Vec<(String, f32)> {
+    std::env::set_current_dir(root()).unwrap();
+    let mut values = Vec::new();
+    for name in GALLERY_VIEWS {
+        let (image, reference, views) = concordia_tests::reference::render_with_views(
+            name,
+            None,
+            &root().join("tests/golden"),
+            ("vsm", Some(json!({"technique": "photon"}))),
+            SETTLE_FRAMES,
+            &["roughness_metallic"],
+        )
+        .unwrap_or_else(|e| panic!("{name}: {e}"));
+        concordia_tests::reference::keep("m9_reflections", name, &reference, &image);
+        for object in objects {
+            let mask = object_mask(&views[0], *object, name);
+            let at = format!("{name}:{}", object.name);
+            concordia_tests::reference::keep(
+                "m9_reflections",
+                &format!("{name}_{}_mask", object.name),
+                &mask.image(),
+                &mask.image(),
+            );
+            let score =
+                concordia_testkit::golden::flip_score_masked(&reference, &image, mask.pixels())
+                    .unwrap();
+            println!(
+                "{at}: FLIP mean {:.4} p99 {:.4} over {} pixels",
+                score.mean,
+                score.p99,
+                mask.count()
+            );
+            values.push((at, score.mean));
+        }
+    }
+    values
+}
+
+/// The mirror's reflections against the path tracer's (mean FLIP ≤ 0.05 over its pixels, the
+/// plan's bar) in both gallery views, the known gaps held to their records.
+#[test]
+fn mirror_reflection_matches_path_traced() {
+    judge_all("mirror", &reflection_flips(&[MIRROR]));
+}
+
+/// The glossy ball's and the clear-coated block's reflections against the path tracer's (mean
+/// FLIP ≤ 0.08 over each one's pixels) in both gallery views, the known gaps held to their records.
+#[test]
+fn glossy_reflection_matches_path_traced() {
+    judge_all("glossy", &reflection_flips(&GLOSSY));
+}
+
+/// The gallery references are quiet enough over each reflective object to judge its bar: the
+/// blessing's second seed differs from the blessed image by at most half the object's bar there.
+#[test]
+fn m9_reflection_references_are_quiet_enough() {
+    std::env::set_current_dir(root()).unwrap();
+    let golden = root().join("tests/golden");
+    let bars = gaps();
+    let objects = [
+        (MIRROR, "mirror"),
+        (GLOSSY[0], "glossy"),
+        (GLOSSY[1], "glossy"),
+    ];
+    for name in GALLERY_VIEWS {
+        let (_, reference, views) = concordia_tests::reference::render_with_views(
+            name,
+            None,
+            &golden,
+            ("vsm", None),
+            1,
+            &["roughness_metallic"],
+        )
+        .unwrap_or_else(|e| panic!("{name}: {e}"));
+        let second = concordia_tests::reference::trace_noise_seed(name, &golden)
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
+        let full = concordia_testkit::golden::flip_score(&reference, &second).unwrap();
+        println!("noise {name}: whole frame {:.4}", full.mean);
+        for (object, bar) in objects {
+            let mask = object_mask(&views[0], object, name);
+            let noise =
+                concordia_testkit::golden::flip_score_masked(&reference, &second, mask.pixels())
+                    .unwrap();
+            let limit = bars.bar(bar).unwrap().limit * 0.5;
+            println!(
+                "noise {name}:{}: {:.4} (limit {limit:.3})",
+                object.name, noise.mean
+            );
+            assert!(
+                noise.mean <= limit,
+                "{name}:{}: the reference's noise {:.4} over the object is over half its bar",
+                object.name,
+                noise.mean
+            );
+        }
     }
 }

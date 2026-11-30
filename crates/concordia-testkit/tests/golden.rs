@@ -1,6 +1,8 @@
 //! Golden-image harness: FLIP compare, failure artifacts, blessing rules (M1 phase 1.2b; planned for 1.5a).
 
-use concordia_testkit::golden::{Golden, GoldenError, RgbaImage, Tolerance, flip_score};
+use concordia_testkit::golden::{
+    Golden, GoldenError, RgbaImage, Tolerance, flip_score, flip_score_masked,
+};
 
 fn gradient(width: u32, height: u32, shift: u32) -> RgbaImage {
     let mut pixels = Vec::new();
@@ -43,6 +45,53 @@ fn one_pixel_change_is_below_default_tolerance_but_large_shift_is_not() {
 fn image_size_mismatch_is_an_error_not_a_panic() {
     assert!(flip_score(&gradient(8, 8, 0), &gradient(8, 9, 0)).is_err());
     assert!(RgbaImage::new(2, 2, vec![0; 15]).is_err());
+}
+
+/// `base` with its left `columns` columns inverted.
+fn left_inverted(base: &RgbaImage, columns: u32) -> RgbaImage {
+    let mut out = base.clone();
+    let width = base.width() as usize;
+    for (i, p) in out.pixels_mut().chunks_mut(4).enumerate() {
+        if ((i % width) as u32) < columns {
+            p[0] = 255 - p[0];
+            p[1] = 255 - p[1];
+            p[2] = 255 - p[2];
+        }
+    }
+    out
+}
+
+/// The pixels of a `width` × `height` image whose column is in `columns`.
+fn column_mask(width: u32, height: u32, columns: std::ops::Range<u32>) -> Vec<bool> {
+    (0..width * height)
+        .map(|i| columns.contains(&(i % width)))
+        .collect()
+}
+
+#[test]
+fn masked_flip_scores_only_the_masked_pixels() {
+    let base = gradient(64, 64, 0);
+    let changed = left_inverted(&base, 32);
+    let full = flip_score(&base, &changed).unwrap();
+    // FLIP filters spatially, so the right half is scored from a few columns past the change.
+    let right = flip_score_masked(&base, &changed, &column_mask(64, 64, 40..64)).unwrap();
+    let left = flip_score_masked(&base, &changed, &column_mask(64, 64, 0..32)).unwrap();
+    assert!(full.mean > 0.1, "the change is large: {full:?}");
+    assert!(right.mean < 0.01, "unchanged pixels score ~0: {right:?}");
+    assert!(left.mean > full.mean * 1.5, "{left:?} against {full:?}");
+    let all = flip_score_masked(&base, &changed, &[true; 64 * 64]).unwrap();
+    assert!(
+        (all.mean - full.mean).abs() < 1e-5,
+        "{all:?} against {full:?}"
+    );
+}
+
+#[test]
+fn masked_flip_refuses_an_empty_or_misfit_mask() {
+    let base = gradient(8, 8, 0);
+    assert!(flip_score_masked(&base, &base, &[false; 64]).is_err());
+    assert!(flip_score_masked(&base, &base, &[true; 63]).is_err());
+    assert!(flip_score_masked(&base, &gradient(8, 9, 0), &[true; 64]).is_err());
 }
 
 #[test]

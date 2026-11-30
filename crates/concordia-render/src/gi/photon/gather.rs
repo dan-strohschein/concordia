@@ -91,6 +91,9 @@ pub(crate) struct GatherSettings {
     pub floor: f32,
     /// The lobe a reflections gather traces (diffuse gathers ignore it).
     pub lobe: ReflectionLobe,
+    /// The card texels round each hit its radiance averages, as a radius (0: the hit's own;
+    /// M9 9.7d).
+    pub hit_texels: u32,
 }
 
 impl Default for GatherSettings {
@@ -100,16 +103,20 @@ impl Default for GatherSettings {
             rays: 8,
             floor: 0.1,
             lobe: ReflectionLobe::First,
+            hit_texels: 0,
         }
     }
 }
 
 impl GatherSettings {
-    /// Reflections: fewer rays (a lobe is narrower than a hemisphere).
+    /// Reflections: fewer rays (a lobe is narrower than a hemisphere), each hit's card radiance
+    /// averaged over the texels within 2 (a glossy lobe's rays spread over many texels, a
+    /// mirror's don't, and would show the radiosity's noise as grain; M9 9.7d).
     pub(crate) fn specular() -> Self {
         Self {
             kind: GatherKind::Specular,
             rays: 4,
+            hit_texels: 2,
             ..Self::default()
         }
     }
@@ -164,6 +171,8 @@ pub(crate) struct Gather {
     last_view: Option<(Mat4, Vec3)>,
     /// The radiance cache's table, where long rays end (M9 9.6c; none: they trace on).
     cache: Option<u32>,
+    /// The radiance cache's table, which lights the hits' indirect light (M9 9.7d; reflections).
+    hit_cache: Option<u32>,
 }
 
 impl Gather {
@@ -190,6 +199,7 @@ impl Gather {
             frames: 0,
             last_view: None,
             cache: None,
+            hit_cache: None,
         })
     }
 
@@ -235,6 +245,13 @@ impl Gather {
     /// This frame's radiance cache table (bindless; `None`: rays trace on to the sky).
     pub(crate) fn set_cache(&mut self, table: Option<u32>) {
         self.cache = table;
+    }
+
+    /// This frame's radiance cache table for lighting hits (M9 9.7d): a hit's card radiance
+    /// takes its indirect part from the cache in place of the card's radiosity (`None`: the
+    /// card's own).
+    pub(crate) fn set_hit_cache(&mut self, table: Option<u32>) {
+        self.hit_cache = table;
     }
 
     /// The scene changed: the next frame starts the blend over (reprojection still finds where).
@@ -312,6 +329,8 @@ impl Gather {
                 rays: self.rays.index(),
                 hits: self.hits.index(),
                 count,
+                hit_texels: self.settings.hit_texels,
+                hit_cache: self.hit_cache.map_or(0, |t| t + 1),
             },
             scene,
         ));

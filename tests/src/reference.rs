@@ -132,6 +132,21 @@ pub fn render_with_frames(
     (technique, gi): (&str, Option<Value>),
     frames: u32,
 ) -> Result<(RgbaImage, RgbaImage), String> {
+    let (image, reference, _) =
+        render_with_views(name, scene, golden, (technique, gi), frames, &[])?;
+    Ok((image, reference))
+}
+
+/// As [`render_with_frames`], also capturing the settled view in each of view modes `modes`
+/// (e.g. `roughness_metallic`, to find an object's pixels; M9 9.7d), in that order.
+pub fn render_with_views(
+    name: &str,
+    scene: Option<&str>,
+    golden: &Path,
+    (technique, gi): (&str, Option<Value>),
+    frames: u32,
+    modes: &[&str],
+) -> Result<(RgbaImage, RgbaImage, Vec<RgbaImage>), String> {
     let store = Golden::new(golden.to_path_buf(), golden.join("../review"), false, false);
     let file = store.reference(name).map_err(fail)?;
     let reference = std::fs::read(golden.join(SUITE).join(format!("{name}.png"))).map_err(|e| {
@@ -155,8 +170,31 @@ pub fn render_with_frames(
             gi.unwrap_or_else(|| json!({"technique": "off"})),
         ),
     ];
-    let (image, _) = render_settled(&file, &calls, frames)?;
-    Ok((image, reference))
+    if frames == 0 {
+        return Err(fail("render at least one frame"));
+    }
+    let mut session = Session::open(&file)?;
+    for (method, params) in &calls {
+        session.call(method, params.clone())?;
+    }
+    for _ in 1..frames {
+        session.screenshot(&file)?;
+    }
+    let image = session.screenshot(&file)?;
+    let views = modes
+        .iter()
+        .map(|mode| session.screenshot_mode(&file, Some(mode)))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok((image, reference, views))
+}
+
+/// Reference `name` traced again as blessing traced it, with the seed its noise was measured
+/// with: compared with the blessed image over part of the frame, it is that part's noise (M9
+/// 9.7d scores reflections over an object's pixels).
+pub fn trace_noise_seed(name: &str, golden: &Path) -> Result<RgbaImage, String> {
+    let (file, _) = reference_of(name, golden)?;
+    let mut session = Session::open(&file)?;
+    image(&session.trace(&file, file.seed.wrapping_add(NOISE_SEED_OFFSET))?)
 }
 
 /// `file`'s view rendered after the setting `calls` (method, params), and each call's result
@@ -266,9 +304,20 @@ impl Session {
     }
 
     fn screenshot(&mut self, file: &ReferenceFile) -> Result<RgbaImage, String> {
+        self.screenshot_mode(file, None)
+    }
+
+    /// The view in view mode `mode` (None: the one the reference is compared with).
+    fn screenshot_mode(
+        &mut self,
+        file: &ReferenceFile,
+        mode: Option<&str>,
+    ) -> Result<RgbaImage, String> {
         let mut params = json!({"width": file.width, "height": file.height, "ui": false});
         // An indirect-only reference is compared with the `gi_only` view (M9 9.6c).
-        if file.indirect {
+        if let Some(mode) = mode {
+            params["view_mode"] = json!(mode);
+        } else if file.indirect {
             params["view_mode"] = json!("gi_only");
         }
         if let Some(view) = view(file) {
