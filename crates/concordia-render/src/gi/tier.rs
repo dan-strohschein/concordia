@@ -101,6 +101,11 @@ pub(crate) fn resolve(technique: GiTechnique, tier: Option<GiTier>, caps: &RhiCa
         }
         GiTechnique::photon => {
             let (ran, reason) = tier.unwrap_or_else(|| GiTier::default_for(caps)).on(caps);
+            // The default is low only where Photon can't run: say so, as a fallback from medium.
+            let reason = reason.or_else(|| match (tier, photon_supported(caps)) {
+                (None, Err(why)) => Some(format!("Photon can't run: {why} (probes run)")),
+                _ => None,
+            });
             let runs = match ran {
                 GiTier::low => GiTechnique::probes,
                 _ => GiTechnique::photon,
@@ -160,6 +165,26 @@ mod tests {
         assert_eq!(ran, GiTier::low);
         assert!(why.unwrap().contains("3D textures"));
         assert_eq!(GiTier::low.on(&no_3d), (GiTier::low, None));
+    }
+
+    /// M9 9.10a2: Photon at the device's default tier on a device that can't run it runs probe GI
+    /// and says why (the fallback a new project takes there, P8).
+    #[test]
+    fn photon_by_default_where_it_cannot_run_says_why() {
+        let no_3d = RhiCaps {
+            max_texture_3d: 0,
+            ..caps(true, true)
+        };
+        let ran = resolve(GiTechnique::photon, None, &no_3d);
+        assert_eq!(
+            (ran.technique, ran.tier, ran.requested),
+            (GiTechnique::probes, Some(GiTier::low), None)
+        );
+        assert!(ran.reason.unwrap().contains("3D textures"));
+        assert_eq!(
+            resolve(GiTechnique::photon, None, &caps(true, true)).reason,
+            None
+        );
     }
 
     #[test]

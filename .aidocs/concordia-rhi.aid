@@ -1072,6 +1072,7 @@
   depth_resolve_min: bool — Hide min depth resolves (and so occlusion culling with MSAA)
   fragment_atomics: bool — Hide fragment-shader storage atomics (and so virtual shadow maps)
   attachmentless_passes: bool — Hide attachment-less render passes (and so virtual shadow maps)
+  texture_3d: bool — Hide 3D textures (and so Photon GI and the fog volume); `masked` sets `max_texture_3d` to 0 [src: crates/concordia-rhi/src/caps.rs:269-271]
 @methods parse
 @implements [Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize]
 @source_file crates/concordia-rhi/src/caps.rs

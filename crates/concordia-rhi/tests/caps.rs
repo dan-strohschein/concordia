@@ -242,6 +242,26 @@ fn caps_masks_parse_from_feature_names() {
     );
 }
 
+/// M9 9.10a2: `texture_3d` hides 3D textures (`max_texture_3d` 0), so a device that has them can
+/// test what runs without them (Photon falls back to probe GI); nothing else changes.
+#[test]
+fn caps_mask_hides_3d_textures() {
+    use concordia_rhi::CapsMask;
+    let caps = metal_caps();
+    assert!(caps.max_texture_3d > 0);
+    let mask = CapsMask::parse("texture_3d").unwrap();
+    assert!(mask.texture_3d && CapsMask::NAMES.contains(&"texture_3d"));
+    let masked = caps.masked(&mask);
+    assert_eq!(masked.max_texture_3d, 0);
+    assert_eq!(
+        RhiCaps {
+            max_texture_3d: caps.max_texture_3d,
+            ..masked
+        },
+        caps
+    );
+}
+
 /// M9 9.0b3: a device refuses 3D textures past its `max_texture_3d` (0: none at all).
 #[test]
 fn textures_beyond_the_device_3d_limit_are_refused() {

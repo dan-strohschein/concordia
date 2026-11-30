@@ -183,11 +183,13 @@ pub struct CapsMask {
     pub fragment_atomics: bool,
     /// Hide attachment-less render passes (and so virtual shadow maps).
     pub attachmentless_passes: bool,
+    /// Hide 3D textures (and so Photon GI and the fog volume).
+    pub texture_3d: bool,
 }
 
 impl CapsMask {
     /// The feature names [`CapsMask::parse`] takes (the field names).
-    pub const NAMES: [&'static str; 8] = [
+    pub const NAMES: [&'static str; 9] = [
         "mesh_shaders",
         "ray_tracing",
         "hw_ray_tracing",
@@ -196,6 +198,7 @@ impl CapsMask {
         "depth_resolve_min",
         "fragment_atomics",
         "attachmentless_passes",
+        "texture_3d",
     ];
 
     /// A mask hiding the comma-separated feature `names` (blank: nothing hidden).
@@ -211,6 +214,7 @@ impl CapsMask {
                 "depth_resolve_min" => &mut mask.depth_resolve_min,
                 "fragment_atomics" => &mut mask.fragment_atomics,
                 "attachmentless_passes" => &mut mask.attachmentless_passes,
+                "texture_3d" => &mut mask.texture_3d,
                 other => {
                     return Err(crate::RhiError::invalid(
                         "caps mask",
@@ -261,6 +265,9 @@ impl RhiCaps {
         }
         if mask.attachmentless_passes {
             caps.max_render_extent = 0;
+        }
+        if mask.texture_3d {
+            caps.max_texture_3d = 0;
         }
         if mask.timestamps {
             caps.timestamp_granularity = caps

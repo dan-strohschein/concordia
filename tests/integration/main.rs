@@ -66,6 +66,8 @@ mod m8_garments;
 mod m9_dynamics;
 #[path = "../gates/m9_fallbacks.rs"]
 mod m9_fallbacks;
+#[path = "../gates/m9_fog_hall.rs"]
+mod m9_fog_hall;
 #[path = "../gates/m9_perf.rs"]
 mod m9_perf;
 #[path = "../gates/m9_quality.rs"]

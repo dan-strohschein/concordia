@@ -43,10 +43,10 @@ retries = 2
 filter = "test(=moving_shadow_does_not_ghost_under_taa)"
 slow-timeout = { period = "60s", terminate-after = 6 }
 
-# M9's quality gate renders gate views with Photon (settled over 64 frames) and the probes
-# (M9 9.6c).
+# M9's quality, fallback and fog hall gates render gate views with Photon (settled over 64 frames) and the
+# probes (M9 9.6c, 9.10a2).
 [[profile.default.overrides]]
-filter = "binary_id(concordia-tests::integration) & test(/^m9_quality::/)"
+filter = "binary_id(concordia-tests::integration) & test(/^m9_(quality|fallbacks|fog_hall)::/)"
 slow-timeout = { period = "60s", terminate-after = 40 }
 
 # M9's perf report measures the atrium at four GI tiers through the perf runner (warm-up and

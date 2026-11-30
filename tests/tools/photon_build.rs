@@ -8,8 +8,8 @@
 //!   what comes through. The door stands open (swung against the lit room's wall); 9.6's dynamics
 //!   gate closes it, lets GI settle, and opens it.
 //! - `gallery`: a mirror, a glossy ball and a clear-coated block under two spot lights.
-//! - `fog_hall`: a long hall lit by a sunbeam through high windows and two lamps; its fog and
-//!   translucent screen come in 9.8a.
+//! - `fog_hall`: a long hall lit by a sunbeam through high windows and two lamps, filled with
+//!   fog, a translucent screen standing across it (M9 9.10a2).
 //!
 //! Our own work (CC0-1.0). `just photon-build` (from the repository root); scenes are written anew.
 
@@ -20,7 +20,7 @@ use concordia_tests::scene_build::{Lens, Result, SceneBuilder};
 use serde_json::json;
 
 const ACTOR: &str = "tool:photon-builder";
-const MATERIALS: [&str; 9] = [
+const MATERIALS: [&str; 10] = [
     "materials/plaster.material.ron",
     "materials/floor.material.ron",
     "materials/banner_red.material.ron",
@@ -30,6 +30,7 @@ const MATERIALS: [&str; 9] = [
     "materials/coated.material.ron",
     "materials/wood.material.ron",
     "materials/lamp_glow.material.ron",
+    "materials/screen.material.ron",
 ];
 
 fn main() -> Result<()> {
@@ -350,7 +351,8 @@ fn gallery(b: &mut SceneBuilder) -> Result<()> {
 }
 
 /// `fog_hall`: a 20 × 6 × 8 m hall, a sunbeam through two high windows in its south wall, columns
-/// down both sides and two glowing lamps at the far end.
+/// down both sides, two glowing lamps at the far end, homogeneous fog (extinction 0.04 per metre:
+/// τ 0.8 down the hall) and a translucent screen (alpha 0.35) standing across it before the lamps.
 fn fog_hall(b: &mut SceneBuilder) -> Result<()> {
     let (w, h, d, wall) = (20.0f32, 6.0f32, 8.0f32, 0.4f32);
     b.block(
@@ -434,6 +436,15 @@ fn fog_hall(b: &mut SceneBuilder) -> Result<()> {
         "lamp_glow",
         [8.8, 2.0, 1.5],
         [0.4, 0.4, 0.4],
+    )?;
+    b.block("Screen", "screen", [3.0, 1.5, 0.0], [0.05, 3.0, 4.0])?;
+    b.call(
+        "entity.spawn",
+        json!({"components": {
+            "Name": "Fog",
+            "Fog": {"density": 0.04, "albedo": [0.9, 0.9, 0.9], "anisotropy": 0.3,
+                "height_falloff": 0.0, "base_height": 0.0},
+        }, "actor": ACTOR}),
     )?;
     sun(b, Vec3::new(0.2, -0.75, -0.65), 100_000.0)?;
     b.camera(

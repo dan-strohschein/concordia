@@ -2,13 +2,13 @@ ReferenceFile(
     blessed: Some((
         backend: "gpu",
         baseline: (
-            mean: 0.27927962,
-            p99: 0.45453855,
+            mean: 0.19926947,
+            p99: 0.37581292,
         ),
-        git: "49825d85",
+        git: "c927208f",
         noise: (
-            mean: 0.023653744,
-            p99: 0.055543065,
+            mean: 0.021742953,
+            p99: 0.0516996,
         ),
     )),
     firefly_cap: Some(10.0),
