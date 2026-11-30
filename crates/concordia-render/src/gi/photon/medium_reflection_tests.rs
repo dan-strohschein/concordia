@@ -1,7 +1,8 @@
 //! Specular light without traced reflections (M9 9.7d): on Photon's medium tier, which traces no
 //! reflections, a metal surface with no environment reads the light the screen gather measured
 //! round it (irradiance / π) rather than nothing; probe GI, and any scene with an environment,
-//! are unchanged (the environment's prefiltered light, or nothing for probes without one).
+//! are unchanged by that: the environment's prefiltered light, occluded by 9.8b2's sky
+//! visibility, or nothing for probes without one.
 
 use concordia_assets::{ImageSettings, Material, MaterialNode, Slab};
 use concordia_core::math::{Quat, Vec3};
@@ -12,6 +13,9 @@ use super::technique::{PhotonSettings, PhotonTechnique, Tracing};
 use super::test_support::Boxes;
 use crate::gi::probe_technique::ProbeTechnique;
 use crate::gi::technique::Technique;
+use crate::ibl::{
+    Equirect, PREFILTER_SAMPLES, SPECULAR_LEVELS, eval_sh9, prefilter, sh9_irradiance, to_texture,
+};
 use crate::{Camera, Environment, Image, Projection, Renderer, Tonemap, View};
 
 /// Exposure (EV100): the floor bright enough to measure, near the box unclipped.
@@ -20,6 +24,16 @@ const EV100: f32 = 1.0;
 const SETTLE: u32 = 16;
 /// The metal floor's roughness.
 const ROUGHNESS: f32 = 0.3;
+
+/// The environment the scenes with one use (at intensity 1).
+fn sky() -> concordia_assets::TextureData {
+    let bytes = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/fixtures/hdri/kloofendal_48d_partly_cloudy_puresky_512.hdr"
+    ))
+    .unwrap();
+    concordia_assets::decode_image(&bytes, &ImageSettings::default()).unwrap()
+}
 
 /// Photon's medium tier: no reflections gathers, the distance-field tracer.
 fn medium() -> Box<dyn Technique> {
@@ -76,14 +90,7 @@ impl Scene {
         };
         boxes.world.insert(camera, lens).unwrap();
         if environment {
-            let bytes = std::fs::read(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../tests/fixtures/hdri/kloofendal_48d_partly_cloudy_puresky_512.hdr"
-            ))
-            .unwrap();
-            let texture =
-                concordia_assets::decode_image(&bytes, &ImageSettings::default()).unwrap();
-            let map = boxes.assets.insert_texture("sky", texture);
+            let map = boxes.assets.insert_texture("sky", sky());
             let id = boxes.spawn_at(Vec3::ZERO, Quat::IDENTITY);
             let sky = Environment {
                 map,
@@ -215,27 +222,81 @@ fn probe_gi_metal_without_environment_stays_unlit_by_reflections() {
     }
 }
 
+/// Rec. 709 luminance, as `sky_visibility` weighs light.
+fn luminance(c: [f32; 3]) -> f32 {
+    0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+}
+
 #[test]
-fn medium_tier_metal_with_an_environment_reflects_the_environment() {
-    let images: Vec<Image> = [5.0, 10.0]
-        .into_iter()
-        .filter_map(|glow| Scene::new(medium(), glow, true).map(|mut s| s.settle()))
-        .collect();
-    let [dim, bright] = images.as_slice() else {
-        return;
-    };
-    let pixels = floor_pixels();
-    let lit = pixels
+fn medium_tier_metal_with_an_environment_reflects_the_occluded_environment() {
+    // What the renderer uploads: SH9 and the prefiltered levels, at the GPU's half precision.
+    let source = Equirect::from_texture(&sky()).unwrap();
+    // The gather's irradiance under the open sky: its misses read the SH9 irradiance / π, so
+    // the sky is convolved twice (bands 1 and 2 scaled again by 2/3 and 1/4).
+    let mut sh = sh9_irradiance(&source);
+    for (i, coef) in sh.iter_mut().enumerate() {
+        let a = [1.0, 2.0 / 3.0, 0.25][usize::from(i > 0) + usize::from(i > 3)];
+        *coef = coef.map(|v| v * a);
+    }
+    let open = luminance(eval_sh9(&sh, Vec3::Y));
+    let levels: Vec<Equirect> = prefilter(&source, SPECULAR_LEVELS, PREFILTER_SAMPLES)
         .iter()
-        .filter(|&&(x, y)| linear(dim, x, y) > 0.01)
-        .count();
-    assert!(lit > 50, "the environment lights the floor ({lit} pixels)");
-    for (x, y) in pixels {
-        let i = ((y * SIZE + x) * 4) as usize;
-        let (a, b) = (dim.rgba[i + 1], bright.rgba[i + 1]);
+        .map(|level| Equirect::from_texture(&to_texture(level)).unwrap())
+        .collect();
+    // `prefiltered`: the two levels round the roughness, blended.
+    let lod = ROUGHNESS * (SPECULAR_LEVELS - 1) as f32;
+    let (lo, t) = (lod.floor() as usize, lod.fract());
+    let prefiltered = |r: Vec3| {
+        let (a, b) = (levels[lo].sample(r)[1], levels[lo + 1].sample(r)[1]);
+        a + (b - a) * t
+    };
+    let exposure = Camera {
+        exposure_ev100: EV100,
+        ..Camera::default()
+    }
+    .exposure();
+    for glow in [5.0, 10.0] {
+        let Some(mut scene) = Scene::new(medium(), glow, true) else {
+            return;
+        };
+        let image = scene.settle();
+        let (gathered, (w, _)) = scene
+            .renderer
+            .read_screen_gi()
+            .expect("the medium tier gathers diffuse light");
+        let (mut checked, mut occluded) = (0, 0);
+        for (x, y) in floor_pixels() {
+            let g = gathered[(y / 2 * w + x / 2) as usize];
+            // 9.8b2's sky visibility: the gathered irradiance over the environment's unoccluded
+            // irradiance (by luminance, at most 1). Both sides carry the exposure.
+            let visibility = (luminance([g[0], g[1], g[2]]) / open).min(1.0);
+            let p = floor_point(x / 2, y / 2).expect("a floor pixel");
+            let v = (EYE - p).normalize();
+            let r = Vec3::new(-v.x, v.y, -v.z);
+            let [a, b] = specular_albedo(v.y.clamp(0.0, 1.0), ROUGHNESS);
+            // A metal of F0 = 1: exposure × the environment's split-sum reflection × visibility
+            // (not the gathered light / π, which is for scenes without an environment).
+            let want = exposure * prefiltered(r) * visibility * (a + b);
+            if !(0.03..=0.95).contains(&want) {
+                continue;
+            }
+            let got = linear(&image, x, y);
+            assert!(
+                (got - want).abs() <= 0.05 * want + 0.004,
+                "{glow} nits, pixel {x},{y} shows {got}; the environment's reflection × the sky \
+                 visibility {visibility} gives {want}"
+            );
+            checked += 1;
+            if visibility < 0.9 {
+                occluded += 1;
+            }
+        }
+        assert!(checked > 50, "{glow} nits: {checked} floor pixels checked");
+        // The box hides some sky (and the radiance cache reads the open sky dim; see 9.8b2's
+        // gaps): without pixels well under 1 the visibility would go untested.
         assert!(
-            a.abs_diff(b) <= 1,
-            "pixel {x},{y}: the environment's, not the gathered light ({a} at 5 nits, {b} at 10)"
+            occluded > 50,
+            "{glow} nits: {occluded} pixels see the sky occluded"
         );
     }
 }
