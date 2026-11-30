@@ -6,7 +6,6 @@
 @purpose Dynamic diffuse GI from probes (M4 4.8, DDGI: Majercik et al. 2019 and 2021): the CPU model of the math the GPU...
 @depends [concordia-api, concordia-bvh, concordia-render, concordia-render-types, concordia-render/gi/photon, concordia-rhi, meshopt-sys]
 @aid_version 0.2
-@code_version git:2f2e4a9c
 
 ---
 
@@ -147,6 +146,33 @@
 @value 8
 @source_file crates/concordia-render/src/gi/probe_volume.rs
 @source_line 23
+
+---
+
+@const MOVED_HYSTERESIS
+@purpose The steady weight of the old value while geometry moved within the last `RELOCATE_UPDATES` updates: light the move...
+@type f32
+@value 0.5
+@source_file crates/concordia-render/src/gi/probe_volume.rs
+@source_line 27
+
+---
+
+@const MOVED_UPDATES
+@purpose Updates a frame while geometry moved within the last `RELOCATE_UPDATES` (each adds a bounce; the extra ones run at...
+@type u32
+@value 3
+@source_file crates/concordia-render/src/gi/probe_volume.rs
+@source_line 31
+
+---
+
+@const EXTRA_FRAME_STRIDE
+@purpose How far apart the extra updates' frame numbers are (their rays rotate by frame), so they don't repeat the following...
+@type u32
+@value 0x9E37
+@source_file crates/concordia-render/src/gi/probe_volume.rs
+@source_line 34
 
 ---
 
@@ -711,7 +737,7 @@
   sky: [Vec3; 9]? — The sky's SH9 irradiance (physical), if any
   changed: [(Vec3, Vec3)] — World bounds of what moved, came or went in `scene` this frame (`GiScene::update`)
 @source_file crates/concordia-render/src/gi/probe_volume.rs
-@source_line 26
+@source_line 37
 
 ---
 
@@ -727,7 +753,7 @@
 @methods new, configure, ray_queries, params_index, prepare, age_moved, inputs
 @implements [Default]
 @source_file crates/concordia-render/src/gi/probe_volume.rs
-@source_line 39
+@source_line 50
 
 ---
 
@@ -735,7 +761,7 @@
 @purpose A volume with `settings` (validated by the caller); GPU state is made on the first frame
 @sig (settings: GiSettings) -> ProbeVolume
 @source_file crates/concordia-render/src/gi/probe_volume.rs
-@source_line 51
+@source_line 62
 
 ---
 
@@ -743,7 +769,7 @@
 @purpose Takes new (validated) settings
 @sig (mut self, settings: GiSettings) -> None
 @source_file crates/concordia-render/src/gi/probe_volume.rs
-@source_line 59
+@source_line 70
 
 ---
 
@@ -751,7 +777,7 @@
 @purpose Whether the update traces with hardware ray queries
 @sig (self) -> bool
 @source_file crates/concordia-render/src/gi/probe_volume.rs
-@source_line 64
+@source_line 75
 
 ---
 
@@ -759,16 +785,16 @@
 @purpose The parameter block's bindless index for sampling (after the first `prepare`)
 @sig (self) -> u32?
 @source_file crates/concordia-render/src/gi/probe_volume.rs
-@source_line 69
+@source_line 80
 
 ---
 
 @fn ProbeVolume.prepare
 @purpose This frame's update of the probes over `scene` (settled at once when the lattice resets)
 @sig (mut self, frame: VolumeFrame, scene: GiScene) -> GiPasses ! RenderError
-@calls [GiProbes.new, ProbeVolume.inputs, ProbeVolume.age_moved, GiProbes.resets_for, warm_up, GiProbes.prepare]
+@calls [GiProbes.new, ProbeVolume.inputs, ProbeVolume.age_moved, GiProbes.resets_for, warm_up, GiProbes.update, GiProbes.prepare]
 @source_file crates/concordia-render/src/gi/probe_volume.rs
-@source_line 74
+@source_line 85
 
 ---
 
@@ -776,7 +802,7 @@
 @purpose Counts one update off each moved bound, forgetting those done
 @sig (mut self) -> None
 @source_file crates/concordia-render/src/gi/probe_volume.rs
-@source_line 100
+@source_line 122
 
 ---
 
@@ -785,7 +811,7 @@
 @sig (mut self, world: RenderWorld, camera: Mat4, sky: [Vec3; 9]?) -> GiInputs
 @calls [grid, GiSun.of]
 @source_file crates/concordia-render/src/gi/probe_volume.rs
-@source_line 108
+@source_line 130
 
 ---
 
@@ -1040,6 +1066,15 @@
 
 ---
 
+@fn Gi.runs_on
+@purpose The technique and tier this setting runs on `caps`: `photon` runs as `probes` (the low tier) where the device can't...
+@sig (self, caps: RhiCaps) -> (GiTechnique, GiTier?)
+@calls [resolve]
+@source_file crates/concordia-render/src/gi/tier.rs
+@source_line 89
+
+---
+
 @type GiState
 @kind struct
 @purpose GI as the renderer runs it
@@ -1270,15 +1305,6 @@
 @calls [hardware_tracing, photon_supported]
 @source_file crates/concordia-render/src/gi/tier.rs
 @source_line 38
-
----
-
-@fn Gi.runs_on
-@purpose The technique and tier this setting runs on `caps`: `photon` runs as `probes` (the low tier) where the device can't run Photon (M9 9.10, P8)
-@sig (self, caps: RhiCaps) -> (GiTechnique, GiTier?)
-@calls [resolve]
-@source_file crates/concordia-render/src/gi/tier.rs
-@source_line 89
 
 ---
 
@@ -1577,7 +1603,7 @@
 @sig (probes: GiProbes, device: dyn Device, scene: GiScene, inputs: GiInputs) -> None ! RenderError
 @calls [GiProbes.update]
 @source_file crates/concordia-render/src/gi/probe_volume.rs
-@source_line 134
+@source_line 159
 
 ---
 
@@ -1585,7 +1611,7 @@
 @purpose The lattice: centred on the settings' centre, else ahead of the camera where its view meets the ground (within half...
 @sig (s: GiSettings, camera: Mat4) -> ProbeGrid
 @source_file crates/concordia-render/src/gi/probe_volume.rs
-@source_line 160
+@source_line 185
 
 ---
 
@@ -1642,6 +1668,6 @@
 @fn resolve
 @purpose What `technique` at `tier` (or the device's default) runs on `caps`
 @sig (technique: GiTechnique, tier: GiTier?, caps: RhiCaps) -> Resolved
-@calls [GiTier.default_for, GiTier.on]
+@calls [GiTier.default_for, GiTier.on, photon_supported]
 @source_file crates/concordia-render/src/gi/tier.rs
 @source_line 96

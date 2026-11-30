@@ -21,6 +21,17 @@ const WARMUP_SETTLE: u32 = 32;
 /// Updates that relocate the probes near geometry that moved (M9 9.0b5): relocation reads one
 /// update's rotated rays, so a few in a row settle the offsets.
 const RELOCATE_UPDATES: u32 = 8;
+/// The steady weight of the old value while geometry moved within the last `RELOCATE_UPDATES`
+/// updates: light the move lets in (a door opening) builds up bounce by bounce, and at the usual
+/// weight the last fifth of it took dozens of frames (M9 9.10a1's dynamics gate).
+const MOVED_HYSTERESIS: f32 = 0.5;
+/// Updates a frame while geometry moved within the last `RELOCATE_UPDATES` (each adds a bounce;
+/// the extra ones run at once, as the warm-up's do): one a frame left the bounce light a door lets
+/// in at 87% after 8 frames even with no hysteresis (M9 9.10a1).
+const MOVED_UPDATES: u32 = 3;
+/// How far apart the extra updates' frame numbers are (their rays rotate by frame), so they don't
+/// repeat the following frames' rays.
+const EXTRA_FRAME_STRIDE: u32 = 0x9E37;
 
 /// What a frame gives a volume.
 pub(crate) struct VolumeFrame<'a> {
@@ -93,6 +104,17 @@ impl ProbeVolume {
             inputs.moved.clear();
             warm_up(probes, frame.device, scene, &inputs)?;
         }
+        if !inputs.moved.is_empty() {
+            for k in 1..MOVED_UPDATES {
+                let extra = GiInputs {
+                    frame: inputs
+                        .frame
+                        .wrapping_add(k.wrapping_mul(EXTRA_FRAME_STRIDE)),
+                    ..inputs.clone()
+                };
+                probes.update(frame.device, scene, &extra)?;
+            }
+        }
         probes.prepare(frame.device, scene, &inputs)
     }
 
@@ -122,7 +144,10 @@ impl ProbeVolume {
             lights: world.punctual.iter().map(GiLight::from_punctual).collect(),
             sky,
             light_events,
-            hysteresis: super::BASE_HYSTERESIS,
+            hysteresis: match self.moved.is_empty() {
+                true => super::BASE_HYSTERESIS,
+                false => MOVED_HYSTERESIS,
+            },
             relocate: false,
             moved: self.moved.iter().map(|(b, _)| *b).collect(),
         }

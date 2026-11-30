@@ -264,6 +264,8 @@ impl Technique for PhotonTechnique {
             tlas: parts.scene.tlas(),
             far: parts.scene.far_field(),
         };
+        // Changes this frame relight the cards and restart the gathers now, not a frame late.
+        parts.cache.track(frame.world);
         let light = parts
             .lighting
             .record(frame.device, &mut parts.cache, &inputs)?;

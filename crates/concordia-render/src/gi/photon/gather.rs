@@ -29,6 +29,23 @@ pub(crate) const GATHER_USAGE: TextureUsage = TextureUsage::SAMPLED
 /// Threads per group.
 const GROUP: u32 = 64;
 
+/// Frames after a reset in which a frame weighs at least `SETTLE_WEIGHT`: what the gather reads
+/// (the cards' radiosity, the radiance cache) is still converging then, and a mean over every
+/// frame since the change would lag it (M9 9.10a1's dynamics gate: 8 frames to 90%).
+const SETTLE_FRAMES: u32 = 8;
+const SETTLE_WEIGHT: f32 = 0.5;
+
+/// The weight of this frame's estimate, `frames` after a reset: the mean of the frames so far,
+/// at least `SETTLE_WEIGHT` while the inputs settle and at least `floor` after.
+fn blend_weight(frames: u32, floor: f32) -> f32 {
+    let settle = if frames < SETTLE_FRAMES {
+        SETTLE_WEIGHT
+    } else {
+        0.0
+    };
+    (1.0 / (frames + 1) as f32).max(floor).max(settle)
+}
+
 /// The camera's prepass as the gather reads it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct GiScreen {
@@ -276,7 +293,7 @@ impl Gather {
             .ensure(device, u64::from(count) * 32, "gather rays")?;
         self.hits
             .ensure(device, u64::from(count) * 16, "gather hits")?;
-        let weight = (1.0 / (self.frames + 1) as f32).max(self.settings.floor);
+        let weight = blend_weight(self.frames, self.settings.floor);
         let mut rows = screen_rows(
             screen,
             voxel,

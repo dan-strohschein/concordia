@@ -315,12 +315,15 @@ fn timed_frames(
 
 #[test]
 fn photon_passes_are_each_reported_and_timed() {
-    for (tier, reflections) in [(GiTier::medium, false), (GiTier::high, true)] {
+    for tier in [GiTier::medium, GiTier::high] {
         let Some(mut r) = photon(tier) else {
             return;
         };
         let mut boxes = room();
         let frames = timed_frames(&mut r, &mut boxes, 12);
+        // High traces reflections; without hardware ray tracing it runs as medium (9.9b), which
+        // doesn't (found running M9 on the software path, 9.10a1).
+        let reflections = r.stats().gi.tier == Some(GiTier::high);
         let mut expected = vec![
             "gi.sdf",
             "gi.capture",

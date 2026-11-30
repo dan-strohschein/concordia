@@ -55,6 +55,11 @@ slow-timeout = { period = "60s", terminate-after = 40 }
 filter = "binary_id(concordia-tests::integration) & test(/^m9_perf::/)"
 slow-timeout = { period = "60s", terminate-after = 20 }
 
+# M9's dynamics gate renders the door scene with Photon for about 260 frames (M9 9.10a1).
+[[profile.default.overrides]]
+filter = "binary_id(concordia-tests::integration) & test(/^m9_dynamics::/)"
+slow-timeout = { period = "60s", terminate-after = 10 }
+
 # Blessing a path-traced reference (`just bless-reference`) traces for minutes at full quality.
 [[profile.default.overrides]]
 filter = "binary(bless_reference)"
