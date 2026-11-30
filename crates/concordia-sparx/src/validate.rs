@@ -1,0 +1,323 @@
+//! Structural validation of effects: every error is collected, each with a JSON Pointer and a fix.
+//!
+//! Checks against module descriptors (argument names and types, unknown modules) come with the
+//! module contract (M11 11.1b, after 11.3).
+
+use concordia_core::suggest::did_you_mean;
+use concordia_reflect::{Reflect, ReflectError, validate_json_all};
+use concordia_scene::SceneError;
+use serde::Serialize;
+
+use crate::format::{Effect, Emitter, ModuleUse, ParamValue, SpawnRule, Value};
+
+/// Attribute names every emitter has, in lowercase; an emitter may not declare them again in any case.
+pub const RESERVED_ATTRIBUTES: &[&str] = &[
+    "age", "alive", "color", "id", "lifetime", "mass", "position", "rotation", "seed", "size",
+    "velocity",
+];
+
+/// What kind of check a diagnostic comes from (ADR-0240; `Contract` and `Compile` arrive with 11.1b and 11.4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub enum DiagnosticKind {
+    /// The file's shape, ranges, names and references.
+    Schema,
+}
+
+/// One problem in an effect: where (a JSON Pointer into the effect), what, and how to fix it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct VfxDiagnostic {
+    /// The check that found it.
+    pub kind: DiagnosticKind,
+    /// RFC 6901 JSON Pointer to the offending value (`""` is the root).
+    pub path: String,
+    /// What is wrong.
+    pub message: String,
+    /// How to fix it, when there is a likely fix.
+    pub suggestion: Option<String>,
+}
+
+impl VfxDiagnostic {
+    fn schema(path: impl Into<String>, message: impl Into<String>) -> Self {
+        Self {
+            kind: DiagnosticKind::Schema,
+            path: path.into(),
+            message: message.into(),
+            suggestion: None,
+        }
+    }
+
+    fn suggesting(mut self, suggestion: Option<String>) -> Self {
+        self.suggestion = suggestion;
+        self
+    }
+}
+
+/// Reads `.vfx.ron` text into a structurally valid effect, or every problem found.
+pub fn read_effect(text: &str) -> Result<Effect, Vec<VfxDiagnostic>> {
+    let json = concordia_scene::document_json::<Effect>(text).map_err(|e| vec![from_scene(&e)])?;
+    let shape: Vec<_> = validate_json_all(&json, Effect::type_info())
+        .iter()
+        .map(from_reflect)
+        .collect();
+    if !shape.is_empty() {
+        return Err(shape);
+    }
+    let effect: Effect = serde_json::from_value(json)
+        .map_err(|e| vec![VfxDiagnostic::schema("", format!("Effect: {e}"))])?;
+    match validate(&effect) {
+        problems if problems.is_empty() => Ok(effect),
+        problems => Err(problems),
+    }
+}
+
+/// Every structural problem in `effect` (empty when it is valid).
+pub fn validate(effect: &Effect) -> Vec<VfxDiagnostic> {
+    let mut out = Vec::new();
+    for name in effect.params.keys() {
+        check_name(name, &pointer(&["params", name]), &mut out);
+    }
+    for (name, emitter) in &effect.emitters {
+        let at = pointer(&["emitters", name]);
+        check_name(name, &at, &mut out);
+        check_emitter(effect, emitter, &at, &mut out);
+    }
+    out
+}
+
+fn check_emitter(effect: &Effect, emitter: &Emitter, at: &str, out: &mut Vec<VfxDiagnostic>) {
+    check_bounds(emitter, at, out);
+    if let Some(duration) = emitter.duration {
+        check_positive(duration, &format!("{at}/duration"), "a duration", out);
+    }
+    if let Some(cull) = emitter.cull {
+        check_positive(
+            cull.distance,
+            &format!("{at}/cull/distance"),
+            "a cull distance",
+            out,
+        );
+    }
+    for (i, rule) in emitter.spawn.iter().enumerate() {
+        check_spawn(effect, rule, &format!("{at}/spawn/{i}"), out);
+    }
+    for name in emitter.attributes.keys() {
+        let here = format!("{at}{}", pointer(&["attributes", name]));
+        check_name(name, &here, out);
+        if RESERVED_ATTRIBUTES.contains(&name.to_ascii_lowercase().as_str()) {
+            out.push(
+                VfxDiagnostic::schema(&here, format!("`{name}` is a built-in attribute"))
+                    .suggesting(Some(format!("remove it, or rename it (e.g. `my_{name}`)"))),
+            );
+        }
+    }
+    for (stack, modules) in [
+        ("spawn_stack", &emitter.spawn_stack),
+        ("update_stack", &emitter.update_stack),
+    ] {
+        for (i, module) in modules.iter().enumerate() {
+            check_module(effect, module, &format!("{at}/{stack}/{i}"), out);
+        }
+    }
+}
+
+fn check_bounds(emitter: &Emitter, at: &str, out: &mut Vec<VfxDiagnostic>) {
+    let (min, max) = (emitter.bounds.min, emitter.bounds.max);
+    let empty = min
+        .iter()
+        .zip(&max)
+        .any(|(lo, hi)| lo.partial_cmp(hi) != Some(std::cmp::Ordering::Less));
+    if empty {
+        out.push(
+            VfxDiagnostic::schema(
+                format!("{at}/bounds"),
+                format!("bounds are empty: min {min:?} must be below max {max:?} on every axis"),
+            )
+            .suggesting(Some("make every `max` component larger than `min`".into())),
+        );
+    }
+}
+
+fn check_positive(value: f32, at: &str, what: &str, out: &mut Vec<VfxDiagnostic>) {
+    if !(value.is_finite() && value > 0.0) {
+        out.push(VfxDiagnostic::schema(
+            at,
+            format!("{what} must be finite and above 0, found {value}"),
+        ));
+    }
+}
+
+fn check_spawn(effect: &Effect, rule: &SpawnRule, at: &str, out: &mut Vec<VfxDiagnostic>) {
+    match rule {
+        SpawnRule::Rate { per_second } => {
+            check_rate(effect, per_second, &format!("{at}/Rate/per_second"), out);
+        }
+        SpawnRule::PerDistance { per_metre } => {
+            check_rate(
+                effect,
+                per_metre,
+                &format!("{at}/PerDistance/per_metre"),
+                out,
+            );
+        }
+        SpawnRule::Burst { at: time, .. } => {
+            if !(time.is_finite() && *time >= 0.0) {
+                out.push(VfxDiagnostic::schema(
+                    format!("{at}/Burst/at"),
+                    format!("a burst time must be finite and at least 0, found {time}"),
+                ));
+            }
+        }
+    }
+}
+
+/// A rate is a literal, a parameter or a random range of `F32`, finite and at least 0.
+fn check_rate(effect: &Effect, rate: &ParamValue, at: &str, out: &mut Vec<VfxDiagnostic>) {
+    match rate {
+        ParamValue::Lit(value) => check_rate_value(value, &format!("{at}/Lit"), out),
+        ParamValue::Random { min, max } => {
+            check_rate_value(min, &format!("{at}/Random/min"), out);
+            check_rate_value(max, &format!("{at}/Random/max"), out);
+        }
+        ParamValue::Param { .. } => check_param(effect, rate, at, out),
+        ParamValue::Curve(_) | ParamValue::Texture(_) => out.push(
+            VfxDiagnostic::schema(at, "a rate cannot come from a curve or a texture").suggesting(
+                Some("use `Lit(F32(..))`, `Param(name: ..)` or `Random(..)`".into()),
+            ),
+        ),
+    }
+}
+
+fn check_rate_value(value: &Value, at: &str, out: &mut Vec<VfxDiagnostic>) {
+    match value {
+        Value::F32(n) if n.is_finite() && *n >= 0.0 => {}
+        Value::F32(n) => out.push(VfxDiagnostic::schema(
+            at,
+            format!("a rate must be finite and at least 0, found {n}"),
+        )),
+        other => out.push(
+            VfxDiagnostic::schema(at, format!("a rate is an F32, found {:?}", other.ty()))
+                .suggesting(Some("write the rate as `F32(..)`".into())),
+        ),
+    }
+}
+
+fn check_module(effect: &Effect, module: &ModuleUse, at: &str, out: &mut Vec<VfxDiagnostic>) {
+    for (name, arg) in &module.args {
+        let here = format!("{at}{}", pointer(&["args", name]));
+        check_name(name, &here, out);
+        check_param(effect, arg, &here, out);
+        if let ParamValue::Random { min, max } = arg
+            && min.ty() != max.ty()
+        {
+            out.push(VfxDiagnostic::schema(
+                format!("{here}/Random"),
+                format!("`min` is {:?} but `max` is {:?}", min.ty(), max.ty()),
+            ));
+        }
+    }
+}
+
+/// A `Param` names an effect parameter.
+fn check_param(effect: &Effect, value: &ParamValue, at: &str, out: &mut Vec<VfxDiagnostic>) {
+    let ParamValue::Param { name, .. } = value else {
+        return;
+    };
+    if effect.params.contains_key(name) {
+        return;
+    }
+    let close = did_you_mean(name, effect.params.keys().map(String::as_str));
+    let suggestion = match close.first() {
+        Some(best) => Some(format!("did you mean `{best}`?")),
+        None => Some(format!("declare `{name}` under `params`")),
+    };
+    out.push(
+        VfxDiagnostic::schema(
+            format!("{at}/Param/name"),
+            format!("no effect parameter is named `{name}`"),
+        )
+        .suggesting(suggestion),
+    );
+}
+
+/// Names follow ADR-0068: `[A-Za-z0-9_-]+`.
+fn check_name(name: &str, at: &str, out: &mut Vec<VfxDiagnostic>) {
+    let ok = !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+    if !ok {
+        let fixed: String = name
+            .chars()
+            .map(|c| match c.is_ascii_alphanumeric() || c == '-' {
+                true => c,
+                false => '_',
+            })
+            .collect();
+        out.push(
+            VfxDiagnostic::schema(at, format!("`{name}` is not a valid name ([A-Za-z0-9_-]+)"))
+                .suggesting((!fixed.is_empty()).then(|| format!("rename it `{fixed}`"))),
+        );
+    }
+}
+
+fn from_reflect(e: &ReflectError) -> VfxDiagnostic {
+    match e {
+        ReflectError::UnknownField {
+            pointer: at,
+            field,
+            expected,
+        } => {
+            let close = did_you_mean(field, expected.iter().copied());
+            let mut sorted = expected.clone();
+            sorted.sort_unstable();
+            let suggestion = match close.first() {
+                Some(best) => format!("did you mean `{best}`?"),
+                None => format!("expected one of {}", sorted.join(", ")),
+            };
+            VfxDiagnostic::schema(
+                format!("{at}{}", pointer(&[field])),
+                format!("unknown field `{field}`"),
+            )
+            .suggesting(Some(suggestion))
+        }
+        ReflectError::MissingField { pointer: at, field } => VfxDiagnostic::schema(
+            format!("{at}{}", pointer(&[field])),
+            format!("missing field `{field}`"),
+        )
+        .suggesting(Some(format!("add `{field}: ..`"))),
+        ReflectError::OutOfRange {
+            pointer: at,
+            value,
+            min,
+            max,
+        } => VfxDiagnostic::schema(at, format!("{value} is outside [{min}, {max}]"))
+            .suggesting(Some(format!("use a value from {min} to {max}"))),
+        ReflectError::Invalid {
+            pointer: at,
+            expected,
+            found,
+        } => VfxDiagnostic::schema(at, format!("expected {expected}, found {found}")),
+        other => VfxDiagnostic::schema("", other.to_string()),
+    }
+}
+
+fn from_scene(e: &SceneError) -> VfxDiagnostic {
+    match e {
+        SceneError::InvalidValue {
+            pointer,
+            expected,
+            found,
+            ..
+        } => VfxDiagnostic::schema(pointer, format!("expected {expected}, found {found} ({e})")),
+        other => VfxDiagnostic::schema("", other.to_string()),
+    }
+}
+
+/// An RFC 6901 pointer from tokens.
+fn pointer(tokens: &[&str]) -> String {
+    tokens
+        .iter()
+        .map(|t| format!("/{}", t.replace('~', "~0").replace('/', "~1")))
+        .collect()
+}

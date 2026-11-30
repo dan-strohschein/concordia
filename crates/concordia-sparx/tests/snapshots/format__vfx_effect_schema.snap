@@ -1,0 +1,696 @@
+---
+source: crates/concordia-sparx/tests/format.rs
+assertion_line: 24
+expression: "schema_for(Effect::type_info())"
+---
+{
+  "$defs": {
+    "AttrType": {
+      "description": "The type of a particle attribute or parameter.",
+      "oneOf": [
+        {
+          "const": "F32",
+          "description": "A number."
+        },
+        {
+          "const": "Float2",
+          "description": "Two numbers."
+        },
+        {
+          "const": "Float3",
+          "description": "Three numbers."
+        },
+        {
+          "const": "Float4",
+          "description": "Four numbers."
+        },
+        {
+          "const": "U32",
+          "description": "An unsigned integer."
+        },
+        {
+          "const": "I32",
+          "description": "A signed integer."
+        }
+      ],
+      "title": "AttrType",
+      "x-concordia-type": "AttrType"
+    },
+    "Blend": {
+      "description": "How a particle blends with what is behind it.",
+      "oneOf": [
+        {
+          "const": "Additive",
+          "description": "Adds light; needs no sorting."
+        },
+        {
+          "const": "Alpha",
+          "description": "Premultiplied alpha."
+        },
+        {
+          "const": "Opaque",
+          "description": "Writes depth; no blending."
+        }
+      ],
+      "title": "Blend",
+      "x-concordia-type": "Blend"
+    },
+    "Bounds": {
+      "additionalProperties": false,
+      "description": "An axis-aligned box.",
+      "properties": {
+        "max": {
+          "description": "The highest corner.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "min": {
+          "description": "The lowest corner.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "min",
+        "max"
+      ],
+      "title": "Bounds",
+      "type": "object",
+      "x-concordia-type": "Bounds"
+    },
+    "Cull": {
+      "additionalProperties": false,
+      "description": "Distance culling of an emitter.",
+      "properties": {
+        "distance": {
+          "description": "Metres from the camera beyond which the emitter stops simulating.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "distance"
+      ],
+      "title": "Cull",
+      "type": "object",
+      "x-concordia-type": "Cull"
+    },
+    "Emitter": {
+      "additionalProperties": false,
+      "description": "One emitter: a particle pool, how particles spawn, the module stacks and the renderers.",
+      "properties": {
+        "attributes": {
+          "additionalProperties": {
+            "$ref": "#/$defs/AttrType"
+          },
+          "description": "Attributes beyond the built-in ones, by name.",
+          "type": "object"
+        },
+        "bounds": {
+          "$ref": "#/$defs/Bounds",
+          "description": "A box containing every particle, in the simulation space."
+        },
+        "capacity": {
+          "description": "Most live particles at once.",
+          "maximum": 4194304.0,
+          "minimum": 1.0,
+          "type": "integer"
+        },
+        "cull": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Cull"
+            }
+          ],
+          "description": "When the emitter stops simulating (none: never culled)."
+        },
+        "duration": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Seconds the emitter spawns for (none: until stopped)."
+        },
+        "renderers": {
+          "description": "How particles draw.",
+          "items": {
+            "$ref": "#/$defs/RendererDesc"
+          },
+          "type": "array"
+        },
+        "sim_space": {
+          "$ref": "#/$defs/SimSpace",
+          "description": "The space particles simulate in."
+        },
+        "spawn": {
+          "description": "When particles spawn.",
+          "items": {
+            "$ref": "#/$defs/SpawnRule"
+          },
+          "type": "array"
+        },
+        "spawn_stack": {
+          "description": "Modules run once per new particle, in order.",
+          "items": {
+            "$ref": "#/$defs/ModuleUse"
+          },
+          "type": "array"
+        },
+        "update_stack": {
+          "description": "Modules run every tick per live particle, in order.",
+          "items": {
+            "$ref": "#/$defs/ModuleUse"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "capacity",
+        "bounds"
+      ],
+      "title": "Emitter",
+      "type": "object",
+      "x-concordia-type": "Emitter"
+    },
+    "Facing": {
+      "description": "Which way a sprite faces.",
+      "oneOf": [
+        {
+          "const": "Camera",
+          "description": "Toward the camera."
+        },
+        {
+          "const": "Velocity",
+          "description": "Stretched along the particle's velocity."
+        }
+      ],
+      "title": "Facing",
+      "x-concordia-type": "Facing"
+    },
+    "ModuleUse": {
+      "additionalProperties": false,
+      "description": "One module in a stack, with its arguments by name.",
+      "properties": {
+        "args": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ParamValue"
+          },
+          "description": "Arguments by name.",
+          "type": "object"
+        },
+        "module": {
+          "description": "The module (`builtin:vfx-module/<name>` or `asset:<id>`).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "module"
+      ],
+      "title": "ModuleUse",
+      "type": "object",
+      "x-concordia-type": "ModuleUse"
+    },
+    "ParamValue": {
+      "description": "Where a module argument (or a spawn rate) takes its value from.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A literal value.",
+          "properties": {
+            "Lit": {
+              "$ref": "#/$defs/Value"
+            }
+          },
+          "required": [
+            "Lit"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An effect parameter, scaled.",
+          "properties": {
+            "Param": {
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "description": "The parameter's name.",
+                  "type": "string"
+                },
+                "scale": {
+                  "description": "A factor applied to the parameter.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Param"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A curve or gradient asset, sampled over the particle's normalized age.",
+          "properties": {
+            "Curve": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "Curve"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A texture asset.",
+          "properties": {
+            "Texture": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "Texture"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A value drawn uniformly per particle between two literals.",
+          "properties": {
+            "Random": {
+              "additionalProperties": false,
+              "properties": {
+                "max": {
+                  "$ref": "#/$defs/Value",
+                  "description": "The highest value."
+                },
+                "min": {
+                  "$ref": "#/$defs/Value",
+                  "description": "The lowest value."
+                }
+              },
+              "required": [
+                "min",
+                "max"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Random"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "ParamValue",
+      "x-concordia-type": "ParamValue"
+    },
+    "RendererDesc": {
+      "description": "How an emitter's particles draw.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A camera- or velocity-facing quad per particle.",
+          "properties": {
+            "Sprite": {
+              "additionalProperties": false,
+              "properties": {
+                "blend": {
+                  "$ref": "#/$defs/Blend",
+                  "description": "How it blends."
+                },
+                "facing": {
+                  "$ref": "#/$defs/Facing",
+                  "description": "Which way the quad faces."
+                },
+                "material": {
+                  "description": "The material (`asset:<id>`).",
+                  "type": "string"
+                },
+                "sort": {
+                  "$ref": "#/$defs/SortMode",
+                  "description": "How particles are ordered within the emitter."
+                }
+              },
+              "required": [
+                "material",
+                "blend",
+                "facing",
+                "sort"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Sprite"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A strip joining particles in spawn order.",
+          "properties": {
+            "Ribbon": {
+              "additionalProperties": false,
+              "properties": {
+                "blend": {
+                  "$ref": "#/$defs/Blend",
+                  "description": "How it blends."
+                },
+                "material": {
+                  "description": "The material (`asset:<id>`).",
+                  "type": "string"
+                },
+                "width": {
+                  "description": "Strip width in metres.",
+                  "maximum": 1000.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "material",
+                "blend",
+                "width"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Ribbon"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A mesh per particle.",
+          "properties": {
+            "Mesh": {
+              "additionalProperties": false,
+              "properties": {
+                "material": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ],
+                  "description": "The material (`asset:<id>`; none: the mesh's own)."
+                },
+                "mesh": {
+                  "description": "The mesh (`asset:<id>`).",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "mesh"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Mesh"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "RendererDesc",
+      "x-concordia-type": "RendererDesc"
+    },
+    "SimSpace": {
+      "description": "The space an emitter's particles simulate in.",
+      "oneOf": [
+        {
+          "const": "World",
+          "description": "World space: particles stay behind when the emitter moves."
+        },
+        {
+          "const": "Local",
+          "description": "The emitter's space: particles move with it."
+        }
+      ],
+      "title": "SimSpace",
+      "x-concordia-type": "SimSpace"
+    },
+    "SortMode": {
+      "description": "How particles are ordered within an emitter.",
+      "oneOf": [
+        {
+          "const": "None",
+          "description": "Unsorted (slot order)."
+        },
+        {
+          "const": "ViewDepth",
+          "description": "Back to front by view depth."
+        },
+        {
+          "const": "Age",
+          "description": "Oldest first."
+        }
+      ],
+      "title": "SortMode",
+      "x-concordia-type": "SortMode"
+    },
+    "SpawnRule": {
+      "description": "When particles spawn.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A steady rate.",
+          "properties": {
+            "Rate": {
+              "additionalProperties": false,
+              "properties": {
+                "per_second": {
+                  "$ref": "#/$defs/ParamValue",
+                  "description": "Particles per second (finite, ≥ 0)."
+                }
+              },
+              "required": [
+                "per_second"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Rate"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A fixed count at one moment.",
+          "properties": {
+            "Burst": {
+              "additionalProperties": false,
+              "properties": {
+                "at": {
+                  "description": "Seconds after the emitter starts (finite, ≥ 0).",
+                  "type": "number"
+                },
+                "count": {
+                  "description": "Particles spawned.",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "at",
+                "count"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Burst"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A count per metre the emitter travels.",
+          "properties": {
+            "PerDistance": {
+              "additionalProperties": false,
+              "properties": {
+                "per_metre": {
+                  "$ref": "#/$defs/ParamValue",
+                  "description": "Particles per metre (finite, ≥ 0)."
+                }
+              },
+              "required": [
+                "per_metre"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "PerDistance"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "SpawnRule",
+      "x-concordia-type": "SpawnRule"
+    },
+    "Value": {
+      "description": "A typed literal.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A number.",
+          "properties": {
+            "F32": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "F32"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Two numbers.",
+          "properties": {
+            "Float2": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Float2"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Three numbers.",
+          "properties": {
+            "Float3": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Float3"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Four numbers.",
+          "properties": {
+            "Float4": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Float4"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An unsigned integer.",
+          "properties": {
+            "U32": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "U32"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A signed integer.",
+          "properties": {
+            "I32": {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "I32"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "Value",
+      "x-concordia-type": "Value"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A particle effect: parameters the game may set and named emitters.",
+  "properties": {
+    "emitters": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Emitter"
+      },
+      "description": "Emitters by name.",
+      "type": "object"
+    },
+    "params": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Value"
+      },
+      "description": "Parameters by name, with their types and defaults.",
+      "type": "object"
+    },
+    "version": {
+      "description": "Format version (1).",
+      "maximum": 1.0,
+      "minimum": 1.0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "version",
+    "emitters"
+  ],
+  "title": "Effect",
+  "type": "object",
+  "x-concordia-type": "Effect"
+}

@@ -55,7 +55,7 @@ pub use registry::{
     JsonBuilder, RegistryError, SignalMarker, TypeRegistration, TypeRegistry, is_signal,
 };
 pub use schema::{DRAFT, index_entry, schema_for};
-pub use validate::validate_json;
+pub use validate::{validate_json, validate_json_all};
 pub use value::{DynamicValue, MigrationReport, migrate};
 
 /// The type behind newtype wrappers (how it is laid out and migrated).
