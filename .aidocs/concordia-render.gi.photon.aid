@@ -6,7 +6,7 @@
 @purpose Photon (M9, ADR-0200): the GI technique's GPU side
 @depends [concordia-photon, concordia-render, concordia-render/gi, concordia-render/graph, concordia-rhi, concordia-sdf]
 @aid_version 0.2
-@code_version git:b3bcd6fa
+@code_version git:2f2e4a9c
 
 ---
 
@@ -14,7 +14,7 @@
 @purpose The usage the captured textures are made with
 @type TextureUsage
 @source_file crates/concordia-render/src/gi/photon/capture.rs
-@source_line 46
+@source_line 48
 
 ---
 
@@ -97,6 +97,23 @@
 
 ---
 
+@const MAX_CASCADES
+@purpose Most cascades a cache holds (`radiance_cache.slang`'s `CACHE_MAX_CASCADES`)
+@type usize
+@value 4
+@source_file crates/concordia-render/src/gi/photon/radiance_cache.rs
+@source_line 17
+
+---
+
+@const PASSES
+@purpose The frame-graph names of each cascade's update passes
+@type [[str; 3]; 2]
+@source_file crates/concordia-render/src/gi/photon/radiance_cache.rs
+@source_line 59
+
+---
+
 @const SIDE
 @purpose Samples along a brick's side in the atlas
 @type u32
@@ -165,7 +182,7 @@
 @type f32
 @value -1.0
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 16
+@source_line 17
 
 ---
 
@@ -174,7 +191,7 @@
 @type f32
 @value -2.0
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 18
+@source_line 19
 
 ---
 
@@ -183,7 +200,16 @@
 @type u32
 @value 64
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 20
+@source_line 21
+
+---
+
+@const view::GROUP
+@purpose Threads per group
+@type u32
+@value 64
+@source_file crates/concordia-render/src/gi/photon/view.rs
+@source_line 19
 
 ---
 
@@ -211,6 +237,7 @@
   first_use: bool — The captured textures' first use: clear them whole (their contents are undefined)
   light: CardWork? — The lighting work (M9 9.4a, 9.4b).
   gathers: [GatherWork] — The gathers (M9 9.6a, 9.7a), after the lighting
+  view: ViewWork? — The debug view (M9 9.9b), after the gathers
 @source_file crates/concordia-render/src/gi/photon/capture.rs
 @source_line 28
 
@@ -226,6 +253,7 @@
   clip: [u32; 2] — The clipmap's parameter block and level count (`PhotonScene::clip_refs`)
   eye: Vec3 — The camera (the scheduler relights what is largest on screen first)
   tlas: u32? — GI's proxy scene's top level, for the hardware tracer (`PhotonScene::tlas`)
+  far: FarField — What lies beyond the clipmap, for the tracers (`PhotonScene::far_field`; M9 9.8b2).
 @implements [Debug, Clone]
 @source_file crates/concordia-render/src/gi/photon/card_light.rs
 @source_line 33
@@ -242,7 +270,7 @@
 @methods default
 @implements [Debug, Clone, Copy, Default]
 @source_file crates/concordia-render/src/gi/photon/card_light.rs
-@source_line 48
+@source_line 50
 
 ---
 
@@ -250,7 +278,7 @@
 @sig () -> CardLightSettings
 @trait_impl Default
 @source_file crates/concordia-render/src/gi/photon/card_light.rs
-@source_line 58
+@source_line 60
 
 ---
 
@@ -268,7 +296,7 @@
   lit_by: u64 — The lights last frame (a change relights every card first)
 @methods new, record, upload_inputs
 @source_file crates/concordia-render/src/gi/photon/card_light.rs
-@source_line 68
+@source_line 70
 
 ---
 
@@ -276,7 +304,7 @@
 @sig (device: dyn Device, compiler: dyn ShaderCompiler, settings: CardLightSettings) -> CardLighting ! RenderError
 @calls [concordia-render.compute_pipeline]
 @source_file crates/concordia-render/src/gi/photon/card_light.rs
-@source_line 81
+@source_line 83
 
 ---
 
@@ -285,7 +313,7 @@
 @sig (mut self, device: dyn Device, cache: SurfaceCache, inputs: CardLightInputs) -> CardWork? ! RenderError
 @calls [SurfaceCache.cards, lights_hash, SurfaceCache.mark_dirty_all, SurfaceCache.upload_tables, CardLighting.upload_inputs, SurfaceCache.swap_indirect, SurfaceCache.texture_index, concordia-render/gi.Slot.index, card_light::dispatch, SurfaceCache.set_trace_scene, SurfaceCache.take_first_light]
 @source_file crates/concordia-render/src/gi/photon/card_light.rs
-@source_line 105
+@source_line 107
 
 ---
 
@@ -294,7 +322,7 @@
 @sig (mut self, device: dyn Device, inputs: CardLightInputs) -> None ! RenderError
 @calls [concordia-render/gi.Slot.write, concordia-render/gi.light_rows]
 @source_file crates/concordia-render/src/gi/photon/card_light.rs
-@source_line 198
+@source_line 203
 
 ---
 
@@ -372,8 +400,10 @@
   params: Slot
   instances: Slot
   bricks: Slot
+  far: Slot — The far field's instance rows (M9 9.8b2): those reaching past the coarsest level
+  far_count: u32
   compose: Pipeline
-@methods new, follow, mark_changed, dirty_bricks, voxel, truncation, world_bounds, update, instance_rows, read_level, params_index, levels
+@methods new, follow, mark_changed, dirty_bricks, voxel, truncation, world_bounds, update, far_rows, instance_rows, read_level, params_index, far_refs, levels
 @source_file crates/concordia-render/src/gi/photon/clipmap_gpu.rs
 @source_line 43
 
@@ -384,7 +414,7 @@
 @sig (device: dyn Device, compiler: dyn ShaderCompiler, settings: ClipmapSettings) -> GpuClipmap ! RenderError
 @calls [concordia-photon.Clipmap.new, concordia-rhi.Device.create_texture, concordia-rhi.TextureDesc.default, concordia-rhi.Device.texture_index, concordia-render.compute_pipeline]
 @source_file crates/concordia-render/src/gi/photon/clipmap_gpu.rs
-@source_line 56
+@source_line 59
 
 ---
 
@@ -393,7 +423,7 @@
 @sig (mut self, camera: Vec3) -> None
 @calls [concordia-photon.Clipmap.follow]
 @source_file crates/concordia-render/src/gi/photon/clipmap_gpu.rs
-@source_line 97
+@source_line 102
 
 ---
 
@@ -402,7 +432,7 @@
 @sig (mut self, min: Vec3, max: Vec3) -> None
 @calls [concordia-photon.Clipmap.mark_changed]
 @source_file crates/concordia-render/src/gi/photon/clipmap_gpu.rs
-@source_line 102
+@source_line 107
 
 ---
 
@@ -411,7 +441,7 @@
 @sig (self, k: usize) -> set[[i32; 3]]
 @calls [concordia-photon.Clipmap.dirty]
 @source_file crates/concordia-render/src/gi/photon/clipmap_gpu.rs
-@source_line 107
+@source_line 112
 
 ---
 
@@ -420,7 +450,7 @@
 @sig (self, k: usize) -> f32
 @calls [concordia-photon.Clipmap.voxel]
 @source_file crates/concordia-render/src/gi/photon/clipmap_gpu.rs
-@source_line 112
+@source_line 117
 
 ---
 
@@ -429,7 +459,7 @@
 @sig (self, k: usize) -> f32
 @calls [concordia-photon.Clipmap.margin]
 @source_file crates/concordia-render/src/gi/photon/clipmap_gpu.rs
-@source_line 117
+@source_line 122
 
 ---
 
@@ -438,16 +468,25 @@
 @sig (self, instance: ClipInstance) -> (Vec3, Vec3)
 @calls [concordia-sdf.MeshSdf.bounds]
 @source_file crates/concordia-render/src/gi/photon/clipmap_gpu.rs
-@source_line 122
+@source_line 127
 
 ---
 
 @fn GpuClipmap.update
 @purpose Up to `budget` dirty bricks per level rebuilt from `instances`, sampling the atlas at `atlas` (records, tables,...
 @sig (mut self, device: dyn Device, atlas: [u32; 3], instances: [ClipInstance], budget: usize) -> CommandList ! RenderError
-@calls [concordia-photon.Clipmap.level_bounds, GpuClipmap.voxel, GpuClipmap.truncation, concordia-photon.Clipmap.take_dirty, GpuClipmap.instance_rows, concordia-render/gi.Slot.write, concordia-rhi.CommandList.new, concordia-render/gi.Slot.index, concordia-rhi.CommandList.push, texture_barrier]
+@calls [concordia-photon.Clipmap.level_bounds, GpuClipmap.voxel, GpuClipmap.truncation, concordia-photon.Clipmap.take_dirty, GpuClipmap.instance_rows, concordia-render/gi.Slot.write, GpuClipmap.far_rows, concordia-rhi.CommandList.new, concordia-render/gi.Slot.index, concordia-rhi.CommandList.push, texture_barrier]
 @source_file crates/concordia-render/src/gi/photon/clipmap_gpu.rs
-@source_line 141
+@source_line 146
+
+---
+
+@fn GpuClipmap.far_rows
+@purpose The far field's rows: the instances whose bounds reach past the coarsest level, with that level's rows (M9 9.8b2).
+@sig (self, instances: [ClipInstance]) -> [u32]
+@calls [concordia-photon.Clipmap.level_bounds, GpuClipmap.world_bounds, GpuClipmap.instance_rows]
+@source_file crates/concordia-render/src/gi/photon/clipmap_gpu.rs
+@source_line 234
 
 ---
 
@@ -456,7 +495,7 @@
 @sig (self, instance: ClipInstance, k: usize) -> [[u32; 4]; INSTANCE_ROWS]
 @calls [GpuClipmap.voxel, concordia-sdf.MeshSdf.levels, concordia-sdf.MeshSdf.voxel, GpuClipmap.world_bounds, concordia-photon.mesh_bounds]
 @source_file crates/concordia-render/src/gi/photon/clipmap_gpu.rs
-@source_line 228
+@source_line 254
 
 ---
 
@@ -465,7 +504,7 @@
 @sig (self, device: dyn Device, k: usize) -> [(IVec3, f32)] ! RenderError
 @calls [concordia-photon.Clipmap.level_bounds, concordia-rhi.Device.create_buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, concordia-rhi.submit_and_wait, concordia-rhi.Device.read_buffer, concordia-rhi.Device.destroy_buffer, GpuClipmap.voxel]
 @source_file crates/concordia-render/src/gi/photon/clipmap_gpu.rs
-@source_line 269
+@source_line 295
 
 ---
 
@@ -474,7 +513,16 @@
 @sig (self) -> u32
 @calls [concordia-render/gi.Slot.index]
 @source_file crates/concordia-render/src/gi/photon/clipmap_gpu.rs
-@source_line 316
+@source_line 342
+
+---
+
+@fn GpuClipmap.far_refs
+@purpose The far field's instance rows and their count (`clipmap.slang`'s `FarField`)
+@sig (self) -> [u32; 2]
+@calls [concordia-render/gi.Slot.index]
+@source_file crates/concordia-render/src/gi/photon/clipmap_gpu.rs
+@source_line 347
 
 ---
 
@@ -482,7 +530,7 @@
 @purpose Its levels
 @sig (self) -> u32
 @source_file crates/concordia-render/src/gi/photon/clipmap_gpu.rs
-@source_line 321
+@source_line 352
 
 ---
 
@@ -544,6 +592,7 @@
   rays: u32 — Rays per target pixel a frame
   floor: f32 — The smallest weight a frame gets (1 / floor frames of history)
   lobe: ReflectionLobe — The lobe a reflections gather traces (diffuse gathers ignore it)
+  hit_texels: u32 — The card texels round each hit its radiance averages, as a radius (0: the hit's own; M9 9.7d).
 @methods default, specular, for_lobe
 @implements [Debug, Clone, Copy, Default]
 @source_file crates/concordia-render/src/gi/photon/gather.rs
@@ -555,16 +604,16 @@
 @sig () -> GatherSettings
 @trait_impl Default
 @source_file crates/concordia-render/src/gi/photon/gather.rs
-@source_line 97
+@source_line 100
 
 ---
 
 @fn GatherSettings.specular
-@purpose Reflections: fewer rays (a lobe is narrower than a hemisphere)
+@purpose Reflections: fewer rays (a lobe is narrower than a hemisphere), each hit's card radiance averaged over the texels...
 @sig () -> GatherSettings
 @calls [GatherSettings.default]
 @source_file crates/concordia-render/src/gi/photon/gather.rs
-@source_line 109
+@source_line 115
 
 ---
 
@@ -572,7 +621,7 @@
 @purpose These settings for `lobe`'s reflections
 @sig (self, lobe: ReflectionLobe) -> GatherSettings
 @source_file crates/concordia-render/src/gi/photon/gather.rs
-@source_line 118
+@source_line 125
 
 ---
 
@@ -587,7 +636,7 @@
   display: (Texture, bool)
   size: (u32, u32)
 @source_file crates/concordia-render/src/gi/photon/gather.rs
-@source_line 130
+@source_line 137
 
 ---
 
@@ -603,7 +652,7 @@
   display: (Texture, u32, bool) — The filtered texture the forward pass reads, and whether it has been written
 @implements [Debug, Clone, Copy]
 @source_file crates/concordia-render/src/gi/photon/gather.rs
-@source_line 142
+@source_line 149
 
 ---
 
@@ -621,9 +670,11 @@
   pair: Pair?
   frames: u32
   last_view: (Mat4, Vec3)? — Last frame's view (world → clip) and eye, for reprojection
-@methods new, ensure_pair, reset, record, name, target_index, target
+  cache: u32? — The radiance cache's table, where long rays end (M9 9.6c; none: they trace on)
+  hit_cache: u32? — The radiance cache's table, which lights the hits' indirect light (M9 9.7d; reflections)
+@methods new, ensure_pair, set_cache, set_hit_cache, reset, record, name, target_index, target
 @source_file crates/concordia-render/src/gi/photon/gather.rs
-@source_line 153
+@source_line 160
 
 ---
 
@@ -631,7 +682,7 @@
 @sig (device: dyn Device, compiler: dyn ShaderCompiler, settings: GatherSettings) -> Gather ! RenderError
 @calls [concordia-render.compute_pipeline]
 @source_file crates/concordia-render/src/gi/photon/gather.rs
-@source_line 168
+@source_line 179
 
 ---
 
@@ -640,7 +691,23 @@
 @sig (mut self, device: dyn Device, screen: GiScreen) -> Pair ! RenderError
 @calls [concordia-rhi.Device.destroy_texture, concordia-rhi.Device.create_texture, Gather.name, concordia-rhi.TextureDesc.default, concordia-rhi.Device.texture_index, Gather.reset]
 @source_file crates/concordia-render/src/gi/photon/gather.rs
-@source_line 194
+@source_line 207
+
+---
+
+@fn Gather.set_cache
+@purpose This frame's radiance cache table (bindless; `None`: rays trace on to the sky)
+@sig (mut self, table: u32?) -> None
+@source_file crates/concordia-render/src/gi/photon/gather.rs
+@source_line 246
+
+---
+
+@fn Gather.set_hit_cache
+@purpose This frame's radiance cache table for lighting hits (M9 9.7d): a hit's card radiance takes its indirect part from...
+@sig (mut self, table: u32?) -> None
+@source_file crates/concordia-render/src/gi/photon/gather.rs
+@source_line 253
 
 ---
 
@@ -648,16 +715,16 @@
 @purpose The scene changed: the next frame starts the blend over (reprojection still finds where)
 @sig (mut self) -> None
 @source_file crates/concordia-render/src/gi/photon/gather.rs
-@source_line 233
+@source_line 258
 
 ---
 
 @fn Gather.record
 @purpose This frame's gather over `screen`, traced by `tracer` through `scene`
 @sig (mut self, device: dyn Device, screen: GiScreen, tracer: dyn Tracer, scene: TraceScene, voxel: f32) -> GatherWork ! RenderError
-@calls [Gather.ensure_pair, concordia-render/gi.Slot.ensure, lobes_row, concordia-render/gi.Slot.write, concordia-render/gi.Slot.buffer, concordia-render/gi.Slot.index, ReflectionLobe.index, concordia-rhi.compute_barrier, Tracer.record, storage_to_read, Gather.name]
+@calls [Gather.ensure_pair, concordia-render/gi.Slot.ensure, screen_rows, lobes_row, concordia-render/gi.Slot.write, concordia-render/gi.Slot.buffer, concordia-render/gi.Slot.index, ReflectionLobe.index, concordia-rhi.compute_barrier, Tracer.record, storage_to_read, Gather.name]
 @source_file crates/concordia-render/src/gi/photon/gather.rs
-@source_line 238
+@source_line 263
 
 ---
 
@@ -665,7 +732,7 @@
 @purpose Its pass's (and its textures') name
 @sig (self) -> str
 @source_file crates/concordia-render/src/gi/photon/gather.rs
-@source_line 343
+@source_line 366
 
 ---
 
@@ -673,7 +740,7 @@
 @purpose The bindless index of the filtered texture (what the forward pass samples)
 @sig (self) -> u32?
 @source_file crates/concordia-render/src/gi/photon/gather.rs
-@source_line 353
+@source_line 376
 
 ---
 
@@ -681,7 +748,106 @@
 @purpose The filtered texture and its size
 @sig (self) -> (Texture, (u32, u32))?
 @source_file crates/concordia-render/src/gi/photon/gather.rs
-@source_line 358
+@source_line 381
+
+---
+
+@type CacheSettings
+@kind struct
+@purpose The cache's cascades (finest first) and how far a gather ray goes before it ends in them
+@fields
+  cascades: [GiSettings; 2]
+  reach: f32 — Metres a gather ray travels before it reads the cache
+@methods default, validate
+@implements [Debug, Clone, Copy, PartialEq, Default]
+@source_file crates/concordia-render/src/gi/photon/radiance_cache.rs
+@source_line 21
+
+---
+
+@fn CacheSettings.default
+@sig () -> CacheSettings
+@calls [concordia-render/gi.GiSettings.default]
+@trait_impl Default
+@source_file crates/concordia-render/src/gi/photon/radiance_cache.rs
+@source_line 28
+
+---
+
+@fn CacheSettings.validate
+@purpose Refuses cascades out of range, or a reach that isn't finite and positive
+@sig (self) -> None ! RenderError
+@calls [concordia-render/gi.GiSettings.validate]
+@source_file crates/concordia-render/src/gi/photon/radiance_cache.rs
+@source_line 44
+
+---
+
+@type RadianceCache
+@kind struct
+@purpose The cache: its proxy scene, cascades and lookup table
+@fields
+  settings: CacheSettings
+  scene: GiScene
+  cascades: [ProbeVolume]
+  table: Slot
+@methods new, holds, add_mesh, add_material, prepare, table_rows
+@source_file crates/concordia-render/src/gi/photon/radiance_cache.rs
+@source_line 65
+
+---
+
+@fn RadianceCache.new
+@purpose A cache with `settings` (Photon's own, valid; checked in debug builds); GPU state is made on the first frame
+@sig (settings: CacheSettings) -> RadianceCache
+@calls [CacheSettings.validate, concordia-render/gi.ProbeVolume.new]
+@source_file crates/concordia-render/src/gi/photon/radiance_cache.rs
+@source_line 75
+
+---
+
+@fn RadianceCache.holds
+@purpose Whether mesh `reference` has its proxy
+@sig (self, reference: AssetRef) -> bool
+@calls [concordia-render/gi.GiScene.has_mesh]
+@source_file crates/concordia-render/src/gi/photon/radiance_cache.rs
+@source_line 90
+
+---
+
+@fn RadianceCache.add_mesh
+@purpose Takes a mesh (its proxy)
+@sig (mut self, reference: AssetRef, mesh: MeshData) -> None ! RenderError
+@calls [concordia-render/gi.GiScene.add_mesh]
+@source_file crates/concordia-render/src/gi/photon/radiance_cache.rs
+@source_line 95
+
+---
+
+@fn RadianceCache.add_material
+@purpose Takes a material (its mean look)
+@sig (mut self, reference: AssetRef, material: Material) -> None
+@calls [concordia-render/gi.GiScene.add_material]
+@source_file crates/concordia-render/src/gi/photon/radiance_cache.rs
+@source_line 106
+
+---
+
+@fn RadianceCache.prepare
+@purpose This frame's cascade updates (each settled at once when it resets) and the lookup table's bindless index, under...
+@sig (mut self, frame: GiFrame, sky: [Vec3; 9]?) -> (GiPasses, u32) ! RenderError
+@calls [concordia-render/gi.GiScene.update, concordia-render/gi.instances, RadianceCache.table_rows, concordia-render/gi.Slot.write, words, concordia-render/gi.Slot.index]
+@source_file crates/concordia-render/src/gi/photon/radiance_cache.rs
+@source_line 112
+
+---
+
+@fn RadianceCache.table_rows
+@purpose The lookup table over the cascades' parameter blocks
+@sig (self) -> [u32] ! RenderError
+@calls [concordia-render/gi.ProbeVolume.params_index, table_rows]
+@source_file crates/concordia-render/src/gi/photon/radiance_cache.rs
+@source_line 140
 
 ---
 
@@ -696,9 +862,9 @@
   placed: dict[EntityId, (AssetRef, Mat4)] — Each drawn instance's mesh and placement last frame
   hardware: (GiScene, HardwareScene)? — The proxies as acceleration structures, on devices with ray queries (9.5b).
   tlas: u32?
-@methods new, holds, add_mesh, prepare, sync_hardware, tlas, mark, clip_refs
+@methods new, holds, add_mesh, prepare, sync_hardware, tlas, mark, far_field, clip_refs
 @source_file crates/concordia-render/src/gi/photon/scene.rs
-@source_line 23
+@source_line 24
 
 ---
 
@@ -707,7 +873,7 @@
 @sig (device: dyn Device, compiler: dyn ShaderCompiler, clip: ClipmapSettings, atlas_side: u32) -> PhotonScene ! RenderError
 @calls [SdfAtlas.new, GpuClipmap.new, concordia-rhi.Device.caps]
 @source_file crates/concordia-render/src/gi/photon/scene.rs
-@source_line 38
+@source_line 39
 
 ---
 
@@ -715,7 +881,7 @@
 @purpose Whether mesh `reference` has its field
 @sig (self, reference: AssetRef) -> bool
 @source_file crates/concordia-render/src/gi/photon/scene.rs
-@source_line 59
+@source_line 60
 
 ---
 
@@ -724,7 +890,7 @@
 @sig (mut self, reference: AssetRef, mesh: MeshData) -> None ! RenderError
 @calls [concordia-sdf.MeshSdf.build, concordia-sdf.SdfSettings.default, concordia-render/gi.GiScene.add_mesh]
 @source_file crates/concordia-render/src/gi/photon/scene.rs
-@source_line 64
+@source_line 65
 
 ---
 
@@ -733,7 +899,7 @@
 @sig (mut self, device: dyn Device, world: RenderWorld, eye: Vec3) -> [Command] ! RenderError
 @calls [SdfAtlas.set_fields, GpuClipmap.follow, PhotonScene.mark, SdfAtlas.first_record, GpuClipmap.update, SdfAtlas.refs, PhotonScene.sync_hardware]
 @source_file crates/concordia-render/src/gi/photon/scene.rs
-@source_line 83
+@source_line 84
 
 ---
 
@@ -742,7 +908,7 @@
 @sig (mut self, device: dyn Device, world: RenderWorld) -> None ! RenderError
 @calls [concordia-render/gi.GiScene.has_mesh, concordia-render/gi.GiScene.update, concordia-render/gi.HardwareScene.sync]
 @source_file crates/concordia-render/src/gi/photon/scene.rs
-@source_line 134
+@source_line 135
 
 ---
 
@@ -750,7 +916,7 @@
 @purpose The proxies' top level's bindless index (with ray queries, once something is placed)
 @sig (self) -> u32?
 @source_file crates/concordia-render/src/gi/photon/scene.rs
-@source_line 161
+@source_line 162
 
 ---
 
@@ -759,7 +925,16 @@
 @sig (mut self, (mesh,world): (AssetRef, Mat4)) -> None
 @calls [GpuClipmap.world_bounds, GpuClipmap.mark_changed]
 @source_file crates/concordia-render/src/gi/photon/scene.rs
-@source_line 166
+@source_line 167
+
+---
+
+@fn PhotonScene.far_field
+@purpose The far field beyond the clipmap (M9 9.8b2): its instances and the fields' atlas
+@sig (self) -> FarField
+@calls [GpuClipmap.far_refs, SdfAtlas.refs]
+@source_file crates/concordia-render/src/gi/photon/scene.rs
+@source_line 180
 
 ---
 
@@ -768,7 +943,7 @@
 @sig (self) -> [u32; 2]
 @calls [GpuClipmap.params_index, GpuClipmap.levels]
 @source_file crates/concordia-render/src/gi/photon/scene.rs
-@source_line 179
+@source_line 193
 
 ---
 
@@ -969,6 +1144,7 @@
   lighting: CardWork? — This frame's lighting work, set by the technique
   trace_scene: TraceScene? — What tracers read this frame (set with the lighting)
   gathers: [GatherWork] — This frame's gathers (diffuse, reflections), set by the technique (M9 9.6a, 9.7a).
+  view: ViewWork? — This frame's debug view, set by the technique (M9 9.9b).
   tables: CardTables
   cards: dict[AssetRef, [Card]]
   entries: dict[(EntityId, usize), CachedCard]
@@ -977,7 +1153,7 @@
   changed: bool — The scene changed (every card was marked dirty) since the gather last asked
   missing: set[EntityId] — Entities whose cards found no atlas space in the last plan
   lit_last: u32 — Cards lit by the last table upload
-@methods new, holds, add_mesh, plan, release_unseen, recapture_changed, mark_dirty_all, take_changed, frame, report, texels, captured_last_frame, cards, texture, side, take_first_use, take_first_light, slot, swap_indirect, texture_index, set_lighting, take_lighting, add_gather, take_gathers, set_trace_scene, trace_scene, upload_tables, read
+@methods new, holds, add_mesh, plan, release_unseen, recapture_changed, mark_dirty_all, take_changed, frame, report, texels, captured_last_frame, cards, texture, side, take_first_use, take_first_light, slot, swap_indirect, texture_index, set_lighting, take_lighting, add_gather, set_view, take_view, take_gathers, set_trace_scene, trace_scene, upload_tables, read
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
 @source_line 146
 
@@ -988,7 +1164,7 @@
 @sig (device: dyn Device, settings: SurfaceCacheSettings) -> SurfaceCache ! RenderError
 @calls [concordia-photon.Atlas.new, concordia-rhi.Device.create_texture, CacheTarget.format, CacheTarget.usage, concordia-rhi.TextureDesc.default, concordia-rhi.Device.texture_index]
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 182
+@source_line 184
 
 ---
 
@@ -996,7 +1172,7 @@
 @purpose Whether mesh `reference` has its cards
 @sig (self, reference: AssetRef) -> bool
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 246
+@source_line 249
 
 ---
 
@@ -1005,7 +1181,7 @@
 @sig (mut self, reference: AssetRef, mesh: MeshData) -> None ! RenderError
 @calls [concordia-sdf.triangles, concordia-photon.place_cards]
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 251
+@source_line 254
 
 ---
 
@@ -1014,7 +1190,7 @@
 @sig (mut self, world: RenderWorld, eye: Vec3) -> [CardJob]
 @calls [hash_of, SurfaceCache.release_unseen, SurfaceCache.recapture_changed, SurfaceCache.mark_dirty_all, SurfaceCache.texels, concordia-photon.Atlas.alloc, concordia-photon.schedule, card_view]
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 268
+@source_line 271
 
 ---
 
@@ -1023,7 +1199,7 @@
 @sig (mut self, seen: Seen) -> bool
 @calls [concordia-photon.Atlas.free]
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 357
+@source_line 360
 
 ---
 
@@ -1031,7 +1207,7 @@
 @purpose Marks the captured cards of instances that moved or changed material for capture again (their lighting starts over);...
 @sig (mut self, seen: Seen) -> bool
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 374
+@source_line 377
 
 ---
 
@@ -1039,7 +1215,7 @@
 @purpose Every card is relit before the others' round robin resumes, and radiosity's blend starts over (a light or an...
 @sig (mut self) -> None
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 391
+@source_line 394
 
 ---
 
@@ -1047,7 +1223,7 @@
 @purpose Whether the scene changed since this was last asked
 @sig (mut self) -> bool
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 400
+@source_line 403
 
 ---
 
@@ -1055,7 +1231,7 @@
 @purpose Frames lit so far
 @sig (self) -> u64
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 405
+@source_line 408
 
 ---
 
@@ -1064,7 +1240,7 @@
 @sig (self) -> PhotonStats
 @calls [concordia-photon.Atlas.used_texels]
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 410
+@source_line 413
 
 ---
 
@@ -1073,7 +1249,7 @@
 @sig (self, card: Card, world: Mat4) -> [u32; 2]
 @calls [axis_scales, concordia-photon.Card.resolution]
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 433
+@source_line 436
 
 ---
 
@@ -1081,7 +1257,7 @@
 @purpose Cards captured by the last plan
 @sig (self) -> usize
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 445
+@source_line 448
 
 ---
 
@@ -1089,7 +1265,7 @@
 @purpose Every instance's card, in (entity, card) order
 @sig (self) -> [CachedCard]
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 450
+@source_line 453
 
 ---
 
@@ -1098,7 +1274,7 @@
 @sig (self, target: CacheTarget) -> Texture
 @calls [SurfaceCache.slot]
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 455
+@source_line 458
 
 ---
 
@@ -1106,7 +1282,7 @@
 @purpose The atlas side in texels
 @sig (self) -> u32
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 460
+@source_line 463
 
 ---
 
@@ -1114,7 +1290,7 @@
 @purpose Whether the atlas has been written (else its first use may discard it); marks it written
 @sig (mut self) -> bool
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 465
+@source_line 468
 
 ---
 
@@ -1122,7 +1298,7 @@
 @purpose The same for the radiance texture
 @sig (mut self) -> bool
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 470
+@source_line 473
 
 ---
 
@@ -1130,7 +1306,7 @@
 @purpose Where `target`'s texture is (the indirect pair's latest for `Indirect`)
 @sig (self, target: CacheTarget) -> usize
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 475
+@source_line 478
 
 ---
 
@@ -1138,7 +1314,7 @@
 @purpose This frame's indirect pair: the texture to read (the latest) and the one to write, each with its bindless index and...
 @sig (mut self) -> IndirectPair
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 485
+@source_line 488
 
 ---
 
@@ -1147,7 +1323,7 @@
 @sig (self, target: CacheTarget) -> u32
 @calls [SurfaceCache.slot]
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 505
+@source_line 508
 
 ---
 
@@ -1155,7 +1331,7 @@
 @purpose Hands the frame the work lighting the cards (the technique's, from `prepare`)
 @sig (mut self, work: CardWork?) -> None
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 510
+@source_line 513
 
 ---
 
@@ -1163,7 +1339,7 @@
 @purpose This frame's lighting work, taken
 @sig (mut self) -> CardWork?
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 515
+@source_line 518
 
 ---
 
@@ -1171,7 +1347,23 @@
 @purpose Hands the frame one of the technique's gathers (they run after the cards are lit)
 @sig (mut self, work: GatherWork) -> None
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 520
+@source_line 523
+
+---
+
+@fn SurfaceCache.set_view
+@purpose Hands the frame the technique's debug view (it runs after the gathers)
+@sig (mut self, work: ViewWork) -> None
+@source_file crates/concordia-render/src/gi/photon/surface_cache.rs
+@source_line 528
+
+---
+
+@fn SurfaceCache.take_view
+@purpose This frame's debug view, taken
+@sig (mut self) -> ViewWork?
+@source_file crates/concordia-render/src/gi/photon/surface_cache.rs
+@source_line 533
 
 ---
 
@@ -1179,7 +1371,7 @@
 @purpose This frame's gathers, taken
 @sig (mut self) -> [GatherWork]
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 525
+@source_line 538
 
 ---
 
@@ -1187,7 +1379,7 @@
 @purpose Records what tracers read of the scene this frame
 @sig (mut self, scene: TraceScene) -> None
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 530
+@source_line 543
 
 ---
 
@@ -1195,7 +1387,7 @@
 @purpose What tracers read of the scene (`None` before the first lighting)
 @sig (self) -> TraceScene?
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 535
+@source_line 548
 
 ---
 
@@ -1204,7 +1396,7 @@
 @sig (mut self, device: dyn Device, eye: Vec3, budget: u64) -> TableRefs ! RenderError
 @calls [SurfaceCache.cards, light_schedule, CardTables.upload]
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 542
+@source_line 555
 
 ---
 
@@ -1213,7 +1405,7 @@
 @sig (self, device: dyn Device, target: CacheTarget, rect: Rect) -> [f32] ! RenderError
 @calls [read_rgba, SurfaceCache.texture, CacheTarget.format]
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 571
+@source_line 584
 
 ---
 
@@ -1223,7 +1415,7 @@
 @fields
   (alias): dict[(EntityId, usize), (usize, Card, Mat4, u64)]
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 623
+@source_line 636
 
 ---
 
@@ -1237,7 +1429,7 @@
   depth_extent: f32
 @implements [Debug, Clone, Copy]
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 712
+@source_line 725
 
 ---
 
@@ -1249,7 +1441,7 @@
   write: (Texture, u32, bool)
 @implements [Debug, Clone, Copy]
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 721
+@source_line 734
 
 ---
 
@@ -1262,7 +1454,7 @@
   first_radiance: bool
   indirect: IndirectPair? — The indirect pair (with radiosity)
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 729
+@source_line 742
 
 ---
 
@@ -1275,20 +1467,43 @@
   cache: SurfaceCacheSettings
   light: CardLightSettings
   gather: GatherSettings
-  reflect: GatherSettings — Reflections (M9 9.7a), for each lobe (its `lobe` is set per gather; M9 9.7c).
-@methods default
+  radiance: CacheSettings? — The radiance cache long diffuse rays end in (M9 9.6c; none: they trace on)
+  reflect: GatherSettings? — Traced reflections (M9 9.7a), for each lobe (its `lobe` is set per gather; M9 9.7c); `None`: the environment's, the...
+  tracing: Tracing — Which world tracer it may use (M9 9.9b).
+@methods default, for_tier
 @implements [Debug, Clone, Copy, Default]
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 23
+@source_line 26
 
 ---
 
 @fn PhotonSettings.default
 @sig () -> PhotonSettings
-@calls [concordia-photon.ClipmapSettings.default, SurfaceCacheSettings.default, CardLightSettings.default, GatherSettings.default, GatherSettings.specular]
+@calls [concordia-photon.ClipmapSettings.default, SurfaceCacheSettings.default, CardLightSettings.default, GatherSettings.default, CacheSettings.default, GatherSettings.specular]
 @trait_impl Default
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 35
+@source_line 52
+
+---
+
+@fn PhotonSettings.for_tier
+@purpose The settings of a Photon tier (`medium` up; `epic` runs as `high` until hit shading exists)
+@sig (tier: GiTier) -> PhotonSettings
+@calls [PhotonSettings.default]
+@source_file crates/concordia-render/src/gi/photon/technique.rs
+@source_line 68
+
+---
+
+@type Tracing
+@kind enum
+@purpose The world tracers a tier allows
+@variants
+  | Software — The distance field only (the medium tier)
+  | Best — Hardware ray queries where the device accelerates them, else the distance field
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-render/src/gi/photon/technique.rs
+@source_line 44
 
 ---
 
@@ -1301,9 +1516,10 @@
   lighting: CardLighting
   tracer: dyn Tracer
   gather: Gather
-  reflect: [Gather; 3] — One reflections gather per lobe, in `ReflectionLobe::ALL` order (M9 9.7c).
+  reflect: [Gather; 3]? — One reflections gather per lobe, in `ReflectionLobe::ALL` order (M9 9.7c); none at the medium tier (M9 9.9b).
+  view: ViewPass? — The debug views, made when one is first shown (M9 9.9b).
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 71
+@source_line 102
 
 ---
 
@@ -1315,17 +1531,18 @@
   pending: [(AssetRef, MeshData)]
   parts: Parts?
   sky: [Vec3; 9]? — A sky in place of the world's (tests without an environment)
+  radiance: RadianceCache? — The radiance cache (M9 9.6c).
 @methods new, parts, name, configure, holds_mesh, add_mesh, add_material, prepare, ray_queries, needs, photon_stats, surface_cache
 @implements [Technique]
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 82
+@source_line 116
 
 ---
 
 @fn PhotonTechnique.new
 @sig (settings: PhotonSettings) -> PhotonTechnique
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 91
+@source_line 127
 
 ---
 
@@ -1334,7 +1551,7 @@
 @sig (mut self, device: dyn Device, compiler: dyn ShaderCompiler) -> Parts ! RenderError
 @calls [chain, concordia-rhi.Device.caps, HardwareTracer.new, SdfTracer.new, PhotonScene.new, SurfaceCache.new, CardLighting.new, Gather.new, reflect_gathers, SurfaceCache.add_mesh, PhotonScene.add_mesh]
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 110
+@source_line 147
 
 ---
 
@@ -1342,7 +1559,7 @@
 @sig (self) -> str
 @trait_impl Technique
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 142
+@source_line 186
 
 ---
 
@@ -1351,7 +1568,7 @@
 @sig (mut self, _: GiSettings) -> None
 @trait_impl Technique
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 147
+@source_line 191
 
 ---
 
@@ -1360,34 +1577,35 @@
 @calls [SurfaceCache.holds, PhotonScene.holds]
 @trait_impl Technique
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 149
+@source_line 193
 
 ---
 
 @fn PhotonTechnique.add_mesh
 @sig (mut self, reference: AssetRef, mesh: MeshData) -> None ! RenderError
-@calls [SurfaceCache.add_mesh, PhotonScene.add_mesh]
+@calls [RadianceCache.add_mesh, SurfaceCache.add_mesh, PhotonScene.add_mesh]
 @trait_impl Technique
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 156
+@source_line 202
 
 ---
 
 @fn PhotonTechnique.add_material
-@purpose Materials reach Photon through capture (the material programs themselves)
-@sig (mut self, _: AssetRef, _: Material) -> None
+@purpose Materials reach the cards through capture (the material programs themselves); the radiance cache's probes take their...
+@sig (mut self, reference: AssetRef, material: Material) -> None
+@calls [RadianceCache.add_material]
 @trait_impl Technique
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 170
+@source_line 220
 
 ---
 
 @fn PhotonTechnique.prepare
 @sig (mut self, frame: GiFrame) -> Prepared? ! RenderError
-@calls [PhotonTechnique.parts, PhotonScene.prepare, concordia-render/gi.GiSun.of, PhotonScene.clip_refs, PhotonScene.tlas, CardLighting.record, SurfaceCache.set_lighting, SurfaceCache.take_changed, Gather.reset, SurfaceCache.trace_scene, SurfaceCache.add_gather, Gather.target_index]
+@calls [concordia-render/gi.GiFrame.physical_sky, RadianceCache.prepare, concordia-render.ViewMode.gi_view, PhotonTechnique.parts, Gather.set_cache, PhotonScene.prepare, concordia-render/gi.GiSun.of, PhotonScene.clip_refs, PhotonScene.tlas, PhotonScene.far_field, CardLighting.record, SurfaceCache.set_lighting, SurfaceCache.take_changed, Gather.reset, SurfaceCache.trace_scene, SurfaceCache.add_gather, ViewPass.new, SurfaceCache.set_view, Gather.target_index]
 @trait_impl Technique
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 172
+@source_line 226
 
 ---
 
@@ -1396,7 +1614,7 @@
 @calls [Tracer.kind]
 @trait_impl Technique
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 218
+@source_line 310
 
 ---
 
@@ -1405,7 +1623,7 @@
 @sig (self) -> ScreenInputs
 @trait_impl Technique
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 225
+@source_line 317
 
 ---
 
@@ -1414,7 +1632,7 @@
 @calls [SurfaceCache.report]
 @trait_impl Technique
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 234
+@source_line 326
 
 ---
 
@@ -1422,7 +1640,7 @@
 @sig (mut self) -> SurfaceCache?
 @trait_impl Technique
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 238
+@source_line 330
 
 ---
 
@@ -1435,7 +1653,7 @@
   | Hardware — Ray queries over the proxy acceleration structures (9.5b).
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 24
+@source_line 25
 
 ---
 
@@ -1450,7 +1668,7 @@
 @methods new, rows
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 45
+@source_line 46
 
 ---
 
@@ -1458,7 +1676,7 @@
 @purpose A ray from `origin` along `dir` (normalized) up to `t_max`
 @sig (origin: Vec3, dir: Vec3, t_max: f32) -> Ray
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 54
+@source_line 55
 
 ---
 
@@ -1466,7 +1684,7 @@
 @purpose Its two float4 rows: (origin, t_min), (dir, t_max)
 @sig (self) -> [[f32; 4]; 2]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 64
+@source_line 65
 
 ---
 
@@ -1480,11 +1698,29 @@
   instance_count: u32
   normal: u32 — The cache's normal and radiance textures
   radiance: u32
+  albedo: u32 — The cache's albedo, and the radiosity's indirect irradiance its radiance was lit with (`NONE` without radiosity; M9...
+  indirect: u32
   sky: u32 — The sky's SH9 rows
   tlas: u32 — GI's proxy scene's top level (hardware ray queries; `u32::MAX` without one)
+  far: FarField — What lies beyond the clipmap (M9 9.8b2).
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 74
+@source_line 75
+
+---
+
+@type FarField
+@kind struct
+@purpose The far field (M9 9.8b2; `clipmap.slang`'s `FarField`): the instances reaching past the clipmap's coarsest level...
+@fields
+  rows: u32
+  count: u32
+  fields: u32
+  tables: u32
+  atlas: u32
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-render/src/gi/photon/tracer.rs
+@source_line 101
 
 ---
 
@@ -1499,7 +1735,7 @@
 @methods rows
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 110
+@source_line 143
 
 ---
 
@@ -1507,7 +1743,7 @@
 @purpose Its rows (`trace_screen.slang`): world → clip, clip → world, then size, depth and thickness
 @sig (self) -> [u32]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 120
+@source_line 153
 
 ---
 
@@ -1518,9 +1754,11 @@
   rays: u32
   hits: u32
   count: u32
+  hit_texels: u32 — The card texels round each hit its radiance averages, as a radius (0: the hit's own; M9 9.7d: reflections, which...
+  hit_cache: u32 — The radiance cache's table + 1 that lights each hit's indirect light in place of its card's radiosity (0: the...
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 139
+@source_line 172
 
 ---
 
@@ -1532,7 +1770,7 @@
 @methods new, kind, record
 @implements [Tracer]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 153
+@source_line 192
 
 ---
 
@@ -1540,7 +1778,7 @@
 @sig (device: dyn Device, compiler: dyn ShaderCompiler) -> SdfTracer ! RenderError
 @calls [concordia-render.compute_pipeline]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 158
+@source_line 197
 
 ---
 
@@ -1548,7 +1786,7 @@
 @sig (self) -> TracerKind
 @trait_impl Tracer
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 180
+@source_line 219
 
 ---
 
@@ -1557,7 +1795,7 @@
 @calls [tracer::dispatch]
 @trait_impl Tracer
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 184
+@source_line 223
 
 ---
 
@@ -1569,7 +1807,7 @@
 @methods new, kind, record
 @implements [Tracer]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 190
+@source_line 229
 
 ---
 
@@ -1578,7 +1816,7 @@
 @sig (device: dyn Device, compiler: dyn ShaderCompiler) -> HardwareTracer ! RenderError
 @calls [concordia-rhi.Device.caps, concordia-render.compute_pipeline_with]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 196
+@source_line 235
 
 ---
 
@@ -1586,7 +1824,7 @@
 @sig (self) -> TracerKind
 @trait_impl Tracer
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 230
+@source_line 269
 
 ---
 
@@ -1596,7 +1834,7 @@
 @calls [tracer::dispatch]
 @trait_impl Tracer
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 235
+@source_line 274
 
 ---
 
@@ -1609,7 +1847,7 @@
 @methods new, set_view, kind, record
 @implements [Tracer]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 245
+@source_line 284
 
 ---
 
@@ -1617,7 +1855,7 @@
 @sig (device: dyn Device, compiler: dyn ShaderCompiler) -> ScreenTracer ! RenderError
 @calls [concordia-render.compute_pipeline]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 251
+@source_line 290
 
 ---
 
@@ -1626,7 +1864,7 @@
 @sig (mut self, device: dyn Device, view: ScreenView) -> None ! RenderError
 @calls [ScreenView.rows, concordia-render/gi.Slot.write]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 262
+@source_line 301
 
 ---
 
@@ -1634,7 +1872,7 @@
 @sig (self) -> TracerKind
 @trait_impl Tracer
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 291
+@source_line 330
 
 ---
 
@@ -1643,7 +1881,80 @@
 @calls [tracer::dispatch, concordia-render/gi.Slot.index]
 @trait_impl Tracer
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 295
+@source_line 334
+
+---
+
+@type ViewWork
+@kind struct
+@purpose One frame's view pass: its commands and the target it writes (with whether it is new)
+@fields
+  commands: [Command]
+  target: (Texture, bool)
+  size: (u32, u32)
+@source_file crates/concordia-render/src/gi/photon/view.rs
+@source_line 22
+
+---
+
+@type Target
+@kind struct
+@purpose The view's target: its texture, bindless index, size and whether it has been written
+@fields
+  texture: Texture
+  index: u32
+  size: (u32, u32)
+  written: bool
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-render/src/gi/photon/view.rs
+@source_line 30
+
+---
+
+@type ViewPass
+@kind struct
+@purpose The view's pipeline, parameters and target
+@fields
+  pipeline: Pipeline
+  params: Slot
+  target: Target?
+@methods new, ensure_target, record, target_index
+@source_file crates/concordia-render/src/gi/photon/view.rs
+@source_line 38
+
+---
+
+@fn ViewPass.new
+@sig (device: dyn Device, compiler: dyn ShaderCompiler) -> ViewPass ! RenderError
+@calls [concordia-render.compute_pipeline]
+@source_file crates/concordia-render/src/gi/photon/view.rs
+@source_line 45
+
+---
+
+@fn ViewPass.ensure_target
+@purpose The target for `screen` (half its size), made on first use or when the size changes
+@sig (mut self, device: dyn Device, screen: GiScreen) -> Target ! RenderError
+@calls [concordia-rhi.Device.destroy_texture, concordia-rhi.Device.create_texture, concordia-rhi.TextureDesc.default, concordia-rhi.Device.texture_index]
+@source_file crates/concordia-render/src/gi/photon/view.rs
+@source_line 57
+
+---
+
+@fn ViewPass.record
+@purpose This frame's `view` of `scene` over `screen`; `cache` is the radiance cache's table (the `radiance_cache` view's...
+@sig (mut self, device: dyn Device, screen: GiScreen, scene: TraceScene, voxel: f32, view: GiView, cache: u32?) -> ViewWork ! RenderError
+@calls [ViewPass.ensure_target, screen_rows, concordia-render/gi.Slot.write, concordia-render/gi.Slot.index]
+@source_file crates/concordia-render/src/gi/photon/view.rs
+@source_line 90
+
+---
+
+@fn ViewPass.target_index
+@purpose The bindless index of the view's target (what the forward pass shows)
+@sig (self) -> u32?
+@source_file crates/concordia-render/src/gi/photon/view.rs
+@source_line 146
 
 ---
 
@@ -1655,14 +1966,14 @@
   fn record(self, batch: RayBatch, scene: TraceScene) -> [Command]
 @implementors [SdfTracer, HardwareTracer, ScreenTracer]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 146
+@source_line 185
 
 ---
 
 @fn Tracer.kind
 @sig (self) -> TracerKind
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 147
+@source_line 186
 
 ---
 
@@ -1670,16 +1981,25 @@
 @purpose The commands resolving `batch`'s pending rays it can
 @sig (self, batch: RayBatch, scene: TraceScene) -> [Command]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 149
+@source_line 188
 
 ---
 
 @fn add_capture
 @purpose Adds `gi.capture` (when cards are captured), then `gi.card_light` and `gi.card_radiosity` (when lit), then the...
-@sig (graph: RenderGraph, pass: CapturePass, prepass: (GraphTexture, GraphTexture?)?) -> None
-@calls [CacheTarget.format, CacheTarget.usage, concordia-rhi.TextureDesc.default, concordia-render/graph.RenderGraph.import_texture, add_draws, add_lighting, add_gather]
+@sig (graph: RenderGraph, pass: CapturePass, prepass: (GraphTexture, GraphTexture?)?) -> [str]
+@calls [CacheTarget.format, CacheTarget.usage, concordia-rhi.TextureDesc.default, concordia-render/graph.RenderGraph.import_texture, add_draws, add_lighting, add_gather, add_view]
 @source_file crates/concordia-render/src/gi/photon/capture.rs
-@source_line 56
+@source_line 59
+
+---
+
+@fn add_view
+@purpose The debug view's pass, reading the camera prepass and the cache's normals and radiance
+@sig (graph: RenderGraph, reads: [GraphTexture; 3], view: ViewWork) -> None
+@calls [concordia-rhi.TextureDesc.default, concordia-render/graph.RenderGraph.import_texture, add_compute]
+@source_file crates/concordia-render/src/gi/photon/capture.rs
+@source_line 128
 
 ---
 
@@ -1688,16 +2008,16 @@
 @sig (graph: RenderGraph, (normals,lobes): (GraphTexture, GraphTexture?), radiance: GraphTexture, gather: GatherWork) -> None
 @calls [concordia-rhi.TextureDesc.default, concordia-render/graph.RenderGraph.import_texture, add_compute]
 @source_file crates/concordia-render/src/gi/photon/capture.rs
-@source_line 118
+@source_line 153
 
 ---
 
 @fn add_lighting
-@purpose `gi.card_light`, then `gi.card_radiosity` with the indirect pair
-@sig (graph: RenderGraph, captured: [GraphTexture; 3], radiance: GraphTexture, work: CardWork, import: dyn fn(RenderGraph, CacheTarget, Texture, bool) -> GraphTexture) -> None
+@purpose `gi.card_light`, then `gi.card_radiosity` with the indirect pair; returns the names added
+@sig (graph: RenderGraph, captured: [GraphTexture; 3], radiance: GraphTexture, work: CardWork, import: dyn fn(RenderGraph, CacheTarget, Texture, bool) -> GraphTexture) -> [str]
 @calls [add_commands]
 @source_file crates/concordia-render/src/gi/photon/capture.rs
-@source_line 159
+@source_line 194
 
 ---
 
@@ -1706,7 +2026,7 @@
 @sig (graph: RenderGraph, name: str, reads: [GraphTexture], write: GraphTexture, commands: [Command]) -> None
 @calls [add_compute]
 @source_file crates/concordia-render/src/gi/photon/capture.rs
-@source_line 188
+@source_line 226
 
 ---
 
@@ -1715,7 +2035,7 @@
 @sig (graph: RenderGraph, name: str, reads: [GraphTexture], writes: [GraphTexture], commands: [Command]) -> None
 @calls [concordia-render/graph.RenderGraph.add_pass_recorded]
 @source_file crates/concordia-render/src/gi/photon/capture.rs
-@source_line 199
+@source_line 237
 
 ---
 
@@ -1724,7 +2044,7 @@
 @sig (graph: RenderGraph, targets: [GraphTexture; 3], draws: [CaptureDraw], clear: Pipeline, first_use: bool, side: NonZeroU32) -> None
 @calls [concordia-render/graph.RenderGraph.create_texture, concordia-render.desc, concordia-render/graph.RenderGraph.add_pass_recorded, concordia-render/graph.PassContext.texture, concordia-rhi.CommandList.push, record_card]
 @source_file crates/concordia-render/src/gi/photon/capture.rs
-@source_line 226
+@source_line 264
 
 ---
 
@@ -1732,7 +2052,7 @@
 @purpose Clears `draw`'s rectangle and draws its card into it
 @sig (commands: [Command], draw: CaptureDraw, clear: Pipeline) -> None
 @source_file crates/concordia-render/src/gi/photon/capture.rs
-@source_line 284
+@source_line 322
 
 ---
 
@@ -1741,7 +2061,7 @@
 @sig (inputs: CardLightInputs) -> u64
 @calls [concordia-render/gi.light_rows]
 @source_file crates/concordia-render/src/gi/photon/card_light.rs
-@source_line 232
+@source_line 237
 
 ---
 
@@ -1749,7 +2069,7 @@
 @purpose One dispatch of `pipeline` with `push`
 @sig (pipeline: Pipeline, push: [u32], groups: [u32; 3]) -> [Command]
 @source_file crates/concordia-render/src/gi/photon/card_light.rs
-@source_line 253
+@source_line 258
 
 ---
 
@@ -1790,7 +2110,7 @@
 @purpose Every level's writes visible to later passes
 @sig (textures: [Texture]) -> Command
 @source_file crates/concordia-render/src/gi/photon/clipmap_gpu.rs
-@source_line 375
+@source_line 406
 
 ---
 
@@ -1798,7 +2118,15 @@
 @purpose Parameter row 12: the lobes target's bindless index + 1 (0: not drawn)
 @sig (lobes: u32?) -> [u32; 4]
 @source_file crates/concordia-render/src/gi/photon/gather.rs
-@source_line 364
+@source_line 387
+
+---
+
+@fn screen_rows
+@purpose The parameter rows Photon's screen passes share (`gi_screen.slang`): clip → world (0-3), the eye and `voxel` (4),...
+@sig (screen: GiScreen, voxel: f32, target: (u32, u32), own: [u32; 3]) -> [u32]
+@source_file crates/concordia-render/src/gi/photon/gather.rs
+@source_line 394
 
 ---
 
@@ -1806,7 +2134,23 @@
 @purpose Makes a compute pass's storage writes to `texture` visible to its later reads
 @sig (texture: Texture) -> Command
 @source_file crates/concordia-render/src/gi/photon/gather.rs
-@source_line 369
+@source_line 410
+
+---
+
+@fn table_rows
+@purpose A lookup table `radiance_cache.slang` reads: (cascade count, `reach`), then each cascade's parameter block, finest first
+@sig (reach: f32, params: [u32]) -> [u32]
+@source_file crates/concordia-render/src/gi/photon/radiance_cache.rs
+@source_line 160
+
+---
+
+@fn words
+@purpose The table's bytes
+@sig (rows: [[u32; 4]]) -> bytes
+@source_file crates/concordia-render/src/gi/photon/radiance_cache.rs
+@source_line 167
 
 ---
 
@@ -1840,7 +2184,7 @@
 @sig (device: dyn Device, texture: Texture, (w,h): (u32, u32), format: Format) -> [f32] ! RenderError
 @calls [concordia-rhi.Device.create_buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, concordia-rhi.submit_and_wait, concordia-rhi.Device.read_buffer, concordia-rhi.Device.destroy_buffer]
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 591
+@source_line 604
 
 ---
 
@@ -1848,7 +2192,7 @@
 @purpose A hash of `value` (materials are compared by reference)
 @sig (value: impl Hash) -> u64
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 626
+@source_line 639
 
 ---
 
@@ -1856,7 +2200,7 @@
 @purpose The cards (indices into `cards`) lit this frame within `budget` texels: dirty ones first, largest on screen from...
 @sig (cards: [CachedCard], eye: Vec3, budget: u64) -> [u32]
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 635
+@source_line 648
 
 ---
 
@@ -1865,7 +2209,7 @@
 @sig (bytes: bytes) -> [f32; 4]
 @calls [concordia-render.half_to_f32]
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 665
+@source_line 678
 
 ---
 
@@ -1873,7 +2217,7 @@
 @purpose The lengths of `world`'s basis vectors
 @sig (world: Mat4) -> Vec3
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 675
+@source_line 688
 
 ---
 
@@ -1882,7 +2226,7 @@
 @sig (card: Card, world: Mat4) -> CardView
 @calls [concordia-photon.Card.normal, concordia-photon.Facing.tangents, axis_scales]
 @source_file crates/concordia-render/src/gi/photon/surface_cache.rs
-@source_line 687
+@source_line 700
 
 ---
 
@@ -1891,7 +2235,7 @@
 @sig (device: dyn Device, compiler: dyn ShaderCompiler, settings: GatherSettings) -> [Gather; 3] ! RenderError
 @calls [Gather.new, GatherSettings.for_lobe]
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 259
+@source_line 352
 
 ---
 
@@ -1899,7 +2243,7 @@
 @purpose The chain for a device: the screen first, then hardware ray queries where they are accelerated, else the distance...
 @sig (caps: RhiCaps) -> [TracerKind]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 35
+@source_line 36
 
 ---
 
@@ -1907,4 +2251,4 @@
 @purpose One dispatch of a tracer kernel over `batch` (`trace.slang`'s `TracePush`)
 @sig (pipeline: Pipeline, batch: RayBatch, scene: TraceScene) -> [Command]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 305
+@source_line 344

@@ -7,6 +7,7 @@ AID (Agent Interface Document) files for Concordia: token-efficient API and arch
 - **Layer 2** (`@layer l2`): AI-written semantics on top of Layer 1 — workflows, invariants, error maps, locks, antipatterns — every claim linked to source with `[src: file:line]`. Done for core, render, rhi, scene, api, physics, assets, script, app, graph and ui.
 - `.l1/` holds the Layer 1 snapshot each Layer 2 file was built on, for incremental updates.
 - `FINDINGS.md`: likely bugs and doc drift the Layer 2 pass noticed (unverified leads).
+- `L2-REFRESH.md`: Layer 2 modules whose claims went stale, the work list for the next Layer 2 pass.
 
 ## Updating
 

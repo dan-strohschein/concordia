@@ -1,0 +1,34 @@
+# Layer 2 refresh needed
+
+Work list for the next AI-assisted Layer 2 pass, from the 2026-11-29 refresh against `main` at `cda649eb`. The Layer 1-only modules were replaced in that refresh. The Layer 2 files and their `.l1/` snapshots were left as they were. Update each `.l1/` snapshot only when its Layer 2 file is regenerated.
+
+For each module, from the workspace root:
+
+```bash
+aid-gen-rust --internal --output /tmp/l1 .
+aid-gen-l2 generate --l1 /tmp/l1/<module>.aid --old-l1 .aidocs/.l1/<module>.aid \
+  --existing-l2 .aidocs/<module>.aid --source .
+aid-gen-l2 stale --aid .aidocs/<module>.aid --project-root .
+```
+
+## Stale claims (`aid-gen-l2 stale`)
+
+| Module | Stale claims | Main areas |
+|---|---|---|
+| `concordia-render` | 79 | Fog (`RenderModule.with_fog`, `Renderer.set_fog`/`fog_settings`/`prepare_fog`, `RenderThread.set_fog`, `add_translucent_depth`), GI view modes (`GiView`, `ViewMode.gi_view`/`shows_clear`), `PrepassTargets.marking_depths`. Workflows that need rewriting: world extraction and representation, render-thread lazy setup and lifecycle, the renderer frame lifecycle, scene update and asset shipping, forward-pass graph assembly, draw routing and batching, and transient memory recycling. Also `set_gi`, `add_depth_part` and `RenderWorld.assemble_owned`. |
+| `concordia-app` | 6 | `Project`/`Manifest` (`modules_for`), `RenderSection` and its defaults, and the `project_to_engine` workflow (`project.rs`). |
+| `concordia-scene` | 5 | `read_document`/`write_document` errors, `SceneError`, and the new `document_json`. |
+| `concordia-api` | 0 | Layer 1 changed only by adding `RenderSetFog` to the method implementors. Add it to the method lists. |
+
+`concordia-assets`, `concordia-core`, `concordia-graph`, `concordia-physics`, `concordia-rhi`, `concordia-script` and `concordia-ui` have no stale claims, and their Layer 1 is unchanged apart from `@code_version`.
+
+## Layer 1-only modules that changed most
+
+These are refreshed already, but the render ones are good candidates for promoting to Layer 2:
+
+- `concordia-render.gi`: `ProbeVolume`, `GiTier`, GI resolution (`resolve`, `hardware_tracing`, `photon_supported`, `warm_up`), and `GiFrame.physical_sky`.
+- `concordia-render.gi.photon`: the irradiance and hit caches (`CacheSettings`, `Gather.set_cache`/`set_hit_cache`) and far clipmap rows (`GpuClipmap.far_rows`/`far_refs`).
+- `concordia-render.fog` (new): froxel fog (`FogSettings`, `FogVolume`, `FroxelCamera`) and the `RenderSetFog` method.
+- `concordia-render-types`: the `Fog` model (extinction, optical depth, transmittance and phase).
+- `concordia-pathtrace`: fog paths (`FogPath`, `LightPaths`, `through_fog`, `transmittance`, `shadow_through`).
+- `concordia-render.vsm`, `concordia-testkit` and `concordia-tests`.

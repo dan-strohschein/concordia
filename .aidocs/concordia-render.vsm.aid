@@ -6,7 +6,7 @@
 @purpose Virtual shadow maps (M4 4.7, ADR-0091): page-based shadows for the sun (a clipmap) with a physical page pool, page...
 @depends [concordia-api, concordia-render, concordia-render-types, concordia-render/graph, concordia-rhi]
 @aid_version 0.2
-@code_version git:21f6544c
+@code_version git:c942d42e
 
 ---
 
@@ -1034,7 +1034,7 @@
   pool: [Buffer] — The pool, written here and read by `forward`
   entries: u32 — Slots in the levels' meshlet plan (their cull codes are read back)
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 317
+@source_line 323
 
 ---
 
@@ -1049,7 +1049,7 @@
 @methods bin, draw, totals
 @implements [Default]
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 333
+@source_line 339
 
 ---
 
@@ -1058,7 +1058,7 @@
 @sig (self) -> impl Iterator[Item=Command]
 @calls [MeshletBins.commands, UnitBins.commands]
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 344
+@source_line 350
 
 ---
 
@@ -1066,7 +1066,7 @@
 @purpose The layer's page draws, inside a 128 × 128 attachment-less pass
 @sig (self, (m1,meshlets): (Pipeline, Pipeline)) -> [Command]
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 350
+@source_line 356
 
 ---
 
@@ -1074,7 +1074,7 @@
 @purpose The pair totals' buffers (for the stats)
 @sig (self) -> impl Iterator[Item=Buffer]
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 378
+@source_line 384
 
 ---
 
@@ -1752,11 +1752,11 @@
 ---
 
 @fn add_page_passes
-@purpose `vsm.age`, `vsm.mark` (from the camera's single-sample `depth`, `size` pixels), `vsm.allocate` and `vsm.clear`, in...
-@sig (graph: RenderGraph, job: VsmJob, (depth,size): (GraphTexture, [u32; 2]), device: Arc[dyn Device]) -> None
+@purpose `vsm.age`, `vsm.mark` (from each of the camera's single-sample `depths`, `size` pixels: the opaque prepass and the...
+@sig (graph: RenderGraph, job: VsmJob, (depths,size): ([GraphTexture], [u32; 2]), device: Arc[dyn Device]) -> None
 @calls [PageWork.begin, concordia-render/graph.RenderGraph.add_pass_recorded, PageWork.invalidate, concordia-rhi.Device.texture_index, concordia-render/graph.PassContext.texture, PageWork.mark, PageWork.allocate, PageWork.clear]
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 251
+@source_line 252
 
 ---
 
@@ -1765,7 +1765,7 @@
 @sig (graph: RenderGraph, draws: CasterDraws) -> None
 @calls [concordia-render.MeshletJob.add_named_pass, concordia-render/graph.RenderGraph.add_pass_recorded, concordia-rhi.CommandList.push, pool_written]
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 386
+@source_line 392
 
 ---
 
@@ -1773,7 +1773,7 @@
 @purpose Fragment writes of the pool before the composite's and `forward`'s reads and the next draws
 @sig (pool: [Buffer]) -> Command
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 436
+@source_line 442
 
 ---
 

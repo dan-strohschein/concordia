@@ -6,7 +6,7 @@
 @purpose `concordia`: create projects, run the engine headless or as an MCP server, print schemas, format scenes, probe the...
 @depends [concordia-cli/cmd, concordia-mcp]
 @aid_version 0.2
-@code_version git:4ee49e26
+@code_version git:6d4e3fb6
 
 ---
 

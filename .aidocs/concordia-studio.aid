@@ -9,7 +9,7 @@
   ANTHROPIC_API_KEY: str — read by DoctorEnv.from_process
   PATH: str — read by DoctorEnv.from_process
 @aid_version 0.2
-@code_version git:67dec7d2
+@code_version git:6d4e3fb6
 
 ---
 
@@ -31,7 +31,7 @@
 
 @const SKILLS
 @purpose Engine skills of the default roster: (name, `SKILL.md`), sorted by name
-@type [(str, str); 23]
+@type [(str, str); 24]
 @source_file crates/concordia-studio/src/defaults.rs
 @source_line 39
 
@@ -41,7 +41,7 @@
 @type str
 @value include_str!("../roster/team.toml")
 @source_file crates/concordia-studio/src/defaults.rs
-@source_line 134
+@source_line 138
 
 ---
 
@@ -241,7 +241,7 @@
   skills: [(str, str)] — Engine skills: (name, `SKILL.md` text), sorted by name
 @implements [Debug, Clone, Copy]
 @source_file crates/concordia-studio/src/defaults.rs
-@source_line 138
+@source_line 142
 
 ---
 
@@ -2308,7 +2308,7 @@
 @purpose The default team: 12 roles, some disabled until their engine features land
 @sig () -> DefaultRoster
 @source_file crates/concordia-studio/src/defaults.rs
-@source_line 148
+@source_line 152
 
 ---
 
@@ -2317,7 +2317,7 @@
 @sig (root: Path, dir: Path) -> [PathBuf] ! StudioError
 @calls [StudioError.invalid, default_roster, StudioError.io]
 @source_file crates/concordia-studio/src/defaults.rs
-@source_line 157
+@source_line 161
 
 ---
 

@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Shared helpers for Concordia's cross-crate and gate tests
-@depends [concordia-api, concordia-app, concordia-assets, concordia-cloth, concordia-cluster, concordia-gen, concordia-pathtrace, concordia-perf, concordia-reflect, concordia-render, concordia-render-types, concordia-replay, concordia-rhi, concordia-rhi-select, concordia-scene, concordia-shaders, concordia-studio, concordia-terra, concordia-testkit]
+@depends [concordia-api, concordia-app, concordia-assets, concordia-cloth, concordia-cluster, concordia-gen, concordia-pathtrace, concordia-perf, concordia-reflect, concordia-render, concordia-render-types, concordia-replay, concordia-rhi, concordia-rhi-select, concordia-scene, concordia-studio, concordia-terra, concordia-testkit]
 @env
   CARGO: str — read by ensure_built, build, test
   CARGO_MANIFEST_DIR: str — read by canyon::project, perf_scene, repo_root, quarry::project
@@ -12,7 +12,7 @@
   CONCORDIA_GOLDEN_KEEP: str — read by keep
   CONCORDIA_REVIEW_DIR: str — read by keep_for_review
 @aid_version 0.2
-@code_version git:4ee49e26
+@code_version git:9d881b8e
 
 ---
 
@@ -243,6 +243,15 @@
 @value Duration::from_secs(3600)
 @source_file tests/src/m3_fixture.rs
 @source_line 112
+
+---
+
+@const MATCH
+@purpose How far a `roughness_metallic` texel may be from the material's own values and still be its surface (the gate's...
+@type f32
+@value 0.02
+@source_file tests/src/object_mask.rs
+@source_line 18
 
 ---
 
@@ -867,6 +876,70 @@
 
 ---
 
+@type KnownGap
+@kind struct
+@purpose A view that misses a bar: what it measured and where the fix is planned
+@fields
+  measured: f32 — The value recorded when the gap was found
+  plan: str — The plan step that owns it (e.g. "M7 7.0d").
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/src/known_gap.rs
+@source_line 14
+
+---
+
+@type GapBar
+@kind struct
+@purpose One bar of a gate (value ≤ limit), with its known gaps per tracing path
+@fields
+  limit: f32 — The plan's limit: a view passes when its value is at most this
+  hardware: dict[str, KnownGap] — Known gaps with hardware ray tracing, by view
+  software: dict[str, KnownGap] — Known gaps on the software path (ray tracing masked), by view
+@methods gaps
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/src/known_gap.rs
+@source_line 24
+
+---
+
+@fn GapBar.gaps
+@purpose The known gaps for one tracing path (`hardware`: ray tracing in hardware)
+@sig (self, hardware: bool) -> dict[str, KnownGap]
+@source_file tests/src/known_gap.rs
+@source_line 70
+
+---
+
+@type GateGaps
+@kind struct
+@purpose A gate's gaps file: the noise margin and each bar, by name
+@fields
+  margin: f32 — How much worse than its record a known gap may score (run-to-run noise)
+  bars: dict[str, GapBar] — The bars, by name
+@methods from_text, bar
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/src/known_gap.rs
+@source_line 38
+
+---
+
+@fn GateGaps.from_text
+@purpose Parses a gaps file (RON), refusing a margin or limit that isn't finite
+@sig (text: str) -> GateGaps ! str
+@calls [concordia-scene.read_document]
+@source_file tests/src/known_gap.rs
+@source_line 47
+
+---
+
+@fn GateGaps.bar
+@purpose Bar `name`, or an error naming the bars there are
+@sig (self, name: str) -> GapBar ! str
+@source_file tests/src/known_gap.rs
+@source_line 60
+
+---
+
 @type Outcome
 @kind alias
 @fields
@@ -962,6 +1035,79 @@
 @sig async (self) -> None
 @source_file tests/src/mcp_client.rs
 @source_line 115
+
+---
+
+@type Mask
+@kind struct
+@purpose A set of pixels of a `width` × `height` image, row-major
+@fields
+  width: u32
+  height: u32
+  set: [bool]
+@methods select, of_material, eroded, union, count, pixels, image
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file tests/src/object_mask.rs
+@source_line 10
+
+---
+
+@fn Mask.select
+@purpose The pixels of `image` for which `keep` holds of their RGBA bytes
+@sig (image: RgbaImage, keep: fn([u8; 4]) -> bool) -> Mask
+@calls [concordia-testkit.RgbaImage.pixels, concordia-testkit.RgbaImage.width, concordia-testkit.RgbaImage.height]
+@source_file tests/src/object_mask.rs
+@source_line 22
+
+---
+
+@fn Mask.of_material
+@purpose The pixels where a `roughness_metallic` view (roughness in green, metallic in blue, sRGB-encoded as the output is)...
+@sig (view: RgbaImage, roughness: f32, metallic: f32) -> Mask
+@calls [Mask.select, srgb_to_linear]
+@source_file tests/src/object_mask.rs
+@source_line 39
+
+---
+
+@fn Mask.eroded
+@purpose The pixels whose every neighbour within `by` pixels (a square) is set, so a border `by` wide is dropped all round...
+@sig (self, by: u32) -> Mask
+@source_file tests/src/object_mask.rs
+@source_line 48
+
+---
+
+@fn Mask.union
+@purpose The pixels in either mask (same size)
+@sig (self, other: Mask) -> Mask
+@source_file tests/src/object_mask.rs
+@source_line 63
+
+---
+
+@fn Mask.count
+@purpose How many pixels are set
+@sig (self) -> usize
+@source_file tests/src/object_mask.rs
+@source_line 82
+
+---
+
+@fn Mask.pixels
+@purpose One entry a pixel, row-major (as `flip_score_masked` takes it)
+@sig (self) -> [bool]
+@source_file tests/src/object_mask.rs
+@source_line 87
+
+---
+
+@fn Mask.image
+@purpose The mask as an image: white where set, black elsewhere (for review pages)
+@sig (self) -> RgbaImage
+@calls [concordia-testkit.RgbaImage.new]
+@source_file tests/src/object_mask.rs
+@source_line 92
 
 ---
 
@@ -1088,9 +1234,9 @@
 @fields
   engine: Engine
   session: SessionId
-@methods open, call, trace, screenshot
+@methods open, call, trace, screenshot, screenshot_mode
 @source_file tests/src/reference.rs
-@source_line 182
+@source_line 248
 
 ---
 
@@ -1098,7 +1244,7 @@
 @sig (file: ReferenceFile) -> Session ! str
 @calls [concordia-app.Project.load, fail, concordia-api.Engine.new, Session.call]
 @source_file tests/src/reference.rs
-@source_line 188
+@source_line 254
 
 ---
 
@@ -1106,7 +1252,7 @@
 @sig (mut self, method: str, params: Value) -> Value ! str
 @calls [concordia-api.Engine.call, fail]
 @source_file tests/src/reference.rs
-@source_line 218
+@source_line 284
 
 ---
 
@@ -1114,15 +1260,24 @@
 @sig (mut self, file: ReferenceFile, seed: u32) -> Traced ! str
 @calls [reference::view, concordia-pathtrace.module::trace, fail]
 @source_file tests/src/reference.rs
-@source_line 224
+@source_line 290
 
 ---
 
 @fn Session.screenshot
 @sig (mut self, file: ReferenceFile) -> RgbaImage ! str
+@calls [Session.screenshot_mode]
+@source_file tests/src/reference.rs
+@source_line 306
+
+---
+
+@fn Session.screenshot_mode
+@purpose The view in view mode `mode` (None: the one the reference is compared with)
+@sig (mut self, file: ReferenceFile, mode: str?) -> RgbaImage ! str
 @calls [reference::view, Session.call, concordia-testkit.RgbaImage.from_png]
 @source_file tests/src/reference.rs
-@source_line 237
+@source_line 311
 
 ---
 
@@ -1374,7 +1529,7 @@
 @fn renderer
 @purpose A renderer on the default device with `mask`'s features hidden and `culling`, or None (skip) when there is no GPU...
 @sig (mask: CapsMask, culling: Culling) -> Renderer?
-@calls [concordia-rhi-select.choose_from_env, concordia-rhi-select.new_headless_masked, concordia-testkit.device_required, concordia-shaders.SlangToolchain.locate, concordia-shaders.SlangcCompiler.new, concordia-render.Renderer.new, concordia-render.Renderer.set_culling]
+@calls [concordia-rhi-select.choose_from_env, concordia-rhi-select.new_headless_masked, concordia-testkit.device_required, concordia-testkit.shader_compiler, concordia-render.Renderer.new, concordia-render.Renderer.set_culling]
 @source_file tests/src/canyon.rs
 @source_line 315
 
@@ -1385,7 +1540,7 @@
 @sig () -> [CapsMask]
 @calls [renderer, concordia-render.Culling.default, raster_path]
 @source_file tests/src/canyon.rs
-@source_line 338
+@source_line 337
 
 ---
 
@@ -1394,7 +1549,7 @@
 @sig (r: Renderer) -> RasterPath
 @calls [concordia-render.Renderer.device, concordia-rhi.Device.caps]
 @source_file tests/src/canyon.rs
-@source_line 356
+@source_line 355
 
 ---
 
@@ -1402,7 +1557,7 @@
 @purpose `m` without the draw-command counts, which differ between the two paths by design
 @sig (m: MeshletCounts) -> MeshletCounts
 @source_file tests/src/canyon.rs
-@source_line 365
+@source_line 364
 
 ---
 
@@ -1410,7 +1565,7 @@
 @purpose The first frame and the two counts where `a` and `b` differ, if any
 @sig (a: [MeshletCounts], b: [MeshletCounts]) -> str?
 @source_file tests/src/canyon.rs
-@source_line 374
+@source_line 373
 
 ---
 
@@ -1456,11 +1611,19 @@
 
 ---
 
+@fn judge
+@purpose The verdict on view `name` scoring `value` against `limit`, given its known gap (if any) and the noise `margin`:...
+@sig (name: str, value: f32, limit: f32, gap: KnownGap?, margin: f32) -> str ! str
+@source_file tests/src/known_gap.rs
+@source_line 80
+
+---
+
 @fn repo_root
 @purpose Repository root (the parent of this package)
 @sig () -> PathBuf
 @source_file tests/src/lib.rs
-@source_line 19
+@source_line 21
 
 ---
 
@@ -1469,7 +1632,7 @@
 @sig (relative: str) -> str
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 28
+@source_line 30
 
 ---
 
@@ -1478,7 +1641,7 @@
 @sig (relative: str) -> Table
 @calls [read_repo_file]
 @source_file tests/src/lib.rs
-@source_line 35
+@source_line 37
 
 ---
 
@@ -1487,7 +1650,7 @@
 @sig () -> [str]
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 41
+@source_line 43
 
 ---
 
@@ -1496,7 +1659,7 @@
 @sig (name: str, to: Path) -> None ! io.Error
 @calls [copy_project, repo_root]
 @source_file tests/src/lib.rs
-@source_line 57
+@source_line 59
 
 ---
 
@@ -1504,7 +1667,7 @@
 @purpose Copies the project at `from` into `to`, skipping engine state (`.concordia/`).
 @sig (from: Path, to: Path) -> None ! io.Error
 @source_file tests/src/lib.rs
-@source_line 66
+@source_line 68
 
 ---
 
@@ -1512,7 +1675,7 @@
 @purpose Gate test-binary prefix for a milestone: `M-1` → `m_minus1`, `M3` → `m3`
 @sig (milestone: str) -> str ! str
 @source_file tests/src/lib.rs
-@source_line 85
+@source_line 87
 
 ---
 
@@ -1521,7 +1684,7 @@
 @sig (name: str) -> PathBuf ! str
 @calls [fixture_path]
 @source_file tests/src/lib.rs
-@source_line 100
+@source_line 102
 
 ---
 
@@ -1530,7 +1693,7 @@
 @sig (name: str) -> PathBuf ! str
 @calls [fixture_path]
 @source_file tests/src/lib.rs
-@source_line 112
+@source_line 114
 
 ---
 
@@ -1539,7 +1702,7 @@
 @sig (name: str, env: str, default: str, extension: str, recipe: str) -> PathBuf ! str
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 123
+@source_line 125
 
 ---
 
@@ -1808,6 +1971,14 @@
 
 ---
 
+@fn srgb_to_linear
+@purpose An sRGB-encoded byte as a linear value in 0–1
+@sig (byte: u8) -> f32
+@source_file tests/src/object_mask.rs
+@source_line 106
+
+---
+
 @fn cape_panel
 @purpose The cape: hung from the chest, across the shoulder blades and down to the knees, flaring back
 @sig () -> ClothPanel
@@ -1937,18 +2108,54 @@
 @fn render_with
 @purpose As [`render_scene_against`], with probe GI set by `render.set_gi` params `gi` when given (M4 4.8; e.g....
 @sig (name: str, scene: str?, golden: Path, technique: str, gi: Value?) -> (RgbaImage, RgbaImage) ! str
-@calls [concordia-testkit.Golden.new, concordia-testkit.Golden.reference, fail, concordia-testkit.RgbaImage.from_png, render_configured]
+@calls [render_with_frames]
 @source_file tests/src/reference.rs
 @source_line 116
+
+---
+
+@fn render_with_frames
+@purpose As [`render_with`] (`(shadows, gi)`), the last of `frames` frames at the same view: GI that accumulates over frames...
+@sig (name: str, scene: str?, golden: Path, (technique,gi): (str, Value?), frames: u32) -> (RgbaImage, RgbaImage) ! str
+@calls [render_with_views]
+@source_file tests/src/reference.rs
+@source_line 128
+
+---
+
+@fn render_with_views
+@purpose As [`render_with_frames`], also capturing the settled view in each of view modes `modes` (e.g. `roughness_metallic`,...
+@sig (name: str, scene: str?, golden: Path, (technique,gi): (str, Value?), frames: u32, modes: [str]) -> (RgbaImage, RgbaImage, [RgbaImage]) ! str
+@calls [concordia-testkit.Golden.new, concordia-testkit.Golden.reference, fail, concordia-testkit.RgbaImage.from_png, Session.open, Session.call, Session.screenshot, Session.screenshot_mode]
+@source_file tests/src/reference.rs
+@source_line 142
+
+---
+
+@fn trace_noise_seed
+@purpose Reference `name` traced again as blessing traced it, with the seed its noise was measured with: compared with the...
+@sig (name: str, golden: Path) -> RgbaImage ! str
+@calls [reference_of, Session.open, image, Session.trace]
+@source_file tests/src/reference.rs
+@source_line 194
 
 ---
 
 @fn render_configured
 @purpose `file`'s view rendered after the setting `calls` (method, params), and each call's result (M4 4.13c: the showcase...
 @sig (file: ReferenceFile, calls: [(str, Value)]) -> (RgbaImage, [Value]) ! str
-@calls [Session.open, Session.call, Session.screenshot]
+@calls [render_settled]
 @source_file tests/src/reference.rs
-@source_line 152
+@source_line 202
+
+---
+
+@fn render_settled
+@purpose As [`render_configured`], the last of `frames` frames (≥ 1) at the same view: GI that accumulates over frames...
+@sig (file: ReferenceFile, calls: [(str, Value)], frames: u32) -> (RgbaImage, [Value]) ! str
+@calls [fail, Session.open, Session.call, Session.screenshot]
+@source_file tests/src/reference.rs
+@source_line 211
 
 ---
 
@@ -1957,7 +2164,7 @@
 @sig (name: str, golden: Path) -> (ReferenceFile, RgbaImage) ! str
 @calls [concordia-testkit.Golden.new, concordia-testkit.Golden.reference, fail, concordia-testkit.RgbaImage.from_png]
 @source_file tests/src/reference.rs
-@source_line 165
+@source_line 231
 
 ---
 
@@ -1965,7 +2172,7 @@
 @purpose The view as `capture.screenshot` and `capture.reference` take it (None: the scene camera)
 @sig (file: ReferenceFile) -> Value?
 @source_file tests/src/reference.rs
-@source_line 174
+@source_line 240
 
 ---
 
@@ -1974,7 +2181,7 @@
 @sig (suite: str, name: str, reference: RgbaImage, image: RgbaImage) -> None
 @calls [repo_root, concordia-testkit.Golden.new, concordia-testkit.Golden.write_comparison]
 @source_file tests/src/reference.rs
-@source_line 252
+@source_line 336
 
 ---
 
