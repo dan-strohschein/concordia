@@ -49,10 +49,13 @@ GateGaps(
         "vs_probes": (
             limit: 0.0,
             hardware: {
+                "iso_arena": (measured: 0.0355, plan: "M7 7.0d"),
                 "m9_atrium_eye": (measured: 0.0347, plan: "M7 7.0d"),
-                "m9_atrium_iso": (measured: 0.0023, plan: "M7 7.0d"),
+                "m9_atrium_iso": (measured: 0.0024, plan: "M7 7.0d"),
             },
             software: {
+                "cornell_spell": (measured: 0.1380, plan: "M7 7.0d"),
+                "iso_arena": (measured: 0.0776, plan: "M7 7.0d"),
                 "m9_atrium_eye": (measured: 0.4318, plan: "M7 7.0d"),
                 "m9_atrium_iso": (measured: 0.3142, plan: "M7 7.0d"),
             },
