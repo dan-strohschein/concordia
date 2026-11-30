@@ -755,6 +755,17 @@ void load_reflections(Frame* frame, float2 px, float dist, bool first_hazy, bool
     }
 }
 
+// The irradiance the gather measures at `n` under the open sky: its misses read the sky's SH9
+// irradiance / π as radiance (`trace_miss`), so its cosine-weighted mean convolves the sky twice,
+// each band scaled again by A_l / π (1, 2/3, 1/4). Equal to `sh_irradiance` only under a uniform
+// sky; against `sh_irradiance` an open floor under a real HDRI read a visibility near 0.6.
+float3 gathered_sky_irradiance(Frame* frame, float3 n) {
+    float4 c[9];
+    [ForceUnroll]
+    for (uint i = 0; i < 9; i++) { c[i] = frame.sh[i] * (i == 0 ? 1.0 : (i < 4 ? 2.0 / 3.0 : 0.25)); }
+    return sh9_irradiance(c, n);
+}
+
 // How much of the environment's light reaches a surface facing `n` (M9 9.8b2): with Photon's
 // gather, the irradiance it gathered (the sky only where rays reach it) over the environment's
 // unoccluded irradiance, by luminance and at most 1; 1 without the gather. The environment's
@@ -763,7 +774,7 @@ void load_reflections(Frame* frame, float2 px, float dist, bool first_hazy, bool
 float sky_visibility(Frame* frame, float3 n) {
     if (!((frame.gi.z != 0 && g_screen_gi) || g_volume_gi)) { return 1.0; }
     float3 w = float3(0.2126, 0.7152, 0.0722);
-    float open = dot(sh_irradiance(frame, n) * frame.ibl.x, w);
+    float open = dot(gathered_sky_irradiance(frame, n) * frame.ibl.x, w);
     return open > 0.0 ? saturate(dot(g_gi_irradiance, w) / open) : 1.0;
 }
 
