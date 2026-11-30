@@ -6,7 +6,25 @@
 @purpose The render vocabulary shared by the GPU renderer (`concordia-render`) and the reference path tracer...
 @depends [concordia-terra]
 @aid_version 0.2
-@code_version git:13b53baf
+@code_version git:f15ef954
+
+---
+
+@const MAX_EXPONENT
+@purpose The largest exponent the height term takes (keeps extinction finite far below the base)
+@type f32
+@value 80.0
+@source_file crates/concordia-render-types/src/fog.rs
+@source_line 10
+
+---
+
+@const STRAIGHT
+@purpose Below this |falloff × direction.y × distance| optical depth is taken as a straight line
+@type f32
+@value 1e-4
+@source_file crates/concordia-render-types/src/fog.rs
+@source_line 12
 
 ---
 
@@ -228,6 +246,98 @@
 
 ---
 
+@type Fog
+@kind struct
+@purpose Fog filling the world (the first one is used): extinction per metre at `base_height`, falling by e every 1 /...
+@fields
+  density: f32 — Extinction coefficient at `base_height`, per metre (0.02: ~50 m visibility)
+  albedo: [f32; 3] — Fraction of extinction that scatters rather than absorbs (linear RGB)
+  anisotropy: f32 — Henyey–Greenstein asymmetry: > 0 scatters forward, < 0 back, 0 evenly
+  height_falloff: f32 — Density falls by e every 1 / this many metres up (0: the same everywhere)
+  base_height: f32 — The height where density is `density`, in metres
+@methods default, validate, extinction_at, height_scale, optical_depth, distance_for_depth, transmittance, phase, sample_phase
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-render-types/src/fog.rs
+@source_line 19
+
+---
+
+@fn Fog.default
+@sig () -> Fog
+@trait_impl Default
+@source_file crates/concordia-render-types/src/fog.rs
+@source_line 37
+
+---
+
+@fn Fog.validate
+@purpose Refuses values out of range, naming the field
+@sig (self) -> None ! str
+@source_file crates/concordia-render-types/src/fog.rs
+@source_line 50
+
+---
+
+@fn Fog.extinction_at
+@purpose Extinction per metre at `height`
+@sig (self, height: f32) -> f32
+@calls [Fog.height_scale]
+@source_file crates/concordia-render-types/src/fog.rs
+@source_line 80
+
+---
+
+@fn Fog.height_scale
+@purpose exp(−falloff · (height − base)), with the exponent bounded
+@sig (self, height: f32) -> f32
+@source_file crates/concordia-render-types/src/fog.rs
+@source_line 85
+
+---
+
+@fn Fog.optical_depth
+@purpose Optical depth from `origin` along unit `dir` over `distance` (may be infinite)
+@sig (self, origin: Vec3, dir: Vec3, distance: f32) -> f32
+@calls [Fog.extinction_at]
+@source_file crates/concordia-render-types/src/fog.rs
+@source_line 92
+
+---
+
+@fn Fog.distance_for_depth
+@purpose The distance along unit `dir` from `origin` where optical depth reaches `depth` (None: it never does)
+@sig (self, origin: Vec3, dir: Vec3, depth: f32) -> f32?
+@calls [Fog.extinction_at]
+@source_file crates/concordia-render-types/src/fog.rs
+@source_line 110
+
+---
+
+@fn Fog.transmittance
+@purpose Beer–Lambert transmittance from `origin` along unit `dir` over `distance`
+@sig (self, origin: Vec3, dir: Vec3, distance: f32) -> f32
+@calls [Fog.optical_depth]
+@source_file crates/concordia-render-types/src/fog.rs
+@source_line 127
+
+---
+
+@fn Fog.phase
+@purpose The Henyey–Greenstein phase function (per steradian) at `cos_theta` between the light's travel and the scattered...
+@sig (self, cos_theta: f32) -> f32
+@source_file crates/concordia-render-types/src/fog.rs
+@source_line 133
+
+---
+
+@fn Fog.sample_phase
+@purpose A unit direction drawn with density `phase(dir · axis)` per steradian from two uniform numbers in [0, 1) (M9 9.8b1);...
+@sig (self, axis: Vec3, u: f32, w: f32) -> Vec3
+@source_file crates/concordia-render-types/src/fog.rs
+@source_line 141
+
+---
+
 @type PcfKernel
 @kind enum
 @purpose Percentage-closer filter size
@@ -386,7 +496,7 @@
 @sig (registry: TypeRegistry) -> None ! RegistryError
 @calls [concordia-terra.register_component]
 @source_file crates/concordia-render-types/src/lib.rs
-@source_line 21
+@source_line 23
 
 ---
 

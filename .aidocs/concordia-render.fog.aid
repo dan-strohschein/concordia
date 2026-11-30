@@ -1,0 +1,379 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-render/fog
+@lang rust
+@version 0.0.0
+@purpose Height and volumetric fog (M9 9.8a2): a froxel volume over the camera's view, lit by the sun and the clustered...
+@depends [concordia-api, concordia-render, concordia-render-types, concordia-render/graph, concordia-rhi]
+@aid_version 0.2
+@code_version git:f15ef954
+
+---
+
+@const PARAM_ROWS
+@purpose Rows of the parameter block
+@type usize
+@value 9
+@source_file crates/concordia-render/src/fog/froxel.rs
+@source_line 13
+
+---
+
+@const MAX_GRID
+@purpose Froxels across, down and deep at most
+@type u32
+@value 256
+@source_file crates/concordia-render/src/fog/settings.rs
+@source_line 9
+
+---
+
+@const FORMAT
+@purpose Both textures' format: RGB light (exposed) and, integrated, transmittance in alpha
+@type Format
+@value Format::Rgba16Float
+@source_file crates/concordia-render/src/fog/volume.rs
+@source_line 26
+
+---
+
+@const GROUP
+@purpose Threads per group across and down (`fog.slang`).
+@type u32
+@value 8
+@source_file crates/concordia-render/src/fog/volume.rs
+@source_line 28
+
+---
+
+@const LIGHT_FACES
+@purpose The lighting volume's faces (`fog_volume.slang`'s `LIGHT_FACES`: an ambient cube)
+@type u32
+@value 6
+@source_file crates/concordia-render/src/fog/volume.rs
+@source_line 31
+
+---
+
+@type RenderSetFog
+@kind struct
+@purpose Turn the froxel fog volume on or off, or change its grid (froxels across, down, deep) or its reach in metres
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-render/src/fog/api.rs
+@source_line 14
+
+---
+
+@fn RenderSetFog.call
+@sig (engine: Engine, _: CallCtx, p: RenderSetFogParams) -> RenderSetFogResult ! ApiError
+@calls [concordia-render.fog, FogSettings.validate, concordia-api.ApiError.new, concordia-render.set_fog]
+@trait_impl Method
+@source_file crates/concordia-render/src/fog/api.rs
+@source_line 49
+
+---
+
+@type RenderSetFogParams
+@kind struct
+@purpose `render.set_fog` params (omitted fields keep their current values)
+@fields
+  enabled: bool? — Draw the world's fog
+  grid: [u32; 3]? — Froxels across, down and deep (1..=256; depth 2..=256).
+  max_distance: f32? — The volume's reach in metres, 0.1..=100000.
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/fog/api.rs
+@source_line 19
+
+---
+
+@type RenderSetFogResult
+@kind struct
+@purpose `render.set_fog` result: what the volume now runs with
+@fields
+  enabled: bool — Whether fog is drawn
+  grid: [u32; 3] — Froxels across, down and deep
+  max_distance: f32 — The reach in metres
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/fog/api.rs
+@source_line 33
+
+---
+
+@type FroxelCamera
+@kind struct
+@purpose How the volume's camera maps a froxel to the world
+@fields
+  world: Mat4 — Camera → world (scale removed)
+  scale: [f32; 2] — View-space x and y per unit NDC (per unit depth under perspective)
+  ortho: bool — Orthographic: rays are parallel along the view axis
+@methods new
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-render/src/fog/froxel.rs
+@source_line 27
+
+---
+
+@fn FroxelCamera.new
+@purpose The camera at `view` (world → view) with projection `proj`
+@sig (view: Mat4, proj: Mat4, ortho: bool) -> FroxelCamera
+@source_file crates/concordia-render/src/fog/froxel.rs
+@source_line 38
+
+---
+
+@type FogSettings
+@kind struct
+@purpose How the froxel volume renders fog (`[render.fog]`; validated when read)
+@fields
+  enabled: bool — Render a world's `Fog` (off: it is ignored)
+  grid: [u32; 3] — Froxels across the view, down it and in depth (each 1..=256, depth at least 2)
+  max_distance: f32 — How far from the camera the volume reaches, in metres (beyond, the last slice applies)
+@methods default, validate, try_from
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default, TryFrom[RawFogSettings]]
+@source_file crates/concordia-render/src/fog/settings.rs
+@source_line 14
+
+---
+
+@fn FogSettings.default
+@sig () -> FogSettings
+@trait_impl Default
+@source_file crates/concordia-render/src/fog/settings.rs
+@source_line 24
+
+---
+
+@fn FogSettings.validate
+@purpose Refuses values out of range
+@sig (self) -> None ! RenderError
+@source_file crates/concordia-render/src/fog/settings.rs
+@source_line 35
+
+---
+
+@fn FogSettings.try_from
+@sig (r: RawFogSettings) -> FogSettings ! str
+@calls [FogSettings.validate]
+@trait_impl TryFrom[RawFogSettings]
+@source_file crates/concordia-render/src/fog/settings.rs
+@source_line 85
+
+---
+
+@type RawFogSettings
+@kind struct
+@purpose `[render.fog]` as written, before validation
+@fields
+  enabled: bool
+  grid: [u32; 3]
+  max_distance: f32
+@methods default, from
+@implements [Debug, Clone, Copy, Serialize, Deserialize, Default, From[FogSettings]]
+@source_file crates/concordia-render/src/fog/settings.rs
+@source_line 60
+
+---
+
+@fn RawFogSettings.default
+@sig () -> RawFogSettings
+@calls [FogSettings.default]
+@trait_impl Default
+@source_file crates/concordia-render/src/fog/settings.rs
+@source_line 67
+
+---
+
+@fn RawFogSettings.from
+@sig (s: FogSettings) -> RawFogSettings
+@trait_impl From[FogSettings]
+@source_file crates/concordia-render/src/fog/settings.rs
+@source_line 73
+
+---
+
+@type FogVolume
+@kind struct
+@purpose The volume's textures and kernels, kept between frames (rebuilt when the grid changes)
+@fields
+  textures: Textures?
+  light: Textures? — The lighting volume's texture (M9 9.8b1), made when first needed
+  kernels: [Pipeline; 3]?
+@methods prepare, kernels, textures, light, regrid, release
+@implements [Default]
+@source_file crates/concordia-render/src/fog/volume.rs
+@source_line 35
+
+---
+
+@fn FogVolume.prepare
+@purpose This frame's volume for `job` seen by `camera`, its parameter block uploaded with `up`; None when it holds neither...
+@sig (mut self, (device,compiler): (dyn Device, dyn ShaderCompiler), up: Uploads, settings: FogSettings, job: VolumeJob, camera: FroxelCamera) -> FogFrame? ! RenderError
+@calls [FogSettings.validate, concordia-render-types.Fog.default, concordia-render-types.Fog.validate, FogVolume.kernels, FogVolume.textures, FogVolume.light, param_rows, concordia-render.Uploads.buffer, concordia-rhi.Device.buffer_index]
+@source_file crates/concordia-render/src/fog/volume.rs
+@source_line 76
+
+---
+
+@fn FogVolume.kernels
+@sig (mut self, device: dyn Device, compiler: dyn ShaderCompiler) -> [Pipeline; 3] ! RenderError
+@calls [concordia-render.compute_pipeline]
+@source_file crates/concordia-render/src/fog/volume.rs
+@source_line 136
+
+---
+
+@fn FogVolume.textures
+@sig (mut self, device: dyn Device, grid: [u32; 3]) -> Textures ! RenderError
+@calls [FogVolume.regrid, Textures.new, desc]
+@source_file crates/concordia-render/src/fog/volume.rs
+@source_line 155
+
+---
+
+@fn FogVolume.light
+@sig (mut self, device: dyn Device, grid: [u32; 3]) -> Textures ! RenderError
+@calls [FogVolume.regrid, Textures.new, light_desc]
+@source_file crates/concordia-render/src/fog/volume.rs
+@source_line 166
+
+---
+
+@fn FogVolume.regrid
+@purpose Frees textures made for another grid
+@sig (mut self, device: dyn Device, grid: [u32; 3]) -> None ! RenderError
+@calls [concordia-rhi.Device.wait_idle, FogVolume.release]
+@source_file crates/concordia-render/src/fog/volume.rs
+@source_line 181
+
+---
+
+@fn FogVolume.release
+@purpose Frees the textures (the next frame with fog or lighting makes new ones)
+@sig (mut self, device: dyn Device) -> None
+@calls [concordia-rhi.Device.destroy_texture]
+@source_file crates/concordia-render/src/fog/volume.rs
+@source_line 192
+
+---
+
+@type Textures
+@kind struct
+@fields
+  grid: [u32; 3]
+  textures: [Texture] — In-scattered light per froxel, then the integrated volume (the lighting volume: one)
+  indices: [u32] — Their 3D bindless indices
+@methods new
+@source_file crates/concordia-render/src/fog/volume.rs
+@source_line 42
+
+---
+
+@fn Textures.new
+@purpose Textures of `descs`, made for `grid`
+@sig [const N: usize](device: dyn Device, grid: [u32; 3], descs: [TextureDesc; N]) -> Textures ! RenderError
+@calls [concordia-rhi.Device.create_texture, concordia-rhi.Device.texture_index]
+@source_file crates/concordia-render/src/fog/volume.rs
+@source_line 204
+
+---
+
+@type VolumeJob
+@kind struct
+@purpose What a frame's volume holds
+@fields
+  fog: Fog? — The fog to integrate (None: no fog)
+  cache: u32? — The radiance cache table the lighting volume reads (None: no lighting volume)
+@source_file crates/concordia-render/src/fog/volume.rs
+@source_line 51
+
+---
+
+@type FogFrame
+@kind struct
+@purpose One frame's volume: its parameter block, textures and kernels
+@fields
+  params: u32 — The parameter block's bindless index (the frame block's `fog.x` − 1 with fog, `fog.y` − 1 with the lighting volume)
+  buffer: Buffer — The parameter block (the frame keeps it until retired)
+  textures: [Texture; 2]? — The fog's scattering and integrated textures (None: no fog)
+  light: Texture? — The lighting volume's texture (None: none)
+  grid: [u32; 3]
+  kernels: [Pipeline; 3]
+@methods fogged, lit, add_passes
+@source_file crates/concordia-render/src/fog/volume.rs
+@source_line 59
+
+---
+
+@fn FogFrame.fogged
+@purpose Whether it integrates fog (the frame block's `fog.x`).
+@sig (self) -> bool
+@source_file crates/concordia-render/src/fog/volume.rs
+@source_line 245
+
+---
+
+@fn FogFrame.lit
+@purpose Whether it holds the lighting volume (the frame block's `fog.y`).
+@sig (self) -> bool
+@source_file crates/concordia-render/src/fog/volume.rs
+@source_line 250
+
+---
+
+@fn FogFrame.add_passes
+@purpose Adds `volume.light` (reading GI's radiance cache), then `fog.inject` (reading the shadow maps in `sampled` and the...
+@sig (self, graph: RenderGraph, frame: u32, sampled: [GraphTexture]) -> [GraphTexture]
+@calls [concordia-render/graph.RenderGraph.import_texture, light_desc, add_compute, desc]
+@source_file crates/concordia-render/src/fog/volume.rs
+@source_line 257
+
+---
+
+@fn depth_at
+@purpose The view depth (metres along the view axis) of depth coordinate `w` (0..=1).
+@sig (w: f32, max_distance: f32) -> f32
+@source_file crates/concordia-render/src/fog/froxel.rs
+@source_line 16
+
+---
+
+@fn depth_coord
+@purpose The depth coordinate (0..=1, clamped) of view depth `depth`
+@sig (depth: f32, max_distance: f32) -> f32
+@source_file crates/concordia-render/src/fog/froxel.rs
+@source_line 21
+
+---
+
+@fn param_rows
+@purpose The parameter block: grid and reach; camera rows; projection; medium; albedo; the volume's scattering and integrated...
+@sig (settings: FogSettings, camera: FroxelCamera, fog: Fog, (textures,light): ([u32; 2], [u32; 4])) -> [[u32; 4]; PARAM_ROWS]
+@source_file crates/concordia-render/src/fog/froxel.rs
+@source_line 62
+
+---
+
+@fn light_desc
+@purpose The lighting volume's texture: the grid six times across, one copy per face
+@sig (grid: [u32; 3], label: str) -> TextureDesc
+@calls [desc]
+@source_file crates/concordia-render/src/fog/volume.rs
+@source_line 225
+
+---
+
+@fn desc
+@sig (grid: [u32; 3], label: str) -> TextureDesc
+@calls [concordia-rhi.TextureDesc.default]
+@source_file crates/concordia-render/src/fog/volume.rs
+@source_line 229
+
+---
+
+@fn add_compute
+@purpose A compute pass of `commands` sampling `reads` and writing `write` as storage
+@sig (graph: RenderGraph, name: str, reads: [GraphTexture], write: GraphTexture, commands: [Command]) -> None
+@calls [concordia-render/graph.RenderGraph.add_pass_recorded]
+@source_file crates/concordia-render/src/fog/volume.rs
+@source_line 333

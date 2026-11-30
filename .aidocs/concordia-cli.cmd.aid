@@ -8,7 +8,7 @@
 @env
   CLAUDE_PROJECT_DIR: str — read by hook
 @aid_version 0.2
-@code_version git:4ee49e26
+@code_version git:6d4e3fb6
 
 ---
 
@@ -33,7 +33,7 @@
 @type str
 @value "input/default.input.ron"
 @source_file crates/concordia-cli/src/cmd/new.rs
-@source_line 153
+@source_line 156
 
 ---
 
@@ -956,7 +956,7 @@
 @sig () -> str ! Failure
 @calls [concordia-input.InputMap.starter, concordia-input.InputMap.to_ron, concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/new.rs
-@source_line 156
+@source_line 159
 
 ---
 
@@ -964,7 +964,7 @@
 @sig () -> str ! Failure
 @calls [concordia-cli.Failure.usage, concordia-scene.write_scene]
 @source_file crates/concordia-cli/src/cmd/new.rs
-@source_line 162
+@source_line 165
 
 ---
 
@@ -973,7 +973,7 @@
 @sig () -> str ! Failure
 @calls [concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/new.rs
-@source_line 176
+@source_line 179
 
 ---
 
@@ -981,7 +981,7 @@
 @sig (path: Path, text: str) -> None ! Failure
 @calls [concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/new.rs
-@source_line 187
+@source_line 190
 
 ---
 

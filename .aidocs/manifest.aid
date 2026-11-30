@@ -269,6 +269,12 @@
 
 ---
 
+@package concordia-render.fog
+@aid_file concordia-render.fog.aid
+@layer skeleton
+
+---
+
 @package concordia-render.gi
 @aid_file concordia-render.gi.aid
 @layer skeleton

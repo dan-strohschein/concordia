@@ -8,7 +8,7 @@
 @env
   CARGO_MANIFEST_DIR: str — read by shader_dir
 @aid_version 0.2
-@code_version git:9a178ea5
+@code_version git:f15ef954
 
 ---
 
@@ -17,7 +17,7 @@
 @type u32
 @value 16_384
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 97
+@source_line 119
 
 ---
 
@@ -26,7 +26,7 @@
 @type u32
 @value 64
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 100
+@source_line 122
 
 ---
 
@@ -42,7 +42,7 @@
 @const HEADER_ROWS
 @purpose Header rows
 @type usize
-@value 14
+@value 16
 @source_file crates/concordia-pathtrace/src/gpu.rs
 @source_line 27
 
@@ -53,7 +53,7 @@
 @type u64
 @value 1280 * 720 * 64
 @source_file crates/concordia-pathtrace/src/module.rs
-@source_line 262
+@source_line 281
 
 ---
 
@@ -90,9 +90,31 @@
   max_bounces: u32 — Surface interactions after which a path ends (1: direct light only)
   threads: usize? — Worker threads (None: all cores); never changes the image
   firefly_cap: FireflyCap? — The brightest one sample of indirect light may be (None: unbiased)
+  light: LightPaths — Which light reaches the image (M9 9.6c).
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-pathtrace/src/cpu.rs
 @source_line 22
+
+---
+
+@type LightPaths
+@kind enum
+@purpose Which light a render keeps
+@variants
+  | All — All of it
+  | Indirect — Indirect light: all but the punctual lights' and the sun's light at the first surface and the emission seen there;...
+@methods keeps_direct
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default]
+@source_file crates/concordia-pathtrace/src/cpu.rs
+@source_line 43
+
+---
+
+@fn LightPaths.keeps_direct
+@purpose Whether the lights' direct light and the emission at bounce `bounce` are kept
+@sig (self, bounce: u32) -> bool
+@source_file crates/concordia-pathtrace/src/cpu.rs
+@source_line 56
 
 ---
 
@@ -104,7 +126,7 @@
 @methods new, exposed, nits, limit
 @implements [Debug, Clone, Copy, PartialEq, PartialOrd, Eq]
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 43
+@source_line 65
 
 ---
 
@@ -112,7 +134,7 @@
 @purpose A cap of `exposed` times the exposure's white (finite and positive)
 @sig (exposed: f32) -> FireflyCap ! PathTraceError
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 50
+@source_line 72
 
 ---
 
@@ -120,7 +142,7 @@
 @purpose The limit in exposed units
 @sig (self) -> f32
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 60
+@source_line 82
 
 ---
 
@@ -128,7 +150,7 @@
 @purpose The limit in cd/m² at `exposure` (a camera's `Camera::exposure`)
 @sig (self, exposure: f32) -> f32
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 65
+@source_line 87
 
 ---
 
@@ -137,7 +159,7 @@
 @sig (nits: f32?, term: Vec3, surfaces: u32) -> Vec3
 @calls [luminance]
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 70
+@source_line 92
 
 ---
 
@@ -151,7 +173,7 @@
 @methods to_rgba8
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 87
+@source_line 109
 
 ---
 
@@ -159,7 +181,7 @@
 @purpose Tone-mapped sRGB RGBA8 pixels, as the renderer's `tonemap.slang` maps them
 @sig (self, tonemap: Tonemap) -> bytes
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 104
+@source_line 126
 
 ---
 
@@ -174,7 +196,7 @@
   t: f32 — Area of the emitting triangle's world copy, for MIS (0 if the hit can't be sampled)
   uv: Vec2 — Texture coordinates
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 192
+@source_line 214
 
 ---
 
@@ -187,7 +209,7 @@
   emission: Vec3 — Emission toward the viewer
 @methods at
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 206
+@source_line 228
 
 ---
 
@@ -195,7 +217,48 @@
 @sig (scene: Scene, m: SceneMaterial, uv: Vec2) -> Shading
 @calls [concordia-material.MaterialProgram.textured, Scene.texel, lobes, concordia-material.MaterialProgram.unlit]
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 214
+@source_line 236
+
+---
+
+@type FogPath
+@kind struct
+@purpose Where the fog's scattered light continues (M9 9.8b1): one of the camera's fog segments' scattering points (each kept...
+@fields
+  kept: (Ray, Vec3)?
+  seen: u32
+@methods offer, chosen
+@implements [Default]
+@source_file crates/concordia-pathtrace/src/cpu.rs
+@source_line 297
+
+---
+
+@fn FogPath.offer
+@purpose Offers a continuation; draws a number only from the second on
+@sig (mut self, ray: Ray, beta: Vec3, rng: SampleStream) -> None
+@calls [SampleStream.next_f32]
+@source_file crates/concordia-pathtrace/src/cpu.rs
+@source_line 304
+
+---
+
+@fn FogPath.chosen
+@purpose The kept continuation, weighed by how many were offered
+@sig (self) -> (Ray, Vec3)?
+@source_file crates/concordia-pathtrace/src/cpu.rs
+@source_line 312
+
+---
+
+@type Meet
+@kind enum
+@purpose What a path does at a surface
+@variants
+  | Through — Passes through a cut-out (below its cutoff) or a blended surface (by 1 − coverage)
+  | Surface(f32) — Meets it, its throughput scaled by this
+@source_file crates/concordia-pathtrace/src/cpu.rs
+@source_line 423
 
 ---
 
@@ -321,6 +384,7 @@
   | Material(str) — A material does not compile
   | Environment(str) — An environment map is malformed
   | Texture(str) — A texture is malformed
+  | Fog(str) — A fog is out of range
   | NoCamera — The scene has no camera
   | Gpu(str) — The GPU backend failed (device, shader or submission)
   | Settings(str) — Render settings are out of range
@@ -442,7 +506,7 @@
 @fn Packed.header
 @purpose The header: buffer indices, counts, the camera and the settings (`pathtrace.slang` `context`)
 @sig (self, ids: [u32], scene: Scene, s: Settings, tlas: u32) -> [Row; HEADER_ROWS]
-@calls [f4, EnvMap.size, FireflyCap.nits]
+@calls [f4, EnvMap.size, fog_rows, FireflyCap.nits]
 @source_file crates/concordia-pathtrace/src/gpu.rs
 @source_line 337
 
@@ -516,7 +580,7 @@
 @calls [check, module::trace, concordia-api.EncodedImage.from_rgba8, concordia-api.ApiError.new]
 @trait_impl Method
 @source_file crates/concordia-pathtrace/src/module.rs
-@source_line 175
+@source_line 190
 
 ---
 
@@ -533,6 +597,18 @@
 
 ---
 
+@type ReferenceLight
+@kind enum
+@purpose Which light a reference keeps (M9 9.6c).
+@variants
+  | all — All of it
+  | indirect — Indirect light only
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-pathtrace/src/module.rs
+@source_line 82
+
+---
+
 @type ReferenceView
 @kind struct
 @purpose A free viewpoint (exposure and tone mapping come from the scene's camera)
@@ -542,7 +618,7 @@
   projection: Projection — Projection
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-pathtrace/src/module.rs
-@source_line 82
+@source_line 93
 
 ---
 
@@ -558,12 +634,13 @@
   seed: u32 — Seed (default 1)
   max_bounces: u32 — Bounces (default 8)
   firefly_cap: f32? — The brightest one sample of light over two or more surfaces may be, in exposed units (1: the exposure's white;...
+  light: ReferenceLight — Which light: all (default) or indirect (all but the lights' direct light and the emission at the first surface;...
   backend: ReferenceBackend — Where to trace (default auto: the GPU when there is one)
   world: WorldSel? — Which world: edit (default) or play
   actor: Actor? — Who is asking (attribution in the log only)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-pathtrace/src/module.rs
-@source_line 94
+@source_line 105
 
 ---
 
@@ -579,7 +656,7 @@
   elapsed_ms: f64 — Wall-clock time (ms)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-pathtrace/src/module.rs
-@source_line 154
+@source_line 169
 
 ---
 
@@ -594,7 +671,7 @@
   elapsed_ms: f64 — Wall-clock time (ms)
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-pathtrace/src/module.rs
-@source_line 196
+@source_line 211
 
 ---
 
@@ -606,7 +683,7 @@
   tracer: Arc[GpuTracer]??
 @methods tracer, build
 @source_file crates/concordia-pathtrace/src/module.rs
-@source_line 303
+@source_line 322
 
 ---
 
@@ -614,7 +691,7 @@
 @sig (mut self, ddc: Path) -> Arc[GpuTracer]?
 @calls [State.build]
 @source_file crates/concordia-pathtrace/src/module.rs
-@source_line 309
+@source_line 328
 
 ---
 
@@ -622,7 +699,7 @@
 @sig (self, ddc: Path) -> Arc[GpuTracer]?
 @calls [concordia-shaders.SlangToolchain.locate, concordia-shaders.CachedCompiler.new, concordia-shaders.SlangcCompiler.new, concordia-core.Ddc.new, GpuTracer.new]
 @source_file crates/concordia-pathtrace/src/module.rs
-@source_line 316
+@source_line 335
 
 ---
 
@@ -632,7 +709,7 @@
 @methods mesh, material, texture
 @implements [AssetSource]
 @source_file crates/concordia-pathtrace/src/module.rs
-@source_line 334
+@source_line 353
 
 ---
 
@@ -641,7 +718,7 @@
 @calls [concordia-assets.Builtin.of]
 @trait_impl AssetSource
 @source_file crates/concordia-pathtrace/src/module.rs
-@source_line 337
+@source_line 356
 
 ---
 
@@ -650,7 +727,7 @@
 @calls [concordia-assets.Builtin.of]
 @trait_impl AssetSource
 @source_file crates/concordia-pathtrace/src/module.rs
-@source_line 343
+@source_line 362
 
 ---
 
@@ -658,7 +735,7 @@
 @sig (mut self, r: AssetRef) -> TextureData ! str
 @trait_impl AssetSource
 @source_file crates/concordia-pathtrace/src/module.rs
-@source_line 349
+@source_line 368
 
 ---
 
@@ -804,10 +881,19 @@
   environment: EnvMap? — The sky, if any
   sky_visible: bool — Whether camera rays that miss see the sky (`Environment::skybox`) or the clear color
   camera: CameraSetup — The camera
-@methods uv, texel
+  fog: Fog? — Fog between the camera and what it sees, if any (M9 9.8a2).
+@methods active_fog, uv, texel
 @implements [Debug, Clone]
 @source_file crates/concordia-pathtrace/src/scene.rs
 @source_line 127
+
+---
+
+@fn Scene.active_fog
+@purpose The fog, when it has any density
+@sig (self) -> Fog?
+@source_file crates/concordia-pathtrace/src/scene.rs
+@source_line 383
 
 ---
 
@@ -815,7 +901,7 @@
 @purpose Texture coordinates on triangle `prim` of mesh `mesh` at barycentrics (u, w) of corners 1 and 2 (zero for a mesh...
 @sig (self, mesh: u32, prim: u32, u: f32, w: f32) -> Vec2
 @source_file crates/concordia-pathtrace/src/scene.rs
-@source_line 373
+@source_line 389
 
 ---
 
@@ -824,7 +910,7 @@
 @sig (self, r: AssetRef, uv: Vec2) -> [f32; 4]?
 @calls [SceneTexture.sample]
 @source_file crates/concordia-pathtrace/src/scene.rs
-@source_line 385
+@source_line 401
 
 ---
 
@@ -834,7 +920,7 @@
 @fields
   (alias): (Bvh, [Vec3], [Vec2])
 @source_file crates/concordia-pathtrace/src/scene.rs
-@source_line 157
+@source_line 159
 
 ---
 
@@ -850,10 +936,11 @@
   lights: [Light]
   environment: (EnvMap, bool)?
   camera: CameraSetup?
-@methods new, mesh, texture, material, instance, point_light, spot_light, sun, environment, environment_with_background, camera, build
+  fog: Fog?
+@methods new, mesh, texture, material, instance, point_light, spot_light, sun, environment, environment_with_background, fog, camera, build
 @implements [Debug, Default]
 @source_file crates/concordia-pathtrace/src/scene.rs
-@source_line 161
+@source_line 163
 
 ---
 
@@ -861,7 +948,7 @@
 @purpose An empty scene
 @sig () -> SceneBuilder
 @source_file crates/concordia-pathtrace/src/scene.rs
-@source_line 174
+@source_line 177
 
 ---
 
@@ -870,7 +957,7 @@
 @sig (mut self, mesh: MeshData) -> MeshId ! PathTraceError
 @calls [concordia-bvh.Bvh.build]
 @source_file crates/concordia-pathtrace/src/scene.rs
-@source_line 179
+@source_line 182
 
 ---
 
@@ -879,7 +966,7 @@
 @sig (mut self, r: AssetRef, data: TextureData) -> None ! PathTraceError
 @calls [SceneTexture.new]
 @source_file crates/concordia-pathtrace/src/scene.rs
-@source_line 224
+@source_line 227
 
 ---
 
@@ -888,7 +975,7 @@
 @sig (mut self, material: Material) -> MaterialId ! PathTraceError
 @calls [concordia-material.MaterialProgram.compile, lobes]
 @source_file crates/concordia-pathtrace/src/scene.rs
-@source_line 238
+@source_line 241
 
 ---
 
@@ -896,7 +983,7 @@
 @purpose Places `mesh` at `world` with `material`
 @sig (mut self, mesh: MeshId, world: Mat4, material: MaterialId) -> None
 @source_file crates/concordia-pathtrace/src/scene.rs
-@source_line 257
+@source_line 260
 
 ---
 
@@ -905,7 +992,7 @@
 @sig (mut self, position: Vec3, light: PointLight) -> None
 @calls [concordia-render-types.candela]
 @source_file crates/concordia-pathtrace/src/scene.rs
-@source_line 268
+@source_line 271
 
 ---
 
@@ -914,7 +1001,7 @@
 @sig (mut self, position: Vec3, axis: Vec3, light: SpotLight) -> None
 @calls [concordia-render-types.candela, concordia-render-types.SpotCone.new]
 @source_file crates/concordia-pathtrace/src/scene.rs
-@source_line 278
+@source_line 281
 
 ---
 
@@ -922,7 +1009,7 @@
 @purpose The sun, its light travelling along `travel`
 @sig (mut self, travel: Vec3, light: DirectionalLight) -> None
 @source_file crates/concordia-pathtrace/src/scene.rs
-@source_line 290
+@source_line 293
 
 ---
 
@@ -931,7 +1018,7 @@
 @sig (mut self, environment: EnvMap) -> None
 @calls [SceneBuilder.environment_with_background]
 @source_file crates/concordia-pathtrace/src/scene.rs
-@source_line 299
+@source_line 302
 
 ---
 
@@ -939,7 +1026,16 @@
 @purpose The sky; `visible` false lights the scene but shows the camera's clear color behind it
 @sig (mut self, environment: EnvMap, visible: bool) -> None
 @source_file crates/concordia-pathtrace/src/scene.rs
-@source_line 304
+@source_line 307
+
+---
+
+@fn SceneBuilder.fog
+@purpose Fog between the camera and what it sees (refused when out of range)
+@sig (mut self, fog: Fog) -> None ! PathTraceError
+@calls [concordia-render-types.Fog.validate]
+@source_file crates/concordia-pathtrace/src/scene.rs
+@source_line 312
 
 ---
 
@@ -948,7 +1044,7 @@
 @sig (mut self, world: Mat4, camera: Camera) -> None
 @calls [concordia-render-types.Camera.exposure]
 @source_file crates/concordia-pathtrace/src/scene.rs
-@source_line 309
+@source_line 319
 
 ---
 
@@ -957,7 +1053,7 @@
 @sig (self) -> Scene ! PathTraceError
 @calls [emitters, cumulative, concordia-bvh.Accel.build]
 @source_file crates/concordia-pathtrace/src/scene.rs
-@source_line 321
+@source_line 331
 
 ---
 
@@ -1017,7 +1113,7 @@
   sky: Environment?
 @methods entity, mesh, material, texture, camera
 @source_file crates/concordia-pathtrace/src/world.rs
-@source_line 77
+@source_line 84
 
 ---
 
@@ -1026,7 +1122,7 @@
 @sig (mut self, w: World, assets: dyn AssetSource, id: EntityId, world: Mat4) -> None ! PathTraceError
 @calls [concordia-terra.World.get, Reader.mesh, Reader.material, SceneBuilder.instance, SceneBuilder.point_light, SceneBuilder.spot_light, SceneBuilder.sun]
 @source_file crates/concordia-pathtrace/src/world.rs
-@source_line 88
+@source_line 95
 
 ---
 
@@ -1034,7 +1130,7 @@
 @sig (mut self, assets: dyn AssetSource, id: EntityId, r: AssetRef) -> MeshId ! PathTraceError
 @calls [concordia-assets.AssetSource.mesh, SceneBuilder.mesh]
 @source_file crates/concordia-pathtrace/src/world.rs
-@source_line 117
+@source_line 124
 
 ---
 
@@ -1042,7 +1138,7 @@
 @sig (mut self, assets: dyn AssetSource, id: EntityId, r: AssetRef) -> MaterialId ! PathTraceError
 @calls [concordia-assets.AssetSource.material, SceneBuilder.material, concordia-material.MaterialProgram.compile, Reader.texture]
 @source_file crates/concordia-pathtrace/src/world.rs
-@source_line 137
+@source_line 144
 
 ---
 
@@ -1051,7 +1147,7 @@
 @sig (mut self, assets: dyn AssetSource, id: EntityId, material: AssetRef, t: AssetRef) -> None ! PathTraceError
 @calls [concordia-assets.AssetSource.texture, SceneBuilder.texture]
 @source_file crates/concordia-pathtrace/src/world.rs
-@source_line 163
+@source_line 170
 
 ---
 
@@ -1060,7 +1156,7 @@
 @sig (mut self, view: View) -> None ! PathTraceError
 @calls [concordia-render-types.pick_camera, SceneBuilder.camera, look]
 @source_file crates/concordia-pathtrace/src/world.rs
-@source_line 181
+@source_line 188
 
 ---
 
@@ -1073,7 +1169,7 @@
   | Texture — A texture
 @implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord]
 @source_file crates/concordia-pathtrace/src/world.rs
-@source_line 248
+@source_line 255
 
 ---
 
@@ -1087,7 +1183,7 @@
 @methods load, mesh, material, texture
 @implements [Debug, Default, AssetSource]
 @source_file crates/concordia-pathtrace/src/world.rs
-@source_line 259
+@source_line 266
 
 ---
 
@@ -1096,7 +1192,7 @@
 @sig (refs: [(AssetKind, AssetRef)], source: dyn AssetSource) -> LoadedAssets
 @calls [concordia-assets.AssetSource.mesh, concordia-assets.AssetSource.material, concordia-assets.AssetSource.texture]
 @source_file crates/concordia-pathtrace/src/world.rs
-@source_line 267
+@source_line 274
 
 ---
 
@@ -1105,7 +1201,7 @@
 @calls [loaded]
 @trait_impl AssetSource
 @source_file crates/concordia-pathtrace/src/world.rs
-@source_line 307
+@source_line 314
 
 ---
 
@@ -1114,7 +1210,7 @@
 @calls [loaded]
 @trait_impl AssetSource
 @source_file crates/concordia-pathtrace/src/world.rs
-@source_line 310
+@source_line 317
 
 ---
 
@@ -1123,7 +1219,7 @@
 @calls [loaded]
 @trait_impl AssetSource
 @source_file crates/concordia-pathtrace/src/world.rs
-@source_line 313
+@source_line 320
 
 ---
 
@@ -1140,7 +1236,7 @@
 @purpose Rec
 @sig (c: Vec3) -> f32
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 80
+@source_line 102
 
 ---
 
@@ -1149,14 +1245,14 @@
 @sig (scene: Scene, settings: Settings) -> HdrImage ! PathTraceError
 @calls [cpu::validate, pixel]
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 117
+@source_line 139
 
 ---
 
 @fn cpu::validate
 @sig (s: Settings) -> None ! PathTraceError
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 137
+@source_line 159
 
 ---
 
@@ -1165,7 +1261,7 @@
 @sig (scene: Scene, s: Settings, x: u32, y: u32) -> [f32; 3]
 @calls [FireflyCap.nits, SampleStream.new, camera_ray, cpu::trace]
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 155
+@source_line 177
 
 ---
 
@@ -1174,7 +1270,7 @@
 @sig (camera: CameraSetup, s: Settings, x: u32, y: u32, rng: SampleStream) -> Ray
 @calls [SampleStream.next_f32]
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 168
+@source_line 190
 
 ---
 
@@ -1182,34 +1278,61 @@
 @sig (scene: Scene, ray: Ray, hit: InstanceHit) -> Surface
 @calls [concordia-bvh.Accel.instances, concordia-bvh.Accel.meshes, concordia-bvh.Bvh.triangles, Scene.uv]
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 231
+@source_line 253
 
 ---
 
 @fn cpu::trace
 @purpose The radiance arriving along `ray` (not yet exposed)
-@sig (scene: Scene, ray: Ray, rng: SampleStream, max_bounces: u32, cap: f32?) -> Vec3
-@calls [concordia-bvh.Accel.intersect, power, EnvMap.pdf, FireflyCap.limit, EnvMap.radiance, surface, Shading.at, passes_through, offset, concordia-material.MaterialProgram.unlit, emitter_pdf, direct, sample_bsdf, concordia-material.MaterialProgram.eval, SampleStream.next_f32]
+@sig (scene: Scene, ray: Ray, rng: SampleStream, s: Settings, cap: f32?) -> Vec3
+@calls [walk]
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 261
+@source_line 284
 
 ---
 
-@fn passes_through
-@purpose Whether the path passes through a cut-out (below its cutoff) or blended (by coverage) surface
-@sig (m: SceneMaterial, sh: Shading, rng: SampleStream) -> bool
+@fn walk
+@purpose One path from `start` (ray, throughput, bounce); `fog` takes the camera segments' fog continuations (None: the path...
+@sig (scene: Scene, start: (Ray, Vec3, u32), rng: SampleStream, (s,cap): (Settings, f32?), fog_path: FogPath?) -> Vec3
+@calls [LightPaths.keeps_direct, concordia-bvh.Accel.intersect, Scene.active_fog, through_fog, FogPath.offer, concordia-render-types.Fog.transmittance, power, EnvMap.pdf, FireflyCap.limit, EnvMap.radiance, surface, Shading.at, meet, offset, concordia-material.MaterialProgram.unlit, emitter_pdf, direct, sample_bsdf, concordia-material.MaterialProgram.eval, SampleStream.next_f32]
+@source_file crates/concordia-pathtrace/src/cpu.rs
+@source_line 319
+
+---
+
+@fn meet
+@purpose Whether the path passes `m` at a point shaded `sh`
+@sig (m: SceneMaterial, sh: Shading, rng: SampleStream) -> Meet
 @calls [concordia-material.MaterialProgram.unlit, SampleStream.next_f32]
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 337
+@source_line 433
+
+---
+
+@fn shadow_through
+@purpose The fraction of light a shadow ray carries past a surface it meets: none past an opaque one or a cut-out at or above...
+@sig (scene: Scene, hit: InstanceHit) -> f32
+@calls [concordia-bvh.Accel.instances, Scene.uv, Shading.at, concordia-material.MaterialProgram.unlit]
+@source_file crates/concordia-pathtrace/src/cpu.rs
+@source_line 452
 
 ---
 
 @fn direct
 @purpose Light arriving directly from the lights, the sky and one emitting triangle (MIS-weighted against BSDF sampling for...
-@sig (scene: Scene, surf: Surface, sh: Shading, v: Vec3, rng: SampleStream) -> Vec3
-@calls [arriving, toward_size, blocked, concordia-material.MaterialProgram.eval, EnvMap.sample, SampleStream.next_f32, power, bsdf_pdf, sample_emitter]
+@sig (scene: Scene, surf: Surface, sh: Shading, v: Vec3, rng: SampleStream, lights: bool) -> Vec3
+@calls [arriving, toward_size, transmittance, concordia-material.MaterialProgram.eval, EnvMap.sample, SampleStream.next_f32, power, bsdf_pdf, sample_emitter]
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 351
+@source_line 471
+
+---
+
+@fn through_fog
+@purpose The light the fog scatters once toward the camera along `ray` before `reach` (not yet exposed): one point drawn by...
+@sig (scene: Scene, fog: Fog, ray: Ray, reach: f32, rng: SampleStream) -> (Vec3, (Ray, Vec3)?)
+@calls [SampleStream.next_f32, concordia-render-types.Fog.transmittance, concordia-render-types.Fog.distance_for_depth, arriving, toward_size, transmittance_from, concordia-render-types.Fog.phase, concordia-render-types.Fog.sample_phase]
+@source_file crates/concordia-pathtrace/src/cpu.rs
+@source_line 524
 
 ---
 
@@ -1218,7 +1341,7 @@
 @sig (light: Light, p: Vec3, centre: (Vec3, f32), rng: SampleStream) -> (Vec3, f32)
 @calls [SampleStream.next_f32, orthonormal]
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 387
+@source_line 567
 
 ---
 
@@ -1226,7 +1349,7 @@
 @purpose Two unit vectors perpendicular to `n` and to each other
 @sig (n: Vec3) -> (Vec3, Vec3)
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 421
+@source_line 601
 
 ---
 
@@ -1235,16 +1358,25 @@
 @sig (light: Light, p: Vec3) -> (Vec3, f32, Vec3)?
 @calls [concordia-render-types.distance_window, concordia-render-types.SpotCone.attenuation]
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 427
+@source_line 607
 
 ---
 
-@fn blocked
-@purpose True if something lies between the surface and the point `dist` along `l` (or anywhere along `l` when `dist` is...
-@sig (scene: Scene, surf: Surface, l: Vec3, dist: f32) -> bool
-@calls [offset, concordia-bvh.Accel.occluded]
+@fn transmittance
+@purpose The fraction of light reaching the surface from the point `dist` along `l` (or from anywhere along `l` when `dist`...
+@sig (scene: Scene, surf: Surface, l: Vec3, dist: f32) -> f32
+@calls [transmittance_from, offset]
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 466
+@source_line 646
+
+---
+
+@fn transmittance_from
+@purpose The fraction of light reaching `origin` from the point `dist` along `l` from `p`: 1 when nothing lies between, else...
+@sig (scene: Scene, origin: Vec3, p: Vec3, l: Vec3, dist: f32) -> f32
+@calls [concordia-bvh.Accel.occluded, concordia-bvh.Accel.intersect, shadow_through, offset]
+@source_file crates/concordia-pathtrace/src/cpu.rs
+@source_line 653
 
 ---
 
@@ -1253,14 +1385,14 @@
 @sig (scene: Scene, p: Vec3, u0: f32, u1: f32, u2: f32) -> (Vec3, f32, Vec3, f32)?
 @calls [total_emitter_area, concordia-bvh.Accel.instances, Scene.uv, Shading.at]
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 483
+@source_line 685
 
 ---
 
 @fn total_emitter_area
 @sig (scene: Scene) -> f32
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 520
+@source_line 722
 
 ---
 
@@ -1269,7 +1401,7 @@
 @sig (scene: Scene, surf: Surface, dir: Vec3) -> f32
 @calls [total_emitter_area]
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 531
+@source_line 733
 
 ---
 
@@ -1278,7 +1410,7 @@
 @sig (sh: Shading, n: Vec3, v: Vec3, rng: SampleStream) -> (Vec3, f32)?
 @calls [SampleStream.next_f32, cosine, concordia-material.importance_ggx, bsdf_pdf]
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 543
+@source_line 745
 
 ---
 
@@ -1287,14 +1419,14 @@
 @sig (sh: Shading, n: Vec3, v: Vec3, l: Vec3) -> f32
 @calls [d_ggx]
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 558
+@source_line 760
 
 ---
 
 @fn d_ggx
 @sig (noh: f32, a: f32) -> f32
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 574
+@source_line 776
 
 ---
 
@@ -1302,7 +1434,7 @@
 @purpose A cosine-distributed direction around `n`
 @sig (n: Vec3, u: f32, w: f32) -> Vec3
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 581
+@source_line 783
 
 ---
 
@@ -1310,7 +1442,7 @@
 @purpose Veach's power heuristic (β = 2) for a sample drawn with density `a` against one of `b`
 @sig (a: f32, b: f32) -> f32
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 590
+@source_line 792
 
 ---
 
@@ -1318,7 +1450,7 @@
 @purpose How far to move off a surface at `p` so rays don't hit it again
 @sig (p: Vec3) -> f32
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 596
+@source_line 798
 
 ---
 
@@ -1398,19 +1530,28 @@
 
 ---
 
+@fn fog_rows
+@purpose The fog's two header rows: [density, falloff, base height, anisotropy], [albedo, active]
+@sig (scene: Scene) -> [Row; 2]
+@calls [Scene.active_fog, f4]
+@source_file crates/concordia-pathtrace/src/gpu.rs
+@source_line 395
+
+---
+
 @fn shading_rows
 @purpose Four rows per instance: the normal matrix (3) and `[mesh, material]`
 @sig (scene: Scene) -> [Row]
 @calls [concordia-bvh.Accel.instances, f4, row3]
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 392
+@source_line 411
 
 ---
 
 @fn row3
 @sig (m: Mat3, r: usize) -> [f32; 4]
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 401
+@source_line 420
 
 ---
 
@@ -1419,7 +1560,7 @@
 @sig (scene: Scene) -> ([Row], [Row]) ! PathTraceError
 @calls [concordia-material.material_rows, concordia-material.MaterialProgram.unlit, f4]
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 406
+@source_line 425
 
 ---
 
@@ -1428,7 +1569,7 @@
 @sig (lights: [Light]) -> [Row]
 @calls [f4]
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 445
+@source_line 464
 
 ---
 
@@ -1437,7 +1578,7 @@
 @sig () -> [Row]
 @calls [concordia-material.direct_lut_cached, concordia-material.sheen_lut_cached, f4]
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 489
+@source_line 508
 
 ---
 
@@ -1446,7 +1587,7 @@
 @sig (device: dyn Device, data: bytes) -> Buffer ! PathTraceError
 @calls [concordia-rhi.upload]
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 502
+@source_line 521
 
 ---
 
@@ -1454,7 +1595,7 @@
 @sig (device: dyn Device, buffer: Buffer, size: u64) -> bytes ! PathTraceError
 @calls [concordia-rhi.download]
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 506
+@source_line 525
 
 ---
 
@@ -1462,49 +1603,49 @@
 @sig (device: dyn Device, list: CommandList) -> None ! PathTraceError
 @calls [concordia-rhi.submit_and_wait]
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 510
+@source_line 529
 
 ---
 
 @fn push
 @sig (words: [u32]) -> Command
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 514
+@source_line 533
 
 ---
 
 @fn default_width
 @sig () -> u32
 @source_file crates/concordia-pathtrace/src/module.rs
-@source_line 136
+@source_line 151
 
 ---
 
 @fn default_height
 @sig () -> u32
 @source_file crates/concordia-pathtrace/src/module.rs
-@source_line 139
+@source_line 154
 
 ---
 
 @fn default_spp
 @sig () -> u32
 @source_file crates/concordia-pathtrace/src/module.rs
-@source_line 142
+@source_line 157
 
 ---
 
 @fn default_seed
 @sig () -> u32
 @source_file crates/concordia-pathtrace/src/module.rs
-@source_line 145
+@source_line 160
 
 ---
 
 @fn default_bounces
 @sig () -> u32
 @source_file crates/concordia-pathtrace/src/module.rs
-@source_line 148
+@source_line 163
 
 ---
 
@@ -1513,7 +1654,7 @@
 @sig (engine: Engine, p: CaptureReferenceParams) -> Traced ! ApiError
 @calls [concordia-api.ApiError.new, asset_refs, concordia-api.Engine.world, concordia-api.Engine.state_mut, LoadedAssets.load, concordia-api/methods.EntityRef.resolve, scene_from_world, backend, render]
 @source_file crates/concordia-pathtrace/src/module.rs
-@source_line 210
+@source_line 225
 
 ---
 
@@ -1521,7 +1662,7 @@
 @sig (p: CaptureReferenceParams) -> None ! ApiError
 @calls [concordia-api.ApiError.new, concordia-api.ApiError.suggest]
 @source_file crates/concordia-pathtrace/src/module.rs
-@source_line 264
+@source_line 283
 
 ---
 
@@ -1530,7 +1671,7 @@
 @sig (engine: Engine, want: ReferenceBackend) -> (Backend, ReferenceBackend) ! ApiError
 @calls [concordia-api.Engine.project, concordia-api.Engine.state_mut, concordia-api.ApiError.new, concordia-api.ApiError.suggest]
 @source_file crates/concordia-pathtrace/src/module.rs
-@source_line 280
+@source_line 299
 
 ---
 
@@ -1539,7 +1680,7 @@
 @sig (e: PathTraceError) -> ApiError
 @calls [concordia-api.ApiError.new, concordia-api.ApiError.suggest]
 @source_file crates/concordia-pathtrace/src/module.rs
-@source_line 355
+@source_line 374
 
 ---
 
@@ -1556,7 +1697,7 @@
 @sig (program: MaterialProgram) -> [f32]
 @calls [concordia-material.MaterialProgram.slabs]
 @source_file crates/concordia-pathtrace/src/scene.rs
-@source_line 359
+@source_line 370
 
 ---
 
@@ -1565,7 +1706,7 @@
 @sig (meshes: [Bvh], instances: [Instance], shading: [InstanceShading], materials: [SceneMaterial]) -> [Emitter]
 @calls [concordia-bvh.Bvh.triangles]
 @source_file crates/concordia-pathtrace/src/scene.rs
-@source_line 392
+@source_line 408
 
 ---
 
@@ -1573,7 +1714,7 @@
 @purpose Normalized cumulative sums (first entry 0, last 1); empty for no weights
 @sig (weights: impl Iterator[Item=f32]) -> [f32]
 @source_file crates/concordia-pathtrace/src/scene.rs
-@source_line 421
+@source_line 437
 
 ---
 
@@ -1588,7 +1729,7 @@
 @fn scene_from_world
 @purpose The scene `world` shows from `view`, its assets loaded from `assets`
 @sig (world: World, assets: dyn AssetSource, view: View) -> Scene ! PathTraceError
-@calls [concordia-scene.world_transforms, SceneBuilder.new, concordia-terra.World.entity_ids_sorted, concordia-terra.World.get, concordia-scene.WorldTransforms.get, Reader.entity, concordia-assets.AssetSource.texture, EnvMap.new, SceneBuilder.environment_with_background, Reader.camera, SceneBuilder.build]
+@calls [concordia-scene.world_transforms, SceneBuilder.new, concordia-terra.World.entity_ids_sorted, concordia-terra.World.get, concordia-scene.WorldTransforms.get, Reader.entity, concordia-assets.AssetSource.texture, EnvMap.new, SceneBuilder.environment_with_background, SceneBuilder.fog, Reader.camera, SceneBuilder.build]
 @source_file crates/concordia-pathtrace/src/world.rs
 @source_line 37
 
@@ -1598,7 +1739,7 @@
 @purpose Camera → world for an eye looking at `target` (Y up; −Z forward)
 @sig (eye: Vec3, target: Vec3) -> Mat4 ! PathTraceError
 @source_file crates/concordia-pathtrace/src/world.rs
-@source_line 210
+@source_line 217
 
 ---
 
@@ -1607,11 +1748,11 @@
 @sig (world: World) -> [(AssetKind, AssetRef)]
 @calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get]
 @source_file crates/concordia-pathtrace/src/world.rs
-@source_line 232
+@source_line 239
 
 ---
 
 @fn loaded
 @sig [T: Clone](map: dict[AssetRef, Result[T, str]], r: AssetRef) -> T ! str
 @source_file crates/concordia-pathtrace/src/world.rs
-@source_line 297
+@source_line 304
