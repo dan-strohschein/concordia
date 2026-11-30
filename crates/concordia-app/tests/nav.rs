@@ -205,7 +205,8 @@ fn navmesh_debug_layer_draws_a_fixture_level() {
     if !has_gpu() {
         return;
     }
-    let mut stage = Stage::new("[physics]\n\n[nav]\n\n[assets]\n\n[render]\n");
+    // GI off: Photon (the default since 9.10b2) converges frame to frame, and this compares frames.
+    let mut stage = Stage::new("[physics]\n\n[nav]\n\n[assets]\n\n[render]\ngi = \"off\"\n");
     fixture_level(&mut stage);
     let shot = |stage: &mut Stage, debug: Value| {
         decode(&stage.ok(
