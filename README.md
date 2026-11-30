@@ -528,7 +528,7 @@ Every milestone ends in an executable gate test.
 | **M6** Evolve | Native and WASM plugins whose APIs become MCP tools | Planned. Next: refinement |
 | **M7** Terra at scale, performance and quality | 100,000 crowd agents at 60 Hz, deterministic; the engine's perf budgets and quality gaps | 🛠️ In progress (7.0, the Terra rename, done). Next: perf measurement (7.0b), then M8's agent demo and budgets (7.0c) and M9's known lighting gaps (7.0d) |
 | **M8** Advanced physics | Destruction and GPU garments, plus Vulkan on real GPUs | ✅ Done. Fractured pieces keeping the source's UVs (8.15) is still planned; the agent demo and the perf budgets moved to M7 |
-| **M9** Photon | Fully dynamic GI and reflections, translucency and fog | 🛠️ Mostly done: every feature step is in. Next: the gate (9.10) |
+| **M9** Photon | Fully dynamic GI and reflections, translucency and fog | ✅ Gate run (2026-11-30): passes on Linux/Vulkan and on the M3 Pro, apart from one fog hall view on Metal with hardware RT until its references are re-traced there. Photon is the default GI; its frame cost and known quality gaps moved to M7 (7.0d) |
 | **M10** Advanced shadows | Translucent and coloured shadows, SMRT for sized lights, the TAA trail behind moving shadows, per-view VSM caching, Photon's card shadows past the clipmap | Refined (the tiled atlas dropped). Next: the author's remaining decisions, then measurement and the gate scenes (10.0) |
 | **M11** Sparx | GPU particles written in Slang | 🛠️ Started: its ADR, the `#line` spike on MSL and SPIR-V, and `concordia-sparx` with the `.vfx.ron` format and its validation. In progress: attribute layouts (11.2) and the module contract (11.3a) |
 | **M12** Rigging | Procedural rigs and in-engine keyframing | Planned |
