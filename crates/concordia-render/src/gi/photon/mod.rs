@@ -19,6 +19,8 @@ mod coat_reflection_tests;
 #[cfg(test)]
 mod denoise_tests;
 pub(crate) mod gather;
+#[cfg(test)]
+mod medium_reflection_tests;
 pub(crate) mod radiance_cache;
 #[cfg(test)]
 mod radiance_cache_tests;

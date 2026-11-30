@@ -87,6 +87,51 @@ fn gi_furnace_test_no_energy_gain() {
     );
 }
 
+/// The furnace for reflections (M9 9.7d): their hits take the larger of the card's radiosity and
+/// the radiance cache's irradiance, which must not add light. In the same furnace every wall's
+/// radiance is Le / (1 − ρ) = 2, so the floor's first lobe reflects 2, never more.
+#[test]
+fn reflection_furnace_test_no_energy_gain() {
+    let Some(mut r) = photon() else {
+        return;
+    };
+    let mut boxes = Boxes::new();
+    let walls = boxes.material("wall", RHO, 1.0);
+    room(
+        &mut boxes,
+        &walls,
+        Vec3::new(-2.0, 0.0, -2.0),
+        Vec3::new(2.0, 3.0, 2.0),
+    );
+    let expected = 1.0 / (1.0 - RHO);
+    let mut last = 0.0;
+    for frame in 0..80 {
+        boxes.frame(&mut r, Vec3::new(0.0, 2.5, 0.3), Vec3::new(0.0, 0.0, 0.0));
+        if frame % 10 == 9 {
+            let (texels, (w, h)) = r
+                .read_screen_reflection(super::gather::ReflectionLobe::First)
+                .expect("Photon traced reflections");
+            let (mx, my) = (w * 3 / 10, h * 3 / 10);
+            let (mut sum, mut n) = (0.0, 0);
+            for y in my..h - my {
+                for x in mx..w - mx {
+                    sum += texels[(y * w + x) as usize][1];
+                    n += 1;
+                }
+            }
+            last = sum / n as f32;
+            assert!(
+                last <= expected * 1.05,
+                "frame {frame}: reflected {last} over Le / (1 − ρ) = {expected}"
+            );
+        }
+    }
+    assert!(
+        (last - expected).abs() <= 0.1 * expected,
+        "reflections settled at {last}, not {expected}"
+    );
+}
+
 #[test]
 fn emissive_surfaces_light_a_dark_room() {
     let Some(mut r) = photon() else {
