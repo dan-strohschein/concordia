@@ -4,7 +4,10 @@
 // forward pass reads them), weighted by the phase function toward the camera. `fog_integrate`: per
 // column, front to back, each slice's scattering in closed form (albedo × light × (1 − e^−τ), τ the
 // slice's optical depth along the froxel's ray, exact for height fog) and the transmittance so far.
+// `fog_light` (M9 9.8b1): the lighting volume, per froxel the irradiance GI's radiance cache holds
+// facing each axis direction, which `fog_inject` scatters too and translucent surfaces read.
 import bindless;
+import radiance_cache;
 import forward;
 import light;
 import fog_medium;
@@ -53,13 +56,34 @@ void fog_inject(uint3 id : SV_DispatchThreadID, uniform FogPush push) {
     float3 ray = normalize(x - from);
     float2 px = (float2(id.xy) + 0.5) / float2(f.grid.xy) * frame.screen.xy;
     float3 light = float3(0.0);
-    if (any(frame.light_radiance.rgb > 0.0)) {
+    // The `gi_only` view shows indirect light: the lights' single scattering is left out, as the
+    // path tracer's indirect render leaves it out.
+    bool direct = frame.debug.x != MODE_GI_ONLY;
+    if (direct && any(frame.light_radiance.rgb > 0.0)) {
         float3 to_sun = -normalize(frame.light_dir.xyz);
         float shadow = frame.vsm.x != 0 ? vsm_sun_shadow(frame, x, to_sun, to_sun, px) : sun_shadow(frame, x, to_sun, to_sun);
         light += frame.light_radiance.rgb * shadow * fog_phase(m, dot(to_sun, ray));
     }
-    light += fog_punctual(frame, m, px, x, ray);
+    if (direct) { light += fog_punctual(frame, m, px, x, ray); }
+    if (light_on(f)) { light += light_inscatter(f, id, ray, m.g); }
     g_storage.tex3d[f.tex.x][id] = float4(light, 0.0);
+}
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void fog_light(uint3 id : SV_DispatchThreadID, uniform FogPush push) {
+    FogVolume* f = fog_volume(push.params);
+    if (any(id >= f.grid.xyz) || !light_on(f)) return;
+    Frame* frame = (Frame*)g_buffers.ptr[push.frame];
+    float3 x = fog_point(f, column_ndc(f, id.xy), fog_depth_at(f, (float(id.z) + 0.5) / float(f.grid.z)));
+    float exposure = asfloat(frame.debug.y);
+    uint table = f.light.y - 1;
+    const float3 axes[6] = { float3(1, 0, 0), float3(-1, 0, 0), float3(0, 1, 0), float3(0, -1, 0), float3(0, 0, 1), float3(0, 0, -1) };
+    for (uint k = 0; k < LIGHT_FACES; k++) {
+        float4 share;
+        float3 e = cache_irradiance(table, x, axes[k], -axes[k], share) * exposure;
+        g_storage.tex3d[f.light.x][uint3(id.x + k * f.grid.x, id.y, id.z)] = float4(e, 0.0);
+    }
 }
 
 [shader("compute")]

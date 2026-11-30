@@ -303,6 +303,7 @@ impl Technique for PhotonTechnique {
             view: gi_view
                 .and(parts.view.as_ref())
                 .and_then(ViewPass::target_index),
+            radiance: table,
         }))
     }
 

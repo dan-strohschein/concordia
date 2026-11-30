@@ -279,30 +279,71 @@ fn surface(scene: &Scene, ray: &Ray, hit: &InstanceHit) -> Surface {
 
 /// The radiance arriving along `ray` (not yet exposed). A light hit after `bounce` bounces came
 /// over `bounce` surfaces, a light sample at that bounce over one more; `cap` (cd/m²) limits
-/// those of two or more. `s.light` may leave out the first surface's direct light.
-fn trace(
+/// those of two or more. `s.light` may leave out the first surface's direct light. The camera's
+/// path, then the path the fog's light continues on from one of its scattering points (M9 9.8b1).
+fn trace(scene: &Scene, ray: Ray, rng: &mut SampleStream, s: &Settings, cap: Option<f32>) -> Vec3 {
+    let mut fog = FogPath::default();
+    let mut radiance = walk(scene, (ray, Vec3::ONE, 0), rng, (s, cap), Some(&mut fog));
+    if let Some((ray, beta)) = fog.chosen() {
+        radiance += walk(scene, (ray, beta, 1), rng, (s, cap), None);
+    }
+    radiance
+}
+
+/// Where the fog's scattered light continues (M9 9.8b1): one of the camera's fog segments' scattering
+/// points (each kept with probability 1 / the segments so far, so the one kept weighs their count),
+/// a direction drawn by the phase function toward the camera, and the throughput to it.
+#[derive(Default)]
+struct FogPath {
+    kept: Option<(Ray, Vec3)>,
+    seen: u32,
+}
+
+impl FogPath {
+    /// Offers a continuation; draws a number only from the second on.
+    fn offer(&mut self, ray: Ray, beta: Vec3, rng: &mut SampleStream) {
+        self.seen += 1;
+        if self.seen == 1 || rng.next_f32() * (self.seen as f32) < 1.0 {
+            self.kept = Some((ray, beta));
+        }
+    }
+
+    /// The kept continuation, weighed by how many were offered.
+    fn chosen(self) -> Option<(Ray, Vec3)> {
+        self.kept.map(|(ray, beta)| (ray, beta * self.seen as f32))
+    }
+}
+
+/// One path from `start` (ray, throughput, bounce); `fog` takes the camera segments' fog
+/// continuations (None: the path doesn't meet the fog).
+fn walk(
     scene: &Scene,
-    mut ray: Ray,
+    start: (Ray, Vec3, u32),
     rng: &mut SampleStream,
-    s: &Settings,
-    cap: Option<f32>,
+    (s, cap): (&Settings, Option<f32>),
+    mut fog_path: Option<&mut FogPath>,
 ) -> Vec3 {
     let exposure = scene.camera.exposure.max(f32::MIN_POSITIVE);
-    let (mut radiance, mut beta) = (Vec3::ZERO, Vec3::ONE);
-    // The density the last bounce drew `ray` with (None: camera ray, no MIS).
+    let (mut ray, mut beta, mut bounce) = start;
+    let mut radiance = Vec3::ZERO;
+    // The density the last bounce drew `ray` with (None: camera ray or the fog's, no MIS).
     let mut last_pdf: Option<f32> = None;
-    let (mut bounce, mut passes) = (0, 0);
+    let mut passes = 0;
     loop {
         let direct_kept = s.light.keeps_direct(bounce);
         let found = scene.accel.intersect(&ray);
         if bounce == 0
             && let Some(fog) = scene.active_fog()
+            && let Some(paths) = fog_path.as_deref_mut()
         {
             let reach = found.as_ref().map_or(f32::INFINITY, |h| h.t);
             // An indirect render leaves out the lights' single scattering too (drawn either way).
-            let scattered = through_fog(scene, fog, &ray, reach, rng);
+            let (scattered, onward) = through_fog(scene, fog, &ray, reach, rng);
             if direct_kept {
                 radiance += beta * scattered;
+            }
+            if let Some((ray, weight)) = onward.filter(|(_, w)| w.max_element() > 0.0) {
+                paths.offer(ray, beta * weight, rng);
             }
             beta *= fog.transmittance(ray.origin, ray.dir, reach);
         }
@@ -476,13 +517,21 @@ fn direct(
 }
 
 /// The light the fog scatters once toward the camera along `ray` before `reach` (not yet exposed):
-/// one point drawn by optical depth over the segment, lit by every light it sees (M9 9.8a2).
-/// Always draws one random number, then the lights' as `direct` does.
-fn through_fog(scene: &Scene, fog: &Fog, ray: &Ray, reach: f32, rng: &mut SampleStream) -> Vec3 {
+/// one point drawn by optical depth over the segment, lit by every light it sees (M9 9.8a2), and
+/// the ray the light the point gathers from the scene arrives along, drawn by the phase function,
+/// with its weight (albedo × (1 − T); M9 9.8b1). Always draws one random number, then the lights'
+/// as `direct` does, then two for the direction.
+fn through_fog(
+    scene: &Scene,
+    fog: &Fog,
+    ray: &Ray,
+    reach: f32,
+    rng: &mut SampleStream,
+) -> (Vec3, Option<(Ray, Vec3)>) {
     let u = rng.next_f32();
     let scatter = 1.0 - fog.transmittance(ray.origin, ray.dir, reach);
     if scatter <= 0.0 {
-        return Vec3::ZERO;
+        return (Vec3::ZERO, None);
     }
     let depth = -(1.0 - u * scatter).max(f32::MIN_POSITIVE).ln();
     let t = fog
@@ -500,7 +549,15 @@ fn through_fog(scene: &Scene, fog: &Fog, ray: &Ray, reach: f32, rng: &mut Sample
             }
         }
     }
-    Vec3::from_array(fog.albedo) * scatter * sum
+    let weight = Vec3::from_array(fog.albedo) * scatter;
+    let (a, b) = (rng.next_f32(), rng.next_f32());
+    let onward = Ray {
+        origin: x,
+        dir: fog.sample_phase(ray.dir, a, b),
+        t_min: 0.0,
+        t_max: f32::INFINITY,
+    };
+    (weight * sum, Some((onward, weight)))
 }
 
 /// The shadow ray for a light with a size (M4 4.7d): a direction uniform by solid angle in the cone

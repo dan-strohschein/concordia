@@ -9,7 +9,8 @@ import fog_medium;
 
 // The parameter block (`froxel::param_rows`): grid (x, y, z, reach as float bits); camera → world
 // rows; projection (x and y per unit NDC, ortho?, 0); medium (density, falloff, base, g); albedo;
-// textures (scattering, integrated; 3D bindless indices).
+// textures (scattering, integrated; 3D bindless indices); light (the lighting volume's texture,
+// the radiance cache table + 1 (0: no lighting volume), 0, 0; M9 9.8b1).
 public struct FogVolume {
     public uint4 grid;
     public float4 cam0; public float4 cam1; public float4 cam2;
@@ -17,6 +18,7 @@ public struct FogVolume {
     public float4 medium;
     public float4 albedo;
     public uint4 tex;
+    public uint4 light;
 };
 
 public FogVolume* fog_volume(uint params) { return (FogVolume*)g_buffers.ptr[params]; }
@@ -81,4 +83,51 @@ public float3 fog_apply(uint params, float2 uv, float3 world, float depth, float
 public float3 fog_apply_far(uint params, float2 uv, float3 color) {
     float4 v = fog_at(params, uv, 1e30);
     return color * v.a + v.rgb;
+}
+
+// The lighting volume (M9 9.8b1), fed from GI's radiance cache: at each froxel's centre the
+// irradiance (exposed) facing each of the six axis directions (an ambient cube: +x, −x, +y, −y,
+// +z, −z), side by side across one texture six grids wide.
+public static const uint LIGHT_FACES = 6;
+
+// Whether the block's lighting volume holds light.
+public bool light_on(FogVolume* f) { return f.light.y != 0; }
+
+// The irradiance facing `face` at froxel `id`.
+public float3 light_face_at(FogVolume* f, uint3 id, uint face) {
+    return g_textures.tex3d[f.light.x].Load(int4(int3(id.x + face * f.grid.x, id.y, id.z), 0)).rgb;
+}
+
+// The irradiance facing `face` at screen position `uv` and view depth `depth`, filtered between
+// froxel centres within the face's grid.
+float3 light_face(FogVolume* f, uint face, float2 uv, float depth) {
+    float w = sqrt(max(depth, 0.0) / asfloat(f.grid.w));
+    float x = clamp(uv.x * float(f.grid.x), 0.5, float(f.grid.x) - 0.5) + float(face * f.grid.x);
+    float3 at = float3(x / float(f.grid.x * LIGHT_FACES), uv.y, w);
+    return g_textures.tex3d[f.light.x].SampleLevel(g_textures.samplers[SAMPLER_LINEAR_CLAMP], at, 0.0).rgb;
+}
+
+// The irradiance (exposed) on a surface facing unit `n` at screen position `uv` and view depth
+// `depth`: the ambient cube's three faces toward `n`, weighted by n².
+public float3 light_irradiance(uint params, float2 uv, float depth, float3 n) {
+    FogVolume* f = fog_volume(params);
+    float3 sq = n * n;
+    return sq.x * light_face(f, n.x >= 0.0 ? 0 : 1, uv, depth)
+         + sq.y * light_face(f, n.y >= 0.0 ? 2 : 3, uv, depth)
+         + sq.z * light_face(f, n.z >= 0.0 ? 4 : 5, uv, depth);
+}
+
+// The radiance (exposed) the light arriving at froxel `id` from every direction scatters toward a
+// camera looking along unit `ray`, per unit scattering: ∫ phase × L dω for radiance linear in
+// direction (L(l) = a + b·l with πa the cube's mean and (2π/3) b its half-differences), which is
+// a + g b·ray under Henyey–Greenstein.
+public float3 light_inscatter(FogVolume* f, uint3 id, float3 ray, float g) {
+    float3 e[6];
+    float3 mean = float3(0.0);
+    for (uint k = 0; k < LIGHT_FACES; k++) {
+        e[k] = light_face_at(f, id, k);
+        mean += e[k] / 6.0;
+    }
+    float3 along = ((e[0] - e[1]) * ray.x + (e[2] - e[3]) * ray.y + (e[4] - e[5]) * ray.z) * 0.5;
+    return max(mean / 3.14159265 + g * along * (3.0 / (2.0 * 3.14159265)), float3(0.0));
 }

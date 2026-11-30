@@ -135,4 +135,22 @@ impl Fog {
         let denom = (1.0 + g * g - 2.0 * g * cos_theta).max(1e-6);
         (1.0 - g * g) / (4.0 * std::f32::consts::PI * denom * denom.sqrt())
     }
+
+    /// A unit direction drawn with density `phase(dir · axis)` per steradian from two uniform
+    /// numbers in [0, 1) (M9 9.8b1); `axis` is unit length.
+    pub fn sample_phase(&self, axis: Vec3, u: f32, w: f32) -> Vec3 {
+        let g = self.anisotropy;
+        let cos = if g.abs() < 1e-3 {
+            1.0 - 2.0 * u
+        } else {
+            let s = (1.0 - g * g) / (1.0 - g + 2.0 * g * u);
+            (1.0 + g * g - s * s) / (2.0 * g)
+        }
+        .clamp(-1.0, 1.0);
+        let sin = (1.0 - cos * cos).max(0.0).sqrt();
+        let phi = std::f32::consts::TAU * w;
+        let t = axis.any_orthonormal_vector();
+        let b = axis.cross(t);
+        (t * (phi.cos() * sin) + b * (phi.sin() * sin) + axis * cos).normalize()
+    }
 }

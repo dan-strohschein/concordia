@@ -1,0 +1,38 @@
+// M9 9.8b1's lighting-volume bars and their known gaps (`tests/integration/volume_light.rs`,
+// `concordia_tests::known_gap`). Values are relative errors against the path tracer's indirect
+// light (0.15: within 15%). A case listed here may not score worse than `measured` + `margin`, and
+// fails once it meets `limit` until it is removed. Measured on the RTX 3090 (Vulkan), 2026-11-29;
+// the fixes are M7 7.0d's.
+GateGaps(
+    // Path-tracer noise (1024 and 512 samples) and 8-bit steps between runs.
+    margin: 0.03,
+    bars: {
+        // The fog's bounce light over the black wall: the band's mean.
+        "fog_bounce": (
+            limit: 0.15,
+            // Probe GI (the low tier) misses: its probes, not the volume (a translucent surface reads
+            // them per pixel, as before 9.8b1).
+            hardware: {
+                "probes": (measured: 0.2614, plan: "M7 7.0d"),
+            },
+        ),
+        // The same, the worst 8 × 8 block.
+        "fog_bounce_blocks": (
+            limit: 0.25,
+            // Probe GI (the low tier) misses: its probes, not the volume (a translucent surface reads
+            // them per pixel, as before 9.8b1).
+            hardware: {
+                "probes": (measured: 0.3356, plan: "M7 7.0d"),
+            },
+        ),
+        // A translucent panel's indirect diffuse light.
+        "translucent_gi": (
+            limit: 0.15,
+            // Probe GI (the low tier) misses: its probes, not the volume (a translucent surface reads
+            // them per pixel, as before 9.8b1).
+            hardware: {
+                "probes": (measured: 0.2422, plan: "M7 7.0d"),
+            },
+        ),
+    },
+)

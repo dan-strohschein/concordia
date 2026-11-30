@@ -69,7 +69,8 @@ struct Frame {
     // gi_view.x = GI's debug view at half resolution + 1 (0: none; Photon, M9 9.9b; w 1 where it
     // holds radiance to expose).
     uint4 gi_view;
-    // Fog (M9 9.8a2): fog.x = the froxel volume's parameter block + 1 (0: none).
+    // Fog (M9 9.8a2): fog.x = the froxel volume's parameter block + 1 (0: none); fog.y = the same
+    // block + 1 when it holds the lighting volume (0: none; M9 9.8b1).
     uint4 fog;
 };
 // Per light: position+range, direction, exposed radiance, spot (scale, offset).
@@ -700,8 +701,11 @@ static float3 g_gi_reflection[3] = { float3(0.0), float3(0.0), float3(0.0) };
 static const uint NO_HAZE = 0xffffffff;
 static uint g_haze_closure = NO_HAZE;
 // Whether this pixel reads the screen's gathered light (`gi.z`, `gi.w`): made from the prepass's
-// opaque surfaces, so blended ones don't (M9 9.8a1; 9.8b lights them from a volume).
+// opaque surfaces, so blended ones don't (M9 9.8a1).
 static bool g_screen_gi = true;
+// Whether this (blended) pixel's diffuse GI is the froxel lighting volume's (`frame.fog.y`; M9
+// 9.8b1): GI with a radiance cache but no per-point probes.
+static bool g_volume_gi = false;
 
 // The half-resolution texture `index` + 1 at pixel `px`, exposed.
 float3 screen_light(Frame* frame, uint index, float2 px) {
@@ -754,9 +758,10 @@ void load_reflections(Frame* frame, float2 px, float dist, bool first_hazy, bool
 // How much of the environment's light reaches a surface facing `n` (M9 9.8b2): with Photon's
 // gather, the irradiance it gathered (the sky only where rays reach it) over the environment's
 // unoccluded irradiance, by luminance and at most 1; 1 without the gather. The environment's
-// reflections are normalized by it, so interiors don't reflect the open sky.
+// reflections are normalized by it, so interiors don't reflect the open sky. A blended pixel
+// under Photon measures it with the lighting volume's irradiance instead (M9 9.8b1).
 float sky_visibility(Frame* frame, float3 n) {
-    if (frame.gi.z == 0 || !g_screen_gi) { return 1.0; }
+    if (!((frame.gi.z != 0 && g_screen_gi) || g_volume_gi)) { return 1.0; }
     float3 w = float3(0.2126, 0.7152, 0.0722);
     float open = dot(sh_irradiance(frame, n) * frame.ibl.x, w);
     return open > 0.0 ? saturate(dot(g_gi_irradiance, w) / open) : 1.0;
@@ -779,7 +784,8 @@ float3 lobe_light(Frame* frame, uint k, float3 n, float3 r, float roughness) {
 
 // Closure `k` (its index in the program) lit by the environment, or by GI and its traced lobes.
 float3 ambient(Frame* frame, Closure c, float3 v, uint k) {
-    bool screen = frame.gi.z != 0 && g_screen_gi;
+    // The screen's gathered light, or a blended pixel's lighting volume (M9 9.8b1).
+    bool screen = (frame.gi.z != 0 && g_screen_gi) || g_volume_gi;
     bool gi = frame.gi.x != 0 || screen;
     bool traced = frame.gi.w != 0 && g_screen_gi;
     float3 gi_diffuse = gi ? c.diffuse * g_gi_irradiance : float3(0.0);
@@ -982,10 +988,24 @@ float3 punctual_single(Frame* frame, float4 frag, float3 world, float3 n, Closur
     return sum;
 }
 
-// `color` (exposed) at `world` seen through the fog, in the lit view only (M9 9.8a2); `coverage`
-// scales the fog's light for premultiplied blending.
+// How far in front of a surface the lighting volume is read (metres): the froxels and probes
+// beside a thin surface lie on both sides of it, and those behind see what it hides.
+static const float VOLUME_BIAS = 0.25;
+
+// The lighting volume's irradiance (exposed) on a surface at `world` facing `n` (M9 9.8b1), read
+// on the side it faces.
+float3 volume_irradiance(Frame* frame, float3 world, float3 n) {
+    float3 p = world + n * VOLUME_BIAS;
+    float2 uv = clip_uv(xform(frame.view_proj, float4(p, 1.0)));
+    float depth = -xform(frame.view, float4(p, 1.0)).z;
+    return light_irradiance(frame.fog.y - 1, saturate(uv), depth, n);
+}
+
+// `color` (exposed) at `world` seen through the fog, in the lit view and (with the fog's indirect
+// light only) the `gi_only` view (M9 9.8a2, 9.8b1); `coverage` scales the fog's light for
+// premultiplied blending.
 float3 fogged(Frame* frame, float4 frag, float3 world, float3 color, float coverage) {
-    if (frame.fog.x == 0 || frame.debug.x != 0) { return color; }
+    if (frame.fog.x == 0 || (frame.debug.x != 0 && frame.debug.x != MODE_GI_ONLY)) { return color; }
     float depth = -xform(frame.view, float4(world, 1.0)).z;
     return fog_apply(frame.fog.x - 1, frag.xy / frame.screen.xy, world, depth, color, coverage);
 }
@@ -1034,7 +1054,10 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     }
     if (mode == 6) { return float4(0.12, 0.06, 0.02, 1.0); } // added up per covering surface
     if (mode == 4) { return float4(run(frame, rows, EVAL_ALBEDO, v, v, i.uv, 0, false).color, 1.0); }
-    if (mode == MODE_GI_ONLY && (flags & FLAG_UNLIT) != 0) { return finish(blend, float3(0.0), program_alpha(rows, i.uv)); }
+    if (mode == MODE_GI_ONLY && (flags & FLAG_UNLIT) != 0) {
+        float coverage = program_alpha(rows, i.uv);
+        return finish(blend, fogged(frame, i.position, i.world, float3(0.0), blend ? coverage : 1.0), coverage);
+    }
     if (mode == 1 || (flags & FLAG_UNLIT) != 0) {
         Entry surface = run(frame, rows, EVAL_ALBEDO, v, v, i.uv, 0, blend);
         float3 shown = fogged(frame, i.position, i.world, surface.color + surface.emissive, blend ? surface.alpha : 1.0);
@@ -1077,6 +1100,10 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
         g_gi_irradiance = gi_irradiance(gi_volume(frame.gi.x - 1), i.world, geometric, v) * asfloat(frame.debug.y);
     }
     g_screen_gi = !blend;
+    // A blended pixel under Photon reads the froxel lighting volume (M9 9.8b1); under probe GI it
+    // keeps its own probes' light.
+    g_volume_gi = blend && frame.gi.x == 0 && frame.fog.y != 0;
+    if (g_volume_gi) { g_gi_irradiance = volume_irradiance(frame, i.world, geometric); }
     if (frame.gi.z != 0 && g_screen_gi) {
         g_gi_irradiance = g_textures.tex[in_table(frame.gi.z - 1)].Load(int3(int2(i.position.xy) / 2, 0)).rgb * asfloat(frame.debug.y);
     }
@@ -1087,7 +1114,10 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     if (mode == MODE_SCREEN_GATHER) { return float4(g_gi_irradiance / 3.14159265, 1.0); }
     Entry ambient_light = single ? covered(slab_entry(frame, c0, 0, EVAL_AMBIENT, v, v, 0, false), blend)
                                  : run(frame, rows, EVAL_AMBIENT, v, v, i.uv, 0, blend);
-    if (mode == MODE_GI_ONLY) { return finish(blend, ambient_light.color, ambient_light.alpha); }
+    if (mode == MODE_GI_ONLY) {
+        float3 shown = fogged(frame, i.position, i.world, ambient_light.color, blend ? ambient_light.alpha : 1.0);
+        return finish(blend, shown, ambient_light.alpha);
+    }
     lit += ambient_light.color;
     // Emission is luminance in nits, exposed like light (ADR-0102); unlit surfaces return above.
     float3 emissive = ambient_light.emissive * asfloat(frame.debug.y);

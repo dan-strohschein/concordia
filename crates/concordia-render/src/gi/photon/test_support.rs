@@ -69,6 +69,7 @@ impl Technique for Lit {
             screen_gi: None,
             screen_reflection: [None; 3],
             view: None,
+            radiance: None,
         }))
     }
     fn ray_queries(&self) -> bool {

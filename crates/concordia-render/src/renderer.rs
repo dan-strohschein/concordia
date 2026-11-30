@@ -1428,8 +1428,16 @@ impl Renderer {
         let gi_screen = gi.as_ref().and_then(|p| p.screen_gi);
         let gi_reflection = gi.as_ref().map_or([None; 3], |p| p.screen_reflection);
         let gi_view = gi.as_ref().and_then(|p| p.view);
+        let cache_table = gi.as_ref().and_then(|p| p.radiance);
         let mut gi_update = gi.map(|p| p.passes);
-        let fog = self.prepare_fog(world, (device, &view_m), view, aspect, &mut up)?;
+        let translucent = order.iter().any(|d| d.blend);
+        let fog = self.prepare_fog(
+            world,
+            (device, &view_m),
+            (view, aspect),
+            (cache_table, translucent),
+            &mut up,
+        )?;
         if let Some(f) = &fog {
             frame.keep(f.buffer);
         }
@@ -1473,7 +1481,8 @@ impl Renderer {
             gi_screen,
             gi_reflection,
             gi_view,
-            fog: fog.as_ref().map(|f| f.params),
+            fog: fog.as_ref().filter(|f| f.fogged()).map(|f| f.params),
+            volume_light: fog.as_ref().filter(|f| f.lit()).map(|f| f.params),
         };
         let block = frame_block(&frame_params);
         let frame_buf = frame.keep(up.buffer(device, &block, "frame")?);
@@ -2554,6 +2563,7 @@ impl Renderer {
                 hzb: None,
                 // Fog is a view effect: cards capture surfaces as they are.
                 fog: None,
+                volume_light: None,
                 ..*params
             });
             let buffer = frame.keep(up.buffer(device, &block, "card frame")?);
@@ -2694,20 +2704,23 @@ impl Renderer {
         })
     }
 
-    /// This frame's fog volume: the world's first `Fog` with any density, unless `[render.fog]`
-    /// is off (M9 9.8a2).
+    /// This frame's froxel volume: the world's first `Fog` with any density, unless `[render.fog]`
+    /// is off (M9 9.8a2), and the lighting volume (M9 9.8b1) where GI gives a radiance cache table
+    /// and there is fog or a `translucent` draw to light.
     fn prepare_fog(
         &mut self,
         world: &RenderWorld,
         (device, view_m): (&dyn Device, &Mat4),
-        view: &CameraView,
-        aspect: f32,
+        (view, aspect): (&CameraView, f32),
+        (radiance, translucent): (Option<u32>, bool),
         up: &mut Uploads,
     ) -> Result<Option<crate::fog::FogFrame>, RenderError> {
-        let Some(fog) = world.fog.as_ref().filter(|f| f.density > 0.0) else {
-            return Ok(None);
-        };
-        if !self.fog_settings.enabled {
+        let fog = world
+            .fog
+            .as_ref()
+            .filter(|f| f.density > 0.0 && self.fog_settings.enabled);
+        let cache = radiance.filter(|_| fog.is_some() || translucent);
+        if fog.is_none() && cache.is_none() {
             return Ok(None);
         }
         let proj = view.camera.projection.matrix(aspect)?;
@@ -2717,15 +2730,13 @@ impl Renderer {
         );
         let camera = crate::fog::FroxelCamera::new(view_m, &proj, ortho);
         let settings = self.fog_settings;
-        self.fog
-            .prepare(
-                (device, self.pipelines.compiler()),
-                up,
-                &settings,
-                fog,
-                &camera,
-            )
-            .map(Some)
+        self.fog.prepare(
+            (device, self.pipelines.compiler()),
+            up,
+            &settings,
+            crate::fog::VolumeJob { fog, cache },
+            &camera,
+        )
     }
 
     fn vsm_runs(&self, world: &RenderWorld) -> bool {
@@ -2939,8 +2950,8 @@ impl Renderer {
         }
         // Fog lights its froxels through this frame's shadows, before the forward pass applies it.
         if let Some((fog, frame_index)) = fog {
-            let integrated = fog.add_passes(&mut graph, frame_index, &sampled);
-            sampled.push(integrated);
+            let read = fog.add_passes(&mut graph, frame_index, &sampled);
+            sampled.extend(read);
         }
         // After GI's passes, so lighting sees this frame's scene (M9 9.4a).
         if let Some(capture) = capture {
