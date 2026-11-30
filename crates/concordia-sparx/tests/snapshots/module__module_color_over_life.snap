@@ -1,0 +1,38 @@
+---
+source: crates/concordia-sparx/tests/module.rs
+expression: text
+---
+ModuleDescriptor(
+    doc: "Blends each particle's colour from a start to an end colour over its life.",
+    interfaces: [],
+    params: {
+        "end": (
+            default: Float4((1.0, 1.0, 1.0, 0.0)),
+            doc: "The linear RGBA colour at the end of life.",
+            range: Some((
+                max: 1000.0,
+                min: 0.0,
+            )),
+            ty: Float4,
+        ),
+        "start": (
+            default: Float4((1.0, 1.0, 1.0, 1.0)),
+            doc: "The linear RGBA colour at spawn.",
+            range: Some((
+                max: 1000.0,
+                min: 0.0,
+            )),
+            ty: Float4,
+        ),
+    },
+    reads: {
+        "age": F32,
+        "lifetime": F32,
+    },
+    stages: [
+        Update,
+    ],
+    writes: {
+        "color": Float4,
+    },
+)

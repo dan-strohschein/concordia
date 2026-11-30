@@ -22,6 +22,7 @@ thiserror.workspace = true
 [dev-dependencies]
 # Only `layout_matches_slang_reflection` compiles Slang; the library itself stays GPU-free.
 concordia-shaders.workspace = true
+concordia-testkit = { workspace = true, features = ["shaders"] }
 insta.workspace = true
 proptest.workspace = true
 tempfile.workspace = true

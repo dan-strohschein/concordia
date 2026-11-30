@@ -1,0 +1,25 @@
+---
+source: crates/concordia-sparx/tests/module.rs
+expression: text
+---
+ModuleDescriptor(
+    doc: "Accelerates every particle by a constant acceleration.",
+    interfaces: [],
+    params: {
+        "acceleration": (
+            default: Float3((0.0, -9.81, 0.0)),
+            doc: "The acceleration in metres per second squared.",
+            range: None,
+            ty: Float3,
+        ),
+    },
+    reads: {
+        "velocity": Float3,
+    },
+    stages: [
+        Update,
+    ],
+    writes: {
+        "velocity": Float3,
+    },
+)

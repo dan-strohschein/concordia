@@ -1,0 +1,24 @@
+ModuleDescriptor(
+    doc: "Slows every particle exponentially, as linear air drag does.",
+    interfaces: [],
+    params: {
+        "coefficient": (
+            default: F32(1.0),
+            doc: "The fraction of speed lost per second, as an exponential rate (1/s).",
+            range: Some((
+                max: 1000.0,
+                min: 0.0,
+            )),
+            ty: F32,
+        ),
+    },
+    reads: {
+        "velocity": Float3,
+    },
+    stages: [
+        Update,
+    ],
+    writes: {
+        "velocity": Float3,
+    },
+)
