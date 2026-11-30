@@ -5,10 +5,11 @@ slow-timeout = { period = "30s", terminate-after = 4 }
 # are selected by their module prefix, e.g. `test(/^canyon::/)`.
 
 # Tests that may compile code themselves (trybuild cases; the M0 and M1 MCP gates when run outside a
-# workspace test build; the M3 gates, which build the fixture's module) get a longer limit;
+# workspace test build; the M3 and M3 Studio (`m3s_`) gates, which build the fixture's module or the
+# workspace binaries) get a longer limit;
 # everything else keeps the 2-minute hang guard.
 [[profile.default.overrides]]
-filter = "test(=derive_rejects_unsupported_input) | (binary_id(concordia-tests::integration) & test(/^(m0_headless_mcp|m1_mcp_screenshot|m1_mcp_coverage|m3_[a-z_]+)::/))"
+filter = "test(=derive_rejects_unsupported_input) | (binary_id(concordia-tests::integration) & test(/^(m0_headless_mcp|m1_mcp_screenshot|m1_mcp_coverage|m3s?_[a-z_]+)::/))"
 slow-timeout = { period = "60s", terminate-after = 10 }
 
 # The canyon (M4 4.4c) restores and imports 2 M unique triangles on a cold run, then rides two camera
