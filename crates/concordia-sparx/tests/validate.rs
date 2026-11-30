@@ -1,4 +1,4 @@
-//! Structural validation of `.vfx.ron` effects (M11 11.1a).
+//! Structural validation of `.vfx.ron` effects (M11 11.1a; module stacks and the contract, 11.1b).
 
 use concordia_sparx::{DiagnosticKind, VfxDiagnostic, read_effect};
 
@@ -177,4 +177,314 @@ fn capacity_and_rate_bounds_are_enforced() {
         bad("cull: Some((distance: -3.0))"),
         ["/emitters/e/cull/distance"]
     );
+}
+
+// --- 11.1b: module stacks against their descriptors, and the contract ---
+
+use concordia_sparx::layout::Builtin;
+use concordia_sparx::module::{ModuleDescriptor, read_module};
+use concordia_sparx::validate::{NoAssetModules, read_effect_with, validate_with};
+
+const EMBERS: &str = include_str!("fixtures/embers.vfx.ron");
+const SPARKS: &str = include_str!("fixtures/sparks.vfx.ron");
+const SPARKS_HEAT: &str = "asset:0193c1d2-0000-7000-8000-0000000000a1";
+const HEAT_SEED: &str = "asset:0193c1d2-0000-7000-8000-0000000000a2";
+
+/// A test asset module: `heat_shimmer` reads and writes the custom `heat`, takes a `U32` `octaves`
+/// in 1..=8 and a `Float4` `tint`.
+fn heat_shimmer() -> ModuleDescriptor {
+    read_module(
+        r#"ModuleDescriptor(
+            doc: "Shimmers a particle by its heat.",
+            stages: [Update],
+            reads: { "heat": F32 },
+            writes: { "heat": F32 },
+            params: {
+                "octaves": (ty: U32, default: U32(2), range: Some((min: 1.0, max: 8.0)), doc: "Noise octaves."),
+                "tint": (ty: Float4, default: Float4((1.0, 1.0, 1.0, 1.0)), doc: "A tint."),
+            },
+        )"#,
+    )
+    .expect("valid test module")
+}
+
+/// A test asset module: `heat_seed` writes the custom `heat` at spawn.
+fn heat_seed() -> ModuleDescriptor {
+    read_module(
+        r#"ModuleDescriptor(doc: "Gives each new particle heat.", stages: [Spawn], writes: { "heat": F32 })"#,
+    )
+    .expect("valid test module")
+}
+
+/// Resolves `SPARKS_HEAT` to `heat_shimmer` and `HEAT_SEED` to `heat_seed`.
+fn assets(reference: &str) -> Result<Option<ModuleDescriptor>, String> {
+    Ok(match reference {
+        SPARKS_HEAT => Some(heat_shimmer()),
+        HEAT_SEED => Some(heat_seed()),
+        _ => None,
+    })
+}
+
+/// Every diagnostic `validate_with` finds in a one-emitter effect, with the test asset resolver.
+fn module_errors(params: &str, emitter: &str) -> Vec<VfxDiagnostic> {
+    match read_effect_with(&effect(params, emitter), &assets) {
+        Ok(effect) => panic!("expected errors, got {effect:?}"),
+        Err(errors) => errors,
+    }
+}
+
+fn find<'a>(found: &'a [VfxDiagnostic], path: &str) -> &'a VfxDiagnostic {
+    found
+        .iter()
+        .find(|e| e.path == path)
+        .unwrap_or_else(|| panic!("no diagnostic at {path}: {found:#?}"))
+}
+
+#[test]
+fn module_argument_type_mismatch_names_the_argument_and_expected_type() {
+    let found = module_errors(
+        r#""tint": Float4((1.0, 0.5, 0.2, 1.0))"#,
+        &format!(
+            r#"spawn_stack: [(module: "builtin:vfx-module/spawn_sphere", args: {{
+                "radius": Lit(Float3((1.0, 1.0, 1.0))),
+                "center": Param(name: "tint"),
+            }}), (module: "{HEAT_SEED}")],
+            attributes: {{ "heat": F32 }},
+            update_stack: [
+                (module: "builtin:vfx-module/drag", args: {{ "coefficient": Random(min: U32(1), max: U32(2)) }}),
+                (module: "{SPARKS_HEAT}", args: {{ "octaves": Curve("asset:c"), "tint": Texture("asset:t") }}),
+            ]"#
+        ),
+    );
+    let mut got = paths(&found);
+    got.sort_unstable();
+    assert_eq!(
+        got,
+        [
+            "/emitters/e/spawn_stack/0/args/center/Param/name",
+            "/emitters/e/spawn_stack/0/args/radius/Lit",
+            "/emitters/e/update_stack/0/args/coefficient/Random",
+            "/emitters/e/update_stack/1/args/octaves/Curve",
+            "/emitters/e/update_stack/1/args/tint/Texture",
+        ],
+        "{found:#?}"
+    );
+    assert!(found.iter().all(|e| e.kind == DiagnosticKind::Schema));
+
+    let radius = find(&found, "/emitters/e/spawn_stack/0/args/radius/Lit");
+    assert!(
+        radius.message.contains("`radius`")
+            && radius.message.contains("F32")
+            && radius.message.contains("Float3"),
+        "{radius:#?}"
+    );
+    assert_eq!(radius.suggestion.as_deref(), Some("write it as `F32(..)`"));
+
+    let center = find(&found, "/emitters/e/spawn_stack/0/args/center/Param/name");
+    assert!(
+        center.message.contains("`center`")
+            && center.message.contains("`tint`")
+            && center.message.contains("Float3")
+            && center.message.contains("Float4"),
+        "{center:#?}"
+    );
+    let coefficient = find(&found, "/emitters/e/update_stack/0/args/coefficient/Random");
+    assert!(
+        coefficient.message.contains("`coefficient`") && coefficient.message.contains("F32"),
+        "{coefficient:#?}"
+    );
+    let octaves = find(&found, "/emitters/e/update_stack/1/args/octaves/Curve");
+    assert!(
+        octaves.message.contains("`octaves`") && octaves.message.contains("U32"),
+        "{octaves:#?}"
+    );
+}
+
+#[test]
+fn module_argument_literals_stay_inside_the_parameter_range() {
+    let found = module_errors(
+        "",
+        &format!(
+            r#"spawn_stack: [(module: "builtin:vfx-module/spawn_sphere", args: {{ "radius": Lit(F32(-1.0)) }}), (module: "{HEAT_SEED}")],
+            attributes: {{ "heat": F32 }},
+            update_stack: [
+                (module: "builtin:vfx-module/drag", args: {{ "coefficient": Random(min: F32(0.5), max: F32(5000.0)) }}),
+                (module: "{SPARKS_HEAT}", args: {{ "octaves": Lit(U32(9)), "tint": Lit(Float4((1.0, 1.0, 1.0, 1.0))) }}),
+                (module: "builtin:vfx-module/color_over_life", args: {{ "start": Lit(Float4((1.0, 2000.0, 1.0, 1.0))) }}),
+            ]"#
+        ),
+    );
+    let mut got = paths(&found);
+    got.sort_unstable();
+    assert_eq!(
+        got,
+        [
+            "/emitters/e/spawn_stack/0/args/radius/Lit",
+            "/emitters/e/update_stack/0/args/coefficient/Random/max",
+            "/emitters/e/update_stack/1/args/octaves/Lit",
+            "/emitters/e/update_stack/2/args/start/Lit",
+        ],
+        "{found:#?}"
+    );
+    let radius = find(&found, "/emitters/e/spawn_stack/0/args/radius/Lit");
+    assert!(radius.message.contains("[0, 1000]"), "{radius:#?}");
+}
+
+#[test]
+fn unknown_module_suggests_the_nearest_builtin() {
+    let found = module_errors(
+        "",
+        r#"update_stack: [
+            (module: "builtin:vfx-module/gravty"),
+            (module: "asset:0193c1d2-0000-7000-8000-00000000dead"),
+            (module: "gravity"),
+        ]"#,
+    );
+    assert_eq!(
+        paths(&found),
+        [
+            "/emitters/e/update_stack/0/module",
+            "/emitters/e/update_stack/1/module",
+            "/emitters/e/update_stack/2/module",
+        ],
+        "{found:#?}"
+    );
+    assert!(found.iter().all(|e| e.kind == DiagnosticKind::Schema));
+    assert!(found[0].message.contains("gravty"), "{found:#?}");
+    assert_eq!(
+        found[0].suggestion.as_deref(),
+        Some("did you mean `builtin:vfx-module/gravity`?")
+    );
+    assert!(found[1].message.contains("00000000dead"), "{found:#?}");
+    assert_eq!(
+        found[2].suggestion.as_deref(),
+        Some("did you mean `builtin:vfx-module/gravity`?")
+    );
+}
+
+#[test]
+fn unresolvable_asset_modules_are_diagnostics() {
+    let text = effect(
+        "",
+        &format!(r#"update_stack: [(module: "{SPARKS_HEAT}")], attributes: {{ "heat": F32 }}"#),
+    );
+    // Without a resolver, no asset module resolves.
+    let found = read_effect_with(&text, &NoAssetModules).expect_err("unresolved");
+    assert_eq!(paths(&found), ["/emitters/e/update_stack/0/module"]);
+    // A resolver's failure is reported with its reason.
+    let broken =
+        |_: &str| -> Result<Option<ModuleDescriptor>, String> { Err("bad descriptor".into()) };
+    let found = read_effect_with(&text, &broken).expect_err("unresolved");
+    assert_eq!(paths(&found), ["/emitters/e/update_stack/0/module"]);
+    assert!(found[0].message.contains("bad descriptor"), "{found:#?}");
+}
+
+#[test]
+fn unknown_module_argument_suggests_the_nearest_parameter() {
+    let found = module_errors(
+        "",
+        r#"spawn_stack: [(module: "builtin:vfx-module/init_lifetime", args: { "longest": Lit(F32(2.0)), "min": Lit(F32(1.0)) })],
+        update_stack: [(module: "builtin:vfx-module/drag", args: { "coeficient": Lit(F32(0.5)) })]"#,
+    );
+    assert_eq!(
+        paths(&found),
+        [
+            "/emitters/e/spawn_stack/0/args/min",
+            "/emitters/e/update_stack/0/args/coeficient",
+        ],
+        "{found:#?}"
+    );
+    assert!(found[0].message.contains("`min`"), "{found:#?}");
+    assert_eq!(
+        found[0].suggestion.as_deref(),
+        Some("expected one of longest, shortest")
+    );
+    assert_eq!(
+        found[1].suggestion.as_deref(),
+        Some("did you mean `coefficient`?")
+    );
+}
+
+#[test]
+fn missing_arguments_take_the_parameter_default() {
+    let text = effect(
+        "",
+        r#"spawn_stack: [(module: "builtin:vfx-module/spawn_sphere"), (module: "builtin:vfx-module/init_lifetime")],
+        update_stack: [(module: "builtin:vfx-module/gravity", args: {})]"#,
+    );
+    assert_eq!(read_effect_with(&text, &NoAssetModules).map(|_| ()), Ok(()));
+}
+
+#[test]
+fn contract_problems_are_reported_by_validate() {
+    let found = module_errors(
+        "",
+        &format!(
+            r#"attributes: {{ "heat": F32 }},
+            spawn_stack: [(module: "builtin:vfx-module/gravity")],
+            update_stack: [(module: "{SPARKS_HEAT}")]"#
+        ),
+    );
+    assert_eq!(
+        paths(&found),
+        ["/emitters/e/spawn_stack/0", "/emitters/e/update_stack/0"],
+        "{found:#?}"
+    );
+    assert!(
+        found.iter().all(|e| e.kind == DiagnosticKind::Contract),
+        "{found:#?}"
+    );
+    assert!(found[1].message.contains("`heat`"), "{found:#?}");
+    // The structural `validate` doesn't look at modules.
+    let effect = read_effect(&effect(
+        "",
+        r#"spawn_stack: [(module: "builtin:vfx-module/gravity")]"#,
+    ))
+    .expect("structurally valid");
+    assert!(concordia_sparx::validate(&effect).is_empty());
+    assert_eq!(validate_with(&effect, &NoAssetModules).len(), 1);
+}
+
+#[test]
+fn every_layout_builtin_is_rejected_as_a_custom_attribute() {
+    let names: Vec<String> = Builtin::ALL
+        .iter()
+        .map(|b| b.name().to_owned())
+        .chain(["Ribbon_Id".to_owned(), "alive".to_owned()])
+        .collect();
+    for name in names {
+        let found = errors(&effect("", &format!(r#"attributes: {{ "{name}": F32 }}"#)));
+        assert_eq!(
+            paths(&found),
+            [format!("/emitters/e/attributes/{name}")],
+            "{name}: {found:#?}"
+        );
+    }
+    assert!(read_effect(&effect("", r#"attributes: { "seed": U32 }"#)).is_ok());
+}
+
+#[test]
+fn sparks_fixture_validates_against_its_modules() {
+    let effect = read_effect_with(SPARKS, &assets).expect("valid against the built-ins");
+    assert!(validate_with(&effect, &assets).is_empty());
+}
+
+#[test]
+fn embers_fixture_reports_the_modules_it_lacks() {
+    // The outline's example names modules that don't exist yet (`curl_noise_force`, an asset
+    // module) and the outline's argument names (`min`, `max`, `gradient`), not the built-ins'.
+    let embers = read_effect(EMBERS).expect("structurally valid");
+    let found = validate_with(&embers, &NoAssetModules);
+    assert_eq!(
+        paths(&found),
+        [
+            "/emitters/embers/spawn_stack/1/args/max",
+            "/emitters/embers/spawn_stack/1/args/min",
+            "/emitters/embers/update_stack/1/module",
+            "/emitters/embers/update_stack/3/module",
+            "/emitters/embers/update_stack/4/args/gradient",
+        ],
+        "{found:#?}"
+    );
+    assert!(found.iter().all(|e| e.kind == DiagnosticKind::Schema));
 }

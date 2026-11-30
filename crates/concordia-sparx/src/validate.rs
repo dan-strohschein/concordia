@@ -1,20 +1,68 @@
-//! Structural validation of effects: every error is collected, each with a JSON Pointer and a fix.
+//! Validation of effects: every error is collected, each with a JSON Pointer and a fix.
 //!
-//! Checks against module descriptors (argument names and types, unknown modules) come with the
-//! module contract (M11 11.1b, after 11.3).
+//! [`validate`] checks an effect's structure alone. [`validate_with`] also checks every module
+//! stack against the modules' descriptors (references, argument names, types and ranges) and runs
+//! the module contract ([`check_stacks`]) over each emitter whose modules all resolve. Built-in
+//! modules resolve through [`builtin_module`]; `asset:` modules through a [`ModuleResolver`].
+
+use std::collections::BTreeMap;
 
 use concordia_core::suggest::did_you_mean;
 use concordia_reflect::{Reflect, ReflectError, validate_json_all};
 use concordia_scene::SceneError;
 use serde::Serialize;
 
-use crate::format::{Effect, Emitter, ModuleUse, ParamValue, SpawnRule, Value};
+use crate::contract::{StackModule, Stacks, check_stacks};
+use crate::format::{AttrType, Effect, Emitter, ModuleUse, ParamValue, SpawnRule, Value};
+use crate::layout::Builtin;
+use crate::module::{
+    BUILTIN_MODULES, BUILTIN_PREFIX, ModuleDescriptor, ModuleParam, builtin_module, read_module,
+};
 
-/// Attribute names every emitter has, in lowercase; an emitter may not declare them again in any case.
-pub const RESERVED_ATTRIBUTES: &[&str] = &[
-    "age", "alive", "color", "id", "lifetime", "mass", "position", "rotation", "seed", "size",
-    "velocity",
-];
+/// Per-particle names the simulation keeps besides [`Builtin::ALL`]: `alive`, the flag 11.6's
+/// compaction scans.
+pub const INTERNAL_ATTRIBUTES: &[&str] = &["alive"];
+
+/// Whether an emitter may not declare `name` as a custom attribute, in any case: a built-in
+/// ([`Builtin::ALL`], the layout's list) or an [`INTERNAL_ATTRIBUTES`] name.
+pub fn is_reserved_attribute(name: &str) -> bool {
+    Builtin::ALL
+        .iter()
+        .map(|b| b.name())
+        .chain(INTERNAL_ATTRIBUTES.iter().copied())
+        .any(|reserved| reserved.eq_ignore_ascii_case(name))
+}
+
+/// The prefix of an asset module reference.
+pub const ASSET_PREFIX: &str = "asset:";
+
+/// Maps an `asset:` module reference to its descriptor (11.3b's `VfxModuleImporter` plugs in here).
+///
+/// `Ok(None)`: no such module asset. `Err(reason)`: it exists but could not be loaded. Any
+/// `Fn(&str) -> Result<Option<ModuleDescriptor>, String>` is a resolver.
+pub trait ModuleResolver {
+    /// The descriptor of the module asset `reference` (`asset:<id>`) names.
+    fn resolve_asset(&self, reference: &str) -> Result<Option<ModuleDescriptor>, String>;
+}
+
+impl<F> ModuleResolver for F
+where
+    F: Fn(&str) -> Result<Option<ModuleDescriptor>, String>,
+{
+    fn resolve_asset(&self, reference: &str) -> Result<Option<ModuleDescriptor>, String> {
+        self(reference)
+    }
+}
+
+/// A resolver that knows no module assets: only built-in modules resolve.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct NoAssetModules;
+
+impl ModuleResolver for NoAssetModules {
+    fn resolve_asset(&self, _reference: &str) -> Result<Option<ModuleDescriptor>, String> {
+        Ok(None)
+    }
+}
 
 /// What kind of check a diagnostic comes from (ADR-0240; `Compile` arrives with 11.4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -63,7 +111,25 @@ impl VfxDiagnostic {
 }
 
 /// Reads `.vfx.ron` text into a structurally valid effect, or every problem found.
+///
+/// Modules are not looked at; [`read_effect_with`] checks them too.
 pub fn read_effect(text: &str) -> Result<Effect, Vec<VfxDiagnostic>> {
+    read_checked(text, validate)
+}
+
+/// Reads `.vfx.ron` text into an effect valid against its modules ([`validate_with`]), or every
+/// problem found.
+pub fn read_effect_with(
+    text: &str,
+    modules: &dyn ModuleResolver,
+) -> Result<Effect, Vec<VfxDiagnostic>> {
+    read_checked(text, |effect| validate_with(effect, modules))
+}
+
+fn read_checked(
+    text: &str,
+    check: impl FnOnce(&Effect) -> Vec<VfxDiagnostic>,
+) -> Result<Effect, Vec<VfxDiagnostic>> {
     let json = concordia_scene::document_json::<Effect>(text).map_err(|e| vec![from_scene(&e)])?;
     let shape: Vec<_> = validate_json_all(&json, Effect::type_info())
         .iter()
@@ -74,9 +140,322 @@ pub fn read_effect(text: &str) -> Result<Effect, Vec<VfxDiagnostic>> {
     }
     let effect: Effect = serde_json::from_value(json)
         .map_err(|e| vec![VfxDiagnostic::schema("", format!("Effect: {e}"))])?;
-    match validate(&effect) {
+    match check(&effect) {
         problems if problems.is_empty() => Ok(effect),
         problems => Err(problems),
+    }
+}
+
+/// Every problem in `effect`, sorted by path: [`validate`]'s, then each module use checked
+/// against its descriptor, then the module contract over every emitter whose modules all resolve
+/// (an unresolved module could write what a later one reads, so its emitter's contract is not
+/// guessed at). Emitters declare no attribute defaults in the format, so the contract sees none.
+pub fn validate_with(effect: &Effect, modules: &dyn ModuleResolver) -> Vec<VfxDiagnostic> {
+    let mut out = validate(effect);
+    for (name, emitter) in &effect.emitters {
+        check_emitter_modules(
+            effect,
+            emitter,
+            &pointer(&["emitters", name]),
+            modules,
+            &mut out,
+        );
+    }
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    out
+}
+
+fn check_emitter_modules(
+    effect: &Effect,
+    emitter: &Emitter,
+    at: &str,
+    modules: &dyn ModuleResolver,
+    out: &mut Vec<VfxDiagnostic>,
+) {
+    let mut resolve_stack = |stack: &str, uses: &[ModuleUse]| -> Vec<Option<ModuleDescriptor>> {
+        uses.iter()
+            .enumerate()
+            .map(|(i, used)| {
+                let here = format!("{at}/{stack}/{i}");
+                let descriptor = resolve(&used.module, modules, &here, out)?;
+                check_args(effect, used, &descriptor, &here, out);
+                Some(descriptor)
+            })
+            .collect()
+    };
+    let spawn = resolve_stack("spawn_stack", &emitter.spawn_stack);
+    let update = resolve_stack("update_stack", &emitter.update_stack);
+    let (Some(spawn), Some(update)) = (
+        resolved_stack(&emitter.spawn_stack, &spawn),
+        resolved_stack(&emitter.update_stack, &update),
+    ) else {
+        return;
+    };
+    let defaults = BTreeMap::new();
+    out.extend(check_stacks(&Stacks {
+        at,
+        spawn: &spawn,
+        update: &update,
+        defaults: &defaults,
+    }));
+}
+
+/// The stack for the contract, if every module in it resolved.
+fn resolved_stack<'a>(
+    uses: &'a [ModuleUse],
+    found: &'a [Option<ModuleDescriptor>],
+) -> Option<Vec<StackModule<'a>>> {
+    uses.iter()
+        .zip(found)
+        .map(|(used, descriptor)| {
+            Some(StackModule {
+                reference: &used.module,
+                descriptor: descriptor.as_ref()?,
+            })
+        })
+        .collect()
+}
+
+/// The descriptor `reference` names, or a diagnostic at `{at}/module`.
+fn resolve(
+    reference: &str,
+    modules: &dyn ModuleResolver,
+    at: &str,
+    out: &mut Vec<VfxDiagnostic>,
+) -> Option<ModuleDescriptor> {
+    let here = format!("{at}/module");
+    if reference.starts_with(BUILTIN_PREFIX) {
+        let Some(builtin) = builtin_module(reference) else {
+            out.push(
+                VfxDiagnostic::schema(&here, format!("no built-in module is `{reference}`"))
+                    .suggesting(Some(builtin_suggestion(reference))),
+            );
+            return None;
+        };
+        return match read_module(builtin.descriptor) {
+            Ok(descriptor) => Some(descriptor),
+            Err(problems) => {
+                out.push(VfxDiagnostic::schema(
+                    here,
+                    format!("the built-in `{reference}` has an invalid descriptor: {problems:?}"),
+                ));
+                None
+            }
+        };
+    }
+    if reference.starts_with(ASSET_PREFIX) {
+        return match modules.resolve_asset(reference) {
+            Ok(Some(descriptor)) => Some(descriptor),
+            Ok(None) => {
+                out.push(
+                    VfxDiagnostic::schema(&here, format!("no module asset is `{reference}`"))
+                        .suggesting(Some(
+                            "check the id against the project's `.vfxmod.ron` assets, or use a \
+                             built-in module"
+                                .into(),
+                        )),
+                );
+                None
+            }
+            Err(reason) => {
+                out.push(VfxDiagnostic::schema(
+                    &here,
+                    format!("the module asset `{reference}` could not be loaded: {reason}"),
+                ));
+                None
+            }
+        };
+    }
+    out.push(
+        VfxDiagnostic::schema(
+            &here,
+            format!("`{reference}` is not a module reference (`{BUILTIN_PREFIX}<name>` or `{ASSET_PREFIX}<id>`)"),
+        )
+        .suggesting(Some(builtin_suggestion(reference))),
+    );
+    None
+}
+
+/// The nearest built-in to `reference`'s name, or the list of built-ins.
+fn builtin_suggestion(reference: &str) -> String {
+    let name = reference.strip_prefix(BUILTIN_PREFIX).unwrap_or(reference);
+    let names = BUILTIN_MODULES.iter().map(|m| m.name);
+    let best = match builtin_module(&format!("{BUILTIN_PREFIX}{name}")) {
+        Some(exact) => Some(exact.name),
+        None => did_you_mean(name, names.clone()).first().copied(),
+    };
+    match best {
+        Some(best) => format!("did you mean `{BUILTIN_PREFIX}{best}`?"),
+        None => format!(
+            "the built-in modules are {}",
+            names.collect::<Vec<_>>().join(", ")
+        ),
+    }
+}
+
+/// Every argument names a parameter of `descriptor` and has its type and range. Missing
+/// arguments take the parameter's default.
+fn check_args(
+    effect: &Effect,
+    used: &ModuleUse,
+    descriptor: &ModuleDescriptor,
+    at: &str,
+    out: &mut Vec<VfxDiagnostic>,
+) {
+    for (name, arg) in &used.args {
+        let here = format!("{at}{}", pointer(&["args", name]));
+        let Some(param) = descriptor.params.get(name) else {
+            let known = descriptor.params.keys().map(String::as_str);
+            let suggestion = match did_you_mean(name, known.clone()).first() {
+                Some(best) => format!("did you mean `{best}`?"),
+                None if descriptor.params.is_empty() => "it takes no arguments".to_owned(),
+                None => format!("expected one of {}", known.collect::<Vec<_>>().join(", ")),
+            };
+            out.push(
+                VfxDiagnostic::schema(here, format!("`{}` has no parameter `{name}`", used.module))
+                    .suggesting(Some(suggestion)),
+            );
+            continue;
+        };
+        let arg_of = Arg {
+            module: &used.module,
+            name,
+            param,
+        };
+        arg_of.check(effect, arg, &here, out);
+    }
+}
+
+/// One argument and the parameter it fills.
+struct Arg<'a> {
+    module: &'a str,
+    name: &'a str,
+    param: &'a ModuleParam,
+}
+
+impl Arg<'_> {
+    fn check(&self, effect: &Effect, arg: &ParamValue, at: &str, out: &mut Vec<VfxDiagnostic>) {
+        let ty = self.param.ty;
+        match arg {
+            ParamValue::Lit(value) => self.check_literal(value, &format!("{at}/Lit"), out),
+            ParamValue::Param { name, .. } => match effect.params.get(name) {
+                Some(value) if value.ty() != ty => out.push(
+                    VfxDiagnostic::schema(
+                        format!("{at}/Param/name"),
+                        format!(
+                            "{} is {ty:?}, but the effect parameter `{name}` is {:?}",
+                            self.what(),
+                            value.ty()
+                        ),
+                    )
+                    .suggesting(Some(format!("use a {ty:?} parameter"))),
+                ),
+                // Unknown parameters are reported by `validate`.
+                _ => {}
+            },
+            ParamValue::Random { min, max } => {
+                if min.ty() == max.ty() && min.ty() != ty {
+                    out.push(
+                        VfxDiagnostic::schema(
+                            format!("{at}/Random"),
+                            format!("{} is {ty:?}, but the range is {:?}", self.what(), min.ty()),
+                        )
+                        .suggesting(Some(format!("write both ends as `{ty:?}(..)`"))),
+                    );
+                    return;
+                }
+                if min.ty() == ty {
+                    self.check_literal(min, &format!("{at}/Random/min"), out);
+                }
+                if max.ty() == ty {
+                    self.check_literal(max, &format!("{at}/Random/max"), out);
+                }
+            }
+            ParamValue::Curve(_) => {
+                if matches!(ty, AttrType::U32 | AttrType::I32) {
+                    out.push(
+                        VfxDiagnostic::schema(
+                            format!("{at}/Curve"),
+                            format!("{} is {ty:?}; a curve gives floats", self.what()),
+                        )
+                        .suggesting(Some("use `Lit(..)`, `Param(..)` or `Random(..)`".into())),
+                    );
+                }
+            }
+            ParamValue::Texture(_) => out.push(
+                VfxDiagnostic::schema(
+                    format!("{at}/Texture"),
+                    format!(
+                        "{} is {ty:?}; no module parameter takes a texture (modules sample \
+                         textures through data interfaces)",
+                        self.what()
+                    ),
+                )
+                .suggesting(Some(
+                    "use `Lit(..)`, `Param(..)`, `Curve(..)` or `Random(..)`".into(),
+                )),
+            ),
+        }
+    }
+
+    /// The literal has the parameter's type, is finite and lies inside its range.
+    fn check_literal(&self, value: &Value, at: &str, out: &mut Vec<VfxDiagnostic>) {
+        let ty = self.param.ty;
+        if value.ty() != ty {
+            out.push(
+                VfxDiagnostic::schema(
+                    at,
+                    format!("{} is {ty:?}, found {:?}", self.what(), value.ty()),
+                )
+                .suggesting(Some(format!("write it as `{ty:?}(..)`"))),
+            );
+            return;
+        }
+        let parts = components(value);
+        if parts.iter().any(|c| !c.is_finite()) {
+            out.push(VfxDiagnostic::schema(
+                at,
+                format!("{} must be finite, found {value:?}", self.what()),
+            ));
+            return;
+        }
+        let Some(range) = self.param.range else {
+            return;
+        };
+        let (min, max) = (f64::from(range.min), f64::from(range.max));
+        if parts.iter().any(|&c| c < min || c > max) {
+            out.push(
+                VfxDiagnostic::schema(
+                    at,
+                    format!(
+                        "{} is {value:?}, outside [{}, {}]",
+                        self.what(),
+                        range.min,
+                        range.max
+                    ),
+                )
+                .suggesting(Some(format!(
+                    "use a value from {} to {} (every component)",
+                    range.min, range.max
+                ))),
+            );
+        }
+    }
+
+    fn what(&self) -> String {
+        format!("argument `{}` of `{}`", self.name, self.module)
+    }
+}
+
+/// A literal's components as `f64` (exact for every `f32`, `u32` and `i32`).
+fn components(value: &Value) -> Vec<f64> {
+    match *value {
+        Value::F32(x) => vec![f64::from(x)],
+        Value::Float2(v) => v.iter().copied().map(f64::from).collect(),
+        Value::Float3(v) => v.iter().copied().map(f64::from).collect(),
+        Value::Float4(v) => v.iter().copied().map(f64::from).collect(),
+        Value::U32(x) => vec![f64::from(x)],
+        Value::I32(x) => vec![f64::from(x)],
     }
 }
 
@@ -113,7 +492,7 @@ fn check_emitter(effect: &Effect, emitter: &Emitter, at: &str, out: &mut Vec<Vfx
     for name in emitter.attributes.keys() {
         let here = format!("{at}{}", pointer(&["attributes", name]));
         check_name(name, &here, out);
-        if RESERVED_ATTRIBUTES.contains(&name.to_ascii_lowercase().as_str()) {
+        if is_reserved_attribute(name) {
             out.push(
                 VfxDiagnostic::schema(&here, format!("`{name}` is a built-in attribute"))
                     .suggesting(Some(format!("remove it, or rename it (e.g. `my_{name}`)"))),

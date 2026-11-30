@@ -39,6 +39,8 @@ pub enum AssetKind {
     Font,
     /// `concordia_ui::Theme` (M2 phase 2.7b).
     Theme,
+    /// `concordia_sparx::Effect`, validated against its modules (M11 11.1b).
+    VfxEffect,
 }
 
 /// One derived artifact.

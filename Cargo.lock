@@ -1661,6 +1661,7 @@ dependencies = [
 name = "concordia-sparx"
 version = "0.0.0"
 dependencies = [
+ "concordia-assets",
  "concordia-core",
  "concordia-reflect",
  "concordia-scene",
