@@ -1557,7 +1557,7 @@ fn garments_skill_examples_are_real_params_and_components() {
     }
 }
 
-/// M9 9.9b: the GI skill's calls are real params, it shows every tier and GI view mode, and it
+/// M9 9.9b (9.9c: `radiance_cache`): the GI skill's calls are real params, it shows every tier and GI view mode, and it
 /// says how to read GI's report and its passes' costs.
 #[test]
 fn tune_gi_skill_examples_are_real_params_and_show_every_tier_and_view() {
@@ -1593,6 +1593,7 @@ fn tune_gi_skill_examples_are_real_params_and_show_every_tier_and_view() {
         "view distance_fields",
         "view screen_gather",
         "view gi_only",
+        "view radiance_cache",
     ] {
         assert!(seen.contains(needed), "the skill shows {needed}: {seen:?}");
     }
