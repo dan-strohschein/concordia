@@ -1,7 +1,7 @@
 ---
 name: concordia-tune-gi
-description: "Tunes global illumination: render_set_gi picks GI (probes or Photon) and Photon's tier for the session, the surface_cache, cards, distance_fields, screen_gather and gi_only view modes show what GI sees, and render_stats reports the tier that ran, the surface cache's missing and stale cards and each GI pass's GPU time."
-when_to_use: "Use when bounce light looks wrong (too dark, leaking, blotchy or slow to follow a change), when choosing a GI tier for a platform, or when GI costs too much of the frame."
+description: "Tunes global illumination: render_set_gi picks GI (probes or Photon) and Photon's tier for the session, the surface_cache, cards, distance_fields, radiance_cache, screen_gather and gi_only view modes show what GI sees, and render_stats reports the tier that ran, the surface cache's missing and stale cards and each GI pass's GPU time."
+when_to_use: "Use when bounce light looks wrong (too dark, leaking, blotchy or slow to follow a change), when far-off areas are too dark, when choosing a GI tier for a platform, or when GI costs too much of the frame."
 user-invocable: false
 ---
 # Tuning GI
@@ -30,7 +30,8 @@ Take each from the scene camera, the same size each time:
 - `mcp__concordia__capture_screenshot {"width": 640, "height": 360, "view_mode": "surface_cache"}`: the lit cards under each pixel. A **magenta** surface has no card covering it: GI rays that hit it read black.
 - `mcp__concordia__capture_screenshot {"width": 640, "height": 360, "view_mode": "cards"}`: a colour per card; dark grey where none covers the surface.
 - `mcp__concordia__capture_screenshot {"width": 640, "height": 360, "view_mode": "distance_fields"}`: the scene as Photon's rays see it, coloured by normal. A mesh missing here (black where it should be) is invisible to GI; thin walls that vanish leak light.
-- The surface cache, cards and distance field views are Photon's: under probes they are black.
+- `mcp__concordia__capture_screenshot {"width": 640, "height": 360, "view_mode": "radiance_cache"}`: the light the radiance cache holds at each surface (the probes that finish GI's long rays), as a white surface would show it. The hue is the cascade: **warm** the fine one near the camera, **cool** the coarse one further out, a gradient where they blend; **magenta** where no cascade covers the surface. Use it when far-off areas are too dark: dark here means the cache itself holds too little light there; magenta means the area is beyond the cache's reach.
+- The surface cache, cards, distance field and radiance cache views are Photon's: under probes they are black, and so is the radiance cache view when Photon runs without the cache.
 - Against the truth: `mcp__concordia__capture_reference {"width": 384, "height": 216, "spp": 64}` path-traces the same view.
 
 ## Read the report
