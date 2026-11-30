@@ -13,7 +13,7 @@ Harness-neutral guide for AI agents (and humans) working on Concordia, an AI-fir
 These apply to every change, by humans and agents alike.
 1. **TDD on every phase.** Write the tests first, see them fail, implement, then refactor.
 2. **SOLID.** Depend on abstractions at crate boundaries; extend through traits rather than by editing callers.
-3. **No duplicate functionality.** Before writing any implementation, search for existing functionality (grep, `cargo doc`, crate `AGENTS.md` files). Extend or refactor what exists; never write a parallel version.
+3. **No duplicate functionality.** Before writing any implementation, search for existing functionality: first `squire query search`, `squire show` and the crate's `.aidocs/*.aid` (rule 9), then grep, `cargo doc` and crate `AGENTS.md` files. Extend or refactor what exists; never write a parallel version.
 4. **Single responsibility at every level:** function, type, module and crate.
 5. **Small functions** that do one thing.
 6. **Validate parameters.** Every function checks its inputs:
@@ -23,6 +23,7 @@ These apply to every change, by humans and agents alike.
 8. **Idiomatic code.**
    - Rust: follow the Rust API Guidelines and keep it clippy-clean; `thiserror` in libraries, `anyhow` only in binaries and tests.
    - Editor UI: idiomatic React and TypeScript, with function components, hooks, strict mode, ESLint and Prettier.
+9. **Find code through squire and the AID docs, and keep them current.** To save tokens and improve accuracy, locate and read code with `squire` and `cartograph` before grepping or reading whole files: `squire show <symbol>`, `squire query callstack <fn> --up|--down`, `squire query depends|field|search`, `cartograph … --format json --depth <n>`, and a crate's `.aidocs/<crate>.aid` before its source. Fall back to grep and full reads only when they can't answer, or for modules `squire status` lists as stale. When a change adds or changes public items, update the affected `.aid` files in the same PR by `.aidocs/README.md`'s procedure (`aid-gen-rust --internal --output <tmp> .`; replace Layer 1-only modules; run Layer 2 modules through `aid-gen-l2 generate` and `aid-gen-l2 stale`). Never run `squire generate` here: it overwrites the Layer 2 files.
 
 ## Commands
 | Command | Does |
