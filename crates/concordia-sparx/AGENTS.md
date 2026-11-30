@@ -8,6 +8,7 @@ Everything about Sparx particle effects that needs no GPU. Today: the `.vfx.ron`
 - `read_effect(text)`: `.vfx.ron` text to a valid `Effect`, or every `VfxDiagnostic` found.
 - `validate(&Effect)`: structural checks on a model built in code.
 - `write_effect(&Effect)`: canonical text through `concordia_scene::write_document` (ADR-0009).
+- `layout::AttributeLayout::new(capacity, attributes, uses)`: the pruned structure-of-arrays layout, its byte counts and `slang_declarations()`; `AttributeUse` is the per-user read/write/default input.
 
 ## Invariants
 - `write_effect` output is canonical: `read_effect` then `write_effect` gives the same bytes.
