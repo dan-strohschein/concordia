@@ -1,0 +1,645 @@
+//! The CPU reference's module mirrors and RNG (M11 11.3b), checked against hand-computed values.
+
+use std::collections::BTreeMap;
+use std::f32::consts::TAU;
+
+use concordia_sparx::format::{AttrType, Value};
+use concordia_sparx::module::{BUILTIN_MODULES, read_module};
+use concordia_sparx::reference::modules::{
+    MODULE_MIRRORS, MirrorCtx, ReferenceError, module_mirror, run_builtin,
+};
+use concordia_sparx::reference::random::{RandomKey, pcg_hash, sparx_random};
+
+type Particle = BTreeMap<String, Value>;
+
+fn particle(values: &[(&str, Value)]) -> Particle {
+    values
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), *value))
+        .collect()
+}
+
+fn args(values: &[(&str, Value)]) -> BTreeMap<String, Value> {
+    particle(values)
+}
+
+fn ctx(dt: f32) -> MirrorCtx {
+    MirrorCtx {
+        dt,
+        emitter_age: 0.0,
+        random: RandomKey {
+            instance_seed: 0x0123_4567_89ab_cdef,
+            id: 42,
+            module: 3,
+            tick: 600,
+        },
+        emitter_velocity: [0.0; 3],
+    }
+}
+
+fn run(name: &str, p: &mut Particle, a: &[(&str, Value)], c: &MirrorCtx) {
+    run_builtin(name, p, &args(a), c).unwrap_or_else(|e| panic!("{name}: {e}"));
+}
+
+fn f3(p: &Particle, name: &str) -> [f32; 3] {
+    match p[name] {
+        Value::Float3(v) => v,
+        other => panic!("{name} is {other:?}"),
+    }
+}
+
+fn f1(p: &Particle, name: &str) -> f32 {
+    match p[name] {
+        Value::F32(v) => v,
+        other => panic!("{name} is {other:?}"),
+    }
+}
+
+fn u1(p: &Particle, name: &str) -> u32 {
+    match p[name] {
+        Value::U32(v) => v,
+        other => panic!("{name} is {other:?}"),
+    }
+}
+
+fn close(a: f32, b: f32) -> bool {
+    (a - b).abs() <= 1e-5 * (1.0 + b.abs())
+}
+
+fn assert_close3(got: [f32; 3], want: [f32; 3], what: &str) {
+    assert!(
+        got.iter().zip(want).all(|(g, w)| close(*g, w)),
+        "{what}: got {got:?}, want {want:?}"
+    );
+}
+
+#[test]
+fn every_builtin_module_has_a_cpu_mirror() {
+    let builtins: Vec<_> = BUILTIN_MODULES.iter().map(|m| m.name).collect();
+    let mirrors: Vec<_> = MODULE_MIRRORS.iter().map(|m| m.name).collect();
+    for name in &builtins {
+        assert!(module_mirror(name).is_some(), "{name} has a CPU mirror");
+    }
+    for name in &mirrors {
+        assert!(
+            builtins.contains(name),
+            "the {name} mirror has a built-in module"
+        );
+    }
+    assert_eq!(builtins.len(), mirrors.len());
+}
+
+#[test]
+fn every_mirror_runs_on_its_declared_attributes_alone() {
+    // A particle holding exactly what each module reads: the mirror touches nothing else.
+    for module in BUILTIN_MODULES {
+        let d = read_module(module.descriptor).expect("valid");
+        let mut p: Particle = d.reads.iter().map(|(n, t)| (n.clone(), zero(*t))).collect();
+        if let Some(Value::F32(l)) = p.get_mut("lifetime") {
+            *l = 1.0;
+        }
+        run_builtin(module.name, &mut p, &BTreeMap::new(), &ctx(0.016))
+            .unwrap_or_else(|e| panic!("{}: {e}", module.name));
+        let names: Vec<_> = p.keys().cloned().collect();
+        let declared: Vec<_> = d.reads.keys().chain(d.writes.keys()).cloned().collect();
+        assert!(
+            names.iter().all(|n| declared.contains(n)),
+            "{}: {names:?}",
+            module.name
+        );
+        for name in d.writes.keys() {
+            assert!(p.contains_key(name), "{} writes {name}", module.name);
+        }
+    }
+}
+
+fn zero(ty: AttrType) -> Value {
+    match ty {
+        AttrType::F32 => Value::F32(0.0),
+        AttrType::Float2 => Value::Float2([0.0; 2]),
+        AttrType::Float3 => Value::Float3([0.0; 3]),
+        AttrType::Float4 => Value::Float4([0.0; 4]),
+        AttrType::U32 => Value::U32(0),
+        AttrType::I32 => Value::I32(0),
+    }
+}
+
+#[test]
+fn mirror_inputs_are_checked_against_the_descriptor() {
+    let mut p = particle(&[]);
+    let missing = run_builtin("drag", &mut p, &BTreeMap::new(), &ctx(0.1));
+    assert!(
+        matches!(missing, Err(ReferenceError::Missing { .. })),
+        "{missing:?}"
+    );
+    let mut p = particle(&[("velocity", Value::Float3([1.0, 0.0, 0.0]))]);
+    let unknown = run_builtin(
+        "drag",
+        &mut p,
+        &args(&[("strength", Value::F32(1.0))]),
+        &ctx(0.1),
+    );
+    assert!(
+        matches!(unknown, Err(ReferenceError::UnknownArgument { .. })),
+        "{unknown:?}"
+    );
+    let typed = run_builtin(
+        "drag",
+        &mut p,
+        &args(&[("coefficient", Value::U32(1))]),
+        &ctx(0.1),
+    );
+    assert!(
+        matches!(typed, Err(ReferenceError::Type { .. })),
+        "{typed:?}"
+    );
+    let none = run_builtin("no_such_module", &mut p, &BTreeMap::new(), &ctx(0.1));
+    assert!(
+        matches!(none, Err(ReferenceError::NoModule { .. })),
+        "{none:?}"
+    );
+}
+
+#[test]
+fn sparx_random_matches_the_pcg_hash_known_answers() {
+    // Jarzynski and Olano (2020), computed independently.
+    assert_eq!(pcg_hash(0), 129_708_002);
+    assert_eq!(pcg_hash(1), 2_831_084_092);
+    assert_eq!(pcg_hash(0xdead_beef), 1_730_779_506);
+    // The key: pcg over (seed low, seed high, id, module, tick, stream), the top 24 bits.
+    assert_eq!(
+        sparx_random(&RandomKey::default(), 0),
+        801_582_109_u32.wrapping_shr(8) as f32 / 16_777_216.0
+    );
+    let key = ctx(0.0).random;
+    assert_eq!(
+        sparx_random(&key, 1),
+        (4_035_716_672_u32 >> 8) as f32 / 16_777_216.0
+    );
+    let small = RandomKey {
+        instance_seed: 7,
+        id: 1,
+        module: 0,
+        tick: 0,
+    };
+    assert_eq!(
+        sparx_random(&small, 2),
+        (1_289_003_585_u32 >> 8) as f32 / 16_777_216.0
+    );
+    // Every key component changes the stream.
+    let base = sparx_random(&key, 0);
+    for other in [
+        RandomKey {
+            instance_seed: key.instance_seed ^ (1 << 40),
+            ..key
+        },
+        RandomKey { id: 43, ..key },
+        RandomKey { module: 4, ..key },
+        RandomKey { tick: 601, ..key },
+    ] {
+        assert_ne!(sparx_random(&other, 0), base, "{other:?}");
+    }
+    assert_ne!(sparx_random(&key, 1), base);
+}
+
+#[test]
+fn sparx_random_stays_in_the_unit_interval() {
+    for id in 0..4096 {
+        let key = RandomKey {
+            id,
+            ..RandomKey::default()
+        };
+        let x = sparx_random(&key, 0);
+        assert!((0.0..1.0).contains(&x), "{x}");
+    }
+}
+
+#[test]
+fn spawn_point_box_and_sphere_place_positions() {
+    let c = ctx(0.0);
+    let u = |s| c.random(s);
+    let mut p = particle(&[]);
+    run(
+        "spawn_point",
+        &mut p,
+        &[("location", Value::Float3([1.0, 2.0, 3.0]))],
+        &c,
+    );
+    assert_eq!(f3(&p, "position"), [1.0, 2.0, 3.0]);
+
+    let mut p = particle(&[]);
+    let a = [
+        ("center", Value::Float3([1.0, 0.0, -1.0])),
+        ("extent", Value::Float3([2.0, 0.5, 1.0])),
+    ];
+    run("spawn_box", &mut p, &a, &c);
+    let want = [
+        1.0 + (2.0 * u(0) - 1.0) * 2.0,
+        (2.0 * u(1) - 1.0) * 0.5,
+        -1.0 + (2.0 * u(2) - 1.0),
+    ];
+    assert_close3(f3(&p, "position"), want, "spawn_box");
+
+    let mut p = particle(&[]);
+    run("spawn_sphere", &mut p, &[("radius", Value::F32(2.0))], &c);
+    let (z, phi) = (2.0 * u(0) - 1.0, TAU * u(1));
+    let ring = (1.0 - z * z).sqrt();
+    let reach = 2.0 * u(2).cbrt();
+    let want = [
+        reach * ring * phi.cos(),
+        reach * ring * phi.sin(),
+        reach * z,
+    ];
+    assert_close3(f3(&p, "position"), want, "spawn_sphere");
+}
+
+#[test]
+fn spawn_cone_places_positions_inside_the_cone() {
+    let c = ctx(0.0);
+    let u = |s| c.random(s);
+    let mut p = particle(&[]);
+    let a = [
+        ("apex", Value::Float3([0.0, 1.0, 0.0])),
+        ("height", Value::F32(2.0)),
+        ("angle", Value::F32(0.5)),
+    ];
+    run("spawn_cone", &mut p, &a, &c);
+    let h = 2.0 * u(0).cbrt();
+    let reach = h * 0.5_f32.tan() * u(1).sqrt();
+    let phi = TAU * u(2);
+    assert_close3(
+        f3(&p, "position"),
+        [reach * phi.cos(), 1.0 + h, reach * phi.sin()],
+        "spawn_cone",
+    );
+}
+
+#[test]
+fn init_lifetime_and_velocity_cone_draw_from_their_ranges() {
+    let c = ctx(0.0);
+    let u = |s| c.random(s);
+    let mut p = particle(&[]);
+    run(
+        "init_lifetime",
+        &mut p,
+        &[("shortest", Value::F32(1.0)), ("longest", Value::F32(3.0))],
+        &c,
+    );
+    assert!(close(f1(&p, "lifetime"), 1.0 + 2.0 * u(3)));
+
+    // Straight up (+Y): Duff et al.'s basis for n = (0, 1, 0) is t1 = (1, 0, 0), t2 = (0, 0, -1).
+    let mut p = particle(&[]);
+    let a = [
+        ("angle", Value::F32(0.5)),
+        ("slowest", Value::F32(2.0)),
+        ("fastest", Value::F32(4.0)),
+    ];
+    run("init_velocity_cone", &mut p, &a, &c);
+    let cos = 1.0 - u(0) * (1.0 - 0.5_f32.cos());
+    let sin = (1.0 - cos * cos).sqrt();
+    let phi = TAU * u(1);
+    let speed = 2.0 + 2.0 * u(2);
+    let want = [
+        speed * sin * phi.cos(),
+        speed * cos,
+        -speed * sin * phi.sin(),
+    ];
+    assert_close3(f3(&p, "velocity"), want, "init_velocity_cone");
+
+    // A zero angle fires exactly along the (normalized) direction.
+    let mut p = particle(&[]);
+    let a = [
+        ("direction", Value::Float3([0.0, 0.0, -5.0])),
+        ("angle", Value::F32(0.0)),
+        ("slowest", Value::F32(3.0)),
+        ("fastest", Value::F32(3.0)),
+    ];
+    run("init_velocity_cone", &mut p, &a, &c);
+    assert_close3(f3(&p, "velocity"), [0.0, 0.0, -3.0], "along the axis");
+}
+
+#[test]
+fn inherit_velocity_adds_the_emitters_velocity() {
+    let mut c = ctx(0.0);
+    c.emitter_velocity = [2.0, 0.0, -4.0];
+    let mut p = particle(&[("velocity", Value::Float3([1.0, 1.0, 1.0]))]);
+    run(
+        "inherit_velocity",
+        &mut p,
+        &[("factor", Value::F32(0.5))],
+        &c,
+    );
+    assert_eq!(f3(&p, "velocity"), [2.0, 1.0, -1.0]);
+}
+
+#[test]
+fn gravity_and_drag_change_velocity() {
+    let mut p = particle(&[("velocity", Value::Float3([1.0, 0.0, 0.0]))]);
+    run("gravity", &mut p, &[], &ctx(0.5));
+    assert_close3(f3(&p, "velocity"), [1.0, -4.905, 0.0], "gravity");
+    let mut p = particle(&[("velocity", Value::Float3([2.0, 0.0, 0.0]))]);
+    run(
+        "drag",
+        &mut p,
+        &[("coefficient", Value::F32(2.0))],
+        &ctx(0.5),
+    );
+    assert_close3(
+        f3(&p, "velocity"),
+        [2.0 / std::f32::consts::E, 0.0, 0.0],
+        "drag",
+    );
+}
+
+#[test]
+fn curl_noise_force_is_the_curl_of_its_potential() {
+    // Bridson et al. (2007): velocity is the curl of a vector potential. Check the mirror's
+    // analytic curl against central differences of the potential, and that it is divergence-free.
+    let potential = |q: [f64; 3]| -> [f64; 3] {
+        let wave = |a: [f64; 3], phase: f64, b: [f64; 3], chi: f64| {
+            let dot = |v: [f64; 3]| v[0] * q[0] + v[1] * q[1] + v[2] * q[2];
+            (dot(a) + phase).sin() + 0.5 * (dot(b) + chi).sin()
+        };
+        [
+            wave([0.0, 1.13, 0.71], 0.0, [1.66, 0.0, 2.74], 1.7),
+            wave([0.79, 0.0, 1.21], 2.1, [2.58, 1.34, 0.0], 0.4),
+            wave([1.07, 0.89, 0.0], 4.3, [0.0, 2.82, 1.18], 3.1),
+        ]
+    };
+    let h = 1e-4_f64;
+    let d = |q: [f32; 3], i: usize, axis: usize| {
+        let (mut a, mut b) = (q.map(f64::from), q.map(f64::from));
+        a[axis] += h;
+        b[axis] -= h;
+        (potential(a)[i] - potential(b)[i]) / (2.0 * h)
+    };
+    for q in [[0.0, 0.0, 0.0], [0.3, -1.2, 2.5], [4.0, 1.0, -0.7]] {
+        let curl = [
+            d(q, 2, 1) - d(q, 1, 2),
+            d(q, 0, 2) - d(q, 2, 0),
+            d(q, 1, 0) - d(q, 0, 1),
+        ];
+        // frequency 1, no scroll: q is the position; strength 2 over dt 0.25 adds curl / 2.
+        let mut p = particle(&[
+            ("position", Value::Float3(q)),
+            ("velocity", Value::Float3([1.0, 0.0, 0.0])),
+        ]);
+        run(
+            "curl_noise_force",
+            &mut p,
+            &[("strength", Value::F32(2.0))],
+            &ctx(0.25),
+        );
+        let v = f3(&p, "velocity");
+        let want = [
+            1.0 + curl[0] as f32 * 0.5,
+            curl[1] as f32 * 0.5,
+            curl[2] as f32 * 0.5,
+        ];
+        assert!(
+            v.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-3),
+            "{q:?}: {v:?} vs {want:?}"
+        );
+    }
+    // Divergence-free: the summed central differences of the field vanish.
+    let field = |q: [f32; 3]| {
+        let mut p = particle(&[
+            ("position", Value::Float3(q)),
+            ("velocity", Value::Float3([0.0; 3])),
+        ]);
+        run(
+            "curl_noise_force",
+            &mut p,
+            &[("strength", Value::F32(1.0))],
+            &ctx(1.0),
+        );
+        f3(&p, "velocity")
+    };
+    let q = [0.4_f32, 0.9, -1.3];
+    let h = 1e-2_f32;
+    let div: f32 = (0..3)
+        .map(|axis| {
+            let (mut a, mut b) = (q, q);
+            a[axis] += h;
+            b[axis] -= h;
+            (field(a)[axis] - field(b)[axis]) / (2.0 * h)
+        })
+        .sum();
+    assert!(div.abs() < 1e-2, "divergence {div}");
+    // Frequency and scroll move the sample point: q = position * frequency + scroll * age.
+    let mut c = ctx(1.0);
+    c.emitter_age = 2.0;
+    let mut p = particle(&[
+        ("position", Value::Float3([0.5, 0.0, 0.0])),
+        ("velocity", Value::Float3([0.0; 3])),
+    ]);
+    let a = [
+        ("frequency", Value::F32(2.0)),
+        ("scroll", Value::Float3([0.0, 0.25, 0.0])),
+    ];
+    run("curl_noise_force", &mut p, &a, &c);
+    assert_close3(
+        f3(&p, "velocity"),
+        field([1.0, 0.5, 0.0]),
+        "frequency and scroll",
+    );
+}
+
+#[test]
+fn vortex_force_spins_around_its_axis_and_pulls_inward() {
+    // At (2, 5, 0) around +Y: the tangent is axis × outward = (0, 0, -1), outward (1, 0, 0).
+    let mut p = particle(&[
+        ("position", Value::Float3([2.0, 5.0, 0.0])),
+        ("velocity", Value::Float3([0.0; 3])),
+    ]);
+    run(
+        "vortex_force",
+        &mut p,
+        &[("strength", Value::F32(3.0)), ("pull", Value::F32(1.0))],
+        &ctx(0.5),
+    );
+    assert_close3(f3(&p, "velocity"), [-0.5, 0.0, -1.5], "vortex");
+    // On the axis there is no direction to spin in: no force.
+    let mut p = particle(&[
+        ("position", Value::Float3([0.0, 5.0, 0.0])),
+        ("velocity", Value::Float3([1.0, 0.0, 0.0])),
+    ]);
+    run("vortex_force", &mut p, &[], &ctx(0.5));
+    assert_eq!(f3(&p, "velocity"), [1.0, 0.0, 0.0]);
+}
+
+#[test]
+fn point_attractor_pulls_with_a_linear_falloff() {
+    let at = |x: f32| {
+        particle(&[
+            ("position", Value::Float3([x, 0.0, 0.0])),
+            ("velocity", Value::Float3([0.0; 3])),
+        ])
+    };
+    let a = [
+        ("target", Value::Float3([0.0; 3])),
+        ("strength", Value::F32(4.0)),
+        ("radius", Value::F32(4.0)),
+    ];
+    let mut p = at(2.0);
+    run("point_attractor", &mut p, &a, &ctx(0.5));
+    assert_close3(
+        f3(&p, "velocity"),
+        [-1.0, 0.0, 0.0],
+        "half way: half strength",
+    );
+    let mut p = at(5.0);
+    run("point_attractor", &mut p, &a, &ctx(0.5));
+    assert_eq!(f3(&p, "velocity"), [0.0, 0.0, 0.0], "outside the radius");
+    let mut p = at(10.0);
+    run(
+        "point_attractor",
+        &mut p,
+        &[("strength", Value::F32(-2.0))],
+        &ctx(0.5),
+    );
+    assert_close3(
+        f3(&p, "velocity"),
+        [1.0, 0.0, 0.0],
+        "unlimited radius; negative repels",
+    );
+}
+
+#[test]
+fn over_life_modules_blend_by_normalized_age() {
+    let mut p = particle(&[("age", Value::F32(0.5)), ("lifetime", Value::F32(2.0))]);
+    let a = [
+        ("start", Value::Float2([1.0, 2.0])),
+        ("end", Value::Float2([3.0, 0.0])),
+    ];
+    run("size_over_life", &mut p, &a, &ctx(0.0));
+    assert_eq!(p["size"], Value::Float2([1.5, 1.5]));
+    run("color_over_life", &mut p, &[], &ctx(0.0));
+    assert_eq!(p["color"], Value::Float4([1.0, 1.0, 1.0, 0.75]));
+}
+
+#[test]
+fn rotate_spins_and_wraps() {
+    let mut p = particle(&[("rotation", Value::F32(1.0))]);
+    run("rotate", &mut p, &[("rate", Value::F32(2.0))], &ctx(0.25));
+    assert!(close(f1(&p, "rotation"), 1.5));
+    let mut p = particle(&[("rotation", Value::F32(TAU - 0.25))]);
+    run("rotate", &mut p, &[("rate", Value::F32(1.0))], &ctx(0.5));
+    assert!(close(f1(&p, "rotation"), 0.25), "{}", f1(&p, "rotation"));
+    let mut p = particle(&[("rotation", Value::F32(0.25))]);
+    run("rotate", &mut p, &[("rate", Value::F32(-1.0))], &ctx(0.5));
+    assert!(
+        close(f1(&p, "rotation"), TAU - 0.25),
+        "{}",
+        f1(&p, "rotation")
+    );
+}
+
+#[test]
+fn kill_modules_only_ever_clear_the_alive_flag() {
+    let aged = |age: f32, alive: u32| {
+        particle(&[
+            ("age", Value::F32(age)),
+            ("lifetime", Value::F32(1.0)),
+            ("alive", Value::U32(alive)),
+        ])
+    };
+    for (age, alive, want) in [(0.5, 1, 1), (1.0, 1, 0), (1.5, 1, 0), (0.5, 0, 0)] {
+        let mut p = aged(age, alive);
+        run("kill_by_age", &mut p, &[], &ctx(0.0));
+        assert_eq!(u1(&p, "alive"), want, "age {age}, alive {alive}");
+    }
+    // The flag defaults to alive when the particle doesn't carry it yet.
+    let mut p = particle(&[("age", Value::F32(0.5)), ("lifetime", Value::F32(1.0))]);
+    run("kill_by_age", &mut p, &[], &ctx(0.0));
+    assert_eq!(u1(&p, "alive"), 1);
+
+    let boxed = [
+        ("center", Value::Float3([0.0; 3])),
+        ("extent", Value::Float3([1.0, 2.0, 1.0])),
+    ];
+    for (pos, invert, want) in [
+        ([0.5, 1.9, -1.0], 0, 0),
+        ([0.5, 2.1, 0.0], 0, 1),
+        ([0.5, 1.9, -1.0], 1, 1),
+        ([0.5, 2.1, 0.0], 1, 0),
+    ] {
+        let mut p = particle(&[("position", Value::Float3(pos))]);
+        let mut a = boxed.to_vec();
+        a.push(("invert", Value::U32(invert)));
+        run("kill_in_box", &mut p, &a, &ctx(0.0));
+        assert_eq!(u1(&p, "alive"), want, "{pos:?} invert {invert}");
+    }
+}
+
+#[test]
+fn collide_plane_pushes_out_and_reflects() {
+    let a = [
+        ("restitution", Value::F32(0.5)),
+        ("friction", Value::F32(0.25)),
+    ];
+    let mut p = particle(&[
+        ("position", Value::Float3([1.0, -0.2, 0.0])),
+        ("velocity", Value::Float3([4.0, -2.0, 0.0])),
+    ]);
+    run("collide_plane", &mut p, &a, &ctx(0.0));
+    assert_close3(f3(&p, "position"), [1.0, 0.0, 0.0], "pushed onto the plane");
+    assert_close3(
+        f3(&p, "velocity"),
+        [3.0, 1.0, 0.0],
+        "tangent slowed, normal reflected",
+    );
+    // Above the plane, or below but already leaving it, the velocity is kept.
+    let mut p = particle(&[
+        ("position", Value::Float3([0.0, 1.0, 0.0])),
+        ("velocity", Value::Float3([0.0, -1.0, 0.0])),
+    ]);
+    run("collide_plane", &mut p, &a, &ctx(0.0));
+    assert_eq!(
+        (f3(&p, "position"), f3(&p, "velocity")),
+        ([0.0, 1.0, 0.0], [0.0, -1.0, 0.0])
+    );
+    let mut p = particle(&[
+        ("position", Value::Float3([0.0, -1.0, 0.0])),
+        ("velocity", Value::Float3([0.0, 1.0, 0.0])),
+    ]);
+    run("collide_plane", &mut p, &a, &ctx(0.0));
+    assert_eq!(
+        (f3(&p, "position"), f3(&p, "velocity")),
+        ([0.0, 0.0, 0.0], [0.0, 1.0, 0.0])
+    );
+    // A tilted plane through (0, 1, 0) facing +X.
+    let tilted = [
+        ("origin", Value::Float3([0.0, 1.0, 0.0])),
+        ("normal", Value::Float3([2.0, 0.0, 0.0])),
+        ("restitution", Value::F32(1.0)),
+    ];
+    let mut p = particle(&[
+        ("position", Value::Float3([-0.5, 3.0, 0.0])),
+        ("velocity", Value::Float3([-1.0, 0.0, 0.0])),
+    ]);
+    run("collide_plane", &mut p, &tilted, &ctx(0.0));
+    assert_close3(f3(&p, "position"), [0.0, 3.0, 0.0], "tilted push");
+    assert_close3(f3(&p, "velocity"), [1.0, 0.0, 0.0], "tilted bounce");
+}
+
+#[test]
+fn flipbook_frame_plays_over_life_or_at_a_rate() {
+    let frame = |age: f32, a: &[(&str, Value)]| {
+        let mut p = particle(&[("age", Value::F32(age)), ("lifetime", Value::F32(2.0))]);
+        run("flipbook_frame", &mut p, a, &ctx(0.0));
+        u1(&p, "frame")
+    };
+    let life = [("frames", Value::U32(8))];
+    assert_eq!(frame(0.0, &life), 0);
+    assert_eq!(frame(0.99, &life), 3);
+    assert_eq!(frame(1.0, &life), 4);
+    assert_eq!(
+        frame(2.0, &life),
+        7,
+        "the last frame holds at the end of life"
+    );
+    let looping = [("frames", Value::U32(4)), ("rate", Value::F32(10.0))];
+    assert_eq!(frame(0.25, &looping), 2);
+    assert_eq!(frame(0.55, &looping), 1, "frame 5 wraps to 1");
+}

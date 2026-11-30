@@ -470,9 +470,21 @@ fn sparks_fixture_validates_against_its_modules() {
 }
 
 #[test]
+fn module_needing_an_unavailable_interface_is_a_contract_error() {
+    // No data interface is available until 11.10's registry, so `transform` is missing.
+    let found = module_errors(
+        "",
+        r#"spawn_stack: [(module: "builtin:vfx-module/inherit_velocity")]"#,
+    );
+    let problem = find(&found, "/emitters/e/spawn_stack/0");
+    assert_eq!(problem.kind, DiagnosticKind::Contract);
+    assert!(problem.message.contains("`transform`"), "{found:#?}");
+}
+
+#[test]
 fn embers_fixture_reports_the_modules_it_lacks() {
-    // The outline's example names modules that don't exist yet (`curl_noise_force`, an asset
-    // module) and the outline's argument names (`min`, `max`, `gradient`), not the built-ins'.
+    // The outline's example names an asset module that doesn't exist and the outline's argument
+    // names (`min`, `max`, `gradient`), not the built-ins'.
     let embers = read_effect(EMBERS).expect("structurally valid");
     let found = validate_with(&embers, &NoAssetModules);
     assert_eq!(
@@ -480,7 +492,6 @@ fn embers_fixture_reports_the_modules_it_lacks() {
         [
             "/emitters/embers/spawn_stack/1/args/max",
             "/emitters/embers/spawn_stack/1/args/min",
-            "/emitters/embers/update_stack/1/module",
             "/emitters/embers/update_stack/3/module",
             "/emitters/embers/update_stack/4/args/gradient",
         ],

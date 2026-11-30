@@ -1,0 +1,43 @@
+---
+source: crates/concordia-sparx/tests/module.rs
+expression: text
+---
+ModuleDescriptor(
+    doc: "Kills particles inside an axis-aligned box (or outside it, inverted).",
+    interfaces: [],
+    params: {
+        "center": (
+            default: Float3((0.0, 0.0, 0.0)),
+            doc: "The box's centre in emitter space, in metres.",
+            range: None,
+            ty: Float3,
+        ),
+        "extent": (
+            default: Float3((1.0, 1.0, 1.0)),
+            doc: "The box's half-size along each axis, in metres.",
+            range: Some((
+                max: 1000.0,
+                min: 0.0,
+            )),
+            ty: Float3,
+        ),
+        "invert": (
+            default: U32(0),
+            doc: "1 kills the particles outside the box instead.",
+            range: Some((
+                max: 1.0,
+                min: 0.0,
+            )),
+            ty: U32,
+        ),
+    },
+    reads: {
+        "position": Float3,
+    },
+    stages: [
+        Update,
+    ],
+    writes: {
+        "alive": U32,
+    },
+)

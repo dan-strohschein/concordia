@@ -1,0 +1,40 @@
+ModuleDescriptor(
+    doc: "Pushes particles along a divergence-free curl-noise flow (Bridson et al. 2007).",
+    interfaces: [],
+    params: {
+        "frequency": (
+            default: F32(1.0),
+            doc: "The noise's spatial frequency, in cycles per metre.",
+            range: Some((
+                max: 1000.0,
+                min: 0.0,
+            )),
+            ty: F32,
+        ),
+        "scroll": (
+            default: Float3((0.0, 0.0, 0.0)),
+            doc: "How fast the noise field moves with the emitter's age, in noise units per second.",
+            range: None,
+            ty: Float3,
+        ),
+        "strength": (
+            default: F32(1.0),
+            doc: "The flow's acceleration scale in metres per second squared.",
+            range: Some((
+                max: 1000.0,
+                min: 0.0,
+            )),
+            ty: F32,
+        ),
+    },
+    reads: {
+        "position": Float3,
+        "velocity": Float3,
+    },
+    stages: [
+        Update,
+    ],
+    writes: {
+        "velocity": Float3,
+    },
+)

@@ -2,7 +2,9 @@
 //!
 //! Every problem is a [`VfxDiagnostic`] of kind `Contract`; errors between modules name both.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+
+use concordia_core::suggest::did_you_mean;
 
 use crate::format::{AttrType, Value};
 use crate::layout::Builtin;
@@ -29,7 +31,13 @@ pub struct Stacks<'a> {
     pub update: &'a [StackModule<'a>],
     /// Attribute defaults the emitter declares.
     pub defaults: &'a BTreeMap<String, Value>,
+    /// The data interfaces available to the emitter, by name (11.10's registry fills it).
+    pub interfaces: &'a BTreeSet<String>,
 }
+
+/// The per-tick alive flag (`U32`, 1 while alive): the Update kernel sets it before the stack runs,
+/// and a module kills its particle by writing 0. It is not stored in the pool.
+pub const ALIVE: &str = "alive";
 
 /// Who first gave an attribute its type.
 #[derive(Debug, Clone)]
@@ -57,6 +65,7 @@ pub fn check_stacks(stacks: &Stacks<'_>) -> Vec<VfxDiagnostic> {
     for builtin in Builtin::ALL.into_iter().filter(|b| b.always_present()) {
         written.insert(builtin.name().to_owned(), "the simulation".to_owned());
     }
+    written.insert(ALIVE.to_owned(), "the simulation".to_owned());
     for name in stacks.defaults.keys() {
         written.insert(name.clone(), "the emitter's defaults".to_owned());
     }
@@ -65,6 +74,7 @@ pub fn check_stacks(stacks: &Stacks<'_>) -> Vec<VfxDiagnostic> {
         for (i, module) in modules.iter().enumerate() {
             let at = format!("{}/{}/{i}", stacks.at, stage.stack());
             check_stage(module, stage, &at, &mut out);
+            check_interfaces(module, stacks.interfaces, &at, &mut out);
             for (attr, ty) in module
                 .descriptor
                 .reads
@@ -89,13 +99,54 @@ pub fn check_stacks(stacks: &Stacks<'_>) -> Vec<VfxDiagnostic> {
 }
 
 fn builtin_types() -> BTreeMap<String, Typed> {
-    Builtin::ALL
+    let mut types: BTreeMap<String, Typed> = Builtin::ALL
         .into_iter()
         .map(|b| {
             let by = "the built-in attribute".to_owned();
             (b.name().to_owned(), Typed { ty: b.ty(), by })
         })
-        .collect()
+        .collect();
+    let by = "the simulation's alive flag".to_owned();
+    types.insert(
+        ALIVE.to_owned(),
+        Typed {
+            ty: AttrType::U32,
+            by,
+        },
+    );
+    types
+}
+
+/// Every interface `module` names must be available to the emitter.
+fn check_interfaces(
+    module: &StackModule<'_>,
+    available: &BTreeSet<String>,
+    at: &str,
+    out: &mut Vec<VfxDiagnostic>,
+) {
+    for name in &module.descriptor.interfaces {
+        if available.contains(name) {
+            continue;
+        }
+        let suggestion = match did_you_mean(name, available.iter().map(String::as_str)).first() {
+            Some(best) => format!("did you mean `{best}`?"),
+            None if available.is_empty() => "this emitter has no data interfaces".to_owned(),
+            None => format!(
+                "available: {}",
+                available.iter().cloned().collect::<Vec<_>>().join(", ")
+            ),
+        };
+        out.push(
+            VfxDiagnostic::contract(
+                at,
+                format!(
+                    "`{}` needs the `{name}` data interface, which this emitter doesn't have",
+                    module.reference
+                ),
+            )
+            .suggesting(Some(suggestion)),
+        );
+    }
 }
 
 fn check_stage(module: &StackModule<'_>, stage: Stage, at: &str, out: &mut Vec<VfxDiagnostic>) {

@@ -1,10 +1,10 @@
 //! The module contract and the built-in library (M11 11.3a).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use concordia_shaders::{CompileRequest, ShaderCompiler, Stage as ShaderStage, Target};
-use concordia_sparx::contract::{StackModule, Stacks, check_stacks, lint_module_source};
+use concordia_sparx::contract::{ALIVE, StackModule, Stacks, check_stacks, lint_module_source};
 use concordia_sparx::format::AttrType;
 use concordia_sparx::module::{
     BUILTIN_MODULES, BuiltinModule, ModuleDescriptor, Stage, builtin_module, read_module,
@@ -53,18 +53,29 @@ fn check(
     spawn: &[(&str, &ModuleDescriptor)],
     update: &[(&str, &ModuleDescriptor)],
 ) -> Vec<VfxDiagnostic> {
+    check_with(spawn, update, &[])
+}
+
+/// `check`, with the data interfaces the emitter has available.
+fn check_with(
+    spawn: &[(&str, &ModuleDescriptor)],
+    update: &[(&str, &ModuleDescriptor)],
+    interfaces: &[&str],
+) -> Vec<VfxDiagnostic> {
     let (spawn, update) = (stack(spawn), stack(update));
+    let interfaces: BTreeSet<String> = interfaces.iter().map(|&i| i.to_owned()).collect();
     check_stacks(&Stacks {
         at: "/emitters/embers",
         spawn: &spawn,
         update: &update,
         defaults: &BTreeMap::new(),
+        interfaces: &interfaces,
     })
 }
 
 #[test]
 fn descriptor_roundtrips_canonically() {
-    assert_eq!(BUILTIN_MODULES.len(), 5);
+    assert_eq!(BUILTIN_MODULES.len(), 19);
     for module in BUILTIN_MODULES {
         let parsed = descriptor(module);
         let text = write_module(&parsed).expect("writes");
@@ -163,6 +174,62 @@ fn type_conflict_between_modules_is_an_error() {
     // A module disagreeing with a built-in attribute's type is an error too.
     let flat = test_module(&[Stage::Spawn], &[], &[("velocity", AttrType::F32)]);
     assert_eq!(check(&[("asset:flat", &flat)], &[]).len(), 1);
+}
+
+#[test]
+fn unavailable_interface_is_an_error() {
+    let mut needy = test_module(&[Stage::Spawn], &[], &[("heat", AttrType::F32)]);
+    needy.interfaces = vec!["transfrom".to_owned()];
+    let problems = check_with(&[("asset:needy", &needy)], &[], &["curve", "transform"]);
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    let problem = &problems[0];
+    assert_eq!(problem.kind, DiagnosticKind::Contract);
+    assert_eq!(problem.path, "/emitters/embers/spawn_stack/0");
+    assert!(
+        problem.message.contains("asset:needy"),
+        "{}",
+        problem.message
+    );
+    assert!(
+        problem.message.contains("`transfrom`"),
+        "{}",
+        problem.message
+    );
+    assert_eq!(
+        problem.suggestion.as_deref(),
+        Some("did you mean `transform`?")
+    );
+
+    // With nothing available, the suggestion says so; when it is available, all is well.
+    let inherit = builtin("inherit_velocity");
+    let reference = "builtin:vfx-module/inherit_velocity";
+    let none = check_with(&[(reference, &inherit)], &[], &[]);
+    assert_eq!(none.len(), 1, "{none:?}");
+    assert!(
+        none[0].message.contains("`transform`"),
+        "{}",
+        none[0].message
+    );
+    assert!(check_with(&[(reference, &inherit)], &[], &["transform"]).is_empty());
+}
+
+#[test]
+fn every_builtin_kill_module_writes_the_alive_flag() {
+    for name in ["kill_by_age", "kill_in_box"] {
+        let kill = builtin(name);
+        assert_eq!(kill.writes.get(ALIVE), Some(&AttrType::U32), "{name}");
+        assert_eq!(kill.stages, vec![Stage::Update], "{name}");
+    }
+    // The flag is the simulation's: an Update module may write it with no earlier writer.
+    let kill = builtin("kill_by_age");
+    let lifetime = builtin("init_lifetime");
+    assert!(
+        check(
+            &[("builtin:vfx-module/init_lifetime", &lifetime)],
+            &[("builtin:vfx-module/kill_by_age", &kill)]
+        )
+        .is_empty()
+    );
 }
 
 #[test]
@@ -293,18 +360,58 @@ fn slang_struct(name: &str, fields: &[(&String, AttrType)]) -> String {
     text + "};\n"
 }
 
+/// The provisional `SparxCtx` and `sparx_random` (11.4's template supplies the real ones): the
+/// PCG hash of (instance seed, particle id, module index, tick, stream) that
+/// `reference::random::sparx_random` mirrors.
+const CTX: &str = "\
+struct SparxCtx
+{
+    float dt;
+    float emitter_age;
+    uint2 seed;
+    uint id;
+    uint module;
+    uint tick;
+};
+uint sparx_pcg(uint v)
+{
+    uint state = v * 747796405u + 2891336453u;
+    uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+float sparx_random(SparxCtx ctx, uint stream)
+{
+    uint h = sparx_pcg(ctx.seed.x);
+    h = sparx_pcg(h ^ ctx.seed.y);
+    h = sparx_pcg(h ^ ctx.id);
+    h = sparx_pcg(h ^ ctx.module);
+    h = sparx_pcg(h ^ ctx.tick);
+    h = sparx_pcg(h ^ stream);
+    return float(h >> 8u) * (1.0 / 16777216.0);
+}
+";
+
+/// Stand-ins for a data interface's Slang API, until 11.10 defines them.
+fn interface_stub(name: &str) -> &'static str {
+    match name {
+        "transform" => {
+            "float3 sparx_transform_velocity(SparxCtx ctx)\n{\n    return float3(0.0, 0.0, 0.0);\n}\n"
+        }
+        other => panic!("no test stub for the `{other}` interface"),
+    }
+}
+
 /// A minimal stand-in for 11.4's generated kernel: the module's structs, a stub `SparxCtx`, the
-/// module and a compute entry point that calls it once.
+/// stubs of the interfaces it names, the module and a compute entry point that calls it once.
 fn harness(module: &BuiltinModule) -> String {
     let d = descriptor(module);
     let n = pascal(module.name);
     let params: Vec<_> = d.params.iter().map(|(k, p)| (k, p.ty)).collect();
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(module.source_path());
-    let mut text = String::from(
-        "struct SparxCtx\n{\n    float dt;\n    float emitter_age;\n    uint seed;\n};\n\
-         float sparx_random(SparxCtx ctx, uint stream)\n{\n    uint h = ctx.seed * 747796405u + stream * 2891336453u;\n    \
-         h = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u;\n    return float((h >> 22u) ^ h) / 4294967296.0;\n}\n",
-    );
+    let mut text = String::from(CTX);
+    for interface in &d.interfaces {
+        text += interface_stub(interface);
+    }
     text += &slang_struct(&format!("{n}Reads"), &fields(&d.reads));
     text += &slang_struct(&format!("{n}Writes"), &fields(&d.writes));
     text += &slang_struct(&format!("{n}Params"), &params);
@@ -313,8 +420,9 @@ fn harness(module: &BuiltinModule) -> String {
         "#line 1 \"sparx-harness\"\nRWStructuredBuffer<float> sparx_out;\n\
          [shader(\"compute\")]\n[numthreads(64, 1, 1)]\n\
          void sparx_test_kernel(uint3 id : SV_DispatchThreadID)\n{{\n    \
-         SparxCtx ctx = {{ 0.016, 0.0, id.x }};\n    {n}Reads r = {{}};\n    {n}Writes w = {{}};\n    \
-         {n}Params p = {{}};\n    {}(r, w, p, ctx);\n    sparx_out[id.x] = float(w.sparx_pad);\n}}\n",
+         SparxCtx ctx = {{ 0.016, 0.0, uint2(id.x, 7u), id.x, 0u, 0u }};\n    {n}Reads r = {{}};\n    \
+         {n}Writes w = {{}};\n    {n}Params p = {{}};\n    {}(r, w, p, ctx);\n    \
+         sparx_out[id.x] = float(w.sparx_pad);\n}}\n",
         module.name
     );
     text

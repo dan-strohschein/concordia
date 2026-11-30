@@ -1,0 +1,34 @@
+ModuleDescriptor(
+    doc: "Blends each particle's size from a start to an end size over its life.",
+    interfaces: [],
+    params: {
+        "end": (
+            default: Float2((0.0, 0.0)),
+            doc: "The width and height at the end of life, in metres.",
+            range: Some((
+                max: 1000.0,
+                min: 0.0,
+            )),
+            ty: Float2,
+        ),
+        "start": (
+            default: Float2((0.1, 0.1)),
+            doc: "The width and height at spawn, in metres.",
+            range: Some((
+                max: 1000.0,
+                min: 0.0,
+            )),
+            ty: Float2,
+        ),
+    },
+    reads: {
+        "age": F32,
+        "lifetime": F32,
+    },
+    stages: [
+        Update,
+    ],
+    writes: {
+        "size": Float2,
+    },
+)

@@ -5,14 +5,14 @@
 //! the module contract ([`check_stacks`]) over each emitter whose modules all resolve. Built-in
 //! modules resolve through [`builtin_module`]; `asset:` modules through a [`ModuleResolver`].
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_core::suggest::did_you_mean;
 use concordia_reflect::{Reflect, ReflectError, validate_json_all};
 use concordia_scene::SceneError;
 use serde::Serialize;
 
-use crate::contract::{StackModule, Stacks, check_stacks};
+use crate::contract::{ALIVE, StackModule, Stacks, check_stacks};
 use crate::format::{AttrType, Effect, Emitter, ModuleUse, ParamValue, SpawnRule, Value};
 use crate::layout::Builtin;
 use crate::module::{
@@ -21,7 +21,7 @@ use crate::module::{
 
 /// Per-particle names the simulation keeps besides [`Builtin::ALL`]: `alive`, the flag 11.6's
 /// compaction scans.
-pub const INTERNAL_ATTRIBUTES: &[&str] = &["alive"];
+pub const INTERNAL_ATTRIBUTES: &[&str] = &[ALIVE];
 
 /// Whether an emitter may not declare `name` as a custom attribute, in any case: a built-in
 /// ([`Builtin::ALL`], the layout's list) or an [`INTERNAL_ATTRIBUTES`] name.
@@ -192,11 +192,14 @@ fn check_emitter_modules(
         return;
     };
     let defaults = BTreeMap::new();
+    // No data interface is available until 11.10's `DataInterface` registry fills this set.
+    let interfaces = BTreeSet::new();
     out.extend(check_stacks(&Stacks {
         at,
         spawn: &spawn,
         update: &update,
         defaults: &defaults,
+        interfaces: &interfaces,
     }));
 }
 

@@ -1,7 +1,7 @@
 # concordia-sparx: agent guide
 
 ## Purpose
-Everything about Sparx particle effects that needs no GPU. Today: the `.vfx.ron` effect model (`format`) and its structural validation (`validate`). Later phases add `layout`, `module`, `codegen`, `interface`, `reference` and `engine` (plans/M11-sparx-particles.md). This crate never depends on `concordia-rhi` or `concordia-render`.
+Everything about Sparx particle effects that needs no GPU. Today: the `.vfx.ron` effect model (`format`) and its structural validation (`validate`), attribute layouts (`layout`), the module contract and built-in library (`module`, `contract`, `modules/`), project module import (`module_import`) and the CPU reference's module mirrors (`reference`). Later phases add `codegen`, `interface`, the reference simulator and `engine` (plans/M11-sparx-particles.md). This crate never depends on `concordia-rhi` or `concordia-render`.
 
 ## Public entry points
 - `format::Effect`, `Emitter`, `SpawnRule`, `ModuleUse`, `ParamValue`, `Value`, `RendererDesc`: the reflected effect model.
@@ -13,9 +13,13 @@ Everything about Sparx particle effects that needs no GPU. Today: the `.vfx.ron`
 - `write_effect(&Effect)`: canonical text through `concordia_scene::write_document` (ADR-0009).
 - `layout::AttributeLayout::new(capacity, attributes, uses)`: the pruned structure-of-arrays layout, its byte counts and `slang_declarations()`; `AttributeUse` is the per-user read/write/default input.
 - `module::ModuleDescriptor`, `read_module`, `write_module`, `BUILTIN_MODULES`, `builtin_module`: `.vfxmod.ron` descriptors and the built-ins in `modules/`.
-- `contract::check_stacks`, `lint_module_source`: the module contract, as `Contract` diagnostics.
+- `contract::check_stacks`, `lint_module_source`: the module contract, as `Contract` diagnostics. `Stacks::interfaces` is the set of data interfaces the emitter has (11.10's registry fills it); `contract::ALIVE` is the per-tick kill flag.
+- `module_import::VfxModuleImporter`, `read_project_module`: project modules (`<name>.vfxmod.ron` beside `<name>.slang`, under `assets/vfx/modules/`), every problem as `file:line: message`.
+- `reference::random::sparx_random` and `reference::modules` (`MODULE_MIRRORS`, `run_builtin`, `run_module`): the CPU reference's RNG and one Rust mirror per built-in. A test oracle only, never a runtime path.
 
 ## Invariants
+- Every built-in module has exactly one CPU mirror (`every_builtin_module_has_a_cpu_mirror`), computing the same math in `f32` with the same random streams.
+- A module's writes are inout: they start as the attribute's current value, so a module may write conditionally (the kill modules only ever clear `alive`).
 - `write_effect` output is canonical: `read_effect` then `write_effect` gives the same bytes.
 - Validation collects every error, never just the first; each has a JSON Pointer `path` into the effect.
 - Names (params, emitters, attributes, arguments) follow ADR-0068: `[A-Za-z0-9_-]+`.
@@ -27,7 +31,7 @@ Everything about Sparx particle effects that needs no GPU. Today: the `.vfx.ron`
 `cargo nextest run -p concordia-sparx`
 
 ## Common tasks
-Add a built-in module: `modules/<name>.vfxmod.ron` (canonical) and `modules/<name>.slang` with the generated signature, add the name to `BUILTIN_MODULES`, accept its snapshot.
+Add a built-in module: `modules/<name>.vfxmod.ron` (canonical) and `modules/<name>.slang` with the generated signature, add the name to `BUILTIN_MODULES`, write its mirror in `reference::modules` (added to `MODULE_MIRRORS`) with a hand-computed test in `tests/reference.rs`, accept its snapshot. A module that names a data interface needs a stub of that interface's Slang API in `tests/module.rs`'s harness until 11.10.
 
 Add a field to the format: add it with a one-line doc, `#[serde(default)]` if optional, a `#[reflect(range(..))]` if bounded; add its checks to `validate`; accept the `schema_snapshot_of_vfx_types` and round-trip snapshots after reviewing them.
 
@@ -39,9 +43,12 @@ Add a field to the format: add it with a one-line doc, `#[serde(default)]` if op
 ## References
 - Epic Games, public Niagara documentation (Unreal Engine 5 "Overview of Niagara", "Niagara Key Concepts"): vocabulary only (emitters, module stacks, spawn and update stages, renderers, data interfaces). No Unreal source consulted (docs/clean-room.md).
 - RFC 6901 (JSON Pointer) for diagnostic paths.
+- Robert Bridson, Jim Hourihan, Marcus Nordenstam, "Curl-Noise for Procedural Fluid Flow" (SIGGRAPH 2007): `curl_noise_force`, a divergence-free flow as the curl of a vector potential (here two plane waves per component).
+- Tom Duff et al., "Building an Orthonormal Basis, Revisited" (JCGT 2017): the basis in `init_velocity_cone`.
+- Mark Jarzynski, Marc Olano, "Hash Functions for GPU Rendering" (JCGT 2020): the PCG hash behind `sparx_random`.
 
 ## Status
-M11 11.1a: effect format, canonical text and structural validation. 11.3a: module descriptors, contract checks, the source lint and five built-ins (CPU mirrors and the importer are 11.3b). 11.1b: module-argument checks, contract checks in `validate_with`, `EffectImporter`, reserved names from `layout::Builtin`.
+M11 11.1a: effect format, canonical text and structural validation. 11.3a: module descriptors, contract checks, the source lint and five built-ins. 11.1b: module-argument checks, contract checks in `validate_with`, `EffectImporter`, reserved names from `layout::Builtin`. 11.3b: nineteen built-ins, their CPU mirrors and `sparx_random`, `VfxModuleImporter`, the interface availability check.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.
