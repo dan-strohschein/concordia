@@ -6,7 +6,6 @@
 @purpose Concordia reflection: every engine type describes its shape, docs, defaults and ranges, so tools and agents can...
 @depends [concordia-reflect/wire]
 @aid_version 0.2
-@code_version git:2c3fe4b5
 
 ---
 
@@ -1960,6 +1959,15 @@
 
 ---
 
+@type Errors
+@kind alias
+@fields
+  (alias): [ReflectError]
+@source_file crates/concordia-reflect/src/validate.rs
+@source_line 27
+
+---
+
 @type DynamicValue
 @kind struct
 @purpose A value of a dynamic type: its type and its canonical wire encoding
@@ -2458,25 +2466,41 @@
 @fn validate_json
 @purpose Checks that `value` has the shape `info` describes and respects declared ranges
 @sig (value: Value, info: TypeInfo) -> None ! ReflectError
-@calls [check_shape]
+@calls [validate_json_all]
 @source_file crates/concordia-reflect/src/validate.rs
 @source_line 13
 
 ---
 
-@fn check_shape
-@sig (value: Value, shape: Shape, at: str) -> None ! ReflectError
-@calls [check_primitive, check_fields, check_tuple, check_ref, expect, check_enum, check_list, check_map, check_array]
+@fn validate_json_all
+@purpose Every shape and range error in `value`, in document order (empty when it is valid)
+@sig (value: Value, info: TypeInfo) -> [ReflectError]
+@calls [check_shape]
 @source_file crates/concordia-reflect/src/validate.rs
-@source_line 17
+@source_line 21
+
+---
+
+@fn check_shape
+@sig (value: Value, shape: Shape, at: str, out: Errors) -> None
+@calls [push, check_primitive, check_fields, check_tuple, check_ref, expect, check_enum, check_list, check_map, check_array]
+@source_file crates/concordia-reflect/src/validate.rs
+@source_line 29
+
+---
+
+@fn push
+@sig (result: Result[None, ReflectError], out: Errors) -> None
+@source_file crates/concordia-reflect/src/validate.rs
+@source_line 46
 
 ---
 
 @fn check_ref
-@sig (value: Value, ty: TypeRef, at: str) -> None ! ReflectError
+@sig (value: Value, ty: TypeRef, at: str, out: Errors) -> None
 @calls [check_shape, TypeRef.info]
 @source_file crates/concordia-reflect/src/validate.rs
-@source_line 34
+@source_line 52
 
 ---
 
@@ -2484,7 +2508,7 @@
 @sig (value: Value, p: Primitive, at: str) -> None ! ReflectError
 @calls [expect, check_integer]
 @source_file crates/concordia-reflect/src/validate.rs
-@source_line 38
+@source_line 56
 
 ---
 
@@ -2492,23 +2516,23 @@
 @sig (value: Value, p: Primitive, at: str) -> None ! ReflectError
 @calls [Primitive.int_bounds, out_of_range, invalid]
 @source_file crates/concordia-reflect/src/validate.rs
-@source_line 53
+@source_line 71
 
 ---
 
 @fn check_fields
-@sig (value: Value, fields: [FieldInfo], at: str) -> None ! ReflectError
+@sig (value: Value, fields: [FieldInfo], at: str, out: Errors) -> None
 @calls [as_object, check_field]
 @source_file crates/concordia-reflect/src/validate.rs
-@source_line 68
+@source_line 86
 
 ---
 
 @fn check_field
-@sig (object: Map[str, Value], field: FieldInfo, at: str) -> None ! ReflectError
-@calls [child, check_ref, check_range]
+@sig (object: Map[str, Value], field: FieldInfo, at: str, out: Errors) -> None
+@calls [child, check_ref, push, check_range]
 @source_file crates/concordia-reflect/src/validate.rs
-@source_line 80
+@source_line 106
 
 ---
 
@@ -2516,62 +2540,62 @@
 @sig (n: f64, range: Range, at: str) -> None ! ReflectError
 @calls [out_of_range]
 @source_file crates/concordia-reflect/src/validate.rs
-@source_line 102
+@source_line 124
 
 ---
 
 @fn check_tuple
-@sig (value: Value, items: [TypeRef], at: str) -> None ! ReflectError
+@sig (value: Value, items: [TypeRef], at: str, out: Errors) -> None
 @calls [as_array_of_len, check_ref, child]
 @source_file crates/concordia-reflect/src/validate.rs
-@source_line 109
+@source_line 131
 
 ---
 
 @fn check_list
-@sig (value: Value, elem: TypeRef, at: str) -> None ! ReflectError
-@calls [invalid, check_ref, child]
-@source_file crates/concordia-reflect/src/validate.rs
-@source_line 118
-
----
-
-@fn check_array
-@sig (value: Value, elem: TypeRef, len: usize, at: str) -> None ! ReflectError
-@calls [as_array_of_len, check_ref, child]
-@source_file crates/concordia-reflect/src/validate.rs
-@source_line 128
-
----
-
-@fn check_map
-@sig (value: Value, elem: TypeRef, at: str) -> None ! ReflectError
-@calls [as_object, check_ref, child]
-@source_file crates/concordia-reflect/src/validate.rs
-@source_line 136
-
----
-
-@fn check_enum
-@sig (value: Value, variants: [VariantInfo], at: str) -> None ! ReflectError
-@calls [variant_list, invalid, check_variant, child]
+@sig (value: Value, elem: TypeRef, at: str, out: Errors) -> None
+@calls [check_ref, child, invalid]
 @source_file crates/concordia-reflect/src/validate.rs
 @source_line 142
 
 ---
 
+@fn check_array
+@sig (value: Value, elem: TypeRef, len: usize, at: str, out: Errors) -> None
+@calls [as_array_of_len, check_ref, child]
+@source_file crates/concordia-reflect/src/validate.rs
+@source_line 153
+
+---
+
+@fn check_map
+@sig (value: Value, elem: TypeRef, at: str, out: Errors) -> None
+@calls [as_object, check_ref, child]
+@source_file crates/concordia-reflect/src/validate.rs
+@source_line 164
+
+---
+
+@fn check_enum
+@sig (value: Value, variants: [VariantInfo], at: str, out: Errors) -> None
+@calls [variant_list, invalid, check_variant, child]
+@source_file crates/concordia-reflect/src/validate.rs
+@source_line 175
+
+---
+
 @fn check_variant
-@sig (variant: VariantInfo, payload: Value?, here: str, whole: Value, at: str) -> None ! ReflectError
+@sig (variant: VariantInfo, payload: Value?, here: str, whole: Value, at: str, out: Errors) -> None
 @calls [check_ref, check_tuple, check_fields, invalid]
 @source_file crates/concordia-reflect/src/validate.rs
-@source_line 159
+@source_line 191
 
 ---
 
 @fn variant_list
 @sig (variants: [VariantInfo]) -> str
 @source_file crates/concordia-reflect/src/validate.rs
-@source_line 180
+@source_line 215
 
 ---
 
@@ -2579,7 +2603,7 @@
 @sig (value: Value, at: str) -> Map[str, Value] ! ReflectError
 @calls [invalid]
 @source_file crates/concordia-reflect/src/validate.rs
-@source_line 185
+@source_line 220
 
 ---
 
@@ -2587,7 +2611,7 @@
 @sig (value: Value, len: usize, at: str) -> [Value] ! ReflectError
 @calls [invalid]
 @source_file crates/concordia-reflect/src/validate.rs
-@source_line 191
+@source_line 226
 
 ---
 
@@ -2595,7 +2619,7 @@
 @sig (ok: bool, expected: str, value: Value, at: str) -> None ! ReflectError
 @calls [invalid]
 @source_file crates/concordia-reflect/src/validate.rs
-@source_line 207
+@source_line 242
 
 ---
 
@@ -2603,14 +2627,14 @@
 @sig (expected: str, value: Value, at: str) -> ReflectError
 @calls [json_kind]
 @source_file crates/concordia-reflect/src/validate.rs
-@source_line 215
+@source_line 250
 
 ---
 
 @fn out_of_range
 @sig (value: f64, min: f64, max: f64, at: str) -> ReflectError
 @source_file crates/concordia-reflect/src/validate.rs
-@source_line 223
+@source_line 258
 
 ---
 
@@ -2618,7 +2642,7 @@
 @purpose JSON type name of a value
 @sig (value: Value) -> str
 @source_file crates/concordia-reflect/src/validate.rs
-@source_line 233
+@source_line 268
 
 ---
 
@@ -2626,7 +2650,7 @@
 @purpose Appends an escaped RFC 6901 token to a pointer
 @sig (at: str, token: str) -> str
 @source_file crates/concordia-reflect/src/validate.rs
-@source_line 245
+@source_line 280
 
 ---
 

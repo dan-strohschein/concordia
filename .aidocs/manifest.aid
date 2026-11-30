@@ -419,6 +419,12 @@
 
 ---
 
+@package concordia-sparx
+@aid_file concordia-sparx.aid
+@layer skeleton
+
+---
+
 @package concordia-studio
 @aid_file concordia-studio.aid
 @layer skeleton

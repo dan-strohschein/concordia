@@ -1,0 +1,407 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-sparx
+@lang rust
+@version 0.0.0
+@purpose Sparx particle effects without the GPU: the `.vfx.ron` effect format and its validation
+@depends [concordia-core, concordia-reflect, concordia-scene]
+@aid_version 0.2
+
+---
+
+@const FORMAT_VERSION
+@purpose The only format version this crate reads and writes
+@type u32
+@value 1
+@source_file crates/concordia-sparx/src/format.rs
+@source_line 9
+
+---
+
+@const MAX_CAPACITY
+@purpose The largest number of live particles one emitter may hold
+@type u32
+@value 4_194_304
+@source_file crates/concordia-sparx/src/format.rs
+@source_line 12
+
+---
+
+@const RESERVED_ATTRIBUTES
+@purpose Attribute names every emitter has, in lowercase; an emitter may not declare them again in any case
+@type [str]
+@source_file crates/concordia-sparx/src/validate.rs
+@source_line 14
+
+---
+
+@type Effect
+@kind struct
+@purpose A particle effect: parameters the game may set and named emitters
+@fields
+  version: u32 — Format version (1)
+  params: dict[str, Value] — Parameters by name, with their types and defaults
+  emitters: dict[str, Emitter] — Emitters by name
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/format.rs
+@source_line 17
+
+---
+
+@type Emitter
+@kind struct
+@purpose One emitter: a particle pool, how particles spawn, the module stacks and the renderers
+@fields
+  capacity: u32 — Most live particles at once
+  sim_space: SimSpace — The space particles simulate in
+  bounds: Bounds — A box containing every particle, in the simulation space
+  spawn: [SpawnRule] — When particles spawn
+  attributes: dict[str, AttrType] — Attributes beyond the built-in ones, by name
+  spawn_stack: [ModuleUse] — Modules run once per new particle, in order
+  update_stack: [ModuleUse] — Modules run every tick per live particle, in order
+  renderers: [RendererDesc] — How particles draw
+  duration: f32? — Seconds the emitter spawns for (none: until stopped)
+  cull: Cull? — When the emitter stops simulating (none: never culled)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/format.rs
+@source_line 31
+
+---
+
+@type SimSpace
+@kind enum
+@purpose The space an emitter's particles simulate in
+@variants
+  | World — World space: particles stay behind when the emitter moves
+  | Local — The emitter's space: particles move with it
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/format.rs
+@source_line 65
+
+---
+
+@type Bounds
+@kind struct
+@purpose An axis-aligned box
+@fields
+  min: [f32; 3] — The lowest corner
+  max: [f32; 3] — The highest corner
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/format.rs
+@source_line 76
+
+---
+
+@type Cull
+@kind struct
+@purpose Distance culling of an emitter
+@fields
+  distance: f32 — Metres from the camera beyond which the emitter stops simulating
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/format.rs
+@source_line 86
+
+---
+
+@type SpawnRule
+@kind enum
+@purpose When particles spawn
+@variants
+  | Rate(per_second: ParamValue) — A steady rate
+  | Burst(at: f32, count: u32) — A fixed count at one moment
+  | PerDistance(per_metre: ParamValue) — A count per metre the emitter travels
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/format.rs
+@source_line 93
+
+---
+
+@type ModuleUse
+@kind struct
+@purpose One module in a stack, with its arguments by name
+@fields
+  module: str — The module (`builtin:vfx-module/<name>` or `asset:<id>`)
+  args: dict[str, ParamValue] — Arguments by name
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/format.rs
+@source_line 116
+
+---
+
+@type ParamValue
+@kind enum
+@purpose Where a module argument (or a spawn rate) takes its value from
+@variants
+  | Lit(Value) — A literal value
+  | Param(name: str, scale: f32) — An effect parameter, scaled
+  | Curve(str) — A curve or gradient asset, sampled over the particle's normalized age
+  | Texture(str) — A texture asset
+  | Random(min: Value, max: Value) — A value drawn uniformly per particle between two literals
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/format.rs
+@source_line 126
+
+---
+
+@type Value
+@kind enum
+@purpose A typed literal
+@variants
+  | F32(f32) — A number
+  | Float2([f32; 2]) — Two numbers
+  | Float3([f32; 3]) — Three numbers
+  | Float4([f32; 4]) — Four numbers
+  | U32(u32) — An unsigned integer
+  | I32(i32) — A signed integer
+@methods ty
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/format.rs
+@source_line 156
+
+---
+
+@fn Value.ty
+@purpose The attribute type of this value
+@sig (self) -> AttrType
+@source_file crates/concordia-sparx/src/format.rs
+@source_line 173
+
+---
+
+@type AttrType
+@kind enum
+@purpose The type of a particle attribute or parameter
+@variants
+  | F32 — A number
+  | Float2 — Two numbers
+  | Float3 — Three numbers
+  | Float4 — Four numbers
+  | U32 — An unsigned integer
+  | I32 — A signed integer
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/format.rs
+@source_line 187
+
+---
+
+@type RendererDesc
+@kind enum
+@purpose How an emitter's particles draw
+@variants
+  | Sprite(material: str, blend: Blend, facing: Facing, sort: SortMode) — A camera- or velocity-facing quad per particle
+  | Ribbon(material: str, blend: Blend, width: f32) — A strip joining particles in spawn order
+  | Mesh(mesh: str, material: str?) — A mesh per particle
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/format.rs
+@source_line 204
+
+---
+
+@type Blend
+@kind enum
+@purpose How a particle blends with what is behind it
+@variants
+  | Additive — Adds light; needs no sorting
+  | Alpha — Premultiplied alpha
+  | Opaque — Writes depth; no blending
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/format.rs
+@source_line 238
+
+---
+
+@type Facing
+@kind enum
+@purpose Which way a sprite faces
+@variants
+  | Camera — Toward the camera
+  | Velocity — Stretched along the particle's velocity
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/format.rs
+@source_line 249
+
+---
+
+@type SortMode
+@kind enum
+@purpose How particles are ordered within an emitter
+@variants
+  | None — Unsorted (slot order)
+  | ViewDepth — Back to front by view depth
+  | Age — Oldest first
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/format.rs
+@source_line 258
+
+---
+
+@type DiagnosticKind
+@kind enum
+@purpose What kind of check a diagnostic comes from (ADR-0240; `Contract` and `Compile` arrive with 11.1b and 11.4).
+@variants
+  | Schema — The file's shape, ranges, names and references
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize]
+@source_file crates/concordia-sparx/src/validate.rs
+@source_line 22
+
+---
+
+@type VfxDiagnostic
+@kind struct
+@purpose One problem in an effect: where (a JSON Pointer into the effect), what, and how to fix it
+@fields
+  kind: DiagnosticKind — The check that found it
+  path: str — RFC 6901 JSON Pointer to the offending value (`""` is the root)
+  message: str — What is wrong
+  suggestion: str? — How to fix it, when there is a likely fix
+@methods schema, suggesting
+@implements [Debug, Clone, PartialEq, Eq, Serialize]
+@source_file crates/concordia-sparx/src/validate.rs
+@source_line 29
+
+---
+
+@fn VfxDiagnostic.schema
+@sig (path: impl Into[str], message: impl Into[str]) -> VfxDiagnostic
+@source_file crates/concordia-sparx/src/validate.rs
+@source_line 41
+
+---
+
+@fn VfxDiagnostic.suggesting
+@sig (self, suggestion: str?) -> VfxDiagnostic
+@source_file crates/concordia-sparx/src/validate.rs
+@source_line 50
+
+---
+
+@fn one
+@sig () -> f32
+@source_file crates/concordia-sparx/src/format.rs
+@source_line 150
+
+---
+
+@fn write_effect
+@purpose Writes `effect` as canonical `.vfx.ron` text (ADR-0009)
+@sig (effect: Effect) -> str ! SceneError
+@calls [concordia-scene.write_document]
+@source_file crates/concordia-sparx/src/format.rs
+@source_line 268
+
+---
+
+@fn read_effect
+@purpose Reads `.vfx.ron` text into a structurally valid effect, or every problem found
+@sig (text: str) -> Effect ! [VfxDiagnostic]
+@calls [concordia-scene.document_json, from_scene, concordia-reflect.validate_json_all, VfxDiagnostic.schema, validate]
+@source_file crates/concordia-sparx/src/validate.rs
+@source_line 57
+
+---
+
+@fn validate
+@purpose Every structural problem in `effect` (empty when it is valid)
+@sig (effect: Effect) -> [VfxDiagnostic]
+@calls [check_name, pointer, check_emitter]
+@source_file crates/concordia-sparx/src/validate.rs
+@source_line 75
+
+---
+
+@fn check_emitter
+@sig (effect: Effect, emitter: Emitter, at: str, out: [VfxDiagnostic]) -> None
+@calls [check_bounds, check_positive, check_spawn, pointer, check_name, VfxDiagnostic.schema, VfxDiagnostic.suggesting, check_module]
+@source_file crates/concordia-sparx/src/validate.rs
+@source_line 88
+
+---
+
+@fn check_bounds
+@sig (emitter: Emitter, at: str, out: [VfxDiagnostic]) -> None
+@calls [VfxDiagnostic.schema, VfxDiagnostic.suggesting]
+@source_file crates/concordia-sparx/src/validate.rs
+@source_line 124
+
+---
+
+@fn check_positive
+@sig (value: f32, at: str, what: str, out: [VfxDiagnostic]) -> None
+@calls [VfxDiagnostic.schema]
+@source_file crates/concordia-sparx/src/validate.rs
+@source_line 141
+
+---
+
+@fn check_spawn
+@sig (effect: Effect, rule: SpawnRule, at: str, out: [VfxDiagnostic]) -> None
+@calls [check_rate, VfxDiagnostic.schema]
+@source_file crates/concordia-sparx/src/validate.rs
+@source_line 150
+
+---
+
+@fn check_rate
+@purpose A rate is a literal, a parameter or a random range of `F32`, finite and at least 0
+@sig (effect: Effect, rate: ParamValue, at: str, out: [VfxDiagnostic]) -> None
+@calls [check_rate_value, check_param, VfxDiagnostic.schema, VfxDiagnostic.suggesting]
+@source_file crates/concordia-sparx/src/validate.rs
+@source_line 175
+
+---
+
+@fn check_rate_value
+@sig (value: Value, at: str, out: [VfxDiagnostic]) -> None
+@calls [VfxDiagnostic.schema, Value.ty, VfxDiagnostic.suggesting]
+@source_file crates/concordia-sparx/src/validate.rs
+@source_line 191
+
+---
+
+@fn check_module
+@sig (effect: Effect, module: ModuleUse, at: str, out: [VfxDiagnostic]) -> None
+@calls [pointer, check_name, check_param, Value.ty, VfxDiagnostic.schema]
+@source_file crates/concordia-sparx/src/validate.rs
+@source_line 205
+
+---
+
+@fn check_param
+@purpose A `Param` names an effect parameter
+@sig (effect: Effect, value: ParamValue, at: str, out: [VfxDiagnostic]) -> None
+@calls [concordia-core.did_you_mean, VfxDiagnostic.schema, VfxDiagnostic.suggesting]
+@source_file crates/concordia-sparx/src/validate.rs
+@source_line 222
+
+---
+
+@fn check_name
+@purpose Names follow ADR-0068: `[A-Za-z0-9_-]+`
+@sig (name: str, at: str, out: [VfxDiagnostic]) -> None
+@calls [VfxDiagnostic.schema, VfxDiagnostic.suggesting]
+@source_file crates/concordia-sparx/src/validate.rs
+@source_line 244
+
+---
+
+@fn from_reflect
+@sig (e: ReflectError) -> VfxDiagnostic
+@calls [concordia-core.did_you_mean, VfxDiagnostic.schema, pointer, VfxDiagnostic.suggesting]
+@source_file crates/concordia-sparx/src/validate.rs
+@source_line 264
+
+---
+
+@fn from_scene
+@sig (e: SceneError) -> VfxDiagnostic
+@calls [VfxDiagnostic.schema]
+@source_file crates/concordia-sparx/src/validate.rs
+@source_line 305
+
+---
+
+@fn pointer
+@purpose An RFC 6901 pointer from tokens
+@sig (tokens: [str]) -> str
+@source_file crates/concordia-sparx/src/validate.rs
+@source_line 318
