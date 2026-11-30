@@ -13,9 +13,14 @@ const WALL: f32 = 0.2;
 
 /// A renderer running Photon with settings that converge in a few dozen frames.
 fn photon() -> Option<Renderer> {
+    photon_with(PhotonSettings::fast())
+}
+
+/// A renderer running Photon with `settings`.
+fn photon_with(settings: PhotonSettings) -> Option<Renderer> {
     let device = crate::test_gpu::device()?;
     let mut r = Renderer::new(device, Box::new(crate::test_gpu::compiler())).unwrap();
-    r.plug_gi_technique(Box::new(PhotonTechnique::new(PhotonSettings::fast())));
+    r.plug_gi_technique(Box::new(PhotonTechnique::new(settings)));
     Some(r)
 }
 
@@ -59,6 +64,27 @@ fn gi_furnace_test_no_energy_gain() {
     let Some(mut r) = photon() else {
         return;
     };
+    gather_furnace(&mut r);
+}
+
+/// The furnace on the software path whatever the device (M9 9.10, gate item 4): the medium tier's
+/// distance-field tracer, no traced reflections, with the radiance cache.
+#[test]
+fn gi_furnace_test_no_energy_gain_on_the_software_path() {
+    let settings = PhotonSettings {
+        reflect: None,
+        tracing: super::technique::Tracing::Software,
+        ..PhotonSettings::fast()
+    };
+    let Some(mut r) = photon_with(settings) else {
+        return;
+    };
+    gather_furnace(&mut r);
+}
+
+/// A closed room emitting 1 nit at albedo ρ, seen from inside: the floor's gather never above
+/// π Le / (1 − ρ) by 5%, and within 10% of it after 80 frames.
+fn gather_furnace(r: &mut Renderer) {
     let mut boxes = Boxes::new();
     let walls = boxes.material("wall", RHO, 1.0);
     room(
@@ -72,9 +98,9 @@ fn gi_furnace_test_no_energy_gain() {
     let expected = std::f32::consts::PI * 1.0 / (1.0 - RHO);
     let mut last = 0.0;
     for frame in 0..80 {
-        boxes.frame(&mut r, Vec3::new(0.0, 2.5, 0.3), Vec3::new(0.0, 0.0, 0.0));
+        boxes.frame(r, Vec3::new(0.0, 2.5, 0.3), Vec3::new(0.0, 0.0, 0.0));
         if frame % 10 == 9 {
-            last = gathered_centre(&mut r, 0.4);
+            last = gathered_centre(r, 0.4);
             assert!(
                 last <= expected * 1.05,
                 "frame {frame}: {last} over π Le / (1 − ρ) = {expected}"

@@ -164,6 +164,44 @@ fn runner_measures_with_the_scenes_shadow_technique() {
     }
 }
 
+/// A perf scene's GI reaches the renderer: probe GI's passes are timed, and Photon's, whose first
+/// frame builds its scene before the measured frames are queued (M9 9.10).
+#[test]
+fn runner_measures_with_the_scenes_gi() {
+    let Some(caps) = common::selected_caps() else {
+        return;
+    };
+    let photon = concordia_render::gi::photon_supported(&caps).is_ok();
+    for (gi, passes) in [
+        (
+            "(technique: probes)",
+            &["gi.trace", "gi.blend", "gi.finish"][..],
+        ),
+        (
+            "(technique: photon, tier: Some(medium))",
+            &["gi.sdf", "gi.card_light", "gi.gather"][..],
+        ),
+    ] {
+        if gi.contains("photon") && !photon {
+            continue;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let scene = perf_folder(dir.path(), &Here.host(&caps));
+        let text = std::fs::read_to_string(&scene).unwrap();
+        let with = format!("fov_y: 0.9, gi: Some({gi}),");
+        std::fs::write(&scene, text.replace("fov_y: 0.9,", &with)).unwrap();
+        let options = RunOptions {
+            warmup_frames: None,
+            frames: Some(4),
+        };
+        let run = run(&scene, &options, &Here).unwrap_or_else(|e| panic!("{gi}: {e}"));
+        let names: Vec<&str> = run.report.passes.keys().map(String::as_str).collect();
+        for pass in passes {
+            assert!(names.contains(pass), "{gi}: {pass} in {names:?}");
+        }
+    }
+}
+
 /// Copies `from` into `to`, leaving out the derived data (`.concordia/`).
 fn copy_project(from: &Path, to: &Path) {
     for entry in std::fs::read_dir(from).unwrap().flatten() {
