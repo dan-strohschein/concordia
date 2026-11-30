@@ -975,6 +975,14 @@
 
 ---
 
+@fn stored_bricks
+@purpose The bricks `fields` store over all their levels (the atlas slots they take)
+@sig (fields: [MeshSdf]) -> u32
+@source_file crates/concordia-render/src/gi/photon/sdf_atlas.rs
+@source_line 125
+
+---
+
 @type SdfAtlas
 @kind struct
 @purpose The fields' GPU form: the atlas texture and the records and tables buffers
@@ -985,27 +993,45 @@
   records: Slot
   tables: Slot
   firsts: [u32] — Each packed field's first record
-@methods new, set_fields, refs, first_record, destroy
+@methods new, texture, grow_for, set_fields, refs, first_record, destroy
 @source_file crates/concordia-render/src/gi/photon/sdf_atlas.rs
-@source_line 125
+@source_line 134
 
 ---
 
 @fn SdfAtlas.new
 @purpose An empty atlas of `side`³ brick slots (each 8³ texels of R8)
 @sig (device: dyn Device, side: u32) -> SdfAtlas ! RenderError
+@calls [SdfAtlas.texture]
+@source_file crates/concordia-render/src/gi/photon/sdf_atlas.rs
+@source_line 146
+
+---
+
+@fn SdfAtlas.texture
+@purpose The atlas texture for `side`³ slots and its bindless index
+@sig (device: dyn Device, side: u32) -> (Texture, u32) ! RenderError
 @calls [concordia-rhi.Device.create_texture, concordia-rhi.TextureDesc.default, concordia-rhi.Device.texture_index]
 @source_file crates/concordia-render/src/gi/photon/sdf_atlas.rs
-@source_line 137
+@source_line 159
+
+---
+
+@fn SdfAtlas.grow_for
+@purpose Grows the atlas until `bricks` fit, as far as the device's 3D textures allow; a larger atlas replaces the texture (M9 9.10)
+@sig (mut self, device: dyn Device, bricks: u32) -> None ! RenderError
+@calls [SdfAtlas.texture, concordia-rhi.Device.caps, concordia-rhi.Device.destroy_texture]
+@source_file crates/concordia-render/src/gi/photon/sdf_atlas.rs
+@source_line 184
 
 ---
 
 @fn SdfAtlas.set_fields
 @purpose Packs `fields` and uploads them (replacing what was there), waiting for the copy
 @sig (mut self, device: dyn Device, fields: [MeshSdf]) -> None ! RenderError
-@calls [pack, concordia-render/gi.Slot.write, concordia-rhi.Device.create_buffer, concordia-rhi.Device.write_buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, concordia-rhi.submit_and_wait, concordia-rhi.Device.destroy_buffer]
+@calls [SdfAtlas.grow_for, stored_bricks, pack, concordia-render/gi.Slot.write, concordia-rhi.Device.create_buffer, concordia-rhi.Device.write_buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, concordia-rhi.submit_and_wait, concordia-rhi.Device.destroy_buffer]
 @source_file crates/concordia-render/src/gi/photon/sdf_atlas.rs
-@source_line 162
+@source_line 204
 
 ---
 
@@ -1014,7 +1040,7 @@
 @sig (self) -> [u32; 3]
 @calls [concordia-render/gi.Slot.index]
 @source_file crates/concordia-render/src/gi/photon/sdf_atlas.rs
-@source_line 209
+@source_line 252
 
 ---
 
@@ -1022,7 +1048,7 @@
 @purpose The record of field `i`'s level 0 (its level k is `first_record(i) + k`)
 @sig (self, i: usize) -> u32
 @source_file crates/concordia-render/src/gi/photon/sdf_atlas.rs
-@source_line 218
+@source_line 261
 
 ---
 
@@ -1031,7 +1057,7 @@
 @sig (self, device: dyn Device) -> None
 @calls [concordia-rhi.Device.destroy_texture, concordia-rhi.Device.destroy_buffer]
 @source_file crates/concordia-render/src/gi/photon/sdf_atlas.rs
-@source_line 223
+@source_line 266
 
 ---
 

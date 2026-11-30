@@ -121,6 +121,15 @@ pub(crate) fn pack(fields: &[&MeshSdf], side: u32) -> Result<Packed, RenderError
     Ok(packed)
 }
 
+/// The bricks `fields` store over all their levels (the atlas slots they take).
+pub(crate) fn stored_bricks(fields: &[&MeshSdf]) -> u32 {
+    fields
+        .iter()
+        .flat_map(|f| (0..f.levels()).filter_map(|k| f.level(k)))
+        .map(|level| (level.data.len() / BRICK_SAMPLES) as u32)
+        .sum()
+}
+
 /// The fields' GPU form: the atlas texture and the records and tables buffers.
 pub(crate) struct SdfAtlas {
     side: u32,
@@ -135,6 +144,19 @@ pub(crate) struct SdfAtlas {
 impl SdfAtlas {
     /// An empty atlas of `side`³ brick slots (each 8³ texels of R8).
     pub(crate) fn new(device: &dyn Device, side: u32) -> Result<Self, RenderError> {
+        let (texture, texture_index) = Self::texture(device, side)?;
+        Ok(Self {
+            side,
+            texture,
+            texture_index,
+            records: Slot::default(),
+            tables: Slot::default(),
+            firsts: Vec::new(),
+        })
+    }
+
+    /// The atlas texture for `side`³ slots and its bindless index.
+    fn texture(device: &dyn Device, side: u32) -> Result<(Texture, u32), RenderError> {
         let texels = NonZeroU32::new(side * SIDE)
             .ok_or_else(|| RenderError::InvalidSettings("distance-field atlas: no slots".into()))?;
         let texture = device.create_texture(&TextureDesc {
@@ -148,14 +170,34 @@ impl SdfAtlas {
             ..TextureDesc::default()
         })?;
         let texture_index = device.texture_index(texture)?.0;
-        Ok(Self {
-            side,
-            texture,
-            texture_index,
-            records: Slot::default(),
-            tables: Slot::default(),
-            firsts: Vec::new(),
-        })
+        Ok((texture, texture_index))
+    }
+
+    /// Slots along each side of the atlas.
+    #[cfg(test)]
+    pub(crate) fn side(&self) -> u32 {
+        self.side
+    }
+
+    /// Grows the atlas until `bricks` fit (M9 9.10: a project's many meshes, with Photon on by
+    /// default), as far as the device's 3D textures allow; a larger atlas replaces the texture.
+    fn grow_for(&mut self, device: &dyn Device, bricks: u32) -> Result<(), RenderError> {
+        let mut side = self.side;
+        while side.pow(3) < bricks {
+            side += 1;
+        }
+        if side == self.side {
+            return Ok(());
+        }
+        let largest = device.caps().max_texture_3d / SIDE;
+        if side > largest {
+            // `pack` names the overflow.
+            return Ok(());
+        }
+        let (texture, texture_index) = Self::texture(device, side)?;
+        device.destroy_texture(self.texture);
+        (self.side, self.texture, self.texture_index) = (side, texture, texture_index);
+        Ok(())
     }
 
     /// Packs `fields` and uploads them (replacing what was there), waiting for the copy.
@@ -164,6 +206,7 @@ impl SdfAtlas {
         device: &dyn Device,
         fields: &[&MeshSdf],
     ) -> Result<(), RenderError> {
+        self.grow_for(device, stored_bricks(fields))?;
         let packed = pack(fields, self.side)?;
         let words = |rows: &[[u32; 4]]| -> Vec<u8> {
             rows.iter()
@@ -302,13 +345,41 @@ mod tests {
 
     #[test]
     fn gpu_sdf_samples_match_the_cpu_field() {
-        use concordia_rhi::{BufferDesc, BufferUsage, Command, MemoryLocation};
         let Some(device) = crate::test_gpu::device() else {
             return;
         };
         let field = field(32, 2);
         let mut atlas = SdfAtlas::new(device.as_ref(), 16).unwrap();
         atlas.set_fields(device.as_ref(), &[&field]).unwrap();
+        assert_eq!(atlas.side(), 16, "the fields fit: the atlas keeps its size");
+        assert_gpu_samples_match(device.as_ref(), &atlas, &field);
+        atlas.destroy(device.as_ref());
+    }
+
+    /// M9 9.10: fields that outgrow the atlas grow it (Lamplight's meshes took 4,207 slots of
+    /// the default 4,096 once Photon was the default), and the grown atlas reads the same.
+    #[test]
+    fn an_atlas_grows_to_hold_its_fields() {
+        let Some(device) = crate::test_gpu::device() else {
+            return;
+        };
+        let field = field(32, 2);
+        let bricks = stored_bricks(&[&field]);
+        assert!(bricks > 8, "the field outgrows a 2³ atlas: {bricks} bricks");
+        let mut atlas = SdfAtlas::new(device.as_ref(), 2).unwrap();
+        atlas.set_fields(device.as_ref(), &[&field]).unwrap();
+        let side = atlas.side();
+        assert!(
+            side.pow(3) >= bricks && (side - 1).pow(3) < bricks,
+            "the smallest atlas that holds {bricks} bricks: {side}³"
+        );
+        assert_gpu_samples_match(device.as_ref(), &atlas, &field);
+        atlas.destroy(device.as_ref());
+    }
+
+    /// The GPU's samples of `atlas` (holding only `field`) match the CPU field, at both levels.
+    fn assert_gpu_samples_match(device: &dyn Device, atlas: &SdfAtlas, field: &MeshSdf) {
+        use concordia_rhi::{BufferDesc, BufferUsage, Command, MemoryLocation};
         let (lo, hi) = field.bounds();
         let mut points = Vec::new();
         for i in 0..512u32 {
@@ -325,7 +396,7 @@ mod tests {
             .flat_map(|p| [p.x, p.y, p.z, 0.0])
             .flat_map(f32::to_le_bytes)
             .collect();
-        let input = concordia_rhi::transfer::upload(device.as_ref(), &bytes, "sdf points").unwrap();
+        let input = concordia_rhi::transfer::upload(device, &bytes, "sdf points").unwrap();
         let out = device
             .create_buffer(&BufferDesc {
                 size: std::num::NonZeroU64::new(512 * 2 * 4).unwrap(),
@@ -334,7 +405,7 @@ mod tests {
                 label: "sdf out".into(),
             })
             .unwrap();
-        let pipeline = crate::test_gpu::compute(device.as_ref(), "sdf_check.slang", "sdf_probe");
+        let pipeline = crate::test_gpu::compute(device, "sdf_check.slang", "sdf_probe");
         let refs = atlas.refs();
         let index = |b| device.buffer_index(b).unwrap().0;
         let push: Vec<u8> = [refs[0], refs[1], refs[2], index(input), index(out), 512]
@@ -342,14 +413,14 @@ mod tests {
             .flat_map(|w| w.to_le_bytes())
             .collect();
         crate::test_gpu::run_commands(
-            device.as_ref(),
+            device,
             [
                 Command::SetPipeline(pipeline),
                 Command::PushConstants(push),
                 Command::Dispatch { groups: [8, 1, 1] },
             ],
         );
-        let got = crate::test_gpu::download(device.as_ref(), out, 512 * 2 * 4);
+        let got = crate::test_gpu::download(device, out, 512 * 2 * 4);
         for level in 0..2usize {
             let step = 2.0 * field.voxel(level) * 4.0 / 255.0; // the band over 8 bits
             let filtering = sampler_error(field.voxel(level));
@@ -362,6 +433,5 @@ mod tests {
                 );
             }
         }
-        atlas.destroy(device.as_ref());
     }
 }
