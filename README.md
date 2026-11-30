@@ -10,7 +10,7 @@
 ![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)
 ![Rust](https://img.shields.io/badge/rust-1.100-orange)
 ![macOS](https://img.shields.io/badge/macOS-available-success)
-![Linux](https://img.shields.io/badge/Linux-Vulkan%20preview-yellow)
+![Linux](https://img.shields.io/badge/Linux-Vulkan%2C%20from%20source-yellowgreen)
 ![Windows](https://img.shields.io/badge/Windows-mid--2027-lightgrey)
 ![No API key](https://img.shields.io/badge/LLM%20API%20key-not%20required-brightgreen)
 
@@ -22,9 +22,10 @@
 
 > [!WARNING]
 > **Pre-alpha.** Concordia is under heavy, test-driven development. The headless core, the renderer
-> (Metal and Vulkan, with meshlets, virtual shadow maps, temporal upscaling and dynamic GI), the
-> editor, Agent Studio, visual gameplay graphs, runtime AI and the gameplay systems of M2 work today
-> (see [Capabilities](#-capabilities-available-today) and [Roadmap](#-roadmap)). It is not ready to
+> (Metal and Vulkan, with meshlets, virtual shadow maps, temporal upscaling and Photon's dynamic GI
+> and reflections), destruction and cloth, the editor, Agent Studio, visual gameplay graphs, runtime
+> AI and the gameplay systems of M2 work today (see [Capabilities](#-capabilities-available-today)
+> and [Roadmap](#-roadmap)). It is not ready to
 > ship a game yet. It is ready to explore, break and help build.
 
 ---
@@ -118,8 +119,8 @@ rigs: rebuilt clean-room from public papers and talks.
 ### 🎨 Rendering, physics and the rest
 
 - **A custom RHI and render graph** on **Metal and Vulkan** (one backend-neutral renderer; the Vulkan
-  backend runs the whole render suite on Mesa's software Vulkan in CI), **Slang** shaders, clustered
-  forward PBR and image-based lighting.
+  backend runs the whole render suite on Mesa's software Vulkan in CI and on an NVIDIA RTX 3090),
+  **Slang** shaders, clustered forward PBR and image-based lighting.
 - **Meshlet geometry with GPU culling:** meshes split into meshlets offline, drawn with mesh shaders
   where the GPU has them (indirect compute elsewhere), culled on the GPU by frustum, normal cone and
   two-pass hierarchical-Z occlusion.
@@ -127,13 +128,18 @@ rigs: rebuilt clean-room from public papers and talks.
   contact-hardening shadows; cascaded shadow maps remain as a fallback.
 - **Temporal anti-aliasing and upscaling:** our own TAA/TAAU on every backend, and MetalFX on Apple
   GPUs, from motion vectors for rigid and skinned meshes.
-- **Dynamic global illumination** from probes that follow the camera, traced with hardware ray queries
-  where available (a software BVH elsewhere), measured against path-traced references.
+- **Photon, fully dynamic global illumination and reflections:** distance fields, a surface cache, a
+  radiance cache and traced reflections, on hardware ray queries where the GPU has them and on
+  distance fields elsewhere, with GI in fog and translucent surfaces, scalable tiers and camera-following
+  probe GI as the low tier; all measured against path-traced references.
 - **A reference path tracer** (GPU, with a CPU fallback that cross-checks it) that renders the ground
   truth the real-time renderer is measured against, plus per-pass GPU timing and perf budgets.
 - **Substrate-style layered materials:** slabs with haze, fuzz, subsurface and thin film, combined by
   layering, mixing and coverage under a per-pixel closure budget.
 - **Jolt physics** with character controllers, sensors, contact events and raycasts.
+- **Destruction and garments:** meshes fractured offline into breakable pieces that break at runtime
+  under strain, impacts and fields, with debris and replayable destruction caches; cloth on an XPBD
+  solver in Slang compute on the GPU, with a CPU reference it is checked against.
 - **Animation:** GPU skinning, clips, blend trees and state machines with Godot `AnimationTree`
   semantics, and retargeting by bone name.
 - **Navigation:** Recast/Detour navmeshes, click-to-move, crowds with avoidance and LOD, and lane traffic.
@@ -148,8 +154,8 @@ rigs: rebuilt clean-room from public papers and talks.
 
 ## ✅ Capabilities available today
 
-What is built, tested and usable on `main` (macOS on Metal; Linux on Vulkan as a preview). Each
-item is covered by tests in its crate, and each milestone by an executable gate.
+What is built, tested and usable on `main` (macOS on Metal; Linux on Vulkan, built from source).
+Each item is covered by tests in its crate, and each milestone by an executable gate.
 
 <details open>
 <summary><b>🤖 Agents and tools</b></summary>
@@ -178,7 +184,21 @@ item is covered by tests in its crate, and each milestone by an executable gate.
   behavior trees and team configs; binary data only in a content-addressed cache.
 - **Scripting:** native Rust modules and sandboxed WASM components (fuel limits, NaN
   canonicalization, AOT cache), hot reload with migration of changed components.
-- **Physics:** Jolt (rigid bodies, characters, sensors, contacts, raycasts), deterministic.
+- **Physics:** Jolt (rigid bodies, characters, sensors, contacts, raycasts, hull and compound
+  colliders, impact events, bodies added mid-play), deterministic.
+- **Destruction:** offline fracture (`concordia-fracture`: a Manifold-based cutter with five
+  patterns, convex hulls, `.breakable.ron` recipes and `fracture.generate`), a connection graph with
+  cluster levels, breaking on Jolt from strain and impacts, fields (strain, crumble, anchor, kill,
+  force, impulse, sleep, disable), a debris budget, pieces drawn as instanced draws, and destruction
+  caches that record, play back, rebuild from a replay and export as `.dcache` files. Fractured
+  pieces don't yet keep the source mesh's UVs and normals (planned).
+- **Garments:** `.garment.ron` assets (`concordia-cloth`) on an XPBD solver with a CPU reference and
+  a GPU solver in Slang compute (with a deterministic mode); collision with body proxies, friction,
+  wind and fields, simulation LOD, painted backstop, stiffness and damping maps, garments worn by
+  animated characters. Self-collision runs on the CPU only for now.
+- **Destruction and cloth tools:** Studio roles get the fracture, destruction and cloth tools; the
+  editor has Fracture and Garment paint panels and debug layers for bonds, clusters, strain, fields
+  and constraints. The `examples/m8-quarry` scene shows both.
 - **Animation:** GPU skinning, clips, blend trees and state machines, retargeting, animation events.
 - **Navigation and crowds:** Recast/Detour navmeshes, path following, click-to-move, crowds with
   avoidance, lane traffic.
@@ -190,22 +210,40 @@ item is covered by tests in its crate, and each milestone by an executable gate.
 <details>
 <summary><b>🎨 Rendering</b></summary>
 
-- **Backends:** Metal (macOS) and Vulkan (Linux preview; the full render suite runs under Mesa
-  lavapipe with validation in CI), behind one RHI with bindless resources, a render graph and per-pass
-  GPU timing.
+- **Backends:** Metal (macOS) and Vulkan (Linux; the full render suite runs under Mesa lavapipe with
+  validation in CI and on an NVIDIA RTX 3090, with acceleration structures and ray queries on
+  hardware), behind one RHI with bindless resources, 3D textures, a render graph and per-pass GPU
+  timing.
 - **Materials:** clustered forward PBR, image-based lighting, Substrate-style layered materials
   (haze, fuzz, subsurface, thin film).
 - **Geometry:** offline meshlets, GPU scene buffers, mesh-shader and compute/indirect meshlet paths,
   GPU frustum, normal-cone and two-pass HZB occlusion culling; a 22-million-triangle canyon test scene.
 - **Shadows:** virtual shadow maps for directional, spot and point lights with page caching and a
-  static/dynamic split, soft shadows from sized lights (PCSS); cascaded shadow maps as fallback.
+  static/dynamic split, soft shadows from sized lights (PCSS), on by default; cascaded shadow maps as
+  fallback.
 - **Anti-aliasing and upscaling:** own TAA and TAAU (jitter, history, exposure, motion vectors for
-  rigid and skinned meshes), MetalFX on Apple GPUs.
-- **Global illumination:** dynamic DDGI-style probes with irradiance and visibility, a scrolling
-  camera-following lattice or fixed volumes, traced through a software BVH or hardware ray queries
-  (acceleration structures on Metal). Matches 8-bounce path-traced references closely; it is still
-  over its frame budget, so it is on by default only in the lighting example.
-- **Reference path tracer** (GPU, with a CPU cross-check) and FLIP-based image tests against it.
+  rigid and skinned meshes), on by default; MetalFX on Apple GPUs.
+- **Photon global illumination** (`[render] gi = "photon"`; GI is off by default for now):
+  - mesh distance fields built offline (`concordia-sdf`) and a global distance-field clipmap on the GPU;
+  - a surface cache of cards, captured, lit directly and by radiosity, and recaptured as the scene
+    changes;
+  - tracing through hardware ray queries where the GPU has them, distance fields elsewhere, and the
+    screen, with a far field past the clipmap and sky occlusion;
+  - a final gather from the screen with a spatial filter and a two-cascade radiance cache around the
+    camera, following moving lights, objects and the camera;
+  - traced reflections with a lobe per material closure;
+  - tiers (`low`, `medium`, `high`; `[render] gi_tier`, `render.set_gi`) chosen by the GPU's
+    features, with DDGI-style probes as the low tier, a GI report and per-pass timing in
+    `render.stats`, and view modes for the surface cache, cards, distance fields, screen gather, radiance
+    cache and indirect light alone. The Studio tech artist has a skill for tuning it.
+  - Measured against path-traced references; the views that still miss their quality bars (some
+    indirect views, contact GI and mirror reflections) are recorded as known gaps, and GI's frame
+    budgets are not set yet.
+- **Translucency and fog:** a sorted translucent pass whose surfaces are shadowed too; a froxel fog
+  volume (`[render.fog]`, `render.set_fog`) lit by the sun, lights and Photon's GI, which also lights
+  translucent surfaces.
+- **Reference path tracer** (GPU, on ray-tracing hardware where present, with a CPU cross-check;
+  full or indirect-only light, fog and transmission) and FLIP-based image tests against it.
 
 </details>
 
@@ -276,10 +314,10 @@ more than Concordia can. Here is where we are going differently.
 | **Scenes as diffable text** | ✅ Always (canonical RON) | ❌ Binary `.umap` | ➖ YAML with "Force Text" | ✅ `.tscn` |
 | **Every edit attributed and undoable** | ✅ Command log | ➖ Editor undo | ➖ Editor undo | ➖ Editor undo |
 | **Deterministic replay** | ✅ Across thread counts | ➖ Replay system, not deterministic | ❌ | ❌ |
-| **High-end rendering** | 🛠️ Largely in (meshlets with GPU culling, virtual shadow maps, TAAU, probe GI); LODs and GI performance next | ✅ Nanite, Lumen | ✅ HDRP | ➖ Improving |
+| **High-end rendering** | 🛠️ Largely in (meshlets with GPU culling, virtual shadow maps, TAAU, Photon GI and reflections, froxel fog); meshlet LODs, GI performance and quality gaps next | ✅ Nanite, Lumen | ✅ HDRP | ➖ Improving |
 | **Game AI** | ✅ Behavior trees, utility, perception; deterministic and replayable | ✅ Behavior trees, EQS | ➖ Packages | ➖ Add-ons |
 | **Large-scale simulation** | 🛠️ Terra (Mass-style), in progress | ✅ Mass | ✅ DOTS/ECS | ➖ |
-| **Platforms** | macOS now; Linux preview (Vulkan); Windows mid-2027 | Everything | Everything | Everything |
+| **Platforms** | macOS now; Linux from source (Vulkan); Windows mid-2027 | Everything | Everything | Everything |
 | **Maturity** | Pre-alpha | Decades | Decades | 10+ years |
 
 ✅ yes · ➖ partly · ❌ no · 🛠️ being built
@@ -388,12 +426,13 @@ just editor examples/m1-physics-stack
 
 </details>
 
-### 🐧 Linux (preview: Vulkan, build from source)
+### 🐧 Linux (Vulkan, build from source)
 
 The engine, its Vulkan renderer, `concordia run` windows (X11 and Wayland) and the editor's native
-viewport (X11) build from source on Linux, and CI tests them on Mesa's software Vulkan (lavapipe)
-under the Khronos validation layers. They have not yet been re-tested on real Linux GPUs, and
-packages and an installer arrive in mid-2027.
+viewport (X11) build from source on Linux. CI tests them on Mesa's software Vulkan (lavapipe) under
+the Khronos validation layers, and every suite, the gates included, also runs on an NVIDIA RTX 3090
+(a self-hosted runner, started by hand), where the editor's viewport presents on the GPU. Packages
+and an installer arrive in mid-2027.
 
 **Requirements:** a Vulkan 1.3 driver (Mesa, NVIDIA or AMD), Rust (pinned by the repo), Node and pnpm
 for the editor. On Ubuntu 24.04:
@@ -482,17 +521,18 @@ Every milestone ends in an executable gate test.
 | **M1** See it | Metal RHI, render graph, PBR, glTF, Jolt, input, editor v1 | ✅ Gate passed |
 | **M3s** Agent Studio | Team config, task board, `studio sync`, enforcement, Studio panel | ✅ Checkpoint passed |
 | **M2** Engine breadth | Terra Mass core, scripting, replay, materials, FBX, animation, navigation, crowds, traffic, audio, UI | ✅ Gate passed |
-| **M3** Closed loop & Studio v1 | Replays with playtest assertions, generated-content plugins, Studio v1 | ✅ Gates passed (closing) |
-| **M4** Unreal-class visuals | Path-traced references, **Vulkan**, meshlets with GPU culling, virtual shadow maps, dynamic GI, visual graphs, runtime AI | 🛠️ Closing: everything below is in except meshlet LODs (a follow-up) and the gate (the Lamplight enemy built from graphs and AI) |
-| **M5** Bring your game | Unity importer, Unreal exporter, Godot port | Planned |
-| **M6** Evolve | Native and WASM plugins whose APIs become MCP tools | Planned |
-| **M7** Terra at scale | 100,000 crowd agents at 60 Hz, deterministic | Planned |
-| **M8** Advanced physics | Destruction and GPU garments | Planned |
-| **M9** Photon | Fully dynamic GI and reflections | Planned |
-| **M10** Advanced shadows | Tiled shadow atlas with static caching | Planned |
-| **M11** Sparx | GPU particles written in Slang | Planned |
+| **M3** Closed loop & Studio v1 | Replays with playtest assertions, generated-content plugins, Studio v1 | ✅ Gates passed (closing once the author rechecks the windowed items) |
+| **M4** Unreal-class visuals | Path-traced references, **Vulkan**, meshlets with GPU culling, virtual shadow maps, dynamic GI, visual graphs, runtime AI | ✅ Done. Meshlet LODs and perf budgets moved to M7; Vulkan ray tracing and the new defaults landed in M9 |
+| **M5** Bring your game | Unity importer, Unreal exporter, Godot port | Planned. Next: refinement after M4, starting with materials that use UVs fully (5.0) |
+| **M6** Evolve | Native and WASM plugins whose APIs become MCP tools | Planned. Next: refinement |
+| **M7** Terra at scale, performance and quality | 100,000 crowd agents at 60 Hz, deterministic; the engine's perf budgets and quality gaps | 🛠️ In progress (7.0, the Terra rename, done). Next: perf measurement (7.0b), then M8's agent demo and budgets (7.0c) and M9's known lighting gaps (7.0d) |
+| **M8** Advanced physics | Destruction and GPU garments, plus Vulkan on real GPUs | ✅ Done. Fractured pieces keeping the source's UVs (8.15) is still planned; the agent demo and the perf budgets moved to M7 |
+| **M9** Photon | Fully dynamic GI and reflections, translucency and fog | 🛠️ Mostly done: every feature step is in. Next: the gate (9.10) |
+| **M10** Advanced shadows | Translucent and coloured shadows, SMRT for sized lights, the TAA trail behind moving shadows, per-view VSM caching, Photon's card shadows past the clipmap | Refined (the tiled atlas dropped). Next: the author's remaining decisions, then measurement and the gate scenes (10.0) |
+| **M11** Sparx | GPU particles written in Slang | 🛠️ Started: its ADR, the `#line` spike on MSL and SPIR-V, and `concordia-sparx` with the `.vfx.ron` format and its validation. In progress: attribute layouts (11.2) and the module contract (11.3a) |
 | **M12** Rigging | Procedural rigs and in-engine keyframing | Planned |
 | **M13** Advanced Godot features | The AnimationTree features M2 left out (one-shot fades, transition options, advance expressions, curves) | Planned |
+| **M15** Automatic UVs | UV generation for meshes that have none (runs before M14) | Planned |
 | **M14** CPU-only games | Games that render on the CPU, from M4's path-tracing core | Planned |
 | **Mid-2027** | **Linux packages and Windows** | Planned |
 
