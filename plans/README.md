@@ -18,7 +18,7 @@ The top-level design is in [`../docs/design.md`](../docs/design.md). This folder
 | M6 Evolve (plugins) | [M6-evolve-plugins.md](M6-evolve-plugins.md) | M2 (parallel with M3) | Needs refinement after M2 | Planned |
 | M7 Terra (large-scale simulation) | [M7-terra.md](M7-terra.md) | M0 (Phase 7.0 rename, done); M1, M2, M4 (simulation features) | Refined in parts (7.0b, 7.0c, 7.0d) | In progress (7.0 done); also the performance-and-quality milestone: 7.0b perf measurement, 7.0c M8's demo and perf, 7.0d M9's known gaps |
 | M8 Advanced physics (destruction, GPU garments; ADR-0012) | [M8-advanced-physics.md](M8-advanced-physics.md) | M1 (destruction); M2 (garments) | Refined after M4 (2026-11-27: Q1–Q8 approved) | **Done** (the author, 2026-11-29); 8.15 fragment UVs still planned |
-| M9 Advanced lighting (Photon GI; ADR-0013) | [M9-advanced-lighting.md](M9-advanced-lighting.md) | M4 (ray tracing, HZB, VSM, TAA, path tracer, probe GI), M2 2.3 (materials), M7 7.0b (budgets) | Refined after M4 and M8 (2026-11-28: P1–P12 approved) | In progress: every feature step merged (2026-11-29); next 9.10, the gate |
+| M9 Advanced lighting (Photon GI; ADR-0013) | [M9-advanced-lighting.md](M9-advanced-lighting.md) | M4 (ray tracing, HZB, VSM, TAA, path tracer, probe GI), M2 2.3 (materials), M7 7.0b (budgets) | Refined after M4 and M8 (2026-11-28: P1–P12 approved) | **Done** (2026-11-30): gate 35 of 35 on Linux/Vulkan (both paths) and on the M3 Pro masked; the Mac-only items are [pre-release testing](#pre-release-testing); Photon's cost and known gaps → M7 7.0d |
 | M10 Advanced shadows (translucent and coloured shadows, SMRT, the TAA trail, per-view VSM caching; the tiled atlas dropped; ADR-0014, ADR-0091) | [M10-advanced-shadows.md](M10-advanced-shadows.md) | M4 (VSM local lights, `shadow_select`, the caster ledger, `concordia-bvh`, RHI 4.3a); M9 (translucent pass, fog, surface cache); M7 7.0b for budgets | Refined 2026-11-29; decisions S1–S11 await approval | Planned |
 | M11 Advanced particles (Sparx; ADR-0015) | [M11-sparx-particles.md](M11-sparx-particles.md) | M1 (RHI compute, render graph, `ShaderLibrary`, asset hot reload, `render.stats`); M2 (signals, materials 2.3b, scripts, replay); M3 Studio roster; M4 (indirect draws, `scan`, perf harness, Vulkan); M9 (translucent pass, fog, lighting volume, global SDF) | Refined 2026-11-29; V1, V4 approved; V2–V3, V5–V12 await approval | In progress: 11.0 spike, 11.1a format, 11.2 layouts and ADRs 0240–0243 done (2026-11-29) |
 | M12 Rigging v1.0 (procedural rigs, in-engine keyframing; ADR-0016) | [M12-rigging.md](M12-rigging.md) | M2 (animation 2.4, phases and presentation 2.0, FBX 2.3d, scripts 2.6, replay 2.8); M1 (gizmos, overlays, inspector, goldens); M3 Studio roster; M4 4.10 document transactions reused if they land first | Outline; needs refinement after M2 2.4 | Planned |
@@ -28,6 +28,16 @@ The top-level design is in [`../docs/design.md`](../docs/design.md). This folder
 | Later | [later-backlog.md](later-backlog.md) | none | Backlog | n/a |
 
 Status values: `Planned` → `Refined` → `In progress (phase N)` → `Gate passed`.
+
+## Pre-release testing
+Checks run on the author's machines before a release rather than inside a milestone. They don't block a milestone's gate. Each item names where it came from.
+
+| Item | Machine | From |
+|---|---|---|
+| Re-trace the fog hall's eye and iso references on the M3 Pro, then run `just gate M9` with hardware RT. Before the re-trace, the iso view was 0.2189 fogged against 0.2185 unfogged, failing by 0.0003. The references were traced on the RTX 3090. | M3 Pro (Metal, hardware RT) | M9 9.10c |
+| `lamplight_showcase` with `CONCORDIA_CAPS_MASK=ray_tracing`: 0.0115 against 0.010 on a golden made with hardware RT. It passes with hardware RT. | M3 Pro (Metal, RT masked) | M9 9.10c |
+| Re-record the Snuffer replay (`tests/replays/m4_snuffer.replay.ron`) on the Mac, after `just lamplight-build`. The replay records the hash of Lamplight's wasm (`4d66fcb8…`). #240 changed `concordia-reflect`, which is compiled into that module, so the Mac now builds `7604ab12…` and `snuffer_graph_replay_*` fail there. Record on the Mac, not Linux: the module embeds `$HOME`'s cargo registry paths in panic messages, so its hash differs between machines (Linux gives `1f1c2f50…`), and the replay is exact only on the platform it was recorded on. Linux runs force past the check. Re-record whenever a crate the module uses changes. | M3 Pro | M9 9.10c |
+| Run `just gate M9` on both tracing paths, then the golden tests on Metal; re-bless any that fail there. | M3 Pro | M9 (each release) |
 
 ---
 

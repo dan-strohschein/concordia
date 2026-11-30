@@ -1,5 +1,5 @@
 # M9: Advanced lighting (Photon global illumination)
-Status: **In progress (2026-11-28: P1–P12 approved); done: 9.0, **Phase 9.0b** (9.0b1–9.0b6), 9.0c, 9.0c2, 9.1a–b, 9.2a–b, 9.3a–b, 9.4a–c, 9.5a–c, 9.6a–c, 9.7a–c, 9.8a1, 9.8a2, 9.7d, 9.8a1, 9.8a2, 9.8b1, 9.8b2, 9.9a–c (every feature step, 2026-11-29); next: **9.10, the gate** (9.10c: gate item 4 run on the M3 Pro, both paths; three items open) (agreed 2026-11-29: the urn.glb hash fix pulled in from M7 N4; known gaps count as passing)** (ADR-0013) · Depends on: M4 (ray queries and proxy BLAS, HZB, VSM, temporal AA/upscaling, the reference path tracer, the probe volume, the perf harness), M2 phase 2.3 (Substrate-style material programs); M7 7.0b (perf measurement, for the budgets) · Detail level: **Refined after M4 and M8; 9.0b ready to execute, later phases refined as each starts** · Estimated effort: ~31 weeks (range 25–40), author plus agents
+Status: **Done (2026-11-30): every step done (9.0–9.10c). `just gate M9`: 35 of 35 on Linux/Vulkan (RTX 3090, hardware RT and masked) and on the M3 Pro with ray tracing masked; 34 of 35 on the M3 Pro with hardware RT (the fog hall iso view, 0.0003 over, until its references are re-traced there). The Mac-only items (that re-trace, the Snuffer replay's re-recording, `lamplight_showcase` masked) are pre-release testing (`plans/README.md`, the author, 2026-11-30). Photon is the default GI; its frame cost and the known gaps go to M7 7.0d** (ADR-0013) · Depends on: M4 (ray queries and proxy BLAS, HZB, VSM, temporal AA/upscaling, the reference path tracer, the probe volume, the perf harness), M2 phase 2.3 (Substrate-style material programs); M7 7.0b (perf measurement, for the budgets) · Detail level: **Refined after M4 and M8; 9.0b ready to execute, later phases refined as each starts** · Estimated effort: ~31 weeks (range 25–40), author plus agents
 
 ## M9 refinement (2026-11-28, against the code after M4 and M8)
 **Approved by the author on 2026-11-28** ("go ahead": P1–P12 as recommended, P5's first option). Where it disagrees with the phase text below, this section wins.
@@ -49,18 +49,18 @@ All of Photon (9.1–9.10), plus a groundwork phase (9.0b) for what M4 deferred 
 | Phase | Status | Change |
 |---|---|---|
 | 9.0 Refinement | **done** (2026-11-28) | gate files and scene stubs move to 9.0b6 |
-| **9.0b Groundwork** (new) | planned | P1, P8's TAA and VSM flip |
-| 9.1 Mesh SDFs | planned | P9; bricks in 3D textures |
-| 9.2 Global SDF clipmap | planned | unchanged |
-| 9.3 Cards and capture | planned | P10 |
-| 9.4 Card lighting and radiosity | planned | lights through VSM; no SMRT |
-| 9.5 Tracing pipeline | planned | `HardwareTracer` on Metal and Vulkan (P1.1); `ScreenTracer` reads 9.0b's target |
-| 9.6 Final gather | planned | P2: the probes as the radiance cache, with the finer cascade |
-| 9.7 Reflections | planned | the coat lobe is the existing slab stack |
-| **9.8a Translucency and fog** (new split) | planned | P5 |
-| 9.8b Sky, far field, Photon in the volume | planned | was 9.8 |
-| 9.9 Scalability, tooling, Studio | planned | P4, P7; budgets after M7 7.0b |
-| 9.10 Gate | planned | P8's GI flip; P11 |
+| **9.0b Groundwork** (new) | **done** | P1, P8's TAA and VSM flip |
+| 9.1 Mesh SDFs | **done** | P9; bricks in 3D textures |
+| 9.2 Global SDF clipmap | **done** | unchanged |
+| 9.3 Cards and capture | **done** | P10 |
+| 9.4 Card lighting and radiosity | **done** | lights through VSM; no SMRT |
+| 9.5 Tracing pipeline | **done** | `HardwareTracer` on Metal and Vulkan (P1.1); `ScreenTracer` reads 9.0b's target |
+| 9.6 Final gather | **done** | P2: the probes as the radiance cache, with the finer cascade |
+| 9.7 Reflections | **done** | the coat lobe is the existing slab stack |
+| **9.8a Translucency and fog** (new split) | **done** | P5 |
+| 9.8b Sky, far field, Photon in the volume | **done** | was 9.8 |
+| 9.9 Scalability, tooling, Studio | **done** | P4, P7; budgets after M7 7.0b |
+| 9.10 Gate | **done** (2026-11-30; Mac-only items moved to pre-release testing) | P8's GI flip; P11 |
 
 ### Phase 9.0b plan (2026-11-28; P1, P8; approved with P1–P12)
 Six steps, each its own branch and PR from `main`, in this order. 9.0b2 and 9.0b3 don't depend on 9.0b1 and may run in parallel with it; 9.0b4 needs 9.0b2; 9.0b6 goes last. Every step ends with `cargo fmt`, `cargo clippy -D warnings`, the touched crates' suites, and its *As built* entry.
