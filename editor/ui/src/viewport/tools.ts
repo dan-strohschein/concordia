@@ -52,6 +52,7 @@ export const VIEW_MODES = [
   { id: "distance_fields", label: "GI Distance Fields" },
   { id: "screen_gather", label: "GI Screen Gather" },
   { id: "gi_only", label: "GI Only" },
+  { id: "radiance_cache", label: "GI Radiance Cache" },
 ] as const;
 export type ViewModeId = (typeof VIEW_MODES)[number]["id"];
 

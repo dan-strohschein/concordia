@@ -1,6 +1,7 @@
-//! Photon's debug views (M9 9.9b): the surface cache, its cards and the global distance field,
-//! drawn by `gi.view` (`shaders/gi_view.slang`) at half resolution into a texture the forward
-//! pass shows in the `surface_cache`, `cards` and `distance_fields` view modes.
+//! Photon's debug views (M9 9.9b): the surface cache, its cards, the global distance field and
+//! (M9 9.9c) the radiance cache, drawn by `gi.view` (`shaders/gi_view.slang`) at half resolution
+//! into a texture the forward pass shows in the `surface_cache`, `cards`, `distance_fields` and
+//! `radiance_cache` view modes.
 
 use std::num::NonZeroU32;
 
@@ -84,7 +85,8 @@ impl ViewPass {
         Ok(target)
     }
 
-    /// This frame's `view` of `scene` over `screen`.
+    /// This frame's `view` of `scene` over `screen`; `cache` is the radiance cache's table (the
+    /// `radiance_cache` view's input; none: that view is black).
     pub(crate) fn record(
         &mut self,
         device: &dyn Device,
@@ -92,6 +94,7 @@ impl ViewPass {
         scene: &TraceScene,
         voxel: f32,
         view: GiView,
+        cache: Option<u32>,
     ) -> Result<ViewWork, RenderError> {
         let mut target = self.ensure_target(device, screen)?;
         let rows = screen_rows(screen, voxel, target.size, [0; 3]);
@@ -105,6 +108,7 @@ impl ViewPass {
             GiView::SurfaceCache => 0,
             GiView::Cards => 1,
             GiView::DistanceFields => 2,
+            GiView::RadianceCache => 3,
         };
         let push = [
             self.params.index(),
@@ -117,7 +121,7 @@ impl ViewPass {
             scene.instance_count,
             scene.normal,
             scene.radiance,
-            0,
+            cache.map_or(0, |t| t + 1),
             0,
         ];
         let pixels = target.size.0 * target.size.1;

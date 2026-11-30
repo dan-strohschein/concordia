@@ -66,7 +66,12 @@ fn room() -> Boxes {
 
 /// The pixel `point` lands on.
 fn at(image: &Image, point: Vec3) -> [u8; 3] {
-    let [x, y] = view()
+    at_in(&view(), image, point)
+}
+
+/// The pixel `point` lands on, seen from `view`.
+fn at_in(view: &View, image: &Image, point: Vec3) -> [u8; 3] {
+    let [x, y] = view
         .project(point, image.width as f32, image.height as f32)
         .expect("in view");
     let i = ((y as u32 * image.width + x as u32) * 4) as usize;
@@ -89,13 +94,19 @@ fn check_golden(name: &str, image: &Image) -> Result<(), String> {
         .map_err(|e| format!("golden m9_views/{name} on {backend:?}: {e}"))
 }
 
-const VIEWS: [ViewMode; 5] = [
+const VIEWS: [ViewMode; 6] = [
     ViewMode::surface_cache,
     ViewMode::cards,
     ViewMode::distance_fields,
     ViewMode::screen_gather,
     ViewMode::gi_only,
+    ViewMode::radiance_cache,
 ];
+
+/// Magenta, as the views draw it before tonemapping or after (which lifts green: 208, 95, 208).
+fn magenta([r, g, b]: [u8; 3]) -> bool {
+    r > 150 && b > 150 && u16::from(g) * 2 < u16::from(r.min(b))
+}
 
 #[test]
 fn view_modes_render_goldens() {
@@ -136,10 +147,14 @@ fn view_modes_render_goldens() {
     // The surface cache holds the lit floor (not magenta, not black).
     let cache = at(image(ViewMode::surface_cache), FLOOR_AT);
     assert!(luma(cache) > 20.0, "the floor's card is lit: {cache:?}");
+    assert!(!magenta(cache), "a card covers the floor: {cache:?}");
+    // The radiance cache holds light at the floor (M9 9.9c).
+    let held = at(image(ViewMode::radiance_cache), FLOOR_AT);
     assert!(
-        !(cache[0] > 200 && cache[1] < 40 && cache[2] > 200),
-        "a card covers the floor: {cache:?}"
+        luma(held) > 5.0,
+        "the cache holds the floor's light: {held:?}"
     );
+    assert!(!magenta(held), "the cache covers the floor: {held:?}");
     // GI: the floor gathers light; indirect alone is darker than the lit image.
     let gathered = at(image(ViewMode::screen_gather), FLOOR_AT);
     assert!(
@@ -156,6 +171,112 @@ fn view_modes_render_goldens() {
         .filter_map(|(mode, image)| check_golden(&format!("{mode:?}"), image).err())
         .collect();
     assert!(failed.is_empty(), "{}", failed.join("\n"));
+}
+
+/// A floor 200 m across under a glowing ceiling 4 m up, seen from 1.5 m along it: the near floor
+/// is in the radiance cache's fine cascade (8 m round the camera), the floor 16 m out only in the
+/// coarse one (24 m), and the floor 32 m out in neither.
+fn long_floor() -> (Boxes, View) {
+    let mut boxes = Boxes::new();
+    let grey = boxes.material("grey", 0.6, 0.0);
+    let glow = boxes.material("glow", 0.0, 3000.0);
+    boxes.block(
+        &grey,
+        Vec3::new(0.0, -0.1, 0.0),
+        Vec3::new(200.0, 0.2, 200.0),
+    );
+    boxes.block(
+        &glow,
+        Vec3::new(0.0, 4.1, 0.0),
+        Vec3::new(200.0, 0.2, 200.0),
+    );
+    let view = View {
+        eye: Vec3::new(0.0, 1.5, 0.0),
+        target: Vec3::new(0.0, 1.0, -10.0),
+        projection: Default::default(),
+    };
+    (boxes, view)
+}
+
+const NEAR_FLOOR: Vec3 = Vec3::new(0.0, 0.0, -3.0);
+const FAR_FLOOR: Vec3 = Vec3::new(0.0, 0.0, -16.0);
+const UNCACHED_FLOOR: Vec3 = Vec3::new(0.0, 0.0, -32.0);
+
+/// Photon plugged in with `settings` (its radiance cache or none).
+fn photon_with(settings: super::technique::PhotonSettings) -> Option<Renderer> {
+    let device = crate::test_gpu::device()?;
+    let mut r = Renderer::new(device, Box::new(crate::test_gpu::compiler())).unwrap();
+    r.plug_gi_technique(Box::new(super::technique::PhotonTechnique::new(settings)));
+    Some(r)
+}
+
+/// The `radiance_cache` view (M9 9.9c) shows the irradiance the cache holds at each surface, the
+/// same light under either cascade, its hue saying which: warm in the fine one, cool in the
+/// coarse one; magenta where the cache doesn't reach.
+#[test]
+fn radiance_cache_view_shows_the_light_it_holds_and_each_cascade() {
+    let Some(mut r) = photon_with(super::technique::PhotonSettings::fast()) else {
+        return;
+    };
+    let (mut boxes, view) = long_floor();
+    let mut image = None;
+    for _ in 0..SETTLE {
+        image = Some(boxes.image(&mut r, view.clone(), ViewMode::radiance_cache, SIZE));
+    }
+    let image = image.unwrap();
+    let (near, far, beyond) = (
+        at_in(&view, &image, NEAR_FLOOR),
+        at_in(&view, &image, FAR_FLOOR),
+        at_in(&view, &image, UNCACHED_FLOOR),
+    );
+    for c in [near, far] {
+        assert!(luma(c) > 20.0, "the cache holds the ceiling's light: {c:?}");
+        assert!(!magenta(c), "the cache covers the floor: {c:?}");
+    }
+    // The ceiling lights the floor evenly, so the two cascades hold about the same light.
+    assert!(
+        (luma(near) - luma(far)).abs() < 0.35 * luma(near).max(luma(far)),
+        "the same light in each cascade: near {near:?}, far {far:?}"
+    );
+    assert!(
+        i16::from(near[0]) - i16::from(near[2]) > 20,
+        "the fine cascade is warm: {near:?}"
+    );
+    assert!(
+        i16::from(far[2]) - i16::from(far[0]) > 20,
+        "the coarse cascade is cool: {far:?}"
+    );
+    assert!(magenta(beyond), "the cache doesn't reach 32 m: {beyond:?}");
+}
+
+/// Without the radiance cache, or under probe GI, the `radiance_cache` view is black, as 9.9b's
+/// Photon views are under other GI.
+#[test]
+fn radiance_cache_view_is_black_without_the_cache() {
+    let without = super::technique::PhotonSettings {
+        radiance: None,
+        ..super::technique::PhotonSettings::fast()
+    };
+    let (Some(mut uncached), Some(mut probes)) = (photon_with(without), photon(GiTier::low)) else {
+        return;
+    };
+    for (name, r) in [("no cache", &mut uncached), ("probes", &mut probes)] {
+        let (mut boxes, view) = long_floor();
+        let mut image = None;
+        for _ in 0..8 {
+            image = Some(boxes.image(r, view.clone(), ViewMode::radiance_cache, SIZE));
+        }
+        let image = image.unwrap();
+        for point in [NEAR_FLOOR, FAR_FLOOR, UNCACHED_FLOOR] {
+            let c = at_in(&view, &image, point);
+            assert!(c.iter().all(|&v| v <= 2), "{name}: black at {point}: {c:?}");
+        }
+        assert!(
+            !r.stats().gi.passes.iter().any(|p| p == "gi.view"),
+            "{name}: no view pass: {:?}",
+            r.stats().gi.passes
+        );
+    }
 }
 
 /// Renders `frames` frames in perf mode; returns each frame's GI passes, timed passes and timing.
