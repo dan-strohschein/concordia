@@ -23,6 +23,15 @@ pub fn read_document<T: Reflect>(text: &str) -> Result<T, SceneError> {
     })
 }
 
+/// Converts a RON document to `T`'s JSON form without validating it, for callers that collect every error.
+pub fn document_json<T: Reflect>(text: &str) -> Result<serde_json::Value, SceneError> {
+    let info = T::type_info();
+    let root = parse(text).map_err(syntax)?;
+    Converter::default()
+        .value(&root, info, "")
+        .map_err(|e| convert_error(info.name, e))
+}
+
 /// Writes `value` as canonical RON: sorted fields and map keys, 4-space indent, trailing commas.
 pub fn write_document<T: Reflect>(value: &T) -> Result<String, SceneError> {
     let info = T::type_info();

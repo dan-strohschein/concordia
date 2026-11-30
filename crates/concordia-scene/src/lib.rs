@@ -28,7 +28,7 @@ mod template;
 mod world;
 mod write;
 
-pub use document::{read_document, write_document};
+pub use document::{document_json, read_document, write_document};
 pub use error::SceneError;
 pub use model::{EntityDoc, FORMAT_VERSION, PrefabDoc, SceneDoc, SceneMeta, TemplateDoc};
 pub use prefab::{instantiate_prefab, remap};

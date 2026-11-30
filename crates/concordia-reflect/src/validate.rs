@@ -11,28 +11,46 @@ use crate::info::{
 ///
 /// Patterns are checked only as strings; the owning type's parser enforces them.
 pub fn validate_json(value: &Value, info: &TypeInfo) -> Result<(), ReflectError> {
-    check_shape(value, &info.shape, "")
-}
-
-fn check_shape(value: &Value, shape: &Shape, at: &str) -> Result<(), ReflectError> {
-    match shape {
-        Shape::Primitive(p) => check_primitive(value, *p, at),
-        Shape::Struct { fields, .. } => check_fields(value, fields, at),
-        Shape::TupleStruct { fields } | Shape::Tuple(fields) => check_tuple(value, fields, at),
-        Shape::Newtype { inner, .. } => check_ref(value, inner, at),
-        Shape::Unit => expect(value.is_null(), "null", value, at),
-        Shape::Enum { variants } => check_enum(value, variants, at),
-        Shape::Option(_) if value.is_null() => Ok(()),
-        Shape::Option(inner) => check_ref(value, inner, at),
-        Shape::List(elem) => check_list(value, elem, at),
-        Shape::Map { value: elem } => check_map(value, elem, at),
-        Shape::Array { elem, len } => check_array(value, elem, *len, at),
-        Shape::Any => Ok(()),
+    match validate_json_all(value, info).into_iter().next() {
+        Some(first) => Err(first),
+        None => Ok(()),
     }
 }
 
-fn check_ref(value: &Value, ty: &TypeRef, at: &str) -> Result<(), ReflectError> {
-    check_shape(value, &ty.info().shape, at)
+/// Every shape and range error in `value`, in document order (empty when it is valid).
+pub fn validate_json_all(value: &Value, info: &TypeInfo) -> Vec<ReflectError> {
+    let mut errors = Vec::new();
+    check_shape(value, &info.shape, "", &mut errors);
+    errors
+}
+
+type Errors = Vec<ReflectError>;
+
+fn check_shape(value: &Value, shape: &Shape, at: &str, out: &mut Errors) {
+    match shape {
+        Shape::Primitive(p) => push(check_primitive(value, *p, at), out),
+        Shape::Struct { fields, .. } => check_fields(value, fields, at, out),
+        Shape::TupleStruct { fields } | Shape::Tuple(fields) => check_tuple(value, fields, at, out),
+        Shape::Newtype { inner, .. } => check_ref(value, inner, at, out),
+        Shape::Unit => push(expect(value.is_null(), "null", value, at), out),
+        Shape::Enum { variants } => check_enum(value, variants, at, out),
+        Shape::Option(_) if value.is_null() => {}
+        Shape::Option(inner) => check_ref(value, inner, at, out),
+        Shape::List(elem) => check_list(value, elem, at, out),
+        Shape::Map { value: elem } => check_map(value, elem, at, out),
+        Shape::Array { elem, len } => check_array(value, elem, *len, at, out),
+        Shape::Any => {}
+    }
+}
+
+fn push(result: Result<(), ReflectError>, out: &mut Errors) {
+    if let Err(e) = result {
+        out.push(e);
+    }
+}
+
+fn check_ref(value: &Value, ty: &TypeRef, at: &str, out: &mut Errors) {
+    check_shape(value, &ty.info().shape, at, out);
 }
 
 fn check_primitive(value: &Value, p: Primitive, at: &str) -> Result<(), ReflectError> {
@@ -65,37 +83,41 @@ fn check_integer(value: &Value, p: Primitive, at: &str) -> Result<(), ReflectErr
     }
 }
 
-fn check_fields(value: &Value, fields: &[FieldInfo], at: &str) -> Result<(), ReflectError> {
-    let object = as_object(value, at)?;
-    if let Some(extra) = object.keys().find(|k| !fields.iter().any(|f| f.name == *k)) {
-        return Err(ReflectError::UnknownField {
+fn check_fields(value: &Value, fields: &[FieldInfo], at: &str, out: &mut Errors) {
+    let object = match as_object(value, at) {
+        Ok(object) => object,
+        Err(e) => return out.push(e),
+    };
+    for extra in object
+        .keys()
+        .filter(|k| !fields.iter().any(|f| f.name == *k))
+    {
+        out.push(ReflectError::UnknownField {
             pointer: at.to_owned(),
             field: extra.clone(),
             expected: fields.iter().map(|f| f.name).collect(),
         });
     }
-    fields.iter().try_for_each(|f| check_field(object, f, at))
+    for field in fields {
+        check_field(object, field, at, out);
+    }
 }
 
-fn check_field(
-    object: &Map<String, Value>,
-    field: &FieldInfo,
-    at: &str,
-) -> Result<(), ReflectError> {
+fn check_field(object: &Map<String, Value>, field: &FieldInfo, at: &str, out: &mut Errors) {
     let Some(value) = object.get(field.name) else {
-        return match field.optional {
-            true => Ok(()),
-            false => Err(ReflectError::MissingField {
+        if !field.optional {
+            out.push(ReflectError::MissingField {
                 pointer: at.to_owned(),
                 field: field.name.to_owned(),
-            }),
-        };
+            });
+        }
+        return;
     };
     let here = child(at, field.name);
-    check_ref(value, &field.ty, &here)?;
-    match (field.range, value.as_f64()) {
-        (Some(range), Some(n)) => check_range(n, range, &here),
-        _ => Ok(()),
+    let before = out.len();
+    check_ref(value, &field.ty, &here, out);
+    if let (true, Some(range), Some(n)) = (out.len() == before, field.range, value.as_f64()) {
+        push(check_range(n, range, &here), out);
     }
 }
 
@@ -106,40 +128,51 @@ fn check_range(n: f64, range: Range, at: &str) -> Result<(), ReflectError> {
     }
 }
 
-fn check_tuple(value: &Value, items: &[TypeRef], at: &str) -> Result<(), ReflectError> {
-    let array = as_array_of_len(value, items.len(), at)?;
-    array
-        .iter()
-        .zip(items)
-        .enumerate()
-        .try_for_each(|(i, (v, ty))| check_ref(v, ty, &child(at, &i.to_string())))
+fn check_tuple(value: &Value, items: &[TypeRef], at: &str, out: &mut Errors) {
+    match as_array_of_len(value, items.len(), at) {
+        Ok(array) => {
+            for (i, (v, ty)) in array.iter().zip(items).enumerate() {
+                check_ref(v, ty, &child(at, &i.to_string()), out);
+            }
+        }
+        Err(e) => out.push(e),
+    }
 }
 
-fn check_list(value: &Value, elem: &TypeRef, at: &str) -> Result<(), ReflectError> {
-    let array = value
-        .as_array()
-        .ok_or_else(|| invalid("array", value, at))?;
-    array
-        .iter()
-        .enumerate()
-        .try_for_each(|(i, v)| check_ref(v, elem, &child(at, &i.to_string())))
+fn check_list(value: &Value, elem: &TypeRef, at: &str, out: &mut Errors) {
+    match value.as_array() {
+        Some(array) => {
+            for (i, v) in array.iter().enumerate() {
+                check_ref(v, elem, &child(at, &i.to_string()), out);
+            }
+        }
+        None => out.push(invalid("array", value, at)),
+    }
 }
 
-fn check_array(value: &Value, elem: &TypeRef, len: usize, at: &str) -> Result<(), ReflectError> {
-    let array = as_array_of_len(value, len, at)?;
-    array
-        .iter()
-        .enumerate()
-        .try_for_each(|(i, v)| check_ref(v, elem, &child(at, &i.to_string())))
+fn check_array(value: &Value, elem: &TypeRef, len: usize, at: &str, out: &mut Errors) {
+    match as_array_of_len(value, len, at) {
+        Ok(array) => {
+            for (i, v) in array.iter().enumerate() {
+                check_ref(v, elem, &child(at, &i.to_string()), out);
+            }
+        }
+        Err(e) => out.push(e),
+    }
 }
 
-fn check_map(value: &Value, elem: &TypeRef, at: &str) -> Result<(), ReflectError> {
-    as_object(value, at)?
-        .iter()
-        .try_for_each(|(k, v)| check_ref(v, elem, &child(at, k)))
+fn check_map(value: &Value, elem: &TypeRef, at: &str, out: &mut Errors) {
+    match as_object(value, at) {
+        Ok(object) => {
+            for (k, v) in object {
+                check_ref(v, elem, &child(at, k), out);
+            }
+        }
+        Err(e) => out.push(e),
+    }
 }
 
-fn check_enum(value: &Value, variants: &[VariantInfo], at: &str) -> Result<(), ReflectError> {
+fn check_enum(value: &Value, variants: &[VariantInfo], at: &str, out: &mut Errors) {
     let names = || variant_list(variants);
     let (name, payload) = match value {
         Value::String(name) => (name.as_str(), None),
@@ -147,13 +180,12 @@ fn check_enum(value: &Value, variants: &[VariantInfo], at: &str) -> Result<(), R
             let (name, payload) = map.iter().next().expect("len checked");
             (name.as_str(), Some(payload))
         }
-        _ => return Err(invalid(&names(), value, at)),
+        _ => return out.push(invalid(&names(), value, at)),
     };
-    let variant = variants
-        .iter()
-        .find(|v| v.name == name)
-        .ok_or_else(|| invalid(&names(), value, at))?;
-    check_variant(variant, payload, &child(at, name), value, at)
+    match variants.iter().find(|v| v.name == name) {
+        Some(variant) => check_variant(variant, payload, &child(at, name), value, at, out),
+        None => out.push(invalid(&names(), value, at)),
+    }
 }
 
 fn check_variant(
@@ -162,14 +194,17 @@ fn check_variant(
     here: &str,
     whole: &Value,
     at: &str,
-) -> Result<(), ReflectError> {
+    out: &mut Errors,
+) {
     match (&variant.shape, payload) {
-        (VariantShape::Unit, None) => Ok(()),
-        (VariantShape::Newtype(ty), Some(p)) => check_ref(p, ty, here),
-        (VariantShape::Tuple(items), Some(p)) => check_tuple(p, items, here),
-        (VariantShape::Struct(fields), Some(p)) => check_fields(p, fields, here),
-        (VariantShape::Unit, Some(_)) => Err(invalid(&format!("\"{}\"", variant.name), whole, at)),
-        (_, None) => Err(invalid(
+        (VariantShape::Unit, None) => {}
+        (VariantShape::Newtype(ty), Some(p)) => check_ref(p, ty, here, out),
+        (VariantShape::Tuple(items), Some(p)) => check_tuple(p, items, here, out),
+        (VariantShape::Struct(fields), Some(p)) => check_fields(p, fields, here, out),
+        (VariantShape::Unit, Some(_)) => {
+            out.push(invalid(&format!("\"{}\"", variant.name), whole, at));
+        }
+        (_, None) => out.push(invalid(
             &format!("{{\"{}\": ...}}", variant.name),
             whole,
             at,
