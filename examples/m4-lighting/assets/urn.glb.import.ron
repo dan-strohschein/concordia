@@ -4,7 +4,7 @@ Sidecar(
     importer_version: 5,
     provenance: Some((
         inputs_hash: "f301bb2b26c47dda9c4393095dcf90553f9f2884d68cc2e75a703e9ec4032cd9",
-        output: Some("69828c9e6844c891dfe005d68a97e01257110fda215209e34bd34de54cbb9a0e"),
+        output: Some("e8e1410df1d52a04b7e5839f380c5a6ba579f85b6559c9b4faf710ad574305de"),
         provider: "mesh",
         provider_version: 1,
         request: {

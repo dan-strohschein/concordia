@@ -1,4 +1,5 @@
-//! Shapes swept around Y or along Z: cylinders, capsules, tori, lathes and extrusions.
+//! Shapes swept around Y or along Z: cylinders, capsules, tori, lathes and extrusions. Angles go
+//! through `libm`, not the platform's maths library, so the bytes match on every OS (M7 N4).
 
 use std::f32::consts::{PI, TAU};
 
@@ -19,7 +20,7 @@ fn revolve(rings: &[Vec<ProfilePoint>], segments: u32) -> MeshData {
             let row: Vec<u32> = (0..=segments)
                 .map(|s| {
                     let phi = TAU * s as f32 / segments as f32;
-                    let (sin, cos) = phi.sin_cos();
+                    let (sin, cos) = libm::sincosf(phi);
                     b.vertex(
                         [r * cos, *y, r * sin],
                         [nr * cos, *ny, nr * sin],
@@ -131,7 +132,7 @@ pub(crate) fn capsule(
         (0..=rings)
             .map(|i| {
                 let a = from + (to - from) * i as f32 / rings as f32;
-                let (s, c) = a.sin_cos();
+                let (s, c) = libm::sincosf(a);
                 // The poles sit exactly on the axis (cos ±π/2 isn't exactly 0 in f32).
                 let r = if i == 0 && from < 0.0 || i == rings && to > 0.0 {
                     0.0
@@ -164,7 +165,7 @@ pub(crate) fn torus(
     let ring: Vec<ProfilePoint> = (0..=sides)
         .map(|i| {
             let a = TAU * i as f32 / sides as f32;
-            let (s, c) = a.sin_cos();
+            let (s, c) = libm::sincosf(a);
             ([major + minor * c, minor * s], [c, s])
         })
         .collect();

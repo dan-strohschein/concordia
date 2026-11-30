@@ -92,7 +92,7 @@ pub(crate) fn synth(r: &SfxRequest, seed: u64) -> Result<Vec<f32>, GenError> {
     let mut out = Vec::with_capacity(n);
     for i in 0..n {
         let t = i as f32 / n as f32;
-        let f = hz * sweep.powf(t);
+        let f = hz * libm::powf(sweep, t);
         let before = phase;
         phase = (phase + f / RATE as f32).fract();
         let raw = match wave {
@@ -103,7 +103,7 @@ pub(crate) fn synth(r: &SfxRequest, seed: u64) -> Result<Vec<f32>, GenError> {
                     -1.0
                 }
             }
-            Wave::Sine => (TAU * phase).sin(),
+            Wave::Sine => libm::sinf(TAU * phase),
             Wave::Noise => {
                 if phase < before {
                     held = noise.next();

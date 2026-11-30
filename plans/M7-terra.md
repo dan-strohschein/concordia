@@ -85,6 +85,16 @@ The full refinement (findings against the code, sub-phases, tests) comes next; t
      and `m4-spell-arena-256` can't be measured off the Mac. Find the non-deterministic step (likely
      libm trigonometry or FMA contraction in the generator), make it bit-identical, and test the
      hash on both OSes.
+     **Done in M9 9.10u (2026-11-30, pulled into M9's gate):** the cause was the platform `sinf`/
+     `cosf` in `concordia_assets::shapes::sphere`: glibc and macOS round 14–16 of the urn's
+     angles differently in the last bit (the column, rock and quarry ball happened to avoid them).
+     The sphere, the swept shapes (`concordia-gen`'s capsule, cylinder, torus, lathe) and the
+     audio synths now use `libm` (pure Rust, the same bits everywhere; `libm` equals the f64
+     reference rounded to f32 on every urn angle). The urn's recorded hash moved to `e8e1410d…`;
+     `urn_generation_is_bit_identical_across_platforms` pins it and the swept shapes' hashes, and
+     `every_example_recipe_restores_to_its_recorded_hash` checks every procedural recipe in
+     `examples/` on whichever OS runs the suite. Left for the Mac: the test passing there
+     (the regression workflow's macOS job, or `cargo nextest run -p concordia-gen`).
   4. **A presented-frame mode (optional).** `--present` measures through a real window's
      swapchain (under `xvfb-run` on Linux): present cost and frame pacing, which offscreen frames
      can't show.

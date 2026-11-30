@@ -19,6 +19,7 @@ concordia-core.workspace = true
 concordia-reflect.workspace = true
 glam.workspace = true
 hound.workspace = true
+libm.workspace = true
 png = "0.18.1"
 serde.workspace = true
 serde_json.workspace = true

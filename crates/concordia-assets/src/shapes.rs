@@ -62,19 +62,18 @@ pub fn plane(size: [f32; 2]) -> MeshData {
     mesh(vertices, vec![0, 1, 2, 0, 2, 3])
 }
 
-/// A UV sphere of `radius` with `segments` around and `rings` from pole to pole.
+/// A UV sphere of `radius` with `segments` around and `rings` from pole to pole. Its trigonometry
+/// is `libm`'s, not the platform's, so the bytes are the same on every OS (M7 N4: the platform
+/// `sinf` differs in the last bit between glibc and macOS).
 pub fn sphere(radius: f32, segments: u32, rings: u32) -> MeshData {
     let mut vertices = Vec::new();
     for r in 0..=rings {
         let theta = PI * r as f32 / rings as f32;
         for s in 0..=segments {
             let phi = 2.0 * PI * s as f32 / segments as f32;
-            let n = [
-                theta.sin() * phi.cos(),
-                theta.cos(),
-                theta.sin() * phi.sin(),
-            ];
-            let t = [-phi.sin(), 0.0, phi.cos(), 1.0];
+            let ((st, ct), (sp, cp)) = (libm::sincosf(theta), libm::sincosf(phi));
+            let n = [st * cp, ct, st * sp];
+            let t = [-sp, 0.0, cp, 1.0];
             let p = n.map(|c| c * radius);
             vertices.push((
                 p,

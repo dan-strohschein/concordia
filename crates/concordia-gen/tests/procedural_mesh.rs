@@ -483,3 +483,108 @@ fn rock_requests_are_validated() {
         assert!(err.starts_with(field), "{req:?}: {err}");
     }
 }
+
+/// The urn's recipe (`examples/m4-lighting/assets/urn.glb`): a 128×64 UV sphere.
+const URN: MeshRequest = MeshRequest::Sphere {
+    radius: 0.5,
+    segments: 128,
+    rings: 64,
+};
+
+/// The urn makes the same bytes on every OS (M7 7.0b N4): the sphere's and the swept shapes'
+/// trigonometry is `libm`'s, not the platform's `sinf`/`cosf` (glibc's and macOS's differ in the
+/// last bit for some angles, so the urn's hash differed between Linux and the Mac). The hashes
+/// are pinned here and checked on every OS the suite runs on.
+#[test]
+fn urn_generation_is_bit_identical_across_platforms() {
+    assert_eq!(
+        glb_hash(&URN, 1),
+        "e8e1410df1d52a04b7e5839f380c5a6ba579f85b6559c9b4faf710ad574305de"
+    );
+    let swept = [
+        MeshRequest::Capsule {
+            radius: 0.4,
+            height: 1.0,
+            segments: 48,
+            rings: 12,
+        },
+        MeshRequest::Cylinder {
+            radius: 0.3,
+            height: 2.0,
+            segments: 64,
+        },
+        MeshRequest::Torus {
+            major: 1.0,
+            minor: 0.25,
+            segments: 96,
+            sides: 32,
+        },
+    ];
+    let got: Vec<String> = swept.iter().map(|r| glb_hash(r, 0)).collect();
+    assert_eq!(
+        got,
+        [
+            "75dd62e646718c462a49f8deeab1d7dc134771762893ec2fd8dea4cdf08b5e59",
+            "fd206aa896d251459a424fdfe0042b3ad55670aaef3d718bd68449f819e1f294",
+            "3811b44a1f55a3224671602aed8507f4ce7e4d00f2367feb59db566fda95d991",
+        ]
+    );
+}
+
+/// Every procedural recipe in `examples/` (bar the garments, which need their wearer's skin and
+/// are checked by the quarry's tests) regenerates to the output hash its sidecar records, so
+/// `gen.restore` works on every OS, not only where the files were first made.
+#[test]
+fn every_example_recipe_restores_to_its_recorded_hash() {
+    use concordia_gen::{GenContext, ProviderRegistry};
+    fn sidecars(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        let mut entries: Vec<_> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        entries.sort();
+        for path in entries {
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            if path.is_dir() {
+                if !name.starts_with('.') && name != "target" {
+                    sidecars(&path, out);
+                }
+            } else if name.ends_with(".import.ron") {
+                out.push(path);
+            }
+        }
+    }
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let mut paths = Vec::new();
+    sidecars(&examples, &mut paths);
+    let registry = ProviderRegistry::procedural();
+    let (mut checked, mut failed) = (Vec::new(), Vec::new());
+    for path in paths {
+        let sidecar = concordia_assets::Sidecar::read(&path).unwrap();
+        let Some(recipe) = sidecar.provenance.filter(|p| p.output.is_some()) else {
+            continue;
+        };
+        let Some(provider) = registry.get(&recipe.provider) else {
+            continue;
+        };
+        if !provider.procedural() || !provider.skins(&recipe.request).is_empty() {
+            continue;
+        }
+        let project = path
+            .ancestors()
+            .find(|a| a.join("concordia.toml").is_file());
+        let ctx = GenContext::new(project.unwrap_or(&examples));
+        let name = path.strip_prefix(&examples).unwrap().display().to_string();
+        match concordia_gen::restore::regenerate(&registry, &recipe, &ctx) {
+            Ok(_) => checked.push(name),
+            Err(e) => failed.push(format!("{name}: {e}")),
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+    assert!(
+        checked
+            .iter()
+            .any(|n| n.ends_with("m4-lighting/assets/urn.glb.import.ron")),
+        "{checked:?}"
+    );
+}
