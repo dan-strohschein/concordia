@@ -194,15 +194,48 @@ macro_rules! builtins {
 
 /// Every built-in module, by name.
 pub const BUILTIN_MODULES: &[BuiltinModule] = builtins![
+    "collide_plane",
     "color_over_life",
+    "curl_noise_force",
     "drag",
+    "flipbook_frame",
     "gravity",
+    "inherit_velocity",
     "init_lifetime",
+    "init_velocity_cone",
+    "kill_by_age",
+    "kill_in_box",
+    "point_attractor",
+    "rotate",
+    "size_over_life",
+    "spawn_box",
+    "spawn_cone",
+    "spawn_point",
     "spawn_sphere",
+    "vortex_force",
 ];
 
 /// The built-in module a reference names (`builtin:vfx-module/<name>`), if any.
 pub fn builtin_module(reference: &str) -> Option<&'static BuiltinModule> {
     let name = reference.strip_prefix(BUILTIN_PREFIX)?;
     BUILTIN_MODULES.iter().find(|m| m.name == name)
+}
+
+/// The generated signature a module's source defines:
+/// `void <name>(in <Name>Reads r, inout <Name>Writes w, <Name>Params p, SparxCtx ctx)`.
+pub fn module_signature(name: &str) -> String {
+    let n = pascal_case(name);
+    format!("void {name}(in {n}Reads r, inout {n}Writes w, {n}Params p, SparxCtx ctx)")
+}
+
+/// `spawn_sphere` as `SpawnSphere`: the prefix of a module's generated struct names.
+pub fn pascal_case(name: &str) -> String {
+    name.split('_')
+        .map(|word| {
+            let mut chars = word.chars();
+            chars.next().map_or(String::new(), |first| {
+                first.to_ascii_uppercase().to_string() + chars.as_str()
+            })
+        })
+        .collect()
 }

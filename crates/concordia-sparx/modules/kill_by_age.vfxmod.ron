@@ -1,0 +1,15 @@
+ModuleDescriptor(
+    doc: "Kills each particle once its age reaches its lifetime.",
+    interfaces: [],
+    params: {},
+    reads: {
+        "age": F32,
+        "lifetime": F32,
+    },
+    stages: [
+        Update,
+    ],
+    writes: {
+        "alive": U32,
+    },
+)

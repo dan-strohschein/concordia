@@ -1,0 +1,23 @@
+---
+source: crates/concordia-sparx/tests/module.rs
+expression: text
+---
+ModuleDescriptor(
+    doc: "Places each new particle at one point.",
+    interfaces: [],
+    params: {
+        "location": (
+            default: Float3((0.0, 0.0, 0.0)),
+            doc: "The point in emitter space, in metres.",
+            range: None,
+            ty: Float3,
+        ),
+    },
+    reads: {},
+    stages: [
+        Spawn,
+    ],
+    writes: {
+        "position": Float3,
+    },
+)

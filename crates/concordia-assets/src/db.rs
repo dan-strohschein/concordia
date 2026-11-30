@@ -241,7 +241,7 @@ impl AssetDb {
             importer.version(),
             PLATFORM,
             &self.effective_settings(importer.as_ref(), &sidecar.settings),
-            &bytes,
+            &self.keyed_bytes(importer.as_ref(), &rel, &bytes)?,
         );
         let cached = self
             .ddc
@@ -425,8 +425,41 @@ impl AssetDb {
             importer.version(),
             PLATFORM,
             &self.effective_settings(importer.as_ref(), &record.sidecar.settings),
-            &bytes,
+            &self.keyed_bytes(importer.as_ref(), &record.path, &bytes)?,
         ))
+    }
+
+    /// What the import key hashes: the source alone, or with companions the source's length, its
+    /// bytes, then each companion's name and length and bytes (a marker when it is missing).
+    fn keyed_bytes(
+        &self,
+        importer: &dyn Importer,
+        rel: &Path,
+        bytes: &[u8],
+    ) -> Result<Vec<u8>, AssetError> {
+        let companions = importer.companions(rel);
+        if companions.is_empty() {
+            return Ok(bytes.to_vec());
+        }
+        let dir = self.root.join(rel.parent().unwrap_or(Path::new("")));
+        let mut keyed = (bytes.len() as u64).to_le_bytes().to_vec();
+        keyed.extend_from_slice(bytes);
+        for name in companions {
+            let file = dir.join(relative(Path::new(&name))?);
+            keyed.extend_from_slice(&(name.len() as u64).to_le_bytes());
+            keyed.extend_from_slice(name.as_bytes());
+            match std::fs::read(&file) {
+                Ok(companion) => {
+                    keyed.extend_from_slice(&(companion.len() as u64).to_le_bytes());
+                    keyed.extend_from_slice(&companion);
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    keyed.extend_from_slice(&u64::MAX.to_le_bytes());
+                }
+                Err(e) => return Err(io(&file, e)),
+            }
+        }
+        Ok(keyed)
     }
 
     fn load_as<T: DeserializeOwned>(

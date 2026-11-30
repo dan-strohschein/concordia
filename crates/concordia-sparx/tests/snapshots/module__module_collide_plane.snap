@@ -1,0 +1,51 @@
+---
+source: crates/concordia-sparx/tests/module.rs
+expression: text
+---
+ModuleDescriptor(
+    doc: "Bounces particles off an infinite plane, with restitution and friction.",
+    interfaces: [],
+    params: {
+        "friction": (
+            default: F32(0.0),
+            doc: "The share of the speed along the plane lost in a bounce.",
+            range: Some((
+                max: 1.0,
+                min: 0.0,
+            )),
+            ty: F32,
+        ),
+        "normal": (
+            default: Float3((0.0, 1.0, 0.0)),
+            doc: "The side particles stay on (normalized; zero means +Y).",
+            range: None,
+            ty: Float3,
+        ),
+        "origin": (
+            default: Float3((0.0, 0.0, 0.0)),
+            doc: "A point on the plane, in emitter space.",
+            range: None,
+            ty: Float3,
+        ),
+        "restitution": (
+            default: F32(0.5),
+            doc: "The share of the speed into the plane kept after a bounce.",
+            range: Some((
+                max: 1.0,
+                min: 0.0,
+            )),
+            ty: F32,
+        ),
+    },
+    reads: {
+        "position": Float3,
+        "velocity": Float3,
+    },
+    stages: [
+        Update,
+    ],
+    writes: {
+        "position": Float3,
+        "velocity": Float3,
+    },
+)

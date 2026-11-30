@@ -1,0 +1,30 @@
+---
+source: crates/concordia-sparx/tests/module.rs
+expression: text
+---
+ModuleDescriptor(
+    doc: "Adds a share of the emitter's own velocity to each new particle.",
+    interfaces: [
+        "transform",
+    ],
+    params: {
+        "factor": (
+            default: F32(1.0),
+            doc: "The share of the emitter's velocity added (1: all of it).",
+            range: Some((
+                max: 10.0,
+                min: 0.0,
+            )),
+            ty: F32,
+        ),
+    },
+    reads: {
+        "velocity": Float3,
+    },
+    stages: [
+        Spawn,
+    ],
+    writes: {
+        "velocity": Float3,
+    },
+)

@@ -41,6 +41,8 @@ pub enum AssetKind {
     Theme,
     /// `concordia_sparx::Effect`, validated against its modules (M11 11.1b).
     VfxEffect,
+    /// `concordia_sparx::module_import::ProjectModule` (M11 11.3b).
+    VfxModule,
 }
 
 /// One derived artifact.
@@ -167,6 +169,11 @@ pub trait Importer: Send + Sync {
     fn extensions(&self) -> &'static [&'static str];
     /// Settings for a new sidecar.
     fn default_settings(&self) -> serde_json::Value;
+    /// Files beside the source (names relative to its directory) that are part of the import key,
+    /// so editing one re-imports it (a VFX module's `.slang` beside its descriptor).
+    fn companions(&self, _path: &Path) -> Vec<String> {
+        Vec::new()
+    }
     /// Imports one file; must be deterministic.
     fn import(&self, input: ImportInput<'_>) -> Result<ImportOutput, AssetError>;
 }

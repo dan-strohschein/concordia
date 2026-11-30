@@ -81,9 +81,12 @@ fn effect_import_fails_with_every_diagnostic() {
         panic!("{err:?}");
     };
     assert_eq!(path, Path::new("fx/embers.vfx.ron"));
+    assert!(
+        !reason.contains("/emitters/embers/update_stack/1/module"),
+        "curl_noise_force is built in: {reason}"
+    );
     for at in [
         "/emitters/embers/spawn_stack/1/args/min",
-        "/emitters/embers/update_stack/1/module",
         "/emitters/embers/update_stack/3/module",
     ] {
         assert!(reason.contains(at), "{at} missing from {reason}");

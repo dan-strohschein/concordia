@@ -1541,10 +1541,20 @@
 @fn AssetDb.key_of
 @purpose The import key for a record, from the source on disk and the sidecar's effective settings, without running the importer [src: crates/concordia-assets/src/db.rs:419-430]
 @sig (self, record: Record) -> DdcKey ! AssetError
-@calls [io, AssetDb.importer_for, import_key, Importer.name, Importer.version, AssetDb.effective_settings]
+@calls [io, AssetDb.importer_for, import_key, Importer.name, Importer.version, AssetDb.effective_settings, AssetDb.keyed_bytes]
 @source_file crates/concordia-assets/src/db.rs
 @source_line 419
 @errors AssetError::Io reading the source [src: crates/concordia-assets/src/db.rs:421]; AssetError::NoImporter [src: crates/concordia-assets/src/db.rs:422]
+
+---
+
+@fn AssetDb.keyed_bytes
+@purpose What the import key hashes: the source bytes alone when the importer names no companions (keys unchanged), else the length-prefixed source followed by each companion's name and length-prefixed bytes, or a marker when the companion is missing [src: crates/concordia-assets/src/db.rs:432-464]
+@sig (self, importer: dyn Importer, rel: Path, bytes: bytes) -> bytes ! AssetError
+@calls [Importer.companions, relative, io]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 434
+@errors AssetError::Path for a companion name leaving the project [from: relative]; AssetError::Io reading a companion that exists [src: crates/concordia-assets/src/db.rs:459]
 
 ---
 
@@ -2356,6 +2366,7 @@
   | Font — `concordia_ui::Font` (M2 phase 2.7b).
   | Theme — `concordia_ui::Theme` (M2 phase 2.7b).
   | VfxEffect — `concordia_sparx::Effect`, validated against its modules (M11 11.1b).
+  | VfxModule — `concordia_sparx::module_import::ProjectModule` (M11 11.3b).
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
 @source_file crates/concordia-assets/src/importer.rs
 @source_line 15
@@ -2536,7 +2547,9 @@
   fn extensions(self) -> [str]
   fn default_settings(self) -> Value
   fn import(self, input: ImportInput) -> ImportOutput ! AssetError
-@implementors [AnimGraphImporter, ImageImporter, MaterialImporter, CueImporter, SoundImporter, FbxImporter, GltfImporter, FontImporter, ThemeImporter, EffectImporter]
+@provided
+  fn companions(self, path: Path) -> [str] — default empty
+@implementors [AnimGraphImporter, ImageImporter, MaterialImporter, CueImporter, SoundImporter, FbxImporter, GltfImporter, FontImporter, ThemeImporter, EffectImporter, concordia-sparx.VfxModuleImporter]
 @source_file crates/concordia-assets/src/importer.rs
 @source_line 159
 @pre What implementors must guarantee [src: crates/concordia-assets/src/importer.rs:160-169] [src: crates/concordia-assets/src/key.rs:22-29] [src: crates/concordia-assets/src/db.rs:183-190]. name() is unique and stable, since it is written to sidecars and hashed into the key. version() is bumped whenever output changes, or stale DDC entries keep being served. import() is deterministic given its bytes, settings and read_relative files. Keys that default_settings() sets to null take the project's defaults
@@ -2573,6 +2586,14 @@
 @sig (self) -> Value
 @source_file crates/concordia-assets/src/importer.rs
 @source_line 167
+
+---
+
+@fn Importer.companions
+@purpose Files beside the source (names relative to its directory) that are part of the import key, so editing one re-imports it; default none. VfxModuleImporter names the module's `.slang` [src: crates/concordia-assets/src/importer.rs:170-174]
+@sig (self, path: Path) -> [str]
+@source_file crates/concordia-assets/src/importer.rs
+@source_line 172
 
 ---
 
