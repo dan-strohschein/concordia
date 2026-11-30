@@ -8,10 +8,15 @@
 //! ```
 
 pub mod contract;
+pub mod effect_import;
 pub mod format;
 pub mod layout;
 pub mod module;
 pub mod validate;
 
+pub use effect_import::EffectImporter;
 pub use format::{Effect, Emitter, write_effect};
-pub use validate::{DiagnosticKind, VfxDiagnostic, read_effect, validate};
+pub use validate::{
+    DiagnosticKind, ModuleResolver, NoAssetModules, VfxDiagnostic, read_effect, read_effect_with,
+    validate, validate_with,
+};

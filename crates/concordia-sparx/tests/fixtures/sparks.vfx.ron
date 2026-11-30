@@ -1,0 +1,25 @@
+// An effect that validates against the built-in modules and one asset module (M11 11.1b).
+Effect(
+  version: 1,
+  params: { "intensity": F32(1.0), "tint": Float4((1.0, 0.55, 0.2, 1.0)) },
+  emitters: {
+    "sparks": Emitter(
+      capacity: 1024,
+      bounds: (min: (-2.0, 0.0, -2.0), max: (2.0, 6.0, 2.0)),
+      spawn: [Rate(per_second: Param(name: "intensity", scale: 200.0)), Burst(at: 0.0, count: 40)],
+      attributes: { "heat": F32 },
+      spawn_stack: [
+        (module: "builtin:vfx-module/spawn_sphere", args: { "radius": Lit(F32(0.4)) }),
+        (module: "builtin:vfx-module/init_lifetime", args: { "shortest": Lit(F32(1.2)), "longest": Random(min: F32(2.0), max: F32(2.4)) }),
+        (module: "asset:0193c1d2-0000-7000-8000-0000000000a2", args: {}),
+      ],
+      update_stack: [
+        (module: "builtin:vfx-module/gravity", args: { "acceleration": Lit(Float3((0.0, 1.5, 0.0))) }),
+        (module: "builtin:vfx-module/drag", args: { "coefficient": Lit(F32(0.8)) }),
+        (module: "asset:0193c1d2-0000-7000-8000-0000000000a1", args: { "octaves": Lit(U32(3)), "tint": Param(name: "tint") }),
+        (module: "builtin:vfx-module/color_over_life", args: { "start": Param(name: "tint"), "end": Curve("asset:0193c1d3-0000-7000-8000-000000000001") }),
+      ],
+      renderers: [Sprite(material: "asset:0193c1d4-0000-7000-8000-000000000001", blend: Additive, facing: Camera, sort: None)],
+    ),
+  },
+)

@@ -6,7 +6,10 @@ Everything about Sparx particle effects that needs no GPU. Today: the `.vfx.ron`
 ## Public entry points
 - `format::Effect`, `Emitter`, `SpawnRule`, `ModuleUse`, `ParamValue`, `Value`, `RendererDesc`: the reflected effect model.
 - `read_effect(text)`: `.vfx.ron` text to a valid `Effect`, or every `VfxDiagnostic` found.
-- `validate(&Effect)`: structural checks on a model built in code.
+- `validate(&Effect)`: structural checks on a model built in code (modules not looked at).
+- `validate_with(&Effect, &dyn ModuleResolver)` and `read_effect_with(text, resolver)`: also each module use against its descriptor (reference, argument names, types, ranges) and `contract::check_stacks` per emitter. Built-ins resolve through `builtin_module`; `asset:` modules through the `ModuleResolver` (any `Fn(&str) -> Result<Option<ModuleDescriptor>, String>`; `NoAssetModules` resolves none).
+- `validate::is_reserved_attribute`: `layout::Builtin::ALL` plus `INTERNAL_ATTRIBUTES` (`alive`); the one list of reserved names.
+- `effect_import::EffectImporter`: `concordia-assets` importer `vfx` for `*.vfx.ron`, a `VfxEffect` artifact of the validated `Effect` (registered by the `vfx` engine module in 11.5).
 - `write_effect(&Effect)`: canonical text through `concordia_scene::write_document` (ADR-0009).
 - `layout::AttributeLayout::new(capacity, attributes, uses)`: the pruned structure-of-arrays layout, its byte counts and `slang_declarations()`; `AttributeUse` is the per-user read/write/default input.
 - `module::ModuleDescriptor`, `read_module`, `write_module`, `BUILTIN_MODULES`, `builtin_module`: `.vfxmod.ron` descriptors and the built-ins in `modules/`.
@@ -18,6 +21,7 @@ Everything about Sparx particle effects that needs no GPU. Today: the `.vfx.ron`
 - Names (params, emitters, attributes, arguments) follow ADR-0068: `[A-Za-z0-9_-]+`.
 - Emitter capacity is 1..=4,194,304; rates are finite and at least 0; bounds are non-empty.
 - No GPU dependency.
+- Reserved attribute names come from `layout::Builtin::ALL`; never keep a second list.
 
 ## How to test
 `cargo nextest run -p concordia-sparx`
@@ -37,7 +41,7 @@ Add a field to the format: add it with a one-line doc, `#[serde(default)]` if op
 - RFC 6901 (JSON Pointer) for diagnostic paths.
 
 ## Status
-M11 11.1a: effect format, canonical text and structural validation. 11.3a: module descriptors, contract checks, the source lint and five built-ins (CPU mirrors and the importer are 11.3b). Module-argument checks and `EffectImporter` are 11.1b (after 11.3).
+M11 11.1a: effect format, canonical text and structural validation. 11.3a: module descriptors, contract checks, the source lint and five built-ins (CPU mirrors and the importer are 11.3b). 11.1b: module-argument checks, contract checks in `validate_with`, `EffectImporter`, reserved names from `layout::Builtin`.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.
