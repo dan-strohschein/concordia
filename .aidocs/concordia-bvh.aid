@@ -8,7 +8,6 @@
 @env
   CARGO_MANIFEST_DIR: str — read by shader_dir
 @aid_version 0.2
-@code_version git:800dae80
 
 ---
 
@@ -511,7 +510,7 @@
   instances: [u32] — Per instance, [`INSTANCE_ROWS`] rows
   tlas_node: u32 — The instance tree's first node ([`NO_TLAS`] when empty)
   tlas_order: u32 — The instance tree's first order entry
-@methods pack, push_tree
+@methods pack, push_tree, tree_rows
 @implements [Debug, Clone, Default, PartialEq]
 @source_file crates/concordia-bvh/src/gpu.rs
 @source_line 14
@@ -529,9 +528,18 @@
 
 @fn GpuBvh.push_tree
 @sig (mut self, nodes: [Node], order: [u32]) -> None
-@calls [corner]
+@calls [node_rows]
 @source_file crates/concordia-bvh/src/gpu.rs
 @source_line 62
+
+---
+
+@fn GpuBvh.tree_rows
+@purpose One standalone tree's node rows, in [`GpuBvh::nodes`]' layout (`bvh.slang`'s `bvh_point_walk` reads them with the...
+@sig (tree: Tree) -> [u32]
+@calls [node_rows, Tree.nodes]
+@source_file crates/concordia-bvh/src/gpu.rs
+@source_line 69
 
 ---
 
@@ -608,17 +616,26 @@
 
 ---
 
+@fn node_rows
+@purpose Two rows a node: `[min, first]`, `[max, count]`
+@sig (nodes: [Node]) -> impl Iterator[Item=[u32; 4]]
+@calls [corner]
+@source_file crates/concordia-bvh/src/gpu.rs
+@source_line 75
+
+---
+
 @fn corner
 @sig (p: Vec3, word: u32) -> [u32; 4]
 @source_file crates/concordia-bvh/src/gpu.rs
-@source_line 71
+@source_line 81
 
 ---
 
 @fn bits
 @sig (v: [f32; 4]) -> [u32; 4]
 @source_file crates/concordia-bvh/src/gpu.rs
-@source_line 75
+@source_line 85
 
 ---
 
@@ -626,7 +643,7 @@
 @purpose Row `r` of `m` (so `dot(row, (p, 1))` is that coordinate of `m · p`)
 @sig (m: Mat4, r: usize) -> [f32; 4]
 @source_file crates/concordia-bvh/src/gpu.rs
-@source_line 80
+@source_line 90
 
 ---
 

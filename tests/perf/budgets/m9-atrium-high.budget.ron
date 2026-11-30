@@ -1,0 +1,139 @@
+BudgetFile(
+    frame: (
+        median_ms: Some(20.1),
+        p95_ms: Some(23.85),
+    ),
+    passes: {
+        "forward": (
+            median_ms: Some(0.4),
+            p95_ms: Some(0.45),
+        ),
+        "forward.prepass": (
+            median_ms: Some(0.1),
+            p95_ms: Some(0.1),
+        ),
+        "gi.cache0.blend": (
+            median_ms: Some(1.05),
+            p95_ms: Some(1.05),
+        ),
+        "gi.cache0.finish": (
+            median_ms: Some(0.2),
+            p95_ms: Some(0.2),
+        ),
+        "gi.cache0.trace": (
+            median_ms: Some(4.6),
+            p95_ms: Some(5.15),
+        ),
+        "gi.cache1.blend": (
+            median_ms: Some(0.95),
+            p95_ms: Some(0.95),
+        ),
+        "gi.cache1.finish": (
+            median_ms: Some(0.1),
+            p95_ms: Some(0.25),
+        ),
+        "gi.cache1.trace": (
+            median_ms: Some(0.5),
+            p95_ms: Some(0.6),
+        ),
+        "gi.card_light": (
+            median_ms: Some(0.1),
+            p95_ms: Some(0.1),
+        ),
+        "gi.card_radiosity": (
+            median_ms: Some(2.25),
+            p95_ms: Some(2.75),
+        ),
+        "gi.gather.0": (
+            median_ms: Some(0.2),
+            p95_ms: Some(0.2),
+        ),
+        "gi.gather.1": (
+            median_ms: Some(0.25),
+            p95_ms: Some(0.3),
+        ),
+        "gi.gather.2": (
+            median_ms: Some(4.4),
+            p95_ms: Some(4.9),
+        ),
+        "gi.gather.3": (
+            median_ms: Some(0.1),
+            p95_ms: Some(0.1),
+        ),
+        "gi.reflect.0": (
+            median_ms: Some(0.1),
+            p95_ms: Some(0.15),
+        ),
+        "gi.reflect.1": (
+            median_ms: Some(3.75),
+            p95_ms: Some(4.5),
+        ),
+        "gi.reflect.2": (
+            median_ms: Some(0.05),
+            p95_ms: Some(0.1),
+        ),
+        "gi.reflect.3": (
+            median_ms: Some(0.1),
+            p95_ms: Some(0.1),
+        ),
+        "gi.sdf": (
+            median_ms: Some(0.05),
+            p95_ms: Some(0.05),
+        ),
+        "lights.cluster": (
+            median_ms: Some(0.05),
+            p95_ms: Some(0.05),
+        ),
+        "stats.readback": (
+            median_ms: Some(0.05),
+            p95_ms: Some(0.1),
+        ),
+        "temporal.keep_depth": (
+            median_ms: Some(0.05),
+            p95_ms: Some(0.05),
+        ),
+        "temporal.resolve": (
+            median_ms: Some(0.15),
+            p95_ms: Some(0.15),
+        ),
+        "tonemap": (
+            median_ms: Some(0.05),
+            p95_ms: Some(0.05),
+        ),
+        "vsm.age": (
+            median_ms: Some(0.05),
+            p95_ms: Some(0.05),
+        ),
+        "vsm.allocate": (
+            median_ms: Some(0.45),
+            p95_ms: Some(0.7),
+        ),
+        "vsm.bin": (
+            median_ms: Some(0.45),
+            p95_ms: Some(0.55),
+        ),
+        "vsm.clear": (
+            median_ms: Some(0.05),
+            p95_ms: Some(0.05),
+        ),
+        "vsm.invalidate": (
+            median_ms: Some(0.05),
+            p95_ms: Some(0.05),
+        ),
+        "vsm.mark": (
+            median_ms: Some(0.1),
+            p95_ms: Some(0.1),
+        ),
+        "vsm.render": (
+            median_ms: Some(0.05),
+            p95_ms: Some(0.05),
+        ),
+    },
+    scene: "m9-atrium-high",
+    transfer: {
+        "readback": (
+            median_ms: Some(6.55),
+            p95_ms: Some(8.85),
+        ),
+    },
+)

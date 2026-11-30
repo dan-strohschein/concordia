@@ -3,8 +3,11 @@
 // uint), its world normal and depth extent in metres (9), its frames lit, instance and frames lit
 // since the scene changed (10, uint).
 // An instance is two rows: its bounds' min with its first card, their max with its card count.
+// After the instances' 2N rows come a hierarchy over their bounds (M7 7.0d): its leaf order (N
+// words, packed four to a row) and then its nodes (`GpuBvh::tree_rows`, two rows each).
 module card_cache;
 import bindless;
+import bvh;
 
 public static const uint CARD_ROWS = 11;
 
@@ -32,19 +35,18 @@ public bool card_texel(float4* r, float3 x, out int2 px, out float depth) {
 
 public static const uint NO_CARD = 0xffffffffu;
 
-// The card under world point `x` with normal `n` and its texel there (`NO_CARD` when none): of
-// the instances whose bounds, grown by `slack` metres, hold `x`, the lit card facing most like `n`
-// whose captured surface under `x` lies within `slack` of it. (Every card in the table was lit
-// earlier in the frame.)
-public uint card_find(CardTables t, float3 x, float3 n, float slack, out int2 texel) {
-    float best = 0.0;
-    uint found = NO_CARD;
-    texel = int2(0);
-    float4* inst = (float4*)g_buffers.ptr[t.instances];
-    for (uint i = 0; i < t.instance_count; i++) {
+// The search `card_find` runs over the instances the hierarchy finds round a point.
+struct CardSearch : IBvhPointVisitor {
+    CardTables t; float3 x; float3 n; float slack;
+    float best; uint found; int2 texel;
+
+    // Instance `i`'s lit card facing most like `n` (better than `best`) whose captured surface
+    // under `x` lies within `slack` of it.
+    [mutating] void visit(uint i) {
+        float4* inst = (float4*)g_buffers.ptr[t.instances];
         float4 lo = inst[i * 2];
         float4 hi = inst[i * 2 + 1];
-        if (any(x < lo.xyz - slack) || any(x > hi.xyz + slack)) { continue; }
+        if (any(x < lo.xyz - slack) || any(x > hi.xyz + slack)) { return; }
         uint first = asuint(lo.w);
         uint count = asuint(hi.w);
         for (uint c = first; c < first + count; c++) {
@@ -61,7 +63,31 @@ public uint card_find(CardTables t, float3 x, float3 n, float slack, out int2 te
             texel = px;
         }
     }
-    return found;
+};
+
+// `card_find`, also giving how many hierarchy nodes the search visited (M7 7.0d: logarithmic in
+// the instance count, not linear).
+public uint card_find_counted(CardTables t, float3 x, float3 n, float slack, out int2 texel, out uint visited) {
+    CardSearch s;
+    s.t = t; s.x = x; s.n = n; s.slack = slack;
+    s.best = 0.0; s.found = NO_CARD; s.texel = int2(0);
+    visited = 0;
+    if (t.instance_count > 0) {
+        uint* order = ((uint*)g_buffers.ptr[t.instances]) + t.instance_count * 8;
+        float4* nodes = ((float4*)g_buffers.ptr[t.instances]) + t.instance_count * 2 + (t.instance_count + 3) / 4;
+        visited = bvh_point_walk(nodes, order, x, slack, s);
+    }
+    texel = s.texel;
+    return s.found;
+}
+
+// The card under world point `x` with normal `n` and its texel there (`NO_CARD` when none): of
+// the instances whose bounds, grown by `slack` metres, hold `x` (found through the hierarchy over
+// their bounds), the lit card facing most like `n` whose captured surface under `x` lies within
+// `slack` of it. (Every card in the table was lit earlier in the frame.)
+public uint card_find(CardTables t, float3 x, float3 n, float slack, out int2 texel) {
+    uint visited;
+    return card_find_counted(t, x, n, slack, texel, visited);
 }
 
 // The radiance the cards hold at world point `x` with normal `n` (w 1 when a card covers it,

@@ -10,7 +10,7 @@ Bounding-volume hierarchies for ray queries on the CPU: a binned-SAH tree over b
 - `Accel` / `Instance` / `InstanceHit` (two levels: `build`, `set_transforms`, `intersect`, `occluded`).
 - `Triangle`, `Ray`, `Hit`, `BvhError`.
 - Hardware (feature `rhi`, M9 9.0c): `hardware::HardwareAccel::sync(device, &Accel, mesh_version)` builds a bottom level per mesh (triangles in the software BVH's order, so triangle indices agree) and a top level of the instances (instance ids = their indices), rebuilding what changed, and returns the top level's bindless index; `clear` frees them. Probe GI, Photon's hardware tracer and the path tracer all use it.
-- GPU: `GpuBvh::pack` (the row layout) and `shaders/bvh.slang` (`bvh_from_rows`, `bvh_intersect`, `bvh_walk_mesh`, `bvh_triangle`; add `shader_dir()` to the include dirs). The path tracer and the renderer's GI both trace through it.
+- GPU: `GpuBvh::pack` (the row layout) and `shaders/bvh.slang` (`bvh_from_rows`, `bvh_intersect`, `bvh_walk_mesh`, `bvh_triangle`; add `shader_dir()` to the include dirs). The path tracer and the renderer's GI both trace through it. A standalone tree over boxes (`Tree::build`) packs with `GpuBvh::tree_rows`, and `bvh_point_walk` (generic over an `IBvhPointVisitor`) visits the primitives in leaves whose grown boxes hold a point (M7 7.0d: Photon's card lookup).
 
 ## Invariants
 - Nodes are flattened depth-first: an inner node (`count == 0`) has its left child next and its right child at `first`; a leaf holds `count` primitives from `order[first..]`. The GPU traversal depends on this layout.

@@ -182,6 +182,12 @@ impl Slot {
         }
     }
 
+    /// Whether it lives in GPU memory.
+    #[cfg(test)]
+    pub(crate) fn in_gpu_memory(&self) -> bool {
+        self.gpu
+    }
+
     /// Holds at least `size` bytes, all zero (through a copy when in GPU memory; waits for it).
     pub(crate) fn zero(
         &mut self,

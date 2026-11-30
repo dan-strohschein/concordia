@@ -471,3 +471,95 @@ fn offscreen_frame_draws_what_a_capture_of_the_same_view_draws() {
     let drawn = |s: &concordia_render::RenderStats| (s.draws, s.culled, s.draw_calls, s.triangles);
     assert_eq!(drawn(&offscreen), drawn(&captured));
 }
+
+/// A room of boxes under the sun seen by a scene camera, with `far` small boxes behind the camera
+/// (out of view) (M7 7.0d).
+fn gi_scene(far: usize) -> Scene {
+    let mut s = Scene::new();
+    let lit = s.material(
+        "lit",
+        M1 {
+            base_color: [0.7, 0.6, 0.5, 1.0],
+            roughness: 0.4,
+            ..M1::default()
+        },
+    );
+    s.mesh(
+        "plane",
+        lit.clone(),
+        Vec3::ZERO,
+        Quat::IDENTITY,
+        Vec3::splat(12.0),
+    );
+    for (at, size) in [
+        (Vec3::new(0.0, 2.0, -6.0), Vec3::new(12.0, 4.0, 0.3)),
+        (Vec3::new(-6.0, 2.0, 0.0), Vec3::new(0.3, 4.0, 12.0)),
+        (Vec3::new(1.0, 0.75, -1.0), Vec3::splat(1.5)),
+        (Vec3::new(-2.0, 0.5, 1.0), Vec3::splat(1.0)),
+    ] {
+        s.mesh("cube", lit.clone(), at, Quat::IDENTITY, size);
+    }
+    for i in 0..far {
+        let at = Vec3::new(
+            -20.0 + (i % 40) as f32,
+            0.25 + (i / 40 % 5) as f32,
+            30.0 + (i / 200) as f32 * 2.0,
+        );
+        s.mesh("cube", lit.clone(), at, Quat::IDENTITY, Vec3::splat(0.5));
+    }
+    s.sun(Vec3::new(-0.4, -1.0, -0.3), 20_000.0);
+    s.camera(
+        Vec3::new(4.0, 3.0, 6.0),
+        Vec3::new(-1.0, 0.5, -2.0),
+        Camera {
+            msaa: concordia_render::Msaa::Off,
+            ..Camera::default()
+        },
+    );
+    s
+}
+
+/// The median GPU time of Photon's screen gathers (`gi.gather`, `gi.reflect*`) over 40 frames of
+/// `scene` at the high tier, 1280 × 720, after warm-up.
+fn gather_ms(scene: &mut Scene) -> Option<f64> {
+    let mut r = common::renderer()?;
+    if !r.device().caps().timestamp_granularity.times_passes() {
+        return None;
+    }
+    r.set_gi(concordia_render::gi::Gi {
+        technique: concordia_render::gi::GiTechnique::photon,
+        tier: Some(concordia_render::gi::GiTier::high),
+        ..Default::default()
+    })
+    .unwrap();
+    r.set_perf_mode(true);
+    let times = common::median_pass_times(&mut r, scene, (1280, 720), 40);
+    let gathers: Vec<(&String, &f64)> = times
+        .iter()
+        .filter(|(n, _)| n.starts_with("gi.gather") || n.starts_with("gi.reflect"))
+        .collect();
+    assert!(!gathers.is_empty(), "Photon's gathers are timed: {times:?}");
+    Some(gathers.iter().map(|(_, ms)| **ms).sum())
+}
+
+/// M7 7.0d: Photon's gathers cost the same with 1,000 instances out of view as with 10 (hit
+/// lighting's card lookup no longer loops over every instance for every hit). The few-instance
+/// scene is measured before and after the many, and the many must stay within 25% (and 0.1 ms)
+/// of the slower of the two.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "release only: just perf-smoke")]
+fn perf_smoke_photon_gather_is_flat_in_off_screen_instances() {
+    let Some(few_before) = gather_ms(&mut gi_scene(4)) else {
+        return;
+    };
+    let many = gather_ms(&mut gi_scene(1000)).unwrap();
+    let few_after = gather_ms(&mut gi_scene(4)).unwrap();
+    let few = few_before.max(few_after);
+    eprintln!(
+        "Photon gathers: {few_before:.3} / {few_after:.3} ms with 10 instances, {many:.3} ms with 1,004"
+    );
+    assert!(
+        many <= few * 1.25 + 0.1,
+        "the gathers cost {many:.3} ms with 1,004 instances against {few:.3} ms with 10"
+    );
+}

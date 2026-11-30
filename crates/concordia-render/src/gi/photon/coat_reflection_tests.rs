@@ -334,10 +334,10 @@ fn one_slab_material_reads_only_its_first_lobe() {
     };
     let image = scene.settle();
     let first = scene.lobe(ReflectionLobe::First);
+    // No drawn material has the lobe, so its gather never runs (M7 7.0d; it traced zeros before).
     for lobe in [ReflectionLobe::Second, ReflectionLobe::Haze] {
-        let values = scene.lobe(lobe);
         assert!(
-            values.iter().all(|v| *v == 0.0),
+            scene.renderer.read_screen_reflection(lobe).is_none(),
             "one slab traces no {lobe:?} lobe"
         );
     }
@@ -443,3 +443,35 @@ fn reflections_are_stable_under_camera_motion() {
 /// The most flicker allowed: measured 0.024 on the RTX 3090 (2026-11-29), against 0.19 with the
 /// reflections' history off; the limit leaves room for other backends' noise.
 const FLICKER_LIMIT: f32 = 0.04;
+
+/// M7 7.0d: a lobe's reflections gather runs only while a drawn material has that lobe (M9 9.9b
+/// measured the high tier paying for `gi.reflect_second` and `gi.reflect_haze` with nothing in
+/// view needing them). One closure without haze per surface: neither runs; a clear-coated block
+/// drawn: both do (a coat merged under the closure budget keeps its highlight as haze).
+#[test]
+fn lobe_gathers_run_only_when_a_drawn_material_has_the_lobe() {
+    let Some(mut s) = Scene::new(PhotonSettings::fast(), one_slab(rough_metal())) else {
+        return;
+    };
+    let passes = |s: &mut Scene| {
+        (0..3).for_each(|_| drop(s.frame()));
+        s.renderer.stats().gi.passes.clone()
+    };
+    let single = passes(&mut s);
+    assert!(single.iter().any(|p| p == "gi.reflect"), "{single:?}");
+    for lobe in ["gi.reflect_second", "gi.reflect_haze"] {
+        assert!(
+            !single.iter().any(|p| p == lobe),
+            "{lobe} without a material needing it: {single:?}"
+        );
+    }
+    let coated = s.boxes.assets.insert_material("coated", coated());
+    s.boxes.block(&coated, Vec3::new(2.0, 0.5, 1.0), Vec3::ONE);
+    let both = passes(&mut s);
+    for lobe in ["gi.reflect", "gi.reflect_second", "gi.reflect_haze"] {
+        assert!(
+            both.iter().any(|p| p == lobe),
+            "{lobe} with a coated block drawn: {both:?}"
+        );
+    }
+}
