@@ -2,7 +2,8 @@
 //! resolving what it can and leaving the rest pending for the next: the screen (9.5c), then the
 //! distance field (`SdfTracer`, here) or hardware ray queries (9.5b), as the device allows. A hit
 //! is lit from the surface cache (`card_cache.slang`'s `card_lookup`); a miss sees the sky. The
-//! clipmap's coarser levels are the far field. The kernels share `shaders/trace.slang`.
+//! clipmap's coarser levels are the far field, and past them the instances reaching beyond it are
+//! traced in their own fields (`FarField`, M9 9.8b2). The kernels share `shaders/trace.slang`.
 
 use concordia_core::math::{Mat4, Vec3};
 use concordia_rhi::{Command, Device, Pipeline, RhiCaps};
@@ -89,6 +90,31 @@ pub(crate) struct TraceScene {
     pub sky: u32,
     /// GI's proxy scene's top level (hardware ray queries; `u32::MAX` without one).
     pub tlas: u32,
+    /// What lies beyond the clipmap (M9 9.8b2).
+    pub far: FarField,
+}
+
+/// The far field (M9 9.8b2; `clipmap.slang`'s `FarField`): the instances reaching past the
+/// clipmap's coarsest level (rows as the composition's, `count` of them) and the distance-field
+/// atlas (records, brick tables, texture), traced in their own fields beyond the clipmap.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FarField {
+    pub rows: u32,
+    pub count: u32,
+    pub fields: u32,
+    pub tables: u32,
+    pub atlas: u32,
+}
+
+impl FarField {
+    /// Nothing beyond the clipmap.
+    pub(crate) const NONE: Self = Self {
+        rows: u32::MAX,
+        count: 0,
+        fields: u32::MAX,
+        tables: u32::MAX,
+        atlas: u32::MAX,
+    };
 }
 
 impl TraceScene {
@@ -106,6 +132,7 @@ impl TraceScene {
             indirect: u32::MAX,
             sky: u32::MAX,
             tlas: u32::MAX,
+            far: FarField::NONE,
         }
     }
 }
@@ -332,6 +359,11 @@ fn dispatch(pipeline: Pipeline, batch: &RayBatch, scene: &TraceScene) -> Vec<Com
         batch.hit_cache,
         scene.albedo,
         scene.indirect,
+        scene.far.rows,
+        scene.far.count,
+        scene.far.fields,
+        scene.far.tables,
+        scene.far.atlas,
     ];
     vec![
         Command::SetPipeline(pipeline),

@@ -7,7 +7,7 @@ use concordia_render_types::{candela, distance_window};
 use concordia_rhi::{CapsMask, RhiCaps};
 
 use super::card_light::CardLightSettings;
-use super::test_support::{Boxes, renderer_with_sky};
+use super::test_support::{Boxes, renderer_with_clip, renderer_with_sky};
 use super::tracer::{HardwareTracer, Ray, SdfTracer, TRACE_MISS, Tracer, TracerKind, chain};
 use crate::PointLight;
 
@@ -252,4 +252,120 @@ fn software_and_hardware_tracers_agree_on_hit_distance() {
         "{disagree} of {} rays disagree on hitting",
         rays.len()
     );
+}
+
+/// On the default clipmap's coarsest level (±64 m round the camera; 1 m voxels, past ±32 m).
+const COARSE_AT: Vec3 = Vec3::new(0.0, 2.0, -45.0);
+const COARSE_SIZE: f32 = 6.0;
+/// Beyond every level of the default clipmap (off the line to the coarse box).
+const BEYOND_AT: Vec3 = Vec3::new(40.0, 4.0, -150.0);
+const BEYOND_SIZE: f32 = 20.0;
+
+/// The ground, a glowing box on the coarsest level and one beyond the clipmap, under the uniform
+/// sky, settled on the default clipmap (four levels); and the coarsest level's voxel.
+fn far_settled() -> Option<(crate::Renderer, f32)> {
+    let clip = ClipmapSettings::default();
+    let voxel = clip.voxel * 2f32.powi(clip.levels as i32 - 1);
+    let mut r = renderer_with_clip(
+        CardLightSettings {
+            rays: 0,
+            budget: u64::MAX,
+            ..CardLightSettings::default()
+        },
+        Some(sky()),
+        clip,
+    )?;
+    let mut boxes = Boxes::new();
+    let grey = boxes.material("grey", ALBEDO, 0.0);
+    let glow = boxes.material("glow", 0.0, GLOW);
+    boxes.block(&grey, Vec3::new(0.0, -0.1, 0.0), Vec3::new(8.0, 0.2, 8.0));
+    boxes.block(&glow, COARSE_AT, Vec3::splat(COARSE_SIZE));
+    boxes.block(&glow, BEYOND_AT, Vec3::splat(BEYOND_SIZE));
+    for _ in 0..4 {
+        boxes.frame(&mut r, Vec3::new(0.0, 2.0, 4.0), Vec3::new(0.0, 1.0, -10.0));
+    }
+    Some((r, voxel))
+}
+
+/// Each world tracer the device has: the distance field, and ray queries where it has them.
+fn world_traces(r: &mut crate::Renderer, rays: &[Ray]) -> Vec<(TracerKind, Vec<[f32; 4]>)> {
+    let device = r.device().clone();
+    let scene = r.surface_cache().unwrap().trace_scene().unwrap();
+    let mut out = vec![(TracerKind::Sdf, trace(r, rays))];
+    if device.caps().ray_tracing {
+        let hard = HardwareTracer::new(device.as_ref(), &crate::test_gpu::compiler())
+            .unwrap()
+            .trace(device.as_ref(), &scene, rays)
+            .unwrap();
+        out.push((TracerKind::Hardware, hard));
+    }
+    out
+}
+
+/// A ray from 1 m over the ground's middle to the near face's middle of a box at `at`.
+fn ray_to(at: Vec3) -> Ray {
+    let o = Vec3::new(0.0, 1.0, 0.0);
+    Ray::new(o, at - o, 1000.0)
+}
+
+/// The distance from 1 m over the ground's middle to the near face (+Z) of a box of `size` at
+/// `at`, along [`ray_to`].
+fn face_distance(at: Vec3, size: f32) -> f32 {
+    let o = Vec3::new(0.0, 1.0, 0.0);
+    let d = (at - o).normalize();
+    (at.z + size / 2.0 - o.z) / d.z
+}
+
+/// A glowing box on the clipmap's coarsest level, seen by every world tracer: hit within one and
+/// a half of that level's voxels and lit from its cards.
+#[test]
+fn far_field_hits_are_lit_from_the_coarse_level() {
+    let Some((mut r, voxel)) = far_settled() else {
+        return;
+    };
+    let want = face_distance(COARSE_AT, COARSE_SIZE);
+    for (kind, hits) in world_traces(&mut r, &[ray_to(COARSE_AT)]) {
+        let h = hits[0];
+        assert!(
+            (h[3] - want).abs() <= 1.5 * voxel,
+            "{kind:?}: the coarse box is hit about {want} m away: {h:?}"
+        );
+        assert!(
+            h[..3].iter().all(|c| (c - GLOW).abs() <= 0.1 * GLOW),
+            "{kind:?}: lit from its cards: {h:?}"
+        );
+    }
+}
+
+/// A glowing box beyond the clipmap, seen by every world tracer: hit within one and a half of the
+/// coarsest level's voxels and lit from its cards; a ray passing beside it still sees the sky.
+#[test]
+fn rays_beyond_the_clipmap_reach_far_geometry() {
+    let Some((mut r, voxel)) = far_settled() else {
+        return;
+    };
+    let want = face_distance(BEYOND_AT, BEYOND_SIZE);
+    let rays = [
+        ray_to(BEYOND_AT),
+        ray_to(BEYOND_AT + Vec3::new(3.0 * BEYOND_SIZE, 0.0, 0.0)),
+    ];
+    for (kind, hits) in world_traces(&mut r, &rays) {
+        let (far, beside) = (hits[0], hits[1]);
+        assert!(
+            (far[3] - want).abs() <= 1.5 * voxel,
+            "{kind:?}: the far box is hit about {want} m away: {far:?}"
+        );
+        assert!(
+            far[..3].iter().all(|c| (c - GLOW).abs() <= 0.1 * GLOW),
+            "{kind:?}: lit from its cards: {far:?}"
+        );
+        assert_eq!(
+            beside[3], TRACE_MISS,
+            "{kind:?}: beside it, the sky: {beside:?}"
+        );
+        assert!(
+            (beside[0] - SKY).abs() <= 0.02 * SKY,
+            "{kind:?}: the sky's radiance: {beside:?}"
+        );
+    }
 }

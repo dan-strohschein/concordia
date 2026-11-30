@@ -262,6 +262,7 @@ impl Technique for PhotonTechnique {
             clip: parts.scene.clip_refs(),
             eye,
             tlas: parts.scene.tlas(),
+            far: parts.scene.far_field(),
         };
         let light = parts
             .lighting

@@ -48,6 +48,9 @@ pub(crate) struct GpuClipmap {
     params: Slot,
     instances: Slot,
     bricks: Slot,
+    /// The far field's instance rows (M9 9.8b2): those reaching past the coarsest level.
+    far: Slot,
+    far_count: u32,
     compose: Pipeline,
 }
 
@@ -89,6 +92,8 @@ impl GpuClipmap {
             params: Slot::default(),
             instances: Slot::default(),
             bricks: Slot::default(),
+            far: Slot::default(),
+            far_count: 0,
             compose: compute_pipeline(device, compiler, "clipmap.slang", "clipmap_compose")?,
         })
     }
@@ -189,6 +194,10 @@ impl GpuClipmap {
             .write(device, &words(&instance_rows), "global sdf instances")?;
         self.bricks
             .write(device, &words(&brick_rows), "global sdf bricks")?;
+        let far = self.far_rows(instances);
+        self.far
+            .write(device, &words(&far), "global sdf far field")?;
+        self.far_count = (far.len() / INSTANCE_ROWS) as u32;
         let mut list = CommandList::new("global sdf");
         let voxels = self.brick.pow(3);
         for (k, first_instance, first_brick, count) in jobs {
@@ -218,6 +227,23 @@ impl GpuClipmap {
         let textures: Vec<Texture> = self.levels.iter().map(|l| l.texture).collect();
         list.push(texture_barrier(&textures));
         Ok(list)
+    }
+
+    /// The far field's rows: the instances whose bounds reach past the coarsest level, with
+    /// that level's rows (M9 9.8b2).
+    fn far_rows(&self, instances: &[ClipInstance<'_>]) -> Vec<[u32; 4]> {
+        let last = self.levels.len().saturating_sub(1);
+        let Some((lo, hi)) = self.model.level_bounds(last) else {
+            return Vec::new();
+        };
+        instances
+            .iter()
+            .filter(|i| {
+                let (a, b) = self.world_bounds(i);
+                a.cmplt(lo).any() || b.cmpgt(hi).any()
+            })
+            .flat_map(|i| self.instance_rows(i, last))
+            .collect()
     }
 
     /// `instance`'s rows for level `k`: world → instance rows, bounds with its smallest axis scale
@@ -315,6 +341,11 @@ impl GpuClipmap {
     /// per level: voxel, resolution, truncation and texture; the bounds' min; their max).
     pub(crate) fn params_index(&self) -> u32 {
         self.params.index()
+    }
+
+    /// The far field's instance rows and their count (`clipmap.slang`'s `FarField`).
+    pub(crate) fn far_refs(&self) -> [u32; 2] {
+        [self.far.index(), self.far_count]
     }
 
     /// Its levels.

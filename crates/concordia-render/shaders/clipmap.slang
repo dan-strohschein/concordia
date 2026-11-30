@@ -108,18 +108,103 @@ public float3 clip_normal(uint params, uint levels, float3 p) {
     return float3(0.0, 1.0, 0.0);
 }
 
+// Rows per instance (`src/gi/photon/clipmap_gpu.rs`): world → instance (3), (min, smallest scale),
+// (max, field record), (largest scale), the mesh's bounds' min and max, instance → world's linear
+// part (3); the bounds are its field's, in the world.
+public static const uint CLIP_INSTANCE_ROWS = 11;
+
+// Instance rows `at`'s distance at world point `p`, untruncated, as
+// `concordia_photon::clipmap::instance_distance`: outside the field's bounds, the world distance
+// to the mesh's own bounds; inside, the field's distance divided by how much the placement
+// stretches its gradient there (|Rᵀ n|, between the smallest and largest axis scale).
+public float clip_instance_distance(float4* rows, uint at, uint fields, uint tables, uint atlas, float3 p) {
+    float4 lo = rows[at + 3];
+    float4 hi = rows[at + 4];
+    float4 q = float4(p, 1.0);
+    float3 local = float3(dot(rows[at], q), dot(rows[at + 1], q), dot(rows[at + 2], q));
+    SdfField f = sdf_field(fields, asuint(hi.w));
+    if (any(local < f.origin) || any(local > f.far)) {
+        float3 gap = local - clamp(local, rows[at + 6].xyz, rows[at + 7].xyz);
+        return length(float3(dot(rows[at + 8].xyz, gap), dot(rows[at + 9].xyz, gap), dot(rows[at + 10].xyz, gap)));
+    }
+    float dl = sdf_distance(f, tables, atlas, local);
+    float h = f.voxel;
+    float3 g = float3(
+        sdf_distance(f, tables, atlas, local + float3(h, 0, 0)) - sdf_distance(f, tables, atlas, local - float3(h, 0, 0)),
+        sdf_distance(f, tables, atlas, local + float3(0, h, 0)) - sdf_distance(f, tables, atlas, local - float3(0, h, 0)),
+        sdf_distance(f, tables, atlas, local + float3(0, 0, h)) - sdf_distance(f, tables, atlas, local - float3(0, 0, h)));
+    float3 n = length(g) > 0.0 ? normalize(g) : float3(0.0);
+    float stretch = length(rows[at].xyz * n.x + rows[at + 1].xyz * n.y + rows[at + 2].xyz * n.z);
+    float k = stretch > 0.0 ? clamp(1.0 / stretch, lo.w, rows[at + 5].x) : lo.w;
+    return dl * k;
+}
+
+// The far field (M9 9.8b2): the instances reaching past the clipmap's coarsest level, in rows as
+// the composition's (for that level), traced in their own fields beyond the clipmap.
+public struct FarField { public uint rows; public uint count; public uint fields; public uint tables; public uint atlas; };
+
+// Whether `p` lies within the clipmap's coarsest level.
+public bool clip_reaches(uint params, uint levels, float3 p) {
+    return levels != 0 && clip_holds(clip_level(params, levels - 1), p);
+}
+
+// Where the ray from `origin` (inside) along `dir` (unit) leaves the clipmap's coarsest level.
+public float clip_exit(uint params, uint levels, float3 origin, float3 dir) {
+    ClipLevel l = clip_level(params, max(levels, 1u) - 1);
+    float3 inv = 1.0 / select(abs(dir) > 1e-8, dir, float3(1e-8));
+    float3 far = max((l.lo - origin) * inv, (l.hi - origin) * inv);
+    return max(min(far.x, min(far.y, far.z)), 0.0);
+}
+
+// The first hit along `dir` (unit) from `origin` within (`t0`, `t1`) on the far field: each
+// instance whose bounds the ray crosses sphere-traced alone (to within half of `voxel`), the
+// nearest kept; -1 for a miss.
+public float far_trace(FarField f, float3 origin, float3 dir, float t0, float t1, float voxel) {
+    float4* rows = (float4*)g_buffers.ptr[f.rows];
+    float3 inv = 1.0 / select(abs(dir) > 1e-8, dir, float3(1e-8));
+    float eps = 0.5 * voxel;
+    float best = -1.0;
+    for (uint i = 0; i < f.count; i++) {
+        uint at = i * CLIP_INSTANCE_ROWS;
+        float3 a = (rows[at + 3].xyz - origin) * inv;
+        float3 b = (rows[at + 4].xyz - origin) * inv;
+        float3 near = min(a, b);
+        float3 far = max(a, b);
+        float t = max(max(near.x, max(near.y, near.z)), t0);
+        float leave = min(min(far.x, min(far.y, far.z)), best < 0.0 ? t1 : best);
+        for (uint s = 0; s < 128 && t <= leave; s++) {
+            float d = clip_instance_distance(rows, at, f.fields, f.tables, f.atlas, origin + dir * t);
+            if (d < eps) { best = t; break; }
+            t += max(d, eps);
+        }
+    }
+    return best;
+}
+
+// The far field's surface normal near `p`: the gradient of the nearest instance's distance.
+public float3 far_normal(FarField f, float3 p, float voxel) {
+    float4* rows = (float4*)g_buffers.ptr[f.rows];
+    uint at = 0;
+    float nearest = 1e30;
+    for (uint i = 0; i < f.count; i++) {
+        float d = clip_instance_distance(rows, i * CLIP_INSTANCE_ROWS, f.fields, f.tables, f.atlas, p);
+        if (d < nearest) { nearest = d; at = i * CLIP_INSTANCE_ROWS; }
+    }
+    float h = 0.5 * voxel;
+    float3 g = float3(
+        clip_instance_distance(rows, at, f.fields, f.tables, f.atlas, p + float3(h, 0, 0)) - clip_instance_distance(rows, at, f.fields, f.tables, f.atlas, p - float3(h, 0, 0)),
+        clip_instance_distance(rows, at, f.fields, f.tables, f.atlas, p + float3(0, h, 0)) - clip_instance_distance(rows, at, f.fields, f.tables, f.atlas, p - float3(0, h, 0)),
+        clip_instance_distance(rows, at, f.fields, f.tables, f.atlas, p + float3(0, 0, h)) - clip_instance_distance(rows, at, f.fields, f.tables, f.atlas, p - float3(0, 0, h)));
+    return length(g) > 0.0 ? normalize(g) : float3(0.0, 1.0, 0.0);
+}
+
 struct ComposePush {
     uint params; uint level; uint instances; uint first_instance; uint instance_count;
     uint fields; uint tables; uint atlas; uint bricks; uint first_brick; uint brick_count; uint brick;
 };
 
 // One thread per voxel of the listed bricks: the minimum over the instances whose bounds (grown
-// by the truncation) hold the voxel, of the instance's distance, clamped to ± the truncation; as
-// `concordia_photon::clipmap::instance_distance`: outside the field's bounds, the world distance
-// to the mesh's own bounds; inside, the field's distance divided by how much the placement
-// stretches its gradient there (|Rᵀ n|, between the smallest and largest axis scale). Instance
-// rows: world → instance (3), (min, smallest scale), (max, field record), (largest scale), the
-// mesh's bounds' min and max, instance → world's linear part (3).
+// by the truncation) hold the voxel, of `clip_instance_distance`, clamped to ± the truncation.
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void clipmap_compose(uint3 id : SV_DispatchThreadID, uniform ComposePush push) {
@@ -134,28 +219,9 @@ void clipmap_compose(uint3 id : SV_DispatchThreadID, uniform ComposePush push) {
     float d = l.trunc;
     float4* rows = (float4*)g_buffers.ptr[push.instances];
     for (uint i = 0; i < push.instance_count; i++) {
-        uint at = (push.first_instance + i) * 11;
-        float4 lo = rows[at + 3];
-        float4 hi = rows[at + 4];
-        if (any(p < lo.xyz - l.trunc) || any(p > hi.xyz + l.trunc)) { continue; }
-        float4 q = float4(p, 1.0);
-        float3 local = float3(dot(rows[at], q), dot(rows[at + 1], q), dot(rows[at + 2], q));
-        SdfField f = sdf_field(push.fields, asuint(hi.w));
-        if (any(local < f.origin) || any(local > f.far)) {
-            float3 gap = local - clamp(local, rows[at + 6].xyz, rows[at + 7].xyz);
-            d = min(d, length(float3(dot(rows[at + 8].xyz, gap), dot(rows[at + 9].xyz, gap), dot(rows[at + 10].xyz, gap))));
-            continue;
-        }
-        float dl = sdf_distance(f, push.tables, push.atlas, local);
-        float h = f.voxel;
-        float3 g = float3(
-            sdf_distance(f, push.tables, push.atlas, local + float3(h, 0, 0)) - sdf_distance(f, push.tables, push.atlas, local - float3(h, 0, 0)),
-            sdf_distance(f, push.tables, push.atlas, local + float3(0, h, 0)) - sdf_distance(f, push.tables, push.atlas, local - float3(0, h, 0)),
-            sdf_distance(f, push.tables, push.atlas, local + float3(0, 0, h)) - sdf_distance(f, push.tables, push.atlas, local - float3(0, 0, h)));
-        float3 n = length(g) > 0.0 ? normalize(g) : float3(0.0);
-        float stretch = length(rows[at].xyz * n.x + rows[at + 1].xyz * n.y + rows[at + 2].xyz * n.z);
-        float k = stretch > 0.0 ? clamp(1.0 / stretch, lo.w, rows[at + 5].x) : lo.w;
-        d = min(d, dl * k);
+        uint at = (push.first_instance + i) * CLIP_INSTANCE_ROWS;
+        if (any(p < rows[at + 3].xyz - l.trunc) || any(p > rows[at + 4].xyz + l.trunc)) { continue; }
+        d = min(d, clip_instance_distance(rows, at, push.fields, push.tables, push.atlas, p));
     }
     g_storage.tex3d[l.tex][wrap(w, int3(int(l.res)))] = float4(clamp(d, -l.trunc, l.trunc), 0.0, 0.0, 0.0);
 }
