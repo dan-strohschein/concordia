@@ -62,7 +62,7 @@ Status: In progress (ADR-0015; 11.1a, 11.2 and 11.3a built 2026-11-29) · **Refi
 ### Phases, revised
 | Phase | Status | Change |
 |---|---|---|
-| 11.0 Refinement, spikes, measurement | planned | V3: one spike (`#line` on MSL and SPIR-V); throughput measurements on both machines; gate files fail first |
+| 11.0 Refinement, spikes, measurement | **spike done** (#239; measurements and gate files still to do) | V3: one spike (`#line` on MSL and SPIR-V); throughput measurements on both machines; gate files fail first |
 | 11.1 Effect format and schema | **11.1a built** (format, canonical text, structural validation); 11.1b planned after 11.3 | module-descriptor checks and `EffectImporter` move to 11.1b |
 | 11.2 Attribute layouts and pools | planned | unchanged |
 | 11.3 Module contract and library | **11.3a built** (descriptor, contract checks, source lint, five built-ins); 11.3b planned | CPU mirrors, importer and the rest of the library move to 11.3b |
