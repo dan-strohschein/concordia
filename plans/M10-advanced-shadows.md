@@ -1,10 +1,10 @@
-# M10: Advanced shadows (tiled shadow atlas)
-Status: Planned (ADR-0014, amended by ADR-0091) · **Refined 2026-11-29 against the code after M4, M8 and M9; decisions S1–S11 await the author's approval** · Depends on: M4 (VSM for local lights 4.7c, `shadow_select`, the caster ledger and `Mobility`, `concordia-bvh`, the RHI's viewport, scissor, region copy and indirect draws 4.3a, PCSS 4.7d, per-pass timing 4.1), M9 (the translucent pass 9.8a1, the froxel fog 9.8a2, Photon's surface cache and far field 9.4/9.8b2, the known-gap mechanism 9.6c), M7 7.0b (perf measurement, for the budgets) · Detail level: **Refined; 10.0 ready to execute, later phases refined as each starts** · Estimated effort: ~13 weeks (range 10–17), author plus agents
+# M10: Advanced shadows (translucent shadows, SMRT, temporal stability, per-view caching)
+Status: Planned (ADR-0014, amended by ADR-0091) · **Refined 2026-11-29 against the code after M4, M8 and M9; S1 (scope, atlas dropped) decided by the author; S2–S11 await approval** · Depends on: M4 (VSM for local lights 4.7c, `shadow_select`, the caster ledger and `Mobility`, `concordia-bvh`, the RHI's viewport, scissor, region copy and indirect draws 4.3a, PCSS 4.7d, per-pass timing 4.1), M9 (the translucent pass 9.8a1, the froxel fog 9.8a2, Photon's surface cache and far field 9.4/9.8b2, the known-gap mechanism 9.6c), M7 7.0b (perf measurement, for the budgets) · Detail level: **Refined; 10.0 ready to execute, later phases refined as each starts** · Estimated effort: ~9.5 weeks (range 7–12), author plus agents
 
-> *(Original outline, 2026-11; superseded where the refinement above disagrees.)* Outline plan with phase breakdowns and test lists. Refine in phase 10.0, once M2 has brought skinned meshes and the port's first levels (the content to measure against): measure the atlas's memory and tile-render cost on the reference machine, fix the gate budgets, and settle the open questions, above all how the atlas relates to M4's virtual shadow maps (open question 1).
+> *(Original outline, 2026-11: the tiled-atlas milestone. **The atlas is dropped (S1)**; this text is kept for its references and for tests that VSM already meets. The refinement above wins everywhere.)* Outline plan with phase breakdowns and test lists. Refine in phase 10.0, once M2 has brought skinned meshes and the port's first levels (the content to measure against): measure the atlas's memory and tile-render cost on the reference machine, fix the gate budgets, and settle the open questions, above all how the atlas relates to M4's virtual shadow maps (open question 1).
 
 ## M10 refinement (2026-11-29, against the code after M4, M8 and M9)
-**Scope chosen by the author on 2026-11-29: option A**, "Advanced shadows" around the shadow problems M4–M9 left open, with the tiled atlas kept as a small fallback tier. **Decisions S1–S11 below are recommendations awaiting the author's approval.** Where this section disagrees with the phase text further down, this section wins; the original outline is kept below for its tests and references.
+**Scope chosen by the author on 2026-11-29: option A**, "Advanced shadows" around the shadow problems M4–M9 left open. **The tiled atlas is dropped** (the author, 2026-11-29: Concordia targets modern GPUs, all of which run VSM). **Decisions S1–S11 below are recommendations awaiting the author's approval.** Where this section disagrees with the phase text further down, this section wins; the original outline is kept below for its tests and references.
 
 > **Implementing agent, start here.** Read `plans/README.md`, this section, then ADR-0091. Work one step at a time: one branch `m10/10.<n>-…` from `main`, one PR, test-first, with an *As built* entry and the Status line updated in the same PR. Perf is measured and reported, never a failing test; budgets go to M7 (S9). Cases that miss a quality bar are asserted as known gaps (`tests/src/known_gap.rs`) and their fixes listed in M7, never left out of the test.
 
@@ -20,67 +20,61 @@ Most of what the outline below plans to build already exists, because M4 arrived
 - **Where the gaps are:** VSM runs only where the device has bindless resources, fragment-shader atomics and 16,384-pixel attachment-less passes (`vsm::supported`). Elsewhere the renderer falls back to CSM, which **shadows only the sun**: local lights get no shadows at all there. Shadow maps hold **opaque casters only** (M9 9.8a1, 9.8a2 As built). The path tracer already lets 1 − alpha through blended surfaces, for surfaces and for fog (`transmittance_from`, 9.8a2), so the oracle for translucent shadows exists.
 
 ### What is left to build
-Five shadow gaps found in M4–M9, plus the atlas as the local-light fallback:
+Five shadow gaps found in M4–M9:
 1. **Translucent and coloured shadows.** Blended casters shadow fully. In M9 this shows twice: translucent surfaces cast no partial shadow (9.8a1), and they don't shadow the fog in the renderer while the path tracer does (9.8a2), which the fog hall's translucent screen sits right on.
 2. **Large local lights under-soften** (`later-backlog.md`, M4 4.7d): PCSS over the VSM estimates the penumbra from the blockers' average depth; for 0.4 m lights near short occluders (the spell arena's rubble) the path tracer's shadows nearly vanish while ours stay firm. M9 also wanted shadow-map ray tracing (SMRT).
 3. **A trail behind moving shadows under TAA** (`later-backlog.md`, M4 4.7b): four frames after a box stops, the error along its swept path is about 21 (CSM 22.5, VSM 21.0) against 0.5 for a control run, and about 15 after eight frames. Neighbourhood clipping doesn't remove the stale history where the floor's motion vectors are zero. Today `moving_shadow_does_not_ghost_under_taa` only checks that VSM adds nothing to the trail.
 4. **VSM caching for one view only** (`later-backlog.md`, M4 4.7b Q7): a frame for another view (a second editor viewport, an offscreen capture) clears the cache.
 5. **Photon's card shadows stop at the clipmap** (M9 9.8b2, Not done): card radiosity and card shadow rays trace the clipmap only, so geometry beyond it doesn't block the sky or lights for the surface cache, while the gathers now reach it through `far_trace`.
-6. **The atlas fallback:** local-light shadows on devices without VSM, reusing everything listed above.
 
 ### Decisions (S1–S11; recommendations, awaiting approval)
-- **S1: M10 becomes "Advanced shadows" (the author's option A).** VSM stays the default shadow technique for every light; the atlas is the local-light tier on the CSM fallback only. The atlas's work shrinks to what isn't built: the allocator, per-tile culling, the atlas passes and sampling. ADR-0014 and ADR-0091 are amended to say so.
-- **S2: the atlas reuses, never re-implements.** `shadow_select` picks its lights; the caster ledger and `Mobility` drive its invalidation; `LocalShadowSettings` sizes its tiles; `concordia-bvh` gains `frustum_query` and `sphere_query` (no renderer dependency) for per-tile culling; the outline's `concordia-render::shadow_atlas` keeps only `alloc.rs`, `cull.rs`, `pass.rs` and `cache.rs`.
-- **S3: the atlas is tested on every machine with VSM masked off** (`RhiCaps::masked`), as M9 tests the software tracer. The gate scenes run both ways. No device in CI lacks VSM, so masking is the only way the fallback stays tested.
-- **S4: no MDI path for the atlas** (the outline's 10.7 is dropped). Devices without VSM are the ones least likely to run a GPU-driven path, and the CPU draw path is enough for 20–50 lights. ADR-0222 is reused for SMRT (S6).
-- **S5: translucent shadows store transmittance, not depth.** Blended casters render into a separate **transmittance layer** beside each shadow map (VSM pages, CSM cascades, atlas tiles): colour × (1 − alpha), multiplied front to back (a min-depth plus product, as in Unity HDRP's and McGuire & Enderton's public descriptions of coloured stochastic or translucent shadow maps). Opaque depth stays as is, so opaque shadows are unchanged bitwise. Receivers multiply their light by the transmittance in front of them. Fog's in-scatter (9.8a2's `fog.inject`) samples the same layer, closing the renderer/path-tracer difference 9.8a2 recorded. Alpha-masked (cutout) casters get a cutout pipeline into the depth layer, which the outline left to 10.4.
+- **S1: M10 becomes "Advanced shadows" (the author's option A), and the tiled atlas is dropped** (the author, 2026-11-29). Concordia targets modern GPUs, and every current desktop GPU and Apple silicon has what VSM needs (bindless resources, fragment-shader atomics, 16,384-pixel attachment-less passes). VSM is the shadow technique for every light; CSM stays the sun's fallback. ADR-0014 is superseded and ADR-0091's item 6 amended to say so. The outline's phases 10.1–10.7 below are not built; their tests that describe VSM behaviour already exist in M4. CPU-only games (M14) are a separate milestone and unaffected.
+- **S2: the fallback is never silent.** On a device without VSM, local lights render unshadowed. `render.stats.shadows` already reports the technique and the reason; M10 adds a one-time log line naming the reason and the shadowed lights left unshadowed, and a `local_lights_unshadowed_by_fallback` counter, with `csm_fallback_reports_unshadowed_local_lights` (VSM masked off with `RhiCaps::masked`).
+- **S3:** *(dropped with the atlas: masked-VSM testing of an atlas tier.)* The other phases still run their tests with VSM masked off where they touch CSM (translucent shadows, S5; the TAA trail, S7).
+- **S4:** *(dropped with the atlas: no MDI path.)* ADR-0222 is reused for SMRT (S6).
+- **S5: translucent shadows store transmittance, not depth.** Blended casters render into a separate **transmittance layer** beside each shadow map (VSM pages, CSM cascades, atlas tiles): colour × (1 − alpha), multiplied front to back (a min-depth plus product, as in Unity HDRP's and McGuire & Enderton's public descriptions of coloured stochastic or translucent shadow maps). Opaque depth stays as is, so opaque shadows are unchanged bitwise. Layers exist for VSM pages and CSM cascades. Receivers multiply their light by the transmittance in front of them. Fog's in-scatter (9.8a2's `fog.inject`) samples the same layer, closing the renderer/path-tracer difference 9.8a2 recorded. Alpha-masked (cutout) casters get a cutout pipeline into the depth layer, which the outline left to 10.4.
 - **S6: SMRT for sized lights, behind a setting.** Shadow-map ray tracing (marching a few rays per pixel through the stored depth toward the light's area, with depth extrapolation behind blockers; from Epic's public talks only, under `docs/clean-room.md`) replaces PCSS where it measurably matches the path tracer better: the spell arena's rubble case first. PCSS stays the default until the gate shows SMRT winning, and stays the low tier either way.
 - **S7: the TAA trail is fixed in the temporal resolve, not in shadows.** Reject or reduce history where the lighting changed under a still surface (a luminance or shadow-change term in the clip, or a shadow-change reactive mask written by the shadow pass), so it fixes CSM and VSM alike. `moving_shadow_does_not_ghost_under_taa` gains an absolute bound: the swept-path error after four frames within 3× the control run's.
 - **S8: VSM caches per view.** One page table per view over the shared physical pool, with a per-view LRU, so a second editor viewport or a capture keeps the main view's cache. Bounded by a `[render.vsm] views` setting (default 2).
 - **S9: perf is measured and reported, never asserted** (as M9's P4). The outline's gate item 4 (3.0 ms / 6.0 ms p95 / 1.0 ms CPU) becomes a reported target; budgets are written with M7 7.0b's measurement on both reference machines and live in M7.
 - **S10: Photon's card shadows reach the far field.** Card radiosity and card shadow rays continue through 9.8b2's `far_trace` past the clipmap, so far geometry blocks the sky and lights for the surface cache too. Small; it lands with the gate scenes that need it (the spell arena's distant towers).
-- **S11: ADR numbers.** ADR-0220: the atlas as the fallback tier (amends ADR-0014 and ADR-0091); ADR-0221: translucent and coloured shadows (transmittance layers); ADR-0222: SMRT for sized lights (was "indirect shadow draws", dropped by S4).
+- **S11: ADR numbers.** ADR-0220: M10's scope after M4 (supersedes ADR-0014's atlas; amends ADR-0091 item 6); ADR-0221: translucent and coloured shadows (transmittance layers); ADR-0222: SMRT for sized lights (was "indirect shadow draws", dropped with the atlas).
 
 ### Phases, revised
 | Phase | Status | Change |
 |---|---|---|
-| 10.0 Refinement and measurement | planned | this section; measure the atlas's cost with VSM masked, translucent casters in the port's content, the TAA trail on the gate scenes; gate scenes and failing gate files |
-| **10.1 Atlas: allocator and per-tile culling** | planned | was 10.2's allocator half and 10.3; `concordia-bvh` frustum and sphere queries; selection reused (S2) |
-| **10.2 Atlas: spot and point tiles, caching** | planned | was 10.4–10.6; sampled with the same PCF, PCSS and bias as VSM's local lights; caching from the ledger |
-| **10.3 Translucent and coloured shadows** (new) | planned | S5; VSM, CSM and atlas; fog samples it |
+| 10.0 Refinement and measurement | planned | this section; measure translucent casters in the port's content and the TAA trail on the gate scenes; gate scenes and failing gate files; S2's fallback report |
+| **10.3 Translucent and coloured shadows** (new) | planned | S5; VSM and CSM; fog samples it |
 | **10.4 SMRT for sized lights** (new) | planned | S6 |
 | **10.5 TAA trail behind moving shadows** (new) | planned | S7 |
 | **10.6 VSM caching per view** (new) | planned | S8 |
 | **10.7 Photon's card shadows beyond the clipmap** (new) | planned | S10 |
-| 10.8 Tooling | planned | `shadow_atlas` and a transmittance view mode; `render.stats.shadows` gains the atlas and transmittance counters; the tech artist's skill |
+| 10.8 Tooling | planned | a transmittance view mode; `render.stats.shadows` gains the transmittance and fallback counters (S2); the tech artist's skill |
 | 10.9 Gate | planned | below |
-| ~~10.1 components and settings~~, ~~10.2 selection~~ | **done in M4** (4.7b, 4.7c) | reused |
-| ~~10.7 MDI path~~ | dropped | S4 |
+| ~~10.1 components and settings~~, ~~10.2 selection~~ | **done in M4** (4.7b, 4.7c) | VSM uses them |
+| ~~10.2 allocator, 10.3 culling, 10.4–10.6 atlas tiles and caching, 10.7 MDI~~ | dropped | S1 |
 
 ### Tests first, by step (in addition to the outline's tests that still apply)
-- **10.1:** the outline's allocator tests (`allocated_tiles_never_overlap`, `tiles_stay_inside_the_atlas`, `point_light_faces_share_one_size`, `stable_lights_keep_their_tiles_across_frames`, `hysteresis_stops_size_flapping`, `over_budget_downsizes_least_important_first`, `lights_that_do_not_fit_are_counted_never_silent`, `freeing_everything_returns_the_whole_atlas`); `bvh_frustum_query_matches_brute_force`, `bvh_sphere_query_matches_brute_force` (`proptest`); `receiver_aware_culling_has_no_false_negatives`; `atlas_shares_its_selection_with_vsm` (the same lights in the same order for the same frame).
-- **10.2:** `atlas_local_shadows_match_vsm_local_shadows` (FLIP between the two techniques on M4's `spell_arena_direct` with VSM masked off, the atlas's bar set in 10.0); `point_seams` reused from M4 for the atlas's cube faces; `pcf_taps_never_read_a_neighbor_tile`; `atlas_cached_frames_equal_uncached`; `csm_fallback_with_shadowed_local_lights_is_not_unshadowed_any_more` (the fallback's regression the step closes).
-- **10.3:** `tinted_glass_casts_a_coloured_shadow_matching_the_path_tracer` (FLIP, direct light only); `half_transparent_panel_lets_half_the_light_through` (exact within a tolerance); `stacked_translucent_casters_multiply`; `opaque_shadows_are_bitwise_unchanged` (every existing shadow golden); `translucent_screen_shadows_the_fog_as_the_path_tracer_does` (the fog hall, closing 9.8a2's recorded difference); `alpha_cutout_casters_shadow_their_cutout`; on VSM, CSM and the masked atlas.
+- **10.0:** `m10_gate_scenes_load_headless`; the gate files exist and fail; `csm_fallback_reports_unshadowed_local_lights` (S2).
+- **10.3:** `tinted_glass_casts_a_coloured_shadow_matching_the_path_tracer` (FLIP, direct light only); `half_transparent_panel_lets_half_the_light_through` (exact within a tolerance); `stacked_translucent_casters_multiply`; `opaque_shadows_are_bitwise_unchanged` (every existing shadow golden); `translucent_screen_shadows_the_fog_as_the_path_tracer_does` (the fog hall, closing 9.8a2's recorded difference); `alpha_cutout_casters_shadow_their_cutout`; on VSM and on CSM (VSM masked off).
 - **10.4:** `sized_light_penumbra_matches_path_traced_rubble` (the 4.7d case); `smrt_never_lights_what_a_hard_shadow_occludes_fully`; `pcss_stays_the_low_tier`.
 - **10.5:** `moving_shadow_does_not_ghost_under_taa` with the absolute bound (S7) on CSM and VSM; `still_scenes_keep_their_taa_convergence` (the fix mustn't reject history everywhere).
 - **10.6:** `second_view_keeps_the_first_views_cache` (pages drawn per frame stay at the still scene's count with two views alternating); `view_count_bounds_the_page_tables`.
 - **10.7:** `far_geometry_shadows_the_surface_cache` (a far wall beyond the clipmap blocks the sun for a card; it didn't before).
 
 ### Milestone gate, revised
-`just gate M10` on `examples/m10-shadows/` (procedural, CC0): the outline's **lantern hall**, **spell arena** and **analytic bench**, plus a **glass hall** (stained-glass panels, a translucent screen in fog, alpha-cutout foliage) and M4's **rubble** case for sized lights. It asserts:
-1. **Correctness:** over a scripted 300-frame sequence, images byte-identical with caching on and off, on VSM and on the masked atlas.
-2. **Caching:** in the lantern hall's still phase the atlas draws no static casters (`static_draws` = 0); VSM's existing counters likewise; with two views alternating, neither view's cache is cleared.
-3. **Quality against the path tracer:** coloured and translucent shadows and fog shadowed through the screen in the glass hall; sized-light penumbrae in the rubble case; spot footprint IoU ≥ 0.98 and no cube seams on the atlas. Misses are known gaps for M7, never left out.
+`just gate M10` on `examples/m10-shadows/` (procedural, CC0): the outline's **lantern hall** and **spell arena** (now lit through VSM), plus a **glass hall** (stained-glass panels, a translucent screen in fog, alpha-cutout foliage) and M4's **rubble** case for sized lights. It asserts:
+1. **Correctness:** over a scripted 300-frame sequence, images byte-identical with caching on and off, on VSM, including translucent casters.
+2. **Caching:** in the lantern hall's still phase VSM draws no pages for still casters; with two views alternating, neither view's cache is cleared.
+3. **Quality against the path tracer:** coloured and translucent shadows and fog shadowed through the screen in the glass hall; sized-light penumbrae in the rubble case. Misses are known gaps for M7, never left out.
 4. **Temporal:** the moving-shadow trail within S7's bound on CSM and VSM.
-5. **Fallback parity:** the masked atlas's local shadows against VSM's on the spell arena, within 10.2's bar.
-6. **Perf (reported, S9):** shadow GPU and CPU time per scene and technique against the outline's targets, listed, never failing.
-7. **No silent loss:** lights beyond the atlas or the selection are counted and logged.
+5. **Perf (reported, S9):** shadow GPU and CPU time per scene against the outline's targets, listed, never failing.
+6. **No silent loss:** lights beyond the selection, and local lights left unshadowed by the CSM fallback (S2), are counted and logged.
 
 ### Effort, re-estimated
 | Phase | Weeks |
 |---|---|
 | 10.0 Refinement and measurement | 0.5 |
-| 10.1–10.2 Atlas fallback | 3–4 |
 | 10.3 Translucent and coloured shadows | 2.5 |
 | 10.4 SMRT | 2 |
 | 10.5 TAA trail | 1 |
@@ -88,12 +82,12 @@ Five shadow gaps found in M4–M9, plus the atlas as the local-light fallback:
 | 10.7 Photon card shadows past the clipmap | 0.5 |
 | 10.8 Tooling | 0.5 |
 | 10.9 Gate | 1 |
-| **Total** | **~13 weeks** (range 10–17) |
+| **Total** | **~9.5 weeks** (range 7–12) |
 
-The outline's original estimate was ~11 weeks for the atlas alone; the atlas now costs a third of that, and the rest goes to the five gaps.
+The outline's ~11 weeks were all atlas; with the atlas dropped, the milestone is the five gaps.
 
 ### Open questions for the author
-- **Q1: which devices without VSM matter?** The atlas fallback is only worth its 3–4 weeks if Concordia targets GPUs without bindless resources, fragment atomics or 16k attachment-less passes (older or mobile GPUs). If not, S1 could drop the atlas entirely (the author's option C), saving 3–4 weeks. *Recommendation:* keep it, since the port targets wide hardware and CSM-only local lights are unshadowed today.
+- **Q1: answered (2026-11-29):** no devices without VSM are targeted; the atlas is dropped (S1).
 - **Q2: SMRT as the default?** *Recommendation:* only if 10.4's measurements show it matching the path tracer better at an acceptable cost; otherwise opt-in for the high tier.
 - **Q3: translucent shadows' cost.** A transmittance layer doubles shadow memory where blended casters exist. *Recommendation:* allocate it only for lights whose range holds a blended caster, counted in `render.stats`.
 
