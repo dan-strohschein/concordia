@@ -105,11 +105,12 @@ fn manifest(name: &str, features: &Features) -> String {
         );
         text.push_str("\n[render]\n");
         text.push_str(concat!(
-            "# Bounced light: off (the default) or probes around the camera (M4 4.8; [render.probes]\n",
-            "# sizes them: rays, probes = [32, 8, 32], spacing = 1.5, center for a fixed volume).\n",
+            "# Bounced light: Photon (photon, the default; M9), probes around the camera where the\n",
+            "# device can't run Photon or when asked (probes, M4 4.8; [render.probes] sizes them: rays,\n",
+            "# probes = [32, 8, 32], spacing = 1.5, center for a fixed volume), or none (off).\n",
             "# gi = \"probes\"\n",
-            "# With gi = \"photon\" (M9), its tier: low (probes), medium, high or epic; unset, the\n",
-            "# device's default (high with hardware ray tracing, else medium).\n",
+            "# Photon's tier: low (probes), medium, high or epic; unset, the device's default (high\n",
+            "# with hardware ray tracing, else medium).\n",
             "# gi_tier = \"medium\"\n",
             "# Shadows (M4 4.7): virtual shadow maps (vsm, the default) or cascaded (csm).\n",
             "# shadows = \"csm\"\n",

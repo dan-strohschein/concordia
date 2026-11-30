@@ -223,7 +223,8 @@ Each item is covered by tests in its crate, and each milestone by an executable 
   fallback.
 - **Anti-aliasing and upscaling:** own TAA and TAAU (jitter, history, exposure, motion vectors for
   rigid and skinned meshes), on by default; MetalFX on Apple GPUs.
-- **Photon global illumination** (`[render] gi = "photon"`; GI is off by default for now):
+- **Photon global illumination** (`[render] gi = "photon"`, on by default; DDGI probes where the
+  device can't run Photon):
   - mesh distance fields built offline (`concordia-sdf`) and a global distance-field clipmap on the GPU;
   - a surface cache of cards, captured, lit directly and by radiosity, and recaptured as the scene
     changes;

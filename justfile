@@ -126,13 +126,20 @@ gate milestone: ci
 
 # Only the milestone's gate tests (CI runs these after its own lint/test/deny steps).
 # --workspace keeps feature unification identical to `just test`, so nothing recompiles.
+# Some gate items are crate tests, added by name pattern per milestone (M9: the furnace and leak
+# tests of card lighting, the final gather and the probes, the fog hall, and the default project's
+# GI; P8).
 gate-tests milestone:
     prefix=$(echo "{{milestone}}" | tr '[:upper:]' '[:lower:]' | sed 's/-/_minus/'); \
     if ! ls tests/gates/${prefix}_*.rs >/dev/null 2>&1; then \
         echo "No gate tests for {{milestone}} yet (expected tests/gates/${prefix}_*.rs); they are written when the milestone's gate is built." >&2; \
         exit 1; \
     fi; \
-    cargo nextest run --workspace --no-tests=fail -E "binary_id(concordia-tests::integration) & test(/^${prefix}_/)"
+    case "$prefix" in \
+        m9) extra=" | (package(concordia-render) & test(/furnace|leak|fog_hall/)) | (package(concordia-app) & test(/^a_new_project_runs_photon/)) | (package(concordia-cli) & test(/^new_project_template_names_the_defaults$/))" ;; \
+        *) extra="" ;; \
+    esac; \
+    cargo nextest run --workspace --no-tests=fail -E "(binary_id(concordia-tests::integration) & test(/^${prefix}_/))${extra}"
 
 # Live-agent gate: a real Claude Code session on your subscription (no API key), outcomes asserted
 gate-live milestone:

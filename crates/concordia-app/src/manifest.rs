@@ -263,7 +263,8 @@ pub struct RenderSection {
     pub shadows: concordia_render::vsm::ShadowTechnique,
     /// `[render.vsm]`: the virtual shadow maps' pool, levels and biases.
     pub vsm: concordia_render::vsm::VsmSettings,
-    /// Diffuse GI: `off` (the default) or `probes` (M4 4.8).
+    /// Diffuse GI: `photon` (the default since M9 9.10; probes where the device can't run Photon),
+    /// `probes` (M4 4.8) or `off`.
     pub gi: concordia_render::gi::GiTechnique,
     /// `[render.probes]`: GI's probe volume (rays, probe counts, spacing, an optional fixed centre).
     pub probes: concordia_render::gi::GiSettings,
@@ -286,7 +287,7 @@ impl Default for RenderSection {
             upscale: Default::default(),
             shadows: concordia_render::vsm::ShadowTechnique::vsm,
             vsm: Default::default(),
-            gi: Default::default(),
+            gi: concordia_render::gi::GiTechnique::photon,
             probes: Default::default(),
             gi_tier: None,
             fog: Default::default(),

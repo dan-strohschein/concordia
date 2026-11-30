@@ -227,8 +227,8 @@ fn new_minimal_has_no_modules() {
     assert!(!dir.path().join("g/studio").exists());
 }
 
-/// M9 9.0b6 (P8): the template says what renders by default (TAA, virtual shadow maps) and how to
-/// turn each off.
+/// M9 9.0b6 and 9.10 (P8): the template says what renders by default (TAA, virtual shadow maps,
+/// Photon) and how to turn each off.
 #[test]
 fn new_project_template_names_the_defaults() {
     let dir = tempfile::tempdir().unwrap();
@@ -239,6 +239,8 @@ fn new_project_template_names_the_defaults() {
         "temporal anti-aliasing (own, the default)",
         "# temporal = \"off\"",
         "# shadows = \"csm\"",
+        "Photon (photon, the default; M9)",
+        "# gi = \"probes\"",
     ] {
         assert!(manifest.contains(line), "{line} missing:\n{manifest}");
     }

@@ -25,6 +25,15 @@ Diffuse GI runs behind a crate-internal `Technique` trait (its passes, its meshe
 ### Amendment (M9 9.0b5, 2026-11-29): one origin rounding, relocation after moves
 The lattice's origin cell is computed once on the CPU and passed as integers (parameter row 24); the GPU's `round` ties to even on lavapipe and NVIDIA where Rust's rounds away from zero, so the shader no longer rounds. When geometry moves, appears or goes, the probes near its old and new bounds (grown by one spacing) are traced and relocated for the next eight updates; every other probe keeps its offset. Both matter once the probes are Photon's radiance cache (P2).
 
+### Amendment (M9 9.10, 2026-11-30): Photon by default
+`[render] gi` defaults to `photon` (P8): a project that doesn't set it runs Photon at the device's
+default tier (`high` with hardware ray tracing, else `medium`), and the probes (the low tier) where
+the device can't run Photon (no bindless resources or no 3D textures); `render.stats` `gi` says what
+ran. `probes` and `off` stay available. `Gi::runs_on` answers what a setting runs on given caps. The
+renderer's own default (`Renderer::new`) stays `off`, so its unit tests and goldens are unchanged;
+projects, `concordia new` and the example scenes get Photon unless they say otherwise. Flipped at
+M9's gate with the author's agreement that recorded known gaps count as passing.
+
 ## Alternatives considered
 - **Screen-space GI only:** fails exactly for the isometric camera (emitters and occluders just off screen, under roofs). Kept as stage B's start, not built.
 - **Light-propagation volumes / voxel cone tracing:** coarse and leak-prone at ARPG scales; probes test better against the path tracer and run on every backend.

@@ -540,7 +540,7 @@
   upscale: Upscale — Output over internal size while `temporal` is on: 1.0 (the default), 1.5 or 2.0.
   shadows: ShadowTechnique — The sun's shadows: `vsm` (the default since M9 9.0b6; falls back to `csm` where the device can't run virtual shadow...
   vsm: VsmSettings — `[render.vsm]`: the virtual shadow maps' pool, levels and biases
-  gi: GiTechnique — Diffuse GI: `off` (the default) or `probes` (M4 4.8).
+  gi: GiTechnique — Diffuse GI: `photon` (the default since M9 9.10; probes where the device can't run Photon), `probes` (M4 4.8) or `off`.
   probes: GiSettings — `[render.probes]`: GI's probe volume (rays, probe counts, spacing, an optional fixed centre)
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
@@ -554,8 +554,8 @@
 @sig () -> RenderSection
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 273
-@purpose meshlets and culling on, temporal `own`, shadows `vsm`, everything else at its type's default [src: crates/concordia-app/src/manifest.rs:273-287]
+@source_line 278
+@purpose meshlets and culling on, temporal `own`, shadows `vsm`, gi `photon`, everything else at its type's default [src: crates/concordia-app/src/manifest.rs:278-295]
 
 ---
 
