@@ -67,7 +67,50 @@ public uint card_find(CardTables t, float3 x, float3 n, float slack, out int2 te
 // The radiance the cards hold at world point `x` with normal `n` (w 1 when a card covers it,
 // else 0): `card_find`'s card.
 public float4 card_lookup(CardTables t, float3 x, float3 n, float slack) {
+    return card_lookup_around(t, x, n, slack, 0);
+}
+
+// `card_lookup` averaged over the card's texels within `radius` of the one under `x` (a square,
+// inside the card) that hold a surface within `slack` of that texel's depth (M9 9.7d): a
+// reflection sees a hit's texel at about screen size, so its radiosity noise, which a diffuse
+// gather averages away over many hits, would show in it as grain.
+public float4 card_lookup_around(CardTables t, float3 x, float3 n, float slack, uint radius) {
+    float3 albedo;
+    float3 indirect;
+    return card_light_around(t, x, n, slack, radius, NO_CARD, NO_CARD, albedo, indirect);
+}
+
+// `card_lookup_around`, with the same texels' mean albedo from texture `albedo_tex` and mean
+// indirect irradiance from `indirect_tex` (radiosity's, as the card's light read it: none before
+// the card's first lighting); zero for a texture that is `NO_CARD`.
+public float4 card_light_around(CardTables t, float3 x, float3 n, float slack, uint radius, uint albedo_tex,
+                                uint indirect_tex, out float3 albedo, out float3 indirect) {
+    albedo = float3(0.0);
+    indirect = float3(0.0);
     int2 px;
-    if (card_find(t, x, n, slack, px) == NO_CARD) { return float4(0.0); }
-    return float4(g_textures.tex[t.radiance].Load(int3(px, 0)).rgb, 1.0);
+    uint card = card_find(t, x, n, slack, px);
+    if (card == NO_CARD) { return float4(0.0); }
+    float4* r = card_rows(t, card);
+    uint4 rect = asuint(r[8]);
+    int2 lo = int2(rect.xy);
+    int2 hi = lo + int2(rect.zw) - 1;
+    bool lit = asuint(r[10]).x > 0;
+    float depth = g_textures.tex[t.normal].Load(int3(px, 0)).z;
+    float3 sum = float3(0.0);
+    float count = 0.0;
+    int k = int(radius);
+    for (int dy = -k; dy <= k; dy++) {
+        for (int dx = -k; dx <= k; dx++) {
+            int2 q = clamp(px + int2(dx, dy), lo, hi);
+            float4 nd = g_textures.tex[t.normal].Load(int3(q, 0));
+            if ((dx != 0 || dy != 0) && (nd.w < 0.5 || abs(nd.z - depth) * r[9].w > slack)) { continue; }
+            sum += g_textures.tex[t.radiance].Load(int3(q, 0)).rgb;
+            if (albedo_tex != NO_CARD) { albedo += g_textures.tex[albedo_tex].Load(int3(q, 0)).rgb; }
+            if (indirect_tex != NO_CARD && lit) { indirect += g_textures.tex[indirect_tex].Load(int3(q, 0)).rgb; }
+            count += 1.0;
+        }
+    }
+    albedo /= count;
+    indirect /= count;
+    return float4(sum / count, 1.0);
 }

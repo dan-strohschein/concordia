@@ -5,13 +5,19 @@ import bindless;
 import card_cache;
 import clipmap;
 import sh;
+import radiance_cache;
 
 public static const float TRACE_PENDING = -1.0;
 public static const float TRACE_MISS = -2.0;
 
+// `hit_texels`: the card texels round a hit its radiance averages, as a radius (0: its own);
+// `hit_cache`: the radiance cache's table + 1 that lights a hit's indirect light in place of the
+// card's radiosity (0: the card's), with the cache's `albedo` and radiosity's `indirect`
+// textures (M9 9.7d, reflections).
 public struct TracePush {
     public uint rays; public uint hits; public uint count; public uint clip; public uint levels; public uint cards;
     public uint instances; public uint instance_count; public uint normal; public uint radiance; public uint sky; public uint tlas;
+    public uint hit_texels; public uint hit_cache; public uint albedo; public uint indirect;
 };
 
 public float4* trace_hits(TracePush push) { return (float4*)g_buffers.ptr[push.hits]; }
@@ -23,8 +29,12 @@ public float4 trace_miss(TracePush push, float3 d) {
     return float4(sky, TRACE_MISS);
 }
 
-// A hit at `x`, `t` along the ray: the radiance of the card under it (the normal from the
-// distance field's gradient; two of the hit level's voxels of slack); black without a scene.
+// A hit at `x`, `t` along the ray: the radiance of the card under it, averaged over the push's
+// `hit_texels` (the normal from the distance field's gradient; two of the hit level's voxels of
+// slack); black without a scene. With `hit_cache`, where the radiance cache covers the hit, its
+// indirect light is the larger of the cache's irradiance there and the card's radiosity (M9 9.7d:
+// both fall short, in different places: radiosity where bounce light comes from afar, as in a
+// shadow; the probes at contact. A reflection shows the hit's light directly, so it shows either).
 public float4 trace_hit(TracePush push, float3 x, float t) {
     if (push.levels == 0) { return float4(0.0, 0.0, 0.0, t); }
     CardTables tables;
@@ -34,6 +44,17 @@ public float4 trace_hit(TracePush push, float3 x, float t) {
     tables.normal = push.normal;
     tables.radiance = push.radiance;
     float slack = 2.0 * clip_voxel_at(push.clip, push.levels, x);
-    float4 lit = card_lookup(tables, x, clip_normal(push.clip, push.levels, x), slack);
+    float3 n = clip_normal(push.clip, push.levels, x);
+    if (push.hit_cache == 0 || push.albedo == 0xffffffffu) {
+        return float4(card_lookup_around(tables, x, n, slack, push.hit_texels).rgb, t);
+    }
+    float3 albedo;
+    float3 indirect;
+    float4 lit = card_light_around(tables, x, n, slack, push.hit_texels, push.albedo, push.indirect, albedo, indirect);
+    float3 at = x + n * slack;
+    if (lit.w > 0.0 && cache_covers(push.hit_cache - 1, at)) {
+        float3 cached = cache_radiance(push.hit_cache - 1, at, -n);
+        lit.rgb += albedo * max(cached - indirect / 3.14159265, float3(0.0));
+    }
     return float4(lit.rgb, t);
 }

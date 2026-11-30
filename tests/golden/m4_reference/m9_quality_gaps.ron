@@ -1,7 +1,7 @@
 // M9's quality gate bars and its known gaps (`tests/gates/m9_quality.rs`, `concordia_tests::known_gap`).
 // Every view is checked: a view listed here may not score worse than `measured` + `margin`, and
-// fails once it meets `limit` until it is removed. Measured on the RTX 3090 (Vulkan), 2026-11-29,
-// before 9.6c's rebase on 9.9b and not yet re-run under this mechanism; the fixes are M7 7.0d's.
+// fails once it meets `limit` until it is removed. Measured on the RTX 3090 (Vulkan), 2026-11-29
+// (indirect and contact before 9.6c's rebase on 9.9b; mirror in 9.7d); the fixes are M7 7.0d's.
 GateGaps(
     // FLIP noise between runs.
     margin: 0.01,
@@ -36,6 +36,23 @@ GateGaps(
                 "m9_dark_room_iso_indirect": (measured: 0.0143, plan: "M7 7.0d"),
                 "m9_gallery_iso_indirect": (measured: 0.0063, plan: "M7 7.0d"),
             },
+        ),
+        // The gallery's reflective objects against the path tracer: mean FLIP over each one's
+        // pixels (M9 9.7d; the plan's 0.05 for the mirror, 0.08 for the glossy ball and the
+        // clear-coated block).
+        "mirror": (
+            limit: 0.05,
+            hardware: {
+                "m9_gallery_eye:mirror": (measured: 0.2254, plan: "M7 7.0d"),
+                "m9_gallery_iso:mirror": (measured: 0.1167, plan: "M7 7.0d"),
+            },
+            software: {
+                "m9_gallery_eye:mirror": (measured: 0.2778, plan: "M7 7.0d"),
+                "m9_gallery_iso:mirror": (measured: 0.3092, plan: "M7 7.0d"),
+            },
+        ),
+        "glossy": (
+            limit: 0.08,
         ),
     },
 )

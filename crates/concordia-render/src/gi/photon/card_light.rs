@@ -178,6 +178,8 @@ impl CardLighting {
             instance_count: tables.instance_count,
             normal: index(CacheTarget::Normal),
             radiance: index(CacheTarget::Radiance),
+            albedo: index(CacheTarget::Albedo),
+            indirect: indirect.map_or(NONE, |pair| pair.read.1),
             sky: if inputs.sky.is_some() {
                 self.sky.index()
             } else {

@@ -7,6 +7,7 @@ pub mod known_gap;
 pub mod m3_checker;
 pub mod m3_fixture;
 pub mod mcp_client;
+pub mod object_mask;
 pub mod quarry;
 pub mod reference;
 pub mod replays;

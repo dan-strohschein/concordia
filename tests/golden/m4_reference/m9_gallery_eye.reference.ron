@@ -2,13 +2,13 @@ ReferenceFile(
     blessed: Some((
         backend: "gpu",
         baseline: (
-            mean: 0.11528514,
-            p99: 0.9147152,
+            mean: 0.114699766,
+            p99: 0.91457415,
         ),
-        git: "49825d85",
+        git: "64beed74",
         noise: (
-            mean: 0.01911423,
-            p99: 0.047067724,
+            mean: 0.013056658,
+            p99: 0.03002106,
         ),
     )),
     firefly_cap: Some(10.0),
@@ -17,7 +17,7 @@ ReferenceFile(
     project: "examples/m9-photon",
     scene: Some("scenes/gallery.scene.ron"),
     seed: 1,
-    spp: 4096,
+    spp: 16384,
     view: None,
     width: 640,
 )

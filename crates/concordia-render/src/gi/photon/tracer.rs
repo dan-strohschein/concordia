@@ -81,6 +81,10 @@ pub(crate) struct TraceScene {
     /// The cache's normal and radiance textures.
     pub normal: u32,
     pub radiance: u32,
+    /// The cache's albedo, and the radiosity's indirect irradiance its radiance was lit with
+    /// (`NONE` without radiosity; M9 9.7d).
+    pub albedo: u32,
+    pub indirect: u32,
     /// The sky's SH9 rows.
     pub sky: u32,
     /// GI's proxy scene's top level (hardware ray queries; `u32::MAX` without one).
@@ -98,6 +102,8 @@ impl TraceScene {
             instance_count: 0,
             normal: u32::MAX,
             radiance: u32::MAX,
+            albedo: u32::MAX,
+            indirect: u32::MAX,
             sky: u32::MAX,
             tlas: u32::MAX,
         }
@@ -140,6 +146,12 @@ pub(crate) struct RayBatch {
     pub rays: u32,
     pub hits: u32,
     pub count: u32,
+    /// The card texels round each hit its radiance averages, as a radius (0: the hit's own; M9
+    /// 9.7d: reflections, which would show the cards' radiosity noise as grain).
+    pub hit_texels: u32,
+    /// The radiance cache's table + 1 that lights each hit's indirect light in place of its
+    /// card's radiosity (0: the card's; M9 9.7d: reflections).
+    pub hit_cache: u32,
 }
 
 /// A tracer of the chain.
@@ -316,6 +328,10 @@ fn dispatch(pipeline: Pipeline, batch: &RayBatch, scene: &TraceScene) -> Vec<Com
         scene.radiance,
         scene.sky,
         scene.tlas,
+        batch.hit_texels,
+        batch.hit_cache,
+        scene.albedo,
+        scene.indirect,
     ];
     vec![
         Command::SetPipeline(pipeline),
@@ -349,6 +365,8 @@ fn trace_now(
         rays: device.buffer_index(input)?.0,
         hits: device.buffer_index(hits)?.0,
         count: rays.len() as u32,
+        hit_texels: 0,
+        hit_cache: 0,
     };
     let mut list = CommandList::new("trace");
     for c in tracer.record(&batch, scene) {

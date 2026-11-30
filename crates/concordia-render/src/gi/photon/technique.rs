@@ -243,6 +243,11 @@ impl Technique for PhotonTechnique {
             .filter(|v| *v != GiView::RadianceCache || table.is_some());
         let parts = self.parts(frame.device, frame.compiler)?;
         parts.gather.set_cache(table);
+        parts
+            .reflect
+            .iter_mut()
+            .flatten()
+            .for_each(|r| r.set_hit_cache(table));
         let eye = frame.camera.w_axis.truncate();
         let sdf = parts.scene.prepare(frame.device, frame.world, eye)?;
         let inputs = CardLightInputs {

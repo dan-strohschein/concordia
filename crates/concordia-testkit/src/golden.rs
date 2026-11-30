@@ -332,6 +332,48 @@ pub fn flip_score(expected: &RgbaImage, actual: &RgbaImage) -> Result<FlipScore,
     })
 }
 
+/// FLIP between two equally sized images over the pixels where `mask` (row-major, one entry a
+/// pixel) is set: the full image's FLIP map, pooled over the masked pixels only (M9 9.7d scores
+/// an object's reflections this way).
+pub fn flip_score_masked(
+    expected: &RgbaImage,
+    actual: &RgbaImage,
+    mask: &[bool],
+) -> Result<FlipScore, GoldenError> {
+    if (expected.width, expected.height) != (actual.width, actual.height) {
+        return Err(GoldenError::Size(format!(
+            "expected {}x{}, got {}x{}",
+            expected.width, expected.height, actual.width, actual.height
+        )));
+    }
+    let pixels = expected.width as usize * expected.height as usize;
+    if mask.len() != pixels {
+        return Err(GoldenError::Size(format!(
+            "a {}x{} mask needs {pixels} entries, got {}",
+            expected.width,
+            expected.height,
+            mask.len()
+        )));
+    }
+    let values: Vec<f32> = flip_map(expected, actual)
+        .to_vec()
+        .into_iter()
+        .zip(mask)
+        .filter_map(|(v, &m)| m.then_some(v))
+        .collect();
+    let count = u32::try_from(values.len())
+        .map_err(|_| GoldenError::Size(format!("{} masked pixels", values.len())))?;
+    if count == 0 {
+        return Err(GoldenError::Size("the mask selects no pixels".to_owned()));
+    }
+    let masked = nv_flip::FlipImageFloat::with_data(count, 1, &values);
+    let mut pool = nv_flip::FlipPool::from_image(&masked);
+    Ok(FlipScore {
+        mean: pool.mean(),
+        p99: pool.get_percentile(0.99, false),
+    })
+}
+
 fn flip_map(expected: &RgbaImage, actual: &RgbaImage) -> nv_flip::FlipImageFloat {
     let reference =
         nv_flip::FlipImageRgb8::with_data(expected.width, expected.height, &expected.rgb());
