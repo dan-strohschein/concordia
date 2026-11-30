@@ -136,7 +136,7 @@ gate-tests milestone:
         exit 1; \
     fi; \
     case "$prefix" in \
-        m9) extra=" | (package(concordia-render) & test(/furnace|leak|fog_hall/)) | (package(concordia-app) & test(/^a_new_project_runs_photon/)) | (package(concordia-cli) & test(/^new_project_template_names_the_defaults$/))" ;; \
+        m9) extra=" | (package(concordia-render) & test(/furnace|leak|fog_hall/)) | (package(concordia-app) & test(/::a_new_project_runs_photon_where_the_caps_allow_and_probes_elsewhere$/)) | (package(concordia-cli) & test(/^new_project_template_names_the_defaults$/))" ;; \
         *) extra="" ;; \
     esac; \
     cargo nextest run --workspace --no-tests=fail -E "(binary_id(concordia-tests::integration) & test(/^${prefix}_/))${extra}"
