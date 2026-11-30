@@ -10,14 +10,15 @@ use serde::Serialize;
 
 use crate::format::{Effect, Emitter, ModuleUse, ParamValue, SpawnRule, Value};
 
-/// Attribute names every emitter has; an emitter may not declare them again.
+/// Attribute names every emitter has, in lowercase; an emitter may not declare them again in any case.
 pub const RESERVED_ATTRIBUTES: &[&str] = &[
     "age", "alive", "color", "id", "lifetime", "mass", "position", "rotation", "seed", "size",
     "velocity",
 ];
 
-/// What kind of check a diagnostic comes from.
+/// What kind of check a diagnostic comes from (ADR-0240; `Contract` and `Compile` arrive with 11.1b and 11.4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
 pub enum DiagnosticKind {
     /// The file's shape, ranges, names and references.
     Schema,
@@ -103,7 +104,7 @@ fn check_emitter(effect: &Effect, emitter: &Emitter, at: &str, out: &mut Vec<Vfx
     for name in emitter.attributes.keys() {
         let here = format!("{at}{}", pointer(&["attributes", name]));
         check_name(name, &here, out);
-        if RESERVED_ATTRIBUTES.contains(&name.as_str()) {
+        if RESERVED_ATTRIBUTES.contains(&name.to_ascii_lowercase().as_str()) {
             out.push(
                 VfxDiagnostic::schema(&here, format!("`{name}` is a built-in attribute"))
                     .suggesting(Some(format!("remove it, or rename it (e.g. `my_{name}`)"))),
