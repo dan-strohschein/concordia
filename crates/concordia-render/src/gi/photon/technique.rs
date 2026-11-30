@@ -3,8 +3,11 @@
 //! gather the forward pass reads. GPU parts are made on the first frame (meshes that arrive
 //! before wait for them).
 
+use std::collections::HashMap;
+
 use concordia_assets::{AssetRef, Material, MeshData};
 use concordia_core::math::Vec3;
+use concordia_material::MaterialProgram;
 use concordia_photon::clipmap::ClipmapSettings;
 use concordia_rhi::Device;
 use concordia_shaders::ShaderCompiler;
@@ -121,6 +124,67 @@ pub(crate) struct PhotonTechnique {
     sky: Option<[Vec3; 9]>,
     /// The radiance cache (M9 9.6c).
     radiance: Option<RadianceCache>,
+    /// Each material's lobes beyond the first (M7 7.0d, [`LobeUse`]).
+    lobes: HashMap<AssetRef, LobeUse>,
+}
+
+/// Which reflection lobes beyond the first closure's a material can give a pixel (M7 7.0d): a
+/// lobe's gather runs only while a drawn material has the lobe.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct LobeUse {
+    second: bool,
+    haze: bool,
+}
+
+impl LobeUse {
+    /// Every lobe (a material not known, or not compiled: never skip what it might need).
+    const ALL: Self = Self {
+        second: true,
+        haze: true,
+    };
+
+    /// `material`'s lobes: a second closure with two slabs or more; haze with any slab's haze, or
+    /// with two slabs (the closure budget merges a coat into its base keeping the coat's
+    /// highlight as haze).
+    fn of(material: &Material) -> Self {
+        match MaterialProgram::compile(material) {
+            Ok(p) => {
+                let layered = p.closures() > 1;
+                Self {
+                    second: layered,
+                    haze: layered || p.slabs().iter().any(|(_, s)| s.haze.is_some()),
+                }
+            }
+            Err(_) => Self::ALL,
+        }
+    }
+
+    /// Whether it has `lobe` (the first closure's always).
+    fn has(self, lobe: ReflectionLobe) -> bool {
+        match lobe {
+            ReflectionLobe::First => true,
+            ReflectionLobe::Second => self.second,
+            ReflectionLobe::Haze => self.haze,
+        }
+    }
+
+    /// The lobes of `world`'s draws' materials.
+    fn drawn(world: &crate::RenderWorld, known: &HashMap<AssetRef, LobeUse>) -> Self {
+        world
+            .draws
+            .iter()
+            .map(|d| known.get(&d.material).copied().unwrap_or(Self::ALL))
+            .fold(
+                Self {
+                    second: false,
+                    haze: false,
+                },
+                |a, b| Self {
+                    second: a.second || b.second,
+                    haze: a.haze || b.haze,
+                },
+            )
+    }
 }
 
 impl PhotonTechnique {
@@ -131,6 +195,7 @@ impl PhotonTechnique {
             parts: None,
             sky: None,
             radiance: settings.radiance.map(RadianceCache::new),
+            lobes: HashMap::new(),
         }
     }
 
@@ -221,6 +286,7 @@ impl Technique for PhotonTechnique {
         if let Some(c) = &mut self.radiance {
             c.add_material(reference, material);
         }
+        self.lobes.insert(reference.clone(), LobeUse::of(material));
     }
 
     fn prepare(&mut self, frame: &GiFrame<'_>) -> Result<Option<Prepared>, RenderError> {
@@ -241,6 +307,7 @@ impl Technique for PhotonTechnique {
             .view_mode
             .gi_view()
             .filter(|v| *v != GiView::RadianceCache || table.is_some());
+        let lobes = LobeUse::drawn(frame.world, &self.lobes);
         let parts = self.parts(frame.device, frame.compiler)?;
         parts.gather.set_cache(table);
         parts
@@ -274,10 +341,23 @@ impl Technique for PhotonTechnique {
             parts.gather.reset();
             parts.reflect.iter_mut().flatten().for_each(Gather::reset);
         }
+        // A lobe no drawn material has skips its gather, which starts over when it returns.
+        let traced = ReflectionLobe::ALL.map(|l| parts.reflect.is_some() && lobes.has(l));
+        if let Some(reflect) = &mut parts.reflect {
+            for (gather, on) in reflect.iter_mut().zip(traced) {
+                if !on {
+                    gather.reset();
+                }
+            }
+        }
         if let (Some(screen), Some(scene)) = (frame.screen, parts.cache.trace_scene()) {
-            for gather in
-                std::iter::once(&mut parts.gather).chain(parts.reflect.iter_mut().flatten())
-            {
+            let reflect = parts
+                .reflect
+                .iter_mut()
+                .flatten()
+                .zip(traced)
+                .filter_map(|(g, on)| on.then_some(g));
+            for gather in std::iter::once(&mut parts.gather).chain(reflect) {
                 let work =
                     gather.record(frame.device, &screen, parts.tracer.as_ref(), &scene, voxel)?;
                 parts.cache.add_gather(work);
@@ -298,10 +378,13 @@ impl Technique for PhotonTechnique {
             passes,
             params: None,
             screen_gi: parts.gather.target_index(),
-            screen_reflection: parts
-                .reflect
-                .as_ref()
-                .map_or([None; 3], |r| r.each_ref().map(Gather::target_index)),
+            screen_reflection: parts.reflect.as_ref().map_or([None; 3], |r| {
+                let mut each = r.each_ref().map(Gather::target_index);
+                for (target, on) in each.iter_mut().zip(traced) {
+                    *target = target.filter(|_| on);
+                }
+                each
+            }),
             view: gi_view
                 .and(parts.view.as_ref())
                 .and_then(ViewPass::target_index),

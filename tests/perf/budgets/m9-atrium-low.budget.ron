@@ -1,0 +1,83 @@
+BudgetFile(
+    frame: (
+        median_ms: Some(3.85),
+        p95_ms: Some(4.15),
+    ),
+    passes: {
+        "forward": (
+            median_ms: Some(0.8),
+            p95_ms: Some(0.85),
+        ),
+        "forward.prepass": (
+            median_ms: Some(0.05),
+            p95_ms: Some(0.05),
+        ),
+        "gi.blend": (
+            median_ms: Some(0.95),
+            p95_ms: Some(1.05),
+        ),
+        "gi.finish": (
+            median_ms: Some(0.15),
+            p95_ms: Some(0.25),
+        ),
+        "gi.trace": (
+            median_ms: Some(0.55),
+            p95_ms: Some(0.6),
+        ),
+        "lights.cluster": (
+            median_ms: Some(0.05),
+            p95_ms: Some(0.05),
+        ),
+        "stats.readback": (
+            median_ms: Some(0.05),
+            p95_ms: Some(0.1),
+        ),
+        "temporal.keep_depth": (
+            median_ms: Some(0.05),
+            p95_ms: Some(0.05),
+        ),
+        "temporal.resolve": (
+            median_ms: Some(0.15),
+            p95_ms: Some(0.15),
+        ),
+        "tonemap": (
+            median_ms: Some(0.05),
+            p95_ms: Some(0.05),
+        ),
+        "vsm.age": (
+            median_ms: Some(0.05),
+            p95_ms: Some(0.05),
+        ),
+        "vsm.allocate": (
+            median_ms: Some(0.55),
+            p95_ms: Some(0.7),
+        ),
+        "vsm.bin": (
+            median_ms: Some(0.5),
+            p95_ms: Some(0.5),
+        ),
+        "vsm.clear": (
+            median_ms: Some(0.05),
+            p95_ms: Some(0.05),
+        ),
+        "vsm.invalidate": (
+            median_ms: Some(0.05),
+            p95_ms: Some(0.05),
+        ),
+        "vsm.mark": (
+            median_ms: Some(0.1),
+            p95_ms: Some(0.1),
+        ),
+        "vsm.render": (
+            median_ms: Some(0.05),
+            p95_ms: Some(0.05),
+        ),
+    },
+    scene: "m9-atrium-low",
+    transfer: {
+        "readback": (
+            median_ms: Some(6.6),
+            p95_ms: Some(11.05),
+        ),
+    },
+)

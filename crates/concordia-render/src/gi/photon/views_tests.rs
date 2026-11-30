@@ -320,6 +320,10 @@ fn photon_passes_are_each_reported_and_timed() {
             return;
         };
         let mut boxes = room();
+        // A clear-coated block, so every reflections lobe has a material that needs it (M7
+        // 7.0d: a lobe no drawn material has isn't gathered).
+        let coated = boxes.assets.insert_material("coated", coated());
+        boxes.block(&coated, Vec3::new(1.5, 0.5, 0.5), Vec3::ONE);
         let frames = timed_frames(&mut r, &mut boxes, 12);
         // High traces reflections; without hardware ray tracing it runs as medium (9.9b), which
         // doesn't (found running M9 on the software path, 9.10a1).
@@ -413,5 +417,37 @@ fn render_stats_report_the_tier_asked_for_and_the_one_that_ran() {
         if tier == GiTier::epic {
             assert!(gi.tier_reason.unwrap().contains("hit shading"));
         }
+    }
+}
+
+/// A clear coat over a grey base (two slabs: the second lobe, and haze under the closure budget).
+fn coated() -> concordia_assets::Material {
+    use concordia_assets::{Material, MaterialNode, Slab};
+    let coat = Slab {
+        base_color: [0.0, 0.0, 0.0, 1.0],
+        roughness: 0.0,
+        transmittance: [1.0; 3],
+        ..Slab::default()
+    };
+    let base = Slab {
+        base_color: [0.6, 0.6, 0.6, 1.0],
+        roughness: 0.5,
+        ..Slab::default()
+    };
+    Material {
+        nodes: [
+            ("coat".to_owned(), MaterialNode::Slab(coat)),
+            ("base".to_owned(), MaterialNode::Slab(base)),
+            (
+                "paint".to_owned(),
+                MaterialNode::Vertical {
+                    top: "coat".to_owned(),
+                    bottom: "base".to_owned(),
+                },
+            ),
+        ]
+        .into(),
+        root: "paint".to_owned(),
+        ..Material::default()
     }
 }

@@ -7,6 +7,8 @@ pub(crate) mod card_light;
 #[cfg(test)]
 mod card_light_tests;
 #[cfg(test)]
+mod card_lookup_tests;
+#[cfg(test)]
 mod card_radiosity_tests;
 #[cfg(test)]
 mod card_schedule_tests;

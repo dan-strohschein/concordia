@@ -158,3 +158,35 @@ public BvhHit bvh_intersect(Bvh b, BvhRay world, bool any) {
     }
     return hit;
 }
+
+// What a point query (`bvh_point_walk`) calls for each primitive whose leaf holds the point.
+public interface IBvhPointVisitor {
+    [mutating] public void visit(uint prim);
+}
+
+// Visits every primitive in a leaf of a standalone tree (`GpuBvh::tree_rows`: `nodes`, two rows a
+// node, root first; `order`, its leaf order) whose box, grown by `grow`, holds `p` (M7 7.0d: a
+// hit's cards found in logarithmic time). Returns the nodes visited.
+public uint bvh_point_walk<V : IBvhPointVisitor>(float4* nodes, uint* order, float3 p, float grow, inout V visitor) {
+    uint stack[64];
+    uint top = 1;
+    stack[0] = 0;
+    uint visited = 0;
+    while (top > 0) {
+        top--;
+        uint index = stack[top];
+        visited++;
+        float4 lo = nodes[index * 2];
+        float4 hi = nodes[index * 2 + 1];
+        if (any(p < lo.xyz - grow) || any(p > hi.xyz + grow)) continue;
+        uint first = asuint(lo.w);
+        uint count = asuint(hi.w);
+        if (count == 0) {
+            stack[top++] = first;
+            stack[top++] = index + 1;
+            continue;
+        }
+        for (uint k = 0; k < count; k++) { visitor.visit(order[first + k]); }
+    }
+    return visited;
+}

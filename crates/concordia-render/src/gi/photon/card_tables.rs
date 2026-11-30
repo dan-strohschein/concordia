@@ -2,8 +2,11 @@
 //! lighting and radiosity passes and for hit lookups (`card_cache.slang` mirrors the layout).
 //! A card: clip → world (4 rows), world → clip (4), its square, its world normal and depth extent
 //! in metres, its frames lit, instance and frames lit since the scene changed. An instance: its world bounds with its first card, and
-//! the bounds' max with its card count.
+//! the bounds' max with its card count. After the instances, a hierarchy over their bounds (M7
+//! 7.0d, `concordia_bvh::Tree`): its leaf order packed four words to a row, then its nodes
+//! (`GpuBvh::tree_rows`), so a hit finds its cards in logarithmic time.
 
+use concordia_bvh::{GpuBvh, Tree};
 use concordia_core::math::{Mat4, Vec3};
 use concordia_rhi::Device;
 
@@ -65,6 +68,8 @@ impl CardTables {
             card_rows.extend(rows_of(c, (instance_rows.len() / 2) as u32));
         }
         close(&mut run, &mut instance_rows, cards.len());
+        let instance_count = (instance_rows.len() / 2) as u32;
+        instance_rows.extend(hierarchy_rows(&instance_rows));
         let words = |rows: &[[u32; 4]]| -> Vec<u8> {
             let rows = if rows.is_empty() { &[[0; 4]][..] } else { rows };
             rows.iter()
@@ -84,11 +89,37 @@ impl CardTables {
             cards: self.cards.index(),
             card_count: cards.len() as u32,
             instances: self.instances.index(),
-            instance_count: (instance_rows.len() / 2) as u32,
+            instance_count,
             work: self.work.index(),
             work_count: work.len() as u32,
         })
     }
+}
+
+/// The hierarchy over the instances' bounds (`rows`, two per instance): its leaf order packed
+/// four words to a row, then its node rows.
+fn hierarchy_rows(rows: &[[u32; 4]]) -> Vec<[u32; 4]> {
+    let corner = |r: &[u32; 4]| {
+        Vec3::new(
+            f32::from_bits(r[0]),
+            f32::from_bits(r[1]),
+            f32::from_bits(r[2]),
+        )
+    };
+    let bounds: Vec<(Vec3, Vec3)> = rows
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|[lo, hi]| (corner(lo), corner(hi)))
+        .collect();
+    let tree = Tree::build(&bounds);
+    let mut out: Vec<[u32; 4]> = tree
+        .order()
+        .chunks(4)
+        .map(|c| std::array::from_fn(|i| c.get(i).copied().unwrap_or(0)))
+        .collect();
+    out.extend(GpuBvh::tree_rows(&tree));
+    out
 }
 
 /// `v` with `w` (bits) in its fourth lane.

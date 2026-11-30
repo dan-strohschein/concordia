@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Photon (M9, ADR-0200): the GI technique's GPU side
-@depends [concordia-photon, concordia-render, concordia-render/gi, concordia-render/graph, concordia-rhi, concordia-sdf]
+@depends [concordia-bvh, concordia-material, concordia-photon, concordia-render, concordia-render/gi, concordia-render/graph, concordia-rhi, concordia-sdf]
 @aid_version 0.2
 
 ---
@@ -48,7 +48,7 @@
 @type usize
 @value 11
 @source_file crates/concordia-render/src/gi/photon/card_tables.rs
-@source_line 15
+@source_line 18
 
 ---
 
@@ -354,7 +354,7 @@
   work_count: u32
 @implements [Debug, Clone, Copy, Default, PartialEq, Eq]
 @source_file crates/concordia-render/src/gi/photon/card_tables.rs
-@source_line 19
+@source_line 22
 
 ---
 
@@ -368,16 +368,16 @@
 @methods upload
 @implements [Default]
 @source_file crates/concordia-render/src/gi/photon/card_tables.rs
-@source_line 31
+@source_line 34
 
 ---
 
 @fn CardTables.upload
 @purpose Uploads `cards` (captured ones, grouped by instance, in order), their instances and `work`, the cards lit this frame
 @sig (mut self, device: dyn Device, cards: [CachedCard], work: [u32]) -> TableRefs ! RenderError
-@calls [with_word, card_bounds, rows_of, concordia-render/gi.Slot.write, concordia-render/gi.Slot.index]
+@calls [with_word, card_bounds, rows_of, hierarchy_rows, concordia-render/gi.Slot.write, concordia-render/gi.Slot.index]
 @source_file crates/concordia-render/src/gi/photon/card_tables.rs
-@source_line 40
+@source_line 43
 
 ---
 
@@ -696,7 +696,7 @@
 
 @fn Gather.new
 @sig (device: dyn Device, compiler: dyn ShaderCompiler, settings: GatherSettings) -> Gather ! RenderError
-@calls [concordia-render.compute_pipeline]
+@calls [concordia-render.compute_pipeline, concordia-render/gi.Slot.gpu]
 @source_file crates/concordia-render/src/gi/photon/gather.rs
 @source_line 196
 
@@ -1516,7 +1516,7 @@
 @methods default, for_tier
 @implements [Debug, Clone, Copy, Default]
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 26
+@source_line 29
 
 ---
 
@@ -1525,7 +1525,7 @@
 @calls [concordia-photon.ClipmapSettings.default, SurfaceCacheSettings.default, CardLightSettings.default, GatherSettings.default, CacheSettings.default, GatherSettings.specular]
 @trait_impl Default
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 52
+@source_line 55
 
 ---
 
@@ -1534,7 +1534,7 @@
 @sig (tier: GiTier) -> PhotonSettings
 @calls [PhotonSettings.default]
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 68
+@source_line 71
 
 ---
 
@@ -1546,7 +1546,7 @@
   | Best — Hardware ray queries where the device accelerates them, else the distance field
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 44
+@source_line 47
 
 ---
 
@@ -1562,7 +1562,7 @@
   reflect: [Gather; 3]? — One reflections gather per lobe, in `ReflectionLobe::ALL` order (M9 9.7c); none at the medium tier (M9 9.9b).
   view: ViewPass? — The debug views, made when one is first shown (M9 9.9b).
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 102
+@source_line 105
 
 ---
 
@@ -1575,17 +1575,18 @@
   parts: Parts?
   sky: [Vec3; 9]? — A sky in place of the world's (tests without an environment)
   radiance: RadianceCache? — The radiance cache (M9 9.6c).
+  lobes: dict[AssetRef, LobeUse] — Each material's lobes beyond the first (M7 7.0d, [`LobeUse`])
 @methods new, parts, name, configure, holds_mesh, add_mesh, add_material, prepare, ray_queries, needs, photon_stats, surface_cache
 @implements [Technique]
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 116
+@source_line 119
 
 ---
 
 @fn PhotonTechnique.new
 @sig (settings: PhotonSettings) -> PhotonTechnique
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 127
+@source_line 191
 
 ---
 
@@ -1594,7 +1595,7 @@
 @sig (mut self, device: dyn Device, compiler: dyn ShaderCompiler) -> Parts ! RenderError
 @calls [chain, concordia-rhi.Device.caps, HardwareTracer.new, SdfTracer.new, PhotonScene.new, SurfaceCache.new, CardLighting.new, Gather.new, reflect_gathers, SurfaceCache.add_mesh, PhotonScene.add_mesh]
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 147
+@source_line 212
 
 ---
 
@@ -1602,7 +1603,7 @@
 @sig (self) -> str
 @trait_impl Technique
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 186
+@source_line 251
 
 ---
 
@@ -1611,7 +1612,7 @@
 @sig (mut self, _: GiSettings) -> None
 @trait_impl Technique
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 191
+@source_line 256
 
 ---
 
@@ -1620,7 +1621,7 @@
 @calls [SurfaceCache.holds, PhotonScene.holds]
 @trait_impl Technique
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 193
+@source_line 258
 
 ---
 
@@ -1629,26 +1630,26 @@
 @calls [RadianceCache.add_mesh, SurfaceCache.add_mesh, PhotonScene.add_mesh]
 @trait_impl Technique
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 202
+@source_line 267
 
 ---
 
 @fn PhotonTechnique.add_material
 @purpose Materials reach the cards through capture (the material programs themselves); the radiance cache's probes take their...
 @sig (mut self, reference: AssetRef, material: Material) -> None
-@calls [RadianceCache.add_material]
+@calls [RadianceCache.add_material, LobeUse.of]
 @trait_impl Technique
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 220
+@source_line 285
 
 ---
 
 @fn PhotonTechnique.prepare
 @sig (mut self, frame: GiFrame) -> Prepared? ! RenderError
-@calls [concordia-render/gi.GiFrame.physical_sky, RadianceCache.prepare, concordia-render.ViewMode.gi_view, PhotonTechnique.parts, Gather.set_cache, PhotonScene.prepare, concordia-render/gi.GiSun.of, PhotonScene.clip_refs, PhotonScene.tlas, PhotonScene.far_field, SurfaceCache.track, CardLighting.record, SurfaceCache.set_lighting, SurfaceCache.take_changed, Gather.reset, SurfaceCache.trace_scene, SurfaceCache.add_gather, ViewPass.new, SurfaceCache.set_view, Gather.target_index]
+@calls [concordia-render/gi.GiFrame.physical_sky, RadianceCache.prepare, concordia-render.ViewMode.gi_view, LobeUse.drawn, PhotonTechnique.parts, Gather.set_cache, PhotonScene.prepare, concordia-render/gi.GiSun.of, PhotonScene.clip_refs, PhotonScene.tlas, PhotonScene.far_field, SurfaceCache.track, CardLighting.record, SurfaceCache.set_lighting, SurfaceCache.take_changed, Gather.reset, LobeUse.has, SurfaceCache.trace_scene, SurfaceCache.add_gather, ViewPass.new, SurfaceCache.set_view, Gather.target_index]
 @trait_impl Technique
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 226
+@source_line 292
 
 ---
 
@@ -1657,7 +1658,7 @@
 @calls [Tracer.kind]
 @trait_impl Technique
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 312
+@source_line 395
 
 ---
 
@@ -1666,7 +1667,7 @@
 @sig (self) -> ScreenInputs
 @trait_impl Technique
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 319
+@source_line 402
 
 ---
 
@@ -1675,7 +1676,7 @@
 @calls [SurfaceCache.report]
 @trait_impl Technique
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 328
+@source_line 411
 
 ---
 
@@ -1683,7 +1684,45 @@
 @sig (mut self) -> SurfaceCache?
 @trait_impl Technique
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 332
+@source_line 415
+
+---
+
+@type LobeUse
+@kind struct
+@purpose Which reflection lobes beyond the first closure's a material can give a pixel (M7 7.0d): a lobe's gather runs only...
+@fields
+  second: bool
+  haze: bool
+@methods of, has, drawn
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-render/src/gi/photon/technique.rs
+@source_line 134
+
+---
+
+@fn LobeUse.of
+@purpose `material`'s lobes: a second closure with two slabs or more; haze with any slab's haze, or with two slabs (the...
+@sig (material: Material) -> LobeUse
+@calls [concordia-material.MaterialProgram.compile, concordia-material.MaterialProgram.closures, concordia-material.MaterialProgram.slabs]
+@source_file crates/concordia-render/src/gi/photon/technique.rs
+@source_line 149
+
+---
+
+@fn LobeUse.has
+@purpose Whether it has `lobe` (the first closure's always)
+@sig (self, lobe: ReflectionLobe) -> bool
+@source_file crates/concordia-render/src/gi/photon/technique.rs
+@source_line 163
+
+---
+
+@fn LobeUse.drawn
+@purpose The lobes of `world`'s draws' materials
+@sig (world: RenderWorld, known: dict[AssetRef, LobeUse]) -> LobeUse
+@source_file crates/concordia-render/src/gi/photon/technique.rs
+@source_line 172
 
 ---
 
@@ -2116,11 +2155,20 @@
 
 ---
 
+@fn hierarchy_rows
+@purpose The hierarchy over the instances' bounds (`rows`, two per instance): its leaf order packed four words to a row, then...
+@sig (rows: [[u32; 4]]) -> [u32]
+@calls [concordia-bvh.Tree.build, concordia-bvh.Tree.order, concordia-bvh.GpuBvh.tree_rows]
+@source_file crates/concordia-render/src/gi/photon/card_tables.rs
+@source_line 101
+
+---
+
 @fn with_word
 @purpose `v` with `w` (bits) in its fourth lane
 @sig (v: Vec3, w: u32) -> [u32; 4]
 @source_file crates/concordia-render/src/gi/photon/card_tables.rs
-@source_line 95
+@source_line 126
 
 ---
 
@@ -2129,7 +2177,7 @@
 @sig (c: CachedCard, instance: u32) -> [u32]
 @calls [matrix_rows, concordia-photon.Card.normal]
 @source_file crates/concordia-render/src/gi/photon/card_tables.rs
-@source_line 100
+@source_line 131
 
 ---
 
@@ -2137,7 +2185,7 @@
 @purpose `m`'s four rows as float bits
 @sig (m: Mat4) -> [[u32; 4]; 4]
 @source_file crates/concordia-render/src/gi/photon/card_tables.rs
-@source_line 118
+@source_line 149
 
 ---
 
@@ -2145,7 +2193,7 @@
 @purpose A card's box in the world
 @sig (c: CachedCard) -> (Vec3, Vec3)
 @source_file crates/concordia-render/src/gi/photon/card_tables.rs
-@source_line 123
+@source_line 154
 
 ---
 
@@ -2295,7 +2343,7 @@
 @sig (device: dyn Device, compiler: dyn ShaderCompiler, settings: GatherSettings) -> [Gather; 3] ! RenderError
 @calls [Gather.new, GatherSettings.for_lobe]
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 354
+@source_line 437
 
 ---
 

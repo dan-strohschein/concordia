@@ -132,3 +132,25 @@ fn the_bvh_splits_into_small_leaves_covering_every_triangle_once() {
         }
     }
 }
+
+/// A standalone tree packs as `GpuBvh::pack` packs its trees (M7 7.0d): `[min, first]`,
+/// `[max, count]` for each node, root first.
+#[test]
+fn tree_rows_pack_each_node_as_two_rows() {
+    let boxes: Vec<(Vec3, Vec3)> = (0..9)
+        .map(|i| {
+            let lo = Vec3::new(i as f32 * 2.0, 0.0, 0.0);
+            (lo, lo + Vec3::ONE)
+        })
+        .collect();
+    let tree = concordia_bvh::Tree::build(&boxes);
+    let rows = concordia_bvh::GpuBvh::tree_rows(&tree);
+    assert_eq!(rows.len(), tree.nodes().len() * 2);
+    for (node, pair) in tree.nodes().iter().zip(rows.chunks(2)) {
+        let bits = |v: Vec3| [v.x.to_bits(), v.y.to_bits(), v.z.to_bits()];
+        assert_eq!(pair[0][..3], bits(node.min));
+        assert_eq!(pair[0][3], node.first);
+        assert_eq!(pair[1][..3], bits(node.max));
+        assert_eq!(pair[1][3], node.count);
+    }
+}

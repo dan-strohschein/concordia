@@ -210,8 +210,8 @@ impl Gather {
             filter: compute_pipeline(device, compiler, "gather.slang", "gather_filter")?,
             settings,
             params: Slot::default(),
-            rays: Slot::default(),
-            hits: Slot::default(),
+            rays: Slot::gpu(),
+            hits: Slot::gpu(),
             pair: None,
             frames: 0,
             last_view: None,
@@ -539,4 +539,25 @@ pub(crate) fn filter_now(
     }
     device.destroy_buffer(params);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// M7 7.0d: a gather's rays and hits (tens of megabytes at 1280 × 720, written and read only
+    /// by the GPU) live in GPU memory. In CPU-visible memory the frame's gathers outgrew the
+    /// device-local window on the RTX 3090 and the last one spilled to system memory over PCIe
+    /// (`gi.reflect_haze` 28 ms in a release build, against 0.1 ms after).
+    #[test]
+    fn gather_rays_and_hits_live_in_gpu_memory() {
+        let Some(device) = crate::test_gpu::device() else {
+            return;
+        };
+        let compiler = crate::test_gpu::compiler();
+        for settings in [GatherSettings::default(), GatherSettings::specular()] {
+            let g = Gather::new(device.as_ref(), &compiler, settings).unwrap();
+            assert!(g.rays.in_gpu_memory() && g.hits.in_gpu_memory());
+        }
+    }
 }

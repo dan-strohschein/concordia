@@ -60,12 +60,22 @@ impl GpuBvh {
     }
 
     fn push_tree(&mut self, nodes: &[Node], order: &[u32]) {
-        for n in nodes {
-            self.nodes.push(corner(n.min, n.first));
-            self.nodes.push(corner(n.max, n.count));
-        }
+        self.nodes.extend(node_rows(nodes));
         self.order.extend_from_slice(order);
     }
+
+    /// One standalone tree's node rows, in [`GpuBvh::nodes`]' layout (`bvh.slang`'s
+    /// `bvh_point_walk` reads them with the tree's [`Tree::order`]).
+    pub fn tree_rows(tree: &Tree) -> Vec<[u32; 4]> {
+        node_rows(tree.nodes()).collect()
+    }
+}
+
+/// Two rows a node: `[min, first]`, `[max, count]`.
+fn node_rows(nodes: &[Node]) -> impl Iterator<Item = [u32; 4]> + '_ {
+    nodes
+        .iter()
+        .flat_map(|n| [corner(n.min, n.first), corner(n.max, n.count)])
 }
 
 fn corner(p: Vec3, word: u32) -> [u32; 4] {

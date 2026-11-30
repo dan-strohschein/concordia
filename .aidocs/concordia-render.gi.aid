@@ -408,7 +408,7 @@
 @sig (mut self, device: dyn Device, size: u64, label: str) -> None ! RenderError
 @calls [Slot.write, Slot.ensure, concordia-rhi.Device.create_buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, Slot.buffer, concordia-rhi.Device.write_buffer, submit, concordia-rhi.Device.destroy_buffer]
 @source_file crates/concordia-render/src/gi/gpu.rs
-@source_line 186
+@source_line 192
 
 ---
 
@@ -417,7 +417,7 @@
 @sig (mut self, device: dyn Device, size: u64, label: str) -> None ! RenderError
 @calls [concordia-rhi.Device.destroy_buffer, concordia-rhi.Device.create_buffer, concordia-rhi.Device.buffer_index]
 @source_file crates/concordia-render/src/gi/gpu.rs
-@source_line 219
+@source_line 225
 
 ---
 
@@ -426,7 +426,7 @@
 @sig (mut self, device: dyn Device, bytes: bytes, label: str) -> None ! RenderError
 @calls [Slot.ensure, concordia-rhi.Device.write_buffer]
 @source_file crates/concordia-render/src/gi/gpu.rs
-@source_line 251
+@source_line 257
 
 ---
 
@@ -434,14 +434,14 @@
 @purpose Its bindless index (valid once written)
 @sig (self) -> u32
 @source_file crates/concordia-render/src/gi/gpu.rs
-@source_line 268
+@source_line 274
 
 ---
 
 @fn Slot.buffer
 @sig (self) -> Buffer ! RenderError
 @source_file crates/concordia-render/src/gi/gpu.rs
-@source_line 272
+@source_line 278
 
 ---
 
@@ -466,7 +466,7 @@
   grid: ProbeGrid? — The lattice the atlases hold (a different one resets them)
 @methods new, prepare, update, ray_queries, resets_for, probe_at, probe_states, params_index, irradiance, upload_scene, param_rows, commands
 @source_file crates/concordia-render/src/gi/gpu.rs
-@source_line 279
+@source_line 285
 
 ---
 
@@ -475,7 +475,7 @@
 @sig (device: dyn Device, compiler: dyn ShaderCompiler) -> GiProbes ! RenderError
 @calls [concordia-render.compute_pipeline, concordia-rhi.Device.caps, concordia-render.compute_pipeline_with, Slot.gpu]
 @source_file crates/concordia-render/src/gi/gpu.rs
-@source_line 303
+@source_line 309
 
 ---
 
@@ -484,7 +484,7 @@
 @sig (mut self, device: dyn Device, scene: GiScene, inputs: GiInputs) -> GiPasses ! RenderError
 @calls [valid, GiProbes.resets_for, origin_cell, Slot.zero, Slot.ensure, GiProbes.upload_scene, HardwareScene.sync, Slot.write, bytes, light_rows, GiProbes.param_rows, words, GiProbes.commands]
 @source_file crates/concordia-render/src/gi/gpu.rs
-@source_line 344
+@source_line 350
 
 ---
 
@@ -493,7 +493,7 @@
 @sig (mut self, device: dyn Device, scene: GiScene, inputs: GiInputs) -> None ! RenderError
 @calls [GiProbes.prepare, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, submit]
 @source_file crates/concordia-render/src/gi/gpu.rs
-@source_line 399
+@source_line 405
 
 ---
 
@@ -501,7 +501,7 @@
 @purpose Whether the update traces with hardware ray queries (else the software BVH)
 @sig (self) -> bool
 @source_file crates/concordia-render/src/gi/gpu.rs
-@source_line 414
+@source_line 420
 
 ---
 
@@ -509,7 +509,7 @@
 @purpose Whether the next update with `grid` starts over: the first one, or different counts or spacing, or an origin moved...
 @sig (self, grid: ProbeGrid) -> bool
 @source_file crates/concordia-render/src/gi/gpu.rs
-@source_line 420
+@source_line 426
 
 ---
 
@@ -518,7 +518,7 @@
 @sig (self, grid: ProbeGrid, cell: [i32; 3]) -> u32?
 @calls [origin_cell]
 @source_file crates/concordia-render/src/gi/gpu.rs
-@source_line 432
+@source_line 438
 
 ---
 
@@ -527,7 +527,7 @@
 @sig (self, device: dyn Device) -> [Vec4] ! RenderError
 @calls [download, Slot.buffer]
 @source_file crates/concordia-render/src/gi/gpu.rs
-@source_line 444
+@source_line 450
 
 ---
 
@@ -535,7 +535,7 @@
 @purpose The parameter block's bindless index (what sampling reads; valid after `prepare`)
 @sig (self) -> u32
 @source_file crates/concordia-render/src/gi/gpu.rs
-@source_line 462
+@source_line 468
 
 ---
 
@@ -544,7 +544,7 @@
 @sig (self, device: dyn Device, probe: u32) -> [Vec3] ! RenderError
 @calls [download, Slot.buffer]
 @source_file crates/concordia-render/src/gi/gpu.rs
-@source_line 467
+@source_line 473
 
 ---
 
@@ -553,7 +553,7 @@
 @sig (mut self, device: dyn Device, scene: GiScene) -> None ! RenderError
 @calls [concordia-bvh.GpuBvh.pack, GiScene.accel, words, GiScene.looks, Slot.write, bytes, GiScene.instance_materials]
 @source_file crates/concordia-render/src/gi/gpu.rs
-@source_line 486
+@source_line 492
 
 ---
 
@@ -562,7 +562,7 @@
 @sig (self, inputs: GiInputs, reset: bool) -> [[u32; 4]; PARAM_ROWS]
 @calls [ray_rotation, origin_row]
 @source_file crates/concordia-render/src/gi/gpu.rs
-@source_line 520
+@source_line 526
 
 ---
 
@@ -571,7 +571,7 @@
 @sig (self, probes: u64, rays: u64, scrolled: bool) -> GiPasses ! RenderError
 @calls [Slot.buffer, concordia-render.compute_barrier]
 @source_file crates/concordia-render/src/gi/gpu.rs
-@source_line 583
+@source_line 589
 
 ---
 
@@ -581,7 +581,7 @@
 @fields
   (alias): [(str, [Command])]
 @source_file crates/concordia-render/src/gi/gpu.rs
-@source_line 666
+@source_line 672
 
 ---
 
@@ -1445,7 +1445,7 @@
 @purpose The world cell of the lattice's probe (0, 0, 0): rounded once, here, for the CPU and the GPU
 @sig (grid: ProbeGrid) -> [i32; 3]
 @source_file crates/concordia-render/src/gi/gpu.rs
-@source_line 669
+@source_line 675
 
 ---
 
@@ -1454,7 +1454,7 @@
 @sig (grid: ProbeGrid) -> [u32; 4]
 @calls [origin_cell]
 @source_file crates/concordia-render/src/gi/gpu.rs
-@source_line 674
+@source_line 680
 
 ---
 
@@ -1462,7 +1462,7 @@
 @purpose The grid, checked: counts 1..=256, a finite spacing and origin, 1..=512 rays (what the blend kernels hold in group...
 @sig (inputs: GiInputs) -> ProbeGrid ! RenderError
 @source_file crates/concordia-render/src/gi/gpu.rs
-@source_line 681
+@source_line 687
 
 ---
 
@@ -1470,7 +1470,7 @@
 @purpose Four rows per light: position + range, axis, intensity, (spot scale, offset, shadowed, 0)
 @sig (lights: [GiLight]) -> [f32]
 @source_file crates/concordia-render/src/gi/gpu.rs
-@source_line 700
+@source_line 706
 
 ---
 
@@ -1478,21 +1478,21 @@
 @purpose A rotation that changes every frame (so the rays cover every direction over time)
 @sig (frame: u32) -> Mat3
 @source_file crates/concordia-render/src/gi/gpu.rs
-@source_line 715
+@source_line 721
 
 ---
 
 @fn bytes
 @sig (rows: [[f32; 4]]) -> bytes
 @source_file crates/concordia-render/src/gi/gpu.rs
-@source_line 730
+@source_line 736
 
 ---
 
 @fn words
 @sig (rows: [[u32; 4]]) -> bytes
 @source_file crates/concordia-render/src/gi/gpu.rs
-@source_line 737
+@source_line 743
 
 ---
 
@@ -1500,7 +1500,7 @@
 @sig (device: dyn Device, list: CommandList) -> None ! RenderError
 @calls [concordia-rhi.Device.submit, concordia-rhi.Device.wait_idle]
 @source_file crates/concordia-render/src/gi/gpu.rs
-@source_line 744
+@source_line 750
 
 ---
 
@@ -1509,7 +1509,7 @@
 @sig (device: dyn Device, buffer: Buffer, size: u64) -> bytes ! RenderError
 @calls [concordia-rhi.Device.create_buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, submit, concordia-rhi.Device.read_buffer, concordia-rhi.Device.destroy_buffer]
 @source_file crates/concordia-render/src/gi/gpu.rs
-@source_line 755
+@source_line 761
 
 ---
 
