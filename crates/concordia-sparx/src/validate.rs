@@ -16,12 +16,14 @@ pub const RESERVED_ATTRIBUTES: &[&str] = &[
     "velocity",
 ];
 
-/// What kind of check a diagnostic comes from (ADR-0240; `Contract` and `Compile` arrive with 11.1b and 11.4).
+/// What kind of check a diagnostic comes from (ADR-0240; `Compile` arrives with 11.4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[non_exhaustive]
 pub enum DiagnosticKind {
     /// The file's shape, ranges, names and references.
     Schema,
+    /// The module contract: stages, reads before writes, agreeing types, pure module source.
+    Contract,
 }
 
 /// One problem in an effect: where (a JSON Pointer into the effect), what, and how to fix it.
@@ -38,7 +40,7 @@ pub struct VfxDiagnostic {
 }
 
 impl VfxDiagnostic {
-    fn schema(path: impl Into<String>, message: impl Into<String>) -> Self {
+    pub(crate) fn schema(path: impl Into<String>, message: impl Into<String>) -> Self {
         Self {
             kind: DiagnosticKind::Schema,
             path: path.into(),
@@ -47,7 +49,14 @@ impl VfxDiagnostic {
         }
     }
 
-    fn suggesting(mut self, suggestion: Option<String>) -> Self {
+    pub(crate) fn contract(path: impl Into<String>, message: impl Into<String>) -> Self {
+        Self {
+            kind: DiagnosticKind::Contract,
+            ..Self::schema(path, message)
+        }
+    }
+
+    pub(crate) fn suggesting(mut self, suggestion: Option<String>) -> Self {
         self.suggestion = suggestion;
         self
     }
@@ -241,7 +250,7 @@ fn check_param(effect: &Effect, value: &ParamValue, at: &str, out: &mut Vec<VfxD
 }
 
 /// Names follow ADR-0068: `[A-Za-z0-9_-]+`.
-fn check_name(name: &str, at: &str, out: &mut Vec<VfxDiagnostic>) {
+pub(crate) fn check_name(name: &str, at: &str, out: &mut Vec<VfxDiagnostic>) {
     let ok = !name.is_empty()
         && name
             .chars()
@@ -261,7 +270,7 @@ fn check_name(name: &str, at: &str, out: &mut Vec<VfxDiagnostic>) {
     }
 }
 
-fn from_reflect(e: &ReflectError) -> VfxDiagnostic {
+pub(crate) fn from_reflect(e: &ReflectError) -> VfxDiagnostic {
     match e {
         ReflectError::UnknownField {
             pointer: at,
@@ -302,7 +311,7 @@ fn from_reflect(e: &ReflectError) -> VfxDiagnostic {
     }
 }
 
-fn from_scene(e: &SceneError) -> VfxDiagnostic {
+pub(crate) fn from_scene(e: &SceneError) -> VfxDiagnostic {
     match e {
         SceneError::InvalidValue {
             pointer,
@@ -315,7 +324,7 @@ fn from_scene(e: &SceneError) -> VfxDiagnostic {
 }
 
 /// An RFC 6901 pointer from tokens.
-fn pointer(tokens: &[&str]) -> String {
+pub(crate) fn pointer(tokens: &[&str]) -> String {
     tokens
         .iter()
         .map(|t| format!("/{}", t.replace('~', "~0").replace('/', "~1")))

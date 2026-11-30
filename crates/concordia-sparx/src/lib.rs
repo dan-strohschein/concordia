@@ -7,8 +7,10 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
+pub mod contract;
 pub mod format;
 pub mod layout;
+pub mod module;
 pub mod validate;
 
 pub use format::{Effect, Emitter, write_effect};

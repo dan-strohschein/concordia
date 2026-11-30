@@ -9,6 +9,8 @@ Everything about Sparx particle effects that needs no GPU. Today: the `.vfx.ron`
 - `validate(&Effect)`: structural checks on a model built in code.
 - `write_effect(&Effect)`: canonical text through `concordia_scene::write_document` (ADR-0009).
 - `layout::AttributeLayout::new(capacity, attributes, uses)`: the pruned structure-of-arrays layout, its byte counts and `slang_declarations()`; `AttributeUse` is the per-user read/write/default input.
+- `module::ModuleDescriptor`, `read_module`, `write_module`, `BUILTIN_MODULES`, `builtin_module`: `.vfxmod.ron` descriptors and the built-ins in `modules/`.
+- `contract::check_stacks`, `lint_module_source`: the module contract, as `Contract` diagnostics.
 
 ## Invariants
 - `write_effect` output is canonical: `read_effect` then `write_effect` gives the same bytes.
@@ -21,6 +23,8 @@ Everything about Sparx particle effects that needs no GPU. Today: the `.vfx.ron`
 `cargo nextest run -p concordia-sparx`
 
 ## Common tasks
+Add a built-in module: `modules/<name>.vfxmod.ron` (canonical) and `modules/<name>.slang` with the generated signature, add the name to `BUILTIN_MODULES`, accept its snapshot.
+
 Add a field to the format: add it with a one-line doc, `#[serde(default)]` if optional, a `#[reflect(range(..))]` if bounded; add its checks to `validate`; accept the `schema_snapshot_of_vfx_types` and round-trip snapshots after reviewing them.
 
 ## Don'ts
@@ -33,7 +37,7 @@ Add a field to the format: add it with a one-line doc, `#[serde(default)]` if op
 - RFC 6901 (JSON Pointer) for diagnostic paths.
 
 ## Status
-M11 11.1a: effect format, canonical text and structural validation. Module-argument checks and `EffectImporter` are 11.1b (after 11.3).
+M11 11.1a: effect format, canonical text and structural validation. 11.3a: module descriptors, contract checks, the source lint and five built-ins (CPU mirrors and the importer are 11.3b). Module-argument checks and `EffectImporter` are 11.1b (after 11.3).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.
