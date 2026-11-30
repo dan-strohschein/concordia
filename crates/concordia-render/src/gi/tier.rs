@@ -5,7 +5,7 @@ use concordia_reflect::Reflect;
 use concordia_rhi::RhiCaps;
 use serde::{Deserialize, Serialize};
 
-use super::GiTechnique;
+use super::{Gi, GiTechnique};
 
 /// GI's quality, cheapest first.
 #[allow(non_camel_case_types)]
@@ -81,6 +81,15 @@ pub(crate) struct Resolved {
     pub requested: Option<GiTier>,
     /// Why the tier differs from the one asked for (or the default), if it does.
     pub reason: Option<String>,
+}
+
+impl Gi {
+    /// The technique and tier this setting runs on `caps`: `photon` runs as `probes` (the low
+    /// tier) where the device can't run Photon (M9 9.10, P8).
+    pub fn runs_on(&self, caps: &RhiCaps) -> (GiTechnique, Option<GiTier>) {
+        let resolved = resolve(self.technique, self.tier, caps);
+        (resolved.technique, resolved.tier)
+    }
 }
 
 /// What `technique` at `tier` (or the device's default) runs on `caps`.

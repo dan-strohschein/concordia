@@ -473,7 +473,7 @@ fn shadows_setting_parses_and_rejects_unknown_keys() {
     }
 }
 
-/// `[render] gi` (`off` by default) turns probe GI on and `[render.probes]` sizes its volume (M4
+/// `[render] gi` (`photon` by default since M9 9.10) picks the GI technique and `[render.probes]` sizes its volume (M4
 /// 4.8); bad values and unknown keys are refused when the project loads, naming the key.
 #[test]
 fn gi_setting_parses_and_rejects_bad_values() {
@@ -483,8 +483,10 @@ fn gi_setting_parses_and_rejects_bad_values() {
         project.map(|p| p.manifest.render.unwrap_or_default())
     };
     let default = render("[render]\n").unwrap();
-    assert_eq!(default.gi, GiTechnique::off);
+    assert_eq!(default.gi, GiTechnique::photon);
     assert_eq!(default.probes.rays, 256);
+    let off = render("[render]\ngi = \"off\"\n").unwrap();
+    assert_eq!(off.gi, GiTechnique::off);
     let on = render("[render]\ngi = \"probes\"\n[render.probes]\nrays = 64\nprobes = [16, 4, 16]\nspacing = 2.0\n")
         .unwrap();
     assert_eq!(on.gi, GiTechnique::probes);
@@ -905,4 +907,95 @@ fn default_render_settings_are_taa_and_vsm() {
         (render.temporal, render.shadows),
         (TemporalBackend::own, ShadowTechnique::vsm)
     );
+}
+
+/// A new project (no `[render]` keys) renders with TAA, VSM and Photon (M9 9.10, P8): Photon where
+/// the caps allow it (`high` with hardware ray tracing, else `medium`), the probes where they can't;
+/// this machine's device runs what its caps choose, and `render.stats` says so.
+#[test]
+fn a_new_project_runs_photon_where_the_caps_allow_and_probes_elsewhere() {
+    use concordia_render::gi::{Gi, GiTechnique, GiTier, photon_supported};
+    use concordia_render::temporal::TemporalBackend;
+    use concordia_render::vsm::ShadowTechnique;
+    use concordia_rhi::{CapsMask, RhiCaps};
+    let (_dir, project) = project_with("[assets]\n[render]\n");
+    let project = project.unwrap();
+    let r = project.manifest.render.clone().unwrap();
+    assert_eq!(
+        (r.temporal, r.shadows, r.gi, r.gi_tier),
+        (
+            TemporalBackend::own,
+            ShadowTechnique::vsm,
+            GiTechnique::photon,
+            None
+        )
+    );
+    let gi = Gi {
+        technique: r.gi,
+        settings: r.probes,
+        tier: r.gi_tier,
+    };
+    let device = match concordia_rhi_select::new_headless(project.render_backend().unwrap()) {
+        Ok(device) => device,
+        Err(concordia_rhi::RhiError::NoDevice { reason }) => {
+            assert!(
+                !concordia_testkit::gpu_required(),
+                "CONCORDIA_REQUIRE_GPU=1 but no device: {reason}"
+            );
+            return;
+        }
+        Err(other) => panic!("{other}"),
+    };
+    let caps = device.caps().clone();
+    drop(device);
+    let capable = RhiCaps {
+        bindless: true,
+        max_texture_3d: caps.max_texture_3d.max(256),
+        ray_tracing: true,
+        hw_ray_tracing: true,
+        ..caps.clone()
+    };
+    assert_eq!(
+        gi.runs_on(&capable),
+        (GiTechnique::photon, Some(GiTier::high))
+    );
+    let software = capable.masked(&CapsMask {
+        ray_tracing: true,
+        ..CapsMask::default()
+    });
+    assert_eq!(
+        gi.runs_on(&software),
+        (GiTechnique::photon, Some(GiTier::medium)),
+        "ray tracing masked: Photon traces the distance field"
+    );
+    for (what, no_photon) in [
+        (
+            "no 3D textures",
+            RhiCaps {
+                max_texture_3d: 0,
+                ..capable.clone()
+            },
+        ),
+        (
+            "no bindless resources",
+            RhiCaps {
+                bindless: false,
+                ..software.clone()
+            },
+        ),
+    ] {
+        assert_eq!(
+            gi.runs_on(&no_photon),
+            (GiTechnique::probes, Some(GiTier::low)),
+            "{what}: the probes"
+        );
+    }
+    let (here, name) = if photon_supported(&caps).is_ok() {
+        (GiTechnique::photon, "photon")
+    } else {
+        (GiTechnique::probes, "probes")
+    };
+    assert_eq!(gi.runs_on(&caps).0, here, "{}", caps.device_name);
+    let ran = ball_frame("[assets]\n[render]\n")["gi"].clone();
+    assert_eq!(ran["technique"], name, "{ran}");
 }

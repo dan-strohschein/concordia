@@ -1033,6 +1033,7 @@
   technique: GiTechnique — The technique
   settings: GiSettings — The probe volume
   tier: GiTier? — Photon's tier (`[render] gi_tier`; `None`: the device's default; M9 9.9b).
+@methods runs_on
 @implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-render/src/gi/settings.rs
 @source_line 113
@@ -1269,6 +1270,15 @@
 @calls [hardware_tracing, photon_supported]
 @source_file crates/concordia-render/src/gi/tier.rs
 @source_line 38
+
+---
+
+@fn Gi.runs_on
+@purpose The technique and tier this setting runs on `caps`: `photon` runs as `probes` (the low tier) where the device can't run Photon (M9 9.10, P8)
+@sig (self, caps: RhiCaps) -> (GiTechnique, GiTier?)
+@calls [resolve]
+@source_file crates/concordia-render/src/gi/tier.rs
+@source_line 89
 
 ---
 
@@ -1634,4 +1644,4 @@
 @sig (technique: GiTechnique, tier: GiTier?, caps: RhiCaps) -> Resolved
 @calls [GiTier.default_for, GiTier.on]
 @source_file crates/concordia-render/src/gi/tier.rs
-@source_line 87
+@source_line 96
