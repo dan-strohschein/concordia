@@ -362,3 +362,32 @@ fn preloaded_assets_include_the_materials_textures() {
     let scene = scene_from_world(&f.world, &mut loaded, &View::Camera(None)).unwrap();
     assert_eq!(scene.textures.len(), 1);
 }
+
+/// The first `Fog` in the world (it needs no transform) becomes the scene's fog, validated
+/// (M9 9.8a2).
+#[test]
+fn the_worlds_fog_becomes_the_scenes() {
+    use concordia_render_types::Fog;
+    let mut f = Fixture::new();
+    f.camera(Vec3::ZERO, 0, 10.0);
+    let fog = Fog {
+        density: 0.1,
+        height_falloff: 0.5,
+        ..Fog::default()
+    };
+    let id = f.world.spawn(&mut f.ids).unwrap();
+    f.world.insert(id, fog.clone()).unwrap();
+    let scene = scene_from_world(&f.world, &mut Assets::default(), &View::Camera(None)).unwrap();
+    assert_eq!(scene.fog, Some(fog));
+    f.world
+        .insert(
+            id,
+            Fog {
+                anisotropy: 2.0,
+                ..Fog::default()
+            },
+        )
+        .unwrap();
+    let err = scene_from_world(&f.world, &mut Assets::default(), &View::Camera(None)).unwrap_err();
+    assert!(matches!(err, PathTraceError::Fog(_)), "{err}");
+}

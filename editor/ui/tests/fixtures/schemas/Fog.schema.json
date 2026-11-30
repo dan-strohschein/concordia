@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "albedo": [
+      0.8999999761581421,
+      0.8999999761581421,
+      0.8999999761581421
+    ],
+    "anisotropy": 0.20000000298023224,
+    "base_height": 0.0,
+    "density": 0.019999999552965164,
+    "height_falloff": 0.0
+  },
+  "description": "Fog filling the world (the first one is used): extinction per metre at `base_height`, falling\nby e every 1 / `height_falloff` metres above it; `albedo` of it scatters.",
+  "properties": {
+    "albedo": {
+      "description": "Fraction of extinction that scatters rather than absorbs (linear RGB).",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 3,
+      "minItems": 3,
+      "type": "array",
+      "x-concordia-widget": "color"
+    },
+    "anisotropy": {
+      "description": "Henyey–Greenstein asymmetry: > 0 scatters forward, < 0 back, 0 evenly.",
+      "maximum": 0.95,
+      "minimum": -0.95,
+      "type": "number"
+    },
+    "base_height": {
+      "description": "The height where density is `density`, in metres.",
+      "type": "number"
+    },
+    "density": {
+      "description": "Extinction coefficient at `base_height`, per metre (0.02: ~50 m visibility).",
+      "maximum": 10.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "height_falloff": {
+      "description": "Density falls by e every 1 / this many metres up (0: the same everywhere).",
+      "maximum": 10.0,
+      "minimum": 0.0,
+      "type": "number"
+    }
+  },
+  "title": "Fog",
+  "type": "object",
+  "x-concordia-category": "Lighting",
+  "x-concordia-type": "Fog"
+}

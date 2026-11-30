@@ -48,6 +48,8 @@ pub struct RenderModule {
     shadows: crate::vsm::Shadows,
     /// Diffuse GI (M4 4.8; `[render] gi`, `[render.probes]`).
     gi: crate::gi::Gi,
+    /// The fog volume (M9 9.8a2; `[render.fog]`).
+    fog: crate::fog::FogSettings,
 }
 
 impl std::fmt::Debug for RenderModule {
@@ -68,7 +70,13 @@ impl RenderModule {
             temporal: Default::default(),
             shadows: Default::default(),
             gi: Default::default(),
+            fog: Default::default(),
         }
+    }
+
+    /// Sets the fog volume (`[render.fog]`; on, 160 × 90 × 64 froxels to 100 m by default).
+    pub fn with_fog(self, fog: crate::fog::FogSettings) -> Self {
+        Self { fog, ..self }
     }
 
     /// Sets the sun's shadows (`[render] shadows`, `[render.vsm]`; `csm` by default).
@@ -128,6 +136,8 @@ pub(crate) struct RenderState {
     shadows: crate::vsm::Shadows,
     /// Diffuse GI, as set by the project.
     gi: crate::gi::Gi,
+    /// The fog volume, as set by the project or `render.set_fog`.
+    fog: crate::fog::FogSettings,
     thread: Option<RenderThread>,
     /// Whether a host attached the editor's native viewport.
     surface: bool,
@@ -191,6 +201,7 @@ impl EngineModule for RenderModule {
             MethodInfo::of::<crate::temporal::RenderSetTemporal>(),
             MethodInfo::of::<crate::vsm::RenderSetShadows>(),
             MethodInfo::of::<crate::gi::RenderSetGi>(),
+            MethodInfo::of::<crate::fog::RenderSetFog>(),
             MethodInfo::of::<crate::perf_frames::RenderPerfFrame>(),
             MethodInfo::of::<crate::perf_frames::RenderPerfResults>(),
         ]
@@ -231,6 +242,7 @@ impl EngineModule for RenderModule {
             temporal: self.temporal,
             shadows: self.shadows,
             gi: self.gi,
+            fog: self.fog,
             thread: None,
             surface: false,
             shipped: BTreeSet::new(),
@@ -489,6 +501,26 @@ pub(crate) fn set_temporal(
     }
 }
 
+/// The fog volume as the session runs it.
+pub(crate) fn fog(engine: &mut Engine) -> Result<crate::fog::FogSettings, ApiError> {
+    engine
+        .state_mut::<RenderState>()
+        .map(|s| s.fog)
+        .ok_or_else(|| ApiError::new(ApiErrorKind::Internal, "the render module has no state"))
+}
+
+/// Sets the fog volume for the rest of the session (`render.set_fog`).
+pub(crate) fn set_fog(engine: &mut Engine, fog: crate::fog::FogSettings) -> Result<(), ApiError> {
+    let state = engine
+        .state_mut::<RenderState>()
+        .ok_or_else(|| ApiError::new(ApiErrorKind::Internal, "the render module has no state"))?;
+    state.fog = fog;
+    match &state.thread {
+        Some(thread) => thread.set_fog(fog).map_err(api_error),
+        None => Ok(()),
+    }
+}
+
 /// Diffuse GI as the session runs it.
 pub(crate) fn gi(engine: &mut Engine) -> Result<crate::gi::Gi, ApiError> {
     engine
@@ -559,6 +591,7 @@ pub(crate) fn render_thread(engine: &mut Engine) -> Result<&RenderThread, ApiErr
             state.temporal,
             state.shadows,
             state.gi,
+            state.fog,
         );
         let last = state.last.clone();
         state.thread = Some(
@@ -578,13 +611,14 @@ fn make_renderer(
     factory: &DeviceFactory,
     ddc: std::path::PathBuf,
     closure_budget: Option<crate::ClosureBudget>,
-    (perf_mode, meshlets, culling, temporal, shadows, gi): (
+    (perf_mode, meshlets, culling, temporal, shadows, gi, fog): (
         bool,
         bool,
         crate::Culling,
         crate::temporal::Temporal,
         crate::vsm::Shadows,
         crate::gi::Gi,
+        crate::fog::FogSettings,
     ),
 ) -> Result<Renderer, RenderError> {
     let device = factory().map_err(RenderError::Gpu)?;
@@ -602,6 +636,7 @@ fn make_renderer(
     renderer.set_shadows(shadows.technique);
     renderer.set_vsm_settings(shadows.vsm)?;
     renderer.set_gi(gi)?;
+    renderer.set_fog(fog)?;
     Ok(renderer)
 }
 

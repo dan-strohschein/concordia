@@ -8,7 +8,7 @@ use concordia_assets::AlphaMode;
 use concordia_core::math::{Vec2, Vec3};
 use concordia_material::MaterialProgram;
 use concordia_material::sampling::importance_ggx;
-use concordia_render_types::{Projection, distance_window};
+use concordia_render_types::{Fog, Projection, distance_window};
 use rayon::prelude::*;
 
 use crate::PathTraceError;
@@ -294,7 +294,19 @@ fn trace(
     let (mut bounce, mut passes) = (0, 0);
     loop {
         let direct_kept = s.light.keeps_direct(bounce);
-        let Some(hit) = scene.accel.intersect(&ray) else {
+        let found = scene.accel.intersect(&ray);
+        if bounce == 0
+            && let Some(fog) = scene.active_fog()
+        {
+            let reach = found.as_ref().map_or(f32::INFINITY, |h| h.t);
+            // An indirect render leaves out the lights' single scattering too (drawn either way).
+            let scattered = through_fog(scene, fog, &ray, reach, rng);
+            if direct_kept {
+                radiance += beta * scattered;
+            }
+            beta *= fog.transmittance(ray.origin, ray.dir, reach);
+        }
+        let Some(hit) = found else {
             let camera_miss = bounce == 0 && last_pdf.is_none();
             if !direct_kept {
                 // An indirect render's camera misses are black.
@@ -463,6 +475,34 @@ fn direct(
     sum
 }
 
+/// The light the fog scatters once toward the camera along `ray` before `reach` (not yet exposed):
+/// one point drawn by optical depth over the segment, lit by every light it sees (M9 9.8a2).
+/// Always draws one random number, then the lights' as `direct` does.
+fn through_fog(scene: &Scene, fog: &Fog, ray: &Ray, reach: f32, rng: &mut SampleStream) -> Vec3 {
+    let u = rng.next_f32();
+    let scatter = 1.0 - fog.transmittance(ray.origin, ray.dir, reach);
+    if scatter <= 0.0 {
+        return Vec3::ZERO;
+    }
+    let depth = -(1.0 - u * scatter).max(f32::MIN_POSITIVE).ln();
+    let t = fog
+        .distance_for_depth(ray.origin, ray.dir, depth)
+        .unwrap_or(reach)
+        .min(reach);
+    let x = ray.origin + ray.dir * t;
+    let mut sum = Vec3::ZERO;
+    for light in &scene.lights {
+        if let Some((l, dist, irradiance)) = arriving(light, x) {
+            let (shadow_l, shadow_dist) = toward_size(light, x, (l, dist), rng);
+            let through = transmittance_from(scene, x, x, shadow_l, shadow_dist);
+            if through > 0.0 {
+                sum += irradiance * fog.phase(l.dot(ray.dir)) * through;
+            }
+        }
+    }
+    Vec3::from_array(fog.albedo) * scatter * sum
+}
+
 /// The shadow ray for a light with a size (M4 4.7d): a direction uniform by solid angle in the cone
 /// the sun's disc or the light's sphere subtends, and the distance to the sphere's near surface
 /// along it; `centre` (direction, distance) unchanged for a hard light or from inside the sphere.
@@ -544,13 +584,18 @@ fn arriving(light: &Light, p: Vec3) -> Option<(Vec3, f32, Vec3)> {
 }
 
 /// The fraction of light reaching the surface from the point `dist` along `l` (or from anywhere
-/// along `l` when `dist` is infinite): 1 when nothing lies between, else the product of what each
-/// surface between lets through (`shadow_through`). The shadow ray starts off the surface and is
-/// aimed at that point itself, so the offset never eats into the margin before the target.
+/// along `l` when `dist` is infinite). The shadow ray starts off the surface and is aimed at that
+/// point itself, so the offset never eats into the margin before the target.
 fn transmittance(scene: &Scene, surf: &Surface, l: Vec3, dist: f32) -> f32 {
-    let origin = surf.p + surf.ng * offset(surf.p);
+    transmittance_from(scene, surf.p + surf.ng * offset(surf.p), surf.p, l, dist)
+}
+
+/// The fraction of light reaching `origin` from the point `dist` along `l` from `p`: 1 when
+/// nothing lies between, else the product of what each surface between lets through
+/// (`shadow_through`).
+fn transmittance_from(scene: &Scene, origin: Vec3, p: Vec3, l: Vec3, dist: f32) -> f32 {
     let (dir, t_max) = if dist.is_finite() {
-        (surf.p + l * dist - origin, 1.0 - 1e-4)
+        (p + l * dist - origin, 1.0 - 1e-4)
     } else {
         (l, f32::INFINITY)
     };

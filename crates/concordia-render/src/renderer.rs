@@ -185,6 +185,10 @@ pub struct Renderer {
     shadow_technique: crate::vsm::ShadowTechnique,
     /// Diffuse GI (M4 4.8).
     gi: crate::gi::GiState,
+    /// `[render.fog]` (M9 9.8a2).
+    fog_settings: crate::fog::FogSettings,
+    /// The fog's froxel volume, kept between frames.
+    fog: crate::fog::FogVolume,
     /// `[render.vsm]`.
     vsm_settings: crate::vsm::VsmSettings,
     /// The pool, the page store, the depth range and the cache's key, kept between frames.
@@ -310,6 +314,8 @@ struct FramePlan<'a> {
     vsm_drawn: Option<Buffer>,
     /// The GI probes' update (M4 4.8).
     gi: Option<crate::gi::GiPasses>,
+    /// The fog volume's passes and the frame block's index (M9 9.8a2).
+    fog: Option<(crate::fog::FogFrame, u32)>,
     /// The surface cache's card captures (M9 9.3b).
     capture: Option<crate::gi::photon::capture::CapturePass>,
     /// Skybox pipeline and push constants, drawn first in the forward pass.
@@ -517,6 +523,8 @@ impl Renderer {
             shadow_key: None,
             shadow_technique: Default::default(),
             gi: Default::default(),
+            fog_settings: Default::default(),
+            fog: Default::default(),
             vsm_settings: Default::default(),
             vsm_res: Default::default(),
             programs,
@@ -958,6 +966,19 @@ impl Renderer {
     /// settings out of range.
     pub fn set_gi(&mut self, gi: crate::gi::Gi) -> Result<(), RenderError> {
         self.gi.set(gi, self.device.caps())
+    }
+
+    /// Sets how the world's `Fog` is rendered (`[render.fog]`, M9 9.8a2); refuses settings out of
+    /// range.
+    pub fn set_fog(&mut self, fog: crate::fog::FogSettings) -> Result<(), RenderError> {
+        fog.validate()?;
+        self.fog_settings = fog;
+        Ok(())
+    }
+
+    /// How the world's `Fog` is rendered.
+    pub fn fog_settings(&self) -> crate::fog::FogSettings {
+        self.fog_settings
     }
 
     /// Whether GI's probe update traces with hardware ray queries (false while off or on the
@@ -1408,6 +1429,10 @@ impl Renderer {
         let gi_reflection = gi.as_ref().map_or([None; 3], |p| p.screen_reflection);
         let gi_view = gi.as_ref().and_then(|p| p.view);
         let mut gi_update = gi.map(|p| p.passes);
+        let fog = self.prepare_fog(world, (device, &view_m), view, aspect, &mut up)?;
+        if let Some(f) = &fog {
+            frame.keep(f.buffer);
+        }
         let frame_params = FrameParams {
             view_proj,
             view: view_m,
@@ -1448,6 +1473,7 @@ impl Renderer {
             gi_screen,
             gi_reflection,
             gi_view,
+            fog: fog.as_ref().map(|f| f.params),
         };
         let block = frame_block(&frame_params);
         let frame_buf = frame.keep(up.buffer(device, &block, "frame")?);
@@ -1907,6 +1933,7 @@ impl Renderer {
             vsm_draws,
             vsm_drawn,
             gi: gi_update.take(),
+            fog: fog.map(|f| (f, frame_i)),
             capture,
             sky,
             output,
@@ -2525,6 +2552,8 @@ impl Renderer {
                 prev_view_proj: job.view_proj,
                 jitter: [0.0; 2],
                 hzb: None,
+                // Fog is a view effect: cards capture surfaces as they are.
+                fog: None,
                 ..*params
             });
             let buffer = frame.keep(up.buffer(device, &block, "card frame")?);
@@ -2665,6 +2694,40 @@ impl Renderer {
         })
     }
 
+    /// This frame's fog volume: the world's first `Fog` with any density, unless `[render.fog]`
+    /// is off (M9 9.8a2).
+    fn prepare_fog(
+        &mut self,
+        world: &RenderWorld,
+        (device, view_m): (&dyn Device, &Mat4),
+        view: &CameraView,
+        aspect: f32,
+        up: &mut Uploads,
+    ) -> Result<Option<crate::fog::FogFrame>, RenderError> {
+        let Some(fog) = world.fog.as_ref().filter(|f| f.density > 0.0) else {
+            return Ok(None);
+        };
+        if !self.fog_settings.enabled {
+            return Ok(None);
+        }
+        let proj = view.camera.projection.matrix(aspect)?;
+        let ortho = matches!(
+            view.camera.projection,
+            concordia_render_types::Projection::Orthographic { .. }
+        );
+        let camera = crate::fog::FroxelCamera::new(view_m, &proj, ortho);
+        let settings = self.fog_settings;
+        self.fog
+            .prepare(
+                (device, self.pipelines.compiler()),
+                up,
+                &settings,
+                fog,
+                &camera,
+            )
+            .map(Some)
+    }
+
     fn vsm_runs(&self, world: &RenderWorld) -> bool {
         self.shadow_technique == crate::vsm::ShadowTechnique::vsm
             && self.pipelines.vsm_supported()
@@ -2740,6 +2803,7 @@ impl Renderer {
             vsm_draws,
             vsm_drawn,
             gi,
+            fog,
             capture,
             sky,
             output,
@@ -2873,6 +2937,11 @@ impl Renderer {
                 })),
             );
         }
+        // Fog lights its froxels through this frame's shadows, before the forward pass applies it.
+        if let Some((fog, frame_index)) = fog {
+            let integrated = fog.add_passes(&mut graph, frame_index, &sampled);
+            sampled.push(integrated);
+        }
         // After GI's passes, so lighting sees this frame's scene (M9 9.4a).
         if let Some(capture) = capture {
             let prepass = prepass_normals.map(|n| (n, prepass_lobes));
@@ -2963,8 +3032,9 @@ impl Renderer {
         let transients = frame.place(device, &graph, &compiled, &mut self.recycle)?;
         let mut list = uploads;
         list.label = "frame".into();
+        // Fragments and the fog's froxels (compute; M9 9.8a2) read the light clusters.
         let fragment_read = Access {
-            stages: Stages::FRAGMENT,
+            stages: Stages::FRAGMENT | Stages::COMPUTE,
             access: AccessFlags::SHADER_READ,
             layout: Layout::General,
         };
@@ -3494,6 +3564,7 @@ impl Drop for Renderer {
         self.vsm_res.destroy(self.device.as_ref());
         self.environments.destroy(self.device.as_ref());
         self.visibility_buffer.destroy(self.device.as_ref());
+        self.fog.release(self.device.as_ref());
         self.surfaces
             .drain(..)
             .for_each(|s| self.device.destroy_surface(s));

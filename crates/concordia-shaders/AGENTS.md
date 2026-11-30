@@ -10,7 +10,7 @@ Compiles Slang shaders to MSL or SPIR-V with the pinned toolchain (ADR-0045), ex
 - `CachedCompiler`, `ShaderCache` (implemented by `concordia_core::ddc::Ddc`), `cache_key`, `dependencies`
 - `shader_struct!`, `ShaderStruct`, `check_layout`
 - `ShaderLibrary` (`load`, `get`, `on_files_changed` → `ReloadOutcome`)
-- `builtin_dir()` (`shaders/bindless.slang`; `shaders/wrap.slang`: `wrap(a, n)` for `int`, `int2`, `int3`, the Euclidean remainder in [0, n), M8 8.12b)
+- `builtin_dir()` (`shaders/bindless.slang`; `shaders/wrap.slang`: `wrap(a, n)` for `int`, `int2`, `int3`, the Euclidean remainder in [0, n), M8 8.12b; `shaders/fog_medium.slang`: `FogMedium`, `fog_extinction`, `fog_optical_depth`, `fog_distance_for_depth`, `fog_phase`, `concordia_render_types::Fog` step for step, shared by the renderer's froxel volume and the path tracer, M9 9.8a2)
 - `conformance::SlangShaders::new(Target)` (feature `conformance`): the RHI conformance suite's `ShaderProvider`, shared by every backend (M4 4.1v(a))
 
 ## Invariants

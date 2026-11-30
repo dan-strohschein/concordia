@@ -266,6 +266,12 @@ impl Project {
                                 settings: r.probes,
                                 tier: r.gi_tier,
                             }),
+                    )
+                    .with_fog(
+                        self.manifest
+                            .render
+                            .as_ref()
+                            .map_or_else(Default::default, |r| r.fog),
                     ),
             ));
             // Reference renders with the path tracer (ADR-0090, ADR-0101): GPU by default.

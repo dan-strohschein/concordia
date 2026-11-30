@@ -8,7 +8,7 @@ use concordia_core::id::EntityId;
 use concordia_core::math::{Mat4, Vec3};
 use concordia_material::MaterialProgram;
 use concordia_render_types::{
-    Camera, DirectionalLight, Environment, PointLight, Projection, SpotLight, pick_camera,
+    Camera, DirectionalLight, Environment, Fog, PointLight, Projection, SpotLight, pick_camera,
 };
 use concordia_scene::builtin::world_transforms;
 use concordia_terra::World;
@@ -48,7 +48,11 @@ pub fn scene_from_world(
         cameras: Vec::new(),
         sky: None,
     };
+    let mut fog: Option<Fog> = None;
     for id in world.entity_ids_sorted() {
+        if fog.is_none() {
+            fog = world.get::<Fog>(id).cloned();
+        }
         if reader.sky.is_none()
             && let Some(env) = world.get::<Environment>(id)
         {
@@ -68,6 +72,9 @@ pub fn scene_from_world(
             .map_err(|e| PathTraceError::Environment(format!("{}: {e}", sky.map)))?;
         let map = EnvMap::new(texture.width, texture.height, &pixels, sky.intensity)?;
         reader.builder.environment_with_background(map, sky.skybox);
+    }
+    if let Some(fog) = &fog {
+        reader.builder.fog(fog)?;
     }
     reader.camera(view)?;
     reader.builder.build()

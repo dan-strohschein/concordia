@@ -5,6 +5,7 @@
 mod camera;
 mod components;
 pub mod equirect;
+mod fog;
 mod shadow_settings;
 pub mod tonemap;
 mod units;
@@ -13,6 +14,7 @@ pub use camera::{ProjectionError, pick_camera, view_matrix};
 pub use components::{
     Camera, DirectionalLight, Environment, Msaa, PointLight, Projection, SpotLight, Tonemap,
 };
+pub use fog::Fog;
 pub use shadow_settings::{CascadeSettings, LocalShadowSettings, PcfKernel};
 pub use units::{SpotCone, candela, distance_window};
 
@@ -25,5 +27,6 @@ pub fn register_components(
     concordia_terra::register_component::<DirectionalLight>(registry)?;
     concordia_terra::register_component::<PointLight>(registry)?;
     concordia_terra::register_component::<SpotLight>(registry)?;
-    concordia_terra::register_component::<Environment>(registry)
+    concordia_terra::register_component::<Environment>(registry)?;
+    concordia_terra::register_component::<Fog>(registry)
 }

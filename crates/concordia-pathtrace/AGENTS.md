@@ -24,6 +24,7 @@ The reference path tracer (M4 4.1b, ADR-0101): a test oracle that renders a worl
 - Both traversals go through `intersect` in `pathtrace.slang` and report the same instance, triangle (the software BVH's order) and barycentrics, so hardware and software trace the same image up to rounding (`hardware_and_software_traversal_trace_the_same_image`). On the M3 Pro hardware traversal was about 5% faster on the M9 gallery; shading, not finding hits, is the cost.
 - The firefly cap is applied identically on both backends (`FireflyCap::limit` / `capped`, counting surfaces as a hit after `bounce` bounces = `bounce`, a light sample there = `bounce + 1`).
 - `LightPaths::Indirect` (`Settings::light`, M9 9.6c; `capture.reference` `light: "indirect"`, reference files' `indirect: true`): at the first surface the punctual lights' and the sun's light and the emission seen there are left out, and camera rays that miss are black; the sky's and emitters' light onto that surface (light sampling and bounces) and everything after stays. It is what the renderer's `gi_only` view draws (GI and the environment). The lights' random numbers are still drawn, so the sample streams match a full render (`tests/indirect.rs`: full = indirect + one bounce, pixel for pixel, without sky or emitters).
+- **Fog (M9 9.8a2):** `Scene::fog` (`SceneBuilder::fog`, the world's first `Fog`; `active_fog` when it has density) sits between the camera and what it sees: on the camera's segments (bounce 0, through cut-outs too) the path is attenuated by the closed-form transmittance and gains single scattering from one point drawn by optical depth over the segment (one random number, then the lights' as `direct` draws them), lit by the sun and the punctual lights through geometry, unattenuated by the fog (the renderer's model). Indirect segments, the sky and emitters don't meet the fog. `fog_medium.slang` (`concordia-shaders`) is the medium on the GPU; the CPU uses `concordia_render_types::Fog`.
 - Known differences from the renderer, by design: every face is two-sided; meshes are drawn full (no representation LOD) and unskinned (bind pose); textures are not sampled (the CPU BSDF takes factors only, as `concordia-material`'s reference does).
 
 ## How to test
@@ -47,11 +48,12 @@ The reference path tracer (M4 4.1b, ADR-0101): a test oracle that renders a worl
 - Jarzynski & Olano, "Hash Functions for GPU Rendering" (JCGT 2020): PCG hashing for counter-based sampling.
 - Pharr, Jakob & Humphreys, *PBRT* 4th ed., and common production practice: clamping indirect sample contributions to suppress fireflies (biased). Applied by luminance and only past the first surface.
 - Enderton, Sintorn, Shirley & Luebke, "Stochastic Transparency" (I3D 2010): alpha as coverage, sampled per path; PBRT 4th ed. on transmittance along shadow rays.
+- Fog: Pharr, Jakob & Humphreys, *PBRT* 4th ed. ch. 11 and 14 (transmittance, sampling distances by optical depth, single scattering); Henyey & Greenstein (ApJ 1941).
 - Kulla & Conty, "Revisiting Physically Based Shading at Imageworks" (SIGGRAPH 2017 course): the energy terms the furnace test checks (through `concordia-material`).
 No engine source consulted.
 
 ## Status
-M4 phase 4.1b2: core and CPU backend. M4 phase 4.1b3: the GPU backend, `Backend`, `render`. M4 phase 4.1b4: `capture.reference`, textures, and the three blessed baselines (M1 gate, Lamplight town and street). M9 9.0c: hardware traversal and the firefly cap. M9 9.8a1: blended coverage and shadow transmittance; the GPU kernel on Vulkan. M9 9.6c: indirect-only renders (`LightPaths`).
+M4 phase 4.1b2: core and CPU backend. M4 phase 4.1b3: the GPU backend, `Backend`, `render`. M4 phase 4.1b4: `capture.reference`, textures, and the three blessed baselines (M1 gate, Lamplight town and street). M9 9.0c: hardware traversal and the firefly cap. M9 9.8a1: blended coverage and shadow transmittance; the GPU kernel on Vulkan. M9 9.6c: indirect-only renders (`LightPaths`). M9 9.8a2: fog (single scattering).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

@@ -9,6 +9,7 @@ import vsm;
 import light;
 import gi;
 import sh;
+import fog_volume;
 
 static const uint NO_TEXTURE = 0xffffffff;
 static const uint FLAG_UNLIT = 1;
@@ -68,6 +69,8 @@ struct Frame {
     // gi_view.x = GI's debug view at half resolution + 1 (0: none; Photon, M9 9.9b; w 1 where it
     // holds radiance to expose).
     uint4 gi_view;
+    // Fog (M9 9.8a2): fog.x = the froxel volume's parameter block + 1 (0: none).
+    uint4 fog;
 };
 // Per light: position+range, direction, exposed radiance, spot (scale, offset).
 struct Light { float4 position_range; float4 direction; float4 radiance; float4 spot; };
@@ -574,7 +577,10 @@ ForwardOut sky_fs(SkyOut i, uniform SkyPush push) {
     float4 far = xform(frame.inv_view_proj, float4(i.ndc, 0.5, 1.0));
     float3 dir = normalize(far.xyz / far.w - near.xyz / near.w);
     ForwardOut o;
-    o.color = float4(env_sample(frame, 0, dir) * frame.ibl.x, 0.0); // alpha: not reactive
+    float3 sky = env_sample(frame, 0, dir) * frame.ibl.x;
+    // The sky lies past the fog volume's reach: all of it applies.
+    if (frame.fog.x != 0 && frame.debug.x == 0) { sky = fog_apply_far(frame.fog.x - 1, i.position.xy / frame.screen.xy, sky); }
+    o.color = float4(sky, 0.0); // alpha: not reactive
     // The sky is infinitely far: only the camera's rotation moves it.
     o.motion = clip_uv(xform(frame.view_proj, float4(dir, 0.0))) - clip_uv(xform(frame.prev_view_proj, float4(dir, 0.0)));
     return o;
@@ -921,6 +927,14 @@ float3 punctual_single(Frame* frame, float4 frag, float3 world, float3 n, Closur
     return sum;
 }
 
+// `color` (exposed) at `world` seen through the fog, in the lit view only (M9 9.8a2); `coverage`
+// scales the fog's light for premultiplied blending.
+float3 fogged(Frame* frame, float4 frag, float3 world, float3 color, float coverage) {
+    if (frame.fog.x == 0 || frame.debug.x != 0) { return color; }
+    float depth = -xform(frame.view, float4(world, 1.0)).z;
+    return fog_apply(frame.fog.x - 1, frag.xy / frame.screen.xy, world, depth, color, coverage);
+}
+
 // Blended materials output premultiplied color (the program premultiplies); the rest are opaque.
 float4 finish(bool blend, float3 color, float alpha) {
     return blend ? float4(color, alpha) : float4(color, 1.0);
@@ -968,7 +982,8 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     if (mode == MODE_GI_ONLY && (flags & FLAG_UNLIT) != 0) { return finish(blend, float3(0.0), program_alpha(rows, i.uv)); }
     if (mode == 1 || (flags & FLAG_UNLIT) != 0) {
         Entry surface = run(frame, rows, EVAL_ALBEDO, v, v, i.uv, 0, blend);
-        return finish(blend, surface.color + surface.emissive, surface.alpha);
+        float3 shown = fogged(frame, i.position, i.world, surface.color + surface.emissive, blend ? surface.alpha : 1.0);
+        return finish(blend, shown, surface.alpha);
     }
     if (mode == 3) { return float4(c0.n * 0.5 + 0.5, 1.0); }
     if (mode == 5) { return float4(0.0, c0.roughness, c0.metallic, 1.0); }
@@ -1035,7 +1050,7 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
         float shade = dot(lit, float3(0.2126, 0.7152, 0.0722));
         return float4(lerp(float3(shade), cluster_heat(frame, i.position, i.world), 0.7), 1.0);
     }
-    return finish(blend, lit + emissive, alpha);
+    return finish(blend, fogged(frame, i.position, i.world, lit + emissive, blend ? alpha : 1.0), alpha);
 }
 
 // The editor's ground grid (ADR-0047): a quad on y = 0 under the eye, depth-tested against the

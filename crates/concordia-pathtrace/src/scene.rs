@@ -8,7 +8,7 @@ use concordia_assets::{AlphaMode, AssetRef, Material, MeshData, TextureData};
 use concordia_core::math::{Mat3, Mat4, Vec2, Vec3};
 use concordia_material::MaterialProgram;
 use concordia_render_types::{
-    Camera, DirectionalLight, PointLight, Projection, SpotCone, SpotLight, Tonemap, candela,
+    Camera, DirectionalLight, Fog, PointLight, Projection, SpotCone, SpotLight, Tonemap, candela,
 };
 
 use crate::PathTraceError;
@@ -151,6 +151,8 @@ pub struct Scene {
     pub sky_visible: bool,
     /// The camera.
     pub camera: CameraSetup,
+    /// Fog between the camera and what it sees, if any (M9 9.8a2).
+    pub fog: Option<Fog>,
 }
 
 /// A mesh's BVH with its corner normals and texture coordinates per triangle.
@@ -167,6 +169,7 @@ pub struct SceneBuilder {
     lights: Vec<Light>,
     environment: Option<(EnvMap, bool)>,
     camera: Option<CameraSetup>,
+    fog: Option<Fog>,
 }
 
 impl SceneBuilder {
@@ -305,6 +308,13 @@ impl SceneBuilder {
         self.environment = Some((environment, visible));
     }
 
+    /// Fog between the camera and what it sees (refused when out of range).
+    pub fn fog(&mut self, fog: &Fog) -> Result<(), PathTraceError> {
+        fog.validate().map_err(PathTraceError::Fog)?;
+        self.fog = Some(fog.clone());
+        Ok(())
+    }
+
     /// The camera at `world` (its −Z looks into the scene; scale is ignored).
     pub fn camera(&mut self, world: Mat4, camera: &Camera) {
         let (_, rotation, translation) = world.to_scale_rotation_translation();
@@ -351,6 +361,7 @@ impl SceneBuilder {
             sky_visible: self.environment.as_ref().is_some_and(|(_, v)| *v),
             environment: self.environment.map(|(e, _)| e),
             camera,
+            fog: self.fog,
         })
     }
 }
@@ -368,6 +379,11 @@ pub(crate) fn lobes(program: &MaterialProgram) -> Vec<f32> {
 }
 
 impl Scene {
+    /// The fog, when it has any density.
+    pub fn active_fog(&self) -> Option<&Fog> {
+        self.fog.as_ref().filter(|f| f.density > 0.0)
+    }
+
     /// Texture coordinates on triangle `prim` of mesh `mesh` at barycentrics (u, w) of corners 1
     /// and 2 (zero for a mesh without them).
     pub fn uv(&self, mesh: u32, prim: u32, u: f32, w: f32) -> Vec2 {
