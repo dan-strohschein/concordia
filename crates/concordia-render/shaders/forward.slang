@@ -46,7 +46,7 @@ struct Frame {
     // 5 roughness/metallic, 6 overdraw, 7 shadow cascades, 8 light clusters, 9 closures, 10–13 the
     // feature views, 14 lod, 15 meshlets, 16 triangles, 17 motion, 18 occlusion, 19 hzb, 20 vsm_pages,
     // 21 vsm_levels, 22 vsm_cache, 23 shadow_mask, 24 prepass_normals, 25 surface_cache, 26 cards,
-    // 27 distance_fields, 28 screen_gather, 29 gi_only); debug.y = the exposure as float
+    // 27 distance_fields, 28 screen_gather, 29 gi_only, 30 radiance_cache); debug.y = the exposure as float
     // bits (emission is in nits); debug.z = the HZB's bindless index + 1 (0: none), debug.w = its finest level's width.
     uint4 debug;
     // The camera's view-projection last frame (motion vectors; view_proj without one).
@@ -122,11 +122,13 @@ static const uint MODE_VSM_CACHE = 22;
 static const uint MODE_SHADOW_MASK = 23;
 // The camera prepass's normals target (M9 9.0b4).
 static const uint MODE_PREPASS_NORMALS = 24;
-// GI's views (M9 9.9b): the first three show GI's own debug view texture (`gi_view`).
+// GI's views (M9 9.9b): the first three show GI's own debug view texture (`gi_view`), as does
+// the radiance cache's (M9 9.9c).
 static const uint MODE_SURFACE_CACHE = 25;
 static const uint MODE_DISTANCE_FIELDS = 27;
 static const uint MODE_SCREEN_GATHER = 28;
 static const uint MODE_GI_ONLY = 29;
+static const uint MODE_RADIANCE_CACHE = 30;
 
 // UV (y down) of a clip position.
 float2 clip_uv(float4 clip) { return clip.xy / clip.w * float2(0.5, -0.5) + 0.5; }
@@ -957,7 +959,7 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     // their depth.
     if (mode == MODE_HZB) { return float4(0.0, 0.0, 0.0, 1.0); }
     if (mode == MODE_PREPASS_NORMALS) { return prepass_normal_view(frame, i.position.xy); }
-    if (mode >= MODE_SURFACE_CACHE && mode <= MODE_DISTANCE_FIELDS) { return gi_debug_view(frame, i.position.xy); }
+    if ((mode >= MODE_SURFACE_CACHE && mode <= MODE_DISTANCE_FIELDS) || mode == MODE_RADIANCE_CACHE) { return gi_debug_view(frame, i.position.xy); }
     // A one-slab material shaded lit (the common case) skips the interpreter; everything else
     // loads the shape's closures into `g_closures` and runs it.
     bool single = SHAPE_OPS == 1 && (flags & FLAG_UNLIT) == 0 && (mode == 0 || mode == 7 || mode == 8 || mode >= MODE_VSM_PAGES);

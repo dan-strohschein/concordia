@@ -67,7 +67,8 @@ export type ViewMode =
   | "cards"
   | "distance_fields"
   | "screen_gather"
-  | "gi_only";
+  | "gi_only"
+  | "radiance_cache";
 
 /**
  * `render.stats` result.

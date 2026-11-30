@@ -9,6 +9,8 @@ pub(crate) enum GiView {
     SurfaceCache,
     Cards,
     DistanceFields,
+    /// The radiance cache's irradiance at each surface (M9 9.9c).
+    RadianceCache,
 }
 
 /// How the scene is drawn: the lit image, or a debug view of one input or cost.
@@ -86,6 +88,11 @@ pub enum ViewMode {
     /// Indirect light only: GI's diffuse and reflections (the environment's where GI is off),
     /// without direct light or emission.
     gi_only,
+    /// Photon's radiance cache: the irradiance its probes hold at each surface (what a gather
+    /// ray ending there reads), shown as a white surface would reflect it and tinted by cascade
+    /// (warm the fine one near the camera, cool the coarse one), magenta where it doesn't reach
+    /// (M9 9.9c; black under other GI or with the cache off).
+    radiance_cache,
 }
 
 impl ViewMode {
@@ -107,6 +114,7 @@ impl ViewMode {
                 | Self::surface_cache
                 | Self::screen_gather
                 | Self::gi_only
+                | Self::radiance_cache
         )
     }
 
@@ -116,6 +124,7 @@ impl ViewMode {
             Self::surface_cache => Some(GiView::SurfaceCache),
             Self::cards => Some(GiView::Cards),
             Self::distance_fields => Some(GiView::DistanceFields),
+            Self::radiance_cache => Some(GiView::RadianceCache),
             _ => None,
         }
     }

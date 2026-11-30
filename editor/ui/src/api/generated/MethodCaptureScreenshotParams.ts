@@ -69,7 +69,8 @@ export type ViewMode =
   | "cards"
   | "distance_fields"
   | "screen_gather"
-  | "gi_only";
+  | "gi_only"
+  | "radiance_cache";
 /**
  * Which world: the scene being edited or the running simulation.
  */

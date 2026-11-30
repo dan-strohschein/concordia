@@ -19,6 +19,7 @@ use super::view::ViewPass;
 use crate::RenderError;
 use crate::gi::technique::{GiFrame, Prepared, ScreenInputs, Technique};
 use crate::gi::{GiLight, GiSettings, GiSun, GiTier};
+use crate::view_mode::GiView;
 
 /// Photon's parts' settings.
 #[derive(Debug, Clone, Copy)]
@@ -234,6 +235,12 @@ impl Technique for PhotonTechnique {
             }
             None => None,
         };
+        // The radiance cache's view needs the cache; without it no view is drawn (black, as
+        // Photon's views are under other GI).
+        let gi_view = frame
+            .view_mode
+            .gi_view()
+            .filter(|v| *v != GiView::RadianceCache || table.is_some());
         let parts = self.parts(frame.device, frame.compiler)?;
         parts.gather.set_cache(table);
         let eye = frame.camera.w_axis.truncate();
@@ -267,14 +274,14 @@ impl Technique for PhotonTechnique {
                     gather.record(frame.device, &screen, parts.tracer.as_ref(), &scene, voxel)?;
                 parts.cache.add_gather(work);
             }
-            if let Some(view) = frame.view_mode.gi_view() {
+            if let Some(view) = gi_view {
                 let pass = match &mut parts.view {
                     Some(p) => p,
                     None => parts
                         .view
                         .insert(ViewPass::new(frame.device, frame.compiler)?),
                 };
-                let work = pass.record(frame.device, &screen, &scene, voxel, view)?;
+                let work = pass.record(frame.device, &screen, &scene, voxel, view, table)?;
                 parts.cache.set_view(work);
             }
         }
@@ -287,9 +294,7 @@ impl Technique for PhotonTechnique {
                 .reflect
                 .as_ref()
                 .map_or([None; 3], |r| r.each_ref().map(Gather::target_index)),
-            view: frame
-                .view_mode
-                .gi_view()
+            view: gi_view
                 .and(parts.view.as_ref())
                 .and_then(ViewPass::target_index),
         }))
