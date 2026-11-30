@@ -200,3 +200,53 @@ fn phase_function_is_normalized_and_peaks_forward() {
     };
     assert!(forward.phase(1.0) > forward.phase(0.0) && forward.phase(0.0) > forward.phase(-1.0));
 }
+
+/// Directions drawn by `sample_phase` (M9 9.8b1: the path tracer's fog lit by what it sees) have
+/// the phase function as their density about the axis: unit length, mean cosine g (the
+/// Henyey–Greenstein asymmetry), and each tenth of the cosine's range drawn as often as the
+/// phase function's integral over it says, within 2%.
+#[test]
+fn phase_sampling_draws_directions_by_the_phase_function() {
+    let axis = Vec3::new(0.3, -0.8, 0.5).normalize();
+    for g in [-0.6, 0.0, 0.3, 0.8] {
+        let fog = Fog {
+            anisotropy: g,
+            ..Fog::default()
+        };
+        // The cosine depends on u alone: many u strata (a coarse grid quantizes the bins' shares
+        // by more than the bar), a few turns about the axis.
+        let (us, ws) = (100_000, 4);
+        let mut bins = [0u32; 10];
+        let mut mean_cos = 0.0f64;
+        for i in 0..us {
+            for j in 0..ws {
+                let (u, w) = ((i as f32 + 0.5) / us as f32, (j as f32 + 0.5) / ws as f32);
+                let d = fog.sample_phase(axis, u, w);
+                assert!((d.length() - 1.0).abs() < 1e-4, "g = {g}: |{d}|");
+                let cos = d.dot(axis).clamp(-1.0, 1.0);
+                mean_cos += f64::from(cos);
+                bins[(((cos + 1.0) / 0.2) as usize).min(9)] += 1;
+            }
+        }
+        let n = f64::from(us * ws);
+        let mean_cos = mean_cos / n;
+        assert!(
+            (mean_cos - f64::from(g)).abs() < 0.01,
+            "g = {g}: mean cosine {mean_cos}"
+        );
+        for (b, &count) in bins.iter().enumerate() {
+            let steps = 2_000;
+            let want: f64 = (0..steps)
+                .map(|k| {
+                    let mu = -1.0 + 0.2 * b as f32 + (k as f32 + 0.5) * 0.2 / steps as f32;
+                    f64::from(fog.phase(mu) * 2.0 * std::f32::consts::PI * 0.2 / steps as f32)
+                })
+                .sum();
+            let got = f64::from(count) / n;
+            assert!(
+                (got - want).abs() <= 0.02 * want + 1e-4,
+                "g = {g}: cosines in bin {b}: {got} vs the phase function's {want}"
+            );
+        }
+    }
+}

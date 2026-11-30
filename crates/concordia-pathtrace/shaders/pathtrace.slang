@@ -611,9 +611,23 @@ float3 direct(Ctx c, Surface s, float3 v, inout Rng rng, bool lights) {
     return sum;
 }
 
+// Where the fog's scattered light continues (`cpu.rs` `FogPath`, M9 9.8b1): one of the camera's
+// fog segments' scattering points, kept with probability 1 / the segments so far.
+struct FogPath { Ray ray; float3 beta; uint seen; };
+
+// Offers a continuation; draws a number only from the second on.
+void offer(inout FogPath f, Ray ray, float3 beta, inout Rng rng) {
+    f.seen++;
+    if (f.seen == 1 || next(rng) * float(f.seen) < 1.0) { f.ray = ray; f.beta = beta; }
+}
+
 // The light the fog scatters once toward the camera along `ray` before `reach` (`through_fog`, M9
-// 9.8a2): one point drawn by optical depth, lit by every light it sees.
-float3 through_fog(Ctx c, Ray ray, float reach, inout Rng rng) {
+// 9.8a2): one point drawn by optical depth, lit by every light it sees; `onward` is the ray the
+// light it gathers from the scene arrives along, drawn by the phase function, and `weight` its
+// weight (M9 9.8b1; weight 0: none).
+float3 through_fog(Ctx c, Ray ray, float reach, inout Rng rng, out Ray onward, out float3 weight) {
+    onward = ray;
+    weight = float3(0.0);
     float u = next(rng);
     float scatter = 1.0 - exp(-fog_optical_depth(c.fog, ray.o, ray.d, reach));
     if (scatter <= 0.0) return float3(0.0);
@@ -630,25 +644,38 @@ float3 through_fog(Ctx c, Ray ray, float reach, inout Rng rng) {
         float through = transmittance_from(c, x, x, l, dist);
         if (through > 0.0) { sum += irradiance * phase * through; }
     }
-    return c.fog_albedo * scatter * sum;
+    weight = c.fog_albedo * scatter;
+    float cos_t = fog_sample_phase_cos(c.fog, next(rng));
+    float phi = 6.28318530718 * next(rng);
+    float sin_t = sqrt(max(1.0 - cos_t * cos_t, 0.0));
+    float3 across, up;
+    orthonormal_basis(ray.d, across, up);
+    onward.o = x;
+    onward.d = normalize(across * (cos(phi) * sin_t) + up * (sin(phi) * sin_t) + ray.d * cos_t);
+    onward.tmin = 0.0;
+    onward.tmax = INF;
+    return weight * sum;
 }
 
-// The radiance arriving along `ray` (not yet exposed): `cpu.rs` `trace`.
-float3 trace(Ctx c, Ray ray, inout Rng rng) {
+// One path from `ray` with throughput `beta` at `bounce` (`cpu.rs` `walk`); with `camera`, its fog
+// segments offer their continuations to `fog`.
+float3 walk(Ctx c, Ray ray, float3 beta, uint bounce, bool camera, inout Rng rng, inout FogPath fog) {
     float exposure = max(c.exposure, 1.17549435e-38);
-    float3 radiance = float3(0.0), beta = float3(1.0);
+    float3 radiance = float3(0.0);
     float last_pdf = -1.0;
-    uint bounce = 0, passes = 0;
+    uint passes = 0;
     for (;;) {
         // Whether the lights' direct light and emission here count (not at an indirect render's
         // first surface).
         bool kept = c.indirect == 0 || bounce > 0;
         Hit h = intersect(c, ray, false);
-        if (bounce == 0 && c.has_fog != 0) {
+        if (bounce == 0 && camera && c.has_fog != 0) {
             float reach = h.found ? h.t : INF;
             // An indirect render leaves out the lights' single scattering too (drawn either way).
-            float3 scattered = through_fog(c, ray, reach, rng);
+            Ray onward; float3 weight;
+            float3 scattered = through_fog(c, ray, reach, rng, onward, weight);
             if (kept) radiance += beta * scattered;
+            if (max3v(weight) > 0.0) offer(fog, onward, beta * weight, rng);
             beta *= exp(-fog_optical_depth(c.fog, ray.o, ray.d, reach));
         }
         if (!h.found) {
@@ -716,6 +743,21 @@ float3 trace(Ctx c, Ray ray, inout Rng rng) {
         ray.d = l;
         ray.tmin = 0.0;
         ray.tmax = INF;
+    }
+    return radiance;
+}
+
+// The radiance arriving along `ray` (not yet exposed): `cpu.rs` `trace`. The camera's path, then the
+// path the fog's light continues on from one of its scattering points (M9 9.8b1).
+float3 trace(Ctx c, Ray ray, inout Rng rng) {
+    FogPath fog;
+    fog.ray = ray;
+    fog.beta = float3(0.0);
+    fog.seen = 0;
+    float3 radiance = walk(c, ray, float3(1.0), 0, true, rng, fog);
+    if (fog.seen > 0) {
+        FogPath none = fog;
+        radiance += walk(c, fog.ray, fog.beta * float(fog.seen), 1, false, rng, none);
     }
     return radiance;
 }

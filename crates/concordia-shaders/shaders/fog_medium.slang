@@ -50,3 +50,12 @@ public float fog_phase(FogMedium m, float cos_theta) {
     float d = max(1.0 + g * g - 2.0 * g * cos_theta, 1e-6);
     return (1.0 - g * g) / (4.0 * 3.14159265358979 * d * sqrt(d));
 }
+
+// The cosine to the axis of a direction drawn with density `fog_phase` from uniform `u` (M9 9.8b1;
+// `Fog::sample_phase`, which also turns it about the axis).
+public float fog_sample_phase_cos(FogMedium m, float u) {
+    float g = m.g;
+    if (abs(g) < 1e-3) { return clamp(1.0 - 2.0 * u, -1.0, 1.0); }
+    float s = (1.0 - g * g) / (1.0 - g + 2.0 * g * u);
+    return clamp((1.0 + g * g - s * s) / (2.0 * g), -1.0, 1.0);
+}

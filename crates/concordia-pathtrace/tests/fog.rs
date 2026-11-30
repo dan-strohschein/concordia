@@ -297,6 +297,81 @@ fn traced_single_scatter_from_a_point_light_matches_the_integral() {
     }
 }
 
+/// Fog is lit by the surfaces it sees (M9 9.8b1), not only by the lights: inside a closed box
+/// whose black, non-reflecting walls glow at `L`, every point of the fog sees `L` in every direction, so a ray to
+/// a wall `d` away shows L × T(d) + albedo × L × (1 − T(d)), noise-free (within 0.5%). An
+/// indirect render keeps the scattered part (that light reached the fog off a surface) and leaves
+/// out the wall's own glow, as it leaves out a first surface's emission.
+#[test]
+fn traced_fog_is_lit_by_the_surfaces_it_sees() {
+    let glow = 0.6;
+    let half = 5.0;
+    let fog = Fog {
+        density: 0.15,
+        albedo: [0.8, 0.6, 0.4],
+        anisotropy: 0.4,
+        ..Fog::default()
+    };
+    let mut b = SceneBuilder::new();
+    let cube = cube(&mut b);
+    let slab = Slab {
+        base_color: [0.0, 0.0, 0.0, 1.0],
+        emissive: [glow; 3],
+        // No specular lobe either: the walls only glow.
+        metallic: 0.0,
+        specular: 0.0,
+        ..Slab::default()
+    };
+    let walls = b
+        .material(&Material {
+            nodes: [("s".to_owned(), MaterialNode::Slab(slab))].into(),
+            root: "s".to_owned(),
+            ..Material::default()
+        })
+        .unwrap();
+    b.instance(
+        cube,
+        Mat4::from_scale_rotation_translation(Vec3::splat(2.0 * half), Quat::IDENTITY, EYE),
+        walls,
+    );
+    b.fog(&fog).unwrap();
+    b.camera(
+        Mat4::from_translation(EYE),
+        &Camera {
+            projection: Projection::Orthographic {
+                height: 0.02,
+                near: 0.0,
+                far: 100.0,
+            },
+            exposure_ev100: (1.0f32 / 1.2).log2(),
+            tonemap: Tonemap::Linear,
+            ..Camera::default()
+        },
+    );
+    let scene = b.build().unwrap();
+    let t = fog.transmittance(EYE, Vec3::NEG_Z, half);
+    let scattered = Vec3::from_array(fog.albedo) * glow * (1.0 - t);
+    for (name, backend) in backends() {
+        for (light, want) in [
+            (
+                concordia_pathtrace::LightPaths::All,
+                Vec3::splat(glow * t) + scattered,
+            ),
+            (concordia_pathtrace::LightPaths::Indirect, scattered),
+        ] {
+            let s = Settings {
+                light,
+                ..settings(4, 16)
+            };
+            let got = mean(&render(&scene, &s, &backend).unwrap());
+            assert!(
+                (got - want).abs().max_element() <= 0.005 * want.max_element(),
+                "{name} {light:?}: {got} vs L × T + albedo × L × (1 − T) = {want}"
+            );
+        }
+    }
+}
+
 /// Fog is optional: a scene without it traces exactly as before, and a bad fog is refused.
 #[test]
 fn fog_is_validated_and_absent_fog_changes_nothing() {

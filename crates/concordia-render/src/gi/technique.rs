@@ -74,6 +74,9 @@ pub(crate) struct Prepared {
     /// A debug view's texture (half resolution) the forward pass shows in that view mode (M9
     /// 9.9b).
     pub view: Option<u32>,
+    /// A radiance cache lookup table (bindless, `radiance_cache.slang`) the froxel lighting volume
+    /// reads for fog and translucent surfaces (M9 9.8b1; `None`: they get no GI from it).
+    pub radiance: Option<u32>,
 }
 
 /// A diffuse GI technique.
@@ -235,6 +238,7 @@ mod tests {
                 screen_gi: None,
                 screen_reflection: [None; 3],
                 view: None,
+                radiance: None,
             }))
         }
         fn ray_queries(&self) -> bool {

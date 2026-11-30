@@ -136,26 +136,35 @@ impl RadianceCache {
         Ok((passes, self.table.index()))
     }
 
-    /// The lookup table: (cascades, reach), then each cascade's parameter block.
+    /// The lookup table over the cascades' parameter blocks.
     fn table_rows(&self) -> Result<Vec<[u32; 4]>, RenderError> {
         debug_assert!(self.cascades.len() <= MAX_CASCADES);
-        let mut rows = vec![[
-            self.cascades.len() as u32,
-            self.settings.reach.to_bits(),
-            0,
-            0,
-        ]];
-        for volume in &self.cascades {
-            let params = volume.params_index().ok_or_else(|| {
-                RenderError::InvalidSettings("radiance cache: a cascade has no probes yet".into())
-            })?;
-            rows.push([params, 0, 0, 0]);
-        }
-        Ok(rows)
+        let params = self
+            .cascades
+            .iter()
+            .map(|volume| {
+                volume.params_index().ok_or_else(|| {
+                    RenderError::InvalidSettings(
+                        "radiance cache: a cascade has no probes yet".into(),
+                    )
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(table_rows(self.settings.reach, &params))
     }
 }
 
-fn words(rows: &[[u32; 4]]) -> Vec<u8> {
+/// A lookup table `radiance_cache.slang` reads: (cascade count, `reach`), then each cascade's
+/// parameter block, finest first. Probe GI's one volume makes a table too (M9 9.8b1), so the
+/// froxel lighting volume reads either.
+pub(crate) fn table_rows(reach: f32, params: &[u32]) -> Vec<[u32; 4]> {
+    std::iter::once([params.len() as u32, reach.to_bits(), 0, 0])
+        .chain(params.iter().map(|&p| [p, 0, 0, 0]))
+        .collect()
+}
+
+/// The table's bytes.
+pub(crate) fn words(rows: &[[u32; 4]]) -> Vec<u8> {
     rows.iter()
         .flatten()
         .flat_map(|w| w.to_le_bytes())

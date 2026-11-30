@@ -10,7 +10,7 @@ use concordia_render_types::Fog;
 use super::FogSettings;
 
 /// Rows of the parameter block.
-pub(crate) const PARAM_ROWS: usize = 8;
+pub(crate) const PARAM_ROWS: usize = 9;
 
 /// The view depth (metres along the view axis) of depth coordinate `w` (0..=1).
 pub fn depth_at(w: f32, max_distance: f32) -> f32 {
@@ -57,12 +57,13 @@ impl FroxelCamera {
 }
 
 /// The parameter block: grid and reach; camera rows; projection; medium; albedo; the volume's
-/// scattering and integrated textures' bindless (3D) indices.
+/// scattering and integrated textures' bindless (3D) indices; then the lighting volume's (M9
+/// 9.8b1: its three textures and the radiance cache table + 1, zeros without it).
 pub(crate) fn param_rows(
     settings: &FogSettings,
     camera: &FroxelCamera,
     fog: &Fog,
-    textures: [u32; 2],
+    (textures, light): ([u32; 2], [u32; 4]),
 ) -> [[u32; 4]; PARAM_ROWS] {
     let f = |v: Vec4| v.to_array().map(f32::to_bits);
     let m = camera.world;
@@ -95,6 +96,7 @@ pub(crate) fn param_rows(
         )),
         f(Vec4::new(ar, ag, ab, 0.0)),
         [textures[0], textures[1], 0, 0],
+        light,
     ]
 }
 

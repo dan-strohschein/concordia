@@ -3,9 +3,10 @@
 
 use concordia_assets::{AssetRef, Material, MeshData};
 
+use super::photon::radiance_cache::{table_rows, words};
 use super::probe_volume::{ProbeVolume, VolumeFrame};
 use super::technique::{GiFrame, Prepared, ScreenInputs, Technique};
-use super::{GiInstance, GiScene, GiSettings};
+use super::{GiInstance, GiScene, GiSettings, Slot};
 use crate::RenderError;
 
 /// DDGI-style probes around the camera (`[render] gi = "probes"`).
@@ -13,6 +14,9 @@ use crate::RenderError;
 pub(crate) struct ProbeTechnique {
     scene: GiScene,
     volume: ProbeVolume,
+    /// The volume as a one-cascade radiance cache table (M9 9.8b1: the froxel lighting volume's
+    /// source).
+    table: Slot,
 }
 
 impl ProbeTechnique {
@@ -21,6 +25,7 @@ impl ProbeTechnique {
         Self {
             scene: GiScene::default(),
             volume: ProbeVolume::new(settings),
+            table: Slot::default(),
         }
     }
 }
@@ -71,12 +76,20 @@ impl Technique for ProbeTechnique {
             },
             &self.scene,
         )?;
-        Ok(self.volume.params_index().map(|params| Prepared {
+        let Some(params) = self.volume.params_index() else {
+            return Ok(None);
+        };
+        // No gather reads it, so it has no reach.
+        let rows = table_rows(0.0, &[params]);
+        self.table
+            .write(frame.device, &words(&rows), "probe cache table")?;
+        Ok(Some(Prepared {
             passes,
             screen_gi: None,
             screen_reflection: [None; 3],
             view: None,
             params: Some(params),
+            radiance: Some(self.table.index()),
         }))
     }
 }

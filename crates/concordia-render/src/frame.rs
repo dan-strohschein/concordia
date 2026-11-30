@@ -140,6 +140,8 @@ pub(crate) struct FrameParams<'a> {
     pub(crate) gi_view: Option<u32>,
     /// The fog volume's parameter block (bindless; None: no fog; M9 9.8a2).
     pub(crate) fog: Option<u32>,
+    /// The same block when it holds the lighting volume (bindless; None: none; M9 9.8b1).
+    pub(crate) volume_light: Option<u32>,
 }
 
 /// The environment as the shader sees it.
@@ -213,7 +215,12 @@ pub(crate) fn frame_block(p: &FrameParams<'_>) -> Vec<u8> {
     // GI's debug view (M9 9.9b), the last row.
     let view = [p.gi_view.map_or(0, |i| i + 1), 0, 0, 0];
     out.extend(view.iter().flat_map(|w| w.to_le_bytes()));
-    let fog = [p.fog.map_or(0, |i| i + 1), 0, 0, 0];
+    let fog = [
+        p.fog.map_or(0, |i| i + 1),
+        p.volume_light.map_or(0, |i| i + 1),
+        0,
+        0,
+    ];
     out.extend(fog.iter().flat_map(|w| w.to_le_bytes()));
     out
 }
