@@ -1,7 +1,94 @@
 # M11: Advanced particles (Sparx)
-Status: Planned (ADR-0015) · Depends on: M1 (RHI compute and `DispatchIndirect`, render graph, `concordia-shaders` `ShaderLibrary`, asset hot reload, `render.stats`, `ViewMode`s, goldens); M2 (signals 2.0b, materials 2.3b, scripts 2.6, replay 2.8); M3 Studio (roster, `studio sync`); M10 10.7 or M4 4.3 (indirect draws) and M4 4.1 (perf harness) reused if they land first · Detail level: **Outline; needs refinement after M2** · Estimated effort: ~19 weeks (range 15–25), author plus agents
+Status: Planned (ADR-0015) · **Refined 2026-11-29 against the code after M2, M4, M8 and M9; decisions V1–V12 await the author's approval** · Depends on: M1 (compute, render graph, `ShaderLibrary`, hot reload, `render.stats`); M2 (signals, materials, scripts, replay; gate passed 2026-11-23); M3 Studio (roster, `studio sync`); M4 (indirect draws 4.3a, deterministic prefix sums 4.4, per-pass timing 4.1, TAA reactive mask 4.6, the Vulkan backend 4.1v); M9 (the sorted translucent pass 9.8a1, fog 9.8a2, the lighting volume 9.8b1, the global distance field 9.2); M7 7.0b for budgets · Detail level: **Refined; 11.0 ready to execute, later phases refined as each starts** · Estimated effort: ~18.5 weeks (range 14–23), author plus agents
 
-> Outline plan with phase breakdowns and test lists. Refine in phase 11.0, once M2's material renderer (2.3b) and the port's first levels exist: measure compute and draw throughput on the reference machine, spike the three risky pieces (Slang `#line` attribution, atomics and indirect draws on Metal), fix the gate budgets, and settle the open questions.
+> *(Original outline; superseded where the refinement above disagrees.)* Outline plan with phase breakdowns and test lists. Refine in phase 11.0, once M2's material renderer (2.3b) and the port's first levels exist: measure compute and draw throughput on the reference machine, spike the three risky pieces (Slang `#line` attribution, atomics and indirect draws on Metal), fix the gate budgets, and settle the open questions.
+
+## M11 refinement (2026-11-29, against the code after M2, M4, M8 and M9)
+**Decisions V1–V12 below are recommendations awaiting the author's approval.** Where this section disagrees with the phase text further down, this section wins. Unlike M10, the outline's core still stands: **no particle code exists** (no `concordia-sparx`, no `.vfx.ron`, no `vfx.*` tools). What changed is what Sparx can build on.
+
+> **Implementing agent, start here.** Read `plans/README.md`, this section, then ADR-0015. Work one step at a time: one branch `m11/11.<n>-…` from `main`, one PR, test-first, with an *As built* entry and the Status line updated in the same PR. Perf is measured and reported, never a failing test; budgets go to M7 (V10). Cases that miss a quality bar are asserted as known gaps (`tests/src/known_gap.rs`), never left out. Test GPU code on both backends (Vulkan on the RTX 3090, Metal on the M3 Pro).
+
+### What is built (checked in code, 2026-11-29)
+- **Indirect draws:** `Command::DrawIndirect` and `Command::DrawIndexedIndirect` exist on Metal and Vulkan (M4 4.3a, D5). **The outline's phase 11.7 is done**, and spike 3 (indirect instanced draws from a compute-written buffer with no CPU wait) is retired: the meshlet path does exactly that.
+- **Deterministic compaction:** `concordia-render::scan` (`scan.slang`, M4 4.4) is a deterministic GPU exclusive prefix sum, "integer sums in a fixed tree, so the result is the same on every run and backend"; its header already names M11 as a user. Open question 5 is answered by it (V4).
+- **Atomics:** storage-buffer and fragment-shader atomics are in `RhiCaps` and used by VSM page marking (M4 4.7). Spike 2 shrinks to a throughput measurement.
+- **The Vulkan backend** (M4 4.1v; the RTX 3090 since M8 8.12): every Sparx kernel and renderer runs on both backends. The outline's "Vulkan when it exists" is out of date.
+- **Perf:** per-pass GPU timing, `concordia perf run`, budget files and `tests/perf/reference.ron` (M4 4.1, M8 8.13). The outline's perf-plumbing deliverable is done.
+- **Shaders:** `ShaderLibrary` hot reload with `ReloadOutcome`, `CompileRequest` (path-based; MSL and SPIR-V targets), `Diagnostic { file, line, col }`, the content-addressed cache (`CachedCompiler`), and since #227 a test shader cache shared by test processes. Spike 1 (`#line` attribution) is still open and must now pass on both MSL and SPIR-V.
+- **Transparency and the frame:** a sorted translucent forward pass with the TAA reactive mask (M9 9.8a1); froxel fog applied to opaque and blended surfaces through `fogged` (9.8a2); a lighting volume of six irradiances per froxel fed from Photon's radiance cache or the probes (9.8b1); a depth prepass every frame Photon or VSM runs (9.0b4).
+- **Scene queries on the GPU:** the global signed distance field clipmap (M9 9.2, `concordia-sdf`), sampled by Photon's tracers. Particles can collide against it, not only against the depth buffer.
+- **Gameplay and tooling:** Terra signals, templates and presentation-only components (M2); replay and checkpoint hashes (M2 2.8); the Studio roster with a `vfx-artist` role written but disabled (`crates/concordia-studio/roster/team.toml`, `enabled = false`); per-role tool budgets (ADR-0073); the known-gap mechanism (M9 9.6c).
+- **Waiting on M11 elsewhere:** M8's small debris stays a fragment without collision until it can become a particle burst (M8 8.5a, "turning small debris into particles waits for M11"); M2's port ledger keeps particle effects `untranslated`.
+
+### Decisions (V1–V12; recommendations, awaiting approval)
+- **V1: the outline's architecture stands** (ADR-0015's four choices: `.vfx.ron`, template codegen, GPU-driven execution, the agent hot-reload loop), as do its open-question recommendations 1–4 and 6–8, 10–15 (file and API names `vfx`, the VFX artist owning `vfx_validate`/`vfx_stats`, the GPU-free `concordia-sparx` plus `concordia-render::sparx`, per-tick updates, no edit-world preview, no simulation stages, pools per definition, no hook at first).
+- **V2: phase 11.7 is dropped as built work.** Sparx uses the existing indirect commands; ADR-0241 references ADR-0222's original intent and M4's D5 instead of recording new commands. The phase becomes a 0.5-week check that the sprite and ribbon renderers' vertex pulling works with `DrawIndirect` on both backends (folded into 11.8).
+- **V3: 11.0's spikes shrink to one.** Spike 1 (`#line` directives in generated Slang reported at the module's file and line) on **both** MSL and SPIR-V; the fallback (a line map beside each generated file) stays. Spike 2 becomes a measurement only (atomics are proven); spike 3 is retired.
+- **V4: deterministic compaction by default, through `scan`.** Alive lists are built by prefix sums over alive flags (`scan.slang`), so slot order and blended images are identical run to run; atomics keep only the counters. Open question 5 is closed. Atomic appends are not built unless 11.0 measures prefix sums more than 0.1 ms slower at 1M particles.
+- **V5: particles composite inside the existing translucent pass,** not a separate pass. They sort with blended surfaces by view depth at the granularity of an emitter instance (a bounds centroid), particles inside an emitter sorted by `sort.rs`, and write the TAA reactive mask as blended surfaces do (9.8a1). Additive emitters skip sorting.
+- **V6: lit particles read M9's lighting volume, and fog applies to particles** (the outline's non-goal is now cheap). Open question 9 becomes: a closure budget of 1 (unlit, or single-slab lit), where *lit* means direct light from the clustered lights plus indirect light from the 9.8b1 lighting volume at the particle's position, and fog applied through `fogged` with the particle's coverage. Without Photon, the probes' volume is used (as 9.8b1 does); with GI off, direct light only.
+- **V7: a sixth data interface, `scene_sdf`,** for collision against the global distance field (M9 9.2): it works off-screen, where `scene_depth` collision can't. `scene_depth` stays, for devices or projects without Photon's clipmap. The gate's spark fountain checks both.
+- **V8: particles cast no shadows in M11.** M10's translucent-shadow transmittance layers (M10 S5) are the seam; casting into them is a later item, recorded in `later-backlog.md`.
+- **V9: M8's debris becomes the first in-engine user.** M8's fragments below the size cutoff turn into a Sparx burst with no gameplay effect (open question 13's recommendation), in a small step after 11.8 (11.8b), with M8's debris budget test extended.
+- **V10: perf is measured and reported, never asserted** (as M9's P4 and M10's S9). The outline's gate item 8 becomes a reported target; budgets are written with M7 7.0b's measurement on both reference machines and live in M7.
+- **V11: M5 cross-reference.** Open question 12 (Godot particles mapped to `.vfx.ron`) is recommended *yes*; M5's plan doesn't mention particles yet. A note goes into `plans/M5-bring-your-game.md` with this refinement's merge.
+- **V12: ADR numbers stay** (0240–0243); ADR-0241 no longer records indirect draw commands (V2) and gains the compaction (V4) and transparency composition (V5) decisions.
+
+### Phases, revised
+| Phase | Status | Change |
+|---|---|---|
+| 11.0 Refinement, spikes, measurement | planned | V3: one spike (`#line` on MSL and SPIR-V); throughput measurements on both machines; gate files fail first |
+| 11.1 Effect format and schema | planned | unchanged |
+| 11.2 Attribute layouts and pools | planned | unchanged |
+| 11.3 Module contract and library | planned | unchanged |
+| 11.4 Template codegen | planned | kernels compile through `CachedCompiler`; both targets |
+| 11.5 Component, triggers, clock | planned | unchanged |
+| 11.6 GPU spawn and update | planned | V4: alive lists by `scan`; both backends |
+| ~~11.7 Indirect draws~~ | **done in M4** (4.3a) | V2; a vertex-pulling check folds into 11.8 |
+| 11.8 Sprite and mesh renderers | planned | V5: inside the translucent pass, reactive mask; V6: lit through the lighting volume, fogged |
+| **11.8b M8 debris as particles** (new) | planned | V9 |
+| 11.9 Ribbons | planned | V5, V6 as for sprites |
+| 11.10 Data interfaces | planned | V7: `scene_sdf` added (six interfaces) |
+| 11.11 Hot reload, validation, telemetry | planned | unchanged |
+| 11.12 Studio enablement | planned | enable `vfx-artist` in `team.toml`; sync snapshots |
+| 11.13 Gate | planned | below |
+
+### Tests first, added by this refinement
+- **11.0:** `generated_kernel_errors_name_the_module_file_and_line` on MSL and SPIR-V (spike 1 as a test).
+- **11.6:** `alive_list_order_is_identical_run_to_run` (two runs, byte-identical attribute buffers); `compaction_uses_the_shared_scan` (no second prefix-sum implementation; a source check like the repo's no-duplicates rule).
+- **11.8:** `particles_sort_with_translucent_surfaces` (a sprite between two glass panels draws between them); `particles_write_the_reactive_mask`; `lit_sprite_receives_bounce_light_from_the_volume` (a sprite in a room lit only by bounce light matches the path tracer's indirect light at its position, within 9.8b1's 15 % bar); `fog_applies_to_particles` (coverage-weighted, as 9.8a2's translucent test); `unlit_and_additive_emitters_ignore_the_volume`.
+- **11.8b:** `small_debris_becomes_a_particle_burst` and M8's debris budget test still passing.
+- **11.10:** `sdf_collision_bounces_off_geometry_outside_the_view` (a fountain whose floor is off-screen: `scene_depth` misses it, `scene_sdf` doesn't); `sdf_interface_falls_back_cleanly_without_the_clipmap` (validation names the missing requirement).
+
+### Milestone gate, revised
+The outline's six scenes stay (campfire, spark fountain, comet trail, shard burst, million motes, brazier hall), with one more: **glass and fog** (a lit smoke column between two glass panels in fog, under Photon). Changes to the asserted items:
+- **Item 4 (images):** goldens per backend (Vulkan and Metal), mean FLIP ≤ 0.01; misses are known gaps.
+- **New item:** the glass-and-fog scene's sprites sort with the panels, are fogged, and take bounce light from the volume within 15 % of the path tracer.
+- **New item:** the spark fountain bounces off its off-screen step through `scene_sdf`.
+- **Item 8 (scale):** reported, never failing (V10); the outline's numbers become the targets in the report.
+- Items 1–3, 5–7 and 9 stand, on both backends.
+
+### Effort, re-estimated
+| Phase | Weeks |
+|---|---|
+| 11.0 Refinement, one spike, measurement | 0.5 |
+| 11.1–11.5 Format, layouts, modules, codegen, component | 6.5 |
+| 11.6 GPU spawn and update (both backends) | 2.5 |
+| 11.8 Sprite and mesh renderers (lit, fogged, sorted) | 2.5 |
+| 11.8b M8 debris as particles | 0.5 |
+| 11.9 Ribbons | 1 |
+| 11.10 Data interfaces (six) | 2 |
+| 11.11 Hot reload, validation, telemetry | 1.5 |
+| 11.12 Studio enablement | 0.5 |
+| 11.13 Gate | 1 |
+| **Total** | **~18.5 weeks** (range 14–23) |
+
+The outline's 19 weeks lose the indirect-draw phase, two spikes and the perf plumbing (about 2 weeks), and gain lit and fogged particles, `scene_sdf`, the debris step and two-backend coverage (about 1.5 weeks).
+
+### Open questions for the author (new)
+- **Q16: lit particles by default?** *Recommendation:* emitters choose `unlit` or `lit` explicitly (no default), so an agent writing a flame doesn't pay for lighting it doesn't want, and a smoke column gets the volume's bounce light when asked.
+- **Q17: sorting granularity.** Sorting every particle with every blended surface is exact but costly; per emitter instance against surfaces, per particle within an emitter (V5) can mis-order where two emitters interpenetrate. *Recommendation:* V5, with the case recorded; revisit if the port's effects show it.
+
 
 ## Goal & context
 The engine has no particles. M1 left them out, M2 reports the port's particle effects as unmapped (M2's open question on particles), and the default Studio team ships its VFX artist disabled for want of them.
