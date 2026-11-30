@@ -264,11 +264,11 @@ impl SurfaceCache {
         Ok(())
     }
 
-    /// This frame's cards to capture: every drawn instance's cards get atlas space (freed when
-    /// the instance goes); an instance that moved or changed material is captured again (and
-    /// every card relit, since what it shades or shadows changed); and those not captured are
-    /// scheduled within the budget, largest on screen (seen from `eye`) first.
-    pub(crate) fn plan(&mut self, world: &RenderWorld, eye: Vec3) -> Vec<CardJob> {
+    /// Notes the instances in `world` that went, moved or changed material since they were
+    /// captured (every card is relit and the gathers start over); the drawn cards. The technique
+    /// calls it before it records the frame's lighting and gathers, so they follow a change on
+    /// the frame it happens (M9 9.10a1); [`SurfaceCache::plan`] calls it again, finding nothing new.
+    pub(crate) fn track(&mut self, world: &RenderWorld) -> Seen {
         let mut seen = BTreeMap::new();
         for (item, draw) in world.draws.iter().enumerate() {
             let Some(cards) = self.cards.get(&draw.mesh) else {
@@ -284,6 +284,15 @@ impl SurfaceCache {
         if gone || changed {
             self.mark_dirty_all();
         }
+        seen
+    }
+
+    /// This frame's cards to capture: every drawn instance's cards get atlas space (freed when
+    /// the instance goes); an instance that moved or changed material is captured again (and
+    /// every card relit, since what it shades or shadows changed); and those not captured are
+    /// scheduled within the budget, largest on screen (seen from `eye`) first.
+    pub(crate) fn plan(&mut self, world: &RenderWorld, eye: Vec3) -> Vec<CardJob> {
+        let seen = self.track(world);
         let mut requests = Vec::new();
         let mut pending = Vec::new();
         self.missing.clear();
@@ -633,7 +642,7 @@ pub(crate) fn read_rgba(
 }
 
 /// Each drawn instance's card this frame: its draw, the card, its placement and material.
-type Seen = BTreeMap<(EntityId, usize), (usize, Card, Mat4, u64)>;
+pub(crate) type Seen = BTreeMap<(EntityId, usize), (usize, Card, Mat4, u64)>;
 
 /// A hash of `value` (materials are compared by reference).
 fn hash_of(value: &impl std::hash::Hash) -> u64 {

@@ -1,8 +1,8 @@
 // M9 9.8b1's lighting-volume bars and their known gaps (`tests/integration/volume_light.rs`,
 // `concordia_tests::known_gap`). Values are relative errors against the path tracer's indirect
 // light (0.15: within 15%). A case listed here may not score worse than `measured` + `margin`, and
-// fails once it meets `limit` until it is removed. Measured on the RTX 3090 (Vulkan), 2026-11-29;
-// the fixes are M7 7.0d's.
+// fails once it meets `limit` until it is removed. Measured on the RTX 3090 (Vulkan), 2026-11-29
+// (hardware) and 2026-11-30 (software: ray tracing masked, M9 9.10a1); the fixes are M7 7.0d's.
 GateGaps(
     // Path-tracer noise (1024 and 512 samples) and 8-bit steps between runs.
     margin: 0.03,
@@ -15,6 +15,9 @@ GateGaps(
             hardware: {
                 "probes": (measured: 0.2614, plan: "M7 7.0d"),
             },
+            software: {
+                "probes": (measured: 0.1918, plan: "M7 7.0d"),
+            },
         ),
         // The same, the worst 8 × 8 block.
         "fog_bounce_blocks": (
@@ -24,6 +27,9 @@ GateGaps(
             hardware: {
                 "probes": (measured: 0.3356, plan: "M7 7.0d"),
             },
+            software: {
+                "probes": (measured: 0.2593, plan: "M7 7.0d"),
+            },
         ),
         // A translucent panel's indirect diffuse light.
         "translucent_gi": (
@@ -32,6 +38,12 @@ GateGaps(
             // them per pixel, as before 9.8b1).
             hardware: {
                 "probes": (measured: 0.2422, plan: "M7 7.0d"),
+            },
+            // On the software path Photon's panel reads 25% over the tracer's (0.341 against
+            // 0.271; 11% with hardware ray tracing).
+            software: {
+                "photon": (measured: 0.2041, plan: "M7 7.0d"),
+                "probes": (measured: 0.3100, plan: "M7 7.0d"),
             },
         ),
     },
