@@ -27,6 +27,15 @@
 
 ---
 
+@const POOL_ALIGN
+@purpose Pool sizes round up to this (the struct alignment Slang gives `SparxPool`)
+@type u64
+@value 16
+@source_file crates/concordia-sparx/src/layout.rs
+@source_line 188
+
+---
+
 @const RESERVED_ATTRIBUTES
 @purpose Attribute names every emitter has, in lowercase; an emitter may not declare them again in any case
 @type [str]
@@ -235,6 +244,179 @@
 
 ---
 
+@type Builtin
+@kind enum
+@purpose A built-in particle attribute
+@variants
+  | Position — `Float3`, always present
+  | Velocity — `Float3`, always present
+  | Age — `F32` seconds since spawn, always present
+  | Lifetime — `F32` seconds the particle lives, always present
+  | Id — `U32` stable particle id, always present
+  | Color — `Float4`, optional
+  | Size — `Float2`, optional
+  | Rotation — `F32` radians, optional
+  | Mass — `F32`, optional
+  | RibbonId — `U32`, optional
+  | SpawnIndex — `U32`, optional
+@methods name, ty, always_present, from_name
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-sparx/src/layout.rs
+@source_line 33
+
+---
+
+@fn Builtin.name
+@purpose The attribute's name in modules, renderers and generated Slang
+@sig (self) -> str
+@source_file crates/concordia-sparx/src/layout.rs
+@source_line 78
+
+---
+
+@fn Builtin.ty
+@purpose Its type
+@sig (self) -> AttrType
+@source_file crates/concordia-sparx/src/layout.rs
+@source_line 95
+
+---
+
+@fn Builtin.always_present
+@purpose Whether every emitter has it, used or not
+@sig (self) -> bool
+@source_file crates/concordia-sparx/src/layout.rs
+@source_line 106
+
+---
+
+@fn Builtin.from_name
+@purpose The built-in with this name
+@sig (name: str) -> Builtin?
+@source_file crates/concordia-sparx/src/layout.rs
+@source_line 111
+
+---
+
+@type AttributeUse
+@kind struct
+@purpose How one user (a module in a stage, a renderer, a data interface) touches attributes, by name
+@fields
+  reads: set[str] — Attributes it reads
+  writes: set[str] — Attributes it writes
+  defaults: set[str] — Attributes it declares a default for (a read of them needs no writer)
+@implements [Debug, Clone, PartialEq, Eq, Default]
+@source_file crates/concordia-sparx/src/layout.rs
+@source_line 120
+
+---
+
+@type AttributeRegion
+@kind struct
+@purpose One attribute's region in the pool
+@fields
+  name: str — Attribute name
+  ty: AttrType — Its type
+  builtin: Builtin? — The built-in it is, if any
+  offset: u64 — Byte offset of element 0 from the instance's pool start
+  stride: u32 — Bytes per element
+  size: u64 — Bytes of the region (`capacity * stride`)
+@methods alignment
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-sparx/src/layout.rs
+@source_line 157
+
+---
+
+@fn AttributeRegion.alignment
+@purpose The region's required start alignment in bytes
+@sig (self) -> u32
+@calls [gpu_alignment]
+@source_file crates/concordia-sparx/src/layout.rs
+@source_line 174
+
+---
+
+@type AttributeLayout
+@kind struct
+@purpose The attributes an emitter allocates and their regions, in layout order
+@fields
+  capacity: u32
+  regions: [AttributeRegion]
+  pool_bytes: u64
+@methods new, capacity, regions, region, bytes_per_particle, pool_bytes, instance_offset, slang_declarations
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-sparx/src/layout.rs
+@source_line 181
+
+---
+
+@fn AttributeLayout.new
+@purpose The layout for an emitter of `capacity` with `custom` attributes, given every user's `uses`
+@sig (capacity: u32, custom: dict[str, AttrType], uses: [AttributeUse]) -> AttributeLayout ! [VfxDiagnostic]
+@calls [Builtin.from_name, concordia-core.did_you_mean, gpu_stride, align, gpu_alignment]
+@source_file crates/concordia-sparx/src/layout.rs
+@source_line 201
+
+---
+
+@fn AttributeLayout.capacity
+@purpose Slots per instance
+@sig (self) -> u32
+@source_file crates/concordia-sparx/src/layout.rs
+@source_line 304
+
+---
+
+@fn AttributeLayout.regions
+@purpose The allocated attributes in layout order
+@sig (self) -> [AttributeRegion]
+@source_file crates/concordia-sparx/src/layout.rs
+@source_line 309
+
+---
+
+@fn AttributeLayout.region
+@purpose The region of `name`, if allocated
+@sig (self, name: str) -> AttributeRegion?
+@source_file crates/concordia-sparx/src/layout.rs
+@source_line 314
+
+---
+
+@fn AttributeLayout.bytes_per_particle
+@purpose GPU bytes per particle slot (the sum of strides; what `vfx.validate` reports)
+@sig (self) -> u32
+@source_file crates/concordia-sparx/src/layout.rs
+@source_line 319
+
+---
+
+@fn AttributeLayout.pool_bytes
+@purpose Bytes of one instance's pool (every region, padded to 16)
+@sig (self) -> u64
+@source_file crates/concordia-sparx/src/layout.rs
+@source_line 324
+
+---
+
+@fn AttributeLayout.instance_offset
+@purpose Where instance `n`'s pool starts in the definition's shared buffer
+@sig (self, n: u32) -> u64
+@source_file crates/concordia-sparx/src/layout.rs
+@source_line 329
+
+---
+
+@fn AttributeLayout.slang_declarations
+@purpose The Slang declarations 11.4's kernels include
+@sig (self) -> str
+@calls [slang_type]
+@source_file crates/concordia-sparx/src/layout.rs
+@source_line 338
+
+---
+
 @type DiagnosticKind
 @kind enum
 @purpose What kind of check a diagnostic comes from (ADR-0240; `Contract` and `Compile` arrive with 11.1b and 11.4).
@@ -288,6 +470,38 @@
 @calls [concordia-scene.write_document]
 @source_file crates/concordia-sparx/src/format.rs
 @source_line 268
+
+---
+
+@fn gpu_stride
+@purpose The bytes one element of `ty` takes in a GPU array
+@sig (ty: AttrType) -> u32
+@source_file crates/concordia-sparx/src/layout.rs
+@source_line 130
+
+---
+
+@fn gpu_alignment
+@purpose The alignment of an array of `ty` (its region's start)
+@sig (ty: AttrType) -> u32
+@calls [gpu_stride]
+@source_file crates/concordia-sparx/src/layout.rs
+@source_line 139
+
+---
+
+@fn slang_type
+@purpose The Slang spelling of `ty`
+@sig (ty: AttrType) -> str
+@source_file crates/concordia-sparx/src/layout.rs
+@source_line 144
+
+---
+
+@fn align
+@sig (value: u64, to: u64) -> u64
+@source_file crates/concordia-sparx/src/layout.rs
+@source_line 190
 
 ---
 

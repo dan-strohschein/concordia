@@ -8,6 +8,7 @@
 //! ```
 
 pub mod format;
+pub mod layout;
 pub mod validate;
 
 pub use format::{Effect, Emitter, write_effect};
