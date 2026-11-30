@@ -891,7 +891,8 @@
 @fields
   root: PathBuf — Project root
   manifest: Manifest — `concordia.toml` (defaults if the file is absent)
-@methods load, engine_config, engine_config_for, input_map, main_camera_ev100, closure_budget, backend_choice, render_backend, render_backend_with, modules, modules_for, audio_settings, audio_module, scripts_config
+  caps_mask: CapsMask? — Features hidden from the devices the modules open (`None`: `CONCORDIA_CAPS_MASK`'s); set by `with_caps_mask` [src: crates/concordia-app/src/project.rs:34-35]
+@methods load, with_caps_mask, engine_config, engine_config_for, input_map, main_camera_ev100, closure_budget, backend_choice, render_backend, render_backend_with, modules, modules_for, audio_settings, audio_module, scripts_config
 @implements [Debug, Clone]
 @source_file crates/concordia-app/src/project.rs
 @notes Both fields are `pub`, so a manifest changed after `load` skips load's checks (e.g. Project.closure_budget then silently drops an invalid budget) [src: crates/concordia-app/src/project.rs:31-33, crates/concordia-app/src/project.rs:154]
@@ -906,6 +907,15 @@
 @source_line 62
 @errors AppError::Manifest — read error other than NotFound; TOML/serde error (including unknown keys); a path that escapes; closure_budget outside 1..=8 [src: crates/concordia-app/src/project.rs:64-80]
 @post Reads no other files; referenced files (input map, buses, scene) are read later, when modules are built
+
+---
+
+@fn Project.with_caps_mask
+@purpose The project with `mask`'s features hidden from the devices its modules open (renderer, path tracer, cloth), whatever `CONCORDIA_CAPS_MASK` says: tests run each fallback path in one process (M9 9.10a2)
+@sig (self, mask: CapsMask) -> Project
+@source_file crates/concordia-app/src/project.rs
+@source_line 185
+@post The modules' DeviceFactory opens `new_headless_masked(backend, mask)`; with no mask, `new_headless(backend)` (the environment's mask) [src: crates/concordia-app/src/project.rs:191-197]
 
 ---
 

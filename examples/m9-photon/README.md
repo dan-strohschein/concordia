@@ -16,8 +16,8 @@ references add a high three-quarter view from a corner (`m9_<scene>_eye`, `m9_<s
   wall; the dynamics gate (9.6) closes it, lets GI settle, and opens it.
 - **`gallery`**: a tall mirror, a glossy ball and a clear-coated block under two spot lights and a
   ceiling fill.
-- **`fog_hall`**: a 20 m hall with a sunbeam through two high windows and two glowing lamps; its
-  fog and translucent screen arrive with 9.8a.
+- **`fog_hall`**: a 20 m hall with a sunbeam through two high windows and two glowing lamps, filled
+  with fog (0.04 per metre), a translucent screen (alpha 0.35) standing across it before the lamps.
 
 ## Licence
 

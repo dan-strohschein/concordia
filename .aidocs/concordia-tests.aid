@@ -12,7 +12,6 @@
   CONCORDIA_GOLDEN_KEEP: str — read by keep
   CONCORDIA_REVIEW_DIR: str — read by keep_for_review
 @aid_version 0.2
-@code_version git:9d881b8e
 
 ---
 
@@ -1234,17 +1233,26 @@
 @fields
   engine: Engine
   session: SessionId
-@methods open, call, trace, screenshot, screenshot_mode
+@methods open, open_masked, call, trace, screenshot, screenshot_mode
 @source_file tests/src/reference.rs
-@source_line 248
+@source_line 280
 
 ---
 
 @fn Session.open
 @sig (file: ReferenceFile) -> Session ! str
+@calls [Session.open_masked]
+@source_file tests/src/reference.rs
+@source_line 286
+
+---
+
+@fn Session.open_masked
+@purpose [`Session::open`] on devices with `mask` hidden (None: `CONCORDIA_CAPS_MASK`'s)
+@sig (file: ReferenceFile, mask: CapsMask?) -> Session ! str
 @calls [concordia-app.Project.load, fail, concordia-api.Engine.new, Session.call]
 @source_file tests/src/reference.rs
-@source_line 254
+@source_line 291
 
 ---
 
@@ -1252,7 +1260,7 @@
 @sig (mut self, method: str, params: Value) -> Value ! str
 @calls [concordia-api.Engine.call, fail]
 @source_file tests/src/reference.rs
-@source_line 284
+@source_line 327
 
 ---
 
@@ -1260,7 +1268,7 @@
 @sig (mut self, file: ReferenceFile, seed: u32) -> Traced ! str
 @calls [reference::view, concordia-pathtrace.module::trace, fail]
 @source_file tests/src/reference.rs
-@source_line 290
+@source_line 333
 
 ---
 
@@ -1268,7 +1276,7 @@
 @sig (mut self, file: ReferenceFile) -> RgbaImage ! str
 @calls [Session.screenshot_mode]
 @source_file tests/src/reference.rs
-@source_line 306
+@source_line 349
 
 ---
 
@@ -1277,7 +1285,7 @@
 @sig (mut self, file: ReferenceFile, mode: str?) -> RgbaImage ! str
 @calls [reference::view, Session.call, concordia-testkit.RgbaImage.from_png]
 @source_file tests/src/reference.rs
-@source_line 311
+@source_line 354
 
 ---
 
@@ -1314,7 +1322,7 @@
   actor: str
   project: PathBuf
   materials: dict[str, str]
-@methods open, actor, call, import_materials, material, place, block, generate, fresh, save, camera
+@methods open, open_masked, open_on, actor, call, import_materials, material, place, block, generate, fresh, save, camera
 @source_file tests/src/scene_build.rs
 @source_line 28
 
@@ -1323,9 +1331,26 @@
 @fn SceneBuilder.open
 @purpose Opens `project` as `actor` (a `tool:` actor), introducing the session as `client`
 @sig (project: Path, actor: str, client: str) -> SceneBuilder ! dyn Error
-@calls [concordia-app.Project.load, concordia-api.Engine.new, concordia-app.Project.engine_config, SceneBuilder.call]
+@calls [SceneBuilder.open_on, concordia-app.Project.load]
 @source_file tests/src/scene_build.rs
 @source_line 38
+
+---
+
+@fn SceneBuilder.open_masked
+@purpose [`SceneBuilder::open`] on devices with `mask`'s features hidden, whatever `CONCORDIA_CAPS_MASK` says (M9 9.10a2:...
+@sig (project: Path, actor: str, client: str, mask: CapsMask) -> SceneBuilder ! dyn Error
+@calls [concordia-app.Project.load, concordia-app.Project.with_caps_mask, SceneBuilder.open_on]
+@source_file tests/src/scene_build.rs
+@source_line 44
+
+---
+
+@fn SceneBuilder.open_on
+@sig (loaded: Project, actor: str, client: str) -> SceneBuilder ! dyn Error
+@calls [concordia-api.Engine.new, concordia-app.Project.engine_config, SceneBuilder.call]
+@source_file tests/src/scene_build.rs
+@source_line 54
 
 ---
 
@@ -1333,7 +1358,7 @@
 @purpose The acting tool
 @sig (self) -> str
 @source_file tests/src/scene_build.rs
-@source_line 54
+@source_line 70
 
 ---
 
@@ -1342,7 +1367,7 @@
 @sig (mut self, method: str, params: Value) -> Value ! dyn Error
 @calls [concordia-api.Engine.call]
 @source_file tests/src/scene_build.rs
-@source_line 59
+@source_line 75
 
 ---
 
@@ -1351,7 +1376,7 @@
 @sig (mut self, paths: [str]) -> None ! dyn Error
 @calls [SceneBuilder.call]
 @source_file tests/src/scene_build.rs
-@source_line 66
+@source_line 82
 
 ---
 
@@ -1359,7 +1384,7 @@
 @purpose The asset ref of material `name` (`materials/<name>.material.ron`, imported)
 @sig (self, name: str) -> str
 @source_file tests/src/scene_build.rs
-@source_line 78
+@source_line 94
 
 ---
 
@@ -1368,7 +1393,7 @@
 @sig (mut self, name: str, mesh: str, material: str, at: [f32; 3], scale: [f32; 3]) -> None ! dyn Error
 @calls [SceneBuilder.material, SceneBuilder.call]
 @source_file tests/src/scene_build.rs
-@source_line 83
+@source_line 99
 
 ---
 
@@ -1377,7 +1402,7 @@
 @sig (mut self, name: str, material: str, at: [f32; 3], size: [f32; 3]) -> None ! dyn Error
 @calls [SceneBuilder.place]
 @source_file tests/src/scene_build.rs
-@source_line 104
+@source_line 120
 
 ---
 
@@ -1386,7 +1411,7 @@
 @sig (mut self, path: str, request: Value, seed: u64) -> str ! dyn Error
 @calls [SceneBuilder.call]
 @source_file tests/src/scene_build.rs
-@source_line 115
+@source_line 131
 
 ---
 
@@ -1395,7 +1420,7 @@
 @sig (mut self, path: str, name: str) -> None ! dyn Error
 @calls [SceneBuilder.call]
 @source_file tests/src/scene_build.rs
-@source_line 135
+@source_line 151
 
 ---
 
@@ -1404,7 +1429,7 @@
 @sig (mut self) -> None ! dyn Error
 @calls [SceneBuilder.call]
 @source_file tests/src/scene_build.rs
-@source_line 149
+@source_line 165
 
 ---
 
@@ -1413,7 +1438,7 @@
 @sig (mut self, eye: Vec3, target: Vec3, lens: Lens) -> None ! dyn Error
 @calls [concordia-render-types.Projection.default, concordia-render.View.world_matrix, SceneBuilder.call]
 @source_file tests/src/scene_build.rs
-@source_line 156
+@source_line 172
 
 ---
 
@@ -2125,10 +2150,28 @@
 
 @fn render_with_views
 @purpose As [`render_with_frames`], also capturing the settled view in each of view modes `modes` (e.g. `roughness_metallic`,...
-@sig (name: str, scene: str?, golden: Path, (technique,gi): (str, Value?), frames: u32, modes: [str]) -> (RgbaImage, RgbaImage, [RgbaImage]) ! str
-@calls [concordia-testkit.Golden.new, concordia-testkit.Golden.reference, fail, concordia-testkit.RgbaImage.from_png, Session.open, Session.call, Session.screenshot, Session.screenshot_mode]
+@sig (name: str, scene: str?, golden: Path, settings: (str, Value?), frames: u32, modes: [str]) -> (RgbaImage, RgbaImage, [RgbaImage]) ! str
+@calls [render_settled_views]
 @source_file tests/src/reference.rs
 @source_line 142
+
+---
+
+@fn render_masked
+@purpose As [`render_with_frames`] (no other scene) on devices with `mask`'s features hidden, whatever `CONCORDIA_CAPS_MASK`...
+@sig (name: str, golden: Path, settings: (str, Value?), frames: u32, mask: CapsMask) -> (RgbaImage, RgbaImage, Value) ! str
+@calls [render_settled_views, Session.call]
+@source_file tests/src/reference.rs
+@source_line 158
+
+---
+
+@fn render_settled_views
+@purpose Renders reference `name`'s view after `frames` frames and each of `modes`, on devices with `mask` (None: the...
+@sig (name: str, scene: str?, golden: Path, (technique,gi): (str, Value?), frames: u32, modes: [str], mask: CapsMask?) -> (RgbaImage, RgbaImage, [RgbaImage], Session) ! str
+@calls [concordia-testkit.Golden.new, concordia-testkit.Golden.reference, fail, concordia-testkit.RgbaImage.from_png, Session.open_masked, Session.call, Session.screenshot, Session.screenshot_mode]
+@source_file tests/src/reference.rs
+@source_line 173
 
 ---
 
@@ -2137,7 +2180,7 @@
 @sig (name: str, golden: Path) -> RgbaImage ! str
 @calls [reference_of, Session.open, image, Session.trace]
 @source_file tests/src/reference.rs
-@source_line 194
+@source_line 226
 
 ---
 
@@ -2146,7 +2189,7 @@
 @sig (file: ReferenceFile, calls: [(str, Value)]) -> (RgbaImage, [Value]) ! str
 @calls [render_settled]
 @source_file tests/src/reference.rs
-@source_line 202
+@source_line 234
 
 ---
 
@@ -2155,7 +2198,7 @@
 @sig (file: ReferenceFile, calls: [(str, Value)], frames: u32) -> (RgbaImage, [Value]) ! str
 @calls [fail, Session.open, Session.call, Session.screenshot]
 @source_file tests/src/reference.rs
-@source_line 211
+@source_line 243
 
 ---
 
@@ -2164,7 +2207,7 @@
 @sig (name: str, golden: Path) -> (ReferenceFile, RgbaImage) ! str
 @calls [concordia-testkit.Golden.new, concordia-testkit.Golden.reference, fail, concordia-testkit.RgbaImage.from_png]
 @source_file tests/src/reference.rs
-@source_line 231
+@source_line 263
 
 ---
 
@@ -2172,7 +2215,7 @@
 @purpose The view as `capture.screenshot` and `capture.reference` take it (None: the scene camera)
 @sig (file: ReferenceFile) -> Value?
 @source_file tests/src/reference.rs
-@source_line 240
+@source_line 272
 
 ---
 
@@ -2181,7 +2224,7 @@
 @sig (suite: str, name: str, reference: RgbaImage, image: RgbaImage) -> None
 @calls [repo_root, concordia-testkit.Golden.new, concordia-testkit.Golden.write_comparison]
 @source_file tests/src/reference.rs
-@source_line 336
+@source_line 379
 
 ---
 

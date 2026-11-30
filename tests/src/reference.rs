@@ -143,10 +143,42 @@ pub fn render_with_views(
     name: &str,
     scene: Option<&str>,
     golden: &Path,
-    (technique, gi): (&str, Option<Value>),
+    settings: (&str, Option<Value>),
     frames: u32,
     modes: &[&str],
 ) -> Result<(RgbaImage, RgbaImage, Vec<RgbaImage>), String> {
+    let (image, reference, views, _) =
+        render_settled_views(name, scene, golden, settings, frames, modes, None)?;
+    Ok((image, reference, views))
+}
+
+/// As [`render_with_frames`] (no other scene) on devices with `mask`'s features hidden, whatever
+/// `CONCORDIA_CAPS_MASK` says, with `render.stats` after the last frame: each fallback path in one
+/// run, and what GI ran there (M9 9.10a2).
+pub fn render_masked(
+    name: &str,
+    golden: &Path,
+    settings: (&str, Option<Value>),
+    frames: u32,
+    mask: &concordia_rhi::CapsMask,
+) -> Result<(RgbaImage, RgbaImage, Value), String> {
+    let (image, reference, _, mut session) =
+        render_settled_views(name, None, golden, settings, frames, &[], Some(mask))?;
+    let stats = session.call("render.stats", json!({}))?;
+    Ok((image, reference, stats))
+}
+
+/// Renders reference `name`'s view after `frames` frames and each of `modes`, on devices with
+/// `mask` (None: the environment's) hidden; the session stays open for more calls.
+fn render_settled_views(
+    name: &str,
+    scene: Option<&str>,
+    golden: &Path,
+    (technique, gi): (&str, Option<Value>),
+    frames: u32,
+    modes: &[&str],
+    mask: Option<&concordia_rhi::CapsMask>,
+) -> Result<(RgbaImage, RgbaImage, Vec<RgbaImage>, Session), String> {
     let store = Golden::new(golden.to_path_buf(), golden.join("../review"), false, false);
     let file = store.reference(name).map_err(fail)?;
     let reference = std::fs::read(golden.join(SUITE).join(format!("{name}.png"))).map_err(|e| {
@@ -173,7 +205,7 @@ pub fn render_with_views(
     if frames == 0 {
         return Err(fail("render at least one frame"));
     }
-    let mut session = Session::open(&file)?;
+    let mut session = Session::open_masked(&file, mask)?;
     for (method, params) in &calls {
         session.call(method, params.clone())?;
     }
@@ -185,7 +217,7 @@ pub fn render_with_views(
         .iter()
         .map(|mode| session.screenshot_mode(&file, Some(mode)))
         .collect::<Result<Vec<_>, _>>()?;
-    Ok((image, reference, views))
+    Ok((image, reference, views, session))
 }
 
 /// Reference `name` traced again as blessing traced it, with the seed its noise was measured
@@ -252,8 +284,19 @@ struct Session {
 
 impl Session {
     fn open(file: &ReferenceFile) -> Result<Self, String> {
+        Self::open_masked(file, None)
+    }
+
+    /// [`Session::open`] on devices with `mask` hidden (None: `CONCORDIA_CAPS_MASK`'s).
+    fn open_masked(
+        file: &ReferenceFile,
+        mask: Option<&concordia_rhi::CapsMask>,
+    ) -> Result<Self, String> {
         let project = Path::new(&file.project);
-        let loaded = Project::load(project).map_err(fail)?;
+        let mut loaded = Project::load(project).map_err(fail)?;
+        if let Some(mask) = mask {
+            loaded = loaded.with_caps_mask(*mask);
+        }
         let scene = file
             .scene
             .clone()

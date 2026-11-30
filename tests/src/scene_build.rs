@@ -36,14 +36,30 @@ pub struct SceneBuilder {
 impl SceneBuilder {
     /// Opens `project` as `actor` (a `tool:` actor), introducing the session as `client`.
     pub fn open(project: &Path, actor: &str, client: &str) -> Result<Self> {
-        let loaded = concordia_app::Project::load(project)?;
+        Self::open_on(concordia_app::Project::load(project)?, actor, client)
+    }
+
+    /// [`SceneBuilder::open`] on devices with `mask`'s features hidden, whatever
+    /// `CONCORDIA_CAPS_MASK` says (M9 9.10a2: each fallback path in one run).
+    pub fn open_masked(
+        project: &Path,
+        actor: &str,
+        client: &str,
+        mask: concordia_rhi::CapsMask,
+    ) -> Result<Self> {
+        let loaded = concordia_app::Project::load(project)?.with_caps_mask(mask);
+        Self::open_on(loaded, actor, client)
+    }
+
+    fn open_on(loaded: concordia_app::Project, actor: &str, client: &str) -> Result<Self> {
+        let project = loaded.root.clone();
         let mut engine = Engine::new(loaded.engine_config()?).map_err(|e| format!("{e:?}"))?;
         let session = engine.open_session();
         let mut b = Self {
             engine,
             session,
             actor: actor.to_owned(),
-            project: project.to_path_buf(),
+            project,
             materials: BTreeMap::new(),
         };
         b.call("session.open", json!({"client": client, "actor": actor}))?;

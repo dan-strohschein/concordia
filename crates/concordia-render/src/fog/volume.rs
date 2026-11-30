@@ -72,7 +72,7 @@ pub(crate) struct FogFrame {
 
 impl FogVolume {
     /// This frame's volume for `job` seen by `camera`, its parameter block uploaded with `up`; None
-    /// when it holds neither fog nor lighting.
+    /// when it holds neither fog nor lighting, or the device has no 3D textures.
     pub(crate) fn prepare(
         &mut self,
         (device, compiler): (&dyn Device, &dyn ShaderCompiler),
@@ -81,7 +81,8 @@ impl FogVolume {
         job: VolumeJob<'_>,
         camera: &FroxelCamera,
     ) -> Result<Option<FogFrame>, RenderError> {
-        if job.fog.is_none() && job.cache.is_none() {
+        // The volume is 3D textures: a device without them renders no fog (M9 9.10a2).
+        if (job.fog.is_none() && job.cache.is_none()) || device.caps().max_texture_3d == 0 {
             return Ok(None);
         }
         settings.validate()?;

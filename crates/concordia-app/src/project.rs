@@ -31,6 +31,8 @@ pub struct Project {
     pub root: PathBuf,
     /// `concordia.toml` (defaults if the file is absent).
     pub manifest: Manifest,
+    /// Features hidden from the devices the modules open (`None`: `CONCORDIA_CAPS_MASK`'s).
+    pub caps_mask: Option<concordia_rhi::CapsMask>,
 }
 
 /// The model importers every project registers (glTF, FBX), beside the built-in image and material ones.
@@ -81,6 +83,7 @@ impl Project {
         Ok(Self {
             root: root.to_path_buf(),
             manifest,
+            caps_mask: None,
         })
     }
 
@@ -177,6 +180,22 @@ impl Project {
         Ok(concordia_rhi_select::choose(env, self.backend_choice())?)
     }
 
+    /// [`Project`] with `mask`'s features hidden from the devices its modules open, whatever
+    /// `CONCORDIA_CAPS_MASK` says (tests run each fallback path in one process; M9 9.10a2).
+    pub fn with_caps_mask(mut self, mask: concordia_rhi::CapsMask) -> Self {
+        self.caps_mask = Some(mask);
+        self
+    }
+
+    /// Opens a headless device on `backend` with [`Project::caps_mask`] (or the environment's).
+    fn device_factory(&self, backend: concordia_rhi::Backend) -> concordia_rhi::DeviceFactory {
+        let mask = self.caps_mask;
+        Arc::new(move || match &mask {
+            Some(mask) => concordia_rhi_select::new_headless_masked(backend, mask),
+            None => concordia_rhi_select::new_headless(backend),
+        })
+    }
+
     /// Engine modules after the core module, in order (only those the manifest configures).
     pub fn modules(&self) -> Result<Vec<Arc<dyn EngineModule>>, AppError> {
         self.modules_for(Playback::Headless)
@@ -236,9 +255,9 @@ impl Project {
         }
         if self.manifest.render.is_some() {
             let backend = self.render_backend()?;
-            let device = move || concordia_rhi_select::new_headless(backend);
+            let device = self.device_factory(backend);
             modules.push(Arc::new(
-                RenderModule::new(Arc::new(device))
+                RenderModule::new(device.clone())
                     .with_closure_budget(self.closure_budget())
                     .with_perf_mode(self.manifest.render.as_ref().is_some_and(|r| r.perf_mode))
                     .with_meshlets(self.manifest.render.as_ref().is_none_or(|r| r.meshlets))
@@ -276,7 +295,7 @@ impl Project {
             ));
             // Reference renders with the path tracer (ADR-0090, ADR-0101): GPU by default.
             modules.push(Arc::new(concordia_pathtrace::PathTraceModule::new(Some(
-                Arc::new(device),
+                device,
             ))));
         }
         if let Some(studio) = &self.manifest.studio {
@@ -297,9 +316,7 @@ impl Project {
                 concordia_cloth::BackendChoice::cpu => None,
                 _ => {
                     let backend = self.render_backend()?;
-                    Some(Arc::new(move || {
-                        concordia_rhi_select::new_headless(backend)
-                    }))
+                    Some(self.device_factory(backend))
                 }
             };
             modules.push(Arc::new(concordia_cloth::ClothModule::new(
