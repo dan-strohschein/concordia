@@ -188,6 +188,7 @@ The engine has no particles. M1 left them out, M2 reports the port's particle ef
   - `m11_gate_scenes_load_headless`;
   - the gate test files exist and fail (`tests/gates/m11_*.rs`).
 - **Done criteria:** budgets are written to `tests/perf/budgets/m11-*.budget.ron`, never to code; each spike has a result in the plan; the open questions are answered or deferred by name.
+- **Spike 1 result (2026-11-29):** passes on MSL and SPIR-V with slangc 2026.22 (`target/toolchain/slang/2026.22`). A kernel that concatenates two modules under `#line 1 "<module path>"` reports each module's type error at that module's file and exact line, through `Diagnostic`; without the directives both errors point into the generated file (`crates/concordia-shaders/tests/line_directives.rs`, `generated_kernel_errors_name_the_module_file_and_line` and its control). The line-map fallback isn't needed. Not covered: errors raised only by a target's back end, after the front end has checked the code.
 
 ### Phase 11.1: Effect format and schema validation
 - **Objective:** an agent writes a `.vfx.ron` file and gets either a valid effect or errors that name the field and say how to fix it.
