@@ -15,6 +15,7 @@ use concordia_shaders::ShaderCompiler;
 
 use super::clipmap_gpu::{ClipInstance, GpuClipmap};
 use super::sdf_atlas::SdfAtlas;
+use super::tracer::FarField;
 use crate::gi::hardware::HardwareScene;
 use crate::gi::{GiInstance, GiScene};
 use crate::{RenderError, RenderWorld};
@@ -173,6 +174,19 @@ impl PhotonScene {
             world: *world,
         });
         self.clipmap.mark_changed(lo, hi);
+    }
+
+    /// The far field beyond the clipmap (M9 9.8b2): its instances and the fields' atlas.
+    pub(crate) fn far_field(&self) -> FarField {
+        let [rows, count] = self.clipmap.far_refs();
+        let [fields, tables, atlas] = self.atlas.refs();
+        FarField {
+            rows,
+            count,
+            fields,
+            tables,
+            atlas,
+        }
     }
 
     /// The clipmap's parameter block and level count (`clipmap.slang`'s `clip_visible`).

@@ -57,6 +57,7 @@ impl Technique for Lit {
             clip: self.scene.clip_refs(),
             eye: frame.camera.w_axis.truncate(),
             tlas: self.scene.tlas(),
+            far: self.scene.far_field(),
         };
         let light = self
             .lighting
@@ -92,12 +93,21 @@ pub(super) fn renderer_with_sky(
     radiosity: CardLightSettings,
     sky: Option<[Vec3; 9]>,
 ) -> Option<Renderer> {
-    let device = crate::test_gpu::device()?;
-    let compiler = crate::test_gpu::compiler;
     let clip = ClipmapSettings {
         levels: 2,
         ..ClipmapSettings::default()
     };
+    renderer_with_clip(radiosity, sky, clip)
+}
+
+/// [`renderer_with_sky`] over a clipmap of `clip`.
+pub(super) fn renderer_with_clip(
+    radiosity: CardLightSettings,
+    sky: Option<[Vec3; 9]>,
+    clip: ClipmapSettings,
+) -> Option<Renderer> {
+    let device = crate::test_gpu::device()?;
+    let compiler = crate::test_gpu::compiler;
     let cache = SurfaceCacheSettings {
         budget: u64::MAX,
         ..SurfaceCacheSettings::default()

@@ -751,13 +751,30 @@ void load_reflections(Frame* frame, float2 px, float dist, bool first_hazy, bool
     }
 }
 
-// Closure `k`'s environment light: its traced lobe's; else the environment's; else, with the
-// screen's gathered light and no environment (Photon's medium tier indoors, M9 9.7d), the mean
-// light round the surface that gather measured (irradiance / π), so a mirror isn't black.
-float3 lobe_light(Frame* frame, uint k, float3 r, float roughness) {
+// How much of the environment's light reaches a surface facing `n` (M9 9.8b2): with Photon's
+// gather, the irradiance it gathered (the sky only where rays reach it) over the environment's
+// unoccluded irradiance, by luminance and at most 1; 1 without the gather. The environment's
+// reflections are normalized by it, so interiors don't reflect the open sky.
+float sky_visibility(Frame* frame, float3 n) {
+    if (frame.gi.z == 0 || !g_screen_gi) { return 1.0; }
+    float3 w = float3(0.2126, 0.7152, 0.0722);
+    float open = dot(sh_irradiance(frame, n) * frame.ibl.x, w);
+    return open > 0.0 ? saturate(dot(g_gi_irradiance, w) / open) : 1.0;
+}
+
+// The environment's prefiltered light along `r`, exposed and occluded as `sky_visibility` says.
+float3 environment_light(Frame* frame, float3 n, float3 r, float roughness) {
+    return prefiltered(frame, r, roughness) * frame.ibl.x * sky_visibility(frame, n);
+}
+
+// Closure `k`'s environment light: its traced lobe's; else the environment's (occluded as
+// `sky_visibility` says); else, with the screen's gathered light and no environment (Photon's
+// medium tier indoors, M9 9.7d), the mean light round the surface that gather measured
+// (irradiance / π), so a mirror isn't black.
+float3 lobe_light(Frame* frame, uint k, float3 n, float3 r, float roughness) {
     if (frame.gi.w != 0 && g_screen_gi) { return g_gi_reflection[min(k, 1u)]; }
     if (frame.ibl.w < 0.5) { return g_gi_irradiance / 3.14159265; }
-    return prefiltered(frame, r, roughness) * frame.ibl.x;
+    return environment_light(frame, n, r, roughness);
 }
 
 // Closure `k` (its index in the program) lit by the environment, or by GI and its traced lobes.
@@ -774,18 +791,18 @@ float3 ambient(Frame* frame, Closure c, float3 v, uint k) {
     float3 r = reflect(-v, n);
     float2 ab = split_sum(frame, nov, c.roughness);
     // The light arriving along the reflection: traced (already exposed) or the environment's.
-    float3 incoming = lobe_light(frame, k, r, c.roughness);
+    float3 incoming = lobe_light(frame, k, n, r, c.roughness);
     float3 specular = incoming * (f0 * ab.x + ab.y);
     if (has(c, FEATURE_HAZE)) {
         float2 hz = split_sum(frame, nov, c.haze_roughness);
-        float3 hazy = traced && k == g_haze_closure ? g_gi_reflection[2] : lobe_light(frame, k, r, c.haze_roughness);
+        float3 hazy = traced && k == g_haze_closure ? g_gi_reflection[2] : lobe_light(frame, k, n, r, c.haze_roughness);
         specular = lerp(specular, hazy * (f0 * hz.x + hz.y), c.haze_weight);
     }
     float3 diffuse = gi ? gi_diffuse : (frame.ibl.w < 0.5 ? float3(0.0) : c.diffuse * sh_irradiance(frame, n) * frame.ibl.x);
     float3 result = specular + diffuse;
     if (has(c, FEATURE_FUZZ) && frame.ibl.w >= 0.5) {
         float e = c.sheen_e;
-        float3 sheen = c.fuzz * min(e, 1.0) * prefiltered(frame, r, c.fuzz_roughness) * frame.ibl.x;
+        float3 sheen = c.fuzz * min(e, 1.0) * environment_light(frame, n, r, c.fuzz_roughness);
         result = sheen + (1.0 - max3(c.fuzz) * min(e, 1.0)) * result;
     }
     return result;

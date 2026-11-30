@@ -11,7 +11,7 @@ use concordia_shaders::ShaderCompiler;
 use concordia_core::math::Vec3;
 
 use super::surface_cache::{CacheTarget, CardWork, SurfaceCache};
-use super::tracer::TraceScene;
+use super::tracer::{FarField, TraceScene};
 use crate::RenderError;
 use crate::gi::gpu::light_rows;
 use crate::gi::{GiLight, GiSun, Slot};
@@ -41,6 +41,8 @@ pub(crate) struct CardLightInputs {
     pub eye: Vec3,
     /// GI's proxy scene's top level, for the hardware tracer (`PhotonScene::tlas`).
     pub tlas: Option<u32>,
+    /// What lies beyond the clipmap, for the tracers (`PhotonScene::far_field`; M9 9.8b2).
+    pub far: FarField,
 }
 
 /// How the cards are lit.
@@ -186,6 +188,7 @@ impl CardLighting {
                 NONE
             },
             tlas: inputs.tlas.unwrap_or(NONE),
+            far: inputs.far,
         });
         self.frame = self.frame.wrapping_add(1);
         Ok(Some(CardWork {

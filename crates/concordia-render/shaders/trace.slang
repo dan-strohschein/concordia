@@ -18,7 +18,25 @@ public struct TracePush {
     public uint rays; public uint hits; public uint count; public uint clip; public uint levels; public uint cards;
     public uint instances; public uint instance_count; public uint normal; public uint radiance; public uint sky; public uint tlas;
     public uint hit_texels; public uint hit_cache; public uint albedo; public uint indirect;
+    // The far field (M9 9.8b2): its instance rows and count, and the distance-field atlas.
+    public uint far; public uint far_count; public uint fields; public uint tables; public uint atlas;
 };
+
+public FarField trace_far(TracePush push) {
+    FarField f;
+    f.rows = push.far;
+    f.count = push.far_count;
+    f.fields = push.fields;
+    f.tables = push.tables;
+    f.atlas = push.atlas;
+    return f;
+}
+
+// The surface normal near hit `x`: the clipmap's gradient, or beyond it the far field's.
+public float3 trace_normal(TracePush push, float3 x, float voxel) {
+    if (push.far_count == 0 || clip_reaches(push.clip, push.levels, x)) { return clip_normal(push.clip, push.levels, x); }
+    return far_normal(trace_far(push), x, voxel);
+}
 
 public float4* trace_hits(TracePush push) { return (float4*)g_buffers.ptr[push.hits]; }
 public float4* trace_ray(TracePush push, uint i) { return ((float4*)g_buffers.ptr[push.rays]) + i * 2; }
@@ -30,11 +48,12 @@ public float4 trace_miss(TracePush push, float3 d) {
 }
 
 // A hit at `x`, `t` along the ray: the radiance of the card under it, averaged over the push's
-// `hit_texels` (the normal from the distance field's gradient; two of the hit level's voxels of
-// slack); black without a scene. With `hit_cache`, where the radiance cache covers the hit, its
-// indirect light is the larger of the cache's irradiance there and the card's radiosity (M9 9.7d:
-// both fall short, in different places: radiosity where bounce light comes from afar, as in a
-// shadow; the probes at contact. A reflection shows the hit's light directly, so it shows either).
+// `hit_texels` (the normal from the distance field's gradient, the far field's beyond the
+// clipmap; two of the hit level's voxels of slack); black without a scene. With `hit_cache`,
+// where the radiance cache covers the hit, its indirect light is the larger of the cache's
+// irradiance there and the card's radiosity (M9 9.7d: both fall short, in different places:
+// radiosity where bounce light comes from afar, as in a shadow; the probes at contact. A
+// reflection shows the hit's light directly, so it shows either).
 public float4 trace_hit(TracePush push, float3 x, float t) {
     if (push.levels == 0) { return float4(0.0, 0.0, 0.0, t); }
     CardTables tables;
@@ -44,7 +63,7 @@ public float4 trace_hit(TracePush push, float3 x, float t) {
     tables.normal = push.normal;
     tables.radiance = push.radiance;
     float slack = 2.0 * clip_voxel_at(push.clip, push.levels, x);
-    float3 n = clip_normal(push.clip, push.levels, x);
+    float3 n = trace_normal(push, x, 0.5 * slack);
     if (push.hit_cache == 0 || push.albedo == 0xffffffffu) {
         return float4(card_lookup_around(tables, x, n, slack, push.hit_texels).rgb, t);
     }
