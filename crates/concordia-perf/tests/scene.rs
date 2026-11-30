@@ -83,3 +83,22 @@ fn perf_scene_reads_an_optional_temporal_setting() {
     let err = PerfScene::read(&with("Some((backend: own, upscale: 3.0))")).expect_err("3×");
     assert!(err.to_string().contains("upscale"), "{err}");
 }
+
+/// A perf scene may set GI's technique and tier (M9 9.10: each tier is measured); absent, the
+/// project's setting stands.
+#[test]
+fn perf_scene_reads_an_optional_gi_setting() {
+    use concordia_render::gi::{GiTechnique, GiTier};
+    assert_eq!(PerfScene::read(TEXT).unwrap().gi, None);
+    let with = |g: &str| TEXT.replace("fov_y: 0.9,", &format!("fov_y: 0.9,\n    gi: {g},"));
+    let scene =
+        PerfScene::read(&with("Some((technique: photon, tier: Some(high)))")).expect("reads");
+    let gi = scene.gi.expect("a GI setting");
+    assert_eq!(
+        (gi.technique, gi.tier),
+        (GiTechnique::photon, Some(GiTier::high))
+    );
+    let scene = PerfScene::read(&with("Some((technique: probes))")).expect("no tier");
+    assert_eq!(scene.gi.map(|g| g.tier), Some(None));
+    assert!(PerfScene::read(&with("Some((technique: photon, tier: Some(ultra)))")).is_err());
+}

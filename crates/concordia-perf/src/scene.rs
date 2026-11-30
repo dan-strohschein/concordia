@@ -27,6 +27,17 @@ pub struct PerfTemporal {
     pub upscale: f32,
 }
 
+/// The GI a perf scene measures with (`render.set_gi`'s technique and tier; M9 9.10).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct PerfGi {
+    /// Which technique runs.
+    pub technique: concordia_render::gi::GiTechnique,
+    /// Photon's tier (absent: the device's default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tier: Option<concordia_render::gi::GiTier>,
+}
+
 /// A scene to measure.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
@@ -53,6 +64,9 @@ pub struct PerfScene {
     /// The sun's shadow technique to measure with (absent: the project's setting; M4 4.7).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shadows: Option<concordia_render::vsm::ShadowTechnique>,
+    /// The GI to measure with (absent: the project's setting; M9 9.10).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gi: Option<PerfGi>,
 }
 
 impl PerfScene {

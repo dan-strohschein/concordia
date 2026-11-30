@@ -178,6 +178,14 @@ impl Session {
         if let Some(technique) = scene.shadows {
             self.call("render.set_shadows", json!({"technique": technique}))?;
         }
+        if let Some(gi) = scene.gi {
+            let mut params = json!({"technique": gi.technique});
+            if let Some(tier) = gi.tier {
+                params["tier"] = json!(tier);
+            }
+            self.call("render.set_gi", params)?;
+        }
+        self.prime(scene, scene.pose(0, frames))?;
         let total = warmup + frames;
         for seq in 0..total {
             let pose = scene.pose(seq.saturating_sub(warmup), frames);
@@ -196,6 +204,15 @@ impl Session {
             frames: samples,
             transfer: readback,
         })
+    }
+
+    /// Renders one frame from `pose` and waits for it, so one-time work (shader compiles, GI's
+    /// scene builds such as Photon's distance fields) is done before frames are queued and their
+    /// results awaited (M9 9.10).
+    fn prime(&mut self, scene: &PerfScene, pose: CameraKey) -> Result<(), PerfError> {
+        let params = json!({"view": view(scene, pose), "width": scene.width,
+            "height": scene.height, "ui": false, "temporal_frames": 1});
+        self.call("capture.screenshot", params).map(drop)
     }
 
     /// Queues frame `seq` from `pose` (returns before it renders).

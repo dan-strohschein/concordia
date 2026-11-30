@@ -148,6 +148,14 @@ fn per_tracing<T: Copy>(pair: [T; 2]) -> T {
 
 /// The renderer's FLIP against reference `name` with GI `technique`, after the frames it needs.
 fn gi_flip(name: &str, technique: &str) -> concordia_testkit::golden::FlipScore {
+    try_gi_flip(name, technique).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// As [`gi_flip`], with why the view couldn't be rendered.
+fn try_gi_flip(
+    name: &str,
+    technique: &str,
+) -> Result<concordia_testkit::golden::FlipScore, String> {
     std::env::set_current_dir(root()).unwrap();
     let frames = match technique {
         "photon" => SETTLE_FRAMES,
@@ -160,14 +168,14 @@ fn gi_flip(name: &str, technique: &str) -> concordia_testkit::golden::FlipScore 
         ("vsm", Some(json!({"technique": technique}))),
         frames,
     )
-    .unwrap_or_else(|e| panic!("{name}: {e}"));
+    .map_err(|e| format!("{name}: {e}"))?;
     concordia_tests::reference::keep(
         "m9_quality",
         &format!("{name}_{technique}"),
         &reference,
         &image,
     );
-    concordia_testkit::golden::flip_score(&reference, &image).unwrap()
+    concordia_testkit::golden::flip_score(&reference, &image).map_err(|e| format!("{name}: {e}"))
 }
 
 #[test]
@@ -190,6 +198,8 @@ fn m9_quality_gaps_name_gate_views() {
     for (bar, b) in &gaps.bars {
         let views = match bar.as_str() {
             "indirect" | "contact" => indirect_references(),
+            "full" => full_references(),
+            "vs_probes" => VS_PROBES.iter().map(|&n| n.to_owned()).collect(),
             "mirror" => reflection_views(&[MIRROR]),
             "glossy" => reflection_views(&GLOSSY),
             _ => panic!("{bar} is no gate bar"),
@@ -214,6 +224,69 @@ fn photon_gi_matches_path_traced_indirect() {
         .collect();
     judge_all("indirect", &values);
 }
+
+/// The scenes full-frame quality is judged on (the plan's gate item 1: atrium, dark room, gallery).
+const FULL_SCENES: [&str; 3] = ["atrium", "dark_room", "gallery"];
+
+/// Every full-light reference of [`FULL_SCENES`].
+fn full_references() -> Vec<String> {
+    FULL_SCENES
+        .iter()
+        .flat_map(|s| [format!("m9_{s}_eye"), format!("m9_{s}_iso")])
+        .collect()
+}
+
+/// Photon's full frame against the path tracer's (mean FLIP ≤ 0.10, the plan's bar) on the atrium,
+/// dark room and gallery views, the known gaps held to their records (M9 9.10).
+#[test]
+fn photon_full_frame_matches_path_traced() {
+    let values: Vec<(String, f32)> = full_references()
+        .into_iter()
+        .map(|name| {
+            let score = gi_flip(&name, "photon");
+            (name, score.mean)
+        })
+        .collect();
+    judge_all("full", &values);
+}
+
+/// The views Photon must beat the probes on by 30% (P11: the atrium, and M4's `cornell_spell` and
+/// `iso_arena`, whose isometric camera is the reference port's).
+const VS_PROBES: [&str; 4] = [
+    "m9_atrium_eye",
+    "m9_atrium_iso",
+    "cornell_spell",
+    "iso_arena",
+];
+
+/// `FLIP(Photon) ≤ 0.7 × FLIP(probes)` against the full-light references (gate item 1, P11), as
+/// Photon's mean FLIP minus 0.7 × the probes' on the same device and tracing path (at most 0, so
+/// the noise margin stays in FLIP units), the known gaps held to their records (M9 9.10). Every
+/// view that renders is judged before a view that can't fails the test.
+#[test]
+fn photon_beats_probes_by_thirty_percent() {
+    let mut unrendered = Vec::new();
+    let values: Vec<(String, f32)> = VS_PROBES
+        .into_iter()
+        .filter_map(|name| {
+            let scores =
+                try_gi_flip(name, "photon").and_then(|p| Ok((p, try_gi_flip(name, "probes")?)));
+            let (photon, probes) = scores.map_err(|e| unrendered.push(e)).ok()?;
+            println!(
+                "vs_probes {name}: photon {:.4}, probes {:.4}, ratio {:.3}",
+                photon.mean,
+                probes.mean,
+                photon.mean / probes.mean
+            );
+            Some((name.to_owned(), photon.mean - PROBE_FACTOR * probes.mean))
+        })
+        .collect();
+    judge_all("vs_probes", &values);
+    assert!(unrendered.is_empty(), "vs_probes: {unrendered:#?}");
+}
+
+/// Photon's FLIP may be at most this share of the probes' (gate item 1).
+const PROBE_FACTOR: f32 = 0.7;
 
 /// Near contact (the gallery's objects on its floor, the dark room's furniture) Photon's indirect
 /// light is closer to the path tracer's than the probes' (9.6's list, moved to 9.6c): Photon's

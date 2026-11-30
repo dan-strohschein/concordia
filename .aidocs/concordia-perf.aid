@@ -6,7 +6,7 @@
 @purpose Perf testing on reference hardware (ADR-0089): per-scene budgets as text, the reference machine, measured reports,...
 @depends [concordia-api, concordia-app, concordia-render/temporal, concordia-rhi-select, concordia-scene]
 @aid_version 0.2
-@code_version git:a5582178
+@code_version git:c927208f
 
 ---
 
@@ -23,7 +23,7 @@
 @type f32
 @value 0.1
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 308
+@source_line 325
 
 ---
 
@@ -31,7 +31,7 @@
 @type f32
 @value 1000.0
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 309
+@source_line 326
 
 ---
 
@@ -39,7 +39,7 @@
 @type Duration
 @value Duration::from_secs(5)
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 310
+@source_line 327
 
 ---
 
@@ -48,7 +48,7 @@
 @type u32
 @value 30
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 312
+@source_line 329
 
 ---
 
@@ -341,7 +341,7 @@
 @fields
   engine: Engine
   session: SessionId
-@methods open, restore_generated, call, measure, queue, collect, readback
+@methods open, restore_generated, call, measure, prime, queue, collect, readback
 @source_file crates/concordia-perf/src/runner.rs
 @source_line 120
 
@@ -375,9 +375,18 @@
 @fn Session.measure
 @purpose Draws the warm-up frames, then returns each measured frame's GPU times
 @sig (mut self, scene: PerfScene, options: RunOptions) -> Measured ! PerfError
-@calls [Session.call, PerfScene.pose, Session.queue, Session.collect, Session.readback]
+@calls [Session.call, Session.prime, PerfScene.pose, Session.queue, Session.collect, Session.readback]
 @source_file crates/concordia-perf/src/runner.rs
 @source_line 171
+
+---
+
+@fn Session.prime
+@purpose Renders one frame from `pose` and waits for it, so one-time work (shader compiles, GI's scene builds such as...
+@sig (mut self, scene: PerfScene, pose: CameraKey) -> None ! PerfError
+@calls [Session.call]
+@source_file crates/concordia-perf/src/runner.rs
+@source_line 212
 
 ---
 
@@ -386,7 +395,7 @@
 @sig (mut self, scene: PerfScene, pose: CameraKey, seq: u32) -> None ! PerfError
 @calls [Session.call]
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 202
+@source_line 219
 
 ---
 
@@ -395,7 +404,7 @@
 @sig (mut self, total: u32) -> [FrameSample] ! PerfError
 @calls [Session.call, engine_error, sample]
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 209
+@source_line 226
 
 ---
 
@@ -404,7 +413,7 @@
 @sig (mut self, scene: PerfScene, pose: CameraKey) -> f64 ! PerfError
 @calls [Session.call, sample, engine_error]
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 249
+@source_line 266
 
 ---
 
@@ -415,7 +424,7 @@
   frames: [FrameSample]
   transfer: [(str, f64)]
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 278
+@source_line 295
 
 ---
 
@@ -443,6 +452,18 @@
 
 ---
 
+@type PerfGi
+@kind struct
+@purpose The GI a perf scene measures with (`render.set_gi`'s technique and tier; M9 9.10).
+@fields
+  technique: GiTechnique — Which technique runs
+  tier: GiTier? — Photon's tier (absent: the device's default)
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-perf/src/scene.rs
+@source_line 33
+
+---
+
 @type PerfScene
 @kind struct
 @purpose A scene to measure
@@ -457,10 +478,11 @@
   path: [CameraKey] — Poses the measured frames move through, evenly and linearly (warm-up holds the first)
   temporal: PerfTemporal? — The temporal resolve to measure with (absent: the project's setting)
   shadows: ShadowTechnique? — The sun's shadow technique to measure with (absent: the project's setting; M4 4.7).
+  gi: PerfGi? — The GI to measure with (absent: the project's setting; M9 9.10).
 @methods read, validate, pose
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-perf/src/scene.rs
-@source_line 33
+@source_line 44
 
 ---
 
@@ -469,7 +491,7 @@
 @sig (text: str) -> PerfScene ! PerfError
 @calls [concordia-scene.read_document, PerfScene.validate]
 @source_file crates/concordia-perf/src/scene.rs
-@source_line 60
+@source_line 74
 
 ---
 
@@ -478,7 +500,7 @@
 @sig (self) -> None ! PerfError
 @calls [concordia-render/temporal.Upscale.try_from]
 @source_file crates/concordia-perf/src/scene.rs
-@source_line 69
+@source_line 83
 
 ---
 
@@ -486,7 +508,7 @@
 @purpose The pose for measured frame `i` of `frames`
 @sig (self, i: u32, frames: u32) -> CameraKey
 @source_file crates/concordia-perf/src/scene.rs
-@source_line 91
+@source_line 105
 
 ---
 
@@ -669,14 +691,14 @@
 @purpose The perf scene's camera at `pose`
 @sig (scene: PerfScene, pose: CameraKey) -> Value
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 284
+@source_line 301
 
 ---
 
 @fn engine_error
 @sig (method: str, message: str) -> PerfError
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 289
+@source_line 306
 
 ---
 
@@ -684,7 +706,7 @@
 @purpose A frame's GPU times from `render.stats`, once they have all arrived
 @sig (stats: Value) -> FrameSample?
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 297
+@source_line 314
 
 ---
 
