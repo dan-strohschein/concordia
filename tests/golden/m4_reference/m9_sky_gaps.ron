@@ -1,0 +1,19 @@
+// M9 9.8b2's sky-visibility bar and its known gap
+// (`concordia-render`'s `open_sky_visibility_with_the_radiance_cache_is_a_known_gap`, through
+// `concordia_tests::known_gap`). The value is the open sky's shortfall, 1 − the floor's mean
+// `sky_visibility` with nothing hiding the sky (0.05: visibility at least 0.95, as with the
+// radiance cache off). Measured on the RTX 3090 (Vulkan), 2026-11-29; the fix is M7 7.0d's.
+GateGaps(
+    // Run-to-run noise of the gather and the cache.
+    margin: 0.03,
+    bars: {
+        "open_sky_shortfall": (
+            limit: 0.05,
+            // The medium tier (the distance-field tracer) with the radiance cache on: the cache's
+            // radiance at a miss falls short of the sky's.
+            software: {
+                "medium_cache": (measured: 0.2000, plan: "M7 7.0d"),
+            },
+        ),
+    },
+)

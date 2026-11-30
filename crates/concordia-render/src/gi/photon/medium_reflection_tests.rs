@@ -57,6 +57,16 @@ struct Scene {
 
 impl Scene {
     fn new(technique: Box<dyn Technique>, glow: f32, environment: bool) -> Option<Self> {
+        Self::with_box(technique, glow, environment, GLOW_BOX)
+    }
+
+    /// The same with the glowing box at `glow_box` (its centre and size).
+    fn with_box(
+        technique: Box<dyn Technique>,
+        glow: f32,
+        environment: bool,
+        glow_box: (Vec3, Vec3),
+    ) -> Option<Self> {
         let device = crate::test_gpu::device()?;
         let mut renderer = Renderer::new(device, Box::new(crate::test_gpu::compiler())).unwrap();
         renderer.plug_gi_technique(technique);
@@ -81,7 +91,7 @@ impl Scene {
             Vec3::new(0.0, -0.1, 0.0),
             Vec3::new(10.0, 0.2, 10.0),
         );
-        boxes.block(&glow, GLOW_BOX.0, GLOW_BOX.1);
+        boxes.block(&glow, glow_box.0, glow_box.1);
         let camera = boxes.spawn_at(EYE, look(EYE, TARGET));
         let lens = Camera {
             exposure_ev100: EV100,
@@ -227,18 +237,91 @@ fn luminance(c: [f32; 3]) -> f32 {
     0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
 }
 
-#[test]
-fn medium_tier_metal_with_an_environment_reflects_the_occluded_environment() {
-    // What the renderer uploads: SH9 and the prefiltered levels, at the GPU's half precision.
-    let source = Equirect::from_texture(&sky()).unwrap();
-    // The gather's irradiance under the open sky: its misses read the SH9 irradiance / π, so
-    // the sky is convolved twice (bands 1 and 2 scaled again by 2/3 and 1/4).
-    let mut sh = sh9_irradiance(&source);
+/// The gather's irradiance (luminance) at an upward normal under the open sky: its misses read
+/// the SH9 irradiance / π, so the sky is convolved twice (bands 1 and 2 scaled again by 2/3 and
+/// 1/4).
+fn open_sky(source: &Equirect) -> f32 {
+    let mut sh = sh9_irradiance(source);
     for (i, coef) in sh.iter_mut().enumerate() {
         let a = [1.0, 2.0 / 3.0, 0.25][usize::from(i > 0) + usize::from(i > 3)];
         *coef = coef.map(|v| v * a);
     }
-    let open = luminance(eval_sh9(&sh, Vec3::Y));
+    luminance(eval_sh9(&sh, Vec3::Y))
+}
+
+#[path = "../../../../../tests/src/known_gap.rs"]
+#[allow(dead_code)]
+mod known_gap;
+
+/// #235's open sky (M9 9.8b2's known gap): the box moved 40 m away, so nothing over the floor
+/// hides the sky, on the medium tier with the radiance cache on (the default). `sky_visibility`
+/// should read about 1 there (0.96–1 with the cache off); with the cache its misses' radiance
+/// falls short of the sky's and the floor reads about 0.8. Bar: the floor's mean visibility at
+/// least 0.95, judged as its shortfall (1 − visibility ≤ 0.05) against the known gap in
+/// `tests/golden/m4_reference/m9_sky_gaps.ron` (fixed in M7 7.0d).
+#[test]
+fn open_sky_visibility_with_the_radiance_cache_is_a_known_gap() {
+    let open = open_sky(&Equirect::from_texture(&sky()).unwrap());
+    // The floor's mean sky visibility under `technique`, with the box 40 m away.
+    let visibility = |technique: Box<dyn Technique>| {
+        let far = (Vec3::new(40.0, 0.4, 40.0), GLOW_BOX.1);
+        let mut scene = Scene::with_box(technique, 5.0, true, far)?;
+        scene.settle();
+        let (gathered, (w, _)) = scene
+            .renderer
+            .read_screen_gi()
+            .expect("the medium tier gathers diffuse light");
+        let pixels = floor_pixels();
+        assert!(pixels.len() > 50, "{} floor pixels", pixels.len());
+        let sum: f32 = pixels
+            .iter()
+            .map(|&(x, y)| {
+                let g = gathered[(y / 2 * w + x / 2) as usize];
+                (luminance([g[0], g[1], g[2]]) / open).min(1.0)
+            })
+            .sum();
+        Some(sum / pixels.len() as f32)
+    };
+    // Without the cache the open sky meets the bar: nothing in the scene hides it.
+    let uncached = Box::new(PhotonTechnique::new(PhotonSettings {
+        reflect: None,
+        tracing: Tracing::Software,
+        radiance: None,
+        ..PhotonSettings::fast()
+    }));
+    let Some(without) = visibility(uncached) else {
+        return;
+    };
+    assert!(
+        without >= 0.95,
+        "without the radiance cache the open sky reads {without}, under 0.95"
+    );
+    let Some(visibility) = visibility(medium()) else {
+        return;
+    };
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/golden/m4_reference/m9_sky_gaps.ron"
+    );
+    let gaps = known_gap::GateGaps::from_text(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let bar = gaps.bar("open_sky_shortfall").unwrap();
+    let name = "medium_cache";
+    let verdict = known_gap::judge(
+        name,
+        1.0 - visibility,
+        bar.limit,
+        bar.software.get(name),
+        gaps.margin,
+    );
+    println!("open sky visibility {visibility:.4} (without the cache {without:.4}): {verdict:?}");
+    verdict.unwrap();
+}
+
+#[test]
+fn medium_tier_metal_with_an_environment_reflects_the_occluded_environment() {
+    // What the renderer uploads: SH9 and the prefiltered levels, at the GPU's half precision.
+    let source = Equirect::from_texture(&sky()).unwrap();
+    let open = open_sky(&source);
     let levels: Vec<Equirect> = prefilter(&source, SPECULAR_LEVELS, PREFILTER_SAMPLES)
         .iter()
         .map(|level| Equirect::from_texture(&to_texture(level)).unwrap())
