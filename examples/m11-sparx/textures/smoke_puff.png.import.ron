@@ -1,0 +1,42 @@
+Sidecar(
+    id: "01a22f9f-3dd6-726f-bee1-68d6fd7d04c9",
+    importer: "image",
+    importer_version: 1,
+    provenance: Some((
+        inputs_hash: "7d9041372395b6ad7359deece011babcadab6b7a53c0aff1758356e9dda8fe41",
+        output: Some("0c80728f0a46608d85c35992f9647e0e288c47ee6d417b7bc488686637f53061"),
+        provider: "texture",
+        provider_version: 1,
+        request: {
+            "colors": [
+                [
+                    255,
+                    255,
+                    255,
+                    0,
+                ],
+                [
+                    228,
+                    226,
+                    222,
+                    255,
+                ],
+            ],
+            "pattern": {
+                "Noise": {
+                    "cells": 4,
+                    "kind": "Value",
+                    "octaves": 3,
+                },
+            },
+            "size": 128,
+        },
+        seed: 11,
+    )),
+    settings: {
+        "color_space": "Srgb",
+        "generate_mips": true,
+        "normal_map": false,
+    },
+    sub_assets: {},
+)

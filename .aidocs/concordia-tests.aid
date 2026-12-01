@@ -4,10 +4,10 @@
 @lang rust
 @version 0.0.0
 @purpose Shared helpers for Concordia's cross-crate and gate tests
-@depends [concordia-api, concordia-app, concordia-assets, concordia-cloth, concordia-cluster, concordia-gen, concordia-pathtrace, concordia-perf, concordia-reflect, concordia-render, concordia-render-types, concordia-replay, concordia-rhi, concordia-rhi-select, concordia-scene, concordia-studio, concordia-terra, concordia-testkit]
+@depends [concordia-api, concordia-app, concordia-assets, concordia-cloth, concordia-cluster, concordia-gen, concordia-pathtrace, concordia-perf, concordia-reflect, concordia-render, concordia-render-types, concordia-render/sparx, concordia-replay, concordia-rhi, concordia-rhi-select, concordia-scene, concordia-sparx, concordia-sparx/codegen, concordia-sparx/engine, concordia-studio, concordia-terra, concordia-testkit]
 @env
   CARGO: str — read by ensure_built, build, test
-  CARGO_MANIFEST_DIR: str — read by canyon::project, perf_scene, repo_root, quarry::project
+  CARGO_MANIFEST_DIR: str — read by canyon::project, perf_scene, repo_root, quarry::project, sparx::project
   CARGO_TARGET_DIR: str — read by workspace_bin
   CONCORDIA_GOLDEN_KEEP: str — read by keep
   CONCORDIA_REVIEW_DIR: str — read by keep_for_review
@@ -67,7 +67,7 @@
 
 ---
 
-@const RESTORE_THREADS
+@const canyon::RESTORE_THREADS
 @purpose Threads a restore uses
 @type NonZeroUsize
 @value NonZeroUsize::new(4).unwrap()
@@ -550,6 +550,67 @@
 
 ---
 
+@const EFFECTS
+@purpose The sample's effects (`vfx/<name>.vfx.ron`).
+@type [str; 7]
+@source_file tests/src/sparx.rs
+@source_line 26
+
+---
+
+@const SCENES
+@purpose The seven gate scenes (the outline's six and the refinement's glass and fog)
+@type [GateScene; 7]
+@source_file tests/src/sparx.rs
+@source_line 48
+
+---
+
+@const BRAZIERS
+@purpose Campfires in the brazier hall
+@type usize
+@value 128
+@source_file tests/src/sparx.rs
+@source_line 87
+
+---
+
+@const FLIPBOOK_CELLS
+@purpose The flame flipbook: `FLIPBOOK_CELLS`² frames of `FLIPBOOK_CELL` pixels
+@type u32
+@value 4
+@source_file tests/src/sparx.rs
+@source_line 90
+
+---
+
+@const FLIPBOOK_CELL
+@purpose Pixels per flipbook frame (square)
+@type u32
+@value 64
+@source_file tests/src/sparx.rs
+@source_line 92
+
+---
+
+@const FLIPBOOK
+@purpose The flipbook's path in the sample
+@type str
+@value "textures/flame_flipbook.png"
+@source_file tests/src/sparx.rs
+@source_line 94
+
+---
+
+@const sparx::RESTORE_THREADS
+@purpose Threads a restore uses
+@type NonZeroUsize
+@value NonZeroUsize::new(2).unwrap()
+@source_file tests/src/sparx.rs
+@source_line 97
+
+---
+
 @const SESSION
 @purpose The Claude Code session id every scripted hook input carries
 @type str
@@ -574,7 +635,7 @@
 @fn Canyon.load
 @purpose Restores the generated meshes and loads `scenes/canyon.scene.ron`.
 @sig () -> Canyon
-@calls [asset_db, restore, concordia-reflect.TypeRegistry.new, concordia-scene.register, concordia-assets.register_types, concordia-render.register_types, canyon::project, concordia-scene.read_scene, concordia-terra.World.new, concordia-scene.load_into_world]
+@calls [asset_db, canyon::restore, concordia-reflect.TypeRegistry.new, concordia-scene.register, concordia-assets.register_types, concordia-render.register_types, canyon::project, concordia-scene.read_scene, concordia-terra.World.new, concordia-scene.load_into_world]
 @source_file tests/src/canyon.rs
 @source_line 95
 
@@ -1331,7 +1392,7 @@
   actor: str
   project: PathBuf
   materials: dict[str, str]
-@methods open, open_masked, open_on, actor, call, import_materials, material, place, block, generate, fresh, save, camera
+@methods open, open_masked, open_on, engine, actor, call, import_materials, material, place, block, generate, fresh, save, camera
 @source_file tests/src/scene_build.rs
 @source_line 28
 
@@ -1363,11 +1424,19 @@
 
 ---
 
+@fn SceneBuilder.engine
+@purpose The engine
+@sig (self) -> Engine
+@source_file tests/src/scene_build.rs
+@source_line 70
+
+---
+
 @fn SceneBuilder.actor
 @purpose The acting tool
 @sig (self) -> str
 @source_file tests/src/scene_build.rs
-@source_line 70
+@source_line 75
 
 ---
 
@@ -1376,7 +1445,7 @@
 @sig (mut self, method: str, params: Value) -> Value ! dyn Error
 @calls [concordia-api.Engine.call]
 @source_file tests/src/scene_build.rs
-@source_line 75
+@source_line 80
 
 ---
 
@@ -1385,7 +1454,7 @@
 @sig (mut self, paths: [str]) -> None ! dyn Error
 @calls [SceneBuilder.call]
 @source_file tests/src/scene_build.rs
-@source_line 82
+@source_line 87
 
 ---
 
@@ -1393,7 +1462,7 @@
 @purpose The asset ref of material `name` (`materials/<name>.material.ron`, imported)
 @sig (self, name: str) -> str
 @source_file tests/src/scene_build.rs
-@source_line 94
+@source_line 99
 
 ---
 
@@ -1402,7 +1471,7 @@
 @sig (mut self, name: str, mesh: str, material: str, at: [f32; 3], scale: [f32; 3]) -> None ! dyn Error
 @calls [SceneBuilder.material, SceneBuilder.call]
 @source_file tests/src/scene_build.rs
-@source_line 99
+@source_line 104
 
 ---
 
@@ -1411,7 +1480,7 @@
 @sig (mut self, name: str, material: str, at: [f32; 3], size: [f32; 3]) -> None ! dyn Error
 @calls [SceneBuilder.place]
 @source_file tests/src/scene_build.rs
-@source_line 120
+@source_line 125
 
 ---
 
@@ -1420,7 +1489,7 @@
 @sig (mut self, path: str, request: Value, seed: u64) -> str ! dyn Error
 @calls [SceneBuilder.call]
 @source_file tests/src/scene_build.rs
-@source_line 131
+@source_line 136
 
 ---
 
@@ -1429,7 +1498,7 @@
 @sig (mut self, path: str, name: str) -> None ! dyn Error
 @calls [SceneBuilder.call]
 @source_file tests/src/scene_build.rs
-@source_line 151
+@source_line 156
 
 ---
 
@@ -1438,7 +1507,7 @@
 @sig (mut self) -> None ! dyn Error
 @calls [SceneBuilder.call]
 @source_file tests/src/scene_build.rs
-@source_line 165
+@source_line 170
 
 ---
 
@@ -1447,7 +1516,92 @@
 @sig (mut self, eye: Vec3, target: Vec3, lens: Lens) -> None ! dyn Error
 @calls [concordia-render-types.Projection.default, concordia-render.View.world_matrix, SceneBuilder.call]
 @source_file tests/src/scene_build.rs
-@source_line 172
+@source_line 177
+
+---
+
+@type GateScene
+@kind struct
+@purpose One gate scene: its file stem and the effects its entities play
+@fields
+  name: str — `scenes/<name>.scene.ron`.
+  effects: [str] — Effects played in it (by [`EFFECTS`] name)
+  instances: usize — How many `VfxEffect` entities it holds
+@implements [Debug, Clone, Copy]
+@source_file tests/src/sparx.rs
+@source_line 38
+
+---
+
+@type SparxRig
+@kind struct
+@purpose The tests' GPU: a device and Sparx's simulation on it, or `None` where none opens and none is required
+@fields
+  device: Arc[dyn Device] — The device
+  sim: SparxSim — The simulation
+  store: KernelStore
+  _dir: TempDir
+@methods new, on, define, run, read
+@source_file tests/src/sparx.rs
+@source_line 233
+
+---
+
+@fn SparxRig.new
+@purpose The simulation on the test device (`None` without one)
+@sig () -> SparxRig?
+@calls [SparxRig.on, test_device]
+@source_file tests/src/sparx.rs
+@source_line 267
+
+---
+
+@fn SparxRig.on
+@purpose The simulation on `device`
+@sig (device: Arc[dyn Device]) -> SparxRig?
+@calls [concordia-testkit.shader_compiler, concordia-render/sparx.SparxSim.new, concordia-sparx/codegen.KernelStore.new]
+@source_file tests/src/sparx.rs
+@source_line 272
+
+---
+
+@fn SparxRig.define
+@purpose Defines emitter `emitter` of gate effect `name`
+@sig (mut self, name: str, effect: Effect, emitter: str) -> DefinitionId
+@calls [concordia-render/sparx.SparxKernelCompiler.new, concordia-testkit.shader_compiler, concordia-render/sparx.SparxSim.define, effect_path, concordia-sparx/codegen.KernelInputs.builtins]
+@source_file tests/src/sparx.rs
+@source_line 285
+
+---
+
+@fn SparxRig.run
+@purpose Records, runs and waits for one frame; returns its commands' count
+@sig (mut self, input: FrameInput) -> usize
+@calls [concordia-render/sparx.SparxSim.frame, submit, concordia-rhi.Device.destroy_buffer]
+@source_file tests/src/sparx.rs
+@source_line 300
+
+---
+
+@fn SparxRig.read
+@purpose Slice 0 of `def`, read back (`None` before it has a pool)
+@sig (self, def: DefinitionId) -> SliceState?
+@calls [concordia-render/sparx.SparxSim.definition, concordia-render/sparx.Definition.pool, download, concordia-render/sparx.Definition.alive_list, concordia-render/sparx.Definition.layout, concordia-sparx.AttributeLayout.regions, decode]
+@source_file tests/src/sparx.rs
+@source_line 310
+
+---
+
+@type SliceState
+@kind struct
+@purpose One slice read back: counters and live particles (slot, attributes) in alive-list order
+@fields
+  counters: [u32; 8] — `alive`, `dead`, `spawned`, `killed`, `dropped` and the per-step scratch words
+  dead: [u32] — The dead stack
+  particles: [(u32, dict[str, Value])] — Live particles in list order
+@implements [Debug, Clone, PartialEq]
+@source_file tests/src/sparx.rs
+@source_line 244
 
 ---
 
@@ -1534,7 +1688,7 @@
 
 ---
 
-@fn restore
+@fn canyon::restore
 @purpose Remakes the example's missing or changed generated meshes from their recipes
 @sig (db: AssetDb) -> RestoreReport
 @calls [concordia-assets.AssetDb.list, concordia-gen.restore, canyon::project, concordia-gen.ProviderRegistry.procedural]
@@ -1657,7 +1811,7 @@
 @purpose Repository root (the parent of this package)
 @sig () -> PathBuf
 @source_file tests/src/lib.rs
-@source_line 21
+@source_line 22
 
 ---
 
@@ -1666,7 +1820,7 @@
 @sig (relative: str) -> str
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 30
+@source_line 31
 
 ---
 
@@ -1675,7 +1829,7 @@
 @sig (relative: str) -> Table
 @calls [read_repo_file]
 @source_file tests/src/lib.rs
-@source_line 37
+@source_line 38
 
 ---
 
@@ -1684,7 +1838,7 @@
 @sig () -> [str]
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 43
+@source_line 44
 
 ---
 
@@ -1693,7 +1847,7 @@
 @sig (name: str, to: Path) -> None ! io.Error
 @calls [copy_project, repo_root]
 @source_file tests/src/lib.rs
-@source_line 59
+@source_line 60
 
 ---
 
@@ -1701,7 +1855,7 @@
 @purpose Copies the project at `from` into `to`, skipping engine state (`.concordia/`).
 @sig (from: Path, to: Path) -> None ! io.Error
 @source_file tests/src/lib.rs
-@source_line 68
+@source_line 69
 
 ---
 
@@ -1709,7 +1863,7 @@
 @purpose Gate test-binary prefix for a milestone: `M-1` → `m_minus1`, `M3` → `m3`
 @sig (milestone: str) -> str ! str
 @source_file tests/src/lib.rs
-@source_line 87
+@source_line 88
 
 ---
 
@@ -1718,7 +1872,7 @@
 @sig (name: str) -> PathBuf ! str
 @calls [fixture_path]
 @source_file tests/src/lib.rs
-@source_line 102
+@source_line 103
 
 ---
 
@@ -1727,7 +1881,7 @@
 @sig (name: str) -> PathBuf ! str
 @calls [fixture_path]
 @source_file tests/src/lib.rs
-@source_line 114
+@source_line 115
 
 ---
 
@@ -1736,7 +1890,7 @@
 @sig (name: str, env: str, default: str, extension: str, recipe: str) -> PathBuf ! str
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 125
+@source_line 126
 
 ---
 
@@ -2242,6 +2396,162 @@
 @sig (current: str) -> str
 @source_file tests/src/replays.rs
 @source_line 5
+
+---
+
+@fn sparx::project
+@purpose The sample's folder
+@sig () -> PathBuf
+@source_file tests/src/sparx.rs
+@source_line 100
+
+---
+
+@fn effect_path
+@purpose `vfx/<name>.vfx.ron`, project-relative
+@sig (name: str) -> str
+@source_file tests/src/sparx.rs
+@source_line 105
+
+---
+
+@fn effect_text
+@purpose The text of effect `name`
+@sig (name: str) -> str
+@calls [sparx::project, effect_path]
+@source_file tests/src/sparx.rs
+@source_line 110
+
+---
+
+@fn effect
+@purpose Effect `name`, structurally valid
+@sig (name: str) -> Effect
+@calls [concordia-sparx.read_effect, effect_text]
+@source_file tests/src/sparx.rs
+@source_line 116
+
+---
+
+@fn hash
+@purpose A 32-bit hash of a lattice point and a salt (deterministic integer arithmetic)
+@sig (x: i32, y: i32, salt: u32) -> u32
+@source_file tests/src/sparx.rs
+@source_line 121
+
+---
+
+@fn value_noise
+@purpose Smooth value noise in [0, 1] at (x, y) (lattice spacing 1)
+@sig (x: f32, y: f32, salt: u32) -> f32
+@calls [hash]
+@source_file tests/src/sparx.rs
+@source_line 133
+
+---
+
+@fn flame
+@purpose One flame frame's coverage at (u, v): u across in [-1, 1], v up in [0, 1]
+@sig (u: f32, v: f32, frame: u32) -> f32
+@calls [value_noise]
+@source_file tests/src/sparx.rs
+@source_line 145
+
+---
+
+@fn flame_flipbook
+@purpose The flame flipbook's RGBA8 pixels (square, `FLIPBOOK_CELLS × FLIPBOOK_CELL` a side): frames in rows from the top...
+@sig () -> (u32, bytes)
+@calls [flame]
+@source_file tests/src/sparx.rs
+@source_line 158
+
+---
+
+@fn flame_flipbook_png
+@purpose The flipbook as PNG bytes
+@sig () -> bytes
+@calls [flame_flipbook]
+@source_file tests/src/sparx.rs
+@source_line 180
+
+---
+
+@fn write_flipbook
+@purpose Writes the flipbook into `project` unless an identical one is there
+@sig (project: Path) -> None ! io.Error
+@calls [flame_flipbook_png]
+@source_file tests/src/sparx.rs
+@source_line 194
+
+---
+
+@fn sparx::restore
+@purpose Remakes the sample's generated files: the flipbook, then every file with a recipe (`gen.restore`: the shard mesh,...
+@sig (project: Path) -> None ! str
+@calls [write_flipbook, concordia-gen.restore, concordia-gen.ProviderRegistry.procedural]
+@source_file tests/src/sparx.rs
+@source_line 206
+
+---
+
+@fn test_device
+@purpose The test device on `device`'s backend, or `None` (asserting none is required)
+@sig () -> Arc[dyn Device]?
+@calls [concordia-rhi-select.choose_from_env, concordia-rhi-select.new_headless, concordia-testkit.device_required]
+@source_file tests/src/sparx.rs
+@source_line 254
+
+---
+
+@fn instance
+@purpose One instance of `def` at the origin with `params`, seeded from `seed` for `emitter`
+@sig (key: u64, def: DefinitionId, emitter: str, seed: u64, params: dict[str, Value]) -> SimInstance
+@calls [concordia-sparx/engine.fixed_seed]
+@source_file tests/src/sparx.rs
+@source_line 344
+
+---
+
+@fn steps
+@purpose Particle steps `first..first + n` of `dt`, numbered as ticks
+@sig (first: u64, n: u64, dt: f32) -> [ParticleStep]
+@source_file tests/src/sparx.rs
+@source_line 366
+
+---
+
+@fn decode
+@purpose An attribute's value from its words
+@sig (ty: AttrType, w: [u32]) -> Value
+@source_file tests/src/sparx.rs
+@source_line 377
+
+---
+
+@fn components
+@purpose A value's components as `f64`
+@sig (v: Value) -> [f64]
+@source_file tests/src/sparx.rs
+@source_line 390
+
+---
+
+@fn submit
+@purpose Submits `list` on the graphics queue and waits for the device
+@sig (device: dyn Device, list: CommandList) -> None
+@calls [concordia-rhi.Device.submit, concordia-rhi.Device.wait_idle]
+@source_file tests/src/sparx.rs
+@source_line 402
+
+---
+
+@fn download
+@purpose The first `bytes` of `buffer`, as words
+@sig (device: dyn Device, buffer: Buffer, bytes: u64) -> [u32]
+@calls [concordia-rhi.Device.create_buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, submit, concordia-rhi.Device.read_buffer, concordia-rhi.Device.destroy_buffer]
+@source_file tests/src/sparx.rs
+@source_line 415
 
 ---
 

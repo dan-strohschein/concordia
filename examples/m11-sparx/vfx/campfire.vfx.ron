@@ -1,0 +1,287 @@
+Effect(
+    emitters: {
+        "embers": (
+            attributes: {},
+            bounds: (
+                max: (2.0, 6.0, 2.0),
+                min: (-2.0, 0.0, -2.0),
+            ),
+            capacity: 1024,
+            cull: None,
+            duration: None,
+            renderers: [
+                Sprite(
+                    blend: Additive,
+                    facing: Velocity,
+                    material: "asset:01a22f9f-5512-7585-a791-3a843fd1b5e3",
+                    sort: None,
+                ),
+            ],
+            sim_space: World,
+            spawn: [
+                Rate(
+                    per_second: Param(
+                        name: "heat",
+                        scale: 0.025,
+                    ),
+                ),
+            ],
+            spawn_stack: [
+                (
+                    args: {
+                        "center": Lit(Float3((0.0, 0.3, 0.0))),
+                        "radius": Lit(F32(0.3)),
+                    },
+                    module: "builtin:vfx-module/spawn_sphere",
+                ),
+                (
+                    args: {
+                        "longest": Random(
+                            max: F32(3.5),
+                            min: F32(2.5),
+                        ),
+                        "shortest": Lit(F32(1.5)),
+                    },
+                    module: "builtin:vfx-module/init_lifetime",
+                ),
+                (
+                    args: {
+                        "angle": Lit(F32(0.4)),
+                        "fastest": Lit(F32(2.0)),
+                        "slowest": Lit(F32(0.8)),
+                    },
+                    module: "builtin:vfx-module/init_velocity_cone",
+                ),
+            ],
+            update_stack: [
+                (
+                    args: {
+                        "acceleration": Lit(Float3((0.0, 0.6, 0.0))),
+                    },
+                    module: "builtin:vfx-module/gravity",
+                ),
+                (
+                    args: {
+                        "frequency": Lit(F32(0.8)),
+                        "scroll": Lit(Float3((0.0, 0.6, 0.0))),
+                        "strength": Lit(F32(1.5)),
+                    },
+                    module: "builtin:vfx-module/curl_noise_force",
+                ),
+                (
+                    args: {
+                        "coefficient": Lit(F32(0.6)),
+                    },
+                    module: "builtin:vfx-module/drag",
+                ),
+                (
+                    args: {
+                        "end": Lit(Float4((0.6, 0.1, 0.0, 0.0))),
+                        "start": Lit(Float4((1.0, 0.6, 0.2, 1.0))),
+                    },
+                    module: "builtin:vfx-module/color_over_life",
+                ),
+                (
+                    args: {
+                        "end": Lit(Float2((0.01, 0.01))),
+                        "start": Lit(Float2((0.03, 0.03))),
+                    },
+                    module: "builtin:vfx-module/size_over_life",
+                ),
+                (
+                    args: {},
+                    module: "builtin:vfx-module/kill_by_age",
+                ),
+            ],
+        ),
+        "flames": (
+            attributes: {
+                "frame": U32,
+            },
+            bounds: (
+                max: (0.8, 2.5, 0.8),
+                min: (-0.8, 0.0, -0.8),
+            ),
+            capacity: 512,
+            cull: None,
+            duration: None,
+            renderers: [
+                Sprite(
+                    blend: Additive,
+                    facing: Camera,
+                    material: "asset:01a22f9f-5512-7585-a791-3a83db49b2c8",
+                    sort: None,
+                ),
+            ],
+            sim_space: World,
+            spawn: [
+                Rate(
+                    per_second: Param(
+                        name: "heat",
+                        scale: 0.08,
+                    ),
+                ),
+            ],
+            spawn_stack: [
+                (
+                    args: {
+                        "angle": Lit(F32(0.35)),
+                        "apex": Lit(Float3((0.0, 0.05, 0.0))),
+                        "height": Lit(F32(0.25)),
+                    },
+                    module: "builtin:vfx-module/spawn_cone",
+                ),
+                (
+                    args: {
+                        "longest": Lit(F32(0.9)),
+                        "shortest": Lit(F32(0.5)),
+                    },
+                    module: "builtin:vfx-module/init_lifetime",
+                ),
+                (
+                    args: {
+                        "angle": Lit(F32(0.25)),
+                        "fastest": Param(
+                            name: "heat",
+                            scale: 0.0015,
+                        ),
+                        "slowest": Lit(F32(0.4)),
+                    },
+                    module: "builtin:vfx-module/init_velocity_cone",
+                ),
+            ],
+            update_stack: [
+                (
+                    args: {
+                        "acceleration": Lit(Float3((0.0, 1.8, 0.0))),
+                    },
+                    module: "builtin:vfx-module/gravity",
+                ),
+                (
+                    args: {
+                        "coefficient": Lit(F32(1.2)),
+                    },
+                    module: "builtin:vfx-module/drag",
+                ),
+                (
+                    args: {
+                        "end": Lit(Float4((0.9, 0.25, 0.05, 0.0))),
+                        "start": Lit(Float4((1.0, 0.85, 0.5, 1.0))),
+                    },
+                    module: "builtin:vfx-module/color_over_life",
+                ),
+                (
+                    args: {
+                        "end": Lit(Float2((0.1, 0.2))),
+                        "start": Lit(Float2((0.35, 0.5))),
+                    },
+                    module: "builtin:vfx-module/size_over_life",
+                ),
+                (
+                    args: {
+                        "frames": Lit(U32(16)),
+                    },
+                    module: "builtin:vfx-module/flipbook_frame",
+                ),
+                (
+                    args: {},
+                    module: "builtin:vfx-module/kill_by_age",
+                ),
+            ],
+        ),
+        "smoke": (
+            attributes: {},
+            bounds: (
+                max: (3.0, 8.0, 3.0),
+                min: (-3.0, 0.0, -3.0),
+            ),
+            capacity: 512,
+            cull: None,
+            duration: None,
+            renderers: [
+                Sprite(
+                    blend: Alpha,
+                    facing: Camera,
+                    material: "asset:01a22f9f-5513-755b-9887-87156305751d",
+                    sort: ViewDepth,
+                ),
+            ],
+            sim_space: World,
+            spawn: [
+                Rate(
+                    per_second: Param(
+                        name: "heat",
+                        scale: 0.015,
+                    ),
+                ),
+            ],
+            spawn_stack: [
+                (
+                    args: {
+                        "center": Lit(Float3((0.0, 1.2, 0.0))),
+                        "radius": Lit(F32(0.25)),
+                    },
+                    module: "builtin:vfx-module/spawn_sphere",
+                ),
+                (
+                    args: {
+                        "longest": Lit(F32(4.5)),
+                        "shortest": Lit(F32(3.0)),
+                    },
+                    module: "builtin:vfx-module/init_lifetime",
+                ),
+                (
+                    args: {
+                        "angle": Lit(F32(0.3)),
+                        "fastest": Lit(F32(0.9)),
+                        "slowest": Lit(F32(0.5)),
+                    },
+                    module: "builtin:vfx-module/init_velocity_cone",
+                ),
+            ],
+            update_stack: [
+                (
+                    args: {
+                        "acceleration": Lit(Float3((0.0, 0.4, 0.0))),
+                    },
+                    module: "builtin:vfx-module/gravity",
+                ),
+                (
+                    args: {
+                        "frequency": Lit(F32(0.4)),
+                        "strength": Lit(F32(0.6)),
+                    },
+                    module: "builtin:vfx-module/curl_noise_force",
+                ),
+                (
+                    args: {
+                        "coefficient": Lit(F32(0.8)),
+                    },
+                    module: "builtin:vfx-module/drag",
+                ),
+                (
+                    args: {
+                        "end": Lit(Float4((0.4, 0.4, 0.4, 0.0))),
+                        "start": Lit(Float4((0.25, 0.24, 0.23, 0.5))),
+                    },
+                    module: "builtin:vfx-module/color_over_life",
+                ),
+                (
+                    args: {
+                        "end": Lit(Float2((1.6, 1.6))),
+                        "start": Lit(Float2((0.4, 0.4))),
+                    },
+                    module: "builtin:vfx-module/size_over_life",
+                ),
+                (
+                    args: {},
+                    module: "builtin:vfx-module/kill_by_age",
+                ),
+            ],
+        ),
+    },
+    params: {
+        "heat": F32(800.0),
+    },
+    version: 1,
+)

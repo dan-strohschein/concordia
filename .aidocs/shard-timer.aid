@@ -1,0 +1,80 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module shard-timer
+@lang rust
+@version 0.0.0
+@purpose The M11 sample's shard burst timer (`examples/m11-sparx`, the gate's shard burst scene): every `every` seconds of...
+@depends [concordia-script-guest]
+@aid_version 0.2
+
+---
+
+@type Timer
+@kind struct
+@purpose A burst timer
+@fields
+  every: f32 — Seconds between bursts
+  elapsed: f32 — Seconds since the last burst
+  emitter: str — The emitter bursting
+  count: u32 — Particles per burst
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file examples/m11-sparx/scripts/shard-timer/src/lib.rs
+@source_line 17
+
+---
+
+@fn Timer.default
+@sig () -> Timer
+@trait_impl Default
+@source_file examples/m11-sparx/scripts/shard-timer/src/lib.rs
+@source_line 30
+
+---
+
+@type VfxBurst
+@kind struct
+@purpose The engine's `VfxBurst`, mirrored field for field
+@fields
+  emitter: str — The emitter
+  count: u32 — Particles to spawn
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file examples/m11-sparx/scripts/shard-timer/src/lib.rs
+@source_line 43
+
+---
+
+@type ShardTimer
+@kind struct
+@purpose The module
+@methods describe, run
+@implements [Module]
+@source_file examples/m11-sparx/scripts/shard-timer/src/lib.rs
+@source_line 51
+
+---
+
+@fn ShardTimer.describe
+@sig () -> ModuleDesc
+@calls [concordia-script-guest.describe_type, concordia-script-guest.processor, concordia-script-guest.ProcessorBuilder.writes, concordia-script-guest.ProcessorBuilder.build]
+@trait_impl Module
+@source_file examples/m11-sparx/scripts/shard-timer/src/lib.rs
+@source_line 54
+
+---
+
+@fn ShardTimer.run
+@sig (name: str, ctx: RunCtx) -> None ! str
+@calls [tick]
+@trait_impl Module
+@source_file examples/m11-sparx/scripts/shard-timer/src/lib.rs
+@source_line 70
+
+---
+
+@fn tick
+@purpose Advances every timer by `dt`; a timer past `every` raises its burst and starts again
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.dt, concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.signal, concordia-script-guest.RunCtx.write]
+@source_file examples/m11-sparx/scripts/shard-timer/src/lib.rs
+@source_line 79

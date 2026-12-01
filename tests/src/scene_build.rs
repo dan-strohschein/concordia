@@ -66,6 +66,11 @@ impl SceneBuilder {
         Ok(b)
     }
 
+    /// The engine.
+    pub fn engine(&self) -> &Engine {
+        &self.engine
+    }
+
     /// The acting tool.
     pub fn actor(&self) -> &str {
         &self.actor

@@ -611,6 +611,12 @@
 
 ---
 
+@package shard-timer
+@aid_file shard-timer.aid
+@layer skeleton
+
+---
+
 @package ufbx-sys
 @aid_file ufbx-sys.aid
 @layer skeleton

@@ -1,0 +1,6 @@
+# Generated textures and meshes: restored from their sidecars' recipes (gen.restore) or drawn by
+# `concordia_tests::sparx::restore` (the flame flipbook); checked by hash.
+textures/*.png
+meshes/*.glb
+# The shard timer module, built by `just wasm`.
+build/

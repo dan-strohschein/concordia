@@ -1,0 +1,50 @@
+Sidecar(
+    id: "01a22f9f-550c-72a0-83cd-0031806fce39",
+    importer: "gltf",
+    importer_version: 5,
+    provenance: Some((
+        inputs_hash: "5eb72a66d3cd3febd991fcb1f5a8bb7289638412c5b567a387b22198c0e9cada",
+        output: Some("bbaa198a362c1bbbed2499adeeec43c2b08dde61606822fdb1bc3d0a64583bc7"),
+        provider: "mesh",
+        provider_version: 1,
+        request: {
+            "Extrude": {
+                "depth": 0.04,
+                "profile": [
+                    [
+                        0.0,
+                        -0.09,
+                    ],
+                    [
+                        0.03,
+                        -0.05,
+                    ],
+                    [
+                        0.035,
+                        0.04,
+                    ],
+                    [
+                        0.0,
+                        0.09,
+                    ],
+                    [
+                        -0.03,
+                        0.05,
+                    ],
+                    [
+                        -0.035,
+                        -0.03,
+                    ],
+                ],
+            },
+        },
+        seed: 11,
+    )),
+    settings: {
+        "emissive_reference_ev100": None,
+        "meshlets": "auto",
+    },
+    sub_assets: {
+        "mesh/mesh/0": "c2525430-c394-5ba9-bf7b-f0adfca205ba",
+    },
+)

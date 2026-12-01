@@ -12,6 +12,7 @@ pub mod quarry;
 pub mod reference;
 pub mod replays;
 pub mod scene_build;
+pub mod sparx;
 pub mod studio_gate;
 
 use std::path::PathBuf;
