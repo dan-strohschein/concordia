@@ -1845,6 +1845,7 @@ impl Renderer {
             p.keep.iter().for_each(|b| {
                 frame.keep(*b);
             });
+            frame.pipelines.extend(p.retired_pipelines);
             merge_particles(&mut draws, &draw_depths, p.draws);
             (p.simulate, p.sort)
         });
@@ -3937,6 +3938,8 @@ struct FrameResources {
     buffers: Vec<Buffer>,
     textures: Vec<Texture>,
     scalers: Vec<concordia_rhi::TemporalScaler>,
+    /// Pipelines replaced by a reload, destroyed with the frame.
+    pipelines: Vec<Pipeline>,
     heap: Option<HeapEntry>,
 }
 
@@ -3947,6 +3950,7 @@ impl FrameResources {
         self.buffers.extend(other.buffers);
         self.textures.extend(other.textures);
         self.scalers.extend(other.scalers);
+        self.pipelines.extend(other.pipelines);
     }
 
     fn keep(&mut self, buffer: Buffer) -> Buffer {
@@ -4023,6 +4027,9 @@ impl FrameResources {
         self.scalers
             .into_iter()
             .for_each(|s| device.destroy_temporal_scaler(s));
+        self.pipelines
+            .into_iter()
+            .for_each(|p| device.destroy_pipeline(p));
         for buffer in self.buffers {
             let pooled = recycle
                 .pool

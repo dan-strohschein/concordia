@@ -3,7 +3,7 @@
 @version 0.0.0
 @purpose Concordia's render hardware interface: backend-neutral types and the [`Device`] trait (ADR-0040)
 @aid_version 0.2
-@code_version git:4ee49e26
+@code_version git:4e667d92
 @aid_status draft
 @aid_generated_by layer2-generator
 @depends [bitflags, serde, thiserror]
@@ -1022,8 +1022,8 @@
 @sig (self, mask: CapsMask) -> RhiCaps
 @source_file crates/concordia-rhi/src/caps.rs
 @source_line 239
-@post Hiding mesh_shaders also clears object_shaders and zeroes the mesh output caps [src: crates/concordia-rhi/src/caps.rs:241-246]; hiding ray_tracing also clears hw_ray_tracing [src: crates/concordia-rhi/src/caps.rs:247-252]; attachmentless_passes sets max_render_extent to 0 [src: crates/concordia-rhi/src/caps.rs:262-264]; timestamps lowers granularity to at most CommandBuffer [src: crates/concordia-rhi/src/caps.rs:265-269]
-@note Clones the whole RhiCaps (two Vecs and a String) [src: crates/concordia-rhi/src/caps.rs:240]
+@post Hiding mesh_shaders also clears object_shaders and zeroes the mesh output caps [src: crates/concordia-rhi/src/caps.rs:245-250]; hiding ray_tracing also clears hw_ray_tracing [src: crates/concordia-rhi/src/caps.rs:251-256]; attachmentless_passes sets max_render_extent to 0 [src: crates/concordia-rhi/src/caps.rs:266-268]; texture_3d sets max_texture_3d to 0 [src: crates/concordia-rhi/src/caps.rs:269-271]; timestamps lowers granularity to at most CommandBuffer [src: crates/concordia-rhi/src/caps.rs:272-276]
+@note Clones the whole RhiCaps (two Vecs and a String) [src: crates/concordia-rhi/src/caps.rs:244]
 ---
 @fn RhiCaps.missing
 @purpose Human-readable reasons the device falls short of `requirement` (empty if it meets it)
@@ -1033,7 +1033,7 @@
 @source_line 274
 ---
 @fn RhiCaps.missing_for_m1
-@purpose M1 requirements: 4x MSAA in msaa_sample_counts and bindless support, with a backend-specific explanation [src: crates/concordia-rhi/src/caps.rs:280-294]
+@purpose M1 requirements: 4x MSAA in msaa_sample_counts and bindless support, with a backend-specific explanation [src: crates/concordia-rhi/src/caps.rs:287-301]
 @sig (self) -> [str]
 @source_file crates/concordia-rhi/src/caps.rs
 @source_line 280
@@ -1050,7 +1050,7 @@
   | CommandBuffer — Only a whole submission's start and end
   | StageBoundary — At encoder (stage) boundaries: enough to time each render-graph pass
   | DrawBoundary — Between individual draws and dispatches
-@invariants Variant order is coarsest to finest; `Ord` is used for comparisons and clamping [src: crates/concordia-rhi/src/caps.rs:145-157, crates/concordia-rhi/src/caps.rs:162, crates/concordia-rhi/src/caps.rs:266-268]
+@invariants Variant order is coarsest to finest; `Ord` is used for comparisons and clamping [src: crates/concordia-rhi/src/caps.rs:145-157, crates/concordia-rhi/src/caps.rs:162, crates/concordia-rhi/src/caps.rs:272-276]
 ---
 @fn TimestampGranularity.times_passes
 @purpose True if each render-graph pass can be timed on its own
@@ -1084,7 +1084,7 @@
 @calls [RhiError.invalid]
 @source_file crates/concordia-rhi/src/caps.rs
 @source_line 202
-@errors RhiError::Invalid{what: "caps mask"} naming the unknown feature and listing the valid ones [src: crates/concordia-rhi/src/caps.rs:214-222]
+@errors RhiError::Invalid{what: "caps mask"} naming the unknown feature and listing the valid ones [src: crates/concordia-rhi/src/caps.rs:218-227]
 ---
 @type Requirement
 @purpose A capability bar a milestone needs
@@ -1249,6 +1249,7 @@
   fn destroy_buffer(self, buffer: Buffer) -> None
   fn destroy_texture(self, texture: Texture) -> None
   fn destroy_heap(self, heap: Heap) -> None
+  fn destroy_pipeline(self, pipeline: Pipeline) -> None
   fn create_surface(self, target: SurfaceTarget, format: Format) -> Surface ! RhiError
   fn acquire(self, surface: Surface, width: u32, height: u32) -> Texture? ! RhiError
   fn present(self, surface: Surface, present: Present) -> None ! RhiError
@@ -1261,13 +1262,13 @@
   fn submit_timed(self, submit: Submit, on_gpu_time: GpuTimeCallback) -> None ! RhiError
   fn create_temporal_scaler(self, desc: TemporalScalerDesc) -> TemporalScaler ! RhiError
   fn destroy_temporal_scaler(self, _scaler: TemporalScaler) -> None
-@implementors [MetalDevice, VulkanDevice]
+@implementors [MetalDevice, VulkanDevice, RecordingDevice]
 @source_file crates/concordia-rhi/src/device.rs
 @source_line 37
 @purpose A GPU device
 @extends Send, Sync
 @invariants Object-safe and Send + Sync, so one device can be shared behind Arc<dyn Device> / Box<dyn Device> across threads; implementors must synchronize internally [src: crates/concordia-rhi/src/device.rs:36-37, crates/concordia-rhi/src/lib.rs:43-44]
-@invariants destroy_* methods return nothing and must defer the real release until the GPU is done with the resource [src: crates/concordia-rhi/src/device.rs:131-140]
+@invariants destroy_* methods return nothing and must defer the real release until the GPU is done with the resource; the handle is stale at once (pipelines too, since the post-11.11 fixes: Vulkan buries them until progress passes every submission so far, Metal drops its slot and relies on command buffers retaining what they encode) [src: crates/concordia-rhi/src/device.rs:131-142, crates/concordia-rhi/src/conformance/cases.rs:140-188]
 @note Default methods make optional features opt-in: ray tracing returns Unsupported, temporal scaler returns Unsupported after validating the desc, submit_timed reports empty timing, allocated_bytes is None [src: crates/concordia-rhi/src/device.rs:41-43, crates/concordia-rhi/src/device.rs:73-92, crates/concordia-rhi/src/device.rs:111-132]
 ---
 @fn Device.caps
@@ -1455,6 +1456,14 @@
 @sig (self, heap: Heap) -> None
 @source_file crates/concordia-rhi/src/device.rs
 @pre Destroy every texture placed in the heap first [src: crates/concordia-rhi/src/device.rs:139]
+---
+@fn Device.destroy_pipeline
+@source_line 142
+@purpose Releases a pipeline once the GPU is done with it (work already submitted may still use it)
+@sig (self, pipeline: Pipeline) -> None
+@source_file crates/concordia-rhi/src/device.rs
+@post The handle is stale at once (a later SetPipeline with it is StaleHandle at submit); the backend object outlives submitted work that uses it [src: crates/concordia-rhi/src/conformance/cases.rs:140-188]
+@note Callers replacing pipelines (Sparx kernel reloads) destroy the old ones through the frame that dropped them, so the frame's own commands never reference a destroyed pipeline [src: crates/concordia-render/src/renderer.rs:4030-4032]
 ---
 @fn Device.create_surface
 @purpose Wraps a native window layer for presenting in `format`
@@ -1776,7 +1785,7 @@
   4. Backends store the resource in Slots and hand out (index, generation) as a typed handle [src: crates/concordia-rhi/src/slots.rs:21-34, crates/concordia-rhi/src/handle.rs:12-16]
   5. Bind: Device.buffer_index / texture_index give the BindlessIndex shaders read from push constants or buffers [src: crates/concordia-rhi/src/device.rs:69-70, crates/concordia-rhi/src/device.rs:94-95, crates/concordia-rhi/src/lib.rs:5-6]
   6. Use the handle in CommandList commands; a TextureBarrier with `aliasing` set begins a placed texture's use of shared heap memory [src: crates/concordia-rhi/src/barrier.rs:131-142]
-  7. Release: destroy_buffer / destroy_texture (deferred until the GPU is done); placed textures before their heap [src: crates/concordia-rhi/src/device.rs:135-140]
+  7. Release: destroy_buffer / destroy_texture / destroy_pipeline (deferred until the GPU is done); placed textures before their heap [src: crates/concordia-rhi/src/device.rs:135-142]
   8. A handle used after release fails the generation check and the backend reports RhiError::StaleHandle [src: crates/concordia-rhi/src/slots.rs:37-42, crates/concordia-rhi/src/error.rs:21-30]
 
 ---
@@ -1821,8 +1830,8 @@
 @purpose Decide which features and fallbacks a device supports, and test fallbacks on capable hardware
 @steps
   1. The backend probes the device into RhiCaps (serializable; newer fields default to false/0) [src: crates/concordia-rhi/src/caps.rs:92-143]
-  2. Optionally CapsMask::parse("mesh_shaders,timestamps,...") and RhiCaps.masked to hide features [src: crates/concordia-rhi/src/caps.rs:202-227, crates/concordia-rhi/src/caps.rs:239-271]
-  3. RhiCaps.missing(Requirement::M1) lists human-readable gaps; empty means the bar is met [src: crates/concordia-rhi/src/caps.rs:274-294]
+  2. Optionally CapsMask::parse("mesh_shaders,timestamps,...") and RhiCaps.masked to hide features [src: crates/concordia-rhi/src/caps.rs:205-231, crates/concordia-rhi/src/caps.rs:243-278]
+  3. RhiCaps.missing(Requirement::M1) lists human-readable gaps; empty means the bar is met [src: crates/concordia-rhi/src/caps.rs:281-301]
   4. Feature paths check caps or get Unsupported: MeshPipelineDesc.validate, texture_supported, the Device default methods for ray tracing and temporal scaling [src: crates/concordia-rhi/src/pipeline.rs:240-250, crates/concordia-rhi/src/check.rs:161-184, crates/concordia-rhi/src/device.rs:73-130]
 
 ---

@@ -1,6 +1,7 @@
 //! The recording test backend: a [`Device`] wrapper that forwards everything to a real device and
 //! counts host waits (`wait_idle`, `wait_timeline`, `read_buffer`) and submits, so a test can
-//! assert that a frame path never blocks on the GPU (M11 11.6).
+//! assert that a frame path never blocks on the GPU (M11 11.6), and the pipelines made and
+//! destroyed, so a test can assert that reloads don't leak them.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -18,6 +19,8 @@ pub struct RecordingDevice {
     inner: Arc<dyn Device>,
     waits: AtomicU64,
     submits: AtomicU64,
+    pipelines_made: AtomicU64,
+    pipelines_destroyed: AtomicU64,
 }
 
 impl std::fmt::Debug for RecordingDevice {
@@ -25,6 +28,7 @@ impl std::fmt::Debug for RecordingDevice {
         f.debug_struct("RecordingDevice")
             .field("waits", &self.host_waits())
             .field("submits", &self.submits())
+            .field("live_pipelines", &self.live_pipelines())
             .finish()
     }
 }
@@ -36,6 +40,8 @@ impl RecordingDevice {
             inner,
             waits: AtomicU64::new(0),
             submits: AtomicU64::new(0),
+            pipelines_made: AtomicU64::new(0),
+            pipelines_destroyed: AtomicU64::new(0),
         }
     }
 
@@ -49,10 +55,24 @@ impl RecordingDevice {
         self.submits.load(Ordering::SeqCst)
     }
 
-    /// Zeroes both counts.
+    /// Pipelines made and not yet destroyed through this device.
+    pub fn live_pipelines(&self) -> u64 {
+        self.pipelines_made
+            .load(Ordering::SeqCst)
+            .saturating_sub(self.pipelines_destroyed.load(Ordering::SeqCst))
+    }
+
+    /// Zeroes the wait and submit counts (pipeline counts are kept: they track live objects).
     pub fn reset(&self) {
         self.waits.store(0, Ordering::SeqCst);
         self.submits.store(0, Ordering::SeqCst);
+    }
+
+    fn made(&self, made: Result<Pipeline, RhiError>) -> Result<Pipeline, RhiError> {
+        if made.is_ok() {
+            self.pipelines_made.fetch_add(1, Ordering::SeqCst);
+        }
+        made
     }
 
     fn wait(&self) {
@@ -88,13 +108,13 @@ impl Device for RecordingDevice {
         self.inner.create_placed_texture(heap, offset, desc)
     }
     fn create_compute_pipeline(&self, desc: &ComputePipelineDesc) -> Result<Pipeline, RhiError> {
-        self.inner.create_compute_pipeline(desc)
+        self.made(self.inner.create_compute_pipeline(desc))
     }
     fn create_graphics_pipeline(&self, desc: &GraphicsPipelineDesc) -> Result<Pipeline, RhiError> {
-        self.inner.create_graphics_pipeline(desc)
+        self.made(self.inner.create_graphics_pipeline(desc))
     }
     fn create_mesh_pipeline(&self, desc: &MeshPipelineDesc) -> Result<Pipeline, RhiError> {
-        self.inner.create_mesh_pipeline(desc)
+        self.made(self.inner.create_mesh_pipeline(desc))
     }
     fn write_buffer(&self, buffer: Buffer, offset: u64, data: &[u8]) -> Result<(), RhiError> {
         self.inner.write_buffer(buffer, offset, data)
@@ -173,6 +193,10 @@ impl Device for RecordingDevice {
     }
     fn destroy_heap(&self, heap: Heap) {
         self.inner.destroy_heap(heap);
+    }
+    fn destroy_pipeline(&self, pipeline: Pipeline) {
+        self.pipelines_destroyed.fetch_add(1, Ordering::SeqCst);
+        self.inner.destroy_pipeline(pipeline);
     }
     unsafe fn create_surface(
         &self,

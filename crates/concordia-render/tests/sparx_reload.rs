@@ -1,7 +1,8 @@
 //! Sparx hot reload and telemetry in the renderer (M11 11.11b): an edited effect or module is a
 //! new definition that replaces the emitter's last one (keeping its particles when the layout
 //! holds, freeing the old pool when it doesn't), a broken edit keeps the last good kernels, and
-//! the counters reach the telemetry two frames late without a host wait.
+//! the counters reach the telemetry two frames late without a host wait. Replaced kernels'
+//! pipelines are destroyed once the GPU is done with them, so reloads don't grow GPU memory.
 
 mod common;
 
@@ -14,6 +15,7 @@ use concordia_core::math::Vec3;
 use concordia_render::sparx::SparxTelemetry;
 use concordia_render::{Camera, Msaa, Projection, Renderer, Tonemap};
 use concordia_sparx::engine::VfxTelemetry;
+use concordia_testkit::recording::RecordingDevice;
 
 const SIZE: u32 = 64;
 
@@ -53,7 +55,11 @@ struct Fx {
 impl Fx {
     /// One entity playing an effect that spawns one particle a step (64 slots), with `drift`.
     fn new() -> Option<Self> {
-        let mut r = renderer()?;
+        renderer().map(Self::with)
+    }
+
+    /// [`Fx::new`] on renderer `r`.
+    fn with(mut r: Renderer) -> Self {
         let telemetry = SparxTelemetry::new();
         r.set_vfx_telemetry(Arc::clone(&telemetry));
         let mut scene = Scene::new();
@@ -92,13 +98,13 @@ impl Fx {
             )
         });
         play(&mut scene, &effect, Vec3::ZERO, 0);
-        Some(Self {
+        Self {
             r,
             scene,
             effect,
             telemetry,
             step: 1,
-        })
+        }
     }
 
     /// Renders one frame of one particle step.
@@ -236,4 +242,52 @@ fn a_broken_edit_keeps_the_last_good_kernels_running() {
     let fixed = (fx.definition(), fx.counters());
     assert_ne!(fixed.0, good.0);
     assert_eq!(fixed.1[2], still.1[2] + 1);
+}
+
+#[test]
+fn reloading_an_effect_destroys_the_replaced_pipelines() {
+    let Some(device) = common::device() else {
+        return;
+    };
+    let recording = Arc::new(RecordingDevice::new(device));
+    let shared: Arc<dyn concordia_rhi::Device> = recording.clone();
+    let compiler = concordia_testkit::shaders::shader_compiler();
+    let mut fx = Fx::with(Renderer::new(shared, Box::new(compiler)).expect("renderer"));
+    for _ in 0..5 {
+        fx.frame();
+    }
+    let baseline = recording.live_pipelines();
+    // Kernel-only edits, layout changes, a broken edit and its fix, and a return to the first
+    // content (which must be defined anew, its old kernels being gone).
+    let edits: [(bool, Option<&str>); 8] = [
+        (false, Some("0.5")),
+        (false, Some("0.25")),
+        (true, Some("2.0")),
+        (false, Some("3.0")),
+        (false, None),
+        (false, Some("4.0")),
+        (true, Some("1.0")),
+        (false, Some("1.0")),
+    ];
+    for (n, (rotation, factor)) in edits.into_iter().enumerate() {
+        let source = factor.map_or_else(|| BROKEN.to_owned(), |f| drift_source(f, rotation));
+        let before = fx.definition();
+        fx.edit_drift(&drift(rotation), &source);
+        // The edit's frame, then enough for it to retire (at most three frames in flight).
+        for _ in 0..4 {
+            fx.frame();
+        }
+        assert_eq!(
+            fx.definition() != before,
+            factor.is_some(),
+            "edit {n} swaps kernels unless broken"
+        );
+        assert_eq!(
+            recording.live_pipelines(),
+            baseline,
+            "edit {n}: replaced kernels' pipelines are destroyed"
+        );
+    }
+    assert!(fx.counters()[2] > 0, "the last kernels still spawn");
+    assert_eq!(fx.r.sparx_pools(), 1);
 }

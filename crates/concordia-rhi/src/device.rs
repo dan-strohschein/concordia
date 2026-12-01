@@ -138,6 +138,8 @@ pub trait Device: Send + Sync {
     fn destroy_texture(&self, texture: Texture);
     /// Releases a heap once the GPU is done with it (its placed textures must be destroyed first).
     fn destroy_heap(&self, heap: Heap);
+    /// Releases a pipeline once the GPU is done with it (work already submitted may still use it).
+    fn destroy_pipeline(&self, pipeline: Pipeline);
     /// Wraps a native window layer for presenting in `format`.
     ///
     /// # Safety

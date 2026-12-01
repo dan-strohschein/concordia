@@ -748,6 +748,14 @@ impl Device for MetalDevice {
         inner.scalers.remove(scaler.index(), scaler.generation());
     }
 
+    fn destroy_pipeline(&self, pipeline: Pipeline) {
+        // Command buffers retain the pipeline states they encode, so in-flight work keeps them.
+        let Ok(mut inner) = self.lock() else { return };
+        inner
+            .pipelines
+            .remove(pipeline.index(), pipeline.generation());
+    }
+
     fn destroy_texture(&self, texture: Texture) {
         let Ok(mut inner) = self.lock() else { return };
         if let Some(entry) = inner.textures.remove(texture.index(), texture.generation())

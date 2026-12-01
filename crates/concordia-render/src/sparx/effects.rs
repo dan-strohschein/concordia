@@ -64,6 +64,8 @@ pub(crate) struct ParticleFrame {
     pub(crate) sort: Vec<Command>,
     pub(crate) draws: Vec<ParticleDraw>,
     pub(crate) keep: Vec<Buffer>,
+    /// Replaced definitions' pipelines, destroyed when this frame retires.
+    pub(crate) retired_pipelines: Vec<Pipeline>,
     /// The frame's totals for `render.stats`.
     pub(crate) stats: crate::stats::VfxFrameStats,
 }
@@ -167,6 +169,8 @@ pub(crate) struct Particles {
     current: BTreeMap<(AssetRef, String), DefinitionId>,
     /// Replaced definitions' pool buffers, freed with the next frame.
     released: Vec<Buffer>,
+    /// Replaced definitions' kernel pipelines, destroyed with the next frame.
+    released_kernels: Vec<Pipeline>,
     /// The counters' readback ring.
     telemetry: super::telemetry::TelemetryRing,
     /// This frame's particle materials over the closure budget of 1: the fitted copy's reference
@@ -202,6 +206,7 @@ impl Default for Particles {
             unbound: BTreeSet::new(),
             current: BTreeMap::new(),
             released: Vec::new(),
+            released_kernels: Vec::new(),
             telemetry: super::telemetry::TelemetryRing::default(),
             downgraded: BTreeMap::new(),
             warned: BTreeSet::new(),
@@ -464,6 +469,7 @@ impl Particles {
             ..ParticleFrame::default()
         };
         out.keep.append(&mut self.released);
+        out.retired_pipelines.append(&mut self.released_kernels);
         let mut pools = Vec::new();
         for d in sim.definitions() {
             if let Some(pool) = d.pool() {
@@ -799,7 +805,9 @@ impl Particles {
     }
 
     /// Makes `id` the definition `slot` runs: the last one's pool moves to it when the layouts
-    /// match (particles carry on), else it is released and the emitter restarts empty.
+    /// match (particles carry on), else it is released and the emitter restarts empty. The last
+    /// one's kernels are destroyed with the next frame, and its content forgotten, so going back
+    /// to that content defines it anew.
     fn switch_to(&mut self, slot: &(AssetRef, String), id: DefinitionId) {
         let Some(old) = self.current.insert(slot.clone(), id) else {
             return;
@@ -814,6 +822,8 @@ impl Particles {
         if !kept {
             self.released.extend(sim.retire(old));
         }
+        self.released_kernels.extend(sim.release_kernels(old));
+        self.definitions.retain(|_, d| *d != Some(old));
         tracing::info!(target: "concordia::vfx", effect = %slot.0, emitter = %slot.1, particles_kept = kept, "emitter kernels swapped");
     }
 
