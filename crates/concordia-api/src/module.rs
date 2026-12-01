@@ -47,6 +47,16 @@ pub trait EngineModule: Send + Sync + fmt::Debug {
     /// time, or by `sim.step`).
     fn after_sim(&self, _engine: &mut crate::Engine) {}
 
+    /// Called on the engine thread at every housekeeping pass (before each request, and at
+    /// least every [`EngineModule::poll_interval`] while idle), e.g. to drain a file watcher.
+    fn poll(&self, _engine: &mut crate::Engine) {}
+
+    /// How often an idle engine must still call [`EngineModule::poll`] (`None`: only when
+    /// something else wakes it).
+    fn poll_interval(&self) -> Option<std::time::Duration> {
+        None
+    }
+
     /// Called once per new play world (which it may prepare, e.g. insert resources): systems to run after earlier modules', and state kept until the play world is discarded.
     fn start_play(&self, _world: &mut World) -> Result<PlaySetup, ApiError> {
         Ok(PlaySetup::default())

@@ -505,7 +505,7 @@ impl Engine {
         self.events.set_sink(session, sink);
     }
 
-    /// Housekeeping: expires transactions and advances a playing simulation.
+    /// Housekeeping: expires transactions, advances a playing simulation, then polls modules.
     pub fn poll(&mut self, now: Instant) {
         let timeout = self.config.txn_timeout;
         self.abort_held(|hold| now.duration_since(hold.since) >= timeout, "timeout");
@@ -517,6 +517,9 @@ impl Engine {
         }
         if advanced {
             self.after_sim();
+        }
+        for module in self.modules.clone() {
+            module.poll(self);
         }
     }
 
@@ -530,6 +533,15 @@ impl Engine {
 
     /// How long the engine thread may sleep before `poll` has work.
     pub(crate) fn idle_timeout(&self) -> Option<Duration> {
+        let polls = self.modules.iter().filter_map(|m| m.poll_interval()).min();
+        match (self.work_timeout(), polls) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
+    }
+
+    /// When the simulation or a held transaction next needs the engine thread.
+    fn work_timeout(&self) -> Option<Duration> {
         if let Some(play) = self.play.as_ref().filter(|p| p.playing) {
             // Wake exactly when the next tick is due: one tick per wake, no judder.
             return Some(

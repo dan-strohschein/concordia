@@ -403,7 +403,7 @@
   compiler: VfxCompiler?
   interfaces: InterfaceEnv?
   reloads: Arc[Mutex[Reloads]]
-@methods new, with_compiler, with_requirements, settings, interfaces, lock, name, register_types, methods, engine_state, after_sim, start_play_in
+@methods new, with_compiler, with_requirements, settings, interfaces, lock, name, register_types, methods, engine_state, after_sim, poll, start_play_in
 @implements [Debug, Clone, Default, EngineModule]
 @source_file crates/concordia-sparx/src/engine/mod.rs
 @source_line 110
@@ -501,12 +501,22 @@
 
 ---
 
+@fn VfxModule.poll
+@purpose Watched edits reach the play world's effects without a tick (a no-op while the asset database's revision stands still)
+@sig (self, engine: Engine) -> None
+@calls [sync_effects]
+@trait_impl EngineModule
+@source_file crates/concordia-sparx/src/engine/mod.rs
+@source_line 224
+
+---
+
 @fn VfxModule.start_play_in
 @sig (self, engine: Engine, world: World) -> PlaySetup ! ApiError
 @calls [VfxModule.lock, Reloads.generations, play_setup_with, concordia-api.Engine.sim_seed]
 @trait_impl EngineModule
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 222
+@source_line 228
 
 ---
 

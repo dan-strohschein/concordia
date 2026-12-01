@@ -248,7 +248,8 @@ pub async fn run(args: Args) -> Result<(), Box<dyn std::error::Error + Send + Sy
         Err(LogError::AlreadyInitialized) => None,
         Err(e) => return Err(e.into()),
     };
-    let project = concordia_app::Project::load(&args.project)?;
+    // The served engine follows edits to the project's files (re-imports and VFX reloads).
+    let project = concordia_app::Project::load(&args.project)?.with_file_watching(true);
     let base = project.engine_config()?;
     let modules = base.modules.clone();
     let studio = project.manifest.studio.map(|s| PathBuf::from(s.dir));

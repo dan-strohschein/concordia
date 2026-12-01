@@ -519,3 +519,46 @@ fn project_file_accepts_inside_paths_with_the_extension_only() {
         assert!(err.message.contains(".replay.ron"), "{bad}: {err:?}");
     }
 }
+
+/// Counts its polls; asks to be polled every 10 ms.
+#[derive(Debug, Default)]
+struct Poller {
+    polls: Arc<AtomicUsize>,
+}
+
+impl EngineModule for Poller {
+    fn name(&self) -> &'static str {
+        "poller"
+    }
+
+    fn poll(&self, _engine: &mut Engine) {
+        self.polls.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn poll_interval(&self) -> Option<std::time::Duration> {
+        Some(std::time::Duration::from_millis(10))
+    }
+}
+
+#[test]
+fn an_idle_engine_polls_modules_at_their_interval() {
+    let dir = tempfile::tempdir().unwrap();
+    let polls = Arc::new(AtomicUsize::new(0));
+    let mut config = concordia_api::EngineConfig::new(dir.path());
+    config.modules = vec![Arc::new(Poller {
+        polls: Arc::clone(&polls),
+    })];
+    // No request, no play: only the module's interval wakes the engine thread.
+    let (handle, thread) = Engine::new(config).unwrap().spawn_with_thread();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let seen = polls.load(Ordering::SeqCst);
+    assert!(
+        seen >= 5,
+        "polled {seen} times in 300 ms at a 10 ms interval"
+    );
+    drop(handle);
+    assert!(concordia_api::join_engine(
+        thread,
+        std::time::Duration::from_secs(5)
+    ));
+}

@@ -15,3 +15,4 @@ mod ui;
 mod ui_click;
 mod ui_replay;
 mod ui_world;
+mod vfx_watch;

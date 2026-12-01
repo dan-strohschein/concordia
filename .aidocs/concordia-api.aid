@@ -795,7 +795,7 @@
 @fn Engine.poll
 @purpose Housekeeping on the engine thread: aborts a transaction held for at least `txn_timeout` (reason "timeout"), advances a playing simulation by the real time since the last poll, and calls every module's `after_sim` if at least one tick ran [src: crates/concordia-api/src/engine.rs:509-523]
 @sig (mut self, now: Instant) -> None
-@calls [Engine.abort_held, Engine.after_sim]
+@calls [Engine.abort_held, Engine.after_sim, EngineModule.poll]
 @source_file crates/concordia-api/src/engine.rs
 @source_line 509
 @complexity Clones the module `Vec` when the sim advanced [src: crates/concordia-api/src/engine.rs:519]
@@ -806,7 +806,7 @@
 @purpose How long the engine thread may sleep before `poll` has work: while playing, until the next tick is due; otherwise, until the held transaction times out; `None` (sleep until a request) when neither applies [src: crates/concordia-api/src/engine.rs:526-537]
 @sig (self) -> Duration?
 @source_file crates/concordia-api/src/engine.rs
-@source_line 532
+@source_line 535
 
 ---
 
@@ -815,7 +815,7 @@
 @sig (mut self, matches: fn(TxnHold) -> bool, reason: str) -> None
 @calls [concordia-command.CommandLog.abort]
 @source_file crates/concordia-api/src/engine.rs
-@source_line 545
+@source_line 557
 
 ---
 
@@ -824,7 +824,7 @@
 @sig (self) -> OpenScene ! ApiError
 @calls [ApiError.from_kind]
 @source_file crates/concordia-api/src/engine.rs
-@source_line 560
+@source_line 572
 
 ---
 
@@ -833,7 +833,7 @@
 @sig (mut self) -> OpenScene ! ApiError
 @calls [ApiError.from_kind]
 @source_file crates/concordia-api/src/engine.rs
-@source_line 566
+@source_line 578
 
 ---
 
@@ -842,7 +842,7 @@
 @sig (modules: [Arc[dyn EngineModule]]) -> None ! ApiError
 @calls [EngineModule.name, internal]
 @source_file crates/concordia-api/src/engine.rs
-@source_line 573
+@source_line 585
 
 ---
 
@@ -851,7 +851,7 @@
 @sig (modules: [Arc[dyn EngineModule]]) -> None ! ApiError
 @calls [EngineModule.debug_layers, internal, EngineModule.name]
 @source_file crates/concordia-api/src/engine.rs
-@source_line 581
+@source_line 593
 
 ---
 
@@ -860,7 +860,7 @@
 @sig (modules: [Arc[dyn EngineModule]]) -> TypeRegistry ! ApiError
 @calls [concordia-reflect.TypeRegistry.new, EngineModule.register_types, internal, EngineModule.name]
 @source_file crates/concordia-api/src/engine.rs
-@source_line 594
+@source_line 606
 
 ---
 
@@ -869,7 +869,7 @@
 @sig (e: impl Display) -> ApiError
 @calls [ApiError.new]
 @source_file crates/concordia-api/src/engine.rs
-@source_line 605
+@source_line 617
 
 ---
 
@@ -1914,7 +1914,7 @@
   hash: str — BLAKE3 of the code (or of its description), as hex
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-api/src/module.rs
-@source_line 94
+@source_line 104
 
 ---
 
@@ -1927,7 +1927,7 @@
 @methods fmt
 @implements [Default, Debug]
 @source_file crates/concordia-api/src/module.rs
-@source_line 107
+@source_line 117
 @post `schedule` is appended to the play schedule in module order, and `state` goes into `Play.states` [src: crates/concordia-api/src/methods/sim.rs:192-196]
 
 ---
@@ -1938,7 +1938,7 @@
 @calls [concordia-terra.Schedule.names]
 @trait_impl Debug
 @source_file crates/concordia-api/src/module.rs
-@source_line 115
+@source_line 125
 
 ---
 
@@ -1948,7 +1948,7 @@
 @methods name, register_types, methods, templates, start_play
 @implements [Debug, EngineModule]
 @source_file crates/concordia-api/src/module.rs
-@source_line 133
+@source_line 143
 
 ---
 
@@ -1957,7 +1957,7 @@
 @sig (self) -> str
 @trait_impl EngineModule
 @source_file crates/concordia-api/src/module.rs
-@source_line 136
+@source_line 146
 
 ---
 
@@ -1967,7 +1967,7 @@
 @calls [concordia-scene.register, concordia-terra-sim.register]
 @trait_impl EngineModule
 @source_file crates/concordia-api/src/module.rs
-@source_line 140
+@source_line 150
 
 ---
 
@@ -1977,7 +1977,7 @@
 @calls [concordia-api/methods.all]
 @trait_impl EngineModule
 @source_file crates/concordia-api/src/module.rs
-@source_line 145
+@source_line 155
 
 ---
 
@@ -1987,7 +1987,7 @@
 @calls [concordia-terra-sim.Template.new, concordia-scene.Transform.default]
 @trait_impl EngineModule
 @source_file crates/concordia-api/src/module.rs
-@source_line 149
+@source_line 159
 
 ---
 
@@ -1997,7 +1997,7 @@
 @calls [concordia-scene.headless_schedule]
 @trait_impl EngineModule
 @source_file crates/concordia-api/src/module.rs
-@source_line 163
+@source_line 173
 
 ---
 
@@ -2088,7 +2088,7 @@
 @purpose Called once per new play world (which it may prepare, e.g. insert resources). Returns systems to run after earlier modules' systems, and state kept until the play world is discarded [src: crates/concordia-api/src/module.rs:49-52]
 @sig (self, _world: World) -> PlaySetup ! ApiError
 @source_file crates/concordia-api/src/module.rs
-@source_line 51
+@source_line 61
 @errors An Err aborts creating the play world [src: crates/concordia-api/src/methods/sim.rs:193]
 
 ---
@@ -2097,7 +2097,7 @@
 @purpose Debug layers this module draws (names unique across modules), e.g. `"navmesh"`
 @sig (self) -> [str]
 @source_file crates/concordia-api/src/module.rs
-@source_line 56
+@source_line 66
 
 ---
 
@@ -2105,7 +2105,7 @@
 @purpose `layer`'s geometry in `world`, or `None` when there is nothing to draw
 @sig (self, _engine: Engine, _world: WorldSel, _layer: str) -> DebugGeometry?
 @source_file crates/concordia-api/src/module.rs
-@source_line 61
+@source_line 71
 
 ---
 
@@ -2113,7 +2113,7 @@
 @purpose The in-game UI `world` draws into `frame` (ADR-0060), or `None` when it draws none
 @sig (self, _engine: Engine, _world: WorldSel, _frame: UiFrame) -> UiDrawList?
 @source_file crates/concordia-api/src/module.rs
-@source_line 71
+@source_line 81
 
 ---
 
@@ -2122,7 +2122,7 @@
 @sig (self, _engine: Engine, world: World) -> PlaySetup ! ApiError
 @calls [EngineModule.start_play]
 @source_file crates/concordia-api/src/module.rs
-@source_line 82
+@source_line 92
 
 ---
 
@@ -2130,7 +2130,7 @@
 @purpose The core module followed by `modules`: every engine's module list
 @sig (modules: [Arc[dyn EngineModule]]) -> [Arc[dyn EngineModule]]
 @source_file crates/concordia-api/src/module.rs
-@source_line 124
+@source_line 134
 @post The CoreModule is always first, then `modules` in order (Arc clones) [src: crates/concordia-api/src/module.rs:123-128]
 
 ---
@@ -2242,7 +2242,31 @@
 @sig (mut self) -> None
 @calls [EngineModule.after_sim]
 @source_file crates/concordia-api/src/engine.rs
-@source_line 525
+@source_line 528
+
+---
+
+@fn Engine.work_timeout
+@purpose When the simulation or a held transaction next needs the engine thread
+@sig (self) -> Duration?
+@source_file crates/concordia-api/src/engine.rs
+@source_line 544
+
+---
+
+@fn EngineModule.poll
+@purpose Called on the engine thread at every housekeeping pass (before each request, and at least every...
+@sig (self, _engine: Engine) -> None
+@source_file crates/concordia-api/src/module.rs
+@source_line 52
+
+---
+
+@fn EngineModule.poll_interval
+@purpose How often an idle engine must still call [`EngineModule::poll`] (`None`: only when something else wakes it)
+@sig (self) -> Duration?
+@source_file crates/concordia-api/src/module.rs
+@source_line 56
 
 ---
 

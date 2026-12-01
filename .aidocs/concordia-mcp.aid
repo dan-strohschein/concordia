@@ -6,7 +6,6 @@
 @purpose `concordia-mcp`: the Concordia MCP server on stdio
 @depends [concordia-api, concordia-app, concordia-command, concordia-core, concordia-reflect, concordia-studio]
 @aid_version 0.2
-@code_version git:67dec7d2
 
 ---
 
@@ -449,7 +448,7 @@
 @fn run
 @purpose Runs the server on stdio until the client disconnects, with the project's modules
 @sig async (args: Args) -> None ! dyn Error + Send + Sync
-@calls [concordia-core.init, concordia-core.LogConfig.from_env, concordia-core.LogHandle.ring, concordia-app.Project.load, concordia-app.Project.engine_config, ConcordiaServer.start, serve_stdio]
+@calls [concordia-core.init, concordia-core.LogConfig.from_env, concordia-core.LogHandle.ring, concordia-app.Project.load, concordia-app.Project.with_file_watching, concordia-app.Project.engine_config, ConcordiaServer.start, serve_stdio]
 @source_file crates/concordia-mcp/src/lib.rs
 @source_line 245
 

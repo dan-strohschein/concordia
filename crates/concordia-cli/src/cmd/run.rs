@@ -47,7 +47,10 @@ pub(crate) struct Args {
 }
 
 pub(crate) fn run(args: &Args) -> Result<(), Failure> {
-    let project = Project::load(&args.project).map_err(|e| Failure::usage(e.to_string()))?;
+    // The window's engine follows edits to the project's files (re-imports and VFX reloads).
+    let project = Project::load(&args.project)
+        .map_err(|e| Failure::usage(e.to_string()))?
+        .with_file_watching(true);
     // Sound plays on the default device here; everywhere else it mixes offline (ADR-0066).
     let config = project
         .engine_config_for(concordia_app::Playback::Windowed)

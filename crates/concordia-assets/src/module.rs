@@ -19,7 +19,15 @@ pub struct AssetsModule {
     root: PathBuf,
     importers: Vec<Arc<dyn Importer>>,
     setting_defaults: Vec<(String, serde_json::Value)>,
+    watch: Option<WatchFactory>,
 }
+
+/// Starts watching a project root for changed files (the app's, over `concordia-platform`).
+pub type WatchFactory =
+    Arc<dyn Fn(&Path) -> Result<Box<dyn crate::db::FileChanges>, String> + Send + Sync>;
+
+/// How often an idle engine drains the watcher (the watcher debounces on its own).
+const WATCH_POLL: std::time::Duration = std::time::Duration::from_millis(100);
 
 impl std::fmt::Debug for AssetsModule {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -27,6 +35,7 @@ impl std::fmt::Debug for AssetsModule {
         f.debug_struct("AssetsModule")
             .field("root", &self.root)
             .field("importers", &names)
+            .field("watched", &self.watch.is_some())
             .finish()
     }
 }
@@ -38,12 +47,20 @@ impl AssetsModule {
             root: root.to_path_buf(),
             importers: Vec::new(),
             setting_defaults: Vec::new(),
+            watch: None,
         }
     }
 
     /// Adds an importer (e.g. glTF) to the module's database.
     pub fn with_importer(mut self, importer: Arc<dyn Importer>) -> Self {
         self.importers.push(importer);
+        self
+    }
+
+    /// Watches the project with `watch` and re-imports what changes, without `asset.import`
+    /// (`concordia run`, headless and MCP engines; tests leave it off).
+    pub fn with_watch(mut self, watch: WatchFactory) -> Self {
+        self.watch = Some(watch);
         self
     }
 
@@ -78,6 +95,16 @@ impl EngineModule for AssetsModule {
         ]
     }
 
+    fn poll(&self, engine: &mut Engine) {
+        if let Some(db) = engine.state_mut::<AssetDb>() {
+            db.poll_changes();
+        }
+    }
+
+    fn poll_interval(&self) -> Option<std::time::Duration> {
+        self.watch.as_ref().map(|_| WATCH_POLL)
+    }
+
     fn engine_state(&self) -> Option<Box<dyn std::any::Any + Send>> {
         match AssetDb::new(&self.root, Box::new(SystemIdGen)) {
             Ok(mut db) => {
@@ -86,6 +113,14 @@ impl EngineModule for AssetsModule {
                     .for_each(|i| db.register(Arc::clone(i)));
                 for (key, value) in &self.setting_defaults {
                     db.set_setting_default(key, value.clone());
+                }
+                if let Some(watch) = &self.watch {
+                    match watch(&self.root) {
+                        Ok(changes) => db.watch(changes),
+                        Err(e) => {
+                            tracing::warn!(target: "concordia::assets", error = %e, "file watching unavailable; re-import with asset.import")
+                        }
+                    }
                 }
                 Some(Box::new(db))
             }

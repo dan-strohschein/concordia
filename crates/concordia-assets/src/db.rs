@@ -82,6 +82,15 @@ pub struct AssetDb {
     importing: Vec<PathBuf>,
     /// Bumped by every import attempt (see [`AssetDb::revision`]).
     revision: u64,
+    /// Where reported file changes come from, when the project is watched.
+    changes: Option<Box<dyn FileChanges>>,
+}
+
+/// Files that changed on disk since the last drain (absolute, or relative to the project root):
+/// a file watcher, as the app provides one (`concordia-platform`'s, debounced).
+pub trait FileChanges: Send {
+    /// The changes since the last call (empty when none).
+    fn drain(&mut self) -> Vec<PathBuf>;
 }
 
 /// How deep dependency keys are followed (a cycle stops here instead of recursing forever).
@@ -167,6 +176,7 @@ impl AssetDb {
             dependencies: BTreeMap::new(),
             importing: Vec::new(),
             revision: 0,
+            changes: None,
         };
         db.scan()?;
         Ok(db)
@@ -734,6 +744,40 @@ impl AssetDb {
                 .filter(|id| !attempted.contains(id))
                 .filter(|&id| self.dependency_ids(id).iter().any(|d| round.contains(d)))
                 .collect();
+        }
+        reloaded
+    }
+
+    /// Reports changed files from `changes` from now on ([`AssetDb::poll_changes`]).
+    pub fn watch(&mut self, changes: Box<dyn FileChanges>) {
+        self.changes = Some(changes);
+    }
+
+    /// Whether changes are being watched.
+    pub fn is_watched(&self) -> bool {
+        self.changes.is_some()
+    }
+
+    /// Re-imports what the watched files' changes touch ([`AssetDb::on_files_changed`]);
+    /// nothing without a watch or a change.
+    pub fn poll_changes(&mut self) -> Vec<AssetId> {
+        let Some(changes) = self.changes.as_mut() else {
+            return Vec::new();
+        };
+        let changed: Vec<PathBuf> = changes
+            .drain()
+            .into_iter()
+            .map(|p| match p.is_absolute() {
+                true => p,
+                false => self.root.join(p),
+            })
+            .collect();
+        if changed.is_empty() {
+            return Vec::new();
+        }
+        let reloaded = self.on_files_changed(&changed);
+        if !reloaded.is_empty() {
+            tracing::info!(target: "concordia::assets", files = changed.len(), reimported = reloaded.len(), "watched files changed");
         }
         reloaded
     }
