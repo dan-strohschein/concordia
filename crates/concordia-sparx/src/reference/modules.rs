@@ -9,6 +9,10 @@ use std::collections::BTreeMap;
 
 use crate::contract::ALIVE;
 use crate::format::{AttrType, Value};
+use crate::interface::{
+    InterfaceMirror, MirrorSet, SceneDepthInterface, SceneDepthMirror, SceneSdfInterface,
+    SceneSdfMirror, TransformInterface, TransformMirror,
+};
 use crate::module::{ModuleDescriptor, builtin_module, read_module};
 use crate::reference::random::{RandomKey, sparx_random};
 
@@ -53,6 +57,12 @@ pub enum ReferenceError {
     Unsupported {
         /// What.
         what: String,
+    },
+    /// The context lacks a data interface's mirror the module uses.
+    #[error("no CPU mirror of the `{name}` data interface was given")]
+    NoInterface {
+        /// The interface.
+        name: String,
     },
     /// A value of the wrong type.
     #[error("`{name}` is {found:?}, not {expected:?}")]
@@ -151,22 +161,31 @@ fn mismatch(name: &str, expected: AttrType, found: Value) -> ReferenceError {
 }
 
 /// What a mirror sees of `SparxCtx`.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct MirrorCtx {
+#[derive(Debug, Clone, Copy, Default)]
+pub struct MirrorCtx<'a> {
     /// The tick's step in seconds.
     pub dt: f32,
     /// The emitter instance's age in seconds.
     pub emitter_age: f32,
     /// The particle's random key (its module index set per module).
     pub random: RandomKey,
-    /// The emitter's velocity, from the `transform` interface (11.10's CPU mirror supplies it).
-    pub emitter_velocity: [f32; 3],
+    /// The data interfaces' CPU mirrors for this instance (`InterfaceRegistry::mirrors`).
+    pub interfaces: Option<&'a MirrorSet>,
 }
 
-impl MirrorCtx {
+impl MirrorCtx<'_> {
     /// `sparx_random(ctx, stream)`.
     pub fn random(&self, stream: u32) -> f32 {
         sparx_random(&self.random, stream)
+    }
+
+    /// The CPU mirror of interface `name`, as `T`.
+    pub fn interface<T: InterfaceMirror>(&self, name: &str) -> Result<&T, ReferenceError> {
+        self.interfaces
+            .and_then(|set| set.get::<T>(name))
+            .ok_or_else(|| ReferenceError::NoInterface {
+                name: name.to_owned(),
+            })
     }
 }
 
@@ -185,8 +204,16 @@ pub struct ModuleMirror {
 /// Every mirror, by name (the same names as `BUILTIN_MODULES`).
 pub const MODULE_MIRRORS: &[ModuleMirror] = &[
     ModuleMirror {
+        name: "collide_depth",
+        run: collide_depth,
+    },
+    ModuleMirror {
         name: "collide_plane",
         run: collide_plane,
+    },
+    ModuleMirror {
+        name: "collide_sdf",
+        run: collide_sdf,
     },
     ModuleMirror {
         name: "color_over_life",
@@ -509,7 +536,8 @@ fn inherit_velocity(
     p: &Slots,
     ctx: &MirrorCtx,
 ) -> Result<(), ReferenceError> {
-    let inherited = scale(ctx.emitter_velocity, p.f32("factor")?);
+    let transform = ctx.interface::<TransformMirror>(TransformInterface::NAME)?;
+    let inherited = scale(transform.velocity(), p.f32("factor")?);
     w.set(
         "velocity",
         Value::Float3(add(r.float3("velocity")?, inherited)),
@@ -664,14 +692,8 @@ fn collide_plane(r: &Slots, w: &mut Slots, p: &Slots, _: &MirrorCtx) -> Result<(
     }
     w.set("position", Value::Float3(sub(position, scale(n, depth))))?;
     let velocity = r.float3("velocity")?;
-    let vn = dot(velocity, n);
-    if vn < 0.0 {
-        let tangent = sub(velocity, scale(n, vn));
-        let bounced = sub(
-            scale(tangent, 1.0 - p.f32("friction")?),
-            scale(n, p.f32("restitution")? * vn),
-        );
-        w.set("velocity", Value::Float3(bounced))?;
+    if let Some(v) = bounce(velocity, n, p.f32("restitution")?, p.f32("friction")?) {
+        w.set("velocity", Value::Float3(v))?;
     }
     Ok(())
 }
@@ -691,4 +713,64 @@ fn flipbook_frame(
         ((t * frames as f32).floor() as u32).min(frames - 1)
     };
     w.set("frame", Value::U32(frame))
+}
+
+/// Reflects `v` off a surface of unit normal `n` when it moves into it: the normal part scaled by
+/// `restitution`, the tangential part losing `friction` (as `collide_plane`).
+fn bounce(v: [f32; 3], n: [f32; 3], restitution: f32, friction: f32) -> Option<[f32; 3]> {
+    let vn = dot(v, n);
+    (vn < 0.0).then(|| {
+        let tangent = sub(v, scale(n, vn));
+        sub(scale(tangent, 1.0 - friction), scale(n, restitution * vn))
+    })
+}
+
+fn collide_depth(
+    r: &Slots,
+    w: &mut Slots,
+    p: &Slots,
+    ctx: &MirrorCtx,
+) -> Result<(), ReferenceError> {
+    let depth = ctx.interface::<SceneDepthMirror>(SceneDepthInterface::NAME)?;
+    let (pos, vel) = (r.float3("position")?, r.float3("velocity")?);
+    let Some((uv, _)) = depth.project(pos) else {
+        return Ok(());
+    };
+    let px = depth.texel(uv);
+    let s = depth.surface(px);
+    let ray = sub(pos, depth.camera());
+    let len = dot(ray, ray).sqrt();
+    if len <= 0.0 {
+        return Ok(());
+    }
+    let behind = dot(sub(pos, s), scale(ray, 1.0 / len));
+    if !(0.0..=p.f32("thickness")?).contains(&behind) {
+        return Ok(());
+    }
+    let n = depth.normal(px);
+    let d = dot(sub(pos, s), n);
+    if d >= 0.0 {
+        return Ok(());
+    }
+    w.set("position", Value::Float3(sub(pos, scale(n, d))))?;
+    if let Some(v) = bounce(vel, n, p.f32("restitution")?, p.f32("friction")?) {
+        w.set("velocity", Value::Float3(v))?;
+    }
+    Ok(())
+}
+
+fn collide_sdf(r: &Slots, w: &mut Slots, p: &Slots, ctx: &MirrorCtx) -> Result<(), ReferenceError> {
+    let sdf = ctx.interface::<SceneSdfMirror>(SceneSdfInterface::NAME)?;
+    let (pos, vel) = (r.float3("position")?, r.float3("velocity")?);
+    let radius = p.f32("radius")?;
+    let d = sdf.distance(pos);
+    if d >= radius {
+        return Ok(());
+    }
+    let n = sdf.gradient(pos);
+    w.set("position", Value::Float3(add(pos, scale(n, radius - d))))?;
+    if let Some(v) = bounce(vel, n, p.f32("restitution")?, p.f32("friction")?) {
+        w.set("velocity", Value::Float3(v))?;
+    }
+    Ok(())
 }

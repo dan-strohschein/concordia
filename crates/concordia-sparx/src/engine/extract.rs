@@ -1,5 +1,6 @@
 //! Extraction: an entity's `VfxEffect` and `VfxRuntime` as one `EffectInstance` record for the
-//! renderer (`concordia-render`'s `SceneCache` carries it). No GPU work here.
+//! renderer (`concordia-render`'s `SceneCache` carries it), with the fields `Bind(..)` overrides
+//! read and the transforms `Entity(..)` overrides name. No GPU work here.
 
 use std::collections::BTreeMap;
 
@@ -11,6 +12,7 @@ use concordia_terra::World;
 use crate::engine::component::{EffectCull, VfxEffect, VfxRuntime};
 use crate::engine::seed::instance_seed;
 use crate::format::ParamValue;
+use crate::interface::read_bound_json;
 use crate::reference::random::RandomKey;
 
 /// One effect instance as the renderer sees it.
@@ -26,6 +28,12 @@ pub struct EffectInstance {
     pub playing: bool,
     /// Parameter overrides.
     pub params: BTreeMap<String, ParamValue>,
+    /// This tick's values of the fields `Bind(..)` overrides name, by parameter (fields that
+    /// can't be read are left out, so the parameter keeps its default).
+    pub bound: BTreeMap<String, serde_json::Value>,
+    /// The world matrices of entities `Entity(..)` overrides name, by parameter (the identity
+    /// for an entity without a transform, so indices stay put).
+    pub entities: BTreeMap<String, Mat4>,
     /// The fixed seed, if any.
     pub seed: Option<u64>,
     /// Off-screen behaviour.
@@ -40,12 +48,33 @@ impl EffectInstance {
     pub fn extract(world: &World, entity: EntityId, matrix: Mat4) -> Option<Self> {
         let effect = world.get::<VfxEffect>(entity)?;
         let runtime = world.get::<VfxRuntime>(entity)?;
+        let (mut bound, mut entities) = (BTreeMap::new(), BTreeMap::new());
+        for (name, value) in &effect.params {
+            match value {
+                ParamValue::Bind(path) => match read_bound_json(world, entity, path) {
+                    Ok(json) => {
+                        bound.insert(name.clone(), json);
+                    }
+                    Err(e) => {
+                        tracing::debug!(target: "concordia::vfx", %entity, param = %name, error = %e, "binding not read");
+                    }
+                },
+                ParamValue::Entity(other) => {
+                    let m = concordia_scene::builtin::world_transform(world, *other)
+                        .unwrap_or(Mat4::IDENTITY);
+                    entities.insert(name.clone(), m);
+                }
+                _ => {}
+            }
+        }
         Some(Self {
             entity,
             world: matrix,
             effect: effect.effect.clone(),
             playing: effect.playing,
             params: effect.params.clone(),
+            bound,
+            entities,
             seed: effect.seed,
             cull: effect.cull,
             runtime: runtime.clone(),

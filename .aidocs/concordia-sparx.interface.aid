@@ -1,0 +1,1671 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-sparx/interface
+@lang rust
+@version 0.0.0
+@purpose Data interfaces (ADR-0243): small typed hooks from particle modules into the world
+@depends [concordia-core, concordia-reflect, concordia-sparx/codegen, concordia-terra]
+@aid_version 0.2
+
+---
+
+@const curve::API
+@type str
+@value include_str!("slang/curve.slang")
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 27
+
+---
+
+@const CURVE_LUT_SIZE
+@purpose Entries in a baked curve
+@type usize
+@value 256
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 30
+
+---
+
+@const game_params::API
+@type str
+@value include_str!("slang/game_params.slang")
+@source_file crates/concordia-sparx/src/interface/game_params.rs
+@source_line 22
+
+---
+
+@const SLOT_DEFINE
+@purpose The define naming an interface's slot while its Slang API is included
+@type str
+@value "SPARX_INTERFACE_SLOT"
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 59
+
+---
+
+@const scene_depth::API
+@type str
+@value include_str!("slang/scene_depth.slang")
+@source_file crates/concordia-sparx/src/interface/scene_depth.rs
+@source_line 12
+
+---
+
+@const scene_sdf::API
+@type str
+@value include_str!("slang/scene_sdf.slang")
+@source_file crates/concordia-sparx/src/interface/scene_sdf.rs
+@source_line 13
+
+---
+
+@const SDF_FAR
+@purpose The distance the API returns beyond the clipmap (`SPARX_SDF_FAR`)
+@type f32
+@value 1.0e9
+@source_file crates/concordia-sparx/src/interface/scene_sdf.rs
+@source_line 16
+
+---
+
+@const texture::API
+@type str
+@value include_str!("slang/texture.slang")
+@source_file crates/concordia-sparx/src/interface/texture.rs
+@source_line 11
+
+---
+
+@const transform::API
+@type str
+@value include_str!("slang/transform.slang")
+@source_file crates/concordia-sparx/src/interface/transform.rs
+@source_line 17
+
+---
+
+@type CurveError
+@kind enum
+@purpose A problem with a curve
+@variants
+  | Syntax(str) — The text doesn't parse
+  | UnknownAsset(str) — An asset curve isn't known
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 34
+
+---
+
+@type Curve
+@kind struct
+@purpose A piecewise-linear curve of 1–4 components
+@fields
+  keys: [(f32, [f32; 4])] — Keys `(time, value)`, by increasing time; unused components are 0
+  width: u8 — Components per value (1–4)
+@methods eval, key
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 45
+
+---
+
+@fn Curve.eval
+@purpose The value at `t` (held before the first key and after the last)
+@sig (self, t: f32) -> [f32; 4]
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 54
+
+---
+
+@fn Curve.key
+@purpose The content key of its LUT
+@sig (self) -> CurveKey
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 70
+
+---
+
+@type CurveKey
+@kind newtype
+@purpose A baked curve's content key (BLAKE3 hex)
+@fields
+  0: str
+@implements [Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 86
+
+---
+
+@type NoCurveAssets
+@kind struct
+@purpose Resolves no curve assets
+@methods resolve_curve
+@implements [Debug, Clone, Copy, Default, CurveResolver]
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 181
+
+---
+
+@fn NoCurveAssets.resolve_curve
+@sig (self, _reference: str) -> Curve? ! str
+@trait_impl CurveResolver
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 184
+
+---
+
+@type CurveLut
+@kind struct
+@purpose A curve baked to [`CURVE_LUT_SIZE`] `float4` entries at `t = i / 255`
+@fields
+  key: CurveKey — The content key
+  entries: [f32] — The entries
+@methods bytes, from_bytes, sample
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 191
+
+---
+
+@fn CurveLut.bytes
+@purpose The LUT as the GPU reads it (16 bytes an entry, little-endian)
+@sig (self) -> bytes
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 200
+
+---
+
+@fn CurveLut.from_bytes
+@sig (key: CurveKey, bytes: bytes) -> CurveLut?
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 208
+
+---
+
+@fn CurveLut.sample
+@purpose `sparx_curve`: linear filtering between the two entries around `t` (clamped to [0, 1])
+@sig (self, t: f32) -> [f32; 4]
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 225
+
+---
+
+@type CurveInterface
+@kind struct
+@purpose The `curve` interface
+@methods luts, name, version, slang_api, params, bind, cpu_mirror
+@implements [Debug, Clone, Copy, Default, DataInterface]
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 279
+
+---
+
+@fn CurveInterface.luts
+@purpose The baked LUTs of the emitter's curves, in slot order
+@sig (self, inputs: FrameInputs) -> [CurveLut] ! InterfaceError
+@calls [FrameInputs.emitter, EmitterResources.of, resolve, bake_curve]
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 286
+
+---
+
+@fn CurveInterface.name
+@sig (self) -> str
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 297
+
+---
+
+@fn CurveInterface.version
+@sig (self) -> u32
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 301
+
+---
+
+@fn CurveInterface.slang_api
+@sig (self) -> str
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 305
+
+---
+
+@fn CurveInterface.params
+@sig (self) -> [InterfaceParam]
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 309
+
+---
+
+@fn CurveInterface.bind
+@sig (self, inputs: FrameInputs) -> InterfaceBinding ! InterfaceError
+@calls [CurveInterface.luts, CurveLut.bytes]
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 328
+
+---
+
+@fn CurveInterface.cpu_mirror
+@sig (self, inputs: FrameInputs) -> dyn InterfaceMirror ! InterfaceError
+@calls [CurveInterface.luts]
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 341
+
+---
+
+@type CurveMirror
+@kind struct
+@purpose The CPU mirror of `curve`
+@fields
+  luts: [CurveLut] — The emitter's LUTs, in slot order
+@methods sample, at_age
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 350
+
+---
+
+@fn CurveMirror.sample
+@purpose `sparx_curve` (zero for a slot out of range)
+@sig (self, curve: u32, t: f32) -> [f32; 4]
+@calls [CurveLut.sample]
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 359
+
+---
+
+@fn CurveMirror.at_age
+@purpose `sparx_curve_at_age`
+@sig (self, curve: u32, age: f32, lifetime: f32) -> [f32; 4]
+@calls [CurveMirror.sample]
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 366
+
+---
+
+@type BindError
+@kind enum
+@purpose A binding path that doesn't resolve, or a value that can't be read
+@variants
+  | Shape(str) — No `/` between the component and the field
+  | UnknownComponent(str) — No component of that name is registered
+  | UnknownField(component: str, field: str, path: str) — The pointer leaves the component's fields
+  | Type(path: str, found: str, expected: AttrType) — The field isn't a number or a vector of the parameter's type
+  | Absent(str) — The entity lacks the component this tick
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-sparx/src/interface/game_params.rs
+@source_line 26
+
+---
+
+@type GameParamsInterface
+@kind struct
+@purpose The `game_params` interface
+@methods words, name, version, slang_api, params, bind, cpu_mirror
+@implements [Debug, Clone, Copy, Default, DataInterface]
+@source_file crates/concordia-sparx/src/interface/game_params.rs
+@source_line 199
+
+---
+
+@fn GameParamsInterface.words
+@purpose The instance's parameter block, as `concordia-render`'s simulation uploads it (`codegen::param_words`: four words...
+@sig (inputs: FrameInputs) -> [u32]
+@calls [concordia-sparx/codegen.param_words]
+@source_file crates/concordia-sparx/src/interface/game_params.rs
+@source_line 207
+
+---
+
+@fn GameParamsInterface.name
+@sig (self) -> str
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/game_params.rs
+@source_line 213
+
+---
+
+@fn GameParamsInterface.version
+@sig (self) -> u32
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/game_params.rs
+@source_line 217
+
+---
+
+@fn GameParamsInterface.slang_api
+@sig (self) -> str
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/game_params.rs
+@source_line 221
+
+---
+
+@fn GameParamsInterface.params
+@sig (self) -> [InterfaceParam]
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/game_params.rs
+@source_line 225
+
+---
+
+@fn GameParamsInterface.bind
+@sig (self, inputs: FrameInputs) -> InterfaceBinding ! InterfaceError
+@calls [GameParamsInterface.words]
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/game_params.rs
+@source_line 242
+
+---
+
+@fn GameParamsInterface.cpu_mirror
+@sig (self, inputs: FrameInputs) -> dyn InterfaceMirror ! InterfaceError
+@calls [GameParamsInterface.words]
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/game_params.rs
+@source_line 251
+
+---
+
+@type GameParamsMirror
+@kind struct
+@purpose The CPU mirror of `game_params`
+@fields
+  count: u32 — The parameter count
+  words: [u32] — The parameter block (four words per parameter, name order)
+@methods bits, get
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-sparx/src/interface/game_params.rs
+@source_line 261
+
+---
+
+@fn GameParamsMirror.bits
+@purpose `sparx_game_param_bits`
+@sig (self, index: u32) -> [u32; 4]
+@source_file crates/concordia-sparx/src/interface/game_params.rs
+@source_line 272
+
+---
+
+@fn GameParamsMirror.get
+@purpose `sparx_game_param`
+@sig (self, index: u32) -> [f32; 4]
+@calls [GameParamsMirror.bits]
+@source_file crates/concordia-sparx/src/interface/game_params.rs
+@source_line 281
+
+---
+
+@type Requirement
+@kind enum
+@purpose What an interface needs from the engine besides its inputs
+@variants
+  | SdfClipmap — Photon's global signed distance field clipmap (M9 9.2).
+@methods describe
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 65
+
+---
+
+@fn Requirement.describe
+@purpose What the requirement is, for diagnostics
+@sig (self) -> str
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 72
+
+---
+
+@type InterfaceParam
+@kind struct
+@purpose One function or value an interface's Slang API offers (reflected, served with the schema)
+@fields
+  name: str — The Slang name
+  signature: str — Its Slang signature
+  doc: str — What it gives
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 84
+
+---
+
+@type ResourceRef
+@kind enum
+@purpose A resource a binding names; `concordia-render::sparx::bind` turns each into a bindless index
+@variants
+  | SceneDepth — Last frame's depth (a 2D texture, depth in `r`)
+  | SdfClipmap — The SDF clipmap's level records (`clipmap.slang`'s `clip_level` rows; a buffer)
+  | Texture(str) — A 2D texture asset (`asset:<id>`), sampled through the bindless table
+  | Data(key: str, bytes: Arc[bytes]) — Bytes uploaded as a storage buffer once per `key` (a curve's LUT)
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 95
+
+---
+
+@type BindingWord
+@kind enum
+@purpose One 32-bit word of a binding: a constant or a resource's bindless index
+@variants
+  | Word(u32) — A constant (`f32` as its bits)
+  | Resource(ResourceRef) — The bindless index of a resource
+@methods float
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 113
+
+---
+
+@fn BindingWord.float
+@purpose An `f32` constant
+@sig (v: f32) -> BindingWord
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 122
+
+---
+
+@type InterfaceBinding
+@kind struct
+@purpose One instance's record for one interface
+@fields
+  words: [BindingWord] — The record's words, in the layout the interface's Slang API reads
+@methods word, float, floats, resource
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 129
+
+---
+
+@fn InterfaceBinding.word
+@purpose Appends a constant
+@sig (mut self, w: u32) -> InterfaceBinding
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 136
+
+---
+
+@fn InterfaceBinding.float
+@purpose Appends an `f32`
+@sig (mut self, v: f32) -> InterfaceBinding
+@calls [BindingWord.float]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 142
+
+---
+
+@fn InterfaceBinding.floats
+@purpose Appends several `f32`s
+@sig (mut self, vs: [f32]) -> InterfaceBinding
+@calls [InterfaceBinding.float]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 148
+
+---
+
+@fn InterfaceBinding.resource
+@purpose Appends a resource's index
+@sig (mut self, r: ResourceRef) -> InterfaceBinding
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 156
+
+---
+
+@type InterfaceError
+@kind enum
+@purpose A problem binding or mirroring an interface
+@variants
+  | Unmet(interface: str, requirement: Requirement) — A requirement the frame doesn't meet
+  | Missing(interface: str, what: str) — The inputs lack something the interface reads
+  | Invalid(interface: str, reason: str) — The emitter doesn't exist or an input is malformed
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 164
+
+---
+
+@type FrameInputs
+@kind struct
+@purpose One emitter instance's inputs for one frame, from extraction (ADR-0243 item 2: a function of the frame's extracted...
+@fields
+  effect: Effect — The effect
+  emitter: str — The emitter's name in it
+  instance: InstanceInputs — The instance's own inputs
+  frame: FrameData — What every instance this frame shares
+@methods emitter
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 194
+
+---
+
+@fn FrameInputs.emitter
+@purpose The emitter, or an `Invalid` error naming `interface`
+@sig (self, interface: str) -> Emitter ! InterfaceError
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 207
+
+---
+
+@type InstanceInputs
+@kind struct
+@purpose An effect instance's inputs this frame
+@fields
+  world: Mat4 — The entity's world matrix this tick
+  previous_world: Mat4 — Its world matrix last tick (this tick's on the first)
+  tick_dt: f32 — Seconds between the two ticks (0 on the first)
+  entities: dict[str, Mat4] — Transforms of entities passed as `Entity` parameters, by parameter name
+  params: dict[str, Value] — The effect's parameters as this instance resolves them (defaults, overrides, bindings)
+@methods default
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 220
+
+---
+
+@fn InstanceInputs.default
+@sig () -> InstanceInputs
+@trait_impl Default
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 234
+
+---
+
+@type FrameData
+@kind struct
+@purpose What the frame offers every instance
+@fields
+  depth: SceneDepthInputs? — Last frame's depth and view-projection (none before the first frame)
+  sdf: SdfClipmapInputs? — The SDF clipmap (none with Photon off)
+  textures: dict[str, CpuImage] — CPU copies of texture assets, for the CPU mirror only (the GPU samples the asset)
+  curves: dict[str, Curve] — Curve assets (`asset:<id>` to their text), for `Curve` arguments naming assets
+@methods provides
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 247
+
+---
+
+@fn FrameData.provides
+@purpose The requirements this frame meets
+@sig (self) -> set[Requirement]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 260
+
+---
+
+@type MirrorSet
+@kind newtype
+@purpose The mirrors an emitter instance's module mirrors see, by interface name
+@fields
+  0: dict[str, dyn InterfaceMirror]
+@methods insert, get, names
+@implements [Debug, Default]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 278
+
+---
+
+@fn MirrorSet.insert
+@purpose Adds (or replaces) `name`'s mirror
+@sig (mut self, name: impl Into[str], mirror: dyn InterfaceMirror) -> None
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 282
+
+---
+
+@fn MirrorSet.get
+@purpose `name`'s mirror as `T`, or `None` when absent or of another type
+@sig [T: InterfaceMirror](self, name: str) -> T?
+@calls [InterfaceMirror.as_any]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 287
+
+---
+
+@fn MirrorSet.names
+@purpose The names held
+@sig (self) -> impl Iterator[Item=str]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 292
+
+---
+
+@type InterfaceRegistry
+@kind newtype
+@purpose The data interfaces by name
+@fields
+  0: dict[str, Arc[dyn DataInterface]]
+@methods new, builtins, insert, get, names, available, unavailable, kernel_inputs, mirrors
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 324
+
+---
+
+@fn InterfaceRegistry.new
+@purpose An empty registry
+@sig () -> InterfaceRegistry
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 328
+
+---
+
+@fn InterfaceRegistry.builtins
+@purpose The six built-ins (`transform`, `scene_depth`, `scene_sdf`, `curve`, `texture`, `game_params`)
+@sig () -> InterfaceRegistry
+@calls [InterfaceRegistry.new, InterfaceRegistry.insert]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 334
+
+---
+
+@fn InterfaceRegistry.insert
+@purpose Adds (or replaces) an interface under its name
+@sig (mut self, interface: Arc[dyn DataInterface]) -> InterfaceRegistry
+@calls [DataInterface.name]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 351
+
+---
+
+@fn InterfaceRegistry.get
+@purpose `name`'s interface
+@sig (self, name: str) -> Arc[dyn DataInterface]?
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 357
+
+---
+
+@fn InterfaceRegistry.names
+@purpose Every name, sorted
+@sig (self) -> impl Iterator[Item=str]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 362
+
+---
+
+@fn InterfaceRegistry.available
+@purpose The names whose requirements `provided` meets
+@sig (self, provided: set[Requirement]) -> set[str]
+@calls [DataInterface.requirements]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 367
+
+---
+
+@fn InterfaceRegistry.unavailable
+@purpose The interfaces `provided` leaves unavailable, each with why and what to use instead
+@sig (self, provided: set[Requirement]) -> dict[str, Unavailable]
+@calls [DataInterface.requirements, DataInterface.fallback]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 376
+
+---
+
+@fn InterfaceRegistry.kernel_inputs
+@purpose Every interface's Slang API, as the codegen takes it
+@sig (self) -> dict[str, InterfaceCode]
+@calls [interface_code]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 399
+
+---
+
+@fn InterfaceRegistry.mirrors
+@purpose Mirrors of `names` for one instance, by name (unknown names are skipped)
+@sig (self, names: impl IntoIterator[Item=str], inputs: FrameInputs) -> MirrorSet ! InterfaceError
+@calls [InterfaceRegistry.get, DataInterface.cpu_mirror]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 407
+
+---
+
+@type Unavailable
+@kind struct
+@purpose Why an interface is unavailable
+@fields
+  missing: [Requirement] — The requirements not met
+  fallback: str? — The interface to use instead, if any
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 424
+
+---
+
+@type EmitterResources
+@kind struct
+@purpose The resources an emitter's arguments name, each once in first-use order (Spawn stack, then Update): their position...
+@fields
+  curves: [str] — The curves (`Curve(..)` text or `asset:<id>`)
+  textures: [str] — The textures (`asset:<id>`)
+@methods of, curve_slot, texture_slot
+@implements [Debug, Clone, Default, PartialEq, Eq]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 442
+
+---
+
+@fn EmitterResources.of
+@purpose The resources of `emitter`'s arguments
+@sig (emitter: Emitter) -> EmitterResources
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 451
+
+---
+
+@fn EmitterResources.curve_slot
+@purpose The slot of curve `c`
+@sig (self, c: str) -> usize?
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 469
+
+---
+
+@fn EmitterResources.texture_slot
+@purpose The slot of texture `t`
+@sig (self, t: str) -> usize?
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 474
+
+---
+
+@type DepthImage
+@kind struct
+@purpose A depth image's texels on the CPU (the mirror's copy of the depth texture)
+@fields
+  width: u32 — Width in texels
+  height: u32 — Height in texels
+  texels: [f32] — Depths, row-major from the top
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-sparx/src/interface/scene_depth.rs
+@source_line 16
+
+---
+
+@type SceneDepthInputs
+@kind struct
+@purpose Last frame's depth view
+@fields
+  width: u32 — The depth image's width
+  height: u32 — Its height
+  view_proj: Mat4 — The view-projection it was rendered with
+  camera: [f32; 3] — The camera's world position
+  cpu: DepthImage? — The texels, for the CPU mirror only
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-sparx/src/interface/scene_depth.rs
+@source_line 27
+
+---
+
+@type SceneDepthInterface
+@kind struct
+@purpose The `scene_depth` interface
+@methods name, version, slang_api, params, bind, cpu_mirror, inputs
+@implements [Debug, Clone, Copy, Default, DataInterface]
+@source_file crates/concordia-sparx/src/interface/scene_depth.rs
+@source_line 42
+
+---
+
+@fn SceneDepthInterface.name
+@sig (self) -> str
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/scene_depth.rs
+@source_line 55
+
+---
+
+@fn SceneDepthInterface.version
+@sig (self) -> u32
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/scene_depth.rs
+@source_line 59
+
+---
+
+@fn SceneDepthInterface.slang_api
+@sig (self) -> str
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/scene_depth.rs
+@source_line 63
+
+---
+
+@fn SceneDepthInterface.params
+@sig (self) -> [InterfaceParam]
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/scene_depth.rs
+@source_line 67
+
+---
+
+@fn SceneDepthInterface.bind
+@sig (self, inputs: FrameInputs) -> InterfaceBinding ! InterfaceError
+@calls [SceneDepthInterface.inputs, rows]
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/scene_depth.rs
+@source_line 102
+
+---
+
+@fn SceneDepthInterface.cpu_mirror
+@sig (self, inputs: FrameInputs) -> dyn InterfaceMirror ! InterfaceError
+@calls [SceneDepthInterface.inputs, rows]
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/scene_depth.rs
+@source_line 114
+
+---
+
+@fn SceneDepthInterface.inputs
+@sig (self, inputs: FrameInputs) -> SceneDepthInputs ! InterfaceError
+@source_file crates/concordia-sparx/src/interface/scene_depth.rs
+@source_line 138
+
+---
+
+@type SceneDepthMirror
+@kind struct
+@purpose The CPU mirror of `scene_depth`: the Slang API's math in `f32`
+@fields
+  view_proj: [f32; 16]
+  inverse: [f32; 16]
+  camera: [f32; 3]
+  image: DepthImage
+@methods camera, project, texel, depth_at, world, surface, normal
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-sparx/src/interface/scene_depth.rs
+@source_line 159
+
+---
+
+@fn SceneDepthMirror.camera
+@purpose `sparx_depth_camera`
+@sig (self) -> [f32; 3]
+@source_file crates/concordia-sparx/src/interface/scene_depth.rs
+@source_line 177
+
+---
+
+@fn SceneDepthMirror.project
+@purpose `sparx_depth_project`: `Some((uv, z))` on screen
+@sig (self, p: [f32; 3]) -> ([f32; 2], f32)?
+@calls [mul]
+@source_file crates/concordia-sparx/src/interface/scene_depth.rs
+@source_line 182
+
+---
+
+@fn SceneDepthMirror.texel
+@purpose `sparx_depth_texel`
+@sig (self, uv: [f32; 2]) -> [u32; 2]
+@source_file crates/concordia-sparx/src/interface/scene_depth.rs
+@source_line 194
+
+---
+
+@fn SceneDepthMirror.depth_at
+@purpose `sparx_depth_at`
+@sig (self, px: [u32; 2]) -> f32
+@source_file crates/concordia-sparx/src/interface/scene_depth.rs
+@source_line 200
+
+---
+
+@fn SceneDepthMirror.world
+@purpose `sparx_depth_world`
+@sig (self, uv: [f32; 2], z: f32) -> [f32; 3]
+@calls [mul]
+@source_file crates/concordia-sparx/src/interface/scene_depth.rs
+@source_line 205
+
+---
+
+@fn SceneDepthMirror.surface
+@purpose `sparx_depth_surface`
+@sig (self, px: [u32; 2]) -> [f32; 3]
+@calls [SceneDepthMirror.world, SceneDepthMirror.depth_at]
+@source_file crates/concordia-sparx/src/interface/scene_depth.rs
+@source_line 214
+
+---
+
+@fn SceneDepthMirror.normal
+@purpose `sparx_depth_normal`
+@sig (self, px: [u32; 2]) -> [f32; 3]
+@calls [SceneDepthMirror.surface]
+@source_file crates/concordia-sparx/src/interface/scene_depth.rs
+@source_line 223
+
+---
+
+@type SdfClipLevel
+@kind struct
+@purpose One clipmap level as `clipmap.slang`'s `ClipLevel` describes it
+@fields
+  voxel: f32 — Metres per voxel
+  res: u32 — Voxels along each side of the (toroidal) texture
+  trunc: f32 — The distance values are truncated to
+  lo: [f32; 3] — The level's bounds' min
+  hi: [f32; 3] — Their max
+  cpu: [f32]? — The texture's values (`res³`, x fastest), for the CPU mirror only
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-sparx/src/interface/scene_sdf.rs
+@source_line 20
+
+---
+
+@type SdfClipmapInputs
+@kind struct
+@purpose The clipmap this frame
+@fields
+  levels: [SdfClipLevel] — Levels, finest first
+@methods level_rows
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/concordia-sparx/src/interface/scene_sdf.rs
+@source_line 37
+
+---
+
+@fn SdfClipmapInputs.level_rows
+@purpose The levels' parameter rows as `clip_level` reads them (three `uint4` per level), given each level's 3D texture index...
+@sig (self, textures: [u32]) -> [u32]
+@source_file crates/concordia-sparx/src/interface/scene_sdf.rs
+@source_line 45
+
+---
+
+@type SceneSdfInterface
+@kind struct
+@purpose The `scene_sdf` interface
+@methods inputs, name, version, slang_api, params, requirements, fallback, bind, cpu_mirror
+@implements [Debug, Clone, Copy, Default, DataInterface]
+@source_file crates/concordia-sparx/src/interface/scene_sdf.rs
+@source_line 60
+
+---
+
+@fn SceneSdfInterface.inputs
+@sig (self, inputs: FrameInputs) -> SdfClipmapInputs ! InterfaceError
+@source_file crates/concordia-sparx/src/interface/scene_sdf.rs
+@source_line 66
+
+---
+
+@fn SceneSdfInterface.name
+@sig (self) -> str
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/scene_sdf.rs
+@source_line 75
+
+---
+
+@fn SceneSdfInterface.version
+@sig (self) -> u32
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/scene_sdf.rs
+@source_line 79
+
+---
+
+@fn SceneSdfInterface.slang_api
+@sig (self) -> str
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/scene_sdf.rs
+@source_line 83
+
+---
+
+@fn SceneSdfInterface.params
+@sig (self) -> [InterfaceParam]
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/scene_sdf.rs
+@source_line 87
+
+---
+
+@fn SceneSdfInterface.requirements
+@sig (self) -> [Requirement]
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/scene_sdf.rs
+@source_line 104
+
+---
+
+@fn SceneSdfInterface.fallback
+@sig (self) -> str?
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/scene_sdf.rs
+@source_line 108
+
+---
+
+@fn SceneSdfInterface.bind
+@sig (self, inputs: FrameInputs) -> InterfaceBinding ! InterfaceError
+@calls [SceneSdfInterface.inputs]
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/scene_sdf.rs
+@source_line 112
+
+---
+
+@fn SceneSdfInterface.cpu_mirror
+@sig (self, inputs: FrameInputs) -> dyn InterfaceMirror ! InterfaceError
+@calls [SceneSdfInterface.inputs]
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/scene_sdf.rs
+@source_line 120
+
+---
+
+@type SceneSdfMirror
+@kind struct
+@purpose The CPU mirror of `scene_sdf`: `clipmap.slang`'s sampling (trilinear, wrapped) in `f32`
+@fields
+  levels: [(SdfClipLevel, [f32])]
+@methods texel, level_distance, distance, gradient
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-sparx/src/interface/scene_sdf.rs
+@source_line 143
+
+---
+
+@fn SceneSdfMirror.texel
+@sig (level: (SdfClipLevel, [f32]), i: [i64; 3]) -> f32
+@source_file crates/concordia-sparx/src/interface/scene_sdf.rs
+@source_line 154
+
+---
+
+@fn SceneSdfMirror.level_distance
+@purpose `clip_distance` on one level (trilinear with a repeat wrap at voxel centres)
+@sig (level: (SdfClipLevel, [f32]), p: [f32; 3]) -> f32
+@calls [SceneSdfMirror.texel]
+@source_file crates/concordia-sparx/src/interface/scene_sdf.rs
+@source_line 162
+
+---
+
+@fn SceneSdfMirror.distance
+@purpose `sparx_sdf_distance`
+@sig (self, p: [f32; 3]) -> f32
+@calls [holds, SceneSdfMirror.level_distance]
+@source_file crates/concordia-sparx/src/interface/scene_sdf.rs
+@source_line 179
+
+---
+
+@fn SceneSdfMirror.gradient
+@purpose `sparx_sdf_gradient` (`clip_normal`)
+@sig (self, p: [f32; 3]) -> [f32; 3]
+@calls [holds, SceneSdfMirror.level_distance]
+@source_file crates/concordia-sparx/src/interface/scene_sdf.rs
+@source_line 187
+
+---
+
+@type CpuImage
+@kind struct
+@purpose A texture's texels on the CPU (the mirror's copy)
+@fields
+  width: u32 — Width in texels
+  height: u32 — Height in texels
+  texels: [f32] — RGBA texels, row-major from the top
+@methods sample
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-sparx/src/interface/texture.rs
+@source_line 15
+
+---
+
+@fn CpuImage.sample
+@purpose Bilinear sampling with a repeat wrap at texel centres (the GPU's linear repeat sampler)
+@sig (self, uv: [f32; 2]) -> [f32; 4]
+@source_file crates/concordia-sparx/src/interface/texture.rs
+@source_line 26
+
+---
+
+@type TextureInterface
+@kind struct
+@purpose The `texture` interface
+@methods name, version, slang_api, params, bind, cpu_mirror
+@implements [Debug, Clone, Copy, Default, DataInterface]
+@source_file crates/concordia-sparx/src/interface/texture.rs
+@source_line 45
+
+---
+
+@fn TextureInterface.name
+@sig (self) -> str
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/texture.rs
+@source_line 53
+
+---
+
+@fn TextureInterface.version
+@sig (self) -> u32
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/texture.rs
+@source_line 57
+
+---
+
+@fn TextureInterface.slang_api
+@sig (self) -> str
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/texture.rs
+@source_line 61
+
+---
+
+@fn TextureInterface.params
+@sig (self) -> [InterfaceParam]
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/texture.rs
+@source_line 65
+
+---
+
+@fn TextureInterface.bind
+@sig (self, inputs: FrameInputs) -> InterfaceBinding ! InterfaceError
+@calls [EmitterResources.of, FrameInputs.emitter]
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/texture.rs
+@source_line 76
+
+---
+
+@fn TextureInterface.cpu_mirror
+@sig (self, inputs: FrameInputs) -> dyn InterfaceMirror ! InterfaceError
+@calls [EmitterResources.of, FrameInputs.emitter]
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/texture.rs
+@source_line 86
+
+---
+
+@type TextureMirror
+@kind struct
+@purpose The CPU mirror of `texture`
+@fields
+  images: [CpuImage] — The emitter's textures, in slot order
+@methods sample
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-sparx/src/interface/texture.rs
+@source_line 113
+
+---
+
+@fn TextureMirror.sample
+@purpose `sparx_texture_sample`
+@sig (self, texture: u32, uv: [f32; 2]) -> [f32; 4]
+@calls [CpuImage.sample]
+@source_file crates/concordia-sparx/src/interface/texture.rs
+@source_line 122
+
+---
+
+@type TransformInterface
+@kind struct
+@purpose The `transform` interface
+@methods name, version, slang_api, params, bind, cpu_mirror
+@implements [Debug, Clone, Copy, Default, DataInterface]
+@source_file crates/concordia-sparx/src/interface/transform.rs
+@source_line 21
+
+---
+
+@fn TransformInterface.name
+@sig (self) -> str
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/transform.rs
+@source_line 41
+
+---
+
+@fn TransformInterface.version
+@sig (self) -> u32
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/transform.rs
+@source_line 45
+
+---
+
+@fn TransformInterface.slang_api
+@sig (self) -> str
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/transform.rs
+@source_line 49
+
+---
+
+@fn TransformInterface.params
+@sig (self) -> [InterfaceParam]
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/transform.rs
+@source_line 53
+
+---
+
+@fn TransformInterface.bind
+@sig (self, inputs: FrameInputs) -> InterfaceBinding ! InterfaceError
+@calls [affine_rows]
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/transform.rs
+@source_line 89
+
+---
+
+@fn TransformInterface.cpu_mirror
+@sig (self, inputs: FrameInputs) -> dyn InterfaceMirror ! InterfaceError
+@trait_impl DataInterface
+@source_file crates/concordia-sparx/src/interface/transform.rs
+@source_line 102
+
+---
+
+@type TransformMirror
+@kind struct
+@purpose The CPU mirror of `transform`
+@fields
+  world: Mat4 — This tick's world matrix
+  previous: Mat4 — Last tick's
+  dt: f32 — Seconds between them
+  entities: [Mat4] — Entity transforms, by parameter name order
+@methods point, position, previous_position, velocity, travelled, entity_position
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-sparx/src/interface/transform.rs
+@source_line 115
+
+---
+
+@fn TransformMirror.point
+@purpose `sparx_transform_point`
+@sig (self, p: [f32; 3]) -> [f32; 3]
+@calls [point]
+@source_file crates/concordia-sparx/src/interface/transform.rs
+@source_line 130
+
+---
+
+@fn TransformMirror.position
+@purpose `sparx_transform_position`
+@sig (self) -> [f32; 3]
+@source_file crates/concordia-sparx/src/interface/transform.rs
+@source_line 135
+
+---
+
+@fn TransformMirror.previous_position
+@purpose `sparx_transform_previous_position`
+@sig (self) -> [f32; 3]
+@source_file crates/concordia-sparx/src/interface/transform.rs
+@source_line 140
+
+---
+
+@fn TransformMirror.velocity
+@purpose `sparx_transform_velocity`
+@sig (self) -> [f32; 3]
+@calls [TransformMirror.position, TransformMirror.previous_position]
+@source_file crates/concordia-sparx/src/interface/transform.rs
+@source_line 145
+
+---
+
+@fn TransformMirror.travelled
+@purpose Metres the entity's origin moved since last tick (what `PerDistance` spawning scales by; the spawn pass takes it...
+@sig (self) -> f32
+@calls [TransformMirror.position, TransformMirror.previous_position]
+@source_file crates/concordia-sparx/src/interface/transform.rs
+@source_line 155
+
+---
+
+@fn TransformMirror.entity_position
+@purpose `sparx_transform_entity_position` (the origin for an index out of range)
+@sig (self, index: u32) -> [f32; 3]
+@source_file crates/concordia-sparx/src/interface/transform.rs
+@source_line 162
+
+---
+
+@type TransformHistory
+@kind struct
+@purpose Each entity's world matrix on the ticks it was seen, so a frame's binding gets this tick's and last tick's (the...
+@fields
+  seen: dict[EntityId, Seen]
+@methods observe, get, retain
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/concordia-sparx/src/interface/transform.rs
+@source_line 172
+
+---
+
+@fn TransformHistory.observe
+@purpose Records `entity` at `world` on `tick` (`dt` seconds after the previous tick)
+@sig (mut self, entity: EntityId, tick: u64, dt: f32, world: Mat4) -> None
+@source_file crates/concordia-sparx/src/interface/transform.rs
+@source_line 187
+
+---
+
+@fn TransformHistory.get
+@purpose `entity`'s (this tick, last tick, seconds between), if seen
+@sig (self, entity: EntityId) -> (Mat4, Mat4, f32)?
+@source_file crates/concordia-sparx/src/interface/transform.rs
+@source_line 207
+
+---
+
+@fn TransformHistory.retain
+@purpose Forgets entities not in `live`
+@sig (mut self, live: fn(EntityId) -> bool) -> None
+@source_file crates/concordia-sparx/src/interface/transform.rs
+@source_line 212
+
+---
+
+@type Seen
+@kind struct
+@fields
+  tick: u64
+  world: Mat4
+  previous: Mat4
+  dt: f32
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-sparx/src/interface/transform.rs
+@source_line 177
+
+---
+
+@trait CurveResolver
+@purpose Resolves `asset:` curves (validation and binding look them up through it)
+@requires
+  fn resolve_curve(self, reference: str) -> Curve? ! str
+@implementors [NoCurveAssets]
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 174
+
+---
+
+@fn CurveResolver.resolve_curve
+@purpose The curve asset `reference` names, `Ok(None)` when unknown
+@sig (self, reference: str) -> Curve? ! str
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 176
+
+---
+
+@trait InterfaceMirror
+@purpose An interface's CPU mirror: the same API in Rust, for the CPU reference (a test oracle only)
+@extends Any, Debug, Send, Sync
+@requires
+  fn as_any(self) -> dyn Any
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 271
+
+---
+
+@fn InterfaceMirror.as_any
+@purpose Itself, for downcasting
+@sig (self) -> dyn Any
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 273
+
+---
+
+@trait DataInterface
+@purpose The contract every data interface follows (ADR-0243 item 1)
+@extends Debug, Send, Sync
+@requires
+  fn name(self) -> str
+  fn version(self) -> u32
+  fn slang_api(self) -> str
+  fn params(self) -> [InterfaceParam]
+  fn bind(self, inputs: FrameInputs) -> InterfaceBinding ! InterfaceError
+  fn cpu_mirror(self, inputs: FrameInputs) -> dyn InterfaceMirror ! InterfaceError
+@provided
+  fn requirements(self) -> [Requirement]
+  fn fallback(self) -> str?
+@implementors [CurveInterface, GameParamsInterface, SceneDepthInterface, SceneSdfInterface, TextureInterface, TransformInterface]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 298
+
+---
+
+@fn DataInterface.name
+@purpose The name modules give in their descriptor's `interfaces` (a Slang identifier)
+@sig (self) -> str
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 300
+
+---
+
+@fn DataInterface.version
+@purpose The version (part of every kernel key that includes the API)
+@sig (self) -> u32
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 302
+
+---
+
+@fn DataInterface.slang_api
+@purpose The Slang declarations modules call; they read their record through `sparx_interface(ctx, SPARX_INTERFACE_SLOT)` and...
+@sig (self) -> str
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 305
+
+---
+
+@fn DataInterface.params
+@purpose What the API offers, documented (reflected)
+@sig (self) -> [InterfaceParam]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 307
+
+---
+
+@fn DataInterface.requirements
+@purpose What the engine must provide (none for most)
+@sig (self) -> [Requirement]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 309
+
+---
+
+@fn DataInterface.fallback
+@purpose The interface to suggest when this one is unavailable
+@sig (self) -> str?
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 313
+
+---
+
+@fn DataInterface.bind
+@purpose One instance's record this frame
+@sig (self, inputs: FrameInputs) -> InterfaceBinding ! InterfaceError
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 317
+
+---
+
+@fn DataInterface.cpu_mirror
+@purpose The CPU mirror for one instance this frame
+@sig (self, inputs: FrameInputs) -> dyn InterfaceMirror ! InterfaceError
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 319
+
+---
+
+@fn parse_curve
+@purpose Parses curve text (see the module doc)
+@sig (text: str) -> Curve ! CurveError
+@calls [split_top, parse_value]
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 89
+
+---
+
+@fn split_top
+@purpose Splits on commas outside parentheses
+@sig (text: str) -> [str]
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 132
+
+---
+
+@fn parse_value
+@sig (v: str) -> [f32] ! str
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 152
+
+---
+
+@fn bake_curve
+@purpose Bakes `curve` (deterministic: the same curve, the same bytes)
+@sig (curve: Curve) -> CurveLut
+@calls [Curve.key, Curve.eval]
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 236
+
+---
+
+@fn curve_lut_cached
+@purpose `curve`'s LUT from the DDC, baked and stored on a miss
+@sig (ddc: Ddc, curve: Curve) -> CurveLut ! str
+@calls [Curve.key, concordia-core.DdcKey.of, concordia-core.Ddc.get, CurveLut.from_bytes, bake_curve, concordia-core.Ddc.put, CurveLut.bytes]
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 247
+
+---
+
+@fn resolve
+@purpose The curve a `Curve(..)` argument names: its text, or an asset through `frame`'s curves
+@sig (text: str, inputs: FrameInputs) -> Curve ! InterfaceError
+@calls [parse_curve]
+@source_file crates/concordia-sparx/src/interface/curve.rs
+@source_line 261
+
+---
+
+@fn split
+@purpose Splits `Component/a/b` into the component and the pointer `/a/b`
+@sig (path: str) -> (str, str) ! BindError
+@source_file crates/concordia-sparx/src/interface/game_params.rs
+@source_line 59
+
+---
+
+@fn token
+@purpose Unescapes one JSON Pointer token
+@sig (t: str) -> str
+@source_file crates/concordia-sparx/src/interface/game_params.rs
+@source_line 67
+
+---
+
+@fn leaf_type
+@purpose What a leaf shape holds, as an attribute type
+@sig (info: TypeInfo) -> AttrType?
+@calls [concordia-reflect.TypeRef.info]
+@source_file crates/concordia-sparx/src/interface/game_params.rs
+@source_line 72
+
+---
+
+@fn check_bind_path
+@purpose Checks that `path` names a field of a registered component whose value is `expected`
+@sig (registry: TypeRegistry, path: str, expected: AttrType) -> None ! BindError
+@calls [split, concordia-reflect.TypeRegistry.get_by_name, token, leaf_type]
+@source_file crates/concordia-sparx/src/interface/game_params.rs
+@source_line 89
+
+---
+
+@fn read_bound_json
+@purpose The JSON value at `path` on `entity` this tick (extraction reads it; [`bound_value`] types it)
+@sig (world: World, entity: EntityId, path: str) -> Value ! BindError
+@calls [split, concordia-terra.World.get_json]
+@source_file crates/concordia-sparx/src/interface/game_params.rs
+@source_line 139
+
+---
+
+@fn bound_value
+@purpose A bound field's JSON as a value of `ty`
+@sig (field: Value, path: str, ty: AttrType) -> Value ! BindError
+@source_file crates/concordia-sparx/src/interface/game_params.rs
+@source_line 158
+
+---
+
+@fn interface_code
+@purpose An interface's API as the codegen includes it
+@sig (interface: dyn DataInterface) -> InterfaceCode
+@calls [DataInterface.version, DataInterface.slang_api]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 432
+
+---
+
+@fn pack_table
+@purpose The dispatch's interface buffer: `header[instance * slots.len() + slot]` is the word offset of that record; the...
+@sig (slots: usize, records: [[InterfaceBinding]]) -> [BindingWord] ! str
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 482
+
+---
+
+@fn resolve_table
+@purpose The words of a packed table with every resource given its bindless index by `index`
+@sig (table: [BindingWord], index: fn(ResourceRef) -> Result[u32, str]) -> [u32] ! str
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 506
+
+---
+
+@fn point
+@purpose `p` transformed by `m` as a point
+@sig (m: Mat4, p: [f32; 3]) -> [f32; 3]
+@source_file crates/concordia-sparx/src/interface/mod.rs
+@source_line 520
+
+---
+
+@fn rows
+@purpose A matrix's rows, row-major (16 words)
+@sig (m: Mat4) -> [f32; 16]
+@source_file crates/concordia-sparx/src/interface/scene_depth.rs
+@source_line 50
+
+---
+
+@fn mul
+@sig (m: [f32; 16], q: [f32; 4]) -> [f32; 4]
+@source_file crates/concordia-sparx/src/interface/scene_depth.rs
+@source_line 168
+
+---
+
+@fn holds
+@sig (l: SdfClipLevel, p: [f32; 3]) -> bool
+@source_file crates/concordia-sparx/src/interface/scene_sdf.rs
+@source_line 149
+
+---
+
+@fn affine_rows
+@purpose The 12 words of an affine matrix's top three rows, row-major
+@sig (m: Mat4) -> [f32; 12]
+@source_file crates/concordia-sparx/src/interface/transform.rs
+@source_line 29

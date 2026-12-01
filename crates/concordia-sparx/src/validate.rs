@@ -14,6 +14,7 @@ use serde::Serialize;
 
 use crate::contract::{ALIVE, StackModule, Stacks, check_stacks};
 use crate::format::{AttrType, Effect, Emitter, ModuleUse, ParamValue, SpawnRule, Value};
+use crate::interface::{InterfaceRegistry, Requirement, Unavailable};
 use crate::layout::Builtin;
 use crate::module::{
     BUILTIN_MODULES, BUILTIN_PREFIX, ModuleDescriptor, ModuleParam, Stage, builtin_module,
@@ -181,7 +182,47 @@ fn read_checked(
 /// against its descriptor, then the module contract over every emitter whose modules all resolve
 /// (an unresolved module could write what a later one reads, so its emitter's contract is not
 /// guessed at). Emitters declare no attribute defaults in the format, so the contract sees none.
+///
+/// Every built-in data interface counts as available (an effect file doesn't depend on the
+/// device); [`validate_for`] checks against what one engine provides.
 pub fn validate_with(effect: &Effect, modules: &dyn ModuleResolver) -> Vec<VfxDiagnostic> {
+    validate_for(effect, modules, &InterfaceEnv::all_builtins())
+}
+
+/// The data interfaces effects may use, and the ones a missing requirement turns off.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InterfaceEnv {
+    /// Available interfaces, by name.
+    pub available: BTreeSet<String>,
+    /// Interfaces off for want of a requirement, with why and what to use instead.
+    pub unavailable: BTreeMap<String, Unavailable>,
+}
+
+impl InterfaceEnv {
+    /// Every built-in interface, every requirement met.
+    pub fn all_builtins() -> Self {
+        let registry = InterfaceRegistry::builtins();
+        let all = [Requirement::SdfClipmap].into_iter().collect();
+        Self::of(&registry, &all)
+    }
+
+    /// `registry`'s interfaces where the engine meets `provided`.
+    pub fn of(registry: &InterfaceRegistry, provided: &BTreeSet<Requirement>) -> Self {
+        Self {
+            available: registry.available(provided),
+            unavailable: registry.unavailable(provided),
+        }
+    }
+}
+
+/// [`validate_with`] against the interfaces `interfaces` holds: a module naming an interface that
+/// a missing requirement turns off is a `Contract` diagnostic naming the requirement and the
+/// interface to use instead.
+pub fn validate_for(
+    effect: &Effect,
+    modules: &dyn ModuleResolver,
+    interfaces: &InterfaceEnv,
+) -> Vec<VfxDiagnostic> {
     let mut out = validate(effect);
     for (name, emitter) in &effect.emitters {
         check_emitter_modules(
@@ -189,6 +230,7 @@ pub fn validate_with(effect: &Effect, modules: &dyn ModuleResolver) -> Vec<VfxDi
             emitter,
             &pointer(&["emitters", name]),
             modules,
+            interfaces,
             &mut out,
         );
     }
@@ -196,11 +238,47 @@ pub fn validate_with(effect: &Effect, modules: &dyn ModuleResolver) -> Vec<VfxDi
     out
 }
 
+/// Modules naming an interface a missing requirement turns off.
+fn check_unavailable(
+    stack: &[StackModule<'_>],
+    at: &str,
+    interfaces: &InterfaceEnv,
+    out: &mut Vec<VfxDiagnostic>,
+) {
+    for (i, module) in stack.iter().enumerate() {
+        for name in &module.descriptor.interfaces {
+            let Some(off) = interfaces.unavailable.get(name) else {
+                continue;
+            };
+            let needs: Vec<_> = off.missing.iter().map(|r| r.describe()).collect();
+            let suggestion = off.fallback.as_ref().map(|f| {
+                format!(
+                    "use a module on the `{f}` data interface instead (it needs no {})",
+                    needs.join(" or ")
+                )
+            });
+            out.push(
+                VfxDiagnostic::contract(
+                    format!("{at}/{i}"),
+                    format!(
+                        "`{}` needs the `{name}` data interface, which is unavailable: it needs \
+                         {}",
+                        module.reference,
+                        needs.join(" and ")
+                    ),
+                )
+                .suggesting(suggestion),
+            );
+        }
+    }
+}
+
 fn check_emitter_modules(
     effect: &Effect,
     emitter: &Emitter,
     at: &str,
     modules: &dyn ModuleResolver,
+    interfaces: &InterfaceEnv,
     out: &mut Vec<VfxDiagnostic>,
 ) {
     let mut resolve_stack = |stack: &str, uses: &[ModuleUse]| -> Vec<Option<ModuleDescriptor>> {
@@ -223,14 +301,21 @@ fn check_emitter_modules(
         return;
     };
     let defaults = BTreeMap::new();
-    // No data interface is available until 11.10's `DataInterface` registry fills this set.
-    let interfaces = BTreeSet::new();
+    check_unavailable(&spawn, &format!("{at}/spawn_stack"), interfaces, out);
+    check_unavailable(&update, &format!("{at}/update_stack"), interfaces, out);
+    // Unavailable interfaces are reported above with their requirement, not as unknown names.
+    let known: BTreeSet<String> = interfaces
+        .available
+        .iter()
+        .chain(interfaces.unavailable.keys())
+        .cloned()
+        .collect();
     out.extend(check_stacks(&Stacks {
         at,
         spawn: &spawn,
         update: &update,
         defaults: &defaults,
-        interfaces: &interfaces,
+        interfaces: &known,
     }));
 }
 
@@ -355,6 +440,10 @@ fn check_args(
             module: &used.module,
             name,
             param,
+            samples_textures: descriptor
+                .interfaces
+                .iter()
+                .any(|i| i == crate::interface::TextureInterface::NAME),
         };
         arg_of.check(effect, arg, &here, out);
     }
@@ -365,6 +454,7 @@ struct Arg<'a> {
     module: &'a str,
     name: &'a str,
     param: &'a ModuleParam,
+    samples_textures: bool,
 }
 
 impl Arg<'_> {
@@ -416,12 +506,13 @@ impl Arg<'_> {
                     );
                 }
             }
+            ParamValue::Texture(_) if ty == AttrType::U32 && self.samples_textures => {}
             ParamValue::Texture(_) => out.push(
                 VfxDiagnostic::schema(
                     format!("{at}/Texture"),
                     format!(
-                        "{} is {ty:?}; no module parameter takes a texture (modules sample \
-                         textures through data interfaces)",
+                        "{} is {ty:?}; a texture fills only a `U32` parameter of a module using \
+                         the `texture` data interface",
                         self.what()
                     ),
                 )
@@ -429,6 +520,8 @@ impl Arg<'_> {
                     "use `Lit(..)`, `Param(..)`, `Curve(..)` or `Random(..)`".into(),
                 )),
             ),
+            // Reported by `validate` (structural).
+            ParamValue::Bind(_) | ParamValue::Entity(_) => {}
         }
     }
 
@@ -607,6 +700,7 @@ fn check_rate(effect: &Effect, rate: &ParamValue, at: &str, out: &mut Vec<VfxDia
                 Some("use `Lit(F32(..))`, `Param(name: ..)` or `Random(..)`".into()),
             ),
         ),
+        ParamValue::Bind(_) | ParamValue::Entity(_) => out.push(binding_outside_component(at)),
     }
 }
 
@@ -629,6 +723,7 @@ fn check_module(effect: &Effect, module: &ModuleUse, at: &str, out: &mut Vec<Vfx
         let here = format!("{at}{}", pointer(&["args", name]));
         check_name(name, &here, out);
         check_param(effect, arg, &here, out);
+        check_curve_and_binding(arg, &here, out);
         if let ParamValue::Random { min, max } = arg
             && min.ty() != max.ty()
         {
@@ -638,6 +733,37 @@ fn check_module(effect: &Effect, module: &ModuleUse, at: &str, out: &mut Vec<Vfx
             ));
         }
     }
+}
+
+/// Curve text parses; bindings appear only in `VfxEffect.params`.
+fn check_curve_and_binding(value: &ParamValue, at: &str, out: &mut Vec<VfxDiagnostic>) {
+    match value {
+        ParamValue::Curve(text) if !text.starts_with(ASSET_PREFIX) => {
+            if let Err(e) = crate::interface::parse_curve(text) {
+                out.push(
+                    VfxDiagnostic::schema(format!("{at}/Curve"), e.to_string()).suggesting(Some(
+                        "write keys as `time: value`, e.g. `\"0.0: 1.0, 1.0: (0.0)\"`, or name \
+                         a curve asset `asset:<id>`"
+                            .into(),
+                    )),
+                );
+            }
+        }
+        ParamValue::Bind(_) | ParamValue::Entity(_) => out.push(binding_outside_component(at)),
+        _ => {}
+    }
+}
+
+/// `Bind(..)` or `Entity(..)` where only `VfxEffect.params` may hold one.
+fn binding_outside_component(at: &str) -> VfxDiagnostic {
+    VfxDiagnostic::schema(
+        at,
+        "`Bind(..)` and `Entity(..)` set an effect parameter from its entity, so only \
+         `VfxEffect.params` may hold them",
+    )
+    .suggesting(Some(
+        "declare an effect parameter, pass it with `Param(..)`, and bind it on the entity".into(),
+    ))
 }
 
 /// A `Param` names an effect parameter.

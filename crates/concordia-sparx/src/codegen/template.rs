@@ -5,6 +5,7 @@ use std::fmt::Write as _;
 
 use crate::contract::ALIVE;
 use crate::format::{AttrType, Emitter, ModuleUse, ParamValue, Value};
+use crate::interface::{CurveInterface, EmitterResources, SLOT_DEFINE, TextureInterface};
 use crate::layout::{AttributeLayout, Builtin, slang_type};
 use crate::module::{ModuleDescriptor, Stage, pascal_case};
 use crate::module_import::is_identifier;
@@ -15,7 +16,7 @@ use super::{
 };
 
 /// The template's version: part of every kernel key, bumped whenever the generated text changes.
-pub const TEMPLATE_VERSION: u32 = 2;
+pub const TEMPLATE_VERSION: u32 = 3;
 
 /// The first random stream of `Random` module arguments (`SPARX_ARGUMENT_STREAM` in Slang):
 /// argument `k` (in the descriptor's parameter order), component `c` draws stream
@@ -62,6 +63,32 @@ fn slang_struct(name: &str, fields: &BTreeMap<String, AttrType>) -> String {
     text + "};\n"
 }
 
+/// The template's data interface section: `SPARX_INTERFACE_COUNT`, `sparx_interface(ctx, slot)`
+/// (the record of `slot` for `ctx.instance` in the dispatch's interface buffer, whose header holds
+/// `instances × SPARX_INTERFACE_COUNT` word offsets), then each API in name order between
+/// `#define SPARX_INTERFACE_SLOT <k>u` and its `#undef`.
+pub fn interface_declarations(interfaces: &BTreeMap<&str, &super::InterfaceCode>) -> String {
+    let mut text = format!(
+        "\n// Data interfaces (slots in name order). The dispatch's interface buffer starts with a \
+         header of\n// `instances × SPARX_INTERFACE_COUNT` word offsets of the records.\n\
+         static const uint SPARX_INTERFACE_COUNT = {}u;\n\n\
+         uint* sparx_interface(SparxCtx ctx, uint slot)\n{{\n    \
+         uint* b = g_buffers.ptr[ctx.interfaces];\n    \
+         return b + b[ctx.instance * SPARX_INTERFACE_COUNT + slot];\n}}\n",
+        interfaces.len()
+    );
+    for (slot, (name, code)) in interfaces.iter().enumerate() {
+        let _ = writeln!(
+            text,
+            "\n// `{name}` v{}\n#define {SLOT_DEFINE} {slot}u",
+            code.version
+        );
+        text.push_str(&ensure_newline(&code.slang));
+        let _ = writeln!(text, "#undef {SLOT_DEFINE}");
+    }
+    text
+}
+
 /// One module call: its stack position, use and code.
 struct Call<'a> {
     index: usize,
@@ -93,6 +120,7 @@ pub(super) fn kernel(
         source,
         layout,
         stage,
+        resources: EmitterResources::of(emitter),
     };
     let mut bodies = Vec::new();
     for call in &calls {
@@ -114,16 +142,18 @@ pub(super) fn kernel(
     let mut text = Text::default();
     text.header(stage);
     text.push(&layout.slang_declarations());
-    text.push("\n// Data interfaces.\n");
-    for (name, code) in &interfaces {
-        text.push(&format!("// `{name}` v{}\n", code.version));
-        text.push(&ensure_newline(&code.slang));
-    }
+    text.interfaces(&interfaces);
     text.push(&effect_params(source));
     for (name, call) in &functions {
         text.module(name, call);
     }
-    text.glue(layout, stage, &calls, &bodies, base);
+    let curves = calls.iter().any(|c| {
+        c.module
+            .args
+            .values()
+            .any(|a| matches!(a, ParamValue::Curve(_)))
+    });
+    text.glue(layout, stage, &calls, &bodies, base, curves);
     text.entry(stage);
     let normalized = text.0;
     let key = key(stage, &normalized, &interfaces, &inputs.defines);
@@ -133,6 +163,7 @@ pub(super) fn kernel(
         entry: entry_name(stage),
         key,
         source: normalized.replace(GLUE, &glue),
+        interfaces: interfaces.keys().map(|k| (*k).to_owned()).collect(),
         modules: calls
             .iter()
             .map(|c| KernelModule {
@@ -183,6 +214,7 @@ struct Checker<'a> {
     source: &'a EmitterSource<'a>,
     layout: &'a AttributeLayout,
     stage: Stage,
+    resources: EmitterResources,
 }
 
 impl Checker<'_> {
@@ -307,10 +339,32 @@ impl Checker<'_> {
                 typed(max)?;
                 Ok(random(min, max, ordinal))
             }
-            ParamValue::Curve(_) => {
-                Err("Curve arguments need the `curve` data interface (M11 11.10)".to_owned())
+            ParamValue::Curve(c) => {
+                let slot = self.resources.curve_slot(c).unwrap_or_default();
+                let sample = format!("sparx_curve_at_age(ctx, {slot}u, a_age, a_lifetime)");
+                match ty {
+                    AttrType::F32 => Ok(format!("{sample}.x")),
+                    AttrType::Float2 => Ok(format!("{sample}.xy")),
+                    AttrType::Float3 => Ok(format!("{sample}.xyz")),
+                    AttrType::Float4 => Ok(sample),
+                    AttrType::U32 | AttrType::I32 => {
+                        Err(format!("a curve gives floats, the parameter is {ty:?}"))
+                    }
+                }
             }
-            ParamValue::Texture(_) => Err("a module parameter can't take a texture".to_owned()),
+            ParamValue::Texture(t) => match ty {
+                AttrType::U32 => Ok(format!(
+                    "{}u",
+                    self.resources.texture_slot(t).unwrap_or_default()
+                )),
+                _ => Err(format!(
+                    "a texture fills a `U32` parameter (its slot), the parameter is {ty:?}"
+                )),
+            },
+            ParamValue::Bind(_) | ParamValue::Entity(_) => Err(
+                "`Bind(..)` and `Entity(..)` belong in `VfxEffect.params`, not module arguments"
+                    .to_owned(),
+            ),
         }
     }
 }
@@ -349,7 +403,13 @@ fn interfaces<'a>(
 ) -> BTreeMap<&'a str, &'a super::InterfaceCode> {
     let mut out = BTreeMap::new();
     for call in calls {
-        for name in &call.code.descriptor.interfaces {
+        let implied = call.module.args.values().filter_map(|a| match a {
+            ParamValue::Curve(_) => Some(CurveInterface::NAME),
+            ParamValue::Texture(_) => Some(TextureInterface::NAME),
+            _ => None,
+        });
+        let named = call.code.descriptor.interfaces.iter().map(String::as_str);
+        for name in named.chain(implied) {
             match inputs.interfaces.get_key_value(name) {
                 Some((k, code)) => {
                     out.insert(k.as_str(), code);
@@ -545,6 +605,10 @@ impl Text {
         self.push("\n");
     }
 
+    fn interfaces(&mut self, interfaces: &BTreeMap<&str, &super::InterfaceCode>) {
+        self.push(&interface_declarations(interfaces));
+    }
+
     fn module(&mut self, name: &str, call: &Call) {
         let _ = writeln!(self.0, "\n// Module `{}`.", call.module.module);
         self.push(&module_structs(name, &call.code.descriptor));
@@ -562,6 +626,7 @@ impl Text {
         calls: &[Call],
         params: &[Vec<String>],
         base: usize,
+        curves: bool,
     ) {
         let name = match stage {
             Stage::Spawn => "sparx_spawn_particle",
@@ -586,6 +651,7 @@ impl Text {
             })
             .map(String::as_str)
             .chain([Builtin::Id.name()])
+            .chain(curves.then_some(Builtin::Lifetime.name()))
             .chain(simulated.iter().copied())
             .collect();
         let written: BTreeSet<&str> = calls
@@ -681,7 +747,7 @@ impl Text {
 const ENTRY_COMMON: &str = "
 // The simulation's bindings are sparx_sim.slang's (imported above).
 // The module context for slice `s`'s particle `id`, at the record's emitter age `age_word`.
-// Data interface fields (M11 11.10) are bound here, from `push.interfaces` and `s`.
+// Its data interfaces' records are the dispatch's interface buffer's, for instance `s`.
 SparxCtx sparx_context(SparxSimPush push, uint s, uint id, uint age_word)
 {
     SparxCtx ctx = {};
@@ -691,6 +757,8 @@ SparxCtx sparx_context(SparxSimPush push, uint s, uint id, uint age_word)
     ctx.id = id;
     ctx.module = 0u;
     ctx.tick = sparx_record(push, s, SPARX_RECORD_TICK);
+    ctx.interfaces = push.interfaces;
+    ctx.instance = s;
     return ctx;
 }
 ";

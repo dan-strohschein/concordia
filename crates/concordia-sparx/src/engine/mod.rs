@@ -7,6 +7,7 @@ mod clock;
 mod component;
 mod duration;
 mod extract;
+mod params;
 mod seed;
 mod triggers;
 
@@ -23,6 +24,7 @@ pub use clock::{FrameSteps, ParticleStep, VfxPlay};
 pub use component::{EffectCull, PendingBurst, VfxBurst, VfxEffect, VfxRuntime};
 pub use duration::{DurationError, EffectDuration, effect_duration};
 pub use extract::EffectInstance;
+pub use params::{check_effect_params, instance_inputs, resolve_params};
 pub use seed::{fixed_seed, instance_seed};
 pub use triggers::TRIGGERS;
 

@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose The `vfx` engine module (`[vfx]` in `concordia.toml`; M11 11.5, ADR-0242): the `VfxEffect` component, the `VfxBurst`...
-@depends [concordia-api, concordia-reflect, concordia-sparx, concordia-terra, concordia-terra/query]
+@depends [concordia-api, concordia-core, concordia-reflect, concordia-scene, concordia-sparx, concordia-sparx/interface, concordia-terra, concordia-terra/query]
 @aid_version 0.2
 
 ---
@@ -264,22 +264,24 @@
   effect: AssetRef — The `.vfx.ron` effect
   playing: bool — Spawning
   params: dict[str, ParamValue] — Parameter overrides
+  bound: dict[str, Value] — This tick's values of the fields `Bind(..)` overrides name, by parameter (fields that can't be read are left out, so...
+  entities: dict[str, Mat4] — The world matrices of entities `Entity(..)` overrides name, by parameter (the identity for an entity without a...
   seed: u64? — The fixed seed, if any
   cull: EffectCull — Off-screen behaviour
   runtime: VfxRuntime — Local time, bursts and generation
 @methods extract, emitter_seed, random_key
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-sparx/src/engine/extract.rs
-@source_line 18
+@source_line 20
 
 ---
 
 @fn EffectInstance.extract
 @purpose `entity`'s instance at `world`, or `None` without an `VfxEffect` or outside play (no `VfxRuntime`: the edit world...
 @sig (world: World, entity: EntityId, matrix: Mat4) -> EffectInstance?
-@calls [concordia-terra.World.get]
+@calls [concordia-terra.World.get, concordia-sparx/interface.read_bound_json, concordia-scene.world_transform]
 @source_file crates/concordia-sparx/src/engine/extract.rs
-@source_line 40
+@source_line 48
 
 ---
 
@@ -288,7 +290,7 @@
 @sig (self, emitter: str) -> u64
 @calls [instance_seed]
 @source_file crates/concordia-sparx/src/engine/extract.rs
-@source_line 56
+@source_line 85
 
 ---
 
@@ -297,7 +299,7 @@
 @sig (self, emitter: str, id: u32, module: u32, tick: u32) -> RandomKey
 @calls [EffectInstance.emitter_seed]
 @source_file crates/concordia-sparx/src/engine/extract.rs
-@source_line 61
+@source_line 90
 
 ---
 
@@ -309,7 +311,7 @@
 @methods default
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default]
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 32
+@source_line 34
 
 ---
 
@@ -317,7 +319,7 @@
 @sig () -> VfxSettings
 @trait_impl Default
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 38
+@source_line 40
 
 ---
 
@@ -329,7 +331,7 @@
 @methods new, settings, name, register_types, start_play_in
 @implements [Debug, Clone, Default, EngineModule]
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 85
+@source_line 87
 
 ---
 
@@ -337,7 +339,7 @@
 @purpose The module with `settings`
 @sig (settings: VfxSettings) -> VfxModule
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 91
+@source_line 93
 
 ---
 
@@ -345,7 +347,7 @@
 @purpose Its settings
 @sig (self) -> VfxSettings
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 96
+@source_line 98
 
 ---
 
@@ -353,7 +355,7 @@
 @sig (self) -> str
 @trait_impl EngineModule
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 102
+@source_line 104
 
 ---
 
@@ -362,7 +364,7 @@
 @calls [register_types]
 @trait_impl EngineModule
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 106
+@source_line 108
 
 ---
 
@@ -371,7 +373,7 @@
 @calls [play_setup, concordia-api.Engine.sim_seed]
 @trait_impl EngineModule
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 110
+@source_line 112
 
 ---
 
@@ -497,7 +499,7 @@
 @sig (registry: TypeRegistry) -> None ! RegistryError
 @calls [concordia-terra.register_component, concordia-reflect.TypeRegistry.register]
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 47
+@source_line 49
 
 ---
 
@@ -506,7 +508,7 @@
 @sig () -> [Arc[dyn Importer]]
 @calls [concordia-sparx.EffectImporter.default]
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 57
+@source_line 59
 
 ---
 
@@ -515,7 +517,34 @@
 @sig (settings: VfxSettings, session_seed: u64, world: World) -> PlaySetup
 @calls [concordia-terra.World.register_presentation, VfxPlay.new, Triggers.new, concordia-terra.Schedule.new, concordia-terra.Schedule.add_in, concordia-terra.system, Triggers.tick]
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 66
+@source_line 68
+
+---
+
+@fn check_effect_params
+@purpose Every problem in an entity's parameter overrides, against `effect` and, for `Bind(..)`, the components `registry`...
+@sig (params: dict[str, ParamValue], effect: Effect, registry: TypeRegistry) -> [VfxDiagnostic]
+@calls [concordia-sparx.pointer, concordia-core.did_you_mean, concordia-sparx.VfxDiagnostic.schema, concordia-sparx.VfxDiagnostic.suggesting, concordia-sparx.Value.ty, concordia-sparx/interface.check_bind_path]
+@source_file crates/concordia-sparx/src/engine/params.rs
+@source_line 18
+
+---
+
+@fn resolve_params
+@purpose The instance's effect parameters this frame, in name order: a literal override of the right type, a bound field read...
+@sig (effect: Effect, instance: EffectInstance) -> dict[str, Value]
+@calls [concordia-sparx.Value.ty, concordia-sparx/interface.bound_value]
+@source_file crates/concordia-sparx/src/engine/params.rs
+@source_line 78
+
+---
+
+@fn instance_inputs
+@purpose The `transform` and `game_params` inputs of `instance` this frame, with its world matrix last tick and the seconds...
+@sig (effect: Effect, instance: EffectInstance, previous_world: Mat4, tick_dt: f32) -> InstanceInputs
+@calls [resolve_params]
+@source_file crates/concordia-sparx/src/engine/params.rs
+@source_line 105
 
 ---
 

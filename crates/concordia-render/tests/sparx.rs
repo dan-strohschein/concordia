@@ -88,3 +88,37 @@ fn kernel_errors_keep_the_module_file_and_line() {
         assert_eq!(site.line, 3, "{target:?}: {e:?}");
     }
 }
+
+/// Every data interface's API compiles through the engine adapter (M11 11.10a): `scene_sdf`
+/// imports `clipmap.slang` from this crate's shaders, which the adapter adds.
+#[test]
+fn interface_kernels_compile_through_the_engine_adapter() {
+    let effect = read_effect(
+        r#"Effect(version: 1, emitters: { "fountain": (capacity: 64,
+        bounds: (min: (-1.0, -1.0, -1.0), max: (1.0, 1.0, 1.0)),
+        spawn_stack: [(module: "builtin:vfx-module/init_lifetime"), (module: "builtin:vfx-module/inherit_velocity")],
+        update_stack: [(module: "builtin:vfx-module/collide_depth"), (module: "builtin:vfx-module/collide_sdf"),
+            (module: "builtin:vfx-module/color_over_life", args: { "end": Curve("0.0: (1.0, 1.0, 1.0, 1.0), 1.0: (0.0, 0.0, 0.0, 0.0)") })]) })"#,
+    )
+    .expect("a valid effect");
+    let inputs = KernelInputs::builtins();
+    let source = EmitterSource {
+        effect_path: "assets/vfx/fountain.vfx.ron",
+        effect: &effect,
+        emitter: "fountain",
+    };
+    let layout = layout_for(&source, &inputs).expect("a layout");
+    let kernels = assemble(&source, &layout, &inputs).expect("generated");
+    assert_eq!(kernels.spawn.interfaces, ["transform"]);
+    assert_eq!(
+        kernels.update.interfaces,
+        ["curve", "scene_depth", "scene_sdf"]
+    );
+    let compiler = SparxKernelCompiler::new(concordia_testkit::shaders::shader_compiler());
+    let dir = tempfile::tempdir().unwrap();
+    let store = KernelStore::new(dir.path().to_path_buf());
+    for target in [KernelTarget::Msl, KernelTarget::SpirV] {
+        compile_kernels(&kernels, target, &store, &compiler)
+            .unwrap_or_else(|e| panic!("{target:?}: {e:#?}"));
+    }
+}

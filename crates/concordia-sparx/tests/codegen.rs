@@ -8,17 +8,20 @@ use std::time::Instant;
 use concordia_core::ddc::Ddc;
 use concordia_shaders::{
     CachedCompiler, CompileRequest, ShaderCompiler, ShaderError, ShaderModule, SlangToolchain,
-    SlangcCompiler, Target,
+    SlangcCompiler,
 };
 use concordia_sparx::codegen::{
-    EmitterSource, GeneratedKernels, InterfaceCode, KernelCompiler, KernelError, KernelInputs,
-    KernelRequest, KernelStore, KernelTarget, ModuleCode, TEMPLATE_VERSION, assemble,
-    compile_kernels, layout_for, prelude,
+    EmitterSource, GeneratedKernels, KernelInputs, KernelStore, KernelTarget, ModuleCode,
+    TEMPLATE_VERSION, assemble, compile_kernels, layout_for, prelude,
 };
 use concordia_sparx::contract::ALIVE;
 use concordia_sparx::format::{AttrType, Effect, ModuleUse, ParamValue, Value};
 use concordia_sparx::module::{BUILTIN_MODULES, Stage, read_module};
 use concordia_sparx::{DiagnosticKind, read_effect};
+
+mod support;
+
+use support::{Slang, run_and_read, shared, storage, test_device};
 
 const CAMPFIRE_PATH: &str = "assets/vfx/campfire.vfx.ron";
 const FIXTURES: &str = "crates/concordia-sparx/tests/fixtures/codegen";
@@ -51,15 +54,6 @@ fn fixture_module(name: &str, descriptor: &str, source: &str) -> ModuleCode {
     }
 }
 
-/// The stand-in Slang API of the `transform` interface until 11.10 (as `tests/module.rs`'s).
-fn transform_stub() -> InterfaceCode {
-    InterfaceCode {
-        version: 0,
-        slang: "float3 sparx_transform_velocity(SparxCtx ctx)\n{\n    return float3(0.0, 0.0, 0.0);\n}\n"
-            .to_owned(),
-    }
-}
-
 /// An emitter of `capacity` 64 with these stacks, in an effect with the campfire's parameters.
 fn effect_with(
     emitter: &str,
@@ -88,46 +82,6 @@ fn uses(references: &[&str]) -> Vec<ModuleUse> {
             args: BTreeMap::new(),
         })
         .collect()
-}
-
-/// A [`KernelCompiler`] over a `concordia-shaders` compiler, as `concordia-render::sparx`'s
-/// adapter is in the engine (this crate can't depend on the shader toolchain).
-#[derive(Debug)]
-struct Slang<C>(C);
-
-impl<C: ShaderCompiler> KernelCompiler for Slang<C> {
-    type Module = ShaderModule;
-
-    fn compile_kernel(&self, kernel: &KernelRequest) -> Result<ShaderModule, Vec<KernelError>> {
-        let request = CompileRequest {
-            path: kernel.path.clone(),
-            entry: kernel.entry.clone(),
-            stage: concordia_shaders::Stage::Compute,
-            target: match kernel.target {
-                KernelTarget::Msl => Target::Msl,
-                KernelTarget::SpirV => Target::SpirV,
-            },
-            defines: kernel.defines.clone(),
-            include_dirs: vec![concordia_shaders::builtin_dir()],
-        };
-        self.0.compile(&request).map_err(|e| match e {
-            ShaderError::Compile { diagnostics, .. } => diagnostics
-                .into_iter()
-                .map(|d| KernelError {
-                    file: d.file.display().to_string(),
-                    line: d.line,
-                    col: d.col,
-                    message: d.message,
-                })
-                .collect(),
-            other => vec![KernelError {
-                file: String::new(),
-                line: 0,
-                col: 0,
-                message: other.to_string(),
-            }],
-        })
-    }
 }
 
 /// `slangc` behind a counter of real compiles.
@@ -188,16 +142,6 @@ impl FreshCache {
     }
 }
 
-/// The tests' shared shader cache (as the other Slang tests use) and a store beside it.
-fn shared() -> (
-    Slang<concordia_testkit::shaders::TestShaderCompiler>,
-    KernelStore,
-) {
-    let store =
-        KernelStore::new(concordia_testkit::shaders::shader_ddc_dir().join("sparx-kernels"));
-    (Slang(concordia_testkit::shaders::shader_compiler()), store)
-}
-
 #[test]
 fn generated_kernels_are_byte_identical_across_runs_and_thread_counts() {
     let effect = campfire();
@@ -234,6 +178,29 @@ fn generated_kernels_snapshot() {
         let kernels = generate(&effect, CAMPFIRE_PATH, emitter, &inputs);
         insta::assert_snapshot!(format!("kernel_{emitter}_spawn"), kernels.spawn.source);
         insta::assert_snapshot!(format!("kernel_{emitter}_update"), kernels.update.source);
+    }
+}
+
+/// Data interfaces in generated kernels (M11 11.10a): each API in its slot, a `Curve` argument
+/// sampled over normalized age, and both kernels compiling on MSL and SPIR-V.
+#[test]
+fn interface_kernels_snapshot() {
+    let effect =
+        read_effect(include_str!("fixtures/codegen/fountain.vfx.ron")).expect("a valid fixture");
+    let inputs = KernelInputs::builtins();
+    let kernels = generate(&effect, "assets/vfx/fountain.vfx.ron", "sparks", &inputs);
+    assert_eq!(kernels.spawn.interfaces, ["transform"]);
+    assert_eq!(
+        kernels.update.interfaces,
+        ["curve", "scene_depth", "scene_sdf"]
+    );
+    insta::assert_snapshot!("kernel_sparks_spawn", kernels.spawn.source);
+    insta::assert_snapshot!("kernel_sparks_update", kernels.update.source);
+    let (compiler, store) = shared();
+    for target in [KernelTarget::Msl, KernelTarget::SpirV] {
+        if let Err(e) = compile_kernels(&kernels, target, &store, &compiler) {
+            panic!("{target:?}: {e:#?}");
+        }
     }
 }
 
@@ -407,7 +374,7 @@ fn every_builtin_module_compiles_in_a_generated_kernel() {
         in_stage(Stage::Update),
         &[("frame", AttrType::U32)],
     );
-    let inputs = KernelInputs::builtins().with_interface("transform", transform_stub());
+    let inputs = KernelInputs::builtins();
     let kernels = generate(
         &effect,
         "assets/vfx/everything.vfx.ron",
@@ -585,7 +552,7 @@ fn arguments_the_template_cannot_fill_are_diagnostics() {
     let flames = effect.emitters.get_mut("flames").unwrap();
     flames.update_stack[2]
         .args
-        .insert("end".to_owned(), ParamValue::Curve("asset:fade".to_owned()));
+        .insert("end".to_owned(), ParamValue::Bind("Fire/heat".to_owned()));
     flames.update_stack[0]
         .args
         .insert("acceleration".to_owned(), ParamValue::Lit(Value::F32(1.0)));
@@ -611,9 +578,11 @@ fn arguments_the_template_cannot_fill_are_diagnostics() {
         "{errors:#?}"
     );
     assert!(errors.iter().all(|e| e.kind == DiagnosticKind::Compile));
-    assert!(errors[2].message.contains("curve"), "{}", errors[2].message);
+    assert!(errors[2].message.contains("Bind"), "{}", errors[2].message);
 
-    // A data interface with no Slang API (none exist before 11.10) is one too.
+    // A data interface with no Slang API in the inputs is one too.
+    let mut inputs = inputs;
+    inputs.interfaces.clear();
     let effect = effect_with(
         "puff",
         uses(&["builtin:vfx-module/inherit_velocity"]),
@@ -813,74 +782,6 @@ fn gpu_and_cpu_random_agree() {
         };
         assert_eq!(gpu, cpu.to_bits(), "{backend:?}: thread {i}: {key:?}");
     }
-}
-
-/// The test device, or `None` (skipping) where none is required and none opens.
-fn test_device() -> Option<Box<dyn concordia_rhi::Device>> {
-    let backend = concordia_rhi_select::choose_from_env(Default::default()).ok()?;
-    match concordia_rhi_select::new_headless(backend) {
-        Ok(d) => Some(d),
-        Err(e) => {
-            assert!(!concordia_testkit::device_required(backend), "{e}");
-            eprintln!("no {backend:?} device ({e}); the GPU part is skipped");
-            None
-        }
-    }
-}
-
-/// A bindless storage buffer holding `bytes`.
-fn storage(device: &dyn concordia_rhi::Device, bytes: &[u8]) -> concordia_rhi::Buffer {
-    use concordia_rhi::{BufferDesc, BufferUsage, MemoryLocation};
-    let size = std::num::NonZeroU64::new(bytes.len().max(16) as u64).unwrap();
-    let mut data = bytes.to_vec();
-    data.resize(size.get() as usize, 0);
-    let buffer = device
-        .create_buffer(&BufferDesc {
-            size,
-            usage: BufferUsage::STORAGE | BufferUsage::BINDLESS | BufferUsage::COPY_SRC,
-            memory: MemoryLocation::Upload,
-            label: "sparx codegen test".into(),
-        })
-        .unwrap();
-    device.write_buffer(buffer, 0, &data).unwrap();
-    buffer
-}
-
-/// Runs `list` with a copy of `buffer`'s first `size` bytes appended, and returns those bytes.
-fn run_and_read(
-    device: &dyn concordia_rhi::Device,
-    mut list: concordia_rhi::CommandList,
-    buffer: concordia_rhi::Buffer,
-    size: u64,
-) -> Vec<u8> {
-    use concordia_rhi::{BufferDesc, BufferUsage, Command, MemoryLocation, QueueKind, Submit};
-    let readback = device
-        .create_buffer(&BufferDesc {
-            size: std::num::NonZeroU64::new(size).unwrap(),
-            usage: BufferUsage::COPY_DST,
-            memory: MemoryLocation::Readback,
-            label: "sparx codegen readback".into(),
-        })
-        .unwrap();
-    list.push(Command::CopyBuffer {
-        src: buffer,
-        src_offset: 0,
-        dst: readback,
-        dst_offset: 0,
-        size,
-    });
-    device
-        .submit(Submit {
-            queue: QueueKind::Graphics,
-            commands: &list,
-            wait: &[],
-            signal: &[],
-        })
-        .unwrap();
-    device.wait_idle().unwrap();
-    let bytes = device.read_buffer(readback, 0, size).unwrap();
-    device.destroy_buffer(readback);
-    bytes
 }
 
 /// A test module with two `Random`-able parameters `a` and `b`.

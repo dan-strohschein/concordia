@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use concordia_core::id::EntityId;
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
@@ -134,10 +135,17 @@ pub enum ParamValue {
         #[serde(default = "one")]
         scale: f32,
     },
-    /// A curve or gradient asset, sampled over the particle's normalized age.
+    /// A curve or gradient, sampled over the particle's normalized age: keys as text
+    /// (`"0.0: 1.0, 1.0: 0.0"`) or a curve asset (`asset:<id>`).
     Curve(String),
-    /// A texture asset.
+    /// A texture asset, for a `U32` parameter of a module using the `texture` interface.
     Texture(String),
+    /// In `VfxEffect.params` only: the value of a component field on the effect's entity,
+    /// `"Component/field"` (a JSON Pointer after the component's name), read every tick.
+    Bind(String),
+    /// In `VfxEffect.params` only, for a `U32` parameter: an entity whose transform the
+    /// `transform` interface passes (the parameter holds its index there).
+    Entity(EntityId),
     /// A value drawn uniformly per particle between two literals.
     Random {
         /// The lowest value.

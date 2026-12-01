@@ -164,7 +164,10 @@ fn rate(value: &ParamValue, rule: usize, inputs: &SpawnInputs) -> Result<f64, Si
             let (lo, hi) = (f(min)?, f(max)?);
             lo + (hi - lo) * t
         }
-        ParamValue::Curve(_) | ParamValue::Texture(_) => {
+        ParamValue::Curve(_)
+        | ParamValue::Texture(_)
+        | ParamValue::Bind(_)
+        | ParamValue::Entity(_) => {
             return Err(fail(
                 "a rate must be a literal, a parameter or Random".to_owned(),
             ));

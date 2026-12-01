@@ -1,6 +1,7 @@
 // Sparx prelude: the module context, the particle RNG and the pool's word access.
 
-// What a module sees besides its structs: the step, the emitter's age and the RNG key.
+// What a module sees besides its structs: the step, the emitter's age, the RNG key, and where
+// its data interfaces' records are (the dispatch's interface buffer and the instance).
 struct SparxCtx
 {
     float dt;
@@ -9,6 +10,8 @@ struct SparxCtx
     uint id;
     uint module;
     uint tick;
+    uint interfaces;
+    uint instance;
 };
 
 // The PCG hash of one word (Jarzynski and Olano, JCGT 2020, `pcg_hash`).

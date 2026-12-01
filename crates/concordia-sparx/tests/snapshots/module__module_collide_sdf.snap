@@ -1,0 +1,50 @@
+---
+source: crates/concordia-sparx/tests/module.rs
+expression: text
+---
+ModuleDescriptor(
+    doc: "Bounces particles off the scene's global distance field, off screen too, with restitution and friction.",
+    interfaces: [
+        "scene_sdf",
+    ],
+    params: {
+        "friction": (
+            default: F32(0.0),
+            doc: "The share of the speed along the surface lost in a bounce.",
+            range: Some((
+                max: 1.0,
+                min: 0.0,
+            )),
+            ty: F32,
+        ),
+        "radius": (
+            default: F32(0.0),
+            doc: "The particle's radius in metres: it collides this far from a surface.",
+            range: Some((
+                max: 100.0,
+                min: 0.0,
+            )),
+            ty: F32,
+        ),
+        "restitution": (
+            default: F32(0.5),
+            doc: "The share of the speed into the surface kept after a bounce.",
+            range: Some((
+                max: 1.0,
+                min: 0.0,
+            )),
+            ty: F32,
+        ),
+    },
+    reads: {
+        "position": Float3,
+        "velocity": Float3,
+    },
+    stages: [
+        Update,
+    ],
+    writes: {
+        "position": Float3,
+        "velocity": Float3,
+    },
+)
