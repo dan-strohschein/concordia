@@ -1,10 +1,10 @@
 # M11: Advanced particles (Sparx)
-Status: In progress (ADR-0015; 11.1a, 11.2 and 11.3a built 2026-11-29; 11.1b and 11.3b built 2026-11-30) · **Refined 2026-11-29 against the code after M2, M4, M8 and M9; V1 and V4 approved by the author (2026-11-29), V2–V3 and V5–V12 await approval** · Depends on: M1 (compute, render graph, `ShaderLibrary`, hot reload, `render.stats`); M2 (signals, materials, scripts, replay; gate passed 2026-11-23); M3 Studio (roster, `studio sync`); M4 (indirect draws 4.3a, deterministic prefix sums 4.4, per-pass timing 4.1, TAA reactive mask 4.6, the Vulkan backend 4.1v); M9 (the sorted translucent pass 9.8a1, fog 9.8a2, the lighting volume 9.8b1, the global distance field 9.2); M7 7.0b for budgets · Detail level: **Refined; 11.0 ready to execute, later phases refined as each starts** · Estimated effort: ~18.5 weeks (range 14–23), author plus agents
+Status: In progress (ADR-0015; 11.1a, 11.2 and 11.3a built 2026-11-29; 11.1b and 11.3b built 2026-11-30) · **Refined 2026-11-29 against the code after M2, M4, M8 and M9; V1 and V4 approved by the author (2026-11-29), V2–V3 and V5–V12 and Q16–Q17 approved (2026-11-30)** · Depends on: M1 (compute, render graph, `ShaderLibrary`, hot reload, `render.stats`); M2 (signals, materials, scripts, replay; gate passed 2026-11-23); M3 Studio (roster, `studio sync`); M4 (indirect draws 4.3a, deterministic prefix sums 4.4, per-pass timing 4.1, TAA reactive mask 4.6, the Vulkan backend 4.1v); M9 (the sorted translucent pass 9.8a1, fog 9.8a2, the lighting volume 9.8b1, the global distance field 9.2); M7 7.0b for budgets · Detail level: **Refined; 11.0 ready to execute, later phases refined as each starts** · Estimated effort: ~18.5 weeks (range 14–23), author plus agents
 
 > *(Original outline; superseded where the refinement above disagrees.)* Outline plan with phase breakdowns and test lists. Refine in phase 11.0, once M2's material renderer (2.3b) and the port's first levels exist: measure compute and draw throughput on the reference machine, spike the three risky pieces (Slang `#line` attribution, atomics and indirect draws on Metal), fix the gate budgets, and settle the open questions.
 
 ## M11 refinement (2026-11-29, against the code after M2, M4, M8 and M9)
-**V1 and V4 were approved by the author on 2026-11-29; V2–V3 and V5–V12 are recommendations awaiting approval.** Where this section disagrees with the phase text further down, this section wins. Unlike M10, the outline's core still stands: **no particle code exists** (no `concordia-sparx`, no `.vfx.ron`, no `vfx.*` tools). What changed is what Sparx can build on.
+**V1 and V4 were approved by the author on 2026-11-29; V2–V3, V5–V12 and the new open questions Q16–Q17 were approved as recommended on 2026-11-30.** Where this section disagrees with the phase text further down, this section wins. Unlike M10, the outline's core still stands: **no particle code exists** (no `concordia-sparx`, no `.vfx.ron`, no `vfx.*` tools). What changed is what Sparx can build on.
 
 > **Implementing agent, start here.** Read `plans/README.md`, this section, then ADR-0015. Work one step at a time: one branch `m11/11.<n>-…` from `main`, one PR, test-first, with an *As built* entry and the Status line updated in the same PR. Perf is measured and reported, never a failing test; budgets go to M7 (V10). Cases that miss a quality bar are asserted as known gaps (`tests/src/known_gap.rs`), never left out. Test GPU code on both backends (Vulkan on the RTX 3090, Metal on the M3 Pro).
 
@@ -64,20 +64,20 @@ Status: In progress (ADR-0015; 11.1a, 11.2 and 11.3a built 2026-11-29; 11.1b and
 - **Gameplay and tooling:** Terra signals, templates and presentation-only components (M2); replay and checkpoint hashes (M2 2.8); the Studio roster with a `vfx-artist` role written but disabled (`crates/concordia-studio/roster/team.toml`, `enabled = false`); per-role tool budgets (ADR-0073); the known-gap mechanism (M9 9.6c).
 - **Waiting on M11 elsewhere:** M8's small debris stays a fragment without collision until it can become a particle burst (M8 8.5a, "turning small debris into particles waits for M11"); M2's port ledger keeps particle effects `untranslated`.
 
-### Decisions (V1–V12; recommendations, awaiting approval)
+### Decisions (V1–V12; all approved: V1 and V4 on 2026-11-29, the rest on 2026-11-30)
 - **V1 (approved 2026-11-29): the outline's architecture stands** (ADR-0015's four choices: `.vfx.ron`, template codegen, GPU-driven execution, the agent hot-reload loop), as do its open-question recommendations 1–4 and 6–8, 10–15 (file and API names `vfx`, the VFX artist owning `vfx_validate`/`vfx_stats`, the GPU-free `concordia-sparx` plus `concordia-render::sparx`, per-tick updates, no edit-world preview, no simulation stages, pools per definition, no hook at first).
-- **V2: phase 11.7 is dropped as built work.** Sparx uses the existing indirect commands; ADR-0241 references ADR-0222's original intent and M4's D5 instead of recording new commands. The phase becomes a 0.5-week check that the sprite and ribbon renderers' vertex pulling works with `DrawIndirect` on both backends (folded into 11.8).
-- **V3: 11.0's spikes shrink to one.** Spike 1 (`#line` directives in generated Slang reported at the module's file and line) on **both** MSL and SPIR-V; the fallback (a line map beside each generated file) stays. Spike 2 becomes a measurement only (atomics are proven); spike 3 is retired.
+- **V2 (approved 2026-11-30): phase 11.7 is dropped as built work.** Sparx uses the existing indirect commands; ADR-0241 references ADR-0222's original intent and M4's D5 instead of recording new commands. The phase becomes a 0.5-week check that the sprite and ribbon renderers' vertex pulling works with `DrawIndirect` on both backends (folded into 11.8).
+- **V3 (approved 2026-11-30): 11.0's spikes shrink to one.** Spike 1 (`#line` directives in generated Slang reported at the module's file and line) on **both** MSL and SPIR-V; the fallback (a line map beside each generated file) stays. Spike 2 becomes a measurement only (atomics are proven); spike 3 is retired.
 - **V4 (approved 2026-11-29): deterministic compaction by default, through `scan`.** Alive lists are built by prefix sums over alive flags (`scan.slang`), so slot order and blended images are identical run to run; atomics keep only the counters. Open question 5 is closed. Atomic appends are not built unless 11.0 measures prefix sums more than 0.1 ms slower at 1M particles.
-- **V5: particles composite inside the existing translucent pass,** not a separate pass. They sort with blended surfaces by view depth at the granularity of an emitter instance (a bounds centroid), particles inside an emitter sorted by `sort.rs`, and write the TAA reactive mask as blended surfaces do (9.8a1). Additive emitters skip sorting.
-- **V6: lit particles read M9's lighting volume, and fog applies to particles** (the outline's non-goal is now cheap). Open question 9 becomes: a closure budget of 1 (unlit, or single-slab lit), where *lit* means direct light from the clustered lights and the sun, **shadowed** through the existing VSM (or CSM) sampling that blended surfaces already use in the translucent pass (9.8a1's `translucent_surfaces_receive_vsm_shadows`), plus indirect light from the 9.8b1 lighting volume at the particle's position, and fog applied through `fogged` with the particle's coverage. Without Photon, the probes' volume is used (as 9.8b1 does); with GI off, direct light only.
-- **V7: a sixth data interface, `scene_sdf`,** for collision against the global distance field (M9 9.2): it works off-screen, where `scene_depth` collision can't. `scene_depth` stays, for devices or projects without Photon's clipmap. The gate's spark fountain checks both.
-- **V8: particles cast no shadows in M11, but lit particles receive them** (V6). M10's translucent-shadow transmittance layers (M10 S5) are the seam for casting; it is a later item, recorded in `later-backlog.md`, and needs M10 10.3 first. Once M10's coloured shadows land, light through tinted glass tints lit particles with no extra work, since particles sample the same shadow data.
-- **V8b: the temporal resolve is shared with M10.** M10 10.5 (S7) changes how TAA rejects stale history to fix the moving-shadow trail; Sparx's sprites and ribbons write the reactive mask that the same resolve reads. Neither depends on the other, but whichever lands second adds a cross-test: `particles_stay_unsmeared_after_the_shadow_trail_fix` (M11 after M10) or `shadow_trail_fix_holds_with_particles_on_screen` (M10 after M11).
-- **V9: M8's debris becomes the first in-engine user.** M8's fragments below the size cutoff turn into a Sparx burst with no gameplay effect (open question 13's recommendation), in a small step after 11.8 (11.8b), with M8's debris budget test extended.
-- **V10: perf is measured and reported, never asserted** (as M9's P4 and M10's S9). The outline's gate item 8 becomes a reported target; budgets are written with M7 7.0b's measurement on both reference machines and live in M7.
-- **V11: M5 cross-reference.** Open question 12 (Godot particles mapped to `.vfx.ron`) is recommended *yes*; M5's plan doesn't mention particles yet. A note goes into `plans/M5-bring-your-game.md` with this refinement's merge.
-- **V12: ADR numbers stay** (0240–0243); ADR-0241 no longer records indirect draw commands (V2) and gains the compaction (V4) and transparency composition (V5) decisions.
+- **V5 (approved 2026-11-30): particles composite inside the existing translucent pass,** not a separate pass. They sort with blended surfaces by view depth at the granularity of an emitter instance (a bounds centroid), particles inside an emitter sorted by `sort.rs`, and write the TAA reactive mask as blended surfaces do (9.8a1). Additive emitters skip sorting.
+- **V6 (approved 2026-11-30): lit particles read M9's lighting volume, and fog applies to particles** (the outline's non-goal is now cheap). Open question 9 becomes: a closure budget of 1 (unlit, or single-slab lit), where *lit* means direct light from the clustered lights and the sun, **shadowed** through the existing VSM (or CSM) sampling that blended surfaces already use in the translucent pass (9.8a1's `translucent_surfaces_receive_vsm_shadows`), plus indirect light from the 9.8b1 lighting volume at the particle's position, and fog applied through `fogged` with the particle's coverage. Without Photon, the probes' volume is used (as 9.8b1 does); with GI off, direct light only.
+- **V7 (approved 2026-11-30): a sixth data interface, `scene_sdf`,** for collision against the global distance field (M9 9.2): it works off-screen, where `scene_depth` collision can't. `scene_depth` stays, for devices or projects without Photon's clipmap. The gate's spark fountain checks both.
+- **V8 (approved 2026-11-30): particles cast no shadows in M11, but lit particles receive them** (V6). M10's translucent-shadow transmittance layers (M10 S5) are the seam for casting; it is a later item, recorded in `later-backlog.md`, and needs M10 10.3 first. Once M10's coloured shadows land, light through tinted glass tints lit particles with no extra work, since particles sample the same shadow data.
+- **V8b (approved 2026-11-30): the temporal resolve is shared with M10.** M10 10.5 (S7) changes how TAA rejects stale history to fix the moving-shadow trail; Sparx's sprites and ribbons write the reactive mask that the same resolve reads. Neither depends on the other, but whichever lands second adds a cross-test: `particles_stay_unsmeared_after_the_shadow_trail_fix` (M11 after M10) or `shadow_trail_fix_holds_with_particles_on_screen` (M10 after M11).
+- **V9 (approved 2026-11-30): M8's debris becomes the first in-engine user.** M8's fragments below the size cutoff turn into a Sparx burst with no gameplay effect (open question 13's recommendation), in a small step after 11.8 (11.8b), with M8's debris budget test extended.
+- **V10 (approved 2026-11-30): perf is measured and reported, never asserted** (as M9's P4 and M10's S9). The outline's gate item 8 becomes a reported target; budgets are written with M7 7.0b's measurement on both reference machines and live in M7.
+- **V11 (approved 2026-11-30): M5 cross-reference.** Open question 12 (Godot particles mapped to `.vfx.ron`) is answered *yes*; the note is in `plans/M5-bring-your-game.md`.
+- **V12 (approved 2026-11-30): ADR numbers stay** (0240–0243); ADR-0241 no longer records indirect draw commands (V2) and gains the compaction (V4) and transparency composition (V5) decisions.
 
 ### Phases, revised
 | Phase | Status | Change |
@@ -130,9 +130,9 @@ The outline's six scenes stay (campfire, spark fountain, comet trail, shard burs
 
 The outline's 19 weeks lose the indirect-draw phase, two spikes and the perf plumbing (about 2 weeks), and gain lit and fogged particles, `scene_sdf`, the debris step and two-backend coverage (about 1.5 weeks).
 
-### Open questions for the author (new)
-- **Q16: lit particles by default?** *Recommendation:* emitters choose `unlit` or `lit` explicitly (no default), so an agent writing a flame doesn't pay for lighting it doesn't want, and a smoke column gets the volume's bounce light when asked.
-- **Q17: sorting granularity.** Sorting every particle with every blended surface is exact but costly; per emitter instance against surfaces, per particle within an emitter (V5) can mis-order where two emitters interpenetrate. *Recommendation:* V5, with the case recorded; revisit if the port's effects show it.
+### Open questions for the author (new; answered 2026-11-30)
+- **Q16: lit particles by default?** *Answer (approved 2026-11-30):* no default; every emitter chooses `unlit` or `lit` explicitly, so an agent writing a flame doesn't pay for lighting it doesn't want, and a smoke column gets the volume's bounce light when asked.
+- **Q17: sorting granularity.** Sorting every particle with every blended surface is exact but costly. *Answer (approved 2026-11-30):* as V5: per emitter instance against blended surfaces, per particle within an emitter. The known case is recorded: where two emitters (or an emitter and a glass panel) interpenetrate, their particles can mis-order, since each instance sorts as one item at its bounds' centroid. Revisit if the port's effects show it.
 
 
 ## Goal & context
@@ -142,7 +142,7 @@ The engine has no particles. M1 left them out, M2 reports the port's particle ef
 - **Hierarchy:** an *effect* (Niagara's System) holds named *emitters*; each emitter runs an ordered stack of *modules* in two stages, Spawn and Update.
 - **Attributes:** typed Struct-of-Arrays buffers (`Position`, `Velocity`, `Age`, `Lifetime`, `Id`, plus custom attributes), one GPU region per attribute.
 - **Modules:** small stateless Slang functions (`drag`, `curl_noise_force`, `color_over_life`, …) that declare what they read and write and take a flat, typed parameter map.
-- **Data interfaces:** five typed hooks (transforms, scene depth for collision, curves, textures, gameplay parameters) through which effects read the world without touching engine internals.
+- **Data interfaces:** six typed hooks (transforms, scene depth and the global distance field for collision, curves, textures, gameplay parameters; V7) through which effects read the world without touching engine internals.
 
 **Four architectural choices** (ADR-0015):
 1. **A declarative effect file**, `.vfx.ron`: canonical RON, schema from `concordia-reflect`. The author's notes said JSON or YAML; in this engine text formats are canonical RON (ADR-0009), and the JSON Schema that agents read is generated from the same reflected types (`schema.get`), so agents still get a JSON Schema to write against.
@@ -169,7 +169,7 @@ The engine has no particles. M1 left them out, M2 reports the port's particle ef
 - Template code generation into one Spawn and one Update kernel per emitter, deterministic and cached.
 - GPU spawn and update with alive and dead lists, a CPU reference simulator as the test oracle, and no frame-path readbacks.
 - Renderers: camera-facing and velocity-aligned sprites with flipbooks and soft depth fade, ribbons, and instanced meshes, all drawn indirectly.
-- Five data interfaces: `transform`, `scene_depth`, `curve`, `texture`, `game_params`.
+- Six data interfaces: `transform`, `scene_depth`, `scene_sdf` (V7), `curve`, `texture`, `game_params`.
 - Gameplay integration: the `Effect` component, burst signals, the simulation clock, and a written determinism and replay policy.
 - The agent loop: hot reload, `vfx.validate`, `vfx.stats`, `render.stats` totals, the CLI, and the VFX artist role.
 
@@ -177,8 +177,8 @@ The engine has no particles. M1 left them out, M2 reports the port's particle ef
 - A node-graph editor, timeline scrubbing, a visual particle debugger and Niagara-style scratch pads.
 - A CPU particle VM or a CPU execution path. Gameplay-relevant particles are Terra entities (open question 13).
 - Simulation stages: grids, fluids, neighbor grids (open question 8).
-- Skeletal-mesh sampling, heightfield queries, audio spectrum and distance-field collision (M9's `concordia-sdf`); each is a later data interface.
-- Lighting particles with Photon's translucency volume (M9) and shadows cast by particles.
+- Skeletal-mesh sampling, heightfield queries and audio spectrum; each is a later data interface (distance-field collision is in M11 as `scene_sdf`, V7).
+- Shadows cast by particles (V8; `later-backlog.md`). Lit and fogged particles are in M11 (V6).
 - Importing Niagara, Unity VFX Graph or Godot particle systems (M5; open question 12).
 - Scalability tiers beyond a project-wide spawn scale.
 
@@ -201,15 +201,15 @@ The engine has no particles. M1 left them out, M2 reports the port's particle ef
 
 ## Crates, modules & directories (created / touched)
 **Created**
-- `crates/concordia-sparx/` *(proposed; open question 4)*: everything that needs no GPU. Modules: `format` (the effect model and `.vfx.ron`), `layout` (attribute layouts), `module` (the module contract, descriptors and the built-in library in `modules/`), `codegen` (the template assembler), `interface` (the `DataInterface` trait and the five built-ins' Slang APIs and CPU mirrors), `reference` (the CPU reference simulator, a test oracle only), `validate` (diagnostics), `engine` (the `vfx` engine module: `[vfx]`, `vfx.validate`, `vfx.stats`, the `Effect` component).
+- `crates/concordia-sparx/` *(proposed; open question 4)*: everything that needs no GPU. Modules: `format` (the effect model and `.vfx.ron`), `layout` (attribute layouts), `module` (the module contract, descriptors and the built-in library in `modules/`), `codegen` (the template assembler), `interface` (the `DataInterface` trait and the six built-ins' Slang APIs and CPU mirrors), `reference` (the CPU reference simulator, a test oracle only), `validate` (diagnostics), `engine` (the `vfx` engine module: `[vfx]`, `vfx.validate`, `vfx.stats`, the `Effect` component).
 - `concordia-render::sparx` (module): `pool.rs` (attribute pools per emitter definition), `sim.rs` (spawn, update and compaction passes), `sort.rs`, `draw.rs` (sprite, ribbon and mesh renderers), `bind.rs` (data-interface bindings), `telemetry.rs` (the delayed counter ring). It implements the `VfxTelemetry` trait from `concordia-sparx`, so the engine module never depends on the renderer.
 - `examples/m11-sparx/`: original gate effects and scenes (below), procedural textures, CC0.
 - `tests/gates/m11_sparx.rs`, `tests/gates/m11_sparx_perf.rs`, `tests/gates/m11_live_vfx.rs`; `tests/golden/m11_sparx/`.
 
 **Touched**
-- `concordia-rhi` (+ Metal, and Vulkan when it exists): `Command::DrawIndirect` and `Command::DrawIndexedIndirect` (11.7, shared with M10 10.7 and M4 4.3), and a conformance test for atomics on storage buffers.
+- `concordia-rhi` (+ Metal, and Vulkan when it exists): no new commands (V2: `Command::DrawIndirect` and `Command::DrawIndexedIndirect` exist since M4 4.3a), and a conformance test for atomics on storage buffers.
 - `concordia-shaders`: `CompileRequest` stays path-based; generated kernels are written to the DDC and compiled from there (11.4). `Diagnostic` gains nothing: `#line` sets its `file` and `line`.
-- `concordia-render`: graph passes `sparx.simulate` (before the forward pass) and `sparx.draw` (after opaque geometry); `FrameStats` gains `vfx: Option<VfxFrameStats>`; `ViewMode` gains `vfx_overdraw`, appended; `overdraw` counts particles.
+- `concordia-render`: graph pass `sparx.simulate` (before the forward pass), with particles drawn inside 9.8a1's translucent pass (V5); `FrameStats` gains `vfx: Option<VfxFrameStats>`; `ViewMode` gains `vfx_overdraw`, appended; `overdraw` counts particles.
 - `concordia-assets`: no change to the crate; the `vfx` module registers its importers (`EffectImporter`, `VfxModuleImporter`).
 - `concordia-cli`: `concordia vfx validate <path>`; `concordia new` writes a commented `[vfx]` table and `assets/vfx/{modules,shaders,textures}/`.
 - `concordia-studio`: the `vfx-artist` role's scope and prompt, the `concordia-author-vfx` skill, `team.toml` enables the role; sync snapshots.
@@ -390,6 +390,7 @@ The engine has no particles. M1 left them out, M2 reports the port's particle ef
 - **Done criteria:** all tests green on the reference machine; 1M particles update within the 11.0 budget.
 
 ### Phase 11.7: Indirect draws in the RHI (shared)
+*Dropped as built work (V2, approved 2026-11-30): the commands exist since M4 4.3a; the vertex-pulling check folds into 11.8. The text below is the outline's.*
 - **Objective:** one indirect draw command set for every GPU-driven user: Sparx, M10's MDI path and M4's meshlet fallback.
 - **Deliverables:**
   - if M10 10.7 or M4 4.3 has landed: reuse its command; add only `DrawIndirect` if it is missing;
@@ -413,7 +414,7 @@ The engine has no particles. M1 left them out, M2 reports the port's particle ef
   - **sorting:** a bitonic sort of (quantized view depth, `Id`) keys in compute for `ViewDepth`, per instance or per pool (11.0 picks), deterministic;
   - **materials** (ADR-0068): a renderer names a `.material.ron`. Particles use it with a closure budget of 1: unlit materials (emission × `Color`) and single-slab lit materials, shaded by the clustered punctual lights and the environment; multi-closure materials are downgraded by ADR-0068's deterministic rule and a warning is reported (open question 9);
   - blending: `Additive`, `PremultipliedAlpha` (sorted), and `AlphaClip`;
-  - the forward pass: `sparx.draw` after opaque geometry, depth test on, depth write off; `overdraw` counts particles, and `vfx_overdraw` shows only particles;
+  - inside 9.8a1's translucent pass (V5), depth test on, depth write off; `overdraw` counts particles, and `vfx_overdraw` shows only particles;
   - the TAA reactive mask from M4 4.6, written by sprites, if 4.6 exists.
 - **Tests first:**
   - `sprite_faces_the_camera_and_velocity` (analytic: projected corners against a CPU reference);
@@ -445,15 +446,16 @@ The engine has no particles. M1 left them out, M2 reports the port's particle ef
 - **Done criteria:** the comet-trail effect follows its moving entity without kinks or bridges.
 
 ### Phase 11.10: Data interfaces
-- **Objective:** five small, typed, deterministic hooks into the world, each with a Slang API, a CPU mirror and one binding path.
+- **Objective:** six small, typed, deterministic hooks into the world, each with a Slang API, a CPU mirror and one binding path.
 - **Deliverables:**
   - the `DataInterface` trait in `concordia-sparx`: `name`, `slang_api` (declarations the codegen includes), `params` (reflected), `bind(&FrameInputs) -> InterfaceBinding`, `cpu_mirror`; new interfaces extend it, never the codegen;
   - **`transform`:** the effect entity's world transform and last tick's (for `inherit_velocity`), plus named entity transforms passed as `Param` entity ids;
   - **`scene_depth`:** last frame's depth and view-projection; `collide_depth` reprojects, tests and reflects with restitution and friction; particles off screen don't collide (documented);
+  - **`scene_sdf`** (V7): samples M9 9.2's global distance field clipmap (`distance`, `gradient`, `collide_sdf`), so particles collide off-screen; requires the clipmap, and `scene_depth` stays the fallback;
   - **`curve`:** 1D curves and gradients from text (`ParamValue::Curve`) or assets, baked to 256-entry LUTs in the DDC; sampled with linear filtering;
   - **`texture`:** sample a 2D texture asset (flipbooks, spawn masks) through the bindless table;
   - **`game_params`:** typed values the simulation publishes: an effect param bound to a component field on its entity (`Bind("Health/current")`, a JSON Pointer through reflection), read during extraction and uploaded once per frame. This is how agents pull gameplay state into VFX without engine internals;
-  - later interfaces (not in M11): skeletal mesh sampling (M2 skinning), heightfield queries, audio spectrum (`concordia-audio`), distance fields (M9 `concordia-sdf`).
+  - later interfaces (not in M11): skeletal mesh sampling (M2 skinning), heightfield queries, audio spectrum (`concordia-audio`).
 - **Tests first:**
   - `each_interface_matches_its_cpu_mirror` (a probe emitter per interface; readback in the test);
   - `inherit_velocity_uses_last_tick_transform`;
@@ -563,9 +565,9 @@ Each is for the author, with a recommendation.
 ## ADRs to write
 - **ADR-0015** (design block, written, Proposed): the Advanced particles milestone (M11, Sparx).
 - **ADR-0240:** the effect format, the module contract and template codegen (after open questions 1, 2 and 4).
-- **ADR-0241:** GPU execution: pools, alive and dead lists, ordering, sorting, telemetry without readbacks, and the indirect draw commands if M10 hasn't recorded them (ADR-0222).
+- **ADR-0241:** GPU execution: pools, alive and dead lists, ordering, sorting, transparency composition, telemetry without readbacks; it references M4's existing indirect draws and ADR-0222's original intent instead of recording commands (V2, V12).
 - **ADR-0242:** gameplay integration and determinism: `Effect`, `VfxBurst`, `EffectRuntime` as presentation, the clock, seeds, and the replay policy.
-- **ADR-0243:** the data-interface contract and the five built-ins.
+- **ADR-0243:** the data-interface contract and the six built-ins (V7).
 
 ## Effort estimate
 | Phase | Weeks |

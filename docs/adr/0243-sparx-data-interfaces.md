@@ -1,5 +1,5 @@
 # ADR-0243: Sparx data interfaces
-- Status: Proposed (M11; V1 approved by the author 2026-11-29; V7 awaits approval and is marked where it applies; the rest follows the M11 plan's phase 11.10)
+- Status: Proposed (M11; V1 approved by the author 2026-11-29; V7 approved 2026-11-30; the rest follows the M11 plan's phase 11.10)
 - Date: 2026-11-29
 - Builds on: ADR-0015 (M11, Sparx), ADR-0240 (module contract and codegen), ADR-0241 (GPU execution), ADR-0242 (gameplay integration), ADR-0063 (presentation state), ADR-0068 (materials and bindless textures)
 
@@ -11,7 +11,7 @@ Modules are stateless functions that touch only their declared attributes and pa
 2. **Deterministic inputs.** Every binding is a function of the frame's extracted inputs (ADR-0242's ticks, last frame's GPU images where named), never of GPU timing or host readbacks. An effect whose interface's requirement is missing fails `vfx.validate` with a diagnostic naming the requirement; nothing silently turns off.
 3. **`transform`.** The effect entity's world transform this tick and last tick (for `inherit_velocity`), plus named entity transforms passed as `Param` entity ids.
 4. **`scene_depth`.** Last frame's depth and view-projection. `collide_depth` reprojects the particle, tests it against depth and reflects it with restitution and friction. Particles off screen or behind occluders don't collide; this is documented, not hidden. It stays the collision path for devices or projects without the clipmap.
-5. **`scene_sdf` (V7, proposed).** Samples M9's global distance field clipmap: `distance`, `gradient` and `collide_sdf` with restitution and friction, so particles collide with geometry outside the view. It requires the clipmap; without it, validation names the missing requirement and suggests `scene_depth`.
+5. **`scene_sdf` (V7).** Samples M9's global distance field clipmap: `distance`, `gradient` and `collide_sdf` with restitution and friction, so particles collide with geometry outside the view. It requires the clipmap; without it, validation names the missing requirement and suggests `scene_depth`.
 6. **`curve`.** 1D curves and gradients from text (`ParamValue::Curve`) or assets, baked to 256-entry LUTs in the DDC and sampled with linear filtering; the bake is deterministic and its error is bounded by a test.
 7. **`texture`.** Samples a 2D texture asset (flipbooks, spawn masks) through the bindless table (ADR-0068).
 8. **`game_params`.** An effect parameter bound to a component field on its entity, `Bind("Health/current")`: a JSON Pointer resolved through reflection when the effect is validated, read during extraction and uploaded once per frame. A field changed on tick N is in that tick's frame. It reads simulation state into presentation, never the other way (ADR-0242 item 3); a bad path is a `Schema` diagnostic naming the field. This is how an agent puts gameplay state into VFX without engine internals.

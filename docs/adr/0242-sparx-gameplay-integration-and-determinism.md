@@ -1,5 +1,5 @@
 # ADR-0242: Sparx gameplay integration and determinism
-- Status: Proposed (M11; V1 approved by the author 2026-11-29, which covers open questions 6, 7 and 13's recommendations; V9 awaits approval and is marked where it applies; the rest follows the M11 plan's phase 11.5)
+- Status: Proposed (M11; V1 approved by the author 2026-11-29, which covers open questions 6, 7 and 13's recommendations; V9 approved 2026-11-30; the rest follows the M11 plan's phase 11.5)
 - Date: 2026-11-29
 - Builds on: ADR-0015 (M11, Sparx; decision 6, particles are presentation), ADR-0063 (determinism contract, presentation state, `SimClock`), ADR-0069 (signals), ADR-0072 (replay and checkpoints), ADR-0240 (effects), ADR-0241 (GPU execution)
 
@@ -15,14 +15,14 @@ ADR-0015 decided that particles are presentation: GPU particle state is never re
 6. **Seeds.** An instance's seed is the first 8 bytes of BLAKE3 over (session seed, entity id, emitter name), or `Effect.seed` when set. Particle randomness is a PCG hash of (instance seed, particle `Id`, module index, tick), so it depends on no thread count, dispatch order or frame rate.
 7. **The replay policy.** Play-world hashes and every ADR-0072 checkpoint are identical whether Sparx is running, absent (no `[vfx]`, no renderer, headless) or reloading an effect or module mid-run. Only `Effect` and pending `VfxBurst` signals enter the hash; a reload bumps the presentation-only generation and nothing else. Replays reproduce particle images on the same machine, backend and build, because they reproduce the triggers and ADR-0241 orders the GPU work deterministically; they make no claim across machines.
 8. **Gameplay-relevant particles stay Terra entities (open question 13).** Anything the simulation must see (a projectile, debris that collides or deals damage) is an entity, simulated and hashed by Terra. Sparx renderers drawing CPU-filled "external source" pools is deferred to the backlog.
-9. **M8's small debris becomes a burst (V9, proposed).** Fragments below M8's size cutoff, which today keep their fragment without collision (8.5a), become a `VfxBurst` on a debris effect instead, with no gameplay effect, in a step after 11.8 (11.8b). M8's debris budget test is extended. Those fragments stop being entities, so play-world hashes of scenes that fracture change once, deliberately, in that step's PR.
+9. **M8's small debris becomes a burst (V9).** Fragments below M8's size cutoff, which today keep their fragment without collision (8.5a), become a `VfxBurst` on a debris effect instead, with no gameplay effect, in a step after 11.8 (11.8b). M8's debris budget test is extended. Those fragments stop being entities, so play-world hashes of scenes that fracture change once, deliberately, in that step's PR.
 
 ## Consequences
 - `world_hash_is_identical_with_and_without_the_vfx_module_running` and `replay_checkpoints_are_unchanged_by_effects` (a 600-tick replay) carry the whole policy; a regression shows as an `@`-part or component name in ADR-0072's diff, not as a flaky image.
 - An agent can test gameplay that fires effects with no GPU, and the CI runs it headless.
 - Particle time is tick-quantized: at high frame rates without interpolation, motion steps at the tick rate.
 - The simulation can't ask whether particles hit something or finished; effects that need that must be modelled as entities (item 8), which is a design cost the plan accepts.
-- Small M8 debris (which already had no collision) costs GPU slots instead of Terra entities (V9, proposed).
+- Small M8 debris (which already had no collision) costs GPU slots instead of Terra entities (V9).
 
 ## Alternatives considered
 - **Updating per rendered frame with the frame's `dt`.** Smoother on fast displays, but particle images would depend on the frame rate and `sim.step` followed by a screenshot would not reproduce.
