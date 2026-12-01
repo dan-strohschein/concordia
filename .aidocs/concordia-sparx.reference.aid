@@ -205,18 +205,21 @@
   seed: u64 — The effect's fixed seed (`VfxEffect::seed`): emitter `e`'s instance seed is `engine::fixed_seed(seed, e)`
   params: dict[str, ParamValue] — Parameter overrides (`VfxEffect::params`)
   first_id: u32 — Every emitter's spawn counter before the first step (the first particle's `Id`)
+  instance: InstanceInputs — The instance's data interface inputs for every step (its transform this tick and last tick: `PerDistance` spawns...
+  frame: FrameData — The frame's data interface inputs (depth, clipmap, CPU textures, curve assets)
 @methods new
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 32
+@source_line 41
 
 ---
 
 @fn ReferenceRun.new
 @purpose `ticks` steps of 1/60 s from tick 1, seed 0, no overrides, ids from 0
 @sig (ticks: u32) -> ReferenceRun
+@calls [concordia-sparx/interface.InstanceInputs.default]
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 50
+@source_line 64
 
 ---
 
@@ -231,7 +234,7 @@
   dropped: u32 — Spawns refused for want of a free slot so far
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default]
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 64
+@source_line 80
 
 ---
 
@@ -244,7 +247,7 @@
 @methods id
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 79
+@source_line 95
 
 ---
 
@@ -252,7 +255,7 @@
 @purpose Its `Id`
 @sig (self) -> u32
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 88
+@source_line 104
 
 ---
 
@@ -265,7 +268,7 @@
   counters: Counters — The counters
 @implements [Debug, Clone, PartialEq, Default]
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 98
+@source_line 114
 
 ---
 
@@ -276,7 +279,7 @@
   emitters: dict[str, EmitterParticles] — By emitter name
 @implements [Debug, Clone, PartialEq, Default]
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 109
+@source_line 125
 
 ---
 
@@ -289,7 +292,7 @@
   args: dict[str, ParamValue]
 @implements [Debug, Clone]
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 125
+@source_line 141
 
 ---
 
@@ -302,6 +305,10 @@
   layout: AttributeLayout
   spawn: [Resolved]
   update: [Resolved]
+  mirrors: Arc[MirrorSet] — The data interfaces' mirrors its modules and arguments use
+  resources: EmitterResources — Slots of its `Curve` and `Texture` arguments
+  stride: f64 — Metres the instance moves each step
+  travelled: f64 — Metres travelled so far
   slots: [dict[str, Value]]
   alive: [u32]
   dead: [u32]
@@ -309,7 +316,7 @@
 @methods step, spawn_particle, update_particle, ctx, snapshot
 @implements [Debug, Clone]
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 133
+@source_line 149
 
 ---
 
@@ -317,7 +324,7 @@
 @sig (mut self, step: Step, bursts: u32) -> None ! ReferenceError
 @calls [concordia-sparx.spawn_count, unsupported, EmitterSim.spawn_particle, EmitterSim.update_particle]
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 251
+@source_line 283
 
 ---
 
@@ -326,7 +333,7 @@
 @sig (mut self, slot: u32, id: u32, step: Step) -> None ! ReferenceError
 @calls [blank, EmitterSim.ctx, run_stack]
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 288
+@source_line 324
 
 ---
 
@@ -335,21 +342,21 @@
 @sig (mut self, slot: u32, step: Step) -> bool ! ReferenceError
 @calls [EmitterSim.ctx, f32_of, run_stack, f3_of]
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 299
+@source_line 342
 
 ---
 
 @fn EmitterSim.ctx
 @sig (self, step: Step, id: u32, emitter_age: f64) -> MirrorCtx
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 319
+@source_line 369
 
 ---
 
 @fn EmitterSim.snapshot
 @sig (self) -> EmitterParticles
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 334
+@source_line 383
 
 ---
 
@@ -365,16 +372,16 @@
 @methods new, step, time, particles
 @implements [Debug, Clone]
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 147
+@source_line 171
 
 ---
 
 @fn ReferenceSim.new
 @purpose Empty pools for every emitter of `effect`; only built-in modules can be mirrored
 @sig (effect: Effect, run: ReferenceRun) -> ReferenceSim ! ReferenceError
-@calls [concordia-sparx.instance_params, unsupported, concordia-sparx/codegen.KernelInputs.builtins, concordia-sparx/codegen.layout_for, describe, blank, concordia-sparx/engine.fixed_seed, resolve_stack]
+@calls [concordia-sparx.instance_params, unsupported, concordia-sparx/codegen.KernelInputs.builtins, concordia-sparx/codegen.layout_for, describe, blank, resolve_stack, mirrors, transform_of, concordia-sparx/interface.TransformMirror.travelled, concordia-sparx/engine.fixed_seed, concordia-sparx/interface.EmitterResources.of]
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 157
+@source_line 181
 
 ---
 
@@ -383,7 +390,7 @@
 @sig (mut self, bursts: dict[str, u32]) -> None ! ReferenceError
 @calls [EmitterSim.step]
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 205
+@source_line 237
 
 ---
 
@@ -391,7 +398,7 @@
 @purpose The emitter time simulated so far, in seconds
 @sig (self) -> f64
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 226
+@source_line 258
 
 ---
 
@@ -400,7 +407,7 @@
 @sig (self) -> ParticleSet
 @calls [EmitterSim.snapshot]
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 231
+@source_line 263
 
 ---
 
@@ -413,7 +420,7 @@
   window: StepWindow
   params: dict[str, Value]
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 243
+@source_line 275
 
 ---
 
@@ -827,25 +834,25 @@
 @sig (effect: Effect, run: ReferenceRun) -> ParticleSet ! ReferenceError
 @calls [ReferenceSim.new, ReferenceSim.step, ReferenceSim.particles]
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 115
+@source_line 131
 
 ---
 
 @fn run_stack
 @purpose Runs `stack` (module `i` at index `base + i`) on `particle`
-@sig (stack: [Resolved], base: u32, particle: dict[str, Value], ctx: MirrorCtx, params: dict[str, Value]) -> None ! ReferenceError
-@calls [arguments, run_module]
+@sig (stack: [Resolved], base: u32, particle: dict[str, Value], ctx: MirrorCtx, params: dict[str, Value], resources: EmitterResources) -> None ! ReferenceError
+@calls [f32_of, arguments, run_module]
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 351
+@source_line 400
 
 ---
 
 @fn arguments
 @purpose Every parameter's value for this particle, as the template fills `p` (11.4): the default, a literal, an effect...
-@sig (module: Resolved, ctx: MirrorCtx, params: dict[str, Value]) -> dict[str, Value] ! ReferenceError
-@calls [unsupported, scaled, random]
+@sig (module: Resolved, ctx: MirrorCtx, params: dict[str, Value], resources: EmitterResources, life: [f32; 2]) -> dict[str, Value] ! ReferenceError
+@calls [unsupported, scaled, random, concordia-sparx/interface.EmitterResources.curve_slot, MirrorCtx.interface, concordia-sparx/interface.EmitterResources.texture_slot]
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 374
+@source_line 427
 
 ---
 
@@ -853,7 +860,7 @@
 @purpose `v * scale` as the template writes it (integers through `float`)
 @sig (v: Value, scale: f32) -> Value
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 401
+@source_line 471
 
 ---
 
@@ -862,14 +869,14 @@
 @sig (min: Value, max: Value, ordinal: u32, key: RandomKey) -> Value ! ReferenceError
 @calls [sparx_argument_random, array, sparx_argument_between, sparx_argument_between_i32, unsupported, concordia-sparx.Value.ty]
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 416
+@source_line 486
 
 ---
 
 @fn array
 @sig [const N: usize](v: [f32]) -> [f32; N]
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 445
+@source_line 515
 
 ---
 
@@ -877,7 +884,7 @@
 @sig (stack: [ModuleUse]) -> [Resolved] ! ReferenceError
 @calls [concordia-sparx.builtin_module, module_mirror, concordia-sparx.read_module, describe]
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 449
+@source_line 519
 
 ---
 
@@ -886,39 +893,56 @@
 @sig (layout: AttributeLayout) -> dict[str, Value]
 @calls [concordia-sparx.AttributeLayout.regions, simulate::zero]
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 477
+@source_line 547
 
 ---
 
 @fn simulate::zero
 @sig (ty: AttrType) -> Value
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 485
+@source_line 555
 
 ---
 
 @fn f32_of
 @sig (particle: dict[str, Value], name: str) -> f32
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 496
+@source_line 566
 
 ---
 
 @fn f3_of
 @sig (particle: dict[str, Value], name: str) -> [f32; 3]
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 503
+@source_line 573
 
 ---
 
 @fn unsupported
 @sig (what: str) -> ReferenceError
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 510
+@source_line 580
 
 ---
 
 @fn describe
 @sig (diagnostics: [VfxDiagnostic]) -> str
 @source_file crates/concordia-sparx/src/reference/simulate.rs
-@source_line 514
+@source_line 584
+
+---
+
+@fn transform_of
+@purpose The run's transform as the `transform` interface mirrors it
+@sig (run: ReferenceRun) -> TransformMirror
+@source_file crates/concordia-sparx/src/reference/simulate.rs
+@source_line 593
+
+---
+
+@fn mirrors
+@purpose The mirrors of the interfaces emitter `name`'s modules name and its arguments imply
+@sig (effect: Effect, name: str, spawn: [Resolved], update: [Resolved], run: ReferenceRun) -> MirrorSet ! ReferenceError
+@calls [concordia-sparx/interface.InterfaceRegistry.builtins, concordia-sparx/interface.InterfaceRegistry.mirrors, unsupported]
+@source_file crates/concordia-sparx/src/reference/simulate.rs
+@source_line 603

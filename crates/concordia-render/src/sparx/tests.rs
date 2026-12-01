@@ -19,18 +19,18 @@ use super::pool::{COUNTER_WORDS, SliceAllocator, counter};
 use super::sim::{DefinitionId, FrameInput, SimInstance, SparxSim};
 use crate::test_gpu;
 
-const DT: f32 = 1.0 / 60.0;
-const SEED: u64 = 0x5eed_0000_0000_0011;
+pub(super) const DT: f32 = 1.0 / 60.0;
+pub(super) const SEED: u64 = 0x5eed_0000_0000_0011;
 
 /// A device, the simulation on it, and the kernel store.
-struct Rig {
-    device: Arc<dyn Device>,
-    sim: SparxSim,
-    store: KernelStore,
+pub(super) struct Rig {
+    pub(super) device: Arc<dyn Device>,
+    pub(super) sim: SparxSim,
+    pub(super) store: KernelStore,
     _dir: tempfile::TempDir,
 }
 
-fn rig() -> Option<Rig> {
+pub(super) fn rig() -> Option<Rig> {
     let device = test_gpu::device()?;
     let sim = SparxSim::new(device.clone(), &test_gpu::compiler()).expect("sparx passes");
     let dir = tempfile::tempdir().unwrap();
@@ -42,12 +42,12 @@ fn rig() -> Option<Rig> {
     })
 }
 
-fn effect(text: &str) -> Effect {
+pub(super) fn effect(text: &str) -> Effect {
     concordia_sparx::read_effect(text).unwrap_or_else(|e| panic!("{e:?}"))
 }
 
 /// One emitter `e` with `capacity`, spawn rules and stacks.
-fn emitter(capacity: u32, spawn: &str, spawn_stack: &str, update_stack: &str) -> Effect {
+pub(super) fn emitter(capacity: u32, spawn: &str, spawn_stack: &str, update_stack: &str) -> Effect {
     effect(&format!(
         r#"Effect(version: 1, emitters: {{ "e": (capacity: {capacity},
            bounds: (min: (-2.0, -2.0, -2.0), max: (2.0, 2.0, 2.0)), spawn: [{spawn}],
@@ -55,7 +55,7 @@ fn emitter(capacity: u32, spawn: &str, spawn_stack: &str, update_stack: &str) ->
     ))
 }
 
-fn module(name: &str, args: &str) -> String {
+pub(super) fn module(name: &str, args: &str) -> String {
     format!(r#"(module: "builtin:vfx-module/{name}", args: {{ {args} }})"#)
 }
 
@@ -89,14 +89,19 @@ fn core_effect() -> Effect {
 }
 
 impl Rig {
-    fn define(&mut self, effect: &Effect) -> DefinitionId {
+    pub(super) fn define(&mut self, effect: &Effect) -> DefinitionId {
+        self.define_with(effect, &KernelInputs::builtins())
+    }
+
+    /// Defines emitter `e` of `effect` from `inputs` (project modules, other interfaces).
+    pub(super) fn define_with(&mut self, effect: &Effect, inputs: &KernelInputs) -> DefinitionId {
         let compiler = SparxKernelCompiler::new(test_gpu::compiler());
         self.sim
             .define(
                 "assets/vfx/test.vfx.ron",
                 effect,
                 "e",
-                &KernelInputs::builtins(),
+                inputs,
                 &self.store,
                 &compiler,
             )
@@ -104,7 +109,7 @@ impl Rig {
     }
 
     /// Records and runs one frame, then frees its per-frame buffers.
-    fn run(&mut self, input: &FrameInput) -> Vec<Command> {
+    pub(super) fn run(&mut self, input: &FrameInput) -> Vec<Command> {
         let frame = self.sim.frame(input).unwrap();
         test_gpu::run(self.device.as_ref(), &frame.commands);
         for b in frame.keep {
@@ -114,7 +119,7 @@ impl Rig {
     }
 
     /// Every slice of `def`, read back.
-    fn read(&self, def: DefinitionId) -> Vec<SliceState> {
+    pub(super) fn read(&self, def: DefinitionId) -> Vec<SliceState> {
         let d = self.sim.definition(def).unwrap();
         let Some(pool) = d.pool() else {
             return Vec::new();
@@ -175,15 +180,15 @@ impl Rig {
 
 /// One slice read back: counters, dead stack, live particles (slot, attributes) in list order.
 #[derive(Debug, Clone, PartialEq)]
-struct SliceState {
-    counters: [u32; 8],
-    dead: Vec<u32>,
-    particles: Vec<(u32, BTreeMap<String, Value>)>,
+pub(super) struct SliceState {
+    pub(super) counters: [u32; 8],
+    pub(super) dead: Vec<u32>,
+    pub(super) particles: Vec<(u32, BTreeMap<String, Value>)>,
     draw: [u32; 4],
     attribute_words: Vec<u32>,
 }
 
-fn decode(ty: AttrType, w: &[u32]) -> Value {
+pub(super) fn decode(ty: AttrType, w: &[u32]) -> Value {
     let f = |i: usize| f32::from_bits(w[i]);
     match ty {
         AttrType::F32 => Value::F32(f(0)),
@@ -195,14 +200,14 @@ fn decode(ty: AttrType, w: &[u32]) -> Value {
     }
 }
 
-fn id_of(attributes: &BTreeMap<String, Value>) -> u32 {
+pub(super) fn id_of(attributes: &BTreeMap<String, Value>) -> u32 {
     match attributes["id"] {
         Value::U32(id) => id,
         other => panic!("id is {other:?}"),
     }
 }
 
-fn components(v: &Value) -> Vec<f64> {
+pub(super) fn components(v: &Value) -> Vec<f64> {
     match v {
         Value::F32(x) => vec![f64::from(*x)],
         Value::Float2(x) => x.iter().map(|c| f64::from(*c)).collect(),
@@ -214,7 +219,7 @@ fn components(v: &Value) -> Vec<f64> {
 }
 
 /// Steps `first..first + n` of `DT`, numbered as ticks.
-fn steps(first: u64, n: u64) -> Vec<ParticleStep> {
+pub(super) fn steps(first: u64, n: u64) -> Vec<ParticleStep> {
     (first..first + n)
         .map(|k| ParticleStep {
             step: k,
@@ -224,7 +229,7 @@ fn steps(first: u64, n: u64) -> Vec<ParticleStep> {
         .collect()
 }
 
-fn instance<'a>(
+pub(super) fn instance<'a>(
     key: u64,
     def: DefinitionId,
     params: &'a BTreeMap<String, Value>,
@@ -239,10 +244,11 @@ fn instance<'a>(
         cull: EffectCull::Simulate,
         bursts: &[],
         first_id: 0,
+        inputs: None,
     }
 }
 
-fn reference(effect: &Effect, first_id: u32) -> ReferenceSim {
+pub(super) fn reference(effect: &Effect, first_id: u32) -> ReferenceSim {
     ReferenceSim::new(
         effect,
         &ReferenceRun {
@@ -256,14 +262,14 @@ fn reference(effect: &Effect, first_id: u32) -> ReferenceSim {
 
 /// The largest relative difference of `gpu` from the reference, `|g - c| / max(|c|, floor)`.
 #[derive(Debug, Default, Clone, Copy)]
-struct Error {
-    relative: f64,
-    absolute: f64,
+pub(super) struct Error {
+    pub(super) relative: f64,
+    pub(super) absolute: f64,
 }
 
 /// Compares slice 0 with the reference: counters, slots and ids in list order exactly, and every
 /// attribute's components; returns the largest errors.
-fn compare(gpu: &SliceState, cpu: &ReferenceSim, floor: f64) -> Error {
+pub(super) fn compare(gpu: &SliceState, cpu: &ReferenceSim, floor: f64) -> Error {
     let set = cpu.particles();
     let e = &set.emitters["e"];
     let c = e.counters;
@@ -309,6 +315,7 @@ fn run_against_reference(effect: &Effect, ticks: u64, floor: f64) -> Option<Erro
             steps: &s,
             instances: &[instance(1, def, &params)],
             view_proj: None,
+            interfaces: None,
         });
         for _ in 0..n {
             cpu.step(&BTreeMap::new()).unwrap();
@@ -387,6 +394,7 @@ fn spawns_beyond_capacity_are_dropped_and_counted_never_silent() {
             steps: &steps(1 + 2 * k, 2),
             instances: &[instance(1, def, &params)],
             view_proj: None,
+            interfaces: None,
         });
         cpu.step(&BTreeMap::new()).unwrap();
         cpu.step(&BTreeMap::new()).unwrap();
@@ -422,6 +430,7 @@ fn dead_particles_never_render() {
         steps: &steps(1, 4),
         instances: &[instance(1, def, &params)],
         view_proj: None,
+        interfaces: None,
     });
     let slice = &rig.read(def)[0];
     assert_eq!(slice.counters[counter::ALIVE], 0);
@@ -449,6 +458,7 @@ fn id_wraparound_keeps_rng_and_sort_valid() {
             steps: &steps(1 + 4 * k, 4),
             instances: &[inst],
             view_proj: None,
+            interfaces: None,
         });
         for _ in 0..4 {
             cpu.step(&BTreeMap::new()).unwrap();
@@ -483,6 +493,7 @@ fn two_runs_give_byte_identical_attribute_buffers() {
                 steps: &steps(1 + 4 * k, 4),
                 instances: &[instance(1, def, &params), instance(2, def, &params)],
                 view_proj: None,
+                interfaces: None,
             });
         }
         Some(rig.read(def))
@@ -511,6 +522,7 @@ fn alive_list_order_is_identical_run_to_run() {
                 steps: &steps(1 + 4 * k, 4),
                 instances: &[instance(1, def, &params)],
                 view_proj: None,
+                interfaces: None,
             });
             orders.push(rig.read(def)[0].particles.iter().map(|p| p.0).collect());
         }
@@ -535,6 +547,7 @@ fn no_slot_is_alive_twice() {
             steps: &steps(1 + 3 * k, 3),
             instances: &[instance(1, def, &params)],
             view_proj: None,
+            interfaces: None,
         });
         let slice = &rig.read(def)[0];
         let mut slots: Vec<u32> = slice
@@ -578,11 +591,13 @@ fn instances_of_one_definition_share_one_dispatch() {
             steps: &steps(1, 1),
             instances: &instances,
             view_proj: None,
+            interfaces: None,
         });
         let commands = rig.run(&FrameInput {
             steps: &steps(2, 1),
             instances: &instances,
             view_proj: None,
+            interfaces: None,
         });
         dispatches.push(count(&commands));
     }
@@ -626,6 +641,7 @@ fn paused_hidden_instances_resume_where_they_stopped() {
             steps: &steps(first, 4),
             instances: &[paused(1, world), simulated(2, world)],
             view_proj,
+            interfaces: None,
         });
         rig.read(def)
     };
@@ -694,6 +710,7 @@ fn frame_path_has_no_blocking_readbacks() {
                 steps: &steps(1 + 4 * k, 4),
                 instances: &[instance(1, def, &params), instance(2, def, &params)],
                 view_proj: Some(Mat4::IDENTITY),
+                interfaces: None,
             })
             .unwrap();
         device
@@ -821,7 +838,7 @@ proptest! {
         let params = BTreeMap::new();
         let mut cpu = reference(&effect, 0);
         for tick in 1..=24 {
-            rig.run(&FrameInput { steps: &steps(tick, 1), instances: &[instance(1, def, &params)], view_proj: None });
+            rig.run(&FrameInput { steps: &steps(tick, 1), instances: &[instance(1, def, &params)], view_proj: None, interfaces: None });
             cpu.step(&BTreeMap::new()).unwrap();
             let slice = &rig.read(def)[0];
             prop_assert_eq!(slice.counters[counter::ALIVE] + slice.counters[counter::DEAD], 256);
@@ -843,6 +860,7 @@ fn pool_grows_by_whole_slices_and_never_moves_live_instances() {
         steps: &steps(1, 4),
         instances: &[instance(1, def, &params)],
         view_proj: None,
+        interfaces: None,
     });
     let before = rig.read(def);
     assert_eq!(before.len(), 1);
@@ -855,6 +873,7 @@ fn pool_grows_by_whole_slices_and_never_moves_live_instances() {
             instance(3, def, &params),
         ],
         view_proj: None,
+        interfaces: None,
     });
     let after = rig.read(def);
     assert_eq!(after.len(), 4, "grown by whole slices");
@@ -919,6 +938,7 @@ fn sparx_throughput_is_reported() {
         steps: &steps(1, 1),
         instances: &[instance(1, def, &params)],
         view_proj: None,
+        interfaces: None,
     });
     assert_eq!(rig.read(def)[0].counters[counter::ALIVE], 1 << 20);
     let time = |rig: &mut Rig, n: u64, first: u64| {
@@ -928,6 +948,7 @@ fn sparx_throughput_is_reported() {
                 steps: &steps(first + 4 * k, 4),
                 instances: &[instance(1, def, &params)],
                 view_proj: None,
+                interfaces: None,
             });
         }
         t.elapsed().as_secs_f64() * 1e3 / (n * 4) as f64

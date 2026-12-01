@@ -10,13 +10,22 @@
 //! then every listed particle (survivors in order, then the new ones) runs the Update step: age
 //! by `dt`, the Update stack, move by `velocity * dt`. Survivors keep their order; kills are
 //! pushed on the dead list in list order.
+//!
+//! Data interfaces (11.10b): modules and arguments see the registry's CPU mirrors over
+//! `ReferenceRun::instance` and `::frame`; `PerDistance` spawns over the distance between the
+//! instance's transform last tick and this tick, every step.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use crate::codegen::{EmitterSource, KernelInputs, layout_for};
 use crate::contract::ALIVE;
 use crate::engine::fixed_seed;
 use crate::format::{AttrType, Effect, Emitter, ModuleUse, ParamValue, Value};
+use crate::interface::{
+    CurveInterface, CurveMirror, EmitterResources, FrameData, FrameInputs, InstanceInputs,
+    InterfaceRegistry, MirrorSet, TextureInterface, TransformMirror,
+};
 use crate::layout::{AttributeLayout, Builtin};
 use crate::module::{BUILTIN_PREFIX, ModuleDescriptor, builtin_module, read_module};
 use crate::reference::modules::{
@@ -43,6 +52,11 @@ pub struct ReferenceRun {
     pub params: BTreeMap<String, ParamValue>,
     /// Every emitter's spawn counter before the first step (the first particle's `Id`).
     pub first_id: u32,
+    /// The instance's data interface inputs for every step (its transform this tick and last
+    /// tick: `PerDistance` spawns over the distance between them each step).
+    pub instance: InstanceInputs,
+    /// The frame's data interface inputs (depth, clipmap, CPU textures, curve assets).
+    pub frame: FrameData,
 }
 
 impl ReferenceRun {
@@ -55,6 +69,8 @@ impl ReferenceRun {
             seed: 0,
             params: BTreeMap::new(),
             first_id: 0,
+            instance: InstanceInputs::default(),
+            frame: FrameData::default(),
         }
     }
 }
@@ -136,6 +152,14 @@ struct EmitterSim {
     layout: AttributeLayout,
     spawn: Vec<Resolved>,
     update: Vec<Resolved>,
+    /// The data interfaces' mirrors its modules and arguments use.
+    mirrors: Arc<MirrorSet>,
+    /// Slots of its `Curve` and `Texture` arguments.
+    resources: EmitterResources,
+    /// Metres the instance moves each step.
+    stride: f64,
+    /// Metres travelled so far.
+    travelled: f64,
     slots: Vec<BTreeMap<String, Value>>,
     alive: Vec<u32>,
     dead: Vec<u32>,
@@ -173,12 +197,20 @@ impl ReferenceSim {
             let layout = layout_for(&source, &inputs).map_err(|d| unsupported(describe(&d)))?;
             let capacity = emitter.capacity;
             let blank = blank(&layout);
+            let spawn = resolve_stack(&emitter.spawn_stack)?;
+            let update = resolve_stack(&emitter.update_stack)?;
+            let mirrors = mirrors(effect, name, &spawn, &update, run)?;
+            let stride = transform_of(run).travelled();
             emitters.insert(
                 name.clone(),
                 EmitterSim {
                     seed: fixed_seed(run.seed, name),
-                    spawn: resolve_stack(&emitter.spawn_stack)?,
-                    update: resolve_stack(&emitter.update_stack)?,
+                    spawn,
+                    update,
+                    mirrors: Arc::new(mirrors),
+                    resources: EmitterResources::of(emitter),
+                    stride: f64::from(stride),
+                    travelled: 0.0,
                     slots: vec![blank; capacity as usize],
                     alive: Vec::new(),
                     dead: (0..capacity).rev().collect(),
@@ -253,8 +285,12 @@ impl EmitterSim {
             params: Some(step.params),
             instance_seed: self.seed,
             window: step.window,
-            travelled: StepWindow::default(),
+            travelled: StepWindow {
+                start: self.travelled,
+                end: self.travelled + self.stride,
+            },
         };
+        self.travelled += self.stride;
         let requested = spawn_count(&self.emitter, &inputs)
             .map_err(|e| unsupported(e.to_string()))?
             .saturating_add(bursts);
@@ -289,7 +325,14 @@ impl EmitterSim {
         let mut particle = blank(&self.layout);
         particle.insert(Builtin::Id.name().to_owned(), Value::U32(id));
         let ctx = self.ctx(step, id, step.window.start);
-        run_stack(&self.spawn, 0, &mut particle, &ctx, step.params)?;
+        run_stack(
+            &self.spawn,
+            0,
+            &mut particle,
+            &ctx,
+            step.params,
+            &self.resources,
+        )?;
         particle.remove(ALIVE);
         self.slots[slot as usize] = particle;
         Ok(())
@@ -306,7 +349,14 @@ impl EmitterSim {
         let age = f32_of(&particle, Builtin::Age.name()) + step.dt;
         particle.insert(Builtin::Age.name().to_owned(), Value::F32(age));
         let base = self.spawn.len() as u32;
-        run_stack(&self.update, base, &mut particle, &ctx, step.params)?;
+        run_stack(
+            &self.update,
+            base,
+            &mut particle,
+            &ctx,
+            step.params,
+            &self.resources,
+        )?;
         let alive = !matches!(particle.remove(ALIVE), Some(Value::U32(0)));
         let p = f3_of(&particle, Builtin::Position.name());
         let v = f3_of(&particle, Builtin::Velocity.name());
@@ -316,7 +366,7 @@ impl EmitterSim {
         Ok(alive)
     }
 
-    fn ctx(&self, step: &Step, id: u32, emitter_age: f64) -> MirrorCtx<'static> {
+    fn ctx(&self, step: &Step, id: u32, emitter_age: f64) -> MirrorCtx<'_> {
         MirrorCtx {
             dt: step.dt,
             emitter_age: emitter_age as f32,
@@ -326,8 +376,7 @@ impl EmitterSim {
                 module: 0,
                 tick: step.tick,
             },
-            // Data interfaces aren't simulated by the reference yet (11.10b).
-            interfaces: None,
+            interfaces: Some(&self.mirrors),
         }
     }
 
@@ -354,6 +403,7 @@ fn run_stack(
     particle: &mut BTreeMap<String, Value>,
     ctx: &MirrorCtx,
     params: &BTreeMap<String, Value>,
+    resources: &EmitterResources,
 ) -> Result<(), ReferenceError> {
     for (i, module) in stack.iter().enumerate() {
         let ctx = MirrorCtx {
@@ -363,18 +413,23 @@ fn run_stack(
             },
             ..*ctx
         };
-        let args = arguments(module, &ctx, params)?;
+        let life = [Builtin::Age, Builtin::Lifetime].map(|b| f32_of(particle, b.name()));
+        let args = arguments(module, &ctx, params, resources, life)?;
         run_module(&module.descriptor, module.mirror, particle, &args, &ctx)?;
     }
     Ok(())
 }
 
 /// Every parameter's value for this particle, as the template fills `p` (11.4): the default,
-/// a literal, an effect parameter times its scale, or a `Random` draw on stream `4k + c`.
+/// a literal, an effect parameter times its scale, a `Random` draw on stream `4k + c`, a `Curve`
+/// sampled over the particle's normalized age (`life`: age and lifetime) through the `curve`
+/// mirror, or a `Texture`'s slot.
 fn arguments(
     module: &Resolved,
     ctx: &MirrorCtx,
     params: &BTreeMap<String, Value>,
+    resources: &EmitterResources,
+    life: [f32; 2],
 ) -> Result<BTreeMap<String, Value>, ReferenceError> {
     let mut out = BTreeMap::new();
     for (ordinal, (name, param)) in module.descriptor.params.iter().enumerate() {
@@ -389,6 +444,21 @@ fn arguments(
             }
             Some(ParamValue::Random { min, max }) => {
                 random(*min, *max, ordinal as u32, &ctx.random)?
+            }
+            Some(ParamValue::Curve(c)) => {
+                let slot = resources.curve_slot(c).unwrap_or_default() as u32;
+                let curves = ctx.interface::<CurveMirror>(CurveInterface::NAME)?;
+                let v = curves.at_age(slot, life[0], life[1]);
+                match param.ty {
+                    AttrType::F32 => Value::F32(v[0]),
+                    AttrType::Float2 => Value::Float2([v[0], v[1]]),
+                    AttrType::Float3 => Value::Float3([v[0], v[1], v[2]]),
+                    AttrType::Float4 => Value::Float4(v),
+                    ty => return Err(unsupported(format!("a curve for a {ty:?} parameter"))),
+                }
+            }
+            Some(ParamValue::Texture(t)) => {
+                Value::U32(resources.texture_slot(t).unwrap_or_default() as u32)
             }
             Some(other) => return Err(unsupported(format!("the argument {other:?}"))),
         };
@@ -517,4 +587,44 @@ fn describe(diagnostics: &[crate::validate::VfxDiagnostic]) -> String {
         .map(|d| format!("{}: {}", d.path, d.message))
         .collect::<Vec<_>>()
         .join("; ")
+}
+
+/// The run's transform as the `transform` interface mirrors it.
+fn transform_of(run: &ReferenceRun) -> TransformMirror {
+    TransformMirror {
+        world: run.instance.world,
+        previous: run.instance.previous_world,
+        dt: run.instance.tick_dt,
+        entities: run.instance.entities.values().copied().collect(),
+    }
+}
+
+/// The mirrors of the interfaces emitter `name`'s modules name and its arguments imply.
+fn mirrors(
+    effect: &Effect,
+    name: &str,
+    spawn: &[Resolved],
+    update: &[Resolved],
+    run: &ReferenceRun,
+) -> Result<MirrorSet, ReferenceError> {
+    let mut names = BTreeSet::new();
+    for module in spawn.iter().chain(update) {
+        names.extend(module.descriptor.interfaces.iter().map(String::as_str));
+        for arg in module.args.values() {
+            match arg {
+                ParamValue::Curve(_) => names.insert(CurveInterface::NAME),
+                ParamValue::Texture(_) => names.insert(TextureInterface::NAME),
+                _ => false,
+            };
+        }
+    }
+    let inputs = FrameInputs {
+        effect,
+        emitter: name,
+        instance: &run.instance,
+        frame: &run.frame,
+    };
+    InterfaceRegistry::builtins()
+        .mirrors(names, &inputs)
+        .map_err(|e| unsupported(e.to_string()))
 }
