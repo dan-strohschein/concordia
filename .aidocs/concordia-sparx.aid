@@ -1482,7 +1482,7 @@
 @purpose The built-in module a reference names (`builtin:vfx-module/<name>`), if any
 @sig (reference: str) -> BuiltinModule?
 @source_file crates/concordia-sparx/src/module.rs
-@source_line 221
+@source_line 222
 
 ---
 
@@ -1491,7 +1491,7 @@
 @sig (name: str) -> str
 @calls [pascal_case]
 @source_file crates/concordia-sparx/src/module.rs
-@source_line 228
+@source_line 229
 
 ---
 
@@ -1499,7 +1499,7 @@
 @purpose `spawn_sphere` as `SpawnSphere`: the prefix of a module's generated struct names
 @sig (name: str) -> str
 @source_file crates/concordia-sparx/src/module.rs
-@source_line 234
+@source_line 235
 
 ---
 
