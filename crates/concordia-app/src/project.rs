@@ -196,6 +196,35 @@ impl Project {
         })
     }
 
+    /// The `vfx` module: kernels compile for the project's backend when the Slang toolchain is
+    /// found (else `vfx.validate` generates without compiling, and says so), and the SDF
+    /// clipmap's interfaces are available only with Photon's GI.
+    fn vfx_module(
+        &self,
+        settings: concordia_sparx::engine::VfxSettings,
+    ) -> Result<concordia_sparx::engine::VfxModule, AppError> {
+        let photon = self
+            .manifest
+            .render
+            .as_ref()
+            .is_some_and(|r| r.gi == concordia_render::gi::GiTechnique::photon);
+        let provided = photon
+            .then_some(concordia_sparx::interface::Requirement::SdfClipmap)
+            .into_iter()
+            .collect();
+        let module = concordia_sparx::engine::VfxModule::new(settings).with_requirements(&provided);
+        let backend = self.render_backend()?;
+        Ok(
+            match concordia_render::sparx::vfx_compiler(&self.root, backend) {
+                Ok(compiler) => module.with_compiler(compiler),
+                Err(e) => {
+                    tracing::warn!(target: "concordia::vfx", error = %e, "no Slang toolchain: vfx.validate generates kernels without compiling them");
+                    module
+                }
+            },
+        )
+    }
+
     /// Engine modules after the core module, in order (only those the manifest configures).
     pub fn modules(&self) -> Result<Vec<Arc<dyn EngineModule>>, AppError> {
         self.modules_for(Playback::Headless)
@@ -252,7 +281,7 @@ impl Project {
             modules.push(Arc::new(self.audio_module(playback)?));
         }
         if let Some(vfx) = &self.manifest.vfx {
-            modules.push(Arc::new(concordia_sparx::engine::VfxModule::new(*vfx)));
+            modules.push(Arc::new(self.vfx_module(*vfx)?));
         }
         if self.manifest.ui.is_some() {
             let ui = concordia_ui::UiModule::new();

@@ -45,6 +45,11 @@ pub(crate) fn run(args: &Args) -> Result<(), Failure> {
     write("scenes/main.scene.ron", main_scene()?)?;
     if features.modules {
         write(STARTER_MAP, starter_map()?)?;
+        for folder in VFX_FOLDERS {
+            let dir = args.dir.join(folder);
+            std::fs::create_dir_all(&dir)
+                .map_err(|e| Failure::usage(format!("{}: {e}", dir.display())))?;
+        }
     }
     write(
         ".gitignore",
@@ -144,6 +149,12 @@ fn manifest(name: &str, features: &Features) -> String {
             "\n# Cloth: .garment.ron garments worn in play (cloth.*); backend = \"auto\", \"cpu\" or \"gpu\".\n",
             "[cloth]\n",
         ));
+        text.push_str(concat!(
+            "\n# Particle effects (Sparx): .vfx.ron effects under assets/vfx/, project modules in\n",
+            "# assets/vfx/modules/ (<name>.vfxmod.ron beside <name>.slang); vfx.validate checks them.\n",
+            "[vfx]\n",
+            "# max_catch_up_ticks = 4  # particle steps one rendered frame simulates at most\n",
+        ));
     }
     if features.studio {
         text.push_str(
@@ -152,6 +163,13 @@ fn manifest(name: &str, features: &Features) -> String {
     }
     text
 }
+
+/// The effect folders a new project starts with (M11 11.11).
+const VFX_FOLDERS: [&str; 3] = [
+    "assets/vfx/modules",
+    "assets/vfx/shaders",
+    "assets/vfx/textures",
+];
 
 /// Where new projects keep their input map.
 pub(crate) const STARTER_MAP: &str = "input/default.input.ron";

@@ -27,6 +27,7 @@ fn import(file: &str, settings: serde_json::Value) -> Result<ImportOutput, Asset
         sub_ids: &mut sub_ids,
         derived: &NoDerivedCache,
         jobs: import_jobs().unwrap(),
+        dependencies: &Default::default(),
     })
 }
 

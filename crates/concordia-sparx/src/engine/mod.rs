@@ -1,30 +1,41 @@
 //! The `vfx` engine module (`[vfx]` in `concordia.toml`; M11 11.5, ADR-0242): the `VfxEffect`
 //! component, the `VfxBurst` signal, the presentation-only `VfxRuntime` written by
-//! `vfx.triggers`, the particle clock, instance seeds, effect durations and extraction.
-//! Nothing here touches the GPU or the world hash.
+//! `vfx.triggers`, the particle clock, instance seeds, effect durations and extraction; and
+//! (11.11) `vfx.validate` and kernel hot reload. Nothing here touches the GPU or the world hash.
 
 mod clock;
 mod component;
 mod duration;
 mod extract;
+mod methods;
 mod params;
+mod reload;
 mod seed;
 mod triggers;
 
+use std::collections::BTreeSet;
 use std::num::NonZeroU32;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
 
-use concordia_api::{ApiError, Engine, EngineModule, PlaySetup};
-use concordia_assets::Importer;
+use concordia_api::{ApiError, Engine, EngineModule, MethodInfo, PlaySetup, WorldSel};
+use concordia_assets::{AssetDb, AssetRef, Importer};
 use concordia_reflect::{RegistryError, TypeRegistry};
 use concordia_terra::{Phase, Schedule, SystemCtx, World, register_component, system};
 use serde::{Deserialize, Serialize};
+
+use crate::interface::{InterfaceRegistry, Requirement};
+use crate::validate::InterfaceEnv;
 
 pub use clock::{FrameSteps, ParticleStep, VfxPlay};
 pub use component::{EffectCull, PendingBurst, VfxBurst, VfxEffect, VfxRuntime};
 pub use duration::{DurationError, EffectDuration, effect_duration};
 pub use extract::EffectInstance;
+pub use methods::{EmitterReport, KernelKeys, VfxValidate, VfxValidateParams, VfxValidateResult};
 pub use params::{check_effect_params, instance_inputs, resolve_params};
+pub use reload::{
+    EffectStatus, EmitterKernels, KernelGenerations, ReloadOutcome, Reloads, SyncInputs,
+    VfxCompiler,
+};
 pub use seed::{fixed_seed, instance_seed};
 pub use triggers::TRIGGERS;
 
@@ -66,9 +77,20 @@ pub fn importers() -> Vec<Arc<dyn Importer>> {
 /// A play world's setup: `VfxRuntime` registered presentation-only, `vfx.triggers` in the
 /// Presentation phase and the session's [`VfxPlay`] clock as play state.
 pub fn play_setup(settings: &VfxSettings, session_seed: u64, world: &mut World) -> PlaySetup {
+    play_setup_with(settings, session_seed, world, KernelGenerations::default())
+}
+
+/// [`play_setup`] with the kernel generations reloads bump (each bump becomes a `VfxRuntime`
+/// generation bump on the next tick).
+pub fn play_setup_with(
+    settings: &VfxSettings,
+    session_seed: u64,
+    world: &mut World,
+    kernels: KernelGenerations,
+) -> PlaySetup {
     world.register_presentation::<VfxRuntime>();
     let play = VfxPlay::new(settings.max_catch_up_ticks);
-    let mut triggers = triggers::Triggers::new(play.clone(), session_seed);
+    let mut triggers = triggers::Triggers::new(play.clone(), session_seed, kernels);
     let mut schedule = Schedule::new();
     schedule.add_in(
         Phase::Presentation,
@@ -82,22 +104,94 @@ pub fn play_setup(settings: &VfxSettings, session_seed: u64, world: &mut World) 
     }
 }
 
-/// The `vfx` engine module. It adds no methods (`vfx.validate` and `vfx.stats` are 11.11's).
+/// The `vfx` engine module: the effect types, the play setup, `vfx.validate` and kernel hot
+/// reload.
 #[derive(Debug, Clone, Default)]
 pub struct VfxModule {
     settings: VfxSettings,
+    compiler: Option<VfxCompiler>,
+    interfaces: Option<InterfaceEnv>,
+    reloads: Arc<Mutex<Reloads>>,
 }
 
 impl VfxModule {
-    /// The module with `settings`.
+    /// The module with `settings`: no kernel compiler (kernels are generated, not compiled), and
+    /// every built-in data interface available.
     pub fn new(settings: VfxSettings) -> Self {
-        Self { settings }
+        Self {
+            settings,
+            ..Self::default()
+        }
+    }
+
+    /// Compiles kernels with `compiler` (in `vfx.validate` and reloads).
+    pub fn with_compiler(mut self, compiler: VfxCompiler) -> Self {
+        self.compiler = Some(compiler);
+        self
+    }
+
+    /// The engine meets `provided` (the renderer's GI decides the SDF clipmap): interfaces
+    /// needing anything else are unavailable, and modules using them are diagnostics.
+    pub fn with_requirements(mut self, provided: &BTreeSet<Requirement>) -> Self {
+        self.interfaces = Some(InterfaceEnv::of(&InterfaceRegistry::builtins(), provided));
+        self
     }
 
     /// Its settings.
     pub fn settings(&self) -> &VfxSettings {
         &self.settings
     }
+
+    fn interfaces(&self) -> InterfaceEnv {
+        self.interfaces
+            .clone()
+            .unwrap_or_else(InterfaceEnv::all_builtins)
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Reloads> {
+        self.reloads.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// The `vfx` module's engine state (`Engine::state::<VfxState>()`): its compiler, interfaces and
+/// reload state.
+#[derive(Debug, Clone)]
+pub struct VfxState {
+    /// The kernel compiler, if one was injected.
+    pub compiler: Option<VfxCompiler>,
+    /// The data interfaces this engine provides.
+    pub interfaces: InterfaceEnv,
+    reloads: Arc<Mutex<Reloads>>,
+}
+
+impl VfxState {
+    /// The reload state of every effect seen in play.
+    pub fn reloads(&self) -> MutexGuard<'_, Reloads> {
+        self.reloads.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// Checks the play world's effects whose files changed (or that are new) and swaps in good
+/// kernels; see [`Reloads::sync`]. The engine runs it after every simulation advance.
+pub fn sync_effects(engine: &mut Engine) -> Vec<AssetRef> {
+    let Some(state) = engine.state::<VfxState>().cloned() else {
+        return Vec::new();
+    };
+    if engine.world(WorldSel::play).is_err() {
+        return Vec::new();
+    }
+    // `vfx.triggers` records the effects in play each tick.
+    let effects = state.reloads().generations().in_play();
+    let root = engine.project().to_path_buf();
+    let Some(db) = engine.state_mut::<AssetDb>() else {
+        return Vec::new();
+    };
+    let inputs = SyncInputs {
+        root: &root,
+        interfaces: &state.interfaces,
+        compiler: state.compiler.as_ref(),
+    };
+    state.reloads().sync(&effects, db, &inputs)
 }
 
 impl EngineModule for VfxModule {
@@ -109,7 +203,29 @@ impl EngineModule for VfxModule {
         register_types(registry)
     }
 
+    fn methods(&self) -> Vec<MethodInfo> {
+        vec![MethodInfo::of::<VfxValidate>()]
+    }
+
+    fn engine_state(&self) -> Option<Box<dyn std::any::Any + Send>> {
+        Some(Box::new(VfxState {
+            compiler: self.compiler.clone(),
+            interfaces: self.interfaces(),
+            reloads: Arc::clone(&self.reloads),
+        }))
+    }
+
+    fn after_sim(&self, engine: &mut Engine) {
+        sync_effects(engine);
+    }
+
     fn start_play_in(&self, engine: &mut Engine, world: &mut World) -> Result<PlaySetup, ApiError> {
-        Ok(play_setup(&self.settings, engine.sim_seed(), world))
+        let kernels = self.lock().generations();
+        Ok(play_setup_with(
+            &self.settings,
+            engine.sim_seed(),
+            world,
+            kernels,
+        ))
     }
 }

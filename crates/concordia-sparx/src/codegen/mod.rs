@@ -29,8 +29,8 @@ mod template;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub use compile::{
-    CompiledKernels, KernelCompiler, KernelError, KernelRequest, KernelStore, KernelTarget,
-    compile_kernels,
+    CheckOnly, CompiledKernels, KernelCompiler, KernelError, KernelRequest, KernelStore,
+    KernelTarget, compile_kernels,
 };
 pub use template::{
     ARGUMENT_STREAM, PARAM_WORDS, TEMPLATE_VERSION, interface_declarations, module_structs,

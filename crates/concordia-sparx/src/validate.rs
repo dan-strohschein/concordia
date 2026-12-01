@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use concordia_core::suggest::did_you_mean;
 use concordia_reflect::{Reflect, ReflectError, validate_json_all};
 use concordia_scene::SceneError;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::contract::{ALIVE, StackModule, Stacks, check_stacks};
 use crate::format::{AttrType, Effect, Emitter, ModuleUse, ParamValue, SpawnRule, Value};
@@ -67,7 +67,7 @@ impl ModuleResolver for NoAssetModules {
 }
 
 /// What kind of check a diagnostic comes from (ADR-0240).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
 #[non_exhaustive]
 pub enum DiagnosticKind {
     /// The file's shape, ranges, names and references.
@@ -79,7 +79,7 @@ pub enum DiagnosticKind {
 }
 
 /// Where a `Compile` diagnostic happened: the module, emitter, stage and source position.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect)]
 pub struct CompileSite {
     /// The module reference (`builtin:vfx-module/<name>`, `asset:<id>`); `None` in generated glue.
     pub module: Option<String>,
@@ -95,8 +95,21 @@ pub struct CompileSite {
     pub col: u32,
 }
 
+/// A position in a source file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct SourceLocation {
+    /// The file, project-relative (a module's source, the effect, or `<effect>#<emitter>` for
+    /// generated glue).
+    pub file: String,
+    /// 1-based line (0: unknown).
+    pub line: u32,
+    /// 1-based column (0: unknown).
+    pub col: u32,
+}
+
 /// One problem in an effect: where (a JSON Pointer into the effect), what, and how to fix it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect)]
 pub struct VfxDiagnostic {
     /// The check that found it.
     pub kind: DiagnosticKind,
@@ -107,8 +120,11 @@ pub struct VfxDiagnostic {
     /// How to fix it, when there is a likely fix.
     pub suggestion: Option<String>,
     /// For `Compile` diagnostics: the module, emitter, stage, file, line and column.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compile: Option<CompileSite>,
+    /// Where it is in the files (set by `vfx.validate` and reloads; see [`locate`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<SourceLocation>,
 }
 
 impl VfxDiagnostic {
@@ -119,6 +135,7 @@ impl VfxDiagnostic {
             message: message.into(),
             suggestion: None,
             compile: None,
+            location: None,
         }
     }
 
@@ -156,6 +173,12 @@ pub fn read_effect_with(
     modules: &dyn ModuleResolver,
 ) -> Result<Effect, Vec<VfxDiagnostic>> {
     read_checked(text, |effect| validate_with(effect, modules))
+}
+
+/// Reads `.vfx.ron` text into the effect model with no checks beyond its shape (syntax, fields
+/// and types), so every later check ([`validate_for`]) can report alongside the structural ones.
+pub fn read_effect_shape(text: &str) -> Result<Effect, Vec<VfxDiagnostic>> {
+    read_checked(text, |_| Vec::new())
 }
 
 fn read_checked(
@@ -868,4 +891,129 @@ pub(crate) fn pointer(tokens: &[&str]) -> String {
         .iter()
         .map(|t| format!("/{}", t.replace('~', "~0").replace('/', "~1")))
         .collect()
+}
+
+/// The 1-based line a diagnostic points at: a syntax error's own line, else its JSON Pointer
+/// followed through the text's keys.
+pub(crate) fn line_of(text: &str, d: &VfxDiagnostic) -> usize {
+    let syntax = d
+        .message
+        .strip_prefix("line ")
+        .and_then(|rest| rest.split(',').next())
+        .and_then(|n| n.parse().ok());
+    syntax.unwrap_or_else(|| pointer_line(text, &d.path))
+}
+
+/// Finds each token of `pointer` in turn, each after the one before: a key as `"key"` or
+/// `key:`, an index as that element of the next list. The 1-based line of the last one found.
+fn pointer_line(text: &str, pointer: &str) -> usize {
+    let at = pointer_offset(text, pointer);
+    text[..at].matches('\n').count() + 1
+}
+
+/// The byte offset [`pointer_line`] finds (on its line, where the token starts).
+fn pointer_offset(text: &str, pointer: &str) -> usize {
+    let mut at = 0;
+    for token in pointer.split('/').skip(1) {
+        let token = token.replace("~1", "/").replace("~0", "~");
+        let next = match token.parse::<usize>() {
+            Ok(i) => list_element(text, at, i),
+            Err(_) => key_at(text, at, &token),
+        };
+        match next {
+            Some(found) => at = found,
+            None => break,
+        }
+    }
+    at
+}
+
+/// Where key `key` next appears at or after `from`, quoted or as a field name.
+fn key_at(text: &str, from: usize, key: &str) -> Option<usize> {
+    let quoted = text[from..].find(&format!("\"{key}\"")).map(|o| from + o);
+    let field = text[from..]
+        .match_indices(&format!("{key}:"))
+        .map(|(o, _)| from + o)
+        .find(|&o| {
+            text[..o]
+                .chars()
+                .next_back()
+                .is_none_or(|c| !(c.is_alphanumeric() || c == '_'))
+        });
+    match (quoted, field) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    }
+}
+
+/// Where element `index` of the next list (`[...]`) at or after `from` starts.
+fn list_element(text: &str, from: usize, index: usize) -> Option<usize> {
+    let open = from + text[from..].find('[')?;
+    let mut depth = 0usize;
+    let mut element = 0usize;
+    let mut starting = true;
+    let mut in_string = false;
+    let mut escaped = false;
+    for (o, c) in text[open..].char_indices() {
+        let here = open + o;
+        if in_string {
+            match (escaped, c) {
+                (true, _) => escaped = false,
+                (false, '\\') => escaped = true,
+                (false, '"') => in_string = false,
+                _ => {}
+            }
+            continue;
+        }
+        if depth == 1 && starting && !c.is_whitespace() && c != ']' {
+            if element == index {
+                return Some(here);
+            }
+            starting = false;
+        }
+        match c {
+            '"' => in_string = true,
+            '[' | '(' | '{' => depth += 1,
+            ']' | ')' | '}' => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    return None;
+                }
+            }
+            ',' if depth == 1 => {
+                element += 1;
+                starting = true;
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Sets `d`'s location: a compile diagnostic's own site, else the line of `file` (whose text is
+/// `text`) its syntax error or JSON Pointer names, at that line's first non-blank column.
+pub fn locate(file: &str, text: &str, d: &mut VfxDiagnostic) {
+    if let Some(site) = &d.compile {
+        d.location = Some(SourceLocation {
+            file: site.file.clone(),
+            line: site.line,
+            col: site.col,
+        });
+        return;
+    }
+    let line = line_of(text, d);
+    let offset = pointer_offset(text, &d.path);
+    let on_line = text[..offset].matches('\n').count() + 1 == line;
+    let col = match on_line {
+        true => offset - text[..offset].rfind('\n').map_or(0, |n| n + 1) + 1,
+        false => text
+            .lines()
+            .nth(line.saturating_sub(1))
+            .map_or(1, |l| l.len() - l.trim_start().len() + 1),
+    };
+    d.location = Some(SourceLocation {
+        file: file.to_owned(),
+        line: u32::try_from(line).unwrap_or(u32::MAX),
+        col: u32::try_from(col).unwrap_or(u32::MAX),
+    });
 }

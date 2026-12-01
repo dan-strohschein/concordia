@@ -7,20 +7,28 @@
 //! [`validate_with`]: crate::validate::validate_with
 //! [`Effect`]: crate::Effect
 
+use std::collections::BTreeMap;
 use std::fmt;
+use std::path::Path;
 use std::sync::Arc;
 
 use concordia_assets::{
-    Artifact, AssetError, AssetKind, ImportInput, ImportOutput, Importer, encode,
+    Artifact, AssetError, AssetKind, AssetRef, ImportInput, ImportOutput, Importer, decode, encode,
 };
 
-use crate::validate::{ModuleResolver, NoAssetModules, VfxDiagnostic, read_effect_with};
+use crate::format::{Effect, ParamValue};
+use crate::module::ModuleDescriptor;
+use crate::module_import::ProjectModule;
+use crate::validate::{
+    ModuleResolver, NoAssetModules, VfxDiagnostic, read_effect, read_effect_with,
+};
 
 /// The effect importer: `*.vfx.ron`, version 1, no settings, one main `VfxEffect` artifact.
 ///
-/// `asset:` modules resolve through the resolver it is built with ([`EffectImporter::default`]
-/// resolves none). The import key covers the effect's text only, so a module asset that
-/// changes doesn't re-import the effects using it yet.
+/// Its dependencies ([`effect_assets`]) are the imported assets the effect names, so editing a
+/// project module (or its `.slang`), a texture or a curve re-imports the effects using it.
+/// `asset:` modules resolve from their imported artifacts, then through the resolver it is
+/// built with ([`EffectImporter::default`] has none).
 #[derive(Clone)]
 pub struct EffectImporter {
     modules: Arc<dyn ModuleResolver + Send + Sync>,
@@ -62,14 +70,26 @@ impl Importer for EffectImporter {
         serde_json::Value::Object(Default::default())
     }
 
+    fn dependencies(&self, _path: &Path, bytes: &[u8]) -> Vec<AssetRef> {
+        std::str::from_utf8(bytes)
+            .ok()
+            .and_then(|text| read_effect(text).ok())
+            .map(|effect| effect_assets(&effect))
+            .unwrap_or_default()
+    }
+
     fn import(&self, input: ImportInput<'_>) -> Result<ImportOutput, AssetError> {
         let fail = |reason: String| AssetError::Import {
             path: input.path.to_path_buf(),
             reason,
         };
         let text = std::str::from_utf8(input.bytes).map_err(|e| fail(e.to_string()))?;
-        let effect = read_effect_with(text, self.modules.as_ref())
-            .map_err(|problems| fail(describe(&problems)))?;
+        let modules = Imported {
+            artifacts: input.dependencies,
+            fallback: self.modules.as_ref(),
+        };
+        let effect =
+            read_effect_with(text, &modules).map_err(|problems| fail(describe(&problems)))?;
         let mut output = ImportOutput::default();
         output.artifacts.insert(
             String::new(),
@@ -79,6 +99,52 @@ impl Importer for EffectImporter {
             },
         );
         Ok(output)
+    }
+}
+
+/// The imported assets an effect names: `asset:` modules, and `asset:` textures and curves in
+/// module arguments, each once, in first-use order.
+pub fn effect_assets(effect: &Effect) -> Vec<AssetRef> {
+    let mut out: Vec<AssetRef> = Vec::new();
+    let mut add = |text: &str| {
+        if let Ok(reference @ AssetRef::Asset { .. }) = text.parse::<AssetRef>()
+            && !out.contains(&reference)
+        {
+            out.push(reference);
+        }
+    };
+    for emitter in effect.emitters.values() {
+        for used in emitter.spawn_stack.iter().chain(&emitter.update_stack) {
+            add(&used.module);
+            for arg in used.args.values() {
+                if let ParamValue::Texture(t) | ParamValue::Curve(t) = arg {
+                    add(t);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `asset:` modules from the import's dependency artifacts, else from `fallback`.
+struct Imported<'a> {
+    artifacts: &'a BTreeMap<AssetRef, Artifact>,
+    fallback: &'a (dyn ModuleResolver + Send + Sync),
+}
+
+impl ModuleResolver for Imported<'_> {
+    fn resolve_asset(&self, reference: &str) -> Result<Option<ModuleDescriptor>, String> {
+        let found = reference
+            .parse::<AssetRef>()
+            .ok()
+            .and_then(|r| self.artifacts.get(&r));
+        match found {
+            Some(a) if a.kind == AssetKind::VfxModule => decode::<ProjectModule>(&a.bytes)
+                .map(|m| Some(m.descriptor))
+                .map_err(|e| e.to_string()),
+            Some(a) => Err(format!("{reference} is a {:?}, not a VFX module", a.kind)),
+            None => self.fallback.resolve_asset(reference),
+        }
     }
 }
 

@@ -13,6 +13,7 @@ use concordia_terra::{SystemCtx, World};
 
 use crate::engine::clock::VfxPlay;
 use crate::engine::component::{PendingBurst, VfxBurst, VfxEffect, VfxRuntime};
+use crate::engine::reload::KernelGenerations;
 
 /// The system's name.
 pub const TRIGGERS: &str = "vfx.triggers";
@@ -23,15 +24,23 @@ struct Seen {
     effect: AssetRef,
     seed: Option<u64>,
     playing: bool,
+    /// The effect's kernel generation (a reload moves it).
+    kernels: u32,
 }
 
 impl Seen {
-    fn of(effect: &VfxEffect) -> Self {
+    fn of(effect: &VfxEffect, kernels: &KernelGenerations) -> Self {
         Self {
             effect: effect.effect.clone(),
             seed: effect.seed,
             playing: effect.playing,
+            kernels: kernels.get(&effect.effect),
         }
+    }
+
+    /// Whether the effect's kernels were reloaded since `self` (with no restart).
+    fn reloaded(&self, now: &Seen) -> bool {
+        self.effect == now.effect && self.kernels != now.kernels
     }
 
     /// Whether going from `self` to `now` restarts the instance.
@@ -45,14 +54,16 @@ impl Seen {
 pub(crate) struct Triggers {
     play: VfxPlay,
     session_seed: u64,
+    kernels: KernelGenerations,
     seen: BTreeMap<EntityId, Seen>,
 }
 
 impl Triggers {
-    pub(crate) fn new(play: VfxPlay, session_seed: u64) -> Self {
+    pub(crate) fn new(play: VfxPlay, session_seed: u64, kernels: KernelGenerations) -> Self {
         Self {
             play,
             session_seed,
+            kernels,
             seen: BTreeMap::new(),
         }
     }
@@ -62,9 +73,13 @@ impl Triggers {
     pub(crate) fn tick(&mut self, world: &mut World, ctx: &SystemCtx<'_>) {
         let mut effects = Vec::new();
         if let Ok(mut q) = world.query::<&VfxEffect>() {
-            q.for_each(world, |id, e| effects.push((id, Seen::of(e))));
+            q.for_each(world, |id, e| {
+                effects.push((id, Seen::of(e, &self.kernels)))
+            });
         }
         effects.sort_by_key(|(id, _)| *id);
+        self.kernels
+            .set_in_play(effects.iter().map(|(_, s)| s.effect.clone()).collect());
         self.drop_gone(world, &effects);
         let mut bursts: BTreeMap<EntityId, Vec<VfxBurst>> = BTreeMap::new();
         for (id, burst) in world.signals::<VfxBurst>() {
@@ -85,16 +100,16 @@ impl Triggers {
                     session_seed: self.session_seed,
                     ..VfxRuntime::default()
                 });
-            if self
-                .seen
-                .get(&id)
-                .is_some_and(|before| before.restarts(&now))
-            {
+            let before = self.seen.get(&id);
+            if before.is_some_and(|before| before.restarts(&now)) {
                 runtime = VfxRuntime {
                     generation: runtime.generation.wrapping_add(1),
                     session_seed: self.session_seed,
                     ..VfxRuntime::default()
                 };
+            } else if before.is_some_and(|before| before.reloaded(&now)) {
+                // New kernels: the renderer picks them up; time and bursts go on (ADR-0242 item 7).
+                runtime.generation = runtime.generation.wrapping_add(1);
             }
             if now.playing {
                 runtime

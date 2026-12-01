@@ -1190,6 +1190,7 @@ dependencies = [
  "concordia-reflect",
  "concordia-render",
  "concordia-replay",
+ "concordia-sparx",
  "concordia-studio",
  "hound",
  "rmcp",
@@ -1681,6 +1682,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

@@ -75,6 +75,26 @@ pub fn shader_target(target: KernelTarget) -> Target {
     }
 }
 
+/// The `vfx` module's kernel compiler for the project at `project`: `slangc` behind the
+/// project's DDC (so validation, reloads and the renderer share compiled kernels), targeting
+/// `backend`'s language. An error when the Slang toolchain isn't found.
+pub fn vfx_compiler(
+    project: &std::path::Path,
+    backend: concordia_rhi::Backend,
+) -> Result<concordia_sparx::engine::VfxCompiler, ShaderError> {
+    let toolchain = concordia_shaders::SlangToolchain::locate()?;
+    let compiler = concordia_shaders::CachedCompiler::new(
+        concordia_shaders::SlangcCompiler::new(toolchain),
+        concordia_core::ddc::Ddc::new(project.join(".concordia/ddc")),
+    );
+    Ok(concordia_sparx::engine::VfxCompiler {
+        compiler: std::sync::Arc::new(concordia_sparx::codegen::CheckOnly(
+            SparxKernelCompiler::new(compiler),
+        )),
+        target: kernel_target(Target::from(backend)),
+    })
+}
+
 /// The kernel target of a shader target (a device's backend gives the latter).
 pub fn kernel_target(target: Target) -> KernelTarget {
     match target {

@@ -4,9 +4,8 @@
 @lang rust
 @version 0.0.0
 @purpose The composition root: a project's manifest (`concordia.toml`) and the engine modules it runs with
-@depends [concordia-ai, concordia-anim, concordia-api, concordia-api/transport, concordia-assets, concordia-audio, concordia-cloth, concordia-core, concordia-destruction, concordia-gen, concordia-input, concordia-material, concordia-nav, concordia-pathtrace, concordia-physics, concordia-render, concordia-render-types, concordia-replay, concordia-rhi-select, concordia-scene, concordia-scripting, concordia-studio, concordia-terra-crowd, concordia-ui]
+@depends [concordia-ai, concordia-anim, concordia-api, concordia-api/transport, concordia-assets, concordia-audio, concordia-cloth, concordia-core, concordia-destruction, concordia-gen, concordia-input, concordia-material, concordia-nav, concordia-pathtrace, concordia-physics, concordia-render, concordia-render-types, concordia-render/sparx, concordia-replay, concordia-rhi-select, concordia-scene, concordia-scripting, concordia-sparx/engine, concordia-studio, concordia-terra-crowd, concordia-ui]
 @aid_version 0.2
-@code_version git:4ee49e26
 
 ---
 
@@ -97,6 +96,7 @@
   fracture: FractureSection? — `[fracture]`; `fracture.generate` and `fracture.inspect` exist only if this section exists (meshes load through...
   destruction: DestructionSection? — `[destruction]`; breakables break in play only if this section exists (recipes load through `[fracture]`'s store and...
   cloth: ClothSection? — `[cloth]`; `cloth.*` and garments in play exist only if this section exists (meshes load through `[assets]`; M8 8.7).
+  vfx: VfxSettings? — `[vfx]`; the `VfxEffect` component, `VfxBurst` and the effect importers exist only if this section exists (effects...
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
 @source_line 9
@@ -112,7 +112,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 65
+@source_line 68
 
 ---
 
@@ -121,7 +121,7 @@
 @calls [concordia-cloth.ClothSettings.default]
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 73
+@source_line 76
 
 ---
 
@@ -136,7 +136,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 85
+@source_line 88
 
 ---
 
@@ -144,7 +144,7 @@
 @sig () -> DestructionSection
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 97
+@source_line 100
 
 ---
 
@@ -153,7 +153,7 @@
 @purpose `[fracture]` (no settings yet; ADR-0180)
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 110
+@source_line 113
 
 ---
 
@@ -162,7 +162,7 @@
 @purpose `[ui]` (no settings yet; ADR-0060)
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 115
+@source_line 118
 
 ---
 
@@ -174,7 +174,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 120
+@source_line 123
 
 ---
 
@@ -183,7 +183,7 @@
 @calls [concordia-nav.AgentConfig.default]
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 126
+@source_line 129
 
 ---
 
@@ -197,7 +197,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 136
+@source_line 139
 
 ---
 
@@ -205,7 +205,7 @@
 @sig () -> AudioSection
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 146
+@source_line 149
 
 ---
 
@@ -218,7 +218,7 @@
   | None — No mixing
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 158
+@source_line 161
 
 ---
 
@@ -227,7 +227,7 @@
 @purpose `[anim]` (no settings yet; ADR-0074)
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 171
+@source_line 174
 
 ---
 
@@ -239,7 +239,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 176
+@source_line 179
 
 ---
 
@@ -247,7 +247,7 @@
 @sig () -> AiSection
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 182
+@source_line 185
 
 ---
 
@@ -256,7 +256,7 @@
 @purpose `[replay]` (no settings yet; ADR-0072)
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 192
+@source_line 195
 
 ---
 
@@ -267,7 +267,7 @@
   module: [ScriptModuleSection] — `[[scripts.module]]`, in load order
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 197
+@source_line 200
 
 ---
 
@@ -280,7 +280,7 @@
   | Graph — A `.graph.ron` Event graph (compiled to WASM; M4 4.10b).
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 205
+@source_line 208
 
 ---
 
@@ -293,7 +293,7 @@
   source: str? — A native module's source folder, checked for hidden state before every load
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 217
+@source_line 220
 
 ---
 
@@ -305,7 +305,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 229
+@source_line 232
 
 ---
 
@@ -313,7 +313,7 @@
 @sig () -> StudioSection
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 235
+@source_line 238
 
 ---
 
@@ -330,12 +330,14 @@
   upscale: Upscale — Output over internal size while `temporal` is on: 1.0 (the default), 1.5 or 2.0.
   shadows: ShadowTechnique — The sun's shadows: `vsm` (the default since M9 9.0b6; falls back to `csm` where the device can't run virtual shadow...
   vsm: VsmSettings — `[render.vsm]`: the virtual shadow maps' pool, levels and biases
-  gi: GiTechnique — Diffuse GI: `off` (the default) or `probes` (M4 4.8).
+  gi: GiTechnique — Diffuse GI: `photon` (the default since M9 9.10; probes where the device can't run Photon), `probes` (M4 4.8) or `off`
   probes: GiSettings — `[render.probes]`: GI's probe volume (rays, probe counts, spacing, an optional fixed centre)
+  gi_tier: GiTier? — Photon's tier: `low` (probes), `medium`, `high` or `epic` (M9 9.9b); unset, the device's default (`high` with...
+  fog: FogSettings — `[render.fog]`: how a scene's `Fog` is drawn (on; froxels across, down and deep; reach)
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 245
+@source_line 248
 
 ---
 
@@ -343,7 +345,7 @@
 @sig () -> RenderSection
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 273
+@source_line 282
 
 ---
 
@@ -352,7 +354,7 @@
 @purpose `[assets]` (no settings yet)
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 293
+@source_line 304
 
 ---
 
@@ -363,7 +365,7 @@
   name: str — Project name
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 298
+@source_line 309
 
 ---
 
@@ -374,7 +376,7 @@
   main: str? — Scene opened by default (project-relative)
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 306
+@source_line 317
 
 ---
 
@@ -387,7 +389,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 314
+@source_line 325
 
 ---
 
@@ -395,7 +397,7 @@
 @sig () -> SimSection
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 322
+@source_line 333
 
 ---
 
@@ -407,7 +409,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 333
+@source_line 344
 
 ---
 
@@ -415,7 +417,7 @@
 @sig () -> JournalSection
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 339
+@source_line 350
 
 ---
 
@@ -428,7 +430,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 347
+@source_line 358
 
 ---
 
@@ -436,7 +438,7 @@
 @sig () -> PhysicsSection
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 355
+@source_line 366
 
 ---
 
@@ -447,7 +449,7 @@
   map: str? — Input map (`.input.ron`, project-relative); none means no actions
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 366
+@source_line 377
 
 ---
 
@@ -640,7 +642,8 @@
 @fields
   root: PathBuf — Project root
   manifest: Manifest — `concordia.toml` (defaults if the file is absent)
-@methods load, engine_config, engine_config_for, input_map, main_camera_ev100, closure_budget, backend_choice, render_backend, render_backend_with, modules, modules_for, audio_settings, audio_module, scripts_config
+  caps_mask: CapsMask? — Features hidden from the devices the modules open (`None`: `CONCORDIA_CAPS_MASK`'s)
+@methods load, engine_config, engine_config_for, input_map, main_camera_ev100, closure_budget, backend_choice, render_backend, render_backend_with, with_caps_mask, device_factory, vfx_module, modules, modules_for, audio_settings, audio_module, scripts_config
 @implements [Debug, Clone]
 @source_file crates/concordia-app/src/project.rs
 @source_line 29
@@ -652,7 +655,7 @@
 @sig (root: Path) -> Project ! AppError
 @calls [parse, manifest_error, inside, check_scripts, closure_budget]
 @source_file crates/concordia-app/src/project.rs
-@source_line 62
+@source_line 64
 
 ---
 
@@ -661,7 +664,7 @@
 @sig (self) -> EngineConfig ! AppError
 @calls [Project.engine_config_for]
 @source_file crates/concordia-app/src/project.rs
-@source_line 88
+@source_line 91
 
 ---
 
@@ -670,7 +673,7 @@
 @sig (self, playback: Playback) -> EngineConfig ! AppError
 @calls [concordia-api.EngineConfig.new, concordia-core.TickRate.from_hz, manifest_error, Project.modules_for]
 @source_file crates/concordia-app/src/project.rs
-@source_line 93
+@source_line 96
 
 ---
 
@@ -679,7 +682,7 @@
 @sig (self) -> InputMap ! AppError
 @calls [concordia-input.InputMap.parse]
 @source_file crates/concordia-app/src/project.rs
-@source_line 112
+@source_line 115
 
 ---
 
@@ -688,7 +691,7 @@
 @sig (self) -> f32?
 @calls [concordia-scene.read_components, concordia-render-types.pick_camera]
 @source_file crates/concordia-app/src/project.rs
-@source_line 126
+@source_line 129
 
 ---
 
@@ -697,7 +700,7 @@
 @sig (self) -> ClosureBudget?
 @calls [closure_budget]
 @source_file crates/concordia-app/src/project.rs
-@source_line 150
+@source_line 153
 
 ---
 
@@ -705,7 +708,7 @@
 @purpose The project's `[render] backend` (`auto` without one)
 @sig (self) -> BackendChoice
 @source_file crates/concordia-app/src/project.rs
-@source_line 158
+@source_line 161
 
 ---
 
@@ -714,7 +717,7 @@
 @sig (self) -> Backend ! AppError
 @calls [Project.render_backend_with]
 @source_file crates/concordia-app/src/project.rs
-@source_line 167
+@source_line 170
 
 ---
 
@@ -723,7 +726,33 @@
 @sig (self, env: str?) -> Backend ! AppError
 @calls [concordia-rhi-select.choose, Project.backend_choice]
 @source_file crates/concordia-app/src/project.rs
-@source_line 173
+@source_line 176
+
+---
+
+@fn Project.with_caps_mask
+@purpose [`Project`] with `mask`'s features hidden from the devices its modules open, whatever `CONCORDIA_CAPS_MASK` says...
+@sig (self, mask: CapsMask) -> Project
+@source_file crates/concordia-app/src/project.rs
+@source_line 185
+
+---
+
+@fn Project.device_factory
+@purpose Opens a headless device on `backend` with [`Project::caps_mask`] (or the environment's)
+@sig (self, backend: Backend) -> DeviceFactory
+@calls [concordia-rhi-select.new_headless_masked, concordia-rhi-select.new_headless]
+@source_file crates/concordia-app/src/project.rs
+@source_line 191
+
+---
+
+@fn Project.vfx_module
+@purpose The `vfx` module: kernels compile for the project's backend when the Slang toolchain is found (else `vfx.validate`...
+@sig (self, settings: VfxSettings) -> VfxModule ! AppError
+@calls [concordia-sparx/engine.VfxModule.new, concordia-sparx/engine.VfxModule.with_requirements, Project.render_backend, concordia-render/sparx.vfx_compiler, concordia-sparx/engine.VfxModule.with_compiler]
+@source_file crates/concordia-app/src/project.rs
+@source_line 202
 
 ---
 
@@ -732,16 +761,16 @@
 @sig (self) -> [Arc[dyn EngineModule]] ! AppError
 @calls [Project.modules_for]
 @source_file crates/concordia-app/src/project.rs
-@source_line 181
+@source_line 229
 
 ---
 
 @fn Project.modules_for
 @purpose [`Project::modules`] for `playback`
 @sig (self, playback: Playback) -> [Arc[dyn EngineModule]] ! AppError
-@calls [concordia-input.InputModule.new, Project.input_map, concordia-physics.PhysicsSettings.default, concordia-physics.PhysicsModule.new, concordia-nav.NavModule.with_plans_per_tick, concordia-terra-crowd.CrowdModule.new, asset_importers, concordia-assets.AssetsModule.new, Project.main_camera_ev100, concordia-anim.AnimModule.new, concordia-ai.AiModule.new, Project.audio_module, concordia-ui.UiModule.new, concordia-ui.UiModule.with_lens, Project.render_backend, concordia-rhi-select.new_headless, concordia-render.RenderModule.new, concordia-render.RenderModule.with_closure_budget, Project.closure_budget, concordia-render.RenderModule.with_perf_mode, concordia-render.RenderModule.with_meshlets, concordia-render.RenderModule.with_culling, concordia-render.RenderModule.with_temporal, concordia-render.RenderModule.with_shadows, concordia-render.RenderModule.with_gi, concordia-pathtrace.PathTraceModule.new, concordia-studio.StudioModule.new, concordia-gen.GenModule.new, concordia-cloth.ClothModule.new, concordia-destruction.DestructionModule.new, concordia-replay.ReplayModule.new, concordia-replay.ReplayModule.with_factory, concordia-scripting.ScriptsModule.new, Project.scripts_config]
+@calls [concordia-input.InputModule.new, Project.input_map, concordia-physics.PhysicsSettings.default, concordia-physics.PhysicsModule.new, concordia-nav.NavModule.with_plans_per_tick, concordia-terra-crowd.CrowdModule.new, asset_importers, concordia-assets.AssetsModule.new, Project.main_camera_ev100, concordia-anim.AnimModule.new, concordia-ai.AiModule.new, Project.audio_module, Project.vfx_module, concordia-ui.UiModule.new, concordia-ui.UiModule.with_lens, Project.render_backend, Project.device_factory, concordia-render.RenderModule.new, concordia-render.RenderModule.with_closure_budget, Project.closure_budget, concordia-render.RenderModule.with_perf_mode, concordia-render.RenderModule.with_meshlets, concordia-render.RenderModule.with_culling, concordia-render.RenderModule.with_temporal, concordia-render.RenderModule.with_shadows, concordia-render.RenderModule.with_gi, concordia-render.RenderModule.with_fog, concordia-pathtrace.PathTraceModule.new, concordia-studio.StudioModule.new, concordia-gen.GenModule.new, concordia-cloth.ClothModule.new, concordia-destruction.DestructionModule.new, concordia-replay.ReplayModule.new, concordia-replay.ReplayModule.with_factory, concordia-scripting.ScriptsModule.new, Project.scripts_config]
 @source_file crates/concordia-app/src/project.rs
-@source_line 186
+@source_line 234
 
 ---
 
@@ -750,7 +779,7 @@
 @sig (self, playback: Playback) -> AudioSettings? ! AppError
 @calls [manifest_error, concordia-audio.BusLayout.default, inside, concordia-audio.read_buses]
 @source_file crates/concordia-app/src/project.rs
-@source_line 326
+@source_line 389
 
 ---
 
@@ -759,7 +788,7 @@
 @sig (self, playback: Playback) -> AudioModule ! AppError
 @calls [Project.audio_settings, concordia-audio.AudioModule.new, manifest_error]
 @source_file crates/concordia-app/src/project.rs
-@source_line 371
+@source_line 434
 
 ---
 
@@ -768,7 +797,7 @@
 @sig (self, scripts: ScriptsSection) -> ScriptsConfig
 @calls [concordia-scripting.ScriptsConfig.for_project]
 @source_file crates/concordia-app/src/project.rs
-@source_line 378
+@source_line 441
 
 ---
 
@@ -780,7 +809,7 @@
   | Windowed — `concordia run`: audio plays on the default device
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default]
 @source_file crates/concordia-app/src/project.rs
-@source_line 52
+@source_line 54
 
 ---
 
@@ -953,7 +982,7 @@
 @purpose The model importers every project registers (glTF, FBX), beside the built-in image and material ones
 @sig () -> [Arc[dyn Importer]]
 @source_file crates/concordia-app/src/project.rs
-@source_line 37
+@source_line 39
 
 ---
 
@@ -962,7 +991,7 @@
 @sig () -> [Arc[dyn Importer]]
 @calls [model_importers, concordia-audio.importers, concordia-ui.importers]
 @source_file crates/concordia-app/src/project.rs
-@source_line 42
+@source_line 44
 
 ---
 
@@ -971,7 +1000,7 @@
 @sig (render: RenderSection) -> ClosureBudget? ! str
 @calls [concordia-material.ClosureBudget.new]
 @source_file crates/concordia-app/src/project.rs
-@source_line 398
+@source_line 461
 
 ---
 
@@ -980,7 +1009,7 @@
 @sig (scripts: ScriptsSection) -> None ! str
 @calls [inside]
 @source_file crates/concordia-app/src/project.rs
-@source_line 412
+@source_line 475
 
 ---
 
@@ -988,14 +1017,14 @@
 @sig (text: str, path: Path) -> Manifest ! AppError
 @calls [manifest_error]
 @source_file crates/concordia-app/src/project.rs
-@source_line 422
+@source_line 485
 
 ---
 
 @fn manifest_error
 @sig (path: Path, message: str) -> AppError
 @source_file crates/concordia-app/src/project.rs
-@source_line 426
+@source_line 489
 
 ---
 
@@ -1003,7 +1032,7 @@
 @purpose A project-relative path must not be absolute or climb out with `..`.
 @sig (rel: str) -> None ! str
 @source_file crates/concordia-app/src/project.rs
-@source_line 434
+@source_line 497
 
 ---
 
@@ -1012,7 +1041,7 @@
 @sig (dir: Path, threads: NonZeroUsize) -> Engine ! ApiError
 @calls [concordia-api.ApiError.new, Project.load, concordia-api.Engine.new]
 @source_file crates/concordia-app/src/project.rs
-@source_line 450
+@source_line 513
 
 ---
 

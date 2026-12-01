@@ -15,3 +15,4 @@ mod shared_engine;
 mod stdout_hygiene;
 mod terra_tools;
 mod tools;
+mod vfx_tools;

@@ -31,6 +31,7 @@ fn import(bytes: &[u8]) -> Result<ImportOutput, AssetError> {
         sub_ids: &mut sub_ids,
         derived: &concordia_assets::NoDerivedCache,
         jobs: concordia_assets::import_jobs().unwrap(),
+        dependencies: &Default::default(),
     })
 }
 

@@ -13,6 +13,7 @@ pub(crate) mod replay;
 pub(crate) mod run;
 pub(crate) mod schema;
 pub(crate) mod studio;
+pub(crate) mod vfx;
 
 use std::future::Future;
 

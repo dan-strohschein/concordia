@@ -118,6 +118,27 @@
 
 ---
 
+@type CheckOnly
+@kind newtype
+@purpose A compiler whose modules are thrown away: only whether kernels compile, and their errors (`vfx.validate` and the...
+@generic_params C
+@fields
+  0: C
+@methods compile_kernel
+@implements [Debug, KernelCompiler]
+@source_file crates/concordia-sparx/src/codegen/compile.rs
+@source_line 63
+
+---
+
+@fn CheckOnly.compile_kernel
+@sig (self, request: KernelRequest) -> None ! [KernelError]
+@trait_impl KernelCompiler
+@source_file crates/concordia-sparx/src/codegen/compile.rs
+@source_line 68
+
+---
+
 @type KernelStore
 @kind struct
 @purpose Where generated kernel sources live: `<ddc>/sparx-kernels/<kernel key>.slang`, content addressed, so a human can...
@@ -126,7 +147,7 @@
 @methods in_ddc, new, path, ensure
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-sparx/src/codegen/compile.rs
-@source_line 63
+@source_line 76
 
 ---
 
@@ -135,7 +156,7 @@
 @sig (ddc: Ddc) -> KernelStore
 @calls [KernelStore.new, concordia-core.Ddc.root]
 @source_file crates/concordia-sparx/src/codegen/compile.rs
-@source_line 69
+@source_line 82
 
 ---
 
@@ -143,7 +164,7 @@
 @purpose A store at `dir`
 @sig (dir: PathBuf) -> KernelStore
 @source_file crates/concordia-sparx/src/codegen/compile.rs
-@source_line 74
+@source_line 87
 
 ---
 
@@ -151,7 +172,7 @@
 @purpose The file of `kernel`
 @sig (self, kernel: GeneratedKernel) -> PathBuf
 @source_file crates/concordia-sparx/src/codegen/compile.rs
-@source_line 79
+@source_line 92
 
 ---
 
@@ -160,7 +181,7 @@
 @sig (self, kernel: GeneratedKernel) -> PathBuf ! io.Error
 @calls [KernelStore.path, concordia-core.write_atomically]
 @source_file crates/concordia-sparx/src/codegen/compile.rs
-@source_line 85
+@source_line 98
 
 ---
 
@@ -175,7 +196,7 @@
   update: M — The Update kernel
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-sparx/src/codegen/compile.rs
-@source_line 97
+@source_line 110
 
 ---
 
@@ -524,7 +545,7 @@
 @extends Send, Sync
 @requires
   fn compile_kernel(self, request: KernelRequest) -> Module ! [KernelError]
-@implementors [SparxKernelCompiler]
+@implementors [SparxKernelCompiler, CheckOnly]
 @source_file crates/concordia-sparx/src/codegen/compile.rs
 @source_line 52
 
@@ -543,7 +564,7 @@
 @sig [M](kernels: GeneratedKernels, target: KernelTarget, store: KernelStore, compiler: dyn KernelCompiler[Module=M]) -> CompiledKernels[M] ! [VfxDiagnostic]
 @calls [compile_one]
 @source_file crates/concordia-sparx/src/codegen/compile.rs
-@source_line 113
+@source_line 126
 
 ---
 
@@ -551,7 +572,7 @@
 @sig [M](kernels: GeneratedKernels, kernel: GeneratedKernel, target: KernelTarget, store: KernelStore, compiler: dyn KernelCompiler[Module=M]) -> M ! [VfxDiagnostic]
 @calls [KernelStore.ensure, site, KernelStore.path, KernelCompiler.compile_kernel, map_error]
 @source_file crates/concordia-sparx/src/codegen/compile.rs
-@source_line 136
+@source_line 149
 
 ---
 
@@ -560,7 +581,7 @@
 @sig (kernels: GeneratedKernels, kernel: GeneratedKernel, e: KernelError) -> VfxDiagnostic
 @calls [site, concordia-sparx.Stage.stack]
 @source_file crates/concordia-sparx/src/codegen/compile.rs
-@source_line 171
+@source_line 184
 
 ---
 
@@ -569,7 +590,7 @@
 @sig (kernels: GeneratedKernels, stage: Stage, module: str?, path: str, line: u32, col: u32, message: str) -> VfxDiagnostic
 @calls [GeneratedKernels.glue_file, concordia-sparx.VfxDiagnostic.compile, concordia-sparx.pointer]
 @source_file crates/concordia-sparx/src/codegen/compile.rs
-@source_line 208
+@source_line 221
 
 ---
 

@@ -6,7 +6,6 @@
 @purpose The Concordia Engine API: one typed API for the editor, CLI, tests and agents
 @depends [concordia-api/methods, concordia-command, concordia-core, concordia-reflect, concordia-scene, concordia-terra, concordia-terra-sim]
 @aid_version 0.2
-@code_version git:4afe6233
 
 ---
 
@@ -216,7 +215,7 @@
   play: Play?
   ring: Arc[LogRing]
   events: EventHub
-@methods fmt, new, debug_layers, debug_geometry, ui_draw, registry, methods, world, play_world_mut, state, state_mut, registry_and_state_mut, play_state, ids_mut, apply_edits, commit_edits_as, commit_edits, read_text, write_text, document_history, undo_as, registry_and_play_mut, template_catalog, sim_seed, fingerprints, restart_play, step_play, step_play_observed, scene_path, threads, sim_rate, project_file, project, open_session, close_session, call, publish_event, set_event_sink, poll, idle_timeout, abort_held, scene, scene_mut, spawn, spawn_with_thread, scene_text, handle_jsonrpc, request
+@methods fmt, new, debug_layers, debug_geometry, ui_draw, registry, methods, world, play_world_mut, state, state_mut, registry_and_state_mut, play_state, ids_mut, apply_edits, commit_edits_as, commit_edits, read_text, write_text, document_history, undo_as, registry_and_play_mut, template_catalog, sim_seed, fingerprints, restart_play, step_play, step_play_observed, scene_path, threads, sim_rate, project_file, project, open_session, close_session, call, publish_event, set_event_sink, poll, after_sim, idle_timeout, abort_held, scene, scene_mut, spawn, spawn_with_thread, scene_text, handle_jsonrpc, request
 @implements [Debug]
 @source_file crates/concordia-api/src/engine.rs
 @source_line 127
@@ -555,9 +554,18 @@
 @fn Engine.poll
 @purpose Housekeeping: expires transactions and advances a playing simulation
 @sig (mut self, now: Instant) -> None
-@calls [Engine.abort_held, EngineModule.after_sim]
+@calls [Engine.abort_held, Engine.after_sim]
 @source_file crates/concordia-api/src/engine.rs
 @source_line 509
+
+---
+
+@fn Engine.after_sim
+@purpose Runs every module's [`EngineModule::after_sim`] hook (after a real-time advance or a `sim.step`).
+@sig (mut self) -> None
+@calls [EngineModule.after_sim]
+@source_file crates/concordia-api/src/engine.rs
+@source_line 525
 
 ---
 
@@ -565,7 +573,7 @@
 @purpose How long the engine thread may sleep before `poll` has work
 @sig (self) -> Duration?
 @source_file crates/concordia-api/src/engine.rs
-@source_line 526
+@source_line 532
 
 ---
 
@@ -573,7 +581,7 @@
 @sig (mut self, matches: fn(TxnHold) -> bool, reason: str) -> None
 @calls [concordia-command.CommandLog.abort]
 @source_file crates/concordia-api/src/engine.rs
-@source_line 539
+@source_line 545
 
 ---
 
@@ -581,7 +589,7 @@
 @sig (self) -> OpenScene ! ApiError
 @calls [ApiError.from_kind]
 @source_file crates/concordia-api/src/engine.rs
-@source_line 554
+@source_line 560
 
 ---
 
@@ -589,7 +597,7 @@
 @sig (mut self) -> OpenScene ! ApiError
 @calls [ApiError.from_kind]
 @source_file crates/concordia-api/src/engine.rs
-@source_line 560
+@source_line 566
 
 ---
 
@@ -1245,7 +1253,7 @@
   hash: str — BLAKE3 of the code (or of its description), as hex
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-api/src/module.rs
-@source_line 93
+@source_line 94
 
 ---
 
@@ -1258,7 +1266,7 @@
 @methods fmt
 @implements [Default, Debug]
 @source_file crates/concordia-api/src/module.rs
-@source_line 106
+@source_line 107
 
 ---
 
@@ -1267,7 +1275,7 @@
 @calls [concordia-terra.Schedule.names]
 @trait_impl Debug
 @source_file crates/concordia-api/src/module.rs
-@source_line 114
+@source_line 115
 
 ---
 
@@ -1277,7 +1285,7 @@
 @methods name, register_types, methods, templates, start_play
 @implements [Debug, EngineModule]
 @source_file crates/concordia-api/src/module.rs
-@source_line 132
+@source_line 133
 
 ---
 
@@ -1285,7 +1293,7 @@
 @sig (self) -> str
 @trait_impl EngineModule
 @source_file crates/concordia-api/src/module.rs
-@source_line 135
+@source_line 136
 
 ---
 
@@ -1294,7 +1302,7 @@
 @calls [concordia-scene.register, concordia-terra-sim.register]
 @trait_impl EngineModule
 @source_file crates/concordia-api/src/module.rs
-@source_line 139
+@source_line 140
 
 ---
 
@@ -1303,7 +1311,7 @@
 @calls [concordia-api/methods.all]
 @trait_impl EngineModule
 @source_file crates/concordia-api/src/module.rs
-@source_line 144
+@source_line 145
 
 ---
 
@@ -1312,7 +1320,7 @@
 @calls [concordia-terra-sim.Template.new, concordia-scene.Transform.default]
 @trait_impl EngineModule
 @source_file crates/concordia-api/src/module.rs
-@source_line 148
+@source_line 149
 
 ---
 
@@ -1321,7 +1329,7 @@
 @calls [concordia-scene.headless_schedule]
 @trait_impl EngineModule
 @source_file crates/concordia-api/src/module.rs
-@source_line 162
+@source_line 163
 
 ---
 
@@ -1533,7 +1541,7 @@
 @extends Reflect
 @requires
   fn call(engine: Engine, ctx: CallCtx, params: Params) -> Self.Result ! ApiError
-@implementors [AiInspect, AiTrace, AnimInspect, ComponentGet, ComponentAdd, ComponentSet, ComponentPatch, ComponentRemove, EntitySpawn, EntityDespawn, EntityGet, EventsSubscribe, EventsUnsubscribe, EntityTemplates, EntityCreate, EntityDuplicate, EntityReparent, LogTail, QueryRun, SceneNew, SceneOpen, SceneSave, SceneInfo, SceneText, SchemaGet, SessionOpen, SimPlay, SimPause, SimStop, SimStep, TerraSpawnBatch, TerraDespawnBatch, TerraStats, TerraInspect, TxnBegin, TxnCommit, TxnAbort, TxnUndo, TxnUndoTo, TxnRedo, TxnHistory, ProjectFiles, MaterialGet, MaterialSet, AssetMeshletStats, AssetImport, AssetList, PrefabInstantiate, AudioPlay, AudioStop, AudioBuses, AudioRender, AudioInspect, ClothProxies, ClothCreate, ClothInspect, ClothSetMap, ClothVertices, ClothPaint, ClothBrush, DestructionRecord, DestructionPlay, DestructionRebuild, DestructionExport, DestructionCrumble, DestructionApplyStrain, DestructionPreview, FractureGenerate, FractureInspect, GenList, GenRun, GenRestore, InputInject, NavBuild, NavPathMethod, CaptureReference, PhysicsRaycast, RenderSetGi, ViewportGizmo, CaptureScreenshot, ViewportPick, ViewportDrop, ViewportPresent, ViewportStats, ViewportNavigate, ViewportOverlays, RenderPerfFrame, RenderPerfResults, ViewportPointerRay, RenderStatsGet, RenderSetTemporal, RenderSetShadows, AssertEval, ReplayRecord, ReplayRun, GraphListNodes, GraphRead, GraphCheck, GraphCompile, GraphApply, GraphTrace, ScriptReload, TaskCreate, TaskGet, TaskList, TaskClaim, TaskUpdate, TaskComment, TaskApprove, TaskReject, StudioRoster, StudioStatus, StudioActivity, StudioSync, StudioDoctor, StudioAsk, StudioAnswer, StudioEscalate, StudioQuestions, UiInspect, UiHitTest, UiClipboardGet]
+@implementors [AiInspect, AiTrace, AnimInspect, ComponentGet, ComponentAdd, ComponentSet, ComponentPatch, ComponentRemove, EntitySpawn, EntityDespawn, EntityGet, EventsSubscribe, EventsUnsubscribe, EntityTemplates, EntityCreate, EntityDuplicate, EntityReparent, LogTail, QueryRun, SceneNew, SceneOpen, SceneSave, SceneInfo, SceneText, SchemaGet, SessionOpen, SimPlay, SimPause, SimStop, SimStep, TerraSpawnBatch, TerraDespawnBatch, TerraStats, TerraInspect, TxnBegin, TxnCommit, TxnAbort, TxnUndo, TxnUndoTo, TxnRedo, TxnHistory, ProjectFiles, MaterialGet, MaterialSet, AssetMeshletStats, AssetImport, AssetList, PrefabInstantiate, AudioPlay, AudioStop, AudioBuses, AudioRender, AudioInspect, ClothProxies, ClothCreate, ClothInspect, ClothSetMap, ClothVertices, ClothPaint, ClothBrush, DestructionRecord, DestructionPlay, DestructionRebuild, DestructionExport, DestructionCrumble, DestructionApplyStrain, DestructionPreview, FractureGenerate, FractureInspect, GenList, GenRun, GenRestore, InputInject, NavBuild, NavPathMethod, CaptureReference, PhysicsRaycast, RenderSetFog, RenderSetGi, ViewportGizmo, CaptureScreenshot, ViewportPick, ViewportDrop, ViewportPresent, ViewportStats, ViewportNavigate, ViewportOverlays, RenderPerfFrame, RenderPerfResults, ViewportPointerRay, RenderStatsGet, RenderSetTemporal, RenderSetShadows, AssertEval, ReplayRecord, ReplayRun, GraphListNodes, GraphRead, GraphCheck, GraphCompile, GraphApply, GraphTrace, ScriptReload, VfxValidate, TaskCreate, TaskGet, TaskList, TaskClaim, TaskUpdate, TaskComment, TaskApprove, TaskReject, StudioRoster, StudioStatus, StudioActivity, StudioSync, StudioDoctor, StudioAsk, StudioAnswer, StudioEscalate, StudioQuestions, UiInspect, UiHitTest, UiClipboardGet]
 @source_file crates/concordia-api/src/method.rs
 @source_line 29
 
@@ -1564,7 +1572,7 @@
   fn debug_geometry(self, _engine: Engine, _world: WorldSel, _layer: str) -> DebugGeometry?
   fn ui_draw(self, _engine: Engine, _world: WorldSel, _frame: UiFrame) -> UiDrawList?
   fn start_play_in(self, _engine: Engine, world: World) -> PlaySetup ! ApiError
-@implementors [AiModule, AnimModule, CoreModule, AssetsModule, AudioModule, ClothModule, DestructionModule, FractureModule, GenModule, InputModule, NavModule, PathTraceModule, PhysicsModule, RenderModule, ReplayModule, ScriptsModule, StudioModule, CrowdModule, UiModule]
+@implementors [AiModule, AnimModule, CoreModule, AssetsModule, AudioModule, ClothModule, DestructionModule, FractureModule, GenModule, InputModule, NavModule, PathTraceModule, PhysicsModule, RenderModule, ReplayModule, ScriptsModule, VfxModule, StudioModule, CrowdModule, UiModule]
 @source_file crates/concordia-api/src/module.rs
 @source_line 16
 
@@ -1619,10 +1627,10 @@
 ---
 
 @fn EngineModule.after_sim
-@purpose Called on the engine thread after a playing simulation advanced at least one tick
+@purpose Called on the engine thread after the play simulation advanced at least one tick (in real time, or by `sim.step`).
 @sig (self, _engine: Engine) -> None
 @source_file crates/concordia-api/src/module.rs
-@source_line 47
+@source_line 48
 
 ---
 
@@ -1630,7 +1638,7 @@
 @purpose Called once per new play world (which it may prepare, e.g. insert resources): systems to run after earlier modules',...
 @sig (self, _world: World) -> PlaySetup ! ApiError
 @source_file crates/concordia-api/src/module.rs
-@source_line 50
+@source_line 51
 
 ---
 
@@ -1638,7 +1646,7 @@
 @purpose Debug layers this module draws (names unique across modules), e.g. `"navmesh"`
 @sig (self) -> [str]
 @source_file crates/concordia-api/src/module.rs
-@source_line 55
+@source_line 56
 
 ---
 
@@ -1646,7 +1654,7 @@
 @purpose `layer`'s geometry in `world`, or `None` when there is nothing to draw
 @sig (self, _engine: Engine, _world: WorldSel, _layer: str) -> DebugGeometry?
 @source_file crates/concordia-api/src/module.rs
-@source_line 60
+@source_line 61
 
 ---
 
@@ -1654,7 +1662,7 @@
 @purpose The in-game UI `world` draws into `frame` (ADR-0060), or `None` when it draws none
 @sig (self, _engine: Engine, _world: WorldSel, _frame: UiFrame) -> UiDrawList?
 @source_file crates/concordia-api/src/module.rs
-@source_line 70
+@source_line 71
 
 ---
 
@@ -1663,7 +1671,7 @@
 @sig (self, _engine: Engine, world: World) -> PlaySetup ! ApiError
 @calls [EngineModule.start_play]
 @source_file crates/concordia-api/src/module.rs
-@source_line 81
+@source_line 82
 
 ---
 
@@ -1671,7 +1679,7 @@
 @sig (modules: [Arc[dyn EngineModule]]) -> None ! ApiError
 @calls [EngineModule.name, internal]
 @source_file crates/concordia-api/src/engine.rs
-@source_line 567
+@source_line 573
 
 ---
 
@@ -1679,7 +1687,7 @@
 @sig (modules: [Arc[dyn EngineModule]]) -> None ! ApiError
 @calls [EngineModule.debug_layers, internal, EngineModule.name]
 @source_file crates/concordia-api/src/engine.rs
-@source_line 575
+@source_line 581
 
 ---
 
@@ -1687,7 +1695,7 @@
 @sig (modules: [Arc[dyn EngineModule]]) -> TypeRegistry ! ApiError
 @calls [concordia-reflect.TypeRegistry.new, EngineModule.register_types, internal, EngineModule.name]
 @source_file crates/concordia-api/src/engine.rs
-@source_line 588
+@source_line 594
 
 ---
 
@@ -1696,7 +1704,7 @@
 @sig (e: impl Display) -> ApiError
 @calls [ApiError.new]
 @source_file crates/concordia-api/src/engine.rs
-@source_line 599
+@source_line 605
 
 ---
 
@@ -1961,7 +1969,7 @@
 @purpose The core module followed by `modules`: every engine's module list
 @sig (modules: [Arc[dyn EngineModule]]) -> [Arc[dyn EngineModule]]
 @source_file crates/concordia-api/src/module.rs
-@source_line 123
+@source_line 124
 
 ---
 

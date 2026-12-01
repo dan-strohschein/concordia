@@ -1,0 +1,338 @@
+---
+source: crates/concordia-sparx/tests/vfx_methods.rs
+expression: schemas
+---
+[
+  {
+    "docs": "Check a `.vfx.ron` effect without a GPU: its schema, every module stack against the module\ndescriptors and the data interfaces this engine provides, the module contract, each emitter's\nattribute layout and generated kernels, and (when the engine has the Slang compiler) the\ncompiled kernels, with errors at the module's file and line. Reads the file as it is now, so\ncall it after each edit; an invalid effect is a result (`ok: false`), not an error.",
+    "mutates": false,
+    "name": "vfx.validate",
+    "params": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`vfx.validate` params: the effect's file or its asset, one of the two.",
+      "properties": {
+        "effect": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "description": "Asset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+              "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "An imported effect (\"asset:<id>\"); its source file is checked."
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Project-relative `.vfx.ron` path, e.g. \"assets/vfx/campfire.vfx.ron\"."
+        }
+      },
+      "title": "VfxValidateParams",
+      "type": "object",
+      "x-concordia-type": "VfxValidateParams"
+    },
+    "result": {
+      "$defs": {
+        "CompileSite": {
+          "additionalProperties": false,
+          "description": "Where a `Compile` diagnostic happened: the module, emitter, stage and source position.",
+          "properties": {
+            "col": {
+              "description": "1-based column (0: unknown).",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "emitter": {
+              "description": "The emitter.",
+              "type": "string"
+            },
+            "file": {
+              "description": "The file: a module's source, or `<effect path>#<emitter>` for generated glue.",
+              "type": "string"
+            },
+            "line": {
+              "description": "1-based line (0: unknown).",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "module": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "description": "The module reference (`builtin:vfx-module/<name>`, `asset:<id>`); `None` in generated glue."
+            },
+            "stage": {
+              "$ref": "#/$defs/Stage",
+              "description": "The kernel's stage."
+            }
+          },
+          "required": [
+            "emitter",
+            "stage",
+            "file",
+            "line",
+            "col"
+          ],
+          "title": "CompileSite",
+          "type": "object",
+          "x-concordia-type": "CompileSite"
+        },
+        "DiagnosticKind": {
+          "description": "What kind of check a diagnostic comes from (ADR-0240).",
+          "oneOf": [
+            {
+              "const": "Schema",
+              "description": "The file's shape, ranges, names and references."
+            },
+            {
+              "const": "Contract",
+              "description": "The module contract: stages, reads before writes, agreeing types, pure module source."
+            },
+            {
+              "const": "Compile",
+              "description": "Generating or compiling an emitter's kernels (`codegen`)."
+            }
+          ],
+          "title": "DiagnosticKind",
+          "x-concordia-type": "DiagnosticKind"
+        },
+        "EmitterReport": {
+          "additionalProperties": false,
+          "description": "One emitter's cost and kernels.",
+          "properties": {
+            "bytes_per_particle": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              ],
+              "description": "Bytes each particle takes in the pool (null when the emitter has problems)."
+            },
+            "capacity": {
+              "description": "Particles it holds at most.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "kernels": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/KernelKeys"
+                }
+              ],
+              "description": "Its generated kernels (null when the emitter has problems)."
+            },
+            "name": {
+              "description": "Its name.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "capacity"
+          ],
+          "title": "EmitterReport",
+          "type": "object",
+          "x-concordia-type": "EmitterReport"
+        },
+        "KernelKeys": {
+          "additionalProperties": false,
+          "description": "An emitter's generated kernels, by key: the source is `.concordia/ddc/sparx-kernels/<key>.slang`\nonce compiled.",
+          "properties": {
+            "spawn": {
+              "description": "The Spawn kernel.",
+              "type": "string"
+            },
+            "update": {
+              "description": "The Update kernel.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "spawn",
+            "update"
+          ],
+          "title": "KernelKeys",
+          "type": "object",
+          "x-concordia-type": "KernelKeys"
+        },
+        "SourceLocation": {
+          "additionalProperties": false,
+          "description": "A position in a source file.",
+          "properties": {
+            "col": {
+              "description": "1-based column (0: unknown).",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "file": {
+              "description": "The file, project-relative (a module's source, the effect, or `<effect>#<emitter>` for\ngenerated glue).",
+              "type": "string"
+            },
+            "line": {
+              "description": "1-based line (0: unknown).",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "file",
+            "line",
+            "col"
+          ],
+          "title": "SourceLocation",
+          "type": "object",
+          "x-concordia-type": "SourceLocation"
+        },
+        "Stage": {
+          "description": "A stage a module may run in.",
+          "oneOf": [
+            {
+              "const": "Spawn",
+              "description": "Once per particle, when it spawns."
+            },
+            {
+              "const": "Update",
+              "description": "Every frame, for every live particle."
+            }
+          ],
+          "title": "Stage",
+          "x-concordia-type": "Stage"
+        },
+        "VfxDiagnostic": {
+          "additionalProperties": false,
+          "description": "One problem in an effect: where (a JSON Pointer into the effect), what, and how to fix it.",
+          "properties": {
+            "compile": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/CompileSite"
+                }
+              ],
+              "description": "For `Compile` diagnostics: the module, emitter, stage, file, line and column."
+            },
+            "kind": {
+              "$ref": "#/$defs/DiagnosticKind",
+              "description": "The check that found it."
+            },
+            "location": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/SourceLocation"
+                }
+              ],
+              "description": "Where it is in the files (set by `vfx.validate` and reloads; see [`locate`])."
+            },
+            "message": {
+              "description": "What is wrong.",
+              "type": "string"
+            },
+            "path": {
+              "description": "RFC 6901 JSON Pointer to the offending value (`\"\"` is the root).",
+              "type": "string"
+            },
+            "suggestion": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "description": "How to fix it, when there is a likely fix."
+            }
+          },
+          "required": [
+            "kind",
+            "path",
+            "message"
+          ],
+          "title": "VfxDiagnostic",
+          "type": "object",
+          "x-concordia-type": "VfxDiagnostic"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`vfx.validate` result.",
+      "properties": {
+        "compiled": {
+          "description": "Whether the kernels were compiled; false when the engine has no Slang compiler (then\nonly generation was checked: see `note`).",
+          "type": "boolean"
+        },
+        "diagnostics": {
+          "description": "Every problem, each with a JSON Pointer into the effect, a fix when there is one, and\nits file, line and column (`location`).",
+          "items": {
+            "$ref": "#/$defs/VfxDiagnostic"
+          },
+          "type": "array"
+        },
+        "emitters": {
+          "description": "Every emitter, in name order.",
+          "items": {
+            "$ref": "#/$defs/EmitterReport"
+          },
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Why something was skipped, if it was."
+        },
+        "ok": {
+          "description": "True when there are no diagnostics.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok",
+        "diagnostics",
+        "emitters",
+        "compiled"
+      ],
+      "title": "VfxValidateResult",
+      "type": "object",
+      "x-concordia-type": "VfxValidateResult"
+    }
+  }
+]

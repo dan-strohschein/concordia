@@ -43,7 +43,8 @@ pub trait EngineModule: Send + Sync + fmt::Debug {
         Vec::new()
     }
 
-    /// Called on the engine thread after a playing simulation advanced at least one tick.
+    /// Called on the engine thread after the play simulation advanced at least one tick (in real
+    /// time, or by `sim.step`).
     fn after_sim(&self, _engine: &mut crate::Engine) {}
 
     /// Called once per new play world (which it may prepare, e.g. insert resources): systems to run after earlier modules', and state kept until the play world is discarded.
