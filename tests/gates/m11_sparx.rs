@@ -487,9 +487,21 @@ fn m11_item4_campfire_particles_are_drawn() {
     assert_particles_drawn(dir.path(), "campfire");
 }
 
+/// Item 4 in part: the brazier hall's 128 world-space fires and the comet's head draw (11.8.1 and
+/// 11.8's world-space spawning; the comet's ribbon is 11.9's).
+#[test]
+fn m11_item4_brazier_hall_and_comet_particles_are_drawn() {
+    if !gpu() {
+        return;
+    }
+    let dir = sample_copy();
+    assert_particles_drawn(dir.path(), "brazier_hall");
+    assert_particles_drawn(dir.path(), "comet_trail");
+}
+
 /// `World`-space particles spawn at their entity: the campfire's flames on an instance placed at
 /// (10, 0, -6) start around it, not around the world origin. Fails until the spawn modules add the
-/// emitter's origin in world space (found in 11.8.1; the fix is `m11/11.8-world-space-spawn`),
+/// emitter's origin in world space (found in 11.8.1, fixed in 11.8's world-space spawning, #274),
 /// which the brazier hall's 128 fires and the comet's trail need.
 #[test]
 fn m11_world_space_particles_spawn_at_their_entity() {
@@ -521,8 +533,8 @@ fn m11_world_space_particles_spawn_at_their_entity() {
         .collect();
     assert!(
         far.is_empty(),
-        "{} of {} world-space flames spawned away from their entity (up to {:.1} m): waits for the \
-         world-space spawn fix (m11/11.8-world-space-spawn)",
+        "{} of {} world-space flames spawned away from their entity (up to {:.1} m): must spawn around \
+         their entity (11.8 world-space spawning)",
         far.len(),
         state.particles.len(),
         far.iter().fold(0.0f32, |a, b| a.max(*b))
@@ -673,11 +685,14 @@ fn m11_item5_world_hash_is_unchanged_by_a_reload_mid_run() {
     let plain = sample_copy();
     let (mut a, sa) = scene_engine(edited.path(), "campfire", true, 4);
     let (mut b, sb) = scene_engine(plain.path(), "campfire", true, 4);
-    assert_eq!(
-        step(&mut a, sa, 60),
-        step(&mut b, sb, 60),
-        "before the edit"
-    );
+    // Kernels load after the first `sim.step`; the instances take them on the next one.
+    for ticks in [1, 59] {
+        assert_eq!(
+            step(&mut a, sa, ticks),
+            step(&mut b, sb, ticks),
+            "before the edit"
+        );
+    }
     let generation = |e: &mut Engine, s| {
         let rows = e
             .call(
@@ -713,6 +728,12 @@ fn m11_item5_world_hash_is_unchanged_by_a_reload_mid_run() {
             .expect("the campfire's kernels were checked")
     };
     let loaded = kernels(&a);
+    let before = generation(&mut a, sa);
+    assert_eq!(
+        before,
+        generation(&mut b, sb),
+        "both took the loaded kernels"
+    );
     // A visible change (the smoke grows larger) with the same layout.
     let file = edited.path().join(sparx::effect_path("campfire"));
     let mut effect = read_effect(&std::fs::read_to_string(&file).unwrap()).unwrap();
@@ -751,9 +772,11 @@ fn m11_item5_world_hash_is_unchanged_by_a_reload_mid_run() {
         loaded.generation,
         "the plain run never reloaded"
     );
-    assert!(
-        generation(&mut a, sa) > generation(&mut b, sb),
-        "the edited run's instance took the new kernels"
+    let (ga, gb) = (generation(&mut a, sa), generation(&mut b, sb));
+    assert_eq!(
+        (ga, gb),
+        (before + 1, before),
+        "the edited run's instance took the new kernels, the plain one didn't"
     );
     let digest = |e: &Engine| e.world(WorldSel::play).unwrap().state_digest().unwrap();
     assert_eq!(digest(&a), digest(&b), "every part matches");

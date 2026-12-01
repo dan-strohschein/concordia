@@ -779,7 +779,7 @@ Effect(version: 1, emitters: {
     update_stack: [
       (module: "builtin:vfx-module/gravity", args: {}),
       (module: "builtin:vfx-module/drag", args: { "coefficient": Lit(F32(0.3)) }),
-      (module: "builtin:vfx-module/collide_plane", args: { "origin": Lit(Float3((0.0, -0.8, 0.0))), "restitution": Lit(F32(0.3)), "friction": Lit(F32(0.4)) }),
+      (module: "builtin:vfx-module/collide_plane", args: { "origin": Lit(Float3((0.0, 0.0, 0.0))), "restitution": Lit(F32(0.3)), "friction": Lit(F32(0.4)) }),
       (module: "builtin:vfx-module/kill_by_age", args: {}),
     ],
     renderers: [Mesh(mesh: "@shard_mesh@", material: Some("@shard@"), lighting: Lit, orient: Velocity, sort: None)]),

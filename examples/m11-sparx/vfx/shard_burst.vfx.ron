@@ -57,7 +57,7 @@ Effect(
                 (
                     args: {
                         "friction": Lit(F32(0.4)),
-                        "origin": Lit(Float3((0.0, -0.8, 0.0))),
+                        "origin": Lit(Float3((0.0, 0.0, 0.0))),
                         "restitution": Lit(F32(0.3)),
                     },
                     module: "builtin:vfx-module/collide_plane",

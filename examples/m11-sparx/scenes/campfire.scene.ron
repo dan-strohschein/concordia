@@ -1,11 +1,11 @@
 // Concordia scene, format 1. Canonical form: `concordia fmt` rewrites this file.
 Scene(
     format: 1,
-    id: "01a22fc6-f2a6-72a3-9130-6ee5b672054e",
+    id: "01a22fe7-f89e-735d-b705-2d2832819d8b",
     name: "Campfire",
     entities: [
         Entity(
-            id: "01a22fc6-f325-7239-8d18-e362f9e7fafe",
+            id: "01a22fe7-f89f-7165-9db6-c2e3c2700c21",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -22,7 +22,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fc6-f859-7546-94a6-88501c03929d",
+            id: "01a22fe7-fa72-7272-998c-3c06975202ef",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -39,7 +39,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fc6-fa60-7086-94c2-a569cf7ac493",
+            id: "01a22fe7-fc65-743c-b31a-877fd4c3c667",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -56,7 +56,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fc6-fd1d-701a-999a-ae4d6034d3a4",
+            id: "01a22fe7-ff36-7056-a88e-0f1c06969823",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -73,7 +73,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fc7-0313-733a-86e8-fadcd157901c",
+            id: "01a22fe8-0109-7304-b016-c722a6ee09fc",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -90,7 +90,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fc7-0590-77ac-acbe-797ec152e8cf",
+            id: "01a22fe8-02a2-7507-aa22-19686c6b3cc9",
             components: {
                 "Name": "Fire",
                 "PointLight": (
@@ -121,7 +121,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fc7-086f-712c-9d3e-4d0ea1516950",
+            id: "01a22fe8-0475-76f0-a538-da154fc57734",
             components: {
                 "Camera": (
                     clear: (0.0, 0.0, 0.0, 1.0),
