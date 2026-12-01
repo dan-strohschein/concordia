@@ -5,17 +5,34 @@
  */
 export type AttrType = "F32" | "Float2" | "Float3" | "Float4" | "U32" | "I32";
 /**
- * How an emitter's particles draw.
+ * How an emitter's particles draw (M11 11.8: sprites and meshes; 11.9: ribbons).
  */
 export type RendererDesc =
   | {
       Sprite: {
         blend: Blend;
+        /**
+         * The `Float4` attribute multiplying the material's color and alpha (unwritten: white).
+         */
+        color_attr?: string;
         facing: Facing;
         /**
-         * The material (`asset:<id>`).
+         * A flipbook texture's grid of cells (none: the whole texture).
+         */
+        flipbook?: null | Flipbook;
+        lighting: Lighting;
+        /**
+         * The material (`asset:<id>`); particles use its first closure (closure budget 1).
          */
         material: string;
+        /**
+         * The `Float2` attribute holding width and height in metres (unwritten: 0.1 × 0.1).
+         */
+        size_attr?: string;
+        /**
+         * Metres over which the sprite fades out in front of opaque surfaces (none: no fade).
+         */
+        soft_fade?: null | number;
         sort: SortMode;
       };
     }
@@ -34,6 +51,7 @@ export type RendererDesc =
     }
   | {
       Mesh: {
+        lighting: Lighting1;
         /**
          * The material (`asset:<id>`; none: the mesh's own).
          */
@@ -42,24 +60,51 @@ export type RendererDesc =
          * The mesh (`asset:<id>`).
          */
         mesh: string;
+        orient: Orient;
+        sort: SortMode1;
       };
     };
 /**
  * How it blends.
  */
-export type Blend = "Additive" | "Alpha" | "Opaque";
+export type Blend = "Additive" | "PremultipliedAlpha" | "AlphaClip";
 /**
  * Which way the quad faces.
  */
-export type Facing = "Camera" | "Velocity";
+export type Facing =
+  | "Camera"
+  | "Velocity"
+  | {
+      /**
+       * @minItems 3
+       * @maxItems 3
+       */
+      Axis: [number, number, number];
+    };
+/**
+ * Lit by the scene's lights or unlit (no default: every emitter chooses).
+ */
+export type Lighting = "Unlit" | "Lit";
 /**
  * How particles are ordered within the emitter.
  */
-export type SortMode = "None" | "ViewDepth" | "Age";
+export type SortMode = "None" | "ViewDepth";
 /**
  * How it blends.
  */
-export type Blend1 = "Additive" | "Alpha" | "Opaque";
+export type Blend1 = "Additive" | "PremultipliedAlpha" | "AlphaClip";
+/**
+ * Lit by the scene's lights or unlit (no default: every emitter chooses).
+ */
+export type Lighting1 = "Unlit" | "Lit";
+/**
+ * How each mesh turns.
+ */
+export type Orient = "None" | "Velocity" | "Rotation";
+/**
+ * How particles are ordered within the emitter.
+ */
+export type SortMode1 = "None" | "ViewDepth";
 /**
  * The space particles simulate in.
  */
@@ -381,6 +426,19 @@ export interface Cull {
    * Metres from the camera beyond which the emitter stops simulating.
    */
   distance: number;
+}
+/**
+ * A flipbook texture's grid: cells left to right, then top to bottom.
+ */
+export interface Flipbook {
+  /**
+   * Cells across.
+   */
+  columns: number;
+  /**
+   * Cells down.
+   */
+  rows: number;
 }
 /**
  * One module in a stack, with its arguments by name.

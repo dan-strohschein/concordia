@@ -321,6 +321,14 @@ pub(crate) fn all_access() -> Access {
     )
 }
 
+/// How the frame's draws read a pool: vertex pulling and indirect draw arguments (M11 11.8).
+pub(crate) fn draw_access() -> Access {
+    access(
+        Stages::VERTEX | Stages::FRAGMENT | Stages::DRAW_INDIRECT,
+        AccessFlags::SHADER_READ | AccessFlags::INDIRECT_READ,
+    )
+}
+
 /// A barrier on `buffers` from `before` to `after`.
 pub(crate) fn barrier(buffers: &[Buffer], before: Access, after: Access) -> Command {
     Command::Barrier {

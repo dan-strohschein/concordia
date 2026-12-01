@@ -1,5 +1,6 @@
 ---
 source: crates/concordia-sparx/tests/format.rs
+assertion_line: 27
 expression: "schema_for(Effect::type_info())"
 ---
 {
@@ -40,15 +41,15 @@ expression: "schema_for(Effect::type_info())"
       "oneOf": [
         {
           "const": "Additive",
-          "description": "Adds light; needs no sorting."
+          "description": "Adds light; never sorted."
         },
         {
-          "const": "Alpha",
-          "description": "Premultiplied alpha."
+          "const": "PremultipliedAlpha",
+          "description": "Premultiplied alpha over what is behind (sorted when `sort` is `ViewDepth`)."
         },
         {
-          "const": "Opaque",
-          "description": "Writes depth; no blending."
+          "const": "AlphaClip",
+          "description": "Opaque where the coverage reaches one half, nothing elsewhere; never sorted."
         }
       ],
       "title": "Blend",
@@ -190,15 +191,73 @@ expression: "schema_for(Effect::type_info())"
       "oneOf": [
         {
           "const": "Camera",
-          "description": "Toward the camera."
+          "description": "Toward the camera (turned by the `rotation` attribute when it is written)."
         },
         {
           "const": "Velocity",
-          "description": "Stretched along the particle's velocity."
+          "description": "Its height along the particle's velocity, its width across the view."
+        },
+        {
+          "additionalProperties": false,
+          "description": "Its height along a fixed world axis, its width across the view.",
+          "properties": {
+            "Axis": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Axis"
+          ],
+          "type": "object"
         }
       ],
       "title": "Facing",
       "x-concordia-type": "Facing"
+    },
+    "Flipbook": {
+      "additionalProperties": false,
+      "description": "A flipbook texture's grid: cells left to right, then top to bottom.",
+      "properties": {
+        "columns": {
+          "description": "Cells across.",
+          "maximum": 256.0,
+          "minimum": 1.0,
+          "type": "integer"
+        },
+        "rows": {
+          "description": "Cells down.",
+          "maximum": 256.0,
+          "minimum": 1.0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "columns",
+        "rows"
+      ],
+      "title": "Flipbook",
+      "type": "object",
+      "x-concordia-type": "Flipbook"
+    },
+    "Lighting": {
+      "description": "Whether particles are lit (V6, Q16).",
+      "oneOf": [
+        {
+          "const": "Unlit",
+          "description": "The material's emission and color times the particle's color, unshaded."
+        },
+        {
+          "const": "Lit",
+          "description": "One closure lit by the sun (shadowed), the clustered lights and the lighting volume."
+        }
+      ],
+      "title": "Lighting",
+      "x-concordia-type": "Lighting"
     },
     "ModuleUse": {
       "additionalProperties": false,
@@ -222,6 +281,25 @@ expression: "schema_for(Effect::type_info())"
       "title": "ModuleUse",
       "type": "object",
       "x-concordia-type": "ModuleUse"
+    },
+    "Orient": {
+      "description": "How a mesh particle turns.",
+      "oneOf": [
+        {
+          "const": "None",
+          "description": "Not at all."
+        },
+        {
+          "const": "Velocity",
+          "description": "Its +Y along the particle's velocity."
+        },
+        {
+          "const": "Rotation",
+          "description": "By the `rotation` attribute about +Y."
+        }
+      ],
+      "title": "Orient",
+      "x-concordia-type": "Orient"
     },
     "ParamValue": {
       "description": "Where a module argument (or a spawn rate) takes its value from.",
@@ -353,11 +431,11 @@ expression: "schema_for(Effect::type_info())"
       "x-concordia-type": "ParamValue"
     },
     "RendererDesc": {
-      "description": "How an emitter's particles draw.",
+      "description": "How an emitter's particles draw (M11 11.8: sprites and meshes; 11.9: ribbons).",
       "oneOf": [
         {
           "additionalProperties": false,
-          "description": "A camera- or velocity-facing quad per particle.",
+          "description": "A quad per particle, four vertices pulled from the attributes through the alive list.",
           "properties": {
             "Sprite": {
               "additionalProperties": false,
@@ -366,13 +444,47 @@ expression: "schema_for(Effect::type_info())"
                   "$ref": "#/$defs/Blend",
                   "description": "How it blends."
                 },
+                "color_attr": {
+                  "description": "The `Float4` attribute multiplying the material's color and alpha (unwritten: white).",
+                  "type": "string"
+                },
                 "facing": {
                   "$ref": "#/$defs/Facing",
                   "description": "Which way the quad faces."
                 },
+                "flipbook": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/Flipbook"
+                    }
+                  ],
+                  "description": "A flipbook texture's grid of cells (none: the whole texture)."
+                },
+                "lighting": {
+                  "$ref": "#/$defs/Lighting",
+                  "description": "Lit by the scene's lights or unlit (no default: every emitter chooses)."
+                },
                 "material": {
-                  "description": "The material (`asset:<id>`).",
+                  "description": "The material (`asset:<id>`); particles use its first closure (closure budget 1).",
                   "type": "string"
+                },
+                "size_attr": {
+                  "description": "The `Float2` attribute holding width and height in metres (unwritten: 0.1 × 0.1).",
+                  "type": "string"
+                },
+                "soft_fade": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Metres over which the sprite fades out in front of opaque surfaces (none: no fade)."
                 },
                 "sort": {
                   "$ref": "#/$defs/SortMode",
@@ -382,6 +494,7 @@ expression: "schema_for(Effect::type_info())"
               "required": [
                 "material",
                 "blend",
+                "lighting",
                 "facing",
                 "sort"
               ],
@@ -430,11 +543,15 @@ expression: "schema_for(Effect::type_info())"
         },
         {
           "additionalProperties": false,
-          "description": "A mesh per particle.",
+          "description": "A mesh per particle, one indexed indirect draw per pool.",
           "properties": {
             "Mesh": {
               "additionalProperties": false,
               "properties": {
+                "lighting": {
+                  "$ref": "#/$defs/Lighting",
+                  "description": "Lit by the scene's lights or unlit (no default: every emitter chooses)."
+                },
                 "material": {
                   "anyOf": [
                     {
@@ -449,10 +566,21 @@ expression: "schema_for(Effect::type_info())"
                 "mesh": {
                   "description": "The mesh (`asset:<id>`).",
                   "type": "string"
+                },
+                "orient": {
+                  "$ref": "#/$defs/Orient",
+                  "description": "How each mesh turns."
+                },
+                "sort": {
+                  "$ref": "#/$defs/SortMode",
+                  "description": "How particles are ordered within the emitter."
                 }
               },
               "required": [
-                "mesh"
+                "mesh",
+                "lighting",
+                "orient",
+                "sort"
               ],
               "type": "object"
             }
@@ -486,15 +614,11 @@ expression: "schema_for(Effect::type_info())"
       "oneOf": [
         {
           "const": "None",
-          "description": "Unsorted (slot order)."
+          "description": "Unsorted (alive-list order)."
         },
         {
           "const": "ViewDepth",
-          "description": "Back to front by view depth."
-        },
-        {
-          "const": "Age",
-          "description": "Oldest first."
+          "description": "Back to front by view depth, ties by `Id` (a bitonic sort on the GPU)."
         }
       ],
       "title": "SortMode",

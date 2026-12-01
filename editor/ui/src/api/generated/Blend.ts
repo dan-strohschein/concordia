@@ -3,4 +3,4 @@
 /**
  * How a particle blends with what is behind it.
  */
-export type Blend = "Additive" | "Alpha" | "Opaque";
+export type Blend = "Additive" | "PremultipliedAlpha" | "AlphaClip";

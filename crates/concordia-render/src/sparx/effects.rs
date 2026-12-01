@@ -1,0 +1,803 @@
+//! Sparx in the frame (M11 11.8): the renderer's effects. Each frame, the extracted
+//! `EffectInstance`s and the queued particle steps (`VfxPlay::take_frame`, carried by the scene
+//! update) become `sparx.simulate` (11.6b's [`SparxSim`]), `sparx.sort` and one indirect sprite
+//! draw per visible instance and renderer, placed among the translucent pass's blended draws by
+//! the instance's bounds centroid (V5). Definitions are generated and compiled on first sight,
+//! through the renderer's shader compiler (so its cache); an emitter that fails is reported once
+//! and left out. A frame without effects records nothing here.
+
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::hash::{Hash, Hasher};
+use std::sync::Arc;
+
+use concordia_assets::AssetRef;
+use concordia_core::math::{Mat4, Vec3};
+use concordia_rhi::{
+    Buffer, BufferDesc, BufferUsage, Command, Device, MemoryLocation, Pipeline, SampleCount,
+    Texture,
+};
+use concordia_shaders::ShaderCompiler;
+use concordia_sparx::Effect;
+use concordia_sparx::codegen::{KernelInputs, KernelStore, ModuleCode};
+use concordia_sparx::engine::{EffectInstance, ParticleStep, instance_inputs};
+use concordia_sparx::format::{Blend, RendererDesc, SimSpace, SortMode, Value};
+use concordia_sparx::interface::{FrameData, InstanceInputs, SceneDepthInputs, TransformHistory};
+use concordia_sparx::module_import::ProjectModule;
+
+use super::draw::{SparxDrawPush, SpritePipelines, SpriteRow, SpriteStyle};
+use super::pool::{all_access, barrier, draw_access};
+use super::sort::{SortPipelines, SparxSortPush};
+use super::{
+    DefinitionId, FrameInput, InterfaceResources, SimInstance, SparxKernelCompiler, SparxSim,
+};
+use crate::RenderError;
+use crate::cull::Frustum;
+use crate::gpu::Uploads;
+
+/// The graph pass that sorts particles (after `sparx.simulate`, before the forward pass).
+pub const SORT_PASS: &str = "sparx.sort";
+
+/// How sprite draws are issued: by the finalized indirect arguments, or (the vertex-pulling
+/// check, V2; tests only) directly with alive counts read back first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SpriteDraws {
+    /// `DrawIndirect` (the runtime's only path).
+    #[default]
+    Indirect,
+    /// `Draw` with each slice's alive count, read back before recording (a host wait).
+    Direct,
+}
+
+/// What the frame's particles add: the simulation's and the sort's commands, the draws and the
+/// buffers to keep until the GPU is done.
+#[derive(Debug, Default)]
+pub(crate) struct ParticleFrame {
+    pub(crate) simulate: Vec<Command>,
+    pub(crate) sort: Vec<Command>,
+    pub(crate) draws: Vec<ParticleDraw>,
+    pub(crate) keep: Vec<Buffer>,
+}
+
+/// One instance's sprites of one renderer, ready to join the blended draws.
+#[derive(Debug, Clone)]
+pub(crate) struct ParticleDraw {
+    /// The view-space z of the instance's bounds centroid (the blended draws' sort key).
+    pub(crate) depth: f32,
+    pub(crate) pipeline: Pipeline,
+    pub(crate) push: Vec<u8>,
+    pub(crate) command: Command,
+}
+
+/// The frame's effects and what defining them needs.
+#[derive(Clone, Copy)]
+pub(crate) struct EffectSet<'a> {
+    pub(crate) shared: &'a Arc<dyn Device>,
+    pub(crate) device: &'a dyn Device,
+    pub(crate) compiler: &'a dyn ShaderCompiler,
+    pub(crate) effects: &'a [EffectInstance],
+    pub(crate) decoded: &'a BTreeMap<AssetRef, Effect>,
+    pub(crate) modules: &'a BTreeMap<AssetRef, ProjectModule>,
+}
+
+/// This frame's camera prepass depth: the texture, its bindless index and size.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct SceneDepth {
+    pub(crate) texture: Texture,
+    pub(crate) index: u32,
+    pub(crate) size: (u32, u32),
+}
+
+/// What [`Particles::prepare`] needs from the frame.
+pub(crate) struct ParticleInput<'a> {
+    pub(crate) set: EffectSet<'a>,
+    pub(crate) view_proj: Mat4,
+    pub(crate) view: Mat4,
+    pub(crate) eye: Vec3,
+    /// Each material's first row in the frame's materials buffer.
+    pub(crate) materials: &'a BTreeMap<AssetRef, u32>,
+    /// The frame block's and the materials buffer's bindless indices.
+    pub(crate) tables: (u32, u32),
+    pub(crate) samples: SampleCount,
+    /// The camera prepass's depth, when soft-faded sprites or the `scene_depth` interface asked
+    /// for it (drawn before `sparx.simulate`, so the simulation reads this frame's).
+    pub(crate) scene_depth: Option<SceneDepth>,
+    /// Texture assets by reference (the `texture` interface).
+    pub(crate) textures: &'a BTreeMap<String, Texture>,
+}
+
+/// The renderer's effects: the simulation (made on the first effect), definitions by effect and
+/// emitter, queued particle steps and the draw pipelines.
+pub(crate) struct Particles {
+    sim: Option<SparxSim>,
+    sort: Option<SortPipelines>,
+    sprites: SpritePipelines,
+    /// By effect, its content's hash (an edited effect is a new definition) and emitter.
+    definitions: BTreeMap<(AssetRef, u64, String), Option<DefinitionId>>,
+    steps: VecDeque<ParticleStep>,
+    max_steps: usize,
+    store: KernelStore,
+    mode: SpriteDraws,
+    /// Each effect entity's world matrix this tick and last (the `transform` interface).
+    history: TransformHistory,
+    /// Emitters left out for want of a resource, reported once.
+    unbound: BTreeSet<(AssetRef, String)>,
+}
+
+impl std::fmt::Debug for Particles {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Particles")
+            .field("definitions", &self.definitions.len())
+            .field("steps", &self.steps.len())
+            .finish()
+    }
+}
+
+impl Default for Particles {
+    fn default() -> Self {
+        Self {
+            sim: None,
+            sort: None,
+            sprites: SpritePipelines::default(),
+            definitions: BTreeMap::new(),
+            steps: VecDeque::new(),
+            max_steps: 4,
+            store: KernelStore::new(std::env::temp_dir().join("concordia-sparx-kernels")),
+            mode: SpriteDraws::Indirect,
+            history: TransformHistory::default(),
+            unbound: BTreeSet::new(),
+        }
+    }
+}
+
+impl Particles {
+    /// Where generated kernels are written (the project DDC's `sparx-kernels`).
+    pub(crate) fn set_store(&mut self, store: KernelStore) {
+        self.store = store;
+    }
+
+    /// How sprites are drawn.
+    pub(crate) fn set_mode(&mut self, mode: SpriteDraws) {
+        self.mode = mode;
+    }
+
+    /// Queues particle steps for the next frame with effects, keeping the newest `max`.
+    pub(crate) fn queue_steps(&mut self, steps: &[ParticleStep], max: usize) {
+        self.max_steps = max.max(1);
+        self.steps.extend(steps.iter().copied());
+        while self.steps.len() > self.max_steps {
+            self.steps.pop_front();
+        }
+    }
+
+    /// Whether some effect in `effects` draws soft-faded sprites (the frame then keeps the
+    /// camera prepass's depth for them).
+    pub(crate) fn wants_scene_depth(
+        effects: &[EffectInstance],
+        decoded: &BTreeMap<AssetRef, Effect>,
+    ) -> bool {
+        effects
+            .iter()
+            .filter_map(|i| decoded.get(&i.effect))
+            .flat_map(|e| e.emitters.values())
+            .flat_map(|e| &e.renderers)
+            .any(|r| {
+                matches!(
+                    r,
+                    RendererDesc::Sprite {
+                        soft_fade: Some(_),
+                        ..
+                    }
+                )
+            })
+    }
+
+    /// The frame's particles, or `None` when no effect is in it.
+    pub(crate) fn prepare(
+        &mut self,
+        input: &ParticleInput<'_>,
+        up: &mut Uploads,
+    ) -> Result<Option<ParticleFrame>, RenderError> {
+        if input.set.effects.is_empty() {
+            return Ok(None);
+        }
+        let emitters = self.define(&input.set)?;
+        self.observe_transforms(input.set.effects);
+        let bindable: Vec<&Emitted> = emitters
+            .iter()
+            .filter(|e| self.bindable(e, input))
+            .collect();
+        let owned: Vec<OwnedInstance> = bindable
+            .into_iter()
+            .filter_map(|e| OwnedInstance::new(e, input.set.decoded, &self.history))
+            .collect();
+        let instances: Vec<SimInstance> = owned.iter().map(OwnedInstance::sim).collect();
+        let steps: Vec<ParticleStep> = self.steps.drain(..).collect();
+        let Some(mut sim) = self.sim.take() else {
+            return Ok(None);
+        };
+        let recorded = self.record(input, up, &mut sim, &owned, &instances, &steps);
+        self.sim = Some(sim);
+        recorded.map(Some)
+    }
+
+    /// Records the simulation, the sorts and the draws of `owned`'s instances.
+    fn record(
+        &mut self,
+        input: &ParticleInput<'_>,
+        up: &mut Uploads,
+        sim: &mut SparxSim,
+        owned: &[OwnedInstance],
+        instances: &[SimInstance<'_>],
+        steps: &[ParticleStep],
+    ) -> Result<ParticleFrame, RenderError> {
+        let data = FrameData {
+            depth: input.scene_depth.map(|d| SceneDepthInputs {
+                width: d.size.0,
+                height: d.size.1,
+                view_proj: input.view_proj,
+                camera: input.eye.to_array(),
+                cpu: None,
+            }),
+            ..FrameData::default()
+        };
+        let resources = InterfaceResources {
+            data: &data,
+            scene_depth: input.scene_depth.map(|d| d.texture),
+            sdf_levels: None,
+            textures: input.textures,
+        };
+        let frame = sim.frame(&FrameInput {
+            steps,
+            instances,
+            view_proj: Some(input.view_proj),
+            interfaces: Some(&resources),
+        })?;
+        let mut out = ParticleFrame {
+            keep: frame.keep,
+            ..ParticleFrame::default()
+        };
+        let mut pools = Vec::new();
+        for d in sim.definitions() {
+            if let Some(pool) = d.pool() {
+                pools.extend(pool.buffers());
+            }
+        }
+        // The last frame's draws read the pools before this frame's passes write them.
+        out.simulate
+            .push(barrier(&pools, draw_access(), all_access()));
+        out.simulate.extend(frame.commands.commands);
+        let frustum = Frustum::new(input.view_proj);
+        let counts = match self.mode {
+            SpriteDraws::Direct => Some(read_drawn(input.set.device, sim)?),
+            SpriteDraws::Indirect => None,
+        };
+        let mut rows: Vec<u32> = Vec::new();
+        let mut draws = Vec::new();
+        for definition in owned.iter().map(|o| o.definition).collect::<BTreeSet<_>>() {
+            let Some(d) = sim.definition(definition) else {
+                continue;
+            };
+            let (Some(pool), Some(alive)) = (d.pool(), d.alive_list()) else {
+                continue;
+            };
+            let users: Vec<&OwnedInstance> = owned
+                .iter()
+                .filter(|o| o.definition == definition)
+                .collect();
+            // `Local` particles live in the emitter's space and move with it; `World` ones are
+            // drawn where they are.
+            let mut matrices = vec![0u8; pool.slices as usize * 64];
+            for o in &users {
+                if let Some(s) = d.slice_of(o.key) {
+                    let at = s as usize * 64;
+                    let placed = match o.emitter.sim_space {
+                        SimSpace::Local => o.world,
+                        SimSpace::World => Mat4::IDENTITY,
+                    };
+                    let bytes: Vec<u8> = placed
+                        .to_cols_array()
+                        .iter()
+                        .flat_map(|f| f.to_le_bytes())
+                        .collect();
+                    matrices[at..at + 64].copy_from_slice(&bytes);
+                }
+            }
+            let instances = up.buffer(input.set.device, &matrices, "sparx instance matrices")?;
+            out.keep.push(instances);
+            let index = |b: Buffer| input.set.device.buffer_index(b).map(|i| i.0);
+            let emitter = &users[0].emitter;
+            let layout = d.layout();
+            let pool_words = (pool.pool_bytes / 4) as u32;
+            let mut sorted: Option<(u32, u32)> = None;
+            for renderer in &emitter.renderers {
+                let RendererDesc::Sprite {
+                    material,
+                    blend,
+                    lighting,
+                    facing,
+                    sort,
+                    size_attr,
+                    color_attr,
+                    flipbook,
+                    soft_fade,
+                } = renderer
+                else {
+                    continue; // meshes are 11.8.3's, ribbons 11.9's
+                };
+                let Some(material) = material
+                    .parse::<AssetRef>()
+                    .ok()
+                    .and_then(|m| input.materials.get(&m).copied())
+                else {
+                    tracing::warn!(target: "concordia::render", %material, "sprite material not loaded; not drawn");
+                    continue;
+                };
+                let (list, list_stride) = match (*sort, *blend) {
+                    (SortMode::ViewDepth, Blend::PremultipliedAlpha) => match sorted {
+                        Some(s) => s,
+                        None => {
+                            let s = self.sort_pool(
+                                input,
+                                up,
+                                &mut out,
+                                (pool, alive, instances),
+                                layout,
+                            )?;
+                            sorted = Some(s);
+                            s
+                        }
+                    },
+                    _ => (index(alive)?, pool.capacity),
+                };
+                let row = SpriteRow {
+                    attributes: index(pool.attributes)?,
+                    list,
+                    list_stride,
+                    instances: index(instances)?,
+                    scene_depth: input.scene_depth.map(|d| d.index),
+                    capacity: pool.capacity,
+                    pool_words,
+                    attrs: SpriteRow::attribute_words(layout, size_attr, color_attr),
+                    style: SpriteStyle {
+                        blend: *blend,
+                        lighting: *lighting,
+                        facing: *facing,
+                        flipbook: *flipbook,
+                        soft_fade: *soft_fade,
+                    },
+                };
+                let row_index = (rows.len() / super::draw::SPRITE_ROW_WORDS) as u32;
+                rows.extend(row.words());
+                let pipeline = self.sprites.get(
+                    input.set.device,
+                    input.set.compiler,
+                    *blend,
+                    input.samples,
+                )?;
+                for o in &users {
+                    let Some(slice) = d.slice_of(o.key) else {
+                        continue;
+                    };
+                    let b = emitter.bounds;
+                    let (lo, hi) = (Vec3::from_array(b.min), Vec3::from_array(b.max));
+                    if !frustum.sees(&o.world, lo, hi) {
+                        continue;
+                    }
+                    let centre = o.world.transform_point3((lo + hi) / 2.0);
+                    let command = match &counts {
+                        Some(c) => super::draw::slice_draw_direct(
+                            slice,
+                            pool.capacity,
+                            c.get(&(definition, slice)).copied().unwrap_or(0),
+                        ),
+                        None => super::draw::slice_draw(pool.draws, slice),
+                    };
+                    draws.push((
+                        row_index,
+                        material,
+                        pipeline,
+                        input.view.transform_point3(centre).z,
+                        command,
+                    ));
+                }
+            }
+            out.sort
+                .push(barrier(&pool.buffers(), all_access(), draw_access()));
+        }
+        if draws.is_empty() {
+            return Ok(out);
+        }
+        let bytes: Vec<u8> = rows.iter().flat_map(|w| w.to_le_bytes()).collect();
+        let rows_buffer = up.buffer(input.set.device, &bytes, "sparx sprite rows")?;
+        out.keep.push(rows_buffer);
+        let rows_index = input.set.device.buffer_index(rows_buffer)?.0;
+        for (row, material, pipeline, depth, command) in draws {
+            let push = SparxDrawPush {
+                frame: input.tables.0,
+                materials: input.tables.1,
+                material,
+                rows: rows_index,
+                row,
+            };
+            out.draws.push(ParticleDraw {
+                depth,
+                pipeline,
+                push: push.bytes(),
+                command,
+            });
+        }
+        Ok(out)
+    }
+
+    /// The data interfaces the frame's emitters use (defining any not yet seen), so the frame
+    /// can draw what they read before `sparx.simulate`.
+    pub(crate) fn interfaces(
+        &mut self,
+        set: &EffectSet<'_>,
+    ) -> Result<BTreeSet<String>, RenderError> {
+        let emitted = self.define(set)?;
+        let Some(sim) = &self.sim else {
+            return Ok(BTreeSet::new());
+        };
+        Ok(emitted
+            .iter()
+            .filter_map(|e| sim.definition(e.definition))
+            .flat_map(|d| d.interfaces().iter().flatten().cloned())
+            .collect())
+    }
+
+    /// Records every effect entity's world matrix on this frame's last particle tick.
+    fn observe_transforms(&mut self, effects: &[EffectInstance]) {
+        let Some(step) = self.steps.back().copied() else {
+            return;
+        };
+        for i in effects {
+            self.history.observe(i.entity, step.tick, step.dt, i.world);
+        }
+        let live: BTreeSet<_> = effects.iter().map(|i| i.entity).collect();
+        self.history.retain(|e| live.contains(&e));
+    }
+
+    /// Whether the frame offers what `e`'s kernels bind; the SDF clipmap isn't wired yet
+    /// (11.8.2), so emitters using `scene_sdf` are left out and reported once.
+    fn bindable(&mut self, e: &Emitted<'_>, input: &ParticleInput<'_>) -> bool {
+        let Some(d) = self.sim.as_ref().and_then(|s| s.definition(e.definition)) else {
+            return false;
+        };
+        let needs = |name: &str| d.interfaces().iter().flatten().any(|i| i == name);
+        let missing = match () {
+            _ if needs("scene_sdf") => Some("the SDF clipmap"),
+            _ if needs("scene_depth") && input.scene_depth.is_none() => Some("the scene depth"),
+            _ => None,
+        };
+        let Some(missing) = missing else {
+            return true;
+        };
+        if self
+            .unbound
+            .insert((e.instance.effect.clone(), e.emitter.clone()))
+        {
+            tracing::warn!(target: "concordia::vfx", effect = %e.instance.effect, emitter = %e.emitter, missing, "emitter not simulated: its data interface has nothing to bind");
+        }
+        false
+    }
+
+    /// Generates and compiles every effect emitter not yet seen; returns the frame's emitters
+    /// that have a definition.
+    fn define<'a>(&mut self, input: &EffectSet<'a>) -> Result<Vec<Emitted<'a>>, RenderError> {
+        if self.sim.is_none() {
+            self.sim = Some(SparxSim::new(input.shared.clone(), input.compiler)?);
+            self.sort = Some(SortPipelines::new(input.device, input.compiler)?);
+        }
+        let mut out = Vec::new();
+        for instance in input.effects {
+            let Some(effect) = input.decoded.get(&instance.effect) else {
+                continue;
+            };
+            let content = content_hash(effect);
+            for name in effect.emitters.keys() {
+                let key = (instance.effect.clone(), content, name.clone());
+                if !self.definitions.contains_key(&key) {
+                    let defined = self.define_one(input, &instance.effect, effect, name);
+                    let id = match defined {
+                        Ok(id) => Some(id),
+                        Err(e) => {
+                            tracing::warn!(target: "concordia::vfx", effect = %instance.effect, emitter = %name, error = %e, "emitter not simulated");
+                            None
+                        }
+                    };
+                    self.definitions.insert(key.clone(), id);
+                }
+                if let Some(Some(id)) = self.definitions.get(&key) {
+                    out.push(Emitted {
+                        instance,
+                        emitter: name,
+                        definition: *id,
+                    });
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    fn define_one(
+        &mut self,
+        input: &EffectSet<'_>,
+        reference: &AssetRef,
+        effect: &Effect,
+        emitter: &str,
+    ) -> Result<DefinitionId, RenderError> {
+        let mut inputs = KernelInputs::builtins();
+        for module in effect
+            .emitters
+            .values()
+            .flat_map(|e| e.spawn_stack.iter().chain(&e.update_stack))
+            .map(|m| &m.module)
+            .filter(|m| m.starts_with("asset:"))
+        {
+            if let Some(code) = module
+                .parse::<AssetRef>()
+                .ok()
+                .and_then(|r| input.modules.get(&r))
+            {
+                inputs =
+                    inputs.with_module(module.clone(), ModuleCode::project(code, module.clone()));
+            }
+        }
+        let compiler = SparxKernelCompiler::new(CompilerRef(input.compiler));
+        let Some(sim) = self.sim.as_mut() else {
+            return Err(RenderError::Sparx("no simulation".into()));
+        };
+        sim.define(
+            &reference.to_string(),
+            effect,
+            emitter,
+            &inputs,
+            &self.store,
+            &compiler,
+        )
+    }
+
+    /// Sorts every slice of `pool` back to front; returns the sorted list and its stride.
+    fn sort_pool(
+        &self,
+        input: &ParticleInput<'_>,
+        up: &mut Uploads,
+        out: &mut ParticleFrame,
+        (pool, alive, instances): (&super::pool::PoolBuffers, Buffer, Buffer),
+        layout: &concordia_sparx::layout::AttributeLayout,
+    ) -> Result<(u32, u32), RenderError> {
+        let Some(pipelines) = self.sort else {
+            return Err(RenderError::Sparx("no sort pipelines".into()));
+        };
+        let padded = super::sort::padded(pool.capacity);
+        let entries = u64::from(pool.slices) * u64::from(padded);
+        let scratch = |words: u64, label: &str| {
+            up.alloc(
+                input.set.device,
+                &BufferDesc {
+                    size: std::num::NonZeroU64::new(words * 4).unwrap_or(std::num::NonZeroU64::MIN),
+                    usage: BufferUsage::STORAGE | BufferUsage::BINDLESS,
+                    memory: MemoryLocation::GpuOnly,
+                    label: label.into(),
+                },
+            )
+        };
+        let keys = scratch(entries * 2, "sparx sort keys")?;
+        let values = scratch(entries, "sparx sort values")?;
+        out.keep.extend([keys, values]);
+        let index = |b: Buffer| input.set.device.buffer_index(b).map(|i| i.0);
+        let word = |name: &str| layout.region(name).map_or(0, |r| (r.offset / 4) as u32);
+        let forward = -Vec3::new(
+            input.view.x_axis.z,
+            input.view.y_axis.z,
+            input.view.z_axis.z,
+        );
+        let push = SparxSortPush {
+            attributes: index(pool.attributes)?,
+            counters: index(pool.counters)?,
+            alive: index(alive)?,
+            instances: index(instances)?,
+            keys: index(keys)?,
+            values: index(values)?,
+            capacity: pool.capacity,
+            padded,
+            pool_words: (pool.pool_bytes / 4) as u32,
+            position: word("position"),
+            id: word("id"),
+            slices: pool.slices,
+            ..SparxSortPush::default()
+        }
+        .with_view(input.eye, forward);
+        let mut buffers = pool.buffers();
+        buffers.extend([keys, values]);
+        out.sort
+            .extend(super::sort::commands(pipelines, push, &buffers));
+        out.sort
+            .push(barrier(&[keys, values], all_access(), draw_access()));
+        Ok((index(values)?, padded))
+    }
+}
+
+/// One effect emitter in the frame with its definition.
+struct Emitted<'a> {
+    instance: &'a EffectInstance,
+    emitter: &'a String,
+    definition: DefinitionId,
+}
+
+/// A [`SimInstance`]'s owned inputs.
+struct OwnedInstance {
+    key: u64,
+    definition: DefinitionId,
+    world: Mat4,
+    params: BTreeMap<String, Value>,
+    seed: u64,
+    playing: bool,
+    cull: concordia_sparx::engine::EffectCull,
+    bursts: Vec<(u64, u32)>,
+    emitter: concordia_sparx::Emitter,
+    inputs: InstanceInputs,
+}
+
+impl OwnedInstance {
+    fn new(
+        e: &Emitted<'_>,
+        decoded: &BTreeMap<AssetRef, Effect>,
+        history: &TransformHistory,
+    ) -> Option<Self> {
+        let effect = decoded.get(&e.instance.effect)?;
+        let (previous, tick_dt) = history
+            .get(e.instance.entity)
+            .map_or((e.instance.world, 0.0), |(_, previous, dt)| (previous, dt));
+        let inputs = instance_inputs(effect, e.instance, previous, tick_dt);
+        let params = inputs.params.clone();
+        Some(Self {
+            key: instance_key(e.instance, e.emitter),
+            definition: e.definition,
+            world: e.instance.world,
+            params,
+            seed: e.instance.emitter_seed(e.emitter),
+            playing: e.instance.playing,
+            cull: e.instance.cull,
+            bursts: e
+                .instance
+                .runtime
+                .bursts
+                .iter()
+                .filter(|b| &b.emitter == e.emitter)
+                .map(|b| (b.step, b.count))
+                .collect(),
+            emitter: effect.emitters.get(e.emitter)?.clone(),
+            inputs,
+        })
+    }
+
+    fn sim(&self) -> SimInstance<'_> {
+        SimInstance {
+            key: self.key,
+            definition: self.definition,
+            world: self.world,
+            params: &self.params,
+            seed: self.seed,
+            playing: self.playing,
+            cull: self.cull,
+            bursts: &self.bursts,
+            first_id: 0,
+            inputs: Some(&self.inputs),
+        }
+    }
+}
+
+/// A hash of an effect's content (its postcard encoding).
+fn content_hash(effect: &Effect) -> u64 {
+    let mut h = std::hash::DefaultHasher::new();
+    postcard::to_allocvec(effect)
+        .unwrap_or_default()
+        .hash(&mut h);
+    h.finish()
+}
+
+/// An instance's key: its entity, emitter and generation (a restart is a new, empty instance).
+fn instance_key(instance: &EffectInstance, emitter: &str) -> u64 {
+    let mut h = std::hash::DefaultHasher::new();
+    instance.entity.hash(&mut h);
+    emitter.hash(&mut h);
+    instance.runtime.generation.hash(&mut h);
+    h.finish()
+}
+
+/// A shader compiler borrowed for the kernel adapter.
+struct CompilerRef<'a>(&'a dyn ShaderCompiler);
+
+impl concordia_shaders::ShaderCompiler for CompilerRef<'_> {
+    fn compile(
+        &self,
+        request: &concordia_shaders::CompileRequest,
+    ) -> Result<concordia_shaders::ShaderModule, concordia_shaders::ShaderError> {
+        self.0.compile(request)
+    }
+
+    fn version(&self) -> &str {
+        self.0.version()
+    }
+}
+
+/// Each slice's drawn count from the last frame's finalized draw arguments, read back (the
+/// vertex-pulling check only: a host wait the runtime never makes).
+fn read_drawn(
+    device: &dyn Device,
+    sim: &SparxSim,
+) -> Result<BTreeMap<(DefinitionId, u32), u32>, RenderError> {
+    let mut out = BTreeMap::new();
+    for (i, d) in sim.definitions().iter().enumerate() {
+        let Some(pool) = d.pool() else {
+            continue;
+        };
+        let words = download(device, pool.draws, u64::from(pool.slices) * 16)?;
+        for s in 0..pool.slices {
+            out.insert((DefinitionId(i), s), words[(s * 4 + 1) as usize]);
+        }
+    }
+    Ok(out)
+}
+
+/// The first `bytes` of `buffer` as words, after the GPU is idle.
+fn download(device: &dyn Device, buffer: Buffer, bytes: u64) -> Result<Vec<u32>, RenderError> {
+    let readback = device.create_buffer(&BufferDesc {
+        size: std::num::NonZeroU64::new(bytes).unwrap_or(std::num::NonZeroU64::MIN),
+        usage: BufferUsage::COPY_DST,
+        memory: MemoryLocation::Readback,
+        label: "sparx draw counts".into(),
+    })?;
+    let mut list = concordia_rhi::CommandList::new("sparx draw counts");
+    list.push(Command::CopyBuffer {
+        src: buffer,
+        src_offset: 0,
+        dst: readback,
+        dst_offset: 0,
+        size: bytes,
+    });
+    device.submit(concordia_rhi::Submit {
+        queue: concordia_rhi::QueueKind::Graphics,
+        commands: &list,
+        wait: &[],
+        signal: &[],
+    })?;
+    device.wait_idle()?;
+    let raw = device.read_buffer(readback, 0, bytes)?;
+    device.destroy_buffer(readback);
+    Ok(raw
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|w| u32::from_le_bytes(*w))
+        .collect())
+}
+
+/// `sparx.simulate` (reading `depth`, the camera prepass's, when the `scene_depth` interface or
+/// soft sprites need it) and `sparx.sort` (ending with the barrier the draws need).
+pub(crate) fn add_passes(
+    graph: &mut crate::graph::RenderGraph,
+    (simulate, sort): (Vec<Command>, Vec<Command>),
+    depth: Option<crate::graph::GraphTexture>,
+) {
+    for (name, commands, reads) in [
+        (super::SIMULATE_PASS, simulate, depth),
+        (SORT_PASS, sort, None),
+    ] {
+        graph.add_pass_recorded(
+            name,
+            |p| {
+                if let Some(t) = reads {
+                    p.uses(t, crate::graph::Use::SampledRead);
+                }
+                p.side_effect();
+            },
+            Some(Box::new(move |ctx| {
+                ctx.commands.commands.extend(commands.iter().cloned());
+                Ok(())
+            })),
+        );
+    }
+}

@@ -34,6 +34,7 @@ concordia-shaders.workspace = true
 concordia-sparx.workspace = true
 concordia-terra.workspace = true
 half = "2.7.1"
+postcard = { version = "1.1.3", default-features = false, features = ["alloc"] }
 png = "0.18.1"
 serde.workspace = true
 serde_json.workspace = true

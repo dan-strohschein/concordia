@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A flipbook texture's grid: cells left to right, then top to bottom.",
+  "properties": {
+    "columns": {
+      "description": "Cells across.",
+      "maximum": 256.0,
+      "minimum": 1.0,
+      "type": "integer"
+    },
+    "rows": {
+      "description": "Cells down.",
+      "maximum": 256.0,
+      "minimum": 1.0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "columns",
+    "rows"
+  ],
+  "title": "Flipbook",
+  "type": "object",
+  "x-concordia-type": "Flipbook"
+}

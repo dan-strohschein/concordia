@@ -36,6 +36,9 @@ pub(crate) struct Draw {
     pub(crate) first: u32,
     /// Blended (drawn after the meshlet buckets).
     pub(crate) blend: bool,
+    /// The draw command when it isn't `vertices` × `instances` from 0 (Sparx's indirect sprite
+    /// draws, M11 11.8).
+    pub(crate) command: Option<Command>,
 }
 
 /// A pipeline and its push constants, for a one-call draw (the sky, the grid).
@@ -72,6 +75,9 @@ pub(crate) struct Prepass {
     pub(crate) late: Vec<BucketDraw>,
     /// Draw the normals target instead (the depth-only draws are then unused).
     pub(crate) normals: Option<PrepassNormals>,
+    /// The depth target, made by the frame when something samples it by bindless index (soft
+    /// particles, M11 11.8); a graph texture otherwise.
+    pub(crate) depth: Option<concordia_rhi::Texture>,
 }
 
 /// The prepass's normals and roughness (`pipelines::PREPASS_NORMALS`, M9 9.0b4): its target and
@@ -126,7 +132,6 @@ pub(crate) fn add_prepass(
     meshlets: Option<&MeshletJob>,
 ) -> (PrepassTargets, FullDraw) {
     let usage = TextureUsage::RENDER_TARGET | TextureUsage::SAMPLED | TextureUsage::BINDLESS;
-    let depth = graph.create_texture(desc(size, DEPTH, SampleCount::X1, usage, "prepass_depth"));
     let Prepass {
         pipeline,
         draws,
@@ -134,7 +139,18 @@ pub(crate) fn add_prepass(
         early,
         late,
         normals,
+        depth,
     } = prepass;
+    let depth = match depth {
+        Some(texture) => graph.import_texture(
+            "prepass_depth",
+            texture,
+            desc(size, DEPTH, SampleCount::X1, usage, "prepass_depth"),
+            Layout::Undefined,
+            None,
+        ),
+        None => graph.create_texture(desc(size, DEPTH, SampleCount::X1, usage, "prepass_depth")),
+    };
     let mut import = |name: &str, texture, format| {
         graph.import_texture(
             name,
@@ -606,10 +622,10 @@ fn draw_m1(
             bound = Some(draw.pipeline);
         }
         commands.push(Command::PushConstants(draw.push.clone()));
-        commands.push(Command::Draw {
+        commands.push(draw.command.clone().unwrap_or(Command::Draw {
             vertices: 0..draw.vertices,
             instances: 0..draw.instances,
-        });
+        }));
     }
     bound
 }

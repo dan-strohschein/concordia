@@ -19,8 +19,13 @@ Effect(
             renderers: [
                 Sprite(
                     blend: Additive,
+                    color_attr: "color",
                     facing: Camera,
+                    flipbook: None,
+                    lighting: Unlit,
                     material: "asset:0193c1d4-0000-7000-8000-000000000001",
+                    size_attr: "size",
+                    soft_fade: None,
                     sort: None,
                 ),
             ],

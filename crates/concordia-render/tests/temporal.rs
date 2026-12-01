@@ -647,6 +647,64 @@ fn taa_reactive_mask_prevents_translucent_smearing() {
     goldens(&[("reactive_frame_24", &image)]);
 }
 
+/// Sparx's sprites write the reactive mask as blended surfaces do (M11 11.8, V5): a bright
+/// half-transparent sprite sweeping across the dark wall leaves no trail with the mask on (within
+/// 0.02 of the plain frame), and smears without it (at least three times that).
+#[test]
+fn particles_write_the_reactive_mask() {
+    let Some(mut r) = renderer() else { return };
+    let mut run = |reactive: bool| {
+        let mut scene = fence_yard();
+        let white = scene.material("sprite white", unlit([1.0; 4]));
+        let sprites = common::sparx::Sprites {
+            size: [0.4, 0.4],
+            even: [1.0, 0.8, 0.4, 0.7],
+            ..common::sparx::Sprites::default()
+        };
+        let effect = sprites.add(&mut scene, &white, &format!("spark_{reactive}"));
+        let at = |f: u32| Vec3::new(-2.6 + 0.12 * f as f32, 1.0, -2.8);
+        let id = common::sparx::play(&mut scene, &effect, at(0), 0);
+        common::sparx::steps(&mut r, 1, 1);
+        r.set_temporal_switches(concordia_render::temporal::TemporalSwitches {
+            disocclusion: true,
+            reactive,
+        });
+        r.set_temporal(own(Upscale::X1));
+        r.reset_motion_history();
+        let mut image = None;
+        let mut before = None;
+        for f in 0..24 {
+            let t = concordia_scene::builtin::Transform {
+                translation: at(f),
+                rotation: Quat::IDENTITY,
+                scale: Vec3::ONE,
+            };
+            scene.world.insert(id, t).unwrap();
+            if f == 16 {
+                before = Some(no_aa(&mut r, &mut scene));
+                r.set_temporal(own(Upscale::X1));
+            }
+            let frame = scene.render(&mut r, YARD.0, YARD.1);
+            review(&format!("sprite_reactive_{reactive}"), f, &frame);
+            image = Some(frame);
+        }
+        let plain = no_aa(&mut r, &mut scene);
+        let mask: Vec<bool> = changed(before.as_ref().unwrap(), &plain)
+            .iter()
+            .zip(before.unwrap().rgba.chunks(4))
+            .zip(plain.rgba.chunks(4))
+            .map(|((c, b), p)| *c && b[0] > p[0])
+            .collect();
+        let trail = mask.iter().filter(|m| **m).count();
+        assert!(trail > 50, "the sprite moved off {trail} pixels");
+        mean_luma_bias(&plain, &image.unwrap(), &mask)
+    };
+    let (on, off) = (run(true), run(false));
+    eprintln!("sprite smear: reactive on {on}, off {off}");
+    assert!(on.abs() <= 0.02, "a trail with the reactive mask: {on}");
+    assert!(off >= 0.06, "the test sees a smear without it: {off}");
+}
+
 /// One EV step brightens the next frame at once: its mean luminance is within 2 % of a converged
 /// render at the new exposure (history made at the old exposure is rescaled, not faded in).
 #[test]

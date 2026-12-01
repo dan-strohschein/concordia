@@ -102,7 +102,7 @@
 @type [str]
 @value &[ALIVE]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 26
+@source_line 28
 
 ---
 
@@ -111,7 +111,7 @@
 @type str
 @value "asset:"
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 39
+@source_line 41
 
 ---
 
@@ -487,11 +487,11 @@
 
 @type RendererDesc
 @kind enum
-@purpose How an emitter's particles draw
+@purpose How an emitter's particles draw (M11 11.8: sprites and meshes; 11.9: ribbons)
 @variants
-  | Sprite(material: str, blend: Blend, facing: Facing, sort: SortMode) — A camera- or velocity-facing quad per particle
+  | Sprite(material: str, blend: Blend, lighting: Lighting, facing: Facing, sort: SortMode, size_attr: str, color_attr: str, flipbook: Flipbook?, soft_fade: f32?) — A quad per particle, four vertices pulled from the attributes through the alive list
   | Ribbon(material: str, blend: Blend, width: f32) — A strip joining particles in spawn order
-  | Mesh(mesh: str, material: str?) — A mesh per particle
+  | Mesh(mesh: str, material: str?, lighting: Lighting, orient: Orient, sort: SortMode) — A mesh per particle, one indexed indirect draw per pool
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/format.rs
 @source_line 212
@@ -502,12 +502,24 @@
 @kind enum
 @purpose How a particle blends with what is behind it
 @variants
-  | Additive — Adds light; needs no sorting
-  | Alpha — Premultiplied alpha
-  | Opaque — Writes depth; no blending
+  | Additive — Adds light; never sorted
+  | PremultipliedAlpha — Premultiplied alpha over what is behind (sorted when `sort` is `ViewDepth`)
+  | AlphaClip — Opaque where the coverage reaches one half, nothing elsewhere; never sorted
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 246
+@source_line 274
+
+---
+
+@type Lighting
+@kind enum
+@purpose Whether particles are lit (V6, Q16)
+@variants
+  | Unlit — The material's emission and color times the particle's color, unshaded
+  | Lit — One closure lit by the sun (shadowed), the clustered lights and the lighting volume
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/format.rs
+@source_line 285
 
 ---
 
@@ -515,11 +527,37 @@
 @kind enum
 @purpose Which way a sprite faces
 @variants
-  | Camera — Toward the camera
-  | Velocity — Stretched along the particle's velocity
+  | Camera — Toward the camera (turned by the `rotation` attribute when it is written)
+  | Velocity — Its height along the particle's velocity, its width across the view
+  | Axis([f32; 3]) — Its height along a fixed world axis, its width across the view
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/format.rs
+@source_line 294
+
+---
+
+@type Flipbook
+@kind struct
+@purpose A flipbook texture's grid: cells left to right, then top to bottom
+@fields
+  columns: u32 — Cells across
+  rows: u32 — Cells down
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 257
+@source_line 306
+
+---
+
+@type Orient
+@kind enum
+@purpose How a mesh particle turns
+@variants
+  | None — Not at all
+  | Velocity — Its +Y along the particle's velocity
+  | Rotation — By the `rotation` attribute about +Y
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/format.rs
+@source_line 317
 
 ---
 
@@ -527,12 +565,11 @@
 @kind enum
 @purpose How particles are ordered within an emitter
 @variants
-  | None — Unsorted (slot order)
-  | ViewDepth — Back to front by view depth
-  | Age — Oldest first
+  | None — Unsorted (alive-list order)
+  | ViewDepth — Back to front by view depth, ties by `Id` (a bitonic sort on the GPU)
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 266
+@source_line 328
 
 ---
 
@@ -942,7 +979,7 @@
 @methods resolve_asset
 @implements [Debug, Clone, Copy, Default, PartialEq, Eq, ModuleResolver]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 61
+@source_line 63
 
 ---
 
@@ -950,7 +987,7 @@
 @sig (self, _reference: str) -> ModuleDescriptor? ! str
 @trait_impl ModuleResolver
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 64
+@source_line 66
 
 ---
 
@@ -963,7 +1000,7 @@
   | Compile — Generating or compiling an emitter's kernels (`codegen`)
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 72
+@source_line 74
 
 ---
 
@@ -979,7 +1016,7 @@
   col: u32 — 1-based column (0: unknown)
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 83
+@source_line 85
 
 ---
 
@@ -992,7 +1029,7 @@
   col: u32 — 1-based column (0: unknown)
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 101
+@source_line 103
 
 ---
 
@@ -1009,14 +1046,14 @@
 @methods schema, contract, compile, suggesting
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 113
+@source_line 115
 
 ---
 
 @fn VfxDiagnostic.schema
 @sig (path: impl Into[str], message: impl Into[str]) -> VfxDiagnostic
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 131
+@source_line 133
 
 ---
 
@@ -1024,7 +1061,7 @@
 @sig (path: impl Into[str], message: impl Into[str]) -> VfxDiagnostic
 @calls [VfxDiagnostic.schema]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 142
+@source_line 144
 
 ---
 
@@ -1032,14 +1069,14 @@
 @sig (path: impl Into[str], message: impl Into[str]) -> VfxDiagnostic
 @calls [VfxDiagnostic.schema]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 149
+@source_line 151
 
 ---
 
 @fn VfxDiagnostic.suggesting
 @sig (self, suggestion: str?) -> VfxDiagnostic
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 156
+@source_line 158
 
 ---
 
@@ -1052,7 +1089,7 @@
 @methods all_builtins, of
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 217
+@source_line 219
 
 ---
 
@@ -1061,7 +1098,7 @@
 @sig () -> InterfaceEnv
 @calls [concordia-sparx/interface.InterfaceRegistry.builtins, InterfaceEnv.of]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 226
+@source_line 228
 
 ---
 
@@ -1070,7 +1107,7 @@
 @sig (registry: InterfaceRegistry, provided: set[Requirement]) -> InterfaceEnv
 @calls [concordia-sparx/interface.InterfaceRegistry.available, concordia-sparx/interface.InterfaceRegistry.unavailable]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 233
+@source_line 235
 
 ---
 
@@ -1084,7 +1121,7 @@
   samples_textures: bool
 @methods check, check_literal, what
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 476
+@source_line 478
 
 ---
 
@@ -1092,7 +1129,7 @@
 @sig (self, effect: Effect, arg: ParamValue, at: str, out: [VfxDiagnostic]) -> None
 @calls [Arg.check_literal, Value.ty, VfxDiagnostic.schema, Arg.what, VfxDiagnostic.suggesting]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 484
+@source_line 486
 
 ---
 
@@ -1101,14 +1138,14 @@
 @sig (self, value: Value, at: str, out: [VfxDiagnostic]) -> None
 @calls [Value.ty, VfxDiagnostic.schema, Arg.what, VfxDiagnostic.suggesting, components]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 552
+@source_line 554
 
 ---
 
 @fn Arg.what
 @sig (self) -> str
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 595
+@source_line 597
 
 ---
 
@@ -1136,7 +1173,7 @@
   fn resolve_asset(self, reference: str) -> ModuleDescriptor? ! str
 @implementors [Imported, NoAssetModules]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 45
+@source_line 47
 
 ---
 
@@ -1144,7 +1181,7 @@
 @purpose The descriptor of the module asset `reference` (`asset:<id>`) names
 @sig (self, reference: str) -> ModuleDescriptor? ! str
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 47
+@source_line 49
 
 ---
 
@@ -1304,12 +1341,26 @@
 
 ---
 
+@fn size_attr
+@sig () -> str
+@source_file crates/concordia-sparx/src/format.rs
+@source_line 264
+
+---
+
+@fn color_attr
+@sig () -> str
+@source_file crates/concordia-sparx/src/format.rs
+@source_line 268
+
+---
+
 @fn write_effect
 @purpose Writes `effect` as canonical `.vfx.ron` text (ADR-0009)
 @sig (effect: Effect) -> str ! SceneError
 @calls [concordia-scene.write_document]
 @source_file crates/concordia-sparx/src/format.rs
-@source_line 276
+@source_line 336
 
 ---
 
@@ -1502,7 +1553,7 @@
 @purpose Whether an emitter may not declare `name` as a custom attribute, in any case: a built-in ([`Builtin::ALL`], the...
 @sig (name: str) -> bool
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 30
+@source_line 32
 
 ---
 
@@ -1511,7 +1562,7 @@
 @sig (text: str) -> Effect ! [VfxDiagnostic]
 @calls [read_checked]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 165
+@source_line 167
 
 ---
 
@@ -1520,7 +1571,7 @@
 @sig (text: str, modules: dyn ModuleResolver) -> Effect ! [VfxDiagnostic]
 @calls [read_checked, validate_with]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 171
+@source_line 173
 
 ---
 
@@ -1529,7 +1580,7 @@
 @sig (text: str) -> Effect ! [VfxDiagnostic]
 @calls [read_checked]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 180
+@source_line 182
 
 ---
 
@@ -1537,7 +1588,7 @@
 @sig (text: str, check: fn(Effect) -> [VfxDiagnostic]) -> Effect ! [VfxDiagnostic]
 @calls [concordia-scene.document_json, from_scene, concordia-reflect.validate_json_all, VfxDiagnostic.schema]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 184
+@source_line 186
 
 ---
 
@@ -1546,7 +1597,7 @@
 @sig (effect: Effect, modules: dyn ModuleResolver) -> [VfxDiagnostic]
 @calls [validate_for, InterfaceEnv.all_builtins]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 211
+@source_line 213
 
 ---
 
@@ -1555,7 +1606,7 @@
 @sig (effect: Effect, modules: dyn ModuleResolver, interfaces: InterfaceEnv) -> [VfxDiagnostic]
 @calls [validate, check_emitter_modules, pointer]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 244
+@source_line 246
 
 ---
 
@@ -1564,7 +1615,7 @@
 @sig (stack: [StackModule], at: str, interfaces: InterfaceEnv, out: [VfxDiagnostic]) -> None
 @calls [concordia-sparx/interface.Requirement.describe, VfxDiagnostic.contract, VfxDiagnostic.suggesting]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 265
+@source_line 267
 
 ---
 
@@ -1572,7 +1623,7 @@
 @sig (effect: Effect, emitter: Emitter, at: str, modules: dyn ModuleResolver, interfaces: InterfaceEnv, out: [VfxDiagnostic]) -> None
 @calls [resolve, check_args, resolved_stack, check_unavailable, check_stacks]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 299
+@source_line 301
 
 ---
 
@@ -1580,7 +1631,7 @@
 @purpose The stack for the contract, if every module in it resolved
 @sig (uses: [ModuleUse], found: [ModuleDescriptor?]) -> [StackModule]?
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 346
+@source_line 348
 
 ---
 
@@ -1589,7 +1640,7 @@
 @sig (reference: str, modules: dyn ModuleResolver, at: str, out: [VfxDiagnostic]) -> ModuleDescriptor?
 @calls [builtin_module, VfxDiagnostic.schema, VfxDiagnostic.suggesting, builtin_suggestion, read_module, ModuleResolver.resolve_asset]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 362
+@source_line 364
 
 ---
 
@@ -1598,7 +1649,7 @@
 @sig (reference: str) -> str
 @calls [builtin_module, concordia-core.did_you_mean]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 422
+@source_line 424
 
 ---
 
@@ -1607,7 +1658,7 @@
 @sig (effect: Effect, used: ModuleUse, descriptor: ModuleDescriptor, at: str, out: [VfxDiagnostic]) -> None
 @calls [pointer, concordia-core.did_you_mean, VfxDiagnostic.schema, VfxDiagnostic.suggesting, Arg.check]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 440
+@source_line 442
 
 ---
 
@@ -1615,7 +1666,7 @@
 @purpose A literal's components as `f64` (exact for every `f32`, `u32` and `i32`)
 @sig (value: Value) -> [f64]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 601
+@source_line 603
 
 ---
 
@@ -1624,15 +1675,33 @@
 @sig (effect: Effect) -> [VfxDiagnostic]
 @calls [check_name, pointer, check_emitter]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 613
+@source_line 615
 
 ---
 
 @fn check_emitter
 @sig (effect: Effect, emitter: Emitter, at: str, out: [VfxDiagnostic]) -> None
-@calls [check_bounds, check_positive, check_spawn, pointer, check_name, is_reserved_attribute, VfxDiagnostic.schema, VfxDiagnostic.suggesting, check_module]
+@calls [check_bounds, check_positive, check_spawn, pointer, check_name, is_reserved_attribute, VfxDiagnostic.schema, VfxDiagnostic.suggesting, check_module, check_renderer]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 626
+@source_line 628
+
+---
+
+@fn check_renderer
+@purpose A sprite's attributes name a built-in or declared attribute of the type it reads, its fade distance is positive and...
+@sig (emitter: Emitter, renderer: RendererDesc, at: str, out: [VfxDiagnostic]) -> None
+@calls [check_drawn_attribute, check_positive, VfxDiagnostic.schema]
+@source_file crates/concordia-sparx/src/validate.rs
+@source_line 669
+
+---
+
+@fn check_drawn_attribute
+@purpose `name` must be a built-in or declared attribute of type `ty`
+@sig (emitter: Emitter, name: str, ty: AttrType, at: str, out: [VfxDiagnostic]) -> None
+@calls [Builtin.from_name, VfxDiagnostic.schema, VfxDiagnostic.suggesting, concordia-core.did_you_mean]
+@source_file crates/concordia-sparx/src/validate.rs
+@source_line 720
 
 ---
 
@@ -1640,7 +1709,7 @@
 @sig (emitter: Emitter, at: str, out: [VfxDiagnostic]) -> None
 @calls [VfxDiagnostic.schema, VfxDiagnostic.suggesting]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 662
+@source_line 754
 
 ---
 
@@ -1648,7 +1717,7 @@
 @sig (value: f32, at: str, what: str, out: [VfxDiagnostic]) -> None
 @calls [VfxDiagnostic.schema]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 679
+@source_line 771
 
 ---
 
@@ -1656,7 +1725,7 @@
 @sig (effect: Effect, rule: SpawnRule, at: str, out: [VfxDiagnostic]) -> None
 @calls [check_rate, VfxDiagnostic.schema]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 688
+@source_line 780
 
 ---
 
@@ -1665,7 +1734,7 @@
 @sig (effect: Effect, rate: ParamValue, at: str, out: [VfxDiagnostic]) -> None
 @calls [check_rate_value, validate::check_param, VfxDiagnostic.schema, VfxDiagnostic.suggesting, binding_outside_component]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 713
+@source_line 805
 
 ---
 
@@ -1673,7 +1742,7 @@
 @sig (value: Value, at: str, out: [VfxDiagnostic]) -> None
 @calls [VfxDiagnostic.schema, Value.ty, VfxDiagnostic.suggesting]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 730
+@source_line 822
 
 ---
 
@@ -1681,7 +1750,7 @@
 @sig (effect: Effect, module: ModuleUse, at: str, out: [VfxDiagnostic]) -> None
 @calls [pointer, check_name, validate::check_param, check_curve_and_binding, Value.ty, VfxDiagnostic.schema]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 744
+@source_line 836
 
 ---
 
@@ -1690,7 +1759,7 @@
 @sig (value: ParamValue, at: str, out: [VfxDiagnostic]) -> None
 @calls [concordia-sparx/interface.parse_curve, VfxDiagnostic.schema, VfxDiagnostic.suggesting, binding_outside_component]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 762
+@source_line 854
 
 ---
 
@@ -1699,7 +1768,7 @@
 @sig (at: str) -> VfxDiagnostic
 @calls [VfxDiagnostic.schema, VfxDiagnostic.suggesting]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 781
+@source_line 873
 
 ---
 
@@ -1708,7 +1777,7 @@
 @sig (effect: Effect, value: ParamValue, at: str, out: [VfxDiagnostic]) -> None
 @calls [concordia-core.did_you_mean, VfxDiagnostic.schema, VfxDiagnostic.suggesting]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 793
+@source_line 885
 
 ---
 
@@ -1717,7 +1786,7 @@
 @sig (name: str, at: str, out: [VfxDiagnostic]) -> None
 @calls [VfxDiagnostic.schema, VfxDiagnostic.suggesting]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 815
+@source_line 907
 
 ---
 
@@ -1725,7 +1794,7 @@
 @sig (e: ReflectError) -> VfxDiagnostic
 @calls [concordia-core.did_you_mean, VfxDiagnostic.schema, pointer, VfxDiagnostic.suggesting]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 835
+@source_line 927
 
 ---
 
@@ -1733,7 +1802,7 @@
 @sig (e: SceneError) -> VfxDiagnostic
 @calls [VfxDiagnostic.schema]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 876
+@source_line 968
 
 ---
 
@@ -1741,7 +1810,7 @@
 @purpose An RFC 6901 pointer from tokens
 @sig (tokens: [str]) -> str
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 889
+@source_line 981
 
 ---
 
@@ -1750,7 +1819,7 @@
 @sig (text: str, d: VfxDiagnostic) -> usize
 @calls [pointer_line]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 898
+@source_line 990
 
 ---
 
@@ -1759,7 +1828,7 @@
 @sig (text: str, pointer: str) -> usize
 @calls [pointer_offset]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 909
+@source_line 1001
 
 ---
 
@@ -1768,7 +1837,7 @@
 @sig (text: str, pointer: str) -> usize
 @calls [list_element, key_at]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 915
+@source_line 1007
 
 ---
 
@@ -1776,7 +1845,7 @@
 @purpose Where key `key` next appears at or after `from`, quoted or as a field name
 @sig (text: str, from: usize, key: str) -> usize?
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 932
+@source_line 1024
 
 ---
 
@@ -1784,7 +1853,7 @@
 @purpose Where element `index` of the next list (`[...]`) at or after `from` starts
 @sig (text: str, from: usize, index: usize) -> usize?
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 950
+@source_line 1042
 
 ---
 
@@ -1793,4 +1862,4 @@
 @sig (file: str, text: str, d: VfxDiagnostic) -> None
 @calls [line_of, pointer_offset]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 995
+@source_line 1087

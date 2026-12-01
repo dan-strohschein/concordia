@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Whether particles are lit (V6, Q16).",
+  "oneOf": [
+    {
+      "const": "Unlit",
+      "description": "The material's emission and color times the particle's color, unshaded."
+    },
+    {
+      "const": "Lit",
+      "description": "One closure lit by the sun (shadowed), the clustered lights and the lighting volume."
+    }
+  ],
+  "title": "Lighting",
+  "x-concordia-type": "Lighting"
+}

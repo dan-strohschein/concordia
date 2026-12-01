@@ -4,15 +4,11 @@
   "oneOf": [
     {
       "const": "None",
-      "description": "Unsorted (slot order)."
+      "description": "Unsorted (alive-list order)."
     },
     {
       "const": "ViewDepth",
-      "description": "Back to front by view depth."
-    },
-    {
-      "const": "Age",
-      "description": "Oldest first."
+      "description": "Back to front by view depth, ties by `Id` (a bitonic sort on the GPU)."
     }
   ],
   "title": "SortMode",

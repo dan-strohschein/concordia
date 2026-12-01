@@ -176,3 +176,17 @@ fn sparx_pushes_match_the_passes() {
     assert!(SparxSimPush::default().bytes().len() <= concordia_rhi::MAX_PUSH_CONSTANTS);
     assert!(SparxInitPush::default().bytes().len() <= concordia_rhi::MAX_PUSH_CONSTANTS);
 }
+
+/// Sparx's draw and sort pushes (M11 11.8) against `sparx_draw.slang` and `sparx_sort.slang`.
+#[test]
+fn sparx_draw_and_sort_pushes_match_their_shaders() {
+    use concordia_render::sparx::draw::SparxDrawPush;
+    use concordia_render::sparx::sort::SparxSortPush;
+    check_push_in::<SparxDrawPush>("sparx_draw.slang", "sparx_sprite_vs", Stage::Vertex);
+    check_push_in::<SparxDrawPush>("sparx_draw.slang", "sparx_sprite_fs", Stage::Fragment);
+    for entry in ["sparx_sort_keys", "sparx_sort_step"] {
+        check_push_in::<SparxSortPush>("sparx_sort.slang", entry, Stage::Compute);
+    }
+    assert!(SparxDrawPush::default().bytes().len() <= concordia_rhi::MAX_PUSH_CONSTANTS);
+    assert!(SparxSortPush::default().bytes().len() <= concordia_rhi::MAX_PUSH_CONSTANTS);
+}

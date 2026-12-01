@@ -19,7 +19,7 @@ Effect(
         (module: "asset:0193c1d2-0000-7000-8000-0000000000a1", args: { "octaves": Lit(U32(3)), "tint": Param(name: "tint") }),
         (module: "builtin:vfx-module/color_over_life", args: { "start": Param(name: "tint"), "end": Curve("asset:0193c1d3-0000-7000-8000-000000000001") }),
       ],
-      renderers: [Sprite(material: "asset:0193c1d4-0000-7000-8000-000000000001", blend: Additive, facing: Camera, sort: None)],
+      renderers: [Sprite(material: "asset:0193c1d4-0000-7000-8000-000000000001", blend: Additive, lighting: Unlit, facing: Camera, sort: None)],
     ),
   },
 )

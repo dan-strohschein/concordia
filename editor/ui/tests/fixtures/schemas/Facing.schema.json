@@ -4,11 +4,29 @@
   "oneOf": [
     {
       "const": "Camera",
-      "description": "Toward the camera."
+      "description": "Toward the camera (turned by the `rotation` attribute when it is written)."
     },
     {
       "const": "Velocity",
-      "description": "Stretched along the particle's velocity."
+      "description": "Its height along the particle's velocity, its width across the view."
+    },
+    {
+      "additionalProperties": false,
+      "description": "Its height along a fixed world axis, its width across the view.",
+      "properties": {
+        "Axis": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "Axis"
+      ],
+      "type": "object"
     }
   ],
   "title": "Facing",

@@ -625,7 +625,7 @@ fn make_renderer(
     let toolchain = SlangToolchain::locate().map_err(|e| RenderError::Shader(e.to_string()))?;
     let compiler = concordia_shaders::CachedCompiler::new(
         SlangcCompiler::new(toolchain),
-        concordia_core::ddc::Ddc::new(ddc),
+        concordia_core::ddc::Ddc::new(ddc.clone()),
     );
     let mut renderer = Renderer::new(Arc::from(device), Box::new(compiler))?;
     renderer.set_closure_budget(closure_budget);
@@ -637,6 +637,9 @@ fn make_renderer(
     renderer.set_vsm_settings(shadows.vsm)?;
     renderer.set_gi(gi)?;
     renderer.set_fog(fog)?;
+    renderer.set_sparx_kernel_store(concordia_sparx::codegen::KernelStore::in_ddc(
+        &concordia_core::ddc::Ddc::new(ddc),
+    ));
     Ok(renderer)
 }
 
@@ -672,11 +675,31 @@ pub(crate) fn scene_update(
             delta,
             assets,
             tick,
+            particle_steps: particle_steps(engine, sel),
         }),
         Err(e) => {
             forget_scene(engine, slot);
             Err(e)
         }
+    }
+}
+
+/// The play world's particle steps since the last update, and the catch-up limit (M11 11.8);
+/// none for the edit world, which never simulates particles.
+fn particle_steps(
+    engine: &Engine,
+    sel: WorldSel,
+) -> (Vec<concordia_sparx::engine::ParticleStep>, usize) {
+    let play = match sel {
+        WorldSel::play => engine.play_state::<concordia_sparx::engine::VfxPlay>(),
+        WorldSel::edit => None,
+    };
+    match play {
+        Some(play) => (
+            play.take_frame().steps,
+            play.max_catch_up_ticks().get() as usize,
+        ),
+        None => (Vec::new(), 0),
     }
 }
 

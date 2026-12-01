@@ -16,7 +16,7 @@ Effect(
         (module: "builtin:vfx-module/drag", args: { "coefficient": Lit(F32(1.5)) }),
         (module: "builtin:vfx-module/kill_by_age", args: {}),
       ],
-      renderers: [Sprite(material: "asset:0193c1d4-0000-7000-8000-000000000001", blend: Alpha, facing: Camera, sort: ViewDepth)],
+      renderers: [Sprite(material: "asset:0193c1d4-0000-7000-8000-000000000001", blend: PremultipliedAlpha, lighting: Unlit, facing: Camera, sort: ViewDepth)],
     ),
   },
 )

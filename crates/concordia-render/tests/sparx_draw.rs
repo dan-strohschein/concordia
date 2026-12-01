@@ -1,0 +1,739 @@
+//! Sparx's sprites in the frame (M11 11.8): effects in the world simulate and draw through
+//! `sparx.simulate`, `sparx.sort` and indirect sprite draws inside the translucent pass.
+
+mod common;
+
+use common::sparx::{Sprites, linear, play, steps};
+use common::{Scene, pixel, renderer, unlit};
+use concordia_assets::{AlphaMode, AssetRef, TextureData, TextureFormat};
+use concordia_core::math::{Mat4, Quat, Vec3, Vec4};
+use concordia_render::sparx::SpriteDraws;
+use concordia_render::sparx::draw::sprite_corners;
+use concordia_render::vsm::ShadowTechnique;
+use concordia_render::{Camera, Image, Msaa, Projection, Renderer, Tonemap};
+use concordia_sparx::format::Facing;
+
+const SIZE: u32 = 128;
+const FOV: f32 = 0.8;
+
+fn camera() -> Camera {
+    Camera {
+        projection: Projection::Perspective {
+            fov_y: FOV,
+            near: 0.1,
+            far: 100.0,
+        },
+        msaa: Msaa::Off,
+        exposure_ev100: (1.0f32 / 1.2).log2(),
+        tonemap: Tonemap::Linear,
+        clear: [0.0, 0.0, 0.0, 1.0],
+        ..Camera::default()
+    }
+}
+
+/// A white unlit material (alpha 1).
+fn white(scene: &mut Scene) -> AssetRef {
+    scene.material("white", unlit([1.0; 4]))
+}
+
+/// A scene seen from `eye` toward the origin.
+fn scene_from(eye: Vec3) -> Scene {
+    let mut s = Scene::new();
+    s.camera(eye, Vec3::ZERO, camera());
+    s
+}
+
+/// Renders `scene` after queuing `n` particle steps.
+fn render_after(r: &mut Renderer, scene: &mut Scene, n: u64) -> Image {
+    steps(r, 1, n);
+    scene.render(r, SIZE, SIZE)
+}
+
+fn luma(image: &Image, x: u32, y: u32) -> f32 {
+    let p = pixel(image, x, y);
+    (linear(p[0]) + linear(p[1]) + linear(p[2])) / 3.0
+}
+
+/// World point `p` in pixels for a camera at `eye` looking at the origin.
+fn project(eye: Vec3, p: Vec3) -> [f32; 2] {
+    let rotation = common::look_rotation(eye, Vec3::ZERO);
+    let view = Mat4::from_rotation_translation(rotation, eye).inverse();
+    let proj = camera().projection.matrix(1.0).unwrap();
+    let clip = proj * view * Vec4::new(p.x, p.y, p.z, 1.0);
+    let ndc = clip / clip.w;
+    [
+        (ndc.x * 0.5 + 0.5) * SIZE as f32,
+        (0.5 - ndc.y * 0.5) * SIZE as f32,
+    ]
+}
+
+/// The camera's right and up in world space.
+fn camera_axes(eye: Vec3) -> [Vec3; 2] {
+    let rotation = common::look_rotation(eye, Vec3::ZERO);
+    [rotation * Vec3::X, rotation * Vec3::Y]
+}
+
+/// Signed distance (pixels) of `p` inside the convex quad `q` (positive inside).
+fn inside(q: &[[f32; 2]; 4], p: [f32; 2]) -> f32 {
+    let area: f32 = (0..4)
+        .map(|i| {
+            let (a, b) = (q[i], q[(i + 1) % 4]);
+            a[0] * b[1] - b[0] * a[1]
+        })
+        .sum();
+    let sign = area.signum();
+    (0..4)
+        .map(|i| {
+            let (a, b) = (q[i], q[(i + 1) % 4]);
+            let (ex, ey) = (b[0] - a[0], b[1] - a[1]);
+            sign * (ex * (p[1] - a[1]) - ey * (p[0] - a[0])) / (ex * ex + ey * ey).sqrt()
+        })
+        .fold(f32::INFINITY, f32::min)
+}
+
+/// A sprite's silhouette matches its corners projected on the CPU (`sprite_corners`) facing the
+/// camera, along its velocity and along a fixed axis: no pixel more than 1.5 px from the edge
+/// disagrees.
+#[test]
+fn sprite_faces_the_camera_and_velocity() {
+    let Some(mut r) = renderer() else { return };
+    let eye = Vec3::new(3.0, 2.0, 6.0);
+    let velocity = Vec3::new(1.0, 1.0, 0.0);
+    for (facing, text) in [
+        (Facing::Camera, "Camera"),
+        (Facing::Velocity, "Velocity"),
+        (Facing::Axis([0.0, 0.0, 1.0]), "Axis((0.0, 0.0, 1.0))"),
+    ] {
+        let mut scene = scene_from(eye);
+        let material = white(&mut scene);
+        let sprites = Sprites {
+            start: Vec3::new(0.3, -0.2, 0.1),
+            velocity,
+            size: [1.6, 0.7],
+            renderer: format!(
+                "blend: PremultipliedAlpha, lighting: Unlit, facing: {text}, sort: None"
+            ),
+            ..Sprites::default()
+        };
+        let effect = sprites.add(&mut scene, &material, "facing");
+        let at = Vec3::new(0.0, 0.5, 0.0);
+        play(&mut scene, &effect, at, 0);
+        let image = render_after(&mut r, &mut scene, 1);
+        let center = at + sprites.position(0, 1);
+        let corners = sprite_corners(
+            (center, sprites.size, 0.0),
+            facing,
+            velocity,
+            (eye, camera_axes(eye)),
+        )
+        .map(|c| project(eye, c));
+        let mut bad = Vec::new();
+        let mut covered = 0;
+        for y in 0..SIZE {
+            for x in 0..SIZE {
+                let d = inside(&corners, [x as f32 + 0.5, y as f32 + 0.5]);
+                let gpu = pixel(&image, x, y)[0] > 128;
+                covered += u32::from(gpu);
+                if d.abs() > 1.5 && gpu != (d > 0.0) {
+                    bad.push((x, y));
+                }
+            }
+        }
+        assert!(covered > 200, "{text}: the sprite covers {covered} pixels");
+        assert!(
+            bad.is_empty(),
+            "{text}: {} pixels disagree with the CPU corners {corners:?}, e.g. {:?}",
+            bad.len(),
+            &bad[..bad.len().min(8)]
+        );
+    }
+}
+
+/// A 64 × 64 texture of 2 × 2 cells: red, green (top row), blue, white (bottom row).
+fn cells() -> TextureData {
+    let colors = [
+        [255u8, 0, 0, 255],
+        [0, 255, 0, 255],
+        [0, 0, 255, 255],
+        [255, 255, 255, 255],
+    ];
+    let mut px = Vec::new();
+    for y in 0..64 {
+        for x in 0..64 {
+            px.extend(colors[(y / 32) * 2 + x / 32]);
+        }
+    }
+    TextureData {
+        width: 64,
+        height: 64,
+        format: TextureFormat::Rgba8Srgb,
+        mips: vec![px],
+    }
+}
+
+/// A 2 × 2 flipbook shows cell `frame` (left to right, top to bottom) whatever the frame: the
+/// sprite's centre has that cell's color.
+#[test]
+fn flipbook_frame_selects_the_right_cell() {
+    let Some(mut r) = renderer() else { return };
+    let expected = [
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [0.0, 0.0, 1.0],
+        [1.0, 1.0, 1.0],
+    ];
+    for (frame, want) in expected.iter().enumerate() {
+        let mut scene = scene_from(Vec3::new(0.0, 0.0, 4.0));
+        let texture = scene.assets.insert_texture("cells", cells());
+        let material = scene.material(
+            "flipbook",
+            common::M1 {
+                base_color_texture: Some(texture),
+                ..unlit([1.0; 4])
+            },
+        );
+        let sprites = Sprites {
+            size: [2.0, 2.0],
+            cell: Some(frame as u32),
+            renderer: "blend: PremultipliedAlpha, lighting: Unlit, facing: Camera, sort: None, flipbook: Some((columns: 2, rows: 2))".into(),
+            ..Sprites::default()
+        };
+        let effect = sprites.add(&mut scene, &material, "flipbook");
+        play(&mut scene, &effect, Vec3::ZERO, 0);
+        let image = render_after(&mut r, &mut scene, 1);
+        let p = pixel(&image, SIZE / 2, SIZE / 2);
+        let got = [linear(p[0]), linear(p[1]), linear(p[2])];
+        for c in 0..3 {
+            assert!(
+                (got[c] - want[c]).abs() < 0.05,
+                "frame {frame}: centre {got:?}, cell color {want:?}"
+            );
+        }
+    }
+}
+
+/// A soft sprite in front of an opaque wall fades with its distance from the wall over the fade
+/// distance: none of it at the surface, half at half the distance, all of it beyond.
+#[test]
+fn soft_fade_reaches_zero_at_the_surface() {
+    let Some(mut r) = renderer() else { return };
+    let fade = 1.0;
+    let measure = |r: &mut Renderer, gap: f32| {
+        let mut scene = scene_from(Vec3::new(0.0, 0.0, 5.0));
+        let wall = scene.material("wall", unlit([0.0, 0.0, 0.0, 1.0]));
+        scene.mesh(
+            "cube",
+            wall,
+            Vec3::new(0.0, 0.0, -0.5),
+            Quat::IDENTITY,
+            Vec3::new(8.0, 8.0, 1.0),
+        );
+        let material = white(&mut scene);
+        let sprites = Sprites {
+            start: Vec3::new(0.0, 0.0, gap),
+            size: [1.0, 1.0],
+            renderer: format!(
+                "blend: Additive, lighting: Unlit, facing: Camera, sort: None, soft_fade: Some({fade:?})"
+            ),
+            ..Sprites::default()
+        };
+        let effect = sprites.add(&mut scene, &material, "soft");
+        play(&mut scene, &effect, Vec3::ZERO, 0);
+        let image = render_after(r, &mut scene, 1);
+        luma(&image, SIZE / 2, SIZE / 2)
+    };
+    // The prepass draws the normals target without VSM and depth only with it.
+    for technique in [ShadowTechnique::csm, ShadowTechnique::vsm] {
+        r.set_shadows(technique);
+        let at_surface = measure(&mut r, 0.004);
+        let half = measure(&mut r, 0.5);
+        let beyond = measure(&mut r, 2.0);
+        eprintln!(
+            "soft fade ({technique:?}): {at_surface} at the surface, {half} at half, {beyond} beyond"
+        );
+        assert!(
+            at_surface < 0.02,
+            "{technique:?}: at the surface: {at_surface}"
+        );
+        assert!(
+            (half - 0.5).abs() < 0.05,
+            "{technique:?}: at half the distance: {half}"
+        );
+        assert!(
+            beyond > 0.97,
+            "{technique:?}: beyond the distance: {beyond}"
+        );
+    }
+}
+
+/// Two overlapping sprites of one sorted emitter, the far one blue and the near one red, half
+/// transparent: the near one ends on top whichever id it has; unsorted, the later id does.
+/// At equal depths the higher id draws last (ties broken by `Id`).
+#[test]
+fn sprites_sort_back_to_front_within_an_emitter() {
+    let Some(mut r) = renderer() else { return };
+    let red = [0.8, 0.0, 0.0, 0.6];
+    let blue = [0.0, 0.0, 0.8, 0.6];
+    let mut centre = |near_first: bool, sort: &str, step_z: f32| {
+        let mut scene = scene_from(Vec3::new(0.0, 0.0, 5.0));
+        let material = white(&mut scene);
+        let (start, even, odd) = match near_first {
+            true => (Vec3::new(0.0, 0.0, 0.5), red, blue),
+            false => (Vec3::new(0.0, 0.0, -0.5), blue, red),
+        };
+        let sprites = Sprites {
+            count: 2,
+            start,
+            step: Vec3::new(0.0, 0.0, if near_first { -step_z } else { step_z }),
+            size: [1.5, 1.5],
+            even,
+            odd,
+            renderer: format!(
+                "blend: PremultipliedAlpha, lighting: Unlit, facing: Camera, sort: {sort}"
+            ),
+            ..Sprites::default()
+        };
+        let effect = sprites.add(&mut scene, &material, "pair");
+        play(&mut scene, &effect, Vec3::ZERO, 0);
+        let p = pixel(&render_after(&mut r, &mut scene, 1), SIZE / 2, SIZE / 2);
+        (linear(p[0]), linear(p[2]))
+    };
+    for near_first in [true, false] {
+        let (red_c, blue_c) = centre(near_first, "ViewDepth", 1.0);
+        assert!(
+            red_c > 1.5 * blue_c,
+            "sorted, near first {near_first}: red {red_c}, blue {blue_c}"
+        );
+    }
+    // Unsorted: id 1 (the far blue one here) draws over id 0.
+    let (red_c, blue_c) = centre(true, "None", 1.0);
+    assert!(blue_c > 1.5 * red_c, "unsorted: red {red_c}, blue {blue_c}");
+    // Equal depths: id 1 draws last.
+    let (red_c, blue_c) = centre(true, "ViewDepth", 0.0);
+    assert!(blue_c > 1.5 * red_c, "tied: red {red_c}, blue {blue_c}");
+}
+
+/// A sprite between two glass panels draws between them (V5): the centre pixel matches
+/// compositing far panel, sprite, near panel back to front, not the sprite before or after both.
+#[test]
+fn particles_sort_with_translucent_surfaces() {
+    let Some(mut r) = renderer() else { return };
+    let near = [0.8, 0.0, 0.0, 0.5];
+    let far = [0.0, 0.0, 0.8, 0.5];
+    let spark = [0.0, 0.8, 0.0, 0.5];
+    for sprite_z in [0.0f32, 1.5, -1.5] {
+        let mut scene = scene_from(Vec3::new(0.0, 0.0, 6.0));
+        for (name, color, z) in [("near", near, 1.0), ("far", far, -1.0)] {
+            let mut m = unlit(color);
+            m.alpha_mode = AlphaMode::Blend;
+            m.double_sided = true;
+            let m = scene.material(name, m);
+            scene.mesh(
+                "plane",
+                m,
+                Vec3::new(0.0, 0.0, z),
+                Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
+                Vec3::splat(3.0),
+            );
+        }
+        let material = white(&mut scene);
+        let sprites = Sprites {
+            size: [1.0, 1.0],
+            even: spark,
+            renderer: "blend: PremultipliedAlpha, lighting: Unlit, facing: Camera, sort: ViewDepth"
+                .into(),
+            ..Sprites::default()
+        };
+        let effect = sprites.add(&mut scene, &material, "spark");
+        play(&mut scene, &effect, Vec3::new(0.0, 0.0, sprite_z), 0);
+        let p = pixel(&render_after(&mut r, &mut scene, 1), SIZE / 2, SIZE / 2);
+        let got = [linear(p[0]), linear(p[1]), linear(p[2])];
+        let over = |under: [f32; 3], c: [f32; 4]| -> [f32; 3] {
+            [0, 1, 2].map(|i| c[i] * c[3] + under[i] * (1.0 - c[3]))
+        };
+        let order: Vec<[f32; 4]> = match sprite_z {
+            z if z > 1.0 => vec![far, near, spark],
+            z if z < -1.0 => vec![spark, far, near],
+            _ => vec![far, spark, near],
+        };
+        let want = order.into_iter().fold([0.0; 3], over);
+        for c in 0..3 {
+            assert!(
+                (got[c] - want[c]).abs() < 0.03,
+                "sprite at z {sprite_z}: {got:?}, composited back to front {want:?}"
+            );
+        }
+    }
+}
+
+/// The vertex-pulling check (V2): sprites drawn by `DrawIndirect` from the finalized arguments
+/// give the same image as the same particles drawn directly with their alive counts.
+#[test]
+fn draw_indirect_matches_direct_draw() {
+    let Some(mut r) = renderer() else { return };
+    let mut scene = scene_from(Vec3::new(0.0, 1.0, 6.0));
+    let material = white(&mut scene);
+    let sprites = Sprites {
+        count: 24,
+        start: Vec3::new(-2.0, -1.0, -1.0),
+        step: Vec3::new(0.17, 0.09, 0.08),
+        size: [0.4, 0.3],
+        even: [0.9, 0.5, 0.2, 0.7],
+        odd: [0.2, 0.6, 0.9, 0.7],
+        renderer: "blend: PremultipliedAlpha, lighting: Unlit, facing: Camera, sort: ViewDepth"
+            .into(),
+        ..Sprites::default()
+    };
+    let effect = sprites.add(&mut scene, &material, "many");
+    play(&mut scene, &effect, Vec3::ZERO, 0);
+    play(&mut scene, &effect, Vec3::new(1.0, 0.5, 0.0), 0);
+    let indirect = render_after(&mut r, &mut scene, 1);
+    r.set_sprite_draws(SpriteDraws::Direct);
+    let direct = scene.render(&mut r, SIZE, SIZE);
+    r.set_sprite_draws(SpriteDraws::Indirect);
+    let lit = indirect
+        .rgba
+        .chunks(4)
+        .filter(|p| p[0] > 10 || p[2] > 10)
+        .count();
+    assert!(lit > 500, "the sprites cover {lit} pixels");
+    assert_eq!(
+        indirect.rgba, direct.rgba,
+        "indirect and direct draws differ"
+    );
+}
+
+/// A scene without effects records no Sparx pass, and renders byte for byte as it did before an
+/// effect was added to it and removed again.
+#[test]
+fn no_effects_render_byte_identical_to_before() {
+    let Some(mut r) = renderer() else { return };
+    let mut scene = scene_from(Vec3::new(0.0, 1.0, 6.0));
+    let floor = scene.material("floor", unlit([0.4, 0.5, 0.6, 1.0]));
+    scene.mesh(
+        "cube",
+        floor,
+        Vec3::new(0.0, -1.0, 0.0),
+        Quat::IDENTITY,
+        Vec3::new(6.0, 0.2, 6.0),
+    );
+    let before = scene.render(&mut r, SIZE, SIZE);
+    let sparx = |r: &Renderer| {
+        r.stats()
+            .passes
+            .iter()
+            .filter(|p| p.starts_with("sparx."))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    assert!(
+        sparx(&r).is_empty(),
+        "passes without effects: {:?}",
+        sparx(&r)
+    );
+    let material = white(&mut scene);
+    let effect = Sprites::default().add(&mut scene, &material, "brief");
+    let entity = play(&mut scene, &effect, Vec3::ZERO, 0);
+    let with = render_after(&mut r, &mut scene, 1);
+    assert!(
+        sparx(&r).contains(&"sparx.simulate".to_owned()),
+        "{:?}",
+        sparx(&r)
+    );
+    assert_ne!(with.rgba, before.rgba, "the effect draws");
+    scene.world.despawn(entity).unwrap();
+    let after = scene.render(&mut r, SIZE, SIZE);
+    assert!(
+        sparx(&r).is_empty(),
+        "passes after the effect went: {:?}",
+        sparx(&r)
+    );
+    assert_eq!(
+        before.rgba, after.rgba,
+        "the scene changed after an effect came and went"
+    );
+}
+
+/// Golden: two layers of half-transparent sprites, sorted, the layers crossing at equal depths
+/// (ties by `Id`). Blessed on Metal only (pre-release testing); run with `--ignored`.
+#[test]
+#[ignore = "golden blessed on Metal only: plans/README.md, pre-release testing"]
+fn sorted_alpha_sprites_draw_back_to_front() {
+    let Some(mut r) = renderer() else { return };
+    let mut scene = scene_from(Vec3::new(0.0, 0.5, 5.0));
+    let material = white(&mut scene);
+    let sprites = Sprites {
+        count: 16,
+        start: Vec3::new(-1.5, -0.5, -1.5),
+        step: Vec3::new(0.2, 0.06, 0.2),
+        size: [0.9, 0.9],
+        even: [0.9, 0.3, 0.1, 0.6],
+        odd: [0.1, 0.4, 0.9, 0.6],
+        renderer: "blend: PremultipliedAlpha, lighting: Unlit, facing: Camera, sort: ViewDepth"
+            .into(),
+        ..Sprites::default()
+    };
+    let effect = sprites.add(&mut scene, &material, "layers");
+    play(&mut scene, &effect, Vec3::ZERO, 0);
+    let image = render_after(&mut r, &mut scene, 1);
+    common::golden_in("m11_sparx", "sprite_sorted_alpha", &image);
+}
+
+/// Goldens of the sprite renderer: additive camera-facing sprites, velocity-stretched sprites
+/// and a flipbook. Blessed on Metal only (pre-release testing); run with `--ignored`.
+#[test]
+#[ignore = "goldens blessed on Metal only: plans/README.md, pre-release testing"]
+fn renderer_goldens() {
+    let Some(mut r) = renderer() else { return };
+    let mut images = Vec::new();
+    for (name, renderer, velocity) in [
+        (
+            "sprite_additive",
+            "blend: Additive, lighting: Unlit, facing: Camera, sort: None",
+            Vec3::ZERO,
+        ),
+        (
+            "sprite_velocity",
+            "blend: PremultipliedAlpha, lighting: Unlit, facing: Velocity, sort: ViewDepth",
+            Vec3::new(1.0, 2.0, 0.0),
+        ),
+        (
+            "sprite_clip",
+            "blend: AlphaClip, lighting: Unlit, facing: Camera, sort: None",
+            Vec3::ZERO,
+        ),
+    ] {
+        let mut scene = scene_from(Vec3::new(0.0, 0.5, 5.0));
+        let material = white(&mut scene);
+        let sprites = Sprites {
+            count: 12,
+            start: Vec3::new(-1.6, -0.8, 0.0),
+            step: Vec3::new(0.3, 0.15, -0.1),
+            velocity,
+            size: [0.5, 0.25],
+            even: [0.9, 0.6, 0.2, 0.7],
+            odd: [0.3, 0.8, 0.4, 0.4],
+            renderer: renderer.into(),
+            ..Sprites::default()
+        };
+        let effect = sprites.add(&mut scene, &material, name);
+        play(&mut scene, &effect, Vec3::ZERO, 0);
+        images.push((name, render_after(&mut r, &mut scene, 1)));
+    }
+    let refs: Vec<(&str, &Image)> = images.iter().map(|(n, i)| (*n, i)).collect();
+    common::assert_goldens_in("m11_sparx", &refs);
+}
+
+/// Bright pixels (any channel over 128) in `image`.
+fn bright(image: &Image) -> usize {
+    image
+        .rgba
+        .chunks(4)
+        .filter(|p| p[0] > 128 || p[1] > 128 || p[2] > 128)
+        .count()
+}
+
+/// Renders `frames` frames of one particle step each (steps numbered from 1), calling `each`
+/// with the frame number before it renders; returns the last image.
+fn run_frames(
+    r: &mut Renderer,
+    scene: &mut Scene,
+    frames: u64,
+    mut each: impl FnMut(&mut Scene, u64),
+) -> Image {
+    let mut image = None;
+    for f in 1..=frames {
+        each(scene, f);
+        steps(r, f, 1);
+        image = Some(scene.render(r, SIZE, SIZE));
+    }
+    image.unwrap()
+}
+
+/// The real frame binds the camera prepass's depth to `scene_depth`: a world-space sprite falling
+/// onto an opaque floor through `collide_depth` comes to rest on it (visible); without the module
+/// it falls through and the floor hides it.
+#[test]
+fn real_frame_binds_the_scene_depth() {
+    let Some(mut r) = renderer() else { return };
+    let mut visible = |collide: bool| {
+        let mut scene = scene_from(Vec3::new(0.0, 2.0, 6.0));
+        let floor = scene.material("floor", unlit([0.05, 0.05, 0.05, 1.0]));
+        scene.mesh(
+            "cube",
+            floor,
+            Vec3::new(0.0, -0.5, 0.0),
+            Quat::IDENTITY,
+            Vec3::new(10.0, 1.0, 10.0),
+        );
+        let material = white(&mut scene);
+        let update = match collide {
+            true => {
+                r#", (module: "builtin:vfx-module/gravity"), (module: "builtin:vfx-module/collide_depth", args: { "restitution": Lit(F32(0.0)) })"#
+            }
+            false => r#", (module: "builtin:vfx-module/gravity")"#,
+        };
+        let sprites = Sprites {
+            start: Vec3::new(0.0, 2.0, 0.0),
+            size: [0.5, 0.5],
+            sim_space: "World",
+            update_more: update.into(),
+            renderer: "blend: PremultipliedAlpha, lighting: Unlit, facing: Camera, sort: None"
+                .into(),
+            ..Sprites::default()
+        };
+        let effect = sprites.add(&mut scene, &material, &format!("drop_{collide}"));
+        play(&mut scene, &effect, Vec3::ZERO, 0);
+        bright(&run_frames(&mut r, &mut scene, 90, |_, _| {}))
+    };
+    let (with, without) = (visible(true), visible(false));
+    eprintln!("scene_depth: {with} bright pixels with collide_depth, {without} without");
+    // Its centre rests on the floor, so the upper half shows (a 0.5 m square at 6 m is ~140 px).
+    assert!(with > 40, "the sprite rests on the floor: {with}");
+    assert_eq!(without, 0, "without collision it falls through the floor");
+}
+
+/// The real frame feeds each effect entity's transform history to the `transform` interface: a
+/// world-space burst with `inherit_velocity`, spawned while its entity moves along +x, drifts
+/// right; with factor 0 it stays at the origin.
+#[test]
+fn real_frame_binds_the_transform_history() {
+    let Some(mut r) = renderer() else { return };
+    let mut centroid = |factor: f32| {
+        let mut scene = scene_from(Vec3::new(0.0, 0.0, 8.0));
+        let material = white(&mut scene);
+        let sprites = Sprites {
+            size: [0.4, 0.4],
+            sim_space: "World",
+            burst_at: 0.1,
+            spawn_more: format!(
+                r#", (module: "builtin:vfx-module/inherit_velocity", args: {{ "factor": Lit(F32({factor:?})) }})"#
+            ),
+            ..Sprites::default()
+        };
+        let effect = sprites.add(&mut scene, &material, &format!("drift_{factor}"));
+        let entity = play(&mut scene, &effect, Vec3::ZERO, 0);
+        // 3 m/s along +x: 0.05 m per 1/60 s tick.
+        let image = run_frames(&mut r, &mut scene, 40, |scene, f| {
+            let t = concordia_scene::builtin::Transform {
+                translation: Vec3::new(0.05 * f as f32 - 3.0, 0.0, -20.0),
+                rotation: Quat::IDENTITY,
+                scale: Vec3::ONE,
+            };
+            scene.world.insert(entity, t).unwrap();
+        });
+        let (mut sum, mut n) = (0.0, 0.0);
+        for y in 0..SIZE {
+            for x in 0..SIZE {
+                if pixel(&image, x, y)[0] > 128 {
+                    sum += x as f32;
+                    n += 1.0;
+                }
+            }
+        }
+        assert!(
+            n > 20.0,
+            "factor {factor}: the sprite is on screen ({n} pixels)"
+        );
+        sum / n
+    };
+    let (still, drifting) = (centroid(0.0), centroid(1.0));
+    eprintln!("transform: centroid x {still} at factor 0, {drifting} at factor 1");
+    assert!(
+        (still - SIZE as f32 / 2.0).abs() < 2.0,
+        "factor 0 stays at the origin: {still}"
+    );
+    // About 3 m/s × 33 steps / 60 ≈ 1.6 m right at 8 m: well over 10 pixels.
+    assert!(
+        drifting > still + 10.0,
+        "factor 1 drifts right: {drifting} against {still}"
+    );
+}
+
+const TINT: &str = r#"ModuleDescriptor(
+    doc: "Colors each particle by a texture's centre.",
+    interfaces: ["texture"],
+    params: { "image": (default: U32(0), doc: "The texture's slot.", range: None, ty: U32) },
+    reads: {},
+    stages: [Spawn],
+    writes: { "color": Float4 },
+)"#;
+
+const TINT_SLANG: &str = "void tint(in TintReads r, inout TintWrites w, TintParams p, SparxCtx ctx)
+{
+    w.color = sparx_texture_sample(ctx, p.image, float2(0.5, 0.5));
+}
+";
+
+/// The real frame binds texture assets to the `texture` interface: a module coloring particles
+/// from a solid green texture asset draws green sprites.
+#[test]
+fn real_frame_binds_texture_assets() {
+    let Some(mut r) = renderer() else { return };
+    let mut scene = scene_from(Vec3::new(0.0, 0.0, 4.0));
+    let green = scene.assets.insert_texture(
+        "green",
+        TextureData {
+            width: 4,
+            height: 4,
+            format: TextureFormat::Rgba8Srgb,
+            mips: vec![[0u8, 255, 0, 255].repeat(16)],
+        },
+    );
+    let tint = common::sparx::module(&mut scene.assets, "tint", TINT, TINT_SLANG);
+    let material = white(&mut scene);
+    let sprites = Sprites {
+        size: [1.5, 1.5],
+        spawn_more: format!(r#", (module: "{tint}", args: {{ "image": Texture("{green}") }})"#),
+        ..Sprites::default()
+    };
+    let effect = sprites.add(&mut scene, &material, "tinted");
+    play(&mut scene, &effect, Vec3::ZERO, 0);
+    let p = pixel(&render_after(&mut r, &mut scene, 1), SIZE / 2, SIZE / 2);
+    assert!(
+        p[1] > 200 && p[0] < 30 && p[2] < 30,
+        "the sprite takes the texture's green: {p:?}"
+    );
+}
+
+/// Reports (never asserts, V10) the forward pass's GPU time drawing 250,000 additive sprites of
+/// about 8 pixels at 1920 × 1080, against the same scene without them. Run with `--ignored`.
+#[test]
+#[ignore = "a measurement (V10): run by hand with --ignored --nocapture"]
+fn sprite_draw_cost_is_reported() {
+    let Some(mut r) = renderer() else { return };
+    r.set_perf_mode(true);
+    let mut scene = scene_from(Vec3::new(0.0, 0.0, 10.0));
+    let material = white(&mut scene);
+    // 8 px of 1080 at 10 m with a 0.8 rad field of view: 2 · 10 · tan 0.4 / 1080 · 8 m.
+    let px8 = 2.0 * 10.0 * 0.4f32.tan() / 1080.0 * 8.0;
+    let sprites = Sprites {
+        count: 250_000,
+        size: [px8, px8],
+        even: [1.0, 0.9, 0.7, 0.2],
+        odd: [0.7, 0.8, 1.0, 0.2],
+        spawn_more: r#", (module: "builtin:vfx-module/spawn_box", args: { "extent": Lit(Float3((7.0, 4.0, 0.5))) })"#.into(),
+        renderer: "blend: Additive, lighting: Unlit, facing: Camera, sort: None".into(),
+        ..Sprites::default()
+    };
+    let effect = sprites.add(&mut scene, &material, "motes");
+    let size = (1920, 1080);
+    let without = common::median_pass_times(&mut r, &mut scene, size, 30);
+    let entity = play(&mut scene, &effect, Vec3::ZERO, 0);
+    steps(&mut r, 1, 1);
+    let with = common::median_pass_times(&mut r, &mut scene, size, 30);
+    let image = scene.render(&mut r, 1920, 1080);
+    let lit = image.rgba.chunks(4).filter(|p| p[0] > 0).count();
+    scene.world.despawn(entity).unwrap();
+    let forward =
+        |t: &std::collections::BTreeMap<String, f64>| t.get("forward").copied().unwrap_or(f64::NAN);
+    eprintln!(
+        "250k additive 8 px sprites at 1080p ({:?}): forward {:.3} ms with, {:.3} ms without: {:.3} ms for the sprites; frame {:.3} against {:.3} ms; {lit} pixels lit",
+        common::backend(),
+        forward(&with),
+        forward(&without),
+        forward(&with) - forward(&without),
+        with["frame"],
+        without["frame"],
+    );
+}

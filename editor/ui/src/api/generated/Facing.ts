@@ -3,4 +3,13 @@
 /**
  * Which way a sprite faces.
  */
-export type Facing = "Camera" | "Velocity";
+export type Facing =
+  | "Camera"
+  | "Velocity"
+  | {
+      /**
+       * @minItems 3
+       * @maxItems 3
+       */
+      Axis: [number, number, number];
+    };

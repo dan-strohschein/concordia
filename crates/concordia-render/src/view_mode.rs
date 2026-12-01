@@ -135,6 +135,11 @@ impl ViewMode {
         self != Self::gi_only
     }
 
+    /// Whether Sparx's particles are simulated and drawn (M11 11.8: the lit and unlit views).
+    pub(crate) fn draws_particles(self) -> bool {
+        matches!(self, Self::lit | Self::unlit)
+    }
+
     /// Whether the environment's sky is drawn behind the scene.
     pub(crate) fn draws_sky(self) -> bool {
         matches!(

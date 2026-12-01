@@ -198,6 +198,8 @@ pub struct Renderer {
     /// GPU copies of forgotten assets; the next frame takes them and frees them when it retires,
     /// after every earlier frame that may still read them.
     retired: FrameResources,
+    /// Sparx's effects: simulation, definitions, queued particle steps (M11 11.8).
+    particles: crate::sparx::effects::Particles,
     /// Skinned meshes already reported as drawn at their bind pose.
     unskinnable: std::collections::BTreeSet<AssetRef>,
     /// Entities whose invalid `Representation` was logged.
@@ -266,6 +268,8 @@ struct FrameBlocks {
     /// The meshlet path's mesh table (two `uint4` per mesh; see `meshlet::mesh_row`).
     meshes: Vec<u8>,
     order: Vec<DrawOrder>,
+    /// Each material's first row in `materials` (Sparx's sprites name theirs, M11 11.8).
+    rows: BTreeMap<AssetRef, u32>,
 }
 
 /// Everything `execute` records for one frame.
@@ -325,6 +329,10 @@ struct FramePlan<'a> {
     uploads: CommandList,
     /// Editor overlay triangles (see `overlay::triangles`), drawn after tonemapping.
     overlay: Vec<f32>,
+    /// Sparx's simulation and sort commands (M11 11.8), when the frame has effects.
+    particles: Option<(Vec<Command>, Vec<Command>)>,
+    /// Whether the forward pass samples the prepass's depth (soft particles).
+    scene_depth: bool,
     /// The editor grid's pipeline and push constants, drawn after the scene in the forward pass.
     grid: Option<(Pipeline, Vec<u8>)>,
     /// The tonemapper (`Linear` for debug views, which show their data as is).
@@ -529,6 +537,7 @@ impl Renderer {
             vsm_res: Default::default(),
             programs,
             retired: FrameResources::default(),
+            particles: Default::default(),
             unskinnable: std::collections::BTreeSet::new(),
             invalid_representations: std::collections::BTreeSet::new(),
             hint_warned: std::collections::BTreeSet::new(),
@@ -862,6 +871,27 @@ impl Renderer {
     /// Light and overflow counts of the last frame.
     pub fn stats(&self) -> RenderStats {
         self.stats.clone()
+    }
+
+    /// Queues particle steps (`VfxPlay::take_frame`) for the next frame that has effects,
+    /// keeping at most the newest `max` (`[vfx] max_catch_up_ticks`).
+    pub fn queue_particle_steps(
+        &mut self,
+        steps: &[concordia_sparx::engine::ParticleStep],
+        max: usize,
+    ) {
+        self.particles.queue_steps(steps, max);
+    }
+
+    /// Where Sparx writes generated kernels (the project DDC's `sparx-kernels`).
+    pub fn set_sparx_kernel_store(&mut self, store: concordia_sparx::codegen::KernelStore) {
+        self.particles.set_store(store);
+    }
+
+    /// How sprites are drawn (tests only: `Direct` reads counts back, a host wait).
+    #[doc(hidden)]
+    pub fn set_sprite_draws(&mut self, mode: crate::sparx::SpriteDraws) {
+        self.particles.set_mode(mode);
     }
 
     /// The closure budget materials are fitted to.
@@ -1249,9 +1279,41 @@ impl Renderer {
         // The camera prepass runs for virtual shadow maps or what GI reads, with the normals target
         // when GI, the `prepass_normals` view or a readback asks (M9 9.0b4).
         let needs = self.gi.needs();
-        let normals_on =
-            needs.normals || view_mode == crate::ViewMode::prepass_normals || self.prepass_readback;
-        let prepass_on = vsm_on || needs.prepass() || normals_on;
+        // Soft-faded sprites read the opaque scene's depth from the prepass (M11 11.8); its
+        // depth-only draws need VSM's depth views, so without VSM it draws the normals target.
+        let effect_set = crate::sparx::effects::EffectSet {
+            shared: &device_arc,
+            device: device_arc.as_ref(),
+            compiler: self.pipelines.compiler(),
+            effects: &world.effects,
+            decoded: resolved.effects(),
+            modules: resolved.vfx_modules(),
+        };
+        let particles_on = view_mode.draws_particles() && !world.effects.is_empty();
+        let vfx_interfaces = match particles_on {
+            true => self.particles.interfaces(&effect_set)?,
+            false => Default::default(),
+        };
+        let soft_particles = particles_on
+            && (crate::sparx::effects::Particles::wants_scene_depth(
+                &world.effects,
+                resolved.effects(),
+            ) || vfx_interfaces.contains("scene_depth"));
+        let normals_on = needs.normals
+            || view_mode == crate::ViewMode::prepass_normals
+            || self.prepass_readback
+            || (soft_particles && !vsm_on);
+        let prepass_on = vsm_on || needs.prepass() || normals_on || soft_particles;
+        let scene_depth = match soft_particles {
+            true => Some(frame.texture(device.create_texture(&desc(
+                (width, height),
+                crate::pipelines::DEPTH,
+                SampleCount::X1,
+                TextureUsage::RENDER_TARGET | TextureUsage::SAMPLED | TextureUsage::BINDLESS,
+                "prepass_depth",
+            ))?)),
+            false => None,
+        };
         let normals_target = match normals_on {
             true => Some(frame.texture(device.create_texture(&desc(
                 (width, height),
@@ -1372,6 +1434,7 @@ impl Renderer {
             materials: material_bytes,
             meshes: mesh_table,
             order,
+            rows: material_rows,
         } = blocks?;
         let visibility_buf = self.visibility_buffer.ensure(
             device,
@@ -1495,6 +1558,7 @@ impl Renderer {
         let meshlet_geometry = Geometry::of(route);
         let mut path_draws: Vec<crate::meshlet::PathDraw<BucketKey>> = Vec::new();
         let mut draws: Vec<Draw> = Vec::with_capacity(order.len());
+        let mut draw_depths: Vec<f32> = Vec::with_capacity(order.len());
         let mut casters: Vec<ShadowDraw> = Vec::new();
         let mut prepass_draws: Vec<ShadowDraw> = Vec::new();
         let mut translucent_depth_draws: Vec<ShadowDraw> = Vec::new();
@@ -1649,17 +1713,72 @@ impl Renderer {
                 Some(d) if d.batch == batch && d.first + d.instances == instance => {
                     d.instances += 1
                 }
-                _ => draws.push(Draw {
-                    pipeline,
-                    push: push.bytes(),
-                    vertices: mesh.count,
-                    instances: 1,
-                    batch,
-                    first: instance,
-                    blend,
+                _ => draws.push({
+                    // The blended draws' sort key (`instance_data`), for placing particles.
+                    let (lo, hi) = placed.bounds;
+                    draw_depths.push(
+                        view_m
+                            .transform_point3(placed.world.transform_point3((lo + hi) / 2.0))
+                            .z,
+                    );
+                    Draw {
+                        pipeline,
+                        push: push.bytes(),
+                        vertices: mesh.count,
+                        instances: 1,
+                        batch,
+                        first: instance,
+                        blend,
+                        command: None,
+                    }
                 }),
             }
         }
+        let vfx_textures: BTreeMap<String, Texture> = self
+            .assets
+            .textures
+            .iter()
+            .map(|(r, (t, _))| (r.to_string(), *t))
+            .collect();
+        let effect_set = crate::sparx::effects::EffectSet {
+            shared: &device_arc,
+            device: device_arc.as_ref(),
+            compiler: self.pipelines.compiler(),
+            effects: &world.effects,
+            decoded: resolved.effects(),
+            modules: resolved.vfx_modules(),
+        };
+        let particles = match particles_on {
+            true => self.particles.prepare(
+                &crate::sparx::effects::ParticleInput {
+                    set: effect_set,
+                    view_proj,
+                    view: view_m,
+                    eye: eye(&view.world),
+                    materials: &material_rows,
+                    tables: (frame_i, mat_i),
+                    samples,
+                    scene_depth: match scene_depth {
+                        Some(texture) => Some(crate::sparx::effects::SceneDepth {
+                            texture,
+                            index: device.texture_index(texture)?.0,
+                            size: (width.get(), height.get()),
+                        }),
+                        None => None,
+                    },
+                    textures: &vfx_textures,
+                },
+                &mut up,
+            )?,
+            false => None,
+        };
+        let particles = particles.map(|p| {
+            p.keep.iter().for_each(|b| {
+                frame.keep(*b);
+            });
+            merge_particles(&mut draws, &draw_depths, p.draws);
+            (p.simulate, p.sort)
+        });
         let capture = self.capture_pass(
             device,
             world,
@@ -1897,6 +2016,7 @@ impl Renderer {
                 early,
                 late,
                 normals,
+                depth: scene_depth,
             }
         });
         let shadow = shadows.map(|(_, settings, maps)| ShadowJob {
@@ -1980,6 +2100,8 @@ impl Renderer {
             },
             ui,
             cloth: garments.commands,
+            particles,
+            scene_depth: scene_depth.is_some(),
         };
         let resolved = plan.temporal.is_some();
         self.stats.temporal = match &plan.temporal {
@@ -2483,6 +2605,7 @@ impl Renderer {
             materials: material_bytes,
             meshes,
             order,
+            rows: indices,
         })
     }
 
@@ -2824,6 +2947,8 @@ impl Renderer {
             tonemap: tonemap_mode,
             ui,
             cloth,
+            particles,
+            scene_depth,
         } = plan;
         let job = &job;
         let device = self.device.clone();
@@ -2908,6 +3033,7 @@ impl Renderer {
         let mut sampled = shadow_maps;
         let mut prepass_normals = None;
         let mut prepass_lobes = None;
+        let mut scene_depth_read = None;
         let over = match prepass {
             Some(p) => {
                 let (prepass_targets, over) = crate::forward_pass::add_prepass(
@@ -2918,6 +3044,10 @@ impl Renderer {
                     meshlets.as_ref(),
                 );
                 let depths = prepass_targets.marking_depths();
+                if scene_depth {
+                    sampled.push(prepass_targets.depth);
+                    scene_depth_read = Some(prepass_targets.depth);
+                }
                 prepass_normals = prepass_targets.normals;
                 prepass_lobes = prepass_targets.lobes;
                 // The `prepass_normals` view reads the target in the forward pass.
@@ -2958,6 +3088,10 @@ impl Renderer {
             let prepass = prepass_normals.map(|n| (n, prepass_lobes));
             let names = crate::gi::photon::capture::add_capture(&mut graph, capture, prepass);
             self.gi.note_passes(&names);
+        }
+        if let Some((simulate, sort)) = particles {
+            // After the prepass: the `scene_depth` interface reads this frame's depth.
+            crate::sparx::effects::add_passes(&mut graph, (simulate, sort), scene_depth_read);
         }
         let targets = add_forward(
             &mut graph,
@@ -4002,4 +4136,45 @@ fn shadow_key(casters: u64, cascades: &[Cascade], resolution: u32, maps: &[(Text
         .iter()
         .for_each(|c| hash_matrix(&c.view_proj, &mut h));
     h.finish()
+}
+
+/// Places each particle draw among the blended draws (after the opaque ones, which `draws` lists
+/// first) by its instance's view depth, back to front as `instance_data` orders them; a particle
+/// draw follows the surfaces at its own depth (V5).
+fn merge_particles(
+    draws: &mut Vec<Draw>,
+    depths: &[f32],
+    particles: Vec<crate::sparx::effects::ParticleDraw>,
+) {
+    let opaque = draws.iter().take_while(|d| !d.blend).count();
+    let blended: Vec<(f32, Draw)> = depths[opaque..]
+        .iter()
+        .copied()
+        .zip(draws.drain(opaque..))
+        .collect();
+    let mut particles: Vec<(f32, Draw)> = particles
+        .into_iter()
+        .map(|p| {
+            let draw = Draw {
+                pipeline: p.pipeline,
+                push: p.push,
+                vertices: 0,
+                instances: 0,
+                batch: (p.pipeline, u32::MAX, u32::MAX, u32::MAX),
+                first: 0,
+                blend: true,
+                command: Some(p.command),
+            };
+            (p.depth, draw)
+        })
+        .collect();
+    particles.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut particles = particles.into_iter().peekable();
+    for (depth, draw) in blended {
+        while let Some((_, p)) = particles.next_if(|(d, _)| *d < depth) {
+            draws.push(p);
+        }
+        draws.push(draw);
+    }
+    draws.extend(particles.map(|(_, p)| p));
 }

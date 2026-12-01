@@ -594,3 +594,59 @@ fn embers_fixture_reports_the_modules_it_lacks() {
     );
     assert!(found.iter().all(|e| e.kind == DiagnosticKind::Schema));
 }
+
+/// A sprite reads its size and color from attributes that exist with the types it reads (M11
+/// 11.8); its fade distance is positive and a fixed facing axis is a direction.
+#[test]
+fn sprite_renderer_settings_are_checked() {
+    let sprite = |fields: &str| {
+        format!(
+            r#"attributes: {{ "tint": Float4, "big": F32 }},
+            renderers: [Sprite(material: "asset:0193c1d4-0000-7000-8000-000000000001",
+                blend: PremultipliedAlpha, lighting: Unlit, facing: Camera, sort: ViewDepth{fields})]"#
+        )
+    };
+    let bad = |fields: &str| {
+        paths(&errors(&effect("", &sprite(fields))))
+            .iter()
+            .map(|p| p.to_string())
+            .collect::<Vec<_>>()
+    };
+    assert!(read_effect(&effect("", &sprite(""))).is_ok());
+    assert!(
+        read_effect(&effect(
+            "",
+            &sprite(r#", color_attr: "tint", soft_fade: Some(0.5)"#)
+        ))
+        .is_ok()
+    );
+    assert!(
+        read_effect(&effect(
+            "",
+            &sprite(", flipbook: Some((columns: 4, rows: 2))")
+        ))
+        .is_ok()
+    );
+    assert_eq!(
+        bad(r#", size_attr: "big""#),
+        ["/emitters/e/renderers/0/Sprite/size_attr"]
+    );
+    let typo = errors(&effect("", &sprite(r#", color_attr: "tnit""#)));
+    assert_eq!(paths(&typo), ["/emitters/e/renderers/0/Sprite/color_attr"]);
+    assert_eq!(typo[0].suggestion.as_deref(), Some("did you mean `tint`?"));
+    assert_eq!(
+        bad(", soft_fade: Some(0.0)"),
+        ["/emitters/e/renderers/0/Sprite/soft_fade"]
+    );
+    let axis = errors(&effect(
+        "",
+        &sprite("").replace("facing: Camera", "facing: Axis((0.0, 0.0, 0.0))"),
+    ));
+    assert_eq!(paths(&axis), ["/emitters/e/renderers/0/Sprite/facing/Axis"]);
+    // `lighting` has no default (Q16).
+    let missing = errors(&effect("", &sprite("").replace("lighting: Unlit, ", "")));
+    assert!(
+        missing.iter().any(|d| d.message.contains("lighting")),
+        "{missing:#?}"
+    );
+}

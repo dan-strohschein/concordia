@@ -4,6 +4,9 @@ use std::collections::BTreeMap;
 
 use concordia_assets::{AssetRef, Builtin, BuiltinAsset, Material, MeshData, TextureData};
 use concordia_core::id::AssetId;
+use concordia_sparx::Effect;
+use concordia_sparx::format::RendererDesc;
+use concordia_sparx::module_import::ProjectModule;
 
 pub use concordia_assets::AssetSource;
 
@@ -13,6 +16,10 @@ pub struct MemoryAssets {
     meshes: BTreeMap<AssetRef, MeshData>,
     materials: BTreeMap<AssetRef, Material>,
     textures: BTreeMap<AssetRef, TextureData>,
+    /// Sparx effects (`.vfx.ron`, M11 11.8).
+    effects: BTreeMap<AssetRef, Effect>,
+    /// Sparx project modules the effects use.
+    vfx_modules: BTreeMap<AssetRef, ProjectModule>,
 }
 
 /// The asset id under which in-memory assets live (sub-paths `<kind>/<name>`).
@@ -50,11 +57,27 @@ impl MemoryAssets {
         r
     }
 
+    /// Stores a Sparx effect and returns its reference.
+    pub fn insert_effect(&mut self, name: &str, effect: Effect) -> AssetRef {
+        let r = memory_ref("vfx", name);
+        self.effects.insert(r.clone(), effect);
+        r
+    }
+
+    /// Stores a Sparx project module and returns its reference (`asset:<id>#vfxmod/<name>`).
+    pub fn insert_vfx_module(&mut self, name: &str, module: ProjectModule) -> AssetRef {
+        let r = memory_ref("vfxmod", name);
+        self.vfx_modules.insert(r.clone(), module);
+        r
+    }
+
     /// Whether any asset under `reference` is stored.
     pub fn contains(&self, reference: &AssetRef) -> bool {
         self.meshes.contains_key(reference)
             || self.materials.contains_key(reference)
             || self.textures.contains_key(reference)
+            || self.effects.contains_key(reference)
+            || self.vfx_modules.contains_key(reference)
     }
 
     /// Moves every asset of `other` in (replacing same references).
@@ -62,6 +85,8 @@ impl MemoryAssets {
         self.meshes.extend(other.meshes);
         self.materials.extend(other.materials);
         self.textures.extend(other.textures);
+        self.effects.extend(other.effects);
+        self.vfx_modules.extend(other.vfx_modules);
     }
 
     /// References of every stored asset.
@@ -70,6 +95,18 @@ impl MemoryAssets {
             .keys()
             .chain(self.materials.keys())
             .chain(self.textures.keys())
+            .chain(self.effects.keys())
+            .chain(self.vfx_modules.keys())
+    }
+
+    /// The stored effects.
+    pub(crate) fn effects(&self) -> &BTreeMap<AssetRef, Effect> {
+        &self.effects
+    }
+
+    /// The stored project modules.
+    pub(crate) fn vfx_modules(&self) -> &BTreeMap<AssetRef, ProjectModule> {
+        &self.vfx_modules
     }
 
     pub(crate) fn meshes(&self) -> impl Iterator<Item = (&AssetRef, &MeshData)> {
@@ -92,6 +129,7 @@ impl MemoryAssets {
             .map(kind(AssetKind::Mesh))
             .chain(self.materials.keys().map(kind(AssetKind::Material)))
             .chain(self.textures.keys().map(kind(AssetKind::Texture)))
+            .chain(self.effects.keys().map(kind(AssetKind::Effect)))
     }
 }
 
@@ -101,6 +139,8 @@ pub(crate) enum AssetKind {
     Mesh,
     Material,
     Texture,
+    /// A Sparx effect (re-sent when it is re-imported, e.g. by `vfx` hot reload).
+    Effect,
 }
 
 /// The CPU asset data a frame of `world` needs that `held` does not report as already loaded:
@@ -124,6 +164,9 @@ pub fn resolve(
         if wanted(&out, &item.material) {
             add_material(&mut out, source, &item.material, held)?;
         }
+    }
+    for instance in &world.effects {
+        add_effect(&mut out, source, &instance.effect, held)?;
     }
     if let Some(env) = &world.environment
         && wanted(&out, &env.map)
@@ -158,6 +201,9 @@ pub(crate) fn reload(
                 out.textures.insert(reference.clone(), texture);
             }
             AssetKind::Material => add_material(&mut out, source, reference, held)?,
+            AssetKind::Effect => {
+                add_effect(&mut out, source, reference, &|r| r != reference && held(r))?
+            }
         }
     }
     Ok(out)
@@ -185,11 +231,132 @@ fn add_material(
     Ok(())
 }
 
+/// Adds effect `reference` (decoded every frame: its materials are resolved like the draws'), the
+/// materials its renderers name and the project modules its stacks use, unless held or present.
+fn add_effect(
+    out: &mut MemoryAssets,
+    source: &mut dyn AssetSource,
+    reference: &AssetRef,
+    held: &dyn Fn(&AssetRef) -> bool,
+) -> Result<(), crate::RenderError> {
+    // The render thread holds no effects (it decodes them each frame); the engine ships each once.
+    if held(reference) || out.effects.contains_key(reference) {
+        return Ok(());
+    }
+    let fail = |r: &AssetRef| {
+        let reference = r.to_string();
+        move |message: String| crate::RenderError::Asset { reference, message }
+    };
+    let bytes = source
+        .artifact(reference, concordia_assets::AssetKind::VfxEffect)
+        .map_err(fail(reference))?;
+    let effect: Effect =
+        postcard::from_bytes(&bytes).map_err(|e| fail(reference)(e.to_string()))?;
+    for material in effect_materials(&effect) {
+        if !out.materials.contains_key(&material) {
+            add_material(out, source, &material, held)?;
+        }
+    }
+    // Texture arguments (the `texture` interface) sample texture assets.
+    for texture in effect_textures(&effect) {
+        if !held(&texture) && !out.textures.contains_key(&texture) {
+            let data = source.texture(&texture).map_err(fail(&texture))?;
+            out.textures.insert(texture, data);
+        }
+    }
+    for module in effect_modules(&effect) {
+        if !held(&module) && !out.vfx_modules.contains_key(&module) {
+            let bytes = source
+                .artifact(&module, concordia_assets::AssetKind::VfxModule)
+                .map_err(fail(&module))?;
+            let code: ProjectModule =
+                postcard::from_bytes(&bytes).map_err(|e| fail(&module)(e.to_string()))?;
+            out.vfx_modules.insert(module, code);
+        }
+    }
+    out.effects.insert(reference.clone(), effect);
+    Ok(())
+}
+
+/// The materials an effect's renderers name (a name that isn't a reference is skipped; the
+/// renderer reports it).
+pub(crate) fn effect_materials(effect: &Effect) -> Vec<AssetRef> {
+    let mut out: Vec<AssetRef> = effect
+        .emitters
+        .values()
+        .flat_map(|e| &e.renderers)
+        .filter_map(|r| match r {
+            RendererDesc::Sprite { material, .. } | RendererDesc::Ribbon { material, .. } => {
+                Some(material.as_str())
+            }
+            RendererDesc::Mesh { material, .. } => material.as_deref(),
+        })
+        .filter_map(|m| m.parse().ok())
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// The texture assets an effect's module arguments sample.
+fn effect_textures(effect: &Effect) -> Vec<AssetRef> {
+    let mut out: Vec<AssetRef> = effect
+        .emitters
+        .values()
+        .flat_map(|e| e.spawn_stack.iter().chain(&e.update_stack))
+        .flat_map(|m| m.args.values())
+        .filter_map(|a| match a {
+            concordia_sparx::format::ParamValue::Texture(t) => t.parse().ok(),
+            _ => None,
+        })
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// The project modules (`asset:` references) an effect's stacks use.
+fn effect_modules(effect: &Effect) -> Vec<AssetRef> {
+    let mut out: Vec<AssetRef> = effect
+        .emitters
+        .values()
+        .flat_map(|e| e.spawn_stack.iter().chain(&e.update_stack))
+        .filter(|m| m.module.starts_with("asset:"))
+        .filter_map(|m| m.module.parse().ok())
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
 fn missing(reference: &AssetRef) -> String {
     format!("{reference} is not loaded")
 }
 
 impl AssetSource for MemoryAssets {
+    fn artifact(
+        &mut self,
+        reference: &AssetRef,
+        kind: concordia_assets::AssetKind,
+    ) -> Result<Vec<u8>, String> {
+        let encoded = match kind {
+            concordia_assets::AssetKind::VfxEffect => {
+                self.effects.get(reference).map(postcard::to_allocvec)
+            }
+            concordia_assets::AssetKind::VfxModule => {
+                self.vfx_modules.get(reference).map(postcard::to_allocvec)
+            }
+            other => {
+                return Err(format!(
+                    "{reference}: memory assets hold no {other:?} artifacts"
+                ));
+            }
+        };
+        encoded
+            .ok_or_else(|| missing(reference))?
+            .map_err(|e| format!("{reference}: {e}"))
+    }
+
     fn mesh(&mut self, reference: &AssetRef) -> Result<MeshData, String> {
         match Builtin::of(reference) {
             Some(BuiltinAsset::Mesh(m)) => Ok(m),
@@ -221,5 +388,24 @@ impl AssetSource for MemoryAssets {
                 .cloned()
                 .ok_or_else(|| missing(reference)),
         }
+    }
+}
+
+#[cfg(test)]
+mod effect_tests {
+    use super::*;
+
+    /// A re-imported effect is loaded again though the render thread holds it (hot reload,
+    /// M11 11.8.1), and its generation is tracked like a material's.
+    #[test]
+    fn a_stale_effect_is_reloaded_though_held() {
+        let text = r#"Effect(version: 1, emitters: {})"#;
+        let mut source = MemoryAssets::default();
+        let effect = source.insert_effect("e", concordia_sparx::read_effect(text).unwrap());
+        let kinds: Vec<_> = source.kinds().map(|(r, k)| (r.clone(), k)).collect();
+        assert_eq!(kinds, [(effect.clone(), AssetKind::Effect)]);
+        let held = |_: &AssetRef| true;
+        let again = reload(&[(effect.clone(), AssetKind::Effect)], &mut source, &held).unwrap();
+        assert!(again.effects().contains_key(&effect));
     }
 }
