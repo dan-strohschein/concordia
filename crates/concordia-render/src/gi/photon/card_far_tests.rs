@@ -8,8 +8,8 @@ use concordia_photon::clipmap::ClipmapSettings;
 use concordia_render_types::{candela, distance_window};
 
 use super::card_light::CardLightSettings;
-use super::surface_cache::{CacheTarget, CachedCard};
 use super::sdf_atlas::SdfAtlas;
+use super::surface_cache::{CacheTarget, CachedCard};
 use super::test_support::{Boxes, renderer_on, renderer_with_sky};
 use crate::{DirectionalLight, PointLight, Renderer};
 
@@ -204,7 +204,10 @@ fn assert_all_near(values: &[f32], want: f32, tolerance: f32, what: &str) {
         .iter()
         .copied()
         .fold(0.0f32, |w, v| w.max((v - want).abs()));
-    eprintln!("{what}: mean {}, want {want}, worst error {worst}", mean(values));
+    eprintln!(
+        "{what}: mean {}, want {want}, worst error {worst}",
+        mean(values)
+    );
     assert!(
         worst <= tolerance * want,
         "{what}: a texel is {worst} off {want} (mean {})",
@@ -353,7 +356,11 @@ fn far_geometry_shadows_punctual_lights_for_the_surface_cache() {
     .ground_radiance() else {
         return;
     };
-    assert_all_dark(&shadowed, lit, "the ground behind the far wall from the lamp");
+    assert_all_dark(
+        &shadowed,
+        lit,
+        "the ground behind the far wall from the lamp",
+    );
 }
 
 /// The far field is traced through its own distance fields (the atlas): sun rays passing a far
@@ -393,7 +400,10 @@ fn far_geometry_between_a_far_card_and_the_clipmap_shadows_it() {
     let to_sun = Vec3::new(0.0, 0.5, 1.0).normalize();
     let slab = (Vec3::new(0.0, -0.1, -40.0), Vec3::new(10.0, 0.2, 10.0));
     let lit = sunlit_by(Vec3::Y, to_sun);
-    let blocker = [cube((Vec3::new(0.0, 4.0, -32.0), Vec3::new(14.0, 6.0, 6.0)))];
+    let blocker = [cube((
+        Vec3::new(0.0, 4.0, -32.0),
+        Vec3::new(14.0, 6.0, 6.0),
+    ))];
     for (shapes, blocked) in [(&[][..], false), (&blocker[..], true)] {
         let Some((far, ..)) = Direct {
             sun: Some(to_sun),
