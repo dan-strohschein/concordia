@@ -137,6 +137,56 @@ pub fn compute_dispatch_writes_expected_values(device: &dyn Device, h: &Harness<
     );
 }
 
+/// A pipeline destroyed while submitted work uses it lives until that work is done (deferred,
+/// like buffers); its handle is stale at once, and making pipelines again reuses the slot.
+pub fn destroyed_pipeline_outlives_in_flight_work(device: &dyn Device, h: &Harness<'_>) {
+    const N: u32 = 65_536;
+    let out = upload(device, &vec![0u8; N as usize * 4]);
+    let pipeline = compute(device, h, "fill");
+    let mut list = CommandList::new("fill then destroy");
+    list.push(Command::SetPipeline(pipeline))
+        .push(push(&[device.buffer_index(out).unwrap().0, N], &[]))
+        .push(Command::Dispatch {
+            groups: [N / 64, 1, 1],
+        });
+    device
+        .submit(Submit {
+            queue: QueueKind::Graphics,
+            commands: &list,
+            wait: &[],
+            signal: &[],
+        })
+        .expect("submit");
+    device.destroy_pipeline(pipeline);
+    device.wait_idle().expect("wait idle");
+    let got = words(&download(device, out, u64::from(N) * 4));
+    assert!(
+        got.iter().enumerate().all(|(i, v)| *v == i as u32 * 3 + 1),
+        "the in-flight dispatch finished with its pipeline: {:?}",
+        &got[..8]
+    );
+    let mut stale = CommandList::new("stale pipeline");
+    stale.push(Command::SetPipeline(pipeline));
+    assert!(
+        matches!(
+            device.submit(Submit {
+                queue: QueueKind::Graphics,
+                commands: &stale,
+                wait: &[],
+                signal: &[],
+            }),
+            Err(RhiError::StaleHandle { .. })
+        ),
+        "a destroyed pipeline's handle is stale"
+    );
+    for _ in 0..8 {
+        let again = compute(device, h, "fill");
+        assert_ne!(again, pipeline, "a reused slot gets a new generation");
+        device.destroy_pipeline(again);
+    }
+    device.wait_idle().expect("wait idle");
+}
+
 /// A kernel receives only bindless indices and sums the referenced buffer.
 pub fn compute_reads_bindless_buffer_by_index(device: &dyn Device, h: &Harness<'_>) {
     let values: Vec<u8> = (1..=1000u32).flat_map(u32::to_le_bytes).collect();

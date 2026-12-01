@@ -100,6 +100,7 @@ macro_rules! conformance_tests {
             readback_of_frame_n_does_not_block_frame_n_plus_1_submission,
             pipeline_creation_error_is_reported_not_panicked,
             invalid_descriptors_and_stale_handles_are_errors,
+            destroyed_pipeline_outlives_in_flight_work,
             ray_queries_hit_a_built_scene,
             acceleration_structure_misuse_is_reported,
             static_samplers_filter_and_address_as_named,

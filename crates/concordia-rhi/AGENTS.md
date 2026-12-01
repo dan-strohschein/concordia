@@ -23,6 +23,7 @@ Backend-neutral GPU vocabulary and the `Device` trait (ADR-0040): validated desc
 - No graphics-API types here; backends translate.
 - Every descriptor and command list is validated before a backend sees it; public APIs return `RhiError` and never panic on bad input.
 - Handles are generation-checked: a destroyed resource's handle is `StaleHandle`, never another resource.
+- Every `destroy_*` (buffers, textures, heaps, pipelines, ...) defers the real release until submitted work is done; the handle is stale at once. Every backend implements `destroy_pipeline` (post-11.11 fixes; conformance `destroyed_pipeline_outlives_in_flight_work`).
 - Shaders see resources only through bindless indices (buffer table, texture table) and ≤ 128 bytes of push constants.
 - `RhiCaps::feature_sets` is sorted; `SampleCount` holds only 1/2/4/8.
 - `masked` only ever removes capabilities: mesh shaders take object shaders and the mesh output limits with them, the ray-tracing API takes hardware ray tracing, and masked timestamps leave at most `command_buffer`.

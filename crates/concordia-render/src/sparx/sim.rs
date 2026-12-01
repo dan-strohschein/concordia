@@ -275,6 +275,8 @@ pub struct Definition {
     layout: AttributeLayout,
     spawn: Pipeline,
     update: Pipeline,
+    /// Its kernels were handed back ([`SparxSim::release_kernels`]): it never records again.
+    released: bool,
     param_words: u32,
     allocator: SliceAllocator,
     pool: Option<PoolBuffers>,
@@ -449,6 +451,10 @@ impl SparxSim {
                     label: format!("sparx {label} {effect_path}#{emitter}"),
                 })
         };
+        let spawn = pipeline(&compiled.spawn, "spawn")?;
+        let update = pipeline(&compiled.update, "update").inspect_err(|_| {
+            self.device.destroy_pipeline(spawn);
+        })?;
         let definition = Definition {
             effect_path: effect_path.to_owned(),
             emitter_name: emitter.to_owned(),
@@ -458,8 +464,9 @@ impl SparxSim {
             ],
             emitter: effect.emitters[emitter].clone(),
             effect: effect.clone(),
-            spawn: pipeline(&compiled.spawn, "spawn")?,
-            update: pipeline(&compiled.update, "update")?,
+            spawn,
+            update,
+            released: false,
             param_words: param_stride(effect),
             layout,
             allocator: SliceAllocator::new(),
@@ -483,12 +490,30 @@ impl SparxSim {
         d.pool.take().map(|p| p.buffers()).unwrap_or_default()
     }
 
+    /// Hands back definition `id`'s kernel pipelines, to be destroyed once the GPU is done with
+    /// them (an edit replaced it, after [`SparxSim::adopt`] or [`SparxSim::retire`]). The
+    /// definition never records again; empty when it already gave them back.
+    pub fn release_kernels(&mut self, id: DefinitionId) -> Vec<Pipeline> {
+        let Some(d) = self.definitions.get_mut(id.0) else {
+            return Vec::new();
+        };
+        if d.released {
+            return Vec::new();
+        }
+        d.released = true;
+        d.allocator = SliceAllocator::new();
+        d.clocks.clear();
+        vec![d.spawn, d.update]
+    }
+
     /// Moves `from`'s pool, slices and instance clocks into `into` when their layouts are the
     /// same (an edit that kept the attributes: particles carry on under `into`'s kernels), and
     /// retires `from`. False, changing nothing, when the layouts differ.
     pub fn adopt(&mut self, from: DefinitionId, into: DefinitionId) -> bool {
         let same = match (self.definitions.get(from.0), self.definitions.get(into.0)) {
-            (Some(a), Some(b)) => from != into && a.layout == b.layout && b.pool.is_none(),
+            (Some(a), Some(b)) => {
+                from != into && !b.released && a.layout == b.layout && b.pool.is_none()
+            }
             _ => false,
         };
         if !same {
@@ -525,6 +550,9 @@ impl SparxSim {
         let mut hidden = 0;
         let frustum = input.view_proj.map(Frustum::new);
         for (index, definition) in self.definitions.iter_mut().enumerate() {
+            if definition.released {
+                continue;
+            }
             let instances: Vec<&SimInstance> = input
                 .instances
                 .iter()

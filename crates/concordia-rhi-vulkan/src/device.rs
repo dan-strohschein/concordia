@@ -1816,6 +1816,17 @@ impl Device for VulkanDevice {
         }
     }
 
+    fn destroy_pipeline(&self, pipeline: Pipeline) {
+        let removed = self.state.lock().ok().and_then(|mut s| {
+            s.resources
+                .pipelines
+                .remove(pipeline.index(), pipeline.generation())
+        });
+        if let Some(p) = removed {
+            self.bury(Dead::Pipeline(p.raw));
+        }
+    }
+
     unsafe fn create_surface(
         &self,
         target: SurfaceTarget,
