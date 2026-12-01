@@ -12,6 +12,9 @@ PerfScene(
             target: (2.0, 0.0, 0.0),
         ),
     ],
+    play: Some((
+        warmup_ticks: 360,
+    )),
     project: "../../../examples/m11-sparx",
     scene: "scenes/brazier_hall.scene.ron",
     warmup_frames: 120,
