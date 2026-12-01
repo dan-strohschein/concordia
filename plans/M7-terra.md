@@ -1,5 +1,5 @@
 # M7: Terra (large-scale entity simulation)
-Status: Phase 7.0 done (2026-11-18). **Phase 7.0d in progress** (2026-11-30: Photon's per-frame cost, step 1: the release-build measurement, the card lookup through a hierarchy, the gathers in GPU memory, lobe skipping and the atrium's budget files from the RTX 3090; the high tier is 14.6 ms of GI against 4.0). **Phase 7.0b planned** (2026-11-28: CPU and wall-clock perf measurement, run spread, every perf scene on every OS, then the budgets). **ADR-0067: phases 7.1–7.6 and the basic crowd and traffic work of 7.7 moved to M2** (2.0, 2.0b, 2.0c, 2.4b, 2.5); the `terra.*` tools arrive with them. M7 keeps large-scale performance, AI-driven crowd and traffic behavior (after M4) and its gate (7.9), planned after M4 · Depends on: M0 (ECS), M1 (render instancing), M2 (nav and Detour crowds), M4 (runtime AI, virtualized geometry) · Detail level: **Needs refinement after M4** (decisions P1–P2 recorded 2026-11-27) · Estimated effort: ~12 weeks (range 10–16) after 7.0, author plus agents
+Status: Phase 7.0 done (2026-11-18). **Phase 7.0d in progress** (2026-11-30: Photon's per-frame cost, step 1: the release-build measurement, the card lookup through a hierarchy, the gathers in GPU memory, lobe skipping and the atrium's budget files from the RTX 3090; the high tier is 14.6 ms of GI against 4.0). **Phase 7.0b planned** (2026-11-28: CPU and wall-clock perf measurement, run spread, every perf scene on every OS, then the budgets). **Phase 7.0e planned** (2026-12-01: engine shader hot reload through one pipeline registry, M1 1.3's promise; ADR-0162 Proposed; it starts after M11's close-out). **ADR-0067: phases 7.1–7.6 and the basic crowd and traffic work of 7.7 moved to M2** (2.0, 2.0b, 2.0c, 2.4b, 2.5); the `terra.*` tools arrive with them. M7 keeps large-scale performance, AI-driven crowd and traffic behavior (after M4) and its gate (7.9), planned after M4 · Depends on: M0 (ECS), M1 (render instancing), M2 (nav and Detour crowds), M4 (runtime AI, virtualized geometry) · Detail level: **Needs refinement after M4** (decisions P1–P2 recorded 2026-11-27) · Estimated effort: ~12 weeks (range 10–16) after 7.0, author plus agents
 
 > Outline plan. Phase 7.0 (the rename) is small and fully specified; phases 7.1–7.9 are refined when M4 lands, because representation and behavior depend on M1/M4 rendering and M4 runtime AI.
 
@@ -184,6 +184,87 @@ The author moved these here so M8's perf targets are set and checked with 7.0b's
 
 **Done when:** `m9_quality_gaps.ron` has no gaps left on either tracing path, or the author accepts what remains with its measured values; and the high tier meets its budget at 1280 × 720 on both reference machines.
 
+### Phase 7.0e: Engine shader hot reload through one pipeline registry (M1 1.3's promise; ADR-0162)
+- **Status:** planned (2026-12-01). It starts after M11's close-out merges, including the `m11/reload-fixes` PR that adds `Device::destroy_pipeline`.
+- **Why here:** M1 promised the feature (1.3: "`*.slang` change → recompile → the render thread recreates dependent pipelines between frames", `plans/M1-see-it.md:804`), but M1's gate has passed and M1 is closed. M7 is the performance-and-quality milestone, already holding the renderer work moved from M8 (7.0c) and M9 (7.0d). Doing this before M10 also means M10's new shadow passes register their pipelines from the start, so 7.0e(c) doesn't have to migrate them later.
+- **Objective:** saving an engine `.slang` file in a development build rebuilds every pipeline that depends on it, between frames. A broken edit keeps the last good pipeline and reports its file and line. Sparx's kernel swap runs on the same path. A guard stops new code from creating pipelines outside the registry.
+- **The problem, measured on `main` at 3098fb21** (ADR-0162's context has every reference):
+  - `ShaderLibrary::on_files_changed` (`crates/concordia-shaders/src/library.rs:71`) has no caller.
+  - The renderer compiles through free helpers (`crates/concordia-render/src/pipelines.rs:59-118`). It has **39 pipeline-creation call sites in 15 files** and **110 `Pipeline`-typed fields in 27 files**: 116 grep lines, minus 4 parameters and 3 test literals, plus 1 inline variant field. The backlog's earlier count was 113. No map says which pipelines a source file feeds.
+  - Engine shaders are outside the project watcher (`crates/concordia-app/src/project.rs:54-66`).
+  - Sparx swaps kernels on its own path (`crates/concordia-render/src/sparx/effects.rs:750-818`).
+- **Deliverables**
+  - `concordia-shaders`: `ShaderLibrary` keyed by `CompileRequest`, with per-module dependencies, a reverse index from file to modules, and per-module outcomes (`Reloaded`, `Unchanged`, `Failed` with `Diagnostic`s).
+  - `concordia-render`: `PipelineRegistry` (`registry.rs`), `PipelineDesc`, `ShaderKey`, `PipelineId`, `PassContext::pipeline`, injectable `ShaderRoots`, `Job::ShadersChanged`, `RenderModule::with_shader_watch`, and the `render.stats` `shaders` record. Every pipeline in the crate is created through the registry.
+  - `concordia-app`: the engine-shader watcher, behind the `engine-shader-watch` feature (on by default). It runs one `FileWatcher` per shader root, only when the project watches files.
+  - `concordia-tests`: the hygiene guard `pipelines_are_created_only_by_the_registry`.
+  - Docs: ADR-0162 accepted at the end, `concordia-shaders` and `concordia-render` `AGENTS.md` and AID files, and an *As built* entry here for each step.
+- **Implementation notes:** ADR-0162's decision items 1–7. Hot paths keep their small typed keys mapping to `PipelineId`s, so a full description is compared only at registration. Ids are resolved each frame and never stored. Reloads run only between frames. A reload whose reflection changes (thread-group size, push layout, bindings) is refused and reported. Replaced pipelines go to `Renderer.retired` and are destroyed through `Device::destroy_pipeline` when that frame retires. Out of scope: `concordia-pathtrace` (ADR-0101) and `concordia-cloth`'s solver (`crates/concordia-cloth/src/gpu.rs:166`). Each keeps its own device and pipelines, and the guard names them.
+
+Five PRs, each with its tests written first and seen failing. Each runs the touched crates' suites and clippy (tier 2). Branches are `m7/7.0e-<step>-…`, from `main`, never stacked.
+
+#### 7.0e(a): dependency tracking and the engine-shader watcher
+- **Work:** re-key `ShaderLibrary` by `CompileRequest` (it has no callers yet, so nothing else changes). Keep the dependency list per module plus the reverse index. Report `Unchanged` when a recompile equals the live module (`ShaderModule: PartialEq`). Make the renderer's shader roots injectable (`ShaderRoots` replaces the `CARGO_MANIFEST_DIR` constants at `pipelines.rs:33-45`; the defaults stay the same). Add the watcher in `concordia-app` (reusing `concordia_assets::{WatchFactory, FileChanges}`), `RenderModule::with_shader_watch`, and its `poll` that forwards paths. Until 7.0e(b), the render thread only logs the paths it gets.
+- **Tests first:**
+  - `concordia-shaders` `tests/library.rs`:
+    - `editing_a_shared_include_reloads_every_dependent`: two roots import `common.slang` and a third doesn't. Editing `common.slang` reloads exactly the two.
+    - `recompiling_unchanged_sources_reports_unchanged`
+    - `failed_reload_names_the_included_file_and_line`: a syntax error inside the include gives a `Diagnostic` with that file and line, and the module stays the last good one.
+    - `dependencies_cover_slangs_depfile`: for every fixture entry, the scanner's list contains `slangc -depfile`'s.
+  - `concordia-app`:
+    - `engine_shader_watch_reports_saved_slang_files`: over temporary roots, a saved `.slang` file arrives once, debounced, and a `.txt` file never does.
+    - `shader_watch_is_off_without_file_watching`: a `Project` without `with_file_watching(true)` opens no watcher.
+    - `without_the_feature_nothing_watches_engine_shaders` (`cfg(not(feature = "engine-shader-watch"))`, run with `--no-default-features`).
+  - `concordia-render`: `renderer_compiles_from_injected_shader_roots`.
+- **Done when:** the tests pass, and a served engine logs the engine `.slang` files saved under it.
+
+#### 7.0e(b): the registry and handles, with Sparx migrated first
+- **Work:** add `PipelineRegistry` (register, get, release, `on_files_changed`, rebuild, retire), `PassContext::pipeline`, `Job::ShadersChanged` handled between frames, the `render.stats` `shaders` record (shaped like `vfx.stats`' `ReloadReport`) and the `concordia::shaders` warning. Migrate Sparx and the shared scan: `sparx/sim.rs` (the kernels and `SparxPasses`), `sparx/sort.rs`, `sparx/ribbon.rs`, `sparx/draw.rs`, `sparx/effects.rs` and `scan.rs` (18 fields, 7 creation sites). Kernel ids are released when a definition is replaced, which replaces `SparxSim::release_kernels`. The old helpers stay for the files not yet migrated.
+- **Tests first:**
+  - `concordia-render` `tests/pipeline_registry.rs`, over `RecordingDevice`:
+    - `equal_descriptions_share_one_pipeline`: the scan pipelines are created once for the renderer and Sparx together.
+    - `registered_pipeline_rebuilds_when_its_source_changes`
+    - `broken_edit_keeps_the_last_good_pipeline_and_reports_file_and_line`: the same handle is resolved, the `render.stats` `shaders.last` outcome is `failed` with the file and line, and the warning is logged.
+    - `reload_that_changes_reflection_is_refused`
+    - `replaced_pipelines_are_destroyed_once_their_frame_retires`: `live_pipelines` drops back after the frames in flight.
+    - `stale_pipeline_id_is_an_error`
+  - Sparx:
+    - `editing_an_imported_engine_shader_rebuilds_sparx_kernels_in_place`: a temporary copy's `sparx_sim.slang` or `clipmap.slang` is edited. The kernels are rebuilt, the alive count is unchanged, and the pool is kept.
+    - 11.11b's `sparx_reload` tests and `reloading_an_effect_destroys_the_replaced_pipelines` (from `m11/reload-fixes`) pass unchanged.
+  - The bench `pipeline_resolve` (criterion, `crates/concordia-render/benches/`), with its result in `BASELINE.md`. ADR-0162 bounds it at about 1.3 ns per resolve.
+- **Done when:** the tests pass, the Sparx GPU suites and M11's gate tests pass unchanged on Vulkan, and the Metal runs are added to the pre-release list.
+
+#### 7.0e(c): migrate the renderer's other files (two agents, split by file ownership)
+- **c0 (one small PR, merged before the split):** move `vsm_set`, `VsmSet` and `VsmCasters` out of `pipelines.rs` (`:141-211`) into a new `vsm/pipelines.rs`, with no behaviour change, so the two batches share no file except the call lines named below.
+- **c1, raster core (agent 1):** `pipelines.rs`, `forward_pass.rs`, `renderer.rs`, `meshlet_pass.rs`, `shadow_pass.rs`, `hzb.rs`, `cull_stats.rs`, `cluster.rs` and `temporal/own.rs`. That is 9 files, 39 fields, and 16 creation sites (`pipelines.rs` 15, `cluster.rs` 1). The lazy variant maps (`pipelines.rs:247-286`) become maps to `PipelineId`.
+- **c2, shadows, GI, fog and cloth (agent 2):** `vsm/pipelines.rs` (new), `vsm/gpu.rs`, `vsm/bin.rs`, `vsm/job.rs`, `gi/gpu.rs`, `gi/photon/{tracer,gather,capture,card_light,view,clipmap_gpu}.rs`, `fog/volume.rs`, `cloth.rs` and the test helper `test_gpu.rs`. That is 14 files, 53 fields, and 16 creation sites.
+- **The seam:** `renderer.rs` belongs to c1. c2 may change only the lines in `renderer.rs` that construct its own subsystems (their constructors take `&mut PipelineRegistry` instead of `(device, compiler)`). Record functions don't change signature, because they resolve through `PassContext`. Whichever batch merges second rebases.
+- **Tests first** (per batch):
+  - c1: `forward_variants_reload_with_forward_slang`: on a temporary copy, an edit to `fs`'s output changes the next capture, and the lazily made variants that exist are rebuilt.
+  - c2: `vsm_gi_and_fog_pipelines_reload_with_their_sources`: one edit each to `vsm_page.slang`, `gather.slang` and `fog.slang`, each rebuilding exactly that file's entries.
+  - Both: the touched modules' existing suites and goldens pass unchanged (no re-bless).
+- **Done when:** no `Pipeline` field is left in `concordia-render/src` outside the registry (ids only), and the old helpers have no callers.
+
+#### 7.0e(d): the guard and the walk over every pipeline
+- **Work:** delete `pipelines::compute_pipeline(_with)?`, add the hygiene guard, and add the engine-level tests that walk the registry. Accept ADR-0162.
+- **Tests first:**
+  - `concordia-tests` `repo_hygiene::pipelines_are_created_only_by_the_registry`: fails on any `create_{compute,graphics,mesh}_pipeline(` in `crates/concordia-render/src` outside `registry.rs`. Other crates are named with their reasons. Seen failing by adding a direct call.
+  - `concordia-render` `tests/shader_reload.rs`, over a temporary copy of the shader roots, after one frame of a scene that uses every feature (meshlets, VSM, GI high, fog, particles and ribbons, UI, overlays, temporal):
+    - `every_registered_pipeline_rebuilds_when_its_source_changes`: walks every registry entry, reloads its root file with a forced rebuild, and checks that it gets a new handle and that the old one is retired.
+    - `every_registered_entry_covers_slangs_depfile`
+    - `a_shared_include_reloads_all_its_dependents`: an edit to `wrap.slang` recompiles every entry whose dependencies hold it and rebuilds only those whose code changed. Nothing outside its dependents is touched.
+    - `broken_engine_shader_edit_keeps_rendering_and_reports`: the capture after the edit equals the capture before it, the record shows `failed` with `forward.slang` and the line, and `log.tail` shows the warning.
+    - `reloading_unchanged_sources_is_pixel_identical`: byte-identical captures.
+    - `pipeline_count_stays_flat_over_100_reloads`: `RecordingDevice::live_pipelines` after 100 forced reloads with frames between equals the count before.
+  - Existing goldens don't move.
+- **Done when:** the tests pass on Vulkan (the Metal runs are added to the pre-release list), the guard is green, and ADR-0162 is Accepted.
+
+- **Effort:** about 3 weeks (range 2.5–4), author plus agents. (a) 3–4 days. (b) 4–6 days. (c) 0.5 day for c0, then c1 and c2 in parallel at 3–5 days each. (d) 1–2 days. The range is mostly (c): the forward variants and VSM are the densest files, and any reflection-change refusals found while migrating have to be fixed.
+- **Risks:**
+  - The registry makes recording slower. Measured at about 1.3 ns per resolve, and description lookups stay off hot paths. The bench guards it.
+  - Migration churn conflicts with other renderer work. Keep (c) short, merge c0 first, split by file, and start after M11's close-out.
+  - A shader edit changes a layout that Rust mirrors. Such reloads are refused and reported (ADR-0162 item 5).
+
 ### Phase 7.1: Processors, access declarations & parallel scheduling (moved to M2 phase 2.0)
 - **Tests first:** `conflicting_processors_never_run_concurrently`; `independent_processors_run_in_parallel`; `declared_order_constraints_are_respected`; `schedule_cycle_is_an_error_naming_the_cycle`; `world_hash_identical_for_1_and_8_threads_with_parallel_processors`.
 - **Notes:** processors declare reads/writes (components, resources); the scheduler builds a conflict graph per phase and runs a deterministic topological order; results never depend on thread timing.
@@ -249,11 +330,13 @@ The author moved these here so M8's perf targets are set and checked with 7.0b's
 - ADR-0010 (design): Terra, the entity system (written with this plan).
 - ADR-0160: Processor access declarations and deterministic parallel scheduling.
 - ADR-0161: Simulation LOD and determinism.
+- ADR-0162: One pipeline registry for the renderer, and engine shader hot reload (written with 7.0e, Proposed; accepted at 7.0e(d)).
 
 ## Effort estimate
 | Phase | Estimate |
 |---|---|
 | 7.0 Rename | 1 day |
+| 7.0e Pipeline registry and engine shader hot reload | ~3 weeks (2.5–4), on top of the total (like 7.0b–7.0d, it isn't in it) |
 | 7.1 Processors & parallel scheduling | 2.5 weeks |
 | 7.2 Shared/chunk components, tags, command buffers | 2 weeks |
 | 7.3 Templates & traits | 1.5 weeks |

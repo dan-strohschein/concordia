@@ -557,6 +557,7 @@ A review compared Concordia against Unreal's public architecture and audited our
 - **Deviations from the plan:**
   - `shader_struct!` uses `offset_of!` instead of a derive (no proc-macro crate).
   - File watching for hot reload is wired by the renderer in 1.5; `on_files_changed` is the seam.
+    - *Note (2026-12-01):* it never was: nothing calls `on_files_changed`. The wiring is now M7 Phase 7.0e (a pipeline registry in the renderer, ADR-0162).
   - `compiles_to_spirv` checks the SPIR-V magic number; `spirv-val` arrives with Vulkan (1.10).
   - The `reflection_lists_push_constant_size_and_fields` snapshot uses the fill fixture until `pbr_forward.slang` exists (1.5).
   - Metal `float3` is 16 bytes and 16-byte aligned, so Rust mirrors need padding (`check_layout` catches it).
