@@ -6,7 +6,6 @@
 @purpose Concordia's Metal backend (ADR-0040): `MetalDevice` implements `concordia_rhi::Device` over `objc2-metal` (Metal 3...
 @depends [concordia-rhi]
 @aid_version 0.2
-@code_version git:c7eab318
 
 ---
 
@@ -340,7 +339,7 @@
   caps: RhiCaps
   inner: Mutex[Inner]
   lost: AtomicBool
-@methods commit, system_default, system_default_masked, simulate_device_lost, lock, texture_descriptor, register_texture, library, function, color_targets, depth_state, caps, allocated_bytes, create_buffer, create_texture, create_heap, texture_heap_footprint, create_placed_texture, create_compute_pipeline, create_graphics_pipeline, create_mesh_pipeline, write_buffer, read_buffer, buffer_index, build_acceleration_structure, accel_index, destroy_acceleration_structure, texture_index, create_timeline, timeline_value, wait_timeline, submit, submit_timed, wait_idle, destroy_buffer, create_temporal_scaler, destroy_temporal_scaler, destroy_texture, create_surface, acquire, present, destroy_surface, destroy_heap
+@methods commit, system_default, system_default_masked, simulate_device_lost, lock, texture_descriptor, register_texture, library, function, color_targets, depth_state, caps, allocated_bytes, create_buffer, create_texture, create_heap, texture_heap_footprint, create_placed_texture, create_compute_pipeline, create_graphics_pipeline, create_mesh_pipeline, write_buffer, read_buffer, buffer_index, build_acceleration_structure, accel_index, destroy_acceleration_structure, texture_index, create_timeline, timeline_value, wait_timeline, submit, submit_timed, wait_idle, destroy_buffer, create_temporal_scaler, destroy_temporal_scaler, destroy_pipeline, destroy_texture, create_surface, acquire, present, destroy_surface, destroy_heap
 @implements [Debug, Device]
 @source_file crates/concordia-rhi-metal/src/device.rs
 @source_line 103
@@ -670,12 +669,21 @@
 
 ---
 
+@fn MetalDevice.destroy_pipeline
+@sig (self, pipeline: Pipeline) -> None
+@calls [MetalDevice.lock, concordia-rhi.Slots.remove]
+@trait_impl Device
+@source_file crates/concordia-rhi-metal/src/device.rs
+@source_line 751
+
+---
+
 @fn MetalDevice.destroy_texture
 @sig (self, texture: Texture) -> None
 @calls [MetalDevice.lock, concordia-rhi.Slots.remove, table_for, Table.release]
 @trait_impl Device
 @source_file crates/concordia-rhi-metal/src/device.rs
-@source_line 751
+@source_line 759
 
 ---
 
@@ -685,7 +693,7 @@
 @trait_impl Device
 @unsafe true
 @source_file crates/concordia-rhi-metal/src/device.rs
-@source_line 760
+@source_line 768
 
 ---
 
@@ -694,7 +702,7 @@
 @calls [MetalDevice.lock, concordia-rhi.Slots.get_mut, device::stale, MetalDevice.register_texture]
 @trait_impl Device
 @source_file crates/concordia-rhi-metal/src/device.rs
-@source_line 772
+@source_line 780
 
 ---
 
@@ -703,7 +711,7 @@
 @calls [concordia-rhi.CommandList.validate, MetalDevice.lock, concordia-rhi.Slots.get_mut, device::stale, concordia-rhi.RhiError.invalid, concordia-rhi.TimestampGranularity.times_passes, encode::record, concordia-rhi.Slots.remove, on_gpu_time, on_presented]
 @trait_impl Device
 @source_file crates/concordia-rhi-metal/src/device.rs
-@source_line 800
+@source_line 808
 
 ---
 
@@ -712,7 +720,7 @@
 @calls [MetalDevice.lock, concordia-rhi.Slots.remove]
 @trait_impl Device
 @source_file crates/concordia-rhi-metal/src/device.rs
-@source_line 839
+@source_line 847
 
 ---
 
@@ -721,7 +729,7 @@
 @calls [MetalDevice.lock, concordia-rhi.Slots.remove]
 @trait_impl Device
 @source_file crates/concordia-rhi-metal/src/device.rs
-@source_line 848
+@source_line 856
 
 ---
 
@@ -1463,7 +1471,7 @@
 @sig (entry: BufferEntry, offset: u64, len: u64) -> None ! RhiError
 @calls [concordia-rhi.RhiError.invalid]
 @source_file crates/concordia-rhi-metal/src/device.rs
-@source_line 855
+@source_line 863
 
 ---
 
@@ -1471,7 +1479,7 @@
 @purpose Keeps Metal event types in scope for `encode`
 @sig (event: MtlEvent) -> ProtocolObject[dyn MTLEvent]
 @source_file crates/concordia-rhi-metal/src/device.rs
-@source_line 878
+@source_line 886
 
 ---
 
@@ -1479,7 +1487,7 @@
 @purpose The bindless table a texture's slot lives in (3D textures have their own, M9 9.0b3).
 @sig (inner: Inner, desc: TextureDesc) -> Table
 @source_file crates/concordia-rhi-metal/src/device.rs
-@source_line 883
+@source_line 891
 
 ---
 

@@ -8,7 +8,6 @@
 @global_state
   LIVE: Mutex[[Weak[dyn Quiesce]]] — static
 @aid_version 0.2
-@code_version git:52f757e5
 
 ---
 
@@ -696,7 +695,7 @@
 @fields
   inner: Arc[Inner]
   retirer: (Arc[AtomicBool], JoinHandle[None])?
-@methods fmt, deref, new, drop, caps, allocated_bytes, create_buffer, create_texture, create_heap, texture_heap_footprint, create_placed_texture, create_compute_pipeline, create_graphics_pipeline, create_mesh_pipeline, write_buffer, read_buffer, buffer_index, build_acceleration_structure, accel_index, destroy_acceleration_structure, texture_index, create_timeline, timeline_value, wait_timeline, submit, submit_timed, wait_idle, destroy_buffer, destroy_texture, destroy_heap, create_surface, acquire, present, destroy_surface
+@methods fmt, deref, new, drop, caps, allocated_bytes, create_buffer, create_texture, create_heap, texture_heap_footprint, create_placed_texture, create_compute_pipeline, create_graphics_pipeline, create_mesh_pipeline, write_buffer, read_buffer, buffer_index, build_acceleration_structure, accel_index, destroy_acceleration_structure, texture_index, create_timeline, timeline_value, wait_timeline, submit, submit_timed, wait_idle, destroy_buffer, destroy_texture, destroy_heap, destroy_pipeline, create_surface, acquire, present, destroy_surface
 @implements [Debug, Deref, Drop, Device]
 @source_file crates/concordia-rhi-vulkan/src/device.rs
 @source_line 130
@@ -959,13 +958,21 @@
 
 ---
 
+@fn VulkanDevice.destroy_pipeline
+@sig (self, pipeline: Pipeline) -> None
+@trait_impl Device
+@source_file crates/concordia-rhi-vulkan/src/device.rs
+@source_line 1819
+
+---
+
 @fn VulkanDevice.create_surface
 @sig (self, target: SurfaceTarget, format: Format) -> Surface ! RhiError
 @calls [create_raw]
 @trait_impl Device
 @unsafe true
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1819
+@source_line 1830
 
 ---
 
@@ -974,7 +981,7 @@
 @calls [stale, concordia-rhi.RhiError.invalid, swapchain::plan]
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1840
+@source_line 1851
 
 ---
 
@@ -983,7 +990,7 @@
 @calls [concordia-rhi.CommandList.validate, stale, concordia-rhi.RhiError.invalid, binary_info]
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1882
+@source_line 1893
 
 ---
 
@@ -991,7 +998,7 @@
 @sig (self, surface: Surface) -> None
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1946
+@source_line 1957
 
 ---
 
@@ -1307,7 +1314,7 @@
 @sig (self) -> None
 @trait_impl Quiesce
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1975
+@source_line 1986
 
 ---
 
@@ -1316,7 +1323,7 @@
 @calls [gate, ExitGate.begin_drop, Inner.retire, Wsi.destroy_surface, destroy_accel, free]
 @trait_impl Drop
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1992
+@source_line 2003
 
 ---
 
@@ -3021,7 +3028,7 @@
 @sig (available: usize, offset: u64, len: u64) -> Range[usize] ! RhiError
 @calls [concordia-rhi.RhiError.invalid]
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1961
+@source_line 1972
 
 ---
 
@@ -3029,7 +3036,7 @@
 @purpose The error for a call made after the process began to end
 @sig () -> RhiError
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1987
+@source_line 1998
 
 ---
 
@@ -3038,7 +3045,7 @@
 @sig (validation: Validation) -> ProbeRecord ! RhiError
 @calls [Instance.new, device::choose]
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 2093
+@source_line 2104
 
 ---
 

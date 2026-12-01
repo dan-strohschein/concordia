@@ -5,7 +5,6 @@
 @version 0.0.0
 @purpose Concordia's render hardware interface: backend-neutral types and the [`Device`] trait (ADR-0040)
 @aid_version 0.2
-@code_version git:4ee49e26
 
 ---
 
@@ -374,7 +373,7 @@
 @purpose These caps with `mask`'s features hidden
 @sig (self, mask: CapsMask) -> RhiCaps
 @source_file crates/concordia-rhi/src/caps.rs
-@source_line 239
+@source_line 243
 
 ---
 
@@ -383,14 +382,14 @@
 @sig (self, requirement: Requirement) -> [str]
 @calls [RhiCaps.missing_for_m1]
 @source_file crates/concordia-rhi/src/caps.rs
-@source_line 274
+@source_line 281
 
 ---
 
 @fn RhiCaps.missing_for_m1
 @sig (self) -> [str]
 @source_file crates/concordia-rhi/src/caps.rs
-@source_line 280
+@source_line 287
 
 ---
 
@@ -429,6 +428,7 @@
   depth_resolve_min: bool — Hide min depth resolves (and so occlusion culling with MSAA)
   fragment_atomics: bool — Hide fragment-shader storage atomics (and so virtual shadow maps)
   attachmentless_passes: bool — Hide attachment-less render passes (and so virtual shadow maps)
+  texture_3d: bool — Hide 3D textures (and so Photon GI and the fog volume)
 @methods parse
 @implements [Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize]
 @source_file crates/concordia-rhi/src/caps.rs
@@ -441,7 +441,7 @@
 @sig (names: str) -> CapsMask ! RhiError
 @calls [RhiError.invalid]
 @source_file crates/concordia-rhi/src/caps.rs
-@source_line 202
+@source_line 205
 
 ---
 
@@ -452,7 +452,7 @@
   | M1 — M1 rendering: 4x MSAA and bindless resources
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-rhi/src/caps.rs
-@source_line 232
+@source_line 236
 
 ---
 
@@ -1517,6 +1517,7 @@
   fn destroy_buffer(self, buffer: Buffer) -> None
   fn destroy_texture(self, texture: Texture) -> None
   fn destroy_heap(self, heap: Heap) -> None
+  fn destroy_pipeline(self, pipeline: Pipeline) -> None
   fn create_surface(self, target: SurfaceTarget, format: Format) -> Surface ! RhiError
   fn acquire(self, surface: Surface, width: u32, height: u32) -> Texture? ! RhiError
   fn present(self, surface: Surface, present: Present) -> None ! RhiError
@@ -1529,7 +1530,7 @@
   fn submit_timed(self, submit: Submit, on_gpu_time: GpuTimeCallback) -> None ! RhiError
   fn create_temporal_scaler(self, desc: TemporalScalerDesc) -> TemporalScaler ! RhiError
   fn destroy_temporal_scaler(self, _scaler: TemporalScaler) -> None
-@implementors [MetalDevice, VulkanDevice]
+@implementors [MetalDevice, VulkanDevice, RecordingDevice]
 @source_file crates/concordia-rhi/src/device.rs
 @source_line 37
 
@@ -1761,12 +1762,20 @@
 
 ---
 
+@fn Device.destroy_pipeline
+@purpose Releases a pipeline once the GPU is done with it (work already submitted may still use it)
+@sig (self, pipeline: Pipeline) -> None
+@source_file crates/concordia-rhi/src/device.rs
+@source_line 142
+
+---
+
 @fn Device.create_surface
 @purpose Wraps a native window layer for presenting in `format`
 @sig (self, target: SurfaceTarget, format: Format) -> Surface ! RhiError
 @unsafe true
 @source_file crates/concordia-rhi/src/device.rs
-@source_line 145
+@source_line 147
 
 ---
 
@@ -1774,7 +1783,7 @@
 @purpose The surface's next image as a render-target texture, sized `width`×`height` pixels; `None` when every image is still...
 @sig (self, surface: Surface, width: u32, height: u32) -> Texture? ! RhiError
 @source_file crates/concordia-rhi/src/device.rs
-@source_line 153
+@source_line 155
 
 ---
 
@@ -1782,7 +1791,7 @@
 @purpose Submits the commands (which draw into the acquired image), signals the timelines when they finish, and presents the...
 @sig (self, surface: Surface, present: Present) -> None ! RhiError
 @source_file crates/concordia-rhi/src/device.rs
-@source_line 161
+@source_line 163
 
 ---
 
@@ -1790,7 +1799,7 @@
 @purpose Releases a surface (and any image still acquired from it)
 @sig (self, surface: Surface) -> None
 @source_file crates/concordia-rhi/src/device.rs
-@source_line 164
+@source_line 166
 
 ---
 

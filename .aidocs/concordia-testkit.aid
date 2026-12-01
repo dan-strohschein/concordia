@@ -509,19 +509,21 @@
   inner: Arc[dyn Device]
   waits: AtomicU64
   submits: AtomicU64
-@methods fmt, new, host_waits, submits, reset, wait, caps, allocated_bytes, create_buffer, create_texture, create_heap, texture_heap_footprint, create_placed_texture, create_compute_pipeline, create_graphics_pipeline, create_mesh_pipeline, write_buffer, read_buffer, buffer_index, build_acceleration_structure, accel_index, destroy_acceleration_structure, texture_index, create_timeline, timeline_value, wait_timeline, submit, submit_timed, create_temporal_scaler, destroy_temporal_scaler, wait_idle, destroy_buffer, destroy_texture, destroy_heap, create_surface, acquire, present, destroy_surface
+  pipelines_made: AtomicU64
+  pipelines_destroyed: AtomicU64
+@methods fmt, new, host_waits, submits, live_pipelines, reset, made, wait, caps, allocated_bytes, create_buffer, create_texture, create_heap, texture_heap_footprint, create_placed_texture, create_compute_pipeline, create_graphics_pipeline, create_mesh_pipeline, write_buffer, read_buffer, buffer_index, build_acceleration_structure, accel_index, destroy_acceleration_structure, texture_index, create_timeline, timeline_value, wait_timeline, submit, submit_timed, create_temporal_scaler, destroy_temporal_scaler, wait_idle, destroy_buffer, destroy_texture, destroy_heap, destroy_pipeline, create_surface, acquire, present, destroy_surface
 @implements [Debug, Device]
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 17
+@source_line 18
 
 ---
 
 @fn RecordingDevice.fmt
 @sig (self, f: Formatter) -> None ! fmt.Error
-@calls [RecordingDevice.host_waits, RecordingDevice.submits]
+@calls [RecordingDevice.host_waits, RecordingDevice.submits, RecordingDevice.live_pipelines]
 @trait_impl Debug
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 24
+@source_line 27
 
 ---
 
@@ -529,7 +531,7 @@
 @purpose Wraps `inner`
 @sig (inner: Arc[dyn Device]) -> RecordingDevice
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 34
+@source_line 38
 
 ---
 
@@ -537,7 +539,7 @@
 @purpose Host waits so far: `wait_idle`, `wait_timeline` and `read_buffer` calls
 @sig (self) -> u64
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 43
+@source_line 49
 
 ---
 
@@ -545,22 +547,37 @@
 @purpose Submits so far
 @sig (self) -> u64
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 48
+@source_line 54
+
+---
+
+@fn RecordingDevice.live_pipelines
+@purpose Pipelines made and not yet destroyed through this device
+@sig (self) -> u64
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 59
 
 ---
 
 @fn RecordingDevice.reset
-@purpose Zeroes both counts
+@purpose Zeroes the wait and submit counts (pipeline counts are kept: they track live objects)
 @sig (self) -> None
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 53
+@source_line 66
+
+---
+
+@fn RecordingDevice.made
+@sig (self, made: Result[Pipeline, RhiError]) -> Pipeline ! RhiError
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 71
 
 ---
 
 @fn RecordingDevice.wait
 @sig (self) -> None
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 58
+@source_line 78
 
 ---
 
@@ -569,7 +586,7 @@
 @calls [concordia-rhi.Device.caps]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 64
+@source_line 84
 
 ---
 
@@ -578,7 +595,7 @@
 @calls [concordia-rhi.Device.allocated_bytes]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 67
+@source_line 87
 
 ---
 
@@ -587,7 +604,7 @@
 @calls [concordia-rhi.Device.create_buffer]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 70
+@source_line 90
 
 ---
 
@@ -596,7 +613,7 @@
 @calls [concordia-rhi.Device.create_texture]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 73
+@source_line 93
 
 ---
 
@@ -605,7 +622,7 @@
 @calls [concordia-rhi.Device.create_heap]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 76
+@source_line 96
 
 ---
 
@@ -614,7 +631,7 @@
 @calls [concordia-rhi.Device.texture_heap_footprint]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 79
+@source_line 99
 
 ---
 
@@ -623,34 +640,34 @@
 @calls [concordia-rhi.Device.create_placed_texture]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 82
+@source_line 102
 
 ---
 
 @fn RecordingDevice.create_compute_pipeline
 @sig (self, desc: ComputePipelineDesc) -> Pipeline ! RhiError
-@calls [concordia-rhi.Device.create_compute_pipeline]
+@calls [RecordingDevice.made, concordia-rhi.Device.create_compute_pipeline]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 90
+@source_line 110
 
 ---
 
 @fn RecordingDevice.create_graphics_pipeline
 @sig (self, desc: GraphicsPipelineDesc) -> Pipeline ! RhiError
-@calls [concordia-rhi.Device.create_graphics_pipeline]
+@calls [RecordingDevice.made, concordia-rhi.Device.create_graphics_pipeline]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 93
+@source_line 113
 
 ---
 
 @fn RecordingDevice.create_mesh_pipeline
 @sig (self, desc: MeshPipelineDesc) -> Pipeline ! RhiError
-@calls [concordia-rhi.Device.create_mesh_pipeline]
+@calls [RecordingDevice.made, concordia-rhi.Device.create_mesh_pipeline]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 96
+@source_line 116
 
 ---
 
@@ -659,7 +676,7 @@
 @calls [concordia-rhi.Device.write_buffer]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 99
+@source_line 119
 
 ---
 
@@ -668,7 +685,7 @@
 @calls [RecordingDevice.wait, concordia-rhi.Device.read_buffer]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 102
+@source_line 122
 
 ---
 
@@ -677,7 +694,7 @@
 @calls [concordia-rhi.Device.buffer_index]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 106
+@source_line 126
 
 ---
 
@@ -686,7 +703,7 @@
 @calls [concordia-rhi.Device.build_acceleration_structure]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 109
+@source_line 129
 
 ---
 
@@ -695,7 +712,7 @@
 @calls [concordia-rhi.Device.accel_index]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 116
+@source_line 136
 
 ---
 
@@ -704,7 +721,7 @@
 @calls [concordia-rhi.Device.destroy_acceleration_structure]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 122
+@source_line 142
 
 ---
 
@@ -713,7 +730,7 @@
 @calls [concordia-rhi.Device.texture_index]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 125
+@source_line 145
 
 ---
 
@@ -722,7 +739,7 @@
 @calls [concordia-rhi.Device.create_timeline]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 128
+@source_line 148
 
 ---
 
@@ -731,7 +748,7 @@
 @calls [concordia-rhi.Device.timeline_value]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 131
+@source_line 151
 
 ---
 
@@ -740,7 +757,7 @@
 @calls [RecordingDevice.wait, concordia-rhi.Device.wait_timeline]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 134
+@source_line 154
 
 ---
 
@@ -749,7 +766,7 @@
 @calls [concordia-rhi.Device.submit]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 143
+@source_line 163
 
 ---
 
@@ -758,7 +775,7 @@
 @calls [concordia-rhi.Device.submit_timed]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 147
+@source_line 167
 
 ---
 
@@ -767,7 +784,7 @@
 @calls [concordia-rhi.Device.create_temporal_scaler]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 151
+@source_line 175
 
 ---
 
@@ -776,7 +793,7 @@
 @calls [concordia-rhi.Device.destroy_temporal_scaler]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 154
+@source_line 181
 
 ---
 
@@ -785,7 +802,7 @@
 @calls [RecordingDevice.wait, concordia-rhi.Device.wait_idle]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 157
+@source_line 184
 
 ---
 
@@ -794,7 +811,7 @@
 @calls [concordia-rhi.Device.destroy_buffer]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 161
+@source_line 188
 
 ---
 
@@ -803,7 +820,7 @@
 @calls [concordia-rhi.Device.destroy_texture]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 164
+@source_line 191
 
 ---
 
@@ -812,7 +829,16 @@
 @calls [concordia-rhi.Device.destroy_heap]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 167
+@source_line 194
+
+---
+
+@fn RecordingDevice.destroy_pipeline
+@sig (self, pipeline: Pipeline) -> None
+@calls [concordia-rhi.Device.destroy_pipeline]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 197
 
 ---
 
@@ -822,7 +848,7 @@
 @trait_impl Device
 @unsafe true
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 170
+@source_line 201
 
 ---
 
@@ -831,7 +857,7 @@
 @calls [concordia-rhi.Device.acquire]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 174
+@source_line 209
 
 ---
 
@@ -840,7 +866,7 @@
 @calls [concordia-rhi.Device.present]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 177
+@source_line 217
 
 ---
 
@@ -849,7 +875,7 @@
 @calls [concordia-rhi.Device.destroy_surface]
 @trait_impl Device
 @source_file crates/concordia-testkit/src/recording.rs
-@source_line 180
+@source_line 220
 
 ---
 
