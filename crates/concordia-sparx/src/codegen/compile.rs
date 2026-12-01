@@ -1,17 +1,61 @@
-//! Generated kernels into the DDC and through the shader compiler, diagnostics mapped back.
+//! Generated kernels into the DDC and through a [`KernelCompiler`], diagnostics mapped back.
 
-use std::path::{Path, PathBuf};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 use concordia_core::ddc::Ddc;
 use concordia_core::fs::{Visibility, write_atomically};
-use concordia_shaders::{
-    CompileRequest, Diagnostic, ShaderCompiler, ShaderError, ShaderModule, Stage as ShaderStage,
-    Target,
-};
 
 use super::{GeneratedKernel, GeneratedKernels};
 use crate::module::Stage;
 use crate::validate::{CompileSite, VfxDiagnostic, pointer};
+
+/// The shading language a kernel is compiled to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum KernelTarget {
+    /// Metal Shading Language.
+    Msl,
+    /// SPIR-V (Vulkan).
+    SpirV,
+}
+
+/// One generated kernel to compile: a `.slang` file, its compute entry point, stage and target.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KernelRequest {
+    /// The stored source file.
+    pub path: PathBuf,
+    /// The compute entry point (`sparx_spawn`, `sparx_update`).
+    pub entry: String,
+    /// The kernel's stage.
+    pub stage: Stage,
+    /// The target.
+    pub target: KernelTarget,
+    /// Preprocessor defines.
+    pub defines: BTreeMap<String, String>,
+}
+
+/// One compiler message at its source position (`#line` positions: a module's file or the glue).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KernelError {
+    /// The file as the compiler reports it (`0` line and column when unknown).
+    pub file: String,
+    /// 1-based line.
+    pub line: u32,
+    /// 1-based column.
+    pub col: u32,
+    /// The message.
+    pub message: String,
+}
+
+/// Compiles generated kernels; the engine's adapter over its shader compiler (and cache) is
+/// `concordia-render::sparx`, so this crate never depends on a shader toolchain or the RHI.
+pub trait KernelCompiler: Send + Sync {
+    /// What a successful compile gives (the engine's shader module).
+    type Module;
+
+    /// Compiles one kernel, or every error the compiler reported.
+    fn compile_kernel(&self, request: &KernelRequest) -> Result<Self::Module, Vec<KernelError>>;
+}
 
 /// Where generated kernel sources live: `<ddc>/sparx-kernels/<kernel key>.slang`, content
 /// addressed, so a human can read the kernel an emitter runs and deleting it is always safe.
@@ -50,28 +94,28 @@ impl KernelStore {
 
 /// An emitter's compiled kernels for one target.
 #[derive(Debug, Clone, PartialEq)]
-pub struct CompiledKernels {
+pub struct CompiledKernels<M> {
     /// The generated kernels' shared key.
     pub key: String,
     /// The target.
-    pub target: Target,
+    pub target: KernelTarget,
     /// The Spawn kernel.
-    pub spawn: ShaderModule,
+    pub spawn: M,
     /// The Update kernel.
-    pub update: ShaderModule,
+    pub update: M,
 }
 
 /// Stores both kernels in `store` and compiles them for `target` through `compiler` (the
-/// project's `CachedCompiler`, so an unchanged kernel never recompiles).
+/// engine's adapter over its cached shader compiler, so an unchanged kernel never recompiles).
 ///
 /// Every problem of both stages is returned as a `Compile` diagnostic naming the module (or the
 /// glue, `<effect path>#<emitter>`), emitter, stage, file, line and column.
-pub fn compile_kernels(
+pub fn compile_kernels<M>(
     kernels: &GeneratedKernels,
-    target: Target,
+    target: KernelTarget,
     store: &KernelStore,
-    compiler: &dyn ShaderCompiler,
-) -> Result<CompiledKernels, Vec<VfxDiagnostic>> {
+    compiler: &dyn KernelCompiler<Module = M>,
+) -> Result<CompiledKernels<M>, Vec<VfxDiagnostic>> {
     let spawn = compile_one(kernels, &kernels.spawn, target, store, compiler);
     let update = compile_one(kernels, &kernels.update, target, store, compiler);
     match (spawn, update) {
@@ -89,13 +133,13 @@ pub fn compile_kernels(
     }
 }
 
-fn compile_one(
+fn compile_one<M>(
     kernels: &GeneratedKernels,
     kernel: &GeneratedKernel,
-    target: Target,
+    target: KernelTarget,
     store: &KernelStore,
-    compiler: &dyn ShaderCompiler,
-) -> Result<ShaderModule, Vec<VfxDiagnostic>> {
+    compiler: &dyn KernelCompiler<Module = M>,
+) -> Result<M, Vec<VfxDiagnostic>> {
     let path = store.ensure(kernel).map_err(|e| {
         vec![site(
             kernels,
@@ -107,49 +151,29 @@ fn compile_one(
             format!("writing {}: {e}", store.path(kernel).display()),
         )]
     })?;
-    let request = CompileRequest {
+    let request = KernelRequest {
         path,
         entry: kernel.entry.to_owned(),
-        stage: ShaderStage::Compute,
+        stage: kernel.stage,
         target,
         defines: kernels.defines.clone(),
-        include_dirs: vec![concordia_shaders::builtin_dir()],
     };
-    compiler
-        .compile(&request)
-        .map_err(|e| map_error(kernels, kernel, &e))
+    compiler.compile_kernel(&request).map_err(|errors| {
+        errors
+            .iter()
+            .map(|e| map_error(kernels, kernel, e))
+            .collect()
+    })
 }
 
-/// A shader error as `Compile` diagnostics: module files keep their names, everything else is
-/// the glue.
+/// A compiler error as a `Compile` diagnostic: module files keep their names, anything else
+/// (the glue, or no position at all) is reported in the glue.
 fn map_error(
     kernels: &GeneratedKernels,
     kernel: &GeneratedKernel,
-    error: &ShaderError,
-) -> Vec<VfxDiagnostic> {
-    match error {
-        ShaderError::Compile { diagnostics, .. } => diagnostics
-            .iter()
-            .map(|d| map_diagnostic(kernels, kernel, d))
-            .collect(),
-        other => vec![site(
-            kernels,
-            kernel.stage,
-            None,
-            "",
-            0,
-            0,
-            other.to_string(),
-        )],
-    }
-}
-
-fn map_diagnostic(
-    kernels: &GeneratedKernels,
-    kernel: &GeneratedKernel,
-    d: &Diagnostic,
+    e: &KernelError,
 ) -> VfxDiagnostic {
-    let file = slashed(&d.file);
+    let file = e.file.replace('\\', "/");
     match kernel.modules.iter().find(|m| m.file == file) {
         Some(m) => {
             let mut out = site(
@@ -157,11 +181,11 @@ fn map_diagnostic(
                 kernel.stage,
                 Some(&m.reference),
                 &format!("/{}/{}", kernel.stage.stack(), m.index),
-                d.line,
-                d.col,
-                d.message.clone(),
+                e.line,
+                e.col,
+                e.message.clone(),
             );
-            out.message = format!("{file}:{}:{}: {}", d.line, d.col, d.message);
+            out.message = format!("{file}:{}:{}: {}", e.line, e.col, e.message);
             if let Some(c) = &mut out.compile {
                 c.file = file;
             }
@@ -172,9 +196,9 @@ fn map_diagnostic(
             kernel.stage,
             None,
             "",
-            d.line,
-            d.col,
-            d.message.clone(),
+            e.line,
+            e.col,
+            e.message.clone(),
         ),
     }
 }
@@ -204,8 +228,4 @@ fn site(
         col,
     });
     d
-}
-
-fn slashed(path: &Path) -> String {
-    path.display().to_string().replace('\\', "/")
 }

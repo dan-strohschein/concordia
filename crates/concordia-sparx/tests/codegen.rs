@@ -11,8 +11,9 @@ use concordia_shaders::{
     SlangcCompiler, Target,
 };
 use concordia_sparx::codegen::{
-    EmitterSource, GeneratedKernels, InterfaceCode, KernelInputs, KernelStore, ModuleCode,
-    TEMPLATE_VERSION, assemble, compile_kernels, layout_for, prelude,
+    EmitterSource, GeneratedKernels, InterfaceCode, KernelCompiler, KernelError, KernelInputs,
+    KernelRequest, KernelStore, KernelTarget, ModuleCode, TEMPLATE_VERSION, assemble,
+    compile_kernels, layout_for, prelude,
 };
 use concordia_sparx::contract::ALIVE;
 use concordia_sparx::format::{AttrType, Effect, ModuleUse, ParamValue, Value};
@@ -89,6 +90,46 @@ fn uses(references: &[&str]) -> Vec<ModuleUse> {
         .collect()
 }
 
+/// A [`KernelCompiler`] over a `concordia-shaders` compiler, as `concordia-render::sparx`'s
+/// adapter is in the engine (this crate can't depend on the shader toolchain).
+#[derive(Debug)]
+struct Slang<C>(C);
+
+impl<C: ShaderCompiler> KernelCompiler for Slang<C> {
+    type Module = ShaderModule;
+
+    fn compile_kernel(&self, kernel: &KernelRequest) -> Result<ShaderModule, Vec<KernelError>> {
+        let request = CompileRequest {
+            path: kernel.path.clone(),
+            entry: kernel.entry.clone(),
+            stage: concordia_shaders::Stage::Compute,
+            target: match kernel.target {
+                KernelTarget::Msl => Target::Msl,
+                KernelTarget::SpirV => Target::SpirV,
+            },
+            defines: kernel.defines.clone(),
+            include_dirs: vec![concordia_shaders::builtin_dir()],
+        };
+        self.0.compile(&request).map_err(|e| match e {
+            ShaderError::Compile { diagnostics, .. } => diagnostics
+                .into_iter()
+                .map(|d| KernelError {
+                    file: d.file.display().to_string(),
+                    line: d.line,
+                    col: d.col,
+                    message: d.message,
+                })
+                .collect(),
+            other => vec![KernelError {
+                file: String::new(),
+                line: 0,
+                col: 0,
+                message: other.to_string(),
+            }],
+        })
+    }
+}
+
 /// `slangc` behind a counter of real compiles.
 #[derive(Debug)]
 struct Counting {
@@ -110,7 +151,7 @@ impl ShaderCompiler for Counting {
 /// A cached compiler over a fresh DDC, counting real compiles, and its kernel store.
 struct FreshCache {
     _dir: tempfile::TempDir,
-    compiler: CachedCompiler<Counting, Ddc>,
+    compiler: Slang<CachedCompiler<Counting, Ddc>>,
     store: KernelStore,
 }
 
@@ -122,36 +163,39 @@ impl FreshCache {
         let inner = SlangcCompiler::new(SlangToolchain::locate().expect("the Slang toolchain"));
         Self {
             _dir: dir,
-            compiler: CachedCompiler::new(
+            compiler: Slang(CachedCompiler::new(
                 Counting {
                     inner,
                     compiles: AtomicUsize::new(0),
                 },
                 ddc,
-            ),
+            )),
             store,
         }
     }
 
     fn compiles(&self) -> usize {
-        self.compiler.inner().compiles.load(Ordering::SeqCst)
+        self.compiler.0.inner().compiles.load(Ordering::SeqCst)
     }
 
     fn compile(
         &self,
         kernels: &GeneratedKernels,
-        target: Target,
-    ) -> concordia_sparx::codegen::CompiledKernels {
+        target: KernelTarget,
+    ) -> concordia_sparx::codegen::CompiledKernels<ShaderModule> {
         compile_kernels(kernels, target, &self.store, &self.compiler)
             .unwrap_or_else(|e| panic!("{} for {target:?}: {e:#?}", kernels.emitter))
     }
 }
 
 /// The tests' shared shader cache (as the other Slang tests use) and a store beside it.
-fn shared() -> (concordia_testkit::shaders::TestShaderCompiler, KernelStore) {
+fn shared() -> (
+    Slang<concordia_testkit::shaders::TestShaderCompiler>,
+    KernelStore,
+) {
     let store =
         KernelStore::new(concordia_testkit::shaders::shader_ddc_dir().join("sparx-kernels"));
-    (concordia_testkit::shaders::shader_compiler(), store)
+    (Slang(concordia_testkit::shaders::shader_compiler()), store)
 }
 
 #[test]
@@ -257,7 +301,7 @@ fn compile_error_names_the_module_file_and_line() {
     let (effect, inputs) = with_module("asset:broken", code);
     let kernels = generate(&effect, CAMPFIRE_PATH, "flames", &inputs);
     let (compiler, store) = shared();
-    for target in [Target::Msl, Target::SpirV] {
+    for target in [KernelTarget::Msl, KernelTarget::SpirV] {
         let errors = compile_kernels(&kernels, target, &store, &compiler).expect_err("broken");
         let e = errors
             .iter()
@@ -300,7 +344,7 @@ fn error_in_generated_glue_names_the_effect_and_emitter() {
         .expect("the call")
         + 1;
     let (compiler, store) = shared();
-    for target in [Target::Msl, Target::SpirV] {
+    for target in [KernelTarget::Msl, KernelTarget::SpirV] {
         let errors = compile_kernels(&kernels, target, &store, &compiler).expect_err("no ghost");
         let e = errors
             .iter()
@@ -330,7 +374,7 @@ fn writing_an_undeclared_attribute_fails_to_compile() {
     let (effect, inputs) = with_module("asset:sneaky", code);
     let kernels = generate(&effect, CAMPFIRE_PATH, "flames", &inputs);
     let (compiler, store) = shared();
-    for target in [Target::Msl, Target::SpirV] {
+    for target in [KernelTarget::Msl, KernelTarget::SpirV] {
         let errors = compile_kernels(&kernels, target, &store, &compiler).expect_err("undeclared");
         let e = errors
             .iter()
@@ -377,7 +421,7 @@ fn every_builtin_module_compiles_in_a_generated_kernel() {
         "every built-in is in exactly one stage's stack"
     );
     let (compiler, store) = shared();
-    for target in [Target::Msl, Target::SpirV] {
+    for target in [KernelTarget::Msl, KernelTarget::SpirV] {
         if let Err(e) = compile_kernels(&kernels, target, &store, &compiler) {
             panic!("{target:?}: {e:#?}");
         }
@@ -390,7 +434,7 @@ fn unchanged_emitter_hits_the_cache() {
     let effect = campfire();
     let inputs = KernelInputs::builtins();
     let kernels = generate(&effect, CAMPFIRE_PATH, "flames", &inputs);
-    for target in [Target::Msl, Target::SpirV] {
+    for target in [KernelTarget::Msl, KernelTarget::SpirV] {
         let before = cache.compiles();
         let first = cache.compile(&kernels, target);
         assert_eq!(cache.compiles() - before, 2, "{target:?}: spawn and update");
@@ -437,7 +481,7 @@ fn changing_one_module_recompiles_only_its_users() {
         .emitters
         .insert("calm".to_owned(), calm.emitters["calm"].clone());
     let cache = FreshCache::new();
-    let target = Target::SpirV;
+    let target = KernelTarget::SpirV;
     let compile_all = |inputs: &KernelInputs| {
         ["calm", "windy"].map(|e| generate(&effect, CAMPFIRE_PATH, e, inputs))
     };
@@ -486,8 +530,8 @@ fn identical_stacks_share_one_kernel() {
         "different stacks, different kernels"
     );
     let cache = FreshCache::new();
-    let first = cache.compile(&a, Target::Msl);
-    let second = cache.compile(&b, Target::Msl);
+    let first = cache.compile(&a, KernelTarget::Msl);
+    let second = cache.compile(&b, KernelTarget::Msl);
     assert_eq!(cache.compiles(), 2, "one kernel per stage, compiled once");
     assert_eq!(first.spawn, second.spawn);
     assert_eq!(first.update, second.update);
@@ -620,7 +664,7 @@ fn the_template_holds_the_one_sparx_random() {
 fn compile_times_are_reported() {
     let effect = campfire();
     let inputs = KernelInputs::builtins();
-    for target in [Target::Msl, Target::SpirV] {
+    for target in [KernelTarget::Msl, KernelTarget::SpirV] {
         let cache = FreshCache::new();
         let start = Instant::now();
         let kernels = generate(&effect, CAMPFIRE_PATH, "flames", &inputs);
@@ -686,7 +730,7 @@ fn gpu_and_cpu_random_agree() {
             path,
             entry: "random_probe".to_owned(),
             stage: concordia_shaders::Stage::Compute,
-            target: Target::from(device.caps().backend),
+            target: concordia_shaders::Target::from(device.caps().backend),
             defines: BTreeMap::new(),
             include_dirs: vec![concordia_shaders::builtin_dir()],
         })
@@ -769,4 +813,266 @@ fn gpu_and_cpu_random_agree() {
         };
         assert_eq!(gpu, cpu.to_bits(), "{backend:?}: thread {i}: {key:?}");
     }
+}
+
+/// The test device, or `None` (skipping) where none is required and none opens.
+fn test_device() -> Option<Box<dyn concordia_rhi::Device>> {
+    let backend = concordia_rhi_select::choose_from_env(Default::default()).ok()?;
+    match concordia_rhi_select::new_headless(backend) {
+        Ok(d) => Some(d),
+        Err(e) => {
+            assert!(!concordia_testkit::device_required(backend), "{e}");
+            eprintln!("no {backend:?} device ({e}); the GPU part is skipped");
+            None
+        }
+    }
+}
+
+/// A bindless storage buffer holding `bytes`.
+fn storage(device: &dyn concordia_rhi::Device, bytes: &[u8]) -> concordia_rhi::Buffer {
+    use concordia_rhi::{BufferDesc, BufferUsage, MemoryLocation};
+    let size = std::num::NonZeroU64::new(bytes.len().max(16) as u64).unwrap();
+    let mut data = bytes.to_vec();
+    data.resize(size.get() as usize, 0);
+    let buffer = device
+        .create_buffer(&BufferDesc {
+            size,
+            usage: BufferUsage::STORAGE | BufferUsage::BINDLESS | BufferUsage::COPY_SRC,
+            memory: MemoryLocation::Upload,
+            label: "sparx codegen test".into(),
+        })
+        .unwrap();
+    device.write_buffer(buffer, 0, &data).unwrap();
+    buffer
+}
+
+/// Runs `list` with a copy of `buffer`'s first `size` bytes appended, and returns those bytes.
+fn run_and_read(
+    device: &dyn concordia_rhi::Device,
+    mut list: concordia_rhi::CommandList,
+    buffer: concordia_rhi::Buffer,
+    size: u64,
+) -> Vec<u8> {
+    use concordia_rhi::{BufferDesc, BufferUsage, Command, MemoryLocation, QueueKind, Submit};
+    let readback = device
+        .create_buffer(&BufferDesc {
+            size: std::num::NonZeroU64::new(size).unwrap(),
+            usage: BufferUsage::COPY_DST,
+            memory: MemoryLocation::Readback,
+            label: "sparx codegen readback".into(),
+        })
+        .unwrap();
+    list.push(Command::CopyBuffer {
+        src: buffer,
+        src_offset: 0,
+        dst: readback,
+        dst_offset: 0,
+        size,
+    });
+    device
+        .submit(Submit {
+            queue: QueueKind::Graphics,
+            commands: &list,
+            wait: &[],
+            signal: &[],
+        })
+        .unwrap();
+    device.wait_idle().unwrap();
+    let bytes = device.read_buffer(readback, 0, size).unwrap();
+    device.destroy_buffer(readback);
+    bytes
+}
+
+/// A test module with two `Random`-able parameters `a` and `b`.
+fn probe_module(name: &str, writes: &[&str], body: &str) -> ModuleCode {
+    use concordia_sparx::module::{ModuleDescriptor, ModuleParam};
+    let param = |doc: &str| ModuleParam {
+        ty: AttrType::F32,
+        default: Value::F32(0.0),
+        range: None,
+        doc: doc.to_owned(),
+    };
+    let n = concordia_sparx::module::pascal_case(name);
+    ModuleCode {
+        name: name.to_owned(),
+        file: format!("assets/vfx/modules/{name}.slang"),
+        descriptor: ModuleDescriptor {
+            stages: vec![Stage::Update],
+            reads: BTreeMap::new(),
+            writes: writes
+                .iter()
+                .map(|w| ((*w).to_owned(), AttrType::F32))
+                .collect(),
+            params: BTreeMap::from([("a".to_owned(), param("A.")), ("b".to_owned(), param("B."))]),
+            interfaces: Vec::new(),
+            doc: "A probe.".to_owned(),
+        },
+        source: format!(
+            "void {name}(in {n}Reads r, inout {n}Writes w, {n}Params p, SparxCtx ctx)\n{{\n{body}\n}}\n"
+        ),
+    }
+}
+
+#[test]
+fn random_arguments_are_fixed_for_a_particles_life() {
+    use concordia_rhi::{Command, CommandList, ComputePipelineDesc};
+    use concordia_sparx::reference::random::{RandomKey, sparx_argument_random};
+
+    // The rule, on the CPU mirror: tick-free, per particle, per stream, per module index.
+    let draw = |id: u32, module: u32, tick: u32, stream: u32| {
+        let key = RandomKey {
+            instance_seed: 0xfeed_beef_0000_0042,
+            id,
+            module,
+            tick,
+        };
+        sparx_argument_random(&key, stream)
+    };
+    for id in 0..32 {
+        let first = draw(id, 1, 0, 0);
+        assert!(
+            (1..50).all(|tick| draw(id, 1, tick, 0) == first),
+            "particle {id}"
+        );
+        assert_ne!(first, draw(id + 1, 1, 0, 0), "two particles");
+        assert_ne!(first, draw(id, 1, 0, 4), "two arguments of one module");
+        assert_ne!(first, draw(id, 2, 0, 0), "one module twice");
+    }
+
+    // The generated kernel: `clear`, then `stamp` twice. The first `stamp` call records its `a` in
+    // `x` and `b` in `y`; the second its `a` in `z`.
+    let clear = probe_module("clear", &["x", "z"], "    w.x = 0.0;\n    w.z = 0.0;");
+    let stamp = probe_module(
+        "stamp",
+        &["x", "y", "z"],
+        "    if (w.x == 0.0)\n    {\n        w.x = p.a;\n        w.y = p.b;\n    }\n    else\n    {\n        w.z = p.a;\n    }",
+    );
+    let random = || ParamValue::Random {
+        min: Value::F32(0.0),
+        max: Value::F32(1.0),
+    };
+    let stamp_use = ModuleUse {
+        module: "asset:stamp".to_owned(),
+        args: BTreeMap::from([("a".to_owned(), random()), ("b".to_owned(), random())]),
+    };
+    let effect = effect_with(
+        "probe",
+        vec![],
+        vec![
+            uses(&["asset:clear"]).remove(0),
+            stamp_use.clone(),
+            stamp_use,
+        ],
+        &[
+            ("x", AttrType::F32),
+            ("y", AttrType::F32),
+            ("z", AttrType::F32),
+        ],
+    );
+    let inputs = KernelInputs::builtins()
+        .with_module("asset:clear", clear)
+        .with_module("asset:stamp", stamp);
+    let source = source(&effect, "assets/vfx/probe.vfx.ron", "probe");
+    let layout = layout_for(&source, &inputs).unwrap();
+    let kernels = assemble(&source, &layout, &inputs).unwrap();
+    assert!(
+        kernels
+            .update
+            .source
+            .contains("p.a = lerp(0.0, 1.0, sparx_argument_random(ctx, 0u));")
+    );
+    assert!(
+        kernels
+            .update
+            .source
+            .contains("p.b = lerp(0.0, 1.0, sparx_argument_random(ctx, 4u));")
+    );
+
+    let Some(device) = test_device() else {
+        return;
+    };
+    let target = match device.caps().backend {
+        concordia_rhi::Backend::Metal => KernelTarget::Msl,
+        concordia_rhi::Backend::Vulkan => KernelTarget::SpirV,
+    };
+    let (compiler, store) = shared();
+    let compiled = compile_kernels(&kernels, target, &store, &compiler).unwrap();
+    let pipeline = device
+        .create_compute_pipeline(&ComputePipelineDesc {
+            shader: compiled.update.source(),
+            threads_per_group: [64, 1, 1],
+            label: "sparx random arguments".into(),
+        })
+        .unwrap();
+    let capacity = 64u32;
+    let id_of = |slot: u32| slot * 3 + 5;
+    let mut pool = vec![0u8; layout.pool_bytes() as usize];
+    let ids = layout.region("id").unwrap();
+    for slot in 0..capacity {
+        let at = (ids.offset + u64::from(slot) * u64::from(ids.stride)) as usize;
+        pool[at..at + 4].copy_from_slice(&id_of(slot).to_le_bytes());
+    }
+    let pool = storage(device.as_ref(), &pool);
+    let params = storage(device.as_ref(), &[0; 16]);
+    let alive = storage(device.as_ref(), &vec![0; capacity as usize * 4]);
+    let index = |b| device.buffer_index(b).unwrap().0;
+    let seed = 0xfeed_beef_0000_0042u64;
+    let mut seen: Vec<[u32; 3]> = Vec::new();
+    for tick in [3u32, 4, 5, 90] {
+        let push: Vec<u8> = [
+            index(pool),
+            index(params),
+            index(alive),
+            0,
+            0,
+            capacity,
+            0,
+            tick,
+            seed as u32,
+            (seed >> 32) as u32,
+            0.016f32.to_bits(),
+            1.0f32.to_bits(),
+        ]
+        .iter()
+        .flat_map(|w| w.to_le_bytes())
+        .collect();
+        let mut list = CommandList::new("sparx random arguments");
+        list.push(Command::SetPipeline(pipeline))
+            .push(Command::PushConstants(push))
+            .push(Command::Dispatch {
+                groups: [capacity.div_ceil(64), 1, 1],
+            });
+        let bytes = run_and_read(device.as_ref(), list, pool, layout.pool_bytes());
+        let read = |name: &str, slot: u32| {
+            let r = layout.region(name).unwrap();
+            let at = (r.offset + u64::from(slot) * u64::from(r.stride)) as usize;
+            u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap())
+        };
+        let now: Vec<[u32; 3]> = (0..capacity)
+            .map(|slot| [read("x", slot), read("y", slot), read("z", slot)])
+            .collect();
+        if seen.is_empty() {
+            seen = now.clone();
+        }
+        assert_eq!(now, seen, "tick {tick}: the draws never change");
+    }
+    for buffer in [pool, params, alive] {
+        device.destroy_buffer(buffer);
+    }
+    for (slot, [x, y, z]) in seen.iter().enumerate() {
+        let id = id_of(slot as u32);
+        // clear is module 0, the two stamps modules 1 and 2; `a` is stream 0, `b` stream 4.
+        assert_eq!(*x, draw(id, 1, 0, 0).to_bits(), "slot {slot}: x");
+        assert_eq!(*y, draw(id, 1, 0, 4).to_bits(), "slot {slot}: y");
+        assert_eq!(*z, draw(id, 2, 0, 0).to_bits(), "slot {slot}: z");
+        assert!(x != y && x != z, "slot {slot}: {x} {y} {z}");
+    }
+    let mut xs: Vec<u32> = seen.iter().map(|v| v[0]).collect();
+    xs.sort_unstable();
+    xs.dedup();
+    assert_eq!(
+        xs.len(),
+        capacity as usize,
+        "every particle draws its own value"
+    );
 }

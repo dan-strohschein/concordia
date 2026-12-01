@@ -4,6 +4,7 @@
 The renderer (ADR-0040): render graph, forward shading of Substrate-style materials (ADR-0068), GPU skinning of posed characters (M2 2.4.2, ADR-0074), cameras, headless capture, and `capture.screenshot` (via `RenderModule`).
 
 ## Public entry points
+- `sparx::SparxKernelCompiler<C: ShaderCompiler>` (M11 11.4): `concordia-sparx`'s `KernelCompiler` over the engine's shader compiler and cache (`Module = ShaderModule`); `shader_target`/`kernel_target` convert targets. The start of Sparx's GPU side (pools, simulation and renderers come with 11.6 on).
 - `graph::RenderGraph`: `create_texture` (transient), `import_texture`, and `add_pass` / `add_pass_recorded` with `PassBuilder::uses(texture, Use)` and `side_effect()`. `compile(footprint)` returns a `CompiledGraph` with `pass_names`, `barriers_before`, `memory_plan`, `to_dot` and `execute`.
 - Components: `Camera` (`Projection` perspective/orthographic, reverse-Z; `Msaa`; `exposure_ev100`; `Tonemap`; `priority`), `DirectionalLight`, and `PointLight` / `SpotLight` (lumens, range, cone half-angles). Since M4 4.1b1 they, `CascadeSettings`, `view_matrix`, `candela`, `Projection::matrix` and the CPU tonemap are defined in `concordia-render-types` (shared with the path tracer) and re-exported here under the same paths.
 - `tonemap::apply` gives CPU references for AgX (default), Khronos PBR Neutral, ACES fitted and Linear; the shader must match them (tested).

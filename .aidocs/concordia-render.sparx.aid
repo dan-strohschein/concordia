@@ -1,0 +1,79 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-render/sparx
+@lang rust
+@version 0.0.0
+@purpose Sparx on the GPU (M11; ADR-0240, ADR-0241)
+@depends [concordia-shaders, concordia-sparx/codegen]
+@aid_version 0.2
+
+---
+
+@type SparxKernelCompiler
+@kind struct
+@purpose Sparx's [`KernelCompiler`] over a [`ShaderCompiler`] (in the engine, the project's `CachedCompiler`, so an unchanged...
+@generic_params C
+@fields
+  compiler: C
+@methods new, inner, compile_kernel
+@implements [Debug, KernelCompiler]
+@source_file crates/concordia-render/src/sparx/mod.rs
+@source_line 14
+
+---
+
+@fn SparxKernelCompiler.new
+@purpose Compiles with `compiler`
+@sig (compiler: C) -> SparxKernelCompiler
+@source_file crates/concordia-render/src/sparx/mod.rs
+@source_line 20
+
+---
+
+@fn SparxKernelCompiler.inner
+@purpose The wrapped compiler
+@sig (self) -> C
+@source_file crates/concordia-render/src/sparx/mod.rs
+@source_line 25
+
+---
+
+@fn SparxKernelCompiler.compile_kernel
+@sig (self, kernel: KernelRequest) -> ShaderModule ! [KernelError]
+@calls [compile_request]
+@trait_impl KernelCompiler
+@source_file crates/concordia-render/src/sparx/mod.rs
+@source_line 33
+
+---
+
+@fn compile_request
+@purpose The shader compile of a kernel: its compute entry point, with the engine's built-in modules
+@sig (kernel: KernelRequest) -> CompileRequest
+@calls [shader_target, concordia-shaders.builtin_dir]
+@source_file crates/concordia-render/src/sparx/mod.rs
+@source_line 41
+
+---
+
+@fn shader_target
+@purpose The shader target of a kernel target
+@sig (target: KernelTarget) -> Target
+@source_file crates/concordia-render/src/sparx/mod.rs
+@source_line 53
+
+---
+
+@fn kernel_target
+@purpose The kernel target of a shader target (a device's backend gives the latter)
+@sig (target: Target) -> KernelTarget
+@source_file crates/concordia-render/src/sparx/mod.rs
+@source_line 61
+
+---
+
+@fn kernel_errors
+@purpose A shader error as kernel errors: each compiler diagnostic at its `#line` position, or one error without a position...
+@sig (error: ShaderError) -> [KernelError]
+@source_file crates/concordia-render/src/sparx/mod.rs
+@source_line 70

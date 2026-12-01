@@ -108,34 +108,13 @@ struct SparxPool {
     float rotation[1024];
     uint frame[1024];
 };
-
 uint sparx_position_address(uint instance, uint slot) { return instance * SPARX_POOL_BYTES + SPARX_POSITION_OFFSET + slot * SPARX_POSITION_STRIDE; }
-float3 sparx_load_position(RWByteAddressBuffer b, uint instance, uint slot) { return asfloat(b.Load3(sparx_position_address(instance, slot))); }
-void sparx_store_position(RWByteAddressBuffer b, uint instance, uint slot, float3 v) { b.Store3(sparx_position_address(instance, slot), asuint(v)); }
-
 uint sparx_velocity_address(uint instance, uint slot) { return instance * SPARX_POOL_BYTES + SPARX_VELOCITY_OFFSET + slot * SPARX_VELOCITY_STRIDE; }
-float3 sparx_load_velocity(RWByteAddressBuffer b, uint instance, uint slot) { return asfloat(b.Load3(sparx_velocity_address(instance, slot))); }
-void sparx_store_velocity(RWByteAddressBuffer b, uint instance, uint slot, float3 v) { b.Store3(sparx_velocity_address(instance, slot), asuint(v)); }
-
 uint sparx_age_address(uint instance, uint slot) { return instance * SPARX_POOL_BYTES + SPARX_AGE_OFFSET + slot * SPARX_AGE_STRIDE; }
-float sparx_load_age(RWByteAddressBuffer b, uint instance, uint slot) { return asfloat(b.Load(sparx_age_address(instance, slot))); }
-void sparx_store_age(RWByteAddressBuffer b, uint instance, uint slot, float v) { b.Store(sparx_age_address(instance, slot), asuint(v)); }
-
 uint sparx_lifetime_address(uint instance, uint slot) { return instance * SPARX_POOL_BYTES + SPARX_LIFETIME_OFFSET + slot * SPARX_LIFETIME_STRIDE; }
-float sparx_load_lifetime(RWByteAddressBuffer b, uint instance, uint slot) { return asfloat(b.Load(sparx_lifetime_address(instance, slot))); }
-void sparx_store_lifetime(RWByteAddressBuffer b, uint instance, uint slot, float v) { b.Store(sparx_lifetime_address(instance, slot), asuint(v)); }
-
 uint sparx_id_address(uint instance, uint slot) { return instance * SPARX_POOL_BYTES + SPARX_ID_OFFSET + slot * SPARX_ID_STRIDE; }
-uint sparx_load_id(RWByteAddressBuffer b, uint instance, uint slot) { return (b.Load(sparx_id_address(instance, slot))); }
-void sparx_store_id(RWByteAddressBuffer b, uint instance, uint slot, uint v) { b.Store(sparx_id_address(instance, slot), (v)); }
-
 uint sparx_rotation_address(uint instance, uint slot) { return instance * SPARX_POOL_BYTES + SPARX_ROTATION_OFFSET + slot * SPARX_ROTATION_STRIDE; }
-float sparx_load_rotation(RWByteAddressBuffer b, uint instance, uint slot) { return asfloat(b.Load(sparx_rotation_address(instance, slot))); }
-void sparx_store_rotation(RWByteAddressBuffer b, uint instance, uint slot, float v) { b.Store(sparx_rotation_address(instance, slot), asuint(v)); }
-
 uint sparx_frame_address(uint instance, uint slot) { return instance * SPARX_POOL_BYTES + SPARX_FRAME_OFFSET + slot * SPARX_FRAME_STRIDE; }
-uint sparx_load_frame(RWByteAddressBuffer b, uint instance, uint slot) { return (b.Load(sparx_frame_address(instance, slot))); }
-void sparx_store_frame(RWByteAddressBuffer b, uint instance, uint slot, uint v) { b.Store(sparx_frame_address(instance, slot), (v)); }
 
 // Data interfaces.
 
@@ -170,7 +149,7 @@ void spawn_sphere(in SpawnSphereReads r, inout SpawnSphereWrites w, SpawnSphereP
     float reach = p.radius * pow(sparx_random(ctx, 2u), 1.0 / 3.0);
     w.position = p.center + reach * float3(ring * cos(phi), ring * sin(phi), z);
 }
-#line 170 "assets/vfx/campfire.vfx.ron#embers"
+#line 149 "assets/vfx/campfire.vfx.ron#embers"
 
 // Module `builtin:vfx-module/init_lifetime`.
 struct InitLifetimeReads
@@ -192,7 +171,7 @@ void init_lifetime(in InitLifetimeReads r, inout InitLifetimeWrites w, InitLifet
 {
     w.lifetime = lerp(p.shortest, p.longest, sparx_random(ctx, 3u));
 }
-#line 192 "assets/vfx/campfire.vfx.ron#embers"
+#line 171 "assets/vfx/campfire.vfx.ron#embers"
 
 // The Spawn stack.
 uint sparx_spawn_particle(uint* pool, uint instance, uint slot, SparxEffectParams e, SparxCtx ctx)

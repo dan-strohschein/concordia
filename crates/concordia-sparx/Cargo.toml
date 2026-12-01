@@ -17,8 +17,6 @@ concordia-assets.workspace = true
 concordia-core.workspace = true
 concordia-reflect.workspace = true
 concordia-scene.workspace = true
-# Compiling generated kernels (codegen) only: slangc and the DDC, no device.
-concordia-shaders.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -27,6 +25,8 @@ thiserror.workspace = true
 # `gpu_and_cpu_random_agree` dispatches one tiny kernel; the library itself opens no device.
 concordia-rhi.workspace = true
 concordia-rhi-select.workspace = true
+# Slang compiles in tests: the module harness, the layout check and a `KernelCompiler` over slangc.
+concordia-shaders.workspace = true
 concordia-testkit = { workspace = true, features = ["shaders"] }
 insta.workspace = true
 proptest.workspace = true

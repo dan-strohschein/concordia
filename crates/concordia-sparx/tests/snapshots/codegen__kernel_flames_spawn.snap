@@ -108,34 +108,13 @@ struct SparxPool {
     float4 color[256];
     float2 size[256];
 };
-
 uint sparx_position_address(uint instance, uint slot) { return instance * SPARX_POOL_BYTES + SPARX_POSITION_OFFSET + slot * SPARX_POSITION_STRIDE; }
-float3 sparx_load_position(RWByteAddressBuffer b, uint instance, uint slot) { return asfloat(b.Load3(sparx_position_address(instance, slot))); }
-void sparx_store_position(RWByteAddressBuffer b, uint instance, uint slot, float3 v) { b.Store3(sparx_position_address(instance, slot), asuint(v)); }
-
 uint sparx_velocity_address(uint instance, uint slot) { return instance * SPARX_POOL_BYTES + SPARX_VELOCITY_OFFSET + slot * SPARX_VELOCITY_STRIDE; }
-float3 sparx_load_velocity(RWByteAddressBuffer b, uint instance, uint slot) { return asfloat(b.Load3(sparx_velocity_address(instance, slot))); }
-void sparx_store_velocity(RWByteAddressBuffer b, uint instance, uint slot, float3 v) { b.Store3(sparx_velocity_address(instance, slot), asuint(v)); }
-
 uint sparx_age_address(uint instance, uint slot) { return instance * SPARX_POOL_BYTES + SPARX_AGE_OFFSET + slot * SPARX_AGE_STRIDE; }
-float sparx_load_age(RWByteAddressBuffer b, uint instance, uint slot) { return asfloat(b.Load(sparx_age_address(instance, slot))); }
-void sparx_store_age(RWByteAddressBuffer b, uint instance, uint slot, float v) { b.Store(sparx_age_address(instance, slot), asuint(v)); }
-
 uint sparx_lifetime_address(uint instance, uint slot) { return instance * SPARX_POOL_BYTES + SPARX_LIFETIME_OFFSET + slot * SPARX_LIFETIME_STRIDE; }
-float sparx_load_lifetime(RWByteAddressBuffer b, uint instance, uint slot) { return asfloat(b.Load(sparx_lifetime_address(instance, slot))); }
-void sparx_store_lifetime(RWByteAddressBuffer b, uint instance, uint slot, float v) { b.Store(sparx_lifetime_address(instance, slot), asuint(v)); }
-
 uint sparx_id_address(uint instance, uint slot) { return instance * SPARX_POOL_BYTES + SPARX_ID_OFFSET + slot * SPARX_ID_STRIDE; }
-uint sparx_load_id(RWByteAddressBuffer b, uint instance, uint slot) { return (b.Load(sparx_id_address(instance, slot))); }
-void sparx_store_id(RWByteAddressBuffer b, uint instance, uint slot, uint v) { b.Store(sparx_id_address(instance, slot), (v)); }
-
 uint sparx_color_address(uint instance, uint slot) { return instance * SPARX_POOL_BYTES + SPARX_COLOR_OFFSET + slot * SPARX_COLOR_STRIDE; }
-float4 sparx_load_color(RWByteAddressBuffer b, uint instance, uint slot) { return asfloat(b.Load4(sparx_color_address(instance, slot))); }
-void sparx_store_color(RWByteAddressBuffer b, uint instance, uint slot, float4 v) { b.Store4(sparx_color_address(instance, slot), asuint(v)); }
-
 uint sparx_size_address(uint instance, uint slot) { return instance * SPARX_POOL_BYTES + SPARX_SIZE_OFFSET + slot * SPARX_SIZE_STRIDE; }
-float2 sparx_load_size(RWByteAddressBuffer b, uint instance, uint slot) { return asfloat(b.Load2(sparx_size_address(instance, slot))); }
-void sparx_store_size(RWByteAddressBuffer b, uint instance, uint slot, float2 v) { b.Store2(sparx_size_address(instance, slot), asuint(v)); }
 
 // Data interfaces.
 
@@ -171,7 +150,7 @@ void spawn_cone(in SpawnConeReads r, inout SpawnConeWrites w, SpawnConeParams p,
     float phi = 6.28318530718 * sparx_random(ctx, 2u);
     w.position = p.apex + float3(reach * cos(phi), h, reach * sin(phi));
 }
-#line 171 "assets/vfx/campfire.vfx.ron#flames"
+#line 150 "assets/vfx/campfire.vfx.ron#flames"
 
 // Module `builtin:vfx-module/init_lifetime`.
 struct InitLifetimeReads
@@ -193,7 +172,7 @@ void init_lifetime(in InitLifetimeReads r, inout InitLifetimeWrites w, InitLifet
 {
     w.lifetime = lerp(p.shortest, p.longest, sparx_random(ctx, 3u));
 }
-#line 193 "assets/vfx/campfire.vfx.ron#flames"
+#line 172 "assets/vfx/campfire.vfx.ron#flames"
 
 // Module `builtin:vfx-module/init_velocity_cone`.
 struct InitVelocityConeReads
@@ -230,7 +209,7 @@ void init_velocity_cone(in InitVelocityConeReads r, inout InitVelocityConeWrites
     float speed = lerp(p.slowest, p.fastest, sparx_random(ctx, 2u));
     w.velocity = speed * (sn * cos(phi) * t1 + sn * sin(phi) * t2 + c * n);
 }
-#line 230 "assets/vfx/campfire.vfx.ron#flames"
+#line 209 "assets/vfx/campfire.vfx.ron#flames"
 
 // The Spawn stack.
 uint sparx_spawn_particle(uint* pool, uint instance, uint slot, SparxEffectParams e, SparxCtx ctx)

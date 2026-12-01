@@ -108,34 +108,13 @@ struct SparxPool {
     float rotation[1024];
     uint frame[1024];
 };
-
 uint sparx_position_address(uint instance, uint slot) { return instance * SPARX_POOL_BYTES + SPARX_POSITION_OFFSET + slot * SPARX_POSITION_STRIDE; }
-float3 sparx_load_position(RWByteAddressBuffer b, uint instance, uint slot) { return asfloat(b.Load3(sparx_position_address(instance, slot))); }
-void sparx_store_position(RWByteAddressBuffer b, uint instance, uint slot, float3 v) { b.Store3(sparx_position_address(instance, slot), asuint(v)); }
-
 uint sparx_velocity_address(uint instance, uint slot) { return instance * SPARX_POOL_BYTES + SPARX_VELOCITY_OFFSET + slot * SPARX_VELOCITY_STRIDE; }
-float3 sparx_load_velocity(RWByteAddressBuffer b, uint instance, uint slot) { return asfloat(b.Load3(sparx_velocity_address(instance, slot))); }
-void sparx_store_velocity(RWByteAddressBuffer b, uint instance, uint slot, float3 v) { b.Store3(sparx_velocity_address(instance, slot), asuint(v)); }
-
 uint sparx_age_address(uint instance, uint slot) { return instance * SPARX_POOL_BYTES + SPARX_AGE_OFFSET + slot * SPARX_AGE_STRIDE; }
-float sparx_load_age(RWByteAddressBuffer b, uint instance, uint slot) { return asfloat(b.Load(sparx_age_address(instance, slot))); }
-void sparx_store_age(RWByteAddressBuffer b, uint instance, uint slot, float v) { b.Store(sparx_age_address(instance, slot), asuint(v)); }
-
 uint sparx_lifetime_address(uint instance, uint slot) { return instance * SPARX_POOL_BYTES + SPARX_LIFETIME_OFFSET + slot * SPARX_LIFETIME_STRIDE; }
-float sparx_load_lifetime(RWByteAddressBuffer b, uint instance, uint slot) { return asfloat(b.Load(sparx_lifetime_address(instance, slot))); }
-void sparx_store_lifetime(RWByteAddressBuffer b, uint instance, uint slot, float v) { b.Store(sparx_lifetime_address(instance, slot), asuint(v)); }
-
 uint sparx_id_address(uint instance, uint slot) { return instance * SPARX_POOL_BYTES + SPARX_ID_OFFSET + slot * SPARX_ID_STRIDE; }
-uint sparx_load_id(RWByteAddressBuffer b, uint instance, uint slot) { return (b.Load(sparx_id_address(instance, slot))); }
-void sparx_store_id(RWByteAddressBuffer b, uint instance, uint slot, uint v) { b.Store(sparx_id_address(instance, slot), (v)); }
-
 uint sparx_rotation_address(uint instance, uint slot) { return instance * SPARX_POOL_BYTES + SPARX_ROTATION_OFFSET + slot * SPARX_ROTATION_STRIDE; }
-float sparx_load_rotation(RWByteAddressBuffer b, uint instance, uint slot) { return asfloat(b.Load(sparx_rotation_address(instance, slot))); }
-void sparx_store_rotation(RWByteAddressBuffer b, uint instance, uint slot, float v) { b.Store(sparx_rotation_address(instance, slot), asuint(v)); }
-
 uint sparx_frame_address(uint instance, uint slot) { return instance * SPARX_POOL_BYTES + SPARX_FRAME_OFFSET + slot * SPARX_FRAME_STRIDE; }
-uint sparx_load_frame(RWByteAddressBuffer b, uint instance, uint slot) { return (b.Load(sparx_frame_address(instance, slot))); }
-void sparx_store_frame(RWByteAddressBuffer b, uint instance, uint slot, uint v) { b.Store(sparx_frame_address(instance, slot), (v)); }
 
 // Data interfaces.
 
@@ -182,7 +161,7 @@ void curl_noise_force(in CurlNoiseForceReads r, inout CurlNoiseForceWrites w, Cu
     float3 curl = float3(gz.y - gy.z, gx.z - gz.x, gy.x - gx.y);
     w.velocity = r.velocity + p.strength * curl * ctx.dt;
 }
-#line 182 "assets/vfx/campfire.vfx.ron#embers"
+#line 161 "assets/vfx/campfire.vfx.ron#embers"
 
 // Module `builtin:vfx-module/collide_plane`.
 struct CollidePlaneReads
@@ -222,7 +201,7 @@ void collide_plane(in CollidePlaneReads r, inout CollidePlaneWrites w, CollidePl
         }
     }
 }
-#line 222 "assets/vfx/campfire.vfx.ron#embers"
+#line 201 "assets/vfx/campfire.vfx.ron#embers"
 
 // Module `builtin:vfx-module/flipbook_frame`.
 struct FlipbookFrameReads
@@ -255,7 +234,7 @@ void flipbook_frame(in FlipbookFrameReads r, inout FlipbookFrameWrites w, Flipbo
         w.frame = min(uint(floor(t * float(frames))), frames - 1u);
     }
 }
-#line 255 "assets/vfx/campfire.vfx.ron#embers"
+#line 234 "assets/vfx/campfire.vfx.ron#embers"
 
 // Module `builtin:vfx-module/rotate`.
 struct RotateReads
@@ -277,7 +256,7 @@ void rotate(in RotateReads r, inout RotateWrites w, RotateParams p, SparxCtx ctx
     float a = r.rotation + p.rate * ctx.dt;
     w.rotation = a - 6.28318530718 * floor(a / 6.28318530718);
 }
-#line 277 "assets/vfx/campfire.vfx.ron#embers"
+#line 256 "assets/vfx/campfire.vfx.ron#embers"
 
 // Module `builtin:vfx-module/kill_in_box`.
 struct KillInBoxReads
@@ -304,7 +283,7 @@ void kill_in_box(in KillInBoxReads r, inout KillInBoxWrites w, KillInBoxParams p
         w.alive = 0u;
     }
 }
-#line 304 "assets/vfx/campfire.vfx.ron#embers"
+#line 283 "assets/vfx/campfire.vfx.ron#embers"
 
 // Module `builtin:vfx-module/kill_by_age`.
 struct KillByAgeReads
@@ -329,7 +308,7 @@ void kill_by_age(in KillByAgeReads r, inout KillByAgeWrites w, KillByAgeParams p
         w.alive = 0u;
     }
 }
-#line 329 "assets/vfx/campfire.vfx.ron#embers"
+#line 308 "assets/vfx/campfire.vfx.ron#embers"
 
 // The Update stack.
 uint sparx_update_particle(uint* pool, uint instance, uint slot, SparxEffectParams e, SparxCtx ctx)

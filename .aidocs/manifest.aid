@@ -293,6 +293,12 @@
 
 ---
 
+@package concordia-render.sparx
+@aid_file concordia-render.sparx.aid
+@layer skeleton
+
+---
+
 @package concordia-render.temporal
 @aid_file concordia-render.temporal.aid
 @layer skeleton

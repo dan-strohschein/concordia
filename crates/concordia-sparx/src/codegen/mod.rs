@@ -8,7 +8,7 @@
 //! `#line 1 "<module file>"` and every stretch of glue `#line <n> "<effect path>#<emitter>"`,
 //! where `n` is the line in the generated file, so compiler diagnostics name the file to edit.
 //! [`compile_kernels`] writes the sources into the DDC and compiles them through a
-//! [`ShaderCompiler`](concordia_shaders::ShaderCompiler) (the project's `CachedCompiler`).
+//! [`KernelCompiler`] (the engine's adapter over its cached shader compiler).
 //!
 //! ```
 //! use concordia_sparx::codegen::{EmitterSource, KernelInputs, assemble, layout_for};
@@ -28,7 +28,10 @@ mod template;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-pub use compile::{CompiledKernels, KernelStore, compile_kernels};
+pub use compile::{
+    CompiledKernels, KernelCompiler, KernelError, KernelRequest, KernelStore, KernelTarget,
+    compile_kernels,
+};
 pub use template::{ARGUMENT_STREAM, TEMPLATE_VERSION, module_structs, prelude};
 
 use crate::contract::ALIVE;

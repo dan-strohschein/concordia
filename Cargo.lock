@@ -1375,6 +1375,7 @@ dependencies = [
  "concordia-scene",
  "concordia-sdf",
  "concordia-shaders",
+ "concordia-sparx",
  "concordia-terra",
  "concordia-testkit",
  "half",
