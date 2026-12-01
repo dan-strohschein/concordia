@@ -1,0 +1,170 @@
+{
+  "$defs": {
+    "Blend": {
+      "description": "How a particle blends with what is behind it.",
+      "oneOf": [
+        {
+          "const": "Additive",
+          "description": "Adds light; needs no sorting."
+        },
+        {
+          "const": "Alpha",
+          "description": "Premultiplied alpha."
+        },
+        {
+          "const": "Opaque",
+          "description": "Writes depth; no blending."
+        }
+      ],
+      "title": "Blend",
+      "x-concordia-type": "Blend"
+    },
+    "Facing": {
+      "description": "Which way a sprite faces.",
+      "oneOf": [
+        {
+          "const": "Camera",
+          "description": "Toward the camera."
+        },
+        {
+          "const": "Velocity",
+          "description": "Stretched along the particle's velocity."
+        }
+      ],
+      "title": "Facing",
+      "x-concordia-type": "Facing"
+    },
+    "SortMode": {
+      "description": "How particles are ordered within an emitter.",
+      "oneOf": [
+        {
+          "const": "None",
+          "description": "Unsorted (slot order)."
+        },
+        {
+          "const": "ViewDepth",
+          "description": "Back to front by view depth."
+        },
+        {
+          "const": "Age",
+          "description": "Oldest first."
+        }
+      ],
+      "title": "SortMode",
+      "x-concordia-type": "SortMode"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "How an emitter's particles draw.",
+  "oneOf": [
+    {
+      "additionalProperties": false,
+      "description": "A camera- or velocity-facing quad per particle.",
+      "properties": {
+        "Sprite": {
+          "additionalProperties": false,
+          "properties": {
+            "blend": {
+              "$ref": "#/$defs/Blend",
+              "description": "How it blends."
+            },
+            "facing": {
+              "$ref": "#/$defs/Facing",
+              "description": "Which way the quad faces."
+            },
+            "material": {
+              "description": "The material (`asset:<id>`).",
+              "type": "string"
+            },
+            "sort": {
+              "$ref": "#/$defs/SortMode",
+              "description": "How particles are ordered within the emitter."
+            }
+          },
+          "required": [
+            "material",
+            "blend",
+            "facing",
+            "sort"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "Sprite"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "A strip joining particles in spawn order.",
+      "properties": {
+        "Ribbon": {
+          "additionalProperties": false,
+          "properties": {
+            "blend": {
+              "$ref": "#/$defs/Blend",
+              "description": "How it blends."
+            },
+            "material": {
+              "description": "The material (`asset:<id>`).",
+              "type": "string"
+            },
+            "width": {
+              "description": "Strip width in metres.",
+              "maximum": 1000.0,
+              "minimum": 0.0,
+              "type": "number"
+            }
+          },
+          "required": [
+            "material",
+            "blend",
+            "width"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "Ribbon"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "A mesh per particle.",
+      "properties": {
+        "Mesh": {
+          "additionalProperties": false,
+          "properties": {
+            "material": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "description": "The material (`asset:<id>`; none: the mesh's own)."
+            },
+            "mesh": {
+              "description": "The mesh (`asset:<id>`).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mesh"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "Mesh"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "RendererDesc",
+  "x-concordia-type": "RendererDesc"
+}

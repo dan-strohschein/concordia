@@ -1,0 +1,22 @@
+// A one-shot puff that validates against the built-in modules alone (M11 11.5): it lasts
+// 0.25 s of bursts plus at most 1.5 s of lifetime, 1.75 s in all.
+Effect(
+  version: 1,
+  params: { "size": F32(1.0) },
+  emitters: {
+    "puff": Emitter(
+      capacity: 256,
+      bounds: (min: (-1.0, -1.0, -1.0), max: (1.0, 2.0, 1.0)),
+      spawn: [Burst(at: 0.0, count: 32), Burst(at: 0.25, count: 16)],
+      spawn_stack: [
+        (module: "builtin:vfx-module/spawn_sphere", args: { "radius": Lit(F32(0.2)) }),
+        (module: "builtin:vfx-module/init_lifetime", args: { "shortest": Lit(F32(0.8)), "longest": Random(min: F32(1.2), max: F32(1.5)) }),
+      ],
+      update_stack: [
+        (module: "builtin:vfx-module/drag", args: { "coefficient": Lit(F32(1.5)) }),
+        (module: "builtin:vfx-module/kill_by_age", args: {}),
+      ],
+      renderers: [Sprite(material: "asset:0193c1d4-0000-7000-8000-000000000001", blend: Alpha, facing: Camera, sort: ViewDepth)],
+    ),
+  },
+)

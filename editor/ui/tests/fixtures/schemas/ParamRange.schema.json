@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "An inclusive bound on a parameter's value (every component, for vectors).",
+  "properties": {
+    "max": {
+      "description": "The highest value.",
+      "type": "number"
+    },
+    "min": {
+      "description": "The lowest value.",
+      "type": "number"
+    }
+  },
+  "required": [
+    "min",
+    "max"
+  ],
+  "title": "ParamRange",
+  "type": "object",
+  "x-concordia-type": "ParamRange"
+}

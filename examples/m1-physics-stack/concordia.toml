@@ -34,3 +34,7 @@ gravity = [0.0, -9.81, 0.0]
 
 # Gameplay modules: none here; listed so the editor's generated API covers script.* and graph.*.
 [scripts]
+
+# Particle effects: the Effect component, VfxBurst and the effect importers (no effects in this
+# example; listed so the editor's generated inspectors cover the vfx types).
+[vfx]

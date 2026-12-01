@@ -1,0 +1,263 @@
+{
+  "$defs": {
+    "AttrType": {
+      "description": "The type of a particle attribute or parameter.",
+      "oneOf": [
+        {
+          "const": "F32",
+          "description": "A number."
+        },
+        {
+          "const": "Float2",
+          "description": "Two numbers."
+        },
+        {
+          "const": "Float3",
+          "description": "Three numbers."
+        },
+        {
+          "const": "Float4",
+          "description": "Four numbers."
+        },
+        {
+          "const": "U32",
+          "description": "An unsigned integer."
+        },
+        {
+          "const": "I32",
+          "description": "A signed integer."
+        }
+      ],
+      "title": "AttrType",
+      "x-concordia-type": "AttrType"
+    },
+    "ModuleParam": {
+      "additionalProperties": false,
+      "description": "One parameter of a module: its type, default, range and doc.",
+      "properties": {
+        "default": {
+          "$ref": "#/$defs/Value",
+          "description": "The value used when an effect gives no argument (of type `ty`)."
+        },
+        "doc": {
+          "description": "One line for agents and authors.",
+          "type": "string"
+        },
+        "range": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ParamRange"
+            }
+          ],
+          "description": "The allowed values (none: any finite value)."
+        },
+        "ty": {
+          "$ref": "#/$defs/AttrType",
+          "description": "Its type."
+        }
+      },
+      "required": [
+        "ty",
+        "default",
+        "doc"
+      ],
+      "title": "ModuleParam",
+      "type": "object",
+      "x-concordia-type": "ModuleParam"
+    },
+    "ParamRange": {
+      "additionalProperties": false,
+      "description": "An inclusive bound on a parameter's value (every component, for vectors).",
+      "properties": {
+        "max": {
+          "description": "The highest value.",
+          "type": "number"
+        },
+        "min": {
+          "description": "The lowest value.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "min",
+        "max"
+      ],
+      "title": "ParamRange",
+      "type": "object",
+      "x-concordia-type": "ParamRange"
+    },
+    "Stage": {
+      "description": "A stage a module may run in.",
+      "oneOf": [
+        {
+          "const": "Spawn",
+          "description": "Once per particle, when it spawns."
+        },
+        {
+          "const": "Update",
+          "description": "Every frame, for every live particle."
+        }
+      ],
+      "title": "Stage",
+      "x-concordia-type": "Stage"
+    },
+    "Value": {
+      "description": "A typed literal.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A number.",
+          "properties": {
+            "F32": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "F32"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Two numbers.",
+          "properties": {
+            "Float2": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Float2"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Three numbers.",
+          "properties": {
+            "Float3": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Float3"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Four numbers.",
+          "properties": {
+            "Float4": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Float4"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An unsigned integer.",
+          "properties": {
+            "U32": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "U32"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A signed integer.",
+          "properties": {
+            "I32": {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "I32"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "Value",
+      "x-concordia-type": "Value"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A module's descriptor: where it may run, what it reads and writes, and its parameters.",
+  "properties": {
+    "doc": {
+      "description": "What it does, in one line.",
+      "type": "string"
+    },
+    "interfaces": {
+      "description": "Data interfaces it needs, by name.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "params": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ModuleParam"
+      },
+      "description": "Parameters by name.",
+      "type": "object"
+    },
+    "reads": {
+      "additionalProperties": {
+        "$ref": "#/$defs/AttrType"
+      },
+      "description": "Attributes it reads, with their types.",
+      "type": "object"
+    },
+    "stages": {
+      "description": "The stages it may run in.",
+      "items": {
+        "$ref": "#/$defs/Stage"
+      },
+      "type": "array"
+    },
+    "writes": {
+      "additionalProperties": {
+        "$ref": "#/$defs/AttrType"
+      },
+      "description": "Attributes it writes, with their types.",
+      "type": "object"
+    }
+  },
+  "required": [
+    "stages",
+    "doc"
+  ],
+  "title": "ModuleDescriptor",
+  "type": "object",
+  "x-concordia-type": "ModuleDescriptor"
+}

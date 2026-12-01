@@ -79,4 +79,5 @@ mod reference_blessing;
 mod replay_m1_physics;
 mod repo_hygiene;
 mod snuffer_twin;
+mod vfx_effects;
 mod volume_light;

@@ -147,6 +147,8 @@ pub struct RenderWorld {
     pub skins: Vec<SkinView>,
     /// Rigid pieces' palettes (`PieceRenderer`), one per group, in group order.
     pub pieces: Vec<SkinView>,
+    /// Particle effect instances in play, in entity-id order (M11 11.5).
+    pub effects: Vec<concordia_sparx::engine::EffectInstance>,
 }
 
 impl RenderWorld {
@@ -182,6 +184,7 @@ impl RenderWorld {
                 out.fog = item.fog;
             }
             out.cameras.extend(item.camera);
+            out.effects.extend(item.effect);
         }
         let (draws, pieces) = crate::pieces::join(parts);
         if !draws.is_empty() {
@@ -231,6 +234,8 @@ pub struct EntityItems {
     pub pose: Option<PoseView>,
     /// Its rigid pieces, when it has a `PieceRenderer` showing any.
     pub pieces: Option<crate::PieceItems>,
+    /// Its particle effect instance, in play (M11 11.5).
+    pub effect: Option<concordia_sparx::engine::EffectInstance>,
     /// Its `Parent`, if any.
     pub parent: Option<EntityId>,
 }
@@ -448,6 +453,7 @@ impl EntityItems {
             pieces: world.get::<PieceRenderer>(entity).and_then(|r| {
                 crate::PieceItems::of(entity, matrix, r, |m| piece_draw(world, entity, matrix, m))
             }),
+            effect: concordia_sparx::engine::EffectInstance::extract(world, entity, matrix),
             parent: world.get::<Parent>(entity).map(|p| p.0),
         }
     }

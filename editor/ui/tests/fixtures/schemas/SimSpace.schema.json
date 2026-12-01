@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The space an emitter's particles simulate in.",
+  "oneOf": [
+    {
+      "const": "World",
+      "description": "World space: particles stay behind when the emitter moves."
+    },
+    {
+      "const": "Local",
+      "description": "The emitter's space: particles move with it."
+    }
+  ],
+  "title": "SimSpace",
+  "x-concordia-type": "SimSpace"
+}

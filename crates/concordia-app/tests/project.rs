@@ -76,6 +76,7 @@ fn m1_example_modules_follow_core_in_manifest_order() {
             "input",
             "physics",
             "assets",
+            "vfx",
             "ui",
             "render",
             "pathtrace",
@@ -998,4 +999,83 @@ fn a_new_project_runs_photon_where_the_caps_allow_and_probes_elsewhere() {
     assert_eq!(gi.runs_on(&caps).0, here, "{}", caps.device_name);
     let ran = ball_frame("[assets]\n[render]\n")["gi"].clone();
     assert_eq!(ran["technique"], name, "{ran}");
+}
+
+#[test]
+fn vfx_section_adds_the_module_its_types_and_its_importers() {
+    use concordia_api::{Engine, EngineConfig};
+    use serde_json::json;
+
+    let (_dir, project) = project_with("[vfx]\nmax_catch_up_ticks = 2\n");
+    let project = project.unwrap();
+    assert_eq!(project.manifest.vfx.unwrap().max_catch_up_ticks.get(), 2);
+    let names: Vec<&str> = project
+        .modules()
+        .unwrap()
+        .iter()
+        .map(|m| m.name())
+        .collect();
+    assert_eq!(names, ["vfx"]);
+    let (_dir, unknown) = project_with("[vfx]\nordering = \"atomic\"\n");
+    assert!(unknown.unwrap_err().to_string().contains("ordering"));
+
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("concordia.toml"), "[assets]\n\n[vfx]\n").unwrap();
+    let effect = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../concordia-sparx/tests/fixtures/puff.vfx.ron"
+    );
+    std::fs::copy(effect, dir.path().join("puff.vfx.ron")).unwrap();
+    let project = Project::load(dir.path()).unwrap();
+    let mut config = EngineConfig::new(dir.path());
+    config.modules = project.modules().unwrap();
+    let core = concordia_api::methods().names().count();
+    let mut engine = Engine::new(config).unwrap();
+    let s = engine.open_session();
+    let result = engine
+        .call(
+            s,
+            "asset.import",
+            json!({"path": "puff.vfx.ron", "actor": "agent:test"}),
+        )
+        .unwrap();
+    assert!(result["id"].is_string(), "{result}");
+    let listed = engine.call(s, "asset.list", json!({})).unwrap();
+    assert!(
+        listed.to_string().contains("\"importer\":\"vfx\""),
+        "imported by the vfx importer: {listed}"
+    );
+    for name in [
+        "VfxEffect",
+        "VfxBurst",
+        "VfxRuntime",
+        "Effect",
+        "Emitter",
+        "ModuleDescriptor",
+    ] {
+        let schema = engine
+            .call(s, "schema.get", json!({"name": name}))
+            .unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        assert_eq!(schema["schema"]["title"], name);
+    }
+    let root = engine
+        .call(s, "schema.get", json!({"name": "Effect"}))
+        .unwrap();
+    assert!(
+        root["schema"]["properties"]["emitters"].is_object(),
+        "`Effect` is the .vfx.ron document, no longer clashing with the component: {root}"
+    );
+    let assets_only = {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("concordia.toml"), "[assets]\n").unwrap();
+        let mut config = EngineConfig::new(dir.path());
+        config.modules = Project::load(dir.path()).unwrap().modules().unwrap();
+        Engine::new(config).unwrap().methods().names().count()
+    };
+    assert_eq!(
+        engine.methods().names().count(),
+        assets_only,
+        "[vfx] adds no methods (vfx.validate and vfx.stats are 11.11's)"
+    );
+    assert!(engine.methods().names().count() >= core);
 }

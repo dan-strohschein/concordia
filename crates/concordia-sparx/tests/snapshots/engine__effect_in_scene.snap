@@ -1,0 +1,27 @@
+---
+source: crates/concordia-sparx/tests/engine.rs
+expression: text
+---
+// Concordia scene, format 1. Canonical form: `concordia fmt` rewrites this file.
+Scene(
+    format: 1,
+    id: "0193c1d2-0000-7000-8000-0000000000f0",
+    name: "effects",
+    entities: [
+        Entity(
+            id: "0193c1d2-0000-7000-8000-000000000001",
+            components: {
+                "VfxEffect": (
+                    cull: PauseWhenHidden,
+                    effect: "asset:0193c1d2-0000-7000-8000-0000000000b1",
+                    params: {
+                        "intensity": Lit(F32(2.0)),
+                        "tint": Lit(Float4((1.0, 0.5, 0.25, 1.0))),
+                    },
+                    playing: true,
+                    seed: Some(42),
+                ),
+            },
+        ),
+    ],
+)

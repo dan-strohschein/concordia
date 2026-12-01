@@ -765,6 +765,7 @@ dependencies = [
  "concordia-rhi-select",
  "concordia-scene",
  "concordia-scripting",
+ "concordia-sparx",
  "concordia-studio",
  "concordia-terra",
  "concordia-terra-crowd",
@@ -1663,6 +1664,7 @@ name = "concordia-sparx"
 version = "0.0.0"
 dependencies = [
  "blake3",
+ "concordia-api",
  "concordia-assets",
  "concordia-core",
  "concordia-reflect",
@@ -1670,6 +1672,7 @@ dependencies = [
  "concordia-rhi-select",
  "concordia-scene",
  "concordia-shaders",
+ "concordia-terra",
  "concordia-testkit",
  "insta",
  "proptest",
@@ -1677,6 +1680,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]
@@ -1816,7 +1820,10 @@ dependencies = [
  "concordia-rhi-metal",
  "concordia-rhi-select",
  "concordia-scene",
+ "concordia-script-guest",
+ "concordia-scripting",
  "concordia-shaders",
+ "concordia-sparx",
  "concordia-studio",
  "concordia-terra",
  "concordia-testkit",

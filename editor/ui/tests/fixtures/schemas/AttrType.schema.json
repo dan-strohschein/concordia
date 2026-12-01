@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The type of a particle attribute or parameter.",
+  "oneOf": [
+    {
+      "const": "F32",
+      "description": "A number."
+    },
+    {
+      "const": "Float2",
+      "description": "Two numbers."
+    },
+    {
+      "const": "Float3",
+      "description": "Three numbers."
+    },
+    {
+      "const": "Float4",
+      "description": "Four numbers."
+    },
+    {
+      "const": "U32",
+      "description": "An unsigned integer."
+    },
+    {
+      "const": "I32",
+      "description": "A signed integer."
+    }
+  ],
+  "title": "AttrType",
+  "x-concordia-type": "AttrType"
+}

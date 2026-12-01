@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Distance culling of an emitter.",
+  "properties": {
+    "distance": {
+      "description": "Metres from the camera beyond which the emitter stops simulating.",
+      "type": "number"
+    }
+  },
+  "required": [
+    "distance"
+  ],
+  "title": "Cull",
+  "type": "object",
+  "x-concordia-type": "Cull"
+}
