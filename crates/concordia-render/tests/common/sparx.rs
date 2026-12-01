@@ -165,9 +165,20 @@ impl Sprites {
 
     /// Adds the effect (and its modules) to `scene`'s assets; returns the effect.
     pub fn add(&self, scene: &mut Scene, material: &AssetRef, name: &str) -> AssetRef {
+        self.add_edited(scene, material, name, |t| t)
+    }
+
+    /// [`Sprites::add`] with the effect's text passed through `edit` first.
+    pub fn add_edited(
+        &self,
+        scene: &mut Scene,
+        material: &AssetRef,
+        name: &str,
+        edit: impl FnOnce(String) -> String,
+    ) -> AssetRef {
         let place = module(&mut scene.assets, "place", PLACE, PLACE_SLANG);
         let cell = module(&mut scene.assets, "cell", CELL, CELL_SLANG);
-        let text = self.text(material, &place, Some(&cell));
+        let text = edit(self.text(material, &place, Some(&cell)));
         let effect =
             concordia_sparx::read_effect(&text).unwrap_or_else(|e| panic!("{e:#?}\n{text}"));
         scene.assets.insert_effect(name, effect)
@@ -177,6 +188,14 @@ impl Sprites {
     pub fn position(&self, id: u32, steps: u32) -> Vec3 {
         self.start + self.step * id as f32 + self.velocity * (DT * steps as f32)
     }
+}
+
+/// A generation no earlier call returned: a variant played by the same entity under the same
+/// effect name in one renderer is then a new instance (a restart), not a reload that keeps the
+/// last variant's particles (M11 11.11b).
+pub fn fresh_generation() -> u32 {
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 /// An entity at `at` playing `effect` (with its runtime, as play gives it; `generation` restarts).

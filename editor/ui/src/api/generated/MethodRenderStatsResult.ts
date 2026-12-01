@@ -147,6 +147,11 @@ export interface FrameStats {
    * Triangles drawn (both paths).
    */
   triangles: number;
+  /**
+   * Particles (M11 11.11b): totals only, null when the frame had no effects (`vfx.stats`
+   * has each instance).
+   */
+  vfx?: null | VfxFrameStats;
   view_mode: ViewMode;
   /**
    * Width in pixels.
@@ -508,4 +513,34 @@ export interface TemporalStats {
    * No history was reprojected (the first frame, or after a change or reset).
    */
   reset: boolean;
+}
+/**
+ * A frame's particle totals.
+ */
+export interface VfxFrameStats {
+  /**
+   * Particles alive, as last read back (null until the first read, two frames in).
+   */
+  alive?: null | number;
+  /**
+   * The frame `alive` and `dropped` describe.
+   */
+  counts_frame?: null | number;
+  /**
+   * Spawns refused for want of a slot so far, summed over the instances last read back.
+   */
+  dropped?: null | number;
+  /**
+   * Instance emitters simulated.
+   */
+  emitters: number;
+  /**
+   * The particle passes' GPU time (`sparx.simulate` and `sparx.sort`, whole µs), when the
+   * frame's passes were timed (perf mode).
+   */
+  gpu_us?: null | number;
+  /**
+   * Effect instances simulated.
+   */
+  instances: number;
 }

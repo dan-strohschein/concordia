@@ -284,3 +284,48 @@ fn ribbon_goldens() {
     let refs: Vec<(&str, &Image)> = images.iter().map(|(n, i)| (*n, i)).collect();
     common::assert_goldens_in("m11_sparx", &refs);
 }
+
+/// Ribbon emitters report through the telemetry ring like sprite emitters (M11 11.11b): a
+/// flying trail's counts two frames late equal that frame's readback.
+#[test]
+fn ribbon_emitters_reach_the_telemetry() {
+    let Some(mut r) = renderer() else { return };
+    let telemetry = concordia_render::sparx::SparxTelemetry::new();
+    r.set_vfx_telemetry(std::sync::Arc::clone(&telemetry));
+    let mut scene = Scene::new();
+    scene.camera(Vec3::new(0.0, 0.0, 6.0), Vec3::ZERO, camera());
+    let material = scene.material("white", unlit([1.0; 4]));
+    let text = trail(
+        20.0,
+        10.0,
+        [0.3, 0.3],
+        [[1.0; 4], [1.0; 4]],
+        "blend: PremultipliedAlpha, lighting: Unlit, uv: Stretch, facing: Camera, max_segments: 256, max_gap: 0.5",
+    );
+    let effect = add(&mut scene, &text, &material, "comet");
+    let entity = play(&mut scene, &effect, Vec3::new(-2.0, 0.0, 0.0), 0);
+    let mut read = Vec::new();
+    for f in 1..=8u64 {
+        let number = r.frames() + 1;
+        fly(&mut r, &mut scene, entity, 1, |_| {
+            Vec3::new(-2.0 + 0.05 * f as f32, 0.0, 0.0)
+        });
+        let counters = r.read_sparx_counters().unwrap();
+        read.push((number, counters[0].3));
+    }
+    let latest = concordia_sparx::engine::VfxTelemetry::latest(telemetry.as_ref())
+        .expect("counts read back");
+    let (_, c) = read
+        .iter()
+        .find(|(n, _)| *n == latest.counts_frame)
+        .expect("the counted frame was rendered");
+    let e = &latest.emitters[0];
+    assert_eq!(e.emitter, "trail");
+    assert_eq!(e.capacity, 256);
+    assert!(e.alive > 0, "{e:?}");
+    assert_eq!(
+        [e.alive, e.spawned, e.killed, e.dropped],
+        [c[0], c[2], c[3], c[4]]
+    );
+    assert_eq!(latest.counts_frame + 2, r.frames(), "two frames late");
+}

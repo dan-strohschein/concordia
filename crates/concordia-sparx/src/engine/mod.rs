@@ -11,6 +11,8 @@ mod methods;
 mod params;
 mod reload;
 mod seed;
+mod stats;
+mod telemetry;
 mod triggers;
 
 use std::collections::BTreeSet;
@@ -37,6 +39,11 @@ pub use reload::{
     VfxCompiler,
 };
 pub use seed::{fixed_seed, instance_seed};
+pub use stats::{
+    EmitterStats, InstanceStats, ParticleGpuTime, ReloadReport, VfxStats, VfxStatsParams,
+    VfxStatsResult,
+};
+pub use telemetry::{EmitterCounts, TelemetryFrame, VfxTelemetry};
 pub use triggers::TRIGGERS;
 
 /// `[vfx]`'s settings.
@@ -112,6 +119,8 @@ pub struct VfxModule {
     compiler: Option<VfxCompiler>,
     interfaces: Option<InterfaceEnv>,
     reloads: Arc<Mutex<Reloads>>,
+    telemetry: Option<Arc<dyn VfxTelemetry>>,
+    drops: telemetry::DropLog,
 }
 
 impl VfxModule {
@@ -127,6 +136,13 @@ impl VfxModule {
     /// Compiles kernels with `compiler` (in `vfx.validate` and reloads).
     pub fn with_compiler(mut self, compiler: VfxCompiler) -> Self {
         self.compiler = Some(compiler);
+        self
+    }
+
+    /// Reads the renderer's particle counts through `telemetry` (`vfx.stats`); without one the
+    /// counts are null.
+    pub fn with_telemetry(mut self, telemetry: Arc<dyn VfxTelemetry>) -> Self {
+        self.telemetry = Some(telemetry);
         self
     }
 
@@ -161,13 +177,27 @@ pub struct VfxState {
     pub compiler: Option<VfxCompiler>,
     /// The data interfaces this engine provides.
     pub interfaces: InterfaceEnv,
+    /// The renderer's particle counts, when a renderer reports them.
+    pub telemetry: Option<Arc<dyn VfxTelemetry>>,
     reloads: Arc<Mutex<Reloads>>,
+    drops: telemetry::DropLog,
 }
 
 impl VfxState {
     /// The reload state of every effect seen in play.
     pub fn reloads(&self) -> MutexGuard<'_, Reloads> {
         self.reloads.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// Logs, once per instance emitter, that the latest read-back counts show spawns dropped for want
+/// of a free slot (no silent loss: `vfx.stats` has the counts, `log.tail` the warning).
+pub fn report_drops(engine: &mut Engine) {
+    let Some(state) = engine.state::<VfxState>() else {
+        return;
+    };
+    if let Some(latest) = state.telemetry.as_ref().and_then(|t| t.latest()) {
+        state.drops.report(&latest);
     }
 }
 
@@ -204,25 +234,32 @@ impl EngineModule for VfxModule {
     }
 
     fn methods(&self) -> Vec<MethodInfo> {
-        vec![MethodInfo::of::<VfxValidate>()]
+        vec![
+            MethodInfo::of::<VfxValidate>(),
+            MethodInfo::of::<VfxStats>(),
+        ]
     }
 
     fn engine_state(&self) -> Option<Box<dyn std::any::Any + Send>> {
         Some(Box::new(VfxState {
             compiler: self.compiler.clone(),
             interfaces: self.interfaces(),
+            telemetry: self.telemetry.clone(),
             reloads: Arc::clone(&self.reloads),
+            drops: self.drops.clone(),
         }))
     }
 
     fn after_sim(&self, engine: &mut Engine) {
         sync_effects(engine);
+        report_drops(engine);
     }
 
     /// Watched edits reach the play world's effects without a tick (a no-op while the asset
     /// database's revision stands still).
     fn poll(&self, engine: &mut Engine) {
         sync_effects(engine);
+        report_drops(engine);
     }
 
     fn start_play_in(&self, engine: &mut Engine, world: &mut World) -> Result<PlaySetup, ApiError> {

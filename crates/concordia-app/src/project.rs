@@ -238,6 +238,7 @@ impl Project {
     fn vfx_module(
         &self,
         settings: concordia_sparx::engine::VfxSettings,
+        telemetry: Option<Arc<concordia_render::sparx::SparxTelemetry>>,
     ) -> Result<concordia_sparx::engine::VfxModule, AppError> {
         let photon = self
             .manifest
@@ -249,6 +250,10 @@ impl Project {
             .into_iter()
             .collect();
         let module = concordia_sparx::engine::VfxModule::new(settings).with_requirements(&provided);
+        let module = match telemetry {
+            Some(t) => module.with_telemetry(t),
+            None => module,
+        };
         let backend = self.render_backend()?;
         Ok(
             match concordia_render::sparx::vfx_compiler(&self.root, backend) {
@@ -269,6 +274,9 @@ impl Project {
     /// [`Project::modules`] for `playback`.
     pub fn modules_for(&self, playback: Playback) -> Result<Vec<Arc<dyn EngineModule>>, AppError> {
         let mut modules: Vec<Arc<dyn EngineModule>> = Vec::new();
+        // The renderer publishes particle counts that `vfx.stats` reads (both modules on).
+        let vfx_telemetry = (self.manifest.vfx.is_some() && self.manifest.render.is_some())
+            .then(concordia_render::sparx::SparxTelemetry::new);
         if self.manifest.input.map.is_some() {
             modules.push(Arc::new(InputModule::new(self.input_map()?)));
         }
@@ -321,7 +329,7 @@ impl Project {
             modules.push(Arc::new(self.audio_module(playback)?));
         }
         if let Some(vfx) = &self.manifest.vfx {
-            modules.push(Arc::new(self.vfx_module(*vfx)?));
+            modules.push(Arc::new(self.vfx_module(*vfx, vfx_telemetry.clone())?));
         }
         if self.manifest.ui.is_some() {
             let ui = concordia_ui::UiModule::new();
@@ -335,8 +343,12 @@ impl Project {
         if self.manifest.render.is_some() {
             let backend = self.render_backend()?;
             let device = self.device_factory(backend);
+            let render = match &vfx_telemetry {
+                Some(t) => RenderModule::new(device.clone()).with_vfx_telemetry(Arc::clone(t)),
+                None => RenderModule::new(device.clone()),
+            };
             modules.push(Arc::new(
-                RenderModule::new(device.clone())
+                render
                     .with_closure_budget(self.closure_budget())
                     .with_perf_mode(self.manifest.render.as_ref().is_some_and(|r| r.perf_mode))
                     .with_meshlets(self.manifest.render.as_ref().is_none_or(|r| r.meshlets))

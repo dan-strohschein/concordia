@@ -130,6 +130,7 @@ impl MemoryAssets {
             .chain(self.materials.keys().map(kind(AssetKind::Material)))
             .chain(self.textures.keys().map(kind(AssetKind::Texture)))
             .chain(self.effects.keys().map(kind(AssetKind::Effect)))
+            .chain(self.vfx_modules.keys().map(kind(AssetKind::VfxModule)))
     }
 }
 
@@ -141,6 +142,9 @@ pub(crate) enum AssetKind {
     Texture,
     /// A Sparx effect (re-sent when it is re-imported, e.g. by `vfx` hot reload).
     Effect,
+    /// A Sparx project module (re-sent when its descriptor or `.slang` is re-imported; M11
+    /// 11.11b).
+    VfxModule,
 }
 
 /// The CPU asset data a frame of `world` needs that `held` does not report as already loaded:
@@ -203,6 +207,14 @@ pub(crate) fn reload(
             AssetKind::Material => add_material(&mut out, source, reference, held)?,
             AssetKind::Effect => {
                 add_effect(&mut out, source, reference, &|r| r != reference && held(r))?
+            }
+            AssetKind::VfxModule => {
+                let bytes = source
+                    .artifact(reference, concordia_assets::AssetKind::VfxModule)
+                    .map_err(fail(reference))?;
+                let code: ProjectModule =
+                    postcard::from_bytes(&bytes).map_err(|e| fail(reference)(e.to_string()))?;
+                out.vfx_modules.insert(reference.clone(), code);
             }
         }
     }
@@ -316,7 +328,7 @@ fn effect_textures(effect: &Effect) -> Vec<AssetRef> {
 }
 
 /// The project modules (`asset:` references) an effect's stacks use.
-fn effect_modules(effect: &Effect) -> Vec<AssetRef> {
+pub(crate) fn effect_modules(effect: &Effect) -> Vec<AssetRef> {
     let mut out: Vec<AssetRef> = effect
         .emitters
         .values()

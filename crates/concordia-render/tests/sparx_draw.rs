@@ -199,7 +199,13 @@ fn flipbook_frame_selects_the_right_cell() {
             ..Sprites::default()
         };
         let effect = sprites.add(&mut scene, &material, "flipbook");
-        play(&mut scene, &effect, Vec3::ZERO, 0);
+        // Each variant is a new instance, not a reload of the last one.
+        play(
+            &mut scene,
+            &effect,
+            Vec3::ZERO,
+            common::sparx::fresh_generation(),
+        );
         let image = render_after(&mut r, &mut scene, 1);
         let p = pixel(&image, SIZE / 2, SIZE / 2);
         let got = [linear(p[0]), linear(p[1]), linear(p[2])];
@@ -238,7 +244,13 @@ fn soft_fade_reaches_zero_at_the_surface() {
             ..Sprites::default()
         };
         let effect = sprites.add(&mut scene, &material, "soft");
-        play(&mut scene, &effect, Vec3::ZERO, 0);
+        // Each variant is a new instance, not a reload of the last one.
+        play(
+            &mut scene,
+            &effect,
+            Vec3::ZERO,
+            common::sparx::fresh_generation(),
+        );
         let image = render_after(r, &mut scene, 1);
         luma(&image, SIZE / 2, SIZE / 2)
     };
@@ -294,7 +306,13 @@ fn sprites_sort_back_to_front_within_an_emitter() {
             ..Sprites::default()
         };
         let effect = sprites.add(&mut scene, &material, "pair");
-        play(&mut scene, &effect, Vec3::ZERO, 0);
+        // Each variant is a new instance, not a reload of the last one.
+        play(
+            &mut scene,
+            &effect,
+            Vec3::ZERO,
+            common::sparx::fresh_generation(),
+        );
         let p = pixel(&render_after(&mut r, &mut scene, 1), SIZE / 2, SIZE / 2);
         (linear(p[0]), linear(p[2]))
     };

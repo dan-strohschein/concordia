@@ -200,6 +200,8 @@ pub struct Renderer {
     retired: FrameResources,
     /// Sparx's effects: simulation, definitions, queued particle steps (M11 11.8).
     particles: crate::sparx::effects::Particles,
+    /// Frames numbered below this are known finished on the GPU (the telemetry ring's clock).
+    finished_frames: u64,
     /// Skinned meshes already reported as drawn at their bind pose.
     unskinnable: std::collections::BTreeSet<AssetRef>,
     /// Entities whose invalid `Representation` was logged.
@@ -479,6 +481,8 @@ pub struct RenderStats {
     pub passes: Vec<String>,
     /// What diffuse GI ran (M9 9.0b2).
     pub gi: crate::gi::GiStats,
+    /// The frame's particles: null without effects (M11 11.11b).
+    pub vfx: Option<crate::stats::VfxFrameStats>,
 }
 
 impl Renderer {
@@ -538,6 +542,7 @@ impl Renderer {
             programs,
             retired: FrameResources::default(),
             particles: Default::default(),
+            finished_frames: 0,
             unskinnable: std::collections::BTreeSet::new(),
             invalid_representations: std::collections::BTreeSet::new(),
             hint_warned: std::collections::BTreeSet::new(),
@@ -886,6 +891,49 @@ impl Renderer {
     /// Where Sparx writes generated kernels (the project DDC's `sparx-kernels`).
     pub fn set_sparx_kernel_store(&mut self, store: concordia_sparx::codegen::KernelStore) {
         self.particles.set_store(store);
+    }
+
+    /// Publishes Sparx's read-back particle counts to `telemetry` (`vfx.stats`; M11 11.11b).
+    pub fn set_vfx_telemetry(&mut self, telemetry: Arc<crate::sparx::SparxTelemetry>) {
+        self.particles.set_telemetry(telemetry);
+    }
+
+    /// The definition each effect emitter runs now, by effect and emitter, and whether it holds
+    /// a pool (tests: hot reload must not leak pools).
+    #[doc(hidden)]
+    pub fn sparx_definitions(&self) -> Vec<(AssetRef, String, usize, bool)> {
+        let sim = self.particles.sim();
+        self.particles
+            .current_definitions()
+            .iter()
+            .map(|((effect, emitter), id)| {
+                let pooled = sim
+                    .and_then(|s| s.definition(*id))
+                    .is_some_and(|d| d.pool().is_some());
+                (effect.clone(), emitter.clone(), id.0, pooled)
+            })
+            .collect()
+    }
+
+    /// Every current Sparx definition's slice counters (`alive`, `dead`, `spawned`, `killed`,
+    /// `dropped`, …), read back after waiting for the GPU (tests only: a host wait).
+    #[doc(hidden)]
+    pub fn read_sparx_counters(
+        &self,
+    ) -> Result<Vec<crate::sparx::telemetry::SliceCounters>, RenderError> {
+        self.device.wait_idle()?;
+        self.particles.read_counters(self.device.as_ref())
+    }
+
+    /// Pools held by every Sparx definition, current or replaced (tests: none may leak).
+    #[doc(hidden)]
+    pub fn sparx_pools(&self) -> usize {
+        self.particles.sim().map_or(0, |s| {
+            s.definitions()
+                .iter()
+                .filter(|d| d.pool().is_some())
+                .count()
+        })
     }
 
     /// How sprites are drawn (tests only: `Direct` reads counts back, a host wait).
@@ -1774,11 +1822,13 @@ impl Renderer {
                     },
                     textures: &vfx_textures,
                     sdf: self.gi.sdf_clipmap(),
+                    frame: (self.frames, self.finished_frames),
                 },
                 &mut up,
             )?,
             false => None,
         };
+        self.stats.vfx = particles.as_ref().map(|p| p.stats.clone());
         let particles = particles.map(|p| {
             p.keep.iter().for_each(|b| {
                 frame.keep(*b);
@@ -3404,6 +3454,7 @@ impl Renderer {
             None => device.submit(submit)?,
         }
         device.wait_idle()?;
+        self.finished_frames = self.frames + 1;
         let image = match readback {
             Some(buffer) => Some(Image {
                 width: w,
@@ -3683,6 +3734,8 @@ impl Renderer {
             Some(t) => device.timeline_value(t)?,
             None => return Ok(()),
         };
+        // A pipelined frame numbered `f` signals `f + 1`.
+        self.finished_frames = self.finished_frames.max(done);
         while self.in_flight.front().is_some_and(|f| f.value <= done) {
             let Some(f) = self.in_flight.pop_front() else {
                 break;
@@ -3717,6 +3770,7 @@ impl Drop for Renderer {
         self.environments.destroy(self.device.as_ref());
         self.visibility_buffer.destroy(self.device.as_ref());
         self.fog.release(self.device.as_ref());
+        self.particles.destroy(self.device.as_ref());
         self.surfaces
             .drain(..)
             .for_each(|s| self.device.destroy_surface(s));

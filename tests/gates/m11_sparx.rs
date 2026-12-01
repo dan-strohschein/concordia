@@ -7,8 +7,8 @@
 //! with and without Sparx, through a reload mid-run; the brazier hall's replay), 7 (no host waits in the
 //! simulation), the spark fountain's off-screen step through `scene_sdf` (on the CPU reference),
 //! and the headless load of every scene. Waiting: item 4 (11.8, 11.9 draw particles; goldens are
-//! blessed on the M3 Pro), 6 and 9 (11.11b's `vfx.stats`) and the glass and fog
-//! item (11.8). The shard burst's script timer passes.
+//! blessed on the M3 Pro) and the glass and fog item (11.8). Items 6 (the agent loop) and 9 (no
+//! silent loss) run with 11.11b's `vfx.stats` and telemetry. The shard burst's script timer passes.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroUsize;
@@ -781,8 +781,9 @@ fn require_method(b: &mut SceneBuilder, method: &str, params: Json, phase: &str)
 }
 
 /// Item 5c: hashes are unchanged while an effect reloads mid-run. The campfire plays in one run
-/// whose effect file is edited after 60 ticks (11.11a's hot reload swaps its kernels and bumps the
-/// runtime's generation) and in one left alone; their hashes match every step of the way.
+/// whose effect file is edited after 60 ticks (11.11a's hot reload swaps its kernels; 11.11b's
+/// renderer runs them under the same instance) and in one left alone; their hashes match every
+/// step of the way.
 #[test]
 fn m11_item5_world_hash_is_unchanged_by_a_reload_mid_run() {
     let edited = sample_copy();
@@ -876,10 +877,20 @@ fn m11_item5_world_hash_is_unchanged_by_a_reload_mid_run() {
         loaded.generation,
         "the plain run never reloaded"
     );
+    // 11.11b: the renderer swaps kernels under the running instance, so a reload restarts
+    // nothing (`VfxRuntime::generation` counts restarts); the instance's kernels are `vfx.stats`'.
     let (ga, gb) = (generation(&mut a, sa), generation(&mut b, sb));
+    assert_eq!((ga, gb), (before, before), "no instance restarted");
+    let instance_kernels = |e: &mut Engine, s| {
+        let stats = e.call(s, "vfx.stats", json!({})).unwrap();
+        stats["instances"][0]["kernel_generation"].as_u64().unwrap()
+    };
     assert_eq!(
-        (ga, gb),
-        (before + 1, before),
+        (instance_kernels(&mut a, sa), instance_kernels(&mut b, sb)),
+        (
+            u64::from(loaded.generation) + 1,
+            u64::from(loaded.generation)
+        ),
         "the edited run's instance took the new kernels, the plain one didn't"
     );
     let digest = |e: &Engine| e.world(WorldSel::play).unwrap().state_digest().unwrap();
@@ -888,8 +899,9 @@ fn m11_item5_world_hash_is_unchanged_by_a_reload_mid_run() {
 
 /// Item 6: the agent loop. A broken module is reported with its file and line through
 /// `vfx.validate` and `vfx.stats` within 2 s, earlier kernels keep drawing, and the fix swaps in
-/// without a restart. 11.11a's `vfx.validate` and reloads exist (their engine side is tested in
-/// `concordia-sparx`'s `vfx_methods`); `vfx.stats` and drawing through a reload wait for 11.11b.
+/// without a restart. The campfire scene gains an effect using a project module the test writes;
+/// frames are drawn a tick each (as a game draws them), and the module is broken, then fixed,
+/// then re-imported as an agent would (`asset.import`). The times are reported (V10).
 #[test]
 fn m11_item6_agent_loop_reports_a_broken_module_and_swaps_the_fix() {
     let dir = sample_copy();
@@ -901,13 +913,163 @@ fn m11_item6_agent_loop_reports_a_broken_module_and_swaps_the_fix() {
         "11.11a (`vfx.validate`)",
     );
     assert_eq!(ok["ok"], true, "{ok}");
-    require_method(
-        &mut b,
-        "vfx.stats",
-        json!({}),
-        "11.11b (`vfx.stats`; with 11.8, frames drawing through a failed reload)",
+    require_method(&mut b, "vfx.stats", json!({}), "11.11b (`vfx.stats`)");
+    if !gpu() {
+        return;
+    }
+    const MODULE: &str = "vfx/modules/agent_tint.vfxmod.ron";
+    const SOURCE: &str = "vfx/modules/agent_tint.slang";
+    const EFFECT: &str = "vfx/agent.vfx.ron";
+    let tint = |body: &str| {
+        format!(
+            "void agent_tint(in AgentTintReads r, inout AgentTintWrites w, AgentTintParams p, SparxCtx ctx)\n{{\n    {body}\n    w.size = float2(0.3, 0.3);\n}}\n"
+        )
+    };
+    let write = |rel: &str, text: &str| {
+        let path = dir.path().join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    let import = |b: &mut SceneBuilder, rel: &str| {
+        b.call(
+            "asset.import",
+            json!({"path": rel, "actor": "agent:vfx-artist"}),
+        )
+        .unwrap_or_else(|e| panic!("{rel}: {e}"))["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    write(
+        MODULE,
+        r#"ModuleDescriptor(doc: "Tints particles.", stages: [Spawn], writes: { "color": Float4, "size": Float2 })"#,
     );
-    panic!("11.11b landed: finish this item in 11.13 (break a project module, then fix it)");
+    write(SOURCE, &tint("w.color = float4(1.0, 0.5, 0.1, 1.0);"));
+    let module = import(&mut b, MODULE);
+    write(
+        EFFECT,
+        &format!(
+            r#"Effect(version: 1, emitters: {{ "sparks": Emitter(capacity: 512,
+                bounds: (min: (-2.0, -2.0, -2.0), max: (2.0, 4.0, 2.0)), spawn: [Rate(per_second: Lit(F32(120.0)))],
+                spawn_stack: [(module: "builtin:vfx-module/init_lifetime", args: {{ "shortest": Lit(F32(0.5)), "longest": Lit(F32(0.5)) }}),
+                              (module: "asset:{module}", args: {{}})],
+                update_stack: [(module: "builtin:vfx-module/kill_by_age")],
+                renderers: [Sprite(material: "asset:01a22f9f-5512-7585-a791-3a8568fdeaab", blend: Additive, lighting: Unlit, facing: Camera, sort: None)]) }})"#
+        ),
+    );
+    let effect = format!("asset:{}", import(&mut b, EFFECT));
+    b.call(
+        "scene.open",
+        json!({"path": "scenes/campfire.scene.ron", "discard": true}),
+    )
+    .unwrap();
+    b.call(
+        "entity.spawn",
+        json!({"components": {
+            "Name": "Agent sparks",
+            "Transform": {"translation": [0.0, 1.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+            "VfxEffect": {"effect": effect},
+        }, "actor": "agent:vfx-artist"}),
+    )
+    .unwrap();
+    // A tick and a small frame of the play world, then the agent effect's stats.
+    let frame = |b: &mut SceneBuilder| -> Json {
+        b.call("sim.step", json!({"ticks": 1})).unwrap();
+        b.call(
+            "capture.screenshot",
+            json!({"width": 96, "height": 54, "world": "play", "ui": false}),
+        )
+        .unwrap();
+        let stats = b.call("vfx.stats", json!({"effect": effect})).unwrap();
+        stats["instances"][0].clone()
+    };
+    let counted = |i: &Json, key: &str| i["emitters"][0][key].as_u64();
+    let mut good = Json::Null;
+    for _ in 0..6 {
+        good = frame(&mut b);
+    }
+    assert_eq!(good["reload"]["outcome"], "loaded", "{good:#}");
+    assert!(
+        counted(&good, "alive").is_some_and(|n| n > 0),
+        "drawn: {good:#}"
+    );
+    let generation = good["kernel_generation"].as_u64().unwrap();
+
+    // The agent breaks the module (line 3) and re-imports it.
+    let broken_at = std::time::Instant::now();
+    write(SOURCE, &tint("w.color = missing_tint;"));
+    import(&mut b, MODULE);
+    let check = b.call("vfx.validate", json!({"path": EFFECT})).unwrap();
+    assert_eq!(check["ok"], false, "{check:#}");
+    let at = |d: &Json| (d["location"]["file"].clone(), d["location"]["line"].clone());
+    assert!(
+        check["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| at(d) == (json!(SOURCE), json!(3))),
+        "`vfx.validate` names the module's file and line: {check:#}"
+    );
+    let mut broken = frame(&mut b);
+    while broken["reload"]["outcome"] != "failed" && broken_at.elapsed().as_secs() < 30 {
+        broken = frame(&mut b);
+    }
+    let reported = broken_at.elapsed();
+    let d = &broken["reload"]["diagnostics"];
+    assert!(
+        d.as_array()
+            .unwrap()
+            .iter()
+            .any(|d| at(d) == (json!(SOURCE), json!(3))),
+        "`vfx.stats` names the module's file and line: {broken:#}"
+    );
+    assert_eq!(
+        broken["kernel_generation"].as_u64(),
+        Some(generation),
+        "the last good kernels"
+    );
+    let spawned = counted(&broken, "spawned").unwrap();
+    for _ in 0..4 {
+        broken = frame(&mut b);
+    }
+    assert!(
+        counted(&broken, "spawned").unwrap() > spawned && counted(&broken, "alive").unwrap() > 0,
+        "the earlier kernels keep simulating and drawing: {broken:#}"
+    );
+
+    // The fix swaps in without a restart.
+    let fixed_at = std::time::Instant::now();
+    write(SOURCE, &tint("w.color = float4(0.1, 0.5, 1.0, 1.0);"));
+    import(&mut b, MODULE);
+    let mut fixed = frame(&mut b);
+    while fixed["reload"]["outcome"] != "reloaded" && fixed_at.elapsed().as_secs() < 30 {
+        fixed = frame(&mut b);
+    }
+    let swapped = fixed_at.elapsed();
+    assert_eq!(fixed["reload"]["outcome"], "reloaded", "{fixed:#}");
+    assert_eq!(fixed["kernel_generation"].as_u64(), Some(generation + 1));
+    assert_eq!(fixed["reload"]["diagnostics"], json!([]));
+    let restarts = b
+        .call(
+            "query.run",
+            json!({"with": ["VfxRuntime", "Name"], "select": ["VfxRuntime", "Name"], "world": "play", "limit": 100}),
+        )
+        .unwrap();
+    let agent = restarts["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["components"]["Name"] == "Agent sparks")
+        .unwrap();
+    assert_eq!(
+        agent["components"]["VfxRuntime"]["generation"], 0,
+        "no restart: the instance kept running through both reloads"
+    );
+    println!(
+        "m11 item 6: broken module reported in {} ms, fix swapped in {} ms (2 s budget; reported, V10)",
+        reported.as_millis(),
+        swapped.as_millis()
+    );
 }
 
 /// Item 7: no blocking host waits in Sparx's frame path: 20 frames of the campfire's three
@@ -967,8 +1129,7 @@ fn m11_item7_simulation_frames_never_wait_on_the_host() {
 }
 
 /// Item 9: no silent loss. The million motes' pool is full after its burst, so its rate's spawns
-/// are dropped and counted on the GPU; `vfx.stats` must report them and the log name them
-/// (waits for 11.11b).
+/// are dropped and counted on the GPU; `vfx.stats` reports them and the log names them.
 #[test]
 fn m11_item9_dropped_spawns_are_counted_and_reported() {
     if let Some(mut rig) = SparxRig::new() {
@@ -990,20 +1151,82 @@ fn m11_item9_dropped_spawns_are_counted_and_reported() {
         println!("m11 item 9: {dropped} spawns dropped and counted in 4 steps");
     }
     let dir = sample_copy();
-    let mut b = open(dir.path());
-    b.call(
-        "scene.open",
-        json!({"path": "scenes/million_motes.scene.ron", "discard": true}),
-    )
-    .unwrap();
-    b.call("sim.step", json!({"ticks": 4})).unwrap();
-    let stats = require_method(
-        &mut b,
-        "vfx.stats",
-        json!({}),
-        "11.11b (`vfx.stats`, the dropped-spawn log)",
+    let ring = Arc::new(concordia_core::log::LogRing::new(
+        NonZeroUsize::new(1024).unwrap(),
+    ));
+    let subscriber = tracing_subscriber::layer::SubscriberExt::with(
+        tracing_subscriber::registry(),
+        ring.layer(),
     );
-    panic!("11.11b landed: assert `dropped` in {stats} and the `vfx` log line in 11.13");
+    tracing::subscriber::with_default(subscriber, || {
+        let loaded = concordia_app::Project::load(dir.path()).unwrap();
+        let mut config = loaded.engine_config().unwrap();
+        config.journal.sync = false;
+        config.log_ring = Some(Arc::clone(&ring));
+        let mut engine = Engine::new(config).unwrap();
+        let s = engine.open_session();
+        let mut call = |m: &str, p: Json| {
+            engine
+                .call(s, m, p)
+                .unwrap_or_else(|e| panic!("{m}: {e:?}"))
+        };
+        call(
+            "session.open",
+            json!({"client": "m11-gate", "actor": "agent:qa"}),
+        );
+        call(
+            "scene.open",
+            json!({"path": "scenes/million_motes.scene.ron", "discard": true}),
+        );
+        assert!(
+            call("vfx.stats", json!({}))["instances"][0]["emitters"][0]["dropped"].is_null(),
+            "nothing read back before a frame"
+        );
+        if !gpu() {
+            return;
+        }
+        // Frames a tick each: the counts arrive two frames late.
+        for _ in 0..6 {
+            call("sim.step", json!({"ticks": 1}));
+            call(
+                "capture.screenshot",
+                json!({"width": 96, "height": 54, "world": "play", "ui": false}),
+            );
+        }
+        let stats = call("vfx.stats", json!({}));
+        let motes = &stats["instances"][0]["emitters"][0];
+        let n = |k: &str| {
+            motes[k]
+                .as_u64()
+                .unwrap_or_else(|| panic!("{k}: {stats:#}"))
+        };
+        assert!(
+            n("dropped") > 0,
+            "`vfx.stats` reports the dropped spawns: {stats:#}"
+        );
+        assert_eq!(n("alive"), n("capacity"), "the pool is full: {stats:#}");
+        assert_eq!(
+            n("spawned"),
+            n("alive") + n("killed"),
+            "every spawn is accounted for: {stats:#}"
+        );
+        let records = call("log.tail", json!({"level": "warn", "limit": 1000}))["records"].clone();
+        let named = records.as_array().unwrap().iter().any(|r| {
+            r["target"] == "concordia::vfx"
+                && r["message"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("particle spawns dropped")
+                && r["fields"]["emitter"] == "motes"
+        });
+        assert!(named, "the log names the dropping emitter: {records:#}");
+        println!(
+            "m11 item 9: vfx.stats reports {} dropped of {} spawn requests (frame {})",
+            n("dropped"),
+            n("spawned") + n("dropped"),
+            stats["counts_frame"]
+        );
+    });
 }
 
 /// New item (glass and fog): the smoke column's sprites sort with the glass panels, are fogged,

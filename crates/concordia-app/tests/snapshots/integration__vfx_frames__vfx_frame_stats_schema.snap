@@ -1,0 +1,82 @@
+---
+source: crates/concordia-app/tests/vfx_frames.rs
+expression: schema
+---
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A frame's particle totals.",
+  "properties": {
+    "alive": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "maximum": 18446744073709551615,
+          "minimum": 0,
+          "type": "integer"
+        }
+      ],
+      "description": "Particles alive, as last read back (null until the first read, two frames in)."
+    },
+    "counts_frame": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "maximum": 18446744073709551615,
+          "minimum": 0,
+          "type": "integer"
+        }
+      ],
+      "description": "The frame `alive` and `dropped` describe."
+    },
+    "dropped": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "maximum": 18446744073709551615,
+          "minimum": 0,
+          "type": "integer"
+        }
+      ],
+      "description": "Spawns refused for want of a slot so far, summed over the instances last read back."
+    },
+    "emitters": {
+      "description": "Instance emitters simulated.",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "gpu_us": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "maximum": 18446744073709551615,
+          "minimum": 0,
+          "type": "integer"
+        }
+      ],
+      "description": "The particle passes' GPU time (`sparx.simulate` and `sparx.sort`, whole µs), when the\nframe's passes were timed (perf mode)."
+    },
+    "instances": {
+      "description": "Effect instances simulated.",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "instances",
+    "emitters"
+  ],
+  "title": "VfxFrameStats",
+  "type": "object",
+  "x-concordia-type": "VfxFrameStats"
+}

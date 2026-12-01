@@ -266,6 +266,8 @@ struct InstanceClock {
 #[derive(Debug)]
 pub struct Definition {
     effect: Effect,
+    /// The effect's path or reference (`define`'s `effect_path`).
+    effect_path: String,
     emitter_name: String,
     emitter: Emitter,
     /// The data interfaces of the Spawn and Update kernels, in slot order.
@@ -285,6 +287,21 @@ impl Definition {
     /// The attribute layout.
     pub fn layout(&self) -> &AttributeLayout {
         &self.layout
+    }
+
+    /// The effect's path or reference, as `define` was given it.
+    pub fn effect_path(&self) -> &str {
+        &self.effect_path
+    }
+
+    /// The emitter's name.
+    pub fn emitter_name(&self) -> &str {
+        &self.emitter_name
+    }
+
+    /// Each live instance's slice, by instance key.
+    pub fn slices(&self) -> &BTreeMap<u64, u32> {
+        self.allocator.owners()
     }
 
     /// The pool's buffers, once an instance exists.
@@ -433,6 +450,7 @@ impl SparxSim {
                 })
         };
         let definition = Definition {
+            effect_path: effect_path.to_owned(),
             emitter_name: emitter.to_owned(),
             interfaces: [
                 kernels.spawn.interfaces.clone(),
@@ -451,6 +469,41 @@ impl SparxSim {
         };
         self.definitions.push(definition);
         Ok(DefinitionId(self.definitions.len() - 1))
+    }
+
+    /// Retires definition `id` (an effect's edit replaced it): its instances and slices go, and
+    /// its pool's buffers are returned to be freed once the GPU is done with them. It records
+    /// nothing from now on.
+    pub fn retire(&mut self, id: DefinitionId) -> Vec<Buffer> {
+        let Some(d) = self.definitions.get_mut(id.0) else {
+            return Vec::new();
+        };
+        d.allocator = SliceAllocator::new();
+        d.clocks.clear();
+        d.pool.take().map(|p| p.buffers()).unwrap_or_default()
+    }
+
+    /// Moves `from`'s pool, slices and instance clocks into `into` when their layouts are the
+    /// same (an edit that kept the attributes: particles carry on under `into`'s kernels), and
+    /// retires `from`. False, changing nothing, when the layouts differ.
+    pub fn adopt(&mut self, from: DefinitionId, into: DefinitionId) -> bool {
+        let same = match (self.definitions.get(from.0), self.definitions.get(into.0)) {
+            (Some(a), Some(b)) => from != into && a.layout == b.layout && b.pool.is_none(),
+            _ => false,
+        };
+        if !same {
+            return false;
+        }
+        let old = &mut self.definitions[from.0];
+        let moved = (
+            std::mem::replace(&mut old.allocator, SliceAllocator::new()),
+            old.pool.take(),
+            old.parity,
+            std::mem::take(&mut old.clocks),
+        );
+        let new = &mut self.definitions[into.0];
+        (new.allocator, new.pool, new.parity, new.clocks) = moved;
+        true
     }
 
     /// Every definition, by [`DefinitionId`] order.

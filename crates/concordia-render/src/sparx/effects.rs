@@ -3,8 +3,12 @@
 //! update) become `sparx.simulate` (11.6b's [`SparxSim`]), `sparx.sort` and one indirect sprite
 //! draw per visible instance and renderer, placed among the translucent pass's blended draws by
 //! the instance's bounds centroid (V5). Definitions are generated and compiled on first sight,
-//! through the renderer's shader compiler (so its cache); an emitter that fails is reported once
-//! and left out. A frame without effects records nothing here.
+//! through the renderer's shader compiler (so its cache). An edited effect (a re-import) is a new
+//! definition that replaces the emitter's last one (11.11b): with the same layout it adopts the
+//! old pool, so particles carry on under the new kernels; otherwise the old pool is freed and the
+//! emitter restarts empty. An emitter whose new content fails keeps its last good definition (or,
+//! never having had one, is reported once and left out). Each frame's counters go to the
+//! telemetry ring. A frame without effects records nothing here.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::hash::{Hash, Hasher};
@@ -59,6 +63,8 @@ pub(crate) struct ParticleFrame {
     pub(crate) sort: Vec<Command>,
     pub(crate) draws: Vec<ParticleDraw>,
     pub(crate) keep: Vec<Buffer>,
+    /// The frame's totals for `render.stats`.
+    pub(crate) stats: crate::stats::VfxFrameStats,
 }
 
 /// One instance's sprites of one renderer, ready to join the blended draws.
@@ -108,6 +114,9 @@ pub(crate) struct ParticleInput<'a> {
     pub(crate) textures: &'a BTreeMap<String, Texture>,
     /// Photon's global distance field: its level rows and levels (the `scene_sdf` interface).
     pub(crate) sdf: Option<(Buffer, SdfClipmapInputs)>,
+    /// The renderer's number for this frame, and how many frames are known finished (frames
+    /// numbered below it): the telemetry ring's clock.
+    pub(crate) frame: (u64, u64),
 }
 
 /// The renderer's effects: the simulation (made on the first effect), definitions by effect and
@@ -129,6 +138,12 @@ pub(crate) struct Particles {
     history: TransformHistory,
     /// Emitters left out for want of a resource, reported once.
     unbound: BTreeSet<(AssetRef, String)>,
+    /// The definition each effect emitter runs now (its last good one).
+    current: BTreeMap<(AssetRef, String), DefinitionId>,
+    /// Replaced definitions' pool buffers, freed with the next frame.
+    released: Vec<Buffer>,
+    /// The counters' readback ring.
+    telemetry: super::telemetry::TelemetryRing,
 }
 
 impl std::fmt::Debug for Particles {
@@ -155,6 +170,9 @@ impl Default for Particles {
             mode: SpriteDraws::Indirect,
             history: TransformHistory::default(),
             unbound: BTreeSet::new(),
+            current: BTreeMap::new(),
+            released: Vec::new(),
+            telemetry: super::telemetry::TelemetryRing::default(),
         }
     }
 }
@@ -163,6 +181,55 @@ impl Particles {
     /// Where generated kernels are written (the project DDC's `sparx-kernels`).
     pub(crate) fn set_store(&mut self, store: KernelStore) {
         self.store = store;
+    }
+
+    /// Publishes read-back counts to `sink` (`vfx.stats`).
+    pub(crate) fn set_telemetry(&mut self, sink: Arc<super::telemetry::SparxTelemetry>) {
+        self.telemetry.set_sink(sink);
+    }
+
+    /// The definition each effect emitter runs, by effect and emitter (tests).
+    pub(crate) fn current_definitions(&self) -> &BTreeMap<(AssetRef, String), DefinitionId> {
+        &self.current
+    }
+
+    /// The simulation (once an effect was seen).
+    pub(crate) fn sim(&self) -> Option<&SparxSim> {
+        self.sim.as_ref()
+    }
+
+    /// Every current definition's slices' counters, read back after the GPU is idle (tests: the
+    /// telemetry's reference), by effect, emitter and slice.
+    pub(crate) fn read_counters(
+        &self,
+        device: &dyn Device,
+    ) -> Result<Vec<super::telemetry::SliceCounters>, RenderError> {
+        let Some(sim) = &self.sim else {
+            return Ok(Vec::new());
+        };
+        let mut out = Vec::new();
+        for ((effect, emitter), id) in &self.current {
+            let Some(pool) = sim.definition(*id).and_then(|d| d.pool()) else {
+                continue;
+            };
+            let words = download(
+                device,
+                pool.counters,
+                u64::from(pool.slices) * u64::from(super::pool::COUNTER_WORDS) * 4,
+            )?;
+            for s in 0..pool.slices {
+                let at = (s * super::pool::COUNTER_WORDS) as usize;
+                let mut c = [0u32; 8];
+                c.copy_from_slice(&words[at..at + 8]);
+                out.push((effect.clone(), emitter.clone(), s, c));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Frees the telemetry ring (the GPU is idle).
+    pub(crate) fn destroy(&mut self, device: &dyn Device) {
+        self.telemetry.destroy(device);
     }
 
     /// How sprites are drawn.
@@ -231,6 +298,9 @@ impl Particles {
         if input.set.effects.is_empty() {
             return Ok(None);
         }
+        let (frame, finished) = input.frame;
+        self.telemetry
+            .publish(input.set.device, frame, |f| f < finished)?;
         let emitters = self.define(&input.set)?;
         self.observe_transforms(input.set.effects);
         let bindable: Vec<&Emitted> = emitters
@@ -248,7 +318,31 @@ impl Particles {
         };
         let recorded = self.record(input, up, &mut sim, &owned, &instances, &steps);
         self.sim = Some(sim);
-        recorded.map(Some)
+        let mut frame = recorded?;
+        frame.stats = self.totals(&owned);
+        Ok(Some(frame))
+    }
+
+    /// This frame's instances and emitters, with the alive and dropped totals last read back.
+    fn totals(&self, owned: &[OwnedInstance]) -> crate::stats::VfxFrameStats {
+        let latest = self.telemetry.latest();
+        let sum = |f: fn(&concordia_sparx::engine::EmitterCounts) -> u32| {
+            latest
+                .as_ref()
+                .map(|t| t.emitters.iter().map(|e| u64::from(f(e))).sum::<u64>())
+        };
+        crate::stats::VfxFrameStats {
+            instances: owned
+                .iter()
+                .map(|o| o.entity)
+                .collect::<BTreeSet<_>>()
+                .len() as u64,
+            emitters: owned.len() as u64,
+            alive: sum(|e| e.alive),
+            dropped: sum(|e| e.dropped),
+            counts_frame: latest.map(|t| t.counts_frame),
+            gpu_us: None,
+        }
     }
 
     /// Records the simulation, the sorts and the draws of `owned`'s instances.
@@ -288,6 +382,7 @@ impl Particles {
             keep: frame.keep,
             ..ParticleFrame::default()
         };
+        out.keep.append(&mut self.released);
         let mut pools = Vec::new();
         for d in sim.definitions() {
             if let Some(pool) = d.pool() {
@@ -298,6 +393,16 @@ impl Particles {
         out.simulate
             .push(barrier(&pools, draw_access(), all_access()));
         out.simulate.extend(frame.commands.commands);
+        let counted = counted_slices(sim, owned);
+        let counters: Vec<Buffer> = counted.iter().map(|c| c.counters).collect();
+        let copies = self
+            .telemetry
+            .record(input.set.device, input.frame.0, counted)?;
+        if !copies.is_empty() {
+            out.simulate
+                .push(barrier(&counters, all_access(), all_access()));
+            out.simulate.extend(copies);
+        }
         let frustum = Frustum::new(input.view_proj);
         let counts = match self.mode {
             SpriteDraws::Direct => Some(read_drawn(input.set.device, sim)?),
@@ -528,8 +633,9 @@ impl Particles {
         false
     }
 
-    /// Generates and compiles every effect emitter not yet seen; returns the frame's emitters
-    /// that have a definition.
+    /// Generates and compiles every effect emitter not yet seen (an edited effect is new
+    /// content); returns the frame's emitters with the definition each runs: the new one when it
+    /// built, else the emitter's last good one.
     fn define<'a>(&mut self, input: &EffectSet<'a>) -> Result<Vec<Emitted<'a>>, RenderError> {
         if self.sim.is_none() {
             self.sim = Some(SparxSim::new(input.shared.clone(), input.compiler)?);
@@ -540,30 +646,64 @@ impl Particles {
             let Some(effect) = input.decoded.get(&instance.effect) else {
                 continue;
             };
-            let content = content_hash(effect);
+            let content = content_hash(effect, input.modules);
             for name in effect.emitters.keys() {
                 let key = (instance.effect.clone(), content, name.clone());
+                let slot = (instance.effect.clone(), name.clone());
                 if !self.definitions.contains_key(&key) {
                     let defined = self.define_one(input, &instance.effect, effect, name);
                     let id = match defined {
                         Ok(id) => Some(id),
                         Err(e) => {
-                            tracing::warn!(target: "concordia::vfx", effect = %instance.effect, emitter = %name, error = %e, "emitter not simulated");
+                            match self.current.contains_key(&slot) {
+                                true => {
+                                    tracing::warn!(target: "concordia::vfx", effect = %instance.effect, emitter = %name, error = %e, "edited emitter failed to build; the last good kernels keep running")
+                                }
+                                false => {
+                                    tracing::warn!(target: "concordia::vfx", effect = %instance.effect, emitter = %name, error = %e, "emitter not simulated")
+                                }
+                            }
                             None
                         }
                     };
                     self.definitions.insert(key.clone(), id);
                 }
-                if let Some(Some(id)) = self.definitions.get(&key) {
+                let id = match self.definitions.get(&key).copied().flatten() {
+                    Some(id) => {
+                        self.switch_to(&slot, id);
+                        Some(id)
+                    }
+                    None => self.current.get(&slot).copied(),
+                };
+                if let Some(id) = id {
                     out.push(Emitted {
                         instance,
                         emitter: name,
-                        definition: *id,
+                        definition: id,
                     });
                 }
             }
         }
         Ok(out)
+    }
+
+    /// Makes `id` the definition `slot` runs: the last one's pool moves to it when the layouts
+    /// match (particles carry on), else it is released and the emitter restarts empty.
+    fn switch_to(&mut self, slot: &(AssetRef, String), id: DefinitionId) {
+        let Some(old) = self.current.insert(slot.clone(), id) else {
+            return;
+        };
+        let Some(sim) = self.sim.as_mut() else {
+            return;
+        };
+        if old == id {
+            return;
+        }
+        let kept = sim.adopt(old, id);
+        if !kept {
+            self.released.extend(sim.retire(old));
+        }
+        tracing::info!(target: "concordia::vfx", effect = %slot.0, emitter = %slot.1, particles_kept = kept, "emitter kernels swapped");
     }
 
     fn define_one(
@@ -773,6 +913,8 @@ struct Emitted<'a> {
 /// A [`SimInstance`]'s owned inputs.
 struct OwnedInstance {
     key: u64,
+    entity: concordia_core::id::EntityId,
+    effect: AssetRef,
     definition: DefinitionId,
     world: Mat4,
     params: BTreeMap<String, Value>,
@@ -798,6 +940,8 @@ impl OwnedInstance {
         let params = inputs.params.clone();
         Some(Self {
             key: instance_key(e.instance, e.emitter),
+            entity: e.instance.entity,
+            effect: e.instance.effect.clone(),
             definition: e.definition,
             world: e.instance.world,
             params,
@@ -833,12 +977,38 @@ impl OwnedInstance {
     }
 }
 
-/// A hash of an effect's content (its postcard encoding).
-fn content_hash(effect: &Effect) -> u64 {
+/// Every simulated instance slice, for the telemetry ring.
+fn counted_slices(sim: &SparxSim, owned: &[OwnedInstance]) -> Vec<super::telemetry::CountedSlice> {
+    owned
+        .iter()
+        .filter_map(|o| {
+            let d = sim.definition(o.definition)?;
+            let pool = d.pool()?;
+            Some(super::telemetry::CountedSlice {
+                entity: o.entity,
+                effect: o.effect.clone(),
+                emitter: d.emitter_name().to_owned(),
+                capacity: pool.capacity,
+                counters: pool.counters,
+                slice: d.slice_of(o.key)?,
+            })
+        })
+        .collect()
+}
+
+/// A hash of an effect's content: its postcard encoding and that of every project module it
+/// uses, so editing only a module's `.slang` is new content too (11.11b).
+fn content_hash(effect: &Effect, modules: &BTreeMap<AssetRef, ProjectModule>) -> u64 {
     let mut h = std::hash::DefaultHasher::new();
     postcard::to_allocvec(effect)
         .unwrap_or_default()
         .hash(&mut h);
+    for module in crate::assets::effect_modules(effect) {
+        if let Some(code) = modules.get(&module) {
+            module.to_string().hash(&mut h);
+            postcard::to_allocvec(code).unwrap_or_default().hash(&mut h);
+        }
+    }
     h.finish()
 }
 

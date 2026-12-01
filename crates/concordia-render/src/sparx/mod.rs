@@ -14,6 +14,7 @@ pub mod ribbon;
 mod ribbon_tests;
 pub mod sim;
 pub mod sort;
+pub mod telemetry;
 #[cfg(test)]
 mod tests;
 
@@ -23,6 +24,7 @@ pub use sim::{
     DefinitionId, FrameInput, SIMULATE_PASS, SimFrame, SimInstance, SparxInitPush, SparxSim,
     SparxSimPush, add_simulate_pass,
 };
+pub use telemetry::SparxTelemetry;
 
 use concordia_shaders::{
     CompileRequest, ShaderCompiler, ShaderError, ShaderModule, Stage as ShaderStage, Target,

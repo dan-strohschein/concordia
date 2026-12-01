@@ -159,7 +159,8 @@ fn writing_a_module_file_reloads_its_effects_without_an_import() {
         module_generation + 1,
         "re-imported"
     );
-    // The play world goes on and picks the new kernels up on its next tick.
+    // The play world goes on: the renderer swaps the kernels under the running instance, so its
+    // generation (a restart) doesn't move and its time keeps running (11.11b).
     let runtime = |fx: &Fx| {
         let world = fx.engine.world(WorldSel::play).unwrap();
         world
@@ -172,9 +173,11 @@ fn writing_a_module_file_reloads_its_effects_without_an_import() {
             })
             .unwrap()
     };
-    let before = runtime(&fx).generation;
+    let before = runtime(&fx);
     fx.ok("sim.step", json!({"ticks": 1}));
-    assert_eq!(runtime(&fx).generation, before + 1);
+    let after = runtime(&fx);
+    assert_eq!(after.generation, before.generation);
+    assert!(after.local_time > before.local_time);
     let _ = Path::new(EFFECT);
 }
 

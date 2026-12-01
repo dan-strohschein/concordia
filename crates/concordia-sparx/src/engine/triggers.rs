@@ -24,23 +24,15 @@ struct Seen {
     effect: AssetRef,
     seed: Option<u64>,
     playing: bool,
-    /// The effect's kernel generation (a reload moves it).
-    kernels: u32,
 }
 
 impl Seen {
-    fn of(effect: &VfxEffect, kernels: &KernelGenerations) -> Self {
+    fn of(effect: &VfxEffect) -> Self {
         Self {
             effect: effect.effect.clone(),
             seed: effect.seed,
             playing: effect.playing,
-            kernels: kernels.get(&effect.effect),
         }
-    }
-
-    /// Whether the effect's kernels were reloaded since `self` (with no restart).
-    fn reloaded(&self, now: &Seen) -> bool {
-        self.effect == now.effect && self.kernels != now.kernels
     }
 
     /// Whether going from `self` to `now` restarts the instance.
@@ -73,9 +65,7 @@ impl Triggers {
     pub(crate) fn tick(&mut self, world: &mut World, ctx: &SystemCtx<'_>) {
         let mut effects = Vec::new();
         if let Ok(mut q) = world.query::<&VfxEffect>() {
-            q.for_each(world, |id, e| {
-                effects.push((id, Seen::of(e, &self.kernels)))
-            });
+            q.for_each(world, |id, e| effects.push((id, Seen::of(e))));
         }
         effects.sort_by_key(|(id, _)| *id);
         self.kernels
@@ -107,9 +97,6 @@ impl Triggers {
                     session_seed: self.session_seed,
                     ..VfxRuntime::default()
                 };
-            } else if before.is_some_and(|before| before.reloaded(&now)) {
-                // New kernels: the renderer picks them up; time and bursts go on (ADR-0242 item 7).
-                runtime.generation = runtime.generation.wrapping_add(1);
             }
             if now.playing {
                 runtime

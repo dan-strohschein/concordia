@@ -4,11 +4,10 @@
 @lang rust
 @version 0.0.0
 @purpose Concordia's renderer: a render graph with automatic barriers and transient aliasing, forward PBR, cameras, headless...
-@depends [concordia-anim, concordia-api, concordia-api/methods, concordia-assets, concordia-bvh, concordia-cluster, concordia-core, concordia-input, concordia-material, concordia-render-types, concordia-render/gi, concordia-render/gi/photon, concordia-render/graph, concordia-render/temporal, concordia-render/vsm, concordia-rhi, concordia-scene, concordia-shaders, concordia-terra, concordia-terra-sim]
+@depends [concordia-anim, concordia-api, concordia-api/methods, concordia-assets, concordia-bvh, concordia-cluster, concordia-core, concordia-input, concordia-material, concordia-render-types, concordia-render/fog, concordia-render/gi, concordia-render/gi/photon, concordia-render/graph, concordia-render/sparx, concordia-render/temporal, concordia-render/vsm, concordia-rhi, concordia-scene, concordia-shaders, concordia-sparx/codegen, concordia-sparx/engine, concordia-terra, concordia-terra-sim]
 @env
   CARGO_MANIFEST_DIR: str — read by shader_dir
 @aid_version 0.2
-@code_version git:b3bcd6fa
 
 ---
 
@@ -17,7 +16,7 @@
 @type str
 @value "0193a1c2-7e40-7000-8000-00006d656d6f"
 @source_file crates/concordia-render/src/assets.rs
-@source_line 19
+@source_line 26
 
 ---
 
@@ -126,7 +125,7 @@
 @purpose The normals target's usages: drawn, sampled by bindless index, read back by tests
 @type TextureUsage
 @source_file crates/concordia-render/src/forward_pass.rs
-@source_line 175
+@source_line 230
 
 ---
 
@@ -135,7 +134,7 @@
 @type usize
 @value 224
 @source_file crates/concordia-render/src/frame.rs
-@source_line 268
+@source_line 284
 
 ---
 
@@ -447,7 +446,7 @@
 @type Format
 @value concordia_rhi::Format::Bgra8UnormSrgb
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 373
+@source_line 389
 
 ---
 
@@ -456,7 +455,7 @@
 @type str
 @value "0193a1c2-7e40-7000-8000-00000000ed17"
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3515
+@source_line 3799
 
 ---
 
@@ -465,7 +464,7 @@
 @type Duration
 @value std::time::Duration::from_secs(10)
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3797
+@source_line 4081
 
 ---
 
@@ -530,10 +529,12 @@
   meshes: dict[AssetRef, MeshData]
   materials: dict[AssetRef, Material]
   textures: dict[AssetRef, TextureData]
-@methods insert_mesh, insert_material, insert_texture, contains, merge, refs, meshes, materials, textures, kinds, mesh, material, texture
+  effects: dict[AssetRef, Effect] — Sparx effects (`.vfx.ron`, M11 11.8).
+  vfx_modules: dict[AssetRef, ProjectModule] — Sparx project modules the effects use
+@methods insert_mesh, insert_material, insert_texture, insert_effect, insert_vfx_module, contains, merge, refs, effects, vfx_modules, meshes, materials, textures, kinds, artifact, mesh, material, texture
 @implements [Debug, Clone, Default, AssetSource]
 @source_file crates/concordia-render/src/assets.rs
-@source_line 12
+@source_line 15
 
 ---
 
@@ -542,7 +543,7 @@
 @sig (mut self, name: str, mesh: MeshData) -> AssetRef
 @calls [memory_ref]
 @source_file crates/concordia-render/src/assets.rs
-@source_line 33
+@source_line 40
 
 ---
 
@@ -551,7 +552,7 @@
 @sig (mut self, name: str, material: Material) -> AssetRef
 @calls [memory_ref]
 @source_file crates/concordia-render/src/assets.rs
-@source_line 40
+@source_line 47
 
 ---
 
@@ -560,7 +561,25 @@
 @sig (mut self, name: str, texture: TextureData) -> AssetRef
 @calls [memory_ref]
 @source_file crates/concordia-render/src/assets.rs
-@source_line 47
+@source_line 54
+
+---
+
+@fn MemoryAssets.insert_effect
+@purpose Stores a Sparx effect and returns its reference
+@sig (mut self, name: str, effect: Effect) -> AssetRef
+@calls [memory_ref]
+@source_file crates/concordia-render/src/assets.rs
+@source_line 61
+
+---
+
+@fn MemoryAssets.insert_vfx_module
+@purpose Stores a Sparx project module and returns its reference (`asset:<id>#vfxmod/<name>`)
+@sig (mut self, name: str, module: ProjectModule) -> AssetRef
+@calls [memory_ref]
+@source_file crates/concordia-render/src/assets.rs
+@source_line 68
 
 ---
 
@@ -568,7 +587,7 @@
 @purpose Whether any asset under `reference` is stored
 @sig (self, reference: AssetRef) -> bool
 @source_file crates/concordia-render/src/assets.rs
-@source_line 54
+@source_line 75
 
 ---
 
@@ -576,7 +595,7 @@
 @purpose Moves every asset of `other` in (replacing same references)
 @sig (mut self, other: MemoryAssets) -> None
 @source_file crates/concordia-render/src/assets.rs
-@source_line 61
+@source_line 84
 
 ---
 
@@ -584,28 +603,44 @@
 @purpose References of every stored asset
 @sig (self) -> impl Iterator[Item=AssetRef]
 @source_file crates/concordia-render/src/assets.rs
-@source_line 68
+@source_line 93
+
+---
+
+@fn MemoryAssets.effects
+@purpose The stored effects
+@sig (self) -> dict[AssetRef, Effect]
+@source_file crates/concordia-render/src/assets.rs
+@source_line 103
+
+---
+
+@fn MemoryAssets.vfx_modules
+@purpose The stored project modules
+@sig (self) -> dict[AssetRef, ProjectModule]
+@source_file crates/concordia-render/src/assets.rs
+@source_line 108
 
 ---
 
 @fn MemoryAssets.meshes
 @sig (self) -> impl Iterator[Item=(AssetRef, MeshData)]
 @source_file crates/concordia-render/src/assets.rs
-@source_line 75
+@source_line 112
 
 ---
 
 @fn MemoryAssets.materials
 @sig (self) -> impl Iterator[Item=(AssetRef, Material)]
 @source_file crates/concordia-render/src/assets.rs
-@source_line 79
+@source_line 116
 
 ---
 
 @fn MemoryAssets.textures
 @sig (self) -> impl Iterator[Item=(AssetRef, TextureData)]
 @source_file crates/concordia-render/src/assets.rs
-@source_line 83
+@source_line 120
 
 ---
 
@@ -613,7 +648,16 @@
 @purpose Every stored asset with its kind
 @sig (self) -> impl Iterator[Item=(AssetRef, AssetKind)]
 @source_file crates/concordia-render/src/assets.rs
-@source_line 88
+@source_line 125
+
+---
+
+@fn MemoryAssets.artifact
+@sig (mut self, reference: AssetRef, kind: AssetKind) -> bytes ! str
+@calls [missing]
+@trait_impl AssetSource
+@source_file crates/concordia-render/src/assets.rs
+@source_line 349
 
 ---
 
@@ -622,7 +666,7 @@
 @calls [concordia-assets.Builtin.of, missing]
 @trait_impl AssetSource
 @source_file crates/concordia-render/src/assets.rs
-@source_line 193
+@source_line 372
 
 ---
 
@@ -631,7 +675,7 @@
 @calls [concordia-assets.Builtin.of, missing]
 @trait_impl AssetSource
 @source_file crates/concordia-render/src/assets.rs
-@source_line 204
+@source_line 383
 
 ---
 
@@ -640,7 +684,7 @@
 @calls [concordia-assets.Builtin.of, missing]
 @trait_impl AssetSource
 @source_file crates/concordia-render/src/assets.rs
-@source_line 215
+@source_line 394
 
 ---
 
@@ -651,9 +695,11 @@
   | Mesh
   | Material
   | Texture
+  | Effect — A Sparx effect (re-sent when it is re-imported, e.g. by `vfx` hot reload)
+  | VfxModule — A Sparx project module (re-sent when its descriptor or `.slang` is re-imported; M11 11.11b).
 @implements [Clone, Copy, Debug, PartialEq, Eq]
 @source_file crates/concordia-render/src/assets.rs
-@source_line 100
+@source_line 139
 
 ---
 
@@ -1501,6 +1547,7 @@
   | InvalidSize(width: u32, height: u32, max: u32) — Capture size out of range
   | Asset(reference: str, message: str) — An asset failed to load
   | Shader(str) — Shader compilation failed
+  | Sparx(str) — A Sparx definition or pool can't be built (M11 11.6).
   | Gpu(RhiError) — The GPU device failed
   | Graph(GraphError) — The render graph failed to compile
 @methods from
@@ -1514,7 +1561,7 @@
 @sig (e: ProjectionError) -> RenderError
 @trait_impl From[ProjectionError]
 @source_file crates/concordia-render/src/error.rs
-@source_line 53
+@source_line 56
 
 ---
 
@@ -1574,7 +1621,7 @@
 @sig (pose: PoseView) -> SkinView?
 @calls [concordia-anim.Skeleton.entity_space, concordia-anim.Skeleton.skin_matrices]
 @source_file crates/concordia-render/src/extract.rs
-@source_line 287
+@source_line 300
 
 ---
 
@@ -1643,10 +1690,12 @@
   lights: [LightView] — Directional lights
   punctual: [PunctualLight] — Point and spot lights
   environment: Environment? — The first environment (sky light and background)
+  fog: Fog? — The first fog (M9 9.8a2).
   cameras: [CameraView] — Cameras
   poses: [PoseView] — Posed characters as extracted, in entity-id order
   skins: [SkinView] — Posed characters as drawn (palettes), in entity-id order
   pieces: [SkinView] — Rigid pieces' palettes (`PieceRenderer`), one per group, in group order
+  effects: [EffectInstance] — Particle effect instances in play, in entity-id order (M11 11.5).
 @methods extract, assemble, assemble_owned, drop_missing_poses, camera, represented, draw_from, position_of, build_skins
 @implements [Debug, Clone, Default, PartialEq]
 @source_file crates/concordia-render/src/extract.rs
@@ -1659,7 +1708,7 @@
 @sig (world: World) -> RenderWorld
 @calls [RenderWorld.assemble_owned, placements, EntityItems.extract]
 @source_file crates/concordia-render/src/extract.rs
-@source_line 152
+@source_line 156
 
 ---
 
@@ -1668,7 +1717,7 @@
 @sig (items: impl Iterator[Item=EntityItems]) -> RenderWorld
 @calls [RenderWorld.assemble_owned]
 @source_file crates/concordia-render/src/extract.rs
-@source_line 162
+@source_line 166
 
 ---
 
@@ -1677,7 +1726,7 @@
 @sig (items: impl IntoIterator[Item=EntityItems]) -> RenderWorld
 @calls [join]
 @source_file crates/concordia-render/src/extract.rs
-@source_line 167
+@source_line 171
 
 ---
 
@@ -1685,7 +1734,7 @@
 @purpose Draws whose posed entity isn't extracted (removed) use their bind mesh
 @sig (mut self) -> None
 @source_file crates/concordia-render/src/extract.rs
-@source_line 192
+@source_line 200
 
 ---
 
@@ -1694,7 +1743,7 @@
 @sig (self, requested: EntityId?) -> CameraView ! RenderError
 @calls [choose_camera]
 @source_file crates/concordia-render/src/extract.rs
-@source_line 205
+@source_line 213
 
 ---
 
@@ -1712,7 +1761,7 @@
 @sig (self, draw: DrawItem, eye: Vec3) -> DrawItem?
 @calls [RenderWorld.position_of, Representation.choose]
 @source_file crates/concordia-render/src/representation.rs
-@source_line 92
+@source_line 94
 
 ---
 
@@ -1720,7 +1769,7 @@
 @purpose Where `by` is: `draw`'s own position, else `by`'s pose's or draw's, else `draw`'s
 @sig (self, by: EntityId, draw: DrawItem) -> Vec3
 @source_file crates/concordia-render/src/representation.rs
-@source_line 118
+@source_line 120
 
 ---
 
@@ -1728,7 +1777,7 @@
 @purpose Palettes for the poses and pieces that still deform a draw; draws whose pose doesn't fit its skeleton use their bind...
 @sig (mut self) -> None
 @source_file crates/concordia-render/src/representation.rs
-@source_line 135
+@source_line 137
 
 ---
 
@@ -1740,23 +1789,25 @@
   light: LightView? — Its directional light
   punctual: [PunctualLight] — Its point and spot lights
   environment: Environment? — Its environment
+  fog: Fog? — Its fog
   camera: CameraView? — Its camera
   pose: PoseView? — Its pose, when it is a posed character
   pieces: PieceItems? — Its rigid pieces, when it has a `PieceRenderer` showing any
+  effect: EffectInstance? — Its particle effect instance, in play (M11 11.5).
   parent: EntityId? — Its `Parent`, if any
 @methods extract
 @implements [Debug, Clone, Default, PartialEq]
 @source_file crates/concordia-render/src/extract.rs
-@source_line 212
+@source_line 220
 
 ---
 
 @fn EntityItems.extract
 @purpose The render items of `entity`, whose world matrix is `matrix`
 @sig (world: World, entity: EntityId, matrix: Mat4) -> EntityItems
-@calls [concordia-terra.World.get, cloth_draw, pose_owner, representation_of, sim_lod_of, pose_view, PieceItems.of, piece_draw]
+@calls [concordia-terra.World.get, cloth_draw, pose_owner, representation_of, sim_lod_of, pose_view, PieceItems.of, piece_draw, concordia-sparx/engine.EffectInstance.extract]
 @source_file crates/concordia-render/src/extract.rs
-@source_line 373
+@source_line 386
 
 ---
 
@@ -1771,6 +1822,7 @@
   batch: (Pipeline, u32, u32, u32) — What may share the call: the pipeline, material, index stream and position stream
   first: u32
   blend: bool — Blended (drawn after the meshlet buckets)
+  command: Command? — The draw command when it isn't `vertices` × `instances` from 0 (Sparx's indirect sprite draws, M11 11.8).
 @implements [Debug, Clone]
 @source_file crates/concordia-render/src/forward_pass.rs
 @source_line 29
@@ -1783,7 +1835,7 @@
 @fields
   (alias): (Pipeline, bytes)?
 @source_file crates/concordia-render/src/forward_pass.rs
-@source_line 42
+@source_line 45
 
 ---
 
@@ -1795,7 +1847,7 @@
   motion: GraphTexture — Motion vectors, resolved (M4 4.3b2).
   depth: GraphTexture — Depth (single-sample and stored when the frame keeps it for a temporal resolve)
 @source_file crates/concordia-render/src/forward_pass.rs
-@source_line 45
+@source_line 48
 
 ---
 
@@ -1808,7 +1860,7 @@
   device: Arc[dyn Device]
   view: FullDraw
 @source_file crates/concordia-render/src/forward_pass.rs
-@source_line 55
+@source_line 58
 
 ---
 
@@ -1818,11 +1870,13 @@
 @fields
   pipeline: Pipeline — The depth pipeline and the M1 opaque draws as depth draws (depth only)
   draws: [ShadowDraw]
+  translucent: [ShadowDraw] — The visible blended M1 draws as depth draws, into their own target (M9 9.8a1).
   early: [BucketDraw] — Pass 1's and pass 2's buckets on the depth pipelines (depth only)
   late: [BucketDraw]
   normals: PrepassNormals? — Draw the normals target instead (the depth-only draws are then unused)
+  depth: Texture? — The depth target, made by the frame when something samples it by bindless index (soft particles, M11 11.8); a graph...
 @source_file crates/concordia-render/src/forward_pass.rs
-@source_line 64
+@source_line 67
 
 ---
 
@@ -1836,7 +1890,7 @@
   early: [BucketDraw] — Pass 1's and pass 2's forward buckets on the routes' normals pipelines
   late: [BucketDraw]
 @source_file crates/concordia-render/src/forward_pass.rs
-@source_line 77
+@source_line 85
 
 ---
 
@@ -1847,7 +1901,7 @@
   | Depth(Pipeline, [ShadowDraw], [BucketDraw])
   | Normals(NormalsTargets, [Draw], [BucketDraw])
 @source_file crates/concordia-render/src/forward_pass.rs
-@source_line 91
+@source_line 99
 
 ---
 
@@ -1857,19 +1911,29 @@
 @fields
   (alias): (GraphTexture, GraphTexture?)
 @source_file crates/concordia-render/src/forward_pass.rs
-@source_line 97
+@source_line 105
 
 ---
 
 @type PrepassTargets
 @kind struct
-@purpose The prepass's graph textures: single-sample depth (sampled), the normals target and the lobes target, if drawn
+@purpose The prepass's graph textures: single-sample depth (sampled), the normals target and the lobes target, if drawn, and...
 @fields
   depth: GraphTexture
   normals: GraphTexture?
   lobes: GraphTexture?
+  translucent: GraphTexture?
+@methods marking_depths
 @source_file crates/concordia-render/src/forward_pass.rs
-@source_line 101
+@source_line 109
+
+---
+
+@fn PrepassTargets.marking_depths
+@purpose The depths virtual shadow maps mark their pages from: opaque, then translucent
+@sig (self) -> [GraphTexture]
+@source_file crates/concordia-render/src/forward_pass.rs
+@source_line 118
 
 ---
 
@@ -1884,7 +1948,7 @@
   over: FullDraw
 @implements [Clone]
 @source_file crates/concordia-render/src/forward_pass.rs
-@source_line 258
+@source_line 313
 
 ---
 
@@ -1897,7 +1961,7 @@
   | Late — Pass 2 of a split: loads every target and resolves colour
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-render/src/forward_pass.rs
-@source_line 268
+@source_line 323
 
 ---
 
@@ -1913,7 +1977,7 @@
   keep_depth: bool — Store the depth after the last pass, sampled (a temporal resolve reads it; M4 4.6).
 @implements [Debug, Clone, Copy]
 @source_file crates/concordia-render/src/forward_pass.rs
-@source_line 279
+@source_line 334
 
 ---
 
@@ -1975,6 +2039,9 @@
   prepass_normals: u32? — The camera prepass's normals target (bindless; None: not drawn; M9 9.0b4).
   gi_screen: u32? — The GI technique's screen-space irradiance (bindless, half resolution; M9 9.6a).
   gi_reflection: [u32?; 3] — Its reflections (bindless, half resolution; M9 9.7a), per lobe in `ReflectionLobe::ALL` order (M9 9.7c).
+  gi_view: u32? — Its debug view's texture (bindless, half resolution; M9 9.9b).
+  fog: u32? — The fog volume's parameter block (bindless; None: no fog; M9 9.8a2).
+  volume_light: u32? — The same block when it holds the lighting volume (bindless; None: none; M9 9.8b1).
 @implements [Clone, Copy]
 @source_file crates/concordia-render/src/frame.rs
 @source_line 97
@@ -1991,7 +2058,7 @@
   levels: [u32; 6]
 @implements [Clone, Copy]
 @source_file crates/concordia-render/src/frame.rs
-@source_line 143
+@source_line 149
 
 ---
 
@@ -2005,7 +2072,7 @@
   motion: [u32; 4] — First previous palette matrix, then zeros (motion vectors of skinned draws)
 @methods write
 @source_file crates/concordia-render/src/frame.rs
-@source_line 271
+@source_line 287
 
 ---
 
@@ -2014,7 +2081,7 @@
 @sig (self, out: bytes) -> None
 @calls [push_rows, columns, push_rows_u32]
 @source_file crates/concordia-render/src/frame.rs
-@source_line 284
+@source_line 300
 
 ---
 
@@ -3000,7 +3067,9 @@
   temporal: Temporal — The temporal resolve (M4 4.6; `[render] temporal`, `upscale`)
   shadows: Shadows — The sun's shadows (M4 4.7; `[render] shadows`, `[render.vsm]`).
   gi: Gi — Diffuse GI (M4 4.8; `[render] gi`, `[render.probes]`).
-@methods fmt, new, with_shadows, with_gi, with_temporal, with_culling, with_meshlets, with_perf_mode, with_closure_budget, name, register_types, templates, methods, after_sim, engine_state
+  fog: FogSettings — The fog volume (M9 9.8a2; `[render.fog]`).
+  vfx_telemetry: Arc[SparxTelemetry]? — Where Sparx's read-back counts go (`vfx.stats`; M11 11.11b).
+@methods fmt, new, with_vfx_telemetry, with_fog, with_shadows, with_gi, with_temporal, with_culling, with_meshlets, with_perf_mode, with_closure_budget, name, register_types, templates, methods, after_sim, engine_state
 @implements [Debug, EngineModule]
 @source_file crates/concordia-render/src/module.rs
 @source_line 35
@@ -3011,7 +3080,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Debug
 @source_file crates/concordia-render/src/module.rs
-@source_line 54
+@source_line 58
 
 ---
 
@@ -3020,7 +3089,23 @@
 @sig (factory: DeviceFactory) -> RenderModule
 @calls [Culling.default]
 @source_file crates/concordia-render/src/module.rs
-@source_line 61
+@source_line 65
+
+---
+
+@fn RenderModule.with_vfx_telemetry
+@purpose Publishes Sparx's particle counts, read back two frames late, to `telemetry` (the same one the `vfx` module reads...
+@sig (self, telemetry: Arc[SparxTelemetry]) -> RenderModule
+@source_file crates/concordia-render/src/module.rs
+@source_line 82
+
+---
+
+@fn RenderModule.with_fog
+@purpose Sets the fog volume (`[render.fog]`; on, 160 × 90 × 64 froxels to 100 m by default)
+@sig (self, fog: FogSettings) -> RenderModule
+@source_file crates/concordia-render/src/module.rs
+@source_line 90
 
 ---
 
@@ -3028,15 +3113,15 @@
 @purpose Sets the sun's shadows (`[render] shadows`, `[render.vsm]`; `csm` by default)
 @sig (self, shadows: Shadows) -> RenderModule
 @source_file crates/concordia-render/src/module.rs
-@source_line 75
+@source_line 95
 
 ---
 
 @fn RenderModule.with_gi
-@purpose Sets diffuse GI (`[render] gi`, `[render.probes]`; off by default)
+@purpose Sets diffuse GI (`[render] gi`, `gi_tier`, `[render.probes]`; off by default)
 @sig (self, gi: Gi) -> RenderModule
 @source_file crates/concordia-render/src/module.rs
-@source_line 80
+@source_line 100
 
 ---
 
@@ -3044,7 +3129,7 @@
 @purpose Sets the temporal resolve (`[render] temporal`, `upscale`; off by default)
 @sig (self, temporal: Temporal) -> RenderModule
 @source_file crates/concordia-render/src/module.rs
-@source_line 85
+@source_line 105
 
 ---
 
@@ -3053,7 +3138,7 @@
 @sig (self, on: bool) -> RenderModule
 @calls [Culling.default]
 @source_file crates/concordia-render/src/module.rs
-@source_line 90
+@source_line 110
 
 ---
 
@@ -3061,7 +3146,7 @@
 @purpose Turns the meshlet path on (the default) or off (`[render] meshlets`)
 @sig (self, meshlets: bool) -> RenderModule
 @source_file crates/concordia-render/src/module.rs
-@source_line 99
+@source_line 119
 
 ---
 
@@ -3069,7 +3154,7 @@
 @purpose Turns perf mode on: every frame's passes are timed (`concordia perf run`, perf tests)
 @sig (self, perf_mode: bool) -> RenderModule
 @source_file crates/concordia-render/src/module.rs
-@source_line 104
+@source_line 124
 
 ---
 
@@ -3077,7 +3162,7 @@
 @purpose Lowers the platform's closure budget to the project's (`[render] closure_budget`); a budget above the platform's is...
 @sig (self, closure_budget: ClosureBudget?) -> RenderModule
 @source_file crates/concordia-render/src/module.rs
-@source_line 110
+@source_line 130
 
 ---
 
@@ -3085,7 +3170,7 @@
 @sig (self) -> str
 @trait_impl EngineModule
 @source_file crates/concordia-render/src/module.rs
-@source_line 164
+@source_line 188
 
 ---
 
@@ -3094,7 +3179,7 @@
 @calls [register_types]
 @trait_impl EngineModule
 @source_file crates/concordia-render/src/module.rs
-@source_line 168
+@source_line 192
 
 ---
 
@@ -3103,7 +3188,7 @@
 @calls [templates]
 @trait_impl EngineModule
 @source_file crates/concordia-render/src/module.rs
-@source_line 175
+@source_line 199
 
 ---
 
@@ -3112,7 +3197,7 @@
 @calls [concordia-api.MethodInfo.of]
 @trait_impl EngineModule
 @source_file crates/concordia-render/src/module.rs
-@source_line 179
+@source_line 203
 
 ---
 
@@ -3122,7 +3207,7 @@
 @calls [concordia-api.Engine.state, look_for, play_tick, queue_present]
 @trait_impl EngineModule
 @source_file crates/concordia-render/src/module.rs
-@source_line 200
+@source_line 225
 
 ---
 
@@ -3130,7 +3215,7 @@
 @sig (self) -> dyn Any + Send?
 @trait_impl EngineModule
 @source_file crates/concordia-render/src/module.rs
-@source_line 224
+@source_line 249
 
 ---
 
@@ -3146,6 +3231,8 @@
   temporal: Temporal — The temporal resolve, as set by the project or `render.set_temporal`.
   shadows: Shadows — The sun's shadows, as set by the project or `render.set_shadows`.
   gi: Gi — Diffuse GI, as set by the project
+  fog: FogSettings — The fog volume, as set by the project or `render.set_fog`.
+  vfx_telemetry: Arc[SparxTelemetry]? — Where Sparx's read-back counts go
   thread: RenderThread?
   surface: bool — Whether a host attached the editor's native viewport
   shipped: set[AssetRef] — Meshes and textures already sent to the render thread (it keeps them)
@@ -3163,7 +3250,7 @@
   gizmo: GizmoDrag? — The gizmo drag in progress (`viewport.gizmo`).
   last: LastFrame — The last frame drawn (`render.stats`), recorded by the render thread
 @source_file crates/concordia-render/src/module.rs
-@source_line 119
+@source_line 139
 
 ---
 
@@ -3173,7 +3260,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-render/src/module.rs
-@source_line 256
+@source_line 289
 
 ---
 
@@ -3182,7 +3269,7 @@
 @calls [concordia-api.ApiError.new, concordia-api.ApiError.at, check_layers, layer_geometry, capture_layers, capture_ui, concordia-api.Engine.world, concordia-api/methods.EntityRef.resolve, concordia-terra.World.resource, capture_overlays, scene_update, render_thread, forget_scene, encoded]
 @trait_impl Method
 @source_file crates/concordia-render/src/module.rs
-@source_line 421
+@source_line 454
 
 ---
 
@@ -3205,7 +3292,7 @@
   temporal_frames: u32? — With temporal on, frames rendered at this pose before reading back (default: a whole jitter cycle, so the image is...
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/module.rs
-@source_line 261
+@source_line 294
 
 ---
 
@@ -3220,7 +3307,7 @@
   frame: u64 — Captures rendered by this engine so far (this one included)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/module.rs
-@source_line 402
+@source_line 435
 
 ---
 
@@ -3230,7 +3317,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-render/src/module.rs
-@source_line 756
+@source_line 847
 
 ---
 
@@ -3239,7 +3326,7 @@
 @calls [check_view, check_pixel, with_bounds, pick]
 @trait_impl Method
 @source_file crates/concordia-render/src/module.rs
-@source_line 794
+@source_line 885
 
 ---
 
@@ -3255,7 +3342,7 @@
   world: WorldSel? — Which world: edit (default) or play
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/module.rs
-@source_line 761
+@source_line 852
 
 ---
 
@@ -3267,7 +3354,7 @@
   distance: f32? — Its depth along the view direction from the eye
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/module.rs
-@source_line 781
+@source_line 872
 
 ---
 
@@ -3277,7 +3364,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-render/src/module.rs
-@source_line 813
+@source_line 904
 
 ---
 
@@ -3286,7 +3373,7 @@
 @calls [check_view, check_pixel, with_bounds, landing]
 @trait_impl Method
 @source_file crates/concordia-render/src/module.rs
-@source_line 830
+@source_line 921
 
 ---
 
@@ -3298,7 +3385,7 @@
   entity: str? — The entity it lands on, or null (the ground or empty space)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/module.rs
-@source_line 817
+@source_line 908
 
 ---
 
@@ -3308,7 +3395,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-render/src/module.rs
-@source_line 921
+@source_line 1012
 
 ---
 
@@ -3317,7 +3404,7 @@
 @calls [present_look, concordia-api.Engine.state, concordia-api.ApiError.new, concordia-api.ApiError.suggest, present_scale, queue_present]
 @trait_impl Method
 @source_file crates/concordia-render/src/module.rs
-@source_line 970
+@source_line 1061
 
 ---
 
@@ -3335,7 +3422,7 @@
   scale: f32? — Physical pixels per logical pixel (the window's scale factor, 0.25..=8; default 1), so the in-game UI draws at the...
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/module.rs
-@source_line 926
+@source_line 1017
 
 ---
 
@@ -3346,7 +3433,7 @@
   presented: bool — The frame is queued for the render thread, which presents the newest queued view at display pace (see...
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/module.rs
-@source_line 957
+@source_line 1048
 
 ---
 
@@ -3362,7 +3449,7 @@
   tick: Duration? — Set for redraws after a simulation tick of this length
   scale: f32 — Physical pixels per logical pixel (the window's scale factor), for the UI
 @source_file crates/concordia-render/src/module.rs
-@source_line 998
+@source_line 1089
 
 ---
 
@@ -3372,7 +3459,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-render/src/module.rs
-@source_line 1139
+@source_line 1230
 
 ---
 
@@ -3381,7 +3468,7 @@
 @calls [concordia-api.Engine.state, concordia-api.ApiError.new]
 @trait_impl Method
 @source_file crates/concordia-render/src/module.rs
-@source_line 1164
+@source_line 1255
 
 ---
 
@@ -3392,7 +3479,7 @@
   clear: bool? — Empty the record after reading it
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/module.rs
-@source_line 1144
+@source_line 1235
 
 ---
 
@@ -3403,7 +3490,7 @@
   frames: [FrameRecord] — Oldest first (at most 4096)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/module.rs
-@source_line 1152
+@source_line 1243
 
 ---
 
@@ -3413,7 +3500,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-render/src/module.rs
-@source_line 1187
+@source_line 1278
 
 ---
 
@@ -3422,7 +3509,7 @@
 @calls [navigate]
 @trait_impl Method
 @source_file crates/concordia-render/src/module.rs
-@source_line 1237
+@source_line 1328
 
 ---
 
@@ -3441,7 +3528,7 @@
   input_time_ms: f64? — When the input happened (Unix ms)
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/module.rs
-@source_line 1192
+@source_line 1283
 
 ---
 
@@ -3452,7 +3539,7 @@
   view: View — The camera's view after the move
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/module.rs
-@source_line 1225
+@source_line 1316
 
 ---
 
@@ -3464,7 +3551,7 @@
 @methods view, apply
 @implements [Debug, Clone, Default]
 @source_file crates/concordia-render/src/module.rs
-@source_line 1273
+@source_line 1364
 
 ---
 
@@ -3472,7 +3559,7 @@
 @purpose The current view
 @sig (self) -> View
 @source_file crates/concordia-render/src/module.rs
-@source_line 1277
+@source_line 1368
 
 ---
 
@@ -3481,7 +3568,7 @@
 @sig (self, p: ViewportNavigateParams) -> View ! ApiError
 @calls [concordia-api.ApiError.new, concordia-api.ApiError.at, OrbitCamera.preset, OrbitCamera.orbit, OrbitCamera.pan, OrbitCamera.zoom, OrbitCamera.view]
 @source_file crates/concordia-render/src/module.rs
-@source_line 1285
+@source_line 1376
 
 ---
 
@@ -3497,7 +3584,7 @@
 @methods fmt, gizmo_hit, navigate
 @implements [Clone, Debug]
 @source_file crates/concordia-render/src/module.rs
-@source_line 1324
+@source_line 1415
 
 ---
 
@@ -3505,7 +3592,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Debug
 @source_file crates/concordia-render/src/module.rs
-@source_line 1333
+@source_line 1424
 
 ---
 
@@ -3514,7 +3601,7 @@
 @sig (self, x: f32, y: f32, width: f32, height: f32) -> (EntityId, GizmoAxis)?
 @calls [gizmo_pick, SharedCamera.view]
 @source_file crates/concordia-render/src/module.rs
-@source_line 1340
+@source_line 1431
 
 ---
 
@@ -3523,7 +3610,7 @@
 @sig (self, p: ViewportNavigateParams) -> View ! ApiError
 @calls [SharedCamera.apply, unix_ms, push_frame, Redrawer.redraw, remove_frame]
 @source_file crates/concordia-render/src/module.rs
-@source_line 1353
+@source_line 1444
 
 ---
 
@@ -3533,7 +3620,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-render/src/module.rs
-@source_line 1407
+@source_line 1498
 
 ---
 
@@ -3542,7 +3629,7 @@
 @calls [check_layers, concordia-api.Engine.state_mut, concordia-api.ApiError.new, refresh_anchor, redraw_viewport, concordia-api.Engine.debug_layers]
 @trait_impl Method
 @source_file crates/concordia-render/src/module.rs
-@source_line 1425
+@source_line 1516
 
 ---
 
@@ -3554,7 +3641,7 @@
   layers: [str] — Every debug layer the engine's modules draw (names for `debug`)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/module.rs
-@source_line 1411
+@source_line 1502
 
 ---
 
@@ -3564,7 +3651,7 @@
 @fields
   (alias): Arc[Mutex[(EntityId, Vec3, GizmoMode)?]]
 @source_file crates/concordia-render/src/module.rs
-@source_line 1450
+@source_line 1541
 
 ---
 
@@ -3576,7 +3663,7 @@
   | Scene(EntityId?) — A scene camera: this one, or the highest-priority one
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-render/src/module.rs
-@source_line 1483
+@source_line 1574
 
 ---
 
@@ -3588,7 +3675,7 @@
   | Camera(EntityId?) — A scene camera: this one, or the highest-priority one
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-render/src/module.rs
-@source_line 1492
+@source_line 1583
 
 ---
 
@@ -4794,14 +4881,18 @@
   shadow_key: u64? — What the shadow maps currently hold (see `shadow_key`)
   shadow_technique: ShadowTechnique — The sun's shadow technique as asked for (M4 4.7; `csm` by default)
   gi: GiState — Diffuse GI (M4 4.8).
+  fog_settings: FogSettings — `[render.fog]` (M9 9.8a2).
+  fog: FogVolume — The fog's froxel volume, kept between frames
   vsm_settings: VsmSettings — `[render.vsm]`.
   vsm_res: VsmResources — The pool, the page store, the depth range and the cache's key, kept between frames
   programs: Programs — Materials fitted to the closure budget, as programs
   retired: FrameResources — GPU copies of forgotten assets; the next frame takes them and frees them when it retires, after every earlier frame...
+  particles: Particles — Sparx's effects: simulation, definitions, queued particle steps (M11 11.8).
+  finished_frames: u64 — Frames numbered below this are known finished on the GPU (the telemetry ring's clock)
   unskinnable: set[AssetRef] — Skinned meshes already reported as drawn at their bind pose
   invalid_representations: set[EntityId] — Entities whose invalid `Representation` was logged
   hint_warned: set[EntityId] — Entities warned about a `Static` mobility hint that doesn't hold (VSM, 4.7b).
-@methods new, set_frames_in_flight, frames_in_flight, has_pending_work, allocated_bytes, frames, render, render_offscreen, unretired_frames, render_settled, settle_frames, forget_history, render_with, create_surface, destroy_surface, present, present_with, acquire_ahead, hand_back, frame, stats, closure_budget, pass_timer, device, set_perf_mode, perf_mode, set_meshlets, set_prepass_readback, read_prepass, set_motion_readback, read_motion, reset_motion_history, meshlets, set_culling, set_temporal, set_shadows, set_gi, gi_ray_queries, reset_shadow_cache, set_vsm_settings, shadows, temporal, set_temporal_switches, select_history, set_subpixel_override, subpixel_override, culling, set_cull_readback, read_culling, read_cull, apply_cull, set_closure_budget, forget, material_variants, closure_reports, render_frame, vsm_caster_draws, vsm_caster_layer, prepare_vsm, caster_states, note_casters, prepare_shadows, load_assets, report_invalid_representations, report_unskinnable, holds, instance_data, visibility_bases, capture_pass, note_shadows, prepass_normals, vsm_runs, splits, assign_mesh_rows, execute, ui_prepare, overlay_draw, add_temporal, temporal_frame, enter_view, leave_view, timeline, record_overflow, retire, drop
+@methods new, set_frames_in_flight, frames_in_flight, has_pending_work, allocated_bytes, frames, render, render_offscreen, unretired_frames, render_settled, settle_frames, forget_history, render_with, create_surface, destroy_surface, present, present_with, acquire_ahead, hand_back, frame, stats, queue_particle_steps, set_sparx_kernel_store, set_vfx_telemetry, sparx_definitions, read_sparx_counters, sparx_pools, set_sprite_draws, closure_budget, pass_timer, device, set_perf_mode, perf_mode, set_meshlets, set_prepass_readback, read_prepass, set_motion_readback, read_motion, reset_motion_history, meshlets, set_culling, set_temporal, set_shadows, set_gi, set_fog, fog_settings, gi_ray_queries, reset_shadow_cache, set_vsm_settings, shadows, temporal, set_temporal_switches, select_history, set_subpixel_override, subpixel_override, culling, set_cull_readback, read_culling, read_cull, apply_cull, set_closure_budget, forget, material_variants, closure_reports, render_frame, vsm_caster_draws, vsm_caster_layer, prepare_vsm, caster_states, note_casters, prepare_shadows, load_assets, report_invalid_representations, report_unskinnable, holds, instance_data, visibility_bases, capture_pass, note_shadows, prepass_normals, prepare_fog, vsm_runs, splits, assign_mesh_rows, execute, ui_prepare, overlay_draw, add_temporal, temporal_frame, enter_view, leave_view, timeline, record_overflow, retire, drop
 @implements [Drop]
 @source_file crates/concordia-render/src/renderer.rs
 @source_line 121
@@ -4813,7 +4904,7 @@
 @sig (device: Arc[dyn Device], compiler: dyn ShaderCompiler) -> Renderer ! RenderError
 @calls [ClusterCuller.new, Pipelines.new, Programs.new, platform_closure_budget, concordia-rhi.Device.caps, Culling.default, ClusterSettings.default]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 472
+@source_line 490
 
 ---
 
@@ -4822,7 +4913,7 @@
 @sig (mut self, frames: usize) -> None ! RenderError
 @calls [concordia-rhi.RhiError.invalid]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 534
+@source_line 556
 
 ---
 
@@ -4830,7 +4921,7 @@
 @purpose Presented frames not yet known to be finished (diagnostics)
 @sig (self) -> usize
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 546
+@source_line 568
 
 ---
 
@@ -4839,7 +4930,7 @@
 @sig (self) -> bool
 @calls [EnvironmentCache.pending]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 551
+@source_line 573
 
 ---
 
@@ -4848,7 +4939,7 @@
 @sig (self) -> u64?
 @calls [concordia-rhi.Device.allocated_bytes]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 556
+@source_line 578
 
 ---
 
@@ -4856,7 +4947,7 @@
 @purpose Frames rendered so far
 @sig (self) -> u64
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 561
+@source_line 583
 
 ---
 
@@ -4865,7 +4956,7 @@
 @sig (mut self, world: RenderWorld, assets: dyn AssetSource, request: RenderRequest) -> Image ! RenderError
 @calls [Renderer.frame, concordia-rhi.RhiError.invalid]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 566
+@source_line 588
 
 ---
 
@@ -4874,7 +4965,7 @@
 @sig (mut self, world: RenderWorld, assets: dyn AssetSource, request: RenderRequest, callbacks: FrameCallbacks) -> None ! RenderError
 @calls [Renderer.frame]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 584
+@source_line 606
 
 ---
 
@@ -4882,7 +4973,7 @@
 @purpose Frames submitted but not yet retired
 @sig (self) -> usize
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 597
+@source_line 619
 
 ---
 
@@ -4891,7 +4982,7 @@
 @sig (mut self, world: RenderWorld, assets: dyn AssetSource, request: RenderRequest, (frames,callbacks): (u32?, FrameCallbacks)) -> Image ! RenderError
 @calls [Renderer.settle_frames, concordia-render/temporal.Temporal.is_on, Renderer.render_with, Renderer.forget_history, Renderer.render]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 604
+@source_line 626
 
 ---
 
@@ -4900,7 +4991,7 @@
 @sig (self, request: RenderRequest, frames: u32?) -> u32
 @calls [concordia-render/temporal.Temporal.is_on, concordia-render/temporal.Upscale.phases]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 626
+@source_line 648
 
 ---
 
@@ -4909,7 +5000,7 @@
 @sig (mut self, view: u64) -> None
 @calls [concordia-render/temporal.ViewHistory.forget]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 634
+@source_line 656
 
 ---
 
@@ -4918,7 +5009,7 @@
 @sig (mut self, world: RenderWorld, assets: dyn AssetSource, request: RenderRequest, callbacks: FrameCallbacks) -> Image ! RenderError
 @calls [Renderer.render]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 643
+@source_line 665
 
 ---
 
@@ -4928,7 +5019,7 @@
 @calls [concordia-rhi.Device.create_surface]
 @unsafe true
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 660
+@source_line 682
 
 ---
 
@@ -4937,7 +5028,7 @@
 @sig (mut self, surface: Surface) -> None
 @calls [concordia-rhi.Device.wait_idle, concordia-rhi.Device.destroy_surface]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 668
+@source_line 690
 
 ---
 
@@ -4946,7 +5037,7 @@
 @sig (mut self, world: RenderWorld, assets: dyn AssetSource, request: RenderRequest, surface: Surface) -> bool ! RenderError
 @calls [Renderer.present_with]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 676
+@source_line 698
 
 ---
 
@@ -4955,7 +5046,7 @@
 @sig (mut self, world: RenderWorld, assets: dyn AssetSource, request: RenderRequest, surface: Surface, callbacks: FrameCallbacks) -> bool ! RenderError
 @calls [check_size, Renderer.hand_back, concordia-rhi.Device.acquire, Renderer.frame]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 687
+@source_line 709
 
 ---
 
@@ -4964,7 +5055,7 @@
 @sig (mut self, surface: Surface, width: u32, height: u32) -> bool ! RenderError
 @calls [Renderer.hand_back, concordia-rhi.Device.acquire]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 735
+@source_line 757
 
 ---
 
@@ -4973,7 +5064,7 @@
 @sig (mut self, surface: Surface) -> None
 @calls [concordia-rhi.Device.present, concordia-rhi.Present.new, concordia-rhi.CommandList.new]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 756
+@source_line 778
 
 ---
 
@@ -4981,7 +5072,7 @@
 @sig (mut self, world: RenderWorld, assets: dyn AssetSource, request: RenderRequest, output: Output) -> Image? ! RenderError
 @calls [check_size, editor_camera, RenderWorld.camera, ClusterGrid.new, Renderer.retire, Recycler.created, Renderer.report_invalid_representations, RenderWorld.represented, eye, Renderer.enter_view, Renderer.render_frame, Renderer.leave_view, concordia-rhi.Device.wait_idle]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 763
+@source_line 785
 
 ---
 
@@ -4989,7 +5080,70 @@
 @purpose Light and overflow counts of the last frame
 @sig (self) -> RenderStats
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 855
+@source_line 877
+
+---
+
+@fn Renderer.queue_particle_steps
+@purpose Queues particle steps (`VfxPlay::take_frame`) for the next frame that has effects, keeping at most the newest `max`...
+@sig (mut self, steps: [ParticleStep], max: usize) -> None
+@calls [concordia-render/sparx.Particles.queue_steps]
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 883
+
+---
+
+@fn Renderer.set_sparx_kernel_store
+@purpose Where Sparx writes generated kernels (the project DDC's `sparx-kernels`)
+@sig (mut self, store: KernelStore) -> None
+@calls [concordia-render/sparx.Particles.set_store]
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 892
+
+---
+
+@fn Renderer.set_vfx_telemetry
+@purpose Publishes Sparx's read-back particle counts to `telemetry` (`vfx.stats`; M11 11.11b).
+@sig (mut self, telemetry: Arc[SparxTelemetry]) -> None
+@calls [concordia-render/sparx.Particles.set_telemetry]
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 897
+
+---
+
+@fn Renderer.sparx_definitions
+@purpose The definition each effect emitter runs now, by effect and emitter, and whether it holds a pool (tests: hot reload...
+@sig (self) -> [(AssetRef, str, usize, bool)]
+@calls [concordia-render/sparx.Particles.sim, concordia-render/sparx.Particles.current_definitions, concordia-render/sparx.SparxSim.definition]
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 904
+
+---
+
+@fn Renderer.read_sparx_counters
+@purpose Every current Sparx definition's slice counters (`alive`, `dead`, `spawned`, `killed`, `dropped`, …), read back...
+@sig (self) -> [SliceCounters] ! RenderError
+@calls [concordia-rhi.Device.wait_idle, concordia-render/sparx.Particles.read_counters]
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 921
+
+---
+
+@fn Renderer.sparx_pools
+@purpose Pools held by every Sparx definition, current or replaced (tests: none may leak)
+@sig (self) -> usize
+@calls [concordia-render/sparx.Particles.sim, concordia-render/sparx.SparxSim.definitions, concordia-render/sparx.Definition.pool]
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 930
+
+---
+
+@fn Renderer.set_sprite_draws
+@purpose How sprites are drawn (tests only: `Direct` reads counts back, a host wait)
+@sig (mut self, mode: SpriteDraws) -> None
+@calls [concordia-render/sparx.Particles.set_mode]
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 941
 
 ---
 
@@ -4998,7 +5152,7 @@
 @sig (self) -> ClosureBudget
 @calls [Programs.budget]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 860
+@source_line 946
 
 ---
 
@@ -5007,7 +5161,7 @@
 @sig (mut self) -> PassTimer?
 @calls [concordia-rhi.Device.caps, concordia-rhi.TimestampGranularity.times_passes]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 866
+@source_line 952
 
 ---
 
@@ -5015,7 +5169,7 @@
 @purpose The device this renderer draws with
 @sig (self) -> Arc[dyn Device]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 878
+@source_line 964
 
 ---
 
@@ -5023,7 +5177,7 @@
 @purpose Turns perf mode on or off: when on (and the device can), each pass is timed on its own
 @sig (mut self, on: bool) -> None
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 883
+@source_line 969
 
 ---
 
@@ -5031,7 +5185,7 @@
 @purpose True if perf mode is on
 @sig (self) -> bool
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 888
+@source_line 974
 
 ---
 
@@ -5039,7 +5193,7 @@
 @purpose Draws static meshes with meshlets through the meshlet path (on by default; ADR-0100)
 @sig (mut self, on: bool) -> None
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 893
+@source_line 979
 
 ---
 
@@ -5047,7 +5201,7 @@
 @purpose Draws the camera prepass's normals target in each readback frame and reads it back, for [`Renderer::read_prepass`]...
 @sig (mut self, on: bool) -> None
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 899
+@source_line 985
 
 ---
 
@@ -5055,7 +5209,7 @@
 @purpose The last readback frame's prepass normals and roughness (`set_prepass_readback`)
 @sig (self) -> PrepassImage?
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 907
+@source_line 993
 
 ---
 
@@ -5063,7 +5217,7 @@
 @purpose Reads each rendered frame's motion vectors back, for [`Renderer::read_motion`] (off by default: one more copy per frame)
 @sig (mut self, on: bool) -> None
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 913
+@source_line 999
 
 ---
 
@@ -5071,7 +5225,7 @@
 @purpose The last rendered frame's motion vectors, when readback is on
 @sig (self) -> MotionImage?
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 921
+@source_line 1007
 
 ---
 
@@ -5080,7 +5234,7 @@
 @sig (mut self) -> None
 @calls [MotionHistory.reset, concordia-render/temporal.ViewHistory.forget]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 927
+@source_line 1013
 
 ---
 
@@ -5088,7 +5242,7 @@
 @purpose Whether the meshlet path is on
 @sig (self) -> bool
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 933
+@source_line 1019
 
 ---
 
@@ -5096,7 +5250,7 @@
 @purpose Chooses the meshlet path's GPU culling tests (all on by default; `Culling::OFF` for comparisons)
 @sig (mut self, culling: Culling) -> None
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 939
+@source_line 1025
 
 ---
 
@@ -5104,7 +5258,7 @@
 @purpose Chooses the temporal resolve and its ratio (off by default; M4 4.6).
 @sig (mut self, temporal: Temporal) -> None
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 944
+@source_line 1030
 
 ---
 
@@ -5113,16 +5267,33 @@
 @sig (mut self, technique: ShadowTechnique) -> None
 @calls [concordia-render/vsm.CacheState.reset]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 950
+@source_line 1036
 
 ---
 
 @fn Renderer.set_gi
 @purpose Chooses diffuse GI (`off` by default; `probes`, M4 4.8) and its probe volume; refuses settings out of range
 @sig (mut self, gi: Gi) -> None ! RenderError
-@calls [concordia-render/gi.GiState.set]
+@calls [concordia-render/gi.GiState.set, concordia-rhi.Device.caps]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 959
+@source_line 1045
+
+---
+
+@fn Renderer.set_fog
+@purpose Sets how the world's `Fog` is rendered (`[render.fog]`, M9 9.8a2); refuses settings out of range
+@sig (mut self, fog: FogSettings) -> None ! RenderError
+@calls [concordia-render/fog.FogSettings.validate]
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 1051
+
+---
+
+@fn Renderer.fog_settings
+@purpose How the world's `Fog` is rendered
+@sig (self) -> FogSettings
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 1058
 
 ---
 
@@ -5131,7 +5302,7 @@
 @sig (self) -> bool
 @calls [concordia-render/gi.GiState.ray_queries]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 965
+@source_line 1064
 
 ---
 
@@ -5140,7 +5311,7 @@
 @sig (mut self) -> None
 @calls [concordia-render/vsm.CacheState.reset]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 977
+@source_line 1076
 
 ---
 
@@ -5149,7 +5320,7 @@
 @sig (mut self, settings: VsmSettings) -> None ! RenderError
 @calls [concordia-render/vsm.VsmSettings.validate, concordia-render/vsm.VsmResources.forget_depth_range]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 983
+@source_line 1082
 
 ---
 
@@ -5157,7 +5328,7 @@
 @purpose The shadow technique as asked for
 @sig (self) -> ShadowTechnique
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 994
+@source_line 1093
 
 ---
 
@@ -5165,7 +5336,7 @@
 @purpose The temporal settings, as set
 @sig (self) -> Temporal
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 999
+@source_line 1098
 
 ---
 
@@ -5173,7 +5344,7 @@
 @purpose Switches parts of the own resolve off (tests; both on by default)
 @sig (mut self, switches: TemporalSwitches) -> None
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 1004
+@source_line 1103
 
 ---
 
@@ -5181,7 +5352,7 @@
 @purpose Chooses the view `render` draws into: each keeps its own temporal history and motion (presents use their surface's;...
 @sig (mut self, view: u64) -> None
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 1010
+@source_line 1109
 
 ---
 
@@ -5189,7 +5360,7 @@
 @purpose Fixes the camera's sub-pixel offset and texture mip bias for the next frames, instead of the temporal sequence...
 @sig (mut self, subpixel: SubpixelOverride?) -> None
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 1016
+@source_line 1115
 
 ---
 
@@ -5197,7 +5368,7 @@
 @purpose The sub-pixel override, as set
 @sig (self) -> SubpixelOverride?
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 1021
+@source_line 1120
 
 ---
 
@@ -5205,7 +5376,7 @@
 @purpose The meshlet path's GPU culling tests
 @sig (self) -> Culling
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 1026
+@source_line 1125
 
 ---
 
@@ -5213,7 +5384,7 @@
 @purpose Keeps what GPU culling decided for every candidate meshlet of each frame read back (tests and agents checking...
 @sig (mut self, on: bool) -> None
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 1032
+@source_line 1131
 
 ---
 
@@ -5221,7 +5392,7 @@
 @purpose The per-meshlet cull records of the last frame read back with `set_cull_readback` on, in entry-slot order (camera...
 @sig (self) -> [CulledMeshlet]?
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 1041
+@source_line 1140
 
 ---
 
@@ -5230,7 +5401,7 @@
 @sig (mut self, cull: CullReadback) -> None ! RenderError
 @calls [concordia-rhi.Device.read_buffer, from_words, records, Renderer.apply_cull]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 1046
+@source_line 1145
 
 ---
 
@@ -5238,7 +5409,7 @@
 @purpose The frame's draw, cull and triangle totals and meshlet counts from both paths' counts
 @sig (mut self, cpu: CpuCounts, gpu: CullTally) -> None
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 1077
+@source_line 1176
 
 ---
 
@@ -5247,7 +5418,7 @@
 @sig (mut self, project: ClosureBudget?) -> ClosureBudget
 @calls [Programs.set_project_budget]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 1101
+@source_line 1200
 
 ---
 
@@ -5256,7 +5427,7 @@
 @sig (mut self, reference: AssetRef) -> None
 @calls [GpuMesh.buffers, EnvironmentCache.forget]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 1106
+@source_line 1205
 
 ---
 
@@ -5265,7 +5436,7 @@
 @sig (self) -> usize
 @calls [Pipelines.material_variants]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 1120
+@source_line 1219
 
 ---
 
@@ -5274,15 +5445,15 @@
 @sig (self) -> [(AssetRef, ClosureReport)]
 @calls [Programs.reports]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 1125
+@source_line 1224
 
 ---
 
 @fn Renderer.render_frame
 @sig (mut self, world: RenderWorld, assets: dyn AssetSource, view: CameraView, grid: ClusterGrid, target: FrameTarget, frame: FrameResources) -> (Image?, Overflow) ! RenderError
-@calls [concordia-render-types.view_matrix, concordia-render-types.Projection.matrix, Renderer.temporal_frame, concordia-render-types.Camera.exposure, FrameResources.adopt, Uploads.pooled, resolve, Renderer.holds, Renderer.load_assets, Programs.fit, Garments.prepare, Pipelines.compiler, FrameResources.keep, SkinFrame.new, place, Renderer.report_unskinnable, EnvironmentCache.tables, punctual_lights, ClusterGrid.settings, ClusterCuller.prepare, ClusterBuffers.buffers, concordia-rhi.Device.buffer_index, Renderer.vsm_runs, Renderer.note_shadows, concordia-render/gi.GiState.needs, concordia-render/gi.ScreenInputs.prepass, FrameResources.texture, concordia-rhi.Device.create_texture, desc, Pipelines.vsm, Renderer.prepare_shadows, Renderer.prepare_vsm, mark_shadow_slots, Uploads.buffer, Renderer.note_casters, occurrences, EnvironmentCache.ensure, Renderer.instance_data, Frustum.new, VisibilityBuffer.ensure, Visibility.words, Renderer.splits, Hzb.prepare, HzbLayout.new, concordia-rhi.Device.texture_index, eye, concordia-render/gi.GiState.prepare, ViewMode.shader_index, MotionHistory.previous_view_proj, concordia-render/temporal.ndc_offset, frame_block, Renderer.ui_prepare, route, concordia-rhi.Device.caps, Geometry.of, concordia-render/gi.GiState.surface_cache, streams, hash_matrix, hash_positions, Programs.shape, Pipelines.for_view, concordia-render/vsm.world_sphere, append_caster, DrawPush.bytes, Renderer.capture_pass, shadow_key, plan, CullView.camera, CullView.with_occlusion, concordia-render/vsm.texel_world, CullView.vsm_level, view_rows, view_table, Pipelines.meshlet_shadow_mesh, Pipelines.cull, Pipelines.meshlet_shadow, MeshletJob.prepare, Renderer.vsm_caster_draws, CullLayout.new, span_table, counters, Uploads.into_commands, meshlet_counts, Renderer.apply_cull, concordia-rhi.Device.allocated_bytes, ViewMode.draws_sky, Pipelines.sky, Renderer.prepass_normals, Pipelines.shadow, MotionHistory.advance, Pipelines.hzb_view, Pipelines.grid, Projector.new, triangles, ViewMode.tonemapped, Renderer.execute, concordia-render/temporal.ViewHistory.advance, Renderer.record_overflow]
+@calls [ViewMode.shows_clear, concordia-render-types.view_matrix, Renderer.temporal_frame, FrameResources.adopt, Uploads.pooled, resolve, Renderer.holds, Renderer.load_assets, Programs.fit, Garments.prepare, Pipelines.compiler, FrameResources.keep, SkinFrame.new, place, Renderer.report_unskinnable, EnvironmentCache.tables, punctual_lights, ClusterGrid.settings, ClusterCuller.prepare, ClusterBuffers.buffers, concordia-rhi.Device.buffer_index, Renderer.vsm_runs, Renderer.note_shadows, concordia-render/gi.GiState.needs, MemoryAssets.effects, MemoryAssets.vfx_modules, ViewMode.draws_particles, concordia-render/sparx.Particles.interfaces, concordia-render/sparx.Particles.wants_scene_depth, concordia-render/gi.ScreenInputs.prepass, FrameResources.texture, concordia-rhi.Device.create_texture, desc, Pipelines.vsm, Renderer.prepare_shadows, Renderer.prepare_vsm, mark_shadow_slots, Uploads.buffer, Renderer.note_casters, occurrences, EnvironmentCache.ensure, Renderer.instance_data, Frustum.new, VisibilityBuffer.ensure, Visibility.words, Renderer.splits, Hzb.prepare, HzbLayout.new, concordia-rhi.Device.texture_index, eye, concordia-render/gi.GiState.prepare, concordia-render/sparx.Particles.wants_volume_light, Renderer.prepare_fog, ViewMode.shader_index, MotionHistory.previous_view_proj, concordia-render/temporal.ndc_offset, concordia-render/fog.FogFrame.fogged, concordia-render/fog.FogFrame.lit, frame_block, Renderer.ui_prepare, route, concordia-rhi.Device.caps, Geometry.of, concordia-render/gi.GiState.surface_cache, streams, hash_matrix, hash_positions, Programs.shape, Pipelines.for_view, concordia-render/vsm.world_sphere, append_caster, DrawPush.bytes, concordia-render/sparx.Particles.prepare, concordia-render/gi.GiState.sdf_clipmap, merge_particles, Renderer.capture_pass, shadow_key, plan, CullView.camera, CullView.with_occlusion, concordia-render/vsm.texel_world, CullView.vsm_level, view_rows, view_table, Pipelines.meshlet_shadow_mesh, Pipelines.cull, Pipelines.meshlet_shadow, MeshletJob.prepare, Renderer.vsm_caster_draws, CullLayout.new, span_table, counters, Uploads.into_commands, meshlet_counts, Renderer.apply_cull, concordia-rhi.Device.allocated_bytes, ViewMode.draws_sky, Pipelines.sky, Renderer.prepass_normals, Pipelines.shadow, MotionHistory.advance, Pipelines.hzb_view, Pipelines.grid, Projector.new, triangles, ViewMode.tonemapped, Renderer.execute, concordia-render/temporal.ViewHistory.advance, Renderer.record_overflow]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 1129
+@source_line 1228
 
 ---
 
@@ -5291,7 +5462,7 @@
 @sig (self, (device,up): (dyn Device, Uploads), (pipelines,job): (VsmCasters, VsmJob), (meshlets,plan): (MeshletJob?, MeshletPlan[BucketKey]?), ([m1,locals],[m1_spheres,local_spheres]): ([[ShadowDraw]; 2], [[(Vec4, bool)]; 2]), tables: [u32; 3], keep: [Buffer]) -> CasterDraws ! RenderError
 @calls [concordia-render/vsm.views_in_range, concordia-render/vsm.units_for, Renderer.vsm_caster_layer, concordia-render/vsm.PageWork.composite]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 1976
+@source_line 2195
 
 ---
 
@@ -5300,7 +5471,7 @@
 @sig (self, (device,up): (dyn Device, Uploads), (pipelines,job): (VsmCasters, VsmJob), (meshlets,plan): (MeshletJob?, MeshletPlan[BucketKey]?), (casters,units,spans): ([ShadowDraw], [Unit], [DrawSpan]), ([frame_i,inst_i,meshes_i],class): ([u32; 3], u32), keep: [Buffer]) -> CasterLayer ! RenderError
 @calls [concordia-rhi.Device.buffer_index, concordia-render/vsm.UnitBins.prepare, concordia-render/vsm.MeshletBins.prepare]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 2030
+@source_line 2249
 
 ---
 
@@ -5309,7 +5480,7 @@
 @sig (mut self, world: RenderWorld, placements: [Placement], (view,dir,view_proj,height,pipelines): (CameraView, Vec3, Mat4, NonZeroU32, VsmPipelines), (up,frame): (Uploads, FrameResources)) -> VsmJob ! RenderError
 @calls [Renderer.caster_states, local_candidates, eye, world_bounds, concordia-render/temporal.HistoryKey.id, sun_casts, concordia-render/temporal.Temporal.is_on, concordia-render/vsm.VsmJob.prepare, FrameResources.keep, concordia-render/vsm.CacheState.last_reset]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 2120
+@source_line 2339
 
 ---
 
@@ -5318,7 +5489,7 @@
 @sig (self, world: RenderWorld, placements: [Placement]) -> [(VisKey, CasterInput)]
 @calls [occurrences, hash_positions, hash_matrix, concordia-render/vsm.caster_sphere]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 2196
+@source_line 2415
 
 ---
 
@@ -5326,7 +5497,7 @@
 @purpose Records the frame's dynamic casters in the stats and warns, once per entity, about a `Static` hint on a caster that...
 @sig (mut self, world: RenderWorld, job: VsmJob) -> None
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 2244
+@source_line 2463
 
 ---
 
@@ -5335,7 +5506,7 @@
 @sig (mut self, world: RenderWorld, placements: [Placement], view: CameraView, aspect: f32, sun_dir: Vec3) -> ([Cascade], CascadeSettings, [(Texture, u32)])? ! RenderError
 @calls [world_bounds, fit_cascades, ShadowMaps.ensure]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 2267
+@source_line 2486
 
 ---
 
@@ -5344,7 +5515,7 @@
 @sig (mut self, resolved: MemoryAssets, up: Uploads) -> dict[AssetRef, Material] ! RenderError
 @calls [MemoryAssets.meshes, concordia-render/gi.GiState.add_mesh, GpuMesh.upload, concordia-anim.joint_bounds, MemoryAssets.textures, EnvironmentCache.holds, Uploads.texture, concordia-rhi.Device.texture_index, MemoryAssets.materials, concordia-render/gi.GiState.add_material]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 2301
+@source_line 2520
 
 ---
 
@@ -5353,14 +5524,14 @@
 @sig (mut self, world: RenderWorld) -> None
 @calls [Representation.validate]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 2341
+@source_line 2560
 
 ---
 
 @fn Renderer.report_unskinnable
 @sig (mut self, refused: [AssetRef]) -> None
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 2354
+@source_line 2573
 
 ---
 
@@ -5369,7 +5540,7 @@
 @sig (self, reference: AssetRef) -> bool
 @calls [concordia-render/gi.GiState.holds_mesh, EnvironmentCache.holds]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 2363
+@source_line 2582
 
 ---
 
@@ -5378,7 +5549,7 @@
 @sig (self, world: RenderWorld, placements: [Placement], materials: dict[AssetRef, Material], view: Mat4, (frustum,dynamic): (Frustum, [bool]), visibility: Visibility[VisKey]) -> FrameBlocks ! RenderError
 @calls [Programs.buffer, Frustum.sees, Renderer.assign_mesh_rows, Renderer.visibility_bases, lod_code, MotionHistory.previous_world, InstanceRow.write]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 2372
+@source_line 2591
 
 ---
 
@@ -5387,16 +5558,16 @@
 @sig (self, world: RenderWorld, order: [DrawOrder], visibility: Visibility[VisKey]) -> [u32]
 @calls [occurrences, Visibility.assign]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 2451
+@source_line 2671
 
 ---
 
 @fn Renderer.capture_pass
 @purpose True if the frame splits for two-pass occlusion: the test is on, something takes the meshlet path, the HZB can come...
 @sig (mut self, device: dyn Device, world: RenderWorld, params: FrameParams, sources: [CaptureSource?], up: Uploads, frame: FrameResources) -> CapturePass? ! RenderError
-@calls [concordia-render/gi.GiState.surface_cache, concordia-render/gi/photon.SurfaceCache.plan, concordia-render/gi/photon.SurfaceCache.take_lighting, concordia-render/gi/photon.SurfaceCache.take_gathers, concordia-render/gi/photon.SurfaceCache.texture, concordia-render/gi/photon.SurfaceCache.side, concordia-render/gi/photon.SurfaceCache.take_first_use, frame_block, FrameResources.keep, Uploads.buffer, concordia-rhi.Device.buffer_index, Pipelines.card_capture, DrawPush.bytes, Pipelines.card_clear]
+@calls [concordia-render/gi.GiState.surface_cache, concordia-render/gi/photon.SurfaceCache.plan, concordia-render/gi/photon.SurfaceCache.take_lighting, concordia-render/gi/photon.SurfaceCache.take_gathers, concordia-render/gi/photon.SurfaceCache.take_view, concordia-render/gi/photon.SurfaceCache.texture, concordia-render/gi/photon.SurfaceCache.side, concordia-render/gi/photon.SurfaceCache.take_first_use, frame_block, FrameResources.keep, Uploads.buffer, concordia-rhi.Device.buffer_index, Pipelines.card_capture, DrawPush.bytes, Pipelines.card_clear]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 2481
+@source_line 2701
 
 ---
 
@@ -5405,7 +5576,7 @@
 @sig (mut self, vsm_on: bool) -> None
 @calls [Pipelines.vsm_supported, concordia-render/vsm.supported, concordia-rhi.Device.caps]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 2584
+@source_line 2809
 
 ---
 
@@ -5414,7 +5585,16 @@
 @sig (mut self, device: dyn Device, (texture,lobes): (Texture, Texture?), draws: [Draw], meshlets: MeshletJob?) -> PrepassNormals ! RenderError
 @calls [Pipelines.prepass_normals, Geometry.of, BucketDraw.on]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 2622
+@source_line 2847
+
+---
+
+@fn Renderer.prepare_fog
+@purpose This frame's froxel volume: the world's first `Fog` with any density, unless `[render.fog]` is off (M9 9.8a2), and...
+@sig (mut self, world: RenderWorld, (device,view_m): (dyn Device, Mat4), (view,aspect): (CameraView, f32), (radiance,translucent): (u32?, bool), up: Uploads) -> FogFrame? ! RenderError
+@calls [concordia-render-types.Projection.matrix, concordia-render/fog.FroxelCamera.new, concordia-render/fog.FogVolume.prepare, Pipelines.compiler]
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 2890
 
 ---
 
@@ -5422,7 +5602,7 @@
 @sig (self, world: RenderWorld) -> bool
 @calls [Pipelines.vsm_supported, sun_casts]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 2662
+@source_line 2922
 
 ---
 
@@ -5430,7 +5610,7 @@
 @sig (self, samples: SampleCount, meshlets: bool, proj: Mat4) -> bool
 @calls [concordia-rhi.Device.caps, SphereProjection.new]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 2668
+@source_line 2928
 
 ---
 
@@ -5439,16 +5619,16 @@
 @sig (self, world: RenderWorld, placements: [Placement], order: [DrawOrder]) -> bytes
 @calls [takes_path, push_rows_u32, mesh_row]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 2677
+@source_line 2937
 
 ---
 
 @fn Renderer.execute
 @purpose Builds the frame graph, places transients, records, then reads back or presents
 @sig (mut self, view: CameraView, plan: FramePlan, frame: FrameResources) -> (Image?, Overflow) ! RenderError
-@calls [ClusterGrid.len, FrameResources.keep, Recycler.buffer, FrameResources.texture, concordia-rhi.Device.create_texture, desc, concordia-render/graph.RenderGraph.new, concordia-render/graph.RenderGraph.import_texture, add_pass, MeshletJob.add_pass, add_shadow_passes, Pipelines.hzb, concordia-render/vsm.CasterLayer.totals, add_prepass, concordia-render/vsm.add_page_passes, concordia-render/vsm.add_render_pass, concordia-render/graph.RenderGraph.add_pass_recorded, concordia-render/gi/photon.add_capture, add_forward, Renderer.add_temporal, Pipelines.tonemap, Renderer.overlay_draw, Pipelines.ui, UiPush.bytes, add_tonemap, add_readback, concordia-render/graph.RenderGraph.compile, concordia-rhi.Device.texture_heap_footprint, concordia-render/graph.CompiledGraph.pass_names, concordia-render/gi.GiState.stats, FrameResources.place, Renderer.pass_timer, PassTimer.begin, ClusterCuller.record, PassTimer.end, concordia-render/graph.CompiledGraph.execute_timed, concordia-render/graph.CompiledGraph.execute, concordia-rhi.CommandList.push, Pipelines.cull, concordia-rhi.Device.buffer_index, drawn_commands, compute_barrier, tally_commands, PassTimer.names, Renderer.timeline, concordia-rhi.Device.present, concordia-rhi.Device.submit_timed, concordia-rhi.Device.submit, concordia-rhi.Device.wait_idle, concordia-rhi.Device.read_buffer, Renderer.read_cull, PrepassImage.decode, decode_rg16f, read_overflow]
+@calls [ClusterGrid.len, FrameResources.keep, Recycler.buffer, FrameResources.texture, concordia-rhi.Device.create_texture, desc, concordia-render/graph.RenderGraph.new, concordia-render/graph.RenderGraph.import_texture, add_pass, MeshletJob.add_pass, add_shadow_passes, Pipelines.hzb, concordia-render/vsm.CasterLayer.totals, add_prepass, PrepassTargets.marking_depths, concordia-render/vsm.add_page_passes, concordia-render/vsm.add_render_pass, concordia-render/graph.RenderGraph.add_pass_recorded, concordia-render/fog.FogFrame.add_passes, concordia-render/gi/photon.add_capture, concordia-render/gi.GiState.note_passes, concordia-render/sparx.add_passes, add_forward, Renderer.add_temporal, Pipelines.tonemap, Renderer.overlay_draw, Pipelines.ui, UiPush.bytes, add_tonemap, add_readback, concordia-render/graph.RenderGraph.compile, concordia-rhi.Device.texture_heap_footprint, concordia-render/graph.CompiledGraph.pass_names, concordia-render/gi.GiState.stats, FrameResources.place, Renderer.pass_timer, PassTimer.begin, ClusterCuller.record, PassTimer.end, concordia-render/graph.CompiledGraph.execute_timed, concordia-render/graph.CompiledGraph.execute, concordia-rhi.CommandList.push, Pipelines.cull, concordia-rhi.Device.buffer_index, drawn_commands, compute_barrier, tally_commands, PassTimer.names, Renderer.timeline, concordia-rhi.Device.present, concordia-rhi.Device.submit_timed, concordia-rhi.Device.submit, concordia-rhi.Device.wait_idle, concordia-rhi.Device.read_buffer, Renderer.read_cull, PrepassImage.decode, decode_rg16f, read_overflow]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 2714
+@source_line 2974
 
 ---
 
@@ -5457,7 +5637,7 @@
 @sig (mut self, device: dyn Device, up: Uploads, frame: FrameResources, list: UiDrawList) -> UiPrepared? ! RenderError
 @calls [concordia-api.UiDrawList.is_empty, UiTextures.prepare, encode_ui, FrameResources.keep, Recycler.buffer, concordia-rhi.Device.write_buffer, concordia-rhi.Device.buffer_index]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3212
+@source_line 3492
 
 ---
 
@@ -5466,7 +5646,7 @@
 @sig (mut self, device: dyn Device, frame: FrameResources, triangles: [f32], format: Format, size: (NonZeroU32, NonZeroU32)) -> OverlayDraw ! RenderError
 @calls [FrameResources.keep, Recycler.buffer, concordia-rhi.Device.write_buffer, Pipelines.overlay, concordia-rhi.Device.buffer_index]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3254
+@source_line 3534
 
 ---
 
@@ -5475,7 +5655,7 @@
 @sig (self, graph: RenderGraph, targets: ForwardTargets, job: TemporalJob) -> GraphTexture ! RenderError
 @calls [Pipelines.temporal]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3283
+@source_line 3563
 
 ---
 
@@ -5484,7 +5664,7 @@
 @sig (mut self, view_mode: ViewMode, output: (NonZeroU32, NonZeroU32), exposure: f32, proj: Mat4) -> TemporalJob? ! RenderError
 @calls [concordia-render/temporal.Temporal.is_on, concordia-render/temporal.ViewHistory.pause, concordia-rhi.Device.caps, concordia-render/temporal.ViewHistory.fit, concordia-render/temporal.ViewHistory.has_history, concordia-render/temporal.FrameExposure.next, concordia-render/temporal.Upscale.phases, concordia-render/temporal.depth_terms]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3323
+@source_line 3603
 
 ---
 
@@ -5492,7 +5672,7 @@
 @purpose Takes `output`'s view state (made on first use) for the frame, with its motion history
 @sig (mut self, output: Output) -> None
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3384
+@source_line 3664
 
 ---
 
@@ -5500,7 +5680,7 @@
 @purpose Returns the frame's view state, and frees views unused for [`HISTORY_IDLE_FRAMES`]
 @sig (mut self) -> None
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3399
+@source_line 3679
 
 ---
 
@@ -5508,14 +5688,14 @@
 @sig (mut self, device: dyn Device) -> Timeline ! RenderError
 @calls [concordia-rhi.Device.create_timeline]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3417
+@source_line 3697
 
 ---
 
 @fn Renderer.record_overflow
 @sig (mut self, overflow: u32) -> None
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3428
+@source_line 3708
 
 ---
 
@@ -5524,16 +5704,16 @@
 @sig (mut self, keep: usize) -> None ! RenderError
 @calls [concordia-rhi.Device.wait_timeline, concordia-rhi.RhiError.invalid, concordia-rhi.Device.timeline_value, read_overflow, Renderer.read_cull, concordia-render/vsm.VsmReadback.read, FrameResources.release, Renderer.record_overflow]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3436
+@source_line 3716
 
 ---
 
 @fn Renderer.drop
 @sig (mut self) -> None
-@calls [concordia-rhi.Device.wait_idle, Renderer.retire, Recycler.clear, GpuAssets.destroy, Garments.destroy, UiTextures.destroy, ShadowMaps.destroy, concordia-render/vsm.VsmResources.destroy, EnvironmentCache.destroy, VisibilityBuffer.destroy, concordia-rhi.Device.destroy_surface]
+@calls [concordia-rhi.Device.wait_idle, Renderer.retire, Recycler.clear, GpuAssets.destroy, Garments.destroy, UiTextures.destroy, ShadowMaps.destroy, concordia-render/vsm.VsmResources.destroy, EnvironmentCache.destroy, VisibilityBuffer.destroy, concordia-render/fog.FogVolume.release, concordia-render/sparx.Particles.destroy, concordia-rhi.Device.destroy_surface]
 @trait_impl Drop
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3478
+@source_line 3760
 
 ---
 
@@ -5548,7 +5728,7 @@
   cull: CullReadback? — The meshlet path's cull codes, read when the frame retires
   vsm: VsmReadback? — The virtual shadow maps' counts, read when the frame retires
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 206
+@source_line 214
 
 ---
 
@@ -5559,7 +5739,7 @@
   | Read(u32)
   | Pending(buffer: Buffer, clusters: u64, value: u64, cull: CullReadback?, vsm: VsmReadback?)
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 220
+@source_line 228
 
 ---
 
@@ -5572,7 +5752,7 @@
 @methods fmt
 @implements [Default, Debug]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 233
+@source_line 241
 
 ---
 
@@ -5580,7 +5760,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Debug
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 241
+@source_line 249
 
 ---
 
@@ -5595,7 +5775,7 @@
   visible: bool — Inside the camera's view
   meshlet_row: u32? — Its mesh's mesh-table row, when it takes the meshlet path
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 247
+@source_line 255
 
 ---
 
@@ -5607,8 +5787,9 @@
   materials: bytes
   meshes: bytes — The meshlet path's mesh table (two `uint4` per mesh; see `meshlet::mesh_row`)
   order: [DrawOrder]
+  rows: dict[AssetRef, u32] — Each material's first row in `materials` (Sparx's sprites name theirs, M11 11.8).
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 259
+@source_line 267
 
 ---
 
@@ -5622,7 +5803,7 @@
   double_sided: bool
 @implements [Clone]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 271
+@source_line 281
 
 ---
 
@@ -5645,17 +5826,20 @@
   vsm_draws: CasterDraws? — Their casters
   vsm_drawn: Buffer? — The zeroed word their drawn cull codes are counted into (M8 8.14).
   gi: GiPasses? — The GI probes' update (M4 4.8).
+  fog: (FogFrame, u32)? — The fog volume's passes and the frame block's index (M9 9.8a2).
   capture: CapturePass? — The surface cache's card captures (M9 9.3b).
   sky: (Pipeline, bytes)? — Skybox pipeline and push constants, drawn first in the forward pass
   output: Output
   uploads: CommandList — Upload copies (and their barrier), recorded first
   overlay: [f32] — Editor overlay triangles (see `overlay::triangles`), drawn after tonemapping
+  particles: ([Command], [Command])? — Sparx's simulation and sort commands (M11 11.8), when the frame has effects
+  scene_depth: bool — Whether the forward pass samples the prepass's depth (soft particles)
   grid: (Pipeline, bytes)? — The editor grid's pipeline and push constants, drawn after the scene in the forward pass
   tonemap: Tonemap — The tonemapper (`Linear` for debug views, which show their data as is)
   ui: UiPrepared? — The in-game UI's buffers, drawn after tonemapping and before the editor overlays
   cloth: [Command] — Garments' dispatches, before anything draws (M8 8.10a).
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 278
+@source_line 288
 
 ---
 
@@ -5668,7 +5852,7 @@
   count: u32
 @implements [Debug, Clone, Copy]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 334
+@source_line 350
 
 ---
 
@@ -5680,7 +5864,7 @@
   push: bytes
   vertices: u32
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 341
+@source_line 357
 
 ---
 
@@ -5695,7 +5879,7 @@
   debug: [DebugGeometry]
   ui: UiDrawList
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 348
+@source_line 364
 
 ---
 
@@ -5708,7 +5892,7 @@
   | Offscreen — An owned texture never read back, pipelined like a window frame (perf runs; M8 8.13).
 @implements [Debug, Clone, Copy]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 359
+@source_line 375
 
 ---
 
@@ -5720,7 +5904,7 @@
   grid: ClusterGrid
   light_count: usize
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 419
+@source_line 435
 
 ---
 
@@ -5748,9 +5932,10 @@
   cloth: ClothStats — Garments deformed on the GPU (M8 8.10a).
   passes: [str] — The frame graph's passes, in run order (M9 9.0b2).
   gi: GiStats — What diffuse GI ran (M9 9.0b2).
+  vfx: VfxFrameStats? — The frame's particles: null without effects (M11 11.11b).
 @implements [Debug, Clone, Default, PartialEq, Eq]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 427
+@source_line 443
 
 ---
 
@@ -5763,7 +5948,7 @@
   vertices: u32
   size: [f32; 2]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3568
+@source_line 3852
 
 ---
 
@@ -5778,7 +5963,7 @@
 @methods adopt, keep, texture, place, release
 @implements [Default]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3639
+@source_line 3923
 
 ---
 
@@ -5786,21 +5971,21 @@
 @purpose Takes over `other`'s buffers and textures (freed with this frame's)
 @sig (mut self, other: FrameResources) -> None
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3648
+@source_line 3932
 
 ---
 
 @fn FrameResources.keep
 @sig (mut self, buffer: Buffer) -> Buffer
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3655
+@source_line 3939
 
 ---
 
 @fn FrameResources.texture
 @sig (mut self, texture: Texture) -> Texture
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3660
+@source_line 3944
 
 ---
 
@@ -5809,7 +5994,7 @@
 @sig (mut self, device: dyn Device, graph: RenderGraph, compiled: CompiledGraph, recycle: Recycler) -> dict[GraphTexture, Texture] ! RenderError
 @calls [concordia-render/graph.CompiledGraph.heap_size, concordia-rhi.Device.create_heap, concordia-render/graph.CompiledGraph.placements, concordia-render/graph.RenderGraph.texture_desc, concordia-rhi.Device.create_placed_texture]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3667
+@source_line 3951
 
 ---
 
@@ -5818,7 +6003,7 @@
 @sig (self, device: dyn Device, recycle: Recycler) -> None
 @calls [concordia-rhi.Device.destroy_texture, concordia-rhi.Device.destroy_temporal_scaler, concordia-rhi.Device.destroy_buffer, HeapEntry.destroy]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3722
+@source_line 4006
 
 ---
 
@@ -5832,7 +6017,7 @@
 @methods destroy
 @implements [Debug]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3750
+@source_line 4034
 
 ---
 
@@ -5840,7 +6025,7 @@
 @sig (self, device: dyn Device) -> None
 @calls [concordia-rhi.Device.destroy_texture, concordia-rhi.Device.destroy_heap]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3757
+@source_line 4041
 
 ---
 
@@ -5854,7 +6039,7 @@
 @methods created, buffer, clear
 @implements [Debug, Default]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3767
+@source_line 4051
 
 ---
 
@@ -5862,7 +6047,7 @@
 @purpose Everything created so far (buffers, heaps, placed textures)
 @sig (self) -> usize
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3776
+@source_line 4060
 
 ---
 
@@ -5871,7 +6056,7 @@
 @sig (self, device: dyn Device, desc: BufferDesc) -> Buffer ! RenderError
 @calls [concordia-rhi.RhiError.invalid]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3781
+@source_line 4065
 
 ---
 
@@ -5879,7 +6064,7 @@
 @sig (mut self, device: dyn Device) -> None
 @calls [HeapEntry.destroy]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3788
+@source_line 4072
 
 ---
 
@@ -6380,9 +6565,26 @@
   shadows: ShadowStats — The sun's shadows: the technique that ran (and why `vsm` fell back) and the virtual shadow maps' page counts (M4 4.7).
   cloth: ClothStats — Garments: how many the GPU deformed, their vertices and what was uploaded (M8 8.10a).
   gi: GiStats — Diffuse GI: the technique that ran, whether it traced with ray queries, and its passes (M9 9.0b2).
+  vfx: VfxFrameStats? — Particles (M11 11.11b): totals only, null when the frame had no effects (`vfx.stats` has each instance)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/stats.rs
 @source_line 19
+
+---
+
+@type VfxFrameStats
+@kind struct
+@purpose A frame's particle totals
+@fields
+  instances: u64 — Effect instances simulated
+  emitters: u64 — Instance emitters simulated
+  alive: u64? — Particles alive, as last read back (null until the first read, two frames in)
+  dropped: u64? — Spawns refused for want of a slot so far, summed over the instances last read back
+  counts_frame: u64? — The frame `alive` and `dropped` describe
+  gpu_us: u64? — The particle passes' GPU time (`sparx.simulate` and `sparx.sort`, whole µs), when the frame's passes were timed...
+@implements [Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/stats.rs
+@source_line 79
 
 ---
 
@@ -6395,7 +6597,7 @@
   | mesh_shader — Meshlets were drawn by object and mesh shaders (mesh-task draws)
 @implements [Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/stats.rs
-@source_line 77
+@source_line 98
 
 ---
 
@@ -6418,7 +6620,7 @@
   shadow_meshlets: u64 — Meshlets drawn into the sun's shadow cascades (each culled for its cascade)
 @implements [Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/stats.rs
-@source_line 91
+@source_line 112
 
 ---
 
@@ -6432,7 +6634,7 @@
   merges: [ClosureMergeStats] — Merges in the order they were made
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/stats.rs
-@source_line 122
+@source_line 143
 
 ---
 
@@ -6446,7 +6648,7 @@
   dropped: [str] — Inputs that could not be kept, as `node.field`.
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/stats.rs
-@source_line 135
+@source_line 156
 
 ---
 
@@ -6458,7 +6660,7 @@
   | vertical — A vertical layer
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/stats.rs
-@source_line 149
+@source_line 170
 
 ---
 
@@ -6469,19 +6671,28 @@
   frame: FrameStats?
   timed_passes: [str]
   early_gpu: (u64, GpuTiming)?
-@methods apply
+  telemetry: Arc[SparxTelemetry]? — Where the particle passes' times also go (`vfx.stats`).
+@methods apply, set_telemetry
 @implements [Debug, Default]
 @source_file crates/concordia-render/src/stats.rs
-@source_line 159
+@source_line 180
 
 ---
 
 @fn Last.apply
 @purpose Fills the recorded frame's GPU time and pass times from `timing`
 @sig (mut self, timing: GpuTiming) -> None
-@calls [pass_times]
+@calls [pass_times, concordia-render/sparx.SparxTelemetry.set_timing]
 @source_file crates/concordia-render/src/stats.rs
-@source_line 167
+@source_line 190
+
+---
+
+@fn Last.set_telemetry
+@purpose Particle pass times also go to `telemetry`
+@sig (mut self, telemetry: Arc[SparxTelemetry]) -> None
+@source_file crates/concordia-render/src/stats.rs
+@source_line 218
 
 ---
 
@@ -6491,7 +6702,7 @@
 @fields
   (alias): Arc[Mutex[Last]]
 @source_file crates/concordia-render/src/stats.rs
-@source_line 176
+@source_line 224
 
 ---
 
@@ -6501,7 +6712,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-render/src/stats.rs
-@source_line 262
+@source_line 311
 
 ---
 
@@ -6510,7 +6721,7 @@
 @calls [concordia-api.Engine.state]
 @trait_impl Method
 @source_file crates/concordia-render/src/stats.rs
-@source_line 283
+@source_line 332
 
 ---
 
@@ -6519,7 +6730,7 @@
 @purpose `render.stats` params
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/stats.rs
-@source_line 267
+@source_line 316
 
 ---
 
@@ -6530,7 +6741,7 @@
   frame: FrameStats? — The last frame (null before the first capture or viewport frame)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/stats.rs
-@source_line 271
+@source_line 320
 
 ---
 
@@ -6552,6 +6763,7 @@
   delta: SceneDelta
   assets: MemoryAssets
   tick: Duration? — Set when the update is a new simulation tick of this length (drawn interpolated)
+  particle_steps: ([ParticleStep], usize) — Particle steps the play world ran since the last update, and how many a frame keeps (`VfxPlay::take_frame`, `[vfx]...
 @source_file crates/concordia-render/src/thread.rs
 @source_line 25
 
@@ -6566,7 +6778,7 @@
   log: FrameLog
   id: u64
 @source_file crates/concordia-render/src/thread.rs
-@source_line 34
+@source_line 37
 
 ---
 
@@ -6576,7 +6788,7 @@
 @fields
   (alias): Result[(Image, u64), RenderError]
 @source_file crates/concordia-render/src/thread.rs
-@source_line 42
+@source_line 45
 
 ---
 
@@ -6590,10 +6802,11 @@
   | Temporal(Temporal) — Switch the temporal resolve (`render.set_temporal`).
   | Shadows(Shadows) — Switch the sun's shadows (`render.set_shadows`).
   | Gi(Gi)
+  | Fog(FogSettings) — Change the fog volume (`render.set_fog`).
   | Attach(target: SurfaceTarget, reply: Sender[Result[None, RenderError]])
   | Detach(reply: Sender[None]) — Release the viewport surface (its window is about to go)
 @source_file crates/concordia-render/src/thread.rs
-@source_line 44
+@source_line 47
 
 ---
 
@@ -6603,10 +6816,10 @@
 @fields
   jobs: Sender[Job]?
   thread: JoinHandle[None]?
-@methods spawn, present, perf_frame, capture, set_temporal, set_shadows, set_gi, attach, detach, redrawer, send, drop
+@methods spawn, present, perf_frame, capture, set_temporal, set_shadows, set_fog, set_gi, attach, detach, redrawer, send, drop
 @implements [Drop]
 @source_file crates/concordia-render/src/thread.rs
-@source_line 82
+@source_line 87
 
 ---
 
@@ -6615,7 +6828,7 @@
 @sig (make: fn() -> Result[Renderer, RenderError] + Send, last: LastFrame) -> RenderThread ! RenderError
 @calls [Worker.new, Worker.run, concordia-rhi.RhiError.invalid, stopped]
 @source_file crates/concordia-render/src/thread.rs
-@source_line 89
+@source_line 94
 
 ---
 
@@ -6624,7 +6837,7 @@
 @sig (self, frame: ViewportFrame) -> None ! RenderError
 @calls [RenderThread.send]
 @source_file crates/concordia-render/src/thread.rs
-@source_line 117
+@source_line 122
 
 ---
 
@@ -6633,7 +6846,7 @@
 @sig (self, scene: SceneUpdate, request: RenderRequest, seq: u64, log: PerfLog) -> None ! RenderError
 @calls [RenderThread.send]
 @source_file crates/concordia-render/src/thread.rs
-@source_line 122
+@source_line 127
 
 ---
 
@@ -6642,7 +6855,7 @@
 @sig (self, scene: SceneUpdate, request: RenderRequest, settle: u32?) -> Captured
 @calls [RenderThread.send, stopped]
 @source_file crates/concordia-render/src/thread.rs
-@source_line 138
+@source_line 143
 
 ---
 
@@ -6651,7 +6864,7 @@
 @sig (self, temporal: Temporal) -> None ! RenderError
 @calls [RenderThread.send]
 @source_file crates/concordia-render/src/thread.rs
-@source_line 155
+@source_line 160
 
 ---
 
@@ -6660,7 +6873,16 @@
 @sig (self, shadows: Shadows) -> None ! RenderError
 @calls [RenderThread.send]
 @source_file crates/concordia-render/src/thread.rs
-@source_line 163
+@source_line 168
+
+---
+
+@fn RenderThread.set_fog
+@purpose Sets the fog volume; returns at once
+@sig (self, fog: FogSettings) -> None ! RenderError
+@calls [RenderThread.send]
+@source_file crates/concordia-render/src/thread.rs
+@source_line 173
 
 ---
 
@@ -6669,7 +6891,7 @@
 @sig (self, gi: Gi) -> None ! RenderError
 @calls [RenderThread.send]
 @source_file crates/concordia-render/src/thread.rs
-@source_line 168
+@source_line 178
 
 ---
 
@@ -6679,7 +6901,7 @@
 @calls [RenderThread.send, stopped]
 @unsafe true
 @source_file crates/concordia-render/src/thread.rs
-@source_line 177
+@source_line 187
 
 ---
 
@@ -6688,7 +6910,7 @@
 @sig (self) -> None ! RenderError
 @calls [RenderThread.send, stopped]
 @source_file crates/concordia-render/src/thread.rs
-@source_line 184
+@source_line 194
 
 ---
 
@@ -6696,14 +6918,14 @@
 @purpose A handle that asks this thread for redraws from any thread
 @sig (self) -> Redrawer
 @source_file crates/concordia-render/src/thread.rs
-@source_line 191
+@source_line 201
 
 ---
 
 @fn RenderThread.send
 @sig (self, job: Job) -> None ! RenderError
 @source_file crates/concordia-render/src/thread.rs
-@source_line 195
+@source_line 205
 
 ---
 
@@ -6711,7 +6933,7 @@
 @sig (mut self) -> None
 @trait_impl Drop
 @source_file crates/concordia-render/src/thread.rs
-@source_line 204
+@source_line 214
 
 ---
 
@@ -6723,7 +6945,7 @@
 @methods redraw
 @implements [Clone]
 @source_file crates/concordia-render/src/thread.rs
-@source_line 214
+@source_line 224
 
 ---
 
@@ -6731,7 +6953,7 @@
 @purpose Queues a redraw of the latest scene from `view`, logged as frame `id`
 @sig (self, view: View, log: FrameLog, id: u64) -> None ! RenderError
 @source_file crates/concordia-render/src/thread.rs
-@source_line 218
+@source_line 228
 
 ---
 
@@ -6750,14 +6972,14 @@
   last_frame: LastFrame — The last frame drawn, for `render.stats`.
 @methods new, run, hold_image, animating, ticking, alpha, present_between_ticks, handle, update, attach, present
 @source_file crates/concordia-render/src/thread.rs
-@source_line 240
+@source_line 250
 
 ---
 
 @fn Worker.new
 @sig (renderer: Renderer, last_frame: LastFrame) -> Worker
 @source_file crates/concordia-render/src/thread.rs
-@source_line 258
+@source_line 268
 
 ---
 
@@ -6766,7 +6988,7 @@
 @sig (self, queue: Receiver[Job]) -> None
 @calls [Worker.animating, Worker.handle, Worker.ticking, Worker.hold_image, Worker.present, Worker.present_between_ticks]
 @source_file crates/concordia-render/src/thread.rs
-@source_line 276
+@source_line 286
 
 ---
 
@@ -6775,7 +6997,7 @@
 @sig (mut self, frame: ViewportFrame?) -> None
 @calls [Renderer.acquire_ahead]
 @source_file crates/concordia-render/src/thread.rs
-@source_line 316
+@source_line 326
 
 ---
 
@@ -6784,7 +7006,7 @@
 @sig (self) -> bool
 @calls [Worker.ticking, Renderer.has_pending_work]
 @source_file crates/concordia-render/src/thread.rs
-@source_line 330
+@source_line 340
 
 ---
 
@@ -6792,7 +7014,7 @@
 @purpose Whether the viewport shows a scene that ticked within the last two tick lengths
 @sig (self) -> bool
 @source_file crates/concordia-render/src/thread.rs
-@source_line 337
+@source_line 347
 
 ---
 
@@ -6800,7 +7022,7 @@
 @purpose How far between its last two ticks scene `slot` should be drawn now (1 = the latest)
 @sig (self, slot: SceneSlot) -> f32
 @source_file crates/concordia-render/src/thread.rs
-@source_line 345
+@source_line 355
 
 ---
 
@@ -6809,25 +7031,25 @@
 @sig (mut self) -> None
 @calls [unix_ms, push_frame, Worker.present]
 @source_file crates/concordia-render/src/thread.rs
-@source_line 355
+@source_line 365
 
 ---
 
 @fn Worker.handle
 @purpose Handles one job; returns the newest viewport frame still to present
 @sig (mut self, job: Job, latest: ViewportFrame?) -> ViewportFrame?
-@calls [Worker.update, remove_frame, RenderScene.world, Renderer.settle_frames, Renderer.frames, gpu_callback, Renderer.render_settled, Renderer.stats, stats::record, PerfLog.gpu_callback, Renderer.render_offscreen, PerfLog.recorded, PerfLog.failed, Worker.attach, Renderer.set_temporal, Renderer.set_gi, Renderer.set_shadows, Renderer.set_vsm_settings, Renderer.destroy_surface]
+@calls [Worker.update, remove_frame, RenderScene.world, Renderer.settle_frames, Renderer.frames, gpu_callback, Renderer.render_settled, Renderer.stats, stats::record, PerfLog.gpu_callback, Renderer.render_offscreen, PerfLog.recorded, PerfLog.failed, Worker.attach, Renderer.set_temporal, Renderer.set_fog, Renderer.set_gi, Renderer.set_shadows, Renderer.set_vsm_settings, Renderer.destroy_surface]
 @source_file crates/concordia-render/src/thread.rs
-@source_line 389
+@source_line 400
 
 ---
 
 @fn Worker.update
 @purpose Applies a scene update (taking its delta and assets)
 @sig (mut self, scene: SceneUpdate) -> None
-@calls [MemoryAssets.refs, Renderer.forget, MemoryAssets.merge, Renderer.reset_motion_history, Renderer.reset_shadow_cache, RenderScene.apply_tick, RenderScene.apply]
+@calls [MemoryAssets.refs, Renderer.forget, MemoryAssets.merge, Renderer.queue_particle_steps, Renderer.reset_motion_history, Renderer.reset_shadow_cache, RenderScene.apply_tick, RenderScene.apply]
 @source_file crates/concordia-render/src/thread.rs
-@source_line 515
+@source_line 533
 
 ---
 
@@ -6835,7 +7057,7 @@
 @sig (mut self, target: SurfaceTarget) -> None ! RenderError
 @calls [Renderer.create_surface, Renderer.destroy_surface]
 @source_file crates/concordia-render/src/thread.rs
-@source_line 537
+@source_line 559
 
 ---
 
@@ -6843,7 +7065,7 @@
 @sig (mut self, frame: ViewportFrame) -> None
 @calls [remove_frame, Renderer.frames, gpu_time_callback, gpu_callback, presented_callback, RenderScene.world_at, Worker.alpha, Renderer.present_with, Renderer.stats, stats::record, unix_ms, update_frame]
 @source_file crates/concordia-render/src/thread.rs
-@source_line 547
+@source_line 569
 
 ---
 
@@ -6956,6 +7178,20 @@
 
 ---
 
+@type GiView
+@kind enum
+@purpose A view GI draws itself (`gi_view.slang`'s modes, in this order)
+@variants
+  | SurfaceCache
+  | Cards
+  | DistanceFields
+  | RadianceCache — The radiance cache's irradiance at each surface (M9 9.9c).
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-render/src/view_mode.rs
+@source_line 8
+
+---
+
 @type ViewMode
 @kind enum
 @purpose How the scene is drawn: the lit image, or a debug view of one input or cost
@@ -6985,10 +7221,16 @@
   | vsm_cache — The lit image tinted by the page's cache state: yellow drawn this frame, green kept from an earlier frame, blue with...
   | shadow_mask — The sun's visibility alone: white lit, black shadowed (CSM or VSM; not tonemapped)
   | prepass_normals — The camera prepass's normals target, coloured as `normals` (M9 9.0b4; the prepass runs with normals for it)
-@methods shader_index, tonemapped, draws_sky
+  | surface_cache — Photon's surface cache: the lit radiance its cards hold under each pixel, magenta where no card covers it (M9 9.9b;...
+  | cards — Photon's cards: a colour per card covering each pixel, dark grey where none does
+  | distance_fields — Photon's global distance field, traced from the camera: its normal where a ray hits, as `normals` colours it; black...
+  | screen_gather — The diffuse GI irradiance each pixel receives (Photon's screen gather, or the probes'), shown as a white surface...
+  | gi_only — Indirect light only: GI's diffuse and reflections (the environment's where GI is off), without direct light or emission
+  | radiance_cache — Photon's radiance cache: the irradiance its probes hold at each surface (what a gather ray ending there reads),...
+@methods shader_index, tonemapped, gi_view, shows_clear, draws_particles, draws_sky
 @implements [Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/view_mode.rs
-@source_line 9
+@source_line 19
 
 ---
 
@@ -6996,7 +7238,7 @@
 @purpose The mode number `forward.slang` switches on
 @sig (self) -> u32
 @source_file crates/concordia-render/src/view_mode.rs
-@source_line 71
+@source_line 100
 
 ---
 
@@ -7004,7 +7246,31 @@
 @purpose Whether the image is tonemapped (debug data is shown as is, clamped)
 @sig (self) -> bool
 @source_file crates/concordia-render/src/view_mode.rs
-@source_line 76
+@source_line 105
+
+---
+
+@fn ViewMode.gi_view
+@purpose Whether GI draws this view into a texture the forward pass shows (Photon's views)
+@sig (self) -> GiView?
+@source_file crates/concordia-render/src/view_mode.rs
+@source_line 122
+
+---
+
+@fn ViewMode.shows_clear
+@purpose Whether the camera's clear colour shows where nothing is drawn (else black: `gi_only`, as the path tracer's...
+@sig (self) -> bool
+@source_file crates/concordia-render/src/view_mode.rs
+@source_line 134
+
+---
+
+@fn ViewMode.draws_particles
+@purpose Whether Sparx's particles are simulated and drawn (M11 11.8: the lit, unlit and `gi_only` views)
+@sig (self) -> bool
+@source_file crates/concordia-render/src/view_mode.rs
+@source_line 140
 
 ---
 
@@ -7012,7 +7278,7 @@
 @purpose Whether the environment's sky is drawn behind the scene
 @sig (self) -> bool
 @source_file crates/concordia-render/src/view_mode.rs
-@source_line 89
+@source_line 145
 
 ---
 
@@ -7110,25 +7376,25 @@
 @fn memory_ref
 @sig (kind: str, name: str) -> AssetRef
 @source_file crates/concordia-render/src/assets.rs
-@source_line 21
+@source_line 28
 
 ---
 
 @fn resolve
 @purpose The CPU asset data a frame of `world` needs that `held` does not report as already loaded: meshes, materials (with...
 @sig (world: RenderWorld, source: dyn AssetSource, held: dyn fn(AssetRef) -> bool) -> MemoryAssets ! RenderError
-@calls [MemoryAssets.contains, concordia-assets.AssetSource.mesh, add_material, concordia-assets.AssetSource.texture]
+@calls [MemoryAssets.contains, concordia-assets.AssetSource.mesh, add_material, add_effect, concordia-assets.AssetSource.texture]
 @source_file crates/concordia-render/src/assets.rs
-@source_line 108
+@source_line 152
 
 ---
 
 @fn reload
 @purpose Loads `stale` assets again (they changed); materials bring textures not yet held
 @sig (stale: [(AssetRef, AssetKind)], source: dyn AssetSource, held: dyn fn(AssetRef) -> bool) -> MemoryAssets ! RenderError
-@calls [concordia-assets.AssetSource.mesh, concordia-assets.AssetSource.texture, add_material]
+@calls [concordia-assets.AssetSource.mesh, concordia-assets.AssetSource.texture, add_material, add_effect, concordia-assets.AssetSource.artifact]
 @source_file crates/concordia-render/src/assets.rs
-@source_line 140
+@source_line 187
 
 ---
 
@@ -7137,14 +7403,47 @@
 @sig (out: MemoryAssets, source: dyn AssetSource, reference: AssetRef, held: dyn fn(AssetRef) -> bool) -> None ! RenderError
 @calls [concordia-assets.AssetSource.material, concordia-material.material_textures, MemoryAssets.contains, concordia-assets.AssetSource.texture]
 @source_file crates/concordia-render/src/assets.rs
-@source_line 167
+@source_line 225
+
+---
+
+@fn add_effect
+@purpose Adds effect `reference` (decoded every frame: its materials are resolved like the draws'), the materials its...
+@sig (out: MemoryAssets, source: dyn AssetSource, reference: AssetRef, held: dyn fn(AssetRef) -> bool) -> None ! RenderError
+@calls [concordia-assets.AssetSource.artifact, effect_materials, add_material, effect_textures, concordia-assets.AssetSource.texture, effect_modules]
+@source_file crates/concordia-render/src/assets.rs
+@source_line 248
+
+---
+
+@fn effect_materials
+@purpose The materials an effect's renderers name (a name that isn't a reference is skipped; the renderer reports it)
+@sig (effect: Effect) -> [AssetRef]
+@source_file crates/concordia-render/src/assets.rs
+@source_line 295
+
+---
+
+@fn effect_textures
+@purpose The texture assets an effect's module arguments sample
+@sig (effect: Effect) -> [AssetRef]
+@source_file crates/concordia-render/src/assets.rs
+@source_line 314
+
+---
+
+@fn effect_modules
+@purpose The project modules (`asset:` references) an effect's stacks use
+@sig (effect: Effect) -> [AssetRef]
+@source_file crates/concordia-render/src/assets.rs
+@source_line 331
 
 ---
 
 @fn missing
 @sig (reference: AssetRef) -> str
 @source_file crates/concordia-render/src/assets.rs
-@source_line 188
+@source_line 344
 
 ---
 
@@ -7417,7 +7716,7 @@
 @sig (world: World) -> dict[EntityId, Mat4]
 @calls [concordia-scene.world_transforms, concordia-scene.WorldTransforms.iter, concordia-terra.World.entity_ids_sorted, concordia-terra.World.get]
 @source_file crates/concordia-render/src/extract.rs
-@source_line 232
+@source_line 244
 
 ---
 
@@ -7426,7 +7725,7 @@
 @sig (world: World, id: EntityId) -> Mat4?
 @calls [concordia-terra.World.get, concordia-scene.world_transform]
 @source_file crates/concordia-render/src/extract.rs
-@source_line 247
+@source_line 259
 
 ---
 
@@ -7435,7 +7734,7 @@
 @sig (world: World, entity: EntityId) -> (EntityId, Arc[Representation])?
 @calls [concordia-terra.World.get]
 @source_file crates/concordia-render/src/extract.rs
-@source_line 256
+@source_line 269
 
 ---
 
@@ -7444,7 +7743,7 @@
 @sig (world: World, entity: EntityId) -> u8?
 @calls [concordia-terra.World.get, pose_owner]
 @source_file crates/concordia-render/src/extract.rs
-@source_line 279
+@source_line 292
 
 ---
 
@@ -7453,7 +7752,7 @@
 @sig (world: World, skin: AssetRef) -> Arc[Skeleton]?
 @calls [concordia-terra.World.resource]
 @source_file crates/concordia-render/src/extract.rs
-@source_line 300
+@source_line 313
 
 ---
 
@@ -7462,7 +7761,7 @@
 @sig (world: World, entity: EntityId, matrix: Mat4) -> PoseView?
 @calls [concordia-terra.World.get, skeleton_of]
 @source_file crates/concordia-render/src/extract.rs
-@source_line 305
+@source_line 318
 
 ---
 
@@ -7471,7 +7770,7 @@
 @sig (world: World, entity: EntityId) -> EntityId?
 @calls [concordia-terra.World.get, skeleton_of]
 @source_file crates/concordia-render/src/extract.rs
-@source_line 318
+@source_line 331
 
 ---
 
@@ -7480,7 +7779,7 @@
 @sig (world: World, entity: EntityId, matrix: Mat4, m: MeshRenderer) -> DrawItem
 @calls [sim_lod_of]
 @source_file crates/concordia-render/src/extract.rs
-@source_line 334
+@source_line 347
 
 ---
 
@@ -7489,16 +7788,25 @@
 @sig (world: World, entity: EntityId, matrix: Mat4) -> DrawItem?
 @calls [concordia-terra.World.get, ClothDraw.of, concordia-scene.world_transform, representation_of, sim_lod_of]
 @source_file crates/concordia-render/src/extract.rs
-@source_line 352
+@source_line 365
 
 ---
 
 @fn add_prepass
 @purpose Adds the prepass (and, with `split`, the HZB from its depth, pass 2's culling and pass 2's prepass); returns its...
 @sig (graph: RenderGraph, size: (NonZeroU32, NonZeroU32), prepass: Prepass, split: Split?, meshlets: MeshletJob?) -> (PrepassTargets, FullDraw)
-@calls [concordia-render/graph.RenderGraph.create_texture, desc, concordia-render/graph.RenderGraph.import_texture, add_depth_part, add_hzb, MeshletJob.add_late_pass]
+@calls [concordia-render/graph.RenderGraph.import_texture, desc, concordia-render/graph.RenderGraph.create_texture, add_depth_part, add_translucent_depth, add_hzb, MeshletJob.add_late_pass]
 @source_file crates/concordia-render/src/forward_pass.rs
-@source_line 109
+@source_line 127
+
+---
+
+@fn add_translucent_depth
+@purpose `forward.prepass_translucent`: the visible blended draws' nearest depth into a target of their own (the forward pass...
+@sig (graph: RenderGraph, size: (NonZeroU32, NonZeroU32), pipeline: Pipeline, draws: [ShadowDraw]) -> GraphTexture?
+@calls [concordia-render/graph.RenderGraph.create_texture, desc, add_depth_part]
+@source_file crates/concordia-render/src/forward_pass.rs
+@source_line 207
 
 ---
 
@@ -7507,7 +7815,7 @@
 @sig (graph: RenderGraph, name: str, depth: GraphTexture, clear: bool, part: PrepassPart) -> None
 @calls [concordia-render/graph.RenderGraph.add_pass_recorded, concordia-render/graph.PassContext.texture, concordia-rhi.CommandList.push, ShadowPush.bytes, draw_buckets, draw_m1]
 @source_file crates/concordia-render/src/forward_pass.rs
-@source_line 181
+@source_line 236
 
 ---
 
@@ -7516,7 +7824,7 @@
 @sig (graph: RenderGraph, view: CameraView, (draws,meshlets): ([Draw], MeshletJob?), (samples,size): (SampleCount, (NonZeroU32, NonZeroU32)), shadow_maps: [GraphTexture], (sky,grid,over): (FullDraw, FullDraw, FullDraw), (split,keep_depth): (Split?, bool)) -> ForwardTargets
 @calls [create_targets, add_part, add_hzb, MeshletJob.add_late_pass]
 @source_file crates/concordia-render/src/forward_pass.rs
-@source_line 292
+@source_line 347
 
 ---
 
@@ -7525,7 +7833,7 @@
 @sig (graph: RenderGraph, samples: SampleCount, size: (NonZeroU32, NonZeroU32), (split,keep_depth): (bool, bool)) -> Targets
 @calls [concordia-render/graph.RenderGraph.create_texture, desc]
 @source_file crates/concordia-render/src/forward_pass.rs
-@source_line 376
+@source_line 431
 
 ---
 
@@ -7534,7 +7842,7 @@
 @sig (graph: RenderGraph, name: str, part: Part, (targets,clear): (Targets, [f32; 4]), shadow_maps: [GraphTexture], contents: Contents) -> None
 @calls [concordia-render/graph.RenderGraph.add_pass_recorded, concordia-rhi.CommandList.push, pass_desc, forward_pass::record]
 @source_file crates/concordia-render/src/forward_pass.rs
-@source_line 428
+@source_line 483
 
 ---
 
@@ -7543,7 +7851,7 @@
 @sig (ctx: PassContext, part: Part, t: Targets, clear: [f32; 4]) -> RenderPassDesc
 @calls [concordia-render/graph.PassContext.texture]
 @source_file crates/concordia-render/src/forward_pass.rs
-@source_line 478
+@source_line 533
 
 ---
 
@@ -7552,7 +7860,7 @@
 @sig (c: Contents, commands: [Command]) -> None
 @calls [draw_m1, draw_buckets]
 @source_file crates/concordia-render/src/forward_pass.rs
-@source_line 536
+@source_line 591
 
 ---
 
@@ -7560,7 +7868,7 @@
 @purpose Records M1 draws, binding each one's pipeline when it changes; returns the pipeline left bound
 @sig (draws: [Draw], commands: [Command], bound: Pipeline?) -> Pipeline?
 @source_file crates/concordia-render/src/forward_pass.rs
-@source_line 559
+@source_line 614
 
 ---
 
@@ -7569,7 +7877,7 @@
 @sig (buckets: [BucketDraw], commands: [Command], bound: Pipeline?) -> Pipeline?
 @calls [BucketDraw.commands]
 @source_file crates/concordia-render/src/forward_pass.rs
-@source_line 579
+@source_line 634
 
 ---
 
@@ -7578,7 +7886,7 @@
 @sig (graph: RenderGraph, source: GraphTexture, split: Split) -> None
 @calls [concordia-render/graph.RenderGraph.add_pass_recorded, concordia-rhi.Device.texture_index, concordia-render/graph.PassContext.texture, concordia-rhi.Device.buffer_index, Hzb.commands]
 @source_file crates/concordia-render/src/forward_pass.rs
-@source_line 595
+@source_line 650
 
 ---
 
@@ -7610,7 +7918,7 @@
 @sig (p: FrameParams) -> bytes
 @calls [ClusterGrid.depth_range, ClusterGrid.settings, push_rows, columns, shadow_rows, ibl_rows]
 @source_file crates/concordia-render/src/frame.rs
-@source_line 153
+@source_line 159
 
 ---
 
@@ -7619,7 +7927,7 @@
 @sig (out: bytes, p: FrameParams) -> None
 @calls [push_rows, columns]
 @source_file crates/concordia-render/src/frame.rs
-@source_line 213
+@source_line 229
 
 ---
 
@@ -7628,7 +7936,7 @@
 @sig (out: bytes, shadow: ([Cascade], CascadeSettings, [u32; 4])?) -> None
 @calls [columns, concordia-render-types.PcfKernel.radius, push_rows]
 @source_file crates/concordia-render/src/frame.rs
-@source_line 235
+@source_line 251
 
 ---
 
@@ -7887,7 +8195,7 @@
 @sig (registry: TypeRegistry) -> None ! RegistryError
 @calls [concordia-render-types.register_components, concordia-terra.register_component]
 @source_file crates/concordia-render/src/lib.rs
-@source_line 119
+@source_line 121
 
 ---
 
@@ -8002,7 +8310,7 @@
 @fn default_width
 @sig () -> u32
 @source_file crates/concordia-render/src/module.rs
-@source_line 308
+@source_line 341
 
 ---
 
@@ -8011,14 +8319,14 @@
 @sig (engine: Engine, p: CaptureScreenshotParams) -> Overlays?
 @calls [concordia-api.Engine.state]
 @source_file crates/concordia-render/src/module.rs
-@source_line 313
+@source_line 346
 
 ---
 
 @fn default_height
 @sig () -> u32
 @source_file crates/concordia-render/src/module.rs
-@source_line 325
+@source_line 358
 
 ---
 
@@ -8027,7 +8335,7 @@
 @sig (engine: Engine, names: [str]) -> None ! ApiError
 @calls [concordia-api.Engine.debug_layers, concordia-api.ApiError.new, concordia-api.ApiError.at]
 @source_file crates/concordia-render/src/module.rs
-@source_line 330
+@source_line 363
 
 ---
 
@@ -8036,7 +8344,7 @@
 @sig (engine: Engine, names: [str], world: WorldSel) -> [DebugGeometry]
 @calls [concordia-api.Engine.debug_geometry]
 @source_file crates/concordia-render/src/module.rs
-@source_line 343
+@source_line 376
 
 ---
 
@@ -8045,7 +8353,7 @@
 @sig (engine: Engine, p: CaptureScreenshotParams) -> UiDrawList ! ApiError
 @calls [concordia-api.ApiError.new, concordia-api.ApiError.at, capture_layers, concordia-api.Engine.world, concordia-api/methods.EntityRef.resolve, ui_camera, concordia-api.Engine.ui_draw]
 @source_file crates/concordia-render/src/module.rs
-@source_line 357
+@source_line 390
 
 ---
 
@@ -8054,7 +8362,7 @@
 @sig (engine: Engine, p: CaptureScreenshotParams) -> [str]
 @calls [concordia-api.Engine.state]
 @source_file crates/concordia-render/src/module.rs
-@source_line 390
+@source_line 423
 
 ---
 
@@ -8063,7 +8371,25 @@
 @sig (engine: Engine, temporal: Temporal) -> None ! ApiError
 @calls [concordia-api.Engine.state_mut, concordia-api.ApiError.new]
 @source_file crates/concordia-render/src/module.rs
-@source_line 478
+@source_line 511
+
+---
+
+@fn fog
+@purpose The fog volume as the session runs it
+@sig (engine: Engine) -> FogSettings ! ApiError
+@calls [concordia-api.Engine.state_mut, concordia-api.ApiError.new]
+@source_file crates/concordia-render/src/module.rs
+@source_line 526
+
+---
+
+@fn set_fog
+@purpose Sets the fog volume for the rest of the session (`render.set_fog`).
+@sig (engine: Engine, fog: FogSettings) -> None ! ApiError
+@calls [concordia-api.Engine.state_mut, concordia-api.ApiError.new]
+@source_file crates/concordia-render/src/module.rs
+@source_line 534
 
 ---
 
@@ -8072,16 +8398,16 @@
 @sig (engine: Engine) -> Gi ! ApiError
 @calls [concordia-api.Engine.state_mut, concordia-api.ApiError.new]
 @source_file crates/concordia-render/src/module.rs
-@source_line 493
+@source_line 546
 
 ---
 
 @fn set_gi
 @purpose Sets diffuse GI for the rest of the session (`render.set_gi`); returns what now runs
-@sig (engine: Engine, technique: GiTechnique, settings: GiSettings?) -> Gi ! ApiError
+@sig (engine: Engine, technique: GiTechnique, tier: GiTier?, settings: GiSettings?) -> Gi ! ApiError
 @calls [concordia-api.Engine.state_mut, concordia-api.ApiError.new]
 @source_file crates/concordia-render/src/module.rs
-@source_line 501
+@source_line 554
 
 ---
 
@@ -8090,7 +8416,7 @@
 @sig (engine: Engine, technique: ShadowTechnique) -> None ! ApiError
 @calls [concordia-api.Engine.state_mut, concordia-api.ApiError.new]
 @source_file crates/concordia-render/src/module.rs
-@source_line 521
+@source_line 576
 
 ---
 
@@ -8099,34 +8425,43 @@
 @sig (engine: Engine) -> (bool, PerfLog) ! ApiError
 @calls [concordia-api.Engine.state_mut, concordia-api.ApiError.new]
 @source_file crates/concordia-render/src/module.rs
-@source_line 536
+@source_line 591
 
 ---
 
 @fn render_thread
 @purpose The render thread, started on first use (with its device and renderer)
 @sig (engine: Engine) -> RenderThread ! ApiError
-@calls [concordia-api.Engine.project, concordia-api.Engine.state_mut, concordia-api.ApiError.new, RenderThread.spawn, make_renderer]
+@calls [concordia-api.Engine.project, concordia-api.Engine.state_mut, concordia-api.ApiError.new, RenderThread.spawn, make_renderer, Renderer.set_vfx_telemetry]
 @source_file crates/concordia-render/src/module.rs
-@source_line 546
+@source_line 601
 
 ---
 
 @fn make_renderer
 @purpose A renderer whose compiled shaders are cached in the project's DDC (`ddc`), so later starts skip the shader compiler,...
-@sig (factory: DeviceFactory, ddc: PathBuf, closure_budget: ClosureBudget?, (perf_mode,meshlets,culling,temporal,shadows,gi): (bool, bool, Culling, Temporal, Shadows, Gi)) -> Renderer ! RenderError
-@calls [concordia-shaders.SlangToolchain.locate, concordia-shaders.CachedCompiler.new, concordia-shaders.SlangcCompiler.new, concordia-core.Ddc.new, Renderer.new, Renderer.set_closure_budget, Renderer.set_perf_mode, Renderer.set_meshlets, Renderer.set_culling, Renderer.set_temporal, Renderer.set_shadows, Renderer.set_vsm_settings, Renderer.set_gi]
+@sig (factory: DeviceFactory, ddc: PathBuf, closure_budget: ClosureBudget?, (perf_mode,meshlets,culling,temporal,shadows,gi,fog): (bool, bool, Culling, Temporal, Shadows, Gi, FogSettings)) -> Renderer ! RenderError
+@calls [concordia-shaders.SlangToolchain.locate, concordia-shaders.CachedCompiler.new, concordia-shaders.SlangcCompiler.new, concordia-core.Ddc.new, Renderer.new, Renderer.set_closure_budget, Renderer.set_perf_mode, Renderer.set_meshlets, Renderer.set_culling, Renderer.set_temporal, Renderer.set_shadows, Renderer.set_vsm_settings, Renderer.set_gi, Renderer.set_fog, Renderer.set_sparx_kernel_store, concordia-sparx/codegen.KernelStore.in_ddc]
 @source_file crates/concordia-render/src/module.rs
-@source_line 575
+@source_line 641
 
 ---
 
 @fn scene_update
 @purpose The changes to world `sel` since the render thread last saw it, with the asset data they need
 @sig (engine: Engine, sel: WorldSel, tick: Duration?) -> SceneUpdate ! ApiError
-@calls [concordia-api.Engine.state_mut, concordia-api.Engine.world, RenderWorld.assemble, ship, forget_scene]
+@calls [concordia-api.Engine.state_mut, concordia-api.Engine.world, RenderWorld.assemble, ship, particle_steps, forget_scene]
 @source_file crates/concordia-render/src/module.rs
-@source_line 608
+@source_line 679
+
+---
+
+@fn particle_steps
+@purpose The play world's particle steps since the last update, and the catch-up limit (M11 11.8); none for the edit world,...
+@sig (engine: Engine, sel: WorldSel) -> ([ParticleStep], usize)
+@calls [concordia-api.Engine.play_state]
+@source_file crates/concordia-render/src/module.rs
+@source_line 720
 
 ---
 
@@ -8135,7 +8470,7 @@
 @sig (engine: Engine, slot: usize) -> None
 @calls [concordia-api.Engine.state_mut]
 @source_file crates/concordia-render/src/module.rs
-@source_line 647
+@source_line 738
 
 ---
 
@@ -8144,7 +8479,7 @@
 @sig (engine: Engine, world: RenderWorld) -> MemoryAssets ! ApiError
 @calls [concordia-api.Engine.state_mut, stale_assets, resolve, reload, note_generations]
 @source_file crates/concordia-render/src/module.rs
-@source_line 656
+@source_line 747
 
 ---
 
@@ -8153,7 +8488,7 @@
 @sig (generations: dict[AssetRef, (AssetKind, u64)], db: AssetDb) -> [(AssetRef, AssetKind)]
 @calls [asset_id, concordia-assets.AssetDb.generation]
 @source_file crates/concordia-render/src/module.rs
-@source_line 692
+@source_line 783
 
 ---
 
@@ -8162,14 +8497,14 @@
 @sig (assets: MemoryAssets, db: AssetDb, into: dict[AssetRef, (AssetKind, u64)]) -> None
 @calls [MemoryAssets.kinds, asset_id, concordia-assets.AssetDb.generation]
 @source_file crates/concordia-render/src/module.rs
-@source_line 704
+@source_line 795
 
 ---
 
 @fn asset_id
 @sig (reference: AssetRef) -> AssetId?
 @source_file crates/concordia-render/src/module.rs
-@source_line 716
+@source_line 807
 
 ---
 
@@ -8178,7 +8513,7 @@
 @sig (image: Image) -> EncodedImage ! ApiError
 @calls [concordia-api.EncodedImage.from_rgba8, concordia-api.ApiError.new]
 @source_file crates/concordia-render/src/module.rs
-@source_line 725
+@source_line 816
 
 ---
 
@@ -8187,7 +8522,7 @@
 @sig (error: RenderError) -> ApiError
 @calls [concordia-api.ApiError.new, concordia-api.ApiError.suggest, concordia-api.ApiError.at]
 @source_file crates/concordia-render/src/module.rs
-@source_line 731
+@source_line 822
 
 ---
 
@@ -8196,7 +8531,7 @@
 @sig (x: u32, y: u32, width: u32, height: u32) -> None ! ApiError
 @calls [concordia-api.ApiError.new, concordia-api.ApiError.at]
 @source_file crates/concordia-render/src/module.rs
-@source_line 848
+@source_line 939
 
 ---
 
@@ -8205,7 +8540,7 @@
 @sig [R](engine: Engine, world: WorldSel?, f: fn(RenderWorld, dyn fn(AssetRef) -> (Vec3, Vec3)?) -> Result[R, RenderError]) -> R ! ApiError
 @calls [RenderWorld.extract, concordia-api.Engine.world, concordia-api.Engine.state_mut, concordia-assets.AssetSource.mesh]
 @source_file crates/concordia-render/src/module.rs
-@source_line 860
+@source_line 951
 
 ---
 
@@ -8214,7 +8549,7 @@
 @sig (view: View) -> None ! ApiError
 @calls [View.world_matrix, concordia-render-types.Projection.matrix, concordia-api.ApiError.new, concordia-api.ApiError.at]
 @source_file crates/concordia-render/src/module.rs
-@source_line 882
+@source_line 973
 
 ---
 
@@ -8224,7 +8559,7 @@
 @calls [render_thread, RenderThread.attach, concordia-api.Engine.state_mut]
 @unsafe true
 @source_file crates/concordia-render/src/module.rs
-@source_line 895
+@source_line 986
 
 ---
 
@@ -8233,7 +8568,7 @@
 @sig (engine: Engine) -> None ! ApiError
 @calls [concordia-api.Engine.state_mut, concordia-api.ApiError.new]
 @source_file crates/concordia-render/src/module.rs
-@source_line 908
+@source_line 999
 
 ---
 
@@ -8242,7 +8577,7 @@
 @sig (engine: Engine, seq: u64?, input_time_ms: f64?) -> None ! ApiError
 @calls [concordia-api.Engine.state, look_for, queue_present]
 @source_file crates/concordia-render/src/module.rs
-@source_line 1011
+@source_line 1102
 
 ---
 
@@ -8251,7 +8586,7 @@
 @sig (scale: f32?) -> f32 ! ApiError
 @calls [concordia-api.ApiError.new, concordia-api.ApiError.at]
 @source_file crates/concordia-render/src/module.rs
-@source_line 1036
+@source_line 1127
 
 ---
 
@@ -8260,7 +8595,7 @@
 @sig (engine: Engine) -> [str]
 @calls [concordia-api.Engine.state]
 @source_file crates/concordia-render/src/module.rs
-@source_line 1049
+@source_line 1140
 
 ---
 
@@ -8269,7 +8604,7 @@
 @sig (engine: Engine, look: Look, t: PresentTarget) -> None ! ApiError
 @calls [refresh_anchor, scene_update, viewport_layers, concordia-api.Engine.world, ui_camera, concordia-api.Engine.ui_draw, concordia-api.Engine.state, layer_geometry, queue_record, concordia-api.Engine.state_mut, render_thread, remove_frame, forget_scene]
 @source_file crates/concordia-render/src/module.rs
-@source_line 1057
+@source_line 1148
 
 ---
 
@@ -8278,7 +8613,7 @@
 @sig (engine: Engine, p: PresentTarget) -> (FrameLog, u64)
 @calls [concordia-api.Engine.state_mut, unix_ms, push_frame]
 @source_file crates/concordia-render/src/module.rs
-@source_line 1116
+@source_line 1207
 
 ---
 
@@ -8287,7 +8622,7 @@
 @sig (engine: Engine, p: ViewportNavigateParams) -> View ! ApiError
 @calls [concordia-api.Engine.state_mut, concordia-api.ApiError.new, queue_present]
 @source_file crates/concordia-render/src/module.rs
-@source_line 1250
+@source_line 1341
 
 ---
 
@@ -8296,7 +8631,7 @@
 @sig (engine: Engine) -> ViewportControl ! ApiError
 @calls [render_thread, RenderThread.redrawer, concordia-api.Engine.state, concordia-api.ApiError.new]
 @source_file crates/concordia-render/src/module.rs
-@source_line 1381
+@source_line 1472
 
 ---
 
@@ -8305,7 +8640,7 @@
 @sig (engine: Engine) -> Duration?
 @calls [concordia-api.Engine.world, concordia-terra.World.resource]
 @source_file crates/concordia-render/src/module.rs
-@source_line 1396
+@source_line 1487
 
 ---
 
@@ -8314,7 +8649,7 @@
 @sig (engine: Engine) -> None
 @calls [concordia-api.Engine.state, concordia-api.Engine.world, concordia-scene.world_transform]
 @source_file crates/concordia-render/src/module.rs
-@source_line 1461
+@source_line 1552
 
 ---
 
@@ -8322,7 +8657,7 @@
 @purpose The viewpoint a redraw uses: the editor's `view`, or the scene camera last presented
 @sig (source: Source, editor: View) -> Look
 @source_file crates/concordia-render/src/module.rs
-@source_line 1500
+@source_line 1591
 
 ---
 
@@ -8331,7 +8666,7 @@
 @sig (engine: Engine, p: ViewportPresentParams) -> Look ! ApiError
 @calls [concordia-api.ApiError.new, concordia-api.ApiError.at, check_view, concordia-api.Engine.world, concordia-api/methods.EntityRef.resolve, scene_camera]
 @source_file crates/concordia-render/src/module.rs
-@source_line 1508
+@source_line 1599
 
 ---
 
@@ -8749,7 +9084,7 @@
 @sig (graph: RenderGraph, (name,out): (str, GraphTexture), frame: FrameResources, device: dyn Device, size: (NonZeroU32, NonZeroU32), recycle: Recycler) -> Buffer ! RenderError
 @calls [concordia-render/graph.RenderGraph.texture_desc, concordia-rhi.Format.bytes_per_pixel, FrameResources.keep, Recycler.buffer, concordia-render/graph.RenderGraph.add_pass_recorded, concordia-rhi.CommandList.push, concordia-render/graph.PassContext.texture]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 376
+@source_line 392
 
 ---
 
@@ -8758,14 +9093,14 @@
 @sig (world: RenderWorld, view: View) -> CameraView ! RenderError
 @calls [RenderWorld.camera, View.world_matrix]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3497
+@source_line 3781
 
 ---
 
 @fn check_size
 @sig (request: RenderRequest) -> (NonZeroU32, NonZeroU32) ! RenderError
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3517
+@source_line 3801
 
 ---
 
@@ -8773,7 +9108,7 @@
 @purpose A single-mip texture description
 @sig (size: (NonZeroU32, NonZeroU32), format: Format, samples: SampleCount, usage: TextureUsage, label: str) -> TextureDesc
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3533
+@source_line 3817
 
 ---
 
@@ -8781,7 +9116,7 @@
 @purpose The meshlet path's draw calls this frame; the GPU's counts arrive with the cull codes
 @sig (plan: MeshletPlan[BucketKey], route: Route) -> MeshletCounts
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3553
+@source_line 3837
 
 ---
 
@@ -8789,7 +9124,7 @@
 @sig (graph: RenderGraph, hdr: GraphTexture, out: GraphTexture, (pipeline,ui,overlay): (Pipeline, UiDraw?, OverlayDraw?), tonemap: Tonemap, device: Arc[dyn Device]) -> None
 @calls [tonemap_shader_mode, concordia-render/graph.RenderGraph.add_pass_recorded, concordia-rhi.Device.texture_index, concordia-render/graph.PassContext.texture, concordia-rhi.CommandList.push]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3575
+@source_line 3859
 
 ---
 
@@ -8798,7 +9133,7 @@
 @sig (device: dyn Device, buffer: Buffer, clusters: u64) -> u32 ! RenderError
 @calls [concordia-rhi.Device.read_buffer]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3800
+@source_line 4084
 
 ---
 
@@ -8806,14 +9141,14 @@
 @purpose The `lod` view mode's per-instance code: simulation level + 1 (0: none), plus 16 if instanced
 @sig (sim_lod: u8?, instanced: bool) -> u32
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3811
+@source_line 4095
 
 ---
 
 @fn hash_matrix
 @sig (m: Mat4, hasher: impl Hasher) -> None
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3816
+@source_line 4100
 
 ---
 
@@ -8821,7 +9156,7 @@
 @purpose Identifies the shadow maps' contents: the casters (meshes and world matrices), the cascades and the maps themselves
 @sig (list: [ShadowDraw], draw: ShadowDraw) -> None
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3826
+@source_line 4110
 
 ---
 
@@ -8829,7 +9164,7 @@
 @purpose Whether the first directional light casts shadows
 @sig (world: RenderWorld) -> bool
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3840
+@source_line 4124
 
 ---
 
@@ -8838,7 +9173,7 @@
 @sig (world: RenderWorld, view: CameraView, view_proj: Mat4) -> [(EntityId, SlotLight, f32)]
 @calls [Frustum.new, eye, Frustum.sees, importance]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3850
+@source_line 4134
 
 ---
 
@@ -8846,7 +9181,7 @@
 @purpose Each draw's occurrence: which of its entity's draws of that mesh it is (the third part of a...
 @sig (world: RenderWorld) -> [u32]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3893
+@source_line 4177
 
 ---
 
@@ -8854,7 +9189,15 @@
 @sig (casters: u64, cascades: [Cascade], resolution: u32, maps: [(Texture, u32)]) -> u64
 @calls [hash_matrix]
 @source_file crates/concordia-render/src/renderer.rs
-@source_line 3906
+@source_line 4190
+
+---
+
+@fn merge_particles
+@purpose Places each particle draw among the blended draws (after the opaque ones, which `draws` lists first) by its...
+@sig (draws: [Draw], depths: [f32], particles: [ParticleDraw]) -> None
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 4205
 
 ---
 
@@ -9035,14 +9378,14 @@
 @sig (last: LastFrame, number: u64, request: RenderRequest, stats: RenderStats, cpu_ms: f64, renderer: Renderer) -> None
 @calls [Renderer.closure_budget, concordia-material.ClosureBudget.get, Renderer.closure_reports, downgrade]
 @source_file crates/concordia-render/src/stats.rs
-@source_line 179
+@source_line 227
 
 ---
 
 @fn downgrade
 @sig (material: AssetRef, report: ClosureReport) -> MaterialDowngrade
 @source_file crates/concordia-render/src/stats.rs
-@source_line 227
+@source_line 276
 
 ---
 
@@ -9050,7 +9393,7 @@
 @purpose Fills in frame `number`'s GPU time when the device reports it
 @sig (last: LastFrame, number: u64) -> GpuTimeCallback
 @source_file crates/concordia-render/src/stats.rs
-@source_line 249
+@source_line 298
 
 ---
 
@@ -9091,7 +9434,7 @@
 @sig () -> RenderError
 @calls [concordia-rhi.RhiError.invalid]
 @source_file crates/concordia-render/src/thread.rs
-@source_line 231
+@source_line 241
 
 ---
 

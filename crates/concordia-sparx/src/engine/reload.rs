@@ -1,8 +1,8 @@
 //! Kernel hot reload (M11 11.11): the effects in play are checked again whenever their files
-//! change. A good edit swaps in new kernels (a new kernel generation, which `vfx.triggers` turns
-//! into a `VfxRuntime` generation bump on the next tick); a bad one keeps the last good kernels
-//! running and keeps its diagnostics. Nothing here touches the GPU: the renderer compiles the
-//! same kernels by key (a cache hit) when the generation moves.
+//! change. A good edit gets a new kernel generation; a bad one keeps the last good kernels and
+//! its diagnostics (`vfx.stats` reports both). Nothing here touches the GPU: the renderer sees the
+//! re-imported effect, compiles the same kernels (a cache hit) and swaps them under the running
+//! instances, keeping their particles unless the layout changed (11.11b).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -81,9 +81,8 @@ pub struct EffectStatus {
     source_key: Option<String>,
 }
 
-/// What reloads and `vfx.triggers` share: every effect's kernel generation (reloads write it,
-/// triggers turn a move into a `VfxRuntime` generation bump) and the effects in play (triggers
-/// write them each tick, reloads check them).
+/// What reloads and `vfx.triggers` share: every effect's kernel generation (reloads write it)
+/// and the effects in play (triggers write them each tick, reloads check them).
 #[derive(Debug, Clone, Default)]
 pub struct KernelGenerations(Arc<Mutex<Shared>>);
 

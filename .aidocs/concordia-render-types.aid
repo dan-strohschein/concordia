@@ -6,7 +6,6 @@
 @purpose The render vocabulary shared by the GPU renderer (`concordia-render`) and the reference path tracer...
 @depends [concordia-terra]
 @aid_version 0.2
-@code_version git:f15ef954
 
 ---
 
