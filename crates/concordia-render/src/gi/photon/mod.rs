@@ -20,6 +20,8 @@ mod clipmap_tests;
 mod coat_reflection_tests;
 #[cfg(test)]
 mod denoise_tests;
+#[cfg(test)]
+mod fracture_tests;
 pub(crate) mod gather;
 #[cfg(test)]
 mod medium_reflection_tests;

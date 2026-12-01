@@ -1,0 +1,28 @@
+// The M8 gate's aftermath golden and its known gap (`m8_destruction_golden_aftermath`, through
+// `concordia_tests::known_gap`). The values are the golden's mean and p99 FLIP; the limits are the
+// suite's Vulkan tolerance in `tests/golden/m8/tolerances.ron` (the test checks they agree).
+// The golden captured the fracture GI bug fixed by `m9/fracture-lighting-pop` (M8 8.5c fix,
+// 2026-12-01): main rendered it exactly (0.0000) on the RTX 3090 (Vulkan), the fix scores below.
+// Re-bless it on the M3 Pro (plans/README.md, pre-release testing), then remove these entries.
+GateGaps(
+    // The render is deterministic run to run (two runs gave the same score to four places).
+    margin: 0.001,
+    bars: {
+        "flip_mean": (
+            limit: 0.025,
+            backends: {
+                "vulkan": {
+                    "quarry_aftermath": (measured: 0.1937, plan: "re-bless on the M3 Pro (M8 8.5c fix)"),
+                },
+            },
+        ),
+        "flip_p99": (
+            limit: 0.25,
+            backends: {
+                "vulkan": {
+                    "quarry_aftermath": (measured: 0.7655, plan: "re-bless on the M3 Pro (M8 8.5c fix)"),
+                },
+            },
+        ),
+    },
+)

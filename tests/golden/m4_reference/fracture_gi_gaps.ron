@@ -1,0 +1,24 @@
+// GI of a fractured body's moved pieces and its known gap (`concordia-render`'s
+// `moved_pieces_are_missing_from_gi_a_known_gap`, through `concordia_tests::known_gap`). The value
+// is the mean absolute difference of the gathered irradiance from the same bricks as plain
+// meshes, over its mean, after a wall's left columns fall flat behind it. Photon places a
+// `PieceRenderer` group's whole mesh at its anchor part (the part showing the most pieces, since
+// the M8 quarry's dark-pop fix), so moved pieces light and shadow from their sockets. Measured on
+// the RTX 3090 (Vulkan), 2026-12-01; the fix is M7 7.0f (per-piece GI for fractured bodies). The
+// same split with every part left in place scores 0.0004 (hardware) and 0.0005 (masked)
+// (`a_split_group_in_place_gathers_as_plain_meshes_do`), and repeated runs score the same to four
+// places, so the limit leaves per-piece cards room to tile differently from plain meshes.
+GateGaps(
+    margin: 0.01,
+    bars: {
+        "moved_pieces": (
+            limit: 0.02,
+            hardware: {
+                "wall_half_fallen": (measured: 0.1715, plan: "M7 7.0f"),
+            },
+            software: {
+                "wall_half_fallen": (measured: 0.1104, plan: "M7 7.0f"),
+            },
+        ),
+    },
+)
