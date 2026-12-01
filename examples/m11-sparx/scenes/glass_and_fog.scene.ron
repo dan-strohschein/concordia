@@ -1,11 +1,11 @@
 // Concordia scene, format 1. Canonical form: `concordia fmt` rewrites this file.
 Scene(
     format: 1,
-    id: "01a2301b-8336-727d-a86a-6b1dc80f95cd",
+    id: "01a23027-2c36-77d2-8765-7de13e5f5a27",
     name: "Glass and fog",
     entities: [
         Entity(
-            id: "01a2301b-8336-727d-a86a-6b1e39457e67",
+            id: "01a23027-2c36-77d2-8765-7de236cfd002",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -22,7 +22,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a2301b-8381-74ea-ae26-0e4df0ae574f",
+            id: "01a23027-2c78-7625-b781-45880af42555",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -39,7 +39,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a2301b-83c4-7075-9454-4c31abd22f4e",
+            id: "01a23027-2d94-712f-a60a-94bc2107a11c",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -56,7 +56,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a2301b-8407-7340-8c94-51cde023f4ec",
+            id: "01a23027-2dd6-702c-8162-abda92cd79e1",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -73,7 +73,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a2301b-8452-7653-85d7-ec7b61d44325",
+            id: "01a23027-2e29-71c3-943d-f1f59bc85637",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -90,7 +90,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a2301b-849d-7249-bec1-96a718393381",
+            id: "01a23027-2e7c-70ee-b1d1-3152702b12f5",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -107,7 +107,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a2301b-84f0-76a0-8b0f-78eb109ae88e",
+            id: "01a23027-2ed8-7611-bc90-872d2b6af04d",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -124,7 +124,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a2301b-8533-76c9-b56c-73f8ef04ffa6",
+            id: "01a23027-2f45-723f-9dd4-91e3dba94619",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -141,7 +141,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a2301b-856d-72ad-b1f0-1b7b381563d5",
+            id: "01a23027-2f87-7105-bcca-3ae63ad33983",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -158,7 +158,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a2301b-85b0-75ab-9ecf-cd163ed9ea5b",
+            id: "01a23027-2fca-7308-b73a-0450b5d325fe",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -175,7 +175,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a2301b-8604-756c-8e6a-cab704838ea6",
+            id: "01a23027-301e-7600-9903-6e39ed3dccd1",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -192,7 +192,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a2301b-864f-7639-aab5-4c7d148b44e7",
+            id: "01a23027-3060-74cd-8173-dfd2b41916f7",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -209,7 +209,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a2301b-8691-7076-8d9a-eb2464285e8d",
+            id: "01a23027-30a3-75e9-add0-2838a215fb29",
             components: {
                 "Name": "Smoke column",
                 "Transform": (
@@ -227,7 +227,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a2301b-86d4-77d2-9d79-ec9f1869c719",
+            id: "01a23027-30dd-7385-a7b5-a8e3836125a9",
             components: {
                 "Fog": (
                     albedo: (0.9, 0.9, 0.9),
@@ -240,7 +240,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a2301b-8717-734c-a921-f3bce4fd48ac",
+            id: "01a23027-3121-7043-831b-5bd3687c13b6",
             components: {
                 "DirectionalLight": (
                     angular_radius: 0.0,
@@ -266,7 +266,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a2301b-8762-7022-b5fa-d5c00588fdfd",
+            id: "01a23027-3153-7065-b5e0-14a4f78eebe9",
             components: {
                 "Camera": (
                     clear: (0.0, 0.0, 0.0, 1.0),

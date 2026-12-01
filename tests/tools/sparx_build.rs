@@ -767,7 +767,7 @@ Effect(version: 1, emitters: {
     (
         "shard_burst",
         r#"// The shard burst (M11 gate): no spawn rules; every shard comes from a `VfxBurst` on the
-// `shards` emitter. Mesh particles bouncing on the floor.
+// `shards` emitter. Mesh particles tumbling and bouncing on the floor.
 Effect(version: 1, emitters: {
   "shards": (capacity: 512, bounds: (min: (-5.0, -0.5, -5.0), max: (5.0, 5.0, 5.0)),
     spawn: [],
@@ -775,14 +775,16 @@ Effect(version: 1, emitters: {
       (module: "builtin:vfx-module/spawn_sphere", args: { "radius": Lit(F32(0.15)) }),
       (module: "builtin:vfx-module/init_lifetime", args: { "shortest": Lit(F32(2.0)), "longest": Lit(F32(2.5)) }),
       (module: "builtin:vfx-module/init_velocity_cone", args: { "angle": Lit(F32(0.9)), "slowest": Lit(F32(3.0)), "fastest": Lit(F32(6.0)) }),
+      (module: "builtin:vfx-module/init_rotation", args: {}),
     ],
     update_stack: [
       (module: "builtin:vfx-module/gravity", args: {}),
       (module: "builtin:vfx-module/drag", args: { "coefficient": Lit(F32(0.3)) }),
+      (module: "builtin:vfx-module/rotate", args: { "rate": Random(min: F32(-8.0), max: F32(8.0)) }),
       (module: "builtin:vfx-module/collide_plane", args: { "origin": Lit(Float3((0.0, 0.0, 0.0))), "restitution": Lit(F32(0.3)), "friction": Lit(F32(0.4)) }),
       (module: "builtin:vfx-module/kill_by_age", args: {}),
     ],
-    renderers: [Mesh(mesh: "@shard_mesh@", material: Some("@shard@"), lighting: Lit, orient: Velocity, sort: None)]),
+    renderers: [Mesh(mesh: "@shard_mesh@", material: Some("@shard@"), lighting: Lit, orient: Rotation, sort: None)]),
 })"#,
     ),
     (

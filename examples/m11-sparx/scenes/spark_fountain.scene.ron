@@ -1,11 +1,11 @@
 // Concordia scene, format 1. Canonical form: `concordia fmt` rewrites this file.
 Scene(
     format: 1,
-    id: "01a23019-f498-7267-8614-257fd9f6db78",
+    id: "01a23025-e0af-771c-b9ce-c186aeb044e8",
     name: "Spark fountain",
     entities: [
         Entity(
-            id: "01a23019-f498-7267-8614-2580f9a1e6cc",
+            id: "01a23025-e0af-771c-b9ce-c18776136e58",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -22,7 +22,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a23019-f558-7767-8b07-1cb263cf1d59",
+            id: "01a23025-e329-716b-aaad-04617beb8756",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -39,7 +39,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a23019-f5ef-70fd-a4fc-d3a99ccfe788",
+            id: "01a23025-e51d-7069-b5d8-b3352cdcfcfa",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -56,7 +56,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a23019-f78a-730a-84b1-30e0d160485f",
+            id: "01a23025-e7c6-7684-a84f-9b758628cec6",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -73,7 +73,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a23019-f89b-71b5-a983-2c87e9b9b185",
+            id: "01a23025-e8f6-72ad-bdf8-e6486ca7e007",
             components: {
                 "Name": "Fountain (depth)",
                 "Transform": (
@@ -91,7 +91,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a23019-fb2a-713c-ac60-9c766886a61a",
+            id: "01a23025-ea65-777e-9f36-38aa1f21d780",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -108,7 +108,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a23019-fe87-7455-9669-3572e57952fb",
+            id: "01a23025-ebf9-7461-9d82-0f6e1b3a15a6",
             components: {
                 "Name": "Fountain (sdf)",
                 "Transform": (
@@ -126,7 +126,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a2301a-00e7-70a7-bef6-91e9612c1725",
+            id: "01a23025-ed7a-76af-bd55-a3107a0fc027",
             components: {
                 "DirectionalLight": (
                     angular_radius: 0.0,
@@ -152,7 +152,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a2301a-029b-70d1-a844-110af78a3b48",
+            id: "01a23025-ef1a-74c2-8720-f67768f83258",
             components: {
                 "Camera": (
                     clear: (0.0, 0.0, 0.0, 1.0),

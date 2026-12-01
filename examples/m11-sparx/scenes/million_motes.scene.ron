@@ -1,11 +1,11 @@
 // Concordia scene, format 1. Canonical form: `concordia fmt` rewrites this file.
 Scene(
     format: 1,
-    id: "01a2301a-0f81-76f1-897b-62b18aec3202",
+    id: "01a23026-04f0-721e-8f04-a1940361b6b1",
     name: "Million motes",
     entities: [
         Entity(
-            id: "01a2301a-0f81-76f1-897b-62b2efa20e79",
+            id: "01a23026-04f1-76f0-9471-f526bae4564b",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -22,7 +22,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a2301a-10cc-73d0-9353-a1133b655b2d",
+            id: "01a23026-06ef-710a-8609-11d1603506f6",
             components: {
                 "Name": "Motes",
                 "Transform": (
@@ -40,7 +40,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a2301a-11c7-73a3-8163-0d560f0171f6",
+            id: "01a23026-08cc-7665-b4a5-a82169481ada",
             components: {
                 "Camera": (
                     clear: (0.0, 0.0, 0.0, 1.0),

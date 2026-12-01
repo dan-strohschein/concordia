@@ -593,7 +593,9 @@ fn m11_comet_trail_ribbon_follows_the_moving_comet() {
         .unwrap();
     });
     let (trail, head) = (extent(&moving, &bare), extent(&still, &bare));
-    println!("m11 comet trail: lit extent moving {trail:?}, standing still {head:?} (w, h, pixels)");
+    println!(
+        "m11 comet trail: lit extent moving {trail:?}, standing still {head:?} (w, h, pixels)"
+    );
     assert!(head.2 > 0, "the head draws standing still");
     assert!(
         trail.0.max(trail.1) > 3 * head.0.max(head.1),

@@ -14,7 +14,7 @@ Effect(
                     lighting: Lit,
                     material: Some("asset:01a22f9f-5513-755b-9887-8717056fe1fe"),
                     mesh: "asset:01a22f9f-550c-72a0-83cd-0031806fce39#mesh/mesh/0",
-                    orient: Velocity,
+                    orient: Rotation,
                     sort: None,
                 ),
             ],
@@ -42,6 +42,10 @@ Effect(
                     },
                     module: "builtin:vfx-module/init_velocity_cone",
                 ),
+                (
+                    args: {},
+                    module: "builtin:vfx-module/init_rotation",
+                ),
             ],
             update_stack: [
                 (
@@ -53,6 +57,15 @@ Effect(
                         "coefficient": Lit(F32(0.3)),
                     },
                     module: "builtin:vfx-module/drag",
+                ),
+                (
+                    args: {
+                        "rate": Random(
+                            max: F32(8.0),
+                            min: F32(-8.0),
+                        ),
+                    },
+                    module: "builtin:vfx-module/rotate",
                 ),
                 (
                     args: {

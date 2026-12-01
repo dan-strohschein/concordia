@@ -1,11 +1,11 @@
 // Concordia scene, format 1. Canonical form: `concordia fmt` rewrites this file.
 Scene(
     format: 1,
-    id: "01a2301a-094c-70b5-a9fe-e4cec31a2890",
+    id: "01a23025-f9f5-7648-83e2-739ada813128",
     name: "Shard burst",
     entities: [
         Entity(
-            id: "01a2301a-094d-763e-a8b4-b9231e115f02",
+            id: "01a23025-f9f6-779d-9286-11f31ce03071",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -22,7 +22,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a2301a-0a8c-74ed-9dea-efd143e5385f",
+            id: "01a23025-fb33-730c-b951-ee80e15daf72",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -39,7 +39,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a2301a-0c03-71f6-b938-9b2523fbc75c",
+            id: "01a23025-fcbb-72e5-b402-6fc15ca16191",
             components: {
                 "Name": "Shard source",
                 "Transform": (
@@ -63,7 +63,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a2301a-0cfb-75f9-9a96-4ea71941f711",
+            id: "01a23025-fe8e-7742-8982-01720a88f847",
             components: {
                 "DirectionalLight": (
                     angular_radius: 0.0,
@@ -89,7 +89,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a2301a-0dd4-752e-94e9-7f0c361088bf",
+            id: "01a23026-00e7-7692-b43f-f0b745a53e11",
             components: {
                 "Camera": (
                     clear: (0.0, 0.0, 0.0, 1.0),
