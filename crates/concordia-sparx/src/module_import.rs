@@ -5,6 +5,8 @@
 
 use std::path::Path;
 
+use crate::check::ProjectModules;
+
 use concordia_assets::{
     Artifact, AssetDb, AssetError, AssetKind, AssetRef, ImportInput, ImportOutput, Importer, encode,
 };
@@ -12,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::contract::lint_module_source;
 use crate::module::{ModuleDescriptor, module_signature, read_module};
-use crate::validate::VfxDiagnostic;
+use crate::validate::{VfxDiagnostic, line_of};
 
 /// The descriptor's extension; the source is the same stem with `.slang`.
 pub const MODULE_EXTENSION: &str = "vfxmod.ron";
@@ -97,6 +99,44 @@ pub fn load_project_module(
         Ok(module) => Ok(Some(module)),
         Err(AssetError::NotFound(_)) => Ok(None),
         Err(e) => Err(e.to_string()),
+    }
+}
+
+/// Project modules read from their files now (descriptor and `.slang`), found by `asset:<id>`
+/// through the database's index: what `vfx.validate` and reloads check, so an edit counts
+/// before it is imported.
+#[derive(Debug, Clone, Copy)]
+pub struct ModuleSources<'a> {
+    /// The project root.
+    pub root: &'a Path,
+    /// The project's asset database (its id → path index).
+    pub db: &'a AssetDb,
+}
+
+impl ProjectModules for ModuleSources<'_> {
+    fn project_module(&self, reference: &str) -> Result<Option<(ProjectModule, String)>, String> {
+        let Ok(AssetRef::Asset { id, .. }) = reference.parse::<AssetRef>() else {
+            return Ok(None);
+        };
+        let Some(path) = self.db.path_of(id) else {
+            return Ok(None);
+        };
+        let Some(name) = module_name(path) else {
+            return Err(format!(
+                "{reference} is {}, not a VFX module",
+                slashed(path)
+            ));
+        };
+        let source_path = path.with_file_name(format!("{name}.slang"));
+        let read = |p: &Path| {
+            std::fs::read_to_string(self.root.join(p)).map_err(|e| format!("{}: {e}", slashed(p)))
+        };
+        let module =
+            read_project_module(path, &read(path)?, &read(&source_path)?).map_err(|problems| {
+                let lines: Vec<_> = problems.iter().map(describe).collect();
+                lines.join("; ")
+            })?;
+        Ok(Some((module, slashed(&source_path))))
     }
 }
 
@@ -186,38 +226,4 @@ fn located(file: &str, text: &str, d: VfxDiagnostic) -> VfxDiagnostic {
         message: format!("{file}:{line}: {}", d.message),
         ..d
     }
-}
-
-/// The 1-based line a diagnostic points at: a syntax error's own line, else its JSON Pointer
-/// followed through the text's keys.
-fn line_of(text: &str, d: &VfxDiagnostic) -> usize {
-    let syntax = d
-        .message
-        .strip_prefix("line ")
-        .and_then(|rest| rest.split(',').next())
-        .and_then(|n| n.parse().ok());
-    syntax.unwrap_or_else(|| pointer_line(text, &d.path))
-}
-
-/// Finds each key of `pointer` in turn, each at or after the line of the one before.
-fn pointer_line(text: &str, pointer: &str) -> usize {
-    let lines: Vec<&str> = text.lines().collect();
-    let mut at = 0;
-    for token in pointer.split('/').skip(1) {
-        let token = token.replace("~1", "/").replace("~0", "~");
-        if token.parse::<usize>().is_ok() {
-            continue;
-        }
-        let quoted = format!("\"{token}\"");
-        let field = format!("{token}:");
-        let found = lines[at..].iter().position(|line| {
-            let line = line.trim_start();
-            line.starts_with(&quoted) || line.starts_with(&field)
-        });
-        match found {
-            Some(offset) => at += offset,
-            None => break,
-        }
-    }
-    at + 1
 }

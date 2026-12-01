@@ -9,6 +9,7 @@ use concordia_core::jobs::JobSystem;
 use serde::{Deserialize, Serialize};
 
 use crate::error::AssetError;
+use crate::reference::AssetRef;
 
 /// What an artifact contains (decides how it is decoded).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -114,6 +115,9 @@ pub struct ImportInput<'a> {
     pub derived: &'a dyn DerivedCache,
     /// The import job pool (deterministic chunked parallelism).
     pub jobs: &'a JobSystem,
+    /// The main artifacts of the assets [`Importer::dependencies`] named, freshly imported
+    /// (one that isn't imported, or whose import failed, is absent).
+    pub dependencies: &'a BTreeMap<AssetRef, Artifact>,
 }
 
 /// Derived sub-results an importer can reuse across imports, keyed by their own inputs.
@@ -172,6 +176,12 @@ pub trait Importer: Send + Sync {
     /// Files beside the source (names relative to its directory) that are part of the import key,
     /// so editing one re-imports it (a VFX module's `.slang` beside its descriptor).
     fn companions(&self, _path: &Path) -> Vec<String> {
+        Vec::new()
+    }
+    /// Imported assets the source reads (a VFX effect's project modules), from its bytes: their
+    /// sources are part of the import key, the importer sees their artifacts in
+    /// [`ImportInput::dependencies`], and editing one re-imports this asset.
+    fn dependencies(&self, _path: &Path, _bytes: &[u8]) -> Vec<AssetRef> {
         Vec::new()
     }
     /// Imports one file; must be deterministic.

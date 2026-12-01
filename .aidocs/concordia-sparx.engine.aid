@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose The `vfx` engine module (`[vfx]` in `concordia.toml`; M11 11.5, ADR-0242): the `VfxEffect` component, the `VfxBurst`...
-@depends [concordia-api, concordia-core, concordia-reflect, concordia-scene, concordia-sparx, concordia-sparx/interface, concordia-terra, concordia-terra/query]
+@depends [concordia-api, concordia-assets, concordia-core, concordia-reflect, concordia-scene, concordia-sparx, concordia-sparx/codegen, concordia-sparx/interface, concordia-terra, concordia-terra/query]
 @aid_version 0.2
 
 ---
@@ -50,7 +50,7 @@
 @type str
 @value "vfx.triggers"
 @source_file crates/concordia-sparx/src/engine/triggers.rs
-@source_line 18
+@source_line 19
 
 ---
 
@@ -303,6 +303,78 @@
 
 ---
 
+@type VfxValidate
+@kind struct
+@purpose Check a `.vfx.ron` effect without a GPU: its schema, every module stack against the module descriptors and the data...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-sparx/src/engine/methods.rs
+@source_line 21
+
+---
+
+@fn VfxValidate.call
+@sig (engine: Engine, _: CallCtx, p: VfxValidateParams) -> VfxValidateResult ! ApiError
+@calls [effect_path, concordia-api.Engine.project_file, concordia-api.ApiError.new, concordia-api.ApiError.at, concordia-api.Engine.state, concordia-api.Engine.project, concordia-sparx/codegen.KernelStore.in_ddc, concordia-core.Ddc.new, concordia-sparx.check_effect, report]
+@trait_impl Method
+@source_file crates/concordia-sparx/src/engine/methods.rs
+@source_line 81
+
+---
+
+@type VfxValidateParams
+@kind struct
+@purpose `vfx.validate` params: the effect's file or its asset, one of the two
+@fields
+  path: str? — Project-relative `.vfx.ron` path, e.g. "assets/vfx/campfire.vfx.ron".
+  effect: AssetRef? — An imported effect ("asset:<id>"); its source file is checked
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/engine/methods.rs
+@source_line 26
+
+---
+
+@type VfxValidateResult
+@kind struct
+@purpose `vfx.validate` result
+@fields
+  ok: bool — True when there are no diagnostics
+  diagnostics: [VfxDiagnostic] — Every problem, each with a JSON Pointer into the effect, a fix when there is one, and its file, line and column...
+  emitters: [EmitterReport] — Every emitter, in name order
+  compiled: bool — Whether the kernels were compiled; false when the engine has no Slang compiler (then only generation was checked:...
+  note: str? — Why something was skipped, if it was
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/engine/methods.rs
+@source_line 37
+
+---
+
+@type EmitterReport
+@kind struct
+@purpose One emitter's cost and kernels
+@fields
+  name: str — Its name
+  bytes_per_particle: u32? — Bytes each particle takes in the pool (null when the emitter has problems)
+  capacity: u32 — Particles it holds at most
+  kernels: KernelKeys? — Its generated kernels (null when the emitter has problems)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/engine/methods.rs
+@source_line 54
+
+---
+
+@type KernelKeys
+@kind struct
+@purpose An emitter's generated kernels, by key: the source is `.concordia/ddc/sparx-kernels/<key>.slang` once compiled
+@fields
+  spawn: str — The Spawn kernel
+  update: str — The Update kernel
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/engine/methods.rs
+@source_line 68
+
+---
+
 @type VfxSettings
 @kind struct
 @purpose `[vfx]`'s settings
@@ -311,7 +383,7 @@
 @methods default
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default]
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 34
+@source_line 45
 
 ---
 
@@ -319,27 +391,47 @@
 @sig () -> VfxSettings
 @trait_impl Default
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 40
+@source_line 51
 
 ---
 
 @type VfxModule
 @kind struct
-@purpose The `vfx` engine module
+@purpose The `vfx` engine module: the effect types, the play setup, `vfx.validate` and kernel hot reload
 @fields
   settings: VfxSettings
-@methods new, settings, name, register_types, start_play_in
+  compiler: VfxCompiler?
+  interfaces: InterfaceEnv?
+  reloads: Arc[Mutex[Reloads]]
+@methods new, with_compiler, with_requirements, settings, interfaces, lock, name, register_types, methods, engine_state, after_sim, start_play_in
 @implements [Debug, Clone, Default, EngineModule]
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 87
+@source_line 110
 
 ---
 
 @fn VfxModule.new
-@purpose The module with `settings`
+@purpose The module with `settings`: no kernel compiler (kernels are generated, not compiled), and every built-in data...
 @sig (settings: VfxSettings) -> VfxModule
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 93
+@source_line 120
+
+---
+
+@fn VfxModule.with_compiler
+@purpose Compiles kernels with `compiler` (in `vfx.validate` and reloads)
+@sig (self, compiler: VfxCompiler) -> VfxModule
+@source_file crates/concordia-sparx/src/engine/mod.rs
+@source_line 128
+
+---
+
+@fn VfxModule.with_requirements
+@purpose The engine meets `provided` (the renderer's GI decides the SDF clipmap): interfaces needing anything else are...
+@sig (self, provided: set[Requirement]) -> VfxModule
+@calls [concordia-sparx.InterfaceEnv.of, concordia-sparx/interface.InterfaceRegistry.builtins]
+@source_file crates/concordia-sparx/src/engine/mod.rs
+@source_line 135
 
 ---
 
@@ -347,7 +439,21 @@
 @purpose Its settings
 @sig (self) -> VfxSettings
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 98
+@source_line 141
+
+---
+
+@fn VfxModule.interfaces
+@sig (self) -> InterfaceEnv
+@source_file crates/concordia-sparx/src/engine/mod.rs
+@source_line 145
+
+---
+
+@fn VfxModule.lock
+@sig (self) -> MutexGuard[Reloads]
+@source_file crates/concordia-sparx/src/engine/mod.rs
+@source_line 151
 
 ---
 
@@ -355,7 +461,7 @@
 @sig (self) -> str
 @trait_impl EngineModule
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 104
+@source_line 198
 
 ---
 
@@ -364,16 +470,268 @@
 @calls [register_types]
 @trait_impl EngineModule
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 108
+@source_line 202
+
+---
+
+@fn VfxModule.methods
+@sig (self) -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@trait_impl EngineModule
+@source_file crates/concordia-sparx/src/engine/mod.rs
+@source_line 206
+
+---
+
+@fn VfxModule.engine_state
+@sig (self) -> dyn Any + Send?
+@calls [VfxModule.interfaces]
+@trait_impl EngineModule
+@source_file crates/concordia-sparx/src/engine/mod.rs
+@source_line 210
+
+---
+
+@fn VfxModule.after_sim
+@sig (self, engine: Engine) -> None
+@calls [sync_effects]
+@trait_impl EngineModule
+@source_file crates/concordia-sparx/src/engine/mod.rs
+@source_line 218
 
 ---
 
 @fn VfxModule.start_play_in
 @sig (self, engine: Engine, world: World) -> PlaySetup ! ApiError
-@calls [play_setup, concordia-api.Engine.sim_seed]
+@calls [VfxModule.lock, Reloads.generations, play_setup_with, concordia-api.Engine.sim_seed]
 @trait_impl EngineModule
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 112
+@source_line 222
+
+---
+
+@type VfxState
+@kind struct
+@purpose The `vfx` module's engine state (`Engine::state::<VfxState>()`): its compiler, interfaces and reload state
+@fields
+  compiler: VfxCompiler? — The kernel compiler, if one was injected
+  interfaces: InterfaceEnv — The data interfaces this engine provides
+  reloads: Arc[Mutex[Reloads]]
+@methods reloads
+@implements [Debug, Clone]
+@source_file crates/concordia-sparx/src/engine/mod.rs
+@source_line 159
+
+---
+
+@fn VfxState.reloads
+@purpose The reload state of every effect seen in play
+@sig (self) -> MutexGuard[Reloads]
+@source_file crates/concordia-sparx/src/engine/mod.rs
+@source_line 169
+
+---
+
+@type VfxCompiler
+@kind struct
+@purpose The kernel compiler `vfx.validate` and reloads compile with, and its target; injected by whoever starts the module...
+@fields
+  compiler: Arc[dyn KernelCompiler[Module=None]] — The compiler (modules discarded: see [`crate::codegen::CheckOnly`])
+  target: KernelTarget — The device's kernel target
+@methods fmt
+@implements [Clone, Debug]
+@source_file crates/concordia-sparx/src/engine/reload.rs
+@source_line 26
+
+---
+
+@fn VfxCompiler.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-sparx/src/engine/reload.rs
+@source_line 34
+
+---
+
+@type ReloadOutcome
+@kind enum
+@purpose What the last check of an effect's files did
+@variants
+  | loaded — First built
+  | reloaded — Rebuilt after an edit; the new kernels run from the next tick
+  | failed — The edit has problems; the last good kernels (if any) keep running
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/engine/reload.rs
+@source_line 44
+
+---
+
+@type EmitterKernels
+@kind struct
+@purpose The kernels of one emitter: its layout and its generated kernels' keys (`.concordia/ddc/sparx-kernels/<key>.slang`).
+@fields
+  layout: AttributeLayout — The attribute layout (a change resets the emitter's pool)
+  spawn: str — The Spawn kernel's key
+  update: str — The Update kernel's key
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-sparx/src/engine/reload.rs
+@source_line 56
+
+---
+
+@type EffectStatus
+@kind struct
+@purpose One effect's reload state
+@fields
+  path: str — The effect's project-relative path
+  generation: u32 — The kernel generation: 0 before the first good build, then one more per good build
+  kernels: dict[str, EmitterKernels] — The last good kernels, by emitter
+  outcome: ReloadOutcome — What the last check did
+  diagnostics: [VfxDiagnostic] — The last check's problems (empty unless it failed)
+  pool_reset: [str] — Emitters whose layout the last good reload changed (their pools restart empty)
+  source_key: str? — The source key the last check saw
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-sparx/src/engine/reload.rs
+@source_line 67
+
+---
+
+@type KernelGenerations
+@kind newtype
+@purpose What reloads and `vfx.triggers` share: every effect's kernel generation (reloads write it, triggers turn a move into...
+@fields
+  0: Arc[Mutex[Shared]]
+@methods get, in_play, set_in_play, set, lock
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-sparx/src/engine/reload.rs
+@source_line 88
+
+---
+
+@fn KernelGenerations.get
+@purpose `effect`'s kernel generation (0: never built)
+@sig (self, effect: AssetRef) -> u32
+@calls [KernelGenerations.lock]
+@source_file crates/concordia-sparx/src/engine/reload.rs
+@source_line 98
+
+---
+
+@fn KernelGenerations.in_play
+@purpose The effects the play world's `VfxEffect` components played on the last tick
+@sig (self) -> set[AssetRef]
+@calls [KernelGenerations.lock]
+@source_file crates/concordia-sparx/src/engine/reload.rs
+@source_line 103
+
+---
+
+@fn KernelGenerations.set_in_play
+@sig (self, effects: set[AssetRef]) -> None
+@calls [KernelGenerations.lock]
+@source_file crates/concordia-sparx/src/engine/reload.rs
+@source_line 107
+
+---
+
+@fn KernelGenerations.set
+@sig (self, effect: AssetRef, generation: u32) -> None
+@calls [KernelGenerations.lock]
+@source_file crates/concordia-sparx/src/engine/reload.rs
+@source_line 111
+
+---
+
+@fn KernelGenerations.lock
+@sig (self) -> MutexGuard[Shared]
+@source_file crates/concordia-sparx/src/engine/reload.rs
+@source_line 115
+
+---
+
+@type Shared
+@kind struct
+@fields
+  generations: dict[AssetRef, u32]
+  in_play: set[AssetRef]
+@implements [Debug, Default]
+@source_file crates/concordia-sparx/src/engine/reload.rs
+@source_line 91
+
+---
+
+@type Reloads
+@kind struct
+@purpose Every effect seen in play, with its kernels and last reload
+@fields
+  effects: dict[AssetRef, EffectStatus]
+  generations: KernelGenerations
+  revision: u64?
+@methods generations, effect, effects, sync, check, status
+@implements [Debug, Default]
+@source_file crates/concordia-sparx/src/engine/reload.rs
+@source_line 122
+
+---
+
+@fn Reloads.generations
+@purpose The generations `vfx.triggers` reads
+@sig (self) -> KernelGenerations
+@source_file crates/concordia-sparx/src/engine/reload.rs
+@source_line 140
+
+---
+
+@fn Reloads.effect
+@purpose `effect`'s state, once it has been seen in play
+@sig (self, effect: AssetRef) -> EffectStatus?
+@source_file crates/concordia-sparx/src/engine/reload.rs
+@source_line 145
+
+---
+
+@fn Reloads.effects
+@purpose Every effect seen, by reference
+@sig (self) -> dict[AssetRef, EffectStatus]
+@source_file crates/concordia-sparx/src/engine/reload.rs
+@source_line 150
+
+---
+
+@fn Reloads.sync
+@purpose Checks `effects` (and every effect seen before) whose files changed since their last check, or that are new; does...
+@sig (mut self, effects: set[AssetRef], db: AssetDb, inputs: SyncInputs) -> [AssetRef]
+@calls [concordia-assets.AssetDb.revision, Reloads.check]
+@source_file crates/concordia-sparx/src/engine/reload.rs
+@source_line 157
+
+---
+
+@fn Reloads.check
+@purpose Checks one effect if its source key moved; whether it did
+@sig (mut self, effect: AssetRef, db: AssetDb, inputs: SyncInputs) -> bool
+@calls [concordia-assets.AssetDb.source_key, concordia-assets.AssetDb.path_of, Reloads.status, fail, missing, check_source, good_kernels, swap, KernelGenerations.set, status_generation, concordia-assets.AssetDb.import]
+@source_file crates/concordia-sparx/src/engine/reload.rs
+@source_line 179
+
+---
+
+@fn Reloads.status
+@sig (mut self, effect: AssetRef, path: str) -> EffectStatus
+@source_file crates/concordia-sparx/src/engine/reload.rs
+@source_line 214
+
+---
+
+@type SyncInputs
+@kind struct
+@purpose What [`Reloads::sync`] needs from the engine
+@fields
+  root: Path — The project root
+  interfaces: InterfaceEnv — The data interfaces the engine provides
+  compiler: VfxCompiler? — The kernel compiler, if one was injected
+@source_file crates/concordia-sparx/src/engine/reload.rs
+@source_line 129
 
 ---
 
@@ -384,17 +742,27 @@
   effect: AssetRef
   seed: u64?
   playing: bool
-@methods of, restarts
+  kernels: u32 — The effect's kernel generation (a reload moves it)
+@methods of, reloaded, restarts
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-sparx/src/engine/triggers.rs
-@source_line 22
+@source_line 23
 
 ---
 
 @fn Seen.of
-@sig (effect: VfxEffect) -> Seen
+@sig (effect: VfxEffect, kernels: KernelGenerations) -> Seen
+@calls [KernelGenerations.get]
 @source_file crates/concordia-sparx/src/engine/triggers.rs
-@source_line 29
+@source_line 32
+
+---
+
+@fn Seen.reloaded
+@purpose Whether the effect's kernels were reloaded since `self` (with no restart)
+@sig (self, now: Seen) -> bool
+@source_file crates/concordia-sparx/src/engine/triggers.rs
+@source_line 42
 
 ---
 
@@ -402,7 +770,7 @@
 @purpose Whether going from `self` to `now` restarts the instance
 @sig (self, now: Seen) -> bool
 @source_file crates/concordia-sparx/src/engine/triggers.rs
-@source_line 38
+@source_line 47
 
 ---
 
@@ -412,27 +780,28 @@
 @fields
   play: VfxPlay
   session_seed: u64
+  kernels: KernelGenerations
   seen: dict[EntityId, Seen]
 @methods new, tick, drop_gone
 @implements [Debug]
 @source_file crates/concordia-sparx/src/engine/triggers.rs
-@source_line 45
+@source_line 54
 
 ---
 
 @fn Triggers.new
-@sig (play: VfxPlay, session_seed: u64) -> Triggers
+@sig (play: VfxPlay, session_seed: u64, kernels: KernelGenerations) -> Triggers
 @source_file crates/concordia-sparx/src/engine/triggers.rs
-@source_line 52
+@source_line 62
 
 ---
 
 @fn Triggers.tick
 @purpose One tick: delivered bursts join their instances, then the clock and every instance's time advance by the scaled step...
 @sig (mut self, world: World, ctx: SystemCtx) -> None
-@calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, Seen.of, Triggers.drop_gone, concordia-terra.World.signals, VfxPlay.next_step, VfxPlay.advance, VfxPlay.steps, VfxPlay.max_catch_up_ticks, concordia-terra.World.get, Seen.restarts, concordia-terra.World.insert]
+@calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, Seen.of, KernelGenerations.set_in_play, Triggers.drop_gone, concordia-terra.World.signals, VfxPlay.next_step, VfxPlay.advance, VfxPlay.steps, VfxPlay.max_catch_up_ticks, concordia-terra.World.get, Seen.restarts, Seen.reloaded, concordia-terra.World.insert]
 @source_file crates/concordia-sparx/src/engine/triggers.rs
-@source_line 62
+@source_line 73
 
 ---
 
@@ -441,7 +810,7 @@
 @sig (mut self, world: World, effects: [(EntityId, Seen)]) -> None
 @calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, concordia-terra.World.remove]
 @source_file crates/concordia-sparx/src/engine/triggers.rs
-@source_line 123
+@source_line 138
 
 ---
 
@@ -494,12 +863,29 @@
 
 ---
 
+@fn effect_path
+@purpose The project-relative path `p` names
+@sig (engine: Engine, p: VfxValidateParams) -> str ! ApiError
+@calls [concordia-api.Engine.state, concordia-api.ApiError.new, concordia-api.ApiError.at, concordia-api.ApiError.suggest]
+@source_file crates/concordia-sparx/src/engine/methods.rs
+@source_line 114
+
+---
+
+@fn report
+@sig (check: EffectCheck[None], have_assets: bool) -> VfxValidateResult
+@calls [concordia-sparx.EffectCheck.ok, concordia-sparx.AttributeLayout.bytes_per_particle]
+@source_file crates/concordia-sparx/src/engine/methods.rs
+@source_line 143
+
+---
+
 @fn register_types
 @purpose Registers the effect types: gameplay's `VfxEffect`, `VfxBurst` and `VfxRuntime`, and the `.vfx.ron` (`Effect`) and...
 @sig (registry: TypeRegistry) -> None ! RegistryError
 @calls [concordia-terra.register_component, concordia-reflect.TypeRegistry.register]
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 49
+@source_line 60
 
 ---
 
@@ -508,16 +894,34 @@
 @sig () -> [Arc[dyn Importer]]
 @calls [concordia-sparx.EffectImporter.default]
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 59
+@source_line 70
 
 ---
 
 @fn play_setup
 @purpose A play world's setup: `VfxRuntime` registered presentation-only, `vfx.triggers` in the Presentation phase and the...
 @sig (settings: VfxSettings, session_seed: u64, world: World) -> PlaySetup
+@calls [play_setup_with]
+@source_file crates/concordia-sparx/src/engine/mod.rs
+@source_line 79
+
+---
+
+@fn play_setup_with
+@purpose [`play_setup`] with the kernel generations reloads bump (each bump becomes a `VfxRuntime` generation bump on the...
+@sig (settings: VfxSettings, session_seed: u64, world: World, kernels: KernelGenerations) -> PlaySetup
 @calls [concordia-terra.World.register_presentation, VfxPlay.new, Triggers.new, concordia-terra.Schedule.new, concordia-terra.Schedule.add_in, concordia-terra.system, Triggers.tick]
 @source_file crates/concordia-sparx/src/engine/mod.rs
-@source_line 68
+@source_line 85
+
+---
+
+@fn sync_effects
+@purpose Checks the play world's effects whose files changed (or that are new) and swaps in good kernels; see [`Reloads::sync`]
+@sig (engine: Engine) -> [AssetRef]
+@calls [concordia-api.Engine.state, concordia-api.Engine.world, concordia-api.Engine.project, concordia-api.Engine.state_mut]
+@source_file crates/concordia-sparx/src/engine/mod.rs
+@source_line 176
 
 ---
 
@@ -545,6 +949,55 @@
 @calls [resolve_params]
 @source_file crates/concordia-sparx/src/engine/params.rs
 @source_line 105
+
+---
+
+@fn status_generation
+@sig (effects: dict[AssetRef, EffectStatus], effect: AssetRef) -> u32
+@source_file crates/concordia-sparx/src/engine/reload.rs
+@source_line 234
+
+---
+
+@fn check_source
+@purpose Checks the effect's files as they are now, compiling when a compiler was injected
+@sig (id: AssetId, path: str, db: AssetDb, inputs: SyncInputs) -> EffectCheck[None]
+@calls [missing, concordia-sparx/codegen.KernelStore.in_ddc, concordia-core.Ddc.new, concordia-sparx.check_effect]
+@source_file crates/concordia-sparx/src/engine/reload.rs
+@source_line 239
+
+---
+
+@fn good_kernels
+@purpose Every emitter's kernels, if the check found no problem
+@sig (check: EffectCheck[None], compiled: bool) -> dict[str, EmitterKernels]?
+@calls [concordia-sparx.EffectCheck.ok]
+@source_file crates/concordia-sparx/src/engine/reload.rs
+@source_line 268
+
+---
+
+@fn swap
+@purpose A good build replaces the kernels and bumps the generation
+@sig (effect: AssetRef, status: EffectStatus, kernels: dict[str, EmitterKernels]) -> None
+@source_file crates/concordia-sparx/src/engine/reload.rs
+@source_line 296
+
+---
+
+@fn fail
+@purpose A bad build keeps the last good kernels and the diagnostics
+@sig (effect: AssetRef, status: EffectStatus, diagnostics: [VfxDiagnostic]) -> None
+@source_file crates/concordia-sparx/src/engine/reload.rs
+@source_line 326
+
+---
+
+@fn missing
+@sig (effect: AssetRef) -> VfxDiagnostic
+@calls [concordia-sparx.VfxDiagnostic.schema]
+@source_file crates/concordia-sparx/src/engine/reload.rs
+@source_line 337
 
 ---
 

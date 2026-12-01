@@ -6,7 +6,6 @@
 @purpose The M0 methods and the helpers they share
 @depends [concordia-api, concordia-command, concordia-core, concordia-reflect, concordia-scene, concordia-terra, concordia-terra-sim, concordia-terra/storage]
 @aid_version 0.2
-@code_version git:cf1cb932
 
 ---
 
@@ -1200,7 +1199,7 @@
 
 @fn SimStep.call
 @sig (engine: Engine, ctx: CallCtx, p: SimStepParams) -> SimStepResult ! ApiError
-@calls [concordia-api.Engine.step_play, tick_of]
+@calls [concordia-api.Engine.step_play, concordia-api.Engine.after_sim, tick_of]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/sim.rs
 @source_line 135
@@ -1236,7 +1235,7 @@
 @fields
   (alias): dyn Any + Send
 @source_file crates/concordia-api/src/methods/sim.rs
-@source_line 200
+@source_line 203
 
 ---
 
@@ -2167,7 +2166,7 @@
 @sig (engine: Engine, rate: TickRate?) -> Play ! ApiError
 @calls [concordia-api.Engine.scene, concordia-terra.World.clone, concordia-terra.World.insert_resource, concordia-core.SimRng.new, start_modules, concordia-api.expand_play_spawners, concordia-terra.SimLoop.new, concordia-api.ApiError.new, concordia-api.ApiError.from_kind]
 @source_file crates/concordia-api/src/methods/sim.rs
-@source_line 154
+@source_line 157
 
 ---
 
@@ -2176,7 +2175,7 @@
 @sig (engine: Engine, world: World) -> (Schedule, [PlayState]) ! ApiError
 @calls [concordia-terra.Schedule.new, concordia-api.EngineModule.start_play_in, concordia-terra.Schedule.append]
 @source_file crates/concordia-api/src/methods/sim.rs
-@source_line 185
+@source_line 188
 
 ---
 
@@ -2184,7 +2183,7 @@
 @sig (engine: Engine) -> u64
 @calls [concordia-terra.World.resource]
 @source_file crates/concordia-api/src/methods/sim.rs
-@source_line 202
+@source_line 205
 
 ---
 
@@ -2192,7 +2191,7 @@
 @sig (engine: Engine) -> SimState
 @calls [tick_of]
 @source_file crates/concordia-api/src/methods/sim.rs
-@source_line 210
+@source_line 213
 
 ---
 
@@ -2200,7 +2199,7 @@
 @sig () -> [MethodInfo]
 @calls [concordia-api.MethodInfo.of]
 @source_file crates/concordia-api/src/methods/sim.rs
-@source_line 222
+@source_line 225
 
 ---
 

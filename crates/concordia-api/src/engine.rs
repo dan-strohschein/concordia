@@ -516,9 +516,15 @@ impl Engine {
             advanced = play.sim.advance(&mut play.world, &self.jobs, real).steps > 0;
         }
         if advanced {
-            for module in self.modules.clone() {
-                module.after_sim(self);
-            }
+            self.after_sim();
+        }
+    }
+
+    /// Runs every module's [`EngineModule::after_sim`] hook (after a real-time advance or a
+    /// `sim.step`).
+    pub(crate) fn after_sim(&mut self) {
+        for module in self.modules.clone() {
+            module.after_sim(self);
         }
     }
 

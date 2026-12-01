@@ -100,3 +100,71 @@ fn effect_import_fails_with_every_diagnostic() {
     let err = plain.import(Path::new("fx/sparks.vfx.ron")).unwrap_err();
     assert!(err.to_string().contains("no module asset"), "{err}");
 }
+
+/// A project module scaling velocity by `strength`, at `assets/vfx/modules/wobble.*`.
+const WOBBLE_DESCRIPTOR: &str = r#"ModuleDescriptor(doc: "Scales velocity.", stages: [Update],
+    reads: { "velocity": Float3 }, writes: { "velocity": Float3 },
+    params: { "strength": (ty: F32, default: F32(1.0), doc: "A factor.") })"#;
+
+const WOBBLE_SOURCE: &str = "void wobble(in WobbleReads r, inout WobbleWrites w, WobbleParams p, SparxCtx ctx)\n{\n    w.velocity = r.velocity * p.strength;\n}\n";
+
+/// An effect whose one emitter runs `module` in its Update stack.
+fn effect_using(module: &str) -> String {
+    format!(
+        r#"Effect(version: 1, emitters: {{ "e": Emitter(capacity: 16,
+            bounds: (min: (-1.0, -1.0, -1.0), max: (1.0, 1.0, 1.0)), spawn: [Rate(per_second: Lit(F32(10.0)))],
+            update_stack: [(module: "{module}", args: {{ "strength": Lit(F32(0.5)) }})], renderers: []) }})"#
+    )
+}
+
+#[test]
+fn editing_a_module_asset_reimports_the_effects_using_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut db = AssetDb::new(dir.path(), Box::new(DeterministicIdGen::new(11))).unwrap();
+    for importer in concordia_sparx::engine::importers() {
+        db.register(importer);
+    }
+    write(
+        dir.path(),
+        "assets/vfx/modules/wobble.vfxmod.ron",
+        WOBBLE_DESCRIPTOR,
+    );
+    write(dir.path(), "assets/vfx/modules/wobble.slang", WOBBLE_SOURCE);
+    let module = db
+        .import(Path::new("assets/vfx/modules/wobble.vfxmod.ron"))
+        .unwrap()
+        .id;
+    write(
+        dir.path(),
+        "assets/vfx/w.vfx.ron",
+        &effect_using(&format!("asset:{module}")),
+    );
+    // The default importers resolve the project module from its imported artifact.
+    let effect = db.import(Path::new("assets/vfx/w.vfx.ron")).unwrap();
+    let generation = db.generation(effect.id);
+
+    // Only the module's `.slang` changes: the module and the effect using it re-import.
+    let slang = dir.path().join("assets/vfx/modules/wobble.slang");
+    std::fs::write(
+        &slang,
+        WOBBLE_SOURCE.replace("* p.strength", "* p.strength * 2.0"),
+    )
+    .unwrap();
+    assert_eq!(db.on_files_changed(&[slang]), vec![module, effect.id]);
+    assert_eq!(db.generation(effect.id), generation + 1);
+
+    // A descriptor change the effect no longer fits: the effect's re-import fails naming the
+    // argument, and the last good effect stays loadable.
+    let descriptor = dir.path().join("assets/vfx/modules/wobble.vfxmod.ron");
+    std::fs::write(&descriptor, WOBBLE_DESCRIPTOR.replace("strength", "gain")).unwrap();
+    std::fs::write(
+        dir.path().join("assets/vfx/modules/wobble.slang"),
+        WOBBLE_SOURCE.replace("strength", "gain"),
+    )
+    .unwrap();
+    assert_eq!(db.on_files_changed(&[descriptor]), vec![module]);
+    let err = db.import(Path::new("assets/vfx/w.vfx.ron")).unwrap_err();
+    assert!(err.to_string().contains("args/strength"), "{err}");
+    let r: AssetRef = format!("asset:{}", effect.id).parse().unwrap();
+    assert!(db.load::<Effect>(&r, AssetKind::VfxEffect).is_ok());
+}

@@ -48,6 +48,8 @@ enum Command {
     Test(cmd::assert::TestArgs),
     /// Measure a perf scene's GPU time per pass and judge it against its budget (`perf run`).
     Perf(cmd::perf::PerfArgs),
+    /// Particle effects: `vfx validate` checks a .vfx.ron effect without a GPU.
+    Vfx(cmd::vfx::VfxArgs),
 }
 
 /// A failure with a process exit code.
@@ -88,6 +90,7 @@ fn main() -> ExitCode {
         Command::Assert(args) => cmd::assert::run_assert(&args),
         Command::Test(args) => cmd::assert::run_test(&args),
         Command::Perf(args) => cmd::perf::run(&args),
+        Command::Vfx(args) => cmd::vfx::run(&args),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

@@ -108,6 +108,7 @@ fn meshlets_survive_an_unrelated_setting_change() {
                 sub_ids: &mut sub_ids,
                 derived: &cache,
                 jobs: import_jobs().unwrap(),
+                dependencies: &Default::default(),
             })
             .unwrap();
         decode::<MeshData>(&out.artifacts["mesh/Mesh/0"].bytes)

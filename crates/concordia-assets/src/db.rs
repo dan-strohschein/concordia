@@ -1,6 +1,6 @@
 //! The asset database: sidecars, imports through the DDC, loads, listing and hot reload.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
@@ -15,7 +15,7 @@ use crate::builtin::{Builtin, BuiltinAsset};
 use crate::data::{MeshData, TextureData};
 use crate::error::{AssetError, io};
 use crate::image_importer::ImageImporter;
-use crate::importer::{AssetKind, ImportInput, Importer, SubIds, encode};
+use crate::importer::{Artifact, AssetKind, ImportInput, Importer, SubIds, encode};
 use crate::key::{PLATFORM, artifact_key, import_key};
 use crate::material::Material;
 use crate::material_importer::MaterialImporter;
@@ -76,7 +76,16 @@ pub struct AssetDb {
     setting_defaults: BTreeMap<String, serde_json::Value>,
     /// Meshes made at runtime from other derived data (`insert_derived_mesh`).
     derived_meshes: BTreeMap<AssetRef, MeshData>,
+    /// The imported assets each asset's import read, as of its last import or check.
+    dependencies: BTreeMap<AssetId, Vec<AssetId>>,
+    /// Sources being imported, innermost last (a dependency cycle is refused, not followed).
+    importing: Vec<PathBuf>,
+    /// Bumped by every import attempt (see [`AssetDb::revision`]).
+    revision: u64,
 }
+
+/// How deep dependency keys are followed (a cycle stops here instead of recursing forever).
+const MAX_DEPENDENCY_DEPTH: usize = 8;
 
 /// An artifact's kind and bytes.
 type KeptArtifact = (AssetKind, Arc<[u8]>);
@@ -155,6 +164,9 @@ impl AssetDb {
             derived_meshes: BTreeMap::new(),
             memory: ArtifactMemory::default(),
             setting_defaults: BTreeMap::new(),
+            dependencies: BTreeMap::new(),
+            importing: Vec::new(),
+            revision: 0,
         };
         db.scan()?;
         Ok(db)
@@ -226,8 +238,24 @@ impl AssetDb {
     }
 
     /// Imports `path` (project-relative): creates or updates its sidecar and fills the DDC.
+    /// The assets it depends on ([`Importer::dependencies`]) are re-imported first when their
+    /// sources changed.
     pub fn import(&mut self, path: &Path) -> Result<ImportReport, AssetError> {
+        self.revision += 1;
         let rel = relative(path)?;
+        if self.importing.contains(&rel) {
+            return Err(AssetError::Import {
+                path: rel,
+                reason: "it depends on itself".into(),
+            });
+        }
+        self.importing.push(rel.clone());
+        let report = self.import_at(rel);
+        self.importing.pop();
+        report
+    }
+
+    fn import_at(&mut self, rel: PathBuf) -> Result<ImportReport, AssetError> {
         let abs = self.root.join(&rel);
         let bytes = std::fs::read(&abs).map_err(|e| io(&abs, e))?;
         let importer = self.importer_for(&rel)?;
@@ -236,12 +264,13 @@ impl AssetDb {
             true => Sidecar::read(&sidecar_path)?,
             false => self.new_sidecar(importer.as_ref())?,
         };
+        let dependencies = self.import_dependencies(importer.as_ref(), &rel, &bytes);
         let key = import_key(
             importer.name(),
             importer.version(),
             PLATFORM,
             &self.effective_settings(importer.as_ref(), &sidecar.settings),
-            &self.keyed_bytes(importer.as_ref(), &rel, &bytes)?,
+            &self.keyed_bytes(importer.as_ref(), &rel, &bytes, 0)?,
         );
         let cached = self
             .ddc
@@ -249,8 +278,19 @@ impl AssetDb {
             .map_err(|e| AssetError::Io(e.to_string()))?
             .is_some();
         if !cached {
-            sidecar.sub_assets = self.run(importer.as_ref(), &rel, &bytes, &sidecar, &key)?;
+            sidecar.sub_assets = self.run(
+                importer.as_ref(),
+                &rel,
+                &bytes,
+                &sidecar,
+                &key,
+                &dependencies,
+            )?;
         }
+        self.dependencies.insert(
+            sidecar.id,
+            dependencies.keys().filter_map(asset_id).collect(),
+        );
         sidecar.write(&sidecar_path)?;
         let report = ImportReport {
             id: sidecar.id,
@@ -293,6 +333,7 @@ impl AssetDb {
         bytes: &[u8],
         sidecar: &Sidecar,
         key: &DdcKey,
+        dependencies: &BTreeMap<AssetRef, Artifact>,
     ) -> Result<BTreeMap<String, AssetId>, AssetError> {
         let dir = self.root.join(rel.parent().unwrap_or(Path::new("")));
         let read_relative = move |name: &str| -> Result<Vec<u8>, AssetError> {
@@ -308,6 +349,7 @@ impl AssetDb {
             sub_ids: &mut sub_ids,
             derived: &self.ddc,
             jobs: crate::importer::import_jobs()?,
+            dependencies,
         })?;
         let ddc_err = |e: concordia_core::ddc::DdcError| AssetError::Io(e.to_string());
         for (sub, artifact) in &output.artifacts {
@@ -389,7 +431,7 @@ impl AssetDb {
             let report = match (attempt, self.keys.get(id)) {
                 (0, Some(key)) => *key,
                 (0, None) => {
-                    let key = self.key_of(&record)?;
+                    let key = self.key_of(&record, 0)?;
                     self.keys.insert(*id, key);
                     key
                 }
@@ -416,7 +458,7 @@ impl AssetDb {
         Err(AssetError::NotFound(reference.to_string()))
     }
 
-    fn key_of(&self, record: &Record) -> Result<DdcKey, AssetError> {
+    fn key_of(&self, record: &Record, depth: usize) -> Result<DdcKey, AssetError> {
         let abs = self.root.join(&record.path);
         let bytes = std::fs::read(&abs).map_err(|e| io(&abs, e))?;
         let importer = self.importer_for(&record.path)?;
@@ -425,20 +467,97 @@ impl AssetDb {
             importer.version(),
             PLATFORM,
             &self.effective_settings(importer.as_ref(), &record.sidecar.settings),
-            &self.keyed_bytes(importer.as_ref(), &record.path, &bytes)?,
+            &self.keyed_bytes(importer.as_ref(), &record.path, &bytes, depth)?,
         ))
     }
 
-    /// What the import key hashes: the source alone, or with companions the source's length, its
-    /// bytes, then each companion's name and length and bytes (a marker when it is missing).
+    /// The import key asset `id`'s files give now (its source, companions, settings and the
+    /// sources of what it depends on), whether or not it has been re-imported since they changed.
+    pub fn source_key(&self, id: AssetId) -> Result<DdcKey, AssetError> {
+        let record = self
+            .records
+            .get(&id)
+            .ok_or_else(|| AssetError::NotFound(format!("asset:{id}")))?;
+        self.key_of(record, 0)
+    }
+
+    /// Bumped by every import attempt, successful or not (an import, a re-import a load needed,
+    /// a reported file change): when it hasn't moved, no source was looked at again.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// Re-imports the dependencies of `rel` whose sources changed and returns their main
+    /// artifacts (one that fails to import or load is left out, and the importer reports it).
+    fn import_dependencies(
+        &mut self,
+        importer: &dyn Importer,
+        rel: &Path,
+        bytes: &[u8],
+    ) -> BTreeMap<AssetRef, Artifact> {
+        let mut out = BTreeMap::new();
+        for reference in importer.dependencies(rel, bytes) {
+            let Some(record) = asset_id(&reference)
+                .and_then(|id| self.records.get(&id))
+                .cloned()
+            else {
+                continue;
+            };
+            let id = record.sidecar.id;
+            let stale = self.key_of(&record, 0).ok() != self.keys.get(&id).copied();
+            if stale && let Err(e) = self.import(&record.path) {
+                tracing::debug!(target: "concordia::assets", path = %record.path.display(), error = %e, "dependency failed to import");
+                continue;
+            }
+            match self.load_artifact(&reference) {
+                Ok((kind, bytes)) => {
+                    out.insert(reference, Artifact { kind, bytes });
+                }
+                Err(e) => {
+                    tracing::debug!(target: "concordia::assets", reference = %reference, error = %e, "dependency failed to load");
+                }
+            }
+        }
+        out
+    }
+
+    /// The imported assets `id`'s import reads: as of its last import, or read from its source.
+    fn dependency_ids(&mut self, id: AssetId) -> Vec<AssetId> {
+        if let Some(known) = self.dependencies.get(&id) {
+            return known.clone();
+        }
+        let Some(record) = self.records.get(&id) else {
+            return Vec::new();
+        };
+        let found = match (
+            self.importer_for(&record.path),
+            std::fs::read(self.root.join(&record.path)),
+        ) {
+            (Ok(importer), Ok(bytes)) => importer
+                .dependencies(&record.path, &bytes)
+                .iter()
+                .filter_map(asset_id)
+                .collect(),
+            _ => Vec::new(),
+        };
+        self.dependencies.insert(id, found.clone());
+        found
+    }
+
+    /// What the import key hashes: the source alone, or with companions or dependencies the
+    /// source's length, its bytes, each companion's name and length and bytes (a marker when it
+    /// is missing), then each dependency's reference and current source key (a marker when it
+    /// isn't imported).
     fn keyed_bytes(
         &self,
         importer: &dyn Importer,
         rel: &Path,
         bytes: &[u8],
+        depth: usize,
     ) -> Result<Vec<u8>, AssetError> {
         let companions = importer.companions(rel);
-        if companions.is_empty() {
+        let dependencies = importer.dependencies(rel, bytes);
+        if companions.is_empty() && dependencies.is_empty() {
             return Ok(bytes.to_vec());
         }
         let dir = self.root.join(rel.parent().unwrap_or(Path::new("")));
@@ -459,7 +578,24 @@ impl AssetDb {
                 Err(e) => return Err(io(&file, e)),
             }
         }
+        for reference in dependencies {
+            let name = reference.to_string();
+            keyed.extend_from_slice(&(name.len() as u64).to_le_bytes());
+            keyed.extend_from_slice(name.as_bytes());
+            match self.dependency_key(&reference, depth + 1) {
+                Some(key) => keyed.extend_from_slice(key.to_string().as_bytes()),
+                None => keyed.extend_from_slice(&u64::MAX.to_le_bytes()),
+            }
+        }
         Ok(keyed)
+    }
+
+    /// A dependency's current source key, or `None` when it isn't imported (or too deep).
+    fn dependency_key(&self, reference: &AssetRef, depth: usize) -> Option<DdcKey> {
+        let record = asset_id(reference).and_then(|id| self.records.get(&id))?;
+        (depth <= MAX_DEPENDENCY_DEPTH)
+            .then(|| self.key_of(record, depth).ok())
+            .flatten()
     }
 
     fn load_as<T: DeserializeOwned>(
@@ -561,29 +697,58 @@ impl AssetDb {
         self.generations.get(&id).copied().unwrap_or(0)
     }
 
-    /// Re-imports assets whose source or sidecar changed; returns their ids (failures are logged and skipped).
+    /// Re-imports assets whose source, sidecar or a companion changed, then the assets depending
+    /// on them, round by round; returns the ids re-imported, in that order (failures are logged
+    /// and skipped, and the last good artifacts stay).
     pub fn on_files_changed(&mut self, changed: &[PathBuf]) -> Vec<AssetId> {
         let canonical = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
         let changed: Vec<PathBuf> = changed.iter().map(|p| canonical(p)).collect();
-        let touched: Vec<(AssetId, PathBuf)> = self
+        let mut round: Vec<AssetId> = self
             .records
             .iter()
             .filter(|(_, r)| {
-                let abs = canonical(&self.root.join(&r.path));
-                changed.contains(&abs) || changed.contains(&Sidecar::path_for(&abs))
+                self.source_files(r)
+                    .iter()
+                    .any(|f| changed.contains(&canonical(f)))
             })
-            .map(|(id, r)| (*id, r.path.clone()))
+            .map(|(id, _)| *id)
             .collect();
+        let mut attempted = BTreeSet::new();
         let mut reloaded = Vec::new();
-        for (id, path) in touched {
-            match self.import(&path) {
-                Ok(_) => reloaded.push(id),
-                Err(e) => {
-                    tracing::warn!(target: "concordia::assets", path = %path.display(), error = %e, "re-import failed")
+        while !round.is_empty() {
+            for &id in &round {
+                attempted.insert(id);
+                let Some(path) = self.records.get(&id).map(|r| r.path.clone()) else {
+                    continue;
+                };
+                match self.import(&path) {
+                    Ok(_) => reloaded.push(id),
+                    Err(e) => {
+                        tracing::warn!(target: "concordia::assets", path = %path.display(), error = %e, "re-import failed")
+                    }
                 }
             }
+            let ids: Vec<AssetId> = self.records.keys().copied().collect();
+            round = ids
+                .into_iter()
+                .filter(|id| !attempted.contains(id))
+                .filter(|&id| self.dependency_ids(id).iter().any(|d| round.contains(d)))
+                .collect();
         }
         reloaded
+    }
+
+    /// A record's files: its source, its sidecar and its companions.
+    fn source_files(&self, record: &Record) -> Vec<PathBuf> {
+        let abs = self.root.join(&record.path);
+        let dir = abs.parent().map(Path::to_path_buf).unwrap_or_default();
+        let companions = self
+            .importer_for(&record.path)
+            .map(|i| i.companions(&record.path))
+            .unwrap_or_default();
+        let mut files = vec![Sidecar::path_for(&abs), abs];
+        files.extend(companions.iter().map(|c| dir.join(c)));
+        files
     }
 
     /// An imported asset's sub-asset paths and effective import settings (crate-internal).
@@ -611,6 +776,14 @@ impl AssetDb {
                 sub_assets: r.sidecar.sub_assets.keys().cloned().collect(),
             })
             .collect()
+    }
+}
+
+/// The asset a reference names (`None` for built-ins).
+fn asset_id(reference: &AssetRef) -> Option<AssetId> {
+    match reference {
+        AssetRef::Asset { id, .. } => Some(*id),
+        AssetRef::Builtin { .. } => None,
     }
 }
 

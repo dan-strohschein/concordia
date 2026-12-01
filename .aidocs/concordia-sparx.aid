@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Sparx particle effects without the GPU: the `.vfx.ron` effect format and its validation
-@depends [concordia-assets, concordia-core, concordia-reflect, concordia-scene, concordia-sparx/interface, concordia-sparx/reference]
+@depends [concordia-assets, concordia-core, concordia-reflect, concordia-scene, concordia-sparx/codegen, concordia-sparx/interface, concordia-sparx/reference]
 @aid_version 0.2
 
 ---
@@ -84,7 +84,7 @@
 @type str
 @value "vfxmod.ron"
 @source_file crates/concordia-sparx/src/module_import.rs
-@source_line 18
+@source_line 20
 
 ---
 
@@ -112,6 +112,77 @@
 @value "asset:"
 @source_file crates/concordia-sparx/src/validate.rs
 @source_line 39
+
+---
+
+@type NoProjectModules
+@kind struct
+@purpose Resolves no `asset:` module
+@methods project_module
+@implements [Debug, Clone, Copy, Default, ProjectModules]
+@source_file crates/concordia-sparx/src/check.rs
+@source_line 26
+
+---
+
+@fn NoProjectModules.project_module
+@sig (self, _: str) -> (ProjectModule, str)? ! str
+@trait_impl ProjectModules
+@source_file crates/concordia-sparx/src/check.rs
+@source_line 29
+
+---
+
+@type Compile
+@kind struct
+@purpose How kernels are compiled: the compiler, its target and where sources are stored
+@generic_params M
+@fields
+  compiler: dyn KernelCompiler[Module=M] — The compiler (the engine's adapter over its cached shader compiler)
+  target: KernelTarget — The target
+  store: KernelStore — Where generated sources are written
+@source_file crates/concordia-sparx/src/check.rs
+@source_line 35
+
+---
+
+@type EmitterCheck
+@kind struct
+@purpose One emitter as checked
+@generic_params M
+@fields
+  name: str — Its name
+  capacity: u32 — Its capacity
+  layout: AttributeLayout? — Its attribute layout, when the emitter has no problems
+  kernels: GeneratedKernels? — Its generated kernels, when the emitter has no problems
+  compiled: CompiledKernels[M]? — Its compiled kernels, when a compiler ran and they compiled
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-sparx/src/check.rs
+@source_line 46
+
+---
+
+@type EffectCheck
+@kind struct
+@purpose An effect as checked
+@generic_params M
+@fields
+  effect: Effect? — The effect, when it reads structurally
+  diagnostics: [VfxDiagnostic] — Every problem, located in the files
+  emitters: [EmitterCheck[M]] — Every emitter, by name
+  compiled: bool — Whether kernels were compiled (a compiler was given)
+@methods ok
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-sparx/src/check.rs
+@source_line 61
+
+---
+
+@fn EffectCheck.ok
+@purpose No problems
+@sig (self) -> bool
+@source_file crates/concordia-sparx/src/check.rs
+@source_line 74
 
 ---
 
@@ -159,10 +230,10 @@
 @purpose The effect importer: `*.vfx.ron`, version 1, no settings, one main `VfxEffect` artifact
 @fields
   modules: Arc[dyn ModuleResolver + Send + Sync]
-@methods new, default, fmt, name, version, extensions, default_settings, import
+@methods new, default, fmt, name, version, extensions, default_settings, dependencies, import
 @implements [Clone, Default, Debug, Importer]
 @source_file crates/concordia-sparx/src/effect_import.rs
-@source_line 25
+@source_line 33
 
 ---
 
@@ -170,7 +241,7 @@
 @purpose An importer resolving `asset:` modules through `modules`
 @sig (modules: Arc[dyn ModuleResolver + Send + Sync]) -> EffectImporter
 @source_file crates/concordia-sparx/src/effect_import.rs
-@source_line 31
+@source_line 39
 
 ---
 
@@ -179,7 +250,7 @@
 @calls [EffectImporter.new]
 @trait_impl Default
 @source_file crates/concordia-sparx/src/effect_import.rs
-@source_line 37
+@source_line 45
 
 ---
 
@@ -187,7 +258,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Debug
 @source_file crates/concordia-sparx/src/effect_import.rs
-@source_line 43
+@source_line 51
 
 ---
 
@@ -195,7 +266,7 @@
 @sig (self) -> str
 @trait_impl Importer
 @source_file crates/concordia-sparx/src/effect_import.rs
-@source_line 49
+@source_line 57
 
 ---
 
@@ -203,7 +274,7 @@
 @sig (self) -> u32
 @trait_impl Importer
 @source_file crates/concordia-sparx/src/effect_import.rs
-@source_line 53
+@source_line 61
 
 ---
 
@@ -211,7 +282,7 @@
 @sig (self) -> [str]
 @trait_impl Importer
 @source_file crates/concordia-sparx/src/effect_import.rs
-@source_line 57
+@source_line 65
 
 ---
 
@@ -219,7 +290,16 @@
 @sig (self) -> Value
 @trait_impl Importer
 @source_file crates/concordia-sparx/src/effect_import.rs
-@source_line 61
+@source_line 69
+
+---
+
+@fn EffectImporter.dependencies
+@sig (self, _path: Path, bytes: bytes) -> [AssetRef]
+@calls [read_effect, effect_assets]
+@trait_impl Importer
+@source_file crates/concordia-sparx/src/effect_import.rs
+@source_line 73
 
 ---
 
@@ -228,7 +308,29 @@
 @calls [read_effect_with, effect_import::describe, concordia-assets.encode]
 @trait_impl Importer
 @source_file crates/concordia-sparx/src/effect_import.rs
-@source_line 65
+@source_line 81
+
+---
+
+@type Imported
+@kind struct
+@purpose `asset:` modules from the import's dependency artifacts, else from `fallback`
+@fields
+  artifacts: dict[AssetRef, Artifact]
+  fallback: dyn ModuleResolver + Send + Sync
+@methods resolve_asset
+@implements [ModuleResolver]
+@source_file crates/concordia-sparx/src/effect_import.rs
+@source_line 130
+
+---
+
+@fn Imported.resolve_asset
+@sig (self, reference: str) -> ModuleDescriptor? ! str
+@calls [concordia-assets.importer::decode, ModuleResolver.resolve_asset]
+@trait_impl ModuleResolver
+@source_file crates/concordia-sparx/src/effect_import.rs
+@source_line 136
 
 ---
 
@@ -554,7 +656,7 @@
 @purpose Slots per instance
 @sig (self) -> u32
 @source_file crates/concordia-sparx/src/layout.rs
-@source_line 305
+@source_line 306
 
 ---
 
@@ -562,7 +664,7 @@
 @purpose The allocated attributes in layout order
 @sig (self) -> [AttributeRegion]
 @source_file crates/concordia-sparx/src/layout.rs
-@source_line 310
+@source_line 311
 
 ---
 
@@ -570,7 +672,7 @@
 @purpose The region of `name`, if allocated
 @sig (self, name: str) -> AttributeRegion?
 @source_file crates/concordia-sparx/src/layout.rs
-@source_line 315
+@source_line 316
 
 ---
 
@@ -578,7 +680,7 @@
 @purpose GPU bytes per particle slot (the sum of strides; what `vfx.validate` reports)
 @sig (self) -> u32
 @source_file crates/concordia-sparx/src/layout.rs
-@source_line 320
+@source_line 321
 
 ---
 
@@ -586,7 +688,7 @@
 @purpose Bytes of one instance's pool (every region, padded to 16)
 @sig (self) -> u64
 @source_file crates/concordia-sparx/src/layout.rs
-@source_line 325
+@source_line 326
 
 ---
 
@@ -594,7 +696,7 @@
 @purpose Where instance `n`'s pool starts in the definition's shared buffer
 @sig (self, n: u32) -> u64
 @source_file crates/concordia-sparx/src/layout.rs
-@source_line 330
+@source_line 331
 
 ---
 
@@ -603,7 +705,7 @@
 @sig (self) -> str
 @calls [slang_type]
 @source_file crates/concordia-sparx/src/layout.rs
-@source_line 340
+@source_line 341
 
 ---
 
@@ -709,7 +811,29 @@
   source: str — The linted source
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-sparx/src/module_import.rs
-@source_line 22
+@source_line 24
+
+---
+
+@type ModuleSources
+@kind struct
+@purpose Project modules read from their files now (descriptor and `.slang`), found by `asset:<id>` through the database's...
+@fields
+  root: Path — The project root
+  db: AssetDb — The project's asset database (its id → path index)
+@methods project_module
+@implements [Debug, Clone, Copy, ProjectModules]
+@source_file crates/concordia-sparx/src/module_import.rs
+@source_line 109
+
+---
+
+@fn ModuleSources.project_module
+@sig (self, reference: str) -> (ProjectModule, str)? ! str
+@calls [concordia-assets.AssetDb.path_of, module_name, slashed, read_project_module]
+@trait_impl ProjectModules
+@source_file crates/concordia-sparx/src/module_import.rs
+@source_line 117
 
 ---
 
@@ -719,7 +843,7 @@
 @methods name, version, extensions, default_settings, companions, import
 @implements [Debug, Clone, Copy, Default, Importer]
 @source_file crates/concordia-sparx/src/module_import.rs
-@source_line 105
+@source_line 145
 
 ---
 
@@ -727,7 +851,7 @@
 @sig (self) -> str
 @trait_impl Importer
 @source_file crates/concordia-sparx/src/module_import.rs
-@source_line 108
+@source_line 148
 
 ---
 
@@ -735,7 +859,7 @@
 @sig (self) -> u32
 @trait_impl Importer
 @source_file crates/concordia-sparx/src/module_import.rs
-@source_line 112
+@source_line 152
 
 ---
 
@@ -743,7 +867,7 @@
 @sig (self) -> [str]
 @trait_impl Importer
 @source_file crates/concordia-sparx/src/module_import.rs
-@source_line 116
+@source_line 156
 
 ---
 
@@ -751,7 +875,7 @@
 @sig (self) -> Value
 @trait_impl Importer
 @source_file crates/concordia-sparx/src/module_import.rs
-@source_line 120
+@source_line 160
 
 ---
 
@@ -760,7 +884,7 @@
 @calls [module_name]
 @trait_impl Importer
 @source_file crates/concordia-sparx/src/module_import.rs
-@source_line 124
+@source_line 164
 
 ---
 
@@ -769,7 +893,7 @@
 @calls [VfxModuleImporter.companions, read_project_module, concordia-assets.encode]
 @trait_impl Importer
 @source_file crates/concordia-sparx/src/module_import.rs
-@source_line 130
+@source_line 170
 
 ---
 
@@ -837,7 +961,7 @@
   | Schema — The file's shape, ranges, names and references
   | Contract — The module contract: stages, reads before writes, agreeing types, pure module source
   | Compile — Generating or compiling an emitter's kernels (`codegen`)
-@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize]
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/validate.rs
 @source_line 72
 
@@ -853,9 +977,22 @@
   file: str — The file: a module's source, or `<effect path>#<emitter>` for generated glue
   line: u32 — 1-based line (0: unknown)
   col: u32 — 1-based column (0: unknown)
-@implements [Debug, Clone, PartialEq, Eq, Serialize]
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/validate.rs
 @source_line 83
+
+---
+
+@type SourceLocation
+@kind struct
+@purpose A position in a source file
+@fields
+  file: str — The file, project-relative (a module's source, the effect, or `<effect>#<emitter>` for generated glue)
+  line: u32 — 1-based line (0: unknown)
+  col: u32 — 1-based column (0: unknown)
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/validate.rs
+@source_line 101
 
 ---
 
@@ -868,17 +1005,18 @@
   message: str — What is wrong
   suggestion: str? — How to fix it, when there is a likely fix
   compile: CompileSite? — For `Compile` diagnostics: the module, emitter, stage, file, line and column
+  location: SourceLocation? — Where it is in the files (set by `vfx.validate` and reloads; see [`locate`])
 @methods schema, contract, compile, suggesting
-@implements [Debug, Clone, PartialEq, Eq, Serialize]
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 100
+@source_line 113
 
 ---
 
 @fn VfxDiagnostic.schema
 @sig (path: impl Into[str], message: impl Into[str]) -> VfxDiagnostic
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 115
+@source_line 131
 
 ---
 
@@ -886,7 +1024,7 @@
 @sig (path: impl Into[str], message: impl Into[str]) -> VfxDiagnostic
 @calls [VfxDiagnostic.schema]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 125
+@source_line 142
 
 ---
 
@@ -894,14 +1032,14 @@
 @sig (path: impl Into[str], message: impl Into[str]) -> VfxDiagnostic
 @calls [VfxDiagnostic.schema]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 132
+@source_line 149
 
 ---
 
 @fn VfxDiagnostic.suggesting
 @sig (self, suggestion: str?) -> VfxDiagnostic
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 139
+@source_line 156
 
 ---
 
@@ -914,7 +1052,7 @@
 @methods all_builtins, of
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 194
+@source_line 217
 
 ---
 
@@ -923,7 +1061,7 @@
 @sig () -> InterfaceEnv
 @calls [concordia-sparx/interface.InterfaceRegistry.builtins, InterfaceEnv.of]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 203
+@source_line 226
 
 ---
 
@@ -932,7 +1070,7 @@
 @sig (registry: InterfaceRegistry, provided: set[Requirement]) -> InterfaceEnv
 @calls [concordia-sparx/interface.InterfaceRegistry.available, concordia-sparx/interface.InterfaceRegistry.unavailable]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 210
+@source_line 233
 
 ---
 
@@ -946,7 +1084,7 @@
   samples_textures: bool
 @methods check, check_literal, what
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 453
+@source_line 476
 
 ---
 
@@ -954,7 +1092,7 @@
 @sig (self, effect: Effect, arg: ParamValue, at: str, out: [VfxDiagnostic]) -> None
 @calls [Arg.check_literal, Value.ty, VfxDiagnostic.schema, Arg.what, VfxDiagnostic.suggesting]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 461
+@source_line 484
 
 ---
 
@@ -963,14 +1101,32 @@
 @sig (self, value: Value, at: str, out: [VfxDiagnostic]) -> None
 @calls [Value.ty, VfxDiagnostic.schema, Arg.what, VfxDiagnostic.suggesting, components]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 529
+@source_line 552
 
 ---
 
 @fn Arg.what
 @sig (self) -> str
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 572
+@source_line 595
+
+---
+
+@trait ProjectModules
+@purpose Where `asset:` modules come from: the module and the project-relative file its source is reported at, `None` when...
+@requires
+  fn project_module(self, reference: str) -> (ProjectModule, str)? ! str
+@implementors [NoProjectModules, ModuleSources]
+@source_file crates/concordia-sparx/src/check.rs
+@source_line 19
+
+---
+
+@fn ProjectModules.project_module
+@purpose The module `reference` names
+@sig (self, reference: str) -> (ProjectModule, str)? ! str
+@source_file crates/concordia-sparx/src/check.rs
+@source_line 21
 
 ---
 
@@ -978,7 +1134,7 @@
 @purpose Maps an `asset:` module reference to its descriptor (11.3b's `VfxModuleImporter` plugs in here)
 @requires
   fn resolve_asset(self, reference: str) -> ModuleDescriptor? ! str
-@implementors [NoAssetModules]
+@implementors [Imported, NoAssetModules]
 @source_file crates/concordia-sparx/src/validate.rs
 @source_line 45
 
@@ -989,6 +1145,41 @@
 @sig (self, reference: str) -> ModuleDescriptor? ! str
 @source_file crates/concordia-sparx/src/validate.rs
 @source_line 47
+
+---
+
+@fn check_effect
+@purpose Checks the effect at project-relative `path` whose text is `text`: every diagnostic is collected and located...
+@sig [M](path: str, text: str, modules: dyn ProjectModules, interfaces: InterfaceEnv, compile: Compile[M]?) -> EffectCheck[M]
+@calls [read_effect_shape, check::located, ProjectModules.project_module, validate_for, kernel_inputs, pointer, emitter_kernels]
+@source_file crates/concordia-sparx/src/check.rs
+@source_line 83
+
+---
+
+@fn emitter_kernels
+@purpose Generates (and compiles) one sound emitter's kernels into `check`
+@sig [M](path: str, effect: Effect, inputs: KernelInputs, compile: Compile[M]?, check: EmitterCheck[M], diagnostics: [VfxDiagnostic]) -> None
+@calls [concordia-sparx/codegen.layout_for, concordia-sparx/codegen.assemble, concordia-sparx/codegen.compile_kernels]
+@source_file crates/concordia-sparx/src/check.rs
+@source_line 140
+
+---
+
+@fn kernel_inputs
+@purpose The built-ins and interfaces plus every `asset:` module the effect names that resolves
+@sig (effect: Effect, modules: dyn ProjectModules) -> KernelInputs
+@calls [concordia-sparx/codegen.KernelInputs.builtins, ProjectModules.project_module, concordia-sparx/codegen.KernelInputs.with_module, concordia-sparx/codegen.ModuleCode.project]
+@source_file crates/concordia-sparx/src/check.rs
+@source_line 170
+
+---
+
+@fn check::located
+@sig [M](out: EffectCheck[M], path: str, text: str) -> EffectCheck[M]
+@calls [locate]
+@source_file crates/concordia-sparx/src/check.rs
+@source_line 186
 
 ---
 
@@ -1090,11 +1281,19 @@
 
 ---
 
+@fn effect_assets
+@purpose The imported assets an effect names: `asset:` modules, and `asset:` textures and curves in module arguments, each...
+@sig (effect: Effect) -> [AssetRef]
+@source_file crates/concordia-sparx/src/effect_import.rs
+@source_line 107
+
+---
+
 @fn effect_import::describe
 @purpose One line per diagnostic: `path: message (suggestion)`
 @sig (problems: [VfxDiagnostic]) -> str
 @source_file crates/concordia-sparx/src/effect_import.rs
-@source_line 86
+@source_line 152
 
 ---
 
@@ -1210,16 +1409,16 @@
 @purpose The module name a descriptor path gives (`cool` for `…/cool.vfxmod.ron`).
 @sig (path: Path) -> str?
 @source_file crates/concordia-sparx/src/module_import.rs
-@source_line 32
+@source_line 34
 
 ---
 
 @fn read_project_module
 @purpose Reads a project module from its descriptor and source text, or every problem found
 @sig (path: Path, descriptor_text: str, source: str) -> ProjectModule ! [VfxDiagnostic]
-@calls [slashed, module_name, VfxDiagnostic.schema, is_identifier, read_module, located, lint_module_source, module_signature, VfxDiagnostic.contract]
+@calls [slashed, module_name, VfxDiagnostic.schema, is_identifier, read_module, module_import::located, lint_module_source, module_signature, VfxDiagnostic.contract]
 @source_file crates/concordia-sparx/src/module_import.rs
-@source_line 40
+@source_line 42
 
 ---
 
@@ -1228,7 +1427,7 @@
 @sig (db: AssetDb, reference: str) -> ProjectModule? ! str
 @calls [concordia-assets.AssetDb.load]
 @source_file crates/concordia-sparx/src/module_import.rs
-@source_line 91
+@source_line 93
 
 ---
 
@@ -1236,14 +1435,14 @@
 @purpose One diagnostic as a line of an import error
 @sig (d: VfxDiagnostic) -> str
 @source_file crates/concordia-sparx/src/module_import.rs
-@source_line 162
+@source_line 202
 
 ---
 
 @fn slashed
 @sig (path: Path) -> str
 @source_file crates/concordia-sparx/src/module_import.rs
-@source_line 169
+@source_line 209
 
 ---
 
@@ -1251,33 +1450,16 @@
 @purpose Whether `name` is a Slang identifier
 @sig (name: str) -> bool
 @source_file crates/concordia-sparx/src/module_import.rs
-@source_line 174
+@source_line 214
 
 ---
 
-@fn located
+@fn module_import::located
 @purpose `d` with its message prefixed `<file>:<line>: `
 @sig (file: str, text: str, d: VfxDiagnostic) -> VfxDiagnostic
 @calls [line_of]
 @source_file crates/concordia-sparx/src/module_import.rs
-@source_line 183
-
----
-
-@fn line_of
-@purpose The 1-based line a diagnostic points at: a syntax error's own line, else its JSON Pointer followed through the...
-@sig (text: str, d: VfxDiagnostic) -> usize
-@calls [pointer_line]
-@source_file crates/concordia-sparx/src/module_import.rs
-@source_line 193
-
----
-
-@fn pointer_line
-@purpose Finds each key of `pointer` in turn, each at or after the line of the one before
-@sig (text: str, pointer: str) -> usize
-@source_file crates/concordia-sparx/src/module_import.rs
-@source_line 203
+@source_line 223
 
 ---
 
@@ -1329,7 +1511,7 @@
 @sig (text: str) -> Effect ! [VfxDiagnostic]
 @calls [read_checked]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 148
+@source_line 165
 
 ---
 
@@ -1338,7 +1520,16 @@
 @sig (text: str, modules: dyn ModuleResolver) -> Effect ! [VfxDiagnostic]
 @calls [read_checked, validate_with]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 154
+@source_line 171
+
+---
+
+@fn read_effect_shape
+@purpose Reads `.vfx.ron` text into the effect model with no checks beyond its shape (syntax, fields and types), so every...
+@sig (text: str) -> Effect ! [VfxDiagnostic]
+@calls [read_checked]
+@source_file crates/concordia-sparx/src/validate.rs
+@source_line 180
 
 ---
 
@@ -1346,7 +1537,7 @@
 @sig (text: str, check: fn(Effect) -> [VfxDiagnostic]) -> Effect ! [VfxDiagnostic]
 @calls [concordia-scene.document_json, from_scene, concordia-reflect.validate_json_all, VfxDiagnostic.schema]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 161
+@source_line 184
 
 ---
 
@@ -1355,7 +1546,7 @@
 @sig (effect: Effect, modules: dyn ModuleResolver) -> [VfxDiagnostic]
 @calls [validate_for, InterfaceEnv.all_builtins]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 188
+@source_line 211
 
 ---
 
@@ -1364,7 +1555,7 @@
 @sig (effect: Effect, modules: dyn ModuleResolver, interfaces: InterfaceEnv) -> [VfxDiagnostic]
 @calls [validate, check_emitter_modules, pointer]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 221
+@source_line 244
 
 ---
 
@@ -1373,7 +1564,7 @@
 @sig (stack: [StackModule], at: str, interfaces: InterfaceEnv, out: [VfxDiagnostic]) -> None
 @calls [concordia-sparx/interface.Requirement.describe, VfxDiagnostic.contract, VfxDiagnostic.suggesting]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 242
+@source_line 265
 
 ---
 
@@ -1381,7 +1572,7 @@
 @sig (effect: Effect, emitter: Emitter, at: str, modules: dyn ModuleResolver, interfaces: InterfaceEnv, out: [VfxDiagnostic]) -> None
 @calls [resolve, check_args, resolved_stack, check_unavailable, check_stacks]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 276
+@source_line 299
 
 ---
 
@@ -1389,7 +1580,7 @@
 @purpose The stack for the contract, if every module in it resolved
 @sig (uses: [ModuleUse], found: [ModuleDescriptor?]) -> [StackModule]?
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 323
+@source_line 346
 
 ---
 
@@ -1398,7 +1589,7 @@
 @sig (reference: str, modules: dyn ModuleResolver, at: str, out: [VfxDiagnostic]) -> ModuleDescriptor?
 @calls [builtin_module, VfxDiagnostic.schema, VfxDiagnostic.suggesting, builtin_suggestion, read_module, ModuleResolver.resolve_asset]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 339
+@source_line 362
 
 ---
 
@@ -1407,7 +1598,7 @@
 @sig (reference: str) -> str
 @calls [builtin_module, concordia-core.did_you_mean]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 399
+@source_line 422
 
 ---
 
@@ -1416,7 +1607,7 @@
 @sig (effect: Effect, used: ModuleUse, descriptor: ModuleDescriptor, at: str, out: [VfxDiagnostic]) -> None
 @calls [pointer, concordia-core.did_you_mean, VfxDiagnostic.schema, VfxDiagnostic.suggesting, Arg.check]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 417
+@source_line 440
 
 ---
 
@@ -1424,7 +1615,7 @@
 @purpose A literal's components as `f64` (exact for every `f32`, `u32` and `i32`)
 @sig (value: Value) -> [f64]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 578
+@source_line 601
 
 ---
 
@@ -1433,7 +1624,7 @@
 @sig (effect: Effect) -> [VfxDiagnostic]
 @calls [check_name, pointer, check_emitter]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 590
+@source_line 613
 
 ---
 
@@ -1441,7 +1632,7 @@
 @sig (effect: Effect, emitter: Emitter, at: str, out: [VfxDiagnostic]) -> None
 @calls [check_bounds, check_positive, check_spawn, pointer, check_name, is_reserved_attribute, VfxDiagnostic.schema, VfxDiagnostic.suggesting, check_module]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 603
+@source_line 626
 
 ---
 
@@ -1449,7 +1640,7 @@
 @sig (emitter: Emitter, at: str, out: [VfxDiagnostic]) -> None
 @calls [VfxDiagnostic.schema, VfxDiagnostic.suggesting]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 639
+@source_line 662
 
 ---
 
@@ -1457,7 +1648,7 @@
 @sig (value: f32, at: str, what: str, out: [VfxDiagnostic]) -> None
 @calls [VfxDiagnostic.schema]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 656
+@source_line 679
 
 ---
 
@@ -1465,7 +1656,7 @@
 @sig (effect: Effect, rule: SpawnRule, at: str, out: [VfxDiagnostic]) -> None
 @calls [check_rate, VfxDiagnostic.schema]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 665
+@source_line 688
 
 ---
 
@@ -1474,7 +1665,7 @@
 @sig (effect: Effect, rate: ParamValue, at: str, out: [VfxDiagnostic]) -> None
 @calls [check_rate_value, validate::check_param, VfxDiagnostic.schema, VfxDiagnostic.suggesting, binding_outside_component]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 690
+@source_line 713
 
 ---
 
@@ -1482,7 +1673,7 @@
 @sig (value: Value, at: str, out: [VfxDiagnostic]) -> None
 @calls [VfxDiagnostic.schema, Value.ty, VfxDiagnostic.suggesting]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 707
+@source_line 730
 
 ---
 
@@ -1490,7 +1681,7 @@
 @sig (effect: Effect, module: ModuleUse, at: str, out: [VfxDiagnostic]) -> None
 @calls [pointer, check_name, validate::check_param, check_curve_and_binding, Value.ty, VfxDiagnostic.schema]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 721
+@source_line 744
 
 ---
 
@@ -1499,7 +1690,7 @@
 @sig (value: ParamValue, at: str, out: [VfxDiagnostic]) -> None
 @calls [concordia-sparx/interface.parse_curve, VfxDiagnostic.schema, VfxDiagnostic.suggesting, binding_outside_component]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 739
+@source_line 762
 
 ---
 
@@ -1508,7 +1699,7 @@
 @sig (at: str) -> VfxDiagnostic
 @calls [VfxDiagnostic.schema, VfxDiagnostic.suggesting]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 758
+@source_line 781
 
 ---
 
@@ -1517,7 +1708,7 @@
 @sig (effect: Effect, value: ParamValue, at: str, out: [VfxDiagnostic]) -> None
 @calls [concordia-core.did_you_mean, VfxDiagnostic.schema, VfxDiagnostic.suggesting]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 770
+@source_line 793
 
 ---
 
@@ -1526,7 +1717,7 @@
 @sig (name: str, at: str, out: [VfxDiagnostic]) -> None
 @calls [VfxDiagnostic.schema, VfxDiagnostic.suggesting]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 792
+@source_line 815
 
 ---
 
@@ -1534,7 +1725,7 @@
 @sig (e: ReflectError) -> VfxDiagnostic
 @calls [concordia-core.did_you_mean, VfxDiagnostic.schema, pointer, VfxDiagnostic.suggesting]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 812
+@source_line 835
 
 ---
 
@@ -1542,7 +1733,7 @@
 @sig (e: SceneError) -> VfxDiagnostic
 @calls [VfxDiagnostic.schema]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 853
+@source_line 876
 
 ---
 
@@ -1550,4 +1741,56 @@
 @purpose An RFC 6901 pointer from tokens
 @sig (tokens: [str]) -> str
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 866
+@source_line 889
+
+---
+
+@fn line_of
+@purpose The 1-based line a diagnostic points at: a syntax error's own line, else its JSON Pointer followed through the...
+@sig (text: str, d: VfxDiagnostic) -> usize
+@calls [pointer_line]
+@source_file crates/concordia-sparx/src/validate.rs
+@source_line 898
+
+---
+
+@fn pointer_line
+@purpose Finds each token of `pointer` in turn, each after the one before: a key as `"key"` or `key:`, an index as that...
+@sig (text: str, pointer: str) -> usize
+@calls [pointer_offset]
+@source_file crates/concordia-sparx/src/validate.rs
+@source_line 909
+
+---
+
+@fn pointer_offset
+@purpose The byte offset [`pointer_line`] finds (on its line, where the token starts)
+@sig (text: str, pointer: str) -> usize
+@calls [list_element, key_at]
+@source_file crates/concordia-sparx/src/validate.rs
+@source_line 915
+
+---
+
+@fn key_at
+@purpose Where key `key` next appears at or after `from`, quoted or as a field name
+@sig (text: str, from: usize, key: str) -> usize?
+@source_file crates/concordia-sparx/src/validate.rs
+@source_line 932
+
+---
+
+@fn list_element
+@purpose Where element `index` of the next list (`[...]`) at or after `from` starts
+@sig (text: str, from: usize, index: usize) -> usize?
+@source_file crates/concordia-sparx/src/validate.rs
+@source_line 950
+
+---
+
+@fn locate
+@purpose Sets `d`'s location: a compile diagnostic's own site, else the line of `file` (whose text is `text`) its syntax...
+@sig (file: str, text: str, d: VfxDiagnostic) -> None
+@calls [line_of, pointer_offset]
+@source_file crates/concordia-sparx/src/validate.rs
+@source_line 995

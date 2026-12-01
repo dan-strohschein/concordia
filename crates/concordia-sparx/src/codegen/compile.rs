@@ -57,6 +57,19 @@ pub trait KernelCompiler: Send + Sync {
     fn compile_kernel(&self, request: &KernelRequest) -> Result<Self::Module, Vec<KernelError>>;
 }
 
+/// A compiler whose modules are thrown away: only whether kernels compile, and their errors
+/// (`vfx.validate` and the `vfx` module's reloads, which need no GPU objects).
+#[derive(Debug)]
+pub struct CheckOnly<C>(pub C);
+
+impl<C: KernelCompiler> KernelCompiler for CheckOnly<C> {
+    type Module = ();
+
+    fn compile_kernel(&self, request: &KernelRequest) -> Result<(), Vec<KernelError>> {
+        self.0.compile_kernel(request).map(|_| ())
+    }
+}
+
 /// Where generated kernel sources live: `<ddc>/sparx-kernels/<kernel key>.slang`, content
 /// addressed, so a human can read the kernel an emitter runs and deleting it is always safe.
 #[derive(Debug, Clone, PartialEq, Eq)]

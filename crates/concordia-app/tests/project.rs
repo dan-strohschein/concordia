@@ -1074,8 +1074,60 @@ fn vfx_section_adds_the_module_its_types_and_its_importers() {
     };
     assert_eq!(
         engine.methods().names().count(),
-        assets_only,
-        "[vfx] adds no methods (vfx.validate and vfx.stats are 11.11's)"
+        assets_only + 1,
+        "[vfx] adds vfx.validate (vfx.stats comes with the telemetry, 11.11b)"
     );
     assert!(engine.methods().names().count() >= core);
+}
+
+#[test]
+fn vfx_methods_exist_only_with_the_vfx_module() {
+    use concordia_api::{Engine, EngineConfig};
+    use serde_json::json;
+
+    let engine_for = |manifest: &str| {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("concordia.toml"), manifest).unwrap();
+        let mut config = EngineConfig::new(dir.path());
+        config.modules = Project::load(dir.path()).unwrap().modules().unwrap();
+        (dir, Engine::new(config).unwrap())
+    };
+    let vfx_methods = |engine: &Engine| -> Vec<String> {
+        engine
+            .methods()
+            .names()
+            .filter(|n| n.starts_with("vfx."))
+            .map(str::to_owned)
+            .collect()
+    };
+    let (_without, without) = engine_for("[assets]\n");
+    assert!(
+        vfx_methods(&without).is_empty(),
+        "projects without [vfx] keep their tool set"
+    );
+    let (dir, mut with) = engine_for("[assets]\n\n[vfx]\n");
+    assert_eq!(vfx_methods(&with), ["vfx.validate"]);
+
+    // The app injects the kernel compiler (the Slang toolchain is there wherever tests compile
+    // shaders), and without a renderer running Photon the SDF clipmap is unavailable.
+    let effect = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../concordia-sparx/tests/fixtures/puff.vfx.ron"
+    );
+    std::fs::copy(effect, dir.path().join("puff.vfx.ron")).unwrap();
+    let s = with.open_session();
+    let result = with
+        .call(s, "vfx.validate", json!({"path": "puff.vfx.ron"}))
+        .unwrap();
+    assert_eq!(result["ok"], true, "{result:#}");
+    assert_eq!(result["compiled"], true, "{result:#}");
+    let sdf = std::fs::read_to_string(effect).unwrap().replace(
+        "builtin:vfx-module/drag\", args: { \"coefficient\": Lit(F32(1.5)) }",
+        "builtin:vfx-module/collide_sdf\", args: {}",
+    );
+    std::fs::write(dir.path().join("sdf.vfx.ron"), sdf).unwrap();
+    let result = with
+        .call(s, "vfx.validate", json!({"path": "sdf.vfx.ron"}))
+        .unwrap();
+    assert!(result.to_string().contains("clipmap"), "{result:#}");
 }

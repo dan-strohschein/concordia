@@ -109,10 +109,19 @@ fn new_project_enables_modules_and_studio() {
         "[fracture]",
         "[destruction]",
         "[cloth]",
+        "[vfx]",
         "[studio]",
         "[input]\nmap = \"input/default.input.ron\"",
     ] {
         assert!(manifest.contains(section), "{section} missing:\n{manifest}");
+    }
+    // M11 11.11: the vfx table documents its setting as a comment, and the effect folders exist.
+    assert!(manifest.contains("# max_catch_up_ticks = 4"), "{manifest}");
+    for folder in ["modules", "shaders", "textures"] {
+        assert!(
+            dir.path().join("g/assets/vfx").join(folder).is_dir(),
+            "{folder}"
+        );
     }
     // The starter map: a click and a pointer ray, the names ClickToMove uses by default.
     let map = std::fs::read_to_string(dir.path().join("g/input/default.input.ron")).unwrap();
@@ -216,6 +225,7 @@ fn new_minimal_has_no_modules() {
         "[fracture]",
         "[destruction]",
         "[cloth]",
+        "[vfx]",
         "[studio]",
         "[input]",
     ] {

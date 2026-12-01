@@ -7,6 +7,7 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
+pub mod check;
 pub mod codegen;
 pub mod contract;
 pub mod effect_import;
@@ -23,6 +24,6 @@ pub mod validate;
 pub use effect_import::EffectImporter;
 pub use format::{Effect, Emitter, write_effect};
 pub use validate::{
-    DiagnosticKind, InterfaceEnv, ModuleResolver, NoAssetModules, VfxDiagnostic, read_effect,
-    read_effect_with, validate, validate_for, validate_with,
+    DiagnosticKind, InterfaceEnv, ModuleResolver, NoAssetModules, SourceLocation, VfxDiagnostic,
+    locate, read_effect, read_effect_with, validate, validate_for, validate_with,
 };

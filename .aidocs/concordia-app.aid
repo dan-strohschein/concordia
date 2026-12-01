@@ -314,14 +314,14 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 65
+@source_line 68
 @kind struct
 @notes Any backend other than `cpu` makes modules_for resolve the render backend (CONCORDIA_BACKEND / `[render] backend`), even without a `[render]` section [src: crates/concordia-app/src/project.rs:289-296]
 
 ---
 
 @fn ClothSection.default
-@source_line 73
+@source_line 76
 @sig () -> ClothSection
 @calls [concordia-cloth.ClothSettings.default]
 @trait_impl Default
@@ -333,7 +333,7 @@
 @type DestructionSection
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 85
+@source_line 88
 @kind struct
 @purpose `[destruction]` (ADR-0180)
 @fields
@@ -349,7 +349,7 @@
 @fn DestructionSection.default
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 97
+@source_line 100
 @sig () -> DestructionSection
 @purpose 64 breaks per tick, 512 debris, lifetime 0 (for ever), min volume 0 [src: crates/concordia-app/src/manifest.rs:97-104]
 
@@ -357,7 +357,7 @@
 
 @type FractureSection
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 110
+@source_line 113
 @kind struct
 @purpose `[fracture]` (no settings yet; ADR-0180). An empty `[fracture]` table is enough to register `FractureModule` [src: crates/concordia-app/src/project.rs:281-283]
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
@@ -367,7 +367,7 @@
 @type UiSection
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 115
+@source_line 118
 @kind struct
 @purpose `[ui]` (no settings yet; ADR-0060). Its presence registers UiModule; with `[render]` too, the UI gets the world-UI lens [src: crates/concordia-app/src/project.rs:228-236]
 
@@ -377,7 +377,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 120
+@source_line 123
 @kind struct
 @purpose `[nav]` (ADR-0077). Registers both NavModule and CrowdModule [src: crates/concordia-app/src/project.rs:197-200]
 @fields
@@ -390,14 +390,14 @@
 @calls [concordia-nav.AgentConfig.default]
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 126
+@source_line 129
 @purpose Takes plans_per_tick from concordia_nav::AgentConfig::default [src: crates/concordia-app/src/manifest.rs:126-130]
 
 ---
 
 @type AudioSection
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 136
+@source_line 139
 @kind struct
 @purpose `[audio]` (ADR-0066)
 @fields
@@ -411,7 +411,7 @@
 ---
 
 @fn AudioSection.default
-@source_line 146
+@source_line 149
 @sig () -> AudioSection
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
@@ -421,7 +421,7 @@
 
 @type AudioBackendChoice
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 158
+@source_line 161
 @kind enum
 @purpose `[audio] backend` (lowercase in TOML). Combined with Playback in Project.audio_settings: only `Auto` + `Windowed` opens a real device [src: crates/concordia-app/src/manifest.rs:157, crates/concordia-app/src/project.rs:354-362]
 @variants
@@ -437,7 +437,7 @@
 @purpose `[anim]` (no settings yet; ADR-0074)
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 171
+@source_line 174
 
 ---
 
@@ -445,7 +445,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 176
+@source_line 179
 @kind struct
 @purpose `[ai]` (M4 4.12). Only `agents_per_tick` comes from the manifest; every other AiConfig field takes its default [src: crates/concordia-app/src/project.rs:219-222]
 @fields
@@ -457,7 +457,7 @@
 @sig () -> AiSection
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 182
+@source_line 185
 @purpose agents_per_tick = 64 [src: crates/concordia-app/src/manifest.rs:182-186]
 
 ---
@@ -466,7 +466,7 @@
 @purpose `[replay]` (no settings yet; ADR-0072). Its presence registers ReplayModule with `other_engine` as the factory for A/B runs [src: crates/concordia-app/src/project.rs:312-316]
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 192
+@source_line 195
 @kind struct
 
 ---
@@ -474,7 +474,7 @@
 @type ScriptsSection
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 197
+@source_line 200
 @kind struct
 @purpose `[scripts]`: the project's gameplay modules (ADR-0061, ADR-0062)
 @fields
@@ -484,7 +484,7 @@
 
 @type ScriptModuleKind
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 205
+@source_line 208
 @kind enum
 @purpose How a gameplay module runs (lowercase in TOML); maps 1:1 onto concordia_scripting::ScriptKind [src: crates/concordia-app/src/manifest.rs:204, crates/concordia-app/src/project.rs:384-388]
 @variants
@@ -504,7 +504,7 @@
   source: str? — A native module's source folder, checked for hidden state before every load
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 217
+@source_line 220
 
 ---
 
@@ -516,7 +516,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 229
+@source_line 232
 
 ---
 
@@ -524,7 +524,7 @@
 @sig () -> StudioSection
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 235
+@source_line 238
 @purpose dir = "studio" [src: crates/concordia-app/src/manifest.rs:235-239]
 
 ---
@@ -546,7 +546,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 245
+@source_line 248
 @kind struct
 
 ---
@@ -555,13 +555,13 @@
 @sig () -> RenderSection
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 278
+@source_line 282
 @purpose meshlets and culling on, temporal `own`, shadows `vsm`, gi `photon`, everything else at its type's default [src: crates/concordia-app/src/manifest.rs:278-295]
 
 ---
 
 @type AssetsSection
-@source_line 293
+@source_line 304
 @kind struct
 @purpose `[assets]` (no settings yet). Its presence registers AssetsModule with every importer from `asset_importers` [src: crates/concordia-app/src/project.rs:201-214]
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
@@ -570,7 +570,7 @@
 ---
 
 @type ProjectSection
-@source_line 298
+@source_line 309
 @kind struct
 @purpose `[project]`
 @fields
@@ -586,14 +586,14 @@
   main: str? — Scene opened by default (project-relative)
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 306
+@source_line 317
 @kind struct
 @notes Unlike `[input] map`, `[studio] dir` and script paths, `main` is not checked with `inside` at load [src: crates/concordia-app/src/project.rs:69-80, crates/concordia-app/src/project.rs:127-128]
 
 ---
 
 @type SimSection
-@source_line 314
+@source_line 325
 @kind struct
 @purpose `[sim]`
 @fields
@@ -608,7 +608,7 @@
 
 @fn SimSection.default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 322
+@source_line 333
 @sig () -> SimSection
 @trait_impl Default
 @purpose 60 Hz, seed 0 [src: crates/concordia-app/src/manifest.rs:322-327]
@@ -617,7 +617,7 @@
 
 @type JournalSection
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 333
+@source_line 344
 @kind struct
 @purpose `[journal]`
 @fields
@@ -629,7 +629,7 @@
 
 @fn JournalSection.default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 339
+@source_line 350
 @sig () -> JournalSection
 @trait_impl Default
 @purpose sync = true: durable by default [src: crates/concordia-app/src/manifest.rs:339-341]
@@ -645,13 +645,13 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 347
+@source_line 358
 @notes The 1..=65536 range of `max_bodies` is not checked in this crate; it is passed straight into PhysicsSettings [src: crates/concordia-app/src/project.rs:191-195]
 
 ---
 
 @fn PhysicsSection.default
-@source_line 355
+@source_line 366
 @sig () -> PhysicsSection
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
@@ -660,7 +660,7 @@
 ---
 
 @type InputSection
-@source_line 366
+@source_line 377
 @kind struct
 @purpose `[input]`. A `map` registers InputModule; without one there is no input module at all [src: crates/concordia-app/src/project.rs:188-190]
 @fields
@@ -905,7 +905,7 @@
 @sig (root: Path) -> Project ! AppError
 @calls [parse, manifest_error, inside, check_scripts, closure_budget]
 @source_file crates/concordia-app/src/project.rs
-@source_line 62
+@source_line 64
 @errors AppError::Manifest — read error other than NotFound; TOML/serde error (including unknown keys); a path that escapes; closure_budget outside 1..=8 [src: crates/concordia-app/src/project.rs:64-80]
 @post Reads no other files; referenced files (input map, buses, scene) are read later, when modules are built
 
@@ -925,14 +925,14 @@
 @sig (self) -> EngineConfig ! AppError
 @calls [Project.engine_config_for]
 @source_file crates/concordia-app/src/project.rs
-@source_line 88
+@source_line 91
 
 ---
 
 @fn Project.engine_config_for
 @calls [concordia-api.EngineConfig.new, concordia-core.TickRate.from_hz, manifest_error, Project.modules_for]
 @source_file crates/concordia-app/src/project.rs
-@source_line 93
+@source_line 96
 @purpose [`Project::engine_config`] for `playback` (`concordia run` passes `Windowed`)
 @sig (self, playback: Playback) -> EngineConfig ! AppError
 @errors AppError::Manifest — invalid `[sim] rate_hz` [from: TickRate::from_hz] [src: crates/concordia-app/src/project.rs:99-104]; anything from modules_for [src: crates/concordia-app/src/project.rs:107]
@@ -943,7 +943,7 @@
 @sig (self) -> InputMap ! AppError
 @calls [concordia-input.InputMap.parse]
 @source_file crates/concordia-app/src/project.rs
-@source_line 112
+@source_line 115
 @purpose The input map the manifest names (empty if none). Reads and parses the file each call
 @errors AppError::File — read error or InputMap::parse error, with the map's path [src: crates/concordia-app/src/project.rs:117-122]
 
@@ -954,7 +954,7 @@
 @sig (self) -> f32?
 @calls [concordia-scene.read_components, concordia-render-types.pick_camera]
 @source_file crates/concordia-app/src/project.rs
-@source_line 126
+@source_line 129
 @errors None (silent) — no `[scene] main`, unreadable scene file, no camera; None + warning — scene parse error [src: crates/concordia-app/src/project.rs:127-137]
 
 ---
@@ -964,7 +964,7 @@
 @sig (self) -> ClosureBudget?
 @calls [closure_budget]
 @source_file crates/concordia-app/src/project.rs
-@source_line 150
+@source_line 153
 
 ---
 
@@ -972,13 +972,13 @@
 @purpose The project's `[render] backend` (`auto` without one)
 @sig (self) -> BackendChoice
 @source_file crates/concordia-app/src/project.rs
-@source_line 158
+@source_line 161
 
 ---
 
 @fn Project.render_backend
 @source_file crates/concordia-app/src/project.rs
-@source_line 167
+@source_line 170
 @purpose The GPU backend: `CONCORDIA_BACKEND`, then `[render] backend`, then the platform's. Reads the env var on every call [src: crates/concordia-app/src/project.rs:167-170]
 @sig (self) -> Backend ! AppError
 @calls [Project.render_backend_with]
@@ -991,7 +991,7 @@
 @sig (self, env: str?) -> Backend ! AppError
 @calls [concordia-rhi-select.choose, Project.backend_choice]
 @source_file crates/concordia-app/src/project.rs
-@source_line 173
+@source_line 176
 @errors AppError::Backend [from: concordia_rhi_select::choose via From<SelectError>] [src: crates/concordia-app/src/project.rs:177, crates/concordia-app/src/error.rs:29]
 
 ---
@@ -1000,7 +1000,7 @@
 @sig (self) -> [Arc[dyn EngineModule]] ! AppError
 @calls [Project.modules_for]
 @source_file crates/concordia-app/src/project.rs
-@source_line 181
+@source_line 229
 @purpose Engine modules after the core module, in order (only those the manifest configures). Headless playback
 
 ---
@@ -1008,9 +1008,9 @@
 @fn Project.modules_for
 @purpose [`Project::modules`] for `playback`. The fixed registration order is input, physics, nav + crowd, assets, anim, ai, audio, ui, render + pathtrace, studio, gen, fracture, cloth, destruction, replay, scripts. Scripts go last so script components can use every other module's types [src: crates/concordia-app/src/project.rs:186-321]
 @sig (self, playback: Playback) -> [Arc[dyn EngineModule]] ! AppError
-@calls [concordia-input.InputModule.new, Project.input_map, concordia-physics.PhysicsSettings.default, concordia-physics.PhysicsModule.new, concordia-nav.NavModule.with_plans_per_tick, concordia-terra-crowd.CrowdModule.new, asset_importers, concordia-assets.AssetsModule.new, Project.main_camera_ev100, concordia-anim.AnimModule.new, concordia-ai.AiModule.new, Project.audio_module, concordia-ui.UiModule.new, concordia-ui.UiModule.with_lens, Project.render_backend, concordia-rhi-select.new_headless, concordia-render.RenderModule.new, concordia-render.RenderModule.with_closure_budget, Project.closure_budget, concordia-render.RenderModule.with_perf_mode, concordia-render.RenderModule.with_meshlets, concordia-render.RenderModule.with_culling, concordia-render.RenderModule.with_temporal, concordia-render.RenderModule.with_shadows, concordia-render.RenderModule.with_gi, concordia-pathtrace.PathTraceModule.new, concordia-studio.StudioModule.new, concordia-gen.GenModule.new, concordia-cloth.ClothModule.new, concordia-destruction.DestructionModule.new, concordia-replay.ReplayModule.new, concordia-replay.ReplayModule.with_factory, concordia-scripting.ScriptsModule.new, Project.scripts_config]
+@calls [concordia-input.InputModule.new, Project.input_map, concordia-physics.PhysicsSettings.default, concordia-physics.PhysicsModule.new, concordia-nav.NavModule.with_plans_per_tick, concordia-terra-crowd.CrowdModule.new, asset_importers, concordia-assets.AssetsModule.new, Project.main_camera_ev100, concordia-anim.AnimModule.new, concordia-ai.AiModule.new, Project.audio_module, Project.vfx_module, concordia-ui.UiModule.new, concordia-ui.UiModule.with_lens, Project.render_backend, Project.device_factory, concordia-render.RenderModule.new, concordia-render.RenderModule.with_closure_budget, Project.closure_budget, concordia-render.RenderModule.with_perf_mode, concordia-render.RenderModule.with_meshlets, concordia-render.RenderModule.with_culling, concordia-render.RenderModule.with_temporal, concordia-render.RenderModule.with_shadows, concordia-render.RenderModule.with_gi, concordia-render.RenderModule.with_fog, concordia-pathtrace.PathTraceModule.new, concordia-studio.StudioModule.new, concordia-gen.GenModule.new, concordia-cloth.ClothModule.new, concordia-destruction.DestructionModule.new, concordia-replay.ReplayModule.new, concordia-replay.ReplayModule.with_factory, concordia-scripting.ScriptsModule.new, Project.scripts_config]
 @source_file crates/concordia-app/src/project.rs
-@source_line 186
+@source_line 234
 @errors AppError::File [from: input_map] [src: crates/concordia-app/src/project.rs:189]; AppError::Manifest / AppError::File [from: audio_module] [src: crates/concordia-app/src/project.rs:226]; AppError::Backend [from: render_backend], for `[render]` and for `[cloth]` unless backend = cpu [src: crates/concordia-app/src/project.rs:238, crates/concordia-app/src/project.rs:292]
 @post No GPU device is created here; RenderModule, PathTraceModule and ClothModule get factories (`new_headless(backend)`) [src: crates/concordia-app/src/project.rs:239-241, crates/concordia-app/src/project.rs:271-273, crates/concordia-app/src/project.rs:293-295]
 @side_effects Reads the input map, the main scene (for the EV100 default, only with `[assets]`) and the buses file from disk [src: crates/concordia-app/src/project.rs:189, crates/concordia-app/src/project.rs:207, crates/concordia-app/src/project.rs:350]
@@ -1018,7 +1018,7 @@
 ---
 
 @fn Project.audio_settings
-@source_line 326
+@source_line 389
 @purpose `[audio]`'s settings for `playback` (none without the section): the voice pool, the bus layout file (read and validated) and the backend. Only Auto + Windowed opens a real device (CpalDevice) [src: crates/concordia-app/src/project.rs:324-368]
 @sig (self, playback: Playback) -> AudioSettings? ! AppError
 @calls [manifest_error, concordia-audio.BusLayout.default, inside, concordia-audio.read_buses]
@@ -1031,7 +1031,7 @@
 @fn Project.audio_module
 @calls [Project.audio_settings, concordia-audio.AudioModule.new, manifest_error]
 @source_file crates/concordia-app/src/project.rs
-@source_line 371
+@source_line 434
 @purpose The `audio` module for `playback`. AudioModule::new failures (e.g. no device) become AppError::Manifest "[audio]: ..." [src: crates/concordia-app/src/project.rs:371-375]
 @sig (self, playback: Playback) -> AudioModule ! AppError
 
@@ -1040,7 +1040,7 @@
 @fn Project.scripts_config
 @calls [concordia-scripting.ScriptsConfig.for_project]
 @source_file crates/concordia-app/src/project.rs
-@source_line 378
+@source_line 441
 @purpose `[scripts]` resolved against the project root: kinds mapped to ScriptKind, paths and sources joined to `root`, seeded with `[sim] seed` [src: crates/concordia-app/src/project.rs:378-394]
 @sig (self, scripts: ScriptsSection) -> ScriptsConfig
 
@@ -1054,7 +1054,7 @@
   | Windowed — `concordia run`: audio plays on the default device
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default]
 @source_file crates/concordia-app/src/project.rs
-@source_line 52
+@source_line 54
 
 ---
 
@@ -1062,14 +1062,14 @@
 @purpose The model importers every project registers (glTF, FBX), beside the built-in image and material ones
 @sig () -> [Arc[dyn Importer]]
 @source_file crates/concordia-app/src/project.rs
-@source_line 37
+@source_line 39
 
 ---
 
 @fn asset_importers
 @calls [model_importers, concordia-audio.importers, concordia-ui.importers]
 @source_file crates/concordia-app/src/project.rs
-@source_line 42
+@source_line 44
 @purpose Every importer `[assets]` registers beside the built-in ones: models, audio and UI. Audio and UI importers are registered whether or not `[audio]`/`[ui]` exist [src: crates/concordia-app/src/project.rs:42-48, crates/concordia-app/src/project.rs:201-204]
 @sig () -> [Arc[dyn Importer]]
 
@@ -1080,7 +1080,7 @@
 @sig (render: RenderSection) -> ClosureBudget? ! str
 @calls [concordia-material.ClosureBudget.new]
 @source_file crates/concordia-app/src/project.rs
-@source_line 398
+@source_line 461
 
 ---
 
@@ -1088,7 +1088,7 @@
 @sig (scripts: ScriptsSection) -> None ! str
 @calls [inside]
 @source_file crates/concordia-app/src/project.rs
-@source_line 412
+@source_line 475
 @purpose Every `[[scripts.module]]` path stays inside the project. Checks both `path` and `source`; the error names the module's index [src: crates/concordia-app/src/project.rs:412-420]
 
 ---
@@ -1097,7 +1097,7 @@
 @sig (text: str, path: Path) -> Manifest ! AppError
 @calls [manifest_error]
 @source_file crates/concordia-app/src/project.rs
-@source_line 422
+@source_line 485
 @purpose `toml::from_str` into Manifest; the error becomes AppError::Manifest [src: crates/concordia-app/src/project.rs:422-424]
 
 ---
@@ -1105,7 +1105,7 @@
 @fn manifest_error
 @sig (path: Path, message: str) -> AppError
 @source_file crates/concordia-app/src/project.rs
-@source_line 426
+@source_line 489
 @purpose Builds AppError::Manifest [src: crates/concordia-app/src/project.rs:426-431]
 
 ---
@@ -1114,7 +1114,7 @@
 @purpose A project-relative path must not be absolute or climb out with `..`. Rejects `is_absolute()`, any ParentDir component, and any Windows Prefix component [src: crates/concordia-app/src/project.rs:434-446]
 @sig (rel: str) -> None ! str
 @source_file crates/concordia-app/src/project.rs
-@source_line 434
+@source_line 497
 @platform windows: a root-relative path like `\foo` has a RootDir but no Prefix and isn't `is_absolute()`, so it passes; `root.join` of it then leaves the project (RootDir isn't checked) [src: crates/concordia-app/src/project.rs:436-439]
 @notes Purely lexical: symlinks inside the project aren't resolved
 
@@ -1123,10 +1123,28 @@
 @fn other_engine
 @calls [concordia-api.ApiError.new, Project.load, concordia-api.Engine.new]
 @source_file crates/concordia-app/src/project.rs
-@source_line 450
+@source_line 513
 @purpose The engine for another project directory (`replay.run`'s `ab` mode): its own manifest's modules and settings, with `threads` job threads. Always Headless; builds a bare Engine, not a SharedEngine, so it neither publishes nor attaches [src: crates/concordia-app/src/project.rs:448-466]
 @sig (dir: Path, threads: NonZeroUsize) -> Engine ! ApiError
 @errors ApiError(InvalidParams) "other project <dir>: ..." for any AppError from load/engine_config [src: crates/concordia-app/src/project.rs:454-463]; Engine::new's ApiError as is [src: crates/concordia-app/src/project.rs:465]
+
+---
+
+@fn Project.device_factory
+@purpose Opens a headless device on `backend` with [`Project::caps_mask`] (or the environment's)
+@sig (self, backend: Backend) -> DeviceFactory
+@calls [concordia-rhi-select.new_headless_masked, concordia-rhi-select.new_headless]
+@source_file crates/concordia-app/src/project.rs
+@source_line 191
+
+---
+
+@fn Project.vfx_module
+@purpose The `vfx` module: kernels compile for the project's backend when the Slang toolchain is found (else `vfx.validate`...
+@sig (self, settings: VfxSettings) -> VfxModule ! AppError
+@calls [concordia-sparx/engine.VfxModule.new, concordia-sparx/engine.VfxModule.with_requirements, Project.render_backend, concordia-render/sparx.vfx_compiler, concordia-sparx/engine.VfxModule.with_compiler]
+@source_file crates/concordia-app/src/project.rs
+@source_line 202
 
 ---
 
