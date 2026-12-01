@@ -390,3 +390,109 @@ fn translucent_surface_receives_gi_from_the_volume() {
     }
     judge("translucent_gi", hardware, &values);
 }
+
+/// The room with a sprite effect where the panel stands: one 1.6 m particle of coverage `ALPHA`
+/// in a material of albedo 0.8, facing the camera as the panel does (M11 11.8.2).
+fn sprite_room(lighting: &str, blend: &str) -> Scene {
+    let mut s = room();
+    let material = s.assets.insert_material("sprite", diffuse(0.8, 1.0));
+    let text = format!(
+        r#"Effect(version: 1, emitters: {{ "e": (capacity: 1, sim_space: Local,
+            bounds: (min: (-1.0, -1.0, -1.0), max: (1.0, 1.0, 1.0)),
+            spawn: [Burst(at: 0.0, count: 1)],
+            spawn_stack: [(module: "builtin:vfx-module/init_lifetime", args: {{ "shortest": Lit(F32(1000.0)), "longest": Lit(F32(1000.0)) }})],
+            update_stack: [
+                (module: "builtin:vfx-module/size_over_life", args: {{ "start": Lit(Float2((1.6, 1.6))), "end": Lit(Float2((1.6, 1.6))) }}),
+                (module: "builtin:vfx-module/color_over_life", args: {{ "start": Lit(Float4((1.0, 1.0, 1.0, {ALPHA:?}))), "end": Lit(Float4((1.0, 1.0, 1.0, {ALPHA:?}))) }}),
+            ],
+            renderers: [Sprite(material: "{material}", blend: {blend}, lighting: {lighting}, facing: Camera, sort: None)]) }})"#
+    );
+    let effect = concordia_sparx::read_effect(&text).unwrap_or_else(|e| panic!("{e:#?}"));
+    let effect = s
+        .assets
+        .insert_effect(&format!("{lighting}_{blend}"), effect);
+    let id = s.world.spawn(&mut s.ids).unwrap();
+    let t = Transform {
+        translation: PANEL,
+        ..Transform::default()
+    };
+    s.world.insert(id, t).unwrap();
+    let play = concordia_sparx::engine::VfxEffect {
+        effect,
+        playing: true,
+        params: Default::default(),
+        seed: Some(3),
+        cull: concordia_sparx::engine::EffectCull::Simulate,
+    };
+    s.world.insert(id, play).unwrap();
+    s.world
+        .insert(id, concordia_sparx::engine::VfxRuntime::default())
+        .unwrap();
+    s
+}
+
+/// One particle step, so the sprite's burst spawns on the next frame.
+fn spawn_step(r: &mut Renderer) {
+    let step = concordia_sparx::engine::ParticleStep {
+        step: 1,
+        tick: 1,
+        dt: 1.0 / 60.0,
+    };
+    r.queue_particle_steps(&[step], 4);
+}
+
+/// A lit sprite receives bounce light from the volume (V6): in the room lit only by the point
+/// light's bounces, a lit sprite where 9.8b1's panel stands shows the path tracer's indirect light
+/// on that panel (α × its indirect diffuse light), with Photon (the lighting volume) and with
+/// probe GI (its probes). Bar: within 15% (`lit_sprite_gi`).
+#[test]
+fn lit_sprite_receives_bounce_light_from_the_volume() {
+    let Some((mut r, hardware)) = renderer() else {
+        return;
+    };
+    let reference = traced_indirect(&mut panel_room(), 512);
+    let want = mean(&reference, PANEL_PX, PANEL_PX);
+    assert!(
+        want.min_element() > 0.02,
+        "the panel is lit by bounce light: {want}"
+    );
+    let mut values = Vec::new();
+    for (technique, name) in TECHNIQUES {
+        let mut s = sprite_room("Lit", "PremultipliedAlpha");
+        spawn_step(&mut r);
+        let image = rendered_indirect(&mut r, &mut s, technique);
+        let got = mean(&image, PANEL_PX, PANEL_PX);
+        println!("{name}: the lit sprite {got} vs the traced panel {want}");
+        values.push((name.to_owned(), error(got, want, 0.0)));
+    }
+    judge("lit_sprite_gi", hardware, &values);
+}
+
+/// Unlit and additive emitters take no light from the volume: over the black far wall, the
+/// `gi_only` view shows an unlit sprite and a lit additive one black, while a lit
+/// premultiplied one shows its bounce light (Photon).
+#[test]
+fn unlit_and_additive_emitters_ignore_the_volume() {
+    let Some((mut r, _)) = renderer() else {
+        return;
+    };
+    let mut shown = |lighting: &str, blend: &str| {
+        let mut s = sprite_room(lighting, blend);
+        spawn_step(&mut r);
+        let image = rendered_indirect(&mut r, &mut s, GiTechnique::photon);
+        mean(&image, PANEL_PX, PANEL_PX).max_element()
+    };
+    let unlit = shown("Unlit", "PremultipliedAlpha");
+    let additive = shown("Lit", "Additive");
+    let lit = shown("Lit", "PremultipliedAlpha");
+    println!("gi_only over the black wall: unlit {unlit}, lit additive {additive}, lit {lit}");
+    assert!(
+        unlit < 0.003,
+        "an unlit sprite takes no indirect light: {unlit}"
+    );
+    assert!(
+        additive < 0.003,
+        "an additive sprite takes no indirect light: {additive}"
+    );
+    assert!(lit > 0.02, "a lit sprite does: {lit}");
+}

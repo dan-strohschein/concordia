@@ -419,7 +419,7 @@
   far: Slot — The far field's instance rows (M9 9.8b2): those reaching past the coarsest level
   far_count: u32
   compose: Pipeline
-@methods new, follow, mark_changed, dirty_bricks, voxel, truncation, world_bounds, update, far_rows, instance_rows, read_level, params_index, far_refs, levels
+@methods new, follow, mark_changed, dirty_bricks, voxel, truncation, world_bounds, update, far_rows, instance_rows, read_level, params_index, sparx_view, far_refs, levels
 @source_file crates/concordia-render/src/gi/photon/clipmap_gpu.rs
 @source_line 43
 
@@ -533,12 +533,21 @@
 
 ---
 
+@fn GpuClipmap.sparx_view
+@purpose Sparx's `scene_sdf` view (M11 11.8.2): the level rows' buffer and each level's voxel, resolution, truncation and...
+@sig (self) -> (Buffer, SdfClipmapInputs)?
+@calls [concordia-render/gi.Slot.buffer, concordia-photon.Clipmap.level_bounds, GpuClipmap.voxel, GpuClipmap.truncation]
+@source_file crates/concordia-render/src/gi/photon/clipmap_gpu.rs
+@source_line 348
+
+---
+
 @fn GpuClipmap.far_refs
 @purpose The far field's instance rows and their count (`clipmap.slang`'s `FarField`)
 @sig (self) -> [u32; 2]
 @calls [concordia-render/gi.Slot.index]
 @source_file crates/concordia-render/src/gi/photon/clipmap_gpu.rs
-@source_line 347
+@source_line 378
 
 ---
 
@@ -546,7 +555,7 @@
 @purpose Its levels
 @sig (self) -> u32
 @source_file crates/concordia-render/src/gi/photon/clipmap_gpu.rs
-@source_line 352
+@source_line 383
 
 ---
 
@@ -878,7 +887,7 @@
   placed: dict[EntityId, (AssetRef, Mat4)] — Each drawn instance's mesh and placement last frame
   hardware: (GiScene, HardwareScene)? — The proxies as acceleration structures, on devices with ray queries (9.5b).
   tlas: u32?
-@methods new, holds, add_mesh, prepare, sync_hardware, tlas, mark, far_field, clip_refs
+@methods new, holds, add_mesh, prepare, sync_hardware, tlas, mark, far_field, sparx_clipmap, clip_refs
 @source_file crates/concordia-render/src/gi/photon/scene.rs
 @source_line 24
 
@@ -954,12 +963,21 @@
 
 ---
 
+@fn PhotonScene.sparx_clipmap
+@purpose The clipmap as Sparx's `scene_sdf` binds it (M11 11.8.2).
+@sig (self) -> (Buffer, SdfClipmapInputs)?
+@calls [GpuClipmap.sparx_view]
+@source_file crates/concordia-render/src/gi/photon/scene.rs
+@source_line 193
+
+---
+
 @fn PhotonScene.clip_refs
 @purpose The clipmap's parameter block and level count (`clipmap.slang`'s `clip_visible`)
 @sig (self) -> [u32; 2]
 @calls [GpuClipmap.params_index, GpuClipmap.levels]
 @source_file crates/concordia-render/src/gi/photon/scene.rs
-@source_line 193
+@source_line 203
 
 ---
 
@@ -1576,7 +1594,7 @@
   sky: [Vec3; 9]? — A sky in place of the world's (tests without an environment)
   radiance: RadianceCache? — The radiance cache (M9 9.6c).
   lobes: dict[AssetRef, LobeUse] — Each material's lobes beyond the first (M7 7.0d, [`LobeUse`])
-@methods new, parts, name, configure, holds_mesh, add_mesh, add_material, prepare, ray_queries, needs, photon_stats, surface_cache
+@methods new, parts, name, configure, holds_mesh, add_mesh, add_material, prepare, ray_queries, needs, photon_stats, sdf_clipmap, surface_cache
 @implements [Technique]
 @source_file crates/concordia-render/src/gi/photon/technique.rs
 @source_line 119
@@ -1680,11 +1698,20 @@
 
 ---
 
+@fn PhotonTechnique.sdf_clipmap
+@sig (self) -> (Buffer, SdfClipmapInputs)?
+@calls [PhotonScene.sparx_clipmap]
+@trait_impl Technique
+@source_file crates/concordia-render/src/gi/photon/technique.rs
+@source_line 415
+
+---
+
 @fn PhotonTechnique.surface_cache
 @sig (mut self) -> SurfaceCache?
 @trait_impl Technique
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 415
+@source_line 424
 
 ---
 
@@ -2201,7 +2228,7 @@
 @purpose Every level's writes visible to later passes
 @sig (textures: [Texture]) -> Command
 @source_file crates/concordia-render/src/gi/photon/clipmap_gpu.rs
-@source_line 406
+@source_line 437
 
 ---
 
@@ -2343,7 +2370,7 @@
 @sig (device: dyn Device, compiler: dyn ShaderCompiler, settings: GatherSettings) -> [Gather; 3] ! RenderError
 @calls [Gather.new, GatherSettings.for_lobe]
 @source_file crates/concordia-render/src/gi/photon/technique.rs
-@source_line 437
+@source_line 446
 
 ---
 

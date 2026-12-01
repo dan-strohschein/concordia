@@ -7,6 +7,7 @@
 import bindless;
 import forward;
 import material;
+import gi;
 
 // One sprite draw's description, `SPARX_ROW_WORDS` words (`draw::SpriteRow`).
 // buffers = (attributes, list, instance matrices, scene depth texture + 1 (0: no soft fade));
@@ -137,6 +138,33 @@ Closure sprite_closure(Frame* frame, uint4* rows, SpriteOut i, float3 v, float f
     return c;
 }
 
+// A lit sprite (V6): one closure facing the camera, lit by the sun through the same VSM or CSM
+// sampling blended surfaces use (shadows received, none cast: V8), the clustered lights, and
+// indirect light: the froxel lighting volume under Photon, the probes under probe GI, the
+// environment without GI; additive sprites take no indirect light. Premultiplied by coverage.
+float3 sprite_lit(Frame* frame, Closure c, SpriteOut i, float3 v, bool additive) {
+    float3 n = normalize(i.normal);
+    float3 to_sun = -normalize(frame.light_dir.xyz);
+    uint mode = frame.debug.x;
+    float3 lit = float3(0.0);
+    if (mode != MODE_GI_ONLY) {
+        if (any(frame.light_radiance.rgb > 0.0)) {
+            float shadow = frame.vsm.x != 0 ? vsm_sun_shadow(frame, i.world, n, to_sun, i.position.xy) : sun_shadow(frame, i.world, n, to_sun);
+            lit = lit_single(frame, c, v, to_sun, true) * frame.light_radiance.rgb * shadow;
+        }
+        lit += punctual_single(frame, i.position, i.world, n, c, v, true);
+        lit += c.emissive * c.alpha * asfloat(frame.debug.y);
+    }
+    if (additive) { return lit; }
+    if (frame.gi.x != 0) {
+        g_gi_irradiance = gi_irradiance(gi_volume(frame.gi.x - 1), i.world, n, v) * asfloat(frame.debug.y);
+    }
+    g_screen_gi = false;
+    g_volume_gi = frame.gi.x == 0 && frame.fog.y != 0;
+    if (g_volume_gi) { g_gi_irradiance = volume_irradiance(frame, i.world, n); }
+    return lit + covered(slab_entry(frame, c, 0, EVAL_AMBIENT, v, v, 0, false), true).color;
+}
+
 [shader("fragment")]
 ForwardOut sparx_sprite_fs(SpriteOut i, uniform SparxDrawPush push) {
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
@@ -148,11 +176,18 @@ ForwardOut sparx_sprite_fs(SpriteOut i, uniform SparxDrawPush push) {
     bool clip = (flags & SPRITE_CLIP) != 0u;
     if (clip && c.alpha < 0.5) { discard; }
     float alpha = clip ? 1.0 : saturate(c.alpha);
-    // Unlit: the material's albedo plus its emission, as the forward pass draws unlit surfaces.
-    float3 color = albedo_of(c) + c.emissive;
-    float3 shown = color * (clip ? 1.0 : alpha);
-    // Additive light adds no fog of its own: the fog only dims it.
     bool additive = (flags & SPRITE_ADDITIVE) != 0u;
+    float cover = clip ? 1.0 : alpha;
+    float3 shown;
+    if ((flags & SPRITE_LIT) != 0u) {
+        shown = sprite_lit(frame, c, i, v, additive) * (clip ? 1.0 / max(c.alpha, 1e-4) : 1.0);
+    } else if (frame.debug.x == MODE_GI_ONLY) {
+        shown = float3(0.0); // unlit: no indirect light (9.8b1's `gi_only` shows unlit surfaces black)
+    } else {
+        // Unlit: the material's albedo plus its emission, as the forward pass draws unlit surfaces.
+        shown = (albedo_of(c) + c.emissive) * cover;
+    }
+    // Additive light adds no fog of its own: the fog only dims it.
     shown = fogged(frame, i.position, i.world, shown, additive ? 0.0 : alpha);
     ForwardOut o;
     o.color = float4(shown, alpha); // alpha: the reactive mask (M4 4.6), as blended surfaces write it

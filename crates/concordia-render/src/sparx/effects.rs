@@ -21,7 +21,9 @@ use concordia_sparx::Effect;
 use concordia_sparx::codegen::{KernelInputs, KernelStore, ModuleCode};
 use concordia_sparx::engine::{EffectInstance, ParticleStep, instance_inputs};
 use concordia_sparx::format::{Blend, RendererDesc, SimSpace, SortMode, Value};
-use concordia_sparx::interface::{FrameData, InstanceInputs, SceneDepthInputs, TransformHistory};
+use concordia_sparx::interface::{
+    FrameData, InstanceInputs, SceneDepthInputs, SdfClipmapInputs, TransformHistory,
+};
 use concordia_sparx::module_import::ProjectModule;
 
 use super::draw::{SparxDrawPush, SpritePipelines, SpriteRow, SpriteStyle};
@@ -103,6 +105,8 @@ pub(crate) struct ParticleInput<'a> {
     pub(crate) scene_depth: Option<SceneDepth>,
     /// Texture assets by reference (the `texture` interface).
     pub(crate) textures: &'a BTreeMap<String, Texture>,
+    /// Photon's global distance field: its level rows and levels (the `scene_sdf` interface).
+    pub(crate) sdf: Option<(Buffer, SdfClipmapInputs)>,
 }
 
 /// The renderer's effects: the simulation (made on the first effect), definitions by effect and
@@ -191,6 +195,26 @@ impl Particles {
             })
     }
 
+    /// Whether some effect in `effects` draws lit, non-additive sprites (the frame then fills the
+    /// lighting volume for them, as for blended surfaces; M11 11.8.2).
+    pub(crate) fn wants_volume_light(
+        effects: &[EffectInstance],
+        decoded: &BTreeMap<AssetRef, Effect>,
+    ) -> bool {
+        effects
+            .iter()
+            .filter_map(|i| decoded.get(&i.effect))
+            .flat_map(|e| e.emitters.values())
+            .flat_map(|e| &e.renderers)
+            .any(|r| {
+                matches!(
+                    r,
+                    RendererDesc::Sprite { lighting: concordia_sparx::format::Lighting::Lit, blend, .. }
+                        if *blend != Blend::Additive
+                )
+            })
+    }
+
     /// The frame's particles, or `None` when no effect is in it.
     pub(crate) fn prepare(
         &mut self,
@@ -238,12 +262,13 @@ impl Particles {
                 camera: input.eye.to_array(),
                 cpu: None,
             }),
+            sdf: input.sdf.as_ref().map(|(_, levels)| levels.clone()),
             ..FrameData::default()
         };
         let resources = InterfaceResources {
             data: &data,
             scene_depth: input.scene_depth.map(|d| d.texture),
-            sdf_levels: None,
+            sdf_levels: input.sdf.as_ref().map(|(buffer, _)| *buffer),
             textures: input.textures,
         };
         let frame = sim.frame(&FrameInput {
@@ -458,15 +483,15 @@ impl Particles {
         self.history.retain(|e| live.contains(&e));
     }
 
-    /// Whether the frame offers what `e`'s kernels bind; the SDF clipmap isn't wired yet
-    /// (11.8.2), so emitters using `scene_sdf` are left out and reported once.
+    /// Whether the frame offers what `e`'s kernels bind (the SDF clipmap exists only under
+    /// Photon); emitters it can't bind are left out and reported once.
     fn bindable(&mut self, e: &Emitted<'_>, input: &ParticleInput<'_>) -> bool {
         let Some(d) = self.sim.as_ref().and_then(|s| s.definition(e.definition)) else {
             return false;
         };
         let needs = |name: &str| d.interfaces().iter().flatten().any(|i| i == name);
         let missing = match () {
-            _ if needs("scene_sdf") => Some("the SDF clipmap"),
+            _ if needs("scene_sdf") && input.sdf.is_none() => Some("the SDF clipmap (Photon off)"),
             _ if needs("scene_depth") && input.scene_depth.is_none() => Some("the scene depth"),
             _ => None,
         };

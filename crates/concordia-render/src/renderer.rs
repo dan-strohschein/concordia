@@ -1493,7 +1493,13 @@ impl Renderer {
         let gi_view = gi.as_ref().and_then(|p| p.view);
         let cache_table = gi.as_ref().and_then(|p| p.radiance);
         let mut gi_update = gi.map(|p| p.passes);
-        let translucent = order.iter().any(|d| d.blend);
+        // Lit particles read the lighting volume as blended surfaces do (M11 11.8.2).
+        let translucent = order.iter().any(|d| d.blend)
+            || (particles_on
+                && crate::sparx::effects::Particles::wants_volume_light(
+                    &world.effects,
+                    resolved.effects(),
+                ));
         let fog = self.prepare_fog(
             world,
             (device, &view_m),
@@ -1767,6 +1773,7 @@ impl Renderer {
                         None => None,
                     },
                     textures: &vfx_textures,
+                    sdf: self.gi.sdf_clipmap(),
                 },
                 &mut up,
             )?,

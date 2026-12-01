@@ -412,6 +412,15 @@ impl Technique for PhotonTechnique {
         self.parts.as_ref().map(|p| p.cache.report())
     }
 
+    fn sdf_clipmap(
+        &self,
+    ) -> Option<(
+        concordia_rhi::Buffer,
+        concordia_sparx::interface::SdfClipmapInputs,
+    )> {
+        self.parts.as_ref().and_then(|p| p.scene.sparx_clipmap())
+    }
+
     fn surface_cache(&mut self) -> Option<&mut SurfaceCache> {
         self.parts.as_mut().map(|p| &mut p.cache)
     }
