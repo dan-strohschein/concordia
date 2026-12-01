@@ -131,6 +131,9 @@ pub struct RenderPerfFrameParams {
     pub height: u32,
     /// The caller's tag for the frame (its results carry it).
     pub seq: u64,
+    /// Which world to draw: edit (default) or play, whose effects simulate (M11 11.13).
+    #[serde(default)]
+    pub world: Option<concordia_api::WorldSel>,
 }
 
 /// `render.perf_frame` result.
@@ -169,7 +172,7 @@ impl Method for RenderPerfFrame {
             debug: Vec::new(),
             ui: Default::default(),
         };
-        let scene = crate::module::scene_update(engine, concordia_api::WorldSel::edit, None)?;
+        let scene = crate::module::scene_update(engine, p.world.unwrap_or_default(), None)?;
         let slot = scene.slot;
         log.begin(p.seq);
         let queued = crate::module::render_thread(engine).and_then(|t| {

@@ -2,13 +2,14 @@
 //! of git first), queues the warm-up and measured frames along the camera path with
 //! `render.perf_frame` (offscreen, pipelined, never read back, so the GPU stays busy as in a game),
 //! collects each frame's pass times with `render.perf_results`, then times readback apart with a
-//! few captures (M8 8.13, ADR-0089 as amended). The perf folder holds `reference.ron`, `scenes/`
+//! few captures (M8 8.13, ADR-0089 as amended). A scene with `play` draws the play world instead,
+//! stepping one tick before each frame, so effects simulate and their passes are timed (M11 11.13). The perf folder holds `reference.ron`, `scenes/`
 //! and `budgets/`.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use concordia_api::Engine;
+use concordia_api::{Engine, WorldSel};
 use concordia_app::Project;
 use concordia_core::id::SessionId;
 use serde_json::{Value, json};
@@ -185,10 +186,20 @@ impl Session {
             }
             self.call("render.set_gi", params)?;
         }
+        let warmup = match scene.play {
+            Some(play) => {
+                self.start_play()?;
+                warmup + play.warmup_ticks
+            }
+            None => warmup,
+        };
         self.prime(scene, scene.pose(0, frames))?;
         let total = warmup + frames;
         for seq in 0..total {
             let pose = scene.pose(seq.saturating_sub(warmup), frames);
+            if scene.play.is_some() {
+                self.call("sim.step", json!({"ticks": 1, "actor": "tool:perf"}))?;
+            }
             self.queue(scene, pose, seq)?;
         }
         let samples = self
@@ -206,19 +217,26 @@ impl Session {
         })
     }
 
+    /// Makes the paused play world (`sim.play`, then `sim.pause`) that frames step one tick each.
+    fn start_play(&mut self) -> Result<(), PerfError> {
+        let actor = json!({"actor": "tool:perf"});
+        self.call("sim.play", actor.clone())?;
+        self.call("sim.pause", actor).map(drop)
+    }
+
     /// Renders one frame from `pose` and waits for it, so one-time work (shader compiles, GI's
     /// scene builds such as Photon's distance fields) is done before frames are queued and their
     /// results awaited (M9 9.10).
     fn prime(&mut self, scene: &PerfScene, pose: CameraKey) -> Result<(), PerfError> {
         let params = json!({"view": view(scene, pose), "width": scene.width,
-            "height": scene.height, "ui": false, "temporal_frames": 1});
+            "height": scene.height, "ui": false, "temporal_frames": 1, "world": world(scene)});
         self.call("capture.screenshot", params).map(drop)
     }
 
     /// Queues frame `seq` from `pose` (returns before it renders).
     fn queue(&mut self, scene: &PerfScene, pose: CameraKey, seq: u32) -> Result<(), PerfError> {
         let params = json!({"view": view(scene, pose), "width": scene.width,
-            "height": scene.height, "seq": seq});
+            "height": scene.height, "seq": seq, "world": world(scene)});
         self.call("render.perf_frame", params).map(drop)
     }
 
@@ -267,7 +285,7 @@ impl Session {
         let shot = self.call(
             "capture.screenshot",
             json!({"view": view(scene, pose), "width": scene.width, "height": scene.height,
-                "ui": false, "temporal_frames": 1}),
+                "ui": false, "temporal_frames": 1, "world": world(scene)}),
         )?;
         let number = shot["frame"].as_u64();
         let deadline = Instant::now() + STATS_TIMEOUT;
@@ -301,6 +319,14 @@ struct Measured {
 fn view(scene: &PerfScene, pose: CameraKey) -> Value {
     json!({"eye": pose.eye, "target": pose.target, "projection": {"Perspective": {
         "fov_y": scene.fov_y, "near": NEAR, "far": FAR}}})
+}
+
+/// The world a scene's frames draw: play when it measures play, else edit.
+fn world(scene: &PerfScene) -> WorldSel {
+    match scene.play {
+        Some(_) => WorldSel::play,
+        None => WorldSel::edit,
+    }
 }
 
 fn engine_error(method: &str, message: String) -> PerfError {

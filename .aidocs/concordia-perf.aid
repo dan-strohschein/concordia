@@ -6,7 +6,6 @@
 @purpose Perf testing on reference hardware (ADR-0089): per-scene budgets as text, the reference machine, measured reports,...
 @depends [concordia-api, concordia-app, concordia-render/temporal, concordia-rhi-select, concordia-scene]
 @aid_version 0.2
-@code_version git:c927208f
 
 ---
 
@@ -23,7 +22,7 @@
 @type f32
 @value 0.1
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 325
+@source_line 351
 
 ---
 
@@ -31,7 +30,7 @@
 @type f32
 @value 1000.0
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 326
+@source_line 352
 
 ---
 
@@ -39,7 +38,7 @@
 @type Duration
 @value Duration::from_secs(5)
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 327
+@source_line 353
 
 ---
 
@@ -48,7 +47,7 @@
 @type u32
 @value 30
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 329
+@source_line 355
 
 ---
 
@@ -309,7 +308,7 @@
   frames: u32? — Measured frames instead of the scene's
 @implements [Debug, Clone, Copy, Default]
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 24
+@source_line 25
 
 ---
 
@@ -322,7 +321,7 @@
 @methods write
 @implements [Debug, Clone]
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 33
+@source_line 34
 
 ---
 
@@ -331,7 +330,7 @@
 @sig (self, out: Path) -> PathBuf ! PerfError
 @calls [file_error, PerfReport.to_text]
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 42
+@source_line 43
 
 ---
 
@@ -341,9 +340,9 @@
 @fields
   engine: Engine
   session: SessionId
-@methods open, restore_generated, call, measure, prime, queue, collect, readback
+@methods open, restore_generated, call, measure, start_play, prime, queue, collect, readback
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 120
+@source_line 121
 
 ---
 
@@ -351,7 +350,7 @@
 @sig (project: Path, scene: str) -> Session ! PerfError
 @calls [file_error, concordia-app.Project.load, concordia-api.Engine.new, Session.call, Session.restore_generated]
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 126
+@source_line 127
 
 ---
 
@@ -360,7 +359,7 @@
 @sig (mut self) -> None ! PerfError
 @calls [concordia-api.Engine.call]
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 148
+@source_line 149
 
 ---
 
@@ -368,16 +367,25 @@
 @sig (mut self, method: str, params: Value) -> Value ! PerfError
 @calls [concordia-api.Engine.call]
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 160
+@source_line 161
 
 ---
 
 @fn Session.measure
 @purpose Draws the warm-up frames, then returns each measured frame's GPU times
 @sig (mut self, scene: PerfScene, options: RunOptions) -> Measured ! PerfError
-@calls [Session.call, Session.prime, PerfScene.pose, Session.queue, Session.collect, Session.readback]
+@calls [Session.call, Session.start_play, Session.prime, PerfScene.pose, Session.queue, Session.collect, Session.readback]
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 171
+@source_line 172
+
+---
+
+@fn Session.start_play
+@purpose Makes the paused play world (`sim.play`, then `sim.pause`) that frames step one tick each
+@sig (mut self) -> None ! PerfError
+@calls [Session.call]
+@source_file crates/concordia-perf/src/runner.rs
+@source_line 221
 
 ---
 
@@ -386,7 +394,7 @@
 @sig (mut self, scene: PerfScene, pose: CameraKey) -> None ! PerfError
 @calls [Session.call]
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 212
+@source_line 230
 
 ---
 
@@ -395,7 +403,7 @@
 @sig (mut self, scene: PerfScene, pose: CameraKey, seq: u32) -> None ! PerfError
 @calls [Session.call]
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 219
+@source_line 237
 
 ---
 
@@ -404,7 +412,7 @@
 @sig (mut self, total: u32) -> [FrameSample] ! PerfError
 @calls [Session.call, engine_error, sample]
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 226
+@source_line 244
 
 ---
 
@@ -413,7 +421,7 @@
 @sig (mut self, scene: PerfScene, pose: CameraKey) -> f64 ! PerfError
 @calls [Session.call, sample, engine_error]
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 266
+@source_line 284
 
 ---
 
@@ -424,7 +432,7 @@
   frames: [FrameSample]
   transfer: [(str, f64)]
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 295
+@source_line 313
 
 ---
 
@@ -464,6 +472,17 @@
 
 ---
 
+@type PerfPlay
+@kind struct
+@purpose Measuring the play world (M11 11.13): effects simulate only there
+@fields
+  warmup_ticks: u32 — Ticks simulated before the warm-up frames, each drawn untimed, so effects fill up
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-perf/src/scene.rs
+@source_line 44
+
+---
+
 @type PerfScene
 @kind struct
 @purpose A scene to measure
@@ -479,10 +498,11 @@
   temporal: PerfTemporal? — The temporal resolve to measure with (absent: the project's setting)
   shadows: ShadowTechnique? — The sun's shadow technique to measure with (absent: the project's setting; M4 4.7).
   gi: PerfGi? — The GI to measure with (absent: the project's setting; M9 9.10).
+  play: PerfPlay? — Measure the play world, one tick per frame (absent: the edit world, which never simulates)
 @methods read, validate, pose
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-perf/src/scene.rs
-@source_line 44
+@source_line 52
 
 ---
 
@@ -491,7 +511,7 @@
 @sig (text: str) -> PerfScene ! PerfError
 @calls [concordia-scene.read_document, PerfScene.validate]
 @source_file crates/concordia-perf/src/scene.rs
-@source_line 74
+@source_line 85
 
 ---
 
@@ -500,7 +520,7 @@
 @sig (self) -> None ! PerfError
 @calls [concordia-render/temporal.Upscale.try_from]
 @source_file crates/concordia-perf/src/scene.rs
-@source_line 83
+@source_line 94
 
 ---
 
@@ -508,7 +528,7 @@
 @purpose The pose for measured frame `i` of `frames`
 @sig (self, i: u32, frames: u32) -> CameraKey
 @source_file crates/concordia-perf/src/scene.rs
-@source_line 105
+@source_line 116
 
 ---
 
@@ -634,7 +654,7 @@
 @sig (scene_file: Path, options: RunOptions, probe: dyn HostProbe) -> Run ! PerfError
 @calls [scene_name, PerfScene.read, read, in_file, ReferenceMachine.read, read_budget, HostProbe.host, project_caps, Session.open, Session.measure, PerfReport.from_samples, judge, PerfReport.record]
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 51
+@source_line 52
 
 ---
 
@@ -643,7 +663,7 @@
 @sig (project: Path) -> RhiCaps ! PerfError
 @calls [concordia-app.Project.load, file_error, concordia-rhi-select.probe]
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 75
+@source_line 76
 
 ---
 
@@ -651,7 +671,7 @@
 @purpose `<name>` of `<name>.perf.ron`.
 @sig (file: Path) -> str ! PerfError
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 83
+@source_line 84
 
 ---
 
@@ -659,7 +679,7 @@
 @sig (path: Path) -> str ! PerfError
 @calls [file_error]
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 94
+@source_line 95
 
 ---
 
@@ -668,14 +688,14 @@
 @sig (path: Path) -> BudgetFile? ! PerfError
 @calls [BudgetFile.read, read, in_file]
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 99
+@source_line 100
 
 ---
 
 @fn file_error
 @sig (path: Path, e: impl Display) -> PerfError
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 108
+@source_line 109
 
 ---
 
@@ -683,7 +703,7 @@
 @sig (path: Path, e: PerfError) -> PerfError
 @calls [file_error]
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 115
+@source_line 116
 
 ---
 
@@ -691,14 +711,22 @@
 @purpose The perf scene's camera at `pose`
 @sig (scene: PerfScene, pose: CameraKey) -> Value
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 301
+@source_line 319
+
+---
+
+@fn world
+@purpose The world a scene's frames draw: play when it measures play, else edit
+@sig (scene: PerfScene) -> WorldSel
+@source_file crates/concordia-perf/src/runner.rs
+@source_line 325
 
 ---
 
 @fn engine_error
 @sig (method: str, message: str) -> PerfError
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 306
+@source_line 332
 
 ---
 
@@ -706,7 +734,7 @@
 @purpose A frame's GPU times from `render.stats`, once they have all arrived
 @sig (stats: Value) -> FrameSample?
 @source_file crates/concordia-perf/src/runner.rs
-@source_line 314
+@source_line 340
 
 ---
 

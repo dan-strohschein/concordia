@@ -264,6 +264,7 @@ fn write_perf_scene(
         temporal,
         shadows: None,
         gi: None,
+        play: None,
     };
     scene.validate()?;
     let file: PathBuf = dir.join(format!("{name}.perf.ron"));

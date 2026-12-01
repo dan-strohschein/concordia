@@ -5,7 +5,7 @@ Perf testing on reference hardware (ADR-0089): per-scene budgets as text, the re
 
 ## Public entry points
 - `run(scene_file, &RunOptions, &dyn HostProbe) -> Run` (`Run::write(out)` writes `<out>/<name>.perf.ron`); `concordia perf run` and `just perf` call it. Since M8 8.13 (ADR-0089 as amended) it queues every warm-up and measured frame with `render.perf_frame` (offscreen, pipelined, never read back), collects them by `seq` with `render.perf_results`, then times readback apart with 30 captures.
-- `PerfScene` (`tests/perf/scenes/<name>.perf.ron`: project, scene, size, warm-up and measured frames, `fov_y`, camera `path`, optional `temporal` (`PerfTemporal`: backend and upscale; the runner sets it with `render.set_temporal` and captures two frames per sample, so the measured one has history; M4 4.6a); `pose(i, frames)`).
+- `PerfScene` (`tests/perf/scenes/<name>.perf.ron`: project, scene, size, warm-up and measured frames, `fov_y`, camera `path`, optional `temporal` (`PerfTemporal`: backend and upscale; the runner sets it with `render.set_temporal` and captures two frames per sample, so the measured one has history; M4 4.6a), optional `play` (`PerfPlay { warmup_ticks }`: the play world, made paused with `sim.play` and `sim.pause`, one `sim.step` tick before each frame and `warmup_ticks` extra untimed frames first, so effects simulate and `sparx.*` passes are timed; M11 11.13); `pose(i, frames)`).
 - `BudgetFile` / `Limit` (`tests/perf/budgets/<name>.budget.ron`; `read`, `to_text`, `validate`): `frame`, `passes` and, since M8 8.13, `transfer` (`TRANSFERS`: `readback`, which is rejected under `passes`).
 - `ReferenceMachine` (`tests/perf/reference.ron`; `mismatch(&HostInfo)`), `HostInfo`, `HostProbe`, `machine::SystemProbe`.
 - `PerfReport` / `Summary` / `report::Status` (`record(&Verdict)`), `check`, `judge`, `Verdict`, `Violation`, `Stat`. Reports carry `transfer` beside `passes`; a transfer's violation is named `transfer.<name>`.
@@ -37,7 +37,7 @@ Perf testing on reference hardware (ADR-0089): per-scene budgets as text, the re
 - Apple, "Sampling GPU data into counter sample buffers" (Metal documentation) and *Metal Feature Set Tables*; nearest-rank percentile (NIST/SEMATECH e-Handbook of Statistical Methods). No engine source consulted.
 
 ## Status
-M4 phase 4.1a: budgets, the reference machine, reports, verdicts, `concordia perf run`; scenes `m1-gate` and `lamplight-night`. M4 phase 4.4c: the runner restores generated files first (`gen.restore`); scenes `m4-canyon-ground` and `m4-canyon-overhead` (no budgets yet).
+M4 phase 4.1a: budgets, the reference machine, reports, verdicts, `concordia perf run`; scenes `m1-gate` and `lamplight-night`. M4 phase 4.4c: the runner restores generated files first (`gen.restore`); scenes `m4-canyon-ground` and `m4-canyon-overhead` (no budgets yet). M11 11.13: `play` perf scenes measure the play world, so effects simulate.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

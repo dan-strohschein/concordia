@@ -36,6 +36,10 @@ export type Projection =
         near: number;
       };
     };
+/**
+ * Which world: the scene being edited or the running simulation.
+ */
+export type WorldSel = "edit" | "play";
 
 /**
  * `render.perf_frame` params.
@@ -54,6 +58,10 @@ export interface MethodRenderPerfFrameParams {
    * Width in pixels.
    */
   width: number;
+  /**
+   * Which world to draw: edit (default) or play, whose effects simulate (M11 11.13).
+   */
+  world?: null | WorldSel;
 }
 /**
  * The viewpoint.

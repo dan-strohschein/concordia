@@ -102,3 +102,24 @@ fn perf_scene_reads_an_optional_gi_setting() {
     assert_eq!(scene.gi.map(|g| g.tier), Some(None));
     assert!(PerfScene::read(&with("Some((technique: photon, tier: Some(ultra)))")).is_err());
 }
+
+/// A perf scene may measure the play world (M11 11.13: effects simulate only there); absent, the
+/// edit world is drawn as before.
+#[test]
+fn perf_scene_reads_an_optional_play_setting() {
+    use concordia_perf::PerfPlay;
+    let plain = PerfScene::read(TEXT).unwrap();
+    assert_eq!(plain.play, None);
+    let text = concordia_scene::write_document(&plain).unwrap();
+    assert!(!text.contains("play"), "absent, it isn't written: {text}");
+    let with = TEXT.replace(
+        "fov_y: 0.9,",
+        "fov_y: 0.9,\n    play: Some((warmup_ticks: 90)),",
+    );
+    let scene = PerfScene::read(&with).expect("reads");
+    assert_eq!(scene.play, Some(PerfPlay { warmup_ticks: 90 }));
+    let back = PerfScene::read(&concordia_scene::write_document(&scene).unwrap()).unwrap();
+    assert_eq!(back, scene);
+    let unknown = TEXT.replace("fov_y: 0.9,", "fov_y: 0.9,\n    play: Some((ticks: 90)),");
+    assert!(PerfScene::read(&unknown).is_err());
+}
