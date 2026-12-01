@@ -38,7 +38,7 @@ Follow `concordia-task-workflow`; for effects follow `concordia-author-vfx`. In 
 - `vfx_validate` returns `"ok": true`.
 - Frames at the moments that matter (start, peak, fade), from the scene camera and from where the player sees the effect.
 - `vfx_stats`: every emitter alive, `dropped` 0, and GPU time within the task's budget (`gpu_us`). Without `[render] perf_mode`, compare `mcp__concordia__render_stats {}` `frame.gpu_ms` with and without the effect.
-- Overdraw: few, small sprites, additive where that reads. The particles' own overdraw view (`vfx_overdraw`) is still to come (M11 11.8.3).
+- Overdraw: few, small sprites, additive where that reads. Check it in the particles' own overdraw view (`capture_screenshot` with `"view_mode": "vfx_overdraw"`).
 
 ## When to escalate
 Comment on the task and tell the director when:

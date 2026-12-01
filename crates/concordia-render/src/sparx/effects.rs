@@ -14,8 +14,9 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-use concordia_assets::AssetRef;
+use concordia_assets::{AssetRef, Material};
 use concordia_core::math::{Mat4, Vec3};
+use concordia_material::{ClosureBudget, ClosureReport};
 use concordia_rhi::{
     Buffer, BufferDesc, BufferUsage, Command, Device, MemoryLocation, Pipeline, SampleCount,
     Texture,
@@ -75,6 +76,26 @@ pub(crate) struct ParticleDraw {
     pub(crate) pipeline: Pipeline,
     pub(crate) push: Vec<u8>,
     pub(crate) command: Command,
+    /// A mesh particle: drawn with the opaque draws (it writes depth), not among the blended.
+    pub(crate) opaque: bool,
+}
+
+/// A draw before the frame's rows buffer exists.
+struct PendingDraw {
+    row: u32,
+    material: u32,
+    pipeline: Pipeline,
+    depth: f32,
+    command: Command,
+    opaque: bool,
+}
+
+/// One mesh renderer of an emitter.
+struct MeshJob<'a> {
+    mesh: &'a str,
+    material: &'a str,
+    lighting: concordia_sparx::format::Lighting,
+    orient: concordia_sparx::format::Orient,
 }
 
 /// The frame's effects and what defining them needs.
@@ -107,9 +128,13 @@ pub(crate) struct ParticleInput<'a> {
     /// The frame block's and the materials buffer's bindless indices.
     pub(crate) tables: (u32, u32),
     pub(crate) samples: SampleCount,
+    /// An overdraw view: every particle adds one step, untested.
+    pub(crate) counts: bool,
     /// The camera prepass's depth, when soft-faded sprites or the `scene_depth` interface asked
     /// for it (drawn before `sparx.simulate`, so the simulation reads this frame's).
     pub(crate) scene_depth: Option<SceneDepth>,
+    /// The renderer's meshes (mesh particles).
+    pub(crate) meshes: &'a BTreeMap<AssetRef, crate::gpu::GpuMesh>,
     /// Texture assets by reference (the `texture` interface).
     pub(crate) textures: &'a BTreeMap<String, Texture>,
     /// Photon's global distance field: its level rows and levels (the `scene_sdf` interface).
@@ -144,6 +169,11 @@ pub(crate) struct Particles {
     released: Vec<Buffer>,
     /// The counters' readback ring.
     telemetry: super::telemetry::TelemetryRing,
+    /// This frame's particle materials over the closure budget of 1: the fitted copy's reference
+    /// and ADR-0068's report, by the material's reference.
+    downgraded: BTreeMap<AssetRef, (AssetRef, ClosureReport)>,
+    /// Materials whose downgrade was logged.
+    warned: BTreeSet<AssetRef>,
 }
 
 impl std::fmt::Debug for Particles {
@@ -173,6 +203,8 @@ impl Default for Particles {
             current: BTreeMap::new(),
             released: Vec::new(),
             telemetry: super::telemetry::TelemetryRing::default(),
+            downgraded: BTreeMap::new(),
+            warned: BTreeSet::new(),
         }
     }
 }
@@ -287,6 +319,55 @@ impl Particles {
                         if *blend != Blend::Additive
                 )
             })
+    }
+
+    /// Fits every particle material in `materials` to a closure budget of 1 (ADR-0068's
+    /// deterministic downgrade: mixes, then layers, merged by parameter blending): a material over
+    /// it gets a fitted copy under its own reference, which the particles draw with, and a warning
+    /// once (M11 11.8.3, open question 9).
+    pub(crate) fn fit_materials(
+        &mut self,
+        materials: &mut BTreeMap<AssetRef, Material>,
+        effects: &[EffectInstance],
+        decoded: &BTreeMap<AssetRef, Effect>,
+    ) -> Result<(), RenderError> {
+        self.downgraded.clear();
+        let budget = ClosureBudget::new(1).map_err(|e| RenderError::Sparx(e.to_string()))?;
+        let used: BTreeSet<AssetRef> = effects
+            .iter()
+            .filter_map(|i| decoded.get(&i.effect))
+            .flat_map(crate::assets::effect_materials)
+            .collect();
+        for reference in used {
+            let Some(material) = materials.get(&reference) else {
+                continue;
+            };
+            let (fitted, report) =
+                concordia_material::fit_budget(material, budget).map_err(|e| {
+                    RenderError::Asset {
+                        reference: reference.to_string(),
+                        message: e.to_string(),
+                    }
+                })?;
+            if !report.downgraded() {
+                continue;
+            }
+            if self.warned.insert(reference.clone()) {
+                tracing::warn!(target: "concordia::vfx", material = %reference, closures = report.before, "particle material over the closure budget of 1: downgraded");
+            }
+            let copy = particle_copy(&reference);
+            materials.insert(copy.clone(), fitted);
+            self.downgraded.insert(reference, (copy, report));
+        }
+        Ok(())
+    }
+
+    /// This frame's downgraded particle materials and their reports.
+    pub(crate) fn downgrades(&self) -> Vec<(AssetRef, ClosureReport)> {
+        self.downgraded
+            .iter()
+            .map(|(r, (_, report))| (r.clone(), report.clone()))
+            .collect()
     }
 
     /// The frame's particles, or `None` when no effect is in it.
@@ -447,6 +528,32 @@ impl Particles {
             let pool_words = (pool.pool_bytes / 4) as u32;
             let mut sorted: Option<(u32, u32)> = None;
             for renderer in &emitter.renderers {
+                if let RendererDesc::Mesh {
+                    mesh,
+                    material,
+                    lighting,
+                    orient,
+                    ..
+                } = renderer
+                {
+                    let job = MeshJob {
+                        mesh,
+                        material: material
+                            .as_deref()
+                            .unwrap_or(crate::assets::MESH_PARTICLE_MATERIAL),
+                        lighting: *lighting,
+                        orient: *orient,
+                    };
+                    let place = (pool, alive, instances, layout);
+                    let slices: Vec<(u32, &OwnedInstance)> = users
+                        .iter()
+                        .filter_map(|o| d.slice_of(o.key).map(|s| (s, *o)))
+                        .collect();
+                    self.mesh_draws(
+                        input, up, &mut out, job, place, &slices, &mut rows, &mut draws,
+                    )?;
+                    continue;
+                }
                 if let RendererDesc::Ribbon { .. } = renderer {
                     let at = RibbonAt {
                         pool,
@@ -473,11 +580,12 @@ impl Particles {
                     soft_fade,
                 } = renderer
                 else {
-                    continue; // meshes are 11.8.3's
+                    continue;
                 };
                 let Some(material) = material
                     .parse::<AssetRef>()
                     .ok()
+                    .map(|m| self.downgraded.get(&m).map_or(m, |(copy, _)| copy.clone()))
                     .and_then(|m| input.materials.get(&m).copied())
                 else {
                     tracing::warn!(target: "concordia::render", %material, "sprite material not loaded; not drawn");
@@ -516,13 +624,14 @@ impl Particles {
                         flipbook: *flipbook,
                         soft_fade: *soft_fade,
                     },
+                    mesh: None,
                 };
                 let row_index = (rows.len() / super::draw::SPRITE_ROW_WORDS) as u32;
                 rows.extend(row.words());
                 let pipeline = self.sprites.get(
                     input.set.device,
                     input.set.compiler,
-                    *blend,
+                    (*blend, input.counts),
                     input.samples,
                 )?;
                 for o in &users {
@@ -543,13 +652,14 @@ impl Particles {
                         ),
                         None => super::draw::slice_draw(pool.draws, slice),
                     };
-                    draws.push((
-                        row_index,
+                    draws.push(PendingDraw {
+                        row: row_index,
                         material,
                         pipeline,
-                        input.view.transform_point3(centre).z,
+                        depth: input.view.transform_point3(centre).z,
                         command,
-                    ));
+                        opaque: false,
+                    });
                 }
             }
             out.sort
@@ -562,19 +672,20 @@ impl Particles {
         let rows_buffer = up.buffer(input.set.device, &bytes, "sparx sprite rows")?;
         out.keep.push(rows_buffer);
         let rows_index = input.set.device.buffer_index(rows_buffer)?.0;
-        for (row, material, pipeline, depth, command) in draws {
+        for d in draws {
             let push = SparxDrawPush {
                 frame: input.tables.0,
                 materials: input.tables.1,
-                material,
+                material: d.material,
                 rows: rows_index,
-                row,
+                row: d.row,
             };
             out.draws.push(ParticleDraw {
-                depth,
-                pipeline,
+                depth: d.depth,
+                pipeline: d.pipeline,
                 push: push.bytes(),
-                command,
+                command: d.command,
+                opaque: d.opaque,
             });
         }
         Ok(out)
@@ -802,9 +913,12 @@ impl Particles {
             *blend,
             *lighting,
         ));
-        let pipeline =
-            self.ribbons
-                .get(input.set.device, input.set.compiler, *blend, input.samples)?;
+        let pipeline = self.ribbons.get(
+            input.set.device,
+            input.set.compiler,
+            (*blend, input.counts),
+            input.samples,
+        )?;
         let mut draws = Vec::new();
         for o in at.users {
             let Some(slice) = at.definition.slice_of(o.key) else {
@@ -816,15 +930,142 @@ impl Particles {
                 continue;
             }
             let centre = o.world.transform_point3((lo + hi) / 2.0);
-            draws.push((
+            draws.push(PendingDraw {
                 row,
                 material,
                 pipeline,
-                input.view.transform_point3(centre).z,
-                ribbon_draw(made.draws, slice),
-            ));
+                depth: input.view.transform_point3(centre).z,
+                command: ribbon_draw(made.draws, slice),
+                opaque: false,
+            });
         }
         Ok(draws)
+    }
+
+    /// One mesh renderer's draws (M11 11.8.3): `sparx_mesh_args` turns the pool's finalized draw
+    /// arguments into indexed ones, and each visible instance gets a `DrawIndexedIndirect` over
+    /// the mesh's indices (one instance per particle).
+    #[allow(clippy::too_many_arguments)]
+    fn mesh_draws(
+        &mut self,
+        input: &ParticleInput<'_>,
+        up: &mut Uploads,
+        out: &mut ParticleFrame,
+        job: MeshJob<'_>,
+        (pool, alive, instances, layout): (
+            &super::pool::PoolBuffers,
+            Buffer,
+            Buffer,
+            &concordia_sparx::layout::AttributeLayout,
+        ),
+        slices: &[(u32, &OwnedInstance)],
+        rows: &mut Vec<u32>,
+        draws: &mut Vec<PendingDraw>,
+    ) -> Result<(), RenderError> {
+        let device = input.set.device;
+        let Some(gpu) = job
+            .mesh
+            .parse::<AssetRef>()
+            .ok()
+            .and_then(|m| input.meshes.get(&m))
+        else {
+            tracing::warn!(target: "concordia::vfx", mesh = %job.mesh, "particle mesh not loaded; not drawn");
+            return Ok(());
+        };
+        let Some(indices) = gpu.index_buffer() else {
+            return Ok(());
+        };
+        let Some(material) = job
+            .material
+            .parse::<AssetRef>()
+            .ok()
+            .map(|m| self.downgraded.get(&m).map_or(m, |(copy, _)| copy.clone()))
+            .and_then(|m| input.materials.get(&m).copied())
+        else {
+            tracing::warn!(target: "concordia::vfx", material = %job.material, "mesh particle material not loaded; not drawn");
+            return Ok(());
+        };
+        let Some(pipelines) = self.sort else {
+            return Err(RenderError::Sparx("no sort pipelines".into()));
+        };
+        let args = up.alloc(
+            device,
+            &BufferDesc {
+                size: std::num::NonZeroU64::new(
+                    u64::from(pool.slices) * concordia_rhi::DRAW_INDEXED_INDIRECT_BYTES,
+                )
+                .unwrap_or(std::num::NonZeroU64::MIN),
+                usage: BufferUsage::STORAGE | BufferUsage::BINDLESS | BufferUsage::INDIRECT,
+                memory: MemoryLocation::GpuOnly,
+                label: "sparx mesh arguments".into(),
+            },
+        )?;
+        out.keep.push(args);
+        let index = |b: Buffer| device.buffer_index(b).map(|i| i.0);
+        let push = super::sort::SparxMeshArgsPush {
+            draws: index(pool.draws)?,
+            out: index(args)?,
+            slices: pool.slices,
+            indices: gpu.count,
+            capacity: pool.capacity,
+        };
+        out.sort.extend([
+            barrier(&pool.buffers(), all_access(), all_access()),
+            Command::SetPipeline(pipelines.mesh_args),
+            Command::PushConstants(push.bytes()),
+            Command::Dispatch {
+                groups: super::sim::groups(pool.slices),
+            },
+            barrier(&[args], all_access(), draw_access()),
+        ]);
+        let row = SpriteRow {
+            attributes: index(pool.attributes)?,
+            list: index(alive)?,
+            list_stride: pool.capacity,
+            instances: index(instances)?,
+            scene_depth: None,
+            capacity: pool.capacity,
+            pool_words: (pool.pool_bytes / 4) as u32,
+            attrs: SpriteRow::attribute_words(layout, "size", "color"),
+            style: SpriteStyle {
+                blend: concordia_sparx::format::Blend::AlphaClip,
+                lighting: job.lighting,
+                facing: concordia_sparx::format::Facing::Camera,
+                flipbook: None,
+                soft_fade: None,
+            },
+            mesh: Some(super::draw::MeshStreams {
+                positions: gpu.positions,
+                normals: gpu.normals,
+                uvs: gpu.uvs,
+                orient: job.orient,
+            }),
+        };
+        let row_index = (rows.len() / super::draw::SPRITE_ROW_WORDS) as u32;
+        rows.extend(row.words());
+        let pipeline =
+            self.sprites
+                .mesh(device, input.set.compiler, input.counts, input.samples)?;
+        let frustum = Frustum::new(input.view_proj);
+        for &(slice, o) in slices {
+            let b = o.emitter.bounds;
+            let (lo, hi) = (Vec3::from_array(b.min), Vec3::from_array(b.max));
+            if !frustum.sees(&o.world, lo, hi) {
+                continue;
+            }
+            draws.push(PendingDraw {
+                row: row_index,
+                material,
+                pipeline,
+                depth: input
+                    .view
+                    .transform_point3(o.world.transform_point3((lo + hi) / 2.0))
+                    .z,
+                command: super::draw::slice_mesh_draw(indices, args, slice),
+                opaque: !input.counts,
+            });
+        }
+        Ok(())
     }
 
     /// Sorts every slice of `pool` back to front; returns the sorted list and its stride.
@@ -887,10 +1128,6 @@ impl Particles {
         Ok((index(values)?, padded))
     }
 }
-
-/// A draw waiting for the frame's rows buffer: its row, material, pipeline, view depth and
-/// command.
-type PendingDraw = (u32, u32, Pipeline, f32, Command);
 
 /// The pool a ribbon renderer draws from, and the instances using it.
 struct RibbonAt<'a> {
@@ -994,6 +1231,20 @@ fn counted_slices(sim: &SparxSim, owned: &[OwnedInstance]) -> Vec<super::telemet
             })
         })
         .collect()
+}
+
+/// The reference a particle material's fitted copy lives under (`…/sparx-budget-1` below it).
+fn particle_copy(reference: &AssetRef) -> AssetRef {
+    match reference {
+        AssetRef::Asset { id, sub } => AssetRef::Asset {
+            id: *id,
+            sub: Some(match sub {
+                Some(s) => format!("{s}/sparx-budget-1"),
+                None => "sparx-budget-1".to_owned(),
+            }),
+        },
+        builtin => builtin.clone(),
+    }
 }
 
 /// A hash of an effect's content: its postcard encoding and that of every project module it

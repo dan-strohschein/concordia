@@ -414,6 +414,7 @@ pub(crate) fn ribbon_row(
             flipbook: None,
             soft_fade: None,
         },
+        mesh: None,
     }
     .words()
 }

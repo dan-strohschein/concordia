@@ -1220,6 +1220,12 @@ impl Renderer {
         self.pipelines.material_variants()
     }
 
+    /// The last frame's particle materials fitted to the particles' closure budget of 1 (M11
+    /// 11.8.3), with what was merged.
+    pub fn particle_material_reports(&self) -> Vec<(AssetRef, ClosureReport)> {
+        self.particles.downgrades()
+    }
+
     /// The last frame's materials that were simplified to fit the closure budget.
     pub fn closure_reports(&self) -> &[(AssetRef, ClosureReport)] {
         self.programs.reports()
@@ -1276,7 +1282,11 @@ impl Renderer {
         frame.adopt(std::mem::take(&mut self.retired));
         let mut up = Uploads::pooled(self.recycle.pool.clone());
         let mut resolved = crate::assets::resolve(world, assets, &|r| self.holds(r))?;
-        let materials = self.load_assets(&resolved, &mut up)?;
+        let mut materials = self.load_assets(&resolved, &mut up)?;
+        if view_mode.draws_particles() {
+            self.particles
+                .fit_materials(&mut materials, &world.effects, resolved.effects())?;
+        }
         self.programs.fit(&materials)?;
         let device_arc = self.device.clone();
         let garments = self.garments.prepare(
@@ -1812,6 +1822,7 @@ impl Renderer {
                     materials: &material_rows,
                     tables: (frame_i, mat_i),
                     samples,
+                    counts: view_mode.counts_particles(),
                     scene_depth: match scene_depth {
                         Some(texture) => Some(crate::sparx::effects::SceneDepth {
                             texture,
@@ -1821,6 +1832,7 @@ impl Renderer {
                         None => None,
                     },
                     textures: &vfx_textures,
+                    meshes: &self.assets.meshes,
                     sdf: self.gi.sdf_clipmap(),
                     frame: (self.frames, self.finished_frames),
                 },
@@ -2855,9 +2867,10 @@ impl Renderer {
         let mesh = self
             .pipelines
             .prepass_normals(device, Geometry::Mesh, with_lobes)?;
+        // Mesh particles (their own command) stay out: their pipeline pulls from the pools.
         let m1 = draws
             .iter()
-            .filter(|d| !d.blend)
+            .filter(|d| !d.blend && d.command.is_none())
             .map(|d| crate::forward_pass::Draw {
                 pipeline: mesh,
                 ..d.clone()
@@ -4213,6 +4226,18 @@ fn merge_particles(
         .copied()
         .zip(draws.drain(opaque..))
         .collect();
+    // Mesh particles are opaque: they join the opaque draws (after them, writing depth).
+    let (solid, particles): (Vec<_>, Vec<_>) = particles.into_iter().partition(|p| p.opaque);
+    draws.extend(solid.into_iter().map(|p| Draw {
+        pipeline: p.pipeline,
+        push: p.push,
+        vertices: 0,
+        instances: 0,
+        batch: (p.pipeline, u32::MAX, u32::MAX, u32::MAX),
+        first: 0,
+        blend: false,
+        command: Some(p.command),
+    }));
     let mut particles: Vec<(f32, Draw)> = particles
         .into_iter()
         .map(|p| {

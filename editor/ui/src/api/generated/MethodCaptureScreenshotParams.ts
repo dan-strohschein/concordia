@@ -70,7 +70,8 @@ export type ViewMode =
   | "distance_fields"
   | "screen_gather"
   | "gi_only"
-  | "radiance_cache";
+  | "radiance_cache"
+  | "vfx_overdraw";
 /**
  * Which world: the scene being edited or the running simulation.
  */

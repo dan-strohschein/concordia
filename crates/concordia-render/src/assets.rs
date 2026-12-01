@@ -269,6 +269,12 @@ fn add_effect(
             add_material(out, source, &material, held)?;
         }
     }
+    for mesh in effect_meshes(&effect) {
+        if !held(&mesh) && !out.meshes.contains_key(&mesh) {
+            let data = source.mesh(&mesh).map_err(fail(&mesh))?;
+            out.meshes.insert(mesh, data);
+        }
+    }
     // Texture arguments (the `texture` interface) sample texture assets.
     for texture in effect_textures(&effect) {
         if !held(&texture) && !out.textures.contains_key(&texture) {
@@ -290,6 +296,25 @@ fn add_effect(
     Ok(())
 }
 
+/// The material mesh particles draw with when their renderer names none (meshes carry none).
+pub(crate) const MESH_PARTICLE_MATERIAL: &str = "builtin:material/default";
+
+/// The meshes an effect's mesh renderers draw.
+pub(crate) fn effect_meshes(effect: &Effect) -> Vec<AssetRef> {
+    let mut out: Vec<AssetRef> = effect
+        .emitters
+        .values()
+        .flat_map(|e| &e.renderers)
+        .filter_map(|r| match r {
+            RendererDesc::Mesh { mesh, .. } => mesh.parse().ok(),
+            _ => None,
+        })
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
 /// The materials an effect's renderers name (a name that isn't a reference is skipped; the
 /// renderer reports it).
 pub(crate) fn effect_materials(effect: &Effect) -> Vec<AssetRef> {
@@ -297,11 +322,13 @@ pub(crate) fn effect_materials(effect: &Effect) -> Vec<AssetRef> {
         .emitters
         .values()
         .flat_map(|e| &e.renderers)
-        .filter_map(|r| match r {
+        .map(|r| match r {
             RendererDesc::Sprite { material, .. } | RendererDesc::Ribbon { material, .. } => {
-                Some(material.as_str())
+                material.as_str()
             }
-            RendererDesc::Mesh { material, .. } => material.as_deref(),
+            RendererDesc::Mesh { material, .. } => {
+                material.as_deref().unwrap_or(MESH_PARTICLE_MATERIAL)
+            }
         })
         .filter_map(|m| m.parse().ok())
         .collect();

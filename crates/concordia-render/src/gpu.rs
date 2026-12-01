@@ -140,6 +140,17 @@ impl Uploads {
         bytes: &[u8],
         label: &str,
     ) -> Result<Buffer, RhiError> {
+        self.buffer_with(device, bytes, label, BufferUsage::empty())
+    }
+
+    /// [`Uploads::buffer`] with `extra` usages too (an index buffer's `INDEX`).
+    pub(crate) fn buffer_with(
+        &mut self,
+        device: &dyn Device,
+        bytes: &[u8],
+        label: &str,
+        extra: BufferUsage,
+    ) -> Result<Buffer, RhiError> {
         let padded;
         let bytes = match bytes.len() {
             0..16 => {
@@ -148,7 +159,7 @@ impl Uploads {
             }
             _ => bytes,
         };
-        let usage = BufferUsage::STORAGE | BufferUsage::BINDLESS | BufferUsage::COPY_DST;
+        let usage = BufferUsage::STORAGE | BufferUsage::BINDLESS | BufferUsage::COPY_DST | extra;
         let gpu = self.alloc(
             device,
             &BufferDesc {
@@ -309,7 +320,8 @@ impl GpuMesh {
                 .flat_map(|f| f.to_le_bytes())
                 .collect::<Vec<u8>>()
         };
-        let indices = up.buffer(
+        // Pulled by the forward pass; also an index buffer for Sparx's mesh particles (M11 11.8.3).
+        let indices = up.buffer_with(
             device,
             &mesh
                 .indices
@@ -317,6 +329,7 @@ impl GpuMesh {
                 .flat_map(|i| i.to_le_bytes())
                 .collect::<Vec<_>>(),
             label,
+            BufferUsage::INDEX,
         )?;
         let positions = up.buffer(device, &bytes(mesh.positions.as_flattened()), label)?;
         let normals = up.buffer(device, &bytes(mesh.normals.as_flattened()), label)?;
@@ -373,6 +386,11 @@ impl GpuMesh {
                 blob.map(|(b, _)| b),
             ],
         })
+    }
+
+    /// The index buffer (`INDEX` usage; indexed draws of the mesh).
+    pub(crate) fn index_buffer(&self) -> Option<Buffer> {
+        self.buffers[0]
     }
 
     pub(crate) fn destroy(&self, device: &dyn Device) {

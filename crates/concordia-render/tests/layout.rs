@@ -184,6 +184,12 @@ fn sparx_draw_and_sort_pushes_match_their_shaders() {
     use concordia_render::sparx::sort::SparxSortPush;
     check_push_in::<SparxDrawPush>("sparx_draw.slang", "sparx_sprite_vs", Stage::Vertex);
     check_push_in::<SparxDrawPush>("sparx_draw.slang", "sparx_sprite_fs", Stage::Fragment);
+    check_push_in::<SparxDrawPush>("sparx_draw.slang", "sparx_mesh_vs", Stage::Vertex);
+    check_push_in::<concordia_render::sparx::sort::SparxMeshArgsPush>(
+        "sparx_sort.slang",
+        "sparx_mesh_args",
+        Stage::Compute,
+    );
     for entry in ["sparx_sort_keys", "sparx_sort_step"] {
         check_push_in::<SparxSortPush>("sparx_sort.slang", entry, Stage::Compute);
     }

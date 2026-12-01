@@ -93,6 +93,8 @@ pub enum ViewMode {
     /// (warm the fine one near the camera, cool the coarse one), magenta where it doesn't reach
     /// (M9 9.9c; black under other GI or with the cache off).
     radiance_cache,
+    /// How many particles cover each pixel (brighter: more), the scene left out (M11 11.8.3).
+    vfx_overdraw,
 }
 
 impl ViewMode {
@@ -135,10 +137,18 @@ impl ViewMode {
         self != Self::gi_only
     }
 
-    /// Whether Sparx's particles are simulated and drawn (M11 11.8: the lit, unlit and `gi_only`
-    /// views).
+    /// Whether Sparx's particles are simulated and drawn (M11 11.8: the lit, unlit, `gi_only`,
+    /// `overdraw` and `vfx_overdraw` views).
     pub(crate) fn draws_particles(self) -> bool {
-        matches!(self, Self::lit | Self::unlit | Self::gi_only)
+        matches!(
+            self,
+            Self::lit | Self::unlit | Self::gi_only | Self::overdraw | Self::vfx_overdraw
+        )
+    }
+
+    /// Whether particles draw as overdraw counts: each covering particle adds one step.
+    pub(crate) fn counts_particles(self) -> bool {
+        matches!(self, Self::overdraw | Self::vfx_overdraw)
     }
 
     /// Whether the environment's sky is drawn behind the scene.
