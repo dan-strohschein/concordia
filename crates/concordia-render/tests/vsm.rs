@@ -1193,16 +1193,20 @@ fn differing(a: &Image, b: &Image, grow: i32) -> Vec<bool> {
 }
 
 /// A box slides over the floor for 12 frames and stops; the TAA frame 4 frames later against the
-/// converged image (M4 4.7b's measurement), under `technique`, with the resolve's still rejection
-/// on or off.
+/// converged image (M4 4.7b's measurement), under `technique`, with the resolve's default switches
+/// (`still_rejection` true) or with still rejection off.
 fn trailing_error(technique: ShadowTechnique, still_rejection: bool) -> Option<Trail> {
     use concordia_render::temporal::{Temporal, TemporalBackend, TemporalSwitches};
     let fresh = |temporal: bool| {
         let mut r = meshlet_renderers().into_iter().next()?;
         r.set_shadows(technique);
-        r.set_temporal_switches(TemporalSwitches {
-            still_rejection,
-            ..Default::default()
+        // On: the defaults as shipped (still rejection is on by default); off: only it switched off.
+        r.set_temporal_switches(match still_rejection {
+            true => TemporalSwitches::default(),
+            false => TemporalSwitches {
+                still_rejection: false,
+                ..Default::default()
+            },
         });
         if temporal {
             r.set_temporal(Temporal {

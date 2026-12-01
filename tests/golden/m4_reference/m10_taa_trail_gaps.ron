@@ -3,11 +3,11 @@
 // over the floor for 12 frames and stops; the value is the mean error per pixel (RGB summed,
 // 0–765) along its shadow's swept path 4 frames after the stop, against the converged image,
 // minus 3 × a control run's (the box at its end all along): M10 S7's bar, error ≤ 3 × control.
-// The trail proper meets its own bar since M10 10.5 (0.39 / 0.35 against a control's 0, from 11.0
+// The trail proper meets its own bar since M10 10.5 (0.36 / 0.33 against a control's 0, from 11.0
 // before); what is left is where the box stopped: its own edges and the floor it uncovered on its
 // last step restart their history and have only 4 frames of samples. Measured on the RTX 3090
-// (Vulkan), 2026-12-01: CSM 4.64 against a control's 0.60, VSM 4.27 against 0.40. The fix is
-// M7 7.0g.
+// (Vulkan), 2026-12-01: CSM 4.41 against a control's 0.60, VSM 3.63 against 0.40 (re-measured in
+// the mutation follow-up, when moving pixels stopped carrying the edge memory). The fix is M7 7.0g.
 GateGaps(
     // The render is deterministic run to run (the same to the last digit in repeated runs); this
     // allows for driver updates only.
@@ -17,8 +17,8 @@ GateGaps(
             limit: 0.0,
             backends: {
                 "vulkan": {
-                    "csm": (measured: 2.8414, plan: "M7 7.0g"),
-                    "vsm": (measured: 3.0576, plan: "M7 7.0g"),
+                    "csm": (measured: 2.6138, plan: "M7 7.0g"),
+                    "vsm": (measured: 2.4245, plan: "M7 7.0g"),
                 },
             },
         ),

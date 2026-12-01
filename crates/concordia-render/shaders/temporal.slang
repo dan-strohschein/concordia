@@ -207,10 +207,11 @@ void taa_resolve(uint3 id : SV_DispatchThreadID, uniform TaaPush push) {
             float memory = depth_edge(depths) ? 1.0 : edge_memory(push.prev_depth, at, push.input_size);
             stale = max(stale, 1.0 - saturate(memory / EDGE_FORGOTTEN));
             // Just stopped: history made while this surface moved was resampled every frame
-            // (blurred), so it starts again once the surface is still.
+            // (blurred), so it starts again once the surface slows by a pixel a frame or more
+            // (steady motion, however slow, keeps it).
             float was = load(push.prev_depth, at, push.input_size).g;
             float now = length(motion * push.input_size);
-            count *= 1.0 - saturate(was / STILL_PIXELS) * (1.0 - saturate(now / STILL_PIXELS));
+            count *= 1.0 - saturate((was - now) / STILL_PIXELS);
         }
         // Clipping erases sub-pixel features (a thin wire the jitter misses this frame leaves an
         // empty neighbourhood), so a still pixel keeps its history: only motion makes it stale
@@ -249,12 +250,14 @@ void taa_keep_depth(uint3 id : SV_DispatchThreadID, uniform KeepPush push) {
         moving = max(moving, length(load(push.motion, q, size).xy * size));
     }
     float2 m = load(push.motion, p, size).xy * size;
-    // The edge memory: 1 at a still depth edge (a moving one's pixels are clipped anyway), else
-    // last frame's at the reprojected pixel, decayed.
+    // The edge memory: 1 at a still depth edge, else last frame's at the reprojected pixel,
+    // decayed. Where anything in the 3 × 3 moves a pixel a frame or more it is 0: moving pixels are
+    // clipped anyway, and their edges are found again once they stop.
     float2 then = float2(p) + 0.5 - m;
-    bool seen = push.has_prev != 0 && all(then >= 0.0) && all(then < size);
+    bool still = moving < STILL_PIXELS;
+    bool seen = still && push.has_prev != 0 && all(then >= 0.0) && all(then < size);
     float memory = seen ? load(push.prev, int2(then), size).b * EDGE_DECAY : 0.0;
-    if (moving < STILL_PIXELS && depth_edge(d)) { memory = 1.0; }
+    if (still && depth_edge(d)) { memory = 1.0; }
     g_storage.tex[push.out][id.xy] = float4(linear_depth(push.depth_terms, d[4]), length(m), memory, 0.0);
 }
 
