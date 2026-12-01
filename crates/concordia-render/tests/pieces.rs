@@ -401,3 +401,69 @@ fn a_grouped_part_draws_its_pieces_where_it_is() {
     );
     assert_eq!(r.stats().draw_calls, 1);
 }
+
+/// The draws' placement of a group whose lowest-id part holds one piece and flies off at `at`,
+/// turned by `turn`, while the rest stands where the breakable stood.
+fn split_with_a_flying_piece(at: Vec3, turn: Quat) -> (Vec<Mat4>, Mat4) {
+    let mut s = Scene::new();
+    let b = breakable(&mut s, 8);
+    let group = gone(&mut s);
+    let (one, two) = (
+        part(
+            &mut s,
+            &b,
+            Some(group),
+            (Vec3::ZERO, Quat::IDENTITY),
+            vec![],
+        ),
+        part(
+            &mut s,
+            &b,
+            Some(group),
+            (Vec3::ZERO, Quat::IDENTITY),
+            vec![],
+        ),
+    );
+    let (flying, standing) = (one.min(two), one.max(two));
+    let shown = |s: &mut Scene, id: EntityId, pieces: Vec<u32>| {
+        let mut r = s.world.get::<PieceRenderer>(id).unwrap().clone();
+        r.shown = pieces;
+        s.world.insert(id, r).unwrap();
+    };
+    shown(&mut s, flying, vec![0]);
+    shown(&mut s, standing, (1..8).collect());
+    let t = concordia_scene::builtin::Transform {
+        translation: at,
+        rotation: turn,
+        scale: Vec3::ONE,
+    };
+    s.world.insert(flying, t).unwrap();
+    let drawn = RenderWorld::extract(&s.world).represented(Vec3::ZERO);
+    let skin = &drawn.skins[0];
+    (
+        drawn.draws.iter().map(|d| d.world).collect(),
+        skin.world * skin.palette[0],
+    )
+}
+
+/// GI places a group's whole mesh at its draws' world (M9's distance fields, proxies and cards
+/// don't read the palette), so that space is the part holding the most pieces: the standing
+/// wall, not whichever part has the lowest id. A flying piece then moves only its own matrix,
+/// and the group's placement stays put (the M8 quarry's dark pop).
+#[test]
+fn a_group_is_placed_by_the_part_holding_the_most_pieces() {
+    let (still, piece_still) = split_with_a_flying_piece(Vec3::ZERO, Quat::IDENTITY);
+    let at = Vec3::new(1.0, 2.0, -3.0);
+    let turn = Quat::from_rotation_y(1.2);
+    let (moved, piece_moved) = split_with_a_flying_piece(at, turn);
+    assert_eq!(still.len(), 2, "one draw per mesh");
+    assert!(
+        still.iter().chain(&moved).all(|w| *w == Mat4::IDENTITY),
+        "placed by the standing part: {still:?} then {moved:?}"
+    );
+    assert!(piece_still.abs_diff_eq(Mat4::IDENTITY, 1e-5));
+    assert!(
+        piece_moved.abs_diff_eq(Mat4::from_rotation_translation(turn, at), 1e-5),
+        "the flying piece goes with its part: {piece_moved}"
+    );
+}

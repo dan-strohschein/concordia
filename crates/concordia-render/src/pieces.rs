@@ -73,12 +73,13 @@ pub(crate) fn join(parts: Vec<PieceItems>) -> (Vec<DrawItem>, Vec<SkinView>) {
     (draws, skins)
 }
 
-/// One group's draws and palette, in the space of its first part: each piece's matrix takes it
-/// from there to its own part, and pieces no part shows collapse to zero.
+/// One group's draws and palette, in the space of the part showing the most pieces: each
+/// piece's matrix takes it from there to its own part, and pieces no part shows collapse to zero.
 fn joined(group: EntityId, parts: Vec<PieceItems>) -> Option<(Vec<DrawItem>, SkinView)> {
     let mut parts = parts.into_iter();
     let first = parts.next()?;
-    let space = invertible(first.world).unwrap_or(Mat4::IDENTITY);
+    let parts: Vec<PieceItems> = parts.filter(|p| fits(&first, p)).collect();
+    let space = invertible(anchor(&first, &parts).world).unwrap_or(Mat4::IDENTITY);
     let to_space = space.inverse();
     let mut palette = vec![Mat4::ZERO; first.pieces as usize];
     let mut place = |part: &PieceItems| {
@@ -88,8 +89,8 @@ fn joined(group: EntityId, parts: Vec<PieceItems>) -> Option<(Vec<DrawItem>, Ski
         }
     };
     place(&first);
-    for part in parts.filter(|p| fits(&first, p)) {
-        place(&part);
+    for part in &parts {
+        place(part);
     }
     let draws = first
         .draws
@@ -109,6 +110,20 @@ fn joined(group: EntityId, parts: Vec<PieceItems>) -> Option<(Vec<DrawItem>, Ski
         skeleton: None,
     };
     Some((draws, skin))
+}
+
+/// The part that places the group: the one showing the most pieces (the first on a tie). GI
+/// places a group's whole mesh at its draws' world without reading the palette (M9's distance
+/// fields, ray-tracing proxies and surface cache cards), so this keeps it where most of the mesh
+/// is, and still while debris flies off (the M8 quarry's dark pop).
+fn anchor<'a>(first: &'a PieceItems, rest: &'a [PieceItems]) -> &'a PieceItems {
+    rest.iter().fold(first, |best, p| {
+        if p.shown.len() > best.shown.len() {
+            p
+        } else {
+            best
+        }
+    })
 }
 
 /// `matrix` when it can be inverted (a part scaled to nothing can't hold the group's space).
