@@ -6,14 +6,14 @@
 @purpose Temporal anti-aliasing and upscaling (M4 4.6, ADR-0103): the settings, the internal size, the jitter sequence, the...
 @depends [concordia-api, concordia-render, concordia-render/graph, concordia-rhi]
 @aid_version 0.2
-@code_version git:6bed1df9
+@code_version git:3598815d
 
 ---
 
 @const KEPT
 @purpose What a frame keeps for the next one's disocclusion test: linear depth (half float is 0.05 % relative, well inside...
 @type Format
-@value concordia_rhi::Format::Rg16Float
+@value concordia_rhi::Format::Rgba16Float
 @source_file crates/concordia-render/src/temporal/history.rs
 @source_line 13
 
@@ -50,6 +50,14 @@
 @value 4
 @source_file crates/concordia-render/src/temporal/own.rs
 @source_line 18
+
+---
+
+@const STILL_REJECTION
+@type u32
+@value 8
+@source_file crates/concordia-render/src/temporal/own.rs
+@source_line 19
 
 ---
 
@@ -189,7 +197,7 @@
 @purpose The ping-ponged textures of one view
 @fields
   history: [Texture; 2] — History (`Rgba16Float`, output size; alpha: accumulated samples)
-  depth: [Texture; 2] — Linear depth and motion length in pixels ([`KEPT`], internal size)
+  depth: [Texture; 2] — Linear depth, motion length in pixels and still-edge memory ([`KEPT`], internal size)
   reactive: Texture? — MetalFX's reactive mask (`R8Unorm`, internal size; the `metalfx` backend only)
   read: usize — Which of each pair holds last frame's
   written: bool — Whether last frame's were written (their layout is `ShaderRead`)
@@ -345,6 +353,7 @@
 @fields
   disocclusion: bool — Reset history where last frame's depth says the surface was hidden
   reactive: bool — Trust this frame where translucent draws cover (the HDR alpha)
+  still_rejection: bool — Reject stale history on still pixels (M10 10.5): clip it where the lighting changed on a continuous surface, and...
 @methods default
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default]
 @source_file crates/concordia-render/src/temporal/mod.rs
@@ -356,7 +365,7 @@
 @sig () -> TemporalSwitches
 @trait_impl Default
 @source_file crates/concordia-render/src/temporal/mod.rs
-@source_line 85
+@source_line 88
 
 ---
 
@@ -371,7 +380,7 @@
   reset: bool — No history was reprojected (the first frame, or after a change or reset)
 @implements [Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/temporal/mod.rs
-@source_line 95
+@source_line 99
 
 ---
 
@@ -384,7 +393,7 @@
   reactive_mask: Pipeline — The HDR alpha into MetalFX's reactive mask (4.6b).
 @implements [Debug, Clone, Copy]
 @source_file crates/concordia-render/src/temporal/own.rs
-@source_line 22
+@source_line 23
 
 ---
 
@@ -396,10 +405,11 @@
   device: Arc[dyn Device]
   disocclusion: bool — The disocclusion test and the reactive mask (both on; tests switch them off)
   reactive: bool
+  still_rejection: bool — Still rejection (M10 10.5).
 @methods add_pass
 @implements [TemporalUpscaler]
 @source_file crates/concordia-render/src/temporal/own.rs
-@source_line 30
+@source_line 31
 
 ---
 
@@ -408,7 +418,7 @@
 @calls [concordia-render/graph.RenderGraph.import_texture, concordia-render.desc, concordia-render/graph.RenderGraph.add_pass_recorded, concordia-rhi.Device.texture_index, concordia-render/graph.PassContext.texture, FrameExposure.history_scale, concordia-rhi.CommandList.push, dispatch]
 @trait_impl TemporalUpscaler
 @source_file crates/concordia-render/src/temporal/own.rs
-@source_line 39
+@source_line 42
 
 ---
 
@@ -566,7 +576,7 @@
 @purpose One 8 × 8 group per tile of `size`
 @sig (size: (NonZeroU32, NonZeroU32)) -> Command
 @source_file crates/concordia-render/src/temporal/own.rs
-@source_line 177
+@source_line 186
 
 ---
 
