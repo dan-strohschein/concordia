@@ -157,8 +157,8 @@ pub struct Quarry {
 }
 
 impl Quarry {
-    /// Copies the example as git holds it (generated meshes left out), stages the mannequin,
-    /// restores the generated meshes with `gen.restore` and opens the scene.
+    /// Copies the example as git holds it (generated files left out), stages the mannequin,
+    /// restores the generated files with `gen.restore` and opens the scene.
     pub fn fresh() -> Self {
         Self::fresh_with(|_| {}, |_| {})
     }
@@ -262,15 +262,19 @@ pub fn set_section(root: &Path, section: &str, body: &str) {
     std::fs::write(path, text).expect("the manifest writes");
 }
 
-/// Removes the generated meshes from a copy (git doesn't hold them), so a restore must make them.
+/// Removes the generated meshes and textures from a copy (git doesn't hold them), so a restore must
+/// make them.
 fn remove_generated(root: &Path) {
-    for dir in ["assets/meshes", "assets/garments"] {
+    for dir in ["assets/meshes", "assets/garments", "assets/textures"] {
         let Ok(entries) = std::fs::read_dir(root.join(dir)) else {
             continue;
         };
         for e in entries.flatten() {
-            if e.path().extension().is_some_and(|x| x == "glb") {
-                std::fs::remove_file(e.path()).expect("a generated mesh removes");
+            if e.path()
+                .extension()
+                .is_some_and(|x| x == "glb" || x == "png")
+            {
+                std::fs::remove_file(e.path()).expect("a generated file removes");
             }
         }
     }

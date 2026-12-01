@@ -6,7 +6,7 @@ sparx-build` (after `just wasm`) (`tests/tools/sparx_build.rs`) through the Engi
 
 The effects in `vfx/` use only built-in modules and are written canonically by the builder, which
 fills in their materials' asset ids. Generated files aren't in git: `gen.restore` (or any gate
-test) makes the shard mesh and the smoke texture from their sidecars' recipes, and
+test) makes the shard mesh and the smoke and glow textures from their sidecars' recipes, and
 `concordia_tests::sparx::restore` draws the flame flipbook (4 × 4 frames of 64 px).
 
 - **`campfire`**: logs on a stone floor. Flipbook flames (unlit, additive), embers in curl noise,

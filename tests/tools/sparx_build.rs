@@ -1,6 +1,6 @@
 //! Builds M11's gate content (`examples/m11-sparx`, phases 11.0 and 11.13) through the Engine API
 //! as `tool:sparx-builder`: the flame flipbook (drawn by `concordia_tests::sparx`), the smoke
-//! texture and the shard mesh (`gen.run`), the particle and scene materials, the seven effects
+//! puff, the glow and the shard mesh (`gen.run`), the particle and scene materials, the seven effects
 //! (written canonically, naming their materials by asset id) and the seven scenes.
 //! - `campfire`: logs on a stone floor; flipbook flames, curl-noise embers and sorted smoke, the
 //!   flames' `heat` bound to the fire's point light through `game_params`.
@@ -27,6 +27,15 @@ use serde_json::{Value, json};
 
 const ACTOR: &str = "tool:sparx-builder";
 
+/// The particle glows' emissive strengths (scene-referred at the scenes' EV 4).
+const FLAME: f32 = 40.0;
+const EMBER: f32 = 60.0;
+const SPARK: f32 = 80.0;
+const COMET: f32 = 50.0;
+const MOTE: f32 = 2.0;
+/// The campfire smoke's emission: its grey at about the brightness it had screen-referred.
+const SMOKE: f32 = 18.0;
+
 /// Surface materials (`materials/<name>.material.ron`): name, colour, roughness, alpha.
 const SURFACES: [(&str, [f32; 4], f32); 5] = [
     ("stone", [0.32, 0.31, 0.3, 1.0], 0.85),
@@ -43,6 +52,7 @@ fn main() -> Result<()> {
     let mut ids = BTreeMap::new();
     ids.insert("flipbook", import(&mut b, sparx::FLIPBOOK)?);
     ids.insert("smoke_puff", smoke_texture(&mut b)?);
+    ids.insert("glow", glow_texture(&mut b)?);
     ids.insert("shard_mesh", shard_mesh(&mut b)?);
     for (name, color, roughness) in SURFACES {
         let alpha = match color[3] < 1.0 {
@@ -89,14 +99,34 @@ fn import(b: &mut SceneBuilder, path: &str) -> Result<String> {
     Ok(format!("asset:{id}"))
 }
 
-/// The smoke puff: soft fractal noise from clear to grey-white, 128 × 128.
+/// The smoke puff: soft fractal noise from clear to grey-white, 128 × 128, fading to clear at
+/// a circle's edge (a radial mask), so a sprite shows no square border.
 fn smoke_texture(b: &mut SceneBuilder) -> Result<String> {
+    generated_texture(
+        b,
+        json!({"size": 128, "pattern": {"Noise": {"kind": "Value", "cells": 4, "octaves": 3}},
+               "colors": [[255, 255, 255, 0], [228, 226, 222, 255]], "mask": "Radial"}),
+        "textures/smoke_puff.png",
+    )
+}
+
+/// The glow: white, opaque at the centre and clear at a circle's edge, 64 × 64 (the sparks',
+/// embers', comet head's and motes' sprite).
+fn glow_texture(b: &mut SceneBuilder) -> Result<String> {
+    generated_texture(
+        b,
+        json!({"size": 64, "pattern": "Flat",
+               "colors": [[255, 255, 255, 0], [255, 255, 255, 255]], "mask": "Radial"}),
+        "textures/glow.png",
+    )
+}
+
+/// Generates `request` (the texture provider) into `path`; its ref.
+fn generated_texture(b: &mut SceneBuilder, request: Value, path: &str) -> Result<String> {
     let out = b.call(
         "gen.run",
-        json!({"provider": "texture", "request": {"size": 128,
-               "pattern": {"Noise": {"kind": "Value", "cells": 4, "octaves": 3}},
-               "colors": [[255, 255, 255, 0], [228, 226, 222, 255]]},
-               "seed": 11, "path": "textures/smoke_puff.png", "actor": ACTOR}),
+        json!({"provider": "texture", "request": request, "seed": 11, "path": path,
+               "actor": ACTOR}),
     )?;
     let id = out["id"].as_str().ok_or("an asset id")?;
     Ok(format!("asset:{id}"))
@@ -209,32 +239,44 @@ fn material(
 }
 
 /// The particles' materials: unlit and emissive (additive emitters), the campfire's unlit smoke
-/// and the glass hall's lit smoke (alpha-blended, sorted), and the lit shards.
+/// and the glass hall's lit smoke (alpha-blended, sorted), and the lit shards. Particles are
+/// scene-referred (ADR-0102's 2026-12-01 amendment): an unlit glow shows `color × (1 + strength)`
+/// in nits, times the scenes' exposure (EV 4: × 1/19.2), shaped by its texture's alpha.
 fn particle_materials(
     b: &mut SceneBuilder,
     project: &Path,
     ids: &mut BTreeMap<&str, String>,
 ) -> Result<()> {
-    let glow = |color: [f32; 3], strength: f32, texture: Option<String>| Slab {
+    let glow = |color: [f32; 3], strength: f32, texture: &Option<String>| Slab {
         color: [color[0], color[1], color[2], 1.0],
+        color_texture: texture.clone(),
         emissive: color,
         emissive_strength: strength,
-        emissive_texture: texture,
         ..Slab::default()
     };
     let flipbook = Some(ids["flipbook"].clone());
     let puff = Some(ids["smoke_puff"].clone());
+    let dot = Some(ids["glow"].clone());
     let made = [
         (
             "flame",
             "Blend",
             true,
-            glow([1.0, 0.62, 0.25], 40.0, flipbook),
+            Slab {
+                emissive_texture: flipbook.clone(),
+                ..glow([1.0, 0.62, 0.25], FLAME, &flipbook)
+            },
         ),
-        ("ember", "Blend", true, glow([1.0, 0.45, 0.12], 60.0, None)),
-        ("spark", "Blend", true, glow([1.0, 0.7, 0.3], 80.0, None)),
-        ("comet", "Blend", true, glow([0.45, 0.7, 1.0], 50.0, None)),
-        ("mote", "Blend", true, glow([0.7, 0.85, 1.0], 20.0, None)),
+        ("ember", "Blend", true, glow([1.0, 0.45, 0.12], EMBER, &dot)),
+        ("spark", "Blend", true, glow([1.0, 0.7, 0.3], SPARK, &dot)),
+        ("comet", "Blend", true, glow([0.45, 0.7, 1.0], COMET, &None)),
+        (
+            "comet_head",
+            "Blend",
+            true,
+            glow([0.45, 0.7, 1.0], COMET, &dot),
+        ),
+        ("mote", "Blend", true, glow([0.7, 0.85, 1.0], MOTE, &dot)),
         (
             "smoke",
             "Blend",
@@ -242,6 +284,8 @@ fn particle_materials(
             Slab {
                 color: [0.3, 0.29, 0.28, 0.6],
                 color_texture: puff.clone(),
+                emissive: [0.3, 0.29, 0.28],
+                emissive_strength: SMOKE,
                 ..Slab::default()
             },
         ),
@@ -740,7 +784,7 @@ Effect(version: 1, emitters: {
       (module: "builtin:vfx-module/size_over_life", args: { "start": Lit(Float2((0.4, 0.4))), "end": Lit(Float2((0.1, 0.1))) }),
       (module: "builtin:vfx-module/kill_by_age", args: {}),
     ],
-    renderers: [Sprite(material: "@comet@", blend: Additive, lighting: Unlit, facing: Camera, sort: None)]),
+    renderers: [Sprite(material: "@comet_head@", blend: Additive, lighting: Unlit, facing: Camera, sort: None)]),
 })"#,
     ),
     (

@@ -1,5 +1,5 @@
 # ADR-0102: Emission in physical units (nits)
-- Status: Accepted (M4 4.1b4, 2026-11-24; author decisions on nits and the importers' reference exposure)
+- Status: Accepted (M4 4.1b4, 2026-11-24; author decisions on nits and the importers' reference exposure). Amended 2026-12-01 (M11 post-close): Sparx particles are scene-referred.
 - Date: 2026-11-24
 - Builds on: ADR-0068 (materials), ADR-0090
 
@@ -15,3 +15,9 @@ Emission was display-referred: `emissive × emissive_strength` reached the scree
 ## Consequences
 - Emissive values span a wide range (a few nits at night, tens of thousands in daylight); authors pick them like light intensities.
 - References and goldens involving emission were re-checked; none changed.
+
+## Amendment (M11 post-close, 2026-12-01): Sparx particles are scene-referred
+Decision 2 no longer covers particles. By the author's decision on 2026-12-01, every Sparx particle material (sprites, ribbons and mesh particles; unlit or lit, emissive or not) is **scene-referred**: the camera's exposure scales an unlit particle's output (its albedo plus emission, both read as luminance) exactly as it scales a lit one's light and emission. Fire, sparks and glows then keep their brightness relative to the scene as exposure changes, which matches Unreal and what artists expect. Before, unlit particles drew screen-referred like unlit surfaces, so a camera change from EV 4 to EV 16 left them byte for byte the same while the scene around them darkened 4096×.
+- Forward's unlit surfaces keep decision 2 (flat, UI-like colours): the particle fragment (`sparx_sprite_fs`) is its own code path, and only it changed.
+- Unlit particle colours are now authored like emission, at the scene camera's exposure (× 1.2 · 2^EV100 for a given screen brightness). The M11 sample's particle materials were re-tuned once for their scenes' cameras.
+- The particle goldens move where their camera's exposure isn't 1 (pre-release testing: re-bless after the scene-referred change).

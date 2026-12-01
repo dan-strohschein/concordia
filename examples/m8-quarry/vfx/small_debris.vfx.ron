@@ -40,13 +40,13 @@ Effect(
                 ),
                 (
                     args: {
-                        "angle": Lit(F32(0.9)),
+                        "angle": Lit(F32(0.35)),
                         "direction": Param(
                             name: "blow",
                             scale: 1.0,
                         ),
-                        "fastest": Lit(F32(2.5)),
-                        "slowest": Lit(F32(0.5)),
+                        "fastest": Lit(F32(1.6)),
+                        "slowest": Lit(F32(0.8)),
                     },
                     module: "builtin:vfx-module/init_velocity_cone",
                 ),
@@ -71,7 +71,7 @@ Effect(
                 ),
                 (
                     args: {
-                        "coefficient": Lit(F32(0.6)),
+                        "coefficient": Lit(F32(0.15)),
                     },
                     module: "builtin:vfx-module/drag",
                 ),

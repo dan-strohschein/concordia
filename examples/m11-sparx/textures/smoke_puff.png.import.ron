@@ -3,8 +3,8 @@ Sidecar(
     importer: "image",
     importer_version: 1,
     provenance: Some((
-        inputs_hash: "7d9041372395b6ad7359deece011babcadab6b7a53c0aff1758356e9dda8fe41",
-        output: Some("0c80728f0a46608d85c35992f9647e0e288c47ee6d417b7bc488686637f53061"),
+        inputs_hash: "9b3318ab9e555a4cdee9b2275156e80ff88a64b966afb91dc9d17b716ecb7884",
+        output: Some("2e6e970bc2dddd4889ac5bad2101cd13596030f2f2e3964ad293824dbbed23b9"),
         provider: "texture",
         provider_version: 1,
         request: {
@@ -22,6 +22,7 @@ Sidecar(
                     255,
                 ],
             ],
+            "mask": "Radial",
             "pattern": {
                 "Noise": {
                     "cells": 4,

@@ -1219,3 +1219,163 @@ fn vfx_overdraw_view_mode_golden() {
     let image = scene.render_mode(&mut r, SIZE, SIZE, concordia_render::ViewMode::vfx_overdraw);
     common::golden_in("m11_sparx", "vfx_overdraw", &image);
 }
+
+/// A 2 × 2 texture: black left column, white right column.
+fn two_texels() -> TextureData {
+    let (k, w) = ([0u8, 0, 0, 255], [255u8, 255, 255, 255]);
+    TextureData {
+        width: 2,
+        height: 2,
+        format: TextureFormat::Rgba8Srgb,
+        mips: vec![[k, w, k, w].concat()],
+    }
+}
+
+/// A sprite's texture is filtered (M11 post-close fix, the blocky smoke): a 2 × 2 texture
+/// stretched over a sprite ramps smoothly from the black texel's centre to the white one's along
+/// the middle row (bilinear), rather than stepping once at the middle (point sampling).
+#[test]
+fn sprite_textures_are_filtered_between_texels() {
+    let Some(mut r) = renderer() else { return };
+    let eye = Vec3::new(0.0, 0.0, 4.0);
+    let mut scene = scene_from(eye);
+    let texture = scene.assets.insert_texture("two_texels", two_texels());
+    let material = scene.material(
+        "two_texels",
+        common::M1 {
+            base_color_texture: Some(texture),
+            ..unlit([1.0; 4])
+        },
+    );
+    let sprites = Sprites {
+        size: [2.0, 2.0],
+        ..Sprites::default()
+    };
+    let effect = sprites.add(&mut scene, &material, "two_texels");
+    play(&mut scene, &effect, Vec3::ZERO, 0);
+    let image = render_after(&mut r, &mut scene, 1);
+    // The texel centres (u = 1/4 and 3/4) in pixels along the middle row.
+    let [left, right] = [-0.5f32, 0.5].map(|x| project(eye, Vec3::new(x, 0.0, 0.0))[0]);
+    let y = SIZE / 2;
+    let row: Vec<f32> = (left.ceil() as u32 + 1..right.floor() as u32 - 1)
+        .map(|x| luma(&image, x, y))
+        .collect();
+    let between = row.iter().filter(|v| **v > 0.05 && **v < 0.95).count();
+    assert!(
+        between * 10 >= row.len() * 8,
+        "{between} of {} pixels between the texels are in between black and white: {row:?}",
+        row.len()
+    );
+    for (i, pair) in row.windows(2).enumerate() {
+        assert!(
+            pair[1] >= pair[0] - 0.01,
+            "the ramp turns back at {i}: {row:?}"
+        );
+    }
+    // Halfway between the centres (u = 1/2) is half grey.
+    let mid = luma(&image, SIZE / 2, y);
+    assert!((mid - 0.5).abs() < 0.06, "half grey at the middle: {mid}");
+}
+
+/// A camera at `ev100`, otherwise `camera()`'s.
+fn camera_at(ev100: f32) -> Camera {
+    Camera {
+        exposure_ev100: ev100,
+        ..camera()
+    }
+}
+
+/// The mean linear luminance of the centre 8 × 8 pixels of `material`'s sprite (additive,
+/// `lighting`) seen by a camera at `ev100`.
+fn particle_at(
+    r: &mut Renderer,
+    material: impl Into<concordia_assets::Material>,
+    lighting: &str,
+    ev100: f32,
+) -> f32 {
+    let mut scene = Scene::new();
+    scene.camera(Vec3::new(0.0, 0.0, 4.0), Vec3::ZERO, camera_at(ev100));
+    let material = scene.material("glow", material);
+    let sprites = Sprites {
+        size: [1.5, 1.5],
+        renderer: format!("blend: Additive, lighting: {lighting}, facing: Camera, sort: None"),
+        ..Sprites::default()
+    };
+    let effect = sprites.add(&mut scene, &material, "glow");
+    play(
+        &mut scene,
+        &effect,
+        Vec3::ZERO,
+        common::sparx::fresh_generation(),
+    );
+    let image = render_after(r, &mut scene, 1);
+    let c = SIZE / 2;
+    mean_luma(&image, c - 4..c + 4, c - 4..c + 4)
+}
+
+/// The exposure at 1 (EV100 log2(1/1.2)) and one stop darker.
+const EV_ONE: f32 = -0.263_034_4;
+
+/// Sparx particles are scene-referred (ADR-0102's 2026-12-01 amendment): the camera's exposure
+/// scales an unlit additive particle (its albedo plus emission) and a lit one's emission alike,
+/// one stop halving them, two stops quartering them, within 2 % (8-bit sRGB quantization;
+/// measured 0.65 % and 0.44 % on the RTX 3090).
+#[test]
+fn exposure_scales_unlit_and_lit_particles() {
+    let Some(mut r) = renderer() else { return };
+    let unlit_glow = common::M1 {
+        emissive: [0.3; 3],
+        alpha_mode: AlphaMode::Blend,
+        ..unlit([0.3, 0.3, 0.3, 1.0])
+    };
+    let lit_glow = common::M1 {
+        base_color: [0.0, 0.0, 0.0, 1.0],
+        metallic: 0.0,
+        emissive: [0.6; 3],
+        alpha_mode: AlphaMode::Blend,
+        ..common::M1::default()
+    };
+    for (name, material, lighting) in [("unlit", unlit_glow, "Unlit"), ("lit", lit_glow, "Lit")] {
+        let base = particle_at(&mut r, material.clone(), lighting, EV_ONE);
+        assert!((base - 0.6).abs() < 0.03, "{name}: {base} at exposure 1");
+        for stops in [1.0f32, 2.0] {
+            let darker = particle_at(&mut r, material.clone(), lighting, EV_ONE + stops);
+            let ratio = darker / base;
+            let want = 2f32.powf(-stops);
+            println!("{name}: {stops} stops: {base} → {darker}, ratio {ratio} (want {want})");
+            assert!(
+                (ratio / want - 1.0).abs() < 0.02,
+                "{name}: {stops} stops scaled by {ratio}, want {want} ({base} → {darker})"
+            );
+        }
+    }
+}
+
+/// Forward's unlit surfaces stay screen-referred (ADR-0102 #2, unchanged for surfaces): an
+/// opaque unlit box renders byte for byte the same at any exposure.
+#[test]
+fn forward_unlit_surfaces_ignore_exposure() {
+    let Some(mut r) = renderer() else { return };
+    let render = |r: &mut Renderer, ev100: f32| {
+        let mut scene = Scene::new();
+        scene.camera(Vec3::new(0.0, 0.0, 4.0), Vec3::ZERO, camera_at(ev100));
+        let material = scene.material(
+            "flat",
+            common::M1 {
+                emissive: [0.3; 3],
+                ..unlit([0.3, 0.3, 0.3, 1.0])
+            },
+        );
+        scene.mesh("cube", material, Vec3::ZERO, Quat::IDENTITY, Vec3::ONE);
+        scene.render(r, SIZE, SIZE)
+    };
+    let base = render(&mut r, EV_ONE);
+    let c = pixel(&base, SIZE / 2, SIZE / 2);
+    assert!(c[0] > 150, "the box is drawn: {c:?}");
+    for stops in [1.0, 6.0] {
+        assert!(
+            render(&mut r, EV_ONE + stops).rgba == base.rgba,
+            "{stops} stops changed an unlit surface"
+        );
+    }
+}

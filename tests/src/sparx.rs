@@ -150,7 +150,15 @@ fn flame(u: f32, v: f32, frame: u32) -> f32 {
     let d = ((u - wobble) / width).abs();
     let body = (1.0 - d).clamp(0.0, 1.0);
     let tip = (1.0 - v).clamp(0.0, 1.0);
-    (body * (0.55 + 0.45 * lick) * (0.4 + 0.6 * tip) * 1.6).clamp(0.0, 1.0)
+    // Faded in over the bottom fifth and out over the top tenth: the cell's edges are clear.
+    let ends = smooth(v / 0.2) * smooth((1.0 - v) / 0.1);
+    (body * (0.55 + 0.45 * lick) * (0.4 + 0.6 * tip) * 1.6 * ends).clamp(0.0, 1.0)
+}
+
+/// Smoothstep of `t` clamped to [0, 1].
+fn smooth(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
 }
 
 /// The flame flipbook's RGBA8 pixels (square, `FLIPBOOK_CELLS × FLIPBOOK_CELL` a side): frames in
@@ -461,6 +469,26 @@ mod tests {
                 })
                 .count();
             assert!(covered > 200, "frame {frame}: {covered} covered pixels");
+        }
+    }
+
+    /// Every frame fades to clear at its cell's border, so a flame sprite shows no hard edge
+    /// (M11 post-close fix): no pixel of a cell's outermost ring is more than 2 % covered.
+    #[test]
+    fn flame_flipbook_frames_are_clear_at_their_borders() {
+        let (size, rgba) = flame_flipbook();
+        let last = FLIPBOOK_CELL - 1;
+        for frame in 0..FLIPBOOK_CELLS * FLIPBOOK_CELLS {
+            let (cx, cy) = (frame % FLIPBOOK_CELLS, frame / FLIPBOOK_CELLS);
+            let ring = (0..FLIPBOOK_CELL)
+                .flat_map(|i| [(i, 0), (i, last), (0, i), (last, i)])
+                .map(|(x, y)| {
+                    let px = (cy * FLIPBOOK_CELL + y) * size + cx * FLIPBOOK_CELL + x;
+                    rgba[px as usize * 4 + 3]
+                })
+                .max()
+                .unwrap();
+            assert!(ring <= 5, "frame {frame}: alpha {ring} on the border");
         }
     }
 }
