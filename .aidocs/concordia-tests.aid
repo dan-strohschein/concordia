@@ -883,21 +883,22 @@
   plan: str — The plan step that owns it (e.g. "M7 7.0d").
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file tests/src/known_gap.rs
-@source_line 14
+@source_line 16
 
 ---
 
 @type GapBar
 @kind struct
-@purpose One bar of a gate (value ≤ limit), with its known gaps per tracing path
+@purpose One bar of a gate (value ≤ limit), with its known gaps per tracing path or per backend
 @fields
   limit: f32 — The plan's limit: a view passes when its value is at most this
   hardware: dict[str, KnownGap] — Known gaps with hardware ray tracing, by view
   software: dict[str, KnownGap] — Known gaps on the software path (ray tracing masked), by view
-@methods gaps
+  backends: dict[str, dict[str, KnownGap]] — Known gaps on one backend only, by backend name (as in `tolerances.ron`), then by view
+@methods gaps, on_backend
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file tests/src/known_gap.rs
-@source_line 24
+@source_line 26
 
 ---
 
@@ -905,7 +906,15 @@
 @purpose The known gaps for one tracing path (`hardware`: ray tracing in hardware)
 @sig (self, hardware: bool) -> dict[str, KnownGap]
 @source_file tests/src/known_gap.rs
-@source_line 70
+@source_line 82
+
+---
+
+@fn GapBar.on_backend
+@purpose The known gaps on `backend` (its name, e.g. `vulkan`); empty if it has none
+@sig (self, backend: str) -> dict[str, KnownGap]
+@source_file tests/src/known_gap.rs
+@source_line 90
 
 ---
 
@@ -918,7 +927,7 @@
 @methods from_text, bar
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file tests/src/known_gap.rs
-@source_line 38
+@source_line 43
 
 ---
 
@@ -927,7 +936,7 @@
 @sig (text: str) -> GateGaps ! str
 @calls [concordia-scene.read_document]
 @source_file tests/src/known_gap.rs
-@source_line 47
+@source_line 52
 
 ---
 
@@ -935,7 +944,7 @@
 @purpose Bar `name`, or an error naming the bars there are
 @sig (self, name: str) -> GapBar ! str
 @source_file tests/src/known_gap.rs
-@source_line 60
+@source_line 72
 
 ---
 
@@ -1640,7 +1649,7 @@
 @purpose The verdict on view `name` scoring `value` against `limit`, given its known gap (if any) and the noise `margin`:...
 @sig (name: str, value: f32, limit: f32, gap: KnownGap?, margin: f32) -> str ! str
 @source_file tests/src/known_gap.rs
-@source_line 80
+@source_line 98
 
 ---
 

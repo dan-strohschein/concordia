@@ -10,7 +10,7 @@ use concordia_material::dfg::specular_albedo;
 
 use super::reflection_tests::{EYE, GLOW_BOX, SIZE, TARGET, floor_point};
 use super::technique::{PhotonSettings, PhotonTechnique, Tracing};
-use super::test_support::Boxes;
+use super::test_support::{Boxes, known_gap};
 use crate::gi::probe_technique::ProbeTechnique;
 use crate::gi::technique::Technique;
 use crate::ibl::{
@@ -248,10 +248,6 @@ fn open_sky(source: &Equirect) -> f32 {
     }
     luminance(eval_sh9(&sh, Vec3::Y))
 }
-
-#[path = "../../../../../tests/src/known_gap.rs"]
-#[allow(dead_code)]
-mod known_gap;
 
 /// #235's open sky (M9 9.8b2's known gap): the box moved 40 m away, so nothing over the floor
 /// hides the sky, on the medium tier with the radiance cache on (the default). `sky_visibility`

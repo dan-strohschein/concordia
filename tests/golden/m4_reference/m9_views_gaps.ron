@@ -1,0 +1,23 @@
+// The `m9_views` goldens' bar and their known gaps (`concordia-render`'s
+// `view_modes_render_goldens`, through `concordia_tests::known_gap`). The value is a golden's
+// mean FLIP; the limit is the suite's tolerance in `tests/golden/m9_views/tolerances.ron` (the
+// test checks they agree), and its p99 is still held to the suite's. The goldens are blessed on
+// Metal (the M3 Pro, M9 9.10c, #257). Measured on the RTX 3090 (Vulkan), 2026-11-30; the fix is
+// M7 7.0d's.
+GateGaps(
+    // The render is deterministic run to run (three runs gave the same score to the last digit);
+    // this allows for driver updates only.
+    margin: 0.001,
+    bars: {
+        "flip_mean": (
+            limit: 0.02,
+            backends: {
+                // The radiance cache view: Vulkan's render differs from the Metal golden (p99
+                // 0.1254, within the suite's 0.3).
+                "vulkan": {
+                    "radiance_cache": (measured: 0.0239, plan: "M7 7.0d"),
+                },
+            },
+        ),
+    },
+)

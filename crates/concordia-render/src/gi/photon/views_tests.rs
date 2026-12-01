@@ -5,7 +5,7 @@
 use concordia_core::math::{Quat, Vec3};
 use concordia_rhi::GpuTiming;
 
-use super::test_support::Boxes;
+use super::test_support::{Boxes, known_gap};
 use crate::gi::{Gi, GiTechnique, GiTier};
 use crate::{Image, PointLight, Renderer, View, ViewMode};
 
@@ -82,16 +82,52 @@ fn luma([r, g, b]: [u8; 3]) -> f32 {
     0.2126 * f32::from(r) + 0.7152 * f32::from(g) + 0.0722 * f32::from(b)
 }
 
-/// The image against golden `name` in the `m9_views` suite, on the backend under test.
-fn check_golden(name: &str, image: &Image) -> Result<(), String> {
+const SUITE: &str = "m9_views";
+
+/// The suite's known gaps (`tests/golden/m4_reference/m9_views_gaps.ron`): goldens blessed on
+/// Metal that another backend renders differently.
+fn gaps() -> known_gap::GateGaps {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/golden/m4_reference/m9_views_gaps.ron"
+    );
+    known_gap::GateGaps::from_text(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+/// The image against golden `name` in the `m9_views` suite, on the backend under test: within
+/// the suite's tolerance, or, for a known gap on this backend, within its record (judged by
+/// `known_gap` on the mean FLIP, the p99 still held to the tolerance). `Ok` with a line for the
+/// log.
+fn check_golden(name: &str, image: &Image) -> Result<String, String> {
+    use concordia_testkit::golden::{Golden, GoldenError, RgbaImage};
     let backend = concordia_rhi_select::choose_from_env(Default::default()).unwrap();
-    let rgba =
-        concordia_testkit::golden::RgbaImage::new(image.width, image.height, image.rgba.clone())
-            .unwrap();
-    concordia_testkit::golden::Golden::from_env()
-        .check_on(Some(backend), "m9_views", name, &rgba)
-        .map(|_| ())
-        .map_err(|e| format!("golden m9_views/{name} on {backend:?}: {e}"))
+    let rgba = RgbaImage::new(image.width, image.height, image.rgba.clone()).unwrap();
+    let golden = Golden::from_env();
+    let fail = |e: GoldenError| format!("golden {SUITE}/{name} on {backend:?}: {e}");
+    let gaps = gaps();
+    let bar = gaps.bar("flip_mean")?;
+    let Some(gap) = bar.on_backend(backend.as_str()).get(name) else {
+        return golden
+            .check_on(Some(backend), SUITE, name, &rgba)
+            .map(|score| format!("{name}: {:.4} meets the tolerance", score.mean))
+            .map_err(fail);
+    };
+    let tolerance = golden
+        .tolerance_on(Some(backend), SUITE, name)
+        .map_err(fail)?;
+    if bar.limit != tolerance.mean {
+        return Err(format!(
+            "{name}: the gaps file's limit {} isn't the suite's tolerance {} on {backend:?}",
+            bar.limit, tolerance.mean
+        ));
+    }
+    let mean = match golden.check_on(Some(backend), SUITE, name, &rgba) {
+        Ok(score) => score.mean,
+        Err(GoldenError::Mismatch { score, .. }) if score.p99 <= tolerance.p99 => score.mean,
+        Err(e) => return Err(fail(e)),
+    };
+    known_gap::judge(name, mean, tolerance.mean, Some(gap), gaps.margin)
+        .map_err(|e| format!("golden {SUITE}/{name} on {backend:?}: {e}"))
 }
 
 const VIEWS: [ViewMode; 6] = [
@@ -168,7 +204,9 @@ fn view_modes_render_goldens() {
     );
     let failed: Vec<String> = images
         .iter()
-        .filter_map(|(mode, image)| check_golden(&format!("{mode:?}"), image).err())
+        .map(|(mode, image)| check_golden(&format!("{mode:?}"), image))
+        .inspect(|verdict| println!("{verdict:?}"))
+        .filter_map(Result::err)
         .collect();
     assert!(failed.is_empty(), "{}", failed.join("\n"));
 }
