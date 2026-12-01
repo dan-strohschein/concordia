@@ -1123,12 +1123,134 @@ fn content_roles_generate_with_the_gen_tools_and_their_skills() {
         );
         assert!(!r.body.contains("Disabled in the default team"), "{role}");
     }
+    assert!(
+        roster.disabled().is_empty(),
+        "every default role is enabled since M11 11.12: {:?}",
+        roster.disabled()
+    );
+}
+
+/// The VFX artist's role file (M11 11.12).
+fn vfx_artist() -> RoleFile {
+    role_files()
+        .into_iter()
+        .find(|r| r.spec.role.as_str() == "vfx-artist")
+        .expect("the default roster has a VFX artist")
+}
+
+/// M11 11.12: the VFX artist is enabled with its Sparx tools, its skill and its paths.
+#[test]
+fn vfx_artist_is_enabled_with_its_tools_skill_and_paths() {
+    let (_dir, roster) = roster();
     let vfx = roster
-        .disabled()
+        .role("vfx-artist")
+        .expect("the VFX artist is enabled");
+    for tool in [
+        "vfx_validate",
+        "vfx_stats",
+        "scene_open",
+        "scene_save",
+        "schema_get",
+        "query_run",
+        "txn_begin",
+        "txn_commit",
+        "txn_abort",
+        "component_patch",
+        "sim_step",
+        "sim_stop",
+        "capture_screenshot",
+        "asset_import",
+        "studio_ask",
+    ] {
+        assert!(
+            vfx.mcp_tools.iter().any(|t| t == tool),
+            "{tool}: {:?}",
+            vfx.mcp_tools
+        );
+    }
+    assert!(
+        vfx.skills.iter().any(|s| s == "concordia-author-vfx"),
+        "{:?}",
+        vfx.skills
+    );
+    let file = vfx_artist();
+    assert!(
+        file.spec.paths.write.iter().any(|p| p == "assets/vfx/**"),
+        "{:?}",
+        file.spec.paths.write
+    );
+    assert!(
+        !file
+            .spec
+            .paths
+            .write
+            .iter()
+            .any(|p| p.starts_with("tests/")),
+        "goldens stay with the tech artist and QA (M11 open question 3): {:?}",
+        file.spec.paths.write
+    );
+    assert!(!file.body.contains("Disabled in the default team"));
+    assert!(
+        file.body.contains("mcp__concordia__studio_ask") && file.body.contains("tech artist"),
+        "asks the tech artist for new materials"
+    );
+}
+
+/// M11 11.12, 3.3's rule: every tool the VFX artist is given exists (by name, no glob).
+#[test]
+fn vfx_artist_scope_names_only_existing_tools() {
+    let file = vfx_artist();
+    let catalog = common::catalog();
+    let offered: Vec<&str> = catalog.names().collect();
+    for tool in &file.spec.mcp_tools {
+        assert!(
+            offered.contains(&tool.as_str()),
+            "vfx-artist: {tool} is not a tool a project offers"
+        );
+    }
+}
+
+/// The tools the VFX artist's prompt and preloaded skills tell it to use.
+fn vfx_artist_used_tools(file: &RoleFile) -> Vec<String> {
+    let mut used = mentioned_tools(&file.body);
+    used.extend(skill_tools(file));
+    used
+}
+
+/// M11 11.12, ADR-0073 rule 3: each tool the VFX artist has is one its prompt or skills use.
+#[test]
+fn vfx_artist_prompt_and_skills_use_every_scoped_tool() {
+    let file = vfx_artist();
+    let used = vfx_artist_used_tools(&file);
+    let unused: Vec<&String> = file
+        .spec
+        .mcp_tools
         .iter()
-        .find(|d| d.role.as_str() == "vfx-artist")
-        .expect("VFX stays off");
-    assert!(vfx.reason.contains("M11"), "{}", vfx.reason);
+        .filter(|t| !used.contains(t))
+        .collect();
+    assert!(unused.is_empty(), "vfx-artist never uses {unused:?}");
+}
+
+/// M11 11.12, ADR-0073 rule 3 the other way: each tool its prompt or skills use is in scope.
+#[test]
+fn vfx_artist_uses_only_scoped_tools() {
+    let file = vfx_artist();
+    let skill = default_roster()
+        .skills
+        .iter()
+        .find(|(n, _)| *n == "concordia-author-vfx")
+        .map(|(_, t)| *t)
+        .expect("the concordia-author-vfx skill");
+    let mut used = mentioned_tools(&file.body);
+    used.extend(mentioned_tools(skill));
+    let outside: Vec<&String> = used
+        .iter()
+        .filter(|t| !file.spec.mcp_tools.contains(t))
+        .collect();
+    assert!(
+        outside.is_empty(),
+        "vfx-artist is told to use {outside:?}, which it cannot call"
+    );
 }
 
 /// Meshlet statistics (M4 4.2 Q7) go to the roles that make and tune geometry, and no others.

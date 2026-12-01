@@ -1710,6 +1710,7 @@ dependencies = [
  "concordia-render",
  "concordia-replay",
  "concordia-scene",
+ "concordia-sparx",
  "concordia-terra",
  "concordia-terra-crowd",
  "concordia-terra-sim",

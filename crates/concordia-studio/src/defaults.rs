@@ -36,7 +36,7 @@ const ROLES: [(&str, &str); 12] = [
 ];
 
 /// Engine skills of the default roster: (name, `SKILL.md`), sorted by name.
-const SKILLS: [(&str, &str); 24] = [
+const SKILLS: [(&str, &str); 25] = [
     (
         "concordia-add-material",
         include_str!("../roster/skills/concordia-add-material/SKILL.md"),
@@ -52,6 +52,10 @@ const SKILLS: [(&str, &str); 24] = [
     (
         "concordia-author-graph",
         include_str!("../roster/skills/concordia-author-graph/SKILL.md"),
+    ),
+    (
+        "concordia-author-vfx",
+        include_str!("../roster/skills/concordia-author-vfx/SKILL.md"),
     ),
     (
         "concordia-destruction",
@@ -148,7 +152,7 @@ pub struct DefaultRoster {
     pub skills: &'static [(&'static str, &'static str)],
 }
 
-/// The default team: 12 roles, some disabled until their engine features land.
+/// The default team: 12 roles (all enabled since M11 11.12) and its engine skills.
 pub fn default_roster() -> DefaultRoster {
     DefaultRoster {
         team: TEAM,

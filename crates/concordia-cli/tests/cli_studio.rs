@@ -379,6 +379,27 @@ fn studio_init_adds_ui_when_missing_for_the_ui_designer() {
 }
 
 #[test]
+fn studio_init_adds_vfx_when_missing_for_the_vfx_artist() {
+    let dir = tempfile::tempdir().unwrap();
+    // A project made before M11's [vfx] (11.12 enables the VFX artist, whose tools need it).
+    let root = new_project(dir.path(), &["--no-studio"]);
+    let manifest_path = root.join("concordia.toml");
+    let manifest = std::fs::read_to_string(&manifest_path).unwrap();
+    assert!(manifest.contains("[vfx]\n"), "{manifest}");
+    std::fs::write(&manifest_path, manifest.replace("[vfx]\n", "")).unwrap();
+    let output = run(&["studio", "init"], &root);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let manifest = std::fs::read_to_string(&manifest_path).unwrap();
+    assert_eq!(manifest.matches("[vfx]").count(), 1, "{manifest}");
+    let agent = std::fs::read_to_string(root.join(".claude/agents/vfx-artist.md")).unwrap();
+    assert!(agent.contains("mcp__concordia__vfx_validate"), "{agent}");
+    assert!(
+        root.join(".claude/skills/concordia-author-vfx/SKILL.md")
+            .is_file()
+    );
+}
+
+#[test]
 fn studio_init_adds_audio_when_missing_for_the_sound_designer() {
     let dir = tempfile::tempdir().unwrap();
     // A project made before [audio] existed.

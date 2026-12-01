@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# M11 live gate: a real Claude Code session (subscription login, no API key) as the VFX artist
-# builds a pickup sparkle through MCP; a checker asserts the outcomes (never transcripts).
-# Written with the gate (M11 11.0); it can pass once 11.11 (`vfx.*`) and 11.12 (the VFX artist)
-# are built. Artifacts for every attempt go to target/gate-live/M11/<timestamp>-<attempt>/.
+# M11 live gate: a real Claude Code session (subscription login, no API key) runs as the Studio's
+# VFX artist (`claude -p --agent vfx-artist`, M11 11.12) and builds a pickup sparkle through MCP,
+# within the role's scope and paths (the generated hook stamps its calls); a checker asserts the
+# outcomes (never transcripts). Artifacts for every attempt go to
+# target/gate-live/M11/<timestamp>-<attempt>/.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -13,6 +14,8 @@ STAMP="$(date +%Y%m%dT%H%M%S)"
 command -v claude >/dev/null || { echo "error: the claude CLI is not installed" >&2; exit 2; }
 echo "claude: $(claude --version)" >&2
 cargo build -q --release -p concordia-cli --manifest-path "$ROOT/Cargo.toml" 1>&2
+# The generated hooks run bare `concordia`: make it this build.
+export PATH="$ROOT/target/release:$PATH"
 
 # Remove every API key or token from the agent's environment, whatever the provider:
 # the run must work on the subscription login alone (never --bare, which skips it).
@@ -23,13 +26,18 @@ strip_keys() {
   done
 }
 
-# A project skeleton: a new project with the sample's `[vfx]` section; no scenes or effects.
+# A project skeleton: a new Studio project (`[vfx]`, the synced VFX artist and its skill) with
+# pass timing on, so `vfx.stats` reports the particle passes' GPU time; no scenes or effects.
 # The MCP server's log is kept for the checker.
 skeleton() {
   local project="$1" out="$2"
   "$ROOT/target/release/concordia" new "$project" --name "M11 live" >&2
   rm -rf "$project/scenes"/*
   grep -q '^\[vfx\]' "$project/concordia.toml" || printf '\n[vfx]\n' >>"$project/concordia.toml"
+  awk '{ print } /^\[render\]$/ { print "perf_mode = true" }' "$project/concordia.toml" >"$project/concordia.toml.new"
+  mv "$project/concordia.toml.new" "$project/concordia.toml"
+  grep -q '^perf_mode = true$' "$project/concordia.toml" || { echo "error: no [render] to time" >&2; return 1; }
+  [ -f "$project/.claude/agents/vfx-artist.md" ] || { echo "error: the VFX artist isn't synced" >&2; return 1; }
   mkdir -p "$project/assets/vfx"
   cat >"$out/mcp.sh" <<SH
 #!/usr/bin/env bash
@@ -49,7 +57,7 @@ attempt_once() {
     cd "$project"
     strip_keys
     compgen -e >"$out/env-names.txt"
-    timeout 1800 claude -p "$(cat "$PROMPT")" \
+    timeout 1800 claude -p "$(cat "$PROMPT")" --agent vfx-artist \
       --mcp-config .mcp.json --strict-mcp-config \
       --allowedTools "mcp__concordia,Read,Write(assets/vfx/**),Edit(assets/vfx/**)" \
       --disallowedTools "Bash,NotebookEdit" \

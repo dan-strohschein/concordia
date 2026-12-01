@@ -5,8 +5,8 @@
 //!
 //! Reads the agent's project (`M11_LIVE_PROJECT`), the `claude -p --output-format json` result
 //! (`M11_LIVE_RESULT`) and the names of the variables in the agent's environment
-//! (`M11_LIVE_ENV`). Written with the gate (11.0); it can pass only once 11.11 (`vfx.validate`,
-//! `vfx.stats`) and 11.12 (the enabled VFX artist) are built.
+//! (`M11_LIVE_ENV`). Written with the gate (11.0); 11.12 enabled the VFX artist it runs as, and
+//! made the check play frames (counts come from the renderer) and read the per-pass GPU time.
 
 use std::path::PathBuf;
 
@@ -100,17 +100,35 @@ fn m11_live_vfx_artist_builds_an_effect() {
         let validated = check.ok("vfx.validate", json!({"path": path}));
         assert_eq!(validated["ok"], true, "{path} validates: {validated}");
     }
-    check.ok("sim.step", json!({"ticks": 120}));
+    // Two seconds of play, a tick and a frame at a time: the renderer simulates particles as it
+    // draws (at most a few steps a frame) and reads their counts back two frames late.
+    for _ in 0..120 {
+        check.ok("sim.step", json!({"ticks": 1}));
+        check.ok(
+            "capture.screenshot",
+            json!({"width": 96, "height": 54, "world": "play", "ui": false}),
+        );
+    }
     let stats = check.ok("vfx.stats", json!({}));
+    assert!(
+        stats["counts_frame"].is_u64(),
+        "counts were read back: {stats}"
+    );
     let instances = stats["instances"].as_array().cloned().unwrap_or_default();
     assert!(!instances.is_empty(), "vfx.stats sees the effect: {stats}");
     for instance in &instances {
         for emitter in instance["emitters"].as_array().cloned().unwrap_or_default() {
             let alive = emitter["alive"].as_u64().unwrap_or(0);
-            let ms = emitter["gpu_us"]["simulate"].as_f64().unwrap_or(0.0) / 1000.0
-                + emitter["gpu_us"]["draw"].as_f64().unwrap_or(0.0) / 1000.0;
             assert!(alive > 0, "the effect is alive: {emitter}");
-            assert!(ms <= BUDGET_MS, "within {BUDGET_MS} ms GPU: {emitter}");
         }
     }
+    // GPU time is per pass (11.11b): the scene's only effect is all of `sparx.*`; the project
+    // times passes (`[render] perf_mode`, set by the gate's skeleton).
+    let gpu = &stats["gpu_us"];
+    let simulate = gpu["simulate"]
+        .as_f64()
+        .unwrap_or_else(|| panic!("the particle passes were timed: {stats}"));
+    let ms = (simulate + gpu["sort"].as_f64().unwrap_or(0.0) + gpu["draw"].as_f64().unwrap_or(0.0))
+        / 1000.0;
+    assert!(ms <= BUDGET_MS, "within {BUDGET_MS} ms GPU: {stats}");
 }
