@@ -182,7 +182,11 @@ impl Session {
             self.call("render.set_temporal", params)?;
         }
         if let Some(technique) = scene.shadows {
-            self.call("render.set_shadows", json!({"technique": technique}))?;
+            let mut params = json!({"technique": technique});
+            if let Some(soft) = scene.soft_shadows {
+                params["soft_shadows"] = json!(soft);
+            }
+            self.call("render.set_shadows", params)?;
         }
         if let Some(gi) = scene.gi {
             let mut params = json!({"technique": gi.technique});

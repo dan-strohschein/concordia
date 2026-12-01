@@ -20,6 +20,8 @@ mod lamplight_world;
 mod m0_headless_mcp;
 #[path = "../gates/m0_live_check.rs"]
 mod m0_live_check;
+#[path = "../gates/m10_smrt.rs"]
+mod m10_smrt;
 #[path = "../gates/m11_live_vfx.rs"]
 mod m11_live_vfx;
 #[path = "../gates/m11_sparx.rs"]

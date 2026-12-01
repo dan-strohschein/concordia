@@ -517,3 +517,38 @@ fn soft_samples_parse_and_reject_out_of_range() {
         assert!(err.to_string().contains("soft_samples"), "{err}");
     }
 }
+
+/// `[render.vsm] soft_shadows`, `smrt_rays` and `smrt_steps` (M10 10.4, ADR-0222): PCSS by default
+/// (the low tier), SMRT opt-in with 8 rays of 8 steps; out-of-range counts and unknown methods are
+/// refused with the key named.
+#[test]
+fn smrt_settings_parse_and_reject_out_of_range() {
+    use concordia_render::vsm::SoftShadows;
+    let s = VsmSettings::default();
+    assert_eq!(
+        (s.soft_shadows, s.smrt_rays, s.smrt_steps),
+        (SoftShadows::pcss, 8, 8)
+    );
+    let parsed: VsmSettings =
+        toml::from_str("soft_shadows = \"smrt\"\nsmrt_rays = 16\nsmrt_steps = 32").unwrap();
+    assert_eq!(
+        (parsed.soft_shadows, parsed.smrt_rays, parsed.smrt_steps),
+        (SoftShadows::smrt, 16, 32)
+    );
+    for (bad, key) in [
+        ("smrt_rays = 0", "smrt_rays"),
+        ("smrt_rays = 17", "smrt_rays"),
+        ("smrt_steps = 0", "smrt_steps"),
+        ("smrt_steps = 33", "smrt_steps"),
+        ("soft_shadows = \"raytraced\"", "soft_shadows"),
+    ] {
+        let err = toml::from_str::<VsmSettings>(bad).unwrap_err();
+        assert!(err.to_string().contains(key), "{bad}: {err}");
+    }
+    let wrong = VsmSettings {
+        smrt_rays: 0,
+        ..VsmSettings::default()
+    };
+    let err = wrong.validate().unwrap_err();
+    assert!(err.contains("smrt_rays"), "{err}");
+}

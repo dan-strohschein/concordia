@@ -263,6 +263,7 @@ fn write_perf_scene(
             .collect(),
         temporal,
         shadows: None,
+        soft_shadows: None,
         gi: None,
         play: None,
     };

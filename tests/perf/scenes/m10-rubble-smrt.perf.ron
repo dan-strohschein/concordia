@@ -1,0 +1,21 @@
+PerfScene(
+    fov_y: 1.05,
+    frames: 300,
+    height: 720,
+    path: [
+        (
+            eye: (-6.5, 2.2, 8.5),
+            target: (1.0, 0.8, -1.0),
+        ),
+        (
+            eye: (6.0, 2.6, 7.0),
+            target: (-1.0, 0.6, -1.5),
+        ),
+    ],
+    project: "../../../examples/m4-lighting",
+    scene: "scenes/spell_arena_soft.scene.ron",
+    shadows: Some(vsm),
+    soft_shadows: Some(smrt),
+    warmup_frames: 120,
+    width: 1280,
+)
