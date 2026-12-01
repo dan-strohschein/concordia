@@ -1,5 +1,5 @@
 //! The GPU side of virtual shadow maps' pages (M4 4.7a, 4.7b): the physical pool, the persistent
-//! page store, and one frame's page work (`vsm_page.slang`): age the kept pages (releasing slots
+//! page tables (one per view, M10 10.6) and page owners, and one frame's page work (`vsm_page.slang`): age the kept pages (releasing slots
 //! scrolled out), mark from the camera's depth, decide residency coarse levels first, release the
 //! starved and the old, evict the oldest when new pages need room, allocate from the free list,
 //! list the pages to draw and clear them.
@@ -29,6 +29,17 @@ pub(crate) const COUNT_WORDS: u32 = 18;
 /// by `VSM_DYNAMIC_OWNER`).
 #[cfg(test)]
 pub(crate) const DYNAMIC_OWNER: u32 = 1 << 31;
+/// A static page's owner word holds its view's slot from this bit and its entry + 1 below
+/// (M10 10.6; mirrored by `VSM_OWNER_VIEW_SHIFT`).
+pub(crate) const OWNER_VIEW_SHIFT: u32 = 24;
+/// Most view slots an owner word can name (bits 24–30).
+pub(crate) const MAX_VIEW_SLOTS: u32 = 1 << (31 - OWNER_VIEW_SHIFT);
+
+// The largest table (24 levels, 64 local lights' cube maps) leaves the view bits free.
+const _: () = assert!(
+    24 * LEVEL_ENTRIES + 64 * super::local::FACES * super::local::MAP_ENTRIES
+        < 1 << OWNER_VIEW_SHIFT
+);
 
 /// The page work's compute pipelines.
 #[derive(Debug, Clone, Copy)]
@@ -38,6 +49,7 @@ pub(crate) struct VsmPipelines {
     pub(crate) invalidate: Pipeline,
     pub(crate) release_dynamic: Pipeline,
     pub(crate) release_range: Pipeline,
+    pub(crate) release_view: Pipeline,
     pub(crate) entry_flags: Pipeline,
     pub(crate) dynamic_allocate: Pipeline,
     pub(crate) composite: Pipeline,
@@ -54,6 +66,9 @@ pub(crate) struct VsmPipelines {
     pub(crate) draw_list: Pipeline,
     pub(crate) counts: Pipeline,
     pub(crate) clear: Pipeline,
+    /// The transmittance layer's page clear and composite (M10 10.3).
+    pub(crate) layer_clear: Pipeline,
+    pub(crate) layer_composite: Pipeline,
     pub(crate) scan: ScanPipelines,
 }
 
@@ -69,6 +84,7 @@ impl VsmPipelines {
             invalidate: kernel("vsm_flag_spheres")?,
             release_dynamic: kernel("vsm_release_dynamic")?,
             release_range: kernel("vsm_release_range")?,
+            release_view: kernel("vsm_release_view")?,
             entry_flags: kernel("vsm_entry_flags")?,
             dynamic_allocate: kernel("vsm_dynamic_allocate")?,
             composite: kernel("vsm_composite")?,
@@ -85,6 +101,8 @@ impl VsmPipelines {
             draw_list: kernel("vsm_draw_list")?,
             counts: kernel("vsm_counts")?,
             clear: kernel("vsm_clear")?,
+            layer_clear: kernel("vsm_layer_clear")?,
+            layer_composite: kernel("vsm_layer_composite")?,
             scan,
         })
     }
@@ -132,49 +150,59 @@ impl VsmPool {
     }
 }
 
-/// The pages kept across frames (M4 4.7b): the page table and the physical pages' owners (entry
-/// + 1, 0 free), re-made (and so cleared) when the levels or the pool change.
+/// A buffer kept across frames (M4 4.7b): a view's page table or the physical pages' owners,
+/// re-made (and so cleared) when its size or what it was made for changes.
 #[derive(Default)]
 pub(crate) struct PageStore {
     shape: Option<(u32, u32)>,
-    buffers: Option<(Buffer, Buffer)>,
+    buffer: Option<Buffer>,
 }
 
 impl PageStore {
-    /// The table (`entries` entries: the sun's levels, then the local maps) and owner buffers over
-    /// `pool` pages, and whether they are new (their contents undefined until cleared).
+    /// The buffer of `words` words made for `tag` (a table: 0; the owners: the view count), and
+    /// whether it is new (its contents undefined until cleared).
     pub(crate) fn ensure(
         &mut self,
         device: &dyn Device,
-        (entries, pool): (u32, u32),
-    ) -> Result<((Buffer, Buffer), bool), RenderError> {
-        if let (Some(b), true) = (self.buffers, self.shape == Some((entries, pool))) {
+        (words, tag): (u32, u32),
+        label: &str,
+    ) -> Result<(Buffer, bool), RenderError> {
+        if let (Some(b), true) = (self.buffer, self.shape == Some((words, tag))) {
             return Ok((b, false));
         }
         self.destroy(device);
-        let make = |words: u32, label: &str| {
-            device.create_buffer(&BufferDesc {
-                size: NonZeroU64::new(u64::from(words) * 4).unwrap_or(NonZeroU64::MIN),
-                usage: page_usage(),
-                memory: MemoryLocation::GpuOnly,
-                label: label.into(),
-            })
-        };
-        let table = make(entries, "vsm table")?;
-        let pages = make(pool, "vsm page owners")?;
-        self.buffers = Some((table, pages));
-        self.shape = Some((entries, pool));
-        Ok(((table, pages), true))
+        let buffer = device.create_buffer(&BufferDesc {
+            size: NonZeroU64::new(u64::from(words) * 4).unwrap_or(NonZeroU64::MIN),
+            usage: page_usage(),
+            memory: MemoryLocation::GpuOnly,
+            label: label.into(),
+        })?;
+        self.buffer = Some(buffer);
+        self.shape = Some((words, tag));
+        Ok((buffer, true))
     }
 
-    /// Frees the buffers.
+    /// The buffer, while there is one.
+    pub(crate) fn buffer(&self) -> Option<Buffer> {
+        self.buffer
+    }
+
+    /// Frees the buffer.
     pub(crate) fn destroy(&mut self, device: &dyn Device) {
-        if let Some((t, p)) = self.buffers.take() {
-            device.destroy_buffer(t);
-            device.destroy_buffer(p);
+        if let Some(b) = self.buffer.take() {
+            device.destroy_buffer(b);
         }
         self.shape = None;
     }
+}
+
+/// What a frame clears before its work when the cache is reset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StoreReset {
+    /// The view's table, and the pages its slot owns (other views keep theirs; M10 10.6).
+    View,
+    /// The view's table and every owner (the owners are new).
+    All,
 }
 
 fn page_usage() -> BufferUsage {
@@ -194,9 +222,11 @@ pub(crate) struct PageWork {
     local_entries: u32,
     pool: u32,
     keep_frames: u32,
-    /// The page table (levels × 128² entries, then the local maps; persistent).
+    /// The view's slot (its owner words' view bits; M10 10.6).
+    slot: u32,
+    /// The view's page table (levels × 128² entries, then the local maps; persistent).
     pub(crate) table: Buffer,
-    /// Physical page → its table entry + 1 (0 free; persistent).
+    /// Physical page → its view slot and table entry + 1 (0 free; persistent, shared by views).
     pub(crate) pages: Buffer,
     /// [`COUNT_WORDS`] words.
     pub(crate) counts: Buffer,
@@ -236,6 +266,7 @@ struct Scans {
 #[derive(Debug, Clone, Copy)]
 struct Indices {
     table: u32,
+    views: u32,
     pages: u32,
     counts: u32,
     list: u32,
@@ -274,22 +305,25 @@ fn storage(
     )?)
 }
 
-fn words<const N: usize>(w: [u32; N]) -> Command {
+pub(super) fn words<const N: usize>(w: [u32; N]) -> Command {
     Command::PushConstants(w.iter().flat_map(|w| w.to_le_bytes()).collect())
 }
 
 /// A dispatch of 256-thread groups covering `count` threads.
-fn dispatch(count: u32) -> Command {
+pub(super) fn dispatch(count: u32) -> Command {
     Command::Dispatch {
         groups: crate::scan::groups(count),
     }
 }
 
-/// What a frame's page work keeps and sizes: the persistent table and owners, the levels, the pool
-/// and `keep_frames`.
+/// What a frame's page work keeps and sizes: the view's persistent table and the shared owners, the
+/// view's slot and the view rows (each slot's table and idle frames, M10 10.6), the levels, the
+/// pool and `keep_frames`.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct WorkShape {
     pub(crate) store: (Buffer, Buffer),
+    /// The view's slot and the bindless index of the view rows ([`view_rows`]).
+    pub(crate) view: (u32, u32),
     pub(crate) levels: u32,
     /// Table entries of the local maps (4.7c).
     pub(crate) local_entries: u32,
@@ -345,8 +379,10 @@ impl PageWork {
         };
         let index = |b: Buffer| device.buffer_index(b).map(|i| i.0);
         let (table, pages) = shape.store;
+        debug_assert!(shape.view.0 < MAX_VIEW_SLOTS, "view slot {}", shape.view.0);
         let index = Indices {
             table: index(table)?,
+            views: shape.view.1,
             pages: index(pages)?,
             counts: index(counts)?,
             list: index(list)?,
@@ -373,6 +409,7 @@ impl PageWork {
             local_entries: shape.local_entries,
             pool,
             keep_frames: shape.keep_frames,
+            slot: shape.view.0,
             table,
             pages,
             counts,
@@ -405,13 +442,18 @@ impl PageWork {
         self.levels * LEVEL_ENTRIES + self.local_entries
     }
 
-    /// Starts the frame: clears the store when `reset`, releases the table ranges in `releases`
+    /// Starts the frame: clears what `reset` says, releases the table ranges in `releases`
     /// (first entry, count: local lights that changed, 4.7c), then ages the kept pages and releases
     /// slots scrolled out of their level (origins in parameter block `params`).
-    pub(crate) fn begin(&self, reset: bool, params: u32, releases: &[(u32, u32)]) -> Vec<Command> {
+    pub(crate) fn begin(
+        &self,
+        reset: Option<StoreReset>,
+        params: u32,
+        releases: &[(u32, u32)],
+    ) -> Vec<Command> {
         let (p, i) = (&self.pipelines, &self.index);
         let mut out = Vec::new();
-        for &(first, count) in releases.iter().filter(|r| r.1 > 0 && !reset) {
+        for &(first, count) in releases.iter().filter(|r| r.1 > 0 && reset.is_none()) {
             debug_assert!(first + count <= self.entries(), "release {first}+{count}");
             out.extend([
                 Command::SetPipeline(p.release_range),
@@ -422,15 +464,21 @@ impl PageWork {
         if !releases.is_empty() {
             out.push(compute_barrier(&[self.table, self.pages]));
         }
-        if reset {
+        if let Some(reset) = reset {
             out.extend([
                 Command::SetPipeline(p.zero),
                 words([i.table, self.entries()]),
                 dispatch(self.entries()),
-                words([i.pages, self.pool]),
-                dispatch(self.pool),
-                compute_barrier(&[self.table, self.pages]),
             ]);
+            out.extend(match reset {
+                StoreReset::All => [words([i.pages, self.pool]), dispatch(self.pool)].to_vec(),
+                StoreReset::View => vec![
+                    Command::SetPipeline(p.release_view),
+                    words([i.pages, self.pool, self.slot]),
+                    dispatch(self.pool),
+                ],
+            });
+            out.push(compute_barrier(&[self.table, self.pages]));
         }
         out.extend([
             Command::SetPipeline(p.release_dynamic),
@@ -496,6 +544,34 @@ impl PageWork {
         ]
     }
 
+    /// The transmittance layer's copies beside `composite` (M10 10.3): each dynamic page's layer
+    /// words from its static page's (`layer` the chunk list; `buffers` its chunks).
+    pub(crate) fn layer_composite(&self, layer: u32, buffers: &[Buffer]) -> Vec<Command> {
+        vec![
+            Command::SetPipeline(self.pipelines.layer_composite),
+            words([self.index.copies, layer]),
+            Command::DispatchIndirect {
+                buffer: self.counts,
+                offset: 44,
+            },
+            pool_barrier(buffers),
+        ]
+    }
+
+    /// The transmittance layer's clear beside `clear` (M10 10.3): the listed pages' layer words to
+    /// none.
+    pub(crate) fn layer_clear(&self, layer: u32, buffers: &[Buffer]) -> Vec<Command> {
+        vec![
+            Command::SetPipeline(self.pipelines.layer_clear),
+            words([self.index.list, layer]),
+            Command::DispatchIndirect {
+                buffer: self.counts,
+                offset: 12,
+            },
+            pool_barrier(buffers),
+        ]
+    }
+
     /// Marks the table from depth texture `depth` (bindless, `size` pixels) with parameter block
     /// `params` and depth views `views`.
     pub(crate) fn mark(
@@ -550,7 +626,7 @@ impl PageWork {
             dispatch(HISTOGRAM_WORDS),
             compute_barrier(&[b.histogram]),
             Command::SetPipeline(p.age_histogram),
-            words([i.pages, i.table, i.histogram, n]),
+            words([i.pages, i.views, self.slot, i.histogram, n]),
             dispatch(n),
             compute_barrier(&[b.histogram]),
             Command::SetPipeline(p.threshold),
@@ -558,14 +634,14 @@ impl PageWork {
             Command::Dispatch { groups: [1, 1, 1] },
             compute_barrier(&[b.histogram]),
             Command::SetPipeline(p.age_flags),
-            words([i.pages, i.table, i.histogram, i.eq, n]),
+            words([i.pages, i.views, self.slot, i.histogram, i.eq, n]),
             dispatch(n),
             compute_barrier(&[b.eq]),
         ]);
         out.extend_from_slice(self.scans.eq.commands());
         out.extend([
             Command::SetPipeline(p.evict),
-            words([i.pages, i.table, i.histogram, i.eq_scan, n]),
+            words([i.pages, i.views, self.slot, i.histogram, i.eq_scan, n]),
             dispatch(n),
             compute_barrier(&[self.table, self.pages]),
         ]);
@@ -584,6 +660,7 @@ impl PageWork {
                 i.pages,
                 self.levels,
                 e,
+                self.slot << OWNER_VIEW_SHIFT,
             ]),
             dispatch(e),
             compute_barrier(&[self.table, self.pages]),
@@ -697,6 +774,21 @@ impl PageWork {
     }
 }
 
+/// The view rows the eviction kernels read (`ViewRow` in `vsm_page.slang`): per slot, its table's
+/// bindless index and the frames since it was drawn.
+pub(crate) fn view_rows(rows: &[(u32, u32)]) -> Vec<u8> {
+    debug_assert!(
+        rows.len() as u32 <= MAX_VIEW_SLOTS,
+        "{} view rows",
+        rows.len()
+    );
+    rows.iter()
+        .flat_map(|&(table, idle)| [table, idle])
+        .chain([0, 0]) // never empty
+        .flat_map(u32::to_le_bytes)
+        .collect()
+}
+
 /// Entry flags as the kernels take them (`PageFlags` in bits 16–23).
 const FLAG_DIRTY: u32 = (PageFlags::DIRTY.bits() as u32) << 16;
 const FLAG_DYNAMIC: u32 = (PageFlags::DYNAMIC.bits() as u32) << 16;
@@ -707,7 +799,7 @@ const FLAG_HELD: u32 = 0;
 const FLAG_RESIDENT: u32 = ((PageFlags::REQUESTED.bits() | PageFlags::VALID.bits()) as u32) << 16;
 
 /// Compute writes of the pool before page draws, composites and `forward`'s reads.
-fn pool_barrier(pool: &[Buffer]) -> Command {
+pub(super) fn pool_barrier(pool: &[Buffer]) -> Command {
     let access = |stages, access| Access {
         stages,
         access,
@@ -900,7 +992,11 @@ mod tests {
         let mut up = Uploads::new();
         let mut keep = Vec::new();
         let locals = up
-            .buffer(device, &crate::vsm::local::local_rows(&[], 0, 0), "locals")
+            .buffer(
+                device,
+                &crate::vsm::local::local_rows(&[], 0, 0, &[]),
+                "locals",
+            )
             .unwrap();
         let locals = device.buffer_index(locals).unwrap().0;
         let texels: Vec<u8> = (0..W * H)
@@ -939,12 +1035,12 @@ mod tests {
             .buffer(device, &depth_views(&s.camera, &s.clipmap, &[]), "views")
             .unwrap();
         let levels = u32::from(s.settings.levels);
-        let mut store = PageStore::default();
-        let (store_bufs, _) = store
-            .ensure(device, (levels * LEVEL_ENTRIES, 4096))
-            .unwrap();
+        let mut stores = Default::default();
+        let (store, view, _) =
+            one_view(device, &mut up, (levels * LEVEL_ENTRIES, 4096), &mut stores);
         let shape = WorkShape {
-            store: store_bufs,
+            store,
+            view,
             levels,
             local_entries: 0,
             pool: 4096,
@@ -954,7 +1050,7 @@ mod tests {
         up.flush(device).unwrap();
         let index = |b: Buffer| device.buffer_index(b).unwrap().0;
         let depth = device.texture_index(depth).unwrap().0;
-        let mut commands = work.begin(true, index(params), &[]);
+        let mut commands = work.begin(Some(StoreReset::All), index(params), &[]);
         commands.extend(work.mark((depth, [W, H]), (index(params), index(views))));
         run_commands(device, commands);
         let table = download(device, work.table, u64::from(levels * LEVEL_ENTRIES) * 4);
@@ -978,6 +1074,23 @@ mod tests {
         assert_eq!(got, want, "requested pages");
     }
 
+    /// One view's table of `entries` and owners of `pool` pages in `stores` (slot 0, with its view
+    /// rows uploaded through `up`), and whether the table is new.
+    fn one_view(
+        device: &dyn Device,
+        up: &mut Uploads,
+        (entries, pool): (u32, u32),
+        stores: &mut (PageStore, PageStore),
+    ) -> ((Buffer, Buffer), (u32, u32), bool) {
+        let (table, fresh) = stores.0.ensure(device, (entries, 0), "table").unwrap();
+        let (owners, _) = stores.1.ensure(device, (pool, 1), "owners").unwrap();
+        let index = |b: Buffer| device.buffer_index(b).unwrap().0;
+        let rows = up
+            .buffer(device, &view_rows(&[(index(table), 0)]), "view rows")
+            .unwrap();
+        ((table, owners), (0, index(rows)), fresh)
+    }
+
     /// Each level's origin in `clipmap`.
     fn origins(clipmap: &Clipmap) -> Vec<IVec2> {
         clipmap.levels.iter().map(|l| l.origin_page()).collect()
@@ -987,7 +1100,14 @@ mod tests {
     /// table after `begin` (in place of marking).
     struct Frames<'d> {
         device: &'d dyn Device,
-        store: PageStore,
+        /// Each view slot's table (M10 10.6), and the owners.
+        tables: Vec<PageStore>,
+        owners: PageStore,
+        /// The slot drawn next.
+        slot: usize,
+        /// Each slot's last frame, and frames run.
+        drawn: Vec<u64>,
+        count: u64,
         levels: u32,
         /// Local maps' table entries (4.7c).
         local: u32,
@@ -1052,7 +1172,11 @@ mod tests {
             );
             Self {
                 device,
-                store: PageStore::default(),
+                tables: Vec::new(),
+                owners: PageStore::default(),
+                slot: 0,
+                drawn: Vec::new(),
+                count: 0,
                 levels,
                 local: 0,
                 pool,
@@ -1119,6 +1243,18 @@ mod tests {
             up.flush(self.device).unwrap();
         }
 
+        /// Draws view slot `slot` next (M10 10.6).
+        fn view(&mut self, slot: usize) {
+            self.slot = slot;
+        }
+
+        /// Slot `slot`'s table now.
+        fn table_of(&self, slot: usize) -> Vec<u32> {
+            let entries = self.levels * LEVEL_ENTRIES + self.local;
+            let table = self.tables[slot].buffer().unwrap();
+            download(self.device, table, u64::from(entries) * 4)
+        }
+
         /// Moves the camera to `eye` for the next frame.
         fn move_to(&mut self, eye: Vec3) {
             self.clipmap = Clipmap::fit(
@@ -1145,15 +1281,31 @@ mod tests {
             };
             let mut up = Uploads::new();
             let mut keep = Vec::new();
-            let (store, fresh) = self
-                .store
-                .ensure(
-                    device,
-                    (self.levels * LEVEL_ENTRIES + self.local, self.pool),
-                )
+            let entries = self.levels * LEVEL_ENTRIES + self.local;
+            let slot = self.slot;
+            self.count += 1;
+            self.tables
+                .resize_with(self.tables.len().max(slot + 1), Default::default);
+            self.drawn.resize(self.tables.len(), self.count);
+            self.drawn[slot] = self.count;
+            let (table, fresh) = self.tables[slot]
+                .ensure(device, (entries, 0), "table")
                 .unwrap();
+            let (owners, fresh_owners) = self
+                .owners
+                .ensure(device, (self.pool, 1), "owners")
+                .unwrap();
+            let index = |b: Buffer| device.buffer_index(b).unwrap().0;
+            let rows: Vec<(u32, u32)> = (0..self.tables.len())
+                .map(|k| {
+                    let t = self.tables[k].buffer().map_or(0, index);
+                    (t, (self.count - self.drawn[k]) as u32)
+                })
+                .collect();
+            let rows = up.buffer(device, &view_rows(&rows), "view rows").unwrap();
             let shape = WorkShape {
-                store,
+                store: (table, owners),
+                view: (slot as u32, index(rows)),
                 levels: self.levels,
                 local_entries: self.local,
                 pool: self.pool,
@@ -1161,7 +1313,11 @@ mod tests {
             };
             let work = PageWork::prepare(device, &up, pipelines(device), shape, &mut keep).unwrap();
             let locals = up
-                .buffer(device, &crate::vsm::local::local_rows(&[], 0, 0), "locals")
+                .buffer(
+                    device,
+                    &crate::vsm::local::local_rows(&[], 0, 0, &[]),
+                    "locals",
+                )
                 .unwrap();
             let index = |b: Buffer| device.buffer_index(b).unwrap().0;
             let params = params_rows(&ParamsIn {
@@ -1201,12 +1357,16 @@ mod tests {
                 .unwrap();
             up.flush(device).unwrap();
             let params = index(params);
-            let mut commands = work.begin(reset || fresh, params, inputs.releases);
+            let reset = match (reset || fresh, fresh_owners) {
+                (false, _) => None,
+                (true, true) => Some(StoreReset::All),
+                (true, false) => Some(StoreReset::View),
+            };
+            let mut commands = work.begin(reset, params, inputs.releases);
             commands.extend(
                 work.invalidate((index(spheres), stale.len() as u32), (params, index(views))),
             );
             run_commands(device, commands);
-            let entries = self.levels * LEVEL_ENTRIES + self.local;
             let mut table = download(device, work.table, u64::from(entries) * 4);
             let flag = PageEntry::new(None, PageFlags::REQUESTED, 0).bits();
             requested.iter().for_each(|e| table[*e as usize] |= flag);
@@ -1375,6 +1535,64 @@ mod tests {
             assert_eq!(last.entry(*e).physical().is_none(), evicted, "entry {e}");
         }
         assert_eq!(run().1, last, "deterministic");
+    }
+
+    /// Views share the pool (M10 10.6): a view's pages are kept while other views draw, and when
+    /// one needs room, eviction takes the least recently drawn view's pages first, emptying its
+    /// entries; owners carry their view's slot; resetting a view frees only its pages.
+    #[test]
+    fn eviction_reaches_other_views_tables_least_recent_first() {
+        let Some(device) = test_gpu::device() else {
+            return;
+        };
+        let device = device.as_ref();
+        let (a, b, c) = (spread(0, 20, 1), spread(1, 20, 2), spread(2, 40, 3));
+        let mut frames = Frames::new(device, 4, 64, 60);
+        let first = frames.frame(true, &a);
+        frames.view(1);
+        frames.frame(false, &b);
+        frames.view(0);
+        let kept = frames.frame(false, &a);
+        assert_eq!(kept.counts[7], 0, "view 0 kept its pages while view 1 drew");
+        assert_eq!(first.held(), kept.held());
+        frames.view(2);
+        let third = frames.frame(false, &c);
+        // 24 free pages, 40 needed: 16 evicted, all from view 1 (idle 2; view 0 idle 1).
+        assert_eq!(third.counts[8], 16, "evicted");
+        let owner = |p: u16| third.pages[usize::from(p)];
+        for e in &c {
+            let p = third.entry(*e).physical().unwrap();
+            assert_eq!(
+                owner(p) >> OWNER_VIEW_SHIFT,
+                2,
+                "entry {e}: {:#x}",
+                owner(p)
+            );
+            assert_eq!(owner(p) & ((1 << OWNER_VIEW_SHIFT) - 1), e + 1);
+        }
+        let held = |table: &[u32], es: &[u32]| {
+            es.iter()
+                .filter(|e| {
+                    PageEntry::from_bits(table[**e as usize])
+                        .physical()
+                        .is_some()
+                })
+                .count()
+        };
+        assert_eq!(
+            held(&frames.table_of(0), &a),
+            20,
+            "view 0 drawn more recently"
+        );
+        assert_eq!(held(&frames.table_of(1), &b), 4, "view 1's oldest go first");
+        frames.view(1);
+        let reset = frames.frame(true, &b);
+        assert_eq!(reset.counts[6], 20, "a reset view redraws its own");
+        let used = reset.pages.iter().filter(|o| **o != 0).count();
+        assert_eq!(used, 64, "its reset freed only its pages");
+        // Then view 0 (idle 2) gave up 16 pages, view 2 (idle 1) none.
+        assert_eq!(held(&frames.table_of(0), &a), 4);
+        assert_eq!(held(&frames.table_of(2), &c), 40);
     }
 
     /// The same requests make the same entries resident whatever was kept before, also when the
@@ -1739,7 +1957,7 @@ mod tests {
         let mut up = Uploads::new();
         let mut keep = Vec::new();
         let locals = up
-            .buffer(device, &local_rows(&slots, 2 + levels, sun), "locals")
+            .buffer(device, &local_rows(&slots, 2 + levels, sun, &[]), "locals")
             .unwrap();
         let texels: Vec<u8> = (0..W * H)
             .flat_map(|p| {
@@ -1759,10 +1977,11 @@ mod tests {
                 "depth",
             )
             .unwrap();
-        let mut store = PageStore::default();
-        let (store_bufs, _) = store.ensure(device, (sun + local, 4096)).unwrap();
+        let mut stores = Default::default();
+        let (store, view, _) = one_view(device, &mut up, (sun + local, 4096), &mut stores);
         let shape = WorkShape {
-            store: store_bufs,
+            store,
+            view,
             levels,
             local_entries: local,
             pool: 4096,
@@ -1793,7 +2012,7 @@ mod tests {
             .unwrap();
         up.flush(device).unwrap();
         let depth = device.texture_index(depth).unwrap().0;
-        let mut commands = work.begin(true, index(params), &[]);
+        let mut commands = work.begin(Some(StoreReset::All), index(params), &[]);
         commands.extend(work.mark((depth, [W, H]), (index(params), index(views))));
         run_commands(device, commands);
         let table = download(device, work.table, u64::from(sun + local) * 4);

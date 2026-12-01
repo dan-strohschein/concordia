@@ -129,6 +129,7 @@ fn manifest(name: &str, features: &Features) -> String {
             "# keep_frames = 60       # frames an unrequested page is kept\n",
             "# cache = true           # keep pages across frames (false: redraw every frame)\n",
             "# max_local_lights = 64  # shadowed spot and point lights per frame\n",
+            "# views = 2              # views keeping their own shadow page table (viewports, captures)\n",
         ));
         text.push_str(
             "\n# Gameplay modules: add [[scripts.module]] entries (kind = \"wasm\" or \"native\", path).\n[scripts]\n",

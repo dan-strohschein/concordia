@@ -19,6 +19,10 @@ public static const uint VSM_DYNAMIC = 8u << 16;
 public static const uint VSM_POLLUTED = 32u << 16;
 // A physical page's owner word for a dynamic page (`DYNAMIC_OWNER`).
 public static const uint VSM_DYNAMIC_OWNER = 1u << 31;
+// A static page's owner word: its view's slot in bits 24-30, its table entry + 1 below (M10 10.6;
+// `OWNER_VIEW_SHIFT`).
+public static const uint VSM_OWNER_VIEW_SHIFT = 24;
+public static const uint VSM_OWNER_ENTRY = (1u << VSM_OWNER_VIEW_SHIFT) - 1;
 public static const uint VSM_FLAGS = 0xFFu << 16;
 public static const uint VSM_AGE_SHIFT = 24;
 
@@ -261,6 +265,58 @@ public uint* vsm_word(VsmParams* p, uint page, uint2 t) {
     uint buffer = p.chunks[chunk / 4][chunk % 4];
     uint* base = (uint*)g_buffers.ptr[buffer];
     return base + (page % VSM_CHUNK_PAGES) * VSM_PAGE_WORDS + t.y * VSM_PAGE_TEXELS + t.x;
+}
+
+// Transmittance layers (M10 10.3, ADR-0221; `vsm::layer`): per physical page texel two words,
+// the nearest blended caster's depth (reverse-Z, so the largest) and the optical depth in front of
+// it, 10 bits per channel in 1/64 stops (1023: none let through). Casters add optical depth with a
+// saturating compare-and-swap, which no order of fragments changes; chunks of 1024 pages, their
+// buffers listed in the buffer `layer`.
+public static const uint VSM_LAYER_WORDS = 2;
+public static const float VSM_LAYER_STEPS = 64.0;
+public static const uint VSM_LAYER_FULL = 1023;
+
+// The two layer words of texel `t` of physical page `page`.
+public uint* vsm_layer_word(uint layer, uint page, uint2 t) {
+    uint buffer = g_buffers.ptr[layer][page / VSM_CHUNK_PAGES];
+    uint* base = (uint*)g_buffers.ptr[buffer];
+    return base + ((page % VSM_CHUNK_PAGES) * VSM_PAGE_WORDS + t.y * VSM_PAGE_TEXELS + t.x) * VSM_LAYER_WORDS;
+}
+
+// One channel's optical depth in layer steps.
+uint vsm_layer_steps(float t) {
+    return uint(min(round(-log2(max(t, 1e-30)) * VSM_LAYER_STEPS), float(VSM_LAYER_FULL)));
+}
+
+// The channels' sums of `a` and `b`, each saturating at VSM_LAYER_FULL.
+uint vsm_layer_sum(uint a, uint b) {
+    uint r = min((a & 1023u) + (b & 1023u), VSM_LAYER_FULL);
+    uint g = min(((a >> 10) & 1023u) + ((b >> 10) & 1023u), VSM_LAYER_FULL);
+    uint bl = min(((a >> 20) & 1023u) + ((b >> 20) & 1023u), VSM_LAYER_FULL);
+    return r | (g << 10) | (bl << 20);
+}
+
+// A blended caster fragment at `pos` (texel and depth) of physical page `page` letting `t` through:
+// the layer keeps the nearest depth and adds its optical depth.
+public void vsm_layer_write(uint layer, uint page, float4 pos, float3 t) {
+    uint* w = vsm_layer_word(layer, page, uint2(pos.xy));
+    uint old;
+    InterlockedMax(w[0], asuint(pos.z), old);
+    uint add = vsm_layer_steps(t.x) | (vsm_layer_steps(t.y) << 10) | (vsm_layer_steps(t.z) << 20);
+    if (add == 0) { return; }
+    uint seen = w[1];
+    for (uint i = 0; i < 64; i++) {
+        uint expected = seen;
+        InterlockedCompareExchange(w[1], expected, vsm_layer_sum(expected, add), seen);
+        if (seen == expected) { return; }
+    }
+}
+
+// The optical depth (stops per channel; 16 where none is let through) a layer word holds.
+public float3 vsm_layer_stops(uint word) {
+    uint3 q = uint3(word & 1023u, (word >> 10) & 1023u, (word >> 20) & 1023u);
+    float3 stops = float3(q) / VSM_LAYER_STEPS;
+    return float3(q.x >= VSM_LAYER_FULL ? 16.0 : stops.x, q.y >= VSM_LAYER_FULL ? 16.0 : stops.y, q.z >= VSM_LAYER_FULL ? 16.0 : stops.z);
 }
 
 // The physical page + 1 of an entry (0: none).

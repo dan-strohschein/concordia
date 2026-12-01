@@ -202,24 +202,37 @@ void vsm_free_flags(uint3 id : SV_DispatchThreadID, uniform FreePush push) {
     g_buffers.ptr[push.free][p] = g_buffers.ptr[push.pages][p] == 0 ? 1 : 0;
 }
 
-// The age of physical page `p` when it is kept (owned, unrequested), else 256.
-uint kept_age(uint pages, uint table, uint p) {
-    uint owner = g_buffers.ptr[pages][p];
-    if (owner == 0 || (owner & VSM_DYNAMIC_OWNER) != 0) { return 256; }
-    uint entry = g_buffers.ptr[table][owner - 1];
-    return (entry & VSM_REQUESTED) != 0 ? 256 : entry >> VSM_AGE_SHIFT;
+// Per view slot (M10 10.6): its table's bindless index and the frames since it was drawn.
+struct ViewRow { uint table; uint idle; };
+
+// The table word owning static page `owner` (its view's table, its entry).
+uint* owner_entry(uint views, uint owner) {
+    ViewRow row = ((ViewRow*)g_buffers.ptr[views])[(owner & ~VSM_DYNAMIC_OWNER) >> VSM_OWNER_VIEW_SHIFT];
+    return g_buffers.ptr[row.table] + ((owner & VSM_OWNER_ENTRY) - 1);
 }
 
-// The ages of kept (owned, unrequested) pages, counted per age (atomic adds: the totals don't
-// depend on order).
-struct HistogramPush { uint pages; uint table; uint histogram; uint pool; };
+// The age of physical page `p` when it is kept, else 256: owned and unrequested by the view being
+// drawn (`slot`), or owned by another view, aged by the frames since that view was drawn (so the
+// least recently drawn view's pages go first; M10 10.6).
+uint kept_age(uint pages, uint views, uint slot, uint p) {
+    uint owner = g_buffers.ptr[pages][p];
+    if (owner == 0 || (owner & VSM_DYNAMIC_OWNER) != 0) { return 256; }
+    uint view = owner >> VSM_OWNER_VIEW_SHIFT;
+    uint entry = *owner_entry(views, owner);
+    if (view == slot) { return (entry & VSM_REQUESTED) != 0 ? 256 : entry >> VSM_AGE_SHIFT; }
+    uint idle = ((ViewRow*)g_buffers.ptr[views])[view].idle;
+    return min((entry >> VSM_AGE_SHIFT) + idle, 255u);
+}
+
+// The ages of kept pages, counted per age (atomic adds: the totals don't depend on order).
+struct HistogramPush { uint pages; uint views; uint slot; uint histogram; uint pool; };
 
 [shader("compute")]
 [numthreads(256, 1, 1)]
 void vsm_age_histogram(uint3 id : SV_DispatchThreadID, uniform HistogramPush push) {
     uint p = thread_of(id);
     if (p >= push.pool) return;
-    uint age = kept_age(push.pages, push.table, p);
+    uint age = kept_age(push.pages, push.views, push.slot, p);
     if (age < 256) {
         uint old;
         InterlockedAdd(g_buffers.ptr[push.histogram][age], 1, old);
@@ -255,7 +268,7 @@ void vsm_evict_threshold(uniform ThresholdPush push) {
 }
 
 // eq[p] = 1 when page p is kept with age exactly T (ties are taken in page order).
-struct TiePush { uint pages; uint table; uint histogram; uint eq; uint pool; };
+struct TiePush { uint pages; uint views; uint slot; uint histogram; uint eq; uint pool; };
 
 [shader("compute")]
 [numthreads(256, 1, 1)]
@@ -263,24 +276,24 @@ void vsm_age_flags(uint3 id : SV_DispatchThreadID, uniform TiePush push) {
     uint p = thread_of(id);
     if (p >= push.pool) return;
     uint threshold = g_buffers.ptr[push.histogram][256];
-    g_buffers.ptr[push.eq][p] = kept_age(push.pages, push.table, p) == threshold ? 1 : 0;
+    g_buffers.ptr[push.eq][p] = kept_age(push.pages, push.views, push.slot, p) == threshold ? 1 : 0;
 }
 
-// Evicts kept pages older than T, and the first q of age T in page order.
-struct EvictPush { uint pages; uint table; uint histogram; uint eq_scan; uint pool; };
+// Evicts kept pages older than T, and the first q of age T in page order (from whichever view's
+// table owns them).
+struct EvictPush { uint pages; uint views; uint slot; uint histogram; uint eq_scan; uint pool; };
 
 [shader("compute")]
 [numthreads(256, 1, 1)]
 void vsm_evict(uint3 id : SV_DispatchThreadID, uniform EvictPush push) {
     uint p = thread_of(id);
     if (p >= push.pool) return;
-    uint age = kept_age(push.pages, push.table, p);
+    uint age = kept_age(push.pages, push.views, push.slot, p);
     if (age >= 256) return;
     uint* h = g_buffers.ptr[push.histogram];
     uint threshold = h[256];
     if (age > threshold || (age == threshold && g_buffers.ptr[push.eq_scan][p] < h[257])) {
-        uint owner = g_buffers.ptr[push.pages][p];
-        g_buffers.ptr[push.table][owner - 1] = 0;
+        *owner_entry(push.views, g_buffers.ptr[push.pages][p]) = 0;
         g_buffers.ptr[push.pages][p] = 0;
     }
 }
@@ -297,7 +310,7 @@ void vsm_free_list(uint3 id : SV_DispatchThreadID, uniform FreeListPush push) {
 }
 
 // The k-th entry needing a page (allocation order) gets the k-th free page; it is drawn this frame.
-struct AllocatePush { uint table; uint needs; uint need_scan; uint free_list; uint pages; uint levels; uint entries; };
+struct AllocatePush { uint table; uint needs; uint need_scan; uint free_list; uint pages; uint levels; uint entries; uint owner; };
 
 [shader("compute")]
 [numthreads(256, 1, 1)]
@@ -307,7 +320,7 @@ void vsm_allocate(uint3 id : SV_DispatchThreadID, uniform AllocatePush push) {
     uint page = g_buffers.ptr[push.free_list][g_buffers.ptr[push.need_scan][j]];
     uint e = entry_of(j, push.levels);
     g_buffers.ptr[push.table][e] = (page + 1) | VSM_REQUESTED | VSM_VALID | VSM_DIRTY;
-    g_buffers.ptr[push.pages][page] = e + 1;
+    g_buffers.ptr[push.pages][page] = push.owner | (e + 1);
 }
 
 // out[j] = 1 when entry j' (allocation order) holds a page with any of `mask` (`DIRTY`: to draw
@@ -333,6 +346,20 @@ void vsm_release_dynamic(uint3 id : SV_DispatchThreadID, uniform ReleasePush pus
     uint p = thread_of(id);
     if (p >= push.pool) return;
     if ((g_buffers.ptr[push.pages][p] & VSM_DYNAMIC_OWNER) != 0) { g_buffers.ptr[push.pages][p] = 0; }
+}
+
+// Releases every static page owned by view slot `slot` (its table is being cleared; M10 10.6).
+struct ReleaseViewPush { uint pages; uint pool; uint slot; };
+
+[shader("compute")]
+[numthreads(256, 1, 1)]
+void vsm_release_view(uint3 id : SV_DispatchThreadID, uniform ReleaseViewPush push) {
+    uint p = thread_of(id);
+    if (p >= push.pool) return;
+    uint owner = g_buffers.ptr[push.pages][p];
+    if (owner != 0 && (owner & VSM_DYNAMIC_OWNER) == 0 && (owner >> VSM_OWNER_VIEW_SHIFT) == push.slot) {
+        g_buffers.ptr[push.pages][p] = 0;
+    }
 }
 
 // Releases `count` entries from `first` (a local light that changed or left its slot, 4.7c): their
@@ -502,4 +529,35 @@ void vsm_unit_args(uint3 id : SV_DispatchThreadID, uniform ArgsPush push) {
     uint end = min(scanned[span.x + span.y], push.capacity);
     ((uint4*)g_buffers.ptr[push.args])[d] = uint4(span.z, end - base, 0, 0);
     g_buffers.ptr[push.bases][d] = base;
+}
+
+// Transmittance layers (M10 10.3): one group per listed page, its layer words to 0 (no blended
+// caster), alongside `vsm_clear`.
+struct LayerClearPush { uint list; uint layer; };
+
+[shader("compute")]
+[numthreads(256, 1, 1)]
+void vsm_layer_clear(uint lane : SV_GroupThreadID, uint3 group : SV_GroupID, uniform LayerClearPush push) {
+    uint page = g_buffers.ptr[push.list][group.x];
+    for (uint i = lane; i < VSM_PAGE_WORDS; i += 256) {
+        uint* w = vsm_layer_word(push.layer, page, uint2(i % VSM_PAGE_TEXELS, i / VSM_PAGE_TEXELS));
+        w[0] = 0;
+        w[1] = 0;
+    }
+}
+
+// One group per dynamic page: its static page's layer words copied in, alongside `vsm_composite`.
+struct LayerCompositePush { uint copies; uint layer; };
+
+[shader("compute")]
+[numthreads(256, 1, 1)]
+void vsm_layer_composite(uint lane : SV_GroupThreadID, uint3 group : SV_GroupID, uniform LayerCompositePush push) {
+    uint2 pair = ((uint2*)g_buffers.ptr[push.copies])[group.x];
+    for (uint i = lane; i < VSM_PAGE_WORDS; i += 256) {
+        uint2 t = uint2(i % VSM_PAGE_TEXELS, i / VSM_PAGE_TEXELS);
+        uint* from = vsm_layer_word(push.layer, pair.x, t);
+        uint* to = vsm_layer_word(push.layer, pair.y, t);
+        to[0] = from[0];
+        to[1] = from[1];
+    }
 }

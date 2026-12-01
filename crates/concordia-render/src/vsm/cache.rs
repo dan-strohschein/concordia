@@ -1,5 +1,6 @@
-//! Virtual shadow maps' cache across frames (M4 4.7b): when kept pages stop being valid as a whole
-//! (a new view, sun direction, levels, pool or depth range; the cache off; an explicit reset).
+//! Virtual shadow maps' cache across frames (M4 4.7b): when a view's kept pages stop being valid as
+//! a whole (sun direction, levels, pool or depth range; its table taken by another view, M10 10.6;
+//! the cache off; an explicit reset). Each view keeps one of these.
 
 use concordia_core::math::Vec3;
 use concordia_reflect::Reflect;
@@ -8,7 +9,7 @@ use serde::{Deserialize, Serialize};
 /// What kept pages depend on as a whole; a change clears the cache.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CacheKey {
-    /// The view the pages were requested for (one cached view at a time).
+    /// The view the pages were requested for (each view keeps its own key, M10 10.6).
     pub view: u64,
     /// The sun's travel direction (compared bit for bit).
     pub light_dir: Vec3,
@@ -26,7 +27,8 @@ pub struct CacheKey {
 pub enum CacheReset {
     /// Nothing was cached yet.
     First,
-    /// Another view was drawn.
+    /// Another view took this view's page table (`[render.vsm] views`, M10 10.6), or the view
+    /// missed more invalidations than it could queue while others were drawn.
     View,
     /// The sun turned.
     Light,

@@ -454,7 +454,7 @@ export interface ShadowStats {
    */
   pages_invalidated: number;
   /**
-   * Pages held though no pixel asked for them (kept for `keep_frames`).
+   * Pages held though no pixel asked for them (kept for `keep_frames`, or other views' pages).
    */
   pages_kept: number;
   /**
@@ -495,6 +495,15 @@ export interface ShadowStats {
    */
   static_hint_moved: number;
   technique: ShadowTechnique1;
+  /**
+   * Lights given a transmittance layer this frame: those with a blended caster in range (the
+   * sun and shadowed local lights; M10 10.3).
+   */
+  transmittance_layers: number;
+  /**
+   * Views holding a page table over the pool (`[render.vsm] views`, M10 10.6).
+   */
+  view_tables: number;
 }
 /**
  * What the temporal resolve did: the backend that ran, the internal and output sizes, the

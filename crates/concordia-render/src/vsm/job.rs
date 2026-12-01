@@ -6,13 +6,14 @@ use std::sync::Arc;
 use concordia_core::math::{IVec2, Mat4, Vec3, Vec4};
 use concordia_rhi::{Buffer, Device};
 
-use super::cache::{CacheKey, CacheReset, CacheState};
+use super::cache::{CacheKey, CacheReset};
 use super::clipmap::{Clipmap, stable_depth_range};
 use super::frame::{Footprint, ParamsIn, depth_views, params_rows};
-use super::gpu::{PageStore, PageWork, VsmPipelines, VsmPool, WorkShape};
+use super::gpu::{PageStore, PageWork, StoreReset, VsmPipelines, VsmPool, WorkShape, view_rows};
 use super::ledger::{CasterInput, CasterLedger};
 use super::pool::PoolLayout;
 use super::settings::VsmSettings;
+use super::views::ViewTables;
 use crate::RenderError;
 use crate::gpu::Uploads;
 use crate::graph::{GraphTexture, PassContext, RenderGraph, Use};
@@ -29,7 +30,7 @@ pub(crate) struct JobIn<'a> {
     pub(crate) pcf_radius: u32,
     /// Every caster's world bounds (min, max).
     pub(crate) casters: (Vec3, Vec3),
-    /// The view the frame is for (one cached view at a time).
+    /// The view the frame is for (each keeps its own page table, M10 10.6).
     pub(crate) view: u64,
     /// Every shadow caster this frame, by key (the ledger compares them with last frame's).
     pub(crate) states: Vec<(crate::visibility::VisKey, CasterInput)>,
@@ -39,31 +40,51 @@ pub(crate) struct JobIn<'a> {
     pub(crate) sun: bool,
     /// The sun's angular radius (4.7d) and the soft shadows' noise frame (0: a fixed pattern).
     pub(crate) soft: (f32, u32),
+    /// The blended casters' world spheres (M10 10.3: lights reaching one get a transmittance layer).
+    pub(crate) blended: Vec<Vec4>,
 }
 
-/// What virtual shadow maps keep between frames: the pool, the page store, the depth range, each
-/// level's last origin and the cache's key.
+/// What virtual shadow maps keep between frames: the pool and its owners, the depth range, the
+/// casters' ledger and each view's table, cache key, origins and local slots (M10 10.6).
 #[derive(Default)]
 pub(crate) struct VsmResources {
     pub(crate) pool: VsmPool,
-    pub(crate) store: PageStore,
+    /// Physical page → its view slot and table entry + 1 (shared by the views).
+    owners: PageStore,
     pub(crate) depth_range: Option<(f32, f32)>,
-    pub(crate) cache: CacheState,
-    origins: Vec<IVec2>,
+    views: ViewTables,
     ledger: CasterLedger<crate::visibility::VisKey>,
-    locals: super::local::LocalSlots,
+    /// The transmittance layer's chunks, while a blended caster casts (M10 10.3).
+    layer: super::layer::LayerPool,
 }
 
 impl VsmResources {
     /// Frees the GPU buffers.
     pub(crate) fn destroy(&mut self, device: &dyn Device) {
         self.pool.destroy(device);
-        self.store.destroy(device);
+        self.owners.destroy(device);
+        self.views.clear(device);
+        self.layer.destroy(device);
     }
 
     /// Forgets the depth range (its settings changed).
     pub(crate) fn forget_depth_range(&mut self) {
         self.depth_range = None;
+    }
+
+    /// Clears every view's kept pages at its next frame for `why`.
+    pub(crate) fn reset(&mut self, why: CacheReset) {
+        self.views.reset_all(why);
+    }
+
+    /// Why the last drawn view's kept pages were last cleared.
+    pub(crate) fn last_reset(&self) -> Option<CacheReset> {
+        self.views.last_reset()
+    }
+
+    /// Views holding a page table.
+    pub(crate) fn view_tables(&self) -> usize {
+        self.views.len()
     }
 }
 
@@ -78,8 +99,9 @@ pub(crate) struct VsmJob {
     pub(crate) views: u32,
     /// The pool's buffers.
     pub(crate) pool: Vec<Buffer>,
-    /// Why the store is cleared before this frame, if it is.
-    pub(crate) reset: Option<CacheReset>,
+    /// What is cleared before this frame (the view's cache was reset): the view's table and
+    /// pages, or every owner too.
+    pub(crate) store_reset: Option<StoreReset>,
     /// Bindless index and count of the spheres whose pages are stale.
     pub(crate) stale: (u32, u32),
     /// Bindless index and count of the dynamic casters' spheres.
@@ -97,6 +119,10 @@ pub(crate) struct VsmJob {
     pub(crate) local_slots: Vec<Option<super::local::SlotLight>>,
     /// Shadowed local lights beyond the slots.
     pub(crate) local_dropped: usize,
+    /// Which lights have a transmittance layer (M10 10.3).
+    pub(crate) layers: crate::shadow_layer::LayerPlan,
+    /// The layer's chunks and their clearing, while a blended caster casts.
+    pub(crate) layer: Option<super::layer::LayerJob>,
 }
 
 impl VsmJob {
@@ -117,15 +143,25 @@ impl VsmJob {
         let range = stable_depth_range(light_z_range(&light_view, input.casters), res.depth_range);
         res.depth_range = Some(range);
         let clipmap = Clipmap::fit(input.light_dir, input.eye, s.levels, range);
-        let local = res.locals.update(s.max_local_lights, &input.locals);
+        let (owners, fresh_owners) = res.owners.ensure(
+            device,
+            (s.pool_pages, u32::from(s.views)),
+            "vsm page owners",
+        )?;
+        if fresh_owners {
+            res.views.clear(device); // every table's pages are gone
+        }
+        let picked = res.views.select(input.view, usize::from(s.views));
+        let view = res.views.slot(picked.slot);
+        let local = view.locals.update(s.max_local_lights, &input.locals);
         let map_entries = super::local::FACES * super::local::MAP_ENTRIES;
         let sun_entries = u32::from(s.levels) * super::PAGES_PER_SIDE * super::PAGES_PER_SIDE;
         let local_entries = local.slots.len() as u32 * map_entries;
-        let (store, fresh) = res
-            .store
-            .ensure(device, (sun_entries + local_entries, s.pool_pages))?;
-        if fresh {
-            res.cache.reset(CacheReset::First);
+        let (table, fresh) =
+            view.table
+                .ensure(device, (sun_entries + local_entries, 0), "vsm table")?;
+        if fresh && !picked.took {
+            view.cache.reset(CacheReset::First);
         }
         let key = CacheKey {
             view: input.view,
@@ -134,41 +170,37 @@ impl VsmJob {
             pool_pages: s.pool_pages,
             depth: range,
         };
-        let reset = res.cache.begin(key, s.cache);
+        let reset = view.cache.begin(key, s.cache);
         let mut verdict = res.ledger.update(input.states.iter().cloned());
         if !s.cache {
             // Uncached, every caster draws into the static pages (4.7a's frame, the oracle).
             verdict.dynamic.clear();
             verdict.dynamic_spheres.clear();
         }
-        let mut stale = verdict.stale;
-        if reset.is_some() {
-            stale.clear(); // the store starts empty: nothing to invalidate
-        }
-        let stale_count = stale.len() as u32;
-        let rows = |spheres: &[Vec4]| -> Vec<u8> {
-            spheres
-                .iter()
-                .flat_map(|v| v.to_array())
-                .flat_map(f32::to_le_bytes)
-                .chain([0; 16])
-                .collect()
-        };
-        let stale_buf = up.buffer(device, &rows(&stale), "vsm stale spheres")?;
-        let movers_buf = up.buffer(
-            device,
-            &rows(&verdict.dynamic_spheres),
-            "vsm dynamic spheres",
-        )?;
-        keep.extend([stale_buf, movers_buf]);
         let origins: Vec<IVec2> = clipmap.levels.iter().map(|l| l.origin_page()).collect();
-        let previous = match (reset, res.origins.len() == origins.len()) {
-            (None, true) => std::mem::replace(&mut res.origins, origins.clone()),
+        let previous = match (reset, view.origins.len() == origins.len()) {
+            (None, true) => std::mem::replace(&mut view.origins, origins.clone()),
             _ => {
-                res.origins.clone_from(&origins);
+                view.origins.clone_from(&origins);
                 origins
             }
         };
+        let stale = stale_for(&mut res.views, picked.slot, reset.is_some(), &verdict.stale);
+        let stale_count = stale.len() as u32;
+        let stale_buf = up.buffer(device, &sphere_rows(&stale), "vsm stale spheres")?;
+        let movers_buf = up.buffer(
+            device,
+            &sphere_rows(&verdict.dynamic_spheres),
+            "vsm dynamic spheres",
+        )?;
+        keep.extend([stale_buf, movers_buf]);
+        let store_reset = reset.map(|_| match fresh_owners {
+            true => StoreReset::All,
+            false => StoreReset::View,
+        });
+        let index = |b: Buffer| device.buffer_index(b).map(|i| i.0);
+        let view_rows = view_rows_buffer(device, up, &res.views)?;
+        keep.push(view_rows);
         let chunks = res.pool.ensure(device, layout)?;
         let indices: Vec<u32> = chunks.iter().map(|(_, i)| *i).collect();
         let pool: Vec<Buffer> = chunks.iter().map(|(b, _)| *b).collect();
@@ -177,7 +209,8 @@ impl VsmJob {
             up,
             pipelines,
             WorkShape {
-                store,
+                store: (table, owners),
+                view: (picked.slot as u32, index(view_rows)?),
                 levels: u32::from(s.levels),
                 local_entries,
                 pool: s.pool_pages,
@@ -185,10 +218,34 @@ impl VsmJob {
             },
             keep,
         )?;
-        let rows = super::local::local_rows(&local.slots, 2 + u32::from(s.levels), sun_entries);
+        let layers = crate::shadow_layer::LayerPlan::new(input.sun, &input.blended, &local.slots);
+        // One layer keyed by physical page, as the pool is: every view's pages carry theirs (M10
+        // 10.6). It stays while any blended caster casts, whichever view is drawn, so a view
+        // whose lights have none doesn't free another view's kept layer pages.
+        let layer = match !input.blended.is_empty() {
+            true => {
+                let fresh = res.layer.ensure(device, layout)?;
+                Some(super::layer::LayerJob::prepare(
+                    device,
+                    up,
+                    fresh,
+                    (pipelines.zero, layout),
+                    keep,
+                )?)
+            }
+            false => {
+                res.layer.destroy(device);
+                None
+            }
+        };
+        let rows = super::local::local_rows(
+            &local.slots,
+            2 + u32::from(s.levels),
+            sun_entries,
+            &layers.locals,
+        );
         let locals = up.buffer(device, &rows, "vsm locals")?;
         keep.push(locals);
-        let index = |b: Buffer| device.buffer_index(b).map(|i| i.0);
         let params = params_rows(&ParamsIn {
             settings: s,
             clipmap: &clipmap,
@@ -216,7 +273,7 @@ impl VsmJob {
             params: index(params)?,
             views: index(views)?,
             pool,
-            reset,
+            store_reset,
             stale: (index(stale_buf)?, stale_count),
             movers: (index(movers_buf)?, verdict.dynamic_spheres.len() as u32),
             dynamic: verdict.dynamic.into_iter().collect(),
@@ -229,8 +286,49 @@ impl VsmJob {
             local_lights: local.entities,
             local_slots: local.slots.clone(),
             local_dropped: local.dropped,
+            layers,
+            layer,
         })
     }
+}
+
+/// View `slot`'s stale spheres this frame: those queued while other views drew and this frame's
+/// `now` (none after a `reset`: its table starts empty); `now` is queued for the other views.
+fn stale_for(views: &mut ViewTables, slot: usize, reset: bool, now: &[Vec4]) -> Vec<Vec4> {
+    let mut stale = views.slot(slot).take_pending();
+    stale.extend_from_slice(now);
+    views.queue_stale(slot, now);
+    if reset {
+        stale.clear();
+    }
+    stale
+}
+
+/// World spheres as `float4` rows, with a zero row after (never empty).
+fn sphere_rows(spheres: &[Vec4]) -> Vec<u8> {
+    spheres
+        .iter()
+        .flat_map(|v| v.to_array())
+        .flat_map(f32::to_le_bytes)
+        .chain([0; 16])
+        .collect()
+}
+
+/// The view rows (each slot's table and idle frames) uploaded for the eviction kernels.
+fn view_rows_buffer(
+    device: &dyn Device,
+    up: &mut Uploads,
+    views: &ViewTables,
+) -> Result<Buffer, RenderError> {
+    let rows = views
+        .rows()
+        .into_iter()
+        .map(|(table, idle)| {
+            let table = table.map(|t| device.buffer_index(t)).transpose()?;
+            Ok((table.map_or(0, |i| i.0), idle))
+        })
+        .collect::<Result<Vec<_>, RenderError>>()?;
+    Ok(up.buffer(device, &view_rows(&rows), "vsm view rows")?)
 }
 
 /// The light-space z range (far, near) of the box `bounds`.
@@ -255,9 +353,7 @@ pub(crate) fn add_page_passes(
     (depths, size): (Vec<GraphTexture>, [u32; 2]),
     device: Arc<dyn Device>,
 ) {
-    let begin = job
-        .work
-        .begin(job.reset.is_some(), job.params, &job.releases);
+    let begin = job.work.begin(job.store_reset, job.params, &job.releases);
     graph.add_pass_recorded(
         "vsm.age",
         |p| p.side_effect(),
@@ -305,7 +401,12 @@ pub(crate) fn add_page_passes(
             Ok(())
         })),
     );
-    let clear = job.work.clear(job.params, &job.pool);
+    let mut clear = job.work.clear(job.params, &job.pool);
+    if let Some(layer) = &job.layer {
+        // A fresh layer is zeroed first; the pages to draw are cleared to no blended caster.
+        clear.splice(0..0, layer.zero.iter().cloned());
+        clear.extend(job.work.layer_clear(layer.list, &layer.buffers));
+    }
     graph.add_pass_recorded(
         "vsm.clear",
         |p| p.side_effect(),
@@ -322,8 +423,8 @@ pub(crate) fn add_page_passes(
 /// static pages into dynamic ones between the two.
 pub(crate) struct CasterDraws {
     pub(crate) cull: Option<crate::meshlet_pass::MeshletJob>,
-    /// The page pipelines (M1 casters, meshlets).
-    pub(crate) pipelines: (concordia_rhi::Pipeline, concordia_rhi::Pipeline),
+    /// The page pipelines (M1 casters by kind, meshlets).
+    pub(crate) pipelines: crate::pipelines::VsmCasters,
     /// Static casters into pages to redraw, then dynamic casters into dynamic (or polluted) pages.
     pub(crate) layers: [CasterLayer; 2],
     /// The composite's dispatch (static → dynamic copies).
@@ -339,8 +440,8 @@ pub(crate) struct CasterDraws {
 pub(crate) struct CasterLayer {
     pub(crate) meshlet_bins: Option<super::bin::MeshletBins>,
     pub(crate) unit_bins: Option<super::bin::UnitBins>,
-    /// Per M1 caster draw: its push constants (`VsmPagePush`).
-    pub(crate) m1: Vec<Vec<u8>>,
+    /// Per M1 caster draw: its push constants (`VsmPagePush`) and how it is drawn (M10 10.3).
+    pub(crate) m1: Vec<(Vec<u8>, crate::shadow_layer::CasterKind)>,
     /// The meshlet pairs' push constants (`MeshletPagePush`).
     pub(crate) meshlet_push: Vec<u8>,
 }
@@ -352,16 +453,24 @@ impl CasterLayer {
         meshlets.chain(self.unit_bins.iter().flat_map(|b| b.commands()))
     }
 
-    /// The layer's page draws, inside a 128 × 128 attachment-less pass.
-    fn draw(
-        &self,
-        (m1, meshlets): (concordia_rhi::Pipeline, concordia_rhi::Pipeline),
-    ) -> Vec<concordia_rhi::Command> {
+    /// The layer's page draws, inside a 128 × 128 attachment-less pass: each M1 draw with its
+    /// kind's pipeline (opaque, cut-out, or blended into the transmittance layer).
+    fn draw(&self, pipelines: crate::pipelines::VsmCasters) -> Vec<concordia_rhi::Command> {
+        use crate::shadow_layer::CasterKind;
         use concordia_rhi::Command;
         let mut out = Vec::new();
         if let Some(units) = &self.unit_bins {
-            out.push(Command::SetPipeline(m1));
-            for (d, push) in self.m1.iter().enumerate() {
+            let mut bound = None;
+            for (d, (push, kind)) in self.m1.iter().enumerate() {
+                let pipeline = match kind {
+                    CasterKind::Opaque => pipelines.m1,
+                    CasterKind::Cutout => pipelines.cutout,
+                    CasterKind::Translucent => pipelines.translucent,
+                };
+                if bound != Some(pipeline) {
+                    out.push(Command::SetPipeline(pipeline));
+                    bound = Some(pipeline);
+                }
                 out.push(Command::PushConstants(push.clone()));
                 out.push(Command::DrawIndirect {
                     args: units.args,
@@ -370,7 +479,7 @@ impl CasterLayer {
             }
         }
         if let Some(m) = &self.meshlet_bins {
-            out.push(Command::SetPipeline(meshlets));
+            out.push(Command::SetPipeline(pipelines.meshlets));
             out.push(Command::PushConstants(self.meshlet_push.clone()));
             out.push(Command::DrawIndirect {
                 args: m.args,

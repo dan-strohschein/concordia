@@ -327,6 +327,178 @@ fn fog_inscatter_is_shadowed() {
     }
 }
 
+/// [`scattering_scene`] with its plate a translucent screen (blended, orange, alpha 0.5) and no
+/// point light: the sun reaches the fog under it through the screen's transmittance layer.
+fn screen_scene() -> Scene {
+    let mut s = scattering_scene();
+    let lamp = s
+        .world
+        .entity_ids_sorted()
+        .into_iter()
+        .find(|&e| s.world.get::<concordia_render::PointLight>(e).is_some())
+        .unwrap();
+    s.world.despawn(lamp).unwrap();
+    let mut screen = concordia_assets::Material::from_slab(concordia_assets::Slab {
+        base_color: [0.9, 0.5, 0.2, 0.5],
+        roughness: 0.8,
+        ..concordia_assets::Slab::default()
+    });
+    screen.alpha_mode = concordia_assets::AlphaMode::Blend;
+    screen.double_sided = true;
+    let screen = s.material("screen", screen);
+    let plate = s
+        .world
+        .entity_ids_sorted()
+        .into_iter()
+        .filter(|&e| s.world.get::<concordia_assets::MeshRenderer>(e).is_some())
+        .nth(1)
+        .unwrap();
+    let mut mesh = s
+        .world
+        .get::<concordia_assets::MeshRenderer>(plate)
+        .unwrap()
+        .clone();
+    mesh.material = screen;
+    s.world.insert(plate, mesh).unwrap();
+    s
+}
+
+/// A translucent screen over the sunlit fog (M10 10.3) lets its hue × (1 − alpha) of the sun into
+/// the fog under it, as the path tracer does (closing 9.8a2's recorded difference): under CSM and
+/// VSM, the image's mean within 6% and each 8 × 8 block's within 12% of the traced, and the fog
+/// under the screen tinted as the traced fog is (red over blue within 3%).
+#[test]
+fn translucent_screen_shadows_the_fog_as_the_path_tracer_does() {
+    let Some(mut r) = renderer() else {
+        return;
+    };
+    r.set_shadows(concordia_render::vsm::ShadowTechnique::vsm);
+    let mut s = screen_scene();
+    let reference = traced(&mut s, 512);
+    let mask = concordia_rhi::CapsMask {
+        fragment_atomics: true,
+        ..Default::default()
+    };
+    let Some(mut masked) = common::renderer_masked(&mask) else {
+        return;
+    };
+    for (technique, r) in [
+        (concordia_render::vsm::ShadowTechnique::vsm, &mut r),
+        (concordia_render::vsm::ShadowTechnique::csm, &mut masked),
+    ] {
+        let image = s.render(r, SIZE, SIZE);
+        assert_eq!(r.stats().shadows.technique, technique);
+        let (got, want) = (
+            mean(&image, 0..SIZE, 0..SIZE),
+            mean(&reference, 0..SIZE, 0..SIZE),
+        );
+        let flip = concordia_testkit::golden::flip_score(
+            &concordia_testkit::golden::RgbaImage::new(SIZE, SIZE, reference.rgba.clone()).unwrap(),
+            &concordia_testkit::golden::RgbaImage::new(SIZE, SIZE, image.rgba.clone()).unwrap(),
+        )
+        .unwrap();
+        let (under, traced_under) = (
+            mean(&image, 0..SIZE / 4, 0..SIZE),
+            mean(&reference, 0..SIZE / 4, 0..SIZE),
+        );
+        eprintln!(
+            "{technique:?}: mean {got} vs traced {want}; under the screen {under} vs {traced_under}; FLIP {flip:?}"
+        );
+        // The sun lights only part of the fog under the screen, so its tint is mild there; the
+        // renderer's red-to-blue ratio follows the tracer's.
+        let (tint, traced_tint) = (under.x / under.z, traced_under.x / traced_under.z);
+        assert!(
+            traced_tint > 1.2,
+            "the traced fog under the screen is tinted: {traced_under}"
+        );
+        assert!(
+            (tint - traced_tint).abs() <= 0.03 * traced_tint,
+            "{technique:?}: the fog's tint under the screen {tint} vs traced {traced_tint}"
+        );
+        assert!(
+            (got - want).abs().max_element() <= 0.06 * want.max_element(),
+            "{technique:?}: mean {got} vs traced {want}"
+        );
+        for by in (0..SIZE).step_by(8) {
+            for bx in (0..SIZE).step_by(8) {
+                let g = mean(&image, by..by + 8, bx..bx + 8);
+                let w = mean(&reference, by..by + 8, bx..bx + 8);
+                let scale = g.max_element().max(w.max_element()).max(0.05);
+                assert!(
+                    (g - w).abs().max_element() <= 0.12 * scale,
+                    "{technique:?}: block ({bx}, {by}): {g} vs traced {w}"
+                );
+            }
+        }
+    }
+}
+
+/// [`screen_scene`] lit by a shadowed spot light above the screen instead of the sun.
+fn spot_screen_scene() -> Scene {
+    let mut s = screen_scene();
+    let sun = s
+        .world
+        .entity_ids_sorted()
+        .into_iter()
+        .find(|&e| s.world.get::<DirectionalLight>(e).is_some())
+        .unwrap();
+    s.world.despawn(sun).unwrap();
+    let spot = s.entity(
+        Vec3::new(0.0, 7.0, -3.0),
+        Quat::from_rotation_arc(Vec3::NEG_Z, Vec3::new(0.0, -1.0, -0.2).normalize()),
+        Vec3::ONE,
+    );
+    s.world
+        .insert(
+            spot,
+            concordia_render::SpotLight {
+                intensity_lumens: 3000.0,
+                range: 15.0,
+                inner_angle: 0.4,
+                outer_angle: 0.7,
+                shadows: Some(Default::default()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    s
+}
+
+/// A spot light's fog under a translucent screen takes the screen's layer too (VSM; M10 10.3
+/// mutation follow-up): against the path tracer, the image's mean within 6% and the tint (red over
+/// blue) within 3%.
+#[test]
+fn translucent_screen_tints_a_spot_lights_fog_as_the_path_tracer_does() {
+    let Some(mut r) = renderer() else {
+        return;
+    };
+    r.set_shadows(concordia_render::vsm::ShadowTechnique::vsm);
+    let mut s = spot_screen_scene();
+    let reference = traced(&mut s, 512);
+    let image = s.render(&mut r, SIZE, SIZE);
+    let stats = r.stats().shadows;
+    assert_eq!(stats.transmittance_layers, 1, "the spot's layer: {stats:?}");
+    let (got, want) = (
+        mean(&image, 0..SIZE, 0..SIZE),
+        mean(&reference, 0..SIZE, 0..SIZE),
+    );
+    let (tint, traced_tint) = (got.x / got.z, want.x / want.z);
+    eprintln!("spot: mean {got} vs traced {want}; tint {tint} vs {traced_tint}");
+    assert!(want.x > 0.02, "the spot lights the fog: {want}");
+    assert!(
+        traced_tint > 1.2,
+        "the traced fog is tinted by the screen: {want}"
+    );
+    assert!(
+        (got - want).abs().max_element() <= 0.06 * want.max_element(),
+        "mean {got} vs traced {want}"
+    );
+    assert!(
+        (tint - traced_tint).abs() <= 0.03 * traced_tint,
+        "tint {tint} vs traced {traced_tint}"
+    );
+}
+
 /// The camera slides 2 cm a frame through sunlit, shadowed fog: no pixel flickers (its change
 /// from frame to frame stays smooth: the second difference is small) and each frame's mean moves
 /// little.

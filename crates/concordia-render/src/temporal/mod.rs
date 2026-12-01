@@ -79,6 +79,9 @@ pub struct TemporalSwitches {
     pub disocclusion: bool,
     /// Trust this frame where translucent draws cover (the HDR alpha).
     pub reactive: bool,
+    /// Reject stale history on still pixels (M10 10.5): clip it where the lighting changed on a
+    /// continuous surface, and restart it where the surface just stopped moving.
+    pub still_rejection: bool,
 }
 
 impl Default for TemporalSwitches {
@@ -86,6 +89,7 @@ impl Default for TemporalSwitches {
         Self {
             disocclusion: true,
             reactive: true,
+            still_rejection: true,
         }
     }
 }

@@ -72,6 +72,10 @@ struct Frame {
     // Fog (M9 9.8a2): fog.x = the froxel volume's parameter block + 1 (0: none); fog.y = the same
     // block + 1 when it holds the lighting volume (0: none; M9 9.8b1).
     uint4 fog;
+    // Transmittance layers (M10 10.3): layer.x = 1 when the sun has one; layer.y = the VSM layer
+    // pool's chunk list + 1 (0: none); layer_depth / layer_optical = each cascade's nearest
+    // translucent depth and optical depth textures (CSM).
+    uint4 layer; uint4 layer_depth; uint4 layer_optical;
 };
 // Per light: position+range, direction, exposed radiance, spot (scale, offset).
 struct Light { float4 position_range; float4 direction; float4 radiance; float4 spot; };
@@ -89,6 +93,9 @@ struct Instance { float4 model[4]; float4 normal[4]; uint4 skin; float4 prev_mod
 // occlusion textures.
 
 struct ShadowPush { uint frame; uint instances; uint instance; uint indices; uint positions; uint cascade; uint joints; uint weights; };
+// A cut-out or blended caster's draw (M10 10.3): `ShadowPush`, then its material (the materials
+// buffer and its first row) and UV stream.
+struct ShadowMaterialPush { uint frame; uint instances; uint instance; uint indices; uint positions; uint cascade; uint joints; uint weights; uint materials; uint material; uint uvs; };
 
 // `material` is the material's first row in the `materials` buffer.
 struct DrawPush { uint frame; uint instances; uint instance; uint materials; uint material; uint indices; uint positions; uint normals; uint tangents; uint uvs; uint joints; uint weights; };
@@ -236,6 +243,71 @@ float4 shadow_vs(uint vid : SV_VertexID, uint iid : SV_InstanceID, uniform Shado
     return cascade_xform(frame, push.cascade, xform(inst.model, float4(p, 1.0)));
 }
 
+// Cut-out and blended casters (M10 10.3, ADR-0221): `shadow_vs` with the UV for their materials.
+struct ShadowMaterialOut { float4 position : SV_Position; float2 uv : UV; };
+
+[shader("vertex")]
+ShadowMaterialOut shadow_material_vs(uint vid : SV_VertexID, uint iid : SV_InstanceID, uniform ShadowMaterialPush push) {
+    Instance* inst = ((Instance*)g_buffers.ptr[push.instances]) + push.instance + iid;
+    Frame* frame = (Frame*)g_buffers.ptr[push.frame];
+    uint v = ((uint*)g_buffers.ptr[push.indices])[vid];
+    float3 p = read3(push.positions, v);
+    if (inst.skin.y != 0) {
+        p = skin_vertex(frame.buffers.w, inst.skin.x, push.joints, push.weights, v, p, float3(0.0, 0.0, 1.0), float3(1.0, 0.0, 0.0)).position;
+    }
+    ShadowMaterialOut o;
+    o.position = cascade_xform(frame, push.cascade, xform(inst.model, float4(p, 1.0)));
+    o.uv = ((float2*)g_buffers.ptr[push.uvs])[v];
+    return o;
+}
+
+// Whether a caster fragment of the material at `rows` is cut out at `uv` (masked, below cutoff).
+bool cut_out(uint4* rows, float2 uv) {
+    return (rows[0].z & FLAG_MASK) != 0 && program_alpha(rows, uv) < asfloat(rows[0].w);
+}
+
+// A cut-out caster's depth: its cut-out fragments discarded (the depth itself is fixed-function).
+[shader("fragment")]
+void shadow_cutout_fs(ShadowMaterialOut i, uniform ShadowMaterialPush push) {
+    if (cut_out(((uint4*)g_buffers.ptr[push.materials]) + push.material, i.uv)) { discard; }
+}
+
+// The first slab's unlit colour at `uv` (its albedo, base texture applied): the hue a blended
+// caster tints light by (the path tracer takes the program's; the same for one slab).
+float3 program_tint(uint4* rows, float2 uv) {
+    uint ops = rows[0].y;
+    uint first = 0;
+    for (uint i = 0; i < ops; i++) {
+        if (rows[1 + i].x == OP_SLAB) { first = min(rows[1 + i].y, MAX_CLOSURES - 1); break; }
+    }
+    uint4* r = rows + 1 + ops + first * CLOSURE_ROWS;
+    float3 base = asfloat(r[0].xyz) * sample_or(r[7].x, uv, float4(1.0)).rgb;
+    float3 medium = 1.0 - asfloat(r[2].xyz);
+    return base * lerp(medium, float3(1.0), asfloat(r[1].w));
+}
+
+// What a blended caster of the material at `rows` lets through at `uv` (`blended_transmittance`).
+float3 caster_transmittance(uint4* rows, float2 uv) {
+    return blended_transmittance(program_tint(rows, uv), program_alpha(rows, uv));
+}
+
+// Optical depth in stops (−log2 of transmittance) at which a layer holds no light.
+static const float LAYER_MAX_STOPS = 16.0;
+
+// A blended caster's optical depth into a cascade's layer (additive blending sums its casters).
+[shader("fragment")]
+float4 shadow_optical_fs(ShadowMaterialOut i, uniform ShadowMaterialPush push) : SV_Target0 {
+    float3 t = caster_transmittance(((uint4*)g_buffers.ptr[push.materials]) + push.material, i.uv);
+    return float4(min(-log2(max(t, exp2(-LAYER_MAX_STOPS))), LAYER_MAX_STOPS), 0.0);
+}
+
+// Light let through by `stops` of summed optical depth (none at the cap).
+float3 layer_light(float3 stops) {
+    return float3(stops.x >= LAYER_MAX_STOPS - 1e-3 ? 0.0 : exp2(-stops.x),
+                  stops.y >= LAYER_MAX_STOPS - 1e-3 ? 0.0 : exp2(-stops.y),
+                  stops.z >= LAYER_MAX_STOPS - 1e-3 ? 0.0 : exp2(-stops.z));
+}
+
 // The VSM debug views' tint (modes 20-22; M4 4.7): `vsm_pages` a colour per physical page with
 // darkened page borders, `vsm_levels` a hue per level (magenta where a pixel fell back to a coarser
 // one), `vsm_cache` the page's state (green kept, yellow new this frame, red redrawn because a
@@ -269,7 +341,9 @@ float3 vsm_tint(Frame* frame, float3 world, float3 n, uint mode) {
 // VSM page casters (M4 4.7a2): `vsm_page_vs` draws an M1 caster draw's pairs (pair `bases[draw] +
 // instance`; `units` the binned units), each placed in its page; `vsm_page_fs` keeps the nearest
 // depth there. The meshlet casters' vertex stage is `meshlet_vsm_page_vs`.
-struct VsmPagePush { uint frame; uint instances; uint indices; uint positions; uint joints; uint weights; uint pairs; uint bases; uint units; uint draw; };
+// Cut-out and blended casters (M10 10.3) add their material (the materials buffer, its first row)
+// and UV stream.
+struct VsmPagePush { uint frame; uint instances; uint indices; uint positions; uint joints; uint weights; uint pairs; uint bases; uint units; uint draw; uint materials; uint material; uint uvs; };
 
 [shader("vertex")]
 PageVertex vsm_page_vs(uint vid : SV_VertexID, uint iid : SV_InstanceID, uniform VsmPagePush push) {
@@ -293,6 +367,40 @@ void vsm_page_fs(PageVertex v) {
     vsm_write_page(v.page.y, v.page.x, v.position);
 }
 
+// A cut-out or blended caster's vertex in its page (M10 10.3): `vsm_page_vs` with the UV.
+struct PageMaterialVertex {
+    float4 position : SV_Position;
+    nointerpolation uint2 page : PAGE;
+    float2 uv : UV;
+};
+
+[shader("vertex")]
+PageMaterialVertex vsm_page_material_vs(uint vid : SV_VertexID, uint iid : SV_InstanceID, uniform VsmPagePush push) {
+    PageVertex p = vsm_page_vs(vid, iid, push);
+    PageMaterialVertex o;
+    o.position = p.position;
+    o.page = p.page;
+    o.uv = ((float2*)g_buffers.ptr[push.uvs])[((uint*)g_buffers.ptr[push.indices])[vid]];
+    return o;
+}
+
+// A cut-out caster's depth in its page, its cut-out fragments left out.
+[shader("fragment")]
+void vsm_page_cutout_fs(PageMaterialVertex v, uniform VsmPagePush push) {
+    if (cut_out(((uint4*)g_buffers.ptr[push.materials]) + push.material, v.uv)) { discard; }
+    vsm_write_page(v.page.y, v.page.x, v.position);
+}
+
+// A blended caster in its page's transmittance layer: the nearest translucent depth and its optical
+// depth added (`vsm_layer_write`).
+[shader("fragment")]
+void vsm_page_translucent_fs(PageMaterialVertex v, uniform VsmPagePush push) {
+    Frame* frame = (Frame*)g_buffers.ptr[push.frame];
+    if (frame.layer.y == 0) { return; }
+    float3 t = caster_transmittance(((uint4*)g_buffers.ptr[push.materials]) + push.material, v.uv);
+    vsm_layer_write(frame.layer.y - 1, v.page.x, v.position, t);
+}
+
 
 // Where the virtual shadow maps hold `world` (offset along `n`): the first level from the pixel's
 // own whose page under it is resident (requested this frame and valid). Returns that level (the
@@ -313,6 +421,43 @@ uint vsm_find(Frame* frame, float3 world, float3 n, out float4 clip, out uint en
     return p.counts.x;
 }
 
+// Where a receiver at `world` (normal `n`, `to_light` toward the sun) reads the virtual shadow
+// maps: `vsm_find`'s level, its texel position and its biased depth (false where no level holds it).
+struct VsmSunTap { uint level; float4 clip; uint centre; float texel; float2 st; int2 base; float depth; };
+
+bool vsm_sun_tap(Frame* frame, float3 world, float3 n, float3 to_light, out VsmSunTap t) {
+    uint params = frame.vsm.y;
+    VsmParams* p = vsm_params(params);
+    int k = int(p.counts.w);
+    float nol = saturate(dot(n, to_light));
+    float tan_theta = min(sqrt(1.0 - nol * nol) / max(nol, 1e-3), 10.0);
+    t.level = vsm_find(frame, world, n, t.clip, t.centre);
+    t.texel = 0.0;
+    t.st = float2(0.0);
+    t.base = int2(0);
+    t.depth = 0.0;
+    if (t.level >= p.counts.x) { return false; }
+    t.texel = p.choice.x * exp2(float(t.level));
+    t.st = vsm_texel(t.clip) - 0.5;
+    t.base = int2(floor(t.st));
+    float slope = t.texel * (float(k) + 1.0) * tan_theta;
+    // Clamped: past the casters' far bound only a stored caster (> 0) shadows; nearer than
+    // their near bound nothing does.
+    t.depth = saturate(t.clip.z + (p.bias.x * t.texel + slope) / vsm_span(params, t.level));
+    return true;
+}
+
+// The physical page holding PCF tap `t` of `level` (the centre page's, `t` clamped to it, where
+// the tap's own page isn't resident).
+uint vsm_sun_tap_page(uint params, uint table, uint level, uint centre, int2 page, inout int2 t) {
+    uint entry = vsm_entry(params, table, level, t);
+    if (!vsm_resident(entry)) {
+        entry = centre;
+        t = clamp(t, page * int(VSM_PAGE_TEXELS), page * int(VSM_PAGE_TEXELS) + int(VSM_PAGE_TEXELS) - 1);
+    }
+    return vsm_physical(entry) - 1;
+}
+
 // Fraction of sunlight reaching `world` through the virtual shadow maps (M4 4.7): at `vsm_find`'s
 // level, PCF in that level's texels, each tap reading its own page (clamped to the centre page
 // where a neighbour has none); 1 where no level holds it.
@@ -321,46 +466,64 @@ float vsm_sun_shadow(Frame* frame, float3 world, float3 n, float3 to_light, floa
     uint table = frame.vsm.z;
     VsmParams* p = vsm_params(params);
     int k = int(p.counts.w);
-    float nol = saturate(dot(n, to_light));
-    float tan_theta = min(sqrt(1.0 - nol * nol) / max(nol, 1e-3), 10.0);
-    float4 clip;
-    uint centre;
-    uint level = vsm_find(frame, world, n, clip, centre);
-    if (level < p.counts.x) {
-        float texel = p.choice.x * exp2(float(level));
-        float2 st = vsm_texel(clip) - 0.5;
-        int2 base = int2(floor(st));
-        float slope = texel * (float(k) + 1.0) * tan_theta;
-        // Clamped: past the casters' far bound only a stored caster (> 0) shadows; nearer than
-        // their near bound nothing does.
-        float depth = saturate(clip.z + (p.bias.x * texel + slope) / vsm_span(params, level));
+    VsmSunTap at;
+    if (vsm_sun_tap(frame, world, n, to_light, at)) {
         float tan_r = tan(asfloat(p.soft.y));
         if (tan_r > 0.0) {
             float turn = vsm_ign(px, p.soft.z);
-            return vsm_sun_soft(p, params, table, level, vsm_texel(clip) - 0.5, depth, texel, vsm_span(params, level), tan_r, turn);
+            return vsm_sun_soft(p, params, table, at.level, vsm_texel(at.clip) - 0.5, at.depth, at.texel, vsm_span(params, at.level), tan_r, turn);
         }
-        float2 f = st - float2(base);
-        int2 page = base / int(VSM_PAGE_TEXELS);
+        float2 f = at.st - float2(at.base);
+        int2 page = at.base / int(VSM_PAGE_TEXELS);
         float lit = 0.0;
         for (int dy = -k; dy <= k + 1; dy++) {
             float wy = dy == -k ? 1.0 - f.y : (dy == k + 1 ? f.y : 1.0);
             for (int dx = -k; dx <= k + 1; dx++) {
                 float wx = dx == -k ? 1.0 - f.x : (dx == k + 1 ? f.x : 1.0);
-                int2 t = base + int2(dx, dy);
-                uint entry = vsm_entry(params, table, level, t);
-                if (!vsm_resident(entry)) {
-                    entry = centre;
-                    t = clamp(t, page * int(VSM_PAGE_TEXELS), page * int(VSM_PAGE_TEXELS) + int(VSM_PAGE_TEXELS) - 1);
-                }
+                int2 t = at.base + int2(dx, dy);
+                uint physical = vsm_sun_tap_page(params, table, at.level, at.centre, page, t);
                 uint2 local = uint2(t % int(VSM_PAGE_TEXELS));
-                float stored = asfloat(vsm_word(p, vsm_physical(entry) - 1, local)[0]);
-                lit += wx * wy * (stored <= depth ? 1.0 : 0.0);
+                float stored = asfloat(vsm_word(p, physical, local)[0]);
+                lit += wx * wy * (stored <= at.depth ? 1.0 : 0.0);
             }
         }
         float side = float(2 * k + 1);
         return lit / (side * side);
     }
     return 1.0;
+}
+
+// The light the sun's transmittance layer lets through to `world` (M10 10.3): PCF over the taps
+// `vsm_sun_shadow` reads, each tap letting its layer's light through where a blended caster stands
+// nearer the sun than the receiver; exactly 1 where none does.
+float3 vsm_sun_through(Frame* frame, float3 world, float3 n, float3 to_light) {
+    uint params = frame.vsm.y;
+    uint table = frame.vsm.z;
+    VsmParams* p = vsm_params(params);
+    int k = int(p.counts.w);
+    VsmSunTap at;
+    if (!vsm_sun_tap(frame, world, n, to_light, at)) { return float3(1.0); }
+    float2 f = at.st - float2(at.base);
+    int2 page = at.base / int(VSM_PAGE_TEXELS);
+    float3 absorbed = float3(0.0);
+    for (int dy = -k; dy <= k + 1; dy++) {
+        float wy = dy == -k ? 1.0 - f.y : (dy == k + 1 ? f.y : 1.0);
+        for (int dx = -k; dx <= k + 1; dx++) {
+            float wx = dx == -k ? 1.0 - f.x : (dx == k + 1 ? f.x : 1.0);
+            int2 t = at.base + int2(dx, dy);
+            uint physical = vsm_sun_tap_page(params, table, at.level, at.centre, page, t);
+            absorbed += wx * wy * layer_absorbed(frame, physical, uint2(t % int(VSM_PAGE_TEXELS)), at.depth);
+        }
+    }
+    float side = float(2 * k + 1);
+    return 1.0 - absorbed / (side * side);
+}
+
+// The share of light a VSM layer texel absorbs before a receiver at `depth` (0 in front of it).
+float3 layer_absorbed(Frame* frame, uint physical, uint2 texel, float depth) {
+    uint* w = vsm_layer_word(frame.layer.y - 1, physical, texel);
+    if (asfloat(w[0]) <= depth) { return float3(0.0); }
+    return 1.0 - layer_light(vsm_layer_stops(w[1]));
 }
 
 // The sun's stored depth at texel `t` of `level` (-1 where no resident page holds it).
@@ -441,19 +604,23 @@ float vsm_local_soft(VsmParams* p, uint table, uint map, uint mip, float2 st, fl
     return lit / float(n);
 }
 
-// Fraction of slot `slot`'s local light reaching `world` (normal `n`, `to_light` toward it; M4
-// 4.7c): its map at the pixel's mip (walking to coarser mips while the page isn't resident), PCF
-// in that mip's texels with per-tap pages clamped to the map, the receiver offset along the normal
-// and toward the light in texels; 1 outside the light or where no mip holds it.
-float vsm_local_shadow(Frame* frame, uint slot, float3 world, float3 n, float3 to_light, float2 px) {
-    if (frame.vsm.x == 0) { return 1.0; }
+// Where a receiver at `world` (normal `n`, `to_light` toward it) reads slot `slot`'s local light
+// (M4 4.7c): its map at the pixel's mip, walking to coarser mips while the page isn't resident, the
+// receiver offset along the normal and toward the light in texels (false outside the light or
+// where no mip holds it).
+struct VsmLocalTap { uint map; uint mip; float dist; float texel; float2 st; int2 base; int side; uint2 page; uint centre; float depth; };
+
+bool vsm_local_tap(Frame* frame, uint slot, float3 world, float3 n, float3 to_light, out VsmLocalTap t) {
+    t.map = 0; t.mip = 0; t.dist = 0.0; t.texel = 0.0; t.st = float2(0.0); t.base = int2(0);
+    t.side = 1; t.page = uint2(0); t.centre = 0; t.depth = 0.0;
+    if (frame.vsm.x == 0) { return false; }
     VsmParams* p = vsm_params(frame.vsm.y);
     uint table = frame.vsm.z;
     uint views = frame.vsm.x - 1;
     VsmLocal l = vsm_local(p, slot);
     uint map;
     float dist;
-    if (!vsm_local_map(l, world, map, dist)) { return 1.0; }
+    if (!vsm_local_map(l, world, map, dist)) { return false; }
     float fov = asfloat(l.info.z);
     float footprint = p.choice.z > 0.0 ? distance(world, p.eye.xyz) * p.choice.z : p.choice.w;
     uint view = vsm_local_header(p).y + map;
@@ -470,33 +637,84 @@ float vsm_local_shadow(Frame* frame, uint slot, float3 world, float3 n, float3 t
         uint centre = vsm_local_entry(p, table, map, mip, page);
         if (!vsm_resident(centre)) { continue; }
         float4 cd = vsm_clip(views, view, offset + to_light * texel * (l.bias.x + float(k + 1) * tan_theta));
-        float depth = saturate(cd.z / cd.w);
-        float radius = l.bias.z;
-        if (radius > 0.0) {
-            return vsm_local_soft(p, table, map, mip, st, depth, (dist, texel, radius, l.position_range.w), vsm_ign(px, p.soft.z));
-        }
-        float2 f = st - float2(base);
-        float lit = 0.0;
-        for (int dy = -k; dy <= k + 1; dy++) {
-            float wy = dy == -k ? 1.0 - f.y : (dy == k + 1 ? f.y : 1.0);
-            for (int dx = -k; dx <= k + 1; dx++) {
-                float wx = dx == -k ? 1.0 - f.x : (dx == k + 1 ? f.x : 1.0);
-                int2 t = clamp(base + int2(dx, dy), int2(0, 0), int2(side - 1, side - 1));
-                uint entry = vsm_local_entry(p, table, map, mip, uint2(t) / VSM_PAGE_TEXELS);
-                if (!vsm_resident(entry)) {
-                    entry = centre;
-                    int2 lo = int2(page) * int(VSM_PAGE_TEXELS);
-                    t = clamp(t, lo, lo + int(VSM_PAGE_TEXELS) - 1);
-                }
-                uint2 local = uint2(t % int(VSM_PAGE_TEXELS));
-                float stored = asfloat(vsm_word(p, vsm_physical(entry) - 1, local)[0]);
-                lit += wx * wy * (stored <= depth ? 1.0 : 0.0);
-            }
-        }
-        float width = float(2 * k + 1);
-        return lit / (width * width);
+        t.map = map; t.mip = mip; t.dist = dist; t.texel = texel; t.st = st; t.base = base;
+        t.side = side; t.page = page; t.centre = centre;
+        t.depth = saturate(cd.z / cd.w);
+        return true;
     }
-    return 1.0;
+    return false;
+}
+
+// The physical page holding PCF tap `at.base + d` (clamped to the map; the centre page's, the tap
+// clamped to it, where the tap's own page isn't resident) and the tap's texel in it.
+uint vsm_local_tap_page(VsmParams* p, uint table, VsmLocalTap at, int2 d, out uint2 local) {
+    int2 t = clamp(at.base + d, int2(0, 0), int2(at.side - 1, at.side - 1));
+    uint entry = vsm_local_entry(p, table, at.map, at.mip, uint2(t) / VSM_PAGE_TEXELS);
+    if (!vsm_resident(entry)) {
+        entry = at.centre;
+        int2 lo = int2(at.page) * int(VSM_PAGE_TEXELS);
+        t = clamp(t, lo, lo + int(VSM_PAGE_TEXELS) - 1);
+    }
+    local = uint2(t % int(VSM_PAGE_TEXELS));
+    return vsm_physical(entry) - 1;
+}
+
+// Fraction of slot `slot`'s local light reaching `world` (normal `n`, `to_light` toward it; M4
+// 4.7c): PCF at `vsm_local_tap`'s mip in its texels with per-tap pages clamped to the map; 1
+// outside the light or where no mip holds it.
+float vsm_local_shadow(Frame* frame, uint slot, float3 world, float3 n, float3 to_light, float2 px) {
+    VsmLocalTap at;
+    if (!vsm_local_tap(frame, slot, world, n, to_light, at)) { return 1.0; }
+    VsmParams* p = vsm_params(frame.vsm.y);
+    uint table = frame.vsm.z;
+    VsmLocal l = vsm_local(p, slot);
+    int k = int(l.info.w);
+    float radius = l.bias.z;
+    if (radius > 0.0) {
+        // Kept as M4 4.7d wrote it (a comma expression: every component is the range); see FINDINGS.
+        return vsm_local_soft(p, table, at.map, at.mip, at.st, at.depth, (at.dist, at.texel, radius, l.position_range.w), vsm_ign(px, p.soft.z));
+    }
+    float2 f = at.st - float2(at.base);
+    float lit = 0.0;
+    for (int dy = -k; dy <= k + 1; dy++) {
+        float wy = dy == -k ? 1.0 - f.y : (dy == k + 1 ? f.y : 1.0);
+        for (int dx = -k; dx <= k + 1; dx++) {
+            float wx = dx == -k ? 1.0 - f.x : (dx == k + 1 ? f.x : 1.0);
+            uint2 local;
+            uint physical = vsm_local_tap_page(p, table, at, int2(dx, dy), local);
+            float stored = asfloat(vsm_word(p, physical, local)[0]);
+            lit += wx * wy * (stored <= at.depth ? 1.0 : 0.0);
+        }
+    }
+    float width = float(2 * k + 1);
+    return lit / (width * width);
+}
+
+// Whether slot `slot`'s light has a transmittance layer (M10 10.3: its `VsmLocal` bias.w).
+bool local_layered(Frame* frame, uint slot) {
+    return frame.layer.y != 0 && frame.vsm.x != 0 && vsm_local(vsm_params(frame.vsm.y), slot).bias.w != 0.0;
+}
+
+// The light slot `slot`'s transmittance layer lets through to `world` (M10 10.3), over
+// `vsm_local_shadow`'s taps; exactly 1 where no blended caster stands before it.
+float3 vsm_local_through(Frame* frame, uint slot, float3 world, float3 n, float3 to_light) {
+    VsmLocalTap at;
+    if (!vsm_local_tap(frame, slot, world, n, to_light, at)) { return float3(1.0); }
+    VsmParams* p = vsm_params(frame.vsm.y);
+    int k = int(vsm_local(p, slot).info.w);
+    float2 f = at.st - float2(at.base);
+    float3 absorbed = float3(0.0);
+    for (int dy = -k; dy <= k + 1; dy++) {
+        float wy = dy == -k ? 1.0 - f.y : (dy == k + 1 ? f.y : 1.0);
+        for (int dx = -k; dx <= k + 1; dx++) {
+            float wx = dx == -k ? 1.0 - f.x : (dx == k + 1 ? f.x : 1.0);
+            uint2 local;
+            uint physical = vsm_local_tap_page(p, frame.vsm.z, at, int2(dx, dy), local);
+            absorbed += wx * wy * layer_absorbed(frame, physical, local, at.depth);
+        }
+    }
+    float width = float(2 * k + 1);
+    return 1.0 - absorbed / (width * width);
 }
 
 // Fraction of sunlight reaching `world` (1 outside the cascades). Reverse-Z: a texel closer to the
@@ -512,36 +730,77 @@ uint cascade_of(Frame* frame, float3 world) {
     return view_z > frame.splits[count - 1] ? count : c;
 }
 
-float sun_shadow(Frame* frame, float3 world, float3 n, float3 to_light) {
+// Where a receiver at `world` reads the cascades: its cascade, texel position and biased depth
+// (false outside the cascades).
+struct CsmTap { uint c; float depth; float res; float2 base; float2 f; int k; };
+
+bool csm_tap(Frame* frame, float3 world, float3 n, float3 to_light, out CsmTap t) {
     uint count = uint(frame.shadow.w);
-    uint c = cascade_of(frame, world);
-    if (c >= count) { return 1.0; }
-    float3 p = world + n * frame.shadow.y * frame.texel[c];
-    float4 clip = cascade_xform(frame, c, float4(p, 1.0));
+    t.c = cascade_of(frame, world);
+    t.depth = 0.0; t.res = 0.0; t.base = float2(0.0); t.f = float2(0.0); t.k = 0;
+    if (t.c >= count) { return false; }
+    float3 p = world + n * frame.shadow.y * frame.texel[t.c];
+    float4 clip = cascade_xform(frame, t.c, float4(p, 1.0));
     float2 uv = clip.xy * float2(0.5, -0.5) + 0.5;
-    if (any(uv < 0.0) || any(uv > 1.0) || clip.z < 0.0 || clip.z > 1.0) { return 1.0; }
+    if (any(uv < 0.0) || any(uv > 1.0) || clip.z < 0.0 || clip.z > 1.0) { return false; }
     float nol = saturate(dot(n, to_light));
     float tan_theta = min(sqrt(1.0 - nol * nol) / max(nol, 1e-3), 10.0);
-    float slope = frame.texel[c] * (frame.shadow.z + 1.0) * tan_theta;
-    float depth = clip.z + (frame.shadow.x + slope) / frame.depth_range[c];
-    float res = frame.shadow_res.x;
-    float2 st = uv * res - 0.5;
-    float2 base = floor(st);
-    float2 f = st - base;
-    int k = int(frame.shadow.z);
-    Texture2D<float4> map = g_textures.tex[NonUniformResourceIndex(in_table(frame.shadow_tex[c]))];
+    float slope = frame.texel[t.c] * (frame.shadow.z + 1.0) * tan_theta;
+    t.depth = clip.z + (frame.shadow.x + slope) / frame.depth_range[t.c];
+    t.res = frame.shadow_res.x;
+    float2 st = uv * t.res - 0.5;
+    t.base = floor(st);
+    t.f = st - t.base;
+    t.k = int(frame.shadow.z);
+    return true;
+}
+
+float sun_shadow(Frame* frame, float3 world, float3 n, float3 to_light) {
+    CsmTap at;
+    if (!csm_tap(frame, world, n, to_light, at)) { return 1.0; }
+    int k = at.k;
+    Texture2D<float4> map = g_textures.tex[NonUniformResourceIndex(in_table(frame.shadow_tex[at.c]))];
     float lit = 0.0;
     for (int dy = -k; dy <= k + 1; dy++) {
-        float wy = dy == -k ? 1.0 - f.y : (dy == k + 1 ? f.y : 1.0);
+        float wy = dy == -k ? 1.0 - at.f.y : (dy == k + 1 ? at.f.y : 1.0);
         for (int dx = -k; dx <= k + 1; dx++) {
-            float wx = dx == -k ? 1.0 - f.x : (dx == k + 1 ? f.x : 1.0);
-            int2 texel = clamp(int2(base) + int2(dx, dy), int2(0), int2(int(res) - 1));
+            float wx = dx == -k ? 1.0 - at.f.x : (dx == k + 1 ? at.f.x : 1.0);
+            int2 texel = clamp(int2(at.base) + int2(dx, dy), int2(0), int2(int(at.res) - 1));
             float stored = map.Load(int3(texel, 0)).r;
-            lit += wx * wy * (stored <= depth ? 1.0 : 0.0);
+            lit += wx * wy * (stored <= at.depth ? 1.0 : 0.0);
         }
     }
     float side = float(2 * k + 1);
     return lit / (side * side);
+}
+
+// The light the cascades' transmittance layer lets through to `world` (M10 10.3), over
+// `sun_shadow`'s taps; exactly 1 where no blended caster stands before it.
+float3 csm_sun_through(Frame* frame, float3 world, float3 n, float3 to_light) {
+    CsmTap at;
+    if (!csm_tap(frame, world, n, to_light, at)) { return float3(1.0); }
+    int k = at.k;
+    Texture2D<float4> depths = g_textures.tex[NonUniformResourceIndex(in_table(frame.layer_depth[at.c]))];
+    Texture2D<float4> optical = g_textures.tex[NonUniformResourceIndex(in_table(frame.layer_optical[at.c]))];
+    float3 absorbed = float3(0.0);
+    for (int dy = -k; dy <= k + 1; dy++) {
+        float wy = dy == -k ? 1.0 - at.f.y : (dy == k + 1 ? at.f.y : 1.0);
+        for (int dx = -k; dx <= k + 1; dx++) {
+            float wx = dx == -k ? 1.0 - at.f.x : (dx == k + 1 ? at.f.x : 1.0);
+            int2 texel = clamp(int2(at.base) + int2(dx, dy), int2(0), int2(int(at.res) - 1));
+            if (depths.Load(int3(texel, 0)).r > at.depth) {
+                absorbed += wx * wy * (1.0 - layer_light(optical.Load(int3(texel, 0)).rgb));
+            }
+        }
+    }
+    float side = float(2 * k + 1);
+    return 1.0 - absorbed / (side * side);
+}
+
+// The light the sun's transmittance layer lets through to `world` (M10 10.3): VSM's or the
+// cascades', as the shadow is read; call only when the sun has one (`frame.layer.x`).
+float3 sun_through(Frame* frame, float3 world, float3 n, float3 to_light) {
+    return frame.vsm.x != 0 ? vsm_sun_through(frame, world, n, to_light) : csm_sun_through(frame, world, n, to_light);
 }
 
 uint env_level(Frame* frame, uint i) { return i < 4 ? frame.env_a[i] : frame.env_b[i - 4]; }
@@ -945,7 +1204,11 @@ float3 punctual(Frame* frame, float4 frag, float3 world, float3 n, uint4* rows, 
         float atten = distance_attenuation(d2, light.position_range.w) * spot_attenuation(dot(-l, light.direction.xyz), light.spot.x, light.spot.y);
         uint shadow_slot = asuint(light.spot.z);
         if (shadow_slot != 0 && atten > 0.0) { atten *= vsm_local_shadow(frame, shadow_slot - 1, world, n, l, frag.xy); }
-        sum += run(frame, rows, EVAL_LIGHT, v, l, uv, 0, blend).color * light.radiance.rgb * atten;
+        if (shadow_slot != 0 && atten > 0.0 && local_layered(frame, shadow_slot - 1)) {
+            sum += run(frame, rows, EVAL_LIGHT, v, l, uv, 0, blend).color * light.radiance.rgb * atten * vsm_local_through(frame, shadow_slot - 1, world, n, l);
+        } else {
+            sum += run(frame, rows, EVAL_LIGHT, v, l, uv, 0, blend).color * light.radiance.rgb * atten;
+        }
     }
     return sum;
 }
@@ -996,7 +1259,11 @@ float3 punctual_single(Frame* frame, float4 frag, float3 world, float3 n, Closur
         float atten = distance_attenuation(d2, light.position_range.w) * spot_attenuation(dot(-l, light.direction.xyz), light.spot.x, light.spot.y);
         uint shadow_slot = asuint(light.spot.z);
         if (shadow_slot != 0 && atten > 0.0) { atten *= vsm_local_shadow(frame, shadow_slot - 1, world, n, l, frag.xy); }
-        sum += lit_single(frame, c, v, l, blend) * light.radiance.rgb * atten;
+        if (shadow_slot != 0 && atten > 0.0 && local_layered(frame, shadow_slot - 1)) {
+            sum += lit_single(frame, c, v, l, blend) * light.radiance.rgb * atten * vsm_local_through(frame, shadow_slot - 1, world, n, l);
+        } else {
+            sum += lit_single(frame, c, v, l, blend) * light.radiance.rgb * atten;
+        }
     }
     return sum;
 }
@@ -1106,6 +1373,7 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
         float shadow = frame.vsm.x != 0 ? vsm_sun_shadow(frame, i.world, geometric, to_sun, i.position.xy) : sun_shadow(frame, i.world, geometric, to_sun);
         if (mode == MODE_SHADOW_MASK) { return float4(float3(shadow), 1.0); }
         lit = sun * frame.light_radiance.rgb * shadow;
+        if (frame.layer.x != 0) { lit *= sun_through(frame, i.world, geometric, to_sun); }
     } else if (mode == MODE_SHADOW_MASK) {
         return float4(1.0, 1.0, 1.0, 1.0);
     }
