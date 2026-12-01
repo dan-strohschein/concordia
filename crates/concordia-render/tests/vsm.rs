@@ -760,6 +760,61 @@ fn second_view_keeps_the_first_views_cache() {
     }
 }
 
+/// A scene reset (`reset_shadow_cache`) clears every view's kept pages, not only one view's: each
+/// view reports `CacheReset::Scene` at its next frame and redraws all its pages (M10 10.6).
+#[test]
+fn scene_reset_clears_every_views_cache() {
+    use concordia_render::vsm::CacheReset;
+    for r in meshlet_renderers() {
+        let mut r = cached(r, true);
+        let (mut scene, ids) = yard_with_ids(Msaa::Off, true);
+        let mut at = |r: &mut Renderer, view: u64| {
+            view_frame(r, (&mut scene, ids.camera), view, EYES[view as usize])
+        };
+        for view in [0, 1, 0, 1] {
+            at(&mut r, view);
+        }
+        r.reset_shadow_cache();
+        for view in [0, 1] {
+            let s = at(&mut r, view);
+            assert_eq!(s.cache_reset, Some(CacheReset::Scene), "view {view}: {s:?}");
+            assert_eq!(s.pages_new, s.pages_allocated, "view {view}: {s:?}");
+        }
+    }
+}
+
+/// A view taking another's table clears only that table's pages (`StoreReset::View`): the third
+/// view takes view 0's table (drawn longest ago) and leaves view 1's pages in the pool (counted in
+/// `pool_used`), and view 1, drawn again from its kept pages, equals an uncached render (M10 10.6).
+#[test]
+fn view_count_bounds_keep_the_other_views_pages() {
+    let Some(mut o) = Oracle::new() else {
+        return;
+    };
+    let (mut scene, ids) = yard_with_ids(Msaa::Off, true);
+    let at = |o: &mut Oracle, scene: &mut Scene, view: u64| {
+        for r in [&mut o.on, &mut o.off] {
+            r.select_history(view);
+        }
+        let eye = EYES[view as usize];
+        scene.aim(ids.camera, eye, eye + Vec3::new(0.0, -2.5, -16.0));
+        o.frame(scene, &format!("view {view}"))
+    };
+    at(&mut o, &mut scene, 0);
+    let second = at(&mut o, &mut scene, 1);
+    let third = at(&mut o, &mut scene, 2);
+    assert_eq!(
+        third.pool_used,
+        second.pages_allocated + third.pages_allocated,
+        "view 0's pages freed, view 1's kept: {third:?}"
+    );
+    let back = at(&mut o, &mut scene, 1);
+    assert_eq!(
+        back.pages_rendered_static, 0,
+        "view 1 kept its pages: {back:?}"
+    );
+}
+
 /// A caster that moves while another view is drawn invalidates the first view's pages too (its
 /// stale spheres wait for that view's next frame): with two views alternating, every frame equals
 /// an uncached render of the same frames (M10 10.6).
