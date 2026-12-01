@@ -13,6 +13,13 @@
 //!
 //! The rules the passes follow are the CPU reference's (`concordia_sparx::reference::simulate`),
 //! and spawn requests come from the shared `concordia_sparx::sim::spawn_count`.
+//!
+//! Data interfaces (11.10b): when a definition's kernels name interfaces, each frame uploads one
+//! interface buffer per kernel ([`super::bind::InterfaceBinder`]) from every instance's
+//! [`InstanceInputs`] and the frame's [`InterfaceResources`], and the Spawn and Update dispatches
+//! pass theirs as `SparxSimPush::interfaces`. `PerDistance` rules spawn over each instance's
+//! odometer: the distance between its transform last tick and this tick, spread over the frame's
+//! steps by their `dt`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -27,9 +34,12 @@ use concordia_sparx::codegen::{
 };
 use concordia_sparx::engine::{EffectCull, ParticleStep};
 use concordia_sparx::format::{Emitter, Value};
+use concordia_sparx::interface::{FrameInputs, InstanceInputs, InterfaceBinding, TransformMirror};
 use concordia_sparx::layout::AttributeLayout;
+use concordia_sparx::module::Stage;
 use concordia_sparx::sim::{SpawnInputs, StepWindow, spawn_count};
 
+use super::bind::{InterfaceBinder, InterfaceResources};
 use super::pool::{PoolBuffers, SliceAllocator, all_access, barrier};
 use crate::RenderError;
 use crate::cull::Frustum;
@@ -244,17 +254,22 @@ impl SparxPasses {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct DefinitionId(pub usize);
 
-/// One instance's simulation state on the CPU: the emitter time it has simulated.
+/// One instance's simulation state on the CPU: the emitter time it has simulated and the metres
+/// it has travelled (`PerDistance`).
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 struct InstanceClock {
     time: f64,
+    travelled: f64,
 }
 
 /// One emitter definition: its kernels, layout, pool and instances.
 #[derive(Debug)]
 pub struct Definition {
     effect: Effect,
+    emitter_name: String,
     emitter: Emitter,
+    /// The data interfaces of the Spawn and Update kernels, in slot order.
+    interfaces: [Vec<String>; 2],
     layout: AttributeLayout,
     spawn: Pipeline,
     update: Pipeline,
@@ -309,6 +324,9 @@ pub struct SimInstance<'a> {
     pub bursts: &'a [(u64, u32)],
     /// The spawn counter a new instance starts at (0 normally).
     pub first_id: u32,
+    /// Its data interface inputs this frame (`engine::instance_inputs`; none: its world matrix
+    /// both ticks, no entities, `params`).
+    pub inputs: Option<&'a InstanceInputs>,
 }
 
 /// What a frame simulates.
@@ -320,6 +338,9 @@ pub struct FrameInput<'a> {
     pub instances: &'a [SimInstance<'a>],
     /// The view, for culling (`None`: everything visible).
     pub view_proj: Option<Mat4>,
+    /// The frame's data interface inputs (`None`: interfaces needing depth, the clipmap or
+    /// textures fail to bind).
+    pub interfaces: Option<&'a InterfaceResources<'a>>,
 }
 
 /// A recorded frame: commands for `sparx.simulate` and buffers to release once it has run.
@@ -338,6 +359,7 @@ pub struct SparxSim {
     device: Arc<dyn Device>,
     passes: SparxPasses,
     definitions: Vec<Definition>,
+    binder: InterfaceBinder,
 }
 
 impl std::fmt::Debug for SparxSim {
@@ -359,7 +381,15 @@ impl SparxSim {
             device,
             passes,
             definitions: Vec::new(),
+            binder: InterfaceBinder::default(),
         })
+    }
+
+    /// Binds data interfaces through `binder` (the built-ins by default; a test or project
+    /// adding interfaces gives its registry).
+    pub fn set_interfaces(&mut self, binder: InterfaceBinder) {
+        self.binder.destroy(self.device.as_ref());
+        self.binder = binder;
     }
 
     /// Generates and compiles emitter `emitter` of `effect` (at `effect_path`) as a definition.
@@ -398,6 +428,11 @@ impl SparxSim {
                 })
         };
         let definition = Definition {
+            emitter_name: emitter.to_owned(),
+            interfaces: [
+                kernels.spawn.interfaces.clone(),
+                kernels.update.interfaces.clone(),
+            ],
             emitter: effect.emitters[emitter].clone(),
             effect: effect.clone(),
             spawn: pipeline(&compiled.spawn, "spawn")?,
@@ -438,6 +473,8 @@ impl SparxSim {
                 up: &mut up,
                 keep: &mut keep,
                 out: &mut passes,
+                binder: &mut self.binder,
+                resources: input.interfaces,
             };
             hidden += recorder.definition(definition, &instances, input.steps, frustum.as_ref())?;
         }
@@ -453,6 +490,7 @@ impl SparxSim {
 
     /// Destroys every pool (after the GPU has finished with them).
     pub fn destroy(mut self) {
+        self.binder.destroy(self.device.as_ref());
         for d in &mut self.definitions {
             if let Some(pool) = d.pool.take() {
                 pool.destroy(self.device.as_ref());
@@ -468,6 +506,8 @@ struct Recorder<'a> {
     up: &'a mut Uploads,
     keep: &'a mut Vec<Buffer>,
     out: &'a mut Vec<Command>,
+    binder: &'a mut InterfaceBinder,
+    resources: Option<&'a InterfaceResources<'a>>,
 }
 
 impl Recorder<'_> {
@@ -529,15 +569,25 @@ impl Recorder<'_> {
             let at = (slice * d.param_words) as usize;
             params[at..at + block.len()].copy_from_slice(&block);
             let paused = !seen && instance.cull == EffectCull::PauseWhenHidden;
+            let moved = f64::from(moved(instance));
+            let frame_dt: f64 = steps.iter().map(|s| f64::from(s.dt)).sum();
             let clock = d.clocks.entry(instance.key).or_default();
             for (k, step) in steps.iter().enumerate() {
                 let window = StepWindow {
                     start: clock.time,
                     end: clock.time + f64::from(step.dt),
                 };
+                let share = match frame_dt > 0.0 {
+                    true => moved * f64::from(step.dt) / frame_dt,
+                    false => 0.0,
+                };
+                let travelled = StepWindow {
+                    start: clock.travelled,
+                    end: clock.travelled + share,
+                };
                 let requested = match paused {
                     true => 0,
-                    false => requested(&d.emitter, instance, step, window)?,
+                    false => requested(&d.emitter, instance, step, window, travelled)?,
                 };
                 let flags =
                     ACTIVE | if paused { PAUSED } else { 0 } | if seen { VISIBLE } else { 0 };
@@ -555,6 +605,7 @@ impl Recorder<'_> {
                 records[at..at + RECORD_WORDS as usize].copy_from_slice(&record);
                 if !paused {
                     clock.time = window.end;
+                    clock.travelled = travelled.end;
                 }
             }
         }
@@ -566,10 +617,67 @@ impl Recorder<'_> {
             .up
             .buffer(self.device, &bytes(&params), "sparx params")?;
         self.keep.extend([records, params]);
+        let tables =
+            [Stage::Spawn, Stage::Update].map(|stage| self.interfaces(d, instances, stage));
+        let [spawn, update] = tables;
+        let tables = [spawn?, update?];
         for k in 0..steps.len() as u32 {
-            self.step(d, records, params, k * slices)?;
+            self.step(d, records, params, k * slices, tables)?;
         }
         Ok(visible.iter().filter(|v| !**v).count())
+    }
+
+    /// The bindless index of `stage`'s interface buffer this frame (0 when its kernel names no
+    /// interface): one record per slot for every slice, the instances' from their inputs.
+    fn interfaces(
+        &mut self,
+        d: &Definition,
+        instances: &[&SimInstance],
+        stage: Stage,
+    ) -> Result<u32, RenderError> {
+        let names = match stage {
+            Stage::Spawn => &d.interfaces[0],
+            Stage::Update => &d.interfaces[1],
+        };
+        if names.is_empty() {
+            return Ok(0);
+        }
+        let slices = d.allocator.slices() as usize;
+        let mut records = vec![vec![InterfaceBinding::default(); names.len()]; slices];
+        for instance in instances {
+            let Some(slice) = d.allocator.slice_of(instance.key) else {
+                continue;
+            };
+            let fallback;
+            let own = match instance.inputs {
+                Some(inputs) => inputs,
+                None => {
+                    fallback = InstanceInputs {
+                        world: instance.world,
+                        previous_world: instance.world,
+                        params: instance.params.clone(),
+                        ..InstanceInputs::default()
+                    };
+                    &fallback
+                }
+            };
+            let empty = Default::default();
+            let inputs = FrameInputs {
+                effect: &d.effect,
+                emitter: &d.emitter_name,
+                instance: own,
+                frame: self.resources.map_or(&empty, |r| r.data),
+            };
+            records[slice as usize] = self.binder.records(names, &inputs)?;
+        }
+        let words =
+            self.binder
+                .table(self.device, self.up, names.len(), &records, self.resources)?;
+        let buffer = self
+            .up
+            .buffer(self.device, &words_bytes(&words), "sparx interfaces")?;
+        self.keep.push(buffer);
+        Ok(self.device.buffer_index(buffer)?.0)
     }
 
     /// Replaces the pool by one of `slices` slices holding the old one's state.
@@ -637,6 +745,7 @@ impl Recorder<'_> {
         records: Buffer,
         params: Buffer,
         record_base: u32,
+        interfaces: [u32; 2],
     ) -> Result<(), RenderError> {
         let Some(pool) = &d.pool else {
             return Ok(());
@@ -666,6 +775,19 @@ impl Recorder<'_> {
         };
         let sync = || barrier(&pool.buffers(), all_access(), all_access());
         let p = self.passes;
+        let with_interfaces = |table: u32| {
+            Command::PushConstants(
+                SparxSimPush {
+                    interfaces: table,
+                    ..push
+                }
+                .bytes(),
+            )
+        };
+        let (spawn_push, update_push) = (
+            with_interfaces(interfaces[0]),
+            with_interfaces(interfaces[1]),
+        );
         let push = Command::PushConstants(push.bytes());
         let per_slice = Command::Dispatch {
             groups: groups(pool.slices),
@@ -686,14 +808,14 @@ impl Recorder<'_> {
             Command::Dispatch { groups: [1, 1, 1] },
             sync(),
             Command::SetPipeline(d.spawn),
-            push.clone(),
+            spawn_push,
             Command::DispatchIndirect {
                 buffer: pool.dispatch,
                 offset: 0,
             },
             sync(),
             Command::SetPipeline(d.update),
-            push.clone(),
+            update_push,
             Command::DispatchIndirect {
                 buffer: pool.dispatch,
                 offset: UPDATE_DISPATCH,
@@ -726,6 +848,7 @@ fn requested(
     instance: &SimInstance,
     step: &ParticleStep,
     window: StepWindow,
+    travelled: StepWindow,
 ) -> Result<u32, RenderError> {
     let rules = match instance.playing {
         true => spawn_count(
@@ -734,7 +857,7 @@ fn requested(
                 params: Some(instance.params),
                 instance_seed: instance.seed,
                 window,
-                travelled: StepWindow::default(),
+                travelled,
             },
         )
         .map_err(|e| RenderError::Sparx(e.to_string()))?,
@@ -767,4 +890,21 @@ pub fn add_simulate_pass(graph: &mut crate::graph::RenderGraph, commands: Vec<Co
             Ok(())
         })),
     );
+}
+
+/// Metres `instance` moved since last tick (its inputs' transforms; none without inputs).
+fn moved(instance: &SimInstance) -> f32 {
+    instance.inputs.map_or(0.0, |i| {
+        TransformMirror {
+            world: i.world,
+            previous: i.previous_world,
+            dt: i.tick_dt,
+            entities: Vec::new(),
+        }
+        .travelled()
+    })
+}
+
+fn words_bytes(w: &[u32]) -> Vec<u8> {
+    w.iter().flat_map(|x| x.to_le_bytes()).collect()
 }

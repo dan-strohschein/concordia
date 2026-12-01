@@ -447,3 +447,55 @@ fn instance_params_take_literal_overrides_of_their_type() {
         Err(SimError::UnknownParam { .. })
     ));
 }
+
+/// 11.10b: the reference gives modules and arguments the data interfaces' CPU mirrors over the
+/// run's inputs, and `PerDistance` spawns over the instance's movement each step.
+#[test]
+fn reference_mirrors_interfaces_and_spawns_over_distance() {
+    use concordia_core::math::{Mat4, Vec3};
+    use concordia_sparx::interface::InstanceInputs;
+    let e = effect(
+        64,
+        "PerDistance(per_metre: Lit(F32(10.0)))",
+        &[
+            module(
+                "init_lifetime",
+                "\"shortest\": Lit(F32(9.0)), \"longest\": Lit(F32(9.0))",
+            ),
+            module("inherit_velocity", "\"factor\": Lit(F32(0.5))"),
+        ]
+        .join(", "),
+        &module(
+            "color_over_life",
+            "\"end\": Curve(\"0.0: (1.0, 1.0, 1.0, 1.0), 1.0: (0.0, 0.0, 0.0, 0.0)\")",
+        ),
+    );
+    // 0.05 m a tick along x: velocity 3 m/s, 0.5 particles a tick.
+    let run = ReferenceRun {
+        instance: InstanceInputs {
+            world: Mat4::from_translation(Vec3::new(0.05, 0.0, 0.0)),
+            previous_world: Mat4::IDENTITY,
+            tick_dt: 1.0 / 60.0,
+            ..InstanceInputs::default()
+        },
+        ..ReferenceRun::new(10)
+    };
+    let set = simulate(&e, &run).unwrap();
+    let e = &set.emitters["e"];
+    assert_eq!(e.counters.spawned, 5, "floor(10 × 0.05 × 10)");
+    for p in &e.particles {
+        let Value::Float3(v) = p.attributes["velocity"] else {
+            panic!("velocity");
+        };
+        assert!((v[0] - 1.5).abs() < 1e-4, "half the entity's 3 m/s: {v:?}");
+        let (age, life) = (f1(&p.attributes["age"]), f1(&p.attributes["lifetime"]));
+        let Value::Float4(c) = p.attributes["color"] else {
+            panic!("color");
+        };
+        // The curve (white to black over life) sampled at the particle's age, lerped from white.
+        assert!(
+            c[0] < 1.0 && c[0] > 0.9 - age / life,
+            "{c:?} at {age}/{life}"
+        );
+    }
+}
