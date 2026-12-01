@@ -2,8 +2,9 @@
 // per texel of each card the scheduler picked (group z indexes the work list, 9.4c; cards are
 // `card_cache.slang`'s table), its world
 // position rebuilt from the card's clip → world rows and the captured depth, lit by the sun and
-// the punctual lights, shadowed through the global distance field, plus the indirect irradiance
-// radiosity gathered; writes albedo / π · irradiance + emission.
+// the punctual lights, shadowed through the global distance field and past it the far field
+// (M10 10.7), plus the indirect irradiance radiosity gathered; writes albedo / π · irradiance +
+// emission.
 import bindless;
 import card_cache;
 import clipmap;
@@ -13,8 +14,14 @@ import light;
 struct LightPush {
     uint cards; uint count; uint albedo; uint normal; uint emission; uint radiance;
     uint lights; uint light_count; uint sun; uint clip; uint levels; uint indirect;
-    uint work; uint _a; uint _b; uint _c;
+    uint work;
+    // The far field (`clipmap.slang`'s `FarField`): its instance rows and count, and the atlas.
+    uint far; uint far_count; uint fields; uint tables; uint atlas; uint _a; uint _b;
 };
+
+FarField light_far(LightPush push) {
+    return far_field(push.far, push.far_count, push.fields, push.tables, push.atlas);
+}
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -35,21 +42,23 @@ void card_light(uint3 id : SV_DispatchThreadID, uniform LightPush push) {
     float4 h = float4(dot(rows[0], clip), dot(rows[1], clip), dot(rows[2], clip), dot(rows[3], clip));
     float3 x = h.xyz / h.w;
     float3 n = gi_octa_decode(nd.xy);
-    // Shadow rays start clear of the surface by two of the finest level's voxels.
-    float3 from = x + n * (2.0 * clip_level(push.clip, 0).voxel);
+    // Shadow rays start clear of the surface by two voxels (the finest level's; the coarsest's
+    // beyond the clipmap).
+    float3 from = x + n * (2.0 * clip_start_voxel(push.clip, push.levels, x));
+    FarField far = light_far(push);
     float3 e = float3(0.0);
     float4* sun = (float4*)g_buffers.ptr[push.sun];
     if (sun[0].w > 0.5) {
         float3 l = -normalize(sun[0].xyz);
         float ndl = dot(n, l);
-        if (ndl > 0.0 && clip_visible(push.clip, push.levels, from, l, 1e4)) { e += sun[1].rgb * ndl; }
+        if (ndl > 0.0 && clip_visible_far(push.clip, push.levels, far, from, l, 1e4)) { e += sun[1].rgb * ndl; }
     }
     float4* lights = (float4*)g_buffers.ptr[push.lights];
     for (uint i = 0; i < push.light_count; i++) {
         LightSample s = punctual_sample(lights, i, x, n);
         if (!s.reaches) continue;
         float3 to_light = x + s.l * s.dist - from;
-        if (s.shadowed && !clip_visible(push.clip, push.levels, from, normalize(to_light), length(to_light))) continue;
+        if (s.shadowed && !clip_visible_far(push.clip, push.levels, far, from, normalize(to_light), length(to_light))) continue;
         e += s.e;
     }
     // Radiosity's indirect irradiance, gathered last frame (none before a card's first gather).

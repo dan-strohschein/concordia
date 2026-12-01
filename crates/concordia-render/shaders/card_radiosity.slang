@@ -1,10 +1,10 @@
 // Radiosity for the surface cache's cards (M9 9.4b; `src/gi/photon/card_light.rs`): each texel of
-// each lit card traces `rays` cosine-weighted rays a frame through the global distance field;
-// hits read the card radiance lit earlier this frame (`card_lookup`), misses the sky's SH9; the
-// next frame's direct light adds the result. The estimate of indirect irradiance (π / rays ·
-// Σ radiance) is blended with last frame's (`previous`, the pair's other texture) with weight
-// max(1 / frames lit since the scene changed, floor), so a new card or a change converges fast
-// and a settled one stays smooth.
+// each lit card traces `rays` cosine-weighted rays a frame through the global distance field and
+// past it the far field (M10 10.7); hits read the card radiance lit earlier this frame
+// (`card_lookup`), misses the sky's SH9; the next frame's direct light adds the result. The
+// estimate of indirect irradiance (π / rays · Σ radiance) is blended with last frame's
+// (`previous`, the pair's other texture) with weight max(1 / frames lit since the scene changed,
+// floor), so a new card or a change converges fast and a settled one stays smooth.
 import bindless;
 import card_cache;
 import clipmap;
@@ -14,8 +14,14 @@ import sh;
 struct GatherPush {
     uint cards; uint count; uint normal; uint radiance; uint indirect; uint instances;
     uint instance_count; uint clip; uint levels; uint sky; uint frame; uint rays; float floor; uint previous;
-    uint work; uint _pad;
+    uint work;
+    // The far field (`clipmap.slang`'s `FarField`): its instance rows and count, and the atlas.
+    uint far; uint far_count; uint fields; uint tables; uint atlas;
 };
+
+FarField gather_far(GatherPush push) {
+    return far_field(push.far, push.far_count, push.fields, push.tables, push.atlas);
+}
 
 uint hash(uint x) {
     x ^= x >> 16; x *= 0x7feb352d; x ^= x >> 15; x *= 0x846ca68b; x ^= x >> 16;
@@ -58,18 +64,21 @@ void card_gather(uint3 id : SV_DispatchThreadID, uniform GatherPush push) {
     float3 x = h.xyz / h.w;
     float3 n = gi_octa_decode(nd.xy);
     float voxel = clip_level(push.clip, 0).voxel;
-    float3 from = x + n * voxel;
+    float3 from = x + n * clip_start_voxel(push.clip, push.levels, x);
+    FarField far = gather_far(push);
     float3 e = float3(0.0);
     uint seed = hash(uint(px.x) * 73856093u ^ uint(px.y) * 19349663u ^ push.frame * 83492791u);
     for (uint r = 0; r < push.rays; r++) {
         float3 d = cosine_dir(n, unit(seed + r * 2u), unit(seed + r * 2u + 1u));
-        float t = clip_trace_all(push.clip, push.levels, from, d, 1e4);
+        float t = clip_trace_far(push.clip, push.levels, far, from, d, 1e4);
         if (t < 0.0) {
             if (push.sky != 0xffffffffu) { e += sh9_irradiance_at((float4*)g_buffers.ptr[push.sky], d) / 3.14159265; }
             continue;
         }
         float3 hit = from + d * t;
-        e += card_lookup(tables, hit, clip_normal(push.clip, push.levels, hit), 2.0 * voxel).rgb;
+        // Two voxels of slack: the finest level's, or beyond the clipmap the coarsest's.
+        float slack = 2.0 * (clip_reaches(push.clip, push.levels, hit) ? voxel : clip_voxel_at(push.clip, push.levels, hit));
+        e += card_lookup(tables, hit, clip_normal_far(push.clip, push.levels, far, hit, 0.5 * slack), slack).rgb;
     }
     e *= 3.14159265 / float(max(push.rays, 1u));
     // Frames since the scene changed: a change restarts the blend, so GI follows it fast.
