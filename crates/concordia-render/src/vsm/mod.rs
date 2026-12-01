@@ -10,6 +10,7 @@ mod gpu;
 mod job;
 mod ledger;
 pub mod local;
+mod notices;
 mod pool;
 mod settings;
 mod stats;
@@ -33,6 +34,7 @@ pub(crate) use job::{
     CasterDraws, CasterLayer, JobIn, VsmJob, VsmResources, add_page_passes, add_render_pass,
 };
 pub use ledger::{CasterInput, CasterLedger, CasterState, DYNAMIC_FRAMES, LedgerFrame, caster_box};
+pub(crate) use notices::{ShadowNotices, shadowed_local_lights};
 pub use pool::{PoolError, PoolLayout};
 pub use settings::{ShadowTechnique, Shadows, VsmSettings};
 pub use stats::ShadowStats;

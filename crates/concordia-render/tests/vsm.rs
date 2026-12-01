@@ -1362,12 +1362,12 @@ fn vsm_cache_review_frames() {
     }
 }
 
-/// Adds a point light at `at` with `shadows`.
+/// Adds a point light at `at` with `shadows`; its entity.
 fn point(
     scene: &mut Scene,
     at: Vec3,
     shadows: Option<concordia_render_types::LocalShadowSettings>,
-) {
+) -> concordia_core::id::EntityId {
     let id = scene.entity(at, Quat::IDENTITY, Vec3::ONE);
     // Bright enough to show at the yard's sunlit exposure (EV 14).
     let light = concordia_render_types::PointLight {
@@ -1377,6 +1377,7 @@ fn point(
         ..Default::default()
     };
     scene.world.insert(id, light).unwrap();
+    id
 }
 
 /// Unshadowed spot and point lights (the default; spell lights) cost no shadow pages (4.7c).
@@ -1632,4 +1633,110 @@ fn sized_local_lights_soften_their_shadows() {
             "the sphere softens the shadow: {differ} pixels changed"
         );
     }
+}
+
+/// The log records `ring` holds with `message`.
+fn logged(
+    ring: &concordia_core::log::LogRing,
+    message: &str,
+) -> Vec<concordia_core::log::LogRecord> {
+    ring.tail(None)
+        .into_iter()
+        .filter(|r| r.message.contains(message))
+        .collect()
+}
+
+/// A ring of this thread's log records (the renderer logs on the calling thread).
+fn log_ring() -> (
+    std::sync::Arc<concordia_core::log::LogRing>,
+    tracing::subscriber::DefaultGuard,
+) {
+    let ring = std::sync::Arc::new(concordia_core::log::LogRing::new(
+        std::num::NonZeroUsize::new(256).unwrap(),
+    ));
+    let subscriber = tracing_subscriber::layer::SubscriberExt::with(
+        tracing_subscriber::registry(),
+        ring.layer(),
+    );
+    (ring, tracing::subscriber::set_default(subscriber))
+}
+
+/// S2 (M10 10.0): where `vsm` falls back to CSM, which shadows only the sun, the shadowed spot and
+/// point lights left unshadowed are counted in `render.stats.shadows` and logged once, with the
+/// reason and the lights; asking for `csm` is no fallback and counts none.
+#[test]
+fn csm_fallback_reports_unshadowed_local_lights() {
+    let (ring, _guard) = log_ring();
+    let mask = concordia_rhi::CapsMask {
+        fragment_atomics: true,
+        ..Default::default()
+    };
+    let Some(mut r) = common::renderer_masked(&mask) else {
+        return;
+    };
+    let mut scene = yard(Msaa::Off, true);
+    let shadowed = [
+        point(
+            &mut scene,
+            Vec3::new(-2.0, 2.5, -3.0),
+            Some(Default::default()),
+        ),
+        point(
+            &mut scene,
+            Vec3::new(2.0, 2.5, -3.0),
+            Some(Default::default()),
+        ),
+    ];
+    point(&mut scene, Vec3::new(0.0, 2.5, -6.0), None);
+    render(&mut r, &mut scene, ShadowTechnique::vsm, ViewMode::lit);
+    let s = r.stats().shadows;
+    assert_eq!(s.technique, ShadowTechnique::csm, "{s:?}");
+    assert_eq!(s.local_lights_unshadowed_by_fallback, 2, "{s:?}");
+    let records = logged(&ring, "render unshadowed under the CSM fallback");
+    assert_eq!(records.len(), 1, "logged once over two frames: {records:?}");
+    let fields = &records[0].fields;
+    assert!(fields["reason"].contains("atomics"), "{fields:?}");
+    for id in shadowed {
+        assert!(
+            fields["lights"].contains(&id.to_string()),
+            "{id}: {fields:?}"
+        );
+    }
+    render(&mut r, &mut scene, ShadowTechnique::csm, ViewMode::lit);
+    let s = r.stats().shadows;
+    assert_eq!(s.local_lights_unshadowed_by_fallback, 0, "{s:?}");
+}
+
+/// Shadowed lights beyond `[render.vsm] max_local_lights` are counted (4.7c) and logged once
+/// (M10 10.0, gate item 6: no silent loss).
+#[test]
+fn lights_beyond_max_local_lights_are_logged_once() {
+    let (ring, _guard) = log_ring();
+    let Some(mut r) = meshlet_renderers().into_iter().next() else {
+        return;
+    };
+    r.set_shadows(ShadowTechnique::vsm);
+    let settings = concordia_render::vsm::VsmSettings {
+        max_local_lights: 1,
+        ..Default::default()
+    };
+    r.set_vsm_settings(settings).unwrap();
+    let mut scene = yard(Msaa::Off, true);
+    for x in [-2.0, 0.0, 2.0] {
+        point(
+            &mut scene,
+            Vec3::new(x, 2.5, -3.0),
+            Some(Default::default()),
+        );
+    }
+    render(&mut r, &mut scene, ShadowTechnique::vsm, ViewMode::lit);
+    let s = r.stats().shadows;
+    assert_eq!(
+        (s.local_lights_shadowed, s.local_lights_dropped),
+        (1, 2),
+        "{s:?}"
+    );
+    let records = logged(&ring, "beyond max_local_lights");
+    assert_eq!(records.len(), 1, "logged once over two frames: {records:?}");
+    assert_eq!(records[0].fields["dropped"], "2", "{records:?}");
 }

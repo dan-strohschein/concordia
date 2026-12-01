@@ -56,52 +56,6 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-/// A closed room of `size` (inside) on the floor at y = 0, walls `wall` thick, in `material`; the
-/// ceiling is left out when `roof` is false (the caller builds its own).
-fn room(b: &mut SceneBuilder, size: [f32; 3], wall: f32, roof: bool) -> Result<()> {
-    let [w, h, d] = size;
-    let (hw, hd) = (w / 2.0, d / 2.0);
-    b.block(
-        "Floor",
-        "floor",
-        [0.0, -wall / 2.0, 0.0],
-        [w + 2.0 * wall, wall, d + 2.0 * wall],
-    )?;
-    if roof {
-        b.block(
-            "Ceiling",
-            "plaster",
-            [0.0, h + wall / 2.0, 0.0],
-            [w + 2.0 * wall, wall, d + 2.0 * wall],
-        )?;
-    }
-    b.block(
-        "North wall",
-        "plaster",
-        [0.0, h / 2.0, -hd - wall / 2.0],
-        [w + 2.0 * wall, h, wall],
-    )?;
-    b.block(
-        "South wall",
-        "plaster",
-        [0.0, h / 2.0, hd + wall / 2.0],
-        [w + 2.0 * wall, h, wall],
-    )?;
-    b.block(
-        "West wall",
-        "plaster",
-        [-hw - wall / 2.0, h / 2.0, 0.0],
-        [wall, h, d],
-    )?;
-    b.block(
-        "East wall",
-        "plaster",
-        [hw + wall / 2.0, h / 2.0, 0.0],
-        [wall, h, d],
-    )?;
-    Ok(())
-}
-
 /// A directional sun along `direction` of `lux`, shadowed.
 fn sun(b: &mut SceneBuilder, direction: Vec3, lux: f32) -> Result<()> {
     let rotation = Quat::from_rotation_arc(Vec3::NEG_Z, direction.normalize());
@@ -163,7 +117,7 @@ fn spot(
 /// `atrium`: a 12 × 8 × 12 m hall with a 4 m square opening in its roof, the sun high through it,
 /// four columns round the opening and a red banner on the north wall.
 fn atrium(b: &mut SceneBuilder) -> Result<()> {
-    room(b, [12.0, 8.0, 12.0], 0.4, false)?;
+    b.room([12.0, 8.0, 12.0], 0.4, false)?;
     // The roof: four slabs round the 4 × 4 m opening.
     let y = 8.2;
     b.block("Roof north", "plaster", [0.0, y, -4.1], [12.8, 0.4, 4.6])?;
@@ -197,7 +151,7 @@ fn atrium(b: &mut SceneBuilder) -> Result<()> {
 
 /// `dark_room`: an 8 × 4 × 8 m room lit only by three glowing panels (two on walls, one standing).
 fn dark_room(b: &mut SceneBuilder) -> Result<()> {
-    room(b, [8.0, 4.0, 8.0], 0.3, true)?;
+    b.room([8.0, 4.0, 8.0], 0.3, true)?;
     b.block(
         "Panel north",
         "panel_glow",
@@ -307,7 +261,7 @@ fn door(b: &mut SceneBuilder) -> Result<()> {
 /// `gallery`: a 10 × 5 × 8 m room with a tall mirror, a glossy ball and a clear-coated block, under
 /// two spot lights and a ceiling fill, with coloured blocks to reflect.
 fn gallery(b: &mut SceneBuilder) -> Result<()> {
-    room(b, [10.0, 5.0, 8.0], 0.3, true)?;
+    b.room([10.0, 5.0, 8.0], 0.3, true)?;
     b.block("Mirror", "mirror", [0.0, 1.6, -3.9], [3.0, 2.8, 0.1])?;
     b.place(
         "Glossy ball",
