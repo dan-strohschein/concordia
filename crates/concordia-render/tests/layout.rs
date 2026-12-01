@@ -189,4 +189,11 @@ fn sparx_draw_and_sort_pushes_match_their_shaders() {
     }
     assert!(SparxDrawPush::default().bytes().len() <= concordia_rhi::MAX_PUSH_CONSTANTS);
     assert!(SparxSortPush::default().bytes().len() <= concordia_rhi::MAX_PUSH_CONSTANTS);
+    // Ribbons (11.9): the vertex stage shares the sprites' push; the passes have their own.
+    use concordia_render::sparx::ribbon::SparxRibbonPush;
+    check_push_in::<SparxDrawPush>("sparx_draw.slang", "sparx_ribbon_vs", Stage::Vertex);
+    for entry in ["sparx_ribbon_keys", "sparx_ribbon_strip"] {
+        check_push_in::<SparxRibbonPush>("sparx_ribbon.slang", entry, Stage::Compute);
+    }
+    assert!(SparxRibbonPush::default().bytes().len() <= concordia_rhi::MAX_PUSH_CONSTANTS);
 }

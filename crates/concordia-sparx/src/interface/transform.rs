@@ -43,7 +43,7 @@ impl DataInterface for TransformInterface {
     }
 
     fn version(&self) -> u32 {
-        2
+        3
     }
 
     fn slang_api(&self) -> String {
@@ -61,6 +61,11 @@ impl DataInterface for TransformInterface {
                 "sparx_transform_point",
                 "float3 sparx_transform_point(SparxCtx ctx, float3 p)",
                 "The effect entity's world transform this tick applied to a point.",
+            ),
+            p(
+                "sparx_transform_previous_point",
+                "float3 sparx_transform_previous_point(SparxCtx ctx, float3 p)",
+                "Last tick's world transform applied to a point.",
             ),
             p(
                 "sparx_transform_vector",
@@ -140,6 +145,11 @@ impl TransformMirror {
     /// `sparx_transform_point`.
     pub fn point(&self, p: [f32; 3]) -> [f32; 3] {
         point(&self.world, p)
+    }
+
+    /// `sparx_transform_previous_point`.
+    pub fn previous_point(&self, p: [f32; 3]) -> [f32; 3] {
+        point(&self.previous, p)
     }
 
     /// `sparx_transform_vector`.

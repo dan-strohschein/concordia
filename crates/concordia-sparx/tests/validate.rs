@@ -650,3 +650,51 @@ fn sprite_renderer_settings_are_checked() {
         "{missing:#?}"
     );
 }
+
+/// A ribbon's width attribute is an `F32` or `Float2`, its color a `Float4`, its tile length and
+/// gap positive and its axis a direction (11.9).
+#[test]
+fn ribbon_renderer_settings_are_checked() {
+    let ribbon = |fields: &str| {
+        format!(
+            r#"attributes: {{ "tint": Float4, "thick": F32, "flag": U32 }},
+            renderers: [Ribbon(material: "asset:0193c1d4-0000-7000-8000-000000000001",
+                blend: PremultipliedAlpha, lighting: Unlit, uv: Stretch, facing: Camera,
+                max_segments: 64, max_gap: 0.5{fields})]"#
+        )
+    };
+    let bad = |text: String| {
+        paths(&errors(&effect("", &text)))
+            .iter()
+            .map(|p| p.to_string())
+            .collect::<Vec<_>>()
+    };
+    assert!(read_effect(&effect("", &ribbon(""))).is_ok());
+    assert!(
+        read_effect(&effect(
+            "",
+            &ribbon(r#", width_attr: "thick", color_attr: "tint""#)
+        ))
+        .is_ok()
+    );
+    assert_eq!(
+        bad(ribbon(r#", width_attr: "flag""#)),
+        ["/emitters/e/renderers/0/Ribbon/width_attr"]
+    );
+    assert_eq!(
+        bad(ribbon(r#", color_attr: "thick""#)),
+        ["/emitters/e/renderers/0/Ribbon/color_attr"]
+    );
+    assert_eq!(
+        bad(ribbon("").replace("uv: Stretch", "uv: Tile(0.0)")),
+        ["/emitters/e/renderers/0/Ribbon/uv/Tile"]
+    );
+    assert_eq!(
+        bad(ribbon("").replace("max_gap: 0.5", "max_gap: 0.0")),
+        ["/emitters/e/renderers/0/Ribbon/max_gap"]
+    );
+    assert_eq!(
+        bad(ribbon("").replace("facing: Camera", "facing: Axis((0.0, 0.0, 0.0))")),
+        ["/emitters/e/renderers/0/Ribbon/facing/Axis"]
+    );
+}

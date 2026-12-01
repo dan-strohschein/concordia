@@ -178,3 +178,73 @@ fn rate(value: &ParamValue, rule: usize, inputs: &SpawnInputs) -> Result<f64, Si
         false => 0.0,
     })
 }
+
+/// Where a `World` emitter's spawns of one step are placed along its instance's movement, as
+/// fractions of the way from last tick's transform to this tick's: the first `trail` spawns are
+/// the first `PerDistance` rule's, the `i`th at `first + i * spacing` (each at its own metre
+/// mark, so a trail's points are evenly spaced however the steps fall); the rest at `rest`, the
+/// step's end. Without movement every spawn is at 1 (this tick's transform).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct SpawnPlacement {
+    /// The fraction of the first trail spawn.
+    pub first: f32,
+    /// Between consecutive trail spawns.
+    pub spacing: f32,
+    /// How many of the step's spawns are the trail's.
+    pub trail: u32,
+    /// The fraction of every other spawn.
+    pub rest: f32,
+}
+
+impl SpawnPlacement {
+    /// The fraction of the step's `j`th spawn.
+    pub fn fraction(&self, j: u32) -> f32 {
+        match j < self.trail {
+            true => self.first + j as f32 * self.spacing,
+            false => self.rest,
+        }
+    }
+}
+
+/// The placement of one step's spawns ([`SpawnPlacement`]): `inputs.travelled` is the step's
+/// odometer window and `moved` the one the transforms span (last tick's at its start, this tick's
+/// at its end; the runtime and the reference pass the step's own).
+pub fn spawn_placement(
+    emitter: &Emitter,
+    inputs: &SpawnInputs,
+    moved: StepWindow,
+) -> Result<SpawnPlacement, SimError> {
+    let length = moved.end - moved.start;
+    if !(length.is_finite() && length > 0.0) {
+        return Ok(SpawnPlacement {
+            rest: 1.0,
+            ..SpawnPlacement::default()
+        });
+    }
+    let fraction = |metres: f64| ((metres - moved.start) / length) as f32;
+    let mut out = SpawnPlacement {
+        rest: fraction(inputs.travelled.end),
+        ..SpawnPlacement::default()
+    };
+    let window = emitter.duration.map(f64::from);
+    let trail = emitter
+        .spawn
+        .iter()
+        .enumerate()
+        .find_map(|(rule, s)| match s {
+            SpawnRule::PerDistance { per_metre } => Some((rule, per_metre)),
+            _ => None,
+        });
+    let open = window.is_none_or(|w| inputs.window.start < w);
+    if let (Some((rule, per_metre)), true) = (trail, open) {
+        let rate = rate(per_metre, rule, inputs)?;
+        let (a, b) = (inputs.travelled.start, inputs.travelled.end);
+        out.trail = between(rate, a, b);
+        if out.trail > 0 {
+            let first = ((rate * a.max(0.0)).floor() + 1.0) / rate;
+            out.first = fraction(first);
+            out.spacing = (1.0 / rate / length) as f32;
+        }
+    }
+    Ok(out)
+}

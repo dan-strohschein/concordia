@@ -1,6 +1,5 @@
 ---
 source: crates/concordia-sparx/tests/format.rs
-assertion_line: 27
 expression: "schema_for(Effect::type_info())"
 ---
 {
@@ -508,7 +507,7 @@ expression: "schema_for(Effect::type_info())"
         },
         {
           "additionalProperties": false,
-          "description": "A strip joining particles in spawn order.",
+          "description": "A strip joining each ribbon's particles (by `ribbon_id`) in spawn order (`spawn_index`).",
           "properties": {
             "Ribbon": {
               "additionalProperties": false,
@@ -517,21 +516,51 @@ expression: "schema_for(Effect::type_info())"
                   "$ref": "#/$defs/Blend",
                   "description": "How it blends."
                 },
-                "material": {
-                  "description": "The material (`asset:<id>`).",
+                "color_attr": {
+                  "description": "The `Float4` attribute multiplying the material's color and alpha (unwritten: white).",
                   "type": "string"
                 },
-                "width": {
-                  "description": "Strip width in metres.",
-                  "maximum": 1000.0,
+                "facing": {
+                  "$ref": "#/$defs/RibbonFacing",
+                  "description": "Which way the strip faces."
+                },
+                "lighting": {
+                  "$ref": "#/$defs/Lighting",
+                  "description": "Lit by the scene's lights or unlit (no default: every emitter chooses)."
+                },
+                "material": {
+                  "description": "The material (`asset:<id>`); the strip uses its first closure (closure budget 1).",
+                  "type": "string"
+                },
+                "max_gap": {
+                  "description": "Neighbours farther apart than this (metres) are not joined, so the ribbon breaks there.",
+                  "maximum": 100000.0,
                   "minimum": 0.0,
                   "type": "number"
+                },
+                "max_segments": {
+                  "description": "The most segments drawn per ribbon (the newest ones).",
+                  "maximum": 65536.0,
+                  "minimum": 1.0,
+                  "type": "integer"
+                },
+                "uv": {
+                  "$ref": "#/$defs/RibbonUv",
+                  "description": "How the texture's u runs along the strip."
+                },
+                "width_attr": {
+                  "description": "The `F32` (or `Float2`: its x) attribute holding the width in metres (unwritten: 0.1).",
+                  "type": "string"
                 }
               },
               "required": [
                 "material",
                 "blend",
-                "width"
+                "lighting",
+                "uv",
+                "facing",
+                "max_segments",
+                "max_gap"
               ],
               "type": "object"
             }
@@ -593,6 +622,59 @@ expression: "schema_for(Effect::type_info())"
       ],
       "title": "RendererDesc",
       "x-concordia-type": "RendererDesc"
+    },
+    "RibbonFacing": {
+      "description": "Which way a ribbon faces.",
+      "oneOf": [
+        {
+          "const": "Camera",
+          "description": "Its width across the view at each point."
+        },
+        {
+          "additionalProperties": false,
+          "description": "Its width across this world axis (the strip lies in the plane the axis is normal to).",
+          "properties": {
+            "Axis": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Axis"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "RibbonFacing",
+      "x-concordia-type": "RibbonFacing"
+    },
+    "RibbonUv": {
+      "description": "How a ribbon's texture u runs along it (v runs across, 0 to 1).",
+      "oneOf": [
+        {
+          "const": "Stretch",
+          "description": "Once from the oldest drawn point (0) to the newest (1)."
+        },
+        {
+          "additionalProperties": false,
+          "description": "Repeating every this many metres along the strip, from its oldest drawn point.",
+          "properties": {
+            "Tile": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "Tile"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "RibbonUv",
+      "x-concordia-type": "RibbonUv"
     },
     "SimSpace": {
       "description": "The space an emitter's particles simulate in.",

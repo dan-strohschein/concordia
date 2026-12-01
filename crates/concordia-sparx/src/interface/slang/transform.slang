@@ -21,6 +21,11 @@ float3 sparx_transform_point(SparxCtx ctx, float3 p)
     return sparx_transform_apply(sparx_interface(ctx, sparx_transform_slot), 0u, p);
 }
 
+float3 sparx_transform_previous_point(SparxCtx ctx, float3 p)
+{
+    return sparx_transform_apply(sparx_interface(ctx, sparx_transform_slot), 12u, p);
+}
+
 // The linear part (rotation and scale) of rows `at` applied to a direction.
 float3 sparx_transform_linear(uint* r, uint at, float3 v)
 {

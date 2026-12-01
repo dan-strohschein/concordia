@@ -231,14 +231,31 @@ fn turned([right, up]: [Vec3; 2], rotation: f32) -> (Vec3, Vec3) {
     (right * c + up * s, up * c - right * s)
 }
 
-/// The sprite pipelines, one per blend and sample count, made on first use.
-#[derive(Debug, Default)]
+/// The sprite pipelines, one per blend and sample count, made on first use; ribbons use the same
+/// pipelines with their own vertex stage (`sparx_ribbon_vs`).
+#[derive(Debug)]
 pub(crate) struct SpritePipelines {
+    vertex: &'static str,
     shaders: Option<(concordia_rhi::ShaderSource, concordia_rhi::ShaderSource)>,
     made: std::collections::BTreeMap<(u8, u8), Pipeline>,
 }
 
+impl Default for SpritePipelines {
+    fn default() -> Self {
+        Self::with_vertex("sparx_sprite_vs")
+    }
+}
+
 impl SpritePipelines {
+    /// Pipelines whose vertex stage is `sparx_draw.slang`'s `vertex` entry.
+    pub(crate) fn with_vertex(vertex: &'static str) -> Self {
+        Self {
+            vertex,
+            shaders: None,
+            made: std::collections::BTreeMap::new(),
+        }
+    }
+
     /// The pipeline drawing `blend` sprites into the forward pass's targets at `samples`: depth
     /// tested, never written, no face culling; colour only (motion stays the opaque scene's).
     pub(crate) fn get(
@@ -258,7 +275,7 @@ impl SpritePipelines {
                     .map(|m| m.source())
             };
             self.shaders = Some((
-                stage("sparx_sprite_vs", Stage::Vertex)?,
+                stage(self.vertex, Stage::Vertex)?,
                 stage("sparx_sprite_fs", Stage::Fragment)?,
             ));
         }
@@ -282,7 +299,7 @@ impl SpritePipelines {
                 Blend::AlphaClip => BlendMode::Opaque,
             },
             color_writes: ColorWrites::only(&[0])?,
-            label: format!("sparx sprites {blend:?} x{}", samples.get()),
+            label: format!("sparx {} {blend:?} x{}", self.vertex, samples.get()),
         })?;
         self.made.insert(key, pipeline);
         Ok(pipeline)

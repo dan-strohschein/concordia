@@ -499,3 +499,60 @@ fn reference_mirrors_interfaces_and_spawns_over_distance() {
         );
     }
 }
+
+/// `PerDistance` from a moving `World` emitter spaces a trail's points evenly (11.9): an entity
+/// moving along x at a changing speed (several points in some steps, none in others) leaves one
+/// point every 1/7 m, each at its own metre mark along the movement, not bunched at the step's end.
+#[test]
+fn per_distance_spawn_spaces_points_evenly() {
+    use concordia_core::math::{Mat4, Vec3};
+    use concordia_sparx::interface::InstanceInputs;
+    let e = effect(
+        256,
+        "PerDistance(per_metre: Lit(F32(7.0)))",
+        &[
+            module("spawn_point", ""),
+            module(
+                "init_lifetime",
+                "\"shortest\": Lit(F32(100.0)), \"longest\": Lit(F32(100.0))",
+            ),
+        ]
+        .join(", "),
+        "",
+    );
+    let mut sim = ReferenceSim::new(&e, &ReferenceRun::new(0)).unwrap();
+    let speeds = [0.05f32, 0.4, 0.13, 0.0, 0.71, 0.02, 0.3, 0.3, 0.09, 0.5];
+    let mut x = 0.0f32;
+    for step in 0..40 {
+        let from = x;
+        x += speeds[step % speeds.len()];
+        let at = |x: f32| Mat4::from_translation(Vec3::new(x, 1.0, 0.0));
+        sim.set_instance(InstanceInputs {
+            world: at(x),
+            previous_world: at(from),
+            tick_dt: 1.0 / 60.0,
+            ..InstanceInputs::default()
+        })
+        .unwrap();
+        sim.step(&BTreeMap::new()).unwrap();
+    }
+    let set = sim.particles();
+    let mut points: Vec<(u32, [f32; 3])> = set.emitters["e"]
+        .particles
+        .iter()
+        .map(|p| (p.id(), f3(&p.attributes["position"])))
+        .collect();
+    points.sort_by_key(|p| p.0);
+    assert_eq!(
+        points.len(),
+        (x * 7.0).floor() as usize,
+        "one point a 1/7 m"
+    );
+    for (k, (id, p)) in points.iter().enumerate() {
+        let expected = (k + 1) as f32 / 7.0;
+        assert!(
+            (p[0] - expected).abs() < 1e-4 && (p[1] - 1.0).abs() < 1e-6,
+            "point {id} at {p:?}, expected x = {expected}"
+        );
+    }
+}

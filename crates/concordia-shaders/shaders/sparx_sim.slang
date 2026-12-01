@@ -31,7 +31,14 @@ public static const uint SPARX_RECORD_SEED_HI = 4;
 public static const uint SPARX_RECORD_DT = 5; // float bits
 public static const uint SPARX_RECORD_SPAWN_AGE = 6; // emitter age at the step's start (float)
 public static const uint SPARX_RECORD_UPDATE_AGE = 7; // emitter age at the step's end (float)
-public static const uint SPARX_RECORD_WORDS = 8;
+// Where the step's spawns are placed along the instance's movement (`sim::SpawnPlacement`,
+// fractions from last tick's transform to this tick's): the first `trail` at `first + j * spacing`,
+// the rest at `rest` (floats but `trail`).
+public static const uint SPARX_RECORD_PLACE_FIRST = 8;
+public static const uint SPARX_RECORD_PLACE_SPACING = 9;
+public static const uint SPARX_RECORD_PLACE_TRAIL = 10;
+public static const uint SPARX_RECORD_PLACE_REST = 11;
+public static const uint SPARX_RECORD_WORDS = 12;
 
 // Record flags.
 public static const uint SPARX_ACTIVE = 1; // an instance owns the slice

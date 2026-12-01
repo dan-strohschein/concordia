@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Which way a ribbon faces.",
+  "oneOf": [
+    {
+      "const": "Camera",
+      "description": "Its width across the view at each point."
+    },
+    {
+      "additionalProperties": false,
+      "description": "Its width across this world axis (the strip lies in the plane the axis is normal to).",
+      "properties": {
+        "Axis": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "Axis"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "RibbonFacing",
+  "x-concordia-type": "RibbonFacing"
+}
