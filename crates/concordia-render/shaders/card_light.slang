@@ -42,9 +42,9 @@ void card_light(uint3 id : SV_DispatchThreadID, uniform LightPush push) {
     float4 h = float4(dot(rows[0], clip), dot(rows[1], clip), dot(rows[2], clip), dot(rows[3], clip));
     float3 x = h.xyz / h.w;
     float3 n = gi_octa_decode(nd.xy);
-    // Shadow rays start clear of the surface by two voxels (the finest level's; the coarsest's
-    // beyond the clipmap).
-    float3 from = x + n * (2.0 * clip_start_voxel(push.clip, push.levels, x));
+    // Shadow rays start clear of the surface by two voxels of the level holding it (the
+    // coarsest's beyond the clipmap): the march stops half that voxel from a surface.
+    float3 from = x + n * (2.0 * clip_voxel_at(push.clip, push.levels, x));
     FarField far = light_far(push);
     float3 e = float3(0.0);
     float4* sun = (float4*)g_buffers.ptr[push.sun];

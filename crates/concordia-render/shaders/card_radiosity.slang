@@ -63,8 +63,8 @@ void card_gather(uint3 id : SV_DispatchThreadID, uniform GatherPush push) {
     float4 h = float4(dot(rows[0], clip), dot(rows[1], clip), dot(rows[2], clip), dot(rows[3], clip));
     float3 x = h.xyz / h.w;
     float3 n = gi_octa_decode(nd.xy);
-    float voxel = clip_level(push.clip, 0).voxel;
-    float3 from = x + n * clip_start_voxel(push.clip, push.levels, x);
+    // Rays start a voxel of the level holding the texel clear of it (the coarsest's beyond).
+    float3 from = x + n * clip_voxel_at(push.clip, push.levels, x);
     FarField far = gather_far(push);
     float3 e = float3(0.0);
     uint seed = hash(uint(px.x) * 73856093u ^ uint(px.y) * 19349663u ^ push.frame * 83492791u);
@@ -76,8 +76,8 @@ void card_gather(uint3 id : SV_DispatchThreadID, uniform GatherPush push) {
             continue;
         }
         float3 hit = from + d * t;
-        // Two voxels of slack: the finest level's, or beyond the clipmap the coarsest's.
-        float slack = 2.0 * (clip_reaches(push.clip, push.levels, hit) ? voxel : clip_voxel_at(push.clip, push.levels, hit));
+        // Two voxels of slack of the level holding the hit (the coarsest's beyond), as `trace_hit`.
+        float slack = 2.0 * clip_voxel_at(push.clip, push.levels, hit);
         e += card_lookup(tables, hit, clip_normal_far(push.clip, push.levels, far, hit, 0.5 * slack), slack).rgb;
     }
     e *= 3.14159265 / float(max(push.rays, 1u));

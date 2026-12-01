@@ -241,14 +241,6 @@ public float3 clip_normal_far(uint params, uint levels, FarField f, float3 x, fl
     return far_normal(f, x, voxel);
 }
 
-// The voxel a ray from surface point `p` starts clear of its surface by: the finest level's, or
-// beyond the clipmap (where only the far field is traced, to half its coarsest voxel) the
-// coarsest level's (M10 10.7).
-public float clip_start_voxel(uint params, uint levels, float3 p) {
-    if (levels == 0 || clip_reaches(params, levels, p)) { return clip_level(params, 0).voxel; }
-    return clip_level(params, levels - 1).voxel;
-}
-
 struct ComposePush {
     uint params; uint level; uint instances; uint first_instance; uint instance_count;
     uint fields; uint tables; uint atlas; uint bricks; uint first_brick; uint brick_count; uint brick;
