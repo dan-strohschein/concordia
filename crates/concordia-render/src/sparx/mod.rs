@@ -1,7 +1,17 @@
 //! Sparx on the GPU (M11; ADR-0240, ADR-0241). `concordia-sparx` generates kernels without a
-//! shader toolchain; this module is the engine's side. Today it holds only
-//! [`SparxKernelCompiler`], which compiles generated kernels through `concordia-shaders` (and its
-//! cache). Pools, simulation, sorting and renderers arrive from 11.6 on.
+//! shader toolchain; this module is the engine's side: [`SparxKernelCompiler`], which compiles
+//! generated kernels through `concordia-shaders` (and its cache), the pools ([`pool`]) and the
+//! simulation passes ([`sim`], 11.6). Sorting and renderers arrive from 11.8 on.
+
+pub mod pool;
+pub mod sim;
+#[cfg(test)]
+mod tests;
+
+pub use sim::{
+    DefinitionId, FrameInput, SIMULATE_PASS, SimFrame, SimInstance, SparxInitPush, SparxSim,
+    SparxSimPush, add_simulate_pass,
+};
 
 use concordia_shaders::{
     CompileRequest, ShaderCompiler, ShaderError, ShaderModule, Stage as ShaderStage, Target,

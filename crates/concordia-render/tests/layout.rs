@@ -158,3 +158,21 @@ fn meshlet_push_bytes_follow_the_layout() {
     assert_eq!(compact.bytes(), bytes);
     assert_eq!(compact.bytes().len(), CompactPush::layout().size);
 }
+
+/// Sparx's pushes (M11 11.6): every per-step pass and `sparx_init` (the generated kernels use
+/// the same `SparxSimPush`, from `sparx_sim.slang`).
+#[test]
+fn sparx_pushes_match_the_passes() {
+    use concordia_render::sparx::{SparxInitPush, SparxSimPush};
+    for entry in [
+        "sparx_setup",
+        "sparx_args",
+        "sparx_compact",
+        "sparx_finalize",
+    ] {
+        check_push_in::<SparxSimPush>("sparx_passes.slang", entry, Stage::Compute);
+    }
+    check_push_in::<SparxInitPush>("sparx_passes.slang", "sparx_init", Stage::Compute);
+    assert!(SparxSimPush::default().bytes().len() <= concordia_rhi::MAX_PUSH_CONSTANTS);
+    assert!(SparxInitPush::default().bytes().len() <= concordia_rhi::MAX_PUSH_CONSTANTS);
+}

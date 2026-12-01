@@ -41,6 +41,9 @@ pub enum RenderError {
     /// Shader compilation failed.
     #[error("shader: {0}")]
     Shader(String),
+    /// A Sparx definition or pool can't be built (M11 11.6).
+    #[error("sparx: {0}")]
+    Sparx(String),
     /// The GPU device failed.
     #[error("gpu: {0}")]
     Gpu(#[from] concordia_rhi::RhiError),

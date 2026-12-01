@@ -2,6 +2,7 @@
 
 pub mod flicker;
 pub mod golden;
+pub mod recording;
 pub mod reference;
 #[cfg(feature = "shaders")]
 pub mod shaders;

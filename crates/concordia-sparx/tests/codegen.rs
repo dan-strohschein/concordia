@@ -1014,28 +1014,53 @@ fn random_arguments_are_fixed_for_a_particles_life() {
     }
     let pool = storage(device.as_ref(), &pool);
     let params = storage(device.as_ref(), &[0; 16]);
-    let alive = storage(device.as_ref(), &vec![0; capacity as usize * 4]);
+    let words = |w: &[u32]| w.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>();
+    // One slice of `capacity` listed particles (slots in order) and its survival flags.
+    let alive = storage(device.as_ref(), &words(&(0..capacity).collect::<Vec<_>>()));
+    let flags = storage(device.as_ref(), &vec![0; capacity as usize * 4]);
+    let work_prefix = storage(device.as_ref(), &words(&[0, capacity]));
     let index = |b| device.buffer_index(b).unwrap().0;
     let seed = 0xfeed_beef_0000_0042u64;
     let mut seen: Vec<[u32; 3]> = Vec::new();
     for tick in [3u32, 4, 5, 90] {
-        let push: Vec<u8> = [
-            index(pool),
-            index(params),
-            index(alive),
-            0,
-            0,
-            capacity,
+        // sparx_sim.slang's record: flags (active), requested, tick, seed, dt, the two ages.
+        let record = [
+            1,
             0,
             tick,
             seed as u32,
             (seed >> 32) as u32,
             0.016f32.to_bits(),
             1.0f32.to_bits(),
-        ]
-        .iter()
-        .flat_map(|w| w.to_le_bytes())
-        .collect();
+            1.0f32.to_bits(),
+        ];
+        let records = storage(device.as_ref(), &words(&record));
+        // SparxSimPush: attributes, params, records, counters, dead, alive, next, flags, prefix,
+        // spawn_counts, spawn_prefix, work_counts, work_prefix, dispatch, draws, interfaces,
+        // slices, capacity, record_base, param_words.
+        let unused = index(params);
+        let push: Vec<u8> = words(&[
+            index(pool),
+            index(params),
+            index(records),
+            unused,
+            unused,
+            index(alive),
+            unused,
+            index(flags),
+            unused,
+            unused,
+            unused,
+            unused,
+            index(work_prefix),
+            unused,
+            unused,
+            0,
+            1,
+            capacity,
+            0,
+            4,
+        ]);
         let mut list = CommandList::new("sparx random arguments");
         list.push(Command::SetPipeline(pipeline))
             .push(Command::PushConstants(push))
@@ -1043,6 +1068,7 @@ fn random_arguments_are_fixed_for_a_particles_life() {
                 groups: [capacity.div_ceil(64), 1, 1],
             });
         let bytes = run_and_read(device.as_ref(), list, pool, layout.pool_bytes());
+        device.destroy_buffer(records);
         let read = |name: &str, slot: u32| {
             let r = layout.region(name).unwrap();
             let at = (r.offset + u64::from(slot) * u64::from(r.stride)) as usize;
@@ -1056,7 +1082,7 @@ fn random_arguments_are_fixed_for_a_particles_life() {
         }
         assert_eq!(now, seen, "tick {tick}: the draws never change");
     }
-    for buffer in [pool, params, alive] {
+    for buffer in [pool, params, alive, flags, work_prefix] {
         device.destroy_buffer(buffer);
     }
     for (slot, [x, y, z]) in seen.iter().enumerate() {

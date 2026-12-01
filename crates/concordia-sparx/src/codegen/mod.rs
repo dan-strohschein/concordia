@@ -32,7 +32,10 @@ pub use compile::{
     CompiledKernels, KernelCompiler, KernelError, KernelRequest, KernelStore, KernelTarget,
     compile_kernels,
 };
-pub use template::{ARGUMENT_STREAM, TEMPLATE_VERSION, module_structs, prelude};
+pub use template::{
+    ARGUMENT_STREAM, PARAM_WORDS, TEMPLATE_VERSION, module_structs, param_stride, param_words,
+    prelude,
+};
 
 use crate::contract::ALIVE;
 use crate::format::{Effect, Emitter};

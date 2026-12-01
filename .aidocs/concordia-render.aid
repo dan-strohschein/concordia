@@ -1668,13 +1668,14 @@
   | InvalidSize(width: u32, height: u32, max: u32) — Capture size out of range
   | Asset(reference: str, message: str) — An asset failed to load
   | Shader(str) — Shader compilation failed
+  | Sparx(str) — A Sparx definition or pool can't be built (M11 11.6)
   | Gpu(RhiError) — The GPU device failed
   | Graph(GraphError) — The render graph failed to compile
 @methods from
 @implements [Debug, Error, From[ProjectionError]]
 @source_file crates/concordia-render/src/error.rs
 @source_line 7
-@note `Gpu` and `Graph` have `#[from]`, so `?` turns RhiError/GraphError into RenderError without a call-site conversion [src: crates/concordia-render/src/error.rs:46] [src: crates/concordia-render/src/error.rs:49]; ProjectionError becomes InvalidCamera [src: crates/concordia-render/src/error.rs:52-55]
+@note `Gpu` and `Graph` have `#[from]`, so `?` turns RhiError/GraphError into RenderError without a call-site conversion [src: crates/concordia-render/src/error.rs:49] [src: crates/concordia-render/src/error.rs:52]; ProjectionError becomes InvalidCamera [src: crates/concordia-render/src/error.rs:55-58]
 
 ---
 
