@@ -99,12 +99,13 @@ impl ProbeRecord {
     }
 }
 
-/// The finest timestamp sampling the record allows (command buffers can always be timed).
+/// The finest timestamp sampling this backend does on the record's device (command buffers can
+/// always be timed). It samples only at encoder (stage) boundaries, even where the GPU could sample
+/// at draws (Intel and AMD Macs; no Apple GPU can), so it never reports `DrawBoundary` and the
+/// renderer doesn't ask it to time draws (ADR-0089 amendment, 2026-12-01).
 fn timestamp_granularity(record: &ProbeRecord) -> TimestampGranularity {
     let can = |point| record.timestamp_counter_set && record.counter_sampling.contains(&point);
-    if can(SamplingPoint::Draw) {
-        TimestampGranularity::DrawBoundary
-    } else if can(SamplingPoint::Stage) {
+    if can(SamplingPoint::Stage) {
         TimestampGranularity::StageBoundary
     } else {
         TimestampGranularity::CommandBuffer

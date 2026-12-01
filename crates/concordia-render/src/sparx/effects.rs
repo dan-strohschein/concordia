@@ -44,6 +44,10 @@ use crate::gpu::Uploads;
 
 /// The graph pass that sorts particles (after `sparx.simulate`, before the forward pass).
 pub const SORT_PASS: &str = "sparx.sort";
+/// The timer spans around runs of particle draws inside the forward pass (perf mode, on devices
+/// that time draws): one summed entry in the frame's pass times, nested in `forward`, and
+/// `gpu_us.draw`.
+pub const DRAW_SPAN: &str = "sparx.draw";
 
 /// How sprite draws are issued: by the finalized indirect arguments, or (the vertex-pulling
 /// check, V2; tests only) directly with alive counts read back first.
@@ -427,7 +431,7 @@ impl Particles {
             alive: sum(|e| e.alive),
             dropped: sum(|e| e.dropped),
             counts_frame: latest.map(|t| t.counts_frame),
-            gpu_us: None,
+            gpu_us: crate::stats::VfxGpuTime::default(),
         }
     }
 

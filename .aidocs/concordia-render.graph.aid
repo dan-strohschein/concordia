@@ -6,7 +6,6 @@
 @purpose The render graph: passes declare how they use textures; `compile` orders and culls passes, derives barriers and...
 @depends [concordia-render, concordia-rhi]
 @aid_version 0.2
-@code_version git:692b692a
 
 ---
 
@@ -139,7 +138,7 @@
 @purpose Imported textures plus the caller's transients; every transient used must be present
 @sig (self, graph: RenderGraph, transients: dict[GraphTexture, Texture]) -> dict[GraphTexture, Texture] ! GraphError
 @source_file crates/concordia-render/src/graph/compile.rs
-@source_line 154
+@source_line 155
 
 ---
 
@@ -147,7 +146,7 @@
 @purpose The pass indices (in `RenderGraph` insertion order) in execution order
 @sig (self) -> [usize]
 @source_file crates/concordia-render/src/graph/compile.rs
-@source_line 179
+@source_line 180
 
 ---
 
@@ -155,7 +154,7 @@
 @purpose One line per transient: name, offset, size and lifetime (for snapshots and agents)
 @sig (self) -> str
 @source_file crates/concordia-render/src/graph/compile.rs
-@source_line 184
+@source_line 185
 
 ---
 
@@ -291,6 +290,7 @@
 @fields
   commands: CommandList — Commands for the frame
   textures: dict[GraphTexture, Texture]
+  timer: PassTimer? — The frame's pass timer, when its passes are timed (perf mode): a pass may time spans of its draws with it
 @methods texture
 @source_file crates/concordia-render/src/graph/mod.rs
 @source_line 130
@@ -301,7 +301,7 @@
 @purpose The RHI texture behind a graph texture
 @sig (self, texture: GraphTexture) -> Texture
 @source_file crates/concordia-render/src/graph/mod.rs
-@source_line 138
+@source_line 141
 
 ---
 
@@ -314,7 +314,7 @@
 @methods compile, is_transient, check_written, needed, edges, ordered, lifetimes, allocate, barriers, fmt, new, create_texture, import_texture, add, add_pass, add_pass_recorded, texture_desc, name
 @implements [Default, Debug]
 @source_file crates/concordia-render/src/graph/mod.rs
-@source_line 145
+@source_line 148
 
 ---
 
@@ -323,14 +323,14 @@
 @sig (self, footprint: dyn fn(TextureDesc) -> (u64, u64)) -> CompiledGraph ! GraphError
 @calls [RenderGraph.check_written, RenderGraph.ordered, RenderGraph.needed, RenderGraph.lifetimes, RenderGraph.allocate, RenderGraph.barriers]
 @source_file crates/concordia-render/src/graph/compile.rs
-@source_line 202
+@source_line 203
 
 ---
 
 @fn RenderGraph.is_transient
 @sig (self, t: GraphTexture) -> bool
 @source_file crates/concordia-render/src/graph/compile.rs
-@source_line 224
+@source_line 225
 
 ---
 
@@ -338,7 +338,7 @@
 @sig (self) -> None ! GraphError
 @calls [RenderGraph.is_transient, RenderGraph.name]
 @source_file crates/concordia-render/src/graph/compile.rs
-@source_line 228
+@source_line 229
 
 ---
 
@@ -347,7 +347,7 @@
 @sig (self) -> set[usize]
 @calls [Use.is_write, RenderGraph.is_transient]
 @source_file crates/concordia-render/src/graph/compile.rs
-@source_line 248
+@source_line 249
 
 ---
 
@@ -356,7 +356,7 @@
 @sig (self, needed: set[usize]) -> dict[usize, set[usize]]
 @calls [Use.is_write]
 @source_file crates/concordia-render/src/graph/compile.rs
-@source_line 284
+@source_line 285
 
 ---
 
@@ -365,7 +365,7 @@
 @sig (self, needed: set[usize]) -> [usize] ! GraphError
 @calls [RenderGraph.edges]
 @source_file crates/concordia-render/src/graph/compile.rs
-@source_line 325
+@source_line 326
 
 ---
 
@@ -374,7 +374,7 @@
 @sig (self, order: [usize]) -> dict[GraphTexture, (usize, usize)]
 @calls [RenderGraph.is_transient]
 @source_file crates/concordia-render/src/graph/compile.rs
-@source_line 348
+@source_line 349
 
 ---
 
@@ -382,7 +382,7 @@
 @purpose First-fit slots by lifetime start: a slot is reused once its occupant's lifetime has ended
 @sig (self, lifetimes: dict[GraphTexture, (usize, usize)], footprint: dyn fn(TextureDesc) -> (u64, u64)) -> (dict[GraphTexture, Placement], dict[GraphTexture, GraphTexture], u64)
 @source_file crates/concordia-render/src/graph/compile.rs
-@source_line 363
+@source_line 364
 
 ---
 
@@ -391,7 +391,7 @@
 @sig (self, order: [usize], aliases: dict[GraphTexture, GraphTexture]) -> ([[GraphBarrier]], [GraphBarrier])
 @calls [Use.access, Use.is_write]
 @source_file crates/concordia-render/src/graph/compile.rs
-@source_line 421
+@source_line 422
 
 ---
 
@@ -399,7 +399,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Debug
 @source_file crates/concordia-render/src/graph/mod.rs
-@source_line 151
+@source_line 154
 
 ---
 
@@ -407,7 +407,7 @@
 @purpose An empty graph
 @sig () -> RenderGraph
 @source_file crates/concordia-render/src/graph/mod.rs
-@source_line 162
+@source_line 165
 
 ---
 
@@ -416,7 +416,7 @@
 @sig (mut self, desc: TextureDesc) -> GraphTexture
 @calls [RenderGraph.add]
 @source_file crates/concordia-render/src/graph/mod.rs
-@source_line 167
+@source_line 170
 
 ---
 
@@ -425,14 +425,14 @@
 @sig (mut self, name: str, texture: Texture, desc: TextureDesc, initial: Layout, final_layout: Layout?) -> GraphTexture
 @calls [RenderGraph.add]
 @source_file crates/concordia-render/src/graph/mod.rs
-@source_line 175
+@source_line 178
 
 ---
 
 @fn RenderGraph.add
 @sig (mut self, resource: Resource) -> GraphTexture
 @source_file crates/concordia-render/src/graph/mod.rs
-@source_line 194
+@source_line 197
 
 ---
 
@@ -441,7 +441,7 @@
 @sig (mut self, name: str, setup: fn(PassBuilder) -> None) -> None
 @calls [RenderGraph.add_pass_recorded]
 @source_file crates/concordia-render/src/graph/mod.rs
-@source_line 200
+@source_line 203
 
 ---
 
@@ -449,7 +449,7 @@
 @purpose Adds a pass with a function that records its commands at execution
 @sig (mut self, name: str, setup: fn(PassBuilder) -> None, record: Record?) -> None
 @source_file crates/concordia-render/src/graph/mod.rs
-@source_line 205
+@source_line 208
 
 ---
 
@@ -457,14 +457,14 @@
 @purpose A texture's description
 @sig (self, t: GraphTexture) -> TextureDesc
 @source_file crates/concordia-render/src/graph/mod.rs
-@source_line 222
+@source_line 225
 
 ---
 
 @fn RenderGraph.name
 @sig (self, t: GraphTexture) -> str
 @source_file crates/concordia-render/src/graph/mod.rs
-@source_line 226
+@source_line 229
 
 ---
 
@@ -473,7 +473,7 @@
 @sig (commands: CommandList, barriers: [GraphBarrier], textures: dict[GraphTexture, Texture]) -> None
 @calls [concordia-rhi.CommandList.push]
 @source_file crates/concordia-render/src/graph/compile.rs
-@source_line 497
+@source_line 498
 
 ---
 

@@ -557,6 +557,8 @@ fn dropped_spawns_are_logged_once_per_emitter_and_reported_by_stats() {
             }],
             simulate_us: None,
             sort_us: None,
+            draw_us: None,
+            draw_timing: concordia_sparx::engine::DrawTiming::off,
         });
         fx.step();
         fx.step();

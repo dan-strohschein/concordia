@@ -87,9 +87,23 @@ pub struct VfxFrameStats {
     pub dropped: Option<u64>,
     /// The frame `alive` and `dropped` describe.
     pub counts_frame: Option<u64>,
-    /// The particle passes' GPU time (`sparx.simulate` and `sparx.sort`, whole µs), when the
-    /// frame's passes were timed (perf mode).
-    pub gpu_us: Option<u64>,
+    /// The particle work's GPU time (whole µs), each part when the frame was timed (perf mode).
+    pub gpu_us: VfxGpuTime,
+}
+
+/// A frame's particle GPU time (whole µs, since `RenderStats` is `Eq`): the passes, and the draws
+/// inside the forward pass.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub struct VfxGpuTime {
+    /// `sparx.simulate`.
+    pub simulate: Option<u64>,
+    /// `sparx.sort`.
+    pub sort: Option<u64>,
+    /// The particle draws (sprites, ribbons, meshes): the sum of their spans in the forward pass,
+    /// when `draw_timing` is `measured`.
+    pub draw: Option<u64>,
+    /// Whether the draws were timed (`unsupported` where the device can't time inside a pass).
+    pub draw_timing: concordia_sparx::engine::DrawTiming,
 }
 
 /// How the frame's opaque static geometry reached the rasterizer (ADR-0100).
@@ -196,19 +210,23 @@ impl Last {
                     .passes
                     .iter()
                     .find(|p| p.name == name)
-                    .map(|p| p.gpu_ms)
+                    .map(|p| p.gpu_ms * 1000.0)
             };
             let (simulate, sort) = (
                 pass(crate::sparx::SIMULATE_PASS),
                 pass(crate::sparx::SORT_PASS),
             );
-            if let Some(vfx) = frame.vfx.as_mut()
-                && (simulate.is_some() || sort.is_some())
-            {
-                vfx.gpu_us =
-                    Some(((simulate.unwrap_or(0.0) + sort.unwrap_or(0.0)) * 1000.0).round() as u64);
+            if let Some(vfx) = frame.vfx.as_mut() {
+                let timing = vfx.gpu_us.draw_timing;
+                // A timed frame with no particle draw in view drew nothing: 0 µs.
+                let draw = (timing == concordia_sparx::engine::DrawTiming::measured)
+                    .then(|| pass(crate::sparx::DRAW_SPAN).unwrap_or(0.0));
+                let whole = |us: Option<f64>| us.map(|us| us.round() as u64);
+                vfx.gpu_us.simulate = whole(simulate);
+                vfx.gpu_us.sort = whole(sort);
+                vfx.gpu_us.draw = whole(draw);
                 if let Some(t) = &self.telemetry {
-                    t.set_timing(simulate.map(|ms| ms * 1000.0), sort.map(|ms| ms * 1000.0));
+                    t.set_timing(simulate, sort, draw, timing);
                 }
             }
         }

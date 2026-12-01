@@ -110,15 +110,19 @@ fn m11_live_vfx_artist_builds_an_effect() {
         );
     }
     let stats = check.ok("vfx.stats", json!({}));
-    if let Err(why) = check_stats(&stats, BUDGET_MS) {
-        panic!("{why}: {stats}");
+    match check_stats(&stats, BUDGET_MS) {
+        Ok(notes) => notes
+            .iter()
+            .for_each(|n| eprintln!("m11 live gate: {n}: {stats}")),
+        Err(why) => panic!("{why}: {stats}"),
     }
 }
 
-/// Holds a `vfx.stats` result to the gate: counts read back, every instance's emitters alive,
-/// and the particle passes' GPU time within `budget_ms`. A required measurement that is missing
-/// fails, naming it (never counted as 0).
-fn check_stats(stats: &Value, budget_ms: f64) -> Result<(), String> {
+/// Holds a `vfx.stats` result to the gate: counts read back, every instance's emitters alive and
+/// dropping no spawns, and the particle work's GPU time (simulate, sort and draw) within
+/// `budget_ms`. A required measurement that is missing fails, naming it (never counted as 0).
+/// Returns notes for the log: what the gate could not measure on this GPU.
+fn check_stats(stats: &Value, budget_ms: f64) -> Result<Vec<String>, String> {
     if !stats["counts_frame"].is_u64() {
         return Err("counts_frame missing: the particle counts were not read back".into());
     }
@@ -129,16 +133,18 @@ fn check_stats(stats: &Value, budget_ms: f64) -> Result<(), String> {
     for instance in instances {
         check_emitters(instance)?;
     }
-    let ms = particle_gpu_ms(&stats["gpu_us"])?;
+    let (ms, notes) = particle_gpu_ms(&stats["gpu_us"])?;
     if ms > budget_ms {
         return Err(format!(
-            "particle passes over budget: {ms:.3} ms GPU > {budget_ms} ms"
+            "particle GPU time over budget: {ms:.3} ms > {budget_ms} ms"
         ));
     }
-    Ok(())
+    Ok(notes)
 }
 
-/// Every emitter of `instance` has counts read back and particles alive.
+/// Every emitter of `instance` has counts read back, particles alive, and no spawn dropped.
+/// `dropped` counts since the instance started, so the run's total is checked: a burst that
+/// overflowed the pool in the first frames counts even if the last frames dropped nothing.
 fn check_emitters(instance: &Value) -> Result<(), String> {
     let entity = &instance["entity"];
     let emitters = instance["emitters"]
@@ -149,35 +155,59 @@ fn check_emitters(instance: &Value) -> Result<(), String> {
     }
     for emitter in emitters {
         let name = &emitter["name"];
-        let alive = emitter["alive"].as_u64().ok_or_else(|| {
-            format!("alive missing: emitter {name} of {entity}'s counts were not read back")
-        })?;
-        if alive == 0 {
+        let count = |field: &str| {
+            emitter[field].as_u64().ok_or_else(|| {
+                format!("{field} missing: emitter {name} of {entity}'s counts were not read back")
+            })
+        };
+        if count("alive")? == 0 {
             return Err(format!("emitter {name} of {entity} has no particles alive"));
+        }
+        let dropped = count("dropped")?;
+        if dropped > 0 {
+            return Err(format!(
+                "emitter {name} of {entity} dropped {dropped} spawns: its pool is too small"
+            ));
         }
     }
     Ok(())
 }
 
-/// The particle passes' GPU time (ms) from `vfx.stats`' `gpu_us`. Perf mode times
-/// `sparx.simulate` and `sparx.sort` every frame (the sort pass runs even when nothing sorts), so
-/// both are required; `draw` is optional (always null: the sprites draw inside the forward pass)
-/// and counted when present.
-fn particle_gpu_ms(gpu_us: &Value) -> Result<f64, String> {
+/// The particle work's GPU time (ms) from `vfx.stats`' `gpu_us`, and notes on what wasn't
+/// measurable. Perf mode times `sparx.simulate` and `sparx.sort` every frame (the sort pass runs
+/// even when nothing sorts), so both are required. `draw` is required where `draw_timing` says it
+/// was `measured`; a GPU that can't time draws inside a pass (`unsupported`, Apple GPUs) passes
+/// that part with a note; `off` (no perf mode) fails, as the gate needs perf mode.
+fn particle_gpu_ms(gpu_us: &Value) -> Result<(f64, Vec<String>), String> {
     let simulate = required_us(gpu_us, "simulate")?;
     let sort = required_us(gpu_us, "sort")?;
-    let draw = match &gpu_us["draw"] {
-        Value::Null => 0.0,
-        _ => required_us(gpu_us, "draw")?,
+    let (draw, notes) = match gpu_us["draw_timing"].as_str() {
+        Some("measured") => (required_us(gpu_us, "draw")?, Vec::new()),
+        Some("unsupported") => (
+            0.0,
+            vec![
+                "draw not measurable on this GPU: see plans/M7-terra.md 7.0b2 (the budget \
+                 covers simulate and sort only)"
+                    .to_owned(),
+            ],
+        ),
+        Some("off") => {
+            return Err("gpu_us.draw_timing is off: the gate needs perf mode".into());
+        }
+        _ => return Err("gpu_us.draw_timing missing: vfx.stats is too old".into()),
     };
-    Ok((simulate + sort + draw) / 1000.0)
+    Ok(((simulate + sort + draw) / 1000.0, notes))
 }
 
 /// `gpu_us.<pass>` (µs): an error naming it when it is missing, not a number or negative.
 fn required_us(gpu_us: &Value, pass: &str) -> Result<f64, String> {
+    let what = match pass {
+        "draw" => "draw".to_owned(),
+        _ => format!("{pass} pass"),
+    };
     let us = gpu_us[pass]
         .as_f64()
-        .ok_or_else(|| format!("gpu_us.{pass} missing: the particle {pass} pass was not timed"))?;
+        .ok_or_else(|| format!("gpu_us.{pass} missing: the particle {what} was not timed"))?;
     if us < 0.0 {
         return Err(format!("gpu_us.{pass} is negative ({us} µs)"));
     }
@@ -190,11 +220,14 @@ mod checker {
 
     use super::{BUDGET_MS, check_stats};
 
-    /// A full sample: counts read back, one emitter alive, both passes timed (0.2 ms).
+    /// A full sample: counts read back, one emitter alive and dropping nothing, the three
+    /// particle measurements timed (0.25 ms).
     fn complete() -> Value {
         json!({
             "counts_frame": 118,
-            "gpu_us": {"simulate": 150.0, "sort": 50.0, "draw": null},
+            "gpu_us": {
+                "simulate": 150.0, "sort": 50.0, "draw": 50.0, "draw_timing": "measured"
+            },
             "instances": [{
                 "entity": 7,
                 "effect": "asset:0b5c3f9e",
@@ -216,7 +249,7 @@ mod checker {
 
     #[test]
     fn a_complete_sample_within_budget_passes() {
-        assert_eq!(check_stats(&complete(), BUDGET_MS), Ok(()));
+        assert_eq!(check_stats(&complete(), BUDGET_MS), Ok(Vec::new()));
     }
 
     #[test]
@@ -249,12 +282,78 @@ mod checker {
     }
 
     #[test]
-    fn a_draw_time_is_optional_but_counted_when_present() {
+    fn a_missing_draw_time_fails_naming_it() {
         let mut stats = complete();
+        stats["gpu_us"]["draw"] = Value::Null;
+        fails_with(
+            &stats,
+            "gpu_us.draw missing: the particle draw was not timed",
+        );
         stats["gpu_us"].as_object_mut().unwrap().remove("draw");
-        assert_eq!(check_stats(&stats, BUDGET_MS), Ok(()));
-        stats["gpu_us"]["draw"] = json!(110.0);
+        fails_with(&stats, "gpu_us.draw missing");
+    }
+
+    #[test]
+    fn the_draw_time_counts_toward_the_budget() {
+        let mut stats = complete();
+        // 150 + 50 + 100 µs is the budget exactly; one more µs of drawing is over it.
+        stats["gpu_us"]["draw"] = json!(100.0);
+        assert_eq!(check_stats(&stats, BUDGET_MS), Ok(Vec::new()));
+        stats["gpu_us"]["draw"] = json!(101.0);
         fails_with(&stats, "over budget");
+    }
+
+    #[test]
+    fn an_unmeasurable_draw_passes_but_names_the_gap() {
+        let mut stats = complete();
+        stats["gpu_us"]["draw"] = Value::Null;
+        stats["gpu_us"]["draw_timing"] = json!("unsupported");
+        let notes = check_stats(&stats, BUDGET_MS).expect("simulate and sort are within budget");
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        assert!(
+            notes[0].contains("draw not measurable on this GPU: see plans/M7-terra.md 7.0b2"),
+            "{notes:?}"
+        );
+        // Simulate and sort still count on such a GPU.
+        stats["gpu_us"]["sort"] = json!(160.0);
+        fails_with(&stats, "over budget");
+    }
+
+    #[test]
+    fn draw_timing_off_or_missing_fails() {
+        let mut stats = complete();
+        stats["gpu_us"]["draw_timing"] = json!("off");
+        fails_with(
+            &stats,
+            "gpu_us.draw_timing is off: the gate needs perf mode",
+        );
+        stats["gpu_us"]
+            .as_object_mut()
+            .unwrap()
+            .remove("draw_timing");
+        fails_with(&stats, "gpu_us.draw_timing missing");
+    }
+
+    #[test]
+    fn dropped_spawns_fail_naming_the_emitter() {
+        let mut stats = complete();
+        stats["instances"][0]["emitters"][0]["dropped"] = json!(3);
+        fails_with(
+            &stats,
+            "emitter \"sparkle\" of 7 dropped 3 spawns: its pool is too small",
+        );
+    }
+
+    #[test]
+    fn a_missing_dropped_count_fails_naming_it() {
+        let mut stats = complete();
+        stats["instances"][0]["emitters"][0]["dropped"] = Value::Null;
+        fails_with(&stats, "dropped missing");
+        stats["instances"][0]["emitters"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("dropped");
+        fails_with(&stats, "dropped missing");
     }
 
     #[test]

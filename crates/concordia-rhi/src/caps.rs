@@ -161,6 +161,11 @@ impl TimestampGranularity {
     pub fn times_passes(self) -> bool {
         self >= Self::StageBoundary
     }
+
+    /// True if draws inside a render pass can be timed without splitting it.
+    pub fn times_draws(self) -> bool {
+        self >= Self::DrawBoundary
+    }
 }
 
 /// Features to hide from a device, so one machine can test every fallback path.

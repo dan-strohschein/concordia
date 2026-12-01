@@ -3,6 +3,82 @@ source: crates/concordia-app/tests/vfx_frames.rs
 expression: schema
 ---
 {
+  "$defs": {
+    "DrawTiming": {
+      "description": "Whether a frame's particle draws were timed (ADR-0089 amendment, 2026-12-01).",
+      "oneOf": [
+        {
+          "const": "off",
+          "description": "Perf mode is off."
+        },
+        {
+          "const": "unsupported",
+          "description": "Perf mode is on, but the device can't time draws inside a render pass (it samples only\nat encoder boundaries, as Apple GPUs do; M7 7.0b2 plans a replay measurement for them)."
+        },
+        {
+          "const": "measured",
+          "description": "Each span of particle draws in the forward pass was timed, and `draw_us` is their sum."
+        }
+      ],
+      "title": "DrawTiming",
+      "x-concordia-type": "DrawTiming"
+    },
+    "VfxGpuTime": {
+      "additionalProperties": false,
+      "description": "A frame's particle GPU time (whole µs, since `RenderStats` is `Eq`): the passes, and the draws\ninside the forward pass.",
+      "properties": {
+        "draw": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "maximum": 18446744073709551615,
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "description": "The particle draws (sprites, ribbons, meshes): the sum of their spans in the forward pass,\nwhen `draw_timing` is `measured`."
+        },
+        "draw_timing": {
+          "$ref": "#/$defs/DrawTiming",
+          "description": "Whether the draws were timed (`unsupported` where the device can't time inside a pass)."
+        },
+        "simulate": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "maximum": 18446744073709551615,
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "description": "`sparx.simulate`."
+        },
+        "sort": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "maximum": 18446744073709551615,
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "description": "`sparx.sort`."
+        }
+      },
+      "required": [
+        "draw_timing"
+      ],
+      "title": "VfxGpuTime",
+      "type": "object",
+      "x-concordia-type": "VfxGpuTime"
+    }
+  },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "A frame's particle totals.",
@@ -53,17 +129,8 @@ expression: schema
       "type": "integer"
     },
     "gpu_us": {
-      "anyOf": [
-        {
-          "type": "null"
-        },
-        {
-          "maximum": 18446744073709551615,
-          "minimum": 0,
-          "type": "integer"
-        }
-      ],
-      "description": "The particle passes' GPU time (`sparx.simulate` and `sparx.sort`, whole µs), when the\nframe's passes were timed (perf mode)."
+      "$ref": "#/$defs/VfxGpuTime",
+      "description": "The particle work's GPU time (whole µs), each part when the frame was timed (perf mode)."
     },
     "instances": {
       "description": "Effect instances simulated.",
@@ -74,7 +141,8 @@ expression: schema
   },
   "required": [
     "instances",
-    "emitters"
+    "emitters",
+    "gpu_us"
   ],
   "title": "VfxFrameStats",
   "type": "object",

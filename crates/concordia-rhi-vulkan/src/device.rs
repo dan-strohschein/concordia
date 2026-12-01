@@ -1012,10 +1012,7 @@ impl Inner {
         signals.extend(extra.signals);
         let queries = match (&on_time, self.caps.timestamp_granularity) {
             (Some(_), TimestampGranularity::None) | (None, _) => None,
-            (Some(_), granularity) => Some(Queries::plan(
-                &submit.commands.commands,
-                granularity.times_passes(),
-            )),
+            (Some(_), granularity) => Some(Queries::plan(&submit.commands.commands, granularity)),
         };
         let pool = queries
             .as_ref()

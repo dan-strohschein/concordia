@@ -50,8 +50,12 @@ pub struct ParticleGpuTime {
     pub simulate: Option<f64>,
     /// `sparx.sort`: the view-depth sorts.
     pub sort: Option<f64>,
-    /// The sprite draws (inside the forward pass, so not timed on their own yet: always null).
+    /// The particle draws (sprites, ribbons and meshes) inside the forward pass: the sum of
+    /// their spans' times, when `draw_timing` is `measured`.
     pub draw: Option<f64>,
+    /// Whether the draws were timed: `off` without perf mode, `unsupported` where the device
+    /// can't time draws inside a render pass (Apple GPUs).
+    pub draw_timing: super::DrawTiming,
 }
 
 /// One effect instance.
@@ -146,7 +150,8 @@ fn result(telemetry: Option<&TelemetryFrame>, instances: Vec<InstanceStats>) -> 
         gpu_us: ParticleGpuTime {
             simulate: telemetry.and_then(|t| t.simulate_us),
             sort: telemetry.and_then(|t| t.sort_us),
-            draw: None,
+            draw: telemetry.and_then(|t| t.draw_us),
+            draw_timing: telemetry.map(|t| t.draw_timing).unwrap_or_default(),
         },
         instances,
     }
@@ -203,5 +208,28 @@ fn instance(
             pool_reset: s.pool_reset.clone(),
         }),
         emitters,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::DrawTiming;
+
+    #[test]
+    fn gpu_time_reports_the_draws_and_how_they_were_timed() {
+        let frame = TelemetryFrame {
+            counts_frame: 4,
+            simulate_us: Some(120.0),
+            sort_us: Some(30.0),
+            draw_us: Some(45.5),
+            draw_timing: DrawTiming::measured,
+            ..TelemetryFrame::default()
+        };
+        let gpu = result(Some(&frame), Vec::new()).gpu_us;
+        assert_eq!(gpu.draw, Some(45.5));
+        assert_eq!(gpu.draw_timing, DrawTiming::measured);
+        let none = result(None, Vec::new()).gpu_us;
+        assert_eq!((none.draw, none.draw_timing), (None, DrawTiming::off));
     }
 }

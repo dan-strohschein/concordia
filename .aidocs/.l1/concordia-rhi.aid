@@ -373,7 +373,7 @@
 @purpose These caps with `mask`'s features hidden
 @sig (self, mask: CapsMask) -> RhiCaps
 @source_file crates/concordia-rhi/src/caps.rs
-@source_line 243
+@source_line 248
 
 ---
 
@@ -382,14 +382,14 @@
 @sig (self, requirement: Requirement) -> [str]
 @calls [RhiCaps.missing_for_m1]
 @source_file crates/concordia-rhi/src/caps.rs
-@source_line 281
+@source_line 286
 
 ---
 
 @fn RhiCaps.missing_for_m1
 @sig (self) -> [str]
 @source_file crates/concordia-rhi/src/caps.rs
-@source_line 287
+@source_line 292
 
 ---
 
@@ -401,7 +401,7 @@
   | CommandBuffer — Only a whole submission's start and end
   | StageBoundary — At encoder (stage) boundaries: enough to time each render-graph pass
   | DrawBoundary — Between individual draws and dispatches
-@methods times_passes
+@methods times_passes, times_draws
 @implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize]
 @source_file crates/concordia-rhi/src/caps.rs
 @source_line 148
@@ -413,6 +413,14 @@
 @sig (self) -> bool
 @source_file crates/concordia-rhi/src/caps.rs
 @source_line 161
+
+---
+
+@fn TimestampGranularity.times_draws
+@purpose True if draws inside a render pass can be timed without splitting it
+@sig (self) -> bool
+@source_file crates/concordia-rhi/src/caps.rs
+@source_line 166
 
 ---
 
@@ -432,7 +440,7 @@
 @methods parse
 @implements [Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize]
 @source_file crates/concordia-rhi/src/caps.rs
-@source_line 169
+@source_line 174
 
 ---
 
@@ -441,7 +449,7 @@
 @sig (names: str) -> CapsMask ! RhiError
 @calls [RhiError.invalid]
 @source_file crates/concordia-rhi/src/caps.rs
-@source_line 205
+@source_line 210
 
 ---
 
@@ -452,7 +460,7 @@
   | M1 — M1 rendering: 4x MSAA and bindless resources
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-rhi/src/caps.rs
-@source_line 236
+@source_line 241
 
 ---
 
@@ -663,6 +671,8 @@
   | TemporalScale(TemporalScale) — Upscales one frame with a device-provided temporal scaler (outside render passes)
   | BeginTimer(TimerScope) — Start timing the commands up to the next [`Command::EndTimer`] (outside render passes; no nesting)
   | EndTimer — Stop the open timer
+  | BeginDrawTimer(TimerScope) — Start timing the draws up to the next [`Command::EndDrawTimer`], inside a render pass (it may sit inside a...
+  | EndDrawTimer — Stop the open draw timer (inside the render pass it began in)
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-rhi/src/command.rs
 @source_line 179
@@ -676,7 +686,7 @@
   0: u32
 @implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 319
+@source_line 327
 
 ---
 
@@ -689,7 +699,7 @@
 @methods new, push, validate
 @implements [Debug, Clone, PartialEq, Default]
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 323
+@source_line 331
 
 ---
 
@@ -697,7 +707,7 @@
 @purpose An empty list
 @sig (label: impl Into[str]) -> CommandList
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 332
+@source_line 340
 
 ---
 
@@ -705,7 +715,7 @@
 @purpose Appends a command
 @sig (mut self, command: Command) -> CommandList
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 340
+@source_line 348
 
 ---
 
@@ -714,7 +724,7 @@
 @sig (self) -> None ! RhiError
 @calls [RhiError.invalid]
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 346
+@source_line 354
 
 ---
 
@@ -724,19 +734,20 @@
 @fields
   in_pass: bool
   timer: TimerScope?
+  draw_timer: TimerScope?
   scopes: set[TimerScope]
-@methods step, pass_step, timer_step, begin_timer, end_timer, finish
+@methods step, pass_step, timer_step, draw_timer_step, begin_timer, end_timer, finish
 @implements [Default]
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 379
+@source_line 387
 
 ---
 
 @fn Structure.step
 @sig (mut self, command: Command) -> None ! str
-@calls [Structure.timer_step, Structure.pass_step]
+@calls [Structure.timer_step, Structure.draw_timer_step, Structure.pass_step]
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 386
+@source_line 395
 
 ---
 
@@ -744,7 +755,7 @@
 @sig (mut self, command: Command) -> None ! str
 @calls [Viewport.validate, mesh_task_groups, TemporalScale.validate]
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 393
+@source_line 406
 
 ---
 
@@ -752,28 +763,35 @@
 @sig (mut self, command: Command) -> None ! str
 @calls [Structure.begin_timer, Structure.end_timer]
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 466
+@source_line 479
+
+---
+
+@fn Structure.draw_timer_step
+@sig (mut self, command: Command) -> None ! str
+@source_file crates/concordia-rhi/src/command.rs
+@source_line 489
 
 ---
 
 @fn Structure.begin_timer
 @sig (mut self, scope: TimerScope) -> None ! str
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 476
+@source_line 512
 
 ---
 
 @fn Structure.end_timer
 @sig (mut self) -> None ! str
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 489
+@source_line 525
 
 ---
 
 @fn Structure.finish
 @sig (self) -> None ! str
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 496
+@source_line 532
 
 ---
 
@@ -1904,7 +1922,7 @@
 @purpose Each count is 1..=[`MAX_MESH_TASK_GROUPS`] and the product at most [`MAX_MESH_TASK_GROUPS_TOTAL`]
 @sig (groups: [u32; 3]) -> None ! str
 @source_file crates/concordia-rhi/src/command.rs
-@source_line 363
+@source_line 371
 
 ---
 

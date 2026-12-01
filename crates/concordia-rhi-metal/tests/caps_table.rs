@@ -108,7 +108,14 @@ fn timestamp_granularity_follows_counter_support() {
     record.counter_sampling = vec![SamplingPoint::Stage, SamplingPoint::Draw];
     assert_eq!(
         caps_from_record(&record).timestamp_granularity,
-        TimestampGranularity::DrawBoundary
+        TimestampGranularity::StageBoundary,
+        "the backend samples only at encoder boundaries, so draw sampling adds nothing"
+    );
+    record.counter_sampling = vec![SamplingPoint::Draw];
+    assert_eq!(
+        caps_from_record(&record).timestamp_granularity,
+        TimestampGranularity::CommandBuffer,
+        "without stage sampling the backend can't time its encoders"
     );
     record.counter_sampling.clear();
     assert_eq!(

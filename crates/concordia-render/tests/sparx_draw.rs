@@ -384,6 +384,83 @@ fn particles_sort_with_translucent_surfaces() {
     }
 }
 
+/// Perf mode times each run of particle draws in the forward pass in its own draw-timer span
+/// (`sparx.draw`), in place: a sprite between two glass panels and one in front of both give two
+/// spans (the near panel draws between them), and the image is byte-identical to the untimed
+/// frame's, so the order against glass is unchanged (V5). Devices that can't time draws inside a
+/// pass (Apple GPUs) record no span.
+#[test]
+fn perf_mode_times_particle_draw_spans_in_place() {
+    let Some(mut r) = renderer() else { return };
+    let mut scene = scene_from(Vec3::new(0.0, 0.0, 6.0));
+    for (name, color, z) in [
+        ("near", [0.8, 0.0, 0.0, 0.5], 1.0),
+        ("far", [0.0, 0.0, 0.8, 0.5], -1.0),
+    ] {
+        let mut m = unlit(color);
+        m.alpha_mode = AlphaMode::Blend;
+        m.double_sided = true;
+        let m = scene.material(name, m);
+        scene.mesh(
+            "plane",
+            m,
+            Vec3::new(0.0, 0.0, z),
+            Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
+            Vec3::splat(3.0),
+        );
+    }
+    let material = white(&mut scene);
+    for (name, z) in [("between", 0.0f32), ("before", 1.5)] {
+        let sprites = Sprites {
+            size: [1.0, 1.0],
+            even: [0.0, 0.8, 0.0, 0.5],
+            renderer: "blend: PremultipliedAlpha, lighting: Unlit, facing: Camera, sort: ViewDepth"
+                .into(),
+            ..Sprites::default()
+        };
+        let effect = sprites.add(&mut scene, &material, name);
+        play(&mut scene, &effect, Vec3::new(0.0, 0.0, z), 0);
+    }
+    steps(&mut r, 1, 1);
+    let size = (SIZE, SIZE);
+    let (untimed, _) = common::render_timed(&mut r, &mut scene, size);
+    r.set_perf_mode(true);
+    let (timed, timing) = common::render_timed(&mut r, &mut scene, size);
+    assert!(
+        untimed.rgba == timed.rgba,
+        "timing the draws changed the image"
+    );
+    let names = r.stats().timed_passes;
+    let draw = concordia_render::sparx::DRAW_SPAN;
+    let spans: Vec<f64> = timing
+        .scopes
+        .iter()
+        .filter(|s| names.get(s.scope.0 as usize).is_some_and(|n| n == draw))
+        .map(|s| s.ms())
+        .collect();
+    let summed = concordia_render::perf::pass_times(&names, &timing)
+        .into_iter()
+        .filter(|p| p.name == draw)
+        .map(|p| p.gpu_ms)
+        .collect::<Vec<_>>();
+    match r.device().caps().timestamp_granularity.times_draws() {
+        true => {
+            assert_eq!(
+                spans.len(),
+                2,
+                "one span per run of particle draws: {names:?}"
+            );
+            assert!(spans.iter().sum::<f64>() > 0.0, "{spans:?}");
+            assert_eq!(
+                summed,
+                vec![spans.iter().sum::<f64>()],
+                "one summed pass time"
+            );
+        }
+        false => assert!(spans.is_empty(), "no span without draw timing: {names:?}"),
+    }
+}
+
 /// The vertex-pulling check (V2): sprites drawn by `DrawIndirect` from the finalized arguments
 /// give the same image as the same particles drawn directly with their alive counts.
 #[test]
@@ -821,6 +898,95 @@ fn sprite_draw_cost_is_reported() {
         forward(&with) - forward(&without),
         with["frame"],
         without["frame"],
+    );
+}
+
+/// The draw spans' own cost (reported): `panes` sprites each between glass panes, so the forward
+/// pass has `panes` particle spans, timed with and without the spans in alternating frames (perf
+/// mode both times); the median of adjacent pairs' forward-pass difference over the span count.
+#[test]
+#[ignore = "a measurement: run by hand with --ignored --nocapture"]
+fn draw_span_overhead_is_reported() {
+    let Some(mut r) = renderer() else { return };
+    if !r.device().caps().timestamp_granularity.times_draws() {
+        eprintln!("this device doesn't time draws: no spans to measure");
+        return;
+    }
+    r.set_perf_mode(true);
+    let panes = 32;
+    let mut scene = scene_from(Vec3::new(0.0, 0.0, 40.0));
+    let material = white(&mut scene);
+    for i in 0..panes {
+        let z = -(i as f32);
+        // A material each, so the panes don't batch into one instanced draw.
+        let mut glass = unlit([0.2, 0.3, 0.8, 0.3]);
+        glass.alpha_mode = AlphaMode::Blend;
+        glass.double_sided = true;
+        let glass = scene.material(&format!("glass{i}"), glass);
+        scene.mesh(
+            "plane",
+            glass,
+            Vec3::new(0.0, 0.0, z),
+            Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
+            Vec3::splat(6.0),
+        );
+        let sprites = Sprites {
+            size: [0.5, 0.5],
+            renderer: "blend: PremultipliedAlpha, lighting: Unlit, facing: Camera, sort: ViewDepth"
+                .into(),
+            ..Sprites::default()
+        };
+        let effect = sprites.add(&mut scene, &material, &format!("spark{i}"));
+        play(&mut scene, &effect, Vec3::new(0.0, 0.0, z - 0.5), 0);
+    }
+    steps(&mut r, 1, 1);
+    let size = (1920, 1080);
+    let mut forward = |r: &mut Renderer, spans: bool| {
+        r.set_draw_timers(spans);
+        let (_, timing) = common::render_timed(r, &mut scene, size);
+        let names = r.stats().timed_passes;
+        let n = names
+            .iter()
+            .filter(|n| *n == concordia_render::sparx::DRAW_SPAN)
+            .count();
+        let times = concordia_render::perf::pass_times(&names, &timing);
+        let ms = |name: &str| {
+            times
+                .iter()
+                .find(|p| p.name == name)
+                .map_or(f64::NAN, |p| p.gpu_ms)
+        };
+        (ms("forward"), ms(concordia_render::sparx::DRAW_SPAN), n)
+    };
+    for _ in 0..30 {
+        forward(&mut r, true);
+    }
+    let (mut diffs, mut ratios, mut draws, mut spans) = (Vec::new(), Vec::new(), Vec::new(), 0);
+    for pair in 0..150 {
+        let first = pair % 2 == 0;
+        let a = forward(&mut r, first);
+        let b = forward(&mut r, !first);
+        let (on, off) = if first { (a, b) } else { (b, a) };
+        diffs.push(on.0 - off.0);
+        ratios.push(on.0 / off.0);
+        draws.push(on.1);
+        spans = on.2;
+    }
+    let median = |v: &mut Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        v[v.len() / 2]
+    };
+    let (diff, ratio, draw) = (median(&mut diffs), median(&mut ratios), median(&mut draws));
+    assert!(
+        spans > panes / 2,
+        "the panes split the particles into spans: {spans}"
+    );
+    eprintln!(
+        "{spans} draw spans in the forward pass ({:?}, 1920x1080): forward {:+.4} ms with the \
+         spans ({ratio:.4}x), {:.2} µs a span; the spans sum to {draw:.4} ms",
+        common::backend(),
+        diff,
+        diff * 1000.0 / spans.max(1) as f64,
     );
 }
 

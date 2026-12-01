@@ -93,3 +93,86 @@ fn timer_scopes_open_and_close_outside_render_passes() {
         "outside render passes",
     );
 }
+
+#[test]
+fn draw_timers_sit_inside_a_render_pass_and_a_pass_timer() {
+    list(vec![
+        Command::BeginTimer(TimerScope(0)),
+        begin_pass(),
+        Command::BeginDrawTimer(TimerScope(1)),
+        Command::EndDrawTimer,
+        Command::BeginDrawTimer(TimerScope(2)),
+        Command::EndDrawTimer,
+        Command::EndRenderPass,
+        Command::EndTimer,
+    ])
+    .validate()
+    .expect("two draw spans inside a timed pass");
+    list(vec![
+        begin_pass(),
+        Command::BeginDrawTimer(TimerScope(0)),
+        Command::EndDrawTimer,
+        Command::EndRenderPass,
+    ])
+    .validate()
+    .expect("a draw span without a pass timer");
+}
+
+#[test]
+fn draw_timers_open_and_close_inside_one_render_pass() {
+    rejected(
+        vec![
+            Command::BeginDrawTimer(TimerScope(0)),
+            Command::EndDrawTimer,
+        ],
+        "inside a render pass",
+    );
+    rejected(
+        vec![
+            begin_pass(),
+            Command::BeginDrawTimer(TimerScope(0)),
+            Command::EndRenderPass,
+            Command::EndDrawTimer,
+        ],
+        "draw timer TimerScope(0) not ended before the render pass ends",
+    );
+}
+
+#[test]
+fn draw_timers_pair_without_nesting_and_share_scope_ids() {
+    rejected(
+        vec![
+            begin_pass(),
+            Command::BeginDrawTimer(TimerScope(0)),
+            Command::BeginDrawTimer(TimerScope(1)),
+            Command::EndDrawTimer,
+            Command::EndDrawTimer,
+            Command::EndRenderPass,
+        ],
+        "no nesting",
+    );
+    rejected(
+        vec![begin_pass(), Command::EndDrawTimer, Command::EndRenderPass],
+        "EndDrawTimer without an open draw timer",
+    );
+    rejected(
+        vec![
+            Command::BeginTimer(TimerScope(3)),
+            begin_pass(),
+            Command::BeginDrawTimer(TimerScope(3)),
+            Command::EndDrawTimer,
+            Command::EndRenderPass,
+            Command::EndTimer,
+        ],
+        "used twice",
+    );
+}
+
+#[test]
+fn only_draw_boundary_devices_time_draws() {
+    use concordia_rhi::TimestampGranularity as G;
+    assert!(G::DrawBoundary.times_draws());
+    for g in [G::None, G::CommandBuffer, G::StageBoundary] {
+        assert!(!g.times_draws(), "{g:?}");
+    }
+}

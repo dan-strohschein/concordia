@@ -126,6 +126,8 @@ pub struct Renderer {
     /// Called when the frame being rendered reaches the display (set by `present_with`).
     callbacks: FrameCallbacks,
     perf_mode: bool,
+    /// Perf mode times particle draw spans where the device can (a test hook turns it off).
+    draw_timers: bool,
     /// Last frame's transforms, for motion vectors (4.3b2).
     motion: crate::motion::MotionHistory,
     /// Read each readback frame's motion vectors (`set_motion_readback`).
@@ -501,6 +503,7 @@ impl Renderer {
             surfaces: Vec::new(),
             callbacks: FrameCallbacks::default(),
             perf_mode: false,
+            draw_timers: true,
             motion: crate::motion::MotionHistory::default(),
             motion_readback: false,
             last_motion: None,
@@ -957,7 +960,17 @@ impl Renderer {
             (true, false) => PassTiming::unsupported,
             (true, true) => PassTiming::measured,
         };
-        (self.stats.pass_timing == PassTiming::measured).then(crate::perf::PassTimer::new)
+        let draws = self.draw_timers && self.device.caps().timestamp_granularity.times_draws();
+        if let Some(vfx) = self.stats.vfx.as_mut() {
+            use concordia_sparx::engine::DrawTiming;
+            vfx.gpu_us.draw_timing = match (self.stats.pass_timing, draws) {
+                (PassTiming::off, _) => DrawTiming::off,
+                (PassTiming::measured, true) => DrawTiming::measured,
+                _ => DrawTiming::unsupported,
+            };
+        }
+        (self.stats.pass_timing == PassTiming::measured)
+            .then(|| crate::perf::PassTimer::new().timing_draws(draws))
     }
 
     /// The device this renderer draws with.
@@ -968,6 +981,12 @@ impl Renderer {
     /// Turns perf mode on or off: when on (and the device can), each pass is timed on its own.
     pub fn set_perf_mode(&mut self, on: bool) {
         self.perf_mode = on;
+    }
+
+    /// Test hook: perf mode without the particle draw spans (to measure what they cost).
+    #[doc(hidden)]
+    pub fn set_draw_timers(&mut self, on: bool) {
+        self.draw_timers = on;
     }
 
     /// True if perf mode is on.

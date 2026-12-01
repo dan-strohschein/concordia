@@ -43,7 +43,7 @@ pub use stats::{
     EmitterStats, InstanceStats, ParticleGpuTime, ReloadReport, VfxStats, VfxStatsParams,
     VfxStatsResult,
 };
-pub use telemetry::{EmitterCounts, TelemetryFrame, VfxTelemetry};
+pub use telemetry::{DrawTiming, EmitterCounts, TelemetryFrame, VfxTelemetry};
 pub use triggers::TRIGGERS;
 
 /// `[vfx]`'s settings.

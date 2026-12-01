@@ -447,6 +447,25 @@ expression: schemas
           "title": "DiagnosticKind",
           "x-concordia-type": "DiagnosticKind"
         },
+        "DrawTiming": {
+          "description": "Whether a frame's particle draws were timed (ADR-0089 amendment, 2026-12-01).",
+          "oneOf": [
+            {
+              "const": "off",
+              "description": "Perf mode is off."
+            },
+            {
+              "const": "unsupported",
+              "description": "Perf mode is on, but the device can't time draws inside a render pass (it samples only\nat encoder boundaries, as Apple GPUs do; M7 7.0b2 plans a replay measurement for them)."
+            },
+            {
+              "const": "measured",
+              "description": "Each span of particle draws in the forward pass was timed, and `draw_us` is their sum."
+            }
+          ],
+          "title": "DrawTiming",
+          "x-concordia-type": "DrawTiming"
+        },
         "EmitterStats": {
           "additionalProperties": false,
           "description": "One emitter of an instance; counts are null until the renderer has read them back.",
@@ -595,7 +614,11 @@ expression: schemas
                   "type": "number"
                 }
               ],
-              "description": "The sprite draws (inside the forward pass, so not timed on their own yet: always null)."
+              "description": "The particle draws (sprites, ribbons and meshes) inside the forward pass: the sum of\ntheir spans' times, when `draw_timing` is `measured`."
+            },
+            "draw_timing": {
+              "$ref": "#/$defs/DrawTiming",
+              "description": "Whether the draws were timed: `off` without perf mode, `unsupported` where the device\ncan't time draws inside a render pass (Apple GPUs)."
             },
             "simulate": {
               "anyOf": [
@@ -620,6 +643,9 @@ expression: schemas
               "description": "`sparx.sort`: the view-depth sorts."
             }
           },
+          "required": [
+            "draw_timing"
+          ],
           "title": "ParticleGpuTime",
           "type": "object",
           "x-concordia-type": "ParticleGpuTime"

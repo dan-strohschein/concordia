@@ -42,7 +42,7 @@
 @type str
 @value "VK_KHR_swapchain_mutable_format"
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1219
+@source_line 1216
 
 ---
 
@@ -739,7 +739,7 @@
 @sig (self) -> RhiCaps
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1482
+@source_line 1479
 
 ---
 
@@ -747,7 +747,7 @@
 @sig (self) -> u64?
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1486
+@source_line 1483
 
 ---
 
@@ -756,7 +756,7 @@
 @calls [concordia-rhi.BufferDesc.validate, concordia-rhi.RhiError.invalid, create_buffer]
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1497
+@source_line 1494
 
 ---
 
@@ -765,7 +765,7 @@
 @calls [concordia-rhi.TextureDesc.validate, bindless_texture, create_texture]
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1541
+@source_line 1538
 
 ---
 
@@ -774,7 +774,7 @@
 @calls [create_heap]
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1562
+@source_line 1559
 
 ---
 
@@ -783,7 +783,7 @@
 @calls [concordia-rhi.TextureDesc.validate, requirements]
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1583
+@source_line 1580
 
 ---
 
@@ -792,7 +792,7 @@
 @calls [concordia-rhi.TextureDesc.validate, bindless_texture, stale, create_texture]
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1590
+@source_line 1587
 
 ---
 
@@ -801,7 +801,7 @@
 @calls [compute]
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1624
+@source_line 1621
 
 ---
 
@@ -810,7 +810,7 @@
 @calls [graphics]
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1636
+@source_line 1633
 
 ---
 
@@ -819,7 +819,7 @@
 @calls [concordia-rhi.MeshPipelineDesc.validate, mesh]
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1648
+@source_line 1645
 
 ---
 
@@ -828,7 +828,7 @@
 @calls [byte_range]
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1661
+@source_line 1658
 
 ---
 
@@ -837,7 +837,7 @@
 @calls [byte_range]
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1669
+@source_line 1666
 
 ---
 
@@ -846,7 +846,7 @@
 @calls [concordia-rhi.RhiError.invalid]
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1679
+@source_line 1676
 
 ---
 
@@ -854,7 +854,7 @@
 @sig (self, desc: AccelDesc, label: str) -> AccelerationStructure ! RhiError
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1690
+@source_line 1687
 
 ---
 
@@ -863,7 +863,7 @@
 @calls [concordia-rhi.RhiError.invalid]
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1698
+@source_line 1695
 
 ---
 
@@ -871,7 +871,7 @@
 @sig (self, accel: AccelerationStructure) -> None
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1709
+@source_line 1706
 
 ---
 
@@ -880,7 +880,7 @@
 @calls [concordia-rhi.RhiError.invalid]
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1720
+@source_line 1717
 
 ---
 
@@ -889,7 +889,7 @@
 @calls [timeline_semaphore]
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1731
+@source_line 1728
 
 ---
 
@@ -898,7 +898,7 @@
 @calls [error]
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1741
+@source_line 1738
 
 ---
 
@@ -906,7 +906,7 @@
 @sig (self, timeline: Timeline, value: u64, timeout: Duration) -> bool ! RhiError
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1750
+@source_line 1747
 
 ---
 
@@ -914,7 +914,7 @@
 @sig (self, submit: Submit) -> None ! RhiError
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1763
+@source_line 1760
 
 ---
 
@@ -922,7 +922,7 @@
 @sig (self, submit: Submit, on_gpu_time: GpuTimeCallback) -> None ! RhiError
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1767
+@source_line 1764
 
 ---
 
@@ -930,7 +930,7 @@
 @sig (self) -> None ! RhiError
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1775
+@source_line 1772
 
 ---
 
@@ -938,7 +938,7 @@
 @sig (self, buffer: Buffer) -> None
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1782
+@source_line 1779
 
 ---
 
@@ -946,7 +946,7 @@
 @sig (self, texture: Texture) -> None
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1793
+@source_line 1790
 
 ---
 
@@ -954,7 +954,7 @@
 @sig (self, heap: Heap) -> None
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1808
+@source_line 1805
 
 ---
 
@@ -962,7 +962,7 @@
 @sig (self, pipeline: Pipeline) -> None
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1819
+@source_line 1816
 
 ---
 
@@ -972,7 +972,7 @@
 @trait_impl Device
 @unsafe true
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1830
+@source_line 1827
 
 ---
 
@@ -981,7 +981,7 @@
 @calls [stale, concordia-rhi.RhiError.invalid, swapchain::plan]
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1851
+@source_line 1848
 
 ---
 
@@ -990,7 +990,7 @@
 @calls [concordia-rhi.CommandList.validate, stale, concordia-rhi.RhiError.invalid, binary_info]
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1893
+@source_line 1890
 
 ---
 
@@ -998,7 +998,7 @@
 @sig (self, surface: Surface) -> None
 @trait_impl Device
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1957
+@source_line 1954
 
 ---
 
@@ -1263,7 +1263,7 @@
 @fn Inner.submit_locked
 @purpose Records and submits under the lock; returns a timing callback to call (unlocked) at once when the submission can't...
 @sig (self, state: State, submit: Submit, on_time: GpuTimeCallback?, extra: Extra) -> GpuTimeCallback? ! RhiError
-@calls [waits, signals, Queries.plan, concordia-rhi.TimestampGranularity.times_passes, Inner.query_pool, Inner.command_buffer, Inner.record_and_submit, Inner.commit]
+@calls [waits, signals, Queries.plan, Inner.query_pool, Inner.command_buffer, Inner.record_and_submit, Inner.commit]
 @source_file crates/concordia-rhi-vulkan/src/device.rs
 @source_line 997
 
@@ -1273,7 +1273,7 @@
 @sig (self, state: State, cb: CommandBuffer, queries: (QueryPool, Queries)?, submit: Submit, (waits,signals): ([SemaphoreSubmitInfo], [SemaphoreSubmitInfo]), extra_inits: [Texture]) -> dict[Texture, TexState] ! RhiError
 @calls [error, record, semaphore_info]
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1069
+@source_line 1066
 
 ---
 
@@ -1282,7 +1282,7 @@
 @sig (self, state: State, states: dict[Texture, TexState], signal: [(Timeline, u64)]) -> None
 @calls [concordia-rhi.Slots.get_mut, Resources.timeline]
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1126
+@source_line 1123
 
 ---
 
@@ -1290,7 +1290,7 @@
 @sig (self, state: State) -> CommandBuffer ! RhiError
 @calls [error]
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1149
+@source_line 1146
 
 ---
 
@@ -1298,7 +1298,7 @@
 @sig (self, count: u32) -> QueryPool ! RhiError
 @calls [error]
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1165
+@source_line 1162
 
 ---
 
@@ -1306,7 +1306,7 @@
 @sig (self, semaphore: Semaphore, value: u64, timeout: Duration) -> bool ! RhiError
 @calls [gate, ExitGate.is_shut, ending, error]
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1174
+@source_line 1171
 
 ---
 
@@ -1314,7 +1314,7 @@
 @sig (self) -> None
 @trait_impl Quiesce
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1986
+@source_line 1983
 
 ---
 
@@ -1323,7 +1323,7 @@
 @calls [gate, ExitGate.begin_drop, Inner.retire, Wsi.destroy_surface, destroy_accel, free]
 @trait_impl Drop
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 2003
+@source_line 2000
 
 ---
 
@@ -1336,14 +1336,14 @@
 @methods fire
 @implements [Default]
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1200
+@source_line 1197
 
 ---
 
 @fn Reports.fire
 @sig (self) -> None
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1206
+@source_line 1203
 
 ---
 
@@ -1373,17 +1373,18 @@
   bound: Kind?
   in_pass: bool
   timer: TimerScope?
+  draw_timer: TimerScope? — The open draw timer (inside a render pass)
   pass_size: [NonZeroU32; 2]? — The open render pass's target size (width, height)
 @methods device, begin, abandon, finish, barrier, command, timestamp, buffer, texture, copy_buffer, copy_image, begin_pass, depth_resolve, resolve_target, set_pipeline, push, require, draw_mesh_tasks, draw, draw_indexed, draw_indirect, pass_size, set_viewport, set_scissor, copy_texture, dispatch_indirect
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 116
+@source_line 117
 
 ---
 
 @fn Recorder.device
 @sig (self) -> Device
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 140
+@source_line 143
 
 ---
 
@@ -1391,7 +1392,7 @@
 @sig (mut self, inits: [Texture]) -> None ! RhiError
 @calls [Recorder.device, Resources.texture, Recorder.barrier]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 144
+@source_line 147
 
 ---
 
@@ -1400,7 +1401,7 @@
 @sig (mut self) -> None
 @calls [Recorder.device]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 195
+@source_line 198
 
 ---
 
@@ -1408,7 +1409,7 @@
 @sig (mut self) -> None
 @calls [Recorder.device]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 203
+@source_line 206
 
 ---
 
@@ -1416,7 +1417,7 @@
 @sig (mut self, transitions: [Transition]) -> None ! RhiError
 @calls [Resources.texture, layout, range, global, Recorder.device]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 230
+@source_line 233
 
 ---
 
@@ -1424,7 +1425,7 @@
 @sig (mut self, command: Command) -> None ! RhiError
 @calls [Recorder.copy_buffer, Recorder.copy_image, Recorder.begin_pass, Recorder.device, Recorder.set_pipeline, Recorder.push, Recorder.draw, Recorder.draw_indexed, Recorder.draw_mesh_tasks, Recorder.require, Recorder.dispatch_indirect, Recorder.timestamp, Queries.begin, Recorder.draw_indirect, Recorder.set_viewport, Recorder.set_scissor, Recorder.copy_texture]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 257
+@source_line 260
 
 ---
 
@@ -1432,7 +1433,7 @@
 @sig (self, query: u32?) -> None
 @calls [Recorder.device]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 348
+@source_line 361
 
 ---
 
@@ -1440,7 +1441,7 @@
 @sig (self, handle: Buffer, usage: BufferUsage, needs: str) -> VkBuffer ! RhiError
 @calls [Resources.buffer, encode::invalid]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 362
+@source_line 376
 
 ---
 
@@ -1448,7 +1449,7 @@
 @sig (self, handle: Texture, usage: TextureUsage, needs: str) -> VkTexture ! RhiError
 @calls [Resources.texture, encode::invalid]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 378
+@source_line 392
 
 ---
 
@@ -1456,7 +1457,7 @@
 @sig (self, src: Buffer, src_offset: u64, dst: Buffer, dst_offset: u64, size: u64) -> None ! RhiError
 @calls [Recorder.buffer, within, Recorder.device]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 394
+@source_line 408
 
 ---
 
@@ -1465,7 +1466,7 @@
 @sig (self, buffer: Buffer, offset: u64, bytes_per_row: u32, texture: Texture, mip: u32, upload: bool) -> None ! RhiError
 @calls [Recorder.buffer, Recorder.texture, image_region, layout, copy_layout, Recorder.device]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 423
+@source_line 437
 
 ---
 
@@ -1473,7 +1474,7 @@
 @sig (mut self, desc: RenderPassDesc) -> None ! RhiError
 @calls [Recorder.texture, concordia-rhi.Format.is_depth, encode::invalid, shrink, load, store, Recorder.resolve_target, resolve_mode, layout, Recorder.depth_resolve, concordia-rhi.render_extent, Recorder.device]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 470
+@source_line 484
 
 ---
 
@@ -1482,7 +1483,7 @@
 @sig (self, info: RenderingAttachmentInfo, source: VkTexture, resolve: DepthResolveTarget) -> RenderingAttachmentInfo ! RhiError
 @calls [Recorder.texture, concordia-rhi.depth_resolve, layout]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 571
+@source_line 585
 
 ---
 
@@ -1490,7 +1491,7 @@
 @sig (self, source: VkTexture, resolve: Texture) -> VkTexture ! RhiError
 @calls [Recorder.texture, encode::invalid]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 592
+@source_line 606
 
 ---
 
@@ -1498,7 +1499,7 @@
 @sig (mut self, handle: Pipeline) -> None ! RhiError
 @calls [Resources.pipeline, encode::invalid, Recorder.device]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 611
+@source_line 625
 
 ---
 
@@ -1506,7 +1507,7 @@
 @sig (self, bytes: bytes) -> None
 @calls [Recorder.device]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 632
+@source_line 646
 
 ---
 
@@ -1514,7 +1515,7 @@
 @sig (self, kind: Kind) -> None ! RhiError
 @calls [encode::invalid]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 645
+@source_line 659
 
 ---
 
@@ -1523,7 +1524,7 @@
 @sig (self, groups: [u32; 3]) -> None ! RhiError
 @calls [Recorder.require]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 653
+@source_line 667
 
 ---
 
@@ -1531,7 +1532,7 @@
 @sig (self, vertices: Range[u32], instances: Range[u32]) -> None ! RhiError
 @calls [Recorder.require, span, Recorder.device]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 666
+@source_line 680
 
 ---
 
@@ -1539,7 +1540,7 @@
 @sig (self, indices: Buffer, offset: u64, count: u32, instances: Range[u32]) -> None ! RhiError
 @calls [Recorder.require, Recorder.buffer, encode::invalid, within, span, Recorder.device]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 681
+@source_line 695
 
 ---
 
@@ -1548,7 +1549,7 @@
 @sig (self, indices: Buffer?, args: Buffer, offset: u64) -> None ! RhiError
 @calls [Recorder.require, Resources.buffer, concordia-rhi.indirect_args, Recorder.buffer, Recorder.device]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 708
+@source_line 722
 
 ---
 
@@ -1556,7 +1557,7 @@
 @sig (self) -> [NonZeroU32; 2] ! RhiError
 @calls [encode::invalid]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 743
+@source_line 757
 
 ---
 
@@ -1565,7 +1566,7 @@
 @sig (self, viewport: Viewport) -> None ! RhiError
 @calls [concordia-rhi.viewport_in, Recorder.pass_size, flipped_viewport, Recorder.device]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 749
+@source_line 763
 
 ---
 
@@ -1573,7 +1574,7 @@
 @sig (self, rect: Rect) -> None ! RhiError
 @calls [concordia-rhi.scissor_in, Recorder.pass_size, Recorder.device]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 757
+@source_line 771
 
 ---
 
@@ -1582,7 +1583,7 @@
 @sig (self, (src,from): (Texture, TextureOrigin), (dst,to): (Texture, TextureOrigin), extent: [NonZeroU32; 3]) -> None ! RhiError
 @calls [Resources.texture, concordia-rhi.texture_copy, copy_layout, aspect, Recorder.device, layout]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 776
+@source_line 790
 
 ---
 
@@ -1590,7 +1591,7 @@
 @sig (self, buffer: Buffer, offset: u64) -> None ! RhiError
 @calls [Recorder.require, Recorder.buffer, encode::invalid, within, Recorder.device]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 833
+@source_line 847
 
 ---
 
@@ -2292,10 +2293,11 @@
 ---
 
 @fn Queries.plan
-@purpose The queries for `commands`, with scopes only if the device times passes
-@sig (commands: [Command], scopes: bool) -> Queries
+@purpose The queries for `commands` at `granularity`: pass scopes if it times passes, and draw scopes (inside render passes)...
+@sig (commands: [Command], granularity: TimestampGranularity) -> Queries
+@calls [concordia-rhi.TimestampGranularity.times_passes, concordia-rhi.TimestampGranularity.times_draws]
 @source_file crates/concordia-rhi-vulkan/src/timing.rs
-@source_line 17
+@source_line 18
 
 ---
 
@@ -2303,7 +2305,7 @@
 @purpose The query `BeginTimer(scope)` writes, if timed
 @sig (self, scope: TimerScope) -> u32?
 @source_file crates/concordia-rhi-vulkan/src/timing.rs
-@source_line 35
+@source_line 37
 
 ---
 
@@ -2311,7 +2313,7 @@
 @purpose The query the `EndTimer` closing `scope` writes, if timed
 @sig (self, scope: TimerScope) -> u32?
 @source_file crates/concordia-rhi-vulkan/src/timing.rs
-@source_line 40
+@source_line 42
 
 ---
 
@@ -2319,7 +2321,7 @@
 @purpose The timing from each query's ticks (`None`: not available), `period_ns` per tick and the queue's `valid_bits`
 @sig (self, ticks: [u64?], period_ns: f32, valid_bits: u32) -> GpuTiming
 @source_file crates/concordia-rhi-vulkan/src/timing.rs
-@source_line 46
+@source_line 48
 
 ---
 
@@ -2945,7 +2947,7 @@
 @sig (instance: Instance, chosen: Candidate) -> bool
 @calls [Instance.has_surface]
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1222
+@source_line 1219
 
 ---
 
@@ -2954,14 +2956,14 @@
 @sig (semaphore: Semaphore) -> SemaphoreSubmitInfo
 @calls [semaphore_info]
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1232
+@source_line 1229
 
 ---
 
 @fn semaphore_info
 @sig (semaphore: Semaphore, value: u64) -> SemaphoreSubmitInfo
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1236
+@source_line 1233
 
 ---
 
@@ -2969,7 +2971,7 @@
 @sig (state: State, wait: [(Timeline, u64)]) -> [SemaphoreSubmitInfo] ! RhiError
 @calls [semaphore_info, Resources.timeline]
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1243
+@source_line 1240
 
 ---
 
@@ -2977,7 +2979,7 @@
 @sig (state: State, signal: [(Timeline, u64)]) -> [SemaphoreSubmitInfo] ! RhiError
 @calls [Resources.timeline, semaphore_info, concordia-rhi.RhiError.invalid]
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1252
+@source_line 1249
 
 ---
 
@@ -2985,7 +2987,7 @@
 @sig (device: Device, initial: u64) -> Semaphore ! RhiError
 @calls [error]
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1274
+@source_line 1271
 
 ---
 
@@ -2994,7 +2996,7 @@
 @sig (chosen: Candidate, instance: Instance, (presents,mutable_format): (bool, bool), caps: RhiCaps) -> Device ! RhiError
 @calls [error]
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1286
+@source_line 1283
 
 ---
 
@@ -3003,7 +3005,7 @@
 @sig (fns: Device?, dead: Dead) -> Dead
 @calls [destroy]
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1368
+@source_line 1365
 
 ---
 
@@ -3012,7 +3014,7 @@
 @sig (device: Device, queue: Queue, pool: CommandPool, record: fn(CommandBuffer) -> None) -> None ! RhiError
 @calls [error]
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1376
+@source_line 1373
 
 ---
 
@@ -3020,7 +3022,7 @@
 @purpose Records moving a 1×1 color `image` from `Undefined` to `General`, cleared to zero and visible to any later read
 @sig (device: Device, cb: CommandBuffer, image: Image) -> None
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1426
+@source_line 1423
 
 ---
 
@@ -3028,7 +3030,7 @@
 @sig (available: usize, offset: u64, len: u64) -> Range[usize] ! RhiError
 @calls [concordia-rhi.RhiError.invalid]
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1972
+@source_line 1969
 
 ---
 
@@ -3036,7 +3038,7 @@
 @purpose The error for a call made after the process began to end
 @sig () -> RhiError
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 1998
+@source_line 1995
 
 ---
 
@@ -3045,7 +3047,7 @@
 @sig (validation: Validation) -> ProbeRecord ! RhiError
 @calls [Instance.new, device::choose]
 @source_file crates/concordia-rhi-vulkan/src/device.rs
-@source_line 2104
+@source_line 2101
 
 ---
 
@@ -3061,7 +3063,7 @@
 @fn stale
 @sig (kind: str, index: u32, generation: u32) -> RhiError
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 73
+@source_line 74
 
 ---
 
@@ -3070,14 +3072,14 @@
 @sig (resources: Resources, commands: [Command]) -> dict[Texture, TexState] ! RhiError
 @calls [Resources.texture]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 82
+@source_line 83
 
 ---
 
 @fn textures_of
 @sig (command: Command) -> [Texture]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 93
+@source_line 94
 
 ---
 
@@ -3085,7 +3087,7 @@
 @sig (reason: impl Into[str]) -> RhiError
 @calls [concordia-rhi.RhiError.invalid]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 126
+@source_line 129
 
 ---
 
@@ -3093,7 +3095,7 @@
 @purpose A dependency on everything before by everything after, through all memory
 @sig () -> MemoryBarrier2
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 131
+@source_line 134
 
 ---
 
@@ -3101,7 +3103,7 @@
 @sig (range: Range[u32]) -> u32 ! RhiError
 @calls [encode::invalid]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 851
+@source_line 865
 
 ---
 
@@ -3109,21 +3111,21 @@
 @purpose A Y-up viewport: Vulkan's framebuffer y points down, so the height is negated (core since 1.1).
 @sig (v: Viewport) -> Viewport
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 859
+@source_line 873
 
 ---
 
 @fn shrink
 @sig (extent: Extent2D, t: VkTexture) -> None
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 870
+@source_line 884
 
 ---
 
 @fn resolve_mode
 @sig (format: Format) -> ResolveModeFlags
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 875
+@source_line 889
 
 ---
 
@@ -3131,7 +3133,7 @@
 @sig (buffer: VkBuffer, offset: u64, size: u64) -> None ! RhiError
 @calls [encode::invalid]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 882
+@source_line 896
 
 ---
 
@@ -3140,7 +3142,7 @@
 @sig (desc: TextureDesc, buffer: VkBuffer, offset: u64, bytes_per_row: u32, mip: u32) -> BufferImageCopy ! RhiError
 @calls [encode::invalid, concordia-rhi.Format.bytes_per_pixel, concordia-rhi.TextureDesc.mip_extent, within, aspect]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 893
+@source_line 907
 
 ---
 

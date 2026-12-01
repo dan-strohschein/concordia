@@ -130,6 +130,32 @@ fn pass_times_name_scopes_in_order() {
     assert_eq!(got, [("a", 0.0, 1.0), ("c", 1.5, 1.0)], "b never ran");
 }
 
+#[test]
+fn pass_times_sum_scopes_sharing_a_name() {
+    let names = ["forward", "sparx.draw", "sparx.draw"].map(str::to_owned);
+    let scope = |i, start_ms, end_ms| ScopeTime {
+        scope: TimerScope(i),
+        start_ms,
+        end_ms,
+    };
+    let timing = GpuTiming {
+        total_ms: Some(3.0),
+        scopes: vec![scope(1, 0.5, 0.75), scope(2, 1.0, 1.5), scope(0, 0.0, 2.0)],
+    };
+    let got: Vec<(String, f64, f64)> = pass_times(&names, &timing)
+        .into_iter()
+        .map(|p| (p.name, p.start_ms, p.gpu_ms))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("sparx.draw".to_owned(), 0.5, 0.75),
+            ("forward".to_owned(), 0.0, 2.0)
+        ],
+        "the draw spans are one entry, summed, starting at the first"
+    );
+}
+
 /// Submits `list` timed and waits for its timing.
 fn submit_timed(device: &dyn concordia_rhi::Device, list: &CommandList) -> GpuTiming {
     let (tx, rx) = mpsc::channel();

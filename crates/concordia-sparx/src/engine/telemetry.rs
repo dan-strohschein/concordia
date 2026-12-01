@@ -44,6 +44,25 @@ pub struct TelemetryFrame {
     pub simulate_us: Option<f64>,
     /// `sparx.sort`'s GPU time (µs), when timed.
     pub sort_us: Option<f64>,
+    /// The particle draws' GPU time inside the forward pass (µs, the sum of their spans), when
+    /// `draw_timing` is `measured`.
+    pub draw_us: Option<f64>,
+    /// Whether the particle draws were timed.
+    pub draw_timing: DrawTiming,
+}
+
+/// Whether a frame's particle draws were timed (ADR-0089 amendment, 2026-12-01).
+#[allow(non_camel_case_types)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub enum DrawTiming {
+    /// Perf mode is off.
+    #[default]
+    off,
+    /// Perf mode is on, but the device can't time draws inside a render pass (it samples only
+    /// at encoder boundaries, as Apple GPUs do; M7 7.0b2 plans a replay measurement for them).
+    unsupported,
+    /// Each span of particle draws in the forward pass was timed, and `draw_us` is their sum.
+    measured,
 }
 
 /// The renderer's side of `vfx.stats`: the latest counts read back, without waiting on the GPU.

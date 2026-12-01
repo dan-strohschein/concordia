@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use concordia_assets::AssetRef;
 use concordia_core::id::EntityId;
 use concordia_rhi::{Buffer, BufferDesc, BufferUsage, Command, Device, MemoryLocation};
-use concordia_sparx::engine::{EmitterCounts, TelemetryFrame, VfxTelemetry};
+use concordia_sparx::engine::{DrawTiming, EmitterCounts, TelemetryFrame, VfxTelemetry};
 
 use super::pool::{COUNTER_WORDS, counter};
 use crate::RenderError;
@@ -44,13 +44,22 @@ impl SparxTelemetry {
         }
     }
 
-    /// Records the particle passes' GPU time of the latest timed frame (µs).
-    pub fn set_timing(&self, simulate_us: Option<f64>, sort_us: Option<f64>) {
+    /// Records the particle GPU time of the latest frame whose timing arrived (µs): the passes,
+    /// the draws' spans summed, and whether the draws were timed.
+    pub fn set_timing(
+        &self,
+        simulate_us: Option<f64>,
+        sort_us: Option<f64>,
+        draw_us: Option<f64>,
+        draw_timing: DrawTiming,
+    ) {
         if let Ok(mut latest) = self.latest.lock()
             && let Some(frame) = latest.as_mut()
         {
             frame.simulate_us = simulate_us;
             frame.sort_us = sort_us;
+            frame.draw_us = draw_us;
+            frame.draw_timing = draw_timing;
         }
     }
 }

@@ -28,6 +28,7 @@ Backend-neutral GPU vocabulary and the `Device` trait (ADR-0040): validated desc
 - `RhiCaps::feature_sets` is sorted; `SampleCount` holds only 1/2/4/8.
 - `masked` only ever removes capabilities: mesh shaders take object shaders and the mesh output limits with them, the ray-tracing API takes hardware ray tracing, and masked timestamps leave at most `command_buffer`.
 - Timer scopes are paired, not nested, unique per list and outside render passes (`CommandList::validate`). A backend whose caps don't `times_passes()` ignores them and reports no scopes; one that does reports each scope once, in command order, in ms from the submission's first sample.
+- Draw timers (`BeginDrawTimer(scope)` / `EndDrawTimer`, ADR-0089's second amendment): paired inside one render pass, allowed inside a pass scope, not nested in each other, ids unique with the pass scopes'. Only caps that `times_draws()` (`draw_boundary`) sample them; others ignore them, and no backend splits a pass to time draws.
 - Indirect draws read one record; GPU-decided draw counts (count buffers, indirect command buffers) are later work (`later-backlog.md` §12). Our shaders take their bases from push constants and keep the records' first vertex and instance at 0. Viewports and scissors must lie inside the pass's targets; copies are single-sample, same format, not depth, inside both mips, and never overlap within one mip.
 
 ## How to test

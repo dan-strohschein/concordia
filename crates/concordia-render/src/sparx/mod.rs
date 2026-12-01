@@ -19,7 +19,7 @@ pub mod telemetry;
 mod tests;
 
 pub use bind::{InterfaceBinder, InterfaceResources};
-pub use effects::{SORT_PASS, SpriteDraws};
+pub use effects::{DRAW_SPAN, SORT_PASS, SpriteDraws};
 pub use sim::{
     DefinitionId, FrameInput, SIMULATE_PASS, SimFrame, SimInstance, SparxInitPush, SparxSim,
     SparxSimPush, add_simulate_pass,
