@@ -820,7 +820,7 @@
 @sig (mut self) -> Retained[BlitEncoder]
 @calls [Encoder.end]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 255
+@source_line 258
 
 ---
 
@@ -828,7 +828,7 @@
 @sig (mut self) -> (Retained[ComputeEncoder], MTLSize)
 @calls [Encoder.end, Table.raw, bindless_resources, Recorder.apply_push]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 269
+@source_line 272
 
 ---
 
@@ -836,7 +836,7 @@
 @sig (mut self, desc: RenderPassDesc) -> None ! RhiError
 @calls [Encoder.end, encode::texture_entry, concordia-rhi.render_extent, texture, load_action, concordia-rhi.depth_resolve, TimerPlan.attach_render, concordia-rhi.RhiError.invalid, Table.raw, bindless_resources, Recorder.apply_push]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 303
+@source_line 306
 
 ---
 
@@ -844,14 +844,14 @@
 @sig (mut self, pipeline: Pipeline) -> None ! RhiError
 @calls [concordia-rhi.Slots.get, set_render_state, concordia-rhi.RhiError.invalid, Recorder.compute]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 414
+@source_line 417
 
 ---
 
 @fn Recorder.apply_push
 @sig (self) -> None
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 462
+@source_line 465
 
 ---
 
@@ -860,7 +860,7 @@
 @sig (self) -> None ! RhiError
 @calls [concordia-rhi.RhiError.invalid]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 488
+@source_line 491
 
 ---
 
@@ -869,14 +869,14 @@
 @sig (self, groups: [u32; 3]) -> None ! RhiError
 @calls [concordia-rhi.RhiError.invalid]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 500
+@source_line 503
 
 ---
 
 @fn Recorder.draw
 @sig (self, vertices: Range[u32], instances: Range[u32]) -> None
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 522
+@source_line 525
 
 ---
 
@@ -884,7 +884,7 @@
 @sig (self, indices: Buffer, offset: u64, count: u32, instances: Range[u32]) -> None ! RhiError
 @calls [buffer]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 537
+@source_line 540
 
 ---
 
@@ -893,7 +893,7 @@
 @sig (self, indices: Buffer?, args: Buffer, offset: u64) -> None ! RhiError
 @calls [encode::buffer_entry, concordia-rhi.indirect_args, buffer]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 564
+@source_line 567
 
 ---
 
@@ -901,7 +901,7 @@
 @sig (self) -> [NonZeroU32; 2] ! RhiError
 @calls [concordia-rhi.RhiError.invalid]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 605
+@source_line 608
 
 ---
 
@@ -910,7 +910,7 @@
 @sig (self, viewport: Viewport) -> None ! RhiError
 @calls [concordia-rhi.viewport_in, Recorder.pass_size]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 611
+@source_line 614
 
 ---
 
@@ -918,7 +918,7 @@
 @sig (self, rect: Rect) -> None ! RhiError
 @calls [concordia-rhi.scissor_in, Recorder.pass_size]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 626
+@source_line 629
 
 ---
 
@@ -927,7 +927,7 @@
 @sig (mut self, (src,from): (Texture, TextureOrigin), (dst,to): (Texture, TextureOrigin), extent: [NonZeroU32; 3]) -> None ! RhiError
 @calls [encode::texture_entry, concordia-rhi.texture_copy, Recorder.blit]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 640
+@source_line 643
 
 ---
 
@@ -936,7 +936,7 @@
 @sig (mut self, scale: TemporalScale) -> None ! RhiError
 @calls [concordia-rhi.Slots.get, encode::texture_entry, concordia-rhi.temporal_scale, check_usage, Encoder.end, encode]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 681
+@source_line 684
 
 ---
 
@@ -944,7 +944,7 @@
 @sig (mut self, groups: [u32; 3]) -> None ! RhiError
 @calls [concordia-rhi.RhiError.invalid]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 720
+@source_line 723
 
 ---
 
@@ -952,7 +952,7 @@
 @sig (mut self, args: Buffer, offset: u64) -> None ! RhiError
 @calls [buffer, concordia-rhi.RhiError.invalid]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 736
+@source_line 739
 
 ---
 
@@ -1503,7 +1503,7 @@
 @fn load_action
 @sig (load: LoadOp) -> (MTLLoadAction, ClearValue?)
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 756
+@source_line 759
 
 ---
 
@@ -1511,7 +1511,7 @@
 @sig (inner: Inner, handle: Buffer) -> MtlBuffer ! RhiError
 @calls [encode::buffer_entry]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 764
+@source_line 767
 
 ---
 
@@ -1519,7 +1519,7 @@
 @sig (inner: Inner, handle: Buffer) -> BufferEntry ! RhiError
 @calls [concordia-rhi.Slots.get]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 768
+@source_line 771
 
 ---
 
@@ -1528,7 +1528,7 @@
 @sig (inner: Inner, handle: Texture, mip: u32) -> (MtlTexture, MTLSize) ! RhiError
 @calls [encode::texture_entry, concordia-rhi.RhiError.invalid, concordia-rhi.TextureDesc.mip_extent]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 780
+@source_line 783
 
 ---
 
@@ -1536,7 +1536,7 @@
 @sig (inner: Inner, handle: Texture) -> TextureEntry ! RhiError
 @calls [concordia-rhi.Slots.get]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 797
+@source_line 800
 
 ---
 
@@ -1544,7 +1544,7 @@
 @sig (inner: Inner, timeline: Timeline) -> MtlEvent ! RhiError
 @calls [concordia-rhi.Slots.get]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 808
+@source_line 811
 
 ---
 
@@ -1553,7 +1553,7 @@
 @sig (inner: Inner) -> impl Iterator[Item=ProtocolObject[dyn MTLResource]]
 @calls [concordia-rhi.Slots.values]
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 821
+@source_line 824
 
 ---
 
@@ -1561,7 +1561,7 @@
 @purpose Binds a render pipeline with its depth state and culling
 @sig (e: RenderEncoder, state: ProtocolObject[dyn MTLRenderPipelineState], depth: ProtocolObject[dyn MTLDepthStencilState]?, cull: MTLCullMode) -> None
 @source_file crates/concordia-rhi-metal/src/encode.rs
-@source_line 842
+@source_line 845
 
 ---
 
@@ -1700,10 +1700,10 @@
 ---
 
 @fn timestamp_granularity
-@purpose The finest timestamp sampling the record allows (command buffers can always be timed)
+@purpose The finest timestamp sampling this backend does on the record's device (command buffers can always be timed)
 @sig (record: ProbeRecord) -> TimestampGranularity
 @source_file crates/concordia-rhi-metal/src/record.rs
-@source_line 103
+@source_line 106
 
 ---
 

@@ -35,6 +35,10 @@ export type ShadowTechnique1 = "csm" | "vsm";
  */
 export type TemporalBackend = "off" | "own" | "metalfx";
 /**
+ * Whether the draws were timed (`unsupported` where the device can't time inside a pass).
+ */
+export type DrawTiming = "off" | "unsupported" | "measured";
+/**
  * How it was drawn.
  */
 export type ViewMode =
@@ -535,13 +539,28 @@ export interface VfxFrameStats {
    * Instance emitters simulated.
    */
   emitters: number;
-  /**
-   * The particle passes' GPU time (`sparx.simulate` and `sparx.sort`, whole µs), when the
-   * frame's passes were timed (perf mode).
-   */
-  gpu_us?: null | number;
+  gpu_us: VfxGpuTime;
   /**
    * Effect instances simulated.
    */
   instances: number;
+}
+/**
+ * The particle work's GPU time (whole µs), each part when the frame was timed (perf mode).
+ */
+export interface VfxGpuTime {
+  /**
+   * The particle draws (sprites, ribbons, meshes): the sum of their spans in the forward pass,
+   * when `draw_timing` is `measured`.
+   */
+  draw?: null | number;
+  draw_timing: DrawTiming;
+  /**
+   * `sparx.simulate`.
+   */
+  simulate?: null | number;
+  /**
+   * `sparx.sort`.
+   */
+  sort?: null | number;
 }

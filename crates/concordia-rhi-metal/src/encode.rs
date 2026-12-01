@@ -139,6 +139,9 @@ impl Recorder<'_> {
                     timer.end();
                 }
             }
+            // Apple GPUs sample only at encoder boundaries, and splitting the encoder to time draws
+            // would store and reload every attachment (ADR-0089 amendment): draw timers are ignored.
+            Command::BeginDrawTimer(_) | Command::EndDrawTimer => {}
             Command::BeginRenderPass(desc) => self.begin_pass(desc)?,
             Command::TemporalScale(scale) => self.temporal_scale(scale)?,
             Command::EndRenderPass => {

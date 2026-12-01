@@ -136,6 +136,7 @@ impl CompiledGraph {
                 record(&mut PassContext {
                     commands,
                     textures: &textures,
+                    timer: timer.as_deref_mut(),
                 })
                 .map_err(|error| GraphError::Record {
                     pass: pass.name.clone(),

@@ -216,6 +216,60 @@ fn render_stats_reports_vfx_totals() {
     insta::assert_json_snapshot!("vfx_frame_stats_schema", schema);
 }
 
+/// True if the test device times draws inside a render pass (Vulkan; not Apple GPUs).
+fn times_draws() -> bool {
+    concordia_rhi_select::choose_from_env(Default::default())
+        .ok()
+        .map(concordia_rhi_select::new_headless)
+        .and_then(Result::ok)
+        .is_some_and(|d| d.caps().timestamp_granularity.times_draws())
+}
+
+/// Perf mode times the particle draws like the passes: `gpu_us.draw` is present and positive in
+/// `render.stats` and `vfx.stats` where the device times draws (`draw_timing: measured`), null and
+/// `unsupported` where it can't; without perf mode all three times are null and `off`.
+#[test]
+fn particle_draw_time_is_reported_in_perf_mode_only() {
+    if !has_gpu() {
+        return;
+    }
+    for perf in [false, true] {
+        let mut fx = Fx::new(perf);
+        for _ in 0..5 {
+            fx.frame();
+        }
+        let render = fx.ok("render.stats", json!({}));
+        let frame_gpu = &render["frame"]["vfx"]["gpu_us"];
+        let stats = fx.stats();
+        for (gpu, whole) in [(frame_gpu, &render), (&stats["gpu_us"], &stats)] {
+            match (perf, times_draws()) {
+                (false, _) => {
+                    assert_eq!(gpu["draw_timing"], "off", "{whole:#}");
+                    for k in ["simulate", "sort", "draw"] {
+                        assert!(gpu[k].is_null(), "{k} without perf mode: {whole:#}");
+                    }
+                }
+                (true, measured) => {
+                    for k in ["simulate", "sort"] {
+                        assert!(gpu[k].as_f64().is_some(), "{k} in perf mode: {whole:#}");
+                    }
+                    match measured {
+                        true => {
+                            assert_eq!(gpu["draw_timing"], "measured", "{whole:#}");
+                            let draw = gpu["draw"].as_f64().unwrap_or(-1.0);
+                            assert!(draw > 0.0, "the sprites drew: {whole:#}");
+                        }
+                        false => {
+                            assert_eq!(gpu["draw_timing"], "unsupported", "{whole:#}");
+                            assert!(gpu["draw"].is_null(), "{whole:#}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn vfx_stats_reports_each_instance_from_the_telemetry() {
     if !has_gpu() {

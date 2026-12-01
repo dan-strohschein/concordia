@@ -312,6 +312,14 @@ pub enum Command {
     BeginTimer(TimerScope),
     /// Stop the open timer.
     EndTimer,
+    /// Start timing the draws up to the next [`Command::EndDrawTimer`], inside a render pass (it
+    /// may sit inside a [`Command::BeginTimer`] scope; draw timers don't nest in each other; the
+    /// scope id is unique across both kinds). Only devices whose granularity
+    /// [`times_draws`](crate::TimestampGranularity::times_draws) sample it; others ignore it, so
+    /// no backend splits a render pass to time draws (ADR-0089 amendment, 2026-12-01).
+    BeginDrawTimer(TimerScope),
+    /// Stop the open draw timer (inside the render pass it began in).
+    EndDrawTimer,
 }
 
 /// Names one timed range within a command list (unique per list).
@@ -379,6 +387,7 @@ fn mesh_task_groups(groups: [u32; 3]) -> Result<(), String> {
 struct Structure {
     in_pass: bool,
     timer: Option<TimerScope>,
+    draw_timer: Option<TimerScope>,
     scopes: std::collections::BTreeSet<TimerScope>,
 }
 
@@ -386,6 +395,10 @@ impl Structure {
     fn step(&mut self, command: &Command) -> Result<(), String> {
         match command {
             Command::BeginTimer(_) | Command::EndTimer => self.timer_step(command),
+            Command::BeginDrawTimer(_) | Command::EndDrawTimer => self.draw_timer_step(command),
+            Command::EndRenderPass if let Some(open) = self.draw_timer => Err(format!(
+                "draw timer {open:?} not ended before the render pass ends"
+            )),
             _ => self.pass_step(command),
         }
     }
@@ -470,6 +483,29 @@ impl Structure {
         match command {
             Command::BeginTimer(scope) => self.begin_timer(*scope),
             _ => self.end_timer(),
+        }
+    }
+
+    fn draw_timer_step(&mut self, command: &Command) -> Result<(), String> {
+        if !self.in_pass {
+            return Err("draw timers begin and end inside a render pass".into());
+        }
+        match (command, self.draw_timer) {
+            (Command::BeginDrawTimer(scope), Some(open)) => Err(format!(
+                "draw timer {scope:?} begins inside draw timer {open:?} (no nesting)"
+            )),
+            (Command::BeginDrawTimer(scope), None) if !self.scopes.insert(*scope) => {
+                Err(format!("timer {scope:?} is used twice"))
+            }
+            (Command::BeginDrawTimer(scope), None) => {
+                self.draw_timer = Some(*scope);
+                Ok(())
+            }
+            (_, None) => Err("EndDrawTimer without an open draw timer".into()),
+            (_, Some(_)) => {
+                self.draw_timer = None;
+                Ok(())
+            }
         }
     }
 

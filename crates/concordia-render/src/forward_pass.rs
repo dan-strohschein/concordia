@@ -20,6 +20,7 @@ use crate::CameraView;
 use crate::graph::{GraphTexture, PassContext, RenderGraph, Use};
 use crate::hzb::Hzb;
 use crate::meshlet_pass::{BucketDraw, MeshletJob};
+use crate::perf::PassTimer;
 use crate::pipelines::{DEPTH, HDR, MOTION};
 use crate::renderer::desc;
 use crate::shadow_pass::ShadowDraw;
@@ -39,6 +40,14 @@ pub(crate) struct Draw {
     /// The draw command when it isn't `vertices` × `instances` from 0 (Sparx's indirect sprite
     /// draws, M11 11.8).
     pub(crate) command: Option<Command>,
+}
+
+impl Draw {
+    /// True for a particle draw (sprites, ribbons and mesh particles: the only draws with their
+    /// own command).
+    pub(crate) fn is_particle(&self) -> bool {
+        self.command.is_some()
+    }
 }
 
 /// A pipeline and its push constants, for a one-call draw (the sky, the grid).
@@ -297,7 +306,7 @@ fn add_depth_part(
                     draw_buckets(buckets, &mut ctx.commands.commands, None);
                 }
                 PrepassPart::Normals(_, draws, buckets) => {
-                    let bound = draw_m1(draws, &mut ctx.commands.commands, None);
+                    let bound = draw_m1(draws, &mut ctx.commands.commands, None, None);
                     draw_buckets(buckets, &mut ctx.commands.commands, bound);
                 }
             }
@@ -522,7 +531,11 @@ fn add_part(
             ctx.commands.push(Command::BeginRenderPass(pass_desc(
                 ctx, part, targets, clear,
             )));
-            record(&contents, &mut ctx.commands.commands);
+            record(
+                &contents,
+                &mut ctx.commands.commands,
+                ctx.timer.as_deref_mut(),
+            );
             ctx.commands.push(Command::EndRenderPass);
             Ok(())
         })),
@@ -587,8 +600,9 @@ fn pass_desc(ctx: &PassContext<'_>, part: Part, t: Targets, clear: [f32; 4]) -> 
 }
 
 /// Records `c` in order: the sky, the opaque M1 draws, the buckets, the blended draws, the grid,
-/// the draw over everything.
-fn record(c: &Contents, commands: &mut Vec<Command>) {
+/// the draw over everything. With `timer` (perf mode), each run of particle draws is a draw-timer
+/// span (`sparx.draw`), in place: the order is unchanged (V5).
+fn record(c: &Contents, commands: &mut Vec<Command>, mut timer: Option<&mut PassTimer>) {
     let full = |draw: &FullDraw, vertices: u32, commands: &mut Vec<Command>| {
         if let Some((pipeline, push)) = draw {
             commands.extend([
@@ -603,20 +617,32 @@ fn record(c: &Contents, commands: &mut Vec<Command>) {
     };
     full(&c.sky, 3, commands);
     let opaque = c.draws.iter().take_while(|d| !d.blend).count();
-    let bound = draw_m1(&c.draws[..opaque], commands, None);
+    let bound = draw_m1(&c.draws[..opaque], commands, None, timer.as_deref_mut());
     let bound = draw_buckets(&c.buckets, commands, bound);
-    draw_m1(&c.draws[opaque..], commands, bound);
+    draw_m1(&c.draws[opaque..], commands, bound, timer);
     full(&c.grid, 6, commands);
     full(&c.over, 3, commands);
 }
 
 /// Records M1 draws, binding each one's pipeline when it changes; returns the pipeline left bound.
+/// With `timer`, each run of consecutive particle draws is one draw-timer span.
 fn draw_m1(
     draws: &[Draw],
     commands: &mut Vec<Command>,
     mut bound: Option<Pipeline>,
+    mut timer: Option<&mut PassTimer>,
 ) -> Option<Pipeline> {
+    let mut span = false;
     for draw in draws {
+        if let Some(t) = timer.as_deref_mut()
+            && draw.is_particle() != span
+        {
+            match span {
+                false => t.begin_draws(commands, crate::sparx::DRAW_SPAN),
+                true => t.end_draws(commands),
+            }
+            span = !span;
+        }
         if bound != Some(draw.pipeline) {
             commands.push(Command::SetPipeline(draw.pipeline));
             bound = Some(draw.pipeline);
@@ -626,6 +652,9 @@ fn draw_m1(
             vertices: 0..draw.vertices,
             instances: 0..draw.instances,
         }));
+    }
+    if let (Some(t), true) = (timer, span) {
+        t.end_draws(commands);
     }
     bound
 }

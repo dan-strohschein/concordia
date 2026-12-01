@@ -53,6 +53,7 @@ pub(crate) fn record(
         bound: None,
         in_pass: false,
         timer: None,
+        draw_timer: None,
         pass_size: None,
     };
     recorder.begin(inits)?;
@@ -119,6 +120,8 @@ struct Recorder<'a> {
     bound: Option<Kind>,
     in_pass: bool,
     timer: Option<TimerScope>,
+    /// The open draw timer (inside a render pass).
+    draw_timer: Option<TimerScope>,
     /// The open render pass's target size (width, height).
     pass_size: Option<[NonZeroU32; 2]>,
 }
@@ -327,6 +330,16 @@ impl Recorder<'_> {
                 self.timestamp(self.t.queries.zip(scope).and_then(|((_, q), s)| q.end(s)));
                 Ok(())
             }
+            Command::BeginDrawTimer(scope) => {
+                self.draw_timer = Some(*scope);
+                self.timestamp(self.t.queries.and_then(|(_, q)| q.begin(*scope)));
+                Ok(())
+            }
+            Command::EndDrawTimer => {
+                let scope = self.draw_timer.take();
+                self.timestamp(self.t.queries.zip(scope).and_then(|((_, q), s)| q.end(s)));
+                Ok(())
+            }
             Command::DrawIndirect { args, offset } => self.draw_indirect(None, *args, *offset),
             Command::DrawIndexedIndirect {
                 indices,
@@ -347,7 +360,8 @@ impl Recorder<'_> {
 
     fn timestamp(&self, query: Option<u32>) {
         if let (Some((pool, _)), Some(query)) = (self.t.queries, query) {
-            // SAFETY: timers sit outside render passes; the query was reset at the list's start.
+            // SAFETY: the query was reset at the list's start (outside any render pass); writing a
+            // timestamp is legal inside and outside render passes (draw timers sit inside).
             unsafe {
                 self.device().cmd_write_timestamp2(
                     self.t.cb,

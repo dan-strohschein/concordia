@@ -112,6 +112,17 @@ The full refinement (findings against the code, sub-phases, tests) comes next; t
 - **Not in this phase:** removing the Vulkan backend's global barrier between passes. The
   measurement shows today's serialized passes honestly; overlap is a renderer change of its own.
 
+### Phase 7.0b2: Particle draw time on stage-boundary GPUs (the replay measurement pass)
+- **Status:** planned; **approved by the author 2026-12-01.** Built after the in-pass draw timers (ADR-0089's second amendment, `m11/particle-draw-timer`) merge, as its own PR from `main`.
+- **Why:** perf mode now times the particle draws inside the forward pass with draw-boundary timestamps (`gpu_us.draw`, `draw_timing: measured`), but Apple GPUs sample only at encoder boundaries, so on the reference M3 Pro `draw_timing` is `unsupported` and the M11 live gate (Mac only) can't hold the draws to its 0.3 ms budget. Splitting the forward pass's encoder there was rejected: each split stores and reloads every attachment (about 0.25 GB at 1080p with 4× MSAA, 1.5–2 ms), many times what is measured.
+- **Design:** in timed perf frames on stage-boundary devices (and, behind a test/debug switch, on Vulkan, to validate it against the native timestamps), after `forward`, a `sparx.draw` pass re-issues **only the particle draws** (sprites, ribbons, mesh particles) with the same pipelines, push constants, commands and order, in their own timed encoder, into scratch colour targets of the forward pass's formats and sample count (cleared, `DontCare` stores: on a tile-based GPU they cost no bandwidth) with the frame's depth loaded for the depth test. `gpu_us.draw` is its time and `draw_timing` is `replayed`; the M11 checker accepts `replayed` like `measured`. Untimed frames never record it.
+- **Caveats (recorded with the numbers):**
+  - **Depth:** the forward pass stores its multisampled depth only when the frame keeps it (`keep_depth`) or for the early part; timed frames must store it (perf mode only), or the replay draws at 1× against the resolved depth with 1× pipeline variants, which isn't the same cost.
+  - **No interleaving effects:** the replay's draws aren't interleaved with the glass, so cache and tile state differ from the real frame; blending onto a cleared target costs what blending onto the scene does.
+  - **Cost:** a timed frame draws the particles twice (once more than a game would), so perf mode's frame time grows by about the draw time; normal frames are unchanged.
+- **Tests first:** the frame's image is byte-identical with and without the replay; the replay records only in timed perf frames; on Vulkan, the replayed `gpu_us.draw` agrees with the native in-pass timestamps within a measured tolerance for the brazier hall and the million motes (both numbers reported; the measured ratio is the tolerance's basis).
+- **Done when:** the tests pass on Vulkan, and on the pre-release list: the replay runs on the M3 Pro, the live gate budgets `draw` there, and the replayed time is recorded in the M11 plan.
+
 ### Phase 7.0c: M8's agent demo and performance (moved from M8 8.11d and 8.11e, 2026-11-28)
 The author moved these here so M8's perf targets are set and checked with 7.0b's measurement, on a quiet machine.
 - **M8's gate item 5, the agent demo:** Claude Code on the author's subscription, through MCP:

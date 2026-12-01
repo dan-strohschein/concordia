@@ -131,6 +131,9 @@ pub struct PassContext<'a> {
     /// Commands for the frame.
     pub commands: &'a mut concordia_rhi::CommandList,
     pub(crate) textures: &'a std::collections::BTreeMap<GraphTexture, Texture>,
+    /// The frame's pass timer, when its passes are timed (perf mode): a pass may time spans of
+    /// its draws with it.
+    pub(crate) timer: Option<&'a mut crate::perf::PassTimer>,
 }
 
 impl PassContext<'_> {
