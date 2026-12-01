@@ -4763,7 +4763,7 @@ Scene(
                 "DirectionalLight": (
                     angular_radius: 0.0,
                     color: (1.0, 0.96, 0.9),
-                    illuminance_lux: 500.0,
+                    illuminance_lux: 30.0,
                     shadows: Some((
                         cascades: 3,
                         depth_bias: 0.02,

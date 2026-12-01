@@ -237,10 +237,9 @@ fn lit_ribbons_receive_clustered_lights() {
 }
 
 /// Goldens of the ribbon renderer: a tapering camera-facing trail with stretched u, an additive
-/// tiled trail, and an axis-facing ribbon along a curve. Blessed on Metal only (pre-release
-/// testing); run with `--ignored`.
+/// tiled trail, and an axis-facing ribbon along a curve. Blessed on Metal (the M3
+/// Pro).
 #[test]
-#[ignore = "goldens blessed on Metal only: plans/README.md, pre-release testing"]
 fn ribbon_goldens() {
     let Some(mut r) = renderer() else { return };
     let eye = Vec3::new(0.0, 1.0, 6.0);

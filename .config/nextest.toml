@@ -49,6 +49,12 @@ slow-timeout = { period = "60s", terminate-after = 6 }
 filter = "binary_id(concordia-tests::integration) & test(/^m9_(quality|fallbacks|fog_hall)::/)"
 slow-timeout = { period = "60s", terminate-after = 40 }
 
+# M11's gate renders its scenes at tick 240 in a debug build (item 4: seven scenes twice each), and
+# its perf report plays them: past 10 minutes on the M3 Pro (Metal) when they share the GPU.
+[[profile.default.overrides]]
+filter = "binary_id(concordia-tests::integration) & test(/^m11_sparx(_perf)?::/)"
+slow-timeout = { period = "60s", terminate-after = 40 }
+
 # M9's perf report measures the atrium at four GI tiers through the perf runner (warm-up and
 # measured frames each; M9 9.10).
 [[profile.default.overrides]]

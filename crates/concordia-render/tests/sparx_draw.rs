@@ -550,9 +550,8 @@ fn no_effects_render_byte_identical_to_before() {
 }
 
 /// Golden: two layers of half-transparent sprites, sorted, the layers crossing at equal depths
-/// (ties by `Id`). Blessed on Metal only (pre-release testing); run with `--ignored`.
+/// (ties by `Id`). Blessed on Metal (the M3 Pro).
 #[test]
-#[ignore = "golden blessed on Metal only: plans/README.md, pre-release testing"]
 fn sorted_alpha_sprites_draw_back_to_front() {
     let Some(mut r) = renderer() else { return };
     let mut scene = scene_from(Vec3::new(0.0, 0.5, 5.0));
@@ -575,9 +574,8 @@ fn sorted_alpha_sprites_draw_back_to_front() {
 }
 
 /// Goldens of the sprite renderer: additive camera-facing sprites, velocity-stretched sprites
-/// and a flipbook. Blessed on Metal only (pre-release testing); run with `--ignored`.
+/// and a flipbook. Blessed on Metal (the M3 Pro).
 #[test]
-#[ignore = "goldens blessed on Metal only: plans/README.md, pre-release testing"]
 fn renderer_goldens() {
     let Some(mut r) = renderer() else { return };
     let mut images = Vec::new();
@@ -1146,10 +1144,9 @@ fn clustered_scene(r: &mut Renderer) -> Image {
     render_after(r, &mut scene, 1)
 }
 
-/// Golden of [`lit_particles_receive_clustered_lights`]'s scene. Blessed on Metal only
-/// (pre-release testing); run with `--ignored`.
+/// Golden of [`lit_particles_receive_clustered_lights`]'s scene. Blessed on Metal (the M3
+/// Pro).
 #[test]
-#[ignore = "golden blessed on Metal only: plans/README.md, pre-release testing"]
 fn lit_particles_receive_clustered_lights_golden() {
     let Some(mut r) = renderer() else { return };
     let image = clustered_scene(&mut r);
@@ -1364,10 +1361,8 @@ fn vfx_overdraw_counts_particles_only() {
     );
 }
 
-/// Golden of the particles' overdraw view. Blessed on Metal only (pre-release testing); run with
-/// `--ignored`.
+/// Golden of the particles' overdraw view. Blessed on Metal (the M3 Pro).
 #[test]
-#[ignore = "golden blessed on Metal only: plans/README.md, pre-release testing"]
 fn vfx_overdraw_view_mode_golden() {
     let Some(mut r) = renderer() else { return };
     let mut scene = scene_from(Vec3::new(0.0, 0.5, 5.0));

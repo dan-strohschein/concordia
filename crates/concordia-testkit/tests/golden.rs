@@ -119,6 +119,14 @@ fn bless_overwrites_only_when_enabled_and_never_in_ci() {
 }
 
 #[test]
+fn is_blessing_only_when_enabled_and_not_in_ci() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(store(&dir, true, false).is_blessing());
+    assert!(!store(&dir, false, false).is_blessing());
+    assert!(!store(&dir, true, true).is_blessing());
+}
+
+#[test]
 fn failure_writes_actual_expected_and_flip_heatmap() {
     let dir = tempfile::tempdir().unwrap();
     store(&dir, true, false)

@@ -137,6 +137,33 @@ pub fn compute_dispatch_writes_expected_values(device: &dyn Device, h: &Harness<
     );
 }
 
+/// A bound compute pipeline stays bound across a barrier: set once, dispatch, barrier, dispatch.
+pub fn compute_pipeline_stays_bound_across_a_barrier(device: &dyn Device, h: &Harness<'_>) {
+    const N: u32 = 4096;
+    let first = upload(device, &vec![0u8; N as usize * 4]);
+    let second = upload(device, &vec![0u8; N as usize * 4]);
+    let pipeline = compute(device, h, "fill");
+    let dispatch = Command::Dispatch {
+        groups: [N / 64, 1, 1],
+    };
+    let mut list = CommandList::new("fill across a barrier");
+    list.push(Command::SetPipeline(pipeline))
+        .push(push(&[device.buffer_index(first).unwrap().0, N], &[]))
+        .push(dispatch.clone())
+        .push(crate::transfer::compute_barrier(&[first]))
+        .push(push(&[device.buffer_index(second).unwrap().0, N], &[]))
+        .push(dispatch);
+    run(device, &list);
+    for out in [first, second] {
+        let got = words(&download(device, out, u64::from(N) * 4));
+        assert!(
+            got.iter().enumerate().all(|(i, v)| *v == i as u32 * 3 + 1),
+            "first: {:?}",
+            &got[..8]
+        );
+    }
+}
+
 /// A pipeline destroyed while submitted work uses it lives until that work is done (deferred,
 /// like buffers); its handle is stale at once, and making pipelines again reuses the slot.
 pub fn destroyed_pipeline_outlives_in_flight_work(device: &dyn Device, h: &Harness<'_>) {
@@ -891,6 +918,60 @@ pub fn timer_scopes_report_each_scope_once_in_order(device: &dyn Device, h: &Har
         timing.scopes[1].ms() > 0.0,
         "a 64k-thread dispatch takes measurable time: {timing:?}"
     );
+}
+
+/// A timer scope that records no GPU work (only a barrier) still reports once, in order, with a
+/// finite, non-negative interval, where the device times passes.
+pub fn empty_timer_scope_is_reported(device: &dyn Device, h: &Harness<'_>) {
+    const N: u32 = 4096;
+    let out = upload(device, &vec![0u8; N as usize * 4]);
+    let pipeline = compute(device, h, "fill");
+    let dispatch = [
+        Command::SetPipeline(pipeline),
+        push(&[device.buffer_index(out).unwrap().0, N], &[]),
+        Command::Dispatch {
+            groups: [N / 64, 1, 1],
+        },
+    ];
+    let mut list = CommandList::new("empty scope");
+    list.push(Command::BeginTimer(TimerScope(1)));
+    for c in dispatch.clone() {
+        list.push(c);
+    }
+    list.push(Command::EndTimer)
+        .push(Command::BeginTimer(TimerScope(2)))
+        .push(crate::transfer::compute_barrier(&[out]))
+        .push(Command::EndTimer)
+        .push(Command::BeginTimer(TimerScope(3)));
+    for c in dispatch {
+        list.push(c);
+    }
+    list.push(Command::EndTimer);
+    let (tx, rx) = std::sync::mpsc::channel();
+    device
+        .submit_timed(
+            Submit {
+                queue: QueueKind::Graphics,
+                commands: &list,
+                wait: &[],
+                signal: &[],
+            },
+            Box::new(move |timing| tx.send(timing).expect("one report")),
+        )
+        .expect("submit");
+    device.wait_idle().expect("wait idle");
+    let timing = rx
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("the timing is reported");
+    if !device.caps().timestamp_granularity.times_passes() {
+        return;
+    }
+    let scopes: Vec<u32> = timing.scopes.iter().map(|s| s.scope.0).collect();
+    assert_eq!(scopes, [1, 2, 3], "the empty scope is reported: {timing:?}");
+    for s in &timing.scopes {
+        assert!(s.start_ms.is_finite() && s.start_ms >= 0.0, "{s:?}");
+        assert!(s.end_ms.is_finite() && s.end_ms >= s.start_ms, "{s:?}");
+    }
 }
 
 /// Clip-space Y points up and `CullMode::Back` keeps counter-clockwise triangles: a CCW triangle
