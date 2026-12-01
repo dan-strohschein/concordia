@@ -4,14 +4,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use concordia_shaders::{CompileRequest, ShaderCompiler, Stage as ShaderStage, Target};
-use concordia_sparx::codegen::{module_structs, prelude};
+use concordia_sparx::codegen::{InterfaceCode, interface_declarations, module_structs, prelude};
 use concordia_sparx::contract::{ALIVE, StackModule, Stacks, check_stacks, lint_module_source};
 use concordia_sparx::format::AttrType;
+use concordia_sparx::interface::InterfaceRegistry;
 use concordia_sparx::module::{
     BUILTIN_MODULES, BuiltinModule, ModuleDescriptor, Stage, builtin_module, module_signature,
     pascal_case, read_module, write_module,
 };
 use concordia_sparx::{DiagnosticKind, VfxDiagnostic};
+
+mod support;
+
+use support::shader_dirs;
 
 fn descriptor(module: &BuiltinModule) -> ModuleDescriptor {
     read_module(module.descriptor)
@@ -76,7 +81,7 @@ fn check_with(
 
 #[test]
 fn descriptor_roundtrips_canonically() {
-    assert_eq!(BUILTIN_MODULES.len(), 19);
+    assert_eq!(BUILTIN_MODULES.len(), 21);
     for module in BUILTIN_MODULES {
         let parsed = descriptor(module);
         let text = write_module(&parsed).expect("writes");
@@ -312,7 +317,7 @@ fn every_builtin_module_compiles_alone() {
                 stage: ShaderStage::Compute,
                 target,
                 defines: BTreeMap::new(),
-                include_dirs: vec![concordia_shaders::builtin_dir()],
+                include_dirs: shader_dirs(),
             };
             if let Err(e) = compiler.compile(&request) {
                 panic!("{} for {target:?}: {e}", module.name);
@@ -322,36 +327,30 @@ fn every_builtin_module_compiles_alone() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Stand-ins for a data interface's Slang API, until 11.10 defines them.
-fn interface_stub(name: &str) -> &'static str {
-    match name {
-        "transform" => {
-            "float3 sparx_transform_velocity(SparxCtx ctx)\n{\n    return float3(0.0, 0.0, 0.0);\n}\n"
-        }
-        other => panic!("no test stub for the `{other}` interface"),
-    }
-}
-
-/// One module alone, without an emitter: the template's prelude (`SparxCtx`, `sparx_random`) and
-/// generated structs, the stubs of the interfaces it names, the module and a compute entry point
-/// that calls it once.
+/// One module alone, without an emitter: the template's prelude (`SparxCtx`, `sparx_random`),
+/// the data interface section with the real APIs of the interfaces it names, its generated
+/// structs, the module and a compute entry point that calls it once.
 fn harness(module: &BuiltinModule) -> String {
     let d = descriptor(module);
     let n = pascal_case(module.name);
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(module.source_path());
-    let mut text = String::from(prelude());
-    for interface in &d.interfaces {
-        text += interface_stub(interface);
-    }
+    let apis = InterfaceRegistry::builtins().kernel_inputs();
+    let named: BTreeMap<&str, &InterfaceCode> = d
+        .interfaces
+        .iter()
+        .map(|i| (i.as_str(), &apis[i]))
+        .collect();
+    let mut text = format!("import bindless;\n{}", prelude());
+    text += &interface_declarations(&named);
     text += &module_structs(module.name, &d);
     text += &format!("#line 1 \"{}\"\n{}", forward(&source), module.source);
     text += &format!(
-        "#line 1 \"sparx-harness\"\nRWStructuredBuffer<float> sparx_out;\n\
+        "#line 1 \"sparx-harness\"\nstruct HarnessPush {{ uint out; uint interfaces; }};\n\
          [shader(\"compute\")]\n[numthreads(64, 1, 1)]\n\
-         void sparx_test_kernel(uint3 id : SV_DispatchThreadID)\n{{\n    \
-         SparxCtx ctx = {{ 0.016, 0.0, uint2(id.x, 7u), id.x, 0u, 0u }};\n    {n}Reads r = {{}};\n    \
+         void sparx_test_kernel(uint3 id : SV_DispatchThreadID, uniform HarnessPush push)\n{{\n    \
+         SparxCtx ctx = {{ 0.016, 0.0, uint2(id.x, 7u), id.x, 0u, 0u, push.interfaces, 0u }};\n    {n}Reads r = {{}};\n    \
          {n}Writes w = {{}};\n    {n}Params p = {{}};\n    {}(r, w, p, ctx);\n    \
-         sparx_out[id.x] = 1.0;\n}}\n",
+         g_buffers.ptr[push.out][id.x] = 1u;\n}}\n",
         module.name
     );
     text

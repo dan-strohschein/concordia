@@ -150,7 +150,7 @@
     },
     {
       "additionalProperties": false,
-      "description": "A curve or gradient asset, sampled over the particle's normalized age.",
+      "description": "A curve or gradient, sampled over the particle's normalized age: keys as text\n(`\"0.0: 1.0, 1.0: 0.0\"`) or a curve asset (`asset:<id>`).",
       "properties": {
         "Curve": {
           "type": "string"
@@ -163,7 +163,7 @@
     },
     {
       "additionalProperties": false,
-      "description": "A texture asset.",
+      "description": "A texture asset, for a `U32` parameter of a module using the `texture` interface.",
       "properties": {
         "Texture": {
           "type": "string"
@@ -171,6 +171,34 @@
       },
       "required": [
         "Texture"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "In `VfxEffect.params` only: the value of a component field on the effect's entity,\n`\"Component/field\"` (a JSON Pointer after the component's name), read every tick.",
+      "properties": {
+        "Bind": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "Bind"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "In `VfxEffect.params` only, for a `U32` parameter: an entity whose transform the\n`transform` interface passes (the parameter holds its index there).",
+      "properties": {
+        "Entity": {
+          "description": "Stable entity id (UUID string).",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "Entity"
       ],
       "type": "object"
     },

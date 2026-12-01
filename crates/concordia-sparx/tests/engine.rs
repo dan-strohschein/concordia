@@ -557,3 +557,142 @@ fn puff_fixture_lasts_its_bursts_plus_its_longest_lifetime() {
         Ok(EffectDuration::Finite(1.75))
     );
 }
+
+/// A gameplay component effects bind to (M11 11.10a).
+#[derive(
+    Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, concordia_reflect::Reflect,
+)]
+#[serde(deny_unknown_fields)]
+struct Heat {
+    /// How hot.
+    level: f32,
+    /// Its colour.
+    color: [f32; 3],
+}
+
+/// The effect file the binding tests play: `heat` (F32) and `target` (U32, an entity's index).
+fn heat_effect() -> EffectFile {
+    EffectFile {
+        version: 1,
+        params: BTreeMap::from([
+            ("heat".to_owned(), Value::F32(1.0)),
+            ("target".to_owned(), Value::U32(0)),
+            ("tint".to_owned(), Value::Float3([1.0, 1.0, 1.0])),
+        ]),
+        emitters: BTreeMap::new(),
+    }
+}
+
+#[test]
+fn bad_binding_path_is_a_schema_error_naming_the_field() {
+    let mut registry = TypeRegistry::new();
+    concordia_terra::register_component::<Heat>(&mut registry).unwrap();
+    let file = heat_effect();
+    let check = |param: &str, value: ParamValue| {
+        let params = BTreeMap::from([(param.to_owned(), value)]);
+        concordia_sparx::engine::check_effect_params(&params, &file, &registry)
+    };
+    let bind = |p: &str| ParamValue::Bind(p.to_owned());
+    for (param, path) in [
+        ("heat", "Heat/level"),
+        ("heat", "Heat/color/1"),
+        ("tint", "Heat/color"),
+    ] {
+        assert!(check(param, bind(path)).is_empty(), "{path}");
+    }
+    for (param, path, names) in [
+        ("heat", "Heat/levle", ["/params/heat/Bind", "`levle`"]),
+        ("heat", "Hot/level", ["/params/heat/Bind", "`Hot`"]),
+        ("heat", "Heat/color", ["/params/heat/Bind", "`Heat/color`"]),
+        ("heat", "Heat/color/3", ["/params/heat/Bind", "`3`"]),
+        ("heat", "level", ["/params/heat/Bind", "`level`"]),
+    ] {
+        let found = check(param, bind(path));
+        assert_eq!(found.len(), 1, "{path}: {found:#?}");
+        let d = &found[0];
+        assert_eq!(d.kind, concordia_sparx::DiagnosticKind::Schema, "{path}");
+        assert_eq!(d.path, names[0], "{path}");
+        assert!(d.message.contains(names[1]), "{path}: {}", d.message);
+    }
+    let found = check("heat", ParamValue::Entity(id(3)));
+    assert_eq!(found[0].path, "/params/heat/Entity", "{found:#?}");
+    let found = check("haet", ParamValue::Lit(Value::F32(1.0)));
+    assert_eq!(found[0].suggestion.as_deref(), Some("did you mean `heat`?"));
+}
+
+#[test]
+fn game_param_binding_reads_the_field_on_its_tick() {
+    use concordia_sparx::interface::{FrameData, FrameInputs, GameParamsMirror, InterfaceRegistry};
+    let mut e = effect("builtin:vfx/a");
+    e.params = BTreeMap::from([
+        ("heat".to_owned(), ParamValue::Bind("Heat/level".to_owned())),
+        ("target".to_owned(), ParamValue::Entity(id(9))),
+        ("tint".to_owned(), ParamValue::Bind("Heat/color".to_owned())),
+    ]);
+    let mut p = Play::new(vec![e], settings(4), 1);
+    let entity = p.ids[0];
+    p.world.spawn_with_id(id(9)).unwrap();
+    let target = concordia_scene::builtin::Transform {
+        translation: [5.0, 0.0, -1.0].into(),
+        ..Default::default()
+    };
+    p.world.insert(id(9), target).unwrap();
+    let file = heat_effect();
+    let mut seen = Vec::new();
+    for tick in 1..=4u8 {
+        // Gameplay changes the field on this tick; the frame of this tick sees it.
+        let level = f32::from(tick) * 0.5;
+        p.world
+            .insert(
+                entity,
+                Heat {
+                    level,
+                    color: [level, 0.0, 1.0],
+                },
+            )
+            .unwrap();
+        p.step(1);
+        let i = EffectInstance::extract(&p.world, entity, Mat4::IDENTITY).unwrap();
+        let resolved = concordia_sparx::engine::resolve_params(&file, &i);
+        assert_eq!(resolved["heat"], Value::F32(level), "tick {tick}");
+        assert_eq!(
+            resolved["tint"],
+            Value::Float3([level, 0.0, 1.0]),
+            "tick {tick}"
+        );
+        assert_eq!(
+            resolved["target"],
+            Value::U32(0),
+            "the first entity parameter"
+        );
+        assert_eq!(
+            i.entities["target"],
+            Mat4::from_translation([5.0, 0.0, -1.0].into())
+        );
+        // The `game_params` record carries it.
+        let inputs = concordia_sparx::engine::instance_inputs(&file, &i, Mat4::IDENTITY, 0.0);
+        let frame = FrameData::default();
+        let set = InterfaceRegistry::builtins()
+            .mirrors(
+                ["game_params"],
+                &FrameInputs {
+                    effect: &file,
+                    emitter: "",
+                    instance: &inputs,
+                    frame: &frame,
+                },
+            )
+            .unwrap();
+        let g = set.get::<GameParamsMirror>("game_params").unwrap();
+        seen.push(g.get(0)[0]);
+    }
+    assert_eq!(seen, [0.5, 1.0, 1.5, 2.0]);
+    // Without the component, the parameter keeps the effect's default.
+    p.world.remove::<Heat>(entity).unwrap();
+    p.step(1);
+    let i = EffectInstance::extract(&p.world, entity, Mat4::IDENTITY).unwrap();
+    assert_eq!(
+        concordia_sparx::engine::resolve_params(&file, &i)["heat"],
+        Value::F32(1.0)
+    );
+}

@@ -1,6 +1,11 @@
 //! Structural validation of `.vfx.ron` effects (M11 11.1a; module stacks and the contract, 11.1b).
 
-use concordia_sparx::{DiagnosticKind, VfxDiagnostic, read_effect};
+use std::collections::BTreeSet;
+
+use concordia_sparx::interface::{
+    FrameData, FrameInputs, InstanceInputs, InterfaceRegistry, Requirement,
+};
+use concordia_sparx::{DiagnosticKind, InterfaceEnv, VfxDiagnostic, read_effect, validate_for};
 
 /// A one-emitter effect with `emitter` spliced into the emitter's fields.
 fn effect(params: &str, emitter: &str) -> String {
@@ -471,14 +476,104 @@ fn sparks_fixture_validates_against_its_modules() {
 
 #[test]
 fn module_needing_an_unavailable_interface_is_a_contract_error() {
-    // No data interface is available until 11.10's registry, so `transform` is missing.
-    let found = module_errors(
+    // Against an engine with no data interfaces, `transform` is missing.
+    let text = effect(
         "",
         r#"spawn_stack: [(module: "builtin:vfx-module/inherit_velocity")]"#,
     );
+    let effect = read_effect(&text).unwrap();
+    let none = InterfaceEnv::of(&InterfaceRegistry::new(), &BTreeSet::new());
+    let found = validate_for(&effect, &assets, &none);
     let problem = find(&found, "/emitters/e/spawn_stack/0");
     assert_eq!(problem.kind, DiagnosticKind::Contract);
     assert!(problem.message.contains("`transform`"), "{found:#?}");
+    // The built-in registry has it.
+    assert!(validate_with(&effect, &assets).is_empty());
+}
+
+#[test]
+fn sdf_interface_falls_back_cleanly_without_the_clipmap() {
+    let text = effect(
+        "",
+        r#"update_stack: [(module: "builtin:vfx-module/collide_sdf")]"#,
+    );
+    let effect = read_effect(&text).unwrap();
+    // The effect file is valid; an engine without the clipmap (Photon off) can't run it.
+    assert!(validate_with(&effect, &assets).is_empty());
+    let registry = InterfaceRegistry::builtins();
+    let photon_off = InterfaceEnv::of(&registry, &BTreeSet::new());
+    let found = validate_for(&effect, &assets, &photon_off);
+    assert_eq!(paths(&found), ["/emitters/e/update_stack/0"], "{found:#?}");
+    let problem = &found[0];
+    assert_eq!(problem.kind, DiagnosticKind::Contract);
+    for part in [
+        "collide_sdf",
+        "`scene_sdf`",
+        "distance field clipmap",
+        "Photon",
+    ] {
+        assert!(
+            problem.message.contains(part),
+            "{part}: {}",
+            problem.message
+        );
+    }
+    let suggestion = problem.suggestion.as_deref().unwrap_or_default();
+    assert!(suggestion.contains("`scene_depth`"), "{suggestion}");
+    // With the clipmap, nothing is wrong; and binding without it names the requirement too.
+    let photon_on = InterfaceEnv::of(&registry, &[Requirement::SdfClipmap].into());
+    assert!(validate_for(&effect, &assets, &photon_on).is_empty());
+    let instance = InstanceInputs::default();
+    let frame = FrameData::default();
+    let inputs = FrameInputs {
+        effect: &effect,
+        emitter: "e",
+        instance: &instance,
+        frame: &frame,
+    };
+    let e = registry
+        .get("scene_sdf")
+        .unwrap()
+        .bind(&inputs)
+        .unwrap_err();
+    assert!(e.to_string().contains("distance field clipmap"), "{e}");
+}
+
+#[test]
+fn curve_text_and_bindings_are_checked_in_module_arguments() {
+    let found = errors(&effect(
+        "",
+        r#"update_stack: [(module: "builtin:vfx-module/color_over_life", args: {
+            "start": Curve("0.0: (1.0, 1.0, 1.0, 1.0), 0.5: 2.0"),
+            "end": Bind("Health/current") })]"#,
+    ));
+    assert_eq!(
+        paths(&found),
+        [
+            "/emitters/e/update_stack/0/args/end",
+            "/emitters/e/update_stack/0/args/start/Curve"
+        ],
+        "{found:#?}"
+    );
+    assert!(
+        found[0].message.contains("VfxEffect.params"),
+        "{}",
+        found[0].message
+    );
+    assert!(
+        found[1].message.contains("components"),
+        "{}",
+        found[1].message
+    );
+    // Well-formed curve text and curve assets pass.
+    let ok = effect(
+        "",
+        r#"update_stack: [(module: "builtin:vfx-module/color_over_life", args: {
+            "start": Curve("0.0: (1.0, 1.0, 1.0, 1.0), 1.0: (0.0, 0.0, 0.0, 0.0)"),
+            "end": Curve("asset:0193c1d3-0000-7000-8000-000000000001") })]"#,
+    );
+    let effect = read_effect(&ok).unwrap();
+    assert!(validate_with(&effect, &assets).is_empty());
 }
 
 #[test]

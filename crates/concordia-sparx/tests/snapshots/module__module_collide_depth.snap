@@ -1,0 +1,50 @@
+---
+source: crates/concordia-sparx/tests/module.rs
+expression: text
+---
+ModuleDescriptor(
+    doc: "Bounces particles off last frame's depth buffer (on screen only), with restitution and friction.",
+    interfaces: [
+        "scene_depth",
+    ],
+    params: {
+        "friction": (
+            default: F32(0.0),
+            doc: "The share of the speed along the surface lost in a bounce.",
+            range: Some((
+                max: 1.0,
+                min: 0.0,
+            )),
+            ty: F32,
+        ),
+        "restitution": (
+            default: F32(0.5),
+            doc: "The share of the speed into the surface kept after a bounce.",
+            range: Some((
+                max: 1.0,
+                min: 0.0,
+            )),
+            ty: F32,
+        ),
+        "thickness": (
+            default: F32(0.5),
+            doc: "Metres behind the depth surface a particle still collides (deeper ones pass behind it).",
+            range: Some((
+                max: 1000.0,
+                min: 0.0,
+            )),
+            ty: F32,
+        ),
+    },
+    reads: {
+        "position": Float3,
+        "velocity": Float3,
+    },
+    stages: [
+        Update,
+    ],
+    writes: {
+        "position": Float3,
+        "velocity": Float3,
+    },
+)

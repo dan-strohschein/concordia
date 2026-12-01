@@ -1,0 +1,27 @@
+// A spark fountain for the codegen tests (M11 11.10a): data interfaces in both stages
+// (`transform`; `scene_depth`, `scene_sdf` and `curve`, through a `Curve` argument).
+Effect(
+  version: 1,
+  params: { "heat": F32(1.0) },
+  emitters: {
+    "sparks": Emitter(
+      capacity: 512,
+      bounds: (min: (-3.0, -1.0, -3.0), max: (3.0, 4.0, 3.0)),
+      spawn: [Rate(per_second: Param(name: "heat", scale: 100.0))],
+      spawn_stack: [
+        (module: "builtin:vfx-module/spawn_point", args: {}),
+        (module: "builtin:vfx-module/init_lifetime", args: { "shortest": Lit(F32(1.0)), "longest": Lit(F32(2.0)) }),
+        (module: "builtin:vfx-module/init_velocity_cone", args: { "slowest": Lit(F32(3.0)), "fastest": Lit(F32(5.0)) }),
+        (module: "builtin:vfx-module/inherit_velocity", args: { "factor": Lit(F32(0.25)) }),
+      ],
+      update_stack: [
+        (module: "builtin:vfx-module/gravity", args: {}),
+        (module: "builtin:vfx-module/collide_depth", args: { "restitution": Lit(F32(0.4)), "thickness": Lit(F32(0.25)) }),
+        (module: "builtin:vfx-module/collide_sdf", args: { "restitution": Lit(F32(0.4)), "radius": Lit(F32(0.02)) }),
+        (module: "builtin:vfx-module/color_over_life", args: { "end": Curve("0.0: (1.0, 0.8, 0.3, 1.0), 0.6: (1.0, 0.3, 0.0, 0.8), 1.0: (0.2, 0.0, 0.0, 0.0)") }),
+        (module: "builtin:vfx-module/kill_by_age", args: {}),
+      ],
+      renderers: [Sprite(material: "asset:0193c1d4-0000-7000-8000-000000000004", blend: Additive, facing: Velocity, sort: None)],
+    ),
+  },
+)

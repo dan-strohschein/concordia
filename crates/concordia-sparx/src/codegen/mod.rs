@@ -33,8 +33,8 @@ pub use compile::{
     compile_kernels,
 };
 pub use template::{
-    ARGUMENT_STREAM, PARAM_WORDS, TEMPLATE_VERSION, module_structs, param_stride, param_words,
-    prelude,
+    ARGUMENT_STREAM, PARAM_WORDS, TEMPLATE_VERSION, interface_declarations, module_structs,
+    param_stride, param_words, prelude,
 };
 
 use crate::contract::ALIVE;
@@ -79,7 +79,7 @@ impl ModuleCode {
     }
 }
 
-/// A data interface's Slang API, as the codegen includes it (11.10's `DataInterface` supplies it).
+/// A data interface's Slang API, as the codegen includes it (from a `DataInterface`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InterfaceCode {
     /// The version, part of the kernel key.
@@ -94,14 +94,14 @@ pub struct InterfaceCode {
 pub struct KernelInputs {
     /// Module code by reference (`builtin:vfx-module/<name>`, `asset:<id>`).
     pub modules: BTreeMap<String, ModuleCode>,
-    /// Data interface APIs by name (empty until 11.10).
+    /// Data interface APIs by name (`InterfaceRegistry::kernel_inputs`).
     pub interfaces: BTreeMap<String, InterfaceCode>,
     /// Preprocessor defines for every kernel compile (part of the key).
     pub defines: BTreeMap<String, String>,
 }
 
 impl KernelInputs {
-    /// Every built-in module, no interfaces, no defines.
+    /// Every built-in module and data interface, no defines.
     pub fn builtins() -> Self {
         let modules = BUILTIN_MODULES
             .iter()
@@ -113,8 +113,15 @@ impl KernelInputs {
             .collect();
         Self {
             modules,
+            interfaces: crate::interface::InterfaceRegistry::builtins().kernel_inputs(),
             ..Self::default()
         }
+    }
+
+    /// Adds (or replaces) a data interface's API under its name.
+    pub fn with_data_interface(self, interface: &dyn crate::interface::DataInterface) -> Self {
+        let name = interface.name().to_owned();
+        self.with_interface(name, crate::interface::interface_code(interface))
     }
 
     /// Adds (or replaces) the module `reference` names.
@@ -208,6 +215,9 @@ pub struct GeneratedKernel {
     pub source: String,
     /// The stack's modules, in order.
     pub modules: Vec<KernelModule>,
+    /// The data interfaces it includes, in slot order (name order): the records its dispatch's
+    /// interface buffer holds per instance (`interface::pack_table`).
+    pub interfaces: Vec<String>,
 }
 
 /// An emitter's two kernels.
@@ -313,7 +323,7 @@ pub fn layout_for(
 ///
 /// Every problem is returned (`Compile` diagnostics): an emitter or module that doesn't resolve,
 /// an attribute missing from `layout` or of another type, an argument the template can't fill
-/// (`Curve` and `Texture` wait for 11.10's interfaces), a data interface with no Slang API, a
+/// (a `Bind`, an `Entity`, a curve for an integer), a data interface with no Slang API, a
 /// module name that isn't a Slang identifier, two modules with one function name.
 pub fn assemble(
     source: &EmitterSource,

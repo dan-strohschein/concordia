@@ -47,7 +47,8 @@ impl<C: ShaderCompiler> KernelCompiler for SparxKernelCompiler<C> {
     }
 }
 
-/// The shader compile of a kernel: its compute entry point, with the engine's built-in modules.
+/// The shader compile of a kernel: its compute entry point, with the engine's built-in modules
+/// and this crate's shaders (the `scene_sdf` interface imports `clipmap.slang`).
 fn compile_request(kernel: &KernelRequest) -> CompileRequest {
     CompileRequest {
         path: kernel.path.clone(),
@@ -55,7 +56,10 @@ fn compile_request(kernel: &KernelRequest) -> CompileRequest {
         stage: ShaderStage::Compute,
         target: shader_target(kernel.target),
         defines: kernel.defines.clone(),
-        include_dirs: vec![concordia_shaders::builtin_dir()],
+        include_dirs: vec![
+            concordia_shaders::builtin_dir(),
+            crate::pipelines::shader_dir(),
+        ],
     }
 }
 

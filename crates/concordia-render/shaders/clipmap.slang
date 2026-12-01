@@ -93,6 +93,16 @@ public float clip_voxel_at(uint params, uint levels, float3 p) {
     return clip_level(params, max(levels, 1u) - 1).voxel;
 }
 
+// The distance at `p` on the finest level holding it, or `far` beyond them all (Sparx's
+// `scene_sdf`, M11 11.10).
+public float clip_distance_at(uint params, uint levels, float3 p, float far) {
+    for (uint k = 0; k < levels; k++) {
+        ClipLevel l = clip_level(params, k);
+        if (clip_holds(l, p)) { return clip_distance(l, p); }
+    }
+    return far;
+}
+
 // The surface normal near `p`: the distance's gradient on the finest level holding it.
 public float3 clip_normal(uint params, uint levels, float3 p) {
     for (uint k = 0; k < levels; k++) {

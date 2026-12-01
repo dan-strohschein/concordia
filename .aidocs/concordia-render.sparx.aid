@@ -305,7 +305,7 @@
 @sig (self, device: dyn Device) -> None
 @calls [PoolBuffers.buffers, concordia-rhi.Device.destroy_buffer]
 @source_file crates/concordia-render/src/sparx/pool.rs
-@source_line 297
+@source_line 301
 
 ---
 
@@ -412,7 +412,7 @@
   0: usize
 @implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 242
+@source_line 245
 
 ---
 
@@ -423,7 +423,7 @@
   time: f64
 @implements [Debug, Clone, Copy, Default, PartialEq]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 246
+@source_line 249
 
 ---
 
@@ -444,7 +444,7 @@
 @methods layout, pool, alive_list, slice_of
 @implements [Debug]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 252
+@source_line 255
 
 ---
 
@@ -452,7 +452,7 @@
 @purpose The attribute layout
 @sig (self) -> AttributeLayout
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 268
+@source_line 271
 
 ---
 
@@ -460,7 +460,7 @@
 @purpose The pool's buffers, once an instance exists
 @sig (self) -> PoolBuffers?
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 273
+@source_line 276
 
 ---
 
@@ -468,7 +468,7 @@
 @purpose The current alive lists
 @sig (self) -> Buffer?
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 278
+@source_line 281
 
 ---
 
@@ -477,7 +477,7 @@
 @sig (self, key: u64) -> u32?
 @calls [SliceAllocator.slice_of]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 283
+@source_line 286
 
 ---
 
@@ -496,7 +496,7 @@
   first_id: u32 — The spawn counter a new instance starts at (0 normally)
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 290
+@source_line 293
 
 ---
 
@@ -509,7 +509,7 @@
   view_proj: Mat4? — The view, for culling (`None`: everything visible)
 @implements [Debug, Clone, Default]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 313
+@source_line 316
 
 ---
 
@@ -522,7 +522,7 @@
   hidden: usize — Instances culled from the view this frame
 @implements [Debug, Default]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 324
+@source_line 327
 
 ---
 
@@ -536,7 +536,7 @@
 @methods fmt, new, define, definition, frame, destroy
 @implements [Debug]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 334
+@source_line 337
 
 ---
 
@@ -544,7 +544,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Debug
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 341
+@source_line 344
 
 ---
 
@@ -553,7 +553,7 @@
 @sig (device: Arc[dyn Device], compiler: dyn ShaderCompiler) -> SparxSim ! RenderError
 @calls [SparxPasses.new]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 350
+@source_line 353
 
 ---
 
@@ -562,7 +562,7 @@
 @sig (mut self, effect_path: str, effect: Effect, emitter: str, inputs: KernelInputs, store: KernelStore, compiler: dyn KernelCompiler[Module=ShaderModule]) -> DefinitionId ! RenderError
 @calls [concordia-sparx/codegen.layout_for, concordia-sparx/codegen.assemble, kernel_target, concordia-shaders.Target.from, concordia-rhi.Device.caps, concordia-sparx/codegen.compile_kernels, concordia-rhi.Device.create_compute_pipeline, concordia-shaders.ShaderModule.source, concordia-sparx/codegen.param_stride, SliceAllocator.new]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 360
+@source_line 366
 
 ---
 
@@ -570,7 +570,7 @@
 @purpose Definition `id`
 @sig (self, id: DefinitionId) -> Definition?
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 406
+@source_line 417
 
 ---
 
@@ -579,7 +579,7 @@
 @sig (mut self, input: FrameInput) -> SimFrame ! RenderError
 @calls [concordia-render.Uploads.new, Recorder.definition, concordia-render.Uploads.into_commands]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 412
+@source_line 423
 
 ---
 
@@ -587,7 +587,7 @@
 @purpose Destroys every pool (after the GPU has finished with them)
 @sig (self) -> None
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 444
+@source_line 455
 
 ---
 
@@ -602,7 +602,7 @@
   out: [Command]
 @methods definition, grow, init, init_range, step
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 454
+@source_line 465
 
 ---
 
@@ -611,7 +611,7 @@
 @sig (mut self, d: Definition, instances: [SimInstance], steps: [ParticleStep], frustum: Frustum?) -> usize ! RenderError
 @calls [SliceAllocator.owners, SliceAllocator.release, SliceAllocator.acquire, Recorder.grow, Recorder.init, SliceAllocator.slices, SliceAllocator.slice_of, concordia-sparx/codegen.param_words, requested, words, concordia-render.Uploads.buffer, Recorder.step]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 464
+@source_line 475
 
 ---
 
@@ -620,7 +620,7 @@
 @sig (mut self, d: Definition, slices: u32) -> None ! RenderError
 @calls [PoolBuffers.new, PoolBuffers.copy_from, Recorder.init_range]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 560
+@source_line 576
 
 ---
 
@@ -628,7 +628,7 @@
 @sig (mut self, d: Definition, slice: u32, first_id: u32) -> None ! RenderError
 @calls [Recorder.init_range]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 574
+@source_line 590
 
 ---
 
@@ -637,7 +637,7 @@
 @sig (mut self, d: Definition, first: u32, count: u32, first_id: u32) -> None ! RenderError
 @calls [concordia-rhi.Device.buffer_index, barrier, PoolBuffers.buffers, all_access, SparxInitPush.bytes, groups]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 579
+@source_line 595
 
 ---
 
@@ -646,16 +646,16 @@
 @sig (mut self, d: Definition, records: Buffer, params: Buffer, record_base: u32) -> None ! RenderError
 @calls [concordia-rhi.Device.buffer_index, barrier, PoolBuffers.buffers, all_access, SparxSimPush.bytes, groups, concordia-render.Scan.commands]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 612
+@source_line 634
 
 ---
 
 @fn compile_request
-@purpose The shader compile of a kernel: its compute entry point, with the engine's built-in modules
+@purpose The shader compile of a kernel: its compute entry point, with the engine's built-in modules and this crate's shaders...
 @sig (kernel: KernelRequest) -> CompileRequest
-@calls [shader_target, concordia-shaders.builtin_dir]
+@calls [shader_target, concordia-shaders.builtin_dir, concordia-render.shader_dir]
 @source_file crates/concordia-render/src/sparx/mod.rs
-@source_line 51
+@source_line 52
 
 ---
 
@@ -663,7 +663,7 @@
 @purpose The shader target of a kernel target
 @sig (target: KernelTarget) -> Target
 @source_file crates/concordia-render/src/sparx/mod.rs
-@source_line 63
+@source_line 67
 
 ---
 
@@ -671,7 +671,7 @@
 @purpose The kernel target of a shader target (a device's backend gives the latter)
 @sig (target: Target) -> KernelTarget
 @source_file crates/concordia-render/src/sparx/mod.rs
-@source_line 71
+@source_line 75
 
 ---
 
@@ -679,14 +679,14 @@
 @purpose A shader error as kernel errors: each compiler diagnostic at its `#line` position, or one error without a position...
 @sig (error: ShaderError) -> [KernelError]
 @source_file crates/concordia-render/src/sparx/mod.rs
-@source_line 80
+@source_line 84
 
 ---
 
 @fn access
 @sig (stages: Stages, access: AccessFlags) -> Access
 @source_file crates/concordia-render/src/sparx/pool.rs
-@source_line 304
+@source_line 308
 
 ---
 
@@ -695,7 +695,7 @@
 @sig () -> Access
 @calls [access]
 @source_file crates/concordia-render/src/sparx/pool.rs
-@source_line 313
+@source_line 317
 
 ---
 
@@ -703,7 +703,7 @@
 @purpose A barrier on `buffers` from `before` to `after`
 @sig (buffers: [Buffer], before: Access, after: Access) -> Command
 @source_file crates/concordia-render/src/sparx/pool.rs
-@source_line 321
+@source_line 325
 
 ---
 
@@ -719,7 +719,7 @@
 @sig (emitter: Emitter, instance: SimInstance, step: ParticleStep, window: StepWindow) -> u32 ! RenderError
 @calls [concordia-sparx.spawn_count]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 696
+@source_line 724
 
 ---
 
@@ -727,7 +727,7 @@
 @purpose A dispatch of `threads` threads, 64 per group, in rows of at most 65,535 groups
 @sig (threads: u32) -> [u32; 3]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 724
+@source_line 752
 
 ---
 
@@ -736,4 +736,4 @@
 @sig (graph: RenderGraph, commands: [Command]) -> None
 @calls [concordia-render/graph.RenderGraph.add_pass_recorded]
 @source_file crates/concordia-render/src/sparx/sim.rs
-@source_line 733
+@source_line 761

@@ -170,5 +170,8 @@ fn upper_bound(
         ParamValue::Curve(_) | ParamValue::Texture(_) => Err(format!(
             "`{arg}` is a curve or texture, so its largest value is unknown"
         )),
+        ParamValue::Bind(_) | ParamValue::Entity(_) => Err(format!(
+            "`{arg}` is a binding, which only `VfxEffect.params` may hold"
+        )),
     }
 }

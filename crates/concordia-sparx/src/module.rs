@@ -194,7 +194,9 @@ macro_rules! builtins {
 
 /// Every built-in module, by name.
 pub const BUILTIN_MODULES: &[BuiltinModule] = builtins![
+    "collide_depth",
     "collide_plane",
+    "collide_sdf",
     "color_over_life",
     "curl_noise_force",
     "drag",

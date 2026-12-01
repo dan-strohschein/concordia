@@ -316,7 +316,7 @@ impl EmitterSim {
         Ok(alive)
     }
 
-    fn ctx(&self, step: &Step, id: u32, emitter_age: f64) -> MirrorCtx {
+    fn ctx(&self, step: &Step, id: u32, emitter_age: f64) -> MirrorCtx<'static> {
         MirrorCtx {
             dt: step.dt,
             emitter_age: emitter_age as f32,
@@ -326,7 +326,8 @@ impl EmitterSim {
                 module: 0,
                 tick: step.tick,
             },
-            emitter_velocity: [0.0; 3],
+            // Data interfaces aren't simulated by the reference yet (11.10b).
+            interfaces: None,
         }
     }
 

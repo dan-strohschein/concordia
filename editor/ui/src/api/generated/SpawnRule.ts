@@ -52,6 +52,15 @@ export type ParamValue =
       Texture: string;
     }
   | {
+      Bind: string;
+    }
+  | {
+      /**
+       * Stable entity id (UUID string).
+       */
+      Entity: string;
+    }
+  | {
       Random: {
         max: Value1;
         min: Value2;
@@ -183,6 +192,15 @@ export type ParamValue1 =
     }
   | {
       Texture: string;
+    }
+  | {
+      Bind: string;
+    }
+  | {
+      /**
+       * Stable entity id (UUID string).
+       */
+      Entity: string;
     }
   | {
       Random: {

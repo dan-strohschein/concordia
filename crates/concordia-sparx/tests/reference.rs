@@ -3,12 +3,21 @@
 use std::collections::BTreeMap;
 use std::f32::consts::TAU;
 
+use concordia_core::math::{Mat4, Vec3};
 use concordia_sparx::format::{AttrType, Value};
+use concordia_sparx::interface::{
+    DepthImage, FrameData, FrameInputs, InstanceInputs, InterfaceRegistry, MirrorSet,
+    SceneDepthInputs, TransformMirror,
+};
 use concordia_sparx::module::{BUILTIN_MODULES, read_module};
 use concordia_sparx::reference::modules::{
     MODULE_MIRRORS, MirrorCtx, ReferenceError, module_mirror, run_builtin,
 };
 use concordia_sparx::reference::random::{RandomKey, pcg_hash, sparx_random};
+
+mod support;
+
+use support::floor_clipmap;
 
 type Particle = BTreeMap<String, Value>;
 
@@ -23,7 +32,7 @@ fn args(values: &[(&str, Value)]) -> BTreeMap<String, Value> {
     particle(values)
 }
 
-fn ctx(dt: f32) -> MirrorCtx {
+fn ctx(dt: f32) -> MirrorCtx<'static> {
     MirrorCtx {
         dt,
         emitter_age: 0.0,
@@ -33,7 +42,7 @@ fn ctx(dt: f32) -> MirrorCtx {
             module: 3,
             tick: 600,
         },
-        emitter_velocity: [0.0; 3],
+        interfaces: None,
     }
 }
 
@@ -91,14 +100,23 @@ fn every_builtin_module_has_a_cpu_mirror() {
 
 #[test]
 fn every_mirror_runs_on_its_declared_attributes_alone() {
-    // A particle holding exactly what each module reads: the mirror touches nothing else.
+    // A particle holding exactly what each module reads: the mirror touches nothing else. The
+    // interfaces modules name have mirrors over a floor (depth and distance field).
+    let frame = FrameData {
+        depth: Some(floor_depth(16)),
+        sdf: Some(floor_clipmap()),
+        ..FrameData::default()
+    };
+    let set = interface_mirrors(&["scene_depth", "scene_sdf", "transform"], &frame);
+    let mut c = ctx(0.016);
+    c.interfaces = Some(&set);
     for module in BUILTIN_MODULES {
         let d = read_module(module.descriptor).expect("valid");
         let mut p: Particle = d.reads.iter().map(|(n, t)| (n.clone(), zero(*t))).collect();
         if let Some(Value::F32(l)) = p.get_mut("lifetime") {
             *l = 1.0;
         }
-        run_builtin(module.name, &mut p, &BTreeMap::new(), &ctx(0.016))
+        run_builtin(module.name, &mut p, &BTreeMap::new(), &c)
             .unwrap_or_else(|e| panic!("{}: {e}", module.name));
         let names: Vec<_> = p.keys().cloned().collect();
         let declared: Vec<_> = d.reads.keys().chain(d.writes.keys()).cloned().collect();
@@ -243,7 +261,7 @@ fn spawn_point_box_and_sphere_place_positions() {
     let mut p = particle(&[]);
     run("spawn_sphere", &mut p, &[("radius", Value::F32(2.0))], &c);
     let (z, phi) = (2.0 * u(0) - 1.0, TAU * u(1));
-    let ring = (1.0 - z * z).sqrt();
+    let ring = (1.0f32 - z * z).sqrt();
     let reach = 2.0 * u(2).cbrt();
     let want = [
         reach * ring * phi.cos(),
@@ -296,7 +314,7 @@ fn init_lifetime_and_velocity_cone_draw_from_their_ranges() {
     ];
     run("init_velocity_cone", &mut p, &a, &c);
     let cos = 1.0 - u(0) * (1.0 - 0.5_f32.cos());
-    let sin = (1.0 - cos * cos).sqrt();
+    let sin = (1.0f32 - cos * cos).sqrt();
     let phi = TAU * u(1);
     let speed = 2.0 + 2.0 * u(2);
     let want = [
@@ -320,8 +338,19 @@ fn init_lifetime_and_velocity_cone_draw_from_their_ranges() {
 
 #[test]
 fn inherit_velocity_adds_the_emitters_velocity() {
+    // The entity moved from the origin to (1, 0, -2) in the last 0.5 s tick.
+    let mut set = MirrorSet::default();
+    set.insert(
+        "transform",
+        Box::new(TransformMirror {
+            world: Mat4::from_translation(Vec3::new(1.0, 0.0, -2.0)),
+            previous: Mat4::IDENTITY,
+            dt: 0.5,
+            entities: Vec::new(),
+        }),
+    );
     let mut c = ctx(0.0);
-    c.emitter_velocity = [2.0, 0.0, -4.0];
+    c.interfaces = Some(&set);
     let mut p = particle(&[("velocity", Value::Float3([1.0, 1.0, 1.0]))]);
     run(
         "inherit_velocity",
@@ -330,6 +359,123 @@ fn inherit_velocity_adds_the_emitters_velocity() {
         &c,
     );
     assert_eq!(f3(&p, "velocity"), [2.0, 1.0, -1.0]);
+    // Without the interface's mirror, the module can't run.
+    let mut p = particle(&[("velocity", Value::Float3([1.0, 1.0, 1.0]))]);
+    let e = run_builtin("inherit_velocity", &mut p, &BTreeMap::new(), &ctx(0.0)).unwrap_err();
+    assert!(
+        matches!(e, ReferenceError::NoInterface { ref name } if name == "transform"),
+        "{e}"
+    );
+}
+
+/// A camera 5 m above a floor at y = 0, looking straight down (orthographic, 10 × 10 m), and the
+/// depth image of that floor at `size` texels a side.
+fn floor_depth(size: u32) -> SceneDepthInputs {
+    use concordia_core::math::camera::rh::{proj::directx, view::look_at_mat4};
+    let view = look_at_mat4(Vec3::new(0.0, 5.0, 0.0), Vec3::ZERO, Vec3::NEG_Z);
+    let view_proj = directx::orthographic(-5.0, 5.0, -5.0, 5.0, 0.1, 10.0) * view;
+    let z = view_proj.project_point3(Vec3::ZERO).z;
+    SceneDepthInputs {
+        width: size,
+        height: size,
+        view_proj,
+        camera: [0.0, 5.0, 0.0],
+        cpu: Some(DepthImage {
+            width: size,
+            height: size,
+            texels: vec![z; (size * size) as usize],
+        }),
+    }
+}
+
+/// Mirrors of `names` for one instance of a one-emitter effect with `frame`.
+fn interface_mirrors(names: &[&str], frame: &FrameData) -> MirrorSet {
+    let effect = concordia_sparx::read_effect(
+        "Effect(version: 1, emitters: { \"e\": (capacity: 4, bounds: (min: (0.0, 0.0, 0.0), max: (1.0, 1.0, 1.0))) })",
+    )
+    .unwrap();
+    let instance = InstanceInputs::default();
+    let inputs = FrameInputs {
+        effect: &effect,
+        emitter: "e",
+        instance: &instance,
+        frame,
+    };
+    InterfaceRegistry::builtins()
+        .mirrors(names.iter().copied(), &inputs)
+        .unwrap_or_else(|e| panic!("{names:?}: {e}"))
+}
+
+#[test]
+fn collide_depth_pushes_out_and_reflects_on_screen_only() {
+    let frame = FrameData {
+        depth: Some(floor_depth(64)),
+        ..FrameData::default()
+    };
+    let set = interface_mirrors(&["scene_depth"], &frame);
+    let mut c = ctx(0.0);
+    c.interfaces = Some(&set);
+    let a = [
+        ("restitution", Value::F32(0.5)),
+        ("friction", Value::F32(0.0)),
+    ];
+    let mut p = particle(&[
+        ("position", Value::Float3([1.0, -0.1, 1.0])),
+        ("velocity", Value::Float3([1.0, -2.0, 0.0])),
+    ]);
+    run("collide_depth", &mut p, &a, &c);
+    assert_close3(f3(&p, "position"), [1.0, 0.0, 1.0], "pushed onto the floor");
+    assert_close3(f3(&p, "velocity"), [1.0, 1.0, 0.0], "normal reflected");
+    // Off screen, or deeper behind the surface than `thickness`, nothing happens.
+    for at in [[100.0, -0.1, 0.0], [1.0, -2.0, 1.0]] {
+        let mut p = particle(&[
+            ("position", Value::Float3(at)),
+            ("velocity", Value::Float3([1.0, -2.0, 0.0])),
+        ]);
+        run("collide_depth", &mut p, &a, &c);
+        assert_eq!(f3(&p, "position"), at, "{at:?}");
+        assert_eq!(f3(&p, "velocity"), [1.0, -2.0, 0.0], "{at:?}");
+    }
+}
+
+#[test]
+fn collide_sdf_pushes_out_and_reflects() {
+    let frame = FrameData {
+        sdf: Some(floor_clipmap()),
+        ..FrameData::default()
+    };
+    let set = interface_mirrors(&["scene_sdf"], &frame);
+    let mut c = ctx(0.0);
+    c.interfaces = Some(&set);
+    let a = [
+        ("restitution", Value::F32(0.5)),
+        ("friction", Value::F32(0.25)),
+        ("radius", Value::F32(0.1)),
+    ];
+    let mut p = particle(&[
+        ("position", Value::Float3([0.3, -0.05, 0.1])),
+        ("velocity", Value::Float3([4.0, -2.0, 0.0])),
+    ]);
+    run("collide_sdf", &mut p, &a, &c);
+    assert_close3(
+        f3(&p, "position"),
+        [0.3, 0.1, 0.1],
+        "pushed out to its radius",
+    );
+    assert_close3(
+        f3(&p, "velocity"),
+        [3.0, 1.0, 0.0],
+        "tangent slowed, normal reflected",
+    );
+    // Clear of the floor, or beyond the clipmap, nothing happens.
+    for at in [[0.0, 1.0, 0.0], [50.0, -1.0, 0.0]] {
+        let mut p = particle(&[
+            ("position", Value::Float3(at)),
+            ("velocity", Value::Float3([0.0, -1.0, 0.0])),
+        ]);
+        run("collide_sdf", &mut p, &a, &c);
+        assert_eq!(f3(&p, "position"), at, "{at:?}");
+    }
 }
 
 #[test]
