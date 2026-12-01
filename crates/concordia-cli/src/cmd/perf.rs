@@ -39,6 +39,10 @@ struct RunArgs {
     /// Exit 2 when this is not the reference machine (gates); otherwise that only reports.
     #[arg(long)]
     require_reference: bool,
+    /// Replay the particle draws in a timed pass even where they're timed in place, to compare
+    /// `sparx.draw_replay` with `sparx.draw` (M7 7.0b2; Apple GPUs always replay).
+    #[arg(long)]
+    draw_replay: bool,
 }
 
 pub(crate) fn run(args: &PerfArgs) -> Result<(), Failure> {
@@ -51,6 +55,7 @@ fn run_scene(args: &RunArgs) -> Result<(), Failure> {
     let options = RunOptions {
         warmup_frames: args.warmup,
         frames: args.frames,
+        draw_replay: args.draw_replay,
     };
     let run = concordia_perf::run(&args.scene, &options, &SystemProbe)
         .map_err(|e| Failure::usage(e.to_string()))?;

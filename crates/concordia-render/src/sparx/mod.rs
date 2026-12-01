@@ -18,6 +18,7 @@ pub mod telemetry;
 #[cfg(test)]
 mod tests;
 
+pub use crate::forward_pass::REPLAY_PASS;
 pub use bind::{InterfaceBinder, InterfaceResources};
 pub use effects::{DRAW_SPAN, SORT_PASS, SpriteDraws};
 pub use sim::{

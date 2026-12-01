@@ -384,14 +384,9 @@ fn particles_sort_with_translucent_surfaces() {
     }
 }
 
-/// Perf mode times each run of particle draws in the forward pass in its own draw-timer span
-/// (`sparx.draw`), in place: a sprite between two glass panels and one in front of both give two
-/// spans (the near panel draws between them), and the image is byte-identical to the untimed
-/// frame's, so the order against glass is unchanged (V5). Devices that can't time draws inside a
-/// pass (Apple GPUs) record no span.
-#[test]
-fn perf_mode_times_particle_draw_spans_in_place() {
-    let Some(mut r) = renderer() else { return };
+/// Two glass panels with a sprite between them and one in front of both: two runs of particle
+/// draws in the forward pass, the near panel drawn between them.
+fn sprites_around_glass() -> Scene {
     let mut scene = scene_from(Vec3::new(0.0, 0.0, 6.0));
     for (name, color, z) in [
         ("near", [0.8, 0.0, 0.0, 0.5], 1.0),
@@ -421,6 +416,18 @@ fn perf_mode_times_particle_draw_spans_in_place() {
         let effect = sprites.add(&mut scene, &material, name);
         play(&mut scene, &effect, Vec3::new(0.0, 0.0, z), 0);
     }
+    scene
+}
+
+/// Perf mode times each run of particle draws in the forward pass in its own draw-timer span
+/// (`sparx.draw`), in place: a sprite between two glass panels and one in front of both give two
+/// spans (the near panel draws between them), and the image is byte-identical to the untimed
+/// frame's, so the order against glass is unchanged (V5). Devices that can't time draws inside a
+/// pass (Apple GPUs) record no span.
+#[test]
+fn perf_mode_times_particle_draw_spans_in_place() {
+    let Some(mut r) = renderer() else { return };
+    let mut scene = sprites_around_glass();
     steps(&mut r, 1, 1);
     let size = (SIZE, SIZE);
     let (untimed, _) = common::render_timed(&mut r, &mut scene, size);
@@ -897,6 +904,66 @@ fn sprite_draw_cost_is_reported() {
         with["frame"],
         without["frame"],
     );
+}
+
+/// The replay measurement pass (M7 7.0b2): in a timed perf frame where draws can't be timed in
+/// place (or with the switch on, to check it here), `sparx.draw_replay` re-issues the particle
+/// draws into scratch targets. It leaves the frame's image byte-identical, runs only in timed
+/// frames (never with perf mode off, nor where passes can't be timed), and is timed.
+#[test]
+fn draw_replay_runs_only_in_timed_frames_and_leaves_the_image_unchanged() {
+    let Some(mut r) = renderer() else { return };
+    let replay = concordia_render::sparx::REPLAY_PASS;
+    let mut scene = sprites_around_glass();
+    steps(&mut r, 1, 1);
+    let size = (SIZE, SIZE);
+    let has_replay = |r: &Renderer| r.stats().passes.iter().any(|p| p == replay);
+    r.set_draw_replay(true);
+    let (untimed, _) = common::render_timed(&mut r, &mut scene, size);
+    assert!(
+        !has_replay(&r),
+        "no replay without perf mode: {:?}",
+        r.stats().passes
+    );
+    r.set_perf_mode(true);
+    let (replayed, timing) = common::render_timed(&mut r, &mut scene, size);
+    assert!(
+        has_replay(&r),
+        "a timed frame replays: {:?}",
+        r.stats().passes
+    );
+    assert!(
+        untimed.rgba == replayed.rgba,
+        "the replay changed the image"
+    );
+    let times = concordia_render::perf::pass_times(&r.stats().timed_passes, &timing);
+    let ms = times.iter().find(|p| p.name == replay).map(|p| p.gpu_ms);
+    assert!(
+        ms.is_some_and(|ms| ms > 0.0),
+        "the replay is timed: {times:?}"
+    );
+    if r.device().caps().timestamp_granularity.times_draws() {
+        r.set_draw_replay(false);
+        let (native, _) = common::render_timed(&mut r, &mut scene, size);
+        assert!(!has_replay(&r), "draws timed in place need no replay");
+        assert!(untimed.rgba == native.rgba);
+    }
+    let mask = concordia_rhi::CapsMask {
+        timestamps: true,
+        ..Default::default()
+    };
+    let Some(mut masked) = common::renderer_masked(&mask) else {
+        return;
+    };
+    masked.set_perf_mode(true);
+    masked.set_draw_replay(true);
+    steps(&mut masked, 1, 1);
+    let (unreplayed, _) = common::render_timed(&mut masked, &mut scene, size);
+    assert!(
+        !has_replay(&masked),
+        "no replay where passes can't be timed"
+    );
+    assert!(untimed.rgba == unreplayed.rgba);
 }
 
 /// The draw spans' own cost (reported): `panes` sprites each between glass panes, so the forward

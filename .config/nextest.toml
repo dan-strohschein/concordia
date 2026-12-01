@@ -37,6 +37,14 @@ filter = "test(=pass_timer_overhead_under_2_percent)"
 threads-required = "num-test-threads"
 retries = 2
 
+# M7 7.0b2's replay check compares two GPU times in the same frames: the same rule (in a full gate
+# run beside other GPU tests the replay read 3x the in-place draws; alone, 1.01-1.12x).
+[[profile.default.overrides]]
+filter = "binary_id(concordia-tests::integration) & test(=m11_sparx_perf::m11_perf_replayed_draw_agrees_with_the_native_spans)"
+threads-required = "num-test-threads"
+retries = 2
+slow-timeout = { period = "60s", terminate-after = 10 }
+
 # The VSM TAA trailing test (M4 4.7b) runs CSM and VSM through four renderers each (about 90 s
 # alone, longer under a full workspace run).
 [[profile.default.overrides]]
@@ -49,8 +57,9 @@ slow-timeout = { period = "60s", terminate-after = 6 }
 filter = "binary_id(concordia-tests::integration) & test(/^m9_(quality|fallbacks|fog_hall)::/)"
 slow-timeout = { period = "60s", terminate-after = 40 }
 
-# M11's gate renders its scenes at tick 240 in a debug build (item 4: seven scenes twice each), and
-# its perf report plays them: past 10 minutes on the M3 Pro (Metal) when they share the GPU.
+# M11's gate renders its scenes at tick 240 in a debug build (item 4: seven scenes twice each;
+# Photon in the glass hall), and its perf tests play them: past 10 minutes on the M3 Pro (Metal)
+# when they share the GPU.
 [[profile.default.overrides]]
 filter = "binary_id(concordia-tests::integration) & test(/^m11_sparx(_perf)?::/)"
 slow-timeout = { period = "60s", terminate-after = 40 }
@@ -68,10 +77,9 @@ slow-timeout = { period = "60s", terminate-after = 10 }
 
 # M11's gate (`just gate-tests M11`): its GPU simulation tests in concordia-render (11.6b's and
 # 11.10b's, among them the GPU proptest `alive_plus_dead_always_equals_capacity`, which passed the
-# 2-minute guard under other GPU work), and the gate's tests that render scenes (Photon in the glass
-# hall; two to six captures each) or measure perf.
+# 2-minute guard under other GPU work). The gate's scene and perf tests have their own entry above.
 [[profile.default.overrides]]
-filter = "(package(concordia-render) & test(/^sparx::(tests|bind_tests)::/)) | (binary_id(concordia-tests::integration) & test(/^m11_sparx(_perf)?::/))"
+filter = "package(concordia-render) & test(/^sparx::(tests|bind_tests)::/)"
 slow-timeout = { period = "60s", terminate-after = 10 }
 
 # Blessing a path-traced reference (`just bless-reference`) traces for minutes at full quality.

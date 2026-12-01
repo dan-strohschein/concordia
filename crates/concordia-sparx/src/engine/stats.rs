@@ -50,11 +50,11 @@ pub struct ParticleGpuTime {
     pub simulate: Option<f64>,
     /// `sparx.sort`: the view-depth sorts.
     pub sort: Option<f64>,
-    /// The particle draws (sprites, ribbons and meshes) inside the forward pass: the sum of
-    /// their spans' times, when `draw_timing` is `measured`.
+    /// The particle draws (sprites, ribbons and meshes): the sum of their spans in the forward
+    /// pass when `draw_timing` is `measured`, the replay pass's time when it is `replayed`.
     pub draw: Option<f64>,
-    /// Whether the draws were timed: `off` without perf mode, `unsupported` where the device
-    /// can't time draws inside a render pass (Apple GPUs).
+    /// How the draws were timed: `measured` in place, `replayed` in a pass of their own (Apple
+    /// GPUs, M7 7.0b2), `unsupported` where passes can't be timed, `off` without perf mode.
     pub draw_timing: super::DrawTiming,
 }
 

@@ -995,7 +995,7 @@
 @methods new, inner, compile_kernel
 @implements [Debug, KernelCompiler]
 @source_file crates/concordia-render/src/sparx/mod.rs
-@source_line 37
+@source_line 38
 
 ---
 
@@ -1003,7 +1003,7 @@
 @purpose Compiles with `compiler`
 @sig (compiler: C) -> SparxKernelCompiler
 @source_file crates/concordia-render/src/sparx/mod.rs
-@source_line 43
+@source_line 44
 
 ---
 
@@ -1011,7 +1011,7 @@
 @purpose The wrapped compiler
 @sig (self) -> C
 @source_file crates/concordia-render/src/sparx/mod.rs
-@source_line 48
+@source_line 49
 
 ---
 
@@ -1020,7 +1020,7 @@
 @calls [compile_request]
 @trait_impl KernelCompiler
 @source_file crates/concordia-render/src/sparx/mod.rs
-@source_line 56
+@source_line 57
 
 ---
 
@@ -2074,7 +2074,7 @@
 @sig (kernel: KernelRequest) -> CompileRequest
 @calls [shader_target, concordia-shaders.builtin_dir, concordia-render.shader_dir]
 @source_file crates/concordia-render/src/sparx/mod.rs
-@source_line 65
+@source_line 66
 
 ---
 
@@ -2082,7 +2082,7 @@
 @purpose The shader target of a kernel target
 @sig (target: KernelTarget) -> Target
 @source_file crates/concordia-render/src/sparx/mod.rs
-@source_line 80
+@source_line 81
 
 ---
 
@@ -2091,7 +2091,7 @@
 @sig (project: Path, backend: Backend) -> VfxCompiler ! ShaderError
 @calls [concordia-shaders.SlangToolchain.locate, concordia-shaders.CachedCompiler.new, concordia-shaders.SlangcCompiler.new, concordia-core.Ddc.new, SparxKernelCompiler.new, kernel_target, concordia-shaders.Target.from]
 @source_file crates/concordia-render/src/sparx/mod.rs
-@source_line 90
+@source_line 91
 
 ---
 
@@ -2099,7 +2099,7 @@
 @purpose The kernel target of a shader target (a device's backend gives the latter)
 @sig (target: Target) -> KernelTarget
 @source_file crates/concordia-render/src/sparx/mod.rs
-@source_line 108
+@source_line 109
 
 ---
 
@@ -2107,7 +2107,7 @@
 @purpose A shader error as kernel errors: each compiler diagnostic at its `#line` position, or one error without a position...
 @sig (error: ShaderError) -> [KernelError]
 @source_file crates/concordia-render/src/sparx/mod.rs
-@source_line 117
+@source_line 118
 
 ---
 

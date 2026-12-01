@@ -128,6 +128,9 @@ pub struct Renderer {
     perf_mode: bool,
     /// Perf mode times particle draw spans where the device can (a test hook turns it off).
     draw_timers: bool,
+    /// Replay the particle draws in perf mode even where they're timed in place (M7 7.0b2's
+    /// check; `[render] draw_replay`).
+    draw_replay: bool,
     /// Last frame's transforms, for motion vectors (4.3b2).
     motion: crate::motion::MotionHistory,
     /// Read each readback frame's motion vectors (`set_motion_readback`).
@@ -504,6 +507,7 @@ impl Renderer {
             callbacks: FrameCallbacks::default(),
             perf_mode: false,
             draw_timers: true,
+            draw_replay: false,
             motion: crate::motion::MotionHistory::default(),
             motion_readback: false,
             last_motion: None,
@@ -961,16 +965,33 @@ impl Renderer {
             (true, true) => PassTiming::measured,
         };
         let draws = self.draw_timers && self.device.caps().timestamp_granularity.times_draws();
+        let replays = self.replays_draws();
         if let Some(vfx) = self.stats.vfx.as_mut() {
             use concordia_sparx::engine::DrawTiming;
-            vfx.gpu_us.draw_timing = match (self.stats.pass_timing, draws) {
-                (PassTiming::off, _) => DrawTiming::off,
-                (PassTiming::measured, true) => DrawTiming::measured,
+            vfx.gpu_us.draw_timing = match (self.stats.pass_timing, replays, draws) {
+                (PassTiming::off, _, _) => DrawTiming::off,
+                (PassTiming::measured, true, _) => DrawTiming::replayed,
+                (PassTiming::measured, false, true) => DrawTiming::measured,
                 _ => DrawTiming::unsupported,
             };
         }
         (self.stats.pass_timing == PassTiming::measured)
             .then(|| crate::perf::PassTimer::new().timing_draws(draws))
+    }
+
+    /// True if this frame replays the particle draws to time them (M7 7.0b2): a timed perf
+    /// frame on a device that can't time draws in place, or with the switch on.
+    fn replays_draws(&self) -> bool {
+        let granularity = self.device.caps().timestamp_granularity;
+        self.perf_mode
+            && granularity.times_passes()
+            && (self.draw_replay || !granularity.times_draws())
+    }
+
+    /// Replays the particle draws in perf mode even on devices that time them in place, to check
+    /// the replay against the in-place spans (M7 7.0b2; `[render] draw_replay`).
+    pub fn set_draw_replay(&mut self, on: bool) {
+        self.draw_replay = on;
     }
 
     /// The device this renderer draws with.
@@ -3190,7 +3211,7 @@ impl Renderer {
             (samples, scene),
             &sampled,
             (sky, grid, over),
-            (split, temporal.is_some()),
+            (split, temporal.is_some(), self.replays_draws()),
         );
         let hdr = match &temporal {
             Some(job) => self.add_temporal(&mut graph, &targets, job)?,

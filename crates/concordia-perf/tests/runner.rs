@@ -68,6 +68,7 @@ fn runner_measures_each_pass_and_judges_on_the_reference() {
     let options = RunOptions {
         warmup_frames: None,
         frames: Some(6),
+        ..RunOptions::default()
     };
     let here = run(&scene, &options, &Here).expect("a run");
     assert_eq!(here.report.scene, "smoke");
@@ -129,6 +130,7 @@ fn runner_measures_with_the_scenes_temporal_setting() {
     let options = RunOptions {
         warmup_frames: None,
         frames: Some(4),
+        ..RunOptions::default()
     };
     let run = run(&scene, &options, &Here).expect("a run");
     let names: Vec<&str> = run.report.passes.keys().map(String::as_str).collect();
@@ -155,6 +157,7 @@ fn runner_measures_with_the_scenes_shadow_technique() {
     let options = RunOptions {
         warmup_frames: None,
         frames: Some(4),
+        ..RunOptions::default()
     };
     let run = run(&scene, &options, &Here).expect("a run");
     let names: Vec<&str> = run.report.passes.keys().map(String::as_str).collect();
@@ -193,6 +196,7 @@ fn runner_measures_with_the_scenes_gi() {
         let options = RunOptions {
             warmup_frames: None,
             frames: Some(4),
+            ..RunOptions::default()
         };
         let run = run(&scene, &options, &Here).unwrap_or_else(|e| panic!("{gi}: {e}"));
         let names: Vec<&str> = run.report.passes.keys().map(String::as_str).collect();
@@ -259,6 +263,7 @@ fn runner_restores_generated_assets_before_opening() {
     let options = RunOptions {
         warmup_frames: Some(0),
         frames: Some(1),
+        ..RunOptions::default()
     };
     run(&scene, &options, &Here).expect("a run");
     let restored = std::fs::read(project.join(rock)).ok();
@@ -348,6 +353,7 @@ fn runner_times_particles_in_the_play_world() {
     let options = RunOptions {
         warmup_frames: Some(2),
         frames: Some(6),
+        ..RunOptions::default()
     };
     let names =
         |run: &concordia_perf::Run| -> Vec<String> { run.report.passes.keys().cloned().collect() };
