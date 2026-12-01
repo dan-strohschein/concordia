@@ -164,7 +164,7 @@ Five shadow gaps found in M4–M9:
 | **10.4 SMRT for sized lights** (new) | planned | S6 |
 | **10.5 TAA trail behind moving shadows** (new) | **done** (2026-12-01; As built above; the whole-path bound is a known gap, M7 7.0g) | S7 |
 | **10.6 VSM caching per view** (new) | **done** (2026-12-01) | S8 |
-| **10.7 Photon's card shadows beyond the clipmap** (new) | planned | S10 |
+| **10.7 Photon's card shadows beyond the clipmap** (new) | **done** (2026-12-01; As built above; also fixes 9.4a's coarse-level card self-shadowing) | S10 |
 | 10.8 Tooling | planned | a transmittance view mode; `render.stats.shadows` gains the transmittance and fallback counters (S2); the tech artist's skill |
 | 10.9 Gate | planned | below |
 | ~~10.1 components and settings~~, ~~10.2 selection~~ | **done in M4** (4.7b, 4.7c) | VSM uses them |
