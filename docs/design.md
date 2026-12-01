@@ -75,6 +75,7 @@ Dual MIT/Apache-2.0. Written clean-room policy and DCO sign-off from day one. Fo
   - `Curve` fades.
 
   M5's AnimationTree import maps onto them. *Gate:* sampled poses match the Godot oracle within 1e-4, version 1 graphs keep their behavior, and a crowd using random restarts and expressions has identical hashes at 1, 3 and 8 threads and under replay.
+- **M16: Post-processing** (ADR-0018). The post stack in a camera's order, after the pre-exposed HDR image: physically based bloom first (an energy-conserving mip chain, an optional soft threshold), then auto-exposure that drives pre-exposure, colour grading with 3D LUTs, depth of field, motion blur, and vignette and lens effects. Settings live on the `Camera`, every effect is bit for bit transparent when off, each has a CPU reference, and the defaults flip at the gate. *Gate:* each effect matches its CPU reference, is unchanged when off, conserves energy and stays stable under camera motion; auto-exposure converges without overshoot; a new project renders with bloom and auto-exposure on; post costs are reported on both reference machines.
 - **Later:** world streaming, multiplayer/replication, consoles, AA team workflows.
 
 ## Plan hierarchy

@@ -31,7 +31,7 @@ The first real game is the **reference port** (an isometric ARPG in Godot 4.6 Fo
 **Non-goals (deferred)**
 - Skinned mesh rendering and animation playback (M2, `concordia-anim`). M1 only imports and stores them.
 - Point/spot light shadows (shadow atlas): M2 candidate, needed for the reference port spell lights. M1 shadows only the directional light.
-- TAA, SSAO, SSR, bloom, volumetrics, decals, particles (M2+ as needed by the port). Bloom is the first post effect to add in M2.
+- TAA, SSAO, SSR, bloom, volumetrics, decals, particles (M2+ as needed by the port). Bloom was meant to be the first post effect in M2; it moved to M16 (Post-processing, ADR-0018) with the rest of the post stack.
 - Virtualized geometry, visibility buffer, virtual shadow maps, GI (M4). M1 only makes sure the RHI can express them (capabilities, 64-bit atomics, mesh shader pipeline type stubs).
 - Texture compression (BC/ASTC, KTX2/Basis). M1 imports RGBA8/RGBA16F with generated mips. Revisit in M2 when the reference port's texture volume is known.
 - Windows/D3D12, Linux windowing polish, gamepads (gilrs is a stretch inside Phase 1.1; otherwise M2).
