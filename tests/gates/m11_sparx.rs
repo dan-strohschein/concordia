@@ -502,6 +502,7 @@ fn assert_particles_drawn(project: &Path, name: &str) {
 /// Pro; pre-release testing), and only once 11.8 and 11.9 draw particles.
 #[test]
 fn m11_item4_scene_images_match_their_goldens() {
+    let store = concordia_testkit::golden::Golden::from_env();
     let golden = root().join("tests/golden").join(SUITE);
     let missing: Vec<&str> = SCENES
         .iter()
@@ -509,7 +510,7 @@ fn m11_item4_scene_images_match_their_goldens() {
         .filter(|n| !golden.join(format!("{n}.png")).is_file())
         .collect();
     assert!(
-        missing.is_empty(),
+        missing.is_empty() || store.is_blessing(),
         "golden missing: bless on the M3 Pro (`just bless`, Metal) once particles draw (11.8 \
          sprites and meshes, 11.9 ribbons): {missing:?}"
     );
@@ -517,7 +518,6 @@ fn m11_item4_scene_images_match_their_goldens() {
         return;
     }
     let dir = sample_copy();
-    let store = concordia_testkit::golden::Golden::from_env();
     let backend = concordia_rhi_select::choose_from_env(Default::default()).unwrap();
     for scene in SCENES {
         assert_particles_drawn(dir.path(), scene.name);

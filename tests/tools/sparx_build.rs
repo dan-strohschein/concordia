@@ -479,7 +479,8 @@ fn spark_fountain(b: &mut SceneBuilder, ids: &BTreeMap<&str, String>) -> Result<
             json!({}),
         )?;
     }
-    sun(b, Vec3::new(0.3, -1.0, -0.4), 2_000.0)?;
+    // A dim sun: the particles are scene-referred at EV100 4, and a bright floor washes them out.
+    sun(b, Vec3::new(0.3, -1.0, -0.4), 40.0)?;
     b.camera(
         Vec3::new(0.0, 2.2, 1.8),
         Vec3::new(0.0, 0.6, -2.5),
@@ -607,7 +608,8 @@ fn brazier_hall(b: &mut SceneBuilder, ids: &BTreeMap<&str, String>) -> Result<()
             json!({}),
         )?;
     }
-    sun(b, Vec3::new(0.2, -1.0, 0.1), 500.0)?;
+    // A dim hall: the braziers' flames are scene-referred at EV100 4 and wash out over a bright floor.
+    sun(b, Vec3::new(0.2, -1.0, 0.1), 30.0)?;
     let eye = Vec3::new(-28.0, 28.0, 28.0);
     let view = concordia_render::View {
         eye,

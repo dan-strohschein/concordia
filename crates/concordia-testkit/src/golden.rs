@@ -544,6 +544,11 @@ impl Golden {
         self.ci
     }
 
+    /// True when checks write their goldens (`CONCORDIA_BLESS=1`, outside CI).
+    pub fn is_blessing(&self) -> bool {
+        self.bless && !self.ci
+    }
+
     pub(crate) fn path(&self, suite: &str, name: &str) -> Result<PathBuf, GoldenError> {
         for part in [suite, name] {
             let ok = !part.is_empty()

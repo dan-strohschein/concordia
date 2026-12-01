@@ -66,6 +66,13 @@ pub(crate) struct TimerPlan {
     scopes: Vec<TimerScope>,
 }
 
+/// What a scope's samples say about its interval.
+enum ScopeTicks {
+    Empty,
+    Unknown,
+    Span(u64, u64),
+}
+
 impl TimerPlan {
     /// A plan for `list` if it has timer scopes and the device can sample them.
     pub(crate) fn for_list(device: &MtlDevice, list: &CommandList, enabled: bool) -> Option<Self> {
@@ -168,25 +175,42 @@ impl TimerPlan {
             return Vec::new();
         };
         let ms = |t: u64| (t - origin) as f64 * ns_per_tick / 1.0e6;
-        self.scopes
+        let mut last_end = origin;
+        let mut out = Vec::with_capacity(self.scopes.len());
+        for &scope in &self.scopes {
+            let (start, end) = match self.scope_ticks(scope, &ticks) {
+                ScopeTicks::Empty => (last_end, last_end),
+                ScopeTicks::Unknown => continue,
+                ScopeTicks::Span(start, end) => (start, end),
+            };
+            last_end = last_end.max(end);
+            out.push(ScopeTime {
+                scope,
+                start_ms: ms(start),
+                end_ms: ms(end),
+            });
+        }
+        out
+    }
+
+    /// `scope`'s first and last valid samples; `Empty` when it encoded no work (it took no GPU
+    /// time, as on devices that sample at commands), `Unknown` when its samples weren't written.
+    fn scope_ticks(&self, scope: TimerScope, ticks: &[u64]) -> ScopeTicks {
+        let mut encoders = self
+            .encoders
             .iter()
-            .filter_map(|&scope| {
-                let mine = self
-                    .encoders
-                    .iter()
-                    .filter(|(s, _, _)| *s == scope)
-                    .flat_map(|(_, i, n)| ticks[*i..i + n].iter().copied())
-                    .filter(|t| valid(*t));
-                let (start, end) = mine.fold(None, |acc: Option<(u64, u64)>, t| {
-                    Some(acc.map_or((t, t), |(a, b)| (a.min(t), b.max(t))))
-                })?;
-                Some(ScopeTime {
-                    scope,
-                    start_ms: ms(start),
-                    end_ms: ms(end),
-                })
+            .filter(|(s, _, _)| *s == scope)
+            .peekable();
+        if encoders.peek().is_none() {
+            return ScopeTicks::Empty;
+        }
+        encoders
+            .flat_map(|(_, i, n)| ticks[*i..i + n].iter().copied())
+            .filter(|t| valid(*t))
+            .fold(ScopeTicks::Unknown, |acc, t| match acc {
+                ScopeTicks::Span(a, b) => ScopeTicks::Span(a.min(t), b.max(t)),
+                _ => ScopeTicks::Span(t, t),
             })
-            .collect()
     }
 
     /// The first `count` resolved samples (error values where none was written).

@@ -11,10 +11,11 @@ use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_metal::{
     MTLBlitCommandEncoder, MTLClearColor, MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue,
-    MTLComputeCommandEncoder, MTLCullMode, MTLDepthStencilState, MTLIndexType, MTLLoadAction,
-    MTLMultisampleDepthResolveFilter, MTLOrigin, MTLPrimitiveType, MTLRenderCommandEncoder,
-    MTLRenderPassDescriptor, MTLRenderPipelineState, MTLRenderStages, MTLResource,
-    MTLResourceUsage, MTLScissorRect, MTLSize, MTLStoreAction, MTLViewport, MTLWinding,
+    MTLComputeCommandEncoder, MTLComputePipelineState, MTLCullMode, MTLDepthStencilState,
+    MTLIndexType, MTLLoadAction, MTLMultisampleDepthResolveFilter, MTLOrigin, MTLPrimitiveType,
+    MTLRenderCommandEncoder, MTLRenderPassDescriptor, MTLRenderPipelineState, MTLRenderStages,
+    MTLResource, MTLResourceUsage, MTLScissorRect, MTLSize, MTLStoreAction, MTLViewport,
+    MTLWinding,
 };
 
 use crate::bindless::{MtlBuffer, MtlTexture};
@@ -24,6 +25,7 @@ use crate::timing::TimerPlan;
 
 type CommandBuffer = ProtocolObject<dyn MTLCommandBuffer>;
 type ComputeEncoder = ProtocolObject<dyn MTLComputeCommandEncoder>;
+type ComputeState = ProtocolObject<dyn MTLComputePipelineState>;
 type RenderEncoder = ProtocolObject<dyn MTLRenderCommandEncoder>;
 type BlitEncoder = ProtocolObject<dyn MTLBlitCommandEncoder>;
 
@@ -50,6 +52,8 @@ struct Recorder<'a> {
     cb: Retained<CommandBuffer>,
     encoder: Encoder,
     push: Vec<u8>,
+    /// The bound compute pipeline, re-set on each new compute encoder (barriers end encoders).
+    compute_pipeline: Option<(Retained<ComputeState>, MTLSize)>,
     timer: Option<TimerPlan>,
     /// The open render pass's target size (width, height).
     pass_size: Option<[NonZeroU32; 2]>,
@@ -97,6 +101,7 @@ pub(crate) fn record(
         cb,
         encoder: Encoder::None,
         push: Vec::new(),
+        compute_pipeline: None,
         timer: TimerPlan::for_list(&inner.device, submit.commands, timed),
         pass_size: None,
         bound: Bound::None,
@@ -269,6 +274,26 @@ impl Recorder<'_> {
         e
     }
 
+    /// The compute encoder for a dispatch, reopened with the bound pipeline after a barrier.
+    fn bound_compute(
+        &mut self,
+        what: &str,
+    ) -> Result<(Retained<ComputeEncoder>, MTLSize), RhiError> {
+        if self.pass_size.is_some() {
+            return Err(RhiError::invalid(
+                "command list",
+                format!("{what} inside a render pass"),
+            ));
+        }
+        if self.compute_pipeline.is_none() {
+            return Err(RhiError::invalid(
+                "command list",
+                format!("{what} without a compute pipeline"),
+            ));
+        }
+        Ok(self.compute())
+    }
+
     fn compute(&mut self) -> (Retained<ComputeEncoder>, MTLSize) {
         if let Encoder::Compute(e, threads) = &self.encoder {
             return (e.clone(), *threads);
@@ -293,10 +318,16 @@ impl Recorder<'_> {
         for resource in bindless_resources(self.inner) {
             e.useResource_usage(resource, MTLResourceUsage::Read | MTLResourceUsage::Write);
         }
-        let threads = MTLSize {
-            width: 1,
-            height: 1,
-            depth: 1,
+        let threads = match &self.compute_pipeline {
+            Some((state, threads)) => {
+                e.setComputePipelineState(state);
+                *threads
+            }
+            None => MTLSize {
+                width: 1,
+                height: 1,
+                depth: 1,
+            },
         };
         self.encoder = Encoder::Compute(e.clone(), threads);
         self.apply_push();
@@ -454,6 +485,7 @@ impl Recorder<'_> {
                 ))
             }
             (PipelineEntry::Compute { state, threads }, _) => {
+                self.compute_pipeline = Some((state.clone(), *threads));
                 let (e, _) = self.compute();
                 e.setComputePipelineState(state);
                 self.encoder = Encoder::Compute(e, *threads);
@@ -721,35 +753,25 @@ impl Recorder<'_> {
     }
 
     fn dispatch(&mut self, groups: [u32; 3]) -> Result<(), RhiError> {
-        let Encoder::Compute(e, threads) = &self.encoder else {
-            return Err(RhiError::invalid(
-                "command list",
-                "Dispatch without a compute pipeline",
-            ));
-        };
+        let (e, threads) = self.bound_compute("Dispatch")?;
         let size = MTLSize {
             width: groups[0] as usize,
             height: groups[1] as usize,
             depth: groups[2] as usize,
         };
-        e.dispatchThreadgroups_threadsPerThreadgroup(size, *threads);
+        e.dispatchThreadgroups_threadsPerThreadgroup(size, threads);
         Ok(())
     }
 
     fn dispatch_indirect(&mut self, args: Buffer, offset: u64) -> Result<(), RhiError> {
         let raw = buffer(self.inner, args)?;
-        let Encoder::Compute(e, threads) = &self.encoder else {
-            return Err(RhiError::invalid(
-                "command list",
-                "DispatchIndirect without a compute pipeline",
-            ));
-        };
+        let (e, threads) = self.bound_compute("DispatchIndirect")?;
         // SAFETY: the argument buffer is live and holds three u32 group counts at `offset`.
         unsafe {
             e.dispatchThreadgroupsWithIndirectBuffer_indirectBufferOffset_threadsPerThreadgroup(
                 raw,
                 offset as usize,
-                *threads,
+                threads,
             )
         };
         Ok(())
