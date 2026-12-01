@@ -110,25 +110,167 @@ fn m11_live_vfx_artist_builds_an_effect() {
         );
     }
     let stats = check.ok("vfx.stats", json!({}));
-    assert!(
-        stats["counts_frame"].is_u64(),
-        "counts were read back: {stats}"
-    );
-    let instances = stats["instances"].as_array().cloned().unwrap_or_default();
-    assert!(!instances.is_empty(), "vfx.stats sees the effect: {stats}");
-    for instance in &instances {
-        for emitter in instance["emitters"].as_array().cloned().unwrap_or_default() {
-            let alive = emitter["alive"].as_u64().unwrap_or(0);
-            assert!(alive > 0, "the effect is alive: {emitter}");
+    if let Err(why) = check_stats(&stats, BUDGET_MS) {
+        panic!("{why}: {stats}");
+    }
+}
+
+/// Holds a `vfx.stats` result to the gate: counts read back, every instance's emitters alive,
+/// and the particle passes' GPU time within `budget_ms`. A required measurement that is missing
+/// fails, naming it (never counted as 0).
+fn check_stats(stats: &Value, budget_ms: f64) -> Result<(), String> {
+    if !stats["counts_frame"].is_u64() {
+        return Err("counts_frame missing: the particle counts were not read back".into());
+    }
+    let instances = stats["instances"].as_array().map_or(&[][..], Vec::as_slice);
+    if instances.is_empty() {
+        return Err("instances missing: vfx.stats sees no effect".into());
+    }
+    for instance in instances {
+        check_emitters(instance)?;
+    }
+    let ms = particle_gpu_ms(&stats["gpu_us"])?;
+    if ms > budget_ms {
+        return Err(format!(
+            "particle passes over budget: {ms:.3} ms GPU > {budget_ms} ms"
+        ));
+    }
+    Ok(())
+}
+
+/// Every emitter of `instance` has counts read back and particles alive.
+fn check_emitters(instance: &Value) -> Result<(), String> {
+    let entity = &instance["entity"];
+    let emitters = instance["emitters"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice);
+    if emitters.is_empty() {
+        return Err(format!("emitters missing: instance {entity} has none"));
+    }
+    for emitter in emitters {
+        let name = &emitter["name"];
+        let alive = emitter["alive"].as_u64().ok_or_else(|| {
+            format!("alive missing: emitter {name} of {entity}'s counts were not read back")
+        })?;
+        if alive == 0 {
+            return Err(format!("emitter {name} of {entity} has no particles alive"));
         }
     }
-    // GPU time is per pass (11.11b): the scene's only effect is all of `sparx.*`; the project
-    // times passes (`[render] perf_mode`, set by the gate's skeleton).
-    let gpu = &stats["gpu_us"];
-    let simulate = gpu["simulate"]
+    Ok(())
+}
+
+/// The particle passes' GPU time (ms) from `vfx.stats`' `gpu_us`. Perf mode times
+/// `sparx.simulate` and `sparx.sort` every frame (the sort pass runs even when nothing sorts), so
+/// both are required; `draw` is optional (always null: the sprites draw inside the forward pass)
+/// and counted when present.
+fn particle_gpu_ms(gpu_us: &Value) -> Result<f64, String> {
+    let simulate = required_us(gpu_us, "simulate")?;
+    let sort = required_us(gpu_us, "sort")?;
+    let draw = match &gpu_us["draw"] {
+        Value::Null => 0.0,
+        _ => required_us(gpu_us, "draw")?,
+    };
+    Ok((simulate + sort + draw) / 1000.0)
+}
+
+/// `gpu_us.<pass>` (µs): an error naming it when it is missing, not a number or negative.
+fn required_us(gpu_us: &Value, pass: &str) -> Result<f64, String> {
+    let us = gpu_us[pass]
         .as_f64()
-        .unwrap_or_else(|| panic!("the particle passes were timed: {stats}"));
-    let ms = (simulate + gpu["sort"].as_f64().unwrap_or(0.0) + gpu["draw"].as_f64().unwrap_or(0.0))
-        / 1000.0;
-    assert!(ms <= BUDGET_MS, "within {BUDGET_MS} ms GPU: {stats}");
+        .ok_or_else(|| format!("gpu_us.{pass} missing: the particle {pass} pass was not timed"))?;
+    if us < 0.0 {
+        return Err(format!("gpu_us.{pass} is negative ({us} µs)"));
+    }
+    Ok(us)
+}
+
+/// The checker on `vfx.stats` samples, without a window or a live session.
+mod checker {
+    use serde_json::{Value, json};
+
+    use super::{BUDGET_MS, check_stats};
+
+    /// A full sample: counts read back, one emitter alive, both passes timed (0.2 ms).
+    fn complete() -> Value {
+        json!({
+            "counts_frame": 118,
+            "gpu_us": {"simulate": 150.0, "sort": 50.0, "draw": null},
+            "instances": [{
+                "entity": 7,
+                "effect": "asset:0b5c3f9e",
+                "playing": true,
+                "kernel_generation": 1,
+                "reload": null,
+                "emitters": [{
+                    "name": "sparkle", "alive": 64, "capacity": 256,
+                    "spawned": 300, "killed": 236, "dropped": 0
+                }]
+            }]
+        })
+    }
+
+    fn fails_with(stats: &Value, expected: &str) {
+        let why = check_stats(stats, BUDGET_MS).expect_err("the checker fails");
+        assert!(why.contains(expected), "{why:?} names {expected:?}");
+    }
+
+    #[test]
+    fn a_complete_sample_within_budget_passes() {
+        assert_eq!(check_stats(&complete(), BUDGET_MS), Ok(()));
+    }
+
+    #[test]
+    fn a_missing_sort_time_fails_naming_it() {
+        let mut stats = complete();
+        stats["gpu_us"].as_object_mut().unwrap().remove("sort");
+        fails_with(
+            &stats,
+            "gpu_us.sort missing: the particle sort pass was not timed",
+        );
+        stats["gpu_us"]["sort"] = Value::Null;
+        fails_with(&stats, "gpu_us.sort missing");
+    }
+
+    #[test]
+    fn a_missing_simulate_time_fails_naming_it() {
+        let mut stats = complete();
+        stats["gpu_us"]["simulate"] = Value::Null;
+        fails_with(
+            &stats,
+            "gpu_us.simulate missing: the particle simulate pass was not timed",
+        );
+    }
+
+    #[test]
+    fn an_over_budget_sample_fails() {
+        let mut stats = complete();
+        stats["gpu_us"]["sort"] = json!(160.0);
+        fails_with(&stats, "over budget");
+    }
+
+    #[test]
+    fn a_draw_time_is_optional_but_counted_when_present() {
+        let mut stats = complete();
+        stats["gpu_us"].as_object_mut().unwrap().remove("draw");
+        assert_eq!(check_stats(&stats, BUDGET_MS), Ok(()));
+        stats["gpu_us"]["draw"] = json!(110.0);
+        fails_with(&stats, "over budget");
+    }
+
+    #[test]
+    fn a_missing_alive_count_fails_naming_it() {
+        let mut stats = complete();
+        stats["instances"][0]["emitters"][0]["alive"] = Value::Null;
+        fails_with(&stats, "alive missing");
+    }
+
+    #[test]
+    fn missing_counts_or_emitters_fail_naming_them() {
+        let mut stats = complete();
+        stats["counts_frame"] = Value::Null;
+        fails_with(&stats, "counts_frame missing");
+        let mut stats = complete();
+        stats["instances"][0]["emitters"] = json!([]);
+        fails_with(&stats, "emitters missing");
+    }
 }
