@@ -28,9 +28,11 @@ gravity = [0.0, -9.81, 0.0]
 [fracture]
 
 [destruction]
-# A part split off smaller than this (m³) becomes a particle burst (M11 11.8b): only a half-brick
-# chip (0.0039) does; a lone brick (0.0078) is debris you can kick and stays a body.
-min_debris_volume = 0.005
+# A part split off smaller than this (m³) becomes a particle burst (M11 11.8b): only a sub-unit
+# chip, under about a quarter of a half brick. Every masonry unit, a half brick (0.0039) or a brick
+# (0.0078), is debris you can kick and stays a body, so in this wall it never fires: the break
+# bursts below carry the visual.
+min_debris_volume = 0.001
 
 [destruction.debris_burst]
 effect = "asset:01a231d7-e619-7f06-a7e7-929e324dff8f"  # vfx/small_debris.vfx.ron
