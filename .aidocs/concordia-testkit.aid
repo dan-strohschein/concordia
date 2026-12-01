@@ -12,7 +12,6 @@
   CONCORDIA_GOLDEN_KEEP: str — read by Golden.from_env
   DISPLAY: str — read by vulkan_test_surface
 @aid_version 0.2
-@code_version git:9d881b8e
 
 ---
 
@@ -21,7 +20,7 @@
 @type str
 @value "CONCORDIA_REQUIRE_GPU"
 @source_file crates/concordia-testkit/src/lib.rs
-@source_line 12
+@source_line 13
 
 ---
 
@@ -30,7 +29,7 @@
 @type str
 @value "CONCORDIA_REQUIRE_VULKAN"
 @source_file crates/concordia-testkit/src/lib.rs
-@source_line 26
+@source_line 27
 
 ---
 
@@ -503,6 +502,357 @@
 
 ---
 
+@type RecordingDevice
+@kind struct
+@purpose A device that counts what the host waits for
+@fields
+  inner: Arc[dyn Device]
+  waits: AtomicU64
+  submits: AtomicU64
+@methods fmt, new, host_waits, submits, reset, wait, caps, allocated_bytes, create_buffer, create_texture, create_heap, texture_heap_footprint, create_placed_texture, create_compute_pipeline, create_graphics_pipeline, create_mesh_pipeline, write_buffer, read_buffer, buffer_index, build_acceleration_structure, accel_index, destroy_acceleration_structure, texture_index, create_timeline, timeline_value, wait_timeline, submit, submit_timed, create_temporal_scaler, destroy_temporal_scaler, wait_idle, destroy_buffer, destroy_texture, destroy_heap, create_surface, acquire, present, destroy_surface
+@implements [Debug, Device]
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 17
+
+---
+
+@fn RecordingDevice.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@calls [RecordingDevice.host_waits, RecordingDevice.submits]
+@trait_impl Debug
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 24
+
+---
+
+@fn RecordingDevice.new
+@purpose Wraps `inner`
+@sig (inner: Arc[dyn Device]) -> RecordingDevice
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 34
+
+---
+
+@fn RecordingDevice.host_waits
+@purpose Host waits so far: `wait_idle`, `wait_timeline` and `read_buffer` calls
+@sig (self) -> u64
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 43
+
+---
+
+@fn RecordingDevice.submits
+@purpose Submits so far
+@sig (self) -> u64
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 48
+
+---
+
+@fn RecordingDevice.reset
+@purpose Zeroes both counts
+@sig (self) -> None
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 53
+
+---
+
+@fn RecordingDevice.wait
+@sig (self) -> None
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 58
+
+---
+
+@fn RecordingDevice.caps
+@sig (self) -> RhiCaps
+@calls [concordia-rhi.Device.caps]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 64
+
+---
+
+@fn RecordingDevice.allocated_bytes
+@sig (self) -> u64?
+@calls [concordia-rhi.Device.allocated_bytes]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 67
+
+---
+
+@fn RecordingDevice.create_buffer
+@sig (self, desc: BufferDesc) -> Buffer ! RhiError
+@calls [concordia-rhi.Device.create_buffer]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 70
+
+---
+
+@fn RecordingDevice.create_texture
+@sig (self, desc: TextureDesc) -> Texture ! RhiError
+@calls [concordia-rhi.Device.create_texture]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 73
+
+---
+
+@fn RecordingDevice.create_heap
+@sig (self, desc: HeapDesc) -> Heap ! RhiError
+@calls [concordia-rhi.Device.create_heap]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 76
+
+---
+
+@fn RecordingDevice.texture_heap_footprint
+@sig (self, desc: TextureDesc) -> (u64, u64) ! RhiError
+@calls [concordia-rhi.Device.texture_heap_footprint]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 79
+
+---
+
+@fn RecordingDevice.create_placed_texture
+@sig (self, heap: Heap, offset: u64, desc: TextureDesc) -> Texture ! RhiError
+@calls [concordia-rhi.Device.create_placed_texture]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 82
+
+---
+
+@fn RecordingDevice.create_compute_pipeline
+@sig (self, desc: ComputePipelineDesc) -> Pipeline ! RhiError
+@calls [concordia-rhi.Device.create_compute_pipeline]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 90
+
+---
+
+@fn RecordingDevice.create_graphics_pipeline
+@sig (self, desc: GraphicsPipelineDesc) -> Pipeline ! RhiError
+@calls [concordia-rhi.Device.create_graphics_pipeline]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 93
+
+---
+
+@fn RecordingDevice.create_mesh_pipeline
+@sig (self, desc: MeshPipelineDesc) -> Pipeline ! RhiError
+@calls [concordia-rhi.Device.create_mesh_pipeline]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 96
+
+---
+
+@fn RecordingDevice.write_buffer
+@sig (self, buffer: Buffer, offset: u64, data: bytes) -> None ! RhiError
+@calls [concordia-rhi.Device.write_buffer]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 99
+
+---
+
+@fn RecordingDevice.read_buffer
+@sig (self, buffer: Buffer, offset: u64, len: u64) -> bytes ! RhiError
+@calls [RecordingDevice.wait, concordia-rhi.Device.read_buffer]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 102
+
+---
+
+@fn RecordingDevice.buffer_index
+@sig (self, buffer: Buffer) -> BindlessIndex ! RhiError
+@calls [concordia-rhi.Device.buffer_index]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 106
+
+---
+
+@fn RecordingDevice.build_acceleration_structure
+@sig (self, desc: AccelDesc, label: str) -> AccelerationStructure ! RhiError
+@calls [concordia-rhi.Device.build_acceleration_structure]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 109
+
+---
+
+@fn RecordingDevice.accel_index
+@sig (self, accel: AccelerationStructure) -> BindlessIndex ! RhiError
+@calls [concordia-rhi.Device.accel_index]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 116
+
+---
+
+@fn RecordingDevice.destroy_acceleration_structure
+@sig (self, accel: AccelerationStructure) -> None
+@calls [concordia-rhi.Device.destroy_acceleration_structure]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 122
+
+---
+
+@fn RecordingDevice.texture_index
+@sig (self, texture: Texture) -> BindlessIndex ! RhiError
+@calls [concordia-rhi.Device.texture_index]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 125
+
+---
+
+@fn RecordingDevice.create_timeline
+@sig (self, initial: u64) -> Timeline ! RhiError
+@calls [concordia-rhi.Device.create_timeline]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 128
+
+---
+
+@fn RecordingDevice.timeline_value
+@sig (self, timeline: Timeline) -> u64 ! RhiError
+@calls [concordia-rhi.Device.timeline_value]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 131
+
+---
+
+@fn RecordingDevice.wait_timeline
+@sig (self, timeline: Timeline, value: u64, timeout: Duration) -> bool ! RhiError
+@calls [RecordingDevice.wait, concordia-rhi.Device.wait_timeline]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 134
+
+---
+
+@fn RecordingDevice.submit
+@sig (self, submit: Submit) -> None ! RhiError
+@calls [concordia-rhi.Device.submit]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 143
+
+---
+
+@fn RecordingDevice.submit_timed
+@sig (self, submit: Submit, on_gpu_time: GpuTimeCallback) -> None ! RhiError
+@calls [concordia-rhi.Device.submit_timed]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 147
+
+---
+
+@fn RecordingDevice.create_temporal_scaler
+@sig (self, desc: TemporalScalerDesc) -> TemporalScaler ! RhiError
+@calls [concordia-rhi.Device.create_temporal_scaler]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 151
+
+---
+
+@fn RecordingDevice.destroy_temporal_scaler
+@sig (self, scaler: TemporalScaler) -> None
+@calls [concordia-rhi.Device.destroy_temporal_scaler]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 154
+
+---
+
+@fn RecordingDevice.wait_idle
+@sig (self) -> None ! RhiError
+@calls [RecordingDevice.wait, concordia-rhi.Device.wait_idle]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 157
+
+---
+
+@fn RecordingDevice.destroy_buffer
+@sig (self, buffer: Buffer) -> None
+@calls [concordia-rhi.Device.destroy_buffer]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 161
+
+---
+
+@fn RecordingDevice.destroy_texture
+@sig (self, texture: Texture) -> None
+@calls [concordia-rhi.Device.destroy_texture]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 164
+
+---
+
+@fn RecordingDevice.destroy_heap
+@sig (self, heap: Heap) -> None
+@calls [concordia-rhi.Device.destroy_heap]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 167
+
+---
+
+@fn RecordingDevice.create_surface
+@sig (self, target: SurfaceTarget, format: Format) -> Surface ! RhiError
+@calls [concordia-rhi.Device.create_surface]
+@trait_impl Device
+@unsafe true
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 170
+
+---
+
+@fn RecordingDevice.acquire
+@sig (self, surface: Surface, width: u32, height: u32) -> Texture? ! RhiError
+@calls [concordia-rhi.Device.acquire]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 174
+
+---
+
+@fn RecordingDevice.present
+@sig (self, surface: Surface, present: Present) -> None ! RhiError
+@calls [concordia-rhi.Device.present]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 177
+
+---
+
+@fn RecordingDevice.destroy_surface
+@sig (self, surface: Surface) -> None
+@calls [concordia-rhi.Device.destroy_surface]
+@trait_impl Device
+@source_file crates/concordia-testkit/src/recording.rs
+@source_line 180
+
+---
+
 @type ReferenceLook
 @kind struct
 @purpose A free viewpoint for a reference (perspective)
@@ -676,7 +1026,7 @@
 @sig () -> bool
 @calls [gpu_required_from]
 @source_file crates/concordia-testkit/src/lib.rs
-@source_line 15
+@source_line 16
 
 ---
 
@@ -684,7 +1034,7 @@
 @purpose [`gpu_required`] for a given variable value; only exactly `"1"` requires a GPU
 @sig (value: str?) -> bool
 @source_file crates/concordia-testkit/src/lib.rs
-@source_line 20
+@source_line 21
 
 ---
 
@@ -693,7 +1043,7 @@
 @sig () -> bool
 @calls [vulkan_required_from]
 @source_file crates/concordia-testkit/src/lib.rs
-@source_line 29
+@source_line 30
 
 ---
 
@@ -702,7 +1052,7 @@
 @sig (value: str?) -> bool
 @calls [gpu_required_from]
 @source_file crates/concordia-testkit/src/lib.rs
-@source_line 34
+@source_line 35
 
 ---
 
@@ -711,7 +1061,7 @@
 @sig (backend: Backend) -> bool
 @calls [device_required_from]
 @source_file crates/concordia-testkit/src/lib.rs
-@source_line 40
+@source_line 41
 
 ---
 
@@ -720,7 +1070,7 @@
 @sig (backend: Backend, gpu: str?, vulkan: str?) -> bool
 @calls [gpu_required_from, vulkan_required_from]
 @source_file crates/concordia-testkit/src/lib.rs
-@source_line 49
+@source_line 50
 
 ---
 

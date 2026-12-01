@@ -1,0 +1,770 @@
+//! `sparx.simulate`: spawn, update and compaction on the GPU (M11 11.6, ADR-0241 item 2).
+//!
+//! [`SparxSim`] keeps one [`Definition`] per emitter definition: its compiled Spawn and Update
+//! kernels, its pool ([`PoolBuffers`]) and the instances using it. [`SparxSim::frame`] records a
+//! frame's particle steps for every instance of every definition: per step and definition,
+//! (1) `sparx_setup` (one thread per slice: the request clamped to free slots, the rest counted
+//! as `dropped`), the spawn and listed counts' prefix sums, `sparx_args`; (2) the Spawn kernel,
+//! indirect over the new particles; (3) the Update kernel, indirect over the listed particles;
+//! (4) the flags' prefix sum and `sparx_compact` (survivors to the other alive list, kills onto
+//! the dead stack); (5) `sparx_finalize` (counters and draw arguments). Every prefix sum is the
+//! shared `scan` (V4). Instances of one definition share each dispatch. Nothing waits on the
+//! host: the frame is a command list and the buffers it needs kept alive.
+//!
+//! The rules the passes follow are the CPU reference's (`concordia_sparx::reference::simulate`),
+//! and spawn requests come from the shared `concordia_sparx::sim::spawn_count`.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use concordia_core::math::{Mat4, Vec3};
+use concordia_rhi::{Buffer, Command, CommandList, Device, Pipeline};
+use concordia_shaders::{ShaderCompiler, ShaderModule};
+use concordia_sparx::Effect;
+use concordia_sparx::codegen::{
+    EmitterSource, KernelCompiler, KernelInputs, KernelStore, assemble, compile_kernels,
+    layout_for, param_stride, param_words,
+};
+use concordia_sparx::engine::{EffectCull, ParticleStep};
+use concordia_sparx::format::{Emitter, Value};
+use concordia_sparx::layout::AttributeLayout;
+use concordia_sparx::sim::{SpawnInputs, StepWindow, spawn_count};
+
+use super::pool::{PoolBuffers, SliceAllocator, all_access, barrier};
+use crate::RenderError;
+use crate::cull::Frustum;
+use crate::gpu::Uploads;
+use crate::scan::ScanPipelines;
+
+/// The render graph pass that runs Sparx's simulation (before the forward pass).
+pub const SIMULATE_PASS: &str = "sparx.simulate";
+/// Words per slice and step of the uploaded records (`SPARX_RECORD_WORDS`).
+pub const RECORD_WORDS: u32 = 8;
+const ACTIVE: u32 = 1;
+const PAUSED: u32 = 2;
+const VISIBLE: u32 = 4;
+/// Byte offset of the update (and compact) dispatch in the dispatch buffer.
+const UPDATE_DISPATCH: u64 = 12;
+
+/// Push constants of every per-step pass and the generated kernels (`sparx_sim.slang`).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SparxSimPush {
+    /// The pool's attribute regions.
+    pub attributes: u32,
+    /// Instances' parameter blocks.
+    pub params: u32,
+    /// The step records.
+    pub records: u32,
+    /// Counters.
+    pub counters: u32,
+    /// Dead stacks.
+    pub dead: u32,
+    /// This step's alive lists.
+    pub alive: u32,
+    /// The other alive lists.
+    pub next: u32,
+    /// Survival flags.
+    pub flags: u32,
+    /// The flags' exclusive sums.
+    pub prefix: u32,
+    /// Spawn counts per slice.
+    pub spawn_counts: u32,
+    /// Their exclusive sums.
+    pub spawn_prefix: u32,
+    /// Listed counts per slice.
+    pub work_counts: u32,
+    /// Their exclusive sums.
+    pub work_prefix: u32,
+    /// Indirect dispatch arguments.
+    pub dispatch: u32,
+    /// Draw arguments.
+    pub draws: u32,
+    /// Data interface bindings (11.10's seam; 0 until then).
+    pub interfaces: u32,
+    /// Slices in the pool.
+    pub slices: u32,
+    /// Slots per slice.
+    pub capacity: u32,
+    /// This step's first record.
+    pub record_base: u32,
+    /// Words of one parameter block.
+    pub param_words: u32,
+}
+
+concordia_shaders::shader_struct!(SparxSimPush {
+    attributes,
+    params,
+    records,
+    counters,
+    dead,
+    alive,
+    next,
+    flags,
+    prefix,
+    spawn_counts,
+    spawn_prefix,
+    work_counts,
+    work_prefix,
+    dispatch,
+    draws,
+    interfaces,
+    slices,
+    capacity,
+    record_base,
+    param_words
+});
+
+/// Push constants of `sparx_init` (`sparx_passes.slang`).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SparxInitPush {
+    /// Attribute regions.
+    pub attributes: u32,
+    /// Counters.
+    pub counters: u32,
+    /// Dead stacks.
+    pub dead: u32,
+    /// Alive lists A.
+    pub alive: u32,
+    /// Alive lists B.
+    pub next: u32,
+    /// Flags.
+    pub flags: u32,
+    /// Slots per slice.
+    pub capacity: u32,
+    /// Words of one slice's attributes.
+    pub pool_words: u32,
+    /// The first slice to empty.
+    pub first: u32,
+    /// Slices to empty.
+    pub count: u32,
+    /// The spawn counter they start at.
+    pub first_id: u32,
+}
+
+concordia_shaders::shader_struct!(SparxInitPush {
+    attributes,
+    counters,
+    dead,
+    alive,
+    next,
+    flags,
+    capacity,
+    pool_words,
+    first,
+    count,
+    first_id
+});
+
+fn words(push: &[u32]) -> Vec<u8> {
+    push.iter().flat_map(|w| w.to_le_bytes()).collect()
+}
+
+impl SparxSimPush {
+    /// The push constant bytes.
+    pub fn bytes(&self) -> Vec<u8> {
+        words(&[
+            self.attributes,
+            self.params,
+            self.records,
+            self.counters,
+            self.dead,
+            self.alive,
+            self.next,
+            self.flags,
+            self.prefix,
+            self.spawn_counts,
+            self.spawn_prefix,
+            self.work_counts,
+            self.work_prefix,
+            self.dispatch,
+            self.draws,
+            self.interfaces,
+            self.slices,
+            self.capacity,
+            self.record_base,
+            self.param_words,
+        ])
+    }
+}
+
+impl SparxInitPush {
+    /// The push constant bytes.
+    pub fn bytes(&self) -> Vec<u8> {
+        words(&[
+            self.attributes,
+            self.counters,
+            self.dead,
+            self.alive,
+            self.next,
+            self.flags,
+            self.capacity,
+            self.pool_words,
+            self.first,
+            self.count,
+            self.first_id,
+        ])
+    }
+}
+
+/// The fixed passes' pipelines (`sparx_passes.slang`) and the shared scan's.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct SparxPasses {
+    init: Pipeline,
+    setup: Pipeline,
+    args: Pipeline,
+    compact: Pipeline,
+    finalize: Pipeline,
+    scan: ScanPipelines,
+}
+
+impl SparxPasses {
+    fn new(device: &dyn Device, compiler: &dyn ShaderCompiler) -> Result<Self, RenderError> {
+        let pass = |entry| {
+            crate::pipelines::compute_pipeline(device, compiler, "sparx_passes.slang", entry)
+        };
+        let scan =
+            |entry| crate::pipelines::compute_pipeline(device, compiler, "scan.slang", entry);
+        Ok(Self {
+            init: pass("sparx_init")?,
+            setup: pass("sparx_setup")?,
+            args: pass("sparx_args")?,
+            compact: pass("sparx_compact")?,
+            finalize: pass("sparx_finalize")?,
+            scan: ScanPipelines {
+                groups: scan("scan_groups")?,
+                add: scan("scan_add")?,
+            },
+        })
+    }
+}
+
+/// A definition's index in its [`SparxSim`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct DefinitionId(pub usize);
+
+/// One instance's simulation state on the CPU: the emitter time it has simulated.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct InstanceClock {
+    time: f64,
+}
+
+/// One emitter definition: its kernels, layout, pool and instances.
+#[derive(Debug)]
+pub struct Definition {
+    effect: Effect,
+    emitter: Emitter,
+    layout: AttributeLayout,
+    spawn: Pipeline,
+    update: Pipeline,
+    param_words: u32,
+    allocator: SliceAllocator,
+    pool: Option<PoolBuffers>,
+    /// Which of the two alive lists is current.
+    parity: usize,
+    clocks: BTreeMap<u64, InstanceClock>,
+}
+
+impl Definition {
+    /// The attribute layout.
+    pub fn layout(&self) -> &AttributeLayout {
+        &self.layout
+    }
+
+    /// The pool's buffers, once an instance exists.
+    pub fn pool(&self) -> Option<&PoolBuffers> {
+        self.pool.as_ref()
+    }
+
+    /// The current alive lists.
+    pub fn alive_list(&self) -> Option<Buffer> {
+        self.pool.as_ref().map(|p| p.alive[self.parity])
+    }
+
+    /// The slice instance `key` owns.
+    pub fn slice_of(&self, key: u64) -> Option<u32> {
+        self.allocator.slice_of(key)
+    }
+}
+
+/// One effect instance's emitter for a frame.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SimInstance<'a> {
+    /// Identifies the instance across frames (a new key is a new, empty instance).
+    pub key: u64,
+    /// Its definition.
+    pub definition: DefinitionId,
+    /// Its world matrix (culling).
+    pub world: Mat4,
+    /// Its parameter values (`concordia_sparx::sim::instance_params`).
+    pub params: &'a BTreeMap<String, Value>,
+    /// The emitter's instance seed.
+    pub seed: u64,
+    /// Whether its rules spawn.
+    pub playing: bool,
+    /// What it does off screen.
+    pub cull: EffectCull,
+    /// Burst particles by the particle step they spawn on.
+    pub bursts: &'a [(u64, u32)],
+    /// The spawn counter a new instance starts at (0 normally).
+    pub first_id: u32,
+}
+
+/// What a frame simulates.
+#[derive(Debug, Clone, Default)]
+pub struct FrameInput<'a> {
+    /// The particle steps, oldest first (`VfxPlay::take_frame`).
+    pub steps: &'a [ParticleStep],
+    /// Every live instance; one missing from the list is removed.
+    pub instances: &'a [SimInstance<'a>],
+    /// The view, for culling (`None`: everything visible).
+    pub view_proj: Option<Mat4>,
+}
+
+/// A recorded frame: commands for `sparx.simulate` and buffers to release once it has run.
+#[derive(Debug, Default)]
+pub struct SimFrame {
+    /// Uploads, then every pass of every step.
+    pub commands: CommandList,
+    /// Per-frame buffers (uploads, staging, replaced pools) to destroy after the GPU is done.
+    pub keep: Vec<Buffer>,
+    /// Instances culled from the view this frame.
+    pub hidden: usize,
+}
+
+/// The GPU particle simulation: definitions, their pools and the passes.
+pub struct SparxSim {
+    device: Arc<dyn Device>,
+    passes: SparxPasses,
+    definitions: Vec<Definition>,
+}
+
+impl std::fmt::Debug for SparxSim {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SparxSim")
+            .field("definitions", &self.definitions.len())
+            .finish()
+    }
+}
+
+impl SparxSim {
+    /// The passes on `device`, compiled through `compiler`.
+    pub fn new(
+        device: Arc<dyn Device>,
+        compiler: &dyn ShaderCompiler,
+    ) -> Result<Self, RenderError> {
+        let passes = SparxPasses::new(device.as_ref(), compiler)?;
+        Ok(Self {
+            device,
+            passes,
+            definitions: Vec::new(),
+        })
+    }
+
+    /// Generates and compiles emitter `emitter` of `effect` (at `effect_path`) as a definition.
+    pub fn define(
+        &mut self,
+        effect_path: &str,
+        effect: &Effect,
+        emitter: &str,
+        inputs: &KernelInputs,
+        store: &KernelStore,
+        compiler: &dyn KernelCompiler<Module = ShaderModule>,
+    ) -> Result<DefinitionId, RenderError> {
+        let fail = |d: Vec<concordia_sparx::VfxDiagnostic>| {
+            let text: Vec<String> = d
+                .iter()
+                .map(|d| format!("{}: {}", d.path, d.message))
+                .collect();
+            RenderError::Sparx(text.join("; "))
+        };
+        let source = EmitterSource {
+            effect_path,
+            effect,
+            emitter,
+        };
+        let layout = layout_for(&source, inputs).map_err(fail)?;
+        let kernels = assemble(&source, &layout, inputs).map_err(fail)?;
+        let target =
+            super::kernel_target(concordia_shaders::Target::from(self.device.caps().backend));
+        let compiled = compile_kernels(&kernels, target, store, compiler).map_err(fail)?;
+        let pipeline = |m: &ShaderModule, label: &str| {
+            self.device
+                .create_compute_pipeline(&concordia_rhi::ComputePipelineDesc {
+                    shader: m.source(),
+                    threads_per_group: m.reflection.threads_per_group.unwrap_or([64, 1, 1]),
+                    label: format!("sparx {label} {effect_path}#{emitter}"),
+                })
+        };
+        let definition = Definition {
+            emitter: effect.emitters[emitter].clone(),
+            effect: effect.clone(),
+            spawn: pipeline(&compiled.spawn, "spawn")?,
+            update: pipeline(&compiled.update, "update")?,
+            param_words: param_stride(effect),
+            layout,
+            allocator: SliceAllocator::new(),
+            pool: None,
+            parity: 0,
+            clocks: BTreeMap::new(),
+        };
+        self.definitions.push(definition);
+        Ok(DefinitionId(self.definitions.len() - 1))
+    }
+
+    /// Definition `id`.
+    pub fn definition(&self, id: DefinitionId) -> Option<&Definition> {
+        self.definitions.get(id.0)
+    }
+
+    /// Records one frame: every step for every definition with instances. Instances absent
+    /// from `input` are removed and their slices freed.
+    pub fn frame(&mut self, input: &FrameInput) -> Result<SimFrame, RenderError> {
+        let mut up = Uploads::new();
+        let mut keep = Vec::new();
+        let mut passes = Vec::new();
+        let mut hidden = 0;
+        let frustum = input.view_proj.map(Frustum::new);
+        for (index, definition) in self.definitions.iter_mut().enumerate() {
+            let instances: Vec<&SimInstance> = input
+                .instances
+                .iter()
+                .filter(|i| i.definition.0 == index)
+                .collect();
+            let mut recorder = Recorder {
+                device: self.device.as_ref(),
+                passes: &self.passes,
+                up: &mut up,
+                keep: &mut keep,
+                out: &mut passes,
+            };
+            hidden += recorder.definition(definition, &instances, input.steps, frustum.as_ref())?;
+        }
+        let (mut commands, staging) = up.into_commands();
+        keep.extend(staging);
+        commands.commands.extend(passes);
+        Ok(SimFrame {
+            commands,
+            keep,
+            hidden,
+        })
+    }
+
+    /// Destroys every pool (after the GPU has finished with them).
+    pub fn destroy(mut self) {
+        for d in &mut self.definitions {
+            if let Some(pool) = d.pool.take() {
+                pool.destroy(self.device.as_ref());
+            }
+        }
+    }
+}
+
+/// Records one frame's commands for one definition.
+struct Recorder<'a> {
+    device: &'a dyn Device,
+    passes: &'a SparxPasses,
+    up: &'a mut Uploads,
+    keep: &'a mut Vec<Buffer>,
+    out: &'a mut Vec<Command>,
+}
+
+impl Recorder<'_> {
+    /// Slices, instances, then each step's passes; returns the instances culled.
+    fn definition(
+        &mut self,
+        d: &mut Definition,
+        instances: &[&SimInstance],
+        steps: &[ParticleStep],
+        frustum: Option<&Frustum>,
+    ) -> Result<usize, RenderError> {
+        let live: BTreeSet<u64> = instances.iter().map(|i| i.key).collect();
+        let gone: Vec<u64> = d
+            .allocator
+            .owners()
+            .keys()
+            .filter(|k| !live.contains(k))
+            .copied()
+            .collect();
+        for key in gone {
+            d.allocator.release(key);
+            d.clocks.remove(&key);
+        }
+        if instances.is_empty() {
+            return Ok(0);
+        }
+        let mut fresh = Vec::new();
+        for instance in instances {
+            let got = d.allocator.acquire(instance.key);
+            if let Some(slices) = got.grew_to {
+                self.grow(d, slices)?;
+            }
+            if got.new {
+                fresh.push((got.slice, instance.first_id));
+                d.clocks.insert(instance.key, InstanceClock::default());
+            }
+        }
+        for (slice, first_id) in fresh {
+            self.init(d, slice, first_id)?;
+        }
+        let visible: Vec<bool> = instances
+            .iter()
+            .map(|i| {
+                frustum.is_none_or(|f| {
+                    let b = d.emitter.bounds;
+                    f.sees(&i.world, Vec3::from_array(b.min), Vec3::from_array(b.max))
+                })
+            })
+            .collect();
+        if steps.is_empty() {
+            return Ok(visible.iter().filter(|v| !**v).count());
+        }
+        let slices = d.allocator.slices();
+        let mut records = vec![0u32; steps.len() * (slices * RECORD_WORDS) as usize];
+        let mut params = vec![0u32; (slices * d.param_words) as usize];
+        for (instance, &seen) in instances.iter().zip(&visible) {
+            let slice = d.allocator.slice_of(instance.key).unwrap_or(0);
+            let block = param_words(&d.effect, instance.params);
+            let at = (slice * d.param_words) as usize;
+            params[at..at + block.len()].copy_from_slice(&block);
+            let paused = !seen && instance.cull == EffectCull::PauseWhenHidden;
+            let clock = d.clocks.entry(instance.key).or_default();
+            for (k, step) in steps.iter().enumerate() {
+                let window = StepWindow {
+                    start: clock.time,
+                    end: clock.time + f64::from(step.dt),
+                };
+                let requested = match paused {
+                    true => 0,
+                    false => requested(&d.emitter, instance, step, window)?,
+                };
+                let flags =
+                    ACTIVE | if paused { PAUSED } else { 0 } | if seen { VISIBLE } else { 0 };
+                let record = [
+                    flags,
+                    requested,
+                    step.tick as u32,
+                    instance.seed as u32,
+                    (instance.seed >> 32) as u32,
+                    step.dt.to_bits(),
+                    (window.start as f32).to_bits(),
+                    (window.end as f32).to_bits(),
+                ];
+                let at = ((k as u32 * slices + slice) * RECORD_WORDS) as usize;
+                records[at..at + RECORD_WORDS as usize].copy_from_slice(&record);
+                if !paused {
+                    clock.time = window.end;
+                }
+            }
+        }
+        let bytes = |w: &[u32]| words(w);
+        let records = self
+            .up
+            .buffer(self.device, &bytes(&records), "sparx records")?;
+        let params = self
+            .up
+            .buffer(self.device, &bytes(&params), "sparx params")?;
+        self.keep.extend([records, params]);
+        for k in 0..steps.len() as u32 {
+            self.step(d, records, params, k * slices)?;
+        }
+        Ok(visible.iter().filter(|v| !**v).count())
+    }
+
+    /// Replaces the pool by one of `slices` slices holding the old one's state.
+    fn grow(&mut self, d: &mut Definition, slices: u32) -> Result<(), RenderError> {
+        let pool = PoolBuffers::new(self.device, self.passes.scan, &d.layout, slices)?;
+        let first = d.pool.as_ref().map_or(0, |old| old.slices);
+        if let Some(old) = d.pool.take() {
+            self.out.extend(pool.copy_from(&old));
+            self.keep.extend(old.buffers());
+        }
+        d.pool = Some(pool);
+        if slices > first {
+            self.init_range(d, first, slices - first, 0)?;
+        }
+        Ok(())
+    }
+
+    fn init(&mut self, d: &Definition, slice: u32, first_id: u32) -> Result<(), RenderError> {
+        self.init_range(d, slice, 1, first_id)
+    }
+
+    /// Empties slices `first..first + count`.
+    fn init_range(
+        &mut self,
+        d: &Definition,
+        first: u32,
+        count: u32,
+        first_id: u32,
+    ) -> Result<(), RenderError> {
+        let Some(pool) = &d.pool else {
+            return Ok(());
+        };
+        let index = |b: Buffer| self.device.buffer_index(b).map(|i| i.0);
+        let pool_words = (pool.pool_bytes / 4) as u32;
+        let push = SparxInitPush {
+            attributes: index(pool.attributes)?,
+            counters: index(pool.counters)?,
+            dead: index(pool.dead)?,
+            alive: index(pool.alive[0])?,
+            next: index(pool.alive[1])?,
+            flags: index(pool.flags)?,
+            capacity: pool.capacity,
+            pool_words,
+            first,
+            count,
+            first_id,
+        };
+        let threads = pool_words.max(pool.capacity) * count;
+        self.out.extend([
+            barrier(&pool.buffers(), all_access(), all_access()),
+            Command::SetPipeline(self.passes.init),
+            Command::PushConstants(push.bytes()),
+            Command::Dispatch {
+                groups: groups(threads),
+            },
+            barrier(&pool.buffers(), all_access(), all_access()),
+        ]);
+        Ok(())
+    }
+
+    /// The five passes of one step for every slice of `d`.
+    fn step(
+        &mut self,
+        d: &mut Definition,
+        records: Buffer,
+        params: Buffer,
+        record_base: u32,
+    ) -> Result<(), RenderError> {
+        let Some(pool) = &d.pool else {
+            return Ok(());
+        };
+        let index = |b: Buffer| self.device.buffer_index(b).map(|i| i.0);
+        let push = SparxSimPush {
+            attributes: index(pool.attributes)?,
+            params: index(params)?,
+            records: index(records)?,
+            counters: index(pool.counters)?,
+            dead: index(pool.dead)?,
+            alive: index(pool.alive[d.parity])?,
+            next: index(pool.alive[1 - d.parity])?,
+            flags: index(pool.flags)?,
+            prefix: index(pool.prefix)?,
+            spawn_counts: index(pool.spawn_counts)?,
+            spawn_prefix: index(pool.spawn_prefix)?,
+            work_counts: index(pool.work_counts)?,
+            work_prefix: index(pool.work_prefix)?,
+            dispatch: index(pool.dispatch)?,
+            draws: index(pool.draws)?,
+            interfaces: 0,
+            slices: pool.slices,
+            capacity: pool.capacity,
+            record_base,
+            param_words: d.param_words,
+        };
+        let sync = || barrier(&pool.buffers(), all_access(), all_access());
+        let p = self.passes;
+        let push = Command::PushConstants(push.bytes());
+        let per_slice = Command::Dispatch {
+            groups: groups(pool.slices),
+        };
+        let out = &mut *self.out;
+        out.extend([
+            Command::SetPipeline(p.setup),
+            push.clone(),
+            per_slice.clone(),
+            sync(),
+        ]);
+        out.extend(pool.scans[0].commands().iter().cloned());
+        out.extend(pool.scans[1].commands().iter().cloned());
+        out.extend([
+            sync(),
+            Command::SetPipeline(p.args),
+            push.clone(),
+            Command::Dispatch { groups: [1, 1, 1] },
+            sync(),
+            Command::SetPipeline(d.spawn),
+            push.clone(),
+            Command::DispatchIndirect {
+                buffer: pool.dispatch,
+                offset: 0,
+            },
+            sync(),
+            Command::SetPipeline(d.update),
+            push.clone(),
+            Command::DispatchIndirect {
+                buffer: pool.dispatch,
+                offset: UPDATE_DISPATCH,
+            },
+            sync(),
+        ]);
+        out.extend(pool.scans[2].commands().iter().cloned());
+        out.extend([
+            sync(),
+            Command::SetPipeline(p.compact),
+            push.clone(),
+            Command::DispatchIndirect {
+                buffer: pool.dispatch,
+                offset: UPDATE_DISPATCH,
+            },
+            sync(),
+            Command::SetPipeline(p.finalize),
+            push,
+            per_slice,
+            sync(),
+        ]);
+        d.parity = 1 - d.parity;
+        Ok(())
+    }
+}
+
+/// Particles `instance` asks for on `step`: its rules (while playing) plus bursts due then.
+fn requested(
+    emitter: &Emitter,
+    instance: &SimInstance,
+    step: &ParticleStep,
+    window: StepWindow,
+) -> Result<u32, RenderError> {
+    let rules = match instance.playing {
+        true => spawn_count(
+            emitter,
+            &SpawnInputs {
+                params: Some(instance.params),
+                instance_seed: instance.seed,
+                window,
+                travelled: StepWindow::default(),
+            },
+        )
+        .map_err(|e| RenderError::Sparx(e.to_string()))?,
+        false => 0,
+    };
+    let bursts = instance
+        .bursts
+        .iter()
+        .filter(|(at, _)| *at == step.step)
+        .fold(0u32, |n, (_, c)| n.saturating_add(*c));
+    Ok(rules.saturating_add(bursts))
+}
+
+/// A dispatch of `threads` threads, 64 per group, in rows of at most 65,535 groups.
+fn groups(threads: u32) -> [u32; 3] {
+    let groups = threads.div_ceil(64).max(1);
+    match groups <= 65_535 {
+        true => [groups, 1, 1],
+        false => [65_535, groups.div_ceil(65_535), 1],
+    }
+}
+
+/// The `sparx.simulate` graph pass running `commands` (a [`SimFrame`]'s).
+pub fn add_simulate_pass(graph: &mut crate::graph::RenderGraph, commands: Vec<Command>) {
+    graph.add_pass_recorded(
+        SIMULATE_PASS,
+        |p| p.side_effect(),
+        Some(Box::new(move |ctx| {
+            ctx.commands.commands.extend(commands.iter().cloned());
+            Ok(())
+        })),
+    );
+}
