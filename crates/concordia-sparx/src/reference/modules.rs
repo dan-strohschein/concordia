@@ -47,6 +47,13 @@ pub enum ReferenceError {
         /// The argument.
         name: String,
     },
+    /// Something the reference simulator can't run (a project module's code, a `Curve`
+    /// argument, a bad step) or an effect it can't lay out.
+    #[error("the reference can't simulate {what}")]
+    Unsupported {
+        /// What.
+        what: String,
+    },
     /// A value of the wrong type.
     #[error("`{name}` is {found:?}, not {expected:?}")]
     Type {

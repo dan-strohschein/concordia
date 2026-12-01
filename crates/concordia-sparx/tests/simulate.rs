@@ -1,0 +1,449 @@
+//! The CPU reference simulator (M11 11.6a): `reference::simulate` and the shared spawn rules in
+//! `sim`, the oracle the GPU passes are checked against.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use concordia_sparx::engine::{EffectDuration, effect_duration, fixed_seed};
+use concordia_sparx::format::{Effect, ParamValue, SpawnRule, Value};
+use concordia_sparx::reference::random::{RandomKey, sparx_argument_random};
+use concordia_sparx::reference::{ReferenceRun, ReferenceSim, simulate};
+use concordia_sparx::sim::{SimError, SpawnInputs, StepWindow, instance_params, spawn_count};
+use proptest::prelude::*;
+
+/// One emitter `e` with `capacity`, spawn rules and stacks, as `.vfx.ron` text.
+fn effect(capacity: u32, spawn: &str, spawn_stack: &str, update_stack: &str) -> Effect {
+    effect_with_params("{}", capacity, spawn, spawn_stack, update_stack)
+}
+
+fn effect_with_params(
+    params: &str,
+    capacity: u32,
+    spawn: &str,
+    spawn_stack: &str,
+    update_stack: &str,
+) -> Effect {
+    let text = format!(
+        r#"Effect(version: 1, params: {params}, emitters: {{ "e": (capacity: {capacity},
+           bounds: (min: (-1.0, -1.0, -1.0), max: (1.0, 1.0, 1.0)), spawn: [{spawn}],
+           spawn_stack: [{spawn_stack}], update_stack: [{update_stack}]) }})"#
+    );
+    concordia_sparx::read_effect_with(&text, &concordia_sparx::NoAssetModules)
+        .unwrap_or_else(|e| panic!("{e:?}\n{text}"))
+}
+
+fn module(name: &str, args: &str) -> String {
+    format!(r#"(module: "builtin:vfx-module/{name}", args: {{ {args} }})"#)
+}
+
+fn f1(v: &Value) -> f32 {
+    match v {
+        Value::F32(x) => *x,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn f3(v: &Value) -> [f32; 3] {
+    match v {
+        Value::Float3(x) => *x,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn run(ticks: u32, dt: f32) -> ReferenceRun {
+    ReferenceRun {
+        dt,
+        ..ReferenceRun::new(ticks)
+    }
+}
+
+#[test]
+fn reference_steps_particles_like_the_generated_glue() {
+    // Age before the stack, the stack (gravity changes velocity), then position += velocity * dt.
+    let e = effect(
+        4,
+        "Burst(at: 0.0, count: 1)",
+        &module("spawn_point", "\"location\": Lit(Float3((1.0, 2.0, 3.0)))"),
+        &module(
+            "gravity",
+            "\"acceleration\": Lit(Float3((0.0, -10.0, 0.0)))",
+        ),
+    );
+    let dt = 0.1f32;
+    let set = simulate(&e, &run(3, dt)).unwrap();
+    let p = &set.emitters["e"].particles[0];
+    let (mut age, mut vy, mut y) = (0.0f32, 0.0f32, 2.0f32);
+    for _ in 0..3 {
+        age += dt;
+        vy += -10.0 * dt;
+        y += vy * dt;
+    }
+    assert_eq!(f1(&p.attributes["age"]), age);
+    assert_eq!(f3(&p.attributes["velocity"]), [0.0, vy, 0.0]);
+    assert_eq!(f3(&p.attributes["position"]), [1.0, y, 3.0]);
+    assert_eq!(p.id(), 0);
+    assert_eq!(p.slot, 0);
+}
+
+#[test]
+fn spawned_particles_update_on_their_spawn_tick() {
+    let e = effect(4, "Burst(at: 0.0, count: 2)", "", "");
+    let set = simulate(&e, &run(1, 0.25)).unwrap();
+    let ages: Vec<f32> = set.emitters["e"]
+        .particles
+        .iter()
+        .map(|p| f1(&p.attributes["age"]))
+        .collect();
+    assert_eq!(ages, vec![0.25, 0.25]);
+}
+
+#[test]
+fn spawns_beyond_capacity_are_dropped_and_counted() {
+    let e = effect(4, "Burst(at: 0.0, count: 10)", "", "");
+    let c = simulate(&e, &run(2, 0.1)).unwrap().emitters["e"].counters;
+    assert_eq!(
+        (c.alive, c.dead, c.spawned, c.killed, c.dropped),
+        (4, 0, 4, 0, 6)
+    );
+}
+
+#[test]
+fn ids_count_spawns_and_wrap_keeping_their_random_draws() {
+    let e = effect(
+        8,
+        "Burst(at: 0.0, count: 5)",
+        &module(
+            "spawn_point",
+            "\"location\": Random(min: Float3((0.0, 0.0, 0.0)), max: Float3((1.0, 1.0, 1.0)))",
+        ),
+        "",
+    );
+    let r = ReferenceRun {
+        first_id: u32::MAX - 2,
+        seed: 7,
+        ..run(1, 0.1)
+    };
+    let set = simulate(&e, &r).unwrap();
+    let particles = &set.emitters["e"].particles;
+    let ids: Vec<u32> = particles.iter().map(|p| p.id()).collect();
+    assert_eq!(ids, vec![u32::MAX - 2, u32::MAX - 1, u32::MAX, 0, 1]);
+    assert_eq!(set.emitters["e"].counters.spawned, 2);
+    for p in particles {
+        let key = RandomKey {
+            instance_seed: fixed_seed(7, "e"),
+            id: p.id(),
+            module: 0,
+            tick: 0,
+        };
+        // `location` is spawn_point's only parameter (ordinal 0): streams 0, 1, 2.
+        let x = sparx_argument_random(&key, 0);
+        assert_eq!(f3(&p.attributes["position"])[0], x, "id {}", p.id());
+    }
+    let xs: BTreeSet<u32> = particles
+        .iter()
+        .map(|p| f3(&p.attributes["position"])[0].to_bits())
+        .collect();
+    assert_eq!(xs.len(), 5, "every id draws its own value across the wrap");
+}
+
+#[test]
+fn random_arguments_are_drawn_once_per_particle() {
+    let e = effect(
+        4,
+        "Burst(at: 0.0, count: 2)",
+        "",
+        &module(
+            "gravity",
+            "\"acceleration\": Random(min: Float3((0.0, -20.0, 0.0)), max: Float3((0.0, -1.0, 0.0)))",
+        ),
+    );
+    let mut sim = ReferenceSim::new(&e, &run(0, 0.5)).unwrap();
+    let mut velocities = Vec::new();
+    for _ in 0..4 {
+        sim.step(&BTreeMap::new()).unwrap();
+        let set = sim.particles();
+        velocities.push(
+            set.emitters["e"]
+                .particles
+                .iter()
+                .map(|p| f3(&p.attributes["velocity"])[1])
+                .collect::<Vec<_>>(),
+        );
+    }
+    for particle in 0..2 {
+        let first = velocities[0][particle];
+        for (tick, v) in velocities.iter().enumerate() {
+            assert_eq!(v[particle], first * (tick + 1) as f32, "tick {tick}");
+        }
+    }
+    assert_ne!(
+        velocities[0][0], velocities[0][1],
+        "two particles draw apart"
+    );
+}
+
+#[test]
+fn kills_return_slots_to_the_dead_list_and_are_counted() {
+    let e = effect(
+        4,
+        "Burst(at: 0.0, count: 4), Burst(at: 0.45, count: 1)",
+        &module(
+            "init_lifetime",
+            "\"shortest\": Lit(F32(0.3)), \"longest\": Lit(F32(0.3))",
+        ),
+        &module("kill_by_age", ""),
+    );
+    let mut sim = ReferenceSim::new(&e, &run(0, 0.1)).unwrap();
+    for _ in 0..3 {
+        sim.step(&BTreeMap::new()).unwrap();
+    }
+    let set = sim.particles();
+    let em = &set.emitters["e"];
+    assert_eq!(em.counters.alive, 0, "age reaches 0.3 on the third step");
+    assert_eq!(em.counters.killed, 4);
+    // Kills go on the dead stack in alive-list order, so the next spawn takes the last killed.
+    assert_eq!(em.dead, vec![0, 1, 2, 3]);
+    sim.step(&BTreeMap::new()).unwrap();
+    sim.step(&BTreeMap::new()).unwrap();
+    let set = sim.particles();
+    assert_eq!(set.emitters["e"].particles[0].slot, 3);
+    assert_eq!(set.emitters["e"].particles[0].id(), 4);
+}
+
+#[test]
+fn bursts_join_the_rules_on_their_step() {
+    let e = effect(16, "", "", "");
+    let mut sim = ReferenceSim::new(&e, &run(0, 0.1)).unwrap();
+    sim.step(&BTreeMap::from([("e".to_owned(), 3)])).unwrap();
+    sim.step(&BTreeMap::new()).unwrap();
+    assert_eq!(sim.particles().emitters["e"].counters.alive, 3);
+}
+
+#[test]
+fn param_arguments_follow_instance_overrides() {
+    let e = effect_with_params(
+        r#"{ "origin": Float3((1.0, 1.0, 1.0)) }"#,
+        4,
+        "Burst(at: 0.0, count: 1)",
+        &module(
+            "spawn_point",
+            "\"location\": Param(name: \"origin\", scale: 2.0)",
+        ),
+        "",
+    );
+    let at = |r: &ReferenceRun| {
+        let set = simulate(&e, r).unwrap();
+        f3(&set.emitters["e"].particles[0].attributes["position"])
+    };
+    assert_eq!(at(&run(1, 0.1)), [2.0, 2.0, 2.0]);
+    let overridden = ReferenceRun {
+        params: BTreeMap::from([(
+            "origin".to_owned(),
+            ParamValue::Lit(Value::Float3([0.0, 3.0, 0.0])),
+        )]),
+        ..run(1, 0.1)
+    };
+    assert_eq!(at(&overridden), [0.0, 6.0, 0.0]);
+}
+
+#[test]
+fn two_reference_runs_are_identical_and_stepping_matches_simulate() {
+    let text = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/codegen/campfire.vfx.ron"
+    ))
+    .unwrap();
+    // Structurally valid (its `rotate` reads an unwritten `rotation`, which starts at zero).
+    let e = concordia_sparx::read_effect(&text).unwrap();
+    let r = ReferenceRun {
+        seed: 99,
+        ..ReferenceRun::new(120)
+    };
+    let a = simulate(&e, &r).unwrap();
+    assert_eq!(a, simulate(&e, &r).unwrap());
+    let mut sim = ReferenceSim::new(&e, &r).unwrap();
+    for _ in 0..120 {
+        sim.step(&BTreeMap::new()).unwrap();
+    }
+    assert_eq!(sim.particles(), a);
+    assert!(a.emitters["flames"].counters.alive > 0);
+    assert!(a.emitters["embers"].counters.spawned == 40);
+}
+
+#[test]
+fn project_modules_are_refused_not_guessed() {
+    let text = r#"Effect(version: 1, emitters: { "e": (capacity: 4,
+        bounds: (min: (-1.0, -1.0, -1.0), max: (1.0, 1.0, 1.0)),
+        update_stack: [(module: "asset:somewhere")]) })"#;
+    let e = concordia_sparx::read_effect(text).unwrap();
+    assert!(simulate(&e, &ReferenceRun::new(1)).is_err());
+}
+
+#[test]
+fn puff_dies_out_by_its_computed_duration() {
+    // 11.5's rule: every particle is dead once the step reaching `effect_duration` has run.
+    let text = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/puff.vfx.ron"
+    ))
+    .unwrap();
+    let puff = concordia_sparx::read_effect_with(&text, &concordia_sparx::NoAssetModules).unwrap();
+    let EffectDuration::Finite(duration) = effect_duration(&puff, &BTreeMap::new()).unwrap() else {
+        panic!("puff is finite");
+    };
+    for (dt, seed) in [(1.0 / 60.0, 1), (1.0 / 30.0, 2), (0.013, 3), (0.1, 4)] {
+        let mut sim = ReferenceSim::new(&puff, &ReferenceRun { seed, ..run(0, dt) }).unwrap();
+        let mut last_alive = 0.0;
+        while sim.time() < duration {
+            sim.step(&BTreeMap::new()).unwrap();
+            if sim.particles().emitters["puff"].counters.alive > 0 {
+                last_alive = sim.time();
+            }
+        }
+        let counters = sim.particles().emitters["puff"].counters;
+        assert_eq!(counters.alive, 0, "dt {dt}: alive at {}", sim.time());
+        assert_eq!(counters.spawned, 48);
+        assert!(last_alive > 1.2, "dt {dt}: the last died at {last_alive}");
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(48))]
+    #[test]
+    fn reference_alive_plus_dead_is_capacity_and_no_slot_is_listed_twice(
+        capacity in 1u32..64,
+        rate in 0.0f32..400.0,
+        lifetime in 0.01f32..1.0,
+        ticks in 1u32..90,
+    ) {
+        let e = effect(
+            capacity,
+            &format!("Rate(per_second: Lit(F32({rate:?})))"),
+            &module("init_lifetime", &format!("\"shortest\": Lit(F32({:?})), \"longest\": Lit(F32({lifetime:?}))", lifetime * 0.5)),
+            &module("kill_by_age", ""),
+        );
+        let mut sim = ReferenceSim::new(&e, &run(0, 1.0 / 60.0)).unwrap();
+        for _ in 0..ticks {
+            sim.step(&BTreeMap::new()).unwrap();
+            let set = sim.particles();
+            let em = &set.emitters["e"];
+            prop_assert_eq!(em.counters.alive + em.counters.dead, capacity);
+            let mut slots: Vec<u32> = em.particles.iter().map(|p| p.slot).chain(em.dead.iter().copied()).collect();
+            slots.sort_unstable();
+            prop_assert_eq!(slots, (0..capacity).collect::<Vec<_>>());
+            prop_assert_eq!(em.counters.spawned, em.counters.alive + em.counters.killed);
+        }
+    }
+}
+
+#[test]
+fn rate_spawns_floor_of_rate_times_time_inside_the_duration() {
+    let e = effect(64, "Rate(per_second: Lit(F32(30.0)))", "", "");
+    let mut emitter = e.emitters["e"].clone();
+    emitter.duration = Some(1.0);
+    let dt = 1.0 / 60.0;
+    let mut t = 0.0f64;
+    let mut counts = Vec::new();
+    for _ in 0..120 {
+        let window = StepWindow {
+            start: t,
+            end: t + f64::from(dt as f32),
+        };
+        counts.push(
+            spawn_count(
+                &emitter,
+                &SpawnInputs {
+                    window,
+                    ..SpawnInputs::default()
+                },
+            )
+            .unwrap(),
+        );
+        t = window.end;
+    }
+    assert_eq!(counts.iter().sum::<u32>(), 30, "30/s for the 1 s window");
+    assert!(counts[..60].iter().all(|&c| c <= 1));
+    assert!(counts[61..].iter().all(|&c| c == 0));
+}
+
+#[test]
+fn bursts_fire_once_on_the_step_holding_their_time() {
+    let mut emitter = effect(64, "Burst(at: 0.5, count: 7)", "", "").emitters["e"].clone();
+    let count = |start: f64, end: f64, emitter: &concordia_sparx::Emitter| {
+        spawn_count(
+            emitter,
+            &SpawnInputs {
+                window: StepWindow { start, end },
+                ..SpawnInputs::default()
+            },
+        )
+        .unwrap()
+    };
+    assert_eq!(count(0.4, 0.5, &emitter), 0);
+    assert_eq!(count(0.5, 0.6, &emitter), 7);
+    assert_eq!(count(0.45, 0.55, &emitter), 7);
+    emitter.duration = Some(0.25);
+    assert_eq!(count(0.5, 0.6, &emitter), 0, "after the emitter's duration");
+}
+
+#[test]
+fn per_distance_spawns_by_metres_travelled() {
+    let mut emitter = effect(64, "", "", "").emitters["e"].clone();
+    emitter.spawn = vec![SpawnRule::PerDistance {
+        per_metre: ParamValue::Lit(Value::F32(4.0)),
+    }];
+    let inputs = SpawnInputs {
+        window: StepWindow {
+            start: 0.0,
+            end: 0.1,
+        },
+        travelled: StepWindow {
+            start: 0.9,
+            end: 2.0,
+        },
+        ..SpawnInputs::default()
+    };
+    assert_eq!(spawn_count(&emitter, &inputs), Ok(8 - 3));
+}
+
+#[test]
+fn rates_from_parameters_and_random_draws() {
+    let e = effect_with_params(
+        r#"{ "intensity": F32(2.0) }"#,
+        64,
+        "Rate(per_second: Param(name: \"intensity\", scale: 10.0)), Rate(per_second: Random(min: F32(10.0), max: F32(20.0)))",
+        "",
+        "",
+    );
+    let params = instance_params(&e, &BTreeMap::new()).unwrap();
+    let inputs = |seed| SpawnInputs {
+        params: Some(&params),
+        instance_seed: seed,
+        window: StepWindow {
+            start: 0.0,
+            end: 1.0,
+        },
+        travelled: StepWindow::default(),
+    };
+    let n = spawn_count(&e.emitters["e"], &inputs(5)).unwrap();
+    assert!((30..=40).contains(&n), "{n}");
+    assert_eq!(n, spawn_count(&e.emitters["e"], &inputs(5)).unwrap());
+}
+
+#[test]
+fn instance_params_take_literal_overrides_of_their_type() {
+    let e = effect_with_params(r#"{ "size": F32(1.0) }"#, 4, "", "", "");
+    let lit = |v| BTreeMap::from([("size".to_owned(), ParamValue::Lit(v))]);
+    assert_eq!(
+        instance_params(&e, &lit(Value::F32(3.0))).unwrap()["size"],
+        Value::F32(3.0)
+    );
+    assert!(matches!(
+        instance_params(&e, &lit(Value::U32(3))),
+        Err(SimError::Override { .. })
+    ));
+    let unknown = BTreeMap::from([("sise".to_owned(), ParamValue::Lit(Value::F32(1.0)))]);
+    assert!(matches!(
+        instance_params(&e, &unknown),
+        Err(SimError::UnknownParam { .. })
+    ));
+}

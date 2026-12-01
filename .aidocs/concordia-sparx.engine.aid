@@ -522,5 +522,23 @@
 @fn instance_seed
 @purpose Emitter `emitter`'s seed in the effect on `entity`: BLAKE3 over the domain, `session_seed` (LE), the entity's UUID...
 @sig (session_seed: u64, entity: EntityId, emitter: str, seed: u64?) -> u64
+@calls [finish, fixed_seed]
 @source_file crates/concordia-sparx/src/engine/seed.rs
 @source_line 15
+
+---
+
+@fn fixed_seed
+@purpose Emitter `emitter`'s seed in an effect with the fixed `seed` (`VfxEffect::seed`): the same on any entity in any session
+@sig (seed: u64, emitter: str) -> u64
+@calls [finish]
+@source_file crates/concordia-sparx/src/engine/seed.rs
+@source_line 28
+
+---
+
+@fn finish
+@purpose Hashes the emitter name (LE length, then UTF-8) and keeps the first 8 bytes as LE
+@sig (h: Hasher, emitter: str) -> u64
+@source_file crates/concordia-sparx/src/engine/seed.rs
+@source_line 36

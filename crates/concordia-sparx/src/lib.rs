@@ -16,6 +16,7 @@ pub mod layout;
 pub mod module;
 pub mod module_import;
 pub mod reference;
+pub mod sim;
 pub mod validate;
 
 pub use effect_import::EffectImporter;

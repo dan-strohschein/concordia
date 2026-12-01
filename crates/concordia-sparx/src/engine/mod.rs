@@ -23,7 +23,7 @@ pub use clock::{FrameSteps, ParticleStep, VfxPlay};
 pub use component::{EffectCull, PendingBurst, VfxBurst, VfxEffect, VfxRuntime};
 pub use duration::{DurationError, EffectDuration, effect_duration};
 pub use extract::EffectInstance;
-pub use seed::instance_seed;
+pub use seed::{fixed_seed, instance_seed};
 pub use triggers::TRIGGERS;
 
 /// `[vfx]`'s settings.
