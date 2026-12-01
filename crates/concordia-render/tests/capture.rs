@@ -754,6 +754,49 @@ fn capture_screenshot_settles_temporal_history() {
     );
 }
 
+/// A capture can continue an offscreen view's temporal history instead of settling a fresh one
+/// (`history`, M10 10.0: measuring a moving shadow's trail): its first frame is a fresh history's
+/// single frame, the next frame builds on it (the jitter phase advances), and the main view's
+/// own captures are unaffected; `history` with temporal off is one frame.
+#[test]
+fn capture_screenshot_can_continue_a_views_history() {
+    let Some(mut h) = Harness::gpu() else { return };
+    h.cube_scene();
+    h.ok(
+        "render.set_temporal",
+        json!({"backend": "own", "upscale": 1.0}),
+    );
+    let shot = |h: &mut Harness, extra: Value| {
+        let mut params = json!({"width": 160, "height": 90});
+        params
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        let image = h.ok("capture.screenshot", params)["image"].clone();
+        let t = h.ok("render.stats", json!({}))["frame"]["temporal"].clone();
+        (image, t)
+    };
+    let (single, _) = shot(&mut h, json!({"temporal_frames": 1}));
+    let (first, t) = shot(&mut h, json!({"history": 7}));
+    assert_eq!(first, single, "a new history's first frame: {t}");
+    assert_eq!(
+        (t["phase"].clone(), t["reset"].clone()),
+        (json!(0), json!(true))
+    );
+    let (second, t) = shot(&mut h, json!({"history": 7}));
+    assert_ne!(second, first, "the second frame builds on the first: {t}");
+    assert_eq!(
+        (t["phase"].clone(), t["reset"].clone()),
+        (json!(1), json!(false))
+    );
+    let (settled, _) = shot(&mut h, json!({}));
+    let (again, _) = shot(&mut h, json!({}));
+    assert_eq!(settled, again, "settled captures still repeat");
+    let (third, t) = shot(&mut h, json!({"history": 7}));
+    assert_eq!(t["phase"], 2, "the view's history was kept between: {t}");
+    assert_ne!(third, second);
+}
+
 /// A view of the cube scene from the front.
 fn front_view() -> Value {
     json!({"eye": [0.0, 1.0, 6.0], "target": [0.0, 0.5, 0.0],

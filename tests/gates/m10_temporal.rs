@@ -17,6 +17,9 @@ const SLIDE: u32 = 12;
 const CONVERGE: u32 = 40;
 /// S7's bound: the trail 4 frames after the stop within this many times the control's error.
 const BOUND: f32 = 3.0;
+/// The offscreen view whose temporal history the frames continue (captures otherwise settle a
+/// fresh history each).
+const VIEW: u64 = 1;
 /// A channel sum that counts as a change between the mover's two places.
 const CHANGED: u16 = 24;
 
@@ -90,12 +93,12 @@ fn trail(case: &Case) -> Option<Trail> {
     let mut converged = open(case, "own");
     converged.place(case.mover, case.to).unwrap();
     let truth = (0..CONVERGE)
-        .map(|_| converged.frame(SIZE, None, None).unwrap())
+        .map(|_| converged.next_frame(SIZE, None, VIEW).unwrap())
         .last()?;
     let mut control = open(case, "own");
     control.place(case.mover, case.to).unwrap();
     let still = (0..=SLIDE + 4)
-        .map(|_| control.frame(SIZE, None, None).unwrap())
+        .map(|_| control.next_frame(SIZE, None, VIEW).unwrap())
         .last()?;
     let mut moved = open(case, "own");
     let mut after = Vec::new();
@@ -103,7 +106,7 @@ fn trail(case: &Case) -> Option<Trail> {
         let t = k.min(SLIDE) as f32 / SLIDE as f32;
         let at = std::array::from_fn(|c| case.from[c] + (case.to[c] - case.from[c]) * t);
         moved.place(case.mover, at).unwrap();
-        let image = moved.frame(SIZE, None, None).unwrap();
+        let image = moved.next_frame(SIZE, None, VIEW).unwrap();
         if k == SLIDE + 4 || k == SLIDE + 8 {
             after.push(error(&path, &image, &truth));
         }
@@ -167,7 +170,11 @@ fn m10_moving_shadow_trail_is_within_the_bound() {
             t.control,
             BOUND * t.control
         );
-        if t.after4 > BOUND * t.control {
+        if t.after4 == 0.0 && t.control == 0.0 {
+            over.push(format!(
+                "{name}: no error at all: the frames didn't keep a TAA history"
+            ));
+        } else if t.after4 > BOUND * t.control {
             over.push(format!(
                 "{name}: {:.2} > {BOUND} × control {:.2}",
                 t.after4, t.control

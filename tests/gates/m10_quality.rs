@@ -74,7 +74,10 @@ fn m10_views_match_the_path_tracer() {
         match judge(name, score.mean, bar.limit, known, gaps.margin) {
             Ok(note) => println!("m10 item 3 {note}"),
             Err(e) if name.starts_with("m10_glass_hall") => {
-                failed.push(needs("10.3", &format!("translucent and coloured shadows: {e}")));
+                failed.push(needs(
+                    "10.3",
+                    &format!("translucent and coloured shadows: {e}"),
+                ));
             }
             Err(e) => failed.push(e),
         }
@@ -145,7 +148,10 @@ fn m10_glass_hall_translucent_shadows() {
         .unwrap();
     // The spot casts the panels' shadow low on the west wall (x = -8, 0.3–0.9 m up).
     let leaves = grid_x(-7.98, (0.3, 0.9), (-4.4, 0.8));
-    let (got, want) = (crop(&image, iso_view, &leaves), crop(&reference, iso_view, &leaves));
+    let (got, want) = (
+        crop(&image, iso_view, &leaves),
+        crop(&reference, iso_view, &leaves),
+    );
     println!("m10 item 3 foliage shadow: {got:.4} against the path tracer's {want:.4}");
     if !agrees(got, want) {
         failed.push(needs(

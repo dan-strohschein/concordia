@@ -350,6 +350,12 @@ pub struct CaptureScreenshotParams {
     #[serde(default)]
     #[reflect(range(min = 1.0, max = 256.0))]
     pub temporal_frames: Option<u32>,
+    /// Continue offscreen view `history`'s temporal history (and its virtual shadow maps' view)
+    /// instead of settling a fresh one: `temporal_frames` frames (default 1) at this pose, each
+    /// building on the last capture of the same view. For measuring temporal artefacts, such as a
+    /// moving shadow's trail, and for a second view (M10 10.0).
+    #[serde(default)]
+    pub history: Option<u64>,
 }
 
 fn default_width() -> u32 {
@@ -478,6 +484,13 @@ impl Method for CaptureScreenshot {
             .at("/view"));
         }
         p.view.as_ref().map(check_view).transpose()?;
+        if p.history == Some(crate::renderer::CAPTURE_VIEW) {
+            return Err(ApiError::new(
+                ApiErrorKind::InvalidParams,
+                "history u64::MAX is the settled captures' own view; pick another",
+            )
+            .at("/history"));
+        }
         check_layers(engine, p.debug.as_deref().unwrap_or_default())?;
         let debug = layer_geometry(
             engine,
@@ -501,7 +514,7 @@ impl Method for CaptureScreenshot {
         let scene = scene_update(engine, p.world.unwrap_or_default(), None)?;
         let slot = scene.slot;
         let captured = render_thread(engine).and_then(|t| {
-            t.capture(scene, request, p.temporal_frames)
+            t.capture(scene, request, (p.temporal_frames, p.history))
                 .map_err(api_error)
         });
         let (image, frame) = captured.inspect_err(|_| forget_scene(engine, slot))?;

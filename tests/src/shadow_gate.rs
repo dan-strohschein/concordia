@@ -280,6 +280,21 @@ impl Opened {
         self.b.screenshot(params)
     }
 
+    /// One frame continuing offscreen view `history`'s temporal history and shadow cache (the
+    /// scene camera, or `view` when given), as a viewport's next frame: no fresh settle.
+    pub fn next_frame(
+        &mut self,
+        size: (u32, u32),
+        view: Option<&Value>,
+        history: u64,
+    ) -> Result<RgbaImage> {
+        let mut params = json!({"width": size.0, "height": size.1, "history": history});
+        if let Some(view) = view {
+            params["view"] = view.clone();
+        }
+        self.b.screenshot(params)
+    }
+
     /// `render.stats`'s `frame.shadows` after the last frame.
     pub fn shadows(&mut self) -> Result<Value> {
         Ok(self.b.call("render.stats", json!({}))?["frame"]["shadows"].clone())

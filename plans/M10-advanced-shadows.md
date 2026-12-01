@@ -97,6 +97,42 @@ The outline's ~11 weeks were all atlas; with the atlas dropped, the milestone is
 - **Q3: answered (2026-12-01): a transmittance layer only for lights whose range holds a blended caster, counted in `render.stats`.**
 
 
+### As built
+(Each step adds its entry here, newest first.)
+
+**10.0: gate scenes, the gate's failing files, the CSM fallback report, ADR-0220** (2026-12-01).
+- **Gate scenes** (`examples/m10-shadows`, CC0; `just shadows-build`, `tests/tools/shadows_build.rs` on the shared `SceneBuilder`): the **lantern hall** (48 × 28 m, 13 crate rows: 2,136 still casters; 20 shadowed lanterns; 32 `Movable` walkers in the aisles), the **spell arena** (M4's arena geometry, now `concordia_tests::arena`, shared with `lighting_build`; 24 shadowed spots and 24 shadowed points, 16 named `Moving …`; 64 `Movable` characters; M4's isometric view), the **glass hall** (fog 0.05/m; the sun through red, amber and blue stained glass and one open window; a lamp behind a translucent screen; three alpha-cutout foliage panels under a spot light; a `Moving glass` pane and a `Moving crate`) and the **rubble** (M4's `spell_arena_soft`: the arena under its eight 0.4 m lights, the camera low over the rubble). Generated: a rock and a column (M4's recipes), a capsule and a Worley leaf texture (sidecars only in git). `SceneBuilder` gained `open_project`, `write_material`/`Slab` (moved from `sparx_build`), `import`, `room` (from `photon_build`), `rows` and `screenshot`.
+- **References** (direct light, `max_bounces` 1, 640 × 360, `tests/golden/m4_reference/`): `m10_lantern_hall_eye`, `m10_lantern_hall_iso`, `m10_spell_arena_iso`, `m10_rubble_close` (4,096 spp) and `m10_glass_hall_eye`, `m10_glass_hall_iso` (16,384 spp, firefly cap 10). Traced on the RTX 3090 in 2–24 s each; noise FLIP 0.0008–0.0074.
+- **Gate files** (`tests/gates/m10_*.rs`, shared helpers in `concordia_tests::shadow_gate`: each gate opens a temporary copy of the project, since engines on one project share its scenes' journals; `just gate-tests M10` selects them):
+  1. `m10_correctness`: 300 scripted frames (every `Walker`, `Character` and `Moving` entity moves) in the lantern hall, the spell arena and the glass hall, byte-identical with `[render.vsm] cache` on and off: **holds today**; fails on its translucency guard (the stained glass doesn't tint the floor) naming 10.3.
+  2. `m10_caching`: the lantern hall's still phase redraws no still caster's page (`pages_invalidated` and `static_hint_moved` 0 each frame: **holds**); two views alternating, each a capture continuing its own offscreen view, may not find more than 5 % of their pages new: every frame's pages are all new (`cache_reset: View`), so it fails naming 10.6. (Moving one view's camera keeps the cache: a free-view alternation in one history drew 247 new pages once, then 0–3.)
+  3. `m10_quality`: every view's mean FLIP against its reference within the bar in `m10_quality_gaps.ron` (0.1; no gaps yet; the glass hall's misses name 10.3); the stained glass's colour on the floor (10.3), the fog behind the screen and the foliage's shadow on the west wall within 25 % of the path tracer's (regression guards: both hold today), particle shadows (10.3b; no emitter yet); the rubble's 0.4 m lights at least half-way from the point lights' FLIP to the noise floor (10.4).
+  4. `m10_temporal`: the TAA trail 4 frames after a mover stops within 3× a control run's, on VSM (a walker, a character, the crate in the open sunbeam) and CSM (the crate): fails naming 10.5.
+  5. `m10_perf`: `concordia perf run` on `tests/perf/scenes/m10-*.perf.ron`, the shadow passes and frame printed, the spell arena against the outline's 3.0 ms, never failing (S9; not run in 10.0: perf runs alone, in 10.9).
+  6. `m10_fallbacks`: the spell arena with fragment atomics masked counts and logs its 48 lights as unshadowed by the fallback; with `max_local_lights` 16, 32 are counted as dropped and logged: **passes**.
+- **S2, the fallback is never silent:** `ShadowStats::local_lights_unshadowed_by_fallback` (the shadowed spot and point lights when `vsm` was asked for and fell back; 0 when `csm` was asked for) and one warning per renderer naming the reason and the lights (up to 16, then a count; `vsm::notices::ShadowNotices`). Lights beyond `max_local_lights` are logged once too (they were only counted).
+- **`capture.screenshot` `history`** (new param): continue offscreen view `n`'s temporal history (and its virtual shadow maps' view) instead of settling a fresh one, `temporal_frames` frames (default 1) per call (`Renderer::render_continued`). Captures settle a fresh history each, so without it the trail can't be measured through the Engine API (a first run measured 0 everywhere) and a headless second view doesn't exist.
+- **ADR-0220** (M10's scope after M4; supersedes ADR-0014, amends ADR-0091 item 6); `docs/design.md`'s M10 entry rewritten.
+- **The TAA trail, measured on the gate scenes** (320 × 180, own TAA, error per channel along the shadow's swept path against a converged image, as M4 4.7b's `trailing_error`; for 10.5):
+
+  | case | 4 frames after the stop | 8 frames after | control | S7 bound (3× control) |
+  |---|---|---|---|---|
+  | lantern hall, `Walker 1` under a lantern (VSM) | 15.21 | 10.13 | 0.64 | 1.92 |
+  | spell arena, `Character 0` (VSM) | 14.31 | 9.77 | 1.06 | 3.19 |
+  | glass hall, `Moving crate` in the open sunbeam (VSM) | 29.91 | 21.06 | 0.86 | 2.59 |
+  | glass hall, `Moving crate` (CSM) | 32.79 | 23.17 | 0.76 | 2.29 |
+
+  As M4's yard (about 21 after 4 frames, 15 after 8, control 0.5): every case is 5–13× over S7's bound, on VSM and CSM alike. The first run, through settled captures, measured 0 everywhere (each capture starts a fresh history); the gate now fails on an all-zero measurement too.
+- **Decisions:**
+  - *The rubble case is its own scene* built from the shared arena code (not a second view of `examples/m4-lighting`), so every gate scene lives in `examples/m10-shadows`; the M4 scene and references are unchanged.
+  - *Items needing later steps fail on a check of the missing behaviour*, not a bare "pending" panic, wherever one can be measured today (the stained glass's tint, the second view's cache, the trail, the rubble's penumbrae), so they pass by themselves when the step lands; only particle shadows (no emitter until 10.3b) is a marker.
+  - *The path tracer passes 1 − alpha, grey,* through blended surfaces, so the glass hall's references have white sun patches, not coloured ones; coloured transmission in the path tracer is 10.3's (S5), which re-blesses the glass hall's two references.
+  - *Dropped lights are logged too* (gate item 6 asks for counted and logged); one line per renderer for each kind of loss.
+  - *Gate engines journal to a copy* (`tempfile`): parallel gate tests on one project corrupted its scene journal (`journal line 2216 is corrupt`).
+  - *The perf gate measures with GI off*, so the shadow passes aren't hidden behind Photon's.
+- **Found:** the lantern hall's first frame drops 13,881 of 147,796 caster-page pairs (`page_draws_dropped`: the pair buffers are full on a cold frame with 20 point lights over 2,136 casters; those pages lose shadows for a frame); later frames draw 2,849 pairs and drop none. For M7.
+- **Test log:** `csm_fallback_reports_unshadowed_local_lights` first failed to compile (no field), then on the count (0, not 2); `lights_beyond_max_local_lights_are_logged_once` on the missing log line; `m10_gate_scenes_load_headless` on the missing scene file; `capture_screenshot_can_continue_a_views_history` on the unknown `history` field. All pass, with `vsm::notices`'s unit tests and `shadow_gate`'s. The gate files fail as listed above. Snapshots of `capture.screenshot`'s schema updated (render and the M1 gate's, the latter by hand).
+
 ## Goal & context
 M1 shadows only the sun. Point and spot lights are clustered and shaded, but they cast no shadows. The reference port is an isometric ARPG full of torches, lanterns and spell lights, so it needs many shadowed local lights per frame.
 

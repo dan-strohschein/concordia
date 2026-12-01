@@ -1,8 +1,8 @@
 //! M10 gate item 2 (caching), in the lantern hall: while its lanterns stand still and its 32
 //! walkers move (`Movable`, drawn into dynamic pages), VSM redraws no page of a still caster; and
 //! with two views alternating (the scene camera and a second one, as a second editor viewport or
-//! a capture), neither view's cache is cleared (per-view caching, 10.6). Headless captures share
-//! one view today, so the alternation only moves the camera until 10.6 gives a capture its own.
+//! a capture), neither view's cache is cleared (per-view caching, 10.6). Each view is a capture
+//! continuing its own offscreen view (`capture.screenshot` `history`).
 
 use concordia_tests::shadow_gate::{GateScene, Opened, Settings, gpu, needs, view};
 use serde_json::Value;
@@ -53,12 +53,17 @@ fn m10_still_lights_redraw_no_pages_for_still_casters_with_two_views() {
             println!("m10 item 2 still phase, last frame: {s}");
         }
     }
+    // Two views, as two editor viewports: each capture continues its own view (history 1, the
+    // scene camera; history 2, the second view), so each has its own shadow-cache key.
     let second = second_view();
     let mut resets = Vec::new();
     for k in 0..ALTERNATING {
         o.script(WARMUP + STILL + k).unwrap();
-        let shown = (k % 2 == 1).then_some(&second);
-        o.frame(SIZE, shown, None).unwrap();
+        let (shown, history) = match k % 2 {
+            0 => (None, 1),
+            _ => (Some(&second), 2),
+        };
+        o.next_frame(SIZE, shown, history).unwrap();
         let s = o.shadows().unwrap();
         let (new, allocated) = (count(&s, "pages_new"), count(&s, "pages_allocated"));
         println!("m10 item 2 two views, frame {k}: {new} new of {allocated} resident");
@@ -75,11 +80,5 @@ fn m10_still_lights_redraw_no_pages_for_still_casters_with_two_views() {
             &format!("a second view clears the first view's cache: {resets:?}"),
         ));
     }
-    // Headless captures all draw into one view (history 0), so the alternation above moves the
-    // camera but never switches the cached view: a real second view is 10.6's to give a capture.
-    failed.push(needs(
-        "10.6",
-        "headless captures share one view; alternate two real views (a capture's own) here",
-    ));
     assert!(failed.is_empty(), "{failed:#?}");
 }

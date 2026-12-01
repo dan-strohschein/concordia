@@ -42,7 +42,7 @@ pub const MAX_SIZE: u32 = 8192;
 const HISTORY_IDLE_FRAMES: u64 = 120;
 
 /// The offscreen view still captures settle in (`render_settled`).
-const CAPTURE_VIEW: u64 = u64::MAX;
+pub(crate) const CAPTURE_VIEW: u64 = u64::MAX;
 
 /// A frame's temporal resolve: the view's textures and this frame's parameters (M4 4.6).
 struct TemporalJob {
@@ -651,6 +651,23 @@ impl Renderer {
             .and_then(|()| self.render_with(world, assets, request, callbacks));
         self.offscreen = selected;
         settled
+    }
+
+    /// [`Renderer::render_with`] continuing offscreen view `view`'s temporal history: `frames`
+    /// (at least one) at the pose, returning the last; the selected view is restored after.
+    pub fn render_continued(
+        &mut self,
+        world: &RenderWorld,
+        assets: &mut dyn AssetSource,
+        request: &RenderRequest,
+        (view, frames, callbacks): (u64, u32, FrameCallbacks),
+    ) -> Result<Image, RenderError> {
+        let selected = std::mem::replace(&mut self.offscreen, view);
+        let rendered = (1..frames.max(1))
+            .try_for_each(|_| self.render(world, assets, request).map(drop))
+            .and_then(|()| self.render_with(world, assets, request, callbacks));
+        self.offscreen = selected;
+        rendered
     }
 
     /// How many frames [`Renderer::render_settled`] renders for `request` (`frames`, or a jitter
