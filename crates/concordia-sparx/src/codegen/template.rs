@@ -1,0 +1,680 @@
+//! The kernel template (version [`TEMPLATE_VERSION`]), filled by plain string substitution.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
+
+use crate::contract::ALIVE;
+use crate::format::{AttrType, Emitter, ModuleUse, ParamValue, Value};
+use crate::layout::{AttributeLayout, Builtin, slang_type};
+use crate::module::{ModuleDescriptor, Stage, pascal_case};
+use crate::module_import::is_identifier;
+use crate::validate::VfxDiagnostic;
+
+use super::{
+    EmitterSource, GeneratedKernel, KernelInputs, KernelModule, ModuleCode, resolve, stack,
+};
+
+/// The template's version: part of every kernel key, bumped whenever the generated text changes.
+pub const TEMPLATE_VERSION: u32 = 1;
+
+/// The first random stream of `Random` module arguments (`SPARX_ARGUMENT_STREAM` in Slang):
+/// argument `k` (in the descriptor's parameter order), component `c` draws stream
+/// `ARGUMENT_STREAM + 4k + c` with the module's index and tick 0 (a particle keeps its draw),
+/// apart from the modules' own streams.
+pub const ARGUMENT_STREAM: u32 = 0x8000_0000;
+
+const PRELUDE: &str = include_str!("prelude.slang");
+
+/// Stands for the glue's file name while the key is hashed (so it leaves the key out).
+const GLUE: &str = "@SPARX_GLUE_FILE@";
+
+/// The Slang every kernel starts with: `SparxCtx`, `sparx_random` and the pool's word access.
+pub fn prelude() -> &'static str {
+    PRELUDE
+}
+
+/// A module's generated `<Name>Reads`, `<Name>Writes` and `<Name>Params` structs.
+pub fn module_structs(name: &str, descriptor: &ModuleDescriptor) -> String {
+    let n = pascal_case(name);
+    let params: BTreeMap<String, AttrType> = descriptor
+        .params
+        .iter()
+        .map(|(k, p)| (k.clone(), p.ty))
+        .collect();
+    [
+        ("Reads", &descriptor.reads),
+        ("Writes", &descriptor.writes),
+        ("Params", &params),
+    ]
+    .map(|(suffix, fields)| slang_struct(&format!("{n}{suffix}"), fields))
+    .concat()
+}
+
+/// A struct of `fields` (a struct needs a member, so an empty one gets `sparx_pad`).
+fn slang_struct(name: &str, fields: &BTreeMap<String, AttrType>) -> String {
+    let mut text = format!("struct {name}\n{{\n");
+    if fields.is_empty() {
+        text += "    uint sparx_pad;\n";
+    }
+    for (field, ty) in fields {
+        let _ = writeln!(text, "    {} {field};", slang_type(*ty));
+    }
+    text + "};\n"
+}
+
+/// One module call: its stack position, use and code.
+struct Call<'a> {
+    index: usize,
+    module: &'a ModuleUse,
+    code: &'a ModuleCode,
+}
+
+/// One stage's kernel, or every problem found generating it.
+pub(super) fn kernel(
+    source: &EmitterSource,
+    emitter: &Emitter,
+    layout: &AttributeLayout,
+    inputs: &KernelInputs,
+    stage: Stage,
+) -> Result<GeneratedKernel, Vec<VfxDiagnostic>> {
+    let mut errors = Vec::new();
+    let calls: Vec<Call> = stack(emitter, stage)
+        .iter()
+        .enumerate()
+        .filter_map(|(index, module)| {
+            resolve(source, inputs, stage, index, &module.module, &mut errors).map(|code| Call {
+                index,
+                module,
+                code,
+            })
+        })
+        .collect();
+    let checker = Checker {
+        source,
+        layout,
+        stage,
+    };
+    let mut bodies = Vec::new();
+    for call in &calls {
+        checker.module(call, &mut errors);
+        match checker.params(call, &mut errors) {
+            Some(params) => bodies.push(params),
+            None => bodies.push(Vec::new()),
+        }
+    }
+    let functions = distinct_functions(&checker, &calls, &mut errors);
+    let interfaces = interfaces(&checker, &calls, inputs, &mut errors);
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+    let base = match stage {
+        Stage::Spawn => 0,
+        Stage::Update => emitter.spawn_stack.len(),
+    };
+    let mut text = Text::default();
+    text.header(stage);
+    text.push(&layout.slang_declarations());
+    text.push("\n// Data interfaces.\n");
+    for (name, code) in &interfaces {
+        text.push(&format!("// `{name}` v{}\n", code.version));
+        text.push(&ensure_newline(&code.slang));
+    }
+    text.push(&effect_params(source));
+    for (name, call) in &functions {
+        text.module(name, call);
+    }
+    text.glue(layout, stage, &calls, &bodies, base);
+    text.entry(stage);
+    let normalized = text.0;
+    let key = key(stage, &normalized, &interfaces, &inputs.defines);
+    let glue = source.glue_file().replace('\\', "/");
+    Ok(GeneratedKernel {
+        stage,
+        entry: entry_name(stage),
+        key,
+        source: normalized.replace(GLUE, &glue),
+        modules: calls
+            .iter()
+            .map(|c| KernelModule {
+                reference: c.module.module.clone(),
+                file: c.code.file.replace('\\', "/"),
+                index: c.index,
+            })
+            .collect(),
+    })
+}
+
+/// The entry point of `stage`'s kernel.
+fn entry_name(stage: Stage) -> &'static str {
+    match stage {
+        Stage::Spawn => "sparx_spawn",
+        Stage::Update => "sparx_update",
+    }
+}
+
+fn key(
+    stage: Stage,
+    normalized: &str,
+    interfaces: &BTreeMap<&str, &super::InterfaceCode>,
+    defines: &BTreeMap<String, String>,
+) -> String {
+    let mut hasher = blake3::Hasher::new();
+    let mut part = |bytes: &[u8]| {
+        hasher.update(&(bytes.len() as u64).to_le_bytes());
+        hasher.update(bytes);
+    };
+    part(b"concordia-sparx-kernel");
+    part(&TEMPLATE_VERSION.to_le_bytes());
+    part(entry_name(stage).as_bytes());
+    for (name, code) in interfaces {
+        part(name.as_bytes());
+        part(&code.version.to_le_bytes());
+    }
+    for (name, value) in defines {
+        part(name.as_bytes());
+        part(value.as_bytes());
+    }
+    part(normalized.as_bytes());
+    hasher.finalize().to_hex().to_string()
+}
+
+/// Checks one stage's modules against the layout and the effect.
+struct Checker<'a> {
+    source: &'a EmitterSource<'a>,
+    layout: &'a AttributeLayout,
+    stage: Stage,
+}
+
+impl Checker<'_> {
+    fn error(&self, call: &Call, path: &str, message: String) -> VfxDiagnostic {
+        let at = format!("/{}/{}{path}", self.stage.stack(), call.index);
+        self.source
+            .error(Some(&call.module.module), self.stage, &at, message)
+    }
+
+    /// The module's name and attributes: identifiers, in the layout, of the layout's types.
+    fn module(&self, call: &Call, errors: &mut Vec<VfxDiagnostic>) {
+        let (name, d) = (&call.code.name, &call.code.descriptor);
+        if !is_identifier(name) {
+            errors.push(self.error(
+                call,
+                "/module",
+                format!("module name `{name}` is not a Slang identifier"),
+            ));
+        }
+        for (attr, ty) in d.reads.iter().chain(&d.writes) {
+            if !is_identifier(attr) {
+                errors.push(self.error(
+                    call,
+                    "/module",
+                    format!("`{name}`'s attribute `{attr}` is not a Slang identifier"),
+                ));
+                continue;
+            }
+            if attr == ALIVE {
+                if *ty != AttrType::U32 {
+                    errors.push(self.error(
+                        call,
+                        "/module",
+                        format!("`{name}` declares `{ALIVE}` as {ty:?}, not U32"),
+                    ));
+                }
+                continue;
+            }
+            match self.layout.region(attr) {
+                None => errors.push(self.error(
+                    call,
+                    "/module",
+                    format!("`{name}` uses `{attr}`, which the emitter's layout lacks"),
+                )),
+                Some(region) if region.ty != *ty => errors.push(self.error(
+                    call,
+                    "/module",
+                    format!(
+                        "`{name}` declares `{attr}` as {ty:?}, the layout has {:?}",
+                        region.ty
+                    ),
+                )),
+                Some(_) => {}
+            }
+        }
+    }
+
+    /// `p.<param> = <expression>;` for every parameter, or `None` after reporting a problem.
+    fn params(&self, call: &Call, errors: &mut Vec<VfxDiagnostic>) -> Option<Vec<String>> {
+        let before = errors.len();
+        let d = &call.code.descriptor;
+        for arg in call.module.args.keys() {
+            if !d.params.contains_key(arg) {
+                errors.push(self.error(
+                    call,
+                    &format!("/args/{arg}"),
+                    format!("`{}` has no parameter `{arg}`", call.code.name),
+                ));
+            }
+        }
+        let mut lines = Vec::new();
+        for (ordinal, (name, param)) in d.params.iter().enumerate() {
+            if !is_identifier(name) {
+                errors.push(self.error(
+                    call,
+                    "/module",
+                    format!(
+                        "`{}`'s parameter `{name}` is not a Slang identifier",
+                        call.code.name
+                    ),
+                ));
+                continue;
+            }
+            let expr = match call.module.args.get(name) {
+                None => Ok(literal(&param.default)),
+                Some(value) => self.argument(value, param.ty, ordinal),
+            };
+            match expr {
+                Ok(expr) => lines.push(format!("p.{name} = {expr};")),
+                Err(message) => {
+                    errors.push(self.error(call, &format!("/args/{name}"), message));
+                }
+            }
+        }
+        (errors.len() == before).then_some(lines)
+    }
+
+    /// The Slang expression of an argument of type `ty`, the parameter's `ordinal`-th.
+    fn argument(&self, value: &ParamValue, ty: AttrType, ordinal: usize) -> Result<String, String> {
+        let typed = |v: &Value| match v.ty() == ty {
+            true => Ok(()),
+            false => Err(format!("{:?} where the parameter is {ty:?}", v.ty())),
+        };
+        match value {
+            ParamValue::Lit(v) => typed(v).map(|()| literal(v)),
+            ParamValue::Param { name, scale } => {
+                let effect = &self.source.effect.params;
+                let index = effect.keys().position(|k| k == name);
+                match (index, effect.get(name)) {
+                    (Some(i), Some(v)) if v.ty() == ty => {
+                        Ok(scaled(&format!("e.{}", param_field(name, i)), ty, *scale))
+                    }
+                    (Some(_), Some(v)) => Err(format!(
+                        "effect parameter `{name}` is {:?}, the module parameter is {ty:?}",
+                        v.ty()
+                    )),
+                    _ => Err(format!("the effect has no parameter `{name}`")),
+                }
+            }
+            ParamValue::Random { min, max } => {
+                typed(min)?;
+                typed(max)?;
+                Ok(random(min, max, ordinal))
+            }
+            ParamValue::Curve(_) => {
+                Err("Curve arguments need the `curve` data interface (M11 11.10)".to_owned())
+            }
+            ParamValue::Texture(_) => Err("a module parameter can't take a texture".to_owned()),
+        }
+    }
+}
+
+/// Each module function once (a module may run several times in a stack), in first-use order;
+/// two modules with one function name are an error.
+fn distinct_functions<'a>(
+    checker: &Checker,
+    calls: &'a [Call<'a>],
+    errors: &mut Vec<VfxDiagnostic>,
+) -> Vec<(String, &'a Call<'a>)> {
+    let mut seen: Vec<(String, &Call)> = Vec::new();
+    for call in calls {
+        match seen.iter().find(|(name, _)| *name == call.code.name) {
+            Some((_, first)) if first.code != call.code => errors.push(checker.error(
+                call,
+                "/module",
+                format!(
+                    "`{}` and `{}` both define the function `{}`",
+                    first.module.module, call.module.module, call.code.name
+                ),
+            )),
+            Some(_) => {}
+            None => seen.push((call.code.name.clone(), call)),
+        }
+    }
+    seen
+}
+
+/// The interfaces this stage's modules name, each with its Slang API.
+fn interfaces<'a>(
+    checker: &Checker,
+    calls: &[Call],
+    inputs: &'a KernelInputs,
+    errors: &mut Vec<VfxDiagnostic>,
+) -> BTreeMap<&'a str, &'a super::InterfaceCode> {
+    let mut out = BTreeMap::new();
+    for call in calls {
+        for name in &call.code.descriptor.interfaces {
+            match inputs.interfaces.get_key_value(name) {
+                Some((k, code)) => {
+                    out.insert(k.as_str(), code);
+                }
+                None => errors.push(checker.error(
+                    call,
+                    "/module",
+                    format!("the `{name}` data interface has no Slang API here"),
+                )),
+            }
+        }
+    }
+    out
+}
+
+/// The effect's parameters as the struct each instance's values are read from.
+fn effect_params(source: &EmitterSource) -> String {
+    let fields: BTreeMap<String, AttrType> = source
+        .effect
+        .params
+        .iter()
+        .enumerate()
+        .map(|(i, (name, v))| (param_field(name, i), v.ty()))
+        .collect();
+    format!(
+        "\n// The effect's parameters, one per instance.\n{}",
+        slang_struct("SparxEffectParams", &fields)
+    )
+}
+
+/// The `SparxEffectParams` field of effect parameter `name` (the `index`-th by name).
+fn param_field(name: &str, index: usize) -> String {
+    match is_identifier(name) && !name.starts_with("sparx_") {
+        true => name.to_owned(),
+        false => format!("sparx_param_{index}"),
+    }
+}
+
+fn float(v: f32) -> String {
+    match v.is_finite() {
+        true => format!("{v:?}"),
+        false => format!("asfloat({:#010x}u)", v.to_bits()),
+    }
+}
+
+fn vector(name: &str, v: &[f32]) -> String {
+    let parts: Vec<_> = v.iter().map(|c| float(*c)).collect();
+    format!("{name}({})", parts.join(", "))
+}
+
+/// A literal value in Slang.
+fn literal(v: &Value) -> String {
+    match v {
+        Value::F32(x) => float(*x),
+        Value::Float2(x) => vector("float2", x),
+        Value::Float3(x) => vector("float3", x),
+        Value::Float4(x) => vector("float4", x),
+        Value::U32(x) => format!("{x}u"),
+        Value::I32(i32::MIN) => "asint(0x80000000u)".to_owned(),
+        Value::I32(x) => format!("int({x})"),
+    }
+}
+
+/// `expr` times `scale` (left alone when it is 1).
+fn scaled(expr: &str, ty: AttrType, scale: f32) -> String {
+    if scale == 1.0 {
+        return expr.to_owned();
+    }
+    let s = float(scale);
+    match ty {
+        AttrType::U32 => format!("uint(float({expr}) * {s})"),
+        AttrType::I32 => format!("int(float({expr}) * {s})"),
+        _ => format!("{expr} * {s}"),
+    }
+}
+
+/// A uniform draw between `min` and `max` from the argument's own streams.
+fn random(min: &Value, max: &Value, ordinal: usize) -> String {
+    let stream = |c: usize| format!("{}u", 4 * ordinal + c);
+    let draw = |c: usize| format!("sparx_argument_random(ctx, {})", stream(c));
+    let (lo, hi) = (literal(min), literal(max));
+    match min.ty() {
+        AttrType::F32 => format!("lerp({lo}, {hi}, {})", draw(0)),
+        AttrType::Float2 | AttrType::Float3 | AttrType::Float4 => {
+            let n = width(min.ty());
+            let t: Vec<_> = (0..n).map(draw).collect();
+            format!("lerp({lo}, {hi}, float{n}({}))", t.join(", "))
+        }
+        AttrType::U32 | AttrType::I32 => {
+            format!("sparx_argument_between(ctx, {}, {lo}, {hi})", stream(0))
+        }
+    }
+}
+
+fn width(ty: AttrType) -> usize {
+    match ty {
+        AttrType::Float2 => 2,
+        AttrType::Float3 => 3,
+        AttrType::Float4 => 4,
+        _ => 1,
+    }
+}
+
+fn ensure_newline(text: &str) -> String {
+    match text.ends_with('\n') {
+        true => text.to_owned(),
+        false => format!("{text}\n"),
+    }
+}
+
+/// The local holding attribute `name` in the glue.
+fn local(name: &str) -> String {
+    format!("a_{name}")
+}
+
+fn type_suffix(ty: AttrType) -> &'static str {
+    match ty {
+        AttrType::F32 => "float",
+        AttrType::Float2 => "float2",
+        AttrType::Float3 => "float3",
+        AttrType::Float4 => "float4",
+        AttrType::U32 => "uint",
+        AttrType::I32 => "int",
+    }
+}
+
+/// The generated text, which knows its own line count (for `#line`).
+#[derive(Default)]
+struct Text(String);
+
+impl Text {
+    fn push(&mut self, text: &str) {
+        self.0.push_str(text);
+    }
+
+    /// `#line` naming the glue at the next line's real number.
+    fn glue_line(&mut self) {
+        let next = self.0.matches('\n').count() + 2;
+        let _ = writeln!(self.0, "#line {next} \"{GLUE}\"");
+    }
+
+    fn header(&mut self, stage: Stage) {
+        self.glue_line();
+        let _ = writeln!(
+            self.0,
+            "// Sparx kernel, template v{TEMPLATE_VERSION}: the {stage:?} stage of one emitter. \
+             Generated by concordia-sparx; do not edit.\nimport bindless;\n"
+        );
+        self.push(PRELUDE);
+        self.push("\n");
+    }
+
+    fn module(&mut self, name: &str, call: &Call) {
+        let _ = writeln!(self.0, "\n// Module `{}`.", call.module.module);
+        self.push(&module_structs(name, &call.code.descriptor));
+        let file = call.code.file.replace('\\', "/");
+        let _ = writeln!(self.0, "#line 1 \"{file}\"");
+        self.push(&ensure_newline(&call.code.source));
+        self.glue_line();
+    }
+
+    /// `sparx_<stage>_particle`: load, the stack, store; returns the alive flag.
+    fn glue(
+        &mut self,
+        layout: &AttributeLayout,
+        stage: Stage,
+        calls: &[Call],
+        params: &[Vec<String>],
+        base: usize,
+    ) {
+        let name = match stage {
+            Stage::Spawn => "sparx_spawn_particle",
+            Stage::Update => "sparx_update_particle",
+        };
+        let _ = writeln!(
+            self.0,
+            "\n// The {stage:?} stack.\nuint {name}(uint* pool, uint instance, uint slot, \
+             SparxEffectParams e, SparxCtx ctx)\n{{\n    uint a_{ALIVE} = 1u;"
+        );
+        let simulated: BTreeSet<&str> = [Builtin::Age, Builtin::Position, Builtin::Velocity]
+            .map(Builtin::name)
+            .into();
+        let touched: BTreeSet<&str> = calls
+            .iter()
+            .flat_map(|c| {
+                c.code
+                    .descriptor
+                    .reads
+                    .keys()
+                    .chain(c.code.descriptor.writes.keys())
+            })
+            .map(String::as_str)
+            .chain([Builtin::Id.name()])
+            .chain(simulated.iter().copied())
+            .collect();
+        let written: BTreeSet<&str> = calls
+            .iter()
+            .flat_map(|c| c.code.descriptor.writes.keys())
+            .map(String::as_str)
+            .chain([Builtin::Age.name(), Builtin::Position.name()])
+            .collect();
+        for r in layout.regions() {
+            let (ty, a) = (slang_type(r.ty), local(&r.name));
+            match stage {
+                Stage::Spawn if r.builtin == Some(Builtin::Id) => {
+                    let _ = writeln!(self.0, "    uint {a} = ctx.id;");
+                }
+                Stage::Spawn => {
+                    let _ = writeln!(self.0, "    {ty} {a} = {ty}(0);");
+                }
+                Stage::Update if touched.contains(r.name.as_str()) => {
+                    let _ = writeln!(
+                        self.0,
+                        "    {ty} {a} = sparx_get_{}(pool, sparx_{}_address(instance, slot));",
+                        type_suffix(r.ty),
+                        r.name
+                    );
+                }
+                Stage::Update => {}
+            }
+        }
+        if stage == Stage::Update {
+            let _ = writeln!(self.0, "    ctx.id = a_id;\n    a_age = a_age + ctx.dt;");
+        }
+        for (call, lines) in calls.iter().zip(params) {
+            self.call(call, lines, base);
+        }
+        if stage == Stage::Update {
+            self.push("    a_position = a_position + a_velocity * ctx.dt;\n");
+        }
+        for r in layout.regions() {
+            if stage == Stage::Spawn || written.contains(r.name.as_str()) {
+                let _ = writeln!(
+                    self.0,
+                    "    sparx_set_{}(pool, sparx_{}_address(instance, slot), {});",
+                    type_suffix(r.ty),
+                    r.name,
+                    local(&r.name)
+                );
+            }
+        }
+        let _ = writeln!(self.0, "    return a_{ALIVE};\n}}");
+    }
+
+    /// One module call: its index in `ctx`, reads, inout writes, parameters, the call, the writes back.
+    fn call(&mut self, call: &Call, params: &[String], base: usize) {
+        let n = pascal_case(&call.code.name);
+        let d = &call.code.descriptor;
+        let _ = writeln!(
+            self.0,
+            "    // {}: `{}`\n    {{\n        ctx.module = {}u;\n        {n}Reads r = {{}};",
+            call.index,
+            call.module.module,
+            base + call.index
+        );
+        for attr in d.reads.keys() {
+            let _ = writeln!(self.0, "        r.{attr} = {};", local(attr));
+        }
+        let _ = writeln!(self.0, "        {n}Writes w = {{}};");
+        for attr in d.writes.keys() {
+            let _ = writeln!(self.0, "        w.{attr} = {};", local(attr));
+        }
+        let _ = writeln!(self.0, "        {n}Params p = {{}};");
+        for line in params {
+            let _ = writeln!(self.0, "        {line}");
+        }
+        let _ = writeln!(self.0, "        {}(r, w, p, ctx);", call.code.name);
+        for attr in d.writes.keys() {
+            let _ = writeln!(self.0, "        {} = w.{attr};", local(attr));
+        }
+        self.push("    }\n");
+    }
+
+    /// The provisional entry point (11.6 replaces its bindings with the simulation's passes).
+    fn entry(&mut self, stage: Stage) {
+        let (entry, particle, slot) = match stage {
+            Stage::Spawn => (
+                "sparx_spawn",
+                "sparx_spawn_particle",
+                "push.first_slot + tid.x",
+            ),
+            Stage::Update => (
+                "sparx_update",
+                "sparx_update_particle",
+                "push.first_slot + tid.x",
+            ),
+        };
+        let id = match stage {
+            Stage::Spawn => "push.first_id + tid.x",
+            Stage::Update => "0u",
+        };
+        let _ = write!(
+            self.0,
+            "
+// Provisional bindings (bindless indices; 11.6 sets the passes).
+struct SparxPush
+{{
+    uint pool;
+    uint params;
+    uint alive;
+    uint instance;
+    uint first_slot;
+    uint count;
+    uint first_id;
+    uint tick;
+    uint2 seed;
+    float dt;
+    float emitter_age;
+}};
+
+[shader(\"compute\")]
+[numthreads(64, 1, 1)]
+void {entry}(uint3 tid : SV_DispatchThreadID, uniform SparxPush push)
+{{
+    if (tid.x >= push.count)
+    {{
+        return;
+    }}
+    uint slot = {slot};
+    uint* pool = g_buffers.ptr[push.pool];
+    SparxEffectParams e = ((SparxEffectParams*)g_buffers.ptr[push.params])[push.instance];
+    SparxCtx ctx = {{ push.dt, push.emitter_age, push.seed, {id}, 0u, push.tick }};
+    g_buffers.ptr[push.alive][slot] = {particle}(pool, push.instance, slot, e, ctx);
+}}
+"
+        );
+    }
+}

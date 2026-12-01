@@ -4,11 +4,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use concordia_shaders::{CompileRequest, ShaderCompiler, Stage as ShaderStage, Target};
+use concordia_sparx::codegen::{module_structs, prelude};
 use concordia_sparx::contract::{ALIVE, StackModule, Stacks, check_stacks, lint_module_source};
 use concordia_sparx::format::AttrType;
 use concordia_sparx::module::{
-    BUILTIN_MODULES, BuiltinModule, ModuleDescriptor, Stage, builtin_module, read_module,
-    write_module,
+    BUILTIN_MODULES, BuiltinModule, ModuleDescriptor, Stage, builtin_module, module_signature,
+    pascal_case, read_module, write_module,
 };
 use concordia_sparx::{DiagnosticKind, VfxDiagnostic};
 
@@ -287,11 +288,7 @@ fn builtin_module_docs_are_present() {
                 module.name
             );
         }
-        let signature = format!(
-            "void {}(in {n}Reads r, inout {n}Writes w, {n}Params p, SparxCtx ctx)",
-            module.name,
-            n = pascal(module.name)
-        );
+        let signature = module_signature(module.name);
         assert!(
             module.source.contains(&signature),
             "{} has the generated signature",
@@ -325,72 +322,6 @@ fn every_builtin_module_compiles_alone() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// `spawn_sphere` as `SpawnSphere`.
-fn pascal(name: &str) -> String {
-    name.split('_')
-        .map(|w| {
-            let mut c = w.chars();
-            c.next().map_or(String::new(), |f| {
-                f.to_ascii_uppercase().to_string() + c.as_str()
-            })
-        })
-        .collect()
-}
-
-fn fields(m: &BTreeMap<String, AttrType>) -> Vec<(&String, AttrType)> {
-    m.iter().map(|(k, t)| (k, *t)).collect()
-}
-
-fn slang_type(ty: AttrType) -> &'static str {
-    match ty {
-        AttrType::F32 => "float",
-        AttrType::Float2 => "float2",
-        AttrType::Float3 => "float3",
-        AttrType::Float4 => "float4",
-        AttrType::U32 => "uint",
-        AttrType::I32 => "int",
-    }
-}
-
-fn slang_struct(name: &str, fields: &[(&String, AttrType)]) -> String {
-    let mut text = format!("struct {name}\n{{\n    uint sparx_pad;\n");
-    for (field, ty) in fields {
-        text += &format!("    {} {field};\n", slang_type(*ty));
-    }
-    text + "};\n"
-}
-
-/// The provisional `SparxCtx` and `sparx_random` (11.4's template supplies the real ones): the
-/// PCG hash of (instance seed, particle id, module index, tick, stream) that
-/// `reference::random::sparx_random` mirrors.
-const CTX: &str = "\
-struct SparxCtx
-{
-    float dt;
-    float emitter_age;
-    uint2 seed;
-    uint id;
-    uint module;
-    uint tick;
-};
-uint sparx_pcg(uint v)
-{
-    uint state = v * 747796405u + 2891336453u;
-    uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
-    return (word >> 22u) ^ word;
-}
-float sparx_random(SparxCtx ctx, uint stream)
-{
-    uint h = sparx_pcg(ctx.seed.x);
-    h = sparx_pcg(h ^ ctx.seed.y);
-    h = sparx_pcg(h ^ ctx.id);
-    h = sparx_pcg(h ^ ctx.module);
-    h = sparx_pcg(h ^ ctx.tick);
-    h = sparx_pcg(h ^ stream);
-    return float(h >> 8u) * (1.0 / 16777216.0);
-}
-";
-
 /// Stand-ins for a data interface's Slang API, until 11.10 defines them.
 fn interface_stub(name: &str) -> &'static str {
     match name {
@@ -401,20 +332,18 @@ fn interface_stub(name: &str) -> &'static str {
     }
 }
 
-/// A minimal stand-in for 11.4's generated kernel: the module's structs, a stub `SparxCtx`, the
-/// stubs of the interfaces it names, the module and a compute entry point that calls it once.
+/// One module alone, without an emitter: the template's prelude (`SparxCtx`, `sparx_random`) and
+/// generated structs, the stubs of the interfaces it names, the module and a compute entry point
+/// that calls it once.
 fn harness(module: &BuiltinModule) -> String {
     let d = descriptor(module);
-    let n = pascal(module.name);
-    let params: Vec<_> = d.params.iter().map(|(k, p)| (k, p.ty)).collect();
+    let n = pascal_case(module.name);
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(module.source_path());
-    let mut text = String::from(CTX);
+    let mut text = String::from(prelude());
     for interface in &d.interfaces {
         text += interface_stub(interface);
     }
-    text += &slang_struct(&format!("{n}Reads"), &fields(&d.reads));
-    text += &slang_struct(&format!("{n}Writes"), &fields(&d.writes));
-    text += &slang_struct(&format!("{n}Params"), &params);
+    text += &module_structs(module.name, &d);
     text += &format!("#line 1 \"{}\"\n{}", forward(&source), module.source);
     text += &format!(
         "#line 1 \"sparx-harness\"\nRWStructuredBuffer<float> sparx_out;\n\
@@ -422,7 +351,7 @@ fn harness(module: &BuiltinModule) -> String {
          void sparx_test_kernel(uint3 id : SV_DispatchThreadID)\n{{\n    \
          SparxCtx ctx = {{ 0.016, 0.0, uint2(id.x, 7u), id.x, 0u, 0u }};\n    {n}Reads r = {{}};\n    \
          {n}Writes w = {{}};\n    {n}Params p = {{}};\n    {}(r, w, p, ctx);\n    \
-         sparx_out[id.x] = float(w.sparx_pad);\n}}\n",
+         sparx_out[id.x] = 1.0;\n}}\n",
         module.name
     );
     text

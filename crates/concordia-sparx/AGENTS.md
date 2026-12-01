@@ -1,7 +1,7 @@
 # concordia-sparx: agent guide
 
 ## Purpose
-Everything about Sparx particle effects that needs no GPU. Today: the `.vfx.ron` effect model (`format`) and its structural validation (`validate`), attribute layouts (`layout`), the module contract and built-in library (`module`, `contract`, `modules/`), project module import (`module_import`) and the CPU reference's module mirrors (`reference`). Later phases add `codegen`, `interface`, the reference simulator and `engine` (plans/M11-sparx-particles.md). This crate never depends on `concordia-rhi` or `concordia-render`.
+Everything about Sparx particle effects that needs no GPU. Today: the `.vfx.ron` effect model (`format`) and its structural validation (`validate`), attribute layouts (`layout`), the module contract and built-in library (`module`, `contract`, `modules/`), project module import (`module_import`), the CPU reference's module mirrors (`reference`) and template code generation (`codegen`). Later phases add `interface`, the reference simulator and `engine` (plans/M11-sparx-particles.md). The library never depends on `concordia-rhi`, `concordia-shaders` or `concordia-render` (check with `cargo tree -p concordia-sparx -e normal`): kernels compile through the injected `codegen::KernelCompiler`, whose engine implementation is `concordia_render::sparx::SparxKernelCompiler`. Tests reach slangc and a device through dev-dependencies.
 
 ## Public entry points
 - `format::Effect`, `Emitter`, `SpawnRule`, `ModuleUse`, `ParamValue`, `Value`, `RendererDesc`: the reflected effect model.
@@ -15,11 +15,16 @@ Everything about Sparx particle effects that needs no GPU. Today: the `.vfx.ron`
 - `module::ModuleDescriptor`, `read_module`, `write_module`, `BUILTIN_MODULES`, `builtin_module`: `.vfxmod.ron` descriptors and the built-ins in `modules/`.
 - `contract::check_stacks`, `lint_module_source`: the module contract, as `Contract` diagnostics. `Stacks::interfaces` is the set of data interfaces the emitter has (11.10's registry fills it); `contract::ALIVE` is the per-tick kill flag.
 - `module_import::VfxModuleImporter`, `read_project_module`: project modules (`<name>.vfxmod.ron` beside `<name>.slang`, under `assets/vfx/modules/`), every problem as `file:line: message`.
-- `reference::random::sparx_random` and `reference::modules` (`MODULE_MIRRORS`, `run_builtin`, `run_module`): the CPU reference's RNG and one Rust mirror per built-in. A test oracle only, never a runtime path.
+- `codegen`: `assemble(&EmitterSource, &AttributeLayout, &KernelInputs) -> GeneratedKernels` fills the versioned template (`TEMPLATE_VERSION`) by string substitution: one Spawn and one Update kernel. `layout_for`/`attribute_uses` build the layout from the module descriptors (`alive` stays kernel-local). `compile_kernels(&kernels, KernelTarget, &KernelStore, &dyn KernelCompiler<Module = M>)` writes the sources to `<ddc>/sparx-kernels/<key>.slang` and compiles them through the injected compiler (`KernelRequest` in, `Module` or `Vec<KernelError { file, line, col, message }>` out); errors are `Compile` diagnostics with a `CompileSite { module, emitter, stage, file, line, col }`. `prelude()` is the one Slang `SparxCtx` and `sparx_random`; `module_structs` the generated `<Name>Reads/Writes/Params`. `KernelInputs` holds module code (`ModuleCode::builtin`, `::project`), data interface APIs (`InterfaceCode`, empty until 11.10) and defines.
+- `reference::random::sparx_random`, `sparx_argument_random` and `reference::modules` (`MODULE_MIRRORS`, `run_builtin`, `run_module`): the CPU reference's RNG and one Rust mirror per built-in. A test oracle only, never a runtime path.
 
 ## Invariants
 - Every built-in module has exactly one CPU mirror (`every_builtin_module_has_a_cpu_mirror`), computing the same math in `f32` with the same random streams.
-- A module's writes are inout: they start as the attribute's current value, so a module may write conditionally (the kill modules only ever clear `alive`).
+- A module's writes are inout: they start as the attribute's current value, so a module may write conditionally (the kill modules only ever clear `alive`). The template loads them before each call.
+- Generated kernels are byte-identical for the same inputs; a kernel's key covers the template version, stage, source (the glue's file name aside), interface versions and defines, so emitters with identical stacks and layouts share kernels. Change the template's text only with a `TEMPLATE_VERSION` bump.
+- Kernels reach the pool one way: the prelude's `sparx_get_<type>`/`sparx_set_<type>` on a bindless `uint*` at the layout's `sparx_<name>_address`.
+- A `Random` argument is drawn once per particle (tick left out of its key; ADR-0240 item 7); module code's `sparx_random` keeps the tick.
+- Slang's `SparxCtx` and `sparx_random` exist once, in `src/codegen/prelude.slang`, and match `reference::random` bit for bit (`gpu_and_cpu_random_agree`).
 - `write_effect` output is canonical: `read_effect` then `write_effect` gives the same bytes.
 - Validation collects every error, never just the first; each has a JSON Pointer `path` into the effect.
 - Names (params, emitters, attributes, arguments) follow ADR-0068: `[A-Za-z0-9_-]+`.
@@ -28,10 +33,12 @@ Everything about Sparx particle effects that needs no GPU. Today: the `.vfx.ron`
 - Reserved attribute names come from `layout::Builtin::ALL`; never keep a second list.
 
 ## How to test
-`cargo nextest run -p concordia-sparx`
+`cargo nextest run -p concordia-sparx` (needs `SLANG_DIR`; the codegen and module tests run `slangc`, and `gpu_and_cpu_random_agree` skips without a device unless `CONCORDIA_REQUIRE_GPU`/`CONCORDIA_REQUIRE_VULKAN` is set). `compile_times_are_reported` prints cold and cached compile times (V10: reported, not asserted).
 
 ## Common tasks
-Add a built-in module: `modules/<name>.vfxmod.ron` (canonical) and `modules/<name>.slang` with the generated signature, add the name to `BUILTIN_MODULES`, write its mirror in `reference::modules` (added to `MODULE_MIRRORS`) with a hand-computed test in `tests/reference.rs`, accept its snapshot. A module that names a data interface needs a stub of that interface's Slang API in `tests/module.rs`'s harness until 11.10.
+Add a built-in module: `modules/<name>.vfxmod.ron` (canonical) and `modules/<name>.slang` with the generated signature, add the name to `BUILTIN_MODULES`, write its mirror in `reference::modules` (added to `MODULE_MIRRORS`) with a hand-computed test in `tests/reference.rs`, accept its snapshot. A module that names a data interface needs a stub of that interface's Slang API in `tests/module.rs`'s harness and `tests/codegen.rs` (`transform_stub`) until 11.10. Its kernel compiles in `every_builtin_module_compiles_in_a_generated_kernel`.
+
+Change the kernel template: edit `src/codegen/template.rs` or `prelude.slang`, bump `TEMPLATE_VERSION`, review and accept the `codegen__kernel_*` snapshots, and keep `reference::random` in step with the prelude.
 
 Add a field to the format: add it with a one-line doc, `#[serde(default)]` if optional, a `#[reflect(range(..))]` if bounded; add its checks to `validate`; accept the `schema_snapshot_of_vfx_types` and round-trip snapshots after reviewing them.
 
@@ -39,6 +46,8 @@ Add a field to the format: add it with a one-line doc, `#[serde(default)]` if op
 - Don't stop validation at the first error.
 - Don't hand-format RON; use the scene document writer.
 - Don't add GPU types here; they go in `concordia-render::sparx`.
+- Don't declare `SparxCtx` or `sparx_random` anywhere but `prelude.slang`.
+- Don't add `concordia-shaders` (or anything reaching `concordia-rhi`) as a library dependency; extend `KernelCompiler` instead.
 
 ## References
 - Epic Games, public Niagara documentation (Unreal Engine 5 "Overview of Niagara", "Niagara Key Concepts"): vocabulary only (emitters, module stacks, spawn and update stages, renderers, data interfaces). No Unreal source consulted (docs/clean-room.md).
@@ -48,7 +57,7 @@ Add a field to the format: add it with a one-line doc, `#[serde(default)]` if op
 - Mark Jarzynski, Marc Olano, "Hash Functions for GPU Rendering" (JCGT 2020): the PCG hash behind `sparx_random`.
 
 ## Status
-M11 11.1a: effect format, canonical text and structural validation. 11.3a: module descriptors, contract checks, the source lint and five built-ins. 11.1b: module-argument checks, contract checks in `validate_with`, `EffectImporter`, reserved names from `layout::Builtin`. 11.3b: nineteen built-ins, their CPU mirrors and `sparx_random`, `VfxModuleImporter`, the interface availability check.
+M11 11.1a: effect format, canonical text and structural validation. 11.3a: module descriptors, contract checks, the source lint and five built-ins. 11.1b: module-argument checks, contract checks in `validate_with`, `EffectImporter`, reserved names from `layout::Builtin`. 11.3b: nineteen built-ins, their CPU mirrors and `sparx_random`, `VfxModuleImporter`, the interface availability check. 11.4: template codegen (`SparxCtx`, `sparx_random`, `#line`, kernels cached in the DDC).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

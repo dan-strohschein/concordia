@@ -217,8 +217,10 @@ fn reflected_pool(layout: &AttributeLayout, target: Target) -> concordia_shaders
     let source = format!(
         "{}\nRWByteAddressBuffer particles;\n\n[shader(\"compute\")]\n[numthreads(1, 1, 1)]\n\
          void probe(uint3 id : SV_DispatchThreadID, uniform SparxPool push) {{\n    \
-         sparx_store_position(particles, id.y, id.x, sparx_load_velocity(particles, id.y, id.x) + push.position[0]);\n    \
-         sparx_store_age(particles, id.y, id.x, sparx_load_age(particles, id.y, id.x) + push.age[0]);\n}}\n",
+         float3 v = asfloat(particles.Load3(sparx_velocity_address(id.y, id.x)));\n    \
+         particles.Store3(sparx_position_address(id.y, id.x), asuint(v + push.position[0]));\n    \
+         float age = asfloat(particles.Load(sparx_age_address(id.y, id.x)));\n    \
+         particles.Store(sparx_age_address(id.y, id.x), asuint(age + push.age[0]));\n}}\n",
         layout.slang_declarations()
     );
     std::fs::write(&path, source).unwrap();
@@ -302,6 +304,17 @@ fn instances_own_whole_disjoint_slices() {
             "static const uint SPARX_POOL_BYTES = {};",
             layout.pool_bytes()
         )),
+        "{decl}"
+    );
+    // One access path: kernels address the pool through `sparx_<name>_address` and the codegen
+    // prelude's bindless accessors, never a `RWByteAddressBuffer` of the layout's own.
+    assert!(
+        decl.contains("uint sparx_age_address(uint instance, uint slot)"),
+        "{decl}"
+    );
+    assert!(!decl.contains("RWByteAddressBuffer"), "{decl}");
+    assert!(
+        !decl.contains("sparx_load_") && !decl.contains("sparx_store_"),
         "{decl}"
     );
 }

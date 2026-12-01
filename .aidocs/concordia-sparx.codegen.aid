@@ -1,0 +1,735 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-sparx/codegen
+@lang rust
+@version 0.0.0
+@purpose Template code generation: one emitter to one Spawn and one Update kernel (ADR-0240 item 5)
+@depends [concordia-core, concordia-sparx]
+@aid_version 0.2
+
+---
+
+@const TEMPLATE_VERSION
+@purpose The template's version: part of every kernel key, bumped whenever the generated text changes
+@type u32
+@value 1
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 18
+
+---
+
+@const ARGUMENT_STREAM
+@purpose The first random stream of `Random` module arguments (`SPARX_ARGUMENT_STREAM` in Slang): argument `k` (in the...
+@type u32
+@value 0x8000_0000
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 24
+
+---
+
+@const PRELUDE
+@type str
+@value include_str!("prelude.slang")
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 26
+
+---
+
+@const GLUE
+@purpose Stands for the glue's file name while the key is hashed (so it leaves the key out)
+@type str
+@value "@SPARX_GLUE_FILE@"
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 29
+
+---
+
+@type KernelTarget
+@kind enum
+@purpose The shading language a kernel is compiled to
+@variants
+  | Msl — Metal Shading Language
+  | SpirV — SPIR-V (Vulkan)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord]
+@source_file crates/concordia-sparx/src/codegen/compile.rs
+@source_line 15
+
+---
+
+@type KernelRequest
+@kind struct
+@purpose One generated kernel to compile: a `.slang` file, its compute entry point, stage and target
+@fields
+  path: PathBuf — The stored source file
+  entry: str — The compute entry point (`sparx_spawn`, `sparx_update`)
+  stage: Stage — The kernel's stage
+  target: KernelTarget — The target
+  defines: dict[str, str] — Preprocessor defines
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-sparx/src/codegen/compile.rs
+@source_line 24
+
+---
+
+@type KernelError
+@kind struct
+@purpose One compiler message at its source position (`#line` positions: a module's file or the glue)
+@fields
+  file: str — The file as the compiler reports it (`0` line and column when unknown)
+  line: u32 — 1-based line
+  col: u32 — 1-based column
+  message: str — The message
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-sparx/src/codegen/compile.rs
+@source_line 39
+
+---
+
+@type KernelStore
+@kind struct
+@purpose Where generated kernel sources live: `<ddc>/sparx-kernels/<kernel key>.slang`, content addressed, so a human can...
+@fields
+  dir: PathBuf
+@methods in_ddc, new, path, ensure
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-sparx/src/codegen/compile.rs
+@source_line 63
+
+---
+
+@fn KernelStore.in_ddc
+@purpose The store inside a project DDC
+@sig (ddc: Ddc) -> KernelStore
+@calls [KernelStore.new, concordia-core.Ddc.root]
+@source_file crates/concordia-sparx/src/codegen/compile.rs
+@source_line 69
+
+---
+
+@fn KernelStore.new
+@purpose A store at `dir`
+@sig (dir: PathBuf) -> KernelStore
+@source_file crates/concordia-sparx/src/codegen/compile.rs
+@source_line 74
+
+---
+
+@fn KernelStore.path
+@purpose The file of `kernel`
+@sig (self, kernel: GeneratedKernel) -> PathBuf
+@source_file crates/concordia-sparx/src/codegen/compile.rs
+@source_line 79
+
+---
+
+@fn KernelStore.ensure
+@purpose Writes `kernel` unless a kernel with its key is already stored (kernels with one key are interchangeable: they...
+@sig (self, kernel: GeneratedKernel) -> PathBuf ! io.Error
+@calls [KernelStore.path, concordia-core.write_atomically]
+@source_file crates/concordia-sparx/src/codegen/compile.rs
+@source_line 85
+
+---
+
+@type CompiledKernels
+@kind struct
+@purpose An emitter's compiled kernels for one target
+@generic_params M
+@fields
+  key: str — The generated kernels' shared key
+  target: KernelTarget — The target
+  spawn: M — The Spawn kernel
+  update: M — The Update kernel
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-sparx/src/codegen/compile.rs
+@source_line 97
+
+---
+
+@type ModuleCode
+@kind struct
+@purpose One module's code: its function name, the file its source is reported at, descriptor and source
+@fields
+  name: str — The function's name (also the prefix of its generated structs, in PascalCase)
+  file: str — The path diagnostics name (`#line 1 "<file>"`): the file an author edits
+  descriptor: ModuleDescriptor — Its descriptor
+  source: str — Its Slang source (one function with the generated signature)
+@methods builtin, project
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-sparx/src/codegen/mod.rs
+@source_line 46
+
+---
+
+@fn ModuleCode.builtin
+@purpose A built-in module, reported at `crates/concordia-sparx/modules/<name>.slang`.
+@sig (module: BuiltinModule) -> ModuleCode ! [VfxDiagnostic]
+@calls [concordia-sparx.BuiltinModule.source_path, concordia-sparx.read_module]
+@source_file crates/concordia-sparx/src/codegen/mod.rs
+@source_line 59
+
+---
+
+@fn ModuleCode.project
+@purpose An imported project module, reported at `file` (its project-relative `.slang` path)
+@sig (module: ProjectModule, file: impl Into[str]) -> ModuleCode
+@source_file crates/concordia-sparx/src/codegen/mod.rs
+@source_line 69
+
+---
+
+@type InterfaceCode
+@kind struct
+@purpose A data interface's Slang API, as the codegen includes it (11.10's `DataInterface` supplies it)
+@fields
+  version: u32 — The version, part of the kernel key
+  slang: str — The declarations modules call
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-sparx/src/codegen/mod.rs
+@source_line 81
+
+---
+
+@type KernelInputs
+@kind struct
+@purpose Everything the kernels are built from besides the emitter: modules by reference, data interfaces by name and...
+@fields
+  modules: dict[str, ModuleCode] — Module code by reference (`builtin:vfx-module/<name>`, `asset:<id>`)
+  interfaces: dict[str, InterfaceCode] — Data interface APIs by name (empty until 11.10).
+  defines: dict[str, str] — Preprocessor defines for every kernel compile (part of the key)
+@methods builtins, with_module, with_interface
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/concordia-sparx/src/codegen/mod.rs
+@source_line 91
+
+---
+
+@fn KernelInputs.builtins
+@purpose Every built-in module, no interfaces, no defines
+@sig () -> KernelInputs
+@calls [ModuleCode.builtin, concordia-sparx.BuiltinModule.reference]
+@source_file crates/concordia-sparx/src/codegen/mod.rs
+@source_line 102
+
+---
+
+@fn KernelInputs.with_module
+@purpose Adds (or replaces) the module `reference` names
+@sig (self, reference: impl Into[str], code: ModuleCode) -> KernelInputs
+@source_file crates/concordia-sparx/src/codegen/mod.rs
+@source_line 118
+
+---
+
+@fn KernelInputs.with_interface
+@purpose Adds (or replaces) the data interface `name`
+@sig (self, name: impl Into[str], code: InterfaceCode) -> KernelInputs
+@source_file crates/concordia-sparx/src/codegen/mod.rs
+@source_line 124
+
+---
+
+@type EmitterSource
+@kind struct
+@purpose The emitter to generate: its effect, the effect's path (for diagnostics) and its name
+@fields
+  effect_path: str — The effect's project-relative path (`assets/vfx/<name>.vfx.ron`).
+  effect: Effect — The effect
+  emitter: str — The emitter's name in `effect.emitters`.
+@methods glue_file, at, find, error
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-sparx/src/codegen/mod.rs
+@source_line 132
+
+---
+
+@fn EmitterSource.glue_file
+@purpose The file generated glue is reported at: `<effect path>#<emitter>`
+@sig (self) -> str
+@source_file crates/concordia-sparx/src/codegen/mod.rs
+@source_line 143
+
+---
+
+@fn EmitterSource.at
+@sig (self) -> str
+@calls [concordia-sparx.pointer]
+@source_file crates/concordia-sparx/src/codegen/mod.rs
+@source_line 147
+
+---
+
+@fn EmitterSource.find
+@sig (self) -> Emitter ! [VfxDiagnostic]
+@calls [EmitterSource.error]
+@source_file crates/concordia-sparx/src/codegen/mod.rs
+@source_line 151
+
+---
+
+@fn EmitterSource.error
+@purpose A `Compile` diagnostic at `path` (relative to the emitter)
+@sig (self, module: str?, stage: Stage, path: str, message: str) -> VfxDiagnostic
+@calls [concordia-sparx.VfxDiagnostic.compile, EmitterSource.at, EmitterSource.glue_file]
+@source_file crates/concordia-sparx/src/codegen/mod.rs
+@source_line 163
+
+---
+
+@type KernelModule
+@kind struct
+@purpose One module in a generated kernel: its reference, reported file and stack position
+@fields
+  reference: str — The module reference
+  file: str — The file its body is reported at
+  index: usize — Its position in the stage's stack
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-sparx/src/codegen/mod.rs
+@source_line 185
+
+---
+
+@type GeneratedKernel
+@kind struct
+@purpose One stage's generated kernel
+@fields
+  stage: Stage — The stage
+  entry: str — The compute entry point (`sparx_spawn`, `sparx_update`)
+  key: str — BLAKE3 (hex) of the template version, stage, source (glue file name aside), interface versions and defines: kernels...
+  source: str — The Slang source
+  modules: [KernelModule] — The stack's modules, in order
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-sparx/src/codegen/mod.rs
+@source_line 196
+
+---
+
+@type GeneratedKernels
+@kind struct
+@purpose An emitter's two kernels
+@fields
+  key: str — BLAKE3 (hex) of both kernels' keys: emitters with identical stacks and layouts share it
+  effect_path: str — The effect's path
+  emitter: str — The emitter's name
+  defines: dict[str, str] — Preprocessor defines for the compile
+  spawn: GeneratedKernel — The Spawn kernel
+  update: GeneratedKernel — The Update kernel
+@methods kernel, glue_file
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-sparx/src/codegen/mod.rs
+@source_line 212
+
+---
+
+@fn GeneratedKernels.kernel
+@purpose The kernel of `stage`
+@sig (self, stage: Stage) -> GeneratedKernel
+@source_file crates/concordia-sparx/src/codegen/mod.rs
+@source_line 229
+
+---
+
+@fn GeneratedKernels.glue_file
+@purpose The file generated glue is reported at: `<effect path>#<emitter>`
+@sig (self) -> str
+@source_file crates/concordia-sparx/src/codegen/mod.rs
+@source_line 237
+
+---
+
+@type Call
+@kind struct
+@purpose One module call: its stack position, use and code
+@fields
+  index: usize
+  module: ModuleUse
+  code: ModuleCode
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 66
+
+---
+
+@type Checker
+@kind struct
+@purpose Checks one stage's modules against the layout and the effect
+@fields
+  source: EmitterSource
+  layout: AttributeLayout
+  stage: Stage
+@methods error, module, params, argument
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 182
+
+---
+
+@fn Checker.error
+@sig (self, call: Call, path: str, message: str) -> VfxDiagnostic
+@calls [concordia-sparx.Stage.stack, EmitterSource.error]
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 189
+
+---
+
+@fn Checker.module
+@purpose The module's name and attributes: identifiers, in the layout, of the layout's types
+@sig (self, call: Call, errors: [VfxDiagnostic]) -> None
+@calls [concordia-sparx.is_identifier, Checker.error, concordia-sparx.AttributeLayout.region]
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 196
+
+---
+
+@fn Checker.params
+@purpose `p.<param> = <expression>;` for every parameter, or `None` after reporting a problem
+@sig (self, call: Call, errors: [VfxDiagnostic]) -> [str]?
+@calls [Checker.error, concordia-sparx.is_identifier, literal, Checker.argument]
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 244
+
+---
+
+@fn Checker.argument
+@purpose The Slang expression of an argument of type `ty`, the parameter's `ordinal`-th
+@sig (self, value: ParamValue, ty: AttrType, ordinal: usize) -> str ! str
+@calls [concordia-sparx.Value.ty, literal, scaled, param_field, random]
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 284
+
+---
+
+@type Text
+@kind newtype
+@purpose The generated text, which knows its own line count (for `#line`)
+@fields
+  0: str
+@methods push, glue_line, header, module, glue, call, entry
+@implements [Default]
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 481
+
+---
+
+@fn Text.push
+@sig (mut self, text: str) -> None
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 484
+
+---
+
+@fn Text.glue_line
+@purpose `#line` naming the glue at the next line's real number
+@sig (mut self) -> None
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 489
+
+---
+
+@fn Text.header
+@sig (mut self, stage: Stage) -> None
+@calls [Text.glue_line, Text.push]
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 494
+
+---
+
+@fn Text.module
+@sig (mut self, name: str, call: Call) -> None
+@calls [Text.push, module_structs, ensure_newline, Text.glue_line]
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 505
+
+---
+
+@fn Text.glue
+@purpose `sparx_<stage>_particle`: load, the stack, store; returns the alive flag
+@sig (mut self, layout: AttributeLayout, stage: Stage, calls: [Call], params: [[str]], base: usize) -> None
+@calls [concordia-sparx.AttributeLayout.regions, concordia-sparx.slang_type, local, type_suffix, Text.call, Text.push]
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 515
+
+---
+
+@fn Text.call
+@purpose One module call: its index in `ctx`, reads, inout writes, parameters, the call, the writes back
+@sig (mut self, call: Call, params: [str], base: usize) -> None
+@calls [concordia-sparx.pascal_case, local, Text.push]
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 598
+
+---
+
+@fn Text.entry
+@purpose The provisional entry point (11.6 replaces its bindings with the simulation's passes)
+@sig (mut self, stage: Stage) -> None
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 627
+
+---
+
+@trait KernelCompiler
+@purpose Compiles generated kernels; the engine's adapter over its shader compiler (and cache) is `concordia-render::sparx`,...
+@extends Send, Sync
+@requires
+  fn compile_kernel(self, request: KernelRequest) -> Module ! [KernelError]
+@implementors [SparxKernelCompiler]
+@source_file crates/concordia-sparx/src/codegen/compile.rs
+@source_line 52
+
+---
+
+@fn KernelCompiler.compile_kernel
+@purpose Compiles one kernel, or every error the compiler reported
+@sig (self, request: KernelRequest) -> Module ! [KernelError]
+@source_file crates/concordia-sparx/src/codegen/compile.rs
+@source_line 57
+
+---
+
+@fn compile_kernels
+@purpose Stores both kernels in `store` and compiles them for `target` through `compiler` (the engine's adapter over its...
+@sig [M](kernels: GeneratedKernels, target: KernelTarget, store: KernelStore, compiler: dyn KernelCompiler[Module=M]) -> CompiledKernels[M] ! [VfxDiagnostic]
+@calls [compile_one]
+@source_file crates/concordia-sparx/src/codegen/compile.rs
+@source_line 113
+
+---
+
+@fn compile_one
+@sig [M](kernels: GeneratedKernels, kernel: GeneratedKernel, target: KernelTarget, store: KernelStore, compiler: dyn KernelCompiler[Module=M]) -> M ! [VfxDiagnostic]
+@calls [KernelStore.ensure, site, KernelStore.path, KernelCompiler.compile_kernel, map_error]
+@source_file crates/concordia-sparx/src/codegen/compile.rs
+@source_line 136
+
+---
+
+@fn map_error
+@purpose A compiler error as a `Compile` diagnostic: module files keep their names, anything else (the glue, or no position...
+@sig (kernels: GeneratedKernels, kernel: GeneratedKernel, e: KernelError) -> VfxDiagnostic
+@calls [site, concordia-sparx.Stage.stack]
+@source_file crates/concordia-sparx/src/codegen/compile.rs
+@source_line 171
+
+---
+
+@fn site
+@purpose A `Compile` diagnostic at `path` under the emitter, reported in the glue unless the caller names the module's file
+@sig (kernels: GeneratedKernels, stage: Stage, module: str?, path: str, line: u32, col: u32, message: str) -> VfxDiagnostic
+@calls [GeneratedKernels.glue_file, concordia-sparx.VfxDiagnostic.compile, concordia-sparx.pointer]
+@source_file crates/concordia-sparx/src/codegen/compile.rs
+@source_line 204
+
+---
+
+@fn simulation_use
+@purpose What the simulation itself touches in the Update kernel: it ages particles before the stack and moves them by their...
+@sig () -> AttributeUse
+@source_file crates/concordia-sparx/src/codegen/mod.rs
+@source_line 244
+
+---
+
+@fn attribute_uses
+@purpose The layout's inputs for an emitter: one use per stack module (its descriptor's reads and writes, without the...
+@sig (source: EmitterSource, inputs: KernelInputs) -> [AttributeUse] ! [VfxDiagnostic]
+@calls [EmitterSource.find, simulation_use, stack, resolve, descriptor_use]
+@source_file crates/concordia-sparx/src/codegen/mod.rs
+@source_line 255
+
+---
+
+@fn descriptor_use
+@purpose A descriptor's reads and writes as an [`AttributeUse`], without [`ALIVE`]
+@sig (descriptor: ModuleDescriptor) -> AttributeUse
+@source_file crates/concordia-sparx/src/codegen/mod.rs
+@source_line 276
+
+---
+
+@fn layout_for
+@purpose The emitter's attribute layout from its modules' descriptors ([`attribute_uses`]); errors are pathed from the effect...
+@sig (source: EmitterSource, inputs: KernelInputs) -> AttributeLayout ! [VfxDiagnostic]
+@calls [EmitterSource.find, attribute_uses, concordia-sparx.AttributeLayout.new, EmitterSource.at]
+@source_file crates/concordia-sparx/src/codegen/mod.rs
+@source_line 292
+
+---
+
+@fn assemble
+@purpose Generates the emitter's Spawn and Update kernels: deterministic, byte for byte
+@sig (source: EmitterSource, layout: AttributeLayout, inputs: KernelInputs) -> GeneratedKernels ! [VfxDiagnostic]
+@calls [EmitterSource.find, kernel]
+@source_file crates/concordia-sparx/src/codegen/mod.rs
+@source_line 315
+
+---
+
+@fn stack
+@sig (emitter: Emitter, stage: Stage) -> [ModuleUse]
+@source_file crates/concordia-sparx/src/codegen/mod.rs
+@source_line 345
+
+---
+
+@fn resolve
+@sig (source: EmitterSource, inputs: KernelInputs, stage: Stage, index: usize, reference: str, errors: [VfxDiagnostic]) -> ModuleCode?
+@calls [EmitterSource.error, concordia-sparx.Stage.stack]
+@source_file crates/concordia-sparx/src/codegen/mod.rs
+@source_line 352
+
+---
+
+@fn prelude
+@purpose The Slang every kernel starts with: `SparxCtx`, `sparx_random` and the pool's word access
+@sig () -> str
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 32
+
+---
+
+@fn module_structs
+@purpose A module's generated `<Name>Reads`, `<Name>Writes` and `<Name>Params` structs
+@sig (name: str, descriptor: ModuleDescriptor) -> str
+@calls [concordia-sparx.pascal_case, slang_struct]
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 37
+
+---
+
+@fn slang_struct
+@purpose A struct of `fields` (a struct needs a member, so an empty one gets `sparx_pad`)
+@sig (name: str, fields: dict[str, AttrType]) -> str
+@calls [concordia-sparx.slang_type]
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 54
+
+---
+
+@fn kernel
+@purpose One stage's kernel, or every problem found generating it
+@sig (source: EmitterSource, emitter: Emitter, layout: AttributeLayout, inputs: KernelInputs, stage: Stage) -> GeneratedKernel ! [VfxDiagnostic]
+@calls [stack, resolve, Checker.module, Checker.params, distinct_functions, interfaces, concordia-sparx.AttributeLayout.slang_declarations, ensure_newline, effect_params, key, EmitterSource.glue_file, entry_name]
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 73
+
+---
+
+@fn entry_name
+@purpose The entry point of `stage`'s kernel
+@sig (stage: Stage) -> str
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 148
+
+---
+
+@fn key
+@sig (stage: Stage, normalized: str, interfaces: dict[str, InterfaceCode], defines: dict[str, str]) -> str
+@calls [entry_name]
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 155
+
+---
+
+@fn distinct_functions
+@purpose Each module function once (a module may run several times in a stack), in first-use order; two modules with one...
+@sig (checker: Checker, calls: [Call], errors: [VfxDiagnostic]) -> [(str, Call)]
+@calls [Checker.error]
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 320
+
+---
+
+@fn interfaces
+@purpose The interfaces this stage's modules name, each with its Slang API
+@sig (checker: Checker, calls: [Call], inputs: KernelInputs, errors: [VfxDiagnostic]) -> dict[str, InterfaceCode]
+@calls [Checker.error]
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 344
+
+---
+
+@fn effect_params
+@purpose The effect's parameters as the struct each instance's values are read from
+@sig (source: EmitterSource) -> str
+@calls [param_field, concordia-sparx.Value.ty, slang_struct]
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 369
+
+---
+
+@fn param_field
+@purpose The `SparxEffectParams` field of effect parameter `name` (the `index`-th by name)
+@sig (name: str, index: usize) -> str
+@calls [concordia-sparx.is_identifier]
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 384
+
+---
+
+@fn float
+@sig (v: f32) -> str
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 391
+
+---
+
+@fn vector
+@sig (name: str, v: [f32]) -> str
+@calls [float]
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 398
+
+---
+
+@fn literal
+@purpose A literal value in Slang
+@sig (v: Value) -> str
+@calls [float, vector]
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 404
+
+---
+
+@fn scaled
+@purpose `expr` times `scale` (left alone when it is 1)
+@sig (expr: str, ty: AttrType, scale: f32) -> str
+@calls [float]
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 417
+
+---
+
+@fn random
+@purpose A uniform draw between `min` and `max` from the argument's own streams
+@sig (min: Value, max: Value, ordinal: usize) -> str
+@calls [literal, concordia-sparx.Value.ty, width]
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 430
+
+---
+
+@fn width
+@sig (ty: AttrType) -> usize
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 447
+
+---
+
+@fn ensure_newline
+@sig (text: str) -> str
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 456
+
+---
+
+@fn local
+@purpose The local holding attribute `name` in the glue
+@sig (name: str) -> str
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 464
+
+---
+
+@fn type_suffix
+@sig (ty: AttrType) -> str
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 468

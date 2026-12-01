@@ -38,3 +38,11 @@ pub fn sparx_random(key: &RandomKey, stream: u32) -> f32 {
     let hash = words.iter().fold(first, |h, w| pcg_hash(h ^ w));
     (hash >> 8) as f32 / 16_777_216.0
 }
+
+/// A `Random` module argument's draw (`sparx_argument_random`): stream
+/// [`ARGUMENT_STREAM`](crate::codegen::ARGUMENT_STREAM)` + stream` at tick 0, so a particle keeps
+/// it for life.
+pub fn sparx_argument_random(key: &RandomKey, stream: u32) -> f32 {
+    let key = RandomKey { tick: 0, ..*key };
+    sparx_random(&key, crate::codegen::ARGUMENT_STREAM.wrapping_add(stream))
+}

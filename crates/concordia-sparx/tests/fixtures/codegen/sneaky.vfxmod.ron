@@ -1,0 +1,14 @@
+ModuleDescriptor(
+    doc: "A fixture module writing an undeclared attribute.",
+    interfaces: [],
+    params: {},
+    reads: {
+        "velocity": Float3,
+    },
+    stages: [
+        Update,
+    ],
+    writes: {
+        "velocity": Float3,
+    },
+)

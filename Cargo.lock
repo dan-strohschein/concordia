@@ -1375,6 +1375,7 @@ dependencies = [
  "concordia-scene",
  "concordia-sdf",
  "concordia-shaders",
+ "concordia-sparx",
  "concordia-terra",
  "concordia-testkit",
  "half",
@@ -1661,9 +1662,12 @@ dependencies = [
 name = "concordia-sparx"
 version = "0.0.0"
 dependencies = [
+ "blake3",
  "concordia-assets",
  "concordia-core",
  "concordia-reflect",
+ "concordia-rhi",
+ "concordia-rhi-select",
  "concordia-scene",
  "concordia-shaders",
  "concordia-testkit",

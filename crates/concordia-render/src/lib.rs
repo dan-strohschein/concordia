@@ -46,6 +46,7 @@ mod shadow_pass;
 pub mod shadow_select;
 mod shape;
 mod skinning;
+pub mod sparx;
 mod stats;
 mod templates;
 pub mod temporal;
