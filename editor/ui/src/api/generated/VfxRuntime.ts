@@ -10,7 +10,8 @@ export interface VfxRuntime {
    */
   bursts?: PendingBurst[];
   /**
-   * Bumped when the effect restarts or changes its asset or seed (later: on reload).
+   * Bumped when the effect restarts or changes its asset or seed (not on a reload: the
+   * renderer swaps kernels under a running instance, M11 11.11b).
    */
   generation?: number;
   /**

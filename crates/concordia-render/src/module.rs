@@ -50,6 +50,8 @@ pub struct RenderModule {
     gi: crate::gi::Gi,
     /// The fog volume (M9 9.8a2; `[render.fog]`).
     fog: crate::fog::FogSettings,
+    /// Where Sparx's read-back counts go (`vfx.stats`; M11 11.11b).
+    vfx_telemetry: Option<Arc<crate::sparx::SparxTelemetry>>,
 }
 
 impl std::fmt::Debug for RenderModule {
@@ -71,6 +73,16 @@ impl RenderModule {
             shadows: Default::default(),
             gi: Default::default(),
             fog: Default::default(),
+            vfx_telemetry: None,
+        }
+    }
+
+    /// Publishes Sparx's particle counts, read back two frames late, to `telemetry` (the same
+    /// one the `vfx` module reads for `vfx.stats`).
+    pub fn with_vfx_telemetry(self, telemetry: Arc<crate::sparx::SparxTelemetry>) -> Self {
+        Self {
+            vfx_telemetry: Some(telemetry),
+            ..self
         }
     }
 
@@ -138,6 +150,8 @@ pub(crate) struct RenderState {
     gi: crate::gi::Gi,
     /// The fog volume, as set by the project or `render.set_fog`.
     fog: crate::fog::FogSettings,
+    /// Where Sparx's read-back counts go.
+    vfx_telemetry: Option<Arc<crate::sparx::SparxTelemetry>>,
     thread: Option<RenderThread>,
     /// Whether a host attached the editor's native viewport.
     surface: bool,
@@ -243,6 +257,7 @@ impl EngineModule for RenderModule {
             shadows: self.shadows,
             gi: self.gi,
             fog: self.fog,
+            vfx_telemetry: self.vfx_telemetry.clone(),
             thread: None,
             surface: false,
             shipped: BTreeSet::new(),
@@ -258,7 +273,13 @@ impl EngineModule for RenderModule {
             overlays: crate::Overlays::default(),
             anchor: GizmoAnchor::default(),
             gizmo: None,
-            last: Default::default(),
+            last: {
+                let last = crate::stats::LastFrame::default();
+                if let (Some(t), Ok(mut l)) = (&self.vfx_telemetry, last.lock()) {
+                    l.set_telemetry(Arc::clone(t));
+                }
+                last
+            },
         }))
     }
 }
@@ -594,9 +615,19 @@ pub(crate) fn render_thread(engine: &mut Engine) -> Result<&RenderThread, ApiErr
             state.fog,
         );
         let last = state.last.clone();
+        let telemetry = state.vfx_telemetry.clone();
         state.thread = Some(
-            RenderThread::spawn(move || make_renderer(&factory, ddc, budget, switches), last)
-                .map_err(api_error)?,
+            RenderThread::spawn(
+                move || {
+                    let mut renderer = make_renderer(&factory, ddc, budget, switches)?;
+                    if let Some(t) = telemetry {
+                        renderer.set_vfx_telemetry(t);
+                    }
+                    Ok(renderer)
+                },
+                last,
+            )
+            .map_err(api_error)?,
         );
     }
     state

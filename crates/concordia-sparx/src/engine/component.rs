@@ -80,7 +80,8 @@ pub struct VfxRuntime {
     pub local_time: f64,
     /// Bursts for the particle steps a frame may still simulate, in delivery order.
     pub bursts: Vec<PendingBurst>,
-    /// Bumped when the effect restarts or changes its asset or seed (later: on reload).
+    /// Bumped when the effect restarts or changes its asset or seed (not on a reload: the
+    /// renderer swaps kernels under a running instance, M11 11.11b).
     pub generation: u32,
     /// The session seed instance seeds derive from (`[sim] seed`).
     pub session_seed: u64,

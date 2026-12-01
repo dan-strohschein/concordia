@@ -69,6 +69,27 @@ pub struct FrameStats {
     /// Diffuse GI: the technique that ran, whether it traced with ray queries, and its passes
     /// (M9 9.0b2).
     pub gi: crate::gi::GiStats,
+    /// Particles (M11 11.11b): totals only, null when the frame had no effects (`vfx.stats`
+    /// has each instance).
+    pub vfx: Option<VfxFrameStats>,
+}
+
+/// A frame's particle totals.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub struct VfxFrameStats {
+    /// Effect instances simulated.
+    pub instances: u64,
+    /// Instance emitters simulated.
+    pub emitters: u64,
+    /// Particles alive, as last read back (null until the first read, two frames in).
+    pub alive: Option<u64>,
+    /// Spawns refused for want of a slot so far, summed over the instances last read back.
+    pub dropped: Option<u64>,
+    /// The frame `alive` and `dropped` describe.
+    pub counts_frame: Option<u64>,
+    /// The particle passes' GPU time (`sparx.simulate` and `sparx.sort`, whole µs), when the
+    /// frame's passes were timed (perf mode).
+    pub gpu_us: Option<u64>,
 }
 
 /// How the frame's opaque static geometry reached the rasterizer (ADR-0100).
@@ -160,6 +181,8 @@ pub(crate) struct Last {
     frame: Option<FrameStats>,
     timed_passes: Vec<String>,
     early_gpu: Option<(u64, GpuTiming)>,
+    /// Where the particle passes' times also go (`vfx.stats`).
+    telemetry: Option<Arc<crate::sparx::SparxTelemetry>>,
 }
 
 impl Last {
@@ -168,7 +191,32 @@ impl Last {
         if let Some(frame) = self.frame.as_mut() {
             frame.gpu_ms = timing.total_ms;
             frame.passes = crate::perf::pass_times(&self.timed_passes, timing);
+            let pass = |name: &str| {
+                frame
+                    .passes
+                    .iter()
+                    .find(|p| p.name == name)
+                    .map(|p| p.gpu_ms)
+            };
+            let (simulate, sort) = (
+                pass(crate::sparx::SIMULATE_PASS),
+                pass(crate::sparx::SORT_PASS),
+            );
+            if let Some(vfx) = frame.vfx.as_mut()
+                && (simulate.is_some() || sort.is_some())
+            {
+                vfx.gpu_us =
+                    Some(((simulate.unwrap_or(0.0) + sort.unwrap_or(0.0)) * 1000.0).round() as u64);
+                if let Some(t) = &self.telemetry {
+                    t.set_timing(simulate.map(|ms| ms * 1000.0), sort.map(|ms| ms * 1000.0));
+                }
+            }
         }
+    }
+
+    /// Particle pass times also go to `telemetry`.
+    pub(crate) fn set_telemetry(&mut self, telemetry: Arc<crate::sparx::SparxTelemetry>) {
+        self.telemetry = Some(telemetry);
     }
 }
 
@@ -218,6 +266,7 @@ pub(crate) fn record(
         shadows: stats.shadows,
         cloth: stats.cloth,
         gi: stats.gi,
+        vfx: stats.vfx,
     });
     if let Some(timing) = early {
         last.apply(&timing);

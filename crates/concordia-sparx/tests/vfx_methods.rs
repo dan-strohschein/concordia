@@ -390,10 +390,11 @@ fn editing_a_module_reloads_its_emitters_without_restart() {
         assert_eq!(loaded.kernels["e"].spawn, reloaded.kernels["e"].spawn);
         assert_ne!(loaded.kernels["e"].update, reloaded.kernels["e"].update);
         assert!(reloaded.pool_reset.is_empty(), "same layout");
-        // On the tick after the swap the instance's generation moves; time keeps running.
+        // The instance isn't restarted (its particles carry on under the new kernels): its
+        // generation stays and its time keeps running.
         fx.step();
         let after = fx.runtime();
-        assert_eq!(after.generation, runtime.generation + 1);
+        assert_eq!(after.generation, runtime.generation);
         assert!(after.local_time > runtime.local_time);
 
         // A layout change: the module now also writes `size`, so the emitter's pool restarts.
@@ -504,13 +505,81 @@ fn method_schemas_snapshot() {
 }
 
 #[test]
-fn vfx_validate_is_read_only() {
+fn vfx_methods_are_read_only() {
     let module = VfxModule::new(VfxSettings::default());
     let names: Vec<_> = module
         .methods()
         .iter()
         .map(|m| (m.name, m.mutates))
         .collect();
-    assert_eq!(names, vec![("vfx.validate", false)]);
+    assert_eq!(names, vec![("vfx.validate", false), ("vfx.stats", false)]);
     let _ = Path::new(EFFECT);
+}
+
+/// A renderer's telemetry stand-in: counts the test sets.
+#[derive(Debug, Default)]
+struct FixedTelemetry(std::sync::Mutex<Option<concordia_sparx::engine::TelemetryFrame>>);
+
+impl concordia_sparx::engine::VfxTelemetry for FixedTelemetry {
+    fn latest(&self) -> Option<concordia_sparx::engine::TelemetryFrame> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+#[test]
+fn dropped_spawns_are_logged_once_per_emitter_and_reported_by_stats() {
+    let ring = Arc::new(LogRing::new(NonZeroUsize::new(256).unwrap()));
+    let subscriber = tracing_subscriber::registry().with(ring.layer());
+    tracing::subscriber::with_default(subscriber, || {
+        let telemetry = Arc::new(FixedTelemetry::default());
+        let vfx = VfxModule::new(VfxSettings::default()).with_telemetry(telemetry.clone());
+        let mut fx = Fx::new(vfx, Some(Arc::clone(&ring)));
+        let effect = fx.wobbly(WOBBLE);
+        fx.play(&effect);
+        let world = fx.engine.world(WorldSel::play).unwrap();
+        let entity = world
+            .entity_ids_sorted()
+            .into_iter()
+            .find(|id| world.get::<VfxRuntime>(*id).is_some())
+            .unwrap();
+        // The renderer read back a full pool dropping spawns.
+        *telemetry.0.lock().unwrap() = Some(concordia_sparx::engine::TelemetryFrame {
+            counts_frame: 9,
+            emitters: vec![concordia_sparx::engine::EmitterCounts {
+                entity,
+                effect: effect.parse().unwrap(),
+                emitter: "e".into(),
+                alive: 64,
+                capacity: 64,
+                spawned: 69,
+                killed: 0,
+                dropped: 5,
+            }],
+            simulate_us: None,
+            sort_us: None,
+        });
+        fx.step();
+        fx.step();
+        let stats = fx.ok("vfx.stats", json!({}));
+        assert_eq!(stats["counts_frame"], 9, "{stats:#}");
+        let e = &stats["instances"][0]["emitters"][0];
+        assert_eq!(e["dropped"], 5, "{stats:#}");
+        assert_eq!(e["alive"], 64);
+        let records = fx.ok("log.tail", json!({"level": "warn"}))["records"].clone();
+        let drops: Vec<&Value> = records
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| {
+                r["target"] == "concordia::vfx"
+                    && r["message"]
+                        .as_str()
+                        .unwrap()
+                        .starts_with("particle spawns dropped")
+            })
+            .collect();
+        assert_eq!(drops.len(), 1, "once, however many polls: {records:#}");
+        assert_eq!(drops[0]["fields"]["emitter"], "e");
+        assert_eq!(drops[0]["fields"]["dropped"], "5");
+    });
 }

@@ -1074,8 +1074,8 @@ fn vfx_section_adds_the_module_its_types_and_its_importers() {
     };
     assert_eq!(
         engine.methods().names().count(),
-        assets_only + 1,
-        "[vfx] adds vfx.validate (vfx.stats comes with the telemetry, 11.11b)"
+        assets_only + 2,
+        "[vfx] adds vfx.validate and vfx.stats"
     );
     assert!(engine.methods().names().count() >= core);
 }
@@ -1106,7 +1106,7 @@ fn vfx_methods_exist_only_with_the_vfx_module() {
         "projects without [vfx] keep their tool set"
     );
     let (dir, mut with) = engine_for("[assets]\n\n[vfx]\n");
-    assert_eq!(vfx_methods(&with), ["vfx.validate"]);
+    assert_eq!(vfx_methods(&with), ["vfx.stats", "vfx.validate"]);
 
     // The app injects the kernel compiler (the Slang toolchain is there wherever tests compile
     // shaders), and without a renderer running Photon the SDF clipmap is unavailable.

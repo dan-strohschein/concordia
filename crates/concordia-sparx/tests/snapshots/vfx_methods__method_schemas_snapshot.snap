@@ -334,5 +334,488 @@ expression: schemas
       "type": "object",
       "x-concordia-type": "VfxValidateResult"
     }
+  },
+  {
+    "docs": "Measure the effects playing in the play world: per instance and emitter, particles alive,\ncapacity, spawned, killed and dropped (read back from the GPU two frames late: `counts_frame`\nsays which frame), the simulation's GPU time when the frame was timed (perf mode), and the\neffect's kernel generation and last reload (with its diagnostics when it failed).",
+    "mutates": false,
+    "name": "vfx.stats",
+    "params": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`vfx.stats` params: every instance, or only one entity's or one effect's.",
+      "properties": {
+        "effect": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "description": "Asset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+              "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Only instances of this effect (\"asset:<id>\")."
+        },
+        "entity": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "description": "Entity id (UUID string). If you pass a name instead, the error suggests the matching id.",
+              "format": "uuid",
+              "type": "string"
+            }
+          ],
+          "description": "Only this entity's instance."
+        }
+      },
+      "title": "VfxStatsParams",
+      "type": "object",
+      "x-concordia-type": "VfxStatsParams"
+    },
+    "result": {
+      "$defs": {
+        "CompileSite": {
+          "additionalProperties": false,
+          "description": "Where a `Compile` diagnostic happened: the module, emitter, stage and source position.",
+          "properties": {
+            "col": {
+              "description": "1-based column (0: unknown).",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "emitter": {
+              "description": "The emitter.",
+              "type": "string"
+            },
+            "file": {
+              "description": "The file: a module's source, or `<effect path>#<emitter>` for generated glue.",
+              "type": "string"
+            },
+            "line": {
+              "description": "1-based line (0: unknown).",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "module": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "description": "The module reference (`builtin:vfx-module/<name>`, `asset:<id>`); `None` in generated glue."
+            },
+            "stage": {
+              "$ref": "#/$defs/Stage",
+              "description": "The kernel's stage."
+            }
+          },
+          "required": [
+            "emitter",
+            "stage",
+            "file",
+            "line",
+            "col"
+          ],
+          "title": "CompileSite",
+          "type": "object",
+          "x-concordia-type": "CompileSite"
+        },
+        "DiagnosticKind": {
+          "description": "What kind of check a diagnostic comes from (ADR-0240).",
+          "oneOf": [
+            {
+              "const": "Schema",
+              "description": "The file's shape, ranges, names and references."
+            },
+            {
+              "const": "Contract",
+              "description": "The module contract: stages, reads before writes, agreeing types, pure module source."
+            },
+            {
+              "const": "Compile",
+              "description": "Generating or compiling an emitter's kernels (`codegen`)."
+            }
+          ],
+          "title": "DiagnosticKind",
+          "x-concordia-type": "DiagnosticKind"
+        },
+        "EmitterStats": {
+          "additionalProperties": false,
+          "description": "One emitter of an instance; counts are null until the renderer has read them back.",
+          "properties": {
+            "alive": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              ],
+              "description": "Particles alive."
+            },
+            "capacity": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              ],
+              "description": "Particles it holds at most."
+            },
+            "dropped": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              ],
+              "description": "Spawns refused for want of a free slot."
+            },
+            "killed": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              ],
+              "description": "Particles that died since the instance started."
+            },
+            "name": {
+              "description": "Its name.",
+              "type": "string"
+            },
+            "spawned": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              ],
+              "description": "Particles spawned since the instance started."
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "title": "EmitterStats",
+          "type": "object",
+          "x-concordia-type": "EmitterStats"
+        },
+        "InstanceStats": {
+          "additionalProperties": false,
+          "description": "One effect instance.",
+          "properties": {
+            "effect": {
+              "description": "Its effect.\n\nAsset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+              "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+              "type": "string"
+            },
+            "emitters": {
+              "description": "Its emitters, by name.",
+              "items": {
+                "$ref": "#/$defs/EmitterStats"
+              },
+              "type": "array"
+            },
+            "entity": {
+              "description": "Its entity.\n\nStable entity id (UUID string).",
+              "format": "uuid",
+              "type": "string"
+            },
+            "kernel_generation": {
+              "description": "The effect's kernel generation (0: never built; one more per good reload).",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "playing": {
+              "description": "Whether it spawns.",
+              "type": "boolean"
+            },
+            "reload": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/ReloadReport"
+                }
+              ],
+              "description": "What the last check of the effect's files did, and its problems when it failed (null\nbefore the effect's first check)."
+            }
+          },
+          "required": [
+            "entity",
+            "effect",
+            "playing",
+            "kernel_generation",
+            "emitters"
+          ],
+          "title": "InstanceStats",
+          "type": "object",
+          "x-concordia-type": "InstanceStats"
+        },
+        "ParticleGpuTime": {
+          "additionalProperties": false,
+          "description": "The particle passes' GPU time (µs), each null when not measured.",
+          "properties": {
+            "draw": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "description": "The sprite draws (inside the forward pass, so not timed on their own yet: always null)."
+            },
+            "simulate": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "description": "`sparx.simulate`: every definition's spawn and update."
+            },
+            "sort": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "description": "`sparx.sort`: the view-depth sorts."
+            }
+          },
+          "title": "ParticleGpuTime",
+          "type": "object",
+          "x-concordia-type": "ParticleGpuTime"
+        },
+        "ReloadOutcome": {
+          "description": "What the last check of an effect's files did.",
+          "oneOf": [
+            {
+              "const": "loaded",
+              "description": "First built."
+            },
+            {
+              "const": "reloaded",
+              "description": "Rebuilt after an edit; the new kernels run from the next tick."
+            },
+            {
+              "const": "failed",
+              "description": "The edit has problems; the last good kernels (if any) keep running."
+            }
+          ],
+          "title": "ReloadOutcome",
+          "x-concordia-type": "ReloadOutcome"
+        },
+        "ReloadReport": {
+          "additionalProperties": false,
+          "description": "The last reload of an effect.",
+          "properties": {
+            "diagnostics": {
+              "description": "Why it failed (empty otherwise).",
+              "items": {
+                "$ref": "#/$defs/VfxDiagnostic"
+              },
+              "type": "array"
+            },
+            "outcome": {
+              "$ref": "#/$defs/ReloadOutcome",
+              "description": "`loaded`, `reloaded` or `failed` (the last good kernels keep running)."
+            },
+            "pool_reset": {
+              "description": "Emitters whose layout the last good reload changed (their particles restarted).",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "outcome",
+            "diagnostics",
+            "pool_reset"
+          ],
+          "title": "ReloadReport",
+          "type": "object",
+          "x-concordia-type": "ReloadReport"
+        },
+        "SourceLocation": {
+          "additionalProperties": false,
+          "description": "A position in a source file.",
+          "properties": {
+            "col": {
+              "description": "1-based column (0: unknown).",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "file": {
+              "description": "The file, project-relative (a module's source, the effect, or `<effect>#<emitter>` for\ngenerated glue).",
+              "type": "string"
+            },
+            "line": {
+              "description": "1-based line (0: unknown).",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "file",
+            "line",
+            "col"
+          ],
+          "title": "SourceLocation",
+          "type": "object",
+          "x-concordia-type": "SourceLocation"
+        },
+        "Stage": {
+          "description": "A stage a module may run in.",
+          "oneOf": [
+            {
+              "const": "Spawn",
+              "description": "Once per particle, when it spawns."
+            },
+            {
+              "const": "Update",
+              "description": "Every frame, for every live particle."
+            }
+          ],
+          "title": "Stage",
+          "x-concordia-type": "Stage"
+        },
+        "VfxDiagnostic": {
+          "additionalProperties": false,
+          "description": "One problem in an effect: where (a JSON Pointer into the effect), what, and how to fix it.",
+          "properties": {
+            "compile": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/CompileSite"
+                }
+              ],
+              "description": "For `Compile` diagnostics: the module, emitter, stage, file, line and column."
+            },
+            "kind": {
+              "$ref": "#/$defs/DiagnosticKind",
+              "description": "The check that found it."
+            },
+            "location": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/SourceLocation"
+                }
+              ],
+              "description": "Where it is in the files (set by `vfx.validate` and reloads; see [`locate`])."
+            },
+            "message": {
+              "description": "What is wrong.",
+              "type": "string"
+            },
+            "path": {
+              "description": "RFC 6901 JSON Pointer to the offending value (`\"\"` is the root).",
+              "type": "string"
+            },
+            "suggestion": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "description": "How to fix it, when there is a likely fix."
+            }
+          },
+          "required": [
+            "kind",
+            "path",
+            "message"
+          ],
+          "title": "VfxDiagnostic",
+          "type": "object",
+          "x-concordia-type": "VfxDiagnostic"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`vfx.stats` result.",
+      "properties": {
+        "counts_frame": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "maximum": 18446744073709551615,
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "description": "The rendered frame the counts describe (null before a frame with effects was read back,\nor without a renderer)."
+        },
+        "gpu_us": {
+          "$ref": "#/$defs/ParticleGpuTime",
+          "description": "GPU time of that frame's particle passes, when it was timed (perf mode)."
+        },
+        "instances": {
+          "description": "Every matching instance in the play world, by entity.",
+          "items": {
+            "$ref": "#/$defs/InstanceStats"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "gpu_us",
+        "instances"
+      ],
+      "title": "VfxStatsResult",
+      "type": "object",
+      "x-concordia-type": "VfxStatsResult"
+    }
   }
 ]

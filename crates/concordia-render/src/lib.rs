@@ -111,7 +111,7 @@ pub use scene_cache::{RenderScene, SceneCache, SceneDelta, SceneItems};
 pub use shadow_pass::ShadowPush;
 pub use stats::{
     ClosureMergeStats, FrameStats, MaterialDowngrade, MergedOperator, MeshletCounts, RasterPath,
-    RenderStatsGet, RenderStatsParams, RenderStatsResult,
+    RenderStatsGet, RenderStatsParams, RenderStatsResult, VfxFrameStats,
 };
 pub use ui_pass::{UI_QUAD_FLOATS, UI_STOP_FLOATS, UiPush, encode_ui};
 pub use view::{Landing, Pick, View, axis_delta, landing, pick, rotate_angle, scale_factor};
