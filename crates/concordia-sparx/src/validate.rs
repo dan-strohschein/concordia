@@ -16,7 +16,8 @@ use crate::contract::{ALIVE, StackModule, Stacks, check_stacks};
 use crate::format::{AttrType, Effect, Emitter, ModuleUse, ParamValue, SpawnRule, Value};
 use crate::layout::Builtin;
 use crate::module::{
-    BUILTIN_MODULES, BUILTIN_PREFIX, ModuleDescriptor, ModuleParam, builtin_module, read_module,
+    BUILTIN_MODULES, BUILTIN_PREFIX, ModuleDescriptor, ModuleParam, Stage, builtin_module,
+    read_module,
 };
 
 /// Per-particle names the simulation keeps besides [`Builtin::ALL`]: `alive`, the flag 11.6's
@@ -64,7 +65,7 @@ impl ModuleResolver for NoAssetModules {
     }
 }
 
-/// What kind of check a diagnostic comes from (ADR-0240; `Compile` arrives with 11.4).
+/// What kind of check a diagnostic comes from (ADR-0240).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[non_exhaustive]
 pub enum DiagnosticKind {
@@ -72,6 +73,25 @@ pub enum DiagnosticKind {
     Schema,
     /// The module contract: stages, reads before writes, agreeing types, pure module source.
     Contract,
+    /// Generating or compiling an emitter's kernels (`codegen`).
+    Compile,
+}
+
+/// Where a `Compile` diagnostic happened: the module, emitter, stage and source position.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CompileSite {
+    /// The module reference (`builtin:vfx-module/<name>`, `asset:<id>`); `None` in generated glue.
+    pub module: Option<String>,
+    /// The emitter.
+    pub emitter: String,
+    /// The kernel's stage.
+    pub stage: Stage,
+    /// The file: a module's source, or `<effect path>#<emitter>` for generated glue.
+    pub file: String,
+    /// 1-based line (0: unknown).
+    pub line: u32,
+    /// 1-based column (0: unknown).
+    pub col: u32,
 }
 
 /// One problem in an effect: where (a JSON Pointer into the effect), what, and how to fix it.
@@ -85,6 +105,9 @@ pub struct VfxDiagnostic {
     pub message: String,
     /// How to fix it, when there is a likely fix.
     pub suggestion: Option<String>,
+    /// For `Compile` diagnostics: the module, emitter, stage, file, line and column.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compile: Option<CompileSite>,
 }
 
 impl VfxDiagnostic {
@@ -94,12 +117,20 @@ impl VfxDiagnostic {
             path: path.into(),
             message: message.into(),
             suggestion: None,
+            compile: None,
         }
     }
 
     pub(crate) fn contract(path: impl Into<String>, message: impl Into<String>) -> Self {
         Self {
             kind: DiagnosticKind::Contract,
+            ..Self::schema(path, message)
+        }
+    }
+
+    pub(crate) fn compile(path: impl Into<String>, message: impl Into<String>) -> Self {
+        Self {
+            kind: DiagnosticKind::Compile,
             ..Self::schema(path, message)
         }
     }

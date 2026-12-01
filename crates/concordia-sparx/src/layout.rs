@@ -209,6 +209,7 @@ impl AttributeLayout {
             path: format!("/attributes/{name}"),
             message,
             suggestion,
+            compile: None,
         };
         for name in custom.keys() {
             if Builtin::from_name(name).is_some() {

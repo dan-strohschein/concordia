@@ -1,0 +1,21 @@
+ModuleDescriptor(
+    doc: "A fixture module with a compile error on line 7.",
+    interfaces: [],
+    params: {
+        "strength": (
+            default: F32(1.0),
+            doc: "A factor.",
+            range: None,
+            ty: F32,
+        ),
+    },
+    reads: {
+        "velocity": Float3,
+    },
+    stages: [
+        Update,
+    ],
+    writes: {
+        "velocity": Float3,
+    },
+)

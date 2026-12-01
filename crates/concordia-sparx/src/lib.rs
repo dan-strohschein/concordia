@@ -7,6 +7,7 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
+pub mod codegen;
 pub mod contract;
 pub mod effect_import;
 pub mod format;

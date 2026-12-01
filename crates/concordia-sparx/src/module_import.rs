@@ -170,7 +170,8 @@ fn slashed(path: &Path) -> String {
     path.display().to_string().replace('\\', "/")
 }
 
-fn is_identifier(name: &str) -> bool {
+/// Whether `name` is a Slang identifier.
+pub(crate) fn is_identifier(name: &str) -> bool {
     let mut chars = name.chars();
     chars
         .next()

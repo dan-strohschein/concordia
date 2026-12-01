@@ -1,5 +1,5 @@
 # concordia-sparx
 
-The GPU-free half of Sparx, Concordia's particle system: the `.vfx.ron` effect format, its canonical text and structural validation with JSON Pointer diagnostics, attribute layouts, the module contract with its built-in library and CPU mirrors, and the project module importer.
+The GPU-free half of Sparx, Concordia's particle system: the `.vfx.ron` effect format, its canonical text and structural validation with JSON Pointer diagnostics, attribute layouts, the module contract with its built-in library and CPU mirrors, the project module importer, and template code generation: each emitter's Spawn and Update compute kernels, compiled to MSL and SPIR-V through the content-addressed shader cache with diagnostics at the module's file and line.
 
 See `AGENTS.md` for invariants, tests and references.
