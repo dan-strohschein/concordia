@@ -670,9 +670,10 @@ fn sun_change_clears_the_cache_and_colour_change_does_not() {
     }
 }
 
-/// A camera cut (motion history forgotten) keeps the kept pages; drawing another view clears them.
+/// A camera cut (motion history forgotten) keeps the kept pages; another view starts a page table
+/// of its own (M10 10.6: it no longer clears the first view's); a scene reset clears them.
 #[test]
-fn camera_cut_keeps_the_cache_and_a_view_change_resets_it() {
+fn camera_cut_keeps_the_cache_and_a_new_view_starts_its_own() {
     use concordia_render::vsm::CacheReset;
     for r in meshlet_renderers() {
         let mut r = cached(r, true);
@@ -688,11 +689,150 @@ fn camera_cut_keeps_the_cache_and_a_view_change_resets_it() {
         );
         r.select_history(9);
         let (_, s) = frame(&mut r, &mut scene);
-        assert_eq!(s.cache_reset, Some(CacheReset::View), "{s:?}");
+        assert_eq!(s.cache_reset, Some(CacheReset::First), "{s:?}");
         assert_eq!(s.pages_new, s.pages_allocated, "{s:?}");
+        r.select_history(0);
+        let (_, s) = frame(&mut r, &mut scene);
+        assert_eq!(
+            s.pages_rendered_static, 0,
+            "the first view's pages kept: {s:?}"
+        );
         r.reset_shadow_cache();
         let (_, s) = frame(&mut r, &mut scene);
         assert_eq!(s.cache_reset, Some(CacheReset::Scene), "{s:?}");
+        assert_eq!(s.pages_new, s.pages_allocated, "{s:?}");
+    }
+}
+
+/// Renders view `view` from `eye` (looking down the yard) and returns its shadow stats.
+fn view_frame(
+    r: &mut Renderer,
+    (scene, camera): (&mut Scene, concordia_core::id::EntityId),
+    view: u64,
+    eye: Vec3,
+) -> concordia_render::vsm::ShadowStats {
+    r.select_history(view);
+    scene.aim(camera, eye, eye + Vec3::new(0.0, -2.5, -16.0));
+    frame(r, scene).1
+}
+
+/// Eyes of the views in the per-view tests: the main view, a second viewport across the yard and
+/// a capture from further back.
+const EYES: [Vec3; 3] = [
+    Vec3::new(0.0, 3.0, 6.0),
+    Vec3::new(9.0, 5.0, 2.0),
+    Vec3::new(-8.0, 4.0, 14.0),
+];
+
+/// Two views alternating (an editor's second viewport, M10 10.6 S8) each keep their own page
+/// table over the shared pool: after each view's first frame a still scene draws no pages, as it
+/// does with one view, and neither view's cache is cleared.
+#[test]
+fn second_view_keeps_the_first_views_cache() {
+    use concordia_render::vsm::CacheReset;
+    for r in meshlet_renderers() {
+        let mut r = cached(r, true);
+        let (mut scene, ids) = yard_with_ids(Msaa::Off, true);
+        let mut at = |r: &mut Renderer, view: u64| {
+            view_frame(r, (&mut scene, ids.camera), view, EYES[view as usize])
+        };
+        let first = at(&mut r, 0);
+        let second = at(&mut r, 1);
+        assert!(
+            second.pages_new > 0,
+            "the second view draws its own: {second:?}"
+        );
+        assert_eq!(second.cache_reset, Some(CacheReset::First), "{second:?}");
+        for round in 0..4 {
+            for view in [0, 1] {
+                let s = at(&mut r, view);
+                assert_eq!(
+                    (s.pages_new, s.pages_rendered_static, s.page_draws),
+                    (0, 0, 0),
+                    "round {round}, view {view}: {s:?}"
+                );
+                assert_eq!(s.pages_cached, s.pages_allocated, "{s:?}");
+                assert_ne!(s.cache_reset, Some(CacheReset::View), "{s:?}");
+                assert_eq!(s.view_tables, 2, "{s:?}");
+            }
+        }
+        assert!(first.pages_allocated > 0, "{first:?}");
+    }
+}
+
+/// A caster that moves while another view is drawn invalidates the first view's pages too (its
+/// stale spheres wait for that view's next frame): with two views alternating, every frame equals
+/// an uncached render of the same frames (M10 10.6).
+#[test]
+fn casters_moved_under_another_view_invalidate_its_pages() {
+    let Some(mut o) = Oracle::new() else {
+        return;
+    };
+    let (mut scene, ids) = yard_with_ids(Msaa::Off, true);
+    let at = |o: &mut Oracle, scene: &mut Scene, view: u64, step: &str| {
+        for r in [&mut o.on, &mut o.off] {
+            r.select_history(view);
+        }
+        let eye = EYES[view as usize];
+        scene.aim(ids.camera, eye, eye + Vec3::new(0.0, -2.5, -16.0));
+        o.frame(scene, &format!("{step}, view {view}"))
+    };
+    for view in [0, 1, 0, 1] {
+        at(&mut o, &mut scene, view, "warm-up");
+    }
+    // The box and a meshlet ball move while view 1 is drawn, then rest for the dynamic window.
+    move_to(&mut scene, ids.cube, Vec3::new(3.0, 0.5, -1.0));
+    move_to(&mut scene, ids.balls[1], Vec3::new(-2.0, 1.0, -6.0));
+    at(&mut o, &mut scene, 1, "moved");
+    let s = at(&mut o, &mut scene, 0, "moved");
+    assert!(s.pages_invalidated > 0, "view 0 redraws what moved: {s:?}");
+    for k in 0..concordia_render::vsm::DYNAMIC_FRAMES / 2 + 2 {
+        for view in [0, 1] {
+            at(&mut o, &mut scene, view, &format!("rest {k}"));
+        }
+    }
+    for view in [0, 1] {
+        let s = at(&mut o, &mut scene, view, "settled");
+        assert_eq!(s.pages_rendered_static, 0, "settled, view {view}: {s:?}");
+    }
+}
+
+/// `[render.vsm] views` bounds the page tables: a third view takes the least recently drawn view's
+/// table (`CacheReset::View`), not the pool, so the other view keeps its pages.
+#[test]
+fn view_count_bounds_the_page_tables() {
+    use concordia_render::vsm::CacheReset;
+    for r in meshlet_renderers() {
+        let mut r = cached(r, true);
+        let (mut scene, ids) = yard_with_ids(Msaa::Off, true);
+        let mut at = |r: &mut Renderer, view: u64| {
+            view_frame(r, (&mut scene, ids.camera), view, EYES[view as usize])
+        };
+        at(&mut r, 0);
+        at(&mut r, 1);
+        let third = at(&mut r, 2);
+        assert_eq!(third.cache_reset, Some(CacheReset::View), "{third:?}");
+        assert_eq!(third.pages_new, third.pages_allocated, "{third:?}");
+        assert_eq!(third.view_tables, 2, "{third:?}");
+        let kept = at(&mut r, 1);
+        assert_eq!(
+            (kept.pages_new, kept.pages_rendered_static),
+            (0, 0),
+            "view 1's table and pages survive: {kept:?}"
+        );
+        let back = at(&mut r, 0);
+        assert_eq!(
+            back.cache_reset,
+            Some(CacheReset::View),
+            "view 0 was evicted: {back:?}"
+        );
+        assert_eq!(back.pages_new, back.pages_allocated, "{back:?}");
+        let kept = at(&mut r, 1);
+        assert_eq!(
+            (kept.pages_new, kept.pages_rendered_static),
+            (0, 0),
+            "{kept:?}"
+        );
     }
 }
 

@@ -49,6 +49,9 @@ pub struct VsmSettings {
     pub max_local_lights: u8,
     /// Samples of a sized light's soft shadow (blocker search and filter each), 1..=64 (M4 4.7d).
     pub soft_samples: u8,
+    /// Views keeping their own page table over the shared pool, 1..=16 (M10 10.6); a view beyond
+    /// them takes the least recently drawn view's table.
+    pub views: u8,
 }
 
 impl VsmSettings {
@@ -71,6 +74,7 @@ impl Default for VsmSettings {
             cache: true,
             max_local_lights: 64,
             soft_samples: 16,
+            views: 2,
         }
     }
 }
@@ -89,6 +93,7 @@ struct RawVsm {
     cache: bool,
     max_local_lights: u32,
     soft_samples: u32,
+    views: u32,
 }
 
 impl Default for RawVsm {
@@ -110,6 +115,7 @@ impl From<VsmSettings> for RawVsm {
             cache: s.cache,
             max_local_lights: u32::from(s.max_local_lights),
             soft_samples: u32::from(s.soft_samples),
+            views: u32::from(s.views),
         }
     }
 }
@@ -126,6 +132,7 @@ impl TryFrom<RawVsm> for VsmSettings {
         within("keep_frames", f64::from(r.keep_frames), 0.0, 255.0)?;
         within("max_local_lights", f64::from(r.max_local_lights), 0.0, 64.0)?;
         within("soft_samples", f64::from(r.soft_samples), 1.0, 64.0)?;
+        within("views", f64::from(r.views), 1.0, 16.0)?;
         if !(r.max_distance > 0.0 && r.max_distance <= 100_000.0) {
             return Err(format!(
                 "max_distance must be in (0, 100000], not {}",
@@ -143,6 +150,7 @@ impl TryFrom<RawVsm> for VsmSettings {
             cache: r.cache,
             max_local_lights: r.max_local_lights as u8,
             soft_samples: r.soft_samples as u8,
+            views: r.views as u8,
         })
     }
 }
