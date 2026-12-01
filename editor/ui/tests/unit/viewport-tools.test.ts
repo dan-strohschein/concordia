@@ -20,8 +20,8 @@ test("only the transform tools show a gizmo", () => {
 test("view modes list every engine mode once, lit first", () => {
   const ids = VIEW_MODES.map((m) => m.id);
   expect(ids[0]).toBe("lit");
-  expect(ids).toHaveLength(31);
-  expect(new Set(ids).size).toBe(31);
+  expect(ids).toHaveLength(32);
+  expect(new Set(ids).size).toBe(32);
   for (const id of [
     "light_clusters",
     "closures",

@@ -433,6 +433,16 @@ fn render_edited(
     ticks: u32,
     edit: &dyn Fn(&mut SceneBuilder),
 ) -> RgbaImage {
+    render_view(project, name, (ticks, "lit"), edit)
+}
+
+/// [`render_edited`] in view mode `view` (the final capture's).
+fn render_view(
+    project: &Path,
+    name: &str,
+    (ticks, view): (u32, &str),
+    edit: &dyn Fn(&mut SceneBuilder),
+) -> RgbaImage {
     let mut b = open(project);
     b.call(
         "scene.open",
@@ -456,7 +466,7 @@ fn render_edited(
     let shot = b
         .call(
             "capture.screenshot",
-            json!({"width": 480, "height": 270, "world": "play", "ui": false}),
+            json!({"width": 480, "height": 270, "world": "play", "ui": false, "view_mode": view}),
         )
         .unwrap_or_else(|e| panic!("{name}: {e}"));
     let png = base64::engine::general_purpose::STANDARD
@@ -532,6 +542,50 @@ fn m11_item4_campfire_particles_are_drawn() {
     }
     let dir = sample_copy();
     assert_particles_drawn(dir.path(), "campfire");
+}
+
+/// Item 4 in part: the shard burst's mesh particles draw (11.8.3: `Mesh` with `orient: Rotation`,
+/// spun by `init_rotation` and `rotate`, lit).
+#[test]
+fn m11_item4_shard_burst_particles_are_drawn() {
+    if !gpu() {
+        return;
+    }
+    let dir = sample_copy();
+    assert_particles_drawn(dir.path(), "shard_burst");
+}
+
+/// The `vfx_overdraw` view (11.8.3) shows the campfire's particles and nothing of the scene:
+/// lit pixels with its effects, none without them.
+#[test]
+fn m11_vfx_overdraw_view_shows_only_particles() {
+    if !gpu() {
+        return;
+    }
+    let dir = sample_copy();
+    let lit = |strip: bool| {
+        let image = render_view(
+            dir.path(),
+            "campfire",
+            (IMAGE_TICKS, "vfx_overdraw"),
+            &|b| {
+                if strip {
+                    strip_effects(b, |_| true);
+                }
+            },
+        );
+        image
+            .pixels()
+            .chunks(4)
+            .filter(|p| p[0] > 0 || p[1] > 0 || p[2] > 0)
+            .count()
+    };
+    let (with, without) = (lit(false), lit(true));
+    assert!(with > 100, "the campfire's particles count: {with} pixels");
+    assert_eq!(
+        without, 0,
+        "the scene adds nothing to the particles' overdraw"
+    );
 }
 
 /// Item 4 in part: the brazier hall's 128 world-space fires and the comet's head draw (11.8.1 and

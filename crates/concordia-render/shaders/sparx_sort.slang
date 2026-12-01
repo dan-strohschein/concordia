@@ -106,3 +106,26 @@ void sparx_sort_step(uint3 tid : SV_DispatchThreadID, uniform SparxSortPush push
         values[b] = v;
     }
 }
+
+// `sparx_mesh_args` (M11 11.8.3), one thread per slice: a mesh particle pool's indexed indirect
+// draw arguments from the finalized sprite arguments: the mesh's index count, the slice's drawn
+// count (0 when hidden), first index 0, vertex offset 0, first instance `slice * capacity`.
+struct SparxMeshArgsPush { uint draws; uint out; uint slices; uint indices; uint capacity; };
+
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void sparx_mesh_args(uint3 tid : SV_DispatchThreadID, uniform SparxMeshArgsPush push)
+{
+    uint s = sparx_thread(tid);
+    if (s >= push.slices)
+    {
+        return;
+    }
+    uint* draws = sparx_buffer(push.draws);
+    uint* out = sparx_buffer(push.out);
+    out[s * 5u] = push.indices;
+    out[s * 5u + 1u] = draws[s * 4u + 1u];
+    out[s * 5u + 2u] = 0u;
+    out[s * 5u + 3u] = 0u;
+    out[s * 5u + 4u] = s * push.capacity;
+}

@@ -879,6 +879,8 @@ impl Pipelines {
         match view_mode {
             crate::ViewMode::wireframe => self.debug(device, variant.0, false, geometry),
             crate::ViewMode::overdraw => self.debug(device, variant.0, true, geometry),
+            // The scene adds nothing in the particles' overdraw view (`fs` returns zero there).
+            crate::ViewMode::vfx_overdraw => self.debug(device, variant.0, true, geometry),
             _ => self.forward(device, variant, shape, geometry),
         }
     }

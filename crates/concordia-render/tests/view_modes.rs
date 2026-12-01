@@ -271,3 +271,52 @@ fn gi_only_view_leaves_out_the_lights_emission_and_background() {
         "the sky lights the ground: {ground:?}"
     );
 }
+
+/// View modes are appended, never reordered: a mode's position is its shader index and what
+/// saved requests name (M11 11.8.3 appended `vfx_overdraw`).
+#[test]
+fn view_mode_order_is_stable() {
+    let names = [
+        "lit",
+        "unlit",
+        "wireframe",
+        "normals",
+        "albedo",
+        "roughness_metallic",
+        "overdraw",
+        "shadow_cascades",
+        "light_clusters",
+        "closures",
+        "haze",
+        "fuzz",
+        "subsurface",
+        "thin_film",
+        "lod",
+        "meshlets",
+        "triangles",
+        "motion",
+        "occlusion",
+        "hzb",
+        "vsm_pages",
+        "vsm_levels",
+        "vsm_cache",
+        "shadow_mask",
+        "prepass_normals",
+        "surface_cache",
+        "cards",
+        "distance_fields",
+        "screen_gather",
+        "gi_only",
+        "radiance_cache",
+        "vfx_overdraw",
+    ];
+    use concordia_reflect::Reflect;
+    let schema = concordia_reflect::schema_for(ViewMode::type_info());
+    let listed: Vec<String> = schema["oneOf"]
+        .as_array()
+        .expect("an enum")
+        .iter()
+        .map(|v| v["const"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(listed, names);
+}

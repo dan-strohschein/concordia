@@ -46,7 +46,7 @@ struct Frame {
     // 5 roughness/metallic, 6 overdraw, 7 shadow cascades, 8 light clusters, 9 closures, 10–13 the
     // feature views, 14 lod, 15 meshlets, 16 triangles, 17 motion, 18 occlusion, 19 hzb, 20 vsm_pages,
     // 21 vsm_levels, 22 vsm_cache, 23 shadow_mask, 24 prepass_normals, 25 surface_cache, 26 cards,
-    // 27 distance_fields, 28 screen_gather, 29 gi_only, 30 radiance_cache); debug.y = the exposure as float
+    // 27 distance_fields, 28 screen_gather, 29 gi_only, 30 radiance_cache, 31 vfx_overdraw); debug.y = the exposure as float
     // bits (emission is in nits); debug.z = the HZB's bindless index + 1 (0: none), debug.w = its finest level's width.
     uint4 debug;
     // The camera's view-projection last frame (motion vectors; view_proj without one).
@@ -130,6 +130,8 @@ static const uint MODE_DISTANCE_FIELDS = 27;
 static const uint MODE_SCREEN_GATHER = 28;
 static const uint MODE_GI_ONLY = 29;
 static const uint MODE_RADIANCE_CACHE = 30;
+// Particles' overdraw (M11 11.8.3): surfaces add nothing, each particle one step.
+static const uint MODE_VFX_OVERDRAW = 31;
 
 // UV (y down) of a clip position.
 float2 clip_uv(float4 clip) { return clip.xy / clip.w * float2(0.5, -0.5) + 0.5; }
@@ -1064,6 +1066,7 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
         return float4(float3(0.85, 0.9, 1.0) * edge, 1.0);
     }
     if (mode == 6) { return float4(0.12, 0.06, 0.02, 1.0); } // added up per covering surface
+    if (mode == MODE_VFX_OVERDRAW) { return float4(0.0); } // only particles count (M11 11.8.3)
     if (mode == 4) { return float4(run(frame, rows, EVAL_ALBEDO, v, v, i.uv, 0, false).color, 1.0); }
     if (mode == MODE_GI_ONLY && (flags & FLAG_UNLIT) != 0) {
         float coverage = program_alpha(rows, i.uv);

@@ -18,6 +18,8 @@ use crate::RenderError;
 pub(crate) struct SortPipelines {
     keys: Pipeline,
     step: Pipeline,
+    /// Mesh particles' indexed indirect arguments (`sparx_mesh_args`, M11 11.8.3).
+    pub(crate) mesh_args: Pipeline,
 }
 
 impl SortPipelines {
@@ -30,6 +32,7 @@ impl SortPipelines {
         Ok(Self {
             keys: pass("sparx_sort_keys")?,
             step: pass("sparx_sort_step")?,
+            mesh_args: pass("sparx_mesh_args")?,
         })
     }
 }
@@ -136,6 +139,46 @@ impl SparxSortPush {
         [self.eye_x, self.eye_y, self.eye_z] = eye.to_array();
         [self.forward_x, self.forward_y, self.forward_z] = forward.to_array();
         self
+    }
+}
+
+/// Push constants of `sparx_mesh_args`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SparxMeshArgsPush {
+    /// The pool's finalized sprite draw arguments.
+    pub draws: u32,
+    /// The indexed arguments written (5 words per slice).
+    pub out: u32,
+    /// Slices in the pool.
+    pub slices: u32,
+    /// The mesh's index count.
+    pub indices: u32,
+    /// Slots per slice.
+    pub capacity: u32,
+}
+
+concordia_shaders::shader_struct!(SparxMeshArgsPush {
+    draws,
+    out,
+    slices,
+    indices,
+    capacity
+});
+
+impl SparxMeshArgsPush {
+    /// The push constant bytes.
+    pub fn bytes(&self) -> Vec<u8> {
+        [
+            self.draws,
+            self.out,
+            self.slices,
+            self.indices,
+            self.capacity,
+        ]
+        .iter()
+        .flat_map(|w| w.to_le_bytes())
+        .collect()
     }
 }
 

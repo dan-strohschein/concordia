@@ -1032,3 +1032,190 @@ fn real_frame_binds_the_sdf_clipmap() {
     );
     assert_eq!(off, 0, "without the field the emitter is left out");
 }
+
+/// Mesh particles draw with one `DrawIndexedIndirect` per instance over the mesh's indices, one
+/// instance per particle: five cubes cost one draw call more than the scene without them, each
+/// cube shows where its particle is, and the size attribute scales it.
+#[test]
+fn mesh_particles_draw_indexed_indirect() {
+    let Some(mut r) = renderer() else { return };
+    let mut scene = scene_from(Vec3::new(0.0, 0.0, 6.0));
+    let floor = scene.material("floor", unlit([0.1, 0.1, 0.1, 1.0]));
+    scene.mesh(
+        "cube",
+        floor,
+        Vec3::new(0.0, -2.0, 0.0),
+        Quat::IDENTITY,
+        Vec3::new(8.0, 0.2, 8.0),
+    );
+    let before = scene.render(&mut r, SIZE, SIZE);
+    let base_calls = r.stats().draw_calls;
+    let material = white(&mut scene);
+    let sprites = Sprites {
+        count: 5,
+        start: Vec3::new(-2.0, 0.0, 0.0),
+        step: Vec3::new(1.0, 0.0, 0.0),
+        size: [0.5, 0.5],
+        raw_renderer: Some(
+            r#"Mesh(mesh: "builtin:mesh/cube", material: Some("{material}"), lighting: Unlit, orient: None, sort: None)"#.into(),
+        ),
+        ..Sprites::default()
+    };
+    let effect = sprites.add(&mut scene, &material, "cubes");
+    play(&mut scene, &effect, Vec3::ZERO, 0);
+    let image = render_after(&mut r, &mut scene, 1);
+    assert_eq!(
+        r.stats().draw_calls,
+        base_calls + 1,
+        "one draw for five mesh particles"
+    );
+    for id in 0..5 {
+        let [x, y] = project(Vec3::new(0.0, 0.0, 6.0), sprites.position(id, 1));
+        let p = pixel(&image, x as u32, y as u32);
+        assert!(
+            p[0] > 240 && p[1] > 240,
+            "particle {id} at ({x}, {y}) shows its white cube: {p:?}"
+        );
+    }
+    // A 0.5 m cube at 6 m is about 12 px wide: half a cube off its centre is still the floor's.
+    let [x, y] = project(
+        Vec3::new(0.0, 0.0, 6.0),
+        sprites.position(0, 1) + Vec3::new(0.0, 0.5, 0.0),
+    );
+    assert!(
+        pixel(&image, x as u32, y as u32)[0] < 50,
+        "the size scales the cube"
+    );
+    assert_ne!(before.rgba, image.rgba);
+}
+
+/// A two-closure material on particles is fitted to their closure budget of 1 by ADR-0068's
+/// deterministic rule (mix merged by parameter blending), reported (and logged once): the sprite
+/// draws exactly as with the fitted material given directly.
+#[test]
+fn multi_closure_material_is_downgraded_with_a_warning() {
+    use concordia_assets::{Material, MaterialNode, Slab};
+    let Some(mut r) = renderer() else { return };
+    let slab = |c: [f32; 3]| {
+        MaterialNode::Slab(Slab {
+            base_color: [c[0], c[1], c[2], 1.0],
+            roughness: 1.0,
+            metallic: 0.0,
+            ..Slab::default()
+        })
+    };
+    let two = Material {
+        nodes: [
+            ("red".to_owned(), slab([0.9, 0.1, 0.1])),
+            ("blue".to_owned(), slab([0.1, 0.1, 0.9])),
+            (
+                "mix".to_owned(),
+                MaterialNode::Horizontal {
+                    a: "red".into(),
+                    b: "blue".into(),
+                    mix: 0.25,
+                    mix_texture: None,
+                },
+            ),
+        ]
+        .into(),
+        root: "mix".to_owned(),
+        unlit: true,
+        ..Material::default()
+    };
+    let budget = concordia_material::ClosureBudget::new(1).unwrap();
+    let (fitted, _) = concordia_material::fit_budget(&two, budget).unwrap();
+    let draw = |r: &mut Renderer, material: Material, name: &str| {
+        let mut scene = scene_from(Vec3::new(0.0, 0.0, 4.0));
+        let m = scene.material(name, material);
+        let effect = Sprites {
+            size: [1.5, 1.5],
+            ..Sprites::default()
+        }
+        .add(&mut scene, &m, name);
+        play(&mut scene, &effect, Vec3::ZERO, 0);
+        render_after(r, &mut scene, 1)
+    };
+    let downgraded = draw(&mut r, two, "two");
+    let reports = r.particle_material_reports();
+    assert_eq!(reports.len(), 1, "{reports:?}");
+    assert_eq!((reports[0].1.before, reports[0].1.after), (2, 1));
+    let direct = draw(&mut r, fitted, "fitted");
+    assert!(r.particle_material_reports().is_empty());
+    assert_eq!(
+        downgraded.rgba, direct.rgba,
+        "the downgrade is ADR-0068's rule"
+    );
+    let p = pixel(&downgraded, SIZE / 2, SIZE / 2);
+    assert!(p[0] > p[2], "a quarter blue over red: {p:?}");
+}
+
+/// Two overlapping sprites over an opaque cube: `vfx_overdraw` counts the particles alone (two
+/// steps where both cover, none on the cube alone), and `overdraw` counts particles with surfaces.
+#[test]
+fn vfx_overdraw_counts_particles_only() {
+    let Some(mut r) = renderer() else { return };
+    let mut scene = scene_from(Vec3::new(0.0, 0.0, 6.0));
+    let grey = scene.material("grey", unlit([0.5, 0.5, 0.5, 1.0]));
+    scene.mesh(
+        "cube",
+        grey,
+        Vec3::new(0.0, 0.0, -2.0),
+        Quat::IDENTITY,
+        Vec3::new(6.0, 6.0, 0.2),
+    );
+    let material = white(&mut scene);
+    let sprites = Sprites {
+        count: 2,
+        start: Vec3::new(-0.3, 0.0, 0.0),
+        step: Vec3::new(0.6, 0.0, 0.0),
+        size: [1.0, 1.0],
+        ..Sprites::default()
+    };
+    let effect = sprites.add(&mut scene, &material, "pair");
+    play(&mut scene, &effect, Vec3::ZERO, 0);
+    steps(&mut r, 1, 1);
+    let vfx = scene.render_mode(&mut r, SIZE, SIZE, concordia_render::ViewMode::vfx_overdraw);
+    let all = scene.render_mode(&mut r, SIZE, SIZE, concordia_render::ViewMode::overdraw);
+    let red = |image: &Image, x: u32, y: u32| linear(pixel(image, x, y)[0]);
+    let (both, wall) = ((SIZE / 2, SIZE / 2), (SIZE / 2, 8));
+    assert!(
+        (red(&vfx, both.0, both.1) - 0.24).abs() < 0.01,
+        "two particles: {}",
+        red(&vfx, both.0, both.1)
+    );
+    assert!(
+        red(&vfx, wall.0, wall.1) < 0.005,
+        "the wall adds nothing: {}",
+        red(&vfx, wall.0, wall.1)
+    );
+    // `overdraw` counts every surface layer (the wall cube's two faces) and the two particles.
+    let (layers, wall_only) = (red(&all, both.0, both.1), red(&all, wall.0, wall.1));
+    assert!(wall_only > 0.1, "the wall counts: {wall_only}");
+    assert!(
+        (layers - wall_only - 0.24).abs() < 0.01,
+        "two particles over the wall: {layers} vs {wall_only}"
+    );
+}
+
+/// Golden of the particles' overdraw view. Blessed on Metal only (pre-release testing); run with
+/// `--ignored`.
+#[test]
+#[ignore = "golden blessed on Metal only: plans/README.md, pre-release testing"]
+fn vfx_overdraw_view_mode_golden() {
+    let Some(mut r) = renderer() else { return };
+    let mut scene = scene_from(Vec3::new(0.0, 0.5, 5.0));
+    let material = white(&mut scene);
+    let sprites = Sprites {
+        count: 16,
+        start: Vec3::new(-1.5, -0.5, -1.5),
+        step: Vec3::new(0.2, 0.06, 0.2),
+        size: [0.9, 0.9],
+        ..Sprites::default()
+    };
+    let effect = sprites.add(&mut scene, &material, "layers");
+    play(&mut scene, &effect, Vec3::ZERO, 0);
+    steps(&mut r, 1, 1);
+    let image = scene.render_mode(&mut r, SIZE, SIZE, concordia_render::ViewMode::vfx_overdraw);
+    common::golden_in("m11_sparx", "vfx_overdraw", &image);
+}

@@ -14,8 +14,9 @@ import gi;
 // shape = (capacity, list stride per slice, words of a slice's attributes, flags);
 // attrs = word offsets in a slice's region of position, velocity, size, color;
 // more = of rotation, frame, age, lifetime (SPARX_NO_ATTRIBUTE: unwritten);
-// axis = (facing axis, soft fade distance); grid = (flipbook columns, rows, 0, 0).
-struct SpriteRow { uint4 buffers; uint4 shape; uint4 attrs; uint4 more; float4 axis; uint4 grid; };
+// axis = (facing axis, soft fade distance); grid = (flipbook columns, rows, 0, 0);
+// mesh = a mesh particle's position, normal and UV streams and its orientation (M11 11.8.3).
+struct SpriteRow { uint4 buffers; uint4 shape; uint4 attrs; uint4 more; float4 axis; uint4 grid; uint4 mesh; };
 
 struct SparxDrawPush { uint frame; uint materials; uint material; uint rows; uint row; };
 
@@ -25,6 +26,11 @@ static const uint SPRITE_FACING = 3u;
 static const uint SPRITE_LIT = 4u;
 static const uint SPRITE_ADDITIVE = 8u;
 static const uint SPRITE_CLIP = 16u;
+// A mesh particle: opaque (writes depth, no reactive mask).
+static const uint SPRITE_OPAQUE = 32u;
+// Mesh orientation (`mesh.w`): none, +Y along the velocity, turned by `rotation` about +Y.
+static const uint ORIENT_VELOCITY = 1u;
+static const uint ORIENT_ROTATION = 2u;
 // What an unwritten size or color reads (`draw::FALLBACK_SIZE`).
 static const float SPRITE_FALLBACK_SIZE = 0.1;
 
@@ -142,6 +148,65 @@ SpriteOut sparx_ribbon_vs(uint vid : SV_VertexID, uint raw : SV_VulkanInstanceID
     return o;
 }
 
+// A rotation taking +Y to `dir` (unit), any twist: the shortest arc.
+float3x3 sparx_turn_y_to(float3 dir) {
+    float3 y = float3(0.0, 1.0, 0.0);
+    float c = dot(y, dir);
+    if (c > 0.9999) { return float3x3(1, 0, 0, 0, 1, 0, 0, 0, 1); }
+    if (c < -0.9999) { return float3x3(1, 0, 0, 0, -1, 0, 0, 0, -1); }
+    float3 a = normalize(cross(y, dir));
+    float s = sqrt(1.0 - c * c);
+    float t = 1.0 - c;
+    return float3x3(
+        t * a.x * a.x + c, t * a.x * a.y - s * a.z, t * a.x * a.z + s * a.y,
+        t * a.x * a.y + s * a.z, t * a.y * a.y + c, t * a.y * a.z - s * a.x,
+        t * a.x * a.z - s * a.y, t * a.y * a.z + s * a.x, t * a.z * a.z + c);
+}
+
+// A mesh particle's vertex (M11 11.8.3): `DrawIndexedIndirect` over the mesh's indices, one
+// instance per particle (first instance `slice * capacity`). The mesh is scaled by the size
+// attribute's x (1 when unwritten), turned as `mesh.w` says, placed at the particle and moved with
+// the instance (Local) like a sprite.
+[shader("vertex")]
+SpriteOut sparx_mesh_vs(uint vid : SV_VertexID, uint raw : SV_VulkanInstanceID, uniform SparxDrawPush push) {
+    Frame* frame = (Frame*)g_buffers.ptr[push.frame];
+    SpriteRow r = ((SpriteRow*)g_buffers.ptr[push.rows])[push.row];
+    uint capacity = r.shape.x;
+    uint s = raw / capacity;
+    uint i = raw - s * capacity;
+    uint slot = ((uint*)g_buffers.ptr[r.buffers.y])[s * r.shape.y + i];
+    uint* pool = ((uint*)g_buffers.ptr[r.buffers.x]) + s * r.shape.z;
+    uint4* m = ((uint4*)g_buffers.ptr[r.buffers.z]) + s * 4u;
+    float4 model[4] = { asfloat(m[0]), asfloat(m[1]), asfloat(m[2]), asfloat(m[3]) };
+    float3 velocity = sprite_f3(pool, r.attrs.y, slot);
+    float scale = r.attrs.z != SPARX_NO_ATTRIBUTE ? asfloat(pool[r.attrs.z + slot * 2u]) : 1.0;
+    float3x3 turn = float3x3(1, 0, 0, 0, 1, 0, 0, 0, 1);
+    if (r.mesh.w == ORIENT_VELOCITY && dot(velocity, velocity) > 1e-12) {
+        turn = sparx_turn_y_to(normalize(velocity));
+    } else if (r.mesh.w == ORIENT_ROTATION && r.more.x != SPARX_NO_ATTRIBUTE) {
+        float a = sprite_f32(pool, r.more.x, slot);
+        float c = cos(a);
+        float sn = sin(a);
+        turn = float3x3(c, 0, sn, 0, 1, 0, -sn, 0, c);
+    }
+    float3 local = sprite_f3(pool, r.attrs.x, slot) + mul(turn, read3(r.mesh.x, vid) * scale);
+    float3 world = xform(model, float4(local, 1.0)).xyz;
+    float3 n = normalize(xform(model, float4(mul(turn, read3(r.mesh.y, vid)), 0.0)).xyz);
+    float4 tint = float4(1.0);
+    if (r.attrs.w != SPARX_NO_ATTRIBUTE) {
+        uint w = r.attrs.w + slot * 4u;
+        tint = asfloat(uint4(pool[w], pool[w + 1u], pool[w + 2u], pool[w + 3u]));
+    }
+    SpriteOut o;
+    o.world = world;
+    o.position = jittered(frame, xform(frame.view_proj, float4(world, 1.0)));
+    o.normal = n;
+    o.uv = ((float2*)g_buffers.ptr[r.mesh.z])[vid];
+    o.tint = tint;
+    o.distance = -xform(frame.view, float4(world, 1.0)).z;
+    return o;
+}
+
 // How far in front of the opaque surface under it the fragment is, over the fade distance, in
 // [0, 1] (Lorach 2007); 1 without a fade.
 float soft_fade(Frame* frame, SpriteRow r, SpriteOut i) {
@@ -205,6 +270,16 @@ ForwardOut sparx_sprite_fs(SpriteOut i, uniform SparxDrawPush push) {
     uint flags = r.shape.w;
     bool clip = (flags & SPRITE_CLIP) != 0u;
     if (clip && c.alpha < 0.5) { discard; }
+    // The overdraw views count each covering particle (the pipeline adds; M11 11.8.3).
+    if (frame.debug.x == 6u || frame.debug.x == MODE_VFX_OVERDRAW) {
+        if (c.alpha < 1.0 / 255.0) { discard; }
+        ForwardOut counted;
+        counted.color = float4(0.12, 0.06, 0.02, 1.0);
+        counted.motion = float2(0.0);
+        return counted;
+    }
+    bool opaque = (flags & SPRITE_OPAQUE) != 0u;
+    clip = clip || opaque;
     float alpha = clip ? 1.0 : saturate(c.alpha);
     bool additive = (flags & SPRITE_ADDITIVE) != 0u;
     float cover = clip ? 1.0 : alpha;
@@ -220,7 +295,8 @@ ForwardOut sparx_sprite_fs(SpriteOut i, uniform SparxDrawPush push) {
     // Additive light adds no fog of its own: the fog only dims it.
     shown = fogged(frame, i.position, i.world, shown, additive ? 0.0 : alpha);
     ForwardOut o;
-    o.color = float4(shown, alpha); // alpha: the reactive mask (M4 4.6), as blended surfaces write it
+    // Alpha: the reactive mask (M4 4.6), as blended surfaces write it; none for opaque meshes.
+    o.color = float4(shown, opaque ? 0.0 : alpha);
     o.motion = float2(0.0);
     return o;
 }

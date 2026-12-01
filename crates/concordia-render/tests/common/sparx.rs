@@ -91,6 +91,8 @@ pub struct Sprites {
     pub update_more: String,
     /// When the burst fires (emitter seconds).
     pub burst_at: f32,
+    /// A whole renderer in place of the sprite (e.g. a `Mesh(..)`; `{material}` is replaced).
+    pub raw_renderer: Option<String>,
 }
 
 impl Default for Sprites {
@@ -110,6 +112,7 @@ impl Default for Sprites {
             spawn_more: String::new(),
             update_more: String::new(),
             burst_at: 0.0,
+            raw_renderer: None,
         }
     }
 }
@@ -152,10 +155,13 @@ impl Sprites {
                     (module: "{place}", args: {place_args}){cell_module}{spawn_more}
                 ],
                 update_stack: [{update_more}],
-                renderers: [Sprite(material: "{material}", {renderer})]) }})"#,
+                renderers: [{renderer}]) }})"#,
             capacity = self.count.max(1),
             count = self.count,
-            renderer = self.renderer,
+            renderer = match &self.raw_renderer {
+                Some(raw) => raw.replace("{material}", &material.to_string()),
+                None => format!("Sprite(material: \"{material}\", {})", self.renderer),
+            },
             sim_space = self.sim_space,
             burst_at = self.burst_at,
             spawn_more = self.spawn_more,

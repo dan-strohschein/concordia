@@ -241,6 +241,10 @@ expression: capture.input_schema.as_ref()
         {
           "const": "radiance_cache",
           "description": "Photon's radiance cache: the irradiance its probes hold at each surface (what a gather\nray ending there reads), shown as a white surface would reflect it and tinted by cascade\n(warm the fine one near the camera, cool the coarse one), magenta where it doesn't reach\n(M9 9.9c; black under other GI or with the cache off)."
+        },
+        {
+          "const": "vfx_overdraw",
+          "description": "How many particles cover each pixel (brighter: more), the scene left out (M11 11.8.3)."
         }
       ],
       "title": "ViewMode",

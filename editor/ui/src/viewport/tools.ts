@@ -53,6 +53,7 @@ export const VIEW_MODES = [
   { id: "screen_gather", label: "GI Screen Gather" },
   { id: "gi_only", label: "GI Only" },
   { id: "radiance_cache", label: "GI Radiance Cache" },
+  { id: "vfx_overdraw", label: "Particle Overdraw" },
 ] as const;
 export type ViewModeId = (typeof VIEW_MODES)[number]["id"];
 

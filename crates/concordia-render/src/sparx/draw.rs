@@ -14,8 +14,8 @@ use concordia_sparx::layout::AttributeLayout;
 use crate::RenderError;
 use crate::pipelines::{DEPTH, HDR, MOTION};
 
-/// Words of one [`SpriteRow`] (`sparx_draw.slang`'s six `uint4`s).
-pub const SPRITE_ROW_WORDS: usize = 24;
+/// Words of one [`SpriteRow`] (`sparx_draw.slang`'s seven `uint4`s).
+pub const SPRITE_ROW_WORDS: usize = 28;
 /// What a sprite whose size attribute no module writes measures, in metres, both ways.
 pub const FALLBACK_SIZE: f32 = 0.1;
 /// An attribute the layout doesn't hold (`SPARX_NO_ATTRIBUTE`).
@@ -25,6 +25,7 @@ const FACING_AXIS: u32 = 2;
 const LIT: u32 = 4;
 const ADDITIVE: u32 = 8;
 const CLIP: u32 = 16;
+const OPAQUE: u32 = 32;
 
 /// The push constants of a sprite draw (`SparxDrawPush`).
 #[repr(C)]
@@ -87,6 +88,21 @@ pub struct SpriteRow {
     pub attrs: [u32; 8],
     /// Facing, lighting and blending.
     pub style: SpriteStyle,
+    /// A mesh particle's streams and orientation (`None`: a sprite).
+    pub mesh: Option<MeshStreams>,
+}
+
+/// A mesh particle renderer's mesh streams (bindless) and how each mesh turns (M11 11.8.3).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MeshStreams {
+    /// Positions (`float3` per vertex).
+    pub positions: u32,
+    /// Normals.
+    pub normals: u32,
+    /// UVs (`float2`).
+    pub uvs: u32,
+    /// How each mesh turns.
+    pub orient: concordia_sparx::format::Orient,
 }
 
 /// How a sprite renderer draws, from its `RendererDesc::Sprite`.
@@ -135,6 +151,7 @@ impl SpriteRow {
             Facing::Axis(a) => (FACING_AXIS, a),
         };
         let flags = facing
+            | if self.mesh.is_some() { OPAQUE } else { 0 }
             | if s.lighting == Lighting::Lit { LIT } else { 0 }
             | match s.blend {
                 Blend::Additive => ADDITIVE,
@@ -147,6 +164,14 @@ impl SpriteRow {
         };
         let grid = s.flipbook.map_or([1, 1], |f| [f.columns, f.rows]);
         let a = self.attrs;
+        let mesh = self.mesh.map_or([0; 4], |m| {
+            let orient = match m.orient {
+                concordia_sparx::format::Orient::None => 0,
+                concordia_sparx::format::Orient::Velocity => 1,
+                concordia_sparx::format::Orient::Rotation => 2,
+            };
+            [m.positions, m.normals, m.uvs, orient]
+        });
         [
             self.attributes,
             self.list,
@@ -172,6 +197,10 @@ impl SpriteRow {
             grid[1],
             0,
             0,
+            mesh[0],
+            mesh[1],
+            mesh[2],
+            mesh[3],
         ]
     }
 }
@@ -182,6 +211,15 @@ pub fn slice_draw(draws: Buffer, slice: u32) -> Command {
     Command::DrawIndirect {
         args: draws,
         offset: u64::from(slice) * concordia_rhi::DRAW_INDIRECT_BYTES,
+    }
+}
+
+/// The indexed indirect draw of slice `slice`'s mesh particles (`sparx_mesh_args`' arguments).
+pub fn slice_mesh_draw(indices: Buffer, args: Buffer, slice: u32) -> Command {
+    Command::DrawIndexedIndirect {
+        indices,
+        args,
+        offset: u64::from(slice) * concordia_rhi::DRAW_INDEXED_INDIRECT_BYTES,
     }
 }
 
@@ -237,7 +275,9 @@ fn turned([right, up]: [Vec3; 2], rotation: f32) -> (Vec3, Vec3) {
 pub(crate) struct SpritePipelines {
     vertex: &'static str,
     shaders: Option<(concordia_rhi::ShaderSource, concordia_rhi::ShaderSource)>,
-    made: std::collections::BTreeMap<(u8, u8), Pipeline>,
+    made: std::collections::BTreeMap<(u8, u8, bool), Pipeline>,
+    mesh_vs: Option<concordia_rhi::ShaderSource>,
+    meshes: std::collections::BTreeMap<(u8, bool), Pipeline>,
 }
 
 impl Default for SpritePipelines {
@@ -253,19 +293,22 @@ impl SpritePipelines {
             vertex,
             shaders: None,
             made: std::collections::BTreeMap::new(),
+            mesh_vs: None,
+            meshes: std::collections::BTreeMap::new(),
         }
     }
 
     /// The pipeline drawing `blend` sprites into the forward pass's targets at `samples`: depth
-    /// tested, never written, no face culling; colour only (motion stays the opaque scene's).
+    /// tested, never written, no face culling; colour only (motion stays the opaque scene's). In
+    /// an overdraw view (`counts`) every sprite adds, untested, as the scene's surfaces do there.
     pub(crate) fn get(
         &mut self,
         device: &dyn Device,
         compiler: &dyn ShaderCompiler,
-        blend: Blend,
+        (blend, counts): (Blend, bool),
         samples: SampleCount,
     ) -> Result<Pipeline, RenderError> {
-        let key = (blend as u8, samples.get());
+        let key = (blend as u8, samples.get(), counts);
         if let Some(p) = self.made.get(&key) {
             return Ok(*p);
         }
@@ -288,20 +331,89 @@ impl SpritePipelines {
             color_formats: vec![HDR, MOTION],
             depth: Some(DepthState {
                 format: DEPTH,
-                compare: CompareOp::GreaterEqual,
+                compare: match counts {
+                    true => CompareOp::Always,
+                    false => CompareOp::GreaterEqual,
+                },
                 write: false,
             }),
             samples,
             cull: CullMode::None,
-            blend: match blend {
-                Blend::Additive => BlendMode::Additive,
-                Blend::PremultipliedAlpha => BlendMode::PremultipliedAlpha,
-                Blend::AlphaClip => BlendMode::Opaque,
+            blend: match (blend, counts) {
+                (_, true) | (Blend::Additive, _) => BlendMode::Additive,
+                (Blend::PremultipliedAlpha, _) => BlendMode::PremultipliedAlpha,
+                (Blend::AlphaClip, _) => BlendMode::Opaque,
             },
             color_writes: ColorWrites::only(&[0])?,
-            label: format!("sparx {} {blend:?} x{}", self.vertex, samples.get()),
+            label: format!(
+                "sparx {} {blend:?} x{}{}",
+                self.vertex,
+                samples.get(),
+                if counts { " overdraw" } else { "" }
+            ),
         })?;
         self.made.insert(key, pipeline);
+        Ok(pipeline)
+    }
+
+    /// The pipeline drawing mesh particles (opaque: depth tested and written, back faces culled,
+    /// every target written); in an overdraw view every mesh adds, untested.
+    pub(crate) fn mesh(
+        &mut self,
+        device: &dyn Device,
+        compiler: &dyn ShaderCompiler,
+        counts: bool,
+        samples: SampleCount,
+    ) -> Result<Pipeline, RenderError> {
+        let key = (samples.get(), counts);
+        if let Some(p) = self.meshes.get(&key) {
+            return Ok(*p);
+        }
+        // The fragment stage is the sprites'.
+        self.get(device, compiler, (Blend::AlphaClip, false), samples)?;
+        if self.mesh_vs.is_none() {
+            let vs = crate::pipelines::compile(
+                device,
+                compiler,
+                "sparx_draw.slang",
+                "sparx_mesh_vs",
+                Stage::Vertex,
+            )?;
+            self.mesh_vs = Some(vs.source());
+        }
+        let (Some(vertex), Some((_, fragment))) = (self.mesh_vs.clone(), self.shaders.clone())
+        else {
+            return Err(RenderError::Sparx("mesh particle shaders missing".into()));
+        };
+        let pipeline = device.create_graphics_pipeline(&GraphicsPipelineDesc {
+            vertex,
+            fragment: Some(fragment),
+            color_formats: vec![HDR, MOTION],
+            depth: Some(DepthState {
+                format: DEPTH,
+                compare: match counts {
+                    true => CompareOp::Always,
+                    false => CompareOp::GreaterEqual,
+                },
+                write: !counts,
+            }),
+            samples,
+            cull: CullMode::Back,
+            blend: match counts {
+                true => BlendMode::Additive,
+                false => BlendMode::Opaque,
+            },
+            color_writes: match counts {
+                true => ColorWrites::only(&[0])?,
+                false => ColorWrites::ALL,
+            },
+            label: format!(
+                "sparx meshes x{}{}",
+                samples.get(),
+                if counts { " overdraw" } else { "" }
+            ),
+        })?;
+        self.meshes.insert(key, pipeline);
         Ok(pipeline)
     }
 }
