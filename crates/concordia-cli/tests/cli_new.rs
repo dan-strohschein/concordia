@@ -146,6 +146,7 @@ fn new_project_documents_the_shadow_settings() {
         "# keep_frames = 60",
         "# cache = true",
         "# max_local_lights = 64",
+        "# views = 2",
     ] {
         assert!(manifest.contains(line), "{line} missing:\n{manifest}");
     }
