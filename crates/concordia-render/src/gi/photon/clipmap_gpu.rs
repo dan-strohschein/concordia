@@ -343,6 +343,37 @@ impl GpuClipmap {
         self.params.index()
     }
 
+    /// Sparx's `scene_sdf` view (M11 11.8.2): the level rows' buffer and each level's voxel,
+    /// resolution, truncation and bounds; `None` before the first update.
+    pub(crate) fn sparx_view(
+        &self,
+    ) -> Option<(
+        concordia_rhi::Buffer,
+        concordia_sparx::interface::SdfClipmapInputs,
+    )> {
+        let buffer = self.params.buffer().ok()?;
+        let levels = (0..self.levels.len())
+            .map(|k| {
+                let (lo, hi) = self
+                    .model
+                    .level_bounds(k)
+                    .unwrap_or((Vec3::ZERO, Vec3::ZERO));
+                concordia_sparx::interface::SdfClipLevel {
+                    voxel: self.voxel(k),
+                    res: self.res,
+                    trunc: self.truncation(k),
+                    lo: lo.to_array(),
+                    hi: hi.to_array(),
+                    cpu: None,
+                }
+            })
+            .collect();
+        Some((
+            buffer,
+            concordia_sparx::interface::SdfClipmapInputs { levels },
+        ))
+    }
+
     /// The far field's instance rows and their count (`clipmap.slang`'s `FarField`).
     pub(crate) fn far_refs(&self) -> [u32; 2] {
         [self.far.index(), self.far_count]

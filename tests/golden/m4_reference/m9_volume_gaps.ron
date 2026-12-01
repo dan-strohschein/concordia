@@ -46,5 +46,21 @@ GateGaps(
                 "probes": (measured: 0.3100, plan: "M7 7.0d"),
             },
         ),
+        // A lit sprite's indirect diffuse light where the panel stands (M11 11.8.2), against the
+        // path tracer's panel. Both GI paths read over it (0.329 Photon, 0.343 probes, against
+        // 0.271 with hardware ray tracing): the traced panel shades the room it stands in, and a
+        // sprite casts nothing (V8), so the room it sits in is brighter; the probes add their own
+        // miss, as for `translucent_gi`. Measured on the RTX 3090 (Vulkan), 2026-12-01.
+        "lit_sprite_gi": (
+            limit: 0.15,
+            hardware: {
+                "photon": (measured: 0.1751, plan: "M7 7.0d"),
+                "probes": (measured: 0.2084, plan: "M7 7.0d"),
+            },
+            software: {
+                "photon": (measured: 0.1863, plan: "M7 7.0d"),
+                "probes": (measured: 0.2931, plan: "M7 7.0d"),
+            },
+        ),
     },
 )

@@ -460,6 +460,88 @@ fn fog_applies_to_translucent_surfaces() {
     eprintln!("translucent: worst absolute error {worst}");
 }
 
+/// The scattering scene with an unlit sprite of coverage `alpha` (opaque at 1) where 9.8a2's
+/// panel stands, or none.
+fn sprite_scene(alpha: Option<f32>) -> Scene {
+    let mut s = scattering_scene();
+    if let Some(alpha) = alpha {
+        let white = s.material("sprite white", unlit([1.0; 4]));
+        let sprites = common::sparx::Sprites {
+            size: [2.0, 2.0],
+            even: [0.6, 0.5, 0.4, alpha],
+            ..common::sparx::Sprites::default()
+        };
+        let effect = sprites.add(&mut s, &white, &format!("fogged_{alpha}"));
+        common::sparx::play(&mut s, &effect, Vec3::new(0.0, EYE_Y, -5.0), 0);
+    }
+    s
+}
+
+/// Fog applies to particles through `fogged` with their coverage (V6), as to translucent surfaces:
+/// a sprite of coverage α shows α × the same sprite opaque plus (1 − α) × the frame without it,
+/// fog and all, within 2% plus two 8-bit steps over its inside, and the fog shows on it.
+#[test]
+fn fog_applies_to_particles() {
+    let Some(mut r) = renderer() else {
+        return;
+    };
+    let alpha = 0.4;
+    let render = |s: &mut Scene, r: &mut Renderer| {
+        common::sparx::steps(r, 1, 1);
+        s.render(r, SIZE, SIZE)
+    };
+    let opaque = render(&mut sprite_scene(Some(1.0)), &mut r);
+    // Anchored to a surface: the opaque sprite is fogged as 9.8a2's opaque panel of its color
+    // and place is (the fog's light in front of it included).
+    let panel = panel_scene(Some(1.0)).render(&mut r, SIZE, SIZE);
+    for y in 22..42 {
+        for x in 22..42 {
+            let (got, want) = (linear(&opaque, x, y), linear(&panel, x, y));
+            for c in 0..3 {
+                let code = pixel(&opaque, x, y)[c];
+                let step = srgb_to_linear(code.saturating_add(1)) - srgb_to_linear(code);
+                assert!(
+                    (got[c] - want[c]).abs() <= 0.02 * want[c] + 2.0 * step,
+                    "({x}, {y}) channel {c}: opaque sprite {} vs opaque panel {}",
+                    got[c],
+                    want[c]
+                );
+            }
+        }
+    }
+    let none = render(&mut sprite_scene(None), &mut r);
+    let mut blended_scene = sprite_scene(Some(alpha));
+    let blended = render(&mut blended_scene, &mut r);
+    let fog = blended_scene
+        .world
+        .entity_ids_sorted()
+        .into_iter()
+        .find(|&e| blended_scene.world.get::<Fog>(e).is_some())
+        .unwrap();
+    blended_scene.world.remove::<Fog>(fog).unwrap();
+    let clear = blended_scene.render(&mut r, SIZE, SIZE);
+    let mut fog_shows = false;
+    for y in 22..42 {
+        for x in 22..42 {
+            let want = linear(&opaque, x, y) * alpha + linear(&none, x, y) * (1.0 - alpha);
+            let got = linear(&blended, x, y);
+            for c in 0..3 {
+                let code = pixel(&blended, x, y)[c];
+                let step = srgb_to_linear(code.saturating_add(1)) - srgb_to_linear(code);
+                let error = (got[c] - want[c]).abs();
+                assert!(
+                    error <= 0.02 * want[c] + 2.0 * step,
+                    "({x}, {y}) channel {c}: {} vs α × opaque + (1 − α) × none = {}",
+                    got[c],
+                    want[c]
+                );
+            }
+            fog_shows |= (got - linear(&clear, x, y)).abs().max_element() > 0.02;
+        }
+    }
+    assert!(fog_shows, "the fog changes the sprite");
+}
+
 /// Without fog, with `[render.fog]` off, or with zero density, frames are byte for byte what they
 /// were and no fog pass runs; with fog both passes run.
 #[test]

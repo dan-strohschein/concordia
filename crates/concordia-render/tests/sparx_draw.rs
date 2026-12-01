@@ -805,3 +805,212 @@ fn sprite_draw_cost_is_reported() {
         without["frame"],
     );
 }
+
+/// A matte white lit material (one rough slab, no specular).
+fn matte(scene: &mut Scene) -> AssetRef {
+    scene.material(
+        "matte",
+        common::M1 {
+            metallic: 0.0,
+            roughness: 1.0,
+            ..common::M1::default()
+        },
+    )
+}
+
+/// A shadow-casting sun travelling along `travel`.
+fn shadowing_sun(scene: &mut Scene, travel: Vec3, lux: f32) {
+    let rotation = Quat::from_rotation_arc(Vec3::NEG_Z, travel.normalize());
+    let id = scene.entity(Vec3::ZERO, rotation, Vec3::ONE);
+    scene
+        .world
+        .insert(
+            id,
+            concordia_render::DirectionalLight {
+                illuminance_lux: lux,
+                shadows: Some(Default::default()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+}
+
+/// Mean linear luminance over columns `xs` of rows `ys`.
+fn mean_luma(image: &Image, ys: std::ops::Range<u32>, xs: std::ops::Range<u32>) -> f32 {
+    let mut sum = 0.0;
+    let mut n = 0.0;
+    for y in ys {
+        for x in xs.clone() {
+            sum += luma(image, x, y);
+            n += 1.0;
+        }
+    }
+    sum / n
+}
+
+/// Lit smoke receives the sun's shadow (V6, V8): a row of lit sprites under a slab that shades
+/// its right half is darker there, on VSM and on CSM; unlit, the halves match.
+#[test]
+fn lit_smoke_darkens_in_shadow() {
+    let Some(mut r) = renderer() else { return };
+    let scene_for = |lighting: &str| {
+        let mut scene = scene_from(Vec3::new(0.0, 1.0, 6.0));
+        let roof = scene.material("roof", unlit([0.0, 0.0, 0.0, 1.0]));
+        scene.mesh(
+            "cube",
+            roof,
+            Vec3::new(2.5, 2.0, 0.0),
+            Quat::IDENTITY,
+            Vec3::new(5.0, 0.1, 6.0),
+        );
+        shadowing_sun(&mut scene, Vec3::new(0.0, -1.0, -0.5), 3.0);
+        let material = matte(&mut scene);
+        let sprites = Sprites {
+            count: 9,
+            start: Vec3::new(-2.0, 0.0, 0.0),
+            step: Vec3::new(0.5, 0.0, 0.0),
+            size: [0.6, 0.6],
+            even: [0.9, 0.9, 0.9, 0.8],
+            odd: [0.9, 0.9, 0.9, 0.8],
+            renderer: format!(
+                "blend: PremultipliedAlpha, lighting: {lighting}, facing: Camera, sort: ViewDepth"
+            ),
+            ..Sprites::default()
+        };
+        let effect = sprites.add(&mut scene, &material, &format!("smoke_{lighting}"));
+        play(&mut scene, &effect, Vec3::ZERO, 0);
+        scene
+    };
+    // The sprites span about columns 7..121 (x from −2.3 to 2.3 m at 6 m); the slab shades x > 0
+    // (columns past 64).
+    let (left, right) = (18..46, 82..110);
+    let rows = 60..72;
+    for technique in [ShadowTechnique::csm, ShadowTechnique::vsm] {
+        r.set_shadows(technique);
+        let mut lit = scene_for("Lit");
+        let image = render_after(&mut r, &mut lit, 1);
+        let (sunny, shaded) = (
+            mean_luma(&image, rows.clone(), left.clone()),
+            mean_luma(&image, rows.clone(), right.clone()),
+        );
+        eprintln!("{technique:?}: lit smoke {sunny} in the sun, {shaded} in shadow");
+        assert!(
+            sunny > 0.05,
+            "{technique:?}: the sun lights the smoke: {sunny}"
+        );
+        assert!(
+            shaded < 0.5 * sunny,
+            "{technique:?}: shadowed {shaded} against {sunny}"
+        );
+        let mut unlit = scene_for("Unlit");
+        let image = render_after(&mut r, &mut unlit, 1);
+        let (a, b) = (
+            mean_luma(&image, rows.clone(), left.clone()),
+            mean_luma(&image, rows.clone(), right.clone()),
+        );
+        assert!(
+            (a - b).abs() < 0.05 * a.max(b),
+            "{technique:?}: unlit halves {a} and {b}"
+        );
+    }
+}
+
+/// Lit sprites near a point light are brighter than those far from it (the clustered lights).
+#[test]
+fn lit_particles_receive_clustered_lights() {
+    let Some(mut r) = renderer() else { return };
+    let image = clustered_scene(&mut r);
+    // The light stands in front of the row's left end (column ~14); the right end is ~114.
+    let (near, far) = (
+        mean_luma(&image, 58..70, 10..20),
+        mean_luma(&image, 58..70, 108..118),
+    );
+    eprintln!("clustered: {near} near the light, {far} far");
+    assert!(near > 0.05 && near > 4.0 * far, "near {near}, far {far}");
+}
+
+/// A row of lit sprites with a point light at its left end.
+fn clustered_scene(r: &mut Renderer) -> Image {
+    let mut scene = scene_from(Vec3::new(0.0, 1.0, 6.0));
+    let light = scene.entity(Vec3::new(-2.0, 0.0, 1.0), Quat::IDENTITY, Vec3::ONE);
+    scene
+        .world
+        .insert(
+            light,
+            concordia_render::PointLight {
+                color: [1.0, 0.8, 0.6],
+                intensity_lumens: 60.0,
+                range: 4.0,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let material = matte(&mut scene);
+    let sprites = Sprites {
+        count: 9,
+        start: Vec3::new(-2.0, 0.0, 0.0),
+        step: Vec3::new(0.5, 0.0, 0.0),
+        size: [0.6, 0.6],
+        even: [0.9, 0.9, 0.9, 0.8],
+        odd: [0.7, 0.8, 0.9, 0.8],
+        renderer: "blend: PremultipliedAlpha, lighting: Lit, facing: Camera, sort: ViewDepth"
+            .into(),
+        ..Sprites::default()
+    };
+    let effect = sprites.add(&mut scene, &material, "clustered");
+    play(&mut scene, &effect, Vec3::ZERO, 0);
+    render_after(r, &mut scene, 1)
+}
+
+/// Golden of [`lit_particles_receive_clustered_lights`]'s scene. Blessed on Metal only
+/// (pre-release testing); run with `--ignored`.
+#[test]
+#[ignore = "golden blessed on Metal only: plans/README.md, pre-release testing"]
+fn lit_particles_receive_clustered_lights_golden() {
+    let Some(mut r) = renderer() else { return };
+    let image = clustered_scene(&mut r);
+    common::golden_in("m11_sparx", "sprite_lit_clustered", &image);
+}
+
+/// The real frame binds Photon's global distance field to `scene_sdf`: a world-space sprite
+/// falling through `collide_sdf` rests on the floor under Photon; with GI off there is no field,
+/// so the emitter is left out (reported, nothing drawn) and the frame still renders.
+#[test]
+fn real_frame_binds_the_sdf_clipmap() {
+    let Some(mut r) = renderer() else { return };
+    let mut visible = |technique: concordia_render::gi::GiTechnique| {
+        r.set_gi(concordia_render::gi::Gi {
+            technique,
+            ..Default::default()
+        })
+        .unwrap();
+        let mut scene = scene_from(Vec3::new(0.0, 2.0, 6.0));
+        let floor = scene.material("floor", unlit([0.05, 0.05, 0.05, 1.0]));
+        scene.mesh(
+            "cube",
+            floor,
+            Vec3::new(0.0, -0.5, 0.0),
+            Quat::IDENTITY,
+            Vec3::new(10.0, 1.0, 10.0),
+        );
+        let material = white(&mut scene);
+        let sprites = Sprites {
+            start: Vec3::new(0.0, 2.0, 0.0),
+            size: [0.5, 0.5],
+            sim_space: "World",
+            update_more: r#", (module: "builtin:vfx-module/gravity"), (module: "builtin:vfx-module/collide_sdf", args: { "restitution": Lit(F32(0.0)) })"#.into(),
+            ..Sprites::default()
+        };
+        let effect = sprites.add(&mut scene, &material, &format!("sdf_{technique:?}"));
+        play(&mut scene, &effect, Vec3::ZERO, 0);
+        bright(&run_frames(&mut r, &mut scene, 90, |_, _| {}))
+    };
+    let photon = visible(concordia_render::gi::GiTechnique::photon);
+    let off = visible(concordia_render::gi::GiTechnique::off);
+    eprintln!("scene_sdf: {photon} bright pixels under Photon, {off} with GI off");
+    assert!(
+        photon > 40,
+        "the sprite rests on the floor through the field: {photon}"
+    );
+    assert_eq!(off, 0, "without the field the emitter is left out");
+}

@@ -103,6 +103,16 @@ impl GiState {
         Ok(prepared)
     }
 
+    /// The technique's global distance field for Sparx's `scene_sdf` (M11 11.8.2).
+    pub(crate) fn sdf_clipmap(
+        &self,
+    ) -> Option<(
+        concordia_rhi::Buffer,
+        concordia_sparx::interface::SdfClipmapInputs,
+    )> {
+        self.technique.as_ref().and_then(|t| t.sdf_clipmap())
+    }
+
     /// The technique's surface cache, if it keeps one (M9 9.3b).
     pub(crate) fn surface_cache(
         &mut self,

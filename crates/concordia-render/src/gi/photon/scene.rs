@@ -189,6 +189,16 @@ impl PhotonScene {
         }
     }
 
+    /// The clipmap as Sparx's `scene_sdf` binds it (M11 11.8.2).
+    pub(crate) fn sparx_clipmap(
+        &self,
+    ) -> Option<(
+        concordia_rhi::Buffer,
+        concordia_sparx::interface::SdfClipmapInputs,
+    )> {
+        self.clipmap.sparx_view()
+    }
+
     /// The clipmap's parameter block and level count (`clipmap.slang`'s `clip_visible`).
     pub(crate) fn clip_refs(&self) -> [u32; 2] {
         [self.clipmap.params_index(), self.clipmap.levels()]

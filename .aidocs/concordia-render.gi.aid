@@ -1082,7 +1082,7 @@
   technique: dyn Technique?
   resolved: Resolved? — What the settings resolved to on the device (`None` before the first `set`)
   stats: GiStats
-@methods set, ray_queries, needs, holds_mesh, add_mesh, add_material, prepare, surface_cache, stats, note_passes
+@methods set, ray_queries, needs, holds_mesh, add_mesh, add_material, prepare, sdf_clipmap, surface_cache, stats, note_passes
 @implements [Default]
 @source_file crates/concordia-render/src/gi/state.rs
 @source_line 11
@@ -1151,12 +1151,21 @@
 
 ---
 
+@fn GiState.sdf_clipmap
+@purpose The technique's global distance field for Sparx's `scene_sdf` (M11 11.8.2).
+@sig (self) -> (Buffer, SdfClipmapInputs)?
+@calls [Technique.sdf_clipmap]
+@source_file crates/concordia-render/src/gi/state.rs
+@source_line 107
+
+---
+
 @fn GiState.surface_cache
 @purpose The technique's surface cache, if it keeps one (M9 9.3b).
 @sig (mut self) -> SurfaceCache?
 @calls [Technique.surface_cache]
 @source_file crates/concordia-render/src/gi/state.rs
-@source_line 107
+@source_line 117
 
 ---
 
@@ -1164,7 +1173,7 @@
 @purpose What GI did last frame
 @sig (self) -> GiStats
 @source_file crates/concordia-render/src/gi/state.rs
-@source_line 131
+@source_line 141
 
 ---
 
@@ -1172,7 +1181,7 @@
 @purpose Adds the passes the frame added for the technique beyond its own (the surface cache's)
 @sig (mut self, passes: [str]) -> None
 @source_file crates/concordia-render/src/gi/state.rs
-@source_line 136
+@source_line 146
 
 ---
 
@@ -1253,7 +1262,7 @@
   tier_reason: str? — Why the tier that ran differs from the one asked for, if it does
 @implements [Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/gi/technique.rs
-@source_line 143
+@source_line 152
 
 ---
 
@@ -1271,7 +1280,7 @@
   stale: [str] — Entities with a card unlit for over `STALE_FRAMES` (its light lags changes)
 @implements [Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/gi/technique.rs
-@source_line 166
+@source_line 175
 
 ---
 
@@ -1336,6 +1345,7 @@
   fn needs(self) -> ScreenInputs
 @provided
   fn photon_stats(self) -> PhotonStats?
+  fn sdf_clipmap(self) -> (Buffer, SdfClipmapInputs)?
   fn surface_cache(mut self) -> SurfaceCache?
   fn screen_gi(self) -> (Texture, (u32, u32))?
   fn screen_reflection(self, _lobe: ReflectionLobe) -> (Texture, (u32, u32))?
@@ -1417,11 +1427,19 @@
 
 ---
 
+@fn Technique.sdf_clipmap
+@purpose Its global distance field as Sparx's `scene_sdf` binds it (Photon; M11 11.8.2).
+@sig (self) -> (Buffer, SdfClipmapInputs)?
+@source_file crates/concordia-render/src/gi/technique.rs
+@source_line 105
+
+---
+
 @fn Technique.surface_cache
 @purpose Its surface cache, whose cards the renderer captures each frame (M9 9.3b; none by default)
 @sig (mut self) -> SurfaceCache?
 @source_file crates/concordia-render/src/gi/technique.rs
-@source_line 105
+@source_line 114
 
 ---
 
@@ -1429,7 +1447,7 @@
 @purpose Its screen-space irradiance texture and size, if it keeps one (M9 9.6a; read back in tests)
 @sig (self) -> (Texture, (u32, u32))?
 @source_file crates/concordia-render/src/gi/technique.rs
-@source_line 110
+@source_line 119
 
 ---
 
@@ -1437,7 +1455,7 @@
 @purpose Its reflections texture for `lobe` and size, if it keeps one (M9 9.7a; read back in tests)
 @sig (self, _lobe: ReflectionLobe) -> (Texture, (u32, u32))?
 @source_file crates/concordia-render/src/gi/technique.rs
-@source_line 115
+@source_line 124
 
 ---
 
@@ -1645,7 +1663,7 @@
 @sig (gi: Gi, caps: RhiCaps) -> (dyn Technique?, Resolved)
 @calls [resolve, ProbeTechnique.new]
 @source_file crates/concordia-render/src/gi/technique.rs
-@source_line 125
+@source_line 134
 
 ---
 

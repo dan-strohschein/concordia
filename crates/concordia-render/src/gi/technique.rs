@@ -101,6 +101,15 @@ pub(crate) trait Technique: Send {
     fn photon_stats(&self) -> Option<PhotonStats> {
         None
     }
+    /// Its global distance field as Sparx's `scene_sdf` binds it (Photon; M11 11.8.2).
+    fn sdf_clipmap(
+        &self,
+    ) -> Option<(
+        concordia_rhi::Buffer,
+        concordia_sparx::interface::SdfClipmapInputs,
+    )> {
+        None
+    }
     /// Its surface cache, whose cards the renderer captures each frame (M9 9.3b; none by default).
     fn surface_cache(&mut self) -> Option<&mut crate::gi::photon::surface_cache::SurfaceCache> {
         None
