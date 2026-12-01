@@ -1,0 +1,211 @@
+//! Translucent and coloured shadows (M10 10.3, ADR-0221): how casters are drawn by their alpha
+//! mode, which lights get a transmittance layer beside their shadow map (only those whose range
+//! holds a blended caster, Q3), and the cascades' layer textures.
+//!
+//! A layer holds, per shadow texel, the nearest blended caster's depth and the optical depth
+//! (−log2 of the transmittance) of every blended caster over it, summed: summing is multiplying
+//! front to back in log space, so no draw order changes it. A receiver behind the nearest blended
+//! caster takes the layer's light. References: McGuire and Enderton, "Colored Stochastic Shadow
+//! Maps" (I3D 2011); Unity HDRP's public documentation of transparent and coloured shadows.
+
+use std::num::NonZeroU32;
+
+use concordia_assets::{AlphaMode, AssetRef, Material};
+use concordia_core::math::Vec4;
+use concordia_rhi::{Device, Format, SampleCount, Texture, TextureDesc, TextureUsage};
+
+use crate::RenderError;
+use crate::pipelines::DEPTH;
+use crate::vsm::local::SlotLight;
+
+/// The cascades' optical-depth targets (additively blended, per channel).
+pub(crate) const OPTICAL: Format = Format::Rgba16Float;
+
+/// How a shadow caster is drawn, by its material's alpha mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum CasterKind {
+    /// Into the depth layer, whole.
+    Opaque,
+    /// Into the depth layer where its alpha reaches the cutoff (the cutout pipeline).
+    Cutout,
+    /// Into the transmittance layer only.
+    Translucent,
+}
+
+impl CasterKind {
+    /// The kind of a caster with alpha mode `mode`.
+    pub(crate) fn of(mode: AlphaMode) -> Self {
+        match mode {
+            AlphaMode::Opaque => Self::Opaque,
+            AlphaMode::Mask { .. } => Self::Cutout,
+            AlphaMode::Blend => Self::Translucent,
+        }
+    }
+}
+
+/// Which lights get a transmittance layer this frame.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct LayerPlan {
+    /// The sun (it casts and some blended caster casts).
+    pub(crate) sun: bool,
+    /// Each local slot (its light's range reaches a blended caster's sphere).
+    pub(crate) locals: Vec<bool>,
+}
+
+impl LayerPlan {
+    /// Plans the layers: `sun` when the sun casts, `blended` the blended casters' world spheres
+    /// (centre, radius), `slots` the shadowed local lights' slots.
+    pub(crate) fn new(sun: bool, blended: &[Vec4], slots: &[Option<SlotLight>]) -> Self {
+        let reaches = |l: &SlotLight| {
+            blended
+                .iter()
+                .any(|s| l.position.distance(s.truncate()) <= l.range + s.w)
+        };
+        Self {
+            sun: sun && !blended.is_empty(),
+            locals: slots
+                .iter()
+                .map(|slot| slot.as_ref().is_some_and(reaches))
+                .collect(),
+        }
+    }
+
+    /// Layers allocated (lights with one).
+    pub(crate) fn count(&self) -> u64 {
+        u64::from(self.sun) + self.locals.iter().filter(|l| **l).count() as u64
+    }
+}
+
+/// The world spheres of every blended draw that casts shadows (`spheres` gives each draw's).
+pub(crate) fn blended_spheres<'a>(
+    draws: impl Iterator<Item = (&'a AssetRef, bool, Vec4)>,
+    materials: &std::collections::BTreeMap<AssetRef, Material>,
+) -> Vec<Vec4> {
+    draws
+        .filter(|(material, casts, _)| {
+            *casts
+                && materials
+                    .get(*material)
+                    .is_some_and(|m| m.alpha_mode == AlphaMode::Blend)
+        })
+        .map(|(_, _, sphere)| sphere)
+        .collect()
+}
+
+/// One cascade's layer: its nearest translucent depth and its optical depth, each with its
+/// bindless index.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct CascadeLayer {
+    pub(crate) depth: (Texture, u32),
+    pub(crate) optical: (Texture, u32),
+}
+
+/// The cascades' layers, kept across frames while the sun has one (re-made when the size or count
+/// changes, freed when it has none).
+#[derive(Default)]
+pub(crate) struct CascadeLayers {
+    resolution: u32,
+    layers: Vec<CascadeLayer>,
+}
+
+impl CascadeLayers {
+    /// Layers for `count` cascades at `resolution` (`count` 0 frees them).
+    pub(crate) fn ensure(
+        &mut self,
+        device: &dyn Device,
+        resolution: u32,
+        count: usize,
+    ) -> Result<&[CascadeLayer], RenderError> {
+        if self.resolution == resolution && self.layers.len() == count {
+            return Ok(&self.layers);
+        }
+        self.destroy(device);
+        let side = NonZeroU32::new(resolution).ok_or_else(|| {
+            RenderError::InvalidSettings("shadow layer resolution must be positive".into())
+        })?;
+        for i in 0..count {
+            let texture = |format, label: String| -> Result<(Texture, u32), RenderError> {
+                let t = device.create_texture(&TextureDesc {
+                    width: side,
+                    height: side,
+                    mip_levels: NonZeroU32::MIN,
+                    samples: SampleCount::X1,
+                    format,
+                    usage: TextureUsage::RENDER_TARGET
+                        | TextureUsage::SAMPLED
+                        | TextureUsage::BINDLESS,
+                    label,
+                    ..Default::default()
+                })?;
+                Ok((t, device.texture_index(t)?.0))
+            };
+            self.layers.push(CascadeLayer {
+                depth: texture(DEPTH, format!("shadow layer depth {i}"))?,
+                optical: texture(OPTICAL, format!("shadow layer {i}"))?,
+            });
+        }
+        self.resolution = resolution;
+        Ok(&self.layers)
+    }
+
+    /// Frees the textures.
+    pub(crate) fn destroy(&mut self, device: &dyn Device) {
+        for l in self.layers.drain(..) {
+            device.destroy_texture(l.depth.0);
+            device.destroy_texture(l.optical.0);
+        }
+        self.resolution = 0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use concordia_core::math::Vec3;
+
+    fn spot(at: Vec3, range: f32) -> Option<SlotLight> {
+        Some(SlotLight {
+            position: at,
+            direction: Vec3::NEG_Y,
+            range,
+            spot: Some(0.5),
+            settings: Default::default(),
+            source_radius: 0.0,
+        })
+    }
+
+    #[test]
+    fn kinds_follow_the_alpha_mode() {
+        assert_eq!(CasterKind::of(AlphaMode::Opaque), CasterKind::Opaque);
+        assert_eq!(
+            CasterKind::of(AlphaMode::Mask { cutoff: 0.5 }),
+            CasterKind::Cutout
+        );
+        assert_eq!(CasterKind::of(AlphaMode::Blend), CasterKind::Translucent);
+    }
+
+    #[test]
+    fn no_blended_caster_no_layer() {
+        let plan = LayerPlan::new(true, &[], &[spot(Vec3::ZERO, 10.0), None]);
+        assert_eq!(plan.count(), 0);
+        assert_eq!(plan.locals, vec![false, false]);
+    }
+
+    #[test]
+    fn only_lights_reaching_a_blended_caster_get_one() {
+        let glass = [Vec3::new(3.0, 0.0, 0.0).extend(0.5)];
+        let slots = [
+            spot(Vec3::ZERO, 2.6), // reaches the sphere's edge
+            spot(Vec3::ZERO, 2.4), // falls short
+            None,
+            spot(Vec3::new(3.0, 1.0, 0.0), 1.0),
+        ];
+        let plan = LayerPlan::new(true, &glass, &slots);
+        assert_eq!(plan.locals, vec![true, false, false, true]);
+        assert!(plan.sun);
+        assert_eq!(plan.count(), 3);
+        let no_sun = LayerPlan::new(false, &glass, &slots);
+        assert!(!no_sun.sun);
+        assert_eq!(no_sun.count(), 2);
+    }
+}

@@ -447,21 +447,22 @@ fn meet(m: &SceneMaterial, sh: &Shading, rng: &mut SampleStream) -> Meet {
     }
 }
 
-/// The fraction of light a shadow ray carries past a surface it meets: none past an opaque one or
-/// a cut-out at or above its cutoff, all past one below it, 1 − alpha past a blended one.
-fn shadow_through(scene: &Scene, hit: &InstanceHit) -> f32 {
+/// The light a shadow ray carries past a surface it meets, per channel: none past an opaque one or
+/// a cut-out at or above its cutoff, all past one below it, its hue × (1 − alpha) past a blended
+/// one (`blended_transmittance`, M10 10.3).
+fn shadow_through(scene: &Scene, hit: &InstanceHit) -> Vec3 {
     let inst = &scene.instances[hit.instance as usize];
     let m = &scene.materials[inst.material as usize];
     if m.alpha == AlphaMode::Opaque {
-        return 0.0;
+        return Vec3::ZERO;
     }
     let mesh = scene.accel.instances()[hit.instance as usize].mesh;
     let uv = scene.uv(mesh, hit.prim, hit.u, hit.w);
-    let alpha = Shading::at(scene, m, uv).program.unlit().alpha;
+    let shown = Shading::at(scene, m, uv).program.unlit();
     match m.alpha {
-        AlphaMode::Opaque => 0.0,
-        AlphaMode::Mask { cutoff } => f32::from(u8::from(alpha < cutoff)),
-        AlphaMode::Blend => (1.0 - alpha).clamp(0.0, 1.0),
+        AlphaMode::Opaque => Vec3::ZERO,
+        AlphaMode::Mask { cutoff } => Vec3::splat(f32::from(u8::from(shown.alpha < cutoff))),
+        AlphaMode::Blend => concordia_material::blended_transmittance(shown.color, shown.alpha),
     }
 }
 
@@ -484,7 +485,7 @@ fn direct(
             let (shadow_l, shadow_dist) = toward_size(light, surf.p, (l, dist), rng);
             if lights && shadow_l.dot(surf.ng) > 0.0 {
                 let through = transmittance(scene, surf, shadow_l, shadow_dist);
-                if through > 0.0 {
+                if through.max_element() > 0.0 {
                     sum += sh.program.eval(surf.n, v, l).color * irradiance * through;
                 }
             }
@@ -494,9 +495,9 @@ fn direct(
         let e = env.sample(rng.next_f32(), rng.next_f32());
         let through = match e.pdf > 0.0 && e.dir.dot(surf.ng) > 0.0 {
             true => transmittance(scene, surf, e.dir, f32::INFINITY),
-            false => 0.0,
+            false => Vec3::ZERO,
         };
-        if through > 0.0 {
+        if through.max_element() > 0.0 {
             let f = sh.program.eval(surf.n, v, e.dir).color;
             let w = power(e.pdf, bsdf_pdf(sh, surf.n, v, e.dir));
             sum += f * e.radiance / e.pdf * w * through;
@@ -507,7 +508,7 @@ fn direct(
         && l.dot(surf.ng) > 0.0
     {
         let through = transmittance(scene, surf, l, dist);
-        if through > 0.0 {
+        if through.max_element() > 0.0 {
             let f = sh.program.eval(surf.n, v, l).color;
             let w = power(pdf, bsdf_pdf(sh, surf.n, v, l));
             sum += f * le / pdf * w * through;
@@ -544,7 +545,7 @@ fn through_fog(
         if let Some((l, dist, irradiance)) = arriving(light, x) {
             let (shadow_l, shadow_dist) = toward_size(light, x, (l, dist), rng);
             let through = transmittance_from(scene, x, x, shadow_l, shadow_dist);
-            if through > 0.0 {
+            if through.max_element() > 0.0 {
                 sum += irradiance * fog.phase(l.dot(ray.dir)) * through;
             }
         }
@@ -643,14 +644,14 @@ fn arriving(light: &Light, p: Vec3) -> Option<(Vec3, f32, Vec3)> {
 /// The fraction of light reaching the surface from the point `dist` along `l` (or from anywhere
 /// along `l` when `dist` is infinite). The shadow ray starts off the surface and is aimed at that
 /// point itself, so the offset never eats into the margin before the target.
-fn transmittance(scene: &Scene, surf: &Surface, l: Vec3, dist: f32) -> f32 {
+fn transmittance(scene: &Scene, surf: &Surface, l: Vec3, dist: f32) -> Vec3 {
     transmittance_from(scene, surf.p + surf.ng * offset(surf.p), surf.p, l, dist)
 }
 
 /// The fraction of light reaching `origin` from the point `dist` along `l` from `p`: 1 when
 /// nothing lies between, else the product of what each surface between lets through
 /// (`shadow_through`).
-fn transmittance_from(scene: &Scene, origin: Vec3, p: Vec3, l: Vec3, dist: f32) -> f32 {
+fn transmittance_from(scene: &Scene, origin: Vec3, p: Vec3, l: Vec3, dist: f32) -> Vec3 {
     let (dir, t_max) = if dist.is_finite() {
         (p + l * dist - origin, 1.0 - 1e-4)
     } else {
@@ -663,21 +664,21 @@ fn transmittance_from(scene: &Scene, origin: Vec3, p: Vec3, l: Vec3, dist: f32) 
         t_max,
     };
     if !scene.accel.occluded(&ray) {
-        return 1.0;
+        return Vec3::ONE;
     }
     let length = dir.length();
-    let mut through = 1.0;
+    let mut through = Vec3::ONE;
     for _ in 0..MAX_PASSES {
         let Some(hit) = scene.accel.intersect(&ray) else {
             return through;
         };
         through *= shadow_through(scene, &hit);
-        if through <= 0.0 {
-            return 0.0;
+        if through.max_element() <= 0.0 {
+            return Vec3::ZERO;
         }
         ray.t_min = hit.t + offset(origin + dir * hit.t) / length;
     }
-    0.0
+    Vec3::ZERO
 }
 
 /// One point on an emitting triangle (picked by area): direction, distance, emission as authored,

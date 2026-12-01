@@ -8,7 +8,7 @@
 @env
   CARGO_MANIFEST_DIR: str — read by shader_dir
 @aid_version 0.2
-@code_version git:f15ef954
+@code_version git:a6602e45
 
 ---
 
@@ -1310,11 +1310,11 @@
 ---
 
 @fn shadow_through
-@purpose The fraction of light a shadow ray carries past a surface it meets: none past an opaque one or a cut-out at or above...
-@sig (scene: Scene, hit: InstanceHit) -> f32
-@calls [concordia-bvh.Accel.instances, Scene.uv, Shading.at, concordia-material.MaterialProgram.unlit]
+@purpose The light a shadow ray carries past a surface it meets, per channel: none past an opaque one or a cut-out at or...
+@sig (scene: Scene, hit: InstanceHit) -> Vec3
+@calls [concordia-bvh.Accel.instances, Scene.uv, Shading.at, concordia-material.MaterialProgram.unlit, concordia-material.blended_transmittance]
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 452
+@source_line 453
 
 ---
 
@@ -1323,7 +1323,7 @@
 @sig (scene: Scene, surf: Surface, sh: Shading, v: Vec3, rng: SampleStream, lights: bool) -> Vec3
 @calls [arriving, toward_size, transmittance, concordia-material.MaterialProgram.eval, EnvMap.sample, SampleStream.next_f32, power, bsdf_pdf, sample_emitter]
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 471
+@source_line 472
 
 ---
 
@@ -1332,7 +1332,7 @@
 @sig (scene: Scene, fog: Fog, ray: Ray, reach: f32, rng: SampleStream) -> (Vec3, (Ray, Vec3)?)
 @calls [SampleStream.next_f32, concordia-render-types.Fog.transmittance, concordia-render-types.Fog.distance_for_depth, arriving, toward_size, transmittance_from, concordia-render-types.Fog.phase, concordia-render-types.Fog.sample_phase]
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 524
+@source_line 525
 
 ---
 
@@ -1341,7 +1341,7 @@
 @sig (light: Light, p: Vec3, centre: (Vec3, f32), rng: SampleStream) -> (Vec3, f32)
 @calls [SampleStream.next_f32, orthonormal]
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 567
+@source_line 568
 
 ---
 
@@ -1349,7 +1349,7 @@
 @purpose Two unit vectors perpendicular to `n` and to each other
 @sig (n: Vec3) -> (Vec3, Vec3)
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 601
+@source_line 602
 
 ---
 
@@ -1358,25 +1358,25 @@
 @sig (light: Light, p: Vec3) -> (Vec3, f32, Vec3)?
 @calls [concordia-render-types.distance_window, concordia-render-types.SpotCone.attenuation]
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 607
+@source_line 608
 
 ---
 
 @fn transmittance
 @purpose The fraction of light reaching the surface from the point `dist` along `l` (or from anywhere along `l` when `dist`...
-@sig (scene: Scene, surf: Surface, l: Vec3, dist: f32) -> f32
+@sig (scene: Scene, surf: Surface, l: Vec3, dist: f32) -> Vec3
 @calls [transmittance_from, offset]
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 646
+@source_line 647
 
 ---
 
 @fn transmittance_from
 @purpose The fraction of light reaching `origin` from the point `dist` along `l` from `p`: 1 when nothing lies between, else...
-@sig (scene: Scene, origin: Vec3, p: Vec3, l: Vec3, dist: f32) -> f32
+@sig (scene: Scene, origin: Vec3, p: Vec3, l: Vec3, dist: f32) -> Vec3
 @calls [concordia-bvh.Accel.occluded, concordia-bvh.Accel.intersect, shadow_through, offset]
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 653
+@source_line 654
 
 ---
 
@@ -1385,14 +1385,14 @@
 @sig (scene: Scene, p: Vec3, u0: f32, u1: f32, u2: f32) -> (Vec3, f32, Vec3, f32)?
 @calls [total_emitter_area, concordia-bvh.Accel.instances, Scene.uv, Shading.at]
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 685
+@source_line 686
 
 ---
 
 @fn total_emitter_area
 @sig (scene: Scene) -> f32
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 722
+@source_line 723
 
 ---
 
@@ -1401,7 +1401,7 @@
 @sig (scene: Scene, surf: Surface, dir: Vec3) -> f32
 @calls [total_emitter_area]
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 733
+@source_line 734
 
 ---
 
@@ -1410,7 +1410,7 @@
 @sig (sh: Shading, n: Vec3, v: Vec3, rng: SampleStream) -> (Vec3, f32)?
 @calls [SampleStream.next_f32, cosine, concordia-material.importance_ggx, bsdf_pdf]
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 745
+@source_line 746
 
 ---
 
@@ -1419,14 +1419,14 @@
 @sig (sh: Shading, n: Vec3, v: Vec3, l: Vec3) -> f32
 @calls [d_ggx]
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 760
+@source_line 761
 
 ---
 
 @fn d_ggx
 @sig (noh: f32, a: f32) -> f32
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 776
+@source_line 777
 
 ---
 
@@ -1434,7 +1434,7 @@
 @purpose A cosine-distributed direction around `n`
 @sig (n: Vec3, u: f32, w: f32) -> Vec3
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 783
+@source_line 784
 
 ---
 
@@ -1442,7 +1442,7 @@
 @purpose Veach's power heuristic (β = 2) for a sample drawn with density `a` against one of `b`
 @sig (a: f32, b: f32) -> f32
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 792
+@source_line 793
 
 ---
 
@@ -1450,7 +1450,7 @@
 @purpose How far to move off a surface at `p` so rays don't hit it again
 @sig (p: Vec3) -> f32
 @source_file crates/concordia-pathtrace/src/cpu.rs
-@source_line 798
+@source_line 799
 
 ---
 

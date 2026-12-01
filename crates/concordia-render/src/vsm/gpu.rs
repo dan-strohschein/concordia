@@ -66,6 +66,9 @@ pub(crate) struct VsmPipelines {
     pub(crate) draw_list: Pipeline,
     pub(crate) counts: Pipeline,
     pub(crate) clear: Pipeline,
+    /// The transmittance layer's page clear and composite (M10 10.3).
+    pub(crate) layer_clear: Pipeline,
+    pub(crate) layer_composite: Pipeline,
     pub(crate) scan: ScanPipelines,
 }
 
@@ -98,6 +101,8 @@ impl VsmPipelines {
             draw_list: kernel("vsm_draw_list")?,
             counts: kernel("vsm_counts")?,
             clear: kernel("vsm_clear")?,
+            layer_clear: kernel("vsm_layer_clear")?,
+            layer_composite: kernel("vsm_layer_composite")?,
             scan,
         })
     }
@@ -300,12 +305,12 @@ fn storage(
     )?)
 }
 
-fn words<const N: usize>(w: [u32; N]) -> Command {
+pub(super) fn words<const N: usize>(w: [u32; N]) -> Command {
     Command::PushConstants(w.iter().flat_map(|w| w.to_le_bytes()).collect())
 }
 
 /// A dispatch of 256-thread groups covering `count` threads.
-fn dispatch(count: u32) -> Command {
+pub(super) fn dispatch(count: u32) -> Command {
     Command::Dispatch {
         groups: crate::scan::groups(count),
     }
@@ -539,6 +544,34 @@ impl PageWork {
         ]
     }
 
+    /// The transmittance layer's copies beside `composite` (M10 10.3): each dynamic page's layer
+    /// words from its static page's (`layer` the chunk list; `buffers` its chunks).
+    pub(crate) fn layer_composite(&self, layer: u32, buffers: &[Buffer]) -> Vec<Command> {
+        vec![
+            Command::SetPipeline(self.pipelines.layer_composite),
+            words([self.index.copies, layer]),
+            Command::DispatchIndirect {
+                buffer: self.counts,
+                offset: 44,
+            },
+            pool_barrier(buffers),
+        ]
+    }
+
+    /// The transmittance layer's clear beside `clear` (M10 10.3): the listed pages' layer words to
+    /// none.
+    pub(crate) fn layer_clear(&self, layer: u32, buffers: &[Buffer]) -> Vec<Command> {
+        vec![
+            Command::SetPipeline(self.pipelines.layer_clear),
+            words([self.index.list, layer]),
+            Command::DispatchIndirect {
+                buffer: self.counts,
+                offset: 12,
+            },
+            pool_barrier(buffers),
+        ]
+    }
+
     /// Marks the table from depth texture `depth` (bindless, `size` pixels) with parameter block
     /// `params` and depth views `views`.
     pub(crate) fn mark(
@@ -766,7 +799,7 @@ const FLAG_HELD: u32 = 0;
 const FLAG_RESIDENT: u32 = ((PageFlags::REQUESTED.bits() | PageFlags::VALID.bits()) as u32) << 16;
 
 /// Compute writes of the pool before page draws, composites and `forward`'s reads.
-fn pool_barrier(pool: &[Buffer]) -> Command {
+pub(super) fn pool_barrier(pool: &[Buffer]) -> Command {
     let access = |stages, access| Access {
         stages,
         access,
@@ -959,7 +992,11 @@ mod tests {
         let mut up = Uploads::new();
         let mut keep = Vec::new();
         let locals = up
-            .buffer(device, &crate::vsm::local::local_rows(&[], 0, 0), "locals")
+            .buffer(
+                device,
+                &crate::vsm::local::local_rows(&[], 0, 0, &[]),
+                "locals",
+            )
             .unwrap();
         let locals = device.buffer_index(locals).unwrap().0;
         let texels: Vec<u8> = (0..W * H)
@@ -1276,7 +1313,11 @@ mod tests {
             };
             let work = PageWork::prepare(device, &up, pipelines(device), shape, &mut keep).unwrap();
             let locals = up
-                .buffer(device, &crate::vsm::local::local_rows(&[], 0, 0), "locals")
+                .buffer(
+                    device,
+                    &crate::vsm::local::local_rows(&[], 0, 0, &[]),
+                    "locals",
+                )
                 .unwrap();
             let index = |b: Buffer| device.buffer_index(b).unwrap().0;
             let params = params_rows(&ParamsIn {
@@ -1916,7 +1957,7 @@ mod tests {
         let mut up = Uploads::new();
         let mut keep = Vec::new();
         let locals = up
-            .buffer(device, &local_rows(&slots, 2 + levels, sun), "locals")
+            .buffer(device, &local_rows(&slots, 2 + levels, sun, &[]), "locals")
             .unwrap();
         let texels: Vec<u8> = (0..W * H)
             .flat_map(|p| {

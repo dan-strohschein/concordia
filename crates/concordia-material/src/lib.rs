@@ -9,11 +9,13 @@ mod film;
 mod program;
 pub mod rows;
 pub mod sampling;
+mod shadow;
 
 pub use bsdf::{SSS_SCALE, eval_slab, slab_transmittance};
 pub use budget::{BudgetError, ClosureBudget, ClosureMerge, ClosureReport, MergeKind, fit_budget};
 pub use film::{WAVELENGTHS_NM, thin_film_reflectance};
 pub use program::{MaterialProgram, Op, Shaded};
+pub use shadow::blended_transmittance;
 
 /// The folder holding `material.slang`, the GPU mirror of this crate's BSDF (add it to a shader's
 /// include directories and `import material;`).

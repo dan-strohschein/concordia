@@ -491,6 +491,11 @@ export interface ShadowStats {
   static_hint_moved: number;
   technique: ShadowTechnique1;
   /**
+   * Lights given a transmittance layer this frame: those with a blended caster in range (the
+   * sun and shadowed local lights; M10 10.3).
+   */
+  transmittance_layers: number;
+  /**
    * Views holding a page table over the pool (`[render.vsm] views`, M10 10.6).
    */
   view_tables: number;

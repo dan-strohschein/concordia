@@ -530,3 +530,34 @@ void vsm_unit_args(uint3 id : SV_DispatchThreadID, uniform ArgsPush push) {
     ((uint4*)g_buffers.ptr[push.args])[d] = uint4(span.z, end - base, 0, 0);
     g_buffers.ptr[push.bases][d] = base;
 }
+
+// Transmittance layers (M10 10.3): one group per listed page, its layer words to 0 (no blended
+// caster), alongside `vsm_clear`.
+struct LayerClearPush { uint list; uint layer; };
+
+[shader("compute")]
+[numthreads(256, 1, 1)]
+void vsm_layer_clear(uint lane : SV_GroupThreadID, uint3 group : SV_GroupID, uniform LayerClearPush push) {
+    uint page = g_buffers.ptr[push.list][group.x];
+    for (uint i = lane; i < VSM_PAGE_WORDS; i += 256) {
+        uint* w = vsm_layer_word(push.layer, page, uint2(i % VSM_PAGE_TEXELS, i / VSM_PAGE_TEXELS));
+        w[0] = 0;
+        w[1] = 0;
+    }
+}
+
+// One group per dynamic page: its static page's layer words copied in, alongside `vsm_composite`.
+struct LayerCompositePush { uint copies; uint layer; };
+
+[shader("compute")]
+[numthreads(256, 1, 1)]
+void vsm_layer_composite(uint lane : SV_GroupThreadID, uint3 group : SV_GroupID, uniform LayerCompositePush push) {
+    uint2 pair = ((uint2*)g_buffers.ptr[push.copies])[group.x];
+    for (uint i = lane; i < VSM_PAGE_WORDS; i += 256) {
+        uint2 t = uint2(i % VSM_PAGE_TEXELS, i / VSM_PAGE_TEXELS);
+        uint* from = vsm_layer_word(push.layer, pair.x, t);
+        uint* to = vsm_layer_word(push.layer, pair.y, t);
+        to[0] = from[0];
+        to[1] = from[1];
+    }
+}

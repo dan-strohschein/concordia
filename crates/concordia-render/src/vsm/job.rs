@@ -40,6 +40,8 @@ pub(crate) struct JobIn<'a> {
     pub(crate) sun: bool,
     /// The sun's angular radius (4.7d) and the soft shadows' noise frame (0: a fixed pattern).
     pub(crate) soft: (f32, u32),
+    /// The blended casters' world spheres (M10 10.3: lights reaching one get a transmittance layer).
+    pub(crate) blended: Vec<Vec4>,
 }
 
 /// What virtual shadow maps keep between frames: the pool and its owners, the depth range, the
@@ -52,6 +54,8 @@ pub(crate) struct VsmResources {
     pub(crate) depth_range: Option<(f32, f32)>,
     views: ViewTables,
     ledger: CasterLedger<crate::visibility::VisKey>,
+    /// The transmittance layer's chunks, while a blended caster casts (M10 10.3).
+    layer: super::layer::LayerPool,
 }
 
 impl VsmResources {
@@ -60,6 +64,7 @@ impl VsmResources {
         self.pool.destroy(device);
         self.owners.destroy(device);
         self.views.clear(device);
+        self.layer.destroy(device);
     }
 
     /// Forgets the depth range (its settings changed).
@@ -114,6 +119,10 @@ pub(crate) struct VsmJob {
     pub(crate) local_slots: Vec<Option<super::local::SlotLight>>,
     /// Shadowed local lights beyond the slots.
     pub(crate) local_dropped: usize,
+    /// Which lights have a transmittance layer (M10 10.3).
+    pub(crate) layers: crate::shadow_layer::LayerPlan,
+    /// The layer's chunks and their clearing, while a blended caster casts.
+    pub(crate) layer: Option<super::layer::LayerJob>,
 }
 
 impl VsmJob {
@@ -209,7 +218,32 @@ impl VsmJob {
             },
             keep,
         )?;
-        let rows = super::local::local_rows(&local.slots, 2 + u32::from(s.levels), sun_entries);
+        let layers = crate::shadow_layer::LayerPlan::new(input.sun, &input.blended, &local.slots);
+        // One layer keyed by physical page, as the pool is: every view's pages carry theirs (M10
+        // 10.6). It stays while any blended caster casts, whichever view is drawn, so a view
+        // whose lights have none doesn't free another view's kept layer pages.
+        let layer = match !input.blended.is_empty() {
+            true => {
+                let fresh = res.layer.ensure(device, layout)?;
+                Some(super::layer::LayerJob::prepare(
+                    device,
+                    up,
+                    fresh,
+                    (pipelines.zero, layout),
+                    keep,
+                )?)
+            }
+            false => {
+                res.layer.destroy(device);
+                None
+            }
+        };
+        let rows = super::local::local_rows(
+            &local.slots,
+            2 + u32::from(s.levels),
+            sun_entries,
+            &layers.locals,
+        );
         let locals = up.buffer(device, &rows, "vsm locals")?;
         keep.push(locals);
         let params = params_rows(&ParamsIn {
@@ -252,6 +286,8 @@ impl VsmJob {
             local_lights: local.entities,
             local_slots: local.slots.clone(),
             local_dropped: local.dropped,
+            layers,
+            layer,
         })
     }
 }
@@ -365,7 +401,12 @@ pub(crate) fn add_page_passes(
             Ok(())
         })),
     );
-    let clear = job.work.clear(job.params, &job.pool);
+    let mut clear = job.work.clear(job.params, &job.pool);
+    if let Some(layer) = &job.layer {
+        // A fresh layer is zeroed first; the pages to draw are cleared to no blended caster.
+        clear.splice(0..0, layer.zero.iter().cloned());
+        clear.extend(job.work.layer_clear(layer.list, &layer.buffers));
+    }
     graph.add_pass_recorded(
         "vsm.clear",
         |p| p.side_effect(),
@@ -382,8 +423,8 @@ pub(crate) fn add_page_passes(
 /// static pages into dynamic ones between the two.
 pub(crate) struct CasterDraws {
     pub(crate) cull: Option<crate::meshlet_pass::MeshletJob>,
-    /// The page pipelines (M1 casters, meshlets).
-    pub(crate) pipelines: (concordia_rhi::Pipeline, concordia_rhi::Pipeline),
+    /// The page pipelines (M1 casters by kind, meshlets).
+    pub(crate) pipelines: crate::pipelines::VsmCasters,
     /// Static casters into pages to redraw, then dynamic casters into dynamic (or polluted) pages.
     pub(crate) layers: [CasterLayer; 2],
     /// The composite's dispatch (static → dynamic copies).
@@ -399,8 +440,8 @@ pub(crate) struct CasterDraws {
 pub(crate) struct CasterLayer {
     pub(crate) meshlet_bins: Option<super::bin::MeshletBins>,
     pub(crate) unit_bins: Option<super::bin::UnitBins>,
-    /// Per M1 caster draw: its push constants (`VsmPagePush`).
-    pub(crate) m1: Vec<Vec<u8>>,
+    /// Per M1 caster draw: its push constants (`VsmPagePush`) and how it is drawn (M10 10.3).
+    pub(crate) m1: Vec<(Vec<u8>, crate::shadow_layer::CasterKind)>,
     /// The meshlet pairs' push constants (`MeshletPagePush`).
     pub(crate) meshlet_push: Vec<u8>,
 }
@@ -412,16 +453,24 @@ impl CasterLayer {
         meshlets.chain(self.unit_bins.iter().flat_map(|b| b.commands()))
     }
 
-    /// The layer's page draws, inside a 128 × 128 attachment-less pass.
-    fn draw(
-        &self,
-        (m1, meshlets): (concordia_rhi::Pipeline, concordia_rhi::Pipeline),
-    ) -> Vec<concordia_rhi::Command> {
+    /// The layer's page draws, inside a 128 × 128 attachment-less pass: each M1 draw with its
+    /// kind's pipeline (opaque, cut-out, or blended into the transmittance layer).
+    fn draw(&self, pipelines: crate::pipelines::VsmCasters) -> Vec<concordia_rhi::Command> {
+        use crate::shadow_layer::CasterKind;
         use concordia_rhi::Command;
         let mut out = Vec::new();
         if let Some(units) = &self.unit_bins {
-            out.push(Command::SetPipeline(m1));
-            for (d, push) in self.m1.iter().enumerate() {
+            let mut bound = None;
+            for (d, (push, kind)) in self.m1.iter().enumerate() {
+                let pipeline = match kind {
+                    CasterKind::Opaque => pipelines.m1,
+                    CasterKind::Cutout => pipelines.cutout,
+                    CasterKind::Translucent => pipelines.translucent,
+                };
+                if bound != Some(pipeline) {
+                    out.push(Command::SetPipeline(pipeline));
+                    bound = Some(pipeline);
+                }
                 out.push(Command::PushConstants(push.clone()));
                 out.push(Command::DrawIndirect {
                     args: units.args,
@@ -430,7 +479,7 @@ impl CasterLayer {
             }
         }
         if let Some(m) = &self.meshlet_bins {
-            out.push(Command::SetPipeline(meshlets));
+            out.push(Command::SetPipeline(pipelines.meshlets));
             out.push(Command::PushConstants(self.meshlet_push.clone()));
             out.push(Command::DrawIndirect {
                 args: m.args,

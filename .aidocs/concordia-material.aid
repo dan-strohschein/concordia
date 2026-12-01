@@ -8,7 +8,7 @@
 @env
   CARGO_MANIFEST_DIR: str — read by shader_dir
 @aid_version 0.2
-@code_version git:298ccf0f
+@code_version git:a6602e45
 
 ---
 
@@ -944,7 +944,7 @@
 @purpose The folder holding `material.slang`, the GPU mirror of this crate's BSDF (add it to a shader's include directories...
 @sig () -> PathBuf
 @source_file crates/concordia-material/src/lib.rs
-@source_line 20
+@source_line 22
 
 ---
 
@@ -1033,3 +1033,11 @@
 @sig ((u,v): (f32, f32), n: Vec3, alpha: f32) -> Vec3
 @source_file crates/concordia-material/src/sampling.rs
 @source_line 16
+
+---
+
+@fn blended_transmittance
+@purpose What a blended surface of (unlit) `color` and coverage `alpha` lets a shadow ray through: its hue (the colour over...
+@sig (color: Vec3, alpha: f32) -> Vec3
+@source_file crates/concordia-material/src/shadow.rs
+@source_line 8
