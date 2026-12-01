@@ -650,7 +650,11 @@ mod tests {
             let table = up.buffer(device, &words(self.table), "table").unwrap();
             let dynamic = up.buffer(device, &words(self.dynamic), "dynamic").unwrap();
             let locals = up
-                .buffer(device, &crate::vsm::local::local_rows(&[], 0, 0), "locals")
+                .buffer(
+                    device,
+                    &crate::vsm::local::local_rows(&[], 0, 0, &[]),
+                    "locals",
+                )
                 .unwrap();
             let index = |b: Buffer| device.buffer_index(b).unwrap().0;
             let origins: Vec<IVec2> = self

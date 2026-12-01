@@ -29,8 +29,9 @@ use crate::meshlet_pass::{BucketKey, FrameTables, MeshletJob, RoutePipelines};
 use crate::pipelines::{Geometry, OUTPUT, Pipelines};
 use crate::programs::Programs;
 use crate::shadow::{Cascade, CascadeSettings, fit_cascades};
+use crate::shadow_layer::CasterKind;
 use crate::shadow_pass::{
-    ShadowDraw, ShadowJob, ShadowMaps, ShadowPush, add_shadow_passes, world_bounds,
+    CasterMaterial, ShadowDraw, ShadowJob, ShadowMaps, ShadowPush, add_shadow_passes, world_bounds,
 };
 use crate::skinning::{Placement, SkinFrame};
 use crate::{CameraView, Msaa, RenderError, RenderWorld, Tonemap};
@@ -170,6 +171,8 @@ pub struct Renderer {
     ahead: Option<(Surface, Texture, (u32, u32))>,
     environments: EnvironmentCache,
     shadow_maps: ShadowMaps,
+    /// The cascades' transmittance layers, while a blended caster casts (M10 10.3).
+    cascade_layers: crate::shadow_layer::CascadeLayers,
     clusters: ClusterSettings,
     stats: RenderStats,
     assets: GpuAssets,
@@ -262,6 +265,8 @@ struct DrawOrder {
     material: u32,
     double_sided: bool,
     blend: bool,
+    /// How it casts by its alpha mode (M10 10.3).
+    caster: CasterKind,
     /// Inside the camera's view.
     visible: bool,
     /// Its mesh's mesh-table row, when it takes the meshlet path.
@@ -529,6 +534,7 @@ impl Renderer {
             ahead: None,
             environments: EnvironmentCache::default(),
             shadow_maps: ShadowMaps::default(),
+            cascade_layers: Default::default(),
             clusters: ClusterSettings::default(),
             stats: RenderStats::default(),
             assets: GpuAssets::default(),
@@ -1438,9 +1444,30 @@ impl Renderer {
             false => None,
         };
         let vsm_casters = vsm_set.map(|v| v.casters);
+        // Blended casters' spheres: the lights reaching one get a transmittance layer (M10 10.3).
+        let blended = crate::shadow_layer::blended_spheres(
+            world.draws.iter().zip(&skinning.placements).map(|(d, p)| {
+                (
+                    &d.material,
+                    d.cast_shadows,
+                    crate::vsm::world_sphere(p.bounds, &p.world),
+                )
+            }),
+            &materials,
+        );
         let shadows = match vsm_on {
             true => None,
             false => self.prepare_shadows(world, &skinning.placements, view, aspect, dir)?,
+        };
+        let cascade_layers = match (&shadows, blended.is_empty()) {
+            (Some((cascades, settings, _)), false) => self
+                .cascade_layers
+                .ensure(device, settings.resolution, cascades.len())?
+                .to_vec(),
+            _ => {
+                self.cascade_layers.destroy(device);
+                Vec::new()
+            }
         };
         let vsm = match vsm_on {
             true => match vsm_set {
@@ -1448,11 +1475,16 @@ impl Renderer {
                     world,
                     &skinning.placements,
                     (view, dir, view_proj, height, set.page),
+                    blended,
                     (&mut up, frame),
                 )?),
                 None => None,
             },
             false => None,
+        };
+        self.stats.shadows.transmittance_layers = match &vsm {
+            Some(job) => job.layers.count(),
+            None => u64::from(!cascade_layers.is_empty()),
         };
         // Shadowed local lights' rows carry their slot (4.7c).
         if let Some(job) = &vsm {
@@ -1650,6 +1682,7 @@ impl Renderer {
             gi_view,
             fog: fog.as_ref().filter(|f| f.fogged()).map(|f| f.params),
             volume_light: fog.as_ref().filter(|f| f.lit()).map(|f| f.params),
+            layers: layer_rows(vsm.as_ref(), &cascade_layers),
         };
         let block = frame_block(&frame_params);
         let frame_buf = frame.keep(up.buffer(device, &block, "frame")?);
@@ -1687,7 +1720,22 @@ impl Renderer {
             },
             vertices: mesh.count,
             instances: 1,
+            material: None,
         };
+        // A cut-out or blended caster's draw carries its material (M10 10.3).
+        let shadow_caster =
+            |instance: u32, mesh: &crate::gpu::GpuMesh, material: u32, kind: CasterKind| {
+                let mut draw = caster_draw(instance, mesh);
+                if kind != CasterKind::Opaque {
+                    draw.material = Some(CasterMaterial {
+                        kind,
+                        materials: mat_i,
+                        material,
+                        uvs: mesh.uvs,
+                    });
+                }
+                draw
+            };
         // Meshlet-path instances are culled on the GPU (M4 4.4); the CPU culls the M1 path's.
         let culled = order
             .iter()
@@ -1706,6 +1754,7 @@ impl Renderer {
                 material: material_index,
                 double_sided,
                 blend,
+                caster: kind,
                 visible,
                 meshlet_row,
             },
@@ -1720,6 +1769,7 @@ impl Renderer {
             let casts = world.draws[item].cast_shadows;
             if casts {
                 std::hash::Hash::hash(&mesh.indices, &mut casting);
+                std::hash::Hash::hash(&(kind, material_index), &mut casting);
                 hash_matrix(&placed.world, &mut casting);
                 if let Some(cloth) = &world.draws[item].cloth {
                     crate::cloth::hash_positions(cloth, &mut casting);
@@ -1765,21 +1815,35 @@ impl Renderer {
                     shape.as_ref(),
                     meshlet_geometry,
                 )?;
+                // A cut-out casts through the M1 cut-out pipeline: the meshlet shadow pipelines
+                // draw whole meshlets (M10 10.3). Blended draws never take the meshlet path.
+                debug_assert_ne!(kind, CasterKind::Translucent, "a blended meshlet-path draw");
+                let whole = casts && kind == CasterKind::Opaque;
                 path_draws.push(crate::meshlet::PathDraw {
                     instance,
                     mesh_row,
                     info,
                     forward: Some((pipeline, material_index)),
-                    casts,
+                    casts: whole,
                     double_sided,
                 });
-                if casts && local_on {
+                if whole && local_on {
                     // Local maps draw meshlet-path casters whole (4.7c, C8).
                     local_spheres.push((
                         crate::vsm::world_sphere(placed.bounds, &placed.world),
                         dynamic_items[item],
                     ));
                     append_caster(&mut local_casters, caster_draw(instance, &mesh));
+                }
+                if casts && !whole {
+                    if vsm_on {
+                        caster_spheres.push((
+                            crate::vsm::world_sphere(placed.bounds, &placed.world),
+                            dynamic_items[item],
+                        ));
+                    }
+                    let draw = shadow_caster(instance, &mesh, material_index, kind);
+                    append_caster(&mut casters, draw);
                 }
                 continue;
             }
@@ -1790,7 +1854,8 @@ impl Renderer {
                         dynamic_items[item],
                     ));
                 }
-                append_caster(&mut casters, caster_draw(instance, &mesh));
+                let draw = shadow_caster(instance, &mesh, material_index, kind);
+                append_caster(&mut casters, draw);
             }
             if !visible {
                 continue;
@@ -2132,8 +2197,9 @@ impl Renderer {
         let shadow = shadows.map(|(_, settings, maps)| ShadowJob {
             maps,
             resolution: settings.resolution,
-            pipeline: self.pipelines.shadow(),
+            pipelines: self.pipelines.shadow_pipelines(),
             casters,
+            layers: cascade_layers,
             meshlets: meshlets
                 .as_ref()
                 .map_or_else(Vec::new, |m| m.shadows.clone()),
@@ -2287,12 +2353,19 @@ impl Renderer {
             )
         };
         let layers = [layer(0)?, layer(1)?];
+        let mut composite = job.work.composite(job.params, &job.pool);
+        let mut pool = job.pool.clone();
+        // The transmittance layer is copied and written beside the pool (M10 10.3).
+        if let Some(layer) = &job.layer {
+            composite.extend(job.work.layer_composite(layer.list, &layer.buffers));
+            pool.extend(layer.buffers.iter().copied());
+        }
         Ok(crate::vsm::CasterDraws {
             cull: meshlets,
-            pipelines: (pipelines.m1, pipelines.meshlets),
+            pipelines,
             layers,
-            composite: job.work.composite(job.params, &job.pool),
-            pool: job.pool.clone(),
+            composite,
+            pool,
             entries: plan.map_or(0, |p| p.entries),
         })
     }
@@ -2352,7 +2425,7 @@ impl Renderer {
                     .enumerate()
                     .map(|(d, c)| {
                         let p = c.push;
-                        words(&[
+                        let mut push = words(&[
                             frame_i,
                             inst_i,
                             p.indices,
@@ -2363,7 +2436,12 @@ impl Renderer {
                             bases,
                             units,
                             d as u32,
-                        ])
+                        ]);
+                        // A cut-out or blended caster's material follows (M10 10.3).
+                        if let Some(m) = c.material {
+                            push.extend(words(&[m.materials, m.material, m.uvs]));
+                        }
+                        (push, c.kind())
                     })
                     .collect()
             }
@@ -2400,6 +2478,7 @@ impl Renderer {
             NonZeroU32,
             crate::vsm::VsmPipelines,
         ),
+        blended: Vec<concordia_core::math::Vec4>,
         (up, frame): (&mut Uploads, &mut FrameResources),
     ) -> Result<crate::vsm::VsmJob, RenderError> {
         let casters = world
@@ -2446,6 +2525,7 @@ impl Renderer {
                     0
                 },
             ),
+            blended,
         };
         let mut keep = Vec::new();
         let job = crate::vsm::VsmJob::prepare(
@@ -2662,6 +2742,7 @@ impl Renderer {
                 material: indices[&d.material],
                 double_sided: materials[&d.material].double_sided,
                 blend: materials[&d.material].alpha_mode == AlphaMode::Blend,
+                caster: CasterKind::of(materials[&d.material].alpha_mode),
                 visible: {
                     let (lo, hi) = placements[item].bounds;
                     frustum.sees(&placements[item].world, lo, hi)
@@ -3822,6 +3903,7 @@ impl Drop for Renderer {
         self.garments.destroy(self.device.as_ref());
         self.ui_textures.destroy(self.device.as_ref());
         self.shadow_maps.destroy(self.device.as_ref());
+        self.cascade_layers.destroy(self.device.as_ref());
         self.vsm_res.destroy(self.device.as_ref());
         self.environments.destroy(self.device.as_ref());
         self.visibility_buffer.destroy(self.device.as_ref());
@@ -4174,12 +4256,36 @@ fn append_caster(list: &mut Vec<ShadowDraw>, draw: ShadowDraw) {
         Some(c)
             if c.push.indices == draw.push.indices
                 && c.push.positions == draw.push.positions
+                && c.material == draw.material
                 && c.push.instance + c.instances == draw.push.instance =>
         {
             c.instances += 1;
         }
         _ => list.push(draw),
     }
+}
+
+/// Where the frame's transmittance layers are (M10 10.3): VSM's plan and chunk list, or the
+/// cascades' layer textures.
+fn layer_rows(
+    vsm: Option<&crate::vsm::VsmJob>,
+    cascades: &[crate::shadow_layer::CascadeLayer],
+) -> crate::frame::LayerRows {
+    let mut rows = crate::frame::LayerRows::default();
+    match vsm {
+        Some(job) => {
+            rows.sun = job.layers.sun;
+            rows.vsm = job.layer.as_ref().map(|l| l.list);
+        }
+        None => {
+            rows.sun = !cascades.is_empty();
+            for (k, l) in cascades.iter().take(4).enumerate() {
+                rows.depth[k] = l.depth.1;
+                rows.optical[k] = l.optical.1;
+            }
+        }
+    }
+    rows
 }
 
 /// Whether the first directional light casts shadows.

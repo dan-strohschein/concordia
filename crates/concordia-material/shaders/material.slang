@@ -180,6 +180,15 @@ float3 transmittance<T : IAlbedoTables>(T tables, Closure c, float cos_theta) {
     return saturate((1.0 - specular_energy(tables, c, mu)) * medium * sheen);
 }
 
+// What a blended surface of unlit `color` and coverage `alpha` lets a shadow ray through (M10
+// 10.3, `blended_transmittance`): its hue (colour over its brightest channel; white when black)
+// × (1 − alpha).
+float3 blended_transmittance(float3 color, float alpha) {
+    float top = max3(color);
+    float3 hue = top > 0.0 ? color / top : float3(1.0);
+    return hue * (isnan(alpha) ? 0.0 : saturate(1.0 - alpha));
+}
+
 // Diffuse albedo seen head-on: the medium's share of a dielectric, or a metal's base color.
 float3 albedo_of(Closure c) { return c.base * lerp(1.0 - c.transmittance, float3(1.0), c.metallic); }
 

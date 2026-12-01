@@ -1,8 +1,8 @@
 //! Rust mirrors of shader structs match Slang's reflected layout.
 
 use concordia_render::{
-    CompactPush, CullPush, DrawPush, HzbPush, MeshletPush, ScanAddPush, ScanPush, ShadowPush,
-    TaskPush, shader_dir,
+    CompactPush, CullPush, DrawPush, HzbPush, MeshletPush, ScanAddPush, ScanPush,
+    ShadowMaterialPush, ShadowPush, TaskPush, shader_dir,
 };
 use concordia_shaders::{
     CompileRequest, ShaderCompiler, ShaderStruct, Stage, Target, check_layout,
@@ -40,6 +40,12 @@ fn draw_push_matches_forward_slang() {
 #[test]
 fn shadow_push_matches_forward_slang() {
     check_push::<ShadowPush>("shadow_vs");
+}
+
+/// Cut-out and blended casters' push (M10 10.3).
+#[test]
+fn shadow_material_push_matches_forward_slang() {
+    check_push::<ShadowMaterialPush>("shadow_material_vs");
 }
 
 #[test]

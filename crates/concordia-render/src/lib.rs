@@ -42,6 +42,7 @@ mod representation;
 mod scan;
 mod scene_cache;
 pub mod shadow;
+mod shadow_layer;
 mod shadow_pass;
 pub mod shadow_select;
 mod shape;
@@ -108,7 +109,7 @@ pub use renderer::{
 pub use representation::Representation;
 pub use scan::{ScanAddPush, ScanPush};
 pub use scene_cache::{RenderScene, SceneCache, SceneDelta, SceneItems};
-pub use shadow_pass::ShadowPush;
+pub use shadow_pass::{ShadowMaterialPush, ShadowPush};
 pub use stats::{
     ClosureMergeStats, FrameStats, MaterialDowngrade, MergedOperator, MeshletCounts, RasterPath,
     RenderStatsGet, RenderStatsParams, RenderStatsResult, VfxFrameStats, VfxGpuTime,

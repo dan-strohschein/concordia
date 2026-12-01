@@ -1,6 +1,7 @@
 //! Translucent surfaces (M9 9.8a1), on every backend and both GPU traversals: a blended surface
 //! covers by its alpha (what the renderer's premultiplied blending draws), and shadow rays pass
-//! through blended surfaces by 1 − alpha and through cut-outs below their cutoff.
+//! through blended surfaces by their hue × (1 − alpha) (M10 10.3) and through cut-outs below their
+//! cutoff.
 
 mod common;
 
@@ -154,28 +155,59 @@ fn shaded_floor(backend: &Backend, panels: &[(f32, Material)]) -> Vec3 {
     mean(backend, b, 4)
 }
 
-/// Shadow rays pass through a blended surface by 1 − its alpha (two in a row multiply), through a
-/// cut-out below its cutoff, and not through one above it or an opaque one.
+/// A blended slab of `color` and base alpha `alpha`.
+fn tinted(color: [f32; 3], alpha: f32) -> Material {
+    let mut m = Material::from_slab(Slab {
+        base_color: [color[0], color[1], color[2], alpha],
+        roughness: 0.5,
+        ..Slab::default()
+    });
+    m.alpha_mode = AlphaMode::Blend;
+    m
+}
+
+/// Shadow rays pass through a blended surface by 1 − its alpha, tinted by its hue (its colour over
+/// its brightest channel, M10 10.3: `panel`'s (0.8, 0.6, 0.4) lets (1, 0.75, 0.5) × (1 − alpha)
+/// through; a grey one 1 − alpha), two in a row multiply, through a cut-out below its cutoff, and
+/// not through one above it or an opaque one.
 #[test]
 fn shadow_rays_pass_through_blended_and_cut_out_surfaces() {
     let mask = |alpha| panel(alpha, AlphaMode::Mask { cutoff: 0.5 }, false);
     let blend = |alpha| panel(alpha, AlphaMode::Blend, false);
+    let hue = Vec3::new(1.0, 0.75, 0.5);
     for (name, backend) in all_backends() {
         let open = shaded_floor(&backend, &[]);
         assert!(open.min_element() > 0.5, "{name}: the floor is lit: {open}");
         let cases = [
-            ("blended 0.3", vec![(6.0, blend(0.3))], 0.7),
+            ("blended 0.3", vec![(6.0, blend(0.3))], hue * 0.7),
+            (
+                "grey blended 0.3",
+                vec![(6.0, tinted([0.4; 3], 0.3))],
+                Vec3::splat(0.7),
+            ),
+            (
+                "black blended 0.3",
+                vec![(6.0, tinted([0.0; 3], 0.3))],
+                Vec3::splat(0.7),
+            ),
+            (
+                "red blended 0.4",
+                vec![(6.0, tinted([0.9, 0.3, 0.1], 0.4))],
+                Vec3::new(1.0, 1.0 / 3.0, 1.0 / 9.0) * 0.6,
+            ),
             (
                 "blended 0.3 over blended 0.5",
                 vec![(6.0, blend(0.3)), (7.0, blend(0.5))],
-                0.35,
+                hue * hue * 0.35,
             ),
-            ("cut out", vec![(6.0, mask(0.3))], 1.0),
-            ("masked solid", vec![(6.0, mask(0.8))], 0.0),
+            ("cut out", vec![(6.0, mask(0.3))], Vec3::ONE),
+            ("masked solid", vec![(6.0, mask(0.8))], Vec3::ZERO),
+            // glTF's alphaCutoff: alpha at or above the cutoff is opaque (M10 10.3).
+            ("masked at its cutoff", vec![(6.0, mask(0.5))], Vec3::ZERO),
             (
                 "opaque",
                 vec![(6.0, panel(0.3, AlphaMode::Opaque, false))],
-                0.0,
+                Vec3::ZERO,
             ),
             (
                 "blended under opaque",
@@ -183,13 +215,13 @@ fn shadow_rays_pass_through_blended_and_cut_out_surfaces() {
                     (6.0, blend(0.3)),
                     (7.0, panel(1.0, AlphaMode::Opaque, false)),
                 ],
-                0.0,
+                Vec3::ZERO,
             ),
         ];
         for (what, panels, through) in cases {
             let got = shaded_floor(&backend, &panels);
             for c in 0..3 {
-                let want = through * open[c];
+                let want = through[c] * open[c];
                 assert!(
                     (got[c] - want).abs() <= 1e-3 * open[c],
                     "{name}, {what}: {got}, want {through} × {open}"

@@ -231,3 +231,90 @@ fn unchanged_shadows_are_reused_and_moving_a_caster_redraws_them() {
     );
     assert_ne!(first.rgba, moved.rgba);
 }
+
+/// M10 10.3: opaque shadows are untouched by transmittance layers. The box golden still matches
+/// with no layer allocated; and with a blended panel added inside the casters' bounds (so the maps'
+/// fit is the same), the image equals, byte for byte, the one with the panel casting nothing,
+/// everywhere but under the panel's own shadow (where it is darker), under VSM and CSM.
+#[test]
+fn opaque_shadows_are_bitwise_unchanged() {
+    use concordia_render::vsm::ShadowTechnique;
+    let sun = Vec3::new(0.7, -1.0, -0.7);
+    let mask = concordia_rhi::CapsMask {
+        fragment_atomics: true,
+        ..Default::default()
+    };
+    let vsm = renderer().map(|mut r| {
+        r.set_shadows(ShadowTechnique::vsm);
+        r
+    });
+    let renderers = [
+        (ShadowTechnique::vsm, vsm),
+        (ShadowTechnique::csm, common::renderer_masked(&mask)),
+    ];
+    for (technique, r) in renderers {
+        let Some(mut r) = r else { return };
+        let golden_scene =
+            scene(true, sun, shadows(), Vec3::ZERO, Msaa::X4).render(&mut r, 384, 256);
+        let s = r.stats().shadows;
+        assert_eq!(s.technique, technique, "{s:?}");
+        assert_eq!(s.transmittance_layers, 0, "opaque casters only: {s:?}");
+        // The golden is the default technique's (CSM).
+        if technique == ShadowTechnique::csm {
+            golden("shadow_box_plane_iso", &golden_scene);
+        }
+        let with_panel = |casts: bool| {
+            let mut s = scene(true, sun, shadows(), Vec3::ZERO, Msaa::Off);
+            let mut glass = concordia_assets::Material::from_slab(concordia_assets::Slab {
+                base_color: [0.3, 0.6, 0.9, 0.5],
+                ..concordia_assets::Slab::default()
+            });
+            glass.alpha_mode = concordia_assets::AlphaMode::Blend;
+            glass.double_sided = true;
+            let glass = s.material("glass", glass);
+            let id = s.mesh(
+                "plane",
+                glass,
+                Vec3::new(-4.0, 1.5, 4.0),
+                Quat::IDENTITY,
+                Vec3::splat(2.0),
+            );
+            let mut m = s
+                .world
+                .get::<concordia_assets::MeshRenderer>(id)
+                .unwrap()
+                .clone();
+            m.cast_shadows = casts;
+            s.world.insert(id, m).unwrap();
+            s
+        };
+        let open = scene(true, sun, None, Vec3::ZERO, Msaa::Off).render(&mut r, 384, 256);
+        let casting = with_panel(true).render(&mut r, 384, 256);
+        assert_eq!(r.stats().shadows.transmittance_layers, 1, "the sun's layer");
+        let not_casting = with_panel(false).render(&mut r, 384, 256);
+        let (mut box_shadow, mut tinted) = (0, 0);
+        for ((a, b), lit) in casting
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(not_casting.rgba.as_chunks::<4>().0)
+            .zip(open.rgba.as_chunks::<4>().0)
+        {
+            let in_box_shadow = b[0] + 20 < lit[0];
+            if in_box_shadow {
+                box_shadow += 1;
+                assert_eq!(a, b, "{technique:?}: the box's shadow is unchanged");
+            } else if a != b {
+                tinted += 1;
+                assert!(
+                    (0..3).all(|c| a[c] <= b[c]),
+                    "{technique:?}: only the panel's shadow differs, darker: {a:?} vs {b:?}"
+                );
+            }
+        }
+        eprintln!("{technique:?}: box shadow {box_shadow} px equal; panel shadow {tinted} px");
+        assert!(box_shadow > 500, "{technique:?}: the box shadows the floor");
+        assert!(tinted > 100, "{technique:?}: the panel shadows the floor");
+    }
+}
