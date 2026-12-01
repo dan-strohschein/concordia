@@ -16,7 +16,7 @@ Effect(
                     facing: Camera,
                     flipbook: None,
                     lighting: Unlit,
-                    material: "asset:01a22f9f-5513-755b-9887-87139c92e6b8",
+                    material: "asset:01a2324a-a3dd-75f5-be88-9b23ec97433b",
                     size_attr: "size",
                     soft_fade: None,
                     sort: None,

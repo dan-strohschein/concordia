@@ -1,0 +1,28 @@
+Material(
+    alpha_mode: Blend,
+    double_sided: true,
+    nodes: {
+        "surface": Slab((
+            base_color: (0.45, 0.7, 1.0, 1.0),
+            base_color_texture: Some("asset:01a2324a-a3d9-718f-9ca3-ea3e53178d4c"),
+            emissive: (0.45, 0.7, 1.0),
+            emissive_strength: 50.0,
+            emissive_texture: None,
+            fuzz: None,
+            haze: None,
+            metallic: 0.0,
+            metallic_roughness_texture: None,
+            normal_scale: 1.0,
+            normal_texture: None,
+            occlusion_strength: 1.0,
+            occlusion_texture: None,
+            roughness: 0.8,
+            specular: 0.5,
+            subsurface: None,
+            thin_film: None,
+            transmittance: (0.0, 0.0, 0.0),
+        )),
+    },
+    root: "surface",
+    unlit: true,
+)

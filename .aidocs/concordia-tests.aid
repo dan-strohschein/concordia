@@ -1195,7 +1195,7 @@
 ---
 
 @fn Quarry.fresh
-@purpose Copies the example as git holds it (generated meshes left out), stages the mannequin, restores the generated meshes...
+@purpose Copies the example as git holds it (generated files left out), stages the mannequin, restores the generated files...
 @sig () -> Quarry
 @calls [Quarry.fresh_with]
 @source_file tests/src/quarry.rs
@@ -1543,7 +1543,7 @@
   _dir: TempDir
 @methods new, on, define, run, read
 @source_file tests/src/sparx.rs
-@source_line 233
+@source_line 241
 
 ---
 
@@ -1552,7 +1552,7 @@
 @sig () -> SparxRig?
 @calls [SparxRig.on, test_device]
 @source_file tests/src/sparx.rs
-@source_line 267
+@source_line 275
 
 ---
 
@@ -1561,7 +1561,7 @@
 @sig (device: Arc[dyn Device]) -> SparxRig?
 @calls [concordia-testkit.shader_compiler, concordia-render/sparx.SparxSim.new, concordia-sparx/codegen.KernelStore.new]
 @source_file tests/src/sparx.rs
-@source_line 272
+@source_line 280
 
 ---
 
@@ -1570,7 +1570,7 @@
 @sig (mut self, name: str, effect: Effect, emitter: str) -> DefinitionId
 @calls [concordia-render/sparx.SparxKernelCompiler.new, concordia-testkit.shader_compiler, concordia-render/sparx.SparxSim.define, effect_path, concordia-sparx/codegen.KernelInputs.builtins]
 @source_file tests/src/sparx.rs
-@source_line 285
+@source_line 293
 
 ---
 
@@ -1579,7 +1579,7 @@
 @sig (mut self, input: FrameInput) -> usize
 @calls [concordia-render/sparx.SparxSim.frame, submit, concordia-rhi.Device.destroy_buffer]
 @source_file tests/src/sparx.rs
-@source_line 300
+@source_line 308
 
 ---
 
@@ -1588,7 +1588,7 @@
 @sig (self, def: DefinitionId) -> SliceState?
 @calls [concordia-render/sparx.SparxSim.definition, concordia-render/sparx.Definition.pool, download, concordia-render/sparx.Definition.alive_list, concordia-render/sparx.Definition.layout, concordia-sparx.AttributeLayout.regions, decode]
 @source_file tests/src/sparx.rs
-@source_line 310
+@source_line 318
 
 ---
 
@@ -1601,7 +1601,7 @@
   particles: [(u32, dict[str, Value])] — Live particles in list order
 @implements [Debug, Clone, PartialEq]
 @source_file tests/src/sparx.rs
-@source_line 244
+@source_line 252
 
 ---
 
@@ -2217,10 +2217,10 @@
 ---
 
 @fn remove_generated
-@purpose Removes the generated meshes from a copy (git doesn't hold them), so a restore must make them
+@purpose Removes the generated meshes and textures from a copy (git doesn't hold them), so a restore must make them
 @sig (root: Path) -> None
 @source_file tests/src/quarry.rs
-@source_line 266
+@source_line 267
 
 ---
 
@@ -2229,7 +2229,7 @@
 @sig (root: Path) -> (Engine, SessionId)
 @calls [engine_with]
 @source_file tests/src/quarry.rs
-@source_line 280
+@source_line 284
 
 ---
 
@@ -2238,7 +2238,7 @@
 @sig (root: Path, configure: fn(EngineConfig) -> None) -> (Engine, SessionId)
 @calls [concordia-app.Project.load, concordia-app.Project.engine_config, concordia-api.Engine.new, concordia-api.Engine.open_session]
 @source_file tests/src/quarry.rs
-@source_line 285
+@source_line 289
 
 ---
 
@@ -2453,9 +2453,17 @@
 @fn flame
 @purpose One flame frame's coverage at (u, v): u across in [-1, 1], v up in [0, 1]
 @sig (u: f32, v: f32, frame: u32) -> f32
-@calls [value_noise]
+@calls [value_noise, smooth]
 @source_file tests/src/sparx.rs
 @source_line 145
+
+---
+
+@fn smooth
+@purpose Smoothstep of `t` clamped to [0, 1]
+@sig (t: f32) -> f32
+@source_file tests/src/sparx.rs
+@source_line 159
 
 ---
 
@@ -2464,7 +2472,7 @@
 @sig () -> (u32, bytes)
 @calls [flame]
 @source_file tests/src/sparx.rs
-@source_line 158
+@source_line 166
 
 ---
 
@@ -2473,7 +2481,7 @@
 @sig () -> bytes
 @calls [flame_flipbook]
 @source_file tests/src/sparx.rs
-@source_line 180
+@source_line 188
 
 ---
 
@@ -2482,7 +2490,7 @@
 @sig (project: Path) -> None ! io.Error
 @calls [flame_flipbook_png]
 @source_file tests/src/sparx.rs
-@source_line 194
+@source_line 202
 
 ---
 
@@ -2491,7 +2499,7 @@
 @sig (project: Path) -> None ! str
 @calls [write_flipbook, concordia-gen.restore, concordia-gen.ProviderRegistry.procedural]
 @source_file tests/src/sparx.rs
-@source_line 206
+@source_line 214
 
 ---
 
@@ -2500,7 +2508,7 @@
 @sig () -> Arc[dyn Device]?
 @calls [concordia-rhi-select.choose_from_env, concordia-rhi-select.new_headless, concordia-testkit.device_required]
 @source_file tests/src/sparx.rs
-@source_line 254
+@source_line 262
 
 ---
 
@@ -2509,7 +2517,7 @@
 @sig (key: u64, def: DefinitionId, emitter: str, seed: u64, params: dict[str, Value]) -> SimInstance
 @calls [concordia-sparx/engine.fixed_seed]
 @source_file tests/src/sparx.rs
-@source_line 344
+@source_line 352
 
 ---
 
@@ -2517,7 +2525,7 @@
 @purpose Particle steps `first..first + n` of `dt`, numbered as ticks
 @sig (first: u64, n: u64, dt: f32) -> [ParticleStep]
 @source_file tests/src/sparx.rs
-@source_line 366
+@source_line 374
 
 ---
 
@@ -2525,7 +2533,7 @@
 @purpose An attribute's value from its words
 @sig (ty: AttrType, w: [u32]) -> Value
 @source_file tests/src/sparx.rs
-@source_line 377
+@source_line 385
 
 ---
 
@@ -2533,7 +2541,7 @@
 @purpose A value's components as `f64`
 @sig (v: Value) -> [f64]
 @source_file tests/src/sparx.rs
-@source_line 390
+@source_line 398
 
 ---
 
@@ -2542,7 +2550,7 @@
 @sig (device: dyn Device, list: CommandList) -> None
 @calls [concordia-rhi.Device.submit, concordia-rhi.Device.wait_idle]
 @source_file tests/src/sparx.rs
-@source_line 402
+@source_line 410
 
 ---
 
@@ -2551,7 +2559,7 @@
 @sig (device: dyn Device, buffer: Buffer, bytes: u64) -> [u32]
 @calls [concordia-rhi.Device.create_buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, submit, concordia-rhi.Device.read_buffer, concordia-rhi.Device.destroy_buffer]
 @source_file tests/src/sparx.rs
-@source_line 415
+@source_line 423
 
 ---
 

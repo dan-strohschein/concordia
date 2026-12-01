@@ -11,18 +11,20 @@ use concordia_core::id::EntityId;
 use concordia_core::math::Vec3;
 use concordia_destruction::{Breakable, Fragment};
 use concordia_gen::mesh::MeshRequest;
+use concordia_gen::texture::{Mask, Pattern, TextureRequest};
 use concordia_physics::{BodyKind, RigidBody};
 use concordia_scene::builtin::Transform;
 use concordia_tests::quarry::{self, Quarry};
 use serde_json::json;
 
 /// The generated files, as the builder makes them.
-const GENERATED: [&str; 5] = [
+const GENERATED: [&str; 6] = [
     "assets/garments/cape.glb",
     "assets/garments/skirt.glb",
     "assets/meshes/ball.glb",
     "assets/meshes/ground.glb",
     "assets/meshes/wall.glb",
+    "assets/textures/glow.png",
 ];
 
 /// Every fragment in play: (entity, fragment, rigid body kind).
@@ -45,7 +47,8 @@ fn translation(q: &Quarry, e: EntityId) -> Vec3 {
         .translation
 }
 
-/// A clean copy (no meshes, no DDC) restores the five generated meshes through `gen.restore`,
+/// A clean copy (no meshes, no DDC) restores the five generated meshes and the chips' glow
+/// texture through `gen.restore`,
 /// and its scene holds the ground, the wall, the projectile, the camera, the sun and the
 /// mannequin wearing its cape and skirt.
 #[test]
@@ -210,8 +213,9 @@ fn quarry_mannequin_walks_with_both_garments_simulating() {
 }
 
 /// Restoring is deterministic: two clean copies make the same bytes, equal to every sidecar's
-/// recorded hash; the sidecars' recipes are the spec's (the panels bound by joint name to the
-/// mannequin's skin, the model folded into their inputs); and the scene's meshes are those files.
+/// recorded hash; the chips' texture is a radially masked glow; the meshes' recipes are the
+/// spec's (the panels bound by joint name to the mannequin's skin, the model folded into their
+/// inputs); and the scene's meshes are those files.
 #[test]
 fn quarry_restoring_is_deterministic() {
     let (a, b) = (Quarry::fresh(), Quarry::fresh());
@@ -229,6 +233,15 @@ fn quarry_restoring_is_deterministic() {
             Some(concordia_gen::restore::output_hash(&x).as_str()),
             "{path}"
         );
+        if path.ends_with(".png") {
+            let texture: TextureRequest = serde_json::from_value(recipe.request.clone()).unwrap();
+            assert_eq!(
+                (texture.pattern, texture.mask),
+                (Pattern::Flat, Some(Mask::Radial)),
+                "{path}: the chips' soft glow"
+            );
+            continue;
+        }
         let request: MeshRequest = serde_json::from_value(recipe.request.clone()).unwrap();
         recipes.insert(path, (request, recipe));
     }
@@ -319,7 +332,7 @@ fn quarry_debris_burst_flies_with_the_piece_it_broke_from() {
     }
     let chips = effect.emitters.get_mut("chips").expect("the chips emitter");
     chips.update_stack.clear();
-    let (slowest, fastest, angle) = (0.5f32, 2.5f32, 0.9f32);
+    let (slowest, fastest, angle) = cone_args(chips);
     let cone = (slowest + fastest) / 2.0 * (1.0 + angle.cos()) / 2.0;
     let blow = Vec3::new(0.0, 0.0, -1.0);
     let mean_velocity = |linear: Vec3, angular: Vec3| {
@@ -368,9 +381,26 @@ fn quarry_debris_burst_flies_with_the_piece_it_broke_from() {
     );
 }
 
+/// The chips' `init_velocity_cone` speeds and angle (literals), so the expected mean follows the
+/// content.
+fn cone_args(chips: &concordia_sparx::format::Emitter) -> (f32, f32, f32) {
+    use concordia_sparx::format::{ParamValue, Value};
+    let cone = chips
+        .spawn_stack
+        .iter()
+        .find(|m| m.module == "builtin:vfx-module/init_velocity_cone")
+        .expect("the chips' velocity cone");
+    let arg = |name: &str| match cone.args.get(name) {
+        Some(ParamValue::Lit(Value::F32(v))) => *v,
+        other => panic!("the cone's {name} is a literal: {other:?}"),
+    };
+    (arg("slowest"), arg("fastest"), arg("angle"))
+}
+
 /// How far a 4,096-particle burst's mean velocity may be from its expected mean (m/s): the cone's
-/// sampling error and the spin's `ω × position` over a 0.2 m sphere. Measured: 0.0103 moving,
-/// 0.0063 still (seed 0).
+/// sampling error and the spin's `ω × position` over a 0.2 m sphere. Measured: 0.0073 moving,
+/// 0.0015 still (seed 0; 0.0103 and 0.0063 with the wider 0.9 rad cone before the M11 post-close
+/// tuning).
 const BURST_MEAN_BOUND: f32 = 0.025;
 
 /// The follow-up to 11.8b, break bursts on in the quarry: the shot raises chips at its breaks, on

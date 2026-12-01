@@ -5,8 +5,8 @@ Material(
         "surface": Slab((
             base_color: (0.3, 0.29, 0.28, 0.6),
             base_color_texture: Some("asset:01a22f9f-3dd6-726f-bee1-68d6fd7d04c9"),
-            emissive: (0.0, 0.0, 0.0),
-            emissive_strength: 1.0,
+            emissive: (0.3, 0.29, 0.28),
+            emissive_strength: 18.0,
             emissive_texture: None,
             fuzz: None,
             haze: None,

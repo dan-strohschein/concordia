@@ -9,7 +9,7 @@
   BLENDER_PATH: str — read by BlenderProvider.executable
   PATH: str — read by BlenderConfig.default_candidates
 @aid_version 0.2
-@code_version git:bfd42646
+@code_version git:20b35e0a
 
 ---
 
@@ -855,7 +855,7 @@
 @methods id, kind, version, extensions, request_schema, generate
 @implements [Debug, Clone, Copy, Default, ContentProvider]
 @source_file crates/concordia-gen/src/music.rs
-@source_line 171
+@source_line 172
 
 ---
 
@@ -863,7 +863,7 @@
 @sig (self) -> str
 @trait_impl ContentProvider
 @source_file crates/concordia-gen/src/music.rs
-@source_line 174
+@source_line 175
 
 ---
 
@@ -871,7 +871,7 @@
 @sig (self) -> GenKind
 @trait_impl ContentProvider
 @source_file crates/concordia-gen/src/music.rs
-@source_line 177
+@source_line 178
 
 ---
 
@@ -879,7 +879,7 @@
 @sig (self) -> u32
 @trait_impl ContentProvider
 @source_file crates/concordia-gen/src/music.rs
-@source_line 180
+@source_line 181
 
 ---
 
@@ -887,7 +887,7 @@
 @sig (self) -> [str]
 @trait_impl ContentProvider
 @source_file crates/concordia-gen/src/music.rs
-@source_line 183
+@source_line 184
 
 ---
 
@@ -896,7 +896,7 @@
 @calls [concordia-reflect.schema_for, concordia-reflect.Reflect.type_info]
 @trait_impl ContentProvider
 @source_file crates/concordia-gen/src/music.rs
-@source_line 186
+@source_line 187
 
 ---
 
@@ -905,7 +905,7 @@
 @calls [GenError.invalid, music::render, encode]
 @trait_impl ContentProvider
 @source_file crates/concordia-gen/src/music.rs
-@source_line 189
+@source_line 190
 
 ---
 
@@ -1363,9 +1363,21 @@
   size: u32 — Width and height in pixels (a power of two, 4–4096)
   pattern: Pattern — What to draw
   colors: [[u8; 4]; 2] — The colours at 0 and 1 (RGBA8)
+  mask: Mask? — A mask over the pattern (default none)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-gen/src/texture.rs
 @source_line 15
+
+---
+
+@type Mask
+@kind enum
+@purpose A mask fading the pattern toward the first colour
+@variants
+  | Radial — Full at the centre, smoothly to none at the inscribed circle (and beyond): a particle sprite's soft edge
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-gen/src/texture.rs
+@source_line 29
 
 ---
 
@@ -1376,9 +1388,10 @@
   | Noise(kind: NoiseKind, cells: u32, octaves: u32) — Tileable fractal noise
   | Checker(cells: u32) — A checkerboard of `cells` × `cells` squares (cells divides the size)
   | Stripes(count: u32) — Vertical stripes, alternating colours (count divides the size)
+  | Flat — The second colour everywhere (a glow under a radial mask)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-gen/src/texture.rs
-@source_line 26
+@source_line 37
 
 ---
 
@@ -1390,7 +1403,7 @@
   | Worley — Distance to the nearest of one seeded point per cell
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-gen/src/texture.rs
-@source_line 50
+@source_line 63
 
 ---
 
@@ -1400,7 +1413,7 @@
 @methods id, kind, version, extensions, request_schema, generate
 @implements [Debug, Clone, Copy, Default, ContentProvider]
 @source_file crates/concordia-gen/src/texture.rs
-@source_line 200
+@source_line 228
 
 ---
 
@@ -1408,7 +1421,7 @@
 @sig (self) -> str
 @trait_impl ContentProvider
 @source_file crates/concordia-gen/src/texture.rs
-@source_line 203
+@source_line 231
 
 ---
 
@@ -1416,7 +1429,7 @@
 @sig (self) -> GenKind
 @trait_impl ContentProvider
 @source_file crates/concordia-gen/src/texture.rs
-@source_line 206
+@source_line 234
 
 ---
 
@@ -1424,7 +1437,7 @@
 @sig (self) -> u32
 @trait_impl ContentProvider
 @source_file crates/concordia-gen/src/texture.rs
-@source_line 209
+@source_line 237
 
 ---
 
@@ -1432,7 +1445,7 @@
 @sig (self) -> [str]
 @trait_impl ContentProvider
 @source_file crates/concordia-gen/src/texture.rs
-@source_line 212
+@source_line 240
 
 ---
 
@@ -1441,7 +1454,7 @@
 @calls [concordia-reflect.schema_for, concordia-reflect.Reflect.type_info]
 @trait_impl ContentProvider
 @source_file crates/concordia-gen/src/texture.rs
-@source_line 215
+@source_line 243
 
 ---
 
@@ -1450,7 +1463,7 @@
 @calls [GenError.invalid, texture::render, png]
 @trait_impl ContentProvider
 @source_file crates/concordia-gen/src/texture.rs
-@source_line 218
+@source_line 246
 
 ---
 
@@ -1703,7 +1716,7 @@
 @sig (s: Score, seed: u64) -> ([f32], u64, u64) ! GenError
 @calls [music::check, Noise.new, voice, normalize]
 @source_file crates/concordia-gen/src/music.rs
-@source_line 142
+@source_line 143
 
 ---
 
@@ -1847,7 +1860,7 @@
 @sig (field: str, n: u32, size: u32) -> None ! GenError
 @calls [GenError.invalid]
 @source_file crates/concordia-gen/src/texture.rs
-@source_line 57
+@source_line 70
 
 ---
 
@@ -1855,7 +1868,7 @@
 @sig (r: TextureRequest) -> None ! GenError
 @calls [GenError.invalid, divides]
 @source_file crates/concordia-gen/src/texture.rs
-@source_line 67
+@source_line 80
 
 ---
 
@@ -1863,14 +1876,14 @@
 @purpose A 32-bit hash of a wrapped lattice point
 @sig (x: i64, y: i64, period: i64, seed: u64) -> u32
 @source_file crates/concordia-gen/src/texture.rs
-@source_line 91
+@source_line 105
 
 ---
 
 @fn unit
 @sig (h: u32) -> f32
 @source_file crates/concordia-gen/src/texture.rs
-@source_line 103
+@source_line 117
 
 ---
 
@@ -1879,7 +1892,7 @@
 @sig (u: f32, v: f32, period: i64, seed: u64) -> f32
 @calls [unit, hash]
 @source_file crates/concordia-gen/src/texture.rs
-@source_line 108
+@source_line 122
 
 ---
 
@@ -1888,7 +1901,7 @@
 @sig (u: f32, v: f32, period: i64, seed: u64) -> f32
 @calls [hash, unit]
 @source_file crates/concordia-gen/src/texture.rs
-@source_line 120
+@source_line 134
 
 ---
 
@@ -1897,23 +1910,31 @@
 @sig (r: TextureRequest, x: u32, y: u32, seed: u64) -> f32
 @calls [value, worley]
 @source_file crates/concordia-gen/src/texture.rs
-@source_line 135
+@source_line 149
+
+---
+
+@fn mask
+@purpose The mask's weight at pixel (x, y): 1 without one
+@sig (r: TextureRequest, x: u32, y: u32) -> f32
+@source_file crates/concordia-gen/src/texture.rs
+@source_line 181
 
 ---
 
 @fn texture::render
 @purpose RGBA8 pixels of `r`, row by row
 @sig (r: TextureRequest, seed: u64) -> bytes ! GenError
-@calls [texture::check, sample]
+@calls [texture::check, sample, mask]
 @source_file crates/concordia-gen/src/texture.rs
-@source_line 166
+@source_line 194
 
 ---
 
 @fn png
 @sig (size: u32, rgba: bytes) -> bytes ! GenError
 @source_file crates/concordia-gen/src/texture.rs
-@source_line 181
+@source_line 209
 
 ---
 

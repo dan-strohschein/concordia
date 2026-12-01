@@ -1,6 +1,6 @@
 //! Tileable textures on the CPU: value and Worley noise (fractal octaves) and patterns, mapped
 //! between two colours, as RGBA8 PNG. Noise lattices wrap at the image's edge, so the texture
-//! tiles without a seam.
+//! tiles without a seam, unless a radial mask fades it to the first colour (a soft sprite).
 
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
@@ -19,6 +19,17 @@ pub struct TextureRequest {
     pub pattern: Pattern,
     /// The colours at 0 and 1 (RGBA8).
     pub colors: [[u8; 4]; 2],
+    /// A mask over the pattern (default none).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mask: Option<Mask>,
+}
+
+/// A mask fading the pattern toward the first colour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub enum Mask {
+    /// Full at the centre, smoothly to none at the inscribed circle (and beyond): a particle
+    /// sprite's soft edge.
+    Radial,
 }
 
 /// What a texture shows.
@@ -43,6 +54,8 @@ pub enum Pattern {
         /// Stripes across.
         count: u32,
     },
+    /// The second colour everywhere (a glow under a radial mask).
+    Flat,
 }
 
 /// A noise basis.
@@ -83,6 +96,7 @@ fn check(r: &TextureRequest) -> Result<(), GenError> {
         }
         Pattern::Checker { cells } => divides("cells", *cells, r.size)?,
         Pattern::Stripes { count } => divides("count", *count, r.size)?,
+        Pattern::Flat => {}
     }
     Ok(())
 }
@@ -159,6 +173,20 @@ fn sample(r: &TextureRequest, x: u32, y: u32, seed: u64) -> f32 {
             ((x / cell + y / cell) % 2) as f32
         }
         Pattern::Stripes { count } => ((x / (r.size / count)) % 2) as f32,
+        Pattern::Flat => 1.0,
+    }
+}
+
+/// The mask's weight at pixel (x, y): 1 without one.
+fn mask(r: &TextureRequest, x: u32, y: u32) -> f32 {
+    match r.mask {
+        None => 1.0,
+        Some(Mask::Radial) => {
+            let half = r.size as f32 / 2.0;
+            let (dx, dy) = (x as f32 + 0.5 - half, y as f32 + 0.5 - half);
+            let t = (1.0 - (dx * dx + dy * dy).sqrt() / half).clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
+        }
     }
 }
 
@@ -169,7 +197,7 @@ pub(crate) fn render(r: &TextureRequest, seed: u64) -> Result<Vec<u8>, GenError>
     let mut out = Vec::with_capacity((r.size * r.size * 4) as usize);
     for y in 0..r.size {
         for x in 0..r.size {
-            let t = sample(r, x, y, seed).clamp(0.0, 1.0);
+            let t = (sample(r, x, y, seed) * mask(r, x, y)).clamp(0.0, 1.0);
             out.extend((0..4).map(|i| {
                 (f32::from(a[i]) + (f32::from(b[i]) - f32::from(a[i])) * t).round() as u8
             }));

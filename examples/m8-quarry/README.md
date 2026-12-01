@@ -21,8 +21,9 @@ fixed recipes, so the M8 gate needs no port content.
 - **Light and camera:** a sun from behind the launcher, and a camera beside it seeing the wall,
   the ball's path and the mannequin.
 
-The `.glb` files are not in git. Each sidecar records its recipe (provider, version, request,
-seed) and the BLAKE3 of the bytes it makes; `gen.restore` remakes missing files and checks them
+The `.glb` files and the break chips' glow texture (`assets/textures/glow.png`) are not in git.
+Each sidecar records its recipe (provider, version, request, seed) and the BLAKE3 of the bytes it
+makes; `gen.restore` remakes missing files and checks them
 against that hash. The panels' recipes also fold in the mannequin's model, so a changed model is
 noticed. The mannequin itself is not in git either: `just quarry-build` and the tests copy it in
 from `tests/fixtures/character` (`concordia_tests::quarry::stage_character`).

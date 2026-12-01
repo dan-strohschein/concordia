@@ -4,9 +4,9 @@ Material(
     nodes: {
         "surface": Slab((
             base_color: (0.7, 0.85, 1.0, 1.0),
-            base_color_texture: None,
+            base_color_texture: Some("asset:01a2324a-a3d9-718f-9ca3-ea3e53178d4c"),
             emissive: (0.7, 0.85, 1.0),
-            emissive_strength: 20.0,
+            emissive_strength: 2.0,
             emissive_texture: None,
             fuzz: None,
             haze: None,

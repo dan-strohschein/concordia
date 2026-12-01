@@ -289,8 +289,9 @@ ForwardOut sparx_sprite_fs(SpriteOut i, uniform SparxDrawPush push) {
     } else if (frame.debug.x == MODE_GI_ONLY) {
         shown = float3(0.0); // unlit: no indirect light (9.8b1's `gi_only` shows unlit surfaces black)
     } else {
-        // Unlit: the material's albedo plus its emission, as the forward pass draws unlit surfaces.
-        shown = (albedo_of(c) + c.emissive) * cover;
+        // Unlit: the material's albedo plus its emission, read as luminance and exposed like light
+        // (scene-referred, ADR-0102's 2026-12-01 amendment; forward's unlit surfaces aren't).
+        shown = (albedo_of(c) + c.emissive) * asfloat(frame.debug.y) * cover;
     }
     // Additive light adds no fog of its own: the fog only dims it.
     shown = fogged(frame, i.position, i.world, shown, additive ? 0.0 : alpha);

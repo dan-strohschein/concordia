@@ -135,3 +135,83 @@ fn bad_texture_requests_are_refused() {
         assert!(err.contains(field), "{request}: {err}");
     }
 }
+
+/// The largest step in channel `c` between horizontal or vertical neighbours.
+fn largest_step(p: &[[u8; 4]], w: usize, c: usize) -> i32 {
+    let at = |x: usize, y: usize| i32::from(p[y * w + x][c]);
+    (0..w)
+        .flat_map(|y| (0..w - 1).map(move |x| (x, y)))
+        .map(|(x, y)| {
+            (at(x, y) - at(x + 1, y))
+                .abs()
+                .max((at(y, x) - at(y, x + 1)).abs())
+        })
+        .max()
+        .unwrap()
+}
+
+/// The largest alpha on the ring of pixels at least `from` (a share of the half size) from the
+/// centre, and the alpha at the centre.
+fn ring_and_centre_alpha(p: &[[u8; 4]], w: usize, from: f32) -> (u8, u8) {
+    let half = w as f32 / 2.0;
+    let ring = (0..w * w)
+        .filter(|i| {
+            let (x, y) = ((i % w) as f32 + 0.5 - half, (i / w) as f32 + 0.5 - half);
+            (x * x + y * y).sqrt() >= from * half
+        })
+        .map(|i| p[i][3])
+        .max()
+        .unwrap();
+    (ring, p[(w / 2) * w + w / 2][3])
+}
+
+/// A radial mask makes a soft sprite (the particles' smoke puff, M11 post-close fix): the noise
+/// fades to the first colour (clear) toward a circle's edge, so the quad's border and corners
+/// are clear, the centre isn't, and no neighbouring texels step by more than a few levels.
+#[test]
+fn radial_mask_fades_noise_to_clear_at_the_edge() {
+    let request = |mask: Value| {
+        let mut r = json!({"size": 128, "pattern": {"Noise": {"kind": "Value", "cells": 4, "octaves": 3}},
+                           "colors": [[255, 255, 255, 0], [228, 226, 222, 255]]});
+        if !mask.is_null() {
+            r["mask"] = mask;
+        }
+        r
+    };
+    let (plain, w, _) = generate(request(Value::Null), 11);
+    let (masked, _, _) = generate(request(json!("Radial")), 11);
+    let w = w as usize;
+    let (plain_ring, _) = ring_and_centre_alpha(&plain, w, 0.95);
+    let (ring, centre) = ring_and_centre_alpha(&masked, w, 0.95);
+    assert!(
+        plain_ring > 64,
+        "unmasked noise reaches the edge: {plain_ring}"
+    );
+    assert!(ring <= 2, "masked: alpha {ring} near the edge (want ≤ 2)");
+    assert!(centre >= 64, "masked: alpha {centre} at the centre");
+    let step = largest_step(&masked, w, 3);
+    assert!(
+        step <= 16,
+        "masked: alpha steps by {step} between neighbours"
+    );
+}
+
+/// `Flat` is the second colour everywhere; under a radial mask it is a soft round glow (the
+/// sparks', embers' and motes' sprite): full at the centre, clear at the edge, smooth between.
+#[test]
+fn flat_pattern_under_a_radial_mask_is_a_soft_glow() {
+    let colors = json!([[255, 255, 255, 0], [255, 255, 255, 255]]);
+    let (flat, w, _) = generate(json!({"size": 64, "pattern": "Flat", "colors": colors}), 0);
+    assert!(flat.iter().all(|p| *p == [255, 255, 255, 255]));
+    let (glow, w2, _) = generate(
+        json!({"size": 64, "pattern": "Flat", "colors": colors, "mask": "Radial"}),
+        0,
+    );
+    assert_eq!(w, w2);
+    let w = w as usize;
+    let (ring, centre) = ring_and_centre_alpha(&glow, w, 0.95);
+    assert!(ring <= 2, "glow: alpha {ring} near the edge");
+    assert!(centre >= 250, "glow: alpha {centre} at the centre");
+    let step = largest_step(&glow, w, 3);
+    assert!(step <= 16, "glow: alpha steps by {step} between neighbours");
+}
