@@ -1075,7 +1075,7 @@ impl Renderer {
     /// that can't run virtual shadow maps; M4 4.7).
     pub fn set_shadows(&mut self, technique: crate::vsm::ShadowTechnique) {
         if technique != self.shadow_technique {
-            self.vsm_res.cache.reset(crate::vsm::CacheReset::Technique);
+            self.vsm_res.reset(crate::vsm::CacheReset::Technique);
         }
         self.shadow_technique = technique;
     }
@@ -1114,7 +1114,7 @@ impl Renderer {
     /// Clears the virtual shadow maps' kept pages before the next frame (a scene opened or re-sent;
     /// camera cuts keep them, M4 4.7b).
     pub fn reset_shadow_cache(&mut self) {
-        self.vsm_res.cache.reset(crate::vsm::CacheReset::Scene);
+        self.vsm_res.reset(crate::vsm::CacheReset::Scene);
     }
 
     /// Sets the virtual shadow maps' pool, levels and biases (`[render.vsm]`); refuses values out
@@ -2459,7 +2459,8 @@ impl Renderer {
         keep.into_iter().for_each(|b| {
             frame.keep(b);
         });
-        self.stats.shadows.cache_reset = self.vsm_res.cache.last_reset();
+        self.stats.shadows.cache_reset = self.vsm_res.last_reset();
+        self.stats.shadows.view_tables = self.vsm_res.view_tables() as u64;
         Ok(job)
     }
 

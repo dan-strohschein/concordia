@@ -147,7 +147,10 @@ fn smrt_softens_a_sized_light_shadow() {
         let hard = shot(&mut r, wall_scene(0.0, true));
         let soft = shot(&mut r, wall_scene(0.3, true));
         let differ = common::differing(&hard, &soft, 8);
-        assert!(differ > 30, "SMRT softens the shadow: {differ} pixels changed");
+        assert!(
+            differ > 30,
+            "SMRT softens the shadow: {differ} pixels changed"
+        );
     }
 }
 
@@ -169,7 +172,11 @@ fn pcss_stays_the_low_tier() {
             },
         );
         let pcss = shot(&mut r, wall_scene(0.3, true));
-        assert_eq!(common::differing(&default, &pcss, 0), 0, "PCSS is the default");
+        assert_eq!(
+            common::differing(&default, &pcss, 0),
+            0,
+            "PCSS is the default"
+        );
         with_settings(&mut r, smrt());
         let smrt = shot(&mut r, wall_scene(0.3, true));
         assert!(
@@ -205,6 +212,9 @@ fn pcss_penumbra_widens_with_the_local_lights_radius() {
         let small = penumbra_width(&shot(&mut r, wall_of(0.5, 0.1, true)), &lit, &dark);
         let large = penumbra_width(&shot(&mut r, wall_of(0.5, 0.4, true)), &lit, &dark);
         println!("PCSS penumbra: 0.1 m {small} px, 0.4 m {large} px");
-        assert!(large >= 2 * small.max(3), "0.1 m: {small} px, 0.4 m: {large} px");
+        assert!(
+            large >= 2 * small.max(3),
+            "0.1 m: {small} px, 0.4 m: {large} px"
+        );
     }
 }

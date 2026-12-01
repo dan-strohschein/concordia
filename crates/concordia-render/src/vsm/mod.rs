@@ -16,6 +16,7 @@ mod stats;
 mod table;
 #[cfg(test)]
 pub(crate) mod testing;
+mod views;
 
 pub use api::{RenderSetShadows, RenderSetShadowsParams, RenderSetShadowsResult};
 pub use bin::caster_sphere;

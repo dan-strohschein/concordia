@@ -518,6 +518,26 @@ fn soft_samples_parse_and_reject_out_of_range() {
     }
 }
 
+/// `[render.vsm] views` (M10 10.6): 2 page tables by default, 1..=16, refused beyond (the error
+/// names the field), and checked by `validate` too.
+#[test]
+fn views_parse_and_reject_out_of_range() {
+    assert_eq!(VsmSettings::default().views, 2);
+    let parsed: VsmSettings = toml::from_str("views = 4").unwrap();
+    assert_eq!(parsed.views, 4);
+    for bad in ["views = 0", "views = 17"] {
+        let err = toml::from_str::<VsmSettings>(bad).unwrap_err();
+        assert!(err.to_string().contains("views"), "{err}");
+    }
+    let err = VsmSettings {
+        views: 0,
+        ..VsmSettings::default()
+    }
+    .validate()
+    .unwrap_err();
+    assert!(err.contains("views"), "{err}");
+}
+
 /// `[render.vsm] soft_shadows`, `smrt_rays` and `smrt_steps` (M10 10.4, ADR-0222): PCSS by default
 /// (the low tier), SMRT opt-in with 8 rays of 8 steps; out-of-range counts and unknown methods are
 /// refused with the key named.

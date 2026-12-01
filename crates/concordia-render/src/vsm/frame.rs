@@ -92,7 +92,12 @@ pub(crate) fn params_rows(p: &ParamsIn<'_>) -> Vec<u8> {
     );
     push_rows_u32(
         &mut out,
-        &[[p.soft.0, p.soft.1.to_bits(), p.soft.2, p.settings.smrt_word()]],
+        &[[
+            p.soft.0,
+            p.soft.1.to_bits(),
+            p.soft.2,
+            p.settings.smrt_word(),
+        ]],
     );
     let origins: Vec<[u32; 4]> = p
         .clipmap

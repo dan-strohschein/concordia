@@ -61,6 +61,9 @@ pub struct VsmSettings {
     pub max_local_lights: u8,
     /// Samples of a sized light's soft shadow (blocker search and filter each), 1..=64 (M4 4.7d).
     pub soft_samples: u8,
+    /// Views keeping their own page table over the shared pool, 1..=16 (M10 10.6); a view beyond
+    /// them takes the least recently drawn view's table.
+    pub views: u8,
     /// How sized local lights' soft shadows are sampled: `pcss` (default) or `smrt` (M10 10.4).
     pub soft_shadows: SoftShadows,
     /// SMRT's rays per pixel and light, 1..=16.
@@ -75,7 +78,7 @@ impl VsmSettings {
         Self::try_from(RawVsm::from(*self)).map(|_| ())
     }
 
-    /// `VsmParams.soft.w` (`vsm_smrt_rays`, `vsm_smrt_steps`): 0 for PCSS, else SMRT's rays in the
+    /// `VsmParams.soft.w` (read by `vsm_local_smrt`): 0 for PCSS, else SMRT's rays in the
     /// low byte and its steps in the next.
     pub(crate) fn smrt_word(&self) -> u32 {
         match self.soft_shadows {
@@ -98,6 +101,7 @@ impl Default for VsmSettings {
             cache: true,
             max_local_lights: 64,
             soft_samples: 16,
+            views: 2,
             soft_shadows: SoftShadows::pcss,
             smrt_rays: 8,
             smrt_steps: 8,
@@ -119,6 +123,7 @@ struct RawVsm {
     cache: bool,
     max_local_lights: u32,
     soft_samples: u32,
+    views: u32,
     soft_shadows: SoftShadows,
     smrt_rays: u32,
     smrt_steps: u32,
@@ -143,6 +148,7 @@ impl From<VsmSettings> for RawVsm {
             cache: s.cache,
             max_local_lights: u32::from(s.max_local_lights),
             soft_samples: u32::from(s.soft_samples),
+            views: u32::from(s.views),
             soft_shadows: s.soft_shadows,
             smrt_rays: u32::from(s.smrt_rays),
             smrt_steps: u32::from(s.smrt_steps),
@@ -162,6 +168,7 @@ impl TryFrom<RawVsm> for VsmSettings {
         within("keep_frames", f64::from(r.keep_frames), 0.0, 255.0)?;
         within("max_local_lights", f64::from(r.max_local_lights), 0.0, 64.0)?;
         within("soft_samples", f64::from(r.soft_samples), 1.0, 64.0)?;
+        within("views", f64::from(r.views), 1.0, 16.0)?;
         within("smrt_rays", f64::from(r.smrt_rays), 1.0, 16.0)?;
         within("smrt_steps", f64::from(r.smrt_steps), 1.0, 32.0)?;
         if !(r.max_distance > 0.0 && r.max_distance <= 100_000.0) {
@@ -181,6 +188,7 @@ impl TryFrom<RawVsm> for VsmSettings {
             cache: r.cache,
             max_local_lights: r.max_local_lights as u8,
             soft_samples: r.soft_samples as u8,
+            views: r.views as u8,
             soft_shadows: r.soft_shadows,
             smrt_rays: r.smrt_rays as u8,
             smrt_steps: r.smrt_steps as u8,

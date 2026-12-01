@@ -19,6 +19,10 @@ public static const uint VSM_DYNAMIC = 8u << 16;
 public static const uint VSM_POLLUTED = 32u << 16;
 // A physical page's owner word for a dynamic page (`DYNAMIC_OWNER`).
 public static const uint VSM_DYNAMIC_OWNER = 1u << 31;
+// A static page's owner word: its view's slot in bits 24-30, its table entry + 1 below (M10 10.6;
+// `OWNER_VIEW_SHIFT`).
+public static const uint VSM_OWNER_VIEW_SHIFT = 24;
+public static const uint VSM_OWNER_ENTRY = (1u << VSM_OWNER_VIEW_SHIFT) - 1;
 public static const uint VSM_FLAGS = 0xFFu << 16;
 public static const uint VSM_AGE_SHIFT = 24;
 

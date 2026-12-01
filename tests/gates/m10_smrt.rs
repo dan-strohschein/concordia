@@ -38,7 +38,10 @@ fn flip(name: &str, scene: Option<&str>, shadows: Value, label: &str) -> f32 {
             .unwrap_or_else(|e| panic!("{name}: {e}"));
     concordia_tests::reference::keep("m10_smrt", &format!("{name}_{label}"), &reference, &image);
     let score = concordia_testkit::golden::flip_score(&reference, &image).unwrap();
-    println!("{name} {label}: mean {:.4} p99 {:.4}", score.mean, score.p99);
+    println!(
+        "{name} {label}: mean {:.4} p99 {:.4}",
+        score.mean, score.p99
+    );
     score.mean
 }
 
@@ -58,8 +61,18 @@ fn sized_light_penumbra_matches_path_traced_rubble() {
         .to_string();
     let mut failed = Vec::new();
     for name in VIEWS {
-        let smrt = flip(name, None, json!({"technique": "vsm", "soft_shadows": "smrt"}), "smrt");
-        let pcss = flip(name, None, json!({"technique": "vsm", "soft_shadows": "pcss"}), "pcss");
+        let smrt = flip(
+            name,
+            None,
+            json!({"technique": "vsm", "soft_shadows": "smrt"}),
+            "smrt",
+        );
+        let pcss = flip(
+            name,
+            None,
+            json!({"technique": "vsm", "soft_shadows": "pcss"}),
+            "pcss",
+        );
         let hard = flip(name, Some(HARD_SCENE), json!({"technique": "vsm"}), "hard");
         println!(
             "{name}: smrt {smrt:.4}, pcss {pcss:.4}, hard {hard:.4}; smrt/hard {:.3}, pcss/hard {:.3}",
@@ -99,15 +112,27 @@ fn smrt_vs_pcss_cost_report() {
         let run = concordia_perf::run(&file, &RunOptions::default(), &SystemProbe)
             .unwrap_or_else(|e| panic!("{method}: {e}"));
         let written = run.write(&root.join("target/perf/m10")).unwrap();
-        let forward = run.report.passes.get("forward").map_or(f64::NAN, |s| s.median_ms);
+        let forward = run
+            .report
+            .passes
+            .get("forward")
+            .map_or(f64::NAN, |s| s.median_ms);
         println!(
             "m10 smrt cost {method}: frame median {:.2} ms, p95 {:.2} ms, forward {forward:.3} ms ({})",
             run.report.frame.median_ms,
             run.report.frame.p95_ms,
             written.display()
         );
-        for (name, s) in run.report.passes.iter().filter(|(n, _)| n.starts_with("vsm.")) {
-            println!("m10 smrt cost {method} {name}: median {:.3} ms", s.median_ms);
+        for (name, s) in run
+            .report
+            .passes
+            .iter()
+            .filter(|(n, _)| n.starts_with("vsm."))
+        {
+            println!(
+                "m10 smrt cost {method} {name}: median {:.3} ms",
+                s.median_ms
+            );
         }
         medians.push((run.report.frame.median_ms, forward));
     }

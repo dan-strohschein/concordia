@@ -47,7 +47,7 @@ pub struct ShadowStats {
     pub pages_rendered_static: u64,
     /// Resident pages redrawn because a caster under them changed.
     pub pages_invalidated: u64,
-    /// Pages held though no pixel asked for them (kept for `keep_frames`).
+    /// Pages held though no pixel asked for them (kept for `keep_frames`, or other views' pages).
     pub pages_kept: u64,
     /// Kept pages evicted, oldest first, to make room for new ones.
     pub pages_evicted: u64,
@@ -70,6 +70,8 @@ pub struct ShadowStats {
     pub local_pages_requested: u64,
     /// The local lights' requested pages that hold a physical page.
     pub local_pages_allocated: u64,
+    /// Views holding a page table over the pool (`[render.vsm] views`, M10 10.6).
+    pub view_tables: u64,
 }
 
 /// A frame's VSM counts and the levels' cull codes on their way back (readback buffers).

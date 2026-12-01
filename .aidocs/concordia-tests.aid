@@ -2293,6 +2293,15 @@
 
 ---
 
+@fn render_scene_with_shadows
+@purpose As [`render_scene_against`], with the shadows set by `render.set_shadows` params `shadows` (e.g. `{"technique": "vsm", "soft_shadows": "smrt"}`; M10 10.4)
+@sig (name: str, scene: str?, golden: Path, shadows: Value) -> (RgbaImage, RgbaImage) ! str
+@calls [render_settled_views]
+@source_file tests/src/reference.rs
+@source_line 116
+
+---
+
 @fn render_with
 @purpose As [`render_scene_against`], with probe GI set by `render.set_gi` params `gi` when given (M4 4.8; e.g....
 @sig (name: str, scene: str?, golden: Path, technique: str, gi: Value?) -> (RgbaImage, RgbaImage) ! str
@@ -2331,7 +2340,7 @@
 
 @fn render_settled_views
 @purpose Renders reference `name`'s view after `frames` frames and each of `modes`, on devices with `mask` (None: the...
-@sig (name: str, scene: str?, golden: Path, (technique,gi): (str, Value?), frames: u32, modes: [str], mask: CapsMask?) -> (RgbaImage, RgbaImage, [RgbaImage], Session) ! str
+@sig (name: str, scene: str?, golden: Path, (shadows,gi): (Value, Value?), frames: u32, modes: [str], mask: CapsMask?) -> (RgbaImage, RgbaImage, [RgbaImage], Session) ! str
 @calls [concordia-testkit.Golden.new, concordia-testkit.Golden.reference, fail, concordia-testkit.RgbaImage.from_png, Session.open_masked, Session.call, Session.screenshot, Session.screenshot_mode]
 @source_file tests/src/reference.rs
 @source_line 173
