@@ -417,9 +417,13 @@ fn render(project: &Path, name: &str, ticks: u32, strip: bool) -> RgbaImage {
 /// The phase that draws scene `name`'s particles.
 fn drawn_by(name: &str) -> &'static str {
     match name {
-        "comet_trail" => "11.9 (ribbons)",
-        "shard_burst" => "11.8 (mesh particles)",
-        _ => "11.8 (sprite renderer and the frame wiring)",
+        "comet_trail" => {
+            "11.9 (ribbons) and the world-space spawn fix (m11/11.8-world-space-spawn)"
+        }
+        "brazier_hall" => "the world-space spawn fix (m11/11.8-world-space-spawn)",
+        "shard_burst" => "11.8.3 (mesh particles)",
+        "glass_and_fog" => "11.8.2 (lit sprites)",
+        _ => "11.8 (sprites and the frame wiring)",
     }
 }
 
@@ -481,6 +485,48 @@ fn m11_item4_campfire_particles_are_drawn() {
     }
     let dir = sample_copy();
     assert_particles_drawn(dir.path(), "campfire");
+}
+
+/// `World`-space particles spawn at their entity: the campfire's flames on an instance placed at
+/// (10, 0, -6) start around it, not around the world origin. Fails until the spawn modules add the
+/// emitter's origin in world space (found in 11.8.1; the fix is `m11/11.8-world-space-spawn`),
+/// which the brazier hall's 128 fires and the comet's trail need.
+#[test]
+fn m11_world_space_particles_spawn_at_their_entity() {
+    let Some(mut rig) = SparxRig::new() else {
+        return;
+    };
+    let effect = sparx::effect("campfire");
+    let params = concordia_sparx::sim::instance_params(&effect, &BTreeMap::new()).unwrap();
+    let def = rig.define("campfire", &single(&effect, "flames"), "flames");
+    let at = Vec3::new(10.0, 0.0, -6.0);
+    let mut placed = sparx::instance(1, def, "flames", 3, &params);
+    placed.world = concordia_core::math::Mat4::from_translation(at);
+    rig.run(&FrameInput {
+        steps: &sparx::steps(1, 4, DT),
+        instances: &[placed],
+        view_proj: None,
+        interfaces: None,
+    });
+    let state = rig.read(def).expect("a pool");
+    assert!(!state.particles.is_empty(), "flames spawned");
+    let far: Vec<f32> = state
+        .particles
+        .iter()
+        .map(|(_, a)| match a["position"] {
+            Value::Float3(p) => (Vec3::from(p) - at).length(),
+            other => panic!("{other:?}"),
+        })
+        .filter(|d| *d > 2.0)
+        .collect();
+    assert!(
+        far.is_empty(),
+        "{} of {} world-space flames spawned away from their entity (up to {:.1} m): waits for the \
+         world-space spawn fix (m11/11.8-world-space-spawn)",
+        far.len(),
+        state.particles.len(),
+        far.iter().fold(0.0f32, |a, b| a.max(*b))
+    );
 }
 
 /// The `vfx` types without the module's play setup: scenes load, nothing simulates effects.
@@ -861,7 +907,8 @@ fn m11_glass_and_fog_smoke_sorts_is_fogged_shadowed_and_bounce_lit() {
                 matches!(
                     r,
                     concordia_sparx::format::RendererDesc::Sprite {
-                        blend: concordia_sparx::format::Blend::Alpha,
+                        blend: concordia_sparx::format::Blend::PremultipliedAlpha,
+                        lighting: concordia_sparx::format::Lighting::Lit,
                         sort: concordia_sparx::format::SortMode::ViewDepth,
                         ..
                     }
@@ -875,8 +922,9 @@ fn m11_glass_and_fog_smoke_sorts_is_fogged_shadowed_and_bounce_lit() {
     }
     assert_particles_drawn(dir.path(), "glass_and_fog");
     panic!(
-        "11.8 landed: finish this item in 11.13 (sorting between the panels, fog, the beam's \
-         shadow, and bounce light within 15 % of the path tracer, as 11.8's tests measure them)"
+        "the smoke column draws (11.8.1); its lighting waits for 11.8.2 (lit sprites: the beam's \
+         shadow through VSM, bounce light from the lighting volume within 15 % of the path \
+         tracer, and fog's coverage test), then 11.13 finishes this item against those measures"
     );
 }
 

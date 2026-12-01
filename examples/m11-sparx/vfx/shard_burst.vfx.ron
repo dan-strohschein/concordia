@@ -11,8 +11,11 @@ Effect(
             duration: None,
             renderers: [
                 Mesh(
+                    lighting: Lit,
                     material: Some("asset:01a22f9f-5513-755b-9887-8717056fe1fe"),
                     mesh: "asset:01a22f9f-550c-72a0-83cd-0031806fce39#mesh/mesh/0",
+                    orient: Velocity,
+                    sort: None,
                 ),
             ],
             sim_space: World,

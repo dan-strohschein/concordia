@@ -12,8 +12,13 @@ Effect(
             renderers: [
                 Sprite(
                     blend: Additive,
+                    color_attr: "color",
                     facing: Velocity,
+                    flipbook: None,
+                    lighting: Unlit,
                     material: "asset:01a22f9f-5512-7585-a791-3a843fd1b5e3",
+                    size_attr: "size",
+                    soft_fade: None,
                     sort: None,
                 ),
             ],
@@ -108,8 +113,16 @@ Effect(
             renderers: [
                 Sprite(
                     blend: Additive,
+                    color_attr: "color",
                     facing: Camera,
+                    flipbook: Some((
+                        columns: 4,
+                        rows: 4,
+                    )),
+                    lighting: Unlit,
                     material: "asset:01a22f9f-5512-7585-a791-3a83db49b2c8",
+                    size_attr: "size",
+                    soft_fade: None,
                     sort: None,
                 ),
             ],
@@ -200,9 +213,14 @@ Effect(
             duration: None,
             renderers: [
                 Sprite(
-                    blend: Alpha,
+                    blend: PremultipliedAlpha,
+                    color_attr: "color",
                     facing: Camera,
+                    flipbook: None,
+                    lighting: Unlit,
                     material: "asset:01a22f9f-5513-755b-9887-87156305751d",
+                    size_attr: "size",
+                    soft_fade: Some(0.3),
                     sort: ViewDepth,
                 ),
             ],

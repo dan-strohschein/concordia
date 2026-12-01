@@ -676,7 +676,7 @@ Effect(version: 1, params: { "heat": F32(800.0) }, emitters: {
       (module: "builtin:vfx-module/flipbook_frame", args: { "frames": Lit(U32(16)) }),
       (module: "builtin:vfx-module/kill_by_age", args: {}),
     ],
-    renderers: [Sprite(material: "@flame@", blend: Additive, facing: Camera, sort: None)]),
+    renderers: [Sprite(material: "@flame@", blend: Additive, lighting: Unlit, facing: Camera, sort: None, flipbook: Some((columns: 4, rows: 4)))]),
   "embers": (capacity: 1024, bounds: (min: (-2.0, 0.0, -2.0), max: (2.0, 6.0, 2.0)),
     spawn: [Rate(per_second: Param(name: "heat", scale: 0.025))],
     spawn_stack: [
@@ -692,7 +692,7 @@ Effect(version: 1, params: { "heat": F32(800.0) }, emitters: {
       (module: "builtin:vfx-module/size_over_life", args: { "start": Lit(Float2((0.03, 0.03))), "end": Lit(Float2((0.01, 0.01))) }),
       (module: "builtin:vfx-module/kill_by_age", args: {}),
     ],
-    renderers: [Sprite(material: "@ember@", blend: Additive, facing: Velocity, sort: None)]),
+    renderers: [Sprite(material: "@ember@", blend: Additive, lighting: Unlit, facing: Velocity, sort: None)]),
   "smoke": (capacity: 512, bounds: (min: (-3.0, 0.0, -3.0), max: (3.0, 8.0, 3.0)),
     spawn: [Rate(per_second: Param(name: "heat", scale: 0.015))],
     spawn_stack: [
@@ -708,7 +708,7 @@ Effect(version: 1, params: { "heat": F32(800.0) }, emitters: {
       (module: "builtin:vfx-module/size_over_life", args: { "start": Lit(Float2((0.4, 0.4))), "end": Lit(Float2((1.6, 1.6))) }),
       (module: "builtin:vfx-module/kill_by_age", args: {}),
     ],
-    renderers: [Sprite(material: "@smoke@", blend: Alpha, facing: Camera, sort: ViewDepth)]),
+    renderers: [Sprite(material: "@smoke@", blend: PremultipliedAlpha, lighting: Unlit, facing: Camera, sort: ViewDepth, soft_fade: Some(0.3))]),
 })"#,
     ),
     (
@@ -740,7 +740,7 @@ Effect(version: 1, emitters: {
       (module: "builtin:vfx-module/size_over_life", args: { "start": Lit(Float2((0.4, 0.4))), "end": Lit(Float2((0.1, 0.1))) }),
       (module: "builtin:vfx-module/kill_by_age", args: {}),
     ],
-    renderers: [Sprite(material: "@comet@", blend: Additive, facing: Camera, sort: None)]),
+    renderers: [Sprite(material: "@comet@", blend: Additive, lighting: Unlit, facing: Camera, sort: None)]),
 })"#,
     ),
     (
@@ -761,7 +761,7 @@ Effect(version: 1, emitters: {
       (module: "builtin:vfx-module/kill_in_box", args: { "center": Lit(Float3((0.0, 8.0, 0.0))), "extent": Lit(Float3((20.0, 12.0, 20.0))), "invert": Lit(U32(1)) }),
       (module: "builtin:vfx-module/kill_by_age", args: {}),
     ],
-    renderers: [Sprite(material: "@mote@", blend: Additive, facing: Camera, sort: None)]),
+    renderers: [Sprite(material: "@mote@", blend: Additive, lighting: Unlit, facing: Camera, sort: None)]),
 })"#,
     ),
     (
@@ -782,7 +782,7 @@ Effect(version: 1, emitters: {
       (module: "builtin:vfx-module/collide_plane", args: { "origin": Lit(Float3((0.0, -0.8, 0.0))), "restitution": Lit(F32(0.3)), "friction": Lit(F32(0.4)) }),
       (module: "builtin:vfx-module/kill_by_age", args: {}),
     ],
-    renderers: [Mesh(mesh: "@shard_mesh@", material: Some("@shard@"))]),
+    renderers: [Mesh(mesh: "@shard_mesh@", material: Some("@shard@"), lighting: Lit, orient: Velocity, sort: None)]),
 })"#,
     ),
     (
@@ -805,7 +805,7 @@ Effect(version: 1, emitters: {
       (module: "builtin:vfx-module/size_over_life", args: { "start": Lit(Float2((0.3, 0.3))), "end": Lit(Float2((1.2, 1.2))) }),
       (module: "builtin:vfx-module/kill_by_age", args: {}),
     ],
-    renderers: [Sprite(material: "@smoke_lit@", blend: Alpha, facing: Camera, sort: ViewDepth)]),
+    renderers: [Sprite(material: "@smoke_lit@", blend: PremultipliedAlpha, lighting: Lit, facing: Camera, sort: ViewDepth, soft_fade: Some(0.3))]),
 })"#,
     ),
     ("sparks_depth", SPARKS_DEPTH),
@@ -829,7 +829,7 @@ Effect(version: 1, params: { "heat": F32(1.0) }, emitters: {
       (module: "builtin:vfx-module/color_over_life", args: { "end": Curve("0.0: (1.0, 0.85, 0.4, 1.0), 0.5: (1.0, 0.4, 0.05, 1.0), 1.0: (0.3, 0.05, 0.0, 0.0)") }),
       (module: "builtin:vfx-module/kill_by_age", args: {}),
     ],
-    renderers: [Sprite(material: "@spark@", blend: Additive, facing: Velocity, sort: None)]),
+    renderers: [Sprite(material: "@spark@", blend: Additive, lighting: Unlit, facing: Velocity, sort: None)]),
 })"#;
 
 /// The spark fountain through `scene_sdf` (V7).
@@ -849,5 +849,5 @@ Effect(version: 1, params: { "heat": F32(1.0) }, emitters: {
       (module: "builtin:vfx-module/color_over_life", args: { "end": Curve("0.0: (1.0, 0.85, 0.4, 1.0), 0.5: (1.0, 0.4, 0.05, 1.0), 1.0: (0.3, 0.05, 0.0, 0.0)") }),
       (module: "builtin:vfx-module/kill_by_age", args: {}),
     ],
-    renderers: [Sprite(material: "@spark@", blend: Additive, facing: Velocity, sort: None)]),
+    renderers: [Sprite(material: "@spark@", blend: Additive, lighting: Unlit, facing: Velocity, sort: None)]),
 })"#;

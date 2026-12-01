@@ -11,9 +11,14 @@ Effect(
             duration: None,
             renderers: [
                 Sprite(
-                    blend: Alpha,
+                    blend: PremultipliedAlpha,
+                    color_attr: "color",
                     facing: Camera,
+                    flipbook: None,
+                    lighting: Lit,
                     material: "asset:01a22f9f-5513-755b-9887-8716715844ef",
+                    size_attr: "size",
+                    soft_fade: Some(0.3),
                     sort: ViewDepth,
                 ),
             ],

@@ -4,8 +4,8 @@
 //! Off the reference machine the report says `NotReference`.
 //!
 //! - `m11-million-motes` and `m11-brazier-hall` (`tests/perf/scenes/`) through `concordia perf
-//!   run`'s runner: the frame and every `sparx.*` pass (none until 11.8 wires Sparx into the
-//!   renderer's frame);
+//!   run`'s runner: the frame and every `sparx.*` pass (none yet: the runner draws the edit world,
+//!   where effects never simulate);
 //! - the million motes' update through `SparxSim` directly (wall clock per step, an upper bound),
 //!   and its spawn-and-kill churn.
 
@@ -41,13 +41,15 @@ fn sparx_passes(report: &PerfReport) -> Vec<(String, f64)> {
         .collect()
 }
 
-/// What `scene`'s run leaves unmet: no Sparx pass timed (11.8), no budget file (M7 7.0b), and
+/// What `scene`'s run leaves unmet: no Sparx pass timed (the runner draws the edit world), no
+/// budget file (M7 7.0b), and
 /// every budget broken.
 fn unmet(scene: &str, report: &PerfReport, verdict: &Verdict, budgeted: bool) -> Vec<String> {
     let mut out = Vec::new();
     if sparx_passes(report).is_empty() {
         out.push(format!(
-            "{scene}: no sparx.* pass timed (Sparx joins the renderer's frame in 11.8)"
+            "{scene}: no sparx.* pass timed (the perf runner draws the edit world, where effects never \
+             simulate; `concordia perf run` must play the scene first: 11.13 with M7 7.0b)"
         ));
     }
     if !budgeted {
@@ -204,7 +206,7 @@ mod report {
         let none = report(&[("forward", 3.0)]);
         let lines = unmet("m11-million-motes", &none, &Verdict::NoBudget, false);
         assert_eq!(lines.len(), 2, "{lines:?}");
-        assert!(lines[0].contains("11.8"), "{lines:?}");
+        assert!(lines[0].contains("edit world"), "{lines:?}");
         assert!(lines[1].contains("M7 7.0b"), "{lines:?}");
         let timed = report(&[("sparx.simulate", 0.4), ("forward", 3.0)]);
         assert!(unmet("m11-million-motes", &timed, &Verdict::Pass, true).is_empty());
