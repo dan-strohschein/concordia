@@ -35,9 +35,10 @@ export type ShadowTechnique1 = "csm" | "vsm";
  */
 export type TemporalBackend = "off" | "own" | "metalfx";
 /**
- * Whether the draws were timed (`unsupported` where the device can't time inside a pass).
+ * How the draws were timed: `measured` in place, `replayed` in a pass of their own (devices
+ * that can't time inside a pass, M7 7.0b2), `unsupported`, or `off`.
  */
-export type DrawTiming = "off" | "unsupported" | "measured";
+export type DrawTiming = "off" | "unsupported" | "measured" | "replayed";
 /**
  * How it was drawn.
  */
@@ -550,8 +551,8 @@ export interface VfxFrameStats {
  */
 export interface VfxGpuTime {
   /**
-   * The particle draws (sprites, ribbons, meshes): the sum of their spans in the forward pass,
-   * when `draw_timing` is `measured`.
+   * The particle draws (sprites, ribbons, meshes): the sum of their spans in the forward pass
+   * when `draw_timing` is `measured`, the replay pass's time when it is `replayed`.
    */
   draw?: null | number;
   draw_timing: DrawTiming;

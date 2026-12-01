@@ -807,8 +807,8 @@
 @fields
   simulate: f64? — `sparx.simulate`: every definition's spawn and update
   sort: f64? — `sparx.sort`: the view-depth sorts
-  draw: f64? — The particle draws (sprites, ribbons and meshes) inside the forward pass: the sum of their spans' times, when...
-  draw_timing: DrawTiming — Whether the draws were timed: `off` without perf mode, `unsupported` where the device can't time draws inside a...
+  draw: f64? — The particle draws (sprites, ribbons and meshes): the sum of their spans in the forward pass when `draw_timing` is...
+  draw_timing: DrawTiming — How the draws were timed: `measured` in place, `replayed` in a pass of their own (Apple GPUs, M7 7.0b2),...
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/engine/stats.rs
 @source_line 48
@@ -886,7 +886,7 @@
   emitters: [EmitterCounts] — Every simulated instance's emitters, by entity, effect and emitter
   simulate_us: f64? — `sparx.simulate`'s GPU time (µs), when the frame's passes were timed (perf mode)
   sort_us: f64? — `sparx.sort`'s GPU time (µs), when timed
-  draw_us: f64? — The particle draws' GPU time inside the forward pass (µs, the sum of their spans), when `draw_timing` is `measured`
+  draw_us: f64? — The particle draws' GPU time (µs): the sum of their spans in the forward pass when `draw_timing` is `measured`, the...
   draw_timing: DrawTiming — Whether the particle draws were timed
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/engine/telemetry.rs
@@ -899,8 +899,9 @@
 @purpose Whether a frame's particle draws were timed (ADR-0089 amendment, 2026-12-01)
 @variants
   | off — Perf mode is off
-  | unsupported — Perf mode is on, but the device can't time draws inside a render pass (it samples only at encoder boundaries, as...
+  | unsupported — Perf mode is on, but the draws weren't timed (the device can't time passes)
   | measured — Each span of particle draws in the forward pass was timed, and `draw_us` is their sum
+  | replayed — The device can't time draws inside a render pass (Apple GPUs sample only at encoder boundaries), so the particle...
 @implements [Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-sparx/src/engine/telemetry.rs
 @source_line 57
@@ -915,7 +916,7 @@
 @methods report
 @implements [Debug, Clone, Default]
 @source_file crates/concordia-sparx/src/engine/telemetry.rs
-@source_line 76
+@source_line 79
 
 ---
 
@@ -923,7 +924,7 @@
 @purpose Logs every emitter in `frame` that drops spawns and wasn't reported yet
 @sig (self, frame: TelemetryFrame) -> None
 @source_file crates/concordia-sparx/src/engine/telemetry.rs
-@source_line 80
+@source_line 83
 
 ---
 
@@ -1003,7 +1004,7 @@
   fn latest(self) -> TelemetryFrame?
 @implementors [SparxTelemetry]
 @source_file crates/concordia-sparx/src/engine/telemetry.rs
-@source_line 69
+@source_line 72
 
 ---
 
@@ -1011,7 +1012,7 @@
 @purpose The latest frame's counts (`None` before any frame with effects was read back)
 @sig (self) -> TelemetryFrame?
 @source_file crates/concordia-sparx/src/engine/telemetry.rs
-@source_line 71
+@source_line 74
 
 ---
 

@@ -135,6 +135,7 @@ gate milestone: ci
     just gate-tests {{milestone}}
 
 # Only the milestone's gate tests (CI runs these after its own lint/test/deny steps).
+# Always --no-fail-fast, so a known failure (a Mac-only golden) can't hide the full count.
 # --workspace keeps feature unification identical to `just test`, so nothing recompiles.
 # Some gate items are crate tests, added by name pattern per milestone (M9: the furnace and leak
 # tests of card lighting, the final gather and the probes, the fog hall, and the default project's
@@ -151,7 +152,7 @@ gate-tests milestone:
         m11) extra=" | (package(concordia-render) & (test(/^sparx::(tests|bind_tests)::/) | test(/^(particles_sort_with_translucent_surfaces|lit_smoke_darkens_in_shadow|fog_applies_to_particles)$/))) | (binary_id(concordia-tests::integration) & test(/^volume_light::(lit_sprite_receives_bounce_light_from_the_volume|unlit_and_additive_emitters_ignore_the_volume)$/))" ;; \
         *) extra="" ;; \
     esac; \
-    cargo nextest run --workspace --no-tests=fail -E "(binary_id(concordia-tests::integration) & test(/^${prefix}_/))${extra}"
+    cargo nextest run --workspace --no-tests=fail --no-fail-fast -E "(binary_id(concordia-tests::integration) & test(/^${prefix}_/))${extra}"
 
 # Live-agent gate: a real Claude Code session on your subscription (no API key), outcomes asserted
 gate-live milestone:

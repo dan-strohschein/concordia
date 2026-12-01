@@ -226,8 +226,9 @@ fn times_draws() -> bool {
 }
 
 /// Perf mode times the particle draws like the passes: `gpu_us.draw` is present and positive in
-/// `render.stats` and `vfx.stats` where the device times draws (`draw_timing: measured`), null and
-/// `unsupported` where it can't; without perf mode all three times are null and `off`.
+/// `render.stats` and `vfx.stats`: timed in place where the device can (`draw_timing: measured`),
+/// replayed in a pass of their own where it can't (`replayed`, M7 7.0b2); without perf mode all
+/// three times are null and `off`.
 #[test]
 fn particle_draw_time_is_reported_in_perf_mode_only() {
     if !has_gpu() {
@@ -260,8 +261,10 @@ fn particle_draw_time_is_reported_in_perf_mode_only() {
                             assert!(draw > 0.0, "the sprites drew: {whole:#}");
                         }
                         false => {
-                            assert_eq!(gpu["draw_timing"], "unsupported", "{whole:#}");
-                            assert!(gpu["draw"].is_null(), "{whole:#}");
+                            // M7 7.0b2: replayed in a pass of their own instead.
+                            assert_eq!(gpu["draw_timing"], "replayed", "{whole:#}");
+                            let draw = gpu["draw"].as_f64().unwrap_or(-1.0);
+                            assert!(draw > 0.0, "the sprites drew: {whole:#}");
                         }
                     }
                 }

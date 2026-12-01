@@ -27,6 +27,12 @@ const TARGETS: [(&str, &str, f64); 4] = [
     ("m11-brazier-hall", "simulate plus draw (CPU)", 0.3),
 ];
 
+/// The replayed draw time over the in-place one that M7 7.0b2's replay must stay within. Measured
+/// on the RTX 3090 (three runs, debug): 1.012–1.024 for the million motes, 1.092–1.117 for the
+/// brazier hall (the replay's own render pass start, depth load and clears); about twice the
+/// worst deviation above, and 10 % below.
+const REPLAY_RATIO: std::ops::RangeInclusive<f64> = 0.90..=1.25;
+
 /// The perf scenes measured.
 const SCENES: [&str; 2] = ["m11-million-motes", "m11-brazier-hall"];
 
@@ -116,6 +122,47 @@ fn m11_perf_scenes_are_reported() {
     println!("m11 perf: {} items unmet", all.len());
     for line in &all {
         println!("m11 perf unmet: {line}");
+    }
+}
+
+/// M7 7.0b2: the replay pass's time (`sparx.draw_replay`, forced on with `draw_replay`) against
+/// the draws timed in place (`sparx.draw`) in the same frames, for both scenes. Where the device
+/// can't time draws in place there is nothing to compare, and the run says so.
+#[test]
+fn m11_perf_replayed_draw_agrees_with_the_native_spans() {
+    let backend = concordia_rhi_select::choose_from_env(Default::default()).expect("a backend");
+    if concordia_rhi_select::probe(backend).is_err() {
+        assert!(!concordia_testkit::device_required(backend), "no GPU");
+        return;
+    }
+    sparx::restore(&sparx::project()).expect("the sample restores");
+    let root = concordia_tests::repo_root();
+    let options = RunOptions {
+        draw_replay: true,
+        ..RunOptions::default()
+    };
+    for scene in SCENES {
+        let file = root.join(format!("tests/perf/scenes/{scene}.perf.ron"));
+        let run = concordia_perf::run(&file, &options, &SystemProbe)
+            .unwrap_or_else(|e| panic!("{scene}: {e}"));
+        let median = |name: &str| run.report.passes.get(name).map(|s| s.median_ms);
+        let replayed = median("sparx.draw_replay")
+            .unwrap_or_else(|| panic!("{scene}: no sparx.draw_replay pass timed"));
+        let Some(native) = median("sparx.draw") else {
+            println!(
+                "m11 replay {scene}: {replayed:.3} ms replayed; draws not timed in place here"
+            );
+            continue;
+        };
+        let ratio = replayed / native;
+        println!(
+            "m11 replay {scene} ({}): replayed {replayed:.3} ms, in place {native:.3} ms, ratio {ratio:.3}",
+            place(&run.verdict)
+        );
+        assert!(
+            REPLAY_RATIO.contains(&ratio),
+            "{scene}: the replayed draw time is {ratio:.3}× the in-place one, outside {REPLAY_RATIO:?}"
+        );
     }
 }
 

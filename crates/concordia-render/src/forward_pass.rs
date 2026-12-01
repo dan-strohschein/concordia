@@ -348,11 +348,13 @@ struct Targets {
     msaa: Option<(GraphTexture, GraphTexture)>,
     /// Pass 1's min-resolved depth (a split with MSAA).
     resolved: Option<GraphTexture>,
-    /// Store the depth after the last pass, sampled (a temporal resolve reads it; M4 4.6).
-    keep_depth: bool,
+    /// Store the depth after the last pass: a temporal resolve samples it (M4 4.6), or the draw
+    /// replay tests against it (M7 7.0b2).
+    store_depth: bool,
 }
 
-/// Adds the forward pass (or, with `split`, its two halves, the HZB build and pass 2's culling).
+/// Adds the forward pass (or, with `split`, its two halves, the HZB build and pass 2's culling),
+/// and, with `replay` and particles to draw, the draw replay after it ([`REPLAY_PASS`]).
 pub(crate) fn add_forward(
     graph: &mut RenderGraph,
     view: &CameraView,
@@ -360,9 +362,14 @@ pub(crate) fn add_forward(
     (samples, size): (SampleCount, (NonZeroU32, NonZeroU32)),
     shadow_maps: &[GraphTexture],
     (sky, grid, over): (FullDraw, FullDraw, FullDraw),
-    (split, keep_depth): (Option<Split>, bool),
+    (split, keep_depth, replay): (Option<Split>, bool, bool),
 ) -> ForwardTargets {
-    let targets = create_targets(graph, samples, size, (split.is_some(), keep_depth));
+    let particles: Vec<Draw> = match replay {
+        true => draws.iter().filter(|d| d.is_particle()).cloned().collect(),
+        false => Vec::new(),
+    };
+    let mut targets = create_targets(graph, samples, size, (split.is_some(), keep_depth));
+    targets.store_depth = keep_depth || !particles.is_empty();
     // HDR alpha is the reactive mask (M4 4.6): 0 under the sky and opaque surfaces, blended
     // coverage over them. Nothing else reads it.
     let [r, g, b, _] = view.camera.clear;
@@ -429,11 +436,64 @@ pub(crate) fn add_forward(
             );
         }
     }
+    if !particles.is_empty() {
+        add_replay(graph, targets.depth, (samples, size), particles);
+    }
     ForwardTargets {
         hdr: targets.hdr,
         motion: targets.motion,
         depth: targets.depth,
     }
+}
+
+/// The draw replay's pass (M7 7.0b2): perf mode's particle draw time on devices that can't time
+/// draws inside a render pass.
+pub const REPLAY_PASS: &str = "sparx.draw_replay";
+
+/// Adds [`REPLAY_PASS`]: `particles` again (the forward pass's particle draws, same pipelines,
+/// push constants, commands and order) into scratch colour targets of the forward pass's formats
+/// and sample count (cleared, never stored: no bandwidth on a tile-based GPU), depth-tested against
+/// the frame's depth (loaded, never stored). The frame's image is untouched.
+fn add_replay(
+    graph: &mut RenderGraph,
+    depth: GraphTexture,
+    (samples, size): (SampleCount, (NonZeroU32, NonZeroU32)),
+    particles: Vec<Draw>,
+) {
+    let rt = TextureUsage::RENDER_TARGET;
+    let hdr = graph.create_texture(desc(size, HDR, samples, rt, "replay_hdr"));
+    let motion = graph.create_texture(desc(size, MOTION, samples, rt, "replay_motion"));
+    graph.add_pass_recorded(
+        REPLAY_PASS,
+        |p| {
+            p.uses(hdr, Use::ColorWrite);
+            p.uses(motion, Use::ColorWrite);
+            p.uses(depth, Use::DepthWrite);
+            p.side_effect();
+        },
+        Some(Box::new(move |ctx: &mut PassContext<'_>| {
+            let scratch = |t| ColorAttachment {
+                texture: ctx.texture(t),
+                resolve: None,
+                load: LoadOp::Clear(ClearValue::Color([0.0; 4])),
+                store: StoreOp::DontCare,
+            };
+            let desc = RenderPassDesc {
+                colors: vec![scratch(hdr), scratch(motion)],
+                depth: Some(DepthAttachment {
+                    texture: ctx.texture(depth),
+                    resolve: None,
+                    load: LoadOp::Load,
+                    store: StoreOp::DontCare,
+                }),
+                extent: None,
+            };
+            ctx.commands.push(Command::BeginRenderPass(desc));
+            draw_m1(&particles, &mut ctx.commands.commands, None, None);
+            ctx.commands.push(Command::EndRenderPass);
+            Ok(())
+        })),
+    );
 }
 
 /// The pass's targets; a split's HZB source (the depth, or its min resolve with MSAA) is sampled.
@@ -484,7 +544,7 @@ fn create_targets(
         depth,
         msaa,
         resolved,
-        keep_depth,
+        store_depth: keep_depth,
     }
 }
 
@@ -590,7 +650,7 @@ fn pass_desc(ctx: &PassContext<'_>, part: Part, t: Targets, clear: [f32; 4]) -> 
                 _ => None,
             },
             load: depth_load,
-            store: match (part, t.keep_depth) {
+            store: match (part, t.store_depth) {
                 (Part::Early, _) | (_, true) => StoreOp::Store,
                 _ => StoreOp::DontCare,
             },

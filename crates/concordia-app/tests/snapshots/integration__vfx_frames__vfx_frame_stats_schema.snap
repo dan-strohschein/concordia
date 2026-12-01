@@ -13,11 +13,15 @@ expression: schema
         },
         {
           "const": "unsupported",
-          "description": "Perf mode is on, but the device can't time draws inside a render pass (it samples only\nat encoder boundaries, as Apple GPUs do; M7 7.0b2 plans a replay measurement for them)."
+          "description": "Perf mode is on, but the draws weren't timed (the device can't time passes)."
         },
         {
           "const": "measured",
           "description": "Each span of particle draws in the forward pass was timed, and `draw_us` is their sum."
+        },
+        {
+          "const": "replayed",
+          "description": "The device can't time draws inside a render pass (Apple GPUs sample only at encoder\nboundaries), so the particle draws were re-issued in a timed pass of their own after the\nforward pass (`sparx.draw_replay`, M7 7.0b2), and `draw_us` is its time."
         }
       ],
       "title": "DrawTiming",
@@ -38,11 +42,11 @@ expression: schema
               "type": "integer"
             }
           ],
-          "description": "The particle draws (sprites, ribbons, meshes): the sum of their spans in the forward pass,\nwhen `draw_timing` is `measured`."
+          "description": "The particle draws (sprites, ribbons, meshes): the sum of their spans in the forward pass\nwhen `draw_timing` is `measured`, the replay pass's time when it is `replayed`."
         },
         "draw_timing": {
           "$ref": "#/$defs/DrawTiming",
-          "description": "Whether the draws were timed (`unsupported` where the device can't time inside a pass)."
+          "description": "How the draws were timed: `measured` in place, `replayed` in a pass of their own (devices\nthat can't time inside a pass, M7 7.0b2), `unsupported`, or `off`."
         },
         "simulate": {
           "anyOf": [
