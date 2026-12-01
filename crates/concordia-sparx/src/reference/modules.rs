@@ -537,7 +537,10 @@ fn inherit_velocity(
     ctx: &MirrorCtx,
 ) -> Result<(), ReferenceError> {
     let transform = ctx.interface::<TransformMirror>(TransformInterface::NAME)?;
-    let inherited = scale(transform.velocity(), p.f32("factor")?);
+    let inherited = scale(
+        transform.local_vector(transform.velocity()),
+        p.f32("factor")?,
+    );
     w.set(
         "velocity",
         Value::Float3(add(r.float3("velocity")?, inherited)),

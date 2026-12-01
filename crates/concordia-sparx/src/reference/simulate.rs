@@ -21,10 +21,10 @@ use std::sync::Arc;
 use crate::codegen::{EmitterSource, KernelInputs, layout_for};
 use crate::contract::ALIVE;
 use crate::engine::fixed_seed;
-use crate::format::{AttrType, Effect, Emitter, ModuleUse, ParamValue, Value};
+use crate::format::{AttrType, Effect, Emitter, ModuleUse, ParamValue, SimSpace, Value};
 use crate::interface::{
     CurveInterface, CurveMirror, EmitterResources, FrameData, FrameInputs, InstanceInputs,
-    InterfaceRegistry, MirrorSet, TextureInterface, TransformMirror,
+    InterfaceRegistry, MirrorSet, TextureInterface, TransformInterface, TransformMirror,
 };
 use crate::layout::{AttributeLayout, Builtin};
 use crate::module::{BUILTIN_PREFIX, ModuleDescriptor, builtin_module, read_module};
@@ -169,6 +169,8 @@ struct EmitterSim {
 /// The reference simulator stepped one particle step at a time.
 #[derive(Debug, Clone)]
 pub struct ReferenceSim {
+    effect: Effect,
+    run: ReferenceRun,
     params: BTreeMap<String, Value>,
     emitters: BTreeMap<String, EmitterSim>,
     dt: f32,
@@ -199,38 +201,49 @@ impl ReferenceSim {
             let blank = blank(&layout);
             let spawn = resolve_stack(&emitter.spawn_stack)?;
             let update = resolve_stack(&emitter.update_stack)?;
-            let mirrors = mirrors(effect, name, &spawn, &update, run)?;
             let stride = transform_of(run).travelled();
-            emitters.insert(
-                name.clone(),
-                EmitterSim {
-                    seed: fixed_seed(run.seed, name),
-                    spawn,
-                    update,
-                    mirrors: Arc::new(mirrors),
-                    resources: EmitterResources::of(emitter),
-                    stride: f64::from(stride),
-                    travelled: 0.0,
-                    slots: vec![blank; capacity as usize],
-                    alive: Vec::new(),
-                    dead: (0..capacity).rev().collect(),
-                    counters: Counters {
-                        dead: capacity,
-                        spawned: run.first_id,
-                        ..Counters::default()
-                    },
-                    emitter: emitter.clone(),
-                    layout,
+            let mut sim = EmitterSim {
+                seed: fixed_seed(run.seed, name),
+                spawn,
+                update,
+                mirrors: Arc::new(MirrorSet::default()),
+                resources: EmitterResources::of(emitter),
+                stride: f64::from(stride),
+                travelled: 0.0,
+                slots: vec![blank; capacity as usize],
+                alive: Vec::new(),
+                dead: (0..capacity).rev().collect(),
+                counters: Counters {
+                    dead: capacity,
+                    spawned: run.first_id,
+                    ..Counters::default()
                 },
-            );
+                emitter: emitter.clone(),
+                layout,
+            };
+            sim.mirrors = Arc::new(mirrors(effect, name, &sim, run)?);
+            emitters.insert(name.clone(), sim);
         }
         Ok(Self {
+            effect: effect.clone(),
+            run: run.clone(),
             params,
             emitters,
             dt: run.dt,
             tick: run.first_tick,
             time: 0.0,
         })
+    }
+
+    /// Moves the instance: later steps see `instance` (its transform this tick and last tick,
+    /// as the GPU sees each frame's inputs), for spawning, `PerDistance` and every mirror.
+    pub fn set_instance(&mut self, instance: InstanceInputs) -> Result<(), ReferenceError> {
+        self.run.instance = instance;
+        for (name, sim) in &mut self.emitters {
+            sim.mirrors = Arc::new(mirrors(&self.effect, name, sim, &self.run)?);
+            sim.stride = f64::from(transform_of(&self.run).travelled());
+        }
+        Ok(())
     }
 
     /// One particle step, with `bursts` extra particles per emitter (`VfxBurst`s due now).
@@ -334,6 +347,9 @@ impl EmitterSim {
             &self.resources,
         )?;
         particle.remove(ALIVE);
+        if self.emitter.sim_space == SimSpace::World {
+            self.place(&mut particle)?;
+        }
         self.slots[slot as usize] = particle;
         Ok(())
     }
@@ -364,6 +380,30 @@ impl EmitterSim {
         particle.insert(Builtin::Position.name().to_owned(), Value::Float3(moved));
         self.slots[slot as usize] = particle;
         Ok(alive)
+    }
+
+    /// The Spawn glue of a `World` emitter: the stack's emitter-relative position and velocity
+    /// placed by the instance's transform.
+    fn place(&self, particle: &mut BTreeMap<String, Value>) -> Result<(), ReferenceError> {
+        let t = self
+            .mirrors
+            .get::<TransformMirror>(TransformInterface::NAME)
+            .ok_or_else(|| ReferenceError::NoInterface {
+                name: TransformInterface::NAME.to_owned(),
+            })?;
+        let (p, v) = (
+            f3_of(particle, Builtin::Position.name()),
+            f3_of(particle, Builtin::Velocity.name()),
+        );
+        particle.insert(
+            Builtin::Position.name().to_owned(),
+            Value::Float3(t.point(p)),
+        );
+        particle.insert(
+            Builtin::Velocity.name().to_owned(),
+            Value::Float3(t.vector(v)),
+        );
+        Ok(())
     }
 
     fn ctx(&self, step: &Step, id: u32, emitter_age: f64) -> MirrorCtx<'_> {
@@ -599,16 +639,19 @@ fn transform_of(run: &ReferenceRun) -> TransformMirror {
     }
 }
 
-/// The mirrors of the interfaces emitter `name`'s modules name and its arguments imply.
+/// The mirrors of the interfaces emitter `name`'s modules name and its arguments imply, and
+/// `transform` for a `World` emitter (its spawns are placed by it).
 fn mirrors(
     effect: &Effect,
     name: &str,
-    spawn: &[Resolved],
-    update: &[Resolved],
+    sim: &EmitterSim,
     run: &ReferenceRun,
 ) -> Result<MirrorSet, ReferenceError> {
     let mut names = BTreeSet::new();
-    for module in spawn.iter().chain(update) {
+    if sim.emitter.sim_space == SimSpace::World {
+        names.insert(TransformInterface::NAME);
+    }
+    for module in sim.spawn.iter().chain(&sim.update) {
         names.extend(module.descriptor.interfaces.iter().map(String::as_str));
         for arg in module.args.values() {
             match arg {

@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use concordia_core::id::EntityId;
-use concordia_core::math::Mat4;
+use concordia_core::math::{Mat3, Mat4, Vec3};
 
 use super::{
     DataInterface, FrameInputs, InterfaceBinding, InterfaceError, InterfaceMirror, InterfaceParam,
@@ -43,7 +43,7 @@ impl DataInterface for TransformInterface {
     }
 
     fn version(&self) -> u32 {
-        1
+        2
     }
 
     fn slang_api(&self) -> String {
@@ -61,6 +61,17 @@ impl DataInterface for TransformInterface {
                 "sparx_transform_point",
                 "float3 sparx_transform_point(SparxCtx ctx, float3 p)",
                 "The effect entity's world transform this tick applied to a point.",
+            ),
+            p(
+                "sparx_transform_vector",
+                "float3 sparx_transform_vector(SparxCtx ctx, float3 v)",
+                "The transform's rotation and scale applied to a direction.",
+            ),
+            p(
+                "sparx_transform_local_vector",
+                "float3 sparx_transform_local_vector(SparxCtx ctx, float3 v)",
+                "A world direction in the emitter's space (the inverse of `sparx_transform_vector`; \
+                 zero for a singular transform).",
             ),
             p(
                 "sparx_transform_position",
@@ -129,6 +140,20 @@ impl TransformMirror {
     /// `sparx_transform_point`.
     pub fn point(&self, p: [f32; 3]) -> [f32; 3] {
         point(&self.world, p)
+    }
+
+    /// `sparx_transform_vector`.
+    pub fn vector(&self, v: [f32; 3]) -> [f32; 3] {
+        self.world.transform_vector3(Vec3::from(v)).to_array()
+    }
+
+    /// `sparx_transform_local_vector` (zero for a singular transform).
+    pub fn local_vector(&self, v: [f32; 3]) -> [f32; 3] {
+        let linear = Mat3::from_mat4(self.world);
+        if linear.determinant().abs() <= 1e-12 {
+            return [0.0; 3];
+        }
+        (linear.inverse() * Vec3::from(v)).to_array()
     }
 
     /// `sparx_transform_position`.

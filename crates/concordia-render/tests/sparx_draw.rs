@@ -595,7 +595,7 @@ fn real_frame_binds_the_scene_depth() {
 
 /// The real frame feeds each effect entity's transform history to the `transform` interface: a
 /// world-space burst with `inherit_velocity`, spawned while its entity moves along +x, drifts
-/// right; with factor 0 it stays at the origin.
+/// right; with factor 0 it stays where it spawned, at the entity's place on its spawn step.
 #[test]
 fn real_frame_binds_the_transform_history() {
     let Some(mut r) = renderer() else { return };
@@ -616,7 +616,7 @@ fn real_frame_binds_the_transform_history() {
         // 3 m/s along +x: 0.05 m per 1/60 s tick.
         let image = run_frames(&mut r, &mut scene, 40, |scene, f| {
             let t = concordia_scene::builtin::Transform {
-                translation: Vec3::new(0.05 * f as f32 - 3.0, 0.0, -20.0),
+                translation: Vec3::new(0.05 * f as f32 - 1.5, 0.0, 0.0),
                 rotation: Quat::IDENTITY,
                 scale: Vec3::ONE,
             };
@@ -638,15 +638,83 @@ fn real_frame_binds_the_transform_history() {
         sum / n
     };
     let (still, drifting) = (centroid(0.0), centroid(1.0));
-    eprintln!("transform: centroid x {still} at factor 0, {drifting} at factor 1");
+    // The burst at 0.1 s spawns on step 6 or 7 (the window holding it), where the entity was.
+    let spawned = project(
+        Vec3::new(0.0, 0.0, 8.0),
+        Vec3::new(0.05 * 6.5 - 1.5, 0.0, 0.0),
+    )[0];
+    eprintln!(
+        "transform: centroid x {still} at factor 0 (spawned at {spawned}), {drifting} at factor 1"
+    );
     assert!(
-        (still - SIZE as f32 / 2.0).abs() < 2.0,
-        "factor 0 stays at the origin: {still}"
+        (still + 0.5 - spawned).abs() < 2.0,
+        "factor 0 stays where it spawned: {still} against {spawned}"
     );
     // About 3 m/s × 33 steps / 60 ≈ 1.6 m right at 8 m: well over 10 pixels.
     assert!(
         drifting > still + 10.0,
         "factor 1 drifts right: {drifting} against {still}"
+    );
+}
+
+/// The centroid (pixels) of `image`'s bright pixels, and their count.
+fn bright_centroid(image: &Image) -> ([f32; 2], f32) {
+    let (mut sum, mut n) = ([0.0f32; 2], 0.0f32);
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            if pixel(image, x, y)[0] > 128 {
+                sum[0] += x as f32 + 0.5;
+                sum[1] += y as f32 + 0.5;
+                n += 1.0;
+            }
+        }
+    }
+    ([sum[0] / n.max(1.0), sum[1] / n.max(1.0)], n)
+}
+
+/// `Local` particles move with their entity, at draw time (11.8.1's instance matrix): a sprite
+/// spawned at its entity, which then moves 1.5 m along +x, is drawn where the entity is now. A
+/// `World` sprite of the same effect stays where it was spawned (the entity's place then).
+#[test]
+fn local_space_particles_follow_the_entity() {
+    let Some(mut r) = renderer() else { return };
+    let eye = Vec3::new(0.0, 0.0, 6.0);
+    let mut drawn_at = |space: &'static str| {
+        let mut scene = scene_from(eye);
+        let material = white(&mut scene);
+        let sprites = Sprites {
+            size: [0.3, 0.3],
+            sim_space: space,
+            ..Sprites::default()
+        };
+        let effect = sprites.add(&mut scene, &material, &format!("follow_{space}"));
+        let entity = play(&mut scene, &effect, Vec3::new(-1.0, 0.0, 0.0), 0);
+        let image = run_frames(&mut r, &mut scene, 31, |scene, f| {
+            let x = -1.0 + 0.05 * (f as f32 - 1.0);
+            let t = concordia_scene::builtin::Transform {
+                translation: Vec3::new(x, 0.0, 0.0),
+                rotation: Quat::IDENTITY,
+                scale: Vec3::ONE,
+            };
+            scene.world.insert(entity, t).unwrap();
+        });
+        let (at, n) = bright_centroid(&image);
+        assert!(n > 20.0, "{space}: the sprite is on screen ({n} pixels)");
+        at
+    };
+    let (local, world) = (drawn_at("Local"), drawn_at("World"));
+    let (now, then) = (
+        project(eye, Vec3::new(0.5, 0.0, 0.0)),
+        project(eye, Vec3::new(-1.0, 0.0, 0.0)),
+    );
+    eprintln!("local at {local:?} (entity now {now:?}); world at {world:?} (spawn {then:?})");
+    assert!(
+        (local[0] - now[0]).abs() < 1.5 && (local[1] - now[1]).abs() < 1.5,
+        "a Local sprite follows its entity: drawn at {local:?}, the entity is at {now:?}"
+    );
+    assert!(
+        (world[0] - then[0]).abs() < 1.5 && (world[1] - then[1]).abs() < 1.5,
+        "a World sprite stays where it spawned: drawn at {world:?}, spawned at {then:?}"
     );
 }
 

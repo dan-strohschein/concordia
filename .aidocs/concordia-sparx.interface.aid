@@ -1261,7 +1261,7 @@
 @calls [affine_rows]
 @trait_impl DataInterface
 @source_file crates/concordia-sparx/src/interface/transform.rs
-@source_line 89
+@source_line 100
 
 ---
 
@@ -1269,7 +1269,7 @@
 @sig (self, inputs: FrameInputs) -> dyn InterfaceMirror ! InterfaceError
 @trait_impl DataInterface
 @source_file crates/concordia-sparx/src/interface/transform.rs
-@source_line 102
+@source_line 113
 
 ---
 
@@ -1281,10 +1281,10 @@
   previous: Mat4 — Last tick's
   dt: f32 — Seconds between them
   entities: [Mat4] — Entity transforms, by parameter name order
-@methods point, position, previous_position, velocity, travelled, entity_position
+@methods point, vector, local_vector, position, previous_position, velocity, travelled, entity_position
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-sparx/src/interface/transform.rs
-@source_line 115
+@source_line 126
 
 ---
 
@@ -1293,7 +1293,23 @@
 @sig (self, p: [f32; 3]) -> [f32; 3]
 @calls [point]
 @source_file crates/concordia-sparx/src/interface/transform.rs
-@source_line 130
+@source_line 141
+
+---
+
+@fn TransformMirror.vector
+@purpose `sparx_transform_vector`
+@sig (self, v: [f32; 3]) -> [f32; 3]
+@source_file crates/concordia-sparx/src/interface/transform.rs
+@source_line 146
+
+---
+
+@fn TransformMirror.local_vector
+@purpose `sparx_transform_local_vector` (zero for a singular transform)
+@sig (self, v: [f32; 3]) -> [f32; 3]
+@source_file crates/concordia-sparx/src/interface/transform.rs
+@source_line 151
 
 ---
 
@@ -1301,7 +1317,7 @@
 @purpose `sparx_transform_position`
 @sig (self) -> [f32; 3]
 @source_file crates/concordia-sparx/src/interface/transform.rs
-@source_line 135
+@source_line 160
 
 ---
 
@@ -1309,7 +1325,7 @@
 @purpose `sparx_transform_previous_position`
 @sig (self) -> [f32; 3]
 @source_file crates/concordia-sparx/src/interface/transform.rs
-@source_line 140
+@source_line 165
 
 ---
 
@@ -1318,7 +1334,7 @@
 @sig (self) -> [f32; 3]
 @calls [TransformMirror.position, TransformMirror.previous_position]
 @source_file crates/concordia-sparx/src/interface/transform.rs
-@source_line 145
+@source_line 170
 
 ---
 
@@ -1327,7 +1343,7 @@
 @sig (self) -> f32
 @calls [TransformMirror.position, TransformMirror.previous_position]
 @source_file crates/concordia-sparx/src/interface/transform.rs
-@source_line 155
+@source_line 180
 
 ---
 
@@ -1335,7 +1351,7 @@
 @purpose `sparx_transform_entity_position` (the origin for an index out of range)
 @sig (self, index: u32) -> [f32; 3]
 @source_file crates/concordia-sparx/src/interface/transform.rs
-@source_line 162
+@source_line 187
 
 ---
 
@@ -1347,7 +1363,7 @@
 @methods observe, get, retain
 @implements [Debug, Clone, Default, PartialEq]
 @source_file crates/concordia-sparx/src/interface/transform.rs
-@source_line 172
+@source_line 197
 
 ---
 
@@ -1355,7 +1371,7 @@
 @purpose Records `entity` at `world` on `tick` (`dt` seconds after the previous tick)
 @sig (mut self, entity: EntityId, tick: u64, dt: f32, world: Mat4) -> None
 @source_file crates/concordia-sparx/src/interface/transform.rs
-@source_line 187
+@source_line 212
 
 ---
 
@@ -1363,7 +1379,7 @@
 @purpose `entity`'s (this tick, last tick, seconds between), if seen
 @sig (self, entity: EntityId) -> (Mat4, Mat4, f32)?
 @source_file crates/concordia-sparx/src/interface/transform.rs
-@source_line 207
+@source_line 232
 
 ---
 
@@ -1371,7 +1387,7 @@
 @purpose Forgets entities not in `live`
 @sig (mut self, live: fn(EntityId) -> bool) -> None
 @source_file crates/concordia-sparx/src/interface/transform.rs
-@source_line 212
+@source_line 237
 
 ---
 
@@ -1384,7 +1400,7 @@
   dt: f32
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-sparx/src/interface/transform.rs
-@source_line 177
+@source_line 202
 
 ---
 

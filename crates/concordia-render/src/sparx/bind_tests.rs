@@ -514,6 +514,8 @@ fn per_distance_spawns_as_the_reference_on_the_gpu() {
             view_proj: None,
             interfaces: None,
         });
+        // A `World` emitter spawns at the entity, so the reference moves with it.
+        cpu.set_instance(inputs.clone()).unwrap();
         cpu.step(&BTreeMap::new()).unwrap();
         if tick % 10 == 0 {
             let gpu = rig.read(def).remove(0);
@@ -600,4 +602,168 @@ fn gpu_matches_cpu_reference_with_interfaces() {
     }
     eprintln!("gpu_matches_cpu_reference_with_interfaces: worst relative error {worst:.2e}");
     assert!(worst <= 1e-4, "{worst}");
+}
+
+/// The `Float3` attribute `name` of a particle.
+fn f3(p: &BTreeMap<String, Value>, name: &str) -> Vec3 {
+    match p[name] {
+        Value::Float3(v) => Vec3::from(v),
+        other => panic!("{name} is {other:?}"),
+    }
+}
+
+/// The instance inputs of an entity standing still at `world`.
+fn standing(world: Mat4) -> InstanceInputs {
+    InstanceInputs {
+        world,
+        previous_world: world,
+        tick_dt: DT,
+        ..InstanceInputs::default()
+    }
+}
+
+/// A `World` emitter spawns where its entity is (ADR-0240): the Spawn glue places the stack's
+/// emitter-relative position and velocity by the instance's transform. An entity at (10, 0, 0),
+/// turned a quarter about z, bursts a ball of radius 0.5 whose cone points up in its own space:
+/// on the GPU and in the reference every particle is within the ball around the entity, and its
+/// velocity points along the entity's turned up (−x).
+#[test]
+fn world_space_particles_spawn_at_the_entity() {
+    let Some(mut rig) = rig() else {
+        return;
+    };
+    let file = effect(&format!(
+        r#"Effect(version: 1, emitters: {{ "e": (capacity: 64, sim_space: World,
+           bounds: (min: (-2.0, -2.0, -2.0), max: (2.0, 2.0, 2.0)), spawn: [Burst(at: 0.0, count: 48)],
+           spawn_stack: [{}, {}, {}], update_stack: []) }})"#,
+        module("spawn_sphere", "\"radius\": Lit(F32(0.5))"),
+        module(
+            "init_lifetime",
+            "\"shortest\": Lit(F32(10.0)), \"longest\": Lit(F32(10.0))"
+        ),
+        module(
+            "init_velocity_cone",
+            "\"slowest\": Lit(F32(1.0)), \"fastest\": Lit(F32(1.0)), \"angle\": Lit(F32(0.2))"
+        ),
+    ));
+    let def = rig.define(&file);
+    let entity = Vec3::new(10.0, 0.0, 0.0);
+    let world = Mat4::from_rotation_translation(
+        concordia_core::math::Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
+        entity,
+    );
+    let inputs = standing(world);
+    let params = BTreeMap::new();
+    let mut sim = instance(1, def, &params);
+    sim.world = world;
+    sim.inputs = Some(&inputs);
+    rig.run(&FrameInput {
+        steps: &steps(1, 1),
+        instances: &[sim],
+        view_proj: None,
+        interfaces: None,
+    });
+    let mut cpu = concordia_sparx::reference::ReferenceSim::new(
+        &file,
+        &ReferenceRun {
+            seed: super::tests::SEED,
+            instance: inputs.clone(),
+            ..ReferenceRun::new(0)
+        },
+    )
+    .unwrap();
+    cpu.step(&BTreeMap::new()).unwrap();
+    let gpu = rig.read(def).remove(0);
+    assert_eq!(gpu.particles.len(), 48);
+    let reference = cpu.particles().emitters["e"]
+        .particles
+        .iter()
+        .map(|p| p.attributes.clone())
+        .collect::<Vec<_>>();
+    let gpu_particles = gpu.particles.iter().map(|(_, a)| a.clone()).collect();
+    for (side, particles) in [("gpu", gpu_particles), ("reference", reference)] {
+        for p in &particles {
+            let (at, v) = (f3(p, "position"), f3(p, "velocity"));
+            // Moved by its velocity for the one step it was updated on.
+            let spawn = at - v * DT;
+            assert!(
+                spawn.distance(entity) <= 0.5 + 1e-4,
+                "{side}: spawned at {spawn}, not within 0.5 m of the entity at {entity}"
+            );
+            assert!(
+                v.normalize().dot(Vec3::NEG_X) > 0.97,
+                "{side}: the velocity {v} points along the entity's turned up (-x)"
+            );
+        }
+    }
+    let err = compare(&gpu, &cpu, 1.0);
+    assert!(err.absolute < 1e-4, "gpu against the reference: {err:?}");
+}
+
+/// `World` particles stay where they were spawned when their entity moves on: an entity moving
+/// 0.1 m a tick along x spawns one still particle a tick, each at the entity's position on its
+/// spawn tick, and a particle's position never changes afterwards (GPU and reference).
+#[test]
+fn world_space_particles_stay_behind_a_moving_entity() {
+    let Some(mut rig) = rig() else {
+        return;
+    };
+    let file = effect(&format!(
+        r#"Effect(version: 1, emitters: {{ "e": (capacity: 64, sim_space: World,
+           bounds: (min: (-2.0, -2.0, -2.0), max: (2.0, 2.0, 2.0)), spawn: [Rate(per_second: Lit(F32(60.0)))],
+           spawn_stack: [{}, {}], update_stack: []) }})"#,
+        module("spawn_point", ""),
+        module(
+            "init_lifetime",
+            "\"shortest\": Lit(F32(10.0)), \"longest\": Lit(F32(10.0))"
+        ),
+    ));
+    let def = rig.define(&file);
+    let at = |k: u64| Mat4::from_translation(Vec3::new(0.1 * k as f32, 0.0, 0.0));
+    let mut cpu = concordia_sparx::reference::ReferenceSim::new(
+        &file,
+        &ReferenceRun {
+            seed: super::tests::SEED,
+            ..ReferenceRun::new(0)
+        },
+    )
+    .unwrap();
+    let params = BTreeMap::new();
+    let mut first: BTreeMap<u32, Vec3> = BTreeMap::new();
+    for tick in 1..=30u64 {
+        let inputs = InstanceInputs {
+            world: at(tick),
+            previous_world: at(tick - 1),
+            tick_dt: DT,
+            ..InstanceInputs::default()
+        };
+        let mut sim = instance(1, def, &params);
+        sim.world = at(tick);
+        sim.inputs = Some(&inputs);
+        rig.run(&FrameInput {
+            steps: &steps(tick, 1),
+            instances: &[sim],
+            view_proj: None,
+            interfaces: None,
+        });
+        cpu.set_instance(inputs.clone()).unwrap();
+        cpu.step(&BTreeMap::new()).unwrap();
+        let gpu = rig.read(def).remove(0);
+        let err = compare(&gpu, &cpu, 1.0);
+        assert!(err.absolute < 1e-5, "tick {tick}: {err:?}");
+        for (_, p) in &gpu.particles {
+            let (id, x) = (super::tests::id_of(p), f3(p, "position"));
+            let was = *first.entry(id).or_insert(x);
+            assert_eq!(x, was, "tick {tick}: particle {id} moved with the entity");
+        }
+    }
+    assert_eq!(first.len(), 30, "one particle a tick");
+    // Particle k was spawned on tick k + 1, where the entity was then.
+    for (id, x) in &first {
+        let expected = Vec3::new(0.1 * (*id + 1) as f32, 0.0, 0.0);
+        assert!(
+            x.distance(expected) < 1e-5,
+            "particle {id} at {x}, spawned where the entity was ({expected})"
+        );
+    }
 }

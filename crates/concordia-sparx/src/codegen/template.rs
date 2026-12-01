@@ -4,8 +4,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use crate::contract::ALIVE;
-use crate::format::{AttrType, Emitter, ModuleUse, ParamValue, Value};
-use crate::interface::{CurveInterface, EmitterResources, SLOT_DEFINE, TextureInterface};
+use crate::format::{AttrType, Emitter, ModuleUse, ParamValue, SimSpace, Value};
+use crate::interface::{
+    CurveInterface, EmitterResources, SLOT_DEFINE, TextureInterface, TransformInterface,
+};
 use crate::layout::{AttributeLayout, Builtin, slang_type};
 use crate::module::{ModuleDescriptor, Stage, pascal_case};
 use crate::module_import::is_identifier;
@@ -16,7 +18,7 @@ use super::{
 };
 
 /// The template's version: part of every kernel key, bumped whenever the generated text changes.
-pub const TEMPLATE_VERSION: u32 = 3;
+pub const TEMPLATE_VERSION: u32 = 4;
 
 /// The first random stream of `Random` module arguments (`SPARX_ARGUMENT_STREAM` in Slang):
 /// argument `k` (in the descriptor's parameter order), component `c` draws stream
@@ -131,7 +133,31 @@ pub(super) fn kernel(
         }
     }
     let functions = distinct_functions(&checker, &calls, &mut errors);
-    let interfaces = interfaces(&checker, &calls, inputs, &mut errors);
+    let placed = places_spawns(emitter, stage);
+    let mut interfaces = interfaces(&checker, &calls, inputs, &mut errors);
+    if placed {
+        match inputs.interfaces.get_key_value(TransformInterface::NAME) {
+            Some((k, code)) => {
+                interfaces.insert(k.as_str(), code);
+            }
+            // A module naming `transform` has reported the missing API already.
+            None if calls.iter().any(|c| {
+                c.code
+                    .descriptor
+                    .interfaces
+                    .iter()
+                    .any(|i| i == TransformInterface::NAME)
+            }) => {}
+            None => errors.push(source.error(
+                None,
+                stage,
+                "/sim_space",
+                "a `World` emitter spawns through the `transform` data interface, which has no \
+                 Slang API here"
+                    .to_owned(),
+            )),
+        }
+    }
     if !errors.is_empty() {
         return Err(errors);
     }
@@ -153,7 +179,14 @@ pub(super) fn kernel(
             .values()
             .any(|a| matches!(a, ParamValue::Curve(_)))
     });
-    text.glue(layout, stage, &calls, &bodies, base, curves);
+    text.glue(
+        layout,
+        stage,
+        &calls,
+        &bodies,
+        base,
+        Needs { curves, placed },
+    );
     text.entry(stage);
     let normalized = text.0;
     let key = key(stage, &normalized, &interfaces, &inputs.defines);
@@ -173,6 +206,14 @@ pub(super) fn kernel(
             })
             .collect(),
     })
+}
+
+/// Whether `stage`'s glue places spawned particles in the world: a `World` emitter's Spawn stack
+/// writes emitter-relative positions and velocities, which the glue then transforms by the
+/// instance's world transform (`transform`'s `sparx_transform_point` and `_vector`), so modules
+/// never add the emitter's origin themselves (ADR-0240 item 8).
+fn places_spawns(emitter: &Emitter, stage: Stage) -> bool {
+    stage == Stage::Spawn && emitter.sim_space == SimSpace::World
 }
 
 /// The entry point of `stage`'s kernel.
@@ -579,6 +620,15 @@ fn type_suffix(ty: AttrType) -> &'static str {
     }
 }
 
+/// What the glue adds beyond the stack.
+#[derive(Debug, Clone, Copy)]
+struct Needs {
+    /// A `Curve` argument samples at the particle's normalized age (Update loads `lifetime`).
+    curves: bool,
+    /// Spawned particles are placed in the world ([`places_spawns`]).
+    placed: bool,
+}
+
 /// The generated text, which knows its own line count (for `#line`).
 #[derive(Default)]
 struct Text(String);
@@ -618,7 +668,8 @@ impl Text {
         self.glue_line();
     }
 
-    /// `sparx_<stage>_particle`: load, the stack, store; returns the alive flag.
+    /// `sparx_<stage>_particle`: load, the stack, (`placed`: into the world), store; returns
+    /// the alive flag.
     fn glue(
         &mut self,
         layout: &AttributeLayout,
@@ -626,7 +677,7 @@ impl Text {
         calls: &[Call],
         params: &[Vec<String>],
         base: usize,
-        curves: bool,
+        needs: Needs,
     ) {
         let name = match stage {
             Stage::Spawn => "sparx_spawn_particle",
@@ -651,7 +702,7 @@ impl Text {
             })
             .map(String::as_str)
             .chain([Builtin::Id.name()])
-            .chain(curves.then_some(Builtin::Lifetime.name()))
+            .chain(needs.curves.then_some(Builtin::Lifetime.name()))
             .chain(simulated.iter().copied())
             .collect();
         let written: BTreeSet<&str> = calls
@@ -688,6 +739,13 @@ impl Text {
         }
         if stage == Stage::Update {
             self.push("    a_position = a_position + a_velocity * ctx.dt;\n");
+        }
+        if needs.placed {
+            self.push(
+                "    // World space: the stack's emitter-relative spawn, placed by the instance.\n    \
+                 a_position = sparx_transform_point(ctx, a_position);\n    \
+                 a_velocity = sparx_transform_vector(ctx, a_velocity);\n",
+            );
         }
         for r in layout.regions() {
             if stage == Stage::Spawn || written.contains(r.name.as_str()) {
