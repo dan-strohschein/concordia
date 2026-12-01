@@ -246,6 +246,7 @@ float3 sprite_lit(Frame* frame, Closure c, SpriteOut i, float3 v, bool additive)
         if (any(frame.light_radiance.rgb > 0.0)) {
             float shadow = frame.vsm.x != 0 ? vsm_sun_shadow(frame, i.world, n, to_sun, i.position.xy) : sun_shadow(frame, i.world, n, to_sun);
             lit = lit_single(frame, c, v, to_sun, true) * frame.light_radiance.rgb * shadow;
+            if (frame.layer.x != 0) { lit *= sun_through(frame, i.world, n, to_sun); }
         }
         lit += punctual_single(frame, i.position, i.world, n, c, v, true);
         lit += c.emissive * c.alpha * asfloat(frame.debug.y);

@@ -22,6 +22,7 @@ Several `///` blocks have a stale first line left from an item that was moved or
 
 | Sev | Where | Finding |
 |-----|-------|---------|
+| Med | `shaders/forward.slang` `vsm_local_shadow` (M4 4.7d) | A sized local light's soft shadow passes `(dist, texel, radius, range)` to `vsm_local_soft`'s `float4 geo`: in Slang that is the comma operator, so every component is the range (search width, penumbra and texel size all wrong). Noticed in M10 10.3, kept as is there (it changes sized local lights' images); may be part of 4.7d's under-softening, which 10.4 (SMRT) takes up. |
 | High | `renderer.rs:2909-2917` vs `3169-3175` | Motion-vector readback buffer is sized to the internal (scene) resolution, but `w*h*4` is read at the output size and the image is labelled with it. Wrong whenever temporal upscaling is on. |
 | High | `thread.rs:192, 205-207` | A live `Redrawer` keeps the job queue connected, so dropping `RenderThread` can block forever in `join`. |
 | Med | `renderer.rs:668-672`, `701-704` | `destroy_surface` doesn't clear `ahead`; a held image is later handed back to the destroyed surface. |

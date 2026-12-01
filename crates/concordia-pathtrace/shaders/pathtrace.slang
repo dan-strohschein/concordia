@@ -460,43 +460,44 @@ Hit intersect(Ctx c, Ray r, bool any) {
 #endif
 }
 
-// What a shadow ray carries past a surface it meets (`cpu.rs` `shadow_through`): none past an
-// opaque one or a cut-out at or above its cutoff, all past one below it, 1 - alpha past a blended one.
-float shadow_through(Ctx c, Hit h) {
+// What a shadow ray carries past a surface it meets, per channel (`cpu.rs` `shadow_through`): none
+// past an opaque one or a cut-out at or above its cutoff, all past one below it, its hue ×
+// (1 - alpha) past a blended one (`blended_transmittance`, M10 10.3).
+float3 shadow_through(Ctx c, Hit h) {
     uint mat = asuint(c.shading[h.inst * 4 + 3].y);
     uint mode = c.mtab[mat * 6].z;
-    if (mode == 0) return 0.0;
+    if (mode == 0) return float3(0.0);
     uint mesh = asuint(c.shading[h.inst * 4 + 3].x);
-    float alpha = shown(c, mat, surface_uv(c, mesh, h.prim, h.u, h.w)).alpha;
-    if (mode == 1) return alpha < asfloat(c.mtab[mat * 6 + 1].x) ? 1.0 : 0.0;
-    return saturate(1.0 - alpha);
+    Entry e = shown(c, mat, surface_uv(c, mesh, h.prim, h.u, h.w));
+    if (mode == 1) return float3(e.alpha < asfloat(c.mtab[mat * 6 + 1].x) ? 1.0 : 0.0);
+    return blended_transmittance(e.color, e.alpha);
 }
 
 // The fraction of light reaching the surface from the point `dist` along `l` (or from anywhere
 // when `dist` is infinite); aimed at that point from the offset origin (`cpu.rs` `transmittance`).
-float transmittance(Ctx c, Surface s, float3 l, float dist) {
+float3 transmittance(Ctx c, Surface s, float3 l, float dist) {
     return transmittance_from(c, s.p + s.ng * offset_of(s.p), s.p, l, dist);
 }
 
 // The fraction of light reaching `origin` from the point `dist` along `l` from `p`: 1 when nothing
 // lies between, else the product of what each surface between lets through (`transmittance_from`).
-float transmittance_from(Ctx c, float3 origin, float3 p, float3 l, float dist) {
+float3 transmittance_from(Ctx c, float3 origin, float3 p, float3 l, float dist) {
     Ray r;
     r.o = origin;
     r.tmin = 0.0;
     if (isinf(dist)) { r.d = l; r.tmax = INF; }
     else { r.d = p + l * dist - r.o; r.tmax = 1.0 - 1e-4; }
-    if (!intersect(c, r, true).found) return 1.0;
+    if (!intersect(c, r, true).found) return float3(1.0);
     float len = length(r.d);
-    float through = 1.0;
+    float3 through = float3(1.0);
     for (uint i = 0; i < MAX_PASSES; i++) {
         Hit h = intersect(c, r, false);
         if (!h.found) return through;
         through *= shadow_through(c, h);
-        if (through <= 0.0) return 0.0;
+        if (max3(through) <= 0.0) return float3(0.0);
         r.tmin = h.t + offset_of(r.o + r.d * h.t) / len;
     }
-    return 0.0;
+    return float3(0.0);
 }
 
 // Two unit vectors perpendicular to `n` and to each other (`orthonormal`).
@@ -564,9 +565,9 @@ float3 direct(Ctx c, Surface s, float3 v, inout Rng rng, bool lights) {
             float3 sl = l;
             float sdist = dist;
             toward_size(c, i, sl, sdist, rng);
-            float through = 0.0;
+            float3 through = float3(0.0);
             if (lights && dot(sl, s.ng) > 0.0) through = transmittance(c, s, sl, sdist);
-            if (through > 0.0) {
+            if (max3(through) > 0.0) {
                 sum += eval_program(c, s.mat, s.uv, s.n, v, l) * irradiance * through;
             }
         }
@@ -574,9 +575,9 @@ float3 direct(Ctx c, Surface s, float3 v, inout Rng rng, bool lights) {
     if (c.has_env != 0) {
         float3 dir, radiance; float pdf;
         env_sample(c, next(rng), next(rng), dir, radiance, pdf);
-        float through = 0.0;
+        float3 through = float3(0.0);
         if (pdf > 0.0 && dot(dir, s.ng) > 0.0) through = transmittance(c, s, dir, INF);
-        if (through > 0.0) {
+        if (max3(through) > 0.0) {
             float3 f = eval_program(c, s.mat, s.uv, s.n, v, dir);
             sum += f * radiance / pdf * power(pdf, bsdf_pdf(c, s.mat, s.uv, s.n, v, dir)) * through;
         }
@@ -594,9 +595,9 @@ float3 direct(Ctx c, Surface s, float3 v, inout Rng rng, bool lights) {
             float3 normal = cross(b.xyz - a.xyz, d.xyz - a.xyz);
             normal = dot(normal, normal) > 0.0 ? normalize(normal) : float3(0.0);
             float cos_l = abs(dot(normal, l));
-            float through = 0.0;
+            float3 through = float3(0.0);
             if (cos_l > 0.0 && dot(l, s.ng) > 0.0) through = transmittance(c, s, l, dist);
-            if (through > 0.0) {
+            if (max3(through) > 0.0) {
                 uint inst = asuint(a.w);
                 uint mat = asuint(c.shading[inst * 4 + 3].y);
                 uint mesh = asuint(c.shading[inst * 4 + 3].x);
@@ -641,8 +642,8 @@ float3 through_fog(Ctx c, Ray ray, float reach, inout Rng rng, out Ray onward, o
         if (!arriving(c, i, x, l, dist, irradiance)) continue;
         float phase = fog_phase(c.fog, dot(l, ray.d));
         toward_size(c, i, l, dist, rng);
-        float through = transmittance_from(c, x, x, l, dist);
-        if (through > 0.0) { sum += irradiance * phase * through; }
+        float3 through = transmittance_from(c, x, x, l, dist);
+        if (max3(through) > 0.0) { sum += irradiance * phase * through; }
     }
     weight = c.fog_albedo * scatter;
     float cos_t = fog_sample_phase_cos(c.fog, next(rng));

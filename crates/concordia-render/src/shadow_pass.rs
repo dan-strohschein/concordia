@@ -4,13 +4,14 @@ use std::num::NonZeroU32;
 
 use concordia_core::math::Vec3;
 use concordia_rhi::{
-    ClearValue, Command, DepthAttachment, Device, Layout, LoadOp, Pipeline, RenderPassDesc,
-    SampleCount, StoreOp, Texture, TextureDesc, TextureUsage,
+    ClearValue, ColorAttachment, Command, DepthAttachment, Device, Layout, LoadOp, Pipeline,
+    RenderPassDesc, SampleCount, StoreOp, Texture, TextureDesc, TextureUsage,
 };
 
 use crate::RenderError;
 use crate::graph::{GraphTexture, PassContext, RenderGraph, Use};
 use crate::pipelines::DEPTH;
+use crate::shadow_layer::{CascadeLayer, CasterKind, OPTICAL};
 
 /// One depth texture per cascade, kept across frames (re-created when the size or count changes).
 #[derive(Default)]
@@ -109,6 +110,59 @@ impl ShadowPush {
     }
 }
 
+/// Push constants of a cut-out or blended caster's draw (mirrors `ShadowMaterialPush` in
+/// `forward.slang`; M10 10.3): [`ShadowPush`], then its material and UV stream.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ShadowMaterialPush {
+    /// Frame block buffer.
+    pub frame: u32,
+    /// Instance buffer.
+    pub instances: u32,
+    /// Instance index.
+    pub instance: u32,
+    /// Index stream.
+    pub indices: u32,
+    /// Position stream.
+    pub positions: u32,
+    /// Cascade.
+    pub cascade: u32,
+    /// Joint index stream (read only by skinned instances).
+    pub joints: u32,
+    /// Joint weight stream (read only by skinned instances).
+    pub weights: u32,
+    /// Materials buffer.
+    pub materials: u32,
+    /// The material's first row.
+    pub material: u32,
+    /// UV stream.
+    pub uvs: u32,
+}
+
+concordia_shaders::shader_struct!(ShadowMaterialPush {
+    frame,
+    instances,
+    instance,
+    indices,
+    positions,
+    cascade,
+    joints,
+    weights,
+    materials,
+    material,
+    uvs
+});
+
+/// A cut-out or blended caster's material (M10 10.3): how it is drawn, the materials buffer, its
+/// first row and its UV stream.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct CasterMaterial {
+    pub(crate) kind: CasterKind,
+    pub(crate) materials: u32,
+    pub(crate) material: u32,
+    pub(crate) uvs: u32,
+}
+
 /// A shadow caster: its push constants (cascade filled per pass) and vertex count.
 #[derive(Clone)]
 pub(crate) struct ShadowDraw {
@@ -116,75 +170,116 @@ pub(crate) struct ShadowDraw {
     pub(crate) vertices: u32,
     /// Consecutive instances drawn by this call (same mesh).
     pub(crate) instances: u32,
+    /// A cut-out or blended caster's material (None: opaque, drawn whole).
+    pub(crate) material: Option<CasterMaterial>,
+}
+
+impl ShadowDraw {
+    /// How the caster is drawn.
+    pub(crate) fn kind(&self) -> CasterKind {
+        self.material.map_or(CasterKind::Opaque, |m| m.kind)
+    }
+
+    /// Its push constants for `cascade` (the material's words follow a cut-out or blended one's).
+    pub(crate) fn bytes(&self, cascade: u32) -> Vec<u8> {
+        let push = ShadowPush {
+            cascade,
+            ..self.push
+        };
+        let mut out = push.bytes();
+        if let Some(m) = self.material {
+            [m.materials, m.material, m.uvs]
+                .iter()
+                .for_each(|w| out.extend(w.to_le_bytes()));
+        }
+        out
+    }
+}
+
+/// The shadow pipelines: opaque depth, cut-out depth, and the blended casters' optical depth.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ShadowPipelines {
+    pub(crate) depth: Pipeline,
+    pub(crate) cutout: Pipeline,
+    pub(crate) optical: Pipeline,
 }
 
 /// The shadow work of one frame.
 pub(crate) struct ShadowJob {
     pub(crate) maps: Vec<(Texture, u32)>,
     pub(crate) resolution: u32,
-    pub(crate) pipeline: Pipeline,
+    pub(crate) pipelines: ShadowPipelines,
     pub(crate) casters: Vec<ShadowDraw>,
+    /// The sun's transmittance layer per cascade, when a blended caster casts (M10 10.3).
+    pub(crate) layers: Vec<CascadeLayer>,
     /// The meshlet casters' bucket per cascade (culled for that cascade's view).
     pub(crate) meshlets: Vec<crate::meshlet_pass::BucketDraw>,
     /// The maps already hold exactly these shadows: sample them, draw nothing.
     pub(crate) reuse: bool,
 }
 
-/// One depth pass per cascade; returns the graph textures the forward pass samples.
+/// One depth pass per cascade, and with a transmittance layer two more (the blended casters'
+/// nearest depth, then their optical depth); returns the graph textures the forward pass samples.
 pub(crate) fn add_shadow_passes(graph: &mut RenderGraph, job: ShadowJob) -> Vec<GraphTexture> {
     let side = NonZeroU32::new(job.resolution).unwrap_or(NonZeroU32::MIN);
-    let casters = std::sync::Arc::new(job.casters);
+    let (translucent, casters): (Vec<ShadowDraw>, Vec<ShadowDraw>) = job
+        .casters
+        .into_iter()
+        .partition(|d| d.kind() == CasterKind::Translucent);
+    let casters = std::sync::Arc::new(casters);
+    let translucent = std::sync::Arc::new(translucent);
     let meshlets = std::sync::Arc::new(job.meshlets);
-    let mut textures = Vec::with_capacity(job.maps.len());
-    for (cascade, (texture, _)) in job.maps.iter().enumerate() {
+    let before = if job.reuse {
+        Layout::ShaderRead
+    } else {
+        Layout::Undefined
+    };
+    let import = |graph: &mut RenderGraph, name: String, texture: Texture, format| {
         let desc = TextureDesc {
             width: side,
             height: side,
             mip_levels: NonZeroU32::MIN,
             samples: SampleCount::X1,
-            format: DEPTH,
+            format,
             usage: TextureUsage::RENDER_TARGET | TextureUsage::SAMPLED,
             label: String::new(),
             ..Default::default()
         };
-        let before = if job.reuse {
-            Layout::ShaderRead
-        } else {
-            Layout::Undefined
-        };
-        let map = graph.import_texture(&format!("shadow {cascade}"), *texture, desc, before, None);
+        graph.import_texture(&name, texture, desc, before, None)
+    };
+    let mut textures = Vec::with_capacity(job.maps.len() * 3);
+    for (cascade, (texture, _)) in job.maps.iter().enumerate() {
+        let map = import(graph, format!("shadow {cascade}"), *texture, DEPTH);
+        textures.push(map);
+        let layer = job.layers.get(cascade).map(|l| {
+            (
+                import(
+                    graph,
+                    format!("shadow layer depth {cascade}"),
+                    l.depth.0,
+                    DEPTH,
+                ),
+                import(
+                    graph,
+                    format!("shadow layer {cascade}"),
+                    l.optical.0,
+                    OPTICAL,
+                ),
+            )
+        });
+        textures.extend(layer.iter().flat_map(|(d, o)| [*d, *o]));
         if job.reuse {
-            textures.push(map);
             continue;
         }
-        let (casters, meshlets, pipeline) = (casters.clone(), meshlets.clone(), job.pipeline);
+        let (casters, meshlets, pipelines) = (casters.clone(), meshlets.clone(), job.pipelines);
+        let cascade = cascade as u32;
         graph.add_pass_recorded(
             &format!("shadow {cascade}"),
             |p| p.uses(map, Use::DepthWrite),
             Some(Box::new(move |ctx: &mut PassContext<'_>| {
-                ctx.commands.push(Command::BeginRenderPass(RenderPassDesc {
-                    colors: Vec::new(),
-                    depth: Some(DepthAttachment {
-                        resolve: None,
-                        texture: ctx.texture(map),
-                        load: LoadOp::Clear(ClearValue::Depth(0.0)),
-                        store: StoreOp::Store,
-                    }),
-                    extent: None,
-                }));
-                ctx.commands.push(Command::SetPipeline(pipeline));
-                for draw in casters.iter() {
-                    let push = ShadowPush {
-                        cascade: cascade as u32,
-                        ..draw.push
-                    };
-                    ctx.commands.push(Command::PushConstants(push.bytes()));
-                    ctx.commands.push(Command::Draw {
-                        vertices: 0..draw.vertices,
-                        instances: 0..draw.instances,
-                    });
-                }
-                if let Some(bucket) = meshlets.get(cascade) {
+                ctx.commands.push(begin_depth(ctx.texture(map)));
+                record_casters(&mut ctx.commands.commands, &casters, pipelines, cascade);
+                if let Some(bucket) = meshlets.get(cascade as usize) {
                     ctx.commands.push(Command::SetPipeline(bucket.pipeline));
                     ctx.commands.commands.extend(bucket.commands());
                 }
@@ -192,9 +287,107 @@ pub(crate) fn add_shadow_passes(graph: &mut RenderGraph, job: ShadowJob) -> Vec<
                 Ok(())
             })),
         );
-        textures.push(map);
+        if let Some((depth, optical)) = layer {
+            add_layer_passes(
+                graph,
+                (depth, optical),
+                &translucent,
+                job.pipelines,
+                cascade,
+            );
+        }
     }
     textures
+}
+
+/// A depth pass over `texture`, cleared to the far plane (reverse-Z).
+fn begin_depth(texture: Texture) -> Command {
+    Command::BeginRenderPass(RenderPassDesc {
+        colors: Vec::new(),
+        depth: Some(DepthAttachment {
+            resolve: None,
+            texture,
+            load: LoadOp::Clear(ClearValue::Depth(0.0)),
+            store: StoreOp::Store,
+        }),
+        extent: None,
+    })
+}
+
+/// `casters`' draws into `cascade`, each with its kind's pipeline (opaque, cut-out or, for a
+/// layer's depth, the blended ones through the depth pipeline).
+fn record_casters(
+    out: &mut Vec<Command>,
+    casters: &[ShadowDraw],
+    pipelines: ShadowPipelines,
+    cascade: u32,
+) {
+    let mut bound = None;
+    for draw in casters {
+        let pipeline = match draw.kind() {
+            CasterKind::Cutout => pipelines.cutout,
+            CasterKind::Opaque | CasterKind::Translucent => pipelines.depth,
+        };
+        if bound != Some(pipeline) {
+            out.push(Command::SetPipeline(pipeline));
+            bound = Some(pipeline);
+        }
+        out.push(Command::PushConstants(draw.bytes(cascade)));
+        out.push(Command::Draw {
+            vertices: 0..draw.vertices,
+            instances: 0..draw.instances,
+        });
+    }
+}
+
+/// A cascade's transmittance layer (M10 10.3): the blended casters' nearest depth, then their
+/// optical depth summed by additive blending (cleared to none).
+fn add_layer_passes(
+    graph: &mut RenderGraph,
+    (depth, optical): (GraphTexture, GraphTexture),
+    translucent: &std::sync::Arc<Vec<ShadowDraw>>,
+    pipelines: ShadowPipelines,
+    cascade: u32,
+) {
+    let casters = translucent.clone();
+    graph.add_pass_recorded(
+        &format!("shadow layer depth {cascade}"),
+        |p| p.uses(depth, Use::DepthWrite),
+        Some(Box::new(move |ctx: &mut PassContext<'_>| {
+            ctx.commands.push(begin_depth(ctx.texture(depth)));
+            record_casters(&mut ctx.commands.commands, &casters, pipelines, cascade);
+            ctx.commands.push(Command::EndRenderPass);
+            Ok(())
+        })),
+    );
+    let casters = translucent.clone();
+    graph.add_pass_recorded(
+        &format!("shadow layer {cascade}"),
+        |p| p.uses(optical, Use::ColorWrite),
+        Some(Box::new(move |ctx: &mut PassContext<'_>| {
+            ctx.commands.push(Command::BeginRenderPass(RenderPassDesc {
+                colors: vec![ColorAttachment {
+                    texture: ctx.texture(optical),
+                    resolve: None,
+                    load: LoadOp::Clear(ClearValue::Color([0.0; 4])),
+                    store: StoreOp::Store,
+                }],
+                depth: None,
+                extent: None,
+            }));
+            ctx.commands.push(Command::SetPipeline(pipelines.optical));
+            for draw in casters.iter() {
+                ctx.commands
+                    .push(Command::PushConstants(draw.bytes(cascade)));
+                ctx.commands.push(Command::Draw {
+                    vertices: 0..draw.vertices,
+                    instances: 0..draw.instances,
+                });
+            }
+            ctx.commands.push(Command::EndRenderPass);
+            Ok(())
+        })),
+    );
 }
 
 /// World-space bounds of `boxes` (object AABB, world matrix) pairs, or a unit box when empty.

@@ -38,7 +38,11 @@ float3 fog_punctual(Frame* frame, FogMedium m, float2 px, float3 x, float3 ray) 
         float atten = distance_attenuation(d2, light.position_range.w) * spot_attenuation(dot(-l, light.direction.xyz), light.spot.x, light.spot.y);
         uint slot = asuint(light.spot.z);
         if (slot != 0 && atten > 0.0) { atten *= vsm_local_shadow(frame, slot - 1, x, l, l, px); }
-        sum += light.radiance.rgb * atten * fog_phase(m, dot(l, ray));
+        if (slot != 0 && atten > 0.0 && local_layered(frame, slot - 1)) {
+            sum += light.radiance.rgb * atten * fog_phase(m, dot(l, ray)) * vsm_local_through(frame, slot - 1, x, l, l);
+        } else {
+            sum += light.radiance.rgb * atten * fog_phase(m, dot(l, ray));
+        }
     }
     return sum;
 }
@@ -62,7 +66,12 @@ void fog_inject(uint3 id : SV_DispatchThreadID, uniform FogPush push) {
     if (direct && any(frame.light_radiance.rgb > 0.0)) {
         float3 to_sun = -normalize(frame.light_dir.xyz);
         float shadow = frame.vsm.x != 0 ? vsm_sun_shadow(frame, x, to_sun, to_sun, px) : sun_shadow(frame, x, to_sun, to_sun);
-        light += frame.light_radiance.rgb * shadow * fog_phase(m, dot(to_sun, ray));
+        // Through the sun's transmittance layer (M10 10.3), as surfaces take it.
+        if (frame.layer.x != 0) {
+            light += frame.light_radiance.rgb * shadow * fog_phase(m, dot(to_sun, ray)) * sun_through(frame, x, to_sun, to_sun);
+        } else {
+            light += frame.light_radiance.rgb * shadow * fog_phase(m, dot(to_sun, ray));
+        }
     }
     if (direct) { light += fog_punctual(frame, m, px, x, ray); }
     if (light_on(f)) { light += light_inscatter(f, id, ray, m.g); }

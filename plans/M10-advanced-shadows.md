@@ -11,6 +11,75 @@ Status: Planned (ADR-0014, amended by ADR-0091) · **Refined 2026-11-29 against 
 > **Implementing agent, start here.** Read `plans/README.md`, this section, then ADR-0091. Work one step at a time: one branch `m10/10.<n>-…` from `main`, one PR, test-first, with an *As built* entry and the Status line updated in the same PR. Perf is measured and reported, never a failing test; budgets go to M7 (S9). Cases that miss a quality bar are asserted as known gaps (`tests/src/known_gap.rs`) and their fixes listed in M7, never left out of the test.
 
 ### As built (newest first)
+- **10.3: translucent and coloured shadows** (2026-12-01; S5, Q3, ADR-0221).
+  - **The oracle (`concordia-pathtrace`):** shadow rays carry colour. A blended surface lets its hue × (1 − alpha) through (`concordia_material::blended_transmittance`, with a Slang twin in `material.slang`: the unlit colour over its brightest channel, white when black), so grey and black glass still pass 1 − alpha. This holds on the CPU and on the GPU's hardware and software traversals, for surfaces and for fog's scattering points.
+  - **Transmittance layers (`shadow_layer.rs`, `vsm/layer.rs`):** a blended caster no longer writes depth. It writes the light's layer: the nearest blended depth, and the summed optical depth (−log2 T per channel) over it. Opaque depth is unchanged.
+    - CSM: per cascade a depth texture plus an `Rgba16Float` target, both drawn after the cascade's depth pass (`shadow layer depth n`, then `shadow layer n`, which is `shadow_optical_fs` with additive blending).
+    - VSM: two words per page texel in chunk buffers that mirror the pool's. The depth goes in by `InterlockedMax`; optical depth goes in as 10 bits per channel in 1/64 stops (1023 means nothing gets through), by a saturating compare-and-swap add (`vsm_layer_write`). Blended casters bin and draw like any caster (`vsm_page_translucent_fs`), and the layer is cleared and composited beside the pool (`vsm_layer_clear`, `vsm_layer_composite`). Caching, invalidation and dynamic pages therefore cover it.
+    - Receivers behind the nearest blended caster take `layer_light`, filtered over the opaque test's PCF taps (`sun_through`, `vsm_local_through`; CSM and VSM share their tap set-up with the opaque functions: `csm_tap`, `vsm_sun_tap`, `vsm_local_tap`). Surfaces, lit particles and `fog.inject` all read it, which closes 9.8a2's recorded fog difference.
+  - **Cut-outs:** `shadow_cutout_fs` and `vsm_page_cutout_fs` discard below the cutoff. Masked meshes on the meshlet path cast through the M1 cut-out pipelines; their camera draws stay on the meshlet path.
+  - **Q3:** `LayerPlan` gives the sun a layer when it casts and some blended caster casts. A shadowed local light gets one when its range reaches a blended caster's sphere (the slot's `VsmLocal` bias.w). The count is `render.stats.shadows.transmittance_layers`. The CSM textures are freed when the sun has no layer; the VSM chunks only when no blended caster casts (see decision 8).
+    - Frame block: new rows `layer`, `layer_depth` and `layer_optical`.
+    - The editor's generated `MethodRenderStatsResult.ts` gains the field.
+  - **Seam for 10.3b:** particles write coverage as optical depth into the same layers (the CSM target's additive blend; `vsm_layer_write` on VSM) from their own draws in the shadow passes. Their bounds join `LayerPlan::new`'s blended spheres, so their lights get layers.
+  - **Decisions:**
+    1. Hue × (1 − alpha), not colour × (1 − alpha). Darker glass shouldn't block more of the light it doesn't cover, and grey surfaces keep the old 1 − alpha.
+    2. Summed optical depth, not a product. The sum is order-free, so VSM's atomics and CSM's blending are deterministic and cached frames can equal uncached ones; the RHI also needs no multiply blend.
+    3. VSM stores two words per texel at 1/64-stop steps. That is 0.55% per caster; 16 stops counts as none.
+    4. The renderer tints by the first slab and the tracer by the whole program; these are the same for one slab.
+    5. Masked meshlet-path casters use the M1 pipelines rather than a meshlet cut-out pipeline: one cut-out path, no meshlet shader changes.
+    6. Layered lights take a separate shader branch, so lights without a layer run the opaque code unchanged; the layer's light is exactly 1 where no blended caster stands.
+    7. A comma expression in 4.7d's `vsm_local_shadow` (the sized local light's soft shadow gets the range in every component) was kept as is, since fixing it changes sized local lights' images. It is recorded in FINDINGS for 10.4.
+    8. With 10.6's per-view tables (merged mid-step), the VSM layer is one pool keyed by physical page, shared by the views as the pool is: each view's pages carry their layer words through the same clear, composite and draw lists. A per-view layer would duplicate what the physical-page key already separates. The chunks stay while any blended caster casts, not only while this view's lights have a layer, so a view looking away can't free another view's kept layer pages (`a_second_view_keeps_the_first_views_layer` fails under the per-frame rule: view 0's glass shadow vanished after view 1's frame).
+  - **Tests (first, failing for the stated reasons):**
+    - `concordia-material` `tests/shadow.rs` (3).
+    - Pathtrace `shadow_rays_pass_through_blended_and_cut_out_surfaces`, extended with grey, black and red cases and the hue. It first failed on the CPU with grey 0.7 where the hue was wanted.
+    - Renderer `tests/translucent_shadows.rs`: `half_transparent_panel_lets_half_the_light_through`, `stacked_translucent_casters_multiply`, `tinted_glass_casts_a_coloured_shadow_matching_the_path_tracer`, `alpha_cutout_casters_shadow_their_cutout`, `lights_without_blended_casters_allocate_no_layer`. They failed first with shadows of 0 under the panels, all cut-out quadrants dark, and 0 layers.
+    - `fog.rs` `translucent_screen_shadows_the_fog_as_the_path_tracer_does`.
+    - `shadows.rs` `opaque_shadows_are_bitwise_unchanged`: the box golden with 0 layers; and a blended panel inside the casters' bounds, with the box's shadow byte-identical to the panel-not-casting image and only the panel's shadow darker.
+    - `layout.rs` `shadow_material_push_matches_forward_slang`; `shadow_layer` unit tests (3).
+    - After 10.6 merged: `a_second_view_keeps_the_first_views_layer` (view 0's spot-light glass shadow byte-identical after a frame of view 1 looking away). It failed with the layer freed per frame, and passes with the world-level rule.
+    - Every case runs on VSM and on CSM (VSM masked off with `CapsMask::fragment_atomics`); the spot light runs on VSM only.
+    - Two of my own tests were wrong at first and were fixed deliberately:
+      - The fog test asked for a strong orange under the screen, but the sun lights only part of that fog. It now compares the red-to-blue ratio with the tracer's.
+      - The glass test's baseline turned off `cast_shadows`, which the path tracer ignores. The baseline is now an opaque panel.
+  - **Measured (RTX 3090, Vulkan, strict validation):**
+    - Half panel: 0.5005 sun (both techniques), 0.5009 spot.
+    - Stacked: grey 0.1990 (0.2); tinted (0.1066, 0.0697, 0.0478) against (0.105, 0.070, 0.0467).
+    - Tinted glass against the tracer:
+      - VSM: FLIP 0.0211 (opaque panel 0.1100); shadow (0.2553, 0.0844, 0.0284) against (0.2542, 0.0844, 0.0284).
+      - CSM: FLIP 0.0103 (opaque 0.0121); the same 8-bit values as the tracer.
+    - Cut-out quadrants: 1, 1, 0, 0.
+    - Fog screen:
+      - VSM: mean (0.1101, 0.0925, 0.0830) against (0.1118, 0.0938, 0.0841); FLIP 0.028 / p99 0.054.
+      - CSM: FLIP 0.038 / p99 0.083.
+      - Tint 1.287 / 1.285 against 1.291.
+    - Bitwise: the box's shadow is equal on 1254 px (VSM) and 1247 px (CSM).
+    - No pass timings (S9; 10.9).
+  - **Known gaps:** none.
+  - **Not done here:**
+    - A receiver between two stacked blended casters takes both, since the layer keeps one depth.
+    - The VSM layer doubles pool memory while any light has a layer; a sparse layer is an M7 option.
+    - Metal runs of the new shaders: written for both backends, run on Vulkan only.
+  - **Images:** none created or re-blessed (`CONCORDIA_GOLDEN_KEEP=1` writes the tests' comparisons only).
+  - **Test log (2026-12-01, Vulkan RTX 3090, strict validation):**
+    - Before the merge of #295:
+      - `concordia-render` tests: `shadows`, `vsm`, `vsm_local`, `translucency`, `fog`, `layout`, `lights`, `translucent_shadows` and lib `vsm::`/`shadow` units: 98/98.
+      - `sparx_draw` `lit_` tests: 5/5.
+      - `concordia-pathtrace` `translucency` and `fog`, `concordia-material` `shadow` and `shader_module`: 15/15.
+    - After merging #295 and 10.6 (#296):
+      - `concordia-render` `translucent_shadows`, `vsm` (including 10.6's per-view tests), `translucency`, the fog screen, `opaque_shadows_are_bitwise_unchanged`, layout and `shadow_layer` units: 56/56.
+      - `concordia-pathtrace` and `concordia-material` translucency, fog, shadow and shader-module tests, with render layout and `translucent_shadows` again: 32/32.
+    - `cargo fmt --all` and `cargo clippy -D warnings` (render, pathtrace, material, all targets): clean.
+    - The editor schemas, regenerated (`concordia schema` + `gen-schemas.mjs` + prettier), match the generated types committed.
+  - **Mutation follow-up** (the lead's run: 24 of 33 killed). Each survivor was applied by hand, the new test failed, the mutant was reverted, and the test passed (`target/m10` definitions; script in the PR):
+    1. `render/transl-blended-writes-opaque-depth` (`whole = casts && kind != Cutout`) is **equivalent**. The line is on the meshlet-path branch only, and blended draws never take that path (`meshlet::takes_path` refuses `blend`), so there `kind` is Opaque or Cutout and the two conditions agree. That is also why the half-panel tests, whose blended panels draw on the M1 path, can't see it. A `debug_assert_ne!(kind, Translucent)` now states the invariant. The M1 path's blended casters are what `half_transparent_panel_lets_half_the_light_through` covers: there a depth write would give 0, not 0.5.
+    2–4. The cut-out boundary follows glTF's `alphaCutoff`: alpha at or above the cutoff is opaque, so cut-out means alpha < cutoff, as the code had it. `shadow_rays_pass_through_blended_and_cut_out_surfaces` gains "masked at its cutoff" (alpha 0.5, cutoff 0.5 → 0). Under `<=` it fails on the CPU (got the open floor, 3.049) and on the GPU (3.049). `alpha_at_the_cutoff_casts_a_full_shadow` (VSM and CSM) fails under the renderer's `<=` with VSM 1.0 where 0 is wanted.
+    5–6. `cached_layers_equal_uncached` (VSM): cached frames are byte-identical to uncached ones through 5 steps. A `Movable` box gives the glass shadow's pages dynamic pages, the glass changes to a darker material over the same pages, then it moves away. The clear mutant fails at step 1 (stale optical depth added under the redraw) and the composite mutant at step 0 (the dynamic pages lose the glass).
+    7. Fresh-layer zeroing now counts its words from the same `chunk_bytes` as the buffers it zeroes (`zero_counts`). `fresh_layers_zero_every_word` (unit, pools of 64–16 384 pages) checks every word of every chunk, two per texel. The mutant in its new form (zeroing the pool chunk's word count) fails: 4 194 304 against 8 388 608. Through the GPU no test could see it, since freshly allocated memory reads as zero on the test devices; the arithmetic is now tested directly.
+    8. `translucent_screen_tints_a_spot_lights_fog_as_the_path_tracer_does` (VSM: [`screen_scene`] lit by a shadowed spot light above the screen; mean within 6%, tint within 3% of the tracer). With the fog's local light ignoring the layer, the fog's mean was 0.139 against the traced 0.035.
+    9. `lit_smoke_under_tinted_glass_takes_its_tint` (`sparx_draw.rs`, VSM and CSM): lit sprites under a red glass slab take (hue × 0.5)² per channel. Without the particles' layer they let 0.997 through on CSM, where (0.25, 0.028, 0.003) is wanted.
+    - The mutant author's note, that point lights and sized (soft) local lights never sample the layer, does not hold. `vsm_local_through` is called for every layered slot, and `vsm_local_tap` picks the map, face and mip for point and sized lights as the opaque test does. `point_and_sized_local_lights_take_the_layer` (a point light and a spot of source radius 0.1 through a half panel) passes at 0.5 and was added as a guard. No M7 item is needed.
 - **10.5: the TAA trail behind moving shadows, fixed in the temporal resolve ("still rejection")** (2026-12-01).
   - **What:** one new switch, `TemporalSwitches::still_rejection` (on by default; flag bit 3 of `temporal.slang`'s push), with two terms. (1) **Lighting changed on a continuous surface:** a still pixel is clipped to this frame's neighbourhood, as a moving one is, unless a depth edge is in its 3 × 3 now or a still one was near it lately. A depth edge is a second difference of reverse-Z past half the larger step (a plane's depth is affine on screen, so its second differences are zero). `temporal.keep_depth` remembers edges in the kept target's blue (`KEPT` is now `Rgba16Float`): 1 at a still depth edge, otherwise last frame's value at the reprojected pixel × 0.85, so a sub-pixel wire the jitter hits once in a cycle stays remembered; below 0.25 the memory no longer protects; where anything in the 3 × 3 moves a pixel a frame or more the memory is 0 (moving pixels are clipped anyway, and their edges are found again once they stop). (2) **Just stopped:** a pixel whose own surface slowed by a pixel a frame or more since last frame restarts its history (its count goes to 0), since history built while moving was resampled every frame; steady motion, however slow, keeps its history. Neither term runs where the neighbourhood holds a non-finite sample. CSM and VSM are fixed alike; no shadow code changed.
   - **Trail numbers** (RTX 3090, Vulkan; mean error per pixel, RGB summed, 4 frames after the box stops; the test's "trail" is the swept path more than 8 pixels from where the box stopped): before, path CSM **21.92** against a control's 0.70 (VSM 21.0 in 4.7b), trail CSM **11.02** against 0; after, path CSM **4.41** (control 0.60), VSM **3.63** (control 0.40); trail CSM **0.36**, VSM **0.33** (control 0) (as first pushed: 4.64 / 4.27 and 0.39 / 0.35; see the mutation follow-up). The still fence yard: FLIP against 16× SSAA 0.0198 against 0.0196 with still rejection off, flicker 0.00890 against 0.00877 (+1.5 %).
@@ -74,7 +143,7 @@ Five shadow gaps found in M4–M9:
 | Phase | Status | Change |
 |---|---|---|
 | 10.0 Refinement and measurement | planned | this section; measure translucent casters in the port's content and the TAA trail on the gate scenes; gate scenes and failing gate files; S2's fallback report |
-| **10.3 Translucent and coloured shadows** (new) | planned | S5; VSM and CSM; fog samples it; layers only where a blended caster is in range (Q3) |
+| **10.3 Translucent and coloured shadows** (new) | **done** (2026-12-01; As built above; every mutant killed or argued equivalent) | S5; VSM and CSM; fog samples it; layers only where a blended caster is in range (Q3) |
 | **10.3b Particle shadows** (new, added 2026-12-01) | planned | Sparx particles write their coverage into 10.3's transmittance layers (M11 V8; was in `later-backlog.md`) |
 | **10.4 SMRT for sized lights** (new) | planned | S6 |
 | **10.5 TAA trail behind moving shadows** (new) | **done** (2026-12-01; As built above; the whole-path bound is a known gap, M7 7.0g) | S7 |
