@@ -99,10 +99,11 @@ pub struct VfxGpuTime {
     pub simulate: Option<u64>,
     /// `sparx.sort`.
     pub sort: Option<u64>,
-    /// The particle draws (sprites, ribbons, meshes): the sum of their spans in the forward pass,
-    /// when `draw_timing` is `measured`.
+    /// The particle draws (sprites, ribbons, meshes): the sum of their spans in the forward pass
+    /// when `draw_timing` is `measured`, the replay pass's time when it is `replayed`.
     pub draw: Option<u64>,
-    /// Whether the draws were timed (`unsupported` where the device can't time inside a pass).
+    /// How the draws were timed: `measured` in place, `replayed` in a pass of their own (devices
+    /// that can't time inside a pass, M7 7.0b2), `unsupported`, or `off`.
     pub draw_timing: concordia_sparx::engine::DrawTiming,
 }
 
@@ -219,8 +220,15 @@ impl Last {
             if let Some(vfx) = frame.vfx.as_mut() {
                 let timing = vfx.gpu_us.draw_timing;
                 // A timed frame with no particle draw in view drew nothing: 0 µs.
-                let draw = (timing == concordia_sparx::engine::DrawTiming::measured)
-                    .then(|| pass(crate::sparx::DRAW_SPAN).unwrap_or(0.0));
+                let draw = match timing {
+                    concordia_sparx::engine::DrawTiming::measured => {
+                        Some(pass(crate::sparx::DRAW_SPAN).unwrap_or(0.0))
+                    }
+                    concordia_sparx::engine::DrawTiming::replayed => {
+                        Some(pass(crate::sparx::REPLAY_PASS).unwrap_or(0.0))
+                    }
+                    _ => None,
+                };
                 let whole = |us: Option<f64>| us.map(|us| us.round() as u64);
                 vfx.gpu_us.simulate = whole(simulate);
                 vfx.gpu_us.sort = whole(sort);

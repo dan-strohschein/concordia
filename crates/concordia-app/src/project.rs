@@ -352,6 +352,7 @@ impl Project {
                 render
                     .with_closure_budget(self.closure_budget())
                     .with_perf_mode(self.manifest.render.as_ref().is_some_and(|r| r.perf_mode))
+                    .with_draw_replay(self.manifest.render.as_ref().is_some_and(|r| r.draw_replay))
                     .with_meshlets(self.manifest.render.as_ref().is_none_or(|r| r.meshlets))
                     .with_culling(self.manifest.render.as_ref().is_none_or(|r| r.culling))
                     .with_temporal(self.manifest.render.as_ref().map_or_else(

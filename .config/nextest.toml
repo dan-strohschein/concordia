@@ -37,6 +37,14 @@ filter = "test(=pass_timer_overhead_under_2_percent)"
 threads-required = "num-test-threads"
 retries = 2
 
+# M7 7.0b2's replay check compares two GPU times in the same frames: the same rule (in a full gate
+# run beside other GPU tests the replay read 3x the in-place draws; alone, 1.01-1.12x).
+[[profile.default.overrides]]
+filter = "binary_id(concordia-tests::integration) & test(=m11_sparx_perf::m11_perf_replayed_draw_agrees_with_the_native_spans)"
+threads-required = "num-test-threads"
+retries = 2
+slow-timeout = { period = "60s", terminate-after = 10 }
+
 # The VSM TAA trailing test (M4 4.7b) runs CSM and VSM through four renderers each (about 90 s
 # alone, longer under a full workspace run).
 [[profile.default.overrides]]

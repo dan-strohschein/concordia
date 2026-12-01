@@ -321,6 +321,9 @@ pub struct RenderSection {
     pub closure_budget: Option<u8>,
     /// Time each pass of every frame (`render.stats` `passes`; `concordia perf run` sets it).
     pub perf_mode: bool,
+    /// In perf mode, replay the particle draws in a timed pass of their own even where the device
+    /// times them in place (M7 7.0b2; for checking the replay; Apple GPUs always replay).
+    pub draw_replay: bool,
     /// GPU backend: `auto` (Metal on macOS, Vulkan elsewhere), `metal` or `vulkan`;
     /// `CONCORDIA_BACKEND` overrides it.
     pub backend: concordia_rhi_select::BackendChoice,
@@ -354,6 +357,7 @@ impl Default for RenderSection {
         Self {
             closure_budget: None,
             perf_mode: false,
+            draw_replay: false,
             backend: Default::default(),
             meshlets: true,
             culling: true,
