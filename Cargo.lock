@@ -994,6 +994,7 @@ dependencies = [
  "concordia-physics",
  "concordia-reflect",
  "concordia-scene",
+ "concordia-sparx",
  "concordia-terra",
  "criterion",
  "serde",

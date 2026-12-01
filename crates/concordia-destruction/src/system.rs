@@ -2,7 +2,11 @@
 //! impacts, break at most a budget of bonds, and split fragments into their connected parts.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::num::NonZeroU32;
 use std::sync::Arc;
+
+use concordia_assets::AssetRef;
+use concordia_sparx::engine::{VfxBurst, VfxEffect};
 
 use concordia_core::id::{EntityId, TypedId};
 use concordia_physics::{
@@ -17,11 +21,26 @@ use concordia_core::math::Vec3;
 
 use crate::{
     Absorbed, AbsorbedBlow, Breakable, BreakableSource, DebrisAge, Field, FieldAge, FieldEffect,
-    Fragment,
+    Fragment, SmallDebrisBurst,
 };
 
+/// Small debris as a Sparx particle burst (M11 11.8b): presentation only, with no body.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DebrisBurst {
+    /// The `.vfx.ron` effect the burst plays.
+    pub effect: AssetRef,
+    /// The effect's emitter the burst spawns from.
+    pub emitter: String,
+    /// Particles per piece of small debris.
+    pub particles_per_piece: NonZeroU32,
+    /// The most particles in bursts alive at once; past it, the oldest burst goes first.
+    pub max_particles: NonZeroU32,
+    /// Seconds a burst's effect lives (at least its particles' longest life).
+    pub lifetime: f32,
+}
+
 /// Runtime limits.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DestructionSettings {
     /// The most bonds that break in one tick; the rest wait for later ticks.
     pub breaks_per_tick: u32,
@@ -29,8 +48,10 @@ pub struct DestructionSettings {
     pub max_debris: u32,
     /// Seconds debris lives (0: for ever).
     pub debris_lifetime: f32,
-    /// Debris smaller than this (m³) loses its collision.
+    /// Debris smaller than this (m³) loses its collision, or becomes `debris_burst`.
     pub min_debris_volume: f32,
+    /// Unanchored debris below `min_debris_volume` becomes this burst instead of a fragment.
+    pub debris_burst: Option<DebrisBurst>,
 }
 
 impl Default for DestructionSettings {
@@ -40,6 +61,7 @@ impl Default for DestructionSettings {
             max_debris: 512,
             debris_lifetime: 0.0,
             min_debris_volume: 0.0,
+            debris_burst: None,
         }
     }
 }
@@ -90,23 +112,20 @@ impl State {
         let mut alive: Vec<(f32, EntityId)> = Vec::new();
         for (id, f) in debris {
             let age = world.get::<DebrisAge>(id).map_or(0.0, |a| a.seconds + dt);
-            let s = self.settings;
-            if s.debris_lifetime > 0.0 && age >= s.debris_lifetime {
+            let (lifetime, min_volume) = (
+                self.settings.debris_lifetime,
+                self.settings.min_debris_volume,
+            );
+            if lifetime > 0.0 && age >= lifetime {
                 let _ = world.despawn(id);
                 continue;
             }
             let _ = world.insert(id, DebrisAge { seconds: age });
-            if s.min_debris_volume > 0.0
+            if min_volume > 0.0
                 && let Some(p) = self.prepared(&f.recipe)
+                && p.volume(&f.pieces) < f64::from(min_volume)
             {
-                let volume: f64 = f
-                    .pieces
-                    .iter()
-                    .map(|&q| p.loaded.fracture.pieces[q as usize].volume)
-                    .sum();
-                if volume < f64::from(s.min_debris_volume) {
-                    let _ = world.remove::<Collider>(id);
-                }
+                let _ = world.remove::<Collider>(id);
             }
             alive.push((age, id));
         }
@@ -116,6 +135,41 @@ impl State {
             .saturating_sub(self.settings.max_debris as usize);
         alive.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
         for (_, id) in alive.into_iter().take(excess) {
+            let _ = world.despawn(id);
+        }
+        self.bursts(world, dt);
+    }
+
+    /// Ages small debris' bursts, removing those past their lifetime, then the oldest while
+    /// their particles are over budget.
+    fn bursts(&self, world: &mut World, dt: f32) {
+        let mut found = Vec::new();
+        if let Ok(mut q) = world.query::<&SmallDebrisBurst>() {
+            q.for_each(world, |id, b| found.push((id, *b)));
+        }
+        found.sort_by_key(|(id, _)| *id);
+        let Some(settings) = &self.settings.debris_burst else {
+            return;
+        };
+        let mut alive = Vec::new();
+        for (id, b) in found {
+            let seconds = b.seconds + dt;
+            if seconds >= settings.lifetime {
+                let _ = world.despawn(id);
+                continue;
+            }
+            let _ = world.insert(id, SmallDebrisBurst { seconds, ..b });
+            alive.push((seconds, id, b.particles));
+        }
+        // Over budget: the oldest go first (ties: lower id first).
+        alive.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        let mut total: u64 = alive.iter().map(|a| u64::from(a.2)).sum();
+        let max = u64::from(settings.max_particles.get());
+        for (_, id, particles) in alive {
+            if total <= max {
+                break;
+            }
+            total -= u64::from(particles);
             let _ = world.despawn(id);
         }
     }
@@ -286,7 +340,7 @@ impl State {
             budget -= due.len();
             fragment.broken.extend(due);
             fragment.broken.sort_unstable();
-            if let Err(e) = split(world, id, &p, fragment) {
+            if let Err(e) = split(world, id, &p, fragment, &self.settings) {
                 tracing::warn!(target: "concordia::destruction", %id, error = %e, "split failed");
             }
         }
@@ -575,12 +629,77 @@ fn anchored(p: &Prepared, fragment: &Fragment) -> bool {
     })
 }
 
+/// Whether `pieces` (a part split off) become `settings`' debris burst instead of a fragment:
+/// bursts are on, and the part is unanchored and below the minimum volume.
+fn becomes_burst(p: &Prepared, fragment: &Fragment, settings: &DestructionSettings) -> bool {
+    settings.debris_burst.is_some()
+        && settings.min_debris_volume > 0.0
+        && !anchored(p, fragment)
+        && p.volume(&fragment.pieces) < f64::from(settings.min_debris_volume)
+}
+
+/// Raises small debris' burst: an entity at the pieces' centre of mass (world space) playing the
+/// effect, with no body, and a `VfxBurst` of `particles_per_piece` × pieces (within the budget).
+fn raise_burst(
+    world: &mut World,
+    parent: EntityId,
+    p: &Prepared,
+    pieces: &[u32],
+    t: &Transform,
+    settings: &DebrisBurst,
+) -> Result<(), concordia_terra::EcsError> {
+    let Some(&lowest) = pieces.first() else {
+        return Ok(());
+    };
+    let (_, centre) = p.mass_and_centre(pieces);
+    let count = u32::try_from(pieces.len())
+        .unwrap_or(u32::MAX)
+        .saturating_mul(settings.particles_per_piece.get())
+        .min(settings.max_particles.get());
+    let id = burst_id(parent, lowest);
+    world.spawn_with_id(id)?;
+    world.insert(
+        id,
+        Transform {
+            translation: t.translation + t.rotation * (t.scale * centre),
+            ..Transform::default()
+        },
+    )?;
+    world.insert(
+        id,
+        VfxEffect {
+            effect: settings.effect.clone(),
+            playing: true,
+            params: BTreeMap::new(),
+            seed: None,
+            cull: concordia_sparx::engine::EffectCull::default(),
+        },
+    )?;
+    world.insert(
+        id,
+        SmallDebrisBurst {
+            seconds: 0.0,
+            particles: count,
+        },
+    )?;
+    world.signal(
+        id,
+        VfxBurst {
+            emitter: settings.emitter.clone(),
+            count,
+        },
+    );
+    Ok(())
+}
+
 /// Replaces `id` by one entity per connected part of its pieces (or keeps it if still whole).
+/// Small parts become one debris burst when `settings` say so.
 fn split(
     world: &mut World,
     id: EntityId,
     p: &Prepared,
     fragment: Fragment,
+    settings: &DestructionSettings,
 ) -> Result<(), concordia_terra::EcsError> {
     let parts = components(p, &fragment);
     if parts.len() < 2 {
@@ -597,11 +716,16 @@ fn split(
     let absorbed = world.get::<Absorbed>(id).cloned();
     let radius = fragment.impact_radius.max(f32::EPSILON);
     world.despawn(id)?;
+    let mut small: Vec<u32> = Vec::new();
     for pieces in parts {
         let part = Fragment {
             pieces,
             ..fragment.clone()
         };
+        if becomes_burst(p, &part, settings) {
+            small.extend(&part.pieces);
+            continue;
+        }
         let child = child_id(id, part.pieces[0]);
         world.spawn_with_id(child)?;
         world.insert(child, t)?;
@@ -651,6 +775,12 @@ fn split(
             },
         )?;
     }
+    if let Some(burst) = &settings.debris_burst
+        && !small.is_empty()
+    {
+        small.sort_unstable();
+        raise_burst(world, id, p, &small, &t, burst)?;
+    }
     Ok(())
 }
 
@@ -692,7 +822,16 @@ fn components(p: &Prepared, fragment: &Fragment) -> Vec<Vec<u32>> {
 
 /// A part's id: derived from its parent and its lowest piece, so it is the same on every run.
 pub(crate) fn child_id(parent: EntityId, lowest: u32) -> EntityId {
-    let mut name = b"fragment:".to_vec();
+    derived_id(parent, b"fragment:", lowest)
+}
+
+/// A debris burst's id: derived from its parent and its lowest piece, as a part's.
+fn burst_id(parent: EntityId, lowest: u32) -> EntityId {
+    derived_id(parent, b"debris-burst:", lowest)
+}
+
+fn derived_id(parent: EntityId, tag: &[u8], lowest: u32) -> EntityId {
+    let mut name = tag.to_vec();
     name.extend(lowest.to_le_bytes());
     let uuid = uuid::Uuid::new_v5(&parent.as_uuid(), &name);
     EntityId::try_from_uuid(uuid).unwrap_or(parent)

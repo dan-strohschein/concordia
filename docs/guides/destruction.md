@@ -32,7 +32,8 @@ Breakable objects, authored once and broken at runtime on Jolt. Fracture is an a
 - **Debris** is a part split off a breakable:
   - it ages in `DebrisAge`;
   - past `max_debris`, the oldest goes first;
-  - below `min_debris_volume`, it loses its collision.
+  - below `min_debris_volume`, it loses its collision;
+  - or, with `[vfx]` and `[destruction.debris_burst]` (`effect = "asset:<id>"` of a `.vfx.ron`, `emitter`, `particles_per_piece` (4), `max_particles` (4096), `lifetime` (2 s)), an unanchored part below `min_debris_volume` never becomes a fragment: a split's small parts raise one particle burst at their centre of mass, with no body. Bursts' particles stay under `max_particles` (the oldest burst goes first). The quarry's `vfx/small_debris.vfx.ron` is one such effect.
 
 ## Fields
 A `Field { shape, falloff, effect, magnitude, duration }` is an ordinary component placed by its `Transform`, so graphs and scripts can drive it.

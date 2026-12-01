@@ -92,8 +92,43 @@ pub struct DestructionSection {
     pub max_debris: u32,
     /// Seconds debris lives (0, the default: for ever).
     pub debris_lifetime: f32,
-    /// Debris smaller than this many m³ loses its collision (default 0).
+    /// Debris smaller than this many m³ loses its collision (default 0), or becomes
+    /// `debris_burst`.
     pub min_debris_volume: f32,
+    /// Small debris as a Sparx particle burst (M11 11.8b; needs `[vfx]`).
+    pub debris_burst: Option<DebrisBurstSection>,
+}
+
+/// `[destruction.debris_burst]`: unanchored debris below `min_debris_volume` plays this effect's
+/// burst instead of staying a fragment.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DebrisBurstSection {
+    /// The `.vfx.ron` effect (`asset:<id>`).
+    pub effect: concordia_assets::AssetRef,
+    /// The emitter the burst spawns from.
+    pub emitter: String,
+    /// Particles per piece (default 4).
+    #[serde(default = "four")]
+    pub particles_per_piece: std::num::NonZeroU32,
+    /// The most particles in bursts alive at once (default 4096).
+    #[serde(default = "max_burst_particles")]
+    pub max_particles: std::num::NonZeroU32,
+    /// Seconds a burst's effect lives, at least its particles' longest life (default 2).
+    #[serde(default = "two")]
+    pub lifetime: f32,
+}
+
+fn four() -> std::num::NonZeroU32 {
+    std::num::NonZeroU32::new(4).unwrap_or(std::num::NonZeroU32::MIN)
+}
+
+fn max_burst_particles() -> std::num::NonZeroU32 {
+    std::num::NonZeroU32::new(4096).unwrap_or(std::num::NonZeroU32::MIN)
+}
+
+fn two() -> f32 {
+    2.0
 }
 
 impl Default for DestructionSection {
@@ -103,6 +138,7 @@ impl Default for DestructionSection {
             max_debris: 512,
             debris_lifetime: 0.0,
             min_debris_volume: 0.0,
+            debris_burst: None,
         }
     }
 }

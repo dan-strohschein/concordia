@@ -58,6 +58,18 @@ pub struct DebrisAge {
     pub seconds: f32,
 }
 
+/// A burst small debris became (M11 11.8b): on its own entity, with the burst's `VfxEffect` and
+/// `Transform`, and no body. Presentation only: nothing in the simulation reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(category = "Physics", default)]
+#[serde(deny_unknown_fields)]
+pub struct SmallDebrisBurst {
+    /// Seconds since the debris burst.
+    pub seconds: f32,
+    /// Particles it spawned.
+    pub particles: u32,
+}
+
 /// Blows a static fragment absorbed while their breaks are still due (play-only, M8 8.11c2):
 /// each part they free gets its pieces' shares back as an `Impulse`.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]

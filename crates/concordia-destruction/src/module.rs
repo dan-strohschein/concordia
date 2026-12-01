@@ -29,7 +29,7 @@ pub(crate) fn rebuild(engine: &mut Engine) -> Option<&mut crate::caching::Pendin
 }
 
 /// Breaks the play world's breakables; the edit world is never touched (ADR-0032).
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct DestructionModule {
     settings: DestructionSettings,
 }
@@ -55,6 +55,7 @@ impl EngineModule for DestructionModule {
         register_component::<crate::Field>(registry)?;
         register_component::<crate::FieldAge>(registry)?;
         register_component::<crate::DebrisAge>(registry)?;
+        register_component::<crate::SmallDebrisBurst>(registry)?;
         register_component::<crate::Absorbed>(registry)?;
         register_component::<crate::Played>(registry)?;
         register_component::<Fragment>(registry)
@@ -97,7 +98,7 @@ impl EngineModule for DestructionModule {
         let mut schedule = Schedule::new();
         schedule.add_in(
             Phase::PostPhysics,
-            destruction_system(source.clone(), self.settings),
+            destruction_system(source.clone(), self.settings.clone()),
         );
         Ok(PlaySetup {
             schedule,

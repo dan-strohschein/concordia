@@ -220,7 +220,7 @@ The plan predates M2. Checked against `main` after M4; the phases below stand, w
   - debris past its lifetime is removed;
   - debris below the minimum volume drops its `Collider`, so it has no body;
   - past the budget, the oldest go first.
-- **Not done yet:** turning small debris into particles waits for M11's particles. For now it keeps its fragment, without collision.
+- **Small debris as particles** (done in M11 11.8b): with `[destruction.debris_burst]` set, unanchored debris below the minimum volume becomes one Sparx burst per split (`VfxBurst`, no body) instead of a fragment; without it, it keeps its fragment, without collision.
 - **Moved to 8.5b:** instanced rendering of pieces (one draw per breakable), distance LOD, the broken-wall golden and the bench. Sleeping is already covered by `Sleep`.
 - **Test log:**
   - The three `debris` tests were written first. They failed against an empty debris pass, then passed.

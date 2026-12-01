@@ -340,9 +340,26 @@
   breaks_per_tick: NonZeroU32 — The most bonds that break in one tick (at least 1; default 64)
   max_debris: u32 — The most debris alive at once (default 512)
   debris_lifetime: f32 — Seconds debris lives (0, the default: for ever)
-  min_debris_volume: f32 — Debris smaller than this many m³ loses its collision (default 0)
+  min_debris_volume: f32 — Debris smaller than this many m³ loses its collision (default 0), or becomes `debris_burst`
+  debris_burst: DebrisBurstSection? — Small debris as a Sparx particle burst (M11 11.8b; needs `[vfx]`)
 @methods default
 @notes Negative `debris_lifetime`/`min_debris_volume` are clamped to 0 when the module is built, not rejected at load [src: crates/concordia-app/src/project.rs:307-308]. `breaks_per_tick = 0` fails TOML deserialization (NonZeroU32) [src: crates/concordia-app/src/manifest.rs:87]
+
+---
+
+@type DebrisBurstSection
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 106
+@kind struct
+@purpose `[destruction.debris_burst]` (M11 11.8b): unanchored debris below `min_debris_volume` plays this effect's burst instead of staying a fragment
+@fields
+  effect: AssetRef — The `.vfx.ron` effect (`asset:<id>`)
+  emitter: str — The emitter the burst spawns from
+  particles_per_piece: NonZeroU32 — Particles per piece (default 4)
+  max_particles: NonZeroU32 — The most particles in bursts alive at once (default 4096)
+  lifetime: f32 — Seconds a burst's effect lives, at least its particles' longest life (default 2)
+@notes Becomes `concordia_destruction::DebrisBurst` field for field when the module is built [src: crates/concordia-app/src/project.rs:552]. `Project::load` refuses it without `[vfx]` or with a non-positive lifetime (`debris_burst`) [src: crates/concordia-app/src/project.rs:111]; zero counts fail TOML deserialization (NonZeroU32)
 
 ---
 
@@ -902,9 +919,9 @@
 ---
 
 @fn Project.load
-@purpose Loads `root/concordia.toml`; a missing file means every default. Then checks that paths stay inside the project (`[input] map`, `[studio] dir`, script paths) and the closure budget [src: crates/concordia-app/src/project.rs:62-85]
+@purpose Loads `root/concordia.toml`; a missing file means every default. Then checks that paths stay inside the project (`[input] map`, `[studio] dir`, script paths), the closure budget and `[destruction] debris_burst` [src: crates/concordia-app/src/project.rs:62-85]
 @sig (root: Path) -> Project ! AppError
-@calls [parse, manifest_error, inside, check_scripts, closure_budget]
+@calls [parse, manifest_error, inside, check_scripts, closure_budget, debris_burst]
 @source_file crates/concordia-app/src/project.rs
 @source_line 92
 @errors AppError::Manifest — read error other than NotFound; TOML/serde error (including unknown keys); a path that escapes; closure_budget outside 1..=8 [src: crates/concordia-app/src/project.rs:64-80]
@@ -1082,6 +1099,14 @@
 @calls [concordia-material.ClosureBudget.new]
 @source_file crates/concordia-app/src/project.rs
 @source_line 513
+
+---
+
+@fn debris_burst
+@purpose `[destruction] debris_burst` plays a Sparx effect: Err without `[vfx]` or with a lifetime that is not positive and finite; Ok when unset [src: crates/concordia-app/src/project.rs:552]
+@sig (manifest: Manifest) -> None ! str
+@source_file crates/concordia-app/src/project.rs
+@source_line 552
 
 ---
 

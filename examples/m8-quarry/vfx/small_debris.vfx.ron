@@ -1,0 +1,92 @@
+Effect(
+    emitters: {
+        "chips": (
+            attributes: {},
+            bounds: (
+                max: (4.0, 4.0, 4.0),
+                min: (-4.0, -4.0, -4.0),
+            ),
+            capacity: 4096,
+            cull: None,
+            duration: None,
+            renderers: [
+                Sprite(
+                    blend: PremultipliedAlpha,
+                    color_attr: "color",
+                    facing: Camera,
+                    flipbook: None,
+                    lighting: Lit,
+                    material: "asset:01a231d7-e619-7637-9937-4ea002f4dff4",
+                    size_attr: "size",
+                    soft_fade: None,
+                    sort: ViewDepth,
+                ),
+            ],
+            sim_space: World,
+            spawn: [],
+            spawn_stack: [
+                (
+                    args: {
+                        "radius": Lit(F32(0.2)),
+                    },
+                    module: "builtin:vfx-module/spawn_sphere",
+                ),
+                (
+                    args: {
+                        "longest": Lit(F32(1.5)),
+                        "shortest": Lit(F32(0.8)),
+                    },
+                    module: "builtin:vfx-module/init_lifetime",
+                ),
+                (
+                    args: {
+                        "angle": Lit(F32(1.2)),
+                        "fastest": Lit(F32(4.0)),
+                        "slowest": Lit(F32(1.0)),
+                    },
+                    module: "builtin:vfx-module/init_velocity_cone",
+                ),
+            ],
+            update_stack: [
+                (
+                    args: {},
+                    module: "builtin:vfx-module/gravity",
+                ),
+                (
+                    args: {
+                        "coefficient": Lit(F32(0.6)),
+                    },
+                    module: "builtin:vfx-module/drag",
+                ),
+                (
+                    args: {
+                        "friction": Lit(F32(0.5)),
+                        "restitution": Lit(F32(0.25)),
+                        "thickness": Lit(F32(0.2)),
+                    },
+                    module: "builtin:vfx-module/collide_depth",
+                ),
+                (
+                    args: {
+                        "end": Lit(Float4((0.55, 0.5, 0.45, 0.0))),
+                        "start": Lit(Float4((0.55, 0.5, 0.45, 1.0))),
+                    },
+                    module: "builtin:vfx-module/color_over_life",
+                ),
+                (
+                    args: {
+                        "end": Lit(Float2((0.03, 0.03))),
+                        "start": Lit(Float2((0.07, 0.07))),
+                    },
+                    module: "builtin:vfx-module/size_over_life",
+                ),
+                (
+                    args: {},
+                    module: "builtin:vfx-module/kill_by_age",
+                ),
+            ],
+        ),
+    },
+    params: {},
+    version: 1,
+)

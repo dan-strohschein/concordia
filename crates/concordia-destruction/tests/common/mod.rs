@@ -266,7 +266,7 @@ pub fn run_with(r: &Run, ticks: u32, source: Arc<MemorySource>) -> World {
             source,
             DestructionSettings {
                 breaks_per_tick: r.breaks_per_tick,
-                ..r.debris
+                ..r.debris.clone()
             },
         ),
     );
