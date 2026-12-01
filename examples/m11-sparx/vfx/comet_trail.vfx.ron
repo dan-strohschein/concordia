@@ -1,0 +1,137 @@
+Effect(
+    emitters: {
+        "head": (
+            attributes: {},
+            bounds: (
+                max: (6.0, 3.0, 6.0),
+                min: (-6.0, 0.0, -6.0),
+            ),
+            capacity: 256,
+            cull: None,
+            duration: None,
+            renderers: [
+                Sprite(
+                    blend: Additive,
+                    color_attr: "color",
+                    facing: Camera,
+                    flipbook: None,
+                    lighting: Unlit,
+                    material: "asset:01a22f9f-5513-755b-9887-87139c92e6b8",
+                    size_attr: "size",
+                    soft_fade: None,
+                    sort: None,
+                ),
+            ],
+            sim_space: World,
+            spawn: [
+                Rate(
+                    per_second: Lit(F32(40.0)),
+                ),
+            ],
+            spawn_stack: [
+                (
+                    args: {
+                        "radius": Lit(F32(0.08)),
+                    },
+                    module: "builtin:vfx-module/spawn_sphere",
+                ),
+                (
+                    args: {
+                        "longest": Lit(F32(0.4)),
+                        "shortest": Lit(F32(0.2)),
+                    },
+                    module: "builtin:vfx-module/init_lifetime",
+                ),
+            ],
+            update_stack: [
+                (
+                    args: {
+                        "end": Lit(Float2((0.1, 0.1))),
+                        "start": Lit(Float2((0.4, 0.4))),
+                    },
+                    module: "builtin:vfx-module/size_over_life",
+                ),
+                (
+                    args: {},
+                    module: "builtin:vfx-module/kill_by_age",
+                ),
+            ],
+        ),
+        "trail": (
+            attributes: {},
+            bounds: (
+                max: (6.0, 3.0, 6.0),
+                min: (-6.0, 0.0, -6.0),
+            ),
+            capacity: 4096,
+            cull: None,
+            duration: None,
+            renderers: [
+                Ribbon(
+                    blend: Additive,
+                    color_attr: "color",
+                    facing: Camera,
+                    lighting: Unlit,
+                    material: "asset:01a22f9f-5513-755b-9887-87139c92e6b8",
+                    max_gap: 0.5,
+                    max_segments: 4096,
+                    uv: Stretch,
+                    width_attr: "size",
+                ),
+            ],
+            sim_space: World,
+            spawn: [
+                PerDistance(
+                    per_metre: Lit(F32(20.0)),
+                ),
+            ],
+            spawn_stack: [
+                (
+                    args: {},
+                    module: "builtin:vfx-module/spawn_point",
+                ),
+                (
+                    args: {
+                        "longest": Lit(F32(1.2)),
+                        "shortest": Lit(F32(1.2)),
+                    },
+                    module: "builtin:vfx-module/init_lifetime",
+                ),
+                (
+                    args: {
+                        "factor": Lit(F32(0.1)),
+                    },
+                    module: "builtin:vfx-module/inherit_velocity",
+                ),
+            ],
+            update_stack: [
+                (
+                    args: {
+                        "coefficient": Lit(F32(2.0)),
+                    },
+                    module: "builtin:vfx-module/drag",
+                ),
+                (
+                    args: {
+                        "end": Lit(Float4((0.1, 0.2, 0.6, 0.0))),
+                        "start": Lit(Float4((0.6, 0.8, 1.0, 1.0))),
+                    },
+                    module: "builtin:vfx-module/color_over_life",
+                ),
+                (
+                    args: {
+                        "end": Lit(Float2((0.02, 0.02))),
+                        "start": Lit(Float2((0.25, 0.25))),
+                    },
+                    module: "builtin:vfx-module/size_over_life",
+                ),
+                (
+                    args: {},
+                    module: "builtin:vfx-module/kill_by_age",
+                ),
+            ],
+        ),
+    },
+    params: {},
+    version: 1,
+)

@@ -1,0 +1,292 @@
+// Concordia scene, format 1. Canonical form: `concordia fmt` rewrites this file.
+Scene(
+    format: 1,
+    id: "01a23027-2c36-77d2-8765-7de13e5f5a27",
+    name: "Glass and fog",
+    entities: [
+        Entity(
+            id: "01a23027-2c36-77d2-8765-7de236cfd002",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b14ae73464",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Floor",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (10.6, 0.3, 10.6),
+                    translation: (0.0, -0.15, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-2c78-7625-b781-45880af42555",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5512-7585-a791-3a81253a5575",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "North wall",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (10.6, 5.0, 0.3),
+                    translation: (0.0, 2.5, -5.15),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-2d94-712f-a60a-94bc2107a11c",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5512-7585-a791-3a81253a5575",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "South wall",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (10.6, 5.0, 0.3),
+                    translation: (0.0, 2.5, 5.15),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-2dd6-702c-8162-abda92cd79e1",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5512-7585-a791-3a81253a5575",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "West wall",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.3, 5.0, 10.0),
+                    translation: (-5.15, 2.5, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-2e29-71c3-943d-f1f59bc85637",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5512-7585-a791-3a81253a5575",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "East wall",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.3, 5.0, 10.0),
+                    translation: (5.15, 2.5, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-2e7c-70ee-b1d1-3152702b12f5",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5512-7585-a791-3a81253a5575",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Roof west",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (4.6, 0.3, 10.6),
+                    translation: (-3.0, 5.15, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-2ed8-7611-bc90-872d2b6af04d",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5512-7585-a791-3a81253a5575",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Roof east",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (4.6, 0.3, 10.6),
+                    translation: (3.0, 5.15, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-2f45-723f-9dd4-91e3dba94619",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5512-7585-a791-3a81253a5575",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Roof north",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.4, 0.3, 3.8),
+                    translation: (0.0, 5.15, -3.4),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-2f87-7105-bcca-3ae63ad33983",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5512-7585-a791-3a81253a5575",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Roof south",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.4, 0.3, 3.8),
+                    translation: (0.0, 5.15, 3.4),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-2fca-7308-b73a-0450b5d325fe",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b20dd37691",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Beam",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.4, 0.3, 0.5),
+                    translation: (0.0, 4.6, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-301e-7600-9903-6e39ed3dccd1",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5512-7585-a791-3a8201814608",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Glass near",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (2.4, 3.0, 0.04),
+                    translation: (0.0, 1.5, 1.2),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-3060-74cd-8173-dfd2b41916f7",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5512-7585-a791-3a8201814608",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Glass far",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (2.4, 3.0, 0.04),
+                    translation: (0.0, 1.5, -1.2),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-30a3-75e9-add0-2838a215fb29",
+            components: {
+                "Name": "Smoke column",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.0, 0.0),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-7595-739c-834c-faac10f45900",
+                    params: {},
+                    playing: true,
+                    seed: Some(9),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-30dd-7385-a7b5-a8e3836125a9",
+            components: {
+                "Fog": (
+                    albedo: (0.9, 0.9, 0.9),
+                    anisotropy: 0.3,
+                    base_height: 0.0,
+                    density: 0.05,
+                    height_falloff: 0.0,
+                ),
+                "Name": "Fog",
+            },
+        ),
+        Entity(
+            id: "01a23027-3121-7043-831b-5bd3687c13b6",
+            components: {
+                "DirectionalLight": (
+                    angular_radius: 0.0,
+                    color: (1.0, 0.96, 0.9),
+                    illuminance_lux: 100000.0,
+                    shadows: Some((
+                        cascades: 3,
+                        depth_bias: 0.02,
+                        max_distance: 40.0,
+                        normal_bias: 1.5,
+                        pcf: X3,
+                        resolution: 2048,
+                        split_lambda: 0.75,
+                        stabilize: true,
+                    )),
+                ),
+                "Name": "Sun",
+                "Transform": (
+                    rotation: (-0.66364706, 0.0, -0.0, 0.7480458),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-3153-7065-b5e0-14a4f78eebe9",
+            components: {
+                "Camera": (
+                    clear: (0.0, 0.0, 0.0, 1.0),
+                    exposure_ev100: 10.0,
+                    msaa: X4,
+                    priority: 0,
+                    projection: Perspective(
+                        far: 50.0,
+                        fov_y: 1.0,
+                        near: 0.1,
+                    ),
+                    tonemap: AgX,
+                ),
+                "Name": "Camera",
+                "Transform": (
+                    rotation: (0.010753724, 0.06480206, -0.0006983719, 0.99784),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.6, 1.7, 4.6),
+                ),
+            },
+        ),
+    ],
+)

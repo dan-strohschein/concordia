@@ -1,0 +1,115 @@
+// Concordia scene, format 1. Canonical form: `concordia fmt` rewrites this file.
+Scene(
+    format: 1,
+    id: "01a23025-f9f5-7648-83e2-739ada813128",
+    name: "Shard burst",
+    entities: [
+        Entity(
+            id: "01a23025-f9f6-779d-9286-11f31ce03071",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b14ae73464",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Floor",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (12.0, 0.2, 12.0),
+                    translation: (0.0, -0.1, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23025-fb33-730c-b951-ee80e15daf72",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Plinth",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.6, 0.8, 0.6),
+                    translation: (0.0, 0.4, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23025-fcbb-72e5-b402-6fc15ca16191",
+            components: {
+                "Name": "Shard source",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.8, 0.0),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-7593-776a-b170-c84eec14e132",
+                    params: {},
+                    playing: true,
+                    seed: Some(5),
+                ),
+                "shards.Timer": (
+                    count: 24,
+                    elapsed: 0.0,
+                    emitter: "shards",
+                    every: 1.5,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23025-fe8e-7742-8982-01720a88f847",
+            components: {
+                "DirectionalLight": (
+                    angular_radius: 0.0,
+                    color: (1.0, 0.96, 0.9),
+                    illuminance_lux: 20000.0,
+                    shadows: Some((
+                        cascades: 3,
+                        depth_bias: 0.02,
+                        max_distance: 40.0,
+                        normal_bias: 1.5,
+                        pcf: X3,
+                        resolution: 2048,
+                        split_lambda: 0.75,
+                        stabilize: true,
+                    )),
+                ),
+                "Name": "Sun",
+                "Transform": (
+                    rotation: (-0.5615833, -0.22463332, -0.0, 0.7963442),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-00e7-7692-b43f-f0b745a53e11",
+            components: {
+                "Camera": (
+                    clear: (0.0, 0.0, 0.0, 1.0),
+                    exposure_ev100: 10.0,
+                    msaa: X4,
+                    priority: 0,
+                    projection: Perspective(
+                        far: 100.0,
+                        fov_y: 0.9,
+                        near: 0.1,
+                    ),
+                    tonemap: AgX,
+                ),
+                "Name": "Camera",
+                "Transform": (
+                    rotation: (-0.12218327, 0.0, 0.0, 0.9925075),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 2.5, 6.0),
+                ),
+            },
+        ),
+    ],
+)

@@ -55,6 +55,11 @@ wasm:
     wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/wanderers.wasm
     mkdir -p examples/m2-scripting/build
     cp {{wasm_dir}}/wasm32-wasip2/release/wanderers.wasm examples/m2-scripting/build/wanderers.wasm
+    # The M11 sample's shard timer (examples/m11-sparx, 11.13).
+    cargo build -p shard-timer --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
+    wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/shard_timer.wasm
+    mkdir -p examples/m11-sparx/build
+    cp {{wasm_dir}}/wasm32-wasip2/release/shard_timer.wasm examples/m11-sparx/build/shard_timer.wasm
     # Lamplight's rules module (examples/m2-lamplight, 2.10c).
     cargo build -p lamplight-rules --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
     wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/lamplight_rules.wasm
@@ -85,6 +90,11 @@ lighting-build:
 # Rebuilds examples/m9-photon's gate scenes (M9 9.0b6): closed rooms of built-in meshes.
 photon-build:
     cargo run -p concordia-tests --bin photon_build
+
+# Rebuilds examples/m11-sparx's gate content (M11 11.0/11.13): the flipbook, generated texture and
+# mesh, materials, the seven effects and the seven scenes.
+sparx-build: wasm
+    cargo run -p concordia-tests --bin sparx_build
 
 play-sample: lamplight-build
     cargo run --release -p concordia-cli -- run --project examples/m2-lamplight
@@ -128,7 +138,8 @@ gate milestone: ci
 # --workspace keeps feature unification identical to `just test`, so nothing recompiles.
 # Some gate items are crate tests, added by name pattern per milestone (M9: the furnace and leak
 # tests of card lighting, the final gather and the probes, the fog hall, and the default project's
-# GI; P8).
+# GI; P8. M11: the GPU simulation's and interface bindings' tests, 11.6b and 11.10b, and 11.8's
+# sorting, shadow, fog and bounce-light tests behind the glass-and-fog item).
 gate-tests milestone:
     prefix=$(echo "{{milestone}}" | tr '[:upper:]' '[:lower:]' | sed 's/-/_minus/'); \
     if ! ls tests/gates/${prefix}_*.rs >/dev/null 2>&1; then \
@@ -137,6 +148,7 @@ gate-tests milestone:
     fi; \
     case "$prefix" in \
         m9) extra=" | (package(concordia-render) & test(/furnace|leak|fog_hall/)) | (package(concordia-app) & test(/::a_new_project_runs_photon_where_the_caps_allow_and_probes_elsewhere$/)) | (package(concordia-cli) & test(/^new_project_template_names_the_defaults$/))" ;; \
+        m11) extra=" | (package(concordia-render) & (test(/^sparx::(tests|bind_tests)::/) | test(/^(particles_sort_with_translucent_surfaces|lit_smoke_darkens_in_shadow|fog_applies_to_particles)$/))) | (binary_id(concordia-tests::integration) & test(/^volume_light::(lit_sprite_receives_bounce_light_from_the_volume|unlit_and_additive_emitters_ignore_the_volume)$/))" ;; \
         *) extra="" ;; \
     esac; \
     cargo nextest run --workspace --no-tests=fail -E "(binary_id(concordia-tests::integration) & test(/^${prefix}_/))${extra}"

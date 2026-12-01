@@ -1,0 +1,178 @@
+// Concordia scene, format 1. Canonical form: `concordia fmt` rewrites this file.
+Scene(
+    format: 1,
+    id: "01a23025-e0af-771c-b9ce-c186aeb044e8",
+    name: "Spark fountain",
+    entities: [
+        Entity(
+            id: "01a23025-e0af-771c-b9ce-c18776136e58",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b14ae73464",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Dais",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (8.0, 0.5, 4.0),
+                    translation: (0.0, -0.25, -2.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23025-e329-716b-aaad-04617beb8756",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b14ae73464",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Middle step",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (8.0, 0.5, 2.0),
+                    translation: (0.0, -0.75, 1.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23025-e51d-7069-b5d8-b3352cdcfcfa",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b14ae73464",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Low step",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (8.0, 0.5, 4.0),
+                    translation: (0.0, -1.25, 4.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23025-e7c6-7684-a84f-9b758628cec6",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Fountain (depth) pedestal",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.4, 0.6, 0.4),
+                    translation: (-1.6, 0.3, -1.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23025-e8f6-72ad-bdf8-e6486ca7e007",
+            components: {
+                "Name": "Fountain (depth)",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-1.6, 0.6, -1.0),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-7596-7318-bd5b-a86323bf4b26",
+                    params: {},
+                    playing: true,
+                    seed: Some(7),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23025-ea65-777e-9f36-38aa1f21d780",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Fountain (sdf) pedestal",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.4, 0.6, 0.4),
+                    translation: (1.6, 0.3, -1.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23025-ebf9-7461-9d82-0f6e1b3a15a6",
+            components: {
+                "Name": "Fountain (sdf)",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (1.6, 0.6, -1.0),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-7597-756a-afe8-e7ec12ceb2c2",
+                    params: {},
+                    playing: true,
+                    seed: Some(7),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23025-ed7a-76af-bd55-a3107a0fc027",
+            components: {
+                "DirectionalLight": (
+                    angular_radius: 0.0,
+                    color: (1.0, 0.96, 0.9),
+                    illuminance_lux: 2000.0,
+                    shadows: Some((
+                        cascades: 3,
+                        depth_bias: 0.02,
+                        max_distance: 40.0,
+                        normal_bias: 1.5,
+                        pcf: X3,
+                        resolution: 2048,
+                        split_lambda: 0.75,
+                        stabilize: true,
+                    )),
+                ),
+                "Name": "Sun",
+                "Transform": (
+                    rotation: (-0.54277116, -0.16283135, -0.0, 0.82394505),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23025-ef1a-74c2-8720-f67768f83258",
+            components: {
+                "Camera": (
+                    clear: (0.0, 0.0, 0.0, 1.0),
+                    exposure_ev100: 4.0,
+                    msaa: X4,
+                    priority: 0,
+                    projection: Perspective(
+                        far: 100.0,
+                        fov_y: 1.0,
+                        near: 0.1,
+                    ),
+                    tonemap: AgX,
+                ),
+                "Name": "Camera",
+                "Transform": (
+                    rotation: (-0.17716962, 0.0, 0.0, 0.9841803),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 2.2, 1.8),
+                ),
+            },
+        ),
+    ],
+)

@@ -1,0 +1,66 @@
+// Concordia scene, format 1. Canonical form: `concordia fmt` rewrites this file.
+Scene(
+    format: 1,
+    id: "01a23026-04f0-721e-8f04-a1940361b6b1",
+    name: "Million motes",
+    entities: [
+        Entity(
+            id: "01a23026-04f1-76f0-9471-f526bae4564b",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b14ae73464",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Floor",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (48.0, 0.2, 48.0),
+                    translation: (0.0, -0.1, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-06ef-710a-8609-11d1603506f6",
+            components: {
+                "Name": "Motes",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.0, 0.0),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-7592-7523-9d86-aa614fde41ca",
+                    params: {},
+                    playing: true,
+                    seed: Some(1),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-08cc-7665-b4a5-a82169481ada",
+            components: {
+                "Camera": (
+                    clear: (0.0, 0.0, 0.0, 1.0),
+                    exposure_ev100: 4.0,
+                    msaa: X4,
+                    priority: 0,
+                    projection: Perspective(
+                        far: 100.0,
+                        fov_y: 1.0,
+                        near: 0.1,
+                    ),
+                    tonemap: AgX,
+                ),
+                "Name": "Camera",
+                "Transform": (
+                    rotation: (-0.033277944, 0.0, 0.0, 0.9994463),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 9.0, 30.0),
+                ),
+            },
+        ),
+    ],
+)

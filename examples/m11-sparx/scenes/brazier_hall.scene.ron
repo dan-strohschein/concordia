@@ -1,0 +1,4810 @@
+// Concordia scene, format 1. Canonical form: `concordia fmt` rewrites this file.
+Scene(
+    format: 1,
+    id: "01a23026-0d31-74f0-9ec3-c752de87eaed",
+    name: "Brazier hall",
+    entities: [
+        Entity(
+            id: "01a23026-0d31-74f0-9ec3-c753f5f1a73a",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b14ae73464",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Floor",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (52.0, 0.2, 28.0),
+                    translation: (0.0, -0.1, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-0e44-77be-8b4b-c78e9526ab5a",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 0",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-22.5, 0.4, -10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-10a6-72f0-8cf2-f6636c81420f",
+            components: {
+                "Name": "Brazier fire 0",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-22.5, 0.8, -10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(600.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-12ef-73f9-84bd-a81237bd5fa0",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 1",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-19.5, 0.4, -10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-165a-71f1-b926-7804f0db0c04",
+            components: {
+                "Name": "Brazier fire 1",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-19.5, 0.8, -10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(700.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-1981-722c-b29b-48c3336fedbf",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 2",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-16.5, 0.4, -10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-1cdf-72d2-a91e-5466afa9e2c0",
+            components: {
+                "Name": "Brazier fire 2",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-16.5, 0.8, -10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(800.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-1e8f-71f0-b760-7ac9e7c46309",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 3",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-13.5, 0.4, -10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-213f-776f-b7fc-b007660f3ead",
+            components: {
+                "Name": "Brazier fire 3",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-13.5, 0.8, -10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(900.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-22c8-702f-9e64-de1ef0db56f4",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 4",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-10.5, 0.4, -10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-24ab-7459-a361-4464d4a55877",
+            components: {
+                "Name": "Brazier fire 4",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-10.5, 0.8, -10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(1000.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-25f0-70f8-8971-3f594497ba8c",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 5",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-7.5, 0.4, -10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-27b8-73be-8dcf-b3ff16a2719e",
+            components: {
+                "Name": "Brazier fire 5",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-7.5, 0.8, -10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(600.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-298e-7079-9593-e319cb2bdf25",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 6",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-4.5, 0.4, -10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-2b65-7547-8e0d-235f7db77a5c",
+            components: {
+                "Name": "Brazier fire 6",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-4.5, 0.8, -10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(700.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-2cea-76ca-a6b1-eb99e482597f",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 7",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-1.5, 0.4, -10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-2f04-77c5-b517-d99de2780089",
+            components: {
+                "Name": "Brazier fire 7",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-1.5, 0.8, -10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(800.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-3156-717f-807c-75cb4b885ff1",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 8",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (1.5, 0.4, -10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-32ca-716e-a775-f5ef3e51d2c2",
+            components: {
+                "Name": "Brazier fire 8",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (1.5, 0.8, -10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(900.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-3500-73db-9f6b-b6f292a1956e",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 9",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (4.5, 0.4, -10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-36d4-7536-8ce7-5a1f49d6333c",
+            components: {
+                "Name": "Brazier fire 9",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (4.5, 0.8, -10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(1000.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-3901-7546-a66a-d681ef60b280",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 10",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (7.5, 0.4, -10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-3a5e-77e0-b87d-890741097314",
+            components: {
+                "Name": "Brazier fire 10",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (7.5, 0.8, -10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(600.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-3c5d-74bc-b11a-59e47c127055",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 11",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (10.5, 0.4, -10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-3e17-75ad-93ea-52a7418cacf7",
+            components: {
+                "Name": "Brazier fire 11",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (10.5, 0.8, -10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(700.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-4046-71c9-a6c4-4cc9cdea6e8f",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 12",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (13.5, 0.4, -10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-4299-7292-b13f-d42e422b334b",
+            components: {
+                "Name": "Brazier fire 12",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (13.5, 0.8, -10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(800.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-4438-72b0-9b1e-184e33dd8661",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 13",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (16.5, 0.4, -10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-4543-778f-9ff3-b351d52828b9",
+            components: {
+                "Name": "Brazier fire 13",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (16.5, 0.8, -10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(900.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-469a-74d9-ae16-c818d096020c",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 14",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (19.5, 0.4, -10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-481a-713a-b3cf-dd21c99a8949",
+            components: {
+                "Name": "Brazier fire 14",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (19.5, 0.8, -10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(1000.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-4a6b-7426-8f18-d177aa4cf949",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 15",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (22.5, 0.4, -10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-4bda-7013-a3f8-6a491f26554f",
+            components: {
+                "Name": "Brazier fire 15",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (22.5, 0.8, -10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(600.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-4e09-7658-a448-ea2b122357fc",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 16",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-22.5, 0.4, -7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-4fa7-747a-a03d-a501147fb0c9",
+            components: {
+                "Name": "Brazier fire 16",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-22.5, 0.8, -7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(700.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-5135-7647-b01e-59d0deb973fa",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 17",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-19.5, 0.4, -7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-5349-7703-b0c4-30135427a927",
+            components: {
+                "Name": "Brazier fire 17",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-19.5, 0.8, -7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(800.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-54fb-7371-81fa-52ff5c0c7988",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 18",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-16.5, 0.4, -7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-572a-7691-af21-1a2340cfc9bb",
+            components: {
+                "Name": "Brazier fire 18",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-16.5, 0.8, -7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(900.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-588d-77fb-b678-f875ea0298f1",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 19",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-13.5, 0.4, -7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-5aa8-7568-89a3-7bce5a1e6337",
+            components: {
+                "Name": "Brazier fire 19",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-13.5, 0.8, -7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(1000.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-5c20-72d0-ac0f-afe6f1cde99c",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 20",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-10.5, 0.4, -7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-5d6e-728a-ac09-3c89d426b2cc",
+            components: {
+                "Name": "Brazier fire 20",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-10.5, 0.8, -7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(600.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-60ad-759c-b615-7f48690d41b4",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 21",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-7.5, 0.4, -7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-62f3-7741-b60d-b15baa94a4bf",
+            components: {
+                "Name": "Brazier fire 21",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-7.5, 0.8, -7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(700.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-6629-72db-bcab-70d177d7142d",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 22",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-4.5, 0.4, -7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-6819-7745-b55a-909d837de5de",
+            components: {
+                "Name": "Brazier fire 22",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-4.5, 0.8, -7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(800.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-6a58-72d4-a00f-dd07ed4fec44",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 23",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-1.5, 0.4, -7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-6c47-77a1-adad-6f907729019b",
+            components: {
+                "Name": "Brazier fire 23",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-1.5, 0.8, -7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(900.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-6e42-749e-96f9-c91a7c585dcc",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 24",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (1.5, 0.4, -7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-7072-74bd-aa8a-2b716089cf52",
+            components: {
+                "Name": "Brazier fire 24",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (1.5, 0.8, -7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(1000.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-7287-718d-9048-5bb70851115e",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 25",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (4.5, 0.4, -7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-758e-7065-8a8f-edc82df4e02a",
+            components: {
+                "Name": "Brazier fire 25",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (4.5, 0.8, -7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(600.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-7700-7362-9a99-b4b6980e3edb",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 26",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (7.5, 0.4, -7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-7913-777c-9c04-5c909b0a978b",
+            components: {
+                "Name": "Brazier fire 26",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (7.5, 0.8, -7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(700.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-7b0b-73d5-963b-70b162be358a",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 27",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (10.5, 0.4, -7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-7cad-77f5-8fc4-19dcdfcc674c",
+            components: {
+                "Name": "Brazier fire 27",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (10.5, 0.8, -7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(800.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-7e89-7226-a6a0-0941844f3e61",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 28",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (13.5, 0.4, -7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-8049-7222-bd5b-b1af91ba4ed1",
+            components: {
+                "Name": "Brazier fire 28",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (13.5, 0.8, -7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(900.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-826e-719e-9f59-4c786507d519",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 29",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (16.5, 0.4, -7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-842e-76fa-8a40-d428732b0da9",
+            components: {
+                "Name": "Brazier fire 29",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (16.5, 0.8, -7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(1000.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-85e8-7296-8427-fbd71fc3afcc",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 30",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (19.5, 0.4, -7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-8736-77bc-8aa6-51fc6b0e3488",
+            components: {
+                "Name": "Brazier fire 30",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (19.5, 0.8, -7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(600.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-89a9-738d-bf8a-4b243f18c218",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 31",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (22.5, 0.4, -7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-8c02-7269-afc1-e4b436665eba",
+            components: {
+                "Name": "Brazier fire 31",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (22.5, 0.8, -7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(700.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-8d55-775b-8a5d-d4ec0519c93e",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 32",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-22.5, 0.4, -4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-8e9a-72d7-a978-43af52a3f1fc",
+            components: {
+                "Name": "Brazier fire 32",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-22.5, 0.8, -4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(800.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-903a-7171-ba22-0f09e0786265",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 33",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-19.5, 0.4, -4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-920e-7420-a809-d236618da1f9",
+            components: {
+                "Name": "Brazier fire 33",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-19.5, 0.8, -4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(900.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-9383-747b-8ff8-9018cb564fe6",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 34",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-16.5, 0.4, -4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-9548-7257-8429-246f12df80f8",
+            components: {
+                "Name": "Brazier fire 34",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-16.5, 0.8, -4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(1000.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-971a-7136-89aa-2cc3824d4dc4",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 35",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-13.5, 0.4, -4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-998f-70d6-95d9-d7ac82582773",
+            components: {
+                "Name": "Brazier fire 35",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-13.5, 0.8, -4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(600.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-9b2b-75f9-9875-017b052e189c",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 36",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-10.5, 0.4, -4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-9cc9-7287-a2e3-fabbf16b6bf2",
+            components: {
+                "Name": "Brazier fire 36",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-10.5, 0.8, -4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(700.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-9e30-75d1-99f5-fa1f98d4614e",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 37",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-7.5, 0.4, -4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-9f5e-738a-b5b2-1ffde9fd1968",
+            components: {
+                "Name": "Brazier fire 37",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-7.5, 0.8, -4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(800.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-a121-7531-a73e-73bcf13f7d9b",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 38",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-4.5, 0.4, -4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-a337-7014-a0c0-cff612fcfd86",
+            components: {
+                "Name": "Brazier fire 38",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-4.5, 0.8, -4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(900.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-a49e-75e7-9661-f7cc7dfa8ffb",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 39",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-1.5, 0.4, -4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-a7fb-771b-be4e-b6b168fcb292",
+            components: {
+                "Name": "Brazier fire 39",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-1.5, 0.8, -4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(1000.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-aa33-7761-944c-81b4d37c7eee",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 40",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (1.5, 0.4, -4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-ac31-72fb-92e3-c95c43d7c699",
+            components: {
+                "Name": "Brazier fire 40",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (1.5, 0.8, -4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(600.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-ade6-70b4-a3a2-17c13836cb79",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 41",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (4.5, 0.4, -4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-aef8-7208-8ec1-2e0d0da108ee",
+            components: {
+                "Name": "Brazier fire 41",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (4.5, 0.8, -4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(700.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-b061-776f-abc9-bee7fde87092",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 42",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (7.5, 0.4, -4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-b24a-721b-925f-2708c812ac45",
+            components: {
+                "Name": "Brazier fire 42",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (7.5, 0.8, -4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(800.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-b3b0-726d-a25b-7cabba5d6c36",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 43",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (10.5, 0.4, -4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-b506-7513-a255-991ab8f4922c",
+            components: {
+                "Name": "Brazier fire 43",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (10.5, 0.8, -4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(900.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-b6c1-767b-9e14-225e7754ccdc",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 44",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (13.5, 0.4, -4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-b7ce-7039-9cd6-dcaad6961bb4",
+            components: {
+                "Name": "Brazier fire 44",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (13.5, 0.8, -4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(1000.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-b923-740a-8285-3b5a83c738c5",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 45",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (16.5, 0.4, -4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-bad5-723c-9960-22e0878540fa",
+            components: {
+                "Name": "Brazier fire 45",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (16.5, 0.8, -4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(600.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-bc33-750b-b018-f7523938c42c",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 46",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (19.5, 0.4, -4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-bd47-7489-b964-d471dc1efe8d",
+            components: {
+                "Name": "Brazier fire 46",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (19.5, 0.8, -4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(700.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-bea5-759f-a878-ba0034efdb6d",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 47",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (22.5, 0.4, -4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-bfcc-750c-953d-5a09bcf810a4",
+            components: {
+                "Name": "Brazier fire 47",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (22.5, 0.8, -4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(800.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-c1ad-75f1-a792-f4ce515c4362",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 48",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-22.5, 0.4, -1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-c2ca-743d-94a4-db8ed5eabbb4",
+            components: {
+                "Name": "Brazier fire 48",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-22.5, 0.8, -1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(900.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-c3d4-703c-a362-68a126f2232a",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 49",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-19.5, 0.4, -1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-c585-7766-85e4-b459334a1277",
+            components: {
+                "Name": "Brazier fire 49",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-19.5, 0.8, -1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(1000.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-c680-7340-a5c8-5060287dfc20",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 50",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-16.5, 0.4, -1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-c7ac-77bb-91b5-56b3e8ca3b12",
+            components: {
+                "Name": "Brazier fire 50",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-16.5, 0.8, -1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(600.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-c8fd-771e-89ac-1de03f0763e2",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 51",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-13.5, 0.4, -1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-ca89-7490-95f9-5cc7005af105",
+            components: {
+                "Name": "Brazier fire 51",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-13.5, 0.8, -1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(700.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-cbc8-70be-a8db-4bbf0e572301",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 52",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-10.5, 0.4, -1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-cd37-7705-9879-9cbc17aff5e4",
+            components: {
+                "Name": "Brazier fire 52",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-10.5, 0.8, -1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(800.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-ced1-75cd-8318-437b934e5ea3",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 53",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-7.5, 0.4, -1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-d081-726b-ae9c-228c46e4f16b",
+            components: {
+                "Name": "Brazier fire 53",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-7.5, 0.8, -1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(900.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-d211-7588-8903-791d2c27e0ac",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 54",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-4.5, 0.4, -1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-d347-711c-8403-bc48266db8c3",
+            components: {
+                "Name": "Brazier fire 54",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-4.5, 0.8, -1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(1000.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-d705-7653-9047-d25dafa721c8",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 55",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-1.5, 0.4, -1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-d9f1-77ce-b034-1e617b6b4a51",
+            components: {
+                "Name": "Brazier fire 55",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-1.5, 0.8, -1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(600.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-dcc3-76b9-9c5a-ae13d56d39c5",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 56",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (1.5, 0.4, -1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-df8f-7524-8dd9-55cc05ef4eb0",
+            components: {
+                "Name": "Brazier fire 56",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (1.5, 0.8, -1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(700.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-e334-71bb-974a-3b5690f85712",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 57",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (4.5, 0.4, -1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-e58e-7638-9895-02cb30c7cc63",
+            components: {
+                "Name": "Brazier fire 57",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (4.5, 0.8, -1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(800.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-e831-7138-b764-c901bd2b5c0e",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 58",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (7.5, 0.4, -1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-ea56-70f8-8c16-92d59c9abb72",
+            components: {
+                "Name": "Brazier fire 58",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (7.5, 0.8, -1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(900.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-eab2-7601-b924-ea769d0e959f",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 59",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (10.5, 0.4, -1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-eb19-73ad-b7c7-dd1945dcbdb9",
+            components: {
+                "Name": "Brazier fire 59",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (10.5, 0.8, -1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(1000.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-eba1-760c-9ebe-3b4187546378",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 60",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (13.5, 0.4, -1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-ec00-77ef-87fa-f39d13164977",
+            components: {
+                "Name": "Brazier fire 60",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (13.5, 0.8, -1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(600.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-ec75-7171-b1fe-fee63b099686",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 61",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (16.5, 0.4, -1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-ece0-723a-ad9c-59a57e098bf4",
+            components: {
+                "Name": "Brazier fire 61",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (16.5, 0.8, -1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(700.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-edb6-735f-9fd7-211c2241a1c4",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 62",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (19.5, 0.4, -1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-ee6c-731a-be0d-68a07b8d9993",
+            components: {
+                "Name": "Brazier fire 62",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (19.5, 0.8, -1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(800.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-ef3e-7494-8f58-ce201c39c9fc",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 63",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (22.5, 0.4, -1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-efa6-75fe-9b10-a92e9936300e",
+            components: {
+                "Name": "Brazier fire 63",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (22.5, 0.8, -1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(900.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-efe1-7009-bddc-1f3b67ffb8cc",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 64",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-22.5, 0.4, 1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-f02c-7548-9232-e584fbaa52ed",
+            components: {
+                "Name": "Brazier fire 64",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-22.5, 0.8, 1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(1000.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-f0b1-716c-bff8-bcc1976e7240",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 65",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-19.5, 0.4, 1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-f0e4-7442-8fd8-d6b3c07bb687",
+            components: {
+                "Name": "Brazier fire 65",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-19.5, 0.8, 1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(600.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-f115-7476-8b9d-5b359281e08a",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 66",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-16.5, 0.4, 1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-f158-7310-9a30-79bb932a8e4d",
+            components: {
+                "Name": "Brazier fire 66",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-16.5, 0.8, 1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(700.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-f18a-740f-b99e-1fae7100a41d",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 67",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-13.5, 0.4, 1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-f1e6-7510-8cc7-34ea6df72574",
+            components: {
+                "Name": "Brazier fire 67",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-13.5, 0.8, 1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(800.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-f23a-72e4-a810-1f634ddb9656",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 68",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-10.5, 0.4, 1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-f27c-71ce-9279-5ea382635c21",
+            components: {
+                "Name": "Brazier fire 68",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-10.5, 0.8, 1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(900.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-f2d0-748a-b0b8-1db4bdc81fe1",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 69",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-7.5, 0.4, 1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-f313-73cb-89fb-d0fcd0a30699",
+            components: {
+                "Name": "Brazier fire 69",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-7.5, 0.8, 1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(1000.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-f366-7425-a106-6cdf31129ed8",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 70",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-4.5, 0.4, 1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-f3c2-70a3-8682-140cf54c559e",
+            components: {
+                "Name": "Brazier fire 70",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-4.5, 0.8, 1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(600.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-f415-76e1-8536-54dcc26dc41a",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 71",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-1.5, 0.4, 1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-f469-756d-962e-c38ac67c0f53",
+            components: {
+                "Name": "Brazier fire 71",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-1.5, 0.8, 1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(700.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-f4cd-75fa-b062-4e862fb78298",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 72",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (1.5, 0.4, 1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-f531-7198-b1b7-1386ed47afd9",
+            components: {
+                "Name": "Brazier fire 72",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (1.5, 0.8, 1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(800.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-f56b-707e-9903-5cead5601c73",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 73",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (4.5, 0.4, 1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-f5b7-71f9-a548-6f89a924eb7d",
+            components: {
+                "Name": "Brazier fire 73",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (4.5, 0.8, 1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(900.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-f5e9-753e-b886-f4b3714949ed",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 74",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (7.5, 0.4, 1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-f634-730f-a09e-55ee46315469",
+            components: {
+                "Name": "Brazier fire 74",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (7.5, 0.8, 1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(1000.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-f6ca-7318-8791-27ce7e56b2d9",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 75",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (10.5, 0.4, 1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-fa82-7204-ac44-f526ef77ec46",
+            components: {
+                "Name": "Brazier fire 75",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (10.5, 0.8, 1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(600.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23026-ff21-7239-91f3-505efbea8865",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 76",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (13.5, 0.4, 1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0333-73b6-b42b-d033ae86b9d9",
+            components: {
+                "Name": "Brazier fire 76",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (13.5, 0.8, 1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(700.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-035c-719e-9b27-12142141c7fa",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 77",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (16.5, 0.4, 1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-03c0-754e-afe4-1d86353ec2b7",
+            components: {
+                "Name": "Brazier fire 77",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (16.5, 0.8, 1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(800.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-03ea-7531-b5ec-aa7c21264348",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 78",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (19.5, 0.4, 1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0413-76f8-84fa-7aed1e9d71d1",
+            components: {
+                "Name": "Brazier fire 78",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (19.5, 0.8, 1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(900.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-043d-737d-9bd7-c07f48fb9098",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 79",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (22.5, 0.4, 1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0477-7722-9ed0-cd194ee75e9a",
+            components: {
+                "Name": "Brazier fire 79",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (22.5, 0.8, 1.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(1000.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-04ed-718b-9115-5f77676436a7",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 80",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-22.5, 0.4, 4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0527-7610-871b-e85523fad211",
+            components: {
+                "Name": "Brazier fire 80",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-22.5, 0.8, 4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(600.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0561-74d5-bfe7-ff60b209603b",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 81",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-19.5, 0.4, 4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-058b-7709-b1c4-a04df7805e0b",
+            components: {
+                "Name": "Brazier fire 81",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-19.5, 0.8, 4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(700.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-05b5-72e2-96c4-884c74d7075a",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 82",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-16.5, 0.4, 4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-05de-77dc-bebe-810b45a65454",
+            components: {
+                "Name": "Brazier fire 82",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-16.5, 0.8, 4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(800.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0633-7100-bd5e-c71ba4aff916",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 83",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-13.5, 0.4, 4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-06b8-777e-998d-0a1b0404c4f8",
+            components: {
+                "Name": "Brazier fire 83",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-13.5, 0.8, 4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(900.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-06f3-72b2-a221-4e5881d5edf5",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 84",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-10.5, 0.4, 4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-071d-740d-9c8e-294c92b7b7b9",
+            components: {
+                "Name": "Brazier fire 84",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-10.5, 0.8, 4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(1000.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0746-73df-838f-288a085435ef",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 85",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-7.5, 0.4, 4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0770-77c8-8f77-6fbeae97be7a",
+            components: {
+                "Name": "Brazier fire 85",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-7.5, 0.8, 4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(600.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-07bb-71c5-8da5-80fecf6c5e83",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 86",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-4.5, 0.4, 4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0806-77b4-8980-2b91d40f07df",
+            components: {
+                "Name": "Brazier fire 86",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-4.5, 0.8, 4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(700.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-086a-71c4-bc66-e9f6811c5321",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 87",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-1.5, 0.4, 4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-08b6-74c9-b846-950dbc64751c",
+            components: {
+                "Name": "Brazier fire 87",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-1.5, 0.8, 4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(800.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-08f8-778e-b75f-a9d03ebe035c",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 88",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (1.5, 0.4, 4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-094c-7517-a554-a45ff7eaea6f",
+            components: {
+                "Name": "Brazier fire 88",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (1.5, 0.8, 4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(900.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0986-7063-b610-34ab33219f10",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 89",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (4.5, 0.4, 4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-09c1-7105-b9cc-2defa6798900",
+            components: {
+                "Name": "Brazier fire 89",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (4.5, 0.8, 4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(1000.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0a03-758f-b9d0-fd81070440ce",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 90",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (7.5, 0.4, 4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0a46-7641-8725-431f56303513",
+            components: {
+                "Name": "Brazier fire 90",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (7.5, 0.8, 4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(600.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0a89-75a9-bfca-9c96f5bcbc8f",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 91",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (10.5, 0.4, 4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0adc-762f-b716-5f7519dec2a5",
+            components: {
+                "Name": "Brazier fire 91",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (10.5, 0.8, 4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(700.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0b27-711c-ba00-afc8b2788aeb",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 92",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (13.5, 0.4, 4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0b83-75de-afbb-ef26bd2c3267",
+            components: {
+                "Name": "Brazier fire 92",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (13.5, 0.8, 4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(800.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0bbd-7774-86f6-fed65512351e",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 93",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (16.5, 0.4, 4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0c09-74ea-af0a-935d87fcdf21",
+            components: {
+                "Name": "Brazier fire 93",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (16.5, 0.8, 4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(900.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0c3b-7635-9ae3-74b986587ef9",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 94",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (19.5, 0.4, 4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0c75-7417-a2d1-a139425cdab7",
+            components: {
+                "Name": "Brazier fire 94",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (19.5, 0.8, 4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(1000.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0ca7-73af-a447-9e3acefbbf18",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 95",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (22.5, 0.4, 4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0cea-70b2-9761-e3dcc9bc9f6d",
+            components: {
+                "Name": "Brazier fire 95",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (22.5, 0.8, 4.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(600.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0d35-75ce-a67b-8d3ad2463666",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 96",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-22.5, 0.4, 7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0d79-7607-84b6-198f82ae4e8f",
+            components: {
+                "Name": "Brazier fire 96",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-22.5, 0.8, 7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(700.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0da2-7756-99be-8e10d19d4176",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 97",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-19.5, 0.4, 7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0dd4-7086-b963-04b2bb881c04",
+            components: {
+                "Name": "Brazier fire 97",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-19.5, 0.8, 7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(800.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0e27-759d-926d-5b1cecee7242",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 98",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-16.5, 0.4, 7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0e59-728c-8e24-73a6e94f74fd",
+            components: {
+                "Name": "Brazier fire 98",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-16.5, 0.8, 7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(900.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0ea5-72cc-85cc-fa50171a9ba4",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 99",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-13.5, 0.4, 7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0ed6-77d2-af39-0def464306d2",
+            components: {
+                "Name": "Brazier fire 99",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-13.5, 0.8, 7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(1000.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0f09-75cd-bd76-e758c6a7b96c",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 100",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-10.5, 0.4, 7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0f5c-7191-908c-6badb873824a",
+            components: {
+                "Name": "Brazier fire 100",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-10.5, 0.8, 7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(600.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-0faf-71d4-a572-72c372fa4368",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 101",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-7.5, 0.4, 7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-1003-7736-bb1e-bd1f173a32ca",
+            components: {
+                "Name": "Brazier fire 101",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-7.5, 0.8, 7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(700.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-1046-70c2-8e73-47d987ba97a8",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 102",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-4.5, 0.4, 7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-1088-72b9-8607-d07d96e299b7",
+            components: {
+                "Name": "Brazier fire 102",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-4.5, 0.8, 7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(800.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-10ba-70c1-aa06-4b5d70682684",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 103",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-1.5, 0.4, 7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-110e-751b-97fd-8566bf2df458",
+            components: {
+                "Name": "Brazier fire 103",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-1.5, 0.8, 7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(900.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-1140-7772-b273-54d4126754e8",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 104",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (1.5, 0.4, 7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-1172-76be-be59-db4610de51fb",
+            components: {
+                "Name": "Brazier fire 104",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (1.5, 0.8, 7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(1000.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-11b5-77ef-b19c-05db1ef12657",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 105",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (4.5, 0.4, 7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-11ef-72b5-88ee-11af0773bf9e",
+            components: {
+                "Name": "Brazier fire 105",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (4.5, 0.8, 7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(600.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-1243-70fd-ba25-8bf328d39f06",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 106",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (7.5, 0.4, 7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-12c0-774b-8b31-2e1439b0f4b8",
+            components: {
+                "Name": "Brazier fire 106",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (7.5, 0.8, 7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(700.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-12f3-743a-946b-6ffcb6a3cd93",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 107",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (10.5, 0.4, 7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-1346-776b-b282-016460c45e6e",
+            components: {
+                "Name": "Brazier fire 107",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (10.5, 0.8, 7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(800.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-1378-75c4-ae41-56dfda7c7fef",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 108",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (13.5, 0.4, 7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-13cc-74b6-9f98-206299d6e9f3",
+            components: {
+                "Name": "Brazier fire 108",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (13.5, 0.8, 7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(900.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-1406-769d-9b47-4d3fc4664c65",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 109",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (16.5, 0.4, 7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-1438-7057-b833-1059155cf799",
+            components: {
+                "Name": "Brazier fire 109",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (16.5, 0.8, 7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(1000.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-148b-72a7-a3f4-274f60d4c443",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 110",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (19.5, 0.4, 7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-14d7-734a-833a-e802ad19b0d9",
+            components: {
+                "Name": "Brazier fire 110",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (19.5, 0.8, 7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(600.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-152a-730b-b413-26cd4836a0ab",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 111",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (22.5, 0.4, 7.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-1575-7734-9b89-3e88c8ba01e3",
+            components: {
+                "Name": "Brazier fire 111",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (22.5, 0.8, 7.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(700.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-15d1-76df-a9fb-b3d2932a9a67",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 112",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-22.5, 0.4, 10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-162d-71a9-99b0-061a27804107",
+            components: {
+                "Name": "Brazier fire 112",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-22.5, 0.8, 10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(800.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-1668-7239-ba1d-7ea5b88c3cb8",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 113",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-19.5, 0.4, 10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-170e-7149-a69e-da0c7359cc81",
+            components: {
+                "Name": "Brazier fire 113",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-19.5, 0.8, 10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(900.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-1dff-7124-b8f8-d380d2901989",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 114",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-16.5, 0.4, 10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-2128-714d-9826-e98f58936c4d",
+            components: {
+                "Name": "Brazier fire 114",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-16.5, 0.8, 10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(1000.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-2380-7537-a048-baf03d01a46f",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 115",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-13.5, 0.4, 10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-2406-7558-96ac-036755f80a82",
+            components: {
+                "Name": "Brazier fire 115",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-13.5, 0.8, 10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(600.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-24a4-73da-ba31-e3cf38118193",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 116",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-10.5, 0.4, 10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-2511-77b4-baf1-da81de8add6b",
+            components: {
+                "Name": "Brazier fire 116",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-10.5, 0.8, 10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(700.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-256c-7141-8420-ec26e85599ab",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 117",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-7.5, 0.4, 10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-25a7-76a1-9099-eabc4df145d3",
+            components: {
+                "Name": "Brazier fire 117",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-7.5, 0.8, 10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(800.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-25e9-739e-99b1-819fcd51a302",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 118",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-4.5, 0.4, 10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-2613-717e-83f2-fb633b90d449",
+            components: {
+                "Name": "Brazier fire 118",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-4.5, 0.8, 10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(900.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-2645-765e-ba78-ee085359cb86",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 119",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (-1.5, 0.4, 10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-2688-7441-8661-422729cf32e2",
+            components: {
+                "Name": "Brazier fire 119",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-1.5, 0.8, 10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(1000.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-26b2-7556-b3c8-8f6485a21f62",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 120",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (1.5, 0.4, 10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-26dc-714e-9257-04cfd8876e77",
+            components: {
+                "Name": "Brazier fire 120",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (1.5, 0.8, 10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(600.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-2706-76c4-9688-80050435bd64",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 121",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (4.5, 0.4, 10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-2740-732d-b264-becb8cab6bda",
+            components: {
+                "Name": "Brazier fire 121",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (4.5, 0.8, 10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(700.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-2793-75f9-835b-d1781173c5e4",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 122",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (7.5, 0.4, 10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-27d6-7657-a397-6e503f08d8c3",
+            components: {
+                "Name": "Brazier fire 122",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (7.5, 0.8, 10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(800.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-2819-7382-b7d2-f0ef5451fdba",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 123",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (10.5, 0.4, 10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-2864-7232-91be-a9b86cd8ca5b",
+            components: {
+                "Name": "Brazier fire 123",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (10.5, 0.8, 10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(900.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-28c8-7224-b7cc-5f2025fadb78",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 124",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (13.5, 0.4, 10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-2913-77f1-b22f-09d9d1a92b05",
+            components: {
+                "Name": "Brazier fire 124",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (13.5, 0.8, 10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(1000.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-2961-70db-8f31-994f8745c3e4",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 125",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (16.5, 0.4, 10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-29c2-7460-b118-9573e436ab04",
+            components: {
+                "Name": "Brazier fire 125",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (16.5, 0.8, 10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(600.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-2a16-73db-b23a-59a33ee2623b",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 126",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (19.5, 0.4, 10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-2a6a-7612-b58f-fee63664522b",
+            components: {
+                "Name": "Brazier fire 126",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (19.5, 0.8, 10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(700.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-2aac-7568-a025-b7f63bc62eb1",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b3fc83367c",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Brazier 127",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.7, 0.8, 0.7),
+                    translation: (22.5, 0.4, 10.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-2af1-73b8-98bc-749889f49c64",
+            components: {
+                "Name": "Brazier fire 127",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (22.5, 0.8, 10.5),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Lit(F32(800.0)),
+                    },
+                    playing: true,
+                    seed: None,
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-2b4a-735c-bd40-1f3cee35f8cf",
+            components: {
+                "DirectionalLight": (
+                    angular_radius: 0.0,
+                    color: (1.0, 0.96, 0.9),
+                    illuminance_lux: 500.0,
+                    shadows: Some((
+                        cascades: 3,
+                        depth_bias: 0.02,
+                        max_distance: 40.0,
+                        normal_bias: 1.5,
+                        pcf: X3,
+                        resolution: 2048,
+                        split_lambda: 0.75,
+                        stabilize: true,
+                    )),
+                ),
+                "Name": "Sun",
+                "Transform": (
+                    rotation: (-0.72642106, -0.14528422, -0.0, 0.67171794),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23027-2b96-7717-83e7-03c8025c1237",
+            components: {
+                "Camera": (
+                    clear: (0.0, 0.0, 0.0, 1.0),
+                    exposure_ev100: 4.0,
+                    msaa: X4,
+                    priority: 0,
+                    projection: Orthographic(
+                        far: 150.0,
+                        height: 30.0,
+                        near: 0.1,
+                    ),
+                    tonemap: AgX,
+                ),
+                "Name": "Camera",
+                "Transform": (
+                    rotation: (-0.27984813, -0.36470518, -0.115916885, 0.8804763),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-28.0, 28.0, 28.0),
+                ),
+            },
+        ),
+    ],
+)

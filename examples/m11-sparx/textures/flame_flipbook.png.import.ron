@@ -1,0 +1,11 @@
+Sidecar(
+    id: "01a22f9f-3dc9-7648-8079-aad4857e7306",
+    importer: "image",
+    importer_version: 1,
+    settings: {
+        "color_space": "Srgb",
+        "generate_mips": true,
+        "normal_map": false,
+    },
+    sub_assets: {},
+)

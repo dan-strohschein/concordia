@@ -1,0 +1,147 @@
+// Concordia scene, format 1. Canonical form: `concordia fmt` rewrites this file.
+Scene(
+    format: 1,
+    id: "01a23025-cb18-71ea-8bb1-5a9ddea2ccd5",
+    name: "Campfire",
+    entities: [
+        Entity(
+            id: "01a23025-cb18-71ea-8bb1-5a9ecc0c1a93",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b14ae73464",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Floor",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (12.0, 0.2, 12.0),
+                    translation: (0.0, -0.1, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23025-cd8d-716f-8f2c-8719d14184eb",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b20dd37691",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Log 0",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.2, 0.18, 0.18),
+                    translation: (0.0, 0.09, -0.35),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23025-d070-700c-bff2-d9fa151f843c",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b20dd37691",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Log 1",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.2, 0.18, 0.18),
+                    translation: (0.0, 0.09, 0.35),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23025-d465-730b-92a1-18e4ac136a9d",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b20dd37691",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Log 2",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.18, 0.18, 1.2),
+                    translation: (-0.35, 0.09, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23025-d684-75d7-a232-4332fd3dd2b1",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a22f9f-5511-708f-8d53-25b20dd37691",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Log 3",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.18, 0.18, 1.2),
+                    translation: (0.35, 0.09, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23025-d939-7385-8f6d-e2e9664c1485",
+            components: {
+                "Name": "Fire",
+                "PointLight": (
+                    color: (1.0, 0.62, 0.3),
+                    intensity_lumens: 800.0,
+                    range: 12.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.05, 0.0),
+                ),
+                "VfxEffect": (
+                    cull: Simulate,
+                    effect: "asset:01a22f9f-758c-71ca-a634-24ef7a726005",
+                    params: {
+                        "heat": Bind("PointLight/intensity_lumens"),
+                    },
+                    playing: true,
+                    seed: Some(11),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a23025-dc62-74fe-8a2e-e12ae9f09ed7",
+            components: {
+                "Camera": (
+                    clear: (0.0, 0.0, 0.0, 1.0),
+                    exposure_ev100: 4.0,
+                    msaa: X4,
+                    priority: 0,
+                    projection: Perspective(
+                        far: 100.0,
+                        fov_y: 0.9,
+                        near: 0.1,
+                    ),
+                    tonemap: AgX,
+                ),
+                "Name": "Camera",
+                "Transform": (
+                    rotation: (-0.087856375, 0.0, 0.0, 0.9961331),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 1.6, 4.5),
+                ),
+            },
+        ),
+    ],
+)

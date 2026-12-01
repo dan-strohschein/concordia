@@ -1,0 +1,87 @@
+Effect(
+    emitters: {
+        "shards": (
+            attributes: {},
+            bounds: (
+                max: (5.0, 5.0, 5.0),
+                min: (-5.0, -0.5, -5.0),
+            ),
+            capacity: 512,
+            cull: None,
+            duration: None,
+            renderers: [
+                Mesh(
+                    lighting: Lit,
+                    material: Some("asset:01a22f9f-5513-755b-9887-8717056fe1fe"),
+                    mesh: "asset:01a22f9f-550c-72a0-83cd-0031806fce39#mesh/mesh/0",
+                    orient: Rotation,
+                    sort: None,
+                ),
+            ],
+            sim_space: World,
+            spawn: [],
+            spawn_stack: [
+                (
+                    args: {
+                        "radius": Lit(F32(0.15)),
+                    },
+                    module: "builtin:vfx-module/spawn_sphere",
+                ),
+                (
+                    args: {
+                        "longest": Lit(F32(2.5)),
+                        "shortest": Lit(F32(2.0)),
+                    },
+                    module: "builtin:vfx-module/init_lifetime",
+                ),
+                (
+                    args: {
+                        "angle": Lit(F32(0.9)),
+                        "fastest": Lit(F32(6.0)),
+                        "slowest": Lit(F32(3.0)),
+                    },
+                    module: "builtin:vfx-module/init_velocity_cone",
+                ),
+                (
+                    args: {},
+                    module: "builtin:vfx-module/init_rotation",
+                ),
+            ],
+            update_stack: [
+                (
+                    args: {},
+                    module: "builtin:vfx-module/gravity",
+                ),
+                (
+                    args: {
+                        "coefficient": Lit(F32(0.3)),
+                    },
+                    module: "builtin:vfx-module/drag",
+                ),
+                (
+                    args: {
+                        "rate": Random(
+                            max: F32(8.0),
+                            min: F32(-8.0),
+                        ),
+                    },
+                    module: "builtin:vfx-module/rotate",
+                ),
+                (
+                    args: {
+                        "friction": Lit(F32(0.4)),
+                        "origin": Lit(Float3((0.0, 0.0, 0.0))),
+                        "restitution": Lit(F32(0.3)),
+                    },
+                    module: "builtin:vfx-module/collide_plane",
+                ),
+                (
+                    args: {},
+                    module: "builtin:vfx-module/kill_by_age",
+                ),
+            ],
+        ),
+    },
+    params: {},
+    version: 1,
+)

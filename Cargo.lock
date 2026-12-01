@@ -1833,6 +1833,7 @@ dependencies = [
  "concordia-ui",
  "insta",
  "lamplight-types",
+ "png",
  "regex",
  "rmcp",
  "serde",
@@ -5190,6 +5191,15 @@ dependencies = [
  "cfg-if",
  "cpufeatures 0.3.1",
  "digest 0.11.3",
+]
+
+[[package]]
+name = "shard-timer"
+version = "0.0.0"
+dependencies = [
+ "concordia-reflect",
+ "concordia-script-guest",
+ "serde",
 ]
 
 [[package]]

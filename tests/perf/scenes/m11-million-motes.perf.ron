@@ -1,0 +1,22 @@
+PerfScene(
+    fov_y: 1.0,
+    frames: 300,
+    height: 1080,
+    path: [
+        (
+            eye: (0.0, 9.0, 30.0),
+            target: (0.0, 7.0, 0.0),
+        ),
+        (
+            eye: (12.0, 11.0, 26.0),
+            target: (0.0, 7.0, 0.0),
+        ),
+    ],
+    play: Some((
+        warmup_ticks: 240,
+    )),
+    project: "../../../examples/m11-sparx",
+    scene: "scenes/million_motes.scene.ron",
+    warmup_frames: 120,
+    width: 1920,
+)

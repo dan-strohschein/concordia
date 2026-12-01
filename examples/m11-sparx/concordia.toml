@@ -1,0 +1,36 @@
+# Concordia project manifest.
+[project]
+name = "m11-sparx"
+
+[scene]
+main = "scenes/campfire.scene.ron"
+
+[sim]
+rate_hz = 60
+seed = 11
+
+[assets]
+
+# The shard mesh and the smoke texture are generated (gen.run) and restored from their sidecars'
+# recipes (gen.restore); the flame flipbook is drawn by `concordia_tests::sparx` (`just
+# sparx-build`, or any gate test). None of them is in git.
+[gen]
+
+# Sparx particles (M11): the `VfxEffect` component, `VfxBurst` and the effect importers.
+[vfx]
+
+[render]
+
+# Replays and checkpoint hashes (the gate's determinism item: a 600-tick replay of the brazier hall).
+[replay]
+
+# The comet's orbit: an Event graph on its entity. The shard burst's timer: a gameplay module
+# (scripts/shard-timer) that `just wasm` builds into build/.
+[scripts]
+[[scripts.module]]
+kind = "graph"
+path = "graphs/comet_orbit.graph.ron"
+
+[[scripts.module]]
+kind = "wasm"
+path = "build/shard_timer.wasm"

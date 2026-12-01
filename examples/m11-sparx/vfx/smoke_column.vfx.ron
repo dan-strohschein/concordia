@@ -1,0 +1,99 @@
+Effect(
+    emitters: {
+        "column": (
+            attributes: {},
+            bounds: (
+                max: (2.0, 5.0, 2.0),
+                min: (-2.0, 0.0, -2.0),
+            ),
+            capacity: 2048,
+            cull: None,
+            duration: None,
+            renderers: [
+                Sprite(
+                    blend: PremultipliedAlpha,
+                    color_attr: "color",
+                    facing: Camera,
+                    flipbook: None,
+                    lighting: Lit,
+                    material: "asset:01a22f9f-5513-755b-9887-8716715844ef",
+                    size_attr: "size",
+                    soft_fade: Some(0.3),
+                    sort: ViewDepth,
+                ),
+            ],
+            sim_space: World,
+            spawn: [
+                Rate(
+                    per_second: Lit(F32(60.0)),
+                ),
+            ],
+            spawn_stack: [
+                (
+                    args: {
+                        "center": Lit(Float3((0.0, 0.1, 0.0))),
+                        "extent": Lit(Float3((0.3, 0.05, 0.3))),
+                    },
+                    module: "builtin:vfx-module/spawn_box",
+                ),
+                (
+                    args: {
+                        "longest": Lit(F32(5.0)),
+                        "shortest": Lit(F32(4.0)),
+                    },
+                    module: "builtin:vfx-module/init_lifetime",
+                ),
+                (
+                    args: {
+                        "angle": Lit(F32(0.2)),
+                        "fastest": Lit(F32(1.0)),
+                        "slowest": Lit(F32(0.6)),
+                    },
+                    module: "builtin:vfx-module/init_velocity_cone",
+                ),
+            ],
+            update_stack: [
+                (
+                    args: {
+                        "acceleration": Lit(Float3((0.0, 0.3, 0.0))),
+                    },
+                    module: "builtin:vfx-module/gravity",
+                ),
+                (
+                    args: {
+                        "frequency": Lit(F32(0.6)),
+                        "scroll": Lit(Float3((0.0, 0.5, 0.0))),
+                        "strength": Lit(F32(0.5)),
+                    },
+                    module: "builtin:vfx-module/curl_noise_force",
+                ),
+                (
+                    args: {
+                        "coefficient": Lit(F32(0.5)),
+                    },
+                    module: "builtin:vfx-module/drag",
+                ),
+                (
+                    args: {
+                        "end": Lit(Float4((0.9, 0.9, 0.9, 0.0))),
+                        "start": Lit(Float4((0.8, 0.8, 0.82, 0.6))),
+                    },
+                    module: "builtin:vfx-module/color_over_life",
+                ),
+                (
+                    args: {
+                        "end": Lit(Float2((1.2, 1.2))),
+                        "start": Lit(Float2((0.3, 0.3))),
+                    },
+                    module: "builtin:vfx-module/size_over_life",
+                ),
+                (
+                    args: {},
+                    module: "builtin:vfx-module/kill_by_age",
+                ),
+            ],
+        ),
+    },
+    params: {},
+    version: 1,
+)

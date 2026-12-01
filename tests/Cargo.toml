@@ -34,6 +34,9 @@ concordia-rhi.workspace = true
 concordia-rhi-select.workspace = true
 concordia-scene.workspace = true
 concordia-shaders.workspace = true
+# src/sparx.rs: the M11 sample's effects, its flame flipbook (PNG) and a GPU rig over SparxSim.
+concordia-sparx.workspace = true
+png = "0.18.1"
 concordia-terra.workspace = true
 concordia-replay.workspace = true
 concordia-studio.workspace = true
@@ -61,7 +64,6 @@ concordia-ui.workspace = true
 # vfx_effects (M11 11.5): a linked gameplay module driving effects by name.
 concordia-script-guest.workspace = true
 concordia-scripting.workspace = true
-concordia-sparx.workspace = true
 insta.workspace = true
 regex.workspace = true
 serde_json.workspace = true
@@ -81,6 +83,10 @@ path = "tools/lighting_build.rs"
 [[bin]]
 name = "photon_build"
 path = "tools/photon_build.rs"
+
+[[bin]]
+name = "sparx_build"
+path = "tools/sparx_build.rs"
 
 [[bin]]
 name = "quarry_build"
