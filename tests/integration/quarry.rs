@@ -280,3 +280,20 @@ fn quarry_restoring_is_deterministic() {
         );
     }
 }
+
+/// M11 11.8b: the quarry's small-debris burst (`vfx/small_debris.vfx.ron`) is valid against the
+/// built-in modules, canonical, and draws with the quarry's dust material.
+#[test]
+fn quarry_small_debris_burst_effect_is_valid_and_canonical() {
+    let dir = quarry::project();
+    let text = std::fs::read_to_string(dir.join("vfx/small_debris.vfx.ron")).unwrap();
+    let effect = concordia_sparx::read_effect_with(&text, &concordia_sparx::NoAssetModules)
+        .unwrap_or_else(|d| panic!("{d:?}"));
+    assert_eq!(
+        concordia_sparx::format::write_effect(&effect).unwrap(),
+        text
+    );
+    assert!(effect.emitters.contains_key("chips"));
+    let dust = Sidecar::read(&dir.join("materials/dust.material.ron.import.ron")).unwrap();
+    assert!(text.contains(&format!("asset:{}", dust.id)));
+}

@@ -1131,3 +1131,24 @@ fn vfx_methods_exist_only_with_the_vfx_module() {
         .unwrap();
     assert!(result.to_string().contains("clipmap"), "{result:#}");
 }
+
+/// `[destruction.debris_burst]` (M11 11.8b) plays a Sparx effect, so it needs `[vfx]`; its
+/// lifetime must be positive and its counts at least 1.
+#[test]
+fn debris_burst_needs_the_vfx_module() {
+    let burst = "[destruction.debris_burst]\neffect = \"asset:0193a1c2-7e40-7000-8000-0000000000f1\"\nemitter = \"chips\"\n";
+    let (_dir, project) = project_with(&format!("[destruction]\n{burst}"));
+    let text = project.unwrap_err().to_string();
+    assert!(text.contains("[destruction] debris_burst"), "{text}");
+    assert!(text.contains("[vfx]"), "{text}");
+    for bad in [
+        "lifetime = 0.0",
+        "particles_per_piece = 0",
+        "max_particles = 0",
+    ] {
+        let (_dir, project) = project_with(&format!("[vfx]\n[destruction]\n{burst}{bad}\n"));
+        assert!(project.is_err(), "{bad}");
+    }
+    let (_dir, project) = project_with(&format!("[vfx]\n[destruction]\n{burst}"));
+    assert!(project.unwrap().modules().is_ok());
+}

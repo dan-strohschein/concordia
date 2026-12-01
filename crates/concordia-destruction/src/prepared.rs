@@ -57,6 +57,14 @@ impl Prepared {
         centre_of(&self.loaded, piece)
     }
 
+    /// The pieces' total volume (m³).
+    pub fn volume(&self, pieces: &[u32]) -> f64 {
+        pieces
+            .iter()
+            .map(|&q| self.loaded.fracture.pieces[q as usize].volume)
+            .sum()
+    }
+
     /// The pieces' total mass and centre of mass.
     pub fn mass_and_centre(&self, pieces: &[u32]) -> (f64, Vec3) {
         let mass: f64 = pieces.iter().map(|&p| self.mass(p)).sum();
