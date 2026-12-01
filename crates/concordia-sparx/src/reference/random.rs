@@ -46,3 +46,18 @@ pub fn sparx_argument_random(key: &RandomKey, stream: u32) -> f32 {
     let key = RandomKey { tick: 0, ..*key };
     sparx_random(&key, crate::codegen::ARGUMENT_STREAM.wrapping_add(stream))
 }
+
+/// A `Random` `U32` argument's draw (`sparx_argument_between`): uniform in `[min(lo, hi),
+/// max(lo, hi)]`, both ends included, with the Slang's `float` arithmetic.
+pub fn sparx_argument_between(key: &RandomKey, stream: u32, lo: u32, hi: u32) -> u32 {
+    let (a, b) = (lo.min(hi), lo.max(hi));
+    let span = b.wrapping_sub(a).wrapping_add(1) as f32;
+    b.min(a.wrapping_add((sparx_argument_random(key, stream) * span) as u32))
+}
+
+/// A `Random` `I32` argument's draw (`sparx_argument_between` on `int`s).
+pub fn sparx_argument_between_i32(key: &RandomKey, stream: u32, lo: i32, hi: i32) -> i32 {
+    let (a, b) = (lo.min(hi), lo.max(hi));
+    let span = b.wrapping_sub(a).wrapping_add(1) as f32;
+    b.min(a.wrapping_add((sparx_argument_random(key, stream) * span) as i32))
+}

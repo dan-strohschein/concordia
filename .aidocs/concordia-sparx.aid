@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Sparx particle effects without the GPU: the `.vfx.ron` effect format and its validation
-@depends [concordia-assets, concordia-core, concordia-reflect, concordia-scene]
+@depends [concordia-assets, concordia-core, concordia-reflect, concordia-scene, concordia-sparx/reference]
 @aid_version 0.2
 
 ---
@@ -85,6 +85,15 @@
 @value "vfxmod.ron"
 @source_file crates/concordia-sparx/src/module_import.rs
 @source_line 18
+
+---
+
+@const RATE_DRAW
+@purpose The particle id and module index a `Random` spawn rate draws with: no particle and no module has them, so the draw...
+@type u32
+@value u32::MAX
+@source_file crates/concordia-sparx/src/sim.rs
+@source_line 90
 
 ---
 
@@ -762,6 +771,45 @@
 
 ---
 
+@type SimError
+@kind enum
+@purpose A problem with an instance's inputs
+@variants
+  | UnknownParam(name: str) — An override names no effect parameter
+  | Override(name: str, reason: str) — An override isn't a literal of the parameter's type
+  | Rate(rule: usize, reason: str) — A spawn rate the runtime can't evaluate
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-sparx/src/sim.rs
+@source_line 15
+
+---
+
+@type StepWindow
+@kind struct
+@purpose The emitter-time interval one particle step covers, in seconds since the instance started
+@fields
+  start: f64 — The instance's simulated time when the step starts
+  end: f64 — Its time when the step ends (`start` plus the step's `dt`)
+@implements [Debug, Clone, Copy, PartialEq, Default]
+@source_file crates/concordia-sparx/src/sim.rs
+@source_line 68
+
+---
+
+@type SpawnInputs
+@kind struct
+@purpose What a step's spawn count depends on besides the emitter
+@fields
+  params: dict[str, Value]? — The instance's parameter values ([`instance_params`])
+  instance_seed: u64 — The emitter's instance seed (a `Random` rate is drawn once per instance from it)
+  window: StepWindow — The step's time interval
+  travelled: StepWindow — Metres the emitter had travelled at the window's start and end (`PerDistance`)
+@implements [Debug, Clone, Copy, PartialEq, Default]
+@source_file crates/concordia-sparx/src/sim.rs
+@source_line 77
+
+---
+
 @type NoAssetModules
 @kind struct
 @purpose A resolver that knows no module assets: only built-in modules resolve
@@ -1196,6 +1244,41 @@
 @sig (text: str, pointer: str) -> usize
 @source_file crates/concordia-sparx/src/module_import.rs
 @source_line 203
+
+---
+
+@fn instance_params
+@purpose The effect's parameter values for one instance: the effect's defaults with the `VfxEffect` component's literal...
+@sig (effect: Effect, overrides: dict[str, ParamValue]) -> dict[str, Value] ! SimError
+@calls [Value.ty]
+@source_file crates/concordia-sparx/src/sim.rs
+@source_line 42
+
+---
+
+@fn spawn_count
+@purpose Particles the emitter's rules ask to spawn during one step (before clamping to free slots)
+@sig (emitter: Emitter, inputs: SpawnInputs) -> u32 ! SimError
+@calls [rate, between]
+@source_file crates/concordia-sparx/src/sim.rs
+@source_line 98
+
+---
+
+@fn between
+@purpose `floor(rate * to) - floor(rate * from)`, at least 0, saturating
+@sig (rate: f64, from: f64, to: f64) -> u32
+@source_file crates/concordia-sparx/src/sim.rs
+@source_line 131
+
+---
+
+@fn rate
+@purpose A rate argument's value: a literal, a parameter times its scale, or a per-instance draw
+@sig (value: ParamValue, rule: usize, inputs: SpawnInputs) -> f64 ! SimError
+@calls [Value.ty, concordia-sparx/reference.sparx_argument_random]
+@source_file crates/concordia-sparx/src/sim.rs
+@source_line 141
 
 ---
 

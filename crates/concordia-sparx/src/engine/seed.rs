@@ -13,18 +13,27 @@ const FIXED_DOMAIN: &[u8] = b"concordia.sparx.fixed_seed.v1";
 /// as LE. With a fixed `seed`, the session and entity are replaced by it (same look anywhere),
 /// and the emitter name still keeps emitters apart.
 pub fn instance_seed(session_seed: u64, entity: EntityId, emitter: &str, seed: Option<u64>) -> u64 {
+    let Some(fixed) = seed else {
+        let mut h = blake3::Hasher::new();
+        h.update(DOMAIN);
+        h.update(&session_seed.to_le_bytes());
+        h.update(entity.as_uuid().as_bytes());
+        return finish(h, emitter);
+    };
+    fixed_seed(fixed, emitter)
+}
+
+/// Emitter `emitter`'s seed in an effect with the fixed `seed` (`VfxEffect::seed`): the same on
+/// any entity in any session.
+pub fn fixed_seed(seed: u64, emitter: &str) -> u64 {
     let mut h = blake3::Hasher::new();
-    match seed {
-        Some(fixed) => {
-            h.update(FIXED_DOMAIN);
-            h.update(&fixed.to_le_bytes());
-        }
-        None => {
-            h.update(DOMAIN);
-            h.update(&session_seed.to_le_bytes());
-            h.update(entity.as_uuid().as_bytes());
-        }
-    }
+    h.update(FIXED_DOMAIN);
+    h.update(&seed.to_le_bytes());
+    finish(h, emitter)
+}
+
+/// Hashes the emitter name (LE length, then UTF-8) and keeps the first 8 bytes as LE.
+fn finish(mut h: blake3::Hasher, emitter: &str) -> u64 {
     h.update(&(emitter.len() as u64).to_le_bytes());
     h.update(emitter.as_bytes());
     let mut first = [0u8; 8];
