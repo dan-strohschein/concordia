@@ -336,6 +336,34 @@ fn init_lifetime_and_velocity_cone_draw_from_their_ranges() {
     assert_close3(f3(&p, "velocity"), [0.0, 0.0, -3.0], "along the axis");
 }
 
+/// M11 11.8b follow-up: `inherit_motion` adds a rigid body's velocity at the spawn point,
+/// `linear + angular × position`, to what the stack wrote; no random stream.
+#[test]
+fn inherit_motion_adds_a_rigid_bodys_velocity_at_the_spawn_point() {
+    let mut p = particle(&[
+        ("position", Value::Float3([1.0, 0.0, 0.5])),
+        ("velocity", Value::Float3([0.0, 1.0, 0.0])),
+    ]);
+    run(
+        "inherit_motion",
+        &mut p,
+        &[
+            ("linear", Value::Float3([2.0, 0.0, -1.0])),
+            ("angular", Value::Float3([0.0, 0.0, 3.0])),
+        ],
+        &ctx(0.0),
+    );
+    // (0, 0, 3) × (1, 0, 0.5) = (0, 3, 0).
+    assert_eq!(f3(&p, "velocity"), [2.0, 4.0, -1.0]);
+    // The defaults add nothing.
+    let mut still = particle(&[
+        ("position", Value::Float3([1.0, 0.0, 0.5])),
+        ("velocity", Value::Float3([0.0, 1.0, 0.0])),
+    ]);
+    run("inherit_motion", &mut still, &[], &ctx(0.0));
+    assert_eq!(f3(&still, "velocity"), [0.0, 1.0, 0.0]);
+}
+
 #[test]
 fn inherit_velocity_adds_the_emitters_velocity() {
     // The entity moved from the origin to (1, 0, -2) in the last 0.5 s tick.

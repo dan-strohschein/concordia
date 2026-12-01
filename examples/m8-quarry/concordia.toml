@@ -28,12 +28,25 @@ gravity = [0.0, -9.81, 0.0]
 [fracture]
 
 [destruction]
-# Small debris as a particle burst (M11 11.8b), off here so the gate's bricks stay fragments. To
-# turn it on, add [vfx] and:
-#   min_debris_volume = 0.01
-#   [destruction.debris_burst]
-#   effect = "asset:01a231d7-e619-7f06-a7e7-929e324dff8f"  # vfx/small_debris.vfx.ron
-#   emitter = "chips"
+# A part split off smaller than this (m³) becomes a particle burst (M11 11.8b): only a half-brick
+# chip (0.0039) does; a lone brick (0.0078) is debris you can kick and stays a body.
+min_debris_volume = 0.005
+
+[destruction.debris_burst]
+effect = "asset:01a231d7-e619-7f06-a7e7-929e324dff8f"  # vfx/small_debris.vfx.ron
+emitter = "chips"
+inherit_motion = true
+
+# Chips and dust at every break, on top of the bricks (Chaos plus Niagara's pattern): about 80 a
+# square metre of broken mortar, flying as the freed bricks do and along the blow.
+[destruction.break_burst]
+effect = "asset:01a231d7-e619-7f06-a7e7-929e324dff8f"  # vfx/small_debris.vfx.ron
+emitter = "chips"
+particles_per_square_metre = 80.0
+inherit_motion = true
+
+# Particle effects: the break and small-debris bursts.
+[vfx]
 
 # The mannequin's cape and skirt.
 [cloth]

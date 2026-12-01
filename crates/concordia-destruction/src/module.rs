@@ -56,6 +56,7 @@ impl EngineModule for DestructionModule {
         register_component::<crate::FieldAge>(registry)?;
         register_component::<crate::DebrisAge>(registry)?;
         register_component::<crate::SmallDebrisBurst>(registry)?;
+        register_component::<crate::BrokenBondBurst>(registry)?;
         register_component::<crate::Absorbed>(registry)?;
         register_component::<crate::Played>(registry)?;
         register_component::<Fragment>(registry)

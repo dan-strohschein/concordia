@@ -404,6 +404,41 @@ fn gpu_matches_cpu_reference_for_rotation() {
     assert!(err.relative <= 1e-4, "{err:?}");
 }
 
+/// M11 11.8b follow-up: `inherit_motion` (a body's `linear + angular × position`, after a cone)
+/// on the GPU matches its CPU mirror.
+#[test]
+fn gpu_matches_cpu_reference_for_inherited_motion() {
+    let effect = emitter(
+        1024,
+        "Rate(per_second: Lit(F32(200.0)))",
+        &[
+            module("spawn_sphere", "\"radius\": Lit(F32(0.5))"),
+            module(
+                "init_lifetime",
+                "\"shortest\": Lit(F32(0.5)), \"longest\": Lit(F32(1.5))",
+            ),
+            module(
+                "init_velocity_cone",
+                "\"direction\": Lit(Float3((0.0, 0.0, -1.0))), \"angle\": Lit(F32(1.2))",
+            ),
+            module(
+                "inherit_motion",
+                "\"linear\": Lit(Float3((3.0, -1.0, 0.5))), \"angular\": Lit(Float3((0.0, 2.0, 1.0)))",
+            ),
+        ]
+        .join(", "),
+        &[module("gravity", ""), module("kill_by_age", "")].join(", "),
+    );
+    let Some(err) = run_against_reference(&effect, 240, 1.0) else {
+        return;
+    };
+    eprintln!(
+        "inherited motion, 240 ticks: max relative {:.3e}, max absolute {:.3e}",
+        err.relative, err.absolute
+    );
+    assert!(err.relative <= 1e-4, "{err:?}");
+}
+
 /// Measured in 11.6b (see the plan's As built): sin/cos on the GPU differ from Rust's in the
 /// last bits, and curl noise integrates them over 240 ticks.
 const CURL_NOISE_TOLERANCE: f64 = 1e-4;

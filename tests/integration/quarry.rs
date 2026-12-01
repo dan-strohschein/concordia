@@ -297,3 +297,144 @@ fn quarry_small_debris_burst_effect_is_valid_and_canonical() {
     let dust = Sidecar::read(&dir.join("materials/dust.material.ron.import.ron")).unwrap();
     assert!(text.contains(&format!("asset:{}", dust.id)));
 }
+
+/// The follow-up to 11.8b: a burst from a moving piece flies with it. The quarry's effect, run on
+/// the CPU reference (`ReferenceSim`, Spawn stack only, so velocities are as spawned) with the
+/// parameters destruction passes for a brick moving at `linear` and spinning at `angular`, blown
+/// along −z: the particles' mean velocity is the brick's plus the cone's mean along the blow,
+/// within [`BURST_MEAN_BOUND`]; without the motion it is the cone's alone.
+#[test]
+fn quarry_debris_burst_flies_with_the_piece_it_broke_from() {
+    use concordia_sparx::format::{ParamValue, Value};
+    use concordia_sparx::reference::{ReferenceRun, ReferenceSim};
+    let dir = quarry::project();
+    let text = std::fs::read_to_string(dir.join("vfx/small_debris.vfx.ron")).unwrap();
+    let mut effect = concordia_sparx::read_effect_with(&text, &concordia_sparx::NoAssetModules)
+        .unwrap_or_else(|d| panic!("{d:?}"));
+    for name in concordia_destruction::BURST_MOTION_PARAMS {
+        assert!(
+            effect.params.contains_key(name),
+            "the effect declares {name}"
+        );
+    }
+    let chips = effect.emitters.get_mut("chips").expect("the chips emitter");
+    chips.update_stack.clear();
+    let (slowest, fastest, angle) = (0.5f32, 2.5f32, 0.9f32);
+    let cone = (slowest + fastest) / 2.0 * (1.0 + angle.cos()) / 2.0;
+    let blow = Vec3::new(0.0, 0.0, -1.0);
+    let mean_velocity = |linear: Vec3, angular: Vec3| {
+        let lit = |v: Vec3| ParamValue::Lit(Value::Float3(v.to_array()));
+        let params = BTreeMap::from([
+            ("linear".to_owned(), lit(linear)),
+            ("angular".to_owned(), lit(angular)),
+            ("blow".to_owned(), lit(blow)),
+        ]);
+        let run = ReferenceRun {
+            params,
+            ..ReferenceRun::new(1)
+        };
+        let mut sim = ReferenceSim::new(&effect, &run).unwrap();
+        sim.step(&BTreeMap::from([("chips".to_owned(), 4096u32)]))
+            .unwrap();
+        let set = sim.particles();
+        let particles = &set.emitters["chips"].particles;
+        assert_eq!(particles.len(), 4096);
+        let sum = particles.iter().fold(Vec3::ZERO, |s, p| {
+            let Value::Float3(v) = p.attributes["velocity"] else {
+                panic!("a velocity");
+            };
+            s + Vec3::from_array(v)
+        });
+        sum / particles.len() as f32
+    };
+    let (linear, angular) = (Vec3::new(0.4, 1.0, -3.0), Vec3::new(0.0, 2.0, 0.0));
+    let moving = mean_velocity(linear, angular);
+    let still = mean_velocity(Vec3::ZERO, Vec3::ZERO);
+    let off = |got: Vec3, want: Vec3| (got - want).length();
+    println!(
+        "burst mean velocity: moving {moving} (off by {}), still {still} (off by {}), cone mean {cone}",
+        off(moving, linear + blow * cone),
+        off(still, blow * cone)
+    );
+    assert!(
+        off(moving, linear + blow * cone) <= BURST_MEAN_BOUND,
+        "{moving}"
+    );
+    assert!(off(still, blow * cone) <= BURST_MEAN_BOUND, "{still}");
+    assert!(
+        off(moving - still, linear) <= BURST_MEAN_BOUND,
+        "the brick's velocity carries over: {}",
+        moving - still
+    );
+}
+
+/// How far a 4,096-particle burst's mean velocity may be from its expected mean (m/s): the cone's
+/// sampling error and the spin's `ω × position` over a 0.2 m sphere. Measured: 0.0103 moving,
+/// 0.0063 still (seed 0).
+const BURST_MEAN_BOUND: f32 = 0.025;
+
+/// The follow-up to 11.8b, break bursts on in the quarry: the shot raises chips at its breaks, on
+/// top of the bricks. Each break raises one (`BrokenBondBurst`, with its effect and no body),
+/// thrown away from the shooter as the bricks it frees are, and the bursts' particles stay within
+/// `[destruction.break_burst] max_particles` every tick.
+#[test]
+fn quarry_the_shot_raises_break_bursts_thrown_with_the_bricks() {
+    use concordia_destruction::BrokenBondBurst;
+    let mut q = Quarry::fresh();
+    let project = concordia_app::Project::load(q.root()).unwrap();
+    let max = {
+        let d = project.manifest.destruction.as_ref().unwrap();
+        u64::from(
+            d.break_burst
+                .as_ref()
+                .expect("break bursts on")
+                .max_particles
+                .get(),
+        )
+    };
+    q.fire(20);
+    let mut seen: BTreeMap<EntityId, BrokenBondBurst> = BTreeMap::new();
+    let mut peak = 0u64;
+    for tick in 1..=90 {
+        q.step(1);
+        let play = q.play();
+        let alive: Vec<(EntityId, BrokenBondBurst)> = play
+            .entity_ids_sorted()
+            .into_iter()
+            .filter_map(|e| Some((e, play.get::<BrokenBondBurst>(e)?.clone())))
+            .collect();
+        let particles: u64 = alive.iter().map(|(_, b)| u64::from(b.particles)).sum();
+        assert!(
+            particles <= max,
+            "tick {tick}: {particles} particles over {max}"
+        );
+        peak = peak.max(particles);
+        for (id, b) in alive {
+            assert!(play.get::<concordia_sparx::engine::VfxEffect>(id).is_some());
+            assert!(play.get::<RigidBody>(id).is_none(), "presentation only");
+            assert!(play.get::<Fragment>(id).is_none(), "presentation only");
+            seen.entry(id).or_insert(b);
+        }
+    }
+    assert!(!seen.is_empty(), "the shot raised break bursts");
+    // The bursts that freed bricks carry their push: away from the shooter (−z), as the bricks.
+    let thrown: Vec<&BrokenBondBurst> = seen.values().filter(|b| b.thrown != Vec3::ZERO).collect();
+    assert!(
+        !thrown.is_empty(),
+        "the breaks that freed bricks threw chips"
+    );
+    for b in &thrown {
+        assert!(
+            b.blow.z < 0.0 && b.thrown.z < 0.0,
+            "away from the shooter: {b:?}"
+        );
+    }
+    println!(
+        "break bursts: {} ({} throwing bricks), {} particles in all, {peak} alive at most; \
+         thrown {:?} m/s",
+        seen.len(),
+        thrown.len(),
+        seen.values().map(|b| b.particles).sum::<u32>(),
+        thrown.iter().map(|b| b.thrown.z).collect::<Vec<_>>()
+    );
+}

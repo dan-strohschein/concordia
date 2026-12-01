@@ -73,7 +73,7 @@ Effect(
 ## Built-in modules
 Name them `builtin:vfx-module/<name>`. Spawn stage:
 - `spawn_point` (`location`), `spawn_sphere` (`center`, `radius`), `spawn_box` (`center`, `extent`), `spawn_cone` (`apex`, `angle`, `height`; opens along +Y): where new particles start.
-- `init_lifetime` (`shortest`, `longest`), `init_velocity_cone` (`direction`, `angle`, `slowest`, `fastest`), `init_rotation` (`smallest`, `largest`), `inherit_velocity` (`factor`; uses `transform`).
+- `init_lifetime` (`shortest`, `longest`), `init_velocity_cone` (`direction`, `angle`, `slowest`, `fastest`), `init_rotation` (`smallest`, `largest`), `inherit_velocity` (`factor`; uses `transform`), `inherit_motion` (`linear`, `angular`: a body's velocity at the spawn point, `linear + angular × position`; pass a moving body's motion through effect parameters).
 
 Update stage:
 - Forces: `gravity` (`acceleration`), `drag` (`coefficient`), `curl_noise_force` (`frequency`, `strength`, `scroll`; swirling smoke and embers), `vortex_force` (`axis`, `center`, `strength`, `pull`), `point_attractor` (`target`, `strength`, `radius`).

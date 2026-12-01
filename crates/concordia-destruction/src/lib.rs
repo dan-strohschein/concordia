@@ -24,7 +24,8 @@ pub use cache_methods::{
 };
 pub use cloth::ClothPushes;
 pub use components::{
-    Absorbed, AbsorbedBlow, Breakable, DebrisAge, Fragment, Played, SmallDebrisBurst,
+    Absorbed, AbsorbedBlow, Breakable, BrokenBondBurst, DebrisAge, Fragment, Played,
+    SmallDebrisBurst,
 };
 pub use debug::{strain_color, strength_color};
 pub use error::DestructionError;
@@ -35,4 +36,6 @@ pub use methods::{
 pub use module::DestructionModule;
 pub use preview::{DestructionPreview, PreviewParams, PreviewResult};
 pub use source::{BreakableSource, Loaded, MemorySource, PieceLooks};
-pub use system::{DebrisBurst, DestructionSettings, destruction_system};
+pub use system::{
+    BURST_MOTION_PARAMS, BreakBurst, DebrisBurst, DestructionSettings, destruction_system,
+};

@@ -556,3 +556,69 @@ fn per_distance_spawn_spaces_points_evenly() {
         );
     }
 }
+
+/// M11 11.8b follow-up: a burst whose effect binds `inherit_motion` to parameters (a debris
+/// burst's piece velocity) spawns the same particles as a still one, each faster by exactly the
+/// body's velocity at its spawn point, `linear + angular × position`: no random draw moves.
+#[test]
+fn a_burst_inherits_the_motion_its_parameters_pass() {
+    let params = r#"{ "linear": Float3((0.0, 0.0, 0.0)), "angular": Float3((0.0, 0.0, 0.0)),
+        "blow": Float3((0.0, 1.0, 0.0)) }"#;
+    let spawn = [
+        module("spawn_sphere", "\"radius\": Lit(F32(0.2))"),
+        module(
+            "init_velocity_cone",
+            "\"direction\": Param(name: \"blow\", scale: 1.0), \"angle\": Lit(F32(1.2))",
+        ),
+        module(
+            "inherit_motion",
+            "\"linear\": Param(name: \"linear\", scale: 1.0), \
+             \"angular\": Param(name: \"angular\", scale: 1.0)",
+        ),
+    ]
+    .join(", ");
+    let e = effect_with_params(params, 64, "", &spawn, "");
+    let burst = BTreeMap::from([("e".to_owned(), 40u32)]);
+    let first = |overrides: BTreeMap<String, ParamValue>| {
+        let run = ReferenceRun {
+            params: overrides,
+            ..ReferenceRun::new(1)
+        };
+        let mut sim = ReferenceSim::new(&e, &run).unwrap();
+        sim.step(&burst).unwrap();
+        sim.particles().emitters["e"].particles.clone()
+    };
+    let (linear, angular, blow) = ([3.0, -1.0, 0.5], [0.0, 2.0, 0.0], [0.0, 0.0, -1.0]);
+    let lit3 = |v: [f32; 3]| ParamValue::Lit(Value::Float3(v));
+    let still = first(BTreeMap::from([("blow".to_owned(), lit3(blow))]));
+    let moving = first(BTreeMap::from([
+        ("blow".to_owned(), lit3(blow)),
+        ("linear".to_owned(), lit3(linear)),
+        ("angular".to_owned(), lit3(angular)),
+    ]));
+    assert_eq!(still.len(), 40);
+    assert_eq!(moving.len(), 40);
+    for (s, m) in still.iter().zip(&moving) {
+        assert_eq!(s.id(), m.id());
+        // The update glue moved each by one step of its velocity: undo it for the spawn point.
+        let v = f3(&s.attributes["velocity"]);
+        let at = f3(&s.attributes["position"]);
+        let spawned: [f32; 3] = std::array::from_fn(|i| at[i] - v[i] / 60.0);
+        let spin = [
+            angular[1] * spawned[2] - angular[2] * spawned[1],
+            angular[2] * spawned[0] - angular[0] * spawned[2],
+            angular[0] * spawned[1] - angular[1] * spawned[0],
+        ];
+        let got = f3(&m.attributes["velocity"]);
+        for i in 0..3 {
+            let want = v[i] + linear[i] + spin[i];
+            assert!(
+                (got[i] - want).abs() <= 1e-5,
+                "particle {}: {got:?} against {v:?} + {linear:?} + {spin:?}",
+                s.id()
+            );
+        }
+        // The blow biases the cone: every still particle leaves along -z (within 1.2 rad).
+        assert!(v[2] < 0.0, "along the blow: {v:?}");
+    }
+}

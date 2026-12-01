@@ -40,11 +40,28 @@ Effect(
                 ),
                 (
                     args: {
-                        "angle": Lit(F32(1.2)),
-                        "fastest": Lit(F32(4.0)),
-                        "slowest": Lit(F32(1.0)),
+                        "angle": Lit(F32(0.9)),
+                        "direction": Param(
+                            name: "blow",
+                            scale: 1.0,
+                        ),
+                        "fastest": Lit(F32(2.5)),
+                        "slowest": Lit(F32(0.5)),
                     },
                     module: "builtin:vfx-module/init_velocity_cone",
+                ),
+                (
+                    args: {
+                        "angular": Param(
+                            name: "angular",
+                            scale: 1.0,
+                        ),
+                        "linear": Param(
+                            name: "linear",
+                            scale: 1.0,
+                        ),
+                    },
+                    module: "builtin:vfx-module/inherit_motion",
                 ),
             ],
             update_stack: [
@@ -87,6 +104,10 @@ Effect(
             ],
         ),
     },
-    params: {},
+    params: {
+        "angular": Float3((0.0, 0.0, 0.0)),
+        "blow": Float3((0.0, 1.0, 0.0)),
+        "linear": Float3((0.0, 0.0, 0.0)),
+    },
     version: 1,
 )

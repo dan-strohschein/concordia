@@ -236,6 +236,10 @@ pub const MODULE_MIRRORS: &[ModuleMirror] = &[
         run: gravity,
     },
     ModuleMirror {
+        name: "inherit_motion",
+        run: inherit_motion,
+    },
+    ModuleMirror {
         name: "inherit_velocity",
         run: inherit_velocity,
     },
@@ -542,6 +546,17 @@ fn init_velocity_cone(
         scale(n, c),
     );
     w.set("velocity", Value::Float3(scale(dir, speed)))
+}
+
+fn inherit_motion(
+    r: &Slots,
+    w: &mut Slots,
+    p: &Slots,
+    _: &MirrorCtx,
+) -> Result<(), ReferenceError> {
+    let spin = cross(p.float3("angular")?, r.float3("position")?);
+    let added = add(p.float3("linear")?, spin);
+    w.set("velocity", Value::Float3(add(r.float3("velocity")?, added)))
 }
 
 fn inherit_velocity(

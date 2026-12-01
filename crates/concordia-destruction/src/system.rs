@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use concordia_assets::AssetRef;
 use concordia_sparx::engine::{VfxBurst, VfxEffect};
+use concordia_sparx::format::{ParamValue, Value};
 
 use concordia_core::id::{EntityId, TypedId};
 use concordia_physics::{
@@ -20,8 +21,8 @@ use crate::prepared::Prepared;
 use concordia_core::math::Vec3;
 
 use crate::{
-    Absorbed, AbsorbedBlow, Breakable, BreakableSource, DebrisAge, Field, FieldAge, FieldEffect,
-    Fragment, SmallDebrisBurst,
+    Absorbed, AbsorbedBlow, Breakable, BreakableSource, BrokenBondBurst, DebrisAge, Field,
+    FieldAge, FieldEffect, Fragment, SmallDebrisBurst,
 };
 
 /// Small debris as a Sparx particle burst (M11 11.8b): presentation only, with no body.
@@ -37,7 +38,33 @@ pub struct DebrisBurst {
     pub max_particles: NonZeroU32,
     /// Seconds a burst's effect lives (at least its particles' longest life).
     pub lifetime: f32,
+    /// Passes the motion the burst inherits to the effect's `Float3` parameters `linear`
+    /// (`velocity + thrown`), `angular` and `blow` (see [`SmallDebrisBurst`]); the effect must
+    /// declare all three.
+    pub inherit_motion: bool,
 }
+
+/// Chips at every break, on top of the pieces (M11 11.8b follow-up; Chaos plus Niagara's pattern):
+/// presentation only, changing no fragment.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BreakBurst {
+    /// The `.vfx.ron` effect the burst plays.
+    pub effect: AssetRef,
+    /// The effect's emitter the burst spawns from.
+    pub emitter: String,
+    /// Particles per m² of broken bond (at least one a break).
+    pub particles_per_square_metre: f32,
+    /// The most particles in break bursts alive at once; past it, the oldest burst goes first.
+    pub max_particles: NonZeroU32,
+    /// Seconds a burst's effect lives (at least its particles' longest life).
+    pub lifetime: f32,
+    /// Passes the motion the burst inherits to the effect's `linear`, `angular` and `blow`
+    /// parameters, as [`DebrisBurst::inherit_motion`] does.
+    pub inherit_motion: bool,
+}
+
+/// The effect parameters an `inherit_motion` burst sets: its velocity, spin and blow.
+pub const BURST_MOTION_PARAMS: [&str; 3] = ["linear", "angular", "blow"];
 
 /// Runtime limits.
 #[derive(Debug, Clone, PartialEq)]
@@ -52,6 +79,8 @@ pub struct DestructionSettings {
     pub min_debris_volume: f32,
     /// Unanchored debris below `min_debris_volume` becomes this burst instead of a fragment.
     pub debris_burst: Option<DebrisBurst>,
+    /// Every break raises this burst at the broken bonds, on top of the pieces.
+    pub break_burst: Option<BreakBurst>,
 }
 
 impl Default for DestructionSettings {
@@ -62,6 +91,7 @@ impl Default for DestructionSettings {
             debris_lifetime: 0.0,
             min_debris_volume: 0.0,
             debris_burst: None,
+            break_burst: None,
         }
     }
 }
@@ -140,37 +170,13 @@ impl State {
         self.bursts(world, dt);
     }
 
-    /// Ages small debris' bursts, removing those past their lifetime, then the oldest while
-    /// their particles are over budget.
+    /// Ages both kinds of burst, each held to its own lifetime and particle budget.
     fn bursts(&self, world: &mut World, dt: f32) {
-        let mut found = Vec::new();
-        if let Ok(mut q) = world.query::<&SmallDebrisBurst>() {
-            q.for_each(world, |id, b| found.push((id, *b)));
+        if let Some(b) = &self.settings.debris_burst {
+            age_bursts::<SmallDebrisBurst>(world, dt, b.lifetime, b.max_particles);
         }
-        found.sort_by_key(|(id, _)| *id);
-        let Some(settings) = &self.settings.debris_burst else {
-            return;
-        };
-        let mut alive = Vec::new();
-        for (id, b) in found {
-            let seconds = b.seconds + dt;
-            if seconds >= settings.lifetime {
-                let _ = world.despawn(id);
-                continue;
-            }
-            let _ = world.insert(id, SmallDebrisBurst { seconds, ..b });
-            alive.push((seconds, id, b.particles));
-        }
-        // Over budget: the oldest go first (ties: lower id first).
-        alive.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
-        let mut total: u64 = alive.iter().map(|a| u64::from(a.2)).sum();
-        let max = u64::from(settings.max_particles.get());
-        for (_, id, particles) in alive {
-            if total <= max {
-                break;
-            }
-            total -= u64::from(particles);
-            let _ = world.despawn(id);
+        if let Some(b) = &self.settings.break_burst {
+            age_bursts::<BrokenBondBurst>(world, dt, b.lifetime, b.max_particles);
         }
     }
 
@@ -338,9 +344,9 @@ impl State {
                 continue;
             }
             budget -= due.len();
-            fragment.broken.extend(due);
+            fragment.broken.extend(&due);
             fragment.broken.sort_unstable();
-            if let Err(e) = split(world, id, &p, fragment, &self.settings) {
+            if let Err(e) = split(world, id, &p, (fragment, &due), &self.settings) {
                 tracing::warn!(target: "concordia::destruction", %id, error = %e, "split failed");
             }
         }
@@ -638,16 +644,209 @@ fn becomes_burst(p: &Prepared, fragment: &Fragment, settings: &DestructionSettin
         && p.volume(&fragment.pieces) < f64::from(settings.min_debris_volume)
 }
 
-/// Raises small debris' burst: an entity at the pieces' centre of mass (world space) playing the
-/// effect, with no body, and a `VfxBurst` of `particles_per_piece` × pieces (within the budget).
+/// A burst's entity, aged by the debris pass and held to its kind's particle budget.
+trait Burst: concordia_terra::Component + Clone {
+    fn seconds(&self) -> f32;
+    fn particles(&self) -> u32;
+    fn aged(self, seconds: f32) -> Self;
+}
+
+impl Burst for SmallDebrisBurst {
+    fn seconds(&self) -> f32 {
+        self.seconds
+    }
+    fn particles(&self) -> u32 {
+        self.particles
+    }
+    fn aged(self, seconds: f32) -> Self {
+        Self { seconds, ..self }
+    }
+}
+
+impl Burst for BrokenBondBurst {
+    fn seconds(&self) -> f32 {
+        self.seconds
+    }
+    fn particles(&self) -> u32 {
+        self.particles
+    }
+    fn aged(self, seconds: f32) -> Self {
+        Self { seconds, ..self }
+    }
+}
+
+/// Ages `B` bursts by `dt`, removing those past `lifetime`, then the oldest while their particles
+/// exceed `max`.
+fn age_bursts<B: Burst>(world: &mut World, dt: f32, lifetime: f32, max: NonZeroU32) {
+    let mut found = Vec::new();
+    if let Ok(mut q) = world.query::<&B>() {
+        q.for_each(world, |id, b| found.push((id, b.clone())));
+    }
+    found.sort_by_key(|(id, _)| *id);
+    let mut alive = Vec::new();
+    for (id, b) in found {
+        let seconds = b.seconds() + dt;
+        if seconds >= lifetime {
+            let _ = world.despawn(id);
+            continue;
+        }
+        let particles = b.particles();
+        let _ = world.insert(id, b.aged(seconds));
+        alive.push((seconds, id, particles));
+    }
+    // Over budget: the oldest go first (ties: lower id first).
+    alive.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+    let mut total: u64 = alive.iter().map(|a| u64::from(a.2)).sum();
+    let max = u64::from(max.get());
+    for (_, id, particles) in alive {
+        if total <= max {
+            break;
+        }
+        total -= u64::from(particles);
+        let _ = world.despawn(id);
+    }
+}
+
+/// What a breaking fragment leaves its bursts: how it moved, the blows it absorbed and this
+/// tick's hits.
+struct Parent<'a> {
+    id: EntityId,
+    t: Transform,
+    v: Velocity,
+    /// Its pieces' centre of mass (its own space).
+    whole: Vec3,
+    absorbed: Option<&'a Absorbed>,
+    radius: f32,
+    /// This tick's impacts' pushes, each by its strength (world).
+    hit: Vec3,
+}
+
+/// The motion a burst inherits, and the mass it stands for.
+struct Motion {
+    mass: f32,
+    velocity: Vec3,
+    thrown: Vec3,
+    angular: Vec3,
+    blow: Vec3,
+}
+
+impl Motion {
+    /// The effect parameters `inherit` passes it as (none when off).
+    fn params(&self, inherit: bool) -> BTreeMap<String, ParamValue> {
+        if !inherit {
+            return BTreeMap::new();
+        }
+        let values = [self.velocity + self.thrown, self.angular, self.blow];
+        BURST_MOTION_PARAMS
+            .iter()
+            .zip(values)
+            .map(|(name, v)| {
+                let value = ParamValue::Lit(Value::Float3(v.to_array()));
+                ((*name).to_owned(), value)
+            })
+            .collect()
+    }
+}
+
+/// How `pieces` move as the parent breaks: their mass, the parent's velocity at their centre of
+/// mass (`v + ω × r`, as a part's), their share of the absorbed blows as velocity, its spin, and
+/// the push of those blows (else of this tick's hits).
+fn motion_of(p: &Prepared, pieces: &[u32], parent: &Parent) -> Motion {
+    let (mass, centre) = p.mass_and_centre(pieces);
+    let owed = parent
+        .absorbed
+        .map_or(Vec3::ZERO, |a| owed(p, a, pieces, parent.radius, &parent.t));
+    let thrown = if mass > 0.0 {
+        owed / mass as f32
+    } else {
+        Vec3::ZERO
+    };
+    let push = if owed == Vec3::ZERO { parent.hit } else { owed };
+    Motion {
+        mass: mass as f32,
+        thrown: finite(thrown),
+        blow: finite(push.normalize_or_zero()),
+        ..motion_at(centre, parent)
+    }
+}
+
+/// How the parent's material at `local` (its own space) moves: `v + ω × r`, its spin, and this
+/// tick's hits' push.
+fn motion_at(local: Vec3, parent: &Parent) -> Motion {
+    let Parent { t, v, .. } = parent;
+    let velocity = v.linear + v.angular.cross(t.rotation * (local - parent.whole));
+    Motion {
+        mass: 0.0,
+        velocity: finite(velocity),
+        thrown: Vec3::ZERO,
+        angular: finite(v.angular),
+        blow: finite(parent.hit.normalize_or_zero()),
+    }
+}
+
+fn finite(x: Vec3) -> Vec3 {
+    if x.is_finite() { x } else { Vec3::ZERO }
+}
+
+/// This tick's impacts on `id`: their pushes, each by its strength (world).
+fn hits(world: &World, id: EntityId) -> Vec3 {
+    world
+        .signals::<ContactImpact>()
+        .iter()
+        .filter(|(e, i)| *e == id && i.normal.is_finite() && i.strength.is_finite())
+        .map(|(_, i)| i.normal * i.strength.max(0.0))
+        .fold(Vec3::ZERO, |a, b| a + b)
+}
+
+/// A burst's effect entity: `id` at `at` (world space, unturned so its emitter space is the
+/// world's), playing `effect` with `params`, no body, and a `VfxBurst` of `count` from `emitter`.
+fn spawn_burst(
+    world: &mut World,
+    id: EntityId,
+    at: Vec3,
+    effect: (&AssetRef, &str),
+    count: u32,
+    params: BTreeMap<String, ParamValue>,
+) -> Result<(), concordia_terra::EcsError> {
+    let (effect, emitter) = effect;
+    world.spawn_with_id(id)?;
+    world.insert(
+        id,
+        Transform {
+            translation: at,
+            ..Transform::default()
+        },
+    )?;
+    world.insert(
+        id,
+        VfxEffect {
+            effect: effect.clone(),
+            playing: true,
+            params,
+            seed: None,
+            cull: concordia_sparx::engine::EffectCull::default(),
+        },
+    )?;
+    world.signal(
+        id,
+        VfxBurst {
+            emitter: emitter.to_owned(),
+            count,
+        },
+    );
+    Ok(())
+}
+
+/// Raises small debris' burst: `pieces` (from `parts` parts) at their centre of mass, with the
+/// motion they inherit and `particles_per_piece` × pieces (within the budget).
 fn raise_burst(
     world: &mut World,
-    parent: EntityId,
     p: &Prepared,
-    pieces: &[u32],
-    t: &Transform,
+    small: (&[u32], u32),
+    parent: &Parent,
     settings: &DebrisBurst,
 ) -> Result<(), concordia_terra::EcsError> {
+    let (pieces, parts) = small;
     let Some(&lowest) = pieces.first() else {
         return Ok(());
     };
@@ -656,74 +855,153 @@ fn raise_burst(
         .unwrap_or(u32::MAX)
         .saturating_mul(settings.particles_per_piece.get())
         .min(settings.max_particles.get());
-    let id = burst_id(parent, lowest);
-    world.spawn_with_id(id)?;
-    world.insert(
+    let motion = motion_of(p, pieces, parent);
+    let id = burst_id(parent.id, lowest);
+    let t = &parent.t;
+    let at = t.translation + t.rotation * (t.scale * centre);
+    let effect = (&settings.effect, settings.emitter.as_str());
+    spawn_burst(
+        world,
         id,
-        Transform {
-            translation: t.translation + t.rotation * (t.scale * centre),
-            ..Transform::default()
-        },
+        at,
+        effect,
+        count,
+        motion.params(settings.inherit_motion),
     )?;
-    world.insert(
-        id,
-        VfxEffect {
-            effect: settings.effect.clone(),
-            playing: true,
-            params: BTreeMap::new(),
-            seed: None,
-            cull: concordia_sparx::engine::EffectCull::default(),
-        },
-    )?;
-    world.insert(
-        id,
-        SmallDebrisBurst {
-            seconds: 0.0,
-            particles: count,
-        },
-    )?;
-    world.signal(
-        id,
-        VfxBurst {
-            emitter: settings.emitter.clone(),
-            count,
-        },
-    );
-    Ok(())
+    world
+        .insert(
+            id,
+            SmallDebrisBurst {
+                seconds: 0.0,
+                particles: count,
+                pieces: pieces.to_vec(),
+                parts,
+                mass: motion.mass,
+                velocity: motion.velocity,
+                thrown: motion.thrown,
+                angular: motion.angular,
+                blow: motion.blow,
+            },
+        )
+        .map(drop)
 }
 
-/// Replaces `id` by one entity per connected part of its pieces (or keeps it if still whole).
-/// Small parts become one debris burst when `settings` say so.
+/// Raises a break's chips: at the `broken` bonds' area-weighted centre, `particles_per_square_metre`
+/// × their area (at least one, within the budget), moving as the `freed` pieces do (or, if the
+/// break freed none, as the material at the break).
+fn raise_break_burst(
+    world: &mut World,
+    p: &Prepared,
+    broken: &[u32],
+    freed: &[u32],
+    parent: &Parent,
+    settings: &BreakBurst,
+) -> Result<(), concordia_terra::EcsError> {
+    let Some(&lowest) = broken.first() else {
+        return Ok(());
+    };
+    let area: f64 = broken
+        .iter()
+        .map(|&k| p.loaded.structure.edges[k as usize].area.max(0.0))
+        .sum();
+    let weight = |k: u32| match area > 0.0 {
+        true => (p.loaded.structure.edges[k as usize].area.max(0.0) / area) as f32,
+        false => 1.0 / broken.len() as f32,
+    };
+    let centre = broken.iter().fold(Vec3::ZERO, |c, &k| {
+        c + p.bond_centre[k as usize] * weight(k)
+    });
+    let wanted = (area * f64::from(settings.particles_per_square_metre)).round();
+    let count = match wanted.is_finite() && wanted >= 1.0 {
+        true => wanted.min(f64::from(u32::MAX)) as u32,
+        false => 1,
+    }
+    .min(settings.max_particles.get());
+    let motion = match freed.is_empty() {
+        true => motion_at(centre, parent),
+        false => motion_of(p, freed, parent),
+    };
+    let id = derived_id(parent.id, b"break-burst:", lowest);
+    let t = &parent.t;
+    let at = t.translation + t.rotation * (t.scale * centre);
+    let effect = (&settings.effect, settings.emitter.as_str());
+    spawn_burst(
+        world,
+        id,
+        at,
+        effect,
+        count,
+        motion.params(settings.inherit_motion),
+    )?;
+    world
+        .insert(
+            id,
+            BrokenBondBurst {
+                seconds: 0.0,
+                particles: count,
+                area: area as f32,
+                velocity: motion.velocity,
+                thrown: motion.thrown,
+                angular: motion.angular,
+                blow: motion.blow,
+            },
+        )
+        .map(drop)
+}
+
+/// Replaces `id` by one entity per connected part of its pieces (or keeps it if still whole),
+/// its `broken` bonds just broken. Small parts become one debris burst, and the break raises its
+/// chips, when `settings` say so.
 fn split(
     world: &mut World,
     id: EntityId,
     p: &Prepared,
-    fragment: Fragment,
+    breaking: (Fragment, &[u32]),
     settings: &DestructionSettings,
 ) -> Result<(), concordia_terra::EcsError> {
+    let (fragment, broken) = breaking;
     let parts = components(p, &fragment);
-    if parts.len() < 2 {
-        return world.insert(id, fragment).map(drop);
-    }
     let t = world.get::<Transform>(id).copied().unwrap_or_default();
     let v = world.get::<Velocity>(id).copied().unwrap_or_default();
+    let (_, whole) = p.mass_and_centre(&fragment.pieces);
+    let absorbed = world.get::<Absorbed>(id).cloned();
+    let radius = fragment.impact_radius.max(f32::EPSILON);
+    let parent = Parent {
+        id,
+        t,
+        v,
+        whole,
+        absorbed: absorbed.as_ref(),
+        radius,
+        hit: hits(world, id),
+    };
+    if parts.len() < 2 {
+        if let Some(b) = &settings.break_burst {
+            raise_break_burst(world, p, broken, &[], &parent, b)?;
+        }
+        return world.insert(id, fragment).map(drop);
+    }
     let body = world
         .get::<RigidBody>(id)
         .cloned()
         .unwrap_or_else(RigidBody::dynamic);
-    let (_, whole) = p.mass_and_centre(&fragment.pieces);
     let drawn = world.get::<concordia_assets::PieceRenderer>(id).cloned();
-    let absorbed = world.get::<Absorbed>(id).cloned();
-    let radius = fragment.impact_radius.max(f32::EPSILON);
     world.despawn(id)?;
     let mut small: Vec<u32> = Vec::new();
+    let mut small_parts = 0u32;
+    let mut freed: Vec<u32> = Vec::new();
     for pieces in parts {
         let part = Fragment {
             pieces,
             ..fragment.clone()
         };
+        let still = anchored(p, &part);
+        if !still {
+            freed.extend(&part.pieces);
+        }
         if becomes_burst(p, &part, settings) {
             small.extend(&part.pieces);
+            small_parts += 1;
             continue;
         }
         let child = child_id(id, part.pieces[0]);
@@ -731,7 +1009,6 @@ fn split(
         world.insert(child, t)?;
         crate::looks::draw_part(world, child, drawn.as_ref(), &part.pieces)?;
         let (_, centre) = p.mass_and_centre(&part.pieces);
-        let still = anchored(p, &part);
         let velocity = match still {
             true => Velocity::default(),
             // The part moves as it did inside the whole: v + ω × r at its centre of mass.
@@ -779,7 +1056,11 @@ fn split(
         && !small.is_empty()
     {
         small.sort_unstable();
-        raise_burst(world, id, p, &small, &t, burst)?;
+        raise_burst(world, p, (&small, small_parts), &parent, burst)?;
+    }
+    if let Some(b) = &settings.break_burst {
+        freed.sort_unstable();
+        raise_break_burst(world, p, broken, &freed, &parent, b)?;
     }
     Ok(())
 }

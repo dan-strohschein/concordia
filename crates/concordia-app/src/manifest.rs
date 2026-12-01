@@ -97,6 +97,36 @@ pub struct DestructionSection {
     pub min_debris_volume: f32,
     /// Small debris as a Sparx particle burst (M11 11.8b; needs `[vfx]`).
     pub debris_burst: Option<DebrisBurstSection>,
+    /// Chips at every break, on top of the pieces (M11 11.8b follow-up; needs `[vfx]`).
+    pub break_burst: Option<BreakBurstSection>,
+}
+
+/// `[destruction.break_burst]`: every break plays this effect's burst at the broken bonds, on top
+/// of the pieces (presentation only).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BreakBurstSection {
+    /// The `.vfx.ron` effect (`asset:<id>`).
+    pub effect: concordia_assets::AssetRef,
+    /// The emitter the burst spawns from.
+    pub emitter: String,
+    /// Particles per m² of broken bond (default 100; at least one a break).
+    #[serde(default = "hundred")]
+    pub particles_per_square_metre: f32,
+    /// The most particles in break bursts alive at once (default 4096).
+    #[serde(default = "max_burst_particles")]
+    pub max_particles: std::num::NonZeroU32,
+    /// Seconds a burst's effect lives, at least its particles' longest life (default 2).
+    #[serde(default = "two")]
+    pub lifetime: f32,
+    /// Pass the motion the burst inherits to the effect's `linear`, `angular` and `blow`
+    /// parameters (default false; the effect must declare them).
+    #[serde(default)]
+    pub inherit_motion: bool,
+}
+
+fn hundred() -> f32 {
+    100.0
 }
 
 /// `[destruction.debris_burst]`: unanchored debris below `min_debris_volume` plays this effect's
@@ -117,6 +147,10 @@ pub struct DebrisBurstSection {
     /// Seconds a burst's effect lives, at least its particles' longest life (default 2).
     #[serde(default = "two")]
     pub lifetime: f32,
+    /// Pass the motion the burst inherits to the effect's `linear`, `angular` and `blow`
+    /// parameters (default false; the effect must declare them).
+    #[serde(default)]
+    pub inherit_motion: bool,
 }
 
 fn four() -> std::num::NonZeroU32 {
@@ -139,6 +173,7 @@ impl Default for DestructionSection {
             debris_lifetime: 0.0,
             min_debris_volume: 0.0,
             debris_burst: None,
+            break_burst: None,
         }
     }
 }

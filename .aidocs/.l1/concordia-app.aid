@@ -143,6 +143,7 @@
   debris_lifetime: f32 — Seconds debris lives (0, the default: for ever)
   min_debris_volume: f32 — Debris smaller than this many m³ loses its collision (default 0), or becomes `debris_burst`
   debris_burst: DebrisBurstSection? — Small debris as a Sparx particle burst (M11 11.8b; needs `[vfx]`)
+  break_burst: BreakBurstSection? — Chips at every break, on top of the pieces (M11 11.8b follow-up; needs `[vfx]`)
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
@@ -154,7 +155,23 @@
 @sig () -> DestructionSection
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 135
+@source_line 169
+
+---
+
+@type BreakBurstSection
+@kind struct
+@purpose `[destruction.break_burst]`: every break plays this effect's burst at the broken bonds, on top of the pieces...
+@fields
+  effect: AssetRef — The `.vfx.ron` effect (`asset:<id>`)
+  emitter: str — The emitter the burst spawns from
+  particles_per_square_metre: f32 — Particles per m² of broken bond (default 100; at least one a break)
+  max_particles: NonZeroU32 — The most particles in break bursts alive at once (default 4096)
+  lifetime: f32 — Seconds a burst's effect lives, at least its particles' longest life (default 2)
+  inherit_motion: bool — Pass the motion the burst inherits to the effect's `linear`, `angular` and `blow` parameters (default false; the...
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 108
 
 ---
 
@@ -167,9 +184,10 @@
   particles_per_piece: NonZeroU32 — Particles per piece (default 4)
   max_particles: NonZeroU32 — The most particles in bursts alive at once (default 4096)
   lifetime: f32 — Seconds a burst's effect lives, at least its particles' longest life (default 2)
+  inherit_motion: bool — Pass the motion the burst inherits to the effect's `linear`, `angular` and `blow` parameters (default false; the...
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 106
+@source_line 136
 
 ---
 
@@ -178,7 +196,7 @@
 @purpose `[fracture]` (no settings yet; ADR-0180)
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 149
+@source_line 184
 
 ---
 
@@ -187,7 +205,7 @@
 @purpose `[ui]` (no settings yet; ADR-0060)
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 154
+@source_line 189
 
 ---
 
@@ -199,7 +217,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 159
+@source_line 194
 
 ---
 
@@ -208,7 +226,7 @@
 @calls [concordia-nav.AgentConfig.default]
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 165
+@source_line 200
 
 ---
 
@@ -222,7 +240,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 175
+@source_line 210
 
 ---
 
@@ -230,7 +248,7 @@
 @sig () -> AudioSection
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 185
+@source_line 220
 
 ---
 
@@ -243,7 +261,7 @@
   | None — No mixing
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 197
+@source_line 232
 
 ---
 
@@ -252,7 +270,7 @@
 @purpose `[anim]` (no settings yet; ADR-0074)
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 210
+@source_line 245
 
 ---
 
@@ -264,7 +282,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 215
+@source_line 250
 
 ---
 
@@ -272,7 +290,7 @@
 @sig () -> AiSection
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 221
+@source_line 256
 
 ---
 
@@ -281,7 +299,7 @@
 @purpose `[replay]` (no settings yet; ADR-0072)
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 231
+@source_line 266
 
 ---
 
@@ -292,7 +310,7 @@
   module: [ScriptModuleSection] — `[[scripts.module]]`, in load order
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 236
+@source_line 271
 
 ---
 
@@ -305,7 +323,7 @@
   | Graph — A `.graph.ron` Event graph (compiled to WASM; M4 4.10b).
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 244
+@source_line 279
 
 ---
 
@@ -318,7 +336,7 @@
   source: str? — A native module's source folder, checked for hidden state before every load
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 256
+@source_line 291
 
 ---
 
@@ -330,7 +348,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 268
+@source_line 303
 
 ---
 
@@ -338,7 +356,7 @@
 @sig () -> StudioSection
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 274
+@source_line 309
 
 ---
 
@@ -362,7 +380,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 284
+@source_line 319
 
 ---
 
@@ -370,7 +388,7 @@
 @sig () -> RenderSection
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 318
+@source_line 353
 
 ---
 
@@ -379,7 +397,7 @@
 @purpose `[assets]` (no settings yet)
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 340
+@source_line 375
 
 ---
 
@@ -390,7 +408,7 @@
   name: str — Project name
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 345
+@source_line 380
 
 ---
 
@@ -401,7 +419,7 @@
   main: str? — Scene opened by default (project-relative)
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 353
+@source_line 388
 
 ---
 
@@ -414,7 +432,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 361
+@source_line 396
 
 ---
 
@@ -422,7 +440,7 @@
 @sig () -> SimSection
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 369
+@source_line 404
 
 ---
 
@@ -434,7 +452,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 380
+@source_line 415
 
 ---
 
@@ -442,7 +460,7 @@
 @sig () -> JournalSection
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 386
+@source_line 421
 
 ---
 
@@ -455,7 +473,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 394
+@source_line 429
 
 ---
 
@@ -463,7 +481,7 @@
 @sig () -> PhysicsSection
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 402
+@source_line 437
 
 ---
 
@@ -474,7 +492,7 @@
   map: str? — Input map (`.input.ron`, project-relative); none means no actions
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 413
+@source_line 448
 
 ---
 
@@ -813,7 +831,7 @@
 @sig (self, playback: Playback) -> AudioSettings? ! AppError
 @calls [manifest_error, concordia-audio.BusLayout.default, inside, concordia-audio.read_buses]
 @source_file crates/concordia-app/src/project.rs
-@source_line 451
+@source_line 462
 
 ---
 
@@ -822,7 +840,7 @@
 @sig (self, playback: Playback) -> AudioModule ! AppError
 @calls [Project.audio_settings, concordia-audio.AudioModule.new, manifest_error]
 @source_file crates/concordia-app/src/project.rs
-@source_line 496
+@source_line 507
 
 ---
 
@@ -831,7 +849,7 @@
 @sig (self, scripts: ScriptsSection) -> ScriptsConfig
 @calls [concordia-scripting.ScriptsConfig.for_project]
 @source_file crates/concordia-app/src/project.rs
-@source_line 503
+@source_line 514
 
 ---
 
@@ -1018,24 +1036,31 @@
 
 ---
 
+@fn hundred
+@sig () -> f32
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 128
+
+---
+
 @fn four
 @sig () -> NonZeroU32
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 122
+@source_line 156
 
 ---
 
 @fn max_burst_particles
 @sig () -> NonZeroU32
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 126
+@source_line 160
 
 ---
 
 @fn two
 @sig () -> f32
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 130
+@source_line 164
 
 ---
 
@@ -1085,7 +1110,7 @@
 @sig (render: RenderSection) -> ClosureBudget? ! str
 @calls [concordia-material.ClosureBudget.new]
 @source_file crates/concordia-app/src/project.rs
-@source_line 523
+@source_line 534
 
 ---
 
@@ -1094,7 +1119,7 @@
 @sig (scripts: ScriptsSection) -> None ! str
 @calls [inside]
 @source_file crates/concordia-app/src/project.rs
-@source_line 537
+@source_line 548
 
 ---
 
@@ -1102,22 +1127,22 @@
 @sig (text: str, path: Path) -> Manifest ! AppError
 @calls [manifest_error]
 @source_file crates/concordia-app/src/project.rs
-@source_line 547
+@source_line 558
 
 ---
 
 @fn debris_burst
-@purpose `[destruction] debris_burst` plays a Sparx effect: it needs `[vfx]` and a positive lifetime
+@purpose `[destruction] debris_burst` and `break_burst` play Sparx effects: they need `[vfx]` and a positive lifetime; a...
 @sig (manifest: Manifest) -> None ! str
 @source_file crates/concordia-app/src/project.rs
-@source_line 552
+@source_line 564
 
 ---
 
 @fn manifest_error
 @sig (path: Path, message: str) -> AppError
 @source_file crates/concordia-app/src/project.rs
-@source_line 572
+@source_line 596
 
 ---
 
@@ -1125,7 +1150,7 @@
 @purpose A project-relative path must not be absolute or climb out with `..`.
 @sig (rel: str) -> None ! str
 @source_file crates/concordia-app/src/project.rs
-@source_line 580
+@source_line 604
 
 ---
 
@@ -1134,7 +1159,7 @@
 @sig (dir: Path, threads: NonZeroUsize) -> Engine ! ApiError
 @calls [concordia-api.ApiError.new, Project.load, concordia-api.Engine.new]
 @source_file crates/concordia-app/src/project.rs
-@source_line 596
+@source_line 620
 
 ---
 
