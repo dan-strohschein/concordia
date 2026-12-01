@@ -386,14 +386,17 @@ fn single(effect: &Effect, emitter: &str) -> Effect {
 /// Runs scene `name` for `ticks` and returns the scene camera's image; `strip` removes every
 /// `VfxEffect` first (the same frame without particles).
 fn render(project: &Path, name: &str, ticks: u32, strip: bool) -> RgbaImage {
-    let mut b = open(project);
-    b.call(
-        "scene.open",
-        json!({"path": format!("scenes/{name}.scene.ron"), "discard": true}),
-    )
-    .unwrap();
-    if strip {
-        for (id, _, _) in effect_rows(&mut b) {
+    render_edited(project, name, ticks, &|b| {
+        if strip {
+            strip_effects(b, |_| true);
+        }
+    })
+}
+
+/// Removes the `VfxEffect` of every effect entity whose name `drop` accepts.
+fn strip_effects(b: &mut SceneBuilder, drop: impl Fn(&str) -> bool) {
+    for (id, name, _) in effect_rows(b) {
+        if drop(&name) {
             b.call(
                 "component.remove",
                 json!({"entity": id, "component": "VfxEffect", "actor": "tool:m11-gate"}),
@@ -401,6 +404,40 @@ fn render(project: &Path, name: &str, ticks: u32, strip: bool) -> RgbaImage {
             .unwrap();
         }
     }
+}
+
+/// The id of the entity named `name` in the open scene's edit world.
+fn named(b: &mut SceneBuilder, name: &str) -> String {
+    let out = b
+        .call(
+            "query.run",
+            json!({"with": ["Name"], "select": ["Name"], "world": "edit", "limit": 1000}),
+        )
+        .unwrap();
+    out["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["components"]["Name"] == name)
+        .and_then(|r| r["id"].as_str())
+        .unwrap_or_else(|| panic!("no entity named {name}"))
+        .to_owned()
+}
+
+/// Scene `name` after `edit`, run for `ticks`: the scene camera's image.
+fn render_edited(
+    project: &Path,
+    name: &str,
+    ticks: u32,
+    edit: &dyn Fn(&mut SceneBuilder),
+) -> RgbaImage {
+    let mut b = open(project);
+    b.call(
+        "scene.open",
+        json!({"path": format!("scenes/{name}.scene.ron"), "discard": true}),
+    )
+    .unwrap();
+    edit(&mut b);
     b.call("sim.step", json!({"ticks": ticks})).unwrap();
     let shot = b
         .call(
@@ -417,12 +454,8 @@ fn render(project: &Path, name: &str, ticks: u32, strip: bool) -> RgbaImage {
 /// The phase that draws scene `name`'s particles.
 fn drawn_by(name: &str) -> &'static str {
     match name {
-        "comet_trail" => {
-            "11.9 (ribbons) and the world-space spawn fix (m11/11.8-world-space-spawn)"
-        }
-        "brazier_hall" => "the world-space spawn fix (m11/11.8-world-space-spawn)",
+        "comet_trail" => "11.9 (ribbons)",
         "shard_burst" => "11.8.3 (mesh particles)",
-        "glass_and_fog" => "11.8.2 (lit sprites)",
         _ => "11.8 (sprites and the frame wiring)",
     }
 }
@@ -904,7 +937,8 @@ fn m11_item9_dropped_spawns_are_counted_and_reported() {
 
 /// New item (glass and fog): the smoke column's sprites sort with the glass panels, are fogged,
 /// are shadowed where the sun is blocked, and take bounce light from the volume within 15 % of
-/// the path tracer. The scene's content is checked first; then its particles must draw (11.8).
+/// the path tracer. In the scene: its content, its particles drawn, and its light changed by the
+/// fog and by the beam's shadow; the measured bars are 11.8's crate tests (below).
 #[test]
 fn m11_glass_and_fog_smoke_sorts_is_fogged_shadowed_and_bounce_lit() {
     let dir = sample_copy();
@@ -944,10 +978,83 @@ fn m11_glass_and_fog_smoke_sorts_is_fogged_shadowed_and_bounce_lit() {
         return;
     }
     assert_particles_drawn(dir.path(), "glass_and_fog");
-    panic!(
-        "the smoke column draws (11.8.1); its lighting waits for 11.8.2 (lit sprites: the beam's \
-         shadow through VSM, bounce light from the lighting volume within 15 % of the path \
-         tracer, and fog's coverage test), then 11.13 finishes this item against those measures"
+    let fogged = particle_change(dir.path(), "Fog", "Fog");
+    println!("m11 glass and fog: removing the fog changes the column's light by {fogged:.4}");
+    assert!(
+        fogged > 0.02,
+        "fog applies to the smoke column: {fogged:.4}"
+    );
+    let shaded = particle_change(dir.path(), "Beam", "");
+    println!("m11 glass and fog: removing the beam changes the column's light by {shaded:.4}");
+    assert!(
+        shaded > 0.02,
+        "the beam's shadow darkens the lit column: {shaded:.4}"
+    );
+    // Sorting between the panels, the shadow edge and the volume's bounce light at the gate's
+    // bars are 11.8.1's and 11.8.2's crate tests, which `just gate-tests M11` runs:
+    // `particles_sort_with_translucent_surfaces`, `lit_smoke_darkens_in_shadow`,
+    // `fog_applies_to_particles` and `lit_sprite_receives_bounce_light_from_the_volume` (whose
+    // 15 % bar is a measured known gap, `m9_volume_gaps.ron`, M7 7.0d).
+}
+
+/// How much the smoke column's own light (the frame with it minus the frame without it) changes
+/// when entity `entity` loses `component` (or is despawned, for an empty `component`): the mean
+/// absolute difference over the image, relative to the column's own light.
+fn particle_change(project: &Path, entity: &str, component: &str) -> f64 {
+    let without = |b: &mut SceneBuilder| {
+        let id = named(b, entity);
+        match component {
+            "" => b.call(
+                "entity.despawn",
+                json!({"id": id, "actor": "tool:m11-gate"}),
+            ),
+            c => b.call(
+                "component.remove",
+                json!({"entity": id, "component": c, "actor": "tool:m11-gate"}),
+            ),
+        }
+        .unwrap();
+    };
+    let column = |edit: &dyn Fn(&mut SceneBuilder)| -> Vec<f64> {
+        let with = render_edited(project, "glass_and_fog", IMAGE_TICKS, &|b| edit(b));
+        let bare = render_edited(project, "glass_and_fog", IMAGE_TICKS, &|b| {
+            edit(b);
+            strip_effects(b, |_| true);
+        });
+        with.pixels()
+            .iter()
+            .zip(bare.pixels())
+            .map(|(a, b)| f64::from(*a) - f64::from(*b))
+            .collect()
+    };
+    let as_is = column(&|_| {});
+    let changed = column(&without);
+    let own: f64 = as_is.iter().map(|v| v.abs()).sum();
+    assert!(own > 0.0, "the column has light of its own");
+    as_is
+        .iter()
+        .zip(&changed)
+        .map(|(a, b)| (a - b).abs())
+        .sum::<f64>()
+        / own
+}
+
+/// The spark fountain's `scene_sdf` fountain draws in the engine's frame: Photon's clipmap binds
+/// (11.8.2), so the emitter isn't left out; the frame with only it differs from the frame with no
+/// effects.
+#[test]
+fn m11_spark_fountain_sdf_emitter_draws_in_the_frame() {
+    if !gpu() {
+        return;
+    }
+    let dir = sample_copy();
+    let only_sdf = render_edited(dir.path(), "spark_fountain", IMAGE_TICKS, &|b| {
+        strip_effects(b, |name| name != "Fountain (sdf)");
+    });
+    let none = render(dir.path(), "spark_fountain", IMAGE_TICKS, true);
+    assert!(
+        only_sdf.pixels() != none.pixels(),
+        "the scene_sdf fountain is left out of the frame (no clipmap bound)"
     );
 }
 

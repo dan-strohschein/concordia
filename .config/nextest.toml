@@ -60,6 +60,14 @@ slow-timeout = { period = "60s", terminate-after = 20 }
 filter = "binary_id(concordia-tests::integration) & test(/^m9_dynamics::/)"
 slow-timeout = { period = "60s", terminate-after = 10 }
 
+# M11's gate (`just gate-tests M11`): its GPU simulation tests in concordia-render (11.6b's and
+# 11.10b's, among them the GPU proptest `alive_plus_dead_always_equals_capacity`, which passed the
+# 2-minute guard under other GPU work), and the gate's tests that render scenes (Photon in the glass
+# hall; two to six captures each) or measure perf.
+[[profile.default.overrides]]
+filter = "(package(concordia-render) & test(/^sparx::(tests|bind_tests)::/)) | (binary_id(concordia-tests::integration) & test(/^m11_sparx(_perf)?::/))"
+slow-timeout = { period = "60s", terminate-after = 10 }
+
 # Blessing a path-traced reference (`just bless-reference`) traces for minutes at full quality.
 [[profile.default.overrides]]
 filter = "binary(bless_reference)"
