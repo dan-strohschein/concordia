@@ -1150,5 +1150,47 @@ fn debris_burst_needs_the_vfx_module() {
         assert!(project.is_err(), "{bad}");
     }
     let (_dir, project) = project_with(&format!("[vfx]\n[destruction]\n{burst}"));
-    assert!(project.unwrap().modules().is_ok());
+    let project = project.unwrap();
+    assert!(project.modules().is_ok());
+    let inherits = |p: &Project| {
+        let d = p.manifest.destruction.as_ref().unwrap();
+        d.debris_burst.as_ref().unwrap().inherit_motion
+    };
+    assert!(!inherits(&project), "inheriting motion is opt-in");
+    // The follow-up to 11.8b: the burst passes its inherited motion as effect parameters.
+    let (_dir, project) = project_with(&format!(
+        "[vfx]\n[destruction]\n{burst}inherit_motion = true\n"
+    ));
+    let project = project.unwrap();
+    assert!(inherits(&project));
+    assert!(project.modules().is_ok());
+}
+
+/// `[destruction.break_burst]` (11.8b follow-up: chips at every break, on top of the pieces) plays
+/// a Sparx effect too: it needs `[vfx]`, a positive lifetime and positive particles per m².
+#[test]
+fn break_burst_needs_the_vfx_module() {
+    let burst = "[destruction.break_burst]\neffect = \"asset:0193a1c2-7e40-7000-8000-0000000000f1\"\nemitter = \"chips\"\n";
+    let (_dir, project) = project_with(&format!("[destruction]\n{burst}"));
+    let text = project.unwrap_err().to_string();
+    assert!(text.contains("[destruction] break_burst"), "{text}");
+    assert!(text.contains("[vfx]"), "{text}");
+    for bad in [
+        "lifetime = 0.0",
+        "particles_per_square_metre = 0.0",
+        "particles_per_square_metre = -5.0",
+        "max_particles = 0",
+    ] {
+        let (_dir, project) = project_with(&format!("[vfx]\n[destruction]\n{burst}{bad}\n"));
+        assert!(project.is_err(), "{bad}");
+    }
+    let (_dir, project) = project_with(&format!(
+        "[vfx]\n[destruction]\n{burst}inherit_motion = true\n"
+    ));
+    let project = project.unwrap();
+    let d = project.manifest.destruction.as_ref().unwrap();
+    let b = d.break_burst.as_ref().unwrap();
+    assert_eq!(b.particles_per_square_metre, 100.0, "the default");
+    assert!(b.inherit_motion);
+    assert!(project.modules().is_ok());
 }

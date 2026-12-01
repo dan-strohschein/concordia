@@ -202,6 +202,7 @@ pub const BUILTIN_MODULES: &[BuiltinModule] = builtins![
     "drag",
     "flipbook_frame",
     "gravity",
+    "inherit_motion",
     "inherit_velocity",
     "init_lifetime",
     "init_rotation",

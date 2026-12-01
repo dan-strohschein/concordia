@@ -221,6 +221,7 @@ The plan predates M2. Checked against `main` after M4; the phases below stand, w
   - debris below the minimum volume drops its `Collider`, so it has no body;
   - past the budget, the oldest go first.
 - **Small debris as particles** (done in M11 11.8b): with `[destruction.debris_burst]` set, unanchored debris below the minimum volume becomes one Sparx burst per split (`VfxBurst`, no body) instead of a fragment; without it, it keeps its fragment, without collision.
+- **Chips at every break** (M11 11.8b's follow-up, 2026-12-01): with `[destruction.break_burst]` set, each tick a fragment breaks bonds raises one more Sparx burst at the broken bonds (`BrokenBondBurst`, particles by broken area), on top of the pieces: it changes no fragment, so every count above stands. Both kinds of burst inherit the motion of what they break from (`v + ω × r`, the absorbed blow's share, the blow's push) through the effect's parameters. The quarry turns on break bursts and converts only sub-unit chips (below 0.001 m³); every masonry unit, a half brick or a brick, stays a body, so the M8 gate runs unchanged.
 - **Moved to 8.5b:** instanced rendering of pieces (one draw per breakable), distance LOD, the broken-wall golden and the bench. Sleeping is already covered by `Sleep`.
 - **Test log:**
   - The three `debris` tests were written first. They failed against an empty debris pass, then passed.

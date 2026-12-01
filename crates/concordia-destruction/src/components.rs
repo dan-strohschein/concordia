@@ -60,7 +60,7 @@ pub struct DebrisAge {
 
 /// A burst small debris became (M11 11.8b): on its own entity, with the burst's `VfxEffect` and
 /// `Transform`, and no body. Presentation only: nothing in the simulation reads it.
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
 #[reflect(category = "Physics", default)]
 #[serde(deny_unknown_fields)]
 pub struct SmallDebrisBurst {
@@ -68,6 +68,44 @@ pub struct SmallDebrisBurst {
     pub seconds: f32,
     /// Particles it spawned.
     pub particles: u32,
+    /// The pieces that became it, ascending.
+    pub pieces: Vec<u32>,
+    /// The parts split off that became it (each a connected group of its pieces).
+    pub parts: u32,
+    /// Their mass (kg).
+    pub mass: f32,
+    /// The velocity it inherited (m/s, world): what it broke from at its centre of mass, `v + ω × r`.
+    pub velocity: Vec3,
+    /// The velocity its share of blows the anchor absorbed adds (m/s, world).
+    pub thrown: Vec3,
+    /// The spin it inherited (rad/s, world).
+    pub angular: Vec3,
+    /// The blow's push (unit, world; zero: none).
+    pub blow: Vec3,
+}
+
+/// Chips a break raised (M11 11.8b follow-up; Chaos plus Niagara's pattern): on its own entity,
+/// with the burst's `VfxEffect` and `Transform`, and no body. Added on top of the pieces, which it
+/// never changes: presentation only.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(category = "Physics", default)]
+#[serde(deny_unknown_fields)]
+pub struct BrokenBondBurst {
+    /// Seconds since the bonds broke.
+    pub seconds: f32,
+    /// Particles it spawned.
+    pub particles: u32,
+    /// The broken bonds' contact area (m²).
+    pub area: f32,
+    /// The velocity it inherited (m/s, world): the parts the break freed, `v + ω × r` at their
+    /// centre of mass (or the material at the break, if it freed none).
+    pub velocity: Vec3,
+    /// The velocity their share of blows the anchor absorbed adds (m/s, world).
+    pub thrown: Vec3,
+    /// The spin it inherited (rad/s, world).
+    pub angular: Vec3,
+    /// The blow's push (unit, world; zero: none).
+    pub blow: Vec3,
 }
 
 /// Blows a static fragment absorbed while their breaks are still due (play-only, M8 8.11c2):

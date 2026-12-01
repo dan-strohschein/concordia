@@ -6,7 +6,6 @@
 @purpose Destruction at runtime (M8 8.3): a fractured breakable is one Jolt body until impacts strain its bonds past their...
 @depends [concordia-api, concordia-assets, concordia-cloth, concordia-core, concordia-fracture, concordia-physics, concordia-scene, concordia-terra, concordia-terra/query]
 @aid_version 0.2
-@code_version git:1a556432
 
 ---
 
@@ -149,6 +148,15 @@
 @value 10.0
 @source_file crates/concordia-destruction/src/preview.rs
 @source_line 14
+
+---
+
+@const BURST_MOTION_PARAMS
+@purpose The effect parameters an `inherit_motion` burst sets: its velocity, spin and blow
+@type [str; 3]
+@value ["linear", "angular", "blow"]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 67
 
 ---
 
@@ -737,9 +745,83 @@
 @fields
   seconds: f32 — Seconds since the debris burst
   particles: u32 — Particles it spawned
-@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+  pieces: [u32] — The pieces that became it, ascending
+  parts: u32 — The parts split off that became it (each a connected group of its pieces)
+  mass: f32 — Their mass (kg)
+  velocity: Vec3 — The velocity it inherited (m/s, world): what it broke from at its centre of mass, `v + ω × r`
+  thrown: Vec3 — The velocity its share of blows the anchor absorbed adds (m/s, world)
+  angular: Vec3 — The spin it inherited (rad/s, world)
+  blow: Vec3 — The blow's push (unit, world; zero: none)
+@methods seconds, particles, aged
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect, Burst]
 @source_file crates/concordia-destruction/src/components.rs
 @source_line 66
+
+---
+
+@fn SmallDebrisBurst.seconds
+@sig (self) -> f32
+@trait_impl Burst
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 655
+
+---
+
+@fn SmallDebrisBurst.particles
+@sig (self) -> u32
+@trait_impl Burst
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 658
+
+---
+
+@fn SmallDebrisBurst.aged
+@sig (self, seconds: f32) -> SmallDebrisBurst
+@trait_impl Burst
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 661
+
+---
+
+@type BrokenBondBurst
+@kind struct
+@purpose Chips a break raised (M11 11.8b follow-up; Chaos plus Niagara's pattern): on its own entity, with the burst's...
+@fields
+  seconds: f32 — Seconds since the bonds broke
+  particles: u32 — Particles it spawned
+  area: f32 — The broken bonds' contact area (m²)
+  velocity: Vec3 — The velocity it inherited (m/s, world): the parts the break freed, `v + ω × r` at their centre of mass (or the...
+  thrown: Vec3 — The velocity their share of blows the anchor absorbed adds (m/s, world)
+  angular: Vec3 — The spin it inherited (rad/s, world)
+  blow: Vec3 — The blow's push (unit, world; zero: none)
+@methods seconds, particles, aged
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect, Burst]
+@source_file crates/concordia-destruction/src/components.rs
+@source_line 93
+
+---
+
+@fn BrokenBondBurst.seconds
+@sig (self) -> f32
+@trait_impl Burst
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 667
+
+---
+
+@fn BrokenBondBurst.particles
+@sig (self) -> u32
+@trait_impl Burst
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 670
+
+---
+
+@fn BrokenBondBurst.aged
+@sig (self, seconds: f32) -> BrokenBondBurst
+@trait_impl Burst
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 673
 
 ---
 
@@ -750,7 +832,7 @@
   blows: [AbsorbedBlow] — In the order they landed
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-destruction/src/components.rs
-@source_line 78
+@source_line 116
 
 ---
 
@@ -764,7 +846,7 @@
   pieces: [u32] — The pieces it frees (left anchored by no bond still holding), ascending
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-destruction/src/components.rs
-@source_line 89
+@source_line 127
 
 ---
 
@@ -1057,7 +1139,7 @@
 @calls [concordia-api.MethodInfo.of]
 @trait_impl EngineModule
 @source_file crates/concordia-destruction/src/module.rs
-@source_line 64
+@source_line 65
 
 ---
 
@@ -1067,7 +1149,7 @@
 @calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, module::load, rebuild, arm, concordia-terra.Schedule.new, concordia-terra.Schedule.add_in, destruction_system]
 @trait_impl EngineModule
 @source_file crates/concordia-destruction/src/module.rs
-@source_line 77
+@source_line 78
 
 ---
 
@@ -1075,7 +1157,7 @@
 @sig (self) -> [str]
 @trait_impl EngineModule
 @source_file crates/concordia-destruction/src/module.rs
-@source_line 109
+@source_line 110
 
 ---
 
@@ -1084,7 +1166,7 @@
 @calls [geometry]
 @trait_impl EngineModule
 @source_file crates/concordia-destruction/src/module.rs
-@source_line 113
+@source_line 114
 
 ---
 
@@ -1277,9 +1359,26 @@
   particles_per_piece: NonZeroU32 — Particles per piece of small debris
   max_particles: NonZeroU32 — The most particles in bursts alive at once; past it, the oldest burst goes first
   lifetime: f32 — Seconds a burst's effect lives (at least its particles' longest life)
+  inherit_motion: bool — Passes the motion the burst inherits to the effect's `Float3` parameters `linear` (`velocity + thrown`), `angular`...
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 29
+@source_line 30
+
+---
+
+@type BreakBurst
+@kind struct
+@purpose Chips at every break, on top of the pieces (M11 11.8b follow-up; Chaos plus Niagara's pattern): presentation only,...
+@fields
+  effect: AssetRef — The `.vfx.ron` effect the burst plays
+  emitter: str — The effect's emitter the burst spawns from
+  particles_per_square_metre: f32 — Particles per m² of broken bond (at least one a break)
+  max_particles: NonZeroU32 — The most particles in break bursts alive at once; past it, the oldest burst goes first
+  lifetime: f32 — Seconds a burst's effect lives (at least its particles' longest life)
+  inherit_motion: bool — Passes the motion the burst inherits to the effect's `linear`, `angular` and `blow` parameters, as...
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 50
 
 ---
 
@@ -1292,10 +1391,11 @@
   debris_lifetime: f32 — Seconds debris lives (0: for ever)
   min_debris_volume: f32 — Debris smaller than this (m³) loses its collision, or becomes `debris_burst`
   debris_burst: DebrisBurst? — Unanchored debris below `min_debris_volume` becomes this burst instead of a fragment
+  break_burst: BreakBurst? — Every break raises this burst at the broken bonds, on top of the pieces
 @methods default
 @implements [Debug, Clone, PartialEq, Default]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 44
+@source_line 71
 
 ---
 
@@ -1303,7 +1403,7 @@
 @sig () -> DestructionSettings
 @trait_impl Default
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 58
+@source_line 87
 
 ---
 
@@ -1316,7 +1416,7 @@
   failed: set[str]
 @methods tick, debris, bursts, prepared, set_up, fields, damage, settle_absorbed, break_bonds
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 86
+@source_line 116
 
 ---
 
@@ -1324,7 +1424,7 @@
 @sig (mut self, world: World, dt: f32) -> None
 @calls [play, State.prepared, State.set_up, State.fields, State.damage, State.break_bonds, State.settle_absorbed, State.debris, record]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 94
+@source_line 124
 
 ---
 
@@ -1333,16 +1433,16 @@
 @sig (mut self, world: World, dt: f32) -> None
 @calls [concordia-terra.World.query_filtered, concordia-terra/query.QueryState.for_each, concordia-terra.World.get, concordia-terra.World.despawn, concordia-terra.World.insert, State.prepared, Prepared.volume, concordia-terra.World.remove, State.bursts]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 106
+@source_line 136
 
 ---
 
 @fn State.bursts
-@purpose Ages small debris' bursts, removing those past their lifetime, then the oldest while their particles are over budget
+@purpose Ages both kinds of burst, each held to its own lifetime and particle budget
 @sig (self, world: World, dt: f32) -> None
-@calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, concordia-terra.World.despawn, concordia-terra.World.insert]
+@calls [age_bursts]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 143
+@source_line 174
 
 ---
 
@@ -1350,7 +1450,7 @@
 @sig (mut self, recipe: str) -> Arc[Prepared]?
 @calls [BreakableSource.load, Prepared.new]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 175
+@source_line 183
 
 ---
 
@@ -1359,7 +1459,7 @@
 @sig (mut self, world: World) -> None
 @calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, concordia-terra.World.get, State.prepared, draw_whole, attach]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 197
+@source_line 205
 
 ---
 
@@ -1368,7 +1468,7 @@
 @sig (mut self, world: World, dt: f32) -> None
 @calls [active_fields, concordia-terra.World.query, concordia-terra/query.QueryState.for_each, State.prepared, concordia-terra.World.get, apply_fields, concordia-terra.World.despawn, pushes, anchored, concordia-terra.World.insert, pin, Pushes.apply]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 232
+@source_line 240
 
 ---
 
@@ -1377,7 +1477,7 @@
 @sig (mut self, world: World) -> None
 @calls [concordia-terra.World.signals, concordia-terra.World.get, State.prepared, Prepared.internal_bonds, is_static, due_bonds, absorb, concordia-terra.World.insert]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 264
+@source_line 272
 
 ---
 
@@ -1386,7 +1486,7 @@
 @sig (mut self, world: World) -> None
 @calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, concordia-terra.World.get, State.prepared, due_bonds, concordia-terra.World.remove]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 298
+@source_line 306
 
 ---
 
@@ -1395,7 +1495,7 @@
 @sig (mut self, world: World) -> None
 @calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, State.prepared, due_bonds, split]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 317
+@source_line 325
 
 ---
 
@@ -1405,7 +1505,7 @@
 @fields
   (alias): (Field, Transform, bool)
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 446
+@source_line 454
 
 ---
 
@@ -1419,7 +1519,7 @@
 @methods apply
 @implements [Default]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 542
+@source_line 550
 
 ---
 
@@ -1427,7 +1527,46 @@
 @sig (self, world: World, id: EntityId) -> None
 @calls [concordia-terra.World.get, concordia-terra.World.insert, concordia-terra.World.remove]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 571
+@source_line 579
+
+---
+
+@type Parent
+@kind struct
+@purpose What a breaking fragment leaves its bursts: how it moved, the blows it absorbed and this tick's hits
+@fields
+  id: EntityId
+  t: Transform
+  v: Velocity
+  whole: Vec3 — Its pieces' centre of mass (its own space)
+  absorbed: Absorbed?
+  radius: f32
+  hit: Vec3 — This tick's impacts' pushes, each by its strength (world)
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 712
+
+---
+
+@type Motion
+@kind struct
+@purpose The motion a burst inherits, and the mass it stands for
+@fields
+  mass: f32
+  velocity: Vec3
+  thrown: Vec3
+  angular: Vec3
+  blow: Vec3
+@methods params
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 725
+
+---
+
+@fn Motion.params
+@purpose The effect parameters `inherit` passes it as (none when off)
+@sig (self, inherit: bool) -> dict[str, ParamValue]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 735
 
 ---
 
@@ -1447,6 +1586,40 @@
 @sig (self, recipe: str) -> Arc[Loaded] ! DestructionError
 @source_file crates/concordia-destruction/src/source.rs
 @source_line 36
+
+---
+
+@trait Burst
+@purpose A burst's entity, aged by the debris pass and held to its kind's particle budget
+@extends Component, Clone
+@requires
+  fn seconds(self) -> f32
+  fn particles(self) -> u32
+  fn aged(self, seconds: f32) -> Self
+@implementors [SmallDebrisBurst, BrokenBondBurst]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 648
+
+---
+
+@fn Burst.seconds
+@sig (self) -> f32
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 649
+
+---
+
+@fn Burst.particles
+@sig (self) -> u32
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 650
+
+---
+
+@fn Burst.aged
+@sig (self, seconds: f32) -> Self
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 651
 
 ---
 
@@ -1980,7 +2153,7 @@
 @sig (engine: Engine, path: str) -> Loaded ! ApiError
 @calls [structured, bake]
 @source_file crates/concordia-destruction/src/module.rs
-@source_line 123
+@source_line 124
 
 ---
 
@@ -1989,7 +2162,7 @@
 @sig (engine: Engine, path: str) -> (Breakable, Stored, Structure) ! ApiError
 @calls [concordia-fracture.load, concordia-api.ApiError.new]
 @source_file crates/concordia-destruction/src/module.rs
-@source_line 137
+@source_line 138
 
 ---
 
@@ -1998,7 +2171,7 @@
 @sig (engine: Engine, recipe: Breakable, stored: Stored) -> PieceLooks? ! str
 @calls [concordia-api.Engine.state_mut, concordia-fracture.piece_mesh, concordia-fracture.piece_mesh_ref]
 @source_file crates/concordia-destruction/src/module.rs
-@source_line 156
+@source_line 157
 
 ---
 
@@ -2032,7 +2205,7 @@
 @sig (source: Arc[dyn BreakableSource], settings: DestructionSettings) -> impl System
 @calls [concordia-terra.system, State.tick]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 70
+@source_line 100
 
 ---
 
@@ -2041,7 +2214,7 @@
 @sig (p: Prepared, f: Fragment) -> impl Iterator[Item=usize]
 @calls [Prepared.internal_bonds]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 349
+@source_line 357
 
 ---
 
@@ -2050,7 +2223,7 @@
 @sig (world: World, id: EntityId) -> bool
 @calls [concordia-terra.World.get]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 358
+@source_line 366
 
 ---
 
@@ -2059,7 +2232,7 @@
 @sig (world: World, id: EntityId, p: Prepared, f: Fragment, t: Transform, impact: ContactImpact) -> None
 @calls [freed_by_due, reach_mass, concordia-terra.World.get, concordia-terra.World.insert]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 365
+@source_line 373
 
 ---
 
@@ -2068,7 +2241,7 @@
 @sig (p: Prepared, f: Fragment) -> [u32]
 @calls [due_bonds, components, anchored]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 398
+@source_line 406
 
 ---
 
@@ -2077,7 +2250,7 @@
 @sig (p: Prepared, pieces: [u32], point: Vec3, radius: f32) -> f64
 @calls [Prepared.mass, reach]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 418
+@source_line 426
 
 ---
 
@@ -2086,7 +2259,7 @@
 @sig (p: Prepared, q: u32, point: Vec3, radius: f32) -> f32
 @calls [Prepared.centre]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 426
+@source_line 434
 
 ---
 
@@ -2095,7 +2268,7 @@
 @sig (p: Prepared, absorbed: Absorbed, pieces: [u32], radius: f32, t: Transform) -> Vec3
 @calls [reach_mass]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 431
+@source_line 439
 
 ---
 
@@ -2104,7 +2277,7 @@
 @sig (world: World, dt: f32) -> [Acting]
 @calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, concordia-terra.World.get, concordia-terra.World.despawn, concordia-terra.World.insert]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 449
+@source_line 457
 
 ---
 
@@ -2113,7 +2286,7 @@
 @sig (p: Prepared, fields: [Acting], f: Fragment, t: Transform, debris: bool, dt: f32) -> Fragment?
 @calls [Prepared.internal_bonds, Field.weight, Prepared.centre, breaking_damage, Prepared.mass_and_centre]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 475
+@source_line 483
 
 ---
 
@@ -2121,7 +2294,7 @@
 @purpose The least damage that breaks a bond of `strength` (bonds break once damage, widened to `f64`, reaches it)
 @sig (strength: f64) -> f32
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 531
+@source_line 539
 
 ---
 
@@ -2130,7 +2303,7 @@
 @sig (p: Prepared, fields: [Acting], f: Fragment, t: Transform, dt: f32) -> Pushes
 @calls [Prepared.mass_and_centre, Field.weight, Field.away]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 549
+@source_line 557
 
 ---
 
@@ -2139,7 +2312,7 @@
 @sig (world: World, id: EntityId) -> None
 @calls [concordia-terra.World.get, concordia-terra.World.insert]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 590
+@source_line 598
 
 ---
 
@@ -2148,14 +2321,14 @@
 @sig (world: World, id: EntityId, p: Prepared, fragment: Fragment, body: RigidBody) -> None ! EcsError
 @calls [Prepared.mass_and_centre, anchored, concordia-terra.World.insert, concordia-physics.Collider.new, Prepared.hulls]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 599
+@source_line 607
 
 ---
 
 @fn anchored
 @sig (p: Prepared, fragment: Fragment) -> bool
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 622
+@source_line 630
 
 ---
 
@@ -2164,25 +2337,86 @@
 @sig (p: Prepared, fragment: Fragment, settings: DestructionSettings) -> bool
 @calls [anchored, Prepared.volume]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 632
+@source_line 640
+
+---
+
+@fn age_bursts
+@purpose Ages `B` bursts by `dt`, removing those past `lifetime`, then the oldest while their particles exceed `max`
+@sig [B: Burst](world: World, dt: f32, lifetime: f32, max: NonZeroU32) -> None
+@calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, concordia-terra.World.despawn, concordia-terra.World.insert]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 680
+
+---
+
+@fn motion_of
+@purpose How `pieces` move as the parent breaks: their mass, the parent's velocity at their centre of mass (`v + ω × r`, as a...
+@sig (p: Prepared, pieces: [u32], parent: Parent) -> Motion
+@calls [Prepared.mass_and_centre, owed, finite, motion_at]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 754
+
+---
+
+@fn motion_at
+@purpose How the parent's material at `local` (its own space) moves: `v + ω × r`, its spin, and this tick's hits' push
+@sig (local: Vec3, parent: Parent) -> Motion
+@calls [finite]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 775
+
+---
+
+@fn finite
+@sig (x: Vec3) -> Vec3
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 787
+
+---
+
+@fn hits
+@purpose This tick's impacts on `id`: their pushes, each by its strength (world)
+@sig (world: World, id: EntityId) -> Vec3
+@calls [concordia-terra.World.signals]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 792
+
+---
+
+@fn spawn_burst
+@purpose A burst's effect entity: `id` at `at` (world space, unturned so its emitter space is the world's), playing `effect`...
+@sig (world: World, id: EntityId, at: Vec3, effect: (AssetRef, str), count: u32, params: dict[str, ParamValue]) -> None ! EcsError
+@calls [concordia-terra.World.spawn_with_id, concordia-terra.World.insert, concordia-scene.Transform.default, concordia-terra.World.signal]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 803
 
 ---
 
 @fn raise_burst
-@purpose Raises small debris' burst: an entity at the pieces' centre of mass (world space) playing the effect, with no body,...
-@sig (world: World, parent: EntityId, p: Prepared, pieces: [u32], t: Transform, settings: DebrisBurst) -> None ! EcsError
-@calls [Prepared.mass_and_centre, burst_id, concordia-terra.World.spawn_with_id, concordia-terra.World.insert, concordia-scene.Transform.default, concordia-terra.World.signal]
+@purpose Raises small debris' burst: `pieces` (from `parts` parts) at their centre of mass, with the motion they inherit and...
+@sig (world: World, p: Prepared, small: ([u32], u32), parent: Parent, settings: DebrisBurst) -> None ! EcsError
+@calls [Prepared.mass_and_centre, motion_of, burst_id, spawn_burst, Motion.params, concordia-terra.World.insert]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 641
+@source_line 842
+
+---
+
+@fn raise_break_burst
+@purpose Raises a break's chips: at the `broken` bonds' area-weighted centre, `particles_per_square_metre` × their area (at...
+@sig (world: World, p: Prepared, broken: [u32], freed: [u32], parent: Parent, settings: BreakBurst) -> None ! EcsError
+@calls [motion_at, motion_of, derived_id, spawn_burst, concordia-terra.World.insert]
+@source_file crates/concordia-destruction/src/system.rs
+@source_line 892
 
 ---
 
 @fn split
-@purpose Replaces `id` by one entity per connected part of its pieces (or keeps it if still whole)
-@sig (world: World, id: EntityId, p: Prepared, fragment: Fragment, settings: DestructionSettings) -> None ! EcsError
-@calls [components, concordia-terra.World.insert, concordia-terra.World.get, Prepared.mass_and_centre, concordia-terra.World.despawn, becomes_burst, child_id, concordia-terra.World.spawn_with_id, draw_part, anchored, owed, attach, raise_burst]
+@purpose Replaces `id` by one entity per connected part of its pieces (or keeps it if still whole), its `broken` bonds just...
+@sig (world: World, id: EntityId, p: Prepared, breaking: (Fragment, [u32]), settings: DestructionSettings) -> None ! EcsError
+@calls [components, concordia-terra.World.get, Prepared.mass_and_centre, hits, raise_break_burst, concordia-terra.World.insert, concordia-terra.World.despawn, anchored, becomes_burst, child_id, concordia-terra.World.spawn_with_id, draw_part, owed, attach, raise_burst]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 695
+@source_line 955
 
 ---
 
@@ -2191,7 +2425,7 @@
 @sig (p: Prepared, fragment: Fragment) -> [[u32]]
 @calls [Prepared.internal_bonds]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 786
+@source_line 1069
 
 ---
 
@@ -2200,7 +2434,7 @@
 @sig (parent: EntityId, lowest: u32) -> EntityId
 @calls [derived_id]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 822
+@source_line 1105
 
 ---
 
@@ -2209,11 +2443,11 @@
 @sig (parent: EntityId, lowest: u32) -> EntityId
 @calls [derived_id]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 827
+@source_line 1110
 
 ---
 
 @fn derived_id
 @sig (parent: EntityId, tag: bytes, lowest: u32) -> EntityId
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 831
+@source_line 1114

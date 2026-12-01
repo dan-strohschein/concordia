@@ -116,6 +116,7 @@ pub struct Blow {
     pub normal: Vec3,
 }
 
+#[derive(Clone)]
 pub struct Run {
     pub threads: usize,
     pub gravity: bool,

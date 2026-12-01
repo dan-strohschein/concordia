@@ -429,6 +429,17 @@ impl Project {
                             particles_per_piece: b.particles_per_piece,
                             max_particles: b.max_particles,
                             lifetime: b.lifetime,
+                            inherit_motion: b.inherit_motion,
+                        }
+                    }),
+                    break_burst: d.break_burst.as_ref().map(|b| {
+                        concordia_destruction::BreakBurst {
+                            effect: b.effect.clone(),
+                            emitter: b.emitter.clone(),
+                            particles_per_square_metre: b.particles_per_square_metre,
+                            max_particles: b.max_particles,
+                            lifetime: b.lifetime,
+                            inherit_motion: b.inherit_motion,
                         }
                     }),
                 },
@@ -548,22 +559,35 @@ fn parse(text: &str, path: &Path) -> Result<Manifest, AppError> {
     toml::from_str(text).map_err(|e| manifest_error(path, e.to_string()))
 }
 
-/// `[destruction] debris_burst` plays a Sparx effect: it needs `[vfx]` and a positive lifetime.
+/// `[destruction] debris_burst` and `break_burst` play Sparx effects: they need `[vfx]` and a
+/// positive lifetime; a break burst's particles per m² must be positive too.
 fn debris_burst(manifest: &Manifest) -> Result<(), String> {
-    let Some(burst) = manifest
-        .destruction
-        .as_ref()
-        .and_then(|d| d.debris_burst.as_ref())
-    else {
+    let Some(d) = manifest.destruction.as_ref() else {
         return Ok(());
     };
-    if manifest.vfx.is_none() {
-        return Err("[destruction] debris_burst plays a particle effect: it needs [vfx]".into());
+    let debris = d
+        .debris_burst
+        .as_ref()
+        .map(|b| ("debris_burst", b.lifetime));
+    let breaks = d.break_burst.as_ref().map(|b| ("break_burst", b.lifetime));
+    for (name, lifetime) in debris.into_iter().chain(breaks) {
+        if manifest.vfx.is_none() {
+            return Err(format!(
+                "[destruction] {name} plays a particle effect: it needs [vfx]"
+            ));
+        }
+        if !(lifetime > 0.0 && lifetime.is_finite()) {
+            return Err(format!(
+                "[destruction] {name} lifetime must be positive seconds, not {lifetime}"
+            ));
+        }
     }
-    if !(burst.lifetime > 0.0 && burst.lifetime.is_finite()) {
+    if let Some(b) = &d.break_burst
+        && !(b.particles_per_square_metre > 0.0 && b.particles_per_square_metre.is_finite())
+    {
         return Err(format!(
-            "[destruction] debris_burst lifetime must be positive seconds, not {}",
-            burst.lifetime
+            "[destruction] break_burst particles_per_square_metre must be positive, not {}",
+            b.particles_per_square_metre
         ));
     }
     Ok(())

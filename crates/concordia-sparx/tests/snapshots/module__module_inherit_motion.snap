@@ -1,0 +1,32 @@
+---
+source: crates/concordia-sparx/tests/module.rs
+expression: text
+---
+ModuleDescriptor(
+    doc: "Adds a rigid body's motion to each new particle: its velocity at the spawn point, linear + angular × position (emitter space, the body's centre at the origin). Bind both to effect parameters to pass a body's motion in, as debris bursts do.",
+    interfaces: [],
+    params: {
+        "angular": (
+            default: Float3((0.0, 0.0, 0.0)),
+            doc: "The body's angular velocity in radians per second (emitter space).",
+            range: None,
+            ty: Float3,
+        ),
+        "linear": (
+            default: Float3((0.0, 0.0, 0.0)),
+            doc: "The body's velocity at the emitter's origin in metres per second (emitter space).",
+            range: None,
+            ty: Float3,
+        ),
+    },
+    reads: {
+        "position": Float3,
+        "velocity": Float3,
+    },
+    stages: [
+        Spawn,
+    ],
+    writes: {
+        "velocity": Float3,
+    },
+)
