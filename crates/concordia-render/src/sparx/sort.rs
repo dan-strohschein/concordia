@@ -167,25 +167,38 @@ pub(crate) fn commands(
     push: SparxSortPush,
     pool: &[Buffer],
 ) -> Vec<Command> {
-    let threads = push.slices * push.padded;
-    let groups = super::sim::groups(threads);
-    let sync = || super::pool::barrier(pool, super::pool::all_access(), super::pool::all_access());
+    let groups = super::sim::groups(push.slices * push.padded);
     let mut out = vec![
-        sync(),
+        sync(pool),
         Command::SetPipeline(pipelines.keys),
         Command::PushConstants(push.bytes()),
         Command::Dispatch { groups },
-        sync(),
-        Command::SetPipeline(pipelines.step),
     ];
+    out.extend(stage_commands(pipelines, push, pool));
+    out
+}
+
+/// The network's stages alone over keys some other pass wrote (ribbons, 11.9: one sort, other
+/// keys): `push` needs only `keys`, `values`, `padded` and `slices`.
+pub(crate) fn stage_commands(
+    pipelines: SortPipelines,
+    push: SparxSortPush,
+    pool: &[Buffer],
+) -> Vec<Command> {
+    let groups = super::sim::groups(push.slices * push.padded);
+    let mut out = vec![sync(pool), Command::SetPipeline(pipelines.step)];
     for (k, j) in stages(push.padded) {
         out.extend([
             Command::PushConstants(SparxSortPush { k, j, ..push }.bytes()),
             Command::Dispatch { groups },
-            sync(),
+            sync(pool),
         ]);
     }
     out
+}
+
+fn sync(pool: &[Buffer]) -> Command {
+    super::pool::barrier(pool, super::pool::all_access(), super::pool::all_access())
 }
 
 /// The CPU mirror of the order: `(depth, id)` pairs sorted back to front, ties by id.

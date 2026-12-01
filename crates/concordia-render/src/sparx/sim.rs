@@ -37,7 +37,7 @@ use concordia_sparx::format::{Emitter, Value};
 use concordia_sparx::interface::{FrameInputs, InstanceInputs, InterfaceBinding, TransformMirror};
 use concordia_sparx::layout::AttributeLayout;
 use concordia_sparx::module::Stage;
-use concordia_sparx::sim::{SpawnInputs, StepWindow, spawn_count};
+use concordia_sparx::sim::{SpawnInputs, SpawnPlacement, StepWindow, spawn_count, spawn_placement};
 
 use super::bind::{InterfaceBinder, InterfaceResources};
 use super::pool::{PoolBuffers, SliceAllocator, all_access, barrier};
@@ -49,7 +49,7 @@ use crate::scan::ScanPipelines;
 /// The render graph pass that runs Sparx's simulation (before the forward pass).
 pub const SIMULATE_PASS: &str = "sparx.simulate";
 /// Words per slice and step of the uploaded records (`SPARX_RECORD_WORDS`).
-pub const RECORD_WORDS: u32 = 8;
+pub const RECORD_WORDS: u32 = 12;
 const ACTIVE: u32 = 1;
 const PAUSED: u32 = 2;
 const VISIBLE: u32 = 4;
@@ -599,6 +599,7 @@ impl Recorder<'_> {
                     true => 0,
                     false => requested(&d.emitter, instance, step, window, travelled)?,
                 };
+                let place = placement(&d.emitter, instance, window, travelled)?;
                 let flags =
                     ACTIVE | if paused { PAUSED } else { 0 } | if seen { VISIBLE } else { 0 };
                 let record = [
@@ -610,6 +611,10 @@ impl Recorder<'_> {
                     step.dt.to_bits(),
                     (window.start as f32).to_bits(),
                     (window.end as f32).to_bits(),
+                    place.first.to_bits(),
+                    place.spacing.to_bits(),
+                    place.trail,
+                    place.rest.to_bits(),
                 ];
                 let at = ((k as u32 * slices + slice) * RECORD_WORDS) as usize;
                 records[at..at + RECORD_WORDS as usize].copy_from_slice(&record);
@@ -879,6 +884,29 @@ fn requested(
         .filter(|(at, _)| *at == step.step)
         .fold(0u32, |n, (_, c)| n.saturating_add(*c));
     Ok(rules.saturating_add(bursts))
+}
+
+/// Where `instance`'s spawns of one step go along its movement from last tick's transform to
+/// this tick's, the step's odometer window standing for that movement (as the reference steps);
+/// a stopped instance spawns no trail (only bursts, at the step's end).
+fn placement(
+    emitter: &Emitter,
+    instance: &SimInstance,
+    window: StepWindow,
+    travelled: StepWindow,
+) -> Result<SpawnPlacement, RenderError> {
+    let inputs = SpawnInputs {
+        params: Some(instance.params),
+        instance_seed: instance.seed,
+        window,
+        travelled,
+    };
+    let mut place = spawn_placement(emitter, &inputs, travelled)
+        .map_err(|e| RenderError::Sparx(e.to_string()))?;
+    if !instance.playing {
+        place.trail = 0;
+    }
+    Ok(place)
 }
 
 /// A dispatch of `threads` threads, 64 per group, in rows of at most 65,535 groups.

@@ -12,7 +12,7 @@
 @const TEMPLATE_VERSION
 @purpose The template's version: part of every kernel key, bumped whenever the generated text changes
 @type u32
-@value 4
+@value 5
 @source_file crates/concordia-sparx/src/codegen/template.rs
 @source_line 21
 
@@ -57,7 +57,7 @@
 @purpose What both entry points share: the ABI and the module context of a slice's record
 @type str
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 805
+@source_line 813
 
 ---
 
@@ -65,7 +65,7 @@
 @purpose Spawn: thread `t` is the `j`th new particle of its slice; it pops the dead stack's `dead - 1 - j`th slot, takes `Id`...
 @type str
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 826
+@source_line 834
 
 ---
 
@@ -73,7 +73,7 @@
 @purpose Update: thread `t` is the `i`th listed particle of its slice; it writes its survival flag (a paused slice's...
 @type str
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 852
+@source_line 865
 
 ---
 
@@ -539,7 +539,7 @@
 @sig (mut self, call: Call, params: [str], base: usize) -> None
 @calls [concordia-sparx.pascal_case, local, Text.push]
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 765
+@source_line 773
 
 ---
 
@@ -548,7 +548,7 @@
 @sig (mut self, stage: Stage) -> None
 @calls [Text.push]
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 795
+@source_line 803
 
 ---
 
@@ -614,12 +614,20 @@
 
 ---
 
+@fn ribbon_use
+@purpose What a ribbon needs the simulation to write (11.9): `ribbon_id` (0 unless a module assigns one) and `spawn_index`...
+@sig () -> AttributeUse
+@source_file crates/concordia-sparx/src/codegen/mod.rs
+@source_line 269
+
+---
+
 @fn attribute_uses
 @purpose The layout's inputs for an emitter: one use per stack module (its descriptor's reads and writes, without the...
 @sig (source: EmitterSource, inputs: KernelInputs) -> [AttributeUse] ! [VfxDiagnostic]
-@calls [EmitterSource.find, simulation_use, stack, resolve, descriptor_use]
+@calls [EmitterSource.find, simulation_use, ribbon_use, stack, resolve, descriptor_use]
 @source_file crates/concordia-sparx/src/codegen/mod.rs
-@source_line 268
+@source_line 281
 
 ---
 
@@ -627,7 +635,7 @@
 @purpose A descriptor's reads and writes as an [`AttributeUse`], without [`ALIVE`]
 @sig (descriptor: ModuleDescriptor) -> AttributeUse
 @source_file crates/concordia-sparx/src/codegen/mod.rs
-@source_line 289
+@source_line 309
 
 ---
 
@@ -636,7 +644,7 @@
 @sig (source: EmitterSource, inputs: KernelInputs) -> AttributeLayout ! [VfxDiagnostic]
 @calls [EmitterSource.find, attribute_uses, concordia-sparx.AttributeLayout.new, EmitterSource.at]
 @source_file crates/concordia-sparx/src/codegen/mod.rs
-@source_line 305
+@source_line 325
 
 ---
 
@@ -645,14 +653,14 @@
 @sig (source: EmitterSource, layout: AttributeLayout, inputs: KernelInputs) -> GeneratedKernels ! [VfxDiagnostic]
 @calls [EmitterSource.find, kernel]
 @source_file crates/concordia-sparx/src/codegen/mod.rs
-@source_line 328
+@source_line 348
 
 ---
 
 @fn stack
 @sig (emitter: Emitter, stage: Stage) -> [ModuleUse]
 @source_file crates/concordia-sparx/src/codegen/mod.rs
-@source_line 358
+@source_line 378
 
 ---
 
@@ -660,7 +668,7 @@
 @sig (source: EmitterSource, inputs: KernelInputs, stage: Stage, index: usize, reference: str, errors: [VfxDiagnostic]) -> ModuleCode?
 @calls [EmitterSource.error, concordia-sparx.Stage.stack]
 @source_file crates/concordia-sparx/src/codegen/mod.rs
-@source_line 365
+@source_line 385
 
 ---
 

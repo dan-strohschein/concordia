@@ -40,18 +40,33 @@ export type RendererDesc =
       Ribbon: {
         blend: Blend1;
         /**
-         * The material (`asset:<id>`).
+         * The `Float4` attribute multiplying the material's color and alpha (unwritten: white).
+         */
+        color_attr?: string;
+        facing: RibbonFacing;
+        lighting: Lighting1;
+        /**
+         * The material (`asset:<id>`); the strip uses its first closure (closure budget 1).
          */
         material: string;
         /**
-         * Strip width in metres.
+         * Neighbours farther apart than this (metres) are not joined, so the ribbon breaks there.
          */
-        width: number;
+        max_gap: number;
+        /**
+         * The most segments drawn per ribbon (the newest ones).
+         */
+        max_segments: number;
+        uv: RibbonUv;
+        /**
+         * The `F32` (or `Float2`: its x) attribute holding the width in metres (unwritten: 0.1).
+         */
+        width_attr?: string;
       };
     }
   | {
       Mesh: {
-        lighting: Lighting1;
+        lighting: Lighting2;
         /**
          * The material (`asset:<id>`; none: the mesh's own).
          */
@@ -94,9 +109,33 @@ export type SortMode = "None" | "ViewDepth";
  */
 export type Blend1 = "Additive" | "PremultipliedAlpha" | "AlphaClip";
 /**
+ * Which way the strip faces.
+ */
+export type RibbonFacing =
+  | "Camera"
+  | {
+      /**
+       * @minItems 3
+       * @maxItems 3
+       */
+      Axis: [number, number, number];
+    };
+/**
  * Lit by the scene's lights or unlit (no default: every emitter chooses).
  */
 export type Lighting1 = "Unlit" | "Lit";
+/**
+ * How the texture's u runs along the strip.
+ */
+export type RibbonUv =
+  | "Stretch"
+  | {
+      Tile: number;
+    };
+/**
+ * Lit by the scene's lights or unlit (no default: every emitter chooses).
+ */
+export type Lighting2 = "Unlit" | "Lit";
 /**
  * How each mesh turns.
  */

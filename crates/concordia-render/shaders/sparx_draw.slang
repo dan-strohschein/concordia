@@ -112,6 +112,36 @@ SpriteOut sparx_sprite_vs(uint vid : SV_VertexID, uint raw : SV_VulkanInstanceID
     return o;
 }
 
+// Ribbons (M11 11.9): segment `i` of slice `s` (the raw instance index `s * padded + i`, from
+// `sparx_ribbon.slang`'s draw arguments) joins strip records `i` and `i + 1`; an entry that
+// doesn't join its successor gives an empty segment. The row's `buffers.x` is the strip records,
+// `shape.x` the entries per slice; the fragment is `sparx_sprite_fs`, so ribbons shade, fog and
+// write the reactive mask exactly as sprites do.
+static const uint RIBBON_STRIP_WORDS = 16u;
+
+float3 ribbon_f3(uint* r, uint at) { return asfloat(uint3(r[at], r[at + 1u], r[at + 2u])); }
+
+[shader("vertex")]
+SpriteOut sparx_ribbon_vs(uint vid : SV_VertexID, uint raw : SV_VulkanInstanceID, uniform SparxDrawPush push) {
+    Frame* frame = (Frame*)g_buffers.ptr[push.frame];
+    SpriteRow r = ((SpriteRow*)g_buffers.ptr[push.rows])[push.row];
+    uint* strips = (uint*)g_buffers.ptr[r.buffers.x];
+    uint* here = strips + raw * RIBBON_STRIP_WORDS;
+    // Corners as (which point, which edge): two triangles over the segment.
+    const uint2 corners[6] = { uint2(0, 0), uint2(0, 1), uint2(1, 1), uint2(0, 0), uint2(1, 1), uint2(1, 0) };
+    uint2 c = corners[vid % 6u];
+    uint* at = here + c.x * RIBBON_STRIP_WORDS;
+    float3 world = ribbon_f3(at, c.y == 0u ? 0u : 4u);
+    SpriteOut o;
+    o.world = world;
+    o.position = here[7] != 0u ? jittered(frame, xform(frame.view_proj, float4(world, 1.0))) : float4(0.0, 0.0, 0.0, 1.0);
+    o.normal = normalize(ribbon_f3(at, 12u));
+    o.uv = float2(asfloat(at[3]), float(c.y));
+    o.tint = asfloat(uint4(at[8], at[9], at[10], at[11]));
+    o.distance = -xform(frame.view, float4(world, 1.0)).z;
+    return o;
+}
+
 // How far in front of the opaque surface under it the fragment is, over the fade distance, in
 // [0, 1] (Lorach 2007); 1 without a fade.
 float soft_fade(Frame* frame, SpriteRow r, SpriteOut i) {

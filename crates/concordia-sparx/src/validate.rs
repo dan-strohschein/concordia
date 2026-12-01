@@ -14,7 +14,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::contract::{ALIVE, StackModule, Stacks, check_stacks};
 use crate::format::{
-    AttrType, Effect, Emitter, Facing, ModuleUse, ParamValue, RendererDesc, SpawnRule, Value,
+    AttrType, Effect, Emitter, Facing, ModuleUse, ParamValue, RendererDesc, RibbonFacing, RibbonUv,
+    SpawnRule, Value,
 };
 use crate::interface::{InterfaceRegistry, Requirement, Unavailable};
 use crate::layout::Builtin;
@@ -664,63 +665,77 @@ fn check_emitter(effect: &Effect, emitter: &Emitter, at: &str, out: &mut Vec<Vfx
     }
 }
 
-/// A sprite's attributes name a built-in or declared attribute of the type it reads, its fade
-/// distance is positive and its axis a direction.
+/// A renderer's attributes name a built-in or declared attribute of the type it reads, its
+/// distances are positive and its axis a direction.
 fn check_renderer(
     emitter: &Emitter,
     renderer: &RendererDesc,
     at: &str,
     out: &mut Vec<VfxDiagnostic>,
 ) {
-    let RendererDesc::Sprite {
-        facing,
-        size_attr,
-        color_attr,
-        soft_fade,
-        ..
-    } = renderer
-    else {
-        return;
-    };
-    let at = format!("{at}/Sprite");
-    check_drawn_attribute(
-        emitter,
-        size_attr,
-        AttrType::Float2,
-        &format!("{at}/size_attr"),
-        out,
-    );
-    check_drawn_attribute(
-        emitter,
-        color_attr,
-        AttrType::Float4,
-        &format!("{at}/color_attr"),
-        out,
-    );
-    if let Some(fade) = soft_fade {
-        check_positive(
-            *fade,
-            &format!("{at}/soft_fade"),
-            "a soft fade distance",
-            out,
-        );
-    }
-    if let Facing::Axis(axis) = facing {
-        let finite = axis.iter().all(|c| c.is_finite());
-        if !finite || axis.iter().all(|c| *c == 0.0) {
-            out.push(VfxDiagnostic::schema(
-                format!("{at}/facing/Axis"),
-                format!("a facing axis must be a finite, non-zero direction, found {axis:?}"),
-            ));
+    match renderer {
+        RendererDesc::Sprite {
+            facing,
+            size_attr,
+            color_attr,
+            soft_fade,
+            ..
+        } => {
+            let at = format!("{at}/Sprite");
+            let size = format!("{at}/size_attr");
+            check_drawn_attribute(emitter, size_attr, &[AttrType::Float2], &size, out);
+            let color = format!("{at}/color_attr");
+            check_drawn_attribute(emitter, color_attr, &[AttrType::Float4], &color, out);
+            if let Some(fade) = soft_fade {
+                let here = format!("{at}/soft_fade");
+                check_positive(*fade, &here, "a soft fade distance", out);
+            }
+            if let Facing::Axis(axis) = facing {
+                check_axis(axis, &format!("{at}/facing/Axis"), out);
+            }
         }
+        RendererDesc::Ribbon {
+            width_attr,
+            color_attr,
+            uv,
+            facing,
+            max_gap,
+            ..
+        } => {
+            let at = format!("{at}/Ribbon");
+            let width = format!("{at}/width_attr");
+            let types = [AttrType::F32, AttrType::Float2];
+            check_drawn_attribute(emitter, width_attr, &types, &width, out);
+            let color = format!("{at}/color_attr");
+            check_drawn_attribute(emitter, color_attr, &[AttrType::Float4], &color, out);
+            if let RibbonUv::Tile(metres) = uv {
+                check_positive(*metres, &format!("{at}/uv/Tile"), "a tile length", out);
+            }
+            if let RibbonFacing::Axis(axis) = facing {
+                check_axis(axis, &format!("{at}/facing/Axis"), out);
+            }
+            check_positive(*max_gap, &format!("{at}/max_gap"), "a ribbon's gap", out);
+        }
+        RendererDesc::Mesh { .. } => {}
     }
 }
 
-/// `name` must be a built-in or declared attribute of type `ty`.
+/// A facing axis must be a finite, non-zero direction.
+fn check_axis(axis: &[f32; 3], at: &str, out: &mut Vec<VfxDiagnostic>) {
+    let finite = axis.iter().all(|c| c.is_finite());
+    if !finite || axis.iter().all(|c| *c == 0.0) {
+        out.push(VfxDiagnostic::schema(
+            at,
+            format!("a facing axis must be a finite, non-zero direction, found {axis:?}"),
+        ));
+    }
+}
+
+/// `name` must be a built-in or declared attribute of one of the types `types`.
 fn check_drawn_attribute(
     emitter: &Emitter,
     name: &str,
-    ty: AttrType,
+    types: &[AttrType],
     at: &str,
     out: &mut Vec<VfxDiagnostic>,
 ) {
@@ -728,11 +743,17 @@ fn check_drawn_attribute(
         .map(Builtin::ty)
         .or_else(|| emitter.attributes.get(name).copied());
     match found {
-        Some(t) if t == ty => {}
-        Some(t) => out.push(VfxDiagnostic::schema(
-            at,
-            format!("the renderer reads `{name}` as {ty:?}, but it is {t:?}"),
-        )),
+        Some(t) if types.contains(&t) => {}
+        Some(t) => {
+            let wanted: Vec<String> = types.iter().map(|t| format!("{t:?}")).collect();
+            out.push(VfxDiagnostic::schema(
+                at,
+                format!(
+                    "the renderer reads `{name}` as {}, but it is {t:?}",
+                    wanted.join(" or ")
+                ),
+            ));
+        }
         None => {
             let known: Vec<&str> = Builtin::ALL
                 .iter()

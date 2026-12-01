@@ -38,7 +38,7 @@ pub use template::{
 };
 
 use crate::contract::ALIVE;
-use crate::format::{Effect, Emitter};
+use crate::format::{Effect, Emitter, RendererDesc};
 use crate::layout::{AttributeLayout, AttributeUse, Builtin};
 use crate::module::{BUILTIN_MODULES, BuiltinModule, ModuleDescriptor, Stage, read_module};
 use crate::module_import::ProjectModule;
@@ -263,6 +263,19 @@ fn simulation_use() -> AttributeUse {
     }
 }
 
+/// What a ribbon needs the simulation to write (11.9): `ribbon_id` (0 unless a module assigns
+/// one) and `spawn_index` (the Spawn glue sets it to the particle's `Id`, its instance's spawn
+/// order).
+fn ribbon_use() -> AttributeUse {
+    AttributeUse {
+        reads: BTreeSet::new(),
+        writes: [Builtin::RibbonId, Builtin::SpawnIndex]
+            .map(|b| b.name().to_owned())
+            .into(),
+        defaults: BTreeSet::new(),
+    }
+}
+
 /// The layout's inputs for an emitter: one use per stack module (its descriptor's reads and
 /// writes, without the kernel-local `alive` flag) and the simulation's own.
 pub fn attribute_uses(
@@ -271,6 +284,13 @@ pub fn attribute_uses(
 ) -> Result<Vec<AttributeUse>, Vec<VfxDiagnostic>> {
     let emitter = source.find()?;
     let mut uses = vec![simulation_use()];
+    if emitter
+        .renderers
+        .iter()
+        .any(|r| matches!(r, RendererDesc::Ribbon { .. }))
+    {
+        uses.push(ribbon_use());
+    }
     let mut errors = Vec::new();
     for stage in [Stage::Spawn, Stage::Update] {
         for (i, module) in stack(emitter, stage).iter().enumerate() {

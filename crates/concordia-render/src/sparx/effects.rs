@@ -28,6 +28,7 @@ use concordia_sparx::module_import::ProjectModule;
 
 use super::draw::{SparxDrawPush, SpritePipelines, SpriteRow, SpriteStyle};
 use super::pool::{all_access, barrier, draw_access};
+use super::ribbon::{RibbonInput, RibbonPasses, ribbon_row, slice_draw as ribbon_draw};
 use super::sort::{SortPipelines, SparxSortPush};
 use super::{
     DefinitionId, FrameInput, InterfaceResources, SimInstance, SparxKernelCompiler, SparxSim,
@@ -115,6 +116,9 @@ pub(crate) struct Particles {
     sim: Option<SparxSim>,
     sort: Option<SortPipelines>,
     sprites: SpritePipelines,
+    /// Ribbon pipelines (the sprites' with `sparx_ribbon_vs`) and passes, made on first use.
+    ribbons: SpritePipelines,
+    ribbon_passes: Option<RibbonPasses>,
     /// By effect, its content's hash (an edited effect is a new definition) and emitter.
     definitions: BTreeMap<(AssetRef, u64, String), Option<DefinitionId>>,
     steps: VecDeque<ParticleStep>,
@@ -142,6 +146,8 @@ impl Default for Particles {
             sim: None,
             sort: None,
             sprites: SpritePipelines::default(),
+            ribbons: SpritePipelines::with_vertex("sparx_ribbon_vs"),
+            ribbon_passes: None,
             definitions: BTreeMap::new(),
             steps: VecDeque::new(),
             max_steps: 4,
@@ -210,6 +216,7 @@ impl Particles {
                 matches!(
                     r,
                     RendererDesc::Sprite { lighting: concordia_sparx::format::Lighting::Lit, blend, .. }
+                        | RendererDesc::Ribbon { lighting: concordia_sparx::format::Lighting::Lit, blend, .. }
                         if *blend != Blend::Additive
                 )
             })
@@ -335,6 +342,20 @@ impl Particles {
             let pool_words = (pool.pool_bytes / 4) as u32;
             let mut sorted: Option<(u32, u32)> = None;
             for renderer in &emitter.renderers {
+                if let RendererDesc::Ribbon { .. } = renderer {
+                    let at = RibbonAt {
+                        pool,
+                        alive,
+                        instances,
+                        layout,
+                        users: &users,
+                        frustum: &frustum,
+                        definition: d,
+                    };
+                    draws
+                        .extend(self.record_ribbon(input, up, &mut out, &at, renderer, &mut rows)?);
+                    continue;
+                }
                 let RendererDesc::Sprite {
                     material,
                     blend,
@@ -347,7 +368,7 @@ impl Particles {
                     soft_fade,
                 } = renderer
                 else {
-                    continue; // meshes are 11.8.3's, ribbons 11.9's
+                    continue; // meshes are 11.8.3's
                 };
                 let Some(material) = material
                     .parse::<AssetRef>()
@@ -583,6 +604,89 @@ impl Particles {
         )
     }
 
+    /// Records one ribbon renderer of a pool (11.9): its sort and strip passes into the frame's
+    /// sort commands, its row into `rows`, and one draw per visible instance.
+    fn record_ribbon(
+        &mut self,
+        input: &ParticleInput<'_>,
+        up: &mut Uploads,
+        out: &mut ParticleFrame,
+        at: &RibbonAt<'_>,
+        renderer: &RendererDesc,
+        rows: &mut Vec<u32>,
+    ) -> Result<Vec<PendingDraw>, RenderError> {
+        let RendererDesc::Ribbon {
+            material,
+            blend,
+            lighting,
+            ..
+        } = renderer
+        else {
+            return Ok(Vec::new());
+        };
+        let Some(material) = material
+            .parse::<AssetRef>()
+            .ok()
+            .and_then(|m| input.materials.get(&m).copied())
+        else {
+            tracing::warn!(target: "concordia::render", %material, "ribbon material not loaded; not drawn");
+            return Ok(Vec::new());
+        };
+        let passes = match self.ribbon_passes {
+            Some(p) => p,
+            None => {
+                let p = RibbonPasses::new(input.set.device, input.set.compiler)?;
+                self.ribbon_passes = Some(p);
+                p
+            }
+        };
+        let made = passes.record(
+            input.set.device,
+            up,
+            &RibbonInput {
+                pool: at.pool,
+                alive: at.alive,
+                instances: at.instances,
+                layout: at.layout,
+                renderer,
+                eye: input.eye,
+            },
+            &mut out.sort,
+            &mut out.keep,
+        )?;
+        let index = |b: Buffer| input.set.device.buffer_index(b).map(|i| i.0);
+        let row = (rows.len() / super::draw::SPRITE_ROW_WORDS) as u32;
+        rows.extend(ribbon_row(
+            index(made.strips)?,
+            made.padded,
+            *blend,
+            *lighting,
+        ));
+        let pipeline =
+            self.ribbons
+                .get(input.set.device, input.set.compiler, *blend, input.samples)?;
+        let mut draws = Vec::new();
+        for o in at.users {
+            let Some(slice) = at.definition.slice_of(o.key) else {
+                continue;
+            };
+            let b = o.emitter.bounds;
+            let (lo, hi) = (Vec3::from_array(b.min), Vec3::from_array(b.max));
+            if !at.frustum.sees(&o.world, lo, hi) {
+                continue;
+            }
+            let centre = o.world.transform_point3((lo + hi) / 2.0);
+            draws.push((
+                row,
+                material,
+                pipeline,
+                input.view.transform_point3(centre).z,
+                ribbon_draw(made.draws, slice),
+            ));
+        }
+        Ok(draws)
+    }
+
     /// Sorts every slice of `pool` back to front; returns the sorted list and its stride.
     fn sort_pool(
         &self,
@@ -642,6 +746,21 @@ impl Particles {
             .push(barrier(&[keys, values], all_access(), draw_access()));
         Ok((index(values)?, padded))
     }
+}
+
+/// A draw waiting for the frame's rows buffer: its row, material, pipeline, view depth and
+/// command.
+type PendingDraw = (u32, u32, Pipeline, f32, Command);
+
+/// The pool a ribbon renderer draws from, and the instances using it.
+struct RibbonAt<'a> {
+    pool: &'a super::pool::PoolBuffers,
+    alive: Buffer,
+    instances: Buffer,
+    layout: &'a concordia_sparx::layout::AttributeLayout,
+    users: &'a [&'a OwnedInstance],
+    frustum: &'a Frustum,
+    definition: &'a super::sim::Definition,
 }
 
 /// One effect emitter in the frame with its definition.

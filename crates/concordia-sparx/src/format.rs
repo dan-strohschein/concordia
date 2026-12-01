@@ -235,15 +235,30 @@ pub enum RendererDesc {
         #[serde(default)]
         soft_fade: Option<f32>,
     },
-    /// A strip joining particles in spawn order.
+    /// A strip joining each ribbon's particles (by `ribbon_id`) in spawn order (`spawn_index`).
     Ribbon {
-        /// The material (`asset:<id>`).
+        /// The material (`asset:<id>`); the strip uses its first closure (closure budget 1).
         material: String,
         /// How it blends.
         blend: Blend,
-        /// Strip width in metres.
-        #[reflect(range(min = 0.0, max = 1000.0))]
-        width: f32,
+        /// Lit by the scene's lights or unlit (no default: every emitter chooses).
+        lighting: Lighting,
+        /// The `F32` (or `Float2`: its x) attribute holding the width in metres (unwritten: 0.1).
+        #[serde(default = "size_attr")]
+        width_attr: String,
+        /// The `Float4` attribute multiplying the material's color and alpha (unwritten: white).
+        #[serde(default = "color_attr")]
+        color_attr: String,
+        /// How the texture's u runs along the strip.
+        uv: RibbonUv,
+        /// Which way the strip faces.
+        facing: RibbonFacing,
+        /// The most segments drawn per ribbon (the newest ones).
+        #[reflect(range(min = 1.0, max = 65536.0))]
+        max_segments: u32,
+        /// Neighbours farther apart than this (metres) are not joined, so the ribbon breaks there.
+        #[reflect(range(min = 0.0, max = 100000.0))]
+        max_gap: f32,
     },
     /// A mesh per particle, one indexed indirect draw per pool.
     Mesh {
@@ -297,6 +312,24 @@ pub enum Facing {
     /// Its height along the particle's velocity, its width across the view.
     Velocity,
     /// Its height along a fixed world axis, its width across the view.
+    Axis([f32; 3]),
+}
+
+/// How a ribbon's texture u runs along it (v runs across, 0 to 1).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+pub enum RibbonUv {
+    /// Once from the oldest drawn point (0) to the newest (1).
+    Stretch,
+    /// Repeating every this many metres along the strip, from its oldest drawn point.
+    Tile(f32),
+}
+
+/// Which way a ribbon faces.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+pub enum RibbonFacing {
+    /// Its width across the view at each point.
+    Camera,
+    /// Its width across this world axis (the strip lies in the plane the axis is normal to).
     Axis([f32; 3]),
 }
 

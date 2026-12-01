@@ -18,7 +18,7 @@ use super::{
 };
 
 /// The template's version: part of every kernel key, bumped whenever the generated text changes.
-pub const TEMPLATE_VERSION: u32 = 4;
+pub const TEMPLATE_VERSION: u32 = 5;
 
 /// The first random stream of `Random` module arguments (`SPARX_ARGUMENT_STREAM` in Slang):
 /// argument `k` (in the descriptor's parameter order), component `c` draws stream
@@ -683,10 +683,14 @@ impl Text {
             Stage::Spawn => "sparx_spawn_particle",
             Stage::Update => "sparx_update_particle",
         };
+        let place = match stage {
+            Stage::Spawn => ", float sparx_place",
+            Stage::Update => "",
+        };
         let _ = writeln!(
             self.0,
             "\n// The {stage:?} stack.\nuint {name}(uint* pool, uint instance, uint slot, \
-             SparxEffectParams e, SparxCtx ctx)\n{{\n    uint a_{ALIVE} = 1u;"
+             SparxEffectParams e, SparxCtx ctx{place})\n{{\n    uint a_{ALIVE} = 1u;"
         );
         let simulated: BTreeSet<&str> = [Builtin::Age, Builtin::Position, Builtin::Velocity]
             .map(Builtin::name)
@@ -714,7 +718,9 @@ impl Text {
         for r in layout.regions() {
             let (ty, a) = (slang_type(r.ty), local(&r.name));
             match stage {
-                Stage::Spawn if r.builtin == Some(Builtin::Id) => {
+                Stage::Spawn
+                    if matches!(r.builtin, Some(Builtin::Id) | Some(Builtin::SpawnIndex)) =>
+                {
                     let _ = writeln!(self.0, "    uint {a} = ctx.id;");
                 }
                 Stage::Spawn => {
@@ -742,8 +748,10 @@ impl Text {
         }
         if needs.placed {
             self.push(
-                "    // World space: the stack's emitter-relative spawn, placed by the instance.\n    \
-                 a_position = sparx_transform_point(ctx, a_position);\n    \
+                "    // World space: the stack's emitter-relative spawn, placed by the instance at \
+                 `sparx_place` of\n    // its way from last tick's transform to this tick's.\n    \
+                 a_position = lerp(sparx_transform_previous_point(ctx, a_position), \
+                 sparx_transform_point(ctx, a_position), sparx_place);\n    \
                  a_velocity = sparx_transform_vector(ctx, a_velocity);\n",
             );
         }
@@ -843,7 +851,12 @@ void sparx_spawn(uint3 tid : SV_DispatchThreadID, uniform SparxSimPush push)
     sparx_buffer(push.alive)[base + sparx_counter(push, s, SPARX_ALIVE) + j] = slot;
     SparxEffectParams e = sparx_load_params(sparx_buffer(push.params), s * push.param_words);
     SparxCtx ctx = sparx_context(push, s, id, SPARX_RECORD_SPAWN_AGE);
-    sparx_spawn_particle(sparx_buffer(push.attributes), s, slot, e, ctx);
+    // Where along the instance's movement it spawns (`sim::SpawnPlacement`; `World` only).
+    uint trail = sparx_record(push, s, SPARX_RECORD_PLACE_TRAIL);
+    float sparx_place = j < trail
+        ? asfloat(sparx_record(push, s, SPARX_RECORD_PLACE_FIRST)) + float(j) * asfloat(sparx_record(push, s, SPARX_RECORD_PLACE_SPACING))
+        : asfloat(sparx_record(push, s, SPARX_RECORD_PLACE_REST));
+    sparx_spawn_particle(sparx_buffer(push.attributes), s, slot, e, ctx, sparx_place);
 }
 ";
 

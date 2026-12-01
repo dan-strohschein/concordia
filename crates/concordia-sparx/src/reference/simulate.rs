@@ -34,7 +34,7 @@ use crate::reference::modules::{
 use crate::reference::random::{
     RandomKey, sparx_argument_between, sparx_argument_between_i32, sparx_argument_random,
 };
-use crate::sim::{SpawnInputs, StepWindow, instance_params, spawn_count};
+use crate::sim::{SpawnInputs, StepWindow, instance_params, spawn_count, spawn_placement};
 
 /// How the reference runs an effect.
 #[derive(Debug, Clone, PartialEq)]
@@ -307,13 +307,16 @@ impl EmitterSim {
         let requested = spawn_count(&self.emitter, &inputs)
             .map_err(|e| unsupported(e.to_string()))?
             .saturating_add(bursts);
+        // Each step is a frame of one step: its odometer window is the frame's movement.
+        let place = spawn_placement(&self.emitter, &inputs, inputs.travelled)
+            .map_err(|e| unsupported(e.to_string()))?;
         let free = self.dead.len() as u32;
         let spawned = requested.min(free);
         self.counters.dropped = self.counters.dropped.wrapping_add(requested - spawned);
         for j in 0..spawned {
             let slot = self.dead[(free - 1 - j) as usize];
             let id = self.counters.spawned.wrapping_add(j);
-            self.spawn_particle(slot, id, step)?;
+            self.spawn_particle(slot, id, step, place.fraction(j))?;
             self.alive.push(slot);
         }
         self.dead.truncate((free - spawned) as usize);
@@ -334,9 +337,18 @@ impl EmitterSim {
     }
 
     /// The Spawn glue: every attribute at zero, `id` set, the Spawn stack.
-    fn spawn_particle(&mut self, slot: u32, id: u32, step: &Step) -> Result<(), ReferenceError> {
+    fn spawn_particle(
+        &mut self,
+        slot: u32,
+        id: u32,
+        step: &Step,
+        place: f32,
+    ) -> Result<(), ReferenceError> {
         let mut particle = blank(&self.layout);
         particle.insert(Builtin::Id.name().to_owned(), Value::U32(id));
+        if particle.contains_key(Builtin::SpawnIndex.name()) {
+            particle.insert(Builtin::SpawnIndex.name().to_owned(), Value::U32(id));
+        }
         let ctx = self.ctx(step, id, step.window.start);
         run_stack(
             &self.spawn,
@@ -348,7 +360,7 @@ impl EmitterSim {
         )?;
         particle.remove(ALIVE);
         if self.emitter.sim_space == SimSpace::World {
-            self.place(&mut particle)?;
+            self.place(&mut particle, place)?;
         }
         self.slots[slot as usize] = particle;
         Ok(())
@@ -383,8 +395,12 @@ impl EmitterSim {
     }
 
     /// The Spawn glue of a `World` emitter: the stack's emitter-relative position and velocity
-    /// placed by the instance's transform.
-    fn place(&self, particle: &mut BTreeMap<String, Value>) -> Result<(), ReferenceError> {
+    /// placed by the instance's transform, `place` of the way from last tick's to this tick's.
+    fn place(
+        &self,
+        particle: &mut BTreeMap<String, Value>,
+        place: f32,
+    ) -> Result<(), ReferenceError> {
         let t = self
             .mirrors
             .get::<TransformMirror>(TransformInterface::NAME)
@@ -397,7 +413,7 @@ impl EmitterSim {
         );
         particle.insert(
             Builtin::Position.name().to_owned(),
-            Value::Float3(t.point(p)),
+            Value::Float3(lerp3(t.previous_point(p), t.point(p), place)),
         );
         particle.insert(
             Builtin::Velocity.name().to_owned(),
@@ -670,4 +686,9 @@ fn mirrors(
     InterfaceRegistry::builtins()
         .mirrors(names, &inputs)
         .map_err(|e| unsupported(e.to_string()))
+}
+
+/// `lerp(a, b, t)` per component, as Slang's `lerp`.
+fn lerp3(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
+    std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t)
 }
