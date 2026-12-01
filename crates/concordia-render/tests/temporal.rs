@@ -420,6 +420,62 @@ fn taa_static_scene_converges_to_ssaa_reference() {
     goldens(&[("fence_taa", &taa), ("fence_no_aa", &aliased)]);
 }
 
+/// The fence yard's TAA after 32 still frames with `switches`: its FLIP against `reference`, and its
+/// flicker over the next 8 frames (testkit's metric over each pixel's luminance).
+fn still_yard(
+    r: &mut Renderer,
+    scene: &mut Scene,
+    reference: &Image,
+    switches: concordia_render::temporal::TemporalSwitches,
+) -> (f32, f32) {
+    r.set_temporal_switches(switches);
+    let first = converge(r, scene, own(Upscale::X1), 32);
+    let score = flip(reference, &first);
+    let mut frames = vec![first];
+    for _ in 0..8 {
+        frames.push(scene.render(r, YARD.0, YARD.1));
+    }
+    let luma = |image: &Image, i: usize| {
+        let p = &image.rgba[i * 4..i * 4 + 3];
+        0.2126 * f32::from(p[0]) + 0.7152 * f32::from(p[1]) + 0.0722 * f32::from(p[2])
+    };
+    let tracks: Vec<Vec<f32>> = (0..frames[0].rgba.len() / 4)
+        .map(|i| frames.iter().map(|f| luma(f, i)).collect())
+        .collect();
+    let flicker = concordia_testkit::flicker::temporal_flicker(&tracks).unwrap();
+    r.set_temporal_switches(Default::default());
+    (score.mean, flicker)
+}
+
+/// Still rejection (M10 10.5) rejects history only where it went stale: the still fence yard, with
+/// its sub-pixel wires and poles, converges as with it off (FLIP against the supersampled render
+/// at most 0.002 more) and flickers no more (at most 1.1 × the flicker with it off).
+#[test]
+fn still_scenes_keep_their_taa_convergence() {
+    use concordia_render::temporal::TemporalSwitches;
+    let Some(mut r) = renderer() else { return };
+    let mut scene = fence_yard();
+    let reference = supersampled(&mut r, &mut scene, YARD);
+    let before = TemporalSwitches {
+        still_rejection: false,
+        ..Default::default()
+    };
+    let (flip_before, flicker_before) = still_yard(&mut r, &mut scene, &reference, before);
+    let (flip_after, flicker_after) =
+        still_yard(&mut r, &mut scene, &reference, Default::default());
+    eprintln!(
+        "still fence yard: FLIP {flip_after:.4} (off {flip_before:.4}), flicker {flicker_after:.5} (off {flicker_before:.5})"
+    );
+    assert!(
+        flip_after <= flip_before + 0.002,
+        "convergence: FLIP {flip_after} against {flip_before} with still rejection off"
+    );
+    assert!(
+        flicker_after <= 1.1 * flicker_before,
+        "flicker {flicker_after} against {flicker_before} with still rejection off"
+    );
+}
+
 /// The own TAAU at 1.5× (48 frames) and 2.0× (64 frames) stays within FLIP 0.04 and 0.06 of the
 /// native TAA, and closer to the supersampled render than no anti-aliasing at the output size.
 #[test]
@@ -554,7 +610,7 @@ fn taa_no_ghosting_after_disocclusion() {
         };
         r.set_temporal_switches(concordia_render::temporal::TemporalSwitches {
             disocclusion,
-            reactive: true,
+            ..Default::default()
         });
         r.set_temporal(own(Upscale::X1));
         r.reset_motion_history();
@@ -589,7 +645,8 @@ fn taa_no_ghosting_after_disocclusion() {
 
 /// A bright translucent spark (a stand-in for M11's particles: blended draws write no motion)
 /// sweeps across the dark wall: the reactive mask keeps it from smearing (the trail behind it within
-/// 0.02 of the plain frame), and without the mask it smears (at least three times that).
+/// 0.02 of the plain frame), and without the mask it smears (at least three times that; with still
+/// rejection off too, since on the flat wall it clips the smear as well, M10 10.5).
 #[test]
 fn taa_reactive_mask_prevents_translucent_smearing() {
     let Some(mut r) = renderer() else { return };
@@ -607,8 +664,9 @@ fn taa_reactive_mask_prevents_translucent_smearing() {
         let size = Vec3::new(0.4, 0.4, 0.02);
         let id = scene.mesh("cube", spark, Vec3::new(-2.6, 1.0, -2.8), one, size);
         r.set_temporal_switches(concordia_render::temporal::TemporalSwitches {
-            disocclusion: true,
             reactive,
+            still_rejection: reactive,
+            ..Default::default()
         });
         r.set_temporal(own(Upscale::X1));
         r.reset_motion_history();
@@ -666,8 +724,8 @@ fn particles_write_the_reactive_mask() {
         let id = common::sparx::play(&mut scene, &effect, at(0), 0);
         common::sparx::steps(&mut r, 1, 1);
         r.set_temporal_switches(concordia_render::temporal::TemporalSwitches {
-            disocclusion: true,
             reactive,
+            ..Default::default()
         });
         r.set_temporal(own(Upscale::X1));
         r.reset_motion_history();

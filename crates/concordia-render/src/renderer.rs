@@ -3626,6 +3626,7 @@ impl Renderer {
             device: self.device.clone(),
             disocclusion: self.temporal_switches.disocclusion,
             reactive: self.temporal_switches.reactive,
+            still_rejection: self.temporal_switches.still_rejection,
         };
         let metalfx = job
             .scaler

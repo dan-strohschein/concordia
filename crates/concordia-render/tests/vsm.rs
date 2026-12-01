@@ -1156,14 +1156,54 @@ fn physical_pool_exhaustion_degrades_to_coarser_level_not_artifacts() {
     assert!(starved_pages > 0, "the pool really starved");
 }
 
-/// The error, along the path a box's shadow sweeps, of a TAA frame 4 frames after the box stops,
-/// against the converged image, under `technique`; and the same for a control run (the same frames,
-/// the box at its end all along).
-fn trailing_error(technique: ShadowTechnique) -> Option<(f32, f32)> {
-    use concordia_render::temporal::{Temporal, TemporalBackend};
+/// Errors of a moving shadow under TAA: a run's mean error per pixel (summed over RGB, 0–765)
+/// against the converged image, along the shadow's whole swept path and along its trail.
+#[derive(Debug, Clone, Copy)]
+struct Trail {
+    /// The whole path, 4 frames after the box stops, and a control run's (the box at its end all
+    /// along).
+    path: (f32, f32),
+    /// The path away from where the box stopped (the trail proper), and the control's.
+    trail: (f32, f32),
+}
+
+/// How far (pixels) from the box's final silhouette and shadow the trail starts: about two frames
+/// of its motion, the floor it uncovered last, whose history restarts.
+const NEAR_END: i32 = 8;
+
+/// The pixels where `a` and `b` differ (the shadow mask's red), grown by `grow` pixels.
+fn differing(a: &Image, b: &Image, grow: i32) -> Vec<bool> {
+    let (w, h) = (a.width as i32, a.height as i32);
+    let at = |x: i32, y: i32| (y * w + x) as usize * 4;
+    let mut out = vec![false; (w * h) as usize];
+    for y in 0..h {
+        for x in 0..w {
+            if a.rgba[at(x, y)] == b.rgba[at(x, y)] {
+                continue;
+            }
+            for (dx, dy) in (-grow..=grow).flat_map(|dy| (-grow..=grow).map(move |dx| (dx, dy))) {
+                let (u, v) = (x + dx, y + dy);
+                if (0..w).contains(&u) && (0..h).contains(&v) {
+                    out[(v * w + u) as usize] = true;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// A box slides over the floor for 12 frames and stops; the TAA frame 4 frames later against the
+/// converged image (M4 4.7b's measurement), under `technique`, with the resolve's still rejection
+/// on or off.
+fn trailing_error(technique: ShadowTechnique, still_rejection: bool) -> Option<Trail> {
+    use concordia_render::temporal::{Temporal, TemporalBackend, TemporalSwitches};
     let fresh = |temporal: bool| {
         let mut r = meshlet_renderers().into_iter().next()?;
         r.set_shadows(technique);
+        r.set_temporal_switches(TemporalSwitches {
+            still_rejection,
+            ..Default::default()
+        });
         if temporal {
             r.set_temporal(Temporal {
                 backend: TemporalBackend::own,
@@ -1177,14 +1217,24 @@ fn trailing_error(technique: ShadowTechnique) -> Option<(f32, f32)> {
     let (mut scene, ids) = yard_with_ids(Msaa::Off, true);
     let start = Vec3::new(-1.0, 0.5, -2.0);
     let end = Vec3::new(2.0, 0.5, -2.0);
-    move_to(&mut scene, ids.cube, start);
-    let at_start = scene.render_mode(&mut plain, SIZE.0, SIZE.1, ViewMode::shadow_mask);
-    move_to(&mut scene, ids.cube, end);
-    let at_end = scene.render_mode(&mut plain, SIZE.0, SIZE.1, ViewMode::shadow_mask);
+    let mut mask = |scene: &mut Scene, at| {
+        move_to(scene, ids.cube, at);
+        scene.render_mode(&mut plain, SIZE.0, SIZE.1, ViewMode::shadow_mask)
+    };
+    let away = mask(&mut scene, Vec3::new(0.0, 0.5, 100.0));
+    let at_start = mask(&mut scene, start);
+    let at_end = mask(&mut scene, end);
     let path: Vec<usize> = (0..(SIZE.0 * SIZE.1) as usize)
         .filter(|i| at_start.rgba[i * 4] != at_end.rgba[i * 4])
         .collect();
     assert!(path.len() > 50, "the shadow moves: {}", path.len());
+    let near_end = differing(&at_end, &away, NEAR_END);
+    let trail: Vec<usize> = path.iter().copied().filter(|&i| !near_end[i]).collect();
+    assert!(
+        trail.len() > 20,
+        "the trail is away from the end: {}",
+        trail.len()
+    );
     for _ in 0..32 {
         scene.render(&mut converged, SIZE.0, SIZE.1);
     }
@@ -1200,37 +1250,103 @@ fn trailing_error(technique: ShadowTechnique) -> Option<(f32, f32)> {
         move_to(&mut scene, ids.cube, at);
         moved = Some(scene.render(&mut taa, SIZE.0, SIZE.1));
     }
-    let error = |image: &Image| -> f32 {
-        path.iter()
+    let error = |image: &Image, pixels: &[usize]| -> f32 {
+        pixels
+            .iter()
             .map(|i| {
                 (0..3)
                     .map(|c| f32::from(image.rgba[i * 4 + c].abs_diff(truth.rgba[i * 4 + c])))
                     .sum::<f32>()
             })
             .sum::<f32>()
-            / path.len() as f32
+            / pixels.len() as f32
     };
-    Some((error(&moved?), error(&still?)))
+    let (moved, still) = (moved?, still?);
+    Some(Trail {
+        path: (error(&moved, &path), error(&still, &path)),
+        trail: (error(&moved, &trail), error(&still, &trail)),
+    })
 }
 
-/// A moving shadow ghosts no more under TAA with virtual shadow maps than with CSM (Q14): a box
-/// slides over the floor and stops; 4 frames later the error along its shadow's path, against the
-/// converged image, is at most 1.1 × CSM's (+1). The plan's bound (1.5 × the TAA-off error) failed
-/// for both techniques: 4.6's TAA leaves a trail behind any moving shadow (about 21 against a
-/// control's 0.5 four frames after the stop, about 15 after eight); that is a TAA follow-up, not
-/// something the shadow cache adds.
+/// `concordia_tests::known_gap` (the tests crate isn't a dependency): the swept path's known gap.
+#[path = "../../../tests/src/known_gap.rs"]
+#[allow(dead_code)]
+mod known_gap;
+
+/// The swept path's bar (S7: the error within 3 × the control's, judged as error − 3 × control
+/// ≤ 0) and its known gaps (`tests/golden/m4_reference/m10_taa_trail_gaps.ron`), on `backend`:
+/// `Ok` with a line for the log, or why it fails.
+fn judge_path(
+    backend: &str,
+    technique: &str,
+    (error, control): (f32, f32),
+) -> Result<String, String> {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/golden/m4_reference/m10_taa_trail_gaps.ron"
+    );
+    let gaps = known_gap::GateGaps::from_text(&std::fs::read_to_string(path).unwrap())?;
+    let bar = gaps.bar("swept_path")?;
+    let gap = bar.on_backend(backend).get(technique);
+    known_gap::judge(
+        technique,
+        error - 3.0 * control,
+        bar.limit,
+        gap,
+        gaps.margin,
+    )
+}
+
+/// A moving shadow leaves no trail under TAA (M10 S7, 10.5): a box slides over the floor and stops;
+/// 4 frames later, with CSM and with virtual shadow maps:
+/// - the trail (the swept path away from where the box stopped) is within 1 of the control run's
+///   error (the box at its end all along; per pixel, RGB summed, 0–765), and with the resolve's
+///   still rejection off it is back (over 5);
+/// - the whole path is within 3 × the control's, or within its known gap: where the box stopped,
+///   its own edges and the floor it uncovered last restart their history and have only 4 frames
+///   of samples (M7 7.0g);
+/// - VSM ghosts no more than CSM (Q14: at most 1.1 × CSM's, +1).
+///
+/// Before 10.5 the path measured about 21 (CSM 22.5, VSM 21.0) against a control's 0.5 (4.7b).
 #[test]
 fn moving_shadow_does_not_ghost_under_taa() {
-    let (Some((vsm, vsm_control)), Some((csm, csm_control))) = (
-        trailing_error(ShadowTechnique::vsm),
-        trailing_error(ShadowTechnique::csm),
+    let Some(backend) = meshlet_renderers()
+        .into_iter()
+        .next()
+        .map(|r| r.device().caps().backend)
+    else {
+        return;
+    };
+    let (Some(vsm), Some(csm), Some(off)) = (
+        trailing_error(ShadowTechnique::vsm, true),
+        trailing_error(ShadowTechnique::csm, true),
+        trailing_error(ShadowTechnique::csm, false),
     ) else {
         return;
     };
-    println!(
-        "trailing error: vsm {vsm:.2} (control {vsm_control:.2}), csm {csm:.2} (control {csm_control:.2})"
-    );
-    assert!(vsm <= csm * 1.1 + 1.0, "vsm {vsm} vs csm {csm}");
+    println!("vsm {vsm:?}\ncsm {csm:?}\ncsm without still rejection {off:?}");
+    let mut failures = Vec::new();
+    for (name, t) in [("csm", csm), ("vsm", vsm)] {
+        let (error, control) = t.trail;
+        if error > control + 1.0 {
+            failures.push(format!(
+                "{name}: the trail {error} against the control's {control}"
+            ));
+        }
+        match judge_path(backend.as_str(), name, t.path) {
+            Ok(note) => println!("swept path {note}"),
+            Err(e) => failures.push(format!("swept path {e}")),
+        }
+    }
+    if off.trail.0 <= 5.0 {
+        failures.push(format!(
+            "the companion: no trail without still rejection {off:?}"
+        ));
+    }
+    if vsm.path.0 > csm.path.0 * 1.1 + 1.0 {
+        failures.push(format!("vsm {vsm:?} vs csm {csm:?}"));
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
 }
 
 /// Regression goldens of the cache (4.7b, `tests/golden/m4_vsm/`): the still yard's kept pages

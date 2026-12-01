@@ -2,12 +2,14 @@
 // (luminance weighting, nearest-depth motion), Salvi 2016 (variance clipping, here weighted by
 // motion), Jimenez 2016 (5-tap Catmull-Rom history). Each frame contributes its sample nearest the
 // output pixel, weighted by how near it landed; the jitter's accumulation is the filter. `taa_resolve` runs per output pixel and writes the new history, which the
-// tonemap reads; `taa_keep_depth` keeps this frame's linear depth for next frame's disocclusion test.
+// tonemap reads; `taa_keep_depth` keeps this frame's linear depth, motion and still-edge memory for
+// next frame's disocclusion test and still rejection (M10 10.5).
 import bindless;
 
 // color: the internal HDR (alpha: the reactive mask, blended coverage); depth: reverse-Z; motion:
 // now minus then in UV; history / prev_depth: last frame's (sampled); out: the new history
-// (storage); flags: bit 0 there is history, bit 1 disocclusion test, bit 2 reactive mask; jitter:
+// (storage); flags: bit 0 there is history, bit 1 disocclusion test, bit 2 reactive mask, bit 3
+// still rejection; jitter:
 // this frame's offset in input pixels (x right, y down); depth_terms linearize depth:
 // z = -(x·d + y) / (z·d + w).
 struct TaaPush {
@@ -18,12 +20,14 @@ struct TaaPush {
     float4 depth_terms;
 };
 
-// depth and motion: the internal targets; out: their size, (linear depth, motion in pixels).
-struct KeepPush { uint depth; uint motion; uint out; uint width; uint height; uint pad0; uint pad1; uint pad2; float4 depth_terms; };
+// depth and motion: the internal targets; prev: last frame's kept (sampled); out: their size,
+// (linear depth, motion in pixels, still-edge memory).
+struct KeepPush { uint depth; uint motion; uint out; uint width; uint height; uint prev; uint has_prev; uint pad; float4 depth_terms; };
 
 static const uint HAS_HISTORY = 1;
 static const uint DISOCCLUSION = 2;
 static const uint REACTIVE = 4;
+static const uint STILL_REJECTION = 8;
 // A gap past this fraction of the depth (plus a little per pixel of motion) is a disocclusion.
 static const float DEPTH_GAP = 0.01;
 static const float DEPTH_GAP_PER_PIXEL = 0.002;
@@ -34,6 +38,14 @@ static const float GAMMA = 1.0;
 static const float KERNEL = 2.29;
 // Motion (output pixels) from which history is fully clipped.
 static const float STILL_PIXELS = 1.0;
+// Still rejection (M10 10.5): a still pixel is clipped unless a still depth edge was near it
+// lately. A depth edge is a second difference past EDGE_RATIO of the larger step (plus EDGE_EPS of
+// the depth); its memory decays by EDGE_DECAY a frame (a sub-pixel wire the jitter hits once a
+// cycle stays remembered), and below EDGE_FORGOTTEN it no longer protects the history.
+static const float EDGE_RATIO = 0.5;
+static const float EDGE_EPS = 1e-4;
+static const float EDGE_DECAY = 0.85;
+static const float EDGE_FORGOTTEN = 0.25;
 
 float luma(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 // Karis' luminance weighting: bright samples count less, so they can't flicker.
@@ -85,6 +97,28 @@ float3 clip_to_box(float3 h, float3 lo, float3 hi) {
     return m > 1.0 ? centre + d / m : h;
 }
 
+// Whether a 3 × 3 of reverse-Z depths `d` (row by row) has a depth edge or crease, where sub-pixel
+// geometry can hide from a frame's samples: a plane's depth is affine on screen, so its second
+// differences are zero.
+bool depth_edge(float d[9]) {
+    bool edge = false;
+    [ForceUnroll]
+    for (int a = 0; a < 4; a++) {
+        float lo = d[a]; float hi = d[8 - a];
+        float step = max(abs(lo - d[4]), abs(hi - d[4]));
+        edge = edge || abs(lo + hi - 2.0 * d[4]) > EDGE_RATIO * step + EDGE_EPS * d[4];
+    }
+    return edge;
+}
+
+// Last frame's edge memory (kept depth's blue) around `at`, in input pixels: the largest of its 3 × 3.
+float edge_memory(uint kept, int2 at, float2 size) {
+    float m = 0.0;
+    [ForceUnroll]
+    for (int k = 0; k < 9; k++) { m = max(m, load(kept, at + int2(k % 3 - 1, k / 3 - 1), size).b); }
+    return m;
+}
+
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void taa_resolve(uint3 id : SV_DispatchThreadID, uniform TaaPush push) {
@@ -94,10 +128,11 @@ void taa_resolve(uint3 id : SV_DispatchThreadID, uniform TaaPush push) {
     // pixel i's sample shows the scene at i + 0.5 − jitter.
     float2 ip = uv * push.input_size;
     int2 nearest = int2(floor(ip + push.jitter));
-    float3 current = 0.0; float best = -1.0; bool bad = false;
+    float3 current = 0.0; float best = -1.0; bool bad = false; bool bad_near = false;
     float3 m1 = 0.0; float3 m2 = 0.0;
     float closest = -1.0; int2 front = nearest; float farthest = 2.0;
     float reactive = 0.0;
+    float depths[9];
     [ForceUnroll]
     for (int k = 0; k < 9; k++) {
         int2 p = nearest + int2(k % 3 - 1, k / 3 - 1);
@@ -106,9 +141,11 @@ void taa_resolve(uint3 id : SV_DispatchThreadID, uniform TaaPush push) {
         float2 d = float2(p) + 0.5 - push.jitter - ip;
         float w = exp(-KERNEL * dot(d, d));
         if (w > best) { best = w; current = c; bad = !finite3(s.rgb); }
+        bad_near = bad_near || !finite3(s.rgb);
         float3 y = to_ycocg(c);
         m1 += y; m2 += y * y;
         float depth = load(push.depth, p, push.input_size).r;
+        depths[k] = depth;
         if (depth > closest) { closest = depth; front = p; }
         farthest = min(farthest, depth);
         reactive = max(reactive, s.a);
@@ -162,9 +199,23 @@ void taa_resolve(uint3 id : SV_DispatchThreadID, uniform TaaPush push) {
             bool behind = far - then_far5 > tolerance || then_far - far5 > tolerance;
             stale = max(saturate(then_moving / STILL_PIXELS), behind ? 1.0 : 0.0);
         }
+        // (Not on a frame whose neighbourhood has non-finite samples: its box says nothing.)
+        if ((push.flags & STILL_REJECTION) != 0 && !bad_near) {
+            int2 at = int2(prev * push.input_size);
+            // The lighting changed under a still surface (a shadow slid off it): with no depth
+            // edge here now or lately, nothing sub-pixel can be hiding, so clipping is safe.
+            float memory = depth_edge(depths) ? 1.0 : edge_memory(push.prev_depth, at, push.input_size);
+            stale = max(stale, 1.0 - saturate(memory / EDGE_FORGOTTEN));
+            // Just stopped: history made while this surface moved was resampled every frame
+            // (blurred), so it starts again once the surface is still.
+            float was = load(push.prev_depth, at, push.input_size).g;
+            float now = length(motion * push.input_size);
+            count *= 1.0 - saturate(was / STILL_PIXELS) * (1.0 - saturate(now / STILL_PIXELS));
+        }
         // Clipping erases sub-pixel features (a thin wire the jitter misses this frame leaves an
         // empty neighbourhood), so a still pixel keeps its history: only motion makes it stale
-        // (disocclusion and the reactive mask cover the rest). Full clipping from STILL_PIXELS.
+        // (disocclusion, the reactive mask and still rejection cover the rest). Full clipping from
+        // STILL_PIXELS.
         float3 clipped = from_ycocg(clip_to_box(to_ycocg(history), mean - GAMMA * sigma, mean + GAMMA * sigma));
         float moving = max(saturate(length(motion * push.output_size) / STILL_PIXELS), stale);
         history = lerp(history, clipped, moving);
@@ -188,9 +239,23 @@ void taa_resolve(uint3 id : SV_DispatchThreadID, uniform TaaPush push) {
 [numthreads(8, 8, 1)]
 void taa_keep_depth(uint3 id : SV_DispatchThreadID, uniform KeepPush push) {
     if (id.x >= push.width || id.y >= push.height) { return; }
-    float d = g_textures.tex[push.depth].Load(int3(int2(id.xy), 0)).r;
-    float2 m = g_textures.tex[push.motion].Load(int3(int2(id.xy), 0)).xy * float2(push.width, push.height);
-    g_storage.tex[push.out][id.xy] = float4(linear_depth(push.depth_terms, d), length(m), 0.0, 0.0);
+    float2 size = float2(push.width, push.height);
+    int2 p = int2(id.xy);
+    float d[9]; float moving = 0.0;
+    [ForceUnroll]
+    for (int k = 0; k < 9; k++) {
+        int2 q = p + int2(k % 3 - 1, k / 3 - 1);
+        d[k] = load(push.depth, q, size).r;
+        moving = max(moving, length(load(push.motion, q, size).xy * size));
+    }
+    float2 m = load(push.motion, p, size).xy * size;
+    // The edge memory: 1 at a still depth edge (a moving one's pixels are clipped anyway), else
+    // last frame's at the reprojected pixel, decayed.
+    float2 then = float2(p) + 0.5 - m;
+    bool seen = push.has_prev != 0 && all(then >= 0.0) && all(then < size);
+    float memory = seen ? load(push.prev, int2(then), size).b * EDGE_DECAY : 0.0;
+    if (moving < STILL_PIXELS && depth_edge(d)) { memory = 1.0; }
+    g_storage.tex[push.out][id.xy] = float4(linear_depth(push.depth_terms, d[4]), length(m), memory, 0.0);
 }
 
 // The reactive mask MetalFX reads (4.6b): this frame's HDR alpha (the blended coverage) into an
