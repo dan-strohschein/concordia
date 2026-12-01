@@ -219,6 +219,12 @@ impl EngineModule for VfxModule {
         sync_effects(engine);
     }
 
+    /// Watched edits reach the play world's effects without a tick (a no-op while the asset
+    /// database's revision stands still).
+    fn poll(&self, engine: &mut Engine) {
+        sync_effects(engine);
+    }
+
     fn start_play_in(&self, engine: &mut Engine, world: &mut World) -> Result<PlaySetup, ApiError> {
         let kernels = self.lock().generations();
         Ok(play_setup_with(

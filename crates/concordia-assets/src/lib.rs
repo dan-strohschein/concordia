@@ -39,7 +39,7 @@ pub use data::{
     MeshData, MeshRenderer, Mobility, PieceRenderer, SkinData, Skinned, TextureData, TextureFormat,
     validate_events,
 };
-pub use db::{AssetDb, AssetInfo, ImportReport, prefab_doc};
+pub use db::{AssetDb, AssetInfo, FileChanges, ImportReport, prefab_doc};
 pub use embedding::{
     Deformed, Embedded, Embedding, corners as triangle_corners, triangle_normal, vertex_normals,
 };
@@ -63,7 +63,9 @@ pub use material_method::{
 pub use meshlet_stats::{
     AssetMeshletStats, AssetMeshletStatsParams, AssetMeshletStatsResult, MeshMeshlets,
 };
-pub use module::{AssetImport, AssetImportParams, AssetImportResult, AssetList, AssetsModule};
+pub use module::{
+    AssetImport, AssetImportParams, AssetImportResult, AssetList, AssetsModule, WatchFactory,
+};
 pub use prefab_method::PrefabInstantiate;
 pub use reference::AssetRef;
 pub use sidecar::{Provenance, Sidecar};

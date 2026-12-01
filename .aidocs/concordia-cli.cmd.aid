@@ -58,7 +58,7 @@
 @type Duration
 @value Duration::from_secs(30)
 @source_file crates/concordia-cli/src/cmd/run.rs
-@source_line 114
+@source_line 117
 
 ---
 
@@ -67,7 +67,7 @@
 @type Duration
 @value Duration::from_secs(30)
 @source_file crates/concordia-cli/src/cmd/run.rs
-@source_line 128
+@source_line 131
 
 ---
 
@@ -500,7 +500,7 @@
   done: Arc[AtomicBool] — Set when the bench has finished, which closes the window
 @implements [Debug, Clone]
 @source_file crates/concordia-cli/src/cmd/run.rs
-@source_line 118
+@source_line 121
 
 ---
 
@@ -520,7 +520,7 @@
 @methods call, attach, detach, present, opened, play, event, cursor
 @implements [WindowApp]
 @source_file crates/concordia-cli/src/cmd/run.rs
-@source_line 131
+@source_line 134
 
 ---
 
@@ -528,7 +528,7 @@
 @sig (self, method: str, params: Value) -> Value ! Failure
 @calls [concordia-api.EngineHandle.call, api_failure]
 @source_file crates/concordia-cli/src/cmd/run.rs
-@source_line 147
+@source_line 150
 
 ---
 
@@ -537,7 +537,7 @@
 @sig (mut self, view: NativeView) -> None ! Failure
 @calls [concordia-cli.Failure.usage, concordia-rhi-metal.layer_for_view, concordia-api.EngineHandle.run, concordia-render.attach_surface, api_failure, vulkan_target]
 @source_file crates/concordia-cli/src/cmd/run.rs
-@source_line 155
+@source_line 158
 
 ---
 
@@ -546,7 +546,7 @@
 @sig (mut self) -> None
 @calls [concordia-api.EngineHandle.run]
 @source_file crates/concordia-cli/src/cmd/run.rs
-@source_line 192
+@source_line 195
 
 ---
 
@@ -555,7 +555,7 @@
 @sig (self) -> None ! Failure
 @calls [Viewer.call]
 @source_file crates/concordia-cli/src/cmd/run.rs
-@source_line 208
+@source_line 211
 
 ---
 
@@ -563,7 +563,7 @@
 @sig (mut self, width: u32, height: u32, view: NativeView?) -> None ! Failure
 @calls [renders, Viewer.attach, concordia-app.Player.new, Viewer.present, latency_bench]
 @source_file crates/concordia-cli/src/cmd/run.rs
-@source_line 218
+@source_line 221
 
 ---
 
@@ -572,7 +572,7 @@
 @sig (mut self, event: WindowEvent) -> None ! Failure
 @calls [concordia-api.EngineHandle.call, concordia-app.Player.event, api_failure]
 @source_file crates/concordia-cli/src/cmd/run.rs
-@source_line 246
+@source_line 249
 
 ---
 
@@ -581,7 +581,7 @@
 @calls [Viewer.detach, Viewer.opened, Viewer.play, Viewer.present]
 @trait_impl WindowApp
 @source_file crates/concordia-cli/src/cmd/run.rs
-@source_line 261
+@source_line 264
 
 ---
 
@@ -589,7 +589,7 @@
 @sig (self) -> CursorIcon
 @trait_impl WindowApp
 @source_file crates/concordia-cli/src/cmd/run.rs
-@source_line 309
+@source_line 312
 
 ---
 
@@ -913,7 +913,7 @@
 @sig async () -> None ! Failure
 @calls [concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/headless.rs
-@source_line 73
+@source_line 74
 
 ---
 
@@ -1120,7 +1120,7 @@
 @purpose The Vulkan surface target for a Linux window (`None` for an AppKit view, which Metal draws into through its own layer)
 @sig (view: NativeView) -> SurfaceTarget?
 @source_file crates/concordia-cli/src/cmd/run.rs
-@source_line 319
+@source_line 322
 
 ---
 
@@ -1129,7 +1129,7 @@
 @sig (handle: EngineHandle, runtime: Runtime) -> bool
 @calls [concordia-api.EngineHandle.run]
 @source_file crates/concordia-cli/src/cmd/run.rs
-@source_line 330
+@source_line 333
 
 ---
 
@@ -1138,7 +1138,7 @@
 @sig (handle: EngineHandle, bench: Bench) -> usize ! str
 @calls [concordia-api.EngineHandle.run, concordia-api.EngineHandle.open_session, concordia-api.EngineHandle.call, wait_for, submitted, unix_ms, presented]
 @source_file crates/concordia-cli/src/cmd/run.rs
-@source_line 338
+@source_line 341
 
 ---
 
@@ -1146,7 +1146,7 @@
 @purpose Polls `done` every 50 ms until it holds, failing after `limit`
 @sig (limit: Duration, done: fn() -> Result[bool, str]) -> None ! str
 @source_file crates/concordia-cli/src/cmd/run.rs
-@source_line 391
+@source_line 394
 
 ---
 
@@ -1154,7 +1154,7 @@
 @purpose How many logged frames have `field` set
 @sig (stats: Value, field: str) -> usize
 @source_file crates/concordia-cli/src/cmd/run.rs
-@source_line 403
+@source_line 406
 
 ---
 
@@ -1163,7 +1163,7 @@
 @sig (stats: Value) -> usize
 @calls [frames_with]
 @source_file crates/concordia-cli/src/cmd/run.rs
-@source_line 410
+@source_line 413
 
 ---
 
@@ -1172,14 +1172,14 @@
 @sig (stats: Value) -> usize
 @calls [frames_with]
 @source_file crates/concordia-cli/src/cmd/run.rs
-@source_line 415
+@source_line 418
 
 ---
 
 @fn unix_ms
 @sig () -> f64
 @source_file crates/concordia-cli/src/cmd/run.rs
-@source_line 419
+@source_line 422
 
 ---
 

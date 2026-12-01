@@ -4,8 +4,17 @@
 @lang rust
 @version 0.0.0
 @purpose The composition root: a project's manifest (`concordia.toml`) and the engine modules it runs with
-@depends [concordia-ai, concordia-anim, concordia-api, concordia-api/transport, concordia-assets, concordia-audio, concordia-cloth, concordia-core, concordia-destruction, concordia-gen, concordia-input, concordia-material, concordia-nav, concordia-pathtrace, concordia-physics, concordia-render, concordia-render-types, concordia-render/sparx, concordia-replay, concordia-rhi-select, concordia-scene, concordia-scripting, concordia-sparx/engine, concordia-studio, concordia-terra-crowd, concordia-ui]
+@depends [concordia-ai, concordia-anim, concordia-api, concordia-api/transport, concordia-assets, concordia-audio, concordia-cloth, concordia-core, concordia-destruction, concordia-gen, concordia-input, concordia-material, concordia-nav, concordia-pathtrace, concordia-physics, concordia-platform, concordia-render, concordia-render-types, concordia-render/sparx, concordia-replay, concordia-rhi-select, concordia-scene, concordia-scripting, concordia-sparx/engine, concordia-studio, concordia-terra-crowd, concordia-ui]
 @aid_version 0.2
+
+---
+
+@const WATCH_DEBOUNCE
+@purpose How long the file watcher waits for a burst of writes (an editor's save) to settle
+@type Duration
+@value std::time::Duration::from_millis(150)
+@source_file crates/concordia-app/src/project.rs
+@source_line 42
 
 ---
 
@@ -643,7 +652,8 @@
   root: PathBuf — Project root
   manifest: Manifest — `concordia.toml` (defaults if the file is absent)
   caps_mask: CapsMask? — Features hidden from the devices the modules open (`None`: `CONCORDIA_CAPS_MASK`'s)
-@methods load, engine_config, engine_config_for, input_map, main_camera_ev100, closure_budget, backend_choice, render_backend, render_backend_with, with_caps_mask, device_factory, vfx_module, modules, modules_for, audio_settings, audio_module, scripts_config
+  watch_files: bool — Whether `[assets]` watches the project's files (`concordia run`, headless and MCP engines; off by default, so tests...
+@methods load, engine_config, engine_config_for, input_map, main_camera_ev100, closure_budget, backend_choice, render_backend, render_backend_with, with_file_watching, with_caps_mask, device_factory, vfx_module, modules, modules_for, audio_settings, audio_module, scripts_config
 @implements [Debug, Clone]
 @source_file crates/concordia-app/src/project.rs
 @source_line 29
@@ -655,7 +665,7 @@
 @sig (root: Path) -> Project ! AppError
 @calls [parse, manifest_error, inside, check_scripts, closure_budget]
 @source_file crates/concordia-app/src/project.rs
-@source_line 64
+@source_line 92
 
 ---
 
@@ -664,7 +674,7 @@
 @sig (self) -> EngineConfig ! AppError
 @calls [Project.engine_config_for]
 @source_file crates/concordia-app/src/project.rs
-@source_line 91
+@source_line 120
 
 ---
 
@@ -673,7 +683,7 @@
 @sig (self, playback: Playback) -> EngineConfig ! AppError
 @calls [concordia-api.EngineConfig.new, concordia-core.TickRate.from_hz, manifest_error, Project.modules_for]
 @source_file crates/concordia-app/src/project.rs
-@source_line 96
+@source_line 125
 
 ---
 
@@ -682,7 +692,7 @@
 @sig (self) -> InputMap ! AppError
 @calls [concordia-input.InputMap.parse]
 @source_file crates/concordia-app/src/project.rs
-@source_line 115
+@source_line 144
 
 ---
 
@@ -691,7 +701,7 @@
 @sig (self) -> f32?
 @calls [concordia-scene.read_components, concordia-render-types.pick_camera]
 @source_file crates/concordia-app/src/project.rs
-@source_line 129
+@source_line 158
 
 ---
 
@@ -700,7 +710,7 @@
 @sig (self) -> ClosureBudget?
 @calls [closure_budget]
 @source_file crates/concordia-app/src/project.rs
-@source_line 153
+@source_line 182
 
 ---
 
@@ -708,7 +718,7 @@
 @purpose The project's `[render] backend` (`auto` without one)
 @sig (self) -> BackendChoice
 @source_file crates/concordia-app/src/project.rs
-@source_line 161
+@source_line 190
 
 ---
 
@@ -717,7 +727,7 @@
 @sig (self) -> Backend ! AppError
 @calls [Project.render_backend_with]
 @source_file crates/concordia-app/src/project.rs
-@source_line 170
+@source_line 199
 
 ---
 
@@ -726,7 +736,15 @@
 @sig (self, env: str?) -> Backend ! AppError
 @calls [concordia-rhi-select.choose, Project.backend_choice]
 @source_file crates/concordia-app/src/project.rs
-@source_line 176
+@source_line 205
+
+---
+
+@fn Project.with_file_watching
+@purpose [`Project`] watching its files (`true`) or not: re-imports, and the reloads they drive, follow edits without...
+@sig (self, watch: bool) -> Project
+@source_file crates/concordia-app/src/project.rs
+@source_line 214
 
 ---
 
@@ -734,7 +752,7 @@
 @purpose [`Project`] with `mask`'s features hidden from the devices its modules open, whatever `CONCORDIA_CAPS_MASK` says...
 @sig (self, mask: CapsMask) -> Project
 @source_file crates/concordia-app/src/project.rs
-@source_line 185
+@source_line 221
 
 ---
 
@@ -743,7 +761,7 @@
 @sig (self, backend: Backend) -> DeviceFactory
 @calls [concordia-rhi-select.new_headless_masked, concordia-rhi-select.new_headless]
 @source_file crates/concordia-app/src/project.rs
-@source_line 191
+@source_line 227
 
 ---
 
@@ -752,7 +770,7 @@
 @sig (self, settings: VfxSettings) -> VfxModule ! AppError
 @calls [concordia-sparx/engine.VfxModule.new, concordia-sparx/engine.VfxModule.with_requirements, Project.render_backend, concordia-render/sparx.vfx_compiler, concordia-sparx/engine.VfxModule.with_compiler]
 @source_file crates/concordia-app/src/project.rs
-@source_line 202
+@source_line 238
 
 ---
 
@@ -761,16 +779,16 @@
 @sig (self) -> [Arc[dyn EngineModule]] ! AppError
 @calls [Project.modules_for]
 @source_file crates/concordia-app/src/project.rs
-@source_line 229
+@source_line 265
 
 ---
 
 @fn Project.modules_for
 @purpose [`Project::modules`] for `playback`
 @sig (self, playback: Playback) -> [Arc[dyn EngineModule]] ! AppError
-@calls [concordia-input.InputModule.new, Project.input_map, concordia-physics.PhysicsSettings.default, concordia-physics.PhysicsModule.new, concordia-nav.NavModule.with_plans_per_tick, concordia-terra-crowd.CrowdModule.new, asset_importers, concordia-assets.AssetsModule.new, Project.main_camera_ev100, concordia-anim.AnimModule.new, concordia-ai.AiModule.new, Project.audio_module, Project.vfx_module, concordia-ui.UiModule.new, concordia-ui.UiModule.with_lens, Project.render_backend, Project.device_factory, concordia-render.RenderModule.new, concordia-render.RenderModule.with_closure_budget, Project.closure_budget, concordia-render.RenderModule.with_perf_mode, concordia-render.RenderModule.with_meshlets, concordia-render.RenderModule.with_culling, concordia-render.RenderModule.with_temporal, concordia-render.RenderModule.with_shadows, concordia-render.RenderModule.with_gi, concordia-render.RenderModule.with_fog, concordia-pathtrace.PathTraceModule.new, concordia-studio.StudioModule.new, concordia-gen.GenModule.new, concordia-cloth.ClothModule.new, concordia-destruction.DestructionModule.new, concordia-replay.ReplayModule.new, concordia-replay.ReplayModule.with_factory, concordia-scripting.ScriptsModule.new, Project.scripts_config]
+@calls [concordia-input.InputModule.new, Project.input_map, concordia-physics.PhysicsSettings.default, concordia-physics.PhysicsModule.new, concordia-nav.NavModule.with_plans_per_tick, concordia-terra-crowd.CrowdModule.new, asset_importers, concordia-assets.AssetsModule.new, watch_project, Project.main_camera_ev100, concordia-anim.AnimModule.new, concordia-ai.AiModule.new, Project.audio_module, Project.vfx_module, concordia-ui.UiModule.new, concordia-ui.UiModule.with_lens, Project.render_backend, Project.device_factory, concordia-render.RenderModule.new, concordia-render.RenderModule.with_closure_budget, Project.closure_budget, concordia-render.RenderModule.with_perf_mode, concordia-render.RenderModule.with_meshlets, concordia-render.RenderModule.with_culling, concordia-render.RenderModule.with_temporal, concordia-render.RenderModule.with_shadows, concordia-render.RenderModule.with_gi, concordia-render.RenderModule.with_fog, concordia-pathtrace.PathTraceModule.new, concordia-studio.StudioModule.new, concordia-gen.GenModule.new, concordia-cloth.ClothModule.new, concordia-destruction.DestructionModule.new, concordia-replay.ReplayModule.new, concordia-replay.ReplayModule.with_factory, concordia-scripting.ScriptsModule.new, Project.scripts_config]
 @source_file crates/concordia-app/src/project.rs
-@source_line 234
+@source_line 270
 
 ---
 
@@ -779,7 +797,7 @@
 @sig (self, playback: Playback) -> AudioSettings? ! AppError
 @calls [manifest_error, concordia-audio.BusLayout.default, inside, concordia-audio.read_buses]
 @source_file crates/concordia-app/src/project.rs
-@source_line 389
+@source_line 429
 
 ---
 
@@ -788,7 +806,7 @@
 @sig (self, playback: Playback) -> AudioModule ! AppError
 @calls [Project.audio_settings, concordia-audio.AudioModule.new, manifest_error]
 @source_file crates/concordia-app/src/project.rs
-@source_line 434
+@source_line 474
 
 ---
 
@@ -797,7 +815,28 @@
 @sig (self, scripts: ScriptsSection) -> ScriptsConfig
 @calls [concordia-scripting.ScriptsConfig.for_project]
 @source_file crates/concordia-app/src/project.rs
-@source_line 441
+@source_line 481
+
+---
+
+@type PlatformChanges
+@kind newtype
+@purpose `concordia-platform`'s watcher as the asset database's change source
+@fields
+  0: FileWatcher
+@methods drain
+@implements [FileChanges]
+@source_file crates/concordia-app/src/project.rs
+@source_line 45
+
+---
+
+@fn PlatformChanges.drain
+@sig (mut self) -> [PathBuf]
+@calls [concordia-platform.FileWatcher.try_iter]
+@trait_impl FileChanges
+@source_file crates/concordia-app/src/project.rs
+@source_line 48
 
 ---
 
@@ -809,7 +848,7 @@
   | Windowed — `concordia run`: audio plays on the default device
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default]
 @source_file crates/concordia-app/src/project.rs
-@source_line 54
+@source_line 82
 
 ---
 
@@ -978,11 +1017,20 @@
 
 ---
 
+@fn watch_project
+@purpose The asset database's watcher: the project root, debounced, without build output or the DDC
+@sig () -> WatchFactory
+@calls [concordia-platform.FileWatcher.new]
+@source_file crates/concordia-app/src/project.rs
+@source_line 54
+
+---
+
 @fn model_importers
 @purpose The model importers every project registers (glTF, FBX), beside the built-in image and material ones
 @sig () -> [Arc[dyn Importer]]
 @source_file crates/concordia-app/src/project.rs
-@source_line 39
+@source_line 67
 
 ---
 
@@ -991,7 +1039,7 @@
 @sig () -> [Arc[dyn Importer]]
 @calls [model_importers, concordia-audio.importers, concordia-ui.importers]
 @source_file crates/concordia-app/src/project.rs
-@source_line 44
+@source_line 72
 
 ---
 
@@ -1000,7 +1048,7 @@
 @sig (render: RenderSection) -> ClosureBudget? ! str
 @calls [concordia-material.ClosureBudget.new]
 @source_file crates/concordia-app/src/project.rs
-@source_line 461
+@source_line 501
 
 ---
 
@@ -1009,7 +1057,7 @@
 @sig (scripts: ScriptsSection) -> None ! str
 @calls [inside]
 @source_file crates/concordia-app/src/project.rs
-@source_line 475
+@source_line 515
 
 ---
 
@@ -1017,14 +1065,14 @@
 @sig (text: str, path: Path) -> Manifest ! AppError
 @calls [manifest_error]
 @source_file crates/concordia-app/src/project.rs
-@source_line 485
+@source_line 525
 
 ---
 
 @fn manifest_error
 @sig (path: Path, message: str) -> AppError
 @source_file crates/concordia-app/src/project.rs
-@source_line 489
+@source_line 529
 
 ---
 
@@ -1032,7 +1080,7 @@
 @purpose A project-relative path must not be absolute or climb out with `..`.
 @sig (rel: str) -> None ! str
 @source_file crates/concordia-app/src/project.rs
-@source_line 497
+@source_line 537
 
 ---
 
@@ -1041,7 +1089,7 @@
 @sig (dir: Path, threads: NonZeroUsize) -> Engine ! ApiError
 @calls [concordia-api.ApiError.new, Project.load, concordia-api.Engine.new]
 @source_file crates/concordia-app/src/project.rs
-@source_line 513
+@source_line 553
 
 ---
 

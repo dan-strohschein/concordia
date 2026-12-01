@@ -35,8 +35,9 @@ pub(crate) struct Args {
 
 pub(crate) async fn run(args: Args) -> Result<(), Failure> {
     let log = init(&LogConfig::from_env()).map_err(|e| Failure::usage(e.to_string()))?;
+    // A served engine follows edits to the project's files (re-imports and VFX reloads).
     let mut config = concordia_app::Project::load(&args.project)
-        .and_then(|p| p.engine_config())
+        .and_then(|p| p.with_file_watching(true).engine_config())
         .map_err(|e| Failure::usage(e.to_string()))?;
     config.deterministic_ids = args.deterministic_ids;
     config.log_ring = Some(Arc::clone(log.ring()));

@@ -33,6 +33,34 @@ pub struct Project {
     pub manifest: Manifest,
     /// Features hidden from the devices the modules open (`None`: `CONCORDIA_CAPS_MASK`'s).
     pub caps_mask: Option<concordia_rhi::CapsMask>,
+    /// Whether `[assets]` watches the project's files (`concordia run`, headless and MCP engines;
+    /// off by default, so tests and one-shot commands open no watcher).
+    pub watch_files: bool,
+}
+
+/// How long the file watcher waits for a burst of writes (an editor's save) to settle.
+pub const WATCH_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(150);
+
+/// `concordia-platform`'s watcher as the asset database's change source.
+struct PlatformChanges(concordia_platform::FileWatcher);
+
+impl concordia_assets::FileChanges for PlatformChanges {
+    fn drain(&mut self) -> Vec<PathBuf> {
+        self.0.try_iter().map(|c| c.path).collect()
+    }
+}
+
+/// The asset database's watcher: the project root, debounced, without build output or the DDC.
+fn watch_project() -> concordia_assets::WatchFactory {
+    Arc::new(|root: &Path| {
+        concordia_platform::FileWatcher::new(
+            root,
+            WATCH_DEBOUNCE,
+            &concordia_platform::FileWatcher::DEFAULT_IGNORES,
+        )
+        .map(|w| Box::new(PlatformChanges(w)) as Box<dyn concordia_assets::FileChanges>)
+        .map_err(|e| e.to_string())
+    })
 }
 
 /// The model importers every project registers (glTF, FBX), beside the built-in image and material ones.
@@ -84,6 +112,7 @@ impl Project {
             root: root.to_path_buf(),
             manifest,
             caps_mask: None,
+            watch_files: false,
         })
     }
 
@@ -180,6 +209,13 @@ impl Project {
         Ok(concordia_rhi_select::choose(env, self.backend_choice())?)
     }
 
+    /// [`Project`] watching its files (`true`) or not: re-imports, and the reloads they drive,
+    /// follow edits without `asset.import`.
+    pub fn with_file_watching(mut self, watch: bool) -> Self {
+        self.watch_files = watch;
+        self
+    }
+
     /// [`Project`] with `mask`'s features hidden from the devices its modules open, whatever
     /// `CONCORDIA_CAPS_MASK` says (tests run each fallback path in one process; M9 9.10a2).
     pub fn with_caps_mask(mut self, mask: concordia_rhi::CapsMask) -> Self {
@@ -259,6 +295,10 @@ impl Project {
                 .fold(AssetsModule::new(&self.root), AssetsModule::with_importer);
             // Imported emission converts at the main camera's exposure unless a sidecar says
             // otherwise (ADR-0102).
+            let assets = match self.watch_files {
+                true => assets.with_watch(watch_project()),
+                false => assets,
+            };
             let assets = match self.main_camera_ev100() {
                 Some(ev) => {
                     assets.with_setting_default("emissive_reference_ev100", serde_json::json!(ev))
