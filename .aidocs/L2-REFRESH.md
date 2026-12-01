@@ -15,8 +15,8 @@ aid-gen-l2 stale --aid .aidocs/<module>.aid --project-root .
 
 | Module | Stale claims | Main areas |
 |---|---|---|
-| `concordia-render` | 79 | Fog (`RenderModule.with_fog`, `Renderer.set_fog`/`fog_settings`/`prepare_fog`, `RenderThread.set_fog`, `add_translucent_depth`), GI view modes (`GiView`, `ViewMode.gi_view`/`shows_clear`), `PrepassTargets.marking_depths`. Workflows that need rewriting: world extraction and representation, render-thread lazy setup and lifecycle, the renderer frame lifecycle, scene update and asset shipping, forward-pass graph assembly, draw routing and batching, and transient memory recycling. Also `set_gi`, `add_depth_part` and `RenderWorld.assemble_owned`. |
-| `concordia-app` | 6 | `Project`/`Manifest` (`modules_for`), `RenderSection` and its defaults, and the `project_to_engine` workflow (`project.rs`). |
+| `concordia-render` | 79 | Fog (`RenderModule.with_fog`, `Renderer.set_fog`/`fog_settings`/`prepare_fog`, `RenderThread.set_fog`, `add_translucent_depth`), GI view modes (`GiView`, `ViewMode.gi_view`/`shows_clear`), `PrepassTargets.marking_depths`. Workflows that need rewriting: world extraction and representation, render-thread lazy setup and lifecycle, the renderer frame lifecycle, scene update and asset shipping, forward-pass graph assembly, draw routing and batching, and transient memory recycling. Also `set_gi`, `add_depth_part` and `RenderWorld.assemble_owned`. M11 11.5 added `EntityItems.effect` and `RenderWorld.effects` (fields added by hand; the extraction workflow should mention them). |
+| `concordia-app` | 6 | `Project`/`Manifest` (`modules_for`), `RenderSection` and its defaults, and the `project_to_engine` workflow (`project.rs`; M11 11.5 added `[vfx]` to `modules_for` and its importers to `[assets]`). |
 | `concordia-scene` | 5 | `read_document`/`write_document` errors, `SceneError`, and the new `document_json`. |
 | `concordia-api` | 0 | Layer 1 changed only by adding `RenderSetFog` to the method implementors. Add it to the method lists. |
 

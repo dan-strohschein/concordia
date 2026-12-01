@@ -516,7 +516,7 @@
 @sig (kernels: GeneratedKernels, stage: Stage, module: str?, path: str, line: u32, col: u32, message: str) -> VfxDiagnostic
 @calls [GeneratedKernels.glue_file, concordia-sparx.VfxDiagnostic.compile, concordia-sparx.pointer]
 @source_file crates/concordia-sparx/src/codegen/compile.rs
-@source_line 204
+@source_line 208
 
 ---
 

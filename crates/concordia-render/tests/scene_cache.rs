@@ -210,3 +210,54 @@ fn an_environment_needs_no_transform() {
     scene.apply(cache.update(&world));
     assert_eq!(scene.world().environment, Some(environment));
 }
+
+/// M11 11.5: an effect's `VfxEffect` and `VfxRuntime` reach the renderer as one
+/// `EffectInstance`, resent each tick its runtime changes; the edit world has none.
+#[test]
+fn effect_instances_reach_the_renderer_through_the_scene_cache() {
+    use concordia_sparx::engine::{EffectCull, VfxEffect, VfxSettings, play_setup};
+    let (mut world, mut ids) = (World::new(), DeterministicIdGen::new(1));
+    let id = world.spawn(&mut ids).unwrap();
+    world.insert(id, Transform::default()).unwrap();
+    world
+        .insert(
+            id,
+            VfxEffect {
+                effect: "builtin:vfx/embers".parse().unwrap(),
+                playing: true,
+                params: Default::default(),
+                seed: None,
+                cull: EffectCull::Simulate,
+            },
+        )
+        .unwrap();
+    assert!(
+        RenderWorld::extract(&world).effects.is_empty(),
+        "the edit world never simulates particles"
+    );
+    let setup = play_setup(&VfxSettings::default(), 7, &mut world);
+    let mut sim = concordia_terra::SimLoop::new(
+        concordia_core::time::TickRate::HZ_60,
+        setup.schedule,
+        &mut world,
+    )
+    .unwrap();
+    let jobs = concordia_core::jobs::JobSystem::new(std::num::NonZeroUsize::MIN).unwrap();
+    let (mut cache, mut scene) = (SceneCache::default(), RenderScene::default());
+    sim.step(&mut world, &jobs, 1);
+    scene.apply_tick(cache.update(&world));
+    sim.step(&mut world, &jobs, 1);
+    let SceneDelta::Changes { upserts, .. } = cache.update(&world) else {
+        panic!("incremental")
+    };
+    assert_eq!(upserts.len(), 1, "the runtime changed");
+    scene.apply_tick(SceneDelta::Changes {
+        upserts,
+        removed: vec![],
+    });
+    let effects = &scene.world().effects;
+    assert_eq!(effects.len(), 1);
+    assert_eq!(effects[0].entity, id);
+    assert!((effects[0].runtime.local_time - 2.0 / 60.0).abs() < 1e-6);
+    assert_eq!(*scene.world(), RenderWorld::extract(&world));
+}

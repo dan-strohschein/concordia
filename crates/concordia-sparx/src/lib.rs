@@ -10,6 +10,7 @@
 pub mod codegen;
 pub mod contract;
 pub mod effect_import;
+pub mod engine;
 pub mod format;
 pub mod layout;
 pub mod module;

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "How particles are ordered within an emitter.",
+  "oneOf": [
+    {
+      "const": "None",
+      "description": "Unsorted (slot order)."
+    },
+    {
+      "const": "ViewDepth",
+      "description": "Back to front by view depth."
+    },
+    {
+      "const": "Age",
+      "description": "Oldest first."
+    }
+  ],
+  "title": "SortMode",
+  "x-concordia-type": "SortMode"
+}

@@ -218,8 +218,15 @@ impl Project {
             modules.push(Arc::new(CrowdModule::new()));
         }
         if self.manifest.assets.is_some() {
+            let vfx = self
+                .manifest
+                .vfx
+                .is_some()
+                .then(concordia_sparx::engine::importers)
+                .unwrap_or_default();
             let assets = asset_importers()
                 .into_iter()
+                .chain(vfx)
                 .fold(AssetsModule::new(&self.root), AssetsModule::with_importer);
             // Imported emission converts at the main camera's exposure unless a sidecar says
             // otherwise (ADR-0102).
@@ -243,6 +250,9 @@ impl Project {
         }
         if self.manifest.audio.is_some() {
             modules.push(Arc::new(self.audio_module(playback)?));
+        }
+        if let Some(vfx) = &self.manifest.vfx {
+            modules.push(Arc::new(concordia_sparx::engine::VfxModule::new(*vfx)));
         }
         if self.manifest.ui.is_some() {
             let ui = concordia_ui::UiModule::new();

@@ -58,6 +58,10 @@ concordia-input.workspace = true
 concordia-mcp.workspace = true
 concordia-rhi-metal.workspace = true
 concordia-ui.workspace = true
+# vfx_effects (M11 11.5): a linked gameplay module driving effects by name.
+concordia-script-guest.workspace = true
+concordia-scripting.workspace = true
+concordia-sparx.workspace = true
 insta.workspace = true
 regex.workspace = true
 serde_json.workspace = true

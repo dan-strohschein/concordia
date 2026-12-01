@@ -1822,6 +1822,7 @@
   poses: [PoseView] — Posed characters as extracted, in entity-id order
   skins: [SkinView] — Posed characters as drawn (palettes), in entity-id order
   pieces: [SkinView] — Rigid pieces' palettes (`PieceRenderer`), one per group, in group order
+  effects: [EffectInstance] — Particle effect instances in play, in entity-id order (M11 11.5).
 @methods extract, assemble, assemble_owned, drop_missing_poses, camera, represented, draw_from, position_of, build_skins
 @implements [Debug, Clone, Default, PartialEq]
 @source_file crates/concordia-render/src/extract.rs
@@ -1930,6 +1931,7 @@
   camera: CameraView? — Its camera
   pose: PoseView? — Its pose, when it is a posed character
   pieces: PieceItems? — Its rigid pieces, when it has a `PieceRenderer` showing any
+  effect: EffectInstance? — Its particle effect instance, in play (M11 11.5).
   parent: EntityId? — Its `Parent`, if any
 @methods extract
 @implements [Debug, Clone, Default, PartialEq]

@@ -1,0 +1,73 @@
+{
+  "$defs": {
+    "PendingBurst": {
+      "additionalProperties": false,
+      "default": {
+        "count": 0,
+        "emitter": "",
+        "step": 0
+      },
+      "description": "A burst waiting for the particle update it spawns on.",
+      "properties": {
+        "count": {
+          "description": "Particles to spawn.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "emitter": {
+          "description": "The emitter.",
+          "type": "string"
+        },
+        "step": {
+          "description": "The particle step ([`crate::engine::ParticleStep::step`]) it spawns on.",
+          "maximum": 18446744073709551615,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "title": "PendingBurst",
+      "type": "object",
+      "x-concordia-category": "Effects",
+      "x-concordia-type": "PendingBurst"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "bursts": [],
+    "generation": 0,
+    "local_time": 0.0,
+    "session_seed": 0
+  },
+  "description": "An effect instance's particle-side state in play: presentation-only, never hashed and never\nreadable by simulation processors (ADR-0063 rule 4). Written only by `vfx.triggers`.",
+  "properties": {
+    "bursts": {
+      "description": "Bursts for the particle steps a frame may still simulate, in delivery order.",
+      "items": {
+        "$ref": "#/$defs/PendingBurst"
+      },
+      "type": "array"
+    },
+    "generation": {
+      "description": "Bumped when the effect restarts or changes its asset or seed (later: on reload).",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "local_time": {
+      "description": "Particle seconds since the effect (re)started: the sum of scaled steps.",
+      "type": "number"
+    },
+    "session_seed": {
+      "description": "The session seed instance seeds derive from (`[sim] seed`).",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "title": "VfxRuntime",
+  "type": "object",
+  "x-concordia-category": "Effects",
+  "x-concordia-type": "VfxRuntime"
+}

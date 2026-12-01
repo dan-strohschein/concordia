@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What an effect does while none of it is visible.",
+  "oneOf": [
+    {
+      "const": "Simulate",
+      "description": "Keep simulating (not drawn)."
+    },
+    {
+      "const": "PauseWhenHidden",
+      "description": "Pause until it is visible again."
+    }
+  ],
+  "title": "EffectCull",
+  "x-concordia-category": "Effects",
+  "x-concordia-type": "EffectCull"
+}

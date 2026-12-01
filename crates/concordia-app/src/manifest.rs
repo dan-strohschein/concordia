@@ -57,6 +57,9 @@ pub struct Manifest {
     /// `[cloth]`; `cloth.*` and garments in play exist only if this section
     /// exists (meshes load through `[assets]`; M8 8.7).
     pub cloth: Option<ClothSection>,
+    /// `[vfx]`; the `VfxEffect` component, `VfxBurst` and the effect importers exist only if this
+    /// section exists (effects load through `[assets]`; M11 11.5).
+    pub vfx: Option<concordia_sparx::engine::VfxSettings>,
 }
 
 /// `[cloth]` (M8 8.10a): where garments are solved in play, and whether they are at all.

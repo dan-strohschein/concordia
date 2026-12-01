@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "How a particle blends with what is behind it.",
+  "oneOf": [
+    {
+      "const": "Additive",
+      "description": "Adds light; needs no sorting."
+    },
+    {
+      "const": "Alpha",
+      "description": "Premultiplied alpha."
+    },
+    {
+      "const": "Opaque",
+      "description": "Writes depth; no blending."
+    }
+  ],
+  "title": "Blend",
+  "x-concordia-type": "Blend"
+}

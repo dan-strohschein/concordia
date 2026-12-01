@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "count": 0,
+    "emitter": "",
+    "step": 0
+  },
+  "description": "A burst waiting for the particle update it spawns on.",
+  "properties": {
+    "count": {
+      "description": "Particles to spawn.",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "emitter": {
+      "description": "The emitter.",
+      "type": "string"
+    },
+    "step": {
+      "description": "The particle step ([`crate::engine::ParticleStep::step`]) it spawns on.",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "title": "PendingBurst",
+  "type": "object",
+  "x-concordia-category": "Effects",
+  "x-concordia-type": "PendingBurst"
+}

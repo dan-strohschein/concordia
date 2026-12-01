@@ -1,0 +1,526 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-sparx/engine
+@lang rust
+@version 0.0.0
+@purpose The `vfx` engine module (`[vfx]` in `concordia.toml`; M11 11.5, ADR-0242): the `VfxEffect` component, the `VfxBurst`...
+@depends [concordia-api, concordia-reflect, concordia-sparx, concordia-terra, concordia-terra/query]
+@aid_version 0.2
+
+---
+
+@const INIT_LIFETIME
+@purpose The module that bounds lifetimes
+@type str
+@value "init_lifetime"
+@source_file crates/concordia-sparx/src/engine/duration.rs
+@source_line 16
+
+---
+
+@const KILL_BY_AGE
+@purpose The module that kills particles of age
+@type str
+@value "kill_by_age"
+@source_file crates/concordia-sparx/src/engine/duration.rs
+@source_line 18
+
+---
+
+@const DOMAIN
+@purpose The hash domain of derived instance seeds
+@type bytes
+@value b"concordia.sparx.instance_seed.v1"
+@source_file crates/concordia-sparx/src/engine/seed.rs
+@source_line 7
+
+---
+
+@const FIXED_DOMAIN
+@purpose The hash domain of seeds derived from an `VfxEffect`'s fixed `seed`
+@type bytes
+@value b"concordia.sparx.fixed_seed.v1"
+@source_file crates/concordia-sparx/src/engine/seed.rs
+@source_line 9
+
+---
+
+@const TRIGGERS
+@purpose The system's name
+@type str
+@value "vfx.triggers"
+@source_file crates/concordia-sparx/src/engine/triggers.rs
+@source_line 18
+
+---
+
+@type ParticleStep
+@kind struct
+@purpose One particle update: the step's number (1 for play's first unfrozen tick), the simulation tick it ran on and its...
+@fields
+  step: u64 — Steps since play started, counting this one
+  tick: u64 — The simulation tick
+  dt: f32 — Scaled seconds (always > 0)
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-sparx/src/engine/clock.rs
+@source_line 12
+
+---
+
+@type FrameSteps
+@kind struct
+@purpose The steps a frame should simulate, oldest first, and how many it skips
+@fields
+  steps: [ParticleStep] — At most `max_catch_up_ticks` steps
+  skipped: u64 — Steps dropped since the last frame because they didn't fit
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/concordia-sparx/src/engine/clock.rs
+@source_line 23
+
+---
+
+@type Clock
+@kind struct
+@purpose Steps not yet simulated, bounded by the catch-up limit
+@fields
+  max: NonZeroU32
+  steps: u64
+  queue: [ParticleStep]
+  skipped: u64
+@implements [Debug]
+@source_file crates/concordia-sparx/src/engine/clock.rs
+@source_line 32
+
+---
+
+@type VfxPlay
+@kind struct
+@purpose The play session's particle clock, shared by `vfx.triggers` (which advances it) and the renderer (which takes each...
+@fields
+  clock: Arc[Mutex[Clock]]
+@methods new, lock, next_step, steps, max_catch_up_ticks, advance, take_frame
+@implements [Debug, Clone]
+@source_file crates/concordia-sparx/src/engine/clock.rs
+@source_line 42
+
+---
+
+@fn VfxPlay.new
+@purpose A clock at step 0 keeping at most `max_catch_up_ticks` steps
+@sig (max_catch_up_ticks: NonZeroU32) -> VfxPlay
+@source_file crates/concordia-sparx/src/engine/clock.rs
+@source_line 48
+
+---
+
+@fn VfxPlay.lock
+@sig (self) -> MutexGuard[Clock]
+@source_file crates/concordia-sparx/src/engine/clock.rs
+@source_line 59
+
+---
+
+@fn VfxPlay.next_step
+@purpose The number the next step will have
+@sig (self) -> u64
+@calls [VfxPlay.lock]
+@source_file crates/concordia-sparx/src/engine/clock.rs
+@source_line 64
+
+---
+
+@fn VfxPlay.steps
+@purpose Steps run so far
+@sig (self) -> u64
+@calls [VfxPlay.lock]
+@source_file crates/concordia-sparx/src/engine/clock.rs
+@source_line 69
+
+---
+
+@fn VfxPlay.max_catch_up_ticks
+@purpose The catch-up limit
+@sig (self) -> NonZeroU32
+@calls [VfxPlay.lock]
+@source_file crates/concordia-sparx/src/engine/clock.rs
+@source_line 74
+
+---
+
+@fn VfxPlay.advance
+@purpose Advances by tick `tick`'s scaled `dt`: a new step, or `None` when time is frozen (`dt` 0, or not finite)
+@sig (self, tick: u64, dt: f32) -> ParticleStep?
+@calls [VfxPlay.lock]
+@source_file crates/concordia-sparx/src/engine/clock.rs
+@source_line 80
+
+---
+
+@fn VfxPlay.take_frame
+@purpose Takes the steps the next frame simulates
+@sig (self) -> FrameSteps
+@calls [VfxPlay.lock]
+@source_file crates/concordia-sparx/src/engine/clock.rs
+@source_line 100
+
+---
+
+@type VfxEffect
+@kind struct
+@purpose Plays a `.vfx.ron` effect at the entity
+@fields
+  effect: AssetRef — The `.vfx.ron` effect
+  playing: bool — Spawning (default true); turning it back on restarts the effect
+  params: dict[str, ParamValue] — Overrides of the effect's parameters, by name
+  seed: u64? — A fixed random seed (none: derived from the session seed and the entity)
+  cull: EffectCull — What happens while it is off screen
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/engine/component.rs
+@source_line 16
+
+---
+
+@type EffectCull
+@kind enum
+@purpose What an effect does while none of it is visible
+@variants
+  | Simulate — Keep simulating (not drawn)
+  | PauseWhenHidden — Pause until it is visible again
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/engine/component.rs
+@source_line 40
+
+---
+
+@type VfxBurst
+@kind struct
+@purpose A signal: spawn `count` particles at once from emitter `emitter` of the target's `VfxEffect`
+@fields
+  emitter: str — The emitter's name in the effect
+  count: u32 — Particles to spawn
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/engine/component.rs
+@source_line 53
+
+---
+
+@type PendingBurst
+@kind struct
+@purpose A burst waiting for the particle update it spawns on
+@fields
+  emitter: str — The emitter
+  count: u32 — Particles to spawn
+  step: u64 — The particle step ([`crate::engine::ParticleStep::step`]) it spawns on
+@implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/engine/component.rs
+@source_line 64
+
+---
+
+@type VfxRuntime
+@kind struct
+@purpose An effect instance's particle-side state in play: presentation-only, never hashed and never readable by simulation...
+@fields
+  local_time: f64 — Particle seconds since the effect (re)started: the sum of scaled steps
+  bursts: [PendingBurst] — Bursts for the particle steps a frame may still simulate, in delivery order
+  generation: u32 — Bumped when the effect restarts or changes its asset or seed (later: on reload)
+  session_seed: u64 — The session seed instance seeds derive from (`[sim] seed`)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-sparx/src/engine/component.rs
+@source_line 78
+
+---
+
+@type EffectDuration
+@kind enum
+@purpose How long an effect lasts once started
+@variants
+  | Finite(f64) — Every particle is dead after this many particle seconds
+  | Endless(emitter: str, reason: str) — It never ends on its own (stop it with `playing: false`)
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-sparx/src/engine/duration.rs
+@source_line 22
+
+---
+
+@type DurationError
+@kind struct
+@purpose Why a duration can't be computed
+@fields
+  emitter: str — The emitter
+  message: str — What is unknown
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-sparx/src/engine/duration.rs
+@source_line 37
+
+---
+
+@type EffectInstance
+@kind struct
+@purpose One effect instance as the renderer sees it
+@fields
+  entity: EntityId — Its entity
+  world: Mat4 — The entity's world matrix
+  effect: AssetRef — The `.vfx.ron` effect
+  playing: bool — Spawning
+  params: dict[str, ParamValue] — Parameter overrides
+  seed: u64? — The fixed seed, if any
+  cull: EffectCull — Off-screen behaviour
+  runtime: VfxRuntime — Local time, bursts and generation
+@methods extract, emitter_seed, random_key
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-sparx/src/engine/extract.rs
+@source_line 18
+
+---
+
+@fn EffectInstance.extract
+@purpose `entity`'s instance at `world`, or `None` without an `VfxEffect` or outside play (no `VfxRuntime`: the edit world...
+@sig (world: World, entity: EntityId, matrix: Mat4) -> EffectInstance?
+@calls [concordia-terra.World.get]
+@source_file crates/concordia-sparx/src/engine/extract.rs
+@source_line 40
+
+---
+
+@fn EffectInstance.emitter_seed
+@purpose Emitter `emitter`'s instance seed (ADR-0242 item 6)
+@sig (self, emitter: str) -> u64
+@calls [instance_seed]
+@source_file crates/concordia-sparx/src/engine/extract.rs
+@source_line 56
+
+---
+
+@fn EffectInstance.random_key
+@purpose The random key of particle `id` in module `module` of `emitter` on `tick`
+@sig (self, emitter: str, id: u32, module: u32, tick: u32) -> RandomKey
+@calls [EffectInstance.emitter_seed]
+@source_file crates/concordia-sparx/src/engine/extract.rs
+@source_line 61
+
+---
+
+@type VfxSettings
+@kind struct
+@purpose `[vfx]`'s settings
+@fields
+  max_catch_up_ticks: NonZeroU32 — The most particle steps one rendered frame simulates (older ones are skipped; default 4)
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default]
+@source_file crates/concordia-sparx/src/engine/mod.rs
+@source_line 32
+
+---
+
+@fn VfxSettings.default
+@sig () -> VfxSettings
+@trait_impl Default
+@source_file crates/concordia-sparx/src/engine/mod.rs
+@source_line 38
+
+---
+
+@type VfxModule
+@kind struct
+@purpose The `vfx` engine module
+@fields
+  settings: VfxSettings
+@methods new, settings, name, register_types, start_play_in
+@implements [Debug, Clone, Default, EngineModule]
+@source_file crates/concordia-sparx/src/engine/mod.rs
+@source_line 85
+
+---
+
+@fn VfxModule.new
+@purpose The module with `settings`
+@sig (settings: VfxSettings) -> VfxModule
+@source_file crates/concordia-sparx/src/engine/mod.rs
+@source_line 91
+
+---
+
+@fn VfxModule.settings
+@purpose Its settings
+@sig (self) -> VfxSettings
+@source_file crates/concordia-sparx/src/engine/mod.rs
+@source_line 96
+
+---
+
+@fn VfxModule.name
+@sig (self) -> str
+@trait_impl EngineModule
+@source_file crates/concordia-sparx/src/engine/mod.rs
+@source_line 102
+
+---
+
+@fn VfxModule.register_types
+@sig (self, registry: TypeRegistry) -> None ! RegistryError
+@calls [register_types]
+@trait_impl EngineModule
+@source_file crates/concordia-sparx/src/engine/mod.rs
+@source_line 106
+
+---
+
+@fn VfxModule.start_play_in
+@sig (self, engine: Engine, world: World) -> PlaySetup ! ApiError
+@calls [play_setup, concordia-api.Engine.sim_seed]
+@trait_impl EngineModule
+@source_file crates/concordia-sparx/src/engine/mod.rs
+@source_line 110
+
+---
+
+@type Seen
+@kind struct
+@purpose What the system last saw of an effect, to tell restarts and changes
+@fields
+  effect: AssetRef
+  seed: u64?
+  playing: bool
+@methods of, restarts
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-sparx/src/engine/triggers.rs
+@source_line 22
+
+---
+
+@fn Seen.of
+@sig (effect: VfxEffect) -> Seen
+@source_file crates/concordia-sparx/src/engine/triggers.rs
+@source_line 29
+
+---
+
+@fn Seen.restarts
+@purpose Whether going from `self` to `now` restarts the instance
+@sig (self, now: Seen) -> bool
+@source_file crates/concordia-sparx/src/engine/triggers.rs
+@source_line 38
+
+---
+
+@type Triggers
+@kind struct
+@purpose The system's state between ticks (outside the world)
+@fields
+  play: VfxPlay
+  session_seed: u64
+  seen: dict[EntityId, Seen]
+@methods new, tick, drop_gone
+@implements [Debug]
+@source_file crates/concordia-sparx/src/engine/triggers.rs
+@source_line 45
+
+---
+
+@fn Triggers.new
+@sig (play: VfxPlay, session_seed: u64) -> Triggers
+@source_file crates/concordia-sparx/src/engine/triggers.rs
+@source_line 52
+
+---
+
+@fn Triggers.tick
+@purpose One tick: delivered bursts join their instances, then the clock and every instance's time advance by the scaled step...
+@sig (mut self, world: World, ctx: SystemCtx) -> None
+@calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, Seen.of, Triggers.drop_gone, concordia-terra.World.signals, VfxPlay.next_step, VfxPlay.advance, VfxPlay.steps, VfxPlay.max_catch_up_ticks, concordia-terra.World.get, Seen.restarts, concordia-terra.World.insert]
+@source_file crates/concordia-sparx/src/engine/triggers.rs
+@source_line 62
+
+---
+
+@fn Triggers.drop_gone
+@purpose Removes the runtime of entities whose `VfxEffect` is gone
+@sig (mut self, world: World, effects: [(EntityId, Seen)]) -> None
+@calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, concordia-terra.World.remove]
+@source_file crates/concordia-sparx/src/engine/triggers.rs
+@source_line 123
+
+---
+
+@fn yes
+@sig () -> bool
+@source_file crates/concordia-sparx/src/engine/component.rs
+@source_line 33
+
+---
+
+@fn effect_duration
+@purpose `effect`'s duration with the `VfxEffect` component's parameter `overrides` applied
+@sig (effect: Effect, overrides: dict[str, ParamValue]) -> EffectDuration ! DurationError
+@calls [last_spawn, is_builtin, max_lifetime]
+@source_file crates/concordia-sparx/src/engine/duration.rs
+@source_line 45
+
+---
+
+@fn last_spawn
+@purpose When the emitter last spawns: `None` if never ending, `Some(None)` if it never spawns
+@sig (emitter: Emitter) -> f64??
+@source_file crates/concordia-sparx/src/engine/duration.rs
+@source_line 81
+
+---
+
+@fn is_builtin
+@sig (reference: str, name: str) -> bool
+@source_file crates/concordia-sparx/src/engine/duration.rs
+@source_line 100
+
+---
+
+@fn max_lifetime
+@purpose The longest lifetime the emitter's spawn stack can give a particle
+@sig (effect: Effect, emitter: Emitter, overrides: dict[str, ParamValue]) -> f64 ! str
+@calls [concordia-sparx.builtin_module, concordia-sparx.read_module, upper_bound]
+@source_file crates/concordia-sparx/src/engine/duration.rs
+@source_line 105
+
+---
+
+@fn upper_bound
+@purpose The largest value argument `arg` can take: its literal, the top of its range, or the parameter it names (overridden...
+@sig (effect: Effect, descriptor: ModuleDescriptor, args: dict[str, ParamValue], arg: str, overrides: dict[str, ParamValue]) -> f64 ! str
+@calls [concordia-sparx.Value.ty]
+@source_file crates/concordia-sparx/src/engine/duration.rs
+@source_line 136
+
+---
+
+@fn register_types
+@purpose Registers the effect types: gameplay's `VfxEffect`, `VfxBurst` and `VfxRuntime`, and the `.vfx.ron` (`Effect`) and...
+@sig (registry: TypeRegistry) -> None ! RegistryError
+@calls [concordia-terra.register_component, concordia-reflect.TypeRegistry.register]
+@source_file crates/concordia-sparx/src/engine/mod.rs
+@source_line 47
+
+---
+
+@fn importers
+@purpose The importers the module brings: `*.vfx.ron` effects and `*.vfxmod.ron` project modules
+@sig () -> [Arc[dyn Importer]]
+@calls [concordia-sparx.EffectImporter.default]
+@source_file crates/concordia-sparx/src/engine/mod.rs
+@source_line 57
+
+---
+
+@fn play_setup
+@purpose A play world's setup: `VfxRuntime` registered presentation-only, `vfx.triggers` in the Presentation phase and the...
+@sig (settings: VfxSettings, session_seed: u64, world: World) -> PlaySetup
+@calls [concordia-terra.World.register_presentation, VfxPlay.new, Triggers.new, concordia-terra.Schedule.new, concordia-terra.Schedule.add_in, concordia-terra.system, Triggers.tick]
+@source_file crates/concordia-sparx/src/engine/mod.rs
+@source_line 66
+
+---
+
+@fn instance_seed
+@purpose Emitter `emitter`'s seed in the effect on `entity`: BLAKE3 over the domain, `session_seed` (LE), the entity's UUID...
+@sig (session_seed: u64, entity: EntityId, emitter: str, seed: u64?) -> u64
+@source_file crates/concordia-sparx/src/engine/seed.rs
+@source_line 15

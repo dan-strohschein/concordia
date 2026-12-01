@@ -299,6 +299,7 @@
   fracture: FractureSection? — `[fracture]`; `fracture.generate` and `fracture.inspect` exist only if this section exists (meshes load through...
   destruction: DestructionSection? — `[destruction]`; breakables break in play only if this section exists (recipes load through `[fracture]`'s store and...
   cloth: ClothSection? — `[cloth]`; `cloth.*` and garments in play exist only if this section exists (meshes load through `[assets]`; M8 8.7).
+  vfx: VfxSettings? — `[vfx]`; the `VfxEffect` component, `VfxBurst` and the effect importers exist only if this section exists (effects load through `[assets]`; M11 11.5).
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @notes The TOML key for `generators` is `gen` (`serde(rename)`) [src: crates/concordia-app/src/manifest.rs:35-36]. Cross-section needs ("needs [assets]", "bodies need [physics]") are only documented; nothing in this crate enforces them [src: crates/concordia-app/src/manifest.rs:37, crates/concordia-app/src/manifest.rs:54-55, crates/concordia-app/src/project.rs:62-85]
 @clone Deep copy (owned Strings, Vecs and plain values)
