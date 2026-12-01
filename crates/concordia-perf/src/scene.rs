@@ -38,6 +38,14 @@ pub struct PerfGi {
     pub tier: Option<concordia_render::gi::GiTier>,
 }
 
+/// Measuring the play world (M11 11.13): effects simulate only there.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct PerfPlay {
+    /// Ticks simulated before the warm-up frames, each drawn untimed, so effects fill up.
+    pub warmup_ticks: u32,
+}
+
 /// A scene to measure.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
@@ -67,6 +75,9 @@ pub struct PerfScene {
     /// The GI to measure with (absent: the project's setting; M9 9.10).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gi: Option<PerfGi>,
+    /// Measure the play world, one tick per frame (absent: the edit world, which never simulates).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub play: Option<PerfPlay>,
 }
 
 impl PerfScene {

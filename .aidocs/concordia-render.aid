@@ -4427,13 +4427,13 @@
 ---
 
 @fn RenderPerfFrame.call
-@purpose `render.perf_frame`: validates the view, requires perf_mode, builds a lit RenderRequest of the edit world without overlays, logs `begin(seq)` and hands the frame to the render thread without waiting [src: crates/concordia-render/src/perf_frames.rs:149-185]
+@purpose `render.perf_frame`: validates the view, requires perf_mode, builds a lit RenderRequest of `world` (edit by default; play simulates effects, M11 11.13) without overlays, logs `begin(seq)` and hands the frame to the render thread without waiting [src: crates/concordia-render/src/perf_frames.rs:152-188]
 @sig (engine: Engine, _: CallCtx, p: RenderPerfFrameParams) -> RenderPerfFrameResult ! ApiError
 @calls [check_view, perf_state, concordia-api.ApiError.new, scene_update, PerfLog.begin, render_thread, forget_scene, PerfLog.failed]
 @trait_impl Method
 @source_file crates/concordia-render/src/perf_frames.rs
-@source_line 149
-@errors ApiError from check_view / perf_state / scene_update via `?` (no log entry yet); ApiErrorKind::InvalidParams when perf_mode is off; render-thread errors (mapped by `api_error`) after which the scene slot is forgotten and the entry is marked failed, so it also shows up in `render.perf_results` [src: crates/concordia-render/src/perf_frames.rs:154-183]
+@source_line 152
+@errors ApiError from check_view / perf_state / scene_update via `?` (no log entry yet); ApiErrorKind::InvalidParams when perf_mode is off; render-thread errors (mapped by `api_error`) after which the scene slot is forgotten and the entry is marked failed, so it also shows up in `render.perf_results` [src: crates/concordia-render/src/perf_frames.rs:157-186]
 @pre `seq` should be unique among queued frames: updates go to the newest entry with that seq, so a duplicate leaves the older one unfinished until evicted [src: crates/concordia-render/src/perf_frames.rs:53]
 
 ---
@@ -4446,6 +4446,7 @@
   width: u32 — Width in pixels
   height: u32 — Height in pixels
   seq: u64 — The caller's tag for the frame (its results carry it)
+  world: WorldSel? — Which world to draw: edit (default) or play, whose effects simulate (M11 11.13)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/perf_frames.rs
 @source_line 123
@@ -4459,7 +4460,7 @@
   seq: u64 — The queued frame's tag
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/perf_frames.rs
-@source_line 138
+@source_line 141
 
 ---
 
@@ -4469,18 +4470,18 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-render/src/perf_frames.rs
-@source_line 190
+@source_line 193
 
 ---
 
 @fn RenderPerfResults.call
-@purpose `render.perf_results`: drains finished frames; works even when perf_mode is off (doesn't check it) [src: crates/concordia-render/src/perf_frames.rs:215-218]
+@purpose `render.perf_results`: drains finished frames; works even when perf_mode is off (doesn't check it) [src: crates/concordia-render/src/perf_frames.rs:218-221]
 @sig (engine: Engine, _: CallCtx, _: RenderPerfResultsParams) -> RenderPerfResultsResult ! ApiError
 @calls [perf_state, PerfLog.take_finished]
 @trait_impl Method
 @source_file crates/concordia-render/src/perf_frames.rs
-@source_line 210
-@errors ApiError from perf_state via `?` [src: crates/concordia-render/src/perf_frames.rs:215]
+@source_line 213
+@errors ApiError from perf_state via `?` [src: crates/concordia-render/src/perf_frames.rs:218]
 
 ---
 
@@ -4489,7 +4490,7 @@
 @purpose `render.perf_results` params
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/perf_frames.rs
-@source_line 195
+@source_line 198
 
 ---
 
@@ -4500,7 +4501,7 @@
   frames: [PerfFrameResult] — Finished frames, each once
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/perf_frames.rs
-@source_line 199
+@source_line 202
 
 ---
 
@@ -10296,10 +10297,10 @@
 @workflow perf_frame_roundtrip
 @purpose Queued offscreen perf measurement across the API thread and the render thread
 @steps
-  1. render.perf_frame: check view, require perf_mode, snapshot the edit world (scene_update) [src: crates/concordia-render/src/perf_frames.rs:154-172]
-  2. PerfLog::begin(seq) then hand the frame to the render thread, returning immediately [src: crates/concordia-render/src/perf_frames.rs:174-184]
+  1. render.perf_frame: check view, require perf_mode, snapshot `world` (edit by default) with its particle steps (scene_update) [src: crates/concordia-render/src/perf_frames.rs:157-175]
+  2. PerfLog::begin(seq) then hand the frame to the render thread, returning immediately [src: crates/concordia-render/src/perf_frames.rs:177-187]
   3. Render thread: PerfLog::recorded(seq, names) when recorded; gpu_callback(seq) fires with GpuTiming later; failed(seq, e) on error [src: crates/concordia-render/src/perf_frames.rs:60-73]
-  4. render.perf_results: take_finished drains entries with an error, or with both names and timing [src: crates/concordia-render/src/perf_frames.rs:76-84] [src: crates/concordia-render/src/perf_frames.rs:210-219]
+  4. render.perf_results: take_finished drains entries with an error, or with both names and timing [src: crates/concordia-render/src/perf_frames.rs:76-84] [src: crates/concordia-render/src/perf_frames.rs:213-222]
 
 ---
 
@@ -10421,9 +10422,9 @@
 @error_map perf_frames_api
 @purpose `render.perf_frame` / `render.perf_results` failures
 @entries
-  ApiError (from check_view / perf_state / scene_update) — invalid view, render module state missing, scene snapshot fails | recoverable | ? | returned to the API caller, no log entry made [src: crates/concordia-render/src/perf_frames.rs:154-155] [src: crates/concordia-render/src/perf_frames.rs:172]
-  ApiErrorKind::InvalidParams — perf_mode off | recoverable | return Err | caller turns on `[render] perf_mode` [src: crates/concordia-render/src/perf_frames.rs:156-161]
-  ApiError (render thread / perf_frame queue) — thread missing or queueing fails | recoverable | map_err(api_error) | scene slot forgotten, entry marked failed and also returned by perf_results [src: crates/concordia-render/src/perf_frames.rs:175-183]
+  ApiError (from check_view / perf_state / scene_update) — invalid view, render module state missing, scene snapshot fails | recoverable | ? | returned to the API caller, no log entry made [src: crates/concordia-render/src/perf_frames.rs:157-158] [src: crates/concordia-render/src/perf_frames.rs:175]
+  ApiErrorKind::InvalidParams — perf_mode off | recoverable | return Err | caller turns on `[render] perf_mode` [src: crates/concordia-render/src/perf_frames.rs:159-164]
+  ApiError (render thread / perf_frame queue) — thread missing or queueing fails | recoverable | map_err(api_error) | scene slot forgotten, entry marked failed and also returned by perf_results [src: crates/concordia-render/src/perf_frames.rs:178-186]
   logged_only — PerfLog mutex poisoned | logged_only (silently recovered) | into_inner | log keeps working [src: crates/concordia-render/src/perf_frames.rs:35]
   silent_drop — update/failed for an evicted or taken seq | silent_drop | no-op | result lost [src: crates/concordia-render/src/perf_frames.rs:53-55]
 

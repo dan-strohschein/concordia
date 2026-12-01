@@ -15,5 +15,5 @@ pub use error::PerfError;
 pub use machine::{HostInfo, HostProbe, ReferenceMachine};
 pub use report::{PerfReport, Summary};
 pub use runner::{Run, RunOptions, run};
-pub use scene::{CameraKey, PerfGi, PerfScene, PerfTemporal};
+pub use scene::{CameraKey, PerfGi, PerfPlay, PerfScene, PerfTemporal};
 pub use verdict::{Stat, Verdict, Violation, check, judge};

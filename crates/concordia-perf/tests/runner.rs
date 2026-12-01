@@ -267,3 +267,112 @@ fn runner_restores_generated_assets_before_opening() {
         "{rock} was not restored before the run"
     );
 }
+
+/// An effect in the M1 stack project: sorted sprites from a burst and a steady rate, with the
+/// scene's crate material, on an entity above the stack (written into the copy's scene).
+fn project_with_an_effect(dir: &Path) -> std::path::PathBuf {
+    let project = dir.join("project");
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    copy_project(&examples.join("m1-physics-stack"), &project);
+    std::fs::create_dir_all(project.join("vfx")).unwrap();
+    std::fs::write(
+        project.join("vfx/sparks.vfx.ron"),
+        r#"Effect(version: 1, emitters: { "sparks": (capacity: 4096,
+            bounds: (min: (-2.0, -2.0, -2.0), max: (2.0, 4.0, 2.0)),
+            spawn: [Burst(at: 0.0, count: 512), Rate(per_second: Lit(F32(600.0)))],
+            spawn_stack: [
+                (module: "builtin:vfx-module/spawn_sphere", args: { "radius": Lit(F32(0.5)) }),
+                (module: "builtin:vfx-module/init_lifetime", args: { "shortest": Lit(F32(1.0)), "longest": Lit(F32(2.0)) }),
+            ],
+            update_stack: [
+                (module: "builtin:vfx-module/gravity", args: { "acceleration": Lit(Float3((0.0, 1.0, 0.0))) }),
+                (module: "builtin:vfx-module/kill_by_age", args: {}),
+            ],
+            renderers: [Sprite(material: "asset:01a1f460-1d20-762c-9877-79f144f9f0f0", blend: PremultipliedAlpha, lighting: Unlit, facing: Camera, sort: ViewDepth)]) })"#,
+    )
+    .unwrap();
+    std::fs::write(
+        project.join("vfx/sparks.vfx.ron.import.ron"),
+        "Sidecar(id: \"01a1f460-0000-7000-8000-00000000f1f1\", importer: \"vfx\", importer_version: 1, settings: {}, sub_assets: {})",
+    )
+    .unwrap();
+    let loaded = concordia_app::Project::load(&project).unwrap();
+    let mut engine = concordia_api::Engine::new(loaded.engine_config().unwrap()).unwrap();
+    let session = engine.open_session();
+    let mut call = |method: &str, params: serde_json::Value| {
+        engine
+            .call(session, method, params.clone())
+            .unwrap_or_else(|e| panic!("{method} {params}: {e:?}"))
+    };
+    call(
+        "session.open",
+        serde_json::json!({"client": "test", "actor": "tool:test"}),
+    );
+    call(
+        "scene.open",
+        serde_json::json!({"path": "scenes/stack.scene.ron"}),
+    );
+    call(
+        "entity.spawn",
+        serde_json::json!({"components": {
+            "Transform": {"translation": [0.0, 3.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+            "VfxEffect": {"effect": "asset:01a1f460-0000-7000-8000-00000000f1f1"},
+        }, "actor": "tool:test"}),
+    );
+    call("scene.save", serde_json::json!({"actor": "tool:test"}));
+    project
+}
+
+/// Effects simulate only in the play world (M11 11.13): with `play`, the runner steps the
+/// simulation one tick per frame and times the play world, so the Sparx passes are in the report;
+/// without it, the edit world is drawn and the report has none (as before). Times are reported,
+/// never asserted (M11 V10).
+#[test]
+fn runner_times_particles_in_the_play_world() {
+    let Some(caps) = common::selected_caps() else {
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let project = project_with_an_effect(dir.path());
+    let perf = dir.path().join("perf");
+    let scene = perf_folder(&perf, &Here.host(&caps));
+    let original = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/m1-physics-stack")
+        .canonicalize()
+        .unwrap();
+    let edit = std::fs::read_to_string(&scene).unwrap().replace(
+        &original.display().to_string(),
+        &project.display().to_string(),
+    );
+    std::fs::write(&scene, &edit).unwrap();
+    let options = RunOptions {
+        warmup_frames: Some(2),
+        frames: Some(6),
+    };
+    let names =
+        |run: &concordia_perf::Run| -> Vec<String> { run.report.passes.keys().cloned().collect() };
+    let edit_run = run(&scene, &options, &Here).expect("an edit-world run");
+    let edit_names = names(&edit_run);
+    assert!(
+        !edit_names.iter().any(|n| n.starts_with("sparx.")),
+        "the edit world never simulates: {edit_names:?}"
+    );
+    assert!(edit_names.iter().any(|n| n == "forward"), "{edit_names:?}");
+
+    let play = edit.replace("fov_y: 0.9,", "fov_y: 0.9, play: Some((warmup_ticks: 30)),");
+    std::fs::write(&scene, play).unwrap();
+    let play_run = run(&scene, &options, &Here).expect("a play-world run");
+    assert_eq!(play_run.report.frames, 6);
+    let play_names = names(&play_run);
+    for pass in ["sparx.simulate", "sparx.sort", "forward"] {
+        assert!(
+            play_names.iter().any(|n| n == pass),
+            "{pass} in {play_names:?}"
+        );
+    }
+    eprintln!(
+        "sparx.simulate median {:.3} ms, sparx.sort {:.3} ms (reported, not asserted)",
+        play_run.report.passes["sparx.simulate"].median_ms,
+        play_run.report.passes["sparx.sort"].median_ms
+    );
+}
