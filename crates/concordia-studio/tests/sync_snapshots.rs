@@ -25,6 +25,7 @@ fn sync_default_roster_generates_expected_agent_files() {
             "sound-designer.md",
             "tech-artist.md",
             "ui-ux.md",
+            "vfx-artist.md",
             "writer.md"
         ],
         "one file per enabled role"
@@ -118,4 +119,26 @@ fn studio_sync_emits_graph_skills_and_permissions() {
     // Other roles don't edit graphs.
     let writes = policy["roles"]["technical-artist"]["write"].to_string();
     assert!(!writes.contains("graphs"), "{writes}");
+}
+
+/// M11 11.12: the VFX artist's skill is generated, and the policy gives the VFX artist its Sparx
+/// tools and effect paths.
+#[test]
+fn studio_sync_emits_the_vfx_skill_and_policy() {
+    let dir = project();
+    write(dir.path());
+    insta::assert_snapshot!(
+        "skill_author_vfx",
+        read(dir.path(), ".claude/skills/concordia-author-vfx/SKILL.md")
+    );
+    let policy: serde_json::Value =
+        serde_json::from_str(&read(dir.path(), ".claude/concordia/policy.json")).unwrap();
+    let vfx = &policy["roles"]["vfx-artist"];
+    let tools = vfx["tools"].to_string();
+    for tool in ["vfx_validate", "vfx_stats"] {
+        assert!(tools.contains(tool), "{tool}: {tools}");
+    }
+    let writes = vfx["write"].to_string();
+    assert!(writes.contains("assets/vfx/**"), "{writes}");
+    assert!(!writes.contains("tests/golden"), "{writes}");
 }

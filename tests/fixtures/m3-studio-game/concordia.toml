@@ -44,3 +44,5 @@ path = "scripts/player_controller/target/wasm32-wasip2/release/player_controller
 [destruction]
 
 [cloth]
+
+[vfx]

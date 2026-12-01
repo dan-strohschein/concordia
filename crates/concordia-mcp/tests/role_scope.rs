@@ -24,7 +24,7 @@ async fn studio_with(
     edit(&dir.path().join("studio"));
     std::fs::write(
         dir.path().join("concordia.toml"),
-        "[input]\nmap = \"input/default.input.ron\"\n\n[physics]\n\n[nav]\n\n[assets]\n\n[anim]\n\n[audio]\n\n[ui]\n\n[render]\n\n[scripts]\n\n[replay]\n\n[gen]\n\n[fracture]\n\n[destruction]\n\n[cloth]\n\n[studio]\n",
+        "[input]\nmap = \"input/default.input.ron\"\n\n[physics]\n\n[nav]\n\n[assets]\n\n[anim]\n\n[audio]\n\n[ui]\n\n[render]\n\n[scripts]\n\n[replay]\n\n[gen]\n\n[fracture]\n\n[destruction]\n\n[cloth]\n\n[vfx]\n\n[studio]\n",
     )
     .unwrap();
     // QA injects input, so the project has an input map (2.5b.2a).
@@ -750,4 +750,199 @@ async fn tech_artist_can_tune_gi_over_mcp() {
     assert_eq!(gi["requested_tier"], "epic", "{gi}");
     let why = gi["tier_reason"].as_str().unwrap_or_default();
     assert!(why.contains("hit shading"), "{gi}");
+}
+
+/// The pickup sparkle the VFX artist writes in [`vfx_artist_can_author_and_measure_over_mcp`]:
+/// built-in modules only, the default material, additive and unlit.
+const SPARKLE: &str = r#"Effect(
+    version: 1,
+    emitters: {
+        "sparkle": (
+            capacity: 128,
+            bounds: (min: (-1.0, -1.0, -1.0), max: (1.0, 2.0, 1.0)),
+            spawn: [Rate(per_second: Lit(F32(60.0)))],
+            spawn_stack: [
+                (module: "builtin:vfx-module/spawn_sphere", args: { "radius": Lit(F32(0.3)) }),
+                (module: "builtin:vfx-module/init_lifetime", args: { "shortest": Lit(F32(0.6)), "longest": Lit(F32(1.0)) }),
+                (module: "builtin:vfx-module/init_velocity_cone", args: { "slowest": Lit(F32(0.3)), "fastest": Lit(F32(0.8)) }),
+            ],
+            update_stack: [
+                (module: "builtin:vfx-module/gravity", args: { "acceleration": Lit(Float3((0.0, 0.5, 0.0))) }),
+                (module: "builtin:vfx-module/color_over_life", args: { "start": Lit(Float4((1.0, 0.9, 0.4, 1.0))), "end": Lit(Float4((1.0, 0.6, 0.1, 0.0))) }),
+                (module: "builtin:vfx-module/size_over_life", args: { "start": Lit(Float2((0.12, 0.12))), "end": Lit(Float2((0.02, 0.02))) }),
+                (module: "builtin:vfx-module/kill_by_age"),
+            ],
+            renderers: [Sprite(material: "builtin:material/default", blend: Additive, lighting: Unlit, facing: Camera, sort: None)],
+        ),
+    },
+)"#;
+
+/// The JSON a successful call returned.
+fn ok_json(result: &rmcp::model::CallToolResult, what: &str) -> Value {
+    assert_ne!(result.is_error, Some(true), "{what}: {}", text(result));
+    result
+        .structured_content
+        .clone()
+        .unwrap_or_else(|| serde_json::from_str(&text(result)).unwrap())
+}
+
+/// M11 11.12, the deterministic agent-gate step: through its own scope, the VFX artist writes an
+/// effect, fixes it until `vfx_validate` passes, imports it, builds a test scene that plays it,
+/// steps and captures the play world, and reads its counts from `vfx_stats`; the server holds it
+/// to its paths and tools.
+#[tokio::test]
+async fn vfx_artist_can_author_and_measure_over_mcp() {
+    let dir = tempfile::tempdir().unwrap();
+    let client = studio(&dir, |t| t).await;
+    let artist = |args: Value| with(args, "vfx-artist", "s/5");
+    let file = dir.path().join("assets/vfx/pickup_sparkle.vfx.ron");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let validate = json!({"path": "assets/vfx/pickup_sparkle.vfx.ron"});
+
+    // A typo is a result naming the fix, not an error.
+    std::fs::write(&file, SPARKLE.replace("\"slowest\"", "\"slowst\"")).unwrap();
+    let broken = call(&client, "vfx_validate", artist(validate.clone())).await;
+    let broken = ok_json(&broken, "vfx_validate");
+    assert_eq!(broken["ok"], false, "{broken}");
+    assert!(
+        broken["diagnostics"].to_string().contains("slowest"),
+        "the diagnostic suggests the real name: {broken}"
+    );
+    std::fs::write(&file, SPARKLE).unwrap();
+    let fixed = call(&client, "vfx_validate", artist(validate)).await;
+    let fixed = ok_json(&fixed, "vfx_validate");
+    assert_eq!(fixed["ok"], true, "{fixed:#}");
+    assert_eq!(fixed["emitters"][0]["name"], "sparkle", "{fixed}");
+    let imported = call(
+        &client,
+        "asset_import",
+        artist(json!({"path": "assets/vfx/pickup_sparkle.vfx.ron"})),
+    )
+    .await;
+    let id = ok_json(&imported, "asset_import")["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let effect = format!("asset:{id}");
+
+    // A test scene: ground, light and camera, and the pickup playing the effect.
+    let made = call(
+        &client,
+        "scene_new",
+        artist(json!({"path": "scenes/pickup.scene.ron", "name": "Pickup"})),
+    )
+    .await;
+    ok_json(&made, "scene_new");
+    let begun = call(
+        &client,
+        "txn_begin",
+        artist(json!({"label": "Place the pickup sparkle"})),
+    )
+    .await;
+    let txn = ok_json(&begun, "txn_begin")["txn"].clone();
+    for (template, at) in [
+        ("Plane", [0.0, 0.0, 0.0]),
+        ("Directional Light", [0.0, 4.0, 0.0]),
+        ("Camera", [0.0, 1.0, 10.0]),
+    ] {
+        let args = json!({"template": template, "translation": at});
+        ok_json(
+            &call(&client, "entity_create", artist(args)).await,
+            template,
+        );
+    }
+    let spawned = call(
+        &client,
+        "entity_spawn",
+        artist(json!({"components": {
+            "Name": "Pickup",
+            "Transform": {"translation": [0.0, 1.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+            "VfxEffect": {"effect": effect},
+        }})),
+    )
+    .await;
+    let pickup = ok_json(&spawned, "entity_spawn")["id"].clone();
+    let committed = call(&client, "txn_commit", artist(json!({"txn": txn}))).await;
+    ok_json(&committed, "txn_commit");
+    let patched = call(
+        &client,
+        "component_patch",
+        artist(json!({"entity": pickup, "component": "VfxEffect", "patch": {"seed": 7}})),
+    )
+    .await;
+    ok_json(&patched, "component_patch");
+    ok_json(
+        &call(&client, "scene_save", artist(json!({}))).await,
+        "scene_save",
+    );
+    assert!(dir.path().join("scenes/pickup.scene.ron").is_file());
+    let rows = call(
+        &client,
+        "query_run",
+        artist(json!({"with": ["VfxEffect"], "select": ["VfxEffect"], "world": "edit"})),
+    )
+    .await;
+    let rows = ok_json(&rows, "query_run");
+    assert_eq!(
+        rows["rows"][0]["components"]["VfxEffect"]["effect"], effect,
+        "{rows}"
+    );
+
+    // Its paths and tools hold: no materials, no goldens.
+    let material = call(
+        &client,
+        "material_set",
+        artist(json!({"path": "assets/vfx/glow.material.ron", "material": {"nodes": {"s": {"Slab": {}}}, "root": "s"}})),
+    )
+    .await;
+    assert!(
+        text(&material).contains("NotPermitted"),
+        "{}",
+        text(&material)
+    );
+    let golden = call(
+        &client,
+        "scene_save",
+        artist(json!({"path": "tests/golden/m11_sparx/pickup.scene.ron"})),
+    )
+    .await;
+    assert_eq!(golden.is_error, Some(true), "{}", text(&golden));
+
+    // Play: a tick and a frame at a time; counts arrive two frames late.
+    let mut stats = Value::Null;
+    for _ in 0..8 {
+        ok_json(
+            &call(&client, "sim_step", artist(json!({"ticks": 1}))).await,
+            "sim_step",
+        );
+        let shot = json!({"width": 96, "height": 54, "world": "play", "ui": false});
+        let shot = call(&client, "capture_screenshot", artist(shot)).await;
+        if shot.is_error == Some(true) {
+            assert!(
+                text(&shot).contains("GpuUnavailable"),
+                "capture failed: {}",
+                text(&shot)
+            );
+            return;
+        }
+        let read = call(&client, "vfx_stats", artist(json!({"effect": effect}))).await;
+        stats = ok_json(&read, "vfx_stats");
+    }
+    assert!(stats["counts_frame"].is_u64(), "{stats:#}");
+    let emitter = &stats["instances"][0]["emitters"][0];
+    assert_eq!(emitter["name"], "sparkle", "{stats:#}");
+    assert!(
+        emitter["alive"].as_u64().is_some_and(|n| n > 0),
+        "{stats:#}"
+    );
+    assert_eq!(emitter["capacity"], 128, "{stats:#}");
+    assert_eq!(emitter["dropped"], 0, "{stats:#}");
+    println!(
+        "vfx-artist: {} alive, frame {}, gpu_us {}",
+        emitter["alive"], stats["counts_frame"], stats["gpu_us"]
+    );
+    ok_json(
+        &call(&client, "sim_stop", artist(json!({}))).await,
+        "sim_stop",
+    );
 }

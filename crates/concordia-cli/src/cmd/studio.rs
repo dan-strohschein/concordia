@@ -23,7 +23,7 @@ pub(crate) struct StudioArgs {
 
 #[derive(Debug, clap::Subcommand)]
 enum StudioCommand {
-    /// Add the default Agent Studio files and a [studio] section (and [scripts], [replay], [gen], [anim], [audio], [ui], [render], [physics], [nav], [fracture], [destruction] and [cloth], if missing) to this project, then sync.
+    /// Add the default Agent Studio files and a [studio] section (and [scripts], [replay], [gen], [anim], [audio], [ui], [render], [physics], [nav], [fracture], [destruction], [cloth] and [vfx], if missing) to this project, then sync.
     Init {
         /// Skip generating the Claude Code files.
         #[arg(long)]
@@ -266,11 +266,12 @@ fn studio_project(root: &Path) -> Result<Project, Failure> {
 
 /// Writes the default Studio files and adds `[studio]` to `concordia.toml`, plus `[scripts]`,
 /// `[replay]`, `[gen]`, `[anim]` (with `[assets]`), `[audio]`, `[ui]`, `[render]`, `[physics]`,
-/// `[nav]`, `[fracture]`, `[destruction]`, `[cloth]` and an input map if missing: the default
+/// `[nav]`, `[fracture]`, `[destruction]`, `[cloth]`, `[vfx]` and an input map if missing: the default
 /// gameplay programmer reloads scripts, QA replays and injects input, the content roles generate
 /// assets, the animator inspects poses, the sound designer and composer render audio, the UI/UX
 /// designer inspects layouts, several roles take screenshots, the level designer casts rays,
-/// builds navmeshes and breaks set pieces, and the tech artist cuts recipes and makes garments.
+/// builds navmeshes and breaks set pieces, the tech artist cuts recipes and makes garments, and the
+/// VFX artist validates and measures effects.
 fn init(project: &Path) -> Result<(), Failure> {
     let files = concordia_studio::init(project, Path::new("studio"))
         .map_err(|e| Failure::usage(e.to_string()))?;
@@ -317,6 +318,9 @@ fn init(project: &Path) -> Result<(), Failure> {
     }
     if manifest.cloth.is_none() {
         sections.push("[cloth]".to_owned());
+    }
+    if manifest.vfx.is_none() {
+        sections.push("[vfx]".to_owned());
     }
     if manifest.studio.is_none() {
         sections.push("[studio]".to_owned());

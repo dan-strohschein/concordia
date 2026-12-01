@@ -1273,7 +1273,7 @@
 @sig (project: Path) -> None ! Failure
 @calls [concordia-studio.init, concordia-cli.Failure.usage, concordia-app.Project.load, add_starter_map]
 @source_file crates/concordia-cli/src/cmd/studio.rs
-@source_line 274
+@source_line 275
 
 ---
 
@@ -1282,7 +1282,7 @@
 @sig (project: Path, text: str, sections: [str]) -> None ! Failure
 @calls [concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/studio.rs
-@source_line 345
+@source_line 349
 
 ---
 
@@ -1291,7 +1291,7 @@
 @sig (project: Path, check: bool, dry_run: bool, force: bool) -> None ! Failure
 @calls [studio_call]
 @source_file crates/concordia-cli/src/cmd/studio.rs
-@source_line 372
+@source_line 376
 
 ---
 
@@ -1300,14 +1300,14 @@
 @sig (project: Path, event: str) -> None ! Failure
 @calls [concordia-studio.HookEvent.from_cli, concordia-cli.Failure.usage, concordia-studio.run]
 @source_file crates/concordia-cli/src/cmd/studio.rs
-@source_line 420
+@source_line 424
 
 ---
 
 @fn without_nulls
 @sig (params: Value) -> Value
 @source_file crates/concordia-cli/src/cmd/studio.rs
-@source_line 449
+@source_line 453
 
 ---
 

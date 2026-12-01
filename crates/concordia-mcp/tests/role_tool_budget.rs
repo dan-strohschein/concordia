@@ -15,7 +15,7 @@ use serde_json::Value;
 const ROLE_TOOL_BUDGET: usize = 50_000;
 
 /// The roles the default team enables.
-const ENABLED: [&str; 11] = [
+const ENABLED: [&str; 12] = [
     "animator",
     "composer",
     "director",
@@ -26,11 +26,12 @@ const ENABLED: [&str; 11] = [
     "sound-designer",
     "tech-artist",
     "ui-ux",
+    "vfx-artist",
     "writer",
 ];
 
 /// Every module a Studio project can enable, so every role's tools are served.
-const MODULES: &str = "[input]\nmap = \"input/default.input.ron\"\n\n[physics]\n\n[nav]\n\n[assets]\n\n[anim]\n\n[audio]\n\n[ui]\n\n[render]\n\n[scripts]\n\n[replay]\n\n[gen]\n\n[fracture]\n\n[destruction]\n\n[cloth]\n\n[studio]\n";
+const MODULES: &str = "[input]\nmap = \"input/default.input.ron\"\n\n[physics]\n\n[nav]\n\n[assets]\n\n[anim]\n\n[audio]\n\n[ui]\n\n[render]\n\n[scripts]\n\n[replay]\n\n[gen]\n\n[fracture]\n\n[destruction]\n\n[cloth]\n\n[vfx]\n\n[studio]\n";
 
 /// The served tool definitions of a project with the default roster, by name.
 async fn served_tools(dir: &tempfile::TempDir) -> BTreeMap<String, Value> {
@@ -308,6 +309,39 @@ async fn tech_artist_gets_render_set_gi_under_budget() {
     assert!(
         size < ROLE_TOOL_BUDGET,
         "tech-artist's {} tools take about {size} tokens",
+        tools.len()
+    );
+}
+
+/// M11 11.12: the VFX artist is enabled; every tool its role file names is served by name (3.3's
+/// rule, against the real server with `[vfx]`), and its definitions stay under budget.
+#[tokio::test]
+async fn vfx_artist_scope_names_only_existing_tools() {
+    let dir = tempfile::tempdir().unwrap();
+    let served = served_tools(&dir).await;
+    let role = concordia_studio::RoleFile::parse(
+        &std::fs::read_to_string(dir.path().join("studio/agents/vfx-artist.md")).unwrap(),
+    )
+    .unwrap();
+    for tool in &role.spec.mcp_tools {
+        assert!(
+            served.contains_key(tool),
+            "vfx-artist names {tool}, which the server doesn't serve"
+        );
+    }
+    let catalog = ToolCatalog::from_names(served.keys().cloned());
+    let roles = synced_role_tools(dir.path(), &catalog);
+    let tools = roles.get("vfx-artist").expect("the VFX artist is enabled");
+    let mut named = role.spec.mcp_tools.clone();
+    named.sort();
+    let mut synced = tools.clone();
+    synced.sort();
+    assert_eq!(synced, named, "the generated agent has exactly its scope");
+    let size = tokens(tools, &served);
+    println!("vfx-artist: {} tools, about {size} tokens", tools.len());
+    assert!(
+        size < ROLE_TOOL_BUDGET,
+        "vfx-artist's {} tools take about {size} tokens",
         tools.len()
     );
 }

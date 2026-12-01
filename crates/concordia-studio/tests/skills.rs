@@ -8,12 +8,13 @@ use concordia_studio::{CLAUDE_SKILL_FIELDS, Roster, SkillFile, default_roster, i
 
 /// The eight built-in skills the plan names (3.6), plus team comms (3.6b), animation (M2 2.4.5)
 /// navigation (M2 2.5a), sound design and music (M2 2.7a.2), the sample tour (M3 3.9a), and
-/// destruction and garments (M8 8.10b), and tuning GI (M9 9.9b).
-const PLANNED: [&str; 24] = [
+/// destruction and garments (M8 8.10b), tuning GI (M9 9.9b), and authoring effects (M11 11.12).
+const PLANNED: [&str; 25] = [
     "concordia-add-material",
     "concordia-animation-graphs",
     "concordia-author-behavior",
     "concordia-author-graph",
+    "concordia-author-vfx",
     "concordia-destruction",
     "concordia-director-planning",
     "concordia-fix-bug-with-replay",
@@ -1610,6 +1611,108 @@ fn tune_gi_skill_examples_are_real_params_and_show_every_tier_and_view() {
         "gi.gather",
         "gi.reflect",
         "magenta",
+    ] {
+        assert!(text.contains(needle), "the skill explains {needle}");
+    }
+}
+
+/// M11 11.12: the effects skill's calls are real params, its effect and module examples are
+/// valid, it names every built-in module and data interface, and it teaches the loop and budgets.
+#[test]
+fn author_vfx_skill_examples_are_real_params_a_valid_effect_and_module() {
+    use concordia_sparx::engine::{VfxEffect, VfxStatsParams, VfxValidateParams};
+    let text = skill("concordia-author-vfx");
+    let mut seen = std::collections::BTreeSet::new();
+    for (tool, args) in examples(text, "") {
+        match tool.as_str() {
+            "vfx_validate" => parses::<VfxValidateParams>(&tool, &args),
+            "vfx_stats" => parses::<VfxStatsParams>(&tool, &args),
+            "capture_screenshot" => {
+                parses::<concordia_render::CaptureScreenshotParams>(&tool, &args);
+                if let Some(mode) = args["view_mode"].as_str() {
+                    seen.insert(format!("view {mode}"));
+                }
+            }
+            "asset_import" => parses::<concordia_assets::AssetImportParams>(&tool, &args),
+            "entity_spawn" => parses::<VfxEffect>(&tool, &args["components"]["VfxEffect"]),
+            "component_set" => {
+                assert_eq!(args["component"], "VfxEffect", "{args}");
+                parses::<VfxEffect>(&tool, &args["value"]);
+            }
+            "component_patch" => assert_eq!(args["component"], "VfxEffect", "{args}"),
+            "sim_step" => assert!(args["ticks"].is_u64(), "sim_step {args}"),
+            _ => continue,
+        }
+        seen.insert(tool);
+    }
+    for needed in [
+        "vfx_validate",
+        "vfx_stats",
+        "capture_screenshot",
+        "asset_import",
+        "entity_spawn",
+        "component_set",
+        "component_patch",
+        "sim_step",
+    ] {
+        assert!(seen.contains(needed), "the skill shows {needed}: {seen:?}");
+    }
+    let mut effects = 0;
+    let mut modules = 0;
+    for block in ron_blocks(text) {
+        if block.starts_with("Effect(") {
+            concordia_sparx::read_effect_with(block, &concordia_sparx::NoAssetModules)
+                .unwrap_or_else(|e| panic!("{block}\n{e:#?}"));
+            effects += 1;
+        } else if block.starts_with("ModuleDescriptor(") {
+            concordia_sparx::module::read_module(block)
+                .unwrap_or_else(|e| panic!("{block}\n{e:#?}"));
+            modules += 1;
+        }
+    }
+    assert!(effects >= 1 && modules >= 1, "an effect and a module");
+    let slang: Vec<&str> = text
+        .split("```slang\n")
+        .skip(1)
+        .filter_map(|rest| rest.split_once("\n```").map(|(block, _)| block))
+        .collect();
+    assert!(!slang.is_empty(), "a module's Slang");
+    for source in slang {
+        let lints = concordia_sparx::contract::lint_module_source("skill.slang", source);
+        assert!(lints.is_empty(), "{source}\n{lints:#?}");
+    }
+    for module in concordia_sparx::module::BUILTIN_MODULES {
+        assert!(
+            text.contains(&format!("`{}`", module.name)),
+            "the skill lists the built-in {}",
+            module.name
+        );
+    }
+    for name in concordia_sparx::interface::InterfaceRegistry::builtins().names() {
+        assert!(
+            text.contains(&format!("`{name}`")),
+            "the skill lists the interface {name}"
+        );
+    }
+    for needle in [
+        "lighting",
+        "max_gap",
+        "sparx_random",
+        "emitter-relative",
+        "Random(",
+        "Curve(",
+        "Bind(",
+        "VfxBurst",
+        "SdfClipmap",
+        "vfx_overdraw",
+        "dropped",
+        "gpu_us",
+        "sparx.simulate",
+        "sparx.sort",
+        "perf_mode",
+        "max_catch_up_ticks",
+        "counts_frame",
+        "mcp__concordia__studio_ask",
     ] {
         assert!(text.contains(needle), "the skill explains {needle}");
     }

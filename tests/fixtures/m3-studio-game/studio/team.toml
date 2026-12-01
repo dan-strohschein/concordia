@@ -8,11 +8,6 @@ director = "director"
 [roles.level-designer]
 count = 1
 
-# Roles whose engine features have not landed yet. Enable them when they do.
-[roles.vfx-artist]
-enabled = false
-reason = "particles and VFX arrive in M11"
-
 [concurrency]
 max_parallel_subagents = 4
 max_spawn_depth = 1
@@ -38,6 +33,7 @@ max_attempts_per_task = 3
 [paths]
 deny = [".env", "**/*.key"]
 # Scenes are shared for now: the level designer lays them out; others (the tech artist, the sound
-# designer, the composer and the UI/UX designer) save what they change in them. Gameplay graphs are
-# shared by the gameplay programmer (mechanics, decisions) and the level designer (level logic).
+# designer, the composer, the UI/UX designer and the VFX artist) save what they change in them.
+# Gameplay graphs are shared by the gameplay programmer (mechanics, decisions) and the level
+# designer (level logic).
 shared = ["graphs/**", "assets/blender/**", "assets/models/**/*.import.ron", "scenes/**", "scenes/**/*.scene.ron", "tests/playtests/**"]
