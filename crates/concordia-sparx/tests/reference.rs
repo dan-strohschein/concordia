@@ -665,6 +665,38 @@ fn over_life_modules_blend_by_normalized_age() {
 }
 
 #[test]
+fn init_rotation_draws_from_its_range_and_wraps() {
+    let c = ctx(0.0);
+    let u = c.random(0);
+    let mut p = particle(&[]);
+    run(
+        "init_rotation",
+        &mut p,
+        &[("smallest", Value::F32(0.5)), ("largest", Value::F32(1.5))],
+        &c,
+    );
+    assert!(close(f1(&p, "rotation"), 0.5 + u), "{}", f1(&p, "rotation"));
+
+    // The defaults cover the whole turn.
+    let mut p = particle(&[]);
+    run("init_rotation", &mut p, &[], &c);
+    assert!(close(f1(&p, "rotation"), TAU * u), "{}", f1(&p, "rotation"));
+
+    // A negative range is wrapped into [0, 2 pi), as `rotate` keeps it.
+    let mut p = particle(&[]);
+    let a = [
+        ("smallest", Value::F32(-0.5)),
+        ("largest", Value::F32(-0.5)),
+    ];
+    run("init_rotation", &mut p, &a, &c);
+    assert!(
+        close(f1(&p, "rotation"), TAU - 0.5),
+        "{}",
+        f1(&p, "rotation")
+    );
+}
+
+#[test]
 fn rotate_spins_and_wraps() {
     let mut p = particle(&[("rotation", Value::F32(1.0))]);
     run("rotate", &mut p, &[("rate", Value::F32(2.0))], &ctx(0.25));

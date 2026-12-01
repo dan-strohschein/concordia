@@ -371,6 +371,39 @@ fn gpu_matches_cpu_reference_for_curl_noise() {
     assert!(err.relative <= CURL_NOISE_TOLERANCE, "{err:?}");
 }
 
+#[test]
+fn gpu_matches_cpu_reference_for_rotation() {
+    let effect = emitter(
+        1024,
+        "Rate(per_second: Lit(F32(200.0)))",
+        &[
+            module("spawn_point", ""),
+            module(
+                "init_lifetime",
+                "\"shortest\": Lit(F32(0.5)), \"longest\": Lit(F32(1.5))",
+            ),
+            module(
+                "init_rotation",
+                "\"smallest\": Lit(F32(-1.0)), \"largest\": Lit(F32(1.0))",
+            ),
+        ]
+        .join(", "),
+        &[
+            module("rotate", "\"rate\": Random(min: F32(-3.0), max: F32(3.0))"),
+            module("kill_by_age", ""),
+        ]
+        .join(", "),
+    );
+    let Some(err) = run_against_reference(&effect, 240, 1.0) else {
+        return;
+    };
+    eprintln!(
+        "rotation, 240 ticks: max relative {:.3e}, max absolute {:.3e}",
+        err.relative, err.absolute
+    );
+    assert!(err.relative <= 1e-4, "{err:?}");
+}
+
 /// Measured in 11.6b (see the plan's As built): sin/cos on the GPU differ from Rust's in the
 /// last bits, and curl noise integrates them over 240 ticks.
 const CURL_NOISE_TOLERANCE: f64 = 1e-4;

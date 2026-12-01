@@ -1,0 +1,35 @@
+---
+source: crates/concordia-sparx/tests/module.rs
+expression: text
+---
+ModuleDescriptor(
+    doc: "Gives each new particle a sprite rotation drawn uniformly between two angles (spin it with rotate).",
+    interfaces: [],
+    params: {
+        "largest": (
+            default: F32(6.2831855),
+            doc: "The largest initial angle in radians (counter-clockwise).",
+            range: Some((
+                max: 1000.0,
+                min: -1000.0,
+            )),
+            ty: F32,
+        ),
+        "smallest": (
+            default: F32(0.0),
+            doc: "The smallest initial angle in radians (counter-clockwise).",
+            range: Some((
+                max: 1000.0,
+                min: -1000.0,
+            )),
+            ty: F32,
+        ),
+    },
+    reads: {},
+    stages: [
+        Spawn,
+    ],
+    writes: {
+        "rotation": F32,
+    },
+)

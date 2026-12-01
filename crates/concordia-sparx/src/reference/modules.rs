@@ -244,6 +244,10 @@ pub const MODULE_MIRRORS: &[ModuleMirror] = &[
         run: init_lifetime,
     },
     ModuleMirror {
+        name: "init_rotation",
+        run: init_rotation,
+    },
+    ModuleMirror {
         name: "init_velocity_cone",
         run: init_velocity_cone,
     },
@@ -499,6 +503,16 @@ fn init_lifetime(
 ) -> Result<(), ReferenceError> {
     let lifetime = lerp(p.f32("shortest")?, p.f32("longest")?, ctx.random(3));
     w.set("lifetime", Value::F32(lifetime))
+}
+
+fn init_rotation(
+    _: &Slots,
+    w: &mut Slots,
+    p: &Slots,
+    ctx: &MirrorCtx,
+) -> Result<(), ReferenceError> {
+    let a = lerp(p.f32("smallest")?, p.f32("largest")?, ctx.random(0));
+    w.set("rotation", Value::F32(a - TWO_PI * (a / TWO_PI).floor()))
 }
 
 /// Duff et al.'s branchless orthonormal basis around the unit `n` (JCGT 2017).

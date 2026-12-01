@@ -81,7 +81,7 @@ fn check_with(
 
 #[test]
 fn descriptor_roundtrips_canonically() {
-    assert_eq!(BUILTIN_MODULES.len(), 21);
+    assert_eq!(BUILTIN_MODULES.len(), 22);
     for module in BUILTIN_MODULES {
         let parsed = descriptor(module);
         let text = write_module(&parsed).expect("writes");
@@ -217,6 +217,24 @@ fn unavailable_interface_is_an_error() {
         none[0].message
     );
     assert!(check_with(&[(reference, &inherit)], &[], &["transform"]).is_empty());
+}
+
+#[test]
+fn init_rotation_then_rotate_validates() {
+    let init = builtin("init_rotation");
+    let rotate = builtin("rotate");
+    assert_eq!(init.stages, vec![Stage::Spawn]);
+    assert_eq!(init.writes.get("rotation"), Some(&AttrType::F32));
+    // `rotate` alone reads a `rotation` nothing writes: a Contract error.
+    let unwritten = check(&[], &[("builtin:vfx-module/rotate", &rotate)]);
+    assert_eq!(unwritten.len(), 1, "{unwritten:?}");
+    assert_eq!(unwritten[0].kind, DiagnosticKind::Contract);
+    assert!(unwritten[0].message.contains("rotation"), "{unwritten:?}");
+    let problems = check(
+        &[("builtin:vfx-module/init_rotation", &init)],
+        &[("builtin:vfx-module/rotate", &rotate)],
+    );
+    assert!(problems.is_empty(), "{problems:?}");
 }
 
 #[test]

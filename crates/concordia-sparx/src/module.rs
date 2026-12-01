@@ -204,6 +204,7 @@ pub const BUILTIN_MODULES: &[BuiltinModule] = builtins![
     "gravity",
     "inherit_velocity",
     "init_lifetime",
+    "init_rotation",
     "init_velocity_cone",
     "kill_by_age",
     "kill_in_box",
