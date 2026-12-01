@@ -15,6 +15,12 @@ use crate::gi::technique::{GiFrame, Prepared, ScreenInputs, Technique};
 use crate::gi::{GiLight, GiSun};
 use crate::{MemoryAssets, RenderError, RenderRequest, RenderWorld, Renderer, View};
 
+/// `concordia_tests::known_gap` (the tests crate isn't a dependency): gates' known gaps, for the
+/// open-sky and view-golden tests.
+#[path = "../../../../../tests/src/known_gap.rs"]
+#[allow(dead_code)]
+pub(super) mod known_gap;
+
 /// A technique that keeps Photon's scene and a lit surface cache.
 pub(super) struct Lit {
     scene: PhotonScene,

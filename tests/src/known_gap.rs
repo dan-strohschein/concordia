@@ -1,7 +1,9 @@
 //! Known gaps in a gate (M9 9.6c): views that miss one of the plan's bars today, recorded in a
 //! text file beside the bar with the value measured and the plan step that owns the fix. The gate
 //! still checks every view: a gap may not get worse than its record (plus a noise margin), and a
-//! gap that now meets the bar fails until it is removed, so the list can't go stale.
+//! gap that now meets the bar fails until it is removed, so the list can't go stale. A gap is
+//! recorded per tracing path, or for one backend only (e.g. a golden blessed on Metal that Vulkan
+//! renders differently).
 
 use std::collections::BTreeMap;
 
@@ -18,7 +20,7 @@ pub struct KnownGap {
     pub plan: String,
 }
 
-/// One bar of a gate (value ≤ limit), with its known gaps per tracing path.
+/// One bar of a gate (value ≤ limit), with its known gaps per tracing path or per backend.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
 pub struct GapBar {
@@ -30,6 +32,9 @@ pub struct GapBar {
     /// Known gaps on the software path (ray tracing masked), by view.
     #[serde(default)]
     pub software: BTreeMap<String, KnownGap>,
+    /// Known gaps on one backend only, by backend name (as in `tolerances.ron`), then by view.
+    #[serde(default)]
+    pub backends: BTreeMap<String, BTreeMap<String, KnownGap>>,
 }
 
 /// A gate's gaps file: the noise margin and each bar, by name.
@@ -53,6 +58,13 @@ impl GateGaps {
         if let Some((name, _)) = gaps.bars.iter().find(|(_, b)| !b.limit.is_finite()) {
             return Err(format!("gaps file: bar {name}'s limit must be finite"));
         }
+        for (name, bar) in &gaps.bars {
+            for backend in bar.backends.keys() {
+                backend
+                    .parse::<concordia_rhi::Backend>()
+                    .map_err(|e| format!("gaps file: bar {name}: {e}"))?;
+            }
+        }
         Ok(gaps)
     }
 
@@ -72,6 +84,12 @@ impl GapBar {
             true => &self.hardware,
             false => &self.software,
         }
+    }
+
+    /// The known gaps on `backend` (its name, e.g. `vulkan`); empty if it has none.
+    pub fn on_backend(&self, backend: &str) -> &BTreeMap<String, KnownGap> {
+        static NONE: BTreeMap<String, KnownGap> = BTreeMap::new();
+        self.backends.get(backend).unwrap_or(&NONE)
     }
 }
 
@@ -172,5 +190,25 @@ mod tests {
         assert!(bar.gaps(false).is_empty());
         assert!(gaps.bar("contact").unwrap_err().contains("indirect"));
         assert!(GateGaps::from_text(&text.replace("0.01", "-1.0")).is_err());
+    }
+
+    #[test]
+    fn a_gap_can_be_recorded_for_one_backend_only() {
+        let text = r#"GateGaps(
+            margin: 0.001,
+            bars: {
+                "flip_mean": (
+                    limit: 0.02,
+                    backends: { "vulkan": { "a": (measured: 0.0239, plan: "M7 7.0d") } },
+                ),
+            },
+        )"#;
+        let gaps = GateGaps::from_text(text).unwrap();
+        let bar = gaps.bar("flip_mean").unwrap();
+        assert_eq!(bar.on_backend("vulkan").get("a"), Some(&gap(0.0239)));
+        assert!(bar.on_backend("metal").is_empty());
+        assert!(bar.gaps(true).is_empty() && bar.gaps(false).is_empty());
+        let err = GateGaps::from_text(&text.replace("vulkan", "vulcan")).unwrap_err();
+        assert!(err.contains("vulcan"), "{err}");
     }
 }
