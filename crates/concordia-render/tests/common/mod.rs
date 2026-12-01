@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 pub mod prepass;
+pub mod sparx;
 
 use std::sync::Arc;
 

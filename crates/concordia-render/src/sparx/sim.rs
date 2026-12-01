@@ -292,6 +292,11 @@ impl Definition {
         self.pool.as_ref()
     }
 
+    /// The data interfaces of its Spawn and Update kernels, in slot order.
+    pub fn interfaces(&self) -> &[Vec<String>; 2] {
+        &self.interfaces
+    }
+
     /// The current alive lists.
     pub fn alive_list(&self) -> Option<Buffer> {
         self.pool.as_ref().map(|p| p.alive[self.parity])
@@ -446,6 +451,11 @@ impl SparxSim {
         };
         self.definitions.push(definition);
         Ok(DefinitionId(self.definitions.len() - 1))
+    }
+
+    /// Every definition, by [`DefinitionId`] order.
+    pub fn definitions(&self) -> &[Definition] {
+        &self.definitions
     }
 
     /// Definition `id`.
@@ -872,7 +882,7 @@ fn requested(
 }
 
 /// A dispatch of `threads` threads, 64 per group, in rows of at most 65,535 groups.
-fn groups(threads: u32) -> [u32; 3] {
+pub(crate) fn groups(threads: u32) -> [u32; 3] {
     let groups = threads.div_ceil(64).max(1);
     match groups <= 65_535 {
         true => [groups, 1, 1],

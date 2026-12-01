@@ -6,12 +6,16 @@
 pub mod bind;
 #[cfg(test)]
 mod bind_tests;
+pub mod draw;
+pub(crate) mod effects;
 pub mod pool;
 pub mod sim;
+pub mod sort;
 #[cfg(test)]
 mod tests;
 
 pub use bind::{InterfaceBinder, InterfaceResources};
+pub use effects::{SORT_PASS, SpriteDraws};
 pub use sim::{
     DefinitionId, FrameInput, SIMULATE_PASS, SimFrame, SimInstance, SparxInitPush, SparxSim,
     SparxSimPush, add_simulate_pass,

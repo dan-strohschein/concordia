@@ -28,6 +28,9 @@ pub(crate) struct SceneUpdate {
     pub(crate) assets: MemoryAssets,
     /// Set when the update is a new simulation tick of this length (drawn interpolated).
     pub(crate) tick: Option<Duration>,
+    /// Particle steps the play world ran since the last update, and how many a frame keeps
+    /// (`VfxPlay::take_frame`, `[vfx] max_catch_up_ticks`; M11 11.8).
+    pub(crate) particle_steps: (Vec<concordia_sparx::engine::ParticleStep>, usize),
 }
 
 /// A viewport frame to present: the scene update, the view, and its `viewport.stats` record.
@@ -382,6 +385,7 @@ impl Worker {
             },
             assets: MemoryAssets::default(),
             tick: None,
+            particle_steps: Default::default(),
         };
         let id = self.own_ids;
         self.present(ViewportFrame {
@@ -480,6 +484,7 @@ impl Worker {
                         },
                         assets: MemoryAssets::default(),
                         tick: None,
+                        particle_steps: Default::default(),
                     },
                     request,
                     log,
@@ -533,6 +538,10 @@ impl Worker {
             removed: Vec::new(),
         };
         let delta = std::mem::replace(&mut scene.delta, empty);
+        let (steps, max) = std::mem::take(&mut scene.particle_steps);
+        if !steps.is_empty() {
+            self.renderer.queue_particle_steps(&steps, max);
+        }
         if matches!(delta, SceneDelta::Full(_)) {
             // A new or re-sent scene: nothing on screen moved from last frame's.
             self.renderer.reset_motion_history();

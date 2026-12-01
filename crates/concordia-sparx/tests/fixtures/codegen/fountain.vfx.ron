@@ -21,7 +21,7 @@ Effect(
         (module: "builtin:vfx-module/color_over_life", args: { "end": Curve("0.0: (1.0, 0.8, 0.3, 1.0), 0.6: (1.0, 0.3, 0.0, 0.8), 1.0: (0.2, 0.0, 0.0, 0.0)") }),
         (module: "builtin:vfx-module/kill_by_age", args: {}),
       ],
-      renderers: [Sprite(material: "asset:0193c1d4-0000-7000-8000-000000000004", blend: Additive, facing: Velocity, sort: None)],
+      renderers: [Sprite(material: "asset:0193c1d4-0000-7000-8000-000000000004", blend: Additive, lighting: Unlit, facing: Velocity, sort: None)],
     ),
   },
 )

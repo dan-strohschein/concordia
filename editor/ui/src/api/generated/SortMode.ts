@@ -3,4 +3,4 @@
 /**
  * How particles are ordered within an emitter.
  */
-export type SortMode = "None" | "ViewDepth" | "Age";
+export type SortMode = "None" | "ViewDepth";

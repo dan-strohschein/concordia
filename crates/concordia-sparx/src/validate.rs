@@ -13,7 +13,9 @@ use concordia_scene::SceneError;
 use serde::{Deserialize, Serialize};
 
 use crate::contract::{ALIVE, StackModule, Stacks, check_stacks};
-use crate::format::{AttrType, Effect, Emitter, ModuleUse, ParamValue, SpawnRule, Value};
+use crate::format::{
+    AttrType, Effect, Emitter, Facing, ModuleUse, ParamValue, RendererDesc, SpawnRule, Value,
+};
 use crate::interface::{InterfaceRegistry, Requirement, Unavailable};
 use crate::layout::Builtin;
 use crate::module::{
@@ -655,6 +657,96 @@ fn check_emitter(effect: &Effect, emitter: &Emitter, at: &str, out: &mut Vec<Vfx
     ] {
         for (i, module) in modules.iter().enumerate() {
             check_module(effect, module, &format!("{at}/{stack}/{i}"), out);
+        }
+    }
+    for (i, renderer) in emitter.renderers.iter().enumerate() {
+        check_renderer(emitter, renderer, &format!("{at}/renderers/{i}"), out);
+    }
+}
+
+/// A sprite's attributes name a built-in or declared attribute of the type it reads, its fade
+/// distance is positive and its axis a direction.
+fn check_renderer(
+    emitter: &Emitter,
+    renderer: &RendererDesc,
+    at: &str,
+    out: &mut Vec<VfxDiagnostic>,
+) {
+    let RendererDesc::Sprite {
+        facing,
+        size_attr,
+        color_attr,
+        soft_fade,
+        ..
+    } = renderer
+    else {
+        return;
+    };
+    let at = format!("{at}/Sprite");
+    check_drawn_attribute(
+        emitter,
+        size_attr,
+        AttrType::Float2,
+        &format!("{at}/size_attr"),
+        out,
+    );
+    check_drawn_attribute(
+        emitter,
+        color_attr,
+        AttrType::Float4,
+        &format!("{at}/color_attr"),
+        out,
+    );
+    if let Some(fade) = soft_fade {
+        check_positive(
+            *fade,
+            &format!("{at}/soft_fade"),
+            "a soft fade distance",
+            out,
+        );
+    }
+    if let Facing::Axis(axis) = facing {
+        let finite = axis.iter().all(|c| c.is_finite());
+        if !finite || axis.iter().all(|c| *c == 0.0) {
+            out.push(VfxDiagnostic::schema(
+                format!("{at}/facing/Axis"),
+                format!("a facing axis must be a finite, non-zero direction, found {axis:?}"),
+            ));
+        }
+    }
+}
+
+/// `name` must be a built-in or declared attribute of type `ty`.
+fn check_drawn_attribute(
+    emitter: &Emitter,
+    name: &str,
+    ty: AttrType,
+    at: &str,
+    out: &mut Vec<VfxDiagnostic>,
+) {
+    let found = Builtin::from_name(name)
+        .map(Builtin::ty)
+        .or_else(|| emitter.attributes.get(name).copied());
+    match found {
+        Some(t) if t == ty => {}
+        Some(t) => out.push(VfxDiagnostic::schema(
+            at,
+            format!("the renderer reads `{name}` as {ty:?}, but it is {t:?}"),
+        )),
+        None => {
+            let known: Vec<&str> = Builtin::ALL
+                .iter()
+                .map(|b| b.name())
+                .chain(emitter.attributes.keys().map(String::as_str))
+                .collect();
+            out.push(
+                VfxDiagnostic::schema(at, format!("`{name}` is not an attribute of this emitter"))
+                    .suggesting(
+                        did_you_mean(name, known.iter().copied())
+                            .first()
+                            .map(|n| format!("did you mean `{n}`?")),
+                    ),
+            );
         }
     }
 }

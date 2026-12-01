@@ -207,19 +207,33 @@ pub enum AttrType {
     I32,
 }
 
-/// How an emitter's particles draw.
+/// How an emitter's particles draw (M11 11.8: sprites and meshes; 11.9: ribbons).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub enum RendererDesc {
-    /// A camera- or velocity-facing quad per particle.
+    /// A quad per particle, four vertices pulled from the attributes through the alive list.
     Sprite {
-        /// The material (`asset:<id>`).
+        /// The material (`asset:<id>`); particles use its first closure (closure budget 1).
         material: String,
         /// How it blends.
         blend: Blend,
+        /// Lit by the scene's lights or unlit (no default: every emitter chooses).
+        lighting: Lighting,
         /// Which way the quad faces.
         facing: Facing,
         /// How particles are ordered within the emitter.
         sort: SortMode,
+        /// The `Float2` attribute holding width and height in metres (unwritten: 0.1 × 0.1).
+        #[serde(default = "size_attr")]
+        size_attr: String,
+        /// The `Float4` attribute multiplying the material's color and alpha (unwritten: white).
+        #[serde(default = "color_attr")]
+        color_attr: String,
+        /// A flipbook texture's grid of cells (none: the whole texture).
+        #[serde(default)]
+        flipbook: Option<Flipbook>,
+        /// Metres over which the sprite fades out in front of opaque surfaces (none: no fade).
+        #[serde(default)]
+        soft_fade: Option<f32>,
     },
     /// A strip joining particles in spawn order.
     Ribbon {
@@ -231,45 +245,91 @@ pub enum RendererDesc {
         #[reflect(range(min = 0.0, max = 1000.0))]
         width: f32,
     },
-    /// A mesh per particle.
+    /// A mesh per particle, one indexed indirect draw per pool.
     Mesh {
         /// The mesh (`asset:<id>`).
         mesh: String,
         /// The material (`asset:<id>`; none: the mesh's own).
         #[serde(default)]
         material: Option<String>,
+        /// Lit by the scene's lights or unlit (no default: every emitter chooses).
+        lighting: Lighting,
+        /// How each mesh turns.
+        orient: Orient,
+        /// How particles are ordered within the emitter.
+        sort: SortMode,
     },
+}
+
+fn size_attr() -> String {
+    "size".to_owned()
+}
+
+fn color_attr() -> String {
+    "color".to_owned()
 }
 
 /// How a particle blends with what is behind it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
 pub enum Blend {
-    /// Adds light; needs no sorting.
+    /// Adds light; never sorted.
     Additive,
-    /// Premultiplied alpha.
-    Alpha,
-    /// Writes depth; no blending.
-    Opaque,
+    /// Premultiplied alpha over what is behind (sorted when `sort` is `ViewDepth`).
+    PremultipliedAlpha,
+    /// Opaque where the coverage reaches one half, nothing elsewhere; never sorted.
+    AlphaClip,
+}
+
+/// Whether particles are lit (V6, Q16).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub enum Lighting {
+    /// The material's emission and color times the particle's color, unshaded.
+    Unlit,
+    /// One closure lit by the sun (shadowed), the clustered lights and the lighting volume.
+    Lit,
 }
 
 /// Which way a sprite faces.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
 pub enum Facing {
-    /// Toward the camera.
+    /// Toward the camera (turned by the `rotation` attribute when it is written).
     Camera,
-    /// Stretched along the particle's velocity.
+    /// Its height along the particle's velocity, its width across the view.
     Velocity,
+    /// Its height along a fixed world axis, its width across the view.
+    Axis([f32; 3]),
+}
+
+/// A flipbook texture's grid: cells left to right, then top to bottom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct Flipbook {
+    /// Cells across.
+    #[reflect(range(min = 1.0, max = 256.0))]
+    pub columns: u32,
+    /// Cells down.
+    #[reflect(range(min = 1.0, max = 256.0))]
+    pub rows: u32,
+}
+
+/// How a mesh particle turns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub enum Orient {
+    /// Not at all.
+    None,
+    /// Its +Y along the particle's velocity.
+    Velocity,
+    /// By the `rotation` attribute about +Y.
+    Rotation,
 }
 
 /// How particles are ordered within an emitter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
 pub enum SortMode {
-    /// Unsorted (slot order).
+    /// Unsorted (alive-list order).
     None,
-    /// Back to front by view depth.
+    /// Back to front by view depth, ties by `Id` (a bitonic sort on the GPU).
     ViewDepth,
-    /// Oldest first.
-    Age,
 }
 
 /// Writes `effect` as canonical `.vfx.ron` text (ADR-0009).

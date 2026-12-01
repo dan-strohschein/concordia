@@ -4,15 +4,15 @@
   "oneOf": [
     {
       "const": "Additive",
-      "description": "Adds light; needs no sorting."
+      "description": "Adds light; never sorted."
     },
     {
-      "const": "Alpha",
-      "description": "Premultiplied alpha."
+      "const": "PremultipliedAlpha",
+      "description": "Premultiplied alpha over what is behind (sorted when `sort` is `ViewDepth`)."
     },
     {
-      "const": "Opaque",
-      "description": "Writes depth; no blending."
+      "const": "AlphaClip",
+      "description": "Opaque where the coverage reaches one half, nothing elsewhere; never sorted."
     }
   ],
   "title": "Blend",

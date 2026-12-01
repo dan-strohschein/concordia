@@ -19,7 +19,7 @@ Effect(
         (module: "builtin:vfx-module/size_over_life", args: { "start": Random(min: Float2((0.2, 0.2)), max: Float2((0.3, 0.3))) }),
         (module: "builtin:vfx-module/kill_by_age", args: {}),
       ],
-      renderers: [Sprite(material: "asset:0193c1d4-0000-7000-8000-000000000002", blend: Additive, facing: Camera, sort: None)],
+      renderers: [Sprite(material: "asset:0193c1d4-0000-7000-8000-000000000002", blend: Additive, lighting: Unlit, facing: Camera, sort: None)],
     ),
     "embers": Emitter(
       capacity: 1024,
@@ -38,7 +38,7 @@ Effect(
         (module: "builtin:vfx-module/kill_in_box", args: { "extent": Lit(Float3((2.0, 3.0, 2.0))), "invert": Lit(U32(1)) }),
         (module: "builtin:vfx-module/kill_by_age", args: {}),
       ],
-      renderers: [Sprite(material: "asset:0193c1d4-0000-7000-8000-000000000003", blend: Additive, facing: Camera, sort: None)],
+      renderers: [Sprite(material: "asset:0193c1d4-0000-7000-8000-000000000003", blend: Additive, lighting: Unlit, facing: Camera, sort: None)],
     ),
   },
 )

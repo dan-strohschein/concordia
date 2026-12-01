@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "How a mesh particle turns.",
+  "oneOf": [
+    {
+      "const": "None",
+      "description": "Not at all."
+    },
+    {
+      "const": "Velocity",
+      "description": "Its +Y along the particle's velocity."
+    },
+    {
+      "const": "Rotation",
+      "description": "By the `rotation` attribute about +Y."
+    }
+  ],
+  "title": "Orient",
+  "x-concordia-type": "Orient"
+}

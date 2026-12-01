@@ -20,7 +20,7 @@ Effect(
         (module: "asset:0193c1d2-0000-7000-8000-000000000001", args: {}),
         (module: "builtin:vfx-module/color_over_life", args: { "gradient": Curve("asset:0193c1d3-0000-7000-8000-000000000001") }),
       ],
-      renderers: [Sprite(material: "asset:0193c1d4-0000-7000-8000-000000000001", blend: Additive, facing: Camera, sort: None)],
+      renderers: [Sprite(material: "asset:0193c1d4-0000-7000-8000-000000000001", blend: Additive, lighting: Unlit, facing: Camera, sort: None)],
     ),
   },
 )
