@@ -16,6 +16,7 @@ use crate::renderer::desc;
 const HAS_HISTORY: u32 = 1;
 const DISOCCLUSION: u32 = 2;
 const REACTIVE: u32 = 4;
+const STILL_REJECTION: u32 = 8;
 
 /// The two compute pipelines.
 #[derive(Debug, Clone, Copy)]
@@ -33,6 +34,8 @@ pub(crate) struct OwnTaau {
     /// The disocclusion test and the reactive mask (both on; tests switch them off).
     pub(crate) disocclusion: bool,
     pub(crate) reactive: bool,
+    /// Still rejection (M10 10.5).
+    pub(crate) still_rejection: bool,
 }
 
 impl TemporalUpscaler for OwnTaau {
@@ -95,6 +98,11 @@ impl TemporalUpscaler for OwnTaau {
         let mut flags = if has_history { HAS_HISTORY } else { 0 };
         flags |= if self.disocclusion { DISOCCLUSION } else { 0 };
         flags |= if self.reactive { REACTIVE } else { 0 };
+        flags |= if self.still_rejection {
+            STILL_REJECTION
+        } else {
+            0
+        };
         let (device, pipelines, i) = (self.device.clone(), self.pipelines, *inputs);
         graph.add_pass_recorded(
             "temporal.resolve",
@@ -143,8 +151,9 @@ impl TemporalUpscaler for OwnTaau {
         graph.add_pass_recorded(
             "temporal.keep_depth",
             |p| {
-                p.uses(i.depth, Use::SampledRead);
-                p.uses(i.motion, Use::SampledRead);
+                for t in [i.depth, i.motion, prev_depth] {
+                    p.uses(t, Use::SampledRead);
+                }
                 p.uses(next_depth, Use::StorageWrite);
                 p.side_effect();
             },
@@ -156,8 +165,8 @@ impl TemporalUpscaler for OwnTaau {
                     index(next_depth)?,
                     i.internal.0.get(),
                     i.internal.1.get(),
-                    0,
-                    0,
+                    index(prev_depth)?,
+                    u32::from(has_history),
                     0,
                 ];
                 let mut push: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();

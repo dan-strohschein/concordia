@@ -420,6 +420,252 @@ fn taa_static_scene_converges_to_ssaa_reference() {
     goldens(&[("fence_taa", &taa), ("fence_no_aa", &aliased)]);
 }
 
+/// The fence yard's TAA after 32 still frames with `switches`: its FLIP against `reference`, and its
+/// flicker over the next 8 frames (testkit's metric over each pixel's luminance).
+fn still_yard(
+    r: &mut Renderer,
+    scene: &mut Scene,
+    reference: &Image,
+    switches: concordia_render::temporal::TemporalSwitches,
+) -> (f32, f32) {
+    r.set_temporal_switches(switches);
+    let first = converge(r, scene, own(Upscale::X1), 32);
+    let score = flip(reference, &first);
+    let mut frames = vec![first];
+    for _ in 0..8 {
+        frames.push(scene.render(r, YARD.0, YARD.1));
+    }
+    let luma = |image: &Image, i: usize| {
+        let p = &image.rgba[i * 4..i * 4 + 3];
+        0.2126 * f32::from(p[0]) + 0.7152 * f32::from(p[1]) + 0.0722 * f32::from(p[2])
+    };
+    let tracks: Vec<Vec<f32>> = (0..frames[0].rgba.len() / 4)
+        .map(|i| frames.iter().map(|f| luma(f, i)).collect())
+        .collect();
+    let flicker = concordia_testkit::flicker::temporal_flicker(&tracks).unwrap();
+    r.set_temporal_switches(Default::default());
+    (score.mean, flicker)
+}
+
+/// Still rejection (M10 10.5) rejects history only where it went stale: the still fence yard, with
+/// its sub-pixel wires and poles, converges as with it off (FLIP against the supersampled render
+/// at most 0.002 more) and flickers no more (at most 1.1 × the flicker with it off).
+#[test]
+fn still_scenes_keep_their_taa_convergence() {
+    use concordia_render::temporal::TemporalSwitches;
+    let Some(mut r) = renderer() else { return };
+    let mut scene = fence_yard();
+    let reference = supersampled(&mut r, &mut scene, YARD);
+    let before = TemporalSwitches {
+        still_rejection: false,
+        ..Default::default()
+    };
+    let (flip_before, flicker_before) = still_yard(&mut r, &mut scene, &reference, before);
+    let (flip_after, flicker_after) =
+        still_yard(&mut r, &mut scene, &reference, Default::default());
+    eprintln!(
+        "still fence yard: FLIP {flip_after:.4} (off {flip_before:.4}), flicker {flicker_after:.5} (off {flicker_before:.5})"
+    );
+    assert!(
+        flip_after <= flip_before + 0.002,
+        "convergence: FLIP {flip_after} against {flip_before} with still rejection off"
+    );
+    assert!(
+        flicker_after <= 1.1 * flicker_before,
+        "flicker {flicker_after} against {flicker_before} with still rejection off"
+    );
+}
+
+/// The size of the still-rejection scenes (M10 10.5).
+const SMALL: (u32, u32) = (320, 180);
+
+/// Output pixels per world unit at `distance` in front of a default camera (60° vertical) at
+/// [`SMALL`].
+fn pixels_per_unit(distance: f32) -> f32 {
+    SMALL.1 as f32 / (2.0 * distance * 30f32.to_radians().tan())
+}
+
+/// Thin wires in front of a dark wall: bright unlit wires 0.15 to 0.35 pixels thick (5 units from
+/// the camera), 3 units in front of a flat unlit wall; `tilted`, each a little off level so it
+/// crosses every sub-pixel offset, else level (the jitter then misses a whole wire at once).
+/// `wires` false leaves only the wall. Returns the scene and its camera.
+fn wire_wall(wires: bool, tilted: bool) -> (Scene, concordia_core::id::EntityId) {
+    let mut scene = Scene::new();
+    let wall = scene.material("wall", unlit([0.02, 0.02, 0.03, 1.0]));
+    let wire = scene.material("wire", unlit([1.0, 1.0, 1.0, 1.0]));
+    let one = Quat::IDENTITY;
+    let at_wall = Vec3::new(0.0, 0.0, -3.0);
+    scene.mesh("cube", wall, at_wall, one, Vec3::new(40.0, 40.0, 0.1));
+    if wires {
+        let px = 1.0 / pixels_per_unit(5.0);
+        for k in 0..9 {
+            let thick = (0.15 + 0.025 * k as f32) * px;
+            let tilt = match tilted {
+                true => Quat::from_rotation_z(0.01 + 0.004 * k as f32),
+                false => one,
+            };
+            let at = Vec3::new(0.0, -1.2 + 0.3 * k as f32, 0.0);
+            scene.mesh("cube", wire.clone(), at, tilt, Vec3::new(4.0, thick, thick));
+        }
+    }
+    let camera = scene.camera(Vec3::new(0.0, 0.0, 5.0), Vec3::ZERO, Camera::default());
+    (scene, camera)
+}
+
+/// How much of the wires' light a frame keeps, against the supersampled render of the same pose:
+/// the light over the wall's, summed where the reference shows the wires.
+fn wire_light(image: &Image, reference: &Image, bare: &Image) -> f32 {
+    let luma = |i: &Image, k: usize| {
+        let p = &i.rgba[k * 4..k * 4 + 3];
+        let l = |c: u8| srgb_decode(c as f32 / 255.0);
+        0.2126 * l(p[0]) + 0.7152 * l(p[1]) + 0.0722 * l(p[2])
+    };
+    let wires: Vec<usize> = (0..bare.rgba.len() / 4)
+        .filter(|&k| luma(reference, k) > luma(bare, k) + 0.01)
+        .collect();
+    assert!(wires.len() > 200, "the wires show: {}", wires.len());
+    let light = |i: &Image| {
+        wires
+            .iter()
+            .map(|&k| luma(i, k) - luma(bare, k))
+            .sum::<f32>()
+    };
+    light(image) / light(reference)
+}
+
+/// The wire wall (level wires when the camera moves) under the own TAA for `frames` frames, the
+/// camera sliding up by `pixels` output pixels a frame (across the wires, at their distance): the
+/// last frame's [`wire_light`].
+fn wires_under_taa(r: &mut Renderer, pixels: f32, frames: u32) -> f32 {
+    let tilted = pixels == 0.0;
+    let (mut scene, camera) = wire_wall(true, tilted);
+    let step = Vec3::new(0.0, pixels / pixels_per_unit(5.0), 0.0);
+    r.set_temporal(own(Upscale::X1));
+    r.reset_motion_history();
+    let mut last = None;
+    for f in 0..frames {
+        let eye = Vec3::new(0.0, 0.0, 5.0) + step * f as f32;
+        scene.aim(camera, eye, step * f as f32);
+        last = Some(scene.render(r, SMALL.0, SMALL.1));
+    }
+    let reference = supersampled(r, &mut scene, SMALL);
+    let (mut bare, bare_camera) = wire_wall(false, tilted);
+    let eye = Vec3::new(0.0, 0.0, 5.0) + step * (frames - 1) as f32;
+    bare.aim(bare_camera, eye, step * (frames - 1) as f32);
+    let bare = plain_frame(r, &mut bare, SMALL);
+    r.set_temporal(Temporal::default());
+    wire_light(&last.unwrap(), &reference, &bare)
+}
+
+/// Still rejection's edge memory (M10 10.5) keeps sub-pixel wires: wires 0.15 to 0.35 pixels thick,
+/// which the jitter hits in only some frames, keep at least 97 % of the light they keep with still
+/// rejection off (against the supersampled render), after 32 still frames and while the camera
+/// slides across them half a pixel a frame for 24 frames (the memory follows the motion).
+#[test]
+fn sub_pixel_wires_keep_their_history_under_still_rejection() {
+    use concordia_render::temporal::TemporalSwitches;
+    let Some(mut r) = renderer() else { return };
+    let mut kept = Vec::new();
+    for (name, pixels, frames) in [("still", 0.0, 32), ("sliding", 0.5, 24)] {
+        let off = TemporalSwitches {
+            still_rejection: false,
+            ..Default::default()
+        };
+        r.set_temporal_switches(off);
+        let before = wires_under_taa(&mut r, pixels, frames);
+        r.set_temporal_switches(TemporalSwitches::default());
+        let light = wires_under_taa(&mut r, pixels, frames);
+        eprintln!(
+            "{name}: the wires keep {light:.3} of their light (still rejection off {before:.3})"
+        );
+        kept.push((name, light, before));
+    }
+    for (name, light, before) in kept {
+        assert!(
+            light >= 0.97 * before,
+            "{name}: the wires keep {light} of their light, {before} with still rejection off"
+        );
+    }
+}
+
+/// History moving a pixel or more a frame is fully clipped (4.6's Q5): a lit wall, the camera
+/// sliding 1.5 pixels a frame, goes dark when the sun goes out; the next frame is within 0.01 of
+/// the plain frame's mean luminance. With still rejection off, so only the motion clips it; the
+/// companion, the camera still: the old light stays (a bias over 0.05).
+#[test]
+fn history_moving_a_pixel_a_frame_is_fully_clipped() {
+    use concordia_render::temporal::TemporalSwitches;
+    let Some(mut r) = renderer() else { return };
+    r.set_temporal_switches(TemporalSwitches {
+        still_rejection: false,
+        ..Default::default()
+    });
+    let mut run = |pixels: f32| {
+        let mut scene = Scene::new();
+        let paint = scene.material(
+            "paint",
+            common::M1 {
+                base_color: [0.7, 0.7, 0.7, 1.0],
+                metallic: 0.0,
+                roughness: 0.8,
+                ..common::M1::default()
+            },
+        );
+        let distance = 8.0;
+        let at = Vec3::new(0.0, 0.0, 5.0 - distance);
+        scene.mesh(
+            "cube",
+            paint,
+            at,
+            Quat::IDENTITY,
+            Vec3::new(40.0, 40.0, 0.1),
+        );
+        let sun = scene.sun(Vec3::new(0.2, -0.3, -1.0), 50_000.0);
+        let camera = scene.camera(Vec3::new(0.0, 0.0, 5.0), Vec3::ZERO, Camera::default());
+        let step = Vec3::new(pixels / pixels_per_unit(distance), 0.0, 0.0);
+        r.set_temporal(own(Upscale::X1));
+        r.reset_motion_history();
+        r.set_motion_readback(true);
+        let mut last = None;
+        for f in 0..17 {
+            if f == 16 {
+                let rw = concordia_render::RenderWorld::extract(&scene.world);
+                let light = rw.lights.first().expect("the sun").light.clone();
+                let dark = concordia_render::DirectionalLight {
+                    illuminance_lux: 0.0,
+                    ..light
+                };
+                scene.world.insert(sun, dark).unwrap();
+            }
+            scene.aim(
+                camera,
+                Vec3::new(0.0, 0.0, 5.0) + step * f as f32,
+                step * f as f32,
+            );
+            last = Some(scene.render(&mut r, SMALL.0, SMALL.1));
+        }
+        let motion = r.read_motion().expect("motion read back");
+        let moved = motion.pixels(SMALL.0 / 2, SMALL.1 / 2)[0].abs();
+        r.set_motion_readback(false);
+        let plain = plain_frame(&mut r, &mut scene, SMALL);
+        let all = vec![true; (SMALL.0 * SMALL.1) as usize];
+        (mean_luma_bias(&plain, &last.unwrap(), &all), moved)
+    };
+    let ((bias, moved), (still, _)) = (run(1.5), run(0.0));
+    eprintln!(
+        "the frame after the sun goes out: bias {bias:.4} moving {moved:.2} px a frame, {still:.4} still"
+    );
+    assert!(
+        (1.2..1.8).contains(&moved),
+        "the camera slides 1.5 pixels a frame: {moved}"
+    );
+    assert!(
+        bias.abs() <= 0.01,
+        "moving history not fully clipped: {bias}"
+    );
+    assert!(still >= 0.05, "the test sees stale history: {still}");
+}
+
 /// The own TAAU at 1.5× (48 frames) and 2.0× (64 frames) stays within FLIP 0.04 and 0.06 of the
 /// native TAA, and closer to the supersampled render than no anti-aliasing at the output size.
 #[test]
@@ -554,7 +800,7 @@ fn taa_no_ghosting_after_disocclusion() {
         };
         r.set_temporal_switches(concordia_render::temporal::TemporalSwitches {
             disocclusion,
-            reactive: true,
+            ..Default::default()
         });
         r.set_temporal(own(Upscale::X1));
         r.reset_motion_history();
@@ -589,7 +835,8 @@ fn taa_no_ghosting_after_disocclusion() {
 
 /// A bright translucent spark (a stand-in for M11's particles: blended draws write no motion)
 /// sweeps across the dark wall: the reactive mask keeps it from smearing (the trail behind it within
-/// 0.02 of the plain frame), and without the mask it smears (at least three times that).
+/// 0.02 of the plain frame), and without the mask it smears (at least three times that; with still
+/// rejection off too, since on the flat wall it clips the smear as well, M10 10.5).
 #[test]
 fn taa_reactive_mask_prevents_translucent_smearing() {
     let Some(mut r) = renderer() else { return };
@@ -607,8 +854,9 @@ fn taa_reactive_mask_prevents_translucent_smearing() {
         let size = Vec3::new(0.4, 0.4, 0.02);
         let id = scene.mesh("cube", spark, Vec3::new(-2.6, 1.0, -2.8), one, size);
         r.set_temporal_switches(concordia_render::temporal::TemporalSwitches {
-            disocclusion: true,
             reactive,
+            still_rejection: reactive,
+            ..Default::default()
         });
         r.set_temporal(own(Upscale::X1));
         r.reset_motion_history();
@@ -666,8 +914,8 @@ fn particles_write_the_reactive_mask() {
         let id = common::sparx::play(&mut scene, &effect, at(0), 0);
         common::sparx::steps(&mut r, 1, 1);
         r.set_temporal_switches(concordia_render::temporal::TemporalSwitches {
-            disocclusion: true,
             reactive,
+            ..Default::default()
         });
         r.set_temporal(own(Upscale::X1));
         r.reset_motion_history();

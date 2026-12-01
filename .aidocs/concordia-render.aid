@@ -5274,7 +5274,7 @@
   culling: Culling — The meshlet path's GPU culling tests (M4 4.4).
   subpixel: SubpixelOverride? — A fixed sub-pixel offset and mip bias instead of the temporal sequence (M4 4.6).
   temporal: Temporal — The temporal resolve and its ratio (`[render] temporal`, `upscale`)
-  temporal_switches: TemporalSwitches — Parts of the own resolve that are on (both, unless a test switches one off)
+  temporal_switches: TemporalSwitches — Parts of the own resolve that are on (all, unless a test switches one off)
   histories: [ViewHistory] — Each view's temporal state and motion history (M4 4.6 plan Q6)
   current: ViewHistory? — The view the frame being rendered belongs to (taken from `histories`)
   offscreen: u64 — The offscreen view `render` draws into (`select_history`)
