@@ -38,6 +38,8 @@ pub struct RenderModule {
     closure_budget: Option<crate::ClosureBudget>,
     /// Time each pass of every frame (`render.stats` `passes`).
     perf_mode: bool,
+    /// Replay the particle draws in perf mode even where they're timed in place (M7 7.0b2).
+    draw_replay: bool,
     /// Draw meshes with meshlets through the meshlet path (ADR-0100).
     meshlets: bool,
     /// The meshlet path's GPU culling (M4 4.4).
@@ -67,6 +69,7 @@ impl RenderModule {
             factory,
             closure_budget: None,
             perf_mode: false,
+            draw_replay: false,
             meshlets: true,
             culling: crate::Culling::default(),
             temporal: Default::default(),
@@ -125,6 +128,15 @@ impl RenderModule {
         Self { perf_mode, ..self }
     }
 
+    /// In perf mode, replays the particle draws to time them even where the device times them
+    /// in place (`[render] draw_replay`; checking M7 7.0b2's replay against the in-place spans).
+    pub fn with_draw_replay(self, draw_replay: bool) -> Self {
+        Self {
+            draw_replay,
+            ..self
+        }
+    }
+
     /// Lowers the platform's closure budget to the project's (`[render] closure_budget`); a
     /// budget above the platform's is ignored with a warning.
     pub fn with_closure_budget(self, closure_budget: Option<crate::ClosureBudget>) -> Self {
@@ -140,6 +152,7 @@ pub(crate) struct RenderState {
     factory: DeviceFactory,
     closure_budget: Option<crate::ClosureBudget>,
     perf_mode: bool,
+    draw_replay: bool,
     meshlets: bool,
     culling: crate::Culling,
     /// The temporal resolve, as set by the project or `render.set_temporal`.
@@ -251,6 +264,7 @@ impl EngineModule for RenderModule {
             factory: self.factory.clone(),
             closure_budget: self.closure_budget,
             perf_mode: self.perf_mode,
+            draw_replay: self.draw_replay,
             meshlets: self.meshlets,
             culling: self.culling,
             temporal: self.temporal,
@@ -616,10 +630,12 @@ pub(crate) fn render_thread(engine: &mut Engine) -> Result<&RenderThread, ApiErr
         );
         let last = state.last.clone();
         let telemetry = state.vfx_telemetry.clone();
+        let draw_replay = state.draw_replay;
         state.thread = Some(
             RenderThread::spawn(
                 move || {
                     let mut renderer = make_renderer(&factory, ddc, budget, switches)?;
+                    renderer.set_draw_replay(draw_replay);
                     if let Some(t) = telemetry {
                         renderer.set_vfx_telemetry(t);
                     }

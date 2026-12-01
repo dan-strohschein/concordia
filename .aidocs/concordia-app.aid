@@ -361,8 +361,7 @@
   max_particles: NonZeroU32 — The most particles in bursts alive at once (default 4096)
   lifetime: f32 — Seconds a burst's effect lives, at least its particles' longest life (default 2)
   inherit_motion: bool — Pass the motion the burst inherits to the effect's `linear`, `angular` and `blow` parameters (default false; the effect must declare them)
-@notes Becomes `concordia_destruction::DebrisBurst` field for field when the module is built [src: crates/concordia-app/src/project.rs:426]. `Project::load` refuses it without `[vfx]` or with a non-positive lifetime (`debris_burst`) [src: crates/concordia-app/src/project.rs:111]; zero counts fail TOML deserialization (NonZeroU32)
-
+@notes Becomes `concordia_destruction::DebrisBurst` field for field when the module is built [src: crates/concordia-app/src/project.rs:427]. `Project::load` refuses it without `[vfx]` or with a non-positive lifetime (`debris_burst`) [src: crates/concordia-app/src/project.rs:111]; zero counts fail TOML deserialization (NonZeroU32)
 
 ---
 
@@ -379,7 +378,7 @@
   max_particles: NonZeroU32 — The most particles in break bursts alive at once (default 4096)
   lifetime: f32 — Seconds a burst's effect lives, at least its particles' longest life (default 2)
   inherit_motion: bool — Pass the motion the burst inherits to the effect's `linear`, `angular` and `blow` parameters (default false; the effect must declare them)
-@notes Becomes `concordia_destruction::BreakBurst` field for field when the module is built [src: crates/concordia-app/src/project.rs:436]. `Project::load` refuses it without `[vfx]`, with a non-positive lifetime or non-positive particles per m² (`debris_burst`) [src: crates/concordia-app/src/project.rs:111]; `max_particles = 0` fails TOML deserialization (NonZeroU32)
+@notes Becomes `concordia_destruction::BreakBurst` field for field when the module is built [src: crates/concordia-app/src/project.rs:437]. `Project::load` refuses it without `[vfx]`, with a non-positive lifetime or non-positive particles per m² (`debris_burst`) [src: crates/concordia-app/src/project.rs:111]; `max_particles = 0` fails TOML deserialization (NonZeroU32)
 
 ---
 
@@ -388,6 +387,28 @@
 @source_file crates/concordia-app/src/manifest.rs
 @source_line 128
 @purpose `BreakBurstSection::particles_per_square_metre`'s default, 100
+
+---
+
+@fn four
+@sig () -> NonZeroU32
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 156
+
+---
+
+@fn max_burst_particles
+@sig () -> NonZeroU32
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 160
+
+---
+
+@fn two
+@sig () -> f32
+@source_file crates/concordia-app/src/manifest.rs
+@source_line 164
+
 ---
 
 @fn DestructionSection.default
@@ -467,7 +488,7 @@
 @source_file crates/concordia-app/src/manifest.rs
 @source_line 232
 @kind enum
-@purpose `[audio] backend` (lowercase in TOML). Combined with Playback in Project.audio_settings: only `Auto` + `Windowed` opens a real device [src: crates/concordia-app/src/manifest.rs:157, crates/concordia-app/src/project.rs:354-362]
+@purpose `[audio] backend` (lowercase in TOML). Combined with Playback in Project.audio_settings: only `Auto` + `Windowed` opens a real device [src: crates/concordia-app/src/manifest.rs:157, crates/concordia-app/src/project.rs:354-363]
 @variants
   | Auto — The default device in `concordia run`; offline everywhere else
   | Offline — Always offline (sample-exact, no device)
@@ -530,7 +551,7 @@
 @source_file crates/concordia-app/src/manifest.rs
 @source_line 279
 @kind enum
-@purpose How a gameplay module runs (lowercase in TOML); maps 1:1 onto concordia_scripting::ScriptKind [src: crates/concordia-app/src/manifest.rs:204, crates/concordia-app/src/project.rs:384-388]
+@purpose How a gameplay module runs (lowercase in TOML); maps 1:1 onto concordia_scripting::ScriptKind [src: crates/concordia-app/src/manifest.rs:204, crates/concordia-app/src/project.rs:385-389]
 @variants
   | Wasm — A WebAssembly component (sandboxed)
   | Native — A native module library (trusted, hot-reloadable)
@@ -578,6 +599,7 @@
 @fields
   closure_budget: u8? — Closures a pixel may evaluate, 1..=8; only lowers the platform's budget (ADR-0068)
   perf_mode: bool — Time each pass of every frame (`render.stats` `passes`; `concordia perf run` sets it)
+  draw_replay: bool — In perf mode, replay the particle draws in a timed pass of their own even where the device times them in place (M7...
   backend: BackendChoice — GPU backend: `auto` (Metal on macOS, Vulkan elsewhere), `metal` or `vulkan`; `CONCORDIA_BACKEND` overrides it
   meshlets: bool — Draw static meshes with meshlets through the meshlet path (ADR-0100); on by default
   culling: bool — Cull the meshlet path's instances and meshlets on the GPU (M4 4.4); on by default
@@ -585,8 +607,10 @@
   upscale: Upscale — Output over internal size while `temporal` is on: 1.0 (the default), 1.5 or 2.0.
   shadows: ShadowTechnique — The sun's shadows: `vsm` (the default since M9 9.0b6; falls back to `csm` where the device can't run virtual shadow...
   vsm: VsmSettings — `[render.vsm]`: the virtual shadow maps' pool, levels and biases
-  gi: GiTechnique — Diffuse GI: `photon` (the default since M9 9.10; probes where the device can't run Photon), `probes` (M4 4.8) or `off`.
+  gi: GiTechnique — Diffuse GI: `photon` (the default since M9 9.10; probes where the device can't run Photon), `probes` (M4 4.8) or `off`
   probes: GiSettings — `[render.probes]`: GI's probe volume (rays, probe counts, spacing, an optional fixed centre)
+  gi_tier: GiTier? — Photon's tier: `low` (probes), `medium`, `high` or `epic` (M9 9.9b); unset, the device's default (`high` with...
+  fog: FogSettings — `[render.fog]`: how a scene's `Fog` is drawn (on; froxels across, down and deep; reach)
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
@@ -599,13 +623,13 @@
 @sig () -> RenderSection
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 353
+@source_line 356
 @purpose meshlets and culling on, temporal `own`, shadows `vsm`, gi `photon`, everything else at its type's default [src: crates/concordia-app/src/manifest.rs:278-295]
 
 ---
 
 @type AssetsSection
-@source_line 375
+@source_line 379
 @kind struct
 @purpose `[assets]` (no settings yet). Its presence registers AssetsModule with every importer from `asset_importers` [src: crates/concordia-app/src/project.rs:201-214]
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
@@ -614,7 +638,7 @@
 ---
 
 @type ProjectSection
-@source_line 380
+@source_line 384
 @kind struct
 @purpose `[project]`
 @fields
@@ -630,14 +654,14 @@
   main: str? — Scene opened by default (project-relative)
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 388
+@source_line 392
 @kind struct
 @notes Unlike `[input] map`, `[studio] dir` and script paths, `main` is not checked with `inside` at load [src: crates/concordia-app/src/project.rs:69-80, crates/concordia-app/src/project.rs:127-128]
 
 ---
 
 @type SimSection
-@source_line 396
+@source_line 400
 @kind struct
 @purpose `[sim]`
 @fields
@@ -646,22 +670,22 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
-@notes `rate_hz` is validated by TickRate::from_hz only in engine_config_for, not in Project.load [src: crates/concordia-app/src/project.rs:99-104]. `seed` also seeds ScriptsConfig [src: crates/concordia-app/src/project.rs:379]
+@notes `rate_hz` is validated by TickRate::from_hz only in engine_config_for, not in Project.load [src: crates/concordia-app/src/project.rs:99-104]. `seed` also seeds ScriptsConfig [src: crates/concordia-app/src/project.rs:380]
 
 ---
 
 @fn SimSection.default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 404
+@source_line 408
 @sig () -> SimSection
 @trait_impl Default
-@purpose 60 Hz, seed 0 [src: crates/concordia-app/src/manifest.rs:322-327]
+@purpose 60 Hz, seed 0 [src: crates/concordia-app/src/manifest.rs:322-330]
 
 ---
 
 @type JournalSection
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 415
+@source_line 419
 @kind struct
 @purpose `[journal]`
 @fields
@@ -673,10 +697,10 @@
 
 @fn JournalSection.default
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 421
+@source_line 425
 @sig () -> JournalSection
 @trait_impl Default
-@purpose sync = true: durable by default [src: crates/concordia-app/src/manifest.rs:339-341]
+@purpose sync = true: durable by default [src: crates/concordia-app/src/manifest.rs:342-344]
 
 ---
 
@@ -689,22 +713,22 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
 @source_file crates/concordia-app/src/manifest.rs
-@source_line 429
+@source_line 433
 @notes The 1..=65536 range of `max_bodies` is not checked in this crate; it is passed straight into PhysicsSettings [src: crates/concordia-app/src/project.rs:191-195]
 
 ---
 
 @fn PhysicsSection.default
-@source_line 437
+@source_line 441
 @sig () -> PhysicsSection
 @trait_impl Default
 @source_file crates/concordia-app/src/manifest.rs
-@purpose Gravity (0, -9.81, 0) (Y-up), 16384 bodies [src: crates/concordia-app/src/manifest.rs:355-360]
+@purpose Gravity (0, -9.81, 0) (Y-up), 16384 bodies [src: crates/concordia-app/src/manifest.rs:358-364]
 
 ---
 
 @type InputSection
-@source_line 448
+@source_line 452
 @kind struct
 @purpose `[input]`. A `map` registers InputModule; without one there is no input module at all [src: crates/concordia-app/src/project.rs:188-190]
 @fields
@@ -1063,8 +1087,8 @@
 ---
 
 @fn Project.audio_settings
-@source_line 462
-@purpose `[audio]`'s settings for `playback` (none without the section): the voice pool, the bus layout file (read and validated) and the backend. Only Auto + Windowed opens a real device (CpalDevice) [src: crates/concordia-app/src/project.rs:324-368]
+@source_line 463
+@purpose `[audio]`'s settings for `playback` (none without the section): the voice pool, the bus layout file (read and validated) and the backend. Only Auto + Windowed opens a real device (CpalDevice) [src: crates/concordia-app/src/project.rs:324-369]
 @sig (self, playback: Playback) -> AudioSettings? ! AppError
 @calls [manifest_error, concordia-audio.BusLayout.default, inside, concordia-audio.read_buses]
 @source_file crates/concordia-app/src/project.rs
@@ -1076,8 +1100,8 @@
 @fn Project.audio_module
 @calls [Project.audio_settings, concordia-audio.AudioModule.new, manifest_error]
 @source_file crates/concordia-app/src/project.rs
-@source_line 507
-@purpose The `audio` module for `playback`. AudioModule::new failures (e.g. no device) become AppError::Manifest "[audio]: ..." [src: crates/concordia-app/src/project.rs:371-375]
+@source_line 508
+@purpose The `audio` module for `playback`. AudioModule::new failures (e.g. no device) become AppError::Manifest "[audio]: ..." [src: crates/concordia-app/src/project.rs:372-376]
 @sig (self, playback: Playback) -> AudioModule ! AppError
 
 ---
@@ -1085,15 +1109,15 @@
 @fn Project.scripts_config
 @calls [concordia-scripting.ScriptsConfig.for_project]
 @source_file crates/concordia-app/src/project.rs
-@source_line 514
-@purpose `[scripts]` resolved against the project root: kinds mapped to ScriptKind, paths and sources joined to `root`, seeded with `[sim] seed` [src: crates/concordia-app/src/project.rs:378-394]
+@source_line 515
+@purpose `[scripts]` resolved against the project root: kinds mapped to ScriptKind, paths and sources joined to `root`, seeded with `[sim] seed` [src: crates/concordia-app/src/project.rs:379-395]
 @sig (self, scripts: ScriptsSection) -> ScriptsConfig
 
 ---
 
 @type Playback
 @kind enum
-@purpose Where the engine runs: decides the audio output for `[audio] backend = "auto"`. Default is Headless, so only `concordia run` passing Windowed can open a sound device [src: crates/concordia-app/src/project.rs:50-58, crates/concordia-app/src/project.rs:354-362]
+@purpose Where the engine runs: decides the audio output for `[audio] backend = "auto"`. Default is Headless, so only `concordia run` passing Windowed can open a sound device [src: crates/concordia-app/src/project.rs:50-58, crates/concordia-app/src/project.rs:354-363]
 @variants
   | Headless — Headless (MCP, CLI, tests, CI, the editor): audio mixes offline
   | Windowed — `concordia run`: audio plays on the default device
@@ -1121,19 +1145,19 @@
 ---
 
 @fn closure_budget
-@purpose `[render] closure_budget`, checked: 1..=8, and it can only lower the platform's budget. Ok(None) when unset [src: crates/concordia-app/src/project.rs:398-409]
+@purpose `[render] closure_budget`, checked: 1..=8, and it can only lower the platform's budget. Ok(None) when unset [src: crates/concordia-app/src/project.rs:399-410]
 @sig (render: RenderSection) -> ClosureBudget? ! str
 @calls [concordia-material.ClosureBudget.new]
 @source_file crates/concordia-app/src/project.rs
-@source_line 534
+@source_line 535
 
 ---
 
 @fn debris_burst
-@purpose `[destruction] debris_burst` and `break_burst` play Sparx effects: Err (naming the section) without `[vfx]` or with a lifetime that is not positive and finite, or a break burst's `particles_per_square_metre` that is not; Ok when neither is set [src: crates/concordia-app/src/project.rs:564]
+@purpose `[destruction] debris_burst` and `break_burst` play Sparx effects: Err (naming the section) without `[vfx]` or with a lifetime that is not positive and finite, or a break burst's `particles_per_square_metre` that is not; Ok when neither is set [src: crates/concordia-app/src/project.rs:565]
 @sig (manifest: Manifest) -> None ! str
 @source_file crates/concordia-app/src/project.rs
-@source_line 564
+@source_line 565
 
 ---
 
@@ -1141,8 +1165,8 @@
 @sig (scripts: ScriptsSection) -> None ! str
 @calls [inside]
 @source_file crates/concordia-app/src/project.rs
-@source_line 548
-@purpose Every `[[scripts.module]]` path stays inside the project. Checks both `path` and `source`; the error names the module's index [src: crates/concordia-app/src/project.rs:412-420]
+@source_line 549
+@purpose Every `[[scripts.module]]` path stays inside the project. Checks both `path` and `source`; the error names the module's index [src: crates/concordia-app/src/project.rs:413-421]
 
 ---
 
@@ -1150,25 +1174,25 @@
 @sig (text: str, path: Path) -> Manifest ! AppError
 @calls [manifest_error]
 @source_file crates/concordia-app/src/project.rs
-@source_line 558
-@purpose `toml::from_str` into Manifest; the error becomes AppError::Manifest [src: crates/concordia-app/src/project.rs:422-424]
+@source_line 559
+@purpose `toml::from_str` into Manifest; the error becomes AppError::Manifest [src: crates/concordia-app/src/project.rs:423-425]
 
 ---
 
 @fn manifest_error
 @sig (path: Path, message: str) -> AppError
 @source_file crates/concordia-app/src/project.rs
-@source_line 596
-@purpose Builds AppError::Manifest [src: crates/concordia-app/src/project.rs:426-431]
+@source_line 597
+@purpose Builds AppError::Manifest [src: crates/concordia-app/src/project.rs:427-432]
 
 ---
 
 @fn inside
-@purpose A project-relative path must not be absolute or climb out with `..`. Rejects `is_absolute()`, any ParentDir component, and any Windows Prefix component [src: crates/concordia-app/src/project.rs:434-446]
+@purpose A project-relative path must not be absolute or climb out with `..`. Rejects `is_absolute()`, any ParentDir component, and any Windows Prefix component [src: crates/concordia-app/src/project.rs:435-447]
 @sig (rel: str) -> None ! str
 @source_file crates/concordia-app/src/project.rs
-@source_line 604
-@platform windows: a root-relative path like `\foo` has a RootDir but no Prefix and isn't `is_absolute()`, so it passes; `root.join` of it then leaves the project (RootDir isn't checked) [src: crates/concordia-app/src/project.rs:436-439]
+@source_line 605
+@platform windows: a root-relative path like `\foo` has a RootDir but no Prefix and isn't `is_absolute()`, so it passes; `root.join` of it then leaves the project (RootDir isn't checked) [src: crates/concordia-app/src/project.rs:437-440]
 @notes Purely lexical: symlinks inside the project aren't resolved
 
 ---
@@ -1176,10 +1200,10 @@
 @fn other_engine
 @calls [concordia-api.ApiError.new, Project.load, concordia-api.Engine.new]
 @source_file crates/concordia-app/src/project.rs
-@source_line 620
-@purpose The engine for another project directory (`replay.run`'s `ab` mode): its own manifest's modules and settings, with `threads` job threads. Always Headless; builds a bare Engine, not a SharedEngine, so it neither publishes nor attaches [src: crates/concordia-app/src/project.rs:448-466]
+@source_line 621
+@purpose The engine for another project directory (`replay.run`'s `ab` mode): its own manifest's modules and settings, with `threads` job threads. Always Headless; builds a bare Engine, not a SharedEngine, so it neither publishes nor attaches [src: crates/concordia-app/src/project.rs:449-467]
 @sig (dir: Path, threads: NonZeroUsize) -> Engine ! ApiError
-@errors ApiError(InvalidParams) "other project <dir>: ..." for any AppError from load/engine_config [src: crates/concordia-app/src/project.rs:454-463]; Engine::new's ApiError as is [src: crates/concordia-app/src/project.rs:465]
+@errors ApiError(InvalidParams) "other project <dir>: ..." for any AppError from load/engine_config [src: crates/concordia-app/src/project.rs:455-464]; Engine::new's ApiError as is [src: crates/concordia-app/src/project.rs:466]
 
 ---
 
@@ -1292,8 +1316,8 @@
   - An optional manifest section's presence alone turns its module(s) on; no section, no module and no `*.` methods [src: crates/concordia-app/src/manifest.rs:22-59, crates/concordia-app/src/project.rs:186-321]
   - Module order is fixed and ScriptsModule is always last [src: crates/concordia-app/src/project.rs:317-320]
   - Manifest keys not known to the structs are rejected at load (deny_unknown_fields on every section) [src: crates/concordia-app/src/manifest.rs:8]
-  - Paths from `[input] map`, `[studio] dir`, `[audio] buses` and `[[scripts.module]]` path/source are rejected if absolute or contain `..` [src: crates/concordia-app/src/project.rs:69-77, crates/concordia-app/src/project.rs:343, crates/concordia-app/src/project.rs:412-420]
-  - Only Playback::Windowed with `[audio] backend = auto` opens a real audio device; headless tools always mix offline or not at all [src: crates/concordia-app/src/project.rs:354-362]
+  - Paths from `[input] map`, `[studio] dir`, `[audio] buses` and `[[scripts.module]]` path/source are rejected if absolute or contain `..` [src: crates/concordia-app/src/project.rs:69-77, crates/concordia-app/src/project.rs:343, crates/concordia-app/src/project.rs:413-421]
+  - Only Playback::Windowed with `[audio] backend = auto` opens a real audio device; headless tools always mix offline or not at all [src: crates/concordia-app/src/project.rs:354-363]
   - Cursor positions, Viewport and pointer_ray use logical pixels; `viewport.present` uses physical pixels plus `scale` [src: crates/concordia-app/src/player.rs:119-133, crates/concordia-app/src/player.rs:205-207, crates/concordia-app/src/player.rs:240-242]
   - A MethodNotFound from `ui.hit_test` or `ui.clipboard` turns off both UI features for the Player's lifetime [src: crates/concordia-app/src/player.rs:149-151, crates/concordia-app/src/player.rs:195]
   - GPU devices are never created while modules are built; only factories are handed over [src: crates/concordia-app/src/project.rs:239, crates/concordia-app/src/project.rs:293-295]
@@ -1316,10 +1340,10 @@
 @error_map AppError
 @purpose Project load, module build and engine attach/host failures
 @entries
-  AppError::Manifest — concordia.toml unreadable (not NotFound) or invalid TOML/unknown key | recoverable | parse/manifest_error | report path + message to the user [src: crates/concordia-app/src/project.rs:64-67, crates/concordia-app/src/project.rs:422-424]
+  AppError::Manifest — concordia.toml unreadable (not NotFound) or invalid TOML/unknown key | recoverable | parse/manifest_error | report path + message to the user [src: crates/concordia-app/src/project.rs:64-67, crates/concordia-app/src/project.rs:423-425]
   AppError::Manifest — escaping path, closure_budget outside 1..=8 | recoverable | map_err | fix manifest [src: crates/concordia-app/src/project.rs:69-80]
   AppError::Manifest — invalid `[sim] rate_hz` | recoverable | map_err | fix manifest [src: crates/concordia-app/src/project.rs:99-104]
-  AppError::Manifest — `[audio]` voices out of range, buses path escapes, AudioModule::new failure | recoverable | map_err | fix manifest/device [src: crates/concordia-app/src/project.rs:332-344, crates/concordia-app/src/project.rs:374]
+  AppError::Manifest — `[audio]` voices out of range, buses path escapes, AudioModule::new failure | recoverable | map_err | fix manifest/device [src: crates/concordia-app/src/project.rs:332-344, crates/concordia-app/src/project.rs:375]
   AppError::File — input map or buses file unreadable/invalid | recoverable | map_err | fix the named file [src: crates/concordia-app/src/project.rs:117-122, crates/concordia-app/src/project.rs:346-351]
   AppError::File — headless.json unreadable or unwritable; engine.lock dir/open/lock error | recoverable | map_err via file_error | report [src: crates/concordia-app/src/shared.rs:132, crates/concordia-app/src/shared.rs:103-104, crates/concordia-app/src/shared.rs:157-163, crates/concordia-app/src/shared.rs:180]
   AppError::File — engine.lock still held after START_WAIT (10 s) | recoverable | returned | retry later or find the stuck starter [src: crates/concordia-app/src/shared.rs:171-178]
@@ -1347,4 +1371,4 @@
 @scope Held from start_lock's return until attach_or_host_on returns, covering live() and HostedEngine::start [src: crates/concordia-app/src/shared.rs:50-55]
 @acquire Non-blocking File::try_lock polled every 20 ms, giving up after START_WAIT [src: crates/concordia-app/src/shared.rs:164-182]
 @release Dropping the returned File [src: crates/concordia-app/src/shared.rs:153]
-@notes Not taken by attach_live or other_engine [src: crates/concordia-app/src/shared.rs:59-64, crates/concordia-app/src/project.rs:450-466]
+@notes Not taken by attach_live or other_engine [src: crates/concordia-app/src/shared.rs:59-64, crates/concordia-app/src/project.rs:451-467]

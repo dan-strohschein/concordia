@@ -176,13 +176,14 @@ fn check_emitters(instance: &Value) -> Result<(), String> {
 /// The particle work's GPU time (ms) from `vfx.stats`' `gpu_us`, and notes on what wasn't
 /// measurable. Perf mode times `sparx.simulate` and `sparx.sort` every frame (the sort pass runs
 /// even when nothing sorts), so both are required. `draw` is required where `draw_timing` says it
-/// was `measured`; a GPU that can't time draws inside a pass (`unsupported`, Apple GPUs) passes
-/// that part with a note; `off` (no perf mode) fails, as the gate needs perf mode.
+/// was `measured` in place or `replayed` in a pass of its own (Apple GPUs, M7 7.0b2); a device
+/// that couldn't time it (`unsupported`) passes that part with a note; `off` (no perf mode)
+/// fails, as the gate needs perf mode.
 fn particle_gpu_ms(gpu_us: &Value) -> Result<(f64, Vec<String>), String> {
     let simulate = required_us(gpu_us, "simulate")?;
     let sort = required_us(gpu_us, "sort")?;
     let (draw, notes) = match gpu_us["draw_timing"].as_str() {
-        Some("measured") => (required_us(gpu_us, "draw")?, Vec::new()),
+        Some("measured" | "replayed") => (required_us(gpu_us, "draw")?, Vec::new()),
         Some("unsupported") => (
             0.0,
             vec![
@@ -317,6 +318,20 @@ mod checker {
         // Simulate and sort still count on such a GPU.
         stats["gpu_us"]["sort"] = json!(160.0);
         fails_with(&stats, "over budget");
+    }
+
+    #[test]
+    fn a_replayed_draw_is_required_and_counted_like_a_measured_one() {
+        let mut stats = complete();
+        stats["gpu_us"]["draw_timing"] = json!("replayed");
+        assert_eq!(check_stats(&stats, BUDGET_MS), Ok(Vec::new()));
+        stats["gpu_us"]["draw"] = json!(101.0);
+        fails_with(&stats, "over budget");
+        stats["gpu_us"]["draw"] = Value::Null;
+        fails_with(
+            &stats,
+            "gpu_us.draw missing: the particle draw was not timed",
+        );
     }
 
     #[test]

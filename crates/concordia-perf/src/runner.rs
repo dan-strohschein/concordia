@@ -27,6 +27,9 @@ pub struct RunOptions {
     pub warmup_frames: Option<u32>,
     /// Measured frames instead of the scene's.
     pub frames: Option<u32>,
+    /// Replay the particle draws even where they're timed in place (`[render] draw_replay`;
+    /// checking M7 7.0b2's replay).
+    pub draw_replay: bool,
 }
 
 /// A finished run: the report (with its verdict written in) and the verdict.
@@ -65,7 +68,8 @@ pub fn run(
     let budget = read_budget(&root.join("budgets").join(format!("{name}.budget.ron")))?;
     let project = scene_file.parent().unwrap_or(root).join(&scene.project);
     let host = probe.host(&project_caps(&project)?);
-    let measured = Session::open(&project, &scene.scene)?.measure(&scene, options)?;
+    let measured =
+        Session::open(&project, &scene.scene, options.draw_replay)?.measure(&scene, options)?;
     let mut report = PerfReport::from_samples(&name, host, &measured.frames, &measured.transfer)?;
     let verdict = judge(&report, budget.as_ref(), &reference);
     report.record(&verdict);
@@ -124,7 +128,7 @@ struct Session {
 }
 
 impl Session {
-    fn open(project: &Path, scene: &str) -> Result<Self, PerfError> {
+    fn open(project: &Path, scene: &str, draw_replay: bool) -> Result<Self, PerfError> {
         let app = |e: concordia_app::AppError| file_error(project, e);
         let mut loaded = Project::load(project).map_err(app)?;
         let render =
@@ -132,6 +136,7 @@ impl Session {
                 file_error(project, "the project has no [render] section to measure")
             })?;
         render.perf_mode = true;
+        render.draw_replay |= draw_replay;
         let config = loaded.engine_config().map_err(app)?;
         let mut engine = Engine::new(config).map_err(|e| file_error(project, format!("{e:?}")))?;
         let session = engine.open_session();
