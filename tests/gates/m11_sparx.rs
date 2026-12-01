@@ -3,11 +3,11 @@
 //! refinement ("Milestone gate, revised"). Items that need a phase not yet built fail, naming the
 //! phase they wait for; they are never skipped. Perf (item 8) is `m11_sparx_perf.rs`.
 //!
-//! Items that pass now: 1 (format), 2 (codegen), 3 (GPU against the CPU reference), 5a and 5b
-//! (determinism with and without Sparx; the brazier hall's replay), 7 (no host waits in the
+//! Items that pass now: 1 (format), 2 (codegen), 3 (GPU against the CPU reference), 5 (determinism
+//! with and without Sparx, through a reload mid-run; the brazier hall's replay), 7 (no host waits in the
 //! simulation), the spark fountain's off-screen step through `scene_sdf` (on the CPU reference),
 //! and the headless load of every scene. Waiting: item 4 (11.8, 11.9 draw particles; goldens are
-//! blessed on the M3 Pro), 5c and 6 and 9 (11.11's `vfx.*` methods and hot reload) and the glass and fog
+//! blessed on the M3 Pro), 6 and 9 (11.11b's `vfx.stats`) and the glass and fog
 //! item (11.8). The shard burst's script timer passes.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -500,6 +500,16 @@ impl EngineModule for VfxTypesOnly {
 /// An engine on `project` at `threads`, with Sparx running or only its types; the brazier hall
 /// open.
 fn hall(project: &Path, running: bool, threads: usize) -> (Engine, concordia_core::id::SessionId) {
+    scene_engine(project, "brazier_hall", running, threads)
+}
+
+/// An engine on `project` at `threads`, with Sparx running or only its types; scene `name` open.
+fn scene_engine(
+    project: &Path,
+    name: &str,
+    running: bool,
+    threads: usize,
+) -> (Engine, concordia_core::id::SessionId) {
     let loaded = concordia_app::Project::load(project).unwrap();
     let mut config = loaded.engine_config().unwrap();
     config.threads = NonZeroUsize::new(threads).unwrap();
@@ -524,7 +534,7 @@ fn hall(project: &Path, running: bool, threads: usize) -> (Engine, concordia_cor
     );
     call(
         "scene.open",
-        json!({"path": "scenes/brazier_hall.scene.ron", "discard": true}),
+        json!({"path": format!("scenes/{name}.scene.ron"), "discard": true}),
     );
     (engine, session)
 }
@@ -608,32 +618,105 @@ fn require_method(b: &mut SceneBuilder, method: &str, params: Json, phase: &str)
     }
 }
 
-/// Item 5c: hashes are unchanged while an effect reloads mid-run (waits for 11.11's hot reload,
-/// whose kernel generation `vfx.stats` reports).
+/// Item 5c: hashes are unchanged while an effect reloads mid-run. The campfire plays in one run
+/// whose effect file is edited after 60 ticks (11.11a's hot reload swaps its kernels and bumps the
+/// runtime's generation) and in one left alone; their hashes match every step of the way.
 #[test]
 fn m11_item5_world_hash_is_unchanged_by_a_reload_mid_run() {
-    let dir = sample_copy();
-    let mut b = open(dir.path());
-    b.call(
-        "scene.open",
-        json!({"path": "scenes/campfire.scene.ron", "discard": true}),
+    let edited = sample_copy();
+    let plain = sample_copy();
+    let (mut a, sa) = scene_engine(edited.path(), "campfire", true, 4);
+    let (mut b, sb) = scene_engine(plain.path(), "campfire", true, 4);
+    assert_eq!(
+        step(&mut a, sa, 60),
+        step(&mut b, sb, 60),
+        "before the edit"
+    );
+    let generation = |e: &mut Engine, s| {
+        let rows = e
+            .call(
+                s,
+                "query.run",
+                json!({"with": ["VfxRuntime"], "select": ["VfxRuntime"], "world": "play"}),
+            )
+            .unwrap();
+        rows["rows"][0]["components"]["VfxRuntime"]["generation"]
+            .as_u64()
+            .unwrap()
+    };
+    let effect_ref = {
+        let rows = a
+            .call(
+                sa,
+                "query.run",
+                json!({"with": ["VfxEffect"], "select": ["VfxEffect"], "world": "edit"}),
+            )
+            .unwrap();
+        rows["rows"][0]["components"]["VfxEffect"]["effect"]
+            .as_str()
+            .unwrap()
+            .parse::<concordia_assets::AssetRef>()
+            .unwrap()
+    };
+    let kernels = |e: &Engine| {
+        e.state::<concordia_sparx::engine::VfxState>()
+            .unwrap()
+            .reloads()
+            .effect(&effect_ref)
+            .cloned()
+            .expect("the campfire's kernels were checked")
+    };
+    let loaded = kernels(&a);
+    // A visible change (the smoke grows larger) with the same layout.
+    let file = edited.path().join(sparx::effect_path("campfire"));
+    let mut effect = read_effect(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    let smoke = effect.emitters.get_mut("smoke").unwrap();
+    let grow = smoke
+        .update_stack
+        .iter_mut()
+        .find(|m| m.module.ends_with("/size_over_life"))
+        .unwrap();
+    grow.args
+        .insert("end".into(), ParamValue::Lit(Value::Float2([2.2, 2.2])));
+    std::fs::write(&file, write_effect(&effect).unwrap()).unwrap();
+    // As an agent would after editing (reloads follow `asset.import` or a reported change).
+    a.call(
+        sa,
+        "asset.import",
+        json!({"path": sparx::effect_path("campfire"), "actor": "agent:qa"}),
     )
     .unwrap();
-    require_method(
-        &mut b,
-        "vfx.stats",
-        json!({}),
-        "11.11 (hot reload and `vfx.stats`)",
+    for ticks in [1, 1, 58, 120] {
+        assert_eq!(
+            step(&mut a, sa, ticks),
+            step(&mut b, sb, ticks),
+            "after {ticks} more ticks"
+        );
+    }
+    let reloaded = kernels(&a);
+    assert_eq!(
+        reloaded.outcome,
+        concordia_sparx::engine::ReloadOutcome::reloaded,
+        "{reloaded:#?}"
     );
-    panic!(
-        "11.11 landed: finish this item in 11.13 (edit `vfx/campfire.vfx.ron` mid-run, see \
-         `vfx.stats` report the new kernel generation, and compare the hashes with an unedited run)"
+    assert_eq!(reloaded.generation, loaded.generation + 1, "one reload");
+    assert_eq!(
+        kernels(&b).generation,
+        loaded.generation,
+        "the plain run never reloaded"
     );
+    assert!(
+        generation(&mut a, sa) > generation(&mut b, sb),
+        "the edited run's instance took the new kernels"
+    );
+    let digest = |e: &Engine| e.world(WorldSel::play).unwrap().state_digest().unwrap();
+    assert_eq!(digest(&a), digest(&b), "every part matches");
 }
 
 /// Item 6: the agent loop. A broken module is reported with its file and line through
 /// `vfx.validate` and `vfx.stats` within 2 s, earlier kernels keep drawing, and the fix swaps in
-/// without a restart (waits for 11.11).
+/// without a restart. 11.11a's `vfx.validate` and reloads exist (their engine side is tested in
+/// `concordia-sparx`'s `vfx_methods`); `vfx.stats` and drawing through a reload wait for 11.11b.
 #[test]
 fn m11_item6_agent_loop_reports_a_broken_module_and_swaps_the_fix() {
     let dir = sample_copy();
@@ -642,11 +725,16 @@ fn m11_item6_agent_loop_reports_a_broken_module_and_swaps_the_fix() {
         &mut b,
         "vfx.validate",
         json!({"path": "vfx/campfire.vfx.ron"}),
-        "11.11 (`vfx.validate`, `vfx.stats`, hot reload)",
+        "11.11a (`vfx.validate`)",
     );
     assert_eq!(ok["ok"], true, "{ok}");
-    require_method(&mut b, "vfx.stats", json!({}), "11.11 (`vfx.stats`)");
-    panic!("11.11 landed: finish this item in 11.13 (break a project module, then fix it)");
+    require_method(
+        &mut b,
+        "vfx.stats",
+        json!({}),
+        "11.11b (`vfx.stats`; with 11.8, frames drawing through a failed reload)",
+    );
+    panic!("11.11b landed: finish this item in 11.13 (break a project module, then fix it)");
 }
 
 /// Item 7: no blocking host waits in Sparx's frame path: 20 frames of the campfire's three
@@ -707,7 +795,7 @@ fn m11_item7_simulation_frames_never_wait_on_the_host() {
 
 /// Item 9: no silent loss. The million motes' pool is full after its burst, so its rate's spawns
 /// are dropped and counted on the GPU; `vfx.stats` must report them and the log name them
-/// (waits for 11.11).
+/// (waits for 11.11b).
 #[test]
 fn m11_item9_dropped_spawns_are_counted_and_reported() {
     if let Some(mut rig) = SparxRig::new() {
@@ -740,9 +828,9 @@ fn m11_item9_dropped_spawns_are_counted_and_reported() {
         &mut b,
         "vfx.stats",
         json!({}),
-        "11.11 (`vfx.stats`, the `vfx` log)",
+        "11.11b (`vfx.stats`, the dropped-spawn log)",
     );
-    panic!("11.11 landed: assert `dropped` in {stats} and the `vfx` log line in 11.13");
+    panic!("11.11b landed: assert `dropped` in {stats} and the `vfx` log line in 11.13");
 }
 
 /// New item (glass and fog): the smoke column's sprites sort with the glass panels, are fogged,
