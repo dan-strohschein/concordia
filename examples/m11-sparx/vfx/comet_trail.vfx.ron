@@ -69,8 +69,14 @@ Effect(
             renderers: [
                 Ribbon(
                     blend: Additive,
+                    color_attr: "color",
+                    facing: Camera,
+                    lighting: Unlit,
                     material: "asset:01a22f9f-5513-755b-9887-87139c92e6b8",
-                    width: 0.3,
+                    max_gap: 0.5,
+                    max_segments: 4096,
+                    uv: Stretch,
+                    width_attr: "size",
                 ),
             ],
             sim_space: World,

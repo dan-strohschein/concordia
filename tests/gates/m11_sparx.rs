@@ -46,6 +46,8 @@ use serde_json::{Value as Json, json};
 const SUITE: &str = "m11_sparx";
 /// Ticks the gate scenes run before their images (4 s at 60 Hz).
 const IMAGE_TICKS: u32 = 240;
+/// The last ticks before an image that are drawn as frames (so particles simulate them).
+const LIVE_TICKS: u32 = 90;
 /// Particle steps compared with the CPU reference (item 3).
 const REFERENCE_TICKS: u64 = 240;
 /// Seconds per particle step.
@@ -438,7 +440,19 @@ fn render_edited(
     )
     .unwrap();
     edit(&mut b);
-    b.call("sim.step", json!({"ticks": ticks})).unwrap();
+    // Particles simulate only in rendered frames, and a frame of several ticks sees no movement
+    // (`PerDistance` spawns nothing), so the last `LIVE_TICKS` are drawn a frame a tick (small
+    // captures), as a game at the simulation rate draws them; earlier ticks only run the world.
+    let live = ticks.min(LIVE_TICKS);
+    b.call("sim.step", json!({"ticks": ticks - live})).unwrap();
+    for _ in 0..live {
+        b.call("sim.step", json!({"ticks": 1})).unwrap();
+        b.call(
+            "capture.screenshot",
+            json!({"width": 96, "height": 54, "world": "play", "ui": false}),
+        )
+        .unwrap_or_else(|e| panic!("{name}: {e}"));
+    }
     let shot = b
         .call(
             "capture.screenshot",
@@ -530,6 +544,61 @@ fn m11_item4_brazier_hall_and_comet_particles_are_drawn() {
     let dir = sample_copy();
     assert_particles_drawn(dir.path(), "brazier_hall");
     assert_particles_drawn(dir.path(), "comet_trail");
+}
+
+/// The comet trail (11.9): a ribbon spawned per metre follows the orbiting comet. With its orbit
+/// graph detached the comet stands still, spawns no trail points and shows only its head; moving,
+/// its ribbon lights several times more of the frame.
+#[test]
+fn m11_comet_trail_ribbon_follows_the_moving_comet() {
+    if !gpu() {
+        return;
+    }
+    let dir = sample_copy();
+    // The extent (width and height in pixels) of what the effect lights over the bare frame.
+    let extent = |image: &RgbaImage, base: &RgbaImage| {
+        let w = image.width() as usize;
+        let (mut lo, mut hi) = ([usize::MAX; 2], [0usize; 2]);
+        let mut count = 0;
+        for (i, (a, b)) in image
+            .pixels()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(base.pixels().as_chunks::<4>().0)
+            .enumerate()
+        {
+            if (0..3).any(|c| i32::from(a[c]) - i32::from(b[c]) > 8) {
+                let p = [i % w, i / w];
+                for k in 0..2 {
+                    lo[k] = lo[k].min(p[k]);
+                    hi[k] = hi[k].max(p[k]);
+                }
+                count += 1;
+            }
+        }
+        match count {
+            0 => (0, 0, 0),
+            _ => (hi[0] - lo[0] + 1, hi[1] - lo[1] + 1, count),
+        }
+    };
+    let bare = render(dir.path(), "comet_trail", IMAGE_TICKS, true);
+    let moving = render(dir.path(), "comet_trail", IMAGE_TICKS, false);
+    let still = render_edited(dir.path(), "comet_trail", IMAGE_TICKS, &|b| {
+        let id = named(b, "Comet");
+        b.call(
+            "component.remove",
+            json!({"entity": id, "component": "graph.comet_orbit.Vars", "actor": "tool:m11-gate"}),
+        )
+        .unwrap();
+    });
+    let (trail, head) = (extent(&moving, &bare), extent(&still, &bare));
+    println!("m11 comet trail: lit extent moving {trail:?}, standing still {head:?} (w, h, pixels)");
+    assert!(head.2 > 0, "the head draws standing still");
+    assert!(
+        trail.0.max(trail.1) > 3 * head.0.max(head.1),
+        "the ribbon trails the moving comet: it spans {trail:?} against {head:?} for the head alone"
+    );
 }
 
 /// `World`-space particles spawn at their entity: the campfire's flames on an instance placed at

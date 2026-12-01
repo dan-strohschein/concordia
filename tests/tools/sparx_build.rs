@@ -729,7 +729,7 @@ Effect(version: 1, emitters: {
       (module: "builtin:vfx-module/size_over_life", args: { "start": Lit(Float2((0.25, 0.25))), "end": Lit(Float2((0.02, 0.02))) }),
       (module: "builtin:vfx-module/kill_by_age", args: {}),
     ],
-    renderers: [Ribbon(material: "@comet@", blend: Additive, width: 0.3)]),
+    renderers: [Ribbon(material: "@comet@", blend: Additive, lighting: Unlit, uv: Stretch, facing: Camera, max_segments: 4096, max_gap: 0.5)]),
   "head": (capacity: 256, bounds: (min: (-6.0, 0.0, -6.0), max: (6.0, 3.0, 6.0)),
     spawn: [Rate(per_second: Lit(F32(40.0)))],
     spawn_stack: [

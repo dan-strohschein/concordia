@@ -1,11 +1,11 @@
 // Concordia scene, format 1. Canonical form: `concordia fmt` rewrites this file.
 Scene(
     format: 1,
-    id: "01a22fe8-3432-7596-a621-c3fe437b85f3",
+    id: "01a2301a-1596-7020-a858-efc8ccb25be2",
     name: "Brazier hall",
     entities: [
         Entity(
-            id: "01a22fe8-3432-7596-a621-c3ff175934dc",
+            id: "01a2301a-1596-7020-a858-efc94eff8572",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -22,7 +22,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-365e-72c1-88a5-1eeff0212033",
+            id: "01a2301a-1681-76a2-865d-08b1a2996df7",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -39,7 +39,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-373f-75ba-a346-ab1d09e72fed",
+            id: "01a2301a-17cc-7746-85aa-b8b6f1a4c8d7",
             components: {
                 "Name": "Brazier fire 0",
                 "Transform": (
@@ -59,7 +59,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-3842-7261-81c3-6ecefdc2f181",
+            id: "01a2301a-18e2-7384-a73b-5feaf95eebe6",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -76,7 +76,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-3923-7682-af1a-fd3f0054496a",
+            id: "01a2301a-19e9-70d5-b025-0b989991734c",
             components: {
                 "Name": "Brazier fire 1",
                 "Transform": (
@@ -96,7 +96,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-3b6c-7123-a1f4-29c1f83b4f24",
+            id: "01a2301a-1b8b-726d-b607-34c3d66a7da4",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -113,7 +113,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-3d09-70c0-ae72-baa094e2d2d2",
+            id: "01a2301a-1d17-7250-ab7b-978802ab04cb",
             components: {
                 "Name": "Brazier fire 2",
                 "Transform": (
@@ -133,7 +133,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-3e22-72f3-82e5-7aaf4855b85a",
+            id: "01a2301a-1efe-7566-bbc5-dee9ce5182d9",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -150,7 +150,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-3ffd-77c1-a2be-810e5dcb934c",
+            id: "01a2301a-20b6-7007-8fd5-54ff50b28d0e",
             components: {
                 "Name": "Brazier fire 3",
                 "Transform": (
@@ -170,7 +170,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-410a-73fc-9c4b-82ba409ade1c",
+            id: "01a2301a-22db-761a-b230-dddb9aaedd22",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -187,7 +187,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-423f-7052-b277-6c4c1223bcb9",
+            id: "01a2301a-2691-7537-bdd4-72b9f3b761c7",
             components: {
                 "Name": "Brazier fire 4",
                 "Transform": (
@@ -207,7 +207,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-4311-746c-b6fc-4e5f9f36d4c8",
+            id: "01a2301a-294e-7505-adfa-a60136ca2756",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -224,7 +224,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-43d9-7632-8557-560ec871c22f",
+            id: "01a2301a-2b66-71d1-a3a4-4b7f70348c7a",
             components: {
                 "Name": "Brazier fire 5",
                 "Transform": (
@@ -244,7 +244,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-474c-7309-b5ef-5550596dbe52",
+            id: "01a2301a-2dcb-754a-a927-f989acadbb9a",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -261,7 +261,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-496d-7108-bfed-55ce10c1c80a",
+            id: "01a2301a-30ab-769a-8036-ba4167c255f7",
             components: {
                 "Name": "Brazier fire 6",
                 "Transform": (
@@ -281,7 +281,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-4aa1-7347-80e1-b1af51c72bd3",
+            id: "01a2301a-32fc-7538-a9b4-d6a5e98fb8ec",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -298,7 +298,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-4e3f-73db-9178-0d6a701c231d",
+            id: "01a2301a-363e-70a9-b041-93664d28e5ab",
             components: {
                 "Name": "Brazier fire 7",
                 "Transform": (
@@ -318,7 +318,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-5012-7083-9c7a-c9309943be3a",
+            id: "01a2301a-38ad-7703-beb8-e3c3a8ef3c52",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -335,7 +335,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-5158-7453-a838-68050cca5a18",
+            id: "01a2301a-3a75-7688-aac6-fe522bc3e536",
             components: {
                 "Name": "Brazier fire 8",
                 "Transform": (
@@ -355,7 +355,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-5312-73e2-b41b-a92c12f49807",
+            id: "01a2301a-3d56-756e-8b06-de4a609caa5b",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -372,7 +372,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-5447-767f-9455-08512947f5cb",
+            id: "01a2301a-4045-71e1-b000-74290a6383ee",
             components: {
                 "Name": "Brazier fire 9",
                 "Transform": (
@@ -392,7 +392,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-54fe-766e-b143-929f7297d241",
+            id: "01a2301a-42c7-7625-aab7-c120cc918555",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -409,7 +409,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-5658-71c7-b28b-704afe5253a3",
+            id: "01a2301a-43e5-71d3-a04c-91807d179cb0",
             components: {
                 "Name": "Brazier fire 10",
                 "Transform": (
@@ -429,7 +429,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-5828-73ba-b566-c5d125a0f5bc",
+            id: "01a2301a-452e-7141-b883-7ffee0a451d0",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -446,7 +446,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-5a5f-7266-aad2-12b1a46004da",
+            id: "01a2301a-466d-75d2-a9c5-137730336b9f",
             components: {
                 "Name": "Brazier fire 11",
                 "Transform": (
@@ -466,7 +466,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-5b59-77b1-addd-d8f6fecd1baa",
+            id: "01a2301a-4836-77d1-8e83-1808ca46c31f",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -483,7 +483,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-5d4e-7539-b477-f2799838de6a",
+            id: "01a2301a-4adf-7648-9636-fa65bfe2883a",
             components: {
                 "Name": "Brazier fire 12",
                 "Transform": (
@@ -503,7 +503,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-5ee5-763a-8843-2ea03613f511",
+            id: "01a2301a-4c6e-73fb-8451-6f430e96d8db",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -520,7 +520,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-601b-7275-bc3d-77cbfff64ec2",
+            id: "01a2301a-4ddb-722c-a22c-91e66ab5bf0b",
             components: {
                 "Name": "Brazier fire 13",
                 "Transform": (
@@ -540,7 +540,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-61bd-7781-a576-22d128128952",
+            id: "01a2301a-4f94-72dd-92da-52fd1c9a01f9",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -557,7 +557,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-6387-722a-9a72-95ff3dfcfd36",
+            id: "01a2301a-5174-7604-ba48-1454429a06b6",
             components: {
                 "Name": "Brazier fire 14",
                 "Transform": (
@@ -577,7 +577,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-64ab-715b-a776-6f30914631ff",
+            id: "01a2301a-5279-7233-a001-0040afc5176b",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -594,7 +594,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-6968-7507-b9b1-6fa70d89cf54",
+            id: "01a2301a-53e8-728f-a478-af1f31bab442",
             components: {
                 "Name": "Brazier fire 15",
                 "Transform": (
@@ -614,7 +614,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-6b76-70f1-8f13-279ce007ade5",
+            id: "01a2301a-55f7-7391-bf25-832035550a44",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -631,7 +631,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-6cdc-7683-aff0-594aa113f92f",
+            id: "01a2301a-5782-73c4-8c3e-5b1411dbce1d",
             components: {
                 "Name": "Brazier fire 16",
                 "Transform": (
@@ -651,7 +651,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-6e8c-7571-9fd2-8fafafb313a1",
+            id: "01a2301a-58c2-721d-a628-e38ae768e13b",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -668,7 +668,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-70a7-7082-ad55-f6d043505558",
+            id: "01a2301a-5a28-7748-9d1a-5e3a2bfbf128",
             components: {
                 "Name": "Brazier fire 17",
                 "Transform": (
@@ -688,7 +688,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-7242-77b2-81dd-891c2039ec09",
+            id: "01a2301a-5b87-73f5-9130-d2943c03b664",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -705,7 +705,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-7458-70ce-9c6f-6c2259cafb1f",
+            id: "01a2301a-5dd8-71c6-9826-100e057e04c2",
             components: {
                 "Name": "Brazier fire 18",
                 "Transform": (
@@ -725,7 +725,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-75d0-7404-8b88-a9ba003d92b3",
+            id: "01a2301a-5e9a-70f2-9455-39783b6af437",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -742,7 +742,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-7782-73d9-be5b-5770bc0986c2",
+            id: "01a2301a-5ffa-7035-b857-aaaad4c8d763",
             components: {
                 "Name": "Brazier fire 19",
                 "Transform": (
@@ -762,7 +762,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-78ab-747b-a8f1-306e546a7a4b",
+            id: "01a2301a-6156-7627-bd88-a7c6d4f63855",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -779,7 +779,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-7a89-7556-9570-21a12baaf275",
+            id: "01a2301a-6366-7435-9c1a-a900a908d766",
             components: {
                 "Name": "Brazier fire 20",
                 "Transform": (
@@ -799,7 +799,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-7ca2-75ba-840e-29854978a1f3",
+            id: "01a2301a-656b-7109-874a-216d1f417718",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -816,7 +816,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-7d7d-771e-8580-75e45fe88546",
+            id: "01a2301a-6776-76a2-b4fa-105fb750b28c",
             components: {
                 "Name": "Brazier fire 21",
                 "Transform": (
@@ -836,7 +836,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-7e72-73a5-90ee-dc8244c6e5fd",
+            id: "01a2301a-6a32-72e7-b0e7-e97f32791059",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -853,7 +853,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-801b-7126-947d-16db3f755a80",
+            id: "01a2301a-6bab-72ab-aaa6-6c42139aad05",
             components: {
                 "Name": "Brazier fire 22",
                 "Transform": (
@@ -873,7 +873,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-810d-7532-b9a9-9e339ae3f5dd",
+            id: "01a2301a-6ea6-7681-a347-4635c9d94c8e",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -890,7 +890,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-82d6-707b-a2ed-fd7d2791535f",
+            id: "01a2301a-722e-769e-8a1f-5406d6f8cf14",
             components: {
                 "Name": "Brazier fire 23",
                 "Transform": (
@@ -910,7 +910,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-8437-73aa-a6f6-4b27fc880977",
+            id: "01a2301a-7368-7446-a015-d48e7b05fa83",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -927,7 +927,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-851e-7795-87f3-11e123bf5eeb",
+            id: "01a2301a-750a-7409-82e6-cb741ea6a35e",
             components: {
                 "Name": "Brazier fire 24",
                 "Transform": (
@@ -947,7 +947,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-8612-710b-967c-43aa82dc7e37",
+            id: "01a2301a-769b-7159-9b0e-6423c4994739",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -964,7 +964,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-86c5-7279-8c86-c0d892005d2f",
+            id: "01a2301a-7804-754b-8e83-cc91c120a8c9",
             components: {
                 "Name": "Brazier fire 25",
                 "Transform": (
@@ -984,7 +984,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-8820-7138-86f6-eab55df91345",
+            id: "01a2301a-7961-75a1-ba33-b8096b456001",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -1001,7 +1001,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-8965-765c-82f9-ea9a25a57b58",
+            id: "01a2301a-7a51-76f5-b2e6-dcdb90cbca1a",
             components: {
                 "Name": "Brazier fire 26",
                 "Transform": (
@@ -1021,7 +1021,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-8ab2-76c6-9da3-2e1fe804f4bf",
+            id: "01a2301a-7cb7-7749-9de0-05939db2bc80",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -1038,7 +1038,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-8b82-7658-b2a4-58e3bef641ba",
+            id: "01a2301a-7e97-731b-8891-d9b4c57136a0",
             components: {
                 "Name": "Brazier fire 27",
                 "Transform": (
@@ -1058,7 +1058,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-8cb0-75e2-bfa4-b8d47284eade",
+            id: "01a2301a-8026-716a-9b50-f56048373530",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -1075,7 +1075,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-8d8f-702e-9134-729ecd3c59d8",
+            id: "01a2301a-814a-7211-9317-8d45d7f81c74",
             components: {
                 "Name": "Brazier fire 28",
                 "Transform": (
@@ -1095,7 +1095,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-8f00-76ec-98dc-47de9d0f0a26",
+            id: "01a2301a-8299-7345-a0aa-c1fd59f50397",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -1112,7 +1112,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-905e-7233-b353-6765faa46d1d",
+            id: "01a2301a-8438-70f7-afd3-f968a7ecae71",
             components: {
                 "Name": "Brazier fire 29",
                 "Transform": (
@@ -1132,7 +1132,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-938b-75eb-a636-b33b45fa8a91",
+            id: "01a2301a-858f-709b-bde7-c1466e748278",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -1149,7 +1149,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-947e-7547-85c5-af27b87fc381",
+            id: "01a2301a-86a9-72c5-bf02-ef7ee18a2b6f",
             components: {
                 "Name": "Brazier fire 30",
                 "Transform": (
@@ -1169,7 +1169,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-94d5-7143-a52a-9def7b409818",
+            id: "01a2301a-87eb-71e5-91c4-78164d65ac30",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -1186,7 +1186,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-9539-7298-8530-950a939f3d51",
+            id: "01a2301a-88fb-70ff-ba27-ca916f6c731f",
             components: {
                 "Name": "Brazier fire 31",
                 "Transform": (
@@ -1206,7 +1206,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-95a6-72c2-a450-cb13610d66eb",
+            id: "01a2301a-8a0f-7422-b410-7bb369a4cbd1",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -1223,7 +1223,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-9602-73e2-8608-aa4194ad70a0",
+            id: "01a2301a-8b61-72d5-8c18-86da96f0fe82",
             components: {
                 "Name": "Brazier fire 32",
                 "Transform": (
@@ -1243,7 +1243,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-9665-770e-9de6-7a225965fc26",
+            id: "01a2301a-8d56-73ff-9e16-db0c78d713f0",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -1260,7 +1260,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-96fc-70cd-b893-d286291ad5da",
+            id: "01a2301a-8e3c-7324-a8aa-9926a594e23c",
             components: {
                 "Name": "Brazier fire 33",
                 "Transform": (
@@ -1280,7 +1280,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-97ff-7431-b81f-08e47dd55e60",
+            id: "01a2301a-8fed-774f-87bb-40db481dcb3b",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -1297,7 +1297,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-9912-741e-95f5-c0f2f85dcef8",
+            id: "01a2301a-90b1-751a-9e80-c0bdf22eb158",
             components: {
                 "Name": "Brazier fire 34",
                 "Transform": (
@@ -1317,7 +1317,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-99a9-77b6-94b5-069fc723bbe9",
+            id: "01a2301a-919b-7002-ae9e-4ba2748c05be",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -1334,7 +1334,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-9a1e-7754-943f-14090e9f0f2e",
+            id: "01a2301a-9298-7761-8d30-76f318e7ba12",
             components: {
                 "Name": "Brazier fire 35",
                 "Transform": (
@@ -1354,7 +1354,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-9aa2-7706-83a8-22ff97de4ec6",
+            id: "01a2301a-9395-7537-9bd3-91bf1c455c53",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -1371,7 +1371,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-9afe-761d-af8c-de2c2041deb0",
+            id: "01a2301a-94a1-754e-a1af-eb9dbd9b99ae",
             components: {
                 "Name": "Brazier fire 36",
                 "Transform": (
@@ -1391,7 +1391,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-9b8d-71c6-82cb-6bb70aa9e789",
+            id: "01a2301a-95a5-716c-b8d2-9ff4ab28347c",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -1408,7 +1408,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-9c09-730a-aed0-552a26ed4e1b",
+            id: "01a2301a-96c9-73f9-bfb2-0c41677d5fa2",
             components: {
                 "Name": "Brazier fire 37",
                 "Transform": (
@@ -1428,7 +1428,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-9c54-774b-b098-12592b0574a4",
+            id: "01a2301a-97f6-7243-b7d7-bc6094a0b3af",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -1445,7 +1445,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-9c97-7694-910c-32b460d99b98",
+            id: "01a2301a-98f1-7593-9cc4-b67b128fc97f",
             components: {
                 "Name": "Brazier fire 38",
                 "Transform": (
@@ -1465,7 +1465,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-9cf4-75a1-beb6-b588455660ab",
+            id: "01a2301a-9a81-770b-9856-6eff4dcec4f1",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -1482,7 +1482,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-9d4f-75dc-aa3a-b05ca91ac35b",
+            id: "01a2301a-9b63-75fa-b873-7507a66579a0",
             components: {
                 "Name": "Brazier fire 39",
                 "Transform": (
@@ -1502,7 +1502,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-9daa-75e8-b034-9c7b7f3c8615",
+            id: "01a2301a-9c56-7226-8f5f-36690c3a3997",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -1519,7 +1519,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-9ded-7260-91f5-249e44ed2764",
+            id: "01a2301a-9d33-7697-a84a-ff9d78afc1a1",
             components: {
                 "Name": "Brazier fire 40",
                 "Transform": (
@@ -1539,7 +1539,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-9e52-739e-b021-0191fa23016b",
+            id: "01a2301a-9f13-750c-bd7f-da7d381ce297",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -1556,7 +1556,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-9ead-73c7-9f04-9b50cd46f0ad",
+            id: "01a2301a-a0c3-70bd-824b-0e12937b26a6",
             components: {
                 "Name": "Brazier fire 41",
                 "Transform": (
@@ -1576,7 +1576,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-9ed7-750e-a91d-ccc1a56af133",
+            id: "01a2301a-a19d-7370-aefb-c1e66b8f25bc",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -1593,7 +1593,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-9f11-75ba-98bf-a3b1197606be",
+            id: "01a2301a-a2c3-73f0-8504-95016ebe05a8",
             components: {
                 "Name": "Brazier fire 42",
                 "Transform": (
@@ -1613,7 +1613,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-9f66-72dc-9060-07f9747d9bf5",
+            id: "01a2301a-a47c-753e-ae9e-f8a21827f67b",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -1630,7 +1630,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-9f8f-758b-9f86-9a36583dc24d",
+            id: "01a2301a-a62b-7623-9d25-4122a746ed43",
             components: {
                 "Name": "Brazier fire 43",
                 "Transform": (
@@ -1650,7 +1650,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-9fb8-7291-8bc0-359f85dc47c9",
+            id: "01a2301a-a7cf-7130-9311-04af9edbd3d9",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -1667,7 +1667,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-a003-7280-b5bb-7bec58f1f4e8",
+            id: "01a2301a-a8a1-76da-a895-3094720402be",
             components: {
                 "Name": "Brazier fire 44",
                 "Transform": (
@@ -1687,7 +1687,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-a069-76ca-8cf8-0e3a5f584807",
+            id: "01a2301a-a9de-73f3-a05a-1209625487ef",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -1704,7 +1704,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-a0b5-72b0-b3c2-b6b35822197d",
+            id: "01a2301a-abf5-71a8-94be-15abde501b2a",
             components: {
                 "Name": "Brazier fire 45",
                 "Transform": (
@@ -1724,7 +1724,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-a111-7592-b797-aaff2a8b0a90",
+            id: "01a2301a-adae-72a8-a367-43db92a09b21",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -1741,7 +1741,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-a250-7683-b6c2-01dfb8e52c65",
+            id: "01a2301a-af82-75e6-8cb5-b70d26e245f0",
             components: {
                 "Name": "Brazier fire 46",
                 "Transform": (
@@ -1761,7 +1761,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-a3ea-74b2-b3e5-c7a712ec4efc",
+            id: "01a2301a-b0d2-7765-981b-24bb1e754002",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -1778,7 +1778,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-a498-7375-bb20-f1b654befa61",
+            id: "01a2301a-b2e5-72ad-9c24-c15be19857ad",
             components: {
                 "Name": "Brazier fire 47",
                 "Transform": (
@@ -1798,7 +1798,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-a4f7-73cd-84fe-f0a1bfb04a95",
+            id: "01a2301a-b506-7125-98c5-f870e721bdc0",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -1815,7 +1815,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-a552-703b-9798-0b4b4314f0a9",
+            id: "01a2301a-b6c2-7537-b84e-6843155a2805",
             components: {
                 "Name": "Brazier fire 48",
                 "Transform": (
@@ -1835,7 +1835,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-a5c0-75a2-b4be-7d1c148fc0f7",
+            id: "01a2301a-b816-7367-8c47-2c6853f4024e",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -1852,7 +1852,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-a62e-7628-9663-99a4ad3e66ee",
+            id: "01a2301a-b9a7-72fa-b577-8d3e79d45a93",
             components: {
                 "Name": "Brazier fire 49",
                 "Transform": (
@@ -1872,7 +1872,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-a6bc-75a6-96eb-660487b30b0c",
+            id: "01a2301a-bace-72d7-97ec-51edebb97bbc",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -1889,7 +1889,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-a729-77a2-88d7-8def9f2db3b8",
+            id: "01a2301a-bc4a-7729-b794-0b4e52b1cc75",
             components: {
                 "Name": "Brazier fire 50",
                 "Transform": (
@@ -1909,7 +1909,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-a7cf-74e2-94ac-c97ed5aa2494",
+            id: "01a2301a-bdc4-754e-8472-05b2ee5a330f",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -1926,7 +1926,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-a834-7514-871d-29e47af2b0f0",
+            id: "01a2301a-bf24-75b3-b735-69124a6b7506",
             components: {
                 "Name": "Brazier fire 51",
                 "Transform": (
@@ -1946,7 +1946,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-a8b4-7299-8f05-584330332996",
+            id: "01a2301a-c0b5-7440-a827-9e00ee03cb8c",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -1963,7 +1963,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-a96a-701d-8a2d-3fa052920de8",
+            id: "01a2301a-c24d-723b-9264-ab02d4b4f299",
             components: {
                 "Name": "Brazier fire 52",
                 "Transform": (
@@ -1983,7 +1983,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-a9bd-77e0-8e4b-c449965bb0a0",
+            id: "01a2301a-c3f4-751e-ac7b-2f2302a9286c",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -2000,7 +2000,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-aa33-73ea-b0ca-4fabb8e64812",
+            id: "01a2301a-c60e-7190-a912-65d57dbafffd",
             components: {
                 "Name": "Brazier fire 53",
                 "Transform": (
@@ -2020,7 +2020,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-ab59-771d-9041-02634e21b848",
+            id: "01a2301a-c772-747c-8a22-7f18f97262db",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -2037,7 +2037,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-afd1-73c6-918f-81ced10299af",
+            id: "01a2301a-c9b5-764f-a237-29014f8c1c9a",
             components: {
                 "Name": "Brazier fire 54",
                 "Transform": (
@@ -2057,7 +2057,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-b277-762b-a7d1-e6e2900563e0",
+            id: "01a2301a-cbfd-723a-b5bb-30203325c939",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -2074,7 +2074,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-b3d7-74e0-bc03-1a544acd4860",
+            id: "01a2301a-cd45-71f8-aec8-7ca27e71b6ef",
             components: {
                 "Name": "Brazier fire 55",
                 "Transform": (
@@ -2094,7 +2094,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-b466-726f-97dd-f641263f4e64",
+            id: "01a2301a-d0a6-754a-aa32-81e5dacb2eba",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -2111,7 +2111,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-b510-7520-9db4-38170d75e94d",
+            id: "01a2301a-d2a4-74a9-ad41-037ef458f910",
             components: {
                 "Name": "Brazier fire 56",
                 "Transform": (
@@ -2131,7 +2131,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-b614-71bc-a9aa-8c47fbf9cdbd",
+            id: "01a2301a-d446-7397-98f9-897a64dba728",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -2148,7 +2148,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-b6ff-7271-bf32-d6bf62c6fb72",
+            id: "01a2301a-d584-7394-92c9-a589e68635cd",
             components: {
                 "Name": "Brazier fire 57",
                 "Transform": (
@@ -2168,7 +2168,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-b7b0-722a-9841-6091c99160e3",
+            id: "01a2301a-d788-7796-ad4c-579d17127025",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -2185,7 +2185,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-b858-735e-8482-667bfcbc7ab1",
+            id: "01a2301a-d8ef-70da-be86-0575d563d9dc",
             components: {
                 "Name": "Brazier fire 58",
                 "Transform": (
@@ -2205,7 +2205,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-b909-7720-9c57-acfc9e579960",
+            id: "01a2301a-da1b-7010-9a01-397f4fd4a9dc",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -2222,7 +2222,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-b9b9-7152-b8d6-7e1c682826e4",
+            id: "01a2301a-dc09-7088-a18d-891d18b0fb43",
             components: {
                 "Name": "Brazier fire 59",
                 "Transform": (
@@ -2242,7 +2242,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-ba48-7127-afa9-a45746aa25ab",
+            id: "01a2301a-df20-74ff-88a0-5c7686df15d4",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -2259,7 +2259,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-bae8-7319-a62c-99463c5e3a30",
+            id: "01a2301a-e1f9-769d-9103-5e149e908c69",
             components: {
                 "Name": "Brazier fire 60",
                 "Transform": (
@@ -2279,7 +2279,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-bb87-731f-89d8-ba9986e78ebc",
+            id: "01a2301a-e37e-77d3-a8f7-dd02bb03efdb",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -2296,7 +2296,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-bc0d-7716-bceb-16cb8de46143",
+            id: "01a2301a-e4dc-722a-a054-602ceca02493",
             components: {
                 "Name": "Brazier fire 61",
                 "Transform": (
@@ -2316,7 +2316,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-bcea-7291-b789-a3aa20e04eed",
+            id: "01a2301a-e77d-744b-a7a9-8185c842107f",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -2333,7 +2333,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-be00-731c-9f8c-c47f4d9cce3f",
+            id: "01a2301a-e903-7726-9e6c-ef8dbff5849c",
             components: {
                 "Name": "Brazier fire 62",
                 "Transform": (
@@ -2353,7 +2353,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-bed8-757e-b5f2-c3894b2ef254",
+            id: "01a2301a-eb04-7416-a4a9-e446aa288abc",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -2370,7 +2370,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-bf68-7645-a01b-7465c6d5f8eb",
+            id: "01a2301a-ec44-7420-a3e1-da5eecc65d31",
             components: {
                 "Name": "Brazier fire 63",
                 "Transform": (
@@ -2390,7 +2390,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-c007-742f-816b-213d2bff1339",
+            id: "01a2301a-ed86-7504-a40d-10e4f89bd8dd",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -2407,7 +2407,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-c0b9-7435-8317-ec9f2674b5c9",
+            id: "01a2301a-ef90-7694-8023-9381b29cc62b",
             components: {
                 "Name": "Brazier fire 64",
                 "Transform": (
@@ -2427,7 +2427,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-c1e5-76b6-92a1-b959673e0021",
+            id: "01a2301a-f1b3-76dd-8b4f-ece670093d4c",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -2444,7 +2444,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-c3dd-7088-93ef-a8a13636098b",
+            id: "01a2301a-f51f-7091-a294-0a1739b46efb",
             components: {
                 "Name": "Brazier fire 65",
                 "Transform": (
@@ -2464,7 +2464,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-c596-7349-a8b7-239b34ab615c",
+            id: "01a2301a-f8ff-77d9-b448-0eece5776633",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -2481,7 +2481,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-c773-7285-9f40-504c6ce94daf",
+            id: "01a2301a-fb09-76fc-b0b6-0c91e3d3c104",
             components: {
                 "Name": "Brazier fire 66",
                 "Transform": (
@@ -2501,7 +2501,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-c8e0-76ae-8e88-1a2af16b9615",
+            id: "01a2301a-fc2a-7213-bf41-abb450b1b5e1",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -2518,7 +2518,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-cba6-7526-a5a9-f51d4a9bd48c",
+            id: "01a2301a-fde4-7019-b6eb-3c77ca76a3dd",
             components: {
                 "Name": "Brazier fire 67",
                 "Transform": (
@@ -2538,7 +2538,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-cf63-7026-bc17-4b1f84076f14",
+            id: "01a2301a-fef0-73a1-bed9-73ca9fc339bf",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -2555,7 +2555,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-d407-76a5-a12c-5d707267a189",
+            id: "01a2301b-0080-749e-b9d0-0dbdd1c2fe2a",
             components: {
                 "Name": "Brazier fire 68",
                 "Transform": (
@@ -2575,7 +2575,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-d872-7255-95b3-7f7e131fea25",
+            id: "01a2301b-029b-73a4-9117-9f1bd47b1309",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -2592,7 +2592,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-df3e-7421-b216-e27600101c63",
+            id: "01a2301b-04e0-72ca-bcb6-6f159e2b230b",
             components: {
                 "Name": "Brazier fire 69",
                 "Transform": (
@@ -2612,7 +2612,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-e302-71b6-8931-11d24b31ef02",
+            id: "01a2301b-0621-752b-ab6c-8d1223f86781",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -2629,7 +2629,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-e40c-7673-81be-44b13d406745",
+            id: "01a2301b-07b6-7675-af3b-3835cb44fe0a",
             components: {
                 "Name": "Brazier fire 70",
                 "Transform": (
@@ -2649,7 +2649,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-e4c3-7225-86cc-3654b1c0ed17",
+            id: "01a2301b-08a3-72f9-9fa6-74d741803306",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -2666,7 +2666,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-e5c7-7352-89ba-34845e185179",
+            id: "01a2301b-0a0f-76c8-b59a-c8e2d9137dc1",
             components: {
                 "Name": "Brazier fire 71",
                 "Transform": (
@@ -2686,7 +2686,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-e65d-7257-96d6-89a916f35875",
+            id: "01a2301b-0c33-71f2-a3cc-eca138697d74",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -2703,7 +2703,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-e736-7001-bf91-a8803a081b28",
+            id: "01a2301b-0d3a-7099-83c7-47a246c5576e",
             components: {
                 "Name": "Brazier fire 72",
                 "Transform": (
@@ -2723,7 +2723,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-e87b-7652-9309-66fe3e3c1de7",
+            id: "01a2301b-0ed1-7303-b348-4b498480ac1b",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -2740,7 +2740,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-e9af-710c-8912-7829d473be12",
+            id: "01a2301b-1056-707c-8c08-c42cc57a6d10",
             components: {
                 "Name": "Brazier fire 73",
                 "Transform": (
@@ -2760,7 +2760,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-ead1-77ca-bbcd-98c1c32d95ca",
+            id: "01a2301b-115b-7434-8ac8-a7861caf5613",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -2777,7 +2777,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-ebc0-7797-a7c2-6a2a8b13e464",
+            id: "01a2301b-126b-7030-ada9-266aaa3b1501",
             components: {
                 "Name": "Brazier fire 74",
                 "Transform": (
@@ -2797,7 +2797,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-eca9-70ca-9ac0-8c62e86903af",
+            id: "01a2301b-1458-720a-8069-c6ccc9ff330b",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -2814,7 +2814,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-edde-717b-b19a-51e7046a34c0",
+            id: "01a2301b-155b-7240-ad54-d501ac6d671b",
             components: {
                 "Name": "Brazier fire 75",
                 "Transform": (
@@ -2834,7 +2834,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-ef41-745d-9663-92770e4a7257",
+            id: "01a2301b-16f6-7035-80f5-73b98e6d9f4f",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -2851,7 +2851,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-f1ae-775d-9c99-8c550720b4dd",
+            id: "01a2301b-17d7-74dc-8ca2-9e9c0ba51767",
             components: {
                 "Name": "Brazier fire 76",
                 "Transform": (
@@ -2871,7 +2871,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-f26e-7453-a77a-119669e32f9a",
+            id: "01a2301b-1900-77b5-925f-41763f847daa",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -2888,7 +2888,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-f2eb-72d8-89b9-edfbeac62b53",
+            id: "01a2301b-1a08-76c7-a112-0c8c9eb0a0cb",
             components: {
                 "Name": "Brazier fire 77",
                 "Transform": (
@@ -2908,7 +2908,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-f360-7129-bb5f-5f6ef4f1143e",
+            id: "01a2301b-1be2-744d-bb60-5b4c8b2faf7b",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -2925,7 +2925,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-f3ee-754b-8808-7320a2af646a",
+            id: "01a2301b-1d40-7424-aee0-233be4ec95ab",
             components: {
                 "Name": "Brazier fire 78",
                 "Transform": (
@@ -2945,7 +2945,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-f455-74a4-82ba-10ab2b7b807f",
+            id: "01a2301b-1e1d-71f8-8845-f070d23d503e",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -2962,7 +2962,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-f4a9-73db-8dcc-6bfdc6dac11b",
+            id: "01a2301b-1f04-71e3-8ec7-f84320d0c86c",
             components: {
                 "Name": "Brazier fire 79",
                 "Transform": (
@@ -2982,7 +2982,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-f50d-7486-8718-b63e016298cc",
+            id: "01a2301b-1fe3-769e-8dfa-3237a4789364",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -2999,7 +2999,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-f569-7116-b005-9b816599cdfb",
+            id: "01a2301b-20bd-759f-8516-12aa3d67437a",
             components: {
                 "Name": "Brazier fire 80",
                 "Transform": (
@@ -3019,7 +3019,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-f5d6-75db-8385-cab9e46c1978",
+            id: "01a2301b-2191-757c-93da-eea5cc0bced7",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -3036,7 +3036,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-f632-75bc-bf56-4e2a833e253f",
+            id: "01a2301b-22d2-7375-8af6-8f24d95e8cf9",
             components: {
                 "Name": "Brazier fire 81",
                 "Transform": (
@@ -3056,7 +3056,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-f6b1-73a7-9fca-596121e2fd3f",
+            id: "01a2301b-23ef-70e0-800e-743800e76aac",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -3073,7 +3073,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-f70d-73b5-8bc3-cab8fec60346",
+            id: "01a2301b-252d-7443-bf56-16fb26e83611",
             components: {
                 "Name": "Brazier fire 82",
                 "Transform": (
@@ -3093,7 +3093,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-f77a-73ac-8b9f-59ebc751b94c",
+            id: "01a2301b-2743-7071-9b3b-593ca17afc34",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -3110,7 +3110,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-f7d5-7131-b6dc-aeb948b98abd",
+            id: "01a2301b-2860-75bb-8cf1-519c960cf73b",
             components: {
                 "Name": "Brazier fire 83",
                 "Transform": (
@@ -3130,7 +3130,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-f820-746f-afb6-b496acd719d5",
+            id: "01a2301b-2973-77bb-9edd-7038f0c5f02f",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -3147,7 +3147,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-f8a1-7455-b6c3-ea086ab71a49",
+            id: "01a2301b-2ab5-778e-ac65-f1a2bcc83c42",
             components: {
                 "Name": "Brazier fire 84",
                 "Transform": (
@@ -3167,7 +3167,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-fa8a-74a4-92e6-bc47e62226ae",
+            id: "01a2301b-2bc4-720f-bc7b-b1253ca4b3d1",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -3184,7 +3184,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-fb8c-75db-a92f-8b084bc30b9f",
+            id: "01a2301b-2cc7-7046-b4fb-e5259e9b67af",
             components: {
                 "Name": "Brazier fire 85",
                 "Transform": (
@@ -3204,7 +3204,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-fd67-715c-ad8d-fe6205fda4b2",
+            id: "01a2301b-2e65-7025-a38a-9ce77f180f25",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -3221,7 +3221,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-ff44-7520-b7c8-15dd4e49cc76",
+            id: "01a2301b-306b-7495-a089-ab7f9185e4c5",
             components: {
                 "Name": "Brazier fire 86",
                 "Transform": (
@@ -3241,7 +3241,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-ffaf-70df-be71-1f121c09d333",
+            id: "01a2301b-31e7-77ef-bb39-6d67cc5aba76",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -3258,7 +3258,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-0013-75f1-a81b-e95f031e0dfe",
+            id: "01a2301b-32c0-729b-87d4-f24fc4fee562",
             components: {
                 "Name": "Brazier fire 87",
                 "Transform": (
@@ -3278,7 +3278,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-007f-7487-857f-bf0e1d214737",
+            id: "01a2301b-33bb-777f-b5b3-43493f794cbb",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -3295,7 +3295,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-0115-75c4-88f9-5a38493b1a76",
+            id: "01a2301b-3494-73fc-9344-5ca975637fe3",
             components: {
                 "Name": "Brazier fire 88",
                 "Transform": (
@@ -3315,7 +3315,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-01c7-7706-8abb-10b06ce915d4",
+            id: "01a2301b-3565-7204-8bbe-f7b7e2a00e4d",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -3332,7 +3332,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-0248-721b-a975-e28f87c0a114",
+            id: "01a2301b-3726-7633-8749-5b9dfb056b17",
             components: {
                 "Name": "Brazier fire 89",
                 "Transform": (
@@ -3352,7 +3352,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-02e1-7494-91aa-1ba4a84d8fc5",
+            id: "01a2301b-3878-7097-aeda-cb6a9dccd323",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -3369,7 +3369,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-0362-709d-b728-6fda604f4374",
+            id: "01a2301b-3afe-74f8-9849-d5b360441dc2",
             components: {
                 "Name": "Brazier fire 90",
                 "Transform": (
@@ -3389,7 +3389,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-042a-77d1-9c5c-91420bc7a8dd",
+            id: "01a2301b-3ce4-77f6-8db6-1d03dee9c460",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -3406,7 +3406,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-0507-7277-9516-1fecece95a52",
+            id: "01a2301b-3eaf-75de-9ec1-1f8aa6c43f08",
             components: {
                 "Name": "Brazier fire 91",
                 "Transform": (
@@ -3426,7 +3426,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-05e3-72a2-a706-1d692da2e587",
+            id: "01a2301b-40ef-77f9-9515-337fbebb2517",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -3443,7 +3443,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-064d-7440-904a-9e26e8751cb3",
+            id: "01a2301b-42e5-7316-86d8-9548843c8eee",
             components: {
                 "Name": "Brazier fire 92",
                 "Transform": (
@@ -3463,7 +3463,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-06cd-744e-bd5f-4507ef47bca4",
+            id: "01a2301b-451b-75be-a035-2f3bb9986827",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -3480,7 +3480,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-073f-7580-9ef8-624a3e5e3839",
+            id: "01a2301b-4730-77ac-b9c4-49c3b0d528d7",
             components: {
                 "Name": "Brazier fire 93",
                 "Transform": (
@@ -3500,7 +3500,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-07a3-746c-8bc4-a539c97bd7fa",
+            id: "01a2301b-4990-7741-846f-c8323b964d1c",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -3517,7 +3517,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-07f7-709d-a2b3-c83ebd8b4f6a",
+            id: "01a2301b-4aac-716b-899e-1c6113762cbd",
             components: {
                 "Name": "Brazier fire 94",
                 "Transform": (
@@ -3537,7 +3537,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-084a-72d6-85b4-a47177083672",
+            id: "01a2301b-4c28-75f5-a967-13448baba2e9",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -3554,7 +3554,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-08a6-741e-b8ef-f1d01111f282",
+            id: "01a2301b-4d60-74aa-847c-c6d8a87ee92a",
             components: {
                 "Name": "Brazier fire 95",
                 "Transform": (
@@ -3574,7 +3574,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-0902-742c-a244-d8a808dba009",
+            id: "01a2301b-4eb7-7552-9a1a-d0558393e4df",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -3591,7 +3591,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-0966-70d8-8638-037fe4a52c62",
+            id: "01a2301b-4fd3-70f9-9bee-63d80a130e99",
             components: {
                 "Name": "Brazier fire 96",
                 "Transform": (
@@ -3611,7 +3611,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-09a8-7171-8956-c7f3ca679f92",
+            id: "01a2301b-5173-7503-8bc7-c30dfebf4b72",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -3628,7 +3628,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-0a04-7251-83ae-7b7209c6148d",
+            id: "01a2301b-5294-777e-83a9-e11da93b065c",
             components: {
                 "Name": "Brazier fire 97",
                 "Transform": (
@@ -3648,7 +3648,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-0a81-7636-a2c9-24c2aa1336b4",
+            id: "01a2301b-5383-740d-88b8-6124531b48af",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -3665,7 +3665,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-0ad5-73a2-8c64-eb3961d88b9c",
+            id: "01a2301b-547e-712b-9d91-7ec3f378a030",
             components: {
                 "Name": "Brazier fire 98",
                 "Transform": (
@@ -3685,7 +3685,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-0b28-72ae-a918-e15146f75969",
+            id: "01a2301b-55b4-776b-aa68-901ba80cdcaf",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -3702,7 +3702,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-0b84-7322-ab78-1ec5a767e785",
+            id: "01a2301b-574b-72b1-b61c-41c1856a68e1",
             components: {
                 "Name": "Brazier fire 99",
                 "Transform": (
@@ -3722,7 +3722,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-0bf0-7586-a179-89782f1b8a1b",
+            id: "01a2301b-5972-7213-9be3-142a4189f445",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -3739,7 +3739,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-0c65-7171-84b3-f711c9a0dd8f",
+            id: "01a2301b-5a6d-74f0-8812-456d7470d90c",
             components: {
                 "Name": "Brazier fire 100",
                 "Transform": (
@@ -3759,7 +3759,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-0ce2-7627-9ad1-5e6f640c9df4",
+            id: "01a2301b-5b6f-72c6-8e34-d1e75879b05e",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -3776,7 +3776,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-0d1d-74e7-accc-9b2bbfd4b5a1",
+            id: "01a2301b-5cad-754a-8b44-1ed1489fa4b1",
             components: {
                 "Name": "Brazier fire 101",
                 "Transform": (
@@ -3796,7 +3796,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-0d91-765f-a195-e821f1df121a",
+            id: "01a2301b-5dc0-7588-9118-5633ddcdcfd5",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -3813,7 +3813,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-0ded-7032-a729-40ae58d69fff",
+            id: "01a2301b-5eec-74e3-b6c2-fc79f4a40f5e",
             components: {
                 "Name": "Brazier fire 102",
                 "Transform": (
@@ -3833,7 +3833,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-0e62-75df-8ddb-ec07bed049ce",
+            id: "01a2301b-600c-7154-9004-b69cb6026454",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -3850,7 +3850,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-0ec6-7486-9be2-41e836bfe9d7",
+            id: "01a2301b-614c-7489-a874-6ef95ba66aac",
             components: {
                 "Name": "Brazier fire 103",
                 "Transform": (
@@ -3870,7 +3870,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-0f33-7796-9634-a5cf87469742",
+            id: "01a2301b-625b-7563-b8f3-f0f37b1a39c7",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -3887,7 +3887,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-0fb8-7298-844d-222870238253",
+            id: "01a2301b-633d-77dc-bc24-d1256ffbe31c",
             components: {
                 "Name": "Brazier fire 104",
                 "Transform": (
@@ -3907,7 +3907,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-100b-76dd-ae75-903d2baa05b7",
+            id: "01a2301b-6467-7788-90b7-ed2f48c8032c",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -3924,7 +3924,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-106f-763f-9c1a-18a6f8f49039",
+            id: "01a2301b-6555-7237-8a0a-bde49328eb05",
             components: {
                 "Name": "Brazier fire 105",
                 "Transform": (
@@ -3944,7 +3944,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-10e4-70c0-b39f-f0dfaa4ba785",
+            id: "01a2301b-66da-725f-adc8-f616b8a5972d",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -3961,7 +3961,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-1148-7595-bff4-148883ce8784",
+            id: "01a2301b-69e6-72c0-959c-9de6e5511d2d",
             components: {
                 "Name": "Brazier fire 106",
                 "Transform": (
@@ -3981,7 +3981,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-11a4-730b-bba0-10cab268fb0c",
+            id: "01a2301b-6bf1-7089-971d-3d0cf12201b2",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -3998,7 +3998,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-1200-7222-8286-aebca0f08d7c",
+            id: "01a2301b-6cc2-77d2-a041-fde8ef1a3602",
             components: {
                 "Name": "Brazier fire 107",
                 "Transform": (
@@ -4018,7 +4018,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-127d-74a5-91bd-1af7b30f3789",
+            id: "01a2301b-6e16-7314-bfb6-644b1c37ebda",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -4035,7 +4035,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-12e1-7000-b14f-c3b5e13e80c0",
+            id: "01a2301b-7045-75da-9886-87bc6e67b072",
             components: {
                 "Name": "Brazier fire 108",
                 "Transform": (
@@ -4055,7 +4055,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-1345-706b-b97a-c650c933269a",
+            id: "01a2301b-711e-7420-99da-9f12be35a9ba",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -4072,7 +4072,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-13a1-7053-b496-0fe8fa6dff97",
+            id: "01a2301b-71de-7194-8541-27f2460e594e",
             components: {
                 "Name": "Brazier fire 109",
                 "Transform": (
@@ -4092,7 +4092,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-13fd-71f6-8877-793803161285",
+            id: "01a2301b-72e1-708c-8774-34caf5c33da6",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -4109,7 +4109,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-1437-716a-bc35-1c1b1311613b",
+            id: "01a2301b-74a3-73f7-8ce6-dea407b36ed9",
             components: {
                 "Name": "Brazier fire 110",
                 "Transform": (
@@ -4129,7 +4129,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-1482-7545-995e-dd7d018c1086",
+            id: "01a2301b-7563-7200-8a37-5e2601cbaacf",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -4146,7 +4146,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-14c5-7323-9188-e94ac841ae22",
+            id: "01a2301b-76c5-7398-b0dc-8fe4e22b71f1",
             components: {
                 "Name": "Brazier fire 111",
                 "Transform": (
@@ -4166,7 +4166,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-1508-736b-9613-826a1388d01f",
+            id: "01a2301b-77bc-70b9-a5ec-272fcfbda672",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -4183,7 +4183,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-1553-7728-b511-5776c0e1555a",
+            id: "01a2301b-7863-75ea-a85f-f532bfe164d2",
             components: {
                 "Name": "Brazier fire 112",
                 "Transform": (
@@ -4203,7 +4203,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-159e-724e-9065-b155b7329f92",
+            id: "01a2301b-78c0-73bf-afe3-a5ac9585e924",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -4220,7 +4220,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-15d9-7668-b355-23a8e269a71d",
+            id: "01a2301b-791c-72c1-b454-3474e4cad698",
             components: {
                 "Name": "Brazier fire 113",
                 "Transform": (
@@ -4240,7 +4240,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-1624-7158-ae14-cc7e0abf7ebc",
+            id: "01a2301b-7967-7057-a504-6122041bac12",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -4257,7 +4257,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-166f-7382-b263-438595b05cf9",
+            id: "01a2301b-79ba-7441-a75b-7ddb063e4585",
             components: {
                 "Name": "Brazier fire 114",
                 "Transform": (
@@ -4277,7 +4277,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-16b2-7179-bbf9-32dd375ba230",
+            id: "01a2301b-7a05-7637-8169-bad0a2426e9f",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -4294,7 +4294,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-171f-7448-bc4c-45f3303f1bbb",
+            id: "01a2301b-7a48-7346-9e12-989ed753793d",
             components: {
                 "Name": "Brazier fire 115",
                 "Transform": (
@@ -4314,7 +4314,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-1772-74a7-b822-e2c4349d85c6",
+            id: "01a2301b-7a93-71dd-a8d4-0a1320578483",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -4331,7 +4331,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-17b5-7639-9dbb-cefbbee00f3b",
+            id: "01a2301b-7ade-76a4-a4f2-95615c69c8e5",
             components: {
                 "Name": "Brazier fire 116",
                 "Transform": (
@@ -4351,7 +4351,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-17f8-7641-88e8-36702fcb8636",
+            id: "01a2301b-7b21-73b3-b8e0-ad3515b4415b",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -4368,7 +4368,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-1843-759e-a397-aecaf1687d86",
+            id: "01a2301b-7b7c-7176-bd00-5ec024c9b3e9",
             components: {
                 "Name": "Brazier fire 117",
                 "Transform": (
@@ -4388,7 +4388,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-189f-73bf-8a9c-bd8ae323e69a",
+            id: "01a2301b-7bc8-74fe-b43d-e21208b9e7f3",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -4405,7 +4405,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-18e2-769d-9a60-92c00d022599",
+            id: "01a2301b-7c3c-771f-a56f-75213d8e5f39",
             components: {
                 "Name": "Brazier fire 118",
                 "Transform": (
@@ -4425,7 +4425,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-191c-70d1-97af-1fedceab0277",
+            id: "01a2301b-7c87-778c-bfb1-f6079d301f27",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -4442,7 +4442,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-1967-76bd-a00e-d610b6a762b8",
+            id: "01a2301b-7cdb-73ea-919b-8c481186bda6",
             components: {
                 "Name": "Brazier fire 119",
                 "Transform": (
@@ -4462,7 +4462,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-19bb-7608-b3be-29e07604ad39",
+            id: "01a2301b-7d26-7353-865f-3db64fd41b62",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -4479,7 +4479,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-1a30-749e-9dc8-50d8dae27527",
+            id: "01a2301b-7d71-7286-8329-b523c10b3e84",
             components: {
                 "Name": "Brazier fire 120",
                 "Transform": (
@@ -4499,7 +4499,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-1aad-71f1-97bc-0dd1625a4886",
+            id: "01a2301b-7dbc-7419-a88e-382c33a9cf7f",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -4516,7 +4516,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-1b33-77fb-8b75-de6d5f5d3c5f",
+            id: "01a2301b-7e07-75c1-b356-e75708324076",
             components: {
                 "Name": "Brazier fire 121",
                 "Transform": (
@@ -4536,7 +4536,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-1b65-74ee-be85-1d4eff97978c",
+            id: "01a2301b-7e42-75ac-9d44-8f5828b6b92e",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -4553,7 +4553,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-1ba8-743e-8dc2-f301b227930f",
+            id: "01a2301b-7ea6-752e-9591-aa9e0c74fd31",
             components: {
                 "Name": "Brazier fire 122",
                 "Transform": (
@@ -4573,7 +4573,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-1beb-7183-aa80-b856a79047a3",
+            id: "01a2301b-7ef1-77ec-a287-57fafd0ab829",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -4590,7 +4590,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-1c2e-7756-9b8b-c86c136b7457",
+            id: "01a2301b-7f2b-7325-87b6-2463db4ffed9",
             components: {
                 "Name": "Brazier fire 123",
                 "Transform": (
@@ -4610,7 +4610,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-1c60-729a-bdd2-098507d71448",
+            id: "01a2301b-7f87-7025-b876-ddd15a35a93b",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -4627,7 +4627,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-1ccb-71b7-bd59-75d662c0d97c",
+            id: "01a2301b-7fd2-701c-831b-3bf41f6dfd9e",
             components: {
                 "Name": "Brazier fire 124",
                 "Transform": (
@@ -4647,7 +4647,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-1d42-74d9-b8c2-be506f1bad98",
+            id: "01a2301b-8071-7027-b30e-61d9607c9c7b",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -4664,7 +4664,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-1da7-7310-94a7-f9e147632da0",
+            id: "01a2301b-80c4-721c-9417-e02f24b67f89",
             components: {
                 "Name": "Brazier fire 125",
                 "Transform": (
@@ -4684,7 +4684,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-1dea-7224-a390-646f7ff266b2",
+            id: "01a2301b-810f-77d9-9158-04b8b97ad918",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -4701,7 +4701,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-1e35-71b2-9b18-6b6851709ab0",
+            id: "01a2301b-815b-73ee-8d10-e0f4689a10d9",
             components: {
                 "Name": "Brazier fire 126",
                 "Transform": (
@@ -4721,7 +4721,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-1e80-7094-b79a-0338b5bd7d1a",
+            id: "01a2301b-81b6-70f3-a028-caaf6dda64c8",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -4738,7 +4738,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-1ed4-7364-be62-53989ecf5b49",
+            id: "01a2301b-8201-7141-b77f-e1882ab732c0",
             components: {
                 "Name": "Brazier fire 127",
                 "Transform": (
@@ -4758,7 +4758,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-1f17-7036-8e77-ed0431574587",
+            id: "01a2301b-824c-725f-a896-c5732f2b0fb0",
             components: {
                 "DirectionalLight": (
                     angular_radius: 0.0,
@@ -4784,7 +4784,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe9-1f62-71e0-8f72-859188d8c562",
+            id: "01a2301b-828f-75fe-b80d-0395360aacfb",
             components: {
                 "Camera": (
                     clear: (0.0, 0.0, 0.0, 1.0),

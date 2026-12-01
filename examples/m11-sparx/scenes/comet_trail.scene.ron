@@ -1,11 +1,11 @@
 // Concordia scene, format 1. Canonical form: `concordia fmt` rewrites this file.
 Scene(
     format: 1,
-    id: "01a22fe8-1b45-77ce-b62b-2eab59206d55",
+    id: "01a2301a-0505-77fb-b6de-159231a1e3a1",
     name: "Comet trail",
     entities: [
         Entity(
-            id: "01a22fe8-1b45-77ce-b62b-2eac1fb6ee78",
+            id: "01a2301a-0505-77fb-b6de-159388880ab8",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -22,7 +22,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-1d09-70c4-8a60-17b4fe878433",
+            id: "01a2301a-0649-7556-af08-0cfcd7c67ef6",
             components: {
                 "Name": "Comet",
                 "Transform": (
@@ -41,7 +41,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a22fe8-1ed1-76af-b141-3cd0666bab44",
+            id: "01a2301a-0745-728d-a9d7-9f149ddf4f2a",
             components: {
                 "Camera": (
                     clear: (0.0, 0.0, 0.0, 1.0),
