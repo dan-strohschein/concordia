@@ -32,7 +32,7 @@ pub use methods::{
 };
 pub use module::AnimModule;
 pub use player::{AnimPlayer, advance};
-pub use pose::Pose;
+pub use pose::{Pose, blend_transform};
 pub use processors::{CHUNK, POSE, SAMPLE, add_processors, insert_rest_poses};
 pub use skeleton::{Joint, Skeleton, bind_mesh, model_matrix};
 pub use skin::{JointBounds, SkinnedVertices, joint_bounds, skin_vertices, skinned_bounds};

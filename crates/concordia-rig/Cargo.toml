@@ -12,7 +12,9 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+concordia-anim.workspace = true
 concordia-core.workspace = true
+concordia-scene.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]

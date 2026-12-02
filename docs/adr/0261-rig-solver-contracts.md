@@ -29,3 +29,12 @@ Tolerances, caps and fallbacks as built: 12.4a and 12.4b add theirs below.
   - CCD, the tip or the target on a joint: that joint step is skipped.
 - **Twist.** Two-bone's root rotation carries the old bend plane onto the new one, so the joint's bend axis follows the pole; the mid joint then bends about that plane's normal, and the tip keeps its rotation relative to the mid joint. FABRIK's rotations change by the shortest arc per bone, so it adds no twist. CCD rotates each joint about the axis between tip and target.
 - **Determinism.** No time-based exits, no hashing, no threads: equal inputs give bit-equal outputs (`solvers_are_deterministic`).
+
+### Orientation (12.4a, `concordia-rig::solve::orient`)
+Closed form, no iteration.
+- The cone limit uses the clamp shared with the IK joint limits (`solve/cone.rs`). It measures from the end bone's current aim with 1e-5 rad slack, and a target straight behind turns about the end bone's up.
+- `swing_twist` returns canonical parts (w ≥ 0).
+- Bad configuration is an `OrientError`, never a fallback: non-finite inputs, zero-length axes or quaternions (≤ 1e-6), aim and up axes parallel (sine < 1e-4), weights negative, non-finite, mis-counted or summing to zero, limits outside [0, 180]°, a constraint weight outside [0, 1], a zero driver scale. An error leaves `look_at`'s chain untouched.
+- Degenerate geometry has a fallback, reported as `Degenerate`: a target at the bone (≤ 1e-6) keeps the rotation (`TargetAtBone`); an up target on the aim line takes the shortest arc from the current rotation (`UpAlongAim`); a 180° swing has an identity twist.
+- Accuracy: aim error ≤ 1e-5 rad; swing-twist and limits match the float64 Python reference within 1e-5 rad; shares compose to the whole rotation.
+- No NaN: quaternions and directions are rescaled by their largest component before normalizing, so finite inputs never overflow (proptest over NaN, ±∞, 0, 1e30, `f32::MAX` and subnormals).

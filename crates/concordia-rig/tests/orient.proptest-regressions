@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 5ac9a69f38ae70536e44f5f85891747dfb6b6f4f60d9fb0009c15c8c82617305 # shrinks to q = Quat(0.4645997, 0.31383008, -0.28647384, 0.7769109), axis = Vec3(0.0, 0.9096937, 0.0)
+cc 3b2b06368f85e610a4f9e1453b976281697cba5a36946908f893b44e96db49a4 # shrinks to rotation = Quat(0.0, 0.0, 0.0, 1.0), position = Vec3(0.0, 0.0, 0.0), target = Vec3(0.0, 1e30, 0.0), aim_axis = Vec3(0.0, 0.0, 1e30), up_axis = Vec3(0.0, 0.0, 9.334055), up_target = Vec3(NaN, NaN, NaN), weights = [1e-30], limit = 0.0

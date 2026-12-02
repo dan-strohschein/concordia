@@ -4,10 +4,9 @@ use std::num::NonZeroU32;
 
 use concordia_core::math::{Quat, Vec3};
 
-use super::chain::{
-    EPSILON, MAX_CHAIN_JOINTS, clamp_to_cone, direction_or, limit_at, validate_chain,
-};
+use super::chain::{EPSILON, MAX_CHAIN_JOINTS, direction_or, limit_at, validate_chain};
 use super::{ChainJoint, ChainResult, IkError, JointLimit};
+use crate::solve::cone::clamp_to_cone;
 
 /// Solves `chain` toward `target` in place with FABRIK, keeping the root fixed; stops at `tolerance` or `max_iterations`.
 ///
@@ -121,7 +120,7 @@ impl Work {
         for i in 0..self.joints - 1 {
             let wanted = aim(self.positions[i + 1]) - self.positions[i];
             let dir = direction_or(wanted, self.input_direction(i, reference));
-            let dir = clamp_to_cone(dir, reference, limit_at(limits, i).max_bend);
+            let dir = clamp_to_cone(dir, reference, limit_at(limits, i).max_bend, None).0;
             self.positions[i + 1] = self.positions[i] + dir * self.lengths[i];
             if self.lengths[i] >= EPSILON {
                 reference = dir;

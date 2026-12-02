@@ -1,0 +1,7 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-rig
+@lang rust
+@version 0.0.0
+@purpose Procedural rigs without a GPU (M12, ADR-0016): the `.rig.ron` format, rig units, IK solvers, the compiler and...
+@aid_version 0.2

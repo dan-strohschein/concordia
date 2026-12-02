@@ -6,7 +6,6 @@
 @purpose Concordia animation (M2 phase 2.4, ADR-0074): skeletons from imported skins, a hashed `Pose` per character, clips...
 @depends [concordia-api, concordia-api/methods, concordia-assets, concordia-reflect, concordia-scene, concordia-terra, concordia-terra/query]
 @aid_version 0.2
-@code_version git:64441132
 
 ---
 
@@ -1010,7 +1009,7 @@
 @fn Pose.lerp
 @purpose The pose `alpha` of the way from `self` to `to`, bone by bone (lerp, slerp, lerp)
 @sig (self, to: Pose, alpha: f32) -> Pose ! AnimError
-@calls [blend_bone]
+@calls [blend_transform]
 @source_file crates/concordia-anim/src/pose.rs
 @source_line 20
 
@@ -1019,7 +1018,7 @@
 @fn Pose.blend_toward
 @purpose Moves each bone `weight` of the way to `to`'s (only bones `mask` marks, if given)
 @sig (mut self, to: Pose, weight: f32, mask: [bool]?) -> None
-@calls [blend_bone]
+@calls [blend_transform]
 @source_file crates/concordia-anim/src/pose.rs
 @source_line 37
 
@@ -1697,8 +1696,8 @@
 
 ---
 
-@fn blend_bone
-@purpose One bone `w` of the way from `a` to `b`: lerp, shortest-path slerp, lerp
+@fn blend_transform
+@purpose `w` of the way from transform `a` to `b`: lerp, shortest-path slerp, lerp (shared with `concordia-rig`, R17)
 @sig (a: Transform, b: Transform, w: f32) -> Transform
 @source_file crates/concordia-anim/src/pose.rs
 @source_line 48

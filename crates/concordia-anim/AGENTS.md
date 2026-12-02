@@ -5,7 +5,7 @@ Animation (M2 phase 2.4, ADR-0074): skeletons built from imported skins, one has
 
 ## Public entry points
 - `Skeleton` (`new` from `Joint`s, `from_skin(&SkinData, &PrefabDoc)`, `with_mesh` / `mesh` (the bind mesh's model matrix), `order`, `index_of`, `rest_pose`, `reset`, `model_space`, `joint_palette`, `palette(&Pose)`, `check`), `Joint` (`name`, `parent`, `offset`, `rest`, `inverse_bind`), `model_matrix(&PrefabDoc, EntityId)`, `bind_mesh(&PrefabDoc, &AssetRef)`
-- `Pose` (component: `bones`, local transforms in skin joint order; `lerp` blends bone by bone)
+- `Pose` (component: `bones`, local transforms in skin joint order; `lerp` blends bone by bone); `blend_transform(a, b, w)`, the per-bone lerp, slerp, lerp (public for `concordia-rig`, R17)
 - Skinning (2.4.2): `skin_vertices(&MeshData, palette)` → `SkinnedVertices` (positions, unit normals and tangents), `joint_bounds(&MeshData)` → `JointBounds`, `skinned_bounds(&JointBounds, palette)`
 - `validate_clip(&ClipData)`, `BoundClip` (`bind`, `sample(time, &mut Pose)`, `duration`, `unmatched`, `skipped`)
 - `AnimPlayer` (component: `clip`, `time`, `speed`, `looping`; `new`), `advance(time, delta, duration, looping)`
