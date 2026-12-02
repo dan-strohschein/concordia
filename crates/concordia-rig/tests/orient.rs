@@ -228,7 +228,10 @@ struct Reference {
     limited: [f64; 4],
 }
 
-#[allow(clippy::approx_constant, reason = "values printed by orient_reference.py")]
+#[allow(
+    clippy::approx_constant,
+    reason = "values printed by orient_reference.py"
+)]
 const REFERENCE: &[Reference] = &[
     Reference {
         name: "pure_twist_clamped",
