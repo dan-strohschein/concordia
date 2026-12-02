@@ -1273,7 +1273,7 @@
 
 @fn AnimModule.start_play_in
 @sig (self, engine: Engine, world: World) -> PlaySetup ! ApiError
-@calls [concordia-api.Engine.registry_and_state_mut, AnimLibrary.load, concordia-api.ApiError.new, insert_rest_poses, concordia-terra.World.insert_resource, add_tweens, add_processors]
+@calls [register_presentation, concordia-api.Engine.registry_and_state_mut, AnimLibrary.load, concordia-api.ApiError.new, insert_rest_poses, concordia-terra.World.insert_resource, add_tweens, add_processors]
 @trait_impl EngineModule
 @source_file crates/concordia-anim/src/module.rs
 @source_line 38
@@ -1309,8 +1309,8 @@
 @purpose Each joint's local transform (relative to its parent bone), in the skin's joint order
 @fields
   bones: [Transform] — Local transforms, one per joint
-@methods lerp, blend_toward
-@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@methods lerp, blend_toward, from
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect, From[PresentedPose]]
 @source_file crates/concordia-anim/src/pose.rs
 @source_line 14
 
@@ -1331,6 +1331,34 @@
 @calls [blend_transform]
 @source_file crates/concordia-anim/src/pose.rs
 @source_line 38
+
+---
+
+@fn Pose.from
+@sig (presented: PresentedPose) -> Pose
+@trait_impl From[PresentedPose]
+@source_file crates/concordia-anim/src/presented.rs
+@source_line 28
+
+---
+
+@type PresentedPose
+@kind struct
+@purpose Each joint's local transform as drawn, in the skin's joint order (like [`Pose`])
+@fields
+  bones: [Transform] — Local transforms, one per joint
+@methods from
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect, From[Pose]]
+@source_file crates/concordia-anim/src/presented.rs
+@source_line 16
+
+---
+
+@fn PresentedPose.from
+@sig (pose: Pose) -> PresentedPose
+@trait_impl From[Pose]
+@source_file crates/concordia-anim/src/presented.rs
+@source_line 22
 
 ---
 
@@ -1594,6 +1622,63 @@
 
 ---
 
+@type SourcedPose
+@kind struct
+@purpose A posed character as a source sees it: its skeleton and its pose
+@fields
+  skeleton: Arc[Skeleton] — The skeleton of the entity's `Skinned` skin
+  pose: Pose — Each joint's local transform, in the skeleton's joint order
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-anim/src/source.rs
+@source_line 16
+
+---
+
+@type PoseSources
+@kind newtype
+@purpose Several sources asked in order: the first that poses an entity wins
+@fields
+  0: [Arc[dyn PoseSource]]
+@methods with, is_empty, pose, generation
+@implements [Debug, Clone, Default, PoseSource]
+@source_file crates/concordia-anim/src/source.rs
+@source_line 38
+
+---
+
+@fn PoseSources.with
+@purpose These sources and then `source`
+@sig (self, source: Arc[dyn PoseSource]) -> PoseSources
+@source_file crates/concordia-anim/src/source.rs
+@source_line 42
+
+---
+
+@fn PoseSources.is_empty
+@purpose Whether there are none
+@sig (self) -> bool
+@source_file crates/concordia-anim/src/source.rs
+@source_line 48
+
+---
+
+@fn PoseSources.pose
+@sig (self, world: World, entity: EntityId) -> SourcedPose?
+@calls [PoseSource.pose]
+@trait_impl PoseSource
+@source_file crates/concordia-anim/src/source.rs
+@source_line 54
+
+---
+
+@fn PoseSources.generation
+@sig (self) -> u64
+@trait_impl PoseSource
+@source_file crates/concordia-anim/src/source.rs
+@source_line 58
+
+---
+
 @type Tweens
 @kind struct
 @purpose The tweens animating this entity's fields; a tween dies with its entity
@@ -1703,6 +1788,35 @@
 @sig (self, name: str, clip: Clip, dependencies: dict[AssetRef, Artifact]) -> ClipData ! [ClipDiagnostic]
 @source_file crates/concordia-anim/src/clip_import.rs
 @source_line 35
+
+---
+
+@trait PoseSource
+@purpose Supplies the poses edit views draw (e.g. solved rigs); `None` leaves an entity at its bind pose
+@extends Send, Sync, Debug
+@requires
+  fn pose(self, world: World, entity: EntityId) -> SourcedPose?
+@provided
+  fn generation(self) -> u64
+@implementors [PoseSources]
+@source_file crates/concordia-anim/src/source.rs
+@source_line 25
+
+---
+
+@fn PoseSource.pose
+@purpose The pose `entity` of the edit `world` shows, if this source poses it
+@sig (self, world: World, entity: EntityId) -> SourcedPose?
+@source_file crates/concordia-anim/src/source.rs
+@source_line 27
+
+---
+
+@fn PoseSource.generation
+@purpose Changes whenever answers change for a reason the world's change log doesn't show (e.g. a skeleton finished loading);...
+@sig (self) -> u64
+@source_file crates/concordia-anim/src/source.rs
+@source_line 31
 
 ---
 
@@ -2012,11 +2126,11 @@
 ---
 
 @fn register_types
-@purpose Registers the animation components (`Pose`, `AnimPlayer`, `AnimGraphPlayer`, `AnimGraphState`, `BoneAttachment`,...
+@purpose Registers the animation components (`Pose`, `PresentedPose`, `AnimPlayer`, `AnimGraphPlayer`, `AnimGraphState`,...
 @sig (registry: TypeRegistry) -> None ! RegistryError
 @calls [concordia-terra.register_component]
 @source_file crates/concordia-anim/src/lib.rs
-@source_line 52
+@source_line 56
 
 ---
 
@@ -2148,6 +2262,15 @@
 @sig (m: Mat4) -> Transform
 @source_file crates/concordia-anim/src/pose.rs
 @source_line 63
+
+---
+
+@fn register_presentation
+@purpose Declares the animation components that are presentation-only (`PresentedPose`) in `world`, so ADR-0063's schedule...
+@sig (world: World) -> None
+@calls [concordia-terra.World.register_presentation]
+@source_file crates/concordia-anim/src/presented.rs
+@source_line 37
 
 ---
 
