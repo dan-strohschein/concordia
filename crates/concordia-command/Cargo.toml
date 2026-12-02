@@ -23,5 +23,8 @@ proptest.workspace = true
 regex.workspace = true
 tempfile.workspace = true
 
+[target.'cfg(unix)'.dev-dependencies]
+libc = "0.2.191"
+
 [lints]
 workspace = true

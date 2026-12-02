@@ -342,6 +342,31 @@ fn changed_documents_are_reported_with_their_actor() {
     let id = fx.entity_id();
     fx.one("agent:rigger", common::spawn(id, "arm", 1.0));
     assert!(paths(&mut fx).is_empty(), "entity edits change no document");
+    // Inside an explicit transaction: reported when written, and again when aborted.
+    fx.log
+        .begin(&fx.world, author("agent:txn"), "try", &mut fx.ids)
+        .unwrap();
+    fx.log
+        .apply(&mut fx.world, &mut fx.reg, edit_at(OTHER, None, Some("Rig()\n")))
+        .unwrap();
+    assert_eq!(paths(&mut fx), [(OTHER.to_owned(), "agent:txn".to_owned())]);
+    fx.log.abort(&mut fx.world, &mut fx.reg, "aborted").unwrap();
+    assert_eq!(paths(&mut fx), [(OTHER.to_owned(), "agent:txn".to_owned())]);
+}
+
+#[test]
+fn a_path_changed_twice_is_reported_once_with_the_latest_actor() {
+    let docs = Arc::new(MemoryDocuments::default());
+    docs.write(PATH, Some(OLD)).unwrap();
+    let mut fx = fixture(&docs);
+    fx.one("agent:rigger", edit(Some(OLD), Some(NEW)));
+    fx.log
+        .undo(&mut fx.world, &mut fx.reg, author("human:dan"))
+        .unwrap();
+    let changes = fx.log.take_changed_documents();
+    assert_eq!(changes.len(), 1, "{changes:?}");
+    assert_eq!(changes[0].path, PATH);
+    assert_eq!(changes[0].actor.to_string(), "human:dan");
 }
 
 #[test]
@@ -381,4 +406,137 @@ fn conflict_names_both_hashes() {
         panic!("{err:?}");
     };
     assert_eq!(conflict.found, None, "absent: no hash");
+}
+
+#[test]
+fn redo_refusal_unwinds_dependent_ops_newest_first() {
+    let docs = Arc::new(MemoryDocuments::default());
+    let mut fx = fixture(&docs);
+    let empty = fx.hash();
+    let id = fx.entity_id();
+    fx.log
+        .begin(&fx.world, author("agent:rigger"), "rig setup", &mut fx.ids)
+        .unwrap();
+    for op in [
+        common::spawn(id, "arm", 1.0),
+        common::set_pos(id, 2.0),
+        edit_at(OTHER, None, Some("Rig()\n")),
+    ] {
+        fx.log.apply(&mut fx.world, &mut fx.reg, op).unwrap();
+    }
+    fx.log.commit(&mut fx.world, &mut fx.reg).unwrap();
+    fx.log
+        .undo(&mut fx.world, &mut fx.reg, author("human:dan"))
+        .unwrap();
+    docs.write(OTHER, Some("made outside")).unwrap();
+    // Redo spawns, sets, then is refused on OTHER: the set must go back before the spawn.
+    let err = fx
+        .log
+        .redo(&mut fx.world, &mut fx.reg, author("human:dan"))
+        .unwrap_err();
+    assert_eq!(conflict_path(&err), OTHER, "{err}");
+    assert_eq!(fx.hash(), empty);
+    assert!(fx.log.can_redo());
+}
+
+#[test]
+fn a_failed_op_whose_rollback_is_refused_reports_the_file() {
+    let docs = Arc::new(MemoryDocuments::default());
+    let mut fx = fixture(&docs);
+    fx.log
+        .begin(&fx.world, author("agent:rigger"), "rig setup", &mut fx.ids)
+        .unwrap();
+    fx.log
+        .apply(&mut fx.world, &mut fx.reg, edit_at(OTHER, None, Some("Rig()\n")))
+        .unwrap();
+    docs.write(OTHER, Some("made outside")).unwrap();
+    let missing = fx.entity_id();
+    let err = fx
+        .log
+        .apply(&mut fx.world, &mut fx.reg, common::set_pos(missing, 1.0))
+        .unwrap_err();
+    assert_eq!(conflict_path(&err), OTHER, "the refused rollback, not the op: {err}");
+    assert!(fx.log.open_txn().is_some(), "still open and whole");
+}
+
+#[test]
+fn creating_over_an_existing_file_names_no_expected_hash() {
+    let docs = Arc::new(MemoryDocuments::default());
+    docs.write(PATH, Some("already here")).unwrap();
+    let mut fx = fixture(&docs);
+    let err = fx
+        .log
+        .apply_one(
+            &mut fx.world,
+            &mut fx.reg,
+            author("agent:rigger"),
+            "document",
+            edit(None, Some(NEW)),
+            &mut fx.ids,
+        )
+        .unwrap_err();
+    let CommandError::Document {
+        conflict: Some(conflict),
+        ..
+    } = &err
+    else {
+        panic!("{err:?}");
+    };
+    assert_eq!(conflict.expected, None, "expected absent: no hash");
+    assert_eq!(conflict.found, Some(text_hash("already here")));
+}
+
+/// Memory documents that refuse every write after the first `allowed`.
+#[derive(Debug)]
+struct FailingWrites {
+    inner: MemoryDocuments,
+    allowed: std::sync::atomic::AtomicUsize,
+}
+
+impl Documents for FailingWrites {
+    fn read(&self, path: &str) -> Result<Option<String>, String> {
+        self.inner.read(path)
+    }
+
+    fn write(&self, path: &str, text: Option<&str>) -> Result<(), String> {
+        use std::sync::atomic::Ordering;
+        let left = self.allowed.load(Ordering::SeqCst);
+        if left == 0 {
+            return Err("disk refused the write".into());
+        }
+        self.allowed.store(left - 1, Ordering::SeqCst);
+        self.inner.write(path, text)
+    }
+}
+
+#[test]
+fn a_restore_that_also_fails_is_reported_as_inconsistent() {
+    let docs = Arc::new(FailingWrites {
+        inner: MemoryDocuments::default(),
+        allowed: usize::MAX.into(),
+    });
+    docs.write(PATH, Some(OLD)).unwrap();
+    let mut fx = Fixture::new();
+    fx.log.attach_documents(docs.clone());
+    fx.log
+        .begin(&fx.world, author("agent:rigger"), "two files", &mut fx.ids)
+        .unwrap();
+    for op in [
+        edit_at(PATH, Some(OLD), Some(NEW)),
+        edit_at(OTHER, None, Some("Rig()\n")),
+    ] {
+        fx.log.apply(&mut fx.world, &mut fx.reg, op).unwrap();
+    }
+    fx.log.commit(&mut fx.world, &mut fx.reg).unwrap();
+    docs.inner.write(PATH, Some("edited outside")).unwrap();
+    // Undo reverts OTHER (one write allowed), is refused on PATH, and can't put OTHER back.
+    docs.allowed.store(1, std::sync::atomic::Ordering::SeqCst);
+    let err = fx
+        .log
+        .undo(&mut fx.world, &mut fx.reg, author("human:dan"))
+        .unwrap_err();
+    assert!(
+        err.to_string().contains("rollback failed"),
+        "a broken restore is not a plain refusal: {err}"
+    );
 }
