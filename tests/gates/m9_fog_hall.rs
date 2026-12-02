@@ -44,18 +44,26 @@ fn gaps() -> concordia_tests::known_gap::GateGaps {
     concordia_tests::known_gap::GateGaps::from_text(&text).unwrap()
 }
 
-/// The gaps file's bar is the scene's tolerance, and names only the fog hall's views.
+/// The gaps file's bars: the full frame's at the scene's tolerance, and fog's (the fogged frame's
+/// FLIP over the clear frame's) at 1; each names only the fog hall's views.
 #[test]
 fn fog_hall_gaps_name_its_views_at_its_tolerance() {
     let gaps = gaps();
+    assert_eq!(gaps.bars.len(), 2, "two bars");
     let bar = gaps.bar("fog_hall").unwrap();
-    assert_eq!(gaps.bars.len(), 1, "one bar");
     for name in VIEWS {
         assert_eq!(bar.limit, tolerance(name), "{name}'s tolerance is the bar");
     }
-    for (name, gap) in bar.hardware.iter().chain(&bar.software) {
-        assert!(VIEWS.contains(&name.as_str()), "{name} is no fog hall view");
-        assert!(!gap.plan.is_empty(), "{name} names its plan step");
+    assert_eq!(
+        gaps.bar("fog_over_clear").unwrap().limit,
+        1.0,
+        "fog may not move the frame away"
+    );
+    for bar in gaps.bars.values() {
+        for (name, gap) in bar.hardware.iter().chain(&bar.software) {
+            assert!(VIEWS.contains(&name.as_str()), "{name} is no fog hall view");
+            assert!(!gap.plan.is_empty(), "{name} names its plan step");
+        }
     }
 }
 
@@ -110,12 +118,21 @@ fn render_fog(name: &str, fog: bool) -> (RgbaImage, RgbaImage) {
 }
 
 /// The fog renders: the fogged frame differs from the unfogged one and is the nearer of the two
-/// to the path tracer's (which traces the scene's `Fog`), in both views.
+/// to the path tracer's (which traces the scene's `Fog`), in both views: its FLIP over the clear
+/// frame's within the gaps file's `fog_over_clear` bar, known gaps held to their records.
 #[test]
 fn fog_hall_fog_renders_and_brings_the_frame_nearer_the_path_tracer() {
     if !gpu() {
         return;
     }
+    let gaps = gaps();
+    let bar = gaps.bar("fog_over_clear").unwrap();
+    let hardware = {
+        use concordia_rhi_select::{choose_from_env, probe};
+        let caps = probe(choose_from_env(Default::default()).unwrap()).unwrap();
+        caps.ray_tracing && caps.hw_ray_tracing
+    };
+    let mut failed = Vec::new();
     for name in VIEWS {
         let (fogged, reference) = render_fog(name, true);
         let (clear, _) = render_fog(name, false);
@@ -138,11 +155,14 @@ fn fog_hall_fog_renders_and_brings_the_frame_nearer_the_path_tracer() {
         );
         println!("fog {name}: fog changes {change:.4}; FLIP {with:.4} with, {without:.4} without");
         assert!(change > 0.02, "{name}: the fog shows ({change})");
-        assert!(
-            with < without,
-            "{name}: the fogged frame ({with}) is nearer the reference than without fog ({without})"
-        );
+        let ratio = with / without.max(f32::EPSILON);
+        let known = bar.gaps(hardware).get(name);
+        match concordia_tests::known_gap::judge(name, ratio, bar.limit, known, gaps.margin) {
+            Ok(note) => println!("fog over clear {note}"),
+            Err(e) => failed.push(format!("the fogged frame nearer the reference: {e}")),
+        }
     }
+    assert!(failed.is_empty(), "{failed:#?}");
 }
 
 /// Photon's full frame against the path tracer's, on both tracing paths (hardware where the

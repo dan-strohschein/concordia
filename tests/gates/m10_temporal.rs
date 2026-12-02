@@ -9,7 +9,9 @@
 
 use concordia_testkit::golden::RgbaImage;
 use concordia_tests::known_gap::{GateGaps, judge};
-use concordia_tests::shadow_gate::{GateScene, Opened, Settings, gpu};
+use concordia_tests::shadow_gate::{
+    GateScene, Opened, Settings, gpu, skip_on_csm, vsm_unavailable,
+};
 
 /// The frames' size.
 const SIZE: (u32, u32) = (320, 180);
@@ -175,17 +177,22 @@ fn backend() -> String {
 }
 
 /// The trail after 4 frames is within 3× the control's on every case, on VSM and on CSM, or a
-/// known gap no worse than recorded.
+/// known gap no worse than recorded. Where VSM is masked off only the CSM cases run.
 #[test]
 fn m10_moving_shadow_trail_is_within_the_bound() {
     if !gpu() {
         return;
     }
+    let csm = vsm_unavailable();
     let gaps = gaps();
     let bar = gaps.bar("gate_scenes").unwrap();
     let mut over = Vec::new();
     for case in cases() {
         let name = case.name();
+        if let (Some(reason), "vsm") = (csm, case.shadows) {
+            skip_on_csm(&format!("trail case {name} (VSM's)"), reason);
+            continue;
+        }
         let Some(t) = trail(&case) else {
             over.push(format!("{name}: its shadow doesn't move on screen"));
             continue;

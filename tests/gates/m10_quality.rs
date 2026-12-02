@@ -9,8 +9,8 @@ use std::path::PathBuf;
 use concordia_testkit::golden::{RgbaImage, flip_score};
 use concordia_tests::known_gap::{GateGaps, judge};
 use concordia_tests::shadow_gate::{
-    GateScene, Looking, Opened, Settings, gpu, luminance, mean_rgb, needs, pixel_of,
-    smoke_lets_through, smoke_through, stained_glass_tints_the_floor, view,
+    GateScene, Looking, Opened, Settings, gpu, luminance, mean_rgb, needs, pixel_of, skip_on_csm,
+    smoke_lets_through, smoke_through, stained_glass_tints_the_floor, view, vsm_unavailable,
 };
 use serde_json::json;
 
@@ -51,10 +51,19 @@ fn reference_view(name: &str) -> (Looking, (u32, u32), RgbaImage) {
     (looking, (file.width, file.height), reference)
 }
 
-/// Every gate view's mean FLIP against its reference, within the bar or a known gap.
+/// Every gate view's mean FLIP against its reference, within the bar or a known gap. Skipped where
+/// VSM is masked off: every view is lit by shadowed local lights, which the CSM fallback leaves
+/// unshadowed (counted by `m10_gate_scenes_load_headless`).
 #[test]
 fn m10_views_match_the_path_tracer() {
     if !gpu() {
+        return;
+    }
+    if let Some(reason) = vsm_unavailable() {
+        skip_on_csm(
+            "every view's FLIP against the path tracer (local lights)",
+            reason,
+        );
         return;
     }
     std::env::set_current_dir(concordia_tests::repo_root()).unwrap();
@@ -111,16 +120,21 @@ fn agrees(got: f32, want: f32) -> bool {
 /// The glass hall's translucent shadows: the stained glass tints the floor, the fog behind the
 /// screen is as bright as the path tracer's (lit through it), the foliage's shadow on the floor is
 /// dappled as the path tracer's, and the smoke puff's particles shade the amber beam by
-/// (1 − alpha)^n (analytic: the path tracer has no particles).
+/// (1 − alpha)^n (analytic: the path tracer has no particles). Where VSM is masked off, the
+/// fallback is counted and the spot-lit foliage is skipped; the sun's checks all run on CSM.
 #[test]
 fn m10_glass_hall_translucent_shadows() {
     if !gpu() {
         return;
     }
+    let csm = vsm_unavailable();
     let mut o = Opened::open(GateScene::GlassHall, &Settings::default()).unwrap();
     let mut failed = Vec::new();
     let (tinted, note) = stained_glass_tints_the_floor(&mut o);
     println!("m10 item 3 stained glass: {note}");
+    if let Some(reason) = csm {
+        o.assert_csm_fallback(reason);
+    }
     if !tinted {
         failed.push(needs(
             "10.3",
@@ -143,22 +157,9 @@ fn m10_glass_hall_translucent_shadows() {
             &format!("the fog behind the screen is {got:.4}, the path tracer's {want:.4} (the screen doesn't shadow the fog by its transmittance)"),
         ));
     }
-    let (iso_view, size, reference) = reference_view("m10_glass_hall_iso");
-    let image = o
-        .frame(size, Some(&view(iso_view.0, iso_view.1, iso_view.2)), None)
-        .unwrap();
-    // The spot casts the panels' shadow low on the west wall (x = -8, 0.3–0.9 m up).
-    let leaves = grid_x(-7.98, (0.3, 0.9), (-4.4, 0.8));
-    let (got, want) = (
-        crop(&image, iso_view, &leaves),
-        crop(&reference, iso_view, &leaves),
-    );
-    println!("m10 item 3 foliage shadow: {got:.4} against the path tracer's {want:.4}");
-    if !agrees(got, want) {
-        failed.push(needs(
-            "10.3",
-            &format!("the cut-out foliage's shadow is {got:.4}, the path tracer's {want:.4} (alpha-masked casters shadow solid)"),
-        ));
+    match csm {
+        None => foliage_shadow(&mut o, &mut failed),
+        Some(reason) => skip_on_csm("the foliage's shadow (a spot light's)", reason),
     }
     // Particle shadows (10.3b): the smoke puff over the amber beam lets (1 − alpha)^n through,
     // on VSM and CSM. The references are path-traced without particles; the smoke shows only in
@@ -181,9 +182,32 @@ fn m10_glass_hall_translucent_shadows() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+/// The foliage's shadow on the west wall (the spot's) against the path tracer's, pushing a miss
+/// to `failed`.
+fn foliage_shadow(o: &mut Opened, failed: &mut Vec<String>) {
+    let (iso_view, size, reference) = reference_view("m10_glass_hall_iso");
+    let image = o
+        .frame(size, Some(&view(iso_view.0, iso_view.1, iso_view.2)), None)
+        .unwrap();
+    // The spot casts the panels' shadow low on the west wall (x = -8, 0.3–0.9 m up).
+    let leaves = grid_x(-7.98, (0.3, 0.9), (-4.4, 0.8));
+    let (got, want) = (
+        crop(&image, iso_view, &leaves),
+        crop(&reference, iso_view, &leaves),
+    );
+    println!("m10 item 3 foliage shadow: {got:.4} against the path tracer's {want:.4}");
+    if !agrees(got, want) {
+        failed.push(needs(
+            "10.3",
+            &format!("the cut-out foliage's shadow is {got:.4}, the path tracer's {want:.4} (alpha-masked casters shadow solid)"),
+        ));
+    }
+}
+
 /// The rubble's sized-light penumbrae: the frame under the 0.4 m lights is nearer the path
 /// tracer's than the same frame under point lights by at least half the difference (PCSS
-/// under-softens here, M4 4.7d; SMRT is 10.4's).
+/// under-softens here, M4 4.7d; SMRT is 10.4's). Where VSM is masked off, the rubble's eight
+/// lights are counted unshadowed by the CSM fallback and the penumbrae are skipped.
 #[test]
 fn m10_rubble_sized_lights_soften_as_the_path_tracer() {
     if !gpu() {
@@ -196,6 +220,14 @@ fn m10_rubble_sized_lights_soften_as_the_path_tracer() {
     let shown = view(looking.0, looking.1, looking.2);
     let mut o = Opened::open(GateScene::Rubble, &Settings::default()).unwrap();
     let soft = o.frame(size, Some(&shown), None).unwrap();
+    if let Some(reason) = vsm_unavailable() {
+        o.assert_csm_fallback(reason);
+        skip_on_csm(
+            "the rubble's sized-light penumbrae against the path tracer",
+            reason,
+        );
+        return;
+    }
     for light in (0..4).map(|i| format!("Spot {i}")) {
         o.patch(&light, "SpotLight", json!({"source_radius": 0.0}))
             .unwrap();

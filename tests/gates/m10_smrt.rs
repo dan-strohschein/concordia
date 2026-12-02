@@ -6,6 +6,7 @@
 use concordia_tests::has_device;
 use concordia_tests::known_gap::{GateGaps, judge};
 use concordia_tests::reference::render_scene_with_shadows;
+use concordia_tests::shadow_gate::{skip_on_csm, vsm_unavailable};
 use serde_json::{Value, json};
 
 /// The rubble case's references.
@@ -42,9 +43,17 @@ fn flip(name: &str, scene: Option<&str>, shadows: Value, label: &str) -> f32 {
 /// Views over the bar are known gaps with their measured ratio. PCSS, fixed in 10.4 (the radius
 /// reaches it; each tap allows for the receiver's slope), must beat hard lights too (bar
 /// `pcss_over_hard`: ≤ 0.85; measured 0.82 and 0.78, and 0.88 without the filter's slope bias).
+/// Skipped where VSM is masked off: the CSM fallback shadows no local light.
 #[test]
 fn sized_light_penumbra_matches_path_traced_rubble() {
     if !has_device() {
+        return;
+    }
+    if let Some(reason) = vsm_unavailable() {
+        skip_on_csm(
+            "SMRT's and PCSS's local-light penumbrae against the path tracer",
+            reason,
+        );
         return;
     }
     let gaps = gaps();

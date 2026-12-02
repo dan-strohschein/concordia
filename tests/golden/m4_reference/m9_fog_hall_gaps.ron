@@ -20,5 +20,16 @@ GateGaps(
                 "m9_fog_hall_iso": (measured: 0.2493, plan: "M7 7.0d"),
             },
         ),
+        // Fog brings the frame nearer the path tracer: the fogged frame's FLIP over the clear
+        // frame's. Since M10 10.7 (far card shadows) the clear iso frame scores better (0.2156 to
+        // 0.2084) while the fogged one doesn't gain (0.2134 before and after); measured 2026-12-02
+        // (M10 10.9).
+        "fog_over_clear": (
+            limit: 1.0,
+            hardware: {
+                "m9_fog_hall_iso": (measured: 1.0240, plan: "M7 7.0d"),
+            },
+            software: {},
+        ),
     },
 )

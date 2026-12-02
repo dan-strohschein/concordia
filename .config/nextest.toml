@@ -76,6 +76,12 @@ slow-timeout = { period = "60s", terminate-after = 40 }
 filter = "binary_id(concordia-tests::integration) & test(/^m9_perf::/)"
 slow-timeout = { period = "60s", terminate-after = 20 }
 
+# M10's perf report plays each gate scene through the perf runner (warm-up and measured frames;
+# S9), about 50 ms a frame in a debug build (M10 10.9).
+[[profile.default.overrides]]
+filter = "binary_id(concordia-tests::integration) & test(/^m10_perf::/)"
+slow-timeout = { period = "60s", terminate-after = 20 }
+
 # M9's dynamics gate renders the door scene with Photon for about 260 frames (M9 9.10a1).
 [[profile.default.overrides]]
 filter = "binary_id(concordia-tests::integration) & test(/^m9_dynamics::/)"
