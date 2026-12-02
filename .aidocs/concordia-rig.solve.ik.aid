@@ -391,7 +391,7 @@
 @purpose The angle at the root between the target axis and the upper bone (law of cosines)
 @sig (l1: f32, l2: f32, reach: f32) -> f32
 @source_file crates/concordia-rig/src/solve/ik/two_bone.rs
-@source_line 134
+@source_line 140
 
 ---
 
@@ -400,7 +400,7 @@
 @sig (old_upper: Vec3, old_lower: Vec3, new_upper: Vec3, new_lower: Vec3) -> Quat
 @calls [direction_or]
 @source_file crates/concordia-rig/src/solve/ik/two_bone.rs
-@source_line 144
+@source_line 150
 
 ---
 
@@ -409,4 +409,4 @@
 @sig (root: ChainJoint, mid: ChainJoint, tip: ChainJoint, target: Vec3, axis: Vec3, max_stretch: f32) -> TwoBoneResult
 @calls [direction_or, stretch_factor]
 @source_file crates/concordia-rig/src/solve/ik/two_bone.rs
-@source_line 165
+@source_line 171
