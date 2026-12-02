@@ -33,8 +33,8 @@ GateGaps(
                 "vulkan": {
                     "glass_hall_moving_crate_csm": (measured: 3.0000, plan: "M7 7.0g"),
                     "glass_hall_moving_crate_vsm": (measured: 2.4694, plan: "M7 7.0g"),
-                    "lantern_hall_walker_1_vsm": (measured: 13.1698, plan: "M7 (local-light shadow trail)"),
-                    "spell_arena_character_0_vsm": (measured: 7.5474, plan: "M7 (local-light shadow trail)"),
+                    "lantern_hall_walker_1_vsm": (measured: 13.1698, plan: "M7 7.0h"),
+                    "spell_arena_character_0_vsm": (measured: 7.5474, plan: "M7 7.0h"),
                 },
             },
         ),
