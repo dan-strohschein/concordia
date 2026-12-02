@@ -393,6 +393,24 @@ The engine will play clips and blend them (M2 2.4), but it can't change a pose p
 - **Implementation notes:** references: Aristidou and Lasenby, "FABRIK: A fast, iterative solver for the Inverse Kinematics problem" (Graphical Models, 2011); Wang and Chen, "A combined optimization method for solving the inverse kinematics problem of mechanical manipulators" (IEEE Trans. Robotics and Automation, 1991) for CCD; Lander, "Making Kine More Flexible" (Game Developer, 1998) and the law-of-cosines treatment in standard robotics texts for two-bone.
 - **Done criteria:** the solver tests pass; the crane fixture reaches every gate target.
 
+#### 12.3 As built (2026-12-02, `m12/12.3-ik`, ADR-0261)
+- **Code:** `crates/concordia-rig/src/solve/ik.rs` with `ik/{two_bone,fabrik,ccd,chain,error}.rs`. Public: `two_bone` → `TwoBoneResult`; `fabrik`, `ccd`, `ccd_observed` → `ChainResult { iterations, reach_error, converged, degenerate }`; `ChainJoint { position, rotation }` (world space), `JointLimit { max_bend, damping }`, `IkError`, `MAX_CHAIN_JOINTS` (64). Contracts (validation, stopping, limits, fallbacks, twist) are in ADR-0261's Consequences.
+- **Tests** (`crates/concordia-rig/tests/ik.rs`, `cargo nextest run -p concordia-rig --test ik`): the phase's 12 (`ik_weight_*` are 12.4b's), plus `two_bone_reports_its_fallbacks`, `solvers_are_deterministic` and `invalid_inputs_are_descriptive_errors`. The two-bone expected values come from `tests/reference/two_bone.py` (stdlib; places the mid joint by sphere intersection and measures angles with atan2, not the solver's law of cosines), committed with its `two_bone.json`: 8 cases, including beyond reach, inside the inner radius, nearly straight and a tight fold.
+- **Red run:** all 15 failed against stubs that returned their inputs. Four first passed vacuously (bone lengths, root fixed, determinism, no-NaN, since a no-op keeps lengths and roots) and were strengthened before implementing: each now also checks that the reported `reach_error` is the tip's real distance, or that the chain moved.
+- **Bench:** `benches/solve.rs` (two-bone, 12-joint FABRIK at 10 iterations, 12-joint CCD at 10 sweeps) with `benches/BASELINE.md`; not measured (12.0b, solo window).
+- **Decisions:**
+  - **Chains are solved in place** (`&mut [ChainJoint]`) and the result carries only numbers. *Why:* evaluation must not allocate, and 12.4b's units already hold the joints in their slots.
+  - **Stack scratch space capped at `MAX_CHAIN_JOINTS` = 64**, with a longer chain refused. *Why:* FABRIK needs the input bones while it moves the joints, and a fixed array keeps it allocation-free without a caller-supplied buffer; 64 is well above any planned chain (the crane and tails).
+  - **The pole is a world point**, not a direction. *Why:* rig poles are controls (a knee target), so the unit passes the control's position unchanged.
+  - **`JointLimit` is a cone (`max_bend`, about the parent bone; bone 0 about its input direction) plus CCD's `damping`, in one per-joint struct.** *Why:* 12.4b maps one per-joint list; hinge and swing-twist limits are 12.4a's `LimitRotation` and two-bone covers hinged knees, so a second limit model here would duplicate them.
+  - **CCD shortens a limited step by bisection** (20 halvings) rather than projecting onto the cone. *Why:* shortening along the step's own arc never moves the tip away from the target (the per-step property test); a projection can. A bone that starts outside its cone is projected once.
+  - **FABRIK straightens toward an unreachable target in one pass, counted as one iteration** (the paper's early case), with the cone limits applied.
+  - **Two-bone's root rotation carries the bend plane**, not just the upper bone's direction. *Why:* a shortest arc alone leaves the root's roll arbitrary when the pole swings the plane; carrying the plane keeps the joint's bend axis on the pole side. FABRIK keeps shortest arcs, so it adds no twist.
+  - **`ccd_observed`** calls back after every joint step. *Why:* the per-step property test needs it, and 12.13's rig debug view can draw the steps without the solver allocating a history.
+  - **Iteration counts and reach errors are in `ChainResult`;** gathering them into `RigStats` is 12.2's and 12.4b's (it doesn't exist yet).
+  - **No re-export from `solve`:** callers use `solve::ik::*`. *Why:* 12.4a edits `solve/mod.rs` at the same time; the lead can add `pub use` once both land.
+- **Left open:** the crane reaching every gate target (Done criteria) needs 12.0a's fixture and 12.4b's units.
+
 ### Phase 12.4: Aim, look-at and constraints
 - **Objective:** the units that orient bones and tie them to each other.
 - **Deliverables:**

@@ -1,0 +1,419 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-rig/solve/ik
+@lang rust
+@version 0.0.0
+@purpose IK solvers: two-bone, FABRIK and CCD (12.3, ADR-0261)
+@aid_version 0.2
+
+---
+
+@const CONE_BISECTION_STEPS
+@purpose Bisection steps that find where a limited rotation meets its cone (2^-20 of the step's angle)
+@type u32
+@value 20
+@source_file crates/concordia-rig/src/solve/ik/ccd.rs
+@source_line 11
+
+---
+
+@const MAX_CHAIN_JOINTS
+@purpose The most joints a chain may have: the solvers' scratch space lives on the stack
+@type usize
+@value 64
+@source_file crates/concordia-rig/src/solve/ik/chain.rs
+@source_line 10
+
+---
+
+@const EPSILON
+@purpose Lengths below this are treated as zero (degenerate) by every solver
+@type f32
+@value 1e-6
+@source_file crates/concordia-rig/src/solve/ik/chain.rs
+@source_line 13
+
+---
+
+@const NORMALIZED_TOLERANCE
+@purpose How far a rotation's length may stray from 1 before it is refused
+@type f32
+@value 1e-3
+@source_file crates/concordia-rig/src/solve/ik/chain.rs
+@source_line 16
+
+---
+
+@type ChainJoint
+@kind struct
+@purpose One joint of a chain in world space; joint `i` and `i + 1` bound bone `i`
+@fields
+  position: Vec3 — World position
+  rotation: Quat — World rotation
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-rig/src/solve/ik/chain.rs
+@source_line 20
+
+---
+
+@type JointLimit
+@kind struct
+@purpose Per-joint limits for the iterative solvers; joint `i`'s limit applies to bone `i`
+@fields
+  max_bend: f32? — Largest angle (radians, 0..=π) between bone `i` and its parent bone; bone 0 is measured from its input direction
+  damping: f32? — CCD only: the largest rotation (radians, > 0..=π) one joint step may apply
+@implements [Debug, Clone, Copy, PartialEq, Default]
+@source_file crates/concordia-rig/src/solve/ik/chain.rs
+@source_line 29
+
+---
+
+@type ChainResult
+@kind struct
+@purpose What an iterative solve did
+@fields
+  iterations: u32 — Iterations run (0 when the tip started within tolerance)
+  reach_error: f32 — Distance from the solved tip to the target
+  converged: bool — Whether `reach_error <= tolerance`
+  degenerate: bool — Whether a fallback ran (a zero-length bone, or a target on a joint)
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-rig/src/solve/ik/chain.rs
+@source_line 46
+
+---
+
+@type IkError
+@kind enum
+@purpose Why an IK solver refused its inputs
+@variants
+  | NonFinite(what: str, joint: usize?) — A position, rotation or scalar input was NaN or infinite
+  | NotNormalized(what: str, joint: usize?, length: f32) — A rotation was not a unit quaternion
+  | ChainTooShort(joints: usize) — A chain needs at least two joints (one bone)
+  | ChainTooLong(joints: usize, max: usize) — A chain longer than the solvers' fixed scratch space
+  | LimitCount(joints: usize, limits: usize) — The limits slice is neither empty nor one per joint
+  | InvalidLimit(joint: usize, field: str, value: f32, min: f32, max: f32) — A joint limit angle outside its range
+  | InvalidTolerance(tolerance: f32) — The tolerance must be finite and positive
+  | InvalidMaxStretch(max_stretch: f32) — `max_stretch` must be finite and at least 1 (1 means no stretch)
+@implements [Debug, Clone, Copy, PartialEq, Error]
+@source_file crates/concordia-rig/src/solve/ik/error.rs
+@source_line 5
+
+---
+
+@type Work
+@kind struct
+@purpose Stack scratch space: the input bones and the working joint positions
+@fields
+  joints: usize
+  positions: [Vec3; MAX_CHAIN_JOINTS]
+  bones: [Vec3; MAX_CHAIN_JOINTS]
+  lengths: [f32; MAX_CHAIN_JOINTS]
+  root_reference: Vec3
+  degenerate: bool
+@methods new, total_length, input_direction, iterate, forward, backward, reach_toward, write_rotations
+@source_file crates/concordia-rig/src/solve/ik/fabrik.rs
+@source_line 55
+
+---
+
+@fn Work.new
+@sig (chain: [ChainJoint]) -> Work
+@calls [Work.input_direction]
+@source_file crates/concordia-rig/src/solve/ik/fabrik.rs
+@source_line 65
+
+---
+
+@fn Work.total_length
+@sig (self) -> f32
+@source_file crates/concordia-rig/src/solve/ik/fabrik.rs
+@source_line 86
+
+---
+
+@fn Work.input_direction
+@purpose Bone `i`'s input direction, or `fallback` for a zero-length bone
+@sig (self, i: usize, fallback: Vec3) -> Vec3
+@calls [direction_or]
+@source_file crates/concordia-rig/src/solve/ik/fabrik.rs
+@source_line 91
+
+---
+
+@fn Work.iterate
+@purpose Alternates forward and backward passes until within `tolerance` or `max` iterations; returns the count
+@sig (mut self, target: Vec3, tolerance: f32, max: u32, limits: [JointLimit]) -> u32
+@calls [Work.forward, Work.backward]
+@source_file crates/concordia-rig/src/solve/ik/fabrik.rs
+@source_line 96
+
+---
+
+@fn Work.forward
+@purpose Tip to root: pin the tip on the target and pull each joint along
+@sig (mut self, target: Vec3) -> None
+@calls [Work.input_direction, direction_or]
+@source_file crates/concordia-rig/src/solve/ik/fabrik.rs
+@source_line 109
+
+---
+
+@fn Work.backward
+@purpose Root to tip: re-place each joint at its bone length, aiming at `aim(next position)`, within its cone limit
+@sig (mut self, limits: [JointLimit], aim: fn(Vec3) -> Vec3) -> None
+@calls [direction_or, Work.input_direction, clamp_to_cone, limit_at]
+@source_file crates/concordia-rig/src/solve/ik/fabrik.rs
+@source_line 119
+
+---
+
+@fn Work.reach_toward
+@purpose One backward pass that aims every bone at an out-of-reach target, straightening the chain toward it
+@sig (mut self, target: Vec3, limits: [JointLimit]) -> None
+@calls [Work.backward]
+@source_file crates/concordia-rig/src/solve/ik/fabrik.rs
+@source_line 133
+
+---
+
+@fn Work.write_rotations
+@purpose Turns the solved positions into rotations (shortest arc per bone) and writes positions that follow from them
+@sig (self, chain: [ChainJoint]) -> None
+@calls [direction_or]
+@source_file crates/concordia-rig/src/solve/ik/fabrik.rs
+@source_line 138
+
+---
+
+@type TwoBoneResult
+@kind struct
+@purpose A solved two-bone chain: world rotations and the positions that follow from them
+@fields
+  root_rotation: Quat — New world rotation of the root joint
+  mid_rotation: Quat — New world rotation of the mid joint
+  tip_rotation: Quat — New world rotation of the tip joint (it keeps its rotation relative to the mid joint)
+  mid_position: Vec3 — New mid joint position
+  tip_position: Vec3 — New tip joint position
+  stretch: f32 — Scale applied to both bones (1 without stretch)
+  reach_error: f32 — Distance from the solved tip to the target
+  degenerate: bool — Whether a fallback ran: a target at the root, a pole on the chain's line, or a zero-length bone
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-rig/src/solve/ik/two_bone.rs
+@source_line 12
+
+---
+
+@fn ccd
+@purpose Solves `chain` toward `target` in place with CCD; stops at `tolerance` or `max_iterations` sweeps
+@sig (chain: [ChainJoint], target: Vec3, tolerance: f32, max_iterations: NonZeroU32, limits: [JointLimit]) -> ChainResult ! IkError
+@calls [ccd_observed]
+@source_file crates/concordia-rig/src/solve/ik/ccd.rs
+@source_line 14
+
+---
+
+@fn ccd_observed
+@purpose `ccd`, calling `on_step(joint, chain)` after each joint step (for debug views and tests)
+@sig (chain: [ChainJoint], target: Vec3, tolerance: f32, max_iterations: NonZeroU32, limits: [JointLimit], on_step: fn(usize, [ChainJoint]) -> None) -> ChainResult ! IkError
+@calls [validate_chain, direction_or, ccd::tip, parent_direction, step, limit_at]
+@source_file crates/concordia-rig/src/solve/ik/ccd.rs
+@source_line 29
+
+---
+
+@fn ccd::tip
+@sig (chain: [ChainJoint]) -> Vec3
+@source_file crates/concordia-rig/src/solve/ik/ccd.rs
+@source_line 58
+
+---
+
+@fn parent_direction
+@purpose The direction joint `joint`'s cone is measured from: its parent bone, or the root bone's input direction
+@sig (chain: [ChainJoint], joint: usize, root_reference: Vec3) -> Vec3
+@calls [direction_or]
+@source_file crates/concordia-rig/src/solve/ik/ccd.rs
+@source_line 63
+
+---
+
+@fn step
+@purpose Rotates `joint` toward the target; returns false when it could not (the tip or target sits on the joint)
+@sig (chain: [ChainJoint], joint: usize, target: Vec3, limit: JointLimit, reference: Vec3) -> bool
+@calls [ccd::tip, limited_rotation, rotate_from]
+@source_file crates/concordia-rig/src/solve/ik/ccd.rs
+@source_line 74
+
+---
+
+@fn limited_rotation
+@purpose The rotation by `angle` about `axis`, shortened so `bone` stays within the cone; a bone already outside is clamped...
+@sig (axis: Vec3, angle: f32, bone: Vec3, reference: Vec3, max_bend: f32?) -> Quat
+@calls [within_cone, clamp_to_cone]
+@source_file crates/concordia-rig/src/solve/ik/ccd.rs
+@source_line 99
+
+---
+
+@fn rotate_from
+@purpose Applies a world rotation about joint `joint` to it and every joint after it
+@sig (chain: [ChainJoint], joint: usize, rotation: Quat) -> None
+@source_file crates/concordia-rig/src/solve/ik/ccd.rs
+@source_line 130
+
+---
+
+@fn validate_chain
+@purpose Checks a chain, its limits and the tolerance before an iterative solve
+@sig (chain: [ChainJoint], target: Vec3, tolerance: f32, limits: [JointLimit]) -> None ! IkError
+@calls [validate_joint, validate_point, validate_limits]
+@source_file crates/concordia-rig/src/solve/ik/chain.rs
+@source_line 58
+
+---
+
+@fn validate_joint
+@purpose Checks a joint's position is finite and its rotation finite and unit length
+@sig (joint: ChainJoint, what: str, index: usize?) -> None ! IkError
+@source_file crates/concordia-rig/src/solve/ik/chain.rs
+@source_line 86
+
+---
+
+@fn validate_point
+@purpose Checks a point is finite
+@sig (point: Vec3, what: str) -> None ! IkError
+@source_file crates/concordia-rig/src/solve/ik/chain.rs
+@source_line 106
+
+---
+
+@fn validate_limits
+@sig (joints: usize, limits: [JointLimit]) -> None ! IkError
+@calls [check_angle]
+@source_file crates/concordia-rig/src/solve/ik/chain.rs
+@source_line 114
+
+---
+
+@fn check_angle
+@sig (joint: usize, field: str, value: f32?, min: f32) -> None ! IkError
+@source_file crates/concordia-rig/src/solve/ik/chain.rs
+@source_line 128
+
+---
+
+@fn limit_at
+@purpose The limit for joint `index`, `FREE` when no limits were given
+@sig (limits: [JointLimit], index: usize) -> JointLimit
+@source_file crates/concordia-rig/src/solve/ik/chain.rs
+@source_line 149
+
+---
+
+@fn within_cone
+@purpose Whether unit `dir` lies within `max_bend` of unit `reference` (with a small slack for rounding)
+@sig (dir: Vec3, reference: Vec3, max_bend: f32?) -> bool
+@source_file crates/concordia-rig/src/solve/ik/chain.rs
+@source_line 154
+
+---
+
+@fn clamp_to_cone
+@purpose Rotates unit `dir` back onto the cone of half-angle `max_bend` about unit `reference`, if outside it
+@sig (dir: Vec3, reference: Vec3, max_bend: f32?) -> Vec3
+@calls [within_cone]
+@source_file crates/concordia-rig/src/solve/ik/chain.rs
+@source_line 159
+
+---
+
+@fn direction_or
+@purpose `v` normalized, or `fallback` when `v` is (near) zero
+@sig (v: Vec3, fallback: Vec3) -> Vec3
+@source_file crates/concordia-rig/src/solve/ik/chain.rs
+@source_line 172
+
+---
+
+@fn fabrik
+@purpose Solves `chain` toward `target` in place with FABRIK, keeping the root fixed; stops at `tolerance` or `max_iterations`
+@sig (chain: [ChainJoint], target: Vec3, tolerance: f32, max_iterations: NonZeroU32, limits: [JointLimit]) -> ChainResult ! IkError
+@calls [validate_chain, fabrik::tip, Work.new, Work.total_length, Work.reach_toward, Work.iterate, Work.write_rotations]
+@source_file crates/concordia-rig/src/solve/ik/fabrik.rs
+@source_line 16
+
+---
+
+@fn fabrik::tip
+@sig (chain: [ChainJoint]) -> Vec3
+@source_file crates/concordia-rig/src/solve/ik/fabrik.rs
+@source_line 50
+
+---
+
+@fn two_bone
+@purpose Solves a two-bone chain toward `target`, bending toward the `pole` point; bones stretch up to `max_stretch` (1 = none)
+@sig (root: ChainJoint, mid: ChainJoint, tip: ChainJoint, target: Vec3, pole: Vec3, max_stretch: f32) -> TwoBoneResult ! IkError
+@calls [validate, aim_axis, single_bone, stretch_factor, bend_direction, root_angle, frame_delta, direction_or]
+@source_file crates/concordia-rig/src/solve/ik/two_bone.rs
+@source_line 32
+
+---
+
+@fn validate
+@sig (root: ChainJoint, mid: ChainJoint, tip: ChainJoint, target: Vec3, pole: Vec3, max_stretch: f32) -> None ! IkError
+@calls [validate_joint, validate_point]
+@source_file crates/concordia-rig/src/solve/ik/two_bone.rs
+@source_line 80
+
+---
+
+@fn aim_axis
+@purpose The unit direction from the root to the target and whether it fell back (target at the root) to the chain's own...
+@sig (root: Vec3, target: Vec3, root_to_tip: Vec3, upper: Vec3) -> (Vec3, bool)
+@calls [direction_or]
+@source_file crates/concordia-rig/src/solve/ik/two_bone.rs
+@source_line 101
+
+---
+
+@fn stretch_factor
+@purpose How much both bones stretch to reach `distance`, capped at `max_stretch`
+@sig (distance: f32, length: f32, max_stretch: f32) -> f32
+@source_file crates/concordia-rig/src/solve/ik/two_bone.rs
+@source_line 113
+
+---
+
+@fn bend_direction
+@purpose The unit bend direction, perpendicular to `axis` toward the pole; falls back to the current bend, then to any...
+@sig (axis: Vec3, to_pole: Vec3, upper: Vec3) -> (Vec3, bool)
+@source_file crates/concordia-rig/src/solve/ik/two_bone.rs
+@source_line 122
+
+---
+
+@fn root_angle
+@purpose The angle at the root between the target axis and the upper bone (law of cosines)
+@sig (l1: f32, l2: f32, reach: f32) -> f32
+@source_file crates/concordia-rig/src/solve/ik/two_bone.rs
+@source_line 134
+
+---
+
+@fn frame_delta
+@purpose The rotation taking the old upper bone and bend plane onto the new ones (twist follows the plane)
+@sig (old_upper: Vec3, old_lower: Vec3, new_upper: Vec3, new_lower: Vec3) -> Quat
+@calls [direction_or]
+@source_file crates/concordia-rig/src/solve/ik/two_bone.rs
+@source_line 144
+
+---
+
+@fn single_bone
+@purpose The fallback for a zero-length bone: the other bone points at the target from where it starts
+@sig (root: ChainJoint, mid: ChainJoint, tip: ChainJoint, target: Vec3, axis: Vec3, max_stretch: f32) -> TwoBoneResult
+@calls [direction_or, stretch_factor]
+@source_file crates/concordia-rig/src/solve/ik/two_bone.rs
+@source_line 165

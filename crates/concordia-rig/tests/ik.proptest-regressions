@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 6245f94b03a3ba3d69cb45ca8dcf78f0db915334f59f66c34394bc4b1be8ec1e # shrinks to offsets = [Vec3(0.0, 0.0, 0.29999998), Vec3(0.0, 0.0, 0.3)], target = Vec3(0.0, 0.0, 0.0), extra = [None, None, None, None, None, None, None, None, None, None], damping = [None, None, None, None, None, None, None, None, None, None], sweeps = 1
