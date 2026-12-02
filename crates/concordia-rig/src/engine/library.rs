@@ -107,6 +107,11 @@ pub struct RigLibrary {
 /// What loading skipped, one line each (the entities keep their input pose).
 pub type Problems = Vec<String>;
 
+/// Where a library gets the skeleton of a skin (e.g. the play world's `AnimLibrary`, else the
+/// asset database).
+pub type SkeletonSource<'a> =
+    dyn FnMut(&mut AssetDb, &AssetRef) -> Result<Arc<Skeleton>, String> + 'a;
+
 impl RigLibrary {
     /// An empty library.
     pub fn new() -> Self {
@@ -139,7 +144,7 @@ impl RigLibrary {
         db: &mut AssetDb,
         pairs: &BTreeSet<(AssetRef, AssetRef)>,
         units: &dyn UnitCatalog,
-        skeleton: &mut dyn FnMut(&mut AssetDb, &AssetRef) -> Result<Arc<Skeleton>, String>,
+        skeleton: &mut SkeletonSource<'_>,
     ) -> (Self, Problems) {
         let mut library = Self::new();
         let mut problems = Vec::new();

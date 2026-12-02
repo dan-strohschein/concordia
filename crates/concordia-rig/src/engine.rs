@@ -21,7 +21,7 @@ mod processors;
 
 pub use edit::{EditRigs, RigPoseSource};
 pub use instance::{RigInstance, RigMode, register_types};
-pub use library::{BoundRig, Problems, RigLibrary, rig_hash, rig_pairs};
+pub use library::{BoundRig, Problems, RigLibrary, SkeletonSource, rig_hash, rig_pairs};
 pub use processors::{
     POSE, PREPARE, PRESENT, SOLVE, add_processors, insert_rest_poses, prepare_world,
 };
