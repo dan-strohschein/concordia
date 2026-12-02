@@ -147,6 +147,10 @@ pub(crate) struct VsmCasters {
     pub(crate) m1: Pipeline,
     /// The levels' meshlet survivors (`meshlet_vsm_page_vs`, `vsm_page_fs`).
     pub(crate) meshlets: Pipeline,
+    /// Cut-out M1 draws (`vsm_page_material_vs`, `vsm_page_cutout_fs`; M10 10.3).
+    pub(crate) cutout: Pipeline,
+    /// Blended M1 draws into the transmittance layer (`vsm_page_translucent_fs`; M10 10.3).
+    pub(crate) translucent: Pipeline,
     /// Binning casters to pages.
     pub(crate) bin: crate::vsm::BinPipelines,
 }
@@ -193,6 +197,17 @@ fn vsm_set(
         fragment,
         "vsm page meshlets",
     )?;
+    let material_vs = source("forward.slang", "vsm_page_material_vs", Stage::Vertex)?;
+    let cutout = page_writer(
+        material_vs.clone(),
+        source("forward.slang", "vsm_page_cutout_fs", Stage::Fragment)?,
+        "vsm page cut-out casters",
+    )?;
+    let translucent = page_writer(
+        material_vs,
+        source("forward.slang", "vsm_page_translucent_fs", Stage::Fragment)?,
+        "vsm page translucent casters",
+    )?;
     let bin = crate::vsm::BinPipelines {
         unit_count: kernel("vsm_page.slang", "vsm_unit_count")?,
         unit_emit: kernel("vsm_page.slang", "vsm_unit_emit")?,
@@ -206,7 +221,13 @@ fn vsm_set(
     };
     Ok(VsmSet {
         page,
-        casters: VsmCasters { m1, meshlets, bin },
+        casters: VsmCasters {
+            m1,
+            meshlets,
+            cutout,
+            translucent,
+            bin,
+        },
     })
 }
 
@@ -252,6 +273,8 @@ pub(crate) struct Pipelines {
     ui: (ShaderSource, ShaderSource),
     uis: BTreeMap<u8, Pipeline>,
     shadow: Pipeline,
+    /// Cut-out casters' depth and blended casters' optical depth (M10 10.3).
+    shadow_layers: (Pipeline, Pipeline),
     meshlet_shadow: Pipeline,
     cull: crate::meshlet_pass::CullPipelines,
     /// The HZB build (`hzb.slang`; two-pass occlusion).
@@ -323,10 +346,10 @@ impl Pipelines {
             compile("tonemap.slang", "fullscreen", Stage::Vertex)?,
             compile("tonemap.slang", "tonemap", Stage::Fragment)?,
         );
-        let shadow_depth = |vertex: ShaderSource, label: &str| {
+        let shadow_depth = |vertex: ShaderSource, fragment: Option<ShaderSource>, label: &str| {
             device.create_graphics_pipeline(&GraphicsPipelineDesc {
                 vertex,
-                fragment: None,
+                fragment,
                 color_formats: Vec::new(),
                 depth: Some(DepthState {
                     format: DEPTH,
@@ -342,12 +365,39 @@ impl Pipelines {
         };
         let shadow = shadow_depth(
             compile("forward.slang", "shadow_vs", Stage::Vertex)?,
+            None,
             "shadow depth",
         )?;
         let meshlet_shadow = shadow_depth(
             compile("meshlet.slang", "meshlet_shadow_vs", Stage::Vertex)?,
+            None,
             "meshlet shadow depth",
         )?;
+        let material_vs = compile("forward.slang", "shadow_material_vs", Stage::Vertex)?;
+        let shadow_cutout = shadow_depth(
+            material_vs.clone(),
+            Some(compile(
+                "forward.slang",
+                "shadow_cutout_fs",
+                Stage::Fragment,
+            )?),
+            "shadow cut-out depth",
+        )?;
+        let shadow_optical = device.create_graphics_pipeline(&GraphicsPipelineDesc {
+            vertex: material_vs,
+            fragment: Some(compile(
+                "forward.slang",
+                "shadow_optical_fs",
+                Stage::Fragment,
+            )?),
+            color_formats: vec![crate::shadow_layer::OPTICAL],
+            depth: None,
+            samples: SampleCount::X1,
+            cull: CullMode::None,
+            blend: BlendMode::Additive,
+            color_writes: concordia_rhi::ColorWrites::ALL,
+            label: "shadow layer optical depth".into(),
+        })?;
         let kernel =
             |file: &str, entry: &str| compute_pipeline(device, compiler.as_ref(), file, entry);
         let cull = crate::meshlet_pass::CullPipelines {
@@ -384,6 +434,7 @@ impl Pipelines {
             tonemap,
             tonemaps: BTreeMap::new(),
             shadow,
+            shadow_layers: (shadow_cutout, shadow_optical),
             meshlet_shadow,
             cull,
             hzb,
@@ -737,6 +788,15 @@ impl Pipelines {
     /// Depth-only pipeline for shadow casters.
     pub(crate) fn shadow(&self) -> Pipeline {
         self.shadow
+    }
+
+    /// The cascades' caster pipelines: opaque depth, cut-out depth, blended optical depth.
+    pub(crate) fn shadow_pipelines(&self) -> crate::shadow_pass::ShadowPipelines {
+        crate::shadow_pass::ShadowPipelines {
+            depth: self.shadow,
+            cutout: self.shadow_layers.0,
+            optical: self.shadow_layers.1,
+        }
     }
 
     /// Depth-only pipeline for meshlet shadow casters (`meshlet_shadow_vs`).

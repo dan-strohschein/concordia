@@ -5274,7 +5274,7 @@
   culling: Culling — The meshlet path's GPU culling tests (M4 4.4).
   subpixel: SubpixelOverride? — A fixed sub-pixel offset and mip bias instead of the temporal sequence (M4 4.6).
   temporal: Temporal — The temporal resolve and its ratio (`[render] temporal`, `upscale`)
-  temporal_switches: TemporalSwitches — Parts of the own resolve that are on (both, unless a test switches one off)
+  temporal_switches: TemporalSwitches — Parts of the own resolve that are on (all, unless a test switches one off)
   histories: [ViewHistory] — Each view's temporal state and motion history (M4 4.6 plan Q6)
   current: ViewHistory? — The view the frame being rendered belongs to (taken from `histories`)
   offscreen: u64 — The offscreen view `render` draws into (`select_history`)
@@ -11722,3 +11722,230 @@
 @ordering FIFO; Present/Redraw coalesce to the newest within a drain, others are handled in order. Disconnect (every sender dropped) ends `Worker.run`. Blocking calls (`capture`, `attach`, `detach`, `spawn`) wait on a per-call reply channel [src: crates/concordia-render/src/thread.rs:98-99] [src: crates/concordia-render/src/thread.rs:149-156] [src: crates/concordia-render/src/thread.rs:286-321]
 @source_file crates/concordia-render/src/thread.rs
 @source_line 93
+
+---
+
+@const OPTICAL
+@purpose The cascades' optical-depth targets (additively blended, per channel)
+@type Format
+@value Format::Rgba16Float
+@source_file crates/concordia-render/src/shadow_layer.rs
+@source_line 22
+
+---
+@type LayerRows
+@kind struct
+@purpose The transmittance layers as the shaders find them (M10 10.3): whether the sun has one, the VSM layer's chunk list...
+@fields
+  sun: bool
+  vsm: u32?
+  depth: [u32; 4]
+  optical: [u32; 4]
+@methods words
+@implements [Debug, Clone, Copy, Default, PartialEq, Eq]
+@source_file crates/concordia-render/src/frame.rs
+@source_line 152
+
+---
+@fn LayerRows.words
+@purpose The three `uint4` rows (`layer`, `layer_depth`, `layer_optical` in `forward.slang`).
+@sig (self) -> [u32; 12]
+@source_file crates/concordia-render/src/frame.rs
+@source_line 161
+
+---
+@fn Pipelines.shadow_pipelines
+@purpose The cascades' caster pipelines: opaque depth, cut-out depth, blended optical depth
+@sig (self) -> ShadowPipelines
+@source_file crates/concordia-render/src/pipelines.rs
+@source_line 790
+
+---
+@type CasterKind
+@kind enum
+@purpose How a shadow caster is drawn, by its material's alpha mode
+@variants
+  | Opaque — Into the depth layer, whole
+  | Cutout — Into the depth layer where its alpha reaches the cutoff (the cutout pipeline)
+  | Translucent — Into the transmittance layer only
+@methods of
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash]
+@source_file crates/concordia-render/src/shadow_layer.rs
+@source_line 26
+
+---
+@fn CasterKind.of
+@purpose The kind of a caster with alpha mode `mode`
+@sig (mode: AlphaMode) -> CasterKind
+@source_file crates/concordia-render/src/shadow_layer.rs
+@source_line 37
+
+---
+@type LayerPlan
+@kind struct
+@purpose Which lights get a transmittance layer this frame
+@fields
+  sun: bool — The sun (it casts and some blended caster casts)
+  locals: [bool] — Each local slot (its light's range reaches a blended caster's sphere)
+@methods new, count, any
+@implements [Debug, Clone, Default, PartialEq, Eq]
+@source_file crates/concordia-render/src/shadow_layer.rs
+@source_line 48
+
+---
+@fn LayerPlan.new
+@purpose Plans the layers: `sun` when the sun casts, `blended` the blended casters' world spheres (centre, radius), `slots`...
+@sig (sun: bool, blended: [Vec4], slots: [SlotLight?]) -> LayerPlan
+@source_file crates/concordia-render/src/shadow_layer.rs
+@source_line 58
+
+---
+@fn LayerPlan.count
+@purpose Layers allocated (lights with one)
+@sig (self) -> u64
+@source_file crates/concordia-render/src/shadow_layer.rs
+@source_line 74
+
+---
+@fn LayerPlan.any
+@purpose Whether any light has a layer
+@sig (self) -> bool
+@calls [LayerPlan.count]
+@source_file crates/concordia-render/src/shadow_layer.rs
+@source_line 79
+
+---
+@type CascadeLayer
+@kind struct
+@purpose One cascade's layer: its nearest translucent depth and its optical depth, each with its bindless index
+@fields
+  depth: (Texture, u32)
+  optical: (Texture, u32)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash]
+@source_file crates/concordia-render/src/shadow_layer.rs
+@source_line 103
+
+---
+@type CascadeLayers
+@kind struct
+@purpose The cascades' layers, kept across frames while the sun has one (re-made when the size or count changes, freed when...
+@fields
+  resolution: u32
+  layers: [CascadeLayer]
+@methods ensure, destroy
+@implements [Default]
+@source_file crates/concordia-render/src/shadow_layer.rs
+@source_line 111
+
+---
+@fn CascadeLayers.ensure
+@purpose Layers for `count` cascades at `resolution` (`count` 0 frees them)
+@sig (mut self, device: dyn Device, resolution: u32, count: usize) -> [CascadeLayer] ! RenderError
+@calls [CascadeLayers.destroy, concordia-rhi.Device.create_texture, concordia-rhi.Device.texture_index]
+@source_file crates/concordia-render/src/shadow_layer.rs
+@source_line 118
+
+---
+@fn CascadeLayers.destroy
+@purpose Frees the textures
+@sig (mut self, device: dyn Device) -> None
+@calls [concordia-rhi.Device.destroy_texture]
+@source_file crates/concordia-render/src/shadow_layer.rs
+@source_line 157
+
+---
+@type ShadowMaterialPush
+@kind struct
+@purpose Push constants of a cut-out or blended caster's draw (mirrors `ShadowMaterialPush` in `forward.slang`; M10 10.3):...
+@fields
+  frame: u32 — Frame block buffer
+  instances: u32 — Instance buffer
+  instance: u32 — Instance index
+  indices: u32 — Index stream
+  positions: u32 — Position stream
+  cascade: u32 — Cascade
+  joints: u32 — Joint index stream (read only by skinned instances)
+  weights: u32 — Joint weight stream (read only by skinned instances)
+  materials: u32 — Materials buffer
+  material: u32 — The material's first row
+  uvs: u32 — UV stream
+@implements [Debug, Clone, Copy, Default, PartialEq, Eq]
+@source_file crates/concordia-render/src/shadow_pass.rs
+@source_line 117
+
+---
+@type CasterMaterial
+@kind struct
+@purpose A cut-out or blended caster's material (M10 10.3): how it is drawn, the materials buffer, its first row and its UV...
+@fields
+  kind: CasterKind
+  materials: u32
+  material: u32
+  uvs: u32
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash]
+@source_file crates/concordia-render/src/shadow_pass.rs
+@source_line 159
+
+---
+@fn ShadowDraw.kind
+@purpose How the caster is drawn
+@sig (self) -> CasterKind
+@source_file crates/concordia-render/src/shadow_pass.rs
+@source_line 179
+
+---
+@fn ShadowDraw.bytes
+@purpose Its push constants for `cascade` (the material's words follow a cut-out or blended one's)
+@sig (self, cascade: u32) -> bytes
+@calls [ShadowPush.bytes]
+@source_file crates/concordia-render/src/shadow_pass.rs
+@source_line 184
+
+---
+@type ShadowPipelines
+@kind struct
+@purpose The shadow pipelines: opaque depth, cut-out depth, and the blended casters' optical depth
+@fields
+  depth: Pipeline
+  cutout: Pipeline
+  optical: Pipeline
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-render/src/shadow_pass.rs
+@source_line 201
+
+---
+@fn layer_rows
+@purpose Where the frame's transmittance layers are (M10 10.3): VSM's plan and chunk list, or the cascades' layer textures
+@sig (vsm: VsmJob?, cascades: [CascadeLayer]) -> LayerRows
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 4268
+
+---
+@fn blended_spheres
+@purpose The world spheres of every blended draw that casts shadows (`spheres` gives each draw's)
+@sig (draws: impl Iterator[Item=(AssetRef, bool, Vec4)], materials: dict[AssetRef, Material]) -> [Vec4]
+@source_file crates/concordia-render/src/shadow_layer.rs
+@source_line 85
+
+---
+@fn begin_depth
+@purpose A depth pass over `texture`, cleared to the far plane (reverse-Z)
+@sig (texture: Texture) -> Command
+@source_file crates/concordia-render/src/shadow_pass.rs
+@source_line 288
+
+---
+@fn record_casters
+@purpose `casters`' draws into `cascade`, each with its kind's pipeline (opaque, cut-out or, for a layer's depth, the blended...
+@sig (out: [Command], casters: [ShadowDraw], pipelines: ShadowPipelines, cascade: u32) -> None
+@calls [ShadowDraw.kind, ShadowDraw.bytes]
+@source_file crates/concordia-render/src/shadow_pass.rs
+@source_line 303
+
+---
+@fn add_layer_passes
+@purpose A cascade's transmittance layer (M10 10.3): the blended casters' nearest depth, then their optical depth summed by...
+@sig (graph: RenderGraph, (depth,optical): (GraphTexture, GraphTexture), translucent: Arc[[ShadowDraw]], pipelines: ShadowPipelines, cascade: u32) -> None
+@calls [concordia-render/graph.RenderGraph.add_pass_recorded, concordia-rhi.CommandList.push, begin_depth, concordia-render/graph.PassContext.texture, record_casters, ShadowDraw.bytes]
+@source_file crates/concordia-render/src/shadow_pass.rs
+@source_line 329

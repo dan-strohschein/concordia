@@ -1164,6 +1164,81 @@ fn lit_smoke_darkens_in_shadow() {
     }
 }
 
+/// Mean linear colour over columns `xs` of rows `ys`.
+fn mean_rgb(image: &Image, ys: std::ops::Range<u32>, xs: std::ops::Range<u32>) -> Vec3 {
+    let mut sum = Vec3::ZERO;
+    let mut n = 0.0;
+    for y in ys {
+        for x in xs.clone() {
+            let p = pixel(image, x, y);
+            sum += Vec3::new(linear(p[0]), linear(p[1]), linear(p[2]));
+            n += 1.0;
+        }
+    }
+    sum / n
+}
+
+/// Lit smoke under tinted glass takes the glass's transmittance layer (M10 10.3): the half of a row
+/// of lit sprites under a red glass slab (alpha 0.5) gets its hue × 0.5 of the sun, per channel,
+/// against the half in the open, on VSM and on CSM.
+#[test]
+fn lit_smoke_under_tinted_glass_takes_its_tint() {
+    let Some(mut r) = renderer() else { return };
+    let scene_for = || {
+        let mut scene = scene_from(Vec3::new(0.0, 1.0, 6.0));
+        let mut glass = concordia_assets::Material::from_slab(concordia_assets::Slab {
+            base_color: [0.9, 0.3, 0.1, 0.5],
+            ..concordia_assets::Slab::default()
+        });
+        glass.alpha_mode = AlphaMode::Blend;
+        glass.double_sided = true;
+        let glass = scene.material("glass", glass);
+        scene.mesh(
+            "cube",
+            glass,
+            Vec3::new(2.5, 2.0, 0.0),
+            Quat::IDENTITY,
+            Vec3::new(5.0, 0.1, 6.0),
+        );
+        shadowing_sun(&mut scene, Vec3::new(0.0, -1.0, -0.5), 3.0);
+        let material = matte(&mut scene);
+        let sprites = Sprites {
+            count: 9,
+            start: Vec3::new(-2.0, 0.0, 0.0),
+            step: Vec3::new(0.5, 0.0, 0.0),
+            size: [0.6, 0.6],
+            even: [0.9, 0.9, 0.9, 0.8],
+            odd: [0.9, 0.9, 0.9, 0.8],
+            renderer: "blend: PremultipliedAlpha, lighting: Lit, facing: Camera, sort: ViewDepth"
+                .into(),
+            ..Sprites::default()
+        };
+        let effect = sprites.add(&mut scene, &material, "tinted_smoke");
+        play(&mut scene, &effect, Vec3::ZERO, 0);
+        scene
+    };
+    let (left, right) = (18..46, 82..110);
+    let rows = 60..72;
+    // Two slab faces (a cube) over the right half: (hue × 0.5)².
+    let hue = Vec3::new(1.0, 1.0 / 3.0, 1.0 / 9.0) * 0.5;
+    let want = hue * hue;
+    for technique in [ShadowTechnique::csm, ShadowTechnique::vsm] {
+        r.set_shadows(technique);
+        let image = render_after(&mut r, &mut scene_for(), 1);
+        let (open, under) = (
+            mean_rgb(&image, rows.clone(), left.clone()),
+            mean_rgb(&image, rows.clone(), right.clone()),
+        );
+        let through = under / open;
+        eprintln!("{technique:?}: lit smoke {open} in the open, {under} under glass: {through}");
+        assert!(open.min_element() > 0.02, "{technique:?}: lit: {open}");
+        assert!(
+            (through - want).abs().max_element() <= 0.03,
+            "{technique:?}: through {through}, want {want}"
+        );
+    }
+}
+
 /// Lit sprites near a point light are brighter than those far from it (the clustered lights).
 #[test]
 fn lit_particles_receive_clustered_lights() {

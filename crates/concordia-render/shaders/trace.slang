@@ -23,19 +23,12 @@ public struct TracePush {
 };
 
 public FarField trace_far(TracePush push) {
-    FarField f;
-    f.rows = push.far;
-    f.count = push.far_count;
-    f.fields = push.fields;
-    f.tables = push.tables;
-    f.atlas = push.atlas;
-    return f;
+    return far_field(push.far, push.far_count, push.fields, push.tables, push.atlas);
 }
 
 // The surface normal near hit `x`: the clipmap's gradient, or beyond it the far field's.
 public float3 trace_normal(TracePush push, float3 x, float voxel) {
-    if (push.far_count == 0 || clip_reaches(push.clip, push.levels, x)) { return clip_normal(push.clip, push.levels, x); }
-    return far_normal(trace_far(push), x, voxel);
+    return clip_normal_far(push.clip, push.levels, trace_far(push), x, voxel);
 }
 
 public float4* trace_hits(TracePush push) { return (float4*)g_buffers.ptr[push.hits]; }

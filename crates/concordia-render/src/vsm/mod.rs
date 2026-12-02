@@ -8,6 +8,7 @@ mod clipmap;
 mod frame;
 mod gpu;
 mod job;
+mod layer;
 mod ledger;
 pub mod local;
 mod pool;

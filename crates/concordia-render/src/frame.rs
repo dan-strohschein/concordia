@@ -142,6 +142,30 @@ pub(crate) struct FrameParams<'a> {
     pub(crate) fog: Option<u32>,
     /// The same block when it holds the lighting volume (bindless; None: none; M9 9.8b1).
     pub(crate) volume_light: Option<u32>,
+    /// The transmittance layers (M10 10.3).
+    pub(crate) layers: LayerRows,
+}
+
+/// The transmittance layers as the shaders find them (M10 10.3): whether the sun has one, the VSM
+/// layer's chunk list (bindless), and each cascade's translucent depth and optical depth textures.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct LayerRows {
+    pub(crate) sun: bool,
+    pub(crate) vsm: Option<u32>,
+    pub(crate) depth: [u32; 4],
+    pub(crate) optical: [u32; 4],
+}
+
+impl LayerRows {
+    /// The three `uint4` rows (`layer`, `layer_depth`, `layer_optical` in `forward.slang`).
+    fn words(&self) -> [u32; 12] {
+        let mut out = [0; 12];
+        out[0] = u32::from(self.sun);
+        out[1] = self.vsm.map_or(0, |i| i + 1);
+        out[4..8].copy_from_slice(&self.depth);
+        out[8..12].copy_from_slice(&self.optical);
+        out
+    }
 }
 
 /// The environment as the shader sees it.
@@ -222,6 +246,7 @@ pub(crate) fn frame_block(p: &FrameParams<'_>) -> Vec<u8> {
         0,
     ];
     out.extend(fog.iter().flat_map(|w| w.to_le_bytes()));
+    out.extend(p.layers.words().iter().flat_map(|w| w.to_le_bytes()));
     out
 }
 

@@ -9,8 +9,8 @@ use crate::pipelines::HDR;
 use crate::renderer::desc;
 
 /// What a frame keeps for the next one's disocclusion test: linear depth (half float is 0.05 %
-/// relative, well inside the 1 % gap) and motion length.
-pub(crate) const KEPT: concordia_rhi::Format = concordia_rhi::Format::Rg16Float;
+/// relative, well inside the 1 % gap) and motion length; and the still-edge memory (M10 10.5).
+pub(crate) const KEPT: concordia_rhi::Format = concordia_rhi::Format::Rgba16Float;
 
 /// MetalFX's reactive mask format.
 pub(crate) const REACTIVE: concordia_rhi::Format = concordia_rhi::Format::R8Unorm;
@@ -46,7 +46,7 @@ impl HistoryKey {
 pub(crate) struct HistoryTextures {
     /// History (`Rgba16Float`, output size; alpha: accumulated samples).
     pub(crate) history: [Texture; 2],
-    /// Linear depth and motion length in pixels ([`KEPT`], internal size).
+    /// Linear depth, motion length in pixels and still-edge memory ([`KEPT`], internal size).
     pub(crate) depth: [Texture; 2],
     /// MetalFX's reactive mask (`R8Unorm`, internal size; the `metalfx` backend only).
     pub(crate) reactive: Option<Texture>,

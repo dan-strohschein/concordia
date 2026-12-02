@@ -147,8 +147,14 @@ impl SlotLight {
 /// The locals buffer (`VsmLocal` in `vsm.slang`): a header row (slots, first local depth view,
 /// first local table entry, 0), then four rows per slot (position and range; direction and the
 /// cosine of the outer angle; kind, first map, field of view bits, PCF radius; depth and normal
-/// bias). Empty slots have kind 0.
-pub fn local_rows(slots: &[Option<SlotLight>], view_base: u32, entry_base: u32) -> Vec<u8> {
+/// bias, source radius, 1.0 when it has a transmittance layer (`layers`, M10 10.3; missing: none)).
+/// Empty slots have kind 0.
+pub fn local_rows(
+    slots: &[Option<SlotLight>],
+    view_base: u32,
+    entry_base: u32,
+    layers: &[bool],
+) -> Vec<u8> {
     let mut out = Vec::with_capacity(16 * (1 + 4 * slots.len()));
     let mut row = |w: [u32; 4]| w.iter().for_each(|x| out.extend(x.to_le_bytes()));
     row([slots.len() as u32, view_base, entry_base, 0]);
@@ -180,7 +186,11 @@ pub fn local_rows(slots: &[Option<SlotLight>], view_base: u32, entry_base: u32) 
             f(l.settings.depth_bias),
             f(l.settings.normal_bias),
             f(l.source_radius.max(0.0)),
-            0,
+            f(if layers.get(s).copied().unwrap_or(false) {
+                1.0
+            } else {
+                0.0
+            }),
         ]);
     }
     out
