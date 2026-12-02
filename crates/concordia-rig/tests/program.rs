@@ -1057,16 +1057,31 @@ fn core_units_read_and_write_controls_parameters_and_bones_through_their_spaces(
     assert_eq!(frame.stats().rejected_writes, 0);
 }
 
+/// A catalogue that describes `test/count` but has no evaluator for it.
+struct DescribedOnly(Arc<Counter>);
+
+impl UnitCatalog for DescribedOnly {
+    fn custom(&self, name: &str) -> Option<UnitDescriptor> {
+        (name == "test/count").then(|| self.0.desc.clone())
+    }
+}
+
 #[test]
 fn units_without_an_evaluator_and_foreign_frames_are_errors() {
-    let rig = rig(r#"controls: { "goal": Control(value: Vec3) },
+    // Every built-in has an evaluator since 12.4b; a custom unit may still lack one.
+    let catalog = DescribedOnly(counter());
+    let text = rig_text(
+        r#"controls: { "x": Control(value: F32) },
         units: {
-            "leg": TwoBoneIk(root: "spine", mid: "arm", tip: "hand", target: Control("goal"), pole: Lit(Vec3((0.0, 0.0, 1.0))), max_stretch: Lit(F32(1.0)), weight: Lit(F32(1.0))),
+            "n": Custom(unit: "test/count"),
+            "set": SetControl(control: "x", value: Out("n", "value")),
         },
-        forward: ["leg"]"#);
-    let err = compile(&rig, &skeleton(), &BuiltinUnits).expect_err("12.4b adds IK units");
+        forward: ["set"]"#,
+    );
+    let rig = read_rig_with(&text, None, &catalog).unwrap_or_else(|e| panic!("{e:#?}"));
+    let err = compile(&rig, &skeleton(), &catalog).expect_err("no evaluator for test/count");
     assert!(
-        matches!(&err, RigError::NoEvaluator { unit, .. } if unit == "leg"),
+        matches!(&err, RigError::NoEvaluator { unit, .. } if unit == "n"),
         "{err}"
     );
 

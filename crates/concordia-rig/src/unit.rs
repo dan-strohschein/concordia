@@ -12,10 +12,16 @@ use serde::{Deserialize, Serialize};
 use crate::format::{ControlValue, Unit};
 
 mod catalogue;
+mod constraint_units;
 mod core_units;
+mod ik_units;
 mod math_units;
 mod registry;
+mod orient_units;
 mod rig_unit;
+mod solver_build;
+mod solver_support;
+mod world_units;
 
 pub use catalogue::catalogue;
 pub use registry::{CustomUnit, UnitRegistry, UnitRegistryError};

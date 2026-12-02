@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc a9d3518409aa790a260f399db7bced613b1338801f222a257be821c1066dc74c # shrinks to case = Anywhere(Vec3(0.0, 0.0, 0.0), Vec3(0.0, 0.0, 0.0)), weight = 0.0
+cc 7c7c1d82bc0b561b3436cb8436afb78bbebc846e79c392cf608a05823c962e12 # shrinks to case = PoleOnLine(Vec3(1.0, 0.0, 0.0), 1.8410228, 1.6080201), weight = 0.0
+cc 689825d468e264677e72d3092eb8a62732cd5ea33c93e30e1dd348bb51d7e152 # shrinks to case = PoleOnLine(Vec3(1.0, 0.0, 0.0), 0.4690464, 0.29348913), weight = 0.0

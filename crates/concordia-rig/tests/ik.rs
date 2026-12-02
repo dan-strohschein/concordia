@@ -316,6 +316,26 @@ fn two_bone_reports_its_fallbacks() {
     );
 }
 
+#[test]
+fn two_bone_pole_on_the_line_after_rounding_is_degenerate() {
+    // 12.4b: the axis to the target normalizes to slightly under 1, so the pole's off-axis part
+    // is a rounding residue along the axis itself. It must count as on the line, or the bend
+    // "direction" points along the axis and the solved bones change length.
+    let (root, mid, tip) = (
+        Vec3::new(0.1, 0.92, 0.0),
+        Vec3::new(0.1, 0.5, 0.0),
+        Vec3::new(0.1, 0.08, 0.0),
+    );
+    let target = root + Vec3::X * 0.469_046_4;
+    let pole = root + Vec3::X * 0.293_489_13;
+    let solved = two_bone(joint(root), joint(mid), joint(tip), target, pole, 1.0).unwrap();
+    assert!(solved.degenerate, "{solved:?}");
+    let upper = solved.mid_position.distance(root);
+    let lower = solved.tip_position.distance(solved.mid_position);
+    assert!((upper - 0.42).abs() < 1e-5, "upper bone {upper}");
+    assert!((lower - 0.42).abs() < 1e-5, "lower bone {lower}");
+}
+
 fn arb_degenerate_point() -> impl Strategy<Value = Vec3> {
     let coord = prop_oneof![
         Just(0.0f32),

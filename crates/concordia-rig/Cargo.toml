@@ -11,12 +11,18 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["physics"]
+# `world::PhysicsRigWorld`: `GroundProbe` through `concordia_physics::PhysicsQueries` (R11).
+physics = ["dep:concordia-physics"]
+
 [dependencies]
 blake3.workspace = true
 concordia-anim.workspace = true
 concordia-api.workspace = true
 concordia-assets.workspace = true
 concordia-core.workspace = true
+concordia-physics = { workspace = true, optional = true }
 concordia-reflect.workspace = true
 concordia-scene.workspace = true
 serde.workspace = true
@@ -24,10 +30,17 @@ serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+concordia-api.workspace = true
+concordia-import-gltf.workspace = true
+concordia-import-model.workspace = true
 criterion.workspace = true
 insta.workspace = true
 proptest.workspace = true
 tempfile.workspace = true
+
+[[test]]
+name = "ground_probe"
+required-features = ["physics"]
 
 [[bench]]
 name = "solve"

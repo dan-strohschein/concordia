@@ -1171,7 +1171,7 @@ expression: "schema_for(Rig::type_info())"
                   "type": "array"
                 },
                 "max_iterations": {
-                  "description": "The most iterations per evaluation.",
+                  "description": "The most iterations per evaluation (default 16; what's left shows in the reach error).",
                   "maximum": 1000.0,
                   "minimum": 1.0,
                   "type": "integer"
@@ -1195,7 +1195,6 @@ expression: "schema_for(Rig::type_info())"
                 "chain",
                 "target",
                 "tolerance",
-                "max_iterations",
                 "weight"
               ],
               "type": "object"
@@ -1227,7 +1226,7 @@ expression: "schema_for(Rig::type_info())"
                   "type": "number"
                 },
                 "max_iterations": {
-                  "description": "The most iterations per evaluation.",
+                  "description": "The most iterations per evaluation (default 16; what's left shows in the reach error).",
                   "maximum": 1000.0,
                   "minimum": 1.0,
                   "type": "integer"
@@ -1251,7 +1250,6 @@ expression: "schema_for(Rig::type_info())"
                 "chain",
                 "target",
                 "tolerance",
-                "max_iterations",
                 "damping_deg",
                 "weight"
               ],
@@ -1597,7 +1595,7 @@ expression: "schema_for(Rig::type_info())"
         },
         {
           "additionalProperties": false,
-          "description": "Casts a ray into the world: hit flag, position and normal (no hit without physics).",
+          "description": "Casts a ray into the world: hit flag, position and normal (no hit without a world).",
           "properties": {
             "GroundProbe": {
               "additionalProperties": false,
@@ -1608,11 +1606,11 @@ expression: "schema_for(Rig::type_info())"
                 },
                 "from": {
                   "$ref": "#/$defs/Input",
-                  "description": "Where the ray starts, in world space."
+                  "description": "Where the ray starts, in component space like every wire (cast through the world)."
                 },
                 "max_distance": {
                   "$ref": "#/$defs/Input",
-                  "description": "The farthest hit in metres."
+                  "description": "The farthest hit in component metres."
                 }
               },
               "required": [

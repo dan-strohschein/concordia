@@ -19,6 +19,15 @@ pub enum RigError {
         /// What to do instead.
         fix: String,
     },
+    /// A unit whose bones or settings can't work on this skeleton (a chain that isn't parent to
+    /// child, a chain too long for the solvers, parallel aim and up axes).
+    #[error("unit {unit:?} can't run on this skeleton: {why}")]
+    BadUnit {
+        /// The unit's name in the rig.
+        unit: String,
+        /// What is wrong, and how to fix it.
+        why: String,
+    },
     /// A name the validated rig should have resolved (an internal mismatch).
     #[error("{what} {name:?} did not resolve after validation")]
     Unresolved {
