@@ -32,6 +32,8 @@ mod m10_perf;
 mod m10_quality;
 #[path = "../gates/m10_scenes.rs"]
 mod m10_scenes;
+#[path = "../gates/m10_smrt.rs"]
+mod m10_smrt;
 #[path = "../gates/m10_temporal.rs"]
 mod m10_temporal;
 #[path = "../gates/m11_live_vfx.rs"]

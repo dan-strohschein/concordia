@@ -38,7 +38,7 @@ pub(crate) use job::{
 pub use ledger::{CasterInput, CasterLedger, CasterState, DYNAMIC_FRAMES, LedgerFrame, caster_box};
 pub(crate) use notices::{ShadowNotices, shadowed_local_lights};
 pub use pool::{PoolError, PoolLayout};
-pub use settings::{ShadowTechnique, Shadows, VsmSettings};
+pub use settings::{ShadowTechnique, Shadows, SoftShadows, VsmSettings};
 pub use stats::ShadowStats;
 pub(crate) use stats::VsmReadback;
 pub use table::{

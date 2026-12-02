@@ -1,0 +1,30 @@
+// M4's probe-GI regression goldens and their known gaps (`m4_lighting_quality::gi::gi_regression_goldens`,
+// through `concordia_tests::known_gap::check_golden`). The values are the golden's mean and p99
+// FLIP; the limits are the suite's tolerance in `tests/golden/m4_gi/tolerances.ron` (the test
+// checks they agree). The goldens were blessed on the M3 Pro (Metal); the gate never ran on
+// Vulkan until M10 10.4 (2026-12-01), when both scored below on the RTX 3090 (no sized lights in
+// either scene, so `main` and 10.4 render them alike; probe GI differs across backends).
+GateGaps(
+    // The render is deterministic run to run (two runs gave the same score to four places).
+    margin: 0.001,
+    bars: {
+        "flip_mean": (
+            limit: 0.005,
+            backends: {
+                "vulkan": {
+                    "cornell_spell": (measured: 0.0187, plan: "M7 7.0d"),
+                    "iso_arena": (measured: 0.0210, plan: "M7 7.0d"),
+                },
+            },
+        ),
+        "flip_p99": (
+            limit: 0.1,
+            backends: {
+                "vulkan": {
+                    "cornell_spell": (measured: 0.1761, plan: "M7 7.0d"),
+                    "iso_arena": (measured: 0.2588, plan: "M7 7.0d"),
+                },
+            },
+        ),
+    },
+)

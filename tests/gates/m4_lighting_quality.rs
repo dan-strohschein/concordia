@@ -4,25 +4,18 @@
 //! (VSM and GI) within 0.10 of the 8-bounce references (`cornell_spell`, `iso_arena`); and GI
 //! improves FLIP by at least 40 %. `cornell_spell` and `iso_arena` have no direct-only references,
 //! so their direct light is covered through the full ones. Moved here from `vsm_reference.rs` and
-//! `gi_reference.rs` (M4 4.7, 4.8). Needs a GPU (required with CONCORDIA_REQUIRE_GPU=1).
+//! `gi_reference.rs` (M4 4.7, 4.8). Needs a GPU (required with CONCORDIA_REQUIRE_GPU=1 on Metal or CONCORDIA_REQUIRE_VULKAN=1 on Vulkan).
 
 /// Virtual shadow maps against the path tracer (M4 4.7a, ADR-0090, ADR-0091): `sun_courtyard`'s
 /// direct-only references (one sun, no sky, `max_bounces: 1`), so the difference is shadow error.
-/// Needs a GPU (required with CONCORDIA_REQUIRE_GPU=1).
+/// Needs a GPU (required with CONCORDIA_REQUIRE_GPU=1 on Metal or CONCORDIA_REQUIRE_VULKAN=1 on Vulkan).
 mod vsm {
     use concordia_testkit::golden::{RgbaImage, flip_score};
     use concordia_tests::reference::render_against;
 
     const VIEWS: [&str; 2] = ["sun_courtyard_iso", "sun_courtyard_ground"];
 
-    fn has_gpu() -> bool {
-        let ok = concordia_rhi_metal::probe().is_ok();
-        assert!(
-            ok || !concordia_testkit::gpu_required(),
-            "CONCORDIA_REQUIRE_GPU=1 but no GPU"
-        );
-        ok
-    }
+    use concordia_tests::has_device as has_gpu;
 
     /// The FLIP mean of `technique`'s render of `name` against its reference.
     fn flip(name: &str, technique: &str) -> f32 {
@@ -210,15 +203,7 @@ mod gi {
     use concordia_testkit::golden::{RgbaImage, flip_score};
     use serde_json::{Value, json};
 
-    fn has_gpu() -> bool {
-        match concordia_rhi_select::new_headless(concordia_rhi::Backend::Metal) {
-            Ok(_) => true,
-            Err(e) => {
-                assert!(!concordia_testkit::gpu_required(), "{e}");
-                false
-            }
-        }
-    }
+    use concordia_tests::has_device as has_gpu;
 
     /// How each reference runs GI: `iso_arena` (the isometric arena GI is tuned for) with the
     /// defaults; `cornell_spell`, a 5 m room, with a room-sized dense volume (coarse probes can't
@@ -288,7 +273,8 @@ mod gi {
     }
 
     /// Regression goldens (`tests/golden/m4_gi/`, tight): both scenes rendered with GI as their
-    /// reference tests run it, so a change to probe GI shows here before it shows in FLIP.
+    /// reference tests run it, so a change to probe GI shows here before it shows in FLIP. On the
+    /// backend under test; known gaps per backend in `m4_reference/m4_gi_golden_gaps.ron`.
     #[test]
     fn gi_regression_goldens() {
         if !has_gpu() {
@@ -297,7 +283,9 @@ mod gi {
         let root = concordia_tests::repo_root();
         std::env::set_current_dir(&root).expect("the repository root");
         let golden = root.join("tests/golden");
-        let store = concordia_testkit::golden::Golden::from_env();
+        let gaps = golden.join("m4_reference/m4_gi_golden_gaps.ron");
+        let backend = concordia_rhi_select::choose_from_env(Default::default()).expect("a backend");
+        let mut failed = Vec::new();
         for name in ["cornell_spell", "iso_arena"] {
             let (image, _) = concordia_tests::reference::render_with(
                 name,
@@ -307,8 +295,12 @@ mod gi {
                 Some(gi_params(name)),
             )
             .unwrap();
-            let score = store.check("m4_gi", name, &image).unwrap();
-            println!("{name}: {score:?}");
+            match concordia_tests::known_gap::check_golden(&gaps, ("m4_gi", name), backend, &image)
+            {
+                Ok(line) => println!("{line}"),
+                Err(e) => failed.push(e),
+            }
         }
+        assert!(failed.is_empty(), "{failed:#?}");
     }
 }

@@ -599,15 +599,20 @@ pub(crate) fn set_gi(
     Ok(gi)
 }
 
-/// Sets the sun's shadow technique for the rest of the session (`render.set_shadows`).
+/// Sets the sun's shadow technique, and sized lights' soft shadows when given, for the rest of the
+/// session (`render.set_shadows`).
 pub(crate) fn set_shadow_technique(
     engine: &mut Engine,
     technique: crate::vsm::ShadowTechnique,
+    soft: Option<crate::vsm::SoftShadows>,
 ) -> Result<(), ApiError> {
     let state = engine
         .state_mut::<RenderState>()
         .ok_or_else(|| ApiError::new(ApiErrorKind::Internal, "the render module has no state"))?;
     state.shadows.technique = technique;
+    if let Some(soft) = soft {
+        state.shadows.vsm.soft_shadows = soft;
+    }
     match &state.thread {
         Some(thread) => thread.set_shadows(state.shadows).map_err(api_error),
         None => Ok(()),

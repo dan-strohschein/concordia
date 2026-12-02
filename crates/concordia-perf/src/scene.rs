@@ -72,6 +72,10 @@ pub struct PerfScene {
     /// The sun's shadow technique to measure with (absent: the project's setting; M4 4.7).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shadows: Option<concordia_render::vsm::ShadowTechnique>,
+    /// Sized lights' soft shadows to measure with, `pcss` or `smrt` (absent: the project's
+    /// setting; M10 10.4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub soft_shadows: Option<concordia_render::vsm::SoftShadows>,
     /// The GI to measure with (absent: the project's setting; M9 9.10).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gi: Option<PerfGi>,
@@ -89,8 +93,8 @@ impl PerfScene {
         Ok(scene)
     }
 
-    /// At least one frame and one key, a drawable size, a field of view in (0, π) and a supported
-    /// upscale.
+    /// At least one frame and one key, a drawable size, a field of view in (0, π), a supported
+    /// upscale, and `shadows` beside `soft_shadows`.
     pub fn validate(&self) -> Result<(), PerfError> {
         let fail = |m: String| Err(PerfError::Invalid(m));
         if self.frames == 0 {
@@ -104,6 +108,9 @@ impl PerfScene {
         }
         if self.path.is_empty() {
             return fail("path needs at least one camera key".into());
+        }
+        if self.soft_shadows.is_some() && self.shadows.is_none() {
+            return fail("soft_shadows needs shadows (render.set_shadows sets both)".into());
         }
         if let Some(t) = self.temporal {
             Upscale::try_from(f64::from(t.upscale))
