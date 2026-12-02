@@ -31,8 +31,13 @@ GateGaps(
             limit: 0.0,
             backends: {
                 "vulkan": {
-                    "glass_hall_moving_crate_csm": (measured: 3.0000, plan: "M7 7.0g"),
-                    "glass_hall_moving_crate_vsm": (measured: 2.4694, plan: "M7 7.0g"),
+                    // Re-recorded in 10.5's follow-up (2026-12-02; was 3.0000 / 2.4694). The frames 4
+                    // after the stop are bitwise those before it (frame hashes, fix against main:
+                    // CSM 103b0ad409a7e75f, VSM ac2e173939c9989a). Only the converged image and the
+                    // control moved: they are now true still convergences, not still rejection's
+                    // clipped steady state. The measured frames didn't change; the baseline was wrong.
+                    "glass_hall_moving_crate_csm": (measured: 4.0467, plan: "M7 7.0g"),
+                    "glass_hall_moving_crate_vsm": (measured: 3.5578, plan: "M7 7.0g"),
                     "lantern_hall_walker_1_vsm": (measured: 13.1698, plan: "M7 7.0h"),
                     "spell_arena_character_0_vsm": (measured: 7.5474, plan: "M7 7.0h"),
                 },

@@ -134,6 +134,8 @@ pub struct Renderer {
     draw_replay: bool,
     /// Last frame's transforms, for motion vectors (4.3b2).
     motion: crate::motion::MotionHistory,
+    /// Frames since lighting could last have changed (gates still rejection; M10 10.5).
+    stillness: crate::temporal::stillness::Stillness,
     /// Read each readback frame's motion vectors (`set_motion_readback`).
     motion_readback: bool,
     /// Draw and read each readback frame's prepass normals (`set_prepass_readback`; M9 9.0b4).
@@ -518,6 +520,7 @@ impl Renderer {
             draw_timers: true,
             draw_replay: false,
             motion: crate::motion::MotionHistory::default(),
+            stillness: crate::temporal::stillness::Stillness::default(),
             motion_readback: false,
             last_motion: None,
             prepass_readback: false,
@@ -1080,6 +1083,7 @@ impl Renderer {
     /// and scene loads (motion vectors, 4.3b2).
     pub fn reset_motion_history(&mut self) {
         self.motion.reset();
+        self.stillness.reset();
         self.histories.iter_mut().for_each(|h| h.forget());
     }
 
@@ -2264,7 +2268,7 @@ impl Renderer {
                 .map_or_else(Vec::new, |m| m.shadows.clone()),
             reuse,
         });
-        self.motion.advance(
+        let moved = self.motion.advance(
             world
                 .draws
                 .iter()
@@ -2273,6 +2277,8 @@ impl Renderer {
             world.skins.iter().map(|s| (s.entity, s.palette.clone())),
             view_proj,
         );
+        let animated = crate::temporal::stillness::animated(world, &self.stats.cloth);
+        self.stillness.observe(world, moved, animated);
         let hzb_view = match (view_mode, &hzb) {
             (crate::ViewMode::hzb, Some(_)) => Some((
                 self.pipelines.hzb_view(device, samples)?,
@@ -3849,7 +3855,9 @@ impl Renderer {
             device: self.device.clone(),
             disocclusion: self.temporal_switches.disocclusion,
             reactive: self.temporal_switches.reactive,
-            still_rejection: self.temporal_switches.still_rejection,
+            // Only while lighting may have changed: a still world keeps its convergence.
+            still_rejection: self.temporal_switches.still_rejection
+                && self.stillness.rejecting(job.max_count),
         };
         let metalfx = job
             .scaler

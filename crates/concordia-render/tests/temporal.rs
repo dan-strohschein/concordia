@@ -420,18 +420,19 @@ fn taa_static_scene_converges_to_ssaa_reference() {
     goldens(&[("fence_taa", &taa), ("fence_no_aa", &aliased)]);
 }
 
-/// The fence yard's TAA after 32 still frames with `switches`: its FLIP against `reference`, and its
-/// flicker over the next 8 frames (testkit's metric over each pixel's luminance).
+/// The fence yard's TAA after 32 still frames with `switches`: the image, its FLIP against
+/// `reference`, and its flicker over the next 8 frames (testkit's metric over each pixel's
+/// luminance).
 fn still_yard(
     r: &mut Renderer,
     scene: &mut Scene,
     reference: &Image,
     switches: concordia_render::temporal::TemporalSwitches,
-) -> (f32, f32) {
+) -> (Image, f32, f32) {
     r.set_temporal_switches(switches);
     let first = converge(r, scene, own(Upscale::X1), 32);
     let score = flip(reference, &first);
-    let mut frames = vec![first];
+    let mut frames = vec![first.clone()];
     for _ in 0..8 {
         frames.push(scene.render(r, YARD.0, YARD.1));
     }
@@ -444,12 +445,14 @@ fn still_yard(
         .collect();
     let flicker = concordia_testkit::flicker::temporal_flicker(&tracks).unwrap();
     r.set_temporal_switches(Default::default());
-    (score.mean, flicker)
+    (first, score.mean, flicker)
 }
 
 /// Still rejection (M10 10.5) rejects history only where it went stale: the still fence yard, with
 /// its sub-pixel wires and poles, converges as with it off (FLIP against the supersampled render
-/// at most 0.002 more) and flickers no more (at most 1.1 × the flicker with it off).
+/// at most 0.002 more), flickers no more (at most 1.1 × the flicker with it off), and, its lighting
+/// unchanged, is the image it is with it off, bit for bit (the distances to the reference alone
+/// can hide a changed image, as M1's gate frame showed).
 #[test]
 fn still_scenes_keep_their_taa_convergence() {
     use concordia_render::temporal::TemporalSwitches;
@@ -460,11 +463,23 @@ fn still_scenes_keep_their_taa_convergence() {
         still_rejection: false,
         ..Default::default()
     };
-    let (flip_before, flicker_before) = still_yard(&mut r, &mut scene, &reference, before);
-    let (flip_after, flicker_after) =
+    let (off, flip_before, flicker_before) = still_yard(&mut r, &mut scene, &reference, before);
+    let (on, flip_after, flicker_after) =
         still_yard(&mut r, &mut scene, &reference, Default::default());
+    let differ = on
+        .rgba
+        .chunks(4)
+        .zip(off.rgba.chunks(4))
+        .filter(|(a, b)| a != b)
+        .count();
     eprintln!(
-        "still fence yard: FLIP {flip_after:.4} (off {flip_before:.4}), flicker {flicker_after:.5} (off {flicker_before:.5})"
+        "still fence yard: FLIP {flip_after:.4} (off {flip_before:.4}), flicker {flicker_after:.5} (off {flicker_before:.5}), {differ} pixels differ from off"
+    );
+    assert_eq!(
+        differ,
+        0,
+        "the still yard with still rejection on against off: FLIP {:?}",
+        flip(&off, &on)
     );
     assert!(
         flip_after <= flip_before + 0.002,
@@ -535,15 +550,25 @@ fn wire_light(image: &Image, reference: &Image, bare: &Image) -> f32 {
 
 /// The wire wall (level wires when the camera moves) under the own TAA for `frames` frames, the
 /// camera sliding up by `pixels` output pixels a frame (across the wires, at their distance): the
-/// last frame's [`wire_light`].
+/// last frame's [`wire_light`]. A box behind the camera moves every frame, so still rejection
+/// (which runs only while something changes) runs while the wires hold still.
 fn wires_under_taa(r: &mut Renderer, pixels: f32, frames: u32) -> f32 {
     let tilted = pixels == 0.0;
     let (mut scene, camera) = wire_wall(true, tilted);
+    let unseen = scene.material("unseen", unlit([1.0, 0.0, 0.0, 1.0]));
+    let behind = Vec3::new(0.0, 0.0, 20.0);
+    let stir = scene.mesh("cube", unseen, behind, Quat::IDENTITY, Vec3::ONE);
     let step = Vec3::new(0.0, pixels / pixels_per_unit(5.0), 0.0);
     r.set_temporal(own(Upscale::X1));
     r.reset_motion_history();
     let mut last = None;
     for f in 0..frames {
+        let mut t = *scene
+            .world
+            .get::<concordia_scene::builtin::Transform>(stir)
+            .unwrap();
+        t.translation = behind + Vec3::X * f as f32;
+        scene.world.insert(stir, t).unwrap();
         let eye = Vec3::new(0.0, 0.0, 5.0) + step * f as f32;
         scene.aim(camera, eye, step * f as f32);
         last = Some(scene.render(r, SMALL.0, SMALL.1));

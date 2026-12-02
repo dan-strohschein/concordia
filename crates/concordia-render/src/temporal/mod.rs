@@ -8,6 +8,7 @@ mod jitter;
 pub(crate) mod metalfx;
 pub(crate) mod own;
 mod settings;
+pub(crate) mod stillness;
 
 use std::num::NonZeroU32;
 
@@ -80,7 +81,8 @@ pub struct TemporalSwitches {
     /// Trust this frame where translucent draws cover (the HDR alpha).
     pub reactive: bool,
     /// Reject stale history on still pixels (M10 10.5): clip it where the lighting changed on a
-    /// continuous surface, and restart it where the surface just stopped moving.
+    /// continuous surface, and restart it where the surface just stopped moving. Runs only while
+    /// something that changes lighting changed within a history's turnover (`stillness`).
     pub still_rejection: bool,
 }
 
