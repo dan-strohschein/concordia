@@ -585,12 +585,48 @@
 
 ---
 
+@const SMOKE_SPRITES
+@purpose The glass hall's casting smoke (M10 10.3b): `Smoke puff`, [`SMOKE_SPRITES`] coincident sprites of alpha...
+@type u32
+@value 4
+@source_file tests/src/shadow_gate.rs
+@source_line 111
+
+---
+
+@const SMOKE_ALPHA
+@purpose Each smoke sprite's alpha
+@type f32
+@value 0.25
+@source_file tests/src/shadow_gate.rs
+@source_line 113
+
+---
+
+@const SMOKE_SIZE
+@purpose Each smoke sprite's width and height in metres
+@type f32
+@value 1.2
+@source_file tests/src/shadow_gate.rs
+@source_line 115
+
+---
+
+@const SMOKE_HEIGHT
+@purpose The smoke's height above the floor
+@type f32
+@value 2.2
+@source_file tests/src/shadow_gate.rs
+@source_line 117
+
+---
+
 @const TINT_RATIO
 @purpose How much a tinted patch's own channel must exceed the opposite one (red over blue under red glass, blue over red...
 @type f32
 @value 1.5
 @source_file tests/src/shadow_gate.rs
-@source_line 426
+@source_line 497
 
 ---
 
@@ -599,7 +635,7 @@
 @type f32
 @value 2.0
 @source_file tests/src/shadow_gate.rs
-@source_line 428
+@source_line 499
 
 ---
 
@@ -1722,7 +1758,7 @@
 @fields
   (alias): ([f32; 3], [f32; 3], f32)
 @source_file tests/src/shadow_gate.rs
-@source_line 109
+@source_line 180
 
 ---
 
@@ -1736,7 +1772,7 @@
   _copy: TempDir — The project copy the engine works on (removed when dropped)
 @methods open, switch, index, builder, call, id, movers, start, place, patch, script, frame, next_frame, shadows
 @source_file tests/src/shadow_gate.rs
-@source_line 129
+@source_line 200
 
 ---
 
@@ -1745,7 +1781,7 @@
 @sig (scene: GateScene, settings: Settings) -> Opened ! dyn Error
 @calls [repo_root, copy_example, concordia-app.Project.load, concordia-app.Project.with_caps_mask, SceneBuilder.open_project, Opened.index]
 @source_file tests/src/shadow_gate.rs
-@source_line 148
+@source_line 219
 
 ---
 
@@ -1754,7 +1790,7 @@
 @sig (mut self, scene: GateScene) -> None ! dyn Error
 @calls [SceneBuilder.call, Opened.index]
 @source_file tests/src/shadow_gate.rs
-@source_line 190
+@source_line 261
 
 ---
 
@@ -1762,7 +1798,7 @@
 @sig (mut self) -> None ! dyn Error
 @calls [SceneBuilder.rows, is_mover]
 @source_file tests/src/shadow_gate.rs
-@source_line 198
+@source_line 269
 
 ---
 
@@ -1770,7 +1806,7 @@
 @purpose The engine on the scene
 @sig (mut self) -> SceneBuilder
 @source_file tests/src/shadow_gate.rs
-@source_line 215
+@source_line 286
 
 ---
 
@@ -1779,7 +1815,7 @@
 @sig (mut self, method: str, params: Value) -> Value ! dyn Error
 @calls [SceneBuilder.call]
 @source_file tests/src/shadow_gate.rs
-@source_line 220
+@source_line 291
 
 ---
 
@@ -1787,7 +1823,7 @@
 @purpose Entity `name`'s id
 @sig (self, name: str) -> Value ! dyn Error
 @source_file tests/src/shadow_gate.rs
-@source_line 225
+@source_line 296
 
 ---
 
@@ -1795,7 +1831,7 @@
 @purpose The movers' names, in order
 @sig (self) -> [str]
 @source_file tests/src/shadow_gate.rs
-@source_line 233
+@source_line 304
 
 ---
 
@@ -1803,7 +1839,7 @@
 @purpose Where mover `name` started
 @sig (self, name: str) -> [f32; 3] ! dyn Error
 @source_file tests/src/shadow_gate.rs
-@source_line 238
+@source_line 309
 
 ---
 
@@ -1812,7 +1848,7 @@
 @sig (mut self, name: str, at: [f32; 3]) -> None ! dyn Error
 @calls [Opened.id, SceneBuilder.call]
 @source_file tests/src/shadow_gate.rs
-@source_line 246
+@source_line 317
 
 ---
 
@@ -1821,7 +1857,7 @@
 @sig (mut self, name: str, component: str, patch: Value) -> None ! dyn Error
 @calls [Opened.id, SceneBuilder.call]
 @source_file tests/src/shadow_gate.rs
-@source_line 257
+@source_line 328
 
 ---
 
@@ -1830,7 +1866,7 @@
 @sig (mut self, k: u32) -> None ! dyn Error
 @calls [Opened.movers, scripted, Opened.start, Opened.place]
 @source_file tests/src/shadow_gate.rs
-@source_line 267
+@source_line 338
 
 ---
 
@@ -1839,7 +1875,7 @@
 @sig (mut self, size: (u32, u32), view: Value?, mode: str?) -> RgbaImage ! dyn Error
 @calls [SceneBuilder.screenshot]
 @source_file tests/src/shadow_gate.rs
-@source_line 277
+@source_line 348
 
 ---
 
@@ -1848,7 +1884,7 @@
 @sig (mut self, size: (u32, u32), view: Value?, history: u64) -> RgbaImage ! dyn Error
 @calls [SceneBuilder.screenshot]
 @source_file tests/src/shadow_gate.rs
-@source_line 295
+@source_line 366
 
 ---
 
@@ -1857,7 +1893,7 @@
 @sig (mut self) -> Value ! dyn Error
 @calls [SceneBuilder.call]
 @source_file tests/src/shadow_gate.rs
-@source_line 309
+@source_line 380
 
 ---
 
@@ -2793,12 +2829,38 @@
 
 ---
 
+@fn smoke_puff
+@purpose Where the smoke puff stands: on the sun's line through the amber window's floor patch
+@sig () -> [f32; 3]
+@calls [sun_patch]
+@source_file tests/src/shadow_gate.rs
+@source_line 120
+
+---
+
+@fn smoke_through
+@purpose The light the smoke lets through (analytic: the path tracer has no particles): its sprites stack on the sun's line,...
+@sig () -> f32
+@source_file tests/src/shadow_gate.rs
+@source_line 129
+
+---
+
+@fn smoke_lets_through
+@purpose The light the glass hall's smoke puff lets through to the floor under it, per channel and as luminance (the amber...
+@sig (o: Opened) -> ([f32; 3], f32) ! dyn Error
+@calls [Opened.builder, SceneBuilder.rows, Opened.call, sun_patch, shadow_gate::view, SceneBuilder.screenshot, floor_pixels, mean_rgb, luminance]
+@source_file tests/src/shadow_gate.rs
+@source_line 139
+
+---
+
 @fn shadow_gate::project
 @purpose The repository's absolute path to the project
 @sig () -> PathBuf
 @calls [repo_root]
 @source_file tests/src/shadow_gate.rs
-@source_line 112
+@source_line 183
 
 ---
 
@@ -2806,7 +2868,7 @@
 @purpose Whether a device runs here (the environment's backend probes)
 @sig () -> bool
 @source_file tests/src/shadow_gate.rs
-@source_line 117
+@source_line 188
 
 ---
 
@@ -2814,7 +2876,7 @@
 @purpose The message of a gate item that needs a later M10 step
 @sig (step: str, what: str) -> str
 @source_file tests/src/shadow_gate.rs
-@source_line 123
+@source_line 194
 
 ---
 
@@ -2822,7 +2884,7 @@
 @purpose Whether entity `name` moves in the scripted sequence (walkers, characters, moving lights and the moving glass)
 @sig (name: str) -> bool
 @source_file tests/src/shadow_gate.rs
-@source_line 139
+@source_line 210
 
 ---
 
@@ -2830,7 +2892,7 @@
 @purpose Where a mover that started at `start` is at frame `k` of the scripted sequence: a slow back-and-forth along x of 1.2...
 @sig (start: [f32; 3], i: usize, k: u32) -> [f32; 3]
 @source_file tests/src/shadow_gate.rs
-@source_line 316
+@source_line 387
 
 ---
 
@@ -2838,7 +2900,7 @@
 @purpose A free view as `capture.screenshot` takes it: from `eye` to `target`, `fov_y_degrees` high
 @sig (eye: [f32; 3], target: [f32; 3], fov_y_degrees: f32) -> Value
 @source_file tests/src/shadow_gate.rs
-@source_line 323
+@source_line 394
 
 ---
 
@@ -2847,7 +2909,7 @@
 @sig ((eye,target,fov_y_degrees): Looking, size: (u32, u32), point: [f32; 3]) -> (u32, u32)?
 @calls [concordia-render.View.project]
 @source_file tests/src/shadow_gate.rs
-@source_line 330
+@source_line 401
 
 ---
 
@@ -2856,7 +2918,7 @@
 @sig (image: RgbaImage, pixels: [(u32, u32)]) -> [f32; 3]?
 @calls [concordia-testkit.RgbaImage.width, shadow_gate::srgb_to_linear, concordia-testkit.RgbaImage.pixels]
 @source_file tests/src/shadow_gate.rs
-@source_line 350
+@source_line 421
 
 ---
 
@@ -2864,7 +2926,7 @@
 @purpose Relative luminance of linear `rgb`
 @sig (rgb: [f32; 3]) -> f32
 @source_file tests/src/shadow_gate.rs
-@source_line 365
+@source_line 436
 
 ---
 
@@ -2872,7 +2934,7 @@
 @purpose An 8-bit sRGB value as linear
 @sig (c: u8) -> f32
 @source_file tests/src/shadow_gate.rs
-@source_line 370
+@source_line 441
 
 ---
 
@@ -2881,7 +2943,7 @@
 @sig (view: Looking, size: (u32, u32), centre: [f32; 3], half: [f32; 2], n: u32) -> [(u32, u32)]
 @calls [pixel_of]
 @source_file tests/src/shadow_gate.rs
-@source_line 381
+@source_line 452
 
 ---
 
@@ -2890,7 +2952,7 @@
 @sig (o: Opened) -> (bool, str)
 @calls [Opened.frame, shadow_gate::view, floor_pixels, sun_patch, mean_rgb, tinted_and_lit]
 @source_file tests/src/shadow_gate.rs
-@source_line 405
+@source_line 476
 
 ---
 
@@ -2899,7 +2961,7 @@
 @sig (red: [f32; 3], blue: [f32; 3], shade: [f32; 3]) -> bool
 @calls [luminance]
 @source_file tests/src/shadow_gate.rs
-@source_line 432
+@source_line 503
 
 ---
 

@@ -12,6 +12,11 @@ export type RendererDesc =
       Sprite: {
         blend: Blend;
         /**
+         * Writes its coverage into the lights' transmittance layers, so it shades what lies
+         * behind it from a light (M10 10.3b; off by default; never with `Additive`).
+         */
+        cast_shadows?: boolean;
+        /**
          * The `Float4` attribute multiplying the material's color and alpha (unwritten: white).
          */
         color_attr?: string;

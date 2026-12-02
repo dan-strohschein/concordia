@@ -168,3 +168,12 @@ fn editing_a_module_asset_reimports_the_effects_using_it() {
     let r: AssetRef = format!("asset:{}", effect.id).parse().unwrap();
     assert!(db.load::<Effect>(&r, AssetKind::VfxEffect).is_ok());
 }
+
+/// The importer's version is part of the DDC key. It became 2 when sprites' `cast_shadows` joined
+/// the postcard artifact (M10 10.3b), so an artifact of the old layout is imported again rather
+/// than decoded short.
+#[test]
+fn effect_importer_version_follows_the_artifact_layout() {
+    use concordia_assets::Importer;
+    assert_eq!(EffectImporter::default().version(), 2);
+}

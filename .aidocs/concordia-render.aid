@@ -5888,12 +5888,13 @@
 
 @fn Renderer.prepare_vsm
 @purpose Plans the frame's virtual shadow maps for the sun travelling along `dir`, seen by `view` with (unjittered) `view_proj` at `height` scene pixels. Inputs: the shadow-casting bounds, PCF radius, a texel footprint per metre (perspective) or fixed (orthographic), each caster's ledger state, the local-light candidates, and the soft-shadow angular radius with a frame-index seed (only while temporal is on). Buffers are kept by `frame` [src: crates/concordia-render/src/renderer.rs:2405-2463]
-@sig (mut self, world: RenderWorld, placements: [Placement], (view,dir,view_proj,height,pipelines): (CameraView, Vec3, Mat4, NonZeroU32, VsmPipelines), (up,frame): (Uploads, FrameResources)) -> VsmJob ! RenderError
-@calls [Renderer.caster_states, local_candidates, eye, world_bounds, concordia-render/temporal.HistoryKey.id, sun_casts, concordia-render/temporal.Temporal.is_on, concordia-render/vsm.VsmJob.prepare, FrameResources.keep, concordia-render/vsm.CacheState.last_reset]
+@sig (mut self, world: RenderWorld, (placements,particles): ([Placement], [CasterBounds]), (view,dir,view_proj,height,pipelines): (CameraView, Vec3, Mat4, NonZeroU32, VsmPipelines), blended: [Vec4], (up,frame): (Uploads, FrameResources)) -> VsmJob ! RenderError
+@calls [caster_boxes, Renderer.caster_states, local_candidates, eye, world_bounds, concordia-render/sparx.CasterBounds.sphere, concordia-render/temporal.HistoryKey.id, sun_casts, concordia-render/temporal.Temporal.is_on, concordia-render/vsm.VsmJob.prepare, FrameResources.keep, concordia-render/vsm.CacheState.last_reset]
 @source_file crates/concordia-render/src/renderer.rs
 @source_line 2392
 @errors Errors from `VsmJob::prepare` [src: crates/concordia-render/src/renderer.rs:2451-2458]
 @post The VSM cache is keyed per view (`current` view key id, 0 when none) [src: crates/concordia-render/src/renderer.rs:2434]
+@note M10 10.3b (Layer 1, not re-checked): the casters' bounds include the casting particles' emitter boxes (`caster_boxes`), and their spheres go to `JobIn.particles` (dynamic pages while caching)
 
 ---
 
@@ -5916,11 +5917,28 @@
 
 @fn Renderer.prepare_shadows
 @purpose Cascades, settings and shadow maps when the first directional light casts shadows (CSM path; only called when VSM does not run). Ok(None) when the first light has no shadow settings [src: crates/concordia-render/src/renderer.rs:1441-1444] [src: crates/concordia-render/src/renderer.rs:2547-2569]
-@sig (mut self, world: RenderWorld, placements: [Placement], view: CameraView, aspect: f32, sun_dir: Vec3) -> ([Cascade], CascadeSettings, [(Texture, u32)])? ! RenderError
-@calls [world_bounds, fit_cascades, ShadowMaps.ensure]
+@sig (mut self, world: RenderWorld, (placements,particles): ([Placement], [CasterBounds]), view: CameraView, aspect: f32, sun_dir: Vec3) -> ([Cascade], CascadeSettings, [(Texture, u32)])? ! RenderError
+@calls [world_bounds, caster_boxes, fit_cascades, ShadowMaps.ensure]
 @source_file crates/concordia-render/src/renderer.rs
 @source_line 2539
 @errors `fit_cascades` and `ShadowMaps::ensure` errors with `?` [src: crates/concordia-render/src/renderer.rs:2557-2568]
+
+---
+
+@fn Renderer.particle_shadows
+@purpose The particles' draws into the lights' transmittance layers (M10 10.3b): over the cascades' layers, or binned to the VSM pages due this frame (dynamic ones when caching)
+@sig (mut self, (device,up,frame): (dyn Device, Uploads, FrameResources), casters: [ParticleCaster], (vsm,pipelines): (VsmJob?, VsmCasters?), tables: (u32, u32)) -> ParticleShadows? ! RenderError
+@calls [concordia-render/sparx.Particles.shadow_pipelines, Pipelines.compiler, concordia-render/vsm.views_in_range, concordia-rhi.Device.buffer_index, concordia-render/vsm.UnitBins.prepare, FrameResources.keep]
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 2412
+
+---
+
+@fn caster_boxes
+@purpose Every shadow caster's object box and world matrix: the casting draws, then the casting particles' emitter bounds (M10 10.3b), so the shadow volume holds them
+@sig (world: RenderWorld, placements: [Placement], particles: [CasterBounds]) -> impl Iterator[Item=((Vec3, Vec3), Mat4)]
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 4402
 
 ---
 
@@ -10005,9 +10023,19 @@
 
 ---
 
+@type ShadowTextures
+@kind alias
+@purpose The graph textures of a frame's cascades: what the forward pass samples, and each cascade's transmittance layer (its depth and optical depth; none without a layer)
+@fields
+  (alias): ([GraphTexture], [(GraphTexture, GraphTexture)])
+@source_file crates/concordia-render/src/shadow_pass.rs
+@source_line 223
+
+---
+
 @fn add_shadow_passes
-@purpose One depth pass per cascade; returns the graph textures the forward pass samples
-@sig (graph: RenderGraph, job: ShadowJob) -> [GraphTexture]
+@purpose One depth pass per cascade, and with a transmittance layer two more (the blended casters' nearest depth, then their optical depth); returns the graph textures the forward pass samples and the layers' (particles add to them later, M10 10.3b)
+@sig (graph: RenderGraph, job: ShadowJob) -> ShadowTextures
 @calls [concordia-render/graph.RenderGraph.import_texture, concordia-render/graph.RenderGraph.add_pass_recorded, concordia-rhi.CommandList.push, concordia-render/graph.PassContext.texture, ShadowPush.bytes, BucketDraw.commands]
 @source_file crates/concordia-render/src/shadow_pass.rs
 @source_line 134

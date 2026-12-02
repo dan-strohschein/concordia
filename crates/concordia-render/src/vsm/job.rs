@@ -42,6 +42,9 @@ pub(crate) struct JobIn<'a> {
     pub(crate) soft: (f32, u32),
     /// The blended casters' world spheres (M10 10.3: lights reaching one get a transmittance layer).
     pub(crate) blended: Vec<Vec4>,
+    /// Casting particles' world spheres (M10 10.3b): drawn every frame, so their pages are
+    /// dynamic while caching.
+    pub(crate) particles: Vec<Vec4>,
 }
 
 /// What virtual shadow maps keep between frames: the pool and its owners, the depth range, the
@@ -176,6 +179,8 @@ impl VsmJob {
             // Uncached, every caster draws into the static pages (4.7a's frame, the oracle).
             verdict.dynamic.clear();
             verdict.dynamic_spheres.clear();
+        } else {
+            verdict.dynamic_spheres.extend_from_slice(&input.particles);
         }
         let origins: Vec<IVec2> = clipmap.levels.iter().map(|l| l.origin_page()).collect();
         let previous = match (reset, view.origins.len() == origins.len()) {
@@ -548,7 +553,7 @@ pub(crate) fn add_render_pass(graph: &mut RenderGraph, draws: CasterDraws) {
 }
 
 /// Fragment writes of the pool before the composite's and `forward`'s reads and the next draws.
-fn pool_written(pool: &[Buffer]) -> concordia_rhi::Command {
+pub(crate) fn pool_written(pool: &[Buffer]) -> concordia_rhi::Command {
     use concordia_rhi::{Access, AccessFlags, BufferBarrier, Layout, Stages};
     let access = |stages, access| Access {
         stages,

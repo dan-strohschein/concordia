@@ -327,6 +327,85 @@ fn fog_inscatter_is_shadowed() {
     }
 }
 
+/// Casting smoke shades the fog's in-scatter (M10 10.3b mutation follow-up): [`scattering_scene`]
+/// without its lamp and plate, a row of nearly opaque smoke sprites where the plate was. With
+/// `cast_shadows` the fog under the row is darker than with the same sprites not casting, under
+/// CSM and VSM (the particles' layer is drawn before fog injects).
+#[test]
+fn particle_shadows_shade_the_fog() {
+    let Some(mut r) = renderer() else {
+        return;
+    };
+    let mask = concordia_rhi::CapsMask {
+        fragment_atomics: true,
+        ..Default::default()
+    };
+    let Some(mut masked) = common::renderer_masked(&mask) else {
+        return;
+    };
+    r.set_shadows(concordia_render::vsm::ShadowTechnique::vsm);
+    let scene = |casts: bool| {
+        let mut s = scattering_scene();
+        let gone: Vec<_> = s
+            .world
+            .entity_ids_sorted()
+            .into_iter()
+            .filter(|&e| s.world.get::<concordia_render::PointLight>(e).is_some())
+            .chain(
+                s.world
+                    .entity_ids_sorted()
+                    .into_iter()
+                    .filter(|&e| s.world.get::<concordia_assets::MeshRenderer>(e).is_some())
+                    .skip(1),
+            )
+            .collect();
+        gone.into_iter().for_each(|e| s.world.despawn(e).unwrap());
+        let white = s.material("smoke", unlit([1.0; 4]));
+        let sprites = common::sparx::Sprites {
+            count: 11,
+            start: Vec3::new(-15.0, 4.0, -3.0),
+            step: Vec3::new(3.0, 0.0, 0.0),
+            size: [3.4, 3.4],
+            even: [0.6, 0.6, 0.6, 0.95],
+            odd: [0.6, 0.6, 0.6, 0.95],
+            renderer: format!(
+                "blend: PremultipliedAlpha, lighting: Unlit, facing: Camera, sort: None, \
+                 cast_shadows: {casts}"
+            ),
+            ..Default::default()
+        };
+        let effect = sprites.add_edited(&mut s, &white, "smoke", |t| {
+            t.replace(
+                "bounds: (min: (-20.0, -20.0, -20.0), max: (20.0, 20.0, 20.0))",
+                "bounds: (min: (-17.0, 2.0, -5.0), max: (17.0, 6.0, -1.0))",
+            )
+        });
+        common::sparx::play(
+            &mut s,
+            &effect,
+            Vec3::ZERO,
+            common::sparx::fresh_generation(),
+        );
+        s
+    };
+    for (technique, r) in [
+        (concordia_render::vsm::ShadowTechnique::vsm, &mut r),
+        (concordia_render::vsm::ShadowTechnique::csm, &mut masked),
+    ] {
+        common::sparx::steps(r, 1, 1);
+        let shaded = scene(true).render(r, SIZE, SIZE);
+        assert_eq!(r.stats().shadows.technique, technique);
+        common::sparx::steps(r, 1, 1);
+        let open = scene(false).render(r, SIZE, SIZE);
+        let (a, b) = (
+            mean(&shaded, SIZE / 2..SIZE, 0..SIZE).x,
+            mean(&open, SIZE / 2..SIZE, 0..SIZE).x,
+        );
+        eprintln!("{technique:?}: fog under casting smoke {a}, not casting {b}");
+        assert!(a < 0.9 * b, "{technique:?}: casting {a} vs not {b}");
+    }
+}
+
 /// [`scattering_scene`] with its plate a translucent screen (blended, orange, alpha 0.5) and no
 /// point light: the sun reaches the fog under it through the screen's transmittance layer.
 fn screen_scene() -> Scene {

@@ -20,6 +20,7 @@ Until M10 every shadow caster wrote depth whole: a blended surface shadowed as i
 - VSM's layer doubles the pool's memory per page while any light has one (two words beside one); the CSM layer adds two textures per cascade. Both are allocated only with blended casters in range. A sparse layer (pages only where blended casters draw) is an M7 option.
 - VSM quantizes optical depth to 1/64 stop (0.55% per caster); CSM sums in half floats. Both treat 16 stops as none through.
 - 10.3b's seam: particles add coverage by writing optical depth into the same layers (the CSM target's additive blend, VSM's `vsm_layer_write`); the plan's lights already ask whether a blended caster is in range, so particle bounds join `LayerPlan::new`'s spheres.
+  *Amended (2026-12-01, M10 10.3b):* built so, for sprites that opt in (`cast_shadows`, off by default, never additive). A sprite casts as a quad facing the light, with its unlit colour's hue × (1 − alpha). Particles inside a casting volume read its whole sum (the layer keeps one depth), so lit casting smoke shades itself more than a volume would; opacity or deep shadow maps would fix it.
 
 ## Alternatives considered
 - **Stochastic coloured shadow maps** (McGuire & Enderton): one layer, but noisy and needing temporal filtering; deterministic sums are simpler and keep cached frames equal to uncached ones.
