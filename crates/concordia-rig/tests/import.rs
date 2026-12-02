@@ -13,19 +13,20 @@ use concordia_core::id::DeterministicIdGen;
 use concordia_rig::{Rig, RigImporter, read_rig};
 use support::EXAMPLE;
 
-/// Writes a skin artifact (`skin/0`) from a `*.bones.txt` file of bone names, one per line.
+/// Writes a skin artifact (`skin/0`) from a `*.bones.txt` file of bone names, one per line;
+/// `*.clip.txt` writes the same bytes as a clip, which is no skeleton.
 #[derive(Debug)]
-struct BoneListImporter;
+struct BoneListImporter(AssetKind, &'static str, &'static [&'static str]);
 
 impl Importer for BoneListImporter {
     fn name(&self) -> &'static str {
-        "bones"
+        self.1
     }
     fn version(&self) -> u32 {
         1
     }
     fn extensions(&self) -> &'static [&'static str] {
-        &["bones.txt"]
+        self.2
     }
     fn default_settings(&self) -> serde_json::Value {
         serde_json::json!({})
@@ -45,7 +46,7 @@ impl Importer for BoneListImporter {
         output.artifacts.insert(
             "skin/0".into(),
             Artifact {
-                kind: AssetKind::Skin,
+                kind: self.0,
                 bytes: encode(&skin)?,
             },
         );
@@ -57,7 +58,16 @@ fn project() -> (tempfile::TempDir, AssetDb) {
     let dir = tempfile::tempdir().unwrap();
     let mut db = AssetDb::new(dir.path(), Box::new(DeterministicIdGen::new(7))).unwrap();
     db.register(Arc::new(RigImporter::default()));
-    db.register(Arc::new(BoneListImporter));
+    db.register(Arc::new(BoneListImporter(
+        AssetKind::Skin,
+        "bones",
+        &["bones.txt"],
+    )));
+    db.register(Arc::new(BoneListImporter(
+        AssetKind::Clip,
+        "clipbones",
+        &["clip.txt"],
+    )));
     (dir, db)
 }
 
@@ -140,4 +150,34 @@ fn rig_import_checks_bones_against_an_imported_skeleton() {
     };
     assert!(reason.contains("/units/leg_l/TwoBoneIk/tip"), "{reason}");
     assert!(reason.contains("did you mean `foot_l`?"), "{reason}");
+}
+
+#[test]
+fn rig_import_refuses_a_skeleton_that_is_not_a_skin() {
+    let (dir, mut db) = project();
+    write(
+        dir.path(),
+        "anim/body.clip.txt",
+        "root\nthigh_l\nshin_l\nfoot_l\nspine_2\nneck\nhead",
+    );
+    let clip = db.import(Path::new("anim/body.clip.txt")).unwrap();
+    let rig = EXAMPLE.replace(
+        "asset:0193d1a0-0000-7000-8000-000000000001#skin/0",
+        &format!("asset:{}#skin/0", clip.id),
+    );
+    write(dir.path(), "anim/rigs/biped.rig.ron", &rig);
+    let AssetError::Import { reason, .. } =
+        db.import(Path::new("anim/rigs/biped.rig.ron")).unwrap_err()
+    else {
+        panic!("an import error");
+    };
+    assert!(reason.contains("is a Clip, not a skin"), "{reason}");
+}
+
+#[test]
+fn rig_importer_claims_rig_ron_files_only() {
+    let importer = RigImporter::default();
+    assert_eq!(importer.name(), "rig");
+    assert_eq!(importer.extensions(), &["rig.ron"]);
+    assert_eq!(importer.version(), 1);
 }
