@@ -366,7 +366,7 @@ Principles applied: subscription-first (the engine provides tools and the agents
       - CameraComponent/CineCameraComponent (filmback → FOV)
       - collision (simple shapes, complex-as-simple → `TriMesh`), simulate-physics bodies, physical materials, collision channels/profiles → layers
       - AudioComponent with a SoundWave (a SoundCue is reported, and its first wave is used if it is trivial)
-    - Fog, post-process, sky atmosphere and volumetric clouds become report entries **(refine against M4 render features)**.
+    - Fog, post-process, sky atmosphere and volumetric clouds become report entries **(refine against M4 render features)**; post-process settings (bloom, exposure, grading, depth of field) map onto M16's camera settings once M16 lands (ADR-0018), as Godot's `WorldEnvironment` glow and adjustments will (M16 16.7).
   - **Material graph → PBR** (`material_graph.rs`), applied as ordered rules:
     1. material-instance parameters with recognized names on a known parent pattern;
     2. root inputs traced through `Constant*`, `VectorParameter`/`ScalarParameter`, `TextureSample`/`TextureSampleParameter2D` (+ `ComponentMask` → channel), `Multiply` by constant (→ factor), `TextureCoordinate` tiling (→ UV transform), `OneMinus` (→ invert);
