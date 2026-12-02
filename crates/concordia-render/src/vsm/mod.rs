@@ -11,6 +11,7 @@ mod job;
 mod layer;
 mod ledger;
 pub mod local;
+mod notices;
 mod pool;
 mod settings;
 mod stats;
@@ -36,6 +37,7 @@ pub(crate) use job::{
     pool_written,
 };
 pub use ledger::{CasterInput, CasterLedger, CasterState, DYNAMIC_FRAMES, LedgerFrame, caster_box};
+pub(crate) use notices::{ShadowNotices, shadowed_local_lights};
 pub use pool::{PoolError, PoolLayout};
 pub use settings::{ShadowTechnique, Shadows, VsmSettings};
 pub use stats::ShadowStats;

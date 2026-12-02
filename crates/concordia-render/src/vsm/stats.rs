@@ -66,6 +66,9 @@ pub struct ShadowStats {
     pub local_lights_shadowed: u64,
     /// Shadowed spot and point lights beyond `max_local_lights` (shaded unshadowed).
     pub local_lights_dropped: u64,
+    /// Shadowed spot and point lights left unshadowed because `vsm` fell back to CSM, which
+    /// shadows only the sun (M10 S2; 0 when CSM was asked for).
+    pub local_lights_unshadowed_by_fallback: u64,
     /// The local lights' pages some pixel asked for.
     pub local_pages_requested: u64,
     /// The local lights' requested pages that hold a physical page.

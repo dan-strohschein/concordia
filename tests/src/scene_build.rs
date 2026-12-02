@@ -1,6 +1,7 @@
 //! Building example scenes through the Engine API (the `*_build` tools): an engine on a project
 //! with one session as a named tool actor, materials by name, blocks, generated meshes, cameras and
-//! fresh scene files. Shared by `lighting_build` (M4) and `photon_build` (M9).
+//! fresh scene files, written materials, queries and screenshots. Shared by `lighting_build` (M4),
+//! `photon_build` (M9), `sparx_build` (M11), `shadows_build` and M10's gate (`shadow_gate`).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -51,6 +52,12 @@ impl SceneBuilder {
         Self::open_on(loaded, actor, client)
     }
 
+    /// Opens the loaded project `loaded` (its manifest possibly changed, e.g. `[render.vsm]
+    /// cache` off for M10's oracle) as `actor`, introducing the session as `client`.
+    pub fn open_project(loaded: concordia_app::Project, actor: &str, client: &str) -> Result<Self> {
+        Self::open_on(loaded, actor, client)
+    }
+
     fn open_on(loaded: concordia_app::Project, actor: &str, client: &str) -> Result<Self> {
         let project = loaded.root.clone();
         let mut engine = Engine::new(loaded.engine_config()?).map_err(|e| format!("{e:?}"))?;
@@ -95,6 +102,61 @@ impl SceneBuilder {
         Ok(())
     }
 
+    /// Imports `path` (project-relative); its `asset:` ref.
+    pub fn import(&mut self, path: &str) -> Result<String> {
+        let actor = self.actor.clone();
+        let out = self.call("asset.import", json!({"path": path, "actor": actor}))?;
+        let id = out["id"].as_str().ok_or("an asset id")?;
+        Ok(format!("asset:{id}"))
+    }
+
+    /// Writes and imports `materials/<name>.material.ron`, one slab with `alpha` (`Opaque`,
+    /// `Blend`, `Mask(cutoff: …)`), so [`SceneBuilder::material`] names it; its ref.
+    pub fn write_material(
+        &mut self,
+        name: &str,
+        alpha: &str,
+        unlit: bool,
+        slab: &Slab,
+    ) -> Result<String> {
+        let path = format!("materials/{name}.material.ron");
+        std::fs::write(self.project.join(&path), slab.material_text(alpha, unlit))?;
+        let reference = self.import(&path)?;
+        self.materials.insert(path, reference.clone());
+        Ok(reference)
+    }
+
+    /// Every row of `query.run` with components `with` (all pages).
+    pub fn rows(&mut self, with: &[&str]) -> Result<Vec<Value>> {
+        let mut rows = Vec::new();
+        let mut cursor: Option<String> = None;
+        loop {
+            let mut params = json!({"with": with, "limit": 1000});
+            if let Some(c) = &cursor {
+                params["cursor"] = json!(c);
+            }
+            let page = self.call("query.run", params)?;
+            rows.extend(page["rows"].as_array().cloned().unwrap_or_default());
+            match page["next_cursor"].as_str() {
+                Some(c) => cursor = Some(c.to_owned()),
+                None => return Ok(rows),
+            }
+        }
+    }
+
+    /// `capture.screenshot` with `params` (width, height, view, view_mode…; no UI), decoded.
+    pub fn screenshot(
+        &mut self,
+        mut params: Value,
+    ) -> Result<concordia_testkit::golden::RgbaImage> {
+        use base64::Engine as _;
+        params["ui"] = json!(false);
+        let shot = self.call("capture.screenshot", params)?;
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(shot["image"]["data_base64"].as_str().unwrap_or_default())?;
+        Ok(concordia_testkit::golden::RgbaImage::from_png(&bytes)?)
+    }
+
     /// The asset ref of material `name` (`materials/<name>.material.ron`, imported).
     pub fn material(&self, name: &str) -> String {
         self.materials[&format!("materials/{name}.material.ron")].clone()
@@ -130,6 +192,52 @@ impl SceneBuilder {
         size: [f32; 3],
     ) -> Result<()> {
         self.place(name, "builtin:mesh/cube", material, at, size)
+    }
+
+    /// A closed room of `size` (inside) on the floor at y = 0, walls `wall` thick; the
+    /// ceiling is left out when `roof` is false (the caller builds its own).
+    pub fn room(&mut self, size: [f32; 3], wall: f32, roof: bool) -> Result<()> {
+        let [w, h, d] = size;
+        let (hw, hd) = (w / 2.0, d / 2.0);
+        self.block(
+            "Floor",
+            "floor",
+            [0.0, -wall / 2.0, 0.0],
+            [w + 2.0 * wall, wall, d + 2.0 * wall],
+        )?;
+        if roof {
+            self.block(
+                "Ceiling",
+                "plaster",
+                [0.0, h + wall / 2.0, 0.0],
+                [w + 2.0 * wall, wall, d + 2.0 * wall],
+            )?;
+        }
+        self.block(
+            "North wall",
+            "plaster",
+            [0.0, h / 2.0, -hd - wall / 2.0],
+            [w + 2.0 * wall, h, wall],
+        )?;
+        self.block(
+            "South wall",
+            "plaster",
+            [0.0, h / 2.0, hd + wall / 2.0],
+            [w + 2.0 * wall, h, wall],
+        )?;
+        self.block(
+            "West wall",
+            "plaster",
+            [-hw - wall / 2.0, h / 2.0, 0.0],
+            [wall, h, d],
+        )?;
+        self.block(
+            "East wall",
+            "plaster",
+            [hw + wall / 2.0, h / 2.0, 0.0],
+            [wall, h, d],
+        )?;
+        Ok(())
     }
 
     /// Generates a mesh with `gen.run` (recipe in its sidecar); its mesh ref.
@@ -192,5 +300,82 @@ impl SceneBuilder {
             }, "actor": actor}),
         )?;
         Ok(())
+    }
+}
+
+/// One slab's inputs for [`SceneBuilder::write_material`].
+#[derive(Debug, Clone)]
+pub struct Slab {
+    /// Base colour and alpha.
+    pub color: [f32; 4],
+    /// Roughness.
+    pub roughness: f32,
+    /// Base colour texture (an `asset:` ref).
+    pub color_texture: Option<String>,
+    /// Emitted colour.
+    pub emissive: [f32; 3],
+    /// Emission strength.
+    pub emissive_strength: f32,
+    /// Emission texture (an `asset:` ref).
+    pub emissive_texture: Option<String>,
+}
+
+impl Default for Slab {
+    fn default() -> Self {
+        Self {
+            color: [1.0; 4],
+            roughness: 0.8,
+            color_texture: None,
+            emissive: [0.0; 3],
+            emissive_strength: 1.0,
+            emissive_texture: None,
+        }
+    }
+}
+
+impl Slab {
+    /// The material file's text: this slab with `alpha`, lit unless `unlit`.
+    fn material_text(&self, alpha: &str, unlit: bool) -> String {
+        let texture = |t: &Option<String>| match t {
+            Some(t) => format!("Some(\"{t}\")"),
+            None => "None".to_owned(),
+        };
+        let [r, g, bl, a] = self.color;
+        let [er, eg, eb] = self.emissive;
+        format!(
+            "Material(
+    alpha_mode: {alpha},
+    double_sided: true,
+    nodes: {{
+        \"surface\": Slab((
+            base_color: ({r:?}, {g:?}, {bl:?}, {a:?}),
+            base_color_texture: {},
+            emissive: ({er:?}, {eg:?}, {eb:?}),
+            emissive_strength: {:?},
+            emissive_texture: {},
+            fuzz: None,
+            haze: None,
+            metallic: 0.0,
+            metallic_roughness_texture: None,
+            normal_scale: 1.0,
+            normal_texture: None,
+            occlusion_strength: 1.0,
+            occlusion_texture: None,
+            roughness: {:?},
+            specular: 0.5,
+            subsurface: None,
+            thin_film: None,
+            transmittance: (0.0, 0.0, 0.0),
+        )),
+    }},
+    root: \"surface\",
+    unlit: {unlit},
+)
+",
+            texture(&self.color_texture),
+            self.emissive_strength,
+            texture(&self.emissive_texture),
+            self.roughness,
+        )
     }
 }

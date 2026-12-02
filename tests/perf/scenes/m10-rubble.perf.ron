@@ -1,0 +1,23 @@
+PerfScene(
+    fov_y: 0.8,
+    frames: 300,
+    gi: Some((
+        technique: off,
+    )),
+    height: 720,
+    path: [
+        (
+            eye: (-1.5, 2.2, 6.2),
+            target: (0.3, 0.1, 2.8),
+        ),
+        (
+            eye: (-1.0, 2.2, 6.4),
+            target: (0.3, 0.1, 2.8),
+        ),
+    ],
+    project: "../../../examples/m10-shadows",
+    scene: "scenes/rubble.scene.ron",
+    shadows: Some(vsm),
+    warmup_frames: 120,
+    width: 1280,
+)

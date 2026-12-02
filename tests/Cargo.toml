@@ -87,6 +87,10 @@ name = "photon_build"
 path = "tools/photon_build.rs"
 
 [[bin]]
+name = "shadows_build"
+path = "tools/shadows_build.rs"
+
+[[bin]]
 name = "sparx_build"
 path = "tools/sparx_build.rs"
 

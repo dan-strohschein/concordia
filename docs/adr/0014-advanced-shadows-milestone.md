@@ -1,5 +1,5 @@
 # ADR-0014: Advanced shadows milestone (M10): tiled shadow atlas
-- Status: Proposed (author's direction, 2026-11-20; amended 2026-11-27 by M4 4.7c and ADR-0091: VSM is the default local-light tier, the atlas its fallback)
+- Status: Superseded by ADR-0220 (2026-12-01: the tiled atlas is dropped; M10 covers the shadow gaps M4–M9 left). Was Proposed (author's direction, 2026-11-20; amended 2026-11-27 by M4 4.7c and ADR-0091: VSM is the default local-light tier, the atlas its fallback)
 - Date: 2026-11-20
 - Builds on: ADR-0040 (renderer), M1's cascaded sun shadows and clustered punctual lights; relates to M4's virtual shadow maps (Phase 4.7) and ADR-0100 (meshlets)
 

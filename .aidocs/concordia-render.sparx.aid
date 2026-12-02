@@ -1352,7 +1352,7 @@
   sphere: Vec4 — The emitter's world sphere
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-render/src/sparx/shadow.rs
-@source_line 82
+@source_line 85
 
 ---
 
@@ -1375,7 +1375,7 @@
 @methods bytes, of
 @implements [Debug, Clone, Copy, Default, PartialEq, Eq]
 @source_file crates/concordia-render/src/sparx/shadow.rs
-@source_line 100
+@source_line 103
 
 ---
 
@@ -1383,7 +1383,7 @@
 @purpose The push constant bytes
 @sig (self) -> bytes
 @source_file crates/concordia-render/src/sparx/shadow.rs
-@source_line 144
+@source_line 147
 
 ---
 
@@ -1391,7 +1391,7 @@
 @purpose A caster's push for `cascade` with the frame's `(frame, materials)` blocks
 @sig (c: ParticleCaster, (frame,materials): (u32, u32), cascade: u32) -> SparxShadowPush
 @source_file crates/concordia-render/src/sparx/shadow.rs
-@source_line 165
+@source_line 168
 
 ---
 
@@ -1405,7 +1405,7 @@
 @methods create
 @implements [Debug, Clone, Copy]
 @source_file crates/concordia-render/src/sparx/shadow.rs
-@source_line 183
+@source_line 186
 
 ---
 
@@ -1414,7 +1414,7 @@
 @sig (device: dyn Device, compiler: dyn ShaderCompiler) -> ShadowPipelines ! RenderError
 @calls [concordia-render.compile, concordia-rhi.Device.create_graphics_pipeline]
 @source_file crates/concordia-render/src/sparx/shadow.rs
-@source_line 191
+@source_line 194
 
 ---
 
@@ -1428,7 +1428,7 @@
 @methods draws
 @implements [Debug, Clone]
 @source_file crates/concordia-render/src/sparx/shadow.rs
-@source_line 243
+@source_line 246
 
 ---
 
@@ -1437,7 +1437,7 @@
 @sig (self, pipeline: Pipeline, cascade: u32) -> [Command]
 @calls [SparxShadowPush.of, SparxShadowPush.bytes]
 @source_file crates/concordia-render/src/sparx/shadow.rs
-@source_line 253
+@source_line 256
 
 ---
 
@@ -1451,7 +1451,7 @@
   written: [Buffer] — The pool and layer buffers the draws write (barriered for `forward` and later frames)
 @methods units, pushes
 @source_file crates/concordia-render/src/sparx/shadow.rs
-@source_line 331
+@source_line 334
 
 ---
 
@@ -1459,7 +1459,7 @@
 @purpose The units of `casters` in the views `views(sphere)` gives each (sun levels, then local maps' mips), in caster order,...
 @sig (casters: [ParticleCaster], views: fn(Vec4) -> [u32], dynamic: bool) -> ([Unit], [DrawSpan])
 @source_file crates/concordia-render/src/sparx/shadow.rs
-@source_line 344
+@source_line 347
 
 ---
 
@@ -1468,7 +1468,7 @@
 @sig (device: dyn Device, casters: [ParticleCaster], bins: UnitBins, tables: (u32, u32)) -> [bytes] ! RenderError
 @calls [concordia-rhi.Device.buffer_index, SparxShadowPush.of, SparxShadowPush.bytes]
 @source_file crates/concordia-render/src/sparx/shadow.rs
-@source_line 370
+@source_line 373
 
 ---
 
@@ -1480,7 +1480,7 @@
   | Pages(PageCasters) — Into the VSM layer's pages
 @methods add_passes
 @source_file crates/concordia-render/src/sparx/shadow.rs
-@source_line 426
+@source_line 429
 
 ---
 
@@ -1489,7 +1489,7 @@
 @sig (self, graph: RenderGraph, layers: [(GraphTexture, GraphTexture)]) -> None
 @calls [add_cascade_passes, add_page_pass]
 @source_file crates/concordia-render/src/sparx/shadow.rs
-@source_line 435
+@source_line 438
 
 ---
 
@@ -2388,7 +2388,7 @@
 @sig (graph: RenderGraph, layers: [(GraphTexture, GraphTexture)], casters: CascadeCasters) -> None
 @calls [concordia-render/graph.RenderGraph.add_pass_recorded, concordia-rhi.CommandList.push, concordia-render/graph.PassContext.texture, CascadeCasters.draws]
 @source_file crates/concordia-render/src/sparx/shadow.rs
-@source_line 271
+@source_line 274
 
 ---
 
@@ -2397,7 +2397,7 @@
 @sig (graph: RenderGraph, casters: PageCasters) -> None
 @calls [concordia-render/graph.RenderGraph.add_pass_recorded, concordia-render/vsm.UnitBins.commands, concordia-rhi.CommandList.push, concordia-render/vsm.pool_written]
 @source_file crates/concordia-render/src/sparx/shadow.rs
-@source_line 395
+@source_line 398
 
 ---
 

@@ -408,6 +408,11 @@ export interface ShadowStats {
    */
   local_lights_shadowed: number;
   /**
+   * Shadowed spot and point lights left unshadowed because `vsm` fell back to CSM, which
+   * shadows only the sun (M10 S2; 0 when CSM was asked for).
+   */
+  local_lights_unshadowed_by_fallback: number;
+  /**
    * The local lights' requested pages that hold a physical page.
    */
   local_pages_allocated: number;

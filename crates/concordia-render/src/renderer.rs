@@ -43,7 +43,7 @@ pub const MAX_SIZE: u32 = 8192;
 const HISTORY_IDLE_FRAMES: u64 = 120;
 
 /// The offscreen view still captures settle in (`render_settled`).
-const CAPTURE_VIEW: u64 = u64::MAX;
+pub(crate) const CAPTURE_VIEW: u64 = u64::MAX;
 
 /// A frame's temporal resolve: the view's textures and this frame's parameters (M4 4.6).
 struct TemporalJob {
@@ -216,6 +216,8 @@ pub struct Renderer {
     invalid_representations: std::collections::BTreeSet<EntityId>,
     /// Entities warned about a `Static` mobility hint that doesn't hold (VSM, 4.7b).
     hint_warned: std::collections::BTreeSet<EntityId>,
+    /// Shadow losses logged once (the CSM fallback's and the local-light limit's; M10 S2).
+    shadow_notices: crate::vsm::ShadowNotices,
 }
 
 /// A presented frame the GPU may still be working on.
@@ -561,6 +563,7 @@ impl Renderer {
             unskinnable: std::collections::BTreeSet::new(),
             invalid_representations: std::collections::BTreeSet::new(),
             hint_warned: std::collections::BTreeSet::new(),
+            shadow_notices: Default::default(),
         })
     }
 
@@ -656,6 +659,23 @@ impl Renderer {
             .and_then(|()| self.render_with(world, assets, request, callbacks));
         self.offscreen = selected;
         settled
+    }
+
+    /// [`Renderer::render_with`] continuing offscreen view `view`'s temporal history: `frames`
+    /// (at least one) at the pose, returning the last; the selected view is restored after.
+    pub fn render_continued(
+        &mut self,
+        world: &RenderWorld,
+        assets: &mut dyn AssetSource,
+        request: &RenderRequest,
+        (view, frames, callbacks): (u64, u32, FrameCallbacks),
+    ) -> Result<Image, RenderError> {
+        let selected = std::mem::replace(&mut self.offscreen, view);
+        let rendered = (1..frames.max(1))
+            .try_for_each(|_| self.render(world, assets, request).map(drop))
+            .and_then(|()| self.render_with(world, assets, request, callbacks));
+        self.offscreen = selected;
+        rendered
     }
 
     /// How many frames [`Renderer::render_settled`] renders for `request` (`frames`, or a jitter
@@ -1381,7 +1401,7 @@ impl Renderer {
         });
         let index = |b: Buffer| device.buffer_index(b).map(|i| i.0);
         let vsm_on = self.vsm_runs(world);
-        self.note_shadows(vsm_on);
+        self.note_shadows(world, vsm_on);
         // The camera prepass runs for virtual shadow maps or what GI reads, with the normals target
         // when GI, the `prepass_normals` view or a readback asks (M9 9.0b4).
         let needs = self.gi.needs();
@@ -2705,6 +2725,8 @@ impl Renderer {
         s.casters_dynamic = job.dynamic.len() as u64;
         s.local_lights_shadowed = job.local_lights.iter().flatten().count() as u64;
         s.local_lights_dropped = job.local_dropped as u64;
+        self.shadow_notices
+            .dropped(job.local_dropped, self.vsm_settings.max_local_lights);
         s.static_hint_moved = job.static_hint_moved.len() as u64;
         for (entity, mesh, _) in &job.static_hint_moved {
             if self.hint_warned.insert(*entity) {
@@ -3040,8 +3062,9 @@ impl Renderer {
         self.gi.surface_cache()
     }
 
-    /// Records the frame's shadow technique in the stats (page counts arrive with the readback).
-    fn note_shadows(&mut self, vsm_on: bool) {
+    /// Records the frame's shadow technique in the stats (page counts arrive with the readback),
+    /// and the local lights the CSM fallback leaves unshadowed (counted, and logged once; S2).
+    fn note_shadows(&mut self, world: &RenderWorld, vsm_on: bool) {
         use crate::vsm::ShadowTechnique;
         let s = &mut self.stats.shadows;
         s.requested = self.shadow_technique;
@@ -3071,6 +3094,11 @@ impl Renderer {
                 reason: s.reason.take(),
                 ..Default::default()
             };
+        }
+        if let Some(reason) = s.reason.clone() {
+            let lights = crate::vsm::shadowed_local_lights(&world.punctual);
+            s.local_lights_unshadowed_by_fallback = lights.len() as u64;
+            self.shadow_notices.fallback(&reason, &lights);
         }
     }
 
