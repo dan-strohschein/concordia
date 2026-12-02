@@ -344,3 +344,105 @@ fn material_is_a_registered_type_for_schema_get() {
         "a material is not a component"
     );
 }
+
+/// The material the asset database serves for `id` (from its derived data).
+fn served(fx: &mut Fixture, id: &str) -> concordia_assets::Material {
+    let reference: concordia_assets::AssetRef = format!("asset:{id}").parse().unwrap();
+    fx.engine
+        .state_mut::<concordia_assets::AssetDb>()
+        .unwrap()
+        .load_material(&reference)
+        .unwrap()
+}
+
+#[test]
+fn undo_of_a_document_edit_reimports_it() {
+    let mut fx = Fixture::new(None);
+    fx.ok(
+        "session.open",
+        json!({"client": "test", "actor": "agent:test"}),
+    );
+    fx.ok(
+        "scene.new",
+        json!({"path": "scenes/a.scene.ron", "name": "A"}),
+    );
+    fx.write(PATH, M1_TEXT);
+    let id = fx.ok("asset.import", json!({"path": PATH}))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let before = served(&mut fx, &id);
+    let ctx = concordia_api::CallCtx {
+        session: fx.session,
+        actor: Some("agent:test".parse().unwrap()),
+        now: std::time::Instant::now(),
+    };
+    fx.engine
+        .write_text(&ctx, "material.edit", PATH, ".material.ron", CAR_PAINT)
+        .unwrap();
+    let after = served(&mut fx, &id);
+    assert_ne!(
+        after, before,
+        "the commit re-imported it (no file watcher here)"
+    );
+    fx.ok("txn.undo", json!({}));
+    assert_eq!(served(&mut fx, &id), before, "the undo re-imported it");
+    fx.ok("txn.redo", json!({}));
+    assert_eq!(served(&mut fx, &id), after, "the redo re-imported it");
+}
+
+#[test]
+fn reimported_documents_are_published_with_the_actor_that_changed_each() {
+    let dir = tempfile::tempdir().unwrap();
+    let module = Arc::new(AssetsModule::new(dir.path()));
+    let mut config = EngineConfig::new(dir.path());
+    config.threads = NonZeroUsize::MIN;
+    config.modules = vec![module.clone()];
+    let mut engine = Engine::new(config).unwrap();
+    let session = engine.open_session();
+    let mut fx = Fixture {
+        engine,
+        session,
+        dir,
+    };
+    let seen: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let sink = Arc::clone(&seen);
+    fx.engine.set_event_sink(
+        fx.session,
+        Box::new(move |event| sink.lock().unwrap().push(event)),
+    );
+    fx.write(PATH, M1_TEXT);
+    fx.write("b.material.ron", M1_TEXT);
+    fx.ok("asset.import", json!({"path": PATH}));
+    fx.ok("asset.import", json!({"path": "b.material.ron"}));
+    fx.ok("events.subscribe", json!({"topics": ["asset"]}));
+    let change = |path: &str, actor: &str| concordia_command::DocumentChange {
+        path: path.to_owned(),
+        actor: actor.parse().unwrap(),
+    };
+    use concordia_api::EngineModule;
+    module.documents_changed(
+        &mut fx.engine,
+        &[change(PATH, "agent:a"), change("b.material.ron", "human:b")],
+    );
+    let mut events: Vec<(String, String)> = seen
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            let p = &e["params"];
+            (
+                p["path"].as_str().unwrap().to_owned(),
+                p["actor"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    events.sort();
+    assert_eq!(
+        events,
+        [
+            ("b.material.ron".to_owned(), "human:b".to_owned()),
+            (PATH.to_owned(), "agent:a".to_owned()),
+        ]
+    );
+}

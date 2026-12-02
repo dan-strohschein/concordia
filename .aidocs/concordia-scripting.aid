@@ -6,7 +6,6 @@
 @purpose The scripts engine module (M2 phase 2.6d, ADR-0061/0062): a project's gameplay modules, configured by `[scripts]` in...
 @depends [concordia-api, concordia-api/methods, concordia-core, concordia-graph, concordia-graph-script, concordia-graph/ir, concordia-script, concordia-script-guest, concordia-script-native, concordia-script-wasm, concordia-terra, concordia-terra-sim]
 @aid_version 0.2
-@code_version git:7dcac1de
 
 ---
 
@@ -24,7 +23,7 @@
 @type str
 @value "scripts.emit_logs"
 @source_file crates/concordia-scripting/src/module.rs
-@source_line 20
+@source_line 21
 
 ---
 
@@ -284,7 +283,7 @@
 
 @fn GraphApply.call
 @sig (engine: Engine, ctx: CallCtx, p: GraphApplyParams) -> GraphApplyResult ! ApiError
-@calls [concordia-api.Engine.project_file, read_file, parse, concordia-graph.new_graph, concordia-graph.fresh_id, concordia-graph.apply_edits, invalid, concordia-api.ApiError.at, concordia-graph.write_graph, concordia-api.Engine.write_text, concordia-graph-script.engine_library, concordia-api.Engine.registry, reload, graph_module_name]
+@calls [concordia-api.Engine.project_file, read_file, parse, concordia-graph.new_graph, concordia-graph.fresh_id, concordia-graph.apply_edits, invalid, concordia-api.ApiError.at, concordia-graph.write_graph, concordia-api.Engine.write_text, concordia-graph-script.engine_library, concordia-api.Engine.registry, concordia-api.CallCtx.actor, take_document_reload, reload, graph_module_name]
 @trait_impl Method
 @source_file crates/concordia-scripting/src/graph_api.rs
 @source_line 359
@@ -326,7 +325,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-scripting/src/graph_api.rs
-@source_line 406
+@source_line 452
 
 ---
 
@@ -335,7 +334,7 @@
 @calls [invalid, concordia-api.ApiError.at, concordia-api/methods.EntityRef.resolve, concordia-api.Engine.world, concordia-api.Engine.state, concordia-api.Engine.step_play]
 @trait_impl Method
 @source_file crates/concordia-scripting/src/graph_api.rs
-@source_line 435
+@source_line 481
 
 ---
 
@@ -348,7 +347,7 @@
   ticks: u32 — Ticks to step (1 to 600)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-scripting/src/graph_api.rs
-@source_line 411
+@source_line 457
 
 ---
 
@@ -360,7 +359,7 @@
   world_hash: str — The play world's hash after stepping
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-scripting/src/graph_api.rs
-@source_line 422
+@source_line 468
 
 ---
 
@@ -369,10 +368,10 @@
 @purpose Loads a project's gameplay modules, runs their processors in play and serves `script.reload`.
 @fields
   handle: Handle
-@methods fmt, new, link, name, register_types, methods, fingerprints, engine_state, start_play_in
+@methods fmt, new, link, name, documents_changed, register_types, methods, fingerprints, engine_state, start_play_in
 @implements [Debug, EngineModule]
 @source_file crates/concordia-scripting/src/module.rs
-@source_line 24
+@source_line 25
 
 ---
 
@@ -381,7 +380,7 @@
 @calls [Handle.lock, Scripts.sources]
 @trait_impl Debug
 @source_file crates/concordia-scripting/src/module.rs
-@source_line 29
+@source_line 30
 
 ---
 
@@ -390,7 +389,7 @@
 @sig (config: ScriptsConfig) -> ScriptsModule
 @calls [Handle.new, concordia-script.TestBackend.new]
 @source_file crates/concordia-scripting/src/module.rs
-@source_line 38
+@source_line 39
 
 ---
 
@@ -399,7 +398,7 @@
 @sig [M: Module](self) -> ScriptsModule
 @calls [Handle.lock, concordia-script-guest.Module.describe]
 @source_file crates/concordia-scripting/src/module.rs
-@source_line 46
+@source_line 47
 
 ---
 
@@ -407,7 +406,17 @@
 @sig (self) -> str
 @trait_impl EngineModule
 @source_file crates/concordia-scripting/src/module.rs
-@source_line 57
+@source_line 58
+
+---
+
+@fn ScriptsModule.documents_changed
+@purpose A graph file changed by an edit, undo, redo or abort reloads its module
+@sig (self, engine: Engine, changes: [DocumentChange]) -> None
+@calls [graph_document_changed]
+@trait_impl EngineModule
+@source_file crates/concordia-scripting/src/module.rs
+@source_line 63
 
 ---
 
@@ -417,7 +426,7 @@
 @calls [Handle.lock, Scripts.sources, Scripts.load, concordia-script.ScriptHost.load, Scripts.adopt]
 @trait_impl EngineModule
 @source_file crates/concordia-scripting/src/module.rs
-@source_line 63
+@source_line 71
 
 ---
 
@@ -426,7 +435,7 @@
 @calls [concordia-api.MethodInfo.of]
 @trait_impl EngineModule
 @source_file crates/concordia-scripting/src/module.rs
-@source_line 88
+@source_line 96
 
 ---
 
@@ -436,7 +445,7 @@
 @calls [Handle.lock, concordia-script.ScriptHost.desc, Source.backend]
 @trait_impl EngineModule
 @source_file crates/concordia-scripting/src/module.rs
-@source_line 104
+@source_line 112
 
 ---
 
@@ -444,7 +453,7 @@
 @sig (self) -> dyn Any + Send?
 @trait_impl EngineModule
 @source_file crates/concordia-scripting/src/module.rs
-@source_line 118
+@source_line 126
 
 ---
 
@@ -454,7 +463,7 @@
 @calls [Handle.lock, compiled_templates, concordia-script.ScriptHost.enable_all, concordia-script.ScriptHost.processors, concordia-api.Engine.registry, concordia-api.ApiError.new, concordia-terra.system]
 @trait_impl EngineModule
 @source_file crates/concordia-scripting/src/module.rs
-@source_line 123
+@source_line 131
 
 ---
 
@@ -587,6 +596,7 @@
   linked_names: [str]
   loaded: [Loaded]
   failed: [(Source, str)] — Sources that failed to load, with why (reported by `script.reload`).
+  document_reloads: dict[str, (bool, str?)] — The last reload each changed graph document caused, by path: (reloaded, why not)
 @methods load, load_file, graph, wasm, sources, adopt
 @source_file crates/concordia-scripting/src/state.rs
 @source_line 57
@@ -598,7 +608,7 @@
 @sig (mut self, source: Source, registry: TypeRegistry) -> Build ! str
 @calls [concordia-script.TestBackend.load, ScriptEntry.file, graph_module_name, Scripts.graph, concordia-graph-script.GraphBackend.load_graph, Scripts.load_file, concordia-script.ScriptModule.describe, native_fingerprint]
 @source_file crates/concordia-scripting/src/state.rs
-@source_line 102
+@source_line 105
 
 ---
 
@@ -606,7 +616,7 @@
 @sig (mut self, entry: ScriptEntry) -> Arc[dyn ScriptModule] ! str
 @calls [ScriptEntry.file, Scripts.wasm, concordia-script-wasm.WasmBackend.load, concordia-script-native.check_module_source, concordia-script-native.NativeBackend.load]
 @source_file crates/concordia-scripting/src/state.rs
-@source_line 159
+@source_line 162
 
 ---
 
@@ -615,7 +625,7 @@
 @sig (mut self) -> GraphBackend ! str
 @calls [concordia-graph-script.GraphBackend.new, concordia-graph-script.Mode.default]
 @source_file crates/concordia-scripting/src/state.rs
-@source_line 180
+@source_line 183
 
 ---
 
@@ -624,7 +634,7 @@
 @sig (mut self) -> WasmBackend ! str
 @calls [concordia-script-wasm.WasmBackend.new, concordia-script-wasm.WasmConfig.default, concordia-core.Ddc.new]
 @source_file crates/concordia-scripting/src/state.rs
-@source_line 190
+@source_line 193
 
 ---
 
@@ -632,7 +642,7 @@
 @purpose Every configured source: script files in order, linked modules, then graphs (which may use the others' types)
 @sig (self) -> [Source]
 @source_file crates/concordia-scripting/src/state.rs
-@source_line 205
+@source_line 208
 
 ---
 
@@ -640,7 +650,7 @@
 @purpose Keeps a successfully loaded build's graph module, under its module name
 @sig (mut self, name: str, graph: Arc[GraphModule]?) -> None
 @source_file crates/concordia-scripting/src/state.rs
-@source_line 230
+@source_line 233
 
 ---
 
@@ -652,7 +662,7 @@
 @methods new, lock
 @implements [Clone]
 @source_file crates/concordia-scripting/src/state.rs
-@source_line 73
+@source_line 75
 
 ---
 
@@ -660,14 +670,14 @@
 @sig (config: ScriptsConfig, linked: TestBackend) -> Handle
 @calls [concordia-script-native.NativeBackend.new]
 @source_file crates/concordia-scripting/src/state.rs
-@source_line 76
+@source_line 78
 
 ---
 
 @fn Handle.lock
 @sig (self) -> MutexGuard[Scripts]
 @source_file crates/concordia-scripting/src/state.rs
-@source_line 91
+@source_line 94
 
 ---
 
@@ -677,7 +687,7 @@
 @fields
   0: Handle
 @source_file crates/concordia-scripting/src/state.rs
-@source_line 97
+@source_line 100
 
 ---
 
@@ -741,12 +751,39 @@
 
 ---
 
+@fn graph_document_changed
+@purpose After the command log changed graph document `path` (an edit, undo, redo or abort): reloads its module when the...
+@sig (engine: Engine, path: str, actor: Actor) -> None
+@calls [reload_if_clean, concordia-api.Engine.state]
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 395
+
+---
+
+@fn reload_if_clean
+@purpose Reloads the module of the graph at `path` if it exists and checks clean (a broken or deleted graph keeps the last...
+@sig (engine: Engine, path: str, actor: str) -> (bool, str?)
+@calls [read_file, parse, concordia-graph-script.engine_library, concordia-api.Engine.registry, concordia-api.Engine.project_file, reload, graph_module_name]
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 410
+
+---
+
+@fn take_document_reload
+@purpose The reload the last change of `path` caused (none recorded: not reloaded)
+@sig (engine: Engine, path: str) -> (bool, str?)
+@calls [concordia-api.Engine.state]
+@source_file crates/concordia-scripting/src/graph_api.rs
+@source_line 430
+
+---
+
 @fn reload
 @purpose Reloads module `name` if it is configured: (reloaded, why not)
-@sig (engine: Engine, ctx: CallCtx, name: str) -> (bool, str?)
-@calls [concordia-api.Engine.state, concordia-api.CallCtx.actor, reload_graph]
+@sig (engine: Engine, actor: str, name: str) -> (bool, str?)
+@calls [concordia-api.Engine.state, reload_graph]
 @source_file crates/concordia-scripting/src/graph_api.rs
-@source_line 391
+@source_line 438
 
 ---
 
@@ -755,7 +792,7 @@
 @sig (engine: Engine) -> Templates ! ApiError
 @calls [concordia-api.Engine.template_catalog, concordia-terra-sim.TemplateCatalog.iter, concordia-api.Engine.registry]
 @source_file crates/concordia-scripting/src/module.rs
-@source_line 155
+@source_line 163
 
 ---
 
@@ -832,4 +869,4 @@
 @purpose A graph module's name: its file's, without `.graph.ron` (`graphs/enemy.graph.ron` → `enemy`)
 @sig (file: Path) -> str
 @source_file crates/concordia-scripting/src/state.rs
-@source_line 220
+@source_line 223

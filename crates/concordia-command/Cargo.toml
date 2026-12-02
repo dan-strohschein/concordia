@@ -12,6 +12,7 @@ publish.workspace = true
 concordia-core.workspace = true
 concordia-terra.workspace = true
 concordia-reflect.workspace = true
+blake3.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -21,6 +22,9 @@ insta.workspace = true
 proptest.workspace = true
 regex.workspace = true
 tempfile.workspace = true
+
+[target.'cfg(unix)'.dev-dependencies]
+libc = "0.2.191"
 
 [lints]
 workspace = true

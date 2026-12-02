@@ -327,8 +327,25 @@ impl Engine {
             before,
             after: Some(text.to_owned()),
         };
-        self.commit_edits(ctx, label, vec![op])?;
-        Ok(true)
+        let committed = self.commit_edits(ctx, label, vec![op]);
+        self.notify_documents();
+        committed.map(|()| true)
+    }
+
+    /// Tells every module which documents the command log changed since the last call (an
+    /// edit, undo, redo or abort), so imports and reloads follow every change the same way.
+    pub(crate) fn notify_documents(&mut self) {
+        let Some(changes) = self
+            .scene
+            .as_mut()
+            .map(|scene| scene.log.take_changed_documents())
+            .filter(|changes| !changes.is_empty())
+        else {
+            return;
+        };
+        for module in self.modules.clone() {
+            module.documents_changed(self, &changes);
+        }
     }
 
     /// The open scene's committed (not undone) edits of document `path`, oldest first: who made
@@ -474,7 +491,12 @@ impl Engine {
     pub fn close_session(&mut self, session: SessionId) {
         self.sessions.remove(&session);
         self.events.remove(session);
-        self.abort_held(|hold| hold.session == session, "session_closed");
+        self.abort_held(
+            |hold| hold.session == session,
+            "session_closed",
+            Instant::now(),
+        );
+        self.notify_documents();
     }
 
     /// Calls `method` for `session`.
@@ -487,6 +509,7 @@ impl Engine {
         self.poll(Instant::now());
         let before = crate::events::Marker::of(self, method);
         let result = crate::method::dispatch(self, session, method, params);
+        self.notify_documents();
         if let Ok(value) = &result {
             crate::events::publish_after(self, method, &before, value);
         }
@@ -508,7 +531,12 @@ impl Engine {
     /// Housekeeping: expires transactions, advances a playing simulation, then polls modules.
     pub fn poll(&mut self, now: Instant) {
         let timeout = self.config.txn_timeout;
-        self.abort_held(|hold| now.duration_since(hold.since) >= timeout, "timeout");
+        self.abort_held(
+            |hold| now.duration_since(hold.since) >= timeout,
+            "timeout",
+            now,
+        );
+        self.notify_documents();
         let mut advanced = false;
         if let Some(play) = self.play.as_mut().filter(|p| p.playing) {
             let real = now.saturating_duration_since(play.last);
@@ -554,17 +582,23 @@ impl Engine {
         Some(self.config.txn_timeout.saturating_sub(hold.since.elapsed()))
     }
 
-    fn abort_held(&mut self, matches: impl Fn(&TxnHold) -> bool, reason: &str) {
+    /// Aborts the held transaction `matches` selects; a refused abort is held again from `now`.
+    fn abort_held(&mut self, matches: impl Fn(&TxnHold) -> bool, reason: &str, now: Instant) {
         let Some(scene) = self.scene.as_mut() else {
             return;
         };
-        if scene.hold.as_ref().is_some_and(&matches) {
-            scene.hold = None;
-            if let Err(e) = scene
-                .log
-                .abort(&mut scene.world, &mut self.registry, reason)
-            {
-                tracing::error!(error = %e, reason, "failed to abort transaction");
+        let Some(hold) = scene.hold.filter(&matches) else {
+            return;
+        };
+        scene.hold = None;
+        if let Err(e) = scene
+            .log
+            .abort(&mut scene.world, &mut self.registry, reason)
+        {
+            tracing::error!(error = %e, reason, "failed to abort transaction");
+            if scene.log.open_txn().is_some() {
+                // Refused whole (a file changed outside the engine): try again a timeout later.
+                scene.hold = Some(TxnHold { since: now, ..hold });
             }
         }
     }

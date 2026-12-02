@@ -9,12 +9,22 @@ use concordia_terra::{World, WorldHash};
 use crate::actor::Author;
 use std::sync::Arc;
 
-use crate::apply::{ApplyError, Docs, apply, reapply, revert};
+use crate::actor::Actor;
+use crate::apply::{Docs, RunError, apply, reapply, revert};
 use crate::documents::Documents;
 use crate::error::CommandError;
 use crate::journal::{Event, JOURNAL_VERSION, Journal, JournalEntry};
 use crate::op::{AppliedOp, EditOp};
 use crate::txn::{EntryKind, History, HistoryEntry, OpenTxn, Transaction};
+
+/// A document an apply, undo, redo or abort wrote, and the actor it is attributed to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocumentChange {
+    /// Project-relative path.
+    pub path: String,
+    /// Who changed it.
+    pub actor: Actor,
+}
 
 /// Transactions, linear undo/redo and the optional persisted journal.
 #[derive(Debug, Default)]
@@ -27,6 +37,7 @@ pub struct CommandLog {
     next_seq: u64,
     stale: Option<String>,
     documents: Option<Arc<dyn Documents>>,
+    changed: Vec<DocumentChange>,
 }
 
 impl CommandLog {
@@ -41,6 +52,11 @@ impl CommandLog {
     /// Reads and writes document ops' files through `documents` (M4 4.10c).
     pub fn attach_documents(&mut self, documents: Arc<dyn Documents>) {
         self.documents = Some(documents);
+    }
+
+    /// The documents changed since the last call, with who changed each (oldest first).
+    pub fn take_changed_documents(&mut self) -> Vec<DocumentChange> {
+        std::mem::take(&mut self.changed)
     }
 
     /// Persists every future event to `journal`.
@@ -111,14 +127,19 @@ impl CommandLog {
         let index = open.ops.len();
         match apply(world, reg, docs_of(&self.documents), &op) {
             Ok(inverse) => {
-                open.ops.push(AppliedOp { op, inverse });
+                let actor = open.author.actor.clone();
+                self.note_changed(std::iter::once(&op), &actor);
+                if let Some(open) = self.open.as_mut() {
+                    open.ops.push(AppliedOp { op, inverse });
+                }
                 Ok(())
             }
-            Err(source) => {
+            Err(source) => match self.abort(world, reg, "op_failed") {
+                // A refused rollback leaves the transaction open and whole: report why.
+                Err(refused) if self.open.is_some() => Err(refused),
                 // The failure is the error to report; a journal problem while recording the abort is secondary.
-                let _ = self.abort(world, reg, "op_failed");
-                Err(source.op_failed(index))
-            }
+                _ => Err(source.op_failed(index)),
+            },
         }
     }
 
@@ -142,7 +163,8 @@ impl CommandLog {
         }
         if let Err(e) = self.record(commit_event(&txn), &txn.author) {
             revert(world, reg, docs_of(&self.documents), &txn.ops)
-                .map_err(ApplyError::inconsistent)?;
+                .map_err(RunError::inconsistent)?;
+            self.note_changed(edits(&txn.ops), &txn.author.actor);
             return Err(e);
         }
         let id = txn.id;
@@ -152,7 +174,8 @@ impl CommandLog {
         Ok(id)
     }
 
-    /// Rolls back and closes the open transaction, journaling `reason`.
+    /// Rolls back and closes the open transaction, journaling `reason`. All or nothing: if an
+    /// op can't be reverted (a file changed outside the engine), the transaction stays open and whole.
     pub fn abort(
         &mut self,
         world: &mut World,
@@ -160,8 +183,14 @@ impl CommandLog {
         reason: &str,
     ) -> Result<(), CommandError> {
         let open = self.open.take().ok_or(CommandError::NoOpenTxn)?;
-        revert(world, reg, docs_of(&self.documents), &open.ops)
-            .map_err(ApplyError::inconsistent)?;
+        match revert(world, reg, docs_of(&self.documents), &open.ops) {
+            Ok(()) => self.note_changed(edits(&open.ops), &open.author.actor),
+            Err(RunError::Refused(e)) => {
+                self.open = Some(open);
+                return Err(e.into());
+            }
+            Err(broken) => return Err(broken.into()),
+        }
         let event = Event::Abort {
             txn: open.id,
             actor: open.author.actor.clone(),
@@ -186,6 +215,7 @@ impl CommandLog {
         let hash_before = world.state_hash()?;
         let inverse = apply(world, reg, docs_of(&self.documents), &op)
             .map_err(|source| source.op_failed(0))?;
+        self.note_changed(std::iter::once(&op), &author.actor);
         let ops = vec![AppliedOp { op, inverse }];
         self.open = Some(OpenTxn {
             id,
@@ -210,7 +240,7 @@ impl CommandLog {
         })?;
         if let Err(e) = revert(world, reg, docs_of(&self.documents), &txn.ops) {
             self.done.push(txn);
-            return Err(e.inconsistent());
+            return Err(e.into());
         }
         let event = Event::Undo {
             target: txn.id,
@@ -219,10 +249,11 @@ impl CommandLog {
         };
         if let Err(e) = self.record(event, &author) {
             reapply(world, reg, docs_of(&self.documents), &txn.ops)
-                .map_err(ApplyError::inconsistent)?;
+                .map_err(RunError::inconsistent)?;
             self.done.push(txn);
             return Err(e);
         }
+        self.note_changed(edits(&txn.ops), &author.actor);
         let id = txn.id;
         self.undone.push(txn);
         Ok(id)
@@ -258,7 +289,7 @@ impl CommandLog {
         let txn = self.undone.pop().ok_or(CommandError::NothingToRedo)?;
         if let Err(e) = reapply(world, reg, docs_of(&self.documents), &txn.ops) {
             self.undone.push(txn);
-            return Err(e.inconsistent());
+            return Err(e.into());
         }
         let event = Event::Redo {
             target: txn.id,
@@ -267,10 +298,11 @@ impl CommandLog {
         };
         if let Err(e) = self.record(event, &author) {
             revert(world, reg, docs_of(&self.documents), &txn.ops)
-                .map_err(ApplyError::inconsistent)?;
+                .map_err(RunError::inconsistent)?;
             self.undone.push(txn);
             return Err(e);
         }
+        self.note_changed(edits(&txn.ops), &author.actor);
         let id = txn.id;
         self.done.push(txn);
         Ok(id)
@@ -320,6 +352,19 @@ impl CommandLog {
             Some(reason) => {
                 log.stale = Some(reason.clone());
                 (log, History::Stale { reason })
+            }
+        }
+    }
+
+    /// Remembers the documents `ops` wrote, attributed to `actor` (one entry per path, latest actor).
+    fn note_changed<'o>(&mut self, ops: impl Iterator<Item = &'o EditOp>, actor: &Actor) {
+        for op in ops {
+            if let EditOp::Document { path, .. } = op {
+                self.changed.retain(|c| &c.path != path);
+                self.changed.push(DocumentChange {
+                    path: path.clone(),
+                    actor: actor.clone(),
+                });
             }
         }
     }
@@ -501,6 +546,11 @@ fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
+/// The ops a transaction applied.
+fn edits(ops: &[AppliedOp]) -> impl Iterator<Item = &EditOp> {
+    ops.iter().map(|a| &a.op)
 }
 
 /// Document access for the log's ops.

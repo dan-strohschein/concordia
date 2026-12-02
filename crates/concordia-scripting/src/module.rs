@@ -7,6 +7,7 @@ use std::sync::Arc;
 use concordia_api::{
     ApiError, ApiErrorKind, Engine, EngineModule, Fingerprint, MethodInfo, PlaySetup,
 };
+use concordia_command::DocumentChange;
 use concordia_reflect::{RegistryError, TypeRegistry};
 use concordia_script::{HostConfig, ScriptHost, Templates, TestBackend};
 use concordia_script_guest::Module;
@@ -56,6 +57,13 @@ impl ScriptsModule {
 impl EngineModule for ScriptsModule {
     fn name(&self) -> &'static str {
         "scripts"
+    }
+
+    /// A graph file changed by an edit, undo, redo or abort reloads its module.
+    fn documents_changed(&self, engine: &mut Engine, changes: &[DocumentChange]) {
+        for change in changes {
+            crate::graph_api::graph_document_changed(engine, &change.path, &change.actor);
+        }
     }
 
     /// Loads every module and registers its types; a module that fails is logged and skipped

@@ -3439,6 +3439,16 @@
 
 ---
 
+@fn AssetsModule.documents_changed
+@purpose Re-imports the documents an edit, undo, redo or abort changed, and their dependents, through `AssetDb.on_files_changed` (as the watcher does, with or without one), then publishes an `asset` event per re-imported id with the change's actor [src: crates/concordia-assets/src/module.rs:104-126]
+@sig (self, engine: Engine, changes: [DocumentChange]) -> None
+@calls [concordia-api.Engine.state_mut, AssetDb.on_files_changed, AssetDb.path_of, publish_asset]
+@trait_impl EngineModule
+@source_file crates/concordia-assets/src/module.rs
+@source_line 106
+
+---
+
 @fn AssetsModule.poll
 @sig (self, engine: Engine) -> None
 @calls [concordia-api.Engine.state_mut]

@@ -15,7 +15,15 @@ The outline asked M2 2.4 for a `PoseProcessor` seam and a render pose, and plann
 6. **Default mode is Presentation** (OQ5); Simulation is opt-in for rigs gameplay reads.
 
 ## Consequences
-To be completed by 12.6a, 12.6b and 12.8.
+To be completed by 12.6a and 12.6b. 12.8's consequences are in the addendum below: modules that derive state from project documents implement `documents_changed` instead of special-casing undo.
+
+## Addendum: document edits as built (12.8, item 4)
+M12 reuses M4 4.10c's `EditOp::Document { path, before, after }` (full texts, byte-exact undo). 12.8 fixed three gaps:
+- **All or nothing.** Undo, redo and abort apply their ops through one run that, when an op is refused, applies the inverses of the ops it already applied and returns the error. A refused undo or redo leaves the transaction on its stack; a refused abort leaves it open and whole, still held by its session (the timeout retries it a timeout later). Only a failure while putting things back is reported as inconsistent.
+- **Undo and redo re-import.** `CommandLog` records which documents each apply, undo, redo or abort wrote, and by whom (`take_changed_documents`). The engine hands them to every module's new `EngineModule::documents_changed` hook: after `Engine::write_text` (so `graph.apply` reports its reload) and after every call, poll and session close. The assets module re-imports them and their dependents (`AssetDb::on_files_changed`, as the watcher does); the scripts module reloads a changed graph file's module when it checks clean. So a commit, undo, redo or abort all follow the same path, for every document kind, without a module special-casing undo.
+- **Conflicts name both hashes.** A file that no longer holds the text an op expects is `TxnConflict` (−32005) with `error.data` `{path, expected, found}`: BLAKE3 hex of the expected text and of what is on disk (`null`: absent). No new error code.
+
+History survives reopening: the journal carries both texts, `CommandLog::resume` restores the stacks when the scene hash matches, and each document op checks its file's text when it is undone or redone, so a file changed while the engine was closed refuses that step with the conflict above instead of being overwritten. Replay (`replay_journal`) still skips document ops: it rebuilds the world, and the files already hold their final text.
 
 ## Alternatives considered
 - A `PoseProcessor` trait in `concordia-anim`: a second ordering mechanism beside Terra's.

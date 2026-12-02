@@ -12,6 +12,11 @@ pub trait Documents: Send + Sync + std::fmt::Debug {
     fn write(&self, path: &str, text: Option<&str>) -> Result<(), String>;
 }
 
+/// BLAKE3 of `text`, as hex (how conflicts name texts).
+pub fn text_hash(text: &str) -> String {
+    blake3::hash(text.as_bytes()).to_hex().to_string()
+}
+
 /// Checks a document path: relative, `/`-separated, no `..`, not empty.
 pub fn check_document_path(path: &str) -> Result<(), String> {
     let bad = |why: &str| Err(format!("document path {path:?} {why}"));

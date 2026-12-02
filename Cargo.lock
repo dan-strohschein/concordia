@@ -949,10 +949,12 @@ dependencies = [
 name = "concordia-command"
 version = "0.0.0"
 dependencies = [
+ "blake3",
  "concordia-core",
  "concordia-reflect",
  "concordia-terra",
  "insta",
+ "libc",
  "proptest",
  "regex",
  "serde",
