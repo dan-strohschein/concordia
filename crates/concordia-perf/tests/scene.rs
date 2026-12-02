@@ -123,3 +123,20 @@ fn perf_scene_reads_an_optional_play_setting() {
     let unknown = TEXT.replace("fov_y: 0.9,", "fov_y: 0.9,\n    play: Some((ticks: 90)),");
     assert!(PerfScene::read(&unknown).is_err());
 }
+
+/// A perf scene may set sized lights' soft shadows (M10 10.4), only beside a shadow technique
+/// (`render.set_shadows` sets both); absent, the project's setting stands.
+#[test]
+fn perf_scene_reads_optional_soft_shadows() {
+    use concordia_render::vsm::SoftShadows;
+    assert_eq!(PerfScene::read(TEXT).unwrap().soft_shadows, None);
+    let with = TEXT.replace(
+        "fov_y: 0.9,",
+        "fov_y: 0.9,\n    shadows: Some(vsm),\n    soft_shadows: Some(smrt),",
+    );
+    let scene = PerfScene::read(&with).expect("reads");
+    assert_eq!(scene.soft_shadows, Some(SoftShadows::smrt));
+    let alone = TEXT.replace("fov_y: 0.9,", "fov_y: 0.9,\n    soft_shadows: Some(smrt),");
+    let err = PerfScene::read(&alone).expect_err("soft shadows without a technique");
+    assert!(err.to_string().contains("soft_shadows"), "{err}");
+}

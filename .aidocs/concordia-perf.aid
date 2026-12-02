@@ -498,6 +498,7 @@
   path: [CameraKey] — Poses the measured frames move through, evenly and linearly (warm-up holds the first)
   temporal: PerfTemporal? — The temporal resolve to measure with (absent: the project's setting)
   shadows: ShadowTechnique? — The sun's shadow technique to measure with (absent: the project's setting; M4 4.7).
+  soft_shadows: SoftShadows? — Sized lights' soft shadows to measure with, `pcss` or `smrt` (absent: the project's setting; M10 10.4).
   gi: PerfGi? — The GI to measure with (absent: the project's setting; M9 9.10).
   play: PerfPlay? — Measure the play world, one tick per frame (absent: the edit world, which never simulates)
 @methods read, validate, pose
@@ -517,7 +518,7 @@
 ---
 
 @fn PerfScene.validate
-@purpose At least one frame and one key, a drawable size, a field of view in (0, π) and a supported upscale
+@purpose At least one frame and one key, a drawable size, a field of view in (0, π), a supported upscale, and `shadows` beside `soft_shadows`
 @sig (self) -> None ! PerfError
 @calls [concordia-render/temporal.Upscale.try_from]
 @source_file crates/concordia-perf/src/scene.rs

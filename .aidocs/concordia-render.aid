@@ -9031,8 +9031,8 @@
 ---
 
 @fn set_shadow_technique
-@purpose Sets the sun's shadow technique for the rest of the session (`render.set_shadows`).
-@sig (engine: Engine, technique: ShadowTechnique) -> None ! ApiError
+@purpose Sets the sun's shadow technique, and sized lights' soft shadows when given, for the rest of the session (`render.set_shadows`).
+@sig (engine: Engine, technique: ShadowTechnique, soft: SoftShadows?) -> None ! ApiError
 @calls [concordia-api.Engine.state_mut, concordia-api.ApiError.new]
 @source_file crates/concordia-render/src/module.rs
 @source_line 590

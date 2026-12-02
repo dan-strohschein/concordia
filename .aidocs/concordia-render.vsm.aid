@@ -325,6 +325,7 @@
 @purpose `render.set_shadows` params
 @fields
   technique: ShadowTechnique — `csm` or `vsm`
+  soft_shadows: SoftShadows? — Sized local lights' soft shadows under `vsm`: `pcss` or `smrt` (absent: unchanged; M10 10.4)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/vsm/api.rs
 @source_line 18
@@ -1552,6 +1553,18 @@
 
 ---
 
+@type SoftShadows
+@kind enum
+@purpose How sized lights' soft shadows are sampled (`[render.vsm] soft_shadows`; M10 10.4, ADR-0222)
+@variants
+  | pcss — Percentage-closer soft shadows (M4 4.7d): the default and the low tier
+  | smrt — Shadow-map ray tracing: rays toward points on a sized local light marched through the stored depth (the sun keeps PCSS)
+@implements [Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/vsm/settings.rs
+@source_line 19
+
+---
+
 @type Shadows
 @kind struct
 @purpose The sun's shadow settings a renderer runs with: the technique and `[render.vsm]`.
@@ -1579,7 +1592,10 @@
   max_local_lights: u8 — Shadowed spot and point lights given virtual shadow maps per frame, 0..=64 (M4 4.7c).
   soft_samples: u8 — Samples of a sized light's soft shadow (blocker search and filter each), 1..=64 (M4 4.7d).
   views: u8 — Views keeping their own page table over the shared pool, 1..=16 (M10 10.6); a view beyond them takes the least...
-@methods validate, default, try_from
+  soft_shadows: SoftShadows — How sized local lights' soft shadows are sampled: `pcss` (default) or `smrt` (M10 10.4).
+  smrt_rays: u8 — SMRT's rays per pixel and light, 1..=16.
+  smrt_steps: u8 — SMRT's steps along each ray, 1..=32.
+@methods validate, smrt_word, default, try_from
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default, TryFrom[RawVsm]]
 @source_file crates/concordia-render/src/vsm/settings.rs
 @source_line 29
@@ -1592,6 +1608,15 @@
 @calls [VsmSettings.try_from, RawVsm.from]
 @source_file crates/concordia-render/src/vsm/settings.rs
 @source_line 59
+
+---
+
+@fn VsmSettings.smrt_word
+@purpose `VsmParams.soft.w` (read by `vsm_local_smrt`): 0 for PCSS, else SMRT's rays in the low byte and its steps in the next
+@sig (self) -> u32
+@visibility pub(crate)
+@source_file crates/concordia-render/src/vsm/settings.rs
+@source_line 83
 
 ---
 
@@ -1627,6 +1652,9 @@
   max_local_lights: u32
   soft_samples: u32
   views: u32
+  soft_shadows: SoftShadows
+  smrt_rays: u32
+  smrt_steps: u32
 @methods default, from
 @implements [Debug, Clone, Copy, Serialize, Deserialize, Default, From[VsmSettings]]
 @source_file crates/concordia-render/src/vsm/settings.rs
