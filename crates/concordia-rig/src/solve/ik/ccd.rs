@@ -96,8 +96,28 @@ fn step(
     true
 }
 
-/// The rotation by `angle` about `axis`, shortened so `bone` stays within the cone; a bone already outside is clamped onto it.
+/// The rotation by `angle` about `axis`, shortened so `bone` stays within the cone.
+///
+/// A bone outside its cone (an input pose past its limit, or rounding at the boundary) first turns back to its
+/// nearest point on the cone, so the step never jumps across it.
 fn limited_rotation(
+    axis: Vec3,
+    angle: f32,
+    bone: Vec3,
+    reference: Vec3,
+    max_bend: Option<f32>,
+) -> Quat {
+    let (start, clamped) = clamp_to_cone(bone, reference, max_bend, None);
+    let back = if clamped {
+        Quat::from_rotation_arc(bone, start)
+    } else {
+        Quat::IDENTITY
+    };
+    shortened_step(axis, angle, start, reference, max_bend) * back
+}
+
+/// The rotation by `angle` about `axis`, or the largest part of it that keeps `bone` (inside the cone) within it.
+fn shortened_step(
     axis: Vec3,
     angle: f32,
     bone: Vec3,
@@ -107,12 +127,6 @@ fn limited_rotation(
     let full = Quat::from_axis_angle(axis, angle);
     if within_cone(full * bone, reference, max_bend) {
         return full;
-    }
-    if !within_cone(bone, reference, max_bend) {
-        return Quat::from_rotation_arc(
-            bone,
-            clamp_to_cone(full * bone, reference, max_bend, None).0,
-        );
     }
     let (mut inside, mut outside) = (0.0, angle);
     for _ in 0..CONE_BISECTION_STEPS {

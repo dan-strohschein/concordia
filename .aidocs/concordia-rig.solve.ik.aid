@@ -178,7 +178,7 @@
 ---
 
 @fn Work.write_rotations
-@purpose Turns the solved positions into rotations (shortest arc per bone) and writes positions that follow from them
+@purpose Writes the solved positions, and the rotations that carry each input bone onto them (shortest arc per bone)
 @sig (self, chain: [ChainJoint]) -> None
 @calls [direction_or]
 @source_file crates/concordia-rig/src/solve/ik/fabrik.rs
@@ -248,11 +248,20 @@
 ---
 
 @fn limited_rotation
-@purpose The rotation by `angle` about `axis`, shortened so `bone` stays within the cone; a bone already outside is clamped...
+@purpose The rotation by `angle` about `axis`, shortened so `bone` stays within the cone
 @sig (axis: Vec3, angle: f32, bone: Vec3, reference: Vec3, max_bend: f32?) -> Quat
-@calls [concordia-rig/solve.within_cone, concordia-rig/solve.clamp_to_cone]
+@calls [concordia-rig/solve.clamp_to_cone, shortened_step]
 @source_file crates/concordia-rig/src/solve/ik/ccd.rs
-@source_line 100
+@source_line 103
+
+---
+
+@fn shortened_step
+@purpose The rotation by `angle` about `axis`, or the largest part of it that keeps `bone` (inside the cone) within it
+@sig (axis: Vec3, angle: f32, bone: Vec3, reference: Vec3, max_bend: f32?) -> Quat
+@calls [concordia-rig/solve.within_cone]
+@source_file crates/concordia-rig/src/solve/ik/ccd.rs
+@source_line 120
 
 ---
 
@@ -260,7 +269,7 @@
 @purpose Applies a world rotation about joint `joint` to it and every joint after it
 @sig (chain: [ChainJoint], joint: usize, rotation: Quat) -> None
 @source_file crates/concordia-rig/src/solve/ik/ccd.rs
-@source_line 134
+@source_line 148
 
 ---
 

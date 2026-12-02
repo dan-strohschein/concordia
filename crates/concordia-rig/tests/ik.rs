@@ -11,6 +11,9 @@ use concordia_rig::solve::ik::{
 };
 use proptest::prelude::*;
 
+/// Iteration cap for the reachability property (see its doc comment).
+const REACH_CAP: u32 = 10_000;
+
 const REFERENCE: &str = include_str!("reference/two_bone.json");
 
 fn joint(position: Vec3) -> ChainJoint {
@@ -379,6 +382,10 @@ proptest! {
         }
     }
 
+    /// FABRIK converges linearly at a rate set by the pose, so no small cap holds for every reachable target:
+    /// in 40,000 random cases of this generator (float64 reference) 99% needed ≤ 16 iterations, 99.9% ≤ 66 and the
+    /// worst 1,083, when the chain must fold back past its root (the 12.3b regression needs 115). The cap is the
+    /// observed worst with a ~10× margin; `fabrik_reach_error_never_increases_between_iterations` covers the rate.
     #[test]
     fn fabrik_reaches_reachable_targets_within_tolerance(
         offsets in arb_offsets(3..12),
@@ -392,11 +399,26 @@ proptest! {
         let inner = (2.0 * longest - total).max(0.0);
         let target = direction * (inner + (total - inner) * fraction);
         let mut solved = chain.clone();
-        let result = fabrik(&mut solved, target, 1e-3, iterations(100), &[]).unwrap();
+        let result = fabrik(&mut solved, target, 1e-3, iterations(REACH_CAP), &[]).unwrap();
         let tip = solved.last().unwrap().position;
         prop_assert!(result.converged, "{result:?}");
         prop_assert!(result.reach_error <= 1e-3);
         prop_assert!((tip.distance(target) - result.reach_error).abs() < 1e-5);
+    }
+
+    #[test]
+    fn fabrik_reach_error_never_increases_between_iterations(
+        offsets in arb_offsets(2..12),
+        target in arb_vec3(6.0),
+    ) {
+        let chain = chain_from(Vec3::ZERO, &offsets);
+        let mut previous = chain.last().unwrap().position.distance(target);
+        for n in 1..=20 {
+            let mut solved = chain.clone();
+            let result = fabrik(&mut solved, target, 1e-6, iterations(n), &[]).unwrap();
+            prop_assert!(result.reach_error <= previous + 1e-5, "iteration {n}: {previous} -> {}", result.reach_error);
+            previous = result.reach_error;
+        }
     }
 }
 
@@ -533,6 +555,47 @@ fn ccd_respects_joint_limits_after_every_iteration() {
             }
         }
     }
+}
+
+/// A bone past its cone (90° against a 20° limit) whose full step would land inside the cone measured from where it
+/// starts, but outside it measured from the cone point it first returns to: the step must start from that point.
+#[test]
+fn ccd_step_from_outside_its_cone_starts_from_the_cone() {
+    let max_bend = 20f32.to_radians();
+    let limits = [
+        JointLimit::FREE,
+        JointLimit {
+            max_bend: Some(max_bend),
+            damping: None,
+        },
+        JointLimit::FREE,
+    ];
+    let start = chain_from(Vec3::ZERO, &[Vec3::Y, Vec3::X]);
+    // 100° from +X in the XY plane: 10° past +Y, away from the bone.
+    let toward = Vec3::new(100f32.to_radians().cos(), 100f32.to_radians().sin(), 0.0);
+    let target = start[1].position + toward * 0.5;
+    let mut solved = start.clone();
+    let mut checked = false;
+    ccd_observed(
+        &mut solved,
+        target,
+        1e-6,
+        iterations(1),
+        &limits,
+        |joint, state| {
+            if joint == 1 {
+                let angle = bend(state, 1, Vec3::Y);
+                assert!(
+                    angle <= max_bend + 1e-3,
+                    "bone 1 bends {} deg after its step",
+                    angle.to_degrees()
+                );
+                checked = true;
+            }
+        },
+    )
+    .unwrap();
+    assert!(checked);
 }
 
 // ---- both iterative solvers ----

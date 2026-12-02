@@ -10,7 +10,7 @@ use crate::solve::cone::clamp_to_cone;
 
 /// Solves `chain` toward `target` in place with FABRIK, keeping the root fixed; stops at `tolerance` or `max_iterations`.
 ///
-/// Rotations change by the shortest arc per bone, and positions follow from them. A target beyond the chain's
+/// Each bone's rotation changes by the shortest arc onto its solved direction. A target beyond the chain's
 /// length straightens it toward the target in one pass (one iteration).
 pub fn fabrik(
     chain: &mut [ChainJoint],
@@ -133,7 +133,7 @@ impl Work {
         self.backward(limits, |_| target);
     }
 
-    /// Turns the solved positions into rotations (shortest arc per bone) and writes positions that follow from them.
+    /// Writes the solved positions, and the rotations that carry each input bone onto them (shortest arc per bone).
     fn write_rotations(&self, chain: &mut [ChainJoint]) {
         let mut delta = Quat::IDENTITY;
         for i in 0..self.joints - 1 {
@@ -142,7 +142,7 @@ impl Work {
                 delta = Quat::from_rotation_arc(self.bones[i] / self.lengths[i], new_dir);
             }
             chain[i].rotation = (delta * chain[i].rotation).normalize();
-            chain[i + 1].position = chain[i].position + delta * self.bones[i];
+            chain[i + 1].position = self.positions[i + 1];
         }
         let tip = self.joints - 1;
         chain[tip].rotation = (delta * chain[tip].rotation).normalize();
