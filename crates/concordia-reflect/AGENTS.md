@@ -10,7 +10,7 @@ Every engine type describes itself: wire shape, doc comments, defaults and range
 - `schema_for(&TypeInfo)`, `canonical_hash(&dyn DynReflect, &mut blake3::Hasher)`
 - `validate_json(&Value, &TypeInfo)` (JSON Pointer errors), `example_json(&TypeInfo)` (schema-valid examples), `find_non_finite(&dyn DynReflect)`
 - `Primitive::Pattern` for regex-constrained strings (e.g. actors); `NonZeroU32`/`NonZeroU64` reflect as integers with minimum 1
-- `ReflectError` (JSON Pointer errors), `RegistryError`
+- `ReflectError` (JSON Pointer errors; `path`, `problem` and `fix` give a located, one-line problem and its likely fix, shared by the Sparx and rig diagnostics), `RegistryError`
 - Dynamic types (M2 2.6a, ADR-0062): `TypeDesc` (serializable mirror of `TypeInfo`: `TypeInfo::to_desc`, `TypeDesc::to_info`), `TypeRegistry::register_dynamic` (register or replace; registering a description it had before restores that exact version, 2.6d), `TypeRegistration::desc` (the current version's source description), `TypeRegistration::is_dynamic`, `DynamicValue` (`from_json`, `from_wire`, `bytes`), `migrate` → `MigrationReport`, `DefaultValue`, `TypeRef::to`
 - `wire` (ADR-0062): `layout` → `Layout` (`stride`, `has_arena`), `encode`, `decode`, `validate`, `ColumnWriter` (`write`, `write_value`, `finish`), `WireColumn` (`from_bytes`, `read`, `value`, `serialize_row`), `WireError`
 

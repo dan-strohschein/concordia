@@ -1,0 +1,157 @@
+---
+source: crates/concordia-rig/tests/format.rs
+expression: canonical
+---
+Rig(
+    backward: [
+        "foot_l_from_bone",
+        "foot_r_from_bone",
+        "knee_l_from_bone",
+        "knee_r_from_bone",
+    ],
+    controls: {
+        "foot_l_ik": (
+            animatable: true,
+            initial: None,
+            limits: None,
+            shape: Some((
+                color: (0.1, 0.6, 1.0),
+                kind: Box,
+                size: 0.12,
+            )),
+            space: Root,
+            value: Transform,
+        ),
+        "foot_r_ik": (
+            animatable: true,
+            initial: None,
+            limits: None,
+            shape: Some((
+                color: (1.0, 0.3, 0.2),
+                kind: Box,
+                size: 0.12,
+            )),
+            space: Root,
+            value: Transform,
+        ),
+        "knee_l_pole": (
+            animatable: true,
+            initial: None,
+            limits: None,
+            shape: Some((
+                color: (0.1, 0.6, 1.0),
+                kind: Sphere,
+                size: 0.05,
+            )),
+            space: Control("foot_l_ik"),
+            value: Vec3,
+        ),
+        "knee_r_pole": (
+            animatable: true,
+            initial: None,
+            limits: None,
+            shape: Some((
+                color: (1.0, 0.3, 0.2),
+                kind: Sphere,
+                size: 0.05,
+            )),
+            space: Control("foot_r_ik"),
+            value: Vec3,
+        ),
+        "pelvis_offset": (
+            animatable: true,
+            initial: Some(Vec3((0.0, 0.0, 0.0))),
+            limits: Some((
+                max: Vec3((0.5, 0.5, 0.5)),
+                min: Vec3((-0.5, -0.5, -0.5)),
+            )),
+            shape: Some((
+                color: (1.0, 1.0, 0.2),
+                kind: Circle,
+                size: 0.3,
+            )),
+            space: Bone("root"),
+            value: Vec3,
+        ),
+    },
+    forward: [
+        "pelvis",
+        "leg_l",
+        "leg_r",
+    ],
+    params: {
+        "ik_weight": F32(1.0),
+        "max_stretch": F32(1.05),
+    },
+    setup: [
+        "foot_l_from_bone",
+        "foot_r_from_bone",
+        "knee_l_from_bone",
+        "knee_r_from_bone",
+    ],
+    skeleton: "asset:0193d1a0-0000-7000-8000-000000000001#skin/0",
+    symmetry: Some((
+        axis: X,
+        left: "_l",
+        right: "_r",
+    )),
+    units: {
+        "foot_l_from_bone": SetControlFromBone(
+            bone: "foot_l",
+            control: "foot_l_ik",
+        ),
+        "foot_r_from_bone": SetControlFromBone(
+            bone: "foot_r",
+            control: "foot_r_ik",
+        ),
+        "knee_l_ahead": Add(
+            a: Control("knee_l_pole"),
+            b: Lit(Vec3((0.0, 0.0, 0.25))),
+        ),
+        "knee_l_from_bone": SetControlFromBone(
+            bone: "shin_l",
+            control: "knee_l_pole",
+        ),
+        "knee_r_ahead": Add(
+            a: Control("knee_r_pole"),
+            b: Lit(Vec3((0.0, 0.0, 0.25))),
+        ),
+        "knee_r_from_bone": SetControlFromBone(
+            bone: "shin_r",
+            control: "knee_r_pole",
+        ),
+        "leg_l": TwoBoneIk(
+            max_stretch: Out("stretch", "result"),
+            mid: "shin_l",
+            pole: Out("knee_l_ahead", "result"),
+            root: "thigh_l",
+            target: Control("foot_l_ik"),
+            tip: "foot_l",
+            weight: Out("leg_weight", "value"),
+        ),
+        "leg_r": TwoBoneIk(
+            max_stretch: Out("stretch", "result"),
+            mid: "shin_r",
+            pole: Out("knee_r_ahead", "result"),
+            root: "thigh_r",
+            target: Control("foot_r_ik"),
+            tip: "foot_r",
+            weight: Out("leg_weight", "value"),
+        ),
+        "leg_weight": GetParam(
+            param: "ik_weight",
+        ),
+        "pelvis": PositionConstraint(
+            bone: "pelvis",
+            maintain_offset: true,
+            target: Control("pelvis_offset"),
+            weight: Lit(F32(1.0)),
+        ),
+        "stretch": Clamp(
+            max: Lit(F32(1.2)),
+            min: Lit(F32(1.0)),
+            value: Param("max_stretch"),
+        ),
+    },
+    version: 1,
+)

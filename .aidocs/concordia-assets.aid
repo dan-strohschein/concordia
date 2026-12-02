@@ -2367,6 +2367,7 @@
   | Theme — `concordia_ui::Theme` (M2 phase 2.7b).
   | VfxEffect — `concordia_sparx::Effect`, validated against its modules (M11 11.1b).
   | VfxModule — `concordia_sparx::module_import::ProjectModule` (M11 11.3b).
+  | Rig — `concordia_rig::format::Rig`, validated (M12 12.1).
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
 @source_file crates/concordia-assets/src/importer.rs
 @source_line 16
@@ -2549,7 +2550,7 @@
   fn import(self, input: ImportInput) -> ImportOutput ! AssetError
 @provided
   fn companions(self, path: Path) -> [str] — default empty
-@implementors [AnimGraphImporter, ImageImporter, MaterialImporter, CueImporter, SoundImporter, FbxImporter, GltfImporter, FontImporter, ThemeImporter, EffectImporter, concordia-sparx.VfxModuleImporter]
+@implementors [AnimGraphImporter, ImageImporter, MaterialImporter, CueImporter, SoundImporter, FbxImporter, GltfImporter, FontImporter, ThemeImporter, EffectImporter, concordia-sparx.VfxModuleImporter, concordia-rig.RigImporter]
 @source_file crates/concordia-assets/src/importer.rs
 @source_line 167
 @pre What implementors must guarantee [src: crates/concordia-assets/src/importer.rs:160-169] [src: crates/concordia-assets/src/key.rs:22-29] [src: crates/concordia-assets/src/db.rs:183-190]. name() is unique and stable, since it is written to sidecars and hashed into the key. version() is bumped whenever output changes, or stale DDC entries keep being served. import() is deterministic given its bytes, settings and read_relative files. Keys that default_settings() sets to null take the project's defaults

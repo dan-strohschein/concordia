@@ -954,44 +954,7 @@ pub(crate) fn check_name(name: &str, at: &str, out: &mut Vec<VfxDiagnostic>) {
 }
 
 pub(crate) fn from_reflect(e: &ReflectError) -> VfxDiagnostic {
-    match e {
-        ReflectError::UnknownField {
-            pointer: at,
-            field,
-            expected,
-        } => {
-            let close = did_you_mean(field, expected.iter().copied());
-            let mut sorted = expected.clone();
-            sorted.sort_unstable();
-            let suggestion = match close.first() {
-                Some(best) => format!("did you mean `{best}`?"),
-                None => format!("expected one of {}", sorted.join(", ")),
-            };
-            VfxDiagnostic::schema(
-                format!("{at}{}", pointer(&[field])),
-                format!("unknown field `{field}`"),
-            )
-            .suggesting(Some(suggestion))
-        }
-        ReflectError::MissingField { pointer: at, field } => VfxDiagnostic::schema(
-            format!("{at}{}", pointer(&[field])),
-            format!("missing field `{field}`"),
-        )
-        .suggesting(Some(format!("add `{field}: ..`"))),
-        ReflectError::OutOfRange {
-            pointer: at,
-            value,
-            min,
-            max,
-        } => VfxDiagnostic::schema(at, format!("{value} is outside [{min}, {max}]"))
-            .suggesting(Some(format!("use a value from {min} to {max}"))),
-        ReflectError::Invalid {
-            pointer: at,
-            expected,
-            found,
-        } => VfxDiagnostic::schema(at, format!("expected {expected}, found {found}")),
-        other => VfxDiagnostic::schema("", other.to_string()),
-    }
+    VfxDiagnostic::schema(e.path(), e.problem()).suggesting(e.fix())
 }
 
 pub(crate) fn from_scene(e: &SceneError) -> VfxDiagnostic {

@@ -1,0 +1,450 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-rig/validate
+@lang rust
+@version 0.0.0
+@purpose Rig diagnostics (12.1): every problem in a rig is collected, each with a JSON Pointer and a fix
+@depends [concordia-core, concordia-rig]
+@aid_version 0.2
+
+---
+
+@const UNIT_LENGTH_TOLERANCE
+@purpose How far a rotation literal's length may be from one
+@type f32
+@value 1e-3
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 14
+
+---
+
+@const EVENTS
+@purpose The events, by field name
+@type [str; 3]
+@value ["setup", "forward", "backward"]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 17
+
+---
+
+@type Checker
+@kind struct
+@fields
+  rig: Rig
+  bones: BoneSet?
+  types: Types
+@methods names, params, controls, space, units, unknown_args, field, chain, weights, named_control, input_refs, output_ref, kinds, events, event_entry, unit_cycles, out_edges, space_cycles, bone
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 19
+
+---
+
+@fn Checker.names
+@purpose Parameter, control and unit names follow ADR-0068's `[A-Za-z0-9_-]+`
+@sig (self, out: [RigDiagnostic]) -> None
+@calls [check_name, ptr]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 43
+
+---
+
+@fn Checker.params
+@purpose Parameter defaults are well-formed values
+@sig (self, out: [RigDiagnostic]) -> None
+@calls [check_value, ptr]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 57
+
+---
+
+@fn Checker.controls
+@purpose Each control's space, initial value, limits and shape
+@sig (self, out: [RigDiagnostic]) -> None
+@calls [ptr, Checker.space, check_initial, check_limits, concordia-rig.RigDiagnostic.new, concordia-rig.RigDiagnostic.suggesting]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 64
+
+---
+
+@fn Checker.space
+@sig (self, space: Space, at: str, out: [RigDiagnostic]) -> None
+@calls [Checker.bone, ptr, unknown]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 85
+
+---
+
+@fn Checker.units
+@purpose Every unit against its descriptor: references, ranges and kinds
+@sig (self, out: [RigDiagnostic]) -> None
+@calls [ptr, concordia-rig.Unit.variant_name, check_custom_name, Types.descriptor, concordia-rig.RigDiagnostic.new, concordia-rig.Unit.type_name, concordia-rig.RigDiagnostic.suggesting, fields, Checker.unknown_args, Checker.field, Checker.kinds]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 99
+
+---
+
+@fn Checker.unknown_args
+@purpose A custom unit's arguments its descriptor doesn't declare
+@sig (self, here: UnitAt, descriptor: UnitDescriptor, values: Map[str, Json], out: [RigDiagnostic]) -> None
+@calls [unknown, UnitAt.field]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 132
+
+---
+
+@fn Checker.field
+@purpose One field's references, list lengths and literal ranges
+@sig (self, here: UnitAt, input: InputDesc, value: Json?, out: [RigDiagnostic]) -> None
+@calls [UnitAt.field, concordia-rig.RigDiagnostic.new, concordia-rig.RigDiagnostic.suggesting, as_input, Checker.input_refs, check_range, Checker.bone, Checker.chain, Checker.weights, Checker.named_control, unknown]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 149
+
+---
+
+@fn Checker.chain
+@sig (self, value: Json, min_len: u32, at: str, out: [RigDiagnostic]) -> None
+@calls [strings, Checker.bone, ptr, concordia-rig.RigDiagnostic.new]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 195
+
+---
+
+@fn Checker.weights
+@sig (self, here: UnitAt, value: Json, at: str, out: [RigDiagnostic]) -> None
+@calls [fields, strings, concordia-rig.RigDiagnostic.new, concordia-rig.RigDiagnostic.suggesting, ptr]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 212
+
+---
+
+@fn Checker.named_control
+@purpose A field naming a control: it must exist and, unless it binds the type variable, fit
+@sig (self, here: UnitAt, field: str, ty: PinType, value: Json, at: str, out: [RigDiagnostic]) -> None
+@calls [unknown, concordia-rig.PinType.accepts, concordia-rig.RigDiagnostic.new, concordia-rig.Unit.type_name, concordia-rig.PinType.describe, concordia-rig.RigDiagnostic.suggesting]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 247
+
+---
+
+@fn Checker.input_refs
+@purpose Unknown names an input refers to
+@sig (self, input: Input, at: str, out: [RigDiagnostic]) -> None
+@calls [check_value, unknown, Checker.bone, Checker.output_ref]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 285
+
+---
+
+@fn Checker.output_ref
+@sig (self, unit: str, output: str, at: str, out: [RigDiagnostic]) -> None
+@calls [unknown, Types.descriptor, concordia-rig.UnitDescriptor.output, concordia-core.did_you_mean, concordia-rig.RigDiagnostic.new, concordia-rig.Unit.type_name, concordia-rig.RigDiagnostic.suggesting]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 311
+
+---
+
+@fn Checker.kinds
+@purpose Input kinds against the descriptor, with the unit's type variable bound
+@sig (self, here: UnitAt, descriptor: UnitDescriptor, values: Map[str, Json], out: [RigDiagnostic]) -> None
+@calls [Types.var_of, Types.field_kind, concordia-rig.RigDiagnostic.new, UnitAt.field, concordia-rig.Unit.type_name, concordia-rig.RigDiagnostic.suggesting]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 352
+
+---
+
+@fn Checker.events
+@purpose Event lists name mutating units, each at most once per event
+@sig (self, out: [RigDiagnostic]) -> None
+@calls [ptr, Checker.event_entry, concordia-rig.RigDiagnostic.new, concordia-rig.RigDiagnostic.suggesting]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 394
+
+---
+
+@fn Checker.event_entry
+@sig (self, event: str, name: str, at: str, out: [RigDiagnostic]) -> None
+@calls [unknown, Types.descriptor, concordia-rig.UnitDescriptor.is_pure, concordia-rig.RigDiagnostic.new, concordia-rig.Unit.type_name, concordia-rig.RigDiagnostic.suggesting]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 417
+
+---
+
+@fn Checker.unit_cycles
+@purpose Units whose outputs feed each other
+@sig (self, out: [RigDiagnostic]) -> None
+@calls [Checker.out_edges, find_cycles, concordia-rig.RigDiagnostic.new, ptr, describe_cycle, concordia-rig.RigDiagnostic.suggesting]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 443
+
+---
+
+@fn Checker.out_edges
+@sig (self, unit: Unit) -> [str]
+@calls [fields, Types.descriptor, concordia-rig.UnitDescriptor.is_pure]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 464
+
+---
+
+@fn Checker.space_cycles
+@purpose Controls in each other's space
+@sig (self, out: [RigDiagnostic]) -> None
+@calls [find_cycles, concordia-rig.RigDiagnostic.new, ptr, describe_cycle]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 479
+
+---
+
+@fn Checker.bone
+@sig (self, bone: str, at: str, out: [RigDiagnostic]) -> None
+@calls [concordia-rig.BoneSet.contains, concordia-core.did_you_mean, concordia-rig.BoneSet.names, concordia-rig.RigDiagnostic.new, concordia-rig.RigDiagnostic.suggesting]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 506
+
+---
+
+@type UnitAt
+@kind struct
+@purpose Where a unit's fields are: its variant's object, or a custom unit's `args`
+@fields
+  name: str
+  unit: Unit
+  at: str
+@methods field
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 26
+
+---
+
+@fn UnitAt.field
+@sig (self, field: str) -> str
+@calls [ptr]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 33
+
+---
+
+@type Types
+@kind struct
+@purpose Resolves kinds in one rig; each unit's type variable is computed once
+@fields
+  rig: Rig
+  units: dyn UnitCatalog
+  vars: RefCell[dict[str, ControlValue?]]
+  busy: RefCell[set[str]]
+@methods new, descriptor, input_kind, output_kind, var_of, bind_var, field_kind
+@source_file crates/concordia-rig/src/validate/types.rs
+@source_line 13
+
+---
+
+@fn Types.new
+@sig (rig: Rig, units: dyn UnitCatalog) -> Types
+@source_file crates/concordia-rig/src/validate/types.rs
+@source_line 21
+
+---
+
+@fn Types.descriptor
+@purpose A unit's descriptor: built-in, or a registered custom unit
+@sig (self, unit: Unit) -> UnitDescriptor?
+@calls [concordia-rig.UnitCatalog.custom, concordia-rig.builtin, concordia-rig.Unit.variant_name]
+@source_file crates/concordia-rig/src/validate/types.rs
+@source_line 31
+
+---
+
+@fn Types.input_kind
+@purpose The kind an input carries (`None`: unknown, or on a cycle)
+@sig (self, input: Input) -> ControlValue?
+@calls [concordia-rig.Value.kind, Types.output_kind]
+@source_file crates/concordia-rig/src/validate/types.rs
+@source_line 39
+
+---
+
+@fn Types.output_kind
+@purpose The kind a unit's output carries
+@sig (self, unit: str, output: str) -> ControlValue?
+@calls [Types.descriptor, concordia-rig.UnitDescriptor.output, Types.var_of]
+@source_file crates/concordia-rig/src/validate/types.rs
+@source_line 50
+
+---
+
+@fn Types.var_of
+@purpose The kind a unit's type variable is bound to: its first `Var` field of a known kind that fits the bound
+@sig (self, unit: str) -> ControlValue?
+@calls [Types.bind_var]
+@source_file crates/concordia-rig/src/validate/types.rs
+@source_line 61
+
+---
+
+@fn Types.bind_var
+@sig (self, name: str) -> ControlValue?
+@calls [Types.descriptor, fields, pin_type, Types.field_kind, concordia-rig.TypeBound.accepts]
+@source_file crates/concordia-rig/src/validate/types.rs
+@source_line 74
+
+---
+
+@fn Types.field_kind
+@purpose The kind a field holds: an input's kind, or a named control's or parameter's
+@sig (self, ty: FieldType, value: Json) -> ControlValue?
+@calls [Types.input_kind, as_input, concordia-rig.Value.kind]
+@source_file crates/concordia-rig/src/validate/types.rs
+@source_line 88
+
+---
+
+@fn unknown
+@purpose An unknown name, with the nearest known one
+@sig (what: str, name: str, known: impl IntoIterator[Item=str], at: str) -> RigDiagnostic
+@calls [concordia-core.did_you_mean, concordia-rig.RigDiagnostic.new, concordia-rig.RigDiagnostic.suggesting]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 528
+
+---
+
+@fn check_name
+@sig (name: str, at: str, out: [RigDiagnostic]) -> None
+@calls [is_valid_name, concordia-rig.RigDiagnostic.new, concordia-rig.RigDiagnostic.suggesting]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 540
+
+---
+
+@fn is_valid_name
+@sig (name: str) -> bool
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 564
+
+---
+
+@fn check_custom_name
+@purpose A custom unit is `<module>/<name>`, both valid names
+@sig (name: str, at: str, out: [RigDiagnostic]) -> None
+@calls [concordia-rig.RigDiagnostic.new, concordia-rig.RigDiagnostic.suggesting]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 572
+
+---
+
+@fn check_value
+@purpose Rotation literals are unit quaternions
+@sig (value: Value, at: str, out: [RigDiagnostic]) -> None
+@calls [concordia-rig.RigDiagnostic.new, concordia-rig.RigDiagnostic.suggesting]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 589
+
+---
+
+@fn check_range
+@purpose A literal `F32` within the unit's range
+@sig (input: Input, range: PinRange?, at: str, out: [RigDiagnostic]) -> None
+@calls [concordia-rig.RigDiagnostic.new, concordia-rig.RigDiagnostic.suggesting]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 608
+
+---
+
+@fn check_initial
+@sig (name: str, control: Control, at: str, out: [RigDiagnostic]) -> None
+@calls [ptr, concordia-rig.Value.kind, wrong_kind, check_value]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 629
+
+---
+
+@fn check_limits
+@sig (name: str, control: Control, at: str, out: [RigDiagnostic]) -> None
+@calls [ptr, concordia-rig.RigDiagnostic.new, concordia-rig.RigDiagnostic.suggesting, wrong_kind, components, concordia-rig.Value.kind]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 641
+
+---
+
+@fn wrong_kind
+@sig (name: str, want: ControlValue, found: ControlValue, at: str) -> RigDiagnostic
+@calls [concordia-rig.RigDiagnostic.new, concordia-rig.RigDiagnostic.suggesting]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 699
+
+---
+
+@fn components
+@purpose The numbers of an `F32` or `Vec3` value
+@sig (value: Value) -> [f32]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 709
+
+---
+
+@fn strings
+@sig (value: Json) -> [str]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 717
+
+---
+
+@fn find_cycles
+@purpose Every cycle in `graph`, each once, starting at its smallest name, in name order
+@sig (graph: dict[str, [str]]) -> [[str]]
+@calls [visit]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 727
+
+---
+
+@fn visit
+@sig (node: str, graph: dict[str, [str]], stack: [str], done: set[str], found: set[[str]]) -> None
+@calls [rotate_to_smallest]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 737
+
+---
+
+@fn rotate_to_smallest
+@sig (cycle: [str]) -> [str]
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 762
+
+---
+
+@fn describe_cycle
+@sig (cycle: [str]) -> str
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 771
+
+---
+
+@fn ptr
+@purpose Appends an escaped RFC 6901 token to a pointer
+@sig (at: str, token: str) -> str
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 778
+
+---
+
+@fn pin_type
+@purpose The value type a field is checked against, for pins and named controls or parameters
+@sig (ty: FieldType) -> PinType?
+@source_file crates/concordia-rig/src/validate/types.rs
+@source_line 99
+
+---
+
+@fn fields
+@purpose A unit's fields by name: a built-in's own fields, a custom unit's arguments
+@sig (unit: Unit) -> Map[str, Json]
+@source_file crates/concordia-rig/src/validate/types.rs
+@source_line 107
+
+---
+
+@fn as_input
+@purpose A field's value as an input (`None`: absent or not an input)
+@sig (value: Json) -> Input?
+@source_file crates/concordia-rig/src/validate/types.rs
+@source_line 121

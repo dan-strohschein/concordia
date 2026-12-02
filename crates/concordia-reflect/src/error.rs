@@ -68,3 +68,57 @@ pub enum ReflectError {
         message: String,
     },
 }
+
+impl ReflectError {
+    /// A JSON Pointer to the offending value (an unknown or missing field's own path; `""` for
+    /// errors with no position).
+    pub fn path(&self) -> String {
+        match self {
+            Self::UnknownField { pointer, field, .. } | Self::MissingField { pointer, field } => {
+                crate::validate::child(pointer, field)
+            }
+            Self::Invalid { pointer, .. } | Self::OutOfRange { pointer, .. } => pointer.clone(),
+            _ => String::new(),
+        }
+    }
+
+    /// What is wrong, in one line, without the position.
+    pub fn problem(&self) -> String {
+        match self {
+            Self::UnknownField { field, .. } => format!("unknown field `{field}`"),
+            Self::MissingField { field, .. } => format!("missing field `{field}`"),
+            Self::OutOfRange {
+                value, min, max, ..
+            } => {
+                format!("{value} is outside [{min}, {max}]")
+            }
+            Self::Invalid {
+                expected, found, ..
+            } => format!("expected {expected}, found {found}"),
+            other => other.to_string(),
+        }
+    }
+
+    /// How to fix it, when there is a likely fix: the nearest field name, the field to add, or
+    /// the allowed range.
+    pub fn fix(&self) -> Option<String> {
+        match self {
+            Self::UnknownField {
+                field, expected, ..
+            } => Some(
+                match concordia_core::suggest::did_you_mean(field, expected.iter().copied()).first()
+                {
+                    Some(best) => format!("did you mean `{best}`?"),
+                    None => {
+                        let mut sorted = expected.clone();
+                        sorted.sort_unstable();
+                        format!("expected one of {}", sorted.join(", "))
+                    }
+                },
+            ),
+            Self::MissingField { field, .. } => Some(format!("add `{field}: ..`")),
+            Self::OutOfRange { min, max, .. } => Some(format!("use a value from {min} to {max}")),
+            _ => None,
+        }
+    }
+}

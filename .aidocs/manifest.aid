@@ -371,6 +371,12 @@
 
 ---
 
+@package concordia-rig.validate
+@aid_file concordia-rig.validate.aid
+@layer skeleton
+
+---
+
 @package concordia-scene
 @aid_file concordia-scene.aid
 @layer l2

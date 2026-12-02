@@ -6,8 +6,12 @@ Procedural rigs without a GPU (M12, ADR-0016): the `.rig.ron` format and its val
 ## Public entry points
 - `solve::ik` (12.3, ADR-0261): `two_bone(root, mid, tip, target, pole, max_stretch) -> Result<TwoBoneResult, IkError>`; `fabrik` and `ccd(chain: &mut [ChainJoint], target, tolerance, max_iterations: NonZeroU32, limits: &[JointLimit]) -> Result<ChainResult, IkError>`; `ccd_observed` (a callback after each joint step). Chains are world positions and rotations, solved in place; `MAX_CHAIN_JOINTS` (64) bounds the stack scratch space.
 - `solve::orient` (12.4a), pure and allocation-free: `aim` → `Aimed { rotation, degenerate }`; `look_at(&mut chain, end_position, weights, target, aim_axis, up_axis, limit_deg)` → `LookAtReport { clamped, degenerate }`; `swing_twist(q, twist_axis)` → `(swing, twist)`; `limit_rotation(q, twist_axis, swing_deg, twist_deg)` → `Limited { rotation, clamped }`; `distribute_rotation(rotation, weights, &mut out)`; `constraint_offset` / `constrain` over `ConstraintKind::{Parent, Position, Rotation, Scale}`; `Degenerate`, `OrientError`.
+- `format` (12.1): `Rig`, `Control`, `ControlValue` (a value's kind), `Value` (a literal), `Space`, `Shape`, `Input`, `Unit` (one struct variant per built-in, plus `Custom`); `read_rig` (shape plus structural checks), `read_rig_shape` (shape only), `write_rig` (canonical, through `concordia_scene::write_document`).
+- `validate` (12.1): `validate`, `validate_with(rig, Option<&BoneSet>, &dyn UnitCatalog)`, `read_rig_with`; `RigDiagnostic { kind, path, message, suggestion }`, every problem at once, sorted by path.
+- `unit` (12.1): `UnitDescriptor` (fields, outputs, `Purity`, `invertible`, docs from reflection), `builtin(name)`, `builtins()`, the `UnitCatalog` trait for custom units (12.7) and `BuiltinUnits`.
+- `import` (12.1): `RigImporter` (`*.rig.ron` → `AssetKind::Rig`); the `rig` module registers it (12.6b).
 
-Still to come: `format` (12.1), `program` (12.2), `unit` (12.2, 12.4b, 12.7), `engine` (12.6b, 12.9), `bake` (12.11), `pose_library` (12.12).
+Still to come: `program` (12.2), more of `unit` (12.2, 12.4b, 12.7), `engine` (12.6b, 12.9), `bake` (12.11), `pose_library` (12.12).
 
 ## Invariants
 - Evaluation allocates nothing and iterates no hash maps; results never depend on thread count.
@@ -18,10 +22,11 @@ Still to come: `format` (12.1), `program` (12.2), `unit` (12.2, 12.4b, 12.7), `e
 - Rig, clip and pose-library files are canonical RON; every edit goes through `concordia-command` document transactions.
 
 ## How to test
-`cargo nextest run -p concordia-rig`. The IK tests: `cargo nextest run -p concordia-rig --test ik`. Two-bone expected values come from `tests/reference/two_bone.py` (stdlib Python, sphere-intersection method); regenerate `two_bone.json` with `python3 two_bone.py > two_bone.json` from that folder after changing its cases. Benches: `cargo bench -p concordia-rig --bench solve` (record in `benches/BASELINE.md`; solo window only). The orientation tests: `cargo nextest run -p concordia-rig --test orient`; swing-twist reference values from `tests/orient_reference.py` (`python3 orient_reference.py`).
+`cargo nextest run -p concordia-rig`. The IK tests: `cargo nextest run -p concordia-rig --test ik`. Two-bone expected values come from `tests/reference/two_bone.py` (stdlib Python, sphere-intersection method); regenerate `two_bone.json` with `python3 two_bone.py > two_bone.json` from that folder after changing its cases. Benches: `cargo bench -p concordia-rig --bench solve` (record in `benches/BASELINE.md`; solo window only). The orientation tests: `cargo nextest run -p concordia-rig --test orient`; swing-twist reference values from `tests/orient_reference.py` (`python3 orient_reference.py`). Format and validation: snapshots in `tests/snapshots/` (canonical example rigs, the schema); fixtures in `tests/fixtures/*.rig.ron`, checked against the mannequin bones in `tests/support/mod.rs`.
 
 ## Common tasks
-Filled in as the M12 steps land (see `plans/M12-rigging.md`).
+- **Add a built-in unit:** a struct variant on `format::Unit` (one-line docs on it and every field), a row in `unit::table()` (field types, outputs, purity, invertible) and the name in `Unit::variant_name`. `every_builtin_unit_variant_has_a_descriptor_matching_its_fields` keeps the two in step; re-accept `format__rig_schema.snap`.
+- **Add a rule:** a method on `validate::checks::Checker`, called from `validate_with`, pushing a `RigDiagnostic` with a JSON Pointer and a suggestion.
 
 ## Don'ts
 - Don't read, port or paraphrase Unreal Engine source; Control Rig is known only from Epic's public docs and talks (`docs/clean-room.md`).

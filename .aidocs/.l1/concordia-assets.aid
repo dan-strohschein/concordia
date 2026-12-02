@@ -861,7 +861,7 @@
   importing: [PathBuf] — Sources being imported, innermost last (a dependency cycle is refused, not followed)
   revision: u64 — Bumped by every import attempt (see [`AssetDb::revision`])
   changes: dyn FileChanges? — Where reported file changes come from, when the project is watched
-@methods fmt, new, set_setting_default, effective_settings, register, scan, import, import_at, new_sidecar, run, importer_name, importer_for, load_artifact, key_of, source_key, revision, import_dependencies, dependency_ids, keyed_bytes, dependency_key, load_as, load_texture, load_mesh, insert_derived_mesh, load_material, load_prefab_doc, load, id_at, path_of, generation, on_files_changed, watch, is_watched, poll_changes, source_files, subs_and_settings, list, meshlet_stats, mesh, material, texture
+@methods fmt, new, set_setting_default, effective_settings, register, scan, import, import_at, new_sidecar, run, importer_name, importer_for, load_artifact, key_of, source_key, revision, import_dependencies, dependency_ids, keyed_bytes, dependency_key, load_as, load_texture, load_mesh, insert_derived_mesh, load_material, load_prefab_doc, load, id_at, path_of, generation, on_files_changed, watch, is_watched, poll_changes, source_files, subs_and_settings, list, meshlet_stats, artifact, mesh, material, texture
 @implements [Debug, AssetSource]
 @source_file crates/concordia-assets/src/db.rs
 @source_line 64
@@ -1196,12 +1196,21 @@
 
 ---
 
+@fn AssetDb.artifact
+@sig (mut self, reference: AssetRef, kind: AssetKind) -> bytes ! str
+@calls [AssetDb.load_artifact]
+@trait_impl AssetSource
+@source_file crates/concordia-assets/src/source.rs
+@source_line 24
+
+---
+
 @fn AssetDb.mesh
 @sig (mut self, reference: AssetRef) -> MeshData ! str
 @calls [AssetDb.load_mesh]
 @trait_impl AssetSource
 @source_file crates/concordia-assets/src/source.rs
-@source_line 17
+@source_line 32
 
 ---
 
@@ -1210,7 +1219,7 @@
 @calls [AssetDb.load_material]
 @trait_impl AssetSource
 @source_file crates/concordia-assets/src/source.rs
-@source_line 21
+@source_line 36
 
 ---
 
@@ -1219,7 +1228,7 @@
 @calls [AssetDb.load_texture]
 @trait_impl AssetSource
 @source_file crates/concordia-assets/src/source.rs
-@source_line 25
+@source_line 40
 
 ---
 
@@ -1526,6 +1535,7 @@
   | Theme — `concordia_ui::Theme` (M2 phase 2.7b).
   | VfxEffect — `concordia_sparx::Effect`, validated against its modules (M11 11.1b).
   | VfxModule — `concordia_sparx::module_import::ProjectModule` (M11 11.3b).
+  | Rig — `concordia_rig::format::Rig`, validated (M12 12.1).
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
 @source_file crates/concordia-assets/src/importer.rs
 @source_line 16
@@ -1540,7 +1550,7 @@
   bytes: bytes — Postcard-encoded data (prefabs: UTF-8 RON)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-assets/src/importer.rs
-@source_line 51
+@source_line 53
 
 ---
 
@@ -1551,7 +1561,7 @@
   artifacts: dict[str, Artifact] — Artifacts
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
 @source_file crates/concordia-assets/src/importer.rs
-@source_line 60
+@source_line 62
 
 ---
 
@@ -1564,7 +1574,7 @@
 @methods new, id, parent, into_map
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-assets/src/importer.rs
-@source_line 67
+@source_line 69
 
 ---
 
@@ -1572,7 +1582,7 @@
 @purpose Ids for `parent`, seeded from its sidecar
 @sig (parent: AssetId, existing: dict[str, AssetId]) -> SubIds
 @source_file crates/concordia-assets/src/importer.rs
-@source_line 74
+@source_line 76
 
 ---
 
@@ -1580,7 +1590,7 @@
 @purpose The id of `sub_path`, creating a deterministic one if new
 @sig (mut self, sub_path: str) -> AssetId
 @source_file crates/concordia-assets/src/importer.rs
-@source_line 82
+@source_line 84
 
 ---
 
@@ -1588,7 +1598,7 @@
 @purpose The parent asset (sub-asset references are `asset:<parent>#<path>`)
 @sig (self) -> AssetId
 @source_file crates/concordia-assets/src/importer.rs
-@source_line 91
+@source_line 93
 
 ---
 
@@ -1596,7 +1606,7 @@
 @purpose All ids, for writing back to the sidecar
 @sig (self) -> dict[str, AssetId]
 @source_file crates/concordia-assets/src/importer.rs
-@source_line 96
+@source_line 98
 
 ---
 
@@ -1613,7 +1623,7 @@
   jobs: JobSystem — The import job pool (deterministic chunked parallelism)
   dependencies: dict[AssetRef, Artifact] — The main artifacts of the assets [`Importer::dependencies`] named, freshly imported (one that isn't imported, or...
 @source_file crates/concordia-assets/src/importer.rs
-@source_line 102
+@source_line 104
 
 ---
 
@@ -1623,7 +1633,7 @@
 @methods get, put
 @implements [Debug, Clone, Copy, Default, DerivedCache]
 @source_file crates/concordia-assets/src/importer.rs
-@source_line 143
+@source_line 145
 
 ---
 
@@ -1631,7 +1641,7 @@
 @sig (self, _key: DdcKey) -> bytes? ! AssetError
 @trait_impl DerivedCache
 @source_file crates/concordia-assets/src/importer.rs
-@source_line 146
+@source_line 148
 
 ---
 
@@ -1639,7 +1649,7 @@
 @sig (self, _key: DdcKey, _bytes: bytes) -> None ! AssetError
 @trait_impl DerivedCache
 @source_file crates/concordia-assets/src/importer.rs
-@source_line 150
+@source_line 152
 
 ---
 
@@ -2525,7 +2535,7 @@
 @calls [concordia-core.Ddc.get]
 @trait_impl DerivedCache
 @source_file crates/concordia-assets/src/importer.rs
-@source_line 132
+@source_line 134
 
 ---
 
@@ -2534,7 +2544,7 @@
 @calls [concordia-core.Ddc.put]
 @trait_impl DerivedCache
 @source_file crates/concordia-assets/src/importer.rs
-@source_line 136
+@source_line 138
 
 ---
 
@@ -2565,7 +2575,7 @@
   fn put(self, key: DdcKey, bytes: bytes) -> None ! AssetError
 @implementors [Ddc, NoDerivedCache]
 @source_file crates/concordia-assets/src/importer.rs
-@source_line 124
+@source_line 126
 
 ---
 
@@ -2573,7 +2583,7 @@
 @purpose The blob under `key`, if cached
 @sig (self, key: DdcKey) -> bytes? ! AssetError
 @source_file crates/concordia-assets/src/importer.rs
-@source_line 126
+@source_line 128
 
 ---
 
@@ -2581,7 +2591,7 @@
 @purpose Caches `bytes` under `key`
 @sig (self, key: DdcKey, bytes: bytes) -> None ! AssetError
 @source_file crates/concordia-assets/src/importer.rs
-@source_line 128
+@source_line 130
 
 ---
 
@@ -2597,9 +2607,9 @@
 @provided
   fn companions(self, _path: Path) -> [str]
   fn dependencies(self, _path: Path, _bytes: bytes) -> [AssetRef]
-@implementors [AnimGraphImporter, ImageImporter, MaterialImporter, CueImporter, SoundImporter, FbxImporter, GltfImporter, EffectImporter, VfxModuleImporter, FontImporter, ThemeImporter]
+@implementors [AnimGraphImporter, ImageImporter, MaterialImporter, CueImporter, SoundImporter, FbxImporter, GltfImporter, RigImporter, EffectImporter, VfxModuleImporter, FontImporter, ThemeImporter]
 @source_file crates/concordia-assets/src/importer.rs
-@source_line 167
+@source_line 169
 
 ---
 
@@ -2607,7 +2617,7 @@
 @purpose Unique name (written to sidecars)
 @sig (self) -> str
 @source_file crates/concordia-assets/src/importer.rs
-@source_line 169
+@source_line 171
 
 ---
 
@@ -2615,7 +2625,7 @@
 @purpose Bumped when output changes (part of the DDC key)
 @sig (self) -> u32
 @source_file crates/concordia-assets/src/importer.rs
-@source_line 171
+@source_line 173
 
 ---
 
@@ -2623,7 +2633,7 @@
 @purpose Lowercase extensions handled, without the dot
 @sig (self) -> [str]
 @source_file crates/concordia-assets/src/importer.rs
-@source_line 173
+@source_line 175
 
 ---
 
@@ -2631,7 +2641,7 @@
 @purpose Settings for a new sidecar
 @sig (self) -> Value
 @source_file crates/concordia-assets/src/importer.rs
-@source_line 175
+@source_line 177
 
 ---
 
@@ -2639,7 +2649,7 @@
 @purpose Files beside the source (names relative to its directory) that are part of the import key, so editing one re-imports...
 @sig (self, _path: Path) -> [str]
 @source_file crates/concordia-assets/src/importer.rs
-@source_line 178
+@source_line 180
 
 ---
 
@@ -2647,7 +2657,7 @@
 @purpose Imported assets the source reads (a VFX effect's project modules), from its bytes: their sources are part of the...
 @sig (self, _path: Path, _bytes: bytes) -> [AssetRef]
 @source_file crates/concordia-assets/src/importer.rs
-@source_line 184
+@source_line 186
 
 ---
 
@@ -2655,7 +2665,7 @@
 @purpose Imports one file; must be deterministic
 @sig (self, input: ImportInput) -> ImportOutput ! AssetError
 @source_file crates/concordia-assets/src/importer.rs
-@source_line 188
+@source_line 190
 
 ---
 
@@ -2665,9 +2675,19 @@
   fn mesh(mut self, reference: AssetRef) -> MeshData ! str
   fn material(mut self, reference: AssetRef) -> Material ! str
   fn texture(mut self, reference: AssetRef) -> TextureData ! str
+@provided
+  fn artifact(mut self, reference: AssetRef, kind: AssetKind) -> bytes ! str
 @implementors [AssetDb, BuiltinsOnly, LoadedAssets, MemoryAssets]
 @source_file crates/concordia-assets/src/source.rs
 @source_line 7
+
+---
+
+@fn AssetSource.artifact
+@purpose Any other artifact's postcard bytes, which must be of `kind` (Sparx effects and modules, M11 11.8). Sources without...
+@sig (mut self, reference: AssetRef, kind: AssetKind) -> bytes ! str
+@source_file crates/concordia-assets/src/source.rs
+@source_line 10
 
 ---
 
@@ -2675,7 +2695,7 @@
 @purpose A mesh
 @sig (mut self, reference: AssetRef) -> MeshData ! str
 @source_file crates/concordia-assets/src/source.rs
-@source_line 9
+@source_line 16
 
 ---
 
@@ -2683,7 +2703,7 @@
 @purpose A material
 @sig (mut self, reference: AssetRef) -> Material ! str
 @source_file crates/concordia-assets/src/source.rs
-@source_line 11
+@source_line 18
 
 ---
 
@@ -2691,7 +2711,7 @@
 @purpose A texture
 @sig (mut self, reference: AssetRef) -> TextureData ! str
 @source_file crates/concordia-assets/src/source.rs
-@source_line 13
+@source_line 20
 
 ---
 
@@ -2962,7 +2982,7 @@
 @sig () -> JobSystem ! AssetError
 @calls [concordia-core.JobSystem.new]
 @source_file crates/concordia-assets/src/importer.rs
-@source_line 156
+@source_line 158
 
 ---
 
@@ -2970,7 +2990,7 @@
 @purpose Postcard-encodes derived data (what importers put in `Artifact::bytes`)
 @sig [T: Serialize](value: T) -> bytes ! AssetError
 @source_file crates/concordia-assets/src/importer.rs
-@source_line 192
+@source_line 194
 
 ---
 
@@ -2978,7 +2998,7 @@
 @purpose Decodes postcard-encoded derived data
 @sig [T: DeserializeOwned](bytes: bytes) -> T ! AssetError
 @source_file crates/concordia-assets/src/importer.rs
-@source_line 197
+@source_line 199
 
 ---
 
@@ -3005,7 +3025,7 @@
 @sig (registry: TypeRegistry) -> None ! RegistryError
 @calls [concordia-terra.register_component, concordia-reflect.TypeRegistry.register]
 @source_file crates/concordia-assets/src/lib.rs
-@source_line 75
+@source_line 77
 
 ---
 

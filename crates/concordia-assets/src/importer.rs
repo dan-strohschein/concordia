@@ -44,6 +44,8 @@ pub enum AssetKind {
     VfxEffect,
     /// `concordia_sparx::module_import::ProjectModule` (M11 11.3b).
     VfxModule,
+    /// `concordia_rig::format::Rig`, validated (M12 12.1).
+    Rig,
 }
 
 /// One derived artifact.

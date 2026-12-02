@@ -3,8 +3,15 @@
 pub mod bake;
 pub mod engine;
 pub mod format;
+pub mod import;
 pub mod pose_library;
 pub mod program;
 pub mod solve;
 pub mod unit;
 pub mod validate;
+
+pub use format::{Rig, read_rig, read_rig_shape, write_rig};
+pub use import::RigImporter;
+pub use validate::{
+    BoneSet, RigDiagnostic, RigDiagnosticKind, read_rig_with, validate, validate_with,
+};
