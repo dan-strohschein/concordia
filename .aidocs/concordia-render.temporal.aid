@@ -351,18 +351,18 @@
 @kind struct
 @purpose Whether the world held still (M10 10.5 follow-up): still rejection runs only for a history's turnover after something that changes lighting changed, so a still pose keeps its convergence
 @fields
-  last: Option<(Vec<LightView>, Vec<PunctualLight>, Vec<SkinView>)> — Last frame's lights and rigid pieces (None: no frame since the start or a reset)
+  last: Option<Lighting> — Last frame's lights, rigid pieces, environment and fog (None: no frame since the start or a reset)
   still: u32 — Frames since the last change (u32::MAX: none seen)
 @methods observe, rejecting, reset
 @implements [Debug, Default]
 @invariants A world that changes nothing never turns still rejection on (the first frame and the frame after a reset change nothing)
 @source_file crates/concordia-render/src/temporal/stillness.rs
-@source_line 8
+@source_line 19
 
 ---
 
 @fn Stillness.observe
-@purpose Records a frame: it changed if `moved` (MotionHistory::advance: a drawn world, a palette or the camera), `animated` (garments simulated or effects playing), or a light or rigid piece differs from last frame's
+@purpose Records a frame: it changed if `moved` (MotionHistory::advance: a drawn world, a palette or the camera), `animated` (garments simulated or effects playing), or a light, rigid piece, the environment or the fog differs from last frame's
 @sig (self: mut Stillness, world: RenderWorld, moved: bool, animated: bool) -> ()
 @source_file crates/concordia-render/src/temporal/stillness.rs
 

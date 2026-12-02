@@ -2,12 +2,23 @@
 //! turnover after something that changes lighting changed, so a still pose keeps its convergence.
 
 use crate::extract::{LightView, PunctualLight, RenderWorld, SkinView};
+use crate::{Environment, Fog};
+
+/// The parts of a frame's world that light surfaces without moving them.
+#[derive(Debug, PartialEq)]
+struct Lighting {
+    lights: Vec<LightView>,
+    punctual: Vec<PunctualLight>,
+    pieces: Vec<SkinView>,
+    environment: Option<Environment>,
+    fog: Option<Fog>,
+}
 
 /// What changed lighting last frame could compare, and the frames since anything did.
 #[derive(Debug)]
 pub(crate) struct Stillness {
-    /// Last frame's lights and rigid pieces (`None`: no frame since the start or a reset).
-    last: Option<(Vec<LightView>, Vec<PunctualLight>, Vec<SkinView>)>,
+    /// Last frame's lighting (`None`: no frame since the start or a reset).
+    last: Option<Lighting>,
     /// Frames since the last change (`u32::MAX`: none seen).
     still: u32,
 }
@@ -24,13 +35,15 @@ impl Default for Stillness {
 impl Stillness {
     /// Records a frame of `world`: it changed if `moved` (a drawn world, a palette or the camera,
     /// from `MotionHistory::advance`), `animated` (garments simulated or effects playing), or a
-    /// light or rigid piece differs from last frame's.
+    /// light, rigid piece, the environment or the fog differs from last frame's.
     pub(crate) fn observe(&mut self, world: &RenderWorld, moved: bool, animated: bool) {
-        let now = (
-            world.lights.clone(),
-            world.punctual.clone(),
-            world.pieces.clone(),
-        );
+        let now = Lighting {
+            lights: world.lights.clone(),
+            punctual: world.punctual.clone(),
+            pieces: world.pieces.clone(),
+            environment: world.environment.clone(),
+            fog: world.fog.clone(),
+        };
         let relit = self.last.as_ref().is_some_and(|last| *last != now);
         let changed = moved || animated || relit;
         self.still = if changed {
@@ -103,5 +116,39 @@ mod tests {
         s.reset();
         s.observe(&sun(5.0), false, false);
         assert!(!s.rejecting(1.0), "after a reset");
+    }
+
+    #[test]
+    fn the_environment_and_fog_count_as_changes() {
+        let mut s = Stillness::default();
+        let fogged = |density: f32| RenderWorld {
+            fog: Some(crate::Fog {
+                density,
+                ..Default::default()
+            }),
+            ..sun(1.0)
+        };
+        s.observe(&fogged(0.02), false, false);
+        s.observe(&fogged(0.02), false, false);
+        assert!(!s.rejecting(1.0), "still");
+        s.observe(&fogged(0.1), false, false);
+        assert!(s.rejecting(1.0), "the fog thickened");
+        s.observe(&fogged(0.1), false, false);
+        let lit = |intensity: f32| RenderWorld {
+            environment: Some(crate::Environment {
+                map: "asset:0193a1c2-7e40-7000-8000-0000000051e7"
+                    .parse()
+                    .unwrap(),
+                intensity,
+                skybox: false,
+            }),
+            ..fogged(0.1)
+        };
+        s.observe(&lit(1.0), false, false);
+        assert!(s.rejecting(1.0), "an environment appeared");
+        s.observe(&lit(1.0), false, false);
+        assert!(!s.rejecting(1.0), "still");
+        s.observe(&lit(4.0), false, false);
+        assert!(s.rejecting(1.0), "the sky brightened");
     }
 }

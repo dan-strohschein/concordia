@@ -216,3 +216,137 @@ fn the_viewport_does_not_wait_for_an_environment_to_prefilter() {
     }
     assert!(!r.has_pending_work());
 }
+
+/// A still ground filling the view (no depth edge: a continuous surface, as a shadow's trail is
+/// on) under the sky (`intensity`), a sun and fog (`density`) (M10 10.5 follow-up).
+fn relit_scene(intensity: f32, density: f32) -> Scene {
+    let mut s = Scene::new();
+    let map = sky(&mut s);
+    let sky_id = s.entity(Vec3::ZERO, Quat::IDENTITY, Vec3::ONE);
+    let environment = Environment {
+        map,
+        intensity,
+        skybox: false,
+    };
+    s.world.insert(sky_id, environment).unwrap();
+    let fog = s.entity(Vec3::ZERO, Quat::IDENTITY, Vec3::ONE);
+    let fog_settings = concordia_render::Fog {
+        density,
+        albedo: [0.9; 3],
+        ..Default::default()
+    };
+    s.world.insert(fog, fog_settings).unwrap();
+    let m = s.material(
+        "white",
+        M1 {
+            base_color: [0.7; 4],
+            metallic: 0.0,
+            roughness: 0.8,
+            ..M1::default()
+        },
+    );
+    let size = Vec3::new(40.0, 1.0, 40.0);
+    s.mesh("plane", m, Vec3::ZERO, Quat::IDENTITY, size);
+    s.sun(Vec3::new(-0.4, -1.0, -0.3), 3.0);
+    s.camera(
+        Vec3::new(0.0, 6.0, 4.0),
+        Vec3::new(0.0, 0.0, -2.0),
+        Camera {
+            exposure_ev100: 0.0,
+            msaa: Msaa::Off,
+            ..Camera::default()
+        },
+    );
+    s
+}
+
+/// The temporal lag after the sky or the fog changes under a still scene: 20 still frames, the
+/// change, 4 more frames; the mean error per pixel (RGB summed, 0–765) against the changed scene
+/// converged, over the pixels the change altered, and a control's (the changed scene all along).
+fn relit_lag(before: (f32, f32), after: (f32, f32), still_rejection: bool) -> Option<(f32, f32)> {
+    use concordia_render::temporal::{Temporal, TemporalBackend, TemporalSwitches};
+    let fresh = |temporal: bool| {
+        let mut r = renderer()?;
+        r.set_temporal_switches(TemporalSwitches {
+            still_rejection,
+            ..Default::default()
+        });
+        if temporal {
+            r.set_temporal(Temporal {
+                backend: TemporalBackend::own,
+                ..Temporal::default()
+            });
+        }
+        Some(r)
+    };
+    let (w, h) = (320, 180);
+    let mut plain = fresh(false)?;
+    let a = relit_scene(before.0, before.1).render(&mut plain, w, h);
+    let b = relit_scene(after.0, after.1).render(&mut plain, w, h);
+    let changed: Vec<usize> = (0..(w * h) as usize)
+        .filter(|i| {
+            (0..3)
+                .map(|c| a.rgba[i * 4 + c].abs_diff(b.rgba[i * 4 + c]) as u32)
+                .sum::<u32>()
+                > 24
+        })
+        .collect();
+    assert!(changed.len() > 1000, "the change shows: {}", changed.len());
+    let mut converged = fresh(true)?;
+    let mut scene = relit_scene(after.0, after.1);
+    let truth = (0..40).map(|_| scene.render(&mut converged, w, h)).last()?;
+    let mut control = fresh(true)?;
+    let still = (0..24).map(|_| scene.render(&mut control, w, h)).last()?;
+    let mut relit = fresh(true)?;
+    let mut scene = relit_scene(before.0, before.1);
+    (0..20).for_each(|_| drop(scene.render(&mut relit, w, h)));
+    let mut scene = relit_scene(after.0, after.1);
+    let lagged = (0..4).map(|_| scene.render(&mut relit, w, h)).last()?;
+    let error = |image: &concordia_render::Image| {
+        changed
+            .iter()
+            .map(|i| {
+                (0..3)
+                    .map(|c| f32::from(image.rgba[i * 4 + c].abs_diff(truth.rgba[i * 4 + c])))
+                    .sum::<f32>()
+            })
+            .sum::<f32>()
+            / changed.len() as f32
+    };
+    Some((error(&lagged), error(&still)))
+}
+
+/// Still rejection covers lighting that changes without anything moving (M10 10.5 follow-up): 4
+/// frames after the sky brightens 4× or the fog thickens over a still ground, at most a tenth of
+/// the lag with still rejection off is left (which must be there: over 5). Not the yard trail's
+/// "control + 1": what is left is variance clipping's box along the sky's and fog's gradients
+/// (history clipped each frame to within σ of its 3 × 3; measured 1.16 and 3.63 of 51 and 120).
+#[test]
+fn sky_and_fog_changes_leave_no_lag_under_taa() {
+    let mut failures = Vec::new();
+    for (name, before, after) in [
+        ("sky", (1.0, 0.0), (4.0, 0.0)),
+        ("fog", (1.0, 0.0), (1.0, 0.15)),
+    ] {
+        let (Some(on), Some(off)) = (
+            relit_lag(before, after, true),
+            relit_lag(before, after, false),
+        ) else {
+            return;
+        };
+        println!(
+            "{name}: lag {:.2} (control {:.2}); still rejection off {:.2}",
+            on.0, on.1, off.0
+        );
+        if on.0 > 0.1 * off.0 {
+            failures.push(format!(
+                "{name}: lag {} against {} with still rejection off (control {})",
+                on.0, off.0, on.1
+            ));
+        }
+        if off.0 <= 5.0 {
+            failures.push(format!("{name}: the companion shows no lag: {}", off.0));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
