@@ -138,3 +138,122 @@ async fn unknown_resources_are_not_found() {
         assert!(read(&client, uri).await.is_err(), "{uri}");
     }
 }
+
+/// Serves `concordia://probe/notes` and, to show the fixed list wins, `concordia://docs/errors`.
+#[derive(Debug)]
+struct Notes;
+
+impl concordia_api::EngineModule for Notes {
+    fn name(&self) -> &'static str {
+        "notes"
+    }
+
+    fn resources(&self) -> Vec<concordia_api::ModuleResource> {
+        let resource = |uri: &'static str| {
+            concordia_api::ModuleResource::new(
+                uri,
+                "notes",
+                "A module's notes.",
+                "text/markdown",
+                |_| Ok("# Notes".to_owned()),
+            )
+        };
+        vec![
+            resource("concordia://probe/notes"),
+            resource("concordia://docs/errors"),
+        ]
+    }
+}
+
+async fn connect_with_modules(
+    dir: &tempfile::TempDir,
+    modules: Vec<std::sync::Arc<dyn concordia_api::EngineModule>>,
+) -> common::Client {
+    let mut options = common::options(dir);
+    options.modules = modules;
+    common::connect_with(options, rmcp::model::ClientConfig::default()).await
+}
+
+async fn listed(client: &common::Client) -> Vec<rmcp::model::Resource> {
+    client.list_all_resources().await.unwrap()
+}
+
+#[tokio::test]
+async fn module_resources_are_listed_and_read_over_mcp() {
+    let dir = tempfile::tempdir().unwrap();
+    let client = connect_with_modules(&dir, vec![std::sync::Arc::new(Notes)]).await;
+    let resources = listed(&client).await;
+    let uris: Vec<&str> = resources.iter().map(|r| r.uri.as_str()).collect();
+    assert_eq!(
+        uris,
+        [
+            "concordia://schema/index",
+            "concordia://docs/agent-guide",
+            "concordia://docs/errors",
+            "concordia://scene/current",
+            "concordia://probe/notes",
+        ],
+        "module resources come after the fixed list, which they can't shadow"
+    );
+    let notes = &resources[4];
+    assert_eq!(notes.name, "notes");
+    assert_eq!(notes.description.as_deref(), Some("A module's notes."));
+    assert_eq!(notes.mime_type.as_deref(), Some("text/markdown"));
+
+    let result = client
+        .read_resource(ReadResourceRequestParams::new("concordia://probe/notes"))
+        .await
+        .unwrap();
+    match result.contents.as_slice() {
+        [
+            ResourceContents::TextResourceContents {
+                uri,
+                mime_type,
+                text,
+                ..
+            },
+        ] => {
+            assert_eq!(uri, "concordia://probe/notes");
+            assert_eq!(mime_type.as_deref(), Some("text/markdown"));
+            assert_eq!(text, "# Notes");
+        }
+        other => panic!("unexpected {other:?}"),
+    }
+    let errors = read(&client, "concordia://docs/errors").await.unwrap();
+    assert!(errors.contains("TxnConflict"), "the fixed resource wins");
+    let missing = read(&client, "concordia://probe/note").await.unwrap_err();
+    assert!(
+        missing.contains("concordia://probe/notes"),
+        "suggests the nearest: {missing}"
+    );
+}
+
+#[tokio::test]
+async fn projects_without_rig_have_no_rig_resource() {
+    let dir = tempfile::tempdir().unwrap();
+    let client = connect(&dir).await;
+    let uris: Vec<String> = listed(&client).await.into_iter().map(|r| r.uri).collect();
+    assert!(
+        !uris.iter().any(|u| u.starts_with("concordia://rig/")),
+        "{uris:?}"
+    );
+    assert!(read(&client, "concordia://rig/units").await.is_err());
+
+    let dir = tempfile::tempdir().unwrap();
+    let rig = concordia_rig::engine::RigModule::new();
+    let client = connect_with_modules(&dir, vec![std::sync::Arc::new(rig)]).await;
+    let units = listed(&client)
+        .await
+        .into_iter()
+        .find(|r| r.uri == concordia_rig::engine::UNIT_CATALOGUE_URI)
+        .expect("the rig module serves the unit catalogue");
+    assert_eq!(units.mime_type.as_deref(), Some("application/json"));
+    let catalogue: Value = serde_json::from_str(&read(&client, &units.uri).await.unwrap()).unwrap();
+    assert!(
+        catalogue["units"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|u| u["name"] == "TwoBoneIk")
+    );
+}

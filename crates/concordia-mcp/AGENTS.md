@@ -1,7 +1,7 @@
 # concordia-mcp: agent guide
 
 ## Purpose
-The MCP server (`concordia-mcp`, also `concordia mcp`): a thin rmcp adapter that exposes every Engine API method except `session.open` as a tool with its generated schemas, plus schema, doc and scene resources (ADR-0033). It needs no API key.
+The MCP server (`concordia-mcp`, also `concordia mcp`): a thin rmcp adapter that exposes every Engine API method except `session.open` as a tool with its generated schemas, plus schema, doc and scene resources and the resources engine modules serve (ADR-0033; M12 R6). It needs no API key.
 
 ## Public entry points
 - `run(Args)`: logging to stderr, then serve MCP on stdio (shared by both binaries)
@@ -31,7 +31,7 @@ The MCP server (`concordia-mcp`, also `concordia mcp`): a thin rmcp adapter that
 ## Common tasks
 - **A new API method:** nothing to do here; it appears as a tool automatically. Update the M0 gate's expected tool count if it is part of M0.
 - **Upgrade rmcp:** bump the exact pin in the root `Cargo.toml`; fix compile errors in `src/tools.rs`, `src/resources.rs` and `tests/src/mcp_client.rs`; run `cargo nextest run -p concordia-mcp` and `just gate M0`; record notable protocol changes in ADR-0033; run `cargo tree -i chrono` and remove the RUSTSEC-2026-0543 ignore in `deny.toml` if chrono is gone.
-- **Add a resource:** list it in `resources::list` (or `templates`), serve it in `resources::read`, add a test in `tests/resources.rs`.
+- **Add a resource:** a module's own resource goes through `EngineModule::resources` (no change here: it is listed after the fixed list and read through `resource.read`, M12 R6); an engine-wide one goes in `resources::list` (or `templates`) and `resources::read`. Add a test in `tests/resources.rs`. Fixed URIs win: a module resource that a fixed resource or template already serves is not listed.
 
 ## Don'ts
 - Don't use rmcp's `#[tool]` macros or schemars derives.

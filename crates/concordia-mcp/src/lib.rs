@@ -149,6 +149,11 @@ impl ConcordiaServer {
         })
     }
 
+    /// The resources the configured engine modules serve (M12 R6).
+    pub(crate) fn module_resources(&self) -> Vec<concordia_api::ModuleResource> {
+        concordia_api::module_resources(&self.inner.options.modules)
+    }
+
     /// Every method the engine serves; one tool each, except `session.open`.
     pub(crate) fn methods(&self) -> &MethodRegistry {
         &self.inner.methods

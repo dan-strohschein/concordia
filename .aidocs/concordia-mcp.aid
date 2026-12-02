@@ -13,7 +13,7 @@
 @type str
 @value include_str!("../../../docs/guides/agents-engine-api.md")
 @source_file crates/concordia-mcp/src/resources.rs
-@source_line 13
+@source_line 15
 
 ---
 
@@ -21,7 +21,7 @@
 @type str
 @value "concordia://schema/component/"
 @source_file crates/concordia-mcp/src/resources.rs
-@source_line 14
+@source_line 16
 
 ---
 
@@ -29,7 +29,14 @@
 @type str
 @value "concordia://schema/method/"
 @source_file crates/concordia-mcp/src/resources.rs
-@source_line 15
+@source_line 17
+
+---
+
+@const FIXED
+@type [str; 4]
+@source_file crates/concordia-mcp/src/resources.rs
+@source_line 19
 
 ---
 
@@ -149,7 +156,7 @@
 @purpose The MCP server: tools over the project's shared engine (ADR-0080, ADR-0082)
 @fields
   inner: Arc[Inner]
-@methods start, methods, studio, connection, forget_if_exited, invoke, dispatch, engine_call, scene_text, get_info, list_tools, call_tool, list_resources, list_resource_templates, read_resource
+@methods start, module_resources, methods, studio, connection, forget_if_exited, invoke, dispatch, engine_call, scene_text, get_info, list_tools, call_tool, list_resources, list_resource_templates, read_resource
 @implements [Debug, Clone, ServerHandler]
 @source_file crates/concordia-mcp/src/lib.rs
 @source_line 117
@@ -165,18 +172,27 @@
 
 ---
 
+@fn ConcordiaServer.module_resources
+@purpose The resources the configured engine modules serve (M12 R6)
+@sig (self) -> [ModuleResource]
+@calls [concordia-api.module_resources]
+@source_file crates/concordia-mcp/src/lib.rs
+@source_line 153
+
+---
+
 @fn ConcordiaServer.methods
 @purpose Every method the engine serves; one tool each, except `session.open`.
 @sig (self) -> MethodRegistry
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 153
+@source_line 158
 
 ---
 
 @fn ConcordiaServer.studio
 @sig (self) -> StudioGate?
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 157
+@source_line 162
 
 ---
 
@@ -185,7 +201,7 @@
 @sig async (self) -> Arc[Connection] ! ApiError
 @calls [connect]
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 162
+@source_line 167
 
 ---
 
@@ -194,7 +210,7 @@
 @sig async (self, connection: Arc[Connection], error: ApiError) -> None
 @calls [ConcordiaServer.studio, StudioGate.forget_sessions]
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 183
+@source_line 188
 
 ---
 
@@ -311,7 +327,7 @@
   threads: NonZeroUsize? — Job system threads
 @implements [Debug, Clone, Args]
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 226
+@source_line 231
 
 ---
 
@@ -433,7 +449,7 @@
 @sig async (options: Options) -> Connection ! StartError
 @calls [concordia-app.SharedEngine.attach_or_host, Options.engine_config, concordia-app.SharedEngine.link, concordia-api.EngineLink.open_session, concordia-api.EngineLink.call]
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 198
+@source_line 203
 
 ---
 
@@ -441,7 +457,7 @@
 @sig (error: StartError) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 217
+@source_line 222
 
 ---
 
@@ -450,7 +466,7 @@
 @sig async (args: Args) -> None ! dyn Error + Send + Sync
 @calls [concordia-core.init, concordia-core.LogConfig.from_env, concordia-core.LogHandle.ring, concordia-app.Project.load, concordia-app.Project.with_file_watching, concordia-app.Project.engine_config, ConcordiaServer.start, serve_stdio]
 @source_file crates/concordia-mcp/src/lib.rs
-@source_line 245
+@source_line 250
 
 ---
 
@@ -462,39 +478,73 @@
 
 ---
 
-@fn list
-@sig () -> ListResourcesResult
+@fn resource
+@sig (uri: str, name: str, description: str, mime: str) -> Resource
 @source_file crates/concordia-mcp/src/resources.rs
-@source_line 17
+@source_line 26
+
+---
+
+@fn list
+@sig (server: ConcordiaServer) -> ListResourcesResult
+@calls [fixed, module_resources, resource]
+@source_file crates/concordia-mcp/src/resources.rs
+@source_line 32
+
+---
+
+@fn module_resources
+@purpose The modules' resources the fixed list and templates don't already serve (fixed URIs win)
+@sig (server: ConcordiaServer) -> [ModuleResource]
+@calls [ConcordiaServer.module_resources]
+@source_file crates/concordia-mcp/src/resources.rs
+@source_line 43
+
+---
+
+@fn fixed
+@sig () -> [Resource]
+@calls [resource]
+@source_file crates/concordia-mcp/src/resources.rs
+@source_line 53
 
 ---
 
 @fn templates
 @sig () -> ListResourceTemplatesResult
 @source_file crates/concordia-mcp/src/resources.rs
-@source_line 51
+@source_line 82
 
 ---
 
 @fn read
 @sig async (server: ConcordiaServer, uri: str) -> ReadResourceResult ! McpError
-@calls [json_text, ConcordiaServer.engine_call, errors_markdown, ConcordiaServer.scene_text, ConcordiaServer.methods, concordia-api.MethodRegistry.get]
+@calls [json_text, ConcordiaServer.engine_call, errors_markdown, ConcordiaServer.scene_text, ConcordiaServer.methods, concordia-api.MethodRegistry.get, read_module_resource]
 @source_file crates/concordia-mcp/src/resources.rs
-@source_line 71
+@source_line 102
+
+---
+
+@fn read_module_resource
+@purpose A module's resource through `resource.read`, or not found with the nearest URI
+@sig async (server: ConcordiaServer, uri: str) -> ReadResourceResult ! McpError
+@calls [module_resources, concordia-core.did_you_mean, ConcordiaServer.engine_call]
+@source_file crates/concordia-mcp/src/resources.rs
+@source_line 131
 
 ---
 
 @fn json_text
 @sig (result: Result[Value, ApiError]) -> str ! McpError
 @source_file crates/concordia-mcp/src/resources.rs
-@source_line 104
+@source_line 161
 
 ---
 
 @fn not_found
 @sig (error: ApiError) -> McpError
 @source_file crates/concordia-mcp/src/resources.rs
-@source_line 109
+@source_line 166
 
 ---
 
@@ -503,7 +553,7 @@
 @sig () -> str
 @calls [concordia-api.ApiError.from_kind]
 @source_file crates/concordia-mcp/src/resources.rs
-@source_line 120
+@source_line 177
 
 ---
 

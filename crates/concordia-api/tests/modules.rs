@@ -562,3 +562,78 @@ fn an_idle_engine_polls_modules_at_their_interval() {
         std::time::Duration::from_secs(5)
     ));
 }
+
+/// Serves the given resources (M12 R6).
+#[derive(Debug)]
+struct Serving(&'static str, Vec<(&'static str, &'static str)>);
+
+impl EngineModule for Serving {
+    fn name(&self) -> &'static str {
+        self.0
+    }
+
+    fn resources(&self) -> Vec<concordia_api::ModuleResource> {
+        self.1
+            .iter()
+            .map(|&(uri, mime)| {
+                concordia_api::ModuleResource::new(uri, "probe", "A probe.", mime, move |e| {
+                    Ok(format!("{uri} from {}", e.project().display()))
+                })
+            })
+            .collect()
+    }
+}
+
+#[test]
+fn module_resources_are_read_by_uri_and_checked_at_start() {
+    let serving = |name, list| Arc::new(Serving(name, list)) as Arc<dyn EngineModule>;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().display().to_string();
+    let module = serving("probe", vec![("concordia://probe/a", "text/plain")]);
+    let mut h = Harness::with_config(dir, |c| c.modules = vec![module]).ready();
+    let read = h.ok("resource.read", json!({"uri": "concordia://probe/a"}));
+    assert_eq!(read["mime_type"], "text/plain");
+    assert_eq!(read["text"], format!("concordia://probe/a from {root}"));
+    let missing = h.err("resource.read", json!({"uri": "concordia://probe/b"}));
+    assert_eq!(missing.kind, ApiErrorKind::InvalidParams);
+    assert_eq!(missing.data.pointer.as_deref(), Some("/uri"));
+    assert_eq!(
+        missing.data.suggestions.first().map(String::as_str),
+        Some("did you mean concordia://probe/a?")
+    );
+    assert!(
+        !h.engine
+            .methods()
+            .get("resource.read")
+            .unwrap()
+            .is_agent_tool(),
+        "MCP reads resources itself; resource.read is no tool"
+    );
+
+    for (label, modules) in [
+        (
+            "outside concordia://",
+            vec![serving("p", vec![("file:///etc/passwd", "text/plain")])],
+        ),
+        (
+            "no path",
+            vec![serving("p", vec![("concordia://", "text/plain")])],
+        ),
+        (
+            "no MIME type",
+            vec![serving("p", vec![("concordia://p/x", " ")])],
+        ),
+        (
+            "served twice",
+            vec![
+                serving("p", vec![("concordia://p/x", "text/plain")]),
+                serving("q", vec![("concordia://p/x", "text/plain")]),
+            ],
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = common::config(&dir);
+        config.modules = modules;
+        assert!(Engine::new(config).is_err(), "{label} is refused");
+    }
+}

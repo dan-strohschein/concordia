@@ -84,6 +84,11 @@ expression: index
     "name": "query.run"
   },
   {
+    "description": "Read a resource an engine module serves (e.g. `concordia://rig/units`): its MIME type and text.",
+    "mutates": false,
+    "name": "resource.read"
+  },
+  {
     "description": "Describe the open scene.",
     "mutates": false,
     "name": "scene.info"

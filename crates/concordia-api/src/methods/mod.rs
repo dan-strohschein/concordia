@@ -6,6 +6,7 @@ mod events;
 mod hierarchy;
 mod log;
 mod query;
+mod resource;
 mod scene;
 mod schema;
 mod session;
@@ -37,6 +38,7 @@ pub(crate) fn all() -> Vec<MethodInfo> {
     methods.extend(component::methods());
     methods.extend(query::methods());
     methods.extend(schema::methods());
+    methods.extend(resource::methods());
     methods.extend(txn::methods());
     methods.extend(sim::methods());
     methods.extend(log::methods());

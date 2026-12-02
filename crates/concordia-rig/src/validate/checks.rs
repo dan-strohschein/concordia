@@ -561,7 +561,8 @@ fn check_name(name: &str, at: &str, out: &mut Vec<RigDiagnostic>) {
     );
 }
 
-fn is_valid_name(name: &str) -> bool {
+/// A unit, control, parameter or argument name: `[A-Za-z0-9_-]+`.
+pub(crate) fn is_valid_name(name: &str) -> bool {
     !name.is_empty()
         && name
             .chars()
@@ -569,9 +570,13 @@ fn is_valid_name(name: &str) -> bool {
 }
 
 /// A custom unit is `<module>/<name>`, both valid names.
+/// A custom unit's name: `<module>/<name>`, each part a valid name.
+pub(crate) fn is_custom_name(name: &str) -> bool {
+    matches!(name.split_once('/'), Some((module, unit)) if is_valid_name(module) && is_valid_name(unit))
+}
+
 fn check_custom_name(name: &str, at: &str, out: &mut Vec<RigDiagnostic>) {
-    let ok = matches!(name.split_once('/'), Some((module, unit)) if is_valid_name(module) && is_valid_name(unit));
-    if !ok {
+    if !is_custom_name(name) {
         out.push(
             RigDiagnostic::new(
                 Kind::InvalidName,

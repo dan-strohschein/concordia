@@ -1,6 +1,8 @@
-//! rmcp adapter, part 2: `concordia://` resources (schemas, docs, the current scene).
+//! rmcp adapter, part 2: `concordia://` resources (schemas, docs, the current scene), then the
+//! resources engine modules serve (M12 R6), read through `resource.read`.
 
-use concordia_api::{ApiError, ApiErrorKind};
+use concordia_api::{ApiError, ApiErrorKind, ModuleResource};
+use concordia_core::suggest::did_you_mean;
 use rmcp::ErrorData as McpError;
 use rmcp::model::{
     ListResourceTemplatesResult, ListResourcesResult, ReadResourceResult, Resource,
@@ -14,38 +16,67 @@ const AGENT_GUIDE: &str = include_str!("../../../docs/guides/agents-engine-api.m
 const COMPONENT: &str = "concordia://schema/component/";
 const METHOD: &str = "concordia://schema/method/";
 
-pub(crate) fn list() -> ListResourcesResult {
-    let resource = |uri: &str, name: &str, description: &str, mime: &str| {
-        let mut resource = Resource::new(uri, name).with_description(description);
-        resource.mime_type = Some(mime.to_owned());
-        resource
-    };
-    ListResourcesResult::with_all_items(vec![
+const FIXED: [&str; 4] = [
+    "concordia://schema/index",
+    "concordia://docs/agent-guide",
+    "concordia://docs/errors",
+    "concordia://scene/current",
+];
+
+fn resource(uri: &str, name: &str, description: &str, mime: &str) -> Resource {
+    let mut resource = Resource::new(uri, name).with_description(description);
+    resource.mime_type = Some(mime.to_owned());
+    resource
+}
+
+pub(crate) fn list(server: &ConcordiaServer) -> ListResourcesResult {
+    let mut all = fixed();
+    all.extend(
+        module_resources(server)
+            .iter()
+            .map(|r| resource(&r.uri, &r.name, &r.description, &r.mime_type)),
+    );
+    ListResourcesResult::with_all_items(all)
+}
+
+/// The modules' resources the fixed list and templates don't already serve (fixed URIs win).
+fn module_resources(server: &ConcordiaServer) -> Vec<ModuleResource> {
+    let mut resources = server.module_resources();
+    resources.retain(|r| {
+        !FIXED.contains(&r.uri.as_str())
+            && !r.uri.starts_with(COMPONENT)
+            && !r.uri.starts_with(METHOD)
+    });
+    resources
+}
+
+fn fixed() -> Vec<Resource> {
+    vec![
         resource(
-            "concordia://schema/index",
+            FIXED[0],
             "schema-index",
             "Every registered type and method.",
             "application/json",
         ),
         resource(
-            "concordia://docs/agent-guide",
+            FIXED[1],
             "agent-guide",
             "How to drive the engine: workflow, methods, errors.",
             "text/markdown",
         ),
         resource(
-            "concordia://docs/errors",
+            FIXED[2],
             "errors",
             "Error codes, kinds and what to do.",
             "text/markdown",
         ),
         resource(
-            "concordia://scene/current",
+            FIXED[3],
             "current-scene",
             "The open scene as canonical RON (unsaved changes included).",
             "text/plain",
         ),
-    ])
+    ]
 }
 
 pub(crate) fn templates() -> ListResourceTemplatesResult {
@@ -88,17 +119,43 @@ pub(crate) async fn read(
                     .engine_call("schema.get", json!({ "name": name }))
                     .await,
             )?,
-            _ => {
-                return Err(McpError::resource_not_found(
-                    format!("no resource {uri}; see resources/list"),
-                    None,
-                ));
-            }
+            _ => return read_module_resource(server, uri).await,
         },
     };
     Ok(ReadResourceResult::new(vec![ResourceContents::text(
         text, uri,
     )]))
+}
+
+/// A module's resource through `resource.read`, or not found with the nearest URI.
+async fn read_module_resource(
+    server: &ConcordiaServer,
+    uri: &str,
+) -> Result<ReadResourceResult, McpError> {
+    let modules = module_resources(server);
+    if !modules.iter().any(|r| r.uri == uri) {
+        let known = FIXED
+            .iter()
+            .copied()
+            .chain(modules.iter().map(|r| r.uri.as_str()));
+        let hint = did_you_mean(uri, known)
+            .first()
+            .map(|s| format!("; did you mean {s}?"))
+            .unwrap_or_default();
+        return Err(McpError::resource_not_found(
+            format!("no resource {uri}{hint}; see resources/list"),
+            None,
+        ));
+    }
+    let read = server
+        .engine_call("resource.read", json!({ "uri": uri }))
+        .await
+        .map_err(not_found)?;
+    let text = read["text"].as_str().unwrap_or_default();
+    let mime = read["mime_type"].as_str().unwrap_or("text/plain");
+    Ok(ReadResourceResult::new(vec![
+        ResourceContents::text(text, uri).with_mime_type(mime),
+    ]))
 }
 
 fn json_text(result: Result<Value, ApiError>) -> Result<String, McpError> {

@@ -13,6 +13,7 @@ mod checks;
 pub(crate) mod types;
 
 use checks::Checker;
+pub(crate) use checks::{is_custom_name, is_valid_name};
 use types::Types;
 
 /// What kind of problem a diagnostic reports.

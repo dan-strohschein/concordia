@@ -657,7 +657,7 @@
 @methods type_info, resolve
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 51
+@source_line 53
 
 ---
 
@@ -666,7 +666,7 @@
 @calls [concordia-reflect.TypeInfo.named]
 @trait_impl Reflect
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 54
+@source_line 56
 
 ---
 
@@ -675,7 +675,7 @@
 @sig (self, world: World) -> EntityId ! ApiError
 @calls [resolve]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 84
+@source_line 86
 
 ---
 
@@ -687,7 +687,7 @@
   | play — The running simulation (exists after sim.play or sim.step).
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 68
+@source_line 70
 
 ---
 
@@ -696,7 +696,7 @@
 @purpose No params or no result
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 79
+@source_line 81
 
 ---
 
@@ -808,6 +808,49 @@
 @calls [concordia-terra.World.get_json, compare]
 @source_file crates/concordia-api/src/methods/query.rs
 @source_line 161
+
+---
+
+@type ResourceRead
+@kind struct
+@purpose Read a resource an engine module serves (e.g. `concordia://rig/units`): its MIME type and text
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/resource.rs
+@source_line 14
+
+---
+
+@fn ResourceRead.call
+@sig (engine: Engine, _: CallCtx, p: ResourceReadParams) -> ResourceReadResult ! ApiError
+@calls [concordia-api.module_resources, resource::unknown, concordia-api.ModuleResource.read]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/resource.rs
+@source_line 42
+
+---
+
+@type ResourceReadParams
+@kind struct
+@purpose `resource.read` params
+@fields
+  uri: str — The resource's URI, e.g. "concordia://rig/units"
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/resource.rs
+@source_line 19
+
+---
+
+@type ResourceReadResult
+@kind struct
+@purpose `resource.read` result
+@fields
+  uri: str — The URI read
+  mime_type: str — The text's MIME type
+  text: str — The resource's text
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/resource.rs
+@source_line 26
 
 ---
 
@@ -1022,7 +1065,7 @@
 
 @fn SchemaGet.call
 @sig (engine: Engine, _: CallCtx, p: SchemaGetParams) -> SchemaGetResult ! ApiError
-@calls [concordia-reflect.TypeRegistry.schema_index, components, concordia-api.MethodRegistry.names, concordia-api.MethodRegistry.get, concordia-reflect.TypeRegistry.schema_for, unknown]
+@calls [concordia-reflect.TypeRegistry.schema_index, components, concordia-api.MethodRegistry.names, concordia-api.MethodRegistry.get, concordia-reflect.TypeRegistry.schema_for, schema::unknown]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/schema.rs
 @source_line 37
@@ -1586,7 +1629,7 @@
 @calls [step]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/txn.rs
-@source_line 291
+@source_line 293
 
 ---
 
@@ -1605,7 +1648,7 @@
 @calls [txn_id, conflict, concordia-api.Engine.scene, author, concordia-api.ApiError.from_kind, concordia-api.command, concordia-api.ApiError.at]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/txn.rs
-@source_line 302
+@source_line 304
 
 ---
 
@@ -1648,7 +1691,7 @@
 @calls [step]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/txn.rs
-@source_line 345
+@source_line 347
 
 ---
 
@@ -1691,7 +1734,7 @@
 @calls [concordia-api.Engine.scene, concordia-command.CommandLog.undone, concordia-command.CommandLog.history, kind]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/txn.rs
-@source_line 394
+@source_line 396
 
 ---
 
@@ -1950,9 +1993,9 @@
 @fn all
 @purpose Every core method (M0, plus `events.*` from M1)
 @sig () -> [MethodInfo]
-@calls [session::methods, scene::methods, entity::methods, hierarchy::methods, component::methods, query::methods, schema::methods, txn::methods, sim::methods, log::methods, events::methods, terra::methods]
+@calls [session::methods, scene::methods, entity::methods, hierarchy::methods, component::methods, query::methods, schema::methods, resource::methods, txn::methods, sim::methods, log::methods, events::methods, terra::methods]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 31
+@source_line 32
 
 ---
 
@@ -1960,7 +2003,7 @@
 @sig (world: World, given: EntityRef) -> EntityId ! ApiError
 @calls [concordia-terra.World.contains, concordia-api.entity_not_found]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 89
+@source_line 91
 
 ---
 
@@ -1969,7 +2012,7 @@
 @sig (engine: Engine, which: WorldSel?) -> World ! ApiError
 @calls [concordia-api.Engine.scene, concordia-api.ApiError.from_kind]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 97
+@source_line 99
 
 ---
 
@@ -1978,7 +2021,7 @@
 @sig (engine: Engine, name: str) -> None ! ApiError
 @calls [concordia-api.component_names, concordia-api.component_not_registered]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 109
+@source_line 111
 
 ---
 
@@ -1987,7 +2030,7 @@
 @sig (scene: OpenScene, ctx: CallCtx) -> ApiError?
 @calls [concordia-command.CommandLog.open_txn, concordia-api.ApiError.new, concordia-api.ApiError.with]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 117
+@source_line 119
 
 ---
 
@@ -1996,16 +2039,16 @@
 @sig (engine: Engine, ctx: CallCtx, label: str, op: EditOp, component: str?) -> None ! ApiError
 @calls [edit_all]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 141
+@source_line 143
 
 ---
 
 @fn edit_all
 @purpose Applies edits inside the caller's open transaction, or as one new transaction (one undo step)
 @sig (engine: Engine, ctx: CallCtx, label: str, ops: [EditOp], component: str?) -> None ! ApiError
-@calls [concordia-api.CallCtx.actor, concordia-api.ApiError.from_kind, conflict, apply_each, concordia-api.command, concordia-api.ApiError.suggest]
+@calls [concordia-api.CallCtx.actor, concordia-api.ApiError.from_kind, conflict, apply_each, keep_refused, concordia-api.command, concordia-api.ApiError.suggest]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 152
+@source_line 154
 
 ---
 
@@ -2014,7 +2057,7 @@
 @sig (engine: Engine, actor: Actor, label: str, ops: [EditOp]) -> TxnId? ! ApiError
 @calls [concordia-api.ApiError.from_kind, concordia-api.ApiError.new, apply_each, concordia-api.command]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 218
+@source_line 226
 
 ---
 
@@ -2023,7 +2066,16 @@
 @sig (engine: Engine, actor: Actor, txn: TxnId) -> None ! ApiError
 @calls [concordia-api.ApiError.from_kind, concordia-api.ApiError.new, concordia-api.command]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 269
+@source_line 277
+
+---
+
+@fn keep_refused
+@purpose After a failed edit: if the log refused the rollback (the transaction is still open and whole), the calling session...
+@sig (scene: OpenScene, ctx: CallCtx) -> bool
+@calls [concordia-command.CommandLog.open_txn]
+@source_file crates/concordia-api/src/methods/mod.rs
+@source_line 317
 
 ---
 
@@ -2032,7 +2084,7 @@
 @sig (scene: OpenScene, registry: TypeRegistry, ops: [EditOp]) -> None ! CommandError
 @calls [concordia-command.CommandLog.apply]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 308
+@source_line 330
 
 ---
 
@@ -2041,7 +2093,7 @@
 @sig (text: str) -> TxnId ! ApiError
 @calls [concordia-api.ApiError.from_kind, concordia-api.ApiError.at]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 318
+@source_line 340
 
 ---
 
@@ -2073,6 +2125,22 @@
 @calls [concordia-api.MethodInfo.of]
 @source_file crates/concordia-api/src/methods/query.rs
 @source_line 241
+
+---
+
+@fn resource::unknown
+@sig (uri: str, served: impl Iterator[Item=str] + Clone) -> ApiError
+@calls [concordia-core.did_you_mean, concordia-api.ApiError.new, concordia-api.ApiError.suggest, concordia-api.ApiError.at]
+@source_file crates/concordia-api/src/methods/resource.rs
+@source_line 59
+
+---
+
+@fn resource::methods
+@sig () -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@source_file crates/concordia-api/src/methods/resource.rs
+@source_line 79
 
 ---
 
@@ -2137,7 +2205,7 @@
 
 ---
 
-@fn unknown
+@fn schema::unknown
 @sig (engine: Engine, name: str) -> ApiError
 @calls [concordia-reflect.TypeRegistry.names, concordia-api.MethodRegistry.names, concordia-core.did_you_mean, concordia-api.ApiError.new, concordia-api.ApiError.suggest, concordia-api.ApiError.see]
 @source_file crates/concordia-api/src/methods/schema.rs
@@ -2250,14 +2318,14 @@
 @sig (engine: Engine, ctx: CallCtx, back: bool) -> UndoResult ! ApiError
 @calls [conflict, concordia-api.Engine.scene, author, concordia-api.ApiError.from_kind, concordia-api.command]
 @source_file crates/concordia-api/src/methods/txn.rs
-@source_line 351
+@source_line 353
 
 ---
 
 @fn kind
 @sig (kind: EntryKind) -> str
 @source_file crates/concordia-api/src/methods/txn.rs
-@source_line 422
+@source_line 424
 
 ---
 
@@ -2265,7 +2333,7 @@
 @sig (ctx: CallCtx) -> Author ! ApiError
 @calls [concordia-api.CallCtx.actor]
 @source_file crates/concordia-api/src/methods/txn.rs
-@source_line 432
+@source_line 434
 
 ---
 
@@ -2273,4 +2341,4 @@
 @sig () -> [MethodInfo]
 @calls [concordia-api.MethodInfo.of]
 @source_file crates/concordia-api/src/methods/txn.rs
-@source_line 439
+@source_line 441

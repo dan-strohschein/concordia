@@ -49,3 +49,4 @@ pub fn mannequin() -> BoneSet {
 }
 
 pub mod arm;
+pub mod crane;

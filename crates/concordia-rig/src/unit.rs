@@ -11,10 +11,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::format::{ControlValue, Unit};
 
+mod catalogue;
 mod core_units;
 mod math_units;
+mod registry;
 mod rig_unit;
 
+pub use catalogue::catalogue;
+pub use registry::{CustomUnit, UnitRegistry, UnitRegistryError};
 pub use rig_unit::RigUnit;
 pub(crate) use rig_unit::instantiate;
 
