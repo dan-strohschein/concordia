@@ -54,6 +54,8 @@ pub struct RenderModule {
     fog: crate::fog::FogSettings,
     /// Where Sparx's read-back counts go (`vfx.stats`; M11 11.11b).
     vfx_telemetry: Option<Arc<crate::sparx::SparxTelemetry>>,
+    /// What edit views ask for poses (M12 12.6a, ADR-0262).
+    pose_sources: concordia_anim::PoseSources,
 }
 
 impl std::fmt::Debug for RenderModule {
@@ -77,6 +79,16 @@ impl RenderModule {
             gi: Default::default(),
             fog: Default::default(),
             vfx_telemetry: None,
+            pose_sources: Default::default(),
+        }
+    }
+
+    /// Adds `source` to what edit views ask for the poses of characters (e.g. solved rigs); play
+    /// views never ask it.
+    pub fn with_pose_source(self, source: Arc<dyn concordia_anim::PoseSource>) -> Self {
+        Self {
+            pose_sources: self.pose_sources.with(source),
+            ..self
         }
     }
 
@@ -165,6 +177,8 @@ pub(crate) struct RenderState {
     fog: crate::fog::FogSettings,
     /// Where Sparx's read-back counts go.
     vfx_telemetry: Option<Arc<crate::sparx::SparxTelemetry>>,
+    /// What edit views ask for poses.
+    pose_sources: Arc<concordia_anim::PoseSources>,
     thread: Option<RenderThread>,
     /// Whether a host attached the editor's native viewport.
     surface: bool,
@@ -272,6 +286,7 @@ impl EngineModule for RenderModule {
             gi: self.gi,
             fog: self.fog,
             vfx_telemetry: self.vfx_telemetry.clone(),
+            pose_sources: Arc::new(self.pose_sources.clone()),
             thread: None,
             surface: false,
             shipped: BTreeSet::new(),
@@ -723,7 +738,10 @@ pub(crate) fn scene_update(
         .state_mut::<RenderState>()
         .map(|s| std::mem::take(&mut s.scenes[slot]))
         .unwrap_or_default();
-    let delta = engine.world(sel).map(|w| cache.update(w));
+    let poses = edit_poses(engine, sel);
+    let delta = engine
+        .world(sel)
+        .map(|w| cache.update_with(w, poses.as_deref().map(|p| p as _)));
     if let Some(state) = engine.state_mut::<RenderState>() {
         state.scenes[slot] = cache;
     }
@@ -747,6 +765,13 @@ pub(crate) fn scene_update(
             Err(e)
         }
     }
+}
+
+/// The pose sources world `sel`'s views ask: the module's for the edit world (when it has any),
+/// none for play, whose poses are its own.
+fn edit_poses(engine: &Engine, sel: WorldSel) -> Option<Arc<concordia_anim::PoseSources>> {
+    let sources = &engine.state::<RenderState>()?.pose_sources;
+    (sel == WorldSel::edit && !sources.is_empty()).then(|| Arc::clone(sources))
 }
 
 /// The play world's particle steps since the last update, and the catch-up limit (M11 11.8);

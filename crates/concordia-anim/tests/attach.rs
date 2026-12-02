@@ -8,14 +8,14 @@ use std::num::NonZeroUsize;
 use std::sync::Arc;
 
 use common::{close, joint};
-use concordia_anim::{AnimLibrary, BoneAttachment, Pose, Skeleton, add_processors};
+use concordia_anim::{ATTACH, AnimLibrary, BoneAttachment, Pose, SAMPLE, Skeleton, add_processors};
 use concordia_assets::{AssetRef, Skinned};
 use concordia_core::id::{DeterministicIdGen, EntityId};
 use concordia_core::jobs::JobSystem;
 use concordia_core::math::{Mat4, Quat, Vec3};
 use concordia_core::time::TickRate;
 use concordia_scene::builtin::{Parent, Transform, world_transform};
-use concordia_terra::{Schedule, SimLoop, World};
+use concordia_terra::{Phase, Schedule, SimLoop, SystemCtx, View, World, processor};
 
 const EPS: f32 = 1e-5;
 
@@ -106,10 +106,16 @@ fn scene() -> Scene {
 }
 
 fn run(scene: &mut Scene, ticks: u32) {
+    run_with(scene, ticks, |_| {});
+}
+
+/// [`run`] with `extra` processors added after the animation ones.
+fn run_with(scene: &mut Scene, ticks: u32, extra: impl FnOnce(&mut Schedule)) {
     let mut library = AnimLibrary::new();
     library.insert_skeleton(skin(), skeleton());
     let mut schedule = Schedule::new();
     add_processors(&mut schedule, Arc::new(library));
+    extra(&mut schedule);
     let mut sim = SimLoop::new(TickRate::HZ_60, schedule, &mut scene.world).unwrap();
     let jobs = JobSystem::new(NonZeroUsize::new(2).unwrap()).unwrap();
     sim.step(&mut scene.world, &jobs, ticks);
@@ -170,6 +176,55 @@ fn bone_attachment_follows_bone_world_transform() {
     let sword = *scene.world.get::<Transform>(scene.sword).unwrap();
     assert!(
         close(sword.translation, Vec3::new(0.0, 1.0, -2.0), EPS),
+        "{sword:?}"
+    );
+}
+
+/// A test pose processor (R1, ADR-0262): it writes `Pose` in `FrameEnd`, turning the hip back to
+/// rest; `place` orders it against `anim.sample` and `anim.attach`.
+fn straighten(
+    name: &'static str,
+    place: impl FnOnce(concordia_terra::ProcessorDecl) -> concordia_terra::ProcessorDecl,
+) -> impl FnOnce(&mut Schedule) {
+    move |schedule: &mut Schedule| {
+        let builder = processor(name, Phase::FrameEnd).writes::<Pose>();
+        schedule.add_processor(
+            place(builder).run(|view: &mut View<'_>, _: &SystemCtx<'_>| {
+                view.query::<&mut Pose>()
+                    .unwrap()
+                    .for_each(|_, pose| pose.bones[0].rotation = Quat::IDENTITY);
+            }),
+        );
+    }
+}
+
+#[test]
+fn pose_processor_between_sample_and_attach_moves_attachments() {
+    // Ordered `.after(SAMPLE).before(ATTACH)`, the processor's pose is what attachments follow
+    // the same tick: with the hip at rest, the arm is at (0, 1, 0), so (0, 1, -2) in the
+    // character's space, unturned.
+    let mut early = scene();
+    run_with(
+        &mut early,
+        1,
+        straighten("test.straighten", |p| p.after(SAMPLE).before(ATTACH)),
+    );
+    let sword = *early.world.get::<Transform>(early.sword).unwrap();
+    assert!(
+        close(sword.translation, Vec3::new(0.0, 1.0, -2.0), EPS),
+        "{sword:?}"
+    );
+    assert!(
+        sword.rotation.angle_between(Quat::IDENTITY) < EPS,
+        "{sword:?}"
+    );
+
+    // Ordered after `anim.attach`, attachments see the pose before it: the hip's 90° turn.
+    let mut late = scene();
+    run_with(&mut late, 1, straighten("test.late", |p| p.after(ATTACH)));
+    let sword = *late.world.get::<Transform>(late.sword).unwrap();
+    assert!(
+        close(sword.translation, Vec3::new(-1.0, 0.0, -2.0), EPS),
         "{sword:?}"
     );
 }

@@ -18,9 +18,11 @@ mod methods;
 mod module;
 mod player;
 mod pose;
+mod presented;
 mod processors;
 mod skeleton;
 mod skin;
+mod source;
 mod tween;
 
 pub use attach::{ATTACH, BoneAttachment};
@@ -42,17 +44,20 @@ pub use methods::{
 pub use module::AnimModule;
 pub use player::{AnimPlayer, advance};
 pub use pose::{Pose, blend_transform, matrix_transform, transform_matrix};
+pub use presented::{PresentedPose, register_presentation};
 pub use processors::{CHUNK, POSE, SAMPLE, add_processors, insert_rest_poses};
 pub use skeleton::{Joint, Skeleton, bind_mesh, model_matrix};
 pub use skin::{JointBounds, SkinnedVertices, joint_bounds, skin_vertices, skinned_bounds};
+pub use source::{PoseSource, PoseSources, SourcedPose};
 pub use tween::{Ease, PropertyTween, TWEEN, Transition, Tweens, add_tweens, ease};
 
-/// Registers the animation components (`Pose`, `AnimPlayer`, `AnimGraphPlayer`, `AnimGraphState`,
-/// `BoneAttachment`, `Tweens`) and the `AnimEvent` signal.
+/// Registers the animation components (`Pose`, `PresentedPose`, `AnimPlayer`, `AnimGraphPlayer`,
+/// `AnimGraphState`, `BoneAttachment`, `Tweens`) and the `AnimEvent` signal.
 pub fn register_types(
     registry: &mut concordia_reflect::TypeRegistry,
 ) -> Result<(), concordia_reflect::RegistryError> {
     concordia_terra::register_component::<Pose>(registry)?;
+    concordia_terra::register_component::<PresentedPose>(registry)?;
     concordia_terra::register_component::<AnimPlayer>(registry)?;
     concordia_terra::register_component::<AnimGraphPlayer>(registry)?;
     concordia_terra::register_component::<AnimGraphState>(registry)?;

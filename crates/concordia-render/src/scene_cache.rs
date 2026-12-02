@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use concordia_anim::PoseSource;
 use concordia_core::id::EntityId;
 use concordia_core::math::Mat4;
 use concordia_terra::World;
@@ -32,6 +33,8 @@ pub enum SceneDelta {
 pub struct SceneCache {
     world: Option<u64>,
     tick: u64,
+    /// The pose source's generation at the last update.
+    poses: u64,
     items: SceneItems,
     children: BTreeMap<EntityId, BTreeSet<EntityId>>,
 }
@@ -39,12 +42,19 @@ pub struct SceneCache {
 impl SceneCache {
     /// Brings the cache up to date with `world` and returns what changed.
     pub fn update(&mut self, world: &World) -> SceneDelta {
-        let changes = (self.world == Some(world.identity()))
-            .then(|| world.changes_since(self.tick))
-            .flatten();
+        self.update_with(world, None)
+    }
+
+    /// [`SceneCache::update`] asking `poses` for poses the world doesn't hold (edit views); a
+    /// new generation of `poses` extracts everything again.
+    pub fn update_with(&mut self, world: &World, poses: Option<&dyn PoseSource>) -> SceneDelta {
+        let generation = poses.map_or(0, |p| p.generation());
+        let same = self.world == Some(world.identity()) && self.poses == generation;
+        let changes = same.then(|| world.changes_since(self.tick)).flatten();
         self.tick = world.change_tick();
+        self.poses = generation;
         let Some(changes) = changes else {
-            return self.rebuild(world);
+            return self.rebuild(world, poses);
         };
         let mut dirty: BTreeSet<EntityId> = changes.changed.into_iter().collect();
         for id in &changes.despawned {
@@ -58,7 +68,7 @@ impl SceneCache {
         for id in dirty {
             match crate::extract::placement(world, id) {
                 Some(matrix) => {
-                    let items = EntityItems::extract(world, id, matrix);
+                    let items = EntityItems::extract_with(world, id, matrix, poses);
                     self.link(id, items.parent);
                     self.items.insert(id, items.clone());
                     upserts.push((id, items));
@@ -75,12 +85,12 @@ impl SceneCache {
         SceneDelta::Changes { upserts, removed }
     }
 
-    fn rebuild(&mut self, world: &World) -> SceneDelta {
+    fn rebuild(&mut self, world: &World, poses: Option<&dyn PoseSource>) -> SceneDelta {
         self.world = Some(world.identity());
         self.items.clear();
         self.children.clear();
         for (id, matrix) in crate::extract::placements(world) {
-            let items = EntityItems::extract(world, id, matrix);
+            let items = EntityItems::extract_with(world, id, matrix, poses);
             self.link(id, items.parent);
             self.items.insert(id, items);
         }

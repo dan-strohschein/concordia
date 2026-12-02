@@ -1860,6 +1860,17 @@
 
 ---
 
+@fn RenderWorld.extract_with
+@purpose [`RenderWorld::extract`] asking `poses` for the poses of characters `world` doesn't pose (edit views, M12 12.6a)
+@sig (world: World, poses: dyn PoseSource?) -> RenderWorld
+@calls [RenderWorld.assemble_owned, placements, EntityItems.extract_with]
+@source_file crates/concordia-render/src/extract.rs
+@source_line 162
+@post A pose of the world's own (`PresentedPose` before `Pose`, with the library's skeleton) wins over the source's; the source is asked only for entities with `Skinned` [src: crates/concordia-render/src/extract.rs:322-386]
+@post With `poses = None` it equals `RenderWorld::extract` [src: crates/concordia-render/src/extract.rs:156-158]
+
+---
+
 @fn RenderWorld.assemble
 @purpose Joins per-entity items (in entity-id order) into a render world (palettes are built per frame by...
 @sig (items: impl Iterator[Item=EntityItems]) -> RenderWorld
@@ -6713,6 +6724,16 @@
 
 ---
 
+@fn SceneCache.update_with
+@purpose [`SceneCache::update`] asking `poses` for poses the world doesn't hold (edit views); a new generation of `poses` extracts everything again
+@sig (mut self, world: World, poses: dyn PoseSource?) -> SceneDelta
+@calls [PoseSource.generation, concordia-terra.World.identity, concordia-terra.World.changes_since, concordia-terra.World.change_tick, SceneCache.rebuild, SceneCache.descendants, placement, EntityItems.extract_with, SceneCache.link, SceneCache.unlink]
+@source_file crates/concordia-render/src/scene_cache.rs
+@source_line 50
+@post Rebuilds (a `Full` delta) when the world identity or the source generation differs from the last update [src: crates/concordia-render/src/scene_cache.rs:50-58]
+
+---
+
 @fn SceneCache.rebuild
 @purpose Re-extracts every placed entity of `world` from scratch, adopts its identity, and returns a `Full` delta (a clone of all items) [src: crates/concordia-render/src/scene_cache.rs:78-88]
 @sig (mut self, world: World) -> SceneDelta
@@ -10365,6 +10386,16 @@
 @sig (self, telemetry: Arc[SparxTelemetry]) -> RenderModule
 @source_file crates/concordia-render/src/module.rs
 @source_line 85
+
+---
+
+@fn RenderModule.with_pose_source
+@purpose Adds `source` to what edit views ask for the poses of characters (e.g. solved rigs); play views never ask it
+@sig (self, source: Arc[dyn PoseSource]) -> RenderModule
+@calls [concordia-anim.PoseSources.with]
+@source_file crates/concordia-render/src/module.rs
+@source_line 88
+@post Only edit-world scene updates see the sources (`edit_poses`); pick and drop test bind-mesh bounds and never ask them [src: crates/concordia-render/src/module.rs:770-775]
 
 ---
 
