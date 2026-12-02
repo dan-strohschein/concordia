@@ -1,0 +1,367 @@
+// Concordia scene, format 1. Canonical form: `concordia fmt` rewrites this file.
+Scene(
+    format: 1,
+    id: "01a238a6-4be1-7477-8704-62547fa8ce28",
+    name: "Mannequin",
+    entities: [
+        Entity(
+            id: "01a238a6-4be1-7477-8704-62554e725f3a",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a238a6-4be0-7423-9c09-35c555a7bb52",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Floor",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (12.0, 0.1, 12.0),
+                    translation: (0.0, -0.05, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-4de2-73fb-97d3-027118871d3c",
+            components: {
+                "DirectionalLight": (
+                    angular_radius: 0.0,
+                    color: (1.0, 0.97, 0.92),
+                    illuminance_lux: 20000.0,
+                    shadows: None,
+                ),
+                "Name": "Sun",
+                "Transform": (
+                    rotation: (-0.47038856, 0.18815543, 0.0, 0.86216706),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-50df-74fb-afc1-6dd850769556",
+            components: {
+                "Camera": (
+                    clear: (0.0, 0.0, 0.0, 1.0),
+                    exposure_ev100: 13.0,
+                    msaa: X4,
+                    priority: 0,
+                    projection: Perspective(
+                        far: 200.0,
+                        fov_y: 0.7853982,
+                        near: 0.1,
+                    ),
+                    tonemap: AgX,
+                ),
+                "Name": "Camera",
+                "Transform": (
+                    rotation: (-0.0727537, 0.2619931, 0.019811435, 0.9621196),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (2.0, 1.6, 3.4),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-53c2-7665-926b-499f2f108fd2",
+            components: {
+                "Name": "mannequin",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-53c2-7665-926b-49a0372d8dd7",
+            components: {
+                "Name": "shin_r",
+                "Parent": "01a238a6-53c2-7665-926b-49b5577063e8",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, -0.42000002, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-53c2-7665-926b-49a198090959",
+            components: {
+                "Name": "index_l",
+                "Parent": "01a238a6-53c2-7665-926b-49aabe2e4806",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, -0.06999999, 0.015),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-53c2-7665-926b-49a20ec98856",
+            components: {
+                "Name": "shin_l",
+                "Parent": "01a238a6-53c2-7665-926b-49b3ab056af0",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, -0.42000002, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-53c2-7665-926b-49a341700413",
+            components: {
+                "Name": "foot_r",
+                "Parent": "01a238a6-53c2-7665-926b-49a0372d8dd7",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, -0.42000002, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-53c2-7665-926b-49a456ce5d60",
+            components: {
+                "Name": "index_r",
+                "Parent": "01a238a6-53c2-7665-926b-49a6b8998bad",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, -0.06999999, 0.015),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-53c2-7665-926b-49a5f7e3d100",
+            components: {
+                "Name": "pelvis",
+                "Parent": "01a238a6-53c2-7665-926b-49ac55e27664",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.95, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-53c2-7665-926b-49a6b8998bad",
+            components: {
+                "Name": "hand_r",
+                "Parent": "01a238a6-53c2-7665-926b-49af7ce4298e",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-0.019999996, -0.26999998, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-53c2-7665-926b-49a772501735",
+            components: {
+                "Name": "spine_1",
+                "Parent": "01a238a6-53c2-7665-926b-49a5f7e3d100",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.109999955, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-53c2-7665-926b-49a832b00338",
+            components: {
+                "Name": "foot_l",
+                "Parent": "01a238a6-53c2-7665-926b-49a20ec98856",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, -0.42000002, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-53c2-7665-926b-49a96d981d58",
+            components: {
+                "AnimPlayer": (
+                    clip: "asset:01a238a6-4bbe-7725-b1e1-8a4811bd72cb#clip/idle",
+                    looping: true,
+                    speed: 1.0,
+                    time: 0.0,
+                ),
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a238a6-4bbe-7725-b1e1-8a4811bd72cb#material/mannequin",
+                    mesh: "asset:01a238a6-4bbe-7725-b1e1-8a4811bd72cb#mesh/mesh/0",
+                    mobility: Auto,
+                ),
+                "Name": "mesh",
+                "Parent": "01a238a6-53c2-7665-926b-499f2f108fd2",
+                "Skinned": (
+                    skin: "asset:01a238a6-4bbe-7725-b1e1-8a4811bd72cb#skin/0",
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-53c2-7665-926b-49aabe2e4806",
+            components: {
+                "Name": "hand_l",
+                "Parent": "01a238a6-53c2-7665-926b-49b1ec2e4ecf",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.019999996, -0.26999998, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-53c2-7665-926b-49ab50247d3c",
+            components: {
+                "Name": "thumb_l",
+                "Parent": "01a238a6-53c2-7665-926b-49aabe2e4806",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, -0.029999971, 0.04),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-53c2-7665-926b-49ac55e27664",
+            components: {
+                "Name": "root",
+                "Parent": "01a238a6-53c2-7665-926b-499f2f108fd2",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-53c2-7665-926b-49ade2e9f02d",
+            components: {
+                "Name": "spine_2",
+                "Parent": "01a238a6-53c2-7665-926b-49a772501735",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.21000004, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-53c2-7665-926b-49ae42947858",
+            components: {
+                "Name": "neck",
+                "Parent": "01a238a6-53c2-7665-926b-49ade2e9f02d",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.23000002, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-53c2-7665-926b-49af7ce4298e",
+            components: {
+                "Name": "forearm_r",
+                "Parent": "01a238a6-53c2-7665-926b-49b2deb57068",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-0.019999996, -0.2800001, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-53c2-7665-926b-49b0628b6a1f",
+            components: {
+                "Name": "head",
+                "Parent": "01a238a6-53c2-7665-926b-49ae42947858",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.100000024, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-53c2-7665-926b-49b1ec2e4ecf",
+            components: {
+                "Name": "forearm_l",
+                "Parent": "01a238a6-53c2-7665-926b-49b4017497a0",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.019999996, -0.2800001, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-53c2-7665-926b-49b2deb57068",
+            components: {
+                "Name": "upper_arm_r",
+                "Parent": "01a238a6-53c2-7665-926b-49ade2e9f02d",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-0.2, 0.18000007, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-53c2-7665-926b-49b3ab056af0",
+            components: {
+                "Name": "thigh_l",
+                "Parent": "01a238a6-53c2-7665-926b-49a5f7e3d100",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.1, -0.029999971, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-53c2-7665-926b-49b4017497a0",
+            components: {
+                "Name": "upper_arm_l",
+                "Parent": "01a238a6-53c2-7665-926b-49ade2e9f02d",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.2, 0.18000007, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-53c2-7665-926b-49b5577063e8",
+            components: {
+                "Name": "thigh_r",
+                "Parent": "01a238a6-53c2-7665-926b-49a5f7e3d100",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-0.1, -0.029999971, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-53c2-7665-926b-49b693fe7bc1",
+            components: {
+                "Name": "thumb_r",
+                "Parent": "01a238a6-53c2-7665-926b-49a6b8998bad",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, -0.029999971, 0.04),
+                ),
+            },
+        ),
+    ],
+)

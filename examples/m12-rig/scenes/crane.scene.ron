@@ -1,0 +1,157 @@
+// Concordia scene, format 1. Canonical form: `concordia fmt` rewrites this file.
+Scene(
+    format: 1,
+    id: "01a238a6-7dac-7620-afcf-9f6c7535a22d",
+    name: "Crane",
+    entities: [
+        Entity(
+            id: "01a238a6-7dac-7620-afcf-9f6d4cb80f86",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a238a6-4be0-7423-9c09-35c555a7bb52",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Floor",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (12.0, 0.1, 12.0),
+                    translation: (0.0, -0.05, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-7fe1-7179-b8e3-50b61f4af87b",
+            components: {
+                "DirectionalLight": (
+                    angular_radius: 0.0,
+                    color: (1.0, 0.97, 0.92),
+                    illuminance_lux: 20000.0,
+                    shadows: None,
+                ),
+                "Name": "Sun",
+                "Transform": (
+                    rotation: (-0.47038856, 0.18815543, 0.0, 0.86216706),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-824f-7416-b2b5-bcfb61f7a1b6",
+            components: {
+                "Camera": (
+                    clear: (0.0, 0.0, 0.0, 1.0),
+                    exposure_ev100: 13.0,
+                    msaa: X4,
+                    priority: 0,
+                    projection: Perspective(
+                        far: 200.0,
+                        fov_y: 0.7853982,
+                        near: 0.1,
+                    ),
+                    tonemap: AgX,
+                ),
+                "Name": "Camera",
+                "Transform": (
+                    rotation: (-0.13849704, 0.38605407, 0.058747176, 0.9101262),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (3.0, 2.0, 3.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-8463-7633-881f-3f51496a7c34",
+            components: {
+                "Name": "crane",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-8463-7633-881f-3f52f80e1633",
+            components: {
+                "Name": "joint_1",
+                "Parent": "01a238a6-8463-7633-881f-3f56c1985f48",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.3, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-8463-7633-881f-3f53928ab9f0",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a238a6-4bde-70e0-a84c-f7f8d43492dc#material/crane",
+                    mesh: "asset:01a238a6-4bde-70e0-a84c-f7f8d43492dc#mesh/mesh/0",
+                    mobility: Auto,
+                ),
+                "Name": "mesh",
+                "Parent": "01a238a6-8463-7633-881f-3f51496a7c34",
+                "Skinned": (
+                    skin: "asset:01a238a6-4bde-70e0-a84c-f7f8d43492dc#skin/0",
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-8463-7633-881f-3f54c662d24e",
+            components: {
+                "Name": "joint_4",
+                "Parent": "01a238a6-8463-7633-881f-3f55425c2dbd",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.0, 0.59999996),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-8463-7633-881f-3f55425c2dbd",
+            components: {
+                "Name": "joint_3",
+                "Parent": "01a238a6-8463-7633-881f-3f5725930261",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.0, 0.8),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-8463-7633-881f-3f56c1985f48",
+            components: {
+                "Name": "base",
+                "Parent": "01a238a6-8463-7633-881f-3f51496a7c34",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-8463-7633-881f-3f5725930261",
+            components: {
+                "Name": "joint_2",
+                "Parent": "01a238a6-8463-7633-881f-3f52f80e1633",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.7, 0.0),
+                ),
+            },
+        ),
+    ],
+)

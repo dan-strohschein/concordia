@@ -137,6 +137,12 @@
 
 ---
 
+@package concordia-gen.glb
+@aid_file concordia-gen.glb.aid
+@layer skeleton
+
+---
+
 @package concordia-gen.mesh
 @aid_file concordia-gen.mesh.aid
 @layer skeleton

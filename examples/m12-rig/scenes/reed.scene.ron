@@ -1,0 +1,241 @@
+// Concordia scene, format 1. Canonical form: `concordia fmt` rewrites this file.
+Scene(
+    format: 1,
+    id: "01a238a6-70ab-7239-b5b1-47b198cd806c",
+    name: "Reed",
+    entities: [
+        Entity(
+            id: "01a238a6-70ab-7239-b5b1-47b2d9b02055",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a238a6-4be0-7423-9c09-35c555a7bb52",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Floor",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (12.0, 0.1, 12.0),
+                    translation: (0.0, -0.05, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-73b5-72f1-aca7-d5295c1203ea",
+            components: {
+                "DirectionalLight": (
+                    angular_radius: 0.0,
+                    color: (1.0, 0.97, 0.92),
+                    illuminance_lux: 20000.0,
+                    shadows: None,
+                ),
+                "Name": "Sun",
+                "Transform": (
+                    rotation: (-0.47038856, 0.18815543, 0.0, 0.86216706),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-7655-74fc-b867-64d692a6044d",
+            components: {
+                "Camera": (
+                    clear: (0.0, 0.0, 0.0, 1.0),
+                    exposure_ev100: 13.0,
+                    msaa: X4,
+                    priority: 0,
+                    projection: Perspective(
+                        far: 200.0,
+                        fov_y: 0.7853982,
+                        near: 0.1,
+                    ),
+                    tonemap: AgX,
+                ),
+                "Name": "Camera",
+                "Transform": (
+                    rotation: (-0.046846304, 0.2505474, 0.012139095, 0.9668941),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (2.5, 2.0, 4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-78e2-779a-a79b-953459304756",
+            components: {
+                "Name": "reed",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-78e2-779a-a79b-9535991eaf6b",
+            components: {
+                "Name": "seg_09",
+                "Parent": "01a238a6-78e2-779a-a79b-95360e386060",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.25, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-78e2-779a-a79b-95360e386060",
+            components: {
+                "Name": "seg_08",
+                "Parent": "01a238a6-78e2-779a-a79b-953e679dbc56",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.25, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-78e2-779a-a79b-95373e04abb6",
+            components: {
+                "Name": "seg_02",
+                "Parent": "01a238a6-78e2-779a-a79b-953cd04ae5e6",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.25, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-78e2-779a-a79b-9538c6ba351f",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a238a6-4bd7-73e1-9172-94f000c44f66#material/reed",
+                    mesh: "asset:01a238a6-4bd7-73e1-9172-94f000c44f66#mesh/mesh/0",
+                    mobility: Auto,
+                ),
+                "Name": "mesh",
+                "Parent": "01a238a6-78e2-779a-a79b-953459304756",
+                "Skinned": (
+                    skin: "asset:01a238a6-4bd7-73e1-9172-94f000c44f66#skin/0",
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-78e2-779a-a79b-9539475618b8",
+            components: {
+                "Name": "seg_03",
+                "Parent": "01a238a6-78e2-779a-a79b-95373e04abb6",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.25, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-78e2-779a-a79b-953a74e062f6",
+            components: {
+                "Name": "seg_10",
+                "Parent": "01a238a6-78e2-779a-a79b-9535991eaf6b",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.25, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-78e2-779a-a79b-953b42e696ef",
+            components: {
+                "Name": "seg_04",
+                "Parent": "01a238a6-78e2-779a-a79b-9539475618b8",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.25, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-78e2-779a-a79b-953cd04ae5e6",
+            components: {
+                "Name": "seg_01",
+                "Parent": "01a238a6-78e2-779a-a79b-953fdb5b8878",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.25, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-78e2-779a-a79b-953d0d0ffaa4",
+            components: {
+                "Name": "seg_11",
+                "Parent": "01a238a6-78e2-779a-a79b-953a74e062f6",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.25, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-78e2-779a-a79b-953e679dbc56",
+            components: {
+                "Name": "seg_07",
+                "Parent": "01a238a6-78e2-779a-a79b-9540beeb78a9",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.25, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-78e2-779a-a79b-953fdb5b8878",
+            components: {
+                "Name": "seg_00",
+                "Parent": "01a238a6-78e2-779a-a79b-953459304756",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-78e2-779a-a79b-9540beeb78a9",
+            components: {
+                "Name": "seg_06",
+                "Parent": "01a238a6-78e2-779a-a79b-9541dce285dd",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.25, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a238a6-78e2-779a-a79b-9541dce285dd",
+            components: {
+                "Name": "seg_05",
+                "Parent": "01a238a6-78e2-779a-a79b-953b42e696ef",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.25, 0.0),
+                ),
+            },
+        ),
+    ],
+)

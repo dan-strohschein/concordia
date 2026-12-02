@@ -42,6 +42,12 @@ mod m11_live_vfx;
 mod m11_sparx;
 #[path = "../gates/m11_sparx_perf.rs"]
 mod m11_sparx_perf;
+#[path = "../gates/m12_live_animator.rs"]
+mod m12_live_animator;
+#[path = "../gates/m12_rig.rs"]
+mod m12_rig;
+#[path = "../gates/m12_rig_perf.rs"]
+mod m12_rig_perf;
 #[path = "../gates/m1_live_check.rs"]
 mod m1_live_check;
 #[path = "../gates/m1_mcp_coverage.rs"]
@@ -100,6 +106,7 @@ mod quarry;
 mod reference_blessing;
 mod replay_m1_physics;
 mod repo_hygiene;
+mod rig_fixtures;
 mod snuffer_twin;
 mod vfx_effects;
 mod volume_light;

@@ -1,0 +1,25 @@
+# Concordia project manifest.
+[project]
+name = "m12-rig"
+
+[scene]
+main = "scenes/mannequin.scene.ron"
+
+[sim]
+rate_hz = 60
+seed = 12
+
+[assets]
+
+# The characters (assets/characters/*.glb) are drawn by `concordia_tests::rig_fixtures` and
+# committed; `rig_fixtures_are_deterministic` checks they regenerate byte for byte.
+[anim]
+
+# The strider's stepped floor is static colliders (gate item 4 walks it).
+[physics]
+gravity = [0.0, -9.81, 0.0]
+
+[render]
+
+# Replays and checkpoint hashes (gate item 4: the strider's 600 ticks).
+[replay]

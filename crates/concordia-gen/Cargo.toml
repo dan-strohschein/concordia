@@ -28,6 +28,9 @@ tracing.workspace = true
 
 [dev-dependencies]
 concordia-app = { path = "../concordia-app" }
+# Skinned GLB round trips (M12 12.0a): written here, imported and played back.
+concordia-import-gltf.workspace = true
+concordia-import-model.workspace = true
 tempfile.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
