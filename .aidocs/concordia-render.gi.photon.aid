@@ -21,7 +21,7 @@
 @purpose How the radiance texture is made (written as storage, sampled by hits later)
 @type TextureUsage
 @source_file crates/concordia-render/src/gi/photon/card_light.rs
-@source_line 21
+@source_line 22
 
 ---
 
@@ -30,7 +30,7 @@
 @type u32
 @value 8
 @source_file crates/concordia-render/src/gi/photon/card_light.rs
-@source_line 27
+@source_line 28
 
 ---
 
@@ -39,7 +39,7 @@
 @type u32
 @value u32::MAX
 @source_file crates/concordia-render/src/gi/photon/card_light.rs
-@source_line 29
+@source_line 30
 
 ---
 
@@ -269,10 +269,10 @@
   clip: [u32; 2] — The clipmap's parameter block and level count (`PhotonScene::clip_refs`)
   eye: Vec3 — The camera (the scheduler relights what is largest on screen first)
   tlas: u32? — GI's proxy scene's top level, for the hardware tracer (`PhotonScene::tlas`)
-  far: FarField — What lies beyond the clipmap, for the tracers (`PhotonScene::far_field`; M9 9.8b2).
+  far: FarField — What lies beyond the clipmap, for the tracers and the cards' own rays (`PhotonScene::far_field`; M9 9.8b2, M10 10.7).
 @implements [Debug, Clone]
 @source_file crates/concordia-render/src/gi/photon/card_light.rs
-@source_line 33
+@source_line 34
 
 ---
 
@@ -286,7 +286,7 @@
 @methods default
 @implements [Debug, Clone, Copy, Default]
 @source_file crates/concordia-render/src/gi/photon/card_light.rs
-@source_line 50
+@source_line 52
 
 ---
 
@@ -294,7 +294,7 @@
 @sig () -> CardLightSettings
 @trait_impl Default
 @source_file crates/concordia-render/src/gi/photon/card_light.rs
-@source_line 60
+@source_line 62
 
 ---
 
@@ -312,7 +312,7 @@
   lit_by: u64 — The lights last frame (a change relights every card first)
 @methods new, record, upload_inputs
 @source_file crates/concordia-render/src/gi/photon/card_light.rs
-@source_line 70
+@source_line 72
 
 ---
 
@@ -320,16 +320,16 @@
 @sig (device: dyn Device, compiler: dyn ShaderCompiler, settings: CardLightSettings) -> CardLighting ! RenderError
 @calls [concordia-render.compute_pipeline]
 @source_file crates/concordia-render/src/gi/photon/card_light.rs
-@source_line 83
+@source_line 85
 
 ---
 
 @fn CardLighting.record
 @purpose This frame's work lighting every captured card of `cache` (`None`: nothing captured yet)
 @sig (mut self, device: dyn Device, cache: SurfaceCache, inputs: CardLightInputs) -> CardWork? ! RenderError
-@calls [SurfaceCache.cards, lights_hash, SurfaceCache.mark_dirty_all, SurfaceCache.upload_tables, CardLighting.upload_inputs, SurfaceCache.swap_indirect, SurfaceCache.texture_index, concordia-render/gi.Slot.index, card_light::dispatch, SurfaceCache.set_trace_scene, SurfaceCache.take_first_light]
+@calls [SurfaceCache.cards, lights_hash, SurfaceCache.mark_dirty_all, SurfaceCache.upload_tables, CardLighting.upload_inputs, SurfaceCache.swap_indirect, SurfaceCache.texture_index, FarField.words, concordia-render/gi.Slot.index, card_light::dispatch, SurfaceCache.set_trace_scene, SurfaceCache.take_first_light]
 @source_file crates/concordia-render/src/gi/photon/card_light.rs
-@source_line 107
+@source_line 109
 
 ---
 
@@ -338,7 +338,7 @@
 @sig (mut self, device: dyn Device, inputs: CardLightInputs) -> None ! RenderError
 @calls [concordia-render/gi.Slot.write, concordia-render/gi.light_rows]
 @source_file crates/concordia-render/src/gi/photon/card_light.rs
-@source_line 203
+@source_line 214
 
 ---
 
@@ -1827,9 +1827,18 @@
   fields: u32
   tables: u32
   atlas: u32
+@methods words
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
 @source_line 101
+
+---
+
+@fn FarField.words
+@purpose Its push words, in `clipmap.slang`'s `far_field` order
+@sig (self) -> [u32; 5]
+@source_file crates/concordia-render/src/gi/photon/tracer.rs
+@source_line 120
 
 ---
 
@@ -1844,7 +1853,7 @@
 @methods rows
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 143
+@source_line 148
 
 ---
 
@@ -1852,7 +1861,7 @@
 @purpose Its rows (`trace_screen.slang`): world → clip, clip → world, then size, depth and thickness
 @sig (self) -> [u32]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 153
+@source_line 158
 
 ---
 
@@ -1867,7 +1876,7 @@
   hit_cache: u32 — The radiance cache's table + 1 that lights each hit's indirect light in place of its card's radiosity (0: the...
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 172
+@source_line 177
 
 ---
 
@@ -1879,7 +1888,7 @@
 @methods new, kind, record
 @implements [Tracer]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 192
+@source_line 197
 
 ---
 
@@ -1887,7 +1896,7 @@
 @sig (device: dyn Device, compiler: dyn ShaderCompiler) -> SdfTracer ! RenderError
 @calls [concordia-render.compute_pipeline]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 197
+@source_line 202
 
 ---
 
@@ -1895,7 +1904,7 @@
 @sig (self) -> TracerKind
 @trait_impl Tracer
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 219
+@source_line 224
 
 ---
 
@@ -1904,7 +1913,7 @@
 @calls [tracer::dispatch]
 @trait_impl Tracer
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 223
+@source_line 228
 
 ---
 
@@ -1916,7 +1925,7 @@
 @methods new, kind, record
 @implements [Tracer]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 229
+@source_line 234
 
 ---
 
@@ -1925,7 +1934,7 @@
 @sig (device: dyn Device, compiler: dyn ShaderCompiler) -> HardwareTracer ! RenderError
 @calls [concordia-rhi.Device.caps, concordia-render.compute_pipeline_with]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 235
+@source_line 240
 
 ---
 
@@ -1933,7 +1942,7 @@
 @sig (self) -> TracerKind
 @trait_impl Tracer
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 269
+@source_line 274
 
 ---
 
@@ -1943,7 +1952,7 @@
 @calls [tracer::dispatch]
 @trait_impl Tracer
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 274
+@source_line 279
 
 ---
 
@@ -1956,7 +1965,7 @@
 @methods new, set_view, kind, record
 @implements [Tracer]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 284
+@source_line 289
 
 ---
 
@@ -1964,7 +1973,7 @@
 @sig (device: dyn Device, compiler: dyn ShaderCompiler) -> ScreenTracer ! RenderError
 @calls [concordia-render.compute_pipeline]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 290
+@source_line 295
 
 ---
 
@@ -1973,7 +1982,7 @@
 @sig (mut self, device: dyn Device, view: ScreenView) -> None ! RenderError
 @calls [ScreenView.rows, concordia-render/gi.Slot.write]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 301
+@source_line 306
 
 ---
 
@@ -1981,7 +1990,7 @@
 @sig (self) -> TracerKind
 @trait_impl Tracer
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 330
+@source_line 335
 
 ---
 
@@ -1990,7 +1999,7 @@
 @calls [tracer::dispatch, concordia-render/gi.Slot.index]
 @trait_impl Tracer
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 334
+@source_line 339
 
 ---
 
@@ -2075,14 +2084,14 @@
   fn record(self, batch: RayBatch, scene: TraceScene) -> [Command]
 @implementors [SdfTracer, HardwareTracer, ScreenTracer]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 185
+@source_line 190
 
 ---
 
 @fn Tracer.kind
 @sig (self) -> TracerKind
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 186
+@source_line 191
 
 ---
 
@@ -2090,7 +2099,7 @@
 @purpose The commands resolving `batch`'s pending rays it can
 @sig (self, batch: RayBatch, scene: TraceScene) -> [Command]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 188
+@source_line 193
 
 ---
 
@@ -2170,7 +2179,7 @@
 @sig (inputs: CardLightInputs) -> u64
 @calls [concordia-render/gi.light_rows]
 @source_file crates/concordia-render/src/gi/photon/card_light.rs
-@source_line 237
+@source_line 248
 
 ---
 
@@ -2178,7 +2187,7 @@
 @purpose One dispatch of `pipeline` with `push`
 @sig (pipeline: Pipeline, push: [u32], groups: [u32; 3]) -> [Command]
 @source_file crates/concordia-render/src/gi/photon/card_light.rs
-@source_line 258
+@source_line 269
 
 ---
 
@@ -2385,5 +2394,6 @@
 @fn tracer::dispatch
 @purpose One dispatch of a tracer kernel over `batch` (`trace.slang`'s `TracePush`)
 @sig (pipeline: Pipeline, batch: RayBatch, scene: TraceScene) -> [Command]
+@calls [FarField.words]
 @source_file crates/concordia-render/src/gi/photon/tracer.rs
-@source_line 344
+@source_line 349

@@ -115,6 +115,11 @@ impl FarField {
         tables: u32::MAX,
         atlas: u32::MAX,
     };
+
+    /// Its push words, in `clipmap.slang`'s `far_field` order.
+    pub(crate) fn words(&self) -> [u32; 5] {
+        [self.rows, self.count, self.fields, self.tables, self.atlas]
+    }
 }
 
 impl TraceScene {
@@ -342,7 +347,7 @@ impl Tracer for ScreenTracer {
 
 /// One dispatch of a tracer kernel over `batch` (`trace.slang`'s `TracePush`).
 fn dispatch(pipeline: Pipeline, batch: &RayBatch, scene: &TraceScene) -> Vec<Command> {
-    let push = [
+    let head = [
         batch.rays,
         batch.hits,
         batch.count,
@@ -359,12 +364,8 @@ fn dispatch(pipeline: Pipeline, batch: &RayBatch, scene: &TraceScene) -> Vec<Com
         batch.hit_cache,
         scene.albedo,
         scene.indirect,
-        scene.far.rows,
-        scene.far.count,
-        scene.far.fields,
-        scene.far.tables,
-        scene.far.atlas,
     ];
+    let push: Vec<u32> = head.into_iter().chain(scene.far.words()).collect();
     vec![
         Command::SetPipeline(pipeline),
         Command::PushConstants(push.iter().flat_map(|w| w.to_le_bytes()).collect()),
