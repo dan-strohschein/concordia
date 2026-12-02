@@ -343,6 +343,8 @@ struct FramePlan<'a> {
     overlay: Vec<f32>,
     /// Sparx's simulation and sort commands (M11 11.8), when the frame has effects.
     particles: Option<(Vec<Command>, Vec<Command>)>,
+    /// The particles' draws into the lights' transmittance layers (M10 10.3b).
+    particle_shadows: Option<crate::sparx::shadow::ParticleShadows>,
     /// Whether the forward pass samples the prepass's depth (soft particles).
     scene_depth: bool,
     /// The editor grid's pipeline and push constants, drawn after the scene in the forward pass.
@@ -1444,8 +1446,15 @@ impl Renderer {
             false => None,
         };
         let vsm_casters = vsm_set.map(|v| v.casters);
+        // Casting particles' emitter bounds (M10 10.3b): they join the blended casters' spheres
+        // and the shadow casters' bounds.
+        let particle_bounds = match particles_on {
+            true => crate::sparx::shadow::caster_bounds(&world.effects, resolved.effects()),
+            false => Vec::new(),
+        };
+        let particle_spheres: Vec<_> = particle_bounds.iter().map(|b| b.sphere()).collect();
         // Blended casters' spheres: the lights reaching one get a transmittance layer (M10 10.3).
-        let blended = crate::shadow_layer::blended_spheres(
+        let mut blended = crate::shadow_layer::blended_spheres(
             world.draws.iter().zip(&skinning.placements).map(|(d, p)| {
                 (
                     &d.material,
@@ -1455,9 +1464,16 @@ impl Renderer {
             }),
             &materials,
         );
+        blended.extend_from_slice(&particle_spheres);
         let shadows = match vsm_on {
             true => None,
-            false => self.prepare_shadows(world, &skinning.placements, view, aspect, dir)?,
+            false => self.prepare_shadows(
+                world,
+                (&skinning.placements, &particle_bounds),
+                view,
+                aspect,
+                dir,
+            )?,
         };
         let cascade_layers = match (&shadows, blended.is_empty()) {
             (Some((cascades, settings, _)), false) => self
@@ -1473,7 +1489,7 @@ impl Renderer {
             true => match vsm_set {
                 Some(set) => Some(self.prepare_vsm(
                     world,
-                    &skinning.placements,
+                    (&skinning.placements, &particle_bounds),
                     (view, dir, view_proj, height, set.page),
                     blended,
                     (&mut up, frame),
@@ -1486,6 +1502,12 @@ impl Renderer {
             Some(job) => job.layers.count(),
             None => u64::from(!cascade_layers.is_empty()),
         };
+        // Particles cast while some light keeps a layer (the planning gave their lights one).
+        let particles_cast = !particle_bounds.is_empty()
+            && match &vsm {
+                Some(job) => job.layer.is_some(),
+                None => !cascade_layers.is_empty(),
+            };
         // Shadowed local lights' rows carry their slot (4.7c).
         if let Some(job) = &vsm {
             let slot_of = |e: EntityId| job.local_lights.iter().position(|l| *l == Some(e));
@@ -1917,7 +1939,7 @@ impl Renderer {
             decoded: resolved.effects(),
             modules: resolved.vfx_modules(),
         };
-        let particles = match particles_on {
+        let mut particles = match particles_on {
             true => self.particles.prepare(
                 &crate::sparx::effects::ParticleInput {
                     set: effect_set,
@@ -1940,12 +1962,17 @@ impl Renderer {
                     meshes: &self.assets.meshes,
                     sdf: self.gi.sdf_clipmap(),
                     frame: (self.frames, self.finished_frames),
+                    shadows: particles_cast,
                 },
                 &mut up,
             )?,
             false => None,
         };
         self.stats.vfx = particles.as_ref().map(|p| p.stats.clone());
+        let particle_casters = particles
+            .as_mut()
+            .map_or_else(Vec::new, |p| std::mem::take(&mut p.casters));
+        self.stats.shadows.particle_casters = particle_casters.len() as u64;
         let particles = particles.map(|p| {
             p.keep.iter().for_each(|b| {
                 frame.keep(*b);
@@ -1973,7 +2000,9 @@ impl Renderer {
                 maps,
             )
         });
-        let reuse = shadow_key.is_some() && self.shadow_key == shadow_key;
+        // Casting particles move every frame: their cascades' layers are drawn again each frame.
+        let reuse =
+            shadow_key.is_some() && self.shadow_key == shadow_key && particle_bounds.is_empty();
         self.shadow_key = shadow_key;
         self.stats.shadows_cached = reuse;
         let cascades = match reuse {
@@ -2097,6 +2126,12 @@ impl Renderer {
         kept.into_iter().for_each(|b| {
             frame.keep(b);
         });
+        let particle_shadows = self.particle_shadows(
+            (device, &mut up, frame),
+            particle_casters,
+            (vsm.as_ref(), vsm_casters),
+            (frame_i, mat_i),
+        )?;
         let views: Vec<u32> = meshlet_plan.buckets.iter().map(|b| b.view).collect();
         let layout = crate::cull_stats::CullLayout::new(
             &meshlet_plan.items,
@@ -2277,6 +2312,7 @@ impl Renderer {
             ui,
             cloth: garments.commands,
             particles,
+            particle_shadows,
             scene_depth: scene_depth.is_some(),
         };
         let resolved = plan.temporal.is_some();
@@ -2368,6 +2404,80 @@ impl Renderer {
             pool,
             entries: plan.map_or(0, |p| p.entries),
         })
+    }
+
+    /// The particles' draws into the lights' transmittance layers (M10 10.3b): over the cascades'
+    /// layers, or binned to the VSM pages due this frame (dynamic ones when caching, so cached
+    /// pages never hold them); `tables` are the frame block's and materials' bindless indices.
+    fn particle_shadows(
+        &mut self,
+        (device, up, frame): (&dyn Device, &mut Uploads, &mut FrameResources),
+        casters: Vec<crate::sparx::shadow::ParticleCaster>,
+        (vsm, pipelines): (
+            Option<&crate::vsm::VsmJob>,
+            Option<crate::pipelines::VsmCasters>,
+        ),
+        tables: (u32, u32),
+    ) -> Result<Option<crate::sparx::shadow::ParticleShadows>, RenderError> {
+        use crate::sparx::shadow::{CascadeCasters, PageCasters, ParticleShadows};
+        if casters.is_empty() {
+            return Ok(None);
+        }
+        let shadow = self
+            .particles
+            .shadow_pipelines(device, self.pipelines.compiler())?;
+        let Some(job) = vsm else {
+            return Ok(Some(ParticleShadows::Cascades(CascadeCasters {
+                casters,
+                pipelines: shadow,
+                tables,
+            })));
+        };
+        let (Some(layer), Some(pipelines)) = (&job.layer, pipelines) else {
+            return Ok(None);
+        };
+        let levels = job.clipmap.levels.len() as u32;
+        let views = |sphere| {
+            (0..levels)
+                .chain(crate::vsm::local::views_in_range(
+                    &job.local_slots,
+                    levels,
+                    sphere,
+                ))
+                .collect()
+        };
+        let cache = self.vsm_settings.cache;
+        let (units, spans) = PageCasters::units(&casters, views, cache);
+        let index = |b: Buffer| device.buffer_index(b).map(|i| i.0);
+        let mut keep = Vec::new();
+        let bins = crate::vsm::UnitBins::prepare(
+            device,
+            up,
+            pipelines.bin,
+            (
+                &units,
+                &spans,
+                self.vsm_settings.pool_pages.saturating_mul(32),
+            ),
+            (job.params, job.views, index(job.work.table)?),
+            u32::from(cache),
+            &mut keep,
+        )?;
+        keep.into_iter().for_each(|b| {
+            frame.keep(b);
+        });
+        let Some(bins) = bins else {
+            return Ok(None);
+        };
+        let pushes = PageCasters::pushes(device, &casters, &bins, tables)?;
+        let mut written = job.pool.clone();
+        written.extend(layer.buffers.iter().copied());
+        Ok(Some(ParticleShadows::Pages(PageCasters {
+            bins,
+            pipeline: shadow.page,
+            pushes,
+            written,
+        })))
     }
 
     /// One class's binning (`class` 0 static, 1 dynamic) and page draws.
@@ -2470,7 +2580,7 @@ impl Renderer {
     fn prepare_vsm(
         &mut self,
         world: &RenderWorld,
-        placements: &[Placement],
+        (placements, particles): (&[Placement], &[crate::sparx::shadow::CasterBounds]),
         (view, dir, view_proj, height, pipelines): (
             &CameraView,
             Vec3,
@@ -2481,12 +2591,7 @@ impl Renderer {
         blended: Vec<concordia_core::math::Vec4>,
         (up, frame): (&mut Uploads, &mut FrameResources),
     ) -> Result<crate::vsm::VsmJob, RenderError> {
-        let casters = world
-            .draws
-            .iter()
-            .zip(placements)
-            .filter(|(d, _)| d.cast_shadows)
-            .map(|(_, p)| (p.bounds, p.world));
+        let casters = caster_boxes(world, placements, particles);
         let pcf = world
             .lights
             .first()
@@ -2526,6 +2631,7 @@ impl Renderer {
                 },
             ),
             blended,
+            particles: particles.iter().map(|b| b.sphere()).collect(),
         };
         let mut keep = Vec::new();
         let job = crate::vsm::VsmJob::prepare(
@@ -2620,7 +2726,7 @@ impl Renderer {
     fn prepare_shadows(
         &mut self,
         world: &RenderWorld,
-        placements: &[Placement],
+        (placements, particles): (&[Placement], &[crate::sparx::shadow::CasterBounds]),
         view: &CameraView,
         aspect: f32,
         sun_dir: Vec3,
@@ -2628,13 +2734,7 @@ impl Renderer {
         let Some(settings) = world.lights.first().and_then(|l| l.light.shadows.clone()) else {
             return Ok(None);
         };
-        let casters = world
-            .draws
-            .iter()
-            .zip(placements)
-            .filter(|(d, _)| d.cast_shadows)
-            .map(|(_, p)| (p.bounds, p.world));
-        let bounds = world_bounds(casters);
+        let bounds = world_bounds(caster_boxes(world, placements, particles));
         let cascades = fit_cascades(
             &settings,
             &view.camera.projection,
@@ -3141,6 +3241,7 @@ impl Renderer {
             ui,
             cloth,
             particles,
+            particle_shadows,
             scene_depth,
         } = plan;
         let job = &job;
@@ -3205,7 +3306,7 @@ impl Renderer {
         if let Some(m) = &meshlets {
             m.add_pass(&mut graph);
         }
-        let shadow_maps = shadow
+        let (shadow_maps, cascade_layers) = shadow
             .map(|s| add_shadow_passes(&mut graph, s))
             .unwrap_or_default();
         let mut split = hzb.map(|hzb| crate::forward_pass::Split {
@@ -3218,9 +3319,13 @@ impl Renderer {
             let codes = vsm_draws
                 .as_ref()
                 .and_then(|d| d.cull.as_ref().map(|m| (m.codes, d.entries)));
-            let totals: Vec<Buffer> = vsm_draws.as_ref().map_or_else(Vec::new, |d| {
+            let mut totals: Vec<Buffer> = vsm_draws.as_ref().map_or_else(Vec::new, |d| {
                 d.layers.iter().flat_map(|l| l.totals()).collect()
             });
+            // The particles' pairs count as page draws too (M10 10.3b).
+            if let Some(crate::sparx::shadow::ParticleShadows::Pages(p)) = &particle_shadows {
+                totals.push(p.bins.totals);
+            }
             (job.work.counts, codes, totals, vsm_drawn)
         });
         let mut sampled = shadow_maps;
@@ -3271,6 +3376,14 @@ impl Renderer {
                 })),
             );
         }
+        if let Some((simulate, sort)) = particles {
+            // After the prepass: the `scene_depth` interface reads this frame's depth.
+            crate::sparx::effects::add_passes(&mut graph, (simulate, sort), scene_depth_read);
+        }
+        // This frame's particles in the transmittance layers, before fog and surfaces read them.
+        if let Some(casters) = particle_shadows {
+            casters.add_passes(&mut graph, &cascade_layers);
+        }
         // Fog lights its froxels through this frame's shadows, before the forward pass applies it.
         if let Some((fog, frame_index)) = fog {
             let read = fog.add_passes(&mut graph, frame_index, &sampled);
@@ -3281,10 +3394,6 @@ impl Renderer {
             let prepass = prepass_normals.map(|n| (n, prepass_lobes));
             let names = crate::gi::photon::capture::add_capture(&mut graph, capture, prepass);
             self.gi.note_passes(&names);
-        }
-        if let Some((simulate, sort)) = particles {
-            // After the prepass: the `scene_depth` interface reads this frame's depth.
-            crate::sparx::effects::add_passes(&mut graph, (simulate, sort), scene_depth_read);
         }
         let targets = add_forward(
             &mut graph,
@@ -4286,6 +4395,22 @@ fn layer_rows(
         }
     }
     rows
+}
+
+/// Every shadow caster's object box and world matrix: the casting draws, then the casting
+/// particles' emitter bounds (M10 10.3b), so the shadow volume holds them.
+fn caster_boxes<'a>(
+    world: &'a RenderWorld,
+    placements: &'a [Placement],
+    particles: &'a [crate::sparx::shadow::CasterBounds],
+) -> impl Iterator<Item = ((Vec3, Vec3), Mat4)> + 'a {
+    let draws = world
+        .draws
+        .iter()
+        .zip(placements)
+        .filter(|(d, _)| d.cast_shadows)
+        .map(|(_, p)| (p.bounds, p.world));
+    draws.chain(particles.iter().map(|b| (b.bounds, b.world)))
 }
 
 /// Whether the first directional light casts shadows.

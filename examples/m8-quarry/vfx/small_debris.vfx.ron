@@ -12,6 +12,7 @@ Effect(
             renderers: [
                 Sprite(
                     blend: PremultipliedAlpha,
+                    cast_shadows: false,
                     color_attr: "color",
                     facing: Camera,
                     flipbook: None,

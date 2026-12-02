@@ -8,6 +8,7 @@ import bindless;
 import forward;
 import material;
 import gi;
+import vsm;
 
 // One sprite draw's description, `SPARX_ROW_WORDS` words (`draw::SpriteRow`).
 // buffers = (attributes, list, instance matrices, scene depth texture + 1 (0: no soft fade));
@@ -54,18 +55,74 @@ float3 sprite_f3(uint* pool, uint at, uint slot) {
 void sprite_axes(Frame* frame, uint facing, float3 center, float3 velocity, float3 axis, float rotation, out float3 right, out float3 up) {
     float3 cam_right = float3(frame.view[0].x, frame.view[1].x, frame.view[2].x);
     float3 cam_up = float3(frame.view[0].y, frame.view[1].y, frame.view[2].y);
+    sprite_basis(cam_right, cam_up, frame.eye.xyz - center, facing, velocity, axis, rotation, right, up);
+}
+
+// `sprite_axes` for a viewer at `to_eye` from the centre whose own right and up are `face_right`
+// and `face_up` (the camera's, or a light's for the particle's shadow, M10 10.3b).
+void sprite_basis(float3 face_right, float3 face_up, float3 to_eye, uint facing, float3 velocity, float3 axis, float rotation, out float3 right, out float3 up) {
     float3 along = facing == 1u ? velocity : axis;
-    float3 to_eye = frame.eye.xyz - center;
     float3 across = cross(along, to_eye);
     if (facing == 0u || dot(along, along) < 1e-12 || dot(across, across) < 1e-12 * dot(along, along) * dot(to_eye, to_eye)) {
         float c = cos(rotation);
         float s = sin(rotation);
-        right = cam_right * c + cam_up * s;
-        up = cam_up * c - cam_right * s;
+        right = face_right * c + face_up * s;
+        up = face_up * c - face_right * s;
         return;
     }
     up = normalize(along);
     right = normalize(cross(up, to_eye));
+}
+
+// One particle as a sprite reads it (slot `i` of slice `s`'s list): its centre and velocity in
+// world space, size, tint, rotation and flipbook cell.
+struct SpriteParticle { float3 center; float3 velocity; float2 size; float4 tint; float rotation; uint cell; };
+
+SpriteParticle sprite_particle(SpriteRow r, uint s, uint i) {
+    uint slot = ((uint*)g_buffers.ptr[r.buffers.y])[s * r.shape.y + i];
+    uint* pool = ((uint*)g_buffers.ptr[r.buffers.x]) + s * r.shape.z;
+    uint4* m = ((uint4*)g_buffers.ptr[r.buffers.z]) + s * 4u;
+    float4 model[4] = { asfloat(m[0]), asfloat(m[1]), asfloat(m[2]), asfloat(m[3]) };
+    SpriteParticle p;
+    p.center = xform(model, float4(sprite_f3(pool, r.attrs.x, slot), 1.0)).xyz;
+    p.velocity = xform(model, float4(sprite_f3(pool, r.attrs.y, slot), 0.0)).xyz;
+    p.size = float2(SPRITE_FALLBACK_SIZE);
+    if (r.attrs.z != SPARX_NO_ATTRIBUTE) { p.size = asfloat(uint2(pool[r.attrs.z + slot * 2u], pool[r.attrs.z + slot * 2u + 1u])); }
+    p.tint = float4(1.0);
+    if (r.attrs.w != SPARX_NO_ATTRIBUTE) {
+        uint w = r.attrs.w + slot * 4u;
+        p.tint = asfloat(uint4(pool[w], pool[w + 1u], pool[w + 2u], pool[w + 3u]));
+    }
+    p.rotation = r.more.x != SPARX_NO_ATTRIBUTE ? sprite_f32(pool, r.more.x, slot) : 0.0;
+    // The flipbook cell: the `frame` attribute, else the particle's share of its life.
+    uint cells = max(r.grid.x, 1u) * max(r.grid.y, 1u);
+    p.cell = 0u;
+    if (r.more.y != SPARX_NO_ATTRIBUTE) {
+        p.cell = pool[r.more.y + slot] % cells;
+    } else if (cells > 1u) {
+        float life = sprite_f32(pool, r.more.z, slot) / max(sprite_f32(pool, r.more.w, slot), 1e-6);
+        p.cell = min(uint(max(life, 0.0) * float(cells)), cells - 1u);
+    }
+    return p;
+}
+
+// Corner `vid % 6` of a quad (two triangles), in [0, 1]².
+float2 sprite_corner(uint vid) {
+    const float2 corners[6] = { float2(0, 0), float2(1, 0), float2(1, 1), float2(0, 0), float2(1, 1), float2(0, 1) };
+    return corners[vid % 6u];
+}
+
+// Corner `c` of particle `p` spanned by `right` and `up`, in world space.
+float3 sprite_world(SpriteParticle p, float3 right, float3 up, float2 c) {
+    return p.center + right * ((c.x - 0.5) * p.size.x) + up * ((c.y - 0.5) * p.size.y);
+}
+
+// Corner `c`'s texture coordinate in particle `p`'s flipbook cell.
+float2 sprite_uv(SpriteRow r, SpriteParticle p, float2 c) {
+    uint columns = max(r.grid.x, 1u);
+    uint rows = max(r.grid.y, 1u);
+    float2 cell_at = float2(float(p.cell % columns), float(p.cell / columns));
+    return (cell_at + float2(c.x, 1.0 - c.y)) / float2(float(columns), float(rows));
 }
 
 [shader("vertex")]
@@ -74,46 +131,19 @@ SpriteOut sparx_sprite_vs(uint vid : SV_VertexID, uint raw : SV_VulkanInstanceID
     SpriteRow r = ((SpriteRow*)g_buffers.ptr[push.rows])[push.row];
     uint capacity = r.shape.x;
     uint s = raw / capacity;
-    uint i = raw - s * capacity;
-    uint slot = ((uint*)g_buffers.ptr[r.buffers.y])[s * r.shape.y + i];
-    uint* pool = ((uint*)g_buffers.ptr[r.buffers.x]) + s * r.shape.z;
-    uint4* m = ((uint4*)g_buffers.ptr[r.buffers.z]) + s * 4u;
-    float4 model[4] = { asfloat(m[0]), asfloat(m[1]), asfloat(m[2]), asfloat(m[3]) };
-    float3 center = xform(model, float4(sprite_f3(pool, r.attrs.x, slot), 1.0)).xyz;
-    float3 velocity = xform(model, float4(sprite_f3(pool, r.attrs.y, slot), 0.0)).xyz;
-    float2 size = float2(SPRITE_FALLBACK_SIZE);
-    if (r.attrs.z != SPARX_NO_ATTRIBUTE) { size = asfloat(uint2(pool[r.attrs.z + slot * 2u], pool[r.attrs.z + slot * 2u + 1u])); }
-    float4 tint = float4(1.0);
-    if (r.attrs.w != SPARX_NO_ATTRIBUTE) {
-        uint w = r.attrs.w + slot * 4u;
-        tint = asfloat(uint4(pool[w], pool[w + 1u], pool[w + 2u], pool[w + 3u]));
-    }
-    float rotation = r.more.x != SPARX_NO_ATTRIBUTE ? sprite_f32(pool, r.more.x, slot) : 0.0;
+    SpriteParticle p = sprite_particle(r, s, raw - s * capacity);
     float3 right;
     float3 up;
-    sprite_axes(frame, r.shape.w & SPRITE_FACING, center, velocity, r.axis.xyz, rotation, right, up);
-    const float2 corners[6] = { float2(0, 0), float2(1, 0), float2(1, 1), float2(0, 0), float2(1, 1), float2(0, 1) };
-    float2 c = corners[vid % 6u];
-    float3 world = center + right * ((c.x - 0.5) * size.x) + up * ((c.y - 0.5) * size.y);
-    // The flipbook cell: the `frame` attribute, else the particle's share of its life.
-    uint columns = max(r.grid.x, 1u);
-    uint rows = max(r.grid.y, 1u);
-    uint cells = columns * rows;
-    uint cell = 0u;
-    if (r.more.y != SPARX_NO_ATTRIBUTE) {
-        cell = pool[r.more.y + slot] % cells;
-    } else if (cells > 1u) {
-        float life = sprite_f32(pool, r.more.z, slot) / max(sprite_f32(pool, r.more.w, slot), 1e-6);
-        cell = min(uint(max(life, 0.0) * float(cells)), cells - 1u);
-    }
-    float2 cell_at = float2(float(cell % columns), float(cell / columns));
+    sprite_axes(frame, r.shape.w & SPRITE_FACING, p.center, p.velocity, r.axis.xyz, p.rotation, right, up);
+    float2 c = sprite_corner(vid);
+    float3 world = sprite_world(p, right, up, c);
     SpriteOut o;
     o.world = world;
     float4 clip = xform(frame.view_proj, float4(world, 1.0));
     o.position = jittered(frame, clip);
-    o.normal = normalize(frame.eye.xyz - center);
-    o.uv = (cell_at + float2(c.x, 1.0 - c.y)) / float2(float(columns), float(rows));
-    o.tint = tint;
+    o.normal = normalize(frame.eye.xyz - p.center);
+    o.uv = sprite_uv(r, p, c);
+    o.tint = p.tint;
     o.distance = -xform(frame.view, float4(world, 1.0)).z;
     return o;
 }
@@ -301,4 +331,135 @@ ForwardOut sparx_sprite_fs(SpriteOut i, uniform SparxDrawPush push) {
     o.color = float4(shown, opaque ? 0.0 : alpha);
     o.motion = float2(0.0);
     return o;
+}
+
+// Particle shadows (M10 10.3b, ADR-0221): a casting sprite's quad faces the light (the sun, or a
+// local light's position), so its whole area shades what lies behind it, and writes its coverage
+// into the light's transmittance layer as a blended caster does: the nearest depth and its optical
+// depth, hue × (1 − alpha) under `blended_transmittance`. Never opaque depth. Both draw six vertices
+// per slot of the slice, those past its alive count (the pool's counters, seen or not) collapsed:
+// CSM per cascade (`sparx_shadow_vs`), VSM per binned page pair (`sparx_page_vs`).
+struct SparxShadowPush { uint frame; uint materials; uint material; uint rows; uint row; uint cascade; uint pairs; uint bases; uint draw; uint counters; uint alive; uint slice; };
+
+struct SparxShadowOut {
+    float4 position : SV_Position;
+    float2 uv : UV;
+    float4 tint : TINT;
+    nointerpolation uint2 page : PAGE;
+};
+
+// A basis across direction `n` (unit): right and up, so a quad spanned by them faces `n`.
+void facing_basis(float3 n, out float3 right, out float3 up) {
+    float3 helper = abs(n.y) < 0.99 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0);
+    right = normalize(cross(helper, n));
+    up = cross(n, right);
+}
+
+// Corner `c` of particle `p`'s quad facing a light at `to_light` from its centre (a direction for
+// the sun), turned and oriented as the renderer's facing says.
+float3 shadow_sprite_world(SpriteRow r, SpriteParticle p, float3 to_light, float2 c) {
+    float3 face_right;
+    float3 face_up;
+    facing_basis(normalize(to_light), face_right, face_up);
+    float3 right;
+    float3 up;
+    sprite_basis(face_right, face_up, to_light, r.shape.w & SPRITE_FACING, p.velocity, r.axis.xyz, p.rotation, right, up);
+    return sprite_world(p, right, up, c);
+}
+
+SparxShadowOut shadow_out(float4 position, SpriteRow r, SpriteParticle p, float2 c, uint2 page) {
+    SparxShadowOut o;
+    o.position = position;
+    o.uv = sprite_uv(r, p, c);
+    o.tint = p.tint;
+    o.page = page;
+    return o;
+}
+
+// Whether slot `vid / 6` of the push's slice holds a live particle.
+bool shadow_alive(SparxShadowPush push, uint vid) {
+    return vid / 6u < g_buffers.ptr[push.counters][push.alive];
+}
+
+// A collapsed vertex (no triangle).
+SparxShadowOut shadow_none() {
+    SparxShadowOut o;
+    o.position = float4(0.0, 0.0, 0.0, 1.0);
+    o.uv = float2(0.0);
+    o.tint = float4(0.0);
+    o.page = uint2(0u);
+    return o;
+}
+
+[shader("vertex")]
+SparxShadowOut sparx_shadow_vs(uint vid : SV_VertexID, uniform SparxShadowPush push) {
+    Frame* frame = (Frame*)g_buffers.ptr[push.frame];
+    SpriteRow r = ((SpriteRow*)g_buffers.ptr[push.rows])[push.row];
+    if (!shadow_alive(push, vid)) { return shadow_none(); }
+    SpriteParticle p = sprite_particle(r, push.slice, vid / 6u);
+    float2 c = sprite_corner(vid);
+    float3 world = shadow_sprite_world(r, p, -normalize(frame.light_dir.xyz), c);
+    return shadow_out(cascade_xform(frame, push.cascade, float4(world, 1.0)), r, p, c, uint2(0u));
+}
+
+[shader("vertex")]
+SparxShadowOut sparx_page_vs(uint vid : SV_VertexID, uint iid : SV_InstanceID, uniform SparxShadowPush push) {
+    Frame* frame = (Frame*)g_buffers.ptr[push.frame];
+    SpriteRow r = ((SpriteRow*)g_buffers.ptr[push.rows])[push.row];
+    if (!shadow_alive(push, vid)) { return shadow_none(); }
+    uint4 pair = ((uint4*)g_buffers.ptr[push.pairs])[g_buffers.ptr[push.bases][push.draw] + iid];
+    SpriteParticle p = sprite_particle(r, push.slice, vid / 6u);
+    VsmParams* vp = vsm_params(frame.vsm.y);
+    float3 to_light = -normalize(frame.light_dir.xyz);
+    if (pair.y >= vp.counts.x) {
+        uint slot = (pair.y - vp.counts.x) / VSM_LOCAL_MIPS / VSM_FACES;
+        to_light = vsm_local(vp, slot).position_range.xyz - p.center;
+    }
+    float2 c = sprite_corner(vid);
+    float3 world = shadow_sprite_world(r, p, to_light, c);
+    float4 position = vsm_page_position(frame.vsm.y, frame.vsm.x - 1, pair.y, pair.z, world);
+    return shadow_out(position, r, p, c, uint2(pair.w, frame.vsm.y));
+}
+
+// What particle fragment `i` of the material at `rows` lets through (`t`); false where it covers
+// nothing (alpha 0, or below one half when it clips).
+bool particle_transmittance(SpriteRow r, uint4* rows, SparxShadowOut i, out float3 t) {
+    float alpha = saturate(program_alpha(rows, i.uv) * i.tint.a);
+    t = float3(1.0);
+    if ((r.shape.w & SPRITE_CLIP) != 0u) {
+        if (alpha < 0.5) { return false; }
+        alpha = 1.0;
+    }
+    if (alpha <= 0.0) { return false; }
+    t = blended_transmittance(program_tint(rows, i.uv) * i.tint.rgb, alpha);
+    return true;
+}
+
+bool shadow_fragment(SparxShadowOut i, SparxShadowPush push, out float3 t) {
+    SpriteRow r = ((SpriteRow*)g_buffers.ptr[push.rows])[push.row];
+    return particle_transmittance(r, ((uint4*)g_buffers.ptr[push.materials]) + push.material, i, t);
+}
+
+// A cascade layer's nearest depth: covering fragments only.
+[shader("fragment")]
+void sparx_shadow_cover_fs(SparxShadowOut i, uniform SparxShadowPush push) {
+    float3 t;
+    if (!shadow_fragment(i, push, t)) { discard; }
+}
+
+// A cascade layer's optical depth (additive blending sums the casters).
+[shader("fragment")]
+float4 sparx_shadow_optical_fs(SparxShadowOut i, uniform SparxShadowPush push) : SV_Target0 {
+    float3 t;
+    if (!shadow_fragment(i, push, t)) { discard; }
+    return float4(optical_stops(t), 0.0);
+}
+
+// A page's layer: the nearest depth and the optical depth added (`vsm_layer_write`).
+[shader("fragment")]
+void sparx_page_fs(SparxShadowOut i, uniform SparxShadowPush push) {
+    Frame* frame = (Frame*)g_buffers.ptr[push.frame];
+    float3 t;
+    if (frame.layer.y == 0 || !shadow_fragment(i, push, t)) { return; }
+    vsm_layer_write(frame.layer.y - 1, i.page.x, i.position, t);
 }

@@ -469,6 +469,11 @@ export interface ShadowStats {
    */
   pages_starved: number;
   /**
+   * Particle draws (an effect instance's sprite renderer) casting into the transmittance
+   * layers this frame (M10 10.3b).
+   */
+  particle_casters: number;
+  /**
    * Physical pages in the pool (virtual shadow maps).
    */
   pool_pages: number;

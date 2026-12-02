@@ -294,11 +294,16 @@ float3 caster_transmittance(uint4* rows, float2 uv) {
 // Optical depth in stops (−log2 of transmittance) at which a layer holds no light.
 static const float LAYER_MAX_STOPS = 16.0;
 
+// The optical depth in stops of transmittance `t`, capped at none let through.
+float3 optical_stops(float3 t) {
+    return min(-log2(max(t, exp2(-LAYER_MAX_STOPS))), LAYER_MAX_STOPS);
+}
+
 // A blended caster's optical depth into a cascade's layer (additive blending sums its casters).
 [shader("fragment")]
 float4 shadow_optical_fs(ShadowMaterialOut i, uniform ShadowMaterialPush push) : SV_Target0 {
     float3 t = caster_transmittance(((uint4*)g_buffers.ptr[push.materials]) + push.material, i.uv);
-    return float4(min(-log2(max(t, exp2(-LAYER_MAX_STOPS))), LAYER_MAX_STOPS), 0.0);
+    return float4(optical_stops(t), 0.0);
 }
 
 // Light let through by `stops` of summed optical depth (none at the cap).

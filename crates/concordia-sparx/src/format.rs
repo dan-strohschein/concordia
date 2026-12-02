@@ -234,6 +234,10 @@ pub enum RendererDesc {
         /// Metres over which the sprite fades out in front of opaque surfaces (none: no fade).
         #[serde(default)]
         soft_fade: Option<f32>,
+        /// Writes its coverage into the lights' transmittance layers, so it shades what lies
+        /// behind it from a light (M10 10.3b; off by default; never with `Additive`).
+        #[serde(default)]
+        cast_shadows: bool,
     },
     /// A strip joining each ribbon's particles (by `ribbon_id`) in spawn order (`spawn_index`).
     Ribbon {

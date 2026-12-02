@@ -22,6 +22,34 @@ fn effect_roundtrips_canonically() {
     );
 }
 
+/// A sprite's `cast_shadows` (M10 10.3b) is written off by default and round trips when on.
+#[test]
+fn sprite_cast_shadows_round_trips() {
+    let off = write_effect(&embers()).expect("writes");
+    assert!(off.contains("cast_shadows: false"), "{off}");
+    let mut effect = embers();
+    let mut turned = 0;
+    for emitter in effect.emitters.values_mut() {
+        for renderer in &mut emitter.renderers {
+            if let concordia_sparx::format::RendererDesc::Sprite {
+                cast_shadows,
+                blend,
+                ..
+            } = renderer
+            {
+                // Additive sprites can't cast; the example's embers become smoke.
+                *blend = concordia_sparx::format::Blend::PremultipliedAlpha;
+                *cast_shadows = true;
+                turned += 1;
+            }
+        }
+    }
+    let on = write_effect(&effect).expect("writes");
+    assert!(turned > 0, "the example has a sprite");
+    assert_eq!(on.matches("cast_shadows: true").count(), turned, "{on}");
+    assert_eq!(read_effect(&on).expect("reads back"), effect);
+}
+
 #[test]
 fn schema_snapshot_of_vfx_types() {
     insta::assert_json_snapshot!("vfx_effect_schema", schema_for(Effect::type_info()));
