@@ -153,6 +153,17 @@ public float clip_instance_distance(float4* rows, uint at, uint fields, uint tab
 // the composition's (for that level), traced in their own fields beyond the clipmap.
 public struct FarField { public uint rows; public uint count; public uint fields; public uint tables; public uint atlas; };
 
+// A far field from its push words: instance rows and count, the atlas's records, tables, texture.
+public FarField far_field(uint rows, uint count, uint fields, uint tables, uint atlas) {
+    FarField f;
+    f.rows = rows;
+    f.count = count;
+    f.fields = fields;
+    f.tables = tables;
+    f.atlas = atlas;
+    return f;
+}
+
 // Whether `p` lies within the clipmap's coarsest level.
 public bool clip_reaches(uint params, uint levels, float3 p) {
     return levels != 0 && clip_holds(clip_level(params, levels - 1), p);
@@ -206,6 +217,28 @@ public float3 far_normal(FarField f, float3 p, float voxel) {
         clip_instance_distance(rows, at, f.fields, f.tables, f.atlas, p + float3(0, h, 0)) - clip_instance_distance(rows, at, f.fields, f.tables, f.atlas, p - float3(0, h, 0)),
         clip_instance_distance(rows, at, f.fields, f.tables, f.atlas, p + float3(0, 0, h)) - clip_instance_distance(rows, at, f.fields, f.tables, f.atlas, p - float3(0, 0, h)));
     return length(g) > 0.0 ? normalize(g) : float3(0.0, 1.0, 0.0);
+}
+
+// `clip_trace_all` continued past the coarsest level through the far field `f` (M9 9.8b2; the
+// cards' rays since M10 10.7): from where the ray leaves the clipmap, or from its start when that
+// lies beyond it (nothing within the clipmap is traced from there). -1 for a miss.
+public float clip_trace_far(uint params, uint levels, FarField f, float3 origin, float3 dir, float dist) {
+    float t = clip_trace_all(params, levels, origin, dir, dist);
+    if (t >= 0.0 || f.count == 0 || levels == 0) { return t; }
+    float t0 = clip_reaches(params, levels, origin) ? clip_exit(params, levels, origin, dir) : 0.0;
+    return far_trace(f, origin, dir, t0, dist, clip_level(params, levels - 1).voxel);
+}
+
+// Whether nothing lies along `dir` from `origin` within `dist`, the far field included.
+public bool clip_visible_far(uint params, uint levels, FarField f, float3 origin, float3 dir, float dist) {
+    return clip_trace_far(params, levels, f, origin, dir, dist) < 0.0;
+}
+
+// The surface normal near hit `x`: the clipmap's gradient, or beyond it the far field's (gradient
+// step `voxel`).
+public float3 clip_normal_far(uint params, uint levels, FarField f, float3 x, float voxel) {
+    if (f.count == 0 || clip_reaches(params, levels, x)) { return clip_normal(params, levels, x); }
+    return far_normal(f, x, voxel);
 }
 
 struct ComposePush {

@@ -3,6 +3,8 @@
 pub(crate) mod capture;
 #[cfg(test)]
 mod capture_tests;
+#[cfg(test)]
+mod card_far_tests;
 pub(crate) mod card_light;
 #[cfg(test)]
 mod card_light_tests;

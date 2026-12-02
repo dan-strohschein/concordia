@@ -113,7 +113,16 @@ pub(super) fn renderer_with_clip(
     sky: Option<[Vec3; 9]>,
     clip: ClipmapSettings,
 ) -> Option<Renderer> {
-    let device = crate::test_gpu::device()?;
+    renderer_on(crate::test_gpu::device()?, radiosity, sky, clip)
+}
+
+/// [`renderer_with_clip`] on `device`.
+pub(super) fn renderer_on(
+    device: std::sync::Arc<dyn concordia_rhi::Device>,
+    radiosity: CardLightSettings,
+    sky: Option<[Vec3; 9]>,
+    clip: ClipmapSettings,
+) -> Option<Renderer> {
     let compiler = crate::test_gpu::compiler;
     let cache = SurfaceCacheSettings {
         budget: u64::MAX,
@@ -166,6 +175,17 @@ impl Boxes {
 
     /// A box of `size` centred at `at`.
     pub(super) fn block(&mut self, material: &AssetRef, at: Vec3, size: Vec3) -> EntityId {
+        self.shape("builtin:mesh/cube", material, at, size)
+    }
+
+    /// Built-in mesh `mesh` (1 m across) scaled to `size`, centred at `at`.
+    pub(super) fn shape(
+        &mut self,
+        mesh: &str,
+        material: &AssetRef,
+        at: Vec3,
+        size: Vec3,
+    ) -> EntityId {
         let id = self.world.spawn(&mut self.ids).unwrap();
         let t = Transform {
             translation: at,
@@ -174,7 +194,7 @@ impl Boxes {
         };
         self.world.insert(id, t).unwrap();
         let mesh = MeshRenderer {
-            mesh: "builtin:mesh/cube".parse().unwrap(),
+            mesh: mesh.parse().unwrap(),
             material: material.clone(),
             ..Default::default()
         };
