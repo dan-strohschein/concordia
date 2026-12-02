@@ -10,7 +10,7 @@ use concordia_testkit::golden::{RgbaImage, flip_score};
 use concordia_tests::known_gap::{GateGaps, judge};
 use concordia_tests::shadow_gate::{
     GateScene, Looking, Opened, Settings, gpu, luminance, mean_rgb, needs, pixel_of,
-    stained_glass_tints_the_floor, view,
+    smoke_lets_through, smoke_through, stained_glass_tints_the_floor, view,
 };
 use serde_json::json;
 
@@ -110,7 +110,8 @@ fn agrees(got: f32, want: f32) -> bool {
 
 /// The glass hall's translucent shadows: the stained glass tints the floor, the fog behind the
 /// screen is as bright as the path tracer's (lit through it), the foliage's shadow on the floor is
-/// dappled as the path tracer's, and particles cast shadows.
+/// dappled as the path tracer's, and the smoke puff's particles shade the amber beam by
+/// (1 − alpha)^n (analytic: the path tracer has no particles).
 #[test]
 fn m10_glass_hall_translucent_shadows() {
     if !gpu() {
@@ -159,16 +160,23 @@ fn m10_glass_hall_translucent_shadows() {
             &format!("the cut-out foliage's shadow is {got:.4}, the path tracer's {want:.4} (alpha-masked casters shadow solid)"),
         ));
     }
-    let smoke = o.builder().rows(&["Name"]).unwrap().iter().any(|r| {
-        r["components"]["Name"]
-            .as_str()
-            .is_some_and(|n| n.starts_with("Smoke"))
-    });
-    if !smoke {
-        failed.push(needs(
-            "10.3b",
-            "the glass hall has no particle emitter yet; 10.3b adds one and checks its shadow",
-        ));
+    // Particle shadows (10.3b): the smoke puff over the amber beam lets (1 − alpha)^n through,
+    // on VSM and CSM. The references are path-traced without particles; the smoke shows only in
+    // play frames, so the reference views above (edit frames) hold no smoke.
+    let want = smoke_through();
+    for technique in ["vsm", "csm"] {
+        o.call("render.set_shadows", json!({"technique": technique}))
+            .unwrap();
+        let (rgb, got) = smoke_lets_through(&mut o).unwrap();
+        println!(
+            "m10 item 3 particle shadow ({technique}): luminance {got:.4} (per channel {rgb:?}) against {want:.4}"
+        );
+        if (got - want).abs() > 0.05 * want {
+            failed.push(needs(
+                "10.3b",
+                &format!("the smoke lets {got:.4} through on {technique}, {want:.4} wanted"),
+            ));
+        }
     }
     assert!(failed.is_empty(), "{failed:#?}");
 }

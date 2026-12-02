@@ -37,7 +37,7 @@ Status: Planned (ADR-0014, amended by ADR-0091) · **Refined 2026-11-29 against 
   - **Known gaps:** none.
   - **Not done here:**
     - Ribbons and mesh particles cast nothing; a particle inside a casting volume takes the whole volume's optical depth (one depth per layer texel), so lit casting smoke shades itself as if every particle stood in front of it. Both are in `later-backlog.md` (opacity or deep shadow maps for the second).
-    - Gate item 3's particle-shadow case: the glass hall's emitter waits for 10.0 (#301, not merged when this step finished); the gate marker stays.
+    - ~~Gate item 3's particle-shadow case~~: done after #301 merged (below).
     - Metal runs of the new shaders: written for both backends, run on Vulkan only.
   - **Images:** none created or re-blessed.
   - **Test log (2026-12-01, Vulkan RTX 3090, strict validation):**
@@ -46,6 +46,24 @@ Status: Planned (ADR-0014, amended by ADR-0091) · **Refined 2026-11-29 against 
     - `concordia-render` `vsm` (cache, dynamic, moving and uncached tests), `fog` (translucent and shadow tests), `vsm_local`, `sparx_reload`: 33/33.
     - `concordia-tests` `m11_item1_effects_round_trip_canonically_and_validate`, `quarry_small_debris_burst_effect_is_valid_and_canonical` (the example effects, canonical with `cast_shadows: false`) and `m11_item4_campfire_particles_are_drawn`: 3/3.
     - `cargo fmt --all`; `cargo clippy -p concordia-render -p concordia-sparx --all-targets -D warnings`: clean. Editor schemas regenerated (`concordia schema` + `gen-schemas.mjs` + prettier).
+  - **Gate item 3: the glass hall's smoke** (after 10.0, #301, merged).
+    - `just shadows-build` adds a casting `Smoke puff` to the glass hall: `vfx/smoke.vfx.ron` (four coincident grey sprites, 1.2 m, alpha 0.25, burst at one point, living for good) and a white `smoke` material. It stands 2.2 m up on the sun's line through the amber window's floor patch (`shadow_gate::smoke_puff`). The project gains `[vfx]`.
+    - `m10_glass_hall_translucent_shadows` replaces the marker with a real check, on VSM and CSM, against an analytic expectation (the path tracer has no particles): (1 − 0.25)⁴ = 0.3164.
+      - `shadow_gate::smoke_lets_through` compares the patch's luminance in play, after three drawn ticks (particles simulate only in drawn frames), with the same patch in the edit world, which holds none.
+      - Before measuring it clears the fog and sets the camera to linear tone mapping at EV 11: AgX bent the first measurement to (0.57, 0.45, 0.23).
+      - Bar: within 5%. Measured luminance 0.3107 (VSM) and 0.3190 (CSM); per channel (0.312, 0.310, 0.351) and (0.319, 0.319, 0.331). Blue is dim under amber light, so its ratio carries 8-bit noise, which is why the bar is on luminance.
+    - **The references don't include the smoke**, and need not: the reference views, the stained glass, the fog-behind-screen and foliage checks, item 1's cached = uncached sequence and item 4's trail all render edit frames, where no particles spawn. Re-measured after the emitter, every glass-hall number is unchanged to the printed digit:
+      - quality FLIP: eye 0.2787 (known gap), iso 0.0512;
+      - stained glass: red (0.539, 0.074, 0.057), blue (0.119, 0.185, 0.497);
+      - fog behind the screen 0.1043 against 0.0881; foliage 0.0049 against 0.0043;
+      - trail: crate VSM 2.4694, CSM 3.0000;
+      - item 1 passes.
+      Only the casting bounds and layers are new in those frames, and they leave the images the same.
+    - The builder writes scene ids anew (UUIDv7); the other three scenes changed only in ids and were left as they were.
+  - **Other fixes on #302:**
+    - `tests/fixtures/m3-studio-game/studio/skills/concordia-author-vfx/SKILL.md` now matches the roster (`fixture_studio_is_the_default_roster` failed). It was also stale on `main` by the 7.0b2 `gpu_us.draw` line.
+    - `m11_item4_scene_images_match_their_goldens` (million_motes, FLIP mean 0.0118 against 0.0100) fails identically on `main` (ceaa78e7) on Vulkan, so it is not this branch's; left for the lead.
+    - Editor UI: `vitest` 142/142, `tsc --noEmit`, `eslint` and `prettier --check` clean.
   - **Mutation follow-up** (2026-12-01; the lead's run killed 23 of 31, `target/m10/mutants-10.3b.json`). Each survivor was applied by hand: the named test failed, the mutant was reverted, and the test passed.
     - `sparx/pshadow-additive-validation-dropped`, `…-wrong-blend`: the test existed but its name (`sprite_shadow_casting_is_opt_in_and_checked`) missed the run's filter `test(/cast_shadows|validate|format/)`. It is renamed `sprite_cast_shadows_is_opt_in_and_refused_on_additive` (additive + `cast_shadows` refused at its path; `PremultipliedAlpha` and `AlphaClip` accepted) and fails under both mutants.
     - `render/pshadow-cascade-reuse-while-casting`: new `moving_particles_redraw_their_cascade_shadows` (VSM and CSM). Smoke moves 4 m aside; the casters' bounds don't change, so the cascades and their key don't either. Under the mutant the CSM floor stays at (0.2194, 0.0752, 0.0143) where 1 is wanted; after the revert it reads (1, 1, 1).

@@ -8,7 +8,8 @@
 //! - `glass_hall`: a 16 × 10 m hall whose south windows hold red, amber and blue stained glass (and
 //!   one open) in the sun, filled with fog; a lamp behind a translucent screen at the east end,
 //!   alpha-cutout foliage under a spot light at the west end, a small `Moving glass` pane in the
-//!   red beam and a `Moving crate` in the open one.
+//!   red beam, a `Moving crate` in the open one and a casting `Smoke puff` (M10 10.3b) in the
+//!   amber one.
 //! - `rubble`: M4's `spell_arena_soft` (the arena under its eight 0.4 m lights) with the camera low
 //!   over the rubble, where PCSS under-softens (M4 4.7d).
 //!
@@ -20,7 +21,9 @@ use std::path::Path;
 use concordia_core::math::{Quat, Vec3};
 use concordia_tests::arena::{arena, arena_lights};
 use concordia_tests::scene_build::{Lens, Result, SceneBuilder, Slab};
-use concordia_tests::shadow_gate::{GLASS_HALL_SUN, WINDOWS};
+use concordia_tests::shadow_gate::{
+    GLASS_HALL_SUN, SMOKE_ALPHA, SMOKE_SIZE, SMOKE_SPRITES, WINDOWS, smoke_puff,
+};
 use serde_json::json;
 
 const ACTOR: &str = "tool:shadows-builder";
@@ -67,8 +70,9 @@ fn main() -> Result<()> {
     b.fresh("scenes/spell_arena.scene.ron", "Spell arena")?;
     spell_arena(&mut b, &meshes)?;
     b.save()?;
+    let smoke = smoke_effect(&mut b, &project)?;
     b.fresh("scenes/glass_hall.scene.ron", "Glass hall")?;
-    glass_hall(&mut b)?;
+    glass_hall(&mut b, &smoke)?;
     b.save()?;
     b.fresh("scenes/rubble.scene.ron", "Rubble")?;
     arena(&mut b, (&meshes.rock, &meshes.column))?;
@@ -96,6 +100,12 @@ fn materials(b: &mut SceneBuilder) -> Result<()> {
         };
         b.write_material(name, "Blend", false, &slab)?;
     }
+    let slab = Slab {
+        color: [1.0, 1.0, 1.0, 1.0],
+        roughness: 1.0,
+        ..Slab::default()
+    };
+    b.write_material("smoke", "Opaque", true, &slab)?;
     let leaves = leaf_texture(b)?;
     let slab = Slab {
         color: [0.45, 0.75, 0.35, 1.0],
@@ -347,7 +357,7 @@ fn glass_wall(b: &mut SceneBuilder, (w, h, wall): (f32, f32, f32)) -> Result<()>
 /// glass windows and an open one onto the floor, a lamp behind a translucent screen at the east
 /// end, three cut-out foliage panels under a spot light at the west end, a small blue pane
 /// (`Moving glass`) in the red beam and a crate (`Moving crate`, `Movable`) in the open beam.
-fn glass_hall(b: &mut SceneBuilder) -> Result<()> {
+fn glass_hall(b: &mut SceneBuilder, smoke: &str) -> Result<()> {
     let (w, h, d, wall) = (16.0f32, 6.0f32, 10.0f32, 0.4f32);
     b.block(
         "Floor",
@@ -426,6 +436,15 @@ fn glass_hall(b: &mut SceneBuilder) -> Result<()> {
                 "height_falloff": 0.0, "base_height": 0.0},
         }, "actor": ACTOR}),
     )?;
+    let [x, y, z] = smoke_puff();
+    b.call(
+        "entity.spawn",
+        json!({"components": {
+            "Name": "Smoke puff",
+            "Transform": {"translation": [x, y, z], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+            "VfxEffect": {"effect": smoke, "params": {}, "seed": 7},
+        }, "actor": ACTOR}),
+    )?;
     sun(b, Vec3::from(GLASS_HALL_SUN), 30_000.0)?;
     b.camera(
         Vec3::new(-5.2, 1.8, 2.5),
@@ -436,6 +455,34 @@ fn glass_hall(b: &mut SceneBuilder) -> Result<()> {
             far: 100.0,
         },
     )
+}
+
+/// The smoke puff's effect (`vfx/smoke.vfx.ron`, M10 10.3b): `SMOKE_SPRITES` grey sprites burst
+/// at one point, `SMOKE_SIZE` wide with alpha `SMOKE_ALPHA`, living for good and casting shadows;
+/// written canonically and imported, its ref returned.
+fn smoke_effect(b: &mut SceneBuilder, project: &Path) -> Result<String> {
+    let material = b.material("smoke");
+    let (size, alpha) = (SMOKE_SIZE, SMOKE_ALPHA);
+    let text = format!(
+        r#"Effect(version: 1, emitters: {{ "puff": (capacity: 8, sim_space: Local,
+            bounds: (min: (-1.0, -1.0, -1.0), max: (1.0, 1.0, 1.0)),
+            spawn: [Burst(at: 0.0, count: {SMOKE_SPRITES})],
+            spawn_stack: [
+                (module: "builtin:vfx-module/spawn_point", args: {{}}),
+                (module: "builtin:vfx-module/init_lifetime", args: {{ "shortest": Lit(F32(1000.0)), "longest": Lit(F32(1000.0)) }}),
+            ],
+            update_stack: [
+                (module: "builtin:vfx-module/color_over_life", args: {{ "start": Lit(Float4((0.6, 0.6, 0.6, {alpha:?}))), "end": Lit(Float4((0.6, 0.6, 0.6, {alpha:?}))) }}),
+                (module: "builtin:vfx-module/size_over_life", args: {{ "start": Lit(Float2(({size:?}, {size:?}))), "end": Lit(Float2(({size:?}, {size:?}))) }}),
+            ],
+            renderers: [Sprite(material: "{material}", blend: PremultipliedAlpha, lighting: Unlit,
+                facing: Camera, sort: None, cast_shadows: true)]) }})"#
+    );
+    let effect = concordia_sparx::read_effect(&text).map_err(|d| format!("smoke: {d:#?}"))?;
+    let path = "vfx/smoke.vfx.ron";
+    std::fs::create_dir_all(project.join("vfx"))?;
+    std::fs::write(project.join(path), concordia_sparx::write_effect(&effect)?)?;
+    b.import(path)
 }
 
 /// A shadowed sun along `direction` of `lux` (M9's settings).
