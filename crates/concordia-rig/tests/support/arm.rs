@@ -115,3 +115,29 @@ pub fn close(a: &Transform, b: &Transform, eps: f32) -> bool {
         && a.scale.abs_diff_eq(b.scale, eps)
         && a.rotation.dot(b.rotation).abs() >= 1.0 - eps
 }
+
+/// Two bones whose transforms don't commute: `base` at (0, 1, 0) turned 90° about z, and `tip`
+/// below it with joint offset (1, 0, 0) and rest (0.5, 0, 0) turned 90° about z.
+pub fn bent_skeleton() -> Skeleton {
+    Skeleton::new(vec![
+        joint(
+            "base",
+            None,
+            Mat4::IDENTITY,
+            Transform {
+                rotation: about_z(90.0),
+                ..at(0.0, 1.0, 0.0)
+            },
+        ),
+        joint(
+            "tip",
+            Some(0),
+            Mat4::from_translation(Vec3::X),
+            Transform {
+                rotation: about_z(90.0),
+                ..at(0.5, 0.0, 0.0)
+            },
+        ),
+    ])
+    .expect("a valid skeleton")
+}

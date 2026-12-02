@@ -418,6 +418,129 @@ fn set_bone_in_component_space_matches_hand_computed_transforms() {
     assert_eq!(bits(&forward(&p).pose().bones[ARM]), bits(&local));
 }
 
+#[test]
+fn set_bone_in_world_space_under_a_turned_world_and_offset_matches_hand_computed_transforms() {
+    // World W = T(5, 0, 0)·R(90°); tip's parent frame = base · offset = T(0, 2, 0)·R(90°).
+    let rig = rig(&format!(
+        r#"controls: {{ "before": Control(value: Transform) }},
+        units: {{
+            "read": GetBone(bone: "tip", space: World),
+            "keep": SetControl(control: "before", value: Out("read", "transform")),
+            "place": SetBone(bone: "tip", space: World, value: {}, weight: Lit(F32(1.0)), propagate: true),
+        }},
+        forward: ["keep", "place"]"#,
+        lit(&at(5.0, 2.0, 0.0))
+    ));
+    let p = compile(&rig, &bent_skeleton(), &BuiltinUnits).unwrap_or_else(|e| panic!("{e}"));
+    let mut frame = p.frame();
+    frame
+        .set_world(Transform {
+            rotation: about_z(90.0),
+            ..at(5.0, 0.0, 0.0)
+        })
+        .unwrap();
+    p.evaluate(RigEvent::Forward, &mut frame).unwrap();
+    // At rest the tip is at component (0, 2, 0) + R(90°)·(0.5, 0, 0) = (0, 2.5, 0), turned 180°;
+    // in the world (5, 0, 0) + R(90°)·(0, 2.5, 0) = (2.5, 0, 0), turned 270°.
+    let before = as_transform(control(&p, &frame, "before"));
+    let want = Transform {
+        rotation: about_z(-90.0),
+        ..at(2.5, 0.0, 0.0)
+    };
+    assert!(close(&before, &want, 1e-5), "{before:?}");
+    // World (5, 2, 0) is component W⁻¹·(5, 2, 0) = R(−90°)·(0, 2, 0) = (2, 0, 0), turned −90°;
+    // local = R(−90°)·((2, 0, 0) − (0, 2, 0)) = (−2, −2, 0), turned −180°.
+    expect_local(
+        &frame,
+        1,
+        Transform {
+            rotation: about_z(180.0),
+            ..at(-2.0, -2.0, 0.0)
+        },
+    );
+}
+
+#[test]
+fn a_write_marks_every_cached_descendant_stale() {
+    let p = program(&format!(
+        r#"controls: {{
+            "hand_before": Control(value: Transform), "hand_after": Control(value: Transform),
+            "finger_before": Control(value: Transform),
+            "finger_after": Control(value: Transform),
+        }},
+        units: {{
+            "hand_0": GetBone(bone: "hand", space: Component),
+            "finger_0": GetBone(bone: "finger", space: Component),
+            "keep": SetControl(control: "hand_before", value: Out("hand_0", "transform")),
+            "keep_finger": SetControl(control: "finger_before", value: Out("finger_0", "transform")),
+            "place": SetBone(bone: "arm", space: Component, value: {}, weight: Lit(F32(1.0)), propagate: true),
+            "hand_1": GetBone(bone: "hand", space: Component),
+            "finger_1": GetBone(bone: "finger", space: Component),
+            "after": SetControl(control: "hand_after", value: Out("hand_1", "transform")),
+            "after_finger": SetControl(control: "finger_after", value: Out("finger_1", "transform")),
+        }},
+        forward: ["keep", "keep_finger", "place", "after", "after_finger"]"#,
+        lit(&at(1.0, 2.0, 0.0))
+    ));
+    let frame = forward(&p);
+    let read = |n| as_transform(control(&p, &frame, n));
+    let turned = |x, y, z| Transform {
+        rotation: about_z(90.0),
+        ..at(x, y, z)
+    };
+    assert!(close(&read("hand_before"), &turned(0.0, 2.5, 0.5), 1e-5));
+    assert!(close(&read("finger_before"), &turned(0.0, 2.6, 0.5), 1e-5));
+    // Both were cached before the arm moved; both follow it.
+    assert!(
+        close(&read("hand_after"), &at(1.5, 2.0, 0.0), 1e-5),
+        "{:?}",
+        read("hand_after")
+    );
+    assert!(
+        close(&read("finger_after"), &at(1.6, 2.0, 0.0), 1e-5),
+        "{:?}",
+        read("finger_after")
+    );
+}
+
+#[test]
+fn writes_that_are_not_finite_or_not_expressible_are_refused_and_counted() {
+    // A composition that overflows gives a non-finite SetBone value; a control in the space of
+    // a zero-scale bone can't be written (the space has no inverse).
+    let huge = "Lit(Transform((translation: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0), scale: (1e30, 1e30, 1e30))))";
+    let p = program(&format!(
+        r#"controls: {{ "in_arm": Control(value: Vec3, space: Bone("arm")) }},
+        units: {{
+            "overflow": Compose(parent: {huge}, child: {huge}),
+            "blow_up": SetBone(bone: "hand", space: Local, value: Out("overflow", "result"), weight: Lit(F32(1.0)), propagate: true),
+            "squash": SetControl(control: "in_arm", value: Lit(Vec3((1.0, 1.0, 1.0)))),
+        }},
+        forward: ["blow_up", "squash"]"#
+    ));
+    let mut pose = skeleton().rest_pose();
+    pose.bones[ARM].scale = Vec3::ZERO;
+    let mut frame = p.frame();
+    frame.set_pose(&pose).unwrap();
+    let slot = p.control("in_arm").unwrap();
+    let before = frame.control(slot);
+    p.evaluate(RigEvent::Forward, &mut frame).unwrap();
+    assert_eq!(frame.stats().rejected_writes, 2);
+    assert_eq!(
+        pose_bits(frame.pose()),
+        pose_bits(&pose),
+        "the pose is unchanged"
+    );
+    assert_eq!(frame.control(slot), before, "the control is unchanged");
+    // The count is per evaluation.
+    frame.set_pose(&skeleton().rest_pose()).unwrap();
+    p.evaluate(RigEvent::Forward, &mut frame).unwrap();
+    assert_eq!(
+        frame.stats().rejected_writes,
+        1,
+        "only the overflow, once the arm has scale"
+    );
+}
+
 /// A pose away from rest, so "unchanged" can't pass by accident.
 fn posed() -> Pose {
     let mut pose = skeleton().rest_pose();
@@ -728,6 +851,7 @@ fn math_units_match_hand_computed_values() {
         ("remap", "F32", "Remap(value: Lit(F32(5.0)), from_min: Lit(F32(0.0)), from_max: Lit(F32(10.0)), to_min: Lit(F32(100.0)), to_max: Lit(F32(200.0)), clamp: false)".into()),
         ("remap_out", "F32", "Remap(value: Lit(F32(15.0)), from_min: Lit(F32(0.0)), from_max: Lit(F32(10.0)), to_min: Lit(F32(100.0)), to_max: Lit(F32(200.0)), clamp: false)".into()),
         ("remap_clamped", "F32", "Remap(value: Lit(F32(15.0)), from_min: Lit(F32(0.0)), from_max: Lit(F32(10.0)), to_min: Lit(F32(200.0)), to_max: Lit(F32(100.0)), clamp: true)".into()),
+        ("remap_reversed", "F32", "Remap(value: Lit(F32(2.5)), from_min: Lit(F32(0.0)), from_max: Lit(F32(10.0)), to_min: Lit(F32(200.0)), to_max: Lit(F32(100.0)), clamp: true)".into()),
         ("remap_flat", "F32", "Remap(value: Lit(F32(3.0)), from_min: Lit(F32(1.0)), from_max: Lit(F32(1.0)), to_min: Lit(F32(7.0)), to_max: Lit(F32(9.0)), clamp: false)".into()),
         ("normalize", "Vec3", "Normalize(value: Lit(Vec3((3.0, 0.0, 4.0))))".into()),
         ("normalize_zero", "Vec3", "Normalize(value: Lit(Vec3((0.0, 0.0, 0.0))))".into()),
@@ -797,6 +921,11 @@ fn math_units_match_hand_computed_values() {
         f("remap_clamped"),
         100.0,
         "clamped to the target range, whichever way it runs"
+    );
+    assert_eq!(
+        f("remap_reversed"),
+        175.0,
+        "inside a reversed target range, clamping changes nothing"
     );
     assert_eq!(
         f("remap_flat"),

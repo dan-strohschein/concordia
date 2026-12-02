@@ -406,6 +406,12 @@ The engine will play clips and blend them (M2 2.4), but it can't change a pose p
   - **IK, orientation, constraint and ground-probe units compile to `RigError::NoEvaluator`** naming 12.4b. *Why:* the brief keeps them out; implementing the trait and adding an arm to `unit::rig_unit::instantiate` is all 12.4b needs.
   - **Frames are tied to their program** (`RigError::ForeignFrame`). *Why:* slots and register counts are the program's.
   - **`QuatFromEuler` applies the angles about the fixed axes, the order's first letter first** (`Xyz` is `qz·qy·qx`). *Why:* the 12.1 docs ("the first letter first"); glam's `EulerRot` names intrinsic orders, so the product is written out.
+- **Mutation follow-up:** 39 mutants, 34 killed at first. Each of the 5 survivors was applied by hand, seen to fail the new test, and reverted:
+  - `rig/frame-world-write-order` and `rig/frame-parent-frame-offset-order` are killed by `set_bone_in_world_space_under_a_turned_world_and_offset_matches_hand_computed_transforms`. It uses `support::arm::bent_skeleton`: a turned world, and a joint offset that doesn't commute with its parent's rotation. The old fixtures survived because the world was a pure translation and the arm's offset was a z translation, which commutes with the spine's z rotation.
+  - `rig/cache-invalidate-only-bone` is killed by `a_write_marks_every_cached_descendant_stale`, which caches the hand and finger, writes the arm, and reads them again.
+  - `rig/math-remap-clamp-bounds` is killed by a new case in `math_units_match_hand_computed_values`: a reversed target range with the result inside it, not at the clamp edge.
+  - `anim/anim-joint-matrix-order` is killed by `joint_matrix_is_the_offset_then_the_local_transform` in `concordia-anim/tests/skeleton.rs`, and also by the world-space test above.
+  - The author's gaps: `writes_that_are_not_finite_or_not_expressible_are_refused_and_counted` covers an overflowing `Compose` feeding `SetBone`, and a `SetControl` into a zero-scale bone's space. Both count in `rejected_writes`, and the pose and control stay unchanged. `set_world` refuses a singular world, so the zero-scale bone stands in for it.
 - **Left open:** the setup event running at bind and `forward`/`backward` over poses and controls are 12.5's; `RigInstance` and the processors are 12.6b's. A gate fixture skeleton (12.0a) isn't used yet: the tests' skeleton has a joint offset the mannequin lacks.
 
 ### Phase 12.3: IK solvers
