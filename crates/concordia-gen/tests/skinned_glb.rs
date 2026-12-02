@@ -237,3 +237,327 @@ fn write_glb_model_refuses_bad_skins_and_clips() {
     .to_string();
     assert!(err.contains("joint"), "{err}");
 }
+
+/// What one boundary case changes, from the valid chain, wave and palette.
+struct Case {
+    name: &'static str,
+    /// The error names this.
+    names: &'static str,
+    mesh: Option<MeshData>,
+    skin: Option<Option<GlbSkin>>,
+    clips: Option<Vec<GlbClip>>,
+    texture: Option<GlbTexture>,
+}
+
+impl Case {
+    fn new(name: &'static str, names: &'static str) -> Self {
+        Self {
+            name,
+            names,
+            mesh: None,
+            skin: None,
+            clips: None,
+            texture: None,
+        }
+    }
+}
+
+/// `wave` with `edit` applied to its first channel.
+fn wave_with(edit: impl FnOnce(&mut GlbChannel)) -> Vec<GlbClip> {
+    let mut clip = wave();
+    edit(&mut clip.channels[0]);
+    vec![clip]
+}
+
+/// An unvalidated skin: the chain with `edit` applied to its joints.
+fn chain_with(edit: impl FnOnce(&mut Vec<GlbJoint>)) -> GlbSkin {
+    let mut skin = chain();
+    edit(&mut skin.joints);
+    skin
+}
+
+/// Every rule of `write_glb_model`, broken at its boundary, one case each: the write fails with
+/// an error naming what's wrong (the valid model writes, so each failure is the case's own).
+#[test]
+fn write_glb_model_refuses_each_rule_broken_at_its_boundary() {
+    let index_at_n = {
+        let mut m = chain_mesh();
+        m.indices[0] = m.positions.len() as u32;
+        m
+    };
+    let no_weights = {
+        let mut m = chain_mesh();
+        m.weights.clear();
+        m
+    };
+    let no_joints = {
+        let mut m = chain_mesh();
+        m.joints.clear();
+        m
+    };
+    let cases = vec![
+        Case {
+            mesh: Some(index_at_n),
+            ..Case::new("index equal to the vertex count", "line up")
+        },
+        Case {
+            mesh: Some(no_weights),
+            ..Case::new("skinned mesh without weights", "joints and weights")
+        },
+        Case {
+            mesh: Some(no_joints),
+            ..Case::new("skinned mesh without joints", "joints and weights")
+        },
+        Case {
+            skin: Some(None),
+            ..Case::new("clips without a skin", "need a skin")
+        },
+        Case {
+            texture: Some(GlbTexture {
+                rgba: vec![0; 7],
+                ..palette()
+            }),
+            ..Case::new("texture a byte short", "7 bytes for 2 × 1 pixels")
+        },
+        Case {
+            clips: Some(wave_with(|c| c.times = vec![0.0, 0.5, 0.5])),
+            ..Case::new("equal key times", "times")
+        },
+        Case {
+            clips: Some(wave_with(|c| {
+                c.times = vec![-0.001, 0.5, 1.0];
+            })),
+            ..Case::new("a negative key time", "times")
+        },
+        Case {
+            clips: Some(wave_with(|c| {
+                c.times.clear();
+                c.values.clear();
+            })),
+            ..Case::new("no keys", "times")
+        },
+        Case {
+            clips: Some(wave_with(|c| c.values[5] = f32::NAN)),
+            ..Case::new("a NaN value", "values")
+        },
+        Case {
+            clips: Some(wave_with(|c| c.joint = 3)),
+            ..Case::new(
+                "joint index equal to the joint count",
+                "joint 3 of a 3-joint skin",
+            )
+        },
+        Case {
+            clips: Some(wave_with(|c| c.interpolation = Interpolation::CubicSpline)),
+            ..Case::new("a cubic spline with one value per key", "values")
+        },
+        Case {
+            clips: Some(vec![wave(), wave()]),
+            ..Case::new("a repeated clip name", "repeated")
+        },
+        Case {
+            clips: Some(vec![GlbClip {
+                name: "empty".to_owned(),
+                channels: Vec::new(),
+            }]),
+            ..Case::new("a clip with no channels", "no channels")
+        },
+        Case {
+            skin: Some(Some(GlbSkin { joints: Vec::new() })),
+            ..Case::new("an empty skin", "0 joints")
+        },
+        Case {
+            skin: Some(Some(chain_with(|j| j[0].parent = Some(0)))),
+            ..Case::new("a joint its own parent", "parent")
+        },
+        Case {
+            skin: Some(Some(chain_with(|j| j[1].name = "mesh".to_owned()))),
+            ..Case::new("a joint named like the mesh node", "mesh node")
+        },
+        Case {
+            skin: Some(Some(chain_with(|j| j[1].rotation = [0.0, 0.0, 0.0, 2.0]))),
+            ..Case::new("a non-unit rotation", "unit rotation")
+        },
+        Case {
+            skin: Some(Some(chain_with(|j| j[1].scale = [1.0, 0.0, 1.0]))),
+            ..Case::new("a zero scale", "zero scale")
+        },
+        Case {
+            skin: Some(Some(chain_with(|j| j[2].inverse_bind[13] = f32::INFINITY))),
+            ..Case::new("a non-finite inverse bind", "finite")
+        },
+    ];
+    let (mesh, skin, clips, texture) = (chain_mesh(), chain(), vec![wave()], palette());
+    let valid = GlbModel {
+        mesh: &mesh,
+        skin: Some(&skin),
+        clips: &clips,
+        base_color: Some(&texture),
+    };
+    write_glb_model(&valid).expect("the unbroken model writes");
+    for case in &cases {
+        let model = GlbModel {
+            mesh: case.mesh.as_ref().unwrap_or(&mesh),
+            skin: case.skin.as_ref().map_or(Some(&skin), Option::as_ref),
+            clips: case.clips.as_deref().unwrap_or(&clips),
+            base_color: Some(case.texture.as_ref().unwrap_or(&texture)),
+        };
+        let err = write_glb_model(&model)
+            .map(|_| ())
+            .expect_err(case.name)
+            .to_string();
+        assert!(err.contains(case.names), "{}: {err}", case.name);
+    }
+}
+
+/// The joint-count limit sits exactly at 65,535 (`u16` joint indices).
+#[test]
+fn write_glb_skin_holds_at_most_65535_joints() {
+    let joints = |n: usize| -> Vec<GlbJoint> {
+        (0..n)
+            .map(|i| GlbJoint::new(&format!("j{i}"), None, [0.0; 3]))
+            .collect()
+    };
+    assert!(GlbSkin::new(joints(65_535)).is_ok());
+    let err = GlbSkin::new(joints(65_536)).unwrap_err().to_string();
+    assert!(err.contains("65536 joints"), "{err}");
+    let near_unit = GlbJoint {
+        rotation: [0.0, 0.0, 0.0, 1.00005],
+        ..GlbJoint::new("near", None, [0.0; 3])
+    };
+    assert!(GlbSkin::new(vec![near_unit]).is_ok(), "within 1e-4 of unit");
+}
+
+/// Scale channels and cubic-spline rotations (in-tangent, value, out-tangent per key) come back
+/// through the importer with their paths, interpolation and values.
+#[test]
+fn write_glb_round_trips_cubic_spline_and_scale_channels() {
+    let (skin, mesh) = (chain(), chain_mesh());
+    let rest = [0.0, 0.0, 0.0, 1.0];
+    let (s, c) = (0.25f32.sin(), 0.25f32.cos());
+    let clip = GlbClip {
+        name: "pulse".to_owned(),
+        channels: vec![
+            GlbChannel {
+                joint: 2,
+                path: ChannelPath::Scale,
+                interpolation: Interpolation::Linear,
+                times: vec![0.0, 0.5],
+                values: vec![1.0, 1.0, 1.0, 1.5, 0.5, 1.25],
+            },
+            GlbChannel {
+                joint: 1,
+                path: ChannelPath::Rotation,
+                interpolation: Interpolation::CubicSpline,
+                times: vec![0.0, 0.5],
+                values: [
+                    [0.0; 4],
+                    rest,
+                    [0.1, 0.0, 0.0, 0.0],
+                    [0.2, 0.0, 0.0, 0.0],
+                    [s, 0.0, 0.0, c],
+                    [0.0; 4],
+                ]
+                .concat(),
+            },
+        ],
+    };
+    let bytes = write_glb_model(&GlbModel {
+        mesh: &mesh,
+        skin: Some(&skin),
+        clips: std::slice::from_ref(&clip),
+        base_color: None,
+    })
+    .unwrap();
+    let (_dir, mut db, report) = import(&bytes, "pulse");
+    let imported: ClipData = db
+        .load(&sub(&report, "clip/pulse"), AssetKind::Clip)
+        .unwrap();
+    assert_eq!(imported.channels.len(), 2);
+    for (got, want) in imported.channels.iter().zip(&clip.channels) {
+        assert_eq!(got.target_name, ["base", "mid", "tip"][want.joint]);
+        assert_eq!(
+            (got.path, got.interpolation),
+            (want.path, want.interpolation)
+        );
+        assert_eq!((&got.times, &got.values), (&want.times, &want.values));
+    }
+}
+
+/// The GLB's JSON and its binary chunk.
+fn chunks(bytes: &[u8]) -> (serde_json::Value, &[u8]) {
+    let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
+    assert_eq!(&bytes[..4], b"glTF");
+    assert_eq!(word(8), bytes.len(), "the header's total length");
+    let json_len = word(12);
+    assert_eq!(&bytes[16..20], b"JSON");
+    let bin_at = 20 + json_len;
+    let bin_len = word(bin_at);
+    assert_eq!(&bytes[bin_at + 4..bin_at + 8], b"BIN\0");
+    assert_eq!(bin_at + 8 + bin_len, bytes.len());
+    assert!(
+        json_len.is_multiple_of(4) && bin_len.is_multiple_of(4),
+        "chunk lengths {json_len} and {bin_len} must be multiples of 4"
+    );
+    let json = serde_json::from_slice(&bytes[20..bin_at]).unwrap();
+    (json, &bytes[bin_at + 8..])
+}
+
+/// The glTF rules the importer doesn't check: chunks and buffer views 4-byte aligned (an odd
+/// PNG first, then the skin; and a PNG last), key-time accessors with min and max, nearest
+/// sampling, and the mesh node a scene root beside the root joints.
+#[test]
+fn write_glb_bytes_follow_the_gltf_layout_rules() {
+    let (skin, mesh, clip) = (chain(), chain_mesh(), wave());
+    // A 3 × 1 palette, whose PNG length isn't a multiple of 4 (checked below).
+    let texture = GlbTexture {
+        name: "odd".to_owned(),
+        width: 3,
+        height: 1,
+        rgba: vec![255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255],
+    };
+    let full = write_glb_model(&GlbModel {
+        mesh: &mesh,
+        skin: Some(&skin),
+        clips: std::slice::from_ref(&clip),
+        base_color: Some(&texture),
+    })
+    .unwrap();
+    let last = write_glb_model(&GlbModel {
+        base_color: Some(&texture),
+        ..GlbModel::mesh(&mesh)
+    })
+    .unwrap();
+    for bytes in [&full, &last] {
+        let (json, bin) = chunks(bytes);
+        assert_eq!(json["buffers"][0]["byteLength"], bin.len());
+        for view in json["bufferViews"].as_array().unwrap() {
+            let offset = view["byteOffset"].as_u64().unwrap();
+            assert!(offset.is_multiple_of(4), "view at {offset}: {view}");
+        }
+        let png = &json["bufferViews"][json["images"][0]["bufferView"].as_u64().unwrap() as usize];
+        assert!(
+            !png["byteLength"].as_u64().unwrap().is_multiple_of(4),
+            "the case needs an unaligned PNG: {png}"
+        );
+        assert_eq!(json["samplers"][0]["magFilter"], 9728, "NEAREST");
+        assert_eq!(
+            json["samplers"][0]["minFilter"], 9984,
+            "NEAREST_MIPMAP_NEAREST"
+        );
+    }
+    let (json, _) = chunks(&full);
+    assert_eq!(
+        json["scenes"][0]["nodes"],
+        serde_json::json!([0, 1]),
+        "mesh and root joint"
+    );
+    assert_eq!(json["nodes"][0]["skin"], 0);
+    for sampler in json["animations"][0]["samplers"].as_array().unwrap() {
+        let input = &json["accessors"][sampler["input"].as_u64().unwrap() as usize];
+        assert!(
+            input["min"].is_array() && input["max"].is_array(),
+            "key times need min and max: {input}"
+        );
+    }
+}
