@@ -15,7 +15,7 @@ Status: **Done (2026-12-02)**: `just gate M10` passed on Linux/Vulkan with VSM a
   - **The author's approvals.** The M10 goldens on the review page were blessed on 2026-12-01. Three older goldens that M10 changed on purpose were re-blessed on 2026-12-02, each after review. Each is a Vulkan image copied in, because the test kit blesses only on Metal (D4); Metal re-blesses are on the pre-release list.
     - `m4_meshlet/masked_meshlets`: 10.3's cutout casters shadow their cutout; it was 0.0373 against 0.015.
     - `m11_sparx/million_motes`: 10.5's still rejection thins the cloud's edge smear; it was 0.0118 against 0.010.
-    - `m11_sparx/glass_and_fog`: GLASS_AND_FOG_VERDICT.
+    - `m11_sparx/glass_and_fog` (0.0442 against its Vulkan 0.020; three steps by design: 10.5 to 0.0309, 10.3 to 0.0389 as the glass now shadows and tints, 10.7 to 0.0442 in the room's bounce light).
   - **The whole suite, once** (`just check full`, 3,757 tests): 3,751 passed. Every miss is accounted for:
     - **The meshlet golden and M11's item 4:** the re-blesses above. Bisected: `million_motes` to 10.5 (it passes at 10.6, 332c6c22); `glass_and_fog` built up over three steps, 0.0175 at M11's close to 0.0309 (10.5), 0.0389 (10.3) and 0.0442 (10.7). `main` and this branch render it byte for byte the same.
     - **`m9_fog_hall`'s "fog brings the frame nearer the path tracer"** failed on the iso view, bisected to 10.7. The fogged frame is unchanged (0.2134 before and after); 10.7's far card shadows moved the clear frame nearer (0.2156 → 0.2084).
