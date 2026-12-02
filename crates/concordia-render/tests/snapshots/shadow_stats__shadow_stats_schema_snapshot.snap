@@ -114,6 +114,12 @@ expression: schema()
       "minimum": 0,
       "type": "integer"
     },
+    "local_lights_unshadowed_by_fallback": {
+      "description": "Shadowed spot and point lights left unshadowed because `vsm` fell back to CSM, which\nshadows only the sun (M10 S2; 0 when CSM was asked for).",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
     "local_pages_allocated": {
       "description": "The local lights' requested pages that hold a physical page.",
       "maximum": 18446744073709551615,
@@ -285,6 +291,7 @@ expression: schema()
     "static_hint_moved",
     "local_lights_shadowed",
     "local_lights_dropped",
+    "local_lights_unshadowed_by_fallback",
     "local_pages_requested",
     "local_pages_allocated",
     "transmittance_layers",

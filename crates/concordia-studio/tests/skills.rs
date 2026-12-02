@@ -1681,6 +1681,7 @@ fn tune_gi_skill_teaches_shadows_with_real_params_and_counters() {
         "pages_dynamic",
         "static_hint_moved",
         "local_lights_dropped",
+        "local_lights_unshadowed_by_fallback",
         "transmittance_layers",
         "view_tables",
         "cascades",

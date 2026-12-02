@@ -721,3 +721,87 @@ fn view_modes_render_goldens() {
     let image = s.render_mode(&mut r, 2 * SIZE, 2 * SIZE, ViewMode::shadow_transmittance);
     common::assert_goldens_in("m10_views", &[("shadow_transmittance", &image)]);
 }
+
+/// A shadowed spot light at (6, 4, 0) aimed at the floor at `SHADOW_X` from the side opposite
+/// the sun, so a panel at (5.25, 3, 0) stands on its line and on no line of the sun's.
+fn add_opposite_spot(s: &mut Scene) {
+    let dir = Vec3::new(SHADOW_X - 6.0, -4.0, 0.0).normalize();
+    let id = s.entity(
+        Vec3::new(6.0, 4.0, 0.0),
+        Quat::from_rotation_arc(Vec3::NEG_Z, dir),
+        Vec3::ONE,
+    );
+    s.world
+        .insert(
+            id,
+            SpotLight {
+                intensity_lumens: 600.0,
+                range: 20.0,
+                inner_angle: 0.4,
+                outer_angle: 0.7,
+                shadows: Some(Default::default()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+}
+
+/// The view multiplies every light's layer: the sun through amber glass and a spot light through
+/// blue glass onto the same floor show luma(lit) × T_amber × T_blue, not one light's layer alone
+/// (VSM, where local lights have layers; M10 10.8 mutation follow-up).
+#[test]
+fn transmittance_view_multiplies_the_sun_and_local_layers() {
+    let Some(mut r) = renderer() else {
+        return;
+    };
+    r.set_shadows(ShadowTechnique::vsm);
+    let (amber, blue) = ([1.0, 0.6, 0.4], [0.5, 0.8, 1.0]);
+    let make = || {
+        let mut s = floor_scene(
+            &[(2.0, 0.0, glass(amber, 0.3)), (3.0, 5.25, glass(blue, 0.3))],
+            true,
+        );
+        add_opposite_spot(&mut s);
+        s
+    };
+    let view = make().render_mode(&mut r, SIZE, SIZE, ViewMode::shadow_transmittance);
+    assert_eq!(
+        r.stats().shadows.transmittance_layers,
+        2,
+        "the sun and the spot"
+    );
+    let lit = make().render(&mut r, SIZE, SIZE);
+    let got = mean(&view, INSIDE) / luma(mean(&lit, INSIDE));
+    let through = |c: [f32; 3]| concordia_material::blended_transmittance(Vec3::from_array(c), 0.3);
+    let want = through(amber) * through(blue);
+    assert_close("amber × blue", got, want, 0.1 * want.max_element() + 0.005);
+}
+
+/// The view is tonemapped as the lit image is: with AgX, where no blended caster stands it shows
+/// the lit floor's own (grey) pixel, not the untonemapped radiance.
+#[test]
+fn transmittance_view_is_tonemapped_like_lit() {
+    let Some(mut r) = renderer() else {
+        return;
+    };
+    let make = || {
+        let mut s = floor_scene(&[(2.0, 0.0, glass([0.9, 0.3, 0.1], 0.4))], true);
+        let cam = s
+            .world
+            .entity_ids_sorted()
+            .into_iter()
+            .find(|&e| s.world.get::<Camera>(e).is_some())
+            .unwrap();
+        let mut c = s.world.get::<Camera>(cam).unwrap().clone();
+        c.tonemap = Tonemap::AgX;
+        s.world.insert(cam, c).unwrap();
+        s
+    };
+    let lit = make().render(&mut r, SIZE, SIZE);
+    let view = make().render_mode(&mut r, SIZE, SIZE, ViewMode::shadow_transmittance);
+    let (l, v) = (common::pixel(&lit, 4, 4), common::pixel(&view, 4, 4));
+    assert!(
+        (0..3).all(|i| l[i].abs_diff(v[i]) <= 2),
+        "the open floor: view {v:?}, lit {l:?}"
+    );
+}

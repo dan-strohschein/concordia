@@ -58,7 +58,7 @@ The sun's shadows run as cascades (CSM) or virtual shadow maps (VSM); spot and p
 - `mcp__concordia__capture_screenshot {"width": 640, "height": 360, "view_mode": "vsm_cache"}`: each page's cache state: green kept, yellow new, **red redrawn because a caster under it changed**, blue a dynamic page.
 
 Read `render_stats` `frame.shadows`:
-- `shadows.technique` (what ran), `shadows.requested` and `shadows.reason` (why `vsm` fell back). Under the CSM fallback spot and point lights are unshadowed: tell the director if the scene depends on them.
+- `shadows.technique` (what ran), `shadows.requested` and `shadows.reason` (why `vsm` fell back). Under the CSM fallback spot and point lights are unshadowed; `shadows.local_lights_unshadowed_by_fallback` counts the shadowed ones it left without shadows (the log names them once): tell the director if the scene depends on them.
 - Cost under VSM: `shadows.pages_new` and `shadows.pages_invalidated` are drawn this frame, `shadows.pages_cached` are free; `shadows.pages_dynamic` and `shadows.casters_dynamic` are redrawn every frame; `shadows.pages_starved` > 0 means the pool is full (blurry shadows far off).
 - `shadows.local_lights_shadowed`, and `shadows.local_lights_dropped`: shadowed lights past `[render.vsm] max_local_lights`, drawn unshadowed.
 - `shadows.transmittance_layers`: lights with a blended caster in their range. Each draws a layer, and under VSM any layer doubles the pool's memory.
