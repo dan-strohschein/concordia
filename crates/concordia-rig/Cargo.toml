@@ -21,13 +21,16 @@ blake3.workspace = true
 concordia-anim.workspace = true
 concordia-api.workspace = true
 concordia-assets.workspace = true
+concordia-command.workspace = true
 concordia-core.workspace = true
 concordia-physics = { workspace = true, optional = true }
 concordia-reflect.workspace = true
 concordia-scene.workspace = true
+concordia-terra.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 concordia-api.workspace = true
