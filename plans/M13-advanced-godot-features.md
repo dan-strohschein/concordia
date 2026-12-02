@@ -3,6 +3,14 @@ Status: Planned (ADR-0017) · Depends on: M2 (animation graphs 2.4.3, `anim.*` t
 
 > Outline plan with phase breakdowns and test lists. Refine in phase 13.0, once 2.4.4 and 2.4.5 have landed: reconcile with `concordia-anim` and the `.animgraph.ron` format as built, settle the open questions, and set the gate's fixtures.
 
+> **Cross-reference notes from M12's refinement (2026-12-02; M12 R16–R20).** M12 runs first and leaves M13 these pieces and rules, so neither milestone redoes the other's work:
+> - **Curves (13.1):** M12 12.10a builds one `concordia-anim::curve` module: keyed scalar Hermite curves with `Auto` (clamped), `Flat` and `User(in, out)` tangents, holding outside the keys, with the glTF cubic sampler refactored onto the same basis. `FadeCurve::Curve(points)` should be a thin wrapper over it (points on 0..=1 with `User` tangents), not a new Hermite.
+> - **Additive (13.3):** M12 makes `concordia-anim`'s per-bone blend public (`blend_transform`) and adds no additive pose op; 13.3 owns the additive API in `pose.rs`.
+> - **Graph format and evaluator:** M12 changes nothing in `.animgraph.ron`, `graph.rs`, `graph_eval.rs` or `graph_player.rs` (its control clips play through a rig-side `RigClipPlayer`). Version 2 is M13's alone. Blending control clips inside graphs is a backlog item for after M13's version 2.
+> - **Fixtures:** use M12's Rust skinned-`.glb` builder (`concordia-gen::write_glb` with skins and clips, `tests/src/rig_fixtures.rs`) instead of the Blender script, so CI needs no Blender.
+> - **Order:** M13 runs after M12 (both edit the animator's roster entry, editor schemas and Studio snapshots), and before M5's AnimationTree phase.
+> - **Stale dependency:** `anim.set_param` / `anim.travel` were dropped in 2.4.3 for `component.patch` with `world: "play"` (ADR-0075); 13.0 should use that.
+
 ## Goal & context
 M2 2.4.3 built native blend graphs and state machines (`.animgraph.ron`) with Godot 4's `AnimationTree` semantics as the compatibility target, and deliberately left out the Godot features that nothing in M2 needed (M2 plan, 2.4.3 As built):
 - `AnimationNodeOneShot`: the **abort** and **fade-out** requests, **autorestart** (with its delay and random delay), and the **additive** mix mode;

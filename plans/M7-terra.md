@@ -328,6 +328,12 @@ Five PRs, each with its tests written first and seen failing. Each runs the touc
 - **Tests first:** the two gaps then fail with "known gap now passes: remove it"; `moving_shadow_does_not_ghost_under_taa`, `still_scenes_keep_their_taa_convergence` and the `m4_temporal` goldens stay green. Measure on the M3 Pro (Metal) too.
 - **Done when:** the gate scenes' local-light trails meet S7's bound (3 × the control) on both reference machines.
 
+### Phase 7.0i: Rig evaluation budgets (from M12, 2026-12-02)
+- **Why:** M12's gate item 8 (R9) sets provisional CPU bars for rig evaluation: the mannequin rig at ≥ 2,000 instances per ms on all cores and ≥ 300 on one thread, a 12-joint FABRIK solve at 10 iterations in ≤ 2 µs, and the crowd's rig work at ≤ 1.0 ms CPU per tick. Step 12.0b measures them on the RTX 3090 Linux machine in release; any bar missed there is a known gap in `m12_rig_perf.rs` (`known_gap::judge`), and its fix lands here.
+- **Gaps:** filled in by M12 12.0b and 12.15.
+- **Also:** measure on the M3 Pro (the reference) and decide whether CPU budgets get a budget-file format (`BudgetFile` is GPU-only today).
+- **Done when:** every M12 rig bar is met on both machines and its known gap is removed.
+
 ### Phase 7.1: Processors, access declarations & parallel scheduling (moved to M2 phase 2.0)
 - **Tests first:** `conflicting_processors_never_run_concurrently`; `independent_processors_run_in_parallel`; `declared_order_constraints_are_respected`; `schedule_cycle_is_an_error_naming_the_cycle`; `world_hash_identical_for_1_and_8_threads_with_parallel_processors`.
 - **Notes:** processors declare reads/writes (components, resources); the scheduler builds a conflict graph per phase and runs a deterministic topological order; results never depend on thread timing.
