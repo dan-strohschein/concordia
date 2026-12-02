@@ -353,6 +353,12 @@
 
 ---
 
+@package concordia-rig.solve.ik
+@aid_file concordia-rig.solve.ik.aid
+@layer skeleton
+
+---
+
 @package concordia-scene
 @aid_file concordia-scene.aid
 @layer l2
