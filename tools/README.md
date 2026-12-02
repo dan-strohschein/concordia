@@ -17,6 +17,9 @@ Developer scripts (`doctor.sh`), crate templates, and exporter plugins (M5).
   `target/.disk-guard-cache` and refreshed in the background every 5 minutes
   (`DISK_TARGET_CACHE_SECONDS`); the hook itself stays under 50 ms. Pruning and listing recipes
   always pass.
+- `disk/free_gb.sh PATH`: whole GB free on the disk holding `PATH`, via POSIX `df -Pk` (macOS
+  and Linux; `df -g` is BSD-only). The guard and `just disk`/`just prune-builds` use it. The disk
+  tools' tests (`tools/disk/*_test.py`) run in `just check`, both modes.
 - Fewer test binaries (2026-11-27): each links the whole engine (about 200 MB), so
   `concordia-tests`, `concordia-app` and `concordia-mcp` build one `integration` binary each
   (`tests/integration/main.rs`, `tests/main.rs`); a file's tests are `<file>::<test>`
