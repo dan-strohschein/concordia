@@ -18,5 +18,17 @@ GateGaps(
                 },
             },
         ),
+        // Item 3's sized-light bar: FLIP with the rubble's 0.4 m lights over FLIP with them made
+        // points (one definition with M4's courtyard margin and 10.4's `smrt_over_hard`).
+        "rubble_over_hard": (
+            limit: 0.8,
+            backends: {
+                "vulkan": {
+                    // PCSS (10.4's radius fix) on the close-up: 0.0206 / 0.0234. SMRT is opt-in
+                    // until Q2 is settled at the gate.
+                    "m10_rubble_close": (measured: 0.8803, plan: "M7 7.0d"),
+                },
+            },
+        ),
     },
 )
