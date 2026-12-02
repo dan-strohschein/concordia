@@ -701,6 +701,7 @@ dependencies = [
  "concordia-terra",
  "criterion",
  "insta",
+ "proptest",
  "serde",
  "serde_json",
  "tempfile",

@@ -571,6 +571,33 @@ The engine will play clips and blend them (M2 2.4), but it can't change a pose p
   - `control_clip_drives_a_live_rig_deterministically` (hash across thread counts in Simulation mode).
 - **Done criteria:** an agent keys the mannequin's wave from MCP alone, previews it at six frames and reads the hand's height with `rig.evaluate`.
 
+#### 12.10a As built (2026-12-02, `m12/12.10a-clip-format`, ADR-0264 items 1–3)
+- **Code** (`concordia-anim`, no `graph*.rs` or `.animgraph.ron` change, R18):
+  - `src/curve.rs`: `Curve`, `CurveKey`, `Interp`, `Tangent`, `Hermite`, `CurveError` (R16).
+  - `src/clip_text.rs` with `clip_text/{channel,validate,sample,bones}.rs`: `Clip`, `Key`, `BoneTrack`, `read_clip`, `write_clip`, `ClipDiagnostic`/`ClipDiagnosticKind`, `ChannelName`/`ControlField`/`Axis`, `ClipCurves`, `Clip::{duration, validate, validate_against, bone_clip}`, `CLIP_VERSION`.
+  - `src/clip_import.rs`: `ClipImporter` (`default`, `with_baker`), `ClipBaker` (R7) and `importers()`, which `concordia-app` chains into `[assets]` when `[anim]` is on, as it does for VFX.
+  - `clip.rs`'s glTF `hermite` now uses `curve::Hermite`, with the same arithmetic and unchanged tests.
+- **Tests:** `cargo nextest run -p concordia-anim --test curve --test clip_text --test clip_import --test sampling`.
+  - `tests/curve.rs`: the phase's four curve tests, plus `hermite_basis_matches_its_polynomials` and `curves_reject_bad_keys`.
+  - `tests/clip_text.rs`: `clip_roundtrips_canonically` (insta `wave_canonical`, plus the plan's example text), `clip_text_is_canonical_after_any_edit` (proptest over key set/delete, events and retiming), `looping_clip_samples_frame_0_at_the_end`, `unknown_channel_suggests_the_nearest_control`, and `validation_collects_every_problem_with_a_path`.
+  - `tests/clip_import.rs`: `bone_track_clip_imports_and_plays_through_anim_player` (through the FBX character and `anim.sample`) and `rig_clip_without_a_baker_is_a_diagnostic` (which also imports through a fake baker).
+  - The existing `sampling.rs` cubic tests stay green, unchanged.
+- **Red run:** every new test failed to compile against main (no `curve` module and no clip types). After the implementation, two failed for reasons in the tests:
+  - the insta snapshot didn't exist yet (reviewed, then accepted);
+  - `bone_track_…` expected exactly 1 s after 60 ticks at 60 Hz, but f32 time accumulation lands at 0.99999 and doesn't wrap. The test now checks a wrap after 75 ticks (1.25 s → 0.25 s), with no tolerance loosened.
+- **Decisions:**
+  - *`Auto` is Catmull-Rom clamped by Fritsch–Carlson (3× the smaller secant), flat at the ends and at extrema.* Why: clamping only at extrema still overshoots on steep monotone runs. The 3× limit is the published sufficient condition for monotone cubic segments, so "never overshoots" holds for every all-`Auto` curve, not only between equal keys. Flat ends match the hold outside the keys.
+  - *A key's `interp` shapes the segment after it, and `Tangent::User(in, out)` holds slopes per domain unit (per frame in clips).* Why: this is the common DCC convention (Blender, Godot), and M13 13.1's points need exactly `User` slopes on 0..=1.
+  - *`Hermite::blend` keeps the glTF sampler's exact operation order.* Why: cubic glTF results stay bit-identical, so no hash or golden moves.
+  - *`events` is `{name: [frames]}`, strictly increasing.* Why: reflected maps need string keys, the same event repeats (footsteps), and a sorted list per name has exactly one canonical text.
+  - *Bone tracks hold `frames + 1` samples per animated part, or none, and import as linear channels at `frame / rate`.* Why: baking (12.11) samples every frame, both ends included. Linear (slerp for rotations) between frame samples is what `BoundClip` already plays.
+  - *A looping clip's end is frame 0, and keys may sit at `frames`.* Why: this matches `advance`'s `rem_euclid`. Animators often key the last frame like the first, and such a key still shapes the approach to the loop point.
+  - *Curves need a rig (a `Header` diagnostic at `/rig`), and the Euler order lives on the rig's control, not in the clip.* Why: controls only exist in a rig, and one order per control avoids a second source of truth.
+  - *The nearest-name helper is `concordia_core::suggest::did_you_mean`.* Why: it already exists, and both anim and rig (12.1) reach it, so nothing new is needed. `ReflectError`'s pointer is extracted locally (5 lines) until #310's `ReflectError::{path, problem, fix}` lands, after which `from_reflect` should call them.
+  - *The importer emits only `clip/<stem>`, with no main artifact.* Why: `AnimLibrary` binds every `clip/*` sub-asset of a file, and a second copy under `""` would duplicate it. 12.10b can add the text model as a main artifact if `RigClipPlayer` needs it from the DDC.
+  - *`ClipBaker::{version, dependencies}`.* Why: baked output depends on the baker's code and on assets beyond the rig (its skeleton), so both must reach the import key. The importer's version is `1 + 256 × baker version`.
+  - *`Clip` isn't registered in the `TypeRegistry` yet.* Why: registering changes `schema.get`'s catalogue and the editor schemas, which belong with 12.10b's methods (R20 sequencing).
+
 ### Phase 12.11: Baking
 - **Objective:** a control clip becomes a skeleton clip that plays with no rig, and a skeleton clip becomes control curves an animator can edit.
 - **Deliverables:**

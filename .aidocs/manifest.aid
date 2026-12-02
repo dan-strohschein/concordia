@@ -29,6 +29,12 @@
 
 ---
 
+@package concordia-anim.clip_text
+@aid_file concordia-anim.clip_text.aid
+@layer skeleton
+
+---
+
 @package concordia-api
 @aid_file concordia-api.aid
 @layer l2
