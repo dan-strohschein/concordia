@@ -797,6 +797,41 @@ fn capture_screenshot_can_continue_a_views_history() {
     assert_ne!(third, second);
 }
 
+/// `history` with `temporal_frames` renders that many frames on the view (the phase advances by
+/// each); `history: u64::MAX`, the settled captures' own view, is refused at `/history`.
+#[test]
+fn capture_screenshot_history_takes_temporal_frames_and_refuses_the_capture_view() {
+    let Some(mut h) = Harness::gpu() else { return };
+    h.cube_scene();
+    h.ok(
+        "render.set_temporal",
+        json!({"backend": "own", "upscale": 1.0}),
+    );
+    let params = json!({"width": 160, "height": 90, "history": 3, "temporal_frames": 3});
+    h.ok("capture.screenshot", params.clone());
+    let t = h.ok("render.stats", json!({}))["frame"]["temporal"].clone();
+    assert_eq!(t["phase"], 2, "three frames on a new history: {t}");
+    h.ok("capture.screenshot", params);
+    let t = h.ok("render.stats", json!({}))["frame"]["temporal"].clone();
+    assert_eq!(t["phase"], 5, "three more: {t}");
+    let refused = h
+        .call(
+            "capture.screenshot",
+            json!({"width": 160, "height": 90, "history": u64::MAX}),
+        )
+        .unwrap_err();
+    assert_eq!(
+        refused.kind,
+        concordia_api::ApiErrorKind::InvalidParams,
+        "{refused:?}"
+    );
+    assert_eq!(
+        refused.data.pointer.as_deref(),
+        Some("/history"),
+        "{refused:?}"
+    );
+}
+
 /// A view of the cube scene from the front.
 fn front_view() -> Value {
     json!({"eye": [0.0, 1.0, 6.0], "target": [0.0, 0.5, 0.0],

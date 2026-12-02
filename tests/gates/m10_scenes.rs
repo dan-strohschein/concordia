@@ -58,13 +58,20 @@ fn mobility(row: &Value) -> &str {
 fn lantern_hall(o: &mut Opened) {
     assert_eq!(shadowed(o, "PointLight").len(), 20, "20 shadowed lanterns");
     let casters = named(o, &["MeshRenderer", "Name"], "");
+    let walkers: Vec<&Value> = casters
+        .iter()
+        .filter(|r| {
+            r["components"]["Name"]
+                .as_str()
+                .is_some_and(|n| n.starts_with("Walker"))
+        })
+        .collect();
     let still = casters
         .iter()
         .filter(|r| r["components"]["MeshRenderer"]["cast_shadows"] == true)
         .filter(|r| mobility(r) != "Movable")
         .count();
     assert!(still >= 1900, "about 2,000 still casters: {still}");
-    let walkers = named(o, &["MeshRenderer", "Name"], "Walker");
     assert_eq!(walkers.len(), 32, "32 walkers");
     assert!(walkers.iter().all(|w| mobility(w) == "Movable"));
 }
@@ -127,12 +134,15 @@ fn rubble(o: &mut Opened) {
 }
 
 /// Every gate scene opens headless with its content; with a device, each renders a frame on VSM
-/// with its shadowed lights selected and none dropped.
+/// with its shadowed lights selected and none dropped. One engine opens the four in turn.
 #[test]
 fn m10_gate_scenes_load_headless() {
-    for scene in GateScene::ALL {
-        let mut o = Opened::open(scene, &Settings::default())
-            .unwrap_or_else(|e| panic!("{}: {e}", scene.name()));
+    let mut o = Opened::open(GateScene::ALL[0], &Settings::default()).unwrap();
+    for (i, scene) in GateScene::ALL.into_iter().enumerate() {
+        if i > 0 {
+            o.switch(scene)
+                .unwrap_or_else(|e| panic!("{}: {e}", scene.name()));
+        }
         match scene {
             GateScene::LanternHall => lantern_hall(&mut o),
             GateScene::SpellArena => spell_arena(&mut o),

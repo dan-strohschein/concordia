@@ -185,6 +185,16 @@ impl Opened {
     }
 
     /// Records every named entity's id and each mover's starting translation.
+    /// Opens `scene` in the same engine instead (its entities indexed anew): one project copy and
+    /// one restore of the generated meshes for several scenes.
+    pub fn switch(&mut self, scene: GateScene) -> Result<()> {
+        self.b
+            .call("scene.open", json!({"path": scene.path(), "discard": true}))?;
+        self.ids.clear();
+        self.starts.clear();
+        self.index()
+    }
+
     fn index(&mut self) -> Result<()> {
         for row in self.b.rows(&["Name", "Transform"])? {
             let name = row["components"]["Name"]
@@ -407,15 +417,121 @@ pub fn stained_glass_tints_the_floor(o: &mut Opened) -> (bool, String) {
         &floor_pixels(looking, size, [0.0, 0.0, -2.0], [0.4, 0.3], 5),
     )
     .unwrap_or([0.0; 3]);
-    let tinted = red[0] > 1.5 * red[2] && blue[2] > 1.5 * blue[0];
-    let lit = luminance(red) > 2.0 * luminance(shade) && luminance(blue) > 2.0 * luminance(shade);
     let note = format!("red patch {red:?}, blue patch {blue:?}, shade {shade:?}");
-    (tinted && lit, note)
+    (tinted_and_lit(red, blue, shade), note)
+}
+
+/// How much a tinted patch's own channel must exceed the opposite one (red over blue under red
+/// glass, blue over red under blue glass).
+pub const TINT_RATIO: f32 = 1.5;
+/// How much brighter than the floor in shade a lit patch must be.
+pub const LIT_RATIO: f32 = 2.0;
+
+/// Whether the floor under the red glass (`red`) and the blue glass (`blue`) shows their colours
+/// and is lit: brighter than the floor in shade (`shade`) by [`LIT_RATIO`], linear RGB.
+pub fn tinted_and_lit(red: [f32; 3], blue: [f32; 3], shade: [f32; 3]) -> bool {
+    let tinted = red[0] > TINT_RATIO * red[2] && blue[2] > TINT_RATIO * blue[0];
+    let floor = LIT_RATIO * luminance(shade);
+    tinted && luminance(red) > floor && luminance(blue) > floor
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn image(width: u32, height: u32, rgba: [u8; 4]) -> RgbaImage {
+        RgbaImage::new(width, height, rgba.repeat((width * height) as usize)).unwrap()
+    }
+
+    #[test]
+    fn pixel_of_leaves_out_points_beside_the_view() {
+        let view = ([0.0, 2.0, 10.0], [0.0, 2.0, 0.0], 60.0);
+        assert_eq!(
+            pixel_of(view, (320, 180), [40.0, 2.0, 0.0]),
+            None,
+            "far right"
+        );
+        assert_eq!(pixel_of(view, (320, 180), [0.0, 30.0, 0.0]), None, "far up");
+    }
+
+    #[test]
+    fn srgb_to_linear_follows_the_srgb_curve() {
+        assert_eq!(srgb_to_linear(0), 0.0);
+        assert!((srgb_to_linear(255) - 1.0).abs() < 1e-6);
+        assert!(
+            (srgb_to_linear(10) - 10.0 / 255.0 / 12.92).abs() < 1e-7,
+            "linear toe"
+        );
+        assert!((srgb_to_linear(128) - 0.2158).abs() < 1e-3, "mid grey");
+    }
+
+    #[test]
+    fn luminance_weights_green_most() {
+        assert!((luminance([1.0, 1.0, 1.0]) - 1.0).abs() < 1e-6);
+        assert!((luminance([0.0, 1.0, 0.0]) - 0.7152).abs() < 1e-6);
+        assert!(luminance([1.0, 0.0, 0.0]) < luminance([0.0, 1.0, 0.0]));
+        assert!(luminance([0.0, 0.0, 1.0]) < luminance([1.0, 0.0, 0.0]));
+    }
+
+    #[test]
+    fn mean_rgb_averages_the_given_pixels_in_linear() {
+        let mut img = image(4, 2, [0, 0, 0, 255]);
+        img.pixels_mut()[4..8].copy_from_slice(&[255, 255, 255, 255]);
+        let mean = mean_rgb(&img, &[(0, 0), (1, 0)]).unwrap();
+        assert!(mean.iter().all(|c| (c - 0.5).abs() < 1e-6), "{mean:?}");
+        let one = mean_rgb(&img, &[(1, 0)]).unwrap();
+        assert!(one.iter().all(|c| (c - 1.0).abs() < 1e-6), "{one:?}");
+        assert_eq!(mean_rgb(&img, &[]), None);
+    }
+
+    #[test]
+    fn floor_pixels_cover_the_rectangle_and_drop_what_is_out_of_view() {
+        let looking = ([0.0, 5.0, 5.0], [0.0, 0.0, 0.0], 60.0);
+        let pixels = floor_pixels(looking, (320, 180), [0.0, 0.0, 0.0], [0.5, 0.5], 5);
+        assert_eq!(pixels.len(), 25, "a 5 × 5 grid, all in view");
+        let (xs, ys): (Vec<u32>, Vec<u32>) = pixels.iter().copied().unzip();
+        let spread = |v: &[u32]| v.iter().max().unwrap() - v.iter().min().unwrap();
+        assert!(
+            spread(&xs) > 10 && spread(&ys) > 5,
+            "it spans the rectangle: {pixels:?}"
+        );
+        let centre = pixel_of(looking, (320, 180), [0.0, 0.0, 0.0]).unwrap();
+        assert!(pixels.contains(&centre), "the centre is sampled");
+        let far = floor_pixels(looking, (320, 180), [500.0, 0.0, 0.0], [0.5, 0.5], 5);
+        assert!(far.is_empty(), "out of view: {far:?}");
+    }
+
+    #[test]
+    fn tint_check_wants_both_colours_and_light() {
+        let shade = [0.01, 0.01, 0.01];
+        let (red, blue) = ([0.4, 0.08, 0.06], [0.06, 0.1, 0.4]);
+        assert!(tinted_and_lit(red, blue, shade));
+        let grey = [0.3, 0.3, 0.3];
+        assert!(
+            !tinted_and_lit(grey, blue, shade),
+            "grey under the red glass"
+        );
+        assert!(
+            !tinted_and_lit(red, grey, shade),
+            "grey under the blue glass"
+        );
+        assert!(!tinted_and_lit(blue, red, shade), "colours swapped");
+        let dim = [0.015, 0.002, 0.001];
+        assert!(
+            !tinted_and_lit(dim, blue, shade),
+            "red but not lit (shadowed)"
+        );
+        let ratio = [TINT_RATIO * 0.1 - 0.001, 0.0, 0.1];
+        assert!(
+            !tinted_and_lit(ratio, blue, shade),
+            "just under the tint ratio"
+        );
+        let lit_edge = [LIT_RATIO * luminance(shade) / 0.2126 * 0.99, 0.0, 0.0];
+        assert!(
+            !tinted_and_lit(lit_edge, blue, shade),
+            "just under the light ratio"
+        );
+    }
 
     #[test]
     fn the_script_starts_where_the_scene_does_and_keeps_movers_in_their_aisles() {

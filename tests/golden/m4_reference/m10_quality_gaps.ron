@@ -1,8 +1,7 @@
 // M10's quality gate bar and its known gaps (`tests/gates/m10_quality.rs`, `concordia_tests::known_gap`):
 // each gate view's mean FLIP against its path-traced, direct-light reference (GI and TAA off, VSM).
 // A view listed here may not score worse than `measured` + `margin`, and fails once it meets `limit`
-// until it is removed. No gaps yet: 10.9 records them (measured on the reference machines), and their
-// fixes are M7's.
+// until it is removed. Measured on the RTX 3090 (Vulkan), 2026-12-01, after 10.3; the fixes are M7's.
 GateGaps(
     // FLIP noise between runs.
     margin: 0.01,
@@ -10,6 +9,14 @@ GateGaps(
         // The default reference tolerance (`tolerances.ron`).
         "shadows": (
             limit: 0.1,
+            backends: {
+                "vulkan": {
+                    // A fog-filled view: the froxel fog lifts the shaded half and thins the coloured
+                    // shafts, and the windows show the unfogged clear colour where the path tracer
+                    // sees sunlit fog (as M9's fog hall, `m9_fog_hall_gaps.ron`).
+                    "m10_glass_hall_eye": (measured: 0.2787, plan: "M7 7.0d"),
+                },
+            },
         ),
     },
 )

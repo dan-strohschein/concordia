@@ -585,6 +585,24 @@
 
 ---
 
+@const TINT_RATIO
+@purpose How much a tinted patch's own channel must exceed the opposite one (red over blue under red glass, blue over red...
+@type f32
+@value 1.5
+@source_file tests/src/shadow_gate.rs
+@source_line 426
+
+---
+
+@const LIT_RATIO
+@purpose How much brighter than the floor in shade a lit patch must be
+@type f32
+@value 2.0
+@source_file tests/src/shadow_gate.rs
+@source_line 428
+
+---
+
 @const EFFECTS
 @purpose The sample's effects (`vfx/<name>.vfx.ron`).
 @type [str; 7]
@@ -1716,7 +1734,7 @@
   ids: dict[str, Value]
   starts: dict[str, [f32; 3]]
   _copy: TempDir — The project copy the engine works on (removed when dropped)
-@methods open, index, builder, call, id, movers, start, place, patch, script, frame, next_frame, shadows
+@methods open, switch, index, builder, call, id, movers, start, place, patch, script, frame, next_frame, shadows
 @source_file tests/src/shadow_gate.rs
 @source_line 129
 
@@ -1731,12 +1749,20 @@
 
 ---
 
-@fn Opened.index
+@fn Opened.switch
 @purpose Records every named entity's id and each mover's starting translation
+@sig (mut self, scene: GateScene) -> None ! dyn Error
+@calls [SceneBuilder.call, Opened.index]
+@source_file tests/src/shadow_gate.rs
+@source_line 190
+
+---
+
+@fn Opened.index
 @sig (mut self) -> None ! dyn Error
 @calls [SceneBuilder.rows, is_mover]
 @source_file tests/src/shadow_gate.rs
-@source_line 188
+@source_line 198
 
 ---
 
@@ -1744,7 +1770,7 @@
 @purpose The engine on the scene
 @sig (mut self) -> SceneBuilder
 @source_file tests/src/shadow_gate.rs
-@source_line 205
+@source_line 215
 
 ---
 
@@ -1753,7 +1779,7 @@
 @sig (mut self, method: str, params: Value) -> Value ! dyn Error
 @calls [SceneBuilder.call]
 @source_file tests/src/shadow_gate.rs
-@source_line 210
+@source_line 220
 
 ---
 
@@ -1761,7 +1787,7 @@
 @purpose Entity `name`'s id
 @sig (self, name: str) -> Value ! dyn Error
 @source_file tests/src/shadow_gate.rs
-@source_line 215
+@source_line 225
 
 ---
 
@@ -1769,7 +1795,7 @@
 @purpose The movers' names, in order
 @sig (self) -> [str]
 @source_file tests/src/shadow_gate.rs
-@source_line 223
+@source_line 233
 
 ---
 
@@ -1777,7 +1803,7 @@
 @purpose Where mover `name` started
 @sig (self, name: str) -> [f32; 3] ! dyn Error
 @source_file tests/src/shadow_gate.rs
-@source_line 228
+@source_line 238
 
 ---
 
@@ -1786,7 +1812,7 @@
 @sig (mut self, name: str, at: [f32; 3]) -> None ! dyn Error
 @calls [Opened.id, SceneBuilder.call]
 @source_file tests/src/shadow_gate.rs
-@source_line 236
+@source_line 246
 
 ---
 
@@ -1795,7 +1821,7 @@
 @sig (mut self, name: str, component: str, patch: Value) -> None ! dyn Error
 @calls [Opened.id, SceneBuilder.call]
 @source_file tests/src/shadow_gate.rs
-@source_line 247
+@source_line 257
 
 ---
 
@@ -1804,7 +1830,7 @@
 @sig (mut self, k: u32) -> None ! dyn Error
 @calls [Opened.movers, scripted, Opened.start, Opened.place]
 @source_file tests/src/shadow_gate.rs
-@source_line 257
+@source_line 267
 
 ---
 
@@ -1813,7 +1839,7 @@
 @sig (mut self, size: (u32, u32), view: Value?, mode: str?) -> RgbaImage ! dyn Error
 @calls [SceneBuilder.screenshot]
 @source_file tests/src/shadow_gate.rs
-@source_line 267
+@source_line 277
 
 ---
 
@@ -1822,7 +1848,7 @@
 @sig (mut self, size: (u32, u32), view: Value?, history: u64) -> RgbaImage ! dyn Error
 @calls [SceneBuilder.screenshot]
 @source_file tests/src/shadow_gate.rs
-@source_line 285
+@source_line 295
 
 ---
 
@@ -1831,7 +1857,7 @@
 @sig (mut self) -> Value ! dyn Error
 @calls [SceneBuilder.call]
 @source_file tests/src/shadow_gate.rs
-@source_line 299
+@source_line 309
 
 ---
 
@@ -2777,7 +2803,7 @@
 @purpose Where a mover that started at `start` is at frame `k` of the scripted sequence: a slow back-and-forth along x of 1.2...
 @sig (start: [f32; 3], i: usize, k: u32) -> [f32; 3]
 @source_file tests/src/shadow_gate.rs
-@source_line 306
+@source_line 316
 
 ---
 
@@ -2785,7 +2811,7 @@
 @purpose A free view as `capture.screenshot` takes it: from `eye` to `target`, `fov_y_degrees` high
 @sig (eye: [f32; 3], target: [f32; 3], fov_y_degrees: f32) -> Value
 @source_file tests/src/shadow_gate.rs
-@source_line 313
+@source_line 323
 
 ---
 
@@ -2794,7 +2820,7 @@
 @sig ((eye,target,fov_y_degrees): Looking, size: (u32, u32), point: [f32; 3]) -> (u32, u32)?
 @calls [concordia-render.View.project]
 @source_file tests/src/shadow_gate.rs
-@source_line 320
+@source_line 330
 
 ---
 
@@ -2803,7 +2829,7 @@
 @sig (image: RgbaImage, pixels: [(u32, u32)]) -> [f32; 3]?
 @calls [concordia-testkit.RgbaImage.width, shadow_gate::srgb_to_linear, concordia-testkit.RgbaImage.pixels]
 @source_file tests/src/shadow_gate.rs
-@source_line 340
+@source_line 350
 
 ---
 
@@ -2811,7 +2837,7 @@
 @purpose Relative luminance of linear `rgb`
 @sig (rgb: [f32; 3]) -> f32
 @source_file tests/src/shadow_gate.rs
-@source_line 355
+@source_line 365
 
 ---
 
@@ -2819,7 +2845,7 @@
 @purpose An 8-bit sRGB value as linear
 @sig (c: u8) -> f32
 @source_file tests/src/shadow_gate.rs
-@source_line 360
+@source_line 370
 
 ---
 
@@ -2828,16 +2854,25 @@
 @sig (view: Looking, size: (u32, u32), centre: [f32; 3], half: [f32; 2], n: u32) -> [(u32, u32)]
 @calls [pixel_of]
 @source_file tests/src/shadow_gate.rs
-@source_line 371
+@source_line 381
 
 ---
 
 @fn stained_glass_tints_the_floor
 @purpose Whether the open glass hall's stained glass tints the sunlit floor under it (red under red, blue under blue,...
 @sig (o: Opened) -> (bool, str)
-@calls [Opened.frame, shadow_gate::view, floor_pixels, sun_patch, mean_rgb, luminance]
+@calls [Opened.frame, shadow_gate::view, floor_pixels, sun_patch, mean_rgb, tinted_and_lit]
 @source_file tests/src/shadow_gate.rs
-@source_line 395
+@source_line 405
+
+---
+
+@fn tinted_and_lit
+@purpose Whether the floor under the red glass (`red`) and the blue glass (`blue`) shows their colours and is lit: brighter...
+@sig (red: [f32; 3], blue: [f32; 3], shade: [f32; 3]) -> bool
+@calls [luminance]
+@source_file tests/src/shadow_gate.rs
+@source_line 432
 
 ---
 
