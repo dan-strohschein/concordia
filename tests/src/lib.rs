@@ -27,6 +27,24 @@ pub fn repo_root() -> PathBuf {
         .expect("repo root exists")
 }
 
+/// Whether `CONCORDIA_BACKEND`'s device (else this platform's) opens headless; a missing device
+/// fails instead of skipping when `CONCORDIA_REQUIRE_GPU=1` (Metal) or `CONCORDIA_REQUIRE_VULKAN=1`
+/// (Vulkan) asks for it.
+pub fn has_device() -> bool {
+    let choice = concordia_rhi_select::BackendChoice::Auto;
+    let backend = concordia_rhi_select::choose_from_env(choice).expect("a valid CONCORDIA_BACKEND");
+    match concordia_rhi_select::new_headless(backend) {
+        Ok(_) => true,
+        Err(e) => {
+            assert!(
+                !concordia_testkit::device_required(backend),
+                "no {backend} device: {e}"
+            );
+            false
+        }
+    }
+}
+
 /// Reads a file relative to the repository root.
 pub fn read_repo_file(relative: &str) -> String {
     assert!(!relative.is_empty(), "relative path must not be empty");

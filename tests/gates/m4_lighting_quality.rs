@@ -4,25 +4,18 @@
 //! (VSM and GI) within 0.10 of the 8-bounce references (`cornell_spell`, `iso_arena`); and GI
 //! improves FLIP by at least 40 %. `cornell_spell` and `iso_arena` have no direct-only references,
 //! so their direct light is covered through the full ones. Moved here from `vsm_reference.rs` and
-//! `gi_reference.rs` (M4 4.7, 4.8). Needs a GPU (required with CONCORDIA_REQUIRE_GPU=1).
+//! `gi_reference.rs` (M4 4.7, 4.8). Needs a GPU (required with CONCORDIA_REQUIRE_GPU=1 on Metal or CONCORDIA_REQUIRE_VULKAN=1 on Vulkan).
 
 /// Virtual shadow maps against the path tracer (M4 4.7a, ADR-0090, ADR-0091): `sun_courtyard`'s
 /// direct-only references (one sun, no sky, `max_bounces: 1`), so the difference is shadow error.
-/// Needs a GPU (required with CONCORDIA_REQUIRE_GPU=1).
+/// Needs a GPU (required with CONCORDIA_REQUIRE_GPU=1 on Metal or CONCORDIA_REQUIRE_VULKAN=1 on Vulkan).
 mod vsm {
     use concordia_testkit::golden::{RgbaImage, flip_score};
     use concordia_tests::reference::render_against;
 
     const VIEWS: [&str; 2] = ["sun_courtyard_iso", "sun_courtyard_ground"];
 
-    fn has_gpu() -> bool {
-        let ok = concordia_rhi_metal::probe().is_ok();
-        assert!(
-            ok || !concordia_testkit::gpu_required(),
-            "CONCORDIA_REQUIRE_GPU=1 but no GPU"
-        );
-        ok
-    }
+    use concordia_tests::has_device as has_gpu;
 
     /// The FLIP mean of `technique`'s render of `name` against its reference.
     fn flip(name: &str, technique: &str) -> f32 {
@@ -210,15 +203,7 @@ mod gi {
     use concordia_testkit::golden::{RgbaImage, flip_score};
     use serde_json::{Value, json};
 
-    fn has_gpu() -> bool {
-        match concordia_rhi_select::new_headless(concordia_rhi::Backend::Metal) {
-            Ok(_) => true,
-            Err(e) => {
-                assert!(!concordia_testkit::gpu_required(), "{e}");
-                false
-            }
-        }
-    }
+    use concordia_tests::has_device as has_gpu;
 
     /// How each reference runs GI: `iso_arena` (the isometric arena GI is tuned for) with the
     /// defaults; `cornell_spell`, a 5 m room, with a room-sized dense volume (coarse probes can't

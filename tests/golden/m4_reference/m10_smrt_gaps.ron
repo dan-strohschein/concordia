@@ -10,5 +10,10 @@ GateGaps(
         "smrt_over_hard": (
             limit: 0.8,
         ),
+        // FLIP(PCSS) / FLIP(hard lights) on the same views: the fixed local PCSS (10.4) beats hard
+        // lights by a margin (measured 0.820 and 0.781 on Vulkan, 2026-12-01).
+        "pcss_over_hard": (
+            limit: 0.85,
+        ),
     },
 )

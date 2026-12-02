@@ -1,7 +1,7 @@
 //! Blessing references (M4 4.1b4, ADR-0090): traces a reference twice (two seeds), renders the
 //! same view with the renderer, records both FLIPs and writes the image and its file; refused in
 //! CI and for noisy references. Needs a GPU for the renderer (required with
-//! CONCORDIA_REQUIRE_GPU=1).
+//! CONCORDIA_REQUIRE_GPU=1 on Metal or CONCORDIA_REQUIRE_VULKAN=1 on Vulkan).
 
 use std::path::Path;
 
@@ -34,14 +34,7 @@ fn bless(golden: &Path, ci: bool) -> Result<Blessing, String> {
     bless_in("stack", golden, &golden.join("../review"), ci)
 }
 
-fn has_gpu() -> bool {
-    let ok = concordia_rhi_metal::probe().is_ok();
-    assert!(
-        ok || !concordia_testkit::gpu_required(),
-        "CONCORDIA_REQUIRE_GPU=1 but no GPU"
-    );
-    ok
-}
+use concordia_tests::has_device as has_gpu;
 
 #[test]
 fn blessing_records_the_baseline_and_the_noise() {

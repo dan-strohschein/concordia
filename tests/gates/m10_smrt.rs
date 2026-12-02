@@ -3,6 +3,7 @@
 //! 0.4 m over the arena's rubble, both cameras). PCSS stays the default; SMRT is measured here,
 //! and its cost is reported by `smrt_vs_pcss_cost_report` (ignored: perf runs alone).
 
+use concordia_tests::has_device;
 use concordia_tests::known_gap::{GateGaps, judge};
 use concordia_tests::reference::render_scene_with_shadows;
 use serde_json::{Value, json};
@@ -11,16 +12,6 @@ use serde_json::{Value, json};
 const VIEWS: [&str; 2] = ["spell_arena_soft_iso", "spell_arena_soft_ground"];
 /// The same arena with hard (zero-radius) lights: the baseline a soft shadow must beat.
 const HARD_SCENE: &str = "scenes/spell_arena_direct.scene.ron";
-
-fn has_device() -> bool {
-    let backend = concordia_rhi_select::choose_from_env(Default::default()).expect("a backend");
-    let ok = concordia_rhi_select::probe(backend).is_ok();
-    assert!(
-        ok || !concordia_testkit::device_required(backend),
-        "a device is required"
-    );
-    ok
-}
 
 /// The bars and known gaps (`tests/golden/m4_reference/m10_smrt_gaps.ron`).
 fn gaps() -> GateGaps {
@@ -48,14 +39,15 @@ fn flip(name: &str, scene: Option<&str>, shadows: Value, label: &str) -> f32 {
 /// SMRT's penumbrae match the path tracer's 0.4 m lights over the rubble: its FLIP is within the
 /// direct-light bound (0.05) and beats the hard lights' by the courtyard's margin (bar
 /// `smrt_over_hard`: FLIP(SMRT) / FLIP(hard) ≤ 0.8), which PCSS misses here (4.7d: soft ≈ hard).
-/// Views over the bar are known gaps with their measured ratio.
+/// Views over the bar are known gaps with their measured ratio. PCSS, fixed in 10.4 (the radius
+/// reaches it; each tap allows for the receiver's slope), must beat hard lights too (bar
+/// `pcss_over_hard`: ≤ 0.85; measured 0.82 and 0.78, and 0.88 without the filter's slope bias).
 #[test]
 fn sized_light_penumbra_matches_path_traced_rubble() {
     if !has_device() {
         return;
     }
     let gaps = gaps();
-    let bar = gaps.bar("smrt_over_hard").unwrap();
     let backend = concordia_rhi_select::choose_from_env(Default::default())
         .unwrap()
         .to_string();
@@ -80,16 +72,19 @@ fn sized_light_penumbra_matches_path_traced_rubble() {
             pcss / hard
         );
         assert!(smrt <= 0.05, "{name}: FLIP {smrt} over the direct bound");
-        let gap = bar
-            .on_backend(&backend)
-            .get(name)
-            .or_else(|| bar.gaps(false).get(name));
-        match judge(name, smrt / hard, bar.limit, gap, gaps.margin) {
-            Ok(note) => println!("smrt_over_hard {note}"),
-            Err(e) => failed.push(e),
+        for (bar_name, value) in [("smrt_over_hard", smrt / hard), ("pcss_over_hard", pcss / hard)] {
+            let bar = gaps.bar(bar_name).unwrap();
+            let gap = bar
+                .on_backend(&backend)
+                .get(name)
+                .or_else(|| bar.gaps(false).get(name));
+            match judge(name, value, bar.limit, gap, gaps.margin) {
+                Ok(note) => println!("{bar_name} {note}"),
+                Err(e) => failed.push(format!("{bar_name}: {e}")),
+            }
         }
     }
-    assert!(failed.is_empty(), "smrt_over_hard: {failed:#?}");
+    assert!(failed.is_empty(), "{failed:#?}");
 }
 
 /// The cost comparison Q2 asks for, for the lead to run alone (perf only runs with one agent): the
