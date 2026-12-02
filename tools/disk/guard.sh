@@ -48,8 +48,7 @@ if [ -L "$repo/target" ]; then
   fi
   disk=$(cd "$disk" && pwd -P)
 fi
-free=$(df -g "$disk" | awk 'NR==2 {print $4}')
-[ -n "$free" ] || exit 0
+free=$(bash "$(dirname "$0")/free_gb.sh" "$disk") || exit 0
 if [ "$free" -lt "$STOP" ]; then
   echo "Blocked: only ${free} GB free on the disk holding ${disk} (the stop line is ${STOP} GB). Run 'just prune-builds' (or 'just clean-builds' if that is not enough), then retry." >&2
   exit 2

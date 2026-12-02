@@ -105,6 +105,9 @@ else
 fi
 }
 
+# The disk tools' tests, in either mode: under a second, and the hook runs on every build.
+step disk sh -c 'for t in tools/disk/*_test.py; do python3 -I "$t" || exit 1; done'
+
 mode="${1:-affected}"
 case "$mode" in
     affected)
