@@ -206,9 +206,10 @@ pub(crate) fn render(r: &TextureRequest, seed: u64) -> Result<Vec<u8>, GenError>
     Ok(out)
 }
 
-fn png(size: u32, rgba: &[u8]) -> Result<Vec<u8>, GenError> {
+/// RGBA8 pixels (`width` × `height`, row by row) as a PNG file.
+pub(crate) fn png(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, GenError> {
     let mut out = Vec::new();
-    let mut encoder = png::Encoder::new(&mut out, size, size);
+    let mut encoder = png::Encoder::new(&mut out, width, height);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
     let mut writer = encoder
@@ -253,7 +254,7 @@ impl ContentProvider for TextureProvider {
             .map_err(|e| GenError::invalid("request", e.to_string()))?;
         let rgba = render(&r, seed)?;
         Ok(Generated {
-            bytes: png(r.size, &rgba)?,
+            bytes: png(r.size, r.size, &rgba)?,
             info: json!({"width": r.size, "height": r.size}),
             settings: None,
             inputs: Vec::new(),

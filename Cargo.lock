@@ -1039,6 +1039,8 @@ dependencies = [
  "concordia-assets",
  "concordia-command",
  "concordia-core",
+ "concordia-import-gltf",
+ "concordia-import-model",
  "concordia-reflect",
  "concordia-sdf",
  "glam",
