@@ -30,13 +30,13 @@ mod replay;
 mod txn;
 
 pub use actor::{ACTOR_PATTERN, Actor, ActorError, ActorKind, Author};
-pub use documents::{Documents, MemoryDocuments, ProjectDocuments, check_document_path};
-pub use error::CommandError;
+pub use documents::{Documents, MemoryDocuments, ProjectDocuments, check_document_path, text_hash};
+pub use error::{CommandError, DocumentConflict};
 pub use journal::{
     Event, JOURNAL_VERSION, Journal, JournalConfig, JournalEntry, JournalError, JournalWarning,
     Loaded,
 };
-pub use log::CommandLog;
+pub use log::{CommandLog, DocumentChange};
 pub use op::{AppliedOp, EditOp};
 pub use replay::replay_journal;
 pub use txn::{EntryKind, History, HistoryEntry, OpenTxn, Transaction};

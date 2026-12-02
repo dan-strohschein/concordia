@@ -8,7 +8,7 @@ use std::sync::Arc;
 use common::{Fixture, author};
 use concordia_command::{
     CommandError, Documents, EditOp, Journal, JournalConfig, MemoryDocuments, ProjectDocuments,
-    replay_journal,
+    replay_journal, text_hash,
 };
 
 const PATH: &str = "graphs/enemy.graph.ron";
@@ -161,4 +161,224 @@ fn document_edits_journal_both_texts() {
     let mut fresh = Fixture::new();
     replay_journal(&loaded.entries, &mut fresh.world, &mut fresh.reg).unwrap();
     assert_eq!(fresh.hash(), fx.hash());
+}
+
+// M12 12.8 (R4): journaling, all-or-nothing undo/redo/abort, and changes reported to the engine.
+
+const OTHER: &str = "rigs/arm.rig.ron";
+
+fn edit_at(path: &str, before: Option<&str>, after: Option<&str>) -> EditOp {
+    EditOp::Document {
+        path: path.into(),
+        before: before.map(str::to_owned),
+        after: after.map(str::to_owned),
+    }
+}
+
+/// Commits "spawn an entity, edit two documents" as one transaction; returns the entity.
+fn mixed_commit(fx: &mut Fixture) -> concordia_core::id::EntityId {
+    let id = fx.entity_id();
+    fx.log
+        .begin(&fx.world, author("agent:rigger"), "rig setup", &mut fx.ids)
+        .unwrap();
+    for op in [
+        common::spawn(id, "arm", 1.0),
+        edit_at(PATH, Some(OLD), Some(NEW)),
+        edit_at(OTHER, None, Some("Rig()\n")),
+    ] {
+        fx.log.apply(&mut fx.world, &mut fx.reg, op).unwrap();
+    }
+    fx.log.commit(&mut fx.world, &mut fx.reg).unwrap();
+    id
+}
+
+fn conflict_path(err: &CommandError) -> &str {
+    match err {
+        CommandError::Document {
+            path,
+            conflict: Some(_),
+            ..
+        } => path,
+        other => panic!("expected a document conflict, got {other:?}"),
+    }
+}
+
+#[test]
+fn document_edit_is_journaled_with_its_actor() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(".concordia/journal/scene.cmdlog.jsonl");
+    let docs = Arc::new(MemoryDocuments::default());
+    docs.write(PATH, Some(OLD)).unwrap();
+    let mut fx = fixture(&docs);
+    let (journal, _) = Journal::open(&path, JournalConfig::default()).unwrap();
+    fx.log.attach_journal(journal);
+    fx.one("agent:rigger#2", edit(Some(OLD), Some(NEW)));
+    let (_, loaded) = Journal::open(&path, JournalConfig::default()).unwrap();
+    let entry = loaded.entries.last().unwrap();
+    let concordia_command::Event::Commit { actor, ops, .. } = &entry.event else {
+        panic!("expected a commit, got {:?}", entry.event);
+    };
+    assert_eq!(actor.to_string(), "agent:rigger#2");
+    assert_eq!(ops.len(), 1);
+    assert_eq!(ops[0].op, edit(Some(OLD), Some(NEW)));
+    assert_eq!(ops[0].inverse, vec![edit(Some(NEW), Some(OLD))]);
+}
+
+#[test]
+fn mixed_transaction_reverts_all_or_nothing() {
+    let docs = Arc::new(MemoryDocuments::default());
+    docs.write(PATH, Some(OLD)).unwrap();
+    let mut fx = fixture(&docs);
+    let empty = fx.hash();
+    let id = mixed_commit(&mut fx);
+    let full = fx.hash();
+    // Undo reverts OTHER first, then fails on PATH: OTHER must come back.
+    docs.write(PATH, Some("edited outside")).unwrap();
+    let err = fx
+        .log
+        .undo(&mut fx.world, &mut fx.reg, author("human:dan"))
+        .unwrap_err();
+    assert_eq!(conflict_path(&err), PATH, "{err}");
+    assert_eq!(docs.read(OTHER).unwrap().as_deref(), Some("Rig()\n"));
+    assert_eq!(fx.hash(), full, "the entity is still there");
+    assert!(fx.world.contains(id));
+    assert!(fx.log.can_undo(), "the transaction stays undoable");
+    assert_eq!(
+        fx.log.history(10).len(),
+        1,
+        "a refused undo records nothing"
+    );
+    // Put the file back: the whole transaction undoes.
+    docs.write(PATH, Some(NEW)).unwrap();
+    fx.log
+        .undo(&mut fx.world, &mut fx.reg, author("human:dan"))
+        .unwrap();
+    assert_eq!(fx.hash(), empty);
+    assert_eq!(docs.read(PATH).unwrap().as_deref(), Some(OLD));
+    assert_eq!(docs.read(OTHER).unwrap(), None);
+    // Redo applies the entity and PATH, then fails on OTHER: both must go back.
+    docs.write(OTHER, Some("made outside")).unwrap();
+    let err = fx
+        .log
+        .redo(&mut fx.world, &mut fx.reg, author("human:dan"))
+        .unwrap_err();
+    assert_eq!(conflict_path(&err), OTHER, "{err}");
+    assert_eq!(docs.read(PATH).unwrap().as_deref(), Some(OLD));
+    assert_eq!(fx.hash(), empty, "the entity is not back");
+    assert!(fx.log.can_redo(), "the transaction stays redoable");
+    docs.write(OTHER, None).unwrap();
+    fx.log
+        .redo(&mut fx.world, &mut fx.reg, author("human:dan"))
+        .unwrap();
+    assert_eq!(fx.hash(), full);
+    assert_eq!(docs.read(PATH).unwrap().as_deref(), Some(NEW));
+}
+
+#[test]
+fn a_refused_abort_keeps_the_transaction_open_and_whole() {
+    let docs = Arc::new(MemoryDocuments::default());
+    let mut fx = fixture(&docs);
+    let empty = fx.hash();
+    let id = fx.entity_id();
+    fx.log
+        .begin(&fx.world, author("agent:rigger"), "rig setup", &mut fx.ids)
+        .unwrap();
+    fx.log
+        .apply(
+            &mut fx.world,
+            &mut fx.reg,
+            edit_at(OTHER, None, Some("Rig()\n")),
+        )
+        .unwrap();
+    fx.log
+        .apply(&mut fx.world, &mut fx.reg, common::spawn(id, "arm", 1.0))
+        .unwrap();
+    docs.write(OTHER, Some("made outside")).unwrap();
+    let err = fx
+        .log
+        .abort(&mut fx.world, &mut fx.reg, "aborted")
+        .unwrap_err();
+    assert_eq!(conflict_path(&err), OTHER, "{err}");
+    assert!(fx.world.contains(id), "the entity was put back");
+    assert!(
+        fx.log.open_txn().is_some(),
+        "still open, so it can be aborted again"
+    );
+    docs.write(OTHER, Some("Rig()\n")).unwrap();
+    fx.log.abort(&mut fx.world, &mut fx.reg, "aborted").unwrap();
+    assert_eq!(fx.hash(), empty);
+    assert_eq!(docs.read(OTHER).unwrap(), None);
+}
+
+#[test]
+fn changed_documents_are_reported_with_their_actor() {
+    let docs = Arc::new(MemoryDocuments::default());
+    docs.write(PATH, Some(OLD)).unwrap();
+    let mut fx = fixture(&docs);
+    let paths = |fx: &mut Fixture| -> Vec<(String, String)> {
+        fx.log
+            .take_changed_documents()
+            .into_iter()
+            .map(|c| (c.path, c.actor.to_string()))
+            .collect()
+    };
+    fx.one("agent:rigger", edit(Some(OLD), Some(NEW)));
+    assert_eq!(
+        paths(&mut fx),
+        [(PATH.to_owned(), "agent:rigger".to_owned())]
+    );
+    assert!(paths(&mut fx).is_empty(), "taken once");
+    fx.log
+        .undo(&mut fx.world, &mut fx.reg, author("human:dan"))
+        .unwrap();
+    assert_eq!(paths(&mut fx), [(PATH.to_owned(), "human:dan".to_owned())]);
+    fx.log
+        .redo(&mut fx.world, &mut fx.reg, author("agent:other"))
+        .unwrap();
+    assert_eq!(
+        paths(&mut fx),
+        [(PATH.to_owned(), "agent:other".to_owned())]
+    );
+    let id = fx.entity_id();
+    fx.one("agent:rigger", common::spawn(id, "arm", 1.0));
+    assert!(paths(&mut fx).is_empty(), "entity edits change no document");
+}
+
+#[test]
+fn conflict_names_both_hashes() {
+    let docs = Arc::new(MemoryDocuments::default());
+    docs.write(PATH, Some(OLD)).unwrap();
+    let mut fx = fixture(&docs);
+    fx.one("agent:rigger", edit(Some(OLD), Some(NEW)));
+    docs.write(PATH, Some("edited outside")).unwrap();
+    let err = fx
+        .log
+        .undo(&mut fx.world, &mut fx.reg, author("human:dan"))
+        .unwrap_err();
+    let CommandError::Document {
+        conflict: Some(conflict),
+        ..
+    } = &err
+    else {
+        panic!("{err:?}");
+    };
+    assert_eq!(conflict.expected.as_deref(), Some(text_hash(NEW).as_str()));
+    assert_eq!(
+        conflict.found.as_deref(),
+        Some(text_hash("edited outside").as_str())
+    );
+    assert_eq!(text_hash("a").len(), 64, "BLAKE3 as hex");
+    docs.write(PATH, None).unwrap();
+    let err = fx
+        .log
+        .undo(&mut fx.world, &mut fx.reg, author("human:dan"))
+        .unwrap_err();
+    let CommandError::Document {
+        conflict: Some(conflict),
+        ..
+    } = &err
+    else {
+        panic!("{err:?}");
+    };
+    assert_eq!(conflict.found, None, "absent: no hash");
 }

@@ -10,7 +10,8 @@ use concordia_terra::{
 use serde_json::Value;
 
 use crate::documents::Documents;
-use crate::error::CommandError;
+use crate::documents::text_hash;
+use crate::error::{CommandError, DocumentConflict};
 use crate::op::{AppliedOp, EditOp};
 
 /// Why an op didn't apply.
@@ -24,6 +25,8 @@ pub(crate) enum ApplyError {
         path: String,
         /// Why.
         reason: String,
+        /// Set when the file no longer holds the expected text.
+        conflict: Option<DocumentConflict>,
     },
 }
 
@@ -38,7 +41,7 @@ impl ApplyError {
     pub(crate) fn op_failed(self, index: usize) -> CommandError {
         match self {
             Self::Ecs(source) => CommandError::OpFailed { index, source },
-            Self::Document { path, reason } => CommandError::Document { path, reason },
+            other => other.into(),
         }
     }
 
@@ -46,9 +49,10 @@ impl ApplyError {
     pub(crate) fn inconsistent(self) -> CommandError {
         match self {
             Self::Ecs(e) => CommandError::Inconsistent(e),
-            Self::Document { path, reason } => CommandError::Document {
+            Self::Document { path, reason, .. } => CommandError::Document {
                 path,
                 reason: format!("rollback failed, the file and history may disagree: {reason}"),
+                conflict: None,
             },
         }
     }
@@ -58,7 +62,42 @@ impl From<ApplyError> for CommandError {
     fn from(e: ApplyError) -> Self {
         match e {
             ApplyError::Ecs(e) => Self::Ecs(e),
-            ApplyError::Document { path, reason } => Self::Document { path, reason },
+            ApplyError::Document {
+                path,
+                reason,
+                conflict,
+            } => Self::Document {
+                path,
+                reason,
+                conflict,
+            },
+        }
+    }
+}
+
+/// Why a run of ops (an undo, redo or rollback) failed.
+#[derive(Debug)]
+pub(crate) enum RunError {
+    /// An op was refused and everything the run had applied was put back.
+    Refused(ApplyError),
+    /// An op was refused and putting things back failed too.
+    Broken(ApplyError),
+}
+
+impl From<RunError> for CommandError {
+    fn from(e: RunError) -> Self {
+        match e {
+            RunError::Refused(e) => e.into(),
+            RunError::Broken(e) => e.inconsistent(),
+        }
+    }
+}
+
+impl RunError {
+    /// As a failed rollback of a rollback (the run's state can't be trusted either way).
+    pub(crate) fn inconsistent(self) -> CommandError {
+        match self {
+            Self::Refused(e) | Self::Broken(e) => e.inconsistent(),
         }
     }
 }
@@ -110,6 +149,7 @@ fn document(
     let fail = |reason: String| ApplyError::Document {
         path: path.to_owned(),
         reason,
+        conflict: None,
     };
     let inverse = vec![EditOp::Document {
         path: path.to_owned(),
@@ -123,38 +163,73 @@ fn document(
     };
     let now = docs.read(path).map_err(&fail)?;
     if now.as_deref() != before {
-        return Err(fail(
-            "changed since it was read (another edit happened); read it again and retry".into(),
-        ));
+        return Err(ApplyError::Document {
+            path: path.to_owned(),
+            reason: "changed since it was read (another edit happened); read it again and retry"
+                .into(),
+            conflict: Some(DocumentConflict {
+                expected: before.map(text_hash),
+                found: now.as_deref().map(text_hash),
+            }),
+        });
     }
     docs.write(path, after).map_err(fail)?;
     Ok(inverse)
 }
 
-/// Reverts applied ops, newest first.
+/// Reverts applied ops, newest first, all or nothing.
 pub(crate) fn revert(
     world: &mut World,
     reg: &mut TypeRegistry,
     docs: Docs<'_>,
     ops: &[AppliedOp],
-) -> Result<(), ApplyError> {
-    for applied in ops.iter().rev() {
-        for inverse in &applied.inverse {
-            apply(world, reg, docs, inverse)?;
-        }
-    }
-    Ok(())
+) -> Result<(), RunError> {
+    run(world, reg, docs, ops.iter().rev().flat_map(|a| &a.inverse))
 }
 
-/// Re-applies ops in order.
+/// Re-applies ops in order, all or nothing.
 pub(crate) fn reapply(
     world: &mut World,
     reg: &mut TypeRegistry,
     docs: Docs<'_>,
     ops: &[AppliedOp],
+) -> Result<(), RunError> {
+    run(world, reg, docs, ops.iter().map(|a| &a.op))
+}
+
+/// Applies `ops` in order; if one is refused, undoes the ones before it.
+fn run<'o>(
+    world: &mut World,
+    reg: &mut TypeRegistry,
+    docs: Docs<'_>,
+    ops: impl IntoIterator<Item = &'o EditOp>,
+) -> Result<(), RunError> {
+    let mut done: Vec<Vec<EditOp>> = Vec::new();
+    for op in ops {
+        match apply(world, reg, docs, op) {
+            Ok(inverse) => done.push(inverse),
+            Err(refused) => {
+                return Err(match unwind(world, reg, docs, &done) {
+                    Ok(()) => RunError::Refused(refused),
+                    Err(broken) => RunError::Broken(broken),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Applies the inverses `done` collected, newest first.
+fn unwind(
+    world: &mut World,
+    reg: &mut TypeRegistry,
+    docs: Docs<'_>,
+    done: &[Vec<EditOp>],
 ) -> Result<(), ApplyError> {
-    ops.iter()
-        .try_for_each(|applied| apply(world, reg, docs, &applied.op).map(|_| ()))
+    done.iter()
+        .rev()
+        .flatten()
+        .try_for_each(|op| apply(world, reg, docs, op).map(drop))
 }
 
 fn spawn(

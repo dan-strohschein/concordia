@@ -37,6 +37,8 @@ pub enum CommandError {
         path: String,
         /// Why.
         reason: String,
+        /// Set when the file no longer holds the text the op expected.
+        conflict: Option<DocumentConflict>,
     },
     /// The undo stack is empty.
     #[error("nothing to undo: {reason}")]
@@ -85,4 +87,13 @@ pub enum CommandError {
     /// Id generation failed.
     #[error(transparent)]
     Id(#[from] IdError),
+}
+
+/// A document that no longer holds the text an op expected: BLAKE3 hex of each (`None`: absent).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocumentConflict {
+    /// The hash of the text the op expected.
+    pub expected: Option<String>,
+    /// The hash of the text the file holds.
+    pub found: Option<String>,
 }
