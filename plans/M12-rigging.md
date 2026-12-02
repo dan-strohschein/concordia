@@ -1,7 +1,185 @@
 # M12: Rigging v1.0
-Status: Planned (ADR-0016) · Depends on: M2 (animation 2.4, phases and presentation state 2.0, signals 2.0b, FBX skins 2.3d, scripts 2.6, replay 2.8); M1 (gizmos, overlays, picking, the inspector, `capture.screenshot`, goldens); M3 Studio (roster, `studio sync`, per-role budgets); M4 4.10 document transactions reused if it lands first · Detail level: **Outline; needs refinement after M2 2.4** · Estimated effort: ~22 weeks (range 17–28), author plus agents
+Status: Refined (12.0 approved 2026-12-02: R1–R20; wave 1 next) (ADR-0016) · Depends on: M2 (animation 2.4, phases and presentation state 2.0, signals 2.0b, FBX skins 2.3d, scripts 2.6, replay 2.8); M1 (gizmos, overlays, picking, the inspector, `capture.screenshot`, goldens); M3 Studio (roster, `studio sync`, per-role budgets); M4 4.10 document transactions reused if it lands first · Detail level: **Refined (2026-12-02)** · Estimated effort: ~22 weeks (range 17–28), author plus agents
 
 > Outline plan with phase breakdowns and test lists. Refine in phase 12.0, once `concordia-anim` (M2 2.4) exists: reconcile with its skeleton, pose and clip types as built, measure rig evaluation on the reference machine, fix the gate budgets, and settle the open questions.
+
+## Refinement (Phase 12.0, approved by the author 2026-12-02)
+Reconciled with `concordia-anim` (M2 2.4) and M4 4.10 as built, and with M13's plan (§1b). The open questions 1–18 below are answered by R1–R20: each outline recommendation is adopted except OQ8 (decided by M4's D9: reuse `EditOp::Document`) and OQ9 (narrowed by R5). Where this section and the phase text below differ, **this section wins**; each step's As built records what was built.
+
+### 1. Gaps between the outline and the code (with evidence)
+| # | The outline assumes | The code has | Effect on M12 |
+|---|---|---|---|
+| G1 | A `PoseProcessor` seam after the anim graph (M2 cross-reference note, `plans/M2-port-begins.md:4989`) | None. `anim.sample` writes `Pose` in **`FrameEnd`** (`crates/concordia-anim/src/processors.rs:68-96`); `anim.attach` runs `.after(SAMPLE)` (`attach.rs:36-42`). Terra has both `.after` and `.before` (`concordia-terra/src/processor.rs:242,249`) | The seam is schedule order (R1). Simulation rigs run in `FrameEnd`, not `PostPhysics` |
+| G2 | A render or presentation pose that Presentation rigs write | None. The renderer skins straight from the hashed `Pose` (`concordia-render/src/extract.rs:318,331`) and interpolates it between ticks (`scene_cache.rs:196`). Presentation-only components and `check_presentation` exist (`concordia-terra/src/schedule.rs:417-455`, `World::register_presentation`) | A new presentation-only `PresentedPose`, which the renderer prefers (R2) |
+| G3 | "Edit-world display": the renderer evaluates rigs in edit views | The edit world has no poses and no `AnimLibrary` (resource is play-only, ADR-0074; `concordia-app/tests/anim.rs:197` relies on bind pose in edit) | A pose-source seam for edit views (R3) |
+| G4 | No document ops; 12.8 adds `EditOp::SetDocument { before: Blake3 }` | **Exists** since M4 4.10c: `EditOp::Document { path, before: Option<String>, after: Option<String> }` (`concordia-command/src/op.rs:50-59`), `Documents` trait (`documents.rs:8`), `Engine::write_text` (`concordia-api/src/engine.rs:313-332`), conflict → `TxnConflict` (`map.rs:170-174`); users: `graph.apply`, cloth, fracture | 12.8 shrinks to three fixes (R4): undo/redo don't re-import (`methods/txn.rs` has no hook); a mixed transaction can be half-reverted (`apply.rs:141-146`); the conflict names no hashes |
+| G5 | Clip channels addressable by bone name | Yes: `Channel.target_name` (`concordia-assets/src/data.rs:317`), `BoundClip::bind` binds by name. No text clip format; FBX bakes to Linear keys only | `.clip.ron` bakes to `ClipData` with `target_name`s; no runtime change |
+| G6 | "`concordia-anim` registers the clip importer that bakes" | Baking needs the rig, and anim must never depend on rig | Inverted dependency: a `ClipBaker` trait in anim, implemented by rig (R7) |
+| G7 | Custom units "through native modules and Evolve plugins" | `concordia-evolve` does not exist (`plans/M6-evolve-plugins.md:43`); native modules speak a C ABI (`concordia-script-abi`) | Rust units registered on the module only; project-level units go to M6 (R5) |
+| G8 | The `concordia://rig/units` resource from the module | MCP resources are a fixed list (`concordia-mcp/src/resources.rs:17-79`); `EngineModule` has no resource hook (`concordia-api/src/module.rs:16`) | Add an `EngineModule::resources` hook (R6) |
+| G9 | Replay fingerprints of rigs | The hook exists (`module.rs:42`, `Fingerprint`), implemented by input, scripts and replay; anim implements none | The rig module implements it (12.6b) |
+| G10 | Gizmo and pick learn control targets | Entity only: `GizmoParams.entity` (`concordia-render/src/gizmo.rs:49`), pick returns `{entity, distance}` (`module.rs:881-933`); a skeleton overlay already exists (`overlay.rs:86,339`) | Additive fields (R10); the rig overlay sits next to `skeleton_lines` |
+| G11 | Inspector `RigInstance` widget | Widgets come from reflection (`editor/ui/src/inspector/widgets.ts`); the only custom inspector is `MaterialInspector.tsx` (`Inspector.tsx:37-41`); vitest `FakeEngine` (`editor/ui/tests/unit/support/engine.ts`) | A per-component branch in `Inspector.tsx:81-99` |
+| G12 | Budget files `tests/perf/budgets/m12-*.budget.ron` | `BudgetFile` is GPU-only (`concordia-perf/src/budget.rs:25`); CPU work uses criterion with `BASELINE.md`, `perf_smoke_*` and reference-only `#[ignore]` tests (`concordia-cluster/tests/throughput.rs`) | No CPU budget files (R9) |
+| G13 | Fixture characters "generated by a Rust fixture builder, committed as `.glb`" | No Rust builder makes skinned `.glb`. `concordia-gen::write_glb` (`crates/concordia-gen/src/glb.rs:74`) writes JOINTS/WEIGHTS but no skins or animations. The 17-bone FBX character comes from Blender (`tools/fixtures/make_fbx.py`) | Extend `write_glb` with skins and clips (R8) |
+| G14 | Ground probe through `physics.raycast` | `PhysicsQueries` is a play **resource struct** (`concordia-physics/src/module.rs:32`, `raycast` :41); callers `concordia-ai/src/perception.rs:132`, `concordia-nav/src/click.rs:67` | A `RigWorld` trait with an adapter over `PhysicsQueries` (R11) |
+| G15 | Scripts drive controls by name (ADR-0062) | Scripts write whole components; `BTreeMap<String,T>` is supported (`reflect/src/info.rs:177`); the conformance suite has no map case | Add a map-field conformance case in 12.6b |
+| G16 | Animator: about 23 tools against 22k | 24 tools, ≈18.7k against **50k** (ADR-0073 l.57; `concordia-mcp/tests/role_tool_budget.rs:15,136`); no `txn_*` in scope | Adding about 11 tools fits; no rigger role (OQ11 stands) |
+| G17 | Spike 3 (do document ops exist?) | Answered by G4 | Spike retired |
+| G18 | No IK or constraint code | Confirmed: none in the workspace. Hermite is in `concordia-anim/src/clip.rs:285`, slerp is glam's | The 12.10 curves reuse the anim Hermite helper |
+
+### 1b. Overlap with M13 (Advanced Godot features, `plans/M13-advanced-godot-features.md`)
+M13 is planned and not started. Its outline also needs refinement after 2.4, and it changes the same crate (`concordia-anim`, `concordia-assets::anim_graph`). Five places overlap. Without a rule for each, one milestone redoes or breaks the other's work:
+
+| # | M13 does | M12 would have done | Rework risk | Resolution (R16–R20) |
+|---|---|---|---|---|
+| X1 | 13.1 `FadeCurve::Curve(points)`: cubic Hermite with left and right tangents per point, holding outside the points | 12.10a: Hermite key curves with `Auto`/`Flat`/`User(in,out)` tangents. A Hermite already exists for glTF (`concordia-anim/src/clip.rs:285`, private) | Three Hermite implementations | **R16**: one `concordia-anim::curve` module, built in 12.10a. It offers a keyed scalar curve over an `f32` domain, tangent modes (`Auto` clamped, `Flat`, `User(in, out)` slopes), hold-outside, and a shared Hermite basis, which the glTF sampler is refactored onto (same tests). 13.1's `FadeCurve::Curve` becomes a thin wrapper (points on 0..=1 with `User` tangents). Its tests are written now, so M13 reuses rather than rebuilds |
+| X2 | 13.3 additive blend on `Pose` (rest-relative offset, weighted, filtered) | Constraint weights, pose-library blending and `BlendTransforms` all need per-bone lerp and slerp. `blend_bone` exists (`pose.rs:49`, private) | A duplicated transform blend in `concordia-rig` | **R17**: 12.2 makes `concordia-anim`'s per-bone transform math public (`blend_bone` → `pub fn blend_transform`) and `concordia-rig` uses it. M12 adds **no additive pose op**: that stays M13's, so M13 owns `pose.rs`'s additive API with no M12 version to reconcile |
+| X3 | `.animgraph.ron` **version 2** (new fields on `OneShot`, `TransitionInput`, `StateTransition`, `FadeCurve`; v1 compatibility rules, ADR-0281) and new `NodeState` fields | 12.10b "live playback: 2.4's clip node samples control channels into `RigInstance.controls`", which means changing the graph's clip node and its evaluator | Two format bumps and two concurrent edits of `graph.rs`/`graph_eval.rs`/`graph_player.rs` | **R18**: **M12 makes no change to `.animgraph.ron`, `graph.rs`, `graph_eval.rs` or `graph_player.rs`**. Live control playback is a rig-side `RigClipPlayer { clip, time, speed, looping, weight }` component in `concordia-rig`, reusing anim's `advance()` (`player.rs`) and the 12.10a curves. Layering over a graph-driven body comes from the rig running after `anim.sample`. Blending control clips *inside* graphs moves to the backlog, to be revisited after M13's v2 |
+| X4 | Gate fixtures "from the Blender fixture script" (`tools/fixtures/make_fbx.py`) | R8: a Rust skinned-`.glb` builder | Two fixture pipelines | **R19**: M13's 13.0 refinement uses M12's builder (`write_glb` with skins and clips, `tests/src/rig_fixtures.rs`) for its fixtures. Noted in M13's plan now; M13 doesn't need Blender in CI |
+| X5 | 13.6 widens the animator's `concordia-animation-graphs` skill, regenerates editor schemas and updates the studio snapshots | 12.14 widens the animator's scope, adds a new skill `concordia-rig-and-keyframe` and regenerates schemas | Merge conflicts on the same roster file, snapshots and generated schemas | **R20**: **M13 runs after M12** (before M5's AnimationTree phase, as its OQ1 wants). Once M12 merges 12.10a (curves) and 12.2 (public pose math), M13's code has no conflict with M12's, but its roster, schema and snapshot edits would. Sequencing avoids it at no cost: M5 isn't scheduled yet. M12 keeps its rig content in its own skill, never in the graph skill |
+
+Not overlapping (checked): M13's expression grammar (ADR-0280), since rigs have math units and no expressions (outline risk row: "no loops or branches in rig files"); M13's `SimRng`-derived delays; the Godot oracle. M13's dependency list still names `anim.set_param` / `anim.travel`, which 2.4.3 dropped for `component.patch` (ADR-0075). The lead notes that in M13's plan for its refinement, and M12 doesn't touch it.
+
+**Plans PR additions:** cross-reference notes in `plans/M13-advanced-godot-features.md`: 13.1 builds on `concordia-anim::curve` (R16); 13.3 owns the additive op (R17); M12 leaves the graph format and evaluator untouched (R18); fixtures come from M12's builder (R19); it runs after M12 (R20); and the stale `anim.set_param` note. Plus a backlog row: "control clips blended inside anim graphs (after M13 v2)".
+
+### 2. Decisions (approved by the author 2026-12-02; each with the lead's reason)
+The outline's open questions 1–18: **adopt each recommendation as written**, except OQ8 (already decided by M4's D9: reuse `EditOp::Document`) and OQ9 (narrowed by R5). OQ15 and OQ16 stay notes for M5 and M8.
+
+- **R1 The seam is schedule order, not a `PoseProcessor` trait.** `rig.solve` (Simulation) runs in `FrameEnd`, `.after("anim.sample").before("anim.attach")`, and writes `Pose`. *Why:* Terra's ordering already is the abstraction, so a trait would be a second mechanism (rule 3). `FrameEnd` is where the pose exists, which keeps attachments right and anim free of any rig dependency. This amends the outline's "PostPhysics" (ADR-0262).
+- **R2 `PresentedPose` (presentation-only, in `concordia-anim`).** `rig.present` runs in `Presentation` and writes it; the renderer skins `PresentedPose` when present and `Pose` otherwise, with the same tick interpolation. *Why:* ADR-0063 checks then stop simulation from reading it (`check_presentation`), and it stays out of the hash.
+- **R3 Edit-world poses through a `PoseSource` trait in `concordia-anim`.** The renderer asks it for edit views; the rig module implements it, solving edit-world `RigInstance`s from skeletons it loads from `AssetDb`. Nothing is journaled or hashed. *Why:* a control drag shows the solved pose at once, without making `AnimLibrary` exist in the edit world.
+- **R4 Reuse M4's document ops; 12.8 is three fixes in `concordia-command` and `concordia-api`:**
+  - undo and redo of a document op re-import it and fire the same reload as a commit;
+  - a mixed transaction reverts all-or-nothing (a pre-existing bug, fixed with a test);
+  - `TxnConflict`'s `error.data` names the path and both BLAKE3 hashes, with no new error code.
+  *Why:* one mechanism (the outline's own risk row). ADR-0263 is not written; the record goes in ADR-0262 as an addendum note.
+- **R5 Custom units are Rust `RigUnit`s registered with `RigModule::with_units`** (engine crates, tests, a project's app crate). Units from native modules or Evolve plugins move to M6, and WASM units stay deferred (OQ9). Each custom unit's fingerprint is BLAKE3 of its descriptor plus a declared `version`. *Why:* Evolve doesn't exist, the native tier is a C ABI, and linked Rust code has no hashable source.
+- **R6 Add `EngineModule::resources()`** (URI, MIME type, a reader); `concordia-mcp` lists and dispatches module resources after its fixed list. *Why:* the unit catalogue stays a zero-budget resource, and it extends through a trait instead of hard-coding rig in the MCP crate.
+- **R7 `ClipBaker` trait in `concordia-anim`.** Anim owns the `.clip.ron` model, curves and the importer; the importer bakes a clip that names a rig through the injected baker, which the rig module supplies. A project without `[rig]` that imports a rig clip gets a diagnostic. *Why:* this keeps the "anim never depends on rig" rule.
+- **R8 Fixtures come from Rust:** extend `concordia-gen::write_glb` with skins, inverse binds and animation channels, then add `tests/src/rig_fixtures.rs` (mannequin with 22 bones and fingers, strider, reed, crane) to write committed `.glb` files into `examples/m12-rig/`, CC0. *Why:* rule 3, deterministic, no Blender in CI; the 17-bone FBX character lacks fingers and the three-bone neck.
+- **R9 Perf (gate item 8):**
+  - Criterion benches with `crates/concordia-rig/benches/BASELINE.md`.
+  - `m12_rig_perf.rs` runs in release in a solo window and judges each bar with `known_gap::judge`: misses are recorded with a margin and the work goes to M7 (a new 7.0i "rig evaluation budgets").
+  - Off the reference machine its verdict is `NotReference`.
+  - The M3 Pro run goes on the deferred-to-perf list.
+  - There are no `tests/perf/budgets/m12-*` files; the format is GPU-only.
+  *Why:* this matches how M10 and M11 handled perf, and the CPU budget format would be new scope.
+- **R10 Gizmo and pick, additively:** `GizmoParams.control: Option<String>` drags in the control's space through the existing move, rotate and scale math; `viewport.pick` gains `control: Option<{entity, control}>`, which hits before meshes. Without a rig, results are unchanged.
+- **R11 `GroundProbe` through a `RigWorld` trait**, with an adapter over the `PhysicsQueries` play resource and none without physics (the outline's behaviour). `concordia-rig` takes an optional dependency on `concordia-physics`, as ai and nav do.
+- **R12 Goldens:** `tests/golden/m12_rig/` starts from Vulkan actuals. The lead adds them only after the author blesses them on the review page, and each one goes on the pre-release list for a Metal re-bless.
+- **R13 The crate scaffold goes in the plans PR:** an empty `concordia-rig` (`just new-crate`), with module stubs, `AGENTS.md`, `README.md` and the workspace member, so wave-1 implementers don't collide on `Cargo.toml`.
+- **R14 The live gate (`just gate-live M12`)** is written but never run by an agent; it goes on the deferred list for the author.
+- **R16–R20 (M13 overlap):** see §1b. One curve module that M13 reuses; public pose math, with the additive op left to M13; no `.animgraph.ron` or graph-evaluator change in M12 (`RigClipPlayer` instead); M13 uses M12's fixture builder; M13 runs after M12. *Why:* every shared piece gets built once by whichever milestone needs it first, in the shape the second one needs, and the two never edit the graph format or evaluator at the same time.
+- **R15 Phase 12.4 splits** into 12.4a (pure orientation solvers) and 12.4b (the units over the evaluator), and **12.10 into** 12.10a (format and curves) and 12.10b (methods, preview, live playback), so they run in parallel.
+
+### 3. Steps in waves (≤ 4 parallel; tests listed first, written failing first)
+Wave 0 (the lead): the plans PR, with the approvals, the README row, the R13 scaffold, ADR-0260/0261/0262/0264 stubs (Proposed) and the 7.0i stub in M7.
+
+**Wave 1**
+- **12.0a Fixtures and gate shells** (`m12/12.0a-fixtures`):
+  - Tests: `write_glb_round_trips_a_skin_and_clip` (through `concordia-import-gltf`), `rig_fixtures_are_deterministic`, `m12_gate_scenes_load_headless`; the `tests/gates/m12_*.rs` shells, failing.
+  - Work: R8, the scenes in `examples/m12-rig/`.
+- **12.1 Rig format and validation** (`m12/12.1-format`):
+  - Tests: the outline's 10.
+  - Work: every built-in `Unit` variant (12.2–12.4) with its descriptor (inputs, outputs, types, pure, invertible, doc) declared here, so validation is complete; `RigImporter`.
+- **12.3 IK solvers** (`m12/12.3-ik`):
+  - Tests: the outline's 13, with the Python reference committed beside them.
+  - Work: `solve::{two_bone, fabrik, ccd}`, pure.
+- **12.4a Orientation solvers** (`m12/12.4a-orient`):
+  - Tests: `aim_points_the_axis_at_the_target`, `aim_up_axis_resolves_the_roll`, `look_at_distributes_rotation_by_weights`, `look_at_clamps_to_the_cone_limit`, `swing_twist_limit_matches_reference_decomposition`.
+  - Work: the pure functions in `solve`.
+
+**Wave 2**
+- **12.2 Compiler and evaluator** (needs 12.1):
+  - Tests: the outline's 8.
+  - Work: the `RigUnit` trait goes here, so built-ins take the single path; the core and math units; `RigStats`.
+  - Work: make anim's per-bone blend public and reuse it (R17).
+- **12.6a Anim and render seams** (independent; R1–R3):
+  - Tests: `presented_pose_is_skinned_in_place_of_pose`, `presented_pose_never_changes_world_hash`, `simulation_processor_reading_presented_pose_is_a_schedule_error`, `edit_view_uses_the_pose_source`, `no_pose_source_renders_byte_identical_to_before`.
+- **12.8 Document-op fixes** (R4):
+  - Tests: the outline's 7, retargeted to `EditOp::Document`, plus `mixed_transaction_reverts_all_or_nothing`, `undo_of_a_document_edit_reimports_it` and `conflict_names_both_hashes`.
+- **12.10a Clip format and curves** (in anim; R16):
+  - Tests first, for the curve: `curve_user_tangents_match_hand_computed_hermite` (unequal spacing, which is M13 13.1's case) and `curve_holds_outside_its_keys`; the glTF cubic tests stay green on the shared basis.
+  - Then `clip_roundtrips_canonically`, `clip_text_is_canonical_after_any_edit`, `cubic_auto_tangents_never_overshoot_between_equal_keys`, `constant_linear_and_cubic_sample_to_reference_values`, `looping_clip_samples_frame_0_at_the_end`, `unknown_channel_suggests_the_nearest_control`.
+  - Work: the importer for bone-only clips, and the `ClipBaker` trait (R7).
+
+**Wave 3**
+- **12.4b Units over the evaluator** (IK, aim, look-at, constraints, limits, distribute, `GroundProbe` with R11):
+  - Tests: the outline's 12.4 constraint and ground tests, `ik_weight_zero_leaves_the_pose_unchanged` and `ik_weight_one_reaches_the_target`, `solver_stops_at_tolerance_or_max_iterations`.
+- **12.6b Runtime** (`RigInstance`, `rig.solve` and `rig.present`, the edit pose source, fingerprints, parallel chunks, scripts):
+  - Tests: the outline's 11, plus `script_writes_a_map_field_by_name` (conformance).
+- **12.7 Custom units and the catalogue** (R5, R6):
+  - Tests: the outline's 5, plus `module_resources_are_listed_and_read_over_mcp`.
+- **12.9 Rig methods** (`rig.validate`, `rig.apply`, `rig.evaluate`, CLI):
+  - Tests: the outline's 8.
+
+**Wave 4**
+- **12.5 Setup and backward solve:** the outline's 5 tests.
+- **12.10b Keyframe methods** (`anim.key_set`, `key_get`, `key_delete`, `anim.preview`, live control playback through `RigClipPlayer`, R18):
+  - Tests: the outline's remaining 12.10 tests, plus `control_clip_layers_over_a_graph_driven_pose`.
+  - Constraint: no edits to `graph*.rs` or `.animgraph.ron`.
+- **12.12 Pose library:** the outline's 5 tests.
+- **12.13a Overlay, gizmo and pick** (R10, the rig debug view):
+  - Tests: `control_shapes_golden`, `pick_hits_a_control_before_the_mesh_behind_it`, `control_drag_is_one_undo_step_with_the_human_actor`, `rig_debug_view_golden`, `no_rig_overlay_renders_byte_identical_to_before`.
+
+**Wave 5**
+- **12.11 Baking** (`ClipBaker` implementation, `rig.bake`, key reduction):
+  - Tests: the outline's 7.
+- **12.13b Auto-key and the inspector:**
+  - Tests: `auto_key_drag_writes_keys_at_the_preview_frame`, `rig_instance_inspector_edits_send_component_patch` (vitest), plus the `.rig.ron` dock view.
+- **12.0b Measurements** (solo window; nothing else running):
+  - The spike-2 named-vs-slot cost at 1,000 instances; two-bone, 12-joint FABRIK and CCD, the 30-unit biped and the crowd, single-threaded and on all cores, in release; recorded in the plan.
+  - This fixes item 8's bars and known gaps.
+
+**Wave 6**
+- **12.14 Studio animator:**
+  - Tests: the outline's 5.
+  - Work: scope +`rig_*`, `anim_key_*`, `anim_preview`, `txn_undo`; the `concordia-rig-and-keyframe` skill; `[rig]` in `concordia new`, `studio init` and the budget test's `MODULES`.
+- **12.15 Gate** (the lead, then one implementer if fixes are needed).
+
+### 4. The gate
+`just gate-tests M12` runs `m12_rig.rs` and `m12_rig_perf.rs` on `examples/m12-rig/` (mannequin, strider, reed, crane, crowd). It asserts the outline's items 1–9, amended:
+- **Item 4:** the strider runs in `FrameEnd` Simulation mode (R1): its hashes are equal at 1 and 8 threads and under replay, a changed rig refuses the replay, and the reed changes no hash.
+- **Item 7:** mean FLIP ≤ 0.01 against goldens the author blessed (R12), on Linux/Vulkan with strict validation.
+- **Item 8:** perf under R9; misses become known gaps judged by measured value plus margin, and the fixes go to M7 7.0i.
+
+At the milestone's end: `just check full` once, then `just gate-tests M12` green on Linux/Vulkan (`CONCORDIA_BACKEND=vulkan CONCORDIA_REQUIRE_VULKAN=1 CONCORDIA_REQUIRE_GPU=0 CONCORDIA_VULKAN_VALIDATION=strict`), then `just mutants` over the pending file. The live gate and the M3 Pro perf go on the deferred list; the Metal re-blesses and a Metal `just gate M12` go on the pre-release list.
+
+### 5. Operating rules (the author's; firm; in every brief)
+**Team and roles**
+- Opus implementers, one worktree each from `main`, on branch `m12/12.<n>-<slug>`. One PR per step, never stacked, squash-merged.
+- Implementers write As built entries and "Decisions" with reasons. They never edit Status lines.
+
+**The lead's loop after each step**
+- `check-runner` with the step's scoped tests; then `mutant-author` into `target/pending-mutants/M12.json`, run at once.
+- Every survivor gets a test or is argued equivalent. Then the lead labels with `gh api … labels[]=m12-ready`.
+- The watcher `target/m12/ci-watch.sh` runs in the background. On a failure: `ci-triage`, the fix goes to the implementer, then the lead relabels and restart the watcher.
+- The lead alone edits the Status lines and `plans/M7-terra.md`.
+- The lead closes finished agents (TaskStop leftovers).
+- `memory/m12-resume-state.md` stays current, the lead commits regularly and checks in with the author every 10 minutes while work is active.
+
+**Testing**
+- TDD with failing tests first; never weaken a test.
+- Scoped nextest filters only. The whole suite runs once, at the end.
+- Missed bars become known gaps, with the fixes in M7. Mac-only checks go on the pre-release list.
+- Perf runs only when exactly one agent is running.
+
+**Builds and machine limits**
+- Every cargo, just and nextest run goes through `cgate`, in the background (4 × 24 GB inside 50 GB). Exit 137 means re-run narrower. Never `--no-capture` on a whole suite.
+- `RUSTC_WRAPPER=sccache`. Each worktree's `target/` symlinks `toolchain`, `gltf-sample-assets`, `wasm-fixtures`, `native-fixtures` and `test-shader-ddc`.
+- `SLANG_DIR=<main checkout>/target/toolchain/slang/2026.22`.
+- squire, cartograph and `.aidocs` first; `.aid` files updated in the same PR.
+- `git commit -s` under the noreply identity, staging explicit paths. Commits end with the Co-Authored-By line; PR bodies end with the Claude Code line.
+
+**Disk**
+- Remove nothing until M12 ends. At 20 GB free, stop and ask the author.
+- Cleanup at the end: worktrees and merged `m12/*` branches, then `just prune-builds`, then stop the watcher.
+
+**Goldens**
+- Every image goes on one private artifact, "M12 rigging goldens", grouped by step and scene, with FLIP and gap status and before/after views. The lead republishes it after each merge and link it in every PR body.
+- Briefs list the image paths each implementer creates.
+
 
 ## Goal & context
 The engine will play clips and blend them (M2 2.4), but it can't change a pose procedurally, and nothing can be animated without a round trip to Blender. M2 left IK and retargeting out on purpose (M2 non-goals; risks: "no IK/retargeting"). The backlog lists full-body IK "after M2, realistically after M4".
