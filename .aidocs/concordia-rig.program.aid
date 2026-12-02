@@ -1,0 +1,880 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-rig/program
+@lang rust
+@version 0.0.0
+@purpose The rig compiler (bind, resolve, schedule, slots) and the evaluator (12.2, ADR-0260)
+@depends [concordia-anim, concordia-rig, concordia-rig/unit, concordia-rig/validate, concordia-scene]
+@aid_version 0.2
+
+---
+
+@type SpaceRef
+@kind enum
+@purpose Where a control's value lives, resolved to slots
+@variants
+  | World — World space
+  | Root — The skeleton's root (component space)
+  | Bone(usize) — Relative to a bone
+  | Control(usize) — Relative to another control
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-rig/src/program/binding.rs
+@source_line 13
+
+---
+
+@type ControlSpec
+@kind struct
+@purpose A control, bound
+@fields
+  name: str
+  kind: ControlValue
+  space: SpaceRef
+  limits: (Value, Value)?
+  initial: Value
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-rig/src/program/binding.rs
+@source_line 26
+
+---
+
+@type ParamSpec
+@kind struct
+@purpose A parameter, bound
+@fields
+  name: str
+  default: Value
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-rig/src/program/binding.rs
+@source_line 36
+
+---
+
+@type Hierarchy
+@kind struct
+@purpose The skeleton's topology: children, and each bone's subtree as a span of a preorder walk
+@fields
+  children: [[usize]]
+  preorder: [usize]
+  span: [(usize, usize)]
+@methods of, subtree
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-rig/src/program/binding.rs
+@source_line 43
+
+---
+
+@fn Hierarchy.of
+@sig (skeleton: Skeleton) -> Hierarchy
+@calls [concordia-anim.Skeleton.len, concordia-anim.Skeleton.joints, Walk.visit]
+@source_file crates/concordia-rig/src/program/binding.rs
+@source_line 50
+
+---
+
+@fn Hierarchy.subtree
+@purpose Bone `j` and every bone below it
+@sig (self, j: usize) -> [usize]
+@source_file crates/concordia-rig/src/program/binding.rs
+@source_line 77
+
+---
+
+@type Walk
+@kind struct
+@fields
+  children: [[usize]]
+  preorder: [usize]
+  span: [(usize, usize)]
+@methods visit
+@source_file crates/concordia-rig/src/program/binding.rs
+@source_line 83
+
+---
+
+@fn Walk.visit
+@sig (mut self, j: usize) -> None
+@source_file crates/concordia-rig/src/program/binding.rs
+@source_line 90
+
+---
+
+@type Binding
+@kind struct
+@purpose Everything a program binds once; frames share it
+@fields
+  skeleton: Skeleton
+  hierarchy: Hierarchy
+  controls: [ControlSpec]
+  params: [ParamSpec]
+@methods new, control, param, bone
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-rig/src/program/binding.rs
+@source_line 102
+
+---
+
+@fn Binding.new
+@purpose Binds `rig`'s controls and parameters (validated) to `skeleton`
+@sig (rig: Rig, skeleton: Skeleton) -> Binding ! RigError
+@calls [space_ref, zero, Hierarchy.of]
+@source_file crates/concordia-rig/src/program/binding.rs
+@source_line 111
+
+---
+
+@fn Binding.control
+@purpose The slot of control `name`
+@sig (self, name: str) -> usize?
+@source_file crates/concordia-rig/src/program/binding.rs
+@source_line 143
+
+---
+
+@fn Binding.param
+@purpose The slot of parameter `name`
+@sig (self, name: str) -> usize?
+@source_file crates/concordia-rig/src/program/binding.rs
+@source_line 150
+
+---
+
+@fn Binding.bone
+@purpose The index of bone `name`
+@sig (self, name: str) -> usize ! RigError
+@calls [concordia-anim.Skeleton.index_of, unresolved]
+@source_file crates/concordia-rig/src/program/binding.rs
+@source_line 157
+
+---
+
+@type CompiledUnit
+@kind struct
+@purpose One unit, built: its implementation and where its operands and output registers are
+@fields
+  name: str
+  imp: Arc[dyn RigUnit]
+  inputs: Range[usize]
+  outputs: Range[usize]
+@source_file crates/concordia-rig/src/program/build.rs
+@source_line 18
+
+---
+
+@type Built
+@kind struct
+@purpose A program's parts
+@fields
+  units: [CompiledUnit]
+  operands: [Operand]
+  outputs: [Register]
+  registers: [Value]
+  events: [[usize]; 3]
+@source_file crates/concordia-rig/src/program/build.rs
+@source_line 26
+
+---
+
+@type Builder
+@kind struct
+@fields
+  binding: Binding
+  names: [str]
+  types: Types
+  out_ranges: [Range[usize]]
+  out_names: [[str]]
+  operands: [Operand]
+  outputs: [Register]
+  registers: [Value]
+@methods allocate_outputs, resolve_inputs, source, register, unit_index
+@source_file crates/concordia-rig/src/program/build.rs
+@source_line 94
+
+---
+
+@fn Builder.allocate_outputs
+@purpose Gives each of `unit`'s outputs a register, starting at the value of its kind that changes nothing
+@sig (mut self, unit: str, imp: dyn RigUnit) -> None
+@calls [concordia-rig/unit.RigUnit.descriptor, concordia-rig/validate.Types.output_kind]
+@source_file crates/concordia-rig/src/program/build.rs
+@source_line 108
+
+---
+
+@fn Builder.resolve_inputs
+@purpose `unit`'s pin fields as operands, in descriptor order, and the units they read (sorted)
+@sig (mut self, unit: Unit, imp: dyn RigUnit) -> (Range[usize], [usize]) ! RigError
+@calls [concordia-rig/validate.fields, concordia-rig/unit.RigUnit.descriptor, Builder.source]
+@source_file crates/concordia-rig/src/program/build.rs
+@source_line 122
+
+---
+
+@fn Builder.source
+@sig (self, input: Input, deps: [usize]) -> Source ! RigError
+@calls [Binding.param, unresolved, Binding.control, Binding.bone, Builder.unit_index, Builder.register]
+@source_file crates/concordia-rig/src/program/build.rs
+@source_line 145
+
+---
+
+@fn Builder.register
+@sig (self, u: usize, unit: str, output: str) -> usize ! RigError
+@calls [unresolved]
+@source_file crates/concordia-rig/src/program/build.rs
+@source_line 167
+
+---
+
+@fn Builder.unit_index
+@sig (self, name: str) -> usize ! RigError
+@calls [unresolved]
+@source_file crates/concordia-rig/src/program/build.rs
+@source_line 175
+
+---
+
+@type RigError
+@kind enum
+@purpose Why a rig didn't compile, or why a value was refused at the evaluator's boundary
+@variants
+  | Invalid([RigDiagnostic]) — The rig doesn't validate against the skeleton and units: every problem found
+  | NoEvaluator(unit: str, kind: str, fix: str) — A unit type that has no evaluator in this build
+  | Unresolved(what: str, name: str) — A name the validated rig should have resolved (an internal mismatch)
+  | NonFinite(what: str, value: str) — A value with NaN or an infinity
+  | WrongKind(what: str, expected: ControlValue, found: ControlValue) — A value of the wrong kind
+  | ZeroRotation(what: str) — A rotation of zero length
+  | PoseSize(expected: usize, got: usize) — A pose with the wrong number of bones
+  | SingularWorld — A world transform that can't be inverted
+  | BadSlot(what: str, index: u32, len: usize) — A slot index from another program
+  | ForeignFrame — A frame made by another program
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-rig/src/program/error.rs
+@source_line 8
+
+---
+
+@type ControlSlot
+@kind newtype
+@purpose A control's slot in a program (`RigProgram::control`)
+@fields
+  0: u32
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 19
+
+---
+
+@type ParamSlot
+@kind newtype
+@purpose A parameter's slot in a program (`RigProgram::param`)
+@fields
+  0: u32
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 23
+
+---
+
+@type Register
+@kind newtype
+@purpose A unit output's register
+@fields
+  0: u32
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 27
+
+---
+
+@type Operand
+@kind newtype
+@purpose Where a unit input reads from, resolved at compile; read it with [`RigFrame::value`]
+@fields
+  0: Source
+@methods is_present
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 31
+
+---
+
+@fn Operand.is_present
+@purpose Whether the input was given (optional inputs may be left out)
+@sig (self) -> bool
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 52
+
+---
+
+@type Source
+@kind enum
+@purpose The resolved source of an input
+@variants
+  | Absent — An optional input left out
+  | Lit(Value) — A literal
+  | Param(usize) — A parameter's slot
+  | Control(usize) — A control's slot (read in component space)
+  | Bone(usize) — A bone's index (its component transform)
+  | Reg(usize) — Another unit's output
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 35
+
+---
+
+@type RigFrame
+@kind struct
+@purpose One rig instance's working state: the pose being solved, controls, parameters, registers and the last evaluation's stats
+@fields
+  binding: Arc[Binding]
+  pose: Pose
+  cache: PoseCache
+  world: Mat4
+  world_inv: Mat4
+  controls: [Value]
+  params: [Value]
+  registers: [Value]
+  stats: RigStats
+  current: u32
+@methods new, belongs_to, pose, set_pose, set_world, control, set_control, param, set_param, stats, value, f32, vec3, rotation, transform, position, set_output, record_solver, begin, enter, param_value, bone, set_bone, local_for, write_local, model, control_component, store_control, space_matrix
+@implements [Debug, Clone]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 60
+
+---
+
+@fn RigFrame.new
+@purpose A frame at the rest pose, with initial controls, default parameters and `registers`
+@sig (binding: Arc[Binding], registers: [Value], solvers: usize) -> RigFrame
+@calls [concordia-anim.Skeleton.rest_pose, PoseCache.new]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 75
+
+---
+
+@fn RigFrame.belongs_to
+@purpose Whether this frame was made for `binding`
+@sig (self, binding: Arc[Binding]) -> bool
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 98
+
+---
+
+@fn RigFrame.pose
+@purpose The pose: the input until evaluated, then the solved pose (local transforms)
+@sig (self) -> Pose
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 103
+
+---
+
+@fn RigFrame.set_pose
+@purpose Sets the input pose (local transforms, one per bone, all finite), reusing storage
+@sig (mut self, pose: Pose) -> None ! RigError
+@calls [transform_is_finite, concordia-anim.Skeleton.joints, PoseCache.invalidate_all]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 108
+
+---
+
+@fn RigFrame.set_world
+@purpose Sets where component space sits in the world (finite, invertible)
+@sig (mut self, world: Transform) -> None ! RigError
+@calls [transform_is_finite, concordia-anim.transform_matrix, inverse]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 134
+
+---
+
+@fn RigFrame.control
+@purpose A control's value, in its own space
+@sig (self, slot: ControlSlot) -> Value?
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 146
+
+---
+
+@fn RigFrame.set_control
+@purpose Sets a control's value, in its own space: of the control's kind, finite, rotations of non-zero length (normalized);...
+@sig (mut self, slot: ControlSlot, value: Value) -> None ! RigError
+@calls [admit, refused]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 152
+
+---
+
+@fn RigFrame.param
+@purpose A parameter's value
+@sig (self, slot: ParamSlot) -> Value?
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 167
+
+---
+
+@fn RigFrame.set_param
+@purpose Sets a parameter: of its default's kind, finite, rotations of non-zero length
+@sig (mut self, slot: ParamSlot, value: Value) -> None ! RigError
+@calls [admit, refused]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 172
+
+---
+
+@fn RigFrame.stats
+@purpose What the last evaluation did
+@sig (self) -> RigStats
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 187
+
+---
+
+@fn RigFrame.value
+@purpose An input's value (`None`: an optional input left out)
+@sig (mut self, input: Operand) -> Value?
+@calls [RigFrame.control_component, RigFrame.bone]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 192
+
+---
+
+@fn RigFrame.f32
+@purpose A number input (0 if it isn't one)
+@sig (mut self, input: Operand) -> f32
+@calls [RigFrame.value]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 204
+
+---
+
+@fn RigFrame.vec3
+@purpose A vector input (zero if it isn't one)
+@sig (mut self, input: Operand) -> Vec3
+@calls [RigFrame.value]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 212
+
+---
+
+@fn RigFrame.rotation
+@purpose A rotation input (identity if it isn't one)
+@sig (mut self, input: Operand) -> Quat
+@calls [RigFrame.value]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 220
+
+---
+
+@fn RigFrame.transform
+@purpose A transform input (identity if it isn't one)
+@sig (mut self, input: Operand) -> Transform
+@calls [RigFrame.value, concordia-scene.Transform.default]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 228
+
+---
+
+@fn RigFrame.position
+@purpose A position input: a vector, or a transform's translation (zero otherwise)
+@sig (mut self, input: Operand) -> Vec3
+@calls [RigFrame.value]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 236
+
+---
+
+@fn RigFrame.set_output
+@purpose Writes a unit output
+@sig (mut self, output: Register, value: Value) -> None
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 245
+
+---
+
+@fn RigFrame.record_solver
+@purpose Records the running solver's result in the stats
+@sig (mut self, iterations: u32, reach_error: f32, converged: bool) -> None
+@calls [RigStats.record]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 252
+
+---
+
+@fn RigFrame.begin
+@purpose Starts an evaluation: clears the stats
+@sig (mut self) -> None
+@calls [RigStats.clear]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 262
+
+---
+
+@fn RigFrame.enter
+@purpose Marks unit `unit` as running
+@sig (mut self, unit: u32) -> None
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 267
+
+---
+
+@fn RigFrame.param_value
+@purpose A parameter's value by index
+@sig (self, p: usize) -> Value
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 273
+
+---
+
+@fn RigFrame.bone
+@purpose Bone `j`'s transform in `space`
+@sig (mut self, j: usize, space: PoseSpace) -> Transform
+@calls [concordia-anim.matrix_transform, RigFrame.model]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 278
+
+---
+
+@fn RigFrame.set_bone
+@purpose Moves bone `j` `weight` of the way to `value` (in `space`); with `propagate` off its children keep their component...
+@sig (mut self, j: usize, space: PoseSpace, value: Transform, weight: f32, propagate: bool) -> None
+@calls [transform_is_finite, blend, RigFrame.bone, concordia-anim.transform_matrix, RigFrame.local_for, RigFrame.write_local]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 288
+
+---
+
+@fn RigFrame.local_for
+@purpose The local transform that puts bone `j` at component matrix `m` (`None`: its parent frame is singular)
+@sig (mut self, j: usize, m: Mat4) -> Transform?
+@calls [PoseCache.parent_frame, concordia-anim.matrix_transform, inverse]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 322
+
+---
+
+@fn RigFrame.write_local
+@purpose Writes bone `j`'s local transform; without `propagate`, its children are re-parented so their component matrices...
+@sig (mut self, j: usize, local: Transform, propagate: bool) -> None
+@calls [RigFrame.model, PoseCache.invalidate, RigFrame.local_for]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 329
+
+---
+
+@fn RigFrame.model
+@sig (mut self, j: usize) -> Mat4
+@calls [PoseCache.model]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 353
+
+---
+
+@fn RigFrame.control_component
+@purpose Control `c`'s value in component space
+@sig (mut self, c: usize) -> Value
+@calls [RigFrame.space_matrix, apply]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 358
+
+---
+
+@fn RigFrame.store_control
+@purpose Stores `value` (in component space) into control `c`, in the control's own space; a value that is refused or can't...
+@sig (mut self, c: usize, value: Value) -> None
+@calls [RigFrame.space_matrix, inverse, apply, admit]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 368
+
+---
+
+@fn RigFrame.space_matrix
+@purpose The component matrix of `space` (`None`: the root, the identity)
+@sig (mut self, space: SpaceRef) -> Mat4?
+@calls [RigFrame.model, value_matrix, RigFrame.control_component]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 382
+
+---
+
+@type PoseCache
+@kind struct
+@purpose Each bone's component matrix and whether it is current; scratch space sized once
+@fields
+  model: [Mat4]
+  valid: [bool]
+  chain: [usize]
+  saved: [Mat4]
+@methods new, invalidate_all, invalidate, model, parent_frame
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-rig/src/program/pose_cache.rs
+@source_line 14
+
+---
+
+@fn PoseCache.new
+@purpose A cache for `bones` bones, all stale
+@sig (bones: usize) -> PoseCache
+@source_file crates/concordia-rig/src/program/pose_cache.rs
+@source_line 23
+
+---
+
+@fn PoseCache.invalidate_all
+@purpose Marks every bone stale (a new input pose)
+@sig (mut self) -> None
+@source_file crates/concordia-rig/src/program/pose_cache.rs
+@source_line 33
+
+---
+
+@fn PoseCache.invalidate
+@purpose Marks bone `j` and its subtree stale (its local transform changed)
+@sig (mut self, binding: Binding, j: usize) -> None
+@calls [Hierarchy.subtree]
+@source_file crates/concordia-rig/src/program/pose_cache.rs
+@source_line 38
+
+---
+
+@fn PoseCache.model
+@purpose Bone `j`'s component matrix, computing the stale part of its chain from the root down
+@sig (mut self, binding: Binding, bones: [Transform], j: usize) -> Mat4
+@calls [parent, concordia-anim.Skeleton.joint_matrix]
+@source_file crates/concordia-rig/src/program/pose_cache.rs
+@source_line 45
+
+---
+
+@fn PoseCache.parent_frame
+@purpose The matrix bone `j`'s local transform is relative to: its parent's component matrix times its fixed offset
+@sig (mut self, binding: Binding, bones: [Transform], j: usize) -> Mat4
+@calls [parent, PoseCache.model, concordia-anim.Skeleton.joints]
+@source_file crates/concordia-rig/src/program/pose_cache.rs
+@source_line 72
+
+---
+
+@type Order
+@kind struct
+@fields
+  deps: [[usize]]
+  pure: [bool]
+  pulled: [bool]
+  out: [usize]
+@methods pull_deps
+@source_file crates/concordia-rig/src/program/schedule.rs
+@source_line 20
+
+---
+
+@fn Order.pull_deps
+@purpose Emits `u`'s pure dependencies that haven't run, each after its own
+@sig (mut self, u: usize) -> None
+@source_file crates/concordia-rig/src/program/schedule.rs
+@source_line 29
+
+---
+
+@type SolverStats
+@kind struct
+@purpose One solver's result in an evaluation (filled by the IK units, 12.4b).
+@fields
+  unit: u32 — The unit's index (`RigProgram::unit_name`)
+  iterations: u32 — Iterations it ran
+  reach_error: f32 — The tip's distance from its target afterwards, in metres
+  converged: bool — Whether it reached its tolerance
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-rig/src/program/stats.rs
+@source_line 5
+
+---
+
+@type RigStats
+@kind struct
+@purpose What one `RigProgram::evaluate` call did; storage is reused, so reading it allocates nothing
+@fields
+  units_run: u32 — Units run (each pure unit counts once)
+  ik_iterations: u32 — IK iterations, summed over solvers
+  solvers: [SolverStats] — Each solver's result, in the order they ran
+  rejected_writes: u32 — Writes refused because the value wasn't finite or its space couldn't be inverted
+@methods clear, record
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/concordia-rig/src/program/stats.rs
+@source_line 18
+
+---
+
+@fn RigStats.clear
+@purpose Clears the counts, keeping the solver list's storage
+@sig (mut self) -> None
+@source_file crates/concordia-rig/src/program/stats.rs
+@source_line 31
+
+---
+
+@fn RigStats.record
+@purpose Records a solver's result if there is room (there always is for a compiled program)
+@sig (mut self, solver: SolverStats) -> None
+@source_file crates/concordia-rig/src/program/stats.rs
+@source_line 39
+
+---
+
+@type Reject
+@kind enum
+@purpose Why a value was refused (no allocation, so evaluation can use it too)
+@variants
+  | Kind(ControlValue) — The value's kind, which isn't the slot's
+  | NonFinite — NaN or an infinity
+  | ZeroRotation — A zero-length rotation
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-rig/src/program/values.rs
+@source_line 10
+
+---
+
+@fn space_ref
+@sig (space: Space, skeleton: Skeleton, controls: [str]) -> SpaceRef ! RigError
+@calls [concordia-anim.Skeleton.index_of, unresolved]
+@source_file crates/concordia-rig/src/program/binding.rs
+@source_line 164
+
+---
+
+@fn unresolved
+@sig (what: str, name: str) -> RigError
+@source_file crates/concordia-rig/src/program/binding.rs
+@source_line 179
+
+---
+
+@fn zero
+@purpose The value of `kind` that changes nothing: identity or zero
+@sig (kind: ControlValue) -> Value
+@calls [concordia-scene.Transform.default]
+@source_file crates/concordia-rig/src/program/binding.rs
+@source_line 187
+
+---
+
+@fn build
+@purpose Builds `rig` (validated) against `binding`
+@sig (rig: Rig, binding: Binding, catalog: dyn UnitCatalog) -> Built ! RigError
+@calls [concordia-rig/unit.instantiate, concordia-rig/validate.Types.new, Builder.allocate_outputs, Builder.resolve_inputs, Builder.unit_index, schedule]
+@source_file crates/concordia-rig/src/program/build.rs
+@source_line 36
+
+---
+
+@fn first
+@sig (problems: [RigDiagnostic]) -> str
+@source_file crates/concordia-rig/src/program/error.rs
+@source_line 80
+
+---
+
+@fn blend
+@purpose `w` of the way from `a` to `b`, exactly `b` at full weight
+@sig (a: Transform, b: Transform, w: f32) -> Transform
+@calls [concordia-anim.blend_transform]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 393
+
+---
+
+@fn refused
+@sig (reason: Reject, what: str, kind: ControlValue, value: Value) -> RigError
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 401
+
+---
+
+@fn parent
+@sig (binding: Binding, j: usize) -> usize?
+@calls [concordia-anim.Skeleton.joints]
+@source_file crates/concordia-rig/src/program/pose_cache.rs
+@source_line 83
+
+---
+
+@fn schedule
+@purpose The order to run one event in
+@sig (list: [usize], deps: [[usize]], pure: [bool]) -> [usize]
+@calls [Order.pull_deps]
+@source_file crates/concordia-rig/src/program/schedule.rs
+@source_line 6
+
+---
+
+@fn admit
+@purpose `value` as a slot of `kind` stores it: finite, rotations normalized, within `limits`
+@sig (kind: ControlValue, limits: (Value, Value)?, value: Value) -> Value ! Reject
+@calls [concordia-rig.Value.kind, is_finite, normalized, clamp]
+@source_file crates/concordia-rig/src/program/values.rs
+@source_line 20
+
+---
+
+@fn is_finite
+@purpose Whether every number in `value` is finite
+@sig (value: Value) -> bool
+@calls [transform_is_finite]
+@source_file crates/concordia-rig/src/program/values.rs
+@source_line 36
+
+---
+
+@fn transform_is_finite
+@purpose Whether every number in `t` is finite
+@sig (t: Transform) -> bool
+@source_file crates/concordia-rig/src/program/values.rs
+@source_line 47
+
+---
+
+@fn normalized
+@sig (value: Value) -> Value ! Reject
+@calls [unit]
+@source_file crates/concordia-rig/src/program/values.rs
+@source_line 51
+
+---
+
+@fn unit
+@sig (q: Quat) -> Quat ! Reject
+@source_file crates/concordia-rig/src/program/values.rs
+@source_line 62
+
+---
+
+@fn clamp
+@purpose `value` limited to `min..=max` per component (numbers and vectors; other kinds unchanged)
+@sig (value: Value, min: Value, max: Value) -> Value
+@source_file crates/concordia-rig/src/program/values.rs
+@source_line 72
+
+---
+
+@fn value_matrix
+@purpose A spatial value as a matrix (numbers and flags: the identity)
+@sig (value: Value) -> Mat4
+@calls [concordia-anim.transform_matrix]
+@source_file crates/concordia-rig/src/program/values.rs
+@source_line 81
+
+---
+
+@fn apply
+@purpose `value` carried through matrix `m` (numbers and flags unchanged)
+@sig (m: Mat4, value: Value) -> Value
+@calls [concordia-anim.matrix_transform, concordia-anim.transform_matrix]
+@source_file crates/concordia-rig/src/program/values.rs
+@source_line 91
+
+---
+
+@fn inverse
+@purpose The inverse of `m`, or `None` when it is singular or not finite
+@sig (m: Mat4) -> Mat4?
+@source_file crates/concordia-rig/src/program/values.rs
+@source_line 105

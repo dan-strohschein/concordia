@@ -6,14 +6,13 @@ use std::sync::{Arc, Mutex};
 
 use concordia_assets::Skinned;
 use concordia_core::id::EntityId;
-use concordia_core::math::Mat4;
 use concordia_reflect::Reflect;
 use concordia_scene::builtin::{Parent, Transform};
 use concordia_terra::{Phase, Schedule, SystemCtx, View, processor};
 use serde::{Deserialize, Serialize};
 
 use crate::library::AnimLibrary;
-use crate::pose::Pose;
+use crate::pose::{Pose, matrix_transform};
 use crate::processors::SAMPLE;
 
 /// `anim.attach`: moves bone attachments to their bones, after `anim.sample`.
@@ -62,7 +61,7 @@ fn attach_all(library: &AnimLibrary, warned: &Mutex<BTreeSet<EntityId>>, view: &
                     .index_of(bone)
                     .and_then(|j| skeleton.entity_matrix(pose, j));
                 if let Some(m) = matrix {
-                    placed.insert(*id, transform_of(m));
+                    placed.insert(*id, matrix_transform(m));
                 }
             }
         });
@@ -98,15 +97,5 @@ fn warn_unplaced(
                 tracing::warn!(target: "concordia::anim", entity = %id, %parent, bone, "bone attachment not placed: its parent has no pose, or no such bone");
             }
         }
-    }
-}
-
-/// A matrix as a transform (rotation normalized).
-fn transform_of(m: Mat4) -> Transform {
-    let (scale, rotation, translation) = m.to_scale_rotation_translation();
-    Transform {
-        translation,
-        rotation: rotation.normalize(),
-        scale,
     }
 }

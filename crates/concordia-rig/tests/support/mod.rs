@@ -47,3 +47,5 @@ pub fn mannequin() -> BoneSet {
         "ball_r",
     ])
 }
+
+pub mod arm;
