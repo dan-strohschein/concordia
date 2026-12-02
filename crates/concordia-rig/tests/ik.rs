@@ -557,6 +557,47 @@ fn ccd_respects_joint_limits_after_every_iteration() {
     }
 }
 
+/// A bone past its cone (90° against a 20° limit) whose full step would land inside the cone measured from where it
+/// starts, but outside it measured from the cone point it first returns to: the step must start from that point.
+#[test]
+fn ccd_step_from_outside_its_cone_starts_from_the_cone() {
+    let max_bend = 20f32.to_radians();
+    let limits = [
+        JointLimit::FREE,
+        JointLimit {
+            max_bend: Some(max_bend),
+            damping: None,
+        },
+        JointLimit::FREE,
+    ];
+    let start = chain_from(Vec3::ZERO, &[Vec3::Y, Vec3::X]);
+    // 100° from +X in the XY plane: 10° past +Y, away from the bone.
+    let toward = Vec3::new(100f32.to_radians().cos(), 100f32.to_radians().sin(), 0.0);
+    let target = start[1].position + toward * 0.5;
+    let mut solved = start.clone();
+    let mut checked = false;
+    ccd_observed(
+        &mut solved,
+        target,
+        1e-6,
+        iterations(1),
+        &limits,
+        |joint, state| {
+            if joint == 1 {
+                let angle = bend(state, 1, Vec3::Y);
+                assert!(
+                    angle <= max_bend + 1e-3,
+                    "bone 1 bends {} deg after its step",
+                    angle.to_degrees()
+                );
+                checked = true;
+            }
+        },
+    )
+    .unwrap();
+    assert!(checked);
+}
+
 // ---- both iterative solvers ----
 
 type Solver =

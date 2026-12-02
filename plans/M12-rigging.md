@@ -418,7 +418,8 @@ The engine will play clips and blend them (M2 2.4), but it can't change a pose p
 - **Solver bugs the 5,000-case runs then found (TDD: each failed first):**
   - **FABRIK:** `converged: false` with 1 iteration and 0.0010082 against a 1e-3 tolerance. It wrote positions rebuilt from the rotations (`p + Δ·bone`), whose rounding differed from the positions its stopping test measured. It now writes the solved positions themselves; the rotations are unchanged.
   - **CCD:** a joint step moved the tip away from the target (7.643 to 7.657). A bone left on its cone boundary by bisection could round to just outside it, and the outside-the-cone fallback then projected the step's end, a jump across the cone. A bone outside its cone now first turns back to its nearest cone point, then takes the shortened step.
-- **Runs:** `cargo nextest run -p concordia-rig --test ik` is 16 of 16 at the default case count, at `PROPTEST_CASES=5000`, and at 30,000 for the FABRIK and CCD properties.
+- **Mutants:** 8 of 9 killed at first. The survivor, `rig/ik-ccd-step-from-unclamped-bone` (the shortened step taken from the original bone, not the cone point it returns to), is now killed by `ccd_step_from_outside_its_cone_starts_from_the_cone`. In that test a bone starts 90° against a 20° limit; under the mutant it ends the step bent 80°.
+- **Runs:** `cargo nextest run -p concordia-rig --test ik` is 17 of 17 (with that test) at the default case count, at `PROPTEST_CASES=5000`, and at 30,000 for the FABRIK and CCD properties.
 
 ### Phase 12.4: Aim, look-at and constraints
 - **Objective:** the units that orient bones and tie them to each other.
