@@ -99,6 +99,13 @@ export interface MethodCaptureScreenshotParams {
    */
   height?: number;
   /**
+   * Continue offscreen view `history`'s temporal history (and its virtual shadow maps' view)
+   * instead of settling a fresh one: `temporal_frames` frames (default 1) at this pose, each
+   * building on the last capture of the same view. For measuring temporal artefacts, such as a
+   * moving shadow's trail, and for a second view (M10 10.0).
+   */
+  history?: null | number;
+  /**
    * Draw the editor overlays (`viewport.overlays`: selection, gizmo) on top.
    */
   overlays?: null | boolean;

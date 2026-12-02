@@ -1121,6 +1121,39 @@ fn render_stats_report_the_temporal_backend_and_sizes() {
     assert_eq!(r.stats().temporal.backend, TemporalBackend::off);
 }
 
+/// A continued capture (`Renderer::render_continued`, M10 10.0) advances only its own view's
+/// history and leaves the selected view selected: the next ordinary frame continues view 0's
+/// history where it was, not view 7's.
+#[test]
+fn continued_frames_leave_the_selected_view_selected() {
+    let Some(mut r) = renderer() else { return };
+    let mut scene = fence_yard();
+    r.set_temporal(own(Upscale::X1));
+    r.reset_motion_history();
+    for _ in 0..3 {
+        scene.render(&mut r, YARD.0, YARD.1);
+    }
+    assert_eq!(r.stats().temporal.phase, 2, "view 0's third frame");
+    let world = concordia_render::RenderWorld::extract(&scene.world);
+    let request = concordia_render::RenderRequest {
+        camera: None,
+        view: None,
+        width: YARD.0,
+        height: YARD.1,
+        overlays: None,
+        view_mode: concordia_render::ViewMode::lit,
+        debug: Vec::new(),
+        ui: Default::default(),
+    };
+    let callbacks = concordia_render::FrameCallbacks::default();
+    r.render_continued(&world, &mut scene.assets, &request, (7, 2, callbacks))
+        .unwrap();
+    assert_eq!(r.stats().temporal.phase, 1, "view 7's second frame");
+    scene.render(&mut r, YARD.0, YARD.1);
+    let t = r.stats().temporal;
+    assert_eq!((t.phase, t.reset), (3, false), "view 0 again, where it was");
+}
+
 /// Timings only, for the As built (4.6 plan Q13): the fence yard at 2560 × 1440 with temporal off
 /// and the own resolve and MetalFX (4.6b) at 1.0×, 1.5× and 2.0×; each pass's median and the
 /// frame's (MetalFX's own work shows only in the frame). Run on the

@@ -1,5 +1,6 @@
 //! Shared helpers for Concordia's cross-crate and gate tests.
 
+pub mod arena;
 pub mod bins;
 pub mod canyon;
 pub mod caped;
@@ -12,6 +13,7 @@ pub mod quarry;
 pub mod reference;
 pub mod replays;
 pub mod scene_build;
+pub mod shadow_gate;
 pub mod sparx;
 pub mod studio_gate;
 

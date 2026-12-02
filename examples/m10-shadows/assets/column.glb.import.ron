@@ -1,0 +1,26 @@
+Sidecar(
+    id: "01a233a7-2e22-70d7-9342-d629fae555fd",
+    importer: "gltf",
+    importer_version: 5,
+    provenance: Some((
+        inputs_hash: "4462fc0e406172bf62be8fba8467262bc89c063395a44d11ccafe37a7f9b6e72",
+        output: Some("409ceb24605027aefe0c102142bcd3db26d7032c389d14a671021e8e6e4a4b92"),
+        provider: "mesh",
+        provider_version: 1,
+        request: {
+            "Cylinder": {
+                "height": 3.5,
+                "radius": 0.22,
+                "segments": 32,
+            },
+        },
+        seed: 1,
+    )),
+    settings: {
+        "emissive_reference_ev100": None,
+        "meshlets": "auto",
+    },
+    sub_assets: {
+        "mesh/mesh/0": "66c9e591-2dba-516b-b951-057c6f3b14bb",
+    },
+)

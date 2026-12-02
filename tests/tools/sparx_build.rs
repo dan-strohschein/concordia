@@ -21,7 +21,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use concordia_core::math::{Quat, Vec3};
-use concordia_tests::scene_build::{Lens, Result, SceneBuilder};
+use concordia_tests::scene_build::{Lens, Result, SceneBuilder, Slab};
 use concordia_tests::sparx::{self, BRAZIERS};
 use serde_json::{Value, json};
 
@@ -50,7 +50,7 @@ fn main() -> Result<()> {
     sparx::write_flipbook(&project)?;
     let mut b = SceneBuilder::open(&project, ACTOR, "sparx-build")?;
     let mut ids = BTreeMap::new();
-    ids.insert("flipbook", import(&mut b, sparx::FLIPBOOK)?);
+    ids.insert("flipbook", b.import(sparx::FLIPBOOK)?);
     ids.insert("smoke_puff", smoke_texture(&mut b)?);
     ids.insert("glow", glow_texture(&mut b)?);
     ids.insert("shard_mesh", shard_mesh(&mut b)?);
@@ -64,13 +64,13 @@ fn main() -> Result<()> {
             roughness,
             ..Slab::default()
         };
-        ids.insert(name, material(&mut b, &project, name, alpha, false, &slab)?);
+        ids.insert(name, b.write_material(name, alpha, false, &slab)?);
     }
-    particle_materials(&mut b, &project, &mut ids)?;
+    particle_materials(&mut b, &mut ids)?;
     for (name, template) in EFFECT_TEMPLATES {
         let path = sparx::effect_path(name);
         write_effect(&project.join(&path), template, &ids)?;
-        ids.insert(name, import(&mut b, &path)?);
+        ids.insert(name, b.import(&path)?);
     }
     let scenes: [(&str, &str, Builder); 7] = [
         ("campfire", "Campfire", campfire),
@@ -91,13 +91,6 @@ fn main() -> Result<()> {
 
 /// A scene's builder over the imported assets' refs.
 type Builder = fn(&mut SceneBuilder, &BTreeMap<&str, String>) -> Result<()>;
-
-/// Imports `path` (project-relative); its `asset:` ref.
-fn import(b: &mut SceneBuilder, path: &str) -> Result<String> {
-    let out = b.call("asset.import", json!({"path": path, "actor": ACTOR}))?;
-    let id = out["id"].as_str().ok_or("an asset id")?;
-    Ok(format!("asset:{id}"))
-}
 
 /// The smoke puff: soft fractal noise from clear to grey-white, 128 × 128, fading to clear at
 /// a circle's edge (a radial mask), so a sprite shows no square border.
@@ -159,94 +152,11 @@ fn shard_mesh(b: &mut SceneBuilder) -> Result<String> {
     Ok(format!("asset:{id}#{mesh}"))
 }
 
-/// One slab's inputs.
-#[derive(Debug, Clone)]
-struct Slab {
-    color: [f32; 4],
-    roughness: f32,
-    color_texture: Option<String>,
-    emissive: [f32; 3],
-    emissive_strength: f32,
-    emissive_texture: Option<String>,
-}
-
-impl Default for Slab {
-    fn default() -> Self {
-        Self {
-            color: [1.0; 4],
-            roughness: 0.8,
-            color_texture: None,
-            emissive: [0.0; 3],
-            emissive_strength: 1.0,
-            emissive_texture: None,
-        }
-    }
-}
-
-/// Writes and imports `materials/<name>.material.ron`; its ref.
-fn material(
-    b: &mut SceneBuilder,
-    project: &Path,
-    name: &str,
-    alpha: &str,
-    unlit: bool,
-    s: &Slab,
-) -> Result<String> {
-    let texture = |t: &Option<String>| match t {
-        Some(t) => format!("Some(\"{t}\")"),
-        None => "None".to_owned(),
-    };
-    let [r, g, bl, a] = s.color;
-    let [er, eg, eb] = s.emissive;
-    let text = format!(
-        "Material(
-    alpha_mode: {alpha},
-    double_sided: true,
-    nodes: {{
-        \"surface\": Slab((
-            base_color: ({r:?}, {g:?}, {bl:?}, {a:?}),
-            base_color_texture: {},
-            emissive: ({er:?}, {eg:?}, {eb:?}),
-            emissive_strength: {:?},
-            emissive_texture: {},
-            fuzz: None,
-            haze: None,
-            metallic: 0.0,
-            metallic_roughness_texture: None,
-            normal_scale: 1.0,
-            normal_texture: None,
-            occlusion_strength: 1.0,
-            occlusion_texture: None,
-            roughness: {:?},
-            specular: 0.5,
-            subsurface: None,
-            thin_film: None,
-            transmittance: (0.0, 0.0, 0.0),
-        )),
-    }},
-    root: \"surface\",
-    unlit: {unlit},
-)
-",
-        texture(&s.color_texture),
-        s.emissive_strength,
-        texture(&s.emissive_texture),
-        s.roughness,
-    );
-    let path = format!("materials/{name}.material.ron");
-    std::fs::write(project.join(&path), text)?;
-    import(b, &path)
-}
-
 /// The particles' materials: unlit and emissive (additive emitters), the campfire's unlit smoke
 /// and the glass hall's lit smoke (alpha-blended, sorted), and the lit shards. Particles are
 /// scene-referred (ADR-0102's 2026-12-01 amendment): an unlit glow shows `color × (1 + strength)`
 /// in nits, times the scenes' exposure (EV 4: × 1/19.2), shaped by its texture's alpha.
-fn particle_materials(
-    b: &mut SceneBuilder,
-    project: &Path,
-    ids: &mut BTreeMap<&str, String>,
-) -> Result<()> {
+fn particle_materials(b: &mut SceneBuilder, ids: &mut BTreeMap<&str, String>) -> Result<()> {
     let glow = |color: [f32; 3], strength: f32, texture: &Option<String>| Slab {
         color: [color[0], color[1], color[2], 1.0],
         color_texture: texture.clone(),
@@ -312,7 +222,7 @@ fn particle_materials(
         ),
     ];
     for (name, alpha, unlit, slab) in made {
-        ids.insert(name, material(b, project, name, alpha, unlit, &slab)?);
+        ids.insert(name, b.write_material(name, alpha, unlit, &slab)?);
     }
     Ok(())
 }

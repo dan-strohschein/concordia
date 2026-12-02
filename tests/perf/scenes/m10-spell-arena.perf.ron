@@ -1,0 +1,23 @@
+PerfScene(
+    fov_y: 0.42,
+    frames: 300,
+    gi: Some((
+        technique: off,
+    )),
+    height: 720,
+    path: [
+        (
+            eye: (-22.0, 22.0, 16.0),
+            target: (0.0, 0.5, 0.0),
+        ),
+        (
+            eye: (-21.0, 22.0, 17.0),
+            target: (0.0, 0.5, 0.0),
+        ),
+    ],
+    project: "../../../examples/m10-shadows",
+    scene: "scenes/spell_arena.scene.ron",
+    shadows: Some(vsm),
+    warmup_frames: 120,
+    width: 1280,
+)

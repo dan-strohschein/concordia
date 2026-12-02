@@ -1,0 +1,16 @@
+# Concordia project manifest.
+[project]
+name = "m10-shadows"
+
+[scene]
+main = "scenes/glass_hall.scene.ron"
+
+[assets]
+
+# The rock, column and capsule meshes and the leaf texture are generated (gen.run) and restored
+# from their sidecars' recipes (gen.restore); the .glb and .png files are not in git.
+[gen]
+
+# Virtual shadow maps, TAA and Photon are the defaults (M9 9.0b6, 9.10); the gate sets GI off for
+# its direct-light references.
+[render]

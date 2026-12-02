@@ -3344,6 +3344,7 @@
   ui: bool? — Draw the in-game UI (default true)
   ui_scale: f32? — The UI's pixels per logical pixel (0.25..=8; default 1)
   temporal_frames: u32? — With temporal on, frames rendered at this pose before reading back (default: a whole jitter cycle, so the image is...
+  history: u64? — Continue offscreen view `history`'s temporal history (and its virtual shadow maps' view) instead of settling a...
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/module.rs
 @source_line 308
@@ -4982,7 +4983,7 @@
   unskinnable: set[AssetRef] — Skinned meshes already reported as drawn at their bind pose
   invalid_representations: set[EntityId] — Entities whose invalid `Representation` was logged
   hint_warned: set[EntityId] — Entities warned about a `Static` mobility hint that doesn't hold (VSM, 4.7b).
-@methods new, set_frames_in_flight, frames_in_flight, has_pending_work, allocated_bytes, frames, render, render_offscreen, unretired_frames, render_settled, settle_frames, forget_history, render_with, create_surface, destroy_surface, present, present_with, acquire_ahead, hand_back, frame, stats, queue_particle_steps, set_sparx_kernel_store, set_vfx_telemetry, sparx_definitions, read_sparx_counters, sparx_pools, set_sprite_draws, closure_budget, pass_timer, replays_draws, set_draw_replay, device, set_perf_mode, set_draw_timers, perf_mode, set_meshlets, set_prepass_readback, read_prepass, set_motion_readback, read_motion, reset_motion_history, meshlets, set_culling, set_temporal, set_shadows, set_gi, set_fog, fog_settings, gi_ray_queries, reset_shadow_cache, set_vsm_settings, shadows, temporal, set_temporal_switches, select_history, set_subpixel_override, subpixel_override, culling, set_cull_readback, read_culling, read_cull, apply_cull, set_closure_budget, forget, material_variants, particle_material_reports, closure_reports, render_frame, vsm_caster_draws, vsm_caster_layer, prepare_vsm, caster_states, note_casters, prepare_shadows, load_assets, report_invalid_representations, report_unskinnable, holds, instance_data, visibility_bases, capture_pass, note_shadows, prepass_normals, prepare_fog, vsm_runs, splits, assign_mesh_rows, execute, ui_prepare, overlay_draw, add_temporal, temporal_frame, enter_view, leave_view, timeline, record_overflow, retire, drop
+@methods new, set_frames_in_flight, frames_in_flight, has_pending_work, allocated_bytes, frames, render, render_offscreen, unretired_frames, render_settled, render_continued, settle_frames, forget_history, render_with, create_surface, destroy_surface, present, present_with, acquire_ahead, hand_back, frame, stats, queue_particle_steps, set_sparx_kernel_store, set_vfx_telemetry, sparx_definitions, read_sparx_counters, sparx_pools, set_sprite_draws, closure_budget, pass_timer, replays_draws, set_draw_replay, device, set_perf_mode, set_draw_timers, perf_mode, set_meshlets, set_prepass_readback, read_prepass, set_motion_readback, read_motion, reset_motion_history, meshlets, set_culling, set_temporal, set_shadows, set_gi, set_fog, fog_settings, gi_ray_queries, reset_shadow_cache, set_vsm_settings, shadows, temporal, set_temporal_switches, select_history, set_subpixel_override, subpixel_override, culling, set_cull_readback, read_culling, read_cull, apply_cull, set_closure_budget, forget, material_variants, particle_material_reports, closure_reports, render_frame, vsm_caster_draws, vsm_caster_layer, prepare_vsm, caster_states, note_casters, prepare_shadows, load_assets, report_invalid_representations, report_unskinnable, holds, instance_data, visibility_bases, capture_pass, note_shadows, prepass_normals, prepare_fog, vsm_runs, splits, assign_mesh_rows, execute, ui_prepare, overlay_draw, add_temporal, temporal_frame, enter_view, leave_view, timeline, record_overflow, retire, drop
 @implements [Drop]
 @source_file crates/concordia-render/src/renderer.rs
 @source_line 121
@@ -5073,6 +5074,15 @@
 @calls [Renderer.settle_frames, concordia-render/temporal.Temporal.is_on, Renderer.render_with, Renderer.forget_history, Renderer.render]
 @source_file crates/concordia-render/src/renderer.rs
 @source_line 633
+
+---
+
+@fn Renderer.render_continued
+@purpose [`Renderer::render_with`] continuing offscreen view `view`'s temporal history: `frames` (at least one) at the pose, returning the last; the selected view is restored after (M10 10.0; `capture.screenshot` `history`)
+@sig (mut self, world: RenderWorld, assets: dyn AssetSource, request: RenderRequest, (view,frames,callbacks): (u64, u32, FrameCallbacks)) -> Image ! RenderError
+@calls [Renderer.render_with, Renderer.render]
+@source_file crates/concordia-render/src/renderer.rs
+@source_line 656
 
 ---
 

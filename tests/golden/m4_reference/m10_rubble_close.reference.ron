@@ -1,0 +1,26 @@
+ReferenceFile(
+    blessed: Some((
+        backend: "gpu",
+        baseline: (
+            mean: 0.068755575,
+            p99: 0.20545322,
+        ),
+        git: "3598815d",
+        noise: (
+            mean: 0.0020456687,
+            p99: 0.011446658,
+        ),
+    )),
+    height: 360,
+    max_bounces: 1,
+    project: "examples/m10-shadows",
+    scene: Some("scenes/rubble.scene.ron"),
+    seed: 1,
+    spp: 4096,
+    view: Some((
+        eye: (-1.5, 2.2, 6.2),
+        fov_y_degrees: 45.8,
+        target: (0.3, 0.1, 2.8),
+    )),
+    width: 640,
+)
