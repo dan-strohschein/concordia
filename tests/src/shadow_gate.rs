@@ -105,6 +105,80 @@ pub fn sun_patch(x: f32) -> [f32; 3] {
     [x, 0.0, 5.0 + dz * t]
 }
 
+/// The glass hall's casting smoke (M10 10.3b): `Smoke puff`, [`SMOKE_SPRITES`] coincident
+/// sprites of alpha [`SMOKE_ALPHA`], [`SMOKE_SIZE`] m wide and grey (hue white), on the amber
+/// window's sunbeam 2.2 m up, so their shadow falls on the middle of the beam's floor patch.
+pub const SMOKE_SPRITES: u32 = 4;
+/// Each smoke sprite's alpha.
+pub const SMOKE_ALPHA: f32 = 0.25;
+/// Each smoke sprite's width and height in metres.
+pub const SMOKE_SIZE: f32 = 1.2;
+/// The smoke's height above the floor.
+const SMOKE_HEIGHT: f32 = 2.2;
+
+/// Where the smoke puff stands: on the sun's line through the amber window's floor patch.
+pub fn smoke_puff() -> [f32; 3] {
+    let [x, _, z] = sun_patch(WINDOWS[1].2);
+    let [_, dy, dz] = GLASS_HALL_SUN;
+    let t = SMOKE_HEIGHT / -dy;
+    [x, SMOKE_HEIGHT, z - dz * t]
+}
+
+/// The light the smoke lets through (analytic: the path tracer has no particles): its sprites
+/// stack on the sun's line, each passing its hue (white) × (1 − alpha).
+pub fn smoke_through() -> f32 {
+    (1.0 - SMOKE_ALPHA).powi(SMOKE_SPRITES as i32)
+}
+
+/// The light the glass hall's smoke puff lets through to the floor under it, per channel and as
+/// luminance (the amber beam leaves blue dim, so its ratio carries 8-bit noise): the
+/// beam's floor patch in play after the smoke has spawned (a few ticks, drawn a frame a tick, as
+/// particles simulate only in drawn frames) over the same patch in the edit world, which holds no
+/// particles. The fog is cleared first (its in-scatter on the way to the camera would mix in), and
+/// the camera maps tones linearly.
+pub fn smoke_lets_through(o: &mut Opened) -> Result<([f32; 3], f32)> {
+    // Linear tone mapping (AgX bends ratios) at an exposure that keeps the lit floor unclipped.
+    for (component, patch) in [
+        ("Fog", json!({"density": 0.0})),
+        (
+            "Camera",
+            json!({"tonemap": "Linear", "exposure_ev100": 11.0}),
+        ),
+    ] {
+        for row in o.builder().rows(&[component])? {
+            o.call(
+                "component.patch",
+                json!({"entity": row["id"], "component": component, "actor": ACTOR,
+                    "patch": patch}),
+            )?;
+        }
+    }
+    let floor = sun_patch(WINDOWS[1].2);
+    let looking = ([floor[0], 1.2, floor[2] + 0.15], floor, 60.0);
+    let size = (160, 160);
+    let (eye, target, fov) = looking;
+    let shot = |o: &mut Opened, world: &str| {
+        let mut params = json!({"width": size.0, "height": size.1, "world": world});
+        params["view"] = view(eye, target, fov);
+        o.builder().screenshot(params)
+    };
+    let open = shot(o, "edit")?;
+    for _ in 0..3 {
+        o.call("sim.step", json!({"ticks": 1}))?;
+        shot(o, "play")?;
+    }
+    let shaded = shot(o, "play")?;
+    let pixels = floor_pixels(looking, size, floor, [0.25, 0.25], 9);
+    let (Some(a), Some(b)) = (mean_rgb(&shaded, &pixels), mean_rgb(&open, &pixels)) else {
+        return Err("the floor patch is out of view".into());
+    };
+    if b.iter().any(|c| *c > 0.9) || b.iter().all(|c| *c < 0.02) {
+        return Err(format!("the lit patch {b:?} is clipped or too dark to measure").into());
+    }
+    let rgb = [0, 1, 2].map(|c| a[c] / b[c].max(1e-6));
+    Ok((rgb, luminance(a) / luminance(b)))
+}
+
 /// A free view: eye, target and vertical field of view in degrees.
 pub type Looking = ([f32; 3], [f32; 3], f32);
 

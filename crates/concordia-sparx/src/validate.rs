@@ -14,8 +14,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::contract::{ALIVE, StackModule, Stacks, check_stacks};
 use crate::format::{
-    AttrType, Effect, Emitter, Facing, ModuleUse, ParamValue, RendererDesc, RibbonFacing, RibbonUv,
-    SpawnRule, Value,
+    AttrType, Blend, Effect, Emitter, Facing, ModuleUse, ParamValue, RendererDesc, RibbonFacing,
+    RibbonUv, SpawnRule, Value,
 };
 use crate::interface::{InterfaceRegistry, Requirement, Unavailable};
 use crate::layout::Builtin;
@@ -679,9 +679,17 @@ fn check_renderer(
             size_attr,
             color_attr,
             soft_fade,
+            blend,
+            cast_shadows,
             ..
         } => {
             let at = format!("{at}/Sprite");
+            if *cast_shadows && *blend == Blend::Additive {
+                out.push(VfxDiagnostic::schema(
+                    format!("{at}/cast_shadows"),
+                    "an additive sprite adds light and absorbs none, so it can't cast shadows",
+                ));
+            }
             let size = format!("{at}/size_attr");
             check_drawn_attribute(emitter, size_attr, &[AttrType::Float2], &size, out);
             let color = format!("{at}/color_attr");

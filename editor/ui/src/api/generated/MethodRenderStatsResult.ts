@@ -74,7 +74,8 @@ export type ViewMode =
   | "screen_gather"
   | "gi_only"
   | "radiance_cache"
-  | "vfx_overdraw";
+  | "vfx_overdraw"
+  | "shadow_transmittance";
 
 /**
  * `render.stats` result.
@@ -392,6 +393,14 @@ export interface ShadowStats {
    */
   cache_reset?: null | CacheReset;
   /**
+   * Each cascade's shadow map size in texels per side (CSM; 0 when no cascade was drawn).
+   */
+  cascade_resolution: number;
+  /**
+   * The sun's cascades drawn this frame (CSM; 0 under VSM or without a shadowing sun).
+   */
+  cascades: number;
+  /**
    * Casters drawn into dynamic pages (skinned, `Movable`, or moved in the last 60 frames).
    */
   casters_dynamic: number;
@@ -473,6 +482,11 @@ export interface ShadowStats {
    * Requested pages the pool had no room for (their pixels read a coarser level).
    */
   pages_starved: number;
+  /**
+   * Particle draws (an effect instance's sprite renderer) casting into the transmittance
+   * layers this frame (M10 10.3b).
+   */
+  particle_casters: number;
   /**
    * Physical pages in the pool (virtual shadow maps).
    */

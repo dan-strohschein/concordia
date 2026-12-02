@@ -43,7 +43,8 @@ export type ViewMode =
   | "screen_gather"
   | "gi_only"
   | "radiance_cache"
-  | "vfx_overdraw";
+  | "vfx_overdraw"
+  | "shadow_transmittance";
 
 /**
  * `viewport.overlays` result.

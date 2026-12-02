@@ -1,0 +1,312 @@
+---
+source: crates/concordia-render/tests/shadow_stats.rs
+expression: schema()
+---
+{
+  "$defs": {
+    "CacheReset": {
+      "description": "Why the cache was cleared.",
+      "oneOf": [
+        {
+          "const": "First",
+          "description": "Nothing was cached yet."
+        },
+        {
+          "const": "View",
+          "description": "Another view took this view's page table (`[render.vsm] views`, M10 10.6), or the view\nmissed more invalidations than it could queue while others were drawn."
+        },
+        {
+          "const": "Light",
+          "description": "The sun turned."
+        },
+        {
+          "const": "Settings",
+          "description": "`levels` or `pool_pages` changed."
+        },
+        {
+          "const": "DepthRange",
+          "description": "The casters outgrew the depth range."
+        },
+        {
+          "const": "Off",
+          "description": "`cache = false`: every frame starts empty."
+        },
+        {
+          "const": "Scene",
+          "description": "A scene was opened or re-sent."
+        },
+        {
+          "const": "Technique",
+          "description": "The shadow technique changed."
+        }
+      ],
+      "title": "CacheReset",
+      "x-concordia-type": "CacheReset"
+    },
+    "ShadowTechnique": {
+      "description": "Which shadow technique the sun uses (`[render] shadows`).",
+      "oneOf": [
+        {
+          "const": "csm",
+          "description": "Cascaded shadow maps (M1)."
+        },
+        {
+          "const": "vsm",
+          "description": "Virtual shadow maps (falls back to `csm` where the device can't run them)."
+        }
+      ],
+      "title": "ShadowTechnique",
+      "x-concordia-type": "ShadowTechnique"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The last frame's shadows: what ran and what it cost (pages, casters, lights, layers, cascades).",
+  "properties": {
+    "cache": {
+      "description": "Whether pages are kept across frames (`[render.vsm] cache`, M4 4.7b).",
+      "type": "boolean"
+    },
+    "cache_reset": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/CacheReset"
+        }
+      ],
+      "description": "Why kept pages were last thrown away, if they ever were."
+    },
+    "cascade_resolution": {
+      "description": "Each cascade's shadow map size in texels per side (CSM; 0 when no cascade was drawn).",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "cascades": {
+      "description": "The sun's cascades drawn this frame (CSM; 0 under VSM or without a shadowing sun).",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "casters_dynamic": {
+      "description": "Casters drawn into dynamic pages (skinned, `Movable`, or moved in the last 60 frames).",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "levels": {
+      "description": "Clipmap levels.",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "local_lights_dropped": {
+      "description": "Shadowed spot and point lights beyond `max_local_lights` (shaded unshadowed).",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "local_lights_shadowed": {
+      "description": "Spot and point lights given virtual shadow maps this frame (4.7c).",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "local_lights_unshadowed_by_fallback": {
+      "description": "Shadowed spot and point lights left unshadowed because `vsm` fell back to CSM, which\nshadows only the sun (M10 S2; 0 when CSM was asked for).",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "local_pages_allocated": {
+      "description": "The local lights' requested pages that hold a physical page.",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "local_pages_requested": {
+      "description": "The local lights' pages some pixel asked for.",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "page_draws": {
+      "description": "Caster-page pairs drawn: each caster drawn once per page due under it (4.7a2).",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "page_draws_dropped": {
+      "description": "Pairs past the pair buffers' room, not drawn (their pages lose those casters' shadows).",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "pages_allocated": {
+      "description": "Requested pages that hold a physical page this frame (resident).",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "pages_cached": {
+      "description": "Resident pages kept from earlier frames and not drawn.",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "pages_dynamic": {
+      "description": "Resident pages with a dynamic page this frame (redrawn with the dynamic casters).",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "pages_dynamic_fallback": {
+      "description": "Pages under dynamic casters without room for a dynamic page (drawn into the static page,\nwhich is redrawn next frame).",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "pages_evicted": {
+      "description": "Kept pages evicted, oldest first, to make room for new ones.",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "pages_invalidated": {
+      "description": "Resident pages redrawn because a caster under them changed.",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "pages_kept": {
+      "description": "Pages held though no pixel asked for them (kept for `keep_frames`, or other views' pages).",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "pages_new": {
+      "description": "Resident pages that got a physical page this frame (drawn).",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "pages_rendered_static": {
+      "description": "Static pages drawn this frame (new or invalidated).",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "pages_requested": {
+      "description": "Pages some pixel asked for.",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "pages_starved": {
+      "description": "Requested pages the pool had no room for (their pixels read a coarser level).",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "particle_casters": {
+      "description": "Particle draws (an effect instance's sprite renderer) casting into the transmittance\nlayers this frame (M10 10.3b).",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "pool_pages": {
+      "description": "Physical pages in the pool (virtual shadow maps).",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "pool_used": {
+      "description": "Physical pages in use (resident, kept and dynamic).",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "description": "Why `vsm` fell back to `csm`, when it did."
+    },
+    "requested": {
+      "$ref": "#/$defs/ShadowTechnique",
+      "description": "The technique asked for (`[render] shadows` or `render.set_shadows`)."
+    },
+    "shadow_meshlets": {
+      "description": "Meshlets drawn into the levels (each culled for its level and its pages).",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "static_hint_moved": {
+      "description": "`Static`-hinted casters that moved this frame (their static pages were redrawn).",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "technique": {
+      "$ref": "#/$defs/ShadowTechnique",
+      "description": "The technique that ran (`csm` when `vsm` can't run on the device)."
+    },
+    "transmittance_layers": {
+      "description": "Lights given a transmittance layer this frame: those with a blended caster in range (the\nsun and shadowed local lights; M10 10.3).",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "view_tables": {
+      "description": "Views holding a page table over the pool (`[render.vsm] views`, M10 10.6).",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "requested",
+    "technique",
+    "pool_pages",
+    "levels",
+    "pages_requested",
+    "pages_allocated",
+    "pages_starved",
+    "shadow_meshlets",
+    "page_draws",
+    "page_draws_dropped",
+    "cache",
+    "pages_cached",
+    "pages_new",
+    "pages_rendered_static",
+    "pages_invalidated",
+    "pages_kept",
+    "pages_evicted",
+    "pool_used",
+    "pages_dynamic",
+    "pages_dynamic_fallback",
+    "casters_dynamic",
+    "static_hint_moved",
+    "local_lights_shadowed",
+    "local_lights_dropped",
+    "local_lights_unshadowed_by_fallback",
+    "local_pages_requested",
+    "local_pages_allocated",
+    "transmittance_layers",
+    "particle_casters",
+    "view_tables",
+    "cascades",
+    "cascade_resolution"
+  ],
+  "title": "ShadowStats",
+  "type": "object",
+  "x-concordia-type": "ShadowStats"
+}

@@ -209,3 +209,19 @@ fn sparx_draw_and_sort_pushes_match_their_shaders() {
     }
     assert!(SparxRibbonPush::default().bytes().len() <= concordia_rhi::MAX_PUSH_CONSTANTS);
 }
+
+/// Particle shadows' push (M10 10.3b) against every stage of `sparx_draw.slang` that takes it.
+#[test]
+fn sparx_shadow_push_matches_its_shaders() {
+    use concordia_render::sparx::shadow::SparxShadowPush;
+    for (entry, stage) in [
+        ("sparx_shadow_vs", Stage::Vertex),
+        ("sparx_page_vs", Stage::Vertex),
+        ("sparx_shadow_cover_fs", Stage::Fragment),
+        ("sparx_shadow_optical_fs", Stage::Fragment),
+        ("sparx_page_fs", Stage::Fragment),
+    ] {
+        check_push_in::<SparxShadowPush>("sparx_draw.slang", entry, stage);
+    }
+    assert!(SparxShadowPush::default().bytes().len() <= concordia_rhi::MAX_PUSH_CONSTANTS);
+}

@@ -11,6 +11,9 @@ main = "scenes/glass_hall.scene.ron"
 # from their sidecars' recipes (gen.restore); the .glb and .png files are not in git.
 [gen]
 
+# Sparx particles (M10 10.3b: the glass hall's casting smoke puff).
+[vfx]
+
 # Virtual shadow maps, TAA and Photon are the defaults (M9 9.0b6, 9.10); the gate sets GI off for
 # its direct-light references.
 [render]

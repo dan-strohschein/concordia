@@ -72,6 +72,8 @@ pub(crate) struct ParticleFrame {
     pub(crate) retired_pipelines: Vec<Pipeline>,
     /// The frame's totals for `render.stats`.
     pub(crate) stats: crate::stats::VfxFrameStats,
+    /// The draws casting into the lights' transmittance layers (M10 10.3b).
+    pub(crate) casters: Vec<super::shadow::ParticleCaster>,
 }
 
 /// One instance's sprites of one renderer, ready to join the blended draws.
@@ -148,6 +150,8 @@ pub(crate) struct ParticleInput<'a> {
     /// The renderer's number for this frame, and how many frames are known finished (frames
     /// numbered below it): the telemetry ring's clock.
     pub(crate) frame: (u64, u64),
+    /// Some light keeps a transmittance layer: casting sprites cast (M10 10.3b).
+    pub(crate) shadows: bool,
 }
 
 /// The renderer's effects: the simulation (made on the first effect), definitions by effect and
@@ -182,6 +186,8 @@ pub(crate) struct Particles {
     downgraded: BTreeMap<AssetRef, (AssetRef, ClosureReport)>,
     /// Materials whose downgrade was logged.
     warned: BTreeSet<AssetRef>,
+    /// The particle shadow pipelines, made on first use (M10 10.3b).
+    shadow_pipelines: Option<super::shadow::ShadowPipelines>,
 }
 
 impl std::fmt::Debug for Particles {
@@ -214,6 +220,7 @@ impl Default for Particles {
             telemetry: super::telemetry::TelemetryRing::default(),
             downgraded: BTreeMap::new(),
             warned: BTreeSet::new(),
+            shadow_pipelines: None,
         }
     }
 }
@@ -222,6 +229,20 @@ impl Particles {
     /// Where generated kernels are written (the project DDC's `sparx-kernels`).
     pub(crate) fn set_store(&mut self, store: KernelStore) {
         self.store = store;
+    }
+
+    /// The particle shadow pipelines (compiled on first use).
+    pub(crate) fn shadow_pipelines(
+        &mut self,
+        device: &dyn Device,
+        compiler: &dyn ShaderCompiler,
+    ) -> Result<super::shadow::ShadowPipelines, RenderError> {
+        if let Some(p) = self.shadow_pipelines {
+            return Ok(p);
+        }
+        let p = super::shadow::ShadowPipelines::create(device, compiler)?;
+        self.shadow_pipelines = Some(p);
+        Ok(p)
     }
 
     /// Publishes read-back counts to `sink` (`vfx.stats`).
@@ -501,6 +522,7 @@ impl Particles {
         };
         let mut rows: Vec<u32> = Vec::new();
         let mut draws = Vec::new();
+        let mut casters = Vec::new();
         for definition in owned.iter().map(|o| o.definition).collect::<BTreeSet<_>>() {
             let Some(d) = sim.definition(definition) else {
                 continue;
@@ -588,6 +610,7 @@ impl Particles {
                     color_attr,
                     flipbook,
                     soft_fade,
+                    ..
                 } = renderer
                 else {
                     continue;
@@ -644,6 +667,25 @@ impl Particles {
                     (*blend, input.counts),
                     input.samples,
                 )?;
+                if input.shadows && super::shadow::casts(renderer) {
+                    // Every instance casts, seen or not: its shadow may fall in view.
+                    let counters = index(pool.counters)?;
+                    for o in &users {
+                        if let Some(slice) = d.slice_of(o.key) {
+                            let b = emitter.bounds;
+                            let bounds = (Vec3::from_array(b.min), Vec3::from_array(b.max));
+                            casters.push(super::shadow::ParticleCaster {
+                                rows: 0,
+                                row: row_index,
+                                material,
+                                counters,
+                                slice,
+                                capacity: pool.capacity,
+                                sphere: crate::vsm::world_sphere(bounds, &o.world),
+                            });
+                        }
+                    }
+                }
                 for o in &users {
                     let Some(slice) = d.slice_of(o.key) else {
                         continue;
@@ -675,13 +717,20 @@ impl Particles {
             out.sort
                 .push(barrier(&pool.buffers(), all_access(), draw_access()));
         }
-        if draws.is_empty() {
+        if draws.is_empty() && casters.is_empty() {
             return Ok(out);
         }
         let bytes: Vec<u8> = rows.iter().flat_map(|w| w.to_le_bytes()).collect();
         let rows_buffer = up.buffer(input.set.device, &bytes, "sparx sprite rows")?;
         out.keep.push(rows_buffer);
         let rows_index = input.set.device.buffer_index(rows_buffer)?.0;
+        out.casters = casters
+            .into_iter()
+            .map(|c| super::shadow::ParticleCaster {
+                rows: rows_index,
+                ..c
+            })
+            .collect();
         for d in draws {
             let push = SparxDrawPush {
                 frame: input.tables.0,

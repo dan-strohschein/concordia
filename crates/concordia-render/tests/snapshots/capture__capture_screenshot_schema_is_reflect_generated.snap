@@ -1,6 +1,5 @@
 ---
 source: crates/concordia-render/tests/capture.rs
-assertion_line: 190
 expression: "params_schema(&MethodInfo::of::<CaptureScreenshot>())"
 ---
 {
@@ -246,6 +245,10 @@ expression: "params_schema(&MethodInfo::of::<CaptureScreenshot>())"
         {
           "const": "vfx_overdraw",
           "description": "How many particles cover each pixel (brighter: more), the scene left out (M11 11.8.3)."
+        },
+        {
+          "const": "shadow_transmittance",
+          "description": "The lit image in grey, tinted by what the transmittance layers let through to each pixel\nfrom the sun and the shadowed local lights (M10 10.8): grey where no blended caster stands\nbefore a light, coloured under tinted glass, darker under denser glass."
         }
       ],
       "title": "ViewMode",
