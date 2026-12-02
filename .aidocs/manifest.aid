@@ -401,6 +401,12 @@
 
 ---
 
+@package concordia-rig.world
+@aid_file concordia-rig.world.aid
+@layer skeleton
+
+---
+
 @package concordia-scene
 @aid_file concordia-scene.aid
 @layer l2

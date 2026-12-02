@@ -240,6 +240,7 @@
 @variants
   | Invalid([RigDiagnostic]) — The rig doesn't validate against the skeleton and units: every problem found
   | NoEvaluator(unit: str, kind: str, fix: str) — A unit type that has no evaluator in this build
+  | BadUnit(unit: str, why: str) — A unit whose bones or settings can't work on this skeleton (a chain that isn't parent to child, a chain too long for...
   | Unresolved(what: str, name: str) — A name the validated rig should have resolved (an internal mismatch)
   | NonFinite(what: str, value: str) — A value with NaN or an infinity
   | WrongKind(what: str, expected: ControlValue, found: ControlValue) — A value of the wrong kind
@@ -261,7 +262,7 @@
   0: u32
 @implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 19
+@source_line 21
 
 ---
 
@@ -272,7 +273,7 @@
   0: u32
 @implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 23
+@source_line 25
 
 ---
 
@@ -283,7 +284,7 @@
   0: u32
 @implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 27
+@source_line 29
 
 ---
 
@@ -295,7 +296,7 @@
 @methods is_present
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 31
+@source_line 33
 
 ---
 
@@ -303,7 +304,7 @@
 @purpose Whether the input was given (optional inputs may be left out)
 @sig (self) -> bool
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 52
+@source_line 54
 
 ---
 
@@ -319,7 +320,7 @@
   | Reg(usize) — Another unit's output
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 35
+@source_line 37
 
 ---
 
@@ -337,19 +338,21 @@
   registers: [Value]
   stats: RigStats
   current: u32
-@methods new, belongs_to, pose, set_pose, set_world, control, set_control, param, set_param, stats, value, f32, vec3, rotation, transform, position, set_output, record_solver, begin, enter, param_value, bone, set_bone, local_for, write_local, model, control_component, store_control, space_matrix
+  offsets: [Transform?]
+  rig_world: WorldLink
+@methods new, belongs_to, pose, set_pose, set_world, set_rig_world, control, set_control, param, set_param, stats, value, f32, vec3, rotation, transform, position, set_output, record_solver, begin, enter, param_value, bone, set_bone, write_chain, turn_bone, unit_offset, set_unit_offset, with_offsets_of, world_up, raycast, local_for, write_local, model, control_component, store_control, space_matrix
 @implements [Debug, Clone]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 60
+@source_line 62
 
 ---
 
 @fn RigFrame.new
-@purpose A frame at the rest pose, with initial controls, default parameters and `registers`
-@sig (binding: Arc[Binding], registers: [Value], solvers: usize) -> RigFrame
+@purpose A frame at the rest pose, with initial controls, default parameters and `registers`, with room for `units` solver...
+@sig (binding: Arc[Binding], registers: [Value], units: usize) -> RigFrame
 @calls [concordia-anim.Skeleton.rest_pose, PoseCache.new]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 75
+@source_line 95
 
 ---
 
@@ -357,7 +360,7 @@
 @purpose Whether this frame was made for `binding`
 @sig (self, binding: Arc[Binding]) -> bool
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 98
+@source_line 120
 
 ---
 
@@ -365,7 +368,7 @@
 @purpose The pose: the input until evaluated, then the solved pose (local transforms)
 @sig (self) -> Pose
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 103
+@source_line 125
 
 ---
 
@@ -374,7 +377,7 @@
 @sig (mut self, pose: Pose) -> None ! RigError
 @calls [transform_is_finite, concordia-anim.Skeleton.joints, PoseCache.invalidate_all]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 108
+@source_line 130
 
 ---
 
@@ -383,7 +386,15 @@
 @sig (mut self, world: Transform) -> None ! RigError
 @calls [transform_is_finite, concordia-anim.transform_matrix, inverse]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 134
+@source_line 156
+
+---
+
+@fn RigFrame.set_rig_world
+@purpose Sets the world `GroundProbe` casts rays into (none: probes never hit)
+@sig (mut self, world: Arc[dyn RigWorld]?) -> None
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 168
 
 ---
 
@@ -391,7 +402,7 @@
 @purpose A control's value, in its own space
 @sig (self, slot: ControlSlot) -> Value?
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 146
+@source_line 173
 
 ---
 
@@ -400,7 +411,7 @@
 @sig (mut self, slot: ControlSlot, value: Value) -> None ! RigError
 @calls [admit, refused]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 152
+@source_line 179
 
 ---
 
@@ -408,7 +419,7 @@
 @purpose A parameter's value
 @sig (self, slot: ParamSlot) -> Value?
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 167
+@source_line 194
 
 ---
 
@@ -417,7 +428,7 @@
 @sig (mut self, slot: ParamSlot, value: Value) -> None ! RigError
 @calls [admit, refused]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 172
+@source_line 199
 
 ---
 
@@ -425,7 +436,7 @@
 @purpose What the last evaluation did
 @sig (self) -> RigStats
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 187
+@source_line 214
 
 ---
 
@@ -434,7 +445,7 @@
 @sig (mut self, input: Operand) -> Value?
 @calls [RigFrame.control_component, RigFrame.bone]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 192
+@source_line 219
 
 ---
 
@@ -443,7 +454,7 @@
 @sig (mut self, input: Operand) -> f32
 @calls [RigFrame.value]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 204
+@source_line 231
 
 ---
 
@@ -452,7 +463,7 @@
 @sig (mut self, input: Operand) -> Vec3
 @calls [RigFrame.value]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 212
+@source_line 239
 
 ---
 
@@ -461,7 +472,7 @@
 @sig (mut self, input: Operand) -> Quat
 @calls [RigFrame.value]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 220
+@source_line 247
 
 ---
 
@@ -470,7 +481,7 @@
 @sig (mut self, input: Operand) -> Transform
 @calls [RigFrame.value, concordia-scene.Transform.default]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 228
+@source_line 255
 
 ---
 
@@ -479,7 +490,7 @@
 @sig (mut self, input: Operand) -> Vec3
 @calls [RigFrame.value]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 236
+@source_line 263
 
 ---
 
@@ -487,16 +498,16 @@
 @purpose Writes a unit output
 @sig (mut self, output: Register, value: Value) -> None
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 245
+@source_line 272
 
 ---
 
 @fn RigFrame.record_solver
-@purpose Records the running solver's result in the stats
-@sig (mut self, iterations: u32, reach_error: f32, converged: bool) -> None
+@purpose Records the running solver unit's report in the stats
+@sig (mut self, report: SolverReport) -> None
 @calls [RigStats.record]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 252
+@source_line 279
 
 ---
 
@@ -505,7 +516,7 @@
 @sig (mut self) -> None
 @calls [RigStats.clear]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 262
+@source_line 284
 
 ---
 
@@ -513,7 +524,7 @@
 @purpose Marks unit `unit` as running
 @sig (mut self, unit: u32) -> None
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 267
+@source_line 289
 
 ---
 
@@ -521,7 +532,7 @@
 @purpose A parameter's value by index
 @sig (self, p: usize) -> Value
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 273
+@source_line 295
 
 ---
 
@@ -530,7 +541,7 @@
 @sig (mut self, j: usize, space: PoseSpace) -> Transform
 @calls [concordia-anim.matrix_transform, RigFrame.model]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 278
+@source_line 300
 
 ---
 
@@ -539,7 +550,66 @@
 @sig (mut self, j: usize, space: PoseSpace, value: Transform, weight: f32, propagate: bool) -> None
 @calls [transform_is_finite, blend, RigFrame.bone, concordia-anim.transform_matrix, RigFrame.local_for, RigFrame.write_local]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 288
+@source_line 310
+
+---
+
+@fn RigFrame.write_chain
+@purpose Turns chain bones (root first, each below the one before) to the solved joints' component rotations, each bone's...
+@sig (mut self, chain: [usize], solved: [ChainJoint], weight: f32, move_positions: bool) -> None
+@calls [concordia-scene.Transform.default, RigFrame.turn_bone, RigFrame.write_local, concordia-anim.blend_transform]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 346
+
+---
+
+@fn RigFrame.turn_bone
+@purpose Writes bone `j`'s local rotation (and translation, with `move_to`) so its component rotation (and position) is...
+@sig (mut self, j: usize, joint: ChainJoint, move_to: bool) -> None
+@calls [RigFrame.bone, RigFrame.local_for, concordia-anim.transform_matrix, RigFrame.write_local]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 375
+
+---
+
+@fn RigFrame.unit_offset
+@purpose The running unit's constraint offset, once captured
+@sig (self) -> Transform?
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 407
+
+---
+
+@fn RigFrame.set_unit_offset
+@purpose Keeps `offset` as the running unit's constraint offset
+@sig (mut self, offset: Transform) -> None
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 412
+
+---
+
+@fn RigFrame.with_offsets_of
+@purpose This frame with `bound`'s captured constraint offsets (from a bind pass over a copy)
+@sig (self, bound: RigFrame) -> RigFrame
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 419
+
+---
+
+@fn RigFrame.world_up
+@purpose World +Y as a component-space direction (unit length; +Y if the world can't say)
+@sig (self) -> Vec3
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 425
+
+---
+
+@fn RigFrame.raycast
+@purpose The nearest hit of a component-space ray (any `dir` length; zero never hits) within `max_distance` component metres,...
+@sig (self, from: Vec3, dir: Vec3, max_distance: f32) -> Hit?
+@calls [concordia-rig.RigWorld.raycast]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 435
 
 ---
 
@@ -548,7 +618,7 @@
 @sig (mut self, j: usize, m: Mat4) -> Transform?
 @calls [PoseCache.parent_frame, concordia-anim.matrix_transform, inverse]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 322
+@source_line 461
 
 ---
 
@@ -557,7 +627,7 @@
 @sig (mut self, j: usize, local: Transform, propagate: bool) -> None
 @calls [RigFrame.model, PoseCache.invalidate, RigFrame.local_for]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 329
+@source_line 468
 
 ---
 
@@ -565,7 +635,7 @@
 @sig (mut self, j: usize) -> Mat4
 @calls [PoseCache.model]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 353
+@source_line 492
 
 ---
 
@@ -574,7 +644,7 @@
 @sig (mut self, c: usize) -> Value
 @calls [RigFrame.space_matrix, apply]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 358
+@source_line 497
 
 ---
 
@@ -583,7 +653,7 @@
 @sig (mut self, c: usize, value: Value) -> None
 @calls [RigFrame.space_matrix, inverse, apply, admit]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 368
+@source_line 507
 
 ---
 
@@ -592,7 +662,27 @@
 @sig (mut self, space: SpaceRef) -> Mat4?
 @calls [RigFrame.model, value_matrix, RigFrame.control_component]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 382
+@source_line 521
+
+---
+
+@type WorldLink
+@kind newtype
+@purpose The frame's optional world, shown by presence only
+@fields
+  0: Arc[dyn RigWorld]?
+@methods fmt
+@implements [Clone, Default, Debug]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 79
+
+---
+
+@fn WorldLink.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 82
 
 ---
 
@@ -675,17 +765,34 @@
 
 ---
 
-@type SolverStats
+@type SolverReport
 @kind struct
-@purpose One solver's result in an evaluation (filled by the IK units, 12.4b).
+@purpose What a solver unit reports about one run (12.4b): never NaN, always recorded
 @fields
-  unit: u32 — The unit's index (`RigProgram::unit_name`)
-  iterations: u32 — Iterations it ran
-  reach_error: f32 — The tip's distance from its target afterwards, in metres
+  iterations: u32 — Iterations it ran (0 for closed-form units)
+  reach_error: f32 — What it left unreached: metres from the IK tip to its target, radians from an aim or look-at axis to its target, 0...
   converged: bool — Whether it reached its tolerance
-@implements [Debug, Clone, Copy, PartialEq]
+  degenerate: bool — Whether a fallback ran or the solver refused its inputs (nothing was then written)
+  clamped: bool — Whether a limit clamped the result (a cone, a swing or a twist)
+@implements [Debug, Clone, Copy, PartialEq, Default]
 @source_file crates/concordia-rig/src/program/stats.rs
 @source_line 5
+
+---
+
+@type SolverStats
+@kind struct
+@purpose One solver unit's result in an evaluation (filled by the 12.4b units)
+@fields
+  unit: u32 — The unit's index (`RigProgram::unit_name`)
+  iterations: u32 — Iterations it ran (0 for closed-form units)
+  reach_error: f32 — What it left unreached ([`SolverReport::reach_error`])
+  converged: bool — Whether it reached its tolerance
+  degenerate: bool — Whether a fallback ran or the solver refused its inputs
+  clamped: bool — Whether a limit clamped the result
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-rig/src/program/stats.rs
+@source_line 21
 
 ---
 
@@ -695,12 +802,20 @@
 @fields
   units_run: u32 — Units run (each pure unit counts once)
   ik_iterations: u32 — IK iterations, summed over solvers
-  solvers: [SolverStats] — Each solver's result, in the order they ran
+  solvers: [SolverStats] — Each solver unit's result, in the order they ran
   rejected_writes: u32 — Writes refused because the value wasn't finite or its space couldn't be inverted
-@methods clear, record
+@methods solver, clear, record
 @implements [Debug, Clone, Default, PartialEq]
 @source_file crates/concordia-rig/src/program/stats.rs
-@source_line 18
+@source_line 38
+
+---
+
+@fn RigStats.solver
+@purpose The report of the unit with index `unit` (`RigProgram::unit_name`), if it ran
+@sig (self, unit: u32) -> SolverStats?
+@source_file crates/concordia-rig/src/program/stats.rs
+@source_line 51
 
 ---
 
@@ -708,15 +823,15 @@
 @purpose Clears the counts, keeping the solver list's storage
 @sig (mut self) -> None
 @source_file crates/concordia-rig/src/program/stats.rs
-@source_line 31
+@source_line 56
 
 ---
 
 @fn RigStats.record
-@purpose Records a solver's result if there is room (there always is for a compiled program)
-@sig (mut self, solver: SolverStats) -> None
+@purpose Records unit `unit`'s report if there is room (there always is for a compiled program); a non-finite reach error is...
+@sig (mut self, unit: u32, report: SolverReport) -> None
 @source_file crates/concordia-rig/src/program/stats.rs
-@source_line 39
+@source_line 65
 
 ---
 
@@ -769,7 +884,7 @@
 @fn first
 @sig (problems: [RigDiagnostic]) -> str
 @source_file crates/concordia-rig/src/program/error.rs
-@source_line 80
+@source_line 89
 
 ---
 
@@ -778,14 +893,14 @@
 @sig (a: Transform, b: Transform, w: f32) -> Transform
 @calls [concordia-anim.blend_transform]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 393
+@source_line 532
 
 ---
 
 @fn refused
 @sig (reason: Reject, what: str, kind: ControlValue, value: Value) -> RigError
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 401
+@source_line 540
 
 ---
 

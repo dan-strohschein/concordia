@@ -11,8 +11,10 @@ use crate::format::{ControlValue, PoseSpace, Value};
 use crate::program::RigError;
 use crate::program::binding::{Binding, SpaceRef};
 use crate::program::pose_cache::PoseCache;
-use crate::program::stats::{RigStats, SolverStats};
+use crate::program::stats::{RigStats, SolverReport};
 use crate::program::values::{Reject, admit, apply, inverse, transform_is_finite, value_matrix};
+use crate::solve::ik::{ChainJoint, MAX_CHAIN_JOINTS};
+use crate::world::{Hit, RigWorld};
 
 /// A control's slot in a program (`RigProgram::control`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -68,11 +70,29 @@ pub struct RigFrame {
     registers: Vec<Value>,
     stats: RigStats,
     current: u32,
+    offsets: Vec<Option<Transform>>,
+    rig_world: WorldLink,
+}
+
+/// The frame's optional world, shown by presence only.
+#[derive(Clone, Default)]
+struct WorldLink(Option<Arc<dyn RigWorld>>);
+
+impl std::fmt::Debug for WorldLink {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let shown = if self.0.is_some() {
+            "Some(RigWorld)"
+        } else {
+            "None"
+        };
+        f.write_str(shown)
+    }
 }
 
 impl RigFrame {
-    /// A frame at the rest pose, with initial controls, default parameters and `registers`.
-    pub(crate) fn new(binding: Arc<Binding>, registers: Vec<Value>, solvers: usize) -> Self {
+    /// A frame at the rest pose, with initial controls, default parameters and `registers`,
+    /// with room for `units` solver reports and constraint offsets.
+    pub(crate) fn new(binding: Arc<Binding>, registers: Vec<Value>, units: usize) -> Self {
         let pose = binding.skeleton.rest_pose();
         let cache = PoseCache::new(pose.bones.len());
         let controls = binding.controls.iter().map(|c| c.initial).collect();
@@ -87,10 +107,12 @@ impl RigFrame {
             params,
             registers,
             stats: RigStats {
-                solvers: Vec::with_capacity(solvers),
+                solvers: Vec::with_capacity(units),
                 ..RigStats::default()
             },
             current: 0,
+            offsets: vec![None; units],
+            rig_world: WorldLink::default(),
         }
     }
 
@@ -140,6 +162,11 @@ impl RigFrame {
         self.world = m;
         self.world_inv = inv;
         Ok(())
+    }
+
+    /// Sets the world `GroundProbe` casts rays into (none: probes never hit).
+    pub fn set_rig_world(&mut self, world: Option<Arc<dyn RigWorld>>) {
+        self.rig_world = WorldLink(world);
     }
 
     /// A control's value, in its own space.
@@ -248,14 +275,9 @@ impl RigFrame {
         }
     }
 
-    /// Records the running solver's result in the stats.
-    pub fn record_solver(&mut self, iterations: u32, reach_error: f32, converged: bool) {
-        self.stats.record(SolverStats {
-            unit: self.current,
-            iterations,
-            reach_error,
-            converged,
-        });
+    /// Records the running solver unit's report in the stats.
+    pub fn record_solver(&mut self, report: SolverReport) {
+        self.stats.record(self.current, report);
     }
 
     /// Starts an evaluation: clears the stats.
@@ -315,6 +337,123 @@ impl RigFrame {
             Some(local) => self.write_local(j, local, propagate),
             None => self.stats.rejected_writes += 1,
         }
+    }
+
+    /// Turns chain bones (root first, each below the one before) to the solved joints'
+    /// component rotations, each bone's local transform moving `weight` of the way; with
+    /// `move_positions`, bones after the first also move to the solved positions (stretch).
+    /// Local translations and scales are otherwise kept, and children follow.
+    pub(crate) fn write_chain(
+        &mut self,
+        chain: &[usize],
+        solved: &[ChainJoint],
+        weight: f32,
+        move_positions: bool,
+    ) {
+        debug_assert!(chain.len() == solved.len() && chain.len() <= MAX_CHAIN_JOINTS);
+        let w = if weight > 0.0 { weight.min(1.0) } else { 0.0 };
+        if w == 0.0 {
+            return;
+        }
+        let mut input = [Transform::default(); MAX_CHAIN_JOINTS];
+        for (kept, &j) in input.iter_mut().zip(chain) {
+            *kept = self.pose.bones[j];
+        }
+        for (i, (&j, joint)) in chain.iter().zip(solved).enumerate() {
+            self.turn_bone(j, joint, move_positions && i > 0);
+        }
+        if w < 1.0 {
+            for (kept, &j) in input.iter().zip(chain) {
+                let solved_local = self.pose.bones[j];
+                self.write_local(j, blend_transform(kept, &solved_local, w), true);
+            }
+        }
+    }
+
+    /// Writes bone `j`'s local rotation (and translation, with `move_to`) so its component
+    /// rotation (and position) is `joint`'s; children follow.
+    fn turn_bone(&mut self, j: usize, joint: &ChainJoint, move_to: bool) {
+        let now = self.bone(j, PoseSpace::Component);
+        let goal = Transform {
+            translation: if move_to {
+                joint.position
+            } else {
+                now.translation
+            },
+            rotation: joint.rotation,
+            scale: now.scale,
+        };
+        let Some(solved) = self
+            .local_for(j, transform_matrix(&goal))
+            .filter(transform_is_finite)
+        else {
+            self.stats.rejected_writes += 1;
+            return;
+        };
+        let old = self.pose.bones[j];
+        let local = Transform {
+            translation: if move_to {
+                solved.translation
+            } else {
+                old.translation
+            },
+            rotation: solved.rotation,
+            scale: old.scale,
+        };
+        self.write_local(j, local, true);
+    }
+
+    /// The running unit's constraint offset, once captured.
+    pub(crate) fn unit_offset(&self) -> Option<Transform> {
+        self.offsets.get(self.current as usize).copied().flatten()
+    }
+
+    /// Keeps `offset` as the running unit's constraint offset.
+    pub(crate) fn set_unit_offset(&mut self, offset: Transform) {
+        if let Some(slot) = self.offsets.get_mut(self.current as usize) {
+            *slot = Some(offset);
+        }
+    }
+
+    /// This frame with `bound`'s captured constraint offsets (from a bind pass over a copy).
+    pub(crate) fn with_offsets_of(mut self, bound: RigFrame) -> Self {
+        self.offsets = bound.offsets;
+        self
+    }
+
+    /// World +Y as a component-space direction (unit length; +Y if the world can't say).
+    pub(crate) fn world_up(&self) -> Vec3 {
+        self.world_inv
+            .transform_vector3(Vec3::Y)
+            .try_normalize()
+            .unwrap_or(Vec3::Y)
+    }
+
+    /// The nearest hit of a component-space ray (any `dir` length; zero never hits) within
+    /// `max_distance` component metres, cast in world space through the frame's world; the hit
+    /// comes back in component space. No world: no hit.
+    pub(crate) fn raycast(&self, from: Vec3, dir: Vec3, max_distance: f32) -> Option<Hit> {
+        let world = self.rig_world.0.as_ref()?;
+        let dir = dir.try_normalize()?;
+        let along = self.world.transform_vector3(dir);
+        let origin = self.world.transform_point3(from);
+        let max_world = max_distance * along.length();
+        let ray_dir = along.try_normalize()?;
+        if !(origin.is_finite() && max_world.is_finite() && max_world > 0.0) {
+            return None;
+        }
+        let hit = world.raycast(origin, ray_dir, max_world)?;
+        let position = self.world_inv.transform_point3(hit.position);
+        let normal = self
+            .world
+            .transpose()
+            .transform_vector3(hit.normal)
+            .try_normalize()?;
+        position.is_finite().then(|| Hit {
+            position,
+            normal,
+            distance: position.distance(from),
+        })
     }
 
     /// The local transform that puts bone `j` at component matrix `m` (`None`: its parent frame

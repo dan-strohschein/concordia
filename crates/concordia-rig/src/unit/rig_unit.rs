@@ -13,6 +13,7 @@ use crate::unit::math_units::{
     Add, BlendTransforms, Clamp, Compose, Cross, Dot, Inverse, Lerp, Mul, Normalize,
     ProjectOnPlane, QuatFromAxisAngle, QuatFromEuler, Remap, Sub,
 };
+use crate::unit::solver_build::build_solver;
 use crate::unit::{UnitCatalog, UnitDescriptor, builtin};
 
 /// A rig unit: what it takes and gives, and how it runs.
@@ -62,13 +63,11 @@ pub(crate) fn instantiate(
     if let Some(core) = build_core(unit, desc, binding)? {
         return Ok(core);
     }
-    build_math(unit, desc).ok_or_else(|| {
-        no_evaluator(
-            name,
-            unit.variant_name(),
-            "IK, orientation, constraint and ground-probe units arrive in phase 12.4b",
-        )
-    })
+    if let Some(solver) = build_solver(name, unit, desc, binding)? {
+        return Ok(solver);
+    }
+    build_math(unit, desc)
+        .ok_or_else(|| no_evaluator(name, unit.variant_name(), "it has no RigUnit"))
 }
 
 /// A core unit (bones, controls, parameters), or `None` for other units.

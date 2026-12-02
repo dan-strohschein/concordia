@@ -9,6 +9,7 @@ pub mod program;
 pub mod solve;
 pub mod unit;
 pub mod validate;
+pub mod world;
 
 pub use format::{Rig, read_rig, read_rig_shape, write_rig};
 pub use import::RigImporter;

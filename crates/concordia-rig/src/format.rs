@@ -444,8 +444,9 @@ pub enum Unit {
         /// Metres from the target at which it stops.
         #[reflect(range(min = 0.000001, max = 1.0))]
         tolerance: f32,
-        /// The most iterations per evaluation.
+        /// The most iterations per evaluation (default 16; what's left shows in the reach error).
         #[reflect(range(min = 1.0, max = 1000.0))]
+        #[serde(default = "default_max_iterations")]
         max_iterations: u32,
         /// 0: the input pose, 1: solved.
         weight: Input,
@@ -459,8 +460,9 @@ pub enum Unit {
         /// Metres from the target at which it stops.
         #[reflect(range(min = 0.000001, max = 1.0))]
         tolerance: f32,
-        /// The most iterations per evaluation.
+        /// The most iterations per evaluation (default 16; what's left shows in the reach error).
         #[reflect(range(min = 1.0, max = 1000.0))]
+        #[serde(default = "default_max_iterations")]
         max_iterations: u32,
         /// The most degrees one joint turns per step (0: no damping).
         #[reflect(range(min = 0.0, max = 180.0))]
@@ -560,13 +562,13 @@ pub enum Unit {
         /// Each bone's share (one per bone, each 0..=1).
         weights: Vec<f32>,
     },
-    /// Casts a ray into the world: hit flag, position and normal (no hit without physics).
+    /// Casts a ray into the world: hit flag, position and normal (no hit without a world).
     GroundProbe {
-        /// Where the ray starts, in world space.
+        /// Where the ray starts, in component space like every wire (cast through the world).
         from: Input,
         /// Its direction (normalized; zero never hits).
         direction: Input,
-        /// The farthest hit in metres.
+        /// The farthest hit in component metres.
         max_distance: Input,
     },
     /// A unit a project registers (12.7), with its arguments by name.
@@ -580,6 +582,26 @@ pub enum Unit {
 }
 
 impl Unit {
+    /// Whether it is a constraint that keeps its offset from the driver at bind.
+    pub fn maintains_offset(&self) -> bool {
+        matches!(
+            self,
+            Self::ParentConstraint {
+                maintain_offset: true,
+                ..
+            } | Self::PositionConstraint {
+                maintain_offset: true,
+                ..
+            } | Self::RotationConstraint {
+                maintain_offset: true,
+                ..
+            } | Self::ScaleConstraint {
+                maintain_offset: true,
+                ..
+            }
+        )
+    }
+
     /// The unit's type name: the variant, or a custom unit's `<module>/<name>`.
     pub fn type_name(&self) -> &str {
         match self {
@@ -632,6 +654,14 @@ impl Unit {
             Custom,
         )
     }
+}
+
+/// The iterative IK units' default cap: FABRIK reached its tolerance within 16 iterations for
+/// 99% of 12.3b's 40,000 random reachable targets.
+pub const DEFAULT_MAX_ITERATIONS: u32 = 16;
+
+fn default_max_iterations() -> u32 {
+    DEFAULT_MAX_ITERATIONS
 }
 
 /// Reads `.rig.ron` text into a structurally valid rig (no skeleton: bones are not checked), or

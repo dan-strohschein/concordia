@@ -120,7 +120,13 @@ fn stretch_factor(distance: f32, length: f32, max_stretch: f32) -> f32 {
 
 /// The unit bend direction, perpendicular to `axis` toward the pole; falls back to the current bend, then to any perpendicular.
 fn bend_direction(axis: Vec3, to_pole: Vec3, upper: Vec3) -> (Vec3, bool) {
-    let off_axis = |v: Vec3| (v - axis * v.dot(axis)).try_normalize();
+    // Relative to the vector's length: a rounding residue along the axis is no direction.
+    let off_axis = |v: Vec3| {
+        let off = v - axis * v.dot(axis);
+        (off.length() > EPSILON * v.length().max(1.0))
+            .then(|| off.try_normalize())
+            .flatten()
+    };
     match off_axis(to_pole) {
         Some(bend) => (bend, false),
         None => (

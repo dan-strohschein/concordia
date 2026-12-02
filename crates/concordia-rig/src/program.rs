@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use concordia_anim::Skeleton;
 
-use crate::format::{Rig, Value};
+use crate::format::{Rig, Unit, Value};
 use crate::unit::UnitCatalog;
 use crate::validate::{BoneSet, validate_with};
 
@@ -24,7 +24,7 @@ pub(crate) mod values;
 
 pub use error::RigError;
 pub use frame::{ControlSlot, Operand, ParamSlot, Register, RigFrame};
-pub use stats::{RigStats, SolverStats};
+pub use stats::{RigStats, SolverReport, SolverStats};
 
 pub(crate) use binding::Binding;
 pub(crate) use frame::Source;
@@ -59,6 +59,7 @@ pub struct RigProgram {
     outputs: Vec<Register>,
     registers: Vec<Value>,
     events: [Vec<usize>; 3],
+    binds_offsets: bool,
 }
 
 impl std::fmt::Debug for RigProgram {
@@ -100,17 +101,30 @@ pub fn compile(
         outputs,
         registers,
         events,
+        binds_offsets: rig.units.values().any(Unit::maintains_offset),
     })
 }
 
 impl RigProgram {
     /// A new frame for this program: the rest pose, initial controls, default parameters.
+    ///
+    /// Constraints that maintain their offset capture it here, at bind: a forward pass runs
+    /// over a copy of the new frame, and only the offsets it captured are kept.
     pub fn frame(&self) -> RigFrame {
-        RigFrame::new(
-            Arc::clone(&self.binding),
-            self.registers.clone(),
-            self.units.len(),
-        )
+        let fresh = || {
+            RigFrame::new(
+                Arc::clone(&self.binding),
+                self.registers.clone(),
+                self.units.len(),
+            )
+        };
+        if !self.binds_offsets {
+            return fresh();
+        }
+        let mut bound = fresh();
+        // The frame is this program's own, so the pass can't fail.
+        let _ = self.evaluate(RigEvent::Forward, &mut bound);
+        fresh().with_offsets_of(bound)
     }
 
     /// Runs `event` over `frame`: each instruction once, in order. Allocates nothing.

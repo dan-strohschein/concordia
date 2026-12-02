@@ -1,0 +1,46 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-rig/world
+@lang rust
+@version 0.0.0
+@purpose What a rig may ask of the world around it (12.4b, R11): ray casts for `GroundProbe`
+@depends [concordia-core, concordia-physics, concordia-rig]
+@aid_version 0.2
+
+---
+
+@type PhysicsRigWorld
+@kind struct
+@purpose Ray casts through `PhysicsQueries` (bodies as of the last physics step), on chosen layers
+@fields
+  queries: PhysicsQueries
+  layers: LayerMask
+@methods new, with_layers, raycast
+@implements [Debug, Clone, RigWorld]
+@source_file crates/concordia-rig/src/world/physics.rs
+@source_line 10
+
+---
+
+@fn PhysicsRigWorld.new
+@purpose Casts against every layer
+@sig (queries: PhysicsQueries) -> PhysicsRigWorld
+@source_file crates/concordia-rig/src/world/physics.rs
+@source_line 17
+
+---
+
+@fn PhysicsRigWorld.with_layers
+@purpose Casts against `layers` only
+@sig (self, layers: LayerMask) -> PhysicsRigWorld
+@source_file crates/concordia-rig/src/world/physics.rs
+@source_line 25
+
+---
+
+@fn PhysicsRigWorld.raycast
+@sig (self, from: Vec3, dir: Vec3, max_distance: f32) -> Hit?
+@calls [concordia-core.Ray.new, concordia-physics.PhysicsQueries.raycast]
+@trait_impl RigWorld
+@source_file crates/concordia-rig/src/world/physics.rs
+@source_line 32
