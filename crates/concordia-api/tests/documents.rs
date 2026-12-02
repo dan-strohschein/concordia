@@ -275,3 +275,107 @@ fn document_changes_reach_modules_after_commit_undo_redo_and_abort() {
     h.spawn("Arm", 0.0);
     assert!(take().is_empty(), "entity edits change no document");
 }
+
+/// A harness whose engine reports document changes to the returned watcher.
+fn watched() -> (Harness, Arc<Watcher>) {
+    let watcher = Arc::new(Watcher::default());
+    let module = watcher.clone();
+    let dir = tempfile::tempdir().unwrap();
+    let h = Harness::with_config(dir, move |c| c.modules = vec![module]).ready();
+    (h, watcher)
+}
+
+fn taken(watcher: &Watcher) -> Vec<(String, String)> {
+    std::mem::take(&mut *watcher.0.lock().unwrap())
+}
+
+#[test]
+fn closing_a_session_reports_the_documents_its_abort_restored() {
+    let (mut h, watcher) = watched();
+    let other = h.engine.open_session();
+    h.engine
+        .call(
+            other,
+            "session.open",
+            json!({"client": "b", "actor": "agent:b"}),
+        )
+        .unwrap();
+    h.engine
+        .call(other, "txn.begin", json!({"label": "try"}))
+        .unwrap();
+    let ctx = CallCtx {
+        session: other,
+        actor: Some("agent:b".parse().unwrap()),
+        now: Instant::now(),
+    };
+    h.engine
+        .write_text(&ctx, "rig.apply", RIG, EXT, NEW)
+        .unwrap();
+    taken(&watcher);
+    h.engine.close_session(other);
+    assert_eq!(on_disk(&h, RIG), None, "aborted");
+    assert_eq!(taken(&watcher), [(RIG.to_owned(), "agent:b".to_owned())]);
+}
+
+#[test]
+fn a_timed_out_transaction_reports_the_documents_its_abort_restored() {
+    let (mut h, watcher) = watched();
+    h.ok("txn.begin", json!({"label": "try"}));
+    write(&mut h, RIG, NEW);
+    taken(&watcher);
+    h.engine
+        .poll(Instant::now() + std::time::Duration::from_secs(1000));
+    assert_eq!(on_disk(&h, RIG), None, "aborted");
+    assert_eq!(taken(&watcher), [(RIG.to_owned(), "agent:test".to_owned())]);
+}
+
+#[test]
+fn a_refused_timeout_abort_is_retried_one_timeout_later() {
+    let mut h = Harness::new().ready();
+    h.ok("txn.begin", json!({"label": "try"}));
+    write(&mut h, RIG, NEW);
+    std::fs::write(h.dir.path().join(RIG), "edited in a text editor").unwrap();
+    let timeout = std::time::Duration::from_secs(120);
+    let first = Instant::now() + timeout + std::time::Duration::from_secs(1);
+    h.engine.poll(first);
+    assert!(on_disk(&h, RIG).is_some(), "refused: nothing reverted");
+    std::fs::write(h.dir.path().join(RIG), NEW).unwrap();
+    h.engine.poll(first + std::time::Duration::from_secs(1));
+    assert!(
+        on_disk(&h, RIG).is_some(),
+        "not retried before another timeout"
+    );
+    h.engine
+        .poll(first + timeout + std::time::Duration::from_secs(1));
+    assert_eq!(
+        on_disk(&h, RIG),
+        None,
+        "retried a timeout later, held all along"
+    );
+}
+
+#[test]
+fn a_rolled_back_transaction_frees_the_scene_for_other_sessions() {
+    let mut h = Harness::new().ready();
+    h.ok("txn.begin", json!({"label": "try"}));
+    let ctx = ctx(&h);
+    let missing = "0193b0f2-0000-7000-8000-00000000abcd".parse().unwrap();
+    let failed = h.engine.commit_edits(
+        &ctx,
+        "despawn",
+        vec![concordia_command::EditOp::Despawn { id: missing }],
+    );
+    assert!(failed.is_err(), "the op fails inside the log");
+    let other = h.engine.open_session();
+    h.engine
+        .call(
+            other,
+            "session.open",
+            json!({"client": "b", "actor": "agent:b"}),
+        )
+        .unwrap();
+    let spawned = h
+        .engine
+        .call(other, "entity.spawn", json!({"components": {"Name": "B"}}));
+    assert!(spawned.is_ok(), "no stale hold: {spawned:?}");
+}

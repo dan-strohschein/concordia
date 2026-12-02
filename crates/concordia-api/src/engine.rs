@@ -491,7 +491,11 @@ impl Engine {
     pub fn close_session(&mut self, session: SessionId) {
         self.sessions.remove(&session);
         self.events.remove(session);
-        self.abort_held(|hold| hold.session == session, "session_closed");
+        self.abort_held(
+            |hold| hold.session == session,
+            "session_closed",
+            Instant::now(),
+        );
         self.notify_documents();
     }
 
@@ -527,7 +531,11 @@ impl Engine {
     /// Housekeeping: expires transactions, advances a playing simulation, then polls modules.
     pub fn poll(&mut self, now: Instant) {
         let timeout = self.config.txn_timeout;
-        self.abort_held(|hold| now.duration_since(hold.since) >= timeout, "timeout");
+        self.abort_held(
+            |hold| now.duration_since(hold.since) >= timeout,
+            "timeout",
+            now,
+        );
         self.notify_documents();
         let mut advanced = false;
         if let Some(play) = self.play.as_mut().filter(|p| p.playing) {
@@ -574,7 +582,8 @@ impl Engine {
         Some(self.config.txn_timeout.saturating_sub(hold.since.elapsed()))
     }
 
-    fn abort_held(&mut self, matches: impl Fn(&TxnHold) -> bool, reason: &str) {
+    /// Aborts the held transaction `matches` selects; a refused abort is held again from `now`.
+    fn abort_held(&mut self, matches: impl Fn(&TxnHold) -> bool, reason: &str, now: Instant) {
         let Some(scene) = self.scene.as_mut() else {
             return;
         };
@@ -589,10 +598,7 @@ impl Engine {
             tracing::error!(error = %e, reason, "failed to abort transaction");
             if scene.log.open_txn().is_some() {
                 // Refused whole (a file changed outside the engine): try again a timeout later.
-                scene.hold = Some(TxnHold {
-                    since: Instant::now(),
-                    ..hold
-                });
+                scene.hold = Some(TxnHold { since: now, ..hold });
             }
         }
     }
