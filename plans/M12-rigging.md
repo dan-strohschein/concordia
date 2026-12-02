@@ -458,6 +458,7 @@ The engine will play clips and blend them (M2 2.4), but it can't change a pose p
       - `distribute_rotation_takes_the_short_way_for_a_negative_w_rotation` kills share-skips-canonical.
       - `rotation_and_scale_constraints_blend_their_own_channel` kills select-rotation-ignores-blend and select-scale-ignores-blend.
       - The cone mutant's text changed when the clamp moved to `solve/cone.rs`.
+      - Re-run (31 mutants, including the new ones in `solve/cone.rs`): 30 were killed. `look_at_on_the_cone_edge_is_not_clamped` (a target on the limit, and 5e-6 rad past it) kills the 31st, cone-within-strict-no-slack.
 
 ### Phase 12.5: Setup and backward solve
 - **Objective:** a rig that sets itself up from the skeleton, and that can turn a bone pose back into control values, so existing clips can be edited on controls.

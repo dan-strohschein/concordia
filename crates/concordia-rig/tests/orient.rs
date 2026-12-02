@@ -740,3 +740,24 @@ fn rotation_and_scale_constraints_blend_their_own_channel() {
         (driven.translation, driven.rotation)
     );
 }
+
+#[test]
+fn look_at_on_the_cone_edge_is_not_clamped() {
+    // A target on the limit (within the 1e-5 rad rounding slack) is inside the cone and reached exactly.
+    for extra in [0.0f32, 5e-6] {
+        let mut chain = [Quat::IDENTITY];
+        let target = Quat::from_rotation_y(30f32.to_radians() + extra) * Vec3::X * 4.0;
+        let report = look_at(
+            &mut chain,
+            Vec3::ZERO,
+            &[1.0],
+            target,
+            Vec3::X,
+            Vec3::Y,
+            30.0,
+        )
+        .unwrap();
+        assert!(!report.clamped, "{extra} rad past the edge");
+        assert!(angle_between(chain[0] * Vec3::X, target) <= 1e-5);
+    }
+}
