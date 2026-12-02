@@ -1,0 +1,391 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-rig/solve
+@lang rust
+@version 0.0.0
+@purpose Pure solver functions: IK (two-bone, FABRIK, CCD) and orientation (aim, look-at, swing-twist limits)
+@depends [concordia-anim, concordia-scene]
+@aid_version 0.2
+
+---
+
+@const EPS
+@purpose Lengths at or below this are zero
+@type f32
+@value 1e-6
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 8
+
+---
+
+@const PARALLEL_SIN
+@purpose Two unit directions closer than this sine of their angle are parallel
+@type f32
+@value 1e-4
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 10
+
+---
+
+@type OrientError
+@kind enum
+@purpose Invalid input to an orientation solver
+@variants
+  | NonFinite(what: str) — A value was NaN or infinite
+  | ZeroLength(what: str) — An axis or quaternion had (near) zero length
+  | ParallelAxes — The up axis is parallel to the aim axis, so it can't set the roll
+  | BadWeight(index: usize, value: f32) — A weight was negative or not finite
+  | WeightSum(sum: f32) — The weights summed to zero or overflowed
+  | WeightCount(weights: usize, bones: usize) — The weights and bones differ in count
+  | OutOfRange(what: str, value: f32, min: f32, max: f32) — A value was outside its range
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 14
+
+---
+
+@type Degenerate
+@kind enum
+@purpose A degenerate case a solver handled with its defined fallback
+@variants
+  | TargetAtBone — The target is at the bone, so there is no direction to aim along: the rotation is kept
+  | UpAlongAim — The up target is on the aim line (or at the bone): the shortest arc from the current rotation
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 68
+
+---
+
+@type Aimed
+@kind struct
+@purpose An aim's result
+@fields
+  rotation: Quat — The bone's new rotation, in the space of its inputs
+  degenerate: Degenerate? — The fallback taken, if any
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 77
+
+---
+
+@type LookAtReport
+@kind struct
+@purpose A look-at's report
+@fields
+  clamped: bool — The aim was clamped to the cone limit
+  degenerate: Degenerate? — The fallback taken, if any
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 86
+
+---
+
+@type Limited
+@kind struct
+@purpose A limited rotation
+@fields
+  rotation: Quat — The rotation inside the limits
+  clamped: bool — The swing or the twist was clamped
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 95
+
+---
+
+@type ConstraintKind
+@kind enum
+@purpose Which channels a constraint drives
+@variants
+  | Parent — Translation, rotation and scale, as if parented to the driver
+  | Position — Translation only
+  | Rotation — Rotation only
+  | Scale — Scale only
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 104
+
+---
+
+@fn aim
+@purpose Rotates a bone so `aim_axis` points at `target` and `up_axis` toward `up_target`
+@sig (bone_rotation: Quat, bone_position: Vec3, target: Vec3, aim_axis: Vec3, up_axis: Vec3, up_target: Vec3) -> Aimed ! OrientError
+@calls [unit_rotation, local_frame, offset_from, direction, orient]
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 118
+
+---
+
+@fn look_at
+@purpose Turns a chain toward `target`, shared by weight and clamped to a cone of `limit_deg`
+@sig (chain: [Quat], end_position: Vec3, weights: [f32], target: Vec3, aim_axis: Vec3, up_axis: Vec3, limit_deg: f32) -> LookAtReport ! OrientError
+@calls [weight_sum, degrees, local_frame, offset_from, unit_rotation, rescaled, direction, clamp_to_cone, orient, share]
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 145
+
+---
+
+@fn swing_twist
+@purpose Splits `q` into `swing * twist`, the twist about `twist_axis` (Dobrowolski 2015)
+@sig (q: Quat, twist_axis: Vec3) -> (Quat, Quat) ! OrientError
+@calls [canonical, unit_rotation, unit_axis, decompose]
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 189
+
+---
+
+@fn limit_rotation
+@purpose Clamps `q`'s swing to `swing_deg` and its twist about `twist_axis` to ±`twist_deg`
+@sig (q: Quat, twist_axis: Vec3, swing_deg: f32, twist_deg: f32) -> Limited ! OrientError
+@calls [degrees, canonical, unit_rotation, unit_axis, decompose, clamp_swing, clamp_twist]
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 196
+
+---
+
+@fn distribute_rotation
+@purpose Writes each bone's weighted share of `rotation` into `out`; the shares compose to `rotation`
+@sig (rotation: Quat, weights: [f32], out: [Quat]) -> None ! OrientError
+@calls [weight_sum, unit_rotation, share]
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 218
+
+---
+
+@fn constraint_offset
+@purpose The offset that keeps `driven` where it is relative to `driver` (maintain offset)
+@sig (kind: ConstraintKind, driven: Transform, driver: Transform) -> Transform ! OrientError
+@calls [checked_transform, invertible_scale, decompose_affine, affine, concordia-scene.Transform.default]
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 234
+
+---
+
+@fn constrain
+@purpose Moves `driven`'s channels `weight` (0 to 1) of the way to the driver's, with `offset` if maintained
+@sig (kind: ConstraintKind, driven: Transform, driver: Transform, offset: Transform?, weight: f32) -> Transform ! OrientError
+@calls [unit_interval, checked_transform, goal, concordia-anim.blend_transform, select]
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 268
+
+---
+
+@fn orient
+@purpose The aim rotation for a unit `dir`, rolled by `up`, or the shortest arc when `up` can't roll it
+@sig (rotation: Quat, aim_local: Vec3, up_local: Vec3, dir: Vec3, up: Vec3) -> Aimed
+@calls [perpendicular, frame_rotation, shortest_arc]
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 288
+
+---
+
+@fn frame_rotation
+@purpose The rotation taking the local frame (`aim_local`, `up_local`) to (`dir`, `up`); all unit, each pair perpendicular
+@sig (aim_local: Vec3, up_local: Vec3, dir: Vec3, up: Vec3) -> Quat
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 302
+
+---
+
+@fn shortest_arc
+@purpose `rotation` turned by the shortest arc that takes its aim axis to `dir`
+@sig (rotation: Quat, aim_local: Vec3, dir: Vec3) -> Quat
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 310
+
+---
+
+@fn clamp_to_cone
+@purpose `want`, or `now` turned toward it by `limit` radians when it lies outside the cone; and whether it was clamped
+@sig (now: Vec3, want: Vec3, up: Vec3, limit: f32) -> (Vec3, bool)
+@calls [direction, perpendicular]
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 316
+
+---
+
+@fn decompose
+@purpose Dobrowolski's projection: the twist is `q` with its vector part projected onto `axis`
+@sig (q: Quat, axis: Vec3) -> (Quat, Quat)
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 329
+
+---
+
+@fn clamp_swing
+@purpose A canonical swing clamped to `max` radians about its own axis
+@sig (swing: Quat, max: f32) -> (Quat, bool)
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 341
+
+---
+
+@fn clamp_twist
+@purpose A canonical twist about `axis` clamped to ±`max` radians
+@sig (twist: Quat, axis: Vec3, max: f32) -> (Quat, bool)
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 353
+
+---
+
+@fn share
+@purpose `t` of rotation `q`: the same axis, `t` times the (shortest-path) angle
+@sig (q: Quat, t: f32) -> Quat
+@calls [canonical]
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 362
+
+---
+
+@fn goal
+@purpose The goal transform for `kind`: the driver, through the offset when one is maintained
+@sig (kind: ConstraintKind, driver: Transform, offset: Transform?) -> Transform
+@calls [decompose_affine, affine]
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 373
+
+---
+
+@fn select
+@purpose `driven` with the channels `kind` drives taken from `blended`
+@sig (kind: ConstraintKind, driven: Transform, blended: Transform) -> Transform
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 395
+
+---
+
+@fn affine
+@sig (t: Transform) -> Affine3A
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 413
+
+---
+
+@fn decompose_affine
+@sig (m: Affine3A) -> Transform
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 417
+
+---
+
+@fn local_frame
+@purpose The unit aim axis and the up axis made perpendicular to it
+@sig (aim_axis: Vec3, up_axis: Vec3) -> (Vec3, Vec3) ! OrientError
+@calls [unit_axis, perpendicular]
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 427
+
+---
+
+@fn perpendicular
+@purpose The unit part of `v` perpendicular to unit `axis`; `None` when `v` is zero or parallel to it
+@sig (v: Vec3, axis: Vec3) -> Vec3?
+@calls [direction]
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 435
+
+---
+
+@fn direction
+@purpose `v`'s unit direction, or `None` when it is (near) zero; scaled first so large values don't overflow
+@sig (v: Vec3) -> Vec3?
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 442
+
+---
+
+@fn offset_from
+@purpose `to - from`, which must be finite
+@sig (to: Vec3, from: Vec3, what: str) -> Vec3 ! OrientError
+@calls [finite]
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 448
+
+---
+
+@fn finite
+@sig (v: Vec3, what: str) -> Vec3 ! OrientError
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 454
+
+---
+
+@fn unit_axis
+@purpose A finite, non-zero axis, normalized
+@sig (v: Vec3, what: str) -> Vec3 ! OrientError
+@calls [direction, finite]
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 463
+
+---
+
+@fn unit_rotation
+@purpose A finite, non-zero quaternion, normalized
+@sig (q: Quat, what: str) -> Quat ! OrientError
+@calls [rescaled]
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 468
+
+---
+
+@fn rescaled
+@purpose A finite, non-zero quaternion normalized without overflow
+@sig (q: Quat) -> Quat
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 479
+
+---
+
+@fn canonical
+@purpose `q` with a non-negative w (the same rotation, angle in [0, π])
+@sig (q: Quat) -> Quat
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 489
+
+---
+
+@fn checked_transform
+@purpose A transform with finite parts, its rotation normalized
+@sig (t: Transform, what: str) -> Transform ! OrientError
+@calls [finite, unit_rotation]
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 494
+
+---
+
+@fn invertible_scale
+@purpose Rejects a scale with a (near) zero component, which has no inverse
+@sig (t: Transform) -> None ! OrientError
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 503
+
+---
+
+@fn weight_sum
+@purpose The sum of one finite, non-negative weight per bone, which must be finite and above zero
+@sig (weights: [f32], bones: usize) -> f32 ! OrientError
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 513
+
+---
+
+@fn degrees
+@purpose A limit in degrees, in [0, 180], as radians
+@sig (value: f32, what: str) -> f32 ! OrientError
+@calls [in_range]
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 536
+
+---
+
+@fn unit_interval
+@sig (value: f32, what: str) -> f32 ! OrientError
+@calls [in_range]
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 540
+
+---
+
+@fn in_range
+@sig (value: f32, what: str, min: f32, max: f32) -> f32 ! OrientError
+@source_file crates/concordia-rig/src/solve/orient.rs
+@source_line 544

@@ -1496,7 +1496,9 @@ dependencies = [
 name = "concordia-rig"
 version = "0.0.0"
 dependencies = [
+ "concordia-anim",
  "concordia-core",
+ "concordia-scene",
  "criterion",
  "proptest",
  "serde_json",

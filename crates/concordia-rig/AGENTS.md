@@ -5,17 +5,19 @@ Procedural rigs without a GPU (M12, ADR-0016): the `.rig.ron` format and its val
 
 ## Public entry points
 - `solve::ik` (12.3, ADR-0261): `two_bone(root, mid, tip, target, pole, max_stretch) -> Result<TwoBoneResult, IkError>`; `fabrik` and `ccd(chain: &mut [ChainJoint], target, tolerance, max_iterations: NonZeroU32, limits: &[JointLimit]) -> Result<ChainResult, IkError>`; `ccd_observed` (a callback after each joint step). Chains are world positions and rotations, solved in place; `MAX_CHAIN_JOINTS` (64) bounds the stack scratch space.
+- `solve::orient` (12.4a), pure and allocation-free: `aim` → `Aimed { rotation, degenerate }`; `look_at(&mut chain, end_position, weights, target, aim_axis, up_axis, limit_deg)` → `LookAtReport { clamped, degenerate }`; `swing_twist(q, twist_axis)` → `(swing, twist)`; `limit_rotation(q, twist_axis, swing_deg, twist_deg)` → `Limited { rotation, clamped }`; `distribute_rotation(rotation, weights, &mut out)`; `constraint_offset` / `constrain` over `ConstraintKind::{Parent, Position, Rotation, Scale}`; `Degenerate`, `OrientError`.
 
-Still to come: `format` (12.1), `program` (12.2), `solve::orient` (12.4a), `unit` (12.2, 12.4b, 12.7), `engine` (12.6b, 12.9), `bake` (12.11), `pose_library` (12.12).
+Still to come: `format` (12.1), `program` (12.2), `unit` (12.2, 12.4b, 12.7), `engine` (12.6b, 12.9), `bake` (12.11), `pose_library` (12.12).
 
 ## Invariants
 - Evaluation allocates nothing and iterates no hash maps; results never depend on thread count.
 - Solvers never return NaN: degenerate inputs have defined fallbacks and are reported in `RigStats`.
 - IK solvers are pure and allocation-free: no heap, no time-based exits; equal inputs give bit-equal outputs. They write rotations; positions follow from bone lengths (two-bone stretch is the one exception).
+- Orientation (12.4a): inputs are validated (`OrientError`: non-finite, zero-length axes or quaternions, parallel aim and up axes, bad weights, limits outside [0, 180]°, weights outside [0, 1]); an error leaves `look_at`'s chain untouched. Rotations are renormalized without overflow. Weights are relative shares normalized by their sum, so the shares compose to the whole rotation. Fallbacks (`Degenerate`): a target at the bone keeps the rotation; an up target on the aim line takes the shortest arc from the current rotation. At a 180° swing the twist is the identity.
 - Rig, clip and pose-library files are canonical RON; every edit goes through `concordia-command` document transactions.
 
 ## How to test
-`cargo nextest run -p concordia-rig`. The IK tests: `cargo nextest run -p concordia-rig --test ik`. Two-bone expected values come from `tests/reference/two_bone.py` (stdlib Python, sphere-intersection method); regenerate `two_bone.json` with `python3 two_bone.py > two_bone.json` from that folder after changing its cases. Benches: `cargo bench -p concordia-rig --bench solve` (record in `benches/BASELINE.md`; solo window only).
+`cargo nextest run -p concordia-rig`. The IK tests: `cargo nextest run -p concordia-rig --test ik`. Two-bone expected values come from `tests/reference/two_bone.py` (stdlib Python, sphere-intersection method); regenerate `two_bone.json` with `python3 two_bone.py > two_bone.json` from that folder after changing its cases. Benches: `cargo bench -p concordia-rig --bench solve` (record in `benches/BASELINE.md`; solo window only). The orientation tests: `cargo nextest run -p concordia-rig --test orient`; swing-twist reference values from `tests/orient_reference.py` (`python3 orient_reference.py`).
 
 ## Common tasks
 Filled in as the M12 steps land (see `plans/M12-rigging.md`).
@@ -32,6 +34,10 @@ Filled in as the M12 steps land (see `plans/M12-rigging.md`).
 - Jeff Lander, "Making Kine More Flexible" and "Oh My God, I Inverted Kine!" (Game Developer, 1998): CCD with damping and analytic two-bone IK.
 - The law of cosines for a two-link planar chain, as in standard robotics texts: `solve::ik::two_bone`.
 - Each later step adds the papers it implements (see the M12 plan's References).
+- Przemysław Dobrowolski, "Swing-twist decomposition in Clifford algebra" (arXiv:1506.05481, 2015): `swing_twist`, `limit_rotation` (12.4a).
+- Ken Shoemake, "Animating rotation with quaternion curves" (SIGGRAPH 1985): the axis-angle shares of `distribute_rotation` and `look_at`; slerp through `concordia_anim::blend_transform` (12.4a).
+- glam 0.34 (MIT/Apache-2.0): `Quat::from_rotation_arc`, `Affine3A` decomposition.
+- The swing-twist reference values come from `tests/orient_reference.py` (pure float64 Python, an independent derivation: the swing is the shortest arc from the axis to its image).
 
 ## Status
 M12, scaffold (wave 0, 2026-12-02).

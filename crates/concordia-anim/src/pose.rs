@@ -28,7 +28,7 @@ impl Pose {
             .bones
             .iter()
             .zip(&to.bones)
-            .map(|(a, b)| blend_bone(a, b, alpha))
+            .map(|(a, b)| blend_transform(a, b, alpha))
             .collect();
         Ok(Pose { bones })
     }
@@ -38,14 +38,14 @@ impl Pose {
         debug_assert_eq!(self.bones.len(), to.bones.len(), "poses of one skeleton");
         for (j, (a, b)) in self.bones.iter_mut().zip(&to.bones).enumerate() {
             if mask.is_none_or(|m| m.get(j).copied().unwrap_or(false)) {
-                *a = blend_bone(a, b, weight);
+                *a = blend_transform(a, b, weight);
             }
         }
     }
 }
 
-/// One bone `w` of the way from `a` to `b`: lerp, shortest-path slerp, lerp.
-fn blend_bone(a: &Transform, b: &Transform, w: f32) -> Transform {
+/// `w` of the way from transform `a` to `b`: lerp, shortest-path slerp, lerp (shared with `concordia-rig`, R17).
+pub fn blend_transform(a: &Transform, b: &Transform, w: f32) -> Transform {
     Transform {
         translation: a.translation.lerp(b.translation, w),
         rotation: a.rotation.slerp(b.rotation, w),
