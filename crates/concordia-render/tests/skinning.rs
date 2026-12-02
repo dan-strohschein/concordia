@@ -1,12 +1,15 @@
 //! GPU skinning (M2 2.4.2): which pose deforms a draw, interpolated poses, the world hash, the
-//! vertex shader against the CPU reference, skinned shadows and skinned bounds.
+//! vertex shader against the CPU reference, skinned shadows and skinned bounds. M12 12.6a: a
+//! `PresentedPose` is skinned in place of `Pose`, and edit views ask a `PoseSource`.
 
 mod common;
 
 use std::sync::Arc;
 
 use common::{M1, Scene, differing, renderer};
-use concordia_anim::{AnimLibrary, Joint, Pose, Skeleton, skin_vertices};
+use concordia_anim::{
+    AnimLibrary, Joint, Pose, PoseSource, PresentedPose, Skeleton, SourcedPose, skin_vertices,
+};
 use concordia_assets::{AssetRef, MeshData, MeshRenderer, Skinned};
 use concordia_core::id::EntityId;
 use concordia_core::math::{Mat4, Quat, Vec3};
@@ -333,6 +336,187 @@ fn presentation_pose_never_changes_world_hash() {
         "drawing never writes the world"
     );
     assert_eq!(s.world.get::<Pose>(owner), Some(&bent(0.9)));
+}
+
+/// Gives each posed entity in `s` a `PresentedPose`: `poses[0]` left of the origin, `poses[1]`
+/// right of it.
+fn present(s: &mut Scene, poses: &[Pose; 2]) {
+    let mut posed = Vec::new();
+    s.world
+        .query::<(&Pose, &Transform)>()
+        .unwrap()
+        .for_each(&mut s.world, |id, (_, t)| posed.push((id, t.translation.x)));
+    assert_eq!(posed.len(), 2);
+    for (id, x) in posed {
+        let pose = if x < 0.0 { &poses[0] } else { &poses[1] };
+        s.world
+            .insert(id, PresentedPose::from(pose.clone()))
+            .unwrap();
+    }
+}
+
+#[test]
+fn presented_pose_is_skinned_in_place_of_pose() {
+    let poses = [bent(1.1), bent(-0.7)];
+    let mut presented = arms_scene(true, [bent(0.0), bent(0.0)]);
+    present(&mut presented, &poses);
+    let drawn = RenderWorld::extract(&presented.world).represented(Vec3::ZERO);
+    assert_eq!(drawn.skins.len(), 2);
+    for skin in &drawn.skins {
+        let pose = if skin.world.w_axis.x < 0.0 {
+            &poses[0]
+        } else {
+            &poses[1]
+        };
+        assert_eq!(skin.palette, skeleton().palette(pose).unwrap());
+    }
+    let Some(mut r) = renderer() else { return };
+    for mode in [ViewMode::lit, ViewMode::normals] {
+        let gpu = presented.render_mode(&mut r, 256, 192, mode);
+        let cpu = arms_scene(false, poses.clone()).render_mode(&mut r, 256, 192, mode);
+        let simulated =
+            arms_scene(true, [bent(0.0), bent(0.0)]).render_mode(&mut r, 256, 192, mode);
+        assert!(
+            differing(&gpu, &simulated, 2) > 500,
+            "{mode:?}: the presented pose shows, not the simulated one"
+        );
+        let off = differing(&gpu, &cpu, 2);
+        assert!(
+            off <= 12,
+            "{mode:?}: {off} pixels differ from the CPU-skinned meshes"
+        );
+    }
+}
+
+#[test]
+fn presented_pose_never_changes_world_hash() {
+    let mut s = Scene::new();
+    s.world.insert_resource(library());
+    let arm = s.assets.insert_mesh("arm", column(0.1, 0.0, 2.0));
+    let paint = lit_material(&mut s, "paint", [0.8, 0.3, 0.2]);
+    let owner = spawn(
+        &mut s,
+        Vec3::ZERO,
+        &arm,
+        &paint,
+        Some(skin()),
+        Some(bent(0.4)),
+    );
+    s.camera(
+        Vec3::new(0.0, 1.0, 6.0),
+        Vec3::new(0.0, 1.0, 0.0),
+        Camera::default(),
+    );
+    let before = s.world.state_hash().unwrap();
+    s.world
+        .insert(owner, PresentedPose::from(bent(0.9)))
+        .unwrap();
+    assert!(s.world.is_presentation("PresentedPose"));
+    assert_eq!(
+        s.world.state_hash().unwrap(),
+        before,
+        "a presented pose is not hashed"
+    );
+    let mut cache = SceneCache::default();
+    let mut scene = RenderScene::default();
+    scene.apply_tick(cache.update(&s.world));
+    s.world.get_mut::<PresentedPose>(owner).unwrap().bones = bent(1.3).bones;
+    assert_eq!(s.world.state_hash().unwrap(), before);
+    scene.apply_tick(cache.update(&s.world));
+    // Drawn between ticks like `Pose`: interpolated from the last presented pose to this one.
+    for alpha in [0.0, 0.5, 1.0] {
+        let world = scene.world_at(alpha);
+        let drawn = world.represented(Vec3::ZERO);
+        let want = skeleton()
+            .palette(&bent(0.9).lerp(&bent(1.3), alpha).unwrap())
+            .unwrap();
+        for (j, (got, want)) in drawn.skins[0].palette.iter().zip(&want).enumerate() {
+            assert!(
+                got.abs_diff_eq(*want, 1e-5),
+                "alpha {alpha}, joint {j}: {got} vs {want}"
+            );
+        }
+        if let Some(mut r) = renderer() {
+            render(&mut r, &mut s, &world, 64, 64, ViewMode::lit);
+        }
+    }
+    assert_eq!(
+        s.world.state_hash().unwrap(),
+        before,
+        "drawing never writes the world"
+    );
+    assert_eq!(s.world.get::<Pose>(owner), Some(&bent(0.4)));
+}
+
+/// A pose source holding one entity's pose, with a generation bumped on each change.
+#[derive(Debug, Default)]
+struct Held {
+    held: std::sync::Mutex<Option<(EntityId, Pose)>>,
+    generation: std::sync::atomic::AtomicU64,
+}
+
+impl Held {
+    fn hold(&self, entity: EntityId, pose: Pose) {
+        *self.held.lock().unwrap() = Some((entity, pose));
+        self.generation
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+impl PoseSource for Held {
+    fn pose(&self, _: &concordia_terra::World, entity: EntityId) -> Option<SourcedPose> {
+        let held = self.held.lock().unwrap();
+        let (_, pose) = held.as_ref().filter(|(id, _)| *id == entity)?;
+        Some(SourcedPose {
+            skeleton: Arc::new(skeleton()),
+            pose: pose.clone(),
+        })
+    }
+
+    fn generation(&self) -> u64 {
+        self.generation.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+#[test]
+fn edit_extraction_skins_the_pose_source_pose() {
+    let mut s = Scene::new();
+    let arm = s.assets.insert_mesh("arm", column(0.1, 0.0, 2.0));
+    let paint = lit_material(&mut s, "paint", [0.8, 0.3, 0.2]);
+    let owner = spawn(&mut s, Vec3::X, &arm, &paint, Some(skin()), None);
+    let part = spawn(&mut s, Vec3::ZERO, &arm, &paint, Some(skin()), None);
+    s.world.insert(part, Parent(owner)).unwrap();
+    let source = Held::default();
+    let plain = RenderWorld::extract(&s.world);
+    assert_eq!(
+        RenderWorld::extract_with(&s.world, Some(&source)),
+        plain,
+        "a source with nothing to say changes nothing"
+    );
+    assert!(plain.poses.is_empty());
+
+    source.hold(owner, bent(0.8));
+    let posed = RenderWorld::extract_with(&s.world, Some(&source));
+    assert_eq!(draw_skin(&posed, owner), Some(owner));
+    assert_eq!(draw_skin(&posed, part), Some(owner), "parts follow it");
+    let drawn = posed.represented(Vec3::ZERO);
+    assert_eq!(drawn.skins.len(), 1);
+    assert_eq!(
+        drawn.skins[0].palette,
+        skeleton().palette(&bent(0.8)).unwrap()
+    );
+
+    // The cache rebuilds when the source's generation moves, though the world didn't change.
+    let mut cache = SceneCache::default();
+    let mut scene = RenderScene::default();
+    scene.apply(cache.update_with(&s.world, Some(&source)));
+    source.hold(owner, bent(-0.5));
+    scene.apply(cache.update_with(&s.world, Some(&source)));
+    let drawn = scene.world().represented(Vec3::ZERO);
+    assert_eq!(
+        drawn.skins[0].palette,
+        skeleton().palette(&bent(-0.5)).unwrap()
+    );
 }
 
 fn render(

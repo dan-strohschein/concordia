@@ -36,6 +36,7 @@ impl EngineModule for AnimModule {
     }
 
     fn start_play_in(&self, engine: &mut Engine, world: &mut World) -> Result<PlaySetup, ApiError> {
+        crate::presented::register_presentation(world);
         let (registry, db) = engine.registry_and_state_mut::<AssetDb>();
         let Some(db) = db else {
             tracing::warn!(target: "concordia::anim", "no asset database ([assets]); nothing animates");

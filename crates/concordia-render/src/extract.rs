@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use concordia_anim::{AnimLibrary, Pose, Skeleton};
+use concordia_anim::{AnimLibrary, Pose, PoseSource, PresentedPose, Skeleton};
 use concordia_assets::{AssetRef, ClothRenderer, MeshRenderer, PieceRenderer, Skinned};
 use concordia_core::id::EntityId;
 use concordia_core::math::{Mat4, Vec3};
@@ -154,10 +154,16 @@ pub struct RenderWorld {
 impl RenderWorld {
     /// Copies render components and world transforms out of `world`.
     pub fn extract(world: &World) -> Self {
+        Self::extract_with(world, None)
+    }
+
+    /// [`RenderWorld::extract`] asking `poses` for the poses of characters `world` doesn't pose
+    /// (edit views, M12 12.6a).
+    pub fn extract_with(world: &World, poses: Option<&dyn PoseSource>) -> Self {
         Self::assemble_owned(
             placements(world)
                 .iter()
-                .map(|(&entity, &matrix)| EntityItems::extract(world, entity, matrix)),
+                .map(|(&entity, &matrix)| EntityItems::extract_with(world, entity, matrix, poses)),
         )
     }
 
@@ -289,9 +295,9 @@ fn representation_of(
 }
 
 /// `entity`'s simulation LOD level: its own `SimLod`, else its pose owner's.
-fn sim_lod_of(world: &World, entity: EntityId) -> Option<u8> {
+fn sim_lod_of(world: &World, entity: EntityId, poses: Option<&dyn PoseSource>) -> Option<u8> {
     let own = world.get::<SimLod>(entity);
-    own.or_else(|| world.get::<SimLod>(pose_owner(world, entity)?))
+    own.or_else(|| world.get::<SimLod>(pose_owner(world, entity, poses)?))
         .map(|l| l.level)
 }
 
@@ -314,28 +320,64 @@ fn skeleton_of(world: &World, skin: &AssetRef) -> Option<Arc<Skeleton>> {
     world.resource::<Arc<AnimLibrary>>()?.shared_skeleton(skin)
 }
 
-/// `entity`'s pose, when it is a posed character with a known skeleton.
-fn pose_view(world: &World, entity: EntityId, matrix: Mat4) -> Option<PoseView> {
-    let pose = world.get::<Pose>(entity)?;
-    let skeleton = skeleton_of(world, &world.get::<Skinned>(entity)?.skin)?;
+/// `entity`'s pose, when it is a posed character: its own with a known skeleton, else the one
+/// `poses` gives it.
+fn pose_view(
+    world: &World,
+    entity: EntityId,
+    matrix: Mat4,
+    poses: Option<&dyn PoseSource>,
+) -> Option<PoseView> {
+    let (skeleton, pose) = own_pose(world, entity).or_else(|| {
+        world.get::<Skinned>(entity)?;
+        let sourced = poses?.pose(world, entity)?;
+        Some((sourced.skeleton, sourced.pose))
+    })?;
     Some(PoseView {
         entity,
         world: matrix,
         skeleton,
-        pose: pose.clone(),
+        pose,
     })
 }
 
-/// The entity whose pose deforms `entity`: itself or its nearest ancestor with a pose and the
-/// same skin (an import's extra mesh parts are children of the posed entity).
-fn pose_owner(world: &World, entity: EntityId) -> Option<EntityId> {
+/// `entity`'s own pose (its `PresentedPose`, else its `Pose`; M12 R2) and its skeleton from the
+/// world's animation library.
+fn own_pose(world: &World, entity: EntityId) -> Option<(Arc<Skeleton>, Pose)> {
+    let pose = match world.get::<PresentedPose>(entity) {
+        Some(presented) => Pose::from(presented),
+        None => world.get::<Pose>(entity)?.clone(),
+    };
+    let skeleton = skeleton_of(world, &world.get::<Skinned>(entity)?.skin)?;
+    Some((skeleton, pose))
+}
+
+/// Whether `id` has a pose of its own (presented or simulated).
+fn has_own_pose(world: &World, id: EntityId) -> bool {
+    world.get::<PresentedPose>(id).is_some() || world.get::<Pose>(id).is_some()
+}
+
+/// Whether `id` is posed: it has a pose with a known skeleton, or `poses` gives it one.
+fn is_posed(world: &World, id: EntityId, poses: Option<&dyn PoseSource>) -> bool {
+    let own = has_own_pose(world, id)
+        && world
+            .get::<Skinned>(id)
+            .is_some_and(|s| skeleton_of(world, &s.skin).is_some());
+    own || poses.is_some_and(|p| p.pose(world, id).is_some())
+}
+
+/// The entity whose pose deforms `entity`: itself or its nearest posed ancestor with the same
+/// skin (an import's extra mesh parts are children of the posed entity).
+fn pose_owner(world: &World, entity: EntityId, poses: Option<&dyn PoseSource>) -> Option<EntityId> {
     let skin = &world.get::<Skinned>(entity)?.skin;
-    skeleton_of(world, skin)?;
+    if poses.is_none() {
+        skeleton_of(world, skin)?;
+    }
     let mut seen = std::collections::BTreeSet::new();
     let mut at = Some(entity);
     while let Some(id) = at.filter(|id| seen.insert(*id)) {
         let same = world.get::<Skinned>(id).is_some_and(|s| s.skin == *skin);
-        if same && world.get::<Pose>(id).is_some() {
+        if same && is_posed(world, id, poses) {
             return Some(id);
         }
         at = world.get::<Parent>(id).map(|p| p.0);
@@ -344,7 +386,13 @@ fn pose_owner(world: &World, entity: EntityId) -> Option<EntityId> {
 }
 
 /// The draw of one of `entity`'s piece meshes, deformed by its pieces' palette.
-fn piece_draw(world: &World, entity: EntityId, matrix: Mat4, m: &MeshRenderer) -> DrawItem {
+fn piece_draw(
+    world: &World,
+    entity: EntityId,
+    matrix: Mat4,
+    m: &MeshRenderer,
+    poses: Option<&dyn PoseSource>,
+) -> DrawItem {
     DrawItem {
         entity,
         world: matrix,
@@ -355,14 +403,19 @@ fn piece_draw(world: &World, entity: EntityId, matrix: Mat4, m: &MeshRenderer) -
         skin: Some(entity),
         representation: None,
         instanced: false,
-        sim_lod: sim_lod_of(world, entity),
+        sim_lod: sim_lod_of(world, entity, poses),
         cloth: None,
     }
 }
 
 /// `entity`'s garment draw: its `ClothRenderer`'s mesh deformed by its cloth, placed in the
 /// space its positions are in (else its own), unskinned; `None` without one it can draw.
-fn cloth_draw(world: &World, entity: EntityId, matrix: Mat4) -> Option<DrawItem> {
+fn cloth_draw(
+    world: &World,
+    entity: EntityId,
+    matrix: Mat4,
+    poses: Option<&dyn PoseSource>,
+) -> Option<DrawItem> {
     let r = world.get::<ClothRenderer>(entity)?;
     let cloth = crate::ClothDraw::of(r)?;
     let space = r.space.and_then(|s| world_transform(world, s));
@@ -376,7 +429,7 @@ fn cloth_draw(world: &World, entity: EntityId, matrix: Mat4) -> Option<DrawItem>
         skin: None,
         representation: representation_of(world, entity),
         instanced: false,
-        sim_lod: sim_lod_of(world, entity),
+        sim_lod: sim_lod_of(world, entity, poses),
         cloth: Some(cloth),
     })
 }
@@ -384,6 +437,16 @@ fn cloth_draw(world: &World, entity: EntityId, matrix: Mat4) -> Option<DrawItem>
 impl EntityItems {
     /// The render items of `entity`, whose world matrix is `matrix`.
     pub fn extract(world: &World, entity: EntityId, matrix: Mat4) -> Self {
+        Self::extract_with(world, entity, matrix, None)
+    }
+
+    /// [`EntityItems::extract`] asking `poses` for poses the world doesn't hold (edit views).
+    pub fn extract_with(
+        world: &World,
+        entity: EntityId,
+        matrix: Mat4,
+        poses: Option<&dyn PoseSource>,
+    ) -> Self {
         let position = matrix.transform_point3(Vec3::ZERO);
         let forward = matrix
             .transform_vector3(Vec3::NEG_Z)
@@ -419,7 +482,7 @@ impl EntityItems {
             });
         }
         Self {
-            draw: cloth_draw(world, entity, matrix).or_else(|| {
+            draw: cloth_draw(world, entity, matrix, poses).or_else(|| {
                 world.get::<MeshRenderer>(entity).map(|r| DrawItem {
                     entity,
                     world: matrix,
@@ -427,10 +490,10 @@ impl EntityItems {
                     material: r.material.clone(),
                     cast_shadows: r.cast_shadows,
                     mobility: r.mobility,
-                    skin: pose_owner(world, entity),
+                    skin: pose_owner(world, entity, poses),
                     representation: representation_of(world, entity),
                     instanced: false,
-                    sim_lod: sim_lod_of(world, entity),
+                    sim_lod: sim_lod_of(world, entity, poses),
                     cloth: None,
                 })
             }),
@@ -449,9 +512,11 @@ impl EntityItems {
                 world: matrix,
                 camera: camera.clone(),
             }),
-            pose: pose_view(world, entity, matrix),
+            pose: pose_view(world, entity, matrix, poses),
             pieces: world.get::<PieceRenderer>(entity).and_then(|r| {
-                crate::PieceItems::of(entity, matrix, r, |m| piece_draw(world, entity, matrix, m))
+                crate::PieceItems::of(entity, matrix, r, |m| {
+                    piece_draw(world, entity, matrix, m, poses)
+                })
             }),
             effect: concordia_sparx::engine::EffectInstance::extract(world, entity, matrix),
             parent: world.get::<Parent>(entity).map(|p| p.0),

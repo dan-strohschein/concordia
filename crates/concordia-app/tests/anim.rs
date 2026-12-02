@@ -1100,3 +1100,199 @@ fn side_by_side(
 
 /// A new model sidecar's settings block (the model settings left to the project, ADR-0102).
 const NEW_MODEL_SETTINGS: &str = "settings: {\n        \"emissive_reference_ev100\": None,\n        \"meshlets\": \"auto\",\n    }";
+
+/// A device factory on the backend under test (`CONCORDIA_BACKEND`, else the platform's), or
+/// `None` (skip) without a device unless one is required.
+fn device_factory() -> Option<concordia_render::DeviceFactory> {
+    let backend = concordia_rhi_select::choose_from_env(Default::default())
+        .expect("a valid CONCORDIA_BACKEND");
+    match concordia_rhi_select::new_headless(backend) {
+        Err(concordia_rhi::RhiError::NoDevice { reason }) => {
+            assert!(
+                !concordia_testkit::device_required(backend),
+                "a {backend:?} device is required but missing: {reason}"
+            );
+            None
+        }
+        _ => Some(std::sync::Arc::new(move || {
+            concordia_rhi_select::new_headless(backend)
+        })),
+    }
+}
+
+/// A pose source (M12 12.6a, R3) holding one entity's pose, its generation bumped per change,
+/// counting the questions it is asked.
+#[derive(Debug, Default)]
+struct HeldPose {
+    held: std::sync::Mutex<Option<(concordia_core::id::EntityId, concordia_anim::SourcedPose)>>,
+    generation: std::sync::atomic::AtomicU64,
+    asked: std::sync::atomic::AtomicUsize,
+}
+
+impl HeldPose {
+    fn hold(&self, entity: concordia_core::id::EntityId, pose: concordia_anim::SourcedPose) {
+        *self.held.lock().unwrap() = Some((entity, pose));
+        self.generation
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+impl concordia_anim::PoseSource for HeldPose {
+    fn pose(
+        &self,
+        _: &concordia_terra::World,
+        entity: concordia_core::id::EntityId,
+    ) -> Option<concordia_anim::SourcedPose> {
+        self.asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let held = self.held.lock().unwrap();
+        held.as_ref()
+            .filter(|(id, _)| *id == entity)
+            .map(|(_, pose)| pose.clone())
+    }
+
+    fn generation(&self) -> u64 {
+        self.generation.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+/// A stage whose renderer asks `source` (if any) for edit-world poses, lit by a sun.
+fn source_stage(
+    factory: concordia_render::DeviceFactory,
+    source: Option<std::sync::Arc<HeldPose>>,
+) -> Stage {
+    let render = concordia_render::RenderModule::new(factory);
+    let render = match source {
+        Some(source) => render.with_pose_source(source),
+        None => render,
+    };
+    let mut stage = Stage::with("[assets]\n\n[anim]\n", vec![std::sync::Arc::new(render)]);
+    let sun = json!({
+        "Transform": {
+            "translation": [0.0, 0.0, 0.0],
+            "rotation": quat_looking([0.0, 0.0, 0.0], [-0.5, -1.0, -0.7]),
+            "scale": [1.0, 1.0, 1.0],
+        },
+        "DirectionalLight": {"color": [1.0, 1.0, 1.0], "illuminance_lux": 8000.0},
+    });
+    stage.ok("entity.spawn", json!({"components": sun, "actor": ACTOR}));
+    stage
+}
+
+/// A 160 × 120 capture of `world` from the side of the character.
+fn side_shot(stage: &mut Stage, world: &str) -> concordia_testkit::golden::RgbaImage {
+    let view = json!({"eye": [2.6, 1.2, 0.8], "target": [0.0, 1.15, 0.0], "projection": {"Perspective": {"fov_y": 0.8, "near": 0.1, "far": 50.0}}});
+    decode(&stage.ok(
+        "capture.screenshot",
+        json!({"world": world, "width": 160, "height": 120, "view": view}),
+    ))
+}
+
+/// Pixels that differ between two captures of one size.
+fn pixels_differing(
+    a: &concordia_testkit::golden::RgbaImage,
+    b: &concordia_testkit::golden::RgbaImage,
+) -> usize {
+    a.pixels()
+        .chunks(4)
+        .zip(b.pixels().chunks(4))
+        .filter(|(a, b)| a != b)
+        .count()
+}
+
+/// The body's skeleton, from the project's assets, and a pose bending every bone but the root.
+fn bent_pose(stage: &mut Stage) -> concordia_anim::SourcedPose {
+    let skin: concordia_assets::AssetRef = serde_json::from_value(
+        stage.ok(
+            "component.get",
+            json!({"entity": stage.body, "component": "Skinned"}),
+        )["value"]["skin"]
+            .clone(),
+    )
+    .unwrap();
+    let (registry, db) = stage
+        .engine
+        .registry_and_state_mut::<concordia_assets::AssetDb>();
+    let skeleton = concordia_anim::load_skeleton(db.unwrap(), registry, &skin).unwrap();
+    let mut pose = skeleton.rest_pose();
+    for bone in pose.bones.iter_mut().skip(1) {
+        bone.rotation *= concordia_core::math::Quat::from_rotation_x(0.6);
+    }
+    concordia_anim::SourcedPose {
+        skeleton: std::sync::Arc::new(skeleton),
+        pose,
+    }
+}
+
+#[test]
+fn edit_view_uses_the_pose_source() {
+    let Some(factory) = device_factory() else {
+        return;
+    };
+    let source = std::sync::Arc::new(HeldPose::default());
+    let mut stage = source_stage(factory, Some(source.clone()));
+    let bind = side_shot(&mut stage, "edit");
+    let sourced = bent_pose(&mut stage);
+    let body: concordia_core::id::EntityId = serde_json::from_value(stage.body.clone()).unwrap();
+    source.hold(body, sourced.clone());
+    let posed = side_shot(&mut stage, "edit");
+    let moved = pixels_differing(&bind, &posed);
+    assert!(
+        moved > 500,
+        "the edit view draws the source's pose, though the world didn't change ({moved} pixels)"
+    );
+    // The same pose set on the play world draws the same character.
+    stage.ok("sim.step", json!({"ticks": 1}));
+    let pose = serde_json::to_value(&sourced.pose).unwrap();
+    stage.ok(
+        "component.set",
+        json!({"entity": stage.body, "component": "Pose", "value": pose, "world": "play", "actor": ACTOR}),
+    );
+    stage.ok("sim.step", json!({"ticks": 1}));
+    let play = side_shot(&mut stage, "play");
+    let off = pixels_differing(&posed, &play);
+    assert!(
+        off <= 20,
+        "the edit view's sourced pose matches the play world's Pose ({off} pixels differ)"
+    );
+    // Play views never ask the source: its pose stays out of them.
+    let asked = source.asked.load(std::sync::atomic::Ordering::SeqCst);
+    let _ = side_shot(&mut stage, "play");
+    assert_eq!(
+        source.asked.load(std::sync::atomic::Ordering::SeqCst),
+        asked
+    );
+}
+
+#[test]
+fn no_pose_source_renders_byte_identical_to_before() {
+    let Some(factory) = device_factory() else {
+        return;
+    };
+    // Before 12.6a the edit world had no poses: a skinned body drew its bind mesh, exactly as
+    // the same meshes without `Skinned` draw.
+    let mut plain = source_stage(factory.clone(), None);
+    let without = side_shot(&mut plain, "edit");
+    let skinned: Vec<Value> = plain.ok("query.run", json!({"with": ["Skinned"]}))["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["id"].clone())
+        .collect();
+    assert!(!skinned.is_empty());
+    for id in &skinned {
+        plain.ok(
+            "component.remove",
+            json!({"entity": id, "component": "Skinned", "actor": ACTOR}),
+        );
+    }
+    assert_eq!(
+        side_shot(&mut plain, "edit"),
+        without,
+        "edit views without a pose source draw bind meshes"
+    );
+    // A source that poses nothing changes no byte, though it is asked.
+    let source = std::sync::Arc::new(HeldPose::default());
+    let mut asked = source_stage(factory, Some(source.clone()));
+    assert_eq!(side_shot(&mut asked, "edit"), without);
+    assert!(source.asked.load(std::sync::atomic::Ordering::SeqCst) > 0);
+}
