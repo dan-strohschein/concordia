@@ -4,8 +4,9 @@ use std::num::NonZeroU32;
 
 use concordia_core::math::{Quat, Vec3};
 
-use super::chain::{EPSILON, clamp_to_cone, direction_or, limit_at, validate_chain, within_cone};
+use super::chain::{EPSILON, direction_or, limit_at, validate_chain};
 use super::{ChainJoint, ChainResult, IkError, JointLimit};
+use crate::solve::cone::{clamp_to_cone, within_cone};
 
 /// Bisection steps that find where a limited rotation meets its cone (2^-20 of the step's angle).
 const CONE_BISECTION_STEPS: u32 = 20;
@@ -108,7 +109,10 @@ fn limited_rotation(
         return full;
     }
     if !within_cone(bone, reference, max_bend) {
-        return Quat::from_rotation_arc(bone, clamp_to_cone(full * bone, reference, max_bend));
+        return Quat::from_rotation_arc(
+            bone,
+            clamp_to_cone(full * bone, reference, max_bend, None).0,
+        );
     }
     let (mut inside, mut outside) = (0.0, angle);
     for _ in 0..CONE_BISECTION_STEPS {

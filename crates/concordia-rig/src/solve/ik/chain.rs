@@ -1,4 +1,4 @@
-//! Chain types shared by FABRIK and CCD, input validation and the cone clamp.
+//! Chain types shared by FABRIK and CCD, and input validation.
 
 use std::f32::consts::PI;
 
@@ -148,24 +148,6 @@ fn check_angle(
 /// The limit for joint `index`, `FREE` when no limits were given.
 pub(super) fn limit_at(limits: &[JointLimit], index: usize) -> JointLimit {
     limits.get(index).copied().unwrap_or(JointLimit::FREE)
-}
-
-/// Whether unit `dir` lies within `max_bend` of unit `reference` (with a small slack for rounding).
-pub(super) fn within_cone(dir: Vec3, reference: Vec3, max_bend: Option<f32>) -> bool {
-    max_bend.is_none_or(|max| dir.dot(reference).clamp(-1.0, 1.0).acos() <= max + 1e-5)
-}
-
-/// Rotates unit `dir` back onto the cone of half-angle `max_bend` about unit `reference`, if outside it.
-pub(super) fn clamp_to_cone(dir: Vec3, reference: Vec3, max_bend: Option<f32>) -> Vec3 {
-    let Some(max) = max_bend else { return dir };
-    if within_cone(dir, reference, Some(max)) {
-        return dir;
-    }
-    let axis = reference
-        .cross(dir)
-        .try_normalize()
-        .unwrap_or_else(|| reference.any_orthonormal_vector());
-    Quat::from_axis_angle(axis, max) * reference
 }
 
 /// `v` normalized, or `fallback` when `v` is (near) zero.

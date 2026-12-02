@@ -13,6 +13,7 @@ Still to come: `format` (12.1), `program` (12.2), `unit` (12.2, 12.4b, 12.7), `e
 - Evaluation allocates nothing and iterates no hash maps; results never depend on thread count.
 - Solvers never return NaN: degenerate inputs have defined fallbacks and are reported in `RigStats`.
 - IK solvers are pure and allocation-free: no heap, no time-based exits; equal inputs give bit-equal outputs. They write rotations; positions follow from bone lengths (two-bone stretch is the one exception).
+- One cone test and clamp (`solve/cone.rs`, crate-private) serves the IK joint limits and look-at; don't add another.
 - Orientation (12.4a): inputs are validated (`OrientError`: non-finite, zero-length axes or quaternions, parallel aim and up axes, bad weights, limits outside [0, 180]°, weights outside [0, 1]); an error leaves `look_at`'s chain untouched. Rotations are renormalized without overflow. Weights are relative shares normalized by their sum, so the shares compose to the whole rotation. Fallbacks (`Degenerate`): a target at the bone keeps the rotation; an up target on the aim line takes the shortest arc from the current rotation. At a 180° swing the twist is the identity.
 - Rig, clip and pose-library files are canonical RON; every edit goes through `concordia-command` document transactions.
 

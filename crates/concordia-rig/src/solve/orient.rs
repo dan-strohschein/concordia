@@ -4,6 +4,8 @@ use concordia_anim::blend_transform;
 use concordia_core::math::{Affine3A, Quat, Vec3, Vec4};
 use concordia_scene::builtin::Transform;
 
+use super::cone::clamp_to_cone;
+
 /// Lengths at or below this are zero.
 const EPS: f32 = 1e-6;
 /// Two unit directions closer than this sine of their angle are parallel.
@@ -169,7 +171,7 @@ pub fn look_at(
         });
     };
     let up = end * up_local;
-    let (dir, clamped) = clamp_to_cone(end * aim_local, want, up, limit);
+    let (dir, clamped) = clamp_to_cone(want, (end * aim_local).normalize(), Some(limit), Some(up));
     let aimed = orient(end, aim_local, up_local, dir, up);
     let delta = aimed.rotation * end.conjugate();
     let mut cumulative = Quat::IDENTITY;
@@ -310,19 +312,6 @@ fn frame_rotation(aim_local: Vec3, up_local: Vec3, dir: Vec3, up: Vec3) -> Quat 
 fn shortest_arc(rotation: Quat, aim_local: Vec3, dir: Vec3) -> Quat {
     let current = (rotation * aim_local).normalize();
     (Quat::from_rotation_arc(current, dir) * rotation).normalize()
-}
-
-/// `want`, or `now` turned toward it by `limit` radians when it lies outside the cone; and whether it was clamped.
-fn clamp_to_cone(now: Vec3, want: Vec3, up: Vec3, limit: f32) -> (Vec3, bool) {
-    let now = now.normalize();
-    let cross = now.cross(want);
-    if cross.length().atan2(now.dot(want)) <= limit {
-        return (want, false);
-    }
-    let axis = direction(cross)
-        .or_else(|| perpendicular(up, now))
-        .unwrap_or_else(|| now.any_orthonormal_vector());
-    ((Quat::from_axis_angle(axis, limit) * now).normalize(), true)
 }
 
 /// Dobrowolski's projection: the twist is `q` with its vector part projected onto `axis`.

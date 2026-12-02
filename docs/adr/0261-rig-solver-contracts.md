@@ -32,6 +32,8 @@ Tolerances, caps and fallbacks as built: 12.4a and 12.4b add theirs below.
 
 ### Orientation (12.4a, `concordia-rig::solve::orient`)
 Closed form, no iteration.
+- The cone limit uses the clamp shared with the IK joint limits (`solve/cone.rs`). It measures from the end bone's current aim with 1e-5 rad slack, and a target straight behind turns about the end bone's up.
+- `swing_twist` returns canonical parts (w ≥ 0).
 - Bad configuration is an `OrientError`, never a fallback: non-finite inputs, zero-length axes or quaternions (≤ 1e-6), aim and up axes parallel (sine < 1e-4), weights negative, non-finite, mis-counted or summing to zero, limits outside [0, 180]°, a constraint weight outside [0, 1], a zero driver scale. An error leaves `look_at`'s chain untouched.
 - Degenerate geometry has a fallback, reported as `Degenerate`: a target at the bone (≤ 1e-6) keeps the rotation (`TargetAtBone`); an up target on the aim line takes the shortest arc from the current rotation (`UpAlongAim`); a 180° swing has an identity twist.
 - Accuracy: aim error ≤ 1e-5 rad; swing-twist and limits match the float64 Python reference within 1e-5 rad; shares compose to the whole rotation.

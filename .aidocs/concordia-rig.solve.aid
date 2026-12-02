@@ -9,12 +9,39 @@
 
 ---
 
+@const CONE_SLACK
+@purpose Slack in radians for rounding: a direction this far past the cone still counts as inside
+@type f32
+@value 1e-5
+@source_file crates/concordia-rig/src/solve/cone.rs
+@source_line 6
+
+---
+
+@const PARALLEL
+@purpose A cross product of unit vectors shorter than this means they are (anti)parallel
+@type f32
+@value 1e-6
+@source_file crates/concordia-rig/src/solve/cone.rs
+@source_line 9
+
+---
+
+@const AXIS_MIN
+@purpose The smallest share of the fallback turn axis left after removing its part along the reference
+@type f32
+@value 1e-4
+@source_file crates/concordia-rig/src/solve/cone.rs
+@source_line 12
+
+---
+
 @const EPS
 @purpose Lengths at or below this are zero
 @type f32
 @value 1e-6
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 8
+@source_line 10
 
 ---
 
@@ -23,7 +50,7 @@
 @type f32
 @value 1e-4
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 10
+@source_line 12
 
 ---
 
@@ -40,7 +67,7 @@
   | OutOfRange(what: str, value: f32, min: f32, max: f32) — A value was outside its range
 @implements [Debug, Clone, PartialEq, Error]
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 14
+@source_line 16
 
 ---
 
@@ -52,7 +79,7 @@
   | UpAlongAim — The up target is on the aim line (or at the bone): the shortest arc from the current rotation
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 68
+@source_line 70
 
 ---
 
@@ -64,7 +91,7 @@
   degenerate: Degenerate? — The fallback taken, if any
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 77
+@source_line 79
 
 ---
 
@@ -76,7 +103,7 @@
   degenerate: Degenerate? — The fallback taken, if any
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 86
+@source_line 88
 
 ---
 
@@ -88,7 +115,7 @@
   clamped: bool — The swing or the twist was clamped
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 95
+@source_line 97
 
 ---
 
@@ -102,7 +129,41 @@
   | Scale — Scale only
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 104
+@source_line 106
+
+---
+
+@fn within_cone
+@purpose Whether unit `dir` lies within `max` radians of unit `reference` (always, when `max` is `None`)
+@sig (dir: Vec3, reference: Vec3, max: f32?) -> bool
+@calls [angle_between]
+@source_file crates/concordia-rig/src/solve/cone.rs
+@source_line 15
+
+---
+
+@fn clamp_to_cone
+@purpose Unit `dir`, or `reference` turned toward it by `max` radians when it lies outside the cone; and whether it was clamped
+@sig (dir: Vec3, reference: Vec3, max: f32?, turn_axis: Vec3?) -> (Vec3, bool)
+@calls [within_cone, turning_axis]
+@source_file crates/concordia-rig/src/solve/cone.rs
+@source_line 22
+
+---
+
+@fn turning_axis
+@purpose The unit axis that turns `reference` toward `dir`
+@sig (reference: Vec3, dir: Vec3, turn_axis: Vec3?) -> Vec3
+@source_file crates/concordia-rig/src/solve/cone.rs
+@source_line 42
+
+---
+
+@fn angle_between
+@purpose The angle in radians between two unit vectors (stable near 0 and π)
+@sig (a: Vec3, b: Vec3) -> f32
+@source_file crates/concordia-rig/src/solve/cone.rs
+@source_line 54
 
 ---
 
@@ -111,7 +172,7 @@
 @sig (bone_rotation: Quat, bone_position: Vec3, target: Vec3, aim_axis: Vec3, up_axis: Vec3, up_target: Vec3) -> Aimed ! OrientError
 @calls [unit_rotation, local_frame, offset_from, direction, orient]
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 118
+@source_line 120
 
 ---
 
@@ -120,7 +181,7 @@
 @sig (chain: [Quat], end_position: Vec3, weights: [f32], target: Vec3, aim_axis: Vec3, up_axis: Vec3, limit_deg: f32) -> LookAtReport ! OrientError
 @calls [weight_sum, degrees, local_frame, offset_from, unit_rotation, rescaled, direction, clamp_to_cone, orient, share]
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 145
+@source_line 147
 
 ---
 
@@ -129,7 +190,7 @@
 @sig (q: Quat, twist_axis: Vec3) -> (Quat, Quat) ! OrientError
 @calls [canonical, unit_rotation, unit_axis, decompose]
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 189
+@source_line 191
 
 ---
 
@@ -138,7 +199,7 @@
 @sig (q: Quat, twist_axis: Vec3, swing_deg: f32, twist_deg: f32) -> Limited ! OrientError
 @calls [degrees, canonical, unit_rotation, unit_axis, decompose, clamp_swing, clamp_twist]
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 196
+@source_line 198
 
 ---
 
@@ -147,7 +208,7 @@
 @sig (rotation: Quat, weights: [f32], out: [Quat]) -> None ! OrientError
 @calls [weight_sum, unit_rotation, share]
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 218
+@source_line 220
 
 ---
 
@@ -156,7 +217,7 @@
 @sig (kind: ConstraintKind, driven: Transform, driver: Transform) -> Transform ! OrientError
 @calls [checked_transform, invertible_scale, decompose_affine, affine, concordia-scene.Transform.default]
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 234
+@source_line 236
 
 ---
 
@@ -165,7 +226,7 @@
 @sig (kind: ConstraintKind, driven: Transform, driver: Transform, offset: Transform?, weight: f32) -> Transform ! OrientError
 @calls [unit_interval, checked_transform, goal, concordia-anim.blend_transform, select]
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 268
+@source_line 270
 
 ---
 
@@ -174,7 +235,7 @@
 @sig (rotation: Quat, aim_local: Vec3, up_local: Vec3, dir: Vec3, up: Vec3) -> Aimed
 @calls [perpendicular, frame_rotation, shortest_arc]
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 288
+@source_line 290
 
 ---
 
@@ -182,7 +243,7 @@
 @purpose The rotation taking the local frame (`aim_local`, `up_local`) to (`dir`, `up`); all unit, each pair perpendicular
 @sig (aim_local: Vec3, up_local: Vec3, dir: Vec3, up: Vec3) -> Quat
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 302
+@source_line 304
 
 ---
 
@@ -190,16 +251,7 @@
 @purpose `rotation` turned by the shortest arc that takes its aim axis to `dir`
 @sig (rotation: Quat, aim_local: Vec3, dir: Vec3) -> Quat
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 310
-
----
-
-@fn clamp_to_cone
-@purpose `want`, or `now` turned toward it by `limit` radians when it lies outside the cone; and whether it was clamped
-@sig (now: Vec3, want: Vec3, up: Vec3, limit: f32) -> (Vec3, bool)
-@calls [direction, perpendicular]
-@source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 316
+@source_line 312
 
 ---
 
@@ -207,7 +259,7 @@
 @purpose Dobrowolski's projection: the twist is `q` with its vector part projected onto `axis`
 @sig (q: Quat, axis: Vec3) -> (Quat, Quat)
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 329
+@source_line 318
 
 ---
 
@@ -215,7 +267,7 @@
 @purpose A canonical swing clamped to `max` radians about its own axis
 @sig (swing: Quat, max: f32) -> (Quat, bool)
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 341
+@source_line 330
 
 ---
 
@@ -223,7 +275,7 @@
 @purpose A canonical twist about `axis` clamped to ±`max` radians
 @sig (twist: Quat, axis: Vec3, max: f32) -> (Quat, bool)
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 353
+@source_line 342
 
 ---
 
@@ -232,7 +284,7 @@
 @sig (q: Quat, t: f32) -> Quat
 @calls [canonical]
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 362
+@source_line 351
 
 ---
 
@@ -241,7 +293,7 @@
 @sig (kind: ConstraintKind, driver: Transform, offset: Transform?) -> Transform
 @calls [decompose_affine, affine]
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 373
+@source_line 362
 
 ---
 
@@ -249,21 +301,21 @@
 @purpose `driven` with the channels `kind` drives taken from `blended`
 @sig (kind: ConstraintKind, driven: Transform, blended: Transform) -> Transform
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 395
+@source_line 384
 
 ---
 
 @fn affine
 @sig (t: Transform) -> Affine3A
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 413
+@source_line 402
 
 ---
 
 @fn decompose_affine
 @sig (m: Affine3A) -> Transform
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 417
+@source_line 406
 
 ---
 
@@ -272,7 +324,7 @@
 @sig (aim_axis: Vec3, up_axis: Vec3) -> (Vec3, Vec3) ! OrientError
 @calls [unit_axis, perpendicular]
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 427
+@source_line 416
 
 ---
 
@@ -281,7 +333,7 @@
 @sig (v: Vec3, axis: Vec3) -> Vec3?
 @calls [direction]
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 435
+@source_line 424
 
 ---
 
@@ -289,7 +341,7 @@
 @purpose `v`'s unit direction, or `None` when it is (near) zero; scaled first so large values don't overflow
 @sig (v: Vec3) -> Vec3?
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 442
+@source_line 431
 
 ---
 
@@ -298,14 +350,14 @@
 @sig (to: Vec3, from: Vec3, what: str) -> Vec3 ! OrientError
 @calls [finite]
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 448
+@source_line 437
 
 ---
 
 @fn finite
 @sig (v: Vec3, what: str) -> Vec3 ! OrientError
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 454
+@source_line 443
 
 ---
 
@@ -314,7 +366,7 @@
 @sig (v: Vec3, what: str) -> Vec3 ! OrientError
 @calls [direction, finite]
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 463
+@source_line 452
 
 ---
 
@@ -323,7 +375,7 @@
 @sig (q: Quat, what: str) -> Quat ! OrientError
 @calls [rescaled]
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 468
+@source_line 457
 
 ---
 
@@ -331,7 +383,7 @@
 @purpose A finite, non-zero quaternion normalized without overflow
 @sig (q: Quat) -> Quat
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 479
+@source_line 468
 
 ---
 
@@ -339,7 +391,7 @@
 @purpose `q` with a non-negative w (the same rotation, angle in [0, π])
 @sig (q: Quat) -> Quat
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 489
+@source_line 478
 
 ---
 
@@ -348,7 +400,7 @@
 @sig (t: Transform, what: str) -> Transform ! OrientError
 @calls [finite, unit_rotation]
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 494
+@source_line 483
 
 ---
 
@@ -356,7 +408,7 @@
 @purpose Rejects a scale with a (near) zero component, which has no inverse
 @sig (t: Transform) -> None ! OrientError
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 503
+@source_line 492
 
 ---
 
@@ -364,7 +416,7 @@
 @purpose The sum of one finite, non-negative weight per bone, which must be finite and above zero
 @sig (weights: [f32], bones: usize) -> f32 ! OrientError
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 513
+@source_line 502
 
 ---
 
@@ -373,7 +425,7 @@
 @sig (value: f32, what: str) -> f32 ! OrientError
 @calls [in_range]
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 536
+@source_line 525
 
 ---
 
@@ -381,11 +433,11 @@
 @sig (value: f32, what: str) -> f32 ! OrientError
 @calls [in_range]
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 540
+@source_line 529
 
 ---
 
 @fn in_range
 @sig (value: f32, what: str, min: f32, max: f32) -> f32 ! OrientError
 @source_file crates/concordia-rig/src/solve/orient.rs
-@source_line 544
+@source_line 533
