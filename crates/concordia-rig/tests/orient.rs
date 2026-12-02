@@ -2,7 +2,7 @@
 
 use concordia_core::math::{Quat, Vec3};
 use concordia_rig::solve::orient::{
-    ConstraintKind, Degenerate, OrientError, aim, constrain, constraint_offset,
+    ConstraintKind, Degenerate, LookAtReport, OrientError, aim, constrain, constraint_offset,
     distribute_rotation, limit_rotation, look_at, swing_twist,
 };
 use concordia_scene::builtin::Transform;
@@ -500,4 +500,243 @@ proptest! {
             }
         }
     }
+}
+
+#[test]
+fn aim_rolls_with_an_up_target_close_to_the_aim_line() {
+    // The up direction is 0.1 rad off the aim: still enough to set the roll.
+    let target = Vec3::new(0.0, 0.0, 10.0);
+    let up = Vec3::new(0.0, 0.1f32.sin(), 0.1f32.cos());
+    let aimed = aim(Quat::IDENTITY, Vec3::ZERO, target, Vec3::Z, Vec3::X, up).unwrap();
+    assert_eq!(aimed.degenerate, None);
+    assert!(angle_between(aimed.rotation * Vec3::X, Vec3::Y) <= 1e-4);
+}
+
+#[test]
+fn aim_fallback_turns_the_current_rotation_by_the_shortest_arc() {
+    let current = Quat::from_rotation_x(0.5) * Quat::from_rotation_z(0.4);
+    let position = Vec3::new(1.0, -1.0, 2.0);
+    let dir = Vec3::new(1.0, 2.0, -0.5).normalize();
+    let target = position + dir * 3.0;
+    let aimed = aim(current, position, target, Vec3::Z, Vec3::Y, target + dir).unwrap();
+    assert_eq!(aimed.degenerate, Some(Degenerate::UpAlongAim));
+    assert!(angle_between(aimed.rotation * Vec3::Z, dir) <= 1e-5);
+    // The turn is the shortest arc, applied in the outer space: its axis is perpendicular to both aims.
+    let turn = aimed.rotation * current.inverse();
+    let axis = turn.to_axis_angle().0;
+    assert!(axis.dot(current * Vec3::Z).abs() < 1e-4 && axis.dot(dir).abs() < 1e-4);
+}
+
+#[test]
+fn aim_handles_huge_finite_offsets() {
+    let target = Vec3::new(1e30, 2e30, 0.0);
+    let aimed = aim(
+        Quat::IDENTITY,
+        Vec3::ZERO,
+        target,
+        Vec3::X,
+        Vec3::Z,
+        Vec3::new(0.0, 0.0, 1e30),
+    )
+    .unwrap();
+    assert_eq!(aimed.degenerate, None);
+    assert!(angle_between(aimed.rotation * Vec3::X, target / 1e30) <= 1e-5);
+}
+
+#[test]
+fn look_at_turns_each_bone_of_an_asymmetric_chain_by_its_share() {
+    let r0 = Quat::from_axis_angle(Vec3::new(1.0, 0.3, 0.0).normalize(), 0.4);
+    let r1 = r0 * Quat::from_rotation_z(0.3);
+    let r2 = r1 * Quat::from_rotation_x(-0.5);
+    let old = [r0, r1, r2];
+    let mut chain = old;
+    let end = Vec3::new(0.2, 1.6, 0.1);
+    let target = end + Vec3::new(2.0, 0.5, 3.0);
+    let report = look_at(
+        &mut chain,
+        end,
+        &[3.0, 1.0, 2.0],
+        target,
+        Vec3::Z,
+        Vec3::Y,
+        180.0,
+    )
+    .unwrap();
+    assert_eq!(
+        report,
+        LookAtReport {
+            clamped: false,
+            degenerate: None
+        }
+    );
+    let dir = (target - end).normalize();
+    assert!(angle_between(chain[2] * Vec3::Z, dir) <= 1e-5);
+    // The end bone's up stays in the plane of the new aim and its old up (the roll is kept).
+    let old_up = r2 * Vec3::Y;
+    let up_perp = (old_up - dir * old_up.dot(dir)).normalize();
+    assert!(angle_between(chain[2] * Vec3::Y, up_perp) <= 1e-4);
+    // Bone i's turn (new · old⁻¹, in the outer space) is the first i + 1 shares, all about one axis.
+    let turns: Vec<Quat> = chain
+        .iter()
+        .zip(&old)
+        .map(|(n, o)| *n * o.inverse())
+        .collect();
+    let (axis, total) = turns[2].to_axis_angle();
+    let cumulative = [0.5f32, 4.0 / 6.0, 1.0];
+    for (turn, part) in turns.iter().zip(cumulative) {
+        let expected = Quat::from_axis_angle(axis, total * part);
+        assert!(
+            quat_distance(*turn, expected) < 1e-5,
+            "turn {turn} vs {expected}"
+        );
+    }
+}
+
+#[test]
+fn look_at_turns_about_the_up_axis_for_a_target_behind() {
+    let start = Quat::from_rotation_y(0.3) * Quat::from_rotation_x(0.6);
+    let mut chain = [start];
+    let aim_now = start * Vec3::X;
+    let up = start * Vec3::Z;
+    let report = look_at(
+        &mut chain,
+        Vec3::ZERO,
+        &[1.0],
+        -aim_now * 5.0,
+        Vec3::X,
+        Vec3::Z,
+        40.0,
+    )
+    .unwrap();
+    assert!(report.clamped);
+    let aim_after = chain[0] * Vec3::X;
+    assert!((angle_between(aim_now, aim_after).to_degrees() - 40.0).abs() < 1e-3);
+    assert!(aim_after.dot(up).abs() < 1e-5, "turned about the up axis");
+}
+
+#[test]
+fn look_at_target_at_the_bone_changes_nothing() {
+    let start = [Quat::from_rotation_y(0.3), Quat::from_rotation_x(0.2)];
+    let mut chain = start;
+    let end = Vec3::new(1.0, 2.0, 3.0);
+    let report = look_at(&mut chain, end, &[1.0, 1.0], end, Vec3::X, Vec3::Y, 30.0).unwrap();
+    assert_eq!(
+        report,
+        LookAtReport {
+            clamped: false,
+            degenerate: Some(Degenerate::TargetAtBone)
+        }
+    );
+    for (a, b) in chain.iter().zip(&start) {
+        assert!(quat_distance(*a, *b) < 1e-6);
+    }
+}
+
+#[test]
+fn orientation_inputs_out_of_range_are_errors() {
+    let mut chain = [Quat::IDENTITY; 2];
+    let target = Vec3::new(0.0, 0.0, 5.0);
+    assert_eq!(
+        look_at(
+            &mut chain,
+            Vec3::ZERO,
+            &[1.0, 1.0, 1.0],
+            target,
+            Vec3::X,
+            Vec3::Y,
+            90.0
+        ),
+        Err(OrientError::WeightCount {
+            weights: 3,
+            bones: 2
+        })
+    );
+    for limit in [180.5, 200.0, 360.0, -1.0] {
+        assert!(matches!(
+            look_at(
+                &mut chain,
+                Vec3::ZERO,
+                &[1.0, 1.0],
+                target,
+                Vec3::X,
+                Vec3::Y,
+                limit
+            ),
+            Err(OrientError::OutOfRange {
+                what: "limit_deg",
+                ..
+            })
+        ));
+        assert!(limit_rotation(Quat::IDENTITY, Vec3::Y, limit, 10.0).is_err());
+    }
+    // A driver scale with a (near) zero component has no inverse.
+    let driven = Transform::default();
+    for scale in [Vec3::new(1.0, 0.0, 1.0), Vec3::splat(1e-7)] {
+        let driver = Transform {
+            scale,
+            ..Transform::default()
+        };
+        for kind in [ConstraintKind::Parent, ConstraintKind::Scale] {
+            assert_eq!(
+                constraint_offset(kind, &driven, &driver),
+                Err(OrientError::ZeroLength {
+                    what: "driver scale"
+                }),
+                "{kind:?} {scale}"
+            );
+        }
+    }
+}
+
+#[test]
+fn swing_twist_parts_are_canonical_and_a_half_turn_swing_has_no_twist() {
+    // The same rotation with w < 0 gives the same canonical parts.
+    let q = Quat::from_axis_angle(Vec3::new(1.0, 2.0, 3.0).normalize(), 2.0);
+    for input in [q, -q] {
+        let (swing, twist) = swing_twist(input, Vec3::Y).unwrap();
+        assert!(
+            swing.w >= 0.0 && twist.w >= 0.0,
+            "swing {swing} twist {twist}"
+        );
+    }
+    // A 180° swing: the twist is the identity and the swing is the whole rotation.
+    let half = Quat::from_rotation_x(std::f32::consts::PI);
+    let (swing, twist) = swing_twist(half, Vec3::Y).unwrap();
+    assert!(quat_distance(swing, half) < 1e-6);
+    assert_eq!(twist, Quat::IDENTITY);
+}
+
+#[test]
+fn distribute_rotation_takes_the_short_way_for_a_negative_w_rotation() {
+    let rotation = Quat::from_axis_angle(Vec3::new(0.0, 1.0, 1.0).normalize(), 1.2);
+    let mut out = [Quat::IDENTITY; 2];
+    distribute_rotation(-rotation, &[1.0, 3.0], &mut out).unwrap();
+    for (share, part) in out.iter().zip([0.25f32, 0.75]) {
+        assert!(
+            (quat_distance(*share, Quat::IDENTITY) - 1.2 * part).abs() < 1e-5,
+            "share {share}"
+        );
+    }
+}
+
+#[test]
+fn rotation_and_scale_constraints_blend_their_own_channel() {
+    let driven = Transform::default();
+    let driver = Transform {
+        translation: Vec3::new(4.0, 0.0, -2.0),
+        rotation: Quat::from_rotation_y(1.0),
+        scale: Vec3::splat(3.0),
+    };
+    let rot = constrain(ConstraintKind::Rotation, &driven, &driver, None, 0.5).unwrap();
+    assert!(quat_distance(rot.rotation, Quat::from_rotation_y(0.5)) < 1e-5);
+    assert_eq!(
+        (rot.translation, rot.scale),
+        (driven.translation, driven.scale)
+    );
+    let scale = constrain(ConstraintKind::Scale, &driven, &driver, None, 0.5).unwrap();
+    assert!(scale.scale.distance(Vec3::splat(2.0)) < 1e-6);
+    assert_eq!(
+        (scale.translation, scale.rotation),
+        (driven.translation, driven.rotation)
+    );
 }

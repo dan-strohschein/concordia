@@ -185,7 +185,7 @@ pub fn look_at(
 
 /// Splits `q` into `swing * twist`, the twist about `twist_axis` (Dobrowolski 2015).
 ///
-/// At a 180° swing the twist is undefined: it is the identity and the swing is `q`.
+/// Both parts are canonical (w ≥ 0). At a 180° swing the twist is undefined: it is the identity and the swing is `q`.
 pub fn swing_twist(q: Quat, twist_axis: Vec3) -> Result<(Quat, Quat), OrientError> {
     let q = canonical(unit_rotation(q, "q")?);
     let axis = unit_axis(twist_axis, "twist_axis")?;
