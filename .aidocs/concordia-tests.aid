@@ -1807,6 +1807,24 @@
 
 ---
 
+@fn check_golden
+@purpose Golden `suite/name` against `image` on `backend`: within the suite's tolerance, or, for a known gap on this backend in the gaps file (bars `flip_mean`, `flip_p99`), within its record on both (M8 8.12; shared with M4's GI goldens in M10 10.4)
+@sig (gaps_path: Path, (suite,name): (str, str), backend: Backend, image: RgbaImage) -> str ! str
+@calls [GateGaps.from_text, GateGaps.bar, GapBar.on_backend, judge, concordia-testkit.Golden.from_env, concordia-testkit.Golden.check_on, concordia-testkit.Golden.tolerance_on]
+@source_file tests/src/known_gap.rs
+@source_line 127
+
+---
+
+@fn has_device
+@purpose Whether `CONCORDIA_BACKEND`'s device (else this platform's) opens headless; a missing device fails instead of skipping when `CONCORDIA_REQUIRE_GPU=1` (Metal) or `CONCORDIA_REQUIRE_VULKAN=1` (Vulkan) asks for it
+@sig () -> bool
+@calls [concordia-rhi-select.choose_from_env, concordia-rhi-select.new_headless, concordia-testkit.device_required]
+@source_file tests/src/lib.rs
+@source_line 30
+
+---
+
 @fn repo_root
 @purpose Repository root (the parent of this package)
 @sig () -> PathBuf

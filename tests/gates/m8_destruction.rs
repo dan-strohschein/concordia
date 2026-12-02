@@ -23,7 +23,7 @@ use concordia_destruction::{DestructionSettings, Fragment};
 use concordia_physics::{BodyKind, PhysicsQueries, RigidBody};
 use concordia_scene::builtin::{Transform, Velocity};
 use concordia_testkit::device_required;
-use concordia_testkit::golden::{RgbaImage, assert_golden_on};
+use concordia_testkit::golden::RgbaImage;
 use concordia_tests::quarry::{self, Quarry};
 use serde_json::{Value, json};
 
@@ -390,46 +390,8 @@ fn m8_destruction_golden_aftermath() {
 /// or, for a known gap on this backend (`tests/golden/m4_reference/m8_golden_gaps.ron`), within
 /// its record on both the mean and the p99 FLIP. `Ok` with a line for the log.
 fn check_aftermath(image: &RgbaImage) -> Result<String, String> {
-    use concordia_testkit::golden::{Golden, GoldenError};
-    use concordia_tests::known_gap::{GateGaps, judge};
-    const NAME: &str = "quarry_aftermath";
-    let backend = backend();
     let path = concordia_tests::repo_root().join("tests/golden/m4_reference/m8_golden_gaps.ron");
-    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let gaps = GateGaps::from_text(&text)?;
-    let (mean_bar, p99_bar) = (gaps.bar("flip_mean")?, gaps.bar("flip_p99")?);
-    let golden = Golden::from_env();
-    let fail = |e: GoldenError| format!("golden m8/{NAME} on {backend:?}: {e}");
-    let (Some(mean_gap), Some(p99_gap)) = (
-        mean_bar.on_backend(backend.as_str()).get(NAME),
-        p99_bar.on_backend(backend.as_str()).get(NAME),
-    ) else {
-        assert_golden_on(Some(backend), "m8", NAME, image);
-        return Ok(format!("{NAME}: meets the tolerance"));
-    };
-    let tolerance = golden
-        .tolerance_on(Some(backend), "m8", NAME)
-        .map_err(fail)?;
-    if (mean_bar.limit, p99_bar.limit) != (tolerance.mean, tolerance.p99) {
-        return Err(format!(
-            "{NAME}: the gaps file's limits {} / {} aren't the suite's tolerance {} / {} on {backend:?}",
-            mean_bar.limit, p99_bar.limit, tolerance.mean, tolerance.p99
-        ));
-    }
-    let score = match golden.check_on(Some(backend), "m8", NAME, image) {
-        Ok(score) => score,
-        Err(GoldenError::Mismatch { score, .. }) => score,
-        Err(e) => return Err(fail(e)),
-    };
-    let mean = judge(
-        NAME,
-        score.mean,
-        tolerance.mean,
-        Some(mean_gap),
-        gaps.margin,
-    )?;
-    let p99 = judge(NAME, score.p99, tolerance.p99, Some(p99_gap), gaps.margin)?;
-    Ok(format!("{mean}; p99 {p99}"))
+    concordia_tests::known_gap::check_golden(&path, ("m8", "quarry_aftermath"), backend(), image)
 }
 
 /// Item 2: a strain field over a block of the wall (no shot) breaks every bond whose centre it

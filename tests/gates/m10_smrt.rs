@@ -72,7 +72,10 @@ fn sized_light_penumbra_matches_path_traced_rubble() {
             pcss / hard
         );
         assert!(smrt <= 0.05, "{name}: FLIP {smrt} over the direct bound");
-        for (bar_name, value) in [("smrt_over_hard", smrt / hard), ("pcss_over_hard", pcss / hard)] {
+        for (bar_name, value) in [
+            ("smrt_over_hard", smrt / hard),
+            ("pcss_over_hard", pcss / hard),
+        ] {
             let bar = gaps.bar(bar_name).unwrap();
             let gap = bar
                 .on_backend(&backend)

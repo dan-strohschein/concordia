@@ -340,7 +340,11 @@ fn measured_fraction(image: &Image, levels: &[Image], x: u32, y: u32) -> Option<
         return Some(0.0);
     }
     let j = v.windows(2).position(|w| s <= w[1]).unwrap_or(v.len() - 2);
-    let t = if v[j + 1] > v[j] { (s - v[j]) / (v[j + 1] - v[j]) } else { 0.0 };
+    let t = if v[j + 1] > v[j] {
+        (s - v[j]) / (v[j + 1] - v[j])
+    } else {
+        0.0
+    };
     Some(((j as f64 + t.clamp(0.0, 1.0)) / 32.0).min(1.0))
 }
 
@@ -359,7 +363,9 @@ fn penumbra_profile(image: &Image, levels: &[Image], w: Wall) -> Vec<(f64, f64)>
                 .collect();
             let n = pairs.len() as f64;
             (n > 0.0).then(|| {
-                let (m, a) = pairs.iter().fold((0.0, 0.0), |(m, a), p| (m + p.0, a + p.1));
+                let (m, a) = pairs
+                    .iter()
+                    .fold((0.0, 0.0), |(m, a), p| (m + p.0, a + p.1));
                 (m / n, a / n)
             })
         })
@@ -370,7 +376,10 @@ fn penumbra_profile(image: &Image, levels: &[Image], w: Wall) -> Vec<(f64, f64)>
 /// the columns where either is partly lit (the penumbra).
 fn profile_error(profile: &[(f64, f64)]) -> (f64, f64) {
     let partial = |f: f64| (0.01..0.99).contains(&f);
-    let pen: Vec<_> = profile.iter().filter(|(m, a)| partial(*m) || partial(*a)).collect();
+    let pen: Vec<_> = profile
+        .iter()
+        .filter(|(m, a)| partial(*m) || partial(*a))
+        .collect();
     let n = pen.len().max(1) as f64;
     let abs = pen.iter().map(|(m, a)| (m - a).abs()).sum::<f64>() / n;
     let signed = pen.iter().map(|(m, a)| m - a).sum::<f64>() / n;
@@ -408,7 +417,10 @@ fn smrt_penumbra_follows_the_analytic_disc() {
         // Measured on Vulkan (the Linux machine): SMRT 0.101 (+0.061), PCSS 0.094 (+0.088). Flipping the
         // extrapolation's or the slope's sign gives SMRT 0.125 (+0.125); the PCSS search's slope
         // bias with the wrong sign gives PCSS 0.108.
-        assert!(se <= 0.115 && ss <= 0.09, "SMRT's penumbra: error {se}, bias {ss}");
+        assert!(
+            se <= 0.115 && ss <= 0.09,
+            "SMRT's penumbra: error {se}, bias {ss}"
+        );
         assert!(pe <= 0.10, "PCSS's penumbra: error {pe}, bias {ps}");
     }
 }
@@ -442,7 +454,10 @@ fn an_unoccluded_sized_light_is_whole() {
                 common::differing(&open, &smrt, 2),
             );
             println!("light {light_y} m up: PCSS {dp} px, SMRT {ds} px darker than unshadowed");
-            assert!(dp <= 10 && ds <= 10, "light {light_y} m: PCSS {dp}, SMRT {ds}");
+            assert!(
+                dp <= 10 && ds <= 10,
+                "light {light_y} m: PCSS {dp}, SMRT {ds}"
+            );
         }
     }
 }

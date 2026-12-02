@@ -273,7 +273,8 @@ mod gi {
     }
 
     /// Regression goldens (`tests/golden/m4_gi/`, tight): both scenes rendered with GI as their
-    /// reference tests run it, so a change to probe GI shows here before it shows in FLIP.
+    /// reference tests run it, so a change to probe GI shows here before it shows in FLIP. On the
+    /// backend under test; known gaps per backend in `m4_reference/m4_gi_golden_gaps.ron`.
     #[test]
     fn gi_regression_goldens() {
         if !has_gpu() {
@@ -282,7 +283,9 @@ mod gi {
         let root = concordia_tests::repo_root();
         std::env::set_current_dir(&root).expect("the repository root");
         let golden = root.join("tests/golden");
-        let store = concordia_testkit::golden::Golden::from_env();
+        let gaps = golden.join("m4_reference/m4_gi_golden_gaps.ron");
+        let backend = concordia_rhi_select::choose_from_env(Default::default()).expect("a backend");
+        let mut failed = Vec::new();
         for name in ["cornell_spell", "iso_arena"] {
             let (image, _) = concordia_tests::reference::render_with(
                 name,
@@ -292,8 +295,12 @@ mod gi {
                 Some(gi_params(name)),
             )
             .unwrap();
-            let score = store.check("m4_gi", name, &image).unwrap();
-            println!("{name}: {score:?}");
+            match concordia_tests::known_gap::check_golden(&gaps, ("m4_gi", name), backend, &image)
+            {
+                Ok(line) => println!("{line}"),
+                Err(e) => failed.push(e),
+            }
         }
+        assert!(failed.is_empty(), "{failed:#?}");
     }
 }
