@@ -32,6 +32,7 @@ mod method;
 mod methods;
 mod module;
 mod patch;
+mod resource;
 mod rpc;
 mod templates;
 pub mod transport;
@@ -51,6 +52,7 @@ pub use method::{
 pub use methods::{EntityRef, WorldSel};
 pub use module::{EngineModule, Fingerprint, PlaySetup};
 pub use patch::merge_patch;
+pub use resource::{ModuleResource, RESOURCE_SCHEME, ResourceReader, module_resources};
 pub use ui_draw::{
     UI_BOUNDS_LAYER, UiDrawList, UiFrame, UiMask, UiPaint, UiQuad, UiStop, UiTexture,
     UiTextureFormat,

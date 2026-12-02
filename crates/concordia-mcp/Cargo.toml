@@ -38,6 +38,7 @@ hound.workspace = true
 concordia-nav.workspace = true
 concordia-render.workspace = true
 concordia-replay.workspace = true
+concordia-rig.workspace = true
 concordia-sparx.workspace = true
 serde.workspace = true
 tempfile.workspace = true

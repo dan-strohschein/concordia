@@ -236,7 +236,7 @@ impl ServerHandler for ConcordiaServer {
         _: Option<PaginatedRequestParams>,
         _: RequestContext<RoleServer>,
     ) -> Result<ListResourcesResult, McpError> {
-        Ok(resources::list())
+        Ok(resources::list(self))
     }
 
     async fn list_resource_templates(

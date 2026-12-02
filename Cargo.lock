@@ -1198,6 +1198,7 @@ dependencies = [
  "concordia-reflect",
  "concordia-render",
  "concordia-replay",
+ "concordia-rig",
  "concordia-sparx",
  "concordia-studio",
  "hound",
@@ -1501,7 +1502,9 @@ dependencies = [
 name = "concordia-rig"
 version = "0.0.0"
 dependencies = [
+ "blake3",
  "concordia-anim",
+ "concordia-api",
  "concordia-assets",
  "concordia-core",
  "concordia-reflect",

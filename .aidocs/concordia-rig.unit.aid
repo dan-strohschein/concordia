@@ -4,8 +4,31 @@
 @lang rust
 @version 0.0.0
 @purpose Unit descriptors (12.1) and the `RigUnit` trait (12.2): each unit's fields, outputs, purity and invertibility as...
-@depends [concordia-anim, concordia-rig, concordia-rig/program]
+@depends [concordia-anim, concordia-rig, concordia-rig/program, concordia-rig/validate]
 @aid_version 0.2
+
+---
+
+@const FINGERPRINT_DOMAIN
+@purpose The fingerprint's domain tag: the hash format, versioned
+@type bytes
+@value b"concordia-rig/custom-unit/1\0"
+@source_file crates/concordia-rig/src/unit/registry.rs
+@source_line 18
+
+---
+
+@type Entry
+@kind struct
+@purpose One catalogue row: a descriptor plus where it comes from
+@fields
+  descriptor: UnitDescriptor
+  source: str — `builtin` or `custom`
+  version: u32? — A custom unit's declared version
+  fingerprint: str? — A custom unit's replay fingerprint
+@implements [Serialize]
+@source_file crates/concordia-rig/src/unit/catalogue.rs
+@source_line 13
 
 ---
 
@@ -254,6 +277,156 @@
 
 ---
 
+@type CustomUnit
+@kind struct
+@purpose A custom unit ready to register: its implementation and its declared version
+@fields
+  unit: Arc[dyn RigUnit]
+  version: NonZeroU32
+  fingerprint: str
+@methods new, name, version, descriptor, unit, fingerprint, fmt
+@implements [Clone, Debug]
+@source_file crates/concordia-rig/src/unit/registry.rs
+@source_line 22
+
+---
+
+@fn CustomUnit.new
+@purpose Checks `unit`'s descriptor and fingerprints it with `version`
+@sig (unit: Arc[dyn RigUnit], version: NonZeroU32) -> CustomUnit ! UnitRegistryError
+@calls [check_descriptor, RigUnit.descriptor, fingerprint]
+@source_file crates/concordia-rig/src/unit/registry.rs
+@source_line 48
+
+---
+
+@fn CustomUnit.name
+@purpose Its name, `<module>/<name>`
+@sig (self) -> str
+@calls [CustomUnit.descriptor]
+@source_file crates/concordia-rig/src/unit/registry.rs
+@source_line 59
+
+---
+
+@fn CustomUnit.version
+@purpose Its declared version; bump it when `evaluate`'s behaviour changes
+@sig (self) -> NonZeroU32
+@source_file crates/concordia-rig/src/unit/registry.rs
+@source_line 64
+
+---
+
+@fn CustomUnit.descriptor
+@purpose Its descriptor
+@sig (self) -> UnitDescriptor
+@calls [RigUnit.descriptor]
+@source_file crates/concordia-rig/src/unit/registry.rs
+@source_line 69
+
+---
+
+@fn CustomUnit.unit
+@purpose The implementation the compiler runs
+@sig (self) -> Arc[dyn RigUnit]
+@source_file crates/concordia-rig/src/unit/registry.rs
+@source_line 74
+
+---
+
+@fn CustomUnit.fingerprint
+@purpose BLAKE3 (hex) of its descriptor and version, for replay fingerprints
+@sig (self) -> str
+@source_file crates/concordia-rig/src/unit/registry.rs
+@source_line 79
+
+---
+
+@fn CustomUnit.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@calls [CustomUnit.name]
+@trait_impl Debug
+@source_file crates/concordia-rig/src/unit/registry.rs
+@source_line 85
+
+---
+
+@type UnitRegistryError
+@kind enum
+@purpose Why a custom unit can't be registered
+@variants
+  | Invalid(name: str, problem: str, fix: str) — Its descriptor breaks a rule every built-in keeps
+  | Duplicate(str) — Two units share a name
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-rig/src/unit/registry.rs
+@source_line 30
+
+---
+
+@type UnitRegistry
+@kind struct
+@purpose The custom units a rig module knows, by name; the catalogue the compiler and validation use
+@fields
+  units: dict[str, CustomUnit]
+@methods register, get, custom_units, custom, custom_unit
+@implements [Debug, Clone, Default, UnitCatalog]
+@source_file crates/concordia-rig/src/unit/registry.rs
+@source_line 95
+
+---
+
+@fn UnitRegistry.register
+@purpose Adds `unit`; a name already registered is an error
+@sig (mut self, unit: CustomUnit) -> None ! UnitRegistryError
+@calls [CustomUnit.name]
+@source_file crates/concordia-rig/src/unit/registry.rs
+@source_line 101
+
+---
+
+@fn UnitRegistry.get
+@purpose The custom unit named `name`
+@sig (self, name: str) -> CustomUnit?
+@source_file crates/concordia-rig/src/unit/registry.rs
+@source_line 111
+
+---
+
+@fn UnitRegistry.custom_units
+@purpose Every custom unit, by name
+@sig (self) -> impl Iterator[Item=CustomUnit]
+@source_file crates/concordia-rig/src/unit/registry.rs
+@source_line 116
+
+---
+
+@fn UnitRegistry.custom
+@sig (self, name: str) -> UnitDescriptor?
+@calls [UnitRegistry.get, CustomUnit.descriptor]
+@trait_impl UnitCatalog
+@source_file crates/concordia-rig/src/unit/registry.rs
+@source_line 122
+
+---
+
+@fn UnitRegistry.custom_unit
+@sig (self, name: str) -> Arc[dyn RigUnit]?
+@calls [UnitRegistry.get]
+@trait_impl UnitCatalog
+@source_file crates/concordia-rig/src/unit/registry.rs
+@source_line 126
+
+---
+
+@type Problem
+@kind alias
+@fields
+  (alias): (str, str)
+@source_file crates/concordia-rig/src/unit/registry.rs
+@source_line 170
+
+---
+
 @trait RigUnit
 @purpose A rig unit: what it takes and gives, and how it runs
 @extends Send, Sync
@@ -279,6 +452,15 @@
 @sig (self, inputs: [Operand], outputs: [Register], frame: RigFrame) -> None
 @source_file crates/concordia-rig/src/unit/rig_unit.rs
 @source_line 28
+
+---
+
+@fn catalogue
+@purpose `{ "units": [...] }`: every built-in and every unit in `units`, sorted by name
+@sig (units: UnitRegistry) -> Json
+@calls [concordia-rig.builtins, UnitRegistry.custom_units]
+@source_file crates/concordia-rig/src/unit/catalogue.rs
+@source_line 25
 
 ---
 
@@ -362,6 +544,48 @@
 @sig (v: Vec3, normal: Vec3) -> Vec3
 @source_file crates/concordia-rig/src/unit/math_units.rs
 @source_line 202
+
+---
+
+@fn fingerprint
+@purpose BLAKE3 of the domain tag, the descriptor's JSON and the version (little-endian), as hex
+@sig (descriptor: UnitDescriptor, version: NonZeroU32) -> str
+@source_file crates/concordia-rig/src/unit/registry.rs
+@source_line 132
+
+---
+
+@fn check_descriptor
+@purpose The rules the built-in table keeps (names, docs, pins only, unique names, sane ranges)
+@sig (d: UnitDescriptor) -> None ! UnitRegistryError
+@calls [concordia-rig/validate.is_custom_name, concordia-rig.UnitDescriptor.is_pure, check_inputs, check_outputs]
+@source_file crates/concordia-rig/src/unit/registry.rs
+@source_line 142
+
+---
+
+@fn check_inputs
+@sig (d: UnitDescriptor) -> None ! Problem
+@calls [check_member]
+@source_file crates/concordia-rig/src/unit/registry.rs
+@source_line 172
+
+---
+
+@fn check_outputs
+@sig (d: UnitDescriptor) -> None ! Problem
+@calls [check_member]
+@source_file crates/concordia-rig/src/unit/registry.rs
+@source_line 195
+
+---
+
+@fn check_member
+@purpose One argument or output: a valid, unique, documented name
+@sig (what: str, name: str, doc: str, seen: set[str]) -> None ! Problem
+@calls [concordia-rig/validate.is_valid_name]
+@source_file crates/concordia-rig/src/unit/registry.rs
+@source_line 204
 
 ---
 

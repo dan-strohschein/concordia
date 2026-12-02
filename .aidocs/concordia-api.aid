@@ -1646,7 +1646,7 @@
 @purpose Who a method is for: agents (offered as an MCP tool) or the editor's own plumbing (WebSocket API only)
 @variants
   | agent — Agents and every other client
-  | editor — The editor's viewport plumbing; not offered to agents
+  | editor — Client plumbing (the editor's viewport, MCP's module resources); not offered to agents as tools
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default]
 @source_file crates/concordia-api/src/method.rs
 @source_line 20
@@ -2068,6 +2068,14 @@
 
 ---
 
+@fn EngineModule.resources
+@purpose Read-only resources the module serves (`concordia://…`, e.g. the rig module's `concordia://rig/units`); `concordia-mcp` lists them after its fixed resources and reads them through the `resource.read` method (M12 12.7, R6, ADR-0260 item 6) [src: crates/concordia-api/src/module.rs:46-50] [src: crates/concordia-api/src/methods/resource.rs:35-56]
+@sig (self) -> [ModuleResource]
+@source_file crates/concordia-api/src/module.rs
+@source_line 48
+
+---
+
 @fn EngineModule.fingerprints
 @purpose The code this module runs (e.g. loaded script builds), so a replay can tell whether it was recorded with the same code (ADR-0072) [src: crates/concordia-api/src/module.rs:40-44]
 @sig (self) -> [Fingerprint]
@@ -2468,3 +2476,72 @@
 @ordering Non-Send state (e.g. Rc, thread-bound GPU handles) cannot be stored in engine or module state [src: crates/concordia-api/src/module.rs:16] [src: crates/concordia-api/src/engine.rs:123] [src: crates/concordia-api/src/events.rs:15] [src: crates/concordia-api/src/handle.rs:19]
 @source_file crates/concordia-api/src/module.rs
 @source_line 16
+
+---
+
+@const RESOURCE_SCHEME
+@purpose The scheme every module resource's URI starts with (M12 12.7, R6) [src: crates/concordia-api/src/resource.rs:12]
+@type str
+@value "concordia://"
+@source_file crates/concordia-api/src/resource.rs
+@source_line 12
+
+---
+
+@type ResourceReader
+@kind alias
+@purpose Produces a resource's text from the engine's current state (M12 12.7, R6) [src: crates/concordia-api/src/resource.rs:15]
+@fields
+  (alias): Arc[dyn fn(Engine) -> Result[str, ApiError] + Send + Sync]
+@source_file crates/concordia-api/src/resource.rs
+@source_line 15
+
+---
+
+@type ModuleResource
+@kind struct
+@purpose One resource a module serves: its URI, a name and description for listings, a MIME type and a reader (M12 12.7, R6) [src: crates/concordia-api/src/resource.rs:17-29]
+@fields
+  uri: str — `concordia://…`, unique across modules
+  name: str — A short name, e.g. `rig-units`
+  description: str — One line for agents
+  mime_type: str — The MIME type of the text, e.g. `application/json`
+  reader: ResourceReader
+@methods new, read, fmt
+@implements [Clone, Debug]
+@source_file crates/concordia-api/src/resource.rs
+@source_line 19
+
+---
+
+@fn ModuleResource.new
+@purpose A resource whose text `reader` produces when it is read (M12 12.7, R6) [src: crates/concordia-api/src/resource.rs:32-47]
+@sig (uri: impl Into[str], name: impl Into[str], description: impl Into[str], mime_type: impl Into[str], reader: fn(Engine) -> Result[str, ApiError] + Send + Sync) -> ModuleResource
+@source_file crates/concordia-api/src/resource.rs
+@source_line 33
+
+---
+
+@fn ModuleResource.read
+@purpose Its text now (M12 12.7, R6) [src: crates/concordia-api/src/resource.rs:49-52]
+@sig (self, engine: Engine) -> str ! ApiError
+@source_file crates/concordia-api/src/resource.rs
+@source_line 50
+
+---
+
+@fn module_resources
+@purpose Every module's resources, in module order (what MCP lists after its fixed resources) (M12 12.7, R6) [src: crates/concordia-api/src/resource.rs:64-67]
+@sig (modules: [Arc[dyn EngineModule]]) -> [ModuleResource]
+@calls [EngineModule.resources]
+@source_file crates/concordia-api/src/resource.rs
+@source_line 65
+
+---
+
+@fn require_valid_resources
+@purpose Refuses a resource outside `concordia://`, without a name or MIME type, or served twice; called by `Engine::new`, so a bad resource fails start-up [src: crates/concordia-api/src/resource.rs:69-85] [src: crates/concordia-api/src/engine.rs:158]
+@sig (modules: [Arc[dyn EngineModule]]) -> None ! ApiError
+@calls [EngineModule.resources, check_resource, EngineModule.name, internal]
+@source_file crates/concordia-api/src/resource.rs
+@source_line 70

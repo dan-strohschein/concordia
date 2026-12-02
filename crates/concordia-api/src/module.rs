@@ -43,6 +43,12 @@ pub trait EngineModule: Send + Sync + fmt::Debug {
         Vec::new()
     }
 
+    /// Read-only resources the module serves (`concordia://…`), which MCP lists after its own
+    /// and reads through `resource.read`, e.g. the rig module's unit catalogue.
+    fn resources(&self) -> Vec<crate::ModuleResource> {
+        Vec::new()
+    }
+
     /// Called on the engine thread after the play simulation advanced at least one tick (in real
     /// time, or by `sim.step`).
     fn after_sim(&self, _engine: &mut crate::Engine) {}

@@ -155,6 +155,7 @@ impl Engine {
         let modules = crate::module::with_core(&config.modules);
         require_unique_names(&modules)?;
         require_unique_layers(&modules)?;
+        crate::resource::require_valid_resources(&modules)?;
         let registry = register_types(&modules)?;
         let methods = Arc::new(MethodRegistry::build(&modules)?);
         let states = modules.iter().filter_map(|m| m.engine_state()).collect();

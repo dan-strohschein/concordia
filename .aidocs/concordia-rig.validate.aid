@@ -316,18 +316,26 @@
 ---
 
 @fn is_valid_name
+@purpose A unit, control, parameter or argument name: `[A-Za-z0-9_-]+`
 @sig (name: str) -> bool
 @source_file crates/concordia-rig/src/validate/checks.rs
-@source_line 564
+@source_line 565
+
+---
+
+@fn is_custom_name
+@purpose A custom unit is `<module>/<name>`, both valid names
+@sig (name: str) -> bool
+@source_file crates/concordia-rig/src/validate/checks.rs
+@source_line 574
 
 ---
 
 @fn check_custom_name
-@purpose A custom unit is `<module>/<name>`, both valid names
 @sig (name: str, at: str, out: [RigDiagnostic]) -> None
-@calls [concordia-rig.RigDiagnostic.new, concordia-rig.RigDiagnostic.suggesting]
+@calls [is_custom_name, concordia-rig.RigDiagnostic.new, concordia-rig.RigDiagnostic.suggesting]
 @source_file crates/concordia-rig/src/validate/checks.rs
-@source_line 572
+@source_line 578
 
 ---
 
@@ -336,7 +344,7 @@
 @sig (value: Value, at: str, out: [RigDiagnostic]) -> None
 @calls [concordia-rig.RigDiagnostic.new, concordia-rig.RigDiagnostic.suggesting]
 @source_file crates/concordia-rig/src/validate/checks.rs
-@source_line 589
+@source_line 594
 
 ---
 
@@ -345,7 +353,7 @@
 @sig (input: Input, range: PinRange?, at: str, out: [RigDiagnostic]) -> None
 @calls [concordia-rig.RigDiagnostic.new, concordia-rig.RigDiagnostic.suggesting]
 @source_file crates/concordia-rig/src/validate/checks.rs
-@source_line 608
+@source_line 613
 
 ---
 
@@ -353,7 +361,7 @@
 @sig (name: str, control: Control, at: str, out: [RigDiagnostic]) -> None
 @calls [ptr, concordia-rig.Value.kind, wrong_kind, check_value]
 @source_file crates/concordia-rig/src/validate/checks.rs
-@source_line 629
+@source_line 634
 
 ---
 
@@ -361,7 +369,7 @@
 @sig (name: str, control: Control, at: str, out: [RigDiagnostic]) -> None
 @calls [ptr, concordia-rig.RigDiagnostic.new, concordia-rig.RigDiagnostic.suggesting, wrong_kind, components, concordia-rig.Value.kind]
 @source_file crates/concordia-rig/src/validate/checks.rs
-@source_line 641
+@source_line 646
 
 ---
 
@@ -369,7 +377,7 @@
 @sig (name: str, want: ControlValue, found: ControlValue, at: str) -> RigDiagnostic
 @calls [concordia-rig.RigDiagnostic.new, concordia-rig.RigDiagnostic.suggesting]
 @source_file crates/concordia-rig/src/validate/checks.rs
-@source_line 699
+@source_line 704
 
 ---
 
@@ -377,14 +385,14 @@
 @purpose The numbers of an `F32` or `Vec3` value
 @sig (value: Value) -> [f32]
 @source_file crates/concordia-rig/src/validate/checks.rs
-@source_line 709
+@source_line 714
 
 ---
 
 @fn strings
 @sig (value: Json) -> [str]
 @source_file crates/concordia-rig/src/validate/checks.rs
-@source_line 717
+@source_line 722
 
 ---
 
@@ -393,7 +401,7 @@
 @sig (graph: dict[str, [str]]) -> [[str]]
 @calls [visit]
 @source_file crates/concordia-rig/src/validate/checks.rs
-@source_line 727
+@source_line 732
 
 ---
 
@@ -401,21 +409,21 @@
 @sig (node: str, graph: dict[str, [str]], stack: [str], done: set[str], found: set[[str]]) -> None
 @calls [rotate_to_smallest]
 @source_file crates/concordia-rig/src/validate/checks.rs
-@source_line 737
+@source_line 742
 
 ---
 
 @fn rotate_to_smallest
 @sig (cycle: [str]) -> [str]
 @source_file crates/concordia-rig/src/validate/checks.rs
-@source_line 762
+@source_line 767
 
 ---
 
 @fn describe_cycle
 @sig (cycle: [str]) -> str
 @source_file crates/concordia-rig/src/validate/checks.rs
-@source_line 771
+@source_line 776
 
 ---
 
@@ -423,7 +431,7 @@
 @purpose Appends an escaped RFC 6901 token to a pointer
 @sig (at: str, token: str) -> str
 @source_file crates/concordia-rig/src/validate/checks.rs
-@source_line 778
+@source_line 783
 
 ---
 

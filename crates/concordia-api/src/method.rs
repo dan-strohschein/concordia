@@ -21,7 +21,7 @@ pub enum Audience {
     /// Agents and every other client.
     #[default]
     agent,
-    /// The editor's viewport plumbing; not offered to agents.
+    /// Client plumbing (the editor's viewport, MCP's module resources); not offered to agents as tools.
     editor,
 }
 
