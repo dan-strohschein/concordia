@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use concordia_api::{ApiError, ApiErrorKind, CallCtx, Engine, EngineModule, Method, MethodInfo};
-use concordia_command::Actor;
+use concordia_command::{Actor, DocumentChange};
 use concordia_core::id::{AssetId, SystemIdGen};
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
@@ -98,6 +98,29 @@ impl EngineModule for AssetsModule {
     fn poll(&self, engine: &mut Engine) {
         if let Some(db) = engine.state_mut::<AssetDb>() {
             db.poll_changes();
+        }
+    }
+
+    /// Re-imports documents an edit, undo, redo or abort changed (and what depends on them),
+    /// as the file watcher would, and tells `asset` subscribers.
+    fn documents_changed(&self, engine: &mut Engine, changes: &[DocumentChange]) {
+        let Some(db) = engine.state_mut::<AssetDb>() else {
+            return;
+        };
+        let files: Vec<PathBuf> = changes.iter().map(|c| self.root.join(&c.path)).collect();
+        let reimported: Vec<(String, AssetId)> = db
+            .on_files_changed(&files)
+            .into_iter()
+            .filter_map(|id| Some((db.path_of(id)?.to_string_lossy().into_owned(), id)))
+            .collect();
+        for (path, id) in reimported {
+            let actor = changes
+                .iter()
+                .find(|c| c.path == path)
+                .or(changes.first())
+                .map(|c| c.actor.to_string())
+                .unwrap_or_default();
+            publish_asset(engine, &path, id, &actor);
         }
     }
 

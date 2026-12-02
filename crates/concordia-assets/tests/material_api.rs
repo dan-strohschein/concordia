@@ -344,3 +344,49 @@ fn material_is_a_registered_type_for_schema_get() {
         "a material is not a component"
     );
 }
+
+/// The material the asset database serves for `id` (from its derived data).
+fn served(fx: &mut Fixture, id: &str) -> concordia_assets::Material {
+    let reference: concordia_assets::AssetRef = format!("asset:{id}").parse().unwrap();
+    fx.engine
+        .state_mut::<concordia_assets::AssetDb>()
+        .unwrap()
+        .load_material(&reference)
+        .unwrap()
+}
+
+#[test]
+fn undo_of_a_document_edit_reimports_it() {
+    let mut fx = Fixture::new(None);
+    fx.ok(
+        "session.open",
+        json!({"client": "test", "actor": "agent:test"}),
+    );
+    fx.ok(
+        "scene.new",
+        json!({"path": "scenes/a.scene.ron", "name": "A"}),
+    );
+    fx.write(PATH, M1_TEXT);
+    let id = fx.ok("asset.import", json!({"path": PATH}))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let before = served(&mut fx, &id);
+    let ctx = concordia_api::CallCtx {
+        session: fx.session,
+        actor: Some("agent:test".parse().unwrap()),
+        now: std::time::Instant::now(),
+    };
+    fx.engine
+        .write_text(&ctx, "material.edit", PATH, ".material.ron", CAR_PAINT)
+        .unwrap();
+    let after = served(&mut fx, &id);
+    assert_ne!(
+        after, before,
+        "the commit re-imported it (no file watcher here)"
+    );
+    fx.ok("txn.undo", json!({}));
+    assert_eq!(served(&mut fx, &id), before, "the undo re-imported it");
+    fx.ok("txn.redo", json!({}));
+    assert_eq!(served(&mut fx, &id), after, "the redo re-imported it");
+}

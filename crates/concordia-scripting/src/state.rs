@@ -66,6 +66,8 @@ pub(crate) struct Scripts {
     pub(crate) loaded: Vec<Loaded>,
     /// Sources that failed to load, with why (reported by `script.reload`).
     pub(crate) failed: Vec<(Source, String)>,
+    /// The last reload each changed graph document caused, by path: (reloaded, why not).
+    pub(crate) document_reloads: BTreeMap<String, (bool, Option<String>)>,
 }
 
 /// Shared access to [`Scripts`] (the module, its play setup and its methods).
@@ -85,6 +87,7 @@ impl Handle {
             linked_names: Vec::new(),
             loaded: Vec::new(),
             failed: Vec::new(),
+            document_reloads: BTreeMap::new(),
         })))
     }
 

@@ -1,6 +1,6 @@
 //! Converting engine errors into agent-actionable API errors.
 
-use concordia_command::CommandError;
+use concordia_command::{CommandError, DocumentConflict};
 use concordia_core::suggest::did_you_mean;
 use concordia_reflect::{ReflectError, TypeInfo, TypeRegistry, example_json, schema_for};
 use concordia_scene::SceneError;
@@ -167,13 +167,25 @@ pub(crate) fn command(e: CommandError, component: Option<&str>, hints: &Hints<'_
         CommandError::NotUndoable { .. } => ApiError::new(ApiErrorKind::TxnNotFound, e.to_string())
             .suggest(["pick a commit with \"undone\": false from txn.history".to_owned()]),
         CommandError::Journal(j) => ApiError::new(ApiErrorKind::SceneIo, j.to_string()),
-        CommandError::Document { ref reason, .. } if reason.contains("changed since") => {
-            ApiError::new(ApiErrorKind::TxnConflict, e.to_string())
-                .suggest(["read the file again and apply the edit to what it holds now".to_owned()])
-        }
+        CommandError::Document {
+            ref path,
+            conflict: Some(ref conflict),
+            ..
+        } => document_conflict(path, conflict, e.to_string()),
         CommandError::Document { .. } => ApiError::new(ApiErrorKind::InvalidParams, e.to_string()),
         other => crate::engine::internal(other),
     }
+}
+
+/// A file that no longer holds the text an op expected: `TxnConflict` naming it and both hashes.
+fn document_conflict(path: &str, conflict: &DocumentConflict, message: String) -> ApiError {
+    ApiError::new(ApiErrorKind::TxnConflict, message)
+        .suggest([format!(
+            "{path} changed outside this edit: read it again and apply the edit to what it holds now, or restore it and retry"
+        )])
+        .with("path", json!(path))
+        .with("expected", json!(conflict.expected))
+        .with("found", json!(conflict.found))
 }
 
 /// Maps a scene error.

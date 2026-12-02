@@ -2084,6 +2084,14 @@
 
 ---
 
+@fn EngineModule.documents_changed
+@purpose Called on the engine thread after the command log changed project documents (an edit, undo, redo or abort), with each path and the actor it is attributed to; modules re-import or reload them here, so undo and redo follow the same path as a commit (M12 12.8, ADR-0262 addendum) [src: crates/concordia-api/src/module.rs:50-57]. Delivered by `Engine.notify_documents`: at once from `Engine.write_text`, and after every `Engine.call`, `Engine.poll` and `Engine.close_session` [src: crates/concordia-api/src/engine.rs:337]
+@sig (self, _engine: Engine, _changes: [concordia-command.DocumentChange]) -> None
+@source_file crates/concordia-api/src/module.rs
+@source_line 52
+
+---
+
 @fn EngineModule.start_play
 @purpose Called once per new play world (which it may prepare, e.g. insert resources). Returns systems to run after earlier modules' systems, and state kept until the play world is discarded [src: crates/concordia-api/src/module.rs:49-52]
 @sig (self, _world: World) -> PlaySetup ! ApiError

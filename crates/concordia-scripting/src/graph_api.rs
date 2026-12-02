@@ -370,12 +370,15 @@ impl Method for GraphApply {
         let added = apply_edits(&mut graph, &p.edits)
             .map_err(|e| invalid(e.to_string()).at(format!("/edits/{}", e.index)))?;
         let after = write_graph(&graph).map_err(|e| invalid(e.to_string()))?;
-        engine.write_text(ctx, "graph.apply", &p.path, EXTENSION, &after)?;
+        // A changed file reloads through `graph_document_changed`, as undo and redo do.
+        let changed = engine.write_text(ctx, "graph.apply", &p.path, EXTENSION, &after)?;
         let diagnostics = check(&graph, &engine_library(engine.registry())).diagnostics;
         let ok = diagnostics.is_empty();
-        let (reloaded, reload_error) = match ok {
-            true => reload(engine, ctx, &graph_module_name(&file)),
-            false => (false, None),
+        let actor = ctx.actor().map(ToString::to_string).unwrap_or_default();
+        let (reloaded, reload_error) = match (ok, changed) {
+            (false, _) => (false, None),
+            (true, true) => take_document_reload(engine, &p.path),
+            (true, false) => reload(engine, &actor, &graph_module_name(&file)),
         };
         Ok(GraphApplyResult {
             ok,
@@ -387,14 +390,57 @@ impl Method for GraphApply {
     }
 }
 
+/// After the command log changed graph document `path` (an edit, undo, redo or abort): reloads
+/// its module when the graph checks clean, and keeps the outcome for `graph.apply` to report.
+pub(crate) fn graph_document_changed(engine: &mut Engine, path: &str, actor: &Actor) {
+    if !path.ends_with(EXTENSION) {
+        return;
+    }
+    let outcome = reload_if_clean(engine, path, &actor.to_string());
+    if let Some(handle) = engine.state::<ScriptsState>().map(|s| s.0.clone()) {
+        handle
+            .lock()
+            .document_reloads
+            .insert(path.to_owned(), outcome);
+    }
+}
+
+/// Reloads the module of the graph at `path` if it exists and checks clean (a broken or deleted
+/// graph keeps the last good version running): (reloaded, why not).
+fn reload_if_clean(engine: &mut Engine, path: &str, actor: &str) -> (bool, Option<String>) {
+    let Ok(Some(text)) = read_file(engine, path) else {
+        return (false, None);
+    };
+    let Ok(graph) = parse(&text) else {
+        return (false, None);
+    };
+    if !check(&graph, &engine_library(engine.registry()))
+        .diagnostics
+        .is_empty()
+    {
+        return (false, None);
+    }
+    match engine.project_file(path, EXTENSION) {
+        Ok(file) => reload(engine, actor, &graph_module_name(&file)),
+        Err(e) => (false, Some(e.message)),
+    }
+}
+
+/// The reload the last change of `path` caused (none recorded: not reloaded).
+fn take_document_reload(engine: &Engine, path: &str) -> (bool, Option<String>) {
+    engine
+        .state::<ScriptsState>()
+        .and_then(|s| s.0.lock().document_reloads.remove(path))
+        .unwrap_or((false, None))
+}
+
 /// Reloads module `name` if it is configured: (reloaded, why not).
-fn reload(engine: &mut Engine, ctx: &CallCtx, name: &str) -> (bool, Option<String>) {
+fn reload(engine: &mut Engine, actor: &str, name: &str) -> (bool, Option<String>) {
     let Some(handle) = engine.state::<ScriptsState>().map(|s| s.0.clone()) else {
         return (false, None);
     };
-    let actor = ctx.actor().map(ToString::to_string).unwrap_or_default();
     let mut scripts = handle.lock();
-    match reload_graph(engine, &mut scripts, name, &actor) {
+    match reload_graph(engine, &mut scripts, name, actor) {
         Ok(reloaded) => (reloaded, None),
         Err(e) => (false, Some(e.message)),
     }

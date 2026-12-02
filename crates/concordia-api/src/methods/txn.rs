@@ -264,20 +264,22 @@ impl Method for TxnAbort {
             .as_mut()
             .ok_or_else(|| ApiError::from_kind(ApiErrorKind::NoSceneOpen))?;
         let ops = scene.log.open_txn().map_or(0, |t| t.op_count() as u64);
-        scene.hold = None;
-        scene
-            .log
-            .abort(&mut scene.world, registry, "aborted")
-            .map_err(|e| {
-                map::command(
-                    e,
-                    None,
-                    &Hints {
-                        registry,
-                        world: None,
-                    },
-                )
-            })?;
+        let hold = scene.hold.take();
+        let aborted = scene.log.abort(&mut scene.world, registry, "aborted");
+        if aborted.is_err() && scene.log.open_txn().is_some() {
+            // Refused whole: the session keeps its transaction and can abort it again.
+            scene.hold = hold;
+        }
+        aborted.map_err(|e| {
+            map::command(
+                e,
+                None,
+                &Hints {
+                    registry,
+                    world: None,
+                },
+            )
+        })?;
         Ok(OpsResult { ops })
     }
 }

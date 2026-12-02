@@ -194,7 +194,8 @@ pub(crate) fn edit_all(
             .and_then(|()| scene.log.commit(&mut scene.world, registry).map(|_| ())),
     };
     if let Err(e) = result {
-        if mine {
+        let kept = keep_refused(scene, ctx);
+        if mine && !kept {
             scene.hold = None;
         }
         let err = map::command(
@@ -205,8 +206,13 @@ pub(crate) fn edit_all(
                 world: Some(&scene.world),
             },
         );
-        let note =
-            mine.then(|| "your open transaction was rolled back; begin a new one".to_owned());
+        let note = match (kept, mine) {
+            (true, _) => Some(
+                "the rollback was refused, so your transaction is still open: restore the file, then txn.abort".to_owned(),
+            ),
+            (false, true) => Some("your open transaction was rolled back; begin a new one".to_owned()),
+            (false, false) => None,
+        };
         return Err(err.suggest(note));
     }
     scene.dirty = true;
@@ -302,6 +308,20 @@ pub(crate) fn undo_as(
         })?;
     scene.dirty = true;
     Ok(())
+}
+
+/// After a failed edit: if the log refused the rollback (the transaction is still open and
+/// whole), the calling session holds it, so it can abort it once the file is restored.
+fn keep_refused(scene: &mut OpenScene, ctx: &CallCtx) -> bool {
+    let Some(open) = scene.log.open_txn() else {
+        return false;
+    };
+    scene.hold = Some(crate::engine::TxnHold {
+        session: ctx.session,
+        txn: open.id,
+        since: ctx.now,
+    });
+    true
 }
 
 /// Applies ops inside the open transaction (the log rolls it back on the first failure).

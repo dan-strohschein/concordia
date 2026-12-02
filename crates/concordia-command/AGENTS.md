@@ -33,6 +33,7 @@ A truncated last line (crash mid-write) is reported as `JournalWarning::Truncate
 
 ## Documents (M4 4.10c)
 `EditOp::Document { path, before, after }` changes a project text file with full texts (byte-exact undo; refused if the file no longer holds `before`). The log needs `attach_documents` (the engine attaches the project folder); replay skips document ops.
+M12 12.8: undo, redo and abort are all or nothing (a refused op puts back what the run already applied; a refused undo/redo stays on its stack, a refused abort stays open and whole). A file that no longer holds `before` gives `CommandError::Document` with `conflict: Some(DocumentConflict { expected, found })` (BLAKE3 hex via `text_hash`; `None`: absent). `take_changed_documents` returns the paths each apply, undo, redo or abort wrote, with the actor, for the engine to re-import (ADR-0262 addendum). Document history survives reopening: each op checks its file when undone or redone.
 
 ## How to test
 `cargo nextest run -p concordia-command`

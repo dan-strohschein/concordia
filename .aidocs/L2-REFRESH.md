@@ -24,6 +24,8 @@ aid-gen-l2 stale --aid .aidocs/<module>.aid --project-root .
 
 M11 11.11a also merged `Engine.after_sim` (now run after `sim.step` too) into `concordia-api` and `Project.vfx_module` into `concordia-app` from Layer 1 by hand, and updated their `.l1/` snapshots with them.
 
+M12 12.8 merged `EngineModule.documents_changed` (`concordia-api`) and `AssetsModule.documents_changed` (`concordia-assets`) by hand, without refreshing `.l1/`. Still to re-check in `concordia-api`: `Engine.notify_documents`, `Engine.write_text`/`call`/`poll`/`close_session`/`abort_held` (they now notify modules, and a refused abort keeps the hold), the `TxnConflict` error map (`map.rs`: document conflicts carry `path`, `expected`, `found`), `TxnAbort` and `edit_all` (a refused rollback keeps the transaction held).
+
 `concordia-assets` also gained `AssetSource::artifact` (M11 11.8.1; a default method, `AssetDb` overrides it): its source-trait claims should mention it. `concordia-core`, `concordia-graph`, `concordia-physics`, `concordia-rhi`, `concordia-script` and `concordia-ui` have no stale claims, and their Layer 1 is unchanged apart from `@code_version`.
 
 ## Layer 1-only modules that changed most

@@ -47,6 +47,15 @@ pub trait EngineModule: Send + Sync + fmt::Debug {
     /// time, or by `sim.step`).
     fn after_sim(&self, _engine: &mut crate::Engine) {}
 
+    /// Called on the engine thread after project documents changed through the command log
+    /// (an edit, undo, redo or abort), e.g. to re-import or reload them.
+    fn documents_changed(
+        &self,
+        _engine: &mut crate::Engine,
+        _changes: &[concordia_command::DocumentChange],
+    ) {
+    }
+
     /// Called on the engine thread at every housekeeping pass (before each request, and at
     /// least every [`EngineModule::poll_interval`] while idle), e.g. to drain a file watcher.
     fn poll(&self, _engine: &mut crate::Engine) {}

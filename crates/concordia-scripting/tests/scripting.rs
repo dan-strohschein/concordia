@@ -816,6 +816,35 @@ fn graph_methods_list_check_compile_and_apply() {
     );
 }
 
+fn x(p: &mut Project, id: &str) -> f64 {
+    p.get("play", id, "Transform")["translation"][0]
+        .as_f64()
+        .unwrap()
+}
+
+#[test]
+fn undo_and_redo_of_graph_apply_reload_its_module() {
+    let mut p = graph_project();
+    let e = p.spawn(json!({"Transform": {"translation": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]}, "graph.mover.Vars": {}}));
+    p.step(30);
+    assert_eq!(x(&mut p, &e), 0.0, "v1 moves along y only");
+    let conv = "0193b0f2-0000-7000-8000-000000000007";
+    let applied = p.ok(
+        "graph.apply",
+        json!({"path": "graphs/mover.graph.ron", "edits": [{"SetValue": {"node": conv, "pin": "x", "value": {"Float": 1.0}}}]}),
+    );
+    assert_eq!(applied["reloaded"], true, "{applied}");
+    p.step(30);
+    let moved = x(&mut p, &e);
+    assert!(moved > 0.0, "the edit runs: {moved}");
+    p.ok("txn.undo", json!({}));
+    p.step(30);
+    assert_eq!(x(&mut p, &e), moved, "the undo reloaded the previous graph");
+    p.ok("txn.redo", json!({}));
+    p.step(30);
+    assert!(x(&mut p, &e) > moved, "the redo reloaded the edit");
+}
+
 #[test]
 fn graph_paths_must_be_graph_files_in_the_project() {
     let mut p = empty_graph_project();
