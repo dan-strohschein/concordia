@@ -1318,6 +1318,31 @@ fn tech_artist_tunes_gi_with_its_tool_and_skill() {
     }
 }
 
+/// The tech artist reads shadows (M10 10.8): `render_set_shadows` in its scope, and its prompt
+/// naming the transmittance view and the skill's shadows section.
+#[test]
+fn tech_artist_reads_shadows_with_its_tool_and_skill() {
+    let (_dir, roster) = roster();
+    let artist = roster
+        .role("tech-artist")
+        .expect("the tech artist is enabled");
+    for tool in ["render_set_shadows", "component_patch", "render_stats"] {
+        assert!(
+            artist.mcp_tools.iter().any(|t| t == tool),
+            "{tool}: {:?}",
+            artist.mcp_tools
+        );
+    }
+    for needle in [
+        "mcp__concordia__render_set_shadows",
+        "shadow_transmittance",
+        "transmittance_layers",
+        "`concordia-tune-gi`'s shadows section",
+    ] {
+        assert!(artist.body.contains(needle), "the prompt explains {needle}");
+    }
+}
+
 /// The tech artist's M8 tools (8.10b): fracture recipes, destruction caches, garments, body
 /// proxies, and `component_set` to put a `Breakable` or `WornGarment` on an entity; 8.10c: where
 /// a garment's vertices are and painting its maps around them.
