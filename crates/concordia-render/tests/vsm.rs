@@ -2055,3 +2055,60 @@ fn lights_beyond_max_local_lights_are_logged_once() {
     assert_eq!(records.len(), 1, "logged once over two frames: {records:?}");
     assert_eq!(records[0].fields["dropped"], "2", "{records:?}");
 }
+
+/// The yard held still for `frames` frames under the own TAA from a fresh history (as a settled
+/// capture is), with `technique` and still rejection on (the default) or off.
+fn settled_yard(technique: ShadowTechnique, still_rejection: bool, frames: u32) -> Option<Image> {
+    use concordia_render::temporal::{Temporal, TemporalBackend, TemporalSwitches};
+    let mut r = meshlet_renderers().into_iter().next()?;
+    r.set_shadows(technique);
+    r.set_temporal_switches(TemporalSwitches {
+        still_rejection,
+        ..Default::default()
+    });
+    r.set_temporal(Temporal {
+        backend: TemporalBackend::own,
+        ..Temporal::default()
+    });
+    let (mut scene, _) = yard_with_ids(Msaa::Off, true);
+    let mut last = None;
+    for _ in 0..frames {
+        last = Some(scene.render(&mut r, SIZE.0, SIZE.1));
+    }
+    last
+}
+
+/// Still rejection (M10 10.5) leaves a still scene whose lighting doesn't change as it is: the
+/// yard settled over 8 frames (a capture's settle) and 32, on CSM and VSM, is the same image, bit
+/// for bit, with it on and off. (Before the fix it clipped every still pixel of a continuous
+/// surface, about 900 pixels differed; M1's gate frame lost its convergence the same way.)
+#[test]
+fn still_rejection_leaves_unchanged_lighting_converged() {
+    use concordia_testkit::golden::{RgbaImage, flip_score};
+    let img = |i: &Image| RgbaImage::new(i.width, i.height, i.rgba.clone()).unwrap();
+    let mut failures = Vec::new();
+    for technique in [ShadowTechnique::csm, ShadowTechnique::vsm] {
+        for frames in [8, 32] {
+            let (Some(on), Some(off)) = (
+                settled_yard(technique, true, frames),
+                settled_yard(technique, false, frames),
+            ) else {
+                return;
+            };
+            let differ = on
+                .rgba
+                .chunks(4)
+                .zip(off.rgba.chunks(4))
+                .filter(|(a, b)| a != b)
+                .count();
+            let score = flip_score(&img(&off), &img(&on)).unwrap();
+            println!("{technique:?} {frames} frames: {differ} pixels differ, FLIP {score:?}");
+            if differ != 0 {
+                failures.push(format!(
+                    "{technique:?} {frames} frames: {differ} pixels differ, FLIP {score:?}"
+                ));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}

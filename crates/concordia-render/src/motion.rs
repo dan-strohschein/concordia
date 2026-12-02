@@ -33,16 +33,23 @@ impl MotionHistory {
     }
 
     /// Makes this frame's `worlds`, `palettes` and `view_proj` the previous frame's (entities not
-    /// drawn now are forgotten).
+    /// drawn now are forgotten); returns whether any differ from the previous frame's (false
+    /// without one).
     pub(crate) fn advance(
         &mut self,
         worlds: impl IntoIterator<Item = (EntityId, Mat4)>,
         palettes: impl IntoIterator<Item = (EntityId, Vec<Mat4>)>,
         view_proj: Mat4,
-    ) {
-        self.palettes = palettes.into_iter().collect();
-        self.worlds = worlds.into_iter().collect();
+    ) -> bool {
+        let palettes: HashMap<_, _> = palettes.into_iter().collect();
+        let worlds: HashMap<_, _> = worlds.into_iter().collect();
+        let moved = self.view_proj.is_some_and(|before| {
+            before != view_proj || self.worlds != worlds || self.palettes != palettes
+        });
+        self.palettes = palettes;
+        self.worlds = worlds;
         self.view_proj = Some(view_proj);
+        moved
     }
 
     /// Forgets everything: the next frame has no motion (camera cuts, scene loads).
@@ -140,6 +147,36 @@ mod tests {
         assert_eq!(h.previous_palette(id(2)), None);
         h.advance([], [(id(2), vec![at(3.0)])], at(0.0));
         assert_eq!(h.previous_palette(id(1)), None, "not posed last frame");
+    }
+
+    #[test]
+    fn advance_reports_whether_anything_moved() {
+        let mut h = MotionHistory::default();
+        let posed = || [(id(3), vec![at(1.0)])];
+        assert!(
+            !h.advance([(id(1), at(1.0))], posed(), at(9.0)),
+            "first frame"
+        );
+        assert!(!h.advance([(id(1), at(1.0))], posed(), at(9.0)), "still");
+        assert!(h.advance([(id(1), at(2.0))], posed(), at(9.0)), "a world");
+        assert!(
+            h.advance([(id(1), at(2.0))], [(id(3), vec![at(2.0)])], at(9.0)),
+            "a palette"
+        );
+        assert!(
+            h.advance([(id(1), at(2.0))], posed(), at(8.0)),
+            "the camera"
+        );
+        assert!(
+            h.advance([(id(1), at(2.0)), (id(2), at(0.0))], posed(), at(8.0)),
+            "an entity appeared"
+        );
+        assert!(h.advance([(id(1), at(2.0))], posed(), at(8.0)), "one left");
+        h.reset();
+        assert!(
+            !h.advance([(id(1), at(5.0))], posed(), at(1.0)),
+            "after reset"
+        );
     }
 
     #[test]

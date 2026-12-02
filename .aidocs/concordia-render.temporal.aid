@@ -347,13 +347,41 @@
 
 ---
 
+@type Stillness
+@kind struct
+@purpose Whether the world held still (M10 10.5 follow-up): still rejection runs only for a history's turnover after something that changes lighting changed, so a still pose keeps its convergence
+@fields
+  last: Option<(Vec<LightView>, Vec<PunctualLight>, Vec<SkinView>)> — Last frame's lights and rigid pieces (None: no frame since the start or a reset)
+  still: u32 — Frames since the last change (u32::MAX: none seen)
+@methods observe, rejecting, reset
+@implements [Debug, Default]
+@invariants A world that changes nothing never turns still rejection on (the first frame and the frame after a reset change nothing)
+@source_file crates/concordia-render/src/temporal/stillness.rs
+@source_line 8
+
+---
+
+@fn Stillness.observe
+@purpose Records a frame: it changed if `moved` (MotionHistory::advance: a drawn world, a palette or the camera), `animated` (garments simulated or effects playing), or a light or rigid piece differs from last frame's
+@sig (self: mut Stillness, world: RenderWorld, moved: bool, animated: bool) -> ()
+@source_file crates/concordia-render/src/temporal/stillness.rs
+
+---
+
+@fn Stillness.rejecting
+@purpose Whether still rejection runs: something changed within the last `phases` frames
+@sig (self: Stillness, phases: f32) -> bool
+@source_file crates/concordia-render/src/temporal/stillness.rs
+
+---
+
 @type TemporalSwitches
 @kind struct
 @purpose Parts of the own resolve that can be switched off (tests show what each prevents)
 @fields
   disocclusion: bool — Reset history where last frame's depth says the surface was hidden
   reactive: bool — Trust this frame where translucent draws cover (the HDR alpha)
-  still_rejection: bool — Reject stale history on still pixels (M10 10.5): clip it where the lighting changed on a continuous surface, and...
+  still_rejection: bool — Reject stale history on still pixels (M10 10.5): clip it where the lighting changed on a continuous surface, and restart it where the surface just stopped moving; runs only while something that changes lighting changed within a history's turnover (`stillness`)
 @methods default
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default]
 @source_file crates/concordia-render/src/temporal/mod.rs

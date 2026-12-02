@@ -1,0 +1,107 @@
+//! Whether the world held still (M10 10.5 follow-up): still rejection runs only for a history's
+//! turnover after something that changes lighting changed, so a still pose keeps its convergence.
+
+use crate::extract::{LightView, PunctualLight, RenderWorld, SkinView};
+
+/// What changed lighting last frame could compare, and the frames since anything did.
+#[derive(Debug)]
+pub(crate) struct Stillness {
+    /// Last frame's lights and rigid pieces (`None`: no frame since the start or a reset).
+    last: Option<(Vec<LightView>, Vec<PunctualLight>, Vec<SkinView>)>,
+    /// Frames since the last change (`u32::MAX`: none seen).
+    still: u32,
+}
+
+impl Default for Stillness {
+    fn default() -> Self {
+        Self {
+            last: None,
+            still: u32::MAX,
+        }
+    }
+}
+
+impl Stillness {
+    /// Records a frame of `world`: it changed if `moved` (a drawn world, a palette or the camera,
+    /// from `MotionHistory::advance`), `animated` (garments simulated or effects playing), or a
+    /// light or rigid piece differs from last frame's.
+    pub(crate) fn observe(&mut self, world: &RenderWorld, moved: bool, animated: bool) {
+        let now = (
+            world.lights.clone(),
+            world.punctual.clone(),
+            world.pieces.clone(),
+        );
+        let relit = self.last.as_ref().is_some_and(|last| *last != now);
+        let changed = moved || animated || relit;
+        self.still = if changed {
+            0
+        } else {
+            self.still.saturating_add(1)
+        };
+        self.last = Some(now);
+    }
+
+    /// Whether still rejection runs: something changed within the last `phases` frames (a
+    /// history's turnover).
+    pub(crate) fn rejecting(&self, phases: f32) -> bool {
+        debug_assert!(phases >= 1.0, "phases {phases}");
+        (self.still as f32) < phases
+    }
+
+    /// Forgets last frame (camera cuts, scene loads): the next frame changes nothing.
+    pub(crate) fn reset(&mut self) {
+        *self = Self::default();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use concordia_core::math::Vec3;
+
+    fn sun(lux: f32) -> RenderWorld {
+        use concordia_core::id::{DeterministicIdGen, IdSource};
+        let entity = DeterministicIdGen::new(3).next_id().unwrap();
+        RenderWorld {
+            lights: vec![LightView {
+                entity,
+                direction: Vec3::new(0.0, -1.0, 0.0),
+                light: crate::DirectionalLight {
+                    illuminance_lux: lux,
+                    ..Default::default()
+                },
+            }],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_still_world_stops_rejecting_after_a_turnover() {
+        let mut s = Stillness::default();
+        assert!(!s.rejecting(8.0), "nothing changed yet");
+        s.observe(&sun(1.0), false, false);
+        assert!(!s.rejecting(8.0), "the first frame changes nothing");
+        s.observe(&sun(1.0), true, false);
+        for k in 0..8 {
+            assert!(s.rejecting(8.0), "{k} frames after a move");
+            s.observe(&sun(1.0), false, false);
+        }
+        assert!(!s.rejecting(8.0), "8 still frames later");
+    }
+
+    #[test]
+    fn lights_and_animation_count_as_changes() {
+        let mut s = Stillness::default();
+        s.observe(&sun(1.0), false, false);
+        s.observe(&sun(2.0), false, false);
+        assert!(s.rejecting(1.0), "the sun changed");
+        s.observe(&sun(2.0), false, false);
+        assert!(!s.rejecting(1.0));
+        s.observe(&sun(2.0), false, true);
+        assert!(s.rejecting(1.0), "animated");
+        s.observe(&sun(2.0), false, false);
+        s.reset();
+        s.observe(&sun(5.0), false, false);
+        assert!(!s.rejecting(1.0), "after a reset");
+    }
+}
