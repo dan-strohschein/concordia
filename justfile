@@ -91,6 +91,11 @@ lighting-build:
 photon-build:
     cargo run -p concordia-tests --bin photon_build
 
+# Rebuilds examples/m10-shadows' gate scenes (M10 10.0): the lantern hall, the spell arena, the
+# glass hall and the rubble, their materials and generated meshes' sidecars.
+shadows-build:
+    cargo run -p concordia-tests --bin shadows_build
+
 # Rebuilds examples/m11-sparx's gate content (M11 11.0/11.13): the flipbook, generated texture and
 # mesh, materials, the seven effects and the seven scenes.
 sparx-build: wasm

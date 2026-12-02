@@ -8,6 +8,11 @@
 // last step restart their history and have only 4 frames of samples. Measured on the RTX 3090
 // (Vulkan), 2026-12-01: CSM 4.41 against a control's 0.60, VSM 3.63 against 0.40 (re-measured in
 // the mutation follow-up, when moving pixels stopped carrying the edge memory). The fix is M7 7.0g.
+// Bar `gate_scenes`: the same value on M10's gate scenes (`tests/gates/m10_temporal.rs`, a mover
+// slid 1.5 m, 320 × 180), measured 2026-12-01 after 10.5. The glass hall's crate (a sun shadow) is
+// left at where it stopped, as above; the local lights' trails (a walker under a lantern, a
+// character among the spell lights) are barely shortened by still rejection (15.2 → 15.1 and
+// 14.3 → 10.7 after 4 frames): a new M7 item.
 GateGaps(
     // The render is deterministic run to run (the same to the last digit in repeated runs); this
     // allows for driver updates only.
@@ -19,6 +24,17 @@ GateGaps(
                 "vulkan": {
                     "csm": (measured: 2.6138, plan: "M7 7.0g"),
                     "vsm": (measured: 2.4245, plan: "M7 7.0g"),
+                },
+            },
+        ),
+        "gate_scenes": (
+            limit: 0.0,
+            backends: {
+                "vulkan": {
+                    "glass_hall_moving_crate_csm": (measured: 3.0000, plan: "M7 7.0g"),
+                    "glass_hall_moving_crate_vsm": (measured: 2.4694, plan: "M7 7.0g"),
+                    "lantern_hall_walker_1_vsm": (measured: 13.1698, plan: "M7 7.0h"),
+                    "spell_arena_character_0_vsm": (measured: 7.5474, plan: "M7 7.0h"),
                 },
             },
         ),

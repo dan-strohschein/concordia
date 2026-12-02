@@ -1,0 +1,473 @@
+// Concordia scene, format 1. Canonical form: `concordia fmt` rewrites this file.
+Scene(
+    format: 1,
+    id: "01a233bc-d038-7555-9a2c-2baae0cd725b",
+    name: "Glass hall",
+    entities: [
+        Entity(
+            id: "01a233bc-d039-7259-bfc6-cc8071833029",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2baa-767f-97df-4783b82765fe",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Floor",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (16.8, 0.4, 10.8),
+                    translation: (0.0, -0.2, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d039-7259-bfc6-cc8216498110",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2baa-767f-97df-4782a8636865",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Ceiling",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (16.8, 0.4, 10.8),
+                    translation: (0.0, 6.2, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d039-7259-bfc6-cc84335c89c1",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2baa-767f-97df-4782a8636865",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "North wall",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (16.8, 6.0, 0.4),
+                    translation: (0.0, 3.0, -5.2),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d03a-74c9-b175-d4dfac4996fb",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2baa-767f-97df-4782a8636865",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "West wall",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.4, 6.0, 10.0),
+                    translation: (-8.2, 3.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d03a-74c9-b175-d4e1e36a01d3",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2baa-767f-97df-4782a8636865",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "East wall",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.4, 6.0, 10.0),
+                    translation: (8.2, 3.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d03a-74c9-b175-d4e3db5f1e95",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2baa-767f-97df-4782a8636865",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "South wall low",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (16.8, 1.6, 0.4),
+                    translation: (0.0, 0.8, 5.2),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d03b-75ad-bc9e-2ad22d662320",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2baa-767f-97df-4782a8636865",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "South wall high",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (16.8, 2.0, 0.4),
+                    translation: (0.0, 5.0, 5.2),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d03b-75ad-bc9e-2ad44d8d9e07",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2baa-767f-97df-4782a8636865",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "South pier 0",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.1999998, 2.4, 0.4),
+                    translation: (-7.7999997, 2.8, 5.2),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d03b-75ad-bc9e-2ad675b2a708",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2baa-767f-97df-4782a8636865",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "South pier 1",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.6000001, 2.4, 0.4),
+                    translation: (-4.0, 2.8, 5.2),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d03b-75ad-bc9e-2ad8f0546797",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2baa-767f-97df-4782a8636865",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "South pier 2",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.6, 2.4, 0.4),
+                    translation: (0.0, 2.8, 5.2),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d03c-76ee-9c08-58066aa47cab",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2baa-767f-97df-4782a8636865",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "South pier 3",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.6000001, 2.4, 0.4),
+                    translation: (4.0, 2.8, 5.2),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d03c-76ee-9c08-5808f3dda681",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2baa-767f-97df-4782a8636865",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "South pier 4",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.1999998, 2.4, 0.4),
+                    translation: (7.7999997, 2.8, 5.2),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d03c-76ee-9c08-580a6c0bbe70",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e8228ed1fd06",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Glass red",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (2.4, 2.4, 0.04),
+                    translation: (-6.0, 2.8, 5.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d03d-71e3-b81b-8a95456da6b0",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bac-7435-816e-eb06eda649bf",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Glass amber",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (2.4, 2.4, 0.04),
+                    translation: (-2.0, 2.8, 5.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d03d-71e3-b81b-8a97332a6a5f",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bac-7435-816e-eb07691d1031",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Glass blue",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (2.4, 2.4, 0.04),
+                    translation: (6.0, 2.8, 5.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d03e-74d8-8445-05e792f10d33",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bac-7435-816e-eb07691d1031",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Moving glass",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 0.04),
+                    translation: (-6.0, 3.6, 3.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d03e-74d8-8445-05e9a148832c",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e820d6de21d4",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Movable,
+                ),
+                "Name": "Moving crate",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.6, 0.6, 0.6),
+                    translation: (2.0, 0.3, 1.3),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d03f-717b-9356-8b20216a4541",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bac-7435-816e-eb087c8c5850",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Screen",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.05, 3.2, 3.5),
+                    translation: (5.0, 1.6, -2.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d03f-717b-9356-8b22098e0ca4",
+            components: {
+                "Name": "Lamp",
+                "PointLight": (
+                    color: (1.0, 0.85, 0.65),
+                    intensity_lumens: 60000.0,
+                    range: 16.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (6.8, 2.0, -2.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d040-707f-863c-f5f6a67d96c7",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2c13-76bd-ad61-0200dda9ba4e",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Foliage 0",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.02, 2.0, 1.6),
+                    translation: (-6.0, 1.2, -3.6),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d040-707f-863c-f5f83e45a4f0",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2c13-76bd-ad61-0200dda9ba4e",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Foliage 1",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.02, 2.0, 1.6),
+                    translation: (-6.0, 1.2, -1.8),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d041-7016-92a7-3f7557bcbcba",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2c13-76bd-ad61-0200dda9ba4e",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Foliage 2",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.02, 2.0, 1.6),
+                    translation: (-6.0, 1.2, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d041-7016-92a7-3f77edeac3fe",
+            components: {
+                "Name": "Garden spot",
+                "SpotLight": (
+                    color: (1.0, 0.95, 0.85),
+                    inner_angle: 0.5,
+                    intensity_lumens: 40000.0,
+                    outer_angle: 0.8,
+                    range: 14.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (-0.425966, 0.56440496, 0.0, 0.70710677),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-2.5, 4.5, -1.8),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d042-756c-a91e-a40a41efa513",
+            components: {
+                "Fog": (
+                    albedo: (0.9, 0.9, 0.9),
+                    anisotropy: 0.3,
+                    base_height: 0.0,
+                    density: 0.05,
+                    height_falloff: 0.0,
+                ),
+                "Name": "Fog",
+            },
+        ),
+        Entity(
+            id: "01a233bc-d042-756c-a91e-a40cac97e2c6",
+            components: {
+                "DirectionalLight": (
+                    angular_radius: 0.0,
+                    color: (1.0, 0.96, 0.9),
+                    illuminance_lux: 30000.0,
+                    shadows: Some((
+                        cascades: 3,
+                        depth_bias: 0.02,
+                        max_distance: 40.0,
+                        normal_bias: 1.5,
+                        pcf: X3,
+                        resolution: 2048,
+                        split_lambda: 0.75,
+                        stabilize: true,
+                    )),
+                ),
+                "Name": "Sun",
+                "Transform": (
+                    rotation: (-0.3162278, 0.0, -0.0, 0.9486833),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.0, 0.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d043-7005-8d10-a2ff9b5c1644",
+            components: {
+                "Camera": (
+                    clear: (0.0, 0.0, 0.0, 1.0),
+                    exposure_ev100: 9.0,
+                    msaa: X4,
+                    priority: 0,
+                    projection: Perspective(
+                        far: 100.0,
+                        fov_y: 1.05,
+                        near: 0.1,
+                    ),
+                    tonemap: AgX,
+                ),
+                "Name": "Camera",
+                "Transform": (
+                    rotation: (-0.020599844, -0.57586557, -0.014517107, 0.81715596),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-5.2, 1.8, 2.5),
+                ),
+            },
+        ),
+    ],
+)

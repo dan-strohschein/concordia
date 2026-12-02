@@ -1,0 +1,26 @@
+ReferenceFile(
+    blessed: Some((
+        backend: "gpu",
+        baseline: (
+            mean: 0.1580456,
+            p99: 0.35389698,
+        ),
+        git: "3598815d",
+        noise: (
+            mean: 0.00077184447,
+            p99: 0.010463113,
+        ),
+    )),
+    height: 360,
+    max_bounces: 1,
+    project: "examples/m10-shadows",
+    scene: Some("scenes/lantern_hall.scene.ron"),
+    seed: 1,
+    spp: 4096,
+    view: Some((
+        eye: (-23.0, 1.7, -9.0),
+        fov_y_degrees: 57.3,
+        target: (0.0, 1.0, -9.0),
+    )),
+    width: 640,
+)

@@ -318,6 +318,19 @@ expression: "params_schema(&MethodInfo::of::<CaptureScreenshot>())"
       "minimum": 1.0,
       "type": "integer"
     },
+    "history": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "maximum": 18446744073709551615,
+          "minimum": 0,
+          "type": "integer"
+        }
+      ],
+      "description": "Continue offscreen view `history`'s temporal history (and its virtual shadow maps' view)\ninstead of settling a fresh one: `temporal_frames` frames (default 1) at this pose, each\nbuilding on the last capture of the same view. For measuring temporal artefacts, such as a\nmoving shadow's trail, and for a second view (M10 10.0)."
+    },
     "overlays": {
       "anyOf": [
         {

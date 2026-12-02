@@ -1,0 +1,2563 @@
+// Concordia scene, format 1. Canonical form: `concordia fmt` rewrites this file.
+Scene(
+    format: 1,
+    id: "01a233bc-cf5f-74bb-b78b-3e06357603e7",
+    name: "Spell arena",
+    entities: [
+        Entity(
+            id: "01a233bc-cf84-7794-ac86-d310fd686dfa",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2ba9-7587-9067-609d43f94e23",
+                    mesh: "builtin:mesh/plane",
+                    mobility: Auto,
+                ),
+                "Name": "Floor",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (24.0, 1.0, 24.0),
+                    translation: (0.0, 0.0, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf85-7385-89a6-4bcd19db52bb",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2baa-767f-97df-4782a8636865",
+                    mesh: "asset:01a233a7-2e22-70d7-9342-d629fae555fd#mesh/mesh/0",
+                    mobility: Auto,
+                ),
+                "Name": "Pillar 0",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.3, 1.0, 1.3),
+                    translation: (7.0, 1.75, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf85-7385-89a6-4bcff6d5d296",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2baa-767f-97df-4782a8636865",
+                    mesh: "asset:01a233a7-2e22-70d7-9342-d629fae555fd#mesh/mesh/0",
+                    mobility: Auto,
+                ),
+                "Name": "Pillar 1",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.3, 1.0, 1.3),
+                    translation: (4.9497476, 1.75, 4.9497476),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf85-7385-89a6-4bd1b59fc94a",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2baa-767f-97df-4782a8636865",
+                    mesh: "asset:01a233a7-2e22-70d7-9342-d629fae555fd#mesh/mesh/0",
+                    mobility: Auto,
+                ),
+                "Name": "Pillar 2",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.3, 1.0, 1.3),
+                    translation: (-3.059797e-7, 1.75, 7.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf85-7385-89a6-4bd3e2b347db",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2baa-767f-97df-4782a8636865",
+                    mesh: "asset:01a233a7-2e22-70d7-9342-d629fae555fd#mesh/mesh/0",
+                    mobility: Auto,
+                ),
+                "Name": "Pillar 3",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.3, 1.0, 1.3),
+                    translation: (-4.9497476, 1.75, 4.9497476),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf86-76bb-ad88-95dc028c0f90",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2baa-767f-97df-4782a8636865",
+                    mesh: "asset:01a233a7-2e22-70d7-9342-d629fae555fd#mesh/mesh/0",
+                    mobility: Auto,
+                ),
+                "Name": "Pillar 4",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.3, 1.0, 1.3),
+                    translation: (-7.0, 1.75, -6.119594e-7),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf86-76bb-ad88-95de6e5ecce8",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2baa-767f-97df-4782a8636865",
+                    mesh: "asset:01a233a7-2e22-70d7-9342-d629fae555fd#mesh/mesh/0",
+                    mobility: Auto,
+                ),
+                "Name": "Pillar 5",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.3, 1.0, 1.3),
+                    translation: (-4.9497466, 1.75, -4.949748),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf86-76bb-ad88-95e0875ca486",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2baa-767f-97df-4782a8636865",
+                    mesh: "asset:01a233a7-2e22-70d7-9342-d629fae555fd#mesh/mesh/0",
+                    mobility: Auto,
+                ),
+                "Name": "Pillar 6",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.3, 1.0, 1.3),
+                    translation: (8.347416e-8, 1.75, -7.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf86-76bb-ad88-95e2bcabdcdc",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2baa-767f-97df-4782a8636865",
+                    mesh: "asset:01a233a7-2e22-70d7-9342-d629fae555fd#mesh/mesh/0",
+                    mobility: Auto,
+                ),
+                "Name": "Pillar 7",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.3, 1.0, 1.3),
+                    translation: (4.949749, 1.75, -4.9497457),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf87-732a-9ffe-7940df8ae506",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2baa-767f-97df-4782a8636865",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Arch west",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.5, 2.8, 0.8),
+                    translation: (-1.6, 1.4, -2.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf87-732a-9ffe-79428cd9a821",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2baa-767f-97df-4782a8636865",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Arch east",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.5, 2.8, 0.8),
+                    translation: (1.6, 1.4, -2.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf87-732a-9ffe-7944b80ec07c",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2baa-767f-97df-4782a8636865",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Arch lintel",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (3.7, 0.4, 0.8),
+                    translation: (0.0, 3.0, -2.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf88-7586-b731-29425f4a8e3e",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2ba9-7587-9067-609d43f94e23",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Rubble 0",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.6, 0.3, 0.5),
+                    translation: (-3.0, 0.15, 2.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf88-7586-b731-29448f043a84",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2ba9-7587-9067-609d43f94e23",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Rubble 1",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.3, 0.2, 0.4),
+                    translation: (-2.4, 0.1, 2.6),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf89-7688-9e5e-077a4f54abf8",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2ba9-7587-9067-609d43f94e23",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Rubble 2",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.5, 0.4, 0.5),
+                    translation: (2.8, 0.2, 1.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf89-7688-9e5e-077c66df058b",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2ba9-7587-9067-609d43f94e23",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Rubble 3",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.4, 0.2, 0.3),
+                    translation: (3.4, 0.1, 2.2),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf89-7688-9e5e-077edcf25a6d",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2ba9-7587-9067-609d43f94e23",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Rubble 4",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.8, 0.5, 0.4),
+                    translation: (0.5, 0.25, 3.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf8a-7462-8a27-95fb3961d405",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2ba9-7587-9067-609d43f94e23",
+                    mesh: "builtin:mesh/cube",
+                    mobility: Auto,
+                ),
+                "Name": "Rubble 5",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (0.35, 0.24, 0.35),
+                    translation: (-0.6, 0.12, 4.2),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf8a-7462-8a27-95fd6f74b098",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2ba9-7587-9067-609d43f94e23",
+                    mesh: "asset:01a233a7-2c5c-740d-a046-88f119480005#mesh/mesh/0",
+                    mobility: Auto,
+                ),
+                "Name": "Rock west",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-4.5, 0.35, -3.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf8b-74fc-90c6-584ee140dc1a",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2ba9-7587-9067-609d43f94e23",
+                    mesh: "asset:01a233a7-2c5c-740d-a046-88f119480005#mesh/mesh/0",
+                    mobility: Auto,
+                ),
+                "Name": "Rock east",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.2, 1.0, 0.9),
+                    translation: (4.0, 0.35, 4.5),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf8b-74fc-90c6-5850cdae06e9",
+            components: {
+                "Name": "Moving spot 0",
+                "SpotLight": (
+                    color: (1.0, 0.7, 0.4),
+                    inner_angle: 0.35,
+                    intensity_lumens: 5000.0,
+                    outer_angle: 0.55,
+                    range: 18.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (-0.43686584, 0.5560111, 0.0, 0.70710677),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (10.0, 5.5, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf8c-7117-9011-464e26a80575",
+            components: {
+                "Name": "Moving spot 1",
+                "SpotLight": (
+                    color: (0.5, 0.7, 1.0),
+                    inner_angle: 0.35,
+                    intensity_lumens: 5000.0,
+                    outer_angle: 0.55,
+                    range: 18.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (-0.39821944, 0.48955506, 0.0, 0.77573),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (9.659258, 5.5, 2.5881906),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf8c-7117-9011-4650580b2e38",
+            components: {
+                "Name": "Moving spot 2",
+                "SpotLight": (
+                    color: (1.0, 0.5, 0.8),
+                    inner_angle: 0.35,
+                    intensity_lumens: 5000.0,
+                    outer_angle: 0.55,
+                    range: 18.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (-0.3701244, 0.40795633, 0.0, 0.83461344),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (8.660254, 5.5, 5.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf8d-77ea-b7be-63d94efa46cd",
+            components: {
+                "Name": "Moving spot 3",
+                "SpotLight": (
+                    color: (0.6, 1.0, 0.6),
+                    inner_angle: 0.35,
+                    intensity_lumens: 5000.0,
+                    outer_angle: 0.55,
+                    range: 18.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (-0.35022062, 0.31518248, 0.0, 0.88204616),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (7.071068, 5.5, 7.071068),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf8e-7664-be2a-a2e52a553289",
+            components: {
+                "Name": "Moving spot 4",
+                "SpotLight": (
+                    color: (1.0, 0.7, 0.4),
+                    inner_angle: 0.35,
+                    intensity_lumens: 5000.0,
+                    outer_angle: 0.55,
+                    range: 18.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (-0.33695185, 0.21442388, 0.0, 0.9167802),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (4.9999995, 5.5, 8.6602545),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf8e-7664-be2a-a2e75bdbedb8",
+            components: {
+                "Name": "Moving spot 5",
+                "SpotLight": (
+                    color: (0.5, 0.7, 1.0),
+                    inner_angle: 0.35,
+                    intensity_lumens: 5000.0,
+                    outer_angle: 0.55,
+                    range: 18.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (-0.3293444, 0.108488016, 0.0, 0.9379566),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (2.5881896, 5.5, 9.659259),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf8f-7137-a620-d6e30aee8f65",
+            components: {
+                "Name": "Moving spot 6",
+                "SpotLight": (
+                    color: (1.0, 0.5, 0.8),
+                    inner_angle: 0.35,
+                    intensity_lumens: 5000.0,
+                    outer_angle: 0.55,
+                    range: 18.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (-0.32686517, -1.8184386e-8, -0.0, 0.945071),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-4.371139e-7, 5.5, 10.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf8f-7137-a620-d6e5508e629f",
+            components: {
+                "Name": "Moving spot 7",
+                "SpotLight": (
+                    color: (0.6, 1.0, 0.6),
+                    inner_angle: 0.35,
+                    intensity_lumens: 5000.0,
+                    outer_angle: 0.55,
+                    range: 18.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (-0.32934442, -0.10848809, -0.0, 0.9379566),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-2.5881915, 5.5, 9.659258),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf90-76fc-b846-22b95083889a",
+            components: {
+                "Name": "Spot 8",
+                "SpotLight": (
+                    color: (1.0, 0.7, 0.4),
+                    inner_angle: 0.35,
+                    intensity_lumens: 5000.0,
+                    outer_angle: 0.55,
+                    range: 18.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (-0.33695188, -0.21442394, -0.0, 0.9167802),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-5.0000005, 5.5, 8.660254),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf91-7423-86f0-4dbd12de3fa2",
+            components: {
+                "Name": "Spot 9",
+                "SpotLight": (
+                    color: (0.5, 0.7, 1.0),
+                    inner_angle: 0.35,
+                    intensity_lumens: 5000.0,
+                    outer_angle: 0.55,
+                    range: 18.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (-0.35022062, -0.31518248, -0.0, 0.88204616),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-7.071068, 5.5, 7.071068),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf91-7423-86f0-4dbf25a845e0",
+            components: {
+                "Name": "Spot 10",
+                "SpotLight": (
+                    color: (1.0, 0.5, 0.8),
+                    inner_angle: 0.35,
+                    intensity_lumens: 5000.0,
+                    outer_angle: 0.55,
+                    range: 18.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (-0.3701244, -0.4079564, -0.0, 0.8346133),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-8.660255, 5.5, 4.999998),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf92-7655-8040-baedcae3c32f",
+            components: {
+                "Name": "Spot 11",
+                "SpotLight": (
+                    color: (0.6, 1.0, 0.6),
+                    inner_angle: 0.35,
+                    intensity_lumens: 5000.0,
+                    outer_angle: 0.55,
+                    range: 18.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (-0.39821947, -0.48955518, -0.0, 0.77573),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-9.659259, 5.5, 2.5881891),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf93-77f1-beca-b85dcc805fd1",
+            components: {
+                "Name": "Spot 12",
+                "SpotLight": (
+                    color: (1.0, 0.7, 0.4),
+                    inner_angle: 0.35,
+                    intensity_lumens: 5000.0,
+                    outer_angle: 0.55,
+                    range: 18.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (-0.43686584, -0.5560111, -0.0, 0.70710677),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-10.0, 5.5, -8.742278e-7),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf93-77f1-beca-b85f202077ca",
+            components: {
+                "Name": "Spot 13",
+                "SpotLight": (
+                    color: (0.5, 0.7, 1.0),
+                    inner_angle: 0.35,
+                    intensity_lumens: 5000.0,
+                    outer_angle: 0.55,
+                    range: 18.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (-0.48950717, -0.6017806, -0.0, 0.6310649),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-9.659258, 5.5, -2.5881908),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf94-70c2-a381-c8bd91939641",
+            components: {
+                "Name": "Spot 14",
+                "SpotLight": (
+                    color: (1.0, 0.5, 0.8),
+                    inner_angle: 0.35,
+                    intensity_lumens: 5000.0,
+                    outer_angle: 0.55,
+                    range: 18.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (-0.56080353, -0.6181255, -0.0, 0.55083597),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-8.660253, 5.5, -5.000002),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf95-7221-a202-9be1c4b50b9d",
+            components: {
+                "Name": "Spot 15",
+                "SpotLight": (
+                    color: (0.6, 1.0, 0.6),
+                    inner_angle: 0.35,
+                    intensity_lumens: 5000.0,
+                    outer_angle: 0.55,
+                    range: 18.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (-0.6556347, -0.5900412, -0.0, 0.47116292),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-7.0710683, 5.5, -7.071067),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf96-71cb-8765-1df26f2940aa",
+            components: {
+                "Name": "Spot 16",
+                "SpotLight": (
+                    color: (1.0, 0.7, 0.4),
+                    inner_angle: 0.35,
+                    intensity_lumens: 5000.0,
+                    outer_angle: 0.55,
+                    range: 18.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (-0.77345216, -0.49219674, -0.0, 0.39939216),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-4.999999, 5.5, -8.6602545),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf97-77bf-8aaf-e48c4da46ccb",
+            components: {
+                "Name": "Spot 17",
+                "SpotLight": (
+                    color: (0.5, 0.7, 1.0),
+                    inner_angle: 0.35,
+                    intensity_lumens: 5000.0,
+                    outer_angle: 0.55,
+                    range: 18.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (-0.8908679, -0.2934572, -0.0, 0.34675252),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-2.5881898, 5.5, -9.659259),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf97-77bf-8aaf-e48e1d600cf7",
+            components: {
+                "Name": "Spot 18",
+                "SpotLight": (
+                    color: (1.0, 0.5, 0.8),
+                    inner_angle: 0.35,
+                    intensity_lumens: 5000.0,
+                    outer_angle: 0.55,
+                    range: 18.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (-0.945071, 1.4343458e-8, 0.0, 0.3268651),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (1.1924881e-7, 5.5, -10.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf98-7276-a7a1-b56d433489e9",
+            components: {
+                "Name": "Spot 19",
+                "SpotLight": (
+                    color: (0.6, 1.0, 0.6),
+                    inner_angle: 0.35,
+                    intensity_lumens: 5000.0,
+                    outer_angle: 0.55,
+                    range: 18.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (-0.89086777, 0.2934572, 0.0, 0.34675264),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (2.58819, 5.5, -9.659258),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf99-70f4-9d9f-6ff86406f0f6",
+            components: {
+                "Name": "Spot 20",
+                "SpotLight": (
+                    color: (1.0, 0.7, 0.4),
+                    inner_angle: 0.35,
+                    intensity_lumens: 5000.0,
+                    outer_angle: 0.55,
+                    range: 18.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (-0.77345186, 0.49219704, 0.0, 0.39939237),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (5.000004, 5.5, -8.660252),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf9a-7209-90f9-704396153402",
+            components: {
+                "Name": "Spot 21",
+                "SpotLight": (
+                    color: (0.5, 0.7, 1.0),
+                    inner_angle: 0.35,
+                    intensity_lumens: 5000.0,
+                    outer_angle: 0.55,
+                    range: 18.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (-0.65563464, 0.5900412, 0.0, 0.47116295),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (7.07107, 5.5, -7.0710654),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf9b-704a-8392-1c0c609ce4d9",
+            components: {
+                "Name": "Spot 22",
+                "SpotLight": (
+                    color: (1.0, 0.5, 0.8),
+                    inner_angle: 0.35,
+                    intensity_lumens: 5000.0,
+                    outer_angle: 0.55,
+                    range: 18.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (-0.56080335, 0.6181255, 0.0, 0.55083615),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (8.660255, 5.5, -4.9999976),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf9c-705a-a85d-1967dc5c7bbf",
+            components: {
+                "Name": "Spot 23",
+                "SpotLight": (
+                    color: (0.6, 1.0, 0.6),
+                    inner_angle: 0.35,
+                    intensity_lumens: 5000.0,
+                    outer_angle: 0.55,
+                    range: 18.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (-0.4895072, 0.6017806, 0.0, 0.6310649),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (9.659258, 5.5, -2.588193),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf9d-7321-9daf-bc9da609dfb9",
+            components: {
+                "Name": "Moving point 0",
+                "PointLight": (
+                    color: (0.5, 0.7, 1.0),
+                    intensity_lumens: 1200.0,
+                    range: 8.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-7.5, 2.4, -6.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf9e-74e0-9ab7-69ffec3ff827",
+            components: {
+                "Name": "Moving point 1",
+                "PointLight": (
+                    color: (1.0, 0.5, 0.8),
+                    intensity_lumens: 1200.0,
+                    range: 8.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-4.5, 2.4, -6.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf9e-74e0-9ab7-6a01b9dfb88a",
+            components: {
+                "Name": "Moving point 2",
+                "PointLight": (
+                    color: (0.6, 1.0, 0.6),
+                    intensity_lumens: 1200.0,
+                    range: 8.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-1.5, 2.4, -6.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cf9f-779b-9e34-78caef12d365",
+            components: {
+                "Name": "Moving point 3",
+                "PointLight": (
+                    color: (1.0, 0.7, 0.4),
+                    intensity_lumens: 1200.0,
+                    range: 8.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (1.5, 2.4, -6.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfa0-7538-8e07-4eef35efe051",
+            components: {
+                "Name": "Moving point 4",
+                "PointLight": (
+                    color: (0.5, 0.7, 1.0),
+                    intensity_lumens: 1200.0,
+                    range: 8.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (4.5, 2.4, -6.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfa2-720d-8577-d67d0166c0a0",
+            components: {
+                "Name": "Moving point 5",
+                "PointLight": (
+                    color: (1.0, 0.5, 0.8),
+                    intensity_lumens: 1200.0,
+                    range: 8.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (7.5, 2.4, -6.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfa3-70b0-8852-67eb33850744",
+            components: {
+                "Name": "Moving point 6",
+                "PointLight": (
+                    color: (0.6, 1.0, 0.6),
+                    intensity_lumens: 1200.0,
+                    range: 8.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-7.5, 2.4, -2.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfa4-76f4-9114-fb4f4f94f857",
+            components: {
+                "Name": "Moving point 7",
+                "PointLight": (
+                    color: (1.0, 0.7, 0.4),
+                    intensity_lumens: 1200.0,
+                    range: 8.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-4.5, 2.4, -2.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfa5-761c-8967-a694674084b7",
+            components: {
+                "Name": "Point 8",
+                "PointLight": (
+                    color: (0.5, 0.7, 1.0),
+                    intensity_lumens: 1200.0,
+                    range: 8.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-1.5, 2.4, -2.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfa6-7446-8982-03fa0e30a399",
+            components: {
+                "Name": "Point 9",
+                "PointLight": (
+                    color: (1.0, 0.5, 0.8),
+                    intensity_lumens: 1200.0,
+                    range: 8.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (1.5, 2.4, -2.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfa7-737c-b517-7fd1ad448d2d",
+            components: {
+                "Name": "Point 10",
+                "PointLight": (
+                    color: (0.6, 1.0, 0.6),
+                    intensity_lumens: 1200.0,
+                    range: 8.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (4.5, 2.4, -2.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfa8-7169-98e7-791253c423f0",
+            components: {
+                "Name": "Point 11",
+                "PointLight": (
+                    color: (1.0, 0.7, 0.4),
+                    intensity_lumens: 1200.0,
+                    range: 8.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (7.5, 2.4, -2.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfa9-765d-ba11-8ac844ed1adc",
+            components: {
+                "Name": "Point 12",
+                "PointLight": (
+                    color: (0.5, 0.7, 1.0),
+                    intensity_lumens: 1200.0,
+                    range: 8.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-7.5, 2.4, 2.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfab-729b-84e5-8c7bbfbbd13d",
+            components: {
+                "Name": "Point 13",
+                "PointLight": (
+                    color: (1.0, 0.5, 0.8),
+                    intensity_lumens: 1200.0,
+                    range: 8.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-4.5, 2.4, 2.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfac-740b-836b-9125b50b9214",
+            components: {
+                "Name": "Point 14",
+                "PointLight": (
+                    color: (0.6, 1.0, 0.6),
+                    intensity_lumens: 1200.0,
+                    range: 8.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-1.5, 2.4, 2.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfad-73e9-a894-994a825ba31e",
+            components: {
+                "Name": "Point 15",
+                "PointLight": (
+                    color: (1.0, 0.7, 0.4),
+                    intensity_lumens: 1200.0,
+                    range: 8.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (1.5, 2.4, 2.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfae-750c-9955-c2a541a28101",
+            components: {
+                "Name": "Point 16",
+                "PointLight": (
+                    color: (0.5, 0.7, 1.0),
+                    intensity_lumens: 1200.0,
+                    range: 8.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (4.5, 2.4, 2.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfb0-7487-a3ef-fd02a17becc0",
+            components: {
+                "Name": "Point 17",
+                "PointLight": (
+                    color: (1.0, 0.5, 0.8),
+                    intensity_lumens: 1200.0,
+                    range: 8.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (7.5, 2.4, 2.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfb1-75f1-abb4-0a5738db6b97",
+            components: {
+                "Name": "Point 18",
+                "PointLight": (
+                    color: (0.6, 1.0, 0.6),
+                    intensity_lumens: 1200.0,
+                    range: 8.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-7.5, 2.4, 6.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfb2-75a7-9b03-b8f713edd7dd",
+            components: {
+                "Name": "Point 19",
+                "PointLight": (
+                    color: (1.0, 0.7, 0.4),
+                    intensity_lumens: 1200.0,
+                    range: 8.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-4.5, 2.4, 6.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfb3-71b7-bbc6-505bae9b086c",
+            components: {
+                "Name": "Point 20",
+                "PointLight": (
+                    color: (0.5, 0.7, 1.0),
+                    intensity_lumens: 1200.0,
+                    range: 8.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-1.5, 2.4, 6.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfb5-738a-9ce4-3eeedab2b195",
+            components: {
+                "Name": "Point 21",
+                "PointLight": (
+                    color: (1.0, 0.5, 0.8),
+                    intensity_lumens: 1200.0,
+                    range: 8.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (1.5, 2.4, 6.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfb6-7389-8f2b-c11d50a4e2bd",
+            components: {
+                "Name": "Point 22",
+                "PointLight": (
+                    color: (0.6, 1.0, 0.6),
+                    intensity_lumens: 1200.0,
+                    range: 8.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (4.5, 2.4, 6.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfb7-70a9-816e-97787a173956",
+            components: {
+                "Name": "Point 23",
+                "PointLight": (
+                    color: (1.0, 0.7, 0.4),
+                    intensity_lumens: 1200.0,
+                    range: 8.0,
+                    shadows: Some((
+                        depth_bias: 1.0,
+                        normal_bias: 1.0,
+                        pcf: X3,
+                    )),
+                    source_radius: 0.0,
+                ),
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (7.5, 2.4, 6.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfb9-7788-849b-836c82b18363",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 0",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (5.0, 0.85, 0.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfba-7544-98db-95990879eaf9",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 1",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (4.9039264, 0.85, 0.9754516),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfbc-75ce-b437-8c1d7383ca06",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 2",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (4.6193976, 0.85, 1.9134173),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfbd-7635-bb24-861510caea51",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 3",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (4.157348, 0.85, 2.777851),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfbf-72f6-a160-47b50938fe97",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 4",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (3.535534, 0.85, 3.535534),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfc0-76f1-9445-14756867254f",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 5",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (2.7778509, 0.85, 4.157348),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfc2-72a0-8a61-39abf1330d0f",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 6",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (1.9134171, 0.85, 4.6193976),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfc3-74d3-b0e7-6a74b4fb63af",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 7",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.9754512, 0.85, 4.9039264),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfc5-73a0-baf9-3a47d5fa90df",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 8",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-2.1855695e-7, 0.85, 5.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfc7-7116-851c-e2693dac2fb9",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 9",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-0.9754516, 0.85, 4.9039264),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfc8-7533-b10b-31ff2346f620",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 10",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-1.9134176, 0.85, 4.6193976),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfca-717c-9754-a8ee052bfffc",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 11",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-2.7778518, 0.85, 4.1573477),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfcc-756b-be99-00dbfb0b7961",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 12",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-3.535534, 0.85, 3.535534),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfcd-75eb-9a84-1ad3de7870e2",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 13",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-4.157348, 0.85, 2.7778509),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfcf-7545-91de-ccb52cb86672",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 14",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-4.619398, 0.85, 1.9134164),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfd1-746c-bfe0-4adeec7e5a5f",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 15",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-4.9039264, 0.85, 0.9754515),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfd2-7473-b320-9d70c8b9e4bc",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 16",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-5.0, 0.85, -4.371139e-7),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfd4-7643-9ff3-892a81a45d48",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 17",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-4.9039264, 0.85, -0.9754524),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfd6-76f1-a631-64637b61ced7",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 18",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-4.6193976, 0.85, -1.9134171),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfd7-7397-8cc5-2f5dafa129d5",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 19",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-4.1573477, 0.85, -2.7778516),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfd9-708d-abb4-50a5543d407b",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 20",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-3.5355332, 0.85, -3.5355344),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfdb-7404-a136-cee8a33a4232",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 21",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-2.7778502, 0.85, -4.1573486),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfdd-70ae-8b1b-001fcc88e991",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 22",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-1.9134157, 0.85, -4.6193986),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfdf-762a-a460-f17fe397f6d4",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 23",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-0.97545195, 0.85, -4.9039264),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfe0-76b9-9acc-160c91a49d3e",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 24",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (5.9624405e-8, 0.85, -5.0),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfe2-72e8-9821-7ad2ae324a70",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 25",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.97545207, 0.85, -4.9039264),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfe4-7284-87ee-c8c6e7132ed3",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 26",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (1.913418, 0.85, -4.619397),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfe6-743a-81d5-bab7c5fcd310",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 27",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (2.777852, 0.85, -4.157347),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfe7-7677-8ab5-e1b289b75f9c",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 28",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (3.535535, 0.85, -3.5355327),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfe9-702a-9751-740f729fbfe2",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 29",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (4.157348, 0.85, -2.7778516),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfeb-7062-8485-aa99ebed23c1",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 30",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (4.6193976, 0.85, -1.9134171),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfed-7384-a830-66ca3cf077c8",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 31",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (4.9039264, 0.85, -0.9754512),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfee-7105-b5b9-56136a7e40e1",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 32",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (5.9711084, 0.85, 0.5881028),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cff0-72a2-ab77-1878dc636961",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 33",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (5.741642, 0.85, 1.7417082),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cff2-739d-8408-76f3bd049388",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 34",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (5.2915273, 0.85, 2.8283806),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cff4-714b-96a8-ab6eb17f7eb2",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 35",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (4.6380625, 0.85, 3.80636),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cff6-73a5-88ef-e6ad068bbb8c",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 36",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (3.8063598, 0.85, 4.6380625),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cff7-76db-9ef1-8e5991643abb",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 37",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (2.8283799, 0.85, 5.2915277),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cff9-77ea-82b7-d755a1c9d2f0",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 38",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (1.7417078, 0.85, 5.741642),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cffb-720f-a110-f3bfbed07a65",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 39",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.5881028, 0.85, 5.9711084),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cffd-74fe-9ae1-0c3d72f3cb63",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 40",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-0.58810335, 0.85, 5.9711084),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-cfff-72d7-9d7a-f009a3814b0c",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 41",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-1.7417083, 0.85, 5.741642),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d001-77aa-889e-767fce28e082",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 42",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-2.828381, 0.85, 5.2915273),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d003-772b-b61d-4dce4da55c5e",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 43",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-3.8063598, 0.85, 4.638063),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d005-75a5-a347-58894e7a7e54",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 44",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-4.638063, 0.85, 3.8063598),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d007-7057-887f-e3cb16972bfc",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 45",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-5.291528, 0.85, 2.8283796),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d009-75e9-ad8c-83aef537b9f0",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 46",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-5.741642, 0.85, 1.7417083),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d00b-7510-898f-5cc2c92df079",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 47",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-5.9711084, 0.85, 0.5881026),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d00d-7332-85d2-78688914aeb2",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 48",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-5.9711084, 0.85, -0.5881036),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d00f-7171-ac55-43e4ad052b4e",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 49",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-5.741642, 0.85, -1.7417092),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d011-7296-a093-cf38b20583ed",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 50",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-5.2915273, 0.85, -2.8283806),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d013-7105-a4a4-90c0a552486e",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 51",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-4.6380625, 0.85, -3.8063602),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d015-7464-84a5-76dce2cd3af2",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 52",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-3.80636, 0.85, -4.6380625),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d017-75d4-b1cb-0bca6113cbe3",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 53",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-2.82838, 0.85, -5.2915277),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d019-76df-b345-3f786079555b",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 54",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-1.7417073, 0.85, -5.741642),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d01c-769c-9981-e148b418c23e",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 55",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-0.5881016, 0.85, -5.9711084),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d01e-704b-b5a6-eaaea9ced78c",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 56",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (0.5881046, 0.85, -5.9711084),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d020-72d5-ab8c-e000dfb91a79",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 57",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (1.7417102, 0.85, -5.7416415),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d022-7570-bb6d-c25e44880d0c",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 58",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (2.8283803, 0.85, -5.2915277),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d024-7420-82d6-6ad4dc04dfb1",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 59",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (3.80636, 0.85, -4.6380625),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d026-7238-8a63-09dfbc120040",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 60",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (4.6380634, 0.85, -3.8063588),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d029-70fa-aa67-abd65abfb61b",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 61",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (5.291528, 0.85, -2.8283792),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d02b-7786-a088-a37bfe370c97",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 62",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (5.7416425, 0.85, -1.7417064),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d02d-74e9-a527-a7210ac1ddfa",
+            components: {
+                "MeshRenderer": (
+                    cast_shadows: true,
+                    material: "asset:01a233a7-2bab-7733-822b-e821fe994c57",
+                    mesh: "asset:01a233a7-2e9d-753a-baf7-513030b9366d#mesh/mesh/0",
+                    mobility: Movable,
+                ),
+                "Name": "Character 63",
+                "Transform": (
+                    rotation: (0.0, 0.0, 0.0, 1.0),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (5.9711084, 0.85, -0.5881006),
+                ),
+            },
+        ),
+        Entity(
+            id: "01a233bc-d030-7422-b0bd-59ec467d8e5b",
+            components: {
+                "Camera": (
+                    clear: (0.0, 0.0, 0.0, 1.0),
+                    exposure_ev100: 6.0,
+                    msaa: X4,
+                    priority: 0,
+                    projection: Perspective(
+                        far: 1000.0,
+                        fov_y: 0.41887903,
+                        near: 0.1,
+                    ),
+                    tonemap: AgX,
+                ),
+                "Name": "Camera",
+                "Transform": (
+                    rotation: (-0.29247984, -0.4286393, -0.14893793, 0.841749),
+                    scale: (1.0, 1.0, 1.0),
+                    translation: (-22.0, 22.0, 16.0),
+                ),
+            },
+        ),
+    ],
+)

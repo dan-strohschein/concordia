@@ -6,7 +6,6 @@
 @purpose Virtual shadow maps (M4 4.7, ADR-0091): page-based shadows for the sun (a clipmap) with a physical page pool, page...
 @depends [concordia-api, concordia-render, concordia-render-types, concordia-render/graph, concordia-rhi]
 @aid_version 0.2
-@code_version git:f09bc70e
 
 ---
 
@@ -236,6 +235,15 @@
 @type [Vec3; 6]
 @source_file crates/concordia-render/src/vsm/local.rs
 @source_line 80
+
+---
+
+@const NAMED_LIGHTS
+@purpose Most lights a fallback log line names; the rest are counted
+@type usize
+@value 16
+@source_file crates/concordia-render/src/vsm/notices.rs
+@source_line 10
 
 ---
 
@@ -1194,6 +1202,16 @@
 
 ---
 
+@type LayerChunks
+@kind alias
+@purpose The layer's chunks (buffer, bindless index) and whether they are new
+@fields
+  (alias): ([(Buffer, u32)], bool)
+@source_file crates/concordia-render/src/vsm/layer.rs
+@source_line 38
+
+---
+
 @type LayerPool
 @kind struct
 @purpose The layer's chunk buffers, kept across frames while some light has a layer
@@ -1203,16 +1221,16 @@
 @methods ensure, destroy
 @implements [Default]
 @source_file crates/concordia-render/src/vsm/layer.rs
-@source_line 22
+@source_line 42
 
 ---
 
 @fn LayerPool.ensure
 @purpose The chunks (and bindless indices) for `layout`, and whether they are new (to be zeroed)
-@sig (mut self, device: dyn Device, layout: PoolLayout) -> ([(Buffer, u32)], bool) ! RenderError
-@calls [LayerPool.destroy, PoolLayout.chunks, PoolLayout.chunk_bytes, concordia-rhi.Device.create_buffer, concordia-rhi.Device.buffer_index]
+@sig (mut self, device: dyn Device, layout: PoolLayout) -> LayerChunks ! RenderError
+@calls [LayerPool.destroy, PoolLayout.chunks, chunk_bytes, concordia-rhi.Device.create_buffer, concordia-rhi.Device.buffer_index]
 @source_file crates/concordia-render/src/vsm/layer.rs
-@source_line 29
+@source_line 49
 
 ---
 
@@ -1221,7 +1239,7 @@
 @sig (mut self, device: dyn Device) -> None
 @calls [concordia-rhi.Device.destroy_buffer]
 @source_file crates/concordia-render/src/vsm/layer.rs
-@source_line 53
+@source_line 73
 
 ---
 
@@ -1235,16 +1253,16 @@
 @methods prepare
 @implements [Debug, Clone]
 @source_file crates/concordia-render/src/vsm/layer.rs
-@source_line 64
+@source_line 84
 
 ---
 
 @fn LayerJob.prepare
 @purpose The frame's layer over `chunks` (zeroed with `zero` when `fresh`), its chunk list uploaded
-@sig (device: dyn Device, up: Uploads, (chunks,fresh): ([(Buffer, u32)], bool), (zero,layout): (Pipeline, PoolLayout), keep: [Buffer]) -> LayerJob ! RenderError
-@calls [concordia-render.Uploads.buffer, PoolLayout.chunk_bytes, gpu::words, dispatch, pool_barrier, concordia-rhi.Device.buffer_index]
+@sig (device: dyn Device, up: Uploads, (chunks,fresh): LayerChunks, (zero,layout): (Pipeline, PoolLayout), keep: [Buffer]) -> LayerJob ! RenderError
+@calls [concordia-render.Uploads.buffer, zero_counts, gpu::words, dispatch, pool_barrier, concordia-rhi.Device.buffer_index]
 @source_file crates/concordia-render/src/vsm/layer.rs
-@source_line 72
+@source_line 92
 
 ---
 
@@ -1419,6 +1437,35 @@
 @calls [concordia-render.LocalSelection.new, concordia-render.LocalSelection.select, concordia-render.LocalSelection.key]
 @source_file crates/concordia-render/src/vsm/local.rs
 @source_line 233
+
+---
+
+@type ShadowNotices
+@kind struct
+@purpose Which shadow losses were logged already
+@fields
+  fallback_logged: bool
+  dropped_logged: bool
+@methods fallback, dropped
+@implements [Debug, Default, Clone]
+@source_file crates/concordia-render/src/vsm/notices.rs
+@source_line 14
+
+---
+
+@fn ShadowNotices.fallback
+@purpose Logs, the first time it happens, the shadowed local `lights` left unshadowed by the CSM fallback and its `reason`
+@sig (mut self, reason: str, lights: [EntityId]) -> None
+@source_file crates/concordia-render/src/vsm/notices.rs
+@source_line 22
+
+---
+
+@fn ShadowNotices.dropped
+@purpose Logs, the first time it happens, that `dropped` shadowed lights were beyond `max` (the selection's limit)
+@sig (mut self, dropped: usize, max: u8) -> None
+@source_file crates/concordia-render/src/vsm/notices.rs
+@source_line 38
 
 ---
 
@@ -1634,6 +1681,7 @@
   static_hint_moved: u64 — `Static`-hinted casters that moved this frame (their static pages were redrawn)
   local_lights_shadowed: u64 — Spot and point lights given virtual shadow maps this frame (4.7c).
   local_lights_dropped: u64 — Shadowed spot and point lights beyond `max_local_lights` (shaded unshadowed)
+  local_lights_unshadowed_by_fallback: u64 — Shadowed spot and point lights left unshadowed because `vsm` fell back to CSM, which shadows only the sun (M10 S2; 0...
   local_pages_requested: u64 — The local lights' pages some pixel asked for
   local_pages_allocated: u64 — The local lights' requested pages that hold a physical page
   transmittance_layers: u64 — Lights given a transmittance layer this frame: those with a blended caster in range (the sun and shadowed local...
@@ -1654,7 +1702,7 @@
 @methods read
 @implements [Debug, Clone]
 @source_file crates/concordia-render/src/vsm/stats.rs
-@source_line 82
+@source_line 85
 
 ---
 
@@ -1663,7 +1711,7 @@
 @sig (self, device: dyn Device, stats: ShadowStats) -> None ! RenderError
 @calls [words_of]
 @source_file crates/concordia-render/src/vsm/stats.rs
-@source_line 92
+@source_line 95
 
 ---
 
@@ -2132,6 +2180,24 @@
 
 ---
 
+@fn chunk_bytes
+@purpose Bytes of layer chunk `chunk`: [`LAYER_WORDS`] words for each of the pool chunk's texels
+@sig (layout: PoolLayout, chunk: u32) -> u64
+@calls [PoolLayout.chunk_bytes]
+@source_file crates/concordia-render/src/vsm/layer.rs
+@source_line 21
+
+---
+
+@fn zero_counts
+@purpose The words a fresh layer zeroes in each chunk: all of them
+@sig (layout: PoolLayout) -> [u32] ! RenderError
+@calls [PoolLayout.chunks, chunk_bytes]
+@source_file crates/concordia-render/src/vsm/layer.rs
+@source_line 26
+
+---
+
 @fn caster_box
 @purpose A caster's box for invalidation: its mesh's bounds `aabb` grown to hold each meshlet sphere (centre, radius) in...
 @sig (aabb: (Vec3, Vec3), spheres: impl IntoIterator[Item=(Vec3, f32)]) -> (Vec3, Vec3)
@@ -2246,7 +2312,23 @@
 @purpose Whether a device can run virtual shadow maps, or why not (the renderer then runs CSM)
 @sig (caps: RhiCaps) -> None ! str
 @source_file crates/concordia-render/src/vsm/mod.rs
-@source_line 49
+@source_line 51
+
+---
+
+@fn shadowed_local_lights
+@purpose The lights whose shadows the CSM fallback drops: every spot and point light with shadows
+@sig (lights: [PunctualLight]) -> [EntityId]
+@source_file crates/concordia-render/src/vsm/notices.rs
+@source_line 53
+
+---
+
+@fn named
+@purpose The first [`NAMED_LIGHTS`] of `lights`, comma-separated, then how many more
+@sig (lights: [EntityId]) -> str
+@source_file crates/concordia-render/src/vsm/notices.rs
+@source_line 62
 
 ---
 
@@ -2262,7 +2344,7 @@
 @sig (device: dyn Device, buffer: Buffer, count: u32) -> [u32] ! RenderError
 @calls [concordia-rhi.Device.read_buffer]
 @source_file crates/concordia-render/src/vsm/stats.rs
-@source_line 126
+@source_line 129
 
 ---
 

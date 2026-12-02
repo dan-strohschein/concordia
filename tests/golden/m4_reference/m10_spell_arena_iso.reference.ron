@@ -1,0 +1,26 @@
+ReferenceFile(
+    blessed: Some((
+        backend: "gpu",
+        baseline: (
+            mean: 0.010058119,
+            p99: 0.056457125,
+        ),
+        git: "3598815d",
+        noise: (
+            mean: 0.0010333576,
+            p99: 0.009233328,
+        ),
+    )),
+    height: 360,
+    max_bounces: 1,
+    project: "examples/m10-shadows",
+    scene: Some("scenes/spell_arena.scene.ron"),
+    seed: 1,
+    spp: 4096,
+    view: Some((
+        eye: (-22.0, 22.0, 16.0),
+        fov_y_degrees: 24.0,
+        target: (0.0, 0.5, 0.0),
+    )),
+    width: 640,
+)
