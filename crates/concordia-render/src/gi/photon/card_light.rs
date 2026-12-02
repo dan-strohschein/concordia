@@ -3,7 +3,8 @@
 //! frame's card radiance at the hits; direct light (9.4a, `card_light.slang`) adds the sun and
 //! the punctual lights (`light.slang`'s `punctual_sample`, shared with probe GI), shadowed by
 //! sphere tracing the same field (cards are mostly off screen, so the camera's shadow maps don't
-//! cover them), and writes albedo / π · irradiance + emission.
+//! cover them), and writes albedo / π · irradiance + emission. Both continue past the clipmap
+//! through the far field (`clipmap.slang`'s `clip_trace_far`; M10 10.7).
 
 use concordia_rhi::{Command, Device, Pipeline};
 use concordia_shaders::ShaderCompiler;
@@ -41,7 +42,8 @@ pub(crate) struct CardLightInputs {
     pub eye: Vec3,
     /// GI's proxy scene's top level, for the hardware tracer (`PhotonScene::tlas`).
     pub tlas: Option<u32>,
-    /// What lies beyond the clipmap, for the tracers (`PhotonScene::far_field`; M9 9.8b2).
+    /// What lies beyond the clipmap, for the tracers and the cards' own rays
+    /// (`PhotonScene::far_field`; M9 9.8b2, M10 10.7).
     pub far: FarField,
 }
 
@@ -130,8 +132,9 @@ impl CardLighting {
         let gathering = self.settings.rays > 0;
         let indirect = gathering.then(|| cache.swap_indirect());
         let index = |t| cache.texture_index(t);
+        let far = inputs.far.words();
         let radiosity = indirect.map(|pair| {
-            let push: [u32; 16] = [
+            let push: [u32; 20] = [
                 tables.cards,
                 tables.work_count,
                 index(CacheTarget::Normal),
@@ -151,11 +154,15 @@ impl CardLighting {
                 self.settings.floor.to_bits(),
                 pair.read.1,
                 tables.work,
-                0,
+                far[0],
+                far[1],
+                far[2],
+                far[3],
+                far[4],
             ];
             dispatch(self.gather, &push, groups)
         });
-        let push: [u32; 16] = [
+        let push: [u32; 20] = [
             tables.cards,
             tables.work_count,
             index(CacheTarget::Albedo),
@@ -169,7 +176,11 @@ impl CardLighting {
             inputs.clip[1],
             indirect.map_or(NONE, |pair| pair.read.1),
             tables.work,
-            0,
+            far[0],
+            far[1],
+            far[2],
+            far[3],
+            far[4],
             0,
             0,
         ];

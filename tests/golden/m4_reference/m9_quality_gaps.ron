@@ -2,7 +2,9 @@
 // Every view is checked: a view listed here may not score worse than `measured` + `margin`, and
 // fails once it meets `limit` until it is removed. Measured on the RTX 3090 (Vulkan), 2026-11-29
 // (indirect and contact before 9.6c's rebase on 9.9b; mirror in 9.7d; full and vs_probes in 9.10, 2026-11-30);
-// the fixes are M7 7.0d's.
+// the fixes are M7 7.0d's. M10 10.7 (2026-12-01; cards on the clipmap's coarser levels no longer
+// shadow themselves) closed three gallery iso gaps: indirect with hardware RT (0.0801 on main,
+// 0.0743), and masked full (0.1068, 0.0931) and contact (0.0074, -0.0082).
 GateGaps(
     // FLIP noise between runs.
     margin: 0.01,
@@ -15,7 +17,6 @@ GateGaps(
                 "m9_atrium_iso_indirect": (measured: 0.1356, plan: "M7 7.0d"),
                 "m9_dark_room_eye_indirect": (measured: 0.1480, plan: "M7 7.0d"),
                 "m9_dark_room_iso_indirect": (measured: 0.1536, plan: "M7 7.0d"),
-                "m9_gallery_iso_indirect": (measured: 0.0851, plan: "M7 7.0d"),
             },
             software: {
                 "m9_atrium_eye_indirect": (measured: 0.5405, plan: "M7 7.0d"),
@@ -41,7 +42,6 @@ GateGaps(
                 "m9_atrium_iso": (measured: 0.4461, plan: "M7 7.0d"),
                 "m9_dark_room_eye": (measured: 0.1362, plan: "M7 7.0d"),
                 "m9_dark_room_iso": (measured: 0.1527, plan: "M7 7.0d"),
-                "m9_gallery_iso": (measured: 0.1072, plan: "M7 7.0d"),
             },
         ),
         // FLIP(Photon) ≤ 0.7 × FLIP(probes), full frame, on the atrium, `cornell_spell` and
@@ -69,7 +69,6 @@ GateGaps(
             },
             software: {
                 "m9_dark_room_iso_indirect": (measured: 0.0143, plan: "M7 7.0d"),
-                "m9_gallery_iso_indirect": (measured: 0.0063, plan: "M7 7.0d"),
             },
         ),
         // The gallery's reflective objects against the path tracer: mean FLIP over each one's
