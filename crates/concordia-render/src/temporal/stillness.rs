@@ -32,6 +32,11 @@ impl Default for Stillness {
     }
 }
 
+/// Whether `world` animates on its own this frame: garments simulated (`cloth`) or effects playing.
+pub(crate) fn animated(world: &RenderWorld, cloth: &crate::ClothStats) -> bool {
+    cloth.garments > 0 || !world.effects.is_empty()
+}
+
 impl Stillness {
     /// Records a frame of `world`: it changed if `moved` (a drawn world, a palette or the camera,
     /// from `MotionHistory::advance`), `animated` (garments simulated or effects playing), or a
@@ -116,6 +121,88 @@ mod tests {
         s.reset();
         s.observe(&sun(5.0), false, false);
         assert!(!s.rejecting(1.0), "after a reset");
+    }
+
+    #[test]
+    fn punctual_lights_and_rigid_pieces_count_as_changes() {
+        use concordia_core::id::{DeterministicIdGen, IdSource};
+        let mut ids = DeterministicIdGen::new(5);
+        let (lamp, piece) = (ids.next_id().unwrap(), ids.next_id().unwrap());
+        let world = |lumens: f32, x: f32| RenderWorld {
+            punctual: vec![PunctualLight {
+                entity: lamp,
+                position: Vec3::Y,
+                direction: Vec3::NEG_Y,
+                kind: crate::extract::PunctualKind::Point,
+                color: [1.0; 3],
+                intensity_lumens: lumens,
+                range: 10.0,
+                shadows: None,
+                source_radius: 0.0,
+            }],
+            pieces: vec![SkinView {
+                entity: piece,
+                world: concordia_core::math::Mat4::IDENTITY,
+                palette: vec![concordia_core::math::Mat4::from_translation(Vec3::X * x)],
+                joints: Vec::new(),
+                skeleton: None,
+            }],
+            ..sun(1.0)
+        };
+        let mut s = Stillness::default();
+        s.observe(&world(100.0, 0.0), false, false);
+        s.observe(&world(100.0, 0.0), false, false);
+        assert!(!s.rejecting(1.0), "still");
+        s.observe(&world(400.0, 0.0), false, false);
+        assert!(s.rejecting(1.0), "a lamp brightened");
+        s.observe(&world(400.0, 0.0), false, false);
+        assert!(!s.rejecting(1.0), "still");
+        s.observe(&world(400.0, 1.0), false, false);
+        assert!(s.rejecting(1.0), "a rigid piece moved");
+    }
+
+    #[test]
+    fn a_reset_forgets_a_recent_change() {
+        let mut s = Stillness::default();
+        s.observe(&sun(1.0), false, false);
+        s.observe(&sun(1.0), true, false);
+        assert!(s.rejecting(8.0), "just moved");
+        s.reset();
+        assert!(!s.rejecting(8.0), "a camera cut: nothing changed since");
+        s.observe(&sun(1.0), false, false);
+        assert!(!s.rejecting(8.0), "the first frame after it");
+    }
+
+    #[test]
+    fn garments_and_effects_animate() {
+        let still = RenderWorld::default();
+        let none = crate::ClothStats::default();
+        assert!(!animated(&still, &none));
+        let draped = crate::ClothStats {
+            garments: 1,
+            ..Default::default()
+        };
+        assert!(animated(&still, &draped), "a garment simulated");
+        use concordia_core::id::{DeterministicIdGen, IdSource};
+        let effect = concordia_sparx::engine::EffectInstance {
+            entity: DeterministicIdGen::new(9).next_id().unwrap(),
+            world: concordia_core::math::Mat4::IDENTITY,
+            effect: "asset:0193a1c2-7e40-7000-8000-0000000051e8"
+                .parse()
+                .unwrap(),
+            playing: true,
+            params: Default::default(),
+            bound: Default::default(),
+            entities: Default::default(),
+            seed: None,
+            cull: Default::default(),
+            runtime: Default::default(),
+        };
+        let sparkling = RenderWorld {
+            effects: vec![effect],
+            ..Default::default()
+        };
+        assert!(animated(&sparkling, &none), "an effect playing");
     }
 
     #[test]

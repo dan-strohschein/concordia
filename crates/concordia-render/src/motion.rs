@@ -163,9 +163,14 @@ mod tests {
             h.advance([(id(1), at(2.0))], [(id(3), vec![at(2.0)])], at(9.0)),
             "a palette"
         );
+        h.advance([(id(1), at(2.0))], posed(), at(9.0));
+        assert!(
+            !h.advance([(id(1), at(2.0))], posed(), at(9.0)),
+            "still again"
+        );
         assert!(
             h.advance([(id(1), at(2.0))], posed(), at(8.0)),
-            "the camera"
+            "only the camera"
         );
         assert!(
             h.advance([(id(1), at(2.0)), (id(2), at(0.0))], posed(), at(8.0)),

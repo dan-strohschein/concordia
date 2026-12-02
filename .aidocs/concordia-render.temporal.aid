@@ -368,6 +368,13 @@
 
 ---
 
+@fn stillness::animated
+@purpose Whether a world animates on its own this frame: garments simulated or effects playing (counts as a change)
+@sig (world: RenderWorld, cloth: ClothStats) -> bool
+@source_file crates/concordia-render/src/temporal/stillness.rs
+
+---
+
 @fn Stillness.rejecting
 @purpose Whether still rejection runs: something changed within the last `phases` frames
 @sig (self: Stillness, phases: f32) -> bool

@@ -2112,3 +2112,48 @@ fn still_rejection_leaves_unchanged_lighting_converged() {
     }
     assert!(failures.is_empty(), "{failures:#?}");
 }
+
+/// The yard's box slides for 6 frames, then a camera cut (`reset_motion_history`) and 8 still
+/// frames: the last, with still rejection on (the default) or off.
+fn after_a_cut(still_rejection: bool) -> Option<Image> {
+    use concordia_render::temporal::{Temporal, TemporalBackend, TemporalSwitches};
+    let mut r = meshlet_renderers().into_iter().next()?;
+    r.set_temporal_switches(TemporalSwitches {
+        still_rejection,
+        ..Default::default()
+    });
+    r.set_temporal(Temporal {
+        backend: TemporalBackend::own,
+        ..Temporal::default()
+    });
+    let (mut scene, ids) = yard_with_ids(Msaa::Off, true);
+    for k in 0..6 {
+        move_to(
+            &mut scene,
+            ids.cube,
+            Vec3::new(-1.0 + 0.25 * k as f32, 0.5, -2.0),
+        );
+        scene.render(&mut r, SIZE.0, SIZE.1);
+    }
+    r.reset_motion_history();
+    (0..8).map(|_| scene.render(&mut r, SIZE.0, SIZE.1)).last()
+}
+
+/// A camera cut forgets that anything changed (M10 10.5 follow-up): after it the still yard
+/// settles as with still rejection off, bit for bit, though the box moved just before the cut.
+#[test]
+fn a_camera_cut_restarts_stillness() {
+    let (Some(on), Some(off)) = (after_a_cut(true), after_a_cut(false)) else {
+        return;
+    };
+    let differ = on
+        .rgba
+        .chunks(4)
+        .zip(off.rgba.chunks(4))
+        .filter(|(a, b)| a != b)
+        .count();
+    assert_eq!(
+        differ, 0,
+        "pixels differing from still rejection off after the cut"
+    );
+}

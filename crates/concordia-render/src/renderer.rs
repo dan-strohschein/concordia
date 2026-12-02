@@ -2238,7 +2238,7 @@ impl Renderer {
             world.skins.iter().map(|s| (s.entity, s.palette.clone())),
             view_proj,
         );
-        let animated = self.stats.cloth.garments > 0 || !world.effects.is_empty();
+        let animated = crate::temporal::stillness::animated(world, &self.stats.cloth);
         self.stillness.observe(world, moved, animated);
         let hzb_view = match (view_mode, &hzb) {
             (crate::ViewMode::hzb, Some(_)) => Some((
