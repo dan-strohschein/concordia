@@ -10395,7 +10395,7 @@
 @calls [concordia-anim.PoseSources.with]
 @source_file crates/concordia-render/src/module.rs
 @source_line 88
-@post Only edit-world scene updates and pick/drop bounds see the sources (`edit_poses`) [src: crates/concordia-render/src/module.rs:770-775]
+@post Only edit-world scene updates see the sources (`edit_poses`); pick and drop test bind-mesh bounds and never ask them [src: crates/concordia-render/src/module.rs:770-775]
 
 ---
 

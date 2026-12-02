@@ -1240,8 +1240,16 @@ fn edit_view_uses_the_pose_source() {
         moved > 500,
         "the edit view draws the source's pose, though the world didn't change ({moved} pixels)"
     );
-    // The same pose set on the play world draws the same character.
+    // Play views never use the source: the play world's body has no `Pose` yet (no player), so
+    // it draws its bind mesh, not the source's pose.
     stage.ok("sim.step", json!({"ticks": 1}));
+    let unposed = side_shot(&mut stage, "play");
+    let shown = pixels_differing(&unposed, &posed);
+    assert!(
+        shown > 500,
+        "the play view draws the bind pose, not the source's ({shown} pixels differ)"
+    );
+    // The same pose set on the play world draws the same character.
     let pose = serde_json::to_value(&sourced.pose).unwrap();
     stage.ok(
         "component.set",
@@ -1295,4 +1303,53 @@ fn no_pose_source_renders_byte_identical_to_before() {
     let mut asked = source_stage(factory, Some(source.clone()));
     assert_eq!(side_shot(&mut asked, "edit"), without);
     assert!(source.asked.load(std::sync::atomic::Ordering::SeqCst) > 0);
+}
+
+/// A test-only module whose simulation processor reads `PresentedPose`.
+#[derive(Debug)]
+struct PeekPresented;
+
+impl concordia_api::EngineModule for PeekPresented {
+    fn name(&self) -> &'static str {
+        "test-peek-presented"
+    }
+
+    fn start_play(
+        &self,
+        _: &mut concordia_terra::World,
+    ) -> Result<concordia_api::PlaySetup, concordia_api::ApiError> {
+        use concordia_terra::{Phase, processor};
+        let mut setup = concordia_api::PlaySetup::default();
+        setup.schedule.add_processor(
+            processor("test.peek_presented", Phase::PostPhysics)
+                .reads::<concordia_anim::PresentedPose>()
+                .run(|_, _| {}),
+        );
+        Ok(setup)
+    }
+}
+
+#[test]
+fn anim_module_makes_presented_pose_presentation_only_at_play_start() {
+    // No entity has a PresentedPose yet: the module's registration alone declares it.
+    let mut stage = Stage::new();
+    stage.ok("sim.step", json!({"ticks": 1}));
+    let play = stage
+        .engine
+        .world(concordia_api::WorldSel::play)
+        .expect("playing");
+    assert!(play.is_presentation("PresentedPose"));
+
+    let mut peeking = Stage::with(
+        "[assets]\n\n[anim]\n",
+        vec![std::sync::Arc::new(PeekPresented)],
+    );
+    let err = peeking
+        .engine
+        .call(peeking.session, "sim.step", json!({"ticks": 1}))
+        .expect_err("a simulation processor reading PresentedPose is refused");
+    assert!(
+        err.message.contains("test.peek_presented") && err.message.contains("PresentedPose"),
+        "{err:?}"
+    );
 }

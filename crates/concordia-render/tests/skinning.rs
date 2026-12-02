@@ -519,6 +519,47 @@ fn edit_extraction_skins_the_pose_source_pose() {
     );
 }
 
+#[test]
+fn presented_pose_alone_poses_the_character_and_its_parts() {
+    let mut s = Scene::new();
+    s.world.insert_resource(library());
+    let arm = s.assets.insert_mesh("arm", column(0.1, 0.0, 2.0));
+    let paint = lit_material(&mut s, "paint", [0.8, 0.3, 0.2]);
+    // Only a presented pose, no `Pose` (a presentation rig on an unanimated character).
+    let owner = spawn(&mut s, Vec3::X, &arm, &paint, Some(skin()), None);
+    s.world
+        .insert(owner, PresentedPose::from(bent(0.7)))
+        .unwrap();
+    let part = spawn(&mut s, Vec3::ZERO, &arm, &paint, Some(skin()), None);
+    s.world.insert(part, Parent(owner)).unwrap();
+    let world = RenderWorld::extract(&s.world);
+    assert_eq!(draw_skin(&world, owner), Some(owner));
+    assert_eq!(draw_skin(&world, part), Some(owner), "its parts follow it");
+    let drawn = world.represented(Vec3::ZERO);
+    assert_eq!(drawn.skins.len(), 1);
+    assert_eq!(
+        drawn.skins[0].palette,
+        skeleton().palette(&bent(0.7)).unwrap()
+    );
+}
+
+#[test]
+fn pose_source_is_asked_only_for_skinned_entities() {
+    let mut s = Scene::new();
+    let arm = s.assets.insert_mesh("arm", column(0.1, 0.0, 2.0));
+    let paint = lit_material(&mut s, "paint", [0.8, 0.3, 0.2]);
+    let plain = spawn(&mut s, Vec3::ZERO, &arm, &paint, None, None);
+    let source = Held::default();
+    source.hold(plain, bent(0.8));
+    let world = RenderWorld::extract_with(&s.world, Some(&source));
+    assert!(
+        world.poses.is_empty(),
+        "an answer for an entity without Skinned is not drawn: {:?}",
+        world.poses.iter().map(|p| p.entity).collect::<Vec<_>>()
+    );
+    assert_eq!(draw_skin(&world, plain), None);
+}
+
 fn render(
     r: &mut Renderer,
     s: &mut Scene,

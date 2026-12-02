@@ -1015,9 +1015,7 @@ fn with_bounds<R>(
         &mut dyn FnMut(&AssetRef) -> Option<(Vec3, Vec3)>,
     ) -> Result<R, RenderError>,
 ) -> Result<R, ApiError> {
-    let sel = world.unwrap_or_default();
-    let poses = edit_poses(engine, sel);
-    let snapshot = RenderWorld::extract_with(engine.world(sel)?, poses.as_deref().map(|p| p as _));
+    let snapshot = RenderWorld::extract(engine.world(world.unwrap_or_default())?);
     let mut memory = MemoryAssets::default();
     let mut bounds = |mesh: &AssetRef| {
         let data = match engine.state_mut::<AssetDb>() {
