@@ -121,6 +121,14 @@ fn constant_linear_and_cubic_sample_to_reference_values() {
     ]);
     near(peak.sample(0.5), 0.5);
     near(peak.sample(1.5), 0.5);
+    // Flat where Auto would not be (key 1 is no extremum; Auto's slope there is 1):
+    // span 1, s = 1/2, slopes 0 and 0: 0.5·1 = 0.5.
+    let flat = curve(vec![
+        key(0.0, 0.0, Cubic, Auto),
+        key(1.0, 1.0, Cubic, Flat),
+        key(3.0, 3.0, Cubic, Auto),
+    ]);
+    near(flat.sample(0.5), 0.5);
 }
 
 #[test]
@@ -133,6 +141,10 @@ fn curves_reject_bad_keys() {
     ));
     assert!(matches!(
         Curve::new(vec![ok(f32::NAN)]),
+        Err(CurveError::NotFinite { index: 0 })
+    ));
+    assert!(matches!(
+        Curve::new(vec![key(0.0, f32::NAN, Interp::Linear, Tangent::Auto)]),
         Err(CurveError::NotFinite { index: 0 })
     ));
     let bad_slope = key(0.0, 0.0, Interp::Cubic, Tangent::User(f32::INFINITY, 0.0));

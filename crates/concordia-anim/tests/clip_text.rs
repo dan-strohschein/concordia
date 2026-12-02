@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 
 use concordia_anim::curve::{Interp, Tangent};
 use concordia_anim::{
-    BoneTrack, CLIP_VERSION, Clip, ClipCurves, ClipDiagnostic, ClipDiagnosticKind, Key, read_clip,
-    write_clip,
+    Axis, BoneTrack, CLIP_VERSION, ChannelName, Clip, ClipCurves, ClipDiagnostic,
+    ClipDiagnosticKind, ControlField, Key, read_clip, write_clip,
 };
 use concordia_assets::AssetRef;
 use proptest::prelude::*;
@@ -372,4 +372,285 @@ proptest! {
             prop_assert_eq!(write_clip(&read).unwrap(), text);
         }
     }
+}
+
+/// A small valid clip: 4 frames at 4 fps, one curve, one bone track, one event.
+fn small() -> Clip {
+    Clip {
+        version: CLIP_VERSION,
+        rate: 4,
+        frames: 4,
+        looping: false,
+        rig: rig(),
+        curves: BTreeMap::from([(
+            "hip.translation.y".to_owned(),
+            vec![
+                k(0, 0.0, Interp::Cubic, Tangent::Auto),
+                k(4, 1.0, Interp::Cubic, Tangent::Auto),
+            ],
+        )]),
+        bones: BTreeMap::from([(
+            "spine".to_owned(),
+            BoneTrack {
+                translation: vec![[0.0; 3]; 5],
+                rotation: vec![[0.0, 0.0, 0.0, 1.0]; 5],
+                scale: Vec::new(),
+            },
+        )]),
+        events: BTreeMap::from([("step".to_owned(), vec![2])]),
+    }
+}
+
+type Rule = (
+    &'static str,
+    fn(&mut Clip),
+    ClipDiagnosticKind,
+    &'static str,
+    Option<&'static str>,
+);
+
+#[test]
+fn each_validation_rule_reports_its_kind_path_and_fix() {
+    use ClipDiagnosticKind::{Bones, ChannelName as Name, Event, Header, Key as KeyKind};
+    let rules: [Rule; 15] = [
+        (
+            "old version",
+            |c| c.version = 0,
+            Header,
+            "/version",
+            Some("1"),
+        ),
+        ("zero rate", |c| c.rate = 0, Header, "/rate", Some("30")),
+        ("zero frames", |c| c.frames = 0, Header, "/frames", None),
+        (
+            "key past the end",
+            |c| c.curves.get_mut("hip.translation.y").unwrap()[1].frame = 5,
+            KeyKind,
+            "/curves/hip.translation.y/1/frame",
+            None,
+        ),
+        (
+            "no keys",
+            |c| c.curves.get_mut("hip.translation.y").unwrap().clear(),
+            KeyKind,
+            "/curves/hip.translation.y",
+            None,
+        ),
+        (
+            "one bad slope",
+            |c| {
+                c.curves.get_mut("hip.translation.y").unwrap()[0].tangent =
+                    Tangent::User(f32::NAN, 1.0)
+            },
+            KeyKind,
+            "/curves/hip.translation.y/0/tangent",
+            None,
+        ),
+        (
+            "zero rotation",
+            |c| c.bones.get_mut("spine").unwrap().rotation[2] = [0.0; 4],
+            Bones,
+            "/bones/spine/rotation/2",
+            None,
+        ),
+        (
+            "one non-finite component",
+            |c| c.bones.get_mut("spine").unwrap().translation[1][0] = f32::INFINITY,
+            Bones,
+            "/bones/spine/translation/1",
+            None,
+        ),
+        (
+            "empty bone name",
+            |c| {
+                c.bones.insert(String::new(), BoneTrack::default());
+            },
+            Bones,
+            "/bones/",
+            None,
+        ),
+        (
+            "repeated event frame",
+            |c| {
+                c.events.insert("step".to_owned(), vec![2, 2]);
+            },
+            Event,
+            "/events/step/1",
+            None,
+        ),
+        (
+            "empty event name",
+            |c| {
+                c.events.insert(String::new(), vec![1]);
+            },
+            Event,
+            "/events/",
+            None,
+        ),
+        (
+            "slash in a channel",
+            |c| {
+                c.curves.insert(
+                    "hip/x.value".to_owned(),
+                    vec![k(0, 0.0, Interp::Cubic, Tangent::Auto)],
+                );
+            },
+            Name,
+            "/curves/hip~1x.value",
+            None,
+        ),
+        (
+            "tilde in a channel",
+            |c| {
+                c.curves.insert(
+                    "hip~x.value".to_owned(),
+                    vec![k(0, 0.0, Interp::Cubic, Tangent::Auto)],
+                );
+            },
+            Name,
+            "/curves/hip~0x.value",
+            None,
+        ),
+        (
+            "transform without an axis",
+            |c| {
+                c.curves.insert(
+                    "hip.scale".to_owned(),
+                    vec![k(0, 1.0, Interp::Cubic, Tangent::Auto)],
+                );
+            },
+            Name,
+            "/curves/hip.scale",
+            Some("hip.scale.x"),
+        ),
+        (
+            "misspelt field",
+            |c| {
+                c.curves.insert(
+                    "hip.rotaton.z".to_owned(),
+                    vec![k(0, 1.0, Interp::Cubic, Tangent::Auto)],
+                );
+            },
+            Name,
+            "/curves/hip.rotaton.z",
+            Some("hip.rotation.z"),
+        ),
+    ];
+    assert!(small().validate().is_empty(), "{:?}", small().validate());
+    for (rule, edit, kind, path, fix) in rules {
+        let mut clip = small();
+        edit(&mut clip);
+        let problems = clip.validate();
+        let found = problems.iter().find(|d| d.path == path);
+        let Some(d) = found else {
+            panic!("{rule}: no problem at {path}: {problems:#?}");
+        };
+        assert_eq!(d.kind, kind, "{rule}");
+        assert_eq!(d.suggestion.as_deref(), fix, "{rule}");
+    }
+
+    // Allowed: zero scale (hiding a part), dashes in control names.
+    let mut clip = small();
+    clip.bones.get_mut("spine").unwrap().scale = vec![[0.0; 3]; 5];
+    clip.curves.insert(
+        "foot-l_ik.value".to_owned(),
+        vec![k(0, 1.0, Interp::Cubic, Tangent::Auto)],
+    );
+    assert!(clip.validate().is_empty(), "{:?}", clip.validate());
+}
+
+#[test]
+fn channel_names_parse_every_field_and_axis() {
+    let ok = [
+        (
+            "foot_l-ik.translation.x",
+            ControlField::Translation,
+            Some(Axis::X),
+        ),
+        ("hip.rotation.y", ControlField::Rotation, Some(Axis::Y)),
+        ("hip.scale.z", ControlField::Scale, Some(Axis::Z)),
+        ("blink.value", ControlField::Value, None),
+        ("aim.value.z", ControlField::Value, Some(Axis::Z)),
+    ];
+    for (name, field, axis) in ok {
+        let parsed = ChannelName::parse(name).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!((parsed.field, parsed.axis), (field, axis), "{name}");
+        assert_eq!(parsed.to_string(), name, "round trip");
+    }
+    assert_eq!(ChannelName::parse("hip.rotation.y").unwrap().control, "hip");
+    let bad = [
+        (".value", None),
+        ("hip", None),
+        ("a.b.c.d", None),
+        ("hip.translation", Some("hip.translation.x")),
+        ("hip.rotation.w", None),
+        ("hip.rotaton.x", Some("hip.rotation.x")),
+        ("h p.value", None),
+    ];
+    for (name, fix) in bad {
+        let e = ChannelName::parse(name).expect_err(name);
+        assert_eq!(e.suggestion.as_deref(), fix, "{name}");
+        assert!(e.message.contains(name), "{name}: {}", e.message);
+    }
+}
+
+#[test]
+fn read_write_and_sampling_refuse_invalid_clips() {
+    let text = write_clip(&small()).unwrap().replace("rate: 4", "rate: 0");
+    let problems = read_clip(&text).unwrap_err();
+    assert_eq!(
+        kinds(&problems),
+        vec![(ClipDiagnosticKind::Header, "/rate")]
+    );
+    let mut clip = small();
+    clip.rate = 0;
+    assert_eq!(
+        kinds(&write_clip(&clip).unwrap_err()),
+        vec![(ClipDiagnosticKind::Header, "/rate")]
+    );
+    assert!(ClipCurves::new(&clip).is_err());
+    assert_eq!(clip.duration(), 0.0, "no rate, no length");
+    clip.rate = 1;
+    assert_eq!(clip.duration(), 4.0);
+}
+
+#[test]
+fn validate_against_sorts_control_problems_with_the_rest() {
+    let mut clip = small();
+    clip.version = 9;
+    let problems = clip.validate_against(["spine"]);
+    assert_eq!(
+        kinds(&problems),
+        vec![
+            (
+                ClipDiagnosticKind::UnknownControl,
+                "/curves/hip.translation.y"
+            ),
+            (ClipDiagnosticKind::Header, "/version"),
+        ]
+    );
+}
+
+#[test]
+fn clip_curves_keep_each_keys_tangent_and_hold_non_finite_times_at_frame_0() {
+    let mut clip = small();
+    // Not an extremum, so Auto would give slope 0.5 at frame 2; Flat gives 0.
+    clip.curves.insert(
+        "hip.translation.y".to_owned(),
+        vec![
+            k(0, 0.0, Interp::Cubic, Tangent::Flat),
+            k(2, 1.0, Interp::Cubic, Tangent::Flat),
+            k(4, 2.0, Interp::Cubic, Tangent::Flat),
+        ],
+    );
+    let curves = ClipCurves::new(&clip).unwrap();
+    // Frame 1, span 2, s = 1/2, both slopes 0: 0.5·0 + 0.5·1.
+    assert_eq!(curves.sample_frame("hip.translation.y", 1.0), Some(0.5));
+    assert_eq!(curves.frame_at(f32::NAN), 0.0);
+    assert_eq!(curves.frame_at(f32::INFINITY), 0.0, "not the end");
+    assert_eq!(curves.sample("hip.translation.y", f32::INFINITY), Some(0.0));
+    assert_eq!(
+        curves.channels().collect::<Vec<_>>(),
+        vec!["hip.translation.y"]
+    );
 }

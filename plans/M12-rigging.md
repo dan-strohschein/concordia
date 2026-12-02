@@ -581,10 +581,26 @@ The engine will play clips and blend them (M2 2.4), but it can't change a pose p
   - `tests/curve.rs`: the phase's four curve tests, plus `hermite_basis_matches_its_polynomials` and `curves_reject_bad_keys`.
   - `tests/clip_text.rs`: `clip_roundtrips_canonically` (insta `wave_canonical`, plus the plan's example text), `clip_text_is_canonical_after_any_edit` (proptest over key set/delete, events and retiming), `looping_clip_samples_frame_0_at_the_end`, `unknown_channel_suggests_the_nearest_control`, and `validation_collects_every_problem_with_a_path`.
   - `tests/clip_import.rs`: `bone_track_clip_imports_and_plays_through_anim_player` (through the FBX character and `anim.sample`) and `rig_clip_without_a_baker_is_a_diagnostic` (which also imports through a fake baker).
+  - The mutation follow-up's tests, listed below (29 tests in the four binaries).
   - The existing `sampling.rs` cubic tests stay green, unchanged.
 - **Red run:** every new test failed to compile against main (no `curve` module and no clip types). After the implementation, two failed for reasons in the tests:
   - the insta snapshot didn't exist yet (reviewed, then accepted);
   - `bone_track_…` expected exactly 1 s after 60 ticks at 60 Hz, but f32 time accumulation lands at 0.99999 and doesn't wrap. The test now checks a wrap after 75 ticks (1.25 s → 0.25 s), with no tolerance loosened.
+- **Mutation follow-up** (the lead's run: 66 of 112 killed). All 46 survivors are now killed by new tests; none needed an equivalence argument. Each mutant was applied by hand, the scoped tests were run, and the mutant was reverted.
+  - `curve.rs`: a `Flat` key where `Auto` differs, and a NaN value. Kills `flat-tangent-auto` and `check-skips-value-finite`.
+  - `clip_text.rs`:
+    - `each_validation_rule_reports_its_kind_path_and_fix`: one case per rule, each with its kind, exact JSON Pointer and fix, plus the allowed cases (zero scale, dashes). Kills the `val-*` mutants other than `val-describe-joiner`, and the pointer-escape mutants.
+    - `channel_names_parse_every_field_and_axis`: every field and axis, and bad names with their fixes. Kills the `channel-*` mutants.
+    - `read_write_and_sampling_refuse_invalid_clips`: kills `read-`/`write-clip-skips-validate`, `curves-skip-validation` and `clip-duration-zero-rate-guard`.
+    - `validate_against_sorts_control_problems_with_the_rest`: kills `validate-against-unsorted`.
+    - `clip_curves_keep_each_keys_tangent_and_hold_non_finite_times_at_frame_0`: kills `curves-drop-tangent` and `frame-at-nonfinite-passes`.
+  - `clip_import.rs`:
+    - `bone_clip_times_events_and_paths_follow_the_rate`: frames ≠ rate, rotation and scale tracks, and events whose name order differs from their time order. Kills the `bone-*` mutants.
+    - `importer_version_and_dependencies_include_the_bakers`: kills the `imp-version-*` and `imp-deps-*` mutants.
+    - `a_baked_clip_that_cannot_play_is_an_import_error`: kills `imp-skips-baked-validation`.
+    - `only_clip_ron_files_import_named_by_their_stem_in_any_case`: kills `imp-extension` and `imp-stem-case-sensitive`.
+    - `import_errors_list_every_problem`: kills `val-describe-joiner`.
+  - The proptests also passed once with `PROPTEST_CASES=5000`.
 - **Decisions:**
   - *`Auto` is Catmull-Rom clamped by Fritsch–Carlson (3× the smaller secant), flat at the ends and at extrema.* Why: clamping only at extrema still overshoots on steep monotone runs. The 3× limit is the published sufficient condition for monotone cubic segments, so "never overshoots" holds for every all-`Auto` curve, not only between equal keys. Flat ends match the hold outside the keys.
   - *A key's `interp` shapes the segment after it, and `Tangent::User(in, out)` holds slopes per domain unit (per frame in clips).* Why: this is the common DCC convention (Blender, Godot), and M13 13.1's points need exactly `User` slopes on 0..=1.

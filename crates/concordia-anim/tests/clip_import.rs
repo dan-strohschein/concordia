@@ -5,7 +5,7 @@ mod common;
 
 use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use common::Project;
@@ -15,7 +15,7 @@ use concordia_anim::{
     ClipImporter, Key, Pose, add_processors, insert_rest_poses, write_clip,
 };
 use concordia_assets::{
-    Artifact, AssetKind, AssetRef, Channel, ChannelPath, ClipData, Interpolation, Skinned,
+    Artifact, AssetKind, AssetRef, Channel, ChannelPath, ClipData, Importer, Interpolation, Skinned,
 };
 use concordia_core::id::{DeterministicIdGen, EntityId};
 use concordia_core::jobs::JobSystem;
@@ -162,15 +162,23 @@ fn rig_clip() -> Clip {
     }
 }
 
-/// A baker that records what it was asked and returns one hand-built bone channel.
+/// A baker that records what it was asked and returns one hand-built bone channel (with
+/// decreasing key times when `broken`).
 #[derive(Default)]
 struct FakeBaker {
     seen: Mutex<Vec<(String, Option<AssetRef>)>>,
+    version: u32,
+    extra: Vec<AssetRef>,
+    broken: bool,
 }
 
 impl ClipBaker for FakeBaker {
     fn version(&self) -> u32 {
-        1
+        self.version
+    }
+
+    fn dependencies(&self, _clip: &Clip) -> Vec<AssetRef> {
+        self.extra.clone()
     }
 
     fn bake(
@@ -192,7 +200,11 @@ impl ClipBaker for FakeBaker {
                 target_name: "hand".to_owned(),
                 path: ChannelPath::Translation,
                 interpolation: Interpolation::Linear,
-                times: vec![0.0, 1.0],
+                times: if self.broken {
+                    vec![1.0, 0.5]
+                } else {
+                    vec![0.0, 1.0]
+                },
                 values: vec![0.0, 0.0, 0.0, 0.0, 1.0, 0.0],
             }],
             events: Vec::new(),
@@ -228,4 +240,122 @@ fn rig_clip_without_a_baker_is_a_diagnostic() {
         baker.seen.lock().unwrap().as_slice(),
         &[("wave".to_owned(), rig_clip().rig)]
     );
+}
+
+const SKIN: &str = "asset:018bcfe5-6800-7000-a424-6c55076b1380#skin/0";
+
+#[test]
+fn bone_clip_times_events_and_paths_follow_the_rate() {
+    // 6 frames at 4 fps (frames ≠ rate), rotation and scale tracks, events named against time order.
+    let mut clip = bone_clip("arm");
+    clip.frames = 6;
+    clip.bones.insert(
+        "arm".to_owned(),
+        BoneTrack {
+            translation: Vec::new(),
+            rotation: (0..=6).map(|_| [0.0, 0.0, 0.0, 1.0]).collect(),
+            scale: (0..=6).map(|f| [1.0 + f as f32, 1.0, 1.0]).collect(),
+        },
+    );
+    clip.events = BTreeMap::from([("a".to_owned(), vec![3]), ("b".to_owned(), vec![1, 5])]);
+    let target: EntityId = "018bcfe5-6800-7000-a424-6c55076b137f".parse().unwrap();
+    let data = clip.bone_clip("arm_wave", target).unwrap();
+    assert_eq!(data.duration, 1.5);
+    let paths: Vec<_> = data.channels.iter().map(|c| c.path).collect();
+    assert_eq!(paths, vec![ChannelPath::Rotation, ChannelPath::Scale]);
+    for c in &data.channels {
+        assert_eq!(c.times, vec![0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5]);
+        assert_eq!(c.target, target);
+    }
+    assert_eq!(data.channels[1].values[..6], [1.0, 1.0, 1.0, 2.0, 1.0, 1.0]);
+    let events: Vec<_> = data
+        .events
+        .iter()
+        .map(|e| (e.name.as_str(), e.time))
+        .collect();
+    assert_eq!(
+        events,
+        vec![("b", 0.25), ("a", 0.75), ("b", 1.25)],
+        "sorted by time"
+    );
+
+    clip.rate = 0;
+    let problems = clip.bone_clip("arm_wave", target).unwrap_err();
+    assert_eq!(problems[0].path, "/rate", "an invalid clip isn't converted");
+}
+
+#[test]
+fn importer_version_and_dependencies_include_the_bakers() {
+    assert_eq!(ClipImporter::default().version(), 1);
+    let rig: AssetRef = rig_clip().rig.unwrap();
+    let skin: AssetRef = SKIN.parse().unwrap();
+    let baker = Arc::new(FakeBaker {
+        version: 3,
+        extra: vec![skin.clone()],
+        ..FakeBaker::default()
+    });
+    let importer = ClipImporter::with_baker(baker);
+    assert_eq!(
+        importer.version(),
+        1 + 3 * 256,
+        "own version plus the baker's, shifted"
+    );
+    let text = write_clip(&rig_clip()).unwrap();
+    let mut deps = importer.dependencies(Path::new("wave.clip.ron"), text.as_bytes());
+    deps.sort();
+    let mut want = vec![rig.clone(), skin];
+    want.sort();
+    assert_eq!(deps, want, "the rig and the baker's own");
+    assert_eq!(
+        ClipImporter::default().dependencies(Path::new("wave.clip.ron"), text.as_bytes()),
+        vec![rig]
+    );
+}
+
+#[test]
+fn a_baked_clip_that_cannot_play_is_an_import_error() {
+    let mut project = Project::new();
+    let baker = Arc::new(FakeBaker {
+        broken: true,
+        ..FakeBaker::default()
+    });
+    project
+        .db
+        .register(Arc::new(ClipImporter::with_baker(baker)));
+    let path = write(&project, "wave.clip.ron", &rig_clip());
+    let e = project.db.import(&path).unwrap_err().to_string();
+    assert!(e.contains("baked clip is invalid"), "{e}");
+}
+
+#[test]
+fn only_clip_ron_files_import_named_by_their_stem_in_any_case() {
+    let mut project = Project::new();
+    project.db.register(Arc::new(ClipImporter::default()));
+    assert_eq!(ClipImporter::default().extensions(), &["clip.ron"]);
+    assert_eq!(project.db.importer_name(Path::new("notes.ron")), None);
+    let path = write(&project, "Run.Clip.RON", &bone_clip("arm"));
+    assert_eq!(project.db.importer_name(&path), Some("clip"));
+    let report = project.db.import(&path).unwrap();
+    assert!(
+        report.sub_assets.contains_key("clip/Run"),
+        "{:?}",
+        report.sub_assets.keys()
+    );
+}
+
+#[test]
+fn import_errors_list_every_problem() {
+    let mut project = Project::new();
+    project.db.register(Arc::new(ClipImporter::default()));
+    let text = write_clip(&bone_clip("arm"))
+        .unwrap()
+        .replace("rate: 4", "rate: 0")
+        .replace("version: 1", "version: 7");
+    std::fs::write(project.dir.path().join("bad.clip.ron"), text).unwrap();
+    let e = project
+        .db
+        .import(Path::new("bad.clip.ron"))
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("/rate") && e.contains("/version"), "{e}");
 }
