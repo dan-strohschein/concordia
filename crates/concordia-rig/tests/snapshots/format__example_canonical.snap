@@ -1,0 +1,91 @@
+---
+source: crates/concordia-rig/tests/format.rs
+expression: canonical
+---
+Rig(
+    backward: [
+        "foot_l_from_bone",
+    ],
+    controls: {
+        "foot_l_ik": (
+            animatable: true,
+            initial: None,
+            limits: None,
+            shape: Some((
+                color: (0.1, 0.6, 1.0),
+                kind: Box,
+                size: 0.12,
+            )),
+            space: Bone("root"),
+            value: Transform,
+        ),
+        "knee_l_pole": (
+            animatable: true,
+            initial: None,
+            limits: None,
+            shape: Some((
+                color: (1.0, 0.8, 0.1),
+                kind: Sphere,
+                size: 0.05,
+            )),
+            space: Bone("root"),
+            value: Vec3,
+        ),
+        "look_target": (
+            animatable: true,
+            initial: None,
+            limits: None,
+            shape: Some((
+                color: (0.9, 0.2, 0.9),
+                kind: Diamond,
+                size: 0.08,
+            )),
+            space: World,
+            value: Vec3,
+        ),
+    },
+    forward: [
+        "leg_l",
+        "head_look",
+    ],
+    params: {
+        "ik_weight": F32(1.0),
+    },
+    setup: [
+        "foot_l_from_bone",
+    ],
+    skeleton: "asset:0193d1a0-0000-7000-8000-000000000001#skin/0",
+    symmetry: None,
+    units: {
+        "foot_l_from_bone": SetControlFromBone(
+            bone: "foot_l",
+            control: "foot_l_ik",
+        ),
+        "head_look": LookAt(
+            aim_axis: PosZ,
+            chain: [
+                "spine_2",
+                "neck",
+                "head",
+            ],
+            limit_deg: Lit(F32(70.0)),
+            target: Control("look_target"),
+            up_axis: PosY,
+            weights: [
+                0.2,
+                0.3,
+                0.5,
+            ],
+        ),
+        "leg_l": TwoBoneIk(
+            max_stretch: Lit(F32(1.0)),
+            mid: "shin_l",
+            pole: Control("knee_l_pole"),
+            root: "thigh_l",
+            target: Control("foot_l_ik"),
+            tip: "foot_l",
+            weight: Param("ik_weight"),
+        ),
+    },
+    version: 1,
+)

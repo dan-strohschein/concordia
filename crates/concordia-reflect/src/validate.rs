@@ -277,6 +277,6 @@ pub fn json_kind(value: &Value) -> &'static str {
 }
 
 /// Appends an escaped RFC 6901 token to a pointer.
-fn child(at: &str, token: &str) -> String {
+pub(crate) fn child(at: &str, token: &str) -> String {
     format!("{at}/{}", token.replace('~', "~0").replace('/', "~1"))
 }

@@ -4,4 +4,926 @@
 @lang rust
 @version 0.0.0
 @purpose Procedural rigs without a GPU (M12, ADR-0016): the `.rig.ron` format, rig units, IK solvers, the compiler and...
+@depends [concordia-assets, concordia-reflect, concordia-rig/validate, concordia-scene]
+@global_state
+  BUILTINS: LazyLock[dict[str, UnitDescriptor]] — static
 @aid_version 0.2
+
+---
+
+@const FORMAT_VERSION
+@purpose The only format version this crate reads and writes
+@type u32
+@value 1
+@source_file crates/concordia-rig/src/format.rs
+@source_line 16
+
+---
+
+@const BUILTINS
+@type LazyLock[dict[str, UnitDescriptor]]
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 220
+
+---
+
+@const UNIT
+@type PinRange
+@value PinRange { min: 0.0, max: 1.0 }
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 252
+
+---
+
+@const HALF_TURN
+@type PinRange
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 253
+
+---
+
+@type Rig
+@kind struct
+@purpose A procedural rig: controls, parameters and named units, run by three ordered event lists
+@fields
+  version: u32 — Format version (1)
+  skeleton: AssetRef — The skin whose skeleton the rig binds to (`asset:<id>#skin/<n>`)
+  params: dict[str, Value] — Parameters by name, with their default values
+  controls: dict[str, Control] — Controls by name
+  units: dict[str, Unit] — Units by name; `Input::Out` names another unit's output
+  setup: [str] — Mutating units run once when the rig binds to a skeleton, in order
+  forward: [str] — Mutating units run every evaluation (controls → bones), in order
+  backward: [str] — Mutating units that turn a pose back into control values (bones → controls), in order
+  symmetry: Symmetry? — How left and right names pair up, for mirroring (none: the rig isn't mirrored)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/format.rs
+@source_line 21
+
+---
+
+@type Control
+@kind struct
+@purpose A control: a named value an animator or gameplay sets, drawn as a shape
+@fields
+  value: ControlValue — The kind of value it holds
+  space: Space — The space its value is in
+  initial: Value? — Its value before anything sets it (none: identity or zero)
+  limits: Limits? — The lowest and highest values (`F32` and `Vec3` controls only; none: unlimited)
+  shape: Shape? — How the viewport draws it (none: not drawn)
+  animatable: bool — Whether clips may key it
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/format.rs
+@source_line 53
+
+---
+
+@type ControlValue
+@kind enum
+@purpose The kind of value a control, parameter or unit pin holds
+@variants
+  | Transform — Translation, rotation and scale
+  | Vec3 — A vector (a position, direction or scale)
+  | Rotation — A rotation (unit quaternion)
+  | F32 — A number
+  | Bool — A flag
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/format.rs
+@source_line 81
+
+---
+
+@type Value
+@kind enum
+@purpose A literal value: a parameter's default, a control's initial value or a unit input
+@variants
+  | Transform(Transform) — Translation, rotation and scale
+  | Vec3(Vec3) — A vector
+  | Rotation(Quat) — A rotation (unit quaternion, `x, y, z, w`)
+  | F32(f32) — A number
+  | Bool(bool) — A flag
+@methods kind
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/format.rs
+@source_line 96
+
+---
+
+@fn Value.kind
+@purpose The kind of this value
+@sig (self) -> ControlValue
+@source_file crates/concordia-rig/src/format.rs
+@source_line 111
+
+---
+
+@type Limits
+@kind struct
+@purpose The lowest and highest values of a control
+@fields
+  min: Value — The lowest value (per component for `Vec3`)
+  max: Value — The highest value (per component for `Vec3`)
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/format.rs
+@source_line 125
+
+---
+
+@type Space
+@kind enum
+@purpose The space a control's value is in
+@variants
+  | World — World space
+  | Root — The skeleton's root (component space)
+  | Bone(str) — Relative to a bone, by name
+  | Control(str) — Relative to another control, by name
+@implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/format.rs
+@source_line 134
+
+---
+
+@type Shape
+@kind struct
+@purpose How the viewport draws a control
+@fields
+  kind: ShapeKind — The outline drawn
+  size: f32 — Its size in metres
+  color: [f32; 3] — Its linear RGB colour (each 0..=1).
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/format.rs
+@source_line 149
+
+---
+
+@type ShapeKind
+@kind enum
+@purpose The outline of a control shape
+@variants
+  | Circle — A circle around the control's axis
+  | Box — A wire box
+  | Sphere — A wire sphere
+  | Diamond — A diamond
+  | Arrow — An arrow along the control's axis
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/format.rs
+@source_line 161
+
+---
+
+@type Symmetry
+@kind struct
+@purpose How left and right names pair up for mirroring
+@fields
+  left: str — The suffix of left-side names (`_l`)
+  right: str — The suffix of right-side names (`_r`)
+  axis: MirrorAxis — The axis mirrored across, in the skeleton's root space
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/format.rs
+@source_line 177
+
+---
+
+@type MirrorAxis
+@kind enum
+@purpose The axis a mirror flips
+@variants
+  | X — Flip x
+  | Y — Flip y
+  | Z — Flip z
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/format.rs
+@source_line 188
+
+---
+
+@type Input
+@kind enum
+@purpose Where a unit input takes its value from
+@variants
+  | Lit(Value) — A literal
+  | Param(str) — A parameter, by name
+  | Control(str) — A control's value, by name
+  | Bone(str) — A bone's transform in component space, by name
+  | Out(str, str) — A unit's output: `(unit, output)`; the only edge between units
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/format.rs
+@source_line 199
+
+---
+
+@type Axis
+@kind enum
+@purpose A signed local axis
+@variants
+  | PosX — +X
+  | NegX — −X
+  | PosY — +Y
+  | NegY — −Y
+  | PosZ — +Z
+  | NegZ — −Z
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/format.rs
+@source_line 214
+
+---
+
+@type PoseSpace
+@kind enum
+@purpose The space a bone transform is read or written in
+@variants
+  | Local — Relative to the bone's parent
+  | Component — Relative to the skeleton's root
+  | World — World space
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/format.rs
+@source_line 231
+
+---
+
+@type EulerOrder
+@kind enum
+@purpose The order Euler angles apply in (the first letter first)
+@variants
+  | Xyz — X, then Y, then Z
+  | Xzy — X, then Z, then Y
+  | Yxz — Y, then X, then Z
+  | Yzx — Y, then Z, then X
+  | Zxy — Z, then X, then Y
+  | Zyx — Z, then Y, then X
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/format.rs
+@source_line 242
+
+---
+
+@type Unit
+@kind enum
+@purpose One rig unit; its descriptor (`unit::builtin`) gives each field's type, its outputs, and whether it is pure (pulled...
+@variants
+  | GetBone(bone: str, space: PoseSpace) — Reads a bone's transform
+  | SetBone(bone: str, space: PoseSpace, value: Input, weight: Input, propagate: bool) — Writes a bone's transform, blended by weight
+  | GetControl(control: str) — Reads a control's value
+  | SetControl(control: str, value: Input) — Writes a control's value
+  | SetControlFromBone(control: str, bone: str) — Sets a control from a bone's transform, in the control's space
+  | GetParam(param: str) — Reads a parameter
+  | Add(a: Input, b: Input) — `a + b`
+  | Sub(a: Input, b: Input) — `a − b`
+  | Mul(a: Input, b: Input) — `a × b`: product, component-wise product, rotation or transform composition
+  | Lerp(a: Input, b: Input, t: Input) — `a` toward `b` by `t` (slerp for rotations)
+  | Clamp(value: Input, min: Input, max: Input) — `value` limited to `min..=max` (per component)
+  | Remap(value: Input, from_min: Input, from_max: Input, to_min: Input, to_max: Input, clamp: bool) — `value` mapped linearly from one range to another
+  | Normalize(value: Input) — A unit-length vector (zero stays zero)
+  | Cross(a: Input, b: Input) — `a × b` (cross product)
+  | Dot(a: Input, b: Input) — `a · b` (dot product)
+  | QuatFromEuler(degrees: Input, order: EulerOrder) — A rotation from Euler angles
+  | QuatFromAxisAngle(axis: Input, degrees: Input) — A rotation about an axis
+  | BlendTransforms(a: Input, b: Input, weight: Input) — Two transforms blended: lerp translation and scale, slerp rotation
+  | Compose(parent: Input, child: Input) — `parent × child`: `child` expressed in `parent`'s space
+  | Inverse(value: Input) — The inverse of a transform
+  | ProjectOnPlane(value: Input, normal: Input) — A vector with its component along a plane's normal removed
+  | TwoBoneIk(root: str, mid: str, tip: str, target: Input, pole: Input, max_stretch: Input, weight: Input) — Analytic two-bone IK in the plane the pole sets
+  | FabrikIk(chain: [str], target: Input, tolerance: f32, max_iterations: u32, weight: Input) — FABRIK IK over a chain (Aristidou and Lasenby, 2011)
+  | CcdIk(chain: [str], target: Input, tolerance: f32, max_iterations: u32, damping_deg: f32, weight: Input) — CCD IK over a chain (Wang and Chen, 1991)
+  | Aim(bone: str, target: Input, aim_axis: Axis, up_axis: Axis, up_target: Input?, weight: Input) — Turns a bone so its axis points at a target, with a secondary up axis for the roll
+  | LookAt(chain: [str], weights: [f32], target: Input, aim_axis: Axis, up_axis: Axis, limit_deg: Input) — An aim spread along a chain by weights, clamped to a cone
+  | ParentConstraint(bone: str, parent: Input, weight: Input, maintain_offset: bool) — Moves and turns a bone with a parent transform
+  | PositionConstraint(bone: str, target: Input, weight: Input, maintain_offset: bool) — Moves a bone to a position
+  | RotationConstraint(bone: str, target: Input, weight: Input, maintain_offset: bool) — Turns a bone to a rotation
+  | ScaleConstraint(bone: str, target: Input, weight: Input, maintain_offset: bool) — Scales a bone
+  | LimitRotation(bone: str, swing_deg: Input, twist_deg: Input) — Limits a bone's local rotation by swing-twist decomposition (Dobrowolski, 2015)
+  | DistributeRotation(chain: [str], rotation: Input, weights: [f32]) — Spreads a rotation along a chain by weights
+  | GroundProbe(from: Input, direction: Input, max_distance: Input) — Casts a ray into the world: hit flag, position and normal (no hit without physics)
+  | Custom(unit: str, args: dict[str, Input]) — A unit a project registers (12.7), with its arguments by name
+@methods type_name, variant_name
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/format.rs
+@source_line 261
+
+---
+
+@fn Unit.type_name
+@purpose The unit's type name: the variant, or a custom unit's `<module>/<name>`
+@sig (self) -> str
+@calls [Unit.variant_name]
+@source_file crates/concordia-rig/src/format.rs
+@source_line 584
+
+---
+
+@fn Unit.variant_name
+@purpose The variant name (`Custom` for custom units)
+@sig (self) -> str
+@source_file crates/concordia-rig/src/format.rs
+@source_line 592
+
+---
+
+@type RigImporter
+@kind struct
+@purpose The rig importer: `*.rig.ron`, no settings, one main `Rig` artifact
+@fields
+  units: Arc[dyn UnitCatalog + Send + Sync]
+@methods new, default, fmt, name, version, extensions, default_settings, dependencies, import
+@implements [Clone, Default, Debug, Importer]
+@source_file crates/concordia-rig/src/import.rs
+@source_line 22
+
+---
+
+@fn RigImporter.new
+@purpose An importer resolving custom units through `units`
+@sig (units: Arc[dyn UnitCatalog + Send + Sync]) -> RigImporter
+@source_file crates/concordia-rig/src/import.rs
+@source_line 28
+
+---
+
+@fn RigImporter.default
+@sig () -> RigImporter
+@calls [RigImporter.new]
+@trait_impl Default
+@source_file crates/concordia-rig/src/import.rs
+@source_line 34
+
+---
+
+@fn RigImporter.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-rig/src/import.rs
+@source_line 40
+
+---
+
+@fn RigImporter.name
+@sig (self) -> str
+@trait_impl Importer
+@source_file crates/concordia-rig/src/import.rs
+@source_line 46
+
+---
+
+@fn RigImporter.version
+@sig (self) -> u32
+@trait_impl Importer
+@source_file crates/concordia-rig/src/import.rs
+@source_line 50
+
+---
+
+@fn RigImporter.extensions
+@sig (self) -> [str]
+@trait_impl Importer
+@source_file crates/concordia-rig/src/import.rs
+@source_line 54
+
+---
+
+@fn RigImporter.default_settings
+@sig (self) -> Value
+@trait_impl Importer
+@source_file crates/concordia-rig/src/import.rs
+@source_line 58
+
+---
+
+@fn RigImporter.dependencies
+@sig (self, _path: Path, bytes: bytes) -> [AssetRef]
+@calls [read_rig_shape]
+@trait_impl Importer
+@source_file crates/concordia-rig/src/import.rs
+@source_line 62
+
+---
+
+@fn RigImporter.import
+@sig (self, input: ImportInput) -> ImportOutput ! AssetError
+@calls [read_rig_shape, describe, skeleton_bones, validate_with, concordia-assets.encode]
+@trait_impl Importer
+@source_file crates/concordia-rig/src/import.rs
+@source_line 70
+
+---
+
+@type Purity
+@kind enum
+@purpose Whether a unit has side effects
+@variants
+  | Pure — No side effects: pulled by the units that use its outputs, never listed in an event
+  | Mutating — Writes bones or controls: listed in event lists, in order
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 16
+
+---
+
+@type TypeBound
+@kind enum
+@purpose A set of value kinds a pin accepts
+@variants
+  | Numeric — `F32` or `Vec3`
+  | Multipliable — `F32`, `Vec3`, `Rotation` or `Transform`
+  | Blendable — `F32`, `Vec3`, `Rotation` or `Transform` (slerp for rotations)
+  | Positional — `Vec3` or `Transform` (its translation)
+  | Orientational — `Rotation` or `Transform` (its rotation)
+  | Scalable — `Vec3` or `Transform` (its scale)
+  | Spatial — `Transform`, `Vec3` or `Rotation`
+  | Any — Any kind
+@methods kinds, accepts, describe
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 25
+
+---
+
+@fn TypeBound.kinds
+@purpose The kinds it accepts, in a fixed order
+@sig (self) -> [ControlValue]
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 46
+
+---
+
+@fn TypeBound.accepts
+@purpose Whether it accepts `kind`
+@sig (self, kind: ControlValue) -> bool
+@calls [TypeBound.kinds]
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 59
+
+---
+
+@fn TypeBound.describe
+@purpose The kinds it accepts, as text (`F32 or Vec3`)
+@sig (self) -> str
+@calls [TypeBound.kinds]
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 64
+
+---
+
+@type PinType
+@kind enum
+@purpose The type of a value pin
+@variants
+  | Is(ControlValue) — Exactly this kind
+  | OneOf(TypeBound) — Any kind in the bound, independent of the unit's other pins
+  | Var(TypeBound) — The unit's type variable: every `Var` pin of one unit has the same kind, in the bound
+@methods accepts, describe
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 72
+
+---
+
+@fn PinType.accepts
+@purpose Whether `kind` fits, with the unit's variable bound to `var` (if known)
+@sig (self, kind: ControlValue, var: ControlValue?) -> bool
+@calls [TypeBound.accepts]
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 83
+
+---
+
+@fn PinType.describe
+@purpose The type as text, with the variable's binding when known
+@sig (self, var: ControlValue?) -> str
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 92
+
+---
+
+@type PinRange
+@kind struct
+@purpose An inclusive range for a literal number
+@fields
+  min: f32 — The lowest value
+  max: f32 — The highest value
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 102
+
+---
+
+@type FieldType
+@kind enum
+@purpose What a unit field holds
+@variants
+  | Pin(ty: PinType, range: PinRange?, optional: bool) — A value input (`Input`), with an optional range for literals
+  | Bone — A bone name
+  | Chain(min_len: u32) — Bone names from root to tip
+  | Weights — One weight per bone of the unit's chain, each 0..=1.
+  | Control(PinType) — A control name whose kind must fit (a `Var` binds the unit's variable)
+  | Param(PinType) — A parameter name whose kind must fit (a `Var` binds the unit's variable)
+  | Setting — A fixed setting (an axis, a space, a flag or a number), checked by the schema
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 111
+
+---
+
+@type InputDesc
+@kind struct
+@purpose One field of a unit
+@fields
+  name: str — Its name in the unit
+  ty: FieldType — What it holds
+  doc: str — One line for agents
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 140
+
+---
+
+@type OutputDesc
+@kind struct
+@purpose One output of a unit, read by other units as `Out(unit, name)`
+@fields
+  name: str — Its name
+  ty: PinType — Its type (`Var`: the unit's variable)
+  doc: str — One line for agents
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 151
+
+---
+
+@type UnitDescriptor
+@kind struct
+@purpose What a unit takes and gives: everything validation and the compiler know about it
+@fields
+  name: str — The unit's name (a `Unit` variant, or `<module>/<name>` for custom units)
+  doc: str — One line for agents
+  purity: Purity — Pure (pulled) or mutating (listed in events)
+  invertible: bool — Whether the backward event can recover its inputs from the pose it writes (12.5).
+  inputs: [InputDesc] — Its fields, in declaration order
+  outputs: [OutputDesc] — Its outputs
+@methods is_pure, input, output
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 162
+
+---
+
+@fn UnitDescriptor.is_pure
+@purpose Whether it has no side effects
+@sig (self) -> bool
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 179
+
+---
+
+@fn UnitDescriptor.input
+@purpose The field named `name`
+@sig (self, name: str) -> InputDesc?
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 184
+
+---
+
+@fn UnitDescriptor.output
+@purpose The output named `name`
+@sig (self, name: str) -> OutputDesc?
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 189
+
+---
+
+@type BuiltinUnits
+@kind struct
+@purpose A catalogue with no custom units
+@methods custom
+@implements [Debug, Clone, Copy, Default, PartialEq, Eq, UnitCatalog]
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 202
+
+---
+
+@fn BuiltinUnits.custom
+@sig (self, _name: str) -> UnitDescriptor?
+@trait_impl UnitCatalog
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 205
+
+---
+
+@type RigDiagnosticKind
+@kind enum
+@purpose What kind of problem a diagnostic reports
+@variants
+  | Schema — The file's syntax, fields, types or reflected ranges
+  | InvalidName — A name outside `[A-Za-z0-9_-]+`
+  | UnknownName — A unit, control, parameter or output that doesn't exist
+  | MissingBone — A bone the skeleton doesn't have
+  | TypeMismatch — An input whose kind doesn't fit the unit's descriptor
+  | WrongControlKind — A control or value of the wrong kind for where it is used
+  | PureInEvent — A pure unit listed in an event (pure units are pulled, not listed)
+  | DuplicateInEvent — A unit listed twice in one event
+  | Cycle — Pure units whose outputs feed each other, or controls in each other's space
+  | Range — A literal outside the range the unit allows, or a malformed list
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/validate.rs
+@source_line 20
+
+---
+
+@type RigDiagnostic
+@kind struct
+@purpose One problem in a rig: where (a JSON Pointer), what, and how to fix it
+@fields
+  kind: RigDiagnosticKind — The check that found it
+  path: str — RFC 6901 JSON Pointer to the offending value (`""` is the root)
+  message: str — What is wrong
+  suggestion: str? — How to fix it, when there is a likely fix
+@methods new, suggesting
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/validate.rs
+@source_line 45
+
+---
+
+@fn RigDiagnostic.new
+@purpose A diagnostic with no suggestion
+@sig (kind: RigDiagnosticKind, path: impl Into[str], message: impl Into[str]) -> RigDiagnostic
+@source_file crates/concordia-rig/src/validate.rs
+@source_line 58
+
+---
+
+@fn RigDiagnostic.suggesting
+@purpose The same diagnostic with `suggestion`
+@sig (self, suggestion: str?) -> RigDiagnostic
+@source_file crates/concordia-rig/src/validate.rs
+@source_line 72
+
+---
+
+@type BoneSet
+@kind newtype
+@purpose A skeleton's bone names, which a rig is checked against
+@fields
+  0: set[str]
+@methods new, contains, names
+@implements [Debug, Clone, PartialEq, Eq, Default]
+@source_file crates/concordia-rig/src/validate.rs
+@source_line 80
+
+---
+
+@fn BoneSet.new
+@purpose The bones named `names`
+@sig [S: Into[str]](names: impl IntoIterator[Item=S]) -> BoneSet
+@source_file crates/concordia-rig/src/validate.rs
+@source_line 84
+
+---
+
+@fn BoneSet.contains
+@purpose Whether it has bone `name`
+@sig (self, name: str) -> bool
+@source_file crates/concordia-rig/src/validate.rs
+@source_line 89
+
+---
+
+@fn BoneSet.names
+@purpose Every bone name, sorted
+@sig (self) -> impl Iterator[Item=str]
+@source_file crates/concordia-rig/src/validate.rs
+@source_line 94
+
+---
+
+@trait UnitCatalog
+@purpose Resolves custom units' descriptors (12.7 registers them); built-ins resolve without it
+@requires
+  fn custom(self, name: str) -> UnitDescriptor?
+@implementors [BuiltinUnits]
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 195
+
+---
+
+@fn UnitCatalog.custom
+@purpose The descriptor of custom unit `name` (`<module>/<name>`), if registered
+@sig (self, name: str) -> UnitDescriptor?
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 197
+
+---
+
+@fn yes
+@sig () -> bool
+@source_file crates/concordia-rig/src/format.rs
+@source_line 73
+
+---
+
+@fn read_rig
+@purpose Reads `.rig.ron` text into a structurally valid rig (no skeleton: bones are not checked), or every problem found
+@sig (text: str) -> Rig ! [RigDiagnostic]
+@calls [read_checked]
+@source_file crates/concordia-rig/src/format.rs
+@source_line 639
+
+---
+
+@fn read_rig_shape
+@purpose Reads `.rig.ron` text into the rig model with no checks beyond its shape (syntax, fields, types and ranges)
+@sig (text: str) -> Rig ! [RigDiagnostic]
+@calls [read_checked]
+@source_file crates/concordia-rig/src/format.rs
+@source_line 645
+
+---
+
+@fn write_rig
+@purpose Writes `rig` as canonical `.rig.ron` text (ADR-0009): sorted fields and keys, ordered events
+@sig (rig: Rig) -> str ! SceneError
+@calls [concordia-scene.write_document]
+@source_file crates/concordia-rig/src/format.rs
+@source_line 650
+
+---
+
+@fn skeleton_bones
+@purpose The bones of the rig's skeleton, when its skin is imported
+@sig (rig: Rig, dependencies: dict[AssetRef, Artifact]) -> BoneSet? ! str
+@calls [concordia-assets.importer::decode, BoneSet.new]
+@source_file crates/concordia-rig/src/import.rs
+@source_line 95
+
+---
+
+@fn describe
+@purpose One line per diagnostic: `path: message (suggestion)`
+@sig (problems: [RigDiagnostic]) -> str
+@source_file crates/concordia-rig/src/import.rs
+@source_line 113
+
+---
+
+@fn builtin
+@purpose The descriptor of built-in unit `name` (a `Unit` variant other than `Custom`)
+@sig (name: str) -> UnitDescriptor?
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 211
+
+---
+
+@fn builtins
+@purpose Every built-in descriptor, by name
+@sig () -> impl Iterator[Item=UnitDescriptor]
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 216
+
+---
+
+@fn documented
+@purpose Fills a descriptor's docs from the reflected `Unit` variant of the same name
+@sig (d: UnitDescriptor) -> UnitDescriptor
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 228
+
+---
+
+@fn pin
+@sig (ty: PinType) -> FieldType
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 258
+
+---
+
+@fn is
+@sig (kind: ControlValue) -> FieldType
+@calls [pin]
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 266
+
+---
+
+@fn ranged
+@sig (kind: ControlValue, range: PinRange) -> FieldType
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 270
+
+---
+
+@fn var
+@sig (bound: TypeBound) -> FieldType
+@calls [pin]
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 278
+
+---
+
+@fn one_of
+@sig (bound: TypeBound) -> FieldType
+@calls [pin]
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 282
+
+---
+
+@fn chain
+@sig (min_len: u32) -> FieldType
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 286
+
+---
+
+@fn weight
+@sig () -> FieldType
+@calls [ranged]
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 290
+
+---
+
+@fn unit
+@sig (name: str, purity: Purity, invertible: bool, inputs: [(str, FieldType)], outputs: [(str, PinType, str)]) -> UnitDescriptor
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 294
+
+---
+
+@fn pure
+@sig (name: str, inputs: [(str, FieldType)], outputs: [(str, PinType, str)]) -> UnitDescriptor
+@calls [unit]
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 325
+
+---
+
+@fn mutating
+@sig (name: str, invertible: bool, inputs: [(str, FieldType)]) -> UnitDescriptor
+@calls [unit]
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 333
+
+---
+
+@fn result
+@sig (ty: PinType) -> [(str, PinType, str); 1]
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 337
+
+---
+
+@fn table
+@sig () -> [UnitDescriptor]
+@calls [pure, mutating, is, weight, var, result, one_of, ranged, chain]
+@source_file crates/concordia-rig/src/unit.rs
+@source_line 341
+
+---
+
+@fn validate
+@purpose Every structural problem in `rig`, with built-in units only and no skeleton
+@sig (rig: Rig) -> [RigDiagnostic]
+@calls [validate_with]
+@source_file crates/concordia-rig/src/validate.rs
+@source_line 100
+
+---
+
+@fn validate_with
+@purpose Every problem in `rig`, sorted by path: names, references, types, events, cycles and ranges, and its bones against...
+@sig (rig: Rig, bones: BoneSet?, units: dyn UnitCatalog) -> [RigDiagnostic]
+@calls [concordia-rig/validate.Types.new, concordia-rig/validate.Checker.names, concordia-rig/validate.Checker.params, concordia-rig/validate.Checker.controls, concordia-rig/validate.Checker.units, concordia-rig/validate.Checker.events, concordia-rig/validate.Checker.unit_cycles, concordia-rig/validate.Checker.space_cycles]
+@source_file crates/concordia-rig/src/validate.rs
+@source_line 106
+
+---
+
+@fn read_rig_with
+@purpose Reads `.rig.ron` text into a rig valid against `bones` and `units`, or every problem found
+@sig (text: str, bones: BoneSet?, units: dyn UnitCatalog) -> Rig ! [RigDiagnostic]
+@calls [read_checked, validate_with]
+@source_file crates/concordia-rig/src/validate.rs
+@source_line 129
+
+---
+
+@fn read_checked
+@purpose Reads text into the rig model (shape problems all at once), then runs `check` over it
+@sig (text: str, check: fn(Rig) -> [RigDiagnostic]) -> Rig ! [RigDiagnostic]
+@calls [concordia-scene.document_json, from_scene, concordia-reflect.validate_json_all, RigDiagnostic.new]
+@source_file crates/concordia-rig/src/validate.rs
+@source_line 138
+
+---
+
+@fn from_reflect
+@sig (e: ReflectError) -> RigDiagnostic
+@calls [RigDiagnostic.new, concordia-reflect.ReflectError.path, concordia-reflect.ReflectError.problem, RigDiagnostic.suggesting, concordia-reflect.ReflectError.fix]
+@source_file crates/concordia-rig/src/validate.rs
+@source_line 163
+
+---
+
+@fn from_scene
+@sig (e: SceneError) -> RigDiagnostic
+@calls [RigDiagnostic.new]
+@source_file crates/concordia-rig/src/validate.rs
+@source_line 167

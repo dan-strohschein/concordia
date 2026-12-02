@@ -1,0 +1,29 @@
+// A head look-at spread down the spine, a tilt, a neck limit and a hand aim.
+Rig(
+  version: 1,
+  skeleton: "asset:0193d1a0-0000-7000-8000-000000000001#skin/0",
+  params: { "aim_weight": F32(0.8) },
+  controls: {
+    "look_target": Control(value: Vec3, space: World, shape: (kind: Diamond, size: 0.08, color: (0.9, 0.2, 0.9))),
+    "aim_target": Control(value: Vec3, space: World, shape: (kind: Arrow, size: 0.1, color: (0.2, 0.9, 0.3))),
+    "head_tilt": Control(
+      value: F32, initial: F32(0.0), limits: (min: F32(-30.0), max: F32(30.0)),
+      shape: (kind: Circle, size: 0.15, color: (0.9, 0.9, 0.9)), animatable: true,
+    ),
+  },
+  units: {
+    "tilt": QuatFromAxisAngle(axis: Lit(Vec3((0.0, 0.0, 1.0))), degrees: Control("head_tilt")),
+    "look": LookAt(
+      chain: ["spine_2", "neck", "head"], weights: [0.2, 0.3, 0.5],
+      target: Control("look_target"), aim_axis: PosZ, up_axis: PosY,
+      limit_deg: Lit(F32(70.0)),
+    ),
+    "head_roll": DistributeRotation(chain: ["neck", "head"], rotation: Out("tilt", "result"), weights: [0.4, 0.6]),
+    "neck_limit": LimitRotation(bone: "neck", swing_deg: Lit(F32(45.0)), twist_deg: Lit(F32(30.0))),
+    "hand_aim": Aim(
+      bone: "hand_r", target: Control("aim_target"), aim_axis: PosX, up_axis: PosY,
+      up_target: None, weight: Param("aim_weight"),
+    ),
+  },
+  forward: ["look", "head_roll", "neck_limit", "hand_aim"],
+)

@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Concordia reflection: every engine type describes its shape, docs, defaults and ranges, so tools and agents can...
-@depends [concordia-reflect/wire]
+@depends [concordia-core, concordia-reflect/wire]
 @aid_version 0.2
 
 ---
@@ -417,9 +417,36 @@
   | OutOfRange(pointer: str, value: f64, min: f64, max: f64) — A number is outside its declared range
   | Deserialize(type_name: str, message: str) — serde rejected a value that passed shape validation
   | Serialize(type_name: str, message: str) — A value could not be serialized
+@methods path, problem, fix
 @implements [Debug, Clone, PartialEq, Error]
 @source_file crates/concordia-reflect/src/error.rs
 @source_line 7
+
+---
+
+@fn ReflectError.path
+@purpose A JSON Pointer to the offending value (an unknown or missing field's own path; `""` for errors with no position)
+@sig (self) -> str
+@calls [child]
+@source_file crates/concordia-reflect/src/error.rs
+@source_line 75
+
+---
+
+@fn ReflectError.problem
+@purpose What is wrong, in one line, without the position
+@sig (self) -> str
+@source_file crates/concordia-reflect/src/error.rs
+@source_line 86
+
+---
+
+@fn ReflectError.fix
+@purpose How to fix it, when there is a likely fix: the nearest field name, the field to add, or the allowed range
+@sig (self) -> str?
+@calls [concordia-core.did_you_mean]
+@source_file crates/concordia-reflect/src/error.rs
+@source_line 104
 
 ---
 

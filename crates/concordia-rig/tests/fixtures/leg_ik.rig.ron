@@ -1,0 +1,42 @@
+// Both legs on two-bone IK with poles, a pelvis offset, and setup/backward from the bones.
+Rig(
+  version: 1,
+  skeleton: "asset:0193d1a0-0000-7000-8000-000000000001#skin/0",
+  params: { "ik_weight": F32(1.0), "max_stretch": F32(1.05) },
+  controls: {
+    "foot_l_ik": Control(value: Transform, space: Root, shape: (kind: Box, size: 0.12, color: (0.1, 0.6, 1.0))),
+    "foot_r_ik": Control(value: Transform, space: Root, shape: (kind: Box, size: 0.12, color: (1.0, 0.3, 0.2))),
+    "knee_l_pole": Control(value: Vec3, space: Control("foot_l_ik"), shape: (kind: Sphere, size: 0.05, color: (0.1, 0.6, 1.0))),
+    "knee_r_pole": Control(value: Vec3, space: Control("foot_r_ik"), shape: (kind: Sphere, size: 0.05, color: (1.0, 0.3, 0.2))),
+    "pelvis_offset": Control(
+      value: Vec3, space: Bone("root"), initial: Vec3((0.0, 0.0, 0.0)),
+      limits: (min: Vec3((-0.5, -0.5, -0.5)), max: Vec3((0.5, 0.5, 0.5))),
+      shape: (kind: Circle, size: 0.3, color: (1.0, 1.0, 0.2)),
+    ),
+  },
+  units: {
+    "leg_weight": GetParam(param: "ik_weight"),
+    "stretch": Clamp(value: Param("max_stretch"), min: Lit(F32(1.0)), max: Lit(F32(1.2))),
+    "knee_l_ahead": Add(a: Control("knee_l_pole"), b: Lit(Vec3((0.0, 0.0, 0.25)))),
+    "knee_r_ahead": Add(a: Control("knee_r_pole"), b: Lit(Vec3((0.0, 0.0, 0.25)))),
+    "pelvis": PositionConstraint(bone: "pelvis", target: Control("pelvis_offset"), weight: Lit(F32(1.0)), maintain_offset: true),
+    "leg_l": TwoBoneIk(
+      root: "thigh_l", mid: "shin_l", tip: "foot_l",
+      target: Control("foot_l_ik"), pole: Out("knee_l_ahead", "result"),
+      max_stretch: Out("stretch", "result"), weight: Out("leg_weight", "value"),
+    ),
+    "leg_r": TwoBoneIk(
+      root: "thigh_r", mid: "shin_r", tip: "foot_r",
+      target: Control("foot_r_ik"), pole: Out("knee_r_ahead", "result"),
+      max_stretch: Out("stretch", "result"), weight: Out("leg_weight", "value"),
+    ),
+    "foot_l_from_bone": SetControlFromBone(control: "foot_l_ik", bone: "foot_l"),
+    "foot_r_from_bone": SetControlFromBone(control: "foot_r_ik", bone: "foot_r"),
+    "knee_l_from_bone": SetControlFromBone(control: "knee_l_pole", bone: "shin_l"),
+    "knee_r_from_bone": SetControlFromBone(control: "knee_r_pole", bone: "shin_r"),
+  },
+  setup: ["foot_l_from_bone", "foot_r_from_bone", "knee_l_from_bone", "knee_r_from_bone"],
+  forward: ["pelvis", "leg_l", "leg_r"],
+  backward: ["foot_l_from_bone", "foot_r_from_bone", "knee_l_from_bone", "knee_r_from_bone"],
+  symmetry: (left: "_l", right: "_r", axis: X),
+)

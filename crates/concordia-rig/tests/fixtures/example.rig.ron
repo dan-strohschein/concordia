@@ -1,0 +1,27 @@
+// The phase 12.1 example (plans/M12-rigging.md): a left-leg IK, a pole and a look-at.
+Rig(
+  version: 1,
+  skeleton: "asset:0193d1a0-0000-7000-8000-000000000001#skin/0",
+  params: { "ik_weight": F32(1.0) },
+  controls: {
+    "foot_l_ik": Control(value: Transform, space: Bone("root"), shape: (kind: Box, size: 0.12, color: (0.1, 0.6, 1.0))),
+    "knee_l_pole": Control(value: Vec3, space: Bone("root"), shape: (kind: Sphere, size: 0.05, color: (1.0, 0.8, 0.1))),
+    "look_target": Control(value: Vec3, space: World, shape: (kind: Diamond, size: 0.08, color: (0.9, 0.2, 0.9))),
+  },
+  units: {
+    "foot_l_from_bone": SetControlFromBone(control: "foot_l_ik", bone: "foot_l"),
+    "leg_l": TwoBoneIk(
+      root: "thigh_l", mid: "shin_l", tip: "foot_l",
+      target: Control("foot_l_ik"), pole: Control("knee_l_pole"),
+      max_stretch: Lit(F32(1.0)), weight: Param("ik_weight"),
+    ),
+    "head_look": LookAt(
+      chain: ["spine_2", "neck", "head"], weights: [0.2, 0.3, 0.5],
+      target: Control("look_target"), aim_axis: PosZ, up_axis: PosY,
+      limit_deg: Lit(F32(70.0)),
+    ),
+  },
+  setup: ["foot_l_from_bone"],
+  forward: ["leg_l", "head_look"],
+  backward: ["foot_l_from_bone"],
+)

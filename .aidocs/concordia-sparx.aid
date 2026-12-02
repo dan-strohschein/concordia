@@ -1857,7 +1857,7 @@
 
 @fn from_reflect
 @sig (e: ReflectError) -> VfxDiagnostic
-@calls [concordia-core.did_you_mean, VfxDiagnostic.schema, pointer, VfxDiagnostic.suggesting]
+@calls [VfxDiagnostic.schema, concordia-reflect.ReflectError.path, concordia-reflect.ReflectError.problem, VfxDiagnostic.suggesting, concordia-reflect.ReflectError.fix]
 @source_file crates/concordia-sparx/src/validate.rs
 @source_line 956
 
@@ -1867,7 +1867,7 @@
 @sig (e: SceneError) -> VfxDiagnostic
 @calls [VfxDiagnostic.schema]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 997
+@source_line 960
 
 ---
 
@@ -1875,7 +1875,7 @@
 @purpose An RFC 6901 pointer from tokens
 @sig (tokens: [str]) -> str
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 1010
+@source_line 973
 
 ---
 
@@ -1884,7 +1884,7 @@
 @sig (text: str, d: VfxDiagnostic) -> usize
 @calls [pointer_line]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 1019
+@source_line 982
 
 ---
 
@@ -1893,7 +1893,7 @@
 @sig (text: str, pointer: str) -> usize
 @calls [pointer_offset]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 1030
+@source_line 993
 
 ---
 
@@ -1902,7 +1902,7 @@
 @sig (text: str, pointer: str) -> usize
 @calls [list_element, key_at]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 1036
+@source_line 999
 
 ---
 
@@ -1910,7 +1910,7 @@
 @purpose Where key `key` next appears at or after `from`, quoted or as a field name
 @sig (text: str, from: usize, key: str) -> usize?
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 1053
+@source_line 1016
 
 ---
 
@@ -1918,7 +1918,7 @@
 @purpose Where element `index` of the next list (`[...]`) at or after `from` starts
 @sig (text: str, from: usize, index: usize) -> usize?
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 1071
+@source_line 1034
 
 ---
 
@@ -1927,4 +1927,4 @@
 @sig (file: str, text: str, d: VfxDiagnostic) -> None
 @calls [line_of, pointer_offset]
 @source_file crates/concordia-sparx/src/validate.rs
-@source_line 1116
+@source_line 1079

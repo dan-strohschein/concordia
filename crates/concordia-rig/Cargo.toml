@@ -13,14 +13,19 @@ workspace = true
 
 [dependencies]
 concordia-anim.workspace = true
+concordia-assets.workspace = true
 concordia-core.workspace = true
+concordia-reflect.workspace = true
 concordia-scene.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
 criterion.workspace = true
+insta.workspace = true
 proptest.workspace = true
-serde_json.workspace = true
+tempfile.workspace = true
 
 [[bench]]
 name = "solve"

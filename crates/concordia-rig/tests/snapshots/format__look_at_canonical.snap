@@ -1,0 +1,107 @@
+---
+source: crates/concordia-rig/tests/format.rs
+expression: canonical
+---
+Rig(
+    backward: [],
+    controls: {
+        "aim_target": (
+            animatable: true,
+            initial: None,
+            limits: None,
+            shape: Some((
+                color: (0.2, 0.9, 0.3),
+                kind: Arrow,
+                size: 0.1,
+            )),
+            space: World,
+            value: Vec3,
+        ),
+        "head_tilt": (
+            animatable: true,
+            initial: Some(F32(0.0)),
+            limits: Some((
+                max: F32(30.0),
+                min: F32(-30.0),
+            )),
+            shape: Some((
+                color: (0.9, 0.9, 0.9),
+                kind: Circle,
+                size: 0.15,
+            )),
+            space: Root,
+            value: F32,
+        ),
+        "look_target": (
+            animatable: true,
+            initial: None,
+            limits: None,
+            shape: Some((
+                color: (0.9, 0.2, 0.9),
+                kind: Diamond,
+                size: 0.08,
+            )),
+            space: World,
+            value: Vec3,
+        ),
+    },
+    forward: [
+        "look",
+        "head_roll",
+        "neck_limit",
+        "hand_aim",
+    ],
+    params: {
+        "aim_weight": F32(0.8),
+    },
+    setup: [],
+    skeleton: "asset:0193d1a0-0000-7000-8000-000000000001#skin/0",
+    symmetry: None,
+    units: {
+        "hand_aim": Aim(
+            aim_axis: PosX,
+            bone: "hand_r",
+            target: Control("aim_target"),
+            up_axis: PosY,
+            up_target: None,
+            weight: Param("aim_weight"),
+        ),
+        "head_roll": DistributeRotation(
+            chain: [
+                "neck",
+                "head",
+            ],
+            rotation: Out("tilt", "result"),
+            weights: [
+                0.4,
+                0.6,
+            ],
+        ),
+        "look": LookAt(
+            aim_axis: PosZ,
+            chain: [
+                "spine_2",
+                "neck",
+                "head",
+            ],
+            limit_deg: Lit(F32(70.0)),
+            target: Control("look_target"),
+            up_axis: PosY,
+            weights: [
+                0.2,
+                0.3,
+                0.5,
+            ],
+        ),
+        "neck_limit": LimitRotation(
+            bone: "neck",
+            swing_deg: Lit(F32(45.0)),
+            twist_deg: Lit(F32(30.0)),
+        ),
+        "tilt": QuatFromAxisAngle(
+            axis: Lit(Vec3((0.0, 0.0, 1.0))),
+            degrees: Control("head_tilt"),
+        ),
+    },
+    version: 1,
+)
