@@ -5,10 +5,11 @@ use concordia_api::{ApiError, Audience, CallCtx, Engine, Method};
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
-use super::ShadowTechnique;
+use super::{ShadowTechnique, SoftShadows};
 
 /// Switch the sun's shadows between cascaded (`csm`) and virtual shadow maps (`vsm`; falls back to
-/// `csm` where the device can't run them). `render.stats` `shadows` reports what ran and why.
+/// `csm` where the device can't run them), and optionally how sized lights' soft shadows are
+/// sampled (`pcss` or `smrt`). `render.stats` `shadows` reports what ran and why.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct RenderSetShadows;
 
@@ -18,6 +19,9 @@ pub struct RenderSetShadows;
 pub struct RenderSetShadowsParams {
     /// `csm` or `vsm`.
     pub technique: ShadowTechnique,
+    /// Sized local lights' soft shadows under `vsm`: `pcss` or `smrt` (absent: unchanged; M10 10.4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub soft_shadows: Option<SoftShadows>,
 }
 
 /// `render.set_shadows` result: the technique asked for.
@@ -39,7 +43,7 @@ impl Method for RenderSetShadows {
         _: &CallCtx,
         p: RenderSetShadowsParams,
     ) -> Result<RenderSetShadowsResult, ApiError> {
-        crate::module::set_shadow_technique(engine, p.technique)?;
+        crate::module::set_shadow_technique(engine, p.technique, p.soft_shadows)?;
         Ok(RenderSetShadowsResult {
             technique: p.technique,
         })

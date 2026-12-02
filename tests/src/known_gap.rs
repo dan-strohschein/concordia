@@ -124,6 +124,57 @@ pub fn judge(
     }
 }
 
+/// Golden `suite/name` against `image` on `backend`: within the suite's tolerance, or, for a known
+/// gap on this backend in the gaps file at `gaps_path` (bars `flip_mean` and `flip_p99`, whose
+/// limits must be the suite's tolerance there), within its record on both. `Ok` with a line for
+/// the log (M8 8.12; shared with M4's GI goldens in M10 10.4).
+pub fn check_golden(
+    gaps_path: &std::path::Path,
+    (suite, name): (&str, &str),
+    backend: concordia_rhi::Backend,
+    image: &concordia_testkit::golden::RgbaImage,
+) -> Result<String, String> {
+    use concordia_testkit::golden::{Golden, GoldenError};
+    let text =
+        std::fs::read_to_string(gaps_path).map_err(|e| format!("{}: {e}", gaps_path.display()))?;
+    let gaps = GateGaps::from_text(&text)?;
+    let (mean_bar, p99_bar) = (gaps.bar("flip_mean")?, gaps.bar("flip_p99")?);
+    let golden = Golden::from_env();
+    let fail = |e: GoldenError| format!("golden {suite}/{name} on {backend:?}: {e}");
+    let (Some(mean_gap), Some(p99_gap)) = (
+        mean_bar.on_backend(backend.as_str()).get(name),
+        p99_bar.on_backend(backend.as_str()).get(name),
+    ) else {
+        let score = golden
+            .check_on(Some(backend), suite, name, image)
+            .map_err(fail)?;
+        return Ok(format!("{name}: meets the tolerance ({score:?})"));
+    };
+    let tolerance = golden
+        .tolerance_on(Some(backend), suite, name)
+        .map_err(fail)?;
+    if (mean_bar.limit, p99_bar.limit) != (tolerance.mean, tolerance.p99) {
+        return Err(format!(
+            "{name}: the gaps file's limits {} / {} aren't the suite's tolerance {} / {} on {backend:?}",
+            mean_bar.limit, p99_bar.limit, tolerance.mean, tolerance.p99
+        ));
+    }
+    let score = match golden.check_on(Some(backend), suite, name, image) {
+        Ok(score) => score,
+        Err(GoldenError::Mismatch { score, .. }) => score,
+        Err(e) => return Err(fail(e)),
+    };
+    let mean = judge(
+        name,
+        score.mean,
+        tolerance.mean,
+        Some(mean_gap),
+        gaps.margin,
+    )?;
+    let p99 = judge(name, score.p99, tolerance.p99, Some(p99_gap), gaps.margin)?;
+    Ok(format!("{mean}; p99 {p99}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

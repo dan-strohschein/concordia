@@ -111,6 +111,19 @@ pub fn render_scene_against(
     render_with(name, scene, golden, technique, None)
 }
 
+/// As [`render_scene_against`], with the shadows set by `render.set_shadows` params `shadows`
+/// (e.g. `{"technique": "vsm", "soft_shadows": "smrt"}`; M10 10.4).
+pub fn render_scene_with_shadows(
+    name: &str,
+    scene: Option<&str>,
+    golden: &Path,
+    shadows: Value,
+) -> Result<(RgbaImage, RgbaImage), String> {
+    let (image, reference, _, _) =
+        render_settled_views(name, scene, golden, (shadows, None), 1, &[], None)?;
+    Ok((image, reference))
+}
+
 /// As [`render_scene_against`], with probe GI set by `render.set_gi` params `gi` when given
 /// (M4 4.8; e.g. `{"technique": "probes"}`).
 pub fn render_with(
@@ -147,8 +160,10 @@ pub fn render_with_views(
     frames: u32,
     modes: &[&str],
 ) -> Result<(RgbaImage, RgbaImage, Vec<RgbaImage>), String> {
+    let (technique, gi) = settings;
+    let shadows = json!({"technique": technique});
     let (image, reference, views, _) =
-        render_settled_views(name, scene, golden, settings, frames, modes, None)?;
+        render_settled_views(name, scene, golden, (shadows, gi), frames, modes, None)?;
     Ok((image, reference, views))
 }
 
@@ -162,19 +177,22 @@ pub fn render_masked(
     frames: u32,
     mask: &concordia_rhi::CapsMask,
 ) -> Result<(RgbaImage, RgbaImage, Value), String> {
+    let (technique, gi) = settings;
+    let shadows = json!({"technique": technique});
     let (image, reference, _, mut session) =
-        render_settled_views(name, None, golden, settings, frames, &[], Some(mask))?;
+        render_settled_views(name, None, golden, (shadows, gi), frames, &[], Some(mask))?;
     let stats = session.call("render.stats", json!({}))?;
     Ok((image, reference, stats))
 }
 
-/// Renders reference `name`'s view after `frames` frames and each of `modes`, on devices with
-/// `mask` (None: the environment's) hidden; the session stays open for more calls.
+/// Renders reference `name`'s view after `frames` frames and each of `modes`, with
+/// `render.set_shadows` params `shadows` and GI `gi`, on devices with `mask` (None: the
+/// environment's) hidden; the session stays open for more calls.
 fn render_settled_views(
     name: &str,
     scene: Option<&str>,
     golden: &Path,
-    (technique, gi): (&str, Option<Value>),
+    (shadows, gi): (Value, Option<Value>),
     frames: u32,
     modes: &[&str],
     mask: Option<&concordia_rhi::CapsMask>,
@@ -196,7 +214,7 @@ fn render_settled_views(
     // references are; TAA is on by default since M9 9.0b6).
     let calls = [
         ("render.set_temporal", json!({"backend": "off"})),
-        ("render.set_shadows", json!({"technique": technique})),
+        ("render.set_shadows", shadows),
         (
             "render.set_gi",
             gi.unwrap_or_else(|| json!({"technique": "off"})),

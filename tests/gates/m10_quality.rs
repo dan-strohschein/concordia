@@ -209,18 +209,20 @@ fn m10_rubble_sized_lights_soften_as_the_path_tracer() {
         flip_score(&reference, &soft).unwrap().mean,
         flip_score(&reference, &hard).unwrap().mean,
     );
-    let bar = (hard_flip + noise) / 2.0;
+    // One definition of "sized lights soften as the path tracer" for M10 (the lead, 2026-12-01):
+    // FLIP(sized) / FLIP(hard) <= 0.8, M4's courtyard margin and 10.4's `smrt_over_hard`, judged
+    // through the known gaps (`rubble_over_hard`). It replaced 10.0's first bar (half the hard
+    // FLIP), which no plan named and which M4's and 10.4's bars didn't share.
+    let gaps = gaps();
+    let bar = gaps.bar("rubble_over_hard").unwrap();
+    let ratio = soft_flip / hard_flip.max(noise).max(f32::EPSILON);
     println!(
-        "m10 item 3 rubble: FLIP soft {soft_flip:.4}, hard {hard_flip:.4}, noise {noise:.4}; bar {bar:.4}"
+        "m10 item 3 rubble: FLIP soft {soft_flip:.4}, hard {hard_flip:.4}, noise {noise:.4}; ratio {ratio:.4}, bar {}",
+        bar.limit
     );
-    assert!(
-        soft_flip <= bar,
-        "{}",
-        needs(
-            "10.4",
-            &format!(
-                "the 0.4 m lights' shadows ({soft_flip:.4}) aren't nearer the path tracer than point lights' ({hard_flip:.4}) by half (bar {bar:.4})"
-            ),
-        )
-    );
+    let known = bar.on_backend(&backend()).get(name);
+    match judge(name, ratio, bar.limit, known, gaps.margin) {
+        Ok(note) => println!("m10 item 3 {note}"),
+        Err(e) => panic!("{}", needs("10.4", &format!("sized-light penumbrae: {e}"))),
+    }
 }

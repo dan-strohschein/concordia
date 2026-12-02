@@ -586,38 +586,132 @@ float vsm_local_distance(float d, float range) {
     return range * near / max(d * (range - near) + near, 1e-6);
 }
 
+// Whether stored depth `d` blocks a receiver at reverse-Z depth `depth` (linear `recv`, metres along
+// the map's axis) from a tap `slack` metres nearer the light than the receiver's plane may reach
+// there (M10 10.4: the receiver's slope over a wide kernel, so the floor doesn't shadow itself).
+bool vsm_local_blocks(float d, float depth, float recv, float slack, float range) {
+    return d > depth && vsm_local_distance(d, range) < recv - slack;
+}
+
 // A sized local light's soft shadow (4.7d) at texel `st` of `mip` of `map`, the receiver at depth
-// `depth`; `geo` = (receiver's distance from the light, texel size there, light radius, range).
-float vsm_local_soft(VsmParams* p, uint table, uint map, uint mip, float2 st, float depth, float4 geo, float turn) {
+// `depth`; `geo` = (receiver's distance from the light, texel size there, light radius, range);
+// `slope` the receiver's tangent toward the light (each tap's depth bias grows with its distance).
+float vsm_local_soft(VsmParams* p, uint table, uint map, uint mip, float2 st, float depth, float4 geo, float slope, float turn) {
     uint n = max(p.soft.x, 1u);
+    float recv = vsm_local_distance(depth, geo.w);
     float search = clamp(geo.z / geo.y, 1.0, VSM_SOFT_MAX_TEXELS);
     float blockers = 0.0;
     uint found = 0;
     for (uint i = 0; i < n; i++) {
-        float d = vsm_local_depth_at(p, table, map, mip, int2(floor(st + vsm_vogel(i, n, turn) * search)));
-        if (d > depth) { blockers += vsm_local_distance(d, geo.w); found++; }
+        float2 o = vsm_vogel(i, n, turn) * search;
+        float d = vsm_local_depth_at(p, table, map, mip, int2(floor(st + o)));
+        if (vsm_local_blocks(d, depth, recv, length(o) * geo.y * slope, geo.w)) { blockers += vsm_local_distance(d, geo.w); found++; }
     }
     if (found == 0) { return 1.0; }
     float blocker = blockers / float(found);
-    float penumbra = geo.z * max(geo.x - blocker, 0.0) / max(blocker, 1e-3); // metres at the receiver
+    float penumbra = geo.z * max(recv - blocker, 0.0) / max(blocker, 1e-3); // metres at the receiver
     float width = clamp(penumbra / geo.y, 1.0, VSM_SOFT_MAX_TEXELS);
     float lit = 0.0;
     for (uint i = 0; i < n; i++) {
-        float d = vsm_local_depth_at(p, table, map, mip, int2(floor(st + vsm_vogel(i, n, turn + 0.5) * width)));
-        lit += d <= depth ? 1.0 : 0.0;
+        float2 o = vsm_vogel(i, n, turn + 0.5) * width;
+        float d = vsm_local_depth_at(p, table, map, mip, int2(floor(st + o)));
+        lit += vsm_local_blocks(d, depth, recv, length(o) * geo.y * slope, geo.w) ? 0.0 : 1.0;
     }
     return lit / float(n);
+}
+
+// Shadow-map ray tracing for sized local lights (M10 10.4, ADR-0222; written from Epic's public
+// virtual shadow map talks and documentation, no source): rays from the receiver toward points on
+// the light's disc, each sampled from near the light back toward the receiver through the stored
+// depth of the receiver's mip (`[render.vsm] smrt_rays`, `smrt_steps`). A sample in front of the
+// stored depth records that surface and its slope per step; a sample behind it blocks the ray only
+// when it is also behind the recorded surface extrapolated along that slope, so a ray passing
+// behind a nearer occluder's silhouette (the penumbra) goes on while one crossing a surface (the
+// umbra) stops. The light reaching the receiver is the fraction of rays that get through.
+
+// How far toward the light a ray is sampled (the rest of the way is covered by the first
+// sample's stored depth): samples stay within the 64 texels marked around sized lights' pixels.
+static const float VSM_SMRT_REACH = 0.6;
+
+// The local map an SMRT ray samples: the depth views, the map's view and index, the receiver's
+// mip, the light's range, and the depth tolerance (m).
+struct VsmSmrtMap {
+    uint views;
+    uint view;
+    uint map;
+    uint mip;
+    float range;
+    float eps;
+};
+
+// The texel of `world` at `m.mip` and its linear depth (along the map's axis, as
+// `vsm_local_distance` returns); false outside the map or before its near plane.
+bool vsm_smrt_project(VsmSmrtMap m, float3 world, out int2 t, out float depth) {
+    float4 c = vsm_clip(m.views, m.view, world);
+    depth = c.w;
+    t = int2(floor(vsm_local_texel(c, m.mip)));
+    int side = int(VSM_LOCAL_TEXELS >> m.mip);
+    return c.w > 0.05 && all(t >= int2(0, 0)) && all(t < int2(side, side));
+}
+
+// One SMRT ray from `from` to `to`: 1 if it reaches the light, 0 if blocked. `steps` samples at
+// t = REACH · u² for u from 1 toward 0 (denser near the receiver, where contact shadows are),
+// shifted by `jitter` of a step.
+float vsm_smrt_ray(VsmParams* p, uint table, VsmSmrtMap m, float3 from, float3 to, uint steps, float jitter) {
+    float last = -1.0;     // the last stored surface the ray was in front of (-1: none yet)
+    float slope = 0.0;     // its change per step
+    float since = 0.0;     // steps since it was seen
+    float previous = -1.0; // the ray's depth at the previous sample
+    for (uint k = 0; k < steps; k++) {
+        float u = 1.0 - (float(k) + jitter) / float(steps);
+        int2 t;
+        float depth;
+        if (!vsm_smrt_project(m, lerp(from, to, VSM_SMRT_REACH * u * u), t, depth)) { continue; }
+        float d = vsm_local_depth_at(p, table, m.map, m.mip, t);
+        if (d < 0.0) { continue; }
+        float stored = vsm_local_distance(d, m.range);
+        float step = previous < 0.0 ? 0.0 : abs(depth - previous);
+        previous = depth;
+        since += 1.0;
+        if (stored >= depth - m.eps) {
+            float limit = 2.0 * step + m.eps;
+            slope = last < 0.0 ? 0.0 : clamp((stored - last) / since, -limit, limit);
+            last = stored;
+            since = 0.0;
+            continue;
+        }
+        if (last < 0.0 || depth > last + slope * since + m.eps * (1.0 + since)) { return 0.0; }
+    }
+    return 1.0;
+}
+
+// The fraction of a sized local light (centre `centre`, radius `radius`) reaching `from` (the
+// receiver offset by the biases) by SMRT; `turn` rotates the rays and shifts their samples.
+float vsm_local_smrt(VsmParams* p, uint table, VsmSmrtMap m, float3 from, float3 centre, float radius, float turn) {
+    uint rays = max(p.soft.w & 0xFFu, 1u);
+    uint steps = max((p.soft.w >> 8) & 0xFFu, 1u);
+    float3 w = normalize(centre - from);
+    float3 a = abs(w.y) < 0.99 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0);
+    float3 u = normalize(cross(a, w));
+    float3 v = cross(w, u);
+    float lit = 0.0;
+    for (uint i = 0; i < rays; i++) {
+        float2 q = vsm_vogel(i, rays, turn) * radius;
+        float jitter = frac(turn + float(i) * 0.618034);
+        lit += vsm_smrt_ray(p, table, m, from, centre + u * q.x + v * q.y, steps, jitter);
+    }
+    return lit / float(rays);
 }
 
 // Where a receiver at `world` (normal `n`, `to_light` toward it) reads slot `slot`'s local light
 // (M4 4.7c): its map at the pixel's mip, walking to coarser mips while the page isn't resident, the
 // receiver offset along the normal and toward the light in texels (false outside the light or
 // where no mip holds it).
-struct VsmLocalTap { uint map; uint mip; float dist; float texel; float2 st; int2 base; int side; uint2 page; uint centre; float depth; };
+struct VsmLocalTap { uint map; uint mip; float dist; float texel; float2 st; int2 base; int side; uint2 page; uint centre; float depth; uint view; float tan_theta; float3 from; };
 
 bool vsm_local_tap(Frame* frame, uint slot, float3 world, float3 n, float3 to_light, out VsmLocalTap t) {
     t.map = 0; t.mip = 0; t.dist = 0.0; t.texel = 0.0; t.st = float2(0.0); t.base = int2(0);
-    t.side = 1; t.page = uint2(0); t.centre = 0; t.depth = 0.0;
+    t.side = 1; t.page = uint2(0); t.centre = 0; t.depth = 0.0; t.view = 0; t.tan_theta = 0.0; t.from = world;
     if (frame.vsm.x == 0) { return false; }
     VsmParams* p = vsm_params(frame.vsm.y);
     uint table = frame.vsm.z;
@@ -641,7 +735,9 @@ bool vsm_local_tap(Frame* frame, uint slot, float3 world, float3 n, float3 to_li
         uint2 page = uint2(base) / VSM_PAGE_TEXELS;
         uint centre = vsm_local_entry(p, table, map, mip, page);
         if (!vsm_resident(centre)) { continue; }
-        float4 cd = vsm_clip(views, view, offset + to_light * texel * (l.bias.x + float(k + 1) * tan_theta));
+        float3 from = offset + to_light * texel * (l.bias.x + float(k + 1) * tan_theta);
+        float4 cd = vsm_clip(views, view, from);
+        t.view = view; t.tan_theta = tan_theta; t.from = from;
         t.map = map; t.mip = mip; t.dist = dist; t.texel = texel; t.st = st; t.base = base;
         t.side = side; t.page = page; t.centre = centre;
         t.depth = saturate(cd.z / cd.w);
@@ -675,9 +771,12 @@ float vsm_local_shadow(Frame* frame, uint slot, float3 world, float3 n, float3 t
     VsmLocal l = vsm_local(p, slot);
     int k = int(l.info.w);
     float radius = l.bias.z;
+    if (radius > 0.0 && p.soft.w != 0) {
+        VsmSmrtMap m = { frame.vsm.x - 1, at.view, at.map, at.mip, l.position_range.w, at.texel * max(l.bias.x, 1.0) };
+        return vsm_local_smrt(p, table, m, at.from, l.position_range.xyz, radius, vsm_ign(px, p.soft.z));
+    }
     if (radius > 0.0) {
-        // Kept as M4 4.7d wrote it (a comma expression: every component is the range); see FINDINGS.
-        return vsm_local_soft(p, table, at.map, at.mip, at.st, at.depth, (at.dist, at.texel, radius, l.position_range.w), vsm_ign(px, p.soft.z));
+        return vsm_local_soft(p, table, at.map, at.mip, at.st, at.depth, float4(at.dist, at.texel, radius, l.position_range.w), at.tan_theta, vsm_ign(px, p.soft.z));
     }
     float2 f = at.st - float2(at.base);
     float lit = 0.0;
