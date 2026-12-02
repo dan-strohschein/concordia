@@ -1,0 +1,426 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-gen/glb
+@lang rust
+@version 0.0.0
+@purpose A minimal glTF 2.0 binary (GLB) writer: one mesh, one node, positions, normals, uvs (and tangents, joints and...
+@depends [concordia-gen]
+@aid_version 0.2
+
+---
+
+@const FLOAT
+@type u32
+@value 5126
+@source_file crates/concordia-gen/src/glb/mod.rs
+@source_line 19
+
+---
+
+@const UNSIGNED_INT
+@type u32
+@value 5125
+@source_file crates/concordia-gen/src/glb/mod.rs
+@source_line 20
+
+---
+
+@const UNSIGNED_SHORT
+@type u32
+@value 5123
+@source_file crates/concordia-gen/src/glb/mod.rs
+@source_line 21
+
+---
+
+@const ARRAY_BUFFER
+@type u32
+@value 34962
+@source_file crates/concordia-gen/src/glb/mod.rs
+@source_line 22
+
+---
+
+@const ELEMENT_ARRAY_BUFFER
+@type u32
+@value 34963
+@source_file crates/concordia-gen/src/glb/mod.rs
+@source_line 23
+
+---
+
+@const MESH_NODE
+@purpose The mesh node's name, which no joint may take (node names must stay unique)
+@type str
+@value "mesh"
+@source_file crates/concordia-gen/src/glb/skin.rs
+@source_line 11
+
+---
+
+@const IDENTITY
+@purpose The 4 × 4 identity, column-major
+@type [f32; 16]
+@source_file crates/concordia-gen/src/glb/skin.rs
+@source_line 14
+
+---
+
+@type GlbChannel
+@kind struct
+@purpose One animated property of one joint
+@fields
+  joint: usize — The joint index in the skin
+  path: ChannelPath — Translation, rotation (xyzw) or scale (morph weights are not supported)
+  interpolation: Interpolation — Linear, step or cubic spline (in-tangent, value, out-tangent per key)
+  times: [f32] — Key times in seconds: finite, at least zero and strictly increasing
+  values: [f32] — Flattened key values
+@methods width, path_name, interpolation_name, per_key, validate
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-gen/src/glb/clip.rs
+@source_line 11
+
+---
+
+@fn GlbChannel.width
+@purpose Floats per key value
+@sig (self) -> usize ! GenError
+@calls [concordia-gen.GenError.invalid]
+@source_file crates/concordia-gen/src/glb/clip.rs
+@source_line 35
+
+---
+
+@fn GlbChannel.path_name
+@purpose glTF's target path name
+@sig (self) -> str
+@source_file crates/concordia-gen/src/glb/clip.rs
+@source_line 47
+
+---
+
+@fn GlbChannel.interpolation_name
+@purpose glTF's interpolation name
+@sig (self) -> str
+@source_file crates/concordia-gen/src/glb/clip.rs
+@source_line 57
+
+---
+
+@fn GlbChannel.per_key
+@purpose Values per key: one, or three for a cubic spline
+@sig (self) -> usize
+@source_file crates/concordia-gen/src/glb/clip.rs
+@source_line 66
+
+---
+
+@fn GlbChannel.validate
+@purpose Checks the joint, path, times and values against a skin of `joints` joints
+@sig (self, joints: usize) -> None ! GenError
+@calls [concordia-gen.GenError.invalid, GlbChannel.width, GlbChannel.per_key]
+@source_file crates/concordia-gen/src/glb/clip.rs
+@source_line 74
+
+---
+
+@type GlbClip
+@kind struct
+@purpose A named clip
+@fields
+  name: str — Unique clip name (the import's `clip/<name>`)
+  channels: [GlbChannel] — Its channels
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-gen/src/glb/clip.rs
+@source_line 26
+
+---
+
+@type Bin
+@kind struct
+@purpose The binary buffer and its views and accessors, built attribute by attribute
+@fields
+  bytes: bytes
+  views: [Value]
+  accessors: [Value]
+@methods view, push, floats, floats_in, flat_floats, joints
+@implements [Default]
+@source_file crates/concordia-gen/src/glb/mod.rs
+@source_line 27
+
+---
+
+@fn Bin.view
+@purpose Appends one buffer view (4-byte aligned, `target` when it holds vertex or index data) and returns its index
+@sig (mut self, data: bytes, target: u32?) -> usize
+@source_file crates/concordia-gen/src/glb/mod.rs
+@source_line 36
+
+---
+
+@fn Bin.push
+@purpose Appends one accessor's data in its own view and returns the accessor's index
+@sig (mut self, data: bytes, target: u32?, accessor: Value) -> usize
+@calls [Bin.view]
+@source_file crates/concordia-gen/src/glb/mod.rs
+@source_line 51
+
+---
+
+@fn Bin.floats
+@purpose Vertex attribute floats (an `ARRAY_BUFFER` view)
+@sig [const N: usize](mut self, values: [[f32; N]], kind: str, bounds: bool) -> usize
+@calls [Bin.floats_in]
+@source_file crates/concordia-gen/src/glb/mod.rs
+@source_line 59
+
+---
+
+@fn Bin.floats_in
+@purpose Floats of `N` components each, in a view with `target`; with min and max when `bounds`
+@sig [const N: usize](mut self, values: [[f32; N]], kind: str, bounds: bool, target: u32?) -> usize
+@calls [Bin.push]
+@source_file crates/concordia-gen/src/glb/mod.rs
+@source_line 64
+
+---
+
+@fn Bin.flat_floats
+@purpose Flat floats of `width` components each (animation outputs), in a view with no target
+@sig (mut self, values: [f32], width: usize, kind: str) -> usize
+@calls [Bin.push]
+@source_file crates/concordia-gen/src/glb/mod.rs
+@source_line 91
+
+---
+
+@fn Bin.joints
+@purpose Four joint indices per vertex (JOINTS_0)
+@sig (mut self, values: [[u16; 4]]) -> usize
+@calls [Bin.push]
+@source_file crates/concordia-gen/src/glb/mod.rs
+@source_line 99
+
+---
+
+@type GlbTexture
+@kind struct
+@purpose A base-colour texture: RGBA8 pixels, row by row, stored as an embedded PNG
+@fields
+  name: str — The image's and material's name (the import's `texture/<name>` and `material/<name>`)
+  width: u32 — Width in pixels
+  height: u32 — Height in pixels
+  rgba: bytes — `width × height × 4` bytes
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-gen/src/glb/mod.rs
+@source_line 113
+
+---
+
+@type GlbModel
+@kind struct
+@purpose What [`write_glb_model`] writes: a mesh, optionally skinned, animated and textured
+@fields
+  mesh: MeshData — The mesh (its `joints` index the skin's joints when there is one)
+  skin: GlbSkin? — The skin deforming the mesh
+  clips: [GlbClip] — Clips over the skin's joints (they need a skin)
+  base_color: GlbTexture? — The mesh's base-colour texture
+@methods mesh
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-gen/src/glb/mod.rs
+@source_line 126
+
+---
+
+@fn GlbModel.mesh
+@purpose Just `mesh`: no skin, clips or texture
+@sig (mesh: MeshData) -> GlbModel
+@source_file crates/concordia-gen/src/glb/mod.rs
+@source_line 139
+
+---
+
+@type GlbJoint
+@kind struct
+@purpose One joint: a named node with its rest transform relative to its parent joint
+@fields
+  name: str — Unique bone name (clips bind by it)
+  parent: usize? — Parent joint index; it must come before this joint
+  translation: [f32; 3] — Rest translation
+  rotation: [f32; 4] — Rest rotation (unit quaternion, xyzw)
+  scale: [f32; 3] — Rest scale
+  inverse_bind: [f32; 16] — Model space → joint space at bind time, column-major
+@methods new, local
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-gen/src/glb/skin.rs
+@source_line 20
+
+---
+
+@fn GlbJoint.new
+@purpose A joint at `translation` with no rotation, unit scale and an identity inverse bind
+@sig (name: str, parent: usize?, translation: [f32; 3]) -> GlbJoint
+@source_file crates/concordia-gen/src/glb/skin.rs
+@source_line 37
+
+---
+
+@fn GlbJoint.local
+@purpose The rest transform relative to the parent, in `f64` (scalar, so every platform agrees)
+@sig (self) -> DMat4
+@source_file crates/concordia-gen/src/glb/skin.rs
+@source_line 49
+
+---
+
+@type GlbSkin
+@kind struct
+@purpose A validated skin: at least one joint, unique names, parents before children
+@fields
+  joints: [GlbJoint] — The joints, parents first; vertex joint indices refer to them
+@methods new, with_rest_inverse_binds, rest_models, validate
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-gen/src/glb/skin.rs
+@source_line 61
+
+---
+
+@fn GlbSkin.new
+@purpose Checks `joints` (names, parents, finite unit transforms) and keeps their inverse binds
+@sig (joints: [GlbJoint]) -> GlbSkin ! GenError
+@calls [GlbSkin.validate]
+@source_file crates/concordia-gen/src/glb/skin.rs
+@source_line 68
+
+---
+
+@fn GlbSkin.with_rest_inverse_binds
+@purpose [`GlbSkin::new`] with each inverse bind set to the inverse of its joint's rest model matrix
+@sig (joints: [GlbJoint]) -> GlbSkin ! GenError
+@calls [GlbSkin.new, GlbSkin.rest_models]
+@source_file crates/concordia-gen/src/glb/skin.rs
+@source_line 75
+
+---
+
+@fn GlbSkin.rest_models
+@purpose Each joint's rest matrix in model space (the parent's times its own local)
+@sig (self) -> [DMat4]
+@calls [GlbJoint.local]
+@source_file crates/concordia-gen/src/glb/skin.rs
+@source_line 85
+
+---
+
+@fn GlbSkin.validate
+@purpose Checks every invariant [`GlbSkin::new`] promises
+@sig (self) -> None ! GenError
+@calls [concordia-gen.GenError.invalid, check_joint]
+@source_file crates/concordia-gen/src/glb/skin.rs
+@source_line 95
+
+---
+
+@fn validate
+@purpose Checks every clip against a skin of `joints` joints: unique non-empty names, valid channels
+@sig (clips: [GlbClip], joints: usize) -> None ! GenError
+@calls [concordia-gen.GenError.invalid, GlbChannel.validate]
+@source_file crates/concordia-gen/src/glb/clip.rs
+@source_line 108
+
+---
+
+@fn write_glb
+@purpose `mesh` as a GLB file
+@sig (mesh: MeshData) -> bytes ! GenError
+@calls [write_glb_model, GlbModel.mesh]
+@source_file crates/concordia-gen/src/glb/mod.rs
+@source_line 150
+
+---
+
+@fn write_glb_model
+@purpose `model` as a GLB file; the static mesh's bytes are [`write_glb`]'s
+@sig (model: GlbModel) -> bytes ! GenError
+@calls [check_model, add_texture, add_skin, add_clips, container]
+@source_file crates/concordia-gen/src/glb/mod.rs
+@source_line 155
+
+---
+
+@fn check_model
+@purpose Checks the mesh's attributes, the skin, the clips and the texture together
+@sig (model: GlbModel) -> None ! GenError
+@calls [check_texture, GlbSkin.validate, check_skinned_mesh, validate, concordia-gen.GenError.invalid]
+@source_file crates/concordia-gen/src/glb/mod.rs
+@source_line 202
+
+---
+
+@fn check_skinned_mesh
+@purpose Every vertex has skin attributes, and its joints are inside a skin of `joints` joints
+@sig (mesh: MeshData, joints: usize) -> None ! GenError
+@calls [concordia-gen.GenError.invalid]
+@source_file crates/concordia-gen/src/glb/mod.rs
+@source_line 233
+
+---
+
+@fn check_texture
+@purpose A non-empty name and `width × height × 4` bytes
+@sig (texture: GlbTexture) -> None ! GenError
+@calls [concordia-gen.GenError.invalid]
+@source_file crates/concordia-gen/src/glb/mod.rs
+@source_line 255
+
+---
+
+@fn add_texture
+@purpose The embedded PNG, its sampler (nearest, so palette swatches stay exact) and the material
+@sig (bin: Bin, doc: Value, texture: GlbTexture) -> None ! GenError
+@calls [concordia-gen.png, Bin.view]
+@source_file crates/concordia-gen/src/glb/mod.rs
+@source_line 273
+
+---
+
+@fn joint_node
+@purpose Joint `j` is node `j + 1` (node 0 is the mesh)
+@sig (j: usize) -> usize
+@source_file crates/concordia-gen/src/glb/mod.rs
+@source_line 290
+
+---
+
+@fn add_skin
+@purpose The joints as nodes under the scene, the mesh node's skin and its inverse binds
+@sig (bin: Bin, doc: Value, skin: GlbSkin) -> None
+@calls [joint_node, Bin.floats_in]
+@source_file crates/concordia-gen/src/glb/mod.rs
+@source_line 295
+
+---
+
+@fn add_clips
+@purpose Each clip as an animation, one sampler per channel; equal key times share an accessor
+@sig (bin: Bin, doc: Value, clips: [GlbClip]) -> None ! GenError
+@calls [Bin.floats_in, GlbChannel.width, Bin.flat_floats]
+@source_file crates/concordia-gen/src/glb/mod.rs
+@source_line 324
+
+---
+
+@fn container
+@purpose The GLB container: header, the JSON chunk (space-padded) and the binary chunk
+@sig (doc: Value, bin: bytes) -> bytes ! GenError
+@source_file crates/concordia-gen/src/glb/mod.rs
+@source_line 357
+
+---
+
+@fn check_joint
+@purpose Joint `i`'s name, parent and transform
+@sig (i: usize, joint: GlbJoint) -> None ! GenError
+@calls [concordia-gen.GenError.invalid]
+@source_file crates/concordia-gen/src/glb/skin.rs
+@source_line 117

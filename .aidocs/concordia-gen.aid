@@ -9,7 +9,6 @@
   BLENDER_PATH: str — read by BlenderProvider.executable
   PATH: str — read by BlenderConfig.default_candidates
 @aid_version 0.2
-@code_version git:20b35e0a
 
 ---
 
@@ -122,46 +121,6 @@
 @type [str; 2]
 @source_file crates/concordia-gen/src/canyon.rs
 @source_line 134
-
----
-
-@const FLOAT
-@type u32
-@value 5126
-@source_file crates/concordia-gen/src/glb.rs
-@source_line 10
-
----
-
-@const UNSIGNED_INT
-@type u32
-@value 5125
-@source_file crates/concordia-gen/src/glb.rs
-@source_line 11
-
----
-
-@const UNSIGNED_SHORT
-@type u32
-@value 5123
-@source_file crates/concordia-gen/src/glb.rs
-@source_line 12
-
----
-
-@const ARRAY_BUFFER
-@type u32
-@value 34962
-@source_file crates/concordia-gen/src/glb.rs
-@source_line 13
-
----
-
-@const ELEMENT_ARRAY_BUFFER
-@type u32
-@value 34963
-@source_file crates/concordia-gen/src/glb.rs
-@source_line 14
 
 ---
 
@@ -548,45 +507,6 @@
 @sig (field: str, reason: impl Into[str]) -> GenError
 @source_file crates/concordia-gen/src/error.rs
 @source_line 24
-
----
-
-@type Bin
-@kind struct
-@purpose The binary buffer and its views and accessors, built attribute by attribute
-@fields
-  bytes: bytes
-  views: [Value]
-  accessors: [Value]
-@methods push, floats, joints
-@implements [Default]
-@source_file crates/concordia-gen/src/glb.rs
-@source_line 18
-
----
-
-@fn Bin.push
-@purpose Appends one accessor's data (4-byte aligned) and returns its index
-@sig (mut self, data: bytes, target: u32, accessor: Value) -> usize
-@source_file crates/concordia-gen/src/glb.rs
-@source_line 26
-
----
-
-@fn Bin.floats
-@sig [const N: usize](mut self, values: [[f32; N]], kind: str, bounds: bool) -> usize
-@calls [Bin.push]
-@source_file crates/concordia-gen/src/glb.rs
-@source_line 40
-
----
-
-@fn Bin.joints
-@purpose Four joint indices per vertex (JOINTS_0)
-@sig (mut self, values: [[u16; 4]]) -> usize
-@calls [Bin.push]
-@source_file crates/concordia-gen/src/glb.rs
-@source_line 61
 
 ---
 
@@ -1413,7 +1333,7 @@
 @methods id, kind, version, extensions, request_schema, generate
 @implements [Debug, Clone, Copy, Default, ContentProvider]
 @source_file crates/concordia-gen/src/texture.rs
-@source_line 228
+@source_line 229
 
 ---
 
@@ -1421,7 +1341,7 @@
 @sig (self) -> str
 @trait_impl ContentProvider
 @source_file crates/concordia-gen/src/texture.rs
-@source_line 231
+@source_line 232
 
 ---
 
@@ -1429,7 +1349,7 @@
 @sig (self) -> GenKind
 @trait_impl ContentProvider
 @source_file crates/concordia-gen/src/texture.rs
-@source_line 234
+@source_line 235
 
 ---
 
@@ -1437,7 +1357,7 @@
 @sig (self) -> u32
 @trait_impl ContentProvider
 @source_file crates/concordia-gen/src/texture.rs
-@source_line 237
+@source_line 238
 
 ---
 
@@ -1445,7 +1365,7 @@
 @sig (self) -> [str]
 @trait_impl ContentProvider
 @source_file crates/concordia-gen/src/texture.rs
-@source_line 240
+@source_line 241
 
 ---
 
@@ -1454,7 +1374,7 @@
 @calls [concordia-reflect.schema_for, concordia-reflect.Reflect.type_info]
 @trait_impl ContentProvider
 @source_file crates/concordia-gen/src/texture.rs
-@source_line 243
+@source_line 244
 
 ---
 
@@ -1463,7 +1383,7 @@
 @calls [GenError.invalid, texture::render, png]
 @trait_impl ContentProvider
 @source_file crates/concordia-gen/src/texture.rs
-@source_line 246
+@source_line 247
 
 ---
 
@@ -1629,14 +1549,6 @@
 @sig (name: str) -> str
 @source_file crates/concordia-gen/src/canyon.rs
 @source_line 309
-
----
-
-@fn write_glb
-@purpose `mesh` as a GLB file
-@sig (mesh: MeshData) -> bytes ! GenError
-@source_file crates/concordia-gen/src/glb.rs
-@source_line 74
 
 ---
 
@@ -1932,9 +1844,10 @@
 ---
 
 @fn png
-@sig (size: u32, rgba: bytes) -> bytes ! GenError
+@purpose RGBA8 pixels (`width` × `height`, row by row) as a PNG file
+@sig (width: u32, height: u32, rgba: bytes) -> bytes ! GenError
 @source_file crates/concordia-gen/src/texture.rs
-@source_line 209
+@source_line 210
 
 ---
 

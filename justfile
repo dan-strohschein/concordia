@@ -101,6 +101,11 @@ shadows-build:
 sparx-build: wasm
     cargo run -p concordia-tests --bin sparx_build
 
+# Rebuilds examples/m12-rig's gate content (M12 12.0a): the four characters (.glb) and the five
+# scenes.
+rig-build:
+    cargo run -p concordia-tests --bin rig_build
+
 play-sample: lamplight-build
     cargo run --release -p concordia-cli -- run --project examples/m2-lamplight
 

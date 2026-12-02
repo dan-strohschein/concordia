@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Shared helpers for Concordia's cross-crate and gate tests
-@depends [concordia-api, concordia-app, concordia-assets, concordia-cloth, concordia-cluster, concordia-gen, concordia-pathtrace, concordia-perf, concordia-reflect, concordia-render, concordia-render-types, concordia-render/sparx, concordia-render/vsm, concordia-replay, concordia-rhi, concordia-rhi-select, concordia-scene, concordia-sparx, concordia-sparx/codegen, concordia-sparx/engine, concordia-studio, concordia-terra, concordia-testkit]
+@depends [concordia-api, concordia-app, concordia-assets, concordia-cloth, concordia-cluster, concordia-gen, concordia-gen/glb, concordia-gen/mesh, concordia-pathtrace, concordia-perf, concordia-reflect, concordia-render, concordia-render-types, concordia-render/sparx, concordia-render/vsm, concordia-replay, concordia-rhi, concordia-rhi-select, concordia-scene, concordia-sparx, concordia-sparx/codegen, concordia-sparx/engine, concordia-studio, concordia-terra, concordia-testkit]
 @env
   CARGO: str — read by ensure_built, build, test
   CARGO_MANIFEST_DIR: str — read by canyon::project, perf_scene, repo_root, quarry::project, sparx::project
@@ -550,6 +550,76 @@
 
 ---
 
+@const CHARACTERS
+@purpose The characters' folder in the example project
+@type str
+@value "assets/characters"
+@source_file tests/src/rig_fixtures.rs
+@source_line 23
+
+---
+
+@const WALK_FPS
+@purpose The walk's frames per second
+@type u32
+@value 30
+@source_file tests/src/rig_fixtures.rs
+@source_line 25
+
+---
+
+@const WALK_FRAMES
+@purpose The walk's frames per loop (frame 48 repeats frame 0)
+@type u32
+@value 48
+@source_file tests/src/rig_fixtures.rs
+@source_line 27
+
+---
+
+@const SWATCH
+@purpose Palette swatch size in pixels
+@type u32
+@value 4
+@source_file tests/src/rig_fixtures.rs
+@source_line 29
+
+---
+
+@const SEGMENTS
+@purpose Capsule steps around and per hemisphere
+@type u32
+@value 10
+@source_file tests/src/rig_fixtures.rs
+@source_line 31
+
+---
+
+@const RINGS
+@type u32
+@value 3
+@source_file tests/src/rig_fixtures.rs
+@source_line 32
+
+---
+
+@const rig_gate::ACTOR
+@purpose Who the gate acts as
+@type str
+@value "tool:m12-gate"
+@source_file tests/src/rig_gate.rs
+@source_line 14
+
+---
+
+@const rig_gate::SCENES
+@purpose The five gate scenes
+@type [GateScene; 5]
+@source_file tests/src/rig_gate.rs
+@source_line 38
+
+---
+
 @const PROJECT
 @purpose The project, from the repository root
 @type str
@@ -647,7 +717,7 @@
 
 ---
 
-@const SCENES
+@const sparx::SCENES
 @purpose The seven gate scenes (the outline's six and the refinement's glass and fog)
 @type [GateScene; 7]
 @source_file tests/src/sparx.rs
@@ -1448,6 +1518,206 @@
 
 ---
 
+@type Shape
+@kind enum
+@purpose What one bone's segment looks like (in model space at rest)
+@variants
+  | None — No geometry (a root or a grouping bone)
+  | Capsule(tail: [f32; 3], radius: f32) — A capsule from the bone's head to `tail`
+  | Box(center: [f32; 3], size: [f32; 3]) — A box of `size` centred at `center`
+@implements [Debug, Clone, PartialEq]
+@source_file tests/src/rig_fixtures.rs
+@source_line 41
+
+---
+
+@type Bone
+@kind struct
+@purpose One bone: its rest head in model space (rest rotations are the identity) and its segment
+@fields
+  name: str — Unique name
+  parent: usize? — Parent bone (earlier in the list)
+  head: [f32; 3] — Rest position in model space
+  shape: Shape — Its segment
+@implements [Debug, Clone, PartialEq]
+@source_file tests/src/rig_fixtures.rs
+@source_line 62
+
+---
+
+@type Character
+@kind struct
+@purpose A character: bones, clips and a palette hue; [`Character::glb`] makes its file
+@fields
+  name: str — File stem (`<name>.glb`).
+  bones: [Bone] — Bones, parents first
+  clips: [GlbClip] — Clips over the bones
+  hue: f32 — The palette's first hue (0..1).
+@methods new, bone, index, skin, mesh, texture, glb, swatch_uv
+@implements [Debug, Clone, PartialEq]
+@source_file tests/src/rig_fixtures.rs
+@source_line 75
+
+---
+
+@fn Character.new
+@purpose A character with no bones yet
+@sig (name: str, hue: f32) -> Character
+@source_file tests/src/rig_fixtures.rs
+@source_line 88
+
+---
+
+@fn Character.bone
+@purpose Adds a bone under `parent` (by name); its index
+@sig (mut self, name: str, parent: str?, head: [f32; 3], shape: Shape) -> usize
+@calls [Character.index]
+@source_file tests/src/rig_fixtures.rs
+@source_line 98
+
+---
+
+@fn Character.index
+@purpose The bone named `name`
+@sig (self, name: str) -> usize?
+@source_file tests/src/rig_fixtures.rs
+@source_line 119
+
+---
+
+@fn Character.skin
+@purpose The skin: each bone's local translation from its parent's head, inverse binds at rest
+@sig (self) -> GlbSkin ! GenError
+@calls [concordia-gen/glb.GlbJoint.new, concordia-gen/glb.GlbSkin.with_rest_inverse_binds]
+@source_file tests/src/rig_fixtures.rs
+@source_line 124
+
+---
+
+@fn Character.mesh
+@purpose Every bone's segment in one mesh, rigidly skinned, UVs on the bone's palette swatch
+@sig (self) -> MeshData ! GenError
+@calls [segment, append, Character.swatch_uv, concordia-assets.MeshData.compute_aabb]
+@source_file tests/src/rig_fixtures.rs
+@source_line 138
+
+---
+
+@fn Character.texture
+@purpose The palette: one swatch per bone, in a row
+@sig (self) -> GlbTexture
+@calls [swatch]
+@source_file tests/src/rig_fixtures.rs
+@source_line 150
+
+---
+
+@fn Character.glb
+@purpose The `.glb` bytes
+@sig (self) -> bytes ! GenError
+@calls [Character.skin, Character.mesh, Character.texture, concordia-gen/glb.write_glb_model]
+@source_file tests/src/rig_fixtures.rs
+@source_line 170
+
+---
+
+@fn Character.swatch_uv
+@purpose The centre of bone `j`'s swatch
+@sig (self, j: usize) -> [f32; 2]
+@source_file tests/src/rig_fixtures.rs
+@source_line 181
+
+---
+
+@type rig_gate::GateScene
+@kind struct
+@purpose One gate scene: its file stem, the character in it, the character's bones and how many skinned entities it holds
+@fields
+  file: str — `scenes/<file>.scene.ron`.
+  character: str — The character (`assets/characters/<character>.glb`).
+  bones: usize — The character's bone count
+  skinned: usize — Skinned entities in the scene
+@methods path
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file tests/src/rig_gate.rs
+@source_line 19
+
+---
+
+@fn rig_gate::GateScene.path
+@purpose The project-relative scene path
+@sig (self) -> str
+@source_file tests/src/rig_gate.rs
+@source_line 32
+
+---
+
+@type RigGate
+@kind struct
+@purpose An engine on a fresh copy of the example, with one session as [`ACTOR`]
+@fields
+  dir: TempDir
+  engine: Engine
+  session: SessionId
+@methods open, root, ok, scene, rows, missing_methods
+@source_file tests/src/rig_gate.rs
+@source_line 72
+
+---
+
+@fn RigGate.open
+@purpose Copies `examples/m12-rig` (no engine state) and opens it headless
+@sig () -> RigGate
+@calls [copy_project, rig_fixtures::project, concordia-app.Project.load, concordia-app.Project.engine_config, concordia-api.Engine.new, concordia-api.Engine.open_session, RigGate.ok]
+@source_file tests/src/rig_gate.rs
+@source_line 80
+
+---
+
+@fn RigGate.root
+@purpose The copy's folder
+@sig (self) -> Path
+@source_file tests/src/rig_gate.rs
+@source_line 101
+
+---
+
+@fn RigGate.ok
+@purpose Calls `method`, panicking with its error
+@sig (mut self, method: str, params: Value) -> Value
+@calls [concordia-api.Engine.call]
+@source_file tests/src/rig_gate.rs
+@source_line 106
+
+---
+
+@fn RigGate.scene
+@purpose Opens `scene`, discarding the open one (play stopped first)
+@sig (mut self, scene: GateScene) -> None
+@calls [concordia-api.Engine.call, RigGate.ok]
+@source_file tests/src/rig_gate.rs
+@source_line 113
+
+---
+
+@fn RigGate.rows
+@purpose Rows of `query.run` in `world` with components `with`, every page
+@sig (mut self, world: str, with: [str]) -> [Value]
+@calls [RigGate.ok]
+@source_file tests/src/rig_gate.rs
+@source_line 119
+
+---
+
+@fn RigGate.missing_methods
+@purpose The methods of `methods` this engine doesn't have
+@sig (self, methods: [str]) -> [str]
+@calls [concordia-api.Engine.methods, concordia-api.MethodRegistry.get]
+@source_file tests/src/rig_gate.rs
+@source_line 137
+
+---
+
 @type Result
 @kind alias
 @purpose The tools' result type
@@ -2233,7 +2503,7 @@
 @purpose Repository root (the parent of this package)
 @sig () -> PathBuf
 @source_file tests/src/lib.rs
-@source_line 24
+@source_line 26
 
 ---
 
@@ -2242,7 +2512,7 @@
 @sig () -> bool
 @calls [concordia-rhi-select.choose_from_env, concordia-rhi-select.new_headless, concordia-testkit.device_required]
 @source_file tests/src/lib.rs
-@source_line 35
+@source_line 37
 
 ---
 
@@ -2251,7 +2521,7 @@
 @sig (relative: str) -> str
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 51
+@source_line 53
 
 ---
 
@@ -2260,7 +2530,7 @@
 @sig (relative: str) -> Table
 @calls [read_repo_file]
 @source_file tests/src/lib.rs
-@source_line 58
+@source_line 60
 
 ---
 
@@ -2269,7 +2539,7 @@
 @sig () -> [str]
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 64
+@source_line 66
 
 ---
 
@@ -2278,7 +2548,7 @@
 @sig (name: str, to: Path) -> None ! io.Error
 @calls [copy_project, repo_root]
 @source_file tests/src/lib.rs
-@source_line 80
+@source_line 82
 
 ---
 
@@ -2286,7 +2556,7 @@
 @purpose Copies the project at `from` into `to`, skipping engine state (`.concordia/`).
 @sig (from: Path, to: Path) -> None ! io.Error
 @source_file tests/src/lib.rs
-@source_line 89
+@source_line 91
 
 ---
 
@@ -2294,7 +2564,7 @@
 @purpose Gate test-binary prefix for a milestone: `M-1` → `m_minus1`, `M3` → `m3`
 @sig (milestone: str) -> str ! str
 @source_file tests/src/lib.rs
-@source_line 108
+@source_line 110
 
 ---
 
@@ -2303,7 +2573,7 @@
 @sig (name: str) -> PathBuf ! str
 @calls [fixture_path]
 @source_file tests/src/lib.rs
-@source_line 123
+@source_line 125
 
 ---
 
@@ -2312,7 +2582,7 @@
 @sig (name: str) -> PathBuf ! str
 @calls [fixture_path]
 @source_file tests/src/lib.rs
-@source_line 135
+@source_line 137
 
 ---
 
@@ -2321,7 +2591,7 @@
 @sig (name: str, env: str, default: str, extension: str, recipe: str) -> PathBuf ! str
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 146
+@source_line 148
 
 ---
 
@@ -2836,6 +3106,194 @@
 @sig (current: str) -> str
 @source_file tests/src/replays.rs
 @source_line 5
+
+---
+
+@fn rig_fixtures::project
+@purpose The example project, `examples/m12-rig`
+@sig () -> PathBuf
+@calls [repo_root]
+@source_file tests/src/rig_fixtures.rs
+@source_line 35
+
+---
+
+@fn swatch
+@purpose Bone `j`'s colour: hues a golden-ratio step apart, soft saturation (arithmetic only)
+@sig (hue: f32, j: u32) -> [u8; 3]
+@source_file tests/src/rig_fixtures.rs
+@source_line 187
+
+---
+
+@fn segment
+@purpose Bone `bone`'s segment in model space, or `None`
+@sig (bone: Bone) -> MeshData? ! GenError
+@calls [concordia-assets.cube, capsule]
+@source_file tests/src/rig_fixtures.rs
+@source_line 200
+
+---
+
+@fn capsule
+@purpose A capsule from `head` to `tail`: `concordia-gen`'s, turned from +Y and moved in `f64`
+@sig (head: [f32; 3], tail: [f32; 3], radius: f32) -> MeshData ! GenError
+@calls [to_d, concordia-gen/mesh.build]
+@source_file tests/src/rig_fixtures.rs
+@source_line 215
+
+---
+
+@fn to_d
+@sig (v: [f32; 3]) -> DVec3
+@source_file tests/src/rig_fixtures.rs
+@source_line 244
+
+---
+
+@fn append
+@purpose Appends `piece` to `out`, every vertex weighted fully to joint `j` with UV `uv`
+@sig (out: MeshData, piece: MeshData, j: usize, uv: [f32; 2]) -> None
+@source_file tests/src/rig_fixtures.rs
+@source_line 249
+
+---
+
+@fn mirror
+@purpose Mirrors a left-side position (+X) to the right
+@sig ([x,y,z]: [f32; 3]) -> [f32; 3]
+@source_file tests/src/rig_fixtures.rs
+@source_line 264
+
+---
+
+@fn mannequin
+@purpose The 22-bone biped, 1.8 m tall, facing +Z, arms down; walk and idle clips
+@sig () -> Character
+@calls [Character.new, Character.bone, mirror, walk, idle]
+@source_file tests/src/rig_fixtures.rs
+@source_line 269
+
+---
+
+@fn phase
+@purpose Step `k` of `n` around a turn (radians); step `n` is step 0 again, so loops close exactly
+@sig (k: u32, n: u32) -> f32
+@source_file tests/src/rig_fixtures.rs
+@source_line 366
+
+---
+
+@fn about_x
+@purpose A rotation of `angle` about +X, xyzw
+@sig (angle: f32) -> [f32; 4]
+@source_file tests/src/rig_fixtures.rs
+@source_line 371
+
+---
+
+@fn swing
+@purpose A rotation channel on `bone` keyed at every walk frame
+@sig (c: Character, bone: str, angle: fn(f32) -> f32) -> GlbChannel
+@calls [Character.index, about_x, phase]
+@source_file tests/src/rig_fixtures.rs
+@source_line 376
+
+---
+
+@fn walk
+@purpose The looping walk: legs and arms swing in opposition, knees bend, the pelvis bobs twice a loop
+@sig (c: Character) -> GlbClip
+@calls [swing, Character.index, phase]
+@source_file tests/src/rig_fixtures.rs
+@source_line 390
+
+---
+
+@fn idle
+@purpose The idle: every bone held at its rest rotation for one second
+@sig (c: Character) -> GlbClip
+@source_file tests/src/rig_fixtures.rs
+@source_line 429
+
+---
+
+@fn strider
+@purpose A box body on four three-bone legs that bend up and out, then down to the ground
+@sig () -> Character
+@calls [Character.new, Character.bone]
+@source_file tests/src/rig_fixtures.rs
+@source_line 446
+
+---
+
+@fn reed
+@purpose Twelve stacked segments, 0.25 m each, tapering from 4 cm to 1.5 cm
+@sig () -> Character
+@calls [Character.new, Character.bone]
+@source_file tests/src/rig_fixtures.rs
+@source_line 494
+
+---
+
+@fn crane
+@purpose A base block and a four-joint arm: up, out, out, then a hook down
+@sig () -> Character
+@calls [Character.new, Character.bone]
+@source_file tests/src/rig_fixtures.rs
+@source_line 513
+
+---
+
+@fn characters
+@purpose Every gate character, with its expected bone count
+@sig () -> [(Character, usize); 4]
+@calls [mannequin, strider, reed, crane]
+@source_file tests/src/rig_fixtures.rs
+@source_line 552
+
+---
+
+@fn glb_path
+@purpose `<project>/assets/characters/<name>.glb`.
+@sig (project: Path, name: str) -> PathBuf
+@source_file tests/src/rig_fixtures.rs
+@source_line 562
+
+---
+
+@fn write_all
+@purpose Writes every character's `.glb` into `project` (sidecars are the importer's)
+@sig (project: Path) -> None ! dyn Error
+@calls [characters, glb_path, Character.glb]
+@source_file tests/src/rig_fixtures.rs
+@source_line 567
+
+---
+
+@fn missing_files
+@purpose The project-relative files of `files` that the example doesn't have
+@sig (files: [str]) -> [str]
+@calls [rig_fixtures::project]
+@source_file tests/src/rig_gate.rs
+@source_line 147
+
+---
+
+@fn missing_repo_files
+@purpose The repository files of `files` (repo-relative) that don't exist
+@sig (files: [str]) -> [str]
+@calls [repo_root]
+@source_file tests/src/rig_gate.rs
+@source_line 157
+
+---
+
+@fn require
+@purpose Asserts gate item `item` lacks none of `methods` and `files`, naming what it lacks
+@sig (item: str, methods: [str], files: [str]) -> None
+@source_file tests/src/rig_gate.rs
+@source_line 167
 
 ---
 

@@ -27,6 +27,10 @@ concordia-anim.workspace = true
 concordia-cloth.workspace = true
 concordia-cluster.workspace = true
 concordia-gen.workspace = true
+# src/rig_fixtures.rs (M12 12.0a): the gate characters, in f64 scalar maths and libm so their
+# bytes are the same on every platform.
+glam.workspace = true
+libm.workspace = true
 concordia-perf.workspace = true
 concordia-reflect.workspace = true
 concordia-render.workspace = true
@@ -97,6 +101,10 @@ path = "tools/sparx_build.rs"
 [[bin]]
 name = "quarry_build"
 path = "tools/quarry_build.rs"
+
+[[bin]]
+name = "rig_build"
+path = "tools/rig_build.rs"
 
 # One binary for the integration tests and milestone gates (2026-11-27): each test binary links
 # the whole engine (about 200 MB). Test names start with their file's module (`m0_headless_mcp::`),

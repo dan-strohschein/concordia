@@ -12,6 +12,8 @@ pub mod object_mask;
 pub mod quarry;
 pub mod reference;
 pub mod replays;
+pub mod rig_fixtures;
+pub mod rig_gate;
 pub mod scene_build;
 pub mod shadow_gate;
 pub mod sparx;
