@@ -31,7 +31,24 @@
 @purpose The effect folders a new project starts with (M11 11.11).
 @type [str; 3]
 @source_file crates/concordia-cli/src/cmd/new.rs
-@source_line 168
+@source_line 170
+
+---
+
+@const RIG_FOLDERS
+@purpose The rig folders a new project starts with (M12 12.6b): `.rig.ron` rigs, `.clip.ron` clips and `.poselib.ron` pose...
+@type [str; 3]
+@value ["assets/anim/rigs", "assets/anim/clips", "assets/anim/poses"]
+@source_file crates/concordia-cli/src/cmd/new.rs
+@source_line 178
+
+---
+
+@const RIG_TABLE
+@purpose The `[rig]` table, with what it does as a comment (it needs `[assets]` and `[anim]`)
+@type str
+@source_file crates/concordia-cli/src/cmd/new.rs
+@source_line 182
 
 ---
 
@@ -40,7 +57,7 @@
 @type str
 @value "input/default.input.ron"
 @source_file crates/concordia-cli/src/cmd/new.rs
-@source_line 175
+@source_line 189
 
 ---
 
@@ -623,7 +640,7 @@
 @type StudioCommand
 @kind enum
 @variants
-  | Init(no_sync: bool) — Add the default Agent Studio files and a [studio] section (and [scripts], [replay], [gen], [anim], [audio], [ui],...
+  | Init(no_sync: bool) — Add the default Agent Studio files and a [studio] section (and [scripts], [replay], [gen], [anim], [rig], [audio],...
   | Sync(check: bool, dry_run: bool, force: bool) — Generate the Claude Code files (.claude/, .mcp.json, CLAUDE.md block) from studio/
   | Hook(event: str) — Claude Code hook entry point: reads the hook's JSON on stdin, answers with a decision (ADR-0080)
   | Roster — Print the resolved team (enabled roles with tools and paths, disabled roles with reasons)
@@ -997,7 +1014,7 @@
 @sig () -> str ! Failure
 @calls [concordia-input.InputMap.starter, concordia-input.InputMap.to_ron, concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/new.rs
-@source_line 178
+@source_line 192
 
 ---
 
@@ -1005,7 +1022,7 @@
 @sig () -> str ! Failure
 @calls [concordia-cli.Failure.usage, concordia-scene.write_scene]
 @source_file crates/concordia-cli/src/cmd/new.rs
-@source_line 184
+@source_line 198
 
 ---
 
@@ -1014,7 +1031,7 @@
 @sig () -> str ! Failure
 @calls [concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/new.rs
-@source_line 198
+@source_line 212
 
 ---
 
@@ -1022,7 +1039,7 @@
 @sig (path: Path, text: str) -> None ! Failure
 @calls [concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/new.rs
-@source_line 209
+@source_line 223
 
 ---
 
@@ -1272,9 +1289,18 @@
 @fn init
 @purpose Writes the default Studio files and adds `[studio]` to `concordia.toml`, plus `[scripts]`, `[replay]`, `[gen]`,...
 @sig (project: Path) -> None ! Failure
-@calls [concordia-studio.init, concordia-cli.Failure.usage, concordia-app.Project.load, add_starter_map]
+@calls [concordia-studio.init, concordia-cli.Failure.usage, concordia-app.Project.load, add_rig_folders, add_starter_map]
 @source_file crates/concordia-cli/src/cmd/studio.rs
 @source_line 275
+
+---
+
+@fn add_rig_folders
+@purpose Creates the rig, clip and pose-library folders (`[rig]`)
+@sig (project: Path) -> None ! Failure
+@calls [concordia-cli.Failure.usage]
+@source_file crates/concordia-cli/src/cmd/studio.rs
+@source_line 352
 
 ---
 
@@ -1283,7 +1309,7 @@
 @sig (project: Path, text: str, sections: [str]) -> None ! Failure
 @calls [concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/studio.rs
-@source_line 349
+@source_line 363
 
 ---
 
@@ -1292,7 +1318,7 @@
 @sig (project: Path, check: bool, dry_run: bool, force: bool) -> None ! Failure
 @calls [studio_call]
 @source_file crates/concordia-cli/src/cmd/studio.rs
-@source_line 376
+@source_line 390
 
 ---
 
@@ -1301,14 +1327,14 @@
 @sig (project: Path, event: str) -> None ! Failure
 @calls [concordia-studio.HookEvent.from_cli, concordia-cli.Failure.usage, concordia-studio.run]
 @source_file crates/concordia-cli/src/cmd/studio.rs
-@source_line 424
+@source_line 438
 
 ---
 
 @fn without_nulls
 @sig (params: Value) -> Value
 @source_file crates/concordia-cli/src/cmd/studio.rs
-@source_line 453
+@source_line 467
 
 ---
 

@@ -371,6 +371,12 @@
 
 ---
 
+@package concordia-rig.engine
+@aid_file concordia-rig.engine.aid
+@layer skeleton
+
+---
+
 @package concordia-rig.program
 @aid_file concordia-rig.program.aid
 @layer skeleton

@@ -15,7 +15,7 @@
 @source_file crates/concordia-script/src/conformance.rs
 @source_line 26
 @purpose The ten processor names the conformance guest module declares. Tests use its length as the expected number of `run` calls per tick: one per processor, whatever the entity count. [src: crates/concordia-script/src/conformance.rs:26-37] [src: crates/concordia-script/src/conformance.rs:281-285]
-@type [str; 10]
+@type [str; 11]
 
 ---
 
@@ -259,6 +259,15 @@
 
 ---
 
+@fn script_writes_a_map_field_by_name
+@source_file crates/concordia-script/src/conformance.rs
+@source_line 462
+@sig (load: Loader) -> None
+@calls [Rig.new, Rig.spawn, Rig.step, Rig.get]
+@purpose Conformance: `conf.tune` writes one entry of `conf.Dial.values` (a `BTreeMap<String, f32>`) by name; the other entries stay and a missing key is added (ADR-0062 whole-component writes; how gameplay drives `RigInstance.controls`, M12 12.6b). [src: crates/concordia-script/src/conformance.rs:460-478]
+
+---
+
 @fn scenario
 @sig (load: Loader, threads: usize) -> [WorldHash]
 @calls [Rig.build, mover_template, movers, Rig.signal, concordia-terra.World.set_json, Rig.spawn, Rig.step, Rig.hash]
@@ -280,7 +289,7 @@
 @fn run_all
 @purpose Every conformance behavior in turn (for a backend's single umbrella test). It runs the same list the `conformance_suite!` macro expands to one `#[test]` each. [src: crates/concordia-script/src/conformance.rs:44-66] [src: crates/concordia-script/src/conformance.rs:487-497]
 @sig (load: Loader) -> None
-@calls [describe_registers_processors_components_signals_and_traits, batch_delivers_1000_matches_columnar_in_one_call, boundary_crossings_per_tick_are_constant_in_entity_count, guest_commands_apply_at_phase_end_in_plan_order, signals_reach_guests_and_guests_raise_signals, fault_is_contained_reported_and_processor_disabled, script_trait_composes_into_a_template, script_spawns_from_a_template, script_processors_hash_identically_at_1_and_8_threads]
+@calls [describe_registers_processors_components_signals_and_traits, batch_delivers_1000_matches_columnar_in_one_call, boundary_crossings_per_tick_are_constant_in_entity_count, guest_commands_apply_at_phase_end_in_plan_order, signals_reach_guests_and_guests_raise_signals, fault_is_contained_reported_and_processor_disabled, script_trait_composes_into_a_template, script_spawns_from_a_template, script_writes_a_map_field_by_name, script_processors_hash_identically_at_1_and_8_threads]
 @source_file crates/concordia-script/src/conformance.rs
 @source_line 487
 

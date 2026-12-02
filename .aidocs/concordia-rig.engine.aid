@@ -1,0 +1,511 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-rig/engine
+@lang rust
+@version 0.0.0
+@purpose The `rig` engine module (`[rig]`): custom units and the unit catalogue (12.7); `RigInstance`, the processors, the...
+@depends [concordia-anim, concordia-api, concordia-assets, concordia-rig, concordia-rig/program, concordia-terra]
+@aid_version 0.2
+
+---
+
+@const POSE
+@purpose `rig.pose`: gives Simulation rigs a rest `Pose` where they have none
+@type str
+@value "rig.pose"
+@source_file crates/concordia-rig/src/engine/processors.rs
+@source_line 21
+
+---
+
+@const SOLVE
+@purpose `rig.solve`: solves Simulation rigs into `Pose` (`FrameEnd`)
+@type str
+@value "rig.solve"
+@source_file crates/concordia-rig/src/engine/processors.rs
+@source_line 23
+
+---
+
+@const PREPARE
+@purpose `rig.present.prepare`: gives Presentation rigs a `PresentedPose` to write
+@type str
+@value "rig.present.prepare"
+@source_file crates/concordia-rig/src/engine/processors.rs
+@source_line 25
+
+---
+
+@const PRESENT
+@purpose `rig.present`: solves Presentation rigs into `PresentedPose` (`Presentation`)
+@type str
+@value "rig.present"
+@source_file crates/concordia-rig/src/engine/processors.rs
+@source_line 27
+
+---
+
+@type Key
+@kind struct
+@purpose What the cache was built from: the edit world's rig pairs (with their Simulation flag) and the asset database's revision
+@fields
+  pairs: dict[(AssetRef, AssetRef), bool]
+  revision: u64
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-rig/src/engine/edit.rs
+@source_line 22
+
+---
+
+@type State
+@kind struct
+@fields
+  key: Key?
+  library: Arc[RigLibrary]
+  fingerprints: [Fingerprint]
+  generation: u64
+@implements [Debug, Default]
+@source_file crates/concordia-rig/src/engine/edit.rs
+@source_line 28
+
+---
+
+@type EditRigs
+@kind struct
+@purpose The edit world's compiled rigs and Simulation rig fingerprints, shared by the module (which refreshes them) and the...
+@fields
+  state: Mutex[State]
+@methods lock, refresh, fingerprints, library
+@implements [Debug, Default]
+@source_file crates/concordia-rig/src/engine/edit.rs
+@source_line 38
+
+---
+
+@fn EditRigs.lock
+@sig (self) -> MutexGuard[State]
+@source_file crates/concordia-rig/src/engine/edit.rs
+@source_line 43
+
+---
+
+@fn EditRigs.refresh
+@purpose Reloads the rigs when the edit world's rigs or the assets changed since the last refresh
+@sig (self, engine: Engine, units: dyn UnitCatalog) -> None
+@calls [concordia-api.Engine.world, rig_pairs, concordia-api.Engine.registry_and_state_mut, EditRigs.lock, RigLibrary.load, concordia-anim.load_skeleton, fingerprints]
+@source_file crates/concordia-rig/src/engine/edit.rs
+@source_line 48
+
+---
+
+@fn EditRigs.fingerprints
+@purpose One fingerprint per Simulation rig the edit world uses (sorted by name)
+@sig (self) -> [Fingerprint]
+@calls [EditRigs.lock]
+@source_file crates/concordia-rig/src/engine/edit.rs
+@source_line 82
+
+---
+
+@fn EditRigs.library
+@purpose The compiled rigs, as of the last refresh
+@sig (self) -> Arc[RigLibrary]
+@calls [EditRigs.lock]
+@source_file crates/concordia-rig/src/engine/edit.rs
+@source_line 87
+
+---
+
+@type RigPoseSource
+@kind struct
+@purpose Edit-world poses for the renderer (R3): each rigged character solved from its rest pose with its `RigInstance`'s...
+@fields
+  rigs: Arc[EditRigs]
+@methods new, pose, generation
+@implements [Debug, Clone, PoseSource]
+@source_file crates/concordia-rig/src/engine/edit.rs
+@source_line 133
+
+---
+
+@fn RigPoseSource.new
+@purpose A source reading `rigs`
+@sig (rigs: Arc[EditRigs]) -> RigPoseSource
+@source_file crates/concordia-rig/src/engine/edit.rs
+@source_line 139
+
+---
+
+@fn RigPoseSource.pose
+@sig (self, world: World, entity: EntityId) -> SourcedPose?
+@calls [concordia-terra.World.get, EditRigs.library, RigLibrary.get, BoundRig.solve, BoundRig.skeleton, concordia-anim.Skeleton.rest_pose]
+@trait_impl PoseSource
+@source_file crates/concordia-rig/src/engine/edit.rs
+@source_line 145
+
+---
+
+@fn RigPoseSource.generation
+@sig (self) -> u64
+@calls [EditRigs.lock]
+@trait_impl PoseSource
+@source_file crates/concordia-rig/src/engine/edit.rs
+@source_line 160
+
+---
+
+@type RigMode
+@kind enum
+@purpose Where a rig's result goes (ADR-0262 item 6)
+@variants
+  | Presentation — Drawn only: `rig.present` writes `PresentedPose` (never hashed; gameplay can't read it)
+  | Simulation — Gameplay reads it: `rig.solve` writes the hashed `Pose` in `FrameEnd`
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/engine/instance.rs
+@source_line 26
+
+---
+
+@type RigInstance
+@kind struct
+@purpose Runs `rig` on this entity's skeleton (its `Skinned` skin) after its animation, with these control values and...
+@fields
+  rig: AssetRef — The rig (`asset:<id>` of a `.rig.ron`).
+  mode: RigMode — Presentation (default) or Simulation
+  controls: dict[str, Value] — Control values by name, in each control's space (unset controls keep their initial value)
+  params: dict[str, Value] — Parameter values by name (unset parameters keep their default)
+  weight: f32 — How much of the solved pose replaces the input pose (0: none, 1: all)
+@methods new, with_mode, is_simulation
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/engine/instance.rs
+@source_line 39
+
+---
+
+@fn RigInstance.new
+@purpose `rig` in Presentation mode at full weight, with no values set
+@sig (rig: AssetRef) -> RigInstance
+@source_file crates/concordia-rig/src/engine/instance.rs
+@source_line 63
+
+---
+
+@fn RigInstance.with_mode
+@purpose This instance in `mode`
+@sig (self, mode: RigMode) -> RigInstance
+@source_file crates/concordia-rig/src/engine/instance.rs
+@source_line 75
+
+---
+
+@fn RigInstance.is_simulation
+@purpose Whether `rig.solve` (Simulation) runs it
+@sig (self) -> bool
+@source_file crates/concordia-rig/src/engine/instance.rs
+@source_line 81
+
+---
+
+@type BoundRig
+@kind struct
+@purpose One rig bound to one skeleton, with the hash of its canonical text
+@fields
+  program: RigProgram
+  skeleton: Arc[Skeleton]
+  hash: str
+@methods compile, program, skeleton, hash, solve
+@implements [Debug]
+@source_file crates/concordia-rig/src/engine/library.rs
+@source_line 19
+
+---
+
+@fn BoundRig.compile
+@purpose Compiles `rig` against `skeleton` with `units`
+@sig (rig: Rig, skeleton: Arc[Skeleton], units: dyn UnitCatalog) -> BoundRig ! RigError
+@calls [concordia-rig.compile, rig_hash]
+@source_file crates/concordia-rig/src/engine/library.rs
+@source_line 27
+
+---
+
+@fn BoundRig.program
+@purpose The compiled program
+@sig (self) -> RigProgram
+@source_file crates/concordia-rig/src/engine/library.rs
+@source_line 41
+
+---
+
+@fn BoundRig.skeleton
+@purpose The skeleton it is bound to
+@sig (self) -> Arc[Skeleton]
+@source_file crates/concordia-rig/src/engine/library.rs
+@source_line 46
+
+---
+
+@fn BoundRig.hash
+@purpose BLAKE3 hex of the rig's canonical text (its replay fingerprint)
+@sig (self) -> str
+@source_file crates/concordia-rig/src/engine/library.rs
+@source_line 51
+
+---
+
+@fn BoundRig.solve
+@purpose `instance` solved over `input` with the character at `world`: controls and parameters set by name (unknown names and...
+@sig (self, input: Pose, world: Transform, instance: RigInstance) -> Pose ! RigError
+@calls [concordia-rig.RigProgram.frame, concordia-rig/program.RigFrame.set_pose, concordia-rig/program.RigFrame.set_world, concordia-rig.RigProgram.control, concordia-rig/program.RigFrame.set_control, concordia-rig.RigProgram.param, concordia-rig/program.RigFrame.set_param, concordia-rig.RigProgram.evaluate, concordia-rig/program.RigFrame.pose, concordia-anim.blend_transform]
+@source_file crates/concordia-rig/src/engine/library.rs
+@source_line 58
+
+---
+
+@type RigLibrary
+@kind struct
+@purpose Rigs bound per (rig, skin), sorted
+@fields
+  rigs: dict[(AssetRef, AssetRef), Arc[BoundRig]]
+@methods new, insert, get, pairs, is_empty, load
+@implements [Debug, Default]
+@source_file crates/concordia-rig/src/engine/library.rs
+@source_line 103
+
+---
+
+@fn RigLibrary.new
+@purpose An empty library
+@sig () -> RigLibrary
+@source_file crates/concordia-rig/src/engine/library.rs
+@source_line 117
+
+---
+
+@fn RigLibrary.insert
+@purpose Adds `bound` for `rig` on `skin`
+@sig (mut self, rig: AssetRef, skin: AssetRef, bound: BoundRig) -> None
+@source_file crates/concordia-rig/src/engine/library.rs
+@source_line 122
+
+---
+
+@fn RigLibrary.get
+@purpose The rig `rig` bound to `skin`'s skeleton
+@sig (self, rig: AssetRef, skin: AssetRef) -> Arc[BoundRig]?
+@source_file crates/concordia-rig/src/engine/library.rs
+@source_line 127
+
+---
+
+@fn RigLibrary.pairs
+@purpose Every (rig, skin) pair, sorted
+@sig (self) -> impl Iterator[Item=(AssetRef, AssetRef)]
+@source_file crates/concordia-rig/src/engine/library.rs
+@source_line 132
+
+---
+
+@fn RigLibrary.is_empty
+@purpose Whether nothing is loaded
+@sig (self) -> bool
+@source_file crates/concordia-rig/src/engine/library.rs
+@source_line 137
+
+---
+
+@fn RigLibrary.load
+@purpose Loads and binds every pair, taking skeletons from `skeleton`; failures are reported, never fatal
+@sig (db: AssetDb, pairs: set[(AssetRef, AssetRef)], units: dyn UnitCatalog, skeleton: SkeletonSource) -> (RigLibrary, Problems)
+@calls [RigLibrary.new, concordia-assets.AssetDb.load, BoundRig.compile, RigLibrary.insert]
+@source_file crates/concordia-rig/src/engine/library.rs
+@source_line 143
+
+---
+
+@type Problems
+@kind alias
+@purpose What loading skipped, one line each (the entities keep their input pose)
+@fields
+  (alias): [str]
+@source_file crates/concordia-rig/src/engine/library.rs
+@source_line 108
+
+---
+
+@type SkeletonSource
+@kind alias
+@purpose Where a library gets the skeleton of a skin (e.g. the play world's `AnimLibrary`, else the asset database)
+@fields
+  (alias): dyn fn(AssetDb, AssetRef) -> Result[Arc[Skeleton], str]
+@source_file crates/concordia-rig/src/engine/library.rs
+@source_line 112
+
+---
+
+@fn RigModule.importer
+@purpose The `*.rig.ron` importer, validating with this module's units (`[assets]` registers it)
+@sig (self) -> Arc[dyn Importer]
+@calls [concordia-rig.RigImporter.new]
+@source_file crates/concordia-rig/src/engine/module.rs
+@source_line 20
+
+---
+
+@fn RigModule.pose_source
+@purpose The edit-world pose source the renderer asks (`RenderModule::with_pose_source`)
+@sig (self) -> Arc[dyn PoseSource]
+@calls [RigPoseSource.new]
+@source_file crates/concordia-rig/src/engine/module.rs
+@source_line 25
+
+---
+
+@fn RigModule.refresh_edit
+@purpose Recompiles the edit world's rigs when they or the assets changed
+@sig (self, engine: Engine) -> None
+@calls [EditRigs.refresh]
+@source_file crates/concordia-rig/src/engine/module.rs
+@source_line 30
+
+---
+
+@fn RigModule.play_setup
+@purpose Loads the play world's rigs (fixed while it plays), gives Simulation rigs a rest pose and adds the processors;...
+@sig (self, engine: Engine, world: World) -> PlaySetup ! ApiError
+@calls [rig_pairs, concordia-terra.World.resource, concordia-api.Engine.registry_and_state_mut, RigLibrary.load, concordia-anim.load_skeleton, prepare_world, add_processors]
+@source_file crates/concordia-rig/src/engine/module.rs
+@source_line 36
+
+---
+
+@fn fingerprints
+@purpose One fingerprint per rig some Simulation instance runs: kind `rig`, named by its source path
+@sig (library: RigLibrary, pairs: dict[(AssetRef, AssetRef), bool], db: AssetDb) -> [Fingerprint]
+@calls [RigLibrary.get, BoundRig.hash, rig_name]
+@source_file crates/concordia-rig/src/engine/edit.rs
+@source_line 93
+
+---
+
+@fn rig_name
+@purpose A rig's source path, else its reference
+@sig (rig: AssetRef, db: AssetDb) -> str
+@calls [concordia-assets.AssetDb.path_of]
+@source_file crates/concordia-rig/src/engine/edit.rs
+@source_line 120
+
+---
+
+@fn one
+@sig () -> f32
+@source_file crates/concordia-rig/src/engine/instance.rs
+@source_line 57
+
+---
+
+@fn register_types
+@purpose Registers `RigInstance` (with `RigMode` and the rig's `Value`)
+@sig (registry: TypeRegistry) -> None ! RegistryError
+@calls [concordia-terra.register_component]
+@source_file crates/concordia-rig/src/engine/instance.rs
+@source_line 87
+
+---
+
+@fn rig_hash
+@purpose BLAKE3 hex of `rig`'s canonical text
+@sig (rig: Rig) -> str
+@calls [concordia-rig.write_rig]
+@source_file crates/concordia-rig/src/engine/library.rs
+@source_line 96
+
+---
+
+@fn rig_pairs
+@purpose The (rig, skin) pair of every rigged skinned entity in `world`, with whether any of its instances runs in Simulation...
+@sig (world: World) -> dict[(AssetRef, AssetRef), bool]
+@calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get]
+@source_file crates/concordia-rig/src/engine/library.rs
+@source_line 179
+
+---
+
+@fn prepare_world
+@purpose Prepares a play world for `library`'s rigs: `PresentedPose` is presentation-only (so the schedule check refuses...
+@sig (library: RigLibrary, world: World) -> None
+@calls [concordia-anim.register_presentation, insert_rest_poses]
+@source_file crates/concordia-rig/src/engine/processors.rs
+@source_line 31
+
+---
+
+@fn insert_rest_poses
+@purpose Gives every Simulation rig entity whose rig is loaded its skeleton's rest `Pose`, where missing (at play start, so...
+@sig (library: RigLibrary, world: World) -> None
+@calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get, rest_pose_for, concordia-terra.World.insert]
+@source_file crates/concordia-rig/src/engine/processors.rs
+@source_line 38
+
+---
+
+@fn rest_pose_for
+@purpose The rest pose of `instance`'s skeleton, when its rig is loaded (and, if `simulation`, it runs in Simulation mode)
+@sig (library: RigLibrary, instance: RigInstance?, skinned: Skinned?, simulation: bool) -> Pose?
+@calls [RigInstance.is_simulation, RigLibrary.get, BoundRig.skeleton, concordia-anim.Skeleton.rest_pose]
+@source_file crates/concordia-rig/src/engine/processors.rs
+@source_line 56
+
+---
+
+@fn add_processors
+@purpose Adds `rig.pose` and `rig.solve` to `FrameEnd`, and `rig.present.prepare` and `rig.present` to `Presentation`
+@sig (schedule: Schedule, library: Arc[RigLibrary]) -> None
+@calls [concordia-terra.Schedule.add_processor, give_rest_poses, solve_all, concordia-terra.Schedule.add_in, concordia-terra.system, prepare_presented, concordia-terra.FnSystem.before_if_present, present_all]
+@source_file crates/concordia-rig/src/engine/processors.rs
+@source_line 73
+
+---
+
+@fn give_rest_poses
+@purpose Queues a rest pose for each loaded Simulation rig that has none
+@sig (library: RigLibrary, view: View) -> None
+@calls [concordia-terra.View.query_filtered, concordia-terra.ViewQuery.for_each, rest_pose_for, concordia-terra.View.commands, concordia-terra.CommandBuffer.insert]
+@source_file crates/concordia-rig/src/engine/processors.rs
+@source_line 120
+
+---
+
+@fn ids_with
+@purpose Entities in the view that have `T`, sorted
+@sig [T: Component](view: View) -> set[EntityId]
+@calls [concordia-terra.View.query, concordia-terra.ViewQuery.for_each]
+@source_file crates/concordia-rig/src/engine/processors.rs
+@source_line 137
+
+---
+
+@fn solve_all
+@purpose Solves every due Simulation rig into its `Pose`, in parallel
+@sig (library: RigLibrary, view: View, ctx: SystemCtx) -> None
+@calls [ids_with, concordia-terra.View.query, concordia-terra.ViewQuery.par_for_each_due, RigLibrary.get, BoundRig.skeleton, concordia-anim.Skeleton.reset, BoundRig.solve]
+@source_file crates/concordia-rig/src/engine/processors.rs
+@source_line 149
+
+---
+
+@fn prepare_presented
+@purpose Gives each loaded Presentation rig a `PresentedPose` and takes it from Simulation rigs
+@sig (library: RigLibrary, world: World) -> None
+@calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get, rest_pose_for, concordia-anim.PresentedPose.from, concordia-terra.World.insert, concordia-terra.World.remove]
+@source_file crates/concordia-rig/src/engine/processors.rs
+@source_line 175
+
+---
+
+@fn present_all
+@purpose Solves every Presentation rig into its `PresentedPose`, in parallel: over the entity's `Pose` when it has one, else...
+@sig (library: RigLibrary, view: View, ctx: SystemCtx) -> None
+@calls [RigInstance.is_simulation, RigLibrary.get, BoundRig.skeleton, concordia-anim.Skeleton.rest_pose, BoundRig.solve, concordia-terra.View.query, concordia-terra.ViewQuery.par_for_each, concordia-terra.View.query_filtered]
+@source_file crates/concordia-rig/src/engine/processors.rs
+@source_line 204
