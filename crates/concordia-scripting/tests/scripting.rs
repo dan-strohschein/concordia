@@ -846,6 +846,61 @@ fn undo_and_redo_of_graph_apply_reload_its_module() {
 }
 
 #[test]
+fn an_undo_reload_is_logged_with_the_undoing_actor() {
+    let ring = Arc::new(LogRing::new(NonZeroUsize::new(256).unwrap()));
+    let subscriber = tracing_subscriber::registry().with(ring.layer());
+    tracing::subscriber::with_default(subscriber, || {
+        let mut p = Project::new(
+            1,
+            |dir| {
+                std::fs::create_dir_all(dir.join("graphs")).unwrap();
+                std::fs::write(dir.join("graphs/mover.graph.ron"), mover_graph(1)).unwrap();
+                vec![entry(dir, ScriptKind::Graph, "graphs/mover.graph.ron")]
+            },
+            |m| m,
+            Some(Arc::clone(&ring)),
+        );
+        let conv = "0193b0f2-0000-7000-8000-000000000007";
+        p.ok(
+            "graph.apply",
+            json!({"path": "graphs/mover.graph.ron", "edits": [{"SetValue": {"node": conv, "pin": "x", "value": {"Float": 1.0}}}]}),
+        );
+        p.ok("txn.undo", json!({"actor": "human:dan"}));
+        let records = p.ok("log.tail", json!({"level": "info"}))["records"].clone();
+        let reloads: Vec<&Value> = records
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["message"] == "script reloaded")
+            .collect();
+        assert_eq!(reloads.len(), 2, "the apply and the undo: {records}");
+        assert_eq!(reloads[0]["fields"]["actor"], "agent:test");
+        assert_eq!(reloads[1]["fields"]["actor"], "human:dan");
+    });
+}
+
+#[test]
+fn a_graph_edit_that_fails_its_check_keeps_the_last_good_version_running() {
+    let mut p = graph_project();
+    let e = p.spawn(json!({"Transform": {"translation": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]}, "graph.mover.Vars": {}}));
+    p.step(30);
+    let add = "0193b0f2-0000-7000-8000-000000000008";
+    let broken = p.ok(
+        "graph.apply",
+        json!({"path": "graphs/mover.graph.ron", "edits": [{"Disconnect": {"to": add, "to_pin": "b"}}]}),
+    );
+    assert_eq!(broken["ok"], false, "{broken}");
+    assert_eq!(broken["reloaded"], false);
+    assert!(broken["reload_error"].is_null(), "{broken}");
+    p.step(30);
+    assert!(
+        (y(&mut p, &e) - 1.0).abs() < 1e-4,
+        "still moving: {}",
+        y(&mut p, &e)
+    );
+}
+
+#[test]
 fn graph_paths_must_be_graph_files_in_the_project() {
     let mut p = empty_graph_project();
     for bad in ["../x.graph.ron", "graphs/x.ron", "/tmp/x.graph.ron"] {

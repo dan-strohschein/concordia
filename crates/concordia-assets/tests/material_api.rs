@@ -390,3 +390,59 @@ fn undo_of_a_document_edit_reimports_it() {
     fx.ok("txn.redo", json!({}));
     assert_eq!(served(&mut fx, &id), after, "the redo re-imported it");
 }
+
+#[test]
+fn reimported_documents_are_published_with_the_actor_that_changed_each() {
+    let dir = tempfile::tempdir().unwrap();
+    let module = Arc::new(AssetsModule::new(dir.path()));
+    let mut config = EngineConfig::new(dir.path());
+    config.threads = NonZeroUsize::MIN;
+    config.modules = vec![module.clone()];
+    let mut engine = Engine::new(config).unwrap();
+    let session = engine.open_session();
+    let mut fx = Fixture {
+        engine,
+        session,
+        dir,
+    };
+    let seen: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let sink = Arc::clone(&seen);
+    fx.engine.set_event_sink(
+        fx.session,
+        Box::new(move |event| sink.lock().unwrap().push(event)),
+    );
+    fx.write(PATH, M1_TEXT);
+    fx.write("b.material.ron", M1_TEXT);
+    fx.ok("asset.import", json!({"path": PATH}));
+    fx.ok("asset.import", json!({"path": "b.material.ron"}));
+    fx.ok("events.subscribe", json!({"topics": ["asset"]}));
+    let change = |path: &str, actor: &str| concordia_command::DocumentChange {
+        path: path.to_owned(),
+        actor: actor.parse().unwrap(),
+    };
+    use concordia_api::EngineModule;
+    module.documents_changed(
+        &mut fx.engine,
+        &[change(PATH, "agent:a"), change("b.material.ron", "human:b")],
+    );
+    let mut events: Vec<(String, String)> = seen
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            let p = &e["params"];
+            (
+                p["path"].as_str().unwrap().to_owned(),
+                p["actor"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    events.sort();
+    assert_eq!(
+        events,
+        [
+            ("b.material.ron".to_owned(), "human:b".to_owned()),
+            (PATH.to_owned(), "agent:a".to_owned()),
+        ]
+    );
+}

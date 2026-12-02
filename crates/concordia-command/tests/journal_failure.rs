@@ -65,7 +65,11 @@ fn journal_write_failures_put_documents_back_and_report_them() {
     let err = fx.log.commit(&mut fx.world, &mut fx.reg).unwrap_err();
     limit_file_size(None);
     assert!(matches!(err, CommandError::Journal(_)), "{err:?}");
-    assert_eq!(docs.read(PATH).unwrap(), None, "the commit's edit was put back");
+    assert_eq!(
+        docs.read(PATH).unwrap(),
+        None,
+        "the commit's edit was put back"
+    );
     assert_eq!(changed(&mut fx), [PATH], "and the revert is reported");
 
     // Undo: reverted, journal refuses, re-applied; nothing to report.

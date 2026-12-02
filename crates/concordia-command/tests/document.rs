@@ -347,7 +347,11 @@ fn changed_documents_are_reported_with_their_actor() {
         .begin(&fx.world, author("agent:txn"), "try", &mut fx.ids)
         .unwrap();
     fx.log
-        .apply(&mut fx.world, &mut fx.reg, edit_at(OTHER, None, Some("Rig()\n")))
+        .apply(
+            &mut fx.world,
+            &mut fx.reg,
+            edit_at(OTHER, None, Some("Rig()\n")),
+        )
         .unwrap();
     assert_eq!(paths(&mut fx), [(OTHER.to_owned(), "agent:txn".to_owned())]);
     fx.log.abort(&mut fx.world, &mut fx.reg, "aborted").unwrap();
@@ -447,7 +451,11 @@ fn a_failed_op_whose_rollback_is_refused_reports_the_file() {
         .begin(&fx.world, author("agent:rigger"), "rig setup", &mut fx.ids)
         .unwrap();
     fx.log
-        .apply(&mut fx.world, &mut fx.reg, edit_at(OTHER, None, Some("Rig()\n")))
+        .apply(
+            &mut fx.world,
+            &mut fx.reg,
+            edit_at(OTHER, None, Some("Rig()\n")),
+        )
         .unwrap();
     docs.write(OTHER, Some("made outside")).unwrap();
     let missing = fx.entity_id();
@@ -455,7 +463,11 @@ fn a_failed_op_whose_rollback_is_refused_reports_the_file() {
         .log
         .apply(&mut fx.world, &mut fx.reg, common::set_pos(missing, 1.0))
         .unwrap_err();
-    assert_eq!(conflict_path(&err), OTHER, "the refused rollback, not the op: {err}");
+    assert_eq!(
+        conflict_path(&err),
+        OTHER,
+        "the refused rollback, not the op: {err}"
+    );
     assert!(fx.log.open_txn().is_some(), "still open and whole");
 }
 
