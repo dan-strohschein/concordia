@@ -1,0 +1,414 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-rig/unit
+@lang rust
+@version 0.0.0
+@purpose Unit descriptors (12.1) and the `RigUnit` trait (12.2): each unit's fields, outputs, purity and invertibility as...
+@depends [concordia-anim, concordia-rig, concordia-rig/program]
+@aid_version 0.2
+
+---
+
+@type GetBone
+@kind struct
+@purpose `GetBone`: a bone's transform in a space
+@fields
+  desc: UnitDescriptor
+  bone: usize
+  space: PoseSpace
+@methods descriptor, evaluate
+@implements [RigUnit]
+@source_file crates/concordia-rig/src/unit/core_units.rs
+@source_line 9
+
+---
+
+@fn GetBone.descriptor
+@sig (self) -> UnitDescriptor
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/core_units.rs
+@source_line 50
+
+---
+
+@fn GetBone.evaluate
+@sig (self, _inputs: [Operand], outputs: [Register], frame: RigFrame) -> None
+@calls [concordia-rig/program.RigFrame.bone, give]
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/core_units.rs
+@source_line 54
+
+---
+
+@type SetBone
+@kind struct
+@purpose `SetBone`: a bone moved toward a transform by weight
+@fields
+  desc: UnitDescriptor
+  bone: usize
+  space: PoseSpace
+  propagate: bool
+@methods descriptor, evaluate
+@implements [RigUnit]
+@source_file crates/concordia-rig/src/unit/core_units.rs
+@source_line 16
+
+---
+
+@fn SetBone.descriptor
+@sig (self) -> UnitDescriptor
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/core_units.rs
+@source_line 61
+
+---
+
+@fn SetBone.evaluate
+@sig (self, inputs: [Operand], _outputs: [Register], frame: RigFrame) -> None
+@calls [concordia-rig/program.RigFrame.transform, pin, concordia-rig/program.RigFrame.f32, concordia-rig/program.RigFrame.set_bone]
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/core_units.rs
+@source_line 65
+
+---
+
+@type GetControl
+@kind struct
+@purpose `GetControl`: a control's value (component space for spatial kinds)
+@fields
+  desc: UnitDescriptor
+  control: usize
+@methods descriptor, evaluate
+@implements [RigUnit]
+@source_file crates/concordia-rig/src/unit/core_units.rs
+@source_line 24
+
+---
+
+@fn GetControl.descriptor
+@sig (self) -> UnitDescriptor
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/core_units.rs
+@source_line 73
+
+---
+
+@fn GetControl.evaluate
+@sig (self, _inputs: [Operand], outputs: [Register], frame: RigFrame) -> None
+@calls [concordia-rig/program.RigFrame.control_component, give]
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/core_units.rs
+@source_line 77
+
+---
+
+@type SetControl
+@kind struct
+@purpose `SetControl`: a control's value from a component-space input
+@fields
+  desc: UnitDescriptor
+  control: usize
+@methods descriptor, evaluate
+@implements [RigUnit]
+@source_file crates/concordia-rig/src/unit/core_units.rs
+@source_line 30
+
+---
+
+@fn SetControl.descriptor
+@sig (self) -> UnitDescriptor
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/core_units.rs
+@source_line 84
+
+---
+
+@fn SetControl.evaluate
+@sig (self, inputs: [Operand], _outputs: [Register], frame: RigFrame) -> None
+@calls [concordia-rig/program.RigFrame.value, pin, concordia-rig/program.RigFrame.store_control]
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/core_units.rs
+@source_line 88
+
+---
+
+@type SetControlFromBone
+@kind struct
+@purpose `SetControlFromBone`: a control from a bone's component transform
+@fields
+  desc: UnitDescriptor
+  control: usize
+  kind: ControlValue
+  bone: usize
+@methods descriptor, evaluate
+@implements [RigUnit]
+@source_file crates/concordia-rig/src/unit/core_units.rs
+@source_line 36
+
+---
+
+@fn SetControlFromBone.descriptor
+@sig (self) -> UnitDescriptor
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/core_units.rs
+@source_line 96
+
+---
+
+@fn SetControlFromBone.evaluate
+@sig (self, _inputs: [Operand], _outputs: [Register], frame: RigFrame) -> None
+@calls [concordia-rig/program.RigFrame.bone, concordia-rig/program.RigFrame.store_control]
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/core_units.rs
+@source_line 100
+
+---
+
+@type GetParam
+@kind struct
+@purpose `GetParam`: a parameter's value
+@fields
+  desc: UnitDescriptor
+  param: usize
+@methods descriptor, evaluate
+@implements [RigUnit]
+@source_file crates/concordia-rig/src/unit/core_units.rs
+@source_line 44
+
+---
+
+@fn GetParam.descriptor
+@sig (self) -> UnitDescriptor
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/core_units.rs
+@source_line 112
+
+---
+
+@fn GetParam.evaluate
+@sig (self, _inputs: [Operand], outputs: [Register], frame: RigFrame) -> None
+@calls [concordia-rig/program.RigFrame.param_value, give]
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/core_units.rs
+@source_line 116
+
+---
+
+@type Remap
+@kind struct
+@purpose `Remap`: a number mapped linearly from one range to another, optionally clamped
+@fields
+  desc: UnitDescriptor
+  clamp: bool
+@methods descriptor, evaluate
+@implements [RigUnit]
+@source_file crates/concordia-rig/src/unit/math_units.rs
+@source_line 80
+
+---
+
+@fn Remap.descriptor
+@sig (self) -> UnitDescriptor
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/math_units.rs
+@source_line 86
+
+---
+
+@fn Remap.evaluate
+@sig (self, inputs: [Operand], outputs: [Register], frame: RigFrame) -> None
+@calls [concordia-rig/program.RigFrame.f32, pin, give]
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/math_units.rs
+@source_line 90
+
+---
+
+@type QuatFromEuler
+@kind struct
+@purpose `QuatFromEuler`: Euler angles in degrees, applied about the fixed axes in `order`
+@fields
+  desc: UnitDescriptor
+  order: EulerOrder
+@methods descriptor, evaluate
+@implements [RigUnit]
+@source_file crates/concordia-rig/src/unit/math_units.rs
+@source_line 108
+
+---
+
+@fn QuatFromEuler.descriptor
+@sig (self) -> UnitDescriptor
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/math_units.rs
+@source_line 114
+
+---
+
+@fn QuatFromEuler.evaluate
+@sig (self, inputs: [Operand], outputs: [Register], frame: RigFrame) -> None
+@calls [concordia-rig/program.RigFrame.vec3, pin, give, euler]
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/math_units.rs
+@source_line 118
+
+---
+
+@trait RigUnit
+@purpose A rig unit: what it takes and gives, and how it runs
+@extends Send, Sync
+@requires
+  fn descriptor(self) -> UnitDescriptor
+  fn evaluate(self, inputs: [Operand], outputs: [Register], frame: RigFrame) -> None
+@implementors [GetBone, SetBone, GetControl, SetControl, SetControlFromBone, GetParam, Remap, QuatFromEuler]
+@source_file crates/concordia-rig/src/unit/rig_unit.rs
+@source_line 23
+
+---
+
+@fn RigUnit.descriptor
+@purpose Its fields, outputs, purity and invertibility
+@sig (self) -> UnitDescriptor
+@source_file crates/concordia-rig/src/unit/rig_unit.rs
+@source_line 25
+
+---
+
+@fn RigUnit.evaluate
+@purpose Runs it once: reads `inputs` through `frame`, writes `outputs`, bones or controls
+@sig (self, inputs: [Operand], outputs: [Register], frame: RigFrame) -> None
+@source_file crates/concordia-rig/src/unit/rig_unit.rs
+@source_line 28
+
+---
+
+@fn value
+@sig (frame: RigFrame, inputs: [Operand], k: usize) -> Value
+@calls [concordia-rig/program.RigFrame.value, pin]
+@source_file crates/concordia-rig/src/unit/math_units.rs
+@source_line 124
+
+---
+
+@fn add
+@sig (a: Value, b: Value) -> Value
+@source_file crates/concordia-rig/src/unit/math_units.rs
+@source_line 128
+
+---
+
+@fn sub
+@sig (a: Value, b: Value) -> Value
+@source_file crates/concordia-rig/src/unit/math_units.rs
+@source_line 136
+
+---
+
+@fn mul
+@sig (a: Value, b: Value) -> Value
+@calls [compose]
+@source_file crates/concordia-rig/src/unit/math_units.rs
+@source_line 144
+
+---
+
+@fn lerp
+@sig (a: Value, b: Value, t: f32) -> Value
+@calls [concordia-anim.blend_transform]
+@source_file crates/concordia-rig/src/unit/math_units.rs
+@source_line 154
+
+---
+
+@fn unit_weight
+@sig (w: f32) -> f32
+@source_file crates/concordia-rig/src/unit/math_units.rs
+@source_line 164
+
+---
+
+@fn axis_angle
+@sig (axis: Vec3, degrees: f32) -> Quat
+@source_file crates/concordia-rig/src/unit/math_units.rs
+@source_line 168
+
+---
+
+@fn euler
+@purpose `degrees` (about x, y and z) applied about the fixed axes, the order's first letter first
+@sig (degrees: Vec3, order: EulerOrder) -> Quat
+@source_file crates/concordia-rig/src/unit/math_units.rs
+@source_line 178
+
+---
+
+@fn compose
+@sig (parent: Transform, child: Transform) -> Transform
+@calls [concordia-anim.matrix_transform, concordia-anim.transform_matrix]
+@source_file crates/concordia-rig/src/unit/math_units.rs
+@source_line 194
+
+---
+
+@fn invert
+@sig (t: Transform) -> Transform
+@calls [concordia-rig/program.inverse, concordia-anim.transform_matrix]
+@source_file crates/concordia-rig/src/unit/math_units.rs
+@source_line 198
+
+---
+
+@fn project_on_plane
+@sig (v: Vec3, normal: Vec3) -> Vec3
+@source_file crates/concordia-rig/src/unit/math_units.rs
+@source_line 202
+
+---
+
+@fn pin
+@purpose Input `k` of a unit (absent if the unit has fewer)
+@sig (inputs: [Operand], k: usize) -> Operand
+@source_file crates/concordia-rig/src/unit/rig_unit.rs
+@source_line 32
+
+---
+
+@fn give
+@purpose Writes a unit's first output, if it has one
+@sig (frame: RigFrame, outputs: [Register], value: Value) -> None
+@calls [concordia-rig/program.RigFrame.set_output]
+@source_file crates/concordia-rig/src/unit/rig_unit.rs
+@source_line 37
+
+---
+
+@fn instantiate
+@purpose Builds unit `name` of the rig, with its settings resolved against `binding`; custom units come from `catalog`
+@sig (name: str, unit: Unit, binding: Binding, catalog: dyn UnitCatalog) -> Arc[dyn RigUnit] ! RigError
+@calls [concordia-rig.UnitCatalog.custom_unit, no_evaluator, concordia-rig.builtin, concordia-rig.Unit.variant_name, build_core, build_math]
+@source_file crates/concordia-rig/src/unit/rig_unit.rs
+@source_line 45
+
+---
+
+@fn build_core
+@purpose A core unit (bones, controls, parameters), or `None` for other units
+@sig (unit: Unit, desc: UnitDescriptor, binding: Binding) -> Arc[dyn RigUnit]? ! RigError
+@calls [concordia-rig/program.Binding.control, concordia-rig/program.unresolved, concordia-rig/program.Binding.bone, concordia-rig/program.Binding.param]
+@source_file crates/concordia-rig/src/unit/rig_unit.rs
+@source_line 75
+
+---
+
+@fn build_math
+@purpose A math unit, or `None` for other units
+@sig (unit: Unit, desc: UnitDescriptor) -> Arc[dyn RigUnit]?
+@source_file crates/concordia-rig/src/unit/rig_unit.rs
+@source_line 128
+
+---
+
+@fn no_evaluator
+@sig (unit: str, kind: str, fix: str) -> RigError
+@source_file crates/concordia-rig/src/unit/rig_unit.rs
+@source_line 156

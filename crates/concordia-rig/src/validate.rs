@@ -10,7 +10,7 @@ use crate::format::Rig;
 use crate::unit::{BuiltinUnits, UnitCatalog};
 
 mod checks;
-mod types;
+pub(crate) mod types;
 
 use checks::Checker;
 use types::Types;

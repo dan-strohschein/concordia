@@ -14,7 +14,7 @@
 @type str
 @value "anim.attach"
 @source_file crates/concordia-anim/src/attach.rs
-@source_line 20
+@source_line 19
 
 ---
 
@@ -96,7 +96,7 @@
   bone: str — The bone's name (a joint of the parent's skeleton)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-anim/src/attach.rs
-@source_line 27
+@source_line 26
 
 ---
 
@@ -1312,7 +1312,7 @@
 @methods lerp, blend_toward
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-anim/src/pose.rs
-@source_line 13
+@source_line 14
 
 ---
 
@@ -1321,7 +1321,7 @@
 @sig (self, to: Pose, alpha: f32) -> Pose ! AnimError
 @calls [blend_transform]
 @source_file crates/concordia-anim/src/pose.rs
-@source_line 20
+@source_line 21
 
 ---
 
@@ -1330,7 +1330,7 @@
 @sig (mut self, to: Pose, weight: f32, mask: [bool]?) -> None
 @calls [blend_transform]
 @source_file crates/concordia-anim/src/pose.rs
-@source_line 37
+@source_line 38
 
 ---
 
@@ -1356,7 +1356,7 @@
   joints: [Joint]
   order: [usize]
   mesh: Mat4
-@methods new, with_mesh, mesh, palette, skin_matrices, entity_space, from_skin, len, is_empty, joints, order, index_of, rest_pose, reset, model_space, entity_matrix, joint_local, joint_palette, check
+@methods new, with_mesh, mesh, palette, skin_matrices, entity_space, from_skin, len, is_empty, joints, order, index_of, rest_pose, reset, model_space, entity_matrix, joint_local, joint_matrix, joint_palette, check
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-anim/src/skeleton.rs
 @source_line 34
@@ -1502,9 +1502,18 @@
 @fn Skeleton.joint_local
 @purpose Joint `j`'s transform relative to its parent joint: the fixed offset, then the pose
 @sig (self, j: usize, pose: Pose) -> Mat4
-@calls [local]
+@calls [transform_matrix]
 @source_file crates/concordia-anim/src/skeleton.rs
 @source_line 178
+
+---
+
+@fn Skeleton.joint_matrix
+@purpose Joint `j`'s matrix relative to its parent joint for local transform `local` (the fixed offset, then `local`); `None`...
+@sig (self, j: usize, local: Transform) -> Mat4?
+@calls [transform_matrix]
+@source_file crates/concordia-anim/src/skeleton.rs
+@source_line 184
 
 ---
 
@@ -1513,7 +1522,7 @@
 @sig (self, model: [Mat4], mesh: Mat4) -> [Mat4]
 @calls [Skeleton.len]
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 183
+@source_line 189
 
 ---
 
@@ -1522,7 +1531,7 @@
 @sig (self, pose: Pose) -> None ! AnimError
 @calls [Skeleton.len]
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 194
+@source_line 200
 
 ---
 
@@ -1535,7 +1544,7 @@
   local: dict[EntityId, Transform]
 @methods of, ancestors, matrix
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 261
+@source_line 262
 
 ---
 
@@ -1543,7 +1552,7 @@
 @sig (prefab: PrefabDoc) -> Nodes ! AnimError
 @calls [concordia-reflect.DynReflect.as_any]
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 268
+@source_line 269
 
 ---
 
@@ -1551,14 +1560,14 @@
 @purpose `id`'s ancestors from its parent up, stopping before the root; an error on a cycle
 @sig (self, id: EntityId) -> [EntityId] ! AnimError
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 290
+@source_line 291
 
 ---
 
 @fn Nodes.matrix
 @sig (self, id: EntityId) -> Mat4
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 305
+@source_line 306
 
 ---
 
@@ -1702,16 +1711,16 @@
 @sig (schedule: Schedule, library: Arc[AnimLibrary]) -> None
 @calls [concordia-terra.Schedule.add_processor, attach_all]
 @source_file crates/concordia-anim/src/attach.rs
-@source_line 33
+@source_line 32
 
 ---
 
 @fn attach_all
 @purpose Every attachment's bone transform, written to its `Transform`; ones that can't be placed keep theirs and are logged...
 @sig (library: AnimLibrary, warned: Mutex[set[EntityId]], view: View) -> None
-@calls [attachments, concordia-terra.View.query, concordia-terra.ViewQuery.for_each_of, AnimLibrary.skeleton, Skeleton.index_of, Skeleton.entity_matrix, attach::transform_of, warn_unplaced]
+@calls [attachments, concordia-terra.View.query, concordia-terra.ViewQuery.for_each_of, AnimLibrary.skeleton, Skeleton.index_of, Skeleton.entity_matrix, matrix_transform, warn_unplaced]
 @source_file crates/concordia-anim/src/attach.rs
-@source_line 51
+@source_line 50
 
 ---
 
@@ -1720,7 +1729,7 @@
 @sig (view: View) -> dict[EntityId, [(EntityId, str)]]
 @calls [concordia-terra.View.query, concordia-terra.ViewQuery.for_each]
 @source_file crates/concordia-anim/src/attach.rs
-@source_line 78
+@source_line 77
 
 ---
 
@@ -1728,15 +1737,7 @@
 @purpose Logs each attachment that couldn't be placed (no such bone, or a parent without a pose), once
 @sig (wanted: dict[EntityId, [(EntityId, str)]], placed: dict[EntityId, Transform], warned: Mutex[set[EntityId]]) -> None
 @source_file crates/concordia-anim/src/attach.rs
-@source_line 87
-
----
-
-@fn attach::transform_of
-@purpose A matrix as a transform (rotation normalized)
-@sig (m: Mat4) -> Transform
-@source_file crates/concordia-anim/src/attach.rs
-@source_line 105
+@source_line 86
 
 ---
 
@@ -2057,7 +2058,7 @@
 @fn bones
 @purpose Every bone's local, model and world transform
 @sig (skeleton: Skeleton, pose: Pose, at: Mat4) -> [BoneReport] ! ApiError
-@calls [Skeleton.model_space, concordia-api.ApiError.new, Skeleton.mesh, Skeleton.joints, methods::transform_of]
+@calls [Skeleton.model_space, concordia-api.ApiError.new, Skeleton.mesh, Skeleton.joints, matrix_transform]
 @source_file crates/concordia-anim/src/methods.rs
 @source_line 205
 
@@ -2096,18 +2097,11 @@
 
 ---
 
-@fn methods::transform_of
-@sig (m: Mat4) -> Transform
-@source_file crates/concordia-anim/src/methods.rs
-@source_line 347
-
----
-
 @fn invalid
 @sig (message: str) -> ApiError
 @calls [concordia-api.ApiError.new, concordia-api.ApiError.at]
 @source_file crates/concordia-anim/src/methods.rs
-@source_line 356
+@source_line 347
 
 ---
 
@@ -2137,7 +2131,23 @@
 @purpose `w` of the way from transform `a` to `b`: lerp, shortest-path slerp, lerp (shared with `concordia-rig`, R17)
 @sig (a: Transform, b: Transform, w: f32) -> Transform
 @source_file crates/concordia-anim/src/pose.rs
-@source_line 48
+@source_line 49
+
+---
+
+@fn transform_matrix
+@purpose A transform as a matrix: scale, then rotation, then translation
+@sig (t: Transform) -> Mat4
+@source_file crates/concordia-anim/src/pose.rs
+@source_line 58
+
+---
+
+@fn matrix_transform
+@purpose A matrix as a transform (rotation normalized; shear is lost)
+@sig (m: Mat4) -> Transform
+@source_file crates/concordia-anim/src/pose.rs
+@source_line 63
 
 ---
 
@@ -2204,18 +2214,10 @@
 
 ---
 
-@fn local
-@purpose A transform as a matrix
-@sig (t: Transform) -> Mat4
-@source_file crates/concordia-anim/src/skeleton.rs
-@source_line 207
-
----
-
 @fn check_names
 @sig (joints: [Joint]) -> None ! AnimError
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 211
+@source_line 212
 
 ---
 
@@ -2224,14 +2226,14 @@
 @sig (joints: [Joint]) -> [usize] ! AnimError
 @calls [depth]
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 228
+@source_line 229
 
 ---
 
 @fn depth
 @sig (joints: [Joint], j: usize) -> usize ! AnimError
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 239
+@source_line 240
 
 ---
 
@@ -2240,7 +2242,7 @@
 @sig (skin: SkinData, j: usize, nodes: Nodes) -> Joint ! AnimError
 @calls [Nodes.ancestors, Nodes.matrix]
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 311
+@source_line 312
 
 ---
 
@@ -2249,7 +2251,7 @@
 @sig (prefab: PrefabDoc, id: EntityId) -> Mat4 ! AnimError
 @calls [Nodes.of, Nodes.ancestors, Nodes.matrix]
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 341
+@source_line 342
 
 ---
 
@@ -2258,7 +2260,7 @@
 @sig (prefab: PrefabDoc, skin: AssetRef) -> Mat4 ! AnimError
 @calls [Nodes.of, concordia-reflect.DynReflect.as_any, Nodes.ancestors, model_matrix]
 @source_file crates/concordia-anim/src/skeleton.rs
-@source_line 360
+@source_line 361
 
 ---
 

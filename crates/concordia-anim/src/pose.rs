@@ -1,5 +1,6 @@
 //! `Pose`: every bone's local transform for one character (hashed simulation state, ADR-0074).
 
+use concordia_core::math::Mat4;
 use concordia_reflect::Reflect;
 
 use crate::error::AnimError;
@@ -50,5 +51,20 @@ pub fn blend_transform(a: &Transform, b: &Transform, w: f32) -> Transform {
         translation: a.translation.lerp(b.translation, w),
         rotation: a.rotation.slerp(b.rotation, w),
         scale: a.scale.lerp(b.scale, w),
+    }
+}
+
+/// A transform as a matrix: scale, then rotation, then translation.
+pub fn transform_matrix(t: &Transform) -> Mat4 {
+    Mat4::from_scale_rotation_translation(t.scale, t.rotation, t.translation)
+}
+
+/// A matrix as a transform (rotation normalized; shear is lost).
+pub fn matrix_transform(m: Mat4) -> Transform {
+    let (scale, rotation, translation) = m.to_scale_rotation_translation();
+    Transform {
+        translation,
+        rotation: rotation.normalize(),
+        scale,
     }
 }

@@ -1,15 +1,22 @@
-//! Unit descriptors (12.1): each unit's fields, outputs, purity and invertibility, as data that
-//! validation reads now and the `RigUnit` trait returns later (12.2, 12.7).
+//! Unit descriptors (12.1) and the `RigUnit` trait (12.2): each unit's fields, outputs, purity
+//! and invertibility as data, which validation reads and every unit's `descriptor()` returns.
 //!
 //! A unit's docs come from the reflected `Unit` variant, so the format and the catalogue agree.
 
 use std::collections::BTreeMap;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use concordia_reflect::{Reflect, Shape, VariantShape};
 use serde::{Deserialize, Serialize};
 
 use crate::format::{ControlValue, Unit};
+
+mod core_units;
+mod math_units;
+mod rig_unit;
+
+pub use rig_unit::RigUnit;
+pub(crate) use rig_unit::instantiate;
 
 /// Whether a unit has side effects.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -195,6 +202,12 @@ impl UnitDescriptor {
 pub trait UnitCatalog {
     /// The descriptor of custom unit `name` (`<module>/<name>`), if registered.
     fn custom(&self, name: &str) -> Option<UnitDescriptor>;
+
+    /// The implementation of custom unit `name`, which the compiler runs (none: it can be
+    /// validated but not compiled).
+    fn custom_unit(&self, _name: &str) -> Option<Arc<dyn RigUnit>> {
+        None
+    }
 }
 
 /// A catalogue with no custom units.

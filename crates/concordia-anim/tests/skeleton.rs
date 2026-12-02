@@ -5,6 +5,7 @@ mod common;
 use common::{Project, close, joint};
 use concordia_anim::{Pose, Skeleton, model_matrix};
 use concordia_core::math::{Mat4, Quat, Vec3};
+use concordia_scene::builtin::Transform;
 
 #[test]
 fn skeleton_orders_parents_before_children() {
@@ -88,6 +89,36 @@ fn model_space_chains_parents_offsets_and_locals() {
         skeleton.model_space(&short).is_err(),
         "a pose of the wrong size"
     );
+}
+
+#[test]
+fn joint_matrix_is_the_offset_then_the_local_transform() {
+    let mut joints = vec![
+        joint("root", None, Vec3::ZERO),
+        joint("tip", Some(0), Vec3::ZERO),
+    ];
+    joints[1].offset = Mat4::from_translation(Vec3::new(1.0, 0.0, 0.0));
+    let skeleton = Skeleton::new(joints).unwrap();
+    let local = Transform {
+        translation: Vec3::new(0.5, 0.0, 0.0),
+        rotation: Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
+        scale: Vec3::ONE,
+    };
+    let m = skeleton.joint_matrix(1, &local).unwrap();
+    // offset · local: the local translation (0.5, 0, 0) lands at (1.5, 0, 0), and x turns to y.
+    // (local · offset would put the origin at (0.5, 1, 0).)
+    assert!(close(
+        m.transform_point3(Vec3::ZERO),
+        Vec3::new(1.5, 0.0, 0.0),
+        1e-6
+    ));
+    assert!(close(m.transform_vector3(Vec3::X), Vec3::Y, 1e-6));
+    // It is the factor model_space chains: the tip's model matrix is the root's times it.
+    let mut pose = skeleton.rest_pose();
+    pose.bones[1] = local;
+    let model = skeleton.model_space(&pose).unwrap();
+    assert_eq!(model[1], model[0] * m);
+    assert_eq!(skeleton.joint_matrix(2, &local), None, "a bad joint");
 }
 
 /// At rest, every skinning matrix is the identity: the mesh is drawn where it was bound.

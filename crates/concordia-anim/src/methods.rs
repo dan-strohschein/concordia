@@ -18,7 +18,7 @@ use crate::graph::{BoundGraph, Node};
 use crate::graph_player::{AnimGraphPlayer, AnimGraphState, NodeState};
 use crate::library::AnimLibrary;
 use crate::player::AnimPlayer;
-use crate::pose::Pose;
+use crate::pose::{Pose, matrix_transform};
 use crate::skeleton::Skeleton;
 
 /// Inspect an animated character in the running game: every bone's local, model and world
@@ -215,8 +215,8 @@ fn bones(skeleton: &Skeleton, pose: &Pose, at: Mat4) -> Result<Vec<BoneReport>, 
             name: joint.name.clone(),
             parent: joint.parent.map(|p| joints[p].name.clone()),
             local: pose.bones[j],
-            model: transform_of(model[j]),
-            world: transform_of(at * to_entity * model[j]),
+            model: matrix_transform(model[j]),
+            world: matrix_transform(at * to_entity * model[j]),
         })
         .collect())
 }
@@ -341,15 +341,6 @@ fn effective(name: &str, default: &Parameter, player: &AnimGraphPlayer) -> Param
         Parameter::Int(v) => Parameter::Int(player.ints.get(name).copied().unwrap_or(*v)),
         Parameter::Bool(v) => Parameter::Bool(player.bools.get(name).copied().unwrap_or(*v)),
         Parameter::Trigger => Parameter::Trigger,
-    }
-}
-
-fn transform_of(m: Mat4) -> Transform {
-    let (scale, rotation, translation) = m.to_scale_rotation_translation();
-    Transform {
-        translation,
-        rotation: rotation.normalize(),
-        scale,
     }
 }
 

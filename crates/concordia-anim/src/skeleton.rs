@@ -12,7 +12,7 @@ use concordia_scene::PrefabDoc;
 use concordia_scene::builtin::{Parent, Transform};
 
 use crate::error::AnimError;
-use crate::pose::Pose;
+use crate::pose::{Pose, transform_matrix};
 
 /// One joint as given to [`Skeleton::new`].
 #[derive(Debug, Clone, PartialEq)]
@@ -176,7 +176,13 @@ impl Skeleton {
 
     /// Joint `j`'s transform relative to its parent joint: the fixed offset, then the pose.
     fn joint_local(&self, j: usize, pose: &Pose) -> Mat4 {
-        self.joints[j].offset * local(&pose.bones[j])
+        self.joints[j].offset * transform_matrix(&pose.bones[j])
+    }
+
+    /// Joint `j`'s matrix relative to its parent joint for local transform `local` (the fixed
+    /// offset, then `local`); `None` for a bad joint. A joint's model matrix is its parent's times this.
+    pub fn joint_matrix(&self, j: usize, local: &Transform) -> Option<Mat4> {
+        Some(self.joints.get(j)?.offset * transform_matrix(local))
     }
 
     /// Skinning matrices: mesh space → posed mesh space, given the mesh entity's model matrix.
@@ -201,11 +207,6 @@ impl Skeleton {
             })
         }
     }
-}
-
-/// A transform as a matrix.
-pub(crate) fn local(t: &Transform) -> Mat4 {
-    Mat4::from_scale_rotation_translation(t.scale, t.rotation, t.translation)
 }
 
 fn check_names(joints: &[Joint]) -> Result<(), AnimError> {
@@ -303,7 +304,7 @@ impl Nodes {
     }
 
     fn matrix(&self, id: EntityId) -> Mat4 {
-        self.local.get(&id).map_or(Mat4::IDENTITY, local)
+        self.local.get(&id).map_or(Mat4::IDENTITY, transform_matrix)
     }
 }
 
