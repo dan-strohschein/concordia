@@ -2031,7 +2031,8 @@ impl Renderer {
         // Casting particles move every frame: their cascades' layers are drawn again each frame.
         let reuse =
             shadow_key.is_some() && self.shadow_key == shadow_key && particle_bounds.is_empty();
-        self.shadow_key = shadow_key;
+        // Layers holding this frame's particles are no shadows a later frame may reuse.
+        self.shadow_key = shadow_key.filter(|_| particle_bounds.is_empty());
         self.stats.shadows_cached = reuse;
         let cascades = match reuse {
             true => &[][..],

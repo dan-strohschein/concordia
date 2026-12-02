@@ -1071,6 +1071,44 @@ fn moving_particles_redraw_their_cascade_shadows() {
     }
 }
 
+/// Particle shadows stay in their frame (M10 10.9: CSM reused cascades whose layers still held the
+/// play world's smoke): a frame of the scene without its smoke (the edit world) right after one with
+/// it (play) is lit as a renderer that never saw the smoke lights it, and the smoke then shades as
+/// fully as ever (VSM and CSM). Glass out of view, above the smoke (so the casters' bounds and the
+/// cascades are the same with and without it) and shadowing off the floor, keeps the sun's layer.
+#[test]
+fn particle_shadows_leave_no_trace_in_the_next_frame() {
+    let one = concordia_material::blended_transmittance(
+        Vec3::new(SMOKE[0], SMOKE[1], SMOKE[2]),
+        SMOKE[3],
+    );
+    let edit = || floor_scene(&[(4.0, 6.0, glass([1.0; 3], 0.5))], true);
+    let play = |casts| smoky(edit(), casts, Vec3::ZERO);
+    for (technique, mut r) in renderers() {
+        let Some(mut fresh) = renderer_for(technique) else {
+            continue;
+        };
+        let never = edit().render(&mut fresh, SIZE, SIZE);
+        render_smoke(&mut r, &play, true);
+        let after = edit().render(&mut r, SIZE, SIZE);
+        assert_eq!(r.stats().shadows.technique, technique, "the technique ran");
+        let got = mean(&after, INSIDE) / mean(&never, INSIDE);
+        assert_close(
+            &format!("{technique:?} edit after play"),
+            got,
+            Vec3::ONE,
+            0.01,
+        );
+        let got = through_smoke(technique, &mut r, &play);
+        assert_close(
+            &format!("{technique:?} play after edit"),
+            got,
+            one * one * one,
+            0.02,
+        );
+    }
+}
+
 /// Rec. 709 luminance, as the `shadow_transmittance` view greys the lit image.
 fn luma(c: Vec3) -> f32 {
     c.dot(Vec3::new(0.2126, 0.7152, 0.0722))

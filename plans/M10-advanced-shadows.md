@@ -1,5 +1,5 @@
 # M10: Advanced shadows (translucent shadows, SMRT, temporal stability, per-view caching)
-Status: Planned (ADR-0014, amended by ADR-0091) · **Refined 2026-11-29 against the code after M4, M8 and M9; S1 decided by the author 2026-11-29; S2–S11, Q2 and Q3 approved 2026-12-01, with particle shadows added as 10.3b; next: 10.0, 10.3, 10.5 and 10.6 in parallel** · Depends on: M4 (VSM for local lights 4.7c, `shadow_select`, the caster ledger and `Mobility`, `concordia-bvh`, the RHI's viewport, scissor, region copy and indirect draws 4.3a, PCSS 4.7d, per-pass timing 4.1), M9 (the translucent pass 9.8a1, the froxel fog 9.8a2, Photon's surface cache and far field 9.4/9.8b2, the known-gap mechanism 9.6c), M7 7.0b (perf measurement, for the budgets) · Detail level: **Refined; 10.0 ready to execute, later phases refined as each starts** · Estimated effort: ~10 weeks (range 7.5–12.5), author plus agents
+Status: **Done (2026-12-02)**: `just gate M10` passed on Linux/Vulkan with VSM and with VSM masked off (12/12 each); the goldens blessed by the author 2026-12-01 and 2026-12-02; quality misses are M7 known gaps; Mac-only items are on the pre-release list (see 10.9's As built) · ADR-0014 (amended by ADR-0091), ADR-0220–0222 · **Refined 2026-11-29 against the code after M4, M8 and M9; S1 decided by the author 2026-11-29; S2–S11, Q2 and Q3 approved 2026-12-01, with particle shadows added as 10.3b; next: 10.0, 10.3, 10.5 and 10.6 in parallel** · Depends on: M4 (VSM for local lights 4.7c, `shadow_select`, the caster ledger and `Mobility`, `concordia-bvh`, the RHI's viewport, scissor, region copy and indirect draws 4.3a, PCSS 4.7d, per-pass timing 4.1), M9 (the translucent pass 9.8a1, the froxel fog 9.8a2, Photon's surface cache and far field 9.4/9.8b2, the known-gap mechanism 9.6c), M7 7.0b (perf measurement, for the budgets) · Detail level: **Refined; 10.0 ready to execute, later phases refined as each starts** · Estimated effort: ~10 weeks (range 7.5–12.5), author plus agents
 
 > *(Original outline, 2026-11: the tiled-atlas milestone. **The atlas is dropped (S1)**; this text is kept for its references and for tests that VSM already meets. The refinement above wins everywhere.)* Outline plan with phase breakdowns and test lists. Refine in phase 10.0, once M2 has brought skinned meshes and the port's first levels (the content to measure against): measure the atlas's memory and tile-render cost on the reference machine, fix the gate budgets, and settle the open questions, above all how the atlas relates to M4's virtual shadow maps (open question 1).
 
@@ -11,6 +11,36 @@ Status: Planned (ADR-0014, amended by ADR-0091) · **Refined 2026-11-29 against 
 > **Implementing agent, start here.** Read `plans/README.md`, this section, then ADR-0091. Work one step at a time: one branch `m10/10.<n>-…` from `main`, one PR, test-first, with an *As built* entry and the Status line updated in the same PR. Perf is measured and reported, never a failing test; budgets go to M7 (S9). Cases that miss a quality bar are asserted as known gaps (`tests/src/known_gap.rs`) and their fixes listed in M7, never left out of the test.
 
 ### As built (newest first)
+- **10.9: the gate** (2026-12-02; the lead, run alone on the RTX 3090, Vulkan, strict validation; branch `m10/10.9-gate`).
+  - **The author's approvals.** The M10 goldens on the review page were blessed on 2026-12-01. Three older goldens that M10 changed on purpose were re-blessed on 2026-12-02, each after review. Each is a Vulkan image copied in, because the test kit blesses only on Metal (D4); Metal re-blesses are on the pre-release list.
+    - `m4_meshlet/masked_meshlets`: 10.3's cutout casters shadow their cutout; it was 0.0373 against 0.015.
+    - `m11_sparx/million_motes`: 10.5's still rejection thins the cloud's edge smear; it was 0.0118 against 0.010.
+    - `m11_sparx/glass_and_fog` (0.0442 against its Vulkan 0.020; three steps by design: 10.5 to 0.0309, 10.3 to 0.0389 as the glass now shadows and tints, 10.7 to 0.0442 in the room's bounce light).
+  - **The whole suite, once** (`just check full`, 3,757 tests): 3,751 passed. Every miss is accounted for:
+    - **The meshlet golden and M11's item 4:** the re-blesses above. Bisected: `million_motes` to 10.5 (it passes at 10.6, 332c6c22); `glass_and_fog` built up over three steps, 0.0175 at M11's close to 0.0309 (10.5), 0.0389 (10.3) and 0.0442 (10.7). `main` and this branch render it byte for byte the same.
+    - **`m9_fog_hall`'s "fog brings the frame nearer the path tracer"** failed on the iso view, bisected to 10.7. The fogged frame is unchanged (0.2134 before and after); 10.7's far card shadows moved the clear frame nearer (0.2156 → 0.2084).
+      - *Decision:* a known gap, not a looser test. A new bar, `fog_over_clear` (the fogged frame's FLIP over the clear frame's, ≤ 1.0), goes in `m9_fog_hall_gaps.ron`. The iso view's hardware path is recorded at 1.0240 (M7 7.0d); the eye view meets it at 0.9033. The structure test now expects the two bars.
+    - **`m10_perf::m10_shadow_cost_is_reported`** timed out at nextest's 2 minutes; it takes 116 s alone in a debug build. It gets M9's perf limit (20 minutes) in `.config/nextest.toml`.
+    - **Setup, not code:**
+      - `lamplight_showcase` and `graph_library` failed because this worktree had no `examples/m2-lamplight/build`; after `just lamplight-build`, both pass.
+      - Tauri clippy failed on a missing `editor/ui/dist`; it is clean once that is built.
+      - The 27 editor Playwright tests time out on Linux. That is M8 8.11f's known cold-shader first capture; they are Mac-only, in the regression workflow.
+    - The studio-sync tests, which time out under load, passed.
+  - **Q2, measured** (`smrt_vs_pcss_cost_report`, release, alone, validation off): SMRT's frame costs 1.67× PCSS's and its forward pass 2.61× (+4.2 ms), for FLIP 0.0051 / 0.0065 against PCSS's 0.0054 / 0.0067. *Decision:* **SMRT stays opt-in** (ADR-0222 item 5, as the author's Q2 rule required).
+  - **`just gate-tests M10` with VSM masked off** (`CONCORDIA_CAPS_MASK=fragment_atomics`) first failed 7 of 12: the gate files asserted VSM's own results.
+    - *Decision:* with VSM unavailable, each gate test asserts the fallback is reported and counted: technique `csm`, the reason, and `local_lights_unshadowed_by_fallback` equal to the scene's shadowed local lights (S2).
+    - The checks that apply to CSM still run: the scenes' content, the glass hall's stained glass, the fog behind the screen and the smoke, and the glass-hall crate's trail on CSM.
+    - Only local-light checks are skipped, each with a printed line: the views' FLIP, the foliage's spot-light shadow, the rubble penumbrae, SMRT, and the three VSM trail cases. No known gaps are recorded for "no local shadows without VSM".
+    - Helpers are in `tests/src/shadow_gate.rs` (`vsm_unavailable`, the renderer's own `vsm::supported` under the env mask; `skip_on_csm`; `Opened::assert_csm_fallback`). The VSM path's assertions are unchanged.
+  - **A real CSM bug found by the masked run (10.3b):** a frame after a particle frame reused the cascades (`shadow_key` ignores particles), and reuse skips the layer passes, so the smoke's shadow stayed in the kept transmittance layers (`m10_glass_hall_translucent_shadows`: the smoke let 1.0 through on CSM, 0.3164 wanted).
+    - The fix: a frame that drew particles leaves no reusable key (`renderer.rs`).
+    - The test, `particle_shadows_leave_no_trace_in_the_next_frame` (`translucent_shadows.rs`), runs play with smoke, then edit without. It failed first on CSM, reading [0.2194, 0.0752, 0.0143] where 1.0 was wanted.
+    - VSM was never affected, since particles go to dynamic pages. All 21 `translucent_shadows` tests pass.
+  - **The gate:** `just gate-tests M10` **12/12 with VSM** and **12/12 with VSM masked off**. Items 1–6 are as listed under "Milestone gate, revised".
+    - Item 3's misses are known gaps (the glass hall's fog-filled eye view; the rubble close-up's ratio 0.880).
+    - Item 4's glass-hall crate records are in M7 7.0g.
+    - Item 5 is reported.
+  - **Images:** the three re-blessed goldens above. The review page (private Claude artifact "M10 shadow goldens") holds every M10 image.
 - **10.5 follow-up: still scenes keep their convergence** (2026-12-02). M1's gate frame (`tests/golden/gates/m1_physics_stack.png`) matched on Vulkan before 10.5 and failed after it (FLIP 0.0161 against 0.015); with still rejection off it was 0.00015 (the 6b colleague's measurement: VSM caching and view count changed nothing). The lead's decision: rejecting history where the lighting did *not* change is a 10.5 bug; fix, don't re-bless.
   - **Cause:** still rejection clipped every still pixel of a continuous surface on every frame, whether or not anything had changed. A still pose's history was clipped each frame to this frame's 3 × 3 (mean ± σ), so the jitter's and the shading's per-frame noise was no longer averaged (noise-like FLIP over M1's floor and box faces). Measured on M1 (temporal off, one frame per capture): after the renderer's first frame, which is lit differently (warm-up: mean channel change 1.51 to the second frame), every frame differs from the last by 0.235 per channel on average (noise), and the history stays outside the 3 × 3's range: the colour statistics alone can't tell M1 from a stale shadow.
   - **Fix:** still rejection runs only while lighting may have changed. `temporal::stillness::Stillness` counts the frames since a change: a drawn world, a joint palette or the camera (`MotionHistory::advance` now reports whether anything moved), a directional or punctual light, a rigid piece, the environment (sky light) or the fog differs from last frame's, or garments or effects animate. The resolve sets still rejection's flag only within a history's turnover (`phases` frames: 8 at 1×) of a change. The first frame and the frame after `reset_motion_history` change nothing. No shader change: while anything changes the resolve is exactly 10.5's.
@@ -317,15 +347,15 @@ Five shadow gaps found in M4–M9:
 ### Phases, revised
 | Phase | Status | Change |
 |---|---|---|
-| 10.0 Refinement and measurement | planned | this section; measure translucent casters in the port's content and the TAA trail on the gate scenes; gate scenes and failing gate files; S2's fallback report |
+| 10.0 Refinement and measurement | **done** (2026-12-01; As built above) | this section; measure translucent casters in the port's content and the TAA trail on the gate scenes; gate scenes and failing gate files; S2's fallback report |
 | **10.3 Translucent and coloured shadows** (new) | **done** (2026-12-01; As built above; every mutant killed or argued equivalent) | S5; VSM and CSM; fog samples it; layers only where a blended caster is in range (Q3) |
 | **10.3b Particle shadows** (new, added 2026-12-01) | **done** (2026-12-01; As built above; sprites only, opt-in) | Sparx particles write their coverage into 10.3's transmittance layers (M11 V8; was in `later-backlog.md`) |
-| **10.4 SMRT for sized lights** (new) | planned | S6 |
+| **10.4 SMRT for sized lights** (new) | **done** (2026-12-01; As built above; SMRT stays opt-in, Q2 measured in 10.9) | S6 |
 | **10.5 TAA trail behind moving shadows** (new) | **done** (2026-12-01; As built above; the whole-path bound is a known gap, M7 7.0g) | S7 |
 | **10.6 VSM caching per view** (new) | **done** (2026-12-01) | S8 |
 | **10.7 Photon's card shadows beyond the clipmap** (new) | **done** (2026-12-01; As built above; also fixes 9.4a's coarse-level card self-shadowing) | S10 |
 | 10.8 Tooling | **done** (2026-12-01; As built above) | a transmittance view mode; `render.stats.shadows` gains the transmittance and fallback counters (S2); the tech artist's skill |
-| 10.9 Gate | planned | below |
+| 10.9 Gate | **done** (2026-12-02; As built above) | below |
 | ~~10.1 components and settings~~, ~~10.2 selection~~ | **done in M4** (4.7b, 4.7c) | VSM uses them |
 | ~~10.2 allocator, 10.3 culling, 10.4–10.6 atlas tiles and caching, 10.7 MDI~~ | dropped | S1 |
 

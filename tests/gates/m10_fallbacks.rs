@@ -6,7 +6,9 @@ use std::num::NonZeroUsize;
 use std::sync::Arc;
 
 use concordia_core::log::{LogRecord, LogRing};
-use concordia_tests::shadow_gate::{GateScene, Opened, Settings, gpu};
+use concordia_tests::shadow_gate::{
+    GateScene, Opened, Settings, gpu, skip_on_csm, vsm_unavailable,
+};
 
 /// The spell arena's shadowed spot and point lights.
 const LIGHTS: u64 = 48;
@@ -76,7 +78,8 @@ fn m10_csm_fallback_counts_and_logs_unshadowed_local_lights() {
 }
 
 /// With `max_local_lights` 16, 32 of the spell arena's 48 shadowed lights are beyond the
-/// selection: counted as dropped and logged once.
+/// selection: counted as dropped and logged once. Where VSM is masked off there is no selection:
+/// the 48 are counted unshadowed by the CSM fallback instead.
 #[test]
 fn m10_lights_beyond_the_selection_are_counted_and_logged() {
     if !gpu() {
@@ -93,6 +96,12 @@ fn m10_lights_beyond_the_selection_are_counted_and_logged() {
     }
     let s = o.shadows().unwrap();
     println!("m10 item 6 selection: {s}");
+    if let Some(reason) = vsm_unavailable() {
+        o.assert_csm_fallback(reason);
+        assert_eq!(s["local_lights_unshadowed_by_fallback"], LIGHTS, "{s}");
+        skip_on_csm("the selection beyond max_local_lights (VSM's)", reason);
+        return;
+    }
     assert_eq!(s["technique"], "vsm", "{s}");
     assert_eq!(s["local_lights_shadowed"], 16, "{s}");
     assert_eq!(s["local_lights_dropped"], LIGHTS - 16, "{s}");

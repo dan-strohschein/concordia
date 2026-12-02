@@ -193,6 +193,22 @@ pub fn gpu() -> bool {
     choose_from_env(Default::default()).is_ok_and(|b| probe(b).is_ok())
 }
 
+/// Why this device can't run VSM with `CONCORDIA_CAPS_MASK`'s features hidden, by the renderer's
+/// own test (None: it can, or no device runs here).
+pub fn vsm_unavailable() -> Option<&'static str> {
+    use concordia_rhi_select::{CAPS_MASK_ENV, choose_from_env, mask_from, probe};
+    let backend = choose_from_env(Default::default()).ok()?;
+    let mask = mask_from(std::env::var(CAPS_MASK_ENV).ok().as_deref())
+        .expect("a valid CONCORDIA_CAPS_MASK");
+    let caps = probe(backend).ok()?.masked(&mask);
+    concordia_render::vsm::supported(&caps).err()
+}
+
+/// Prints that gate check `what` is skipped on the CSM fallback (VSM off for `reason`).
+pub fn skip_on_csm(what: &str, reason: &str) {
+    println!("m10 gate: skipped on the CSM fallback ({reason}): {what}");
+}
+
 /// The message of a gate item that needs a later M10 step.
 pub fn needs(step: &str, what: &str) -> String {
     format!("needs M10 {step}: {what}")
@@ -382,6 +398,33 @@ impl Opened {
     /// `render.stats`'s `frame.shadows` after the last frame.
     pub fn shadows(&mut self) -> Result<Value> {
         Ok(self.b.call("render.stats", json!({}))?["frame"]["shadows"].clone())
+    }
+
+    /// The rows of the lights of kind `component` (`PointLight`, `SpotLight`) with shadows on.
+    pub fn shadowed(&mut self, component: &str) -> Result<Vec<Value>> {
+        Ok(self
+            .b
+            .rows(&[component, "Name"])?
+            .into_iter()
+            .filter(|r| !r["components"][component]["shadows"].is_null())
+            .collect())
+    }
+
+    /// Asserts the last frame ran the CSM fallback for `reason`, counting every shadowed local
+    /// light as left unshadowed (S2: no silent loss).
+    pub fn assert_csm_fallback(&mut self, reason: &str) {
+        let lights =
+            self.shadowed("PointLight").unwrap().len() + self.shadowed("SpotLight").unwrap().len();
+        let s = self.shadows().unwrap();
+        println!(
+            "m10 gate: the CSM fallback ({reason}) leaves {lights} shadowed local lights unshadowed: {s}"
+        );
+        assert_eq!(s["technique"], "csm", "{s}");
+        assert_eq!(s["reason"], reason, "{s}");
+        assert_eq!(
+            s["local_lights_unshadowed_by_fallback"], lights as u64,
+            "{s}"
+        );
     }
 }
 

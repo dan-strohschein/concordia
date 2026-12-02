@@ -2,7 +2,7 @@
 //! and holds what the gate items measure (10.0). The items themselves are the other
 //! `tests/gates/m10_*.rs` files.
 
-use concordia_tests::shadow_gate::{GateScene, Opened, Settings, gpu, project};
+use concordia_tests::shadow_gate::{GateScene, Opened, Settings, gpu, project, vsm_unavailable};
 use serde_json::Value;
 
 /// The rows of components `with` whose `Name` starts with `prefix`.
@@ -21,10 +21,7 @@ fn named(o: &mut Opened, with: &[&str], prefix: &str) -> Vec<Value> {
 
 /// The lights of kind `component` (`PointLight`, `SpotLight`) with shadows on.
 fn shadowed(o: &mut Opened, component: &str) -> Vec<Value> {
-    named(o, &[component, "Name"], "")
-        .into_iter()
-        .filter(|r| !r["components"][component]["shadows"].is_null())
-        .collect()
+    o.shadowed(component).unwrap()
 }
 
 /// The material file (text) `MeshRenderer` row `row` wears, found by its sidecar's id.
@@ -134,9 +131,11 @@ fn rubble(o: &mut Opened) {
 }
 
 /// Every gate scene opens headless with its content; with a device, each renders a frame on VSM
-/// with its shadowed lights selected and none dropped. One engine opens the four in turn.
+/// with its shadowed lights selected and none dropped (where VSM is masked off, on the CSM
+/// fallback with every shadowed local light counted unshadowed). One engine opens the four in turn.
 #[test]
 fn m10_gate_scenes_load_headless() {
+    let csm = if gpu() { vsm_unavailable() } else { None };
     let mut o = Opened::open(GateScene::ALL[0], &Settings::default()).unwrap();
     for (i, scene) in GateScene::ALL.into_iter().enumerate() {
         if i > 0 {
@@ -155,8 +154,13 @@ fn m10_gate_scenes_load_headless() {
         o.frame((320, 180), None, None).unwrap();
         let s = o.shadows().unwrap();
         println!("{}: {s}", scene.name());
-        assert_eq!(s["technique"], "vsm", "{}: {s}", scene.name());
-        assert!(s["local_lights_shadowed"].as_u64() > Some(0), "{s}");
+        match csm {
+            None => {
+                assert_eq!(s["technique"], "vsm", "{}: {s}", scene.name());
+                assert!(s["local_lights_shadowed"].as_u64() > Some(0), "{s}");
+            }
+            Some(reason) => o.assert_csm_fallback(reason),
+        }
         assert_eq!(s["local_lights_dropped"], 0, "{}: {s}", scene.name());
     }
 }
