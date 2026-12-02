@@ -344,12 +344,16 @@ fn studio_init_adds_render_and_physics_when_missing() {
 #[test]
 fn studio_init_adds_anim_when_missing_for_the_animator() {
     let dir = tempfile::tempdir().unwrap();
-    // A project made before [anim] existed.
+    // A project made before [anim] existed (so before [rig], which needs it).
     let root = new_project(dir.path(), &["--no-studio"]);
     let manifest_path = root.join("concordia.toml");
     let manifest = std::fs::read_to_string(&manifest_path).unwrap();
     assert!(manifest.contains("[anim]\n"), "{manifest}");
-    std::fs::write(&manifest_path, manifest.replace("[anim]\n", "")).unwrap();
+    std::fs::write(
+        &manifest_path,
+        manifest.replace("[anim]\n", "").replace("[rig]\n", ""),
+    )
+    .unwrap();
     let output = run(&["studio", "init"], &root);
     assert!(output.status.success(), "{}", stderr(&output));
     let manifest = std::fs::read_to_string(&manifest_path).unwrap();
@@ -360,6 +364,29 @@ fn studio_init_adds_anim_when_missing_for_the_animator() {
         "not added twice: {manifest}"
     );
     assert!(root.join(".claude/agents/animator.md").is_file());
+}
+
+#[test]
+fn studio_init_adds_rig_and_its_folders_when_missing() {
+    let dir = tempfile::tempdir().unwrap();
+    // A project made before M12's [rig].
+    let root = new_project(dir.path(), &["--no-studio"]);
+    let manifest_path = root.join("concordia.toml");
+    let manifest = std::fs::read_to_string(&manifest_path).unwrap();
+    assert!(manifest.contains("[rig]\n"), "{manifest}");
+    std::fs::write(&manifest_path, manifest.replace("[rig]\n", "")).unwrap();
+    for folder in ["rigs", "clips", "poses"] {
+        std::fs::remove_dir(root.join("assets/anim").join(folder)).unwrap();
+    }
+    let output = run(&["studio", "init"], &root);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let manifest = std::fs::read_to_string(&manifest_path).unwrap();
+    assert_eq!(manifest.matches("[rig]").count(), 1, "{manifest}");
+    assert_eq!(manifest.matches("[anim]").count(), 1, "{manifest}");
+    for folder in ["rigs", "clips", "poses"] {
+        assert!(root.join("assets/anim").join(folder).is_dir(), "{folder}");
+    }
+    concordia_app::Project::load(&root).expect("the manifest loads with [rig]");
 }
 
 #[test]

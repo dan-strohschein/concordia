@@ -15,6 +15,9 @@ seed = 12
 # committed; `rig_fixtures_are_deterministic` checks they regenerate byte for byte.
 [anim]
 
+# Rigs on the characters (M12 12.6b): Simulation rigs are hashed, Presentation rigs are drawn only.
+[rig]
+
 # The strider's stepped floor is static colliders (gate item 4 walks it).
 [physics]
 gravity = [0.0, -9.81, 0.0]

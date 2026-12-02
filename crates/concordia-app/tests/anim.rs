@@ -89,7 +89,7 @@ fn anim_module_plays_an_imported_clip_through_sim_step() {
 }
 
 /// Decodes a `capture.screenshot` result's PNG.
-fn decode(shot: &Value) -> concordia_testkit::golden::RgbaImage {
+pub(crate) fn decode(shot: &Value) -> concordia_testkit::golden::RgbaImage {
     use base64::Engine as _;
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(shot["image"]["data_base64"].as_str().unwrap())
@@ -1103,7 +1103,7 @@ const NEW_MODEL_SETTINGS: &str = "settings: {\n        \"emissive_reference_ev10
 
 /// A device factory on the backend under test (`CONCORDIA_BACKEND`, else the platform's), or
 /// `None` (skip) without a device unless one is required.
-fn device_factory() -> Option<concordia_render::DeviceFactory> {
+pub(crate) fn device_factory() -> Option<concordia_render::DeviceFactory> {
     let backend = concordia_rhi_select::choose_from_env(Default::default())
         .expect("a valid CONCORDIA_BACKEND");
     match concordia_rhi_select::new_headless(backend) {
@@ -1188,7 +1188,7 @@ fn side_shot(stage: &mut Stage, world: &str) -> concordia_testkit::golden::RgbaI
 }
 
 /// Pixels that differ between two captures of one size.
-fn pixels_differing(
+pub(crate) fn pixels_differing(
     a: &concordia_testkit::golden::RgbaImage,
     b: &concordia_testkit::golden::RgbaImage,
 ) -> usize {

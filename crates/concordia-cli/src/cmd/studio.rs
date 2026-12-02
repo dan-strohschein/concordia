@@ -23,7 +23,7 @@ pub(crate) struct StudioArgs {
 
 #[derive(Debug, clap::Subcommand)]
 enum StudioCommand {
-    /// Add the default Agent Studio files and a [studio] section (and [scripts], [replay], [gen], [anim], [audio], [ui], [render], [physics], [nav], [fracture], [destruction], [cloth] and [vfx], if missing) to this project, then sync.
+    /// Add the default Agent Studio files and a [studio] section (and [scripts], [replay], [gen], [anim], [rig], [audio], [ui], [render], [physics], [nav], [fracture], [destruction], [cloth] and [vfx], if missing) to this project, then sync.
     Init {
         /// Skip generating the Claude Code files.
         #[arg(long)]
@@ -265,7 +265,7 @@ fn studio_project(root: &Path) -> Result<Project, Failure> {
 }
 
 /// Writes the default Studio files and adds `[studio]` to `concordia.toml`, plus `[scripts]`,
-/// `[replay]`, `[gen]`, `[anim]` (with `[assets]`), `[audio]`, `[ui]`, `[render]`, `[physics]`,
+/// `[replay]`, `[gen]`, `[anim]` (with `[assets]`), `[rig]` (with its folders), `[audio]`, `[ui]`, `[render]`, `[physics]`,
 /// `[nav]`, `[fracture]`, `[destruction]`, `[cloth]`, `[vfx]` and an input map if missing: the default
 /// gameplay programmer reloads scripts, QA replays and injects input, the content roles generate
 /// assets, the animator inspects poses, the sound designer and composer render audio, the UI/UX
@@ -294,6 +294,10 @@ fn init(project: &Path) -> Result<(), Failure> {
     }
     if manifest.anim.is_none() {
         sections.push("[anim]".to_owned());
+    }
+    if manifest.rig.is_none() {
+        sections.push("[rig]".to_owned());
+        add_rig_folders(project)?;
     }
     if manifest.audio.is_none() {
         sections.push("[audio]".to_owned());
@@ -341,6 +345,16 @@ fn init(project: &Path) -> Result<(), Failure> {
             .map_err(|e| Failure::usage(format!("{}: {e}", manifest_path.display())))?;
     }
     eprintln!("added Agent Studio: {} files under studio/", files.len());
+    Ok(())
+}
+
+/// Creates the rig, clip and pose-library folders (`[rig]`).
+fn add_rig_folders(project: &Path) -> Result<(), Failure> {
+    for folder in super::new::RIG_FOLDERS {
+        let dir = project.join(folder);
+        std::fs::create_dir_all(&dir)
+            .map_err(|e| Failure::usage(format!("{}: {e}", dir.display())))?;
+    }
     Ok(())
 }
 

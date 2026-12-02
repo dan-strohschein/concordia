@@ -23,7 +23,7 @@ use crate::{HostConfig, ScriptHost, ScriptModule, Templates};
 pub type Loader = fn() -> Arc<dyn ScriptModule>;
 
 /// The conformance module's processors.
-pub const PROCESSORS: [&str; 10] = [
+pub const PROCESSORS: [&str; 11] = [
     "conf.integrate",
     "conf.mark_a",
     "conf.mark_b",
@@ -34,6 +34,7 @@ pub const PROCESSORS: [&str; 10] = [
     "conf.nan",
     "conf.wasi",
     "conf.statics",
+    "conf.tune",
 ];
 
 /// The session seed rigs use.
@@ -52,6 +53,7 @@ macro_rules! conformance_suite {
             fault_is_contained_reported_and_processor_disabled,
             script_trait_composes_into_a_template,
             script_spawns_from_a_template,
+            script_writes_a_map_field_by_name,
             script_processors_hash_identically_at_1_and_8_threads
         );
     };
@@ -455,6 +457,25 @@ pub fn script_spawns_from_a_template(load: Loader) {
     );
 }
 
+/// A script writes one entry of a `BTreeMap<String, T>` field by name and keeps the others
+/// (ADR-0062: whole-component writes; how gameplay drives `RigInstance.controls`, M12 12.6b).
+pub fn script_writes_a_map_field_by_name(load: Loader) {
+    let mut rig = Rig::new(load);
+    let tuned = rig.spawn(&[("conf.Dial", json!({"values": {"gain": 0.5, "keep": 5.0}}))]);
+    let empty = rig.spawn(&[("conf.Dial", json!({"values": {}}))]);
+    rig.step(2);
+    assert_eq!(
+        rig.get(tuned, "conf.Dial"),
+        Some(json!({"values": {"gain": 2.5, "keep": 5.0}})),
+        "gain changed by name, keep untouched"
+    );
+    assert_eq!(
+        rig.get(empty, "conf.Dial"),
+        Some(json!({"values": {"gain": 2.0}})),
+        "a missing key is added"
+    );
+}
+
 /// A mixed scenario (movers, signals, markers, template spawns) on `threads` threads; the
 /// world hash after ticks 1, 10 and 30.
 pub fn scenario(load: Loader, threads: usize) -> Vec<WorldHash> {
@@ -493,5 +514,6 @@ pub fn run_all(load: Loader) {
     fault_is_contained_reported_and_processor_disabled(load);
     script_trait_composes_into_a_template(load);
     script_spawns_from_a_template(load);
+    script_writes_a_map_field_by_name(load);
     script_processors_hash_identically_at_1_and_8_threads(load);
 }

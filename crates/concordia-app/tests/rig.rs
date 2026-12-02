@@ -1,0 +1,491 @@
+//! `[rig]` through the Engine API (M12 12.6b, ADR-0262): 12.0a's strider with a foot rig, driven
+//! by scripts, recorded and replayed, and shown in the edit world while a control is dragged.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use concordia_api::{ApiErrorKind, Engine, EngineConfig, EngineModule, WorldSel};
+use concordia_app::Project;
+use concordia_assets::AssetsModule;
+use concordia_core::id::{EntityId, SessionId};
+use concordia_core::math::Vec3;
+use concordia_reflect::Reflect;
+use concordia_rig::engine::{RigInstance, RigModule};
+use concordia_rig::format::Value as RigValue;
+use concordia_scene::builtin::Transform;
+use concordia_script_guest::{ModuleDesc, Phase, RunCtx, describe_type, processor};
+use concordia_scripting::{ScriptsConfig, ScriptsModule};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+const ACTOR: &str = "agent:test";
+const HUMAN: &str = "human:animator";
+const RIG: &str = "assets/anim/rigs/strider.rig.ron";
+const REPLAY: &str = "tests/replays/strider.replay.ron";
+const LEGS: [&str; 4] = ["fl", "fr", "bl", "br"];
+
+/// The strider's skin, as its committed sidecar names it.
+const SKIN: &str = "asset:01a238a6-4bd0-7681-a3cf-f66d8d0f1805#skin/0";
+
+/// The foot rig: each foot planted at a world-space control by parameter `gain` (default
+/// `gain`).
+fn foot_rig(gain: f32) -> String {
+    let controls: Vec<String> = LEGS
+        .iter()
+        .map(|leg| format!(r#""foot_{leg}": (value: Transform, space: World, initial: Some(Transform((translation: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0), scale: (1.0, 1.0, 1.0)))))"#))
+        .collect();
+    let units: Vec<String> = LEGS
+        .iter()
+        .map(|leg| format!(r#""plant_{leg}": SetBone(bone: "leg_{leg}_foot", space: Component, value: Control("foot_{leg}"), weight: Param("gain"), propagate: true)"#))
+        .collect();
+    let forward: Vec<String> = LEGS.iter().map(|l| format!("\"plant_{l}\"")).collect();
+    format!(
+        "Rig(version: 1, skeleton: \"{SKIN}\", params: {{\"gain\": F32({gain:?})}}, controls: {{{}}}, units: {{{}}}, forward: [{}])\n",
+        controls.join(", "),
+        units.join(", "),
+        forward.join(", ")
+    )
+}
+
+/// A rig that does nothing.
+fn idle_rig() -> String {
+    format!("Rig(version: 1, skeleton: \"{SKIN}\")\n")
+}
+
+/// A project with the strider's character and its foot rig, open on an empty scene.
+struct Stage {
+    dir: tempfile::TempDir,
+    engine: Engine,
+    session: SessionId,
+    rig: String,
+}
+
+impl Stage {
+    /// `manifest` plus the project's modules and then `extra`.
+    fn new(manifest: &str, extra: Vec<Arc<dyn EngineModule>>) -> Self {
+        let dir = project(manifest);
+        let project = Project::load(dir.path()).unwrap();
+        let mut config: EngineConfig = project.engine_config().unwrap();
+        config.modules.extend(extra);
+        config.deterministic_ids = Some(12);
+        Self::open(dir, config)
+    }
+
+    fn open(dir: tempfile::TempDir, config: EngineConfig) -> Self {
+        let mut engine = Engine::new(config).unwrap();
+        let session = engine.open_session();
+        let mut stage = Self {
+            dir,
+            engine,
+            session,
+            rig: String::new(),
+        };
+        stage.ok(
+            "scene.new",
+            json!({"path": "scenes/rig.scene.ron", "name": "Rig", "actor": ACTOR}),
+        );
+        stage.ok(
+            "asset.import",
+            json!({"path": "assets/characters/strider.glb", "actor": ACTOR}),
+        );
+        let id = stage.ok("asset.import", json!({"path": RIG, "actor": ACTOR}))["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        stage.rig = format!("asset:{id}");
+        stage
+    }
+
+    fn ok(&mut self, method: &str, params: Value) -> Value {
+        self.engine
+            .call(self.session, method, params.clone())
+            .unwrap_or_else(|e| panic!("{method} {params}: {e:?}"))
+    }
+
+    fn err(&mut self, method: &str, params: Value) -> concordia_api::ApiError {
+        self.engine
+            .call(self.session, method, params.clone())
+            .expect_err(method)
+    }
+
+    /// A strider at `x` with the foot rig in `mode`, its feet at targets near it, walking along
+    /// +z if `walking`.
+    fn strider(&mut self, x: f32, mode: &str, walking: bool) -> Value {
+        let mut controls = serde_json::Map::new();
+        for (k, leg) in LEGS.iter().enumerate() {
+            controls.insert(
+                format!("foot_{leg}"),
+                json!({"Transform": {"translation": [x + 0.4 * k as f32, 0.1, 0.6], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]}}),
+            );
+        }
+        let mut components = json!({
+            "Transform": {"translation": [x, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+            "Skinned": {"skin": SKIN},
+            "RigInstance": {"rig": self.rig, "mode": mode, "controls": controls},
+        });
+        if walking {
+            components["Velocity"] = json!({"linear": [0.0, 0.0, 0.7], "angular": [0.0, 0.2, 0.0]});
+        }
+        self.ok(
+            "entity.spawn",
+            json!({"components": components, "actor": ACTOR}),
+        )["id"]
+            .clone()
+    }
+
+    /// Rewrites the rig file and re-imports it.
+    fn rewrite_rig(&mut self, text: &str) {
+        std::fs::write(self.dir.path().join(RIG), text).unwrap();
+        self.ok("asset.import", json!({"path": RIG, "actor": ACTOR}));
+    }
+
+    /// Records `ticks` ticks with a checkpoint every 60.
+    fn record(&mut self, ticks: u32) {
+        self.ok(
+            "replay.record",
+            json!({"action": "start", "path": REPLAY, "checkpoint_every": 60}),
+        );
+        self.ok("sim.step", json!({"ticks": ticks}));
+        self.ok("replay.record", json!({"action": "stop"}));
+    }
+
+    fn replay(&self) -> concordia_replay::Replay {
+        concordia_replay::read_replay(
+            &std::fs::read_to_string(self.dir.path().join(REPLAY)).unwrap(),
+        )
+        .unwrap()
+    }
+
+    /// Bone `bone`'s world translation in the play world.
+    fn bone_world(&mut self, entity: &Value, bone: &str) -> Vec3 {
+        let report = self.ok("anim.inspect", json!({"entity": entity}));
+        let bone = report["bones"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|b| b["name"] == bone)
+            .unwrap_or_else(|| panic!("no {bone} in {report}"));
+        serde_json::from_value(bone["world"]["translation"].clone()).unwrap()
+    }
+}
+
+/// A temporary project: `manifest`, the strider's model and the foot rig.
+fn project(manifest: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::write(root.join("concordia.toml"), manifest).unwrap();
+    let from =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/m12-rig/assets/characters");
+    std::fs::create_dir_all(root.join("assets/characters")).unwrap();
+    for file in ["strider.glb", "strider.glb.import.ron"] {
+        std::fs::copy(from.join(file), root.join("assets/characters").join(file)).unwrap();
+    }
+    std::fs::create_dir_all(root.join("assets/anim/rigs")).unwrap();
+    std::fs::write(root.join(RIG), foot_rig(1.0)).unwrap();
+    dir
+}
+
+const PLAY: &str = "[assets]\n\n[anim]\n\n[rig]\n\n[replay]\n";
+
+/// `rigdrv.Goal`: where a script wants the front-left foot.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "rigdrv.Goal", default)]
+struct Goal {
+    /// The foot's world position.
+    at: Vec3,
+}
+
+/// A gameplay module (`rigdrv`) that sets the strider's `foot_fl` control by name, writing the
+/// whole `RigInstance` (ADR-0062).
+struct RigDriver;
+
+impl concordia_script_guest::Module for RigDriver {
+    fn describe() -> ModuleDesc {
+        ModuleDesc {
+            name: "rigdrv".into(),
+            version: 1,
+            types: Vec::new(),
+            components: vec![describe_type::<Goal>()],
+            signals: Vec::new(),
+            traits: Vec::new(),
+            processors: vec![
+                processor("rigdrv.reach", Phase::PostPhysics)
+                    .reads::<Goal>()
+                    .writes::<RigInstance>()
+                    .build(),
+            ],
+        }
+    }
+
+    fn run(name: &str, ctx: &mut RunCtx<'_>) -> Result<(), String> {
+        if name != "rigdrv.reach" {
+            return Err(format!("unknown processor {name}"));
+        }
+        let goals: Vec<Goal> = ctx.read()?;
+        let mut rigs: Vec<RigInstance> = ctx.read()?;
+        for (rig, goal) in rigs.iter_mut().zip(&goals) {
+            rig.controls.insert(
+                "foot_fl".into(),
+                RigValue::Transform(Transform {
+                    translation: goal.at,
+                    ..Transform::default()
+                }),
+            );
+        }
+        ctx.write(&rigs)
+    }
+}
+
+#[test]
+fn script_sets_a_control_by_name_and_the_rig_follows() {
+    let dir = project(PLAY);
+    let scripts: Arc<dyn EngineModule> =
+        Arc::new(ScriptsModule::new(ScriptsConfig::for_project(dir.path(), 5)).link::<RigDriver>());
+    let mut config = Project::load(dir.path()).unwrap().engine_config().unwrap();
+    config.modules.push(scripts);
+    config.deterministic_ids = Some(12);
+    let mut stage = Stage::open(dir, config);
+    let strider = stage.strider(0.0, "Simulation", false);
+    let goal = Vec3::new(0.9, 0.35, 1.2);
+    stage.ok(
+        "component.set",
+        json!({"entity": strider, "component": "rigdrv.Goal", "value": {"at": goal}, "actor": ACTOR}),
+    );
+    stage.ok("sim.step", json!({"ticks": 1}));
+    let rig = stage.ok(
+        "component.get",
+        json!({"entity": strider, "component": "RigInstance", "world": "play"}),
+    );
+    assert_eq!(
+        rig["value"]["controls"]["foot_fl"]["Transform"]["translation"],
+        json!([goal.x, goal.y, goal.z]),
+        "the script wrote the control by name: {rig}"
+    );
+    // The script runs in PostPhysics and the rig in FrameEnd: the foot is there the same tick.
+    let foot = stage.bone_world(&strider, "leg_fl_foot");
+    assert!(
+        (foot - goal).length() < 1e-4,
+        "the foot follows the script's control: {foot} vs {goal}"
+    );
+    let other = stage.bone_world(&strider, "leg_fr_foot");
+    assert!(
+        (other - Vec3::new(0.4, 0.1, 0.6)).length() < 1e-4,
+        "the other feet keep their own controls: {other}"
+    );
+}
+
+#[test]
+fn replay_of_a_simulation_rig_verifies() {
+    let mut stage = Stage::new(PLAY, Vec::new());
+    for i in 0..4 {
+        stage.strider(i as f32 * 2.0, "Simulation", true);
+    }
+    stage.record(600);
+    let replay = stage.replay();
+    let rigs: Vec<_> = replay
+        .header
+        .modules
+        .iter()
+        .filter(|m| m.module == "rig")
+        .collect();
+    assert_eq!(rigs.len(), 1, "{:?}", replay.header.modules);
+    assert_eq!((rigs[0].name.as_str(), rigs[0].kind.as_str()), (RIG, "rig"));
+    let checkpoints: Vec<&String> = replay.checkpoints.iter().map(|c| &c.world).collect();
+    assert_eq!(checkpoints.len(), 11, "ticks 0, 60, …, 600");
+    let distinct: std::collections::BTreeSet<_> = checkpoints.iter().collect();
+    assert_eq!(
+        distinct.len(),
+        11,
+        "the walking striders change every checkpoint"
+    );
+    let run = stage.ok("replay.run", json!({"path": REPLAY}));
+    assert_eq!(run["ok"], true, "{run}");
+    assert_eq!(run["matched"], 11, "{run}");
+}
+
+#[test]
+fn changing_a_simulation_rig_refuses_the_replay_with_its_fingerprint() {
+    let mut stage = Stage::new(PLAY, Vec::new());
+    stage.strider(0.0, "Simulation", true);
+    stage.record(120);
+    let recorded = stage.replay().header.modules;
+    stage.rewrite_rig(&foot_rig(0.5));
+    let err = stage.err("replay.run", json!({"path": REPLAY}));
+    assert_eq!(err.kind, ApiErrorKind::ReplayMismatch, "{err:?}");
+    assert_eq!(
+        err.data.extra["mismatches"][0]["field"], "modules",
+        "{err:?}"
+    );
+    assert!(err.message.contains(RIG), "names the rig: {err:?}");
+    // The fingerprint is the rig's canonical text: putting the text back verifies again.
+    stage.rewrite_rig(&foot_rig(1.0));
+    let run = stage.ok("replay.run", json!({"path": REPLAY}));
+    assert_eq!(run["ok"], true, "{run}");
+    assert_eq!(
+        stage
+            .engine
+            .fingerprints()
+            .iter()
+            .filter(|f| f.module == "rig")
+            .count(),
+        1
+    );
+    assert!(recorded.iter().any(|m| m.module == "rig" && m.name == RIG));
+}
+
+#[test]
+fn presentation_rig_does_not_change_replay_checkpoints() {
+    let mut stage = Stage::new(PLAY, Vec::new());
+    for i in 0..4 {
+        stage.strider(i as f32 * 2.0, "Presentation", true);
+    }
+    stage.record(240);
+    let replay = stage.replay();
+    assert!(
+        replay.header.modules.iter().all(|m| m.module != "rig"),
+        "Presentation rigs aren't fingerprinted: {:?}",
+        replay.header.modules
+    );
+    let posed = stage.ok(
+        "query.run",
+        json!({"with": ["PresentedPose"], "world": "play"}),
+    );
+    assert_eq!(
+        posed["rows"].as_array().map_or(0, Vec::len),
+        4,
+        "the rigs ran: {posed}"
+    );
+    // The same recording against a rig that does nothing: every checkpoint is unchanged.
+    stage.rewrite_rig(&idle_rig());
+    let run = stage.ok("replay.run", json!({"path": REPLAY}));
+    assert_eq!(run["ok"], true, "{run}");
+    assert_eq!(run["matched"], 5, "ticks 0, 60, …, 240: {run}");
+}
+
+/// The front-left foot's position in the character's space, as the pose source shows it.
+fn sourced_foot(
+    source: &dyn concordia_anim::PoseSource,
+    world: &concordia_terra::World,
+    entity: EntityId,
+) -> Vec3 {
+    let sourced = source
+        .pose(world, entity)
+        .expect("the rig poses the character");
+    let foot = sourced.skeleton.index_of("leg_fl_foot").unwrap();
+    sourced
+        .skeleton
+        .entity_matrix(&sourced.pose, foot)
+        .unwrap()
+        .w_axis
+        .truncate()
+}
+
+#[test]
+fn edit_world_drag_shows_the_solved_pose_without_a_play_world() {
+    // The rig module's pose source, read directly (no GPU needed).
+    let dir = project("[assets]\n\n[anim]\n\n[rig]\n");
+    let rig = Arc::new(RigModule::new());
+    let assets = AssetsModule::new(dir.path())
+        .with_importer(Arc::new(concordia_import_gltf::GltfImporter))
+        .with_importer(rig.importer());
+    let mut config = EngineConfig::new(dir.path());
+    config.modules = vec![
+        Arc::new(assets),
+        Arc::new(concordia_anim::AnimModule::new()),
+        rig.clone(),
+    ];
+    config.deterministic_ids = Some(12);
+    let mut stage = Stage::open(dir, config);
+    let strider = stage.strider(0.0, "Presentation", false);
+    stage.ok("scene.info", json!({}));
+    let id: EntityId = serde_json::from_value(strider.clone()).unwrap();
+    let source = rig.pose_source();
+    let before = sourced_foot(
+        source.as_ref(),
+        stage.engine.world(WorldSel::edit).unwrap(),
+        id,
+    );
+    assert!(
+        (before - Vec3::new(0.0, 0.1, 0.6)).length() < 1e-4,
+        "{before}"
+    );
+    let generation = source.generation();
+    stage.ok(
+        "component.patch",
+        json!({"entity": strider, "component": "RigInstance", "actor": HUMAN,
+               "patch": {"controls": {"foot_fl": {"Transform": {"translation": [0.7, 0.4, -0.3]}}}}}),
+    );
+    let after = sourced_foot(
+        source.as_ref(),
+        stage.engine.world(WorldSel::edit).unwrap(),
+        id,
+    );
+    assert!(
+        (after - Vec3::new(0.7, 0.4, -0.3)).length() < 1e-4,
+        "the drag shows at once: {after}"
+    );
+    assert_eq!(
+        source.generation(),
+        generation,
+        "no reload for a control drag"
+    );
+    assert!(
+        stage.engine.world(WorldSel::play).is_err(),
+        "no play world was made"
+    );
+    let history = stage.ok("txn.history", json!({}));
+    assert!(
+        history.to_string().contains(HUMAN),
+        "the drag is the human's edit: {history}"
+    );
+
+    // Through the project's renderer: the edit view draws the solved pose.
+    let Some(_) = crate::anim::device_factory() else {
+        return;
+    };
+    let mut shown = Stage::new("[assets]\n\n[anim]\n\n[rig]\n\n[render]\n", Vec::new());
+    let strider = shown.strider(0.0, "Presentation", false);
+    let id = shown.ok(
+        "asset.import",
+        json!({"path": "assets/characters/strider.glb", "actor": ACTOR}),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    shown.ok(
+        "component.set",
+        json!({"entity": strider, "component": "MeshRenderer", "actor": ACTOR, "value": {
+            "mesh": format!("asset:{id}#mesh/mesh/0"),
+            "material": format!("asset:{id}#material/strider"),
+            "cast_shadows": false, "mobility": "Auto"}}),
+    );
+    shown.ok(
+        "entity.spawn",
+        json!({"actor": ACTOR, "components": {
+            "Transform": {"translation": [0.0, 0.0, 0.0], "rotation": [-0.35, 0.35, 0.15, 0.855], "scale": [1.0, 1.0, 1.0]},
+            "DirectionalLight": {"color": [1.0, 1.0, 1.0], "illuminance_lux": 8000.0}}}),
+    );
+    let shot = |stage: &mut Stage| {
+        let view = json!({"eye": [2.5, 1.0, 2.5], "target": [0.0, 0.4, 0.0], "projection": {"Perspective": {"fov_y": 0.9, "near": 0.1, "far": 50.0}}});
+        crate::anim::decode(&stage.ok(
+            "capture.screenshot",
+            json!({"world": "edit", "width": 160, "height": 120, "view": view}),
+        ))
+    };
+    let planted = shot(&mut shown);
+    shown.ok(
+        "component.patch",
+        json!({"entity": strider, "component": "RigInstance", "actor": HUMAN,
+               "patch": {"controls": {"foot_fl": {"Transform": {"translation": [0.9, 0.9, 1.2]}}}}}),
+    );
+    let lifted = shot(&mut shown);
+    let moved = crate::anim::pixels_differing(&planted, &lifted);
+    assert!(
+        moved > 50,
+        "the edit view draws the dragged foot ({moved} pixels)"
+    );
+    assert!(
+        shown.engine.world(WorldSel::play).is_err(),
+        "still no play world"
+    );
+}

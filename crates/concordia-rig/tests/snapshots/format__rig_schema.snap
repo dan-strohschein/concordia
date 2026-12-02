@@ -49,7 +49,7 @@ expression: "schema_for(Rig::type_info())"
               "type": "null"
             },
             {
-              "$ref": "#/$defs/Value"
+              "$ref": "#/$defs/RigValue"
             }
           ],
           "description": "Its value before anything sets it (none: identity or zero)."
@@ -158,7 +158,7 @@ expression: "schema_for(Rig::type_info())"
           "description": "A literal.",
           "properties": {
             "Lit": {
-              "$ref": "#/$defs/Value"
+              "$ref": "#/$defs/RigValue"
             }
           },
           "required": [
@@ -238,11 +238,11 @@ expression: "schema_for(Rig::type_info())"
       "description": "The lowest and highest values of a control.",
       "properties": {
         "max": {
-          "$ref": "#/$defs/Value",
+          "$ref": "#/$defs/RigValue",
           "description": "The highest value (per component for `Vec3`)."
         },
         "min": {
-          "$ref": "#/$defs/Value",
+          "$ref": "#/$defs/RigValue",
           "description": "The lowest value (per component for `Vec3`)."
         }
       },
@@ -291,6 +291,90 @@ expression: "schema_for(Rig::type_info())"
       ],
       "title": "PoseSpace",
       "x-concordia-type": "PoseSpace"
+    },
+    "RigValue": {
+      "description": "A literal value: a parameter's default, a control's initial value or a unit input.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Translation, rotation and scale.",
+          "properties": {
+            "Transform": {
+              "$ref": "#/$defs/Transform"
+            }
+          },
+          "required": [
+            "Transform"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A vector.",
+          "properties": {
+            "Vec3": {
+              "description": "3D vector as [x, y, z].",
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Vec3"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A rotation (unit quaternion, `x, y, z, w`).",
+          "properties": {
+            "Rotation": {
+              "description": "Rotation quaternion as [x, y, z, w]; identity is [0, 0, 0, 1].",
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Rotation"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A number.",
+          "properties": {
+            "F32": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "F32"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A flag.",
+          "properties": {
+            "Bool": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "Bool"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "RigValue",
+      "x-concordia-type": "RigValue"
     },
     "Shape": {
       "additionalProperties": false,
@@ -1659,90 +1743,6 @@ expression: "schema_for(Rig::type_info())"
       ],
       "title": "Unit",
       "x-concordia-type": "Unit"
-    },
-    "Value": {
-      "description": "A literal value: a parameter's default, a control's initial value or a unit input.",
-      "oneOf": [
-        {
-          "additionalProperties": false,
-          "description": "Translation, rotation and scale.",
-          "properties": {
-            "Transform": {
-              "$ref": "#/$defs/Transform"
-            }
-          },
-          "required": [
-            "Transform"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "A vector.",
-          "properties": {
-            "Vec3": {
-              "description": "3D vector as [x, y, z].",
-              "items": {
-                "type": "number"
-              },
-              "maxItems": 3,
-              "minItems": 3,
-              "type": "array"
-            }
-          },
-          "required": [
-            "Vec3"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "A rotation (unit quaternion, `x, y, z, w`).",
-          "properties": {
-            "Rotation": {
-              "description": "Rotation quaternion as [x, y, z, w]; identity is [0, 0, 0, 1].",
-              "items": {
-                "type": "number"
-              },
-              "maxItems": 4,
-              "minItems": 4,
-              "type": "array"
-            }
-          },
-          "required": [
-            "Rotation"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "A number.",
-          "properties": {
-            "F32": {
-              "type": "number"
-            }
-          },
-          "required": [
-            "F32"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "A flag.",
-          "properties": {
-            "Bool": {
-              "type": "boolean"
-            }
-          },
-          "required": [
-            "Bool"
-          ],
-          "type": "object"
-        }
-      ],
-      "title": "Value",
-      "x-concordia-type": "Value"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1772,7 +1772,7 @@ expression: "schema_for(Rig::type_info())"
     },
     "params": {
       "additionalProperties": {
-        "$ref": "#/$defs/Value"
+        "$ref": "#/$defs/RigValue"
       },
       "description": "Parameters by name, with their default values.",
       "type": "object"
