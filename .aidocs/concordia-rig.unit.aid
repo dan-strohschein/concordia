@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Unit descriptors (12.1) and the `RigUnit` trait (12.2): each unit's fields, outputs, purity and invertibility as...
-@depends [concordia-anim, concordia-rig, concordia-rig/program, concordia-rig/validate]
+@depends [concordia-anim, concordia-rig, concordia-rig/program, concordia-rig/solve, concordia-rig/validate, concordia-scene]
 @aid_version 0.2
 
 ---
@@ -15,6 +15,24 @@
 @value b"concordia-rig/custom-unit/1\0"
 @source_file crates/concordia-rig/src/unit/registry.rs
 @source_line 18
+
+---
+
+@const AIM_TOLERANCE
+@purpose How close an aim or look-at must come to count as converged, in radians
+@type f32
+@value 1e-4
+@source_file crates/concordia-rig/src/unit/solver_support.rs
+@source_line 10
+
+---
+
+@const TWO_BONE_TOLERANCE
+@purpose How close the two-bone tip must come to count as converged, in metres
+@type f32
+@value 1e-4
+@source_file crates/concordia-rig/src/unit/solver_support.rs
+@source_line 13
 
 ---
 
@@ -29,6 +47,47 @@
 @implements [Serialize]
 @source_file crates/concordia-rig/src/unit/catalogue.rs
 @source_line 13
+
+---
+
+@type Constraint
+@kind struct
+@purpose A constraint on one bone; with `maintain_offset` it keeps its bind offset from the driver (captured by...
+@fields
+  desc: UnitDescriptor
+  kind: ConstraintKind
+  bone: usize
+  maintain_offset: bool
+@methods descriptor, evaluate, offset
+@implements [RigUnit]
+@source_file crates/concordia-rig/src/unit/constraint_units.rs
+@source_line 15
+
+---
+
+@fn Constraint.descriptor
+@sig (self) -> UnitDescriptor
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/constraint_units.rs
+@source_line 23
+
+---
+
+@fn Constraint.evaluate
+@sig (self, inputs: [Operand], _outputs: [Register], frame: RigFrame) -> None
+@calls [driver, concordia-rig/program.RigFrame.value, pin, concordia-rig/program.RigFrame.f32, concordia-rig/program.RigFrame.bone, Constraint.offset, concordia-rig/program.RigFrame.record_solver, refused, concordia-rig/solve.constrain, concordia-rig/program.RigFrame.set_bone, done]
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/constraint_units.rs
+@source_line 27
+
+---
+
+@fn Constraint.offset
+@purpose The offset to keep: none, the one captured, or one captured now
+@sig (self, frame: RigFrame, driven: Transform, driver: Transform) -> Transform? ! None
+@calls [concordia-rig/program.RigFrame.unit_offset, concordia-rig/solve.constraint_offset, concordia-rig/program.RigFrame.set_unit_offset]
+@source_file crates/concordia-rig/src/unit/constraint_units.rs
+@source_line 50
 
 ---
 
@@ -217,6 +276,82 @@
 
 ---
 
+@type TwoBoneIk
+@kind struct
+@purpose `TwoBoneIk`: analytic IK of a root, mid and tip bone
+@fields
+  desc: UnitDescriptor
+  bones: [usize; 3]
+@methods descriptor, evaluate
+@implements [RigUnit]
+@source_file crates/concordia-rig/src/unit/ik_units.rs
+@source_line 16
+
+---
+
+@fn TwoBoneIk.descriptor
+@sig (self) -> UnitDescriptor
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/ik_units.rs
+@source_line 41
+
+---
+
+@fn TwoBoneIk.evaluate
+@sig (self, inputs: [Operand], _outputs: [Register], frame: RigFrame) -> None
+@calls [concordia-rig/program.RigFrame.value, pin, concordia-rig/program.RigFrame.vec3, concordia-rig/program.RigFrame.f32, joint, concordia-rig/program.RigFrame.write_chain, refused, concordia-rig/program.RigFrame.record_solver]
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/ik_units.rs
+@source_line 45
+
+---
+
+@type ChainSolver
+@kind enum
+@purpose Which iterative solver a chain unit runs
+@variants
+  | Fabrik — Aristidou and Lasenby's FABRIK
+  | Ccd — Cyclic coordinate descent
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-rig/src/unit/ik_units.rs
+@source_line 23
+
+---
+
+@type ChainIk
+@kind struct
+@purpose `FabrikIk` and `CcdIk`: iterative IK over a chain
+@fields
+  desc: UnitDescriptor
+  solver: ChainSolver
+  chain: [usize]
+  tolerance: f32
+  max_iterations: NonZeroU32
+  limits: [JointLimit]
+@methods descriptor, evaluate
+@implements [RigUnit]
+@source_file crates/concordia-rig/src/unit/ik_units.rs
+@source_line 31
+
+---
+
+@fn ChainIk.descriptor
+@sig (self) -> UnitDescriptor
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/ik_units.rs
+@source_line 87
+
+---
+
+@fn ChainIk.evaluate
+@sig (self, inputs: [Operand], _outputs: [Register], frame: RigFrame) -> None
+@calls [concordia-rig/program.RigFrame.position, pin, concordia-rig/program.RigFrame.f32, joint, concordia-rig/program.RigFrame.write_chain, refused, concordia-rig/program.RigFrame.record_solver]
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/ik_units.rs
+@source_line 91
+
+---
+
 @type Remap
 @kind struct
 @purpose `Remap`: a number mapped linearly from one range to another, optionally clamped
@@ -274,6 +409,134 @@
 @trait_impl RigUnit
 @source_file crates/concordia-rig/src/unit/math_units.rs
 @source_line 118
+
+---
+
+@type Aim
+@kind struct
+@purpose `Aim`: one bone's axis turned at a target, rolled by an up target
+@fields
+  desc: UnitDescriptor
+  bone: usize
+  aim_axis: Vec3
+  up_axis: Vec3
+@methods descriptor, evaluate
+@implements [RigUnit]
+@source_file crates/concordia-rig/src/unit/orient_units.rs
+@source_line 16
+
+---
+
+@fn Aim.descriptor
+@sig (self) -> UnitDescriptor
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/orient_units.rs
+@source_line 48
+
+---
+
+@fn Aim.evaluate
+@sig (self, inputs: [Operand], _outputs: [Register], frame: RigFrame) -> None
+@calls [joint, concordia-rig/program.RigFrame.position, pin, concordia-rig/program.Operand.is_present, concordia-rig/program.RigFrame.world_up, concordia-rig/program.RigFrame.f32, concordia-rig/solve.aim, concordia-rig/program.RigFrame.write_chain, aimed, refused, aim_error, concordia-rig/program.RigFrame.record_solver]
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/orient_units.rs
+@source_line 52
+
+---
+
+@type LookAt
+@kind struct
+@purpose `LookAt`: an aim spread along a chain by weights, inside a cone
+@fields
+  desc: UnitDescriptor
+  chain: [usize]
+  weights: [f32]
+  aim_axis: Vec3
+  up_axis: Vec3
+@methods descriptor, evaluate
+@implements [RigUnit]
+@source_file crates/concordia-rig/src/unit/orient_units.rs
+@source_line 24
+
+---
+
+@fn LookAt.descriptor
+@sig (self) -> UnitDescriptor
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/orient_units.rs
+@source_line 93
+
+---
+
+@fn LookAt.evaluate
+@sig (self, inputs: [Operand], _outputs: [Register], frame: RigFrame) -> None
+@calls [concordia-rig/program.RigFrame.position, pin, concordia-rig/program.RigFrame.f32, joint, concordia-rig/solve.look_at, concordia-rig/program.RigFrame.write_chain, aimed, refused, aim_error, concordia-rig/program.RigFrame.record_solver]
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/orient_units.rs
+@source_line 97
+
+---
+
+@type LimitRotation
+@kind struct
+@purpose `LimitRotation`: a bone's rotation from rest, clamped in swing and in twist about its axis
+@fields
+  desc: UnitDescriptor
+  bone: usize
+  rest: Quat
+  twist_axis: Vec3
+@methods descriptor, evaluate
+@implements [RigUnit]
+@source_file crates/concordia-rig/src/unit/orient_units.rs
+@source_line 33
+
+---
+
+@fn LimitRotation.descriptor
+@sig (self) -> UnitDescriptor
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/orient_units.rs
+@source_line 155
+
+---
+
+@fn LimitRotation.evaluate
+@sig (self, inputs: [Operand], _outputs: [Register], frame: RigFrame) -> None
+@calls [concordia-rig/program.RigFrame.f32, pin, concordia-rig/program.RigFrame.bone, concordia-rig/solve.limit_rotation, concordia-rig/program.RigFrame.set_bone, done, refused, concordia-rig/program.RigFrame.record_solver]
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/orient_units.rs
+@source_line 159
+
+---
+
+@type DistributeRotation
+@kind struct
+@purpose `DistributeRotation`: a component-space turn spread along a chain by weights
+@fields
+  desc: UnitDescriptor
+  chain: [usize]
+  weights: [f32]
+@methods descriptor, evaluate
+@implements [RigUnit]
+@source_file crates/concordia-rig/src/unit/orient_units.rs
+@source_line 41
+
+---
+
+@fn DistributeRotation.descriptor
+@sig (self) -> UnitDescriptor
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/orient_units.rs
+@source_line 181
+
+---
+
+@fn DistributeRotation.evaluate
+@sig (self, inputs: [Operand], _outputs: [Register], frame: RigFrame) -> None
+@calls [concordia-rig/program.RigFrame.rotation, pin, concordia-rig/solve.distribute_rotation, joint, concordia-rig/program.RigFrame.write_chain, done, refused, concordia-rig/program.RigFrame.record_solver]
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/orient_units.rs
+@source_line 185
 
 ---
 
@@ -427,15 +690,124 @@
 
 ---
 
+@type Site
+@kind struct
+@purpose The unit being built, for its errors
+@fields
+  name: str
+  binding: Binding
+@methods bad, chain, chain3, is_below, iterations, weights, axes, constraint
+@source_file crates/concordia-rig/src/unit/solver_build.rs
+@source_line 134
+
+---
+
+@fn Site.bad
+@sig (self, why: impl Into[str]) -> RigError
+@source_file crates/concordia-rig/src/unit/solver_build.rs
+@source_line 140
+
+---
+
+@fn Site.chain
+@purpose A chain's bones, each below the one before, within the solvers' scratch space
+@sig (self, names: [str]) -> [usize] ! RigError
+@calls [Site.bad, concordia-rig/program.Binding.bone, Site.is_below]
+@source_file crates/concordia-rig/src/unit/solver_build.rs
+@source_line 148
+
+---
+
+@fn Site.chain3
+@purpose The root, mid and tip of a two-bone chain
+@sig (self, names: [str; 3]) -> [usize; 3] ! RigError
+@calls [Site.chain]
+@source_file crates/concordia-rig/src/unit/solver_build.rs
+@source_line 171
+
+---
+
+@fn Site.is_below
+@purpose Whether bone `j` is below bone `ancestor`
+@sig (self, j: usize, ancestor: usize) -> bool
+@calls [concordia-anim.Skeleton.joints]
+@source_file crates/concordia-rig/src/unit/solver_build.rs
+@source_line 177
+
+---
+
+@fn Site.iterations
+@sig (self, cap: u32) -> NonZeroU32 ! RigError
+@calls [Site.bad]
+@source_file crates/concordia-rig/src/unit/solver_build.rs
+@source_line 190
+
+---
+
+@fn Site.weights
+@purpose Weights with a positive sum (validation already checked each and their count)
+@sig (self, weights: [f32]) -> [f32] ! RigError
+@calls [Site.bad]
+@source_file crates/concordia-rig/src/unit/solver_build.rs
+@source_line 195
+
+---
+
+@fn Site.axes
+@purpose The aim and up axes as vectors, which must not be parallel
+@sig (self, aim: Axis, up: Axis) -> (Vec3, Vec3) ! RigError
+@calls [axis_vector, Site.bad]
+@source_file crates/concordia-rig/src/unit/solver_build.rs
+@source_line 205
+
+---
+
+@fn Site.constraint
+@sig (self, desc: UnitDescriptor, kind: ConstraintKind, bone: str, maintain_offset: bool) -> Arc[dyn RigUnit] ! RigError
+@calls [concordia-rig/program.Binding.bone]
+@source_file crates/concordia-rig/src/unit/solver_build.rs
+@source_line 215
+
+---
+
+@type GroundProbe
+@kind struct
+@purpose `GroundProbe`: hit flag, position and normal, in component space (a miss gives zeros)
+@fields
+  desc: UnitDescriptor
+@methods descriptor, evaluate
+@implements [RigUnit]
+@source_file crates/concordia-rig/src/unit/world_units.rs
+@source_line 11
+
+---
+
+@fn GroundProbe.descriptor
+@sig (self) -> UnitDescriptor
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/world_units.rs
+@source_line 16
+
+---
+
+@fn GroundProbe.evaluate
+@sig (self, inputs: [Operand], outputs: [Register], frame: RigFrame) -> None
+@calls [concordia-rig/program.RigFrame.vec3, pin, concordia-rig/program.RigFrame.f32, concordia-rig/program.RigFrame.raycast, concordia-rig/program.RigFrame.set_output]
+@trait_impl RigUnit
+@source_file crates/concordia-rig/src/unit/world_units.rs
+@source_line 20
+
+---
+
 @trait RigUnit
 @purpose A rig unit: what it takes and gives, and how it runs
 @extends Send, Sync
 @requires
   fn descriptor(self) -> UnitDescriptor
   fn evaluate(self, inputs: [Operand], outputs: [Register], frame: RigFrame) -> None
-@implementors [GetBone, SetBone, GetControl, SetControl, SetControlFromBone, GetParam, Remap, QuatFromEuler]
+@implementors [Constraint, GetBone, SetBone, GetControl, SetControl, SetControlFromBone, GetParam, TwoBoneIk, ChainIk, Remap, QuatFromEuler, Aim, LookAt, LimitRotation, DistributeRotation, GroundProbe]
 @source_file crates/concordia-rig/src/unit/rig_unit.rs
-@source_line 23
+@source_line 24
 
 ---
 
@@ -443,7 +815,7 @@
 @purpose Its fields, outputs, purity and invertibility
 @sig (self) -> UnitDescriptor
 @source_file crates/concordia-rig/src/unit/rig_unit.rs
-@source_line 25
+@source_line 26
 
 ---
 
@@ -451,7 +823,7 @@
 @purpose Runs it once: reads `inputs` through `frame`, writes `outputs`, bones or controls
 @sig (self, inputs: [Operand], outputs: [Register], frame: RigFrame) -> None
 @source_file crates/concordia-rig/src/unit/rig_unit.rs
-@source_line 28
+@source_line 29
 
 ---
 
@@ -461,6 +833,15 @@
 @calls [concordia-rig.builtins, UnitRegistry.custom_units]
 @source_file crates/concordia-rig/src/unit/catalogue.rs
 @source_line 25
+
+---
+
+@fn driver
+@purpose The driver as a transform: a vector is a position (a scale for scale constraints), a rotation a turn, a transform itself
+@sig (kind: ConstraintKind, value: Value?) -> Transform
+@calls [concordia-scene.Transform.default]
+@source_file crates/concordia-rig/src/unit/constraint_units.rs
+@source_line 70
 
 ---
 
@@ -547,6 +928,15 @@
 
 ---
 
+@fn aimed
+@purpose The report of an aim at `target` by bone `j`'s `axis`, measured after the write
+@sig (frame: RigFrame, j: usize, axis: Vec3, target: Vec3, degenerate: bool, clamped: bool) -> SolverReport
+@calls [aim_error]
+@source_file crates/concordia-rig/src/unit/orient_units.rs
+@source_line 136
+
+---
+
 @fn fingerprint
 @purpose BLAKE3 of the domain tag, the descriptor's JSON and the version (little-endian), as hex
 @sig (descriptor: UnitDescriptor, version: NonZeroU32) -> str
@@ -593,7 +983,7 @@
 @purpose Input `k` of a unit (absent if the unit has fewer)
 @sig (inputs: [Operand], k: usize) -> Operand
 @source_file crates/concordia-rig/src/unit/rig_unit.rs
-@source_line 32
+@source_line 33
 
 ---
 
@@ -602,16 +992,16 @@
 @sig (frame: RigFrame, outputs: [Register], value: Value) -> None
 @calls [concordia-rig/program.RigFrame.set_output]
 @source_file crates/concordia-rig/src/unit/rig_unit.rs
-@source_line 37
+@source_line 38
 
 ---
 
 @fn instantiate
 @purpose Builds unit `name` of the rig, with its settings resolved against `binding`; custom units come from `catalog`
 @sig (name: str, unit: Unit, binding: Binding, catalog: dyn UnitCatalog) -> Arc[dyn RigUnit] ! RigError
-@calls [concordia-rig.UnitCatalog.custom_unit, no_evaluator, concordia-rig.builtin, concordia-rig.Unit.variant_name, build_core, build_math]
+@calls [concordia-rig.UnitCatalog.custom_unit, no_evaluator, concordia-rig.builtin, concordia-rig.Unit.variant_name, build_core, build_solver, build_math]
 @source_file crates/concordia-rig/src/unit/rig_unit.rs
-@source_line 45
+@source_line 46
 
 ---
 
@@ -620,7 +1010,7 @@
 @sig (unit: Unit, desc: UnitDescriptor, binding: Binding) -> Arc[dyn RigUnit]? ! RigError
 @calls [concordia-rig/program.Binding.control, concordia-rig/program.unresolved, concordia-rig/program.Binding.bone, concordia-rig/program.Binding.param]
 @source_file crates/concordia-rig/src/unit/rig_unit.rs
-@source_line 75
+@source_line 74
 
 ---
 
@@ -628,11 +1018,86 @@
 @purpose A math unit, or `None` for other units
 @sig (unit: Unit, desc: UnitDescriptor) -> Arc[dyn RigUnit]?
 @source_file crates/concordia-rig/src/unit/rig_unit.rs
-@source_line 128
+@source_line 127
 
 ---
 
 @fn no_evaluator
 @sig (unit: str, kind: str, fix: str) -> RigError
 @source_file crates/concordia-rig/src/unit/rig_unit.rs
-@source_line 156
+@source_line 155
+
+---
+
+@fn build_solver
+@purpose An IK, orientation, constraint or ground-probe unit, or `None` for other units
+@sig (name: str, unit: Unit, desc: UnitDescriptor, binding: Binding) -> Arc[dyn RigUnit]? ! RigError
+@calls [Site.chain3, Site.chain, Site.iterations, damping, Site.axes, concordia-rig/program.Binding.bone, Site.weights, Site.constraint, concordia-anim.Skeleton.joints, bone_axis]
+@source_file crates/concordia-rig/src/unit/solver_build.rs
+@source_line 21
+
+---
+
+@fn damping
+@purpose CCD's per-joint damping (none at 0°)
+@sig (degrees: f32, joints: usize) -> [JointLimit]
+@source_file crates/concordia-rig/src/unit/solver_build.rs
+@source_line 232
+
+---
+
+@fn bone_axis
+@purpose A bone's own axis: toward its first child's origin at rest, in the bone's frame (+Y for a leaf or a child at its...
+@sig (binding: Binding, bone: usize) -> Vec3
+@calls [concordia-anim.Skeleton.joints]
+@source_file crates/concordia-rig/src/unit/solver_build.rs
+@source_line 246
+
+---
+
+@fn refused
+@purpose The report of a solver that refused its inputs: nothing written, `reach_error` left
+@sig (reach_error: f32) -> SolverReport
+@source_file crates/concordia-rig/src/unit/solver_support.rs
+@source_line 16
+
+---
+
+@fn done
+@purpose The report of a closed-form unit with nothing left to reach
+@sig (degenerate: bool, clamped: bool) -> SolverReport
+@source_file crates/concordia-rig/src/unit/solver_support.rs
+@source_line 25
+
+---
+
+@fn joint
+@purpose Bone `j`'s component position and rotation, as a solver joint
+@sig (frame: RigFrame, j: usize) -> ChainJoint
+@calls [concordia-rig/program.RigFrame.bone]
+@source_file crates/concordia-rig/src/unit/solver_support.rs
+@source_line 35
+
+---
+
+@fn axis_vector
+@purpose The unit vector of a signed axis
+@sig (axis: Axis) -> Vec3
+@source_file crates/concordia-rig/src/unit/solver_support.rs
+@source_line 44
+
+---
+
+@fn aim_error
+@purpose The angle between bone `j`'s `axis` and the direction to `target`, in radians (0 for a target at the bone); accurate...
+@sig (frame: RigFrame, j: usize, axis: Vec3, target: Vec3) -> f32
+@calls [concordia-rig/program.RigFrame.bone, rotate]
+@source_file crates/concordia-rig/src/unit/solver_support.rs
+@source_line 57
+
+---
+
+@fn rotate
+@sig (q: Quat, v: Vec3) -> Vec3
+@source_file crates/concordia-rig/src/unit/solver_support.rs
+@source_line 69
