@@ -76,7 +76,7 @@
 
 ---
 
-@const ACTOR
+@const caped::ACTOR
 @purpose Who edits
 @type str
 @value "agent:tech-artist"
@@ -547,6 +547,59 @@
 @value 1000.0
 @source_file tests/src/reference.rs
 @source_line 21
+
+---
+
+@const PROJECT
+@purpose The project, from the repository root
+@type str
+@value "examples/m10-shadows"
+@source_file tests/src/shadow_gate.rs
+@source_line 14
+
+---
+
+@const shadow_gate::ACTOR
+@purpose The gate's actor
+@type str
+@value "tool:m10-gate"
+@source_file tests/src/shadow_gate.rs
+@source_line 16
+
+---
+
+@const WINDOWS
+@purpose The glass hall's windows in its south wall (z = 5, 1.6–4.0 m up, 2.4 m wide): name, material (None: an open window),...
+@type [(str, str?, f32); 4]
+@source_file tests/src/shadow_gate.rs
+@source_line 91
+
+---
+
+@const GLASS_HALL_SUN
+@purpose The direction the glass hall's sun shines along (not normalised)
+@type [f32; 3]
+@value [0.0, -0.6, -0.8]
+@source_file tests/src/shadow_gate.rs
+@source_line 99
+
+---
+
+@const TINT_RATIO
+@purpose How much a tinted patch's own channel must exceed the opposite one (red over blue under red glass, blue over red...
+@type f32
+@value 1.5
+@source_file tests/src/shadow_gate.rs
+@source_line 426
+
+---
+
+@const LIT_RATIO
+@purpose How much brighter than the floor in shade a lit patch must be
+@type f32
+@value 2.0
+@source_file tests/src/shadow_gate.rs
+@source_line 428
 
 ---
 
@@ -1133,7 +1186,7 @@
 @fn Mask.of_material
 @purpose The pixels where a `roughness_metallic` view (roughness in green, metallic in blue, sRGB-encoded as the output is)...
 @sig (view: RgbaImage, roughness: f32, metallic: f32) -> Mask
-@calls [Mask.select, srgb_to_linear]
+@calls [Mask.select, object_mask::srgb_to_linear]
 @source_file tests/src/object_mask.rs
 @source_line 39
 
@@ -1366,7 +1419,7 @@
 @fields
   (alias): Result[T, dyn Error]
 @source_file tests/src/scene_build.rs
-@source_line 14
+@source_line 15
 
 ---
 
@@ -1379,7 +1432,7 @@
   far: f32 — Far plane in metres
 @implements [Debug, Clone, Copy]
 @source_file tests/src/scene_build.rs
-@source_line 18
+@source_line 19
 
 ---
 
@@ -1392,9 +1445,9 @@
   actor: str
   project: PathBuf
   materials: dict[str, str]
-@methods open, open_masked, open_on, engine, actor, call, import_materials, material, place, block, generate, fresh, save, camera
+@methods open, open_masked, open_project, open_on, engine, actor, call, import_materials, import, write_material, rows, screenshot, material, place, block, room, generate, fresh, save, camera
 @source_file tests/src/scene_build.rs
-@source_line 28
+@source_line 29
 
 ---
 
@@ -1403,7 +1456,7 @@
 @sig (project: Path, actor: str, client: str) -> SceneBuilder ! dyn Error
 @calls [SceneBuilder.open_on, concordia-app.Project.load]
 @source_file tests/src/scene_build.rs
-@source_line 38
+@source_line 39
 
 ---
 
@@ -1412,7 +1465,16 @@
 @sig (project: Path, actor: str, client: str, mask: CapsMask) -> SceneBuilder ! dyn Error
 @calls [concordia-app.Project.load, concordia-app.Project.with_caps_mask, SceneBuilder.open_on]
 @source_file tests/src/scene_build.rs
-@source_line 44
+@source_line 45
+
+---
+
+@fn SceneBuilder.open_project
+@purpose Opens the loaded project `loaded` (its manifest possibly changed, e.g. `[render.vsm] cache` off for M10's oracle) as...
+@sig (loaded: Project, actor: str, client: str) -> SceneBuilder ! dyn Error
+@calls [SceneBuilder.open_on]
+@source_file tests/src/scene_build.rs
+@source_line 57
 
 ---
 
@@ -1420,7 +1482,7 @@
 @sig (loaded: Project, actor: str, client: str) -> SceneBuilder ! dyn Error
 @calls [concordia-api.Engine.new, concordia-app.Project.engine_config, SceneBuilder.call]
 @source_file tests/src/scene_build.rs
-@source_line 54
+@source_line 61
 
 ---
 
@@ -1428,7 +1490,7 @@
 @purpose The engine
 @sig (self) -> Engine
 @source_file tests/src/scene_build.rs
-@source_line 70
+@source_line 77
 
 ---
 
@@ -1436,7 +1498,7 @@
 @purpose The acting tool
 @sig (self) -> str
 @source_file tests/src/scene_build.rs
-@source_line 75
+@source_line 82
 
 ---
 
@@ -1445,7 +1507,7 @@
 @sig (mut self, method: str, params: Value) -> Value ! dyn Error
 @calls [concordia-api.Engine.call]
 @source_file tests/src/scene_build.rs
-@source_line 80
+@source_line 87
 
 ---
 
@@ -1454,7 +1516,43 @@
 @sig (mut self, paths: [str]) -> None ! dyn Error
 @calls [SceneBuilder.call]
 @source_file tests/src/scene_build.rs
-@source_line 87
+@source_line 94
+
+---
+
+@fn SceneBuilder.import
+@purpose Imports `path` (project-relative); its `asset:` ref
+@sig (mut self, path: str) -> str ! dyn Error
+@calls [SceneBuilder.call]
+@source_file tests/src/scene_build.rs
+@source_line 106
+
+---
+
+@fn SceneBuilder.write_material
+@purpose Writes and imports `materials/<name>.material.ron`, one slab with `alpha` (`Opaque`, `Blend`, `Mask(cutoff: …)`), so...
+@sig (mut self, name: str, alpha: str, unlit: bool, slab: Slab) -> str ! dyn Error
+@calls [Slab.material_text, SceneBuilder.import]
+@source_file tests/src/scene_build.rs
+@source_line 115
+
+---
+
+@fn SceneBuilder.rows
+@purpose Every row of `query.run` with components `with` (all pages)
+@sig (mut self, with: [str]) -> [Value] ! dyn Error
+@calls [SceneBuilder.call]
+@source_file tests/src/scene_build.rs
+@source_line 130
+
+---
+
+@fn SceneBuilder.screenshot
+@purpose `capture.screenshot` with `params` (width, height, view, view_mode…; no UI), decoded
+@sig (mut self, params: Value) -> RgbaImage ! dyn Error
+@calls [SceneBuilder.call, concordia-testkit.RgbaImage.from_png]
+@source_file tests/src/scene_build.rs
+@source_line 148
 
 ---
 
@@ -1462,7 +1560,7 @@
 @purpose The asset ref of material `name` (`materials/<name>.material.ron`, imported)
 @sig (self, name: str) -> str
 @source_file tests/src/scene_build.rs
-@source_line 99
+@source_line 161
 
 ---
 
@@ -1471,7 +1569,7 @@
 @sig (mut self, name: str, mesh: str, material: str, at: [f32; 3], scale: [f32; 3]) -> None ! dyn Error
 @calls [SceneBuilder.material, SceneBuilder.call]
 @source_file tests/src/scene_build.rs
-@source_line 104
+@source_line 166
 
 ---
 
@@ -1480,7 +1578,16 @@
 @sig (mut self, name: str, material: str, at: [f32; 3], size: [f32; 3]) -> None ! dyn Error
 @calls [SceneBuilder.place]
 @source_file tests/src/scene_build.rs
-@source_line 125
+@source_line 187
+
+---
+
+@fn SceneBuilder.room
+@purpose A closed room of `size` (inside) on the floor at y = 0, walls `wall` thick; the ceiling is left out when `roof` is...
+@sig (mut self, size: [f32; 3], wall: f32, roof: bool) -> None ! dyn Error
+@calls [SceneBuilder.block]
+@source_file tests/src/scene_build.rs
+@source_line 199
 
 ---
 
@@ -1489,7 +1596,7 @@
 @sig (mut self, path: str, request: Value, seed: u64) -> str ! dyn Error
 @calls [SceneBuilder.call]
 @source_file tests/src/scene_build.rs
-@source_line 136
+@source_line 244
 
 ---
 
@@ -1498,7 +1605,7 @@
 @sig (mut self, path: str, name: str) -> None ! dyn Error
 @calls [SceneBuilder.call]
 @source_file tests/src/scene_build.rs
-@source_line 156
+@source_line 264
 
 ---
 
@@ -1507,7 +1614,7 @@
 @sig (mut self) -> None ! dyn Error
 @calls [SceneBuilder.call]
 @source_file tests/src/scene_build.rs
-@source_line 170
+@source_line 278
 
 ---
 
@@ -1516,11 +1623,245 @@
 @sig (mut self, eye: Vec3, target: Vec3, lens: Lens) -> None ! dyn Error
 @calls [concordia-render-types.Projection.default, concordia-render.View.world_matrix, SceneBuilder.call]
 @source_file tests/src/scene_build.rs
-@source_line 177
+@source_line 285
 
 ---
 
-@type GateScene
+@type Slab
+@kind struct
+@purpose One slab's inputs for [`SceneBuilder::write_material`]
+@fields
+  color: [f32; 4] — Base colour and alpha
+  roughness: f32 — Roughness
+  color_texture: str? — Base colour texture (an `asset:` ref)
+  emissive: [f32; 3] — Emitted colour
+  emissive_strength: f32 — Emission strength
+  emissive_texture: str? — Emission texture (an `asset:` ref)
+@methods default, material_text
+@implements [Debug, Clone, Default]
+@source_file tests/src/scene_build.rs
+@source_line 308
+
+---
+
+@fn Slab.default
+@sig () -> Slab
+@trait_impl Default
+@source_file tests/src/scene_build.rs
+@source_line 324
+
+---
+
+@fn Slab.material_text
+@purpose The material file's text: this slab with `alpha`, lit unless `unlit`
+@sig (self, alpha: str, unlit: bool) -> str
+@source_file tests/src/scene_build.rs
+@source_line 338
+
+---
+
+@type shadow_gate::GateScene
+@kind enum
+@purpose One of M10's gate scenes
+@variants
+  | LanternHall — 20 shadowed lanterns over about 2,000 crates, 32 walkers in the aisles
+  | SpellArena — M4's arena under 48 shadowed lights (16 moving) with 64 characters, isometric
+  | GlassHall — Stained glass in the sun, a translucent screen in fog, alpha-cutout foliage
+  | Rubble — M4's arena under its eight 0.4 m lights, close on the rubble (sized lights)
+@methods path, name
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file tests/src/shadow_gate.rs
+@source_line 20
+
+---
+
+@fn shadow_gate::GateScene.path
+@purpose Its file, project-relative
+@sig (self) -> str
+@source_file tests/src/shadow_gate.rs
+@source_line 41
+
+---
+
+@fn shadow_gate::GateScene.name
+@purpose Its short name (references are `m10_<name>_<view>`)
+@sig (self) -> str
+@source_file tests/src/shadow_gate.rs
+@source_line 51
+
+---
+
+@type Settings
+@kind struct
+@purpose How a gate scene is opened
+@fields
+  shadows: str — `render.set_shadows` technique (`vsm` or `csm`)
+  temporal: str — `render.set_temporal` backend (`off` or `own`)
+  cache: bool — `[render.vsm] cache` (off: the oracle)
+  mask: CapsMask? — Device features hidden (None: `CONCORDIA_CAPS_MASK`'s)
+  max_local_lights: u8? — `[render.vsm] max_local_lights` (None: the default, 64)
+@methods default
+@implements [Debug, Clone, Default]
+@source_file tests/src/shadow_gate.rs
+@source_line 63
+
+---
+
+@fn Settings.default
+@purpose VSM with its cache, no temporal resolve (still frames), GI off (set on open)
+@sig () -> Settings
+@trait_impl Default
+@source_file tests/src/shadow_gate.rs
+@source_line 78
+
+---
+
+@type Looking
+@kind alias
+@purpose A free view: eye, target and vertical field of view in degrees
+@fields
+  (alias): ([f32; 3], [f32; 3], f32)
+@source_file tests/src/shadow_gate.rs
+@source_line 109
+
+---
+
+@type Opened
+@kind struct
+@purpose An open gate scene (on a copy of the project): the engine, its entities by name and where the movers started
+@fields
+  b: SceneBuilder
+  ids: dict[str, Value]
+  starts: dict[str, [f32; 3]]
+  _copy: TempDir — The project copy the engine works on (removed when dropped)
+@methods open, switch, index, builder, call, id, movers, start, place, patch, script, frame, next_frame, shadows
+@source_file tests/src/shadow_gate.rs
+@source_line 129
+
+---
+
+@fn Opened.open
+@purpose Opens `scene` with `settings`: generated meshes restored, the technique, temporal resolve and GI (off: direct light,...
+@sig (scene: GateScene, settings: Settings) -> Opened ! dyn Error
+@calls [repo_root, copy_example, concordia-app.Project.load, concordia-app.Project.with_caps_mask, SceneBuilder.open_project, Opened.index]
+@source_file tests/src/shadow_gate.rs
+@source_line 148
+
+---
+
+@fn Opened.switch
+@purpose Records every named entity's id and each mover's starting translation
+@sig (mut self, scene: GateScene) -> None ! dyn Error
+@calls [SceneBuilder.call, Opened.index]
+@source_file tests/src/shadow_gate.rs
+@source_line 190
+
+---
+
+@fn Opened.index
+@sig (mut self) -> None ! dyn Error
+@calls [SceneBuilder.rows, is_mover]
+@source_file tests/src/shadow_gate.rs
+@source_line 198
+
+---
+
+@fn Opened.builder
+@purpose The engine on the scene
+@sig (mut self) -> SceneBuilder
+@source_file tests/src/shadow_gate.rs
+@source_line 215
+
+---
+
+@fn Opened.call
+@purpose Calls `method` with `params`
+@sig (mut self, method: str, params: Value) -> Value ! dyn Error
+@calls [SceneBuilder.call]
+@source_file tests/src/shadow_gate.rs
+@source_line 220
+
+---
+
+@fn Opened.id
+@purpose Entity `name`'s id
+@sig (self, name: str) -> Value ! dyn Error
+@source_file tests/src/shadow_gate.rs
+@source_line 225
+
+---
+
+@fn Opened.movers
+@purpose The movers' names, in order
+@sig (self) -> [str]
+@source_file tests/src/shadow_gate.rs
+@source_line 233
+
+---
+
+@fn Opened.start
+@purpose Where mover `name` started
+@sig (self, name: str) -> [f32; 3] ! dyn Error
+@source_file tests/src/shadow_gate.rs
+@source_line 238
+
+---
+
+@fn Opened.place
+@purpose Moves entity `name` to `at` (its rotation and scale kept)
+@sig (mut self, name: str, at: [f32; 3]) -> None ! dyn Error
+@calls [Opened.id, SceneBuilder.call]
+@source_file tests/src/shadow_gate.rs
+@source_line 246
+
+---
+
+@fn Opened.patch
+@purpose Patches component `component` of entity `name` with `patch`
+@sig (mut self, name: str, component: str, patch: Value) -> None ! dyn Error
+@calls [Opened.id, SceneBuilder.call]
+@source_file tests/src/shadow_gate.rs
+@source_line 257
+
+---
+
+@fn Opened.script
+@purpose Puts every mover where the scripted sequence has it at frame `k`
+@sig (mut self, k: u32) -> None ! dyn Error
+@calls [Opened.movers, scripted, Opened.start, Opened.place]
+@source_file tests/src/shadow_gate.rs
+@source_line 267
+
+---
+
+@fn Opened.frame
+@purpose One frame of `width` × `height` from the scene camera, or `view` when given, in view mode `mode` (None: lit)
+@sig (mut self, size: (u32, u32), view: Value?, mode: str?) -> RgbaImage ! dyn Error
+@calls [SceneBuilder.screenshot]
+@source_file tests/src/shadow_gate.rs
+@source_line 277
+
+---
+
+@fn Opened.next_frame
+@purpose One frame continuing offscreen view `history`'s temporal history and shadow cache (the scene camera, or `view` when...
+@sig (mut self, size: (u32, u32), view: Value?, history: u64) -> RgbaImage ! dyn Error
+@calls [SceneBuilder.screenshot]
+@source_file tests/src/shadow_gate.rs
+@source_line 295
+
+---
+
+@fn Opened.shadows
+@purpose `render.stats`'s `frame.shadows` after the last frame
+@sig (mut self) -> Value ! dyn Error
+@calls [SceneBuilder.call]
+@source_file tests/src/shadow_gate.rs
+@source_line 309
+
+---
+
+@type sparx::GateScene
 @kind struct
 @purpose One gate scene: its file stem and the effects its entities play
 @fields
@@ -1615,6 +1956,24 @@
 @implements [Debug]
 @source_file tests/src/studio_gate.rs
 @source_line 43
+
+---
+
+@fn arena
+@purpose The arena's geometry: a floor, a ring of eight pillars, an arch, rubble and two rocks
+@sig (b: SceneBuilder, (rock,column): (str, str)) -> None ! dyn Error
+@calls [SceneBuilder.place, SceneBuilder.block]
+@source_file tests/src/arena.rs
+@source_line 11
+
+---
+
+@fn arena_lights
+@purpose Four shadowed spot lights and four shadowed point lights of several colours, each a sphere of `radius` metres (0:...
+@sig (b: SceneBuilder, radius: f32) -> None ! dyn Error
+@calls [SceneBuilder.actor, SceneBuilder.call]
+@source_file tests/src/arena.rs
+@source_line 62
 
 ---
 
@@ -1829,7 +2188,7 @@
 @purpose Repository root (the parent of this package)
 @sig () -> PathBuf
 @source_file tests/src/lib.rs
-@source_line 22
+@source_line 24
 
 ---
 
@@ -1838,7 +2197,7 @@
 @sig (relative: str) -> str
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 31
+@source_line 33
 
 ---
 
@@ -1847,7 +2206,7 @@
 @sig (relative: str) -> Table
 @calls [read_repo_file]
 @source_file tests/src/lib.rs
-@source_line 38
+@source_line 40
 
 ---
 
@@ -1856,7 +2215,7 @@
 @sig () -> [str]
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 44
+@source_line 46
 
 ---
 
@@ -1865,7 +2224,7 @@
 @sig (name: str, to: Path) -> None ! io.Error
 @calls [copy_project, repo_root]
 @source_file tests/src/lib.rs
-@source_line 60
+@source_line 62
 
 ---
 
@@ -1873,7 +2232,7 @@
 @purpose Copies the project at `from` into `to`, skipping engine state (`.concordia/`).
 @sig (from: Path, to: Path) -> None ! io.Error
 @source_file tests/src/lib.rs
-@source_line 69
+@source_line 71
 
 ---
 
@@ -1881,7 +2240,7 @@
 @purpose Gate test-binary prefix for a milestone: `M-1` → `m_minus1`, `M3` → `m3`
 @sig (milestone: str) -> str ! str
 @source_file tests/src/lib.rs
-@source_line 88
+@source_line 90
 
 ---
 
@@ -1890,7 +2249,7 @@
 @sig (name: str) -> PathBuf ! str
 @calls [fixture_path]
 @source_file tests/src/lib.rs
-@source_line 103
+@source_line 105
 
 ---
 
@@ -1899,7 +2258,7 @@
 @sig (name: str) -> PathBuf ! str
 @calls [fixture_path]
 @source_file tests/src/lib.rs
-@source_line 115
+@source_line 117
 
 ---
 
@@ -1908,7 +2267,7 @@
 @sig (name: str, env: str, default: str, extension: str, recipe: str) -> PathBuf ! str
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 126
+@source_line 128
 
 ---
 
@@ -2177,7 +2536,7 @@
 
 ---
 
-@fn srgb_to_linear
+@fn object_mask::srgb_to_linear
 @purpose An sRGB-encoded byte as a linear value in 0–1
 @sig (byte: u8) -> f32
 @source_file tests/src/object_mask.rs
@@ -2423,6 +2782,124 @@
 @sig (current: str) -> str
 @source_file tests/src/replays.rs
 @source_line 5
+
+---
+
+@fn sun_patch
+@purpose The middle of the patch window `x`'s sunbeam lights on the glass hall's floor
+@sig (x: f32) -> [f32; 3]
+@source_file tests/src/shadow_gate.rs
+@source_line 102
+
+---
+
+@fn shadow_gate::project
+@purpose The repository's absolute path to the project
+@sig () -> PathBuf
+@calls [repo_root]
+@source_file tests/src/shadow_gate.rs
+@source_line 112
+
+---
+
+@fn gpu
+@purpose Whether a device runs here (the environment's backend probes)
+@sig () -> bool
+@source_file tests/src/shadow_gate.rs
+@source_line 117
+
+---
+
+@fn needs
+@purpose The message of a gate item that needs a later M10 step
+@sig (step: str, what: str) -> str
+@source_file tests/src/shadow_gate.rs
+@source_line 123
+
+---
+
+@fn is_mover
+@purpose Whether entity `name` moves in the scripted sequence (walkers, characters, moving lights and the moving glass)
+@sig (name: str) -> bool
+@source_file tests/src/shadow_gate.rs
+@source_line 139
+
+---
+
+@fn scripted
+@purpose Where a mover that started at `start` is at frame `k` of the scripted sequence: a slow back-and-forth along x of 1.2...
+@sig (start: [f32; 3], i: usize, k: u32) -> [f32; 3]
+@source_file tests/src/shadow_gate.rs
+@source_line 316
+
+---
+
+@fn shadow_gate::view
+@purpose A free view as `capture.screenshot` takes it: from `eye` to `target`, `fov_y_degrees` high
+@sig (eye: [f32; 3], target: [f32; 3], fov_y_degrees: f32) -> Value
+@source_file tests/src/shadow_gate.rs
+@source_line 323
+
+---
+
+@fn pixel_of
+@purpose Where world point `point` lands in a `size` image seen from `eye` towards `target` with a vertical field of view of...
+@sig ((eye,target,fov_y_degrees): Looking, size: (u32, u32), point: [f32; 3]) -> (u32, u32)?
+@calls [concordia-render.View.project]
+@source_file tests/src/shadow_gate.rs
+@source_line 330
+
+---
+
+@fn mean_rgb
+@purpose The mean linear RGB of `image` at `pixels` (None: no pixels)
+@sig (image: RgbaImage, pixels: [(u32, u32)]) -> [f32; 3]?
+@calls [concordia-testkit.RgbaImage.width, shadow_gate::srgb_to_linear, concordia-testkit.RgbaImage.pixels]
+@source_file tests/src/shadow_gate.rs
+@source_line 350
+
+---
+
+@fn luminance
+@purpose Relative luminance of linear `rgb`
+@sig (rgb: [f32; 3]) -> f32
+@source_file tests/src/shadow_gate.rs
+@source_line 365
+
+---
+
+@fn shadow_gate::srgb_to_linear
+@purpose An 8-bit sRGB value as linear
+@sig (c: u8) -> f32
+@source_file tests/src/shadow_gate.rs
+@source_line 370
+
+---
+
+@fn floor_pixels
+@purpose The pixels a `size` image from `view` shows of a world grid `n` × `n` over the rectangle centred at `centre`...
+@sig (view: Looking, size: (u32, u32), centre: [f32; 3], half: [f32; 2], n: u32) -> [(u32, u32)]
+@calls [pixel_of]
+@source_file tests/src/shadow_gate.rs
+@source_line 381
+
+---
+
+@fn stained_glass_tints_the_floor
+@purpose Whether the open glass hall's stained glass tints the sunlit floor under it (red under red, blue under blue,...
+@sig (o: Opened) -> (bool, str)
+@calls [Opened.frame, shadow_gate::view, floor_pixels, sun_patch, mean_rgb, tinted_and_lit]
+@source_file tests/src/shadow_gate.rs
+@source_line 405
+
+---
+
+@fn tinted_and_lit
+@purpose Whether the floor under the red glass (`red`) and the blue glass (`blue`) shows their colours and is lit: brighter...
+@sig (red: [f32; 3], blue: [f32; 3], shade: [f32; 3]) -> bool
+@calls [luminance]
+@source_file tests/src/shadow_gate.rs
+@source_line 432
 
 ---
 

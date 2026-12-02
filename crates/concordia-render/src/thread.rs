@@ -57,6 +57,8 @@ enum Job {
         request: RenderRequest,
         /// With temporal on, frames to render before reading back (None: a jitter cycle).
         settle: Option<u32>,
+        /// The offscreen view whose history the frames continue (None: a fresh settle).
+        history: Option<u64>,
         reply: mpsc::Sender<Captured>,
     },
     /// An offscreen frame to time (`render.perf_frame`): rendered in turn, never coalesced.
@@ -139,18 +141,20 @@ impl RenderThread {
         })
     }
 
-    /// Renders offscreen and waits for the image.
+    /// Renders offscreen and waits for the image: settled (`settle` frames from a fresh history),
+    /// or continuing offscreen view `history`'s.
     pub(crate) fn capture(
         &self,
         scene: SceneUpdate,
         request: RenderRequest,
-        settle: Option<u32>,
+        (settle, history): (Option<u32>, Option<u64>),
     ) -> Captured {
         let (reply, answer) = mpsc::channel();
         self.send(Job::Capture {
             scene,
             request,
             settle,
+            history,
             reply,
         })?;
         answer.recv().map_err(|_| stopped())?
@@ -413,23 +417,35 @@ impl Worker {
                 mut scene,
                 request,
                 settle,
+                history,
                 reply,
             } => {
                 self.update(&mut scene);
                 let world = self.scenes[scene.slot].world();
-                let settling = u64::from(self.renderer.settle_frames(&request, settle));
+                let settling = match history {
+                    Some(_) => u64::from(settle.unwrap_or(1).max(1)),
+                    None => u64::from(self.renderer.settle_frames(&request, settle)),
+                };
                 let number = self.renderer.frames() + settling;
                 let start = Instant::now();
                 let callbacks = FrameCallbacks {
                     presented: None,
                     gpu_time: Some(stats::gpu_callback(self.last_frame.clone(), number)),
                 };
-                let image = self.renderer.render_settled(
-                    world,
-                    &mut self.store,
-                    &request,
-                    (settle, callbacks),
-                );
+                let image = match history {
+                    Some(view) => self.renderer.render_continued(
+                        world,
+                        &mut self.store,
+                        &request,
+                        (view, settling as u32, callbacks),
+                    ),
+                    None => self.renderer.render_settled(
+                        world,
+                        &mut self.store,
+                        &request,
+                        (settle, callbacks),
+                    ),
+                };
                 if image.is_ok() {
                     let cpu_ms = start.elapsed().as_secs_f64() * 1000.0;
                     let frame_stats = self.renderer.stats();

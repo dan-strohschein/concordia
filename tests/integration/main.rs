@@ -20,8 +20,22 @@ mod lamplight_world;
 mod m0_headless_mcp;
 #[path = "../gates/m0_live_check.rs"]
 mod m0_live_check;
+#[path = "../gates/m10_caching.rs"]
+mod m10_caching;
+#[path = "../gates/m10_correctness.rs"]
+mod m10_correctness;
+#[path = "../gates/m10_fallbacks.rs"]
+mod m10_fallbacks;
+#[path = "../gates/m10_perf.rs"]
+mod m10_perf;
+#[path = "../gates/m10_quality.rs"]
+mod m10_quality;
+#[path = "../gates/m10_scenes.rs"]
+mod m10_scenes;
 #[path = "../gates/m10_smrt.rs"]
 mod m10_smrt;
+#[path = "../gates/m10_temporal.rs"]
+mod m10_temporal;
 #[path = "../gates/m11_live_vfx.rs"]
 mod m11_live_vfx;
 #[path = "../gates/m11_sparx.rs"]

@@ -1,0 +1,27 @@
+Sidecar(
+    id: "01a233a7-2e9d-753a-baf7-513030b9366d",
+    importer: "gltf",
+    importer_version: 5,
+    provenance: Some((
+        inputs_hash: "d6289919628991a8a3dd259d11fd085aedef5ee884bc866cc108b944869c2cc9",
+        output: Some("07d4903496de2546568f41dc70667d0620452329681988c685bf07fc82790b2d"),
+        provider: "mesh",
+        provider_version: 1,
+        request: {
+            "Capsule": {
+                "height": 1.2,
+                "radius": 0.25,
+                "rings": 6,
+                "segments": 24,
+            },
+        },
+        seed: 1,
+    )),
+    settings: {
+        "emissive_reference_ev100": None,
+        "meshlets": "auto",
+    },
+    sub_assets: {
+        "mesh/mesh/0": "b54e1778-fd25-5b79-861e-09520cdba6c6",
+    },
+)

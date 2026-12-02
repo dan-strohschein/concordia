@@ -1,0 +1,23 @@
+PerfScene(
+    fov_y: 1.05,
+    frames: 300,
+    gi: Some((
+        technique: off,
+    )),
+    height: 720,
+    path: [
+        (
+            eye: (-5.2, 1.8, 2.5),
+            target: (6.0, 1.2, -1.5),
+        ),
+        (
+            eye: (-5.2, 1.8, 3.0),
+            target: (6.0, 1.2, -1.0),
+        ),
+    ],
+    project: "../../../examples/m10-shadows",
+    scene: "scenes/glass_hall.scene.ron",
+    shadows: Some(vsm),
+    warmup_frames: 120,
+    width: 1280,
+)
