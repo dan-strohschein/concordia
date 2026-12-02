@@ -411,6 +411,15 @@ The engine will play clips and blend them (M2 2.4), but it can't change a pose p
   - **No re-export from `solve`:** callers use `solve::ik::*`. *Why:* 12.4a edits `solve/mod.rs` at the same time; the lead can add `pub use` once both land.
 - **Left open:** the crane reaching every gate target (Done criteria) needs 12.0a's fixture and 12.4b's units.
 
+#### 12.3b As built (2026-12-02, `m12/12.3b-fabrik-straight`): follow-up to a proptest failure on main
+- **Report:** `fabrik_reaches_reachable_targets_within_tolerance` failed for a chain folding back on itself (regression seed committed): 100 iterations left 0.00199 against a 1e-3 tolerance.
+- **Cause: the property, not the solver.** A float64 FABRIK in Python gives the same error at 100 iterations (0.0019859 against Rust's 0.0019859) and reaches the tolerance at 115. FABRIK converges linearly at a pose-dependent rate with no universal cap. Over 40,000 cases of the test's generator, 99% needed ≤ 16 iterations, 99.9% ≤ 66 and the worst 1,083, so a cap of 100 fails about once in 1,000 cases.
+- **Test change (deliberate):** the cap is now `REACH_CAP` = 10,000, the observed worst with a ~10× margin, as the test's doc comment records. A new property, `fabrik_reach_error_never_increases_between_iterations`, makes the rate claim that does hold: the error never grows from one iteration to the next.
+- **Solver bugs the 5,000-case runs then found (TDD: each failed first):**
+  - **FABRIK:** `converged: false` with 1 iteration and 0.0010082 against a 1e-3 tolerance. It wrote positions rebuilt from the rotations (`p + Δ·bone`), whose rounding differed from the positions its stopping test measured. It now writes the solved positions themselves; the rotations are unchanged.
+  - **CCD:** a joint step moved the tip away from the target (7.643 to 7.657). A bone left on its cone boundary by bisection could round to just outside it, and the outside-the-cone fallback then projected the step's end, a jump across the cone. A bone outside its cone now first turns back to its nearest cone point, then takes the shortened step.
+- **Runs:** `cargo nextest run -p concordia-rig --test ik` is 16 of 16 at the default case count, at `PROPTEST_CASES=5000`, and at 30,000 for the FABRIK and CCD properties.
+
 ### Phase 12.4: Aim, look-at and constraints
 - **Objective:** the units that orient bones and tie them to each other.
 - **Deliverables:**
