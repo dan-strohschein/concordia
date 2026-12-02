@@ -12,7 +12,7 @@ use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
 use concordia_render::vsm::ShadowTechnique;
 use concordia_render::{
-    Camera, DirectionalLight, Image, Msaa, Projection, Renderer, SpotLight, Tonemap,
+    Camera, DirectionalLight, Image, Msaa, Projection, Renderer, SpotLight, Tonemap, ViewMode,
 };
 
 const SIZE: u32 = 128;
@@ -639,4 +639,85 @@ fn point_and_sized_local_lights_take_the_layer() {
     };
     let got = through(ShadowTechnique::vsm, &mut r, &sized, INSIDE);
     assert_close("vsm sized spot", got, Vec3::splat(0.5), 0.02);
+}
+
+/// Rec. 709 luminance, as the `shadow_transmittance` view greys the lit image.
+fn luma(c: Vec3) -> f32 {
+    c.dot(Vec3::new(0.2126, 0.7152, 0.0722))
+}
+
+/// Pixels whose channels differ by more than one step (the image's coloured pixels).
+fn coloured(image: &Image) -> usize {
+    image
+        .rgba
+        .chunks(4)
+        .filter(|p| p[0].abs_diff(p[1]) > 1 || p[1].abs_diff(p[2]) > 1)
+        .count()
+}
+
+/// The `shadow_transmittance` view over the lit floor without the panels' shadows, per channel,
+/// in `region`.
+fn transmittance_view(
+    r: &mut Renderer,
+    make: &dyn Fn() -> Scene,
+    region: (u32, u32, u32, u32),
+) -> Vec3 {
+    let view = make().render_mode(r, SIZE, SIZE, ViewMode::shadow_transmittance);
+    let open = without_panel_shadows(make()).render(r, SIZE, SIZE);
+    mean(&view, region) / mean(&open, region)
+}
+
+/// M10 10.8: the `shadow_transmittance` view is the lit image in grey, tinted by what the
+/// transmittance layers let through to each pixel from the sun (VSM and CSM) and the shadowed
+/// local lights (VSM): under red glass it is luma(T) × T of the open floor; it is grey wherever no
+/// blended caster stands before a light, and grey everywhere without one.
+#[test]
+fn transmittance_view_shows_what_the_layers_let_through() {
+    let red = [0.9, 0.3, 0.1];
+    let t = concordia_material::blended_transmittance(Vec3::from_array(red), 0.4);
+    let want = luma(t) * t;
+    let tolerance = 0.1 * want.max_element() + 0.005;
+    for (technique, mut r) in renderers() {
+        let sun = || floor_scene(&[(2.0, 0.0, glass(red, 0.4))], true);
+        let got = transmittance_view(&mut r, &sun, INSIDE);
+        assert_close(&format!("{technique:?} sun"), got, want, tolerance);
+        let view = sun().render_mode(&mut r, SIZE, SIZE, ViewMode::shadow_transmittance);
+        let corner = common::pixel(&view, 4, 4);
+        assert!(
+            corner[0] == corner[1] && corner[1] == corner[2] && corner[0] > 20,
+            "{technique:?}: grey where the glass's shadow isn't: {corner:?}"
+        );
+        let opaque = floor_scene(&[(2.0, 0.0, slab(red, 1.0, AlphaMode::Opaque))], true)
+            .render_mode(&mut r, SIZE, SIZE, ViewMode::shadow_transmittance);
+        assert_eq!(coloured(&opaque), 0, "{technique:?}: grey without glass");
+        if technique == ShadowTechnique::vsm {
+            let spot = || {
+                let mut s = floor_scene(&[(2.0, 0.0, glass(red, 0.4))], false);
+                add_spot(&mut s);
+                s
+            };
+            let got = transmittance_view(&mut r, &spot, INSIDE);
+            assert_close("vsm spot", got, want, tolerance);
+        }
+    }
+}
+
+/// M10 10.8's regression golden (`tests/golden/m10_views/`): the `shadow_transmittance` view of
+/// red glass and grey glass whose sun shadows half overlap, lit by the sun and a shadowed spot
+/// light, on the device's own path.
+#[test]
+fn view_modes_render_goldens() {
+    let Some(mut r) = renderer() else {
+        return;
+    };
+    let mut s = floor_scene(
+        &[
+            (2.0, 0.0, glass([0.9, 0.3, 0.1], 0.4)),
+            (1.6, 1.2, glass([0.5; 3], 0.6)),
+        ],
+        true,
+    );
+    add_spot(&mut s);
+    let image = s.render_mode(&mut r, 2 * SIZE, 2 * SIZE, ViewMode::shadow_transmittance);
+    common::assert_goldens_in("m10_views", &[("shadow_transmittance", &image)]);
 }

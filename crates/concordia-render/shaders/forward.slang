@@ -139,6 +139,8 @@ static const uint MODE_GI_ONLY = 29;
 static const uint MODE_RADIANCE_CACHE = 30;
 // Particles' overdraw (M11 11.8.3): surfaces add nothing, each particle one step.
 static const uint MODE_VFX_OVERDRAW = 31;
+// What the transmittance layers let through (M10 10.8).
+static const uint MODE_SHADOW_TRANSMITTANCE = 32;
 
 // UV (y down) of a clip position.
 float2 clip_uv(float4 clip) { return clip.xy / clip.w * float2(0.5, -0.5) + 0.5; }
@@ -1268,6 +1270,29 @@ float3 punctual_single(Frame* frame, float4 frag, float3 world, float3 n, Closur
     return sum;
 }
 
+// The light the transmittance layers let through to `world` (the `shadow_transmittance` view):
+// the sun's layer times each layered local light's that reaches it; 1 where none stands before.
+float3 transmittance_seen(Frame* frame, float4 frag, float3 world, float3 n, float3 to_sun) {
+    float3 t = float3(1.0);
+    if (frame.layer.x != 0 && any(frame.light_radiance.rgb > 0.0)) { t *= sun_through(frame, world, n, to_sun); }
+    if (frame.layer.y == 0) { return t; }
+    uint cluster = cluster_of(frame, frag, world);
+    uint* counts = (uint*)g_buffers.ptr[frame.buffers.y];
+    uint* indices = (uint*)g_buffers.ptr[frame.buffers.z];
+    Light* lights = (Light*)g_buffers.ptr[frame.buffers.x];
+    for (uint i = 0; i < counts[cluster]; i++) {
+        Light light = lights[indices[cluster * frame.dims.w + i]];
+        uint slot = asuint(light.spot.z);
+        if (slot == 0 || !local_layered(frame, slot - 1)) { continue; }
+        float3 to_light = light.position_range.xyz - world;
+        float d2 = dot(to_light, to_light);
+        float3 l = to_light * rsqrt(max(d2, 1e-8));
+        float atten = distance_attenuation(d2, light.position_range.w) * spot_attenuation(dot(-l, light.direction.xyz), light.spot.x, light.spot.y);
+        if (atten > 0.0) { t *= vsm_local_through(frame, slot - 1, world, n, l); }
+    }
+    return t;
+}
+
 // How far in front of a surface the lighting volume is read (metres): the froxels and probes
 // beside a thin surface lie on both sides of it, and those behind see what it hides.
 static const float VOLUME_BIAS = 0.25;
@@ -1409,6 +1434,10 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
         uint cascade = cascade_of(frame, i.world);
         uint tint = cascade >= uint(frame.shadow.w) ? 4 : min(cascade, 3u); // white: no cascade
         return finish(blend, (lit + emissive) * tints[tint], alpha);
+    }
+    if (mode == MODE_SHADOW_TRANSMITTANCE) {
+        float shade = dot(lit + emissive, float3(0.2126, 0.7152, 0.0722));
+        return finish(blend, shade * transmittance_seen(frame, i.position, i.world, geometric, to_sun), alpha);
     }
     if (mode >= MODE_VSM_PAGES && mode <= MODE_VSM_CACHE) {
         return finish(blend, (lit + emissive) * vsm_tint(frame, i.world, geometric, mode), alpha);

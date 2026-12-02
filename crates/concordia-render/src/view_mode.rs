@@ -95,6 +95,10 @@ pub enum ViewMode {
     radiance_cache,
     /// How many particles cover each pixel (brighter: more), the scene left out (M11 11.8.3).
     vfx_overdraw,
+    /// The lit image in grey, tinted by what the transmittance layers let through to each pixel
+    /// from the sun and the shadowed local lights (M10 10.8): grey where no blended caster stands
+    /// before a light, coloured under tinted glass, darker under denser glass.
+    shadow_transmittance,
 }
 
 impl ViewMode {
@@ -117,6 +121,7 @@ impl ViewMode {
                 | Self::screen_gather
                 | Self::gi_only
                 | Self::radiance_cache
+                | Self::shadow_transmittance
         )
     }
 

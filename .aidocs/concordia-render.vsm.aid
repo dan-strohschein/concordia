@@ -1638,6 +1638,8 @@
   local_pages_allocated: u64 — The local lights' requested pages that hold a physical page
   transmittance_layers: u64 — Lights given a transmittance layer this frame: those with a blended caster in range (the sun and shadowed local...
   view_tables: u64 — Views holding a page table over the pool (`[render.vsm] views`, M10 10.6).
+  cascades: u32 — The sun's cascades drawn this frame (CSM; 0 under VSM or without a shadowing sun; M10 10.8).
+  cascade_resolution: u32 — Each cascade's shadow map size in texels per side (CSM; 0 when no cascade was drawn).
 @implements [Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/vsm/stats.rs
 @source_line 15

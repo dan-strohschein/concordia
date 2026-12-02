@@ -1616,6 +1616,88 @@ fn tune_gi_skill_examples_are_real_params_and_show_every_tier_and_view() {
     }
 }
 
+/// M10 10.8: the lighting skill's shadows section: its calls are real params, it shows the shadow
+/// views, every `shadows.<counter>` it names is a real `render.stats.shadows` field, and it says
+/// when to mark meshes `Movable` and when to try SMRT.
+#[test]
+fn tune_gi_skill_teaches_shadows_with_real_params_and_counters() {
+    use concordia_reflect::Reflect;
+    let text = skill("concordia-tune-gi");
+    let mut seen = std::collections::BTreeSet::new();
+    for (tool, args) in examples(text, "") {
+        match tool.as_str() {
+            "render_set_shadows" => {
+                parses::<concordia_render::vsm::RenderSetShadowsParams>(&tool, &args);
+                seen.insert(format!("technique {}", args["technique"].as_str().unwrap()));
+            }
+            "capture_screenshot" => {
+                parses::<concordia_render::CaptureScreenshotParams>(&tool, &args);
+                if let Some(mode) = args["view_mode"].as_str() {
+                    seen.insert(format!("view {mode}"));
+                }
+            }
+            "component_patch" => {
+                assert_eq!(args["component"], "MeshRenderer", "{args}");
+                seen.insert(format!("mobility {}", args["patch"]["mobility"]));
+            }
+            _ => continue,
+        }
+        seen.insert(tool);
+    }
+    for needed in [
+        "render_set_shadows",
+        "technique csm",
+        "technique vsm",
+        "view shadow_mask",
+        "view shadow_transmittance",
+        "view vsm_cache",
+        "mobility \"Movable\"",
+    ] {
+        assert!(seen.contains(needed), "the skill shows {needed}: {seen:?}");
+    }
+    let schema = concordia_reflect::schema_for(concordia_render::vsm::ShadowStats::type_info());
+    let fields = schema["properties"].as_object().expect("a struct");
+    let named: Vec<&str> = text
+        .match_indices("shadows.")
+        .map(|(i, _)| {
+            let rest = &text[i + "shadows.".len()..];
+            let end = rest
+                .find(|c: char| !(c.is_ascii_lowercase() || c == '_'))
+                .unwrap_or(rest.len());
+            &rest[..end]
+        })
+        .filter(|name| !name.is_empty())
+        .collect();
+    for name in &named {
+        assert!(
+            fields.contains_key(*name),
+            "shadows.{name} is not a counter"
+        );
+    }
+    for needed in [
+        "technique",
+        "reason",
+        "pages_invalidated",
+        "pages_dynamic",
+        "static_hint_moved",
+        "local_lights_dropped",
+        "transmittance_layers",
+        "view_tables",
+        "cascades",
+    ] {
+        assert!(named.contains(&needed), "the skill reads shadows.{needed}");
+    }
+    for needle in [
+        "Movable",
+        "SMRT",
+        "if available",
+        "vsm.render",
+        "shadow layer",
+    ] {
+        assert!(text.contains(needle), "the skill explains {needle}");
+    }
+}
+
 /// M11 11.12: the effects skill's calls are real params, its effect and module examples are
 /// valid, it names every built-in module and data interface, and it teaches the loop and budgets.
 #[test]

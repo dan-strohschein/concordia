@@ -1,5 +1,6 @@
-//! `render.stats.shadows`: which shadow technique ran, why `vsm` fell back, and the virtual shadow
-//! maps' page counts (read back when the frame's GPU work is done).
+//! `render.stats.shadows`: which shadow technique ran, why `vsm` fell back, the virtual shadow
+//! maps' page counts (read back when the frame's GPU work is done), the local lights shadowed,
+//! the transmittance layers, the views' page tables and CSM's cascades.
 
 use concordia_reflect::Reflect;
 use concordia_rhi::{Buffer, Device};
@@ -10,7 +11,7 @@ use super::gpu::COUNT_WORDS;
 use super::settings::ShadowTechnique;
 use crate::RenderError;
 
-/// The sun's shadows in the last frame.
+/// The last frame's shadows: what ran and what it cost (pages, casters, lights, layers, cascades).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Reflect)]
 pub struct ShadowStats {
     /// The technique asked for (`[render] shadows` or `render.set_shadows`).
@@ -75,6 +76,10 @@ pub struct ShadowStats {
     pub transmittance_layers: u64,
     /// Views holding a page table over the pool (`[render.vsm] views`, M10 10.6).
     pub view_tables: u64,
+    /// The sun's cascades drawn this frame (CSM; 0 under VSM or without a shadowing sun).
+    pub cascades: u32,
+    /// Each cascade's shadow map size in texels per side (CSM; 0 when no cascade was drawn).
+    pub cascade_resolution: u32,
 }
 
 /// A frame's VSM counts and the levels' cull codes on their way back (readback buffers).

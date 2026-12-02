@@ -7736,6 +7736,7 @@
   | gi_only — Indirect light only: GI's diffuse and reflections (the environment's where GI is off), without direct light or emission
   | radiance_cache — Photon's radiance cache: the irradiance its probes hold at each surface (what a gather ray ending there reads),...
   | vfx_overdraw — How many particles cover each pixel (brighter: more), the scene left out (M11 11.8.3).
+  | shadow_transmittance — The lit image in grey, tinted by what the transmittance layers let through to each pixel from the sun and the shadowed local lights (M10 10.8; tonemapped; `forward.slang` mode 32, `transmittance_seen`).
 @methods shader_index, tonemapped, gi_view, shows_clear, draws_particles, counts_particles, draws_sky
 @implements [Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/view_mode.rs
@@ -9842,6 +9843,13 @@
 @sig (list: [ShadowDraw], draw: ShadowDraw) -> None
 @source_file crates/concordia-render/src/renderer.rs
 @source_line 4170
+
+---
+
+@fn cascade_counts
+@purpose `render.stats.shadows`' cascade count and size from the frame's cascades (zeros without; set after `prepare_shadows`, M10 10.8)
+@sig (cascades: (usize, CascadeSettings)?) -> (u32, u32)
+@source_file crates/concordia-render/src/renderer.rs
 
 ---
 

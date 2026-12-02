@@ -1459,6 +1459,10 @@ impl Renderer {
             true => None,
             false => self.prepare_shadows(world, &skinning.placements, view, aspect, dir)?,
         };
+        (
+            self.stats.shadows.cascades,
+            self.stats.shadows.cascade_resolution,
+        ) = cascade_counts(shadows.as_ref().map(|(c, s, _)| (c.len(), s)));
         let cascade_layers = match (&shadows, blended.is_empty()) {
             (Some((cascades, settings, _)), false) => self
                 .cascade_layers
@@ -4286,6 +4290,13 @@ fn layer_rows(
         }
     }
     rows
+}
+
+/// `render.stats.shadows`' cascade count and size from the frame's cascades (zeros without).
+fn cascade_counts(cascades: Option<(usize, &CascadeSettings)>) -> (u32, u32) {
+    cascades.map_or((0, 0), |(n, s)| {
+        (u32::try_from(n).unwrap_or(u32::MAX), s.resolution)
+    })
 }
 
 /// Whether the first directional light casts shadows.

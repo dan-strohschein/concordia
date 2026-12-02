@@ -54,6 +54,7 @@ export const VIEW_MODES = [
   { id: "gi_only", label: "GI Only" },
   { id: "radiance_cache", label: "GI Radiance Cache" },
   { id: "vfx_overdraw", label: "Particle Overdraw" },
+  { id: "shadow_transmittance", label: "Shadow Transmittance" },
 ] as const;
 export type ViewModeId = (typeof VIEW_MODES)[number]["id"];
 
