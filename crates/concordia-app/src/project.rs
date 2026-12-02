@@ -298,9 +298,16 @@ impl Project {
                 .is_some()
                 .then(concordia_sparx::engine::importers)
                 .unwrap_or_default();
+            let anim = self
+                .manifest
+                .anim
+                .is_some()
+                .then(concordia_anim::importers)
+                .unwrap_or_default();
             let assets = asset_importers()
                 .into_iter()
                 .chain(vfx)
+                .chain(anim)
                 .fold(AssetsModule::new(&self.root), AssetsModule::with_importer);
             // Imported emission converts at the main camera's exposure unless a sidecar says
             // otherwise (ADR-0102).

@@ -1,0 +1,410 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-anim/clip_text
+@lang rust
+@version 0.0.0
+@purpose `.clip.ron` (M12 12.10a, ADR-0264): control curves keyed at integer frames, sampled bone tracks and events, read and...
+@depends [concordia-anim, concordia-core]
+@aid_version 0.2
+
+---
+
+@const FIELDS
+@purpose Field names, as written
+@type [str; 4]
+@value ["translation", "rotation", "scale", "value"]
+@source_file crates/concordia-anim/src/clip_text/channel.rs
+@source_line 42
+
+---
+
+@const AXES
+@type [str; 3]
+@value ["x", "y", "z"]
+@source_file crates/concordia-anim/src/clip_text/channel.rs
+@source_line 43
+
+---
+
+@type ControlField
+@kind enum
+@purpose A control field a channel keys
+@variants
+  | Translation — Translation (needs an axis)
+  | Rotation — Rotation, Euler degrees in the control's order (needs an axis)
+  | Scale — Scale (needs an axis)
+  | Value — A number, flag or vector control's value (an axis for vectors)
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-anim/src/clip_text/channel.rs
+@source_line 8
+
+---
+
+@type Axis
+@kind enum
+@purpose An axis of a vector field
+@variants
+  | X — X
+  | Y — Y
+  | Z — Z
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-anim/src/clip_text/channel.rs
+@source_line 21
+
+---
+
+@type ChannelName
+@kind struct
+@purpose A parsed channel name
+@fields
+  control: str — The control
+  field: ControlField — The field
+  axis: Axis? — The axis, for vector fields
+@methods parse, fmt
+@implements [Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Display]
+@source_file crates/concordia-anim/src/clip_text/channel.rs
+@source_line 32
+
+---
+
+@fn ChannelName.parse
+@purpose Parses `"<control>.<field>[.<axis>]"`; transform fields need an axis
+@sig (name: str) -> ChannelName ! ChannelNameError
+@calls [error, valid_control, parse_field, nearest, rejoin, parse_axis, field_name]
+@source_file crates/concordia-anim/src/clip_text/channel.rs
+@source_line 57
+
+---
+
+@fn ChannelName.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@calls [rejoin, field_name]
+@trait_impl Display
+@source_file crates/concordia-anim/src/clip_text/channel.rs
+@source_line 96
+
+---
+
+@type ChannelNameError
+@kind struct
+@purpose Why a channel name doesn't parse: what is wrong, and the corrected name when one is likely
+@fields
+  message: str — What is wrong
+  suggestion: str? — The likely intended name
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-anim/src/clip_text/channel.rs
+@source_line 48
+
+---
+
+@type ClipCurves
+@kind struct
+@purpose A valid clip's control channels as curves over frames, ready to sample
+@fields
+  rate: f32
+  frames: f32
+  looping: bool
+  curves: dict[str, Curve]
+@methods new, channels, frame_at, sample, sample_frame
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-anim/src/clip_text/sample.rs
+@source_line 11
+
+---
+
+@fn ClipCurves.new
+@purpose The curves of `clip`, or its problems
+@sig (clip: Clip) -> ClipCurves ! [ClipDiagnostic]
+@calls [concordia-anim.Clip.validate, sample::curve]
+@source_file crates/concordia-anim/src/clip_text/sample.rs
+@source_line 20
+
+---
+
+@fn ClipCurves.channels
+@purpose The channel names, sorted
+@sig (self) -> impl Iterator[Item=str]
+@source_file crates/concordia-anim/src/clip_text/sample.rs
+@source_line 40
+
+---
+
+@fn ClipCurves.frame_at
+@purpose The frame at `seconds`: wrapped into `0..frames` when looping (the end is frame 0), else clamped to `0..=frames`; 0...
+@sig (self, seconds: f32) -> f32
+@source_file crates/concordia-anim/src/clip_text/sample.rs
+@source_line 46
+
+---
+
+@fn ClipCurves.sample
+@purpose `channel`'s value at `seconds`, or `None` for a channel the clip doesn't key
+@sig (self, channel: str, seconds: f32) -> f32?
+@calls [ClipCurves.sample_frame, ClipCurves.frame_at]
+@source_file crates/concordia-anim/src/clip_text/sample.rs
+@source_line 59
+
+---
+
+@fn ClipCurves.sample_frame
+@purpose `channel`'s value at a (fractional) `frame`, held outside its keys
+@sig (self, channel: str, frame: f32) -> f32?
+@calls [concordia-anim.Curve.sample]
+@source_file crates/concordia-anim/src/clip_text/sample.rs
+@source_line 64
+
+---
+
+@type ClipDiagnosticKind
+@kind enum
+@purpose What kind of problem a diagnostic reports
+@variants
+  | Schema — The file's syntax, fields or types
+  | Header — The version, rate, length or rig
+  | ChannelName — A channel name that isn't `<control>.<field>[.<axis>]`.
+  | UnknownControl — A channel keying a control the rig doesn't have
+  | Key — A key out of order, outside the clip or not finite
+  | Bones — A bone track with the wrong number of samples or a bad sample
+  | Event — An event with no name, out of order or outside the clip
+  | Bake — The clip can't be baked (no baker, or the baker failed)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/clip_text/validate.rs
+@source_line 14
+
+---
+
+@type ClipDiagnostic
+@kind struct
+@purpose One problem in a clip: where (a JSON Pointer), what, and how to fix it
+@fields
+  kind: ClipDiagnosticKind — The check that found it
+  path: str — RFC 6901 JSON Pointer to the offending value (`""` is the root)
+  message: str — What is wrong
+  suggestion: str? — How to fix it, when there is a likely fix
+@methods new, suggesting, fmt
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect, Display]
+@source_file crates/concordia-anim/src/clip_text/validate.rs
+@source_line 35
+
+---
+
+@fn ClipDiagnostic.new
+@purpose A diagnostic with no suggestion
+@sig (kind: ClipDiagnosticKind, path: impl Into[str], message: impl Into[str]) -> ClipDiagnostic
+@source_file crates/concordia-anim/src/clip_text/validate.rs
+@source_line 48
+
+---
+
+@fn ClipDiagnostic.suggesting
+@purpose The same diagnostic with `suggestion`
+@sig (self, suggestion: str?) -> ClipDiagnostic
+@source_file crates/concordia-anim/src/clip_text/validate.rs
+@source_line 62
+
+---
+
+@fn ClipDiagnostic.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-anim/src/clip_text/validate.rs
+@source_line 69
+
+---
+
+@fn Clip.bone_clip
+@purpose Its bone tracks (linear between frames) and events as a clip named `name`; channels bind by bone name, and `target`...
+@sig (self, name: str, target: EntityId) -> ClipData ! [ClipDiagnostic]
+@calls [concordia-anim.Clip.validate, Clip.frame_times, channels, concordia-anim.Clip.duration, Clip.clip_events]
+@source_file crates/concordia-anim/src/clip_text/bones.rs
+@source_line 12
+
+---
+
+@fn Clip.frame_times
+@purpose The time of each frame 0..=frames, in seconds
+@sig (self) -> [f32]
+@source_file crates/concordia-anim/src/clip_text/bones.rs
+@source_line 33
+
+---
+
+@fn Clip.clip_events
+@purpose Every event firing, in seconds, sorted by time then name
+@sig (self) -> [ClipEvent]
+@source_file crates/concordia-anim/src/clip_text/bones.rs
+@source_line 40
+
+---
+
+@fn channels
+@purpose One channel per animated part of `track`
+@sig (bone: str, track: BoneTrack, times: [f32], target: EntityId) -> [Channel]
+@calls [flatten]
+@source_file crates/concordia-anim/src/clip_text/bones.rs
+@source_line 57
+
+---
+
+@fn flatten
+@sig [const N: usize](samples: [[f32; N]]) -> [f32]
+@source_file crates/concordia-anim/src/clip_text/bones.rs
+@source_line 77
+
+---
+
+@fn error
+@sig (name: str, problem: str, suggestion: str?) -> ChannelNameError
+@source_file crates/concordia-anim/src/clip_text/channel.rs
+@source_line 102
+
+---
+
+@fn valid_control
+@purpose Whether `name` is a non-empty `[A-Za-z0-9_-]+` control name
+@sig (name: str) -> bool
+@source_file crates/concordia-anim/src/clip_text/channel.rs
+@source_line 110
+
+---
+
+@fn parse_field
+@sig (field: str) -> ControlField?
+@source_file crates/concordia-anim/src/clip_text/channel.rs
+@source_line 117
+
+---
+
+@fn field_name
+@sig (field: ControlField) -> str
+@source_file crates/concordia-anim/src/clip_text/channel.rs
+@source_line 127
+
+---
+
+@fn parse_axis
+@sig (axis: str?) -> Axis? ! str
+@source_file crates/concordia-anim/src/clip_text/channel.rs
+@source_line 131
+
+---
+
+@fn nearest
+@sig (input: str, options: [str]) -> str?
+@calls [concordia-core.did_you_mean]
+@source_file crates/concordia-anim/src/clip_text/channel.rs
+@source_line 141
+
+---
+
+@fn rejoin
+@sig (control: str, field: str, axis: str?) -> str
+@source_file crates/concordia-anim/src/clip_text/channel.rs
+@source_line 147
+
+---
+
+@fn sample::curve
+@purpose A validated channel's keys as a curve over frames (frames past 2^24 may collide as `f32`)
+@sig (name: str, keys: [Key]) -> Curve ! ClipDiagnostic
+@calls [concordia-anim.Curve.new, ClipDiagnostic.new, pointer]
+@source_file crates/concordia-anim/src/clip_text/sample.rs
+@source_line 70
+
+---
+
+@fn describe
+@purpose One line per diagnostic
+@sig (problems: [ClipDiagnostic]) -> str
+@source_file crates/concordia-anim/src/clip_text/validate.rs
+@source_line 79
+
+---
+
+@fn sorted
+@purpose `out` sorted by path (stable, so one path's problems keep their order)
+@sig (out: [ClipDiagnostic]) -> [ClipDiagnostic]
+@source_file crates/concordia-anim/src/clip_text/validate.rs
+@source_line 85
+
+---
+
+@fn clip
+@purpose Every rig-independent problem in `clip`, sorted by path
+@sig (clip: Clip) -> [ClipDiagnostic]
+@calls [header, validate::curve, bone, event, sorted]
+@source_file crates/concordia-anim/src/clip_text/validate.rs
+@source_line 91
+
+---
+
+@fn controls
+@purpose Channels whose control isn't one of `controls`, with the nearest control's channel as the fix
+@sig (clip: Clip, controls: [str]) -> [ClipDiagnostic]
+@calls [ChannelName.parse, unknown_control]
+@source_file crates/concordia-anim/src/clip_text/validate.rs
+@source_line 107
+
+---
+
+@fn unknown_control
+@sig (name: str, channel: ChannelName, controls: [str]) -> ClipDiagnostic
+@calls [concordia-core.did_you_mean, ClipDiagnostic.new, pointer, ClipDiagnostic.suggesting]
+@source_file crates/concordia-anim/src/clip_text/validate.rs
+@source_line 116
+
+---
+
+@fn header
+@sig (clip: Clip, out: [ClipDiagnostic]) -> None
+@calls [ClipDiagnostic.new, ClipDiagnostic.suggesting]
+@source_file crates/concordia-anim/src/clip_text/validate.rs
+@source_line 134
+
+---
+
+@fn validate::curve
+@sig (frames: u32, name: str, keys: [Key], out: [ClipDiagnostic]) -> None
+@calls [ChannelName.parse, ClipDiagnostic.new, pointer, ClipDiagnostic.suggesting, key_error]
+@source_file crates/concordia-anim/src/clip_text/validate.rs
+@source_line 171
+
+---
+
+@fn key_error
+@sig (channel: str, index: usize?, field: str, message: str) -> ClipDiagnostic
+@calls [ClipDiagnostic.new, pointer]
+@source_file crates/concordia-anim/src/clip_text/validate.rs
+@source_line 224
+
+---
+
+@fn bone
+@sig (frames: u32, name: str, track: BoneTrack, out: [ClipDiagnostic]) -> None
+@calls [ClipDiagnostic.new, pointer, samples_of]
+@source_file crates/concordia-anim/src/clip_text/validate.rs
+@source_line 234
+
+---
+
+@fn samples_of
+@sig (frames: u32, bone: str, part: str, samples: [[f32]], out: [ClipDiagnostic]) -> None
+@calls [ClipDiagnostic.new, pointer]
+@source_file crates/concordia-anim/src/clip_text/validate.rs
+@source_line 258
+
+---
+
+@fn event
+@sig (frames: u32, name: str, at: [u32], out: [ClipDiagnostic]) -> None
+@calls [ClipDiagnostic.new, pointer]
+@source_file crates/concordia-anim/src/clip_text/validate.rs
+@source_line 295
+
+---
+
+@fn pointer
+@purpose An RFC 6901 JSON Pointer from unescaped tokens
+@sig (tokens: [str]) -> str
+@source_file crates/concordia-anim/src/clip_text/validate.rs
+@source_line 330

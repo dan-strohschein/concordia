@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use concordia_assets::{Channel, ChannelPath, ClipData, ClipEvent, Interpolation, validate_events};
 use concordia_core::math::{Quat, Vec3};
 
+use crate::curve::Hermite;
 use crate::error::AnimError;
 use crate::pose::Pose;
 use crate::skeleton::Skeleton;
@@ -284,14 +285,10 @@ fn rotation(t: &Track, time: f32) -> Quat {
 
 /// The glTF cubic Hermite spline between keys `k` and `k + 1` (tangents scaled by `td`).
 fn hermite<const W: usize>(t: &Track, k: usize, s: f32, td: f32) -> [f32; W] {
-    let (s2, s3) = (s * s, s * s * s);
     let v0 = key::<W>(t, k, 1);
     let b0 = key::<W>(t, k, 2);
     let v1 = key::<W>(t, k + 1, 1);
     let a1 = key::<W>(t, k + 1, 0);
-    let h00 = 2.0 * s3 - 3.0 * s2 + 1.0;
-    let h10 = td * (s3 - 2.0 * s2 + s);
-    let h01 = -2.0 * s3 + 3.0 * s2;
-    let h11 = td * (s3 - s2);
-    std::array::from_fn(|i| h00 * v0[i] + h10 * b0[i] + h01 * v1[i] + h11 * a1[i])
+    let h = Hermite::at(s);
+    std::array::from_fn(|i| h.blend(td, v0[i], b0[i], v1[i], a1[i]))
 }

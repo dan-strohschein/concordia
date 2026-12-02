@@ -1,9 +1,13 @@
 //! Concordia animation (M2 phase 2.4, ADR-0074): skeletons from imported skins, a hashed `Pose` per
 //! character, clips bound by bone name and sampled per the glTF 2.0 specification, and players
-//! advanced at Terra's fixed step in `FrameEnd`, and blend graphs and state machines (2.4.3).
+//! advanced at Terra's fixed step in `FrameEnd`, blend graphs and state machines (2.4.3), and
+//! `.clip.ron` text clips over shared keyed curves (M12 12.10a).
 
 mod attach;
 mod clip;
+mod clip_import;
+mod clip_text;
+pub mod curve;
 mod error;
 mod events;
 mod graph;
@@ -21,6 +25,11 @@ mod tween;
 
 pub use attach::{ATTACH, BoneAttachment};
 pub use clip::{BoundClip, validate_clip};
+pub use clip_import::{ClipBaker, ClipImporter, importers};
+pub use clip_text::{
+    Axis, BoneTrack, CLIP_VERSION, ChannelName, ChannelNameError, Clip, ClipCurves, ClipDiagnostic,
+    ClipDiagnosticKind, ControlField, Key, read_clip, write_clip,
+};
 pub use error::AnimError;
 pub use events::{AnimEvent, Crossing, crossed_events};
 pub use graph::BoundGraph;

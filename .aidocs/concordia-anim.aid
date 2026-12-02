@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Concordia animation (M2 phase 2.4, ADR-0074): skeletons from imported skins, a hashed `Pose` per character, clips...
-@depends [concordia-api, concordia-api/methods, concordia-assets, concordia-reflect, concordia-scene, concordia-terra, concordia-terra/query]
+@depends [concordia-anim/clip_text, concordia-api, concordia-api/methods, concordia-assets, concordia-core, concordia-reflect, concordia-scene, concordia-terra, concordia-terra/query]
 @aid_version 0.2
 
 ---
@@ -15,6 +15,24 @@
 @value "anim.attach"
 @source_file crates/concordia-anim/src/attach.rs
 @source_line 20
+
+---
+
+@const VERSION
+@purpose The clip importer's own output version (the baker's version is added to it)
+@type u32
+@value 1
+@source_file crates/concordia-anim/src/clip_import.rs
+@source_line 20
+
+---
+
+@const CLIP_VERSION
+@purpose The `.clip.ron` format version this build reads and writes
+@type u32
+@value 1
+@source_file crates/concordia-anim/src/clip_text.rs
+@source_line 24
 
 ---
 
@@ -93,7 +111,7 @@
   values: [f32]
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-anim/src/clip.rs
-@source_line 97
+@source_line 98
 
 ---
 
@@ -111,7 +129,7 @@
 @methods bind, name, duration, unmatched, frame_rate, events, skipped, sample
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-anim/src/clip.rs
-@source_line 107
+@source_line 108
 
 ---
 
@@ -120,7 +138,7 @@
 @sig (clip: ClipData, skeleton: Skeleton) -> BoundClip ! AnimError
 @calls [validate_clip, Skeleton.index_of, track]
 @source_file crates/concordia-anim/src/clip.rs
-@source_line 119
+@source_line 120
 
 ---
 
@@ -128,7 +146,7 @@
 @purpose The clip's name
 @sig (self) -> str
 @source_file crates/concordia-anim/src/clip.rs
-@source_line 148
+@source_line 149
 
 ---
 
@@ -136,7 +154,7 @@
 @purpose Length in seconds
 @sig (self) -> f32
 @source_file crates/concordia-anim/src/clip.rs
-@source_line 153
+@source_line 154
 
 ---
 
@@ -144,7 +162,7 @@
 @purpose Bone names the clip animates that the skeleton lacks (sorted, once each)
 @sig (self) -> [str]
 @source_file crates/concordia-anim/src/clip.rs
-@source_line 158
+@source_line 159
 
 ---
 
@@ -152,7 +170,7 @@
 @purpose Keys per second as authored (FBX), if known
 @sig (self) -> f32?
 @source_file crates/concordia-anim/src/clip.rs
-@source_line 163
+@source_line 164
 
 ---
 
@@ -160,7 +178,7 @@
 @purpose The clip's events, sorted by time
 @sig (self) -> [ClipEvent]
 @source_file crates/concordia-anim/src/clip.rs
-@source_line 168
+@source_line 169
 
 ---
 
@@ -168,7 +186,7 @@
 @purpose Channels not sampled (morph target weights)
 @sig (self) -> usize
 @source_file crates/concordia-anim/src/clip.rs
-@source_line 173
+@source_line 174
 
 ---
 
@@ -177,7 +195,7 @@
 @sig (self, time: f32, pose: Pose) -> None ! AnimError
 @calls [vec3, rotation]
 @source_file crates/concordia-anim/src/clip.rs
-@source_line 178
+@source_line 179
 
 ---
 
@@ -188,7 +206,299 @@
   | Hold(usize) — Before the first key, after the last, or on a single key: hold key `k`
   | Between(k: usize, s: f32, td: f32) — Between keys `k` and `k + 1`, `s` of the way (0 ≤ s < 1), `td` seconds apart
 @source_file crates/concordia-anim/src/clip.rs
-@source_line 222
+@source_line 223
+
+---
+
+@type ClipImporter
+@kind struct
+@purpose The clip importer: `*.clip.ron`, no settings, one `clip/<stem>` artifact
+@fields
+  baker: Arc[dyn ClipBaker]?
+@methods with_baker, skeleton_clip, fmt, name, version, extensions, default_settings, dependencies, import
+@implements [Clone, Default, Debug, Importer]
+@source_file crates/concordia-anim/src/clip_import.rs
+@source_line 45
+
+---
+
+@fn ClipImporter.with_baker
+@purpose An importer that bakes rig clips through `baker`
+@sig (baker: Arc[dyn ClipBaker]) -> ClipImporter
+@source_file crates/concordia-anim/src/clip_import.rs
+@source_line 51
+
+---
+
+@fn ClipImporter.skeleton_clip
+@purpose `clip` as a skeleton clip named `name`, baked when it names a rig
+@sig (self, name: str, clip: Clip, input: ImportInput) -> ClipData ! [ClipDiagnostic]
+@calls [concordia-assets.SubIds.parent, bake_error, concordia-anim/clip_text.Clip.bone_clip, ClipBaker.bake, no_baker]
+@source_file crates/concordia-anim/src/clip_import.rs
+@source_line 56
+
+---
+
+@fn ClipImporter.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-anim/src/clip_import.rs
+@source_line 75
+
+---
+
+@fn ClipImporter.name
+@sig (self) -> str
+@trait_impl Importer
+@source_file crates/concordia-anim/src/clip_import.rs
+@source_line 83
+
+---
+
+@fn ClipImporter.version
+@sig (self) -> u32
+@calls [ClipBaker.version]
+@trait_impl Importer
+@source_file crates/concordia-anim/src/clip_import.rs
+@source_line 87
+
+---
+
+@fn ClipImporter.extensions
+@sig (self) -> [str]
+@trait_impl Importer
+@source_file crates/concordia-anim/src/clip_import.rs
+@source_line 92
+
+---
+
+@fn ClipImporter.default_settings
+@sig (self) -> Value
+@trait_impl Importer
+@source_file crates/concordia-anim/src/clip_import.rs
+@source_line 96
+
+---
+
+@fn ClipImporter.dependencies
+@sig (self, _path: Path, bytes: bytes) -> [AssetRef]
+@calls [read_clip, ClipBaker.dependencies]
+@trait_impl Importer
+@source_file crates/concordia-anim/src/clip_import.rs
+@source_line 100
+
+---
+
+@fn ClipImporter.import
+@sig (self, input: ImportInput) -> ImportOutput ! AssetError
+@calls [read_clip, concordia-anim/clip_text.describe, stem, ClipImporter.skeleton_clip, validate_clip, concordia-assets.SubIds.id, concordia-assets.encode]
+@trait_impl Importer
+@source_file crates/concordia-anim/src/clip_import.rs
+@source_line 116
+
+---
+
+@type Clip
+@kind struct
+@purpose A clip as text: control curves (baked through the clip's rig), bone tracks and events
+@fields
+  version: u32 — The format version ([`CLIP_VERSION`])
+  rate: u32 — Frames per second
+  frames: u32 — Length in frames (`frames / rate` seconds)
+  looping: bool — Whether it loops; a looping clip's last frame is its frame 0
+  rig: AssetRef? — The rig whose controls `curves` key (needed when there are curves)
+  curves: dict[str, [Key]] — Control channels (`"<control>.<field>[.<axis>]"`) and their keys, by frame
+  bones: dict[str, BoneTrack] — Sampled bone tracks by bone name, one sample per frame (`frames + 1` each)
+  events: dict[str, [u32]] — Events by name, at the frames they fire
+@methods bone_clip, frame_times, clip_events, duration, validate, validate_against
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/clip_text.rs
+@source_line 29
+
+---
+
+@fn Clip.duration
+@purpose Length in seconds (0 when the rate is 0)
+@sig (self) -> f32
+@source_file crates/concordia-anim/src/clip_text.rs
+@source_line 82
+
+---
+
+@fn Clip.validate
+@purpose Every problem in the clip that needs no rig, sorted by path
+@sig (self) -> [ClipDiagnostic]
+@calls [concordia-anim/clip_text.clip]
+@source_file crates/concordia-anim/src/clip_text.rs
+@source_line 90
+
+---
+
+@fn Clip.validate_against
+@purpose Every problem, including channels naming controls outside `controls`, sorted by path
+@sig (self, controls: impl IntoIterator[Item=str]) -> [ClipDiagnostic]
+@calls [concordia-anim/clip_text.clip, concordia-anim/clip_text.controls, concordia-anim/clip_text.sorted]
+@source_file crates/concordia-anim/src/clip_text.rs
+@source_line 95
+
+---
+
+@type Key
+@kind struct
+@purpose One key of a control channel
+@fields
+  frame: u32 — The frame (0..=frames).
+  value: f32 — The value (degrees for rotation axes)
+  interp: Interp — How the segment after this key is interpolated
+  tangent: Tangent — Its tangents, as slopes in value units per frame
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/clip_text.rs
+@source_line 55
+
+---
+
+@type BoneTrack
+@kind struct
+@purpose One bone's sampled local transform; an empty list leaves that part at rest
+@fields
+  translation: [f32] — Translations, one per frame
+  rotation: [f32] — Rotations (quaternions `x, y, z, w`), one per frame
+  scale: [f32] — Scales, one per frame
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/clip_text.rs
+@source_line 71
+
+---
+
+@type Hermite
+@kind struct
+@purpose The cubic Hermite basis weights at a fraction `s` of a segment
+@fields
+  h00: f32 — Weight of the start value: 2s³ − 3s² + 1
+  h10: f32 — Weight of the start tangent: s³ − 2s² + s
+  h01: f32 — Weight of the end value: −2s³ + 3s²
+  h11: f32 — Weight of the end tangent: s³ − s²
+@methods at, blend
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-anim/src/curve.rs
+@source_line 10
+
+---
+
+@fn Hermite.at
+@purpose The weights at `s` (0 at the segment's start, 1 at its end)
+@sig (s: f32) -> Hermite
+@source_file crates/concordia-anim/src/curve.rs
+@source_line 23
+
+---
+
+@fn Hermite.blend
+@purpose The spline value from values `p0`, `p1` and slopes `m0`, `m1` over a segment `span` long
+@sig (self, span: f32, p0: f32, m0: f32, p1: f32, m1: f32) -> f32
+@source_file crates/concordia-anim/src/curve.rs
+@source_line 34
+
+---
+
+@type Interp
+@kind enum
+@purpose How a key's segment (to the next key) is interpolated
+@variants
+  | Constant — Hold the key's value until the next key
+  | Linear — A straight line to the next key
+  | Cubic — A cubic Hermite spline, shaped by both keys' tangents
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/curve.rs
+@source_line 42
+
+---
+
+@type Tangent
+@kind enum
+@purpose A key's slopes into and out of it (value units per domain unit)
+@variants
+  | Auto — Smooth, clamped so the curve never overshoots its keys; flat at the ends and at extrema
+  | Flat — Zero slope on both sides
+  | User(f32, f32) — Explicit slopes: (in, out)
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/curve.rs
+@source_line 54
+
+---
+
+@type CurveKey
+@kind struct
+@purpose One key of a curve
+@fields
+  x: f32 — Where on the domain
+  value: f32 — The value there
+  interp: Interp — How the segment after it is interpolated
+  tangent: Tangent — Its tangents (cubic segments only)
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-anim/src/curve.rs
+@source_line 66
+
+---
+
+@type CurveError
+@kind enum
+@purpose Why keys don't make a curve
+@variants
+  | NoKeys — A curve needs at least one key
+  | NotFinite(index: usize) — A key's position, value or slope is NaN or infinite
+  | NotIncreasing(index: usize, x: f32, previous: f32) — Keys must be at strictly increasing positions
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-anim/src/curve.rs
+@source_line 79
+
+---
+
+@type Curve
+@kind struct
+@purpose A validated keyed scalar curve with its tangents resolved
+@fields
+  keys: [CurveKey]
+  slopes: [(f32, f32)] — Resolved (in, out) slopes per key
+@methods new, keys, sample, segment
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-anim/src/curve.rs
+@source_line 103
+
+---
+
+@fn Curve.new
+@purpose A curve through `keys`: at least one, finite, at strictly increasing `x`
+@sig (keys: [CurveKey]) -> Curve ! CurveError
+@calls [curve::check, slopes]
+@source_file crates/concordia-anim/src/curve.rs
+@source_line 111
+
+---
+
+@fn Curve.keys
+@purpose The keys, in order
+@sig (self) -> [CurveKey]
+@source_file crates/concordia-anim/src/curve.rs
+@source_line 118
+
+---
+
+@fn Curve.sample
+@purpose The value at `x`; the first key's value before it (and for NaN), the last's after it
+@sig (self, x: f32) -> f32
+@calls [Curve.segment]
+@source_file crates/concordia-anim/src/curve.rs
+@source_line 123
+
+---
+
+@fn Curve.segment
+@purpose The value at `x` between keys `k` and `k + 1`
+@sig (self, k: usize, x: f32) -> f32
+@calls [Hermite.at, Hermite.blend]
+@source_file crates/concordia-anim/src/curve.rs
+@source_line 136
 
 ---
 
@@ -1350,6 +1660,43 @@
 
 ---
 
+@trait ClipBaker
+@purpose Bakes a clip that names a rig into a skeleton clip by evaluating the rig at every frame
+@extends Send, Sync
+@requires
+  fn version(self) -> u32
+  fn bake(self, name: str, clip: Clip, dependencies: dict[AssetRef, Artifact]) -> ClipData ! [ClipDiagnostic]
+@provided
+  fn dependencies(self, _clip: Clip) -> [AssetRef]
+@source_file crates/concordia-anim/src/clip_import.rs
+@source_line 23
+
+---
+
+@fn ClipBaker.version
+@purpose Bumped when baked output changes (part of the clip importer's version)
+@sig (self) -> u32
+@source_file crates/concordia-anim/src/clip_import.rs
+@source_line 25
+
+---
+
+@fn ClipBaker.dependencies
+@purpose Assets the bake reads beyond the clip's rig (its skeleton, say); their artifacts arrive in `dependencies`, and...
+@sig (self, _clip: Clip) -> [AssetRef]
+@source_file crates/concordia-anim/src/clip_import.rs
+@source_line 29
+
+---
+
+@fn ClipBaker.bake
+@purpose The skeleton clip named `name` for `clip`; `dependencies` holds the rig's artifact and those [`Self::dependencies`]...
+@sig (self, name: str, clip: Clip, dependencies: dict[AssetRef, Artifact]) -> ClipData ! [ClipDiagnostic]
+@source_file crates/concordia-anim/src/clip_import.rs
+@source_line 35
+
+---
+
 @fn add_attach
 @purpose Adds `anim.attach` to `FrameEnd`, after `anim.sample`.
 @sig (schedule: Schedule, library: Arc[AnimLibrary]) -> None
@@ -1398,7 +1745,7 @@
 @sig (clip: ClipData) -> None ! AnimError
 @calls [concordia-assets.validate_events, check_channel]
 @source_file crates/concordia-anim/src/clip.rs
-@source_line 14
+@source_line 15
 
 ---
 
@@ -1406,14 +1753,14 @@
 @purpose Values per key for a path (`None`: any width, as morph weights)
 @sig (path: ChannelPath) -> usize?
 @source_file crates/concordia-anim/src/clip.rs
-@source_line 40
+@source_line 41
 
 ---
 
 @fn elements
 @sig (interpolation: Interpolation) -> usize
 @source_file crates/concordia-anim/src/clip.rs
-@source_line 48
+@source_line 49
 
 ---
 
@@ -1421,7 +1768,7 @@
 @sig (c: Channel) -> None ! str
 @calls [elements, width, has_zero_rotation]
 @source_file crates/concordia-anim/src/clip.rs
-@source_line 56
+@source_line 57
 
 ---
 
@@ -1430,7 +1777,7 @@
 @sig (c: Channel) -> bool
 @calls [elements]
 @source_file crates/concordia-anim/src/clip.rs
-@source_line 85
+@source_line 86
 
 ---
 
@@ -1439,14 +1786,14 @@
 @sig (c: Channel, joint: usize) -> Track
 @calls [elements]
 @source_file crates/concordia-anim/src/clip.rs
-@source_line 200
+@source_line 201
 
 ---
 
 @fn span
 @sig (times: [f32], time: f32) -> Span
 @source_file crates/concordia-anim/src/clip.rs
-@source_line 229
+@source_line 230
 
 ---
 
@@ -1455,14 +1802,14 @@
 @sig [const W: usize](t: Track, k: usize, e: usize) -> [f32; W]
 @calls [elements]
 @source_file crates/concordia-anim/src/clip.rs
-@source_line 247
+@source_line 248
 
 ---
 
 @fn value_index
 @sig (t: Track) -> usize
 @source_file crates/concordia-anim/src/clip.rs
-@source_line 252
+@source_line 253
 
 ---
 
@@ -1470,7 +1817,7 @@
 @sig (t: Track, time: f32) -> [f32; 3]
 @calls [span, key, value_index, hermite]
 @source_file crates/concordia-anim/src/clip.rs
-@source_line 256
+@source_line 257
 
 ---
 
@@ -1478,16 +1825,106 @@
 @sig (t: Track, time: f32) -> Quat
 @calls [span, key, value_index, hermite]
 @source_file crates/concordia-anim/src/clip.rs
-@source_line 270
+@source_line 271
 
 ---
 
 @fn hermite
 @purpose The glTF cubic Hermite spline between keys `k` and `k + 1` (tangents scaled by `td`)
 @sig [const W: usize](t: Track, k: usize, s: f32, td: f32) -> [f32; W]
-@calls [key]
+@calls [key, Hermite.at, Hermite.blend]
 @source_file crates/concordia-anim/src/clip.rs
-@source_line 286
+@source_line 287
+
+---
+
+@fn importers
+@purpose The importers `[anim]` registers: `.clip.ron`, with no baker (the rig module adds one)
+@sig () -> [Arc[dyn Importer]]
+@source_file crates/concordia-anim/src/clip_import.rs
+@source_line 143
+
+---
+
+@fn stem
+@purpose The file name without `.clip.ron`.
+@sig (path: Path) -> str
+@source_file crates/concordia-anim/src/clip_import.rs
+@source_line 148
+
+---
+
+@fn no_baker
+@sig (clip: Clip) -> ClipDiagnostic
+@calls [bake_error, concordia-anim/clip_text.ClipDiagnostic.suggesting]
+@source_file crates/concordia-anim/src/clip_import.rs
+@source_line 157
+
+---
+
+@fn bake_error
+@sig (path: str, message: str) -> ClipDiagnostic
+@calls [concordia-anim/clip_text.ClipDiagnostic.new]
+@source_file crates/concordia-anim/src/clip_import.rs
+@source_line 172
+
+---
+
+@fn read_clip
+@purpose Reads `.clip.ron` text into a valid clip, or every problem found
+@sig (text: str) -> Clip ! [ClipDiagnostic]
+@calls [concordia-scene.document_json, from_scene, concordia-reflect.validate_json_all, concordia-anim/clip_text.ClipDiagnostic.new, Clip.validate]
+@source_file crates/concordia-anim/src/clip_text.rs
+@source_line 107
+
+---
+
+@fn write_clip
+@purpose Writes a valid clip as canonical `.clip.ron` text, or returns its problems
+@sig (clip: Clip) -> str ! [ClipDiagnostic]
+@calls [Clip.validate, concordia-scene.write_document, from_scene]
+@source_file crates/concordia-anim/src/clip_text.rs
+@source_line 130
+
+---
+
+@fn from_scene
+@sig (e: SceneError) -> ClipDiagnostic
+@calls [concordia-anim/clip_text.ClipDiagnostic.new]
+@source_file crates/concordia-anim/src/clip_text.rs
+@source_line 138
+
+---
+
+@fn from_reflect
+@sig (e: ReflectError) -> ClipDiagnostic
+@calls [concordia-core.did_you_mean, concordia-anim/clip_text.ClipDiagnostic.new, concordia-anim/clip_text.ClipDiagnostic.suggesting]
+@source_file crates/concordia-anim/src/clip_text.rs
+@source_line 146
+
+---
+
+@fn curve::check
+@sig (keys: [CurveKey]) -> None ! CurveError
+@source_file crates/concordia-anim/src/curve.rs
+@source_line 154
+
+---
+
+@fn slopes
+@purpose Key `i`'s (in, out) slopes
+@sig (keys: [CurveKey], i: usize) -> (f32, f32)
+@calls [auto_slope]
+@source_file crates/concordia-anim/src/curve.rs
+@source_line 178
+
+---
+
+@fn auto_slope
+@purpose The clamped auto slope: flat at the ends and at extrema, else the Catmull-Rom slope limited to three times the...
+@sig (keys: [CurveKey], i: usize) -> f32
+@source_file crates/concordia-anim/src/curve.rs
+@source_line 191
 
 ---
 
@@ -1578,7 +2015,7 @@
 @sig (registry: TypeRegistry) -> None ! RegistryError
 @calls [concordia-terra.register_component]
 @source_file crates/concordia-anim/src/lib.rs
-@source_line 43
+@source_line 52
 
 ---
 
@@ -1828,13 +2265,13 @@
 @fn skin_vertices
 @purpose Skins `mesh` with `palette` (one matrix per joint, from [`crate::Skeleton::palette`])
 @sig (mesh: MeshData, palette: [Mat4]) -> SkinnedVertices ! AnimError
-@calls [check, blend, skin_normal, skin_tangent]
+@calls [skin::check, blend, skin_normal, skin_tangent]
 @source_file crates/concordia-anim/src/skin.rs
 @source_line 25
 
 ---
 
-@fn check
+@fn skin::check
 @purpose Streams of the vertex count, and every joint index inside the palette
 @sig (mesh: MeshData, palette: [Mat4]) -> None ! AnimError
 @calls [concordia-assets.MeshData.validate]
