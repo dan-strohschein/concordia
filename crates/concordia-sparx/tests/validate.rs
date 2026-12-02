@@ -654,7 +654,7 @@ fn sprite_renderer_settings_are_checked() {
 /// Sprites cast shadows only when asked (M10 10.3b): `cast_shadows` is off by default, and an
 /// additive sprite, which adds light and absorbs none, can't turn it on.
 #[test]
-fn sprite_shadow_casting_is_opt_in_and_checked() {
+fn sprite_cast_shadows_is_opt_in_and_refused_on_additive() {
     let sprite = |blend: &str, fields: &str| {
         effect(
             "",

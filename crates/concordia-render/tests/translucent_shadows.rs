@@ -653,8 +653,7 @@ const SMOKE: [f32; 4] = [1.0, 0.7, 0.4, 0.4];
 /// shadow's centre, which is the spot light's line too (heights 1.7, 2.0 and 2.3), above the floor
 /// of `s` and shifted by `offset`; drawn with `cast_shadows` as `casts`. The emitter's bounds hold
 /// the sprites whichever way they face.
-fn smoky(mut s: Scene, casts: bool, offset: Vec3) -> Scene {
-    let white = s.material("smoke", slab([1.0; 3], 1.0, AlphaMode::Opaque));
+fn smoky(s: Scene, casts: bool, offset: Vec3) -> Scene {
     let sprites = common::sparx::Sprites {
         count: 3,
         start: Vec3::new(0.45, 1.7, 0.0),
@@ -662,11 +661,21 @@ fn smoky(mut s: Scene, casts: bool, offset: Vec3) -> Scene {
         size: [1.6, 1.6],
         even: SMOKE,
         odd: SMOKE,
+        ..Default::default()
+    };
+    with_sprites(s, sprites, casts, offset)
+}
+
+/// `sprites` (a white material, unlit, premultiplied) played at `offset` in `s`, casting when
+/// `casts`; the emitter's bounds are (−1.5, 0.8, −1)–(1.5, 3.2, 1).
+fn with_sprites(mut s: Scene, sprites: common::sparx::Sprites, casts: bool, offset: Vec3) -> Scene {
+    let white = s.material("smoke", slab([1.0; 3], 1.0, AlphaMode::Opaque));
+    let sprites = common::sparx::Sprites {
         renderer: format!(
             "blend: PremultipliedAlpha, lighting: Unlit, facing: Camera, sort: None, \
              cast_shadows: {casts}"
         ),
-        ..Default::default()
+        ..sprites
     };
     let effect = sprites.add_edited(&mut s, &white, "smoke", |t| {
         t.replace(
@@ -854,6 +863,210 @@ fn cached_particle_shadows_equal_uncached() {
         assert_eq!(
             differing, 0,
             "step {step}: cached and uncached differ; {stats:?}"
+        );
+    }
+}
+
+/// The shadowed region of `shadowed` against `open` (pixels darker than halfway between the
+/// darkest ratio and 1): its bounding box's short and long sides in pixels.
+fn shadow_extent(shadowed: &Image, open: &Image) -> (f32, f32) {
+    let ratio = |x, y| {
+        let lit = mean(open, (x, y, x + 1, y + 1));
+        (mean(shadowed, (x, y, x + 1, y + 1)) / lit.max(Vec3::splat(1e-4))).x
+    };
+    let (w, h) = (shadowed.width, shadowed.height);
+    let darkest = (0..h)
+        .flat_map(|y| (0..w).map(move |x| (x, y)))
+        .map(|(x, y)| ratio(x, y))
+        .fold(1.0f32, f32::min);
+    let cut = 0.5 * (1.0 + darkest);
+    let (mut lo, mut hi) = ((w, h), (0, 0));
+    for y in 0..h {
+        for x in 0..w {
+            if ratio(x, y) < cut {
+                lo = (lo.0.min(x), lo.1.min(y));
+                hi = (hi.0.max(x), hi.1.max(y));
+            }
+        }
+    }
+    assert!(
+        hi.0 >= lo.0 && hi.1 >= lo.1,
+        "no shadow (darkest {darkest})"
+    );
+    let (a, b) = ((hi.0 - lo.0 + 1) as f32, (hi.1 - lo.1 + 1) as f32);
+    (a.min(b), a.max(b))
+}
+
+/// A casting sprite's quad faces the light (M10 10.3b mutation follow-up): a 1.6 m sprite under
+/// the slanted sun (56° from straight down) shades a footprint 1.6 m across the sun and
+/// 1.6 m / cos 56° = 2.88 m along it, where a quad lying flat would shade 1.6 × 1.6 m (VSM and CSM).
+#[test]
+fn particle_shadows_face_the_light() {
+    // The camera sees 2 × 8 × tan 0.3 m across 128 pixels.
+    let per_metre = SIZE as f32 / (2.0 * 8.0 * 0.3f32.tan());
+    let along = 1.6 / (1.0 / SUN.length());
+    for (technique, mut r) in renderers() {
+        let make = |casts| {
+            let sprite = common::sparx::Sprites {
+                count: 1,
+                start: Vec3::new(0.0, 2.0, 0.0),
+                size: [1.6, 1.6],
+                even: [0.5, 0.5, 0.5, 0.9],
+                odd: [0.5, 0.5, 0.5, 0.9],
+                ..Default::default()
+            };
+            with_sprites(floor_scene(&[], true), sprite, casts, Vec3::ZERO)
+        };
+        let shadowed = render_smoke(&mut r, &make, true);
+        let open = render_smoke(&mut r, &make, false);
+        let (short, long) = shadow_extent(&shadowed, &open);
+        let (short, long) = (short / per_metre, long / per_metre);
+        eprintln!("{technique:?}: footprint {short:.3} × {long:.3} m (want 1.6 × {along:.3})");
+        assert!(
+            (short - 1.6).abs() < 0.2 && (long - along).abs() < 0.3,
+            "{technique:?}: footprint {short} × {long} m, want 1.6 × {along}"
+        );
+    }
+}
+
+/// A local light's casting sprites face that light, not the sun, in every map and mip (M10 10.3b
+/// mutation follow-up): a spot light straight above a 0.8 m sprite (the sun slanted, unshadowed)
+/// shades a square 0.8 × 10 / 7.5 = 1.07 m on the floor, read from the spot's finest mip (a
+/// close camera, resolution bias −4). A quad facing the sun would shade 0.59 × 1.07 m.
+#[test]
+fn particle_shadows_face_a_local_light() {
+    let Some(mut r) = renderer() else {
+        return;
+    };
+    r.set_shadows(ShadowTechnique::vsm);
+    r.set_vsm_settings(concordia_render::vsm::VsmSettings {
+        resolution_bias: -4.0,
+        ..Default::default()
+    })
+    .unwrap();
+    const WIDE: u32 = 256;
+    let fov = 1.2f32;
+    let per_metre = WIDE as f32 / (2.0 * 1.5 * (fov / 2.0).tan());
+    let make = |casts| {
+        let mut s = Scene::new();
+        let floor = s.material("floor", slab([0.8; 3], 1.0, AlphaMode::Opaque));
+        s.mesh(
+            "plane",
+            floor,
+            Vec3::ZERO,
+            Quat::IDENTITY,
+            Vec3::splat(14.0),
+        );
+        let sun = s.entity(
+            Vec3::ZERO,
+            Quat::from_rotation_arc(Vec3::NEG_Z, SUN.normalize()),
+            Vec3::ONE,
+        );
+        s.world
+            .insert(
+                sun,
+                DirectionalLight {
+                    illuminance_lux: 0.3,
+                    shadows: None,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let spot = s.entity(
+            Vec3::new(0.0, 10.0, 0.0),
+            Quat::from_rotation_arc(Vec3::NEG_Z, Vec3::NEG_Y),
+            Vec3::ONE,
+        );
+        s.world
+            .insert(
+                spot,
+                SpotLight {
+                    intensity_lumens: 3000.0,
+                    range: 20.0,
+                    inner_angle: 0.6,
+                    outer_angle: 0.8,
+                    shadows: Some(Default::default()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        // Below the sprite, looking down: the sprite itself is out of view.
+        s.camera(
+            Vec3::new(0.0, 1.5, 0.01),
+            Vec3::ZERO,
+            Camera {
+                projection: Projection::Perspective {
+                    fov_y: fov,
+                    near: 0.1,
+                    far: 100.0,
+                },
+                ..camera()
+            },
+        );
+        let sprite = common::sparx::Sprites {
+            count: 1,
+            start: Vec3::new(0.0, 2.5, 0.0),
+            size: [0.8, 0.8],
+            even: [1.0, 1.0, 1.0, 1.0],
+            odd: [1.0, 1.0, 1.0, 1.0],
+            ..Default::default()
+        };
+        with_sprites(s, sprite, casts, Vec3::ZERO)
+    };
+    common::sparx::steps(&mut r, 1, 1);
+    let shadowed = make(true).render(&mut r, WIDE, WIDE);
+    common::sparx::steps(&mut r, 1, 1);
+    let open = make(false).render(&mut r, WIDE, WIDE);
+    let (short, long) = shadow_extent(&shadowed, &open);
+    let (short, long) = (short / per_metre, long / per_metre);
+    let want = 0.8 * 10.0 / 7.5;
+    eprintln!("spot: footprint {short:.3} × {long:.3} m (want {want:.3} square)");
+    assert!(
+        (short - want).abs() < 0.12 && (long - want).abs() < 0.12,
+        "spot: footprint {short} × {long} m, want {want} square"
+    );
+}
+
+/// CSM keeps no cascade from an earlier frame while particles cast (M10 10.3b mutation
+/// follow-up): smoke moved away (the casters' bounds unchanged, so the cascades are too) leaves
+/// the floor it shaded lit, as a frame without the smoke has it (VSM and CSM).
+#[test]
+fn moving_particles_redraw_their_cascade_shadows() {
+    for (technique, mut r) in renderers() {
+        let mut s = smoky(floor_scene(&[], true), true, Vec3::ZERO);
+        let smoke = s
+            .world
+            .entity_ids_sorted()
+            .into_iter()
+            .find(|&e| {
+                s.world
+                    .get::<concordia_sparx::engine::VfxEffect>(e)
+                    .is_some()
+            })
+            .unwrap();
+        common::sparx::steps(&mut r, 1, 1);
+        let before = s.render(&mut r, SIZE, SIZE);
+        let mut t = *s
+            .world
+            .get::<concordia_scene::builtin::Transform>(smoke)
+            .unwrap();
+        t.translation = Vec3::new(0.0, 0.0, 4.0);
+        s.world.insert(smoke, t).unwrap();
+        common::sparx::steps(&mut r, 2, 1);
+        let after = s.render(&mut r, SIZE, SIZE);
+        let bare = floor_scene(&[], true).render(&mut r, SIZE, SIZE);
+        let (dark, lit) = (
+            mean(&before, INSIDE) / mean(&bare, INSIDE),
+            mean(&after, INSIDE) / mean(&bare, INSIDE),
+        );
+        eprintln!("{technique:?}: under the smoke {dark}, after it moved {lit}");
+        assert!(
+            dark.max_element() < 0.5,
+            "{technique:?}: shaded first: {dark}"
+        );
+        assert!(
+            (lit - Vec3::ONE).abs().max_element() < 0.02,
+            "{technique:?}: the floor is lit again: {lit}"
         );
     }
 }
