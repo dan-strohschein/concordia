@@ -1,7 +1,9 @@
 //! Sparx on the GPU (M11; ADR-0240, ADR-0241). `concordia-sparx` generates kernels without a
 //! shader toolchain; this module is the engine's side: [`SparxKernelCompiler`], which compiles
 //! generated kernels through `concordia-shaders` (and its cache), the pools ([`pool`]), the
-//! simulation passes ([`sim`], 11.6) and data interface bindings ([`bind`], 11.10b). Sorting and sprites are 11.8's, ribbons ([`ribbon`]) 11.9's.
+//! simulation passes ([`sim`], 11.6) and data interface bindings ([`bind`], 11.10b). Sorting
+//! and sprites are 11.8's, ribbons ([`ribbon`]) 11.9's,
+//! particle shadows ([`shadow`]) M10 10.3b's.
 
 pub mod bind;
 #[cfg(test)]
@@ -12,6 +14,7 @@ pub mod pool;
 pub mod ribbon;
 #[cfg(test)]
 mod ribbon_tests;
+pub mod shadow;
 pub mod sim;
 pub mod sort;
 pub mod telemetry;

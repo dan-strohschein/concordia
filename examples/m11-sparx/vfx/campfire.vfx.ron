@@ -12,6 +12,7 @@ Effect(
             renderers: [
                 Sprite(
                     blend: Additive,
+                    cast_shadows: false,
                     color_attr: "color",
                     facing: Velocity,
                     flipbook: None,
@@ -113,6 +114,7 @@ Effect(
             renderers: [
                 Sprite(
                     blend: Additive,
+                    cast_shadows: false,
                     color_attr: "color",
                     facing: Camera,
                     flipbook: Some((
@@ -214,6 +216,7 @@ Effect(
             renderers: [
                 Sprite(
                     blend: PremultipliedAlpha,
+                    cast_shadows: false,
                     color_attr: "color",
                     facing: Camera,
                     flipbook: None,

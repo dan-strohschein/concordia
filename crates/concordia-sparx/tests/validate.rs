@@ -651,6 +651,39 @@ fn sprite_renderer_settings_are_checked() {
     );
 }
 
+/// Sprites cast shadows only when asked (M10 10.3b): `cast_shadows` is off by default, and an
+/// additive sprite, which adds light and absorbs none, can't turn it on.
+#[test]
+fn sprite_cast_shadows_is_opt_in_and_refused_on_additive() {
+    let sprite = |blend: &str, fields: &str| {
+        effect(
+            "",
+            &format!(
+                r#"renderers: [Sprite(material: "asset:0193c1d4-0000-7000-8000-000000000001",
+                blend: {blend}, lighting: Unlit, facing: Camera, sort: None{fields})]"#
+            ),
+        )
+    };
+    let casts = |text: &str| match &read_effect(text).expect("valid").emitters["e"].renderers[0] {
+        concordia_sparx::format::RendererDesc::Sprite { cast_shadows, .. } => *cast_shadows,
+        other => panic!("a sprite, got {other:?}"),
+    };
+    assert!(!casts(&sprite("PremultipliedAlpha", "")), "off by default");
+    assert!(casts(&sprite("PremultipliedAlpha", ", cast_shadows: true")));
+    assert!(casts(&sprite("AlphaClip", ", cast_shadows: true")));
+    assert!(!casts(&sprite("Additive", ", cast_shadows: false")));
+    let additive = errors(&sprite("Additive", ", cast_shadows: true"));
+    assert_eq!(
+        paths(&additive),
+        ["/emitters/e/renderers/0/Sprite/cast_shadows"]
+    );
+    assert!(
+        additive[0].message.contains("additive"),
+        "{:?}",
+        additive[0].message
+    );
+}
+
 /// A ribbon's width attribute is an `F32` or `Float2`, its color a `Float4`, its tile length and
 /// gap positive and its axis a direction (11.9).
 #[test]

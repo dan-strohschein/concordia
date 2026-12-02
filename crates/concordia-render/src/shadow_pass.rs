@@ -218,9 +218,14 @@ pub(crate) struct ShadowJob {
     pub(crate) reuse: bool,
 }
 
+/// The graph textures of a frame's cascades: what the forward pass samples, and each cascade's
+/// transmittance layer (its depth and optical depth; none without a layer).
+pub(crate) type ShadowTextures = (Vec<GraphTexture>, Vec<(GraphTexture, GraphTexture)>);
+
 /// One depth pass per cascade, and with a transmittance layer two more (the blended casters'
-/// nearest depth, then their optical depth); returns the graph textures the forward pass samples.
-pub(crate) fn add_shadow_passes(graph: &mut RenderGraph, job: ShadowJob) -> Vec<GraphTexture> {
+/// nearest depth, then their optical depth); returns the graph textures the forward pass samples
+/// and the layers' (particles add to them later, M10 10.3b).
+pub(crate) fn add_shadow_passes(graph: &mut RenderGraph, job: ShadowJob) -> ShadowTextures {
     let side = NonZeroU32::new(job.resolution).unwrap_or(NonZeroU32::MIN);
     let (translucent, casters): (Vec<ShadowDraw>, Vec<ShadowDraw>) = job
         .casters
@@ -248,6 +253,7 @@ pub(crate) fn add_shadow_passes(graph: &mut RenderGraph, job: ShadowJob) -> Vec<
         graph.import_texture(&name, texture, desc, before, None)
     };
     let mut textures = Vec::with_capacity(job.maps.len() * 3);
+    let mut layers = Vec::with_capacity(job.layers.len());
     for (cascade, (texture, _)) in job.maps.iter().enumerate() {
         let map = import(graph, format!("shadow {cascade}"), *texture, DEPTH);
         textures.push(map);
@@ -268,6 +274,7 @@ pub(crate) fn add_shadow_passes(graph: &mut RenderGraph, job: ShadowJob) -> Vec<
             )
         });
         textures.extend(layer.iter().flat_map(|(d, o)| [*d, *o]));
+        layers.extend(layer);
         if job.reuse {
             continue;
         }
@@ -297,7 +304,7 @@ pub(crate) fn add_shadow_passes(graph: &mut RenderGraph, job: ShadowJob) -> Vec<
             );
         }
     }
-    textures
+    (textures, layers)
 }
 
 /// A depth pass over `texture`, cleared to the far plane (reverse-Z).

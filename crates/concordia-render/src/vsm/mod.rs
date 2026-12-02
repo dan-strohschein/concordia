@@ -34,6 +34,7 @@ pub use frame::{Footprint, floor_level};
 pub(crate) use gpu::{COUNT_WORDS, VsmPipelines};
 pub(crate) use job::{
     CasterDraws, CasterLayer, JobIn, VsmJob, VsmResources, add_page_passes, add_render_pass,
+    pool_written,
 };
 pub use ledger::{CasterInput, CasterLedger, CasterState, DYNAMIC_FRAMES, LedgerFrame, caster_box};
 pub(crate) use notices::{ShadowNotices, shadowed_local_lights};

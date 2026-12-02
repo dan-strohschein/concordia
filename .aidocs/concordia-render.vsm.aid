@@ -1046,6 +1046,7 @@
   sun: bool — Whether the sun casts (else only local lights mark pages)
   soft: (f32, u32) — The sun's angular radius (4.7d) and the soft shadows' noise frame (0: a fixed pattern)
   blended: [Vec4] — The blended casters' world spheres (M10 10.3: lights reaching one get a transmittance layer)
+  particles: [Vec4] — Casting particles' world spheres (M10 10.3b): drawn every frame, so their pages are dynamic while caching
 @source_file crates/concordia-render/src/vsm/job.rs
 @source_line 22
 
@@ -1064,7 +1065,7 @@
 @methods destroy, forget_depth_range, reset, last_reset, view_tables
 @implements [Default]
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 50
+@source_line 53
 
 ---
 
@@ -1073,7 +1074,7 @@
 @sig (mut self, device: dyn Device) -> None
 @calls [VsmPool.destroy, PageStore.destroy, ViewTables.clear, LayerPool.destroy]
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 63
+@source_line 66
 
 ---
 
@@ -1081,7 +1082,7 @@
 @purpose Forgets the depth range (its settings changed)
 @sig (mut self) -> None
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 71
+@source_line 74
 
 ---
 
@@ -1090,7 +1091,7 @@
 @sig (mut self, why: CacheReset) -> None
 @calls [ViewTables.reset_all]
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 76
+@source_line 79
 
 ---
 
@@ -1099,7 +1100,7 @@
 @sig (self) -> CacheReset?
 @calls [ViewTables.last_reset]
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 81
+@source_line 84
 
 ---
 
@@ -1108,7 +1109,7 @@
 @sig (self) -> usize
 @calls [ViewTables.len]
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 86
+@source_line 89
 
 ---
 
@@ -1135,7 +1136,7 @@
 @methods prepare
 @implements [Debug, Clone]
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 93
+@source_line 96
 
 ---
 
@@ -1144,7 +1145,7 @@
 @sig (device: dyn Device, up: Uploads, pipelines: VsmPipelines, input: JobIn, res: VsmResources, keep: [Buffer]) -> VsmJob ! RenderError
 @calls [PoolLayout.new, concordia-render.light_rotation, stable_depth_range, light_z_range, Clipmap.fit, PageStore.ensure, ViewTables.clear, ViewTables.select, ViewTables.slot, LocalSlots.update, CacheState.reset, CacheState.begin, CasterLedger.update, ClipLevel.origin_page, stale_for, concordia-render.Uploads.buffer, sphere_rows, concordia-rhi.Device.buffer_index, view_rows_buffer, VsmPool.ensure, PageWork.prepare, concordia-render.LayerPlan.new, LayerPool.ensure, LayerJob.prepare, LayerPool.destroy, local_rows, params_rows, local_views, depth_views]
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 131
+@source_line 134
 
 ---
 
@@ -1159,7 +1160,7 @@
   pool: [Buffer] — The pool, written here and read by `forward`
   entries: u32 — Slots in the levels' meshlet plan (their cull codes are read back)
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 424
+@source_line 429
 
 ---
 
@@ -1174,7 +1175,7 @@
 @methods bin, draw, totals
 @implements [Default]
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 440
+@source_line 445
 
 ---
 
@@ -1183,7 +1184,7 @@
 @sig (self) -> impl Iterator[Item=Command]
 @calls [MeshletBins.commands, UnitBins.commands]
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 451
+@source_line 456
 
 ---
 
@@ -1191,7 +1192,7 @@
 @purpose The layer's page draws, inside a 128 × 128 attachment-less pass: each M1 draw with its kind's pipeline (opaque,...
 @sig (self, pipelines: VsmCasters) -> [Command]
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 458
+@source_line 463
 
 ---
 
@@ -1199,7 +1200,7 @@
 @purpose The pair totals' buffers (for the stats)
 @sig (self) -> impl Iterator[Item=Buffer]
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 493
+@source_line 498
 
 ---
 
@@ -1713,6 +1714,7 @@
   local_pages_requested: u64 — The local lights' pages some pixel asked for
   local_pages_allocated: u64 — The local lights' requested pages that hold a physical page
   transmittance_layers: u64 — Lights given a transmittance layer this frame: those with a blended caster in range (the sun and shadowed local...
+  particle_casters: u64 — Particle draws (an effect instance's sprite renderer) casting into the transmittance layers this frame (M10 10.3b).
   view_tables: u64 — Views holding a page table over the pool (`[render.vsm] views`, M10 10.6).
   cascades: u32 — The sun's cascades drawn this frame (CSM; 0 under VSM or without a shadowing sun; M10 10.8).
   cascade_resolution: u32 — Each cascade's shadow map size in texels per side (CSM; 0 when no cascade was drawn).
@@ -1732,7 +1734,7 @@
 @methods read
 @implements [Debug, Clone]
 @source_file crates/concordia-render/src/vsm/stats.rs
-@source_line 85
+@source_line 88
 
 ---
 
@@ -1741,7 +1743,7 @@
 @sig (self, device: dyn Device, stats: ShadowStats) -> None ! RenderError
 @calls [words_of]
 @source_file crates/concordia-render/src/vsm/stats.rs
-@source_line 95
+@source_line 98
 
 ---
 
@@ -2155,7 +2157,7 @@
 @sig (views: ViewTables, slot: usize, reset: bool, now: [Vec4]) -> [Vec4]
 @calls [ViewTables.slot, ViewSlot.take_pending, ViewTables.queue_stale]
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 297
+@source_line 302
 
 ---
 
@@ -2163,7 +2165,7 @@
 @purpose World spheres as `float4` rows, with a zero row after (never empty)
 @sig (spheres: [Vec4]) -> bytes
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 308
+@source_line 313
 
 ---
 
@@ -2172,7 +2174,7 @@
 @sig (device: dyn Device, up: Uploads, views: ViewTables) -> Buffer ! RenderError
 @calls [ViewTables.rows, concordia-rhi.Device.buffer_index, concordia-render.Uploads.buffer, view_rows]
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 318
+@source_line 323
 
 ---
 
@@ -2180,7 +2182,7 @@
 @purpose The light-space z range (far, near) of the box `bounds`
 @sig (light_view: Mat4, (lo,hi): (Vec3, Vec3)) -> (f32, f32)
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 335
+@source_line 340
 
 ---
 
@@ -2189,7 +2191,7 @@
 @sig (graph: RenderGraph, job: VsmJob, (depths,size): ([GraphTexture], [u32; 2]), device: Arc[dyn Device]) -> None
 @calls [PageWork.begin, concordia-render/graph.RenderGraph.add_pass_recorded, PageWork.invalidate, concordia-rhi.Device.texture_index, concordia-render/graph.PassContext.texture, PageWork.mark, PageWork.allocate, PageWork.clear, PageWork.layer_clear]
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 350
+@source_line 355
 
 ---
 
@@ -2198,7 +2200,7 @@
 @sig (graph: RenderGraph, draws: CasterDraws) -> None
 @calls [concordia-render.MeshletJob.add_named_pass, concordia-render/graph.RenderGraph.add_pass_recorded, concordia-rhi.CommandList.push, pool_written]
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 501
+@source_line 506
 
 ---
 
@@ -2206,7 +2208,7 @@
 @purpose Fragment writes of the pool before the composite's and `forward`'s reads and the next draws
 @sig (pool: [Buffer]) -> Command
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 551
+@source_line 556
 
 ---
 
@@ -2342,7 +2344,7 @@
 @purpose Whether a device can run virtual shadow maps, or why not (the renderer then runs CSM)
 @sig (caps: RhiCaps) -> None ! str
 @source_file crates/concordia-render/src/vsm/mod.rs
-@source_line 51
+@source_line 52
 
 ---
 
@@ -2374,7 +2376,7 @@
 @sig (device: dyn Device, buffer: Buffer, count: u32) -> [u32] ! RenderError
 @calls [concordia-rhi.Device.read_buffer]
 @source_file crates/concordia-render/src/vsm/stats.rs
-@source_line 129
+@source_line 132
 
 ---
 

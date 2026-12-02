@@ -23,7 +23,8 @@ use crate::validate::{
     ModuleResolver, NoAssetModules, VfxDiagnostic, read_effect, read_effect_with,
 };
 
-/// The effect importer: `*.vfx.ron`, version 1, no settings, one main `VfxEffect` artifact.
+/// The effect importer: `*.vfx.ron`, version 2 (M10 10.3b added sprites' `cast_shadows` to the
+/// artifact), no settings, one main `VfxEffect` artifact.
 ///
 /// Its dependencies ([`effect_assets`]) are the imported assets the effect names, so editing a
 /// project module (or its `.slang`), a texture or a curve re-imports the effects using it.
@@ -59,7 +60,7 @@ impl Importer for EffectImporter {
     }
 
     fn version(&self) -> u32 {
-        1
+        2
     }
 
     fn extensions(&self) -> &'static [&'static str] {

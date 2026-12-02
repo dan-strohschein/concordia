@@ -210,6 +210,12 @@ expression: schema()
       "minimum": 0,
       "type": "integer"
     },
+    "particle_casters": {
+      "description": "Particle draws (an effect instance's sprite renderer) casting into the transmittance\nlayers this frame (M10 10.3b).",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
     "pool_pages": {
       "description": "Physical pages in the pool (virtual shadow maps).",
       "maximum": 4294967295,
@@ -295,6 +301,7 @@ expression: schema()
     "local_pages_requested",
     "local_pages_allocated",
     "transmittance_layers",
+    "particle_casters",
     "view_tables",
     "cascades",
     "cascade_resolution"

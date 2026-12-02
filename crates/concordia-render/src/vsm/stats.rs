@@ -77,6 +77,9 @@ pub struct ShadowStats {
     /// Lights given a transmittance layer this frame: those with a blended caster in range (the
     /// sun and shadowed local lights; M10 10.3).
     pub transmittance_layers: u64,
+    /// Particle draws (an effect instance's sprite renderer) casting into the transmittance
+    /// layers this frame (M10 10.3b).
+    pub particle_casters: u64,
     /// Views holding a page table over the pool (`[render.vsm] views`, M10 10.6).
     pub view_tables: u64,
     /// The sun's cascades drawn this frame (CSM; 0 under VSM or without a shadowing sun).
