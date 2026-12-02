@@ -309,7 +309,7 @@ The engine will play clips and blend them (M2 2.4), but it can't change a pose p
     - *Joint rest rotations are the identity* in every fixture (heads in model space), so inverse binds are pure translations and the rest pose reads directly off the builder. The arms hang down (an A-pose), so the walk swings them about X.
     - *Portable bytes:* the capsules are `concordia-gen`'s (`libm`), turned and moved in `f64` glam (scalar), and the walk uses `libm`, so `rig_fixtures_are_deterministic` holds on macOS and Linux alike.
     - *The live gate is a test shell only:* its runner script and prompt need the animator's scope and tools, which 12.14 adds, so they come with it.
-    - *Item file names are proposals* (`rigs/<character>.rig.ron`, `clips/wave.clip.ron`, `poses/hand.poses.ron`, `tests/perf/m12_rig_gaps.ron`, `tests/golden/m12_rig/<scene>.png`); the steps that make them may rename them in the shells.
+    - *Item file names are proposals* (`rigs/<character>.rig.ron`, `clips/wave.clip.ron`, `poses/hand.poselib.ron`, `tests/perf/m12_rig_gaps.ron`, `tests/golden/m12_rig/<scene>.png`); the steps that make them may rename them in the shells.
 
 ### Phase 12.1: Rig format and validation
 - **Objective:** an agent writes a `.rig.ron` file and gets either a valid rig or errors that name the field and say how to fix it.

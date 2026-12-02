@@ -4,7 +4,7 @@
 //! Written at 12.0a as shells: the scenes load and every character binds (passing), and each item
 //! asserts what it still lacks (methods, rig, clip and pose files, goldens), so it fails naming the
 //! missing piece. 12.15 replaces each shell's body with the item's checks. The file names the
-//! items expect (`rigs/<character>.rig.ron`, `clips/wave.clip.ron`, `poses/hand.poses.ron`) are
+//! items expect (`rigs/<character>.rig.ron`, `clips/wave.clip.ron`, `poses/hand.poselib.ron`) are
 //! 12.0a's proposal; the steps that create them may rename them here.
 
 use concordia_tests::rig_gate::{
@@ -75,7 +75,7 @@ fn m12_gate_scenes_load_headless() {
 fn m12_rig_formats_round_trip_and_validate() {
     let gate = RigGate::open();
     let mut files = RIGS.to_vec();
-    files.extend(["clips/wave.clip.ron", "poses/hand.poses.ron"]);
+    files.extend(["clips/wave.clip.ron", "poses/hand.poselib.ron"]);
     require(
         "1 (format; 12.1, 12.10a, 12.12)",
         &gate.missing_methods(&["rig.validate"]),
@@ -138,7 +138,7 @@ fn m12_rig_authoring_session_is_journaled_and_undoes_byte_identical() {
             "anim.key_get",
             "anim.key_delete",
         ]),
-        &missing_files(&["rigs/mannequin.rig.ron", "poses/hand.poses.ron"]),
+        &missing_files(&["rigs/mannequin.rig.ron", "poses/hand.poselib.ron"]),
     );
 }
 
