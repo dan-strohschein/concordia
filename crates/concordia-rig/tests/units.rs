@@ -2,15 +2,23 @@
 
 mod support;
 
-use concordia_anim::{Pose, matrix_transform};
-use concordia_core::math::{Quat, Vec3};
-use concordia_rig::format::Value;
-use concordia_rig::program::{RigError, RigEvent, RigFrame, RigProgram, SolverStats, compile};
-use concordia_rig::solve::orient::swing_twist;
-use concordia_rig::unit::BuiltinUnits;
+use std::sync::Arc;
+
+use concordia_anim::{Joint, Pose, Skeleton, blend_transform, matrix_transform};
+use concordia_core::math::{Mat4, Quat, Vec3};
+use concordia_rig::format::{ControlValue, Value};
+use concordia_rig::program::{
+    Operand, Register, RigError, RigEvent, RigFrame, RigProgram, SolverReport, SolverStats, compile,
+};
+use concordia_rig::read_rig_with;
+use concordia_rig::solve::orient::{limit_rotation, swing_twist};
+use concordia_rig::unit::{
+    BuiltinUnits, FieldType, InputDesc, PinType, Purity, RigUnit, UnitCatalog, UnitDescriptor,
+};
+use concordia_rig::world::{Hit, RigWorld};
 use concordia_scene::builtin::Transform;
 use proptest::prelude::*;
-use support::arm::{bits, close, lit, pose_bits, rig};
+use support::arm::{bits, close, lit, pose_bits, rig, rig_text};
 use support::mannequin::{bone, skeleton};
 
 /// The left leg: hip, knee, ankle.
@@ -189,6 +197,12 @@ fn two_bone_stretch_moves_the_mid_and_tip_bones() {
     let hip = component(&frame, "thigh_l").translation;
     assert!((knee.distance(hip) - 0.5).abs() < 1e-4, "upper bone {knee}");
     assert!(report(&program, &frame, "leg").converged);
+    let thigh = bone("thigh_l");
+    assert_eq!(
+        frame.pose().bones[thigh].translation,
+        skeleton().rest_pose().bones[thigh].translation,
+        "the root never moves"
+    );
 }
 
 #[test]
@@ -595,4 +609,598 @@ proptest! {
             prop_assert!(leg.degenerate, "{:?} for {:?}", leg, case);
         }
     }
+}
+
+// ---- Contracts the mutation sweep asked for ---------------------------------------------------
+
+/// The pose after one forward evaluation of `body` with control `w` (an `F32`) at `weight`.
+fn weighted_pose(body: &str, weight: f32) -> Pose {
+    let program = compiled(body);
+    let mut frame = program.frame();
+    let slot = program.control("w").expect("a weight control");
+    frame.set_control(slot, Value::F32(weight)).unwrap();
+    program.evaluate(RigEvent::Forward, &mut frame).unwrap();
+    frame.pose().clone()
+}
+
+#[test]
+fn partial_weights_blend_each_bone_from_the_input_to_the_solved_pose() {
+    let controls = r#"controls: {
+        "w": Control(value: F32),
+        "goal": Control(value: Vec3, initial: Vec3((0.3, 1.2, 0.35))),
+        "foot": Control(value: Vec3, initial: Vec3((0.1, 0.3, 0.25))),
+    },"#;
+    let units = [
+        r#""u": TwoBoneIk(root: "thigh_l", mid: "shin_l", tip: "foot_l", target: Control("foot"), pole: Lit(Vec3((0.1, 0.5, 1.0))), max_stretch: Lit(F32(1.0)), weight: Control("w"))"#.to_owned(),
+        format!(r#""u": FabrikIk(chain: {}, target: Control("goal"), tolerance: 0.0001, max_iterations: 50, weight: Control("w"))"#, names(&ARM)),
+        format!(r#""u": CcdIk(chain: {}, target: Control("goal"), tolerance: 0.0001, max_iterations: 50, damping_deg: 0.0, weight: Control("w"))"#, names(&ARM)),
+        r#""u": Aim(bone: "hand_l", target: Control("goal"), aim_axis: NegY, up_axis: PosZ, up_target: None, weight: Control("w"))"#.to_owned(),
+    ];
+    let rest = skeleton().rest_pose();
+    for unit in units {
+        let body = format!(r#"{controls} units: {{ {unit} }}, forward: ["u"]"#);
+        let solved = weighted_pose(&body, 1.0);
+        let partial = weighted_pose(&body, 0.3);
+        let mut moved = 0;
+        for (j, ((got, full), input)) in partial
+            .bones
+            .iter()
+            .zip(&solved.bones)
+            .zip(&rest.bones)
+            .enumerate()
+        {
+            let want = blend_transform(input, full, 0.3);
+            assert!(
+                close(got, &want, 1e-6),
+                "{unit}: bone {j}: {got:?} vs {want:?}"
+            );
+            moved += usize::from(!close(full, input, 1e-4));
+        }
+        assert!(moved > 0, "{unit} moved nothing at full weight");
+    }
+}
+
+/// Two maintain-offset constraints on separate hands, their grips moved before any evaluation.
+#[test]
+fn every_maintained_offset_is_captured_at_bind_in_its_own_slot() {
+    let start_r = Transform {
+        translation: Vec3::new(-0.4, 1.1, 0.3),
+        rotation: Quat::from_rotation_z(0.7),
+        scale: Vec3::ONE,
+    };
+    let program = compiled(&format!(
+        r#"controls: {{
+            "grip_l": Control(value: Transform, initial: {left}),
+            "grip_r": Control(value: Transform, initial: {right}),
+        }},
+        units: {{
+            "left": ParentConstraint(bone: "hand_l", parent: Control("grip_l"), weight: Lit(F32(1.0)), maintain_offset: true),
+            "right": ParentConstraint(bone: "hand_r", parent: Control("grip_r"), weight: Lit(F32(1.0)), maintain_offset: true),
+        }},
+        forward: ["left", "right"]"#,
+        left = literal(&grip_start()),
+        right = literal(&start_r),
+    ));
+    let mut frame = program.frame();
+    let rest = (component(&frame, "hand_l"), component(&frame, "hand_r"));
+    let moved_r = Transform {
+        translation: Vec3::new(-0.1, 1.5, 0.2),
+        rotation: Quat::from_rotation_x(-0.6),
+        scale: Vec3::ONE,
+    };
+    set_transform(&program, &mut frame, "grip_l", grip_moved());
+    set_transform(&program, &mut frame, "grip_r", moved_r);
+    for _ in 0..2 {
+        program.evaluate(RigEvent::Forward, &mut frame).unwrap();
+    }
+    let m = concordia_anim::transform_matrix;
+    let want = |moved: &Transform, start: &Transform, rest: &Transform| {
+        matrix_transform(m(moved) * m(start).inverse() * m(rest))
+    };
+    let left = component(&frame, "hand_l");
+    let right = component(&frame, "hand_r");
+    assert!(
+        close(&left, &want(&grip_moved(), &grip_start(), &rest.0), 1e-4),
+        "{left:?}"
+    );
+    assert!(
+        close(&right, &want(&moved_r, &start_r, &rest.1), 1e-4),
+        "{right:?}"
+    );
+}
+
+#[test]
+fn aim_without_an_up_target_rolls_toward_world_up() {
+    let program = compiled(
+        r#"controls: { "aim": Control(value: Vec3) },
+        units: { "point": Aim(bone: "hand_l", target: Control("aim"), aim_axis: NegY, up_axis: PosZ, up_target: None, weight: Lit(F32(1.0))) },
+        forward: ["point"]"#,
+    );
+    let mut frame = program.frame();
+    let turned = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+    frame
+        .set_world(Transform {
+            rotation: turned,
+            ..Transform::default()
+        })
+        .unwrap();
+    set_vec3(&program, &mut frame, "aim", Vec3::new(0.34, 1.0, 1.0));
+    program.evaluate(RigEvent::Forward, &mut frame).unwrap();
+    let hand = turned * component(&frame, "hand_l").rotation;
+    let (aim, up) = (hand * Vec3::NEG_Y, hand * Vec3::Z);
+    let want = (Vec3::Y - aim * Vec3::Y.dot(aim)).normalize();
+    assert!(
+        angle(up, want) < 1e-4,
+        "up {up} vs world up across the aim {want}"
+    );
+}
+
+#[test]
+fn aim_with_its_up_target_on_the_aim_line_is_reported_degenerate() {
+    let program = compiled(
+        r#"controls: { "aim": Control(value: Vec3, initial: Vec3((1.0, 1.4, 0.8))) },
+        units: { "point": Aim(bone: "hand_l", target: Control("aim"), aim_axis: NegY, up_axis: PosZ, up_target: Some(Control("aim")), weight: Lit(F32(1.0))) },
+        forward: ["point"]"#,
+    );
+    let mut frame = program.frame();
+    program.evaluate(RigEvent::Forward, &mut frame).unwrap();
+    let r = report(&program, &frame, "point");
+    assert!(r.degenerate && r.converged, "{r:?}");
+}
+
+/// A floor at world y = 0.
+struct Floor;
+
+impl RigWorld for Floor {
+    fn raycast(&self, from: Vec3, dir: Vec3, max_distance: f32) -> Option<Hit> {
+        let distance = -from.y / dir.y;
+        (distance.is_finite() && (0.0..=max_distance).contains(&distance)).then(|| Hit {
+            position: from + dir * distance,
+            normal: Vec3::Y,
+            distance,
+        })
+    }
+}
+
+#[test]
+fn ground_probe_casts_through_a_turned_and_scaled_world() {
+    let program = compiled(
+        r#"controls: { "hit": Control(value: Bool), "at": Control(value: Vec3), "up": Control(value: Vec3) },
+        units: {
+            "probe": GroundProbe(from: Lit(Vec3((1.0, 0.0, 0.0))), direction: Lit(Vec3((-1.0, 0.0, 0.0))), max_distance: Lit(F32(3.0))),
+            "hit": SetControl(control: "hit", value: Out("probe", "hit")),
+            "at": SetControl(control: "at", value: Out("probe", "position")),
+            "up": SetControl(control: "up", value: Out("probe", "normal")),
+        },
+        forward: ["hit", "at", "up"]"#,
+    );
+    let mut frame = program.frame();
+    frame.set_rig_world(Some(Arc::new(Floor)));
+    // Component +X is world +Y, scaled 2, raised 3: the ray starts at world (0, 5, 0) and falls
+    // 5 world metres (2.5 component metres, inside the 3 allowed) to the floor.
+    frame
+        .set_world(Transform {
+            translation: Vec3::new(0.0, 3.0, 0.0),
+            rotation: Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
+            scale: Vec3::splat(2.0),
+        })
+        .unwrap();
+    program.evaluate(RigEvent::Forward, &mut frame).unwrap();
+    let get = |name: &str| frame.control(program.control(name).unwrap());
+    assert_eq!(get("hit"), Some(Value::Bool(true)));
+    let Some(Value::Vec3(at)) = get("at") else {
+        panic!()
+    };
+    let Some(Value::Vec3(up)) = get("up") else {
+        panic!()
+    };
+    assert!(at.abs_diff_eq(Vec3::new(-1.5, 0.0, 0.0), 1e-5), "{at}");
+    assert!(
+        up.abs_diff_eq(Vec3::X, 1e-5),
+        "world up is component +X: {up}"
+    );
+}
+
+/// A custom unit that reports `1 / reach` as its reach error.
+struct Reporter(UnitDescriptor);
+
+impl RigUnit for Reporter {
+    fn descriptor(&self) -> &UnitDescriptor {
+        &self.0
+    }
+
+    fn evaluate(&self, inputs: &[Operand], _outputs: &[Register], frame: &mut RigFrame) {
+        let reach = frame.f32(inputs[0]);
+        frame.record_solver(SolverReport {
+            iterations: 2,
+            reach_error: 1.0 / reach,
+            ..SolverReport::default()
+        });
+    }
+}
+
+struct ReporterCatalog(Arc<Reporter>);
+
+impl UnitCatalog for ReporterCatalog {
+    fn custom(&self, name: &str) -> Option<UnitDescriptor> {
+        (name == "test/report").then(|| self.0.0.clone())
+    }
+
+    fn custom_unit(&self, name: &str) -> Option<Arc<dyn RigUnit>> {
+        (name == "test/report").then(|| Arc::clone(&self.0) as Arc<dyn RigUnit>)
+    }
+}
+
+#[test]
+fn stats_record_a_non_finite_reach_as_max_and_find_each_unit_by_index() {
+    let catalog = ReporterCatalog(Arc::new(Reporter(UnitDescriptor {
+        name: "test/report".into(),
+        doc: "Reports 1 / reach.".into(),
+        purity: Purity::Mutating,
+        invertible: false,
+        inputs: vec![InputDesc {
+            name: "reach".into(),
+            ty: FieldType::Pin {
+                ty: PinType::Is(ControlValue::F32),
+                range: None,
+                optional: false,
+            },
+            doc: "The reach.".into(),
+        }],
+        outputs: Vec::new(),
+    })));
+    let text = rig_text(
+        r#"units: {
+            "a": Custom(unit: "test/report", args: { "reach": Lit(F32(0.0)) }),
+            "b": Custom(unit: "test/report", args: { "reach": Lit(F32(2.0)) }),
+        },
+        forward: ["a", "b"]"#,
+    );
+    let rig = read_rig_with(&text, None, &catalog).unwrap_or_else(|e| panic!("{e:#?}"));
+    let program = compile(&rig, &skeleton(), &catalog).unwrap_or_else(|e| panic!("{e}"));
+    let mut frame = program.frame();
+    program.evaluate(RigEvent::Forward, &mut frame).unwrap();
+    let stats = frame.stats();
+    assert_eq!(stats.solver(0).map(|s| s.reach_error), Some(f32::MAX));
+    assert_eq!(stats.solver(1).map(|s| s.reach_error), Some(0.5));
+    assert_eq!(stats.solver(1).map(|s| s.unit), Some(1));
+    assert_eq!(stats.ik_iterations, 4);
+}
+
+#[test]
+fn refused_inputs_are_degenerate_with_the_reach_left() {
+    let program = compiled(&format!(
+        r#"controls: {{
+            "stretch": Control(value: F32, initial: F32(0.5)),
+            "foot": Control(value: Vec3, initial: Vec3((0.1, 0.3, 0.25))),
+            "goal": Control(value: Vec3, initial: Vec3((0.3, 1.2, 0.35))),
+        }},
+        units: {{
+            "leg": TwoBoneIk(root: "thigh_l", mid: "shin_l", tip: "foot_l", target: Control("foot"), pole: Lit(Vec3((0.1, 0.5, 1.0))), max_stretch: Control("stretch"), weight: Lit(F32(1.0))),
+            "fabrik": FabrikIk(chain: {arm}, target: Control("goal"), tolerance: 0.001, weight: Lit(F32(1.0))),
+        }},
+        forward: ["leg", "fabrik"]"#,
+        arm = names(&ARM),
+    ));
+    let mut frame = program.frame();
+    // A stretch under 1 refuses the leg; a zero-scale shoulder has no rotation to solve from.
+    let mut pose = skeleton().rest_pose();
+    pose.bones[bone("upper_arm_l")].scale = Vec3::ZERO;
+    frame.set_pose(&pose).unwrap();
+    let before = pose_bits(frame.pose());
+    program.evaluate(RigEvent::Forward, &mut frame).unwrap();
+    assert_eq!(pose_bits(frame.pose()), before, "a refusal writes nothing");
+    let leg = report(&program, &frame, "leg");
+    let ankle = component_of(&pose, "foot_l").translation;
+    assert!(leg.degenerate && !leg.converged, "{leg:?}");
+    assert!(
+        (leg.reach_error - ankle.distance(Vec3::new(0.1, 0.3, 0.25))).abs() < 1e-6,
+        "{leg:?}"
+    );
+    let arm = report(&program, &frame, "fabrik");
+    let tip = component_of(&pose, "index_l").translation;
+    assert!(arm.degenerate && !arm.converged, "{arm:?}");
+    assert!(
+        (arm.reach_error - tip.distance(Vec3::new(0.3, 1.2, 0.35))).abs() < 1e-6,
+        "{arm:?}"
+    );
+}
+
+#[test]
+fn a_zero_length_bone_is_reported_degenerate() {
+    let program = compiled(&format!(
+        r#"controls: {{ "goal": Control(value: Vec3, initial: Vec3((0.3, 1.2, 0.35))) }},
+        units: {{ "fabrik": FabrikIk(chain: {arm}, target: Control("goal"), tolerance: 0.001, weight: Lit(F32(1.0))) }},
+        forward: ["fabrik"]"#,
+        arm = names(&ARM),
+    ));
+    let mut frame = program.frame();
+    let mut pose = skeleton().rest_pose();
+    pose.bones[bone("hand_l")].translation = Vec3::ZERO;
+    frame.set_pose(&pose).unwrap();
+    program.evaluate(RigEvent::Forward, &mut frame).unwrap();
+    let r = report(&program, &frame, "fabrik");
+    assert!(r.degenerate, "{r:?}");
+}
+
+/// The left arm's pose after one iteration of `solver` toward a target across the body.
+fn one_iteration(solver: &str, extra: &str) -> (Pose, SolverStats) {
+    let program = compiled(&format!(
+        r#"controls: {{ "goal": Control(value: Vec3, initial: Vec3((-0.2, 1.3, 0.3))) }},
+        units: {{ "ik": {solver}(chain: {arm}, target: Control("goal"), tolerance: 0.00001, max_iterations: 1, {extra} weight: Lit(F32(1.0))) }},
+        forward: ["ik"]"#,
+        arm = names(&ARM),
+    ));
+    let mut frame = program.frame();
+    program.evaluate(RigEvent::Forward, &mut frame).unwrap();
+    let r = report(&program, &frame, "ik");
+    (frame.pose().clone(), r)
+}
+
+#[test]
+fn ccd_damping_caps_each_joint_step_in_degrees() {
+    let rest = skeleton().rest_pose();
+    let (damped, r) = one_iteration("CcdIk", "damping_deg: 5.0,");
+    assert!(!r.degenerate, "{r:?}");
+    let mut turned = 0;
+    for name in &ARM[..3] {
+        let j = bone(name);
+        let step = turn_between(rest.bones[j].rotation, damped.bones[j].rotation).to_degrees();
+        assert!(step <= 5.0 + 1e-3, "{name} turned {step}°");
+        turned += usize::from(step > 1.0);
+    }
+    assert!(turned > 0, "the damped sweep still turns the arm");
+
+    // CCD and FABRIK are different solvers: one iteration of each ends somewhere else.
+    let (ccd, _) = one_iteration("CcdIk", "damping_deg: 0.0,");
+    let (fabrik, _) = one_iteration("FabrikIk", "");
+    let differs = ccd
+        .bones
+        .iter()
+        .zip(&fabrik.bones)
+        .any(|(a, b)| !close(a, b, 1e-3));
+    assert!(differs, "CCD ran FABRIK");
+}
+
+/// A rig of one unit `body`, compiled on the mannequin.
+fn compile_one(unit: &str) -> Result<RigProgram, RigError> {
+    let body = format!(
+        r#"controls: {{ "goal": Control(value: Vec3) }}, units: {{ "u": {unit} }}, forward: ["u"]"#
+    );
+    compile(&rig(&body), &skeleton(), &BuiltinUnits)
+}
+
+/// A straight chain of `n` bones, `b0` to `b{n-1}`.
+fn long_skeleton(n: usize) -> Skeleton {
+    let joints = (0..n)
+        .map(|i| Joint {
+            name: format!("b{i}"),
+            parent: i.checked_sub(1),
+            offset: Mat4::IDENTITY,
+            rest: Transform {
+                translation: Vec3::Y * 0.1,
+                ..Transform::default()
+            },
+            inverse_bind: Mat4::IDENTITY,
+        })
+        .collect();
+    Skeleton::new(joints).expect("a chain")
+}
+
+#[test]
+fn bad_unit_settings_are_compile_errors() {
+    let bad = |unit: &str| match compile_one(unit) {
+        Err(RigError::BadUnit { .. }) => {}
+        other => panic!("{unit}: {:?}", other.map(|_| "compiled")),
+    };
+    bad(
+        r#"LookAt(chain: ["spine_2", "neck", "head"], weights: [0.0, 0.0, 0.0], target: Control("goal"), aim_axis: PosZ, up_axis: PosY, limit_deg: Lit(F32(60.0)))"#,
+    );
+    bad(
+        r#"DistributeRotation(chain: ["neck", "head"], rotation: Lit(Rotation((0.0, 0.0, 0.0, 1.0))), weights: [0.0, 0.0])"#,
+    );
+    bad(
+        r#"Aim(bone: "head", target: Control("goal"), aim_axis: PosX, up_axis: NegX, up_target: None, weight: Lit(F32(1.0)))"#,
+    );
+    bad(
+        r#"LookAt(chain: ["head"], weights: [1.0], target: Control("goal"), aim_axis: NegZ, up_axis: PosZ, limit_deg: Lit(F32(60.0)))"#,
+    );
+    // max_iterations 0 never reaches the compiler: validation refuses it first.
+    let zero_cap = rig_text(&format!(
+        r#"controls: {{ "goal": Control(value: Vec3) }},
+        units: {{ "u": FabrikIk(chain: {}, target: Control("goal"), tolerance: 0.001, max_iterations: 0, weight: Lit(F32(1.0))) }},
+        forward: ["u"]"#,
+        names(&ARM)
+    ));
+    assert!(concordia_rig::read_rig(&zero_cap).is_err());
+
+    // A chain may skip bones (a grandparent), but never climb.
+    compile_one(r#"FabrikIk(chain: ["upper_arm_l", "hand_l", "index_l"], target: Control("goal"), tolerance: 0.001, weight: Lit(F32(1.0)))"#)
+        .unwrap_or_else(|e| panic!("{e}"));
+
+    // 64 bones is the solvers' cap; 65 is refused.
+    let skeleton = long_skeleton(66);
+    let chain = |n: usize| {
+        let bones: Vec<String> = (0..n).map(|i| format!("{:?}", format!("b{i}"))).collect();
+        rig(&format!(
+            r#"controls: {{ "goal": Control(value: Vec3) }},
+            units: {{ "u": FabrikIk(chain: [{}], target: Control("goal"), tolerance: 0.001, weight: Lit(F32(1.0))) }},
+            forward: ["u"]"#,
+            bones.join(", ")
+        ))
+    };
+    compile(&chain(64), &skeleton, &BuiltinUnits).unwrap_or_else(|e| panic!("{e}"));
+    assert!(matches!(
+        compile(&chain(65), &skeleton, &BuiltinUnits),
+        Err(RigError::BadUnit { .. })
+    ));
+}
+
+#[test]
+fn limit_rotation_on_a_leaf_twists_about_y_and_measures_from_a_turned_rest() {
+    // A leaf (the index finger) has no child to give its axis: +Y.
+    let program = compiled(
+        r#"units: { "limit": LimitRotation(bone: "index_l", swing_deg: Lit(F32(45.0)), twist_deg: Lit(F32(30.0))) },
+        forward: ["limit"]"#,
+    );
+    let mut frame = program.frame();
+    let mut pose = skeleton().rest_pose();
+    pose.bones[bone("index_l")].rotation = Quat::from_rotation_y(50f32.to_radians());
+    frame.set_pose(&pose).unwrap();
+    program.evaluate(RigEvent::Forward, &mut frame).unwrap();
+    let got = frame.pose().bones[bone("index_l")].rotation;
+    let want = Quat::from_rotation_y(30f32.to_radians());
+    assert!(turn_between(got, want) < 1e-5, "{got:?}");
+
+    // A rest turned 90° about z: the limit applies to rest⁻¹ · local, not local · rest⁻¹.
+    let rest = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+    let turned = Skeleton::new(vec![
+        Joint {
+            name: "base".into(),
+            parent: None,
+            offset: Mat4::IDENTITY,
+            rest: Transform {
+                rotation: rest,
+                ..Transform::default()
+            },
+            inverse_bind: Mat4::IDENTITY,
+        },
+        Joint {
+            name: "tip".into(),
+            parent: Some(0),
+            offset: Mat4::IDENTITY,
+            rest: Transform {
+                translation: Vec3::Y,
+                ..Transform::default()
+            },
+            inverse_bind: Mat4::IDENTITY,
+        },
+    ])
+    .unwrap();
+    let limit = rig(
+        r#"units: { "limit": LimitRotation(bone: "base", swing_deg: Lit(F32(45.0)), twist_deg: Lit(F32(30.0))) }, forward: ["limit"]"#,
+    );
+    let program = compile(&limit, &turned, &BuiltinUnits).unwrap();
+    let mut frame = program.frame();
+    let mut pose = turned.rest_pose();
+    pose.bones[0].rotation = rest * Quat::from_rotation_x(80f32.to_radians());
+    frame.set_pose(&pose).unwrap();
+    program.evaluate(RigEvent::Forward, &mut frame).unwrap();
+    let want = rest
+        * limit_rotation(
+            Quat::from_rotation_x(80f32.to_radians()),
+            Vec3::Y,
+            45.0,
+            30.0,
+        )
+        .unwrap()
+        .rotation;
+    let got = frame.pose().bones[0].rotation;
+    assert!(turn_between(got, want) < 1e-5, "{got:?} vs {want:?}");
+    assert!(report(&program, &frame, "limit").converged);
+}
+
+#[test]
+fn constraint_weights_clamp_vector_drivers_fit_their_channel_and_bad_offsets_refuse() {
+    // A weight above 1 (from a control without limits) acts as 1.
+    let program = compiled(&format!(
+        r#"controls: {{ "w": Control(value: F32, initial: F32(1.5)), "grip": Control(value: Transform, initial: {grip}) }},
+        units: {{ "c": ParentConstraint(bone: "hand_l", parent: Control("grip"), weight: Control("w"), maintain_offset: false) }},
+        forward: ["c"]"#,
+        grip = literal(&grip_moved()),
+    ));
+    let mut frame = program.frame();
+    program.evaluate(RigEvent::Forward, &mut frame).unwrap();
+    let hand = component(&frame, "hand_l");
+    assert!(close(&hand, &grip_moved(), 1e-4), "{hand:?}");
+    let r = report(&program, &frame, "c");
+    assert!(r.converged && !r.degenerate, "{r:?}");
+
+    // A vector drives a scale constraint's scale and a position constraint's translation.
+    let program = compiled(
+        r#"controls: { "v": Control(value: Vec3, initial: Vec3((1.5, 1.5, 1.5))) },
+        units: {
+            "scale": ScaleConstraint(bone: "hand_l", target: Control("v"), weight: Lit(F32(1.0)), maintain_offset: false),
+            "position": PositionConstraint(bone: "hand_r", target: Control("v"), weight: Lit(F32(1.0)), maintain_offset: false),
+        },
+        forward: ["scale", "position"]"#,
+    );
+    let mut frame = program.frame();
+    let rest_l = component(&frame, "hand_l");
+    let rest_r = component(&frame, "hand_r");
+    program.evaluate(RigEvent::Forward, &mut frame).unwrap();
+    let scaled = component(&frame, "hand_l");
+    let want = Transform {
+        scale: Vec3::splat(1.5),
+        ..rest_l
+    };
+    assert!(close(&scaled, &want, 1e-5), "{scaled:?}");
+    let placed = component(&frame, "hand_r");
+    let want = Transform {
+        translation: Vec3::splat(1.5),
+        ..rest_r
+    };
+    assert!(close(&placed, &want, 1e-5), "{placed:?}");
+
+    // A driver of zero scale has no offset to keep: refused, nothing written.
+    let flat = Transform {
+        scale: Vec3::ZERO,
+        ..grip_start()
+    };
+    let program = compiled(&format!(
+        r#"controls: {{ "grip": Control(value: Transform, initial: {grip}) }},
+        units: {{ "c": ParentConstraint(bone: "hand_l", parent: Control("grip"), weight: Lit(F32(1.0)), maintain_offset: true) }},
+        forward: ["c"]"#,
+        grip = literal(&flat),
+    ));
+    let mut frame = program.frame();
+    let before = pose_bits(frame.pose());
+    program.evaluate(RigEvent::Forward, &mut frame).unwrap();
+    assert_eq!(pose_bits(frame.pose()), before);
+    let r = report(&program, &frame, "c");
+    assert!(r.degenerate && !r.converged, "{r:?}");
+}
+
+#[test]
+fn closed_form_units_report_converged() {
+    let program = compiled(
+        r#"units: {
+            "turn": QuatFromAxisAngle(axis: Lit(Vec3((0.0, 1.0, 0.0))), degrees: Lit(F32(30.0))),
+            "spread": DistributeRotation(chain: ["neck", "head"], rotation: Out("turn", "result"), weights: [1.0, 1.0]),
+        },
+        forward: ["spread"]"#,
+    );
+    let mut frame = program.frame();
+    program.evaluate(RigEvent::Forward, &mut frame).unwrap();
+    let r = report(&program, &frame, "spread");
+    assert!(
+        r.converged && !r.degenerate && r.reach_error == 0.0,
+        "{r:?}"
+    );
+}
+
+#[test]
+fn two_bone_stretch_keeps_the_root_bit_for_bit_under_a_turned_offset_parent() {
+    // The arm hangs from a spine turned 90° with a joint offset: recomputing the root's local
+    // translation from its own position would round differently.
+    let arm = support::arm::skeleton();
+    let body = rig(
+        r#"controls: { "goal": Control(value: Vec3, initial: Vec3((0.0, 2.0, 1.2))) },
+        units: { "ik": TwoBoneIk(root: "arm", mid: "hand", tip: "finger", target: Control("goal"), pole: Lit(Vec3((1.0, 2.3, 0.5))), max_stretch: Lit(F32(1.5)), weight: Lit(F32(1.0))) },
+        forward: ["ik"]"#,
+    );
+    let program = compile(&body, &arm, &BuiltinUnits).unwrap();
+    let mut frame = program.frame();
+    let mut pose = arm.rest_pose();
+    pose.bones[support::arm::SPINE].rotation = Quat::from_rotation_z(1.234);
+    pose.bones[support::arm::ARM].translation = Vec3::new(0.731, 0.177, -0.093);
+    frame.set_pose(&pose).unwrap();
+    program.evaluate(RigEvent::Forward, &mut frame).unwrap();
+    let r = report(&program, &frame, "ik");
+    assert!(r.converged, "{r:?}");
+    assert_eq!(
+        bits(&frame.pose().bones[support::arm::ARM])[..3],
+        bits(&pose.bones[support::arm::ARM])[..3],
+        "the root's translation is untouched"
+    );
 }

@@ -553,6 +553,25 @@ The engine will play clips and blend them (M2 2.4), but it can't change a pose p
     - **`DistributeRotation` turns bone `i` by the shares of bones `0..=i` in component space**, as `look_at` does. *Why:* the tip then takes the whole rotation, and the two units agree.
     - **The mannequin is imported from its committed `.glb`** (dev-dependencies `concordia-import-gltf` and `concordia-import-model`). *Why:* the brief asks for the 12.0a fixture, and a hand-built copy would duplicate it.
   - **Left open:** the gate's mannequin head target and the strider's stepped floor (the phase's Done criteria) need 12.6b's runtime. Nothing is measured for perf (12.0b).
+  - **Mutation follow-up:** 79 mutants ran and 40 were killed at first. Each of the 39 survivors was applied by hand against the test named here and reverted, in one script (`target/12.4b-mutants-summary.txt`). 36 are now killed; 3 are argued equivalent.
+    - `partial_weights_blend_each_bone_from_the_input_to_the_solved_pose` (two-bone, FABRIK, CCD and aim at w = 0.3 against `blend_transform(input, solved, 0.3)` per bone) kills write-chain-never-blends, write-chain-blend-swapped and aim-weight-ignored.
+    - `two_bone_stretch_keeps_the_root_bit_for_bit_under_a_turned_offset_parent` kills write-chain-stretch-always-moves: recomputing the root's translation from its own position changes its bits. The mannequin's stretch test didn't catch it.
+    - `every_maintained_offset_is_captured_at_bind_in_its_own_slot` (two constraints, grips moved before the first evaluation) kills unit-offset-wrong-slot, set-unit-offset-wrong-slot, bind-offsets-dropped and bind-pass-skipped.
+    - `aim_without_an_up_target_rolls_toward_world_up` (a turned world) kills world-up-ignores-world and aim-default-up-ignores-world.
+    - `ground_probe_casts_through_a_turned_and_scaled_world` (turned 90°, scale 2, raised 3, against a stub floor) kills the four raycast mutants: origin, direction, max distance and normal.
+    - The layer-mask case added to `ground_probe_hits_the_physics_floor_and_misses_without_physics` kills physics-ignores-layer-mask.
+    - `stats_record_a_non_finite_reach_as_max_and_find_each_unit_by_index` (a custom reporting unit) kills stats-nonfinite-reach-zero and stats-solver-lookup-inverted.
+    - `refused_inputs_are_degenerate_with_the_reach_left` (a stretch under 1, a zero-scale shoulder) kills refused-not-degenerate, two-bone-refused-reach-zero and chain-ik-refused-reach-zero.
+    - `closed_form_units_report_converged` kills done-not-converged.
+    - `bad_unit_settings_are_compile_errors` (zero weight sums, parallel axes, a grandparent skip, chains of 64 and 65 bones) kills chain-only-direct-parent, both chain-length-cap mutants, zero-weight-sum-accepted and parallel-axes-only-equal-rejected.
+    - `ccd_damping_caps_each_joint_step_in_degrees` (one damped sweep; one iteration of CCD against one of FABRIK) kills ccd-damping-in-degrees, ccd-damping-not-per-joint and chain-ik-ccd-uses-fabrik.
+    - `limit_rotation_on_a_leaf_twists_about_y_and_measures_from_a_turned_rest` kills bone-axis-leaf-fallback-x and limit-rotation-composed-backwards.
+    - `a_zero_length_bone_is_reported_degenerate` kills chain-ik-degenerate-dropped.
+    - `aim_with_its_up_target_on_the_aim_line_is_reported_degenerate` kills aim-degenerate-dropped.
+    - `constraint_weights_clamp_vector_drivers_fit_their_channel_and_bad_offsets_refuse` kills constraint-weight-unclamped, constraint-scale-driver-as-position and constraint-refused-offset-still-runs.
+    - **Equivalent: write-chain-weight-unclamped** (`w = weight` without `.min(1.0)`). `write_chain` blends only when `w < 1`, so any weight ≥ 1 takes the full-weight path either way, and the value is never used otherwise.
+    - **Equivalent: zero-max-iterations-accepted.** `compile` validates first, and the schema range [1, 1000] refuses `max_iterations: 0` before any unit is built. `bad_unit_settings_are_compile_errors` asserts that refusal. The `NonZeroU32` check stays as the type-level guard.
+    - **Equivalent: distribute-shares-composed-backwards** (`share · turned` for `turned · share`). `distribute_rotation`'s shares are all fractions of one rotation, so they share one axis, and rotations about one axis commute. The products agree to rounding, which no tolerance-based test can tell apart and nothing downstream depends on.
 
 ### Phase 12.5: Setup and backward solve
 - **Objective:** a rig that sets itself up from the skeleton, and that can turn a bone pose back into control values, so existing clips can be edited on controls.

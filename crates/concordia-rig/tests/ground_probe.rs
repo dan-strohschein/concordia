@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use concordia_api::{Engine, EngineConfig, WorldSel};
 use concordia_core::math::Vec3;
-use concordia_physics::{PhysicsModule, PhysicsQueries, PhysicsSettings};
+use concordia_physics::{LayerMask, PhysicsModule, PhysicsQueries, PhysicsSettings};
 use concordia_rig::format::Value;
 use concordia_rig::program::{RigEvent, RigFrame, RigProgram, compile};
 use concordia_rig::unit::BuiltinUnits;
@@ -120,6 +120,13 @@ fn ground_probe_hits_the_physics_floor_and_misses_without_physics() {
     // Out of reach (10 m) misses.
     let (hit, ground, _) = probe(&program, &mut frame, Vec3::new(0.0, 20.0, 0.0));
     assert!(!hit && ground == Vec3::ZERO);
+
+    // Layers: a mask without the floor's layer sees nothing.
+    let queries = floor_queries(&tempfile::tempdir().unwrap());
+    frame.set_rig_world(Some(Arc::new(
+        PhysicsRigWorld::new(queries).with_layers(LayerMask(0)),
+    )));
+    assert!(!probe(&program, &mut frame, Vec3::new(0.0, 1.0, 0.0)).0);
 
     // Taking the world away again: no hit.
     frame.set_rig_world(None);
