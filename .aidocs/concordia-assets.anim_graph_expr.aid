@@ -1,0 +1,750 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-assets/anim_graph_expr
+@lang rust
+@version 0.0.0
+@purpose Advance expressions for state-machine transitions (ADR-0280): a small typed language over a graph's parameters,...
+@depends [concordia-assets, concordia-core]
+@aid_version 0.2
+
+---
+
+@const EQUALITY
+@purpose The comparison levels, which don't chain
+@type [BinaryOp]
+@value &[BinaryOp::Eq, BinaryOp::Ne]
+@source_file crates/concordia-assets/src/anim_graph_expr/parser.rs
+@source_line 36
+
+---
+
+@const RELATIONAL
+@type [BinaryOp]
+@value &[BinaryOp::Lt, BinaryOp::Le, BinaryOp::Gt, BinaryOp::Ge]
+@source_file crates/concordia-assets/src/anim_graph_expr/parser.rs
+@source_line 37
+
+---
+
+@type Ty
+@kind enum
+@purpose A static type
+@variants
+  | Bool
+  | Int
+  | Float
+@methods article
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-assets/src/anim_graph_expr/check.rs
+@source_line 44
+
+---
+
+@fn Ty.article
+@sig (self) -> str
+@source_file crates/concordia-assets/src/anim_graph_expr/check.rs
+@source_line 51
+
+---
+
+@type Value
+@kind enum
+@purpose A lowered sub-expression: its type and its index in that type's arena
+@variants
+  | Bool(Id)
+  | Int(Id)
+  | Float(Id)
+@methods ty
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-assets/src/anim_graph_expr/check.rs
+@source_line 62
+
+---
+
+@fn Value.ty
+@sig (self) -> Ty
+@source_file crates/concordia-assets/src/anim_graph_expr/check.rs
+@source_line 69
+
+---
+
+@type Lower
+@kind struct
+@purpose The parameters and the program being built
+@fields
+  params: dict[str, Parameter]
+  out: CheckedExpr
+@methods node, param, unknown, unary, binary, logic, arith, compare, numbers, float
+@source_file crates/concordia-assets/src/anim_graph_expr/check.rs
+@source_line 79
+
+---
+
+@fn Lower.node
+@sig (mut self, node: Node) -> Value ! ExprError
+@calls [push, Lower.param, Lower.unary, Lower.binary]
+@source_file crates/concordia-assets/src/anim_graph_expr/check.rs
+@source_line 95
+
+---
+
+@fn Lower.param
+@purpose A parameter read, typed by its declaration
+@sig (mut self, name: str, column: usize) -> Value ! ExprError
+@calls [Lower.unknown, push]
+@source_file crates/concordia-assets/src/anim_graph_expr/check.rs
+@source_line 113
+
+---
+
+@fn Lower.unknown
+@purpose An unknown parameter, with the nearest names or the known ones
+@sig (self, name: str, column: usize) -> ExprError
+@calls [concordia-core.did_you_mean, concordia-assets.ExprError.new]
+@source_file crates/concordia-assets/src/anim_graph_expr/check.rs
+@source_line 132
+
+---
+
+@fn Lower.unary
+@sig (mut self, op: UnaryOp, value: Value, column: usize) -> Value ! ExprError
+@calls [push, type_error, Value.ty, Ty.article]
+@source_file crates/concordia-assets/src/anim_graph_expr/check.rs
+@source_line 149
+
+---
+
+@fn Lower.binary
+@sig (mut self, op: BinaryOp, a: Value, b: Value, column: usize) -> Value ! ExprError
+@calls [Lower.logic, Lower.arith, Lower.compare]
+@source_file crates/concordia-assets/src/anim_graph_expr/check.rs
+@source_line 174
+
+---
+
+@fn Lower.logic
+@purpose `&&` and `||`: both sides bool
+@sig (mut self, op: BinaryOp, a: Value, b: Value, column: usize) -> Value ! ExprError
+@calls [operand_error, push]
+@source_file crates/concordia-assets/src/anim_graph_expr/check.rs
+@source_line 196
+
+---
+
+@fn Lower.arith
+@purpose `+ - * /`: numbers; int with int stays int, anything with a float is float
+@sig (mut self, op: BinaryOp, a: Value, b: Value, column: usize) -> Value ! ExprError
+@calls [Lower.numbers, push]
+@source_file crates/concordia-assets/src/anim_graph_expr/check.rs
+@source_line 215
+
+---
+
+@fn Lower.compare
+@purpose Comparisons: numbers (promoted alike), or two bools for `==` and `!=`
+@sig (mut self, op: BinaryOp, a: Value, b: Value, column: usize) -> Value ! ExprError
+@calls [type_error, concordia-assets.BinaryOp.symbol, Value.ty, Ty.article, Lower.numbers, push]
+@source_file crates/concordia-assets/src/anim_graph_expr/check.rs
+@source_line 241
+
+---
+
+@fn Lower.numbers
+@purpose Two numbers as ints, or both as floats (an int beside a float is promoted)
+@sig (mut self, op: BinaryOp, a: Value, b: Value, column: usize) -> Numbers ! ExprError
+@calls [Num.of, Lower.float, operand_error]
+@source_file crates/concordia-assets/src/anim_graph_expr/check.rs
+@source_line 280
+
+---
+
+@fn Lower.float
+@purpose A number as a float, promoting an int
+@sig (mut self, num: Num) -> Id
+@calls [push]
+@source_file crates/concordia-assets/src/anim_graph_expr/check.rs
+@source_line 302
+
+---
+
+@type Num
+@kind enum
+@purpose A numeric [`Value`]
+@variants
+  | Int(Id)
+  | Float(Id)
+@methods of
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-assets/src/anim_graph_expr/check.rs
+@source_line 312
+
+---
+
+@fn Num.of
+@sig (value: Value) -> Num?
+@source_file crates/concordia-assets/src/anim_graph_expr/check.rs
+@source_line 318
+
+---
+
+@type Numbers
+@kind enum
+@purpose Two operands of one numeric type
+@variants
+  | Ints(Id, Id)
+  | Floats(Id, Id)
+@source_file crates/concordia-assets/src/anim_graph_expr/check.rs
+@source_line 328
+
+---
+
+@type EvalError
+@kind enum
+@purpose Why an expression has no value this tick
+@variants
+  | DivisionByZero(column: usize) — An int divided by zero
+  | MissingParameter(column: usize) — A parameter had no value
+@implements [Debug, Clone, Copy, PartialEq, Eq, Error]
+@source_file crates/concordia-assets/src/anim_graph_expr/eval.rs
+@source_line 17
+
+---
+
+@type CheckedExpr
+@kind struct
+@purpose A type-checked expression, ready to evaluate: one arena per type, operands by index
+@fields
+  bools: [BoolOp]
+  ints: [IntOp]
+  floats: [FloatOp]
+  root: Id — The root, in `bools`
+@methods eval, bool_at, int_at, float_at
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-assets/src/anim_graph_expr/eval.rs
+@source_line 34
+
+---
+
+@fn CheckedExpr.eval
+@purpose Evaluates against parameter values; `&&` and `||` short-circuit
+@sig (self, values: impl ParamValues) -> bool ! EvalError
+@calls [CheckedExpr.bool_at]
+@source_file crates/concordia-assets/src/anim_graph_expr/eval.rs
+@source_line 110
+
+---
+
+@fn CheckedExpr.bool_at
+@sig (self, id: Id, v: impl ParamValues) -> bool ! EvalError
+@calls [read, ParamValues.bool, ParamValues.fired, compare, CheckedExpr.int_at, CheckedExpr.float_at]
+@source_file crates/concordia-assets/src/anim_graph_expr/eval.rs
+@source_line 114
+
+---
+
+@fn CheckedExpr.int_at
+@sig (self, id: Id, v: impl ParamValues) -> i32 ! EvalError
+@calls [read, ParamValues.int]
+@source_file crates/concordia-assets/src/anim_graph_expr/eval.rs
+@source_line 130
+
+---
+
+@fn CheckedExpr.float_at
+@sig (self, id: Id, v: impl ParamValues) -> f32 ! EvalError
+@calls [read, ParamValues.float, CheckedExpr.int_at]
+@source_file crates/concordia-assets/src/anim_graph_expr/eval.rs
+@source_line 150
+
+---
+
+@type Id
+@kind alias
+@purpose An index into one of [`CheckedExpr`]'s arenas
+@fields
+  (alias): u32
+@source_file crates/concordia-assets/src/anim_graph_expr/eval.rs
+@source_line 43
+
+---
+
+@type Param
+@kind struct
+@purpose A parameter read: its name and column
+@fields
+  name: str
+  column: usize
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-assets/src/anim_graph_expr/eval.rs
+@source_line 47
+
+---
+
+@type Cmp
+@kind enum
+@purpose Comparison operators
+@variants
+  | Eq
+  | Ne
+  | Lt
+  | Le
+  | Gt
+  | Ge
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-assets/src/anim_graph_expr/eval.rs
+@source_line 54
+
+---
+
+@type Arith
+@kind enum
+@purpose Arithmetic operators
+@variants
+  | Add
+  | Sub
+  | Mul
+  | Div
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-assets/src/anim_graph_expr/eval.rs
+@source_line 65
+
+---
+
+@type BoolOp
+@kind enum
+@purpose A bool-valued operation
+@variants
+  | Lit(bool)
+  | Param(Param)
+  | Trigger(str)
+  | Not(Id)
+  | And(Id, Id)
+  | Or(Id, Id)
+  | Bools(Cmp, Id, Id) — `==` / `!=` over two bools
+  | Ints(Cmp, Id, Id)
+  | Floats(Cmp, Id, Id)
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-assets/src/anim_graph_expr/eval.rs
+@source_line 74
+
+---
+
+@type IntOp
+@kind enum
+@purpose An int-valued operation (wrapping)
+@variants
+  | Lit(i32)
+  | Param(Param)
+  | Neg(Id)
+  | Arith(Arith, Id, Id, usize) — The operator, its operands and its column (for division by zero)
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-assets/src/anim_graph_expr/eval.rs
+@source_line 89
+
+---
+
+@type FloatOp
+@kind enum
+@purpose A float-valued operation (IEEE f32)
+@variants
+  | Lit(f32)
+  | Param(Param)
+  | FromInt(Id) — An int promoted to f32
+  | Neg(Id)
+  | Arith(Arith, Id, Id)
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-assets/src/anim_graph_expr/eval.rs
+@source_line 99
+
+---
+
+@type Tok
+@kind enum
+@purpose A token's kind
+@variants
+  | Ident(str) — A parameter name
+  | Bool(bool) — `true` or `false`
+  | Int(i32) — An int literal
+  | Float(f32) — A finite float literal
+  | Open — `(`
+  | Close — `)`
+  | Bang — `!`
+  | Op(BinaryOp) — A binary operator (`-` is also unary negation)
+  | End — The end of the input
+@methods describe
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-assets/src/anim_graph_expr/lexer.rs
+@source_line 7
+
+---
+
+@fn Tok.describe
+@purpose How the token reads in an error message
+@sig (self) -> str
+@calls [concordia-assets.BinaryOp.symbol]
+@source_file crates/concordia-assets/src/anim_graph_expr/lexer.rs
+@source_line 30
+
+---
+
+@type Token
+@kind struct
+@purpose A token and its 1-based char column
+@fields
+  tok: Tok — The token
+  column: usize — 1-based column, in chars
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-assets/src/anim_graph_expr/lexer.rs
+@source_line 47
+
+---
+
+@type Parser
+@kind struct
+@purpose The tokens and the index of the next one
+@fields
+  tokens: [Token]
+  at: usize
+@methods peek, bump, op_in, or, and, equality, relational, additive, multiplicative, left_assoc, non_assoc, unary, primary, group, end, syntax
+@source_file crates/concordia-assets/src/anim_graph_expr/parser.rs
+@source_line 30
+
+---
+
+@fn Parser.peek
+@sig (self) -> Token
+@source_file crates/concordia-assets/src/anim_graph_expr/parser.rs
+@source_line 40
+
+---
+
+@fn Parser.bump
+@sig (mut self) -> Token
+@calls [Parser.peek]
+@source_file crates/concordia-assets/src/anim_graph_expr/parser.rs
+@source_line 45
+
+---
+
+@fn Parser.op_in
+@purpose The next token's operator, if it is one of `ops`
+@sig (self, ops: [BinaryOp]) -> BinaryOp?
+@calls [Parser.peek]
+@source_file crates/concordia-assets/src/anim_graph_expr/parser.rs
+@source_line 54
+
+---
+
+@fn Parser.or
+@sig (mut self) -> Node ! ExprError
+@calls [Parser.left_assoc]
+@source_file crates/concordia-assets/src/anim_graph_expr/parser.rs
+@source_line 61
+
+---
+
+@fn Parser.and
+@sig (mut self) -> Node ! ExprError
+@calls [Parser.left_assoc]
+@source_file crates/concordia-assets/src/anim_graph_expr/parser.rs
+@source_line 65
+
+---
+
+@fn Parser.equality
+@sig (mut self) -> Node ! ExprError
+@calls [Parser.non_assoc]
+@source_file crates/concordia-assets/src/anim_graph_expr/parser.rs
+@source_line 69
+
+---
+
+@fn Parser.relational
+@sig (mut self) -> Node ! ExprError
+@calls [Parser.non_assoc]
+@source_file crates/concordia-assets/src/anim_graph_expr/parser.rs
+@source_line 73
+
+---
+
+@fn Parser.additive
+@sig (mut self) -> Node ! ExprError
+@calls [Parser.left_assoc]
+@source_file crates/concordia-assets/src/anim_graph_expr/parser.rs
+@source_line 77
+
+---
+
+@fn Parser.multiplicative
+@sig (mut self) -> Node ! ExprError
+@calls [Parser.left_assoc]
+@source_file crates/concordia-assets/src/anim_graph_expr/parser.rs
+@source_line 81
+
+---
+
+@fn Parser.left_assoc
+@purpose `operand (op operand)*`, grouping to the left
+@sig (mut self, ops: [BinaryOp], operand: fn(Parser) -> Result[Node, ExprError]) -> Node ! ExprError
+@calls [Parser.op_in, Parser.bump, binary]
+@source_file crates/concordia-assets/src/anim_graph_expr/parser.rs
+@source_line 86
+
+---
+
+@fn Parser.non_assoc
+@purpose `operand (op operand)?`: a second operator of the level is an error
+@sig (mut self, ops: [BinaryOp], operand: fn(Parser) -> Result[Node, ExprError]) -> Node ! ExprError
+@calls [Parser.op_in, Parser.bump, Parser.syntax, binary]
+@source_file crates/concordia-assets/src/anim_graph_expr/parser.rs
+@source_line 101
+
+---
+
+@fn Parser.unary
+@purpose `('-' | '!') unary | primary`
+@sig (mut self) -> Node ! ExprError
+@calls [Parser.peek, Parser.primary, Parser.bump]
+@source_file crates/concordia-assets/src/anim_graph_expr/parser.rs
+@source_line 121
+
+---
+
+@fn Parser.primary
+@purpose A literal, a parameter or a parenthesized expression
+@sig (mut self) -> Node ! ExprError
+@calls [Parser.bump, Parser.peek, Parser.syntax, Parser.group, concordia-assets.ExprError.new, Tok.describe]
+@source_file crates/concordia-assets/src/anim_graph_expr/parser.rs
+@source_line 136
+
+---
+
+@fn Parser.group
+@purpose The rest of `'(' expr ')'`
+@sig (mut self) -> Node ! ExprError
+@calls [Parser.or, Parser.peek, Parser.syntax, Tok.describe, Parser.bump]
+@source_file crates/concordia-assets/src/anim_graph_expr/parser.rs
+@source_line 161
+
+---
+
+@fn Parser.end
+@purpose Fails unless every token was used
+@sig (self) -> None ! ExprError
+@calls [Parser.peek, Parser.syntax, Tok.describe]
+@source_file crates/concordia-assets/src/anim_graph_expr/parser.rs
+@source_line 174
+
+---
+
+@fn Parser.syntax
+@purpose A syntax error at the next token
+@sig (self, message: impl Into[str]) -> ExprError
+@calls [concordia-assets.ExprError.new, Parser.peek]
+@source_file crates/concordia-assets/src/anim_graph_expr/parser.rs
+@source_line 185
+
+---
+
+@trait ParamValues
+@purpose A player's parameter values, as an expression reads them
+@requires
+  fn float(self, name: str) -> f32?
+  fn int(self, name: str) -> i32?
+  fn bool(self, name: str) -> bool?
+  fn fired(self, name: str) -> bool
+@source_file crates/concordia-assets/src/anim_graph_expr/eval.rs
+@source_line 4
+
+---
+
+@fn ParamValues.float
+@purpose A float parameter's value
+@sig (self, name: str) -> f32?
+@source_file crates/concordia-assets/src/anim_graph_expr/eval.rs
+@source_line 6
+
+---
+
+@fn ParamValues.int
+@purpose An int parameter's value
+@sig (self, name: str) -> i32?
+@source_file crates/concordia-assets/src/anim_graph_expr/eval.rs
+@source_line 8
+
+---
+
+@fn ParamValues.bool
+@purpose A bool parameter's value
+@sig (self, name: str) -> bool?
+@source_file crates/concordia-assets/src/anim_graph_expr/eval.rs
+@source_line 10
+
+---
+
+@fn ParamValues.fired
+@purpose Whether a trigger fired this tick
+@sig (self, name: str) -> bool
+@source_file crates/concordia-assets/src/anim_graph_expr/eval.rs
+@source_line 12
+
+---
+
+@fn check
+@purpose Checks `root` against `params` and lowers it; the result must be bool
+@sig (root: Node, params: dict[str, Parameter]) -> CheckedExpr ! ExprError
+@calls [Lower.node, concordia-assets.ExprError.new, Value.ty, Ty.article]
+@source_file crates/concordia-assets/src/anim_graph_expr/check.rs
+@source_line 13
+
+---
+
+@fn push
+@sig [T](arena: [T], op: T) -> Id
+@source_file crates/concordia-assets/src/anim_graph_expr/check.rs
+@source_line 84
+
+---
+
+@fn type_error
+@sig (column: usize, message: str) -> ExprError
+@calls [concordia-assets.ExprError.new]
+@source_file crates/concordia-assets/src/anim_graph_expr/check.rs
+@source_line 90
+
+---
+
+@fn operand_error
+@purpose `op` needs operands whose type `fits`; names the first that doesn't
+@sig (op: BinaryOp, needs: str, fits: fn(Ty) -> bool, a: Value, b: Value, column: usize) -> ExprError
+@calls [Value.ty, type_error, concordia-assets.BinaryOp.symbol]
+@source_file crates/concordia-assets/src/anim_graph_expr/check.rs
+@source_line 334
+
+---
+
+@fn read
+@sig [T](param: Param, value: T?) -> T ! EvalError
+@source_file crates/concordia-assets/src/anim_graph_expr/eval.rs
+@source_line 169
+
+---
+
+@fn compare
+@sig [T: PartialOrd](cmp: Cmp, a: T, b: T) -> bool
+@source_file crates/concordia-assets/src/anim_graph_expr/eval.rs
+@source_line 175
+
+---
+
+@fn tokenize
+@purpose Tokenizes `chars`; the last token is always [`Tok::End`]
+@sig (chars: [char]) -> [Token] ! ExprError
+@calls [word, number, symbol]
+@source_file crates/concordia-assets/src/anim_graph_expr/lexer.rs
+@source_line 55
+
+---
+
+@fn syntax
+@sig (at: usize, message: impl Into[str]) -> ExprError
+@calls [concordia-assets.ExprError.new]
+@source_file crates/concordia-assets/src/anim_graph_expr/lexer.rs
+@source_line 81
+
+---
+
+@fn run
+@sig (chars: [char], from: usize, accept: fn(char) -> bool) -> usize
+@source_file crates/concordia-assets/src/anim_graph_expr/lexer.rs
+@source_line 85
+
+---
+
+@fn word
+@purpose A name, `true` or `false` starting at `at`
+@sig (chars: [char], at: usize) -> (Tok, usize) ! ExprError
+@calls [run, is_non_finite, syntax]
+@source_file crates/concordia-assets/src/anim_graph_expr/lexer.rs
+@source_line 90
+
+---
+
+@fn is_non_finite
+@sig (word: str) -> bool
+@source_file crates/concordia-assets/src/anim_graph_expr/lexer.rs
+@source_line 107
+
+---
+
+@fn number
+@purpose An int (`[0-9]+`) or float (`[0-9]+ '.' [0-9]* exp?` or `[0-9]+ exp`) literal at `at`
+@sig (chars: [char], at: usize) -> (Tok, usize) ! ExprError
+@calls [run, exponent, syntax, float_literal, int_literal]
+@source_file crates/concordia-assets/src/anim_graph_expr/lexer.rs
+@source_line 114
+
+---
+
+@fn exponent
+@purpose The length of `e[+-]?[0-9]+` at `at`, if it is one
+@sig (chars: [char], at: usize) -> usize?
+@calls [run]
+@source_file crates/concordia-assets/src/anim_graph_expr/lexer.rs
+@source_line 147
+
+---
+
+@fn int_literal
+@sig (text: str) -> Tok ! str
+@source_file crates/concordia-assets/src/anim_graph_expr/lexer.rs
+@source_line 153
+
+---
+
+@fn float_literal
+@sig (text: str) -> Tok ! str
+@source_file crates/concordia-assets/src/anim_graph_expr/lexer.rs
+@source_line 162
+
+---
+
+@fn symbol
+@purpose An operator or parenthesis at `at`
+@sig (chars: [char], at: usize) -> (Tok, usize) ! ExprError
+@calls [syntax, unexpected]
+@source_file crates/concordia-assets/src/anim_graph_expr/lexer.rs
+@source_line 170
+
+---
+
+@fn unexpected
+@purpose Why a char starts no token
+@sig (c: char, next: char?) -> str
+@source_file crates/concordia-assets/src/anim_graph_expr/lexer.rs
+@source_line 195
+
+---
+
+@fn parse
+@purpose Parses `src` into a tree no longer than [`MAX_CHARS`] and no deeper than [`MAX_DEPTH`]
+@sig (src: str) -> Node ! ExprError
+@calls [concordia-assets.ExprError.new, tokenize, Parser.or, Parser.end, check_depth]
+@source_file crates/concordia-assets/src/anim_graph_expr/parser.rs
+@source_line 7
+
+---
+
+@fn binary
+@sig (op: BinaryOp, column: usize, lhs: Node, rhs: Node) -> Node
+@source_file crates/concordia-assets/src/anim_graph_expr/parser.rs
+@source_line 190
+
+---
+
+@fn check_depth
+@purpose Fails at the first node (in pre-order) deeper than [`MAX_DEPTH`]; `depth` is `node`'s
+@sig (node: Node, depth: usize) -> None ! ExprError
+@calls [concordia-assets.ExprError.new]
+@source_file crates/concordia-assets/src/anim_graph_expr/parser.rs
+@source_line 202

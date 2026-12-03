@@ -2,7 +2,7 @@
 @lang rust
 @version 0.0.0
 @purpose Concordia assets: source files plus `<file>.import.ron` sidecars (stable ids), importers that produce derived data in the content-addressed DDC (`.concordia/ddc`), built-in assets, hot reload, and the asset.*/material.*/project.files/prefab.instantiate Engine API methods (ADR-0044) [src: crates/concordia-assets/src/lib.rs:1-3] [src: crates/concordia-assets/src/module.rs:69-79]. AssetDb is the hub: it maps stable asset ids to source paths via sidecars, keys every import by importer+version+platform+settings+bytes, and serves the decoded artifacts (meshes, textures, materials, prefabs, clips, ...) to API methods and, through AssetSource, to the renderer
-@depends [concordia-api, concordia-cluster, concordia-core, concordia-reflect, concordia-scene, concordia-terra]
+@depends [concordia-api, concordia-assets/anim_graph_expr, concordia-cluster, concordia-core, concordia-reflect, concordia-scene, concordia-terra]
 @aid_version 0.2
 @code_version git:64441132
 @global_state
@@ -3493,6 +3493,171 @@
 @sig (mut self) -> [PathBuf]
 @source_file crates/concordia-assets/src/db.rs
 @source_line 93
+
+---
+
+@const MAX_CHARS
+@purpose The longest expression, in chars
+@type usize
+@value 256
+@source_file crates/concordia-assets/src/anim_graph_expr.rs
+@source_line 16
+
+---
+
+@const MAX_DEPTH
+@purpose The deepest expression tree: a leaf is 1 and each operator adds 1
+@type usize
+@value 32
+@source_file crates/concordia-assets/src/anim_graph_expr.rs
+@source_line 18
+
+---
+
+@type Expr
+@kind struct
+@purpose A parsed advance expression (not yet type-checked)
+@fields
+  root: Node
+@methods parse, root, check
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-assets/src/anim_graph_expr.rs
+@source_line 22
+
+---
+
+@fn Expr.parse
+@purpose Parses `src` (at most [`MAX_CHARS`] chars and [`MAX_DEPTH`] deep)
+@sig (src: str) -> Expr ! ExprError
+@errors ExprErrorKind::TooLong (> MAX_CHARS chars, column 257); ExprErrorKind::Syntax (lexer and parser; the column of the offending token, or one past the end); ExprErrorKind::TooDeep (the first node, in pre-order, deeper than MAX_DEPTH) [src: crates/concordia-assets/src/anim_graph_expr/parser.rs:7-27]
+@calls [concordia-assets/anim_graph_expr.parse]
+@source_file crates/concordia-assets/src/anim_graph_expr.rs
+@source_line 162
+
+---
+
+@fn Expr.root
+@purpose The syntax tree
+@sig (self) -> Node
+@source_file crates/concordia-assets/src/anim_graph_expr.rs
+@source_line 167
+
+---
+
+@fn Expr.check
+@purpose Type-checks against a graph's parameters; the result must be bool
+@sig (self, params: dict[str, Parameter]) -> CheckedExpr ! ExprError
+@errors ExprErrorKind::UnknownParameter (with did_you_mean's nearest name, or the parameter list); ExprErrorKind::Type (at the operator's column; a non-bool result at column 1) [src: crates/concordia-assets/src/anim_graph_expr/check.rs:13-40]
+@calls [concordia-assets/anim_graph_expr.check]
+@source_file crates/concordia-assets/src/anim_graph_expr.rs
+@source_line 172
+
+---
+
+@type Node
+@kind struct
+@purpose A node of the syntax tree, with the 1-based char column it starts at (a binary node's operator)
+@fields
+  column: usize — 1-based column, in chars
+  kind: NodeKind — What the node is
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-assets/src/anim_graph_expr.rs
+@source_line 29
+
+---
+
+@type NodeKind
+@kind enum
+@purpose The kinds of syntax-tree node
+@variants
+  | Bool(bool) — `true` or `false`
+  | Int(i32) — An i32 literal
+  | Float(f32) — A finite f32 literal
+  | Param(str) — A graph parameter by name
+  | Unary(op: UnaryOp, operand: Node) — `-x` or `!x`
+  | Binary(op: BinaryOp, lhs: Node, rhs: Node) — `lhs op rhs`
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-assets/src/anim_graph_expr.rs
+@source_line 38
+
+---
+
+@type UnaryOp
+@kind enum
+@purpose Prefix operators
+@variants
+  | Neg — Arithmetic negation (`-`)
+  | Not — Logical not (`!`)
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-assets/src/anim_graph_expr.rs
+@source_line 67
+
+---
+
+@type BinaryOp
+@kind enum
+@purpose Infix operators
+@variants
+  | Add — `+`
+  | Sub — `-`
+  | Mul — `*`
+  | Div — `/`
+  | Eq — `==`
+  | Ne — `!=`
+  | Lt — `<`
+  | Le — `<=`
+  | Gt — `>`
+  | Ge — `>=`
+  | And — `&&`
+  | Or — `||`
+@methods symbol
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-assets/src/anim_graph_expr.rs
+@source_line 76
+
+---
+
+@fn BinaryOp.symbol
+@purpose The operator's source text
+@sig (self) -> str
+@source_file crates/concordia-assets/src/anim_graph_expr.rs
+@source_line 105
+
+---
+
+@type ExprError
+@kind struct
+@purpose Why an expression was rejected at parse or check time
+@fields
+  column: usize — 1-based column, in chars (one past the end for an unexpected end of input)
+  kind: ExprErrorKind — The kind of problem
+  message: str — What is wrong, for people and agents
+@methods new
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-assets/src/anim_graph_expr.rs
+@source_line 126
+
+---
+
+@fn ExprError.new
+@sig (column: usize, kind: ExprErrorKind, message: impl Into[str]) -> ExprError
+@source_file crates/concordia-assets/src/anim_graph_expr.rs
+@source_line 151
+
+---
+
+@type ExprErrorKind
+@kind enum
+@purpose The kinds of [`ExprError`]
+@variants
+  | Syntax — Not in the grammar
+  | TooLong — Longer than [`MAX_CHARS`]
+  | TooDeep — Deeper than [`MAX_DEPTH`]
+  | UnknownParameter — Names no graph parameter
+  | Type — Operand types don't fit the operator, or the result isn't bool
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-assets/src/anim_graph_expr.rs
+@source_line 137
 
 ---
 

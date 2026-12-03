@@ -17,6 +17,7 @@ The asset pipeline: source files with `<file>.import.ron` sidecars holding stabl
 - M1's flat format is read only by the private `material_m1::M1Material` (M1's fields and defaults: white, metal 1, roughness 1), which migrates to one slab. Nothing writes it; `MaterialData` was retired in 2.3c.
 - `MaterialGet` / `MaterialSet` (`material_method.rs`): `material.get {path}` → `{material, migrated, id}`; `material.set {path, material, actor?}` validates, writes canonical text (only if it changed), imports, logs "material saved" with the actor and publishes an `asset` event → `{id, written}`. Refusals are `InvalidParams` with `field`, `node` and a pointer such as `/material/nodes/coat/Slab/base_color/0`. `asset.import` publishes the `asset` event too.
 - Animation graphs (2.4.3): `AnimGraph` (`parameters`, `nodes`, `root`; registered for `schema.get {"name": "AnimGraph"}`; `validate`, `node`, `clips`, `reachable`), `Parameter` (`Float`, `Int`, `Bool`, `Trigger`), `AnimNode` (`Clip`, `Blend2`, `BlendN`, `OneShot`, `TimeScale`, `Transition`, `StateMachine`; `children`), `TransitionInput`, `StateTransition`, `SwitchMode`, `AdvanceMode`, `FadeCurve`, `AnimGraphError` (`node()`); `read_animgraph`, `write_animgraph`; `AnimGraphImporter` (`animgraph`, version 1, `.animgraph.ron` → `AssetKind::AnimGraph`), registered by `AssetDb::new`. Evaluation is in `concordia-anim`.
+- Advance expressions (M13 13.5a, ADR-0280): `anim_graph_expr::Expr::parse` (the syntax tree: `Node { column, kind: NodeKind }`, `UnaryOp`, `BinaryOp`), `Expr::check(&parameters) -> CheckedExpr` (types; the result must be bool), `CheckedExpr::eval(&impl ParamValues) -> Result<bool, EvalError>`; `ExprError { column, kind: ExprErrorKind, message }`, `MAX_CHARS`, `MAX_DEPTH`. 13.5b wires it into state-machine transitions.
 - Audio kinds (2.7a.1, ADR-0066): `AssetKind::Sound` and `AssetKind::Cue`, produced by `concordia-audio`'s `SoundImporter` (`wav`, `ogg`) and `CueImporter` (`.cue.ron`). Those importers live there and are registered by whoever builds the `AssetDb` (2.7a.2: the `audio` module).
 - Sparx effects (M11 11.1b): `AssetKind::VfxEffect`, produced by `concordia-sparx`'s `EffectImporter` (`.vfx.ron` → a `concordia_sparx::Effect` validated against its modules); registered by the `vfx` engine module (11.5).
 - Rigs (M12 12.1): `AssetKind::Rig`, produced by `concordia-rig`'s `RigImporter` (`.rig.ron` → a validated `concordia_rig::Rig`; its skin is a dependency, so bones are checked when the skin is imported); registered by the `rig` engine module (12.6b).
@@ -43,6 +44,7 @@ The asset pipeline: source files with `<file>.import.ron` sidecars holding stabl
   - defaults are finite, `Blend2` amounts are in 0..=1, `BlendN` weights are ≥ 0 with one per input, fades are finite and ≥ 0, and `select` defaults are in range.
 
   Errors name the node (`AnimGraphError::node`). Clips are checked when `concordia-anim` binds the graph.
+- An advance expression is at most 256 chars and 32 deep, and every error has a 1-based char column. A `CheckedExpr` is well typed by construction, so `eval` never checks types and never allocates; ints wrap, int/int truncates toward zero, int ÷ 0 is `EvalError::DivisionByZero`, floats are IEEE f32, and `&&`/`||` short-circuit (ADR-0280).
 - `asset.import` and `material.set` touch files, not the scene, so they are attributed in `log.tail` and not undoable (decision D9). `material.set` takes only `.material.ron` paths inside the project and never writes a material that fails `validate`.
 - A derived sub-result is keyed by what produces it, never by the import key, so it survives unrelated setting changes; a cached entry that doesn't validate is rebuilt by its user (M4 4.2).
 
@@ -60,6 +62,7 @@ The asset pipeline: source files with `<file>.import.ron` sidecars holding stabl
 ## References
 - `image` crate (MIT/Apache) for PNG, JPEG and Radiance HDR; postcard (MIT/Apache).
 - Animation graphs: Godot Engine documentation (MIT) for the node set and transition fields (`AnimationTree`, `AnimationNodeStateMachineTransition`, `AnimationNodeOneShot`, `AnimationNodeTransition`), concepts only; see `concordia-anim`.
+- Advance expressions: the Godot 4.7 class reference for `AnimationNodeStateMachineTransition.advance_expression` and `Expression` (semantics only; no Godot source read). The grammar is ADR-0280's own.
 - Layered materials: Epic Games' public Substrate documentation and the SIGGRAPH 2023 Substrate course (Hillaire & de Rousiers); no Unreal source consulted (see `concordia-material`).
 - M1's flat format is glTF 2.0's metallic-roughness model (Khronos glTF 2.0 specification, §3.9).
 

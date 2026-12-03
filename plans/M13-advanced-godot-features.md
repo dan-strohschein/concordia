@@ -224,6 +224,21 @@ M13 adds them, so a Godot project's animation trees (M5's AnimationTree import, 
   - `StateTransition::expression`: a condition over graph parameters in the small grammar ADR-0280 fixes (literals, parameter names, `+ - * /`, comparisons, `&& || !`, parentheses), parsed and type-checked at import, with errors naming the node, the transition and the column. An `Auto` transition needs its `condition` and its `expression` (when present) to hold, as in Godot.
   - `StateTransition::break_loop_at_end`: an `AtEnd` transition from a looping state fires at the end of a loop only when set (Godot's behavior; see open question 4 for 2.4.3 files).
 - **Tests first:** `advance_expression_gates_an_auto_transition`, `expressions_are_type_checked_at_import` (unknown parameter, bool-number mismatch, a syntax error with its column), `expression_evaluation_is_exact_and_deterministic` (integer and float rules fixed), `break_loop_at_end_waits_for_the_loop_end_only_when_set`.
+- **As built, 13.5a (the expression module and ADR-0280, `m13/13.5a-expressions`):**
+  - `concordia_assets::anim_graph_expr`: `Expr::parse` (lexer and recursive-descent parser; `Node { column, kind }`), `Expr::check(&parameters) -> CheckedExpr` (type rules, unknown names with `did_you_mean`), and `CheckedExpr::eval(&impl ParamValues) -> Result<bool, EvalError>`. ADR-0280 is written in full: the EBNF, the precedence table, the type rules, evaluation, errors and limits.
+  - Tests (`crates/concordia-assets/tests/anim_graph_expr.rs`): `expressions_parse_the_adr_0280_grammar` (with a reviewed insta snapshot of two full trees and their columns), `expressions_are_type_checked`, `expression_evaluation_is_exact_and_deterministic`, `expressions_reject_over_long_or_deep_input`, and the proptest `well_typed_expressions_never_panic_and_evaluate_the_same_twice` (run once at 5000 cases).
+  - **Decisions:**
+    - *A sibling module `anim_graph_expr`, not `anim_graph::expr`:* 13.1 edits `anim_graph.rs` in parallel, and a submodule would need a line there. 13.5b can re-export it.
+    - *`check` returns a `CheckedExpr` rather than `()`:* the type check lowers the tree into one arena per type with promotions explicit, so `eval` is total over well-typed programs, checks no types per tick and allocates nothing (it runs per character per tick).
+    - *No existing parser reused:* `concordia-assert` parses a language of units, selectors and temporal operators without arithmetic or int/float types, and `concordia-scene`'s lexer reads scene text; sharing either would couple unrelated languages and their messages.
+    - *Comparisons don't chain* (`a < b < c` is a syntax error): left-to-right chaining would compare a bool with a number, so the parser says what to write instead.
+    - *Two comparison levels (`== !=` looser than `< <= > >=`), as in C:* with chaining refused this differs from Godot's single level only for `a < b == c < d`, which Godot rejects as a type error.
+    - *Depth is the tree's height (parentheses add none):* it bounds evaluation's recursion, which is what the limit protects. A chain of 33 `||` terms is therefore too deep.
+    - *Names are `[A-Za-z_][A-Za-z0-9_]*`:* graph names may contain `-`, which an expression can't tell from minus; such a parameter must be renamed to be used. `nan`, `inf` and `infinity` (any case) are refused as non-finite literals.
+    - *The least int literal is written `-2147483647 - 1`:* `-` is always the unary operator, so a literal is at most `i32::MAX`.
+    - *A parameter with no value is `EvalError::MissingParameter`, not a default:* the caller (the player, in 13.5b) owns the defaults.
+    - *Float ÷ 0 follows IEEE (±inf or NaN), as Godot does;* only int ÷ 0 is an error.
+    - *Mutant `promoted-operands-swapped` (check.rs) is equivalent:* it promotes the same two operands to the same two floats and changes only the order they are pushed into the float arena, which no result depends on.
 
 ### Phase 13.6: Docs, Studio and the gate
 - **Objective:** agents can use every new feature, and the gate proves it.

@@ -3,6 +3,7 @@
 //! reload, and the `asset.import` / `asset.list` Engine API methods (ADR-0044).
 
 mod anim_graph;
+pub mod anim_graph_expr;
 mod anim_graph_importer;
 mod builtin;
 mod cloth;
