@@ -455,7 +455,7 @@ fn m13_crowd_replay_verifies() {
         hash
     };
     for threads in [1, 8] {
-        let mut gate = engine(dir.path(), Some(threads));
+        let mut gate = crowd_engine(dir.path(), threads);
         let run = gate.ok("replay.run", json!({"path": REPLAY}));
         assert_eq!(run["ok"], true, "{threads} threads: {run}");
         assert_eq!(
@@ -548,7 +548,7 @@ const INVALID: [Invalid; 12] = [
     Invalid {
         file: "bad_expression_type",
         node: "moves",
-        expression: Some((1, 14)),
+        expression: Some((1, 12)),
         says: "expression",
     },
 ];
@@ -837,8 +837,12 @@ async fn m13_agent_session_steers_and_inspects_every_feature() {
     );
     let (ticks, replayed) = s.until("body", 100, |n| n["active"] == json!(true)).await;
     assert_eq!(replayed["fires"], 2, "{replayed}");
-    assert!(
-        (ticks as f32 / 60.0 - wait).abs() <= 1.5 / 60.0,
+    // 13.2's countdown: each tick after the end subtracts 1/60 until at most 1e-4 s is left, and
+    // the next tick replays.
+    let counted = ((wait - 1e-4) * 60.0).ceil() as u32;
+    assert_eq!(
+        ticks,
+        counted + 1,
         "replayed after {ticks} ticks, {wait} s announced"
     );
 
