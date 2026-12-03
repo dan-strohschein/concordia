@@ -1,6 +1,5 @@
 ---
 source: crates/concordia-studio/tests/sync_snapshots.rs
-assertion_line: 60
 expression: "read(dir.path(), \"CLAUDE.md\")"
 ---
 <!-- concordia-studio:begin -->

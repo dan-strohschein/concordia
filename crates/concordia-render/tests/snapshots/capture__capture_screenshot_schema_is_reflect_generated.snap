@@ -1,6 +1,5 @@
 ---
 source: crates/concordia-render/tests/capture.rs
-assertion_line: 190
 expression: "params_schema(&MethodInfo::of::<CaptureScreenshot>())"
 ---
 {

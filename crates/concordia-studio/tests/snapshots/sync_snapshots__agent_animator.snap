@@ -1,6 +1,5 @@
 ---
 source: crates/concordia-studio/tests/sync_snapshots.rs
-assertion_line: 35
 expression: "std::fs::read_to_string(&file).unwrap()"
 ---
 ---
