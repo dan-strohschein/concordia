@@ -144,9 +144,10 @@
    "root": {
     "OneShot": {
      "base": "base",
-     "curve": "Linear",
      "fade_in": 0.1,
+     "fade_in_curve": "Linear",
      "fade_out": 0.15,
+     "fade_out_curve": "Linear",
      "filter": [],
      "request": "fire",
      "shot": "shot"
@@ -162,7 +163,8 @@
   "parameters": {
    "fire": "Trigger"
   },
-  "root": "root"
+  "root": "root",
+  "version": 2
  },
  "kind": "graph",
  "sample": {

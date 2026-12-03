@@ -262,10 +262,10 @@ func _one_shot(body: Dictionary, path: String) -> AnimationNodeOneShot:
 	node.sync = true
 	node.fadein_time = float(body.get("fade_in", 0.0))
 	node.fadeout_time = float(body.get("fade_out", 0.0))
-	node.fadein_curve = _fade_curve(body.get("curve", "Linear"))
-	node.fadeout_curve = _fade_curve(body.get("curve", "Linear"))
-	if body.has("break_loop_at_end"):
-		node.break_loop_at_end = body["break_loop_at_end"]
+	node.fadein_curve = _fade_curve(body.get("fade_in_curve", "Linear"))
+	node.fadeout_curve = _fade_curve(body.get("fade_out_curve", "Linear"))
+	# The format's default is true (ADR-0281, Unreal's); Godot's own default is false.
+	node.break_loop_at_end = body.get("break_loop_at_end", true)
 	_filter(node, body.get("filter", []))
 	_bind(_requests, body["request"], path + "request")
 	return node
@@ -278,8 +278,7 @@ func _transition(body: Dictionary, path: String) -> AnimationNodeTransition:
 		var input: Dictionary = body["inputs"][i]
 		node.add_input(input["node"])
 		node.set_input_reset(i, input.get("reset", true))
-		if input.has("break_loop_at_end"):
-			node.set_input_break_loop_at_end(i, input["break_loop_at_end"])
+		node.set_input_break_loop_at_end(i, input.get("break_loop_at_end", true))
 		names.append(input["node"])
 	node.xfade_time = float(body.get("xfade", 0.0))
 	node.xfade_curve = _fade_curve(body.get("curve", "Linear"))
@@ -327,21 +326,26 @@ func _state_transition(t: Dictionary, prefix: String) -> AnimationNodeStateMachi
 	out.xfade_curve = _fade_curve(t.get("curve", "Linear"))
 	out.reset = t.get("reset", true)
 	out.priority = int(t.get("priority", 1))
-	if t.has("break_loop_at_end"):
-		out.break_loop_at_end = t["break_loop_at_end"]
+	out.break_loop_at_end = t.get("break_loop_at_end", true)
 	return out
 
 
-## Linear is Godot's default (no curve); Smooth is smoothstep: a unit Curve with flat ends.
+## Linear is Godot's default (no curve); Smooth is smoothstep: a unit Curve with flat ends;
+## {"Curve": [{x, y, left, right}]} is a unit Curve with those points (tangents are slopes).
 func _fade_curve(curve) -> Curve:
 	if typeof(curve) == TYPE_STRING and curve == "Linear":
 		return null
+	var out := Curve.new()
 	if typeof(curve) == TYPE_STRING and curve == "Smooth":
-		var smooth := Curve.new()
-		smooth.add_point(Vector2(0, 0), 0, 0)
-		smooth.add_point(Vector2(1, 1), 0, 0)
-		return smooth
-	_error = "fade curve %s isn't supported by the oracle yet" % [curve]
+		out.add_point(Vector2(0, 0), 0, 0)
+		out.add_point(Vector2(1, 1), 0, 0)
+		return out
+	if typeof(curve) == TYPE_DICTIONARY and curve.has("Curve"):
+		for p in curve["Curve"]:
+			out.add_point(Vector2(p["x"], p["y"]), p.get("left", 0.0), p.get("right", 0.0),
+				Curve.TANGENT_FREE, Curve.TANGENT_FREE)
+		return out
+	_error = "fade curve %s isn't supported by the oracle" % [curve]
 	return null
 
 

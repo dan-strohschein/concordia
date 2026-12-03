@@ -215,7 +215,8 @@
     "Float": 0.8
    }
   },
-  "root": "root"
+  "root": "root",
+  "version": 2
  },
  "kind": "graph",
  "sample": {

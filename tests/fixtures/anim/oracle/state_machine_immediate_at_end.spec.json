@@ -270,7 +270,8 @@
   "parameters": {
    "go": "Trigger"
   },
-  "root": "root"
+  "root": "root",
+  "version": 2
  },
  "kind": "graph",
  "sample": {

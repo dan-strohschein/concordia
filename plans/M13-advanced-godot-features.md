@@ -220,6 +220,7 @@ M13 adds them, so a Godot project's animation trees (M5's AnimationTree import, 
     - Clip lengths sit off the tick grid (length × 60 not an integer within the case). *Why:* at an exact boundary f32 (ours) and f64 (Godot) time can wrap on different ticks, a false difference.
     - The G6 cases switch to a state holding one pose, so they compare only the switch tick, not the entry-timing difference above.
     - Differences are their own cases with a reason, never a looser bar. *Why:* the brief's rule; each stays visible until fixed (judge fails once one passes).
+    - After 13.1 (v2) merged, the specs carry `version: 2` and OneShot's `fade_in_curve`/`fade_out_curve`; the GDScript maps `{"Curve": [points]}` to a Godot `Curve` and gives `break_loop_at_end` the format's default `true` (ADR-0281) unless the spec sets it. Godot's output didn't change (no 13.0 case depends on loop ends). The known differences stand for 13.1b to re-judge under ADR-0282.
 
 ### Phase 13.1: Unit curves
 - **Objective:** Godot `Curve` resources for one-shot fades, transition-node cross-fades and state machine cross-fades.

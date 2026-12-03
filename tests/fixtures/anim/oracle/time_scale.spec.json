@@ -99,7 +99,8 @@
     "Float": 1.0
    }
   },
-  "root": "root"
+  "root": "root",
+  "version": 2
  },
  "kind": "graph",
  "sample": {

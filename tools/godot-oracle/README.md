@@ -67,8 +67,11 @@ How Godot builds it (`graph_case.gd`):
   one-shot `request`s; `travel` calls the machine's playback `travel()`.
 - A machine's `start` is a `Start` → state `Auto` transition. Godot allows one transition per
   (from, to) pair, so a spec with two is refused.
-- Fade curves: `Linear` is no curve; `Smooth` is a unit `Curve` (0,0)–(1,1) with flat tangents
-  (smoothstep). Other curves are refused until 13.1 adds them.
+- Fade curves (`fade_in_curve`/`fade_out_curve` on OneShot, `curve` on transitions): `Linear` is no
+  curve; `Smooth` is a unit `Curve` (0,0)–(1,1) with flat tangents (smoothstep); `{"Curve": [{x, y,
+  left, right}]}` is a unit `Curve` with those points (tangents are slopes, free mode).
+- `break_loop_at_end` (OneShot, transition inputs, state transitions) takes the spec's value, else
+  the format's default `true` (ADR-0281), not Godot's own default `false`.
 - **Start of time:** Godot's first process after activation plays at time 0 and ignores its delta,
   while the engine's first tick plays dt. The oracle primes the tree with `advance(0)`, so tick n
   is time n·dt on both sides.
