@@ -36,6 +36,12 @@ pub enum AnimError {
         /// The pose's bone count.
         got: usize,
     },
+    /// A blend weight is NaN or infinite.
+    #[error("blend weight {weight} is not finite")]
+    Weight {
+        /// The weight given.
+        weight: f32,
+    },
     /// A mesh can't be skinned with the given palette.
     #[error("skinning: {0}")]
     Mesh(String),

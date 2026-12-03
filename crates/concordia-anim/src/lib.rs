@@ -52,7 +52,7 @@ pub use methods::{
 };
 pub use module::AnimModule;
 pub use player::{AnimPlayer, advance};
-pub use pose::{Pose, blend_transform, matrix_transform, transform_matrix};
+pub use pose::{Pose, add_transform, blend_transform, matrix_transform, transform_matrix};
 pub use presented::{PresentedPose, register_presentation};
 pub use preview::{AnimPreview, ClipRig, PreviewParams, PreviewResult, Previews};
 pub use processors::{CHUNK, POSE, SAMPLE, add_processors, insert_rest_poses};
