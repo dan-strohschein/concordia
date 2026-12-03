@@ -190,6 +190,16 @@ impl RigFrame {
         Ok(())
     }
 
+    /// Every control's value, by slot, in its own space.
+    pub(crate) fn control_values(&self) -> &[Value] {
+        &self.controls
+    }
+
+    /// Replaces every control's value (already admitted, one per slot).
+    pub(crate) fn set_control_values(&mut self, values: &[Value]) {
+        self.controls.copy_from_slice(values);
+    }
+
     /// A parameter's value.
     pub fn param(&self, slot: ParamSlot) -> Option<Value> {
         self.params.get(slot.0 as usize).copied()
@@ -537,7 +547,8 @@ fn blend(a: &Transform, b: &Transform, w: f32) -> Transform {
     }
 }
 
-fn refused(reason: Reject, what: String, kind: ControlValue, value: &Value) -> RigError {
+/// The boundary error for a value `admit` refused.
+pub(crate) fn refused(reason: Reject, what: String, kind: ControlValue, value: &Value) -> RigError {
     match reason {
         Reject::Kind(found) => RigError::WrongKind {
             what,

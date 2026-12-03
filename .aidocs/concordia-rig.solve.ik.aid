@@ -398,9 +398,17 @@
 @fn frame_delta
 @purpose The rotation taking the old upper bone and bend plane onto the new ones (twist follows the plane)
 @sig (old_upper: Vec3, old_lower: Vec3, new_upper: Vec3, new_lower: Vec3) -> Quat
-@calls [direction_or]
+@calls [direction_or, plane_normal]
 @source_file crates/concordia-rig/src/solve/ik/two_bone.rs
 @source_line 150
+
+---
+
+@fn plane_normal
+@purpose The unit normal of the plane two bones span; none for a straight chain, where the cross is only a rounding residue...
+@sig (upper: Vec3, lower: Vec3) -> Vec3?
+@source_file crates/concordia-rig/src/solve/ik/two_bone.rs
+@source_line 172
 
 ---
 
@@ -409,4 +417,4 @@
 @sig (root: ChainJoint, mid: ChainJoint, tip: ChainJoint, target: Vec3, axis: Vec3, max_stretch: f32) -> TwoBoneResult
 @calls [direction_or, stretch_factor]
 @source_file crates/concordia-rig/src/solve/ik/two_bone.rs
-@source_line 171
+@source_line 180

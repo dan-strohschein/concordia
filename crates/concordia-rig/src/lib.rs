@@ -14,5 +14,5 @@ pub mod world;
 pub use format::{Rig, read_rig, read_rig_shape, write_rig};
 pub use import::RigImporter;
 pub use validate::{
-    BoneSet, RigDiagnostic, RigDiagnosticKind, read_rig_with, validate, validate_with,
+    BoneSet, RigDiagnostic, RigDiagnosticKind, read_rig_with, validate, validate_with, warnings,
 };

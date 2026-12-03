@@ -234,6 +234,85 @@
 
 ---
 
+@type Controls
+@kind struct
+@purpose One program's control values, by slot, each in the control's own space
+@fields
+  binding: Arc[Binding]
+  values: [Value]
+@methods new, belongs_to, values, get, set, iter, len, is_empty
+@implements [Debug, Clone]
+@source_file crates/concordia-rig/src/program/controls.rs
+@source_line 14
+
+---
+
+@fn Controls.new
+@purpose `values` (one per control, already admitted) for `binding`
+@sig (binding: Arc[Binding], values: [Value]) -> Controls
+@source_file crates/concordia-rig/src/program/controls.rs
+@source_line 21
+
+---
+
+@fn Controls.belongs_to
+@purpose Whether these are `binding`'s controls
+@sig (self, binding: Arc[Binding]) -> bool
+@source_file crates/concordia-rig/src/program/controls.rs
+@source_line 27
+
+---
+
+@fn Controls.values
+@purpose The values, by slot
+@sig (self) -> [Value]
+@source_file crates/concordia-rig/src/program/controls.rs
+@source_line 32
+
+---
+
+@fn Controls.get
+@purpose Control `name`'s value
+@sig (self, name: str) -> Value?
+@calls [Binding.control]
+@source_file crates/concordia-rig/src/program/controls.rs
+@source_line 37
+
+---
+
+@fn Controls.set
+@purpose Sets control `name` (in its own space): of its kind, finite, rotations of non-zero length (normalized); clamped to...
+@sig (mut self, name: str, value: Value) -> None ! RigError
+@calls [Binding.control, admit, refused]
+@source_file crates/concordia-rig/src/program/controls.rs
+@source_line 43
+
+---
+
+@fn Controls.iter
+@purpose Every control, by name (sorted), with its value
+@sig (self) -> impl Iterator[Item=(str, Value)]
+@source_file crates/concordia-rig/src/program/controls.rs
+@source_line 58
+
+---
+
+@fn Controls.len
+@purpose How many controls there are
+@sig (self) -> usize
+@source_file crates/concordia-rig/src/program/controls.rs
+@source_line 67
+
+---
+
+@fn Controls.is_empty
+@purpose Whether the rig has no controls
+@sig (self) -> bool
+@source_file crates/concordia-rig/src/program/controls.rs
+@source_line 72
+
+---
+
 @type RigError
 @kind enum
 @purpose Why a rig didn't compile, or why a value was refused at the evaluator's boundary
@@ -248,6 +327,8 @@
   | PoseSize(expected: usize, got: usize) — A pose with the wrong number of bones
   | SingularWorld — A world transform that can't be inverted
   | BadSlot(what: str, index: u32, len: usize) — A slot index from another program
+  | UnknownControl(name: str) — A control name the rig doesn't have
+  | ForeignControls — Controls made by another program
   | ForeignFrame — A frame made by another program
 @implements [Debug, Clone, PartialEq, Error]
 @source_file crates/concordia-rig/src/program/error.rs
@@ -340,7 +421,7 @@
   current: u32
   offsets: [Transform?]
   rig_world: WorldLink
-@methods new, belongs_to, pose, set_pose, set_world, set_rig_world, control, set_control, param, set_param, stats, value, f32, vec3, rotation, transform, position, set_output, record_solver, begin, enter, param_value, bone, set_bone, write_chain, turn_bone, unit_offset, set_unit_offset, with_offsets_of, world_up, raycast, local_for, write_local, model, control_component, store_control, space_matrix
+@methods new, belongs_to, pose, set_pose, set_world, set_rig_world, control, set_control, control_values, set_control_values, param, set_param, stats, value, f32, vec3, rotation, transform, position, set_output, record_solver, begin, enter, param_value, bone, set_bone, write_chain, turn_bone, unit_offset, set_unit_offset, with_offsets_of, world_up, raycast, local_for, write_local, model, control_component, store_control, space_matrix
 @implements [Debug, Clone]
 @source_file crates/concordia-rig/src/program/frame.rs
 @source_line 62
@@ -415,11 +496,27 @@
 
 ---
 
+@fn RigFrame.control_values
+@purpose Every control's value, by slot, in its own space
+@sig (self) -> [Value]
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 194
+
+---
+
+@fn RigFrame.set_control_values
+@purpose Replaces every control's value (already admitted, one per slot)
+@sig (mut self, values: [Value]) -> None
+@source_file crates/concordia-rig/src/program/frame.rs
+@source_line 199
+
+---
+
 @fn RigFrame.param
 @purpose A parameter's value
 @sig (self, slot: ParamSlot) -> Value?
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 194
+@source_line 204
 
 ---
 
@@ -428,7 +525,7 @@
 @sig (mut self, slot: ParamSlot, value: Value) -> None ! RigError
 @calls [admit, refused]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 199
+@source_line 209
 
 ---
 
@@ -436,7 +533,7 @@
 @purpose What the last evaluation did
 @sig (self) -> RigStats
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 214
+@source_line 224
 
 ---
 
@@ -445,7 +542,7 @@
 @sig (mut self, input: Operand) -> Value?
 @calls [RigFrame.control_component, RigFrame.bone]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 219
+@source_line 229
 
 ---
 
@@ -454,7 +551,7 @@
 @sig (mut self, input: Operand) -> f32
 @calls [RigFrame.value]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 231
+@source_line 241
 
 ---
 
@@ -463,7 +560,7 @@
 @sig (mut self, input: Operand) -> Vec3
 @calls [RigFrame.value]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 239
+@source_line 249
 
 ---
 
@@ -472,7 +569,7 @@
 @sig (mut self, input: Operand) -> Quat
 @calls [RigFrame.value]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 247
+@source_line 257
 
 ---
 
@@ -481,7 +578,7 @@
 @sig (mut self, input: Operand) -> Transform
 @calls [RigFrame.value, concordia-scene.Transform.default]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 255
+@source_line 265
 
 ---
 
@@ -490,7 +587,7 @@
 @sig (mut self, input: Operand) -> Vec3
 @calls [RigFrame.value]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 263
+@source_line 273
 
 ---
 
@@ -498,7 +595,7 @@
 @purpose Writes a unit output
 @sig (mut self, output: Register, value: Value) -> None
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 272
+@source_line 282
 
 ---
 
@@ -507,7 +604,7 @@
 @sig (mut self, report: SolverReport) -> None
 @calls [RigStats.record]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 279
+@source_line 289
 
 ---
 
@@ -516,7 +613,7 @@
 @sig (mut self) -> None
 @calls [RigStats.clear]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 284
+@source_line 294
 
 ---
 
@@ -524,7 +621,7 @@
 @purpose Marks unit `unit` as running
 @sig (mut self, unit: u32) -> None
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 289
+@source_line 299
 
 ---
 
@@ -532,7 +629,7 @@
 @purpose A parameter's value by index
 @sig (self, p: usize) -> Value
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 295
+@source_line 305
 
 ---
 
@@ -541,7 +638,7 @@
 @sig (mut self, j: usize, space: PoseSpace) -> Transform
 @calls [concordia-anim.matrix_transform, RigFrame.model]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 300
+@source_line 310
 
 ---
 
@@ -550,7 +647,7 @@
 @sig (mut self, j: usize, space: PoseSpace, value: Transform, weight: f32, propagate: bool) -> None
 @calls [transform_is_finite, blend, RigFrame.bone, concordia-anim.transform_matrix, RigFrame.local_for, RigFrame.write_local]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 310
+@source_line 320
 
 ---
 
@@ -559,7 +656,7 @@
 @sig (mut self, chain: [usize], solved: [ChainJoint], weight: f32, move_positions: bool) -> None
 @calls [concordia-scene.Transform.default, RigFrame.turn_bone, RigFrame.write_local, concordia-anim.blend_transform]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 346
+@source_line 356
 
 ---
 
@@ -568,7 +665,7 @@
 @sig (mut self, j: usize, joint: ChainJoint, move_to: bool) -> None
 @calls [RigFrame.bone, RigFrame.local_for, concordia-anim.transform_matrix, RigFrame.write_local]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 375
+@source_line 385
 
 ---
 
@@ -576,7 +673,7 @@
 @purpose The running unit's constraint offset, once captured
 @sig (self) -> Transform?
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 407
+@source_line 417
 
 ---
 
@@ -584,7 +681,7 @@
 @purpose Keeps `offset` as the running unit's constraint offset
 @sig (mut self, offset: Transform) -> None
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 412
+@source_line 422
 
 ---
 
@@ -592,7 +689,7 @@
 @purpose This frame with `bound`'s captured constraint offsets (from a bind pass over a copy)
 @sig (self, bound: RigFrame) -> RigFrame
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 419
+@source_line 429
 
 ---
 
@@ -600,7 +697,7 @@
 @purpose World +Y as a component-space direction (unit length; +Y if the world can't say)
 @sig (self) -> Vec3
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 425
+@source_line 435
 
 ---
 
@@ -609,7 +706,7 @@
 @sig (self, from: Vec3, dir: Vec3, max_distance: f32) -> Hit?
 @calls [concordia-rig.RigWorld.raycast]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 435
+@source_line 445
 
 ---
 
@@ -618,7 +715,7 @@
 @sig (mut self, j: usize, m: Mat4) -> Transform?
 @calls [PoseCache.parent_frame, concordia-anim.matrix_transform, inverse]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 461
+@source_line 471
 
 ---
 
@@ -627,7 +724,7 @@
 @sig (mut self, j: usize, local: Transform, propagate: bool) -> None
 @calls [RigFrame.model, PoseCache.invalidate, RigFrame.local_for]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 468
+@source_line 478
 
 ---
 
@@ -635,7 +732,7 @@
 @sig (mut self, j: usize) -> Mat4
 @calls [PoseCache.model]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 492
+@source_line 502
 
 ---
 
@@ -644,7 +741,7 @@
 @sig (mut self, c: usize) -> Value
 @calls [RigFrame.space_matrix, apply]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 497
+@source_line 507
 
 ---
 
@@ -653,7 +750,7 @@
 @sig (mut self, c: usize, value: Value) -> None
 @calls [RigFrame.space_matrix, inverse, apply, admit]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 507
+@source_line 517
 
 ---
 
@@ -662,7 +759,7 @@
 @sig (mut self, space: SpaceRef) -> Mat4?
 @calls [RigFrame.model, value_matrix, RigFrame.control_component]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 521
+@source_line 531
 
 ---
 
@@ -884,7 +981,7 @@
 @fn first
 @sig (problems: [RigDiagnostic]) -> str
 @source_file crates/concordia-rig/src/program/error.rs
-@source_line 89
+@source_line 98
 
 ---
 
@@ -893,14 +990,15 @@
 @sig (a: Transform, b: Transform, w: f32) -> Transform
 @calls [concordia-anim.blend_transform]
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 532
+@source_line 542
 
 ---
 
 @fn refused
+@purpose The boundary error for a value `admit` refused
 @sig (reason: Reject, what: str, kind: ControlValue, value: Value) -> RigError
 @source_file crates/concordia-rig/src/program/frame.rs
-@source_line 540
+@source_line 551
 
 ---
 

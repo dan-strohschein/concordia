@@ -7,16 +7,22 @@
 use std::path::Path;
 use std::sync::{Arc, LazyLock};
 
-use concordia_anim::Skeleton;
-use concordia_assets::{AssetDb, AssetKind, AssetRef, SkinData};
+use concordia_anim::{BoundClip, Skeleton};
+use concordia_assets::{AssetDb, AssetKind, AssetRef, ClipData, SkinData};
 use concordia_core::id::DeterministicIdGen;
 use concordia_import_gltf::GltfImporter;
 
-static MANNEQUIN: LazyLock<Skeleton> = LazyLock::new(import);
+static IMPORTED: LazyLock<(Skeleton, ClipData)> = LazyLock::new(import);
+static MANNEQUIN: LazyLock<Skeleton> = LazyLock::new(|| IMPORTED.0.clone());
 
 /// The mannequin's skeleton (imported once per test binary).
 pub fn skeleton() -> Skeleton {
     MANNEQUIN.clone()
+}
+
+/// The mannequin's looping walk (`clip/walk`, 48 frames at 30 fps), bound to its skeleton.
+pub fn walk() -> BoundClip {
+    BoundClip::bind(&IMPORTED.1, &MANNEQUIN).expect("the walk binds to the mannequin")
 }
 
 /// A bone's index by name (panics on an unknown name).
@@ -26,7 +32,7 @@ pub fn bone(name: &str) -> usize {
         .unwrap_or_else(|| panic!("the mannequin has no bone {name:?}"))
 }
 
-fn import() -> Skeleton {
+fn import() -> (Skeleton, ClipData) {
     let glb = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../examples/m12-rig/assets/characters/mannequin.glb");
     let dir = tempfile::tempdir().expect("a temp dir");
@@ -41,5 +47,10 @@ fn import() -> Skeleton {
         .expect("a skin ref");
     let data: SkinData = db.load(&skin, AssetKind::Skin).expect("the skin");
     let prefab = concordia_import_model::load_prefab_doc(&mut db, &report).expect("the prefab");
-    Skeleton::from_skin(&data, &prefab).expect("a valid skeleton")
+    let walk: AssetRef = format!("asset:{}#clip/walk", report.id)
+        .parse()
+        .expect("a clip ref");
+    let clip: ClipData = db.load(&walk, AssetKind::Clip).expect("the walk clip");
+    let skeleton = Skeleton::from_skin(&data, &prefab).expect("a valid skeleton");
+    (skeleton, clip)
 }

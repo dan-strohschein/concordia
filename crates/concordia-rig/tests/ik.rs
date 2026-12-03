@@ -336,6 +336,50 @@ fn two_bone_pole_on_the_line_after_rounding_is_degenerate() {
     assert!((lower - 0.42).abs() < 1e-5, "lower bone {lower}");
 }
 
+#[test]
+fn two_bone_straight_chain_with_rounding_noise_swings_without_twist() {
+    // 12.5: a straight chain turned through matrices keeps a rounding residue across its line.
+    // That residue is no bend plane: the solve must swing the chain as if it were straight,
+    // or the twist it adds follows the noise (a backward-then-forward round trip turned a thigh
+    // by up to half a turn).
+    let (root, mid, tip) = (
+        Vec3::new(0.1, 0.92, 0.0),
+        Vec3::new(0.1, 0.5, 0.0),
+        Vec3::new(0.1, 0.08, 0.0),
+    );
+    let target = root + Vec3::new(0.0, -0.25, 0.0);
+    let pole = root + Vec3::new(0.0, 0.0, 0.1);
+    let straight = two_bone(joint(root), joint(mid), joint(tip), target, pole, 1.0).unwrap();
+    for noise in [
+        Vec3::new(3e-8, 0.0, 0.0),
+        Vec3::new(0.0, 0.0, -2e-8),
+        Vec3::new(4e-8, 0.0, 4e-8),
+    ] {
+        let noisy = two_bone(
+            joint(root),
+            joint(mid + noise),
+            joint(tip),
+            target,
+            pole,
+            1.0,
+        )
+        .unwrap();
+        let twist = (straight.root_rotation.inverse() * noisy.root_rotation)
+            .xyz()
+            .length()
+            .atan2(
+                (straight.root_rotation.inverse() * noisy.root_rotation)
+                    .w
+                    .abs(),
+            )
+            * 2.0;
+        assert!(
+            twist < 1e-4,
+            "noise {noise}: the root turned {twist} rad more"
+        );
+    }
+}
+
 fn arb_degenerate_point() -> impl Strategy<Value = Vec3> {
     let coord = prop_oneof![
         Just(0.0f32),

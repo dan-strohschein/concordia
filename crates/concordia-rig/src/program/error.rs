@@ -81,6 +81,17 @@ pub enum RigError {
         /// How many there are.
         len: usize,
     },
+    /// A control name the rig doesn't have.
+    #[error("the rig has no control {name:?}")]
+    UnknownControl {
+        /// The name given.
+        name: String,
+    },
+    /// Controls made by another program.
+    #[error(
+        "these controls belong to another rig program; make them with RigProgram::controls or backward"
+    )]
+    ForeignControls,
     /// A frame made by another program.
     #[error("this frame belongs to another rig program; make one with RigProgram::frame")]
     ForeignFrame,
