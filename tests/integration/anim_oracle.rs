@@ -232,3 +232,20 @@ fn anim_oracle_script_sets_bools() {
         );
     }
 }
+
+#[test]
+fn anim_oracle_build_keeps_bone_parents() {
+    // Two bones, `arm` under `hip`: the built `.glb`'s imported skeleton keeps the hierarchy.
+    let OracleSpec::Graph(mut spec) = anim_oracle::load_spec("blend2_amount_ramp").unwrap() else {
+        panic!("blend2_amount_ramp is a graph case");
+    };
+    spec.skeleton.truncate(2);
+    spec.sample.bones = vec!["hip".to_owned(), "arm".to_owned()];
+    assert_eq!(spec.skeleton[1].parent.as_deref(), Some("hip"));
+    OracleSpec::Graph(spec.clone()).validate().unwrap();
+    let built = anim_oracle::build(&spec).unwrap();
+    let joints = built.skeleton.joints();
+    let parents: Vec<(&str, Option<usize>)> =
+        joints.iter().map(|j| (j.name.as_str(), j.parent)).collect();
+    assert_eq!(parents, [("hip", None), ("arm", Some(0))]);
+}
