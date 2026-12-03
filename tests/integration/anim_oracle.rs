@@ -50,6 +50,8 @@ fn oracle_spec_roundtrips() {
     assert!(broken(&|s| s.skeleton[1].parent = Some("nobody".into())).contains("nobody"));
     assert!(broken(&|s| s.clips[0].tracks[0].times.reverse()).contains("increasing"));
     assert!(broken(&|s| s.script[0].tick = s.ticks + 1).contains("tick"));
+    // Ticks are 1-based: a script entry at tick 0 would never run.
+    assert!(broken(&|s| s.script[0].tick = 0).contains("tick 0"));
     assert!(broken(&|s| s.sample.bones.push("ghost".into())).contains("ghost"));
     let undeclared = broken(&|s| {
         s.script[0]
