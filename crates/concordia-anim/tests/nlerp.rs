@@ -189,3 +189,27 @@ fn rig_blend_transform_is_unchanged() {
     );
     assert_bone(&got, &want);
 }
+
+proptest::proptest! {
+    /// Rotations come out unit length, and a pose blended with itself (or its negated
+    /// quaternions) at weights summing to 1 is itself.
+    #[test]
+    fn nlerp_of_one_pose_is_that_pose(
+        axis in (-1.0f32..1.0, -1.0f32..1.0, 0.1f32..1.0),
+        angle in -3.1f32..3.1,
+        t in proptest::array::uniform3(-10.0f32..10.0),
+        w in 0.0f32..=1.0,
+    ) {
+        let q = Quat::from_axis_angle(Vec3::new(axis.0, axis.1, axis.2).normalize(), angle);
+        let a = tr(Vec3::from(t), q, Vec3::new(1.0, 2.0, 0.5));
+        let flipped = Transform { rotation: -q, ..a };
+        let mut blend = PoseBlend::new(1);
+        blend.add(&pose(a), 1.0 - w).unwrap();
+        blend.add(&pose(flipped), w).unwrap();
+        let out = blend.finish();
+        proptest::prop_assert!((out.bones[0].rotation.length() - 1.0).abs() < 1e-5);
+        proptest::prop_assert!(out.bones[0].rotation.dot(q).abs() > 1.0 - 1e-5);
+        proptest::prop_assert!(out.bones[0].translation.abs_diff_eq(a.translation, 1e-4));
+        proptest::prop_assert!(out.bones[0].scale.abs_diff_eq(a.scale, 1e-5));
+    }
+}

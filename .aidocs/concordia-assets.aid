@@ -888,6 +888,15 @@
 
 ---
 
+@fn check_trigger_time
+@purpose A state transition's `trigger_time`: absent passes; otherwise finite, and only on an `AtEnd` transition (ADR-0282 point 6) [src: crates/concordia-assets/src/anim_graph.rs:739-755]
+@sig (t: StateTransition) -> None ! str
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 740
+@errors "trigger_time <t> must be finite seconds", "trigger_time <t> applies only to AtEnd transitions, not <switch>"
+
+---
+
 @fn check_curve
 @purpose A fade curve's points: Linear and Smooth always pass; a Curve needs at least one point, every value finite, x in 0..=1 and x strictly increasing [src: crates/concordia-assets/src/anim_graph.rs:694-720]. It checks OneShot's two fade curves, a Transition node's curve and each state transition's curve [src: crates/concordia-assets/src/anim_graph.rs:504-505] [src: crates/concordia-assets/src/anim_graph.rs:515] [src: crates/concordia-assets/src/anim_graph.rs:606]
 @sig (field: str, curve: FadeCurve) -> None ! str

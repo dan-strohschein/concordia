@@ -11,6 +11,7 @@
         "path": [],
         "position": 0.0,
         "previous": null,
+        "remaining": null,
         "time": 0.0,
         "via": null
       },
@@ -63,6 +64,17 @@
             }
           ],
           "description": "The input or state fading out, if any."
+        },
+        "remaining": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "State machine: seconds left in the current state's cycle last tick (none before it plays)."
         },
         "time": {
           "description": "Clip: playback seconds. One-shot: seconds since it fired.",

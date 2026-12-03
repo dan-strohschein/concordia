@@ -166,7 +166,7 @@ impl BoneSum {
         } else {
             t.rotation
         };
-        self.rotation = self.rotation + q * w;
+        self.rotation += q * w;
     }
 
     fn finish(&self) -> Transform {

@@ -910,19 +910,21 @@ fn character_request(tick: u32) -> Option<Value> {
     }
 }
 
-/// The state the machine is in after the tick (hand-computed; see the plan's 2.4.5 table).
+/// The state the machine is in after the tick (hand-computed; see the plan's 2.4.5 table). The
+/// `AtEnd` returns to idle fire 0.1 s (their cross-fade, 6 ticks) before the clip ends (M13
+/// 13.1b, ADR-0282 point 6): attack at 113, not 119; hit at 167, not 173.
 const CHARACTER_STATES: [(u32, &str); 15] = [
     (1, "idle"),
     (30, "idle"),
     (31, "walk"),
     (80, "walk"),
     (81, "attack"),
-    (118, "attack"),
-    (119, "idle"),
+    (112, "attack"),
+    (113, "idle"),
     (149, "idle"),
     (150, "hit"),
-    (172, "hit"),
-    (173, "idle"),
+    (166, "hit"),
+    (167, "idle"),
     (179, "idle"),
     (180, "death"),
     (260, "death"),
@@ -935,7 +937,7 @@ const CHARACTER_EVENTS: [(u32, &str, &str); 8] = [
     (43, "step_left", "walk"),
     (73, "step_right", "walk"),
     (98, "swing", "attack"),
-    (146, "breathe", "idle"),
+    (140, "breathe", "idle"),
     (152, "flinch", "hit"),
     (212, "fall", "death"),
     (247, "land", "death"),
@@ -988,7 +990,12 @@ fn fixture_character_plays_its_states_through_the_graph() {
     // so it is the canonical v2 text without the fields version 2 added.
     let v1: String = canonical
         .lines()
-        .filter(|l| !l.trim_start().starts_with("break_loop_at_end:") && l.trim() != "version: 2,")
+        .filter(|l| {
+            let field = l.trim_start();
+            !field.starts_with("break_loop_at_end:")
+                && field != "trigger_time: None,"
+                && l.trim() != "version: 2,"
+        })
         .map(|l| format!("{l}\n"))
         .collect();
     assert_eq!(text, v1, "the fixture graph is canonical version 1 text");
