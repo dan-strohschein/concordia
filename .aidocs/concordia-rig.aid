@@ -16,7 +16,7 @@
 @type str
 @value "rig"
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 49
+@source_line 51
 
 ---
 
@@ -25,7 +25,7 @@
 @type str
 @value "concordia://rig/units"
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 52
+@source_line 54
 
 ---
 
@@ -75,10 +75,10 @@
 @fields
   units: Arc[UnitRegistry]
   edit: Arc[EditRigs]
-@methods importer, pose_source, clip_rig, refresh_edit, play_setup, refresh_play, report_broken, new, with_units, units, catalogue_resource, unit_fingerprints, name, resources, register_types, methods, engine_state, fingerprints, poll, documents_changed, start_play_in
+@methods importer, pose_source, clip_rig, view_source, refresh_edit, play_setup, refresh_play, report_broken, new, with_units, units, catalogue_resource, unit_fingerprints, name, resources, register_types, methods, engine_state, fingerprints, poll, documents_changed, start_play_in
 @implements [Debug, Default, EngineModule]
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 56
+@source_line 58
 
 ---
 
@@ -86,7 +86,7 @@
 @purpose A rig module with the built-in units only
 @sig () -> RigModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 63
+@source_line 65
 
 ---
 
@@ -94,7 +94,7 @@
 @purpose Adds Rust custom units (`<module>/<name>`); a name registered twice is an error
 @sig (self, units: impl IntoIterator[Item=CustomUnit]) -> RigModule ! UnitRegistryError
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 68
+@source_line 70
 
 ---
 
@@ -102,7 +102,7 @@
 @purpose The custom units: the `UnitCatalog` to validate and compile this project's rigs with
 @sig (self) -> UnitRegistry
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 80
+@source_line 82
 
 ---
 
@@ -111,7 +111,7 @@
 @sig (self) -> ModuleResource
 @calls [concordia-api.ModuleResource.new, concordia-api.ApiError.new]
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 85
+@source_line 87
 
 ---
 
@@ -120,7 +120,7 @@
 @sig (self) -> impl Iterator[Item=Fingerprint]
 @calls [concordia-rig/unit.UnitRegistry.custom_units]
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 100
+@source_line 102
 
 ---
 
@@ -128,7 +128,7 @@
 @sig (self) -> str
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 111
+@source_line 113
 
 ---
 
@@ -137,7 +137,7 @@
 @calls [RigModule.catalogue_resource]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 115
+@source_line 117
 
 ---
 
@@ -146,7 +146,7 @@
 @calls [concordia-rig/engine.register_types]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 119
+@source_line 121
 
 ---
 
@@ -155,7 +155,7 @@
 @calls [concordia-rig/engine.methods]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 123
+@source_line 125
 
 ---
 
@@ -164,7 +164,7 @@
 @calls [concordia-rig/engine.RigState.new]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 127
+@source_line 129
 
 ---
 
@@ -173,7 +173,7 @@
 @calls [RigModule.unit_fingerprints, concordia-rig/engine.EditRigs.fingerprints]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 134
+@source_line 136
 
 ---
 
@@ -182,7 +182,7 @@
 @calls [concordia-rig/engine.RigModule.refresh_edit, concordia-rig/engine.RigModule.refresh_play]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 140
+@source_line 142
 
 ---
 
@@ -191,7 +191,7 @@
 @calls [concordia-rig/engine.RigModule.report_broken, concordia-rig/engine.RigModule.refresh_edit, concordia-rig/engine.RigModule.refresh_play]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 145
+@source_line 147
 
 ---
 
@@ -200,7 +200,7 @@
 @calls [concordia-rig/engine.RigModule.play_setup]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 156
+@source_line 158
 
 ---
 
@@ -665,7 +665,7 @@
   registers: [Value]
   events: [[usize]; 3]
   binds_offsets: bool
-@methods fmt, run_setup, frame, evaluate, controls, backward, forward, order, control, param, unit_name, skeleton
+@methods fmt, run_setup, frame, evaluate, controls, backward, forward, order, control, param, unit_name, binding, skeleton
 @implements [Debug]
 @source_file crates/concordia-rig/src/program.rs
 @source_line 57
@@ -769,11 +769,19 @@
 
 ---
 
+@fn RigProgram.binding
+@purpose What the program bound (controls, parameters, the skeleton)
+@sig (self) -> Binding
+@source_file crates/concordia-rig/src/program.rs
+@source_line 224
+
+---
+
 @fn RigProgram.skeleton
 @purpose The skeleton the program is bound to
 @sig (self) -> Skeleton
 @source_file crates/concordia-rig/src/program.rs
-@source_line 224
+@source_line 229
 
 ---
 

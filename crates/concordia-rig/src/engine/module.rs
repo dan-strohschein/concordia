@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use concordia_anim::{AnimLibrary, ClipRig, PoseSource, load_skeleton};
+use concordia_anim::{AnimLibrary, ClipRig, PoseSource, RigViewSource, load_skeleton};
 use concordia_api::{ApiError, Engine, PlaySetup};
 use concordia_assets::{AssetDb, AssetRef, Importer};
 use concordia_terra::World;
@@ -16,6 +16,7 @@ use crate::engine::library::{RigLibrary, rig_pairs};
 use crate::engine::play::PlayRigs;
 use crate::engine::preview::RigClipRig;
 use crate::engine::processors::{add_reloadable_processors, prepare_world};
+use crate::engine::view::RigViewer;
 use crate::import::RigImporter;
 use crate::validate::read_rig_with;
 
@@ -33,6 +34,11 @@ impl RigModule {
     /// What anim's keyframe methods and previews ask of rigs (`AnimModule::with_clip_rig`).
     pub fn clip_rig(&self) -> Arc<dyn ClipRig> {
         Arc::new(RigClipRig::new(Arc::clone(&self.edit)))
+    }
+
+    /// The rig views the renderer draws, picks and drags (`RenderModule::with_rig_view_source`).
+    pub fn view_source(&self) -> Arc<dyn RigViewSource> {
+        Arc::new(RigViewer::new(Arc::clone(&self.edit)))
     }
 
     /// Recompiles the edit world's rigs when they or the assets changed.

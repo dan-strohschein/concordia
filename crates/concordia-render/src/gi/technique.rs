@@ -283,6 +283,7 @@ mod tests {
             overlays: None,
             view_mode: crate::ViewMode::default(),
             debug: Vec::new(),
+            rigs: Vec::new(),
             ui: Default::default(),
         };
         let mut assets = crate::MemoryAssets::default();

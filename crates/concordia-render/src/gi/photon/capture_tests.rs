@@ -174,6 +174,7 @@ impl Fixture {
             overlays: None,
             view_mode: crate::ViewMode::default(),
             debug: Vec::new(),
+            rigs: Vec::new(),
             ui: Default::default(),
         };
         let world = RenderWorld::extract(&self.world);

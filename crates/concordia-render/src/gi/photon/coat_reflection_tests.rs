@@ -141,6 +141,7 @@ impl Scene {
             overlays: None,
             view_mode: crate::ViewMode::default(),
             debug: Vec::new(),
+            rigs: Vec::new(),
             ui: Default::default(),
         };
         let world = crate::RenderWorld::extract(&self.boxes.world);

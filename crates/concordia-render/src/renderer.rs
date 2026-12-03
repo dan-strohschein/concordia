@@ -83,6 +83,8 @@ pub struct RenderRequest {
     pub view_mode: crate::ViewMode,
     /// Debug layers' world-space geometry, drawn over the image under the editor overlays.
     pub debug: Vec<concordia_api::DebugGeometry>,
+    /// Rig views for the overlays' rig layer and control gizmo (M12 12.13a; empty otherwise).
+    pub rigs: Vec<concordia_anim::RigView>,
     /// The in-game UI, drawn after tonemapping (ADR-0060).
     pub ui: concordia_api::UiDrawList,
 }
@@ -383,6 +385,7 @@ struct FrameTarget {
     overlays: Option<crate::Overlays>,
     view_mode: crate::ViewMode,
     debug: Vec<concordia_api::DebugGeometry>,
+    rigs: Vec<concordia_anim::RigView>,
     ui: concordia_api::UiDrawList,
 }
 
@@ -861,6 +864,7 @@ impl Renderer {
                 overlays: request.overlays.clone(),
                 view_mode: request.view_mode,
                 debug: request.debug.clone(),
+                rigs: request.rigs.clone(),
                 ui: request.ui.clone(),
             },
             &mut frame,
@@ -1318,6 +1322,7 @@ impl Renderer {
             overlays,
             view_mode,
             debug,
+            rigs,
             ui,
         } = target;
         let unclear;
@@ -2334,7 +2339,7 @@ impl Renderer {
                         .iter()
                         .map(|p| (p.world, p.bounds))
                         .collect();
-                    crate::overlay::triangles(o, world, &projector, &boxes, &debug)
+                    crate::overlay::triangles(o, world, &projector, &boxes, (&debug, &rigs))
                 }),
             tonemap: match view_mode.tonemapped() {
                 true => view.camera.tonemap,

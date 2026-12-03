@@ -14,7 +14,8 @@ export interface MethodViewportGizmoResult {
    */
   axis?: null | GizmoAxis;
   /**
-   * The entity's translation now (null after end or cancel, or a press that missed).
+   * The entity's translation now, or the control's in its space (null after end or cancel,
+   * or a press that missed).
    */
   translation?: null | [number, number, number];
 }

@@ -134,7 +134,7 @@ impl Stage {
     }
 
     /// Rewrites the rig file and re-imports it.
-    fn rewrite_rig(&mut self, text: &str) {
+    pub(crate) fn rewrite_rig(&mut self, text: &str) {
         std::fs::write(self.dir.path().join(RIG), text).unwrap();
         self.ok("asset.import", json!({"path": RIG, "actor": ACTOR}));
     }

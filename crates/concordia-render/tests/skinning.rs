@@ -579,6 +579,7 @@ fn render(
             overlays: None,
             view_mode,
             debug: Vec::new(),
+            rigs: Vec::new(),
             ui: Default::default(),
         },
     )
@@ -1088,6 +1089,7 @@ fn render_overlays(s: &mut Scene, r: &mut Renderer, overlays: concordia_render::
         overlays: Some(overlays),
         view_mode: ViewMode::lit,
         debug: Vec::new(),
+        rigs: Vec::new(),
         ui: Default::default(),
     };
     r.render(&rw, &mut s.assets, &request).unwrap()
@@ -1269,6 +1271,7 @@ fn skinned_motion_follows_the_pose() {
             overlays: None,
             view_mode: ViewMode::lit,
             debug: Vec::new(),
+            rigs: Vec::new(),
             ui: Default::default(),
         };
         r.render(&rw, &mut s.assets, &request).expect("render");

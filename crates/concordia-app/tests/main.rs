@@ -12,6 +12,7 @@ mod prefab;
 mod project;
 mod replay_ab;
 mod rig;
+mod rig_overlay;
 mod shared_engine;
 mod ui;
 mod ui_click;

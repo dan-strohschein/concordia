@@ -56,6 +56,8 @@ pub struct RenderModule {
     vfx_telemetry: Option<Arc<crate::sparx::SparxTelemetry>>,
     /// What edit views ask for poses (M12 12.6a, ADR-0262).
     pose_sources: concordia_anim::PoseSources,
+    /// What the rig overlay, control picks and control drags ask for rigs (M12 12.13a).
+    rig_views: Option<Arc<dyn concordia_anim::RigViewSource>>,
 }
 
 impl std::fmt::Debug for RenderModule {
@@ -80,6 +82,7 @@ impl RenderModule {
             fog: Default::default(),
             vfx_telemetry: None,
             pose_sources: Default::default(),
+            rig_views: None,
         }
     }
 
@@ -88,6 +91,15 @@ impl RenderModule {
     pub fn with_pose_source(self, source: Arc<dyn concordia_anim::PoseSource>) -> Self {
         Self {
             pose_sources: self.pose_sources.with(source),
+            ..self
+        }
+    }
+
+    /// Asks `source` for the rigs the rig overlay draws, `viewport.pick` hits and `viewport.gizmo`
+    /// drags (M12 12.13a); without one, there are no rig views.
+    pub fn with_rig_view_source(self, source: Arc<dyn concordia_anim::RigViewSource>) -> Self {
+        Self {
+            rig_views: Some(source),
             ..self
         }
     }
@@ -179,6 +191,8 @@ pub(crate) struct RenderState {
     vfx_telemetry: Option<Arc<crate::sparx::SparxTelemetry>>,
     /// What edit views ask for poses.
     pose_sources: Arc<concordia_anim::PoseSources>,
+    /// What rig overlays, control picks and control drags ask for rigs.
+    pub(crate) rig_views: Option<Arc<dyn concordia_anim::RigViewSource>>,
     thread: Option<RenderThread>,
     /// Whether a host attached the editor's native viewport.
     surface: bool,
@@ -287,6 +301,7 @@ impl EngineModule for RenderModule {
             fog: self.fog,
             vfx_telemetry: self.vfx_telemetry.clone(),
             pose_sources: Arc::new(self.pose_sources.clone()),
+            rig_views: self.rig_views.clone(),
             thread: None,
             surface: false,
             shipped: BTreeSet::new(),
@@ -513,6 +528,8 @@ impl Method for CaptureScreenshot {
             p.world.unwrap_or_default(),
         );
         let ui = capture_ui(engine, &p)?;
+        let overlays = capture_overlays(engine, &p);
+        let rigs = crate::rig_views::for_overlays(engine, overlays.as_ref(), p.world);
         let world = engine.world(p.world.unwrap_or_default())?;
         let camera = p.camera.as_ref().map(|c| c.resolve(world)).transpose()?;
         let sim_tick = world.resource::<SimClock>().map_or(0, |c| c.tick.0);
@@ -521,9 +538,10 @@ impl Method for CaptureScreenshot {
             view: p.view.clone(),
             width: p.width,
             height: p.height,
-            overlays: capture_overlays(engine, &p),
+            overlays,
             view_mode: p.view_mode.unwrap_or_default(),
             debug,
+            rigs,
             ui,
         };
         let scene = scene_update(engine, p.world.unwrap_or_default(), None)?;
@@ -933,6 +951,18 @@ pub struct ViewportPickResult {
     pub entity: Option<String>,
     /// Its depth along the view direction from the eye.
     pub distance: Option<f32>,
+    /// The rig control hit (drawn by the rig overlay; it hits before the meshes), or null.
+    #[serde(default)]
+    pub control: Option<PickedControl>,
+}
+
+/// A rig control `viewport.pick` hit (M12 12.13a).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct PickedControl {
+    /// The character.
+    pub entity: String,
+    /// The control's name.
+    pub control: String,
 }
 
 impl Method for ViewportPick {
@@ -948,12 +978,25 @@ impl Method for ViewportPick {
     ) -> Result<ViewportPickResult, ApiError> {
         check_view(&p.view)?;
         check_pixel(p.x, p.y, p.width, p.height)?;
+        if let Some(hit) =
+            crate::rig_views::pick(engine, &p.view, (p.x, p.y), (p.width, p.height), p.world)
+        {
+            return Ok(ViewportPickResult {
+                entity: Some(hit.entity.to_string()),
+                distance: Some(hit.depth),
+                control: Some(PickedControl {
+                    entity: hit.entity.to_string(),
+                    control: hit.control,
+                }),
+            });
+        }
         let hit = with_bounds(engine, p.world, |snapshot, bounds| {
             crate::pick(snapshot, &p.view, (p.x, p.y), (p.width, p.height), bounds)
         })?;
         Ok(ViewportPickResult {
             entity: hit.map(|h| h.entity.to_string()),
             distance: hit.map(|h| h.depth),
+            control: None,
         })
     }
 }
@@ -1229,17 +1272,20 @@ pub(crate) fn queue_present(
         clip_from_world,
     };
     let ui = engine.ui_draw(t.world.unwrap_or_default(), &ui_frame);
+    let overlays = engine.state::<RenderState>().map(|s| s.overlays.clone());
+    let rigs = crate::rig_views::for_overlays(engine, overlays.as_ref(), t.world);
     let request = RenderRequest {
         camera,
         view,
         width: t.width,
         height: t.height,
-        overlays: engine.state::<RenderState>().map(|s| s.overlays.clone()),
+        overlays,
         view_mode: engine
             .state::<RenderState>()
             .map(|s| s.overlays.view_mode)
             .unwrap_or_default(),
         debug: layer_geometry(engine, &layers, t.world.unwrap_or_default()),
+        rigs,
         ui,
     };
     let (log, id) = queue_record(engine, &t);
@@ -1494,9 +1540,16 @@ impl ViewportControl {
         width: f32,
         height: f32,
     ) -> Option<(concordia_core::id::EntityId, crate::GizmoAxis)> {
-        let (entity, at, mode) = (*self.anchor.lock().ok()?)?;
-        crate::gizmo_pick(mode, &self.camera.view(), at, [x, y], width, height)
-            .map(|axis| (entity, axis))
+        let anchor = (*self.anchor.lock().ok()?)?;
+        crate::gizmo_pick_in(
+            anchor.mode,
+            &self.camera.view(),
+            anchor.at,
+            &anchor.basis,
+            [x, y],
+            (width, height),
+        )
+        .map(|axis| (anchor.entity, axis))
     }
 
     /// Like `viewport.navigate`, from any thread.
@@ -1595,17 +1648,17 @@ impl Method for ViewportOverlays {
     }
 }
 
-/// The gizmo's entity, world position and mode, shared with [`ViewportControl`] for native
-/// hit-tests.
-pub(crate) type GizmoAnchor = Arc<
-    std::sync::Mutex<
-        Option<(
-            concordia_core::id::EntityId,
-            concordia_core::math::Vec3,
-            crate::GizmoMode,
-        )>,
-    >,
->;
+/// Where the shown gizmo is, shared with [`ViewportControl`] for native hit-tests.
+pub(crate) type GizmoAnchor = Arc<std::sync::Mutex<Option<Anchor>>>;
+
+/// The shown gizmo's entity, world position, mode and axes (a control's space's for a control).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Anchor {
+    pub(crate) entity: concordia_core::id::EntityId,
+    pub(crate) at: concordia_core::math::Vec3,
+    pub(crate) mode: crate::GizmoMode,
+    pub(crate) basis: crate::GizmoBasis,
+}
 
 /// Updates the shared gizmo anchor from the overlays and the viewport's world.
 pub(crate) fn refresh_anchor(engine: &mut Engine) {
@@ -1615,13 +1668,23 @@ pub(crate) fn refresh_anchor(engine: &mut Engine) {
     let (anchor, gizmo) = (state.anchor.clone(), state.overlays.gizmo.clone());
     let sel = state.viewport.and_then(|(_, _, w)| w).unwrap_or_default();
     let at = gizmo.and_then(|g| {
-        let world = engine.world(sel).ok()?;
-        let m = concordia_scene::builtin::world_transform(world, g.entity)?;
-        Some((
-            g.entity,
-            m.transform_point3(concordia_core::math::Vec3::ZERO),
-            g.mode,
-        ))
+        let (at, basis) = match &g.control {
+            Some(control) => crate::rig_views::control_frame(engine, sel, g.entity, control)?,
+            None => {
+                let world = engine.world(sel).ok()?;
+                let m = concordia_scene::builtin::world_transform(world, g.entity)?;
+                (
+                    m.transform_point3(concordia_core::math::Vec3::ZERO),
+                    crate::WORLD_BASIS,
+                )
+            }
+        };
+        Some(Anchor {
+            entity: g.entity,
+            at,
+            mode: g.mode,
+            basis,
+        })
     });
     if let Ok(mut a) = anchor.lock() {
         *a = at;

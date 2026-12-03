@@ -1,7 +1,7 @@
 //! The `rig` engine module (`[rig]`): custom units and the unit catalogue (12.7); `RigInstance`,
 //! the processors, the importer, the edit-world pose source and rig fingerprints (12.6b); the
 //! `rig.*` methods and play-world hot reload (12.9); live control playback and anim's preview side
-//! (12.10b).
+//! (12.10b); the viewport's rig views (12.13a).
 
 use std::sync::Arc;
 
@@ -25,6 +25,7 @@ mod module;
 mod play;
 mod preview;
 mod processors;
+mod view;
 
 pub use clip_controls::ClipControls;
 pub use clip_player::{
@@ -44,6 +45,7 @@ pub use processors::{
     POSE, PREPARE, PRESENT, SOLVE, add_processors, add_reloadable_processors, insert_rest_poses,
     prepare_world,
 };
+pub use view::RigViewer;
 
 /// The module's name (`[rig]`).
 pub const MODULE: &str = "rig";

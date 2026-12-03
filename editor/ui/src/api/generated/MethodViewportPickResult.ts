@@ -5,6 +5,10 @@
  */
 export interface MethodViewportPickResult {
   /**
+   * The rig control hit (drawn by the rig overlay; it hits before the meshes), or null.
+   */
+  control?: null | PickedControl;
+  /**
    * Its depth along the view direction from the eye.
    */
   distance?: null | number;
@@ -12,4 +16,17 @@ export interface MethodViewportPickResult {
    * The entity hit, or null.
    */
   entity?: null | string;
+}
+/**
+ * A rig control `viewport.pick` hit (M12 12.13a).
+ */
+export interface PickedControl {
+  /**
+   * The control's name.
+   */
+  control: string;
+  /**
+   * The character.
+   */
+  entity: string;
 }

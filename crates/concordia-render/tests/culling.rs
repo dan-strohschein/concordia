@@ -205,6 +205,7 @@ fn presented_frames_report_their_meshlet_culling() {
             overlays: None,
             view_mode: Default::default(),
             debug: Vec::new(),
+            rigs: Vec::new(),
             ui: Default::default(),
         };
         for _ in 0..6 {

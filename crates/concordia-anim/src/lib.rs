@@ -23,6 +23,7 @@ mod pose;
 mod presented;
 mod preview;
 mod processors;
+mod rig_view;
 mod skeleton;
 mod skin;
 mod source;
@@ -54,6 +55,9 @@ pub use pose::{Pose, blend_transform, matrix_transform, transform_matrix};
 pub use presented::{PresentedPose, register_presentation};
 pub use preview::{AnimPreview, ClipRig, PreviewParams, PreviewResult, Previews};
 pub use processors::{CHUNK, POSE, SAMPLE, add_processors, insert_rest_poses};
+pub use rig_view::{
+    ControlKind, ControlShape, ControlShapeKind, RigView, RigViewSource, ViewChain, ViewControl,
+};
 pub use skeleton::{Joint, Skeleton, bind_mesh, model_matrix};
 pub use skin::{JointBounds, SkinnedVertices, joint_bounds, skin_vertices, skinned_bounds};
 pub use source::{PoseSource, PoseSources, SourcedPose};

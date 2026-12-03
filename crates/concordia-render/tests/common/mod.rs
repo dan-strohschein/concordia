@@ -204,6 +204,7 @@ impl Scene {
                     overlays: None,
                     view_mode,
                     debug: Vec::new(),
+                    rigs: Vec::new(),
                     ui: Default::default(),
                 },
             )
@@ -478,6 +479,7 @@ pub fn render_timed(
         overlays: None,
         view_mode: concordia_render::ViewMode::lit,
         debug: Vec::new(),
+        rigs: Vec::new(),
         ui: Default::default(),
     };
     let callbacks = concordia_render::FrameCallbacks {

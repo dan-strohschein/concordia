@@ -63,6 +63,7 @@ fn golden(name: &str, t: &mut Tree, assets: &mut MemoryAssets, size: [u32; 2]) {
         overlays: None,
         view_mode: concordia_render::ViewMode::lit,
         debug: Vec::new(),
+        rigs: Vec::new(),
         ui,
     };
     let world = RenderWorld::extract(&t.world);

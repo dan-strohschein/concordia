@@ -94,6 +94,7 @@ fn shot(r: &mut Renderer, boxes: &mut Boxes) -> Image {
         overlays: None,
         view_mode: crate::ViewMode::default(),
         debug: Vec::new(),
+        rigs: Vec::new(),
         ui: Default::default(),
     };
     let world = RenderWorld::extract(&boxes.world);

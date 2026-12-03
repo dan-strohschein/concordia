@@ -180,6 +180,7 @@ impl Canyon {
             overlays: None,
             view_mode,
             debug: Vec::new(),
+            rigs: Vec::new(),
             ui: Default::default(),
         };
         r.render(world, &mut self.assets, &request)
@@ -204,6 +205,7 @@ impl Canyon {
             overlays: None,
             view_mode: ViewMode::lit,
             debug: Vec::new(),
+            rigs: Vec::new(),
             ui: Default::default(),
         };
         let mut samples: BTreeMap<String, Vec<f64>> = BTreeMap::new();

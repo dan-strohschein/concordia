@@ -39,6 +39,8 @@ mod prepass;
 mod programs;
 mod renderer;
 mod representation;
+mod rig_overlay;
+mod rig_views;
 mod scan;
 mod scene_cache;
 pub mod shadow;
@@ -89,8 +91,9 @@ pub use module::{
 };
 pub use orbit::{OrbitCamera, Preset};
 pub use overlay::{
-    GizmoAxis, GizmoHandle, GizmoMode, GizmoOverlay, GizmoRing, Overlays, gizmo_handles, gizmo_hit,
-    gizmo_pick, gizmo_rings, ring_hit,
+    GizmoAxis, GizmoBasis, GizmoHandle, GizmoMode, GizmoOverlay, GizmoRing, Overlays, RigOverlay,
+    RigPart, WORLD_BASIS, gizmo_handles, gizmo_hit, gizmo_pick, gizmo_pick_in, gizmo_rings,
+    ring_hit,
 };
 pub use perf_frames::{
     PerfFrameResult, RenderPerfFrame, RenderPerfFrameParams, RenderPerfFrameResult,
