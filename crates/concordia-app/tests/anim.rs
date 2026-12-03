@@ -1558,6 +1558,10 @@ fn random_restart_delay_is_deterministic_across_thread_counts_and_replays() {
         .unwrap();
     assert_eq!(node["fires"], shots[0]["fires"], "{node}");
     assert_eq!(node["restart_in"], shots[0]["restart_in"], "{node}");
+    // A pending replay waits at most delay + random delay (0.1 + 0.6).
+    if let Some(left) = node["restart_in"].as_f64() {
+        assert!((0.0..0.7).contains(&left), "{node}");
+    }
     assert_eq!(node["fading_out"], false, "{node}");
 
     // Every checkpoint (graph states included) matches at 1, 3 and 8 threads.
@@ -1575,4 +1579,96 @@ fn random_restart_delay_is_deterministic_across_thread_counts_and_replays() {
             "{threads} threads: {run}"
         );
     }
+}
+
+/// A one-shot with a fade-out request and a fixed 5 s replay delay (M13 13.2).
+const EASED_SHOT: &str = r#"(
+    version: 2,
+    parameters: {"fire": Trigger, "ease": Trigger},
+    nodes: {
+        "idle": Clip(clip: "{idle}"),
+        "walk": Clip(clip: "{walk}", looping: false),
+        "shots": OneShot(
+            base: "idle",
+            shot: "walk",
+            request: "fire",
+            fade_out: 0.25,
+            fade_out_request: Some("ease"),
+            autorestart: true,
+            autorestart_delay: 5.0,
+        ),
+    },
+    root: "shots",
+)"#;
+
+/// The `shots` node of `anim.inspect`'s report on `body`.
+fn inspected_shot(stage: &mut Stage, body: &Value) -> Value {
+    let report = stage.ok("anim.inspect", json!({"entity": body}));
+    report["graph"]["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["name"] == "shots")
+        .cloned()
+        .unwrap_or_else(|| panic!("no shots node in {report}"))
+}
+
+#[test]
+fn inspect_reports_a_fade_out_request_and_the_replay_countdown() {
+    let mut stage = Stage::new();
+    let graph = stage.graph("eased", EASED_SHOT);
+    let body = stage.body.clone();
+    stage.ok(
+        "component.set",
+        json!({"entity": body, "component": "AnimGraphPlayer",
+               "value": {"graph": graph, "triggers": ["fire"]}, "actor": ACTOR}),
+    );
+    stage.ok("sim.step", json!({"ticks": 3}));
+    let shot = inspected_shot(&mut stage, &body);
+    assert_eq!(
+        (
+            shot["active"].clone(),
+            shot["fading_out"].clone(),
+            shot["fires"].clone()
+        ),
+        (json!(true), json!(false), json!(1)),
+        "{shot}"
+    );
+    stage.ok(
+        "component.patch",
+        json!({"entity": body, "component": "AnimGraphPlayer", "patch": {"triggers": ["ease"]},
+               "world": "play", "actor": ACTOR}),
+    );
+    stage.ok("sim.step", json!({"ticks": 1}));
+    let shot = inspected_shot(&mut stage, &body);
+    assert_eq!(shot["fading_out"], true, "fading on request: {shot}");
+    assert_eq!(shot["restart_in"], Value::Null, "{shot}");
+    let fade = shot["fade"].as_f64().unwrap();
+    assert!(
+        (fade - 1.0 / 60.0).abs() < 1e-6,
+        "one tick into the fade: {shot}"
+    );
+
+    // The fade-out ends within 0.25 s (15 or 16 ticks, by f32 rounding), arming the 5 s replay.
+    let mut ticks = 0;
+    while inspected_shot(&mut stage, &body)["active"] == true {
+        stage.ok("sim.step", json!({"ticks": 1}));
+        ticks += 1;
+        assert!(ticks <= 16, "the fade-out ends within 0.25 s");
+    }
+    let shot = inspected_shot(&mut stage, &body);
+    assert_eq!(shot["fading_out"], false, "{shot}");
+    assert_eq!(
+        shot["restart_in"],
+        json!(5.0),
+        "armed at the fade's end: {shot}"
+    );
+    stage.ok("sim.step", json!({"ticks": 6}));
+    let shot = inspected_shot(&mut stage, &body);
+    let left = shot["restart_in"].as_f64().unwrap();
+    assert!(
+        (left - (5.0 - 6.0 / 60.0)).abs() < 1e-5,
+        "counted down 6 ticks: {shot}"
+    );
+    assert_eq!(shot["fires"], 1, "{shot}");
 }

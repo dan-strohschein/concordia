@@ -67,14 +67,17 @@ How Godot builds it (`graph_case.gd`):
 - The root (and each state machine state) is an `AnimationNodeAnimation`, an
   `AnimationNodeStateMachine`, or an `AnimationNodeBlendTree` holding the node and everything it
   plays. `Blend2` → `AnimationNodeBlend2` with `sync = true` (both inputs always advance, as ours do);
-  `OneShot` → `AnimationNodeOneShot`, also `sync = true` (the base advances under the shot);
+  `OneShot` → `AnimationNodeOneShot`, also `sync = true` (the base advances under the shot), with
+  `abort_on_reset`, `autorestart` and its delays copied (13.2; cases use no random delay, since
+  Godot's isn't reproducible);
   `TimeScale`, `Transition` → their Godot nodes; `BlendN` → a chain of `Blend2` whose
   amounts are w_i / (w_0 + … + w_i), recomputed each tick (Godot has no N-way blend); filters →
   `filter_enabled` with `Skeleton3D:<bone>` paths.
 - Parameters: floats drive their nodes' properties; an int `select` sends `transition_request` when
   it changes (and once before tick 1: Godot's Transition plays no input until requested); bools
   and triggers drive state machine `conditions/<name>` (a trigger for one tick); triggers fire
-  one-shot `request`s; `travel` calls the machine's playback `travel()`.
+  one-shot `request`s (`FIRE`; `abort` → `ABORT`, `fade_out_request` → `FADE_OUT`; one per node and
+  tick, abort over fade-out over fire); `travel` calls the machine's playback `travel()`.
 - `TimeSeek` (13.7) → `AnimationNodeTimeSeek` with `explicit_elapse`. Its float `seek_request` is
   written only from the script's value, then read back after every advance, so the next tick sees
   Godot's own reset to −1 (as the engine's player does).

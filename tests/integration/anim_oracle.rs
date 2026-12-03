@@ -292,6 +292,28 @@ fn godot_until(godot: &anim_oracle::GraphOutput, last: u32) -> anim_oracle::Grap
 }
 
 #[test]
+fn one_shot_requests_match_godot_oracle() {
+    // M13 13.2: fire, a replay after its delay, a fade-out request at full weight (where Unreal's
+    // "from the current weight" and Godot's "from 1" agree) whose end re-arms the replay, an abort
+    // with no replay after it, and a fade-out request cancelling a pending replay. Random delay 0:
+    // Godot's isn't reproducible.
+    let name = "one_shot_requests";
+    let check = anim_oracle::check_case(name).unwrap_or_else(|e| panic!("{e}"));
+    let gaps = anim_oracle::known_differences().unwrap();
+    let bar = gaps.bar(anim_oracle::BAR).unwrap();
+    let verdict = judge(
+        name,
+        check.max_error,
+        TOLERANCE,
+        bar.software.get(name),
+        gaps.margin,
+    );
+    if let Err(why) = verdict {
+        panic!("{why}\n  worst: {}", check.describe_worst());
+    }
+}
+
+#[test]
 fn oracle_curve_tangents_are_slopes() {
     // Refinement Q12: Godot's docs call Curve tangents degrees; the oracle measured slopes (dy/dx),
     // and concordia-anim's `Tangent::User` slopes reproduce Godot's samples.
