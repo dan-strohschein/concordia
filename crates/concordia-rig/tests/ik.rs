@@ -892,3 +892,26 @@ fn invalid_inputs_are_descriptive_errors() {
         Err(IkError::NotNormalized { what: "mid", .. })
     ));
 }
+
+/// CCD's per-joint angle is exact for small turns: `to_axis_angle`'s `2·acos(w)` in `f32` can't
+/// express a turn below about 7e-4 rad, so a 2 m arm stalled 2 mm short of a 1 mm tolerance (the
+/// M12 gate's crane, 12.15). The angle now comes from `atan2(|a × b|, a · b)`.
+#[test]
+fn ccd_converges_to_tight_tolerances_where_each_turn_is_tiny() {
+    let start = chain_from(
+        Vec3::new(0.0, 0.3, 0.0),
+        &[Vec3::Y * 0.7, Vec3::Z * 0.8, Vec3::Z * 0.6],
+    );
+    let limits = [JointLimit {
+        max_bend: None,
+        damping: Some(30f32.to_radians()),
+    }; 4];
+    for target in [Vec3::new(0.0, 1.6, 1.0), Vec3::new(0.4, 1.2, 1.3)] {
+        let mut chain = start.clone();
+        let result = ccd(&mut chain, target, 1e-4, iterations(500), &limits).unwrap();
+        assert!(
+            result.converged && result.reach_error <= 1e-4,
+            "{target}: {result:?}"
+        );
+    }
+}

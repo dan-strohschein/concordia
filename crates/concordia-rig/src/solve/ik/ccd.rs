@@ -84,8 +84,7 @@ fn step(
     if to_tip.length() < EPSILON || to_target.length() < EPSILON {
         return false;
     }
-    let (axis, angle) =
-        Quat::from_rotation_arc(to_tip.normalize(), to_target.normalize()).to_axis_angle();
+    let (axis, angle) = turn_between(to_tip.normalize(), to_target.normalize());
     let angle = limit.damping.map_or(angle, |damping| angle.min(damping));
     let bone = chain[joint + 1].position - pivot;
     let rotation = match bone.try_normalize() {
@@ -94,6 +93,18 @@ fn step(
     };
     rotate_from(chain, joint, rotation);
     true
+}
+
+/// The axis and angle that turn unit vector `from` onto `to`. The angle is `atan2(|from × to|,
+/// from · to)`, exact for tiny turns, where `2·acos(w)` in `f32` rounds anything below about
+/// 7e-4 rad to zero and stalls the solve short of tight tolerances.
+fn turn_between(from: Vec3, to: Vec3) -> (Vec3, f32) {
+    let cross = from.cross(to);
+    let angle = cross.length().atan2(from.dot(to));
+    match cross.try_normalize() {
+        Some(axis) => (axis, angle),
+        None => (Quat::from_rotation_arc(from, to).to_axis_angle().0, angle),
+    }
 }
 
 /// The rotation by `angle` about `axis`, shortened so `bone` stays within the cone.
