@@ -1,0 +1,63 @@
+Clip(
+    bones: {},
+    curves: {
+        "forearm_r_fk.rotation.z": [
+            (
+                frame: 0,
+                interp: Cubic,
+                tangent: Auto,
+                value: -20.0,
+            ),
+            (
+                frame: 12,
+                interp: Cubic,
+                tangent: Auto,
+                value: 25.0,
+            ),
+            (
+                frame: 24,
+                interp: Cubic,
+                tangent: Auto,
+                value: -20.0,
+            ),
+            (
+                frame: 36,
+                interp: Cubic,
+                tangent: Auto,
+                value: 25.0,
+            ),
+            (
+                frame: 48,
+                interp: Cubic,
+                tangent: Auto,
+                value: -20.0,
+            ),
+        ],
+        "upper_arm_r_fk.rotation.z": [
+            (
+                frame: 0,
+                interp: Cubic,
+                tangent: Auto,
+                value: -135.0,
+            ),
+            (
+                frame: 24,
+                interp: Cubic,
+                tangent: Auto,
+                value: -145.0,
+            ),
+            (
+                frame: 48,
+                interp: Cubic,
+                tangent: Auto,
+                value: -135.0,
+            ),
+        ],
+    },
+    events: {},
+    frames: 48,
+    looping: true,
+    rate: 30,
+    rig: Some("asset:01a238a6-4c20-7b11-8e2a-5d3f6c7a9b10"),
+    version: 1,
+)

@@ -2368,6 +2368,7 @@
   | VfxEffect — `concordia_sparx::Effect`, validated against its modules (M11 11.1b).
   | VfxModule — `concordia_sparx::module_import::ProjectModule` (M11 11.3b).
   | Rig — `concordia_rig::format::Rig`, validated (M12 12.1).
+  | Skeleton — `concordia_anim::Skeleton`: a rig's skeleton, bound for baking (M12 12.11).
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
 @source_file crates/concordia-assets/src/importer.rs
 @source_line 16

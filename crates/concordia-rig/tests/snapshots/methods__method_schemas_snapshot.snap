@@ -3473,5 +3473,143 @@ expression: schemas
       "type": "object",
       "x-concordia-type": "RigPoseApplyResult"
     }
+  },
+  {
+    "docs": "Bake a clip through a rig into a new `.clip.ron`, as one undoable transaction by your actor.\n`to: Bones` samples the rig at every frame into bone tracks (freezing a control clip, or a rig\nlayer over a clip's bone tracks); the result plays with no rig. `to: Controls` solves the\nrig backward at every frame of a skeleton clip (a `.clip.ron` of bone tracks, or an imported\nclip such as \"asset:<id>#clip/walk\") into control curves, keeping only the keys a cubic curve\nneeds within `tolerance`. Rigs are evaluated with the character at the origin.",
+    "mutates": true,
+    "name": "rig.bake",
+    "params": {
+      "$defs": {
+        "BakeTo": {
+          "description": "What `rig.bake` produces.",
+          "oneOf": [
+            {
+              "const": "Bones",
+              "description": "Bone tracks sampled at every frame through the rig (no rig needed to play them)."
+            },
+            {
+              "const": "Controls",
+              "description": "Control curves the rig's backward event recovers at every frame, reduced to keys."
+            }
+          ],
+          "title": "BakeTo",
+          "x-concordia-type": "BakeTo"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`rig.bake` params.",
+      "properties": {
+        "actor": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "description": "Who makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+              "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+              "type": "string"
+            }
+          ],
+          "description": "Who is editing (default: the session's actor)."
+        },
+        "clip": {
+          "description": "The source: a project-relative `.clip.ron`, or an imported clip (\"asset:<id>#clip/<name>\").",
+          "type": "string"
+        },
+        "path": {
+          "description": "The project-relative `.clip.ron` to write (created or replaced).",
+          "type": "string"
+        },
+        "rig": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "description": "Asset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+              "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "The rig (\"asset:<id>\" of a `.rig.ron`); default: the source clip's rig."
+        },
+        "to": {
+          "$ref": "#/$defs/BakeTo",
+          "description": "Bones or Controls."
+        },
+        "tolerance": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "`to: Controls`: how far a curve may stray from the solved values (metres, degrees or plain\nunits; default 0.0001)."
+        }
+      },
+      "required": [
+        "clip",
+        "to",
+        "path"
+      ],
+      "title": "RigBakeParams",
+      "type": "object",
+      "x-concordia-type": "RigBakeParams"
+    },
+    "result": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`rig.bake` result.",
+      "properties": {
+        "bones": {
+          "description": "Bone tracks written (`to: Bones`).",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "channels": {
+          "description": "Control channels written (`to: Controls`).",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "frames": {
+          "description": "Length in frames.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "keys": {
+          "description": "Keys written over every channel (`to: Controls`).",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rate": {
+          "description": "Frames per second.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "written": {
+          "description": "The file's text changed (one undo step).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "written",
+        "rate",
+        "frames",
+        "bones",
+        "channels",
+        "keys"
+      ],
+      "title": "RigBakeResult",
+      "type": "object",
+      "x-concordia-type": "RigBakeResult"
+    }
   }
 ]

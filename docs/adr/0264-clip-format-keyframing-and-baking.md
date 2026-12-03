@@ -31,4 +31,15 @@
    - Every result passes `validate_clip`.
    - `[anim]` registers the importer without a baker (`concordia_anim::importers()`, chained in `concordia-app`'s project modules like VFX's). The rig module supplies the baker in 12.11.
 
-Items 4 and 5 are completed by 12.10b and 12.11.
+Items 4 and 5 are completed by 12.10b; baking (item 3's baker) by 12.11, below.
+
+### As built: baking (12.11, 2026-12-02)
+1. **Bake at import.** `concordia_rig::engine::RigClipBaker` is the `ClipBaker`. With `[rig]`, `concordia-app` builds `[anim]`'s clip importer as `ClipImporter::with_baker(rig.clip_baker())`.
+   - The baker decodes the rig from the import's dependencies, and its skeleton from the rig's new `skeleton` sub-artifact (`AssetKind::Skeleton`, a serialized `concordia_anim::Skeleton`). `RigImporter` (version 2) now depends on the skin and the skin's model, and stores the bound skeleton whenever both are imported. A clip's dependencies are its rig and `asset:<rig>#skeleton`, both named from the clip alone.
+   - It compiles the rig with the module's units and evaluates it at every frame 0..=frames, at time `frame / rate`. Each frame takes the clip's keyed controls at full weight and solves over the rest pose under the clip's own bone tracks, with the character at the origin. It calls `BoundRig::solve` and `RigClip::controls_at`, the same functions `rig.clip` and `rig.solve` run live, so every stored sample equals live evaluation bit for bit.
+   - The result is an ordinary bone-track `ClipData`, with linear channels bound by bone name and the clip's events. `AnimPlayer` and graphs play it with no `RigInstance`. Parts that no frame moves from rest are left out.
+   - The cache key is the clip importer's: the clip's text plus each dependency's source key, which reaches the rig and, through it, the skin and model. The importer's version holds the baker's version, a BLAKE3 of the bake format version and every custom unit's fingerprint.
+2. **`rig.bake`** (mutating, one document transaction) writes a new `.clip.ron`:
+   - **`to: Bones`** writes the import's bake as bone tracks.
+   - **`to: Controls`** runs `RigProgram::backward` at every frame of a skeleton clip, which may be a `.clip.ron` of bone tracks or an imported clip (`asset:<id>#clip/<name>`, sampled at its own rate). It writes the rig's animatable controls as curves. Rotation channels are Euler degrees, unwrapped across frames. Channels that never leave their initial value are left out.
+3. **Key reduction** (`concordia_rig::bake::reduce_keys`) inserts frames greedily, worst first, until every sample is within the tolerance (default 1e-4 in value units). Keys are `Cubic`, with `User` tangents set to the samples' slope (`Flat` where it is 0), so a new key never reshapes its neighbours. The process always ends: once every frame is keyed, the curve passes through every sample. `to: Controls` also keys every channel at any frame where the reduced curves would put a bone beyond 12.5's round-trip tolerances (1e-4 m, 1e-4 rad). At such a frame it also adds back any channel it had left out (within the tolerance of its initial value) that differs there. A value tolerance alone isn't enough: near a straight leg the pole is too sensitive, and at a loose tolerance a moving control can be left out.

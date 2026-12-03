@@ -1,15 +1,16 @@
 //! `RigModule`'s runtime side (12.6b): the importer, the play setup (with 12.10b's clip players),
-//! the edit-world refresh, the pose source and anim's `ClipRig`.
+//! the edit-world refresh, the pose source, anim's `ClipRig` and the clip baker (12.11).
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use concordia_anim::{AnimLibrary, ClipRig, PoseSource, RigViewSource, load_skeleton};
+use concordia_anim::{AnimLibrary, ClipBaker, ClipRig, PoseSource, RigViewSource, load_skeleton};
 use concordia_api::{ApiError, Engine, PlaySetup};
 use concordia_assets::{AssetDb, AssetRef, Importer};
 use concordia_terra::World;
 
 use crate::engine::RigModule;
+use crate::engine::baker::RigClipBaker;
 use crate::engine::clip_player::{RigClips, add_reloadable_clip_processor};
 use crate::engine::edit::RigPoseSource;
 use crate::engine::library::{RigLibrary, rig_pairs};
@@ -24,6 +25,11 @@ impl RigModule {
     /// The `*.rig.ron` importer, validating with this module's units (`[assets]` registers it).
     pub fn importer(&self) -> Arc<dyn Importer> {
         Arc::new(RigImporter::new(self.units.clone()))
+    }
+
+    /// The clip baker `[anim]`'s clip importer bakes rig clips with (`ClipImporter::with_baker`).
+    pub fn clip_baker(&self) -> Arc<dyn ClipBaker> {
+        Arc::new(RigClipBaker::new(Arc::clone(&self.units)))
     }
 
     /// The edit-world pose source the renderer asks (`RenderModule::with_pose_source`).

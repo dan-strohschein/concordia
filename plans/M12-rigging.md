@@ -949,6 +949,73 @@ The engine will play clips and blend them (M2 2.4), but it can't change a pose p
   - `baked_clip_plays_without_a_rig_instance`.
 - **Done criteria:** the mannequin's wave plays from its baked artifact on 1,000 instances without any `RigInstance`.
 
+#### 12.11 As built (2026-12-02, `m12/12.11-baking`, ADR-0264 "As built: baking")
+- **Code:**
+  - `concordia-rig/src/bake.rs` with `bake/reduce.rs`: `bake_bones`, `bake_controls`, `reduce_keys`, `live_pose`, `clip_poses`, `sampled_clip`, `frame_time`, `DEFAULT_TOLERANCE`, `BakeError`.
+  - `engine/baker.rs`: `RigClipBaker` (anim's `ClipBaker`), from `RigModule::clip_baker()`.
+  - `engine/methods.rs` and `engine/methods/bake.rs`: `rig.bake` (`RigBake`, `RigBakeParams`, `RigBakeResult`, `BakeTo`); `RigState` is the module's engine state, as in 12.9.
+  - Control values become channels through 12.12's `control_keys` (`engine/clip_controls.rs`); this step's identical `control_channels` was dropped at the rebase.
+  - `import.rs`: `RigImporter` version 2 depends on the skin and the skin's model, and stores the bound skeleton as sub-asset `skeleton` (`SKELETON_SUB`, `rig_skeleton`).
+  - `concordia-anim`: `Skeleton` and `Joint` are serde, and `skeleton_of` is shared by `load_skeleton` and the rig importer.
+  - `concordia-assets`: `AssetKind::Skeleton`.
+  - `concordia-app`: with `[rig]`, `[anim]`'s clip importer is `ClipImporter::with_baker(rig.clip_baker())`.
+  - Example: `examples/m12-rig/assets/anim/clips/wave.clip.ron` (a looping 48-frame wave at 30 fps, keyed on `upper_arm_r_fk.rotation.z` and `forearm_r_fk.rotation.z`), with committed sidecars for it and for `mannequin.rig.ron`, so their ids are fixed. The gate shell expects the wave at `assets/anim/clips/` (renamed from `clips/`).
+- **Tests:** `cargo nextest run -p concordia-rig --test bake` and `-p concordia-app --test integration -E 'test(/^bake::/)'`.
+  - `concordia-rig/tests/bake.rs`, on the example's mannequin, rig and wave, imported into a temp `AssetDb` with the module's importer and baker:
+    - `baked_clip_equals_live_evaluation_at_every_frame`: every stored sample is bit-identical to `BoundRig::solve` over `RigClip::controls_at` at each frame time, and parts left out equal rest. Played back through `BoundClip`, translations and scales are bit-identical and rotations within 1e-6 rad (the sampler normalizes).
+    - `baked_clip_between_frames_is_within_interpolation_tolerance`: at each half frame, the error is within half the larger neighbouring second difference. That is 4× the midpoint error of linear interpolation, plus rounding.
+    - `bake_is_cached_and_deterministic`: same key, a cache hit, byte-identical output from a fresh DDC, and the committed sidecars unchanged by import.
+    - `changing_the_rig_rebakes_its_clips`: `on_files_changed` re-imports the wave, with a new key and the new live pose.
+    - `bake_key_includes_the_custom_units`.
+    - `bake_to_controls_then_forward_reproduces_the_source_clip`: the mannequin's walk, every frame within 1e-4 m and 1e-4 rad.
+    - `key_reduction_stays_within_tolerance` (proptest, through `ClipCurves` as playback samples).
+    - Also `key_reduction_drops_the_keys_a_cubic_reproduces`, `bake_to_controls_refuses_bad_tolerances`, `the_rig_stores_its_bound_skeleton_for_bakers` and `a_rig_clip_whose_skeleton_isnt_imported_is_a_diagnostic`. `import.rs`'s version pin is now 2.
+  - `concordia-app/tests/bake.rs`:
+    - `baked_clip_plays_without_a_rig_instance` (the done criterion): 1,000 mannequins with `AnimPlayer` on `asset:…#clip/wave` and no `RigInstance`. After 37 ticks every pose equals the baked clip sampled at its player's time, and every right arm is raised.
+    - `rig_bake_to_bones_writes_the_imported_bake_as_one_undoable_edit`: the written tracks equal the import's channels; one `txn.undo` removes the file.
+    - `rig_bake_to_controls_keys_the_walk_on_the_rig`: the imported walk to reduced curves, one undo, and refusals that write nothing.
+- **Red runs:** the tests were written after a first cut of the code, so red was shown against stubs.
+  - In the crate, with the baker's dependencies empty, its version constant, `bake_bones` keeping no tracks, `bake_controls` keying nothing and reduction keeping only frame 0, 7 of 10 failed. Six failed on the missing skeleton and one on the reduction. Three passed as they should: the refusals, the diagnostic and the sine count.
+  - With only the tracks stubbed, the live, between-frames and rebake tests failed on the missing arm.
+  - In the app, with the baker and the method unwired, all 3 failed: the wave refused import ("no clip baker"), and `rig.bake` was not found.
+  - Green then found two real problems, fixed in code, not tests:
+    - `Auto` keys reduced a 49-sample sine to 39 keys. Keys now carry the samples' slope (`User`).
+    - The value tolerance alone left the walk's thigh 1.1e-3 rad off at frame 4: near a straight leg, a 1e-4 m pole error turns the bend plane. Frames whose pose misses 12.5's tolerances are now keyed on every channel.
+- **Decisions:**
+  - *The rig importer stores the bound skeleton as a sub-artifact, and a clip depends on `asset:<rig>#skeleton`.* Why: a clip names only its rig, and `ClipBaker::dependencies` sees only the clip, so the baker can't name the skin. The rig already depends on it. A sub-reference derived from the rig's id needs no change to how `AssetDb` resolves dependencies, and dependency keys are already recursive, so the clip's key covers the rig, skin and model. The alternative, transitive dependency artifacts in `AssetDb`, would change every importer.
+  - *The importer builds the skeleton with `skeleton_of` and a registry of scene and asset types.* Why: it is exactly what `load_skeleton` returns, which a test checks, and the model's prefab needs only those types, as in `import-model`'s `load_prefab_doc`.
+  - *The baker's version is a BLAKE3 of the bake format version and the custom units' fingerprints.* Why: the plan's key includes unit fingerprints, and `ClipBaker::version` is how a baker reaches the key. 24 bits survive the importer's `1 + 256 × version`.
+  - *Bake and live share one evaluation (`BoundRig::solve` over `RigClip::controls_at`, at `frame / rate`), with the character at the origin.* Why: equality is then by construction, bit for bit. It is the same origin as 12.5's `backward`/`forward`, and documented: a rig reading world-space controls bakes as if placed there.
+  - *"Bit-identical" is judged on the artifact's samples; playback compares rotations within 1e-6 rad.* Why: `BoundClip` normalizes rotation keys at bind and slerps at s = 0, which can move an ulp. Changing the shared glTF sampler for this would move other clips' hashes.
+  - *Parts no frame moves from rest are left out of the baked tracks.* Why: the clip format reads an empty part as rest, so playback is identical and clips stay small.
+  - *`to: Controls` writes only curves (no bone tracks) and refuses a source with curves; imported sources loop, sampled at their own rate (30 when none).* Why: the curves then fully drive the rig. Bones the forward event doesn't write come out at rest; the walk animates none, and a source with curves should be baked to bones first. The method accepts `asset:` clips so an agent can bring an imported walk onto controls.
+  - *Key reduction is greedy worst-first insertion with `User` slopes (`Flat` where 0), always ending.* Why: with every frame keyed the curve hits every sample, and explicit slopes mean an inserted key never reshapes its neighbours. `Auto` was tried first and needed 39 of 49 keys for a sine.
+  - *Control bakes also key any frame whose pose misses 12.5's tolerances (1e-4 m, 1e-4 rad).* Why: the plan's value tolerance (1e-4) is right for the curves but not sufficient for the pose near singular configurations. The joint check keeps "forward reproduces the source within 12.5's tolerance" true with the default tolerance.
+  - *A control bake adds back a left-out channel when a frame's pose misses and that channel differs there.* Why: leaving out channels within the value tolerance of their initial value keeps clips small, but at a loose tolerance (5 cm) the walk's pelvis then sat 2 cm off with no way back. Adding back only on a miss keeps both properties, and the loop still ends, because each pass adds a frame or a channel, or stops.
+  - *`rig.bake` loads the rig from its imported artifact and the skeleton with `load_skeleton`.* Why: it is the same rig and skeleton the import bake uses, so a `to: Bones` file equals the import's bake, which a test checks.
+  - *`engine/methods.rs` mirrors 12.9's shape (`methods()`, `RigState { units, edit }`, `rig_state`, `invalid`).* Why: #320 is open in parallel. Whichever merges second keeps one `methods.rs` with the union of the methods, and nothing else conflicts.
+- **Mutation follow-up** (the lead's 41 mutants, 26 killed at first). `target/12.11-mutants.py` applied each of the 15 survivors by hand, ran its tests and reverted it; the results are in `target/12.11-mutants-summary.txt`, and all 15 are now killed:
+  - `bake-bones-drops-events` and `bake-every-bone-gets-a-track`: `bake_bones_keeps_events_and_tracks_only_moving_bones`.
+  - `bake-controls-loose-pose-position`: `a_control_within_the_value_tolerance_still_keys_when_the_pose_misses`. It first survived because `control_bakes_keep_the_pose_whatever_the_value_tolerance` (the walk at a 5 cm tolerance) catches the pelvis's 2 cm drift through rotations too. That test also found a real bug: a channel left out as within tolerance of its initial value could never be keyed again, so the pelvis stayed 2 cm off. Missed frames now also add back any left-out channel that differs there (see the Decisions).
+  - `bake-controls-missed-frame-offset` and `bake-unwrap-adds-turns`: `rotation_channels_unwrap_across_the_half_turn`, a test rig whose single bone turns from 170° to 190° about z.
+  - `bake-controls-no-angle-unwrap`: the same test and `a_channel_a_whole_turn_from_its_initial_value_is_left_out`. After the rebase the line reads `let angle = …`, so the mutant was applied to that line.
+  - `bake-difference-no-wrap`: `a_channel_a_whole_turn_from_its_initial_value_is_left_out` (rest at 179.9999°, posed at 180.0001°).
+  - `reduce-end-slope-zero`: `key_reduction_slopes_follow_the_samples_at_the_ends` (a ramp reduces to its two ends, each with `User(2, 2)`).
+  - `reduce-keeps-nonfinite-slope`: `key_reduction_handles_samples_whose_slopes_overflow`. This guard is reachable: finite samples `±f32::MAX` give infinite differences, so it isn't an equivalent mutant.
+  - `baker-version-ignores-unit-fingerprints`: `bake_key_includes_the_custom_units` now also compares the same unit at versions 1 and 2 (a unit's presence alone still changed the hash).
+  - `baker-accepts-wrong-artifact-kind`: `the_baker_refuses_an_artifact_of_the_wrong_kind`.
+  - `import-skeleton-sub-id-unallocated`: `a_rig_without_a_recorded_skeleton_id_gets_one`. The sidecar is stripped of its sub-assets; import must record the skeleton's id again.
+  - `bake-method-channels-counts-bones`: `bake::rig_bake_to_controls_keys_the_walk_on_the_rig` now checks `channels`, `rate` and `bones`.
+  - `bake-method-controls-clip-not-looping` and `bake-method-tolerance-error-path`: `bake::rig_bake_keeps_a_sources_looping_and_events_and_points_at_a_bad_tolerance`. A one-shot source with events is baked to controls and to bones; both outputs keep `looping: false` and the events, and tolerance 0 is refused at `/tolerance`.
+  - None argued equivalent.
+- **Rebase onto 12.12 (#326):** 12.12's `control_keys` is the same function as this step's `control_channels`, so `control_channels` was dropped and baking calls `control_keys` (rule 3).
+- **For the lead:**
+  - #320 (12.9) also creates `engine/methods.rs` and adds `methods`/`engine_state` to `RigModule`; merge the method lists.
+  - 12.12 or 12.15 may also commit a sidecar for `mannequin.rig.ron`; keep this one (id `01a238a6-4c20-7b11-8e2a-5d3f6c7a9b10`), since the wave names it.
+  - `project::m2_scripting_example_spawns_and_runs_its_wanderers` fails in fresh worktrees (no `just wasm`), a setup failure.
+  - Gate item 6's shell still fails, naming `rig.evaluate` (12.9).
+- **Known gaps:** none. No perf bar is set for baking. The 1,000-instance test plays a baked clip with no rig, and its cost is anim's, measured by 12.0b's crowd.
+
 ### Phase 12.12: Pose library
 - **Objective:** named poses an agent can save, apply, blend and mirror.
 - **Deliverables:**

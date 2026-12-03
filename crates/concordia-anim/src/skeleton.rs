@@ -10,12 +10,13 @@ use concordia_core::id::EntityId;
 use concordia_core::math::Mat4;
 use concordia_scene::PrefabDoc;
 use concordia_scene::builtin::{Parent, Transform};
+use serde::{Deserialize, Serialize};
 
 use crate::error::AnimError;
 use crate::pose::{Pose, transform_matrix};
 
 /// One joint as given to [`Skeleton::new`].
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Joint {
     /// Unique bone name (clips bind by it).
     pub name: String,
@@ -30,11 +31,37 @@ pub struct Joint {
 }
 
 /// A validated skeleton; joint indices are the skin's (vertex joint indices refer to them).
-#[derive(Debug, Clone, PartialEq)]
+/// It serializes as its joints and bind mesh, and is validated again when read.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(into = "SkeletonParts", try_from = "SkeletonParts")]
 pub struct Skeleton {
     joints: Vec<Joint>,
     order: Vec<usize>,
     mesh: Mat4,
+}
+
+/// What a skeleton serializes as.
+#[derive(Serialize, Deserialize)]
+struct SkeletonParts {
+    joints: Vec<Joint>,
+    mesh: Mat4,
+}
+
+impl From<Skeleton> for SkeletonParts {
+    fn from(s: Skeleton) -> Self {
+        Self {
+            joints: s.joints,
+            mesh: s.mesh,
+        }
+    }
+}
+
+impl TryFrom<SkeletonParts> for Skeleton {
+    type Error = AnimError;
+
+    fn try_from(parts: SkeletonParts) -> Result<Self, AnimError> {
+        Skeleton::new(parts.joints)?.with_mesh(parts.mesh)
+    }
 }
 
 impl Skeleton {
@@ -336,6 +363,15 @@ fn joint_of(skin: &SkinData, j: usize, nodes: &Nodes) -> Result<Joint, AnimError
         rest,
         inverse_bind: Mat4::from_cols_array(&skin.inverse_bind[j]),
     })
+}
+
+/// The skeleton of `skin` (whose data is `data`), bound to its mesh in `prefab` (the same import).
+pub fn skeleton_of(
+    data: &SkinData,
+    prefab: &PrefabDoc,
+    skin: &AssetRef,
+) -> Result<Skeleton, AnimError> {
+    Skeleton::from_skin(data, prefab)?.with_mesh(bind_mesh(prefab, skin)?)
 }
 
 /// The matrix of prefab entity `id` relative to the prefab root (the root's own transform excluded).

@@ -725,6 +725,7 @@ fn rig_methods_are_agent_tools_and_only_edits_mutate() {
             ("rig.evaluate", false, true),
             ("rig.pose_save", true, true),
             ("rig.pose_apply", true, true),
+            ("rig.bake", true, true),
         ]
     );
 }

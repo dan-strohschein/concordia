@@ -13,7 +13,7 @@ use crate::error::AnimError;
 use crate::graph::BoundGraph;
 use crate::graph_player::AnimGraphPlayer;
 use crate::player::AnimPlayer;
-use crate::skeleton::{Skeleton, bind_mesh};
+use crate::skeleton::{Skeleton, skeleton_of};
 
 /// Skeletons by skin, and clips bound to them by (clip, skin).
 #[derive(Debug, Default)]
@@ -227,7 +227,6 @@ fn references(world: &mut World) -> Result<References, AnimError> {
     })
 }
 
-/// The skeleton of `skin`, from the skin and its model's prefab.
 /// The skeleton of `skin` (an imported skin sub-asset), from its skin data and model.
 pub fn load_skeleton(
     db: &mut AssetDb,
@@ -240,7 +239,7 @@ pub fn load_skeleton(
     let data: SkinData = db.load(skin, AssetKind::Skin)?;
     let model = AssetRef::Asset { id: *id, sub: None };
     let prefab = db.load_prefab_doc(&model, registry)?;
-    Skeleton::from_skin(&data, &prefab)?.with_mesh(bind_mesh(&prefab, skin)?)
+    skeleton_of(&data, &prefab, skin)
 }
 
 /// Every `clip/*` sub-asset of the file `clip` belongs to.
