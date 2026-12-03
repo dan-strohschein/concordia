@@ -1,5 +1,5 @@
 # ADR-0260: The rig format, units, events and the execution model
-- Status: Proposed (M12; decisions approved by the author 2026-12-02; filled in by 12.1, 12.2 and 12.7)
+- Status: Accepted (M12 done, 2026-12-03); was Proposed (M12; decisions approved by the author 2026-12-02; filled in by 12.1, 12.2 and 12.7)
 - Date: 2026-12-02
 - Builds on: ADR-0016 (M12), ADR-0068 (named flat node maps, `MaterialProgram`), ADR-0009 (canonical RON)
 

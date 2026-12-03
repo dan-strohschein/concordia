@@ -330,7 +330,12 @@ Five PRs, each with its tests written first and seen failing. Each runs the touc
 
 ### Phase 7.0i: Rig evaluation budgets (from M12, 2026-12-02)
 - **Why:** M12's gate item 8 (R9) sets provisional CPU bars for rig evaluation: the mannequin rig at ≥ 2,000 instances per ms on all cores and ≥ 300 on one thread, a 12-joint FABRIK solve at 10 iterations in ≤ 2 µs, and the crowd's rig work at ≤ 1.0 ms CPU per tick. Step 12.0b measures them on the RTX 3090 Linux machine in release; any bar missed there is a known gap in `m12_rig_perf.rs` (`known_gap::judge`), and its fix lands here.
-- **Gaps:** filled in by M12 12.0b and 12.15.
+- **Gaps (M12 12.0b, 2026-12-03, release, RTX 3090 Linux box, i7-13700KF, 24 threads; `tests/perf/m12_rig_gaps.ron`):**
+  - mannequin rig on all cores: 0.736–0.812 µs per instance (1,232–1,359 per ms) against 0.5 µs (≥ 2,000 per ms);
+  - mannequin rig on one thread: 3.272–3.357 µs against 3.33 µs (on the bar; it flips between runs);
+  - a 12-joint FABRIK solve at 10 iterations: 2.710–2.747 µs against 2.0 µs;
+  - the crowd's rig work per tick: 0.76–0.81 ms, **met** (≤ 1.0 ms).
+- **Candidates (measured by 12.0b's spike 2):** a slot column for controls built at play start plus a reused `RigFrame` (setting 14 controls by name costs 443 ns per instance against 185 ns by slot, and a fresh frame 231 ns; together −18% on a whole solve, enough to close the one-thread bar alone); all-core scaling is only about 4.3× on 24 threads (find the serial part: chunk size, the shared library lookup, or the pose write-back); FABRIK's inner loop (2.7 µs for 12 joints × 10 iterations).
 - **Also:** measure on the M3 Pro (the reference) and decide whether CPU budgets get a budget-file format (`BudgetFile` is GPU-only today).
 - **Done when:** every M12 rig bar is met on both machines and its known gap is removed.
 

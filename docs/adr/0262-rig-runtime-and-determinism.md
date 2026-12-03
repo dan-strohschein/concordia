@@ -1,5 +1,5 @@
 # ADR-0262: Rig runtime integration and determinism
-- Status: Proposed (M12; decisions R1–R4 approved by the author 2026-12-02; filled in by 12.6a, 12.6b and 12.8)
+- Status: Accepted (M12 done, 2026-12-03); was Proposed (M12; decisions R1–R4 approved by the author 2026-12-02; filled in by 12.6a, 12.6b and 12.8)
 - Date: 2026-12-02
 - Builds on: ADR-0016 (M12), ADR-0074 (one pose per character, sampled in `FrameEnd`), ADR-0063 (presentation state), ADR-0072 (replay fingerprints), ADR-0062 (named access)
 

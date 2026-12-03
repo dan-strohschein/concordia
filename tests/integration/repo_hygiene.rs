@@ -179,9 +179,16 @@ fn no_private_markers_in_tracked_files() {
 /// testkit's default is in code.
 #[test]
 fn golden_tolerances_live_in_text() {
-    let literal = Regex::new(r"Tolerance\s*\{|Tolerance::mean\(").unwrap();
+    // A word boundary, so error variants such as `InvalidTolerance { .. }` don't match.
+    let literal = Regex::new(r"\bTolerance\s*\{|\bTolerance::mean\(").unwrap();
+    assert!(literal.is_match("Tolerance { mean: 0.1, p99: 0.2 }"));
+    assert!(literal.is_match("let t = Tolerance::mean(0.1);"));
+    assert!(!literal.is_match("IkError::InvalidTolerance { tolerance }"));
     for file in tracked_files() {
-        if !file.ends_with(".rs") || file.starts_with("crates/concordia-testkit/") {
+        if !file.ends_with(".rs")
+            || file.starts_with("crates/concordia-testkit/")
+            || file == "tests/integration/repo_hygiene.rs"
+        {
             continue;
         }
         let Ok(text) = std::fs::read_to_string(repo_root().join(&file)) else {
