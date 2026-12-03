@@ -49,3 +49,7 @@ required-features = ["physics"]
 [[bench]]
 name = "solve"
 harness = false
+
+[[bench]]
+name = "rig"
+harness = false

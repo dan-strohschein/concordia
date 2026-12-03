@@ -1,0 +1,49 @@
+// M12 gate item 8's bars and known gaps (`tests/gates/m12_rig_perf.rs`, R9,
+// `concordia_tests::known_gap`): rig evaluation, each "value ≤ limit" (µs per instance, µs per
+// solve, ms per tick). CPU work has no tracing path, so gaps sit under `software`. Measured by
+// 12.0b in release on the Linux RTX 3090 box (i7-13700KF, 24 threads), three solo runs,
+// 2026-12-03; each gap records the worst run. A bar listed here may not score worse than
+// `measured` + `margin`, and fails once it meets `limit` until it is removed. The fixes and the
+// M3 Pro run are M7 7.0i's.
+GateGaps(
+    // µs; about twice the widest spread of three runs (0.085 µs on one thread). The crowd bar (ms)
+    // has no gap, so the margin only applies to the µs bars.
+    margin: 0.15,
+    bars: {
+        // The mannequin rig on every core (≥ 2,000 per ms); 0.736–0.812 µs (1,232–1,359 per ms).
+        "mannequin_us_per_instance_all_cores": (
+            limit: 0.5,
+            software: {
+                "mannequin_us_per_instance_all_cores": (
+                    measured: 0.812,
+                    plan: "M7 7.0i",
+                ),
+            },
+        ),
+        // On one thread (≥ 300 per ms); 3.272–3.357 µs, on the bar: two runs of three miss it (a
+        // fourth, 3.304, met it and printed "now passes"; off the reference that is only reported).
+        "mannequin_us_per_instance_one_thread": (
+            limit: 3.33,
+            software: {
+                "mannequin_us_per_instance_one_thread": (
+                    measured: 3.357,
+                    plan: "M7 7.0i",
+                ),
+            },
+        ),
+        // A 12-joint FABRIK solve at 10 iterations (the reed's stalk); 2.710–2.747 µs.
+        "fabrik_12_joint_us": (
+            limit: 2.0,
+            software: {
+                "fabrik_12_joint_us": (
+                    measured: 2.747,
+                    plan: "M7 7.0i",
+                ),
+            },
+        ),
+        // The crowd scene's `rig.*` systems per tick; 0.759–0.794 ms, met.
+        "crowd_rig_ms_per_tick": (
+            limit: 1.0,
+        ),
+    },
+)
