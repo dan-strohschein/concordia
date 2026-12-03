@@ -995,7 +995,7 @@
 
 @fn AnimKeySet.call
 @sig (engine: Engine, ctx: CallCtx, p: KeySetParams) -> KeySetResult ! ApiError
-@calls [read, new_clip, apply_header, set_key, check_controls, write, count]
+@calls [set_keys]
 @trait_impl Method
 @source_file crates/concordia-anim/src/key_methods.rs
 @source_line 171
@@ -1064,7 +1064,7 @@
 @calls [check_range, existing, chosen, delete_keys, write]
 @trait_impl Method
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 197
+@source_line 208
 
 ---
 
@@ -1111,7 +1111,7 @@
 @calls [existing, check_range, chosen, concordia-anim/clip_text.ClipCurves.new, clip_error, report]
 @trait_impl Method
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 223
+@source_line 234
 
 ---
 
@@ -2688,21 +2688,30 @@
 
 ---
 
-@fn read
-@purpose The clip at `path`, or `None` when the file doesn't exist; an unreadable one is an error
+@fn set_keys
+@purpose `anim.key_set`'s edit for any method: `p`'s keys set on its clip (created if absent) and checked against the clip's...
+@sig (engine: Engine, ctx: CallCtx, label: str, p: KeySetParams) -> KeySetResult ! ApiError
+@calls [read_clip_file, new_clip, apply_header, set_key, check_controls, write, count]
+@source_file crates/concordia-anim/src/key_methods.rs
+@source_line 178
+
+---
+
+@fn read_clip_file
+@purpose The project's clip at `path`, or `None` when the file doesn't exist; an unreadable one is an error
 @sig (engine: Engine, path: str) -> Clip? ! ApiError
 @calls [concordia-api.Engine.read_text, read_clip, clip_error]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 245
+@source_line 257
 
 ---
 
 @fn existing
 @purpose The clip at `path`, which must exist
 @sig (engine: Engine, path: str) -> Clip ! ApiError
-@calls [read, key_methods::invalid, concordia-api.ApiError.at]
+@calls [read_clip_file, key_methods::invalid, concordia-api.ApiError.at]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 255
+@source_line 267
 
 ---
 
@@ -2711,7 +2720,7 @@
 @sig (engine: Engine, ctx: CallCtx, label: str, path: str, clip: Clip) -> bool ! ApiError
 @calls [write_clip, clip_error, concordia-api.Engine.write_text]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 261
+@source_line 273
 
 ---
 
@@ -2719,14 +2728,14 @@
 @purpose A new clip from the call's header fields: frames default to the last key's
 @sig (p: KeySetParams) -> Clip
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 273
+@source_line 285
 
 ---
 
 @fn apply_header
 @sig (clip: Clip, p: KeySetParams) -> None
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 287
+@source_line 299
 
 ---
 
@@ -2734,7 +2743,7 @@
 @purpose Inserts `spec` in frame order, replacing a key on the same frame
 @sig (clip: Clip, spec: KeySpec) -> None
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 303
+@source_line 315
 
 ---
 
@@ -2743,7 +2752,7 @@
 @sig (engine: Engine, clip: Clip) -> None ! ApiError
 @calls [concordia-api.Engine.state, Clip.validate_against, Clip.validate, key_methods::invalid, concordia-anim/clip_text.describe, concordia-api.ApiError.at]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 318
+@source_line 330
 
 ---
 
@@ -2752,7 +2761,7 @@
 @sig (clip: Clip, channels: [str], from: u32, to: u32) -> (u32, [str])
 @calls [count]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 337
+@source_line 349
 
 ---
 
@@ -2761,7 +2770,7 @@
 @sig (clip: Clip, channel: str?) -> [str] ! ApiError
 @calls [concordia-core.did_you_mean, key_methods::invalid, concordia-api.ApiError.suggest, concordia-api.ApiError.at]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 356
+@source_line 368
 
 ---
 
@@ -2769,7 +2778,7 @@
 @sig (clip: Clip, curves: ClipCurves, name: str, from: u32, to: u32, frames: [f32]) -> ChannelReport
 @calls [concordia-anim/clip_text.ClipCurves.sample_frame, concordia-anim/clip_text.ClipCurves.wrap_frame]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 370
+@source_line 382
 
 ---
 
@@ -2777,7 +2786,7 @@
 @sig (from: u32, to: u32) -> None ! ApiError
 @calls [key_methods::invalid, concordia-api.ApiError.at]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 397
+@source_line 409
 
 ---
 
@@ -2786,7 +2795,7 @@
 @sig (path: str, problems: [ClipDiagnostic], pointer: str) -> ApiError
 @calls [key_methods::invalid, concordia-anim/clip_text.describe, concordia-api.ApiError.at]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 408
+@source_line 420
 
 ---
 
@@ -2794,14 +2803,14 @@
 @sig (message: impl Into[str]) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 412
+@source_line 424
 
 ---
 
 @fn count
 @sig (n: usize) -> u32
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 416
+@source_line 428
 
 ---
 
@@ -2810,7 +2819,7 @@
 @sig (registry: TypeRegistry) -> None ! RegistryError
 @calls [concordia-terra.register_component, concordia-reflect.TypeRegistry.register]
 @source_file crates/concordia-anim/src/lib.rs
-@source_line 69
+@source_line 70
 
 ---
 

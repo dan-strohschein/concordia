@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Procedural rigs without a GPU (M12, ADR-0016): the `.rig.ron` format, rig units, IK solvers, the compiler and...
-@depends [concordia-anim, concordia-api, concordia-assets, concordia-reflect, concordia-rig/engine, concordia-rig/program, concordia-rig/unit, concordia-rig/validate, concordia-scene]
+@depends [concordia-anim, concordia-api, concordia-assets, concordia-core, concordia-reflect, concordia-rig/engine, concordia-rig/program, concordia-rig/unit, concordia-rig/validate, concordia-scene]
 @global_state
   BUILTINS: LazyLock[dict[str, UnitDescriptor]] — static
 @aid_version 0.2
@@ -16,7 +16,7 @@
 @type str
 @value "rig"
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 51
+@source_line 52
 
 ---
 
@@ -25,7 +25,7 @@
 @type str
 @value "concordia://rig/units"
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 54
+@source_line 55
 
 ---
 
@@ -44,6 +44,24 @@
 @value 16
 @source_file crates/concordia-rig/src/format.rs
 @source_line 662
+
+---
+
+@const POSE_LIBRARY_VERSION
+@purpose The only pose-library format version this crate reads and writes
+@type u32
+@value 1
+@source_file crates/concordia-rig/src/pose_library.rs
+@source_line 25
+
+---
+
+@const POSE_LIBRARY_EXTENSION
+@purpose The extension of pose-library files
+@type str
+@value ".poselib.ron"
+@source_file crates/concordia-rig/src/pose_library.rs
+@source_line 28
 
 ---
 
@@ -78,7 +96,7 @@
 @methods importer, pose_source, clip_rig, view_source, refresh_edit, play_setup, refresh_play, report_broken, new, with_units, units, catalogue_resource, unit_fingerprints, name, resources, register_types, methods, engine_state, fingerprints, poll, documents_changed, start_play_in
 @implements [Debug, Default, EngineModule]
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 58
+@source_line 59
 
 ---
 
@@ -86,7 +104,7 @@
 @purpose A rig module with the built-in units only
 @sig () -> RigModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 65
+@source_line 66
 
 ---
 
@@ -94,7 +112,7 @@
 @purpose Adds Rust custom units (`<module>/<name>`); a name registered twice is an error
 @sig (self, units: impl IntoIterator[Item=CustomUnit]) -> RigModule ! UnitRegistryError
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 70
+@source_line 71
 
 ---
 
@@ -102,7 +120,7 @@
 @purpose The custom units: the `UnitCatalog` to validate and compile this project's rigs with
 @sig (self) -> UnitRegistry
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 82
+@source_line 83
 
 ---
 
@@ -111,7 +129,7 @@
 @sig (self) -> ModuleResource
 @calls [concordia-api.ModuleResource.new, concordia-api.ApiError.new]
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 87
+@source_line 88
 
 ---
 
@@ -120,7 +138,7 @@
 @sig (self) -> impl Iterator[Item=Fingerprint]
 @calls [concordia-rig/unit.UnitRegistry.custom_units]
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 102
+@source_line 103
 
 ---
 
@@ -128,7 +146,7 @@
 @sig (self) -> str
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 113
+@source_line 114
 
 ---
 
@@ -137,7 +155,7 @@
 @calls [RigModule.catalogue_resource]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 117
+@source_line 118
 
 ---
 
@@ -146,7 +164,7 @@
 @calls [concordia-rig/engine.register_types]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 121
+@source_line 122
 
 ---
 
@@ -155,7 +173,7 @@
 @calls [concordia-rig/engine.methods]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 125
+@source_line 126
 
 ---
 
@@ -164,7 +182,7 @@
 @calls [concordia-rig/engine.RigState.new]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 129
+@source_line 130
 
 ---
 
@@ -173,7 +191,7 @@
 @calls [RigModule.unit_fingerprints, concordia-rig/engine.EditRigs.fingerprints]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 136
+@source_line 137
 
 ---
 
@@ -182,7 +200,7 @@
 @calls [concordia-rig/engine.RigModule.refresh_edit, concordia-rig/engine.RigModule.refresh_play]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 142
+@source_line 143
 
 ---
 
@@ -191,7 +209,7 @@
 @calls [concordia-rig/engine.RigModule.report_broken, concordia-rig/engine.RigModule.refresh_edit, concordia-rig/engine.RigModule.refresh_play]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 147
+@source_line 148
 
 ---
 
@@ -200,7 +218,7 @@
 @calls [concordia-rig/engine.RigModule.play_setup]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 158
+@source_line 159
 
 ---
 
@@ -336,8 +354,8 @@
 @kind struct
 @purpose How left and right names pair up for mirroring
 @fields
-  left: str — The suffix of left-side names (`_l`)
-  right: str — The suffix of right-side names (`_r`)
+  left: str — The side marker of left-side names (`_l`): at the end of a name or before `_` or `-`
+  right: str — The side marker of right-side names (`_r`): at the end of a name or before `_` or `-`
   axis: MirrorAxis — The axis mirrored across, in the skeleton's root space
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/format.rs
@@ -630,6 +648,61 @@
 @sig (self) -> str
 @source_file crates/concordia-rig/src/patch.rs
 @source_line 145
+
+---
+
+@type ControlPose
+@kind alias
+@purpose One pose: control values by control name, each in its control's space
+@fields
+  (alias): dict[str, Value]
+@source_file crates/concordia-rig/src/pose_library.rs
+@source_line 31
+
+---
+
+@type PoseLibrary
+@kind struct
+@purpose Named poses of one rig's controls
+@fields
+  version: u32 — Format version (1)
+  rig: AssetRef — The rig whose controls the poses set (`asset:<id>` of a `.rig.ron`).
+  poses: dict[str, ControlPose] — Poses by name: control values by control name
+@methods new, pose
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/pose_library.rs
+@source_line 36
+
+---
+
+@fn PoseLibrary.new
+@purpose An empty library for `rig`
+@sig (rig: AssetRef) -> PoseLibrary
+@source_file crates/concordia-rig/src/pose_library.rs
+@source_line 49
+
+---
+
+@fn PoseLibrary.pose
+@purpose Pose `name`, or an error naming the nearest pose
+@sig (self, name: str) -> ControlPose ! PoseError
+@calls [concordia-core.did_you_mean]
+@source_file crates/concordia-rig/src/pose_library.rs
+@source_line 58
+
+---
+
+@type PoseError
+@kind enum
+@purpose Why a pose operation was refused
+@variants
+  | UnknownPose(name: str, nearest: str?) — The library has no pose of that name
+  | Weight(f32) — A weight outside 0..=1 or not finite
+  | NoSymmetry — Mirroring a rig without `symmetry`
+  | BadSymmetry(left: str, right: str) — A symmetry whose side markers are empty or equal
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-rig/src/pose_library.rs
+@source_line 73
 
 ---
 
@@ -1005,7 +1078,7 @@
   | Edit — A `rig.apply` edit that can't apply (a name already taken, or a field that isn't an input)
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 22
+@source_line 25
 
 ---
 
@@ -1020,7 +1093,7 @@
 @methods new, suggesting
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 51
+@source_line 54
 
 ---
 
@@ -1028,7 +1101,7 @@
 @purpose A diagnostic with no suggestion
 @sig (kind: RigDiagnosticKind, path: impl Into[str], message: impl Into[str]) -> RigDiagnostic
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 64
+@source_line 67
 
 ---
 
@@ -1036,7 +1109,7 @@
 @purpose The same diagnostic with `suggestion`
 @sig (self, suggestion: str?) -> RigDiagnostic
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 78
+@source_line 81
 
 ---
 
@@ -1048,7 +1121,7 @@
 @methods new, contains, names
 @implements [Debug, Clone, PartialEq, Eq, Default]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 86
+@source_line 89
 
 ---
 
@@ -1056,7 +1129,7 @@
 @purpose The bones named `names`
 @sig [S: Into[str]](names: impl IntoIterator[Item=S]) -> BoneSet
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 90
+@source_line 93
 
 ---
 
@@ -1064,7 +1137,7 @@
 @purpose Whether it has bone `name`
 @sig (self, name: str) -> bool
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 95
+@source_line 98
 
 ---
 
@@ -1072,7 +1145,7 @@
 @purpose Every bone name, sorted
 @sig (self) -> impl Iterator[Item=str]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 100
+@source_line 103
 
 ---
 
@@ -1272,6 +1345,33 @@
 
 ---
 
+@fn read_pose_library
+@purpose Reads `.poselib.ron` text: its shape, version and pose names (control names and values are checked against the rig...
+@sig (text: str) -> PoseLibrary ! [RigDiagnostic]
+@calls [read_checked]
+@source_file crates/concordia-rig/src/pose_library.rs
+@source_line 100
+
+---
+
+@fn write_pose_library
+@purpose Writes `library` as canonical `.poselib.ron` text (sorted keys)
+@sig (library: PoseLibrary) -> str ! SceneError
+@calls [concordia-scene.write_document]
+@source_file crates/concordia-rig/src/pose_library.rs
+@source_line 105
+
+---
+
+@fn shape_problems
+@purpose The problems checkable without the rig: pose names
+@sig (library: PoseLibrary) -> [RigDiagnostic]
+@calls [concordia-rig/validate.check_name, concordia-rig/validate.ptr]
+@source_file crates/concordia-rig/src/pose_library.rs
+@source_line 110
+
+---
+
 @fn compile
 @purpose Binds `rig` to `skeleton`: validates it (bones included), resolves names to slots, builds every unit (custom ones...
 @sig (rig: Rig, skeleton: Skeleton, units: dyn UnitCatalog) -> RigProgram ! RigError
@@ -1401,7 +1501,7 @@
 @sig (rig: Rig) -> [RigDiagnostic]
 @calls [validate_with]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 106
+@source_line 109
 
 ---
 
@@ -1410,7 +1510,7 @@
 @sig (rig: Rig, bones: BoneSet?, units: dyn UnitCatalog) -> [RigDiagnostic]
 @calls [concordia-rig/validate.Types.new, concordia-rig/validate.Checker.names, concordia-rig/validate.Checker.params, concordia-rig/validate.Checker.controls, concordia-rig/validate.Checker.units, concordia-rig/validate.Checker.events, concordia-rig/validate.Checker.unit_cycles, concordia-rig/validate.Checker.space_cycles]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 112
+@source_line 115
 
 ---
 
@@ -1419,7 +1519,7 @@
 @sig (rig: Rig, units: dyn UnitCatalog) -> [RigDiagnostic]
 @calls [concordia-rig/validate.not_written_backward, concordia-rig/validate.Types.new]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 136
+@source_line 139
 
 ---
 
@@ -1428,16 +1528,16 @@
 @sig (text: str, bones: BoneSet?, units: dyn UnitCatalog) -> Rig ! [RigDiagnostic]
 @calls [read_checked, validate_with]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 143
+@source_line 146
 
 ---
 
 @fn read_checked
-@purpose Reads text into the rig model (shape problems all at once), then runs `check` over it
-@sig (text: str, check: fn(Rig) -> [RigDiagnostic]) -> Rig ! [RigDiagnostic]
-@calls [concordia-scene.document_json, from_scene, concordia-reflect.validate_json_all, RigDiagnostic.new]
+@purpose Reads text into a rig-crate model (shape problems all at once), then runs `check` over it
+@sig [T: Reflect + DeserializeOwned](text: str, check: fn(T) -> [RigDiagnostic]) -> T ! [RigDiagnostic]
+@calls [concordia-scene.document_json, from_scene, concordia-reflect.validate_json_all, concordia-reflect.Reflect.type_info, RigDiagnostic.new]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 152
+@source_line 155
 
 ---
 
@@ -1445,7 +1545,7 @@
 @sig (e: ReflectError) -> RigDiagnostic
 @calls [RigDiagnostic.new, concordia-reflect.ReflectError.path, concordia-reflect.ReflectError.problem, RigDiagnostic.suggesting, concordia-reflect.ReflectError.fix]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 177
+@source_line 180
 
 ---
 
@@ -1453,4 +1553,4 @@
 @sig (e: SceneError) -> RigDiagnostic
 @calls [RigDiagnostic.new]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 181
+@source_line 184
