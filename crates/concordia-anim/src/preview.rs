@@ -46,7 +46,10 @@ enum Shown {
 #[derive(Debug, Clone)]
 struct Preview {
     path: String,
+    /// The frame asked for.
     frame: f32,
+    /// The frame shown: `frame` wrapped or held into the clip.
+    at: f32,
     shown: Shown,
 }
 
@@ -86,6 +89,39 @@ impl Previews {
             .collect()
     }
 
+    /// The clip `entity` previews and the frame it shows (wrapped or held into the clip).
+    pub fn shown(&self, entity: EntityId) -> Option<(String, f32)> {
+        let state = self.lock();
+        let preview = state.previews.get(&entity)?;
+        Some((preview.path.clone(), preview.at))
+    }
+
+    /// The control channels `entity`'s preview sets (empty without one, or for a bone clip).
+    pub fn channels(&self, entity: EntityId) -> BTreeMap<String, f32> {
+        match self.lock().previews.get(&entity).map(|p| &p.shown) {
+            Some(Shown::Channels(channels)) => channels.clone(),
+            _ => BTreeMap::new(),
+        }
+    }
+
+    /// Shows `values` (channel → value) over `entity`'s control-clip preview until it is next
+    /// sampled, e.g. a control drag in progress; false when it previews no control clip.
+    pub fn show_channels(
+        &self,
+        entity: EntityId,
+        values: impl IntoIterator<Item = (String, f32)>,
+    ) -> bool {
+        let mut state = self.lock();
+        let Some(Shown::Channels(channels)) =
+            state.previews.get_mut(&entity).map(|p| &mut p.shown)
+        else {
+            return false;
+        };
+        channels.extend(values);
+        state.generation = state.generation.wrapping_add(1);
+        true
+    }
+
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -109,7 +145,15 @@ impl Previews {
             .collect();
         for (entity, path, frame) in stale {
             match evaluate(engine, entity, &path, frame) {
-                Ok(shown) => self.set(entity, Some(Preview { path, frame, shown })),
+                Ok((shown, at)) => self.set(
+                    entity,
+                    Some(Preview {
+                        path,
+                        frame,
+                        at,
+                        shown,
+                    }),
+                ),
                 Err(e) => {
                     tracing::warn!(target: "concordia::anim", %entity, path, error = %e.message, "preview dropped");
                     self.set(entity, None);
@@ -186,12 +230,13 @@ impl Method for AnimPreview {
                 posed: false,
             });
         };
-        let shown = evaluate(engine, entity, &path, frame)?;
+        let (shown, at) = evaluate(engine, entity, &path, frame)?;
         previews.set(
             entity,
             Some(Preview {
                 path: path.clone(),
                 frame,
+                at,
                 shown,
             }),
         );
@@ -207,13 +252,13 @@ impl Method for AnimPreview {
     }
 }
 
-/// What `entity` shows at `frame` of the clip at `path`.
+/// What `entity` shows at `frame` of the clip at `path`, and the frame shown (wrapped or held).
 fn evaluate(
     engine: &mut Engine,
     entity: EntityId,
     path: &str,
     frame: f32,
-) -> Result<Shown, ApiError> {
+) -> Result<(Shown, f32), ApiError> {
     let clip = existing(engine, path)?;
     let curves = ClipCurves::new(&clip).map_err(|e| clip_error(path, &e, "/path"))?;
     let at = curves.wrap_frame(frame);
@@ -222,9 +267,9 @@ fn evaluate(
             .channels()
             .filter_map(|c| Some((c.to_owned(), curves.sample_frame(c, at)?)))
             .collect();
-        return Ok(Shown::Channels(channels));
+        return Ok((Shown::Channels(channels), at));
     }
-    bone_pose(engine, entity, &clip, at / clip.rate as f32).map(Shown::Bones)
+    bone_pose(engine, entity, &clip, at / clip.rate as f32).map(|pose| (Shown::Bones(pose), at))
 }
 
 /// `entity`'s skeleton posed by `clip`'s bone tracks at `seconds`.

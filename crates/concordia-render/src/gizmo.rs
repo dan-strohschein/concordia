@@ -1,11 +1,12 @@
 //! `viewport.gizmo`: Move, Rotate and Scale gizmo drags, engine-side so native input and the page
 //! share them. A drag is one transaction (one undo step) on the caller's session, as the caller's
 //! actor. It moves an entity's `Transform`, or a rig control's value in `RigInstance.controls`
-//! along its space's axes (M12 12.13a, R10).
+//! along its space's axes (M12 12.13a, R10). With `auto_key` on and the character previewed at a
+//! clip's frame, a control drag keys its changed channels there instead (12.13b).
 
 use std::sync::Arc;
 
-use concordia_anim::{ControlKind, RigViewSource};
+use concordia_anim::{ChannelName, ControlKind, Previews, RigViewSource};
 use concordia_api::{ApiError, ApiErrorKind, Audience, CallCtx, Engine, Method};
 use concordia_core::id::EntityId;
 use concordia_core::math::{Mat4, Quat, Vec3};
@@ -40,6 +41,8 @@ pub(crate) struct GizmoDrag {
     start: Transform,
     pointer: [f32; 2],
     txn: Value,
+    /// The dragged value now (`start` until the first move).
+    now: Transform,
     /// The rig control dragged instead of the entity's `Transform`.
     control: Option<ControlDrag>,
 }
@@ -53,7 +56,21 @@ struct ControlDrag {
     space: Mat4,
     /// Encodes the control's values for `RigInstance.controls`.
     source: Arc<dyn RigViewSource>,
+    /// Where the drag keys instead of patching `RigInstance.controls`, when auto-keying.
+    key: Option<AutoKey>,
 }
+
+/// An auto-keyed control drag: the clip previewed, the frame keyed and the channels at the start.
+#[derive(Debug, Clone)]
+struct AutoKey {
+    previews: Arc<Previews>,
+    path: String,
+    frame: u32,
+    start: Vec<(ChannelName, f32)>,
+}
+
+/// How far a channel must move to count as changed (value units, or degrees).
+const CHANGED: f32 = 1e-4;
 
 /// Drag the gizmo (move, rotate or scale): begin on a handle, move with the pointer, end (one undo
 /// step) or cancel.
@@ -133,8 +150,8 @@ impl Method for ViewportGizmo {
                 None => (None, None),
             },
             GizmoAction::r#move => (Some(drag(engine, ctx, &p)?), None),
-            GizmoAction::end => (finish(engine, ctx, "txn.commit").map(|_| None)?, None),
-            GizmoAction::cancel => (finish(engine, ctx, "txn.abort").map(|_| None)?, None),
+            GizmoAction::end => (finish(engine, ctx, true).map(|_| None)?, None),
+            GizmoAction::cancel => (finish(engine, ctx, false).map(|_| None)?, None),
         };
         if p.action != GizmoAction::begin {
             redraw_viewport(engine, p.seq, p.input_time_ms)?;
@@ -238,7 +255,7 @@ fn begin(
     } = grab;
     let pointer = pointer(p)?;
     if state(engine)?.gizmo.is_some() {
-        finish(engine, ctx, "txn.abort")?;
+        finish(engine, ctx, false)?;
     }
     let (start, control) = match control {
         Some(name) => {
@@ -260,6 +277,7 @@ fn begin(
         start,
         pointer,
         txn,
+        now: start,
         control,
     });
     Ok(start.translation)
@@ -308,13 +326,38 @@ fn control_start(
             "/mode",
         ));
     }
+    let key = auto_key(engine, entity, &name, control.kind, &control.value, &source);
     let drag = ControlDrag {
         name,
         kind: control.kind,
         space: control.space,
         source,
+        key,
     };
     Ok((control.value, drag))
+}
+
+/// Where a drag of control `name` (starting at `value`) keys, when the overlays auto-key and
+/// `anim.preview` shows `entity`: the frame shown, to the nearest whole frame.
+fn auto_key(
+    engine: &Engine,
+    entity: EntityId,
+    name: &str,
+    kind: ControlKind,
+    value: &Transform,
+    source: &Arc<dyn RigViewSource>,
+) -> Option<AutoKey> {
+    if !engine.state::<RenderState>()?.overlays.auto_key {
+        return None;
+    }
+    let previews = Arc::clone(engine.state::<Arc<Previews>>()?);
+    let (path, at) = previews.shown(entity)?;
+    Some(AutoKey {
+        previews,
+        path,
+        frame: at.round().max(0.0) as u32,
+        start: source.channels(name, kind, value),
+    })
 }
 
 fn drag(engine: &mut Engine, ctx: &CallCtx, p: &ViewportGizmoParams) -> Result<Vec3, ApiError> {
@@ -334,7 +377,24 @@ fn drag(engine: &mut Engine, ctx: &CallCtx, p: &ViewportGizmoParams) -> Result<V
             .suggest(["call viewport.gizmo with action begin first".to_owned()])
     })?;
     let moved = dragged(&drag, &state.camera.view(), [x, y], size);
+    if let Some(g) = state.gizmo.as_mut() {
+        g.now = moved;
+    }
     match &drag.control {
+        Some(ControlDrag {
+            key: Some(key),
+            name,
+            kind,
+            source,
+            ..
+        }) => {
+            let shown = source
+                .channels(name, *kind, &moved)
+                .into_iter()
+                .map(|(c, v)| (c.to_string(), v));
+            key.previews.show_channels(drag.entity, shown);
+            Value::Null
+        }
         None => engine.call(
             ctx.session,
             "component.set",
@@ -408,18 +468,99 @@ fn dragged(drag: &GizmoDrag, view: &crate::View, to: [f32; 2], size: [f32; 2]) -
     }
 }
 
-/// Commits or aborts the drag's transaction.
-fn finish(engine: &mut Engine, ctx: &CallCtx, method: &str) -> Result<(), ApiError> {
+/// Commits (keying an auto-keyed drag's changes first) or aborts the drag's transaction.
+fn finish(engine: &mut Engine, ctx: &CallCtx, commit: bool) -> Result<(), ApiError> {
     let drag = state(engine)?
         .gizmo
         .take()
         .ok_or_else(|| ApiError::new(ApiErrorKind::InvalidRequest, "no gizmo drag in progress"))?;
-    engine.call(
+    let key = drag.control.as_ref().and_then(|c| c.key.as_ref());
+    let keyed = match (commit, key) {
+        (true, Some(key)) => set_keys(engine, ctx, &drag, key),
+        _ => Ok(()),
+    };
+    let method = match (commit, &keyed) {
+        (true, Ok(())) => "txn.commit",
+        _ => "txn.abort",
+    };
+    let closed = engine.call(
         ctx.session,
         method,
         json!({"txn": drag.txn, "actor": actor(ctx)}),
+    );
+    if let Some(key) = key {
+        // Drop the values the drag showed: the preview shows the clip again.
+        key.previews.refresh(engine, &[key.path.as_str()]);
+    }
+    keyed?;
+    closed.map(|_| ())
+}
+
+/// Keys the channels an auto-keyed drag changed at its frame, inside the drag's transaction;
+/// a key already on that frame keeps its interpolation and tangents.
+fn set_keys(
+    engine: &mut Engine,
+    ctx: &CallCtx,
+    drag: &GizmoDrag,
+    key: &AutoKey,
+) -> Result<(), ApiError> {
+    let Some(c) = &drag.control else {
+        return Ok(());
+    };
+    let changed = changed_channels(&key.start, &c.source.channels(&c.name, c.kind, &drag.now));
+    if changed.is_empty() {
+        return Ok(());
+    }
+    let existing = keys_at(engine, ctx, &key.path, key.frame)?;
+    let keys: Vec<Value> = changed
+        .into_iter()
+        .map(|(channel, value)| {
+            let mut spec = json!({"channel": channel, "frame": key.frame, "value": value});
+            if let Some(old) = existing.get(&channel) {
+                spec["interp"] = old["interp"].clone();
+                spec["tangent"] = old["tangent"].clone();
+            }
+            spec
+        })
+        .collect();
+    engine.call(
+        ctx.session,
+        "anim.key_set",
+        json!({"path": key.path, "keys": keys, "actor": actor(ctx)}),
     )?;
     Ok(())
+}
+
+/// The channels of `now` that moved from `start`, by name.
+fn changed_channels(start: &[(ChannelName, f32)], now: &[(ChannelName, f32)]) -> Vec<(String, f32)> {
+    now.iter()
+        .filter(|(channel, value)| {
+            start
+                .iter()
+                .find(|(c, _)| c == channel)
+                .is_none_or(|(_, was)| (value - was).abs() > CHANGED)
+        })
+        .map(|(c, v)| (c.to_string(), *v))
+        .collect()
+}
+
+/// The clip's keys on `frame`, by channel.
+fn keys_at(
+    engine: &mut Engine,
+    ctx: &CallCtx,
+    path: &str,
+    frame: u32,
+) -> Result<serde_json::Map<String, Value>, ApiError> {
+    let got = engine.call(
+        ctx.session,
+        "anim.key_get",
+        json!({"path": path, "from": frame, "to": frame}),
+    )?;
+    let channels = got["channels"].as_array().cloned().unwrap_or_default();
+    Ok(channels
+        .into_iter()
+        .filter_map(|c| Some((c["channel"].as_str()?.to_owned(), c["keys"].get(0)?.clone())))
+        .collect())
 }
 
 /// The caller's actor, for the edits made on its behalf.

@@ -65,6 +65,41 @@ impl ClipControls {
     }
 }
 
+/// Control `control`'s channels holding `value` (the inverse of keying): each axis of its
+/// fields, rotations as Euler degrees in the order clips apply them (X, then Y, then Z).
+pub(crate) fn channel_values(control: &str, value: &Value) -> Vec<(ChannelName, f32)> {
+    let channel = |field, axis| ChannelName {
+        control: control.to_owned(),
+        field,
+        axis,
+    };
+    let axes = |field, v: Vec3| {
+        [Axis::X, Axis::Y, Axis::Z]
+            .into_iter()
+            .map(move |a| (channel(field, Some(a)), v[a as usize]))
+            .collect::<Vec<_>>()
+    };
+    match *value {
+        Value::Transform(t) => [
+            axes(ControlField::Translation, t.translation),
+            axes(ControlField::Rotation, euler_degrees(t.rotation)),
+            axes(ControlField::Scale, t.scale),
+        ]
+        .concat(),
+        Value::Vec3(v) => axes(ControlField::Value, v),
+        Value::Rotation(q) => axes(ControlField::Rotation, euler_degrees(q)),
+        Value::F32(x) => vec![(channel(ControlField::Value, None), x)],
+        Value::Bool(b) => vec![(channel(ControlField::Value, None), f32::from(u8::from(b)))],
+    }
+}
+
+/// `q` as Euler degrees about X, Y and Z, applied X, then Y, then Z (`EulerOrder::Xyz`).
+fn euler_degrees(q: Quat) -> Vec3 {
+    // `EulerOrder::Xyz` is z · y · x, which glam's intrinsic ZYX decomposes.
+    let (z, y, x) = q.to_euler(EulerRot::ZYX);
+    Vec3::new(x.to_degrees(), y.to_degrees(), z.to_degrees())
+}
+
 /// `base` with the keyed fields replaced; fields its kind doesn't have are ignored.
 fn keyed_value(base: Value, keyed: &[(ControlField, Option<Axis>, f32)]) -> Value {
     match base {
