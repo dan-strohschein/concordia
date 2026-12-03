@@ -36,8 +36,9 @@ pub use instance::{RigInstance, RigMode, register_types};
 pub use library::{BoundRig, Evaluated, Problems, RigLibrary, SkeletonSource, rig_hash, rig_pairs};
 pub use methods::{
     ControlSummary, RigApply, RigApplyParams, RigApplyResult, RigEvaluate, RigEvaluateParams,
-    RigEvaluateResult, RigState, RigValidate, RigValidateParams, RigValidateResult, SolverSummary,
-    StatsSummary, UnitSummary,
+    RigEvaluateResult, RigPoseApply, RigPoseApplyParams, RigPoseApplyResult, RigPoseSave,
+    RigPoseSaveParams, RigPoseSaveResult, RigState, RigValidate, RigValidateParams,
+    RigValidateResult, SolverSummary, StatsSummary, UnitSummary,
 };
 pub use play::PlayRigs;
 pub use preview::RigClipRig;

@@ -710,7 +710,7 @@ fn method_schemas_snapshot() {
 }
 
 #[test]
-fn rig_methods_are_agent_tools_and_only_apply_mutates() {
+fn rig_methods_are_agent_tools_and_only_edits_mutate() {
     let module = RigModule::new();
     let names: Vec<_> = module
         .methods()
@@ -723,6 +723,8 @@ fn rig_methods_are_agent_tools_and_only_apply_mutates() {
             ("rig.validate", false, true),
             ("rig.apply", true, true),
             ("rig.evaluate", false, true),
+            ("rig.pose_save", true, true),
+            ("rig.pose_apply", true, true),
         ]
     );
 }

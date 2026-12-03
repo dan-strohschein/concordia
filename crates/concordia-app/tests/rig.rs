@@ -659,7 +659,16 @@ fn rig_methods_exist_only_with_the_rig_module() {
         "{without:?}"
     );
     let added: Vec<&str> = with.difference(&without).copied().collect();
-    assert_eq!(added, ["rig.apply", "rig.evaluate", "rig.validate"]);
+    assert_eq!(
+        added,
+        [
+            "rig.apply",
+            "rig.evaluate",
+            "rig.pose_apply",
+            "rig.pose_save",
+            "rig.validate"
+        ]
+    );
     assert!(
         without.is_subset(&with),
         "[rig] adds tools and takes none away"

@@ -3091,5 +3091,344 @@ expression: schemas
       "type": "object",
       "x-concordia-type": "RigEvaluateResult"
     }
+  },
+  {
+    "docs": "Save a rigged entity's current control values (all, or the listed `controls`) as pose `pose`\nin a `.poselib.ron` library, e.g. {\"entity\": \"Hero\", \"library\":\n\"assets/anim/poses/hand.poselib.ron\", \"pose\": \"fist\", \"controls\": [\"index_l\", \"thumb_l\"]}.\nUnset controls save their initial value. A missing library is created for the entity's rig;\na pose of the same name is replaced. One undo step by your actor.",
+    "mutates": true,
+    "name": "rig.pose_save",
+    "params": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`rig.pose_save` params.",
+      "properties": {
+        "actor": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "description": "Who makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+              "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+              "type": "string"
+            }
+          ],
+          "description": "Who is saving (default: the session's actor)."
+        },
+        "controls": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "description": "The controls to save (default: every control of the rig)."
+        },
+        "entity": {
+          "description": "The edit-world entity with the `RigInstance` whose controls are saved.\n\nEntity id (UUID string). If you pass a name instead, the error suggests the matching id.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "library": {
+          "description": "Project-relative `.poselib.ron` file, e.g. \"assets/anim/poses/hand.poselib.ron\".",
+          "type": "string"
+        },
+        "pose": {
+          "description": "The pose's name ([A-Za-z0-9_-]+).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "entity",
+        "library",
+        "pose"
+      ],
+      "title": "RigPoseSaveParams",
+      "type": "object",
+      "x-concordia-type": "RigPoseSaveParams"
+    },
+    "result": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`rig.pose_save` result.",
+      "properties": {
+        "controls": {
+          "description": "The controls saved, sorted.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "created": {
+          "description": "The library file didn't exist before.",
+          "type": "boolean"
+        },
+        "written": {
+          "description": "The file's text changed (one undo step).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "controls",
+        "created",
+        "written"
+      ],
+      "title": "RigPoseSaveResult",
+      "type": "object",
+      "x-concordia-type": "RigPoseSaveResult"
+    }
+  },
+  {
+    "docs": "Apply a named pose from a `.poselib.ron` library to a rigged entity's controls, e.g.\n{\"entity\": \"Hero\", \"library\": \"assets/anim/poses/hand.poselib.ron\", \"pose\": \"fist\",\n\"weight\": 0.5, \"mirror\": true}. `weight` blends from the current values (lerp; slerp for\nrotations; flags switch at half). `controls` limits it to some of the pose's controls.\n`mirror` swaps left and right by the rig's `symmetry` first. One undo step by your actor.",
+    "mutates": true,
+    "name": "rig.pose_apply",
+    "params": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`rig.pose_apply` params.",
+      "properties": {
+        "actor": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "description": "Who makes a change: <human|agent|system|tool|script>:<name>[#n], e.g. agent:claude-code.",
+              "pattern": "^(human|agent|system|tool|script):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$",
+              "type": "string"
+            }
+          ],
+          "description": "Who is posing (default: the session's actor)."
+        },
+        "controls": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "description": "The pose's controls to apply (default: all of them; after mirroring, the mirrored names)."
+        },
+        "entity": {
+          "description": "The edit-world entity with the `RigInstance` to pose.\n\nEntity id (UUID string). If you pass a name instead, the error suggests the matching id.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "library": {
+          "description": "Project-relative `.poselib.ron` file.",
+          "type": "string"
+        },
+        "mirror": {
+          "description": "Swap left and right by the rig's `symmetry` (default false).",
+          "type": "boolean"
+        },
+        "pose": {
+          "description": "The pose's name.",
+          "type": "string"
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "How much of the pose replaces the current values, 0..=1 (default 1)."
+        }
+      },
+      "required": [
+        "entity",
+        "library",
+        "pose"
+      ],
+      "title": "RigPoseApplyParams",
+      "type": "object",
+      "x-concordia-type": "RigPoseApplyParams"
+    },
+    "result": {
+      "$defs": {
+        "RigValue": {
+          "description": "A literal value: a parameter's default, a control's initial value or a unit input.",
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "description": "Translation, rotation and scale.",
+              "properties": {
+                "Transform": {
+                  "$ref": "#/$defs/Transform"
+                }
+              },
+              "required": [
+                "Transform"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "description": "A vector.",
+              "properties": {
+                "Vec3": {
+                  "description": "3D vector as [x, y, z].",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "Vec3"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "description": "A rotation (unit quaternion, `x, y, z, w`).",
+              "properties": {
+                "Rotation": {
+                  "description": "Rotation quaternion as [x, y, z, w]; identity is [0, 0, 0, 1].",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "Rotation"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "description": "A number.",
+              "properties": {
+                "F32": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "F32"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "description": "A flag.",
+              "properties": {
+                "Bool": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "Bool"
+              ],
+              "type": "object"
+            }
+          ],
+          "title": "RigValue",
+          "x-concordia-type": "RigValue"
+        },
+        "Transform": {
+          "additionalProperties": false,
+          "default": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "description": "Local transform relative to `Parent` (or to the world if there is no parent).",
+          "properties": {
+            "rotation": {
+              "description": "Orientation (unit quaternion).\n\nRotation quaternion as [x, y, z, w]; identity is [0, 0, 0, 1].",
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array",
+              "x-concordia-widget": "quat"
+            },
+            "scale": {
+              "description": "Per-axis scale factor.\n\n3D vector as [x, y, z].",
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array",
+              "x-concordia-widget": "vec3"
+            },
+            "translation": {
+              "description": "Position in meters.\n\n3D vector as [x, y, z].",
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array",
+              "x-concordia-widget": "vec3"
+            }
+          },
+          "required": [
+            "translation",
+            "rotation",
+            "scale"
+          ],
+          "title": "Transform",
+          "type": "object",
+          "x-concordia-category": "Core",
+          "x-concordia-type": "Transform"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`rig.pose_apply` result.",
+      "properties": {
+        "changed": {
+          "description": "Whether any control changed (one undo step).",
+          "type": "boolean"
+        },
+        "values": {
+          "additionalProperties": {
+            "$ref": "#/$defs/RigValue"
+          },
+          "description": "The control values written, by name, each in its control's space.",
+          "type": "object"
+        }
+      },
+      "required": [
+        "values",
+        "changed"
+      ],
+      "title": "RigPoseApplyResult",
+      "type": "object",
+      "x-concordia-type": "RigPoseApplyResult"
+    }
   }
 ]
