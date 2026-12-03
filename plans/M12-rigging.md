@@ -995,6 +995,7 @@ The engine will play clips and blend them (M2 2.4), but it can't change a pose p
   - *A position control only moves and a rotation control only rotates* (`InvalidParams` at `/mode` otherwise); numbers and flags have no gizmo. Why: the other modes can't change those values, and a silent no-op drag would still add an undo step.
   - *`GizmoOverlay::control` too*, beyond R10's `viewport.gizmo` field. Why: a human must see the gizmo at the control and grab its handle with the pointer; the shared anchor carries the control's axes for native hit tests.
   - *The viewer solves over the entity's `Pose` when it has one*, else the rest pose. Why: in play the overlay then shows the rig over the animation; in edit (no poses) it matches the pose source.
+- **Mutation follow-up** (the lead's 26 mutants, 25 killed): `render/rig-box-misses-a-corner` (`0..8` → `0..7` in `box_edges`) is equivalent: corner 7 has every bit set, so it starts no edge (each `i | bit` equals it and is filtered), and the box keeps its 12 edges. `a_box_has_its_twelve_edges_over_all_eight_corners` now pins the box's edges and corners; applied by hand, the mutant passes it, as an equivalent mutant must.
 - **Not done here:** auto-key on drag and the inspector (12.13b). The editor's generated types were regenerated (`just editor-schemas`) for the new fields (the editor UI doesn't use them yet); the run also produced `MethodResourceRead*.ts` for 12.7's `resource.read`, left out of this PR as not this step's.
 
 ### Phase 12.14: Studio enablement (the animator)

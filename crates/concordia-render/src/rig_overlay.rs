@@ -287,6 +287,27 @@ mod tests {
     }
 
     #[test]
+    fn a_box_has_its_twelve_edges_over_all_eight_corners() {
+        let edges = box_edges(1.0);
+        let key = |v: Vec3| v.to_array().map(|c| c as i32);
+        let mut seen = std::collections::BTreeSet::new();
+        for (a, b) in &edges {
+            let d = (*b - *a).abs();
+            assert_eq!(
+                (d.x + d.y + d.z, d.max_element()),
+                (2.0, 2.0),
+                "an edge along one axis"
+            );
+            let (a, b) = (key(*a), key(*b));
+            seen.insert(if a < b { (a, b) } else { (b, a) });
+        }
+        assert_eq!(seen.len(), 12, "twelve distinct edges");
+        let corners: std::collections::BTreeSet<_> =
+            seen.iter().flat_map(|(a, b)| [*a, *b]).collect();
+        assert_eq!(corners.len(), 8, "every corner");
+    }
+
+    #[test]
     fn a_control_without_a_shape_is_neither_drawn_nor_picked() {
         let mut c = control(ControlShapeKind::Box, 0.5, Vec3::ZERO);
         c.shape = None;
