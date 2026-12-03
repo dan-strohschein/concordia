@@ -258,8 +258,8 @@ fn clip_report(
     })
 }
 
-/// Each node's playback and every parameter's effective value.
-fn graph_report(
+/// `anim.inspect`'s graph section: each node's playback and every parameter's effective value.
+pub fn graph_report(
     graph: &BoundGraph,
     player: &AnimGraphPlayer,
     state: &AnimGraphState,

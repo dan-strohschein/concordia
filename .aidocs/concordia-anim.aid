@@ -3138,7 +3138,7 @@
 ---
 
 @fn graph_report
-@purpose Each node's playback and every parameter's effective value
+@purpose `anim.inspect`'s graph section: each node's playback and every parameter's effective value
 @sig (graph: BoundGraph, player: AnimGraphPlayer, state: AnimGraphState, library: AnimLibrary, skin: AssetRef) -> GraphReport
 @calls [node_report, effective]
 @source_file crates/concordia-anim/src/methods.rs

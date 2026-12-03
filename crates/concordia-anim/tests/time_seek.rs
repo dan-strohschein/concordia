@@ -8,10 +8,13 @@ mod common;
 use std::collections::BTreeMap;
 
 use common::joint;
-use concordia_anim::{AnimGraphPlayer, AnimGraphState, BoundClip, BoundGraph, Pose, Skeleton};
+use concordia_anim::{
+    AnimGraphPlayer, AnimGraphState, AnimLibrary, BoundClip, BoundGraph, Pose, Skeleton,
+    graph_report,
+};
 use concordia_assets::{
     AnimGraph, AnimNode, AssetRef, Channel, ChannelPath, ClipData, ClipEvent, Interpolation,
-    Parameter, TransitionInput,
+    Parameter, StateTransition, TransitionInput,
 };
 use concordia_core::math::Vec3;
 
@@ -57,8 +60,26 @@ fn ramp(name: &str, offset: f32) -> ClipData {
     }
 }
 
+/// A zero-length clip holding `hip` at x = 7.
+fn still() -> ClipData {
+    ClipData {
+        name: "still".into(),
+        duration: 0.0,
+        frame_rate: None,
+        channels: vec![Channel {
+            target: FILE.parse().unwrap(),
+            target_name: "hip".into(),
+            path: ChannelPath::Translation,
+            interpolation: Interpolation::Linear,
+            times: vec![0.0],
+            values: vec![7.0, 0.0, 0.0],
+        }],
+        events: Vec::new(),
+    }
+}
+
 fn clips() -> BTreeMap<AssetRef, ClipData> {
-    [ramp("ramp", 0.0), ramp("ramp10", 10.0)]
+    [ramp("ramp", 0.0), ramp("ramp10", 10.0), still()]
         .into_iter()
         .map(|c| (clip_ref(&c.name), c))
         .collect()
@@ -420,4 +441,160 @@ fn explicit_elapse_controls_events_between_seeks() {
         vec![("a".to_owned(), 0.5)],
         "the seek's share is the blend's"
     );
+}
+
+#[test]
+fn seek_tick_takes_no_time_below_the_time_seek() {
+    // A cross-fade under the TimeSeek doesn't advance on the seek tick: only the clips move.
+    let mut run = Run::new(&graph(
+        &[
+            ("seek", Parameter::Float(IDLE)),
+            ("pick", Parameter::Int(0)),
+        ],
+        vec![
+            ("root", time_seek("fade", true)),
+            (
+                "fade",
+                AnimNode::Transition {
+                    inputs: vec![
+                        transition_input("low", true),
+                        transition_input("high", true),
+                    ],
+                    select: "pick".into(),
+                    xfade: 0.5,
+                    curve: Default::default(),
+                },
+            ),
+            ("low", clip_node("ramp", true)),
+            ("high", clip_node("ramp10", true)),
+        ],
+        "root",
+    ));
+    close(run.x(), 0.125, "input 0 plays");
+    run.player.ints.insert("pick".into(), 1);
+    close(
+        run.x(),
+        0.75 * 0.25 + 0.25 * 10.125,
+        "the fade is a quarter in",
+    );
+    run.request(1.0);
+    close(
+        run.x(),
+        0.75 * 1.0 + 0.25 * 11.0,
+        "both clips at 1.0, the fade still a quarter in",
+    );
+    close(
+        run.x(),
+        0.5 * 1.125 + 0.5 * 11.125,
+        "then the fade and the clips advance",
+    );
+}
+
+/// A state machine playing `sought` (a TimeSeek over `walk`) until it ends, then `after`.
+fn seek_then_at_end(walk: AnimNode) -> AnimGraph {
+    let at_end: StateTransition = serde_json::from_value(serde_json::json!({
+        "from": "play", "to": "done", "switch": "AtEnd", "advance": "Auto",
+    }))
+    .unwrap();
+    graph(
+        &[("seek", Parameter::Float(IDLE))],
+        vec![
+            (
+                "root",
+                AnimNode::StateMachine {
+                    states: [
+                        ("play".to_owned(), "sought".to_owned()),
+                        ("done".to_owned(), "after".to_owned()),
+                    ]
+                    .into(),
+                    start: "play".into(),
+                    transitions: vec![at_end],
+                },
+            ),
+            ("sought", time_seek("walk", true)),
+            ("walk", walk),
+            ("after", clip_node("ramp10", true)),
+        ],
+        "root",
+    )
+}
+
+#[test]
+fn a_seek_to_a_clips_end_ends_it_only_when_it_does_not_loop() {
+    // A clip that doesn't loop, sought exactly to its end, has ended: AtEnd switches next tick.
+    let mut held = Run::new(&seek_then_at_end(clip_node("ramp", false)));
+    close(held.x(), 0.125, "plays");
+    held.request(2.0);
+    close(held.x(), 2.0, "sought to its end");
+    close(held.x(), 10.125, "AtEnd switched on the next tick");
+
+    // A looping clip sought to its end wraps to 0: a seek is not a wrap, so it never ends.
+    let mut looped = Run::new(&seek_then_at_end(clip_node("ramp", true)));
+    looped.x();
+    looped.request(2.0);
+    close(looped.x(), 0.0, "wrapped to its start");
+    close(looped.x(), 0.125, "still playing");
+
+    // Even a zero-length loop, whose every time is its end, isn't ended by a seek.
+    let mut still = Run::new(&seek_then_at_end(clip_node("still", true)));
+    close(still.x(), 7.0, "holds");
+    still.request(0.0);
+    close(still.x(), 7.0, "sought");
+    close(still.x(), 7.0, "not ended: no switch");
+}
+
+#[test]
+fn time_seek_is_inspected() {
+    let mut nodes = vec![
+        ("root", time_seek("walk", false)),
+        ("walk", clip_node("ramp", true)),
+    ];
+    let run = Run::new(&graph(
+        &[("seek", Parameter::Float(IDLE))],
+        nodes.clone(),
+        "root",
+    ));
+    let skin: AssetRef = format!("asset:{FILE}#skin/0").parse().unwrap();
+    let report = |run: &Run| {
+        graph_report(
+            &run.graph,
+            &run.player,
+            &run.state,
+            &AnimLibrary::default(),
+            &skin,
+        )
+    };
+    let mut run = run;
+    run.request(1.25);
+    let seen = report(&run);
+    let root = &seen.nodes[0];
+    assert_eq!(root.name, "root");
+    assert_eq!(root.kind, "TimeSeek");
+    assert_eq!(
+        root.seek_request,
+        Some(1.25),
+        "the player's pending request"
+    );
+    assert_eq!(root.explicit_elapse, Some(false));
+    let walk = &seen.nodes[1];
+    assert_eq!(
+        (walk.kind.as_str(), walk.seek_request, walk.explicit_elapse),
+        ("Clip", None, None)
+    );
+    run.x();
+    assert_eq!(
+        report(&run).nodes[0].seek_request,
+        Some(IDLE),
+        "used, then reset"
+    );
+
+    nodes[0].1 = time_seek("walk", true);
+    let run = Run::new(&graph(&[("seek", Parameter::Float(0.5))], nodes, "root"));
+    let root = &report(&run).nodes[0];
+    assert_eq!(
+        root.seek_request,
+        Some(0.5),
+        "the graph's default when the player has none"
+    );
+    assert_eq!(root.explicit_elapse, Some(true));
 }
