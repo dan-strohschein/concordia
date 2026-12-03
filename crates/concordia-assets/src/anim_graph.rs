@@ -459,14 +459,9 @@ impl AnimGraphError {
     /// The node at fault (node, transition, expression and cycle errors).
     pub fn node(&self) -> Option<&str> {
         match self {
-            Self::Node { node, .. } | Self::Transition { node, .. } | Self::Input { node, .. } => {
-                Some(node)
-            }
-        /// What is wrong.
-        reason: String,
-    },
             Self::Node { node, .. }
             | Self::Transition { node, .. }
+            | Self::Input { node, .. }
             | Self::Expression { node, .. } => Some(node),
             Self::Cycle { path } => path.first().map(String::as_str),
             Self::Parameter { .. } | Self::MissingRoot { .. } | Self::Parse(_) => None,

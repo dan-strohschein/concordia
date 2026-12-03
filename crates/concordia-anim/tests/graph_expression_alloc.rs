@@ -198,11 +198,12 @@ fn a_machine_taking_expression_transitions_allocates_nothing_per_tick() {
     let mut pose = skeleton.rest_pose();
     // Speeds that switch every other tick, and stances that divide by zero now and then.
     let script: Vec<(f32, i32)> = (0..64).map(|i| ((i % 4) as f32, i % 3)).collect();
+    let seed = concordia_anim::GraphSeed::new([0; 32], FILE.parse().unwrap());
     let mut tick = |player: &mut AnimGraphPlayer, (speed, stance): (f32, i32)| {
         *player.floats.get_mut("speed").unwrap() = speed;
         *player.ints.get_mut("stance").unwrap() = stance;
         bound
-            .evaluate(0.125, player, &mut state, &skeleton, &mut pose)
+            .evaluate(0.125, &seed, player, &mut state, &skeleton, &mut pose)
             .unwrap();
     };
     player.floats.insert("speed".into(), 0.0);
