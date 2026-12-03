@@ -1,11 +1,11 @@
 // Concordia scene, format 1. Canonical form: `concordia fmt` rewrites this file.
 Scene(
     format: 1,
-    id: "01a238a6-4be1-7477-8704-62547fa8ce28",
+    id: "01a239e6-7932-75d8-b9bd-ae936344dc31",
     name: "Mannequin",
     entities: [
         Entity(
-            id: "01a238a6-4be1-7477-8704-62554e725f3a",
+            id: "01a239e6-7933-74eb-8555-5407418c5829",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -22,7 +22,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-4de2-73fb-97d3-027118871d3c",
+            id: "01a239e6-7afa-7489-99d8-796c6cb0514b",
             components: {
                 "DirectionalLight": (
                     angular_radius: 0.0,
@@ -39,7 +39,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-50df-74fb-afc1-6dd850769556",
+            id: "01a239e6-7c25-7670-820b-84d244e00348",
             components: {
                 "Camera": (
                     clear: (0.0, 0.0, 0.0, 1.0),
@@ -62,7 +62,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-53c2-7665-926b-499f2f108fd2",
+            id: "01a239e6-7d87-71aa-adaf-d81fcf0b1b0d",
             components: {
                 "Name": "mannequin",
                 "Transform": (
@@ -73,10 +73,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-53c2-7665-926b-49a0372d8dd7",
+            id: "01a239e6-7d87-71aa-adaf-d82017571725",
             components: {
                 "Name": "shin_r",
-                "Parent": "01a238a6-53c2-7665-926b-49b5577063e8",
+                "Parent": "01a239e6-7d87-71aa-adaf-d835807abdc6",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -85,10 +85,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-53c2-7665-926b-49a198090959",
+            id: "01a239e6-7d87-71aa-adaf-d82129acd369",
             components: {
                 "Name": "index_l",
-                "Parent": "01a238a6-53c2-7665-926b-49aabe2e4806",
+                "Parent": "01a239e6-7d87-71aa-adaf-d82a381c457a",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -97,10 +97,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-53c2-7665-926b-49a20ec98856",
+            id: "01a239e6-7d87-71aa-adaf-d8225861d721",
             components: {
                 "Name": "shin_l",
-                "Parent": "01a238a6-53c2-7665-926b-49b3ab056af0",
+                "Parent": "01a239e6-7d87-71aa-adaf-d833a7bb8555",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -109,10 +109,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-53c2-7665-926b-49a341700413",
+            id: "01a239e6-7d87-71aa-adaf-d82397f8e896",
             components: {
                 "Name": "foot_r",
-                "Parent": "01a238a6-53c2-7665-926b-49a0372d8dd7",
+                "Parent": "01a239e6-7d87-71aa-adaf-d82017571725",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -121,10 +121,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-53c2-7665-926b-49a456ce5d60",
+            id: "01a239e6-7d87-71aa-adaf-d824e1342c41",
             components: {
                 "Name": "index_r",
-                "Parent": "01a238a6-53c2-7665-926b-49a6b8998bad",
+                "Parent": "01a239e6-7d87-71aa-adaf-d826d05c419a",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -133,10 +133,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-53c2-7665-926b-49a5f7e3d100",
+            id: "01a239e6-7d87-71aa-adaf-d825cffd5cc0",
             components: {
                 "Name": "pelvis",
-                "Parent": "01a238a6-53c2-7665-926b-49ac55e27664",
+                "Parent": "01a239e6-7d87-71aa-adaf-d82cef091c88",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -145,10 +145,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-53c2-7665-926b-49a6b8998bad",
+            id: "01a239e6-7d87-71aa-adaf-d826d05c419a",
             components: {
                 "Name": "hand_r",
-                "Parent": "01a238a6-53c2-7665-926b-49af7ce4298e",
+                "Parent": "01a239e6-7d87-71aa-adaf-d82f5ba2c4c8",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -157,10 +157,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-53c2-7665-926b-49a772501735",
+            id: "01a239e6-7d87-71aa-adaf-d827fbddc6ce",
             components: {
                 "Name": "spine_1",
-                "Parent": "01a238a6-53c2-7665-926b-49a5f7e3d100",
+                "Parent": "01a239e6-7d87-71aa-adaf-d825cffd5cc0",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -169,10 +169,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-53c2-7665-926b-49a832b00338",
+            id: "01a239e6-7d87-71aa-adaf-d8284254bf80",
             components: {
                 "Name": "foot_l",
-                "Parent": "01a238a6-53c2-7665-926b-49a20ec98856",
+                "Parent": "01a239e6-7d87-71aa-adaf-d8225861d721",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -181,7 +181,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-53c2-7665-926b-49a96d981d58",
+            id: "01a239e6-7d87-71aa-adaf-d82988b0f9db",
             components: {
                 "AnimPlayer": (
                     clip: "asset:01a238a6-4bbe-7725-b1e1-8a4811bd72cb#clip/idle",
@@ -196,7 +196,27 @@ Scene(
                     mobility: Auto,
                 ),
                 "Name": "mesh",
-                "Parent": "01a238a6-53c2-7665-926b-499f2f108fd2",
+                "Parent": "01a239e6-7d87-71aa-adaf-d81fcf0b1b0d",
+                "RigClipPlayer": (
+                    clip: "assets/anim/clips/wave.clip.ron",
+                    looping: true,
+                    speed: 1.0,
+                    time: 0.0,
+                    weight: 1.0,
+                ),
+                "RigInstance": (
+                    controls: {
+                        "look_target": Transform((
+                            rotation: (0.0, 0.0, 0.0, 1.0),
+                            scale: (1.0, 1.0, 1.0),
+                            translation: (0.6, 0.4, 1.0),
+                        )),
+                    },
+                    mode: Presentation,
+                    params: {},
+                    rig: "asset:01a238a6-4c20-7b11-8e2a-5d3f6c7a9b10",
+                    weight: 1.0,
+                ),
                 "Skinned": (
                     skin: "asset:01a238a6-4bbe-7725-b1e1-8a4811bd72cb#skin/0",
                 ),
@@ -208,10 +228,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-53c2-7665-926b-49aabe2e4806",
+            id: "01a239e6-7d87-71aa-adaf-d82a381c457a",
             components: {
                 "Name": "hand_l",
-                "Parent": "01a238a6-53c2-7665-926b-49b1ec2e4ecf",
+                "Parent": "01a239e6-7d87-71aa-adaf-d8310782475c",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -220,10 +240,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-53c2-7665-926b-49ab50247d3c",
+            id: "01a239e6-7d87-71aa-adaf-d82b819d0768",
             components: {
                 "Name": "thumb_l",
-                "Parent": "01a238a6-53c2-7665-926b-49aabe2e4806",
+                "Parent": "01a239e6-7d87-71aa-adaf-d82a381c457a",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -232,10 +252,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-53c2-7665-926b-49ac55e27664",
+            id: "01a239e6-7d87-71aa-adaf-d82cef091c88",
             components: {
                 "Name": "root",
-                "Parent": "01a238a6-53c2-7665-926b-499f2f108fd2",
+                "Parent": "01a239e6-7d87-71aa-adaf-d81fcf0b1b0d",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -244,10 +264,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-53c2-7665-926b-49ade2e9f02d",
+            id: "01a239e6-7d87-71aa-adaf-d82d02dd7ace",
             components: {
                 "Name": "spine_2",
-                "Parent": "01a238a6-53c2-7665-926b-49a772501735",
+                "Parent": "01a239e6-7d87-71aa-adaf-d827fbddc6ce",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -256,10 +276,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-53c2-7665-926b-49ae42947858",
+            id: "01a239e6-7d87-71aa-adaf-d82e1afa9ac6",
             components: {
                 "Name": "neck",
-                "Parent": "01a238a6-53c2-7665-926b-49ade2e9f02d",
+                "Parent": "01a239e6-7d87-71aa-adaf-d82d02dd7ace",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -268,10 +288,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-53c2-7665-926b-49af7ce4298e",
+            id: "01a239e6-7d87-71aa-adaf-d82f5ba2c4c8",
             components: {
                 "Name": "forearm_r",
-                "Parent": "01a238a6-53c2-7665-926b-49b2deb57068",
+                "Parent": "01a239e6-7d87-71aa-adaf-d832e095aee3",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -280,10 +300,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-53c2-7665-926b-49b0628b6a1f",
+            id: "01a239e6-7d87-71aa-adaf-d830cf3886b8",
             components: {
                 "Name": "head",
-                "Parent": "01a238a6-53c2-7665-926b-49ae42947858",
+                "Parent": "01a239e6-7d87-71aa-adaf-d82e1afa9ac6",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -292,10 +312,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-53c2-7665-926b-49b1ec2e4ecf",
+            id: "01a239e6-7d87-71aa-adaf-d8310782475c",
             components: {
                 "Name": "forearm_l",
-                "Parent": "01a238a6-53c2-7665-926b-49b4017497a0",
+                "Parent": "01a239e6-7d87-71aa-adaf-d834daac3da0",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -304,10 +324,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-53c2-7665-926b-49b2deb57068",
+            id: "01a239e6-7d87-71aa-adaf-d832e095aee3",
             components: {
                 "Name": "upper_arm_r",
-                "Parent": "01a238a6-53c2-7665-926b-49ade2e9f02d",
+                "Parent": "01a239e6-7d87-71aa-adaf-d82d02dd7ace",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -316,10 +336,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-53c2-7665-926b-49b3ab056af0",
+            id: "01a239e6-7d87-71aa-adaf-d833a7bb8555",
             components: {
                 "Name": "thigh_l",
-                "Parent": "01a238a6-53c2-7665-926b-49a5f7e3d100",
+                "Parent": "01a239e6-7d87-71aa-adaf-d825cffd5cc0",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -328,10 +348,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-53c2-7665-926b-49b4017497a0",
+            id: "01a239e6-7d87-71aa-adaf-d834daac3da0",
             components: {
                 "Name": "upper_arm_l",
-                "Parent": "01a238a6-53c2-7665-926b-49ade2e9f02d",
+                "Parent": "01a239e6-7d87-71aa-adaf-d82d02dd7ace",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -340,10 +360,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-53c2-7665-926b-49b5577063e8",
+            id: "01a239e6-7d87-71aa-adaf-d835807abdc6",
             components: {
                 "Name": "thigh_r",
-                "Parent": "01a238a6-53c2-7665-926b-49a5f7e3d100",
+                "Parent": "01a239e6-7d87-71aa-adaf-d825cffd5cc0",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -352,10 +372,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-53c2-7665-926b-49b693fe7bc1",
+            id: "01a239e6-7d87-71aa-adaf-d83649fc27fb",
             components: {
                 "Name": "thumb_r",
-                "Parent": "01a238a6-53c2-7665-926b-49a6b8998bad",
+                "Parent": "01a239e6-7d87-71aa-adaf-d826d05c419a",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),

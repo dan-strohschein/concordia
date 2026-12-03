@@ -1,0 +1,9 @@
+Sidecar(
+    id: "01a239e6-7773-72f9-954b-cc344ccd896d",
+    importer: "rig",
+    importer_version: 2,
+    settings: {},
+    sub_assets: {
+        "skeleton": "5c662dd9-ce2b-51fe-9b4e-79df5e909d2c",
+    },
+)

@@ -1,0 +1,242 @@
+Rig(
+    backward: [],
+    controls: {
+        "step_bl": (
+            animatable: true,
+            initial: Some(Vec3((0.82, 0.0, -0.5))),
+            limits: None,
+            shape: Some((
+                color: (0.2, 0.8, 0.4),
+                kind: Sphere,
+                size: 0.06,
+            )),
+            space: Root,
+            value: Vec3,
+        ),
+        "step_br": (
+            animatable: true,
+            initial: Some(Vec3((-0.82, 0.0, -0.5))),
+            limits: None,
+            shape: Some((
+                color: (1.0, 0.8, 0.1),
+                kind: Sphere,
+                size: 0.06,
+            )),
+            space: Root,
+            value: Vec3,
+        ),
+        "step_fl": (
+            animatable: true,
+            initial: Some(Vec3((0.82, 0.0, 0.5))),
+            limits: None,
+            shape: Some((
+                color: (0.1, 0.6, 1.0),
+                kind: Sphere,
+                size: 0.06,
+            )),
+            space: Root,
+            value: Vec3,
+        ),
+        "step_fr": (
+            animatable: true,
+            initial: Some(Vec3((-0.82, 0.0, 0.5))),
+            limits: None,
+            shape: Some((
+                color: (1.0, 0.3, 0.2),
+                kind: Sphere,
+                size: 0.06,
+            )),
+            space: Root,
+            value: Vec3,
+        ),
+    },
+    forward: [
+        "leg_fl",
+        "leg_fr",
+        "leg_bl",
+        "leg_br",
+    ],
+    params: {},
+    setup: [],
+    skeleton: "asset:01a238a6-4bd0-7681-a3cf-f66d8d0f1805#skin/0",
+    symmetry: None,
+    units: {
+        "bl_flat": Mul(
+            a: Control("step_bl"),
+            b: Lit(Vec3((1.0, 0.0, 1.0))),
+        ),
+        "bl_ground": Mul(
+            a: Out("bl_probe", "position"),
+            b: Lit(Vec3((0.0, 1.0, 0.0))),
+        ),
+        "bl_lift": Mul(
+            a: Control("step_bl"),
+            b: Lit(Vec3((0.0, 1.0, 0.0))),
+        ),
+        "bl_lifted": Add(
+            a: Out("bl_on_ground", "result"),
+            b: Out("bl_lift", "result"),
+        ),
+        "bl_on_ground": Add(
+            a: Out("bl_flat", "result"),
+            b: Out("bl_ground", "result"),
+        ),
+        "bl_probe": GroundProbe(
+            direction: Lit(Vec3((0.0, -1.0, 0.0))),
+            from: Out("bl_probe_from", "result"),
+            max_distance: Lit(F32(3.0)),
+        ),
+        "bl_probe_from": Add(
+            a: Out("bl_flat", "result"),
+            b: Lit(Vec3((0.0, 1.5, 0.0))),
+        ),
+        "bl_target": Add(
+            a: Out("bl_lifted", "result"),
+            b: Lit(Vec3((0.0, 0.1, 0.0))),
+        ),
+        "br_flat": Mul(
+            a: Control("step_br"),
+            b: Lit(Vec3((1.0, 0.0, 1.0))),
+        ),
+        "br_ground": Mul(
+            a: Out("br_probe", "position"),
+            b: Lit(Vec3((0.0, 1.0, 0.0))),
+        ),
+        "br_lift": Mul(
+            a: Control("step_br"),
+            b: Lit(Vec3((0.0, 1.0, 0.0))),
+        ),
+        "br_lifted": Add(
+            a: Out("br_on_ground", "result"),
+            b: Out("br_lift", "result"),
+        ),
+        "br_on_ground": Add(
+            a: Out("br_flat", "result"),
+            b: Out("br_ground", "result"),
+        ),
+        "br_probe": GroundProbe(
+            direction: Lit(Vec3((0.0, -1.0, 0.0))),
+            from: Out("br_probe_from", "result"),
+            max_distance: Lit(F32(3.0)),
+        ),
+        "br_probe_from": Add(
+            a: Out("br_flat", "result"),
+            b: Lit(Vec3((0.0, 1.5, 0.0))),
+        ),
+        "br_target": Add(
+            a: Out("br_lifted", "result"),
+            b: Lit(Vec3((0.0, 0.1, 0.0))),
+        ),
+        "fl_flat": Mul(
+            a: Control("step_fl"),
+            b: Lit(Vec3((1.0, 0.0, 1.0))),
+        ),
+        "fl_ground": Mul(
+            a: Out("fl_probe", "position"),
+            b: Lit(Vec3((0.0, 1.0, 0.0))),
+        ),
+        "fl_lift": Mul(
+            a: Control("step_fl"),
+            b: Lit(Vec3((0.0, 1.0, 0.0))),
+        ),
+        "fl_lifted": Add(
+            a: Out("fl_on_ground", "result"),
+            b: Out("fl_lift", "result"),
+        ),
+        "fl_on_ground": Add(
+            a: Out("fl_flat", "result"),
+            b: Out("fl_ground", "result"),
+        ),
+        "fl_probe": GroundProbe(
+            direction: Lit(Vec3((0.0, -1.0, 0.0))),
+            from: Out("fl_probe_from", "result"),
+            max_distance: Lit(F32(3.0)),
+        ),
+        "fl_probe_from": Add(
+            a: Out("fl_flat", "result"),
+            b: Lit(Vec3((0.0, 1.5, 0.0))),
+        ),
+        "fl_target": Add(
+            a: Out("fl_lifted", "result"),
+            b: Lit(Vec3((0.0, 0.1, 0.0))),
+        ),
+        "fr_flat": Mul(
+            a: Control("step_fr"),
+            b: Lit(Vec3((1.0, 0.0, 1.0))),
+        ),
+        "fr_ground": Mul(
+            a: Out("fr_probe", "position"),
+            b: Lit(Vec3((0.0, 1.0, 0.0))),
+        ),
+        "fr_lift": Mul(
+            a: Control("step_fr"),
+            b: Lit(Vec3((0.0, 1.0, 0.0))),
+        ),
+        "fr_lifted": Add(
+            a: Out("fr_on_ground", "result"),
+            b: Out("fr_lift", "result"),
+        ),
+        "fr_on_ground": Add(
+            a: Out("fr_flat", "result"),
+            b: Out("fr_ground", "result"),
+        ),
+        "fr_probe": GroundProbe(
+            direction: Lit(Vec3((0.0, -1.0, 0.0))),
+            from: Out("fr_probe_from", "result"),
+            max_distance: Lit(F32(3.0)),
+        ),
+        "fr_probe_from": Add(
+            a: Out("fr_flat", "result"),
+            b: Lit(Vec3((0.0, 1.5, 0.0))),
+        ),
+        "fr_target": Add(
+            a: Out("fr_lifted", "result"),
+            b: Lit(Vec3((0.0, 0.1, 0.0))),
+        ),
+        "leg_bl": FabrikIk(
+            chain: [
+                "leg_bl_upper",
+                "leg_bl_lower",
+                "leg_bl_foot",
+            ],
+            max_iterations: 16,
+            target: Out("bl_target", "result"),
+            tolerance: 0.001,
+            weight: Lit(F32(1.0)),
+        ),
+        "leg_br": FabrikIk(
+            chain: [
+                "leg_br_upper",
+                "leg_br_lower",
+                "leg_br_foot",
+            ],
+            max_iterations: 16,
+            target: Out("br_target", "result"),
+            tolerance: 0.001,
+            weight: Lit(F32(1.0)),
+        ),
+        "leg_fl": FabrikIk(
+            chain: [
+                "leg_fl_upper",
+                "leg_fl_lower",
+                "leg_fl_foot",
+            ],
+            max_iterations: 16,
+            target: Out("fl_target", "result"),
+            tolerance: 0.001,
+            weight: Lit(F32(1.0)),
+        ),
+        "leg_fr": FabrikIk(
+            chain: [
+                "leg_fr_upper",
+                "leg_fr_lower",
+                "leg_fr_foot",
+            ],
+            max_iterations: 16,
+            target: Out("fr_target", "result"),
+            tolerance: 0.001,
+            weight: Lit(F32(1.0)),
+        ),
+    },
+    version: 1,
+)

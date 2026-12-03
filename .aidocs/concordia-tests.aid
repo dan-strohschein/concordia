@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Shared helpers for Concordia's cross-crate and gate tests
-@depends [concordia-api, concordia-app, concordia-assets, concordia-cloth, concordia-cluster, concordia-gen, concordia-gen/glb, concordia-gen/mesh, concordia-pathtrace, concordia-perf, concordia-reflect, concordia-render, concordia-render-types, concordia-render/sparx, concordia-render/vsm, concordia-replay, concordia-rhi, concordia-rhi-select, concordia-scene, concordia-sparx, concordia-sparx/codegen, concordia-sparx/engine, concordia-studio, concordia-terra, concordia-testkit]
+@depends [concordia-anim, concordia-api, concordia-app, concordia-assets, concordia-cloth, concordia-cluster, concordia-gen, concordia-gen/glb, concordia-gen/mesh, concordia-pathtrace, concordia-perf, concordia-reflect, concordia-render, concordia-render-types, concordia-render/sparx, concordia-render/vsm, concordia-replay, concordia-rhi, concordia-rhi-select, concordia-rig, concordia-rig/engine, concordia-scene, concordia-sparx, concordia-sparx/codegen, concordia-sparx/engine, concordia-studio, concordia-terra, concordia-testkit]
 @env
   CARGO: str — read by ensure_built, build, test
   CARGO_MANIFEST_DIR: str — read by canyon::project, perf_scene, repo_root, quarry::project, sparx::project
@@ -550,6 +550,49 @@
 
 ---
 
+@const RIGS
+@purpose The rigs, one per character plus the crowd's
+@type [str; 5]
+@source_file tests/src/rig_content.rs
+@source_line 19
+
+---
+
+@const CLIPS
+@purpose The control clips: the mannequin's wave (12.11), the strider's walk and the reed's drift
+@type [str; 3]
+@source_file tests/src/rig_content.rs
+@source_line 28
+
+---
+
+@const POSES
+@purpose The hand pose library (12.12).
+@type str
+@value "assets/anim/poses/hand.poselib.ron"
+@source_file tests/src/rig_content.rs
+@source_line 35
+
+---
+
+@const STRIDER_LEGS
+@purpose The strider's legs, in the order their swings start (a quarter cycle apart)
+@type [str; 4]
+@value ["fl", "br", "fr", "bl"]
+@source_file tests/src/rig_content.rs
+@source_line 38
+
+---
+
+@const GAIT
+@purpose The strider's gait: frames per cycle (at 30 fps), stance frames, stride (m), lift (m)
+@type (u32, u32, f32, f32)
+@value (32, 24, 0.3, 0.08)
+@source_file tests/src/rig_content.rs
+@source_line 41
+
+---
+
 @const CHARACTERS
 @purpose The characters' folder in the example project
 @type str
@@ -608,7 +651,16 @@
 @type str
 @value "tool:m12-gate"
 @source_file tests/src/rig_gate.rs
-@source_line 14
+@source_line 21
+
+---
+
+@const MANNEQUIN_SKIN
+@purpose The mannequin's skin
+@type str
+@value "asset:01a238a6-4bbe-7725-b1e1-8a4811bd72cb#skin/0"
+@source_file tests/src/rig_gate.rs
+@source_line 49
 
 ---
 
@@ -616,7 +668,7 @@
 @purpose The five gate scenes
 @type [GateScene; 5]
 @source_file tests/src/rig_gate.rs
-@source_line 38
+@source_line 52
 
 ---
 
@@ -850,7 +902,7 @@
 @sig (mut self, r: Renderer, world: RenderWorld, view: View, size: (u32, u32), frames: usize) -> dict[str, [f64]]
 @calls [concordia-render.Renderer.render_with, concordia-render.Renderer.stats, concordia-render.pass_times]
 @source_file tests/src/canyon.rs
-@source_line 191
+@source_line 192
 
 ---
 
@@ -859,7 +911,7 @@
 @sig (mut self, r: Renderer, scene: PerfScene, frames: u32, keep: [u32]) -> Ride
 @calls [concordia-render.RenderWorld.extract, Canyon.render, canyon::view, concordia-render.Renderer.stats]
 @source_file tests/src/canyon.rs
-@source_line 236
+@source_line 238
 
 ---
 
@@ -868,7 +920,7 @@
 @sig (mut self, r: Renderer, scene: PerfScene, frames: u32, keep: [u32]) -> dict[u32, Image]
 @calls [concordia-render.RenderWorld.extract, Canyon.render, canyon::view]
 @source_file tests/src/canyon.rs
-@source_line 250
+@source_line 252
 
 ---
 
@@ -882,7 +934,7 @@
   without_meshlets: [str] — The meshes (one entry per instance) that have no meshlets
 @implements [Debug, Clone, Default, PartialEq, Eq]
 @source_file tests/src/canyon.rs
-@source_line 266
+@source_line 268
 
 ---
 
@@ -894,7 +946,7 @@
   images: dict[u32, Image] — The kept frames' images
 @implements [Debug, Default]
 @source_file tests/src/canyon.rs
-@source_line 279
+@source_line 281
 
 ---
 
@@ -1631,16 +1683,18 @@
 
 @type rig_gate::GateScene
 @kind struct
-@purpose One gate scene: its file stem, the character in it, the character's bones and how many skinned entities it holds
+@purpose One gate scene: its file stem, the character in it, the character's bones, how many skinned entities it holds, the...
 @fields
   file: str — `scenes/<file>.scene.ron`.
   character: str — The character (`assets/characters/<character>.glb`).
   bones: usize — The character's bone count
   skinned: usize — Skinned entities in the scene
+  skin: str — The character's skin, as its committed sidecar names it
+  rig: str — The rig on its characters (project-relative)
 @methods path
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file tests/src/rig_gate.rs
-@source_line 19
+@source_line 26
 
 ---
 
@@ -1648,55 +1702,82 @@
 @purpose The project-relative scene path
 @sig (self) -> str
 @source_file tests/src/rig_gate.rs
-@source_line 32
+@source_line 43
 
 ---
 
 @type RigGate
 @kind struct
-@purpose An engine on a fresh copy of the example, with one session as [`ACTOR`]
+@purpose An engine on a project folder, with one session as [`ACTOR`]
 @fields
-  dir: TempDir
   engine: Engine
   session: SessionId
-@methods open, root, ok, scene, rows, missing_methods
+  root: PathBuf
+  dir: TempDir? — The copy the engine works in, removed after it (fields drop in order)
+@methods open, open_in, root, engine, ok, call, scene, rows, character, step, bone_world, capture, assets, skeleton, clip, bound
 @source_file tests/src/rig_gate.rs
-@source_line 72
+@source_line 118
 
 ---
 
 @fn RigGate.open
-@purpose Copies `examples/m12-rig` (no engine state) and opens it headless
+@purpose An engine on a fresh copy of the example, on the default thread count
 @sig () -> RigGate
-@calls [copy_project, rig_fixtures::project, concordia-app.Project.load, concordia-app.Project.engine_config, concordia-api.Engine.new, concordia-api.Engine.open_session, RigGate.ok]
+@calls [project_copy, RigGate.open_in]
 @source_file tests/src/rig_gate.rs
-@source_line 80
+@source_line 128
+
+---
+
+@fn RigGate.open_in
+@purpose An engine on the project at `root` (which outlives it) at `threads` (default if none)
+@sig (root: Path, threads: usize?) -> RigGate
+@calls [rig_gate::project, concordia-app.Project.engine_config, concordia-api.Engine.new, concordia-api.Engine.open_session, RigGate.ok]
+@source_file tests/src/rig_gate.rs
+@source_line 136
 
 ---
 
 @fn RigGate.root
-@purpose The copy's folder
+@purpose The project's folder
 @sig (self) -> Path
 @source_file tests/src/rig_gate.rs
-@source_line 101
+@source_line 161
+
+---
+
+@fn RigGate.engine
+@purpose The engine
+@sig (mut self) -> Engine
+@source_file tests/src/rig_gate.rs
+@source_line 166
 
 ---
 
 @fn RigGate.ok
 @purpose Calls `method`, panicking with its error
 @sig (mut self, method: str, params: Value) -> Value
+@calls [RigGate.call]
+@source_file tests/src/rig_gate.rs
+@source_line 171
+
+---
+
+@fn RigGate.call
+@purpose Calls `method`
+@sig (mut self, method: str, params: Value) -> Value ! ApiError
 @calls [concordia-api.Engine.call]
 @source_file tests/src/rig_gate.rs
-@source_line 106
+@source_line 177
 
 ---
 
 @fn RigGate.scene
 @purpose Opens `scene`, discarding the open one (play stopped first)
 @sig (mut self, scene: GateScene) -> None
-@calls [concordia-api.Engine.call, RigGate.ok]
+@calls [RigGate.call, RigGate.ok]
 @source_file tests/src/rig_gate.rs
-@source_line 113
+@source_line 182
 
 ---
 
@@ -1705,16 +1786,79 @@
 @sig (mut self, world: str, with: [str]) -> [Value]
 @calls [RigGate.ok]
 @source_file tests/src/rig_gate.rs
-@source_line 119
+@source_line 188
 
 ---
 
-@fn RigGate.missing_methods
-@purpose The methods of `methods` this engine doesn't have
-@sig (self, methods: [str]) -> [str]
-@calls [concordia-api.Engine.methods, concordia-api.MethodRegistry.get]
+@fn RigGate.character
+@purpose The id of the open scene's first skinned entity in `world`
+@sig (mut self, world: str) -> Value
+@calls [RigGate.rows]
 @source_file tests/src/rig_gate.rs
-@source_line 137
+@source_line 206
+
+---
+
+@fn RigGate.step
+@purpose Runs `ticks` more ticks; the play world's hash
+@sig (mut self, ticks: u32) -> str
+@calls [RigGate.ok]
+@source_file tests/src/rig_gate.rs
+@source_line 214
+
+---
+
+@fn RigGate.bone_world
+@purpose Bone `bone`'s world transform in `world`, from `anim.inspect`.
+@sig (mut self, entity: Value, bone: str) -> Vec3
+@calls [RigGate.ok]
+@source_file tests/src/rig_gate.rs
+@source_line 222
+
+---
+
+@fn RigGate.capture
+@purpose The play world's capture through the scene camera (`width` × `height`)
+@sig (mut self, width: u32, height: u32) -> RgbaImage
+@calls [RigGate.ok, concordia-testkit.RgbaImage.from_png]
+@source_file tests/src/rig_gate.rs
+@source_line 232
+
+---
+
+@fn RigGate.assets
+@purpose The asset database (imports as the engine does)
+@sig (mut self) -> AssetDb
+@calls [concordia-api.Engine.state_mut]
+@source_file tests/src/rig_gate.rs
+@source_line 245
+
+---
+
+@fn RigGate.skeleton
+@purpose Skeleton `skin` as the engine loads it
+@sig (mut self, skin: str) -> Skeleton
+@calls [concordia-api.Engine.registry_and_state_mut, concordia-anim.load_skeleton]
+@source_file tests/src/rig_gate.rs
+@source_line 252
+
+---
+
+@fn RigGate.clip
+@purpose The skeleton clip `clip` (an `asset:` ref with its sub-asset)
+@sig (mut self, clip: str) -> ClipData
+@calls [RigGate.assets, concordia-assets.AssetDb.load]
+@source_file tests/src/rig_gate.rs
+@source_line 260
+
+---
+
+@fn RigGate.bound
+@purpose Rig file `path` as it now stands, bound to `skin` with the project's units
+@sig (mut self, path: str, skin: str) -> BoundRig
+@calls [rig_gate::units, concordia-rig.read_rig_with, RigGate.skeleton, concordia-rig/engine.BoundRig.compile]
+@source_file tests/src/rig_gate.rs
+@source_line 268
 
 ---
 
@@ -2384,7 +2528,7 @@
 @purpose Keeps frame `i` of sequence `name` for a review page when `CONCORDIA_REVIEW_DIR` is set (binary PPM; `ffmpeg` turns...
 @sig (name: str, i: u32, image: Image) -> None
 @source_file tests/src/canyon.rs
-@source_line 288
+@source_line 290
 
 ---
 
@@ -2393,7 +2537,7 @@
 @sig (scene: PerfScene, i: u32, frames: u32) -> View
 @calls [concordia-perf.PerfScene.pose]
 @source_file tests/src/canyon.rs
-@source_line 300
+@source_line 302
 
 ---
 
@@ -2402,7 +2546,7 @@
 @sig (mask: CapsMask, culling: Culling) -> Renderer?
 @calls [concordia-rhi-select.choose_from_env, concordia-rhi-select.new_headless_masked, concordia-testkit.device_required, concordia-testkit.shader_compiler, concordia-render.Renderer.new, concordia-render.Renderer.set_culling]
 @source_file tests/src/canyon.rs
-@source_line 315
+@source_line 317
 
 ---
 
@@ -2411,7 +2555,7 @@
 @sig () -> [CapsMask]
 @calls [renderer, concordia-render.Culling.default, raster_path]
 @source_file tests/src/canyon.rs
-@source_line 337
+@source_line 339
 
 ---
 
@@ -2420,7 +2564,7 @@
 @sig (r: Renderer) -> RasterPath
 @calls [concordia-render.Renderer.device, concordia-rhi.Device.caps]
 @source_file tests/src/canyon.rs
-@source_line 355
+@source_line 357
 
 ---
 
@@ -2428,7 +2572,7 @@
 @purpose `m` without the draw-command counts, which differ between the two paths by design
 @sig (m: MeshletCounts) -> MeshletCounts
 @source_file tests/src/canyon.rs
-@source_line 364
+@source_line 366
 
 ---
 
@@ -2436,7 +2580,7 @@
 @purpose The first frame and the two counts where `a` and `b` differ, if any
 @sig (a: [MeshletCounts], b: [MeshletCounts]) -> str?
 @source_file tests/src/canyon.rs
-@source_line 373
+@source_line 375
 
 ---
 
@@ -2503,7 +2647,7 @@
 @purpose Repository root (the parent of this package)
 @sig () -> PathBuf
 @source_file tests/src/lib.rs
-@source_line 26
+@source_line 27
 
 ---
 
@@ -2512,7 +2656,7 @@
 @sig () -> bool
 @calls [concordia-rhi-select.choose_from_env, concordia-rhi-select.new_headless, concordia-testkit.device_required]
 @source_file tests/src/lib.rs
-@source_line 37
+@source_line 38
 
 ---
 
@@ -2521,7 +2665,7 @@
 @sig (relative: str) -> str
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 53
+@source_line 54
 
 ---
 
@@ -2530,7 +2674,7 @@
 @sig (relative: str) -> Table
 @calls [read_repo_file]
 @source_file tests/src/lib.rs
-@source_line 60
+@source_line 61
 
 ---
 
@@ -2539,7 +2683,7 @@
 @sig () -> [str]
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 66
+@source_line 67
 
 ---
 
@@ -2548,7 +2692,7 @@
 @sig (name: str, to: Path) -> None ! io.Error
 @calls [copy_project, repo_root]
 @source_file tests/src/lib.rs
-@source_line 82
+@source_line 83
 
 ---
 
@@ -2556,7 +2700,7 @@
 @purpose Copies the project at `from` into `to`, skipping engine state (`.concordia/`).
 @sig (from: Path, to: Path) -> None ! io.Error
 @source_file tests/src/lib.rs
-@source_line 91
+@source_line 92
 
 ---
 
@@ -2564,7 +2708,7 @@
 @purpose Gate test-binary prefix for a milestone: `M-1` → `m_minus1`, `M3` → `m3`
 @sig (milestone: str) -> str ! str
 @source_file tests/src/lib.rs
-@source_line 110
+@source_line 111
 
 ---
 
@@ -2573,7 +2717,7 @@
 @sig (name: str) -> PathBuf ! str
 @calls [fixture_path]
 @source_file tests/src/lib.rs
-@source_line 125
+@source_line 126
 
 ---
 
@@ -2582,7 +2726,7 @@
 @sig (name: str) -> PathBuf ! str
 @calls [fixture_path]
 @source_file tests/src/lib.rs
-@source_line 137
+@source_line 138
 
 ---
 
@@ -2591,7 +2735,7 @@
 @sig (name: str, env: str, default: str, extension: str, recipe: str) -> PathBuf ! str
 @calls [repo_root]
 @source_file tests/src/lib.rs
-@source_line 148
+@source_line 149
 
 ---
 
@@ -3109,6 +3253,82 @@
 
 ---
 
+@fn strider_speed
+@purpose The strider's walking speed (m/s along +Z): a stance foot moves back by the stride while the body moves forward by...
+@sig () -> f32
+@source_file tests/src/rig_content.rs
+@source_line 45
+
+---
+
+@fn rig_content::units
+@purpose The project's own rig units (the crane's coupling, version 1)
+@sig () -> [CustomUnit]
+@source_file tests/src/rig_content.rs
+@source_line 51
+
+---
+
+@fn key
+@purpose A linear key
+@sig (frame: u32, value: f32) -> Key
+@source_file tests/src/rig_content.rs
+@source_line 56
+
+---
+
+@fn foot
+@purpose One strider foot over a cycle, `u` frames after its stance starts: (z offset, lift)
+@sig (u: f32) -> (f32, f32)
+@source_file tests/src/rig_content.rs
+@source_line 66
+
+---
+
+@fn strider_walk
+@purpose The strider's walk: each `step_<leg>` control's z and lift keyed at the gait's corners
+@sig (rig: str) -> Clip
+@calls [foot, key, control_clip]
+@source_file tests/src/rig_content.rs
+@source_line 78
+
+---
+
+@fn reed_drift
+@purpose The reed's target drifting round a 0.7 m circle at 2.3 m, bobbing twice a loop (4 s)
+@sig (rig: str) -> Clip
+@calls [control_clip]
+@source_file tests/src/rig_content.rs
+@source_line 98
+
+---
+
+@fn control_clip
+@purpose A looping 30 fps control clip on `rig` with `curves`
+@sig (rig: str, frames: u32, curves: dict[str, [Key]]) -> Clip
+@source_file tests/src/rig_content.rs
+@source_line 125
+
+---
+
+@fn write_clip_file
+@purpose Writes `clip` to `project/path` as canonical text
+@sig (project: Path, path: str, clip: Clip) -> None ! str
+@calls [concordia-anim.write_clip]
+@source_file tests/src/rig_content.rs
+@source_line 143
+
+---
+
+@fn canonicalize
+@purpose Rewrites `project/path` (a rig, clip or pose library) in canonical form
+@sig (project: Path, path: str) -> None ! str
+@calls [concordia-rig.read_rig_shape, concordia-rig.write_rig, concordia-anim.read_clip, concordia-anim.write_clip, concordia-rig.read_pose_library, concordia-rig.write_pose_library]
+@source_file tests/src/rig_content.rs
+@source_line 149
+
+---
+
 @fn rig_fixtures::project
 @purpose The example project, `examples/m12-rig`
 @sig () -> PathBuf
@@ -3271,29 +3491,55 @@
 
 ---
 
-@fn missing_files
-@purpose The project-relative files of `files` that the example doesn't have
-@sig (files: [str]) -> [str]
-@calls [rig_fixtures::project]
+@fn scene
+@purpose The gate scene `file`
+@sig (file: str) -> GateScene
 @source_file tests/src/rig_gate.rs
-@source_line 147
+@source_line 96
 
 ---
 
-@fn missing_repo_files
-@purpose The repository files of `files` (repo-relative) that don't exist
-@sig (files: [str]) -> [str]
-@calls [repo_root]
+@fn project_copy
+@purpose A fresh copy of `examples/m12-rig` (no engine state)
+@sig () -> TempDir
+@calls [copy_project, rig_fixtures::project]
 @source_file tests/src/rig_gate.rs
-@source_line 157
+@source_line 104
 
 ---
 
-@fn require
-@purpose Asserts gate item `item` lacks none of `methods` and `files`, naming what it lacks
-@sig (item: str, methods: [str], files: [str]) -> None
+@fn rig_gate::project
+@purpose The project at `root` with the gate's custom unit on `[rig]`
+@sig (root: Path) -> Project
+@calls [concordia-app.Project.load, concordia-app.Project.with_rig_units, rig_content::units]
 @source_file tests/src/rig_gate.rs
-@source_line 167
+@source_line 111
+
+---
+
+@fn rig_gate::units
+@purpose The project's units as a catalogue
+@sig () -> UnitRegistry
+@calls [rig_content::units]
+@source_file tests/src/rig_gate.rs
+@source_line 279
+
+---
+
+@fn component_space
+@purpose Every bone of `pose` in the skeleton's component space: (position, rotation)
+@sig (skeleton: Skeleton, pose: Pose) -> [(Vec3, Quat)]
+@calls [concordia-anim.Skeleton.model_space]
+@source_file tests/src/rig_gate.rs
+@source_line 288
+
+---
+
+@fn all_finite
+@purpose Whether every number in `value` (a JSON tree) is finite (JSON has no NaN: a non-finite float would serialize as...
+@sig (value: Value) -> bool
+@source_file tests/src/rig_gate.rs
+@source_line 305
 
 ---
 

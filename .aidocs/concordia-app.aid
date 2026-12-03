@@ -972,7 +972,8 @@
   manifest: Manifest — `concordia.toml` (defaults if the file is absent)
   caps_mask: CapsMask? — Features hidden from the devices the modules open (`None`: `CONCORDIA_CAPS_MASK`'s); set by `with_caps_mask` [src: crates/concordia-app/src/project.rs:34-35]
   watch_files: bool — Whether `[assets]` watches the project's files (`with_file_watching`; on in `concordia run`, headless and MCP, off by default)
-@methods load, with_file_watching, with_caps_mask, engine_config, engine_config_for, input_map, main_camera_ev100, closure_budget, backend_choice, render_backend, render_backend_with, modules, modules_for, audio_settings, audio_module, scripts_config
+  rig_units: RigUnits — (private) the project's own Rust rig units, set by `with_rig_units` (M12 12.15)
+@methods load, with_file_watching, with_rig_units, with_caps_mask, engine_config, engine_config_for, input_map, main_camera_ev100, closure_budget, backend_choice, render_backend, render_backend_with, modules, modules_for, audio_settings, audio_module, scripts_config
 @implements [Debug, Clone]
 @source_file crates/concordia-app/src/project.rs
 @notes Both fields are `pub`, so a manifest changed after `load` skips load's checks (e.g. Project.closure_budget then silently drops an invalid budget) [src: crates/concordia-app/src/project.rs:31-33, crates/concordia-app/src/project.rs:154]
@@ -987,6 +988,15 @@
 @source_line 92
 @errors AppError::Manifest — read error other than NotFound; TOML/serde error (including unknown keys); a path that escapes; closure_budget outside 1..=8 [src: crates/concordia-app/src/project.rs:64-80]
 @post Reads no other files; referenced files (input map, buses, scene) are read later, when modules are built
+
+---
+
+@fn Project.with_rig_units
+@purpose The project with `units` (its own Rust `RigUnit`s, R5) registered on `[rig]`'s module, so its importer, clip baker, pose and view sources, methods and fingerprints all see them (M12 12.15)
+@sig (self, units: impl IntoIterator<Item = CustomUnit>) -> Project
+@source_file crates/concordia-app/src/project.rs
+@source_line 238
+@errors A name registered twice fails when the modules are built: `engine_config`/`modules_for` return AppError::Manifest naming the unit [src: crates/concordia-app/src/project.rs:263-267]
 
 ---
 

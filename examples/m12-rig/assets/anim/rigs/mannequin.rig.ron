@@ -13,6 +13,7 @@ Rig(
         "thumb_l_from_bone",
         "index_r_from_bone",
         "thumb_r_from_bone",
+        "look_reset",
     ],
     controls: {
         "foot_l_ik": (
@@ -119,6 +120,22 @@ Rig(
             space: Bone("root"),
             value: Vec3,
         ),
+        "look_target": (
+            animatable: true,
+            initial: Some(Transform((
+                rotation: (0.0, 0.0, 0.0, 1.0),
+                scale: (1.0, 1.0, 1.0),
+                translation: (0.0, 0.33, 1.0),
+            ))),
+            limits: None,
+            shape: Some((
+                color: (0.9, 0.2, 0.9),
+                kind: Diamond,
+                size: 0.08,
+            )),
+            space: Bone("spine_2"),
+            value: Transform,
+        ),
         "pelvis_fk": (
             animatable: true,
             initial: None,
@@ -196,6 +213,7 @@ Rig(
         "forearm_r",
         "leg_l",
         "leg_r",
+        "head_look",
         "index_l_curl",
         "thumb_l_curl",
         "index_r_curl",
@@ -256,6 +274,22 @@ Rig(
             bone: "forearm_r",
             control: "forearm_r_fk",
         ),
+        "head_look": LookAt(
+            aim_axis: PosZ,
+            chain: [
+                "spine_2",
+                "neck",
+                "head",
+            ],
+            limit_deg: Lit(F32(70.0)),
+            target: Control("look_target"),
+            up_axis: PosY,
+            weights: [
+                0.2,
+                0.3,
+                0.5,
+            ],
+        ),
         "index_l_curl": SetBone(
             bone: "index_l",
             propagate: true,
@@ -304,6 +338,18 @@ Rig(
             tip: "foot_r",
             weight: Param("ik_weight"),
         ),
+        "look_ahead": Compose(
+            child: Lit(Transform((
+                rotation: (0.0, 0.0, 0.0, 1.0),
+                scale: (1.0, 1.0, 1.0),
+                translation: (0.0, 0.33, 1.0),
+            ))),
+            parent: Out("torso", "transform"),
+        ),
+        "look_reset": SetControl(
+            control: "look_target",
+            value: Out("look_ahead", "result"),
+        ),
         "pelvis": SetBone(
             bone: "pelvis",
             propagate: true,
@@ -336,6 +382,10 @@ Rig(
         "thumb_r_from_bone": SetControlFromBone(
             bone: "thumb_r",
             control: "thumb_r",
+        ),
+        "torso": GetBone(
+            bone: "spine_2",
+            space: Component,
         ),
         "upper_arm_l": SetBone(
             bone: "upper_arm_l",

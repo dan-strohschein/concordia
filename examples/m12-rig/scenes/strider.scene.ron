@@ -1,18 +1,18 @@
 // Concordia scene, format 1. Canonical form: `concordia fmt` rewrites this file.
 Scene(
     format: 1,
-    id: "01a238a6-5a94-7683-9961-7ee7bc949720",
+    id: "01a239e6-8463-75b6-9ff1-8acfe287bb0b",
     name: "Strider",
     entities: [
         Entity(
-            id: "01a238a6-5a94-7683-9961-7ee824c44acb",
+            id: "01a239e6-8463-75b6-9ff1-8ad06a37628b",
             components: {
                 "Collider": (
                     is_sensor: false,
                     layer: 0,
                     offset: (0.0, 0.0, 0.0),
                     shape: Box(
-                        half_extents: (0.5, 0.5, 0.5),
+                        half_extents: (8.0, 0.05, 8.0),
                     ),
                 ),
                 "MeshRenderer": (
@@ -40,14 +40,14 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-5cc5-73e9-9ef1-e598db5ac136",
+            id: "01a239e6-86a9-75e8-9d2b-24d268b11a84",
             components: {
                 "Collider": (
                     is_sensor: false,
                     layer: 0,
                     offset: (0.0, 0.0, 0.0),
                     shape: Box(
-                        half_extents: (0.5, 0.5, 0.5),
+                        half_extents: (1.5, 0.04, 0.4),
                     ),
                 ),
                 "MeshRenderer": (
@@ -75,14 +75,14 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-5e98-7104-812c-c61d7c42b1f8",
+            id: "01a239e6-884d-7405-985e-8b71f58f6626",
             components: {
                 "Collider": (
                     is_sensor: false,
                     layer: 0,
                     offset: (0.0, 0.0, 0.0),
                     shape: Box(
-                        half_extents: (0.5, 0.5, 0.5),
+                        half_extents: (1.5, 0.08, 0.4),
                     ),
                 ),
                 "MeshRenderer": (
@@ -110,14 +110,14 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-60f6-74b9-8f7e-367e15e55761",
+            id: "01a239e6-8962-7648-8b58-823e59d1f45f",
             components: {
                 "Collider": (
                     is_sensor: false,
                     layer: 0,
                     offset: (0.0, 0.0, 0.0),
                     shape: Box(
-                        half_extents: (0.5, 0.5, 0.5),
+                        half_extents: (1.5, 0.12, 0.4),
                     ),
                 ),
                 "MeshRenderer": (
@@ -145,14 +145,14 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-6339-7060-b94f-9910371c0fdd",
+            id: "01a239e6-8ae3-770d-b7a6-bfb10fdb827a",
             components: {
                 "Collider": (
                     is_sensor: false,
                     layer: 0,
                     offset: (0.0, 0.0, 0.0),
                     shape: Box(
-                        half_extents: (0.5, 0.5, 0.5),
+                        half_extents: (1.5, 0.16, 0.4),
                     ),
                 ),
                 "MeshRenderer": (
@@ -180,7 +180,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-6611-76e5-add9-01093329f0e5",
+            id: "01a239e6-8c51-77bd-8cbc-4cc88143c3f9",
             components: {
                 "DirectionalLight": (
                     angular_radius: 0.0,
@@ -197,7 +197,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-68e2-73ce-8972-879de9b3fa7d",
+            id: "01a239e6-8d62-71d6-8970-7e8a859f1bfd",
             components: {
                 "Camera": (
                     clear: (0.0, 0.0, 0.0, 1.0),
@@ -220,7 +220,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-6bd9-7210-8f1a-bd0d1e9a8776",
+            id: "01a239e6-8e2d-75e9-b3f1-6c54c43571e9",
             components: {
                 "Name": "strider",
                 "Transform": (
@@ -231,10 +231,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-6bd9-7210-8f1a-bd0e881b6993",
+            id: "01a239e6-8e2d-75e9-b3f1-6c558c3a19f1",
             components: {
                 "Name": "leg_fl_lower",
-                "Parent": "01a238a6-6bd9-7210-8f1a-bd12d77bbc9f",
+                "Parent": "01a239e6-8e2d-75e9-b3f1-6c59c212453c",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -243,10 +243,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-6bd9-7210-8f1a-bd0fa0b22a1d",
+            id: "01a239e6-8e2d-75e9-b3f1-6c56858fcb0a",
             components: {
                 "Name": "leg_bl_upper",
-                "Parent": "01a238a6-6bd9-7210-8f1a-bd16a1090c51",
+                "Parent": "01a239e6-8e2d-75e9-b3f1-6c5d316eadfb",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -255,7 +255,7 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-6bd9-7210-8f1a-bd10a0904444",
+            id: "01a239e6-8e2d-75e9-b3f1-6c574c79aafe",
             components: {
                 "MeshRenderer": (
                     cast_shadows: true,
@@ -264,7 +264,21 @@ Scene(
                     mobility: Auto,
                 ),
                 "Name": "mesh",
-                "Parent": "01a238a6-6bd9-7210-8f1a-bd0d1e9a8776",
+                "Parent": "01a239e6-8e2d-75e9-b3f1-6c54c43571e9",
+                "RigClipPlayer": (
+                    clip: "assets/anim/clips/strider_walk.clip.ron",
+                    looping: true,
+                    speed: 1.0,
+                    time: 0.0,
+                    weight: 1.0,
+                ),
+                "RigInstance": (
+                    controls: {},
+                    mode: Simulation,
+                    params: {},
+                    rig: "asset:01a239e6-776d-752f-8012-5bc3ac114557",
+                    weight: 1.0,
+                ),
                 "Skinned": (
                     skin: "asset:01a238a6-4bd0-7681-a3cf-f66d8d0f1805#skin/0",
                 ),
@@ -273,13 +287,17 @@ Scene(
                     scale: (1.0, 1.0, 1.0),
                     translation: (0.0, 0.0, 0.0),
                 ),
+                "Velocity": (
+                    angular: (0.0, 0.0, 0.0),
+                    linear: (0.0, 0.0, 0.375),
+                ),
             },
         ),
         Entity(
-            id: "01a238a6-6bd9-7210-8f1a-bd11e2df99e6",
+            id: "01a239e6-8e2d-75e9-b3f1-6c58e1fa9f9c",
             components: {
                 "Name": "leg_bl_lower",
-                "Parent": "01a238a6-6bd9-7210-8f1a-bd0fa0b22a1d",
+                "Parent": "01a239e6-8e2d-75e9-b3f1-6c56858fcb0a",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -288,10 +306,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-6bd9-7210-8f1a-bd12d77bbc9f",
+            id: "01a239e6-8e2d-75e9-b3f1-6c59c212453c",
             components: {
                 "Name": "leg_fl_upper",
-                "Parent": "01a238a6-6bd9-7210-8f1a-bd16a1090c51",
+                "Parent": "01a239e6-8e2d-75e9-b3f1-6c5d316eadfb",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -300,10 +318,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-6bd9-7210-8f1a-bd13519a46ba",
+            id: "01a239e6-8e2d-75e9-b3f1-6c5a6d5607e5",
             components: {
                 "Name": "leg_fr_foot",
-                "Parent": "01a238a6-6bd9-7210-8f1a-bd1936fdbf36",
+                "Parent": "01a239e6-8e2d-75e9-b3f1-6c607ee1a466",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -312,10 +330,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-6bd9-7210-8f1a-bd143befe5f5",
+            id: "01a239e6-8e2d-75e9-b3f1-6c5b585c8329",
             components: {
                 "Name": "leg_br_foot",
-                "Parent": "01a238a6-6bd9-7210-8f1a-bd177651030d",
+                "Parent": "01a239e6-8e2d-75e9-b3f1-6c5eb365eea3",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -324,10 +342,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-6bd9-7210-8f1a-bd1527175c8d",
+            id: "01a239e6-8e2d-75e9-b3f1-6c5c20d4758f",
             components: {
                 "Name": "leg_fr_upper",
-                "Parent": "01a238a6-6bd9-7210-8f1a-bd16a1090c51",
+                "Parent": "01a239e6-8e2d-75e9-b3f1-6c5d316eadfb",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -336,10 +354,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-6bd9-7210-8f1a-bd16a1090c51",
+            id: "01a239e6-8e2d-75e9-b3f1-6c5d316eadfb",
             components: {
                 "Name": "body",
-                "Parent": "01a238a6-6bd9-7210-8f1a-bd0d1e9a8776",
+                "Parent": "01a239e6-8e2d-75e9-b3f1-6c54c43571e9",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -348,10 +366,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-6bd9-7210-8f1a-bd177651030d",
+            id: "01a239e6-8e2d-75e9-b3f1-6c5eb365eea3",
             components: {
                 "Name": "leg_br_lower",
-                "Parent": "01a238a6-6bd9-7210-8f1a-bd182ec9bc64",
+                "Parent": "01a239e6-8e2d-75e9-b3f1-6c5f466d21bb",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -360,10 +378,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-6bd9-7210-8f1a-bd182ec9bc64",
+            id: "01a239e6-8e2d-75e9-b3f1-6c5f466d21bb",
             components: {
                 "Name": "leg_br_upper",
-                "Parent": "01a238a6-6bd9-7210-8f1a-bd16a1090c51",
+                "Parent": "01a239e6-8e2d-75e9-b3f1-6c5d316eadfb",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -372,10 +390,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-6bd9-7210-8f1a-bd1936fdbf36",
+            id: "01a239e6-8e2d-75e9-b3f1-6c607ee1a466",
             components: {
                 "Name": "leg_fr_lower",
-                "Parent": "01a238a6-6bd9-7210-8f1a-bd1527175c8d",
+                "Parent": "01a239e6-8e2d-75e9-b3f1-6c5c20d4758f",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -384,10 +402,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-6bd9-7210-8f1a-bd1a04bcf3b8",
+            id: "01a239e6-8e2d-75e9-b3f1-6c61a062944a",
             components: {
                 "Name": "leg_bl_foot",
-                "Parent": "01a238a6-6bd9-7210-8f1a-bd11e2df99e6",
+                "Parent": "01a239e6-8e2d-75e9-b3f1-6c58e1fa9f9c",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),
@@ -396,10 +414,10 @@ Scene(
             },
         ),
         Entity(
-            id: "01a238a6-6bd9-7210-8f1a-bd1b8e41261f",
+            id: "01a239e6-8e2d-75e9-b3f1-6c62ee937f49",
             components: {
                 "Name": "leg_fl_foot",
-                "Parent": "01a238a6-6bd9-7210-8f1a-bd0e881b6993",
+                "Parent": "01a239e6-8e2d-75e9-b3f1-6c558c3a19f1",
                 "Transform": (
                     rotation: (0.0, 0.0, 0.0, 1.0),
                     scale: (1.0, 1.0, 1.0),

@@ -70,6 +70,13 @@ slow-timeout = { period = "60s", terminate-after = 40 }
 filter = "binary_id(concordia-tests::integration) & test(/^m11_sparx(_perf)?::/)"
 slow-timeout = { period = "60s", terminate-after = 40 }
 
+# M12's gate renders its five scenes from fresh engines (twice each, the crowd's 1,000 rigs
+# included), plays the strider's 600 ticks at 1 and 8 threads and through replays, and drives the
+# MCP server, which may build the workspace binaries first, in a debug build (M12 12.15).
+[[profile.default.overrides]]
+filter = "binary_id(concordia-tests::integration) & test(/^m12_rig(_perf)?::/)"
+slow-timeout = { period = "60s", terminate-after = 30 }
+
 # M9's perf report measures the atrium at four GI tiers through the perf runner (warm-up and
 # measured frames each; M9 9.10).
 [[profile.default.overrides]]
