@@ -1162,6 +1162,7 @@ The engine will play clips and blend them (M2 2.4), but it can't change a pose p
   - *The server holds every new writing method to the role's paths,* including the nested `rig.pose_apply` `clip.path`. Why: these write files like `material.set` does; without it an animator could write a clip anywhere.
   - *The live gate checks rig.evaluate with controls sampled by `RigClip::controls_at`,* seeded from `rig.evaluate`'s own control values. Why: that is how live playback and baking turn a clip into controls, so the checker measures what plays; and the first-versus-last check samples a non-looping copy, since a looping clip's last frame is frame 0 by definition.
   - *Hand-versus-head geometry from `rig_fixtures::mannequin`* (capsules in bone space, the rest rotations being the identity). Why: one source for the shapes the character is drawn with.
+- **Mutation follow-up** (the lead's 19 mutants, 17 killed first): `mcp/pose-save-checks-wrong-key` and `mcp/anim-key-delete-path-unchecked` are now killed by `animator_can_rig_and_key_over_mcp`, which saves a pose into a library inside the animator's paths (a check of the pose name instead of `library` refuses it) and has `anim_key_delete` refused outside them. Each was applied by hand, seen failing and reverted (`target/12.14-mutants.sh`).
 - **For the lead:** the live gate goes on the deferred list (R14). The tech artist is at ≈44.7k of 50k.
 
 ### Phase 12.15: Gate

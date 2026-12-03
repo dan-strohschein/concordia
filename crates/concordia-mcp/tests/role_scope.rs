@@ -1172,6 +1172,17 @@ async fn animator_can_rig_and_key_over_mcp() {
         .collect();
     assert!(actors.iter().any(|a| a == "agent:animator#1"), "{actors:?}");
 
+    // A pose library inside its paths is saved: the server checks `library`, not the pose name.
+    const POSES: &str = "assets/anim/poses/legs.poselib.ron";
+    let saved = call(
+        &client,
+        "rig_pose_save",
+        animator(json!({"entity": character, "library": POSES, "pose": "lifted", "controls": ["foot_ik"]})),
+    )
+    .await;
+    assert_eq!(ok_json(&saved, "rig_pose_save")["created"], true);
+    assert!(dir.path().join(POSES).is_file());
+
     // The server holds the new writes to the animator's paths.
     let outside = [
         (
@@ -1182,6 +1193,11 @@ async fn animator_can_rig_and_key_over_mcp() {
         (
             "anim_key_set",
             json!({"path": "content/step.clip.ron", "rig": rig, "keys": [{"channel": "foot_ik.value.y", "frame": 0, "value": 0.1}]}),
+            "content/step.clip.ron",
+        ),
+        (
+            "anim_key_delete",
+            json!({"path": "content/step.clip.ron", "from": 0, "to": 24}),
             "content/step.clip.ron",
         ),
         (
@@ -1196,7 +1212,7 @@ async fn animator_can_rig_and_key_over_mcp() {
         ),
         (
             "rig_pose_apply",
-            json!({"clip": {"path": "content/step.clip.ron", "frame": 0}, "library": "assets/anim/poses/legs.poselib.ron", "pose": "lifted"}),
+            json!({"clip": {"path": "content/step.clip.ron", "frame": 0}, "library": POSES, "pose": "lifted"}),
             "content/step.clip.ron",
         ),
     ];
