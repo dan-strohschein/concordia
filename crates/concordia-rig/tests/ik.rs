@@ -969,3 +969,25 @@ fn ccd_step_turns_a_half_turn_when_the_tip_points_exactly_away() {
         "the last bone turned the half turn onto the target's side: {tip}"
     );
 }
+
+/// A straight chain aimed exactly backward folds its tip onto the root on the first step, and
+/// CCD has no way out: the root can't move a tip on its own pivot, and the mid joint already
+/// points the tip at the target. Every later step is the identity, a fixed point of CCD itself
+/// (an independent float64 CCD, `reference/ccd_folded.py`, stops at the same tip, 1 m short). What
+/// is guaranteed: it is reported, degenerate and not converged, with finite numbers, never NaN.
+#[test]
+fn ccd_folded_onto_its_root_is_a_fixed_point_reported_degenerate() {
+    let mut chain = vec![joint(Vec3::ZERO), joint(Vec3::Y), joint(Vec3::Y * 2.0)];
+    let target = Vec3::new(0.0, -1.0, 0.0);
+    let result = ccd(&mut chain, target, 1e-4, iterations(64), &[]).unwrap();
+    assert!(result.degenerate && !result.converged, "{result:?}");
+    assert_eq!(result.iterations, 64, "{result:?}");
+    assert!((result.reach_error - 1.0).abs() < 1e-5, "{result:?}");
+    assert!(chain[2].position.distance(Vec3::ZERO) < 1e-5, "{chain:?}");
+    assert!(
+        chain
+            .iter()
+            .all(|j| j.position.is_finite() && j.rotation.is_finite()),
+        "{chain:?}"
+    );
+}
