@@ -54,6 +54,7 @@ AnimGraph(
                 "Spine",
                 "Arm.R",
             ],
+            mix: Blend,
             request: "attack",
             shot: "swing",
         ),

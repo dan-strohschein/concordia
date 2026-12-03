@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use concordia_api::{ApiError, ApiErrorKind, CallCtx, Engine, EntityRef, Method, WorldSel};
-use concordia_assets::{AssetRef, Parameter, Skinned};
+use concordia_assets::{AssetRef, MixMode, Parameter, Skinned};
 use concordia_core::id::EntityId;
 use concordia_core::math::Mat4;
 use concordia_reflect::Reflect;
@@ -139,6 +139,8 @@ pub struct NodeReport {
     pub expressions: Vec<ExpressionReport>,
     /// State machines: transitions taken on one tick at most.
     pub max_transitions_per_tick: Option<u32>,
+    /// One-shots: how the shot mixes with the base (`Blend` or `Add`).
+    pub mix: Option<MixMode>,
 }
 
 /// One state machine transition's advance expression, as the last tick evaluated it.
@@ -388,6 +390,10 @@ fn node_report(
         },
         max_transitions_per_tick: match node {
             Node::Machine(m) => Some(m.max_transitions),
+            _ => None,
+        },
+        mix: match node {
+            Node::OneShot { mix, .. } => Some(mix.mode()),
             _ => None,
         },
     }

@@ -11,7 +11,7 @@ use concordia_assets::{AdvanceMode, SwitchMode};
 use crate::clip::BoundClip;
 use crate::events::{AnimEvent, Crossing, crossed_events};
 use crate::fade::BoundFade;
-use crate::graph::{BoundGraph, Edge, GraphSeed, Input, Machine, Node, Restart};
+use crate::graph::{BoundGraph, Edge, GraphSeed, Input, Machine, Mix, Node, Restart};
 use crate::graph_params::GraphParams;
 use crate::graph_player::{AnimGraphPlayer, ExpressionError, ExpressionResult, NodeState};
 use crate::player::advance;
@@ -375,6 +375,7 @@ impl<'a> Eval<'a> {
             break_loop_at_end,
             mask,
             autorestart,
+            mix,
             ..
         } = &self.graph.nodes[n]
         else {
@@ -417,17 +418,19 @@ impl<'a> Eval<'a> {
             }
             None => (natural, false),
         };
-        // Shares are the node's blend this tick (also on the tick the shot ends).
+        // Shares are the node's blend this tick (also on the tick the shot ends); a filtered or
+        // additive shot leaves its base the whole pose.
+        let keeps_base = mask.is_some() || matches!(mix, Mix::Add { .. });
         self.scale(
             base_events..shot_events,
-            if mask.is_some() { 1.0 } else { 1.0 - w },
+            if keeps_base { 1.0 } else { 1.0 - w },
         );
         self.scale(shot_events..self.mark(), w);
         if faded || shot_playback.ends(*break_loop_at_end) {
             self.end_shot(n, *autorestart, state);
             return playback;
         }
-        nlerp(out, &overlay, w, mask.as_deref());
+        mix.apply(out, &overlay, w, mask.as_deref());
         playback
     }
 
@@ -925,6 +928,19 @@ fn ramp(x: f32, length: f32) -> f32 {
         (x / length).clamp(0.0, 1.0)
     } else {
         1.0
+    }
+}
+
+impl Mix {
+    /// The shot (`overlay`) at weight `w` on `out`: blended, or added against the rest pose.
+    fn apply(&self, out: &mut Pose, overlay: &Pose, w: f32, mask: Option<&[bool]>) {
+        match self {
+            Self::Blend => nlerp(out, overlay, w, mask),
+            Self::Add { reference } => {
+                let added = out.add_offset(overlay, reference, w, mask);
+                debug_assert!(added.is_ok(), "poses of one skeleton: {added:?}");
+            }
+        }
     }
 }
 

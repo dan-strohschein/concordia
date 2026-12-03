@@ -701,6 +701,18 @@
 
 ---
 
+@type MixMode
+@kind enum
+@purpose How a one-shot's shot combines with its base (Godot's `MixMode`; ADR-0282 point 7); defaults to Blend; a version 2 field, so v1 text using `mix` is refused (anim_graph_migrate V2_ONLY) [src: crates/concordia-assets/src/anim_graph.rs:110-119] [src: crates/concordia-assets/src/anim_graph_migrate.rs:14-29]
+@variants
+  | Blend — The shot replaces the base by its weight (a blend)
+  | Add — The shot's offset from the skeleton's rest pose is added to the base by its weight
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/anim_graph.rs
+@source_line 113
+
+---
+
 @type SwitchMode
 @kind enum
 @purpose When a state machine transition may switch (Godot's switch modes); defaults to Immediate [src: crates/concordia-assets/src/anim_graph.rs:81-91]
@@ -788,7 +800,7 @@
   | Clip(clip: AssetRef, looping: bool) — Plays a clip, bound to the player's skeleton by bone name
   | Blend2(a: str, b: str, amount: str, filter: [str]) — `a` blended toward `b` by `amount` (0..1).
   | BlendN(inputs: [str], weights: [str]) — Inputs blended by their weights, normalized by the sum
-  | OneShot(base: str, shot: str, request: str, fade_in: f32, fade_out: f32, fade_in_curve: FadeCurve, fade_out_curve: FadeCurve, break_loop_at_end: bool, filter: [str], abort: str?, fade_out_request: str?, abort_on_reset: bool, autorestart: bool, autorestart_delay: f32, autorestart_random_delay: f32) — Plays `shot` once over `base` when `request` fires, fading in and out; with break_loop_at_end a looping shot ends at its loop's end; abort/fade_out_request triggers stop or fade it, autorestart replays it
+  | OneShot(base: str, shot: str, request: str, fade_in: f32, fade_out: f32, fade_in_curve: FadeCurve, fade_out_curve: FadeCurve, break_loop_at_end: bool, filter: [str], abort: str?, fade_out_request: str?, abort_on_reset: bool, autorestart: bool, autorestart_delay: f32, autorestart_random_delay: f32, mix: MixMode) — Plays `shot` once over `base` when `request` fires, fading in and out; with break_loop_at_end a looping shot ends at its loop's end; abort/fade_out_request triggers stop or fade it, autorestart replays it; `mix: Add` adds the shot's offset from the rest pose (version 2 only, default Blend) [src: crates/concordia-assets/src/anim_graph.rs:277-330]
   | TimeScale(input: str, scale: str) — Plays `input` at `scale` times the rate
   | TimeSeek(input: str, seek_request: str, explicit_elapse: bool) — Seeks `input` once to the Float `seek_request` when it is ≥ 0; the evaluator writes −1 back (M13 13.7). explicit_elapse defaults to true. A version 1 text using it is an error asking for `version: 2`
   | Transition(inputs: [TransitionInput], select: str, xfade: f32, curve: FadeCurve, allow_transition_to_self: bool, request: str?) — Plays the input named by `select`, cross-fading when it changes; with allow_transition_to_self, firing the `request` trigger restarts the current input if it resets (M13 13.4) [src: crates/concordia-assets/src/anim_graph.rs:302-307]

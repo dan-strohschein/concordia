@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_assets::anim_graph_expr::CheckedExpr;
 use concordia_assets::{
-    AdvanceMode, AnimGraph, AnimNode, AssetRef, FadeCurve, Parameter, StateTransition, SwitchMode,
-    TransitionInput,
+    AdvanceMode, AnimGraph, AnimNode, AssetRef, FadeCurve, MixMode, Parameter, StateTransition,
+    SwitchMode, TransitionInput,
 };
 
 use concordia_core::id::EntityId;
@@ -65,6 +65,7 @@ pub(crate) enum Node {
         fade_out_request: Option<String>,
         abort_on_reset: bool,
         autorestart: Option<Restart>,
+        mix: Mix,
     },
     TimeScale {
         input: usize,
@@ -84,6 +85,34 @@ pub(crate) enum Node {
         request: Option<String>,
     },
     Machine(Machine),
+}
+
+/// How a bound one-shot combines its shot with its base.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Mix {
+    /// Blend the shot over the base.
+    Blend,
+    /// Add the shot's offset from `reference`, the skeleton's rest pose, bound once (Q7).
+    Add { reference: Pose },
+}
+
+impl Mix {
+    fn bind(mode: MixMode, skeleton: &Skeleton) -> Self {
+        match mode {
+            MixMode::Blend => Self::Blend,
+            MixMode::Add => Self::Add {
+                reference: skeleton.rest_pose(),
+            },
+        }
+    }
+
+    /// The format's mode.
+    pub(crate) fn mode(&self) -> MixMode {
+        match self {
+            Self::Blend => MixMode::Blend,
+            Self::Add { .. } => MixMode::Add,
+        }
+    }
 }
 
 /// A bound transition node input.
@@ -364,6 +393,7 @@ fn bind_node(
             autorestart,
             autorestart_delay,
             autorestart_random_delay,
+            mix,
         } => Node::OneShot {
             base: index(base),
             shot: index(shot),
@@ -381,6 +411,7 @@ fn bind_node(
                 delay: *autorestart_delay,
                 random: *autorestart_random_delay,
             }),
+            mix: Mix::bind(*mix, skeleton),
         },
         AnimNode::TimeScale { input, scale } => Node::TimeScale {
             input: index(input),

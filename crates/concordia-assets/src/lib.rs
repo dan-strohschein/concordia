@@ -31,7 +31,8 @@ mod weld;
 
 pub use anim_graph::{
     ANIMGRAPH_VERSION, AdvanceMode, AnimGraph, AnimGraphError, AnimNode, CurvePoint, FadeCurve,
-    Parameter, StateTransition, SwitchMode, TransitionInput, read_animgraph, write_animgraph,
+    MixMode, Parameter, StateTransition, SwitchMode, TransitionInput, read_animgraph,
+    write_animgraph,
 };
 pub use anim_graph_importer::AnimGraphImporter;
 pub use builtin::{Builtin, BuiltinAsset};

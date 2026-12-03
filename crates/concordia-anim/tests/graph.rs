@@ -459,6 +459,7 @@ fn one_shot(curve: FadeCurve, filter: &[&str]) -> AnimGraph {
                     autorestart: false,
                     autorestart_delay: 1.0,
                     autorestart_random_delay: 0.0,
+                    mix: concordia_assets::MixMode::Blend,
                 },
             ),
         ],

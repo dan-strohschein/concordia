@@ -50,6 +50,9 @@ On being asked which engine to follow, the author ruled: **on every decision whe
 - **Point 9:** the 2.4.3 baseline (`tests/fixtures/anim/v1-baseline`) is re-recorded. Largest per-component changes: `loops` 0.244 (AtEnd timing), `character` 0.022 (AtEnd and nlerp), `lamplighter` 0.012 and `townsfolk` 0.0008 (nlerp).
 - **The oracle:** a spec's `sample.align` compares Godot's tick t with the engine's t − lag inside a window (point 3). It aligns cases whose other inputs hold still (`switch_alignment`, `curve_fades`); where an outgoing input keeps moving through the switch, no tick lag fits, and the case stays listed. Every entry in `known_differences.ron` is now by design under a point: switch timing (3, 6), clamped amounts (2), nlerp against Godot's rest-relative slerp and unnormalized weights (1), and in `curve_fades` the overlapping one-shot fades (8) and Godot's mirrored cross-fade curve, 1 − c(1 − p) against Unreal's c(p) (4).
 
+### As built (M13 13.3b)
+- **Point 7:** `Pose::add_offset`/`add_transform` scale is multiplicative, `base · (1 + w·(shot/ref − 1))` per component (a zero reference component counts as ratio 1); translation and rotation are unchanged from 13.3a. `OneShot.mix: Add` adds its shot against the skeleton's rest pose, bound once at `BoundGraph::bind`, with the fade weight and filter. The oracle's `additive_one_shot` (unit scales) matches Godot within 1e-4, confirming the rotation order `base · (ref⁻¹ · shot)`; `additive_one_shot_scale` is listed by design under point 7 (Godot adds the scale difference).
+
 ## Alternatives considered
 - **Follow Godot (the outline's assumption):** this would move the engine away from Unreal, which the author ruled against.
 - **Per-graph compatibility switches for each convention:** these mean two evaluator paths for every convention, and only one importer needs them.

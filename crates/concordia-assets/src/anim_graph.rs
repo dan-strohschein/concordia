@@ -108,6 +108,16 @@ pub struct CurvePoint {
     pub right: f32,
 }
 
+/// How a one-shot's shot combines with its base (Godot's `MixMode`; ADR-0282 point 7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+pub enum MixMode {
+    /// The shot replaces the base by its weight (a blend).
+    #[default]
+    Blend,
+    /// The shot's offset from the skeleton's rest pose is added to the base by its weight.
+    Add,
+}
+
 /// When a state machine transition may switch (Godot's switch modes).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
 pub enum SwitchMode {
@@ -314,6 +324,9 @@ pub enum AnimNode {
         #[serde(default)]
         #[reflect(range(min = 0.0, max = 60.0))]
         autorestart_random_delay: f32,
+        /// Blend the shot over the base, or add its offset from the rest pose (version 2).
+        #[serde(default)]
+        mix: MixMode,
     },
     /// Plays `input` at `scale` times the rate.
     TimeScale {

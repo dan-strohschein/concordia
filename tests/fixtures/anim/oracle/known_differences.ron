@@ -53,6 +53,12 @@ GateGaps(
                 // jumps (ADR-0282 point 8). Godot shapes a cross-fade by the outgoing weight,
                 // 1 − c(1 − p); Unreal's curve, the engine's, is the incoming weight c(p) (point 4).
                 "curve_fades": (measured: 1.0458984, plan: "by design (ADR-0282 points 4 and 8)"),
+                // Additive scale (13.3b): Godot adds the difference from the rest, base + w·(shot −
+                // rest); the engine is Unreal's multiplicative base·(1 + w·(shot/rest − 1)). Aligned
+                // (two ticks from the request), translation and rotation match; the worst is the
+                // hip's scale.z at full weight: 4 + (1.5 − 0.5) = 5 against 4·3 = 12.
+                // `additive_one_shot` (every scale 1) matches within the bar.
+                "additive_one_shot_scale": (measured: 7.0, plan: "by design (ADR-0282 point 7)"),
             },
         ),
     },

@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 use crate::anim_graph::{ANIMGRAPH_VERSION, AnimGraph, AnimGraphError};
 
 /// Fields version 1 doesn't have; a v1 file using one is an error asking for `version: 2`.
-const V2_ONLY: [&str; 13] = [
+const V2_ONLY: [&str; 14] = [
     "fade_in_curve",
     "fade_out_curve",
     "break_loop_at_end",
@@ -25,6 +25,7 @@ const V2_ONLY: [&str; 13] = [
     "autorestart_random_delay",
     "expression",
     "max_transitions_per_tick",
+    "mix",
 ];
 
 /// A transition node's own fields version 1 doesn't have (M13 13.4).

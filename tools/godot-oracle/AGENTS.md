@@ -31,7 +31,7 @@ against Godot's `AnimationTree` within 1e-4 (M13 13.0). The format and how each 
 - `Skeleton3D` (`add_bone`, `set_bone_parent`, `set_bone_rest`, `reset_bone_poses`,
   `get_bone_pose_position/rotation/scale`).
 - `AnimationNodeBlendTree`, `AnimationNodeAnimation`, `AnimationNodeBlend2` (`sync`),
-  `AnimationNodeOneShot` (`request`, fades and curves, `break_loop_at_end`),
+  `AnimationNodeOneShot` (`request`, fades and curves, `break_loop_at_end`, `mix_mode`),
   `AnimationNodeTimeScale`, `AnimationNodeTimeSeek` (13.7: `seek_request`, `explicit_elapse`),
   `AnimationNodeTransition` (`transition_request`, `xfade_time`,
   `xfade_curve`, input reset), `AnimationNodeStateMachine`,
@@ -40,4 +40,5 @@ against Godot's `AnimationTree` within 1e-4 (M13 13.0). The format and how each 
   (filters).
 - `Curve` (`add_point`, tangents, `sample`), `JSON` (`stringify` with `full_precision`),
   `Engine.get_version_info`, `SceneTree` scripts (`-s`).
-- No Godot source file was read for 13.0.
+- `Basis` (`from_scale`, `*`), for rests with non-uniform scale (13.3b).
+- No Godot source file was read for 13.0 or 13.3b.

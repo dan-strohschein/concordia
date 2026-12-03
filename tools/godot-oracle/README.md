@@ -61,7 +61,7 @@ Output `<case>.json`: `{case, kind, godot (version string), samples: [{tick, bon
 each bone's local translation, rotation (xyzw) and scale after that tick.
 
 How Godot builds it (`graph_case.gd`):
-- A `Skeleton3D` with the rests; each `Clip` node becomes its own `Animation` (named after the node,
+- A `Skeleton3D` with the rests (each rest's basis is rotation · scale, so a non-uniform rest scale stays on the bone's own axes; 13.3b); each `Clip` node becomes its own `Animation` (named after the node,
   `LOOP_LINEAR` or `LOOP_NONE` from `looping`, linear tracks with loop wrap off) in one
   `AnimationLibrary` on the `AnimationTree` (manual process mode, `advance(1/fps)` per tick).
 - The root (and each state machine state) is an `AnimationNodeAnimation`, an
@@ -69,7 +69,7 @@ How Godot builds it (`graph_case.gd`):
   plays. `Blend2` → `AnimationNodeBlend2` with `sync = true` (both inputs always advance, as ours do);
   `OneShot` → `AnimationNodeOneShot`, also `sync = true` (the base advances under the shot), with
   `abort_on_reset`, `autorestart` and its delays copied (13.2; cases use no random delay, since
-  Godot's isn't reproducible);
+  Godot's isn't reproducible), and `mix_mode = MIX_MODE_ADD` for `mix: "Add"` (13.3b);
   `TimeScale`, `Transition` → their Godot nodes; `BlendN` → a chain of `Blend2` whose
   amounts are w_i / (w_0 + … + w_i), recomputed each tick (Godot has no N-way blend); filters →
   `filter_enabled` with `Skeleton3D:<bone>` paths.

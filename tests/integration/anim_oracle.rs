@@ -278,6 +278,66 @@ fn curve_fades_match_godot_oracle() {
     }
 }
 
+#[test]
+fn additive_matches_godot_oracle() {
+    // ADR-0282 point 7: an additive one-shot adds the shot's offset from the skeleton's rest.
+    // With every scale 1 (where Godot's and Unreal's scale rules agree) the engine matches Godot
+    // within the bar, aligned two ticks from the request (point 3).
+    let check = anim_oracle::check_case("additive_one_shot").unwrap();
+    assert!(check.max_error <= TOLERANCE, "{}", check.describe_worst());
+
+    // With unequal scales, translation and rotation still match; only scale differs, by design:
+    // Godot adds the difference, base + w·(shot − rest), the engine (Unreal) multiplies,
+    // base·(1 + w·(shot/rest − 1)).
+    let OracleSpec::Graph(spec) = anim_oracle::load_spec("additive_one_shot_scale").unwrap() else {
+        panic!("additive_one_shot_scale is a graph case");
+    };
+    let OracleOutput::Graph(godot) = anim_oracle::load_output("additive_one_shot_scale").unwrap()
+    else {
+        panic!("additive_one_shot_scale has graph output");
+    };
+    let ours = anim_oracle::play(&spec).unwrap();
+    let unscaled = |samples: &[TickSample]| -> Vec<TickSample> {
+        let mut samples = samples.to_vec();
+        for bone in samples.iter_mut().flat_map(|s| s.bones.values_mut()) {
+            bone.s = [1.0; 3];
+        }
+        samples
+    };
+    let tr = compare_poses("scale", &unscaled(&godot.samples), &unscaled(&ours)).unwrap();
+    assert!(tr.max_error <= TOLERANCE, "{}", tr.describe_worst());
+
+    // The hip: rest scale (1, 2, 0.5), base (2, 3, 4), shot (2, 2.5, 1.5); the shot's weight is
+    // read from Godot's hip x (base 0.3, shot offset 0.5).
+    let (rest, base, shot) = ([1.0, 2.0, 0.5], [2.0, 3.0, 4.0], [2.0, 2.5, 1.5]);
+    let mut weights = Vec::new();
+    for (g, e) in godot.samples.iter().zip(&ours) {
+        assert_eq!(g.tick, e.tick);
+        let w = (g.bones["hip"].t[0] - 0.3) / 0.5;
+        weights.push(w);
+        for axis in 0..3 {
+            let difference = base[axis] + w * (shot[axis] - rest[axis]);
+            let ratio = base[axis] * (1.0 + w * (shot[axis] / rest[axis] - 1.0));
+            let (gs, es) = (g.bones["hip"].s[axis], e.bones["hip"].s[axis]);
+            assert!(
+                (gs - difference).abs() < 1e-4,
+                "tick {}: Godot's scale {gs}, difference {difference}",
+                g.tick
+            );
+            assert!(
+                (es - ratio).abs() < 1e-4,
+                "tick {}: engine scale {es}, multiplicative {ratio}",
+                g.tick
+            );
+        }
+    }
+    assert!(
+        weights.iter().any(|w| (w - 1.0).abs() < 1e-5)
+            && weights.iter().any(|w| *w > 0.0 && *w < 0.5),
+        "the case covers the fades and the full weight: {weights:?}"
+    );
+}
+
 /// Godot's samples up to tick `last`.
 fn godot_until(godot: &anim_oracle::GraphOutput, last: u32) -> anim_oracle::GraphOutput {
     anim_oracle::GraphOutput {

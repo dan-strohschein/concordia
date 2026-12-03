@@ -130,7 +130,9 @@ func _skeleton(bones: Array) -> Skeleton3D:
 		if bone.get("parent") != null:
 			skeleton.set_bone_parent(i, skeleton.find_bone(bone["parent"]))
 		var r: Array = bone.get("rotation", [0, 0, 0, 1])
-		var basis := Basis(Quaternion(r[0], r[1], r[2], r[3])).scaled(_vec3(bone.get("scale", [1, 1, 1])))
+		# Scale first, then rotation (`scaled` would scale in the parent's axes, which mixes a
+		# non-uniform scale into the rotation).
+		var basis := Basis(Quaternion(r[0], r[1], r[2], r[3])) * Basis.from_scale(_vec3(bone.get("scale", [1, 1, 1])))
 		skeleton.set_bone_rest(i, Transform3D(basis, _vec3(bone.get("translation", [0, 0, 0]))))
 	skeleton.reset_bone_poses()
 	return skeleton
@@ -283,6 +285,9 @@ func _one_shot(body: Dictionary, path: String) -> AnimationNodeOneShot:
 	node.fadeout_curve = _fade_curve(body.get("fade_out_curve", "Linear"))
 	# The format's default is true (ADR-0281, Unreal's); Godot's own default is false.
 	node.break_loop_at_end = body.get("break_loop_at_end", true)
+	# `mix: Add` (13.3b) adds the shot's offset from the rest over the base; `Blend` is the default.
+	if body.get("mix", "Blend") == "Add":
+		node.mix_mode = AnimationNodeOneShot.MIX_MODE_ADD
 	_filter(node, body.get("filter", []))
 	# M13 13.2: the requests besides fire, abort-on-reset and autorestart (random delays aren't
 	# reproducible in Godot, so cases use none).
