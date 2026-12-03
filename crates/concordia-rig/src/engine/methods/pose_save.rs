@@ -7,7 +7,7 @@ use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
 use super::invalid;
-use super::poses::{read_library, refused, rig_model, rigged, same_rig};
+use super::poses::{initial_controls, read_library, refused, rig_model, rigged, same_rig};
 use crate::pose_library::{
     POSE_LIBRARY_EXTENSION, PoseLibrary, current_values, select, validate_pose, write_pose_library,
 };
@@ -68,7 +68,10 @@ impl Method for RigPoseSave {
         let created = existing.is_none();
         let mut library = existing.unwrap_or_else(|| PoseLibrary::new(instance.rig.clone()));
         same_rig(&library, &instance)?;
-        let current = current_values(&rig, &instance.controls);
+        let current = current_values(
+            &initial_controls(engine, &instance, &rig),
+            &instance.controls,
+        );
         let pose = select(&current, p.controls.as_deref())
             .map_err(|d| refused("the rig has no such control", "/controls", &d))?;
         let problems = validate_pose(&pose, &rig, &ptr("/poses", &p.pose));

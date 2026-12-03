@@ -5,8 +5,8 @@ use concordia_core::math::{Quat, Vec3};
 use concordia_rig::RigDiagnosticKind;
 use concordia_rig::format::{MirrorAxis, Rig, Symmetry, Value};
 use concordia_rig::pose_library::{
-    ControlPose, PoseError, PoseLibrary, Weight, blend_pose, current_values, mirror_name,
-    mirror_pose, mirror_value, read_pose_library, select, validate_pose_library,
+    ControlPose, PoseError, PoseLibrary, Weight, blend_pose, current_values, initial_values,
+    mirror_name, mirror_pose, mirror_value, read_pose_library, select, validate_pose_library,
     write_pose_library,
 };
 use concordia_scene::builtin::Transform;
@@ -144,7 +144,10 @@ fn pose_apply_at_half_weight_blends_by_lerp_and_slerp() {
         ("locked", Value::Bool(true)),
     ]);
     // Current values: what the instance sets, the rest at their initial values.
-    let current = current_values(&rig, &pose(&[("wrist_l_aim", Value::Vec3(Vec3::ONE))]));
+    let current = current_values(
+        &initial_values(&rig),
+        &pose(&[("wrist_l_aim", Value::Vec3(Vec3::ONE))]),
+    );
     assert_eq!(current.len(), rig.controls.len());
     assert_eq!(current["grip"], Value::F32(0.25), "the initial value");
     assert_eq!(

@@ -29,18 +29,22 @@ impl Weight {
     }
 }
 
-/// Every control of `rig`: its value in `set`, else its initial value (identity or zero).
-pub fn current_values(rig: &Rig, set: &ControlPose) -> ControlPose {
+/// Every control of `rig` at its file's initial value (identity or zero when it has none).
+pub fn initial_values(rig: &Rig) -> ControlPose {
     rig.controls
         .iter()
         .map(|(name, control)| {
-            let value = set
-                .get(name)
-                .copied()
-                .or(control.initial)
-                .unwrap_or_else(|| zero(control.value));
+            let value = control.initial.unwrap_or_else(|| zero(control.value));
             (name.clone(), value)
         })
+        .collect()
+}
+
+/// Every control of `initial`, at its value in `set` when there is one.
+pub fn current_values(initial: &ControlPose, set: &ControlPose) -> ControlPose {
+    initial
+        .iter()
+        .map(|(name, value)| (name.clone(), set.get(name).copied().unwrap_or(*value)))
         .collect()
 }
 

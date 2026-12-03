@@ -10,7 +10,9 @@ use super::{invalid, rig_path};
 use crate::engine::instance::RigInstance;
 use crate::engine::module::RIG_EXTENSION;
 use crate::format::{Rig, read_rig_shape};
-use crate::pose_library::{POSE_LIBRARY_EXTENSION, PoseLibrary, read_pose_library};
+use crate::pose_library::{
+    ControlPose, POSE_LIBRARY_EXTENSION, PoseLibrary, initial_values, read_pose_library,
+};
 use crate::validate::RigDiagnostic;
 
 /// The edit-world entity `entity` and its `RigInstance`.
@@ -82,4 +84,13 @@ pub(super) fn refused(what: &str, at: &str, problems: &[RigDiagnostic]) -> ApiEr
         .at(at)
         .suggest(first.and_then(|d| d.suggestion.clone()))
         .with("diagnostics", json!(problems))
+}
+
+/// The values `instance`'s unset controls run with: the rig's file initial values.
+pub(super) fn initial_controls(
+    _engine: &Engine,
+    _instance: &RigInstance,
+    rig: &Rig,
+) -> ControlPose {
+    initial_values(rig)
 }

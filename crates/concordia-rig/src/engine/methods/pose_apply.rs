@@ -8,7 +8,7 @@ use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
 use super::invalid;
-use super::poses::{read_library, refused, rig_model, rigged, same_rig};
+use super::poses::{initial_controls, read_library, refused, rig_model, rigged, same_rig};
 use crate::engine::instance::RigInstance;
 use crate::format::{Rig, Value};
 use crate::pose_library::{
@@ -75,7 +75,14 @@ impl Method for RigPoseApply {
         same_rig(&library, &instance)?;
         let rig = rig_model(engine, &instance.rig)?;
         let pose = chosen_pose(&library, &rig, &p)?;
-        let values = blend_pose(&current_values(&rig, &instance.controls), &pose, weight);
+        let values = blend_pose(
+            &current_values(
+                &initial_controls(engine, &instance, &rig),
+                &instance.controls,
+            ),
+            &pose,
+            weight,
+        );
         let mut posed = instance.clone();
         posed.controls.extend(values.clone());
         let changed = posed != instance;

@@ -16,7 +16,7 @@ mod blend;
 mod check;
 mod mirror;
 
-pub use blend::{Weight, blend_pose, current_values, select};
+pub use blend::{Weight, blend_pose, current_values, initial_values, select};
 pub use check::{validate_pose, validate_pose_library};
 pub use mirror::{mirror_name, mirror_pose, mirror_value};
 
