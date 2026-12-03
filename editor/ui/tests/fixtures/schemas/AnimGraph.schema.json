@@ -92,7 +92,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "Inputs blended by their weights, normalized by the sum.",
+          "description": "Inputs summed by their weights, each clamped to 0..1 and not renormalized; rotations are\nnormalized once (nlerp; ADR-0282 points 1 and 2).",
           "properties": {
             "BlendN": {
               "additionalProperties": false,
@@ -105,7 +105,7 @@
                   "type": "array"
                 },
                 "weights": {
-                  "description": "One float parameter per input.",
+                  "description": "One float parameter per input (clamped to 0..1).",
                   "items": {
                     "type": "string"
                   },

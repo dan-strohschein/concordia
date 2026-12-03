@@ -45,7 +45,7 @@ export type AnimNode =
          */
         inputs: string[];
         /**
-         * One float parameter per input.
+         * One float parameter per input (clamped to 0..1).
          */
         weights: string[];
       };
