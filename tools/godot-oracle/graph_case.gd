@@ -24,6 +24,8 @@ var _requests := {}
 ## Float parameter → TimeSeek seek_request property paths (written when set, read back after
 ## each advance: Godot resets a used request to -1).
 var _seeks := {}
+## Trigger parameter → transition-to-self request targets (M13 13.4).
+var _self_requests := {}
 ## State machine node → its playback property path.
 var _playbacks := {}
 ## The last select value sent to each transition request path.
@@ -288,10 +290,15 @@ func _transition(body: Dictionary, path: String) -> AnimationNodeTransition:
 		node.add_input(input["node"])
 		node.set_input_reset(i, input.get("reset", true))
 		node.set_input_break_loop_at_end(i, input.get("break_loop_at_end", true))
+		node.set_input_as_auto_advance(i, input.get("auto_advance", false))
 		names.append(input["node"])
 	node.xfade_time = float(body.get("xfade", 0.0))
 	node.xfade_curve = _fade_curve(body.get("curve", "Linear"))
-	_bind(_transitions, body["select"], {"path": path + "transition_request", "inputs": names})
+	node.allow_transition_to_self = body.get("allow_transition_to_self", false)
+	var request := {"path": path + "transition_request", "inputs": names, "index": path + "current_index"}
+	_bind(_transitions, body["select"], request)
+	if body.get("request") != null:
+		_bind(_self_requests, body["request"], {"path": request["path"], "state": path + "current_state"})
 	return node
 
 
@@ -420,6 +427,11 @@ func _apply_values(tree: AnimationTree, fired: Array) -> void:
 			tree.set(chain["paths"][i], amounts[i + 1])
 	for name in _transitions:
 		for target in _transitions[name]:
+			# Concordia writes an auto-advance back to `select`; mirror Godot's own switch there.
+			var godot_index := int(tree.get(target["index"]))
+			if _selected.has(target["path"]) and godot_index != _selected[target["path"]]:
+				_selected[target["path"]] = godot_index
+				_values[name] = godot_index
 			var index := int(_values[name])
 			if _selected.get(target["path"], -1) != index and index >= 0 and index < target["inputs"].size():
 				tree.set(target["path"], target["inputs"][index])
@@ -429,6 +441,8 @@ func _apply_values(tree: AnimationTree, fired: Array) -> void:
 		for path in _conditions[name]:
 			tree.set(path, on)
 	for name in fired:
+		for target in _self_requests.get(name, []):
+			tree.set(target["path"], tree.get(target["state"]))
 		for path in _requests.get(name, []):
 			tree.set(path, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 
