@@ -1,5 +1,5 @@
 # ADR-0280: Advance expressions in animation graphs
-- Status: Proposed (M13; decisions approved by the author 2026-12-03 in the refinement; written in full by step 13.5a)
+- Status: Accepted (M13 done, 2026-12-03; decisions approved by the author in the refinement; written in full by step 13.5a, wired by 13.5b)
 - Date: 2026-12-03
 - Builds on: ADR-0017 (M13), ADR-0063 (determinism), ADR-0074 (animation runtime)
 

@@ -1,5 +1,5 @@
 # M13: Advanced Godot features
-Status: Planned (ADR-0017); **Refined (2026-12-03, approved by the author)**; waves 1–4 below · Depends on: M2 (animation graphs 2.4.3, `anim.*` tools 2.4.4, the animator role 2.4.5, `SimRng` and replay 2.8); M5's AnimationTree import is the main consumer · Detail level: **Refined (Phase 13.0, 2026-12-03)** · Estimated effort: ~5 weeks (range 4–7), author plus agents
+Status: **Done (2026-12-03)**: every step merged (#335–#348); `just check full` run once on main; `just gate-tests M13` 8 of 8 on Linux/Vulkan (strict validation), no known gaps, no goldens (the gate is pose-numeric); Mac items on the pre-release list · Refined (2026-12-03, approved by the author) · Depends on: M2 (animation graphs 2.4.3, `anim.*` tools 2.4.4, the animator role 2.4.5, `SimRng` and replay 2.8); M5's AnimationTree import is the main consumer · Detail level: **Refined (Phase 13.0, 2026-12-03)** · Estimated effort: ~5 weeks (range 4–7), author plus agents
 
 > Outline plan with phase breakdowns and test lists. Refine in phase 13.0, once 2.4.4 and 2.4.5 have landed: reconcile with `concordia-anim` and the `.animgraph.ron` format as built, settle the open questions, and set the gate's fixtures.
 
@@ -438,6 +438,20 @@ M13 adds them, so a Godot project's animation trees (M5's AnimationTree import, 
 3. **Determinism:** a 100-character crowd using autorestart with random delays, expressions and auto-advance has identical hashes at 1, 3 and 8 threads, and `replay.run` of its recording passes.
 4. **Errors:** each invalid fixture's import error names its node (and transition and column for expressions).
 5. **Agents:** an MCP session imports a graph using every new feature, plays it with `sim.step`, and reads the expected states through `anim.inspect`.
+
+## Close-out (2026-12-03)
+- **Steps:** all merged, #335–#348 (13.6c fixed the one regression the full check found).
+- **Gate:** `just gate-tests M13` 8 of 8 on Linux/Vulkan with strict validation; no known gaps; no images, so the "M13 animation graph goldens" artifact stays empty. `just gate-tests M2` 5 of 5 on the same run (Lamplight still loads and plays).
+- **`just check full` (main 684c645a, once):** 4,230 of 4,238 workspace tests; gates M0–M4 green; vitest 148 of 148. The misses:
+  - `lamplight_content::anim_graphs_and_cues_validate`: real and M13's. The canonical writer writes version 2, and the Lamplight graphs were still version 1. 13.6c (#348) rewrote them at v2, froze the v1 text under `tests/fixtures/anim/v1/` for the baseline and gate item 1, and proved the migration exact (1e-6).
+  - Five M9 gate tests: a truncated, git-ignored journal in `examples/m9-photon` left by a killed run; 16 of 16 pass with it moved aside. Not M13; the isolation fix is M7 7.0j.
+  - `repo_hygiene::claude_settings_never_auto_allows_pushes_or_installs`: the author's uncommitted local `.claude/settings.json`; nothing committed is at fault.
+  - `warm_frames_reuse_their_gpu_memory_instead_of_allocating`: load-sensitive; passes alone.
+  - The editor's 27 Playwright tests: the cold Vulkan shader compile (about 11 s) against the 10 s client timeout. Not M13; M7 7.0j.
+- **Mutants:** every step's set killed or argued equivalent in its PR.
+- **ADRs:** 0280, 0281 and 0282 accepted.
+- **Mac (pre-release list):** the animation goldens on Metal after 13.1b's nlerp change, and `just gate M13` on the M3 Pro.
+- **Open for M5:** OQ2's port counts (blend spaces, `Add2`/`Sub2`, `Sync`) are still unanswered; any need found becomes an M5 or backlog item, not an M13 reopening.
 
 ## Risks & mitigations
 - **Godot's documentation leaves behavior open** (fade timing on abort, additive reference pose, loop ends). *Mitigation:* the headless oracle in 13.0, and its values committed.

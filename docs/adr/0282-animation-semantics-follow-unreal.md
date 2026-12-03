@@ -1,5 +1,5 @@
 # ADR-0282: Animation semantics follow Unreal
-- Status: Proposed (the author's ruling, 2026-12-03; carried out by M13 steps 13.1, 13.1b, 13.2 and 13.3b)
+- Status: Accepted (M13 done, 2026-12-03; the author's ruling, carried out by M13 steps 13.1, 13.1b, 13.2, 13.3b and 13.5b)
 - Date: 2026-12-03
 - Builds on and amends: ADR-0017 (M13), ADR-0074 (animation runtime), ADR-0281 (`.animgraph.ron` version 2)
 
