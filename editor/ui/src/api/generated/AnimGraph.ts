@@ -377,6 +377,10 @@ export interface StateTransition {
   condition?: null | string;
   curve?: FadeCurve3;
   /**
+   * An advance expression over the parameters (ADR-0280) that must also hold for `Auto`.
+   */
+  expression?: null | string;
+  /**
    * The state it leaves.
    */
   from: string;

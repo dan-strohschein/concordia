@@ -447,7 +447,7 @@ pub enum AnimGraphError {
 }
 
 impl AnimGraphError {
-    /// The node at fault (node and cycle errors).
+    /// The node at fault (node, transition, expression and cycle errors).
     pub fn node(&self) -> Option<&str> {
         match self {
             Self::Node { node, .. } | Self::Transition { node, .. } | Self::Input { node, .. } => {

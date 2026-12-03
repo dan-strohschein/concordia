@@ -1,11 +1,103 @@
 {
   "$defs": {
+    "ExpressionError": {
+      "description": "Why an advance expression failed on a tick (it counts as false for that tick).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "An int divided by zero.",
+          "properties": {
+            "DivisionByZero": {
+              "additionalProperties": false,
+              "properties": {
+                "column": {
+                  "description": "The `/`'s 1-based column.",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "column"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "DivisionByZero"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A parameter had no value.",
+          "properties": {
+            "MissingParameter": {
+              "additionalProperties": false,
+              "properties": {
+                "column": {
+                  "description": "The parameter's 1-based column.",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "column"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "MissingParameter"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "ExpressionError",
+      "x-concordia-type": "ExpressionError"
+    },
+    "ExpressionResult": {
+      "additionalProperties": false,
+      "description": "One transition's advance expression, as the last tick evaluated it (ADR-0280).",
+      "properties": {
+        "error": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ExpressionError"
+            }
+          ],
+          "description": "Why it had no value, if it failed."
+        },
+        "transition": {
+          "description": "The transition's index in its machine's list.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "value": {
+          "description": "Whether it held (false on an error).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "transition",
+        "value"
+      ],
+      "title": "ExpressionResult",
+      "type": "object",
+      "x-concordia-type": "ExpressionResult"
+    },
     "NodeState": {
       "additionalProperties": false,
       "default": {
         "active": false,
         "current": 0,
         "ended": false,
+        "expressions": [],
         "fade": 0.0,
         "fading_out": null,
         "fires": 0,
@@ -34,6 +126,13 @@
         "ended": {
           "description": "State machine: the current state's playback ended last tick.",
           "type": "boolean"
+        },
+        "expressions": {
+          "description": "State machine: the advance expressions of the `Auto` transitions out of the state the\nlast tick started in, in transition order.",
+          "items": {
+            "$ref": "#/$defs/ExpressionResult"
+          },
+          "type": "array"
         },
         "fade": {
           "description": "Seconds into the fade (one-shots: into a requested fade-out).",

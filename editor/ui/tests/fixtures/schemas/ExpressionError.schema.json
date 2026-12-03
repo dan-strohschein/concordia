@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Why an advance expression failed on a tick (it counts as false for that tick).",
+  "oneOf": [
+    {
+      "additionalProperties": false,
+      "description": "An int divided by zero.",
+      "properties": {
+        "DivisionByZero": {
+          "additionalProperties": false,
+          "properties": {
+            "column": {
+              "description": "The `/`'s 1-based column.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "column"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "DivisionByZero"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "A parameter had no value.",
+      "properties": {
+        "MissingParameter": {
+          "additionalProperties": false,
+          "properties": {
+            "column": {
+              "description": "The parameter's 1-based column.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "column"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "MissingParameter"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "ExpressionError",
+  "x-concordia-type": "ExpressionError"
+}

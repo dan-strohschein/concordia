@@ -579,6 +579,17 @@
           "$ref": "#/$defs/FadeCurve",
           "description": "Cross-fade curve."
         },
+        "expression": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "An advance expression over the parameters (ADR-0280) that must also hold for `Auto`."
+        },
         "from": {
           "description": "The state it leaves.",
           "type": "string"
