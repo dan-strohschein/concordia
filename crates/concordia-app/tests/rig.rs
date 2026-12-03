@@ -663,6 +663,7 @@ fn rig_methods_exist_only_with_the_rig_module() {
         added,
         [
             "rig.apply",
+            "rig.bake",
             "rig.evaluate",
             "rig.pose_apply",
             "rig.pose_save",
