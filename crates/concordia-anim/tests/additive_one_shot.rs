@@ -170,6 +170,12 @@ fn graph(shot: &str, mix: MixMode, fades: (f32, f32), filter: &[&str]) -> AnimGr
                     fade_out_curve: FadeCurve::Linear,
                     break_loop_at_end: true,
                     filter: filter.iter().map(|b| (*b).to_owned()).collect(),
+                    abort: None,
+                    fade_out_request: None,
+                    abort_on_reset: false,
+                    autorestart: false,
+                    autorestart_delay: 1.0,
+                    autorestart_random_delay: 0.0,
                     mix,
                 },
             ),
@@ -216,6 +222,7 @@ impl Run {
             .graph
             .evaluate(
                 DT,
+                &concordia_anim::GraphSeed::new([0; 32], FILE.parse().unwrap()),
                 &mut self.player,
                 &mut self.state,
                 &self.skeleton,

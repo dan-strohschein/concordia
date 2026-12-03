@@ -260,6 +260,21 @@ expression: result_schema(&method)
       "type": "object",
       "x-concordia-type": "GraphReport"
     },
+    "MixMode": {
+      "description": "How a one-shot's shot combines with its base (Godot's `MixMode`; ADR-0282 point 7).",
+      "oneOf": [
+        {
+          "const": "Blend",
+          "description": "The shot replaces the base by its weight (a blend)."
+        },
+        {
+          "const": "Add",
+          "description": "The shot's offset from the skeleton's rest pose is added to the base by its weight."
+        }
+      ],
+      "title": "MixMode",
+      "x-concordia-type": "MixMode"
+    },
     "NodeReport": {
       "additionalProperties": false,
       "description": "One graph node's playback.",
@@ -338,6 +353,17 @@ expression: result_schema(&method)
             }
           ],
           "description": "State machines: transitions taken on one tick at most."
+        },
+        "mix": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/MixMode"
+            }
+          ],
+          "description": "One-shots: how the shot mixes with the base (`Blend` or `Add`)."
         },
         "name": {
           "description": "Its name.",
