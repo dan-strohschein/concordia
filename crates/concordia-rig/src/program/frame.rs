@@ -527,6 +527,21 @@ impl RigFrame {
         }
     }
 
+    /// The world matrix of control `c`'s space (validation keeps control spaces acyclic).
+    pub(crate) fn control_space_world(&mut self, c: usize) -> Mat4 {
+        match self.binding.controls[c].space {
+            SpaceRef::World => Mat4::IDENTITY,
+            SpaceRef::Root => self.world,
+            SpaceRef::Bone(j) => self.world * self.model(j),
+            SpaceRef::Control(p) => self.control_space_world(p) * value_matrix(&self.controls[p]),
+        }
+    }
+
+    /// The character's world matrix.
+    pub(crate) fn world_matrix(&self) -> Mat4 {
+        self.world
+    }
+
     /// The component matrix of `space` (`None`: the root, the identity).
     fn space_matrix(&mut self, space: SpaceRef) -> Option<Mat4> {
         match space {

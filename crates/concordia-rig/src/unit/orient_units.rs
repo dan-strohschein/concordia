@@ -9,7 +9,7 @@ use crate::program::{Operand, Register, RigFrame, SolverReport};
 use crate::solve::ik::{ChainJoint, MAX_CHAIN_JOINTS};
 use crate::solve::orient::{aim, distribute_rotation, limit_rotation, look_at};
 use crate::unit::rig_unit::pin;
-use crate::unit::solver_support::{AIM_TOLERANCE, aim_error, done, joint, refused};
+use crate::unit::solver_support::{AIM_TOLERANCE, aim_error, done, goal, joint, refused};
 use crate::unit::{RigUnit, UnitDescriptor};
 
 /// `Aim`: one bone's axis turned at a target, rolled by an up target.
@@ -85,7 +85,8 @@ impl RigUnit for Aim {
             }
             Err(_) => refused(aim_error(frame, self.bone, self.aim_axis, target)),
         };
-        frame.record_solver(report);
+        let goal = goal(self.bone, self.bone, target, None);
+        frame.record_solver(SolverReport { goal, ..report });
     }
 }
 
@@ -128,7 +129,8 @@ impl RigUnit for LookAt {
             }
             Err(_) => refused(aim_error(frame, end, self.aim_axis, target)),
         };
-        frame.record_solver(report);
+        let goal = goal(self.chain[0], end, target, None);
+        frame.record_solver(SolverReport { goal, ..report });
     }
 }
 
@@ -148,6 +150,7 @@ fn aimed(
         converged: reach_error <= AIM_TOLERANCE,
         degenerate,
         clamped,
+        goal: None,
     }
 }
 

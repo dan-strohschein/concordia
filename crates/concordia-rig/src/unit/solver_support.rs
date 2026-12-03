@@ -3,7 +3,7 @@
 use concordia_core::math::{Quat, Vec3};
 
 use crate::format::{Axis, PoseSpace};
-use crate::program::{RigFrame, SolverReport};
+use crate::program::{RigFrame, SolverGoal, SolverReport};
 use crate::solve::ik::ChainJoint;
 
 /// How close an aim or look-at must come to count as converged, in radians.
@@ -29,6 +29,21 @@ pub(crate) fn done(degenerate: bool, clamped: bool) -> SolverReport {
         clamped,
         ..SolverReport::default()
     }
+}
+
+/// What a chain from bone `root` to bone `tip` reached for.
+pub(crate) fn goal(
+    root: usize,
+    tip: usize,
+    target: Vec3,
+    pole: Option<Vec3>,
+) -> Option<SolverGoal> {
+    Some(SolverGoal {
+        root: u32::try_from(root).ok()?,
+        tip: u32::try_from(tip).ok()?,
+        target,
+        pole,
+    })
 }
 
 /// Bone `j`'s component position and rotation, as a solver joint.

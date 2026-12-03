@@ -169,6 +169,7 @@ fn request() -> RenderRequest {
         overlays: None,
         view_mode: Default::default(),
         debug: Vec::new(),
+        rigs: Vec::new(),
         ui: Default::default(),
     }
 }

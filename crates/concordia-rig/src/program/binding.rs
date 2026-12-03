@@ -5,7 +5,7 @@ use concordia_anim::Skeleton;
 use concordia_core::math::{Quat, Vec3};
 use concordia_scene::builtin::Transform;
 
-use crate::format::{ControlValue, Rig, Space, Value};
+use crate::format::{ControlValue, Rig, Shape, Space, Value};
 use crate::program::RigError;
 
 /// Where a control's value lives, resolved to slots.
@@ -29,6 +29,7 @@ pub(crate) struct ControlSpec {
     pub(crate) space: SpaceRef,
     pub(crate) limits: Option<(Value, Value)>,
     pub(crate) initial: Value,
+    pub(crate) shape: Option<Shape>,
 }
 
 /// A parameter, bound.
@@ -120,6 +121,7 @@ impl Binding {
                     space: space_ref(&c.space, skeleton, &names)?,
                     limits: c.limits.map(|l| (l.min, l.max)),
                     initial: c.initial.unwrap_or_else(|| zero(c.value)),
+                    shape: c.shape,
                 })
             })
             .collect::<Result<_, RigError>>()?;

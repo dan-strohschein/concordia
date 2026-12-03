@@ -240,6 +240,7 @@ impl Boxes {
             overlays: None,
             view_mode: mode,
             debug: Vec::new(),
+            rigs: Vec::new(),
             ui: Default::default(),
         };
         let world = RenderWorld::extract(&self.world);

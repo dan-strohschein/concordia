@@ -910,6 +910,7 @@ fn fog_settings_are_validated() {
                 overlays: None,
                 view_mode: concordia_render::ViewMode::lit,
                 debug: Vec::new(),
+                rigs: Vec::new(),
                 ui: Default::default(),
             },
         )

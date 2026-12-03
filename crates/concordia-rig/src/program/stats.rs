@@ -1,5 +1,20 @@
 //! What one evaluation did (12.2): units run, IK iterations and each solver unit's report.
 
+use concordia_core::math::Vec3;
+
+/// What a reaching solver aimed for (12.13a, the rig debug view), in component space.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SolverGoal {
+    /// The chain's first bone.
+    pub root: u32,
+    /// The chain's last bone (an aim's only bone is both).
+    pub tip: u32,
+    /// Where the tip was sent (or aimed).
+    pub target: Vec3,
+    /// The point the middle joint bends toward, if any.
+    pub pole: Option<Vec3>,
+}
+
 /// What a solver unit reports about one run (12.4b): never NaN, always recorded.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct SolverReport {
@@ -14,6 +29,8 @@ pub struct SolverReport {
     pub degenerate: bool,
     /// Whether a limit clamped the result (a cone, a swing or a twist).
     pub clamped: bool,
+    /// What it reached for (IK, aim and look-at units; none for the others).
+    pub goal: Option<SolverGoal>,
 }
 
 /// One solver unit's result in an evaluation (filled by the 12.4b units).
@@ -31,6 +48,8 @@ pub struct SolverStats {
     pub degenerate: bool,
     /// Whether a limit clamped the result.
     pub clamped: bool,
+    /// What it reached for ([`SolverReport::goal`]).
+    pub goal: Option<SolverGoal>,
 }
 
 /// What one `RigProgram::evaluate` call did; storage is reused, so reading it allocates nothing.
@@ -77,6 +96,7 @@ impl RigStats {
                 converged: report.converged,
                 degenerate: report.degenerate,
                 clamped: report.clamped,
+                goal: report.goal,
             });
         }
     }

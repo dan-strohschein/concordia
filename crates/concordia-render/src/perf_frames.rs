@@ -170,6 +170,7 @@ impl Method for RenderPerfFrame {
             overlays: None,
             view_mode: crate::ViewMode::lit,
             debug: Vec::new(),
+            rigs: Vec::new(),
             ui: Default::default(),
         };
         let scene = crate::module::scene_update(engine, p.world.unwrap_or_default(), None)?;

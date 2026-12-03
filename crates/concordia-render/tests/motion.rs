@@ -110,6 +110,7 @@ fn motion_with(
         overlays,
         view_mode,
         debug: Vec::new(),
+        rigs: Vec::new(),
         ui: Default::default(),
     };
     r.render(&rw, &mut scene.assets, &request).expect("render");
@@ -414,6 +415,7 @@ fn motion_view_colors_moving_pixels_by_direction() {
             overlays: None,
             view_mode: concordia_render::ViewMode::motion,
             debug: Vec::new(),
+            rigs: Vec::new(),
             ui: Default::default(),
         };
         r.render(&rw, &mut q.scene.assets, &request)

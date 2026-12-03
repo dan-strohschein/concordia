@@ -9,7 +9,7 @@ use crate::format::Value;
 use crate::program::{Operand, Register, RigFrame, SolverReport};
 use crate::solve::ik::{ChainJoint, JointLimit, MAX_CHAIN_JOINTS, ccd, fabrik, two_bone};
 use crate::unit::rig_unit::pin;
-use crate::unit::solver_support::{TWO_BONE_TOLERANCE, joint, refused};
+use crate::unit::solver_support::{TWO_BONE_TOLERANCE, goal, joint, refused};
 use crate::unit::{RigUnit, UnitDescriptor};
 
 /// `TwoBoneIk`: analytic IK of a root, mid and tip bone.
@@ -75,11 +75,13 @@ impl RigUnit for TwoBoneIk {
                     converged: r.reach_error <= TWO_BONE_TOLERANCE,
                     degenerate: r.degenerate,
                     clamped: false,
+                    goal: None,
                 }
             }
             Err(_) => refused(tip.position.distance(target)),
         };
-        frame.record_solver(report);
+        let goal = goal(self.bones[0], self.bones[2], target, Some(pole));
+        frame.record_solver(SolverReport { goal, ..report });
     }
 }
 
@@ -126,10 +128,12 @@ impl RigUnit for ChainIk {
                     converged: r.converged,
                     degenerate: r.degenerate,
                     clamped: false,
+                    goal: None,
                 }
             }
             Err(_) => refused(tip.distance(target)),
         };
-        frame.record_solver(report);
+        let goal = goal(self.chain[0], self.chain[n - 1], target, None);
+        frame.record_solver(SolverReport { goal, ..report });
     }
 }

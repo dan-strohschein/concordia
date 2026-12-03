@@ -1168,6 +1168,7 @@ fn continued_frames_leave_the_selected_view_selected() {
         overlays: None,
         view_mode: concordia_render::ViewMode::lit,
         debug: Vec::new(),
+        rigs: Vec::new(),
         ui: Default::default(),
     };
     let callbacks = concordia_render::FrameCallbacks::default();

@@ -418,6 +418,7 @@ fn invalid_sizes_and_cameras_are_errors() {
                     overlays: None,
                     view_mode: Default::default(),
                     debug: Vec::new(),
+                    rigs: Vec::new(),
                     ui: Default::default(),
                 },
             )
@@ -436,6 +437,7 @@ fn invalid_sizes_and_cameras_are_errors() {
                 overlays: None,
                 view_mode: Default::default(),
                 debug: Vec::new(),
+                rigs: Vec::new(),
                 ui: Default::default(),
             },
         )
@@ -465,6 +467,7 @@ fn missing_assets_name_the_reference() {
                 overlays: None,
                 view_mode: Default::default(),
                 debug: Vec::new(),
+                rigs: Vec::new(),
                 ui: Default::default(),
             },
         )
@@ -621,6 +624,7 @@ fn renderer_presents_frames_to_a_window_surface() {
         overlays: None,
         view_mode: Default::default(),
         debug: Vec::new(),
+        rigs: Vec::new(),
         ui: Default::default(),
     };
     let presented = (0..10)
@@ -659,6 +663,7 @@ fn presented_frames_overlap_the_gpu_and_retire_their_memory() {
         overlays: None,
         view_mode: Default::default(),
         debug: Vec::new(),
+        rigs: Vec::new(),
         ui: Default::default(),
     };
     assert!(r.present(&rw, &mut s.assets, &request, surface).unwrap());
@@ -720,6 +725,7 @@ fn frames_in_flight_can_be_lowered_for_latency() {
         overlays: None,
         view_mode: Default::default(),
         debug: Vec::new(),
+        rigs: Vec::new(),
         ui: Default::default(),
     };
     for _ in 0..10 {
@@ -765,6 +771,7 @@ fn off_screen_meshes_are_culled_and_repeated_meshes_draw_as_one_instanced_call()
         overlays: None,
         view_mode: Default::default(),
         debug: Vec::new(),
+        rigs: Vec::new(),
         ui: Default::default(),
     };
     let image = r.render(&rw, &mut s.assets, &request).unwrap();
@@ -805,6 +812,7 @@ fn warm_frames_reuse_their_gpu_memory_instead_of_allocating() {
         overlays: None,
         view_mode: Default::default(),
         debug: Vec::new(),
+        rigs: Vec::new(),
         ui: Default::default(),
     };
     for _ in 0..6 {
@@ -844,6 +852,7 @@ fn a_drawable_acquired_ahead_is_used_by_the_next_present() {
         overlays: None,
         view_mode: Default::default(),
         debug: Vec::new(),
+        rigs: Vec::new(),
         ui: Default::default(),
     };
     assert!(r.acquire_ahead(surface, 64, 64).unwrap());
@@ -891,6 +900,7 @@ fn overlays_draw_the_selection_and_gizmo_on_top_and_are_off_by_default() {
         overlays: None,
         view_mode: Default::default(),
         debug: Vec::new(),
+        rigs: Vec::new(),
         ui: Default::default(),
     };
     let before = r.render(&rw, &mut s.assets, &plain).unwrap();
@@ -900,9 +910,11 @@ fn overlays_draw_the_selection_and_gizmo_on_top_and_are_off_by_default() {
             entity: cube,
             mode: Default::default(),
             hovered: None,
+            control: None,
         }),
         grid: false,
         skeleton: false,
+        rig: None,
         scale: None,
         view_mode: Default::default(),
         debug: Vec::new(),
@@ -959,6 +971,7 @@ fn the_grid_lies_on_the_ground_behind_objects() {
         overlays: None,
         view_mode: Default::default(),
         debug: Vec::new(),
+        rigs: Vec::new(),
         ui: Default::default(),
     };
     let grid = RenderRequest {

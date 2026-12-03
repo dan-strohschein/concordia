@@ -8,7 +8,8 @@ use concordia_anim::{Joint, Pose, Skeleton, blend_transform, matrix_transform};
 use concordia_core::math::{Mat4, Quat, Vec3};
 use concordia_rig::format::{ControlValue, Value};
 use concordia_rig::program::{
-    Operand, Register, RigError, RigEvent, RigFrame, RigProgram, SolverReport, SolverStats, compile,
+    Operand, Register, RigError, RigEvent, RigFrame, RigProgram, SolverGoal, SolverReport,
+    SolverStats, compile,
 };
 use concordia_rig::read_rig_with;
 use concordia_rig::solve::orient::{limit_rotation, swing_twist};
@@ -114,6 +115,50 @@ fn ik_goals(program: &RigProgram, frame: &mut RigFrame) -> (Transform, Vec3, Vec
     set_vec3(program, frame, "reach", reach);
     set_vec3(program, frame, "grab", grab);
     (foot, reach, grab)
+}
+
+/// The rig debug view's data (12.13a): each reaching solver reports its chain, target and pole.
+#[test]
+fn reaching_solvers_report_their_chain_target_and_pole() {
+    let program = compiled(&ik_rig(1.0));
+    let mut frame = program.frame();
+    let (foot, reach, grab) = ik_goals(&program, &mut frame);
+    program.evaluate(RigEvent::Forward, &mut frame).unwrap();
+    let goal = |name: &str| report(&program, &frame, name).goal;
+    let ix = |b: &str| bone(b) as u32;
+    assert_eq!(
+        goal("leg"),
+        Some(SolverGoal {
+            root: ix("thigh_l"),
+            tip: ix("foot_l"),
+            target: foot.translation,
+            pole: Some(Vec3::new(0.1, 0.5, 1.0)),
+        })
+    );
+    assert_eq!(
+        goal("fabrik"),
+        Some(SolverGoal {
+            root: ix("upper_arm_l"),
+            tip: ix("index_l"),
+            target: reach,
+            pole: None,
+        })
+    );
+    assert_eq!(
+        goal("ccd").map(|g| (g.root, g.tip, g.target)),
+        Some((ix("upper_arm_r"), ix("index_r"), grab))
+    );
+    let limited = compiled(
+        r#"units: { "limit": LimitRotation(bone: "shin_l", swing_deg: Lit(F32(10.0)), twist_deg: Lit(F32(10.0))) },
+        forward: ["limit"]"#,
+    );
+    let mut frame = limited.frame();
+    limited.evaluate(RigEvent::Forward, &mut frame).unwrap();
+    assert_eq!(
+        report(&limited, &frame, "limit").goal,
+        None,
+        "limits reach for nothing"
+    );
 }
 
 #[test]

@@ -93,6 +93,7 @@ impl Scene {
             overlays: None,
             view_mode: mode,
             debug: Vec::new(),
+            rigs: Vec::new(),
             ui: Default::default(),
         };
         r.render(&world, &mut self.assets, &request)

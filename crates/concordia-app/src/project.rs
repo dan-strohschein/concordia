@@ -381,7 +381,9 @@ impl Project {
                 None => render,
             };
             let render = match &rig {
-                Some(r) => render.with_pose_source(r.pose_source()),
+                Some(r) => render
+                    .with_pose_source(r.pose_source())
+                    .with_rig_view_source(r.view_source()),
                 None => render,
             };
             modules.push(Arc::new(

@@ -299,7 +299,7 @@
 
 @fn TwoBoneIk.evaluate
 @sig (self, inputs: [Operand], _outputs: [Register], frame: RigFrame) -> None
-@calls [concordia-rig/program.RigFrame.value, pin, concordia-rig/program.RigFrame.vec3, concordia-rig/program.RigFrame.f32, joint, concordia-rig/program.RigFrame.write_chain, refused, concordia-rig/program.RigFrame.record_solver]
+@calls [concordia-rig/program.RigFrame.value, pin, concordia-rig/program.RigFrame.vec3, concordia-rig/program.RigFrame.f32, joint, concordia-rig/program.RigFrame.write_chain, refused, goal, concordia-rig/program.RigFrame.record_solver]
 @trait_impl RigUnit
 @source_file crates/concordia-rig/src/unit/ik_units.rs
 @source_line 45
@@ -339,16 +339,16 @@
 @sig (self) -> UnitDescriptor
 @trait_impl RigUnit
 @source_file crates/concordia-rig/src/unit/ik_units.rs
-@source_line 87
+@source_line 89
 
 ---
 
 @fn ChainIk.evaluate
 @sig (self, inputs: [Operand], _outputs: [Register], frame: RigFrame) -> None
-@calls [concordia-rig/program.RigFrame.position, pin, concordia-rig/program.RigFrame.f32, joint, concordia-rig/program.RigFrame.write_chain, refused, concordia-rig/program.RigFrame.record_solver]
+@calls [concordia-rig/program.RigFrame.position, pin, concordia-rig/program.RigFrame.f32, joint, concordia-rig/program.RigFrame.write_chain, refused, goal, concordia-rig/program.RigFrame.record_solver]
 @trait_impl RigUnit
 @source_file crates/concordia-rig/src/unit/ik_units.rs
-@source_line 91
+@source_line 93
 
 ---
 
@@ -437,7 +437,7 @@
 
 @fn Aim.evaluate
 @sig (self, inputs: [Operand], _outputs: [Register], frame: RigFrame) -> None
-@calls [joint, concordia-rig/program.RigFrame.position, pin, concordia-rig/program.Operand.is_present, concordia-rig/program.RigFrame.world_up, concordia-rig/program.RigFrame.f32, concordia-rig/solve.aim, concordia-rig/program.RigFrame.write_chain, aimed, refused, aim_error, concordia-rig/program.RigFrame.record_solver]
+@calls [joint, concordia-rig/program.RigFrame.position, pin, concordia-rig/program.Operand.is_present, concordia-rig/program.RigFrame.world_up, concordia-rig/program.RigFrame.f32, concordia-rig/solve.aim, concordia-rig/program.RigFrame.write_chain, aimed, refused, aim_error, goal, concordia-rig/program.RigFrame.record_solver]
 @trait_impl RigUnit
 @source_file crates/concordia-rig/src/unit/orient_units.rs
 @source_line 52
@@ -464,16 +464,16 @@
 @sig (self) -> UnitDescriptor
 @trait_impl RigUnit
 @source_file crates/concordia-rig/src/unit/orient_units.rs
-@source_line 93
+@source_line 94
 
 ---
 
 @fn LookAt.evaluate
 @sig (self, inputs: [Operand], _outputs: [Register], frame: RigFrame) -> None
-@calls [concordia-rig/program.RigFrame.position, pin, concordia-rig/program.RigFrame.f32, joint, concordia-rig/solve.look_at, concordia-rig/program.RigFrame.write_chain, aimed, refused, aim_error, concordia-rig/program.RigFrame.record_solver]
+@calls [concordia-rig/program.RigFrame.position, pin, concordia-rig/program.RigFrame.f32, joint, concordia-rig/solve.look_at, concordia-rig/program.RigFrame.write_chain, aimed, refused, aim_error, goal, concordia-rig/program.RigFrame.record_solver]
 @trait_impl RigUnit
 @source_file crates/concordia-rig/src/unit/orient_units.rs
-@source_line 97
+@source_line 98
 
 ---
 
@@ -496,7 +496,7 @@
 @sig (self) -> UnitDescriptor
 @trait_impl RigUnit
 @source_file crates/concordia-rig/src/unit/orient_units.rs
-@source_line 155
+@source_line 158
 
 ---
 
@@ -505,7 +505,7 @@
 @calls [concordia-rig/program.RigFrame.f32, pin, concordia-rig/program.RigFrame.bone, concordia-rig/solve.limit_rotation, concordia-rig/program.RigFrame.set_bone, done, refused, concordia-rig/program.RigFrame.record_solver]
 @trait_impl RigUnit
 @source_file crates/concordia-rig/src/unit/orient_units.rs
-@source_line 159
+@source_line 162
 
 ---
 
@@ -527,7 +527,7 @@
 @sig (self) -> UnitDescriptor
 @trait_impl RigUnit
 @source_file crates/concordia-rig/src/unit/orient_units.rs
-@source_line 181
+@source_line 184
 
 ---
 
@@ -536,7 +536,7 @@
 @calls [concordia-rig/program.RigFrame.rotation, pin, concordia-rig/solve.distribute_rotation, joint, concordia-rig/program.RigFrame.write_chain, done, refused, concordia-rig/program.RigFrame.record_solver]
 @trait_impl RigUnit
 @source_file crates/concordia-rig/src/unit/orient_units.rs
-@source_line 185
+@source_line 188
 
 ---
 
@@ -933,7 +933,7 @@
 @sig (frame: RigFrame, j: usize, axis: Vec3, target: Vec3, degenerate: bool, clamped: bool) -> SolverReport
 @calls [aim_error]
 @source_file crates/concordia-rig/src/unit/orient_units.rs
-@source_line 136
+@source_line 138
 
 ---
 
@@ -1071,12 +1071,20 @@
 
 ---
 
+@fn goal
+@purpose What a chain from bone `root` to bone `tip` reached for
+@sig (root: usize, tip: usize, target: Vec3, pole: Vec3?) -> SolverGoal?
+@source_file crates/concordia-rig/src/unit/solver_support.rs
+@source_line 35
+
+---
+
 @fn joint
 @purpose Bone `j`'s component position and rotation, as a solver joint
 @sig (frame: RigFrame, j: usize) -> ChainJoint
 @calls [concordia-rig/program.RigFrame.bone]
 @source_file crates/concordia-rig/src/unit/solver_support.rs
-@source_line 35
+@source_line 50
 
 ---
 
@@ -1084,7 +1092,7 @@
 @purpose The unit vector of a signed axis
 @sig (axis: Axis) -> Vec3
 @source_file crates/concordia-rig/src/unit/solver_support.rs
-@source_line 44
+@source_line 59
 
 ---
 
@@ -1093,11 +1101,11 @@
 @sig (frame: RigFrame, j: usize, axis: Vec3, target: Vec3) -> f32
 @calls [concordia-rig/program.RigFrame.bone, rotate]
 @source_file crates/concordia-rig/src/unit/solver_support.rs
-@source_line 57
+@source_line 72
 
 ---
 
 @fn rotate
 @sig (q: Quat, v: Vec3) -> Vec3
 @source_file crates/concordia-rig/src/unit/solver_support.rs
-@source_line 69
+@source_line 84

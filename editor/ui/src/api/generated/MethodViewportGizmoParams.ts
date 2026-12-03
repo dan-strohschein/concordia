@@ -27,6 +27,11 @@ export interface MethodViewportGizmoParams {
    */
   axis?: null | GizmoAxis;
   /**
+   * A rig control of the entity to drag instead, in its space (begin; default: the shown
+   * gizmo's control when its handle is found under the pointer).
+   */
+  control?: null | string;
+  /**
    * The entity to move (begin; default: the shown gizmo's entity).
    */
   entity?: null | string;

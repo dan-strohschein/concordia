@@ -9,6 +9,10 @@ export type GizmoAxis = "x" | "y" | "z";
  */
 export type GizmoMode = "move" | "rotate" | "scale";
 /**
+ * A part of the rig overlay.
+ */
+export type RigPart = "controls" | "chains" | "targets";
+/**
  * How the native viewport draws the scene (lit, or a debug view).
  */
 export type ViewMode =
@@ -73,6 +77,10 @@ export interface Overlays {
    */
   grid?: boolean;
   /**
+   * Rig controls, chains and targets, drawn over the skeletons (M12 12.13a).
+   */
+  rig?: null | RigOverlay;
+  /**
    * Image pixels per UI point (the display's scale), so overlays keep their on-screen size.
    */
   scale?: null | number;
@@ -93,6 +101,10 @@ export interface Overlays {
  */
 export interface GizmoOverlay {
   /**
+   * A rig control of the entity to drag instead (drawn at the control, along its space's axes).
+   */
+  control?: null | string;
+  /**
    * The entity it moves.
    *
    * Stable entity id (UUID string).
@@ -103,4 +115,19 @@ export interface GizmoOverlay {
    */
   hovered?: null | GizmoAxis;
   mode?: GizmoMode;
+}
+/**
+ * The rig overlay: rig controls and the rig debug view, over the skeletons.
+ */
+export interface RigOverlay {
+  /**
+   * The characters whose rigs are drawn (empty: every rigged character).
+   *
+   * Items: Stable entity id (UUID string).
+   */
+  entities?: string[];
+  /**
+   * What is drawn (default: the controls).
+   */
+  show?: RigPart[];
 }

@@ -2335,6 +2335,7 @@
   start: Transform
   pointer: [f32; 2]
   txn: Value
+  control: ControlDrag? — The rig control dragged instead of the entity's `Transform`
 @implements [Debug, Clone]
 @source_file crates/concordia-render/src/gizmo.rs
 @source_line 32
@@ -2371,6 +2372,7 @@
 @fields
   action: GizmoAction — What to do
   entity: EntityId? — The entity to move (begin; default: the shown gizmo's entity)
+  control: str? — A rig control of the entity to drag instead, in its space (begin; default: the shown gizmo's control when its handle...
   axis: GizmoAxis? — The handle's axis (begin; default: the shown gizmo's handle under the pointer)
   mode: GizmoMode? — Move, rotate or scale (begin; default: the shown gizmo's mode)
   x: f32? — Pointer x in viewport pixels (begin, move)
@@ -2390,7 +2392,7 @@
 @kind struct
 @purpose `viewport.gizmo` result
 @fields
-  translation: Vec3? — The entity's translation now (null after end or cancel, or a press that missed)
+  translation: Vec3? — The entity's translation now, or the control's in its space (null after end or cancel, or a press that missed)
   axis: GizmoAxis? — The handle a begin grabbed (null if the press missed every handle)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/gizmo.rs
@@ -3352,6 +3354,8 @@
   gi: Gi — Diffuse GI (M4 4.8; `[render] gi`, `[render.probes]`).
   fog: FogSettings — The fog volume (M9 9.8a2; `[render.fog]`).
   vfx_telemetry: Arc[SparxTelemetry]? — Where Sparx's read-back counts go (`vfx.stats`; M11 11.11b).
+  pose_sources: PoseSources — What edit views ask for poses (M12 12.6a, ADR-0262)
+  rig_views: Arc[dyn RigViewSource]? — What the rig overlay, control picks and control drags ask for rigs (M12 12.13a).
 @methods fmt, new, with_vfx_telemetry, with_fog, with_shadows, with_gi, with_temporal, with_culling, with_meshlets, with_perf_mode, with_draw_replay, with_closure_budget, name, register_types, templates, methods, after_sim, engine_state
 @implements [Debug, EngineModule]
 @source_file crates/concordia-render/src/module.rs
@@ -3523,6 +3527,8 @@
   gi: Gi — Diffuse GI, as set by the project
   fog: FogSettings — The fog volume, as set by the project or `render.set_fog`.
   vfx_telemetry: Arc[SparxTelemetry]? — Where Sparx's read-back counts go
+  pose_sources: Arc[PoseSources] — What edit views ask for poses
+  rig_views: Arc[dyn RigViewSource]? — What rig overlays, control picks and control drags ask for rigs
   thread: RenderThread?
   surface: bool — Whether a host attached the editor's native viewport
   shipped: set[AssetRef] — Meshes and textures already sent to the render thread (it keeps them)
@@ -3651,9 +3657,22 @@
 @fields
   entity: str? — The entity hit, or null
   distance: f32? — Its depth along the view direction from the eye
+  control: PickedControl? — The rig control hit (drawn by the rig overlay; it hits before the meshes), or null
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/module.rs
 @source_line 888
+
+---
+
+@type PickedControl
+@kind struct
+@purpose A rig control `viewport.pick` hit (M12 12.13a).
+@fields
+  entity: str — The character
+  control: str — The control's name
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/module.rs
+@source_line 961
 
 ---
 
@@ -3976,6 +3995,20 @@
 
 ---
 
+@type Anchor
+@kind struct
+@purpose The shown gizmo's entity, world position, mode and axes (a control's space's for a control)
+@fields
+  entity: EntityId
+  at: Vec3
+  mode: GizmoMode
+  basis: GizmoBasis
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-render/src/module.rs
+@source_line 1656
+
+---
+
 @type Source
 @kind enum
 @purpose What the native viewport is drawn from
@@ -4165,6 +4198,14 @@
 
 ---
 
+@fn GizmoAxis.index
+@purpose Its index in a [`GizmoBasis`]
+@sig (self) -> usize
+@source_file crates/concordia-render/src/overlay.rs
+@source_line 29
+
+---
+
 @fn GizmoAxis.color
 @purpose The arrow's color (linear), Godot-like: red, green, blue; yellow when hovered
 @sig (self, hovered: bool) -> [f32; 3]
@@ -4194,9 +4235,71 @@
   entity: EntityId — The entity it moves
   mode: GizmoMode — Move (default), rotate or scale
   hovered: GizmoAxis? — The handle under the pointer, drawn highlighted
+  control: str? — A rig control of the entity to drag instead (drawn at the control, along its space's axes)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/overlay.rs
 @source_line 62
+
+---
+
+@type RigPart
+@kind enum
+@purpose A part of the rig overlay
+@variants
+  | controls — Control shapes (pickable and draggable)
+  | chains — Solver chains and pole vectors
+  | targets — Solver targets and reach errors
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/overlay.rs
+@source_line 90
+
+---
+
+@type RigOverlay
+@kind struct
+@purpose The rig overlay: rig controls and the rig debug view, over the skeletons
+@fields
+  entities: [EntityId] — The characters whose rigs are drawn (empty: every rigged character)
+  show: [RigPart] — What is drawn (default: the controls)
+@methods shows, covers
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-render/src/overlay.rs
+@source_line 102
+
+---
+
+@fn RigOverlay.shows
+@purpose Whether `part` is drawn
+@sig (self, part: RigPart) -> bool
+@source_file crates/concordia-render/src/overlay.rs
+@source_line 117
+
+---
+
+@fn RigOverlay.covers
+@purpose Whether `entity`'s rig is drawn
+@sig (self, entity: EntityId) -> bool
+@source_file crates/concordia-render/src/overlay.rs
+@source_line 122
+
+---
+
+@type GizmoBasis
+@kind alias
+@purpose A gizmo's axis directions in the world (x, y, z): the world's for entities, a control's space's for rig controls
+@fields
+  (alias): [Vec3; 3]
+@source_file crates/concordia-render/src/overlay.rs
+@source_line 180
+
+---
+
+@const WORLD_BASIS
+@purpose The world's axes
+@type GizmoBasis
+@value [Vec3::X, Vec3::Y, Vec3::Z]
+@source_file crates/concordia-render/src/overlay.rs
+@source_line 183
 
 ---
 
@@ -4208,6 +4311,7 @@
   gizmo: GizmoOverlay? — The Move gizmo, if shown
   grid: bool — The ground grid
   skeleton: bool — Every posed skeleton's bones, drawn on top (play world only: the edit world has no poses)
+  rig: RigOverlay? — Rig controls, chains and targets, drawn over the skeletons (M12 12.13a).
   scale: f32? — Image pixels per UI point (the display's scale), so overlays keep their on-screen size
   view_mode: ViewMode — How the native viewport draws the scene (lit, or a debug view)
   debug: [str] — Debug layers drawn under the other overlays, e.g. "navmesh" (each module names its own)
@@ -5219,6 +5323,7 @@
   overlays: Overlays? — Editor overlays to draw over the image (none for game views)
   view_mode: ViewMode — The lit image or a debug view
   debug: [DebugGeometry] — Debug layers' world-space geometry, drawn over the image under the editor overlays
+  rigs: [RigView] — Rig views for the overlays' rig layer and control gizmo (M12 12.13a; empty otherwise)
   ui: UiDrawList — The in-game UI, drawn after tonemapping (ADR-0060)
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-render/src/renderer.rs
@@ -6344,6 +6449,7 @@
   overlays: Overlays?
   view_mode: ViewMode
   debug: [DebugGeometry]
+  rigs: [RigView]
   ui: UiDrawList
 @source_file crates/concordia-render/src/renderer.rs
 @source_line 369
@@ -9428,6 +9534,15 @@
 
 ---
 
+@fn gizmo_pick_in
+@purpose [`gizmo_pick`] for a gizmo along `basis` (a rig control's space)
+@sig (mode: GizmoMode, view: View, at: Vec3, basis: GizmoBasis, [x,y]: [f32; 2], (width,height): (f32, f32)) -> GizmoAxis?
+@calls [Projector.of, ring_hit, rings, gizmo_hit, handles]
+@source_file crates/concordia-render/src/overlay.rs
+@source_line 332
+
+---
+
 @fn gizmo_hit
 @purpose The arrow under the pointer at (x, y), nearest first
 @sig (handles: [GizmoHandle], x: f32, y: f32) -> GizmoAxis?
@@ -10396,6 +10511,14 @@
 @source_file crates/concordia-render/src/module.rs
 @source_line 88
 @post Only edit-world scene updates see the sources (`edit_poses`); pick and drop test bind-mesh bounds and never ask them [src: crates/concordia-render/src/module.rs:770-775]
+
+---
+
+@fn RenderModule.with_rig_view_source
+@purpose Asks `source` for the rigs the rig overlay draws, `viewport.pick` hits and `viewport.gizmo` drags (M12 12.13a);...
+@sig (self, source: Arc[dyn RigViewSource]) -> RenderModule
+@source_file crates/concordia-render/src/module.rs
+@source_line 100
 
 ---
 

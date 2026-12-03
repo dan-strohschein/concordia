@@ -420,6 +420,7 @@ fn request_at(size: (u32, u32)) -> concordia_render::RenderRequest {
         overlays: None,
         view_mode: concordia_render::ViewMode::lit,
         debug: Vec::new(),
+        rigs: Vec::new(),
         ui: Default::default(),
     }
 }

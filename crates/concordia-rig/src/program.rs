@@ -26,7 +26,7 @@ pub(crate) mod values;
 pub use controls::Controls;
 pub use error::RigError;
 pub use frame::{ControlSlot, Operand, ParamSlot, Register, RigFrame};
-pub use stats::{RigStats, SolverReport, SolverStats};
+pub use stats::{RigStats, SolverGoal, SolverReport, SolverStats};
 
 pub(crate) use binding::Binding;
 pub(crate) use frame::Source;
@@ -218,6 +218,11 @@ impl RigProgram {
     /// The name of unit `index` (as `SolverStats::unit` gives it).
     pub fn unit_name(&self, index: u32) -> Option<&str> {
         self.units.get(index as usize).map(|u| u.name.as_str())
+    }
+
+    /// What the program bound (controls, parameters, the skeleton).
+    pub(crate) fn binding(&self) -> &Binding {
+        &self.binding
     }
 
     /// The skeleton the program is bound to.

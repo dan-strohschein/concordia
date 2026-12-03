@@ -333,6 +333,7 @@ fn timed_frames(
         overlays: None,
         view_mode: ViewMode::lit,
         debug: Vec::new(),
+        rigs: Vec::new(),
         ui: Default::default(),
     };
     (0..frames)

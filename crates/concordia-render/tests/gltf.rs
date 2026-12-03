@@ -70,6 +70,7 @@ fn request(view_mode: concordia_render::ViewMode) -> RenderRequest {
         overlays: None,
         view_mode,
         debug: Vec::new(),
+        rigs: Vec::new(),
         ui: Default::default(),
     }
 }

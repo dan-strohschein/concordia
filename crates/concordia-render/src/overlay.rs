@@ -1,7 +1,9 @@
 //! Editor overlays drawn by the engine in the viewport's own frame (ADR-0047): selection bounds
 //! and the Move, Rotate and Scale gizmos, as screen-space triangles over the tonemapped image. The
-//! gizmo geometry here is the one source for drawing and hit-testing.
+//! gizmo geometry here is the one source for drawing and hit-testing. Rig controls and solver
+//! chains (M12 12.13a) are drawn by `rig_overlay`.
 
+use concordia_anim::RigView;
 use concordia_api::DebugGeometry;
 use concordia_core::id::EntityId;
 use concordia_core::math::{Mat4, Vec3};
@@ -23,6 +25,15 @@ pub enum GizmoAxis {
 }
 
 impl GizmoAxis {
+    /// Its index in a [`GizmoBasis`].
+    pub fn index(self) -> usize {
+        match self {
+            Self::x => 0,
+            Self::y => 1,
+            Self::z => 2,
+        }
+    }
+
     /// The world direction.
     pub fn vector(self) -> Vec3 {
         match self {
@@ -68,6 +79,49 @@ pub struct GizmoOverlay {
     /// The handle under the pointer, drawn highlighted.
     #[serde(default)]
     pub hovered: Option<GizmoAxis>,
+    /// A rig control of the entity to drag instead (drawn at the control, along its space's axes).
+    #[serde(default)]
+    pub control: Option<String>,
+}
+
+/// A part of the rig overlay.
+#[allow(non_camel_case_types)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub enum RigPart {
+    /// Control shapes (pickable and draggable).
+    controls,
+    /// Solver chains and pole vectors.
+    chains,
+    /// Solver targets and reach errors.
+    targets,
+}
+
+/// The rig overlay: rig controls and the rig debug view, over the skeletons.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct RigOverlay {
+    /// The characters whose rigs are drawn (empty: every rigged character).
+    #[serde(default)]
+    pub entities: Vec<EntityId>,
+    /// What is drawn (default: the controls).
+    #[serde(default = "controls_only")]
+    pub show: Vec<RigPart>,
+}
+
+fn controls_only() -> Vec<RigPart> {
+    vec![RigPart::controls]
+}
+
+impl RigOverlay {
+    /// Whether `part` is drawn.
+    pub fn shows(&self, part: RigPart) -> bool {
+        self.show.contains(&part)
+    }
+
+    /// Whether `entity`'s rig is drawn.
+    pub fn covers(&self, entity: EntityId) -> bool {
+        self.entities.is_empty() || self.entities.contains(&entity)
+    }
 }
 
 /// What the engine draws over the viewport.
@@ -86,6 +140,9 @@ pub struct Overlays {
     /// Every posed skeleton's bones, drawn on top (play world only: the edit world has no poses).
     #[serde(default)]
     pub skeleton: bool,
+    /// Rig controls, chains and targets, drawn over the skeletons (M12 12.13a).
+    #[serde(default)]
+    pub rig: Option<RigOverlay>,
     /// Image pixels per UI point (the display's scale), so overlays keep their on-screen size.
     #[serde(default)]
     #[reflect(range(min = 0.5, max = 4.0))]
@@ -118,6 +175,13 @@ pub struct GizmoRing {
     pub points: Vec<[f32; 2]>,
 }
 
+/// A gizmo's axis directions in the world (x, y, z): the world's for entities, a control's space's
+/// for rig controls.
+pub type GizmoBasis = [Vec3; 3];
+
+/// The world's axes.
+pub const WORLD_BASIS: GizmoBasis = [Vec3::X, Vec3::Y, Vec3::Z];
+
 /// Arrow length (and ring radius) on screen, in pixels (constant under zoom).
 pub(crate) const ARROW: f32 = 60.0;
 /// Segments per ring.
@@ -125,7 +189,7 @@ const RING_SEGMENTS: usize = 64;
 /// Radius of an arrow's tip, in pixels.
 const TIP: f32 = 7.0;
 /// How close to an arrow (pixels) a press counts as on it.
-const REACH: f32 = 8.0;
+pub(crate) const REACH: f32 = 8.0;
 
 /// Projects world points into a `width`×`height` image (pixels, y down).
 #[derive(Debug, Clone, Copy)]
@@ -142,7 +206,7 @@ impl Projector {
         }
     }
 
-    fn of(view: &View, width: f32, height: f32) -> Option<Self> {
+    pub(crate) fn of(view: &View, width: f32, height: f32) -> Option<Self> {
         if !(width > 0.0 && height > 0.0) {
             return None;
         }
@@ -151,11 +215,11 @@ impl Projector {
     }
 
     /// How far in front of the eye `point` is (clip-space w; larger is farther).
-    fn depth(&self, point: Vec3) -> f32 {
+    pub(crate) fn depth(&self, point: Vec3) -> f32 {
         (self.clip_from_world * point.extend(1.0)).w
     }
 
-    fn project(&self, point: Vec3) -> Option<[f32; 2]> {
+    pub(crate) fn project(&self, point: Vec3) -> Option<[f32; 2]> {
         let clip = self.clip_from_world * point.extend(1.0);
         if clip.w <= 0.0 {
             return None;
@@ -173,17 +237,17 @@ impl Projector {
 
 /// The gizmo's arrows for an entity at `at`; an axis pointing at the eye gets none.
 pub fn gizmo_handles(view: &View, at: Vec3, width: f32, height: f32) -> Vec<GizmoHandle> {
-    Projector::of(view, width, height).map_or_else(Vec::new, |p| handles(&p, at, 1.0))
+    Projector::of(view, width, height).map_or_else(Vec::new, |p| handles(&p, at, &WORLD_BASIS, 1.0))
 }
 
-fn handles(projector: &Projector, at: Vec3, scale: f32) -> Vec<GizmoHandle> {
+fn handles(projector: &Projector, at: Vec3, basis: &GizmoBasis, scale: f32) -> Vec<GizmoHandle> {
     let Some(origin) = projector.project(at) else {
         return Vec::new();
     };
     [GizmoAxis::x, GizmoAxis::y, GizmoAxis::z]
         .into_iter()
         .filter_map(|axis| {
-            let tip = projector.project(at + axis.vector())?;
+            let tip = projector.project(at + basis[axis.index()])?;
             let (dx, dy) = (tip[0] - origin[0], tip[1] - origin[1]);
             let n = dx.hypot(dy);
             (n >= 1e-3).then(|| GizmoHandle {
@@ -200,19 +264,19 @@ fn handles(projector: &Projector, at: Vec3, scale: f32) -> Vec<GizmoHandle> {
 
 /// The gizmo's rings for an entity at `at`; a ring seen edge-on is a line through the entity.
 pub fn gizmo_rings(view: &View, at: Vec3, width: f32, height: f32) -> Vec<GizmoRing> {
-    Projector::of(view, width, height).map_or_else(Vec::new, |p| rings(&p, at, 1.0))
+    Projector::of(view, width, height).map_or_else(Vec::new, |p| rings(&p, at, &WORLD_BASIS, 1.0))
 }
 
 /// Each ring: a unit circle about the axis, projected, then scaled about the entity's screen
 /// position so its longest radius is the arrow length.
-fn rings(projector: &Projector, at: Vec3, scale: f32) -> Vec<GizmoRing> {
+fn rings(projector: &Projector, at: Vec3, basis: &GizmoBasis, scale: f32) -> Vec<GizmoRing> {
     let Some(origin) = projector.project(at) else {
         return Vec::new();
     };
     [GizmoAxis::x, GizmoAxis::y, GizmoAxis::z]
         .into_iter()
         .filter_map(|axis| {
-            let (u, v) = axis.vector().any_orthonormal_pair();
+            let (u, v) = basis[axis.index()].any_orthonormal_pair();
             let projected: Vec<[f32; 2]> = (0..RING_SEGMENTS)
                 .filter_map(|i| {
                     let t = i as f32 / RING_SEGMENTS as f32 * std::f32::consts::TAU;
@@ -257,14 +321,27 @@ pub fn gizmo_pick(
     mode: GizmoMode,
     view: &View,
     at: Vec3,
-    [x, y]: [f32; 2],
+    pointer: [f32; 2],
     width: f32,
     height: f32,
 ) -> Option<GizmoAxis> {
+    gizmo_pick_in(mode, view, at, &WORLD_BASIS, pointer, (width, height))
+}
+
+/// [`gizmo_pick`] for a gizmo along `basis` (a rig control's space).
+pub fn gizmo_pick_in(
+    mode: GizmoMode,
+    view: &View,
+    at: Vec3,
+    basis: &GizmoBasis,
+    [x, y]: [f32; 2],
+    (width, height): (f32, f32),
+) -> Option<GizmoAxis> {
+    let projector = Projector::of(view, width, height)?;
     match mode {
-        GizmoMode::rotate => ring_hit(&gizmo_rings(view, at, width, height), x, y),
+        GizmoMode::rotate => ring_hit(&rings(&projector, at, basis, 1.0), x, y),
         GizmoMode::r#move | GizmoMode::scale => {
-            gizmo_hit(&gizmo_handles(view, at, width, height), x, y)
+            gizmo_hit(&handles(&projector, at, basis, 1.0), x, y)
         }
     }
 }
@@ -279,7 +356,7 @@ pub fn gizmo_hit(handles: &[GizmoHandle], x: f32, y: f32) -> Option<GizmoAxis> {
         .map(|(axis, _)| axis)
 }
 
-fn distance_to_segment(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
+pub(crate) fn distance_to_segment(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
     let (ab, ap) = ([b[0] - a[0], b[1] - a[1]], [p[0] - a[0], p[1] - a[1]]);
     let len2 = ab[0] * ab[0] + ab[1] * ab[1];
     let t = if len2 > 0.0 {
@@ -291,13 +368,14 @@ fn distance_to_segment(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
 }
 
 /// Overlay triangles (x, y in pixels, then linear r, g, b, a per vertex) for one frame; `boxes`
-/// holds each draw's world matrix and object-space bounds (posed when skinned), in draw order.
+/// holds each draw's world matrix and object-space bounds (posed when skinned), in draw order;
+/// `rigs` the rig views of the characters the rig overlay or a control gizmo shows.
 pub(crate) fn triangles(
     overlays: &Overlays,
     world: &RenderWorld,
     projector: &Projector,
     boxes: &[(Mat4, (Vec3, Vec3))],
-    debug: &[DebugGeometry],
+    (debug, rigs): (&[DebugGeometry], &[RigView]),
 ) -> Vec<f32> {
     let mut out = Vec::new();
     let scale = overlays
@@ -327,12 +405,34 @@ pub(crate) fn triangles(
             skeleton_lines(&mut out, projector, skin, scale);
         }
     }
+    if let Some(rig) = &overlays.rig {
+        for view in rigs.iter().filter(|v| rig.covers(v.entity)) {
+            crate::rig_overlay::rig_triangles(&mut out, projector, rig, view, scale);
+        }
+    }
     if let Some(gizmo) = &overlays.gizmo
-        && let Some(at) = position_of(world, gizmo.entity)
+        && let Some((at, basis)) = gizmo_frame(world, rigs, gizmo)
     {
-        gizmo_triangles(&mut out, projector, gizmo, at, scale);
+        gizmo_triangles(&mut out, projector, gizmo, (at, &basis), scale);
     }
     out
+}
+
+/// Where a gizmo sits and its axes: at its entity along the world's, or at its control along the
+/// control's space's.
+fn gizmo_frame(
+    world: &RenderWorld,
+    rigs: &[RigView],
+    gizmo: &GizmoOverlay,
+) -> Option<(Vec3, GizmoBasis)> {
+    match &gizmo.control {
+        None => position_of(world, gizmo.entity).map(|at| (at, WORLD_BASIS)),
+        Some(name) => rigs
+            .iter()
+            .find(|v| v.entity == gizmo.entity)
+            .and_then(|v| v.control(name))
+            .map(crate::rig_overlay::control_frame),
+    }
 }
 
 /// A posed skeleton: a line from each joint to its parent and a dot on every joint.
@@ -359,12 +459,12 @@ fn gizmo_triangles(
     out: &mut Vec<f32>,
     projector: &Projector,
     gizmo: &GizmoOverlay,
-    at: Vec3,
+    (at, basis): (Vec3, &GizmoBasis),
     scale: f32,
 ) {
     let color = |axis: GizmoAxis| axis.color(gizmo.hovered == Some(axis));
     if gizmo.mode == GizmoMode::rotate {
-        for ring in rings(projector, at, scale) {
+        for ring in rings(projector, at, basis, scale) {
             let n = ring.points.len();
             for i in 0..n {
                 let (a, b) = (ring.points[i], ring.points[(i + 1) % n]);
@@ -373,7 +473,7 @@ fn gizmo_triangles(
         }
         return;
     }
-    for h in handles(projector, at, scale) {
+    for h in handles(projector, at, basis, scale) {
         line(out, h.origin, h.end, 4.0 * scale, color(h.axis));
         match gizmo.mode {
             GizmoMode::scale => square(out, h.end, TIP * scale, color(h.axis)),
@@ -443,7 +543,7 @@ fn box_edges(
     }
 }
 
-fn vertex(out: &mut Vec<f32>, at: [f32; 2], color: [f32; 3]) {
+pub(crate) fn vertex(out: &mut Vec<f32>, at: [f32; 2], color: [f32; 3]) {
     vertex_rgba(out, at, [color[0], color[1], color[2], 1.0]);
 }
 
@@ -477,7 +577,7 @@ fn debug_triangles(out: &mut Vec<f32>, p: &Projector, geometry: &DebugGeometry, 
 }
 
 /// A `width`-pixel line as two triangles.
-fn line(out: &mut Vec<f32>, a: [f32; 2], b: [f32; 2], width: f32, color: [f32; 3]) {
+pub(crate) fn line(out: &mut Vec<f32>, a: [f32; 2], b: [f32; 2], width: f32, color: [f32; 3]) {
     line_rgba(out, a, b, width, [color[0], color[1], color[2], 1.0]);
 }
 
@@ -498,7 +598,7 @@ fn line_rgba(out: &mut Vec<f32>, a: [f32; 2], b: [f32; 2], width: f32, color: [f
 }
 
 /// A filled disc as a 16-sided fan.
-fn disc(out: &mut Vec<f32>, at: [f32; 2], radius: f32, color: [f32; 3]) {
+pub(crate) fn disc(out: &mut Vec<f32>, at: [f32; 2], radius: f32, color: [f32; 3]) {
     let point = |i: usize| {
         let t = i as f32 / 16.0 * std::f32::consts::TAU;
         [at[0] + radius * t.cos(), at[1] + radius * t.sin()]
@@ -511,7 +611,7 @@ fn disc(out: &mut Vec<f32>, at: [f32; 2], radius: f32, color: [f32; 3]) {
 }
 
 /// A filled square of half-size `half`, axis-aligned on screen.
-fn square(out: &mut Vec<f32>, at: [f32; 2], half: f32, color: [f32; 3]) {
+pub(crate) fn square(out: &mut Vec<f32>, at: [f32; 2], half: f32, color: [f32; 3]) {
     let c = [
         [at[0] - half, at[1] - half],
         [at[0] + half, at[1] - half],
@@ -527,7 +627,7 @@ fn square(out: &mut Vec<f32>, at: [f32; 2], half: f32, color: [f32; 3]) {
 pub(crate) const VERTEX_FLOATS: usize = 6;
 
 /// An sRGB color as linear (overlays draw into sRGB targets, which encode on write).
-fn linear(srgb: [f32; 3]) -> [f32; 3] {
+pub(crate) fn linear(srgb: [f32; 3]) -> [f32; 3] {
     srgb.map(|c| {
         if c <= 0.04045 {
             c / 12.92
