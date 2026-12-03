@@ -114,3 +114,17 @@ fn advance_expressions_roundtrip_in_canonical_text() {
     };
     assert_eq!(transitions[0].expression, None, "absent means none");
 }
+
+#[test]
+fn a_v2_transition_without_an_expression_line_has_none() {
+    // Hand-written text leaves `expression` out; it reads as `None` (`#[serde(default)]`).
+    let text = graph_text("speed > 0.5");
+    let line = text.lines().find(|l| l.contains(r#"from: "run""#)).unwrap();
+    assert!(!line.contains("expression"), "{line}");
+    let graph = read_animgraph(&text).unwrap();
+    let Some(AnimNode::StateMachine { transitions, .. }) = graph.node("moves") else {
+        panic!("a state machine");
+    };
+    assert_eq!(transitions[0].advance, concordia_assets::AdvanceMode::Auto);
+    assert_eq!(transitions[0].expression, None);
+}

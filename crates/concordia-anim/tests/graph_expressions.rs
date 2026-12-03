@@ -9,8 +9,9 @@ use std::collections::BTreeMap;
 use common::joint;
 use concordia_anim::{
     AnimError, AnimGraphPlayer, AnimGraphState, BoundClip, BoundGraph, ExpressionError,
-    ExpressionResult, Pose, Skeleton,
+    ExpressionResult, GraphParams, Pose, Skeleton,
 };
+use concordia_assets::anim_graph_expr::{EvalError, ParamValues};
 use concordia_assets::{
     AdvanceMode, AnimGraph, AnimNode, AssetRef, Channel, ChannelPath, ClipData, FadeCurve,
     Interpolation, Parameter, StateTransition, SwitchMode,
@@ -328,5 +329,80 @@ fn division_by_zero_is_false_and_reported() {
     assert!(
         run.machine().expressions.is_empty(),
         "run has no Auto transitions"
+    );
+}
+
+#[test]
+fn a_non_finite_float_reads_as_its_default() {
+    let mut g = graph(vec![
+        auto("idle", "run", "speed > 1.5 && speed < 3"),
+        edge("run", "fly", AdvanceMode::Enabled),
+        edge("fly", "idle", AdvanceMode::Enabled),
+    ]);
+    g.parameters.insert("speed".into(), Parameter::Float(2.0));
+    for v in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        Run::new(&g).speed(v).tick().expect("run", 3.0);
+    }
+    // A finite value is read as set.
+    Run::new(&g).speed(5.0).tick().expect("idle", 1.0);
+}
+
+#[test]
+fn a_bool_reads_its_value_never_a_fired_name() {
+    // A player may list any name in `triggers`; only a Trigger parameter fires.
+    let g = graph(vec![
+        auto("idle", "run", "ready && jump"),
+        edge("run", "fly", AdvanceMode::Enabled),
+        edge("fly", "idle", AdvanceMode::Enabled),
+    ]);
+    let mut player = AnimGraphPlayer::new(format!("asset:{FILE}").parse().unwrap());
+    player.triggers = vec!["ready".into(), "jump".into()];
+    let params = GraphParams::new(&g.parameters, &player);
+    assert!(!params.fired("ready"), "ready is a Bool, not a Trigger");
+    assert!(params.fired("jump"));
+    assert_eq!(params.bool("ready"), Some(false));
+
+    let mut run = Run::new(&g);
+    run.fire("ready").fire("jump").tick().expect("idle", 1.0);
+    run.ready(true).fire("jump").tick().expect("run", 3.0);
+}
+
+#[test]
+fn only_auto_transitions_record_expressions() {
+    let mut run = Run::new(&graph(vec![
+        StateTransition {
+            advance: AdvanceMode::Enabled,
+            ..auto("idle", "run", "true")
+        },
+        StateTransition {
+            advance: AdvanceMode::Disabled,
+            ..auto("idle", "fly", "true")
+        },
+        auto("idle", "fly", "speed > 100"),
+        edge("run", "idle", AdvanceMode::Enabled),
+        edge("fly", "idle", AdvanceMode::Enabled),
+    ]));
+    run.tick().expect("idle", 1.0);
+    assert_eq!(
+        run.machine().expressions,
+        [ExpressionResult {
+            transition: 2,
+            value: false,
+            error: None,
+        }],
+        "the Enabled and Disabled transitions out of idle record nothing"
+    );
+}
+
+#[test]
+fn eval_errors_keep_their_kind_and_column() {
+    // `ExpressionError` is public; each `EvalError` maps to its own variant.
+    assert_eq!(
+        ExpressionError::from(EvalError::MissingParameter { column: 7 }),
+        ExpressionError::MissingParameter { column: 7 }
+    );
+    assert_eq!(
+        ExpressionError::from(EvalError::DivisionByZero { column: 3 }),
+        ExpressionError::DivisionByZero { column: 3 }
     );
 }
