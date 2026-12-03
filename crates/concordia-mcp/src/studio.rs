@@ -116,8 +116,8 @@ impl StudioGate {
         Ok(policy)
     }
 
-    /// Scene, asset, material, rendered-audio, generated, fracture-recipe, garment, body-proxy and
-    /// exported-cache writes must land inside the role's paths.
+    /// Scene, asset, material, rendered-audio, generated, fracture-recipe, garment, body-proxy,
+    /// exported-cache, rig, clip and pose-library writes must land inside the role's paths.
     async fn check_paths(
         &self,
         engine: &dyn EngineLink,
@@ -130,15 +130,19 @@ impl StudioGate {
         if method.name == "gen.run" {
             check_script(policy, role, args)?;
         }
-        if method.name == "destruction.export" {
-            check_written(policy, role, args, "recipe")?;
+        match method.name {
+            "destruction.export" => check_written(policy, role, args, "/recipe")?,
+            "rig.pose_save" => check_written(policy, role, args, "/library")?,
+            "rig.pose_apply" => check_written(policy, role, args, "/clip/path")?,
+            _ => {}
         }
         let given = args.get("path").and_then(Value::as_str).map(str::to_owned);
         let path = match (method.name, given) {
             (
                 "scene.new" | "scene.save" | "asset.import" | "material.set" | "audio.render"
                 | "gen.run" | "fracture.generate" | "cloth.create" | "cloth.set_map"
-                | "cloth.proxies" | "destruction.export",
+                | "cloth.proxies" | "destruction.export" | "rig.apply" | "rig.bake"
+                | "anim.key_set" | "anim.key_delete",
                 Some(path),
             ) => path,
             ("scene.save", None) => match engine.call(base, "scene.info", json!({})).await {
@@ -241,18 +245,20 @@ async fn current_task(engine: &dyn EngineLink, base: SessionId, actor: &Actor) -
     listed["tasks"][0]["id"].as_str().map(str::to_owned)
 }
 
-/// The file named by `args[key]`, when given, must be one `role` may write.
+/// The file named at JSON `pointer` in `args` (e.g. "/clip/path"), when given, must be one
+/// `role` may write.
 fn check_written(
     policy: &Policy,
     role: &str,
     args: &JsonObject,
-    key: &str,
+    pointer: &str,
 ) -> Result<(), ApiError> {
-    let Some(path) = args.get(key).and_then(Value::as_str) else {
+    let args = Value::Object(args.clone());
+    let Some(path) = args.pointer(pointer).and_then(Value::as_str) else {
         return Ok(());
     };
     match policy.write(Some(role), path) {
-        Decision::Deny(reason) => Err(not_permitted(&reason).at(format!("/{key}"))),
+        Decision::Deny(reason) => Err(not_permitted(&reason).at(pointer)),
         _ => Ok(()),
     }
 }

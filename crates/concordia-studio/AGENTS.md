@@ -13,7 +13,7 @@ Agent Studio's harness-neutral source of truth and its engine module: role files
 - `Roster::load` / `Roster::resolve`: team overrides applied, tool patterns expanded against a `ToolCatalog`.
 - `TaskBoard`, `TaskStore`, `Task`: `studio/tasks/T-0001-<slug>.task.md`.
 - `StudioJournal`: `.concordia/studio/journal.jsonl` (ADR-0080); hooks append to it directly.
-- `default_roster`, `init`: the embedded default team (`roster/`): 12 roles (all enabled since M11 11.12) and 25 engine skills.
+- `default_roster`, `init`: the embedded default team (`roster/`): 12 roles (all enabled since M11 11.12) and 26 engine skills.
 - `sync`, `SyncOptions`, `SyncReport`: compile the roster to Claude Code files (`claude_code/`).
 - `Policy`: who may call which tools, write which paths, run which commands; written by sync to `.claude/concordia/policy.json`, rebuilt from the engine by `concordia mcp`.
 - `hook::run`: the `concordia studio hook <event>` logic (pure; the CLI only does stdin/stdout).

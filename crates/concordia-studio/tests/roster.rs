@@ -768,9 +768,14 @@ fn director_coordinates_with_task_team_and_history_tools_only() {
     }
 }
 
-/// The animator's scope (M2 2.4.5, ADR-0073): previews, steering, inspection and the team tools.
-const ANIMATOR_TOOLS: [&str; 24] = [
+/// The animator's scope (M2 2.4.5, ADR-0073; M12 12.14 adds rigs, keys, previews and undo):
+/// previews, steering, inspection, rigging, keyframing and the team tools.
+const ANIMATOR_TOOLS: [&str; 35] = [
     "anim_inspect",
+    "anim_key_delete",
+    "anim_key_get",
+    "anim_key_set",
+    "anim_preview",
     "asset_import",
     "asset_list",
     "capture_screenshot",
@@ -781,6 +786,12 @@ const ANIMATOR_TOOLS: [&str; 24] = [
     "log_tail",
     "prefab_instantiate",
     "query_run",
+    "rig_apply",
+    "rig_bake",
+    "rig_evaluate",
+    "rig_pose_apply",
+    "rig_pose_save",
+    "rig_validate",
     "scene_new",
     "scene_open",
     "scene_save",
@@ -794,6 +805,7 @@ const ANIMATOR_TOOLS: [&str; 24] = [
     "task_comment",
     "task_get",
     "task_update",
+    "txn_undo",
 ];
 
 #[test]
@@ -818,6 +830,7 @@ fn animator_previews_and_steers_graphs_with_its_tools_and_skill() {
         [
             "concordia-task-workflow",
             "concordia-animation-graphs",
+            "concordia-rig-and-keyframe",
             "concordia-generate-mesh-blender",
             "concordia-team-comms"
         ]
@@ -852,6 +865,145 @@ fn animator_previews_and_steers_graphs_with_its_tools_and_skill() {
         "the modeler and the animator share model sidecars: {:?}",
         roster.team.paths.shared
     );
+}
+
+/// The animator's role file (M12 12.14).
+fn animator() -> RoleFile {
+    role_files()
+        .into_iter()
+        .find(|r| r.spec.role.as_str() == "animator")
+        .expect("the default roster has an animator")
+}
+
+/// The tools the animator's prompt and preloaded skills tell it to use.
+fn animator_used_tools(file: &RoleFile) -> Vec<String> {
+    let mut used = mentioned_tools(&file.body);
+    used.extend(skill_tools(file));
+    used
+}
+
+/// M12 12.14, 3.3's rule: every tool the animator is given exists (by name, no glob).
+#[test]
+fn animator_scope_names_only_existing_tools() {
+    let file = animator();
+    let catalog = common::catalog();
+    let offered: Vec<&str> = catalog.names().collect();
+    for tool in &file.spec.mcp_tools {
+        assert!(
+            offered.contains(&tool.as_str()),
+            "animator: {tool} is not a tool a project offers"
+        );
+    }
+    for tool in [
+        "rig_validate",
+        "rig_apply",
+        "rig_evaluate",
+        "rig_bake",
+        "rig_pose_save",
+        "rig_pose_apply",
+        "anim_key_set",
+        "anim_key_get",
+        "anim_key_delete",
+        "anim_preview",
+        "txn_undo",
+    ] {
+        assert!(
+            file.spec.mcp_tools.iter().any(|t| t == tool),
+            "the animator rigs and keys with {tool}: {:?}",
+            file.spec.mcp_tools
+        );
+    }
+}
+
+/// M12 12.14, ADR-0073 rule 3: each tool the animator has is one its prompt or skills use.
+#[test]
+fn animator_prompt_and_skills_use_every_scoped_tool() {
+    let file = animator();
+    let used = animator_used_tools(&file);
+    let unused: Vec<&String> = file
+        .spec
+        .mcp_tools
+        .iter()
+        .filter(|t| !used.contains(t))
+        .collect();
+    assert!(unused.is_empty(), "animator never uses {unused:?}");
+}
+
+/// M12 12.14, ADR-0073 rule 3 the other way: each tool its prompt or skills use is in scope.
+#[test]
+fn animator_uses_only_scoped_tools() {
+    let file = animator();
+    let outside: Vec<String> = animator_used_tools(&file)
+        .into_iter()
+        .filter(|t| !file.spec.mcp_tools.contains(t))
+        .collect();
+    assert!(
+        outside.is_empty(),
+        "animator is told to use {outside:?}, which it cannot call"
+    );
+    let skill = default_roster()
+        .skills
+        .iter()
+        .find(|(n, _)| *n == "concordia-rig-and-keyframe")
+        .map(|(_, t)| *t)
+        .expect("the concordia-rig-and-keyframe skill");
+    let outside: Vec<String> = mentioned_tools(skill)
+        .into_iter()
+        .filter(|t| !file.spec.mcp_tools.contains(t))
+        .collect();
+    assert!(
+        outside.is_empty(),
+        "the rig skill names {outside:?}, which the animator cannot call"
+    );
+}
+
+/// M12 12.14: the animator owns rigs, keyed clips and pose libraries, keeps the Blender bridge
+/// for clips authored outside the engine, and brings those onto controls with `rig_bake`.
+#[test]
+fn animator_rigs_keys_and_bakes_with_its_tools_and_skill() {
+    let file = animator();
+    for needle in [
+        ".rig.ron",
+        ".clip.ron",
+        ".poselib.ron",
+        "mcp__concordia__rig_apply",
+        "mcp__concordia__anim_key_set",
+        "mcp__concordia__anim_preview",
+        "mcp__concordia__rig_evaluate",
+        "mcp__concordia__rig_bake",
+        "\"to\": \"Controls\"",
+        "mcp__concordia__gen_run",
+        "mcp__concordia__txn_undo",
+        "concordia-rig-and-keyframe",
+    ] {
+        assert!(file.body.contains(needle), "the prompt explains {needle}");
+    }
+    let never = file
+        .body
+        .split("## You never")
+        .nth(1)
+        .and_then(|s| s.split("\n## ").next())
+        .expect("a You never section");
+    assert!(
+        !never.contains("rigs"),
+        "rigs are the animator's now (M12): {never}"
+    );
+    for path in [
+        "assets/anim/rigs/x.rig.ron",
+        "assets/anim/clips/x.clip.ron",
+        "assets/anim/poses/x.poselib.ron",
+    ] {
+        assert!(
+            file.spec.paths.write.iter().any(|p| {
+                globset::Glob::new(p)
+                    .unwrap()
+                    .compile_matcher()
+                    .is_match(path)
+            }),
+            "{path}: {:?}",
+            file.spec.paths.write
+        );
+    }
 }
 
 #[test]

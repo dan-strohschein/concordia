@@ -365,6 +365,10 @@ pub struct CaptureScreenshotParams {
     /// Draw every posed skeleton's bones on top (play world), whatever the editor overlays are.
     #[serde(default)]
     pub skeleton: Option<bool>,
+    /// Draw rig controls, chains and targets on top (e.g. {"entities": ["<id>"], "show":
+    /// ["controls", "chains"]}), in place of the editor overlays' rig overlay.
+    #[serde(default)]
+    pub rig: Option<crate::RigOverlay>,
     /// Debug layers to draw on top, e.g. ["navmesh"]; an unknown name's error lists the layers.
     #[serde(default)]
     pub debug: Option<Vec<String>>,
@@ -392,7 +396,8 @@ fn default_width() -> u32 {
     768
 }
 
-/// What a capture draws on top: the editor overlays if asked, plus the skeletons if asked.
+/// What a capture draws on top: the editor overlays if asked, plus the skeletons and its own rig
+/// overlay if asked.
 fn capture_overlays(engine: &Engine, p: &CaptureScreenshotParams) -> Option<crate::Overlays> {
     let mut overlays = (p.overlays == Some(true))
         .then(|| engine.state::<RenderState>().map(|s| s.overlays.clone()))
@@ -401,6 +406,9 @@ fn capture_overlays(engine: &Engine, p: &CaptureScreenshotParams) -> Option<crat
         overlays
             .get_or_insert_with(crate::Overlays::default)
             .skeleton = true;
+    }
+    if let Some(rig) = &p.rig {
+        overlays.get_or_insert_with(crate::Overlays::default).rig = Some(rig.clone());
     }
     overlays
 }

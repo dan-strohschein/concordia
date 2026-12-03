@@ -31,7 +31,7 @@ const ENABLED: [&str; 12] = [
 ];
 
 /// Every module a Studio project can enable, so every role's tools are served.
-const MODULES: &str = "[input]\nmap = \"input/default.input.ron\"\n\n[physics]\n\n[nav]\n\n[assets]\n\n[anim]\n\n[audio]\n\n[ui]\n\n[render]\n\n[scripts]\n\n[replay]\n\n[gen]\n\n[fracture]\n\n[destruction]\n\n[cloth]\n\n[vfx]\n\n[studio]\n";
+const MODULES: &str = "[input]\nmap = \"input/default.input.ron\"\n\n[physics]\n\n[nav]\n\n[assets]\n\n[anim]\n\n[rig]\n\n[audio]\n\n[ui]\n\n[render]\n\n[scripts]\n\n[replay]\n\n[gen]\n\n[fracture]\n\n[destruction]\n\n[cloth]\n\n[vfx]\n\n[studio]\n";
 
 /// The served tool definitions of a project with the default roster, by name.
 async fn served_tools(dir: &tempfile::TempDir) -> BTreeMap<String, Value> {
@@ -146,6 +146,10 @@ async fn animator_is_enabled_with_anim_tools_under_budget() {
         "capture_screenshot",
         "sim_step",
         "scene_new",
+        "rig_apply",
+        "rig_bake",
+        "anim_key_set",
+        "anim_preview",
     ] {
         assert!(animator.iter().any(|t| t == tool), "{tool}: {animator:?}");
     }

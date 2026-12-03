@@ -210,6 +210,41 @@ fn no_rig_overlay_renders_byte_identical_to_before() {
     }
 }
 
+/// M12 12.14: a capture's own `rig` draws the rig overlay without the viewport's, so an agent
+/// (which has no `viewport.overlays`) sees the controls; it is what the viewport's would draw.
+#[test]
+fn capture_rig_draws_the_rig_overlay_without_the_viewports() {
+    let Some(_) = crate::anim::device_factory() else {
+        return;
+    };
+    let rig = |s: &Scene| json!({"entities": [s.strider], "show": ["controls", "chains"]});
+    // Each capture is a fresh engine's first (a scene's successive captures differ).
+    let capture = |params: &dyn Fn(&Scene) -> Value| {
+        let mut scene = Scene::new();
+        let mut p = json!({"world": "edit", "width": 320, "height": 240, "view": three_quarter()});
+        for (k, v) in params(&scene).as_object().unwrap() {
+            p[k] = v.clone();
+        }
+        if let Some(viewport) = p.as_object_mut().unwrap().remove("viewport") {
+            scene.overlays(viewport);
+        }
+        crate::anim::decode(&scene.stage.ok("capture.screenshot", p))
+    };
+    let plain = capture(&|_| json!({}));
+    let own = capture(&|s| json!({"rig": rig(s)}));
+    let viewport = capture(&|s| json!({"viewport": {"rig": rig(s)}, "overlays": true}));
+    let changed = crate::anim::pixels_differing(&plain, &own);
+    assert!(
+        changed > 400,
+        "the capture draws the rig ({changed} pixels)"
+    );
+    assert_eq!(
+        crate::anim::pixels_differing(&own, &viewport),
+        0,
+        "the same overlay as the viewport's"
+    );
+}
+
 #[test]
 fn pick_hits_a_control_before_the_mesh_behind_it() {
     let mut scene = Scene::new();

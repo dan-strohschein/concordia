@@ -77,6 +77,50 @@ expression: "params_schema(&MethodInfo::of::<CaptureScreenshot>())"
       "title": "Projection",
       "x-concordia-type": "Projection"
     },
+    "RigOverlay": {
+      "additionalProperties": false,
+      "description": "The rig overlay: rig controls and the rig debug view, over the skeletons.",
+      "properties": {
+        "entities": {
+          "description": "The characters whose rigs are drawn (empty: every rigged character).",
+          "items": {
+            "description": "Stable entity id (UUID string).",
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "show": {
+          "description": "What is drawn (default: the controls).",
+          "items": {
+            "$ref": "#/$defs/RigPart"
+          },
+          "type": "array"
+        }
+      },
+      "title": "RigOverlay",
+      "type": "object",
+      "x-concordia-type": "RigOverlay"
+    },
+    "RigPart": {
+      "description": "A part of the rig overlay.",
+      "oneOf": [
+        {
+          "const": "controls",
+          "description": "Control shapes (pickable and draggable)."
+        },
+        {
+          "const": "chains",
+          "description": "Solver chains and pole vectors."
+        },
+        {
+          "const": "targets",
+          "description": "Solver targets and reach errors."
+        }
+      ],
+      "title": "RigPart",
+      "x-concordia-type": "RigPart"
+    },
     "View": {
       "additionalProperties": false,
       "description": "A viewpoint that is not a scene entity: eye, target and projection (up is +Y).",
@@ -344,6 +388,17 @@ expression: "params_schema(&MethodInfo::of::<CaptureScreenshot>())"
         }
       ],
       "description": "Draw the editor overlays (`viewport.overlays`: selection, gizmo) on top."
+    },
+    "rig": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/RigOverlay"
+        }
+      ],
+      "description": "Draw rig controls, chains and targets on top (e.g. {\"entities\": [\"<id>\"], \"show\":\n[\"controls\", \"chains\"]}), in place of the editor overlays' rig overlay."
     },
     "skeleton": {
       "anyOf": [
