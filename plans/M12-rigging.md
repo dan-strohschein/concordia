@@ -387,6 +387,7 @@ The engine will play clips and blend them (M2 2.4), but it can't change a pose p
   - *Tests* (failed first: the reflect test on `0.000001` as `f32`, the rig table on the FABRIK tolerance): `concordia-reflect` `tests/range_bounds.rs` (`f32_fields_accept_their_bounds_as_f32_and_refuse_the_next_value_out`, `f64_fields_keep_their_exact_bounds`); `concordia-rig` `tests/range_bounds.rs` (`ranged_f32_literals_accept_their_exact_bounds`: every ranged `f32` field and literal of a rig, each bound as written in RON accepted and the next representable `f32` outside refused; `ranged_integers_accept_their_exact_bounds`).
   - **Decisions:**
     - Compare in the field's precision rather than widen the range by an epsilon. *Why:* the bound an author writes is then exactly in range, and the next representable value outside is still refused; an epsilon would accept values outside the declared range.
+    - Equivalent mutant `reflect/range-f32-compares-n-in-f64-rounded-bounds` (bounds rounded to `f32`, `n` compared in `f64`): `n` is a widened `f32` and widening `f32` to `f64` is exact and order-preserving, so comparing the widened values gives the same answer as comparing in `f32`.
 
 ### Phase 12.2: Rig compiler and evaluator core
 - **Objective:** bind a rig to a skeleton once, then evaluate it with no allocation and in a fixed order.
