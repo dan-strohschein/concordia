@@ -401,6 +401,7 @@ M13 adds them, so a Godot project's animation trees (M5's AnimationTree import, 
     - *The crowd's scene is written by the gate* (100 `entity.spawn`s and `scene.save` in its project copy), not committed. Why: its data is a pure function of the character's index (`walker`), so the file adds 4000 lines and nothing reviewable; replay checks the saved scene's hash either way.
     - *The v1 poses run through 13.1's harness by name in `gate-tests`.* Why: the brief's "no duplicate"; the harness lives in `concordia-anim`'s tests, which can't be shared with `concordia-tests` without a dependency cycle. M9 and M11 add crate tests the same way.
     - *A range error names its node by its path* (`"/nodes/body/OneShot/autorestart_delay"`), approved by the lead. Why: the reflection schema refuses out-of-range values before validation runs; the path holds the node's name, and the bar is unchanged.
+    - *`remaining` is reported for machines only, not read from every node's state.* Why: evaluation writes `NodeState.remaining` only for machines, but a state edited in the play world can hold one on any node and `sanitize` keeps it; the test patches a clip's state to 5.0 and asserts the report shows none (kills the mutant `anim/remaining-all-nodes`).
     - *The oracle walk repeats `oracle_harness_matches_godot_on_existing_features`' judging.* Why: the brief asks the gate itself to assert it; both reuse `check_case`, `judge` and the one `known_differences.ron`.
 
 ### Phase 13.7: TimeSeek (added by the refinement, OQ2)

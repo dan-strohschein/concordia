@@ -641,6 +641,33 @@ fn inspect_reports_a_machines_remaining_time() {
     assert_eq!(node("moves")["remaining"], state["nodes"][1]["remaining"]);
     assert_eq!(walk["remaining"], Value::Null, "clips have no remaining");
     assert_eq!(node("idle")["remaining"], Value::Null);
+
+    // Only machines report it, even when another node's state holds one (a state edited in the
+    // play world; evaluation never writes it there).
+    let mut nodes = state["nodes"].clone();
+    nodes[2]["remaining"] = json!(5.0);
+    stage.ok(
+        "component.patch",
+        json!({"entity": body, "component": "AnimGraphState", "patch": {"nodes": nodes}, "world": "play", "actor": ACTOR}),
+    );
+    assert_eq!(
+        stage.play_get(&body, "AnimGraphState")["nodes"][2]["remaining"],
+        json!(5.0),
+        "the walk clip's state holds a stale remaining"
+    );
+    let seen = stage.ok("anim.inspect", json!({"entity": body}));
+    let walk = seen["graph"]["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["name"] == "walk")
+        .cloned()
+        .unwrap();
+    assert_eq!(
+        walk["remaining"],
+        Value::Null,
+        "a clip never reports it: {walk}"
+    );
 }
 
 /// A test-only module: when a body receives an `AnimEvent` named "step", its `Name` gains
