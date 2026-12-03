@@ -56,7 +56,6 @@ impl BoundRig {
     /// The controls clips may key, with the values they hold before anything sets them.
     pub fn animatable_controls(&self) -> &BTreeMap<String, Value> {
         &self.animatable
-
     }
 
     /// The rig's control names, sorted.

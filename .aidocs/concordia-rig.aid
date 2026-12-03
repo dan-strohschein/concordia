@@ -16,7 +16,7 @@
 @type str
 @value "rig"
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 47
+@source_line 49
 
 ---
 
@@ -25,7 +25,7 @@
 @type str
 @value "concordia://rig/units"
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 50
+@source_line 52
 
 ---
 
@@ -78,7 +78,7 @@
 @methods importer, pose_source, clip_rig, refresh_edit, play_setup, refresh_play, report_broken, new, with_units, units, catalogue_resource, unit_fingerprints, name, resources, register_types, methods, engine_state, fingerprints, poll, documents_changed, start_play_in
 @implements [Debug, Default, EngineModule]
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 54
+@source_line 56
 
 ---
 
@@ -86,7 +86,7 @@
 @purpose A rig module with the built-in units only
 @sig () -> RigModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 61
+@source_line 63
 
 ---
 
@@ -94,7 +94,7 @@
 @purpose Adds Rust custom units (`<module>/<name>`); a name registered twice is an error
 @sig (self, units: impl IntoIterator[Item=CustomUnit]) -> RigModule ! UnitRegistryError
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 66
+@source_line 68
 
 ---
 
@@ -102,7 +102,7 @@
 @purpose The custom units: the `UnitCatalog` to validate and compile this project's rigs with
 @sig (self) -> UnitRegistry
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 78
+@source_line 80
 
 ---
 
@@ -111,7 +111,7 @@
 @sig (self) -> ModuleResource
 @calls [concordia-api.ModuleResource.new, concordia-api.ApiError.new]
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 83
+@source_line 85
 
 ---
 
@@ -120,7 +120,7 @@
 @sig (self) -> impl Iterator[Item=Fingerprint]
 @calls [concordia-rig/unit.UnitRegistry.custom_units]
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 98
+@source_line 100
 
 ---
 
@@ -128,7 +128,7 @@
 @sig (self) -> str
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 109
+@source_line 111
 
 ---
 
@@ -137,7 +137,7 @@
 @calls [RigModule.catalogue_resource]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 113
+@source_line 115
 
 ---
 
@@ -146,7 +146,7 @@
 @calls [concordia-rig/engine.register_types]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 117
+@source_line 119
 
 ---
 
@@ -155,7 +155,7 @@
 @calls [concordia-rig/engine.methods]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 121
+@source_line 123
 
 ---
 
@@ -164,7 +164,7 @@
 @calls [concordia-rig/engine.RigState.new]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 125
+@source_line 127
 
 ---
 
@@ -173,7 +173,7 @@
 @calls [RigModule.unit_fingerprints, concordia-rig/engine.EditRigs.fingerprints]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 132
+@source_line 134
 
 ---
 
@@ -182,7 +182,7 @@
 @calls [concordia-rig/engine.RigModule.refresh_edit, concordia-rig/engine.RigModule.refresh_play]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 138
+@source_line 140
 
 ---
 
@@ -191,7 +191,7 @@
 @calls [concordia-rig/engine.RigModule.report_broken, concordia-rig/engine.RigModule.refresh_edit, concordia-rig/engine.RigModule.refresh_play]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 143
+@source_line 145
 
 ---
 
@@ -200,7 +200,7 @@
 @calls [concordia-rig/engine.RigModule.play_setup]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 154
+@source_line 156
 
 ---
 

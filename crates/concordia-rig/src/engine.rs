@@ -27,7 +27,9 @@ mod preview;
 mod processors;
 
 pub use clip_controls::ClipControls;
-pub use clip_player::{CLIP, RigClip, RigClipPlayer, RigClips, add_clip_processor, add_reloadable_clip_processor};
+pub use clip_player::{
+    CLIP, RigClip, RigClipPlayer, RigClips, add_clip_processor, add_reloadable_clip_processor,
+};
 pub use edit::{EditRigs, RigPoseSource};
 pub use instance::{RigInstance, RigMode, register_types};
 pub use library::{BoundRig, Evaluated, Problems, RigLibrary, SkeletonSource, rig_hash, rig_pairs};
