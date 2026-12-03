@@ -54,7 +54,10 @@ impl ClipControls {
                     .iter()
                     .filter_map(|(f, a, name)| Some((*f, *a, sample(name)?)))
                     .collect();
-                Some((control.clone(), blend(base, keyed_value(base, &keyed), weight)))
+                Some((
+                    control.clone(),
+                    blend(base, keyed_value(base, &keyed), weight),
+                ))
             })
             .collect()
     }

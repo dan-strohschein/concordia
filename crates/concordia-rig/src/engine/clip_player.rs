@@ -115,8 +115,13 @@ impl RigClips {
     }
 
     /// Adds `clip` as `path`, or returns its problems.
-    pub fn insert(&mut self, path: impl Into<String>, clip: &Clip) -> Result<(), Vec<ClipDiagnostic>> {
-        self.clips.insert(path.into(), Arc::new(RigClip::new(clip)?));
+    pub fn insert(
+        &mut self,
+        path: impl Into<String>,
+        clip: &Clip,
+    ) -> Result<(), Vec<ClipDiagnostic>> {
+        self.clips
+            .insert(path.into(), Arc::new(RigClip::new(clip)?));
         Ok(())
     }
 
@@ -135,7 +140,11 @@ impl RigClips {
                 .map_err(|e| e.message)
                 .and_then(|text| text.ok_or_else(|| "the file doesn't exist".to_owned()))
                 .and_then(|text| read_clip(&text).map_err(|p| describe_clip(&p)))
-                .and_then(|clip| clips.insert(path.clone(), &clip).map_err(|p| describe_clip(&p)));
+                .and_then(|clip| {
+                    clips
+                        .insert(path.clone(), &clip)
+                        .map_err(|p| describe_clip(&p))
+                });
             if let Err(problem) = loaded {
                 tracing::warn!(target: "concordia::rig", path, problem, "control clip skipped; its players hold");
             }
@@ -164,7 +173,9 @@ pub fn add_clip_processor(schedule: &mut Schedule, rigs: Arc<RigLibrary>, clips:
             .lod()
             .after(SAMPLE)
             .before(SOLVE)
-            .run(move |view: &mut View<'_>, ctx: &SystemCtx<'_>| play_all(&rigs, &clips, view, ctx)),
+            .run(move |view: &mut View<'_>, ctx: &SystemCtx<'_>| {
+                play_all(&rigs, &clips, view, ctx)
+            }),
     );
 }
 

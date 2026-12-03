@@ -252,7 +252,10 @@ fn key_delete_range_removes_only_that_range() {
         json!({"path": CLIP, "channel": "hand_ik.translation.x", "from": 0, "to": 2, "actor": ACTOR}),
     );
     assert!(
-        err.data.suggestions.join(" ").contains("hand_ik.translation.y"),
+        err.data
+            .suggestions
+            .join(" ")
+            .contains("hand_ik.translation.y"),
         "suggests the nearest channel: {err:?}"
     );
 
@@ -274,7 +277,10 @@ fn key_get_reads_keys_in_a_range_and_samples_frames() {
         "anim.key_get",
         json!({"path": CLIP, "channel": "hand_ik.translation.y", "from": 1, "to": 24, "frames": [0.0, 6.0, 12.0, 30.0]}),
     );
-    assert_eq!((got["rate"].clone(), got["frames"].clone()), (json!(24), json!(24)));
+    assert_eq!(
+        (got["rate"].clone(), got["frames"].clone()),
+        (json!(24), json!(24))
+    );
     let channels = got["channels"].as_array().unwrap();
     assert_eq!(channels.len(), 1, "{got}");
     let keys: Vec<u64> = channels[0]["keys"]
@@ -306,17 +312,32 @@ fn key_get_reads_keys_in_a_range_and_samples_frames() {
         .map(|c| c["channel"].as_str().unwrap())
         .collect();
     assert_eq!(names, vec!["hand_ik.rotation.z", "hand_ik.translation.y"]);
-    let err = stage.err("anim.key_get", json!({"path": "assets/anim/clips/none.clip.ron"}));
+    let err = stage.err(
+        "anim.key_get",
+        json!({"path": "assets/anim/clips/none.clip.ron"}),
+    );
     assert_eq!(err.kind, ApiErrorKind::InvalidParams);
 }
 
 #[test]
 fn key_methods_schemas_snapshot() {
     for (name, method) in [
-        ("anim_key_set", MethodInfo::of::<concordia_anim::AnimKeySet>()),
-        ("anim_key_delete", MethodInfo::of::<concordia_anim::AnimKeyDelete>()),
-        ("anim_key_get", MethodInfo::of::<concordia_anim::AnimKeyGet>()),
-        ("anim_preview", MethodInfo::of::<concordia_anim::AnimPreview>()),
+        (
+            "anim_key_set",
+            MethodInfo::of::<concordia_anim::AnimKeySet>(),
+        ),
+        (
+            "anim_key_delete",
+            MethodInfo::of::<concordia_anim::AnimKeyDelete>(),
+        ),
+        (
+            "anim_key_get",
+            MethodInfo::of::<concordia_anim::AnimKeyGet>(),
+        ),
+        (
+            "anim_preview",
+            MethodInfo::of::<concordia_anim::AnimPreview>(),
+        ),
     ] {
         insta::assert_json_snapshot!(format!("{name}_params"), params_schema(&method));
         insta::assert_json_snapshot!(format!("{name}_result"), result_schema(&method));

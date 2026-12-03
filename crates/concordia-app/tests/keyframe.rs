@@ -54,7 +54,7 @@ fn key_get_samples_match_runtime_sampling() {
     key_step(&mut stage);
     let strider = stage.strider(0.0, "Simulation", false);
     stage.ok(
-        "component.add",
+        "component.set",
         json!({"entity": strider, "component": "RigClipPlayer", "value": {"clip": CLIP}, "actor": ACTOR}),
     );
     // Across the loop point (one second is 60 ticks), at uneven tick counts.
@@ -71,9 +71,11 @@ fn key_get_samples_match_runtime_sampling() {
         );
         let at = &instance["value"]["controls"]["foot_fl"]["Transform"]["translation"];
         let frame = time * 24.0;
-        for (axis, channel) in ["x", "y", "z"].iter().enumerate().map(|(i, a)| {
-            (i, format!("foot_fl.translation.{a}"))
-        }) {
+        for (axis, channel) in ["x", "y", "z"]
+            .iter()
+            .enumerate()
+            .map(|(i, a)| (i, format!("foot_fl.translation.{a}")))
+        {
             let live = at[axis].as_f64().unwrap() as f32;
             assert_eq!(
                 key_get(&mut stage, &channel, frame),
@@ -101,9 +103,11 @@ fn untouched(stage: &mut Stage) -> (Value, Value, String) {
     (text, history, clip)
 }
 
-#[test]
-fn preview_changes_the_capture_but_not_the_scene_or_journal() {
-    // The anim module's pose source, read directly (no GPU needed).
+/// A stage with `[assets]`, `[anim]` (posing previews through the rig) and `[rig]`, plus a
+/// renderer on `factory` asking the preview source and then the rig's, as the project wires them
+/// (built by hand: a project's `[render]` defaults converge over frames, so captures of one
+/// scene could differ). Returns the anim module, whose pose source the test reads.
+fn preview_stage(factory: Option<concordia_render::DeviceFactory>) -> (Stage, Arc<AnimModule>) {
     let dir = project("[assets]\n\n[anim]\n\n[rig]\n");
     let rig = Arc::new(RigModule::new());
     let anim = Arc::new(AnimModule::new().with_clip_rig(rig.clip_rig()));
@@ -112,9 +116,22 @@ fn preview_changes_the_capture_but_not_the_scene_or_journal() {
         .with_importer(rig.importer());
     let mut config = EngineConfig::new(dir.path());
     config.modules = vec![Arc::new(assets), anim.clone(), rig.clone()];
+    if let Some(factory) = factory {
+        let render = concordia_render::RenderModule::new(factory)
+            .with_pose_source(anim.pose_source())
+            .with_pose_source(rig.pose_source());
+        config.modules.push(Arc::new(render));
+    }
     config.deterministic_ids = Some(12);
     let mut stage = Stage::open(dir, config);
     key_step(&mut stage);
+    (stage, anim)
+}
+
+#[test]
+fn preview_changes_the_capture_but_not_the_scene_or_journal() {
+    // The anim module's pose source, read directly (no GPU needed).
+    let (mut stage, anim) = preview_stage(None);
     let strider = stage.strider(0.0, "Presentation", false);
     let id: EntityId = serde_json::from_value(strider.clone()).unwrap();
     let source = anim.pose_source();
@@ -140,7 +157,10 @@ fn preview_changes_the_capture_but_not_the_scene_or_journal() {
             id,
         );
         let keyed = keyed_foot(&mut stage, frame);
-        assert!((foot - keyed).length() < 1e-4, "frame {frame}: {foot} vs {keyed}");
+        assert!(
+            (foot - keyed).length() < 1e-4,
+            "frame {frame}: {foot} vs {keyed}"
+        );
     }
     assert_ne!(source.generation(), generation, "the renderer re-extracts");
     assert_eq!(untouched(&mut stage), before, "nothing saved or journaled");
@@ -159,7 +179,10 @@ fn preview_changes_the_capture_but_not_the_scene_or_journal() {
         stage.engine.world(WorldSel::edit).unwrap(),
         id,
     );
-    assert!((foot.y - 0.5).abs() < 1e-4, "the re-keyed frame shows: {foot}");
+    assert!(
+        (foot.y - 0.5).abs() < 1e-4,
+        "the re-keyed frame shows: {foot}"
+    );
 
     // Clearing it hands the character back to the rig's source.
     stage.ok("anim.preview", json!({"entity": strider, "path": null}));
@@ -172,14 +195,17 @@ fn preview_changes_the_capture_but_not_the_scene_or_journal() {
         "anim.preview",
         json!({"entity": strider, "path": "assets/anim/clips/none.clip.ron", "frame": 0.0}),
     );
-    assert_eq!(err.kind, concordia_api::ApiErrorKind::InvalidParams, "{err:?}");
+    assert_eq!(
+        err.kind,
+        concordia_api::ApiErrorKind::InvalidParams,
+        "{err:?}"
+    );
 
-    // Through the project's renderer: the capture shows the preview, and only the preview.
-    let Some(_) = crate::anim::device_factory() else {
+    // Through the renderer: the capture shows the preview, and only the preview.
+    let Some(factory) = crate::anim::device_factory() else {
         return;
     };
-    let mut shown = Stage::new("[assets]\n\n[anim]\n\n[rig]\n\n[render]\n", Vec::new());
-    key_step(&mut shown);
+    let (mut shown, _) = preview_stage(Some(factory));
     let strider = shown.strider(0.0, "Presentation", false);
     let model = shown.ok(
         "asset.import",
@@ -209,20 +235,34 @@ fn preview_changes_the_capture_but_not_the_scene_or_journal() {
         ))
     };
     let authored = shot(&mut shown);
+    assert_eq!(shot(&mut shown), authored, "captures of one scene agree");
     let before = untouched(&mut shown);
     shown.ok(
         "anim.preview",
         json!({"entity": strider, "path": CLIP, "frame": 6.0}),
     );
     let previewed = shot(&mut shown);
-    let moved = crate::anim::pixels_differing(&authored, &previewed);
-    assert!(moved > 50, "the capture shows the previewed foot ({moved} pixels)");
+    assert!(
+        crate::anim::pixels_differing(&authored, &previewed) > 0,
+        "the capture shows the previewed foot"
+    );
     assert_eq!(untouched(&mut shown), before, "nothing saved or journaled");
     shown.ok("anim.preview", json!({"entity": strider, "path": null}));
-    let cleared = shot(&mut shown);
     assert_eq!(
-        crate::anim::pixels_differing(&authored, &cleared),
-        0,
+        shot(&mut shown),
+        authored,
         "clearing the preview restores the authored pose"
+    );
+    // The preview drew exactly the pose of the keyed control set by hand.
+    let keyed = keyed_foot(&mut shown, 6.0);
+    shown.ok(
+        "component.patch",
+        json!({"entity": strider, "component": "RigInstance", "actor": ACTOR,
+               "patch": {"controls": {"foot_fl": {"Transform": {"translation": [keyed.x, keyed.y, keyed.z]}}}}}),
+    );
+    assert_eq!(
+        shot(&mut shown),
+        previewed,
+        "the previewed pose, pixel for pixel"
     );
 }

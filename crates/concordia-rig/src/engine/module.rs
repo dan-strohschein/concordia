@@ -12,8 +12,8 @@ use concordia_terra::World;
 use crate::engine::RigModule;
 use crate::engine::clip_player::{RigClips, add_clip_processor};
 use crate::engine::edit::RigPoseSource;
-use crate::engine::preview::RigClipRig;
 use crate::engine::library::{RigLibrary, rig_pairs};
+use crate::engine::preview::RigClipRig;
 use crate::engine::processors::{add_processors, prepare_world};
 use crate::import::RigImporter;
 

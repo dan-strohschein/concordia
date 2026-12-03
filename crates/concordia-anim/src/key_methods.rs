@@ -9,7 +9,9 @@ use concordia_command::Actor;
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
-use crate::clip_text::{CLIP_VERSION, Clip, ClipCurves, ClipDiagnostic, Key, describe, read_clip, write_clip};
+use crate::clip_text::{
+    CLIP_VERSION, Clip, ClipCurves, ClipDiagnostic, Key, describe, read_clip, write_clip,
+};
 use crate::curve::{Interp, Tangent};
 use crate::preview::Previews;
 
@@ -251,9 +253,8 @@ pub(crate) fn read(engine: &Engine, path: &str) -> Result<Option<Clip>, ApiError
 
 /// The clip at `path`, which must exist.
 pub(crate) fn existing(engine: &Engine, path: &str) -> Result<Clip, ApiError> {
-    read(engine, path)?.ok_or_else(|| {
-        invalid(format!("no clip at {path}; anim.key_set creates one")).at("/path")
-    })
+    read(engine, path)?
+        .ok_or_else(|| invalid(format!("no clip at {path}; anim.key_set creates one")).at("/path"))
 }
 
 /// Writes `clip` as canonical text, one undoable edit labelled `label`; whether the text changed.
@@ -396,7 +397,10 @@ fn report(
 fn check_range(from: u32, to: u32) -> Result<(), ApiError> {
     match from <= to {
         true => Ok(()),
-        false => Err(invalid(format!("the range {from}..={to} is empty: `from` must not be after `to`")).at("/from")),
+        false => Err(invalid(format!(
+            "the range {from}..={to} is empty: `from` must not be after `to`"
+        ))
+        .at("/from")),
     }
 }
 

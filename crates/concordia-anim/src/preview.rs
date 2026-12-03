@@ -169,10 +169,9 @@ impl Method for AnimPreview {
     type Result = PreviewResult;
 
     fn call(engine: &mut Engine, _: &CallCtx, p: PreviewParams) -> Result<PreviewResult, ApiError> {
-        let previews = engine
-            .state::<Arc<Previews>>()
-            .cloned()
-            .ok_or_else(|| ApiError::new(ApiErrorKind::Internal, "the [anim] module isn't running"))?;
+        let previews = engine.state::<Arc<Previews>>().cloned().ok_or_else(|| {
+            ApiError::new(ApiErrorKind::Internal, "the [anim] module isn't running")
+        })?;
         let entity = p.entity.resolve(engine.world(WorldSel::edit)?)?;
         let frame = p.frame.unwrap_or(0.0);
         if !frame.is_finite() {
@@ -196,7 +195,9 @@ impl Method for AnimPreview {
                 shown,
             }),
         );
-        let posed = previews.pose(engine.world(WorldSel::edit)?, entity).is_some();
+        let posed = previews
+            .pose(engine.world(WorldSel::edit)?, entity)
+            .is_some();
         Ok(PreviewResult {
             entity,
             path: Some(path),
@@ -207,7 +208,12 @@ impl Method for AnimPreview {
 }
 
 /// What `entity` shows at `frame` of the clip at `path`.
-fn evaluate(engine: &mut Engine, entity: EntityId, path: &str, frame: f32) -> Result<Shown, ApiError> {
+fn evaluate(
+    engine: &mut Engine,
+    entity: EntityId,
+    path: &str,
+    frame: f32,
+) -> Result<Shown, ApiError> {
     let clip = existing(engine, path)?;
     let curves = ClipCurves::new(&clip).map_err(|e| clip_error(path, &e, "/path"))?;
     let at = curves.wrap_frame(frame);
@@ -237,7 +243,10 @@ fn bone_pose(
         })?;
     let (registry, db) = engine.registry_and_state_mut::<AssetDb>();
     let db = db.ok_or_else(|| {
-        ApiError::new(ApiErrorKind::Internal, "previewing bone clips needs [assets]")
+        ApiError::new(
+            ApiErrorKind::Internal,
+            "previewing bone clips needs [assets]",
+        )
     })?;
     let internal = |e: String| ApiError::new(ApiErrorKind::Internal, e);
     let skeleton = load_skeleton(db, registry, &skin).map_err(|e| internal(e.to_string()))?;

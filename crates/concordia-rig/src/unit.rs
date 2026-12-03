@@ -24,9 +24,9 @@ mod solver_support;
 mod world_units;
 
 pub use catalogue::catalogue;
+pub(crate) use math_units::{euler, lerp};
 pub use registry::{CustomUnit, UnitRegistry, UnitRegistryError};
 pub use rig_unit::RigUnit;
-pub(crate) use math_units::{euler, lerp};
 pub(crate) use rig_unit::instantiate;
 
 /// Whether a unit has side effects.

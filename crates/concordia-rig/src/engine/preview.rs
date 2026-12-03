@@ -30,7 +30,10 @@ impl RigClipRig {
 
 impl ClipRig for RigClipRig {
     fn controls(&self, engine: &mut Engine, rig: &AssetRef) -> Option<Vec<String>> {
-        let rig: Rig = engine.state_mut::<AssetDb>()?.load(rig, AssetKind::Rig).ok()?;
+        let rig: Rig = engine
+            .state_mut::<AssetDb>()?
+            .load(rig, AssetKind::Rig)
+            .ok()?;
         Some(
             rig.controls
                 .into_iter()
@@ -48,7 +51,11 @@ impl ClipRig for RigClipRig {
     ) -> Option<SourcedPose> {
         let controls = ClipControls::new(channels.keys().map(String::as_str));
         self.rigs.pose(world, entity, |bound| {
-            controls.values(|c| channels.get(c).copied(), bound.animatable_controls(), 1.0)
+            controls.values(
+                |c| channels.get(c).copied(),
+                bound.animatable_controls(),
+                1.0,
+            )
         })
     }
 }

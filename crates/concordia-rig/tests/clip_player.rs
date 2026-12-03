@@ -8,11 +8,13 @@ use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
 use std::sync::Arc;
 
+use concordia_anim::curve::{Interp, Tangent};
 use concordia_anim::{
     AnimGraphPlayer, AnimLibrary, BoundClip, BoundGraph, Clip, Key, Pose, Skeleton,
 };
-use concordia_anim::curve::{Interp, Tangent};
-use concordia_assets::{AnimGraph, AnimNode, AssetRef, Channel, ChannelPath, ClipData, Interpolation, Skinned};
+use concordia_assets::{
+    AnimGraph, AnimNode, AssetRef, Channel, ChannelPath, ClipData, Interpolation, Skinned,
+};
 use concordia_core::id::EntityId;
 use concordia_core::jobs::JobSystem;
 use concordia_core::math::{Quat, Vec3};
@@ -133,8 +135,10 @@ fn anim() -> AnimLibrary {
         )]),
         root: "walk".into(),
     };
-    let bound = BoundGraph::bind(&graph, &skeleton, &mut |_| BoundClip::bind(&walk(), &skeleton))
-        .unwrap();
+    let bound = BoundGraph::bind(&graph, &skeleton, &mut |_| {
+        BoundClip::bind(&walk(), &skeleton)
+    })
+    .unwrap();
     let mut anim = AnimLibrary::new();
     anim.insert_graph(GRAPH.parse().unwrap(), skin(), bound);
     anim.insert_skeleton(skin(), skeleton);
@@ -249,7 +253,11 @@ fn control_clip_drives_a_live_rig_deterministically() {
     for n in [1, 2, 3, 150, 300] {
         let e = id(n);
         let player = play.world.get::<RigClipPlayer>(e).unwrap();
-        assert!(player.time >= 0.0 && player.time < 1.0, "loops: {}", player.time);
+        assert!(
+            player.time >= 0.0 && player.time < 1.0,
+            "loops: {}",
+            player.time
+        );
         assert_ne!(player.time, crowd_player(n).time, "advanced");
         let reach = reach_of(&play.world, e);
         let t = player.time;
@@ -261,7 +269,10 @@ fn control_clip_drives_a_live_rig_deterministically() {
             reach.translation.y,
             curves.sample("reach.translation.y", t).unwrap()
         );
-        assert_eq!(reach.translation.z, 0.0, "unkeyed axes keep the initial value");
+        assert_eq!(
+            reach.translation.z, 0.0,
+            "unkeyed axes keep the initial value"
+        );
         let roll = curves.sample("reach.rotation.z", t).unwrap();
         let expected = Quat::from_rotation_z(roll.to_radians());
         assert!(
@@ -303,13 +314,23 @@ fn clip_player_weight_and_speed_shape_the_controls() {
     play.step(10);
     let instance = play.world.get::<RigInstance>(id(1)).unwrap();
     assert!(instance.controls.is_empty(), "{:?}", instance.controls);
-    assert_eq!(play.world.get::<RigClipPlayer>(id(1)).unwrap().time > 0.0, true);
+    assert!(
+        play.world.get::<RigClipPlayer>(id(1)).unwrap().time > 0.0,
+        "a weightless player still advances"
+    );
     let held = reach_of(&play.world, id(2));
     assert_eq!(play.world.get::<RigClipPlayer>(id(2)).unwrap().time, 0.5);
     // At frame 15: x = 2.0 (a key), y = 2.5, roll 45°; halfway from (1, 2, 0) and no roll.
-    assert!((held.translation - Vec3::new(1.5, 2.25, 0.0)).length() < 1e-5, "{held:?}");
+    assert!(
+        (held.translation - Vec3::new(1.5, 2.25, 0.0)).length() < 1e-5,
+        "{held:?}"
+    );
     let expected = Quat::from_rotation_z(22.5f32.to_radians());
-    assert!(held.rotation.dot(expected).abs() > 1.0 - 1e-5, "{:?}", held.rotation);
+    assert!(
+        held.rotation.dot(expected).abs() > 1.0 - 1e-5,
+        "{:?}",
+        held.rotation
+    );
     play.step(10);
     assert_eq!(reach_of(&play.world, id(2)), held, "no compounding");
 }
@@ -349,7 +370,10 @@ fn control_clip_layers_over_a_graph_driven_pose() {
         "{hand} vs {reach:?}"
     );
     let early = hand_entity_space(&skeleton, &layered[5]);
-    assert!((hand - early).length() > 0.05, "the hand moves with the clip");
+    assert!(
+        (hand - early).length() > 0.05,
+        "the hand moves with the clip"
+    );
     assert!(
         (hand_entity_space(&skeleton, graph_only.last().unwrap()) - hand).length() > 0.05,
         "and away from where the graph alone holds it"
