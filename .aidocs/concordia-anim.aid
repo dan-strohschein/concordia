@@ -1764,6 +1764,111 @@
 
 ---
 
+@type ControlKind
+@kind enum
+@purpose The kind of value a control holds, as a viewport sees it
+@variants
+  | Transform — Translation, rotation and scale
+  | Vec3 — A position
+  | Rotation — A rotation
+  | Scalar — A number or a flag (no gizmo)
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-anim/src/rig_view.rs
+@source_line 15
+
+---
+
+@type ControlShapeKind
+@kind enum
+@purpose The outline a control is drawn with
+@variants
+  | Circle — A circle around the control's +Y axis
+  | Box — A wire box
+  | Sphere — Three great circles
+  | Diamond — A wire octahedron
+  | Arrow — An arrow along the control's +Y axis
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-anim/src/rig_view.rs
+@source_line 28
+
+---
+
+@type ControlShape
+@kind struct
+@purpose How a control is drawn
+@fields
+  kind: ControlShapeKind — The outline
+  size: f32 — Its radius (half extent, arrow length) in metres
+  color: [f32; 3] — Linear RGB
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-anim/src/rig_view.rs
+@source_line 43
+
+---
+
+@type ViewControl
+@kind struct
+@purpose One control as a viewport shows it
+@fields
+  name: str — Its name in the rig
+  kind: ControlKind — The kind of value it holds
+  space: Mat4 — The world matrix of the space its value is in
+  value: Transform — Its value in that space (a position is a translation, a rotation a rotation)
+  shape: ControlShape? — How it is drawn (none: not drawn, not picked)
+@methods world
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-anim/src/rig_view.rs
+@source_line 54
+
+---
+
+@fn ViewControl.world
+@purpose Its world matrix: the value carried by its space
+@sig (self) -> Mat4
+@calls [transform_matrix]
+@source_file crates/concordia-anim/src/rig_view.rs
+@source_line 69
+
+---
+
+@type ViewChain
+@kind struct
+@purpose One solver's chain after a solve, in world space
+@fields
+  unit: str — The solver unit's name
+  joints: [Vec3] — Joint positions from the chain's root to its tip
+  target: Vec3 — Where the tip was sent
+  pole: Vec3? — The point the middle joint bends toward, if the solver has one
+  reach_error: f32 — What was left unreached (metres, or radians for aims), never NaN
+  converged: bool — Whether the solver reached its tolerance
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-anim/src/rig_view.rs
+@source_line 76
+
+---
+
+@type RigView
+@kind struct
+@purpose A character's rig as a viewport shows it
+@fields
+  entity: EntityId — The character
+  controls: [ViewControl] — Its controls, by name
+  chains: [ViewChain] — Its solvers' chains, in the order they ran
+@methods control
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-anim/src/rig_view.rs
+@source_line 93
+
+---
+
+@fn RigView.control
+@purpose The control named `name`
+@sig (self, name: str) -> ViewControl?
+@source_file crates/concordia-anim/src/rig_view.rs
+@source_line 104
+
+---
+
 @type Joint
 @kind struct
 @purpose One joint as given to [`Skeleton::new`]
@@ -2218,6 +2323,34 @@
 @sig (self, world: World, entity: EntityId, channels: dict[str, f32]) -> SourcedPose?
 @source_file crates/concordia-anim/src/preview.rs
 @source_line 31
+
+---
+
+@trait RigViewSource
+@purpose Supplies rig views for overlays, picking and control drags (the rig module implements it)
+@extends Send, Sync, Debug
+@requires
+  fn view(self, world: World, entity: EntityId) -> RigView?
+  fn encode(self, kind: ControlKind, value: Transform) -> Value?
+@implementors [RigViewer]
+@source_file crates/concordia-anim/src/rig_view.rs
+@source_line 110
+
+---
+
+@fn RigViewSource.view
+@purpose `entity`'s rig in `world`, solved now, if it has one
+@sig (self, world: World, entity: EntityId) -> RigView?
+@source_file crates/concordia-anim/src/rig_view.rs
+@source_line 112
+
+---
+
+@fn RigViewSource.encode
+@purpose A `kind` control's value, given as a transform in its space, as `RigInstance.controls` stores it (`None` for a scalar)
+@sig (self, kind: ControlKind, value: Transform) -> Value?
+@source_file crates/concordia-anim/src/rig_view.rs
+@source_line 116
 
 ---
 
@@ -2677,7 +2810,7 @@
 @sig (registry: TypeRegistry) -> None ! RegistryError
 @calls [concordia-terra.register_component, concordia-reflect.TypeRegistry.register]
 @source_file crates/concordia-anim/src/lib.rs
-@source_line 65
+@source_line 69
 
 ---
 
