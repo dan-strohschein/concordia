@@ -136,7 +136,7 @@
                   "type": "string"
                 },
                 "break_loop_at_end": {
-                  "description": "A looping shot ends (fading out) at its loop's end; otherwise it plays until stopped.",
+                  "description": "A looping shot ends (fading out) at its loop's end (default, Unreal's); false plays it\nuntil stopped (Godot's default).",
                   "type": "boolean"
                 },
                 "fade_in": {
@@ -420,7 +420,7 @@
           "description": "Whether it is used."
         },
         "break_loop_at_end": {
-          "description": "`AtEnd` also switches when a looping state wraps (Godot's default false: it never ends).",
+          "description": "`AtEnd` also switches when a looping state wraps. Default true (Unreal's); false is\nGodot's default, where a loop never ends.",
           "type": "boolean"
         },
         "condition": {
@@ -499,7 +499,7 @@
       "description": "One input of a transition node.",
       "properties": {
         "break_loop_at_end": {
-          "description": "A looping input's wrap counts as its end (for auto-advance; Godot's default false).",
+          "description": "A looping input's wrap counts as its end (for auto-advance). Default true (Unreal's);\nfalse is Godot's default.",
           "type": "boolean"
         },
         "node": {

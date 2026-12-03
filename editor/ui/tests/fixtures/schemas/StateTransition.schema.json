@@ -108,7 +108,7 @@
       "description": "Whether it is used."
     },
     "break_loop_at_end": {
-      "description": "`AtEnd` also switches when a looping state wraps (Godot's default false: it never ends).",
+      "description": "`AtEnd` also switches when a looping state wraps. Default true (Unreal's); false is\nGodot's default, where a loop never ends.",
       "type": "boolean"
     },
     "condition": {

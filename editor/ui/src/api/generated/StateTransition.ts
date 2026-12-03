@@ -24,7 +24,8 @@ export type SwitchMode = "Immediate" | "Sync" | "AtEnd";
 export interface StateTransition {
   advance?: AdvanceMode;
   /**
-   * `AtEnd` also switches when a looping state wraps (Godot's default false: it never ends).
+   * `AtEnd` also switches when a looping state wraps. Default true (Unreal's); false is
+   * Godot's default, where a loop never ends.
    */
   break_loop_at_end?: boolean;
   /**

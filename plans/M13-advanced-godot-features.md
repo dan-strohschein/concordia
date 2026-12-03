@@ -73,7 +73,7 @@ This section supersedes the outline below wherever they differ. It is the result
 - **OQ3 Shared curves:** inline only. The backlog row :123 notes one future curve asset format for VFX and graphs.
 - **OQ4 Loop ends in v1 files:**
   - v1 files are migrated on read: OneShots, Transition inputs and `AtEnd` state transitions get `break_loop_at_end: true`, and `curve` becomes both fade curves.
-  - v2 defaults to Godot's `false`. The writer always writes v2.
+  - v2 defaults to Godot's `false`. The writer always writes v2. **Changed in 13.1:** v2 defaults to `true` (author 2026-12-03: match Unreal; Unreal's automatic rule ends a looping state at each cycle); `false` is Godot's option, written explicitly by M5.
   - *Why:* one evaluator path, and v1 behavior is kept by data, not by branches. The gate proves it against baseline poses recorded **before** the change.
 - **Q5 Version field form:** a top-level `version: 2`, where absent means 1. `deny_unknown_fields` stays. Importer version 2 re-imports caches. *Why:* the explicit-version precedent (`CLIP_VERSION`, `clip_text.rs:23`).
 - **Q6 OneShot requests:** keep `request` (fire), and add optional `abort` and `fade_out_request` trigger parameters, as the outline has it. *Why:* triggers already have exact one-tick semantics. M5 maps Godot's enum request onto them.
@@ -208,7 +208,7 @@ M13 adds them, so a Godot project's animation trees (M5's AnimationTree import, 
     - *Tangents are slopes (dy/dx)* (Q12; the lead approved). If 13.0's Godot `Curve` case shows degrees, the binding and ADR-0281 change then.
     - *Ties between equal fade ramps go to the fade-in curve* (`overlapping_fades_tie_goes_to_the_fade_in_curve`). *Why:* `w_in ≤ w_out` keeps v1's `curve(min)`. The 13.0 oracle spec includes this tie with different curves, and Godot decides it.
     - *Mutation follow-up:* `graphs_in_memory_must_be_version_2`, plus refusal cases for v2 fields on v1 transition inputs and state transitions (in `v1_files_migrate_with_break_loop_at_end_true`), pin the version check and `reject_v2`. 13.0 (#338) confirmed that Godot 4.7.2 stores `Curve` tangents as slopes.
-    - *The existing test `at_end_switch_mode_waits_for_clip_end`'s looping case now sets `break_loop_at_end: true`.* *Why:* in-memory graphs take Godot's default (false), and v1's wrap-ends rule is now that flag. The assertion is unchanged, and the new test covers false.
+    - *`break_loop_at_end` defaults to `true`* on OneShot, TransitionInput and StateTransition. *Why:* author 2026-12-03: match Unreal; Unreal's automatic rule ends a looping state at each cycle. This is also v1's behavior, so migration now writes `true` on every state transition too (it matters only for `AtEnd`). `false` is Godot's default and stays available; M5 writes it explicitly. `at_end_switch_mode_waits_for_clip_end` is unchanged, and `break_loop_at_end_waits_for_the_loop_end_only_when_set` covers `false`. The `character_v2_canonical` snapshot was re-reviewed: unchanged, because the writer emits every field.
 
 ### Phase 13.2: One-shot requests and autorestart
 - **Objective:** Godot's full one-shot request set and its autorestart.

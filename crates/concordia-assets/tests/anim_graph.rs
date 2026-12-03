@@ -210,9 +210,9 @@ fn omitted_fields_take_their_defaults() {
             curve: FadeCurve::Linear,
             reset: true,
             priority: 1,
-            break_loop_at_end: false,
+            break_loop_at_end: true,
         },
-        "Godot's transition defaults (an Immediate v1 transition keeps break_loop_at_end false)"
+        "the transition defaults (a migrated v1 transition breaks loops at their end)"
     );
     let clips: Vec<String> = graph.clips().iter().map(|r| r.to_string()).collect();
     assert_eq!(
@@ -521,24 +521,35 @@ fn v1_files_migrate_with_break_loop_at_end_true() {
     );
     assert_eq!(
         breaks(&graph),
-        (vec![true, true], vec![true, false]),
-        "every transition input, and AtEnd state transitions only"
+        (vec![true, true], vec![true, true]),
+        "every transition input and state transition"
     );
 
     let text = write_animgraph(&graph).unwrap();
     assert!(text.contains("version: 2,"), "{text}");
     assert_eq!(read_animgraph(&text).unwrap(), graph, "v2 text reads back");
 
-    // The same graph as version 2 text takes Godot's defaults: loops never end on their own.
+    // The same graph as version 2 text takes the defaults, Unreal's (author 2026-12-03): a loop
+    // ends at each wrap. `false` (Godot's default) must be written.
     let v2 = v1_text()
         .replacen("(\n", "(\n            version: 2,\n", 1)
         .replace("fade_in: 0.1, curve: Smooth", "fade_in: 0.1");
     let graph = read_animgraph(&v2).unwrap();
     assert_eq!(
         one_shot(&graph, "shot"),
-        (FadeCurve::Linear, FadeCurve::Linear, false)
+        (FadeCurve::Linear, FadeCurve::Linear, true)
     );
-    assert_eq!(breaks(&graph), (vec![false, false], vec![false, false]));
+    assert_eq!(breaks(&graph), (vec![true, true], vec![true, true]));
+    let godot = read_animgraph(&v2.replace(
+        r#"(node: "c", reset: false)"#,
+        r#"(node: "c", reset: false, break_loop_at_end: false)"#,
+    ))
+    .unwrap();
+    assert_eq!(
+        breaks(&godot).0,
+        vec![true, false],
+        "false is kept when written"
+    );
 
     let e = read_animgraph(&v1_text().replace("curve: Smooth),", "fade_in_curve: Smooth),"))
         .unwrap_err()

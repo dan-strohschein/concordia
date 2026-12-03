@@ -151,7 +151,7 @@ fn transition(from: &str, to: &str) -> StateTransition {
         curve: FadeCurve::Linear,
         reset: true,
         priority: 1,
-        break_loop_at_end: false,
+        break_loop_at_end: true,
     }
 }
 
@@ -663,7 +663,7 @@ fn transition_xfade_blends_over_configured_time() {
 }
 
 fn at_end_graph(looping: bool, switch: SwitchMode) -> AnimGraph {
-    at_end_graph_breaking(looping, switch, false)
+    at_end_graph_breaking(looping, switch, true)
 }
 
 /// `a` (the 0.5 s `short` ramp) to `b` (hip at 10), `Auto`, with `switch` and `break_loop_at_end`.
@@ -701,8 +701,8 @@ fn at_end_switch_mode_waits_for_clip_end() {
     run.tick().expect_x(10.0);
     assert_eq!(run.state_of("moves"), Some("b"));
 
-    // A looping state ends when it wraps, with `break_loop_at_end` (v1 files migrate to it).
-    let mut run = Run::new(&at_end_graph_breaking(true, SwitchMode::AtEnd, true));
+    // A looping state ends when it wraps (`break_loop_at_end`'s default, Unreal's).
+    let mut run = Run::new(&at_end_graph(true, SwitchMode::AtEnd));
     for x in [0.125, 0.25, 0.375, 0.0] {
         run.tick().expect_x(x);
     }

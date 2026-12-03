@@ -5,7 +5,8 @@
  */
 export interface TransitionInput {
   /**
-   * A looping input's wrap counts as its end (for auto-advance; Godot's default false).
+   * A looping input's wrap counts as its end (for auto-advance). Default true (Unreal's);
+   * false is Godot's default.
    */
   break_loop_at_end?: boolean;
   /**

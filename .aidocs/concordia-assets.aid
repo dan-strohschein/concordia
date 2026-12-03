@@ -714,7 +714,7 @@
 
 @type TransitionInput
 @kind struct
-@purpose One input of a transition node; `reset` defaults to true and `break_loop_at_end` to false (Godot's default) [src: crates/concordia-assets/src/anim_graph.rs:105-117]. It is serde(deny_unknown_fields) [src: crates/concordia-assets/src/anim_graph.rs:107]. Migrated version 1 inputs get `break_loop_at_end: true` [src: crates/concordia-assets/src/anim_graph_migrate.rs:63-68]
+@purpose One input of a transition node; `reset` and `break_loop_at_end` default to true (Unreal's behavior; false is Godot's) [src: crates/concordia-assets/src/anim_graph.rs:105-117]. It is serde(deny_unknown_fields) [src: crates/concordia-assets/src/anim_graph.rs:107]. Migrated version 1 inputs get `break_loop_at_end: true` [src: crates/concordia-assets/src/anim_graph_migrate.rs:63-68]
 @fields
   node: str — The input node
   reset: bool — Restart the input when switching to it
@@ -727,7 +727,7 @@
 
 @type StateTransition
 @kind struct
-@purpose A state machine transition. Omitted fields default to: switch Immediate, advance Enabled, no condition, xfade 0, curve Linear, reset true, priority 1, break_loop_at_end false [src: crates/concordia-assets/src/anim_graph.rs:119-152] [src: crates/concordia-assets/src/anim_graph.rs:154-160]. Migrated version 1 transitions get `break_loop_at_end: true` exactly when their switch is AtEnd [src: crates/concordia-assets/src/anim_graph_migrate.rs:69-75]
+@purpose A state machine transition. Omitted fields default to: switch Immediate, advance Enabled, no condition, xfade 0, curve Linear, reset true, priority 1, break_loop_at_end true (Unreal's behavior) [src: crates/concordia-assets/src/anim_graph.rs:119-152] [src: crates/concordia-assets/src/anim_graph.rs:154-160]. Migrated version 1 transitions all get `break_loop_at_end: true` [src: crates/concordia-assets/src/anim_graph_migrate.rs:69-75]
 @fields
   from: str — The state it leaves
   to: str — The state it enters
@@ -747,7 +747,7 @@
 
 @type AnimNode
 @kind enum
-@purpose One node of a graph; other nodes and parameters are referred to by name [src: crates/concordia-assets/src/anim_graph.rs:162-253]. It is serde(deny_unknown_fields), so a version 1 OneShot `curve` field is rejected unless the text is migrated [src: crates/concordia-assets/src/anim_graph.rs:164] [src: crates/concordia-assets/src/anim_graph_migrate.rs:54-62]. Clip.looping defaults to true. Blend2 and OneShot filters default to empty, which means all bones. OneShot's fade_in_curve and fade_out_curve default to Linear and break_loop_at_end to false [src: crates/concordia-assets/src/anim_graph.rs:171-172] [src: crates/concordia-assets/src/anim_graph.rs:182-184] [src: crates/concordia-assets/src/anim_graph.rs:209-220]
+@purpose One node of a graph; other nodes and parameters are referred to by name [src: crates/concordia-assets/src/anim_graph.rs:162-253]. It is serde(deny_unknown_fields), so a version 1 OneShot `curve` field is rejected unless the text is migrated [src: crates/concordia-assets/src/anim_graph.rs:164] [src: crates/concordia-assets/src/anim_graph_migrate.rs:54-62]. Clip.looping defaults to true. Blend2 and OneShot filters default to empty, which means all bones. OneShot's fade_in_curve and fade_out_curve default to Linear and break_loop_at_end to true [src: crates/concordia-assets/src/anim_graph.rs:171-172] [src: crates/concordia-assets/src/anim_graph.rs:182-184] [src: crates/concordia-assets/src/anim_graph.rs:209-220]
 @variants
   | Clip(clip: AssetRef, looping: bool) — Plays a clip, bound to the player's skeleton by bone name
   | Blend2(a: str, b: str, amount: str, filter: [str]) — `a` blended toward `b` by `amount` (0..1).
@@ -942,7 +942,7 @@
 ---
 
 @fn migrate_node
-@purpose One node (`{"Kind": {fields}}`), keeping v1 behavior by data [src: crates/concordia-assets/src/anim_graph_migrate.rs:1-3]. OneShot: `curve` (default Linear) becomes both fade_in_curve and fade_out_curve, and break_loop_at_end is true [src: crates/concordia-assets/src/anim_graph_migrate.rs:54-62]. Transition: every input gets break_loop_at_end true [src: crates/concordia-assets/src/anim_graph_migrate.rs:63-68]. StateMachine: each transition gets break_loop_at_end = (switch == AtEnd) [src: crates/concordia-assets/src/anim_graph_migrate.rs:69-75]. Other kinds and malformed nodes are left unchanged [src: crates/concordia-assets/src/anim_graph_migrate.rs:46-52] [src: crates/concordia-assets/src/anim_graph_migrate.rs:76]
+@purpose One node (`{"Kind": {fields}}`), keeping v1 behavior by data [src: crates/concordia-assets/src/anim_graph_migrate.rs:1-3]. OneShot: `curve` (default Linear) becomes both fade_in_curve and fade_out_curve, and break_loop_at_end is true [src: crates/concordia-assets/src/anim_graph_migrate.rs:54-62]. Transition: every input gets break_loop_at_end true [src: crates/concordia-assets/src/anim_graph_migrate.rs:63-68]. StateMachine: every transition gets break_loop_at_end true [src: crates/concordia-assets/src/anim_graph_migrate.rs:69-75]. Other kinds and malformed nodes are left unchanged [src: crates/concordia-assets/src/anim_graph_migrate.rs:46-52] [src: crates/concordia-assets/src/anim_graph_migrate.rs:76]
 @sig (name: str, node: Value) -> None ! AnimGraphError
 @calls [reject_v2, objects]
 @source_file crates/concordia-assets/src/anim_graph_migrate.rs

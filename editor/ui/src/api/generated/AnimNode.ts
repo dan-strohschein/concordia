@@ -57,7 +57,8 @@ export type AnimNode =
          */
         base: string;
         /**
-         * A looping shot ends (fading out) at its loop's end; otherwise it plays until stopped.
+         * A looping shot ends (fading out) at its loop's end (default, Unreal's); false plays it
+         * until stopped (Godot's default).
          */
         break_loop_at_end?: boolean;
         /**
@@ -202,7 +203,8 @@ export interface CurvePoint {
  */
 export interface TransitionInput {
   /**
-   * A looping input's wrap counts as its end (for auto-advance; Godot's default false).
+   * A looping input's wrap counts as its end (for auto-advance). Default true (Unreal's);
+   * false is Godot's default.
    */
   break_loop_at_end?: boolean;
   /**
@@ -220,7 +222,8 @@ export interface TransitionInput {
 export interface StateTransition {
   advance?: AdvanceMode;
   /**
-   * `AtEnd` also switches when a looping state wraps (Godot's default false: it never ends).
+   * `AtEnd` also switches when a looping state wraps. Default true (Unreal's); false is
+   * Godot's default, where a loop never ends.
    */
   break_loop_at_end?: boolean;
   /**

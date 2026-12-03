@@ -1,6 +1,7 @@
 //! `.animgraph.ron` version 1 → 2 in memory (ADR-0281): v1's behavior is kept by data, so there is
-//! one evaluator. One-shots, transition inputs and `AtEnd` state transitions end at a loop's wrap
-//! (`break_loop_at_end: true`), and a one-shot's `curve` becomes both of its fade curves.
+//! one evaluator. One-shots, transition inputs and state transitions end at a loop's wrap
+//! (`break_loop_at_end: true`, also v2's default), and a one-shot's `curve` becomes both of its
+//! fade curves.
 
 use concordia_reflect::{Reflect, validate_json};
 use concordia_scene::SceneError;
@@ -69,8 +70,7 @@ fn migrate_node(name: &str, node: &mut Value) -> Result<(), AnimGraphError> {
         "StateMachine" => {
             for t in objects(fields.get_mut("transitions")) {
                 reject_v2(name, t)?;
-                let at_end = t.get("switch").and_then(Value::as_str) == Some("AtEnd");
-                t.insert("break_loop_at_end".to_owned(), Value::Bool(at_end));
+                t.insert("break_loop_at_end".to_owned(), Value::Bool(true));
             }
         }
         _ => {}

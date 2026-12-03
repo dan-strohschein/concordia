@@ -111,8 +111,9 @@ pub struct TransitionInput {
     /// Restart the input when switching to it.
     #[serde(default = "yes")]
     pub reset: bool,
-    /// A looping input's wrap counts as its end (for auto-advance; Godot's default false).
-    #[serde(default)]
+    /// A looping input's wrap counts as its end (for auto-advance). Default true (Unreal's);
+    /// false is Godot's default.
+    #[serde(default = "yes")]
     pub break_loop_at_end: bool,
 }
 
@@ -146,8 +147,9 @@ pub struct StateTransition {
     /// Lower is preferred by travel and `Auto`.
     #[serde(default = "one")]
     pub priority: u32,
-    /// `AtEnd` also switches when a looping state wraps (Godot's default false: it never ends).
-    #[serde(default)]
+    /// `AtEnd` also switches when a looping state wraps. Default true (Unreal's); false is
+    /// Godot's default, where a loop never ends.
+    #[serde(default = "yes")]
     pub break_loop_at_end: bool,
 }
 
@@ -212,8 +214,9 @@ pub enum AnimNode {
         /// Fade-out curve (Godot's `fadeout_curve`).
         #[serde(default)]
         fade_out_curve: FadeCurve,
-        /// A looping shot ends (fading out) at its loop's end; otherwise it plays until stopped.
-        #[serde(default)]
+        /// A looping shot ends (fading out) at its loop's end (default, Unreal's); false plays it
+        /// until stopped (Godot's default).
+        #[serde(default = "yes")]
         break_loop_at_end: bool,
         /// Bones the shot drives (empty: all); the others keep `base`.
         #[serde(default)]
