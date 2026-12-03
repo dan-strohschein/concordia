@@ -641,3 +641,27 @@ fn ground_probe_hits_the_floor_in_a_play_world() {
         "the probe hit the floor through the play world's physics: {foot}"
     );
 }
+
+/// Every method name of an engine for a project with `manifest`.
+fn method_names(manifest: &str) -> std::collections::BTreeSet<&'static str> {
+    let dir = project(manifest);
+    let config = Project::load(dir.path()).unwrap().engine_config().unwrap();
+    let engine = Engine::new(config).unwrap();
+    engine.methods().names().collect()
+}
+
+#[test]
+fn rig_methods_exist_only_with_the_rig_module() {
+    let without = method_names("[assets]\n\n[anim]\n");
+    let with = method_names("[assets]\n\n[anim]\n\n[rig]\n");
+    assert!(
+        without.iter().all(|n| !n.starts_with("rig.")),
+        "{without:?}"
+    );
+    let added: Vec<&str> = with.difference(&without).copied().collect();
+    assert_eq!(added, ["rig.apply", "rig.evaluate", "rig.validate"]);
+    assert!(
+        without.is_subset(&with),
+        "[rig] adds tools and takes none away"
+    );
+}

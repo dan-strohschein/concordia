@@ -46,7 +46,7 @@ pub use key_methods::{
 pub use library::{AnimLibrary, LoadReport, load_skeleton};
 pub use methods::{
     AnimInspect, BoneReport, ClipReport, EventReport, GraphReport, InspectParams, InspectResult,
-    NodeReport, ParameterReport,
+    NodeReport, ParameterReport, bone_reports,
 };
 pub use module::AnimModule;
 pub use player::{AnimPlayer, advance};

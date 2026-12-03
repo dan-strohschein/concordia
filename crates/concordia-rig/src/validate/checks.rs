@@ -525,7 +525,7 @@ impl Checker<'_> {
 }
 
 /// An unknown name, with the nearest known one.
-fn unknown<'a>(
+pub(crate) fn unknown<'a>(
     what: &str,
     name: &str,
     known: impl IntoIterator<Item = &'a str>,
@@ -780,7 +780,7 @@ fn describe_cycle(cycle: &[&str]) -> String {
 }
 
 /// Appends an escaped RFC 6901 token to a pointer.
-fn ptr(at: &str, token: &str) -> String {
+pub(crate) fn ptr(at: &str, token: &str) -> String {
     format!("{at}/{}", token.replace('~', "~0").replace('/', "~1"))
 }
 

@@ -4,6 +4,7 @@ pub mod bake;
 pub mod engine;
 pub mod format;
 pub mod import;
+pub mod patch;
 pub mod pose_library;
 pub mod program;
 pub mod solve;

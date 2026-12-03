@@ -16,7 +16,7 @@
 @type str
 @value "rig"
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 36
+@source_line 49
 
 ---
 
@@ -25,7 +25,7 @@
 @type str
 @value "concordia://rig/units"
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 39
+@source_line 52
 
 ---
 
@@ -75,10 +75,10 @@
 @fields
   units: Arc[UnitRegistry]
   edit: Arc[EditRigs]
-@methods importer, pose_source, clip_rig, refresh_edit, play_setup, new, with_units, units, catalogue_resource, unit_fingerprints, name, resources, register_types, fingerprints, poll, documents_changed, start_play_in
+@methods importer, pose_source, clip_rig, refresh_edit, play_setup, refresh_play, report_broken, new, with_units, units, catalogue_resource, unit_fingerprints, name, resources, register_types, methods, engine_state, fingerprints, poll, documents_changed, start_play_in
 @implements [Debug, Default, EngineModule]
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 43
+@source_line 56
 
 ---
 
@@ -86,7 +86,7 @@
 @purpose A rig module with the built-in units only
 @sig () -> RigModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 50
+@source_line 63
 
 ---
 
@@ -94,7 +94,7 @@
 @purpose Adds Rust custom units (`<module>/<name>`); a name registered twice is an error
 @sig (self, units: impl IntoIterator[Item=CustomUnit]) -> RigModule ! UnitRegistryError
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 55
+@source_line 68
 
 ---
 
@@ -102,7 +102,7 @@
 @purpose The custom units: the `UnitCatalog` to validate and compile this project's rigs with
 @sig (self) -> UnitRegistry
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 67
+@source_line 80
 
 ---
 
@@ -111,7 +111,7 @@
 @sig (self) -> ModuleResource
 @calls [concordia-api.ModuleResource.new, concordia-api.ApiError.new]
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 72
+@source_line 85
 
 ---
 
@@ -120,7 +120,7 @@
 @sig (self) -> impl Iterator[Item=Fingerprint]
 @calls [concordia-rig/unit.UnitRegistry.custom_units]
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 87
+@source_line 100
 
 ---
 
@@ -128,7 +128,7 @@
 @sig (self) -> str
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 98
+@source_line 111
 
 ---
 
@@ -137,7 +137,7 @@
 @calls [RigModule.catalogue_resource]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 102
+@source_line 115
 
 ---
 
@@ -146,7 +146,25 @@
 @calls [concordia-rig/engine.register_types]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 106
+@source_line 119
+
+---
+
+@fn RigModule.methods
+@sig (self) -> [MethodInfo]
+@calls [concordia-rig/engine.methods]
+@trait_impl EngineModule
+@source_file crates/concordia-rig/src/engine.rs
+@source_line 123
+
+---
+
+@fn RigModule.engine_state
+@sig (self) -> dyn Any + Send?
+@calls [concordia-rig/engine.RigState.new]
+@trait_impl EngineModule
+@source_file crates/concordia-rig/src/engine.rs
+@source_line 127
 
 ---
 
@@ -155,25 +173,25 @@
 @calls [RigModule.unit_fingerprints, concordia-rig/engine.EditRigs.fingerprints]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 110
+@source_line 134
 
 ---
 
 @fn RigModule.poll
 @sig (self, engine: Engine) -> None
-@calls [concordia-rig/engine.RigModule.refresh_edit]
+@calls [concordia-rig/engine.RigModule.refresh_edit, concordia-rig/engine.RigModule.refresh_play]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 116
+@source_line 140
 
 ---
 
 @fn RigModule.documents_changed
-@sig (self, engine: Engine, _changes: [DocumentChange]) -> None
-@calls [concordia-rig/engine.RigModule.refresh_edit]
+@sig (self, engine: Engine, changes: [DocumentChange]) -> None
+@calls [concordia-rig/engine.RigModule.report_broken, concordia-rig/engine.RigModule.refresh_edit, concordia-rig/engine.RigModule.refresh_play]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 120
+@source_line 145
 
 ---
 
@@ -182,7 +200,7 @@
 @calls [concordia-rig/engine.RigModule.play_setup]
 @trait_impl EngineModule
 @source_file crates/concordia-rig/src/engine.rs
-@source_line 124
+@source_line 156
 
 ---
 
@@ -557,6 +575,64 @@
 
 ---
 
+@type EventName
+@kind enum
+@purpose One of a rig's event lists
+@variants
+  | Setup — Run once when the rig binds
+  | Forward — Run every evaluation (controls → bones)
+  | Backward — Bones → controls
+@methods event, list_mut
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/patch.rs
+@source_line 16
+
+---
+
+@fn EventName.event
+@purpose The program event it names
+@sig (self) -> RigEvent
+@source_file crates/concordia-rig/src/patch.rs
+@source_line 28
+
+---
+
+@fn EventName.list_mut
+@sig (self, rig: Rig) -> [str]
+@source_file crates/concordia-rig/src/patch.rs
+@source_line 36
+
+---
+
+@type RigEdit
+@kind enum
+@purpose One structured edit of a rig
+@variants
+  | AddUnit(name: str, unit: Unit) — Adds unit `name` (the name must be free)
+  | RemoveUnit(name: str) — Removes unit `name` and its entries in the event lists
+  | ReplaceUnit(name: str, unit: Unit) — Replaces unit `name` (it must exist)
+  | SetInput(unit: str, input: str, value: Input) — Sets one input of a unit (a field the unit's descriptor lists as a pin)
+  | AddControl(name: str, control: Control) — Adds control `name` (the name must be free)
+  | RemoveControl(name: str) — Removes control `name`
+  | ReplaceControl(name: str, control: Control) — Replaces control `name` (it must exist)
+  | SetEvent(event: EventName, units: [str]) — Sets an event's units, in order
+  | SetParam(name: str, value: Value) — Adds parameter `name` or changes its default
+  | RemoveParam(name: str) — Removes parameter `name`
+@methods variant
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/patch.rs
+@source_line 47
+
+---
+
+@fn RigEdit.variant
+@purpose The edit's variant name
+@sig (self) -> str
+@source_file crates/concordia-rig/src/patch.rs
+@source_line 145
+
+---
+
 @type RigEvent
 @kind enum
 @purpose Which of a rig's event lists to run
@@ -918,6 +994,7 @@
   | Cycle — Pure units whose outputs feed each other, or controls in each other's space
   | Range — A literal outside the range the unit allows, or a malformed list
   | NotWrittenBackward — A warning (12.5): a control the forward event uses that no backward unit writes
+  | Edit — A `rig.apply` edit that can't apply (a name already taken, or a field that isn't an input)
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/validate.rs
 @source_line 22
@@ -935,7 +1012,7 @@
 @methods new, suggesting
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 49
+@source_line 51
 
 ---
 
@@ -943,7 +1020,7 @@
 @purpose A diagnostic with no suggestion
 @sig (kind: RigDiagnosticKind, path: impl Into[str], message: impl Into[str]) -> RigDiagnostic
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 62
+@source_line 64
 
 ---
 
@@ -951,7 +1028,7 @@
 @purpose The same diagnostic with `suggestion`
 @sig (self, suggestion: str?) -> RigDiagnostic
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 76
+@source_line 78
 
 ---
 
@@ -963,7 +1040,7 @@
 @methods new, contains, names
 @implements [Debug, Clone, PartialEq, Eq, Default]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 84
+@source_line 86
 
 ---
 
@@ -971,7 +1048,7 @@
 @purpose The bones named `names`
 @sig [S: Into[str]](names: impl IntoIterator[Item=S]) -> BoneSet
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 88
+@source_line 90
 
 ---
 
@@ -979,7 +1056,7 @@
 @purpose Whether it has bone `name`
 @sig (self, name: str) -> bool
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 93
+@source_line 95
 
 ---
 
@@ -987,7 +1064,7 @@
 @purpose Every bone name, sorted
 @sig (self) -> impl Iterator[Item=str]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 98
+@source_line 100
 
 ---
 
@@ -1106,6 +1183,84 @@
 @sig (problems: [RigDiagnostic]) -> str
 @source_file crates/concordia-rig/src/import.rs
 @source_line 113
+
+---
+
+@fn apply_edits
+@purpose Applies `edits` to `rig` in order, all or nothing: on any refused edit `rig` is unchanged and every refusal comes...
+@sig (rig: Rig, edits: [RigEdit], units: dyn UnitCatalog) -> None ! [RigDiagnostic]
+@calls [apply_one, RigEdit.variant]
+@source_file crates/concordia-rig/src/patch.rs
+@source_line 119
+
+---
+
+@fn apply_one
+@sig (rig: Rig, edit: RigEdit, units: dyn UnitCatalog) -> None ! RigDiagnostic
+@calls [free, existing, set_input, EventName.list_mut]
+@source_file crates/concordia-rig/src/patch.rs
+@source_line 161
+
+---
+
+@fn free
+@purpose Refuses a name that is already taken
+@sig (taken: bool, what: str, name: str, at: str) -> None ! RigDiagnostic
+@calls [RigDiagnostic.new, concordia-rig/validate.ptr, RigDiagnostic.suggesting, capitalized]
+@source_file crates/concordia-rig/src/patch.rs
+@source_line 209
+
+---
+
+@fn existing
+@purpose Refuses a name that doesn't exist, suggesting the nearest
+@sig [T](map: dict[str, T], what: str, name: str, at: str) -> None ! RigDiagnostic
+@calls [concordia-rig/validate.unknown, concordia-rig/validate.ptr]
+@source_file crates/concordia-rig/src/patch.rs
+@source_line 225
+
+---
+
+@fn capitalized
+@sig (word: str) -> str
+@source_file crates/concordia-rig/src/patch.rs
+@source_line 242
+
+---
+
+@fn set_input
+@purpose Sets input `input` of unit `name` to `value`
+@sig (rig: Rig, name: str, input: str, value: Input, units: dyn UnitCatalog) -> None ! RigDiagnostic
+@calls [existing, RigDiagnostic.new, concordia-rig/validate.ptr, descriptor, check_pin, set_field]
+@source_file crates/concordia-rig/src/patch.rs
+@source_line 251
+
+---
+
+@fn descriptor
+@purpose A unit's descriptor: built-in, or a registered custom unit
+@sig (unit: Unit, units: dyn UnitCatalog) -> UnitDescriptor?
+@calls [UnitCatalog.custom, builtin, Unit.variant_name]
+@source_file crates/concordia-rig/src/patch.rs
+@source_line 281
+
+---
+
+@fn check_pin
+@purpose Refuses `input` unless the descriptor lists it as a pin
+@sig (descriptor: UnitDescriptor, input: str, at: str) -> None ! RigDiagnostic
+@calls [UnitDescriptor.input, RigDiagnostic.new, concordia-rig/validate.ptr, RigDiagnostic.suggesting, concordia-rig/validate.unknown]
+@source_file crates/concordia-rig/src/patch.rs
+@source_line 289
+
+---
+
+@fn set_field
+@purpose Sets field `field` of a built-in unit through its serialized form
+@sig (unit: Unit, field: str, value: Input, at: str) -> None ! RigDiagnostic
+@calls [RigDiagnostic.new]
+@source_file crates/concordia-rig/src/patch.rs
+@source_line 316
 
 ---
 
@@ -1238,7 +1393,7 @@
 @sig (rig: Rig) -> [RigDiagnostic]
 @calls [validate_with]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 104
+@source_line 106
 
 ---
 
@@ -1247,7 +1402,7 @@
 @sig (rig: Rig, bones: BoneSet?, units: dyn UnitCatalog) -> [RigDiagnostic]
 @calls [concordia-rig/validate.Types.new, concordia-rig/validate.Checker.names, concordia-rig/validate.Checker.params, concordia-rig/validate.Checker.controls, concordia-rig/validate.Checker.units, concordia-rig/validate.Checker.events, concordia-rig/validate.Checker.unit_cycles, concordia-rig/validate.Checker.space_cycles]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 110
+@source_line 112
 
 ---
 
@@ -1256,7 +1411,7 @@
 @sig (rig: Rig, units: dyn UnitCatalog) -> [RigDiagnostic]
 @calls [concordia-rig/validate.not_written_backward, concordia-rig/validate.Types.new]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 134
+@source_line 136
 
 ---
 
@@ -1265,7 +1420,7 @@
 @sig (text: str, bones: BoneSet?, units: dyn UnitCatalog) -> Rig ! [RigDiagnostic]
 @calls [read_checked, validate_with]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 141
+@source_line 143
 
 ---
 
@@ -1274,7 +1429,7 @@
 @sig (text: str, check: fn(Rig) -> [RigDiagnostic]) -> Rig ! [RigDiagnostic]
 @calls [concordia-scene.document_json, from_scene, concordia-reflect.validate_json_all, RigDiagnostic.new]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 150
+@source_line 152
 
 ---
 
@@ -1282,7 +1437,7 @@
 @sig (e: ReflectError) -> RigDiagnostic
 @calls [RigDiagnostic.new, concordia-reflect.ReflectError.path, concordia-reflect.ReflectError.problem, RigDiagnostic.suggesting, concordia-reflect.ReflectError.fix]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 175
+@source_line 177
 
 ---
 
@@ -1290,4 +1445,4 @@
 @sig (e: SceneError) -> RigDiagnostic
 @calls [RigDiagnostic.new]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 179
+@source_line 181

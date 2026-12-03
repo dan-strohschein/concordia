@@ -1,11 +1,13 @@
 //! The `rig` engine module (`[rig]`): custom units and the unit catalogue (12.7); `RigInstance`,
 //! the processors, the importer, the edit-world pose source and rig fingerprints (12.6b); the
-//! `rig.*` methods (12.9) build on it; live control playback and anim's preview side (12.10b).
+//! `rig.*` methods and play-world hot reload (12.9); live control playback and anim's preview side
+//! (12.10b).
 
 use std::sync::Arc;
 
 use concordia_api::{
-    ApiError, ApiErrorKind, Engine, EngineModule, Fingerprint, ModuleResource, PlaySetup,
+    ApiError, ApiErrorKind, Engine, EngineModule, Fingerprint, MethodInfo, ModuleResource,
+    PlaySetup,
 };
 use concordia_command::DocumentChange;
 use concordia_reflect::{RegistryError, TypeRegistry};
@@ -18,18 +20,29 @@ mod clip_player;
 mod edit;
 mod instance;
 mod library;
+mod methods;
 mod module;
+mod play;
 mod preview;
 mod processors;
 
 pub use clip_controls::ClipControls;
-pub use clip_player::{CLIP, RigClip, RigClipPlayer, RigClips, add_clip_processor};
+pub use clip_player::{
+    CLIP, RigClip, RigClipPlayer, RigClips, add_clip_processor, add_reloadable_clip_processor,
+};
 pub use edit::{EditRigs, RigPoseSource};
 pub use instance::{RigInstance, RigMode, register_types};
-pub use library::{BoundRig, Problems, RigLibrary, SkeletonSource, rig_hash, rig_pairs};
+pub use library::{BoundRig, Evaluated, Problems, RigLibrary, SkeletonSource, rig_hash, rig_pairs};
+pub use methods::{
+    ControlSummary, RigApply, RigApplyParams, RigApplyResult, RigEvaluate, RigEvaluateParams,
+    RigEvaluateResult, RigState, RigValidate, RigValidateParams, RigValidateResult, SolverSummary,
+    StatsSummary, UnitSummary,
+};
+pub use play::PlayRigs;
 pub use preview::RigClipRig;
 pub use processors::{
-    POSE, PREPARE, PRESENT, SOLVE, add_processors, insert_rest_poses, prepare_world,
+    POSE, PREPARE, PRESENT, SOLVE, add_processors, add_reloadable_processors, insert_rest_poses,
+    prepare_world,
 };
 
 /// The module's name (`[rig]`).
@@ -107,6 +120,17 @@ impl EngineModule for RigModule {
         register_types(registry)
     }
 
+    fn methods(&self) -> Vec<MethodInfo> {
+        methods::methods()
+    }
+
+    fn engine_state(&self) -> Option<Box<dyn std::any::Any + Send>> {
+        Some(Box::new(RigState::new(
+            Arc::clone(&self.units),
+            Arc::clone(&self.edit),
+        )))
+    }
+
     fn fingerprints(&self) -> Vec<Fingerprint> {
         self.unit_fingerprints()
             .chain(self.edit.fingerprints())
@@ -115,10 +139,18 @@ impl EngineModule for RigModule {
 
     fn poll(&self, engine: &mut Engine) {
         self.refresh_edit(engine);
+        self.refresh_play(engine);
     }
 
-    fn documents_changed(&self, engine: &mut Engine, _changes: &[DocumentChange]) {
+    fn documents_changed(&self, engine: &mut Engine, changes: &[DocumentChange]) {
+        let rigs: Vec<&str> = changes
+            .iter()
+            .map(|c| c.path.as_str())
+            .filter(|p| p.ends_with(module::RIG_EXTENSION))
+            .collect();
+        self.report_broken(engine, &rigs);
         self.refresh_edit(engine);
+        self.refresh_play(engine);
     }
 
     fn start_play_in(&self, engine: &mut Engine, world: &mut World) -> Result<PlaySetup, ApiError> {

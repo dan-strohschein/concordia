@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use crate::engine::clip_controls::ClipControls;
 use crate::engine::instance::RigInstance;
 use crate::engine::library::RigLibrary;
+use crate::engine::play::PlayRigs;
 use crate::engine::processors::SOLVE;
 use crate::format::Value;
 
@@ -163,8 +164,17 @@ fn player_clips(world: &World) -> BTreeSet<String> {
 }
 
 /// Adds `rig.clip` to `FrameEnd`, after `anim.sample` and before `rig.solve` (add the rig
-/// processors first).
+/// processors first), over a fixed library.
 pub fn add_clip_processor(schedule: &mut Schedule, rigs: Arc<RigLibrary>, clips: Arc<RigClips>) {
+    add_reloadable_clip_processor(schedule, Arc::new(PlayRigs::new(rigs, 0)), clips);
+}
+
+/// [`add_clip_processor`] over the play world's reloadable rigs (12.9), read every tick.
+pub fn add_reloadable_clip_processor(
+    schedule: &mut Schedule,
+    rigs: Arc<PlayRigs>,
+    clips: Arc<RigClips>,
+) {
     schedule.add_processor(
         processor(CLIP, Phase::FrameEnd)
             .writes::<RigClipPlayer>()
@@ -174,7 +184,7 @@ pub fn add_clip_processor(schedule: &mut Schedule, rigs: Arc<RigLibrary>, clips:
             .after(SAMPLE)
             .before(SOLVE)
             .run(move |view: &mut View<'_>, ctx: &SystemCtx<'_>| {
-                play_all(&rigs, &clips, view, ctx)
+                play_all(&rigs.current(), &clips, view, ctx)
             }),
     );
 }

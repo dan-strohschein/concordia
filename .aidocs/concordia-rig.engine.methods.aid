@@ -1,0 +1,263 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-rig/engine/methods
+@lang rust
+@version 0.0.0
+@purpose The `rig.*` methods (12.9): `rig.validate`, `rig.apply` and `rig.evaluate`, one per file, and what they share: the...
+@depends [concordia-anim, concordia-api, concordia-api/methods, concordia-core, concordia-rig, concordia-rig/engine, concordia-rig/program, concordia-scene, concordia-terra]
+@aid_version 0.2
+
+---
+
+@type RigApply
+@kind struct
+@purpose Edit a `.rig.ron` rig with structured edits (add, remove or replace a unit; set one unit input; add, remove or...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-rig/src/engine/methods/apply.rs
+@source_line 22
+
+---
+
+@fn RigApply.call
+@sig (engine: Engine, ctx: CallCtx, p: RigApplyParams) -> RigApplyResult ! ApiError
+@calls [concordia-rig/engine.rig_state, starting_rig, RigApplyResult.refused, concordia-rig.apply_edits, concordia-rig/engine.RigState.units, concordia-rig.write_rig, concordia-rig/engine.invalid, concordia-api.Engine.write_text, concordia-rig/engine.check_text]
+@trait_impl Method
+@source_file crates/concordia-rig/src/engine/methods/apply.rs
+@source_line 75
+
+---
+
+@type RigApplyParams
+@kind struct
+@purpose `rig.apply` params
+@fields
+  path: str — Project-relative `.rig.ron` file, e.g. "assets/anim/rigs/hero.rig.ron".
+  edits: [RigEdit] — The edits, applied in order, all or nothing
+  skeleton: AssetRef? — The skin the rig binds to ("asset:<id>#skin/<n>"): required for a new file; on an existing one it replaces the rig's...
+  actor: Actor? — Who is editing (default: the session's actor)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/engine/methods/apply.rs
+@source_line 27
+
+---
+
+@type RigApplyResult
+@kind struct
+@purpose `rig.apply` result
+@fields
+  ok: bool — The rig as it now stands validates clean
+  applied: bool — The edits applied (false: the file is untouched and `diagnostics` says why)
+  written: bool — The file's text changed (one undo step)
+  diagnostics: [RigDiagnostic] — What to fix next: the rig's problems, or why the edits were refused
+  note: str? — What wasn't checked, if anything (e.g. bones, when the skeleton isn't imported)
+@methods refused
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/engine/methods/apply.rs
+@source_line 43
+
+---
+
+@fn RigApplyResult.refused
+@purpose Edits refused for `diagnostics`; nothing written
+@sig (diagnostics: [RigDiagnostic]) -> RigApplyResult
+@source_file crates/concordia-rig/src/engine/methods/apply.rs
+@source_line 58
+
+---
+
+@type RigEvaluate
+@kind struct
+@purpose Evaluate a rigged entity's rig now, without changing anything: every bone's local, model and world transform after...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-rig/src/engine/methods/evaluate.rs
+@source_line 31
+
+---
+
+@fn RigEvaluate.call
+@sig (engine: Engine, _: CallCtx, p: RigEvaluateParams) -> RigEvaluateResult ! ApiError
+@calls [library, concordia-api.Engine.world, concordia-api/methods.EntityRef.resolve, rigged, concordia-rig/engine.RigLibrary.get, concordia-rig/engine.invalid, with_overrides, input_pose, concordia-terra.World.get, concordia-rig.EventName.event, concordia-rig/engine.RigLibrary.world, concordia-scene.world_transform, concordia-anim.bone_reports, control_values, stats]
+@trait_impl Method
+@source_file crates/concordia-rig/src/engine/methods/evaluate.rs
+@source_line 105
+
+---
+
+@type RigEvaluateParams
+@kind struct
+@purpose `rig.evaluate` params
+@fields
+  entity: EntityRef — The rigged entity (it has `RigInstance` and `Skinned`)
+  world: WorldSel? — "edit" (default) or "play"
+  controls: dict[str, Value] — Control values to use instead of the instance's, by name (in each control's space)
+  event: EventName? — The event to run (default Forward)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/engine/methods/evaluate.rs
+@source_line 36
+
+---
+
+@type RigEvaluateResult
+@kind struct
+@purpose `rig.evaluate` result
+@fields
+  rig: AssetRef — The rig evaluated
+  skin: AssetRef — The skin it is bound to
+  event: EventName — The event run
+  bones: [BoneReport] — Every bone after the event (blended by the instance's weight), in skin joint order
+  controls: dict[str, Value] — Every control's value after the event, by name, in its own space
+  stats: StatsSummary — What the evaluation did
+  note: str? — How the input pose was chosen when it isn't the runtime's own, if so
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/engine/methods/evaluate.rs
+@source_line 52
+
+---
+
+@type StatsSummary
+@kind struct
+@purpose What one evaluation did
+@fields
+  units_run: u32 — Units run (each pure unit once)
+  ik_iterations: u32 — IK iterations, summed over solvers
+  rejected_writes: u32 — Writes refused because a value wasn't finite or its space couldn't be inverted
+  solvers: [SolverSummary] — Each solver unit's result, in the order they ran
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/engine/methods/evaluate.rs
+@source_line 71
+
+---
+
+@type SolverSummary
+@kind struct
+@purpose One solver unit's result
+@fields
+  unit: str — The unit's name
+  iterations: u32 — Iterations it ran (0 for closed-form units)
+  reach_error: f32 — What it left unreached: metres for IK, radians for aim and look-at
+  converged: bool — Whether it reached its tolerance
+  degenerate: bool — Whether a fallback ran or it refused its inputs
+  clamped: bool — Whether a limit clamped the result
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/engine/methods/evaluate.rs
+@source_line 84
+
+---
+
+@type RigValidate
+@kind struct
+@purpose Check a `.rig.ron` rig without a GPU: its schema, names, references, input types, events, cycles and ranges, and its...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-rig/src/engine/methods/validate.rs
+@source_line 17
+
+---
+
+@fn RigValidate.call
+@sig (engine: Engine, _: CallCtx, p: RigValidateParams) -> RigValidateResult ! ApiError
+@calls [concordia-rig/engine.rig_path, concordia-rig/engine.invalid, concordia-api.Engine.read_text, concordia-api.ApiError.at, concordia-api.ApiError.suggest, concordia-rig/engine.rig_state, concordia-rig/engine.check_text, concordia-rig/engine.RigState.units, concordia-rig/engine.summaries]
+@trait_impl Method
+@source_file crates/concordia-rig/src/engine/methods/validate.rs
+@source_line 55
+
+---
+
+@type RigValidateParams
+@kind struct
+@purpose `rig.validate` params: the rig's file or its asset, one of the two
+@fields
+  path: str? — Project-relative `.rig.ron` path, e.g. "assets/anim/rigs/hero.rig.ron".
+  rig: AssetRef? — An imported rig ("asset:<id>"); its source file is checked
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/engine/methods/validate.rs
+@source_line 22
+
+---
+
+@type RigValidateResult
+@kind struct
+@purpose `rig.validate` result
+@fields
+  ok: bool — True when there are no diagnostics
+  diagnostics: [RigDiagnostic] — Every problem, sorted by path: a JSON Pointer into the rig, what is wrong and a fix
+  warnings: [RigDiagnostic] — What doesn't make the rig invalid but is likely a mistake (e.g. a control the forward event uses that no backward...
+  units: [UnitSummary] — The rig's units, in name order (empty when the file doesn't parse)
+  controls: [ControlSummary] — The rig's controls, in name order (empty when the file doesn't parse)
+  note: str? — What wasn't checked, if anything (e.g. bones, when the skeleton isn't imported)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/engine/methods/validate.rs
+@source_line 33
+
+---
+
+@fn starting_rig
+@purpose The rig in `p.path` (its shape problems, if it doesn't read), or a new one for `p.skeleton`.
+@sig (engine: Engine, p: RigApplyParams) -> Result[Rig, [RigDiagnostic]] ! ApiError
+@calls [concordia-api.Engine.read_text, concordia-rig.read_rig_shape, concordia-rig/engine.invalid, concordia-api.ApiError.at, concordia-api.ApiError.suggest, empty_rig]
+@source_file crates/concordia-rig/src/engine/methods/apply.rs
+@source_line 106
+
+---
+
+@fn empty_rig
+@purpose A rig for `skeleton` with nothing in it
+@sig (skeleton: AssetRef) -> Rig
+@source_file crates/concordia-rig/src/engine/methods/apply.rs
+@source_line 127
+
+---
+
+@fn library
+@purpose The compiled rigs of `which` world
+@sig (engine: Engine, which: WorldSel) -> Arc[RigLibrary] ! ApiError
+@calls [concordia-rig/engine.rig_state, concordia-rig/engine.RigState.edit, concordia-rig/engine.EditRigs.library, concordia-api.Engine.world, concordia-api.Engine.play_state, concordia-api.ApiError.new]
+@source_file crates/concordia-rig/src/engine/methods/evaluate.rs
+@source_line 142
+
+---
+
+@fn rigged
+@purpose The entity's `RigInstance` and `Skinned`
+@sig (world: World, id: EntityId) -> (RigInstance, Skinned) ! ApiError
+@calls [concordia-terra.World.get, concordia-rig/engine.invalid, concordia-api.ApiError.suggest]
+@source_file crates/concordia-rig/src/engine/methods/evaluate.rs
+@source_line 158
+
+---
+
+@fn with_overrides
+@purpose `instance` with `overrides` in place of its control values; unknown names and values of the wrong kind are errors
+@sig (bound: BoundRig, instance: RigInstance, overrides: dict[str, Value]) -> RigInstance ! ApiError
+@calls [concordia-rig/engine.BoundRig.program, concordia-rig.RigProgram.frame, concordia-rig.RigProgram.control, concordia-core.did_you_mean, concordia-rig/engine.BoundRig.controls, concordia-rig/engine.invalid, concordia-api.ApiError.at, concordia-api.ApiError.suggest, concordia-rig/program.RigFrame.set_control]
+@source_file crates/concordia-rig/src/engine/methods/evaluate.rs
+@source_line 174
+
+---
+
+@fn input_pose
+@purpose The pose the runtime solves from: the rest pose in the edit world and for unanimated Simulation rigs, else the...
+@sig (world: World, id: EntityId, which: WorldSel, instance: RigInstance, bound: BoundRig) -> (Pose, str?)
+@calls [concordia-rig/engine.BoundRig.skeleton, concordia-anim.Skeleton.rest_pose, concordia-terra.World.get, concordia-rig/engine.RigInstance.is_simulation]
+@source_file crates/concordia-rig/src/engine/methods/evaluate.rs
+@source_line 200
+
+---
+
+@fn control_values
+@purpose Each control's value in the evaluated frame, by name
+@sig (bound: BoundRig, evaluated: Evaluated) -> dict[str, Value]
+@calls [concordia-rig/engine.BoundRig.controls, concordia-rig/engine.BoundRig.program, concordia-rig.RigProgram.control, concordia-rig/program.RigFrame.control]
+@source_file crates/concordia-rig/src/engine/methods/evaluate.rs
+@source_line 228
+
+---
+
+@fn stats
+@purpose `stats` with unit names
+@sig (bound: BoundRig, stats: RigStats) -> StatsSummary
+@calls [concordia-rig/engine.BoundRig.program, concordia-rig.RigProgram.unit_name]
+@source_file crates/concordia-rig/src/engine/methods/evaluate.rs
+@source_line 240

@@ -14,7 +14,7 @@ mod checks;
 pub(crate) mod types;
 
 use checks::Checker;
-pub(crate) use checks::{is_custom_name, is_valid_name};
+pub(crate) use checks::{is_custom_name, is_valid_name, ptr, unknown};
 use types::Types;
 
 /// What kind of problem a diagnostic reports.
@@ -42,6 +42,8 @@ pub enum RigDiagnosticKind {
     Range,
     /// A warning (12.5): a control the forward event uses that no backward unit writes.
     NotWrittenBackward,
+    /// A `rig.apply` edit that can't apply (a name already taken, or a field that isn't an input).
+    Edit,
 }
 
 /// One problem in a rig: where (a JSON Pointer), what, and how to fix it.

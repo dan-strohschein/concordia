@@ -10,6 +10,7 @@ pub(crate) mod import;
 pub(crate) mod new;
 pub(crate) mod perf;
 pub(crate) mod replay;
+pub(crate) mod rig;
 pub(crate) mod run;
 pub(crate) mod schema;
 pub(crate) mod studio;
