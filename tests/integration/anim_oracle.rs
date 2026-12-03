@@ -471,7 +471,8 @@ fn transition_extras_match_godot_oracle() {
     let check = compare_poses(CASE, &before(&godot.samples), &before(&ours)).unwrap();
     assert!(check.max_error < TOLERANCE, "{}", check.describe_worst());
 
-    // The whole case is held to its known difference: switch timing (ADR-0282 point 3).
+    // The whole case, its switch ticks aligned by `sample.align` (ADR-0282 point 3), within 1e-4:
+    // it has no known difference.
     let gaps = anim_oracle::known_differences().unwrap();
     let bar = gaps.bar(anim_oracle::BAR).unwrap();
     let check = anim_oracle::check_case(CASE).unwrap();

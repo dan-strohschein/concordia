@@ -9,7 +9,9 @@
      "path": "translation",
      "times": [
       0,
-      0.5,
+      0.05,
+      0.35,
+      0.65,
       1.03
      ],
      "values": [
@@ -19,58 +21,24 @@
        0
       ],
       [
+       0,
        1,
-       1.25,
        0
       ],
       [
        2,
+       1.25,
+       0
+      ],
+      [
+       0,
        1,
        0
-      ]
-     ]
-    },
-    {
-     "bone": "hip",
-     "path": "rotation",
-     "times": [
-      0,
-      1.03
-     ],
-     "values": [
-      [
-       0.0,
-       0.0,
-       0.0,
-       1.0
       ],
       [
-       0.0,
-       0.0,
-       0.389418342,
-       0.921060994
-      ]
-     ]
-    },
-    {
-     "bone": "arm",
-     "path": "rotation",
-     "times": [
-      0,
-      1.03
-     ],
-     "values": [
-      [
-       0.0,
-       0.0,
-       0.0,
-       1.0
-      ],
-      [
-       0.247403959,
-       0.0,
-       0.0,
-       0.968912422
+       0,
+       1,
+       0
       ]
      ]
     }
@@ -85,6 +53,8 @@
      "path": "translation",
      "times": [
       0,
+      0.05,
+      0.45,
       0.77
      ],
      "values": [
@@ -96,29 +66,17 @@
       [
        0,
        1,
-       -1
-      ]
-     ]
-    },
-    {
-     "bone": "hip",
-     "path": "rotation",
-     "times": [
-      0,
-      0.77
-     ],
-     "values": [
-      [
-       0.0,
-       0.0,
-       -0.198669331,
-       0.980066578
+       0
       ],
       [
-       0.0,
-       0.0,
-       0.198669331,
-       0.980066578
+       0,
+       1,
+       -1
+      ],
+      [
+       0,
+       1,
+       -1
       ]
      ]
     },
@@ -127,11 +85,23 @@
      "path": "scale",
      "times": [
       0,
+      0.05,
+      0.45,
       0.77
      ],
      "values": [
       [
        1,
+       1,
+       1
+      ],
+      [
+       1,
+       1,
+       1
+      ],
+      [
+       1.5,
        1,
        1
       ],
@@ -171,7 +141,7 @@
    ]
   }
  ],
- "description": "Transition extras (M13 13.4): inputs a (looping, break_loop_at_end) and b (no loop) auto-advance once their end is within the 0.2 s cross-fade, and select is written back; c holds. The again trigger restarts the current input (transition to self), at tick 140 cutting a cross-fade.",
+ "description": "Transition extras (M13 13.4): inputs a (looping, break_loop_at_end) and b (no loop) auto-advance once their end is within the 0.2 s cross-fade, and select is written back; c holds. The again trigger restarts the current input (transition to self), at tick 140 cutting a cross-fade. Each clip holds its pose over its first 0.05 s and over the tail a cross-fade plays out (a returns to its start, so its wrap is invisible), so nothing outgoing moves through a switch and the switch timing (ADR-0282 point 3) is a pure lag: the engine leads by one tick after the a to b switch and the select at tick 130, by two after the auto-advance to c; the restarts at ticks 70 and 140 show their held start at lag 0.",
  "fps": 60,
  "graph": {
   "nodes": {
@@ -234,6 +204,33 @@
  },
  "kind": "graph",
  "sample": {
+  "align": [
+   {
+    "from": 51,
+    "lag": 1,
+    "to": 69
+   },
+   {
+    "from": 71,
+    "lag": 1,
+    "to": 105
+   },
+   {
+    "from": 106,
+    "lag": 2,
+    "to": 129
+   },
+   {
+    "from": 130,
+    "lag": 1,
+    "to": 139
+   },
+   {
+    "from": 141,
+    "lag": 1,
+    "to": 170
+   }
+  ],
   "bones": [
    "hip",
    "arm",
