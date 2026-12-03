@@ -861,25 +861,29 @@ async fn m12_rig_authoring_session_is_journaled_and_undoes_byte_identical() {
     }
 
     let history = tool(&client, "txn_history", json!({"limit": 20})).await;
-    let rows: Vec<&Value> = history["rows"]
+    let commits: Vec<&Value> = history["entries"]
         .as_array()
-        .or_else(|| history.as_array())
-        .expect("history rows")
+        .unwrap_or_else(|| panic!("history entries: {history:#}"))
         .iter()
         .filter(|r| r["kind"] == "commit")
         .collect();
-    assert!(rows.len() >= 4, "{history:#}");
-    let ours = &rows[rows.len() - 4..];
-    for row in ours {
-        assert_eq!(row["actor"], AGENT, "{row}");
-    }
-    let labels: Vec<String> = ours.iter().map(|r| r["label"].to_string()).collect();
-    for (k, word) in ["rig", "key", "pose", "pose"].iter().enumerate() {
-        assert!(
-            labels[k].to_lowercase().contains(word),
-            "step {k}: {labels:?}"
-        );
-    }
+    assert!(commits.len() >= 4, "{history:#}");
+    let ours = &commits[commits.len() - 4..];
+    let steps: Vec<(&str, &str)> = ours
+        .iter()
+        .map(|r| (r["label"].as_str().unwrap(), r["actor"].as_str().unwrap()))
+        .collect();
+    let want = [
+        "rig.apply",
+        "anim.key_set",
+        "rig.pose_apply",
+        "rig.pose_apply",
+    ];
+    assert_eq!(
+        steps,
+        want.map(|label| (label, AGENT)),
+        "the journal's last four commits"
+    );
 
     for _ in 0..4 {
         let undone = tool(&client, "txn_undo", json!({})).await;
@@ -1039,7 +1043,7 @@ fn m12_rig_scenes_match_their_goldens() {
     let mut failures = Vec::new();
     for (file, ticks) in [
         ("mannequin", 45),
-        ("strider", 300),
+        ("strider", 480),
         ("reed", 75),
         ("crane", 10),
         ("crowd", 30),
