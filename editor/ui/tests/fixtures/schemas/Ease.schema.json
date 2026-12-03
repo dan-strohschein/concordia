@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Which end of the curve the shape applies to (Godot's `Tween.EaseType`).",
+  "oneOf": [
+    {
+      "const": "In",
+      "description": "Slow start."
+    },
+    {
+      "const": "Out",
+      "description": "Slow end."
+    },
+    {
+      "const": "InOut",
+      "description": "Slow at both ends."
+    },
+    {
+      "const": "OutIn",
+      "description": "Fast at both ends."
+    }
+  ],
+  "title": "Ease",
+  "x-concordia-type": "Ease"
+}

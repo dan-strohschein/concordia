@@ -76,6 +76,16 @@ function hinted(s: Json): Widget | undefined {
   }
 }
 
+/** Reflection drops the hint on an enum's newtype payload (e.g. `{"Vec3": [x, y, z]}`): a fixed
+ * three-number array is a vector, and a four-number one documented as a quaternion a rotation. */
+function shaped(s: Json): Widget | undefined {
+  const numbers = s["type"] === "array" && isObject(s["items"]) && s["items"]["type"] === "number";
+  if (!numbers || s["minItems"] !== s["maxItems"]) return undefined;
+  if (s["maxItems"] === 3) return { kind: "vec3" };
+  const doc = typeof s["description"] === "string" ? s["description"] : "";
+  return s["maxItems"] === 4 && doc.includes("quaternion") ? { kind: "quat" } : undefined;
+}
+
 function number(s: Json, integer: boolean): Widget {
   const w: Widget = { kind: "number", integer };
   if (typeof s["minimum"] === "number") w.min = s["minimum"];
@@ -134,7 +144,7 @@ function anyOf(variants: unknown[], defs: Json): Widget {
 export function widgetFor(schema: unknown, defs: Json): Widget {
   const s = resolve(schema, defs);
   if (s === undefined) return JSON_EDITOR;
-  const hint = hinted(s);
+  const hint = hinted(s) ?? shaped(s);
   if (hint) return hint;
   if (Array.isArray(s["oneOf"])) return oneOf(s["oneOf"], defs);
   if (Array.isArray(s["anyOf"])) return anyOf(s["anyOf"], defs);

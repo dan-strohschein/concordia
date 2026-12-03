@@ -31,10 +31,10 @@ const title: React.CSSProperties = { padding: "3px 8px", background: "#2d2d2d", 
 
 export function Editor({ session }: { session: EditorSession }) {
   const [selected, setSelected] = useState<string>();
-  // A material picked in the FileSystem dock; selecting an entity shows the entity again.
-  const [material, setMaterial] = useState<string>();
+  // A material or rig picked in the FileSystem dock; selecting an entity shows the entity again.
+  const [file, setFile] = useState<string>();
   const selectEntity = useCallback((id: string | undefined) => {
-    setMaterial(undefined);
+    setFile(undefined);
     setSelected(id);
   }, []);
   const [world, setWorld] = useState<"edit" | "play">("edit");
@@ -170,8 +170,8 @@ export function Editor({ session }: { session: EditorSession }) {
               session={session}
               onOpenScene={scene.openScene}
               onOpenGraph={openGraph}
-              onSelectMaterial={setMaterial}
-              selected={material}
+              onSelectFile={setFile}
+              selected={file}
             />
           </section>
         )}
@@ -192,8 +192,8 @@ export function Editor({ session }: { session: EditorSession }) {
         {shown.Inspector && (
           <section style={dock} aria-label="Inspector dock">
             <div style={title}>Inspector</div>
-            <Inspector session={session} entity={selected} material={material} />
-            {material === undefined && (
+            <Inspector session={session} entity={selected} file={file} />
+            {file === undefined && (
               <>
                 <FracturePanel session={session} selected={selected} onLayers={setFractureLayers} />
                 <GarmentPaint session={session} selected={selected} onTool={setPaintTool} />

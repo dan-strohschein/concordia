@@ -1,0 +1,107 @@
+{
+  "$defs": {
+    "NodeState": {
+      "additionalProperties": false,
+      "default": {
+        "active": false,
+        "current": 0,
+        "ended": false,
+        "fade": 0.0,
+        "path": [],
+        "position": 0.0,
+        "previous": null,
+        "time": 0.0,
+        "via": null
+      },
+      "description": "One node's playback; each node kind uses the fields it needs.",
+      "properties": {
+        "active": {
+          "description": "One-shot: playing.",
+          "type": "boolean"
+        },
+        "current": {
+          "description": "Transition: the input played. State machine: the state played (name order).",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ended": {
+          "description": "State machine: the current state's playback ended last tick.",
+          "type": "boolean"
+        },
+        "fade": {
+          "description": "Seconds into the fade.",
+          "type": "number"
+        },
+        "path": {
+          "description": "State machine: travel steps left (transition indices).",
+          "items": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "position": {
+          "description": "State machine: the current state's playback position last tick.",
+          "type": "number"
+        },
+        "previous": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "description": "The input or state fading out, if any."
+        },
+        "time": {
+          "description": "Clip: playback seconds. One-shot: seconds since it fired.",
+          "type": "number"
+        },
+        "via": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "description": "State machine: the transition being faded."
+        }
+      },
+      "title": "NodeState",
+      "type": "object",
+      "x-concordia-type": "NodeState"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "nodes": []
+  },
+  "description": "A graph's playback: one entry per graph node, in node name order.",
+  "properties": {
+    "nodes": {
+      "description": "Per-node playback.",
+      "items": {
+        "$ref": "#/$defs/NodeState"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "nodes"
+  ],
+  "title": "AnimGraphState",
+  "type": "object",
+  "x-concordia-category": "Animation",
+  "x-concordia-type": "AnimGraphState"
+}

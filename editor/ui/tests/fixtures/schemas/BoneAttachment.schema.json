@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Follows bone `bone` of the posed character that is this entity's `Parent`: its `Transform`\nbecomes the bone's transform in the character's space every tick.",
+  "properties": {
+    "bone": {
+      "description": "The bone's name (a joint of the parent's skeleton).",
+      "type": "string"
+    }
+  },
+  "required": [
+    "bone"
+  ],
+  "title": "BoneAttachment",
+  "type": "object",
+  "x-concordia-category": "Animation",
+  "x-concordia-type": "BoneAttachment"
+}

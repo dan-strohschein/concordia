@@ -1,0 +1,207 @@
+{
+  "$defs": {
+    "RigMode": {
+      "description": "Where a rig's result goes (ADR-0262 item 6).",
+      "oneOf": [
+        {
+          "const": "Presentation",
+          "description": "Drawn only: `rig.present` writes `PresentedPose` (never hashed; gameplay can't read it)."
+        },
+        {
+          "const": "Simulation",
+          "description": "Gameplay reads it: `rig.solve` writes the hashed `Pose` in `FrameEnd`."
+        }
+      ],
+      "title": "RigMode",
+      "x-concordia-type": "RigMode"
+    },
+    "RigValue": {
+      "description": "A literal value: a parameter's default, a control's initial value or a unit input.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Translation, rotation and scale.",
+          "properties": {
+            "Transform": {
+              "$ref": "#/$defs/Transform"
+            }
+          },
+          "required": [
+            "Transform"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A vector.",
+          "properties": {
+            "Vec3": {
+              "description": "3D vector as [x, y, z].",
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Vec3"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A rotation (unit quaternion, `x, y, z, w`).",
+          "properties": {
+            "Rotation": {
+              "description": "Rotation quaternion as [x, y, z, w]; identity is [0, 0, 0, 1].",
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Rotation"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A number.",
+          "properties": {
+            "F32": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "F32"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A flag.",
+          "properties": {
+            "Bool": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "Bool"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "RigValue",
+      "x-concordia-type": "RigValue"
+    },
+    "Transform": {
+      "additionalProperties": false,
+      "default": {
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "description": "Local transform relative to `Parent` (or to the world if there is no parent).",
+      "properties": {
+        "rotation": {
+          "description": "Orientation (unit quaternion).\n\nRotation quaternion as [x, y, z, w]; identity is [0, 0, 0, 1].",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array",
+          "x-concordia-widget": "quat"
+        },
+        "scale": {
+          "description": "Per-axis scale factor.\n\n3D vector as [x, y, z].",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "x-concordia-widget": "vec3"
+        },
+        "translation": {
+          "description": "Position in meters.\n\n3D vector as [x, y, z].",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "x-concordia-widget": "vec3"
+        }
+      },
+      "required": [
+        "translation",
+        "rotation",
+        "scale"
+      ],
+      "title": "Transform",
+      "type": "object",
+      "x-concordia-category": "Core",
+      "x-concordia-type": "Transform"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Runs `rig` on this entity's skeleton (its `Skinned` skin) after its animation, with these\ncontrol values and parameters, blended in by `weight`.",
+  "properties": {
+    "controls": {
+      "additionalProperties": {
+        "$ref": "#/$defs/RigValue"
+      },
+      "description": "Control values by name, in each control's space (unset controls keep their initial value).",
+      "type": "object"
+    },
+    "mode": {
+      "$ref": "#/$defs/RigMode",
+      "description": "Presentation (default) or Simulation."
+    },
+    "params": {
+      "additionalProperties": {
+        "$ref": "#/$defs/RigValue"
+      },
+      "description": "Parameter values by name (unset parameters keep their default).",
+      "type": "object"
+    },
+    "rig": {
+      "description": "The rig (`asset:<id>` of a `.rig.ron`).\n\nAsset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+      "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+      "type": "string"
+    },
+    "weight": {
+      "description": "How much of the solved pose replaces the input pose (0: none, 1: all).",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "type": "number"
+    }
+  },
+  "required": [
+    "rig"
+  ],
+  "title": "RigInstance",
+  "type": "object",
+  "x-concordia-category": "Animation",
+  "x-concordia-type": "RigInstance"
+}

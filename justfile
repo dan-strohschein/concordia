@@ -241,9 +241,13 @@ new-crate name:
     tools/new-crate.sh {{name}}
 
 # Regenerate the editor's TypeScript types from the engine schemas (committed; CI checks drift).
+# The union of two projects' modules: m1-physics-stack's, then m12-rig's ([anim], [rig], [replay]).
 editor-schemas: need-pnpm
+    rm -rf target/editor-schemas
     cargo run -q -p concordia-cli -- schema --project examples/m1-physics-stack --out target/editor-schemas
-    rm -rf editor/ui/tests/fixtures/schemas && mkdir -p editor/ui/tests/fixtures/schemas && cp target/editor-schemas/*.schema.json editor/ui/tests/fixtures/schemas/
+    cargo run -q -p concordia-cli -- schema --project examples/m12-rig --out target/editor-schemas
+    rm -rf editor/ui/tests/fixtures/schemas && mkdir -p editor/ui/tests/fixtures/schemas/methods && cp target/editor-schemas/*.schema.json editor/ui/tests/fixtures/schemas/
+    cp target/editor-schemas/methods/rig.apply.params.schema.json editor/ui/tests/fixtures/schemas/methods/
     cd editor/ui && node scripts/gen-schemas.mjs ../../target/editor-schemas && pnpm exec prettier --write src/api/generated --log-level warn
 
 # Editor UI: lint, unit tests, then browser end-to-end tests against a headless engine (macOS GPU).

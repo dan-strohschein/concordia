@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Plays an animation graph on this entity's skeleton (its `Skinned` skin), writing its `Pose`.",
+  "properties": {
+    "bools": {
+      "additionalProperties": {
+        "type": "boolean"
+      },
+      "description": "Bool parameters.",
+      "type": "object"
+    },
+    "floats": {
+      "additionalProperties": {
+        "type": "number"
+      },
+      "description": "Float parameters (missing ones use the graph's defaults).",
+      "type": "object"
+    },
+    "graph": {
+      "description": "The graph (`asset:<id>` of an `.animgraph.ron`).\n\nAsset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+      "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+      "type": "string"
+    },
+    "ints": {
+      "additionalProperties": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "description": "Int parameters.",
+      "type": "object"
+    },
+    "travel": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Travel requests: state machine node → target state (cleared after the next evaluation).",
+      "type": "object"
+    },
+    "triggers": {
+      "description": "Triggers fired for the next evaluation (cleared after it).",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "graph"
+  ],
+  "title": "AnimGraphPlayer",
+  "type": "object",
+  "x-concordia-category": "Animation",
+  "x-concordia-type": "AnimGraphPlayer"
+}

@@ -8,6 +8,8 @@ import { AddComponent } from "./AddComponent";
 import { removeComponent } from "./components";
 import { ValueEditor } from "./fields";
 import { MaterialInspector } from "./MaterialInspector";
+import { RigFileInspector, isRigFile } from "./RigFileInspector";
+import { RigInstanceEditor } from "./RigInstanceEditor";
 import { label, widgetFor, type Widget } from "./widgets";
 
 interface Section {
@@ -28,16 +30,13 @@ async function load(session: EditorSession, entity: string): Promise<Section[]> 
   );
 }
 
-/** Shows the selected material file if there is one, otherwise the selected entity's components. */
-export function Inspector(props: {
-  session: EditorSession;
-  entity: string | undefined;
-  material?: string | undefined;
-}) {
-  return props.material === undefined ? (
-    <EntityInspector session={props.session} entity={props.entity} />
+/** Shows the selected file (a material or a rig) if there is one, otherwise the selected entity's components. */
+export function Inspector(props: { session: EditorSession; entity: string | undefined; file?: string | undefined }) {
+  if (props.file === undefined) return <EntityInspector session={props.session} entity={props.entity} />;
+  return isRigFile(props.file) ? (
+    <RigFileInspector key={props.file} session={props.session} path={props.file} />
   ) : (
-    <MaterialInspector key={props.material} session={props.session} path={props.material} />
+    <MaterialInspector key={props.file} session={props.session} path={props.file} />
   );
 }
 
@@ -93,7 +92,18 @@ function EntityInspector({ session, entity }: { session: EditorSession; entity: 
             </button>
           </summary>
           <div style={{ padding: "4px 6px" }}>
-            <ValueEditor label={label(s.name)} value={s.value} widget={s.widget} onCommit={commit(s.name)} />
+            {s.name === "RigInstance" ? (
+              <RigInstanceEditor
+                session={session}
+                entity={entity}
+                value={s.value}
+                widget={s.widget}
+                onCommit={commit(s.name)}
+                onError={setError}
+              />
+            ) : (
+              <ValueEditor label={label(s.name)} value={s.value} widget={s.widget} onCommit={commit(s.name)} />
+            )}
           </div>
         </details>
       ))}

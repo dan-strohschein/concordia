@@ -55,6 +55,11 @@ export type ViewMode =
  */
 export interface MethodViewportOverlaysParams {
   /**
+   * Control drags on a character `anim.preview` shows key the changed channels at the
+   * previewed frame instead of setting `RigInstance.controls` (M12 12.13b).
+   */
+  auto_key?: boolean;
+  /**
    * Debug layers drawn under the other overlays, e.g. "navmesh" (each module names its own).
    */
   debug?: string[];

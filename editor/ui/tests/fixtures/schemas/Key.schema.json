@@ -1,0 +1,92 @@
+{
+  "$defs": {
+    "Interp": {
+      "description": "How a key's segment (to the next key) is interpolated.",
+      "oneOf": [
+        {
+          "const": "Constant",
+          "description": "Hold the key's value until the next key."
+        },
+        {
+          "const": "Linear",
+          "description": "A straight line to the next key."
+        },
+        {
+          "const": "Cubic",
+          "description": "A cubic Hermite spline, shaped by both keys' tangents."
+        }
+      ],
+      "title": "Interp",
+      "x-concordia-type": "Interp"
+    },
+    "Tangent": {
+      "description": "A key's slopes into and out of it (value units per domain unit).",
+      "oneOf": [
+        {
+          "const": "Auto",
+          "description": "Smooth, clamped so the curve never overshoots its keys; flat at the ends and at extrema."
+        },
+        {
+          "const": "Flat",
+          "description": "Zero slope on both sides."
+        },
+        {
+          "additionalProperties": false,
+          "description": "Explicit slopes: (in, out).",
+          "properties": {
+            "User": {
+              "items": false,
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            }
+          },
+          "required": [
+            "User"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "Tangent",
+      "x-concordia-type": "Tangent"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One key of a control channel.",
+  "properties": {
+    "frame": {
+      "description": "The frame (0..=frames).",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "interp": {
+      "$ref": "#/$defs/Interp",
+      "description": "How the segment after this key is interpolated."
+    },
+    "tangent": {
+      "$ref": "#/$defs/Tangent",
+      "description": "Its tangents, as slopes in value units per frame."
+    },
+    "value": {
+      "description": "The value (degrees for rotation axes).",
+      "type": "number"
+    }
+  },
+  "required": [
+    "frame",
+    "value"
+  ],
+  "title": "Key",
+  "type": "object",
+  "x-concordia-type": "Key"
+}
