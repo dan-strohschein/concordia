@@ -32,7 +32,8 @@ against Godot's `AnimationTree` within 1e-4 (M13 13.0). The format and how each 
   `get_bone_pose_position/rotation/scale`).
 - `AnimationNodeBlendTree`, `AnimationNodeAnimation`, `AnimationNodeBlend2` (`sync`),
   `AnimationNodeOneShot` (`request`, fades and curves, `break_loop_at_end`),
-  `AnimationNodeTimeScale`, `AnimationNodeTransition` (`transition_request`, `xfade_time`,
+  `AnimationNodeTimeScale`, `AnimationNodeTimeSeek` (13.7: `seek_request`, `explicit_elapse`),
+  `AnimationNodeTransition` (`transition_request`, `xfade_time`,
   `xfade_curve`, input reset), `AnimationNodeStateMachine`,
   `AnimationNodeStateMachineTransition` (switch and advance modes, `advance_condition`,
   `priority`, `reset`), `AnimationNodeStateMachinePlayback` (`travel`), `AnimationNode`

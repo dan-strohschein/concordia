@@ -21,6 +21,9 @@ var _transitions := {}
 var _conditions := {}
 ## Trigger parameter → one-shot request property paths.
 var _requests := {}
+## Float parameter → TimeSeek seek_request property paths (written when set, read back after
+## each advance: Godot resets a used request to -1).
+var _seeks := {}
 ## State machine node → its playback property path.
 var _playbacks := {}
 ## The last select value sent to each transition request path.
@@ -89,6 +92,7 @@ func _steps(tree: AnimationTree, skeleton: Skeleton3D) -> Array:
 		_apply_values(tree, fired)
 		tree.advance(_dt)
 		_clear_triggers(tree, fired)
+		_read_seeks(tree)
 		if wanted.has(tick):
 			samples.append({"tick": tick, "bones": _pose(skeleton, bones)})
 	return samples
@@ -219,6 +223,11 @@ func _add(blend_tree: AnimationNodeBlendTree, name: String, prefix: String) -> v
 		"TimeScale":
 			node = AnimationNodeTimeScale.new()
 			_bind(_floats, body["scale"], path + "scale")
+			inputs = [body["input"]]
+		"TimeSeek":
+			node = AnimationNodeTimeSeek.new()
+			node.explicit_elapse = body.get("explicit_elapse", true)
+			_bind(_seeks, body["seek_request"], path + "seek_request")
 			inputs = [body["input"]]
 		"Transition":
 			node = _transition(body, path)
@@ -396,6 +405,9 @@ func _apply_values(tree: AnimationTree, fired: Array) -> void:
 	for name in _floats:
 		for path in _floats[name]:
 			tree.set(path, float(_values[name]))
+	for name in _seeks:
+		for path in _seeks[name]:
+			tree.set(path, float(_values[name]))
 	for chain in _chains:
 		var sum := 0.0
 		var amounts := []
@@ -419,6 +431,12 @@ func _apply_values(tree: AnimationTree, fired: Array) -> void:
 	for name in fired:
 		for path in _requests.get(name, []):
 			tree.set(path, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+
+
+## A seek request's value after the advance (Godot sets a used one back to -1).
+func _read_seeks(tree: AnimationTree) -> void:
+	for name in _seeks:
+		_values[name] = tree.get(_seeks[name][0])
 
 
 func _clear_triggers(tree: AnimationTree, fired: Array) -> void:
