@@ -3,8 +3,8 @@
 @module concordia-rig/engine/methods
 @lang rust
 @version 0.0.0
-@purpose The `rig.*` methods (12.9): `rig.validate`, `rig.apply` and `rig.evaluate`, one per file, and what they share: the...
-@depends [concordia-anim, concordia-api, concordia-api/methods, concordia-core, concordia-rig, concordia-rig/engine, concordia-rig/program, concordia-scene, concordia-terra]
+@purpose The `rig.*` methods (12.9, 12.12): `rig.validate`, `rig.apply`, `rig.evaluate`, `rig.pose_save` and...
+@depends [concordia-anim, concordia-anim/clip_text, concordia-api, concordia-api/methods, concordia-core, concordia-rig, concordia-rig/engine, concordia-rig/pose_library, concordia-rig/program, concordia-rig/validate, concordia-scene, concordia-terra]
 @aid_version 0.2
 
 ---
@@ -78,7 +78,7 @@
 
 @fn RigEvaluate.call
 @sig (engine: Engine, _: CallCtx, p: RigEvaluateParams) -> RigEvaluateResult ! ApiError
-@calls [library, concordia-api.Engine.world, concordia-api/methods.EntityRef.resolve, rigged, concordia-rig/engine.RigLibrary.get, concordia-rig/engine.invalid, with_overrides, input_pose, concordia-terra.World.get, concordia-rig.EventName.event, concordia-rig/engine.RigLibrary.world, concordia-scene.world_transform, concordia-anim.bone_reports, control_values, stats]
+@calls [evaluate::library, concordia-api.Engine.world, concordia-api/methods.EntityRef.resolve, evaluate::rigged, concordia-rig/engine.RigLibrary.get, concordia-rig/engine.invalid, with_overrides, input_pose, concordia-terra.World.get, concordia-rig.EventName.event, concordia-rig/engine.RigLibrary.world, concordia-scene.world_transform, concordia-anim.bone_reports, control_values, stats]
 @trait_impl Method
 @source_file crates/concordia-rig/src/engine/methods/evaluate.rs
 @source_line 105
@@ -146,6 +146,114 @@
 
 ---
 
+@type RigPoseApply
+@kind struct
+@purpose Apply a named pose from a `.poselib.ron` library to a rigged entity's controls, or key it at one frame of a control...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-rig/src/engine/methods/pose_apply.rs
+@source_line 31
+
+---
+
+@fn RigPoseApply.call
+@sig (engine: Engine, ctx: CallCtx, p: RigPoseApplyParams) -> RigPoseApplyResult ! ApiError
+@calls [weight, pose_apply::library, onto_entity, into_clip, concordia-rig/engine.invalid]
+@trait_impl Method
+@source_file crates/concordia-rig/src/engine/methods/pose_apply.rs
+@source_line 86
+
+---
+
+@type PoseClipTarget
+@kind struct
+@purpose Where `rig.pose_apply` keys a pose: one frame of a clip
+@fields
+  path: str — Project-relative `.clip.ron` file (created for the library's rig if absent)
+  frame: u32 — The frame keyed
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/engine/methods/pose_apply.rs
+@source_line 36
+
+---
+
+@type RigPoseApplyParams
+@kind struct
+@purpose `rig.pose_apply` params: an `entity` or a `clip`, one of the two
+@fields
+  entity: EntityRef? — The edit-world entity with the `RigInstance` to pose
+  clip: PoseClipTarget? — The clip frame to key the pose at, instead of an entity
+  library: str — Project-relative `.poselib.ron` file
+  pose: str — The pose's name
+  weight: f32? — How much of the pose replaces the current values, 0..=1 (default 1)
+  controls: [str]? — The pose's controls to apply (default: all of them; after mirroring, the mirrored names)
+  mirror: bool — Swap left and right by the rig's `symmetry` (default false)
+  actor: Actor? — Who is posing (default: the session's actor)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/engine/methods/pose_apply.rs
+@source_line 46
+
+---
+
+@type RigPoseApplyResult
+@kind struct
+@purpose `rig.pose_apply` result
+@fields
+  values: dict[str, Value] — The control values written, by name, each in its control's space
+  changed: bool — Whether anything changed (one undo step)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/engine/methods/pose_apply.rs
+@source_line 73
+
+---
+
+@type RigPoseSave
+@kind struct
+@purpose Save a rigged entity's current control values (all, or the listed `controls`) as pose `pose` in a `.poselib.ron`...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-rig/src/engine/methods/pose_save.rs
+@source_line 22
+
+---
+
+@fn RigPoseSave.call
+@sig (engine: Engine, ctx: CallCtx, p: RigPoseSaveParams) -> RigPoseSaveResult ! ApiError
+@calls [check_pose_name, poses::rigged, rig_model, read_library, concordia-rig.PoseLibrary.new, same_rig, concordia-rig/pose_library.current_values, initial_controls, concordia-rig/pose_library.select, refused, concordia-rig/pose_library.validate_pose, concordia-rig/validate.ptr, concordia-rig.write_pose_library, concordia-rig/engine.invalid, concordia-api.Engine.write_text]
+@trait_impl Method
+@source_file crates/concordia-rig/src/engine/methods/pose_save.rs
+@source_line 59
+
+---
+
+@type RigPoseSaveParams
+@kind struct
+@purpose `rig.pose_save` params
+@fields
+  entity: EntityRef — The edit-world entity with the `RigInstance` whose controls are saved
+  library: str — Project-relative `.poselib.ron` file, e.g. "assets/anim/poses/hand.poselib.ron".
+  pose: str — The pose's name ([A-Za-z0-9_-]+)
+  controls: [str]? — The controls to save (default: every control of the rig)
+  actor: Actor? — Who is saving (default: the session's actor)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/engine/methods/pose_save.rs
+@source_line 27
+
+---
+
+@type RigPoseSaveResult
+@kind struct
+@purpose `rig.pose_save` result
+@fields
+  controls: [str] — The controls saved, sorted
+  created: bool — The library file didn't exist before
+  written: bool — The file's text changed (one undo step)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/engine/methods/pose_save.rs
+@source_line 44
+
+---
+
 @type RigValidate
 @kind struct
 @purpose Check a `.rig.ron` rig without a GPU: its schema, names, references, input types, events, cycles and ranges, and its...
@@ -210,7 +318,7 @@
 
 ---
 
-@fn library
+@fn evaluate::library
 @purpose The compiled rigs of `which` world
 @sig (engine: Engine, which: WorldSel) -> Arc[RigLibrary] ! ApiError
 @calls [concordia-rig/engine.rig_state, concordia-rig/engine.RigState.edit, concordia-rig/engine.EditRigs.library, concordia-api.Engine.world, concordia-api.Engine.play_state, concordia-api.ApiError.new]
@@ -219,7 +327,7 @@
 
 ---
 
-@fn rigged
+@fn evaluate::rigged
 @purpose The entity's `RigInstance` and `Skinned`
 @sig (world: World, id: EntityId) -> (RigInstance, Skinned) ! ApiError
 @calls [concordia-terra.World.get, concordia-rig/engine.invalid, concordia-api.ApiError.suggest]
@@ -261,3 +369,120 @@
 @calls [concordia-rig/engine.BoundRig.program, concordia-rig.RigProgram.unit_name]
 @source_file crates/concordia-rig/src/engine/methods/evaluate.rs
 @source_line 240
+
+---
+
+@fn onto_entity
+@purpose The pose blended onto `entity`'s `RigInstance.controls`, one `SetComponent`
+@sig (engine: Engine, ctx: CallCtx, entity: EntityRef, library: PoseLibrary, weight: Weight, p: RigPoseApplyParams) -> RigPoseApplyResult ! ApiError
+@calls [poses::rigged, same_rig, rig_model, chosen_pose, initial_controls, concordia-rig/pose_library.blend_pose, concordia-rig/pose_library.current_values, concordia-rig/engine.invalid, concordia-api.Engine.commit_edits]
+@source_file crates/concordia-rig/src/engine/methods/pose_apply.rs
+@source_line 102
+
+---
+
+@fn into_clip
+@purpose The pose keyed at one frame of a clip: every field of each control, one document edit through `anim.key_set`'s code
+@sig (engine: Engine, ctx: CallCtx, target: PoseClipTarget, library: PoseLibrary, weight: Weight, p: RigPoseApplyParams) -> RigPoseApplyResult ! ApiError
+@calls [rig_model, chosen_pose, clip_values, concordia-rig/pose_library.blend_pose, concordia-rig/engine.control_keys, concordia-anim.set_keys]
+@source_file crates/concordia-rig/src/engine/methods/pose_apply.rs
+@source_line 132
+
+---
+
+@fn clip_values
+@purpose Every control's value at the target frame: the clip's keyed channels sampled there over the rig's initial values...
+@sig (engine: Engine, target: PoseClipTarget, library: PoseLibrary, rig: Rig) -> ControlPose ! ApiError
+@calls [concordia-rig/pose_library.initial_values, concordia-anim.read_clip_file, same_rig, concordia-anim/clip_text.ClipCurves.new, concordia-rig/engine.invalid, concordia-api.ApiError.at, concordia-rig/engine.ClipControls.new, concordia-rig/engine.ClipControls.values, concordia-rig/pose_library.current_values]
+@source_file crates/concordia-rig/src/engine/methods/pose_apply.rs
+@source_line 173
+
+---
+
+@fn weight
+@purpose The weight, 1 by default
+@sig (w: f32?) -> Weight ! ApiError
+@calls [concordia-rig/engine.invalid, concordia-api.ApiError.at]
+@source_file crates/concordia-rig/src/engine/methods/pose_apply.rs
+@source_line 203
+
+---
+
+@fn pose_apply::library
+@purpose The library at `path`, which must exist
+@sig (engine: Engine, path: str) -> PoseLibrary ! ApiError
+@calls [read_library, concordia-rig/engine.invalid, concordia-api.ApiError.at, concordia-api.ApiError.suggest]
+@source_file crates/concordia-rig/src/engine/methods/pose_apply.rs
+@source_line 209
+
+---
+
+@fn chosen_pose
+@purpose The pose asked for: mirrored if asked, narrowed to `controls`, and checked against the rig
+@sig (library: PoseLibrary, rig: Rig, p: RigPoseApplyParams) -> ControlPose ! ApiError
+@calls [concordia-rig.PoseLibrary.pose, concordia-rig/engine.invalid, concordia-api.ApiError.at, concordia-api.ApiError.suggest, concordia-rig/pose_library.mirror_pose, concordia-rig/pose_library.select, refused, concordia-rig/pose_library.validate_pose, concordia-rig/validate.ptr]
+@source_file crates/concordia-rig/src/engine/methods/pose_apply.rs
+@source_line 218
+
+---
+
+@fn check_pose_name
+@purpose Pose names follow the rig's name rule
+@sig (name: str) -> None ! ApiError
+@calls [concordia-rig/validate.check_name, refused]
+@source_file crates/concordia-rig/src/engine/methods/pose_save.rs
+@source_line 99
+
+---
+
+@fn poses::rigged
+@purpose The edit-world entity `entity` and its `RigInstance`
+@sig (engine: Engine, entity: EntityRef) -> (EntityId, RigInstance) ! ApiError
+@calls [concordia-api.Engine.world, concordia-api/methods.EntityRef.resolve, concordia-terra.World.get, concordia-rig/engine.invalid, concordia-api.ApiError.at, concordia-api.ApiError.suggest]
+@source_file crates/concordia-rig/src/engine/methods/poses.rs
+@source_line 19
+
+---
+
+@fn rig_model
+@purpose The model of imported rig `rig`, read from its file (its shape only: poses need its controls and symmetry, not its...
+@sig (engine: Engine, rig: AssetRef) -> Rig ! ApiError
+@calls [concordia-rig/engine.rig_path, concordia-api.Engine.read_text, concordia-rig/engine.invalid, concordia-api.ApiError.at, concordia-rig.read_rig_shape, refused]
+@source_file crates/concordia-rig/src/engine/methods/poses.rs
+@source_line 37
+
+---
+
+@fn read_library
+@purpose The pose library at `path`, or `None` when the file doesn't exist
+@sig (engine: Engine, path: str) -> PoseLibrary? ! ApiError
+@calls [concordia-api.Engine.read_text, concordia-rig.read_pose_library, refused]
+@source_file crates/concordia-rig/src/engine/methods/poses.rs
+@source_line 46
+
+---
+
+@fn same_rig
+@purpose The library must be for `rig` (what the target runs, named by `target`)
+@sig (library: PoseLibrary, rig: AssetRef, target: str) -> None ! ApiError
+@calls [concordia-rig/engine.invalid, concordia-api.ApiError.at, concordia-api.ApiError.suggest]
+@source_file crates/concordia-rig/src/engine/methods/poses.rs
+@source_line 56
+
+---
+
+@fn refused
+@purpose An invalid-params error for `problems`: the first in the message, every one in `data.diagnostics`.
+@sig (what: str, at: str, problems: [RigDiagnostic]) -> ApiError
+@calls [concordia-rig/engine.invalid, concordia-api.ApiError.at, concordia-api.ApiError.suggest, concordia-api.ApiError.with]
+@source_file crates/concordia-rig/src/engine/methods/poses.rs
+@source_line 74
+
+---
+
+@fn initial_controls
+@purpose The values `instance`'s unset controls run with: its bound program's (after the setup event) when the edit world has...
+@sig (engine: Engine, id: EntityId, instance: RigInstance, rig: Rig) -> ControlPose
+@calls [concordia-api.Engine.world, concordia-terra.World.get, concordia-rig/engine.rig_state, concordia-rig/engine.RigState.edit, concordia-rig/engine.EditRigs.library, concordia-rig/engine.RigLibrary.get, concordia-rig/pose_library.initial_values]
+@source_file crates/concordia-rig/src/engine/methods/poses.rs
+@source_line 93

@@ -1,4 +1,5 @@
-//! The `rig.*` methods (12.9): `rig.validate`, `rig.apply` and `rig.evaluate`, one per file, and
+//! The `rig.*` methods (12.9, 12.12): `rig.validate`, `rig.apply`, `rig.evaluate`,
+//! `rig.pose_save` and `rig.pose_apply`, one per file, and
 //! what they share: the module's state, finding a rig's file and checking its text.
 
 use std::sync::Arc;
@@ -16,12 +17,17 @@ use crate::validate::{BoneSet, RigDiagnostic, validate_with, warnings};
 
 mod apply;
 mod evaluate;
+mod pose_apply;
+mod pose_save;
+mod poses;
 mod validate;
 
 pub use apply::{RigApply, RigApplyParams, RigApplyResult};
 pub use evaluate::{
     RigEvaluate, RigEvaluateParams, RigEvaluateResult, SolverSummary, StatsSummary,
 };
+pub use pose_apply::{PoseClipTarget, RigPoseApply, RigPoseApplyParams, RigPoseApplyResult};
+pub use pose_save::{RigPoseSave, RigPoseSaveParams, RigPoseSaveResult};
 pub use validate::{RigValidate, RigValidateParams, RigValidateResult};
 
 /// Every `rig.*` method.
@@ -30,6 +36,8 @@ pub(crate) fn methods() -> Vec<MethodInfo> {
         MethodInfo::of::<RigValidate>(),
         MethodInfo::of::<RigApply>(),
         MethodInfo::of::<RigEvaluate>(),
+        MethodInfo::of::<RigPoseSave>(),
+        MethodInfo::of::<RigPoseApply>(),
     ]
 }
 

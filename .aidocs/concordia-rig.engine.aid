@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose The `rig` engine module (`[rig]`): custom units and the unit catalogue (12.7); `RigInstance`, the processors, the...
-@depends [concordia-anim, concordia-anim/clip_text, concordia-api, concordia-assets, concordia-rig, concordia-rig/program, concordia-rig/unit, concordia-rig/world, concordia-scene, concordia-terra]
+@depends [concordia-anim, concordia-anim/clip_text, concordia-api, concordia-assets, concordia-rig, concordia-rig/pose_library, concordia-rig/program, concordia-rig/unit, concordia-rig/world, concordia-scene, concordia-terra]
 @aid_version 0.2
 
 ---
@@ -69,7 +69,7 @@
 @fields
   (alias): [(ControlField, Axis?, str)]
 @source_file crates/concordia-rig/src/engine/clip_controls.rs
-@source_line 13
+@source_line 15
 
 ---
 
@@ -81,7 +81,7 @@
 @methods new, values
 @implements [Debug, Clone, PartialEq, Default]
 @source_file crates/concordia-rig/src/engine/clip_controls.rs
-@source_line 18
+@source_line 20
 
 ---
 
@@ -90,7 +90,7 @@
 @sig (channels: impl IntoIterator[Item=str]) -> ClipControls
 @calls [concordia-anim/clip_text.ChannelName.parse]
 @source_file crates/concordia-rig/src/engine/clip_controls.rs
-@source_line 24
+@source_line 26
 
 ---
 
@@ -99,7 +99,7 @@
 @sig (self, sample: fn(str) -> f32?, initial: dict[str, Value], weight: f32) -> [(str, Value)]
 @calls [blend, keyed_value]
 @source_file crates/concordia-rig/src/engine/clip_controls.rs
-@source_line 43
+@source_line 45
 
 ---
 
@@ -593,7 +593,7 @@
 @methods new, units, edit
 @implements [Debug, Clone]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 38
+@source_line 46
 
 ---
 
@@ -601,7 +601,7 @@
 @purpose The state over `units` and `edit`
 @sig (units: Arc[UnitRegistry], edit: Arc[EditRigs]) -> RigState
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 45
+@source_line 53
 
 ---
 
@@ -609,7 +609,7 @@
 @purpose The units this project's rigs may use
 @sig (self) -> UnitRegistry
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 50
+@source_line 58
 
 ---
 
@@ -617,7 +617,7 @@
 @purpose The edit world's compiled rigs
 @sig (self) -> Arc[EditRigs]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 55
+@source_line 63
 
 ---
 
@@ -630,7 +630,7 @@
   warnings: [RigDiagnostic]
   note: str?
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 91
+@source_line 99
 
 ---
 
@@ -642,7 +642,7 @@
   unit: str — Its type: a built-in unit, or a custom unit's `<module>/<name>`
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 135
+@source_line 143
 
 ---
 
@@ -655,7 +655,7 @@
   space: Space — The space its value is in
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 144
+@source_line 152
 
 ---
 
@@ -867,23 +867,23 @@
 @sig (base: Value, keyed: [(ControlField, Axis?, f32)]) -> Value
 @calls [set_axes, rotated, scalar]
 @source_file crates/concordia-rig/src/engine/clip_controls.rs
-@source_line 67
+@source_line 69
 
 ---
 
 @fn set_axes
 @sig (v: Vec3, keyed: [(ControlField, Axis?, f32)], field: ControlField) -> None
 @source_file crates/concordia-rig/src/engine/clip_controls.rs
-@source_line 85
+@source_line 87
 
 ---
 
 @fn rotated
 @purpose `q` with its keyed Euler axes replaced (the others decomposed from `q`); `q` itself when no rotation axis is keyed
 @sig (q: Quat, keyed: [(ControlField, Axis?, f32)]) -> Quat
-@calls [set_axes, concordia-rig/unit.euler]
+@calls [euler_degrees, set_axes, concordia-rig/unit.euler]
 @source_file crates/concordia-rig/src/engine/clip_controls.rs
-@source_line 95
+@source_line 97
 
 ---
 
@@ -896,11 +896,28 @@
 ---
 
 @fn blend
-@purpose `keyed` over `base` by `weight` (at least 1: `keyed`; NaN or below 0: 0): flags switch at one half, everything else...
+@purpose `keyed` over `base` by `weight` (at least 1: `keyed`; NaN or below 0: `base`), by the pose library's rule: flags...
 @sig (base: Value, keyed: Value, weight: f32) -> Value
-@calls [concordia-rig/unit.lerp]
+@calls [concordia-rig/pose_library.blend_value]
 @source_file crates/concordia-rig/src/engine/clip_controls.rs
 @source_line 116
+
+---
+
+@fn control_keys
+@purpose The keys that set control `control` to `value` (the inverse of a clip's channels): every translation, rotation...
+@sig (control: str, value: Value) -> [(str, f32)]
+@calls [euler_degrees]
+@source_file crates/concordia-rig/src/engine/clip_controls.rs
+@source_line 124
+
+---
+
+@fn euler_degrees
+@purpose `q` as Euler degrees about x, y and z, applied X, then Y, then Z about the fixed axes
+@sig (q: Quat) -> Vec3
+@source_file crates/concordia-rig/src/engine/clip_controls.rs
+@source_line 154
 
 ---
 
@@ -1046,7 +1063,7 @@
 @sig () -> [MethodInfo]
 @calls [concordia-api.MethodInfo.of]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 28
+@source_line 34
 
 ---
 
@@ -1055,7 +1072,7 @@
 @sig (engine: Engine) -> RigState ! ApiError
 @calls [concordia-api.Engine.state, concordia-api.ApiError.new]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 61
+@source_line 69
 
 ---
 
@@ -1063,7 +1080,7 @@
 @sig (message: impl Into[str]) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 68
+@source_line 76
 
 ---
 
@@ -1072,7 +1089,7 @@
 @sig (engine: Engine, rig: AssetRef) -> str ! ApiError
 @calls [invalid, concordia-api.ApiError.at, concordia-api.Engine.state, concordia-api.ApiError.suggest]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 73
+@source_line 81
 
 ---
 
@@ -1081,7 +1098,7 @@
 @sig (engine: Engine, units: UnitRegistry, text: str) -> Checked
 @calls [concordia-rig.read_rig_shape, skeleton_bones, concordia-rig.validate_with, concordia-rig.warnings]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 99
+@source_line 107
 
 ---
 
@@ -1090,7 +1107,7 @@
 @sig (engine: Engine, skin: AssetRef) -> BoneSet ! str
 @calls [concordia-api.Engine.registry_and_state_mut, concordia-anim.load_skeleton, concordia-rig.BoneSet.new]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 124
+@source_line 132
 
 ---
 
@@ -1099,7 +1116,7 @@
 @sig (rig: Rig?) -> ([UnitSummary], [ControlSummary])
 @calls [concordia-rig.Unit.type_name]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 154
+@source_line 162
 
 ---
 

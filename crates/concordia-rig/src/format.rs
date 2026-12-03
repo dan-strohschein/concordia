@@ -176,9 +176,9 @@ pub enum ShapeKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
 pub struct Symmetry {
-    /// The suffix of left-side names (`_l`).
+    /// The side marker of left-side names (`_l`): at the end of a name or before `_` or `-`.
     pub left: String,
-    /// The suffix of right-side names (`_r`).
+    /// The side marker of right-side names (`_r`): at the end of a name or before `_` or `-`.
     pub right: String,
     /// The axis mirrored across, in the skeleton's root space.
     pub axis: MirrorAxis,

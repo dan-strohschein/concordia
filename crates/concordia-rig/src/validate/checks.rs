@@ -537,7 +537,7 @@ pub(crate) fn unknown<'a>(
     RigDiagnostic::new(Kind::UnknownName, at, format!("no {what} named `{name}`")).suggesting(near)
 }
 
-fn check_name(name: &str, at: &str, out: &mut Vec<RigDiagnostic>) {
+pub(crate) fn check_name(name: &str, at: &str, out: &mut Vec<RigDiagnostic>) {
     if is_valid_name(name) {
         return;
     }
@@ -591,7 +591,7 @@ fn check_custom_name(name: &str, at: &str, out: &mut Vec<RigDiagnostic>) {
 }
 
 /// Rotation literals are unit quaternions.
-fn check_value(value: &Value, at: &str, out: &mut Vec<RigDiagnostic>) {
+pub(crate) fn check_value(value: &Value, at: &str, out: &mut Vec<RigDiagnostic>) {
     let rotation = match value {
         Value::Rotation(q) => *q,
         Value::Transform(t) => t.rotation,
@@ -701,7 +701,12 @@ fn check_limits(name: &str, control: &Control, at: &str, out: &mut Vec<RigDiagno
     }
 }
 
-fn wrong_kind(name: &str, want: ControlValue, found: ControlValue, at: &str) -> RigDiagnostic {
+pub(crate) fn wrong_kind(
+    name: &str,
+    want: ControlValue,
+    found: ControlValue,
+    at: &str,
+) -> RigDiagnostic {
     RigDiagnostic::new(
         Kind::WrongControlKind,
         at,

@@ -1,0 +1,42 @@
+PoseLibrary(
+    poses: {
+        "fist": {
+            "index_l": Transform((
+                rotation: (0.0, 0.0, -0.70710677, 0.70710677),
+                scale: (1.0, 1.0, 1.0),
+                translation: (0.0, -0.07, 0.015),
+            )),
+            "thumb_l": Transform((
+                rotation: (0.0, 0.0, -0.5, 0.8660254),
+                scale: (1.0, 1.0, 1.0),
+                translation: (0.0, -0.03, 0.04),
+            )),
+        },
+        "open": {
+            "index_l": Transform((
+                rotation: (0.0, 0.0, 0.0, 1.0),
+                scale: (1.0, 1.0, 1.0),
+                translation: (0.0, -0.07, 0.015),
+            )),
+            "thumb_l": Transform((
+                rotation: (0.0, 0.0, 0.13052619, 0.9914449),
+                scale: (1.0, 1.0, 1.0),
+                translation: (0.0, -0.03, 0.04),
+            )),
+        },
+        "point": {
+            "index_l": Transform((
+                rotation: (0.0, 0.0, 0.0, 1.0),
+                scale: (1.0, 1.0, 1.0),
+                translation: (0.0, -0.07, 0.015),
+            )),
+            "thumb_l": Transform((
+                rotation: (0.0, 0.0, -0.5, 0.8660254),
+                scale: (1.0, 1.0, 1.0),
+                translation: (0.0, -0.03, 0.04),
+            )),
+        },
+    },
+    rig: "asset:01a238a6-4c20-7b11-8e2a-5d3f6c7a9b10",
+    version: 1,
+)

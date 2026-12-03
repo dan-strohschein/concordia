@@ -9,6 +9,10 @@ Rig(
         "foot_r_from_bone",
         "knee_l_from_bone",
         "knee_r_from_bone",
+        "index_l_from_bone",
+        "thumb_l_from_bone",
+        "index_r_from_bone",
+        "thumb_r_from_bone",
     ],
     controls: {
         "foot_l_ik": (
@@ -59,6 +63,38 @@ Rig(
             space: Bone("upper_arm_r"),
             value: Transform,
         ),
+        "index_l": (
+            animatable: true,
+            initial: Some(Transform((
+                rotation: (0.0, 0.0, 0.0, 1.0),
+                scale: (1.0, 1.0, 1.0),
+                translation: (0.0, -0.07, 0.015),
+            ))),
+            limits: None,
+            shape: Some((
+                color: (0.1, 0.6, 1.0),
+                kind: Circle,
+                size: 0.02,
+            )),
+            space: Bone("hand_l"),
+            value: Transform,
+        ),
+        "index_r": (
+            animatable: true,
+            initial: Some(Transform((
+                rotation: (0.0, 0.0, 0.0, 1.0),
+                scale: (1.0, 1.0, 1.0),
+                translation: (0.0, -0.07, 0.015),
+            ))),
+            limits: None,
+            shape: Some((
+                color: (1.0, 0.3, 0.2),
+                kind: Circle,
+                size: 0.02,
+            )),
+            space: Bone("hand_r"),
+            value: Transform,
+        ),
         "knee_l_pole": (
             animatable: true,
             initial: None,
@@ -95,6 +131,38 @@ Rig(
             space: Bone("root"),
             value: Transform,
         ),
+        "thumb_l": (
+            animatable: true,
+            initial: Some(Transform((
+                rotation: (0.0, 0.0, 0.0, 1.0),
+                scale: (1.0, 1.0, 1.0),
+                translation: (0.0, -0.03, 0.04),
+            ))),
+            limits: None,
+            shape: Some((
+                color: (0.1, 0.6, 1.0),
+                kind: Circle,
+                size: 0.02,
+            )),
+            space: Bone("hand_l"),
+            value: Transform,
+        ),
+        "thumb_r": (
+            animatable: true,
+            initial: Some(Transform((
+                rotation: (0.0, 0.0, 0.0, 1.0),
+                scale: (1.0, 1.0, 1.0),
+                translation: (0.0, -0.03, 0.04),
+            ))),
+            limits: None,
+            shape: Some((
+                color: (1.0, 0.3, 0.2),
+                kind: Circle,
+                size: 0.02,
+            )),
+            space: Bone("hand_r"),
+            value: Transform,
+        ),
         "upper_arm_l_fk": (
             animatable: true,
             initial: None,
@@ -128,6 +196,10 @@ Rig(
         "forearm_r",
         "leg_l",
         "leg_r",
+        "index_l_curl",
+        "thumb_l_curl",
+        "index_r_curl",
+        "thumb_r_curl",
     ],
     params: {
         "ik_weight": F32(1.0),
@@ -142,6 +214,10 @@ Rig(
         "foot_r_from_bone",
         "knee_l_from_bone",
         "knee_r_from_bone",
+        "index_l_from_bone",
+        "thumb_l_from_bone",
+        "index_r_from_bone",
+        "thumb_r_from_bone",
     ],
     skeleton: "asset:01a238a6-4bbe-7725-b1e1-8a4811bd72cb#skin/0",
     symmetry: Some((
@@ -180,6 +256,28 @@ Rig(
             bone: "forearm_r",
             control: "forearm_r_fk",
         ),
+        "index_l_curl": SetBone(
+            bone: "index_l",
+            propagate: true,
+            space: Component,
+            value: Control("index_l"),
+            weight: Lit(F32(1.0)),
+        ),
+        "index_l_from_bone": SetControlFromBone(
+            bone: "index_l",
+            control: "index_l",
+        ),
+        "index_r_curl": SetBone(
+            bone: "index_r",
+            propagate: true,
+            space: Component,
+            value: Control("index_r"),
+            weight: Lit(F32(1.0)),
+        ),
+        "index_r_from_bone": SetControlFromBone(
+            bone: "index_r",
+            control: "index_r",
+        ),
         "knee_l_from_bone": SetControlFromBone(
             bone: "shin_l",
             control: "knee_l_pole",
@@ -216,6 +314,28 @@ Rig(
         "pelvis_from_bone": SetControlFromBone(
             bone: "pelvis",
             control: "pelvis_fk",
+        ),
+        "thumb_l_curl": SetBone(
+            bone: "thumb_l",
+            propagate: true,
+            space: Component,
+            value: Control("thumb_l"),
+            weight: Lit(F32(1.0)),
+        ),
+        "thumb_l_from_bone": SetControlFromBone(
+            bone: "thumb_l",
+            control: "thumb_l",
+        ),
+        "thumb_r_curl": SetBone(
+            bone: "thumb_r",
+            propagate: true,
+            space: Component,
+            value: Control("thumb_r"),
+            weight: Lit(F32(1.0)),
+        ),
+        "thumb_r_from_bone": SetControlFromBone(
+            bone: "thumb_r",
+            control: "thumb_r",
         ),
         "upper_arm_l": SetBone(
             bone: "upper_arm_l",

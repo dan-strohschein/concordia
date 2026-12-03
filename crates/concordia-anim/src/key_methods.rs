@@ -169,23 +169,34 @@ impl Method for AnimKeySet {
     type Result = KeySetResult;
 
     fn call(engine: &mut Engine, ctx: &CallCtx, p: KeySetParams) -> Result<KeySetResult, ApiError> {
-        let existing = read(engine, &p.path)?;
-        let created = existing.is_none();
-        let mut clip = existing.unwrap_or_else(|| new_clip(&p));
-        apply_header(&mut clip, &p);
-        for key in &p.keys {
-            set_key(&mut clip, key);
-        }
-        check_controls(engine, &clip)?;
-        let changed = write(engine, ctx, Self::NAME, &p.path, &clip)?;
-        Ok(KeySetResult {
-            path: p.path,
-            created,
-            changed,
-            keys: count(p.keys.len()),
-            frames: clip.frames,
-        })
+        set_keys(engine, ctx, Self::NAME, p)
     }
+}
+
+/// `anim.key_set`'s edit for any method: `p`'s keys set on its clip (created if absent) and
+/// checked against the clip's rig, as one undoable document edit labelled `label`.
+pub fn set_keys(
+    engine: &mut Engine,
+    ctx: &CallCtx,
+    label: &str,
+    p: KeySetParams,
+) -> Result<KeySetResult, ApiError> {
+    let existing = read_clip_file(engine, &p.path)?;
+    let created = existing.is_none();
+    let mut clip = existing.unwrap_or_else(|| new_clip(&p));
+    apply_header(&mut clip, &p);
+    for key in &p.keys {
+        set_key(&mut clip, key);
+    }
+    check_controls(engine, &clip)?;
+    let changed = write(engine, ctx, label, &p.path, &clip)?;
+    Ok(KeySetResult {
+        path: p.path,
+        created,
+        changed,
+        keys: count(p.keys.len()),
+        frames: clip.frames,
+    })
 }
 
 impl Method for AnimKeyDelete {
@@ -241,8 +252,9 @@ impl Method for AnimKeyGet {
     }
 }
 
-/// The clip at `path`, or `None` when the file doesn't exist; an unreadable one is an error.
-pub(crate) fn read(engine: &Engine, path: &str) -> Result<Option<Clip>, ApiError> {
+/// The project's clip at `path`, or `None` when the file doesn't exist; an unreadable one is an
+/// error.
+pub fn read_clip_file(engine: &Engine, path: &str) -> Result<Option<Clip>, ApiError> {
     let Some(text) = engine.read_text(path, CLIP_EXTENSION)? else {
         return Ok(None);
     };
@@ -253,7 +265,7 @@ pub(crate) fn read(engine: &Engine, path: &str) -> Result<Option<Clip>, ApiError
 
 /// The clip at `path`, which must exist.
 pub(crate) fn existing(engine: &Engine, path: &str) -> Result<Clip, ApiError> {
-    read(engine, path)?
+    read_clip_file(engine, path)?
         .ok_or_else(|| invalid(format!("no clip at {path}; anim.key_set creates one")).at("/path"))
 }
 

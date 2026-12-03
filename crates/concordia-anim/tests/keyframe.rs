@@ -3,9 +3,12 @@
 
 use std::sync::Arc;
 
-use concordia_anim::{AnimModule, Clip, read_clip};
+use concordia_anim::{AnimModule, Clip, ClipRig, SourcedPose, read_clip};
 use concordia_api::{ApiErrorKind, Engine, EngineConfig, MethodInfo, params_schema, result_schema};
+use concordia_assets::AssetRef;
+use concordia_core::id::EntityId;
 use concordia_core::id::SessionId;
+use concordia_terra::World;
 use serde_json::{Value, json};
 
 const ACTOR: &str = "agent:animator";
@@ -21,9 +24,13 @@ struct Stage {
 
 impl Stage {
     fn new() -> Self {
+        Self::with(AnimModule::new())
+    }
+
+    fn with(module: AnimModule) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let mut config = EngineConfig::new(dir.path());
-        config.modules = vec![Arc::new(AnimModule::new())];
+        config.modules = vec![Arc::new(module)];
         let mut engine = Engine::new(config).unwrap();
         let session = engine.open_session();
         let mut stage = Self {
@@ -361,4 +368,44 @@ fn key_methods_schemas_snapshot() {
         !mutates(MethodInfo::of::<concordia_anim::AnimPreview>()),
         "a preview is view state"
     );
+}
+
+/// A rig whose only keyable control is `hand_ik`.
+#[derive(Debug)]
+struct HandRig;
+
+impl ClipRig for HandRig {
+    fn controls(&self, _: &mut Engine, _: &AssetRef) -> Option<Vec<String>> {
+        Some(vec!["hand_ik".to_owned()])
+    }
+
+    fn pose(
+        &self,
+        _: &World,
+        _: EntityId,
+        _: &std::collections::BTreeMap<String, f32>,
+    ) -> Option<SourcedPose> {
+        None
+    }
+}
+
+#[test]
+fn key_set_refuses_a_control_the_rig_lacks() {
+    let mut stage = Stage::with(AnimModule::new().with_clip_rig(Arc::new(HandRig)));
+    stage.ok(
+        "anim.key_set",
+        json!({"path": CLIP, "rig": RIG, "keys": wave_keys(), "actor": ACTOR}),
+    );
+    let before = stage.text();
+    let err = stage.err(
+        "anim.key_set",
+        json!({"path": CLIP, "keys": [{"channel": "hand_lk.translation.y", "frame": 3, "value": 0.0}], "actor": ACTOR}),
+    );
+    assert_eq!(err.kind, ApiErrorKind::InvalidParams, "{err:?}");
+    assert!(
+        err.message.contains("hand_ik"),
+        "suggests the control: {}",
+        err.message
+    );
+    assert_eq!(stage.text(), before, "nothing written");
 }
