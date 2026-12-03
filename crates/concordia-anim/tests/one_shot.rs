@@ -638,3 +638,26 @@ fn a_corrupt_one_shot_state_is_reset_not_trusted() {
         assert_eq!(run.state.nodes[1], NodeState::default(), "{corrupt:?}");
     }
 }
+
+#[test]
+fn abort_beats_a_fade_out_request_on_the_same_tick() {
+    // One request per tick, abort over fade-out (ADR-0282 point 8: an abort stops at once).
+    let mut run = Run::new(&Shot::new("shot").fades(0.25, 0.5).graph());
+    run.fire("fire").expect_xs(&[0.5, 1.0, 1.0]);
+    run.fire("fade").fire("abort").tick().expect_x(0.0);
+    assert!(!run.shot_state().active, "stopped at once, not fading");
+    assert_eq!(run.shot_state().fading_out, None);
+    run.expect_xs(&[0.0, 0.0]);
+}
+
+#[test]
+fn a_reset_restarts_the_one_shots_base() {
+    // The base shows its own time (x = 10 + t). The machine re-enters `shooting` with `reset`.
+    let mut shot = Shot::new("short");
+    shot.base = "ramp";
+    let mut run = Run::new(&shot.in_machine());
+    run.expect_xs(&[10.125, 10.25, 10.375]);
+    run.fire("go_away").expect_xs(&[-1.0, -1.0, -1.0]);
+    // Restarted at 0 and advanced one tick, not resumed at 0.375.
+    run.fire("go_back").tick().expect_x(10.125);
+}
