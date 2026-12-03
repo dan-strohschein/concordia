@@ -1,6 +1,6 @@
 //! `Pose`: every bone's local transform for one character (hashed simulation state, ADR-0074).
 
-use concordia_core::math::Mat4;
+use concordia_core::math::{Mat4, Quat, Vec3};
 use concordia_reflect::Reflect;
 
 use crate::error::AnimError;
@@ -34,6 +34,36 @@ impl Pose {
         Ok(Pose { bones })
     }
 
+    /// Adds `weight` of `shot`'s offset from `reference` to each bone (only bones `mask` marks, if given).
+    ///
+    /// `reference` is the skeleton's rest pose (M13 Q7); a bone past the mask's end is left out.
+    pub fn add_offset(
+        &mut self,
+        shot: &Pose,
+        reference: &Pose,
+        weight: f32,
+        mask: Option<&[bool]>,
+    ) -> Result<(), AnimError> {
+        if !weight.is_finite() {
+            return Err(AnimError::Weight { weight });
+        }
+        for other in [shot, reference] {
+            if other.bones.len() != self.bones.len() {
+                return Err(AnimError::PoseSize {
+                    expected: self.bones.len(),
+                    got: other.bones.len(),
+                });
+            }
+        }
+        let bones = self.bones.iter_mut().zip(&shot.bones).zip(&reference.bones);
+        for (j, ((base, shot), reference)) in bones.enumerate() {
+            if mask.is_none_or(|m| m.get(j).copied().unwrap_or(false)) {
+                *base = add_transform(base, shot, reference, weight);
+            }
+        }
+        Ok(())
+    }
+
     /// Moves each bone `weight` of the way to `to`'s (only bones `mask` marks, if given).
     pub(crate) fn blend_toward(&mut self, to: &Pose, weight: f32, mask: Option<&[bool]>) {
         debug_assert_eq!(self.bones.len(), to.bones.len(), "poses of one skeleton");
@@ -42,6 +72,39 @@ impl Pose {
                 *a = blend_transform(a, b, weight);
             }
         }
+    }
+}
+
+/// `base` plus `w` of `shot`'s offset from `reference` (Godot's additive mix, M13 13.3a).
+///
+/// Translation and scale add `w · (shot − reference)`; rotation is `base · slerp(1, reference⁻¹ · shot, w)`.
+pub fn add_transform(
+    base: &Transform,
+    shot: &Transform,
+    reference: &Transform,
+    w: f32,
+) -> Transform {
+    let offset = blend_transform(&NO_OFFSET, &offset_from(reference, shot), w);
+    Transform {
+        translation: base.translation + offset.translation,
+        rotation: (base.rotation * offset.rotation).normalize(),
+        scale: base.scale + offset.scale,
+    }
+}
+
+/// An offset that changes nothing: zero translation and scale differences, the identity rotation.
+const NO_OFFSET: Transform = Transform {
+    translation: Vec3::ZERO,
+    rotation: Quat::IDENTITY,
+    scale: Vec3::ZERO,
+};
+
+/// `to`'s offset from `from`: translation and scale differences, rotation `from⁻¹ · to`.
+fn offset_from(from: &Transform, to: &Transform) -> Transform {
+    Transform {
+        translation: to.translation - from.translation,
+        rotation: from.rotation.conjugate() * to.rotation,
+        scale: to.scale - from.scale,
     }
 }
 
