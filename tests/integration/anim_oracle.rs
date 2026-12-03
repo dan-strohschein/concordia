@@ -206,3 +206,29 @@ fn anim_oracle_compare_fails_on_nan() {
     );
     assert!(judge("unit", theirs.max_error, TOLERANCE, None, 0.0).is_err());
 }
+
+#[test]
+fn anim_oracle_script_sets_bools() {
+    let graph = concordia_assets::AnimGraph {
+        parameters: BTreeMap::from([("flag".to_owned(), concordia_assets::Parameter::Bool(false))]),
+        ..Default::default()
+    };
+    let file = "asset:018bcfe5-6800-7000-a424-6c55076b137f"
+        .parse()
+        .unwrap();
+    let mut player = concordia_anim::AnimGraphPlayer::new(file);
+    for value in [true, false] {
+        let entry = anim_oracle::ScriptEntry {
+            tick: 1,
+            set: BTreeMap::from([("flag".to_owned(), anim_oracle::ParamValue::Bool(value))]),
+            fire: Vec::new(),
+            travel: BTreeMap::new(),
+        };
+        anim_oracle::apply(&entry, &graph, &mut player);
+        assert_eq!(
+            player.bools.get("flag"),
+            Some(&value),
+            "set flag to {value}"
+        );
+    }
+}

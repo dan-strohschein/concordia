@@ -271,7 +271,7 @@ pub fn play(spec: &GraphSpec) -> Result<Vec<TickSample>, String> {
 }
 
 /// A script entry's sets, triggers and travel on the player (types from the graph).
-fn apply(entry: &ScriptEntry, graph: &AnimGraph, player: &mut AnimGraphPlayer) {
+pub fn apply(entry: &ScriptEntry, graph: &AnimGraph, player: &mut AnimGraphPlayer) {
     for (name, value) in &entry.set {
         let key = name.clone();
         match (graph.parameters.get(name), *value) {
