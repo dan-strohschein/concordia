@@ -94,7 +94,7 @@ rigs: rebuilt clean-room from public papers and talks.
 - **Roles are text files.** Each role has its own prompt, tool allowlist, model hint, the folders it
   may write to, and its review rules. Add, remove, duplicate or rewrite any of them.
 - **A default roster** of Director/Producer, Gameplay Programmer, Shader/Tech Artist, 3D Modeler,
-  Animator, VFX Artist, Sound Designer, Composer, Writer, Level Designer, UI/UX and QA/Playtester.
+  Animator (rigs, keyframes, poses and graphs), VFX Artist, Sound Designer, Composer, Writer, Level Designer, UI/UX and QA/Playtester.
 - **`concordia studio sync`** compiles your team into native Claude Code files: subagents, skills,
   project rules, MCP registration and enforcement hooks.
 - **A task board in plain text**, with claims, comments, approvals and rejections, plus questions
@@ -124,8 +124,11 @@ rigs: rebuilt clean-room from public papers and talks.
 - **Meshlet geometry with GPU culling:** meshes split into meshlets offline, drawn with mesh shaders
   where the GPU has them (indirect compute elsewhere), culled on the GPU by frustum, normal cone and
   two-pass hierarchical-Z occlusion.
-- **Virtual shadow maps** for the sun, spot and point lights, cached page by page, with soft
-  contact-hardening shadows; cascaded shadow maps remain as a fallback.
+- **Virtual shadow maps** for the sun, spot and point lights, cached page by page and per view, with
+  soft contact-hardening shadows, **translucent and coloured shadows** (glass, foliage, smoke and
+  particles tint the light through them), opt-in ray-marched soft shadows for sized lights (SMRT),
+  and temporal rejection that keeps shadows from trailing behind moving objects; cascaded shadow maps
+  remain as a fallback.
 - **Temporal anti-aliasing and upscaling:** our own TAA/TAAU on every backend, and MetalFX on Apple
   GPUs, from motion vectors for rigid and skinned meshes.
 - **Photon, fully dynamic global illumination and reflections:** distance fields, a surface cache, a
@@ -140,12 +143,20 @@ rigs: rebuilt clean-room from public papers and talks.
 - **Destruction and garments:** meshes fractured offline into breakable pieces that break at runtime
   under strain, impacts and fields, with debris and replayable destruction caches; cloth on an XPBD
   solver in Slang compute on the GPU, with a CPU reference it is checked against.
-- **Animation:** GPU skinning, clips, blend trees and state machines with Godot `AnimationTree`
-  semantics, and retargeting by bone name.
+- **Animation and rigging:** GPU skinning, clips, blend trees and state machines with Godot
+  `AnimationTree` semantics, and retargeting by bone name; **procedural rigs** in the style of
+  Control Rig, as text (`.rig.ron`): two-bone, FABRIK and CCD IK, aim, look-at, constraints and
+  ground probes, compiled once per skeleton and evaluated with no allocation, deterministic in
+  simulation or presentation-only; **in-engine keyframing** (`.clip.ron` keyed control curves,
+  previews, auto-key on gizmo drags), baking to plain skeleton clips, and a mirrored pose library.
 - **Navigation:** Recast/Detour navmeshes, click-to-move, crowds with avoidance and LOD, and lane traffic.
 - **Import:** glTF and FBX today, with Unity, Unreal and Godot importers on the roadmap.
 - **Runtime AI without an LLM:** behavior trees, utility scoring and perception (sight, hearing,
   damage, memory), deterministic and replayable, with an optional, sandboxed LLM planning hook.
+- **Sparx GPU particles:** effects as declarative text (`.vfx.ron`) whose emitters stack small Slang
+  modules, compiled to Spawn and Update compute kernels; sprites, ribbons and meshes drawn indirectly,
+  collision against depth and the global distance field, lit by Photon, casting shadows, deterministic
+  and replayable, authored by a Studio VFX artist.
 - **Audio:** our own mixer and spatial audio.
 - **Editor:** React panels around a native viewport in a Tauri shell, laid out like Godot (Metal on
   macOS; Vulkan in an X11 window on Linux). It edits the same live scene your agents do.
@@ -164,7 +175,8 @@ Each item is covered by tests in its crate, and each milestone by an executable 
   server** (`concordia-mcp`), the `concordia` CLI and the editor alike.
 - **Headless runs** with screenshots, render stats, debug views, log tailing and input injection.
 - **Command log:** every change is an undoable transaction with its actor (human or agent role),
-  persisted across restarts; text files (graphs) are undoable byte for byte too.
+  persisted across restarts; text files (graphs, rigs, clips, pose libraries, garments, fracture
+  recipes) are undoable byte for byte too, all-or-nothing across files and entities.
 - **Deterministic replays** (format 2) that verify tick by tick at any thread count, with
   checkpoints, field-level diffs, re-blessing and **playtest assertions** (`within 300 ticks: …`).
 - **Agent Studio:** a configurable team of role agents compiled to Claude Code subagents, skills,
@@ -199,7 +211,18 @@ Each item is covered by tests in its crate, and each milestone by an executable 
 - **Destruction and cloth tools:** Studio roles get the fracture, destruction and cloth tools; the
   editor has Fracture and Garment paint panels and debug layers for bonds, clusters, strain, fields
   and constraints. The `examples/m8-quarry` scene shows both.
-- **Animation:** GPU skinning, clips, blend trees and state machines, retargeting, animation events.
+- **Animation:** GPU skinning, clips, blend trees and state machines, retargeting, animation events,
+  bone attachments and property tweens.
+- **Rigging (`concordia-rig`):** `.rig.ron` rigs of named units with setup, forward and backward
+  events; core and math units, two-bone/FABRIK/CCD IK, aim, look-at, parent/position/rotation/scale
+  constraints, swing-twist limits, distributed rotation and physics ground probes; custom units in
+  Rust; a unit catalogue for agents (`concordia://rig/units`). Rigs run as Simulation (hashed,
+  replay-fingerprinted) or Presentation (render-only) and pose edit-world views live.
+- **Keyframing and baking:** `.clip.ron` control curves (Hermite with clamped auto tangents),
+  `anim.key_set/get/delete`, `anim.preview`, live control playback, `rig.bake` to bones or back to
+  controls with key reduction, baking at import so shipped games play plain clips, and
+  `.poselib.ron` pose libraries with mirroring. Agents build and check rigs with `rig.validate`,
+  `rig.apply` and `rig.evaluate`; the Studio animator owns rigs, clips and poses.
 - **Navigation and crowds:** Recast/Detour navmeshes, path following, click-to-move, crowds with
   avoidance, lane traffic.
 - **Audio:** an own mixer, buses, spatial emitters and cues; **UI:** in-game controls and text.
@@ -218,9 +241,14 @@ Each item is covered by tests in its crate, and each milestone by an executable 
   (haze, fuzz, subsurface, thin film).
 - **Geometry:** offline meshlets, GPU scene buffers, mesh-shader and compute/indirect meshlet paths,
   GPU frustum, normal-cone and two-pass HZB occlusion culling; a 22-million-triangle canyon test scene.
-- **Shadows:** virtual shadow maps for directional, spot and point lights with page caching and a
-  static/dynamic split, soft shadows from sized lights (PCSS), on by default; cascaded shadow maps as
-  fallback.
+- **Shadows:** virtual shadow maps for directional, spot and point lights with page caching (per view)
+  and a static/dynamic split, soft shadows from sized lights (PCSS, or SMRT opt-in), translucent and
+  coloured shadows through glass, foliage, fog and particles, stable under TAA; cascaded shadow maps
+  as fallback; a shadow transmittance view and shadow counters in `render.stats`.
+- **Particles (Sparx):** `.vfx.ron` effects with 23 built-in modules and custom Slang modules,
+  data interfaces (transforms, depth and distance-field collision, curves, textures, gameplay
+  parameters), GPU sorting, sprites, ribbons and meshes, effects in fog and translucency,
+  `vfx.validate`/`vfx.stats`, deterministic replays, and a CPU reference simulator for tests.
 - **Anti-aliasing and upscaling:** own TAA and TAAU (jitter, history, exposure, motion vectors for
   rigid and skinned meshes), on by default; MetalFX on Apple GPUs.
 - **Photon global illumination** (`[render] gi = "photon"`, on by default; DDGI probes where the
@@ -291,7 +319,8 @@ Each item is covered by tests in its crate, and each milestone by an executable 
 
 - A Tauri shell with React panels around a native viewport (Metal on macOS; Vulkan in an X11 window on
   Linux): scene tree, inspector with generated widgets, file system, material inspector, gizmos,
-  output, agent activity, team questions, the Studio board and the Graph panel. It edits the same live
+  output, agent activity, team questions, the Studio board and the Graph panel; rig control gizmos
+  with a rig overlay and debug view, a RigInstance inspector, `.rig.ron` editing and auto-key. It edits the same live
   scene as your agents, through the same API.
 
 </details>
@@ -526,13 +555,14 @@ Every milestone ends in an executable gate test.
 | **M4** Unreal-class visuals | Path-traced references, **Vulkan**, meshlets with GPU culling, virtual shadow maps, dynamic GI, visual graphs, runtime AI | ✅ Done. Meshlet LODs and perf budgets moved to M7; Vulkan ray tracing and the new defaults landed in M9 |
 | **M5** Bring your game | Unity importer, Unreal exporter, Godot port | Planned. Next: refinement after M4, starting with materials that use UVs fully (5.0) |
 | **M6** Evolve | Native and WASM plugins whose APIs become MCP tools | Planned. Next: refinement |
-| **M7** Terra at scale, performance and quality | 100,000 crowd agents at 60 Hz, deterministic; the engine's perf budgets and quality gaps | 🛠️ In progress (7.0, the Terra rename, done). Next: perf measurement (7.0b), then M8's agent demo and budgets (7.0c) and M9's known lighting gaps (7.0d) |
+| **M7** Terra at scale, performance and quality | 100,000 crowd agents at 60 Hz, deterministic; the engine's perf budgets and the quality and cost gaps M8–M12 recorded | 🛠️ In progress (7.0, the Terra rename, done; 7.0d started). Holds the known gaps from M9 (lighting, 7.0d), M10 (shadows, 7.0g–h), M11 (particle budgets, 7.0b/7.0b2) and M12 (rig evaluation, 7.0i), plus shader hot reload (7.0e) and per-piece GI for fractured bodies (7.0f) |
 | **M8** Advanced physics | Destruction and GPU garments, plus Vulkan on real GPUs | ✅ Done. Fractured pieces keeping the source's UVs (8.15) is still planned; the agent demo and the perf budgets moved to M7 |
 | **M9** Photon | Fully dynamic GI and reflections, translucency and fog | ✅ Done (2026-11-30). Photon is the default GI; its frame cost and known quality gaps moved to M7 (7.0d), a few Mac-only checks to pre-release testing |
-| **M10** Advanced shadows | Translucent and coloured shadows, SMRT for sized lights, the TAA trail behind moving shadows, per-view VSM caching, Photon's card shadows past the clipmap | Refined (the tiled atlas dropped). Next: the author's remaining decisions, then measurement and the gate scenes (10.0) |
-| **M11** Sparx | GPU particles written in Slang | 🛠️ Started: its ADR, the `#line` spike on MSL and SPIR-V, and `concordia-sparx` with the `.vfx.ron` format and its validation. In progress: attribute layouts (11.2) and the module contract (11.3a) |
-| **M12** Rigging | Procedural rigs and in-engine keyframing | Planned |
-| **M13** Advanced Godot features | The AnimationTree features M2 left out (one-shot fades, transition options, advance expressions, curves) | Planned |
+| **M10** Advanced shadows | Translucent and coloured shadows, SMRT for sized lights, the TAA trail behind moving shadows, per-view VSM caching | ✅ Done (2026-12-02). SMRT stays opt-in; quality gaps moved to M7 |
+| **M11** Sparx | GPU particles written in Slang, from declarative effect files | ✅ Done (2026-12-01). Perf budgets and the live gate deferred to the perf-tuning stage |
+| **M12** Rigging | Procedural rigs (IK, constraints), in-engine keyframing, baking, pose library, rig gizmos | ✅ Done (2026-12-03). Rig perf budgets moved to M7 (7.0i) |
+| **M13** Advanced Godot features | The AnimationTree features M2 left out (one-shot fades, transition options, advance expressions, curves) | Planned; runs after M12 and reuses its curve module |
+| **M16** Post-processing | Bloom first, then auto-exposure, grading, depth of field, motion blur and lens effects | Planned; bloom (16.1) ready to execute |
 | **M15** Automatic UVs | UV generation for meshes that have none (runs before M14) | Planned |
 | **M14** CPU-only games | Games that render on the CPU, from M4's path-tracing core | Planned |
 | **Mid-2027** | **Linux packages and Windows** | Planned |
