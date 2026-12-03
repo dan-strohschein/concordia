@@ -34,6 +34,7 @@ const RIG: &str = "asset:0193d1a0-0000-7000-8000-0000000000a1";
 const GRAPH: &str = "asset:0193d1a0-0000-7000-8000-0000000000b1";
 const WALK: &str = "asset:0193d1a0-0000-7000-8000-0000000000b2#clip/walk";
 const WAVE: &str = "assets/anim/clips/wave.clip.ron";
+const TWIST: &str = "assets/anim/clips/twist.clip.ron";
 
 fn skin() -> AssetRef {
     SKIN.parse().unwrap()
@@ -42,7 +43,11 @@ fn skin() -> AssetRef {
 /// Places the hand at the world-space control `reach`.
 fn reach_rig() -> concordia_rig::Rig {
     arm::rig(
-        r#"controls: {"reach": (value: Transform, space: World, initial: Some(Transform((translation: (1.0, 2.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0), scale: (1.0, 1.0, 1.0)))))},
+        r#"controls: {
+            "reach": (value: Transform, space: World, initial: Some(Transform((translation: (1.0, 2.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0), scale: (1.0, 1.0, 1.0))))),
+            "gain": (value: F32, initial: Some(F32(1.0))),
+            "on": (value: Bool, initial: Some(Bool(false))),
+        },
         units: {
             "place": SetBone(bone: "hand", space: Component, value: Control("reach"), weight: Lit(F32(1.0)), propagate: true),
         },
@@ -97,9 +102,24 @@ fn rigs() -> Arc<RigLibrary> {
     Arc::new(library)
 }
 
+/// Two rotation axes of `reach` keyed together, a number control and a flag, over one second.
+fn twist() -> Clip {
+    let linear = |a: f32, b: f32| vec![key(0, a, Interp::Linear), key(30, b, Interp::Linear)];
+    Clip {
+        curves: BTreeMap::from([
+            ("reach.rotation.x".to_owned(), linear(0.0, 60.0)),
+            ("reach.rotation.z".to_owned(), linear(0.0, 90.0)),
+            ("gain.value".to_owned(), linear(0.0, 0.5)),
+            ("on.value".to_owned(), linear(0.0, 1.0)),
+        ]),
+        ..wave()
+    }
+}
+
 fn clips() -> Arc<RigClips> {
     let mut clips = RigClips::new();
     clips.insert(WAVE, &wave()).unwrap();
+    clips.insert(TWIST, &twist()).unwrap();
     Arc::new(clips)
 }
 
@@ -378,4 +398,83 @@ fn control_clip_layers_over_a_graph_driven_pose() {
         (hand_entity_space(&skeleton, graph_only.last().unwrap()) - hand).length() > 0.05,
         "and away from where the graph alone holds it"
     );
+}
+
+#[test]
+fn clip_player_blends_asymmetric_weights_and_clamps_above_one() {
+    // At frame 15 the clip holds x = 2, y = 2.5 and a 45° roll; the initial value is (1, 2, 0).
+    let held = |weight: f32| {
+        let mut player = RigClipPlayer::new(WAVE);
+        (player.weight, player.time, player.speed) = (weight, 0.5, 0.0);
+        let mut world = World::new();
+        character(&mut world, 1, Some(player), false);
+        let mut play = Play::new(world, 1);
+        play.step(1);
+        reach_of(&play.world, id(1))
+    };
+    // A quarter of the way from the initial value to the clip's, not three quarters.
+    let quarter = held(0.25);
+    assert!(
+        (quarter.translation - Vec3::new(1.25, 2.125, 0.0)).length() < 1e-5,
+        "{quarter:?}"
+    );
+    let expected = Quat::from_rotation_z(11.25f32.to_radians());
+    assert!(
+        quarter.rotation.dot(expected).abs() > 1.0 - 1e-5,
+        "{quarter:?}"
+    );
+    // Weights above one are the clip's values, never an extrapolation past them.
+    let full = held(1.0);
+    assert_eq!(held(2.0), full);
+    assert!(
+        (full.translation - Vec3::new(2.0, 2.5, 0.0)).length() < 1e-5,
+        "{full:?}"
+    );
+}
+
+#[test]
+fn non_looping_clip_player_holds_its_last_frame() {
+    let mut player = RigClipPlayer::new(WAVE);
+    (player.looping, player.time) = (false, 0.9);
+    let mut world = World::new();
+    character(&mut world, 1, Some(player), false);
+    let mut play = Play::new(world, 1);
+    play.step(20);
+    let player = play.world.get::<RigClipPlayer>(id(1)).unwrap();
+    assert_eq!(player.time, 1.0, "clamped at the end, not wrapped");
+    play.step(5);
+    assert_eq!(play.world.get::<RigClipPlayer>(id(1)).unwrap().time, 1.0);
+}
+
+#[test]
+fn rotation_axes_number_and_flag_channels_set_their_controls() {
+    // Frame 15 of `twist`: 30° about x and 45° about z, gain 0.25, flag 0.5 (on at one half).
+    let mut player = RigClipPlayer::new(TWIST);
+    (player.time, player.speed) = (0.5, 0.0);
+    let mut world = World::new();
+    character(&mut world, 1, Some(player), false);
+    let mut play = Play::new(world, 1);
+    play.step(1);
+    let instance = play.world.get::<RigInstance>(id(1)).unwrap();
+    let reach = reach_of(&play.world, id(1));
+    // X first, then Z, about the fixed axes (`EulerOrder::Xyz` = z · y · x).
+    let expected =
+        Quat::from_rotation_z(45f32.to_radians()) * Quat::from_rotation_x(30f32.to_radians());
+    assert!(reach.rotation.dot(expected).abs() > 1.0 - 1e-5, "{reach:?}");
+    let reversed =
+        Quat::from_rotation_x(30f32.to_radians()) * Quat::from_rotation_z(45f32.to_radians());
+    assert!(
+        reach.rotation.dot(reversed).abs() < 1.0 - 1e-3,
+        "the order matters"
+    );
+    assert_eq!(
+        reach.translation,
+        Vec3::new(1.0, 2.0, 0.0),
+        "unkeyed: initial"
+    );
+    match instance.controls.get("gain") {
+        Some(Value::F32(g)) => assert!((g - 0.25).abs() < 1e-6, "{g}"),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(instance.controls.get("on"), Some(&Value::Bool(true)));
 }

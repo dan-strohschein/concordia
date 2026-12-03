@@ -111,9 +111,10 @@ fn scalar(keyed: &[(ControlField, Option<Axis>, f32)]) -> Option<f32> {
         .map(|(_, _, v)| *v)
 }
 
-/// `keyed` over `base` by `weight`: flags switch at one half, everything else interpolates.
+/// `keyed` over `base` by `weight` (at least 1: `keyed`; NaN or below 0: 0): flags switch at
+/// one half, everything else interpolates.
 fn blend(base: Value, keyed: Value, weight: f32) -> Value {
-    let w = if weight > 0.0 { weight.min(1.0) } else { 0.0 };
+    let w = if weight > 0.0 { weight } else { 0.0 };
     match (base, w) {
         (_, w) if w >= 1.0 => keyed,
         (Value::Bool(_), w) => match w >= 0.5 {

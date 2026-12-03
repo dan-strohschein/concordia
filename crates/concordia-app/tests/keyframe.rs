@@ -49,6 +49,29 @@ fn key_get(stage: &mut Stage, channel: &str, frame: f32) -> f32 {
 }
 
 #[test]
+fn key_set_refuses_controls_the_rig_lacks_and_writes_nothing() {
+    let mut stage = Stage::new(PLAY, Vec::new());
+    key_step(&mut stage);
+    let path = stage.dir.path().join(CLIP);
+    let before = std::fs::read_to_string(&path).unwrap();
+    let err = stage.err(
+        "anim.key_set",
+        json!({"path": CLIP, "keys": [{"channel": "foot_fll.translation.y", "frame": 3, "value": 0.2}], "actor": ACTOR}),
+    );
+    assert_eq!(
+        err.kind,
+        concordia_api::ApiErrorKind::InvalidParams,
+        "{err:?}"
+    );
+    assert!(
+        err.message.contains("foot_fl.translation.y"),
+        "suggests the rig's control: {}",
+        err.message
+    );
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), before, "untouched");
+}
+
+#[test]
 fn key_get_samples_match_runtime_sampling() {
     let mut stage = Stage::new(PLAY, Vec::new());
     key_step(&mut stage);

@@ -264,6 +264,17 @@ fn key_delete_range_removes_only_that_range() {
     stage.ok("txn.undo", json!({"actor": ACTOR}));
     stage.ok("txn.undo", json!({"actor": ACTOR}));
     assert_eq!(stage.clip(), before);
+
+    // A range starting and ending exactly on a key removes that key.
+    let deleted = stage.ok(
+        "anim.key_delete",
+        json!({"path": CLIP, "channel": "hand_ik.translation.y", "from": 12, "to": 12, "actor": ACTOR}),
+    );
+    assert_eq!(deleted["removed"], 1, "{deleted}");
+    assert_eq!(
+        keys_of(&stage.clip(), "hand_ik.translation.y"),
+        vec![(0, 1.0), (24, 1.0)]
+    );
 }
 
 #[test]
