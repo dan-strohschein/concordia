@@ -1,0 +1,389 @@
+//! M13 13.7: the `TimeSeek` node (Godot's `AnimationNodeTimeSeek`). A request ≥ 0 lands its input
+//! subtree exactly there on that tick, once, and the evaluator writes −1 back; `explicit_elapse`
+//! fires the events between the old and new times (Unreal's explicit-time players without
+//! teleport), and a teleport fires none. dt = 1/8 s; `ramp`'s `hip` x is its playback time.
+
+mod common;
+
+use std::collections::BTreeMap;
+
+use common::joint;
+use concordia_anim::{AnimGraphPlayer, AnimGraphState, BoundClip, BoundGraph, Pose, Skeleton};
+use concordia_assets::{
+    AnimGraph, AnimNode, AssetRef, Channel, ChannelPath, ClipData, ClipEvent, Interpolation,
+    Parameter, TransitionInput,
+};
+use concordia_core::math::Vec3;
+
+const DT: f32 = 0.125;
+const EPS: f32 = 1e-5;
+const FILE: &str = "018bcfe5-6800-7000-a424-6c55076b137f";
+const IDLE: f32 = -1.0;
+
+fn skeleton() -> Skeleton {
+    Skeleton::new(vec![
+        joint("hip", None, Vec3::ZERO),
+        joint("arm", Some(0), Vec3::Y),
+    ])
+    .unwrap()
+}
+
+fn clip_ref(name: &str) -> AssetRef {
+    format!("asset:{FILE}#clip/{name}").parse().unwrap()
+}
+
+/// A 2 s clip whose `hip` x is `offset` + its playback time, with events a, b, c, d at 0.25, 0.5,
+/// 1 and 1.5 s.
+fn ramp(name: &str, offset: f32) -> ClipData {
+    ClipData {
+        name: name.to_owned(),
+        duration: 2.0,
+        frame_rate: None,
+        channels: vec![Channel {
+            target: FILE.parse().unwrap(),
+            target_name: "hip".into(),
+            path: ChannelPath::Translation,
+            interpolation: Interpolation::Linear,
+            times: vec![0.0, 2.0],
+            values: vec![offset, 0.0, 0.0, offset + 2.0, 0.0, 0.0],
+        }],
+        events: [(0.25, "a"), (0.5, "b"), (1.0, "c"), (1.5, "d")]
+            .into_iter()
+            .map(|(time, name)| ClipEvent {
+                time,
+                name: name.into(),
+            })
+            .collect(),
+    }
+}
+
+fn clips() -> BTreeMap<AssetRef, ClipData> {
+    [ramp("ramp", 0.0), ramp("ramp10", 10.0)]
+        .into_iter()
+        .map(|c| (clip_ref(&c.name), c))
+        .collect()
+}
+
+fn clip_node(clip: &str, looping: bool) -> AnimNode {
+    AnimNode::Clip {
+        clip: clip_ref(clip),
+        looping,
+    }
+}
+
+fn time_seek(input: &str, explicit_elapse: bool) -> AnimNode {
+    AnimNode::TimeSeek {
+        input: input.into(),
+        seek_request: "seek".into(),
+        explicit_elapse,
+    }
+}
+
+fn graph(parameters: &[(&str, Parameter)], nodes: Vec<(&str, AnimNode)>, root: &str) -> AnimGraph {
+    AnimGraph {
+        parameters: parameters
+            .iter()
+            .map(|(n, p)| ((*n).to_owned(), *p))
+            .collect(),
+        nodes: nodes.into_iter().map(|(n, d)| (n.to_owned(), d)).collect(),
+        root: root.to_owned(),
+        ..AnimGraph::default()
+    }
+}
+
+/// `root` = TimeSeek(`seek`) over one ramp clip.
+fn seek_over_clip(explicit_elapse: bool, looping: bool, default: f32) -> AnimGraph {
+    graph(
+        &[("seek", Parameter::Float(default))],
+        vec![
+            ("root", time_seek("walk", explicit_elapse)),
+            ("walk", clip_node("ramp", looping)),
+        ],
+        "root",
+    )
+}
+
+/// Plays a graph tick by tick.
+struct Run {
+    graph: BoundGraph,
+    player: AnimGraphPlayer,
+    state: AnimGraphState,
+    skeleton: Skeleton,
+    pose: Pose,
+}
+
+impl Run {
+    fn new(graph: &AnimGraph) -> Self {
+        let skeleton = skeleton();
+        let clips = clips();
+        let bound = BoundGraph::bind(graph, &skeleton, &mut |c| {
+            BoundClip::bind(&clips[c], &skeleton)
+        })
+        .unwrap();
+        Self {
+            state: bound.initial_state(),
+            pose: skeleton.rest_pose(),
+            player: AnimGraphPlayer::new(format!("asset:{FILE}").parse().unwrap()),
+            graph: bound,
+            skeleton,
+        }
+    }
+
+    /// One tick: `hip`'s x and the events fired (name, weight).
+    fn tick(&mut self) -> (f32, Vec<(String, f32)>) {
+        let events = self
+            .graph
+            .evaluate(
+                DT,
+                &mut self.player,
+                &mut self.state,
+                &self.skeleton,
+                &mut self.pose,
+            )
+            .unwrap();
+        (
+            self.pose.bones[0].translation.x,
+            events.into_iter().map(|e| (e.name, e.weight)).collect(),
+        )
+    }
+
+    fn x(&mut self) -> f32 {
+        self.tick().0
+    }
+
+    fn fired(&mut self) -> Vec<String> {
+        self.tick().1.into_iter().map(|(name, _)| name).collect()
+    }
+
+    fn request(&mut self, at: f32) {
+        self.player.floats.insert("seek".into(), at);
+    }
+
+    fn pending(&self) -> Option<f32> {
+        self.player.floats.get("seek").copied()
+    }
+}
+
+fn close(got: f32, want: f32, what: &str) {
+    assert!((got - want).abs() < EPS, "{what}: {got} vs {want}");
+}
+
+#[test]
+fn time_seek_seeks_once_then_plays_on() {
+    let mut run = Run::new(&seek_over_clip(true, true, IDLE));
+    close(run.x(), 0.125, "tick 1 plays");
+    close(run.x(), 0.25, "tick 2 plays");
+    run.request(1.5);
+    close(run.x(), 1.5, "the seek tick lands exactly on the request (no dt)");
+    close(run.x(), 1.625, "then plays on from there");
+    close(run.x(), 1.75, "once: the request isn't repeated");
+
+    // A looping input wraps a request past its end; one that doesn't loop holds its end.
+    run.request(2.25);
+    close(run.x(), 0.25, "a looping clip wraps the request");
+    let mut held = Run::new(&seek_over_clip(true, false, IDLE));
+    held.request(5.0);
+    close(held.x(), 2.0, "a clip that doesn't loop clamps the request");
+    close(held.x(), 2.0, "and holds its end");
+
+    // The whole input subtree seeks: both inputs of a blend land on the request.
+    let mut blend = Run::new(&graph(
+        &[
+            ("seek", Parameter::Float(IDLE)),
+            ("mix", Parameter::Float(0.5)),
+        ],
+        vec![
+            ("root", time_seek("both", true)),
+            (
+                "both",
+                AnimNode::Blend2 {
+                    a: "low".into(),
+                    b: "high".into(),
+                    amount: "mix".into(),
+                    filter: Vec::new(),
+                },
+            ),
+            ("low", clip_node("ramp", true)),
+            ("high", clip_node("ramp10", true)),
+        ],
+        "root",
+    ));
+    close(blend.x(), 5.125, "half of 0.125 and 10.125");
+    blend.request(1.0);
+    close(blend.x(), 6.0, "both inputs at 1.0: half of 1 and 11");
+    close(blend.x(), 6.125, "both play on");
+
+    // Clips outside the TimeSeek don't seek.
+    let mut outside = Run::new(&graph(
+        &[
+            ("seek", Parameter::Float(IDLE)),
+            ("mix", Parameter::Float(0.5)),
+        ],
+        vec![
+            (
+                "root",
+                AnimNode::Blend2 {
+                    a: "sought".into(),
+                    b: "free".into(),
+                    amount: "mix".into(),
+                    filter: Vec::new(),
+                },
+            ),
+            ("sought", time_seek("low", true)),
+            ("low", clip_node("ramp", true)),
+            ("free", clip_node("ramp10", true)),
+        ],
+        "root",
+    ));
+    close(outside.x(), 5.125, "both play");
+    outside.request(1.0);
+    close(outside.x(), 5.625, "half of 1.0 (sought) and of 10.25 (played on)");
+}
+
+#[test]
+fn negative_seek_request_is_idle() {
+    let mut run = Run::new(&seek_over_clip(true, true, IDLE));
+    close(run.x(), 0.125, "the default −1 is idle");
+    for (i, idle) in [-1.0, -0.5, -0.0001, f32::NEG_INFINITY, f32::NAN]
+        .into_iter()
+        .enumerate()
+    {
+        run.request(idle);
+        let want = 0.125 * (i + 2) as f32;
+        close(run.x(), want, &format!("request {idle} plays on"));
+        let left = run.pending().unwrap();
+        assert!(
+            left.to_bits() == idle.to_bits(),
+            "an idle request {idle} is left as it was, not {left}"
+        );
+    }
+    // −0.0 is ≥ 0 (as Godot's `>= 0` test): it seeks to the start.
+    run.request(-0.0);
+    close(run.x(), 0.0, "−0 seeks to 0");
+}
+
+#[test]
+fn seek_request_is_reset_after_use() {
+    let mut run = Run::new(&seek_over_clip(true, true, IDLE));
+    run.x();
+    run.request(0.75);
+    close(run.x(), 0.75, "seeks");
+    assert_eq!(run.pending(), Some(IDLE), "the player's request is reset to −1");
+    close(run.x(), 0.875, "and stays idle");
+    assert_eq!(run.pending(), Some(IDLE));
+
+    // A graph default ≥ 0 seeks on the first tick, then the written −1 overrides it.
+    let mut first = Run::new(&seek_over_clip(true, true, 0.5));
+    close(first.x(), 0.5, "the default seeks");
+    assert_eq!(first.pending(), Some(IDLE));
+    close(first.x(), 0.625, "once");
+
+    // A TimeSeek that isn't played keeps its request until it is.
+    let mut waiting = Run::new(&graph(
+        &[
+            ("seek", Parameter::Float(IDLE)),
+            ("pick", Parameter::Int(0)),
+        ],
+        vec![
+            (
+                "root",
+                AnimNode::Transition {
+                    inputs: vec![
+                        transition_input("other", true),
+                        transition_input("sought", false),
+                    ],
+                    select: "pick".into(),
+                    xfade: 0.0,
+                    curve: Default::default(),
+                },
+            ),
+            ("other", clip_node("ramp10", true)),
+            ("sought", time_seek("walk", true)),
+            ("walk", clip_node("ramp", true)),
+        ],
+        "root",
+    ));
+    close(waiting.x(), 10.125, "input 0 plays");
+    waiting.request(1.25);
+    close(waiting.x(), 10.25, "the TimeSeek isn't played");
+    assert_eq!(waiting.pending(), Some(1.25), "so its request waits");
+    waiting.player.ints.insert("pick".into(), 1);
+    close(waiting.x(), 1.25, "played, it seeks");
+    assert_eq!(waiting.pending(), Some(IDLE));
+}
+
+/// A transition input; the format's other fields keep their defaults.
+fn transition_input(node: &str, reset: bool) -> TransitionInput {
+    serde_json::from_value(serde_json::json!({"node": node, "reset": reset})).unwrap()
+}
+
+#[test]
+fn explicit_elapse_controls_events_between_seeks() {
+    for explicit in [true, false] {
+        let what = |s: &str| format!("explicit_elapse {explicit}: {s}");
+        let mut run = Run::new(&seek_over_clip(explicit, true, IDLE));
+        assert!(run.fired().is_empty(), "{}", what("[0, 0.125) has no event"));
+
+        // Forward, 0.125 → 1.25: [0.125, 1.25) holds a, b and c.
+        run.request(1.25);
+        let (x, events) = run.tick();
+        close(x, 1.25, &what("seeks"));
+        if explicit {
+            assert_eq!(
+                events,
+                vec![("a".into(), 1.0), ("b".into(), 1.0), ("c".into(), 1.0)],
+                "{}",
+                what("the events between fire, in order, at full share")
+            );
+        } else {
+            assert!(events.is_empty(), "{}", what("a teleport fires nothing"));
+        }
+        assert!(run.fired().is_empty(), "{}", what("[1.25, 1.375) has no event"));
+
+        // Backward, 1.375 → 0.375: (0.375, 1.375] holds c then b, crossed in reverse.
+        run.request(0.375);
+        let fired = run.fired();
+        if explicit {
+            assert_eq!(fired, ["c", "b"], "{}", what("backward crosses in reverse"));
+        } else {
+            assert!(fired.is_empty(), "{}", what("a teleport fires nothing"));
+        }
+
+        // An event exactly at the request fires on the next tick, in both modes, once.
+        run.request(1.5);
+        let fired = run.fired();
+        if explicit {
+            assert_eq!(fired, ["b", "c"], "{}", what("[0.375, 1.5) excludes d at 1.5"));
+        } else {
+            assert!(fired.is_empty(), "{}", what("a teleport fires nothing"));
+        }
+        assert_eq!(run.fired(), ["d"], "{}", what("the next step starts at 1.5"));
+    }
+
+    // Seek events share the pose like any other: a TimeSeek under a half blend gives half.
+    let mut shared = Run::new(&graph(
+        &[
+            ("seek", Parameter::Float(IDLE)),
+            ("mix", Parameter::Float(0.5)),
+        ],
+        vec![
+            (
+                "root",
+                AnimNode::Blend2 {
+                    a: "free".into(),
+                    b: "sought".into(),
+                    amount: "mix".into(),
+                    filter: Vec::new(),
+                },
+            ),
+            ("free", clip_node("ramp10", true)),
+            ("sought", time_seek("low", true)),
+            ("low", clip_node("ramp", true)),
+        ],
+        "root",
+    ));
+    shared.tick();
+    shared.request(0.375);
+    let (_, events) = shared.tick();
+    assert_eq!(events, vec![("a".to_owned(), 0.5)], "the seek's share is the blend's");
+}

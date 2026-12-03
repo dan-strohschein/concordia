@@ -2,12 +2,13 @@
 //! playback. Blends are local-space weighted sums, nlerped (Unreal's, ADR-0282 point 1); state
 //! machines follow Godot's switch and advance modes, with Unreal's `AtEnd` timing (point 6).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 
 use concordia_assets::{AdvanceMode, Parameter, SwitchMode};
 
-use crate::events::{AnimEvent, crossed_events};
+use crate::clip::BoundClip;
+use crate::events::{AnimEvent, Crossing, crossed_events};
 use crate::fade::BoundFade;
 use crate::graph::{BoundGraph, Edge, Machine, Node};
 use crate::graph_player::{AnimGraphPlayer, NodeState};
@@ -64,13 +65,26 @@ struct Fired {
     weight: f32,
 }
 
-/// One evaluation's inputs (the graph, the player's parameters and the skeleton) and the clip
-/// events it crosses.
+/// A TimeSeek request being carried out: clips evaluated under it jump to `to`.
+#[derive(Debug, Clone, Copy)]
+struct Seek {
+    /// Seconds (≥ 0) to seek to.
+    to: f32,
+    /// Fire the events between each clip's old and new times.
+    explicit_elapse: bool,
+}
+
+/// One evaluation's inputs (the graph, the player's parameters and the skeleton), the clip
+/// events it crosses and the seek requests it uses.
 pub(crate) struct Eval<'a> {
     graph: &'a BoundGraph,
     player: &'a AnimGraphPlayer,
     skeleton: &'a Skeleton,
     fired: RefCell<Vec<Fired>>,
+    /// The innermost TimeSeek seeking now, if any.
+    seek: Cell<Option<Seek>>,
+    /// Seek request parameters used this evaluation.
+    used_seeks: RefCell<Vec<String>>,
 }
 
 impl<'a> Eval<'a> {
@@ -84,7 +98,14 @@ impl<'a> Eval<'a> {
             player,
             skeleton,
             fired: RefCell::new(Vec::new()),
+            seek: Cell::new(None),
+            used_seeks: RefCell::new(Vec::new()),
         }
+    }
+
+    /// The seek request parameters this evaluation used (to reset to −1).
+    pub(crate) fn used_seeks(&self) -> Vec<String> {
+        self.used_seeks.take()
     }
 
     /// The events crossed so far with a share above 0, in firing order: when in the step, then
@@ -117,6 +138,18 @@ impl<'a> Eval<'a> {
                 })
             })
             .collect()
+    }
+
+    /// Records clip node `n`'s crossings at full share (parents scale them).
+    fn record(&self, n: usize, crossed: Vec<Crossing>) {
+        self.fired
+            .borrow_mut()
+            .extend(crossed.into_iter().map(|c| Fired {
+                at: c.at,
+                node: n,
+                event: c.event,
+                weight: 1.0,
+            }));
     }
 
     /// Events recorded so far (where a child's begin).
@@ -154,19 +187,19 @@ impl<'a> Eval<'a> {
         state: &mut [NodeState],
         out: &mut Pose,
     ) -> Playback {
+        if let (Some(seek), Node::Clip { clip, looping, .. }) =
+            (self.seek.get(), &self.graph.nodes[n])
+        {
+            return self.seek_clip(n, clip, *looping, seek, &mut state[n], out);
+        }
         match &self.graph.nodes[n] {
             Node::Clip { clip, looping, .. } => {
                 let s = &mut state[n];
                 let duration = clip.duration();
-                let crossed = crossed_events(clip.events(), duration, *looping, s.time, dt);
-                self.fired
-                    .borrow_mut()
-                    .extend(crossed.into_iter().map(|c| Fired {
-                        at: c.at,
-                        node: n,
-                        event: c.event,
-                        weight: 1.0,
-                    }));
+                self.record(
+                    n,
+                    crossed_events(clip.events(), duration, *looping, s.time, dt),
+                );
                 let raw = s.time + dt;
                 s.time = advance(s.time, dt, duration, *looping);
                 let ended = if *looping {
@@ -176,9 +209,7 @@ impl<'a> Eval<'a> {
                 } else {
                     s.time <= 0.0
                 };
-                self.skeleton.reset(out);
-                let sampled = clip.sample(s.time, out);
-                debug_assert!(sampled.is_ok(), "the rest pose fits its skeleton");
+                self.pose_at(clip, s.time, out);
                 Playback {
                     position: s.time,
                     remaining: duration - s.time,
@@ -202,8 +233,72 @@ impl<'a> Eval<'a> {
                 let scaled = dt * self.float(scale);
                 self.node(*input, scaled, state, out)
             }
+            Node::TimeSeek {
+                input,
+                request,
+                explicit_elapse,
+            } => self.time_seek(*input, request, *explicit_elapse, dt, state, out),
             Node::Transition { .. } => self.transition(n, dt, state, out),
             Node::Machine(m) => self.machine(n, m, dt, state, out),
+        }
+    }
+
+    /// `out` = the rest pose with `clip` sampled at `time`.
+    fn pose_at(&self, clip: &BoundClip, time: f32, out: &mut Pose) {
+        self.skeleton.reset(out);
+        let sampled = clip.sample(time, out);
+        debug_assert!(sampled.is_ok(), "the rest pose fits its skeleton");
+    }
+
+    /// Godot's time seek: a request ≥ 0 seeks every clip the input plays this tick, taking no
+    /// time (dt 0 below it); it is then used up. A negative request plays the input on.
+    fn time_seek(
+        &self,
+        input: usize,
+        request: &str,
+        explicit_elapse: bool,
+        dt: f32,
+        state: &mut [NodeState],
+        out: &mut Pose,
+    ) -> Playback {
+        let to = self.float(request);
+        if to.is_sign_negative() && to != 0.0 {
+            return self.node(input, dt, state, out);
+        }
+        self.used_seeks.borrow_mut().push(request.to_owned());
+        let outer = self.seek.replace(Some(Seek {
+            to,
+            explicit_elapse,
+        }));
+        let playback = self.node(input, 0.0, state, out);
+        self.seek.set(outer);
+        playback
+    }
+
+    /// Clip node `n` jumped to the seek's time (wrapped, or clamped to its end); with
+    /// `explicit_elapse` the events from its old time to the new one fire, as a step would.
+    fn seek_clip(
+        &self,
+        n: usize,
+        clip: &BoundClip,
+        looping: bool,
+        seek: Seek,
+        s: &mut NodeState,
+        out: &mut Pose,
+    ) -> Playback {
+        let duration = clip.duration();
+        let to = advance(0.0, seek.to, duration, looping);
+        if seek.explicit_elapse {
+            let crossed = crossed_events(clip.events(), duration, looping, s.time, to - s.time);
+            self.record(n, crossed);
+        }
+        s.time = to;
+        self.pose_at(clip, to, out);
+        Playback {
+            position: to,
+            remaining: duration - to,
+            ended: !looping && to >= duration,
+            looping,
         }
     }
 
@@ -533,7 +628,7 @@ impl Node {
             Self::Blend2 { a, b, .. } => vec![*a, *b],
             Self::BlendN { inputs, .. } => inputs.clone(),
             Self::OneShot { base, shot, .. } => vec![*base, *shot],
-            Self::TimeScale { input, .. } => vec![*input],
+            Self::TimeScale { input, .. } | Self::TimeSeek { input, .. } => vec![*input],
             Self::Transition { inputs, .. } => inputs.iter().map(|i| i.node).collect(),
             Self::Machine(m) => m.nodes.clone(),
         }

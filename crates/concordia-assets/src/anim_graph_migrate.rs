@@ -78,6 +78,7 @@ fn migrate_node(name: &str, node: &mut Value) -> Result<(), AnimGraphError> {
                 t.insert("break_loop_at_end".to_owned(), Value::Bool(true));
             }
         }
+        "TimeSeek" => return Err(v2_only(name, "`TimeSeek` is a version 2 node")),
         _ => {}
     }
     Ok(())
@@ -93,13 +94,18 @@ fn objects(list: Option<&mut Value>) -> impl Iterator<Item = &mut Map<String, Va
 
 fn reject_v2(node: &str, fields: &Map<String, Value>) -> Result<(), AnimGraphError> {
     match V2_ONLY.iter().find(|f| fields.contains_key(**f)) {
-        Some(field) => Err(AnimGraphError::Node {
-            node: node.to_owned(),
-            reason: format!(
-                "`{field}` is a version {ANIMGRAPH_VERSION} field; add `version: \
-                 {ANIMGRAPH_VERSION}` to the graph"
-            ),
-        }),
+        Some(field) => Err(v2_only(
+            node,
+            &format!("`{field}` is a version {ANIMGRAPH_VERSION} field"),
+        )),
         None => Ok(()),
+    }
+}
+
+/// Version 1 text using something only version 2 has (M13 13.7: also the `TimeSeek` node).
+fn v2_only(node: &str, what: &str) -> AnimGraphError {
+    AnimGraphError::Node {
+        node: node.to_owned(),
+        reason: format!("{what}; add `version: {ANIMGRAPH_VERSION}` to the graph"),
     }
 }
