@@ -144,3 +144,15 @@ test("default values fill only required fields so the engine applies its own def
   const alpha = widgetFor(defs["AlphaMode"], defs);
   expect(defaultValue(alpha)).toBe("Opaque");
 });
+
+test("newtype enum payloads keep their vector and rotation widgets (RigValue)", () => {
+  const rigValue = fixture("RigValue");
+  const widget = widgetFor(rigValue, rigValue["$defs"] as Record<string, unknown>);
+  expect(widget.kind).toBe("variant");
+  const inner = Object.fromEntries(
+    (widget as Extract<Widget, { kind: "variant" }>).variants.map((v) => [v.name, v.inner?.kind]),
+  );
+  expect(inner).toEqual({ Transform: "struct", Vec3: "vec3", Rotation: "quat", F32: "number", Bool: "bool" });
+  // A four-number array that isn't a quaternion stays raw JSON.
+  expect(widgetFor({ type: "array", items: { type: "number" }, minItems: 4, maxItems: 4 }, {}).kind).toBe("json");
+});

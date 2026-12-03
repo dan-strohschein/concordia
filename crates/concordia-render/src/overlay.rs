@@ -143,6 +143,10 @@ pub struct Overlays {
     /// Rig controls, chains and targets, drawn over the skeletons (M12 12.13a).
     #[serde(default)]
     pub rig: Option<RigOverlay>,
+    /// Control drags on a character `anim.preview` shows key the changed channels at the
+    /// previewed frame instead of setting `RigInstance.controls` (M12 12.13b).
+    #[serde(default)]
+    pub auto_key: bool,
     /// Image pixels per UI point (the display's scale), so overlays keep their on-screen size.
     #[serde(default)]
     #[reflect(range(min = 0.5, max = 4.0))]

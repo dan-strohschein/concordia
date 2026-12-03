@@ -60,7 +60,7 @@ async function setup(opts: { migrated?: boolean } = {}) {
     },
   });
   const session = await EditorSession.open(new EngineClient(engine));
-  render(<Inspector session={session} entity={undefined} material={PATH} />);
+  render(<Inspector session={session} entity={undefined} file={PATH} />);
   await screen.findByRole("group", { name: "coat" });
   return { engine, session };
 }
@@ -172,12 +172,12 @@ test("clicking a material in the FileSystem dock selects it for the Inspector", 
     }),
   });
   const session = await EditorSession.open(new EngineClient(engine));
-  const onSelectMaterial = vi.fn();
-  render(<FileSystem session={session} onOpenScene={vi.fn()} onSelectMaterial={onSelectMaterial} selected={PATH} />);
+  const onSelectFile = vi.fn();
+  render(<FileSystem session={session} onOpenScene={vi.fn()} onSelectFile={onSelectFile} selected={PATH} />);
   fireEvent.click(await screen.findByText("paint.material.ron"));
-  expect(onSelectMaterial).toHaveBeenCalledWith(PATH);
+  expect(onSelectFile).toHaveBeenCalledWith(PATH);
   fireEvent.click(screen.getByText("a.scene.ron"));
-  expect(onSelectMaterial).toHaveBeenCalledTimes(1);
+  expect(onSelectFile).toHaveBeenCalledTimes(1);
   expect(screen.getByRole("treeitem", { name: "paint.material.ron" }).getAttribute("aria-selected")).toBe("true");
   // A material written by an agent appears without a scene event.
   const listed = engine.called("project.files").length;

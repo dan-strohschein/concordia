@@ -1619,7 +1619,8 @@
 @kind struct
 @fields
   path: str
-  frame: f32
+  frame: f32 — The frame asked for
+  at: f32 — The frame shown: `frame` wrapped or held into the clip
   shown: Shown
 @implements [Debug, Clone]
 @source_file crates/concordia-anim/src/preview.rs
@@ -1634,7 +1635,7 @@
   generation: u64
 @implements [Debug, Default]
 @source_file crates/concordia-anim/src/preview.rs
-@source_line 54
+@source_line 57
 
 ---
 
@@ -1644,10 +1645,10 @@
 @fields
   state: Mutex[State]
   rig: Arc[dyn ClipRig]?
-@methods new, rig, list, lock, set, refresh, pose, generation
+@methods new, rig, list, shown, channels, show_channels, lock, set, refresh, pose, generation
 @implements [Debug, Default, PoseSource]
 @source_file crates/concordia-anim/src/preview.rs
-@source_line 61
+@source_line 64
 
 ---
 
@@ -1655,7 +1656,7 @@
 @purpose No previews; control clips are posed through `rig`, when given
 @sig (rig: Arc[dyn ClipRig]?) -> Previews
 @source_file crates/concordia-anim/src/preview.rs
-@source_line 68
+@source_line 71
 
 ---
 
@@ -1663,7 +1664,7 @@
 @purpose The rig module's side, if it was injected
 @sig (self) -> Arc[dyn ClipRig]?
 @source_file crates/concordia-anim/src/preview.rs
-@source_line 76
+@source_line 79
 
 ---
 
@@ -1672,14 +1673,41 @@
 @sig (self) -> [(EntityId, str, f32)]
 @calls [Previews.lock]
 @source_file crates/concordia-anim/src/preview.rs
-@source_line 81
+@source_line 84
+
+---
+
+@fn Previews.shown
+@purpose The clip `entity` previews and the frame it shows (wrapped or held into the clip)
+@sig (self, entity: EntityId) -> (str, f32)?
+@calls [Previews.lock]
+@source_file crates/concordia-anim/src/preview.rs
+@source_line 93
+
+---
+
+@fn Previews.channels
+@purpose The control channels `entity`'s preview sets (empty without one, or for a bone clip)
+@sig (self, entity: EntityId) -> dict[str, f32]
+@calls [Previews.lock]
+@source_file crates/concordia-anim/src/preview.rs
+@source_line 100
+
+---
+
+@fn Previews.show_channels
+@purpose Shows `values` (channel → value) over `entity`'s control-clip preview until it is next sampled, e.g. a control drag...
+@sig (self, entity: EntityId, values: impl IntoIterator[Item=(str, f32)]) -> bool
+@calls [Previews.lock]
+@source_file crates/concordia-anim/src/preview.rs
+@source_line 109
 
 ---
 
 @fn Previews.lock
 @sig (self) -> MutexGuard[State]
 @source_file crates/concordia-anim/src/preview.rs
-@source_line 89
+@source_line 124
 
 ---
 
@@ -1687,7 +1715,7 @@
 @sig (self, entity: EntityId, preview: Preview?) -> None
 @calls [Previews.lock]
 @source_file crates/concordia-anim/src/preview.rs
-@source_line 93
+@source_line 128
 
 ---
 
@@ -1696,7 +1724,7 @@
 @sig (self, engine: Engine, changed: [str]) -> None
 @calls [Previews.list, evaluate, Previews.set]
 @source_file crates/concordia-anim/src/preview.rs
-@source_line 104
+@source_line 139
 
 ---
 
@@ -1705,7 +1733,7 @@
 @calls [Previews.lock, ClipRig.pose]
 @trait_impl PoseSource
 @source_file crates/concordia-anim/src/preview.rs
-@source_line 123
+@source_line 166
 
 ---
 
@@ -1714,7 +1742,7 @@
 @calls [Previews.lock]
 @trait_impl PoseSource
 @source_file crates/concordia-anim/src/preview.rs
-@source_line 131
+@source_line 174
 
 ---
 
@@ -1724,7 +1752,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-anim/src/preview.rs
-@source_line 138
+@source_line 181
 
 ---
 
@@ -1733,7 +1761,7 @@
 @calls [concordia-api.Engine.state, concordia-api.ApiError.new, concordia-api/methods.EntityRef.resolve, concordia-api.Engine.world, key_methods::invalid, concordia-api.ApiError.at, evaluate]
 @trait_impl Method
 @source_file crates/concordia-anim/src/preview.rs
-@source_line 171
+@source_line 214
 
 ---
 
@@ -1746,7 +1774,7 @@
   frame: f32? — The frame (fractional frames interpolate; looping clips wrap)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-anim/src/preview.rs
-@source_line 143
+@source_line 186
 
 ---
 
@@ -1760,7 +1788,7 @@
   posed: bool — Whether edit views now pose it (false: cleared, or a control clip on an entity without a rig the rig module can solve)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-anim/src/preview.rs
-@source_line 154
+@source_line 197
 
 ---
 
@@ -1774,7 +1802,7 @@
   | Scalar — A number or a flag (no gizmo)
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-anim/src/rig_view.rs
-@source_line 15
+@source_line 16
 
 ---
 
@@ -1789,7 +1817,7 @@
   | Arrow — An arrow along the control's +Y axis
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-anim/src/rig_view.rs
-@source_line 28
+@source_line 29
 
 ---
 
@@ -1802,7 +1830,7 @@
   color: [f32; 3] — Linear RGB
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-anim/src/rig_view.rs
-@source_line 43
+@source_line 44
 
 ---
 
@@ -1818,7 +1846,7 @@
 @methods world
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-anim/src/rig_view.rs
-@source_line 54
+@source_line 55
 
 ---
 
@@ -1827,7 +1855,7 @@
 @sig (self) -> Mat4
 @calls [transform_matrix]
 @source_file crates/concordia-anim/src/rig_view.rs
-@source_line 69
+@source_line 70
 
 ---
 
@@ -1843,7 +1871,7 @@
   converged: bool — Whether the solver reached its tolerance
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-anim/src/rig_view.rs
-@source_line 76
+@source_line 77
 
 ---
 
@@ -1857,7 +1885,7 @@
 @methods control
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-anim/src/rig_view.rs
-@source_line 93
+@source_line 94
 
 ---
 
@@ -1865,7 +1893,7 @@
 @purpose The control named `name`
 @sig (self, name: str) -> ViewControl?
 @source_file crates/concordia-anim/src/rig_view.rs
-@source_line 104
+@source_line 105
 
 ---
 
@@ -2361,19 +2389,28 @@
 @purpose Supplies rig views for overlays, picking and control drags (the rig module implements it)
 @extends Send, Sync, Debug
 @requires
-  fn view(self, world: World, entity: EntityId) -> RigView?
+  fn view(self, world: World, entity: EntityId, channels: dict[str, f32]) -> RigView?
+  fn channels(self, control: str, kind: ControlKind, value: Transform) -> [(str, f32)]
   fn encode(self, kind: ControlKind, value: Transform) -> Value?
 @implementors [RigViewer]
 @source_file crates/concordia-anim/src/rig_view.rs
-@source_line 110
+@source_line 111
 
 ---
 
 @fn RigViewSource.view
-@purpose `entity`'s rig in `world`, solved now, if it has one
-@sig (self, world: World, entity: EntityId) -> RigView?
+@purpose `entity`'s rig in `world`, solved now with `channels` (clip channel → value, e.g. a preview's) over its controls, if...
+@sig (self, world: World, entity: EntityId, channels: dict[str, f32]) -> RigView?
 @source_file crates/concordia-anim/src/rig_view.rs
-@source_line 112
+@source_line 114
+
+---
+
+@fn RigViewSource.channels
+@purpose Control `control`'s clip channels (`"<control>.<field>[.<axis>]"`) and their values, for a `kind` value given as a...
+@sig (self, control: str, kind: ControlKind, value: Transform) -> [(str, f32)]
+@source_file crates/concordia-anim/src/rig_view.rs
+@source_line 124
 
 ---
 
@@ -2381,7 +2418,7 @@
 @purpose A `kind` control's value, given as a transform in its space, as `RigInstance.controls` stores it (`None` for a scalar)
 @sig (self, kind: ControlKind, value: Transform) -> Value?
 @source_file crates/concordia-anim/src/rig_view.rs
-@source_line 116
+@source_line 128
 
 ---
 
@@ -2995,11 +3032,11 @@
 ---
 
 @fn evaluate
-@purpose What `entity` shows at `frame` of the clip at `path`
-@sig (engine: Engine, entity: EntityId, path: str, frame: f32) -> Shown ! ApiError
+@purpose What `entity` shows at `frame` of the clip at `path`, and the frame shown (wrapped or held)
+@sig (engine: Engine, entity: EntityId, path: str, frame: f32) -> (Shown, f32) ! ApiError
 @calls [existing, concordia-anim/clip_text.ClipCurves.new, clip_error, bone_pose]
 @source_file crates/concordia-anim/src/preview.rs
-@source_line 211
+@source_line 255
 
 ---
 
@@ -3008,7 +3045,7 @@
 @sig (engine: Engine, entity: EntityId, clip: Clip, seconds: f32) -> SourcedPose ! ApiError
 @calls [concordia-api.Engine.world, concordia-terra.World.get, key_methods::invalid, concordia-api.ApiError.at, concordia-api.Engine.registry_and_state_mut, concordia-api.ApiError.new, load_skeleton, concordia-anim/clip_text.Clip.bone_clip, concordia-anim/clip_text.describe, BoundClip.bind]
 @source_file crates/concordia-anim/src/preview.rs
-@source_line 231
+@source_line 275
 
 ---
 

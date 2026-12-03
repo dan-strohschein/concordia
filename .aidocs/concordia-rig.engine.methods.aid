@@ -3,7 +3,7 @@
 @module concordia-rig/engine/methods
 @lang rust
 @version 0.0.0
-@purpose The `rig.*` methods (12.9, 12.11, 12.12): `rig.validate`, `rig.apply`, `rig.evaluate`, `rig.bake`, `rig.pose_save`...
+@purpose The `rig.*` methods (12.9, 12.11, 12.12, 12.13b): `rig.validate`, `rig.apply`, `rig.evaluate`, `rig.bake`,...
 @depends [concordia-anim, concordia-anim/clip_text, concordia-api, concordia-api/methods, concordia-core, concordia-rig, concordia-rig/engine, concordia-rig/pose_library, concordia-rig/program, concordia-rig/validate, concordia-scene, concordia-terra]
 @aid_version 0.2
 
@@ -361,6 +361,48 @@
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/engine/methods/pose_save.rs
 @source_line 44
+
+---
+
+@type RigRead
+@kind struct
+@purpose Read a `.rig.ron` rig as its model, with its problems, for the editor's Inspector (which edits it through rig.apply).
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-rig/src/engine/methods/read.rs
+@source_line 15
+
+---
+
+@fn RigRead.call
+@sig (engine: Engine, _: CallCtx, p: RigReadParams) -> RigReadResult ! ApiError
+@calls [concordia-api.Engine.read_text, concordia-rig/engine.invalid, concordia-api.ApiError.at, concordia-rig/engine.rig_state, concordia-rig/engine.check_text, concordia-rig/engine.RigState.units]
+@trait_impl Method
+@source_file crates/concordia-rig/src/engine/methods/read.rs
+@source_line 41
+
+---
+
+@type RigReadParams
+@kind struct
+@purpose `rig.read` params
+@fields
+  path: str — Project-relative `.rig.ron` path, e.g. "assets/anim/rigs/hero.rig.ron".
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/engine/methods/read.rs
+@source_line 20
+
+---
+
+@type RigReadResult
+@kind struct
+@purpose `rig.read` result
+@fields
+  rig: Rig? — The rig (null when the file doesn't parse)
+  diagnostics: [RigDiagnostic] — Its problems, as `rig.validate` reports them
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/engine/methods/read.rs
+@source_line 27
 
 ---
 

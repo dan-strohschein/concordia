@@ -1,10 +1,11 @@
 // The FileSystem dock (Godot's): the project's files as a `res://` tree from `project.files`.
-// Double-clicking a scene opens it; clicking a material shows it in the Inspector; files that can be
+// Double-clicking a scene opens it; clicking a material or a rig shows it in the Inspector; files that can be
 // imported show an Import button; models can be dragged into the viewport. The listing refreshes
 // when a scene is saved or opened and when an asset is written or imported.
 import { useCallback, useEffect, useState } from "react";
 
 import type { EditorSession } from "../engine/session";
+import { isRigFile } from "../inspector/RigFileInspector";
 import { importFile } from "./place";
 import { baseName, buildTree, type FolderNode, type ProjectFile } from "./tree";
 
@@ -23,18 +24,21 @@ const ICONS: Record<ProjectFile["kind"], string> = {
 /** Graphs are `.graph.ron` files (the engine lists them as other files). */
 export const isGraph = (path: string) => path.endsWith(".graph.ron");
 
+/** Files the Inspector shows: materials and rigs. */
+const inspectable = (file: ProjectFile) => file.kind === "material" || isRigFile(file.path);
+
 interface FileSystemProps {
   session: EditorSession;
   onOpenScene: (path: string) => void;
   /** Called when a `.graph.ron` is double-clicked (opened in the Graph panel). */
   onOpenGraph?: (path: string) => void;
-  /** Called when a material is clicked (shown in the Inspector). */
-  onSelectMaterial?: (path: string) => void;
-  /** The material the Inspector shows, highlighted. */
+  /** Called when a material or a rig is clicked (shown in the Inspector). */
+  onSelectFile?: (path: string) => void;
+  /** The file the Inspector shows, highlighted. */
   selected?: string | undefined;
 }
 
-export function FileSystem({ session, onOpenScene, onOpenGraph, onSelectMaterial, selected }: FileSystemProps) {
+export function FileSystem({ session, onOpenScene, onOpenGraph, onSelectFile, selected }: FileSystemProps) {
   const [root, setRoot] = useState<FolderNode>();
   const [error, setError] = useState<string>();
   const refresh = useCallback(() => {
@@ -64,7 +68,7 @@ export function FileSystem({ session, onOpenScene, onOpenGraph, onSelectMaterial
         onOpenScene={onOpenScene}
         onOpenGraph={onOpenGraph}
         onImport={onImport}
-        onSelectMaterial={onSelectMaterial ?? (() => undefined)}
+        onSelectFile={onSelectFile ?? (() => undefined)}
         selected={selected}
       />
     </ul>
@@ -76,7 +80,7 @@ interface RowProps {
   onOpenScene: (path: string) => void;
   onOpenGraph: ((path: string) => void) | undefined;
   onImport: (file: ProjectFile) => void;
-  onSelectMaterial: (path: string) => void;
+  onSelectFile: (path: string) => void;
   selected: string | undefined;
 }
 
@@ -107,7 +111,7 @@ function File({
   onOpenScene,
   onOpenGraph,
   onImport,
-  onSelectMaterial,
+  onSelectFile,
   selected,
 }: RowProps & { file: ProjectFile }) {
   const name = baseName(file.path);
@@ -121,7 +125,7 @@ function File({
           e.dataTransfer.setData(FILE_DRAG_TYPE, JSON.stringify(file));
           e.dataTransfer.effectAllowed = "copy";
         }}
-        onClick={() => file.kind === "material" && onSelectMaterial(file.path)}
+        onClick={() => inspectable(file) && onSelectFile(file.path)}
         onDoubleClick={() => {
           if (file.kind === "scene") onOpenScene(file.path);
           else if (isGraph(file.path)) onOpenGraph?.(file.path);

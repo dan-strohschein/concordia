@@ -1,6 +1,8 @@
 //! `RigViewer` (12.13a, R10): the rig views viewports draw, pick and drag, solved from the
 //! edit world's compiled rigs like the pose source (nothing journaled or hashed).
 
+use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use concordia_anim::{
@@ -12,6 +14,7 @@ use concordia_core::id::EntityId;
 use concordia_scene::builtin::Transform;
 use concordia_terra::World;
 
+use crate::engine::clip_controls::{ClipControls, control_keys};
 use crate::engine::edit::EditRigs;
 use crate::engine::instance::RigInstance;
 use crate::engine::library::BoundRig;
@@ -32,11 +35,17 @@ impl RigViewer {
 }
 
 impl RigViewSource for RigViewer {
-    fn view(&self, world: &World, entity: EntityId) -> Option<RigView> {
+    fn view(
+        &self,
+        world: &World,
+        entity: EntityId,
+        channels: &BTreeMap<String, f32>,
+    ) -> Option<RigView> {
         let instance = world.get::<RigInstance>(entity)?;
         let skinned = world.get::<Skinned>(entity)?;
         let library = self.rigs.library();
         let bound = library.get(&instance.rig, &skinned.skin)?;
+        let instance = with_channels(instance, bound, channels);
         let at = world.get::<Transform>(entity).copied().unwrap_or_default();
         let input = world
             .get::<Pose>(entity)
@@ -44,7 +53,7 @@ impl RigViewSource for RigViewer {
             .cloned()
             .unwrap_or_else(|| bound.skeleton().rest_pose());
         let mut frame = bound
-            .evaluate(RigEvent::Forward, &input, &at, instance, None)
+            .evaluate(RigEvent::Forward, &input, &at, &instance, None)
             .ok()?
             .frame;
         Some(RigView {
@@ -55,13 +64,40 @@ impl RigViewSource for RigViewer {
     }
 
     fn encode(&self, kind: ControlKind, value: &Transform) -> Option<serde_json::Value> {
-        let value = match kind {
-            ControlKind::Transform => Value::Transform(*value),
-            ControlKind::Vec3 => Value::Vec3(value.translation),
-            ControlKind::Rotation => Value::Rotation(value.rotation),
-            ControlKind::Scalar => return None,
-        };
-        serde_json::to_value(value).ok()
+        serde_json::to_value(control_value(kind, value)?).ok()
+    }
+
+    fn channels(&self, control: &str, kind: ControlKind, value: &Transform) -> Vec<(String, f32)> {
+        control_value(kind, value).map_or_else(Vec::new, |v| control_keys(control, v))
+    }
+}
+
+/// `instance` with the controls `channels` key set from them (the rest as they are).
+fn with_channels<'a>(
+    instance: &'a RigInstance,
+    bound: &BoundRig,
+    channels: &BTreeMap<String, f32>,
+) -> Cow<'a, RigInstance> {
+    if channels.is_empty() {
+        return Cow::Borrowed(instance);
+    }
+    let keyed = ClipControls::new(channels.keys().map(String::as_str)).values(
+        |c| channels.get(c).copied(),
+        bound.animatable_controls(),
+        1.0,
+    );
+    let mut instance = instance.clone();
+    instance.controls.extend(keyed);
+    Cow::Owned(instance)
+}
+
+/// A `kind` control's value, given as a transform in its space (`None` for a scalar).
+fn control_value(kind: ControlKind, value: &Transform) -> Option<Value> {
+    match kind {
+        ControlKind::Transform => Some(Value::Transform(*value)),
+        ControlKind::Vec3 => Some(Value::Vec3(value.translation)),
+        ControlKind::Rotation => Some(Value::Rotation(value.rotation)),
+        ControlKind::Scalar => None,
     }
 }
 

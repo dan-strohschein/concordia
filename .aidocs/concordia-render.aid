@@ -2335,11 +2335,50 @@
   start: Transform
   pointer: [f32; 2]
   txn: Value
+  now: Transform — The dragged value now (`start` until the first move)
   control: ControlDrag? — The rig control dragged instead of the entity's `Transform`
 @implements [Debug, Clone]
 @source_file crates/concordia-render/src/gizmo.rs
 @source_line 32
 @invariants `axis` is the handle's world-space vector; `start` and `pointer` are captured at begin, and every move is computed from them (absolute, not incremental) [src: crates/concordia-render/src/gizmo.rs:208-215] [src: crates/concordia-render/src/gizmo.rs:254-257]; `txn` is the handle returned by `txn.begin` [src: crates/concordia-render/src/gizmo.rs:202-207]
+
+---
+
+@type ControlDrag
+@kind struct
+@purpose A rig control being dragged: `start` and `axis` are in its space
+@fields
+  name: str
+  kind: ControlKind
+  space: Mat4 — The world matrix of the control's space
+  source: Arc[dyn RigViewSource] — Encodes the control's values for `RigInstance.controls`.
+  key: AutoKey? — Where the drag keys instead of patching `RigInstance.controls`, when auto-keying
+@implements [Debug, Clone]
+@source_file crates/concordia-render/src/gizmo.rs
+@source_line 52
+
+---
+
+@type AutoKey
+@kind struct
+@purpose An auto-keyed control drag: the clip previewed, the frame keyed and the channels at the start
+@fields
+  previews: Arc[Previews]
+  path: str
+  frame: u32
+  start: [(str, f32)]
+@implements [Debug, Clone]
+@source_file crates/concordia-render/src/gizmo.rs
+@source_line 65
+
+---
+
+@const CHANGED
+@purpose How far a channel must move to count as changed (value units, or degrees)
+@type f32
+@value 1e-4
+@source_file crates/concordia-render/src/gizmo.rs
+@source_line 73
 
 ---
 
@@ -4312,6 +4351,7 @@
   grid: bool — The ground grid
   skeleton: bool — Every posed skeleton's bones, drawn on top (play world only: the edit world has no poses)
   rig: RigOverlay? — Rig controls, chains and targets, drawn over the skeletons (M12 12.13a).
+  auto_key: bool — Control drags on a character `anim.preview` shows key the changed channels at the previewed frame instead of setting...
   scale: f32? — Image pixels per UI point (the display's scale), so overlays keep their on-screen size
   view_mode: ViewMode — How the native viewport draws the scene (lit, or a debug view)
   debug: [str] — Debug layers drawn under the other overlays, e.g. "navmesh" (each module names its own)
@@ -8798,6 +8838,59 @@
 @source_line 285
 @errors InvalidRequest when no drag is in progress [src: crates/concordia-render/src/gizmo.rs:286-289]
 @note The drag is taken out of the state before `txn.commit`/`txn.abort` runs, so if that call fails the drag is already forgotten [src: crates/concordia-render/src/gizmo.rs:286-294]
+
+---
+
+@fn auto_key
+@purpose Where a drag of control `name` (starting at `value`) keys, when the overlays auto-key and `anim.preview` shows...
+@sig (engine: Engine, entity: EntityId, name: str, kind: ControlKind, value: Transform, source: Arc[dyn RigViewSource]) -> AutoKey?
+@calls [concordia-api.Engine.state, concordia-anim.RigViewSource.channels]
+@source_file crates/concordia-render/src/gizmo.rs
+@source_line 342
+
+---
+
+@fn set_keys
+@purpose Keys the channels an auto-keyed drag changed at its frame, inside the drag's transaction; a key already on that...
+@sig (engine: Engine, ctx: CallCtx, drag: GizmoDrag, key: AutoKey) -> None ! ApiError
+@calls [changed_channels, concordia-anim.RigViewSource.channels, keys_at, concordia-api.Engine.call]
+@source_file crates/concordia-render/src/gizmo.rs
+@source_line 501
+
+---
+
+@fn changed_channels
+@purpose The channels of `now` that moved from `start`, by name
+@sig (start: [(str, f32)], now: [(str, f32)]) -> [(str, f32)]
+@source_file crates/concordia-render/src/gizmo.rs
+@source_line 535
+
+---
+
+@fn keys_at
+@purpose The clip's keys on `frame`, by channel
+@sig (engine: Engine, ctx: CallCtx, path: str, frame: u32) -> Map[str, Value] ! ApiError
+@calls [concordia-api.Engine.call]
+@source_file crates/concordia-render/src/gizmo.rs
+@source_line 548
+
+---
+
+@fn previewed
+@purpose The clip channels `anim.preview` shows on edit-world `entity` (none in the play world)
+@sig (engine: Engine, world: WorldSel, entity: EntityId) -> dict[str, f32]
+@calls [concordia-api.Engine.state]
+@source_file crates/concordia-render/src/rig_views.rs
+@source_line 22
+
+---
+
+@fn view_of
+@purpose `entity`'s rig view in `world`, as shown: with a preview's channels on its controls
+@sig (engine: Engine, source: dyn RigViewSource, world: WorldSel, entity: EntityId) -> RigView?
+@calls [previewed, concordia-anim.RigViewSource.view, concordia-api.Engine.world]
+@source_file crates/concordia-render/src/rig_views.rs
+@source_line 30
 
 ---
 

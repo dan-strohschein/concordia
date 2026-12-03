@@ -40,8 +40,8 @@ pub use methods::{
     BakeTo, ControlSummary, PoseClipTarget, RigApply, RigApplyParams, RigApplyResult, RigBake,
     RigBakeParams, RigBakeResult, RigEvaluate, RigEvaluateParams, RigEvaluateResult, RigPoseApply,
     RigPoseApplyParams, RigPoseApplyResult, RigPoseSave, RigPoseSaveParams, RigPoseSaveResult,
-    RigState, RigValidate, RigValidateParams, RigValidateResult, SolverSummary, StatsSummary,
-    UnitSummary,
+    RigRead, RigReadParams, RigReadResult, RigState, RigValidate, RigValidateParams,
+    RigValidateResult, SolverSummary, StatsSummary, UnitSummary,
 };
 pub use play::PlayRigs;
 pub use preview::RigClipRig;

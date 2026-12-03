@@ -1,0 +1,216 @@
+{
+  "$defs": {
+    "BoneTrack": {
+      "additionalProperties": false,
+      "description": "One bone's sampled local transform; an empty list leaves that part at rest.",
+      "properties": {
+        "rotation": {
+          "description": "Rotations (quaternions `x, y, z, w`), one per frame.",
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "scale": {
+          "description": "Scales, one per frame.",
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "translation": {
+          "description": "Translations, one per frame.",
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "type": "array"
+        }
+      },
+      "title": "BoneTrack",
+      "type": "object",
+      "x-concordia-type": "BoneTrack"
+    },
+    "Interp": {
+      "description": "How a key's segment (to the next key) is interpolated.",
+      "oneOf": [
+        {
+          "const": "Constant",
+          "description": "Hold the key's value until the next key."
+        },
+        {
+          "const": "Linear",
+          "description": "A straight line to the next key."
+        },
+        {
+          "const": "Cubic",
+          "description": "A cubic Hermite spline, shaped by both keys' tangents."
+        }
+      ],
+      "title": "Interp",
+      "x-concordia-type": "Interp"
+    },
+    "Key": {
+      "additionalProperties": false,
+      "description": "One key of a control channel.",
+      "properties": {
+        "frame": {
+          "description": "The frame (0..=frames).",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "interp": {
+          "$ref": "#/$defs/Interp",
+          "description": "How the segment after this key is interpolated."
+        },
+        "tangent": {
+          "$ref": "#/$defs/Tangent",
+          "description": "Its tangents, as slopes in value units per frame."
+        },
+        "value": {
+          "description": "The value (degrees for rotation axes).",
+          "type": "number"
+        }
+      },
+      "required": [
+        "frame",
+        "value"
+      ],
+      "title": "Key",
+      "type": "object",
+      "x-concordia-type": "Key"
+    },
+    "Tangent": {
+      "description": "A key's slopes into and out of it (value units per domain unit).",
+      "oneOf": [
+        {
+          "const": "Auto",
+          "description": "Smooth, clamped so the curve never overshoots its keys; flat at the ends and at extrema."
+        },
+        {
+          "const": "Flat",
+          "description": "Zero slope on both sides."
+        },
+        {
+          "additionalProperties": false,
+          "description": "Explicit slopes: (in, out).",
+          "properties": {
+            "User": {
+              "items": false,
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            }
+          },
+          "required": [
+            "User"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "Tangent",
+      "x-concordia-type": "Tangent"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A clip as text: control curves (baked through the clip's rig), bone tracks and events.",
+  "properties": {
+    "bones": {
+      "additionalProperties": {
+        "$ref": "#/$defs/BoneTrack"
+      },
+      "description": "Sampled bone tracks by bone name, one sample per frame (`frames + 1` each).",
+      "type": "object"
+    },
+    "curves": {
+      "additionalProperties": {
+        "items": {
+          "$ref": "#/$defs/Key"
+        },
+        "type": "array"
+      },
+      "description": "Control channels (`\"<control>.<field>[.<axis>]\"`) and their keys, by frame.",
+      "type": "object"
+    },
+    "events": {
+      "additionalProperties": {
+        "items": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "description": "Events by name, at the frames they fire.",
+      "type": "object"
+    },
+    "frames": {
+      "description": "Length in frames (`frames / rate` seconds).",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "looping": {
+      "description": "Whether it loops; a looping clip's last frame is its frame 0.",
+      "type": "boolean"
+    },
+    "rate": {
+      "description": "Frames per second.",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "rig": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "Asset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+          "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+          "type": "string"
+        }
+      ],
+      "description": "The rig whose controls `curves` key (needed when there are curves)."
+    },
+    "version": {
+      "description": "The format version ([`CLIP_VERSION`]).",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "version",
+    "rate",
+    "frames",
+    "looping"
+  ],
+  "title": "Clip",
+  "type": "object",
+  "x-concordia-type": "Clip"
+}

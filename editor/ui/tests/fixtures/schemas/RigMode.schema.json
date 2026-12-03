@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Where a rig's result goes (ADR-0262 item 6).",
+  "oneOf": [
+    {
+      "const": "Presentation",
+      "description": "Drawn only: `rig.present` writes `PresentedPose` (never hashed; gameplay can't read it)."
+    },
+    {
+      "const": "Simulation",
+      "description": "Gameplay reads it: `rig.solve` writes the hashed `Pose` in `FrameEnd`."
+    }
+  ],
+  "title": "RigMode",
+  "x-concordia-type": "RigMode"
+}

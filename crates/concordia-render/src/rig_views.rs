@@ -2,9 +2,10 @@
 //! control gizmo shows, `viewport.pick`'s control hits and `viewport.gizmo`'s control, all asked
 //! of the render module's `RigViewSource`. Without a source or a rig overlay there are none.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use concordia_anim::{ControlKind, RigView, RigViewSource, ViewControl};
+use concordia_anim::{ControlKind, Previews, RigView, RigViewSource, ViewControl};
 use concordia_api::{ApiError, ApiErrorKind, Engine, WorldSel};
 use concordia_core::id::EntityId;
 use concordia_core::math::Vec3;
@@ -15,6 +16,25 @@ use crate::{GizmoBasis, Overlays, RigPart, View};
 
 fn source(engine: &Engine) -> Option<Arc<dyn RigViewSource>> {
     engine.state::<RenderState>()?.rig_views.clone()
+}
+
+/// The clip channels `anim.preview` shows on edit-world `entity` (none in the play world).
+fn previewed(engine: &Engine, world: WorldSel, entity: EntityId) -> BTreeMap<String, f32> {
+    match (world, engine.state::<Arc<Previews>>()) {
+        (WorldSel::edit, Some(previews)) => previews.channels(entity),
+        _ => BTreeMap::new(),
+    }
+}
+
+/// `entity`'s rig view in `world`, as shown: with a preview's channels on its controls.
+fn view_of(
+    engine: &Engine,
+    source: &dyn RigViewSource,
+    world: WorldSel,
+    entity: EntityId,
+) -> Option<RigView> {
+    let channels = previewed(engine, world, entity);
+    source.view(engine.world(world).ok()?, entity, &channels)
 }
 
 /// The rig views a frame with `overlays` draws: the rig overlay's characters (when it shows any
@@ -47,15 +67,15 @@ fn views(
     world: Option<WorldSel>,
     wanted: impl Fn(EntityId) -> bool,
 ) -> Vec<RigView> {
-    let (Some(source), Ok(world)) = (source(engine), engine.world(world.unwrap_or_default()))
-    else {
+    let sel = world.unwrap_or_default();
+    let (Some(source), Ok(world)) = (source(engine), engine.world(sel)) else {
         return Vec::new();
     };
     world
         .entity_ids_sorted()
         .into_iter()
         .filter(|e| wanted(*e))
-        .filter_map(|e| source.view(world, e))
+        .filter_map(|e| view_of(engine, source.as_ref(), sel, e))
         .collect()
 }
 
@@ -88,8 +108,7 @@ pub(crate) fn control_frame(
     entity: EntityId,
     name: &str,
 ) -> Option<(Vec3, GizmoBasis)> {
-    let world = engine.world(world).ok()?;
-    let view = source(engine)?.view(world, entity)?;
+    let view = view_of(engine, source(engine)?.as_ref(), world, entity)?;
     view.control(name).map(crate::rig_overlay::control_frame)
 }
 
@@ -104,8 +123,8 @@ pub(crate) fn draggable(
         |message: String| ApiError::new(ApiErrorKind::InvalidParams, message).at("/control");
     let source = source(engine)
         .ok_or_else(|| invalid("controls need the rig module ([rig] in concordia.toml)".into()))?;
-    let world = engine.world(WorldSel::edit)?;
-    let view = source.view(world, entity).ok_or_else(|| {
+    engine.world(WorldSel::edit)?;
+    let view = view_of(engine, source.as_ref(), WorldSel::edit, entity).ok_or_else(|| {
         invalid(format!(
             "entity {entity} has no rig to drag (a RigInstance on a skinned entity whose rig loaded)"
         ))

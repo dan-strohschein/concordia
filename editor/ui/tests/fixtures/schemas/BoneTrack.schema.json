@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One bone's sampled local transform; an empty list leaves that part at rest.",
+  "properties": {
+    "rotation": {
+      "description": "Rotations (quaternions `x, y, z, w`), one per frame.",
+      "items": {
+        "items": {
+          "type": "number"
+        },
+        "maxItems": 4,
+        "minItems": 4,
+        "type": "array"
+      },
+      "type": "array"
+    },
+    "scale": {
+      "description": "Scales, one per frame.",
+      "items": {
+        "items": {
+          "type": "number"
+        },
+        "maxItems": 3,
+        "minItems": 3,
+        "type": "array"
+      },
+      "type": "array"
+    },
+    "translation": {
+      "description": "Translations, one per frame.",
+      "items": {
+        "items": {
+          "type": "number"
+        },
+        "maxItems": 3,
+        "minItems": 3,
+        "type": "array"
+      },
+      "type": "array"
+    }
+  },
+  "title": "BoneTrack",
+  "type": "object",
+  "x-concordia-type": "BoneTrack"
+}

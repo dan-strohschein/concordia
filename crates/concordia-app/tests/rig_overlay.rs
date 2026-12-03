@@ -40,14 +40,14 @@ fn overlay_rig() -> String {
 }
 
 /// A rig project with the overlay rig on a drawn strider at the origin, and a light.
-struct Scene {
-    stage: Stage,
-    strider: Value,
+pub(crate) struct Scene {
+    pub(crate) stage: Stage,
+    pub(crate) strider: Value,
     light: Value,
 }
 
 impl Scene {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let mut stage = Stage::new(MANIFEST, Vec::new());
         stage.rewrite_rig(&overlay_rig());
         let id = stage.ok(
@@ -84,7 +84,7 @@ impl Scene {
     }
 
     /// Sets the viewport overlays.
-    fn overlays(&mut self, overlays: Value) {
+    pub(crate) fn overlays(&mut self, overlays: Value) {
         self.stage.ok("viewport.overlays", overlays);
     }
 
@@ -96,7 +96,7 @@ impl Scene {
         ))
     }
 
-    fn rig_instance(&mut self) -> Value {
+    pub(crate) fn rig_instance(&mut self) -> Value {
         self.stage.ok(
             "component.get",
             json!({"entity": self.strider, "component": "RigInstance"}),
@@ -104,7 +104,7 @@ impl Scene {
             .clone()
     }
 
-    fn gizmo(&mut self, params: Value) -> Value {
+    pub(crate) fn gizmo(&mut self, params: Value) -> Value {
         self.stage.ok("viewport.gizmo", params)
     }
 }

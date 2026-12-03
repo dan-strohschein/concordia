@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A key's slopes into and out of it (value units per domain unit).",
+  "oneOf": [
+    {
+      "const": "Auto",
+      "description": "Smooth, clamped so the curve never overshoots its keys; flat at the ends and at extrema."
+    },
+    {
+      "const": "Flat",
+      "description": "Zero slope on both sides."
+    },
+    {
+      "additionalProperties": false,
+      "description": "Explicit slopes: (in, out).",
+      "properties": {
+        "User": {
+          "items": false,
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        }
+      },
+      "required": [
+        "User"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "Tangent",
+  "x-concordia-type": "Tangent"
+}

@@ -1,0 +1,149 @@
+{
+  "$defs": {
+    "Ease": {
+      "description": "Which end of the curve the shape applies to (Godot's `Tween.EaseType`).",
+      "oneOf": [
+        {
+          "const": "In",
+          "description": "Slow start."
+        },
+        {
+          "const": "Out",
+          "description": "Slow end."
+        },
+        {
+          "const": "InOut",
+          "description": "Slow at both ends."
+        },
+        {
+          "const": "OutIn",
+          "description": "Fast at both ends."
+        }
+      ],
+      "title": "Ease",
+      "x-concordia-type": "Ease"
+    },
+    "Transition": {
+      "description": "A tween curve's shape (Godot's `Tween.TransitionType`).",
+      "oneOf": [
+        {
+          "const": "Linear",
+          "description": "Constant speed."
+        },
+        {
+          "const": "Sine",
+          "description": "A quarter sine wave."
+        },
+        {
+          "const": "Quint",
+          "description": "t⁵."
+        },
+        {
+          "const": "Quart",
+          "description": "t⁴."
+        },
+        {
+          "const": "Quad",
+          "description": "t²."
+        },
+        {
+          "const": "Expo",
+          "description": "2^(10(t − 1))."
+        },
+        {
+          "const": "Elastic",
+          "description": "A spring that overshoots and settles."
+        },
+        {
+          "const": "Cubic",
+          "description": "t³."
+        },
+        {
+          "const": "Circ",
+          "description": "A quarter circle."
+        },
+        {
+          "const": "Bounce",
+          "description": "Bounces at the end."
+        },
+        {
+          "const": "Back",
+          "description": "Pulls back before going."
+        },
+        {
+          "const": "Spring",
+          "description": "Godot's damped spring."
+        }
+      ],
+      "title": "Transition",
+      "x-concordia-type": "Transition"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One field eased from its value toward `to`.",
+  "properties": {
+    "component": {
+      "description": "The component's name, e.g. \"Transform\".",
+      "type": "string"
+    },
+    "delay": {
+      "description": "Seconds to wait before starting.",
+      "maximum": 1000000.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "duration": {
+      "description": "Seconds from start to target (0 jumps).",
+      "maximum": 1000000.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "ease": {
+      "$ref": "#/$defs/Ease",
+      "description": "Which end the shape applies to (default in-out)."
+    },
+    "elapsed": {
+      "description": "Seconds since the tween was added (delay included).",
+      "type": "number"
+    },
+    "field": {
+      "description": "JSON pointer to a number or an array of numbers in it, e.g. \"/translation\".",
+      "type": "string"
+    },
+    "from": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        }
+      ],
+      "description": "Start value; captured from the field when the delay ends, unless given."
+    },
+    "to": {
+      "description": "Target value (one number per element).",
+      "items": {
+        "type": "number"
+      },
+      "type": "array"
+    },
+    "transition": {
+      "$ref": "#/$defs/Transition",
+      "description": "The curve's shape (default linear)."
+    }
+  },
+  "required": [
+    "component",
+    "field",
+    "to",
+    "duration"
+  ],
+  "title": "PropertyTween",
+  "type": "object",
+  "x-concordia-type": "PropertyTween"
+}

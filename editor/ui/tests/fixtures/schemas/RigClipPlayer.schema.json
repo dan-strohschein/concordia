@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Plays a control clip (`.clip.ron`) on this entity's `RigInstance`: each tick it advances, and\nthe controls the clip keys take its values before the rig solves.",
+  "properties": {
+    "clip": {
+      "description": "The clip: a project-relative `.clip.ron` path, read when play starts.",
+      "type": "string"
+    },
+    "looping": {
+      "description": "Wraps at the end; otherwise holds the last frame.",
+      "type": "boolean"
+    },
+    "speed": {
+      "description": "Playback rate (1 = as authored, negative plays backward).",
+      "type": "number"
+    },
+    "time": {
+      "description": "Playback position in seconds.",
+      "type": "number"
+    },
+    "weight": {
+      "description": "How much the clip's values replace the controls' initial values (0: not at all).",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "type": "number"
+    }
+  },
+  "required": [
+    "clip"
+  ],
+  "title": "RigClipPlayer",
+  "type": "object",
+  "x-concordia-category": "Animation",
+  "x-concordia-type": "RigClipPlayer"
+}

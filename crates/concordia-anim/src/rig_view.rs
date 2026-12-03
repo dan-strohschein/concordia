@@ -1,6 +1,7 @@
 //! `RigViewSource` (M12 12.13a, R10): what viewports draw and drag of a character's rig, its
 //! controls and solver chains in world space, without the renderer depending on the rig crate.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use concordia_core::id::EntityId;
@@ -108,8 +109,19 @@ impl RigView {
 
 /// Supplies rig views for overlays, picking and control drags (the rig module implements it).
 pub trait RigViewSource: Send + Sync + fmt::Debug {
-    /// `entity`'s rig in `world`, solved now, if it has one.
-    fn view(&self, world: &World, entity: EntityId) -> Option<RigView>;
+    /// `entity`'s rig in `world`, solved now with `channels` (clip channel → value, e.g. a
+    /// preview's) over its controls, if it has one.
+    fn view(
+        &self,
+        world: &World,
+        entity: EntityId,
+        channels: &BTreeMap<String, f32>,
+    ) -> Option<RigView>;
+
+    /// Control `control`'s clip channels (`"<control>.<field>[.<axis>]"`) and their values, for
+    /// a `kind` value given as a transform in its space (rotations as Euler degrees, as clips key
+    /// them; none for a scalar).
+    fn channels(&self, control: &str, kind: ControlKind, value: &Transform) -> Vec<(String, f32)>;
 
     /// A `kind` control's value, given as a transform in its space, as `RigInstance.controls`
     /// stores it (`None` for a scalar).

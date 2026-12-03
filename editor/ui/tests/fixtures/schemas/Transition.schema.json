@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A tween curve's shape (Godot's `Tween.TransitionType`).",
+  "oneOf": [
+    {
+      "const": "Linear",
+      "description": "Constant speed."
+    },
+    {
+      "const": "Sine",
+      "description": "A quarter sine wave."
+    },
+    {
+      "const": "Quint",
+      "description": "t⁵."
+    },
+    {
+      "const": "Quart",
+      "description": "t⁴."
+    },
+    {
+      "const": "Quad",
+      "description": "t²."
+    },
+    {
+      "const": "Expo",
+      "description": "2^(10(t − 1))."
+    },
+    {
+      "const": "Elastic",
+      "description": "A spring that overshoots and settles."
+    },
+    {
+      "const": "Cubic",
+      "description": "t³."
+    },
+    {
+      "const": "Circ",
+      "description": "A quarter circle."
+    },
+    {
+      "const": "Bounce",
+      "description": "Bounces at the end."
+    },
+    {
+      "const": "Back",
+      "description": "Pulls back before going."
+    },
+    {
+      "const": "Spring",
+      "description": "Godot's damped spring."
+    }
+  ],
+  "title": "Transition",
+  "x-concordia-type": "Transition"
+}

@@ -726,8 +726,35 @@ fn rig_methods_are_agent_tools_and_only_edits_mutate() {
             ("rig.pose_save", true, true),
             ("rig.pose_apply", true, true),
             ("rig.bake", true, true),
+            ("rig.read", false, false),
         ]
     );
+}
+
+#[test]
+fn rig_read_returns_the_model_and_its_problems_for_the_editor() {
+    let mut stage = Stage::new(None);
+    let read = stage.ok("rig.read", json!({"path": RIG}));
+    assert_eq!(read["diagnostics"], json!([]), "{read:#}");
+    let text = std::fs::read_to_string(stage.dir.path().join(RIG)).unwrap();
+    let rig: concordia_rig::Rig = read_rig(&text).unwrap();
+    assert_eq!(
+        read["rig"],
+        serde_json::to_value(&rig).unwrap(),
+        "the file's model"
+    );
+
+    std::fs::write(stage.dir.path().join(RIG), "Rig(version: 1,").unwrap();
+    let broken = stage.ok("rig.read", json!({"path": RIG}));
+    assert_eq!(broken["rig"], Value::Null, "{broken:#}");
+    assert!(
+        !broken["diagnostics"].as_array().unwrap().is_empty(),
+        "{broken:#}"
+    );
+    let missing = stage
+        .call("rig.read", json!({"path": "assets/anim/rigs/none.rig.ron"}))
+        .unwrap_err();
+    assert_eq!(missing.kind, ApiErrorKind::InvalidParams, "{missing:?}");
 }
 
 /// Unit names of `rig`'s three events.

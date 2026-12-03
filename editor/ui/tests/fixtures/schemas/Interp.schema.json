@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "How a key's segment (to the next key) is interpolated.",
+  "oneOf": [
+    {
+      "const": "Constant",
+      "description": "Hold the key's value until the next key."
+    },
+    {
+      "const": "Linear",
+      "description": "A straight line to the next key."
+    },
+    {
+      "const": "Cubic",
+      "description": "A cubic Hermite spline, shaped by both keys' tangents."
+    }
+  ],
+  "title": "Interp",
+  "x-concordia-type": "Interp"
+}

@@ -649,7 +649,7 @@
 @methods new, units, edit
 @implements [Debug, Clone]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 49
+@source_line 53
 
 ---
 
@@ -657,7 +657,7 @@
 @purpose The state over `units` and `edit`
 @sig (units: Arc[UnitRegistry], edit: Arc[EditRigs]) -> RigState
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 56
+@source_line 60
 
 ---
 
@@ -665,7 +665,7 @@
 @purpose The units this project's rigs may use
 @sig (self) -> UnitRegistry
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 61
+@source_line 65
 
 ---
 
@@ -673,7 +673,7 @@
 @purpose The edit world's compiled rigs
 @sig (self) -> Arc[EditRigs]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 66
+@source_line 70
 
 ---
 
@@ -686,7 +686,7 @@
   warnings: [RigDiagnostic]
   note: str?
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 102
+@source_line 106
 
 ---
 
@@ -698,7 +698,7 @@
   unit: str — Its type: a built-in unit, or a custom unit's `<module>/<name>`
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 146
+@source_line 150
 
 ---
 
@@ -711,7 +711,7 @@
   space: Space — The space its value is in
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 155
+@source_line 159
 
 ---
 
@@ -814,10 +814,10 @@
 @purpose Rig views of the characters in a world, from the edit world's compiled rigs
 @fields
   rigs: Arc[EditRigs]
-@methods new, view, encode
+@methods new, view, encode, channels
 @implements [Debug, Clone, RigViewSource]
 @source_file crates/concordia-rig/src/engine/view.rs
-@source_line 23
+@source_line 26
 
 ---
 
@@ -825,24 +825,34 @@
 @purpose A viewer reading `rigs`
 @sig (rigs: Arc[EditRigs]) -> RigViewer
 @source_file crates/concordia-rig/src/engine/view.rs
-@source_line 29
+@source_line 32
 
 ---
 
 @fn RigViewer.view
-@sig (self, world: World, entity: EntityId) -> RigView?
-@calls [concordia-terra.World.get, EditRigs.library, RigLibrary.get, BoundRig.skeleton, concordia-anim.Skeleton.len, concordia-anim.Skeleton.rest_pose, BoundRig.evaluate, controls, chains]
+@sig (self, world: World, entity: EntityId, channels: dict[str, f32]) -> RigView?
+@calls [concordia-terra.World.get, EditRigs.library, RigLibrary.get, with_channels, BoundRig.skeleton, concordia-anim.Skeleton.len, concordia-anim.Skeleton.rest_pose, BoundRig.evaluate, controls, chains]
 @trait_impl RigViewSource
 @source_file crates/concordia-rig/src/engine/view.rs
-@source_line 35
+@source_line 38
 
 ---
 
 @fn RigViewer.encode
 @sig (self, kind: ControlKind, value: Transform) -> Value?
+@calls [control_value]
 @trait_impl RigViewSource
 @source_file crates/concordia-rig/src/engine/view.rs
-@source_line 57
+@source_line 66
+
+---
+
+@fn RigViewer.channels
+@sig (self, control: str, kind: ControlKind, value: Transform) -> [(str, f32)]
+@calls [control_value, control_keys]
+@trait_impl RigViewSource
+@source_file crates/concordia-rig/src/engine/view.rs
+@source_line 70
 
 ---
 
@@ -1163,7 +1173,7 @@
 @sig () -> [MethodInfo]
 @calls [concordia-api.MethodInfo.of]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 36
+@source_line 39
 
 ---
 
@@ -1172,7 +1182,7 @@
 @sig (engine: Engine) -> RigState ! ApiError
 @calls [concordia-api.Engine.state, concordia-api.ApiError.new]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 72
+@source_line 76
 
 ---
 
@@ -1180,7 +1190,7 @@
 @sig (message: impl Into[str]) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 79
+@source_line 83
 
 ---
 
@@ -1189,7 +1199,7 @@
 @sig (engine: Engine, rig: AssetRef) -> str ! ApiError
 @calls [invalid, concordia-api.ApiError.at, concordia-api.Engine.state, concordia-api.ApiError.suggest]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 84
+@source_line 88
 
 ---
 
@@ -1198,7 +1208,7 @@
 @sig (engine: Engine, units: UnitRegistry, text: str) -> Checked
 @calls [concordia-rig.read_rig_shape, skeleton_bones, concordia-rig.validate_with, concordia-rig.warnings]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 110
+@source_line 114
 
 ---
 
@@ -1207,7 +1217,7 @@
 @sig (engine: Engine, skin: AssetRef) -> BoneSet ! str
 @calls [concordia-api.Engine.registry_and_state_mut, concordia-anim.load_skeleton, concordia-rig.BoneSet.new]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 135
+@source_line 139
 
 ---
 
@@ -1216,7 +1226,7 @@
 @sig (rig: Rig?) -> ([UnitSummary], [ControlSummary])
 @calls [concordia-rig.Unit.type_name]
 @source_file crates/concordia-rig/src/engine/methods.rs
-@source_line 165
+@source_line 169
 
 ---
 
@@ -1329,12 +1339,29 @@
 
 ---
 
+@fn with_channels
+@purpose `instance` with the controls `channels` key set from them (the rest as they are)
+@sig (instance: RigInstance, bound: BoundRig, channels: dict[str, f32]) -> RigInstance
+@calls [ClipControls.new, ClipControls.values, BoundRig.animatable_controls]
+@source_file crates/concordia-rig/src/engine/view.rs
+@source_line 76
+
+---
+
+@fn control_value
+@purpose A `kind` control's value, given as a transform in its space (`None` for a scalar)
+@sig (kind: ControlKind, value: Transform) -> Value?
+@source_file crates/concordia-rig/src/engine/view.rs
+@source_line 95
+
+---
+
 @fn controls
 @purpose Every control: its space in the world and its value after the solve
 @sig (bound: BoundRig, frame: RigFrame) -> [ViewControl]
 @calls [BoundRig.program, concordia-rig.RigProgram.binding, concordia-rig/program.RigFrame.control, kind, concordia-rig/program.RigFrame.control_space_world]
 @source_file crates/concordia-rig/src/engine/view.rs
-@source_line 69
+@source_line 105
 
 ---
 
@@ -1343,7 +1370,7 @@
 @sig (bound: BoundRig, frame: RigFrame) -> [ViewChain]
 @calls [concordia-rig/program.RigFrame.stats, concordia-rig/program.RigFrame.world_matrix, chain, concordia-rig/program.RigFrame.bone, BoundRig.program, concordia-rig.RigProgram.unit_name]
 @source_file crates/concordia-rig/src/engine/view.rs
-@source_line 89
+@source_line 125
 
 ---
 
@@ -1352,7 +1379,7 @@
 @sig (bound: BoundRig, root: usize, tip: usize) -> [usize]
 @calls [BoundRig.skeleton, concordia-anim.Skeleton.joints]
 @source_file crates/concordia-rig/src/engine/view.rs
-@source_line 113
+@source_line 149
 
 ---
 
@@ -1360,18 +1387,18 @@
 @sig (value: Value) -> Transform
 @calls [concordia-scene.Transform.default]
 @source_file crates/concordia-rig/src/engine/view.rs
-@source_line 136
+@source_line 172
 
 ---
 
 @fn kind
 @sig (kind: ControlValue) -> ControlKind
 @source_file crates/concordia-rig/src/engine/view.rs
-@source_line 151
+@source_line 187
 
 ---
 
 @fn shape
 @sig (shape: Shape) -> ControlShape
 @source_file crates/concordia-rig/src/engine/view.rs
-@source_line 160
+@source_line 196

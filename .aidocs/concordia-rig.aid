@@ -147,6 +147,37 @@
 
 ---
 
+@type Samples
+@kind struct
+@purpose One channel's value at every pose, with its initial value
+@fields
+  values: [f32]
+  initial: f32
+  angle: bool
+@methods strays, moved_at
+@source_file crates/concordia-rig/src/bake.rs
+@source_line 210
+
+---
+
+@fn Samples.strays
+@purpose Whether some sample is more than `tolerance` from the initial value
+@sig (self, tolerance: f32) -> bool
+@calls [difference]
+@source_file crates/concordia-rig/src/bake.rs
+@source_line 218
+
+---
+
+@fn Samples.moved_at
+@purpose Whether the sample at `frame` differs from the initial value at all
+@sig (self, frame: usize) -> bool
+@calls [difference]
+@source_file crates/concordia-rig/src/bake.rs
+@source_line 225
+
+---
+
 @type InputTracks
 @kind struct
 @purpose A clip's bone tracks by joint index
@@ -154,7 +185,7 @@
   tracks: [(usize, BoneTrack)]
 @methods of, pose
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 309
+@source_line 352
 
 ---
 
@@ -163,7 +194,7 @@
 @sig (skeleton: Skeleton, clip: Clip) -> InputTracks ! BakeError
 @calls [concordia-anim.Skeleton.index_of]
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 315
+@source_line 358
 
 ---
 
@@ -172,7 +203,7 @@
 @sig (self, skeleton: Skeleton, frame: usize) -> Pose
 @calls [concordia-anim.Skeleton.rest_pose]
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 330
+@source_line 373
 
 ---
 
@@ -1354,18 +1385,18 @@
 @fn bake_controls
 @purpose The control curves `bound`'s backward event recovers from `poses` (one per frame from 0), each channel reduced to...
 @sig (bound: BoundRig, poses: [Pose], tolerance: f32) -> dict[str, [Key]] ! BakeError
-@calls [check_tolerance, control_samples, concordia-rig/bake.reduce_keys_keeping, missed_frames]
+@calls [check_tolerance, control_samples, Samples.strays, concordia-rig/bake.reduce_keys_keeping, missed_frames, Samples.moved_at]
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 173
+@source_line 174
 
 ---
 
 @fn control_samples
-@purpose Each animated channel's value at every pose, from the backward event (rotation channels unwrapped); channels that...
-@sig (bound: BoundRig, poses: [Pose], tolerance: f32) -> dict[str, [f32]] ! BakeError
-@calls [channel_values, concordia-rig/engine.BoundRig.animatable_controls, concordia-rig/engine.BoundRig.program, RigProgram.backward, concordia-rig/program.Controls.get, unwrap_degrees, difference]
+@purpose Each animatable channel's value at every pose, from the backward event (rotation channels unwrapped)
+@sig (bound: BoundRig, poses: [Pose]) -> dict[str, Samples] ! BakeError
+@calls [channel_values, concordia-rig/engine.BoundRig.animatable_controls, concordia-rig/engine.BoundRig.program, RigProgram.backward, concordia-rig/program.Controls.get, unwrap_degrees]
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 197
+@source_line 234
 
 ---
 
@@ -1374,7 +1405,7 @@
 @sig (bound: BoundRig, poses: [Pose], curves: dict[str, [Key]]) -> [usize] ! BakeError
 @calls [concordia-rig/engine.ClipControls.new, concordia-rig/bake.curve_of, concordia-rig/engine.BoundRig.skeleton, concordia-anim.Skeleton.rest_pose, baking_instance, concordia-rig/engine.ClipControls.values, concordia-anim.Curve.sample, concordia-rig/engine.BoundRig.animatable_controls, concordia-rig/engine.BoundRig.solve, concordia-scene.Transform.default, within_pose_tolerance]
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 229
+@source_line 272
 
 ---
 
@@ -1383,7 +1414,7 @@
 @sig (skeleton: Skeleton, want: Pose, got: Pose) -> bool
 @calls [concordia-anim.Skeleton.model_space, concordia-anim.matrix_transform]
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 261
+@source_line 304
 
 ---
 
@@ -1392,7 +1423,7 @@
 @sig (controls: impl Iterator[Item=(str, Value)]) -> dict[str, f32]
 @calls [concordia-rig/engine.control_keys]
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 274
+@source_line 317
 
 ---
 
@@ -1400,7 +1431,7 @@
 @purpose How far `v` is from `base`; angles in degrees compare across whole turns
 @sig (v: f32, base: f32, angle: bool) -> f32
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 283
+@source_line 326
 
 ---
 
@@ -1408,14 +1439,14 @@
 @purpose Shifts each angle (degrees) by whole turns to the one nearest the angle before it
 @sig (values: [f32]) -> None
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 293
+@source_line 336
 
 ---
 
 @fn check_tolerance
 @sig (tolerance: f32) -> None ! BakeError
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 301
+@source_line 344
 
 ---
 
@@ -1424,7 +1455,7 @@
 @sig (skeleton: Skeleton, poses: [Pose]) -> dict[str, BoneTrack]
 @calls [concordia-anim.Skeleton.rest_pose, concordia-anim.Skeleton.joints, moved]
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 349
+@source_line 392
 
 ---
 
@@ -1432,7 +1463,7 @@
 @purpose Bone `j`'s part `get` in every pose, or nothing when every pose keeps its `rest` bits
 @sig [const N: usize](poses: [Pose], rest: Transform, j: usize, get: fn(Transform) -> [f32; N]) -> [f32]
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 366
+@source_line 409
 
 ---
 
