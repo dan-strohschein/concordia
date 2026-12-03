@@ -135,8 +135,10 @@ pub struct NodeReport {
     pub restart_in: Option<f32>,
     /// One-shots: fading out on request.
     pub fading_out: bool,
-    /// State machines: the `Auto` advance expressions the last tick evaluated.
+    /// State machines: the `Auto` advance expressions the last tick evaluated, in order.
     pub expressions: Vec<ExpressionReport>,
+    /// State machines: transitions taken on one tick at most.
+    pub max_transitions_per_tick: Option<u32>,
 }
 
 /// One state machine transition's advance expression, as the last tick evaluated it.
@@ -383,6 +385,10 @@ fn node_report(
         expressions: match node {
             Node::Machine(m) => expression_reports(m, &state),
             _ => Vec::new(),
+        },
+        max_transitions_per_tick: match node {
+            Node::Machine(m) => Some(m.max_transitions),
+            _ => None,
         },
     }
 }

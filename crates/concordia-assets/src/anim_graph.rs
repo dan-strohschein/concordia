@@ -228,6 +228,11 @@ fn one_second() -> f32 {
     1.0
 }
 
+/// Unreal's default for "Max Transitions Per Frame".
+fn three() -> u32 {
+    3
+}
+
 /// One node of a graph; other nodes and parameters are named.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
@@ -357,6 +362,10 @@ pub enum AnimNode {
         /// The transitions, in priority order within equal priorities.
         #[serde(default)]
         transitions: Vec<StateTransition>,
+        /// Transitions taken on one tick at most, a chain ending at one that starts a cross-fade
+        /// (Unreal's "Max Transitions Per Frame"; ≥ 1; version 1 machines take 1).
+        #[serde(default = "three")]
+        max_transitions_per_tick: u32,
     },
 }
 
@@ -615,7 +624,16 @@ impl AnimGraph {
                 states,
                 start,
                 transitions,
-            } => self.check_machine(name, states, start, transitions),
+                max_transitions_per_tick,
+            } => {
+                if *max_transitions_per_tick == 0 {
+                    return Err(node_error(
+                        name,
+                        "max_transitions_per_tick 0 must be at least 1",
+                    ));
+                }
+                self.check_machine(name, states, start, transitions)
+            }
             _ => self.check_simple(node).map_err(|r| node_error(name, r)),
         }
     }

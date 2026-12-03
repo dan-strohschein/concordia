@@ -202,6 +202,7 @@ fn locomotion(clip: &AssetRef) -> AnimGraph {
                         trigger_time: None,
                     },
                 ],
+                max_transitions_per_tick: 1,
             },
         ),
     ];

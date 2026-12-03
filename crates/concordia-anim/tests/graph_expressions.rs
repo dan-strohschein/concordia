@@ -103,6 +103,7 @@ fn graph(transitions: Vec<StateTransition>) -> AnimGraph {
                 .collect(),
             start: "idle".into(),
             transitions,
+            max_transitions_per_tick: 1,
         },
     );
     g

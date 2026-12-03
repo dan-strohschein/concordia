@@ -163,6 +163,7 @@ fn character() -> AnimGraph {
                         trigger_time: None,
                     },
                 ],
+                max_transitions_per_tick: 3,
             },
         ),
     ] {
@@ -900,4 +901,18 @@ fn transition_extras_are_validated_naming_the_node_and_input() {
         assert_eq!(e.node(), Some("pick"), "{e}");
         assert!(e.to_string().contains("version: 2"), "{e}");
     }
+}
+
+#[test]
+fn max_transitions_per_tick_must_be_at_least_one() {
+    let e = invalid(|g| {
+        if let AnimNode::StateMachine {
+            max_transitions_per_tick,
+            ..
+        } = node_mut(g, "moves")
+        {
+            *max_transitions_per_tick = 0;
+        }
+    });
+    names(&e, "moves", &["max_transitions_per_tick", "at least 1"]);
 }

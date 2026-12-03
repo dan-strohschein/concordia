@@ -1082,10 +1082,14 @@ fn fixture_character_plays_its_states_through_the_graph() {
     let v1: String = canonical
         .lines()
         .filter(|l| {
-            let field = l.trim_start();
-            !field.starts_with("break_loop_at_end:")
-                && field != "trigger_time: None,"
-                && l.trim() != "version: 2,"
+            let l = l.trim_start();
+            let v2 = [
+                "break_loop_at_end:",
+                "expression:",
+                "max_transitions_per_tick:",
+            ];
+            !v2.iter().any(|f| l.starts_with(f)) && l != "trigger_time: None,"
+                && l != "version: 2,"
         })
         .map(|l| format!("{l}\n"))
         .collect();
@@ -1769,6 +1773,10 @@ fn division_by_zero_is_false_and_reported_by_inspect() {
     stage.ok("sim.step", json!({"ticks": 2}));
     let seen = machine(&mut stage);
     assert_eq!(seen["current"], "idle", "{seen}");
+    assert_eq!(
+        seen["max_transitions_per_tick"], 3,
+        "Unreal's default: {seen}"
+    );
     assert_eq!(
         seen["expressions"],
         json!([{

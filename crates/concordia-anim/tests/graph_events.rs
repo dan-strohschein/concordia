@@ -309,6 +309,7 @@ fn events_from_clips_inside_graphs_follow_the_refined_rule() {
                             trigger_time: None,
                         },
                     ],
+                    max_transitions_per_tick: 1,
                 },
             ),
         ],

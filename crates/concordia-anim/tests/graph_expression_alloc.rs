@@ -182,6 +182,7 @@ fn a_machine_taking_expression_transitions_allocates_nothing_per_tick() {
                 auto("idle", "run", "speed > 1 && 10 / stance > 1"),
                 auto("run", "idle", "speed <= 1 || stance == 0"),
             ],
+            max_transitions_per_tick: 1,
         },
     );
     let skeleton = Skeleton::new(vec![joint("hip", None, Vec3::ZERO)]).unwrap();

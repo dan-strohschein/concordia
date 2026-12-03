@@ -144,6 +144,8 @@ pub(crate) struct Machine {
     pub(crate) edges: Vec<Edge>,
     /// Edge indices by (priority, file order): the order travel and `Auto` try them in.
     pub(crate) by_priority: Vec<u32>,
+    /// Transitions taken on one tick at most (≥ 1).
+    pub(crate) max_transitions: u32,
 }
 
 /// A bound transition between state indices.
@@ -412,7 +414,12 @@ fn bind_node(
             states,
             start,
             transitions,
-        } => Node::Machine(machine(states, start, transitions, index, parameters)?),
+            max_transitions_per_tick,
+        } => {
+            let mut m = machine(states, start, transitions, index, parameters)?;
+            m.max_transitions = (*max_transitions_per_tick).max(1);
+            Node::Machine(m)
+        }
     })
 }
 
@@ -496,5 +503,6 @@ fn machine(
         states: names,
         edges,
         by_priority,
+        max_transitions: 1,
     })
 }

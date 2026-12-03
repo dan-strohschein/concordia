@@ -128,7 +128,7 @@
           "type": "boolean"
         },
         "expressions": {
-          "description": "State machine: the advance expressions of the `Auto` transitions out of the state the\nlast tick started in, in transition order.",
+          "description": "State machine: the advance expressions of the `Auto` transitions out of each state the last\ntick considered, in the order evaluated.",
           "items": {
             "$ref": "#/$defs/ExpressionResult"
           },

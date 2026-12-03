@@ -90,8 +90,8 @@ pub struct NodeState {
     pub position: f32,
     /// State machine: seconds left in the current state's cycle last tick (none before it plays).
     pub remaining: Option<f32>,
-    /// State machine: the advance expressions of the `Auto` transitions out of the state the
-    /// last tick started in, in transition order.
+    /// State machine: the advance expressions of the `Auto` transitions out of each state the last
+    /// tick considered, in the order evaluated.
     pub expressions: Vec<ExpressionResult>,
 }
 

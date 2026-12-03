@@ -638,10 +638,7 @@ impl<'a> Eval<'a> {
         out: &mut Pose,
     ) -> Playback {
         self.request_travel(n, m, state);
-        self.advance_expressions(m, &mut state[n]);
-        if let Some(e) = self.choose(m, &mut state[n]) {
-            self.take(n, m, e, state);
-        }
+        self.transitions(n, m, state);
         let current = m.nodes[state[n].current as usize];
         let destination = self.mark();
         let playback = self.node(current, dt, state, out);
@@ -687,11 +684,27 @@ impl<'a> Eval<'a> {
         }
     }
 
-    /// Evaluates the advance expression of every `Auto` transition out of the current state into
-    /// `s.expressions` (an error is false for this tick). Reuses the list, so allocates nothing
-    /// once warm.
-    fn advance_expressions(&self, m: &Machine, s: &mut NodeState) {
-        s.expressions.clear();
+    /// Takes up to `m.max_transitions` transitions in a chain, stopping after one that starts a
+    /// cross-fade (Unreal's "Max Transitions Per Frame").
+    fn transitions(&self, n: usize, m: &Machine, state: &mut [NodeState]) {
+        state[n].expressions.clear();
+        for _ in 0..m.max_transitions {
+            let hop = self.advance_expressions(m, &mut state[n]);
+            let Some(e) = self.choose(m, &mut state[n], hop) else {
+                return;
+            };
+            self.take(n, m, e, state);
+            if state[n].previous.is_some() {
+                return;
+            }
+        }
+    }
+
+    /// Appends the advance expression of every `Auto` transition out of the current state to
+    /// `s.expressions` (an error is false for this tick); returns where this state's results start.
+    /// The list is reused, so allocates nothing once warm.
+    fn advance_expressions(&self, m: &Machine, s: &mut NodeState) -> usize {
+        let hop = s.expressions.len();
         let params = self.params();
         for (e, edge) in m.edges.iter().enumerate() {
             let Some(expression) = &edge.expression else {
@@ -707,11 +720,12 @@ impl<'a> Eval<'a> {
                 error: outcome.err().map(ExpressionError::from),
             });
         }
+        hop
     }
 
     /// The transition to take this tick: the next travel step, else the first `Auto` one whose
-    /// condition and expression hold; switch modes permitting.
-    fn choose(&self, m: &Machine, s: &mut NodeState) -> Option<u32> {
+    /// condition and expression (in `s.expressions[hop..]`) hold; switch modes permitting.
+    fn choose(&self, m: &Machine, s: &mut NodeState, hop: usize) -> Option<u32> {
         let last = Playback {
             ended: s.ended,
             looping: s.looping,
@@ -735,7 +749,7 @@ impl<'a> Eval<'a> {
             edge.from == s.current
                 && edge.advance == AdvanceMode::Auto
                 && edge.condition.as_deref().is_none_or(|c| self.condition(c))
-                && (edge.expression.is_none() || expression_held(&s.expressions, *e))
+                && (edge.expression.is_none() || expression_held(&s.expressions[hop..], *e))
                 && allowed(edge)
         })
     }

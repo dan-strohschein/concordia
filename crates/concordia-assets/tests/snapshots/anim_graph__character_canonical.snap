@@ -43,6 +43,7 @@ AnimGraph(
             looping: true,
         ),
         "moves": StateMachine(
+            max_transitions_per_tick: 3,
             start: "ground",
             states: {
                 "air": "fall",

@@ -302,7 +302,7 @@ expression: result_schema(&method)
           "description": "TimeSeek nodes: a seek fires the events it passes (false: it teleports)."
         },
         "expressions": {
-          "description": "State machines: the `Auto` advance expressions the last tick evaluated.",
+          "description": "State machines: the `Auto` advance expressions the last tick evaluated, in order.",
           "items": {
             "$ref": "#/$defs/ExpressionReport"
           },
@@ -325,6 +325,19 @@ expression: result_schema(&method)
         "kind": {
           "description": "Its kind: Clip, Blend2, BlendN, OneShot, TimeScale, TimeSeek, Transition or StateMachine.",
           "type": "string"
+        },
+        "max_transitions_per_tick": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "description": "State machines: transitions taken on one tick at most."
         },
         "name": {
           "description": "Its name.",
