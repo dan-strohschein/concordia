@@ -336,6 +336,138 @@ fn two_bone_pole_on_the_line_after_rounding_is_degenerate() {
     assert!((lower - 0.42).abs() < 1e-5, "lower bone {lower}");
 }
 
+#[test]
+fn two_bone_straight_chain_with_rounding_noise_swings_without_twist() {
+    // 12.5: a straight chain turned through matrices keeps a rounding residue across its line.
+    // That residue is no bend plane: the solve must swing the chain as if it were straight,
+    // or the twist it adds follows the noise (a backward-then-forward round trip turned a thigh
+    // by up to half a turn).
+    let (root, mid, tip) = (
+        Vec3::new(0.1, 0.92, 0.0),
+        Vec3::new(0.1, 0.5, 0.0),
+        Vec3::new(0.1, 0.08, 0.0),
+    );
+    let target = root + Vec3::new(0.0, -0.25, 0.0);
+    let pole = root + Vec3::new(0.0, 0.0, 0.1);
+    let straight = two_bone(joint(root), joint(mid), joint(tip), target, pole, 1.0).unwrap();
+    for noise in [
+        Vec3::new(3e-8, 0.0, 0.0),
+        Vec3::new(0.0, 0.0, -2e-8),
+        Vec3::new(4e-8, 0.0, 4e-8),
+    ] {
+        let noisy = two_bone(
+            joint(root),
+            joint(mid + noise),
+            joint(tip),
+            target,
+            pole,
+            1.0,
+        )
+        .unwrap();
+        let twist = (straight.root_rotation.inverse() * noisy.root_rotation)
+            .xyz()
+            .length()
+            .atan2(
+                (straight.root_rotation.inverse() * noisy.root_rotation)
+                    .w
+                    .abs(),
+            )
+            * 2.0;
+        assert!(
+            twist < 1e-4,
+            "noise {noise}: the root turned {twist} rad more"
+        );
+    }
+}
+
+/// The angle between two rotations, accurate near 0.
+fn turn_between(a: Quat, b: Quat) -> f32 {
+    let d = a.inverse() * b;
+    2.0 * d.xyz().length().atan2(d.w.abs())
+}
+
+/// The mannequin's leg scaled by `scale`, its mid joint moved off the line by `bend` (relative to
+/// the bones' length) along +X, solved toward a target and pole scaled the same way.
+fn scaled_leg(scale: f32, bend: f32) -> concordia_rig::solve::ik::TwoBoneResult {
+    let root = Vec3::new(0.1, 0.92, 0.0) * scale;
+    let mid = Vec3::new(0.1 + 0.42 * bend, 0.5, 0.0) * scale;
+    let tip = Vec3::new(0.1, 0.08, 0.0) * scale;
+    let target = root + Vec3::new(0.0, -0.25, 0.1) * scale;
+    let pole = root + Vec3::new(0.0, 0.0, 0.3) * scale;
+    two_bone(joint(root), joint(mid), joint(tip), target, pole, 1.0).unwrap()
+}
+
+#[test]
+fn two_bone_straight_threshold_is_relative_to_the_bones() {
+    // 12.5 mutation follow-up: the same shapes at 1 mm, 1 m and 1 km solve to the same
+    // rotations. Noise of 3e-8 of a bone is no plane; a bend of 1e-4 of a bone is one, and its
+    // plane is turned onto the pole's (a quarter turn here), which a straight chain never is.
+    let at_one = scaled_leg(1.0, 3e-8);
+    let bent = scaled_leg(1.0, 1e-4);
+    let straight = scaled_leg(1.0, 0.0);
+    assert!(
+        turn_between(at_one.root_rotation, straight.root_rotation) < 1e-5,
+        "noise is no plane"
+    );
+    assert!(
+        turn_between(bent.root_rotation, straight.root_rotation) > 1.0,
+        "a small genuine bend is a plane, and its twist follows the pole"
+    );
+    for scale in [1e-3, 1e3] {
+        for (bend, want) in [(3e-8, &straight), (1e-4, &bent)] {
+            let got = scaled_leg(scale, bend);
+            let off = turn_between(got.root_rotation, want.root_rotation);
+            assert!(
+                off < 1e-3,
+                "scale {scale}, bend {bend}: {off} rad from the 1 m solve"
+            );
+        }
+    }
+}
+
+#[test]
+fn two_bone_solved_straight_chain_swings_without_twist() {
+    // 12.5 mutation follow-up: a target beyond reach solves to a straight chain whose cross is a
+    // rounding residue; that is no plane either, so a bent input only swings (no twist toward
+    // the noise).
+    let (root, mid, tip) = (
+        Vec3::new(0.1, 0.92, 0.0),
+        Vec3::new(0.1, 0.5, 0.2),
+        Vec3::new(0.1, 0.08, 0.0),
+    );
+    let mut noisy = 0;
+    for k in 0..64 {
+        let a = k as f32 * 0.37;
+        let dir = Vec3::new(a.cos() * 0.6, -1.0, a.sin() * 0.6).normalize();
+        let target = root + dir * 2.0;
+        let solved = two_bone(
+            joint(root),
+            joint(mid),
+            joint(tip),
+            target,
+            root + Vec3::Z,
+            1.0,
+        )
+        .unwrap();
+        let (up, low) = (
+            solved.mid_position - root,
+            solved.tip_position - solved.mid_position,
+        );
+        let cross = up.cross(low).length();
+        if cross > 1e-6 * up.length() * low.length() {
+            continue;
+        }
+        noisy += usize::from(cross > 0.0);
+        let swing = Quat::from_rotation_arc((mid - root).normalize(), up.normalize());
+        let off = turn_between(solved.root_rotation, swing);
+        assert!(
+            off < 1e-4,
+            "target {target}: twisted {off} rad beyond the swing"
+        );
+    }
+    assert!(noisy > 0, "some solved chains carry a rounding residue");
+}
+
 fn arb_degenerate_point() -> impl Strategy<Value = Vec3> {
     let coord = prop_oneof![
         Just(0.0f32),

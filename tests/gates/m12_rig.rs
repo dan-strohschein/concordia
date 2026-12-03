@@ -4,8 +4,9 @@
 //! Written at 12.0a as shells: the scenes load and every character binds (passing), and each item
 //! asserts what it still lacks (methods, rig, clip and pose files, goldens), so it fails naming the
 //! missing piece. 12.15 replaces each shell's body with the item's checks. The file names the
-//! items expect (`rigs/<character>.rig.ron`, `clips/wave.clip.ron`, `poses/hand.poselib.ron`) are
-//! 12.0a's proposal; the steps that create them may rename them here.
+//! items expect (`clips/wave.clip.ron`, `poses/hand.poselib.ron`) are 12.0a's proposal; the steps
+//! that create them may rename them here. Rigs live in `assets/anim/rigs/` (12.5), the folder
+//! `concordia new` makes for them.
 
 use concordia_tests::rig_gate::{
     GateScene, RigGate, SCENES, missing_files, missing_repo_files, require,
@@ -14,10 +15,10 @@ use serde_json::{Value, json};
 
 /// The rig files items 1–4 and 9 need, one per character.
 const RIGS: [&str; 4] = [
-    "rigs/mannequin.rig.ron",
-    "rigs/strider.rig.ron",
-    "rigs/reed.rig.ron",
-    "rigs/crane.rig.ron",
+    "assets/anim/rigs/mannequin.rig.ron",
+    "assets/anim/rigs/strider.rig.ron",
+    "assets/anim/rigs/reed.rig.ron",
+    "assets/anim/rigs/crane.rig.ron",
 ];
 
 /// The entity of `scene`'s first skinned row.
@@ -103,7 +104,7 @@ fn m12_rig_forward_and_backward_round_trip_on_the_mannequin() {
     require(
         "3 (setup and backward solve; 12.5)",
         &gate.missing_methods(&["rig.evaluate"]),
-        &missing_files(&["rigs/mannequin.rig.ron"]),
+        &missing_files(&["assets/anim/rigs/mannequin.rig.ron"]),
     );
 }
 
@@ -113,7 +114,10 @@ fn m12_rig_forward_and_backward_round_trip_on_the_mannequin() {
 fn m12_rig_strider_is_deterministic_and_the_reed_changes_no_hash() {
     let gate = RigGate::open();
     let manifest = std::fs::read_to_string(gate.root().join("concordia.toml")).unwrap();
-    let mut files = missing_files(&["rigs/strider.rig.ron", "rigs/reed.rig.ron"]);
+    let mut files = missing_files(&[
+        "assets/anim/rigs/strider.rig.ron",
+        "assets/anim/rigs/reed.rig.ron",
+    ]);
     if !manifest.lines().any(|l| l.trim() == "[rig]") {
         files.push("concordia.toml [rig] (12.6b)");
     }
@@ -138,7 +142,10 @@ fn m12_rig_authoring_session_is_journaled_and_undoes_byte_identical() {
             "anim.key_get",
             "anim.key_delete",
         ]),
-        &missing_files(&["rigs/mannequin.rig.ron", "poses/hand.poselib.ron"]),
+        &missing_files(&[
+            "assets/anim/rigs/mannequin.rig.ron",
+            "poses/hand.poselib.ron",
+        ]),
     );
 }
 

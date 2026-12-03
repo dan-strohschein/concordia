@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::format::Rig;
 use crate::unit::{BuiltinUnits, UnitCatalog};
 
+mod backward;
 mod checks;
 pub(crate) mod types;
 
@@ -39,6 +40,8 @@ pub enum RigDiagnosticKind {
     Cycle,
     /// A literal outside the range the unit allows, or a malformed list.
     Range,
+    /// A warning (12.5): a control the forward event uses that no backward unit writes.
+    NotWrittenBackward,
 }
 
 /// One problem in a rig: where (a JSON Pointer), what, and how to fix it.
@@ -122,6 +125,14 @@ pub fn validate_with(
     checker.events(&mut out);
     checker.unit_cycles(&mut out);
     checker.space_cycles(&mut out);
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    out
+}
+
+/// Warnings that don't make `rig` invalid (12.5): each control the forward event uses that no
+/// unit in the backward event writes, sorted by path.
+pub fn warnings(rig: &Rig, units: &dyn UnitCatalog) -> Vec<RigDiagnostic> {
+    let mut out = backward::not_written_backward(rig, &Types::new(rig, units));
     out.sort_by(|a, b| a.path.cmp(&b.path));
     out
 }

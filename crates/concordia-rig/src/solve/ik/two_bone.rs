@@ -154,8 +154,8 @@ fn frame_delta(old_upper: Vec3, old_lower: Vec3, new_upper: Vec3, new_lower: Vec
     );
     let swing = Quat::from_rotation_arc(from, to);
     let normals = (
-        old_upper.cross(old_lower).try_normalize(),
-        new_upper.cross(new_lower).try_normalize(),
+        plane_normal(old_upper, old_lower),
+        plane_normal(new_upper, new_lower),
     );
     let (Some(old_normal), Some(new_normal)) = normals else {
         return swing;
@@ -165,6 +165,15 @@ fn frame_delta(old_upper: Vec3, old_lower: Vec3, new_upper: Vec3, new_lower: Vec
         .dot(carried.cross(new_normal))
         .atan2(carried.dot(new_normal));
     Quat::from_axis_angle(to, twist) * swing
+}
+
+/// The unit normal of the plane two bones span; none for a straight chain, where the cross is
+/// only a rounding residue (relative to the bones' lengths).
+fn plane_normal(upper: Vec3, lower: Vec3) -> Option<Vec3> {
+    let cross = upper.cross(lower);
+    (cross.length() > EPSILON * upper.length() * lower.length())
+        .then(|| cross.try_normalize())
+        .flatten()
 }
 
 /// The fallback for a zero-length bone: the other bone points at the target from where it starts.

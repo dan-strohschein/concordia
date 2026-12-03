@@ -21,7 +21,7 @@ fn m12_rig_perf_scale_is_judged() {
         "crates/concordia-rig/benches/BASELINE.md",
         "tests/perf/m12_rig_gaps.ron",
     ]);
-    files.extend(missing_files(&["rigs/mannequin.rig.ron"]));
+    files.extend(missing_files(&["assets/anim/rigs/mannequin.rig.ron"]));
     require(
         "8 (scale; 12.0b measures, 12.6b runs the crowd)",
         &gate.missing_methods(&["rig.evaluate"]),

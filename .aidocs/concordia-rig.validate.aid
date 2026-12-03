@@ -298,6 +298,75 @@
 
 ---
 
+@fn not_written_backward
+@purpose One warning per control the forward event reads and no backward unit writes, naming the forward units that read it
+@sig (rig: Rig, types: Types) -> [RigDiagnostic]
+@calls [written_by, readers, warning]
+@source_file crates/concordia-rig/src/validate/backward.rs
+@source_line 15
+
+---
+
+@fn written_by
+@purpose The controls the mutating units of `event` write
+@sig (rig: Rig, types: Types, event: [str]) -> set[str]
+@calls [Types.descriptor, concordia-rig.UnitDescriptor.is_pure, fields]
+@source_file crates/concordia-rig/src/validate/backward.rs
+@source_line 25
+
+---
+
+@fn readers
+@purpose Each control the forward event reads (through pure units and control spaces too), with the listed forward units that...
+@sig (rig: Rig, types: Types) -> dict[str, [str]]
+@calls [reads, with_spaces]
+@source_file crates/concordia-rig/src/validate/backward.rs
+@source_line 52
+
+---
+
+@fn reads
+@purpose The controls `unit` reads: its control inputs, its control fields if it is pure (a pure unit only reads), and what...
+@sig (rig: Rig, types: Types, unit: Unit, pure: bool, read: set[str], seen: set[str]) -> None
+@calls [Types.descriptor, fields, as_input, control]
+@source_file crates/concordia-rig/src/validate/backward.rs
+@source_line 74
+
+---
+
+@fn control
+@purpose `name` as the rig's own key, if it is a control
+@sig (rig: Rig, name: str) -> str?
+@source_file crates/concordia-rig/src/validate/backward.rs
+@source_line 111
+
+---
+
+@fn with_spaces
+@purpose `read` plus every control their spaces sit in, transitively
+@sig (rig: Rig, read: set[str]) -> set[str]
+@calls [control]
+@source_file crates/concordia-rig/src/validate/backward.rs
+@source_line 116
+
+---
+
+@fn warning
+@sig (rig: Rig, types: Types, control: str, units: [str]) -> RigDiagnostic
+@calls [Types.descriptor, concordia-rig.RigDiagnostic.new, pointer_token, concordia-rig.RigDiagnostic.suggesting]
+@source_file crates/concordia-rig/src/validate/backward.rs
+@source_line 130
+
+---
+
+@fn pointer_token
+@purpose `token` escaped for a JSON Pointer
+@sig (token: str) -> str
+@source_file crates/concordia-rig/src/validate/backward.rs
+@source_line 162
+
+---
+
 @fn unknown
 @purpose An unknown name, with the nearest known one
 @sig (what: str, name: str, known: impl IntoIterator[Item=str], at: str) -> RigDiagnostic

@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 41db8169f2e57f3ce5eefe1d9a4c573d0c777829ef9b03ce842e7a480921669f # shrinks to d = Drive { pelvis_offset: Vec3(0.0, 0.0, 0.0), pelvis_turn: Vec3(0.0, 0.0, 0.0), arms: [Vec3(0.0, 0.0, 0.0), Vec3(0.0, 0.0, 0.0), Vec3(0.0, 0.0, 0.0), Vec3(0.0, 0.0, 0.0)], legs: [Leg { toward: Vec3(0.0, 0.0, 0.5502761), reach: 0.3, foot_turn: Vec3(0.0, 0.0, 0.0), pole_along: 0.0, pole_off: 0.1, pole_angle: 0.0 }, Leg { toward: Vec3(0.0, 0.0, -0.99155456), reach: 0.3, foot_turn: Vec3(0.0, 0.0, 0.0), pole_along: 0.0, pole_off: 0.1, pole_angle: 0.0 }] }

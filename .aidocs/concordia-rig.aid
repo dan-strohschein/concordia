@@ -561,20 +561,20 @@
 @kind enum
 @purpose Which of a rig's event lists to run
 @variants
-  | Setup — Once when the rig binds (12.5 runs it at bind)
+  | Setup — Once when the rig binds: its control values become the initial values (12.5).
   | Forward — Every evaluation: controls → bones
   | Backward — Bones → controls (12.5).
 @methods index
 @implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
 @source_file crates/concordia-rig/src/program.rs
-@source_line 36
+@source_line 38
 
 ---
 
 @fn RigEvent.index
 @sig (self) -> usize
 @source_file crates/concordia-rig/src/program.rs
-@source_line 49
+@source_line 51
 
 ---
 
@@ -589,10 +589,10 @@
   registers: [Value]
   events: [[usize]; 3]
   binds_offsets: bool
-@methods fmt, frame, evaluate, order, control, param, unit_name, skeleton
+@methods fmt, run_setup, frame, evaluate, controls, backward, forward, order, control, param, unit_name, skeleton
 @implements [Debug]
 @source_file crates/concordia-rig/src/program.rs
-@source_line 55
+@source_line 57
 
 ---
 
@@ -600,7 +600,16 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Debug
 @source_file crates/concordia-rig/src/program.rs
-@source_line 66
+@source_line 68
+
+---
+
+@fn RigProgram.run_setup
+@purpose Runs the setup event over the rest pose and keeps the control values it leaves as every frame's initial values...
+@sig (mut self) -> None
+@calls [concordia-rig/program.RigFrame.new, RigProgram.evaluate, concordia-rig/program.RigFrame.control_values]
+@source_file crates/concordia-rig/src/program.rs
+@source_line 115
 
 ---
 
@@ -609,7 +618,7 @@
 @sig (self) -> RigFrame
 @calls [concordia-rig/program.RigFrame.new, RigProgram.evaluate]
 @source_file crates/concordia-rig/src/program.rs
-@source_line 113
+@source_line 138
 
 ---
 
@@ -618,7 +627,34 @@
 @sig (self, event: RigEvent, frame: RigFrame) -> None ! RigError
 @calls [concordia-rig/program.RigFrame.belongs_to, concordia-rig/program.RigFrame.begin, RigEvent.index, concordia-rig/program.RigFrame.enter, concordia-rig/unit.RigUnit.evaluate]
 @source_file crates/concordia-rig/src/program.rs
-@source_line 131
+@source_line 156
+
+---
+
+@fn RigProgram.controls
+@purpose The controls' values after setup (their initial values), each in its own space
+@sig (self) -> Controls
+@calls [concordia-rig/program.Controls.new]
+@source_file crates/concordia-rig/src/program.rs
+@source_line 174
+
+---
+
+@fn RigProgram.backward
+@purpose The control values the backward event computes from `pose` (local transforms, one per bone), starting from the setup...
+@sig (self, pose: Pose) -> Controls ! RigError
+@calls [RigProgram.frame, concordia-rig/program.RigFrame.set_pose, RigProgram.evaluate, concordia-rig/program.RigFrame.control_values, concordia-rig/program.Controls.new]
+@source_file crates/concordia-rig/src/program.rs
+@source_line 181
+
+---
+
+@fn RigProgram.forward
+@purpose The pose the forward event solves from the rest pose with `controls`, with the world at the origin
+@sig (self, controls: Controls) -> Pose ! RigError
+@calls [concordia-rig/program.Controls.belongs_to, RigProgram.frame, concordia-rig/program.RigFrame.set_control_values, concordia-rig/program.Controls.values, RigProgram.evaluate, concordia-rig/program.RigFrame.pose]
+@source_file crates/concordia-rig/src/program.rs
+@source_line 191
 
 ---
 
@@ -627,7 +663,7 @@
 @sig (self, event: RigEvent) -> impl Iterator[Item=str]
 @calls [RigEvent.index]
 @source_file crates/concordia-rig/src/program.rs
-@source_line 149
+@source_line 202
 
 ---
 
@@ -636,7 +672,7 @@
 @sig (self, name: str) -> ControlSlot?
 @calls [concordia-rig/program.Binding.control]
 @source_file crates/concordia-rig/src/program.rs
-@source_line 156
+@source_line 209
 
 ---
 
@@ -645,7 +681,7 @@
 @sig (self, name: str) -> ParamSlot?
 @calls [concordia-rig/program.Binding.param]
 @source_file crates/concordia-rig/src/program.rs
-@source_line 161
+@source_line 214
 
 ---
 
@@ -653,7 +689,7 @@
 @purpose The name of unit `index` (as `SolverStats::unit` gives it)
 @sig (self, index: u32) -> str?
 @source_file crates/concordia-rig/src/program.rs
-@source_line 166
+@source_line 219
 
 ---
 
@@ -661,7 +697,7 @@
 @purpose The skeleton the program is bound to
 @sig (self) -> Skeleton
 @source_file crates/concordia-rig/src/program.rs
-@source_line 171
+@source_line 224
 
 ---
 
@@ -881,9 +917,10 @@
   | DuplicateInEvent — A unit listed twice in one event
   | Cycle — Pure units whose outputs feed each other, or controls in each other's space
   | Range — A literal outside the range the unit allows, or a malformed list
+  | NotWrittenBackward — A warning (12.5): a control the forward event uses that no backward unit writes
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 21
+@source_line 22
 
 ---
 
@@ -898,7 +935,7 @@
 @methods new, suggesting
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 46
+@source_line 49
 
 ---
 
@@ -906,7 +943,7 @@
 @purpose A diagnostic with no suggestion
 @sig (kind: RigDiagnosticKind, path: impl Into[str], message: impl Into[str]) -> RigDiagnostic
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 59
+@source_line 62
 
 ---
 
@@ -914,7 +951,7 @@
 @purpose The same diagnostic with `suggestion`
 @sig (self, suggestion: str?) -> RigDiagnostic
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 73
+@source_line 76
 
 ---
 
@@ -926,7 +963,7 @@
 @methods new, contains, names
 @implements [Debug, Clone, PartialEq, Eq, Default]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 81
+@source_line 84
 
 ---
 
@@ -934,7 +971,7 @@
 @purpose The bones named `names`
 @sig [S: Into[str]](names: impl IntoIterator[Item=S]) -> BoneSet
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 85
+@source_line 88
 
 ---
 
@@ -942,7 +979,7 @@
 @purpose Whether it has bone `name`
 @sig (self, name: str) -> bool
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 90
+@source_line 93
 
 ---
 
@@ -950,7 +987,7 @@
 @purpose Every bone name, sorted
 @sig (self) -> impl Iterator[Item=str]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 95
+@source_line 98
 
 ---
 
@@ -1075,9 +1112,9 @@
 @fn compile
 @purpose Binds `rig` to `skeleton`: validates it (bones included), resolves names to slots, builds every unit (custom ones...
 @sig (rig: Rig, skeleton: Skeleton, units: dyn UnitCatalog) -> RigProgram ! RigError
-@calls [BoneSet.new, concordia-anim.Skeleton.joints, validate_with, concordia-rig/program.Binding.new, concordia-rig/program.build]
+@calls [BoneSet.new, concordia-anim.Skeleton.joints, validate_with, concordia-rig/program.Binding.new, concordia-rig/program.build, RigProgram.run_setup]
 @source_file crates/concordia-rig/src/program.rs
-@source_line 79
+@source_line 81
 
 ---
 
@@ -1201,7 +1238,7 @@
 @sig (rig: Rig) -> [RigDiagnostic]
 @calls [validate_with]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 101
+@source_line 104
 
 ---
 
@@ -1210,7 +1247,16 @@
 @sig (rig: Rig, bones: BoneSet?, units: dyn UnitCatalog) -> [RigDiagnostic]
 @calls [concordia-rig/validate.Types.new, concordia-rig/validate.Checker.names, concordia-rig/validate.Checker.params, concordia-rig/validate.Checker.controls, concordia-rig/validate.Checker.units, concordia-rig/validate.Checker.events, concordia-rig/validate.Checker.unit_cycles, concordia-rig/validate.Checker.space_cycles]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 107
+@source_line 110
+
+---
+
+@fn warnings
+@purpose Warnings that don't make `rig` invalid (12.5): each control the forward event uses that no unit in the backward...
+@sig (rig: Rig, units: dyn UnitCatalog) -> [RigDiagnostic]
+@calls [concordia-rig/validate.not_written_backward, concordia-rig/validate.Types.new]
+@source_file crates/concordia-rig/src/validate.rs
+@source_line 134
 
 ---
 
@@ -1219,7 +1265,7 @@
 @sig (text: str, bones: BoneSet?, units: dyn UnitCatalog) -> Rig ! [RigDiagnostic]
 @calls [read_checked, validate_with]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 130
+@source_line 141
 
 ---
 
@@ -1228,7 +1274,7 @@
 @sig (text: str, check: fn(Rig) -> [RigDiagnostic]) -> Rig ! [RigDiagnostic]
 @calls [concordia-scene.document_json, from_scene, concordia-reflect.validate_json_all, RigDiagnostic.new]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 139
+@source_line 150
 
 ---
 
@@ -1236,7 +1282,7 @@
 @sig (e: ReflectError) -> RigDiagnostic
 @calls [RigDiagnostic.new, concordia-reflect.ReflectError.path, concordia-reflect.ReflectError.problem, RigDiagnostic.suggesting, concordia-reflect.ReflectError.fix]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 164
+@source_line 175
 
 ---
 
@@ -1244,4 +1290,4 @@
 @sig (e: SceneError) -> RigDiagnostic
 @calls [RigDiagnostic.new]
 @source_file crates/concordia-rig/src/validate.rs
-@source_line 168
+@source_line 179

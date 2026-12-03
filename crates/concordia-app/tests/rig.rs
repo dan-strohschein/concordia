@@ -508,6 +508,85 @@ fn edit_world_drag_shows_the_solved_pose_without_a_play_world() {
     );
 }
 
+/// A rig whose setup places control `goal` at foot `from`'s rest transform and whose forward
+/// puts the front-right foot there (12.5).
+fn setup_rig(from: &str) -> String {
+    format!(
+        r#"Rig(version: 1, skeleton: "{SKIN}", controls: {{"goal": (value: Transform, space: Root)}}, units: {{
+            "place": SetControlFromBone(control: "goal", bone: "{from}"),
+            "plant": SetBone(bone: "leg_fr_foot", space: Component, value: Control("goal"), weight: Lit(F32(1.0)), propagate: true),
+        }}, setup: ["place"], forward: ["plant"])
+"#
+    )
+}
+
+/// Bone `bone`'s rest position in the character's space.
+fn rest_position(skeleton: &concordia_anim::Skeleton, bone: &str) -> Vec3 {
+    let j = skeleton.index_of(bone).unwrap();
+    skeleton
+        .entity_matrix(&skeleton.rest_pose(), j)
+        .unwrap()
+        .w_axis
+        .truncate()
+}
+
+#[test]
+fn setup_reruns_when_the_rig_changes_on_hot_reload() {
+    let dir = project("[assets]\n\n[anim]\n\n[rig]\n");
+    std::fs::write(dir.path().join(RIG), setup_rig("leg_fl_foot")).unwrap();
+    let rig = Arc::new(RigModule::new());
+    let assets = AssetsModule::new(dir.path())
+        .with_importer(Arc::new(concordia_import_gltf::GltfImporter))
+        .with_importer(rig.importer());
+    let mut config = EngineConfig::new(dir.path());
+    config.modules = vec![
+        Arc::new(assets),
+        Arc::new(concordia_anim::AnimModule::new()),
+        rig.clone(),
+    ];
+    config.deterministic_ids = Some(12);
+    let mut stage = Stage::open(dir, config);
+    // No controls on the instance: the rig runs with its setup values.
+    let strider = stage.ok(
+        "entity.spawn",
+        json!({"actor": ACTOR, "components": {
+            "Transform": {"translation": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+            "Skinned": {"skin": SKIN},
+            "RigInstance": {"rig": stage.rig, "mode": "Presentation"}}}),
+    )["id"]
+        .clone();
+    stage.ok("scene.info", json!({}));
+    let id: EntityId = serde_json::from_value(strider).unwrap();
+    let source = rig.pose_source();
+    let planted = |stage: &Stage, source: &dyn concordia_anim::PoseSource| {
+        let sourced = source
+            .pose(stage.engine.world(WorldSel::edit).unwrap(), id)
+            .expect("the rig poses the character");
+        let foot = sourced.skeleton.index_of("leg_fr_foot").unwrap();
+        let at = sourced
+            .skeleton
+            .entity_matrix(&sourced.pose, foot)
+            .unwrap()
+            .w_axis
+            .truncate();
+        (at, sourced.skeleton)
+    };
+    let (at, skeleton) = planted(&stage, source.as_ref());
+    let front = rest_position(&skeleton, "leg_fl_foot");
+    assert!(
+        (at - front).length() < 1e-4,
+        "setup put the goal on the front-left foot: {at} vs {front}"
+    );
+    stage.rewrite_rig(&setup_rig("leg_bl_foot"));
+    stage.ok("scene.info", json!({}));
+    let (at, _) = planted(&stage, source.as_ref());
+    let back = rest_position(&skeleton, "leg_bl_foot");
+    assert!(
+        (at - back).length() < 1e-4,
+        "the reloaded rig's setup ran again: {at} vs {back}"
+    );
+}
+
 /// A rig whose front-left foot drops onto whatever a ray straight down from above it hits.
 fn probe_rig() -> String {
     format!(

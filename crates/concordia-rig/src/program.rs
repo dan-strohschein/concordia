@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use concordia_anim::Skeleton;
+use concordia_anim::{Pose, Skeleton};
 
 use crate::format::{Rig, Unit, Value};
 use crate::unit::UnitCatalog;
@@ -15,6 +15,7 @@ use crate::validate::{BoneSet, validate_with};
 
 pub(crate) mod binding;
 mod build;
+mod controls;
 mod error;
 mod frame;
 mod pose_cache;
@@ -22,6 +23,7 @@ mod schedule;
 mod stats;
 pub(crate) mod values;
 
+pub use controls::Controls;
 pub use error::RigError;
 pub use frame::{ControlSlot, Operand, ParamSlot, Register, RigFrame};
 pub use stats::{RigStats, SolverReport, SolverStats};
@@ -34,7 +36,7 @@ use build::{Built, CompiledUnit};
 /// Which of a rig's event lists to run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum RigEvent {
-    /// Once when the rig binds (12.5 runs it at bind).
+    /// Once when the rig binds: its control values become the initial values (12.5).
     Setup,
     /// Every evaluation: controls → bones.
     Forward,
@@ -94,7 +96,7 @@ pub fn compile(
         registers,
         events,
     } = build::build(rig, &binding, units)?;
-    Ok(RigProgram {
+    let mut program = RigProgram {
         binding,
         units: compiled,
         operands,
@@ -102,10 +104,33 @@ pub fn compile(
         registers,
         events,
         binds_offsets: rig.units.values().any(Unit::maintains_offset),
-    })
+    };
+    program.run_setup();
+    Ok(program)
 }
 
 impl RigProgram {
+    /// Runs the setup event over the rest pose and keeps the control values it leaves as every
+    /// frame's initial values (12.5). Without a setup event, the file's values stay.
+    fn run_setup(&mut self) {
+        if self.events[RigEvent::Setup.index()].is_empty() {
+            return;
+        }
+        let mut frame = RigFrame::new(
+            Arc::clone(&self.binding),
+            self.registers.clone(),
+            self.units.len(),
+        );
+        // The frame is this program's own, so the evaluation can't fail.
+        let _ = self.evaluate(RigEvent::Setup, &mut frame);
+        let values = frame.control_values().to_vec();
+        drop(frame);
+        let binding = Arc::make_mut(&mut self.binding);
+        for (spec, value) in binding.controls.iter_mut().zip(values) {
+            spec.initial = value;
+        }
+    }
+
     /// A new frame for this program: the rest pose, initial controls, default parameters.
     ///
     /// Constraints that maintain their offset capture it here, at bind: a forward pass runs
@@ -143,6 +168,34 @@ impl RigProgram {
             );
         }
         Ok(())
+    }
+
+    /// The controls' values after setup (their initial values), each in its own space.
+    pub fn controls(&self) -> Controls {
+        let values = self.binding.controls.iter().map(|c| c.initial).collect();
+        Controls::new(Arc::clone(&self.binding), values)
+    }
+
+    /// The control values the backward event computes from `pose` (local transforms, one per
+    /// bone), starting from the setup values, with the world at the origin.
+    pub fn backward(&self, pose: &Pose) -> Result<Controls, RigError> {
+        let mut frame = self.frame();
+        frame.set_pose(pose)?;
+        self.evaluate(RigEvent::Backward, &mut frame)?;
+        let values = frame.control_values().to_vec();
+        Ok(Controls::new(Arc::clone(&self.binding), values))
+    }
+
+    /// The pose the forward event solves from the rest pose with `controls`, with the world at
+    /// the origin.
+    pub fn forward(&self, controls: &Controls) -> Result<Pose, RigError> {
+        if !controls.belongs_to(&self.binding) {
+            return Err(RigError::ForeignControls);
+        }
+        let mut frame = self.frame();
+        frame.set_control_values(controls.values());
+        self.evaluate(RigEvent::Forward, &mut frame)?;
+        Ok(frame.pose().clone())
     }
 
     /// The units `event` runs, in order (pure units where they are first needed).
