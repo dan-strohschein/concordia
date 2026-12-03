@@ -76,7 +76,10 @@ fn m12_gate_scenes_load_headless() {
 fn m12_rig_formats_round_trip_and_validate() {
     let gate = RigGate::open();
     let mut files = RIGS.to_vec();
-    files.extend(["assets/anim/clips/wave.clip.ron", "assets/anim/poses/hand.poselib.ron"]);
+    files.extend([
+        "assets/anim/clips/wave.clip.ron",
+        "assets/anim/poses/hand.poselib.ron",
+    ]);
     require(
         "1 (format; 12.1, 12.10a, 12.12)",
         &gate.missing_methods(&["rig.validate"]),
