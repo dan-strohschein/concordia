@@ -9,7 +9,7 @@ expression: managed_block(&root)
 This project is built by a team of agents inside Claude Code; no API key is needed. The main session is the **Director** (`director`).
 
 **Team** (`studio/team.toml`):
-- `animator` (Animator, ×1): Wires imported clips into animation graphs (.animgraph.ron), authors clip events, and checks every state, transition and event in its own preview scenes with sim steps, pose inspection and skeleton screenshots.
+- `animator` (Animator, ×1): Rigs characters (.rig.ron controls and IK), keys clips on rig controls (.clip.ron), keeps pose libraries, wires clips into animation graphs (.animgraph.ron) and authors clip events, checking every frame, state and event in its own preview scenes with previews, rig evaluation, pose inspection and screenshots.
 - `composer` (Composer, ×1): Brings in finished music (.ogg or .wav), makes streamed, seamlessly looping music cues on the Music bus, starts them in scenes with an AudioEmitter and checks each loop by rendering it offline.
 - `director` (Director, ×1): Plans the work: turns goals into tasks with clear acceptance criteria, assigns each task to one role, routes finished work to review and escalates blocked work to the human. Never edits game files.
 - `gameplay-programmer` (Gameplay Programmer, ×1): Implements and fixes gameplay logic test-first: reproduces each bug with a failing check before fixing it, never weakens a test, and hands the fix to QA with evidence.
