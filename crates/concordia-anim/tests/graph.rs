@@ -1280,7 +1280,8 @@ fn blend_playback_passes_through_like_godot() {
         amount: "amount".into(),
         filter: vec![],
     };
-    for (amount, tick) in [(0.8, 5), (0.2, 17)] {
+    // At exactly 0.5 `a` wins (`w > 0.5` picks `b`): `long` ends on tick 16.
+    for (amount, tick) in [(0.8, 5), (0.2, 17), (0.5, 17)] {
         let mut run = Run::new(&pass_through_graph(
             blend2.clone(),
             &["long", "short"],
@@ -1295,7 +1296,15 @@ fn blend_playback_passes_through_like_godot() {
         inputs: vec!["long".into(), "short".into(), "medium".into()],
         weights: vec!["w0".into(), "w1".into(), "w2".into()],
     };
-    for (weights, tick) in [([0.2, 0.5, 0.3], 5), ([0.2, 0.3, 0.5], 9)] {
+    // Equal heaviest weights: the first of them wins (`long` at 0.4/0.4/0.2, `short` at
+    // 0.2/0.4/0.4).
+    let cases = [
+        ([0.2, 0.5, 0.3], 5),
+        ([0.2, 0.3, 0.5], 9),
+        ([0.4, 0.4, 0.2], 17),
+        ([0.2, 0.4, 0.4], 5),
+    ];
+    for (weights, tick) in cases {
         let parameters = [
             ("w0", Parameter::Float(weights[0])),
             ("w1", Parameter::Float(weights[1])),
