@@ -139,6 +139,23 @@ pub struct SampleSpec {
     /// Ticks (1-based); `None` records every tick.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ticks: Option<Vec<u32>>,
+    /// Tick alignment windows for Godot's switch timing (ADR-0282 point 3); none compares tick to tick.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub align: Vec<AlignSpec>,
+}
+
+/// Godot's samples at ticks `from..=to` are compared with the engine's `lag` ticks earlier: Godot
+/// starts a switched-in input (and its cross-fade) at 0 on the switch tick, where the engine
+/// advances it by dt (ADR-0282 point 3), so after a switch Godot runs `lag` ticks behind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AlignSpec {
+    /// The first Godot tick aligned.
+    pub from: u32,
+    /// The last Godot tick aligned.
+    pub to: u32,
+    /// How many ticks Godot runs behind in the window (≥ 1, < `from`).
+    pub lag: u32,
 }
 
 /// A unit curve case: points with free tangents, sampled at `xs`.
@@ -227,6 +244,15 @@ impl GraphSpec {
     /// The bone named `name`'s index.
     pub fn bone(&self, name: &str) -> Option<usize> {
         self.skeleton.iter().position(|b| b.name == name)
+    }
+
+    /// The engine tick compared with Godot's tick `tick` (`tick` itself outside every window).
+    pub fn engine_tick(&self, tick: u32) -> u32 {
+        self.sample
+            .align
+            .iter()
+            .find(|a| (a.from..=a.to).contains(&tick))
+            .map_or(tick, |a| tick - a.lag)
     }
 
     /// Whether tick `tick` is recorded.
@@ -338,7 +364,28 @@ impl GraphSpec {
         if let Some(tick) = ticks.clone().find(|t| !(1..=self.ticks).contains(*t)) {
             return Err(format!("sample tick {tick} is outside 1..={}", self.ticks));
         }
-        Ok(())
+        self.check_align()
+    }
+
+    /// Alignment windows: inside 1..=ticks, `from ≤ to`, `1 ≤ lag < from`, not overlapping.
+    fn check_align(&self) -> Result<(), String> {
+        let mut windows = self.sample.align.clone();
+        windows.sort_by_key(|a| a.from);
+        for a in &windows {
+            if a.from > a.to || a.to > self.ticks || a.lag == 0 || a.lag >= a.from {
+                return Err(format!(
+                    "align {}..={} lag {}: needs from ≤ to ≤ {} and 1 ≤ lag < from",
+                    a.from, a.to, a.lag, self.ticks
+                ));
+            }
+        }
+        match windows.windows(2).find(|w| w[1].from <= w[0].to) {
+            Some(w) => Err(format!(
+                "align windows {}..={} and {}..={} overlap",
+                w[0].from, w[0].to, w[1].from, w[1].to
+            )),
+            None => Ok(()),
+        }
     }
 }
 

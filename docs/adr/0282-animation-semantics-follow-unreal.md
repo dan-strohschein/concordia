@@ -38,6 +38,13 @@ On being asked which engine to follow, the author ruled: **on every decision whe
 - M5's Godot importer writes Godot's settings explicitly (`break_loop_at_end: false`, linear or custom curves, `trigger_time`) wherever an imported tree depends on Godot's convention.
 - Unity and Unreal imports (M5) map onto native semantics directly.
 
+### As built (M13 13.1b)
+- **Point 1:** graph blending sums through `PoseBlend` (N-way) and `Pose::nlerp_toward` (two-way, with Blend2's filter): translation and scale are weighted sums, each quaternion is sign-aligned to the running sum and the sum normalized once; with no weight at all the first input's rotation is kept. BlendN clamps each weight to 0..1 and no longer renormalizes. `blend_transform` (rigs) stays slerp.
+- **Point 4:** `FadeCurve` gains the `EAlphaBlendOption` shapes, evaluated by `BoundFade` from the closed forms above; `Smooth` and `HermiteCubic` are the same shape. A custom curve's input and output are clamped to 0..1.
+- **Point 6:** `StateTransition.trigger_time` (version 2 only) sets the trigger; `NodeState.remaining` carries each state's time remaining from the last tick, so an `AtEnd` transition fires on the first tick where it is ≤ the trigger.
+- **Point 9:** the 2.4.3 baseline (`tests/fixtures/anim/v1-baseline`) is re-recorded. Largest per-component changes: `loops` 0.244 (AtEnd timing), `character` 0.022 (AtEnd and nlerp), `lamplighter` 0.012 and `townsfolk` 0.0008 (nlerp).
+- **The oracle:** a spec's `sample.align` compares Godot's tick t with the engine's t − lag inside a window (point 3). It aligns cases whose other inputs hold still (`switch_alignment`, `curve_fades`); where an outgoing input keeps moving through the switch, no tick lag fits, and the case stays listed. Every entry in `known_differences.ron` is now by design under a point: switch timing (3, 6), clamped amounts (2), nlerp against Godot's rest-relative slerp and unnormalized weights (1), and in `curve_fades` the overlapping one-shot fades (8) and Godot's mirrored cross-fade curve, 1 − c(1 − p) against Unreal's c(p) (4).
+
 ## Alternatives considered
 - **Follow Godot (the outline's assumption):** this would move the engine away from Unreal, which the author ruled against.
 - **Per-graph compatibility switches for each convention:** these mean two evaluator paths for every convention, and only one importer needs them.

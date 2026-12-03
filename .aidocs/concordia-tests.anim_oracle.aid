@@ -83,7 +83,7 @@
   graph: Value — The `.animgraph.ron` graph as JSON (its serde shape); a clip node's `clip` is a clip name
   script: [ScriptEntry] — Parameter sets, triggers and travel requests, applied before their tick's advance
   sample: SampleSpec — The bones and ticks recorded
-@methods validate, anim_graph, bone, sampled, check_skeleton, check_clip, check_clip_nodes, check_entry, check_sample
+@methods validate, anim_graph, bone, engine_tick, sampled, check_skeleton, check_clip, check_clip_nodes, check_entry, check_sample, check_align
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file tests/src/anim_oracle/spec.rs
 @source_line 22
@@ -116,11 +116,19 @@
 
 ---
 
+@fn GraphSpec.engine_tick
+@purpose The engine tick compared with Godot's tick `tick` (`tick` itself outside every window)
+@sig (self, tick: u32) -> u32
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 250
+
+---
+
 @fn GraphSpec.sampled
 @purpose Whether tick `tick` is recorded
 @sig (self, tick: u32) -> bool
 @source_file tests/src/anim_oracle/spec.rs
-@source_line 233
+@source_line 259
 
 ---
 
@@ -158,9 +166,17 @@
 
 @fn GraphSpec.check_sample
 @sig (self) -> None ! str
-@calls [GraphSpec.bone]
+@calls [GraphSpec.bone, GraphSpec.check_align]
 @source_file tests/src/anim_oracle/spec.rs
-@source_line 333
+@source_line 359
+
+---
+
+@fn GraphSpec.check_align
+@purpose Alignment windows: inside 1..=ticks, `from ≤ to`, `1 ≤ lag < from`, not overlapping
+@sig (self) -> None ! str
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 371
 
 ---
 
@@ -260,9 +276,23 @@
 @fields
   bones: [str] — Bone names
   ticks: [u32]? — Ticks (1-based); `None` records every tick
+  align: [AlignSpec] — Tick alignment windows for Godot's switch timing (ADR-0282 point 3); none compares tick to tick
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file tests/src/anim_oracle/spec.rs
 @source_line 136
+
+---
+
+@type AlignSpec
+@kind struct
+@purpose Godot's samples at ticks `from..=to` are compared with the engine's `lag` ticks earlier (ADR-0282 point 3)
+@fields
+  from: u32 — The first Godot tick aligned
+  to: u32 — The last Godot tick aligned
+  lag: u32 — How many ticks Godot runs behind in the window (≥ 1, < `from`)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
+@source_file tests/src/anim_oracle/spec.rs
+@source_line 152
 
 ---
 
