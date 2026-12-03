@@ -1201,3 +1201,34 @@ fn break_loop_at_end_waits_for_the_loop_end_only_when_set() {
     let mut run = Run::new(&pick(false, true));
     run.ticks(5).expect_x(10.0);
 }
+
+#[test]
+fn overlapping_fades_tie_goes_to_the_fade_in_curve() {
+    // The 0.5 s `short` ramp shot (hip x = its time) over `one` (x 1), fading in and out over
+    // 0.5 s: at 0.25 s both ramps are exactly 0.5. The fade-in curve shapes the tie (13.1's rule;
+    // the 13.0 oracle's overlap case decides it against Godot).
+    let (fade_in, fade_out) = (anim_curve(&fade_points()), anim_curve(&fade_out_points()));
+    assert_ne!(
+        fade_in.sample(0.5),
+        fade_out.sample(0.5),
+        "the curves differ"
+    );
+    let mut g = one_shot(FadeCurve::Linear, &[]);
+    g.nodes.insert("swing".into(), clip_node("short", false));
+    if let Some(AnimNode::OneShot {
+        fade_in: fi,
+        fade_out: fo,
+        fade_in_curve,
+        fade_out_curve,
+        ..
+    }) = g.nodes.get_mut("root")
+    {
+        (*fi, *fo) = (0.5, 0.5);
+        *fade_in_curve = FadeCurve::Curve(fade_points());
+        *fade_out_curve = FadeCurve::Curve(fade_out_points());
+    }
+    let mut run = Run::new(&g);
+    run.fire("attack").tick();
+    run.tick()
+        .expect_x(1.0 + (0.25 - 1.0) * fade_in.sample(0.5));
+}

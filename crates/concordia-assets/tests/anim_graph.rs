@@ -547,6 +547,28 @@ fn v1_files_migrate_with_break_loop_at_end_true() {
         e.contains("fade_in_curve") && e.contains("version: 2"),
         "{e}"
     );
+    // Version 2 fields on transition inputs and state transitions are refused too, naming the node.
+    for (from, to, node) in [
+        (
+            r#"(node: "c", reset: false)"#,
+            r#"(node: "c", reset: false, break_loop_at_end: true)"#,
+            "pick",
+        ),
+        (
+            "switch: AtEnd, advance: Auto)",
+            "switch: AtEnd, advance: Auto, break_loop_at_end: false)",
+            "m",
+        ),
+    ] {
+        let text = v1_text().replace(from, to);
+        assert_ne!(text, v1_text(), "the edit applies");
+        let e = read_animgraph(&text).unwrap_err();
+        assert_eq!(e.node(), Some(node), "{e}");
+        assert!(
+            e.to_string().contains("break_loop_at_end") && e.to_string().contains("version: 2"),
+            "{e}"
+        );
+    }
     let e = read_animgraph(&v2.replace("fade_in: 0.1", "fade_in: 0.1, curve: Smooth"))
         .unwrap_err()
         .to_string();
@@ -696,4 +718,21 @@ fn animgraph_v2_roundtrips_canonical() {
         text,
         "canonical text is a fixed point"
     );
+}
+
+#[test]
+fn graphs_in_memory_must_be_version_2() {
+    for version in [0, 1, 3] {
+        let mut graph = character();
+        graph.version = version;
+        let e = graph.validate().unwrap_err();
+        assert!(
+            matches!(&e, AnimGraphError::Parse(m) if m.contains(&format!("not {version}"))),
+            "{e}"
+        );
+        assert!(
+            write_animgraph(&graph).is_err(),
+            "version {version} is never written"
+        );
+    }
 }

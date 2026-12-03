@@ -206,6 +206,8 @@ M13 adds them, so a Godot project's animation trees (M5's AnimationTree import, 
     - *A transition input's flag doesn't change the node's playback.* It is bound for 13.4's auto-advance, and a machine above uses its own transition's flag. *Why:* Godot's transition node passes its input's time info up unchanged.
     - *`NodeState.looping`* carries last tick's loop flag to `AtEnd`. *Why:* the flag is per edge and decided the tick after the end. The cost: graph state hashes change.
     - *Tangents are slopes (dy/dx)* (Q12; the lead approved). If 13.0's Godot `Curve` case shows degrees, the binding and ADR-0281 change then.
+    - *Ties between equal fade ramps go to the fade-in curve* (`overlapping_fades_tie_goes_to_the_fade_in_curve`). *Why:* `w_in ≤ w_out` keeps v1's `curve(min)`. The 13.0 oracle spec includes this tie with different curves, and Godot decides it.
+    - *Mutation follow-up:* `graphs_in_memory_must_be_version_2`, plus refusal cases for v2 fields on v1 transition inputs and state transitions (in `v1_files_migrate_with_break_loop_at_end_true`), pin the version check and `reject_v2`. 13.0 (#338) confirmed that Godot 4.7.2 stores `Curve` tangents as slopes.
     - *The existing test `at_end_switch_mode_waits_for_clip_end`'s looping case now sets `break_loop_at_end: true`.* *Why:* in-memory graphs take Godot's default (false), and v1's wrap-ends rule is now that flag. The assertion is unchanged, and the new test covers false.
 
 ### Phase 13.2: One-shot requests and autorestart
