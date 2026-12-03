@@ -189,7 +189,7 @@ fn inspect(world: &World, id: EntityId) -> Result<InspectResult, ApiError> {
     };
     Ok(InspectResult {
         skin: skinned.skin.clone(),
-        bones: bones(skeleton, &pose, at)?,
+        bones: bone_reports(skeleton, &pose, at)?,
         clip,
         graph,
         pending_events: world
@@ -202,7 +202,13 @@ fn inspect(world: &World, id: EntityId) -> Result<InspectResult, ApiError> {
 }
 
 /// Every bone's local, model and world transform.
-fn bones(skeleton: &Skeleton, pose: &Pose, at: Mat4) -> Result<Vec<BoneReport>, ApiError> {
+/// Every bone of `pose` on `skeleton`, in joint order: local, model and world (the entity at
+/// `at`) transforms.
+pub fn bone_reports(
+    skeleton: &Skeleton,
+    pose: &Pose,
+    at: Mat4,
+) -> Result<Vec<BoneReport>, ApiError> {
     let model = skeleton
         .model_space(pose)
         .map_err(|e| ApiError::new(ApiErrorKind::Internal, e.to_string()))?;

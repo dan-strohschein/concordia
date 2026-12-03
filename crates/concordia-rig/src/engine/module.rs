@@ -10,12 +10,14 @@ use concordia_assets::{AssetDb, AssetRef, Importer};
 use concordia_terra::World;
 
 use crate::engine::RigModule;
-use crate::engine::clip_player::{RigClips, add_clip_processor};
+use crate::engine::clip_player::{RigClips, add_reloadable_clip_processor};
 use crate::engine::edit::RigPoseSource;
 use crate::engine::library::{RigLibrary, rig_pairs};
+use crate::engine::play::PlayRigs;
 use crate::engine::preview::RigClipRig;
-use crate::engine::processors::{add_processors, prepare_world};
+use crate::engine::processors::{add_reloadable_processors, prepare_world};
 use crate::import::RigImporter;
+use crate::validate::read_rig_with;
 
 impl RigModule {
     /// The `*.rig.ron` importer, validating with this module's units (`[assets]` registers it).
@@ -69,13 +71,49 @@ impl RigModule {
         let mut library = library;
         library.set_world(physics_world(world));
         prepare_world(&library, world);
-        let library = Arc::new(library);
+        let rigs = Arc::new(PlayRigs::new(Arc::new(library), db.revision()));
         let mut setup = PlaySetup::default();
-        add_processors(&mut setup.schedule, library.clone());
-        add_clip_processor(&mut setup.schedule, library, clips);
+        add_reloadable_processors(&mut setup.schedule, Arc::clone(&rigs));
+        add_reloadable_clip_processor(&mut setup.schedule, Arc::clone(&rigs), clips);
+        setup.state = Some(Box::new(rigs));
         Ok(setup)
     }
+
+    /// Swaps changed rigs into the running play world, if any (the last good program stays when
+    /// a new version doesn't bind).
+    pub(crate) fn refresh_play(&self, engine: &mut Engine) {
+        let Some(rigs) = engine.play_state::<Arc<PlayRigs>>().cloned() else {
+            return;
+        };
+        if let Some(db) = engine.state_mut::<AssetDb>() {
+            rigs.reload(db, self.units.as_ref());
+        }
+    }
+
+    /// Logs every changed rig file that has problems (its last good version keeps running).
+    pub(crate) fn report_broken(&self, engine: &Engine, paths: &[&str]) {
+        for path in paths {
+            let Ok(Some(text)) = engine.read_text(path, RIG_EXTENSION) else {
+                continue;
+            };
+            let Err(problems) = read_rig_with(&text, None, self.units.as_ref()) else {
+                continue;
+            };
+            let first = problems
+                .first()
+                .map(|d| format!("{}: {}", d.path, d.message))
+                .unwrap_or_default();
+            tracing::warn!(
+                target: "concordia::rig",
+                path, problems = problems.len(), first,
+                "rig has problems; its last good version keeps running"
+            );
+        }
+    }
 }
+
+/// Rig files end in this.
+pub(crate) const RIG_EXTENSION: &str = ".rig.ron";
 
 /// The play session's physics as the rigs' world, when `[physics]` runs (R11).
 #[cfg(feature = "physics")]

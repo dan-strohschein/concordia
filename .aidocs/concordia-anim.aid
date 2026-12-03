@@ -2710,18 +2710,18 @@
 @fn inspect
 @purpose The report for posed entity `id` of a play world
 @sig (world: World, id: EntityId) -> InspectResult ! ApiError
-@calls [concordia-terra.World.get, methods::invalid, concordia-terra.World.resource, concordia-api.ApiError.new, concordia-scene.world_transform, graph_report, clip_report, bones, concordia-terra.World.pending_signals]
+@calls [concordia-terra.World.get, methods::invalid, concordia-terra.World.resource, concordia-api.ApiError.new, concordia-scene.world_transform, graph_report, clip_report, bone_reports, concordia-terra.World.pending_signals]
 @source_file crates/concordia-anim/src/methods.rs
 @source_line 153
 
 ---
 
-@fn bones
+@fn bone_reports
 @purpose Every bone's local, model and world transform
 @sig (skeleton: Skeleton, pose: Pose, at: Mat4) -> [BoneReport] ! ApiError
 @calls [Skeleton.model_space, concordia-api.ApiError.new, Skeleton.mesh, Skeleton.joints, matrix_transform]
 @source_file crates/concordia-anim/src/methods.rs
-@source_line 205
+@source_line 207
 
 ---
 
@@ -2729,7 +2729,7 @@
 @sig (clip: BoundClip, reference: AssetRef, time: f32, speed: f32, looping: bool) -> ClipReport?
 @calls [BoundClip.frame_rate, BoundClip.duration, BoundClip.events]
 @source_file crates/concordia-anim/src/methods.rs
-@source_line 224
+@source_line 230
 
 ---
 
@@ -2738,7 +2738,7 @@
 @sig (graph: BoundGraph, player: AnimGraphPlayer, state: AnimGraphState, library: AnimLibrary, skin: AssetRef) -> GraphReport
 @calls [node_report, effective]
 @source_file crates/concordia-anim/src/methods.rs
-@source_line 252
+@source_line 258
 
 ---
 
@@ -2746,7 +2746,7 @@
 @sig (graph: BoundGraph, n: usize, node: Node, state: NodeState?, library: AnimLibrary, skin: AssetRef) -> NodeReport
 @calls [AnimLibrary.clip, clip_report]
 @source_file crates/concordia-anim/src/methods.rs
-@source_line 281
+@source_line 287
 
 ---
 
@@ -2754,7 +2754,7 @@
 @purpose A parameter's value as the graph sees it: the player's, else the default
 @sig (name: str, default: Parameter, player: AnimGraphPlayer) -> Parameter
 @source_file crates/concordia-anim/src/methods.rs
-@source_line 338
+@source_line 344
 
 ---
 
@@ -2762,7 +2762,7 @@
 @sig (message: str) -> ApiError
 @calls [concordia-api.ApiError.new, concordia-api.ApiError.at]
 @source_file crates/concordia-anim/src/methods.rs
-@source_line 347
+@source_line 353
 
 ---
 

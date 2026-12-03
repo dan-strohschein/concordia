@@ -16,6 +16,7 @@ use concordia_terra::{Phase, Schedule, SystemCtx, View, Without, World, processo
 
 use crate::engine::instance::RigInstance;
 use crate::engine::library::RigLibrary;
+use crate::engine::play::PlayRigs;
 
 /// `rig.pose`: gives Simulation rigs a rest `Pose` where they have none.
 pub const POSE: &str = "rig.pose";
@@ -69,18 +70,27 @@ fn rest_pose_for(
 }
 
 /// Adds `rig.pose` and `rig.solve` to `FrameEnd`, and `rig.present.prepare` and `rig.present`
-/// to `Presentation`. Needs the animation processors (`anim.sample`, `anim.attach`).
+/// to `Presentation`, over a fixed `library`. Needs the animation processors (`anim.sample`,
+/// `anim.attach`).
 pub fn add_processors(schedule: &mut Schedule, library: Arc<RigLibrary>) {
-    let rest = library.clone();
+    add_reloadable_processors(schedule, Arc::new(PlayRigs::new(library, 0)));
+}
+
+/// [`add_processors`] over `rigs`, whose current library each processor reads every tick (so
+/// reloaded rigs take over at the next tick).
+pub fn add_reloadable_processors(schedule: &mut Schedule, rigs: Arc<PlayRigs>) {
+    let rest = rigs.clone();
     schedule.add_processor(
         processor(POSE, Phase::FrameEnd)
             .reads::<RigInstance>()
             .reads::<Skinned>()
             .reads::<Pose>()
             .after(ANIM_POSE)
-            .run(move |view: &mut View<'_>, _: &SystemCtx<'_>| give_rest_poses(&rest, view)),
+            .run(move |view: &mut View<'_>, _: &SystemCtx<'_>| {
+                give_rest_poses(&rest.current(), view);
+            }),
     );
-    let solve = library.clone();
+    let solve = rigs.clone();
     schedule.add_processor(
         processor(SOLVE, Phase::FrameEnd)
             .reads::<RigInstance>()
@@ -93,13 +103,15 @@ pub fn add_processors(schedule: &mut Schedule, library: Arc<RigLibrary>) {
             .after(SAMPLE)
             .after(POSE)
             .before(ATTACH)
-            .run(move |view: &mut View<'_>, ctx: &SystemCtx<'_>| solve_all(&solve, view, ctx)),
+            .run(move |view: &mut View<'_>, ctx: &SystemCtx<'_>| {
+                solve_all(&solve.current(), view, ctx);
+            }),
     );
-    let prepare = library.clone();
+    let prepare = rigs.clone();
     schedule.add_in(
         Phase::Presentation,
         system(PREPARE, move |world: &mut World, _: &SystemCtx<'_>| {
-            prepare_presented(&prepare, world);
+            prepare_presented(&prepare.current(), world);
         })
         .before_if_present(PRESENT),
     );
@@ -111,7 +123,7 @@ pub fn add_processors(schedule: &mut Schedule, library: Arc<RigLibrary>) {
             .reads::<Pose>()
             .writes_presentation::<PresentedPose>()
             .run(move |view: &mut View<'_>, ctx: &SystemCtx<'_>| {
-                present_all(&library, view, ctx);
+                present_all(&rigs.current(), view, ctx);
             }),
     );
 }

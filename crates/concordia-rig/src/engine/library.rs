@@ -11,7 +11,7 @@ use concordia_terra::World;
 
 use crate::engine::instance::RigInstance;
 use crate::format::{Rig, Value, write_rig};
-use crate::program::{RigError, RigEvent, RigProgram, compile};
+use crate::program::{RigError, RigEvent, RigFrame, RigProgram, compile};
 use crate::unit::UnitCatalog;
 use crate::world::RigWorld;
 
@@ -22,6 +22,17 @@ pub struct BoundRig {
     skeleton: Arc<Skeleton>,
     hash: String,
     animatable: BTreeMap<String, Value>,
+    controls: Vec<String>,
+}
+
+/// One evaluation of a bound rig: the pose blended by the instance's weight, and the frame it
+/// ran in (control values and stats).
+#[derive(Debug)]
+pub struct Evaluated {
+    /// The input pose with the solved one blended over it by the instance's weight.
+    pub pose: Pose,
+    /// The frame after the event ran.
+    pub frame: RigFrame,
 }
 
 impl BoundRig {
@@ -38,12 +49,19 @@ impl BoundRig {
             skeleton,
             hash: rig_hash(rig),
             animatable,
+            controls: rig.controls.keys().cloned().collect(),
         })
     }
 
     /// The controls clips may key, with the values they hold before anything sets them.
     pub fn animatable_controls(&self) -> &BTreeMap<String, Value> {
         &self.animatable
+
+    }
+
+    /// The rig's control names, sorted.
+    pub fn controls(&self) -> &[String] {
+        &self.controls
     }
 
     /// The compiled program.
@@ -72,10 +90,23 @@ impl BoundRig {
         instance: &RigInstance,
         rig_world: Option<&Arc<dyn RigWorld>>,
     ) -> Result<Pose, RigError> {
-        let weight = instance.weight;
-        if weight.is_nan() || weight <= 0.0 {
+        if !has_weight(instance.weight) {
             return Ok(input.clone());
         }
+        self.evaluate(RigEvent::Forward, input, world, instance, rig_world)
+            .map(|e| e.pose)
+    }
+
+    /// [`BoundRig::solve`] for any `event`, keeping the frame: the event always runs (a zero
+    /// weight only leaves the pose at `input`).
+    pub fn evaluate(
+        &self,
+        event: RigEvent,
+        input: &Pose,
+        world: &Transform,
+        instance: &RigInstance,
+        rig_world: Option<&Arc<dyn RigWorld>>,
+    ) -> Result<Evaluated, RigError> {
         let mut frame = self.program.frame();
         frame.set_pose(input)?;
         frame.set_world(*world)?;
@@ -90,17 +121,9 @@ impl BoundRig {
                 let _refused_keeps_default = frame.set_param(slot, *value);
             }
         }
-        self.program.evaluate(RigEvent::Forward, &mut frame)?;
-        if weight >= 1.0 {
-            return Ok(frame.pose().clone());
-        }
-        let bones = input
-            .bones
-            .iter()
-            .zip(&frame.pose().bones)
-            .map(|(a, b)| blend_transform(a, b, weight))
-            .collect();
-        Ok(Pose { bones })
+        self.program.evaluate(event, &mut frame)?;
+        let pose = blended(input, frame.pose(), instance.weight);
+        Ok(Evaluated { pose, frame })
     }
 }
 
@@ -114,6 +137,28 @@ fn animatable(rig: &Rig, program: &RigProgram) -> BTreeMap<String, Value> {
         .collect()
 }
 
+/// Whether a weight lets the rig change anything.
+fn has_weight(weight: f32) -> bool {
+    !weight.is_nan() && weight > 0.0
+}
+
+/// `solved` over `input` by `weight`: `input` at 0 or less (or NaN), `solved` itself at 1 or more.
+fn blended(input: &Pose, solved: &Pose, weight: f32) -> Pose {
+    if !has_weight(weight) {
+        return input.clone();
+    }
+    if weight >= 1.0 {
+        return solved.clone();
+    }
+    let bones = input
+        .bones
+        .iter()
+        .zip(&solved.bones)
+        .map(|(a, b)| blend_transform(a, b, weight))
+        .collect();
+    Pose { bones }
+}
+
 /// BLAKE3 hex of `rig`'s canonical text.
 pub fn rig_hash(rig: &Rig) -> String {
     let text = write_rig(rig).unwrap_or_default();
@@ -121,7 +166,7 @@ pub fn rig_hash(rig: &Rig) -> String {
 }
 
 /// Rigs bound per (rig, skin), sorted, and the world their probes cast into.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct RigLibrary {
     rigs: BTreeMap<(AssetRef, AssetRef), Arc<BoundRig>>,
     world: Option<Arc<dyn RigWorld>>,

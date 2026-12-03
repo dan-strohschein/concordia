@@ -50,6 +50,8 @@ enum Command {
     Perf(cmd::perf::PerfArgs),
     /// Particle effects: `vfx validate` checks a .vfx.ron effect without a GPU.
     Vfx(cmd::vfx::VfxArgs),
+    /// Rigs: `rig validate` checks a .rig.ron rig without a GPU.
+    Rig(cmd::rig::RigArgs),
 }
 
 /// A failure with a process exit code.
@@ -91,6 +93,7 @@ fn main() -> ExitCode {
         Command::Test(args) => cmd::assert::run_test(&args),
         Command::Perf(args) => cmd::perf::run(&args),
         Command::Vfx(args) => cmd::vfx::run(&args),
+        Command::Rig(args) => cmd::rig::run(&args),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

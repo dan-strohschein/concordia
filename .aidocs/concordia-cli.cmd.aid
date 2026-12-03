@@ -491,6 +491,39 @@
 
 ---
 
+@type RigArgs
+@kind struct
+@purpose `concordia rig` arguments
+@fields
+  command: RigCommand
+@implements [Debug, Args]
+@source_file crates/concordia-cli/src/cmd/rig.rs
+@source_line 12
+
+---
+
+@type RigCommand
+@kind enum
+@variants
+  | Validate(ValidateArgs) — Check a .rig.ron rig without a GPU: prints `file:path: message` per problem, the path a JSON Pointer into the rig...
+@implements [Debug, Subcommand]
+@source_file crates/concordia-cli/src/cmd/rig.rs
+@source_line 18
+
+---
+
+@type rig::ValidateArgs
+@kind struct
+@fields
+  path: str — The rig, project-relative, e.g. assets/anim/rigs/hero.rig.ron.
+  json: bool — Print the result object as JSON
+  project: PathBuf — Project root
+@implements [Debug, Args]
+@source_file crates/concordia-cli/src/cmd/rig.rs
+@source_line 25
+
+---
+
 @type run::Args
 @kind struct
 @purpose `concordia run` arguments: plays the main scene in a window (window input reaches the play world; it is drawn from...
@@ -705,7 +738,7 @@
 
 ---
 
-@type ValidateArgs
+@type vfx::ValidateArgs
 @kind struct
 @fields
   path: str — The effect, project-relative, e.g. assets/vfx/campfire.vfx.ron.
@@ -948,7 +981,7 @@
 @sig [T](task: impl Future[Output=Result[T, Failure]]) -> T ! Failure
 @calls [concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/mod.rs
-@source_line 27
+@source_line 28
 
 ---
 
@@ -957,7 +990,7 @@
 @sig (error: ApiError) -> Failure
 @calls [concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/mod.rs
-@source_line 36
+@source_line 37
 
 ---
 
@@ -966,7 +999,7 @@
 @sig (root: Path) -> Engine ! Failure
 @calls [project_engine_on]
 @source_file crates/concordia-cli/src/cmd/mod.rs
-@source_line 47
+@source_line 48
 
 ---
 
@@ -975,7 +1008,7 @@
 @sig (root: Path, threads: NonZeroUsize?) -> Engine ! Failure
 @calls [concordia-app.Project.load, concordia-cli.Failure.usage, concordia-api.Engine.new]
 @source_file crates/concordia-cli/src/cmd/mod.rs
-@source_line 52
+@source_line 53
 
 ---
 
@@ -1123,6 +1156,38 @@
 @calls [concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/replay.rs
 @source_line 244
+
+---
+
+@fn rig::run
+@sig (args: RigArgs) -> None ! Failure
+@calls [project_engine, rig::cannot_check, api_failure, rig::print_report]
+@source_file crates/concordia-cli/src/cmd/rig.rs
+@source_line 36
+
+---
+
+@fn rig::print_report
+@purpose One line per diagnostic, then a summary
+@sig (file: str, result: Value) -> None
+@calls [rig::diagnostic_line]
+@source_file crates/concordia-cli/src/cmd/rig.rs
+@source_line 65
+
+---
+
+@fn rig::diagnostic_line
+@purpose `file:path: message (suggestion)`
+@sig (file: str, d: Value) -> str
+@source_file crates/concordia-cli/src/cmd/rig.rs
+@source_line 85
+
+---
+
+@fn rig::cannot_check
+@sig (f: Failure) -> Failure
+@source_file crates/concordia-cli/src/cmd/rig.rs
+@source_line 97
 
 ---
 
@@ -1340,22 +1405,22 @@
 
 @fn vfx::run
 @sig (args: VfxArgs) -> None ! Failure
-@calls [project_engine, cannot_check, api_failure, print_report]
+@calls [project_engine, vfx::cannot_check, api_failure, vfx::print_report]
 @source_file crates/concordia-cli/src/cmd/vfx.rs
 @source_line 36
 
 ---
 
-@fn print_report
+@fn vfx::print_report
 @purpose One line per diagnostic, then the emitters or a count
 @sig (result: Value) -> None
-@calls [diagnostic_line]
+@calls [vfx::diagnostic_line]
 @source_file crates/concordia-cli/src/cmd/vfx.rs
 @source_line 65
 
 ---
 
-@fn diagnostic_line
+@fn vfx::diagnostic_line
 @purpose `file:line:col: message (suggestion)`; compile messages already start with their position
 @sig (d: Value) -> str
 @source_file crates/concordia-cli/src/cmd/vfx.rs
@@ -1363,7 +1428,7 @@
 
 ---
 
-@fn cannot_check
+@fn vfx::cannot_check
 @sig (f: Failure) -> Failure
 @source_file crates/concordia-cli/src/cmd/vfx.rs
 @source_line 109

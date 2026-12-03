@@ -14,7 +14,16 @@
 @type str
 @value "rig.clip"
 @source_file crates/concordia-rig/src/engine/clip_player.rs
-@source_line 26
+@source_line 27
+
+---
+
+@const RIG_EXTENSION
+@purpose Rig files end in this
+@type str
+@value ".rig.ron"
+@source_file crates/concordia-rig/src/engine/module.rs
+@source_line 116
 
 ---
 
@@ -23,7 +32,7 @@
 @type str
 @value "rig.pose"
 @source_file crates/concordia-rig/src/engine/processors.rs
-@source_line 21
+@source_line 22
 
 ---
 
@@ -32,7 +41,7 @@
 @type str
 @value "rig.solve"
 @source_file crates/concordia-rig/src/engine/processors.rs
-@source_line 23
+@source_line 24
 
 ---
 
@@ -41,7 +50,7 @@
 @type str
 @value "rig.present.prepare"
 @source_file crates/concordia-rig/src/engine/processors.rs
-@source_line 25
+@source_line 26
 
 ---
 
@@ -50,7 +59,7 @@
 @type str
 @value "rig.present"
 @source_file crates/concordia-rig/src/engine/processors.rs
-@source_line 27
+@source_line 28
 
 ---
 
@@ -106,7 +115,7 @@
 @methods new
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/engine/clip_player.rs
-@source_line 33
+@source_line 34
 
 ---
 
@@ -115,7 +124,7 @@
 @sig (clip: impl Into[str]) -> RigClipPlayer
 @calls [clip_player::one, yes]
 @source_file crates/concordia-rig/src/engine/clip_player.rs
-@source_line 61
+@source_line 62
 
 ---
 
@@ -128,7 +137,7 @@
 @methods new, curves, controls_at
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-rig/src/engine/clip_player.rs
-@source_line 74
+@source_line 75
 
 ---
 
@@ -137,7 +146,7 @@
 @sig (clip: Clip) -> RigClip ! [ClipDiagnostic]
 @calls [concordia-anim/clip_text.ClipCurves.new, ClipControls.new, concordia-anim/clip_text.ClipCurves.channels]
 @source_file crates/concordia-rig/src/engine/clip_player.rs
-@source_line 81
+@source_line 82
 
 ---
 
@@ -145,7 +154,7 @@
 @purpose Its curves
 @sig (self) -> ClipCurves
 @source_file crates/concordia-rig/src/engine/clip_player.rs
-@source_line 88
+@source_line 89
 
 ---
 
@@ -154,7 +163,7 @@
 @sig (self, seconds: f32, initial: dict[str, Value], weight: f32) -> [(str, Value)]
 @calls [ClipControls.values, concordia-anim/clip_text.ClipCurves.sample]
 @source_file crates/concordia-rig/src/engine/clip_player.rs
-@source_line 94
+@source_line 95
 
 ---
 
@@ -166,7 +175,7 @@
 @methods new, insert, get, load
 @implements [Debug, Clone, Default]
 @source_file crates/concordia-rig/src/engine/clip_player.rs
-@source_line 107
+@source_line 108
 
 ---
 
@@ -174,7 +183,7 @@
 @purpose No clips
 @sig () -> RigClips
 @source_file crates/concordia-rig/src/engine/clip_player.rs
-@source_line 113
+@source_line 114
 
 ---
 
@@ -183,7 +192,7 @@
 @sig (mut self, path: impl Into[str], clip: Clip) -> None ! [ClipDiagnostic]
 @calls [RigClip.new]
 @source_file crates/concordia-rig/src/engine/clip_player.rs
-@source_line 118
+@source_line 119
 
 ---
 
@@ -191,7 +200,7 @@
 @purpose The clip at `path`
 @sig (self, path: str) -> Arc[RigClip]?
 @source_file crates/concordia-rig/src/engine/clip_player.rs
-@source_line 129
+@source_line 130
 
 ---
 
@@ -200,7 +209,7 @@
 @sig (engine: Engine, world: World) -> RigClips
 @calls [RigClips.new, player_clips, concordia-api.Engine.read_text, concordia-anim.read_clip, concordia-anim/clip_text.describe, RigClips.insert]
 @source_file crates/concordia-rig/src/engine/clip_player.rs
-@source_line 135
+@source_line 136
 
 ---
 
@@ -216,7 +225,7 @@
 
 ---
 
-@type State
+@type edit::State
 @kind struct
 @fields
   key: Key?
@@ -382,7 +391,8 @@
   skeleton: Arc[Skeleton]
   hash: str
   animatable: dict[str, Value]
-@methods compile, animatable_controls, program, skeleton, hash, solve
+  controls: [str]
+@methods compile, animatable_controls, controls, program, skeleton, hash, solve, evaluate
 @implements [Debug]
 @source_file crates/concordia-rig/src/engine/library.rs
 @source_line 20
@@ -394,7 +404,7 @@
 @sig (rig: Rig, skeleton: Arc[Skeleton], units: dyn UnitCatalog) -> BoundRig ! RigError
 @calls [concordia-rig.compile, animatable, rig_hash]
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 29
+@source_line 40
 
 ---
 
@@ -402,7 +412,15 @@
 @purpose The controls clips may key, with the values they hold before anything sets them
 @sig (self) -> dict[str, Value]
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 45
+@source_line 57
+
+---
+
+@fn BoundRig.controls
+@purpose The rig's control names, sorted
+@sig (self) -> [str]
+@source_file crates/concordia-rig/src/engine/library.rs
+@source_line 63
 
 ---
 
@@ -410,7 +428,7 @@
 @purpose The compiled program
 @sig (self) -> RigProgram
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 50
+@source_line 68
 
 ---
 
@@ -418,7 +436,7 @@
 @purpose The skeleton it is bound to
 @sig (self) -> Arc[Skeleton]
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 55
+@source_line 73
 
 ---
 
@@ -426,16 +444,37 @@
 @purpose BLAKE3 hex of the rig's canonical text (its replay fingerprint)
 @sig (self) -> str
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 60
+@source_line 78
 
 ---
 
 @fn BoundRig.solve
 @purpose `instance` solved over `input` with the character at `world`: controls and parameters set by name (unknown names and...
 @sig (self, input: Pose, world: Transform, instance: RigInstance, rig_world: Arc[dyn RigWorld]?) -> Pose ! RigError
-@calls [concordia-rig.RigProgram.frame, concordia-rig/program.RigFrame.set_pose, concordia-rig/program.RigFrame.set_world, concordia-rig/program.RigFrame.set_rig_world, concordia-rig.RigProgram.control, concordia-rig/program.RigFrame.set_control, concordia-rig.RigProgram.param, concordia-rig/program.RigFrame.set_param, concordia-rig.RigProgram.evaluate, concordia-rig/program.RigFrame.pose, concordia-anim.blend_transform]
+@calls [has_weight, BoundRig.evaluate]
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 68
+@source_line 86
+
+---
+
+@fn BoundRig.evaluate
+@purpose [`BoundRig::solve`] for any `event`, keeping the frame: the event always runs (a zero weight only leaves the pose at...
+@sig (self, event: RigEvent, input: Pose, world: Transform, instance: RigInstance, rig_world: Arc[dyn RigWorld]?) -> Evaluated ! RigError
+@calls [concordia-rig.RigProgram.frame, concordia-rig/program.RigFrame.set_pose, concordia-rig/program.RigFrame.set_world, concordia-rig/program.RigFrame.set_rig_world, concordia-rig.RigProgram.control, concordia-rig/program.RigFrame.set_control, concordia-rig.RigProgram.param, concordia-rig/program.RigFrame.set_param, concordia-rig.RigProgram.evaluate, blended, concordia-rig/program.RigFrame.pose]
+@source_file crates/concordia-rig/src/engine/library.rs
+@source_line 102
+
+---
+
+@type Evaluated
+@kind struct
+@purpose One evaluation of a bound rig: the pose blended by the instance's weight, and the frame it ran in (control values...
+@fields
+  pose: Pose — The input pose with the solved one blended over it by the instance's weight
+  frame: RigFrame — The frame after the event ran
+@implements [Debug]
+@source_file crates/concordia-rig/src/engine/library.rs
+@source_line 31
 
 ---
 
@@ -446,9 +485,9 @@
   rigs: dict[(AssetRef, AssetRef), Arc[BoundRig]]
   world: Arc[dyn RigWorld]?
 @methods fmt, new, insert, get, pairs, set_world, world, is_empty, load
-@implements [Default, Debug]
+@implements [Default, Clone, Debug]
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 125
+@source_line 170
 
 ---
 
@@ -456,7 +495,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Debug
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 131
+@source_line 176
 
 ---
 
@@ -464,7 +503,7 @@
 @purpose An empty library
 @sig () -> RigLibrary
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 149
+@source_line 194
 
 ---
 
@@ -472,7 +511,7 @@
 @purpose Adds `bound` for `rig` on `skin`
 @sig (mut self, rig: AssetRef, skin: AssetRef, bound: BoundRig) -> None
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 154
+@source_line 199
 
 ---
 
@@ -480,7 +519,7 @@
 @purpose The rig `rig` bound to `skin`'s skeleton
 @sig (self, rig: AssetRef, skin: AssetRef) -> Arc[BoundRig]?
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 159
+@source_line 204
 
 ---
 
@@ -488,7 +527,7 @@
 @purpose Every (rig, skin) pair, sorted
 @sig (self) -> impl Iterator[Item=(AssetRef, AssetRef)]
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 164
+@source_line 209
 
 ---
 
@@ -496,7 +535,7 @@
 @purpose Lets the rigs' `GroundProbe`s cast into `world` (e.g. the play session's physics)
 @sig (mut self, world: Arc[dyn RigWorld]?) -> None
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 169
+@source_line 214
 
 ---
 
@@ -504,7 +543,7 @@
 @purpose The world probes cast into, if any
 @sig (self) -> Arc[dyn RigWorld]?
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 174
+@source_line 219
 
 ---
 
@@ -512,7 +551,7 @@
 @purpose Whether nothing is loaded
 @sig (self) -> bool
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 179
+@source_line 224
 
 ---
 
@@ -521,7 +560,7 @@
 @sig (db: AssetDb, pairs: set[(AssetRef, AssetRef)], units: dyn UnitCatalog, skeleton: SkeletonSource) -> (RigLibrary, Problems)
 @calls [RigLibrary.new, concordia-assets.AssetDb.load, BoundRig.compile, RigLibrary.insert]
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 185
+@source_line 230
 
 ---
 
@@ -531,7 +570,7 @@
 @fields
   (alias): [str]
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 140
+@source_line 185
 
 ---
 
@@ -541,7 +580,137 @@
 @fields
   (alias): dyn fn(AssetDb, AssetRef) -> Result[Arc[Skeleton], str]
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 144
+@source_line 189
+
+---
+
+@type RigState
+@kind struct
+@purpose The rig module's engine state: its units and the edit world's compiled rigs
+@fields
+  units: Arc[UnitRegistry]
+  edit: Arc[EditRigs]
+@methods new, units, edit
+@implements [Debug, Clone]
+@source_file crates/concordia-rig/src/engine/methods.rs
+@source_line 38
+
+---
+
+@fn RigState.new
+@purpose The state over `units` and `edit`
+@sig (units: Arc[UnitRegistry], edit: Arc[EditRigs]) -> RigState
+@source_file crates/concordia-rig/src/engine/methods.rs
+@source_line 45
+
+---
+
+@fn RigState.units
+@purpose The units this project's rigs may use
+@sig (self) -> UnitRegistry
+@source_file crates/concordia-rig/src/engine/methods.rs
+@source_line 50
+
+---
+
+@fn RigState.edit
+@purpose The edit world's compiled rigs
+@sig (self) -> Arc[EditRigs]
+@source_file crates/concordia-rig/src/engine/methods.rs
+@source_line 55
+
+---
+
+@type Checked
+@kind struct
+@purpose A rig's text checked against its skeleton (when it loads) and the module's units
+@fields
+  rig: Rig?
+  diagnostics: [RigDiagnostic]
+  note: str?
+@source_file crates/concordia-rig/src/engine/methods.rs
+@source_line 91
+
+---
+
+@type UnitSummary
+@kind struct
+@purpose One unit of a rig
+@fields
+  name: str — Its name
+  unit: str — Its type: a built-in unit, or a custom unit's `<module>/<name>`
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/engine/methods.rs
+@source_line 132
+
+---
+
+@type ControlSummary
+@kind struct
+@purpose One control of a rig
+@fields
+  name: str — Its name
+  value: ControlValue — The kind of value it holds
+  space: Space — The space its value is in
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-rig/src/engine/methods.rs
+@source_line 141
+
+---
+
+@type play::State
+@kind struct
+@fields
+  library: Arc[RigLibrary]
+  revision: u64
+@implements [Debug, Default]
+@source_file crates/concordia-rig/src/engine/play.rs
+@source_line 13
+
+---
+
+@type PlayRigs
+@kind struct
+@purpose The play world's compiled rigs, shared by the processors (which read the current library each tick) and the module...
+@fields
+  state: Mutex[State]
+@methods new, lock, current, reload
+@implements [Debug, Default]
+@source_file crates/concordia-rig/src/engine/play.rs
+@source_line 21
+
+---
+
+@fn PlayRigs.new
+@purpose `library`, loaded at asset revision `revision`
+@sig (library: Arc[RigLibrary], revision: u64) -> PlayRigs
+@source_file crates/concordia-rig/src/engine/play.rs
+@source_line 27
+
+---
+
+@fn PlayRigs.lock
+@sig (self) -> MutexGuard[State]
+@source_file crates/concordia-rig/src/engine/play.rs
+@source_line 33
+
+---
+
+@fn PlayRigs.current
+@purpose The rigs running now
+@sig (self) -> Arc[RigLibrary]
+@calls [PlayRigs.lock]
+@source_file crates/concordia-rig/src/engine/play.rs
+@source_line 38
+
+---
+
+@fn PlayRigs.reload
+@purpose Rebinds every rig whose imported definition changed since the last load, when the asset database moved on; a rig...
+@sig (self, db: AssetDb, units: dyn UnitCatalog) -> usize
+@calls [concordia-assets.AssetDb.revision, PlayRigs.lock, rebind]
+@source_file crates/concordia-rig/src/engine/play.rs
+@source_line 45
 
 ---
 
@@ -588,7 +757,7 @@
 @sig (self) -> Arc[dyn Importer]
 @calls [concordia-rig.RigImporter.new]
 @source_file crates/concordia-rig/src/engine/module.rs
-@source_line 22
+@source_line 24
 
 ---
 
@@ -597,7 +766,7 @@
 @sig (self) -> Arc[dyn PoseSource]
 @calls [RigPoseSource.new]
 @source_file crates/concordia-rig/src/engine/module.rs
-@source_line 27
+@source_line 29
 
 ---
 
@@ -606,7 +775,7 @@
 @sig (self) -> Arc[dyn ClipRig]
 @calls [RigClipRig.new]
 @source_file crates/concordia-rig/src/engine/module.rs
-@source_line 32
+@source_line 34
 
 ---
 
@@ -615,16 +784,34 @@
 @sig (self, engine: Engine) -> None
 @calls [EditRigs.refresh]
 @source_file crates/concordia-rig/src/engine/module.rs
-@source_line 37
+@source_line 39
 
 ---
 
 @fn RigModule.play_setup
 @purpose Loads the play world's rigs (fixed while it plays), gives Simulation rigs a rest pose and adds the processors;...
 @sig (self, engine: Engine, world: World) -> PlaySetup ! ApiError
-@calls [RigClips.load, rig_pairs, concordia-terra.World.resource, concordia-api.Engine.registry_and_state_mut, RigLibrary.load, concordia-anim.load_skeleton, RigLibrary.set_world, physics_world, prepare_world, add_processors, add_clip_processor]
+@calls [RigClips.load, rig_pairs, concordia-terra.World.resource, concordia-api.Engine.registry_and_state_mut, RigLibrary.load, concordia-anim.load_skeleton, RigLibrary.set_world, physics_world, prepare_world, PlayRigs.new, add_reloadable_processors, add_reloadable_clip_processor]
 @source_file crates/concordia-rig/src/engine/module.rs
-@source_line 43
+@source_line 45
+
+---
+
+@fn RigModule.refresh_play
+@purpose Swaps changed rigs into the running play world, if any (the last good program stays when a new version doesn't bind)
+@sig (self, engine: Engine) -> None
+@calls [concordia-api.Engine.play_state, concordia-api.Engine.state_mut]
+@source_file crates/concordia-rig/src/engine/module.rs
+@source_line 84
+
+---
+
+@fn RigModule.report_broken
+@purpose Logs every changed rig file that has problems (its last good version keeps running)
+@sig (self, engine: Engine, paths: [str]) -> None
+@calls [concordia-api.Engine.read_text, concordia-rig.read_rig_with]
+@source_file crates/concordia-rig/src/engine/module.rs
+@source_line 94
 
 ---
 
@@ -673,14 +860,14 @@
 @fn clip_player::one
 @sig () -> f32
 @source_file crates/concordia-rig/src/engine/clip_player.rs
-@source_line 51
+@source_line 52
 
 ---
 
 @fn yes
 @sig () -> bool
 @source_file crates/concordia-rig/src/engine/clip_player.rs
-@source_line 55
+@source_line 56
 
 ---
 
@@ -689,16 +876,25 @@
 @sig (world: World) -> set[str]
 @calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get]
 @source_file crates/concordia-rig/src/engine/clip_player.rs
-@source_line 157
+@source_line 158
 
 ---
 
 @fn add_clip_processor
-@purpose Adds `rig.clip` to `FrameEnd`, after `anim.sample` and before `rig.solve` (add the rig processors first)
+@purpose Adds `rig.clip` to `FrameEnd`, after `anim.sample` and before `rig.solve` (add the rig processors first), over a...
 @sig (schedule: Schedule, rigs: Arc[RigLibrary], clips: Arc[RigClips]) -> None
-@calls [concordia-terra.Schedule.add_processor, play_all]
+@calls [add_reloadable_clip_processor, PlayRigs.new]
 @source_file crates/concordia-rig/src/engine/clip_player.rs
-@source_line 167
+@source_line 168
+
+---
+
+@fn add_reloadable_clip_processor
+@purpose [`add_clip_processor`] over the play world's reloadable rigs (12.9), read every tick
+@sig (schedule: Schedule, rigs: Arc[PlayRigs], clips: Arc[RigClips]) -> None
+@calls [concordia-terra.Schedule.add_processor, play_all, PlayRigs.current]
+@source_file crates/concordia-rig/src/engine/clip_player.rs
+@source_line 173
 
 ---
 
@@ -707,7 +903,7 @@
 @sig (rigs: RigLibrary, clips: RigClips, view: View, ctx: SystemCtx) -> None
 @calls [concordia-terra.View.query, concordia-terra.ViewQuery.par_for_each_due, play_one]
 @source_file crates/concordia-rig/src/engine/clip_player.rs
-@source_line 183
+@source_line 193
 
 ---
 
@@ -716,7 +912,7 @@
 @sig (rigs: RigLibrary, clips: RigClips, dt: f32, player: RigClipPlayer, instance: RigInstance, skinned: Skinned) -> None
 @calls [RigClips.get, concordia-anim/clip_text.ClipCurves.duration, concordia-anim.advance, RigLibrary.get, RigClip.controls_at, BoundRig.animatable_controls]
 @source_file crates/concordia-rig/src/engine/clip_player.rs
-@source_line 192
+@source_line 202
 
 ---
 
@@ -759,7 +955,24 @@
 @sig (rig: Rig, program: RigProgram) -> dict[str, Value]
 @calls [concordia-rig.RigProgram.frame, concordia-rig/program.RigFrame.control, concordia-rig.RigProgram.control]
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 108
+@source_line 131
+
+---
+
+@fn has_weight
+@purpose Whether a weight lets the rig change anything
+@sig (weight: f32) -> bool
+@source_file crates/concordia-rig/src/engine/library.rs
+@source_line 141
+
+---
+
+@fn blended
+@purpose `solved` over `input` by `weight`: `input` at 0 or less (or NaN), `solved` itself at 1 or more
+@sig (input: Pose, solved: Pose, weight: f32) -> Pose
+@calls [has_weight, concordia-anim.blend_transform]
+@source_file crates/concordia-rig/src/engine/library.rs
+@source_line 146
 
 ---
 
@@ -768,7 +981,7 @@
 @sig (rig: Rig) -> str
 @calls [concordia-rig.write_rig]
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 118
+@source_line 163
 
 ---
 
@@ -777,7 +990,69 @@
 @sig (world: World) -> dict[(AssetRef, AssetRef), bool]
 @calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get]
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 221
+@source_line 266
+
+---
+
+@fn methods
+@purpose Every `rig.*` method
+@sig () -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@source_file crates/concordia-rig/src/engine/methods.rs
+@source_line 28
+
+---
+
+@fn rig_state
+@purpose The rig module's state (it is there whenever the methods are)
+@sig (engine: Engine) -> RigState ! ApiError
+@calls [concordia-api.Engine.state, concordia-api.ApiError.new]
+@source_file crates/concordia-rig/src/engine/methods.rs
+@source_line 61
+
+---
+
+@fn invalid
+@sig (message: impl Into[str]) -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-rig/src/engine/methods.rs
+@source_line 68
+
+---
+
+@fn rig_path
+@purpose The project-relative source path of imported rig `rig`
+@sig (engine: Engine, rig: AssetRef) -> str ! ApiError
+@calls [invalid, concordia-api.ApiError.at, concordia-api.Engine.state, concordia-api.ApiError.suggest]
+@source_file crates/concordia-rig/src/engine/methods.rs
+@source_line 73
+
+---
+
+@fn check_text
+@purpose Checks `text`: its shape, then every rule, with bones when `rig.skeleton` loads
+@sig (engine: Engine, units: UnitRegistry, text: str) -> Checked
+@calls [concordia-rig.read_rig_shape, skeleton_bones, concordia-rig.validate_with]
+@source_file crates/concordia-rig/src/engine/methods.rs
+@source_line 98
+
+---
+
+@fn skeleton_bones
+@purpose The bone names of `skin`'s skeleton, from the asset database
+@sig (engine: Engine, skin: AssetRef) -> BoneSet ! str
+@calls [concordia-api.Engine.registry_and_state_mut, concordia-anim.load_skeleton, concordia-rig.BoneSet.new]
+@source_file crates/concordia-rig/src/engine/methods.rs
+@source_line 121
+
+---
+
+@fn summaries
+@purpose The units and controls of `rig`, in name order (none for no rig)
+@sig (rig: Rig?) -> ([UnitSummary], [ControlSummary])
+@calls [concordia-rig.Unit.type_name]
+@source_file crates/concordia-rig/src/engine/methods.rs
+@source_line 151
 
 ---
 
@@ -787,7 +1062,16 @@
 @sig (_: World) -> Arc[dyn RigWorld]?
 @calls [concordia-terra.World.resource, concordia-rig/world.PhysicsRigWorld.new]
 @source_file crates/concordia-rig/src/engine/module.rs
-@source_line 82
+@source_line 120
+
+---
+
+@fn rebind
+@purpose `bound`'s rig compiled again from the database, or `None` when its text didn't change
+@sig (db: AssetDb, rig_ref: AssetRef, bound: BoundRig, units: dyn UnitCatalog) -> BoundRig? ! str
+@calls [concordia-assets.AssetDb.load, rig_hash, BoundRig.hash, BoundRig.compile, BoundRig.skeleton]
+@source_file crates/concordia-rig/src/engine/play.rs
+@source_line 84
 
 ---
 
@@ -796,7 +1080,7 @@
 @sig (library: RigLibrary, world: World) -> None
 @calls [concordia-anim.register_presentation, insert_rest_poses]
 @source_file crates/concordia-rig/src/engine/processors.rs
-@source_line 31
+@source_line 32
 
 ---
 
@@ -805,7 +1089,7 @@
 @sig (library: RigLibrary, world: World) -> None
 @calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get, rest_pose_for, concordia-terra.World.insert]
 @source_file crates/concordia-rig/src/engine/processors.rs
-@source_line 38
+@source_line 39
 
 ---
 
@@ -814,16 +1098,25 @@
 @sig (library: RigLibrary, instance: RigInstance?, skinned: Skinned?, simulation: bool) -> Pose?
 @calls [RigInstance.is_simulation, RigLibrary.get, BoundRig.skeleton, concordia-anim.Skeleton.rest_pose]
 @source_file crates/concordia-rig/src/engine/processors.rs
-@source_line 56
+@source_line 57
 
 ---
 
 @fn add_processors
-@purpose Adds `rig.pose` and `rig.solve` to `FrameEnd`, and `rig.present.prepare` and `rig.present` to `Presentation`
+@purpose Adds `rig.pose` and `rig.solve` to `FrameEnd`, and `rig.present.prepare` and `rig.present` to `Presentation`, over a...
 @sig (schedule: Schedule, library: Arc[RigLibrary]) -> None
-@calls [concordia-terra.Schedule.add_processor, give_rest_poses, solve_all, concordia-terra.Schedule.add_in, concordia-terra.system, prepare_presented, concordia-terra.FnSystem.before_if_present, present_all]
+@calls [add_reloadable_processors, PlayRigs.new]
 @source_file crates/concordia-rig/src/engine/processors.rs
-@source_line 73
+@source_line 75
+
+---
+
+@fn add_reloadable_processors
+@purpose [`add_processors`] over `rigs`, whose current library each processor reads every tick (so reloaded rigs take over at...
+@sig (schedule: Schedule, rigs: Arc[PlayRigs]) -> None
+@calls [concordia-terra.Schedule.add_processor, give_rest_poses, PlayRigs.current, solve_all, concordia-terra.Schedule.add_in, concordia-terra.system, prepare_presented, concordia-terra.FnSystem.before_if_present, present_all]
+@source_file crates/concordia-rig/src/engine/processors.rs
+@source_line 81
 
 ---
 
@@ -832,7 +1125,7 @@
 @sig (library: RigLibrary, view: View) -> None
 @calls [concordia-terra.View.query_filtered, concordia-terra.ViewQuery.for_each, rest_pose_for, concordia-terra.View.commands, concordia-terra.CommandBuffer.insert]
 @source_file crates/concordia-rig/src/engine/processors.rs
-@source_line 120
+@source_line 132
 
 ---
 
@@ -841,7 +1134,7 @@
 @sig [T: Component](view: View) -> set[EntityId]
 @calls [concordia-terra.View.query, concordia-terra.ViewQuery.for_each]
 @source_file crates/concordia-rig/src/engine/processors.rs
-@source_line 137
+@source_line 149
 
 ---
 
@@ -850,7 +1143,7 @@
 @sig (library: RigLibrary, view: View, ctx: SystemCtx) -> None
 @calls [ids_with, concordia-terra.View.query, concordia-terra.ViewQuery.par_for_each_due, RigLibrary.get, BoundRig.skeleton, concordia-anim.Skeleton.reset, BoundRig.solve, RigLibrary.world]
 @source_file crates/concordia-rig/src/engine/processors.rs
-@source_line 149
+@source_line 161
 
 ---
 
@@ -859,7 +1152,7 @@
 @sig (library: RigLibrary, world: World) -> None
 @calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get, rest_pose_for, concordia-anim.PresentedPose.from, concordia-terra.World.insert, concordia-terra.World.remove]
 @source_file crates/concordia-rig/src/engine/processors.rs
-@source_line 175
+@source_line 187
 
 ---
 
@@ -868,4 +1161,4 @@
 @sig (library: RigLibrary, view: View, ctx: SystemCtx) -> None
 @calls [RigInstance.is_simulation, RigLibrary.get, BoundRig.skeleton, concordia-anim.Skeleton.rest_pose, BoundRig.solve, RigLibrary.world, concordia-terra.View.query, concordia-terra.ViewQuery.par_for_each, concordia-terra.View.query_filtered]
 @source_file crates/concordia-rig/src/engine/processors.rs
-@source_line 204
+@source_line 216
