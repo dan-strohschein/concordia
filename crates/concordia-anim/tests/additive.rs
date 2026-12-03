@@ -1,5 +1,6 @@
-//! The additive pose op (M13 13.3a): the shot's offset from the reference pose, weighted, on top of
-//! the base. Every expected value is hand-computed.
+//! The additive pose op (M13 13.3a; scale made multiplicative by 13.3b, ADR-0282 point 7): the
+//! shot's offset from the reference pose, weighted, on top of the base. Every expected value is
+//! hand-computed.
 
 mod common;
 
@@ -81,13 +82,14 @@ fn additive_adds_the_offset_from_rest() {
     let mut out = pose(base_bone(), 1);
     out.add_offset(&pose(shot_bone(), 1), &pose(reference_bone(), 1), 0.5, None)
         .unwrap();
-    // T: (1, 2, 3) + 0.5 · (1, 2, 2). S: (2, 3, 4) + 0.5 · (1, 0.5, 1) (Godot's mixer adds scale
-    // differences). R: rotZ(30°) · rotY(30°); with s = sin 15°, c = cos 15° that is
+    // T: (1, 2, 3) + 0.5 · (1, 2, 2). S (multiplicative, ADR-0282 point 7; 13.3b changed it from
+    // 13.3a's difference): shot / ref = (2, 1.25, 3), so (2, 3, 4) · (1 + 0.5 · (1, 0.25, 2)) =
+    // (3, 3.375, 8). R: rotZ(30°) · rotY(30°); with s = sin 15°, c = cos 15° that is
     // (x, y, z, w) = (-s², c·s, c·s, c²) = (-0.0669873, 0.25, 0.25, 0.9330127).
     let want = tr(
         Vec3::new(1.5, 3.0, 4.0),
         Quat::from_xyzw(-0.066_987_3, 0.25, 0.25, 0.933_012_7),
-        Vec3::new(2.5, 3.25, 4.5),
+        Vec3::new(3.0, 3.375, 8.0),
     );
     assert_bone(&out.bones[0], &want);
 }
@@ -116,11 +118,12 @@ fn additive_respects_the_mask() {
     // Bone 0 is masked out, bone 2 is past the mask's end (out, as `blend_toward` reads it).
     assert_bone(&out.bones[0], &base_bone());
     assert_bone(&out.bones[2], &base_bone());
-    // Bone 1 takes the full offset: T + (1, 2, 2), S + (1, 0.5, 1), R · rotY(60°).
+    // Bone 1 takes the full offset: T + (1, 2, 2), S · (2, 1.25, 3) (13.3b: multiplicative),
+    // R · rotY(60°).
     let want = tr(
         Vec3::new(2.0, 4.0, 5.0),
         Quat::from_rotation_z(30f32.to_radians()) * Quat::from_rotation_y(60f32.to_radians()),
-        Vec3::new(3.0, 3.5, 5.0),
+        Vec3::new(4.0, 3.75, 12.0),
     );
     assert_bone(&out.bones[1], &want);
 }
@@ -187,4 +190,45 @@ fn additive_refuses_a_non_finite_weight() {
         assert!(matches!(err, AnimError::Weight { .. }), "{err}");
         assert_eq!(out, pose(base_bone(), 1), "a refused call changes nothing");
     }
+}
+
+#[test]
+fn additive_scale_is_multiplicative() {
+    // ADR-0282 point 7 (Unreal): scale is base · (1 + w · (shot / ref − 1)), per component; a zero
+    // reference component has no ratio, so that axis keeps the base (ratio 1).
+    let scaled = |base: Vec3, shot: Vec3, reference: Vec3, w: f32| {
+        let one = |s| tr(Vec3::ZERO, Quat::IDENTITY, s);
+        let mut out = pose(one(base), 1);
+        out.add_offset(&pose(one(shot), 1), &pose(one(reference), 1), w, None)
+            .unwrap();
+        out.bones[0]
+    };
+    let (base, shot, reference) = (
+        Vec3::new(2.0, 3.0, 4.0),
+        Vec3::new(6.0, 0.25, 5.0),
+        Vec3::new(4.0, 0.5, 0.0),
+    );
+    // Ratios (1.5, 0.5, none). At w = 0.25: x 2 · 1.125 = 2.25 (a difference would give 2.5),
+    // y 3 · 0.875 = 2.625 (a difference: 2.9375), z keeps 4.
+    let got = scaled(base, shot, reference, 0.25);
+    assert_bone(
+        &got,
+        &tr(Vec3::ZERO, Quat::IDENTITY, Vec3::new(2.25, 2.625, 4.0)),
+    );
+    // At w = 2 the offset is amplified: x 2 · 2 = 4, y 3 · 0 = 0, z still 4.
+    let got = scaled(base, shot, reference, 2.0);
+    assert_bone(
+        &got,
+        &tr(Vec3::ZERO, Quat::IDENTITY, Vec3::new(4.0, 0.0, 4.0)),
+    );
+    // At w = 1 the base takes the whole ratio: (3, 1.5, 4).
+    let got = scaled(base, shot, reference, 1.0);
+    assert_bone(
+        &got,
+        &tr(Vec3::ZERO, Quat::IDENTITY, Vec3::new(3.0, 1.5, 4.0)),
+    );
+    assert!(
+        got.scale.is_finite(),
+        "a zero reference never divides by zero"
+    );
 }

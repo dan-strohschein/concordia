@@ -183,9 +183,10 @@ impl BoneSum {
     }
 }
 
-/// `base` plus `w` of `shot`'s offset from `reference` (Godot's additive mix, M13 13.3a).
+/// `base` plus `w` of `shot`'s offset from `reference` (Unreal's additive, ADR-0282 point 7).
 ///
-/// Translation and scale add `w · (shot − reference)`; rotation is `base · slerp(1, reference⁻¹ · shot, w)`.
+/// Translation adds `w · (shot − reference)`; rotation is `base · slerp(1, reference⁻¹ · shot, w)`;
+/// scale is `base · (1 + w · (shot / reference − 1))` per component (ratio 1 where `reference` is 0).
 pub fn add_transform(
     base: &Transform,
     shot: &Transform,
@@ -196,24 +197,29 @@ pub fn add_transform(
     Transform {
         translation: base.translation + offset.translation,
         rotation: (base.rotation * offset.rotation).normalize(),
-        scale: base.scale + offset.scale,
+        scale: base.scale * offset.scale,
     }
 }
 
-/// An offset that changes nothing: zero translation and scale differences, the identity rotation.
+/// An offset that changes nothing: no translation, the identity rotation, a scale ratio of 1.
 const NO_OFFSET: Transform = Transform {
     translation: Vec3::ZERO,
     rotation: Quat::IDENTITY,
-    scale: Vec3::ZERO,
+    scale: Vec3::ONE,
 };
 
-/// `to`'s offset from `from`: translation and scale differences, rotation `from⁻¹ · to`.
+/// `to`'s offset from `from`: the translation difference, rotation `from⁻¹ · to`, the scale ratio.
 fn offset_from(from: &Transform, to: &Transform) -> Transform {
     Transform {
         translation: to.translation - from.translation,
         rotation: from.rotation.conjugate() * to.rotation,
-        scale: to.scale - from.scale,
+        scale: scale_ratio(to.scale, from.scale),
     }
+}
+
+/// `to / from` per component; 1 where `from` is 0 (no ratio exists, so that axis is left alone).
+fn scale_ratio(to: Vec3, from: Vec3) -> Vec3 {
+    Vec3::select(from.cmpeq(Vec3::ZERO), Vec3::ONE, to / from)
 }
 
 /// `w` of the way from transform `a` to `b`: lerp, shortest-path slerp, lerp (shared with `concordia-rig`, R17).

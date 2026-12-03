@@ -1,0 +1,223 @@
+{
+ "clips": [
+  {
+   "length": 1,
+   "name": "base",
+   "tracks": [
+    {
+     "bone": "hip",
+     "path": "translation",
+     "times": [
+      0,
+      1
+     ],
+     "values": [
+      [
+       0.3,
+       1.2,
+       -0.1
+      ],
+      [
+       0.3,
+       1.2,
+       -0.1
+      ]
+     ]
+    },
+    {
+     "bone": "hip",
+     "path": "rotation",
+     "times": [
+      0,
+      1
+     ],
+     "values": [
+      [
+       0.0,
+       0.342020143,
+       0.0,
+       0.939692621
+      ],
+      [
+       0.0,
+       0.342020143,
+       0.0,
+       0.939692621
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "length": 0.75,
+   "name": "shot",
+   "tracks": [
+    {
+     "bone": "hip",
+     "path": "translation",
+     "times": [
+      0,
+      0.75
+     ],
+     "values": [
+      [
+       0.5,
+       1.5,
+       0.2
+      ],
+      [
+       0.5,
+       1.5,
+       0.2
+      ]
+     ]
+    },
+    {
+     "bone": "hip",
+     "path": "rotation",
+     "times": [
+      0,
+      0.75
+     ],
+     "values": [
+      [
+       0.422618262,
+       0.0,
+       0.0,
+       0.906307787
+      ],
+      [
+       0.422618262,
+       0.0,
+       0.0,
+       0.906307787
+      ]
+     ]
+    },
+    {
+     "bone": "arm",
+     "path": "rotation",
+     "times": [
+      0,
+      0.75
+     ],
+     "values": [
+      [
+       0.0,
+       0.0,
+       0.258819045,
+       0.965925826
+      ],
+      [
+       0.0,
+       0.0,
+       0.258819045,
+       0.965925826
+      ]
+     ]
+    }
+   ]
+  }
+ ],
+ "description": "An additive OneShot (M13 13.3b, `mix: Add`): a held 0.75 s shot added over a held looping base, against the skeleton's rest pose (Q7), linear 0.25 s fades in and out, fired at tick 5; the arm is animated only by the shot. Held poses make Godot's switch timing (ADR-0282 point 3) a pure lag, aligned by `sample.align`. Every scale is 1, where Godot's and Unreal's scale rules agree: translation and rotation are checked.",
+ "fps": 64,
+ "graph": {
+  "nodes": {
+   "base": {
+    "Clip": {
+     "clip": "base",
+     "looping": true
+    }
+   },
+   "root": {
+    "OneShot": {
+     "base": "base",
+     "fade_in": 0.25,
+     "fade_in_curve": "Linear",
+     "fade_out": 0.25,
+     "fade_out_curve": "Linear",
+     "filter": [],
+     "mix": "Add",
+     "request": "fire",
+     "shot": "shot"
+    }
+   },
+   "shot": {
+    "Clip": {
+     "clip": "shot",
+     "looping": false
+    }
+   }
+  },
+  "parameters": {
+   "fire": "Trigger"
+  },
+  "root": "root",
+  "version": 2
+ },
+ "kind": "graph",
+ "sample": {
+  "align": [
+   {
+    "from": 5,
+    "lag": 2,
+    "to": 64
+   }
+  ],
+  "bones": [
+   "hip",
+   "arm"
+  ]
+ },
+ "script": [
+  {
+   "fire": [
+    "fire"
+   ],
+   "tick": 5
+  }
+ ],
+ "skeleton": [
+  {
+   "name": "hip",
+   "parent": null,
+   "rotation": [
+    0.0,
+    0.0,
+    0.149535343,
+    0.988756381
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "translation": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "name": "arm",
+   "parent": "hip",
+   "rotation": [
+    0.173648178,
+    0.0,
+    0.0,
+    0.984807753
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "translation": [
+    0,
+    0.5,
+    0
+   ]
+  }
+ ],
+ "ticks": 64
+}

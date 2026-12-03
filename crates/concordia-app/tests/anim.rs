@@ -558,6 +558,46 @@ fn auto_advance_writes_select_and_inspect_reports_the_pending_input() {
     );
 }
 
+#[test]
+fn inspect_reports_each_one_shots_mix() {
+    // M13 13.3b: `anim.inspect` reports a one-shot's `mix`, and no mix for other nodes.
+    let mut stage = Stage::new();
+    let graph = stage.graph(
+        "shots",
+        r#"(
+            version: 2,
+            parameters: {"fire": Trigger},
+            nodes: {
+                "idle": Clip(clip: "{idle}"),
+                "walk": Clip(clip: "{walk}"),
+                "stride": Clip(clip: "{walk}"),
+                "added": OneShot(base: "idle", shot: "walk", request: "fire", mix: Add),
+                "blended": OneShot(base: "added", shot: "stride", request: "fire"),
+            },
+            root: "blended",
+        )"#,
+    );
+    let body = stage.body.clone();
+    stage.ok(
+        "component.set",
+        json!({"entity": body, "component": "AnimGraphPlayer", "value": {"graph": graph}, "actor": ACTOR}),
+    );
+    stage.ok("sim.step", json!({"ticks": 1}));
+    let seen = stage.ok("anim.inspect", json!({"entity": body}));
+    let mix = |name: &str| {
+        seen["graph"]["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["name"] == name)
+            .unwrap_or_else(|| panic!("no node {name}: {seen}"))["mix"]
+            .clone()
+    };
+    assert_eq!(mix("added"), json!("Add"));
+    assert_eq!(mix("blended"), json!("Blend"));
+    assert_eq!(mix("idle"), Value::Null, "clips have no mix");
+}
+
 /// A test-only module: when a body receives an `AnimEvent` named "step", its `Name` gains
 /// " stepped" (gameplay receiving an animation event, as a real game's processor would).
 #[derive(Debug)]

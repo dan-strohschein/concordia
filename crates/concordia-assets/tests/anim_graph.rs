@@ -123,6 +123,7 @@ fn character() -> AnimGraph {
                 autorestart: false,
                 autorestart_delay: 1.0,
                 autorestart_random_delay: 0.0,
+                mix: concordia_assets::MixMode::Blend,
             },
         ),
         (
