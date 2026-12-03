@@ -1,0 +1,10 @@
+(
+    version: 2,
+    parameters: {"pick": Int(0), "again": Trigger},
+    nodes: {
+        "idle": Clip(clip: "asset:01a238a6-4bbe-7725-b1e1-8a4811bd72cb#clip/idle", looping: false),
+        "walk": Clip(clip: "asset:01a238a6-4bbe-7725-b1e1-8a4811bd72cb#clip/walk"),
+        "pace": Transition(inputs: [(node: "idle", auto_advance: true), (node: "ghost", auto_advance: true)], select: "pick", xfade: 0.2),
+    },
+    root: "pace",
+)

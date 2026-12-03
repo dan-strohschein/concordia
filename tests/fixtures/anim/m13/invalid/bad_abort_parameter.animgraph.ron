@@ -1,0 +1,10 @@
+(
+    version: 2,
+    parameters: {"wave": Trigger, "energy": Float(0.0)},
+    nodes: {
+        "idle": Clip(clip: "asset:01a238a6-4bbe-7725-b1e1-8a4811bd72cb#clip/idle"),
+        "walk": Clip(clip: "asset:01a238a6-4bbe-7725-b1e1-8a4811bd72cb#clip/walk", looping: false),
+        "body": OneShot(base: "idle", shot: "walk", request: "wave", abort: Some("energy")),
+    },
+    root: "body",
+)

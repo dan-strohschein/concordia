@@ -1,0 +1,9 @@
+(
+    version: 2,
+    parameters: {"pick": Int(0)},
+    nodes: {
+        "stride": Clip(clip: "asset:01a238a6-4bbe-7725-b1e1-8a4811bd72cb#clip/walk"),
+        "seeking": TimeSeek(input: "stride", seek_request: "pick"),
+    },
+    root: "seeking",
+)

@@ -50,6 +50,8 @@ mod m12_live_animator;
 mod m12_rig;
 #[path = "../gates/m12_rig_perf.rs"]
 mod m12_rig_perf;
+#[path = "../gates/m13_godot_graphs.rs"]
+mod m13_godot_graphs;
 #[path = "../gates/m1_live_check.rs"]
 mod m1_live_check;
 #[path = "../gates/m1_mcp_coverage.rs"]

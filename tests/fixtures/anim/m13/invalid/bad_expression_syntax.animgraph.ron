@@ -1,0 +1,17 @@
+(
+    version: 2,
+    parameters: {"energy": Float(0.0), "mood": Int(1), "go": Bool(false)},
+    nodes: {
+        "idle": Clip(clip: "asset:01a238a6-4bbe-7725-b1e1-8a4811bd72cb#clip/idle"),
+        "walk": Clip(clip: "asset:01a238a6-4bbe-7725-b1e1-8a4811bd72cb#clip/walk"),
+        "moves": StateMachine(
+            states: {"calm": "idle", "busy": "walk"},
+            start: "calm",
+            transitions: [
+                (from: "busy", to: "calm", advance: Auto, condition: Some("go")),
+                (from: "calm", to: "busy", advance: Auto, expression: Some("energy > ")),
+            ],
+        ),
+    },
+    root: "moves",
+)
