@@ -191,7 +191,7 @@
 @purpose The clip at `path`
 @sig (self, path: str) -> Arc[RigClip]?
 @source_file crates/concordia-rig/src/engine/clip_player.rs
-@source_line 124
+@source_line 129
 
 ---
 
@@ -200,7 +200,7 @@
 @sig (engine: Engine, world: World) -> RigClips
 @calls [RigClips.new, player_clips, concordia-api.Engine.read_text, concordia-anim.read_clip, concordia-anim/clip_text.describe, RigClips.insert]
 @source_file crates/concordia-rig/src/engine/clip_player.rs
-@source_line 130
+@source_line 135
 
 ---
 
@@ -579,7 +579,7 @@
 @calls [ClipControls.new, EditRigs.pose, ClipControls.values]
 @trait_impl ClipRig
 @source_file crates/concordia-rig/src/engine/preview.rs
-@source_line 43
+@source_line 46
 
 ---
 
@@ -633,14 +633,14 @@
 @sig (base: Value, keyed: [(ControlField, Axis?, f32)]) -> Value
 @calls [set_axes, rotated, scalar]
 @source_file crates/concordia-rig/src/engine/clip_controls.rs
-@source_line 64
+@source_line 67
 
 ---
 
 @fn set_axes
 @sig (v: Vec3, keyed: [(ControlField, Axis?, f32)], field: ControlField) -> None
 @source_file crates/concordia-rig/src/engine/clip_controls.rs
-@source_line 82
+@source_line 85
 
 ---
 
@@ -649,7 +649,7 @@
 @sig (q: Quat, keyed: [(ControlField, Axis?, f32)]) -> Quat
 @calls [set_axes, concordia-rig/unit.euler]
 @source_file crates/concordia-rig/src/engine/clip_controls.rs
-@source_line 92
+@source_line 95
 
 ---
 
@@ -657,16 +657,16 @@
 @purpose A number or flag control's keyed value
 @sig (keyed: [(ControlField, Axis?, f32)]) -> f32?
 @source_file crates/concordia-rig/src/engine/clip_controls.rs
-@source_line 104
+@source_line 107
 
 ---
 
 @fn blend
-@purpose `keyed` over `base` by `weight`: flags switch at one half, everything else interpolates
+@purpose `keyed` over `base` by `weight` (at least 1: `keyed`; NaN or below 0: 0): flags switch at one half, everything else...
 @sig (base: Value, keyed: Value, weight: f32) -> Value
 @calls [concordia-rig/unit.lerp]
 @source_file crates/concordia-rig/src/engine/clip_controls.rs
-@source_line 112
+@source_line 116
 
 ---
 
@@ -689,7 +689,7 @@
 @sig (world: World) -> set[str]
 @calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get]
 @source_file crates/concordia-rig/src/engine/clip_player.rs
-@source_line 148
+@source_line 157
 
 ---
 
@@ -698,7 +698,7 @@
 @sig (schedule: Schedule, rigs: Arc[RigLibrary], clips: Arc[RigClips]) -> None
 @calls [concordia-terra.Schedule.add_processor, play_all]
 @source_file crates/concordia-rig/src/engine/clip_player.rs
-@source_line 158
+@source_line 167
 
 ---
 
@@ -707,7 +707,7 @@
 @sig (rigs: RigLibrary, clips: RigClips, view: View, ctx: SystemCtx) -> None
 @calls [concordia-terra.View.query, concordia-terra.ViewQuery.par_for_each_due, play_one]
 @source_file crates/concordia-rig/src/engine/clip_player.rs
-@source_line 172
+@source_line 183
 
 ---
 
@@ -716,7 +716,7 @@
 @sig (rigs: RigLibrary, clips: RigClips, dt: f32, player: RigClipPlayer, instance: RigInstance, skinned: Skinned) -> None
 @calls [RigClips.get, concordia-anim/clip_text.ClipCurves.duration, concordia-anim.advance, RigLibrary.get, RigClip.controls_at, BoundRig.animatable_controls]
 @source_file crates/concordia-rig/src/engine/clip_player.rs
-@source_line 181
+@source_line 192
 
 ---
 

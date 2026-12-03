@@ -50,7 +50,7 @@
 @type str
 @value ".clip.ron"
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 17
+@source_line 19
 
 ---
 
@@ -59,7 +59,7 @@
 @type u32
 @value 30
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 20
+@source_line 22
 
 ---
 
@@ -989,7 +989,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 24
+@source_line 26
 
 ---
 
@@ -998,7 +998,7 @@
 @calls [read, new_clip, apply_header, set_key, check_controls, write, count]
 @trait_impl Method
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 169
+@source_line 171
 
 ---
 
@@ -1013,7 +1013,7 @@
   tangent: Tangent? — Its tangents: Auto (default; never overshoots), Flat, or {"User": [in, out]} slopes per frame
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 29
+@source_line 31
 
 ---
 
@@ -1030,7 +1030,7 @@
   actor: Actor? — Who is keying (required; journaled)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 45
+@source_line 47
 
 ---
 
@@ -1045,7 +1045,7 @@
   frames: u32 — The clip's length in frames
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 64
+@source_line 66
 
 ---
 
@@ -1055,7 +1055,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 79
+@source_line 81
 
 ---
 
@@ -1064,7 +1064,7 @@
 @calls [check_range, existing, chosen, delete_keys, write]
 @trait_impl Method
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 195
+@source_line 197
 
 ---
 
@@ -1079,7 +1079,7 @@
   actor: Actor? — Who is deleting (required; journaled)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 84
+@source_line 86
 
 ---
 
@@ -1092,7 +1092,7 @@
   channels_removed: [str] — Channels removed because their last key went
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 99
+@source_line 101
 
 ---
 
@@ -1102,7 +1102,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 110
+@source_line 112
 
 ---
 
@@ -1111,7 +1111,7 @@
 @calls [existing, check_range, chosen, concordia-anim/clip_text.ClipCurves.new, clip_error, report]
 @trait_impl Method
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 221
+@source_line 223
 
 ---
 
@@ -1126,7 +1126,7 @@
   frames: [f32]? — Frames to sample each channel at
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 115
+@source_line 117
 
 ---
 
@@ -1141,7 +1141,7 @@
   channels: [ChannelReport] — The channels asked for, sorted
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 130
+@source_line 132
 
 ---
 
@@ -1154,7 +1154,7 @@
   samples: [KeySample] — Its value at each requested frame, in request order
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 145
+@source_line 147
 
 ---
 
@@ -1166,7 +1166,7 @@
   value: f32 — The value there
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 156
+@source_line 158
 
 ---
 
@@ -2560,7 +2560,7 @@
 @sig (engine: Engine, path: str) -> Clip? ! ApiError
 @calls [concordia-api.Engine.read_text, read_clip, clip_error]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 243
+@source_line 245
 
 ---
 
@@ -2569,7 +2569,7 @@
 @sig (engine: Engine, path: str) -> Clip ! ApiError
 @calls [read, key_methods::invalid, concordia-api.ApiError.at]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 253
+@source_line 255
 
 ---
 
@@ -2578,7 +2578,7 @@
 @sig (engine: Engine, ctx: CallCtx, label: str, path: str, clip: Clip) -> bool ! ApiError
 @calls [write_clip, clip_error, concordia-api.Engine.write_text]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 260
+@source_line 261
 
 ---
 
@@ -2586,14 +2586,14 @@
 @purpose A new clip from the call's header fields: frames default to the last key's
 @sig (p: KeySetParams) -> Clip
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 272
+@source_line 273
 
 ---
 
 @fn apply_header
 @sig (clip: Clip, p: KeySetParams) -> None
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 286
+@source_line 287
 
 ---
 
@@ -2601,7 +2601,7 @@
 @purpose Inserts `spec` in frame order, replacing a key on the same frame
 @sig (clip: Clip, spec: KeySpec) -> None
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 302
+@source_line 303
 
 ---
 
@@ -2610,7 +2610,7 @@
 @sig (engine: Engine, clip: Clip) -> None ! ApiError
 @calls [concordia-api.Engine.state, Clip.validate_against, Clip.validate, key_methods::invalid, concordia-anim/clip_text.describe, concordia-api.ApiError.at]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 317
+@source_line 318
 
 ---
 
@@ -2619,7 +2619,7 @@
 @sig (clip: Clip, channels: [str], from: u32, to: u32) -> (u32, [str])
 @calls [count]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 336
+@source_line 337
 
 ---
 
@@ -2628,7 +2628,7 @@
 @sig (clip: Clip, channel: str?) -> [str] ! ApiError
 @calls [concordia-core.did_you_mean, key_methods::invalid, concordia-api.ApiError.suggest, concordia-api.ApiError.at]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 355
+@source_line 356
 
 ---
 
@@ -2636,7 +2636,7 @@
 @sig (clip: Clip, curves: ClipCurves, name: str, from: u32, to: u32, frames: [f32]) -> ChannelReport
 @calls [concordia-anim/clip_text.ClipCurves.sample_frame, concordia-anim/clip_text.ClipCurves.wrap_frame]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 369
+@source_line 370
 
 ---
 
@@ -2644,7 +2644,7 @@
 @sig (from: u32, to: u32) -> None ! ApiError
 @calls [key_methods::invalid, concordia-api.ApiError.at]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 396
+@source_line 397
 
 ---
 
@@ -2653,7 +2653,7 @@
 @sig (path: str, problems: [ClipDiagnostic], pointer: str) -> ApiError
 @calls [key_methods::invalid, concordia-anim/clip_text.describe, concordia-api.ApiError.at]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 404
+@source_line 408
 
 ---
 
@@ -2661,14 +2661,14 @@
 @sig (message: impl Into[str]) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 408
+@source_line 412
 
 ---
 
 @fn count
 @sig (n: usize) -> u32
 @source_file crates/concordia-anim/src/key_methods.rs
-@source_line 412
+@source_line 416
 
 ---
 
@@ -2826,7 +2826,7 @@
 @sig (engine: Engine, entity: EntityId, path: str, frame: f32) -> Shown ! ApiError
 @calls [existing, concordia-anim/clip_text.ClipCurves.new, clip_error, bone_pose]
 @source_file crates/concordia-anim/src/preview.rs
-@source_line 210
+@source_line 211
 
 ---
 
@@ -2835,7 +2835,7 @@
 @sig (engine: Engine, entity: EntityId, clip: Clip, seconds: f32) -> SourcedPose ! ApiError
 @calls [concordia-api.Engine.world, concordia-terra.World.get, key_methods::invalid, concordia-api.ApiError.at, concordia-api.Engine.registry_and_state_mut, concordia-api.ApiError.new, load_skeleton, concordia-anim/clip_text.Clip.bone_clip, concordia-anim/clip_text.describe, BoundClip.bind]
 @source_file crates/concordia-anim/src/preview.rs
-@source_line 225
+@source_line 231
 
 ---
 
