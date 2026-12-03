@@ -1,5 +1,5 @@
 # ADR-0264: The clip format, keyframing, preview and baking
-- Status: Proposed (M12; decisions approved by the author 2026-12-02; filled in by 12.10a, 12.10b and 12.11)
+- Status: Accepted (M12 done, 2026-12-03); was Proposed (M12; decisions approved by the author 2026-12-02; filled in by 12.10a, 12.10b and 12.11)
 - Date: 2026-12-02
 - Builds on: ADR-0016 (M12), ADR-0074 (clips bound by bone name), ADR-0260, ADR-0262; shared with M13 (ADR-0017) for curves
 

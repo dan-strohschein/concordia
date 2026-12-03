@@ -1,5 +1,5 @@
 # ADR-0016: Rigging milestone (M12): procedural rigs and in-engine keyframing
-- Status: Proposed (author's direction, 2026-11-20)
+- Status: Accepted (M12 done, 2026-12-03); was Proposed (author's direction, 2026-11-20)
 - Date: 2026-11-20
 - Builds on: ADR-0009 (canonical RON), ADR-0032 (edit world vs play world), ADR-0061 (native tier), ADR-0062 (script protocol, named access), ADR-0063 (determinism and presentation state), ADR-0068 (flat named-node models), ADR-0072 (replay), ADR-0073 (per-role tool budgets); relates to ADR-0015 (declarative definitions instead of a graph editor)
 

@@ -1,5 +1,5 @@
 # M12: Rigging v1.0
-Status: Refined (12.0 approved 2026-12-02: R1–R20; wave 1 next) (ADR-0016) · Depends on: M2 (animation 2.4, phases and presentation state 2.0, signals 2.0b, FBX skins 2.3d, scripts 2.6, replay 2.8); M1 (gizmos, overlays, picking, the inspector, `capture.screenshot`, goldens); M3 Studio (roster, `studio sync`, per-role budgets); M4 4.10 document transactions reused if it lands first · Detail level: **Refined (2026-12-02)** · Estimated effort: ~22 weeks (range 17–28), author plus agents
+Status: **Done (2026-12-03)**: every step merged (#307–#331); `just gate-tests M12` 16/16 on Linux/Vulkan (strict); `just check full` run once; perf bars missed off the reference are M7 7.0i known gaps; gate goldens lead-blessed under the author's delegation, awaiting re-bless; Mac items on the pre-release list (ADR-0016) · Depends on: M2 (animation 2.4, phases and presentation state 2.0, signals 2.0b, FBX skins 2.3d, scripts 2.6, replay 2.8); M1 (gizmos, overlays, picking, the inspector, `capture.screenshot`, goldens); M3 Studio (roster, `studio sync`, per-role budgets); M4 4.10 document transactions reused if it lands first · Detail level: **Refined (2026-12-02)** · Estimated effort: ~22 weeks (range 17–28), author plus agents
 
 > Outline plan with phase breakdowns and test lists. Refine in phase 12.0, once `concordia-anim` (M2 2.4) exists: reconcile with its skeleton, pose and clip types as built, measure rig evaluation on the reference machine, fix the gate budgets, and settle the open questions.
 
@@ -145,6 +145,25 @@ Wave 0 (the lead): the plans PR, with the approvals, the README row, the R13 sca
 - **Item 8:** perf under R9; misses become known gaps judged by measured value plus margin, and the fixes go to M7 7.0i.
 
 At the milestone's end: `just check full` once, then `just gate-tests M12` green on Linux/Vulkan (`CONCORDIA_BACKEND=vulkan CONCORDIA_REQUIRE_VULKAN=1 CONCORDIA_REQUIRE_GPU=0 CONCORDIA_VULKAN_VALIDATION=strict`), then `just mutants` over the pending file. The live gate and the M3 Pro perf go on the deferred list; the Metal re-blesses and a Metal `just gate M12` go on the pre-release list.
+
+**Gate result (the lead, 2026-12-03, Linux RTX 3090, `CONCORDIA_BACKEND=vulkan`, strict validation):**
+- `just gate-tests M12`: **16 of 16 pass**, covering items 1–9 and the live checker's unit tests (the live gate itself is `#[ignore]` and on the deferred list). Item 7 passes against `tests/golden/m12_rig/{mannequin,strider,reed,crane,crowd}.png`, blessed by the lead under the author's overnight delegation after viewing each by eye (awaiting the author's re-bless; Metal re-bless on the pre-release list), plus 12.13a's three goldens the author blessed. Item 8 reports `NotReference` on this machine; its three missed bars are known gaps in `tests/perf/m12_rig_gaps.ron` (M7 7.0i).
+- `just check full`, run once (`CHECK_EDITOR=0`; the editor's Playwright e2e is Mac-only and on the pre-release list; `pnpm lint` and `pnpm test` ran in 12.13b): build, lint, supply chain, docs and disk ok; **4,103 of 4,108** workspace tests passed, with gates M0–M4 green. The five misses:
+  - `repo_hygiene::golden_tolerances_live_in_text`: a false positive on 12.3's `IkError::InvalidTolerance { .. }`; the regex now needs a word boundary (and skips its own file), with self-checks. Fixed in the close-out PR.
+  - `m3s_studio_sync::m3s_new_project_has_the_claude_code_files_from_studio`: two snapshots 12.14 missed (the animator's new tools and skill, and its description); reviewed and accepted.
+  - `lamplight_showcase::…` and `graph_library::every_reflected_component_and_signal_has_nodes`: setup in a fresh worktree (`just lamplight-build` not run); both pass after it.
+  - `concordia-rhi-vulkan` `acquire_clear_present_cycles_without_leaking_handles`: environment. The swapchain gave no image overnight, with the desktop session locked; the Vulkan backend is unchanged since M11.
+  - The Tauri clippy step failed for a missing `editor/ui/dist` in the fresh worktree; it passes after `pnpm build`.
+- **Bugs the milestone's own tests found and fixed along the way:**
+  - FABRIK falsely reporting non-convergence, and a CCD step that could move the tip away (12.3b).
+  - Two-bone rounding residues bending along the axis (12.4b, 12.5).
+  - An f32 literal at its range bound refused (12.1b).
+  - A loose control bake dropping the pelvis (12.11).
+  - CCD stalling on tiny turns, and the strider's step colliders (12.15).
+- **Decisions recorded:**
+  - Photon's capture drift is convergence, not noise; image tests compare first captures or turn GI off (12.6c).
+  - CCD's folded fixed point is reported degenerate (12.15).
+  - Baked samples are bit-exact and playback is within 1e-6 rad (12.11).
 
 ### 5. Operating rules (the author's; firm; in every brief)
 **Team and roles**

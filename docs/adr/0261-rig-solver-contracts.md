@@ -1,5 +1,5 @@
 # ADR-0261: Rig solver contracts
-- Status: Proposed (M12; filled in by 12.3, 12.4a and 12.4b)
+- Status: Accepted (M12 done, 2026-12-03); was Proposed (M12; filled in by 12.3, 12.4a and 12.4b)
 - Date: 2026-12-02
 - Builds on: ADR-0016 (M12), ADR-0063 (determinism), ADR-0260
 
