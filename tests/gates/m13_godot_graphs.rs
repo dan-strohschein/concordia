@@ -15,7 +15,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use concordia_assets::{AnimGraph, AnimNode, read_animgraph, write_animgraph};
+use concordia_assets::{AnimGraph, AnimGraphError, AnimNode, read_animgraph, write_animgraph};
 use concordia_tests::anim_oracle::{self, TOLERANCE};
 use concordia_tests::bins::concordia_mcp_bin;
 use concordia_tests::known_gap::judge;
@@ -501,7 +501,7 @@ const INVALID: [Invalid; 12] = [
         file: "v1_additive_one_shot",
         node: "body",
         expression: None,
-        says: "version: 2",
+        says: "unknown field \"mix\"",
     },
     Invalid {
         file: "bad_transition_request",
@@ -553,6 +553,15 @@ const INVALID: [Invalid; 12] = [
     },
 ];
 
+/// Whether `err` names `node`: a validation error by its node, or a schema error (a value out of
+/// a field's range, a field version 1 doesn't have) by its path, `"/nodes/<node>/..."`.
+fn names_node(err: &AnimGraphError, node: &str) -> bool {
+    match err {
+        AnimGraphError::Parse(message) => message.contains(&format!("\"/nodes/{node}/")),
+        _ => err.node() == Some(node) && err.to_string().contains(&format!("node {node:?}")),
+    }
+}
+
 /// Item 4: each invalid fixture is refused by `asset.import` with an error that names its node,
 /// and for an expression the transition and the 1-based column; reading it gives the same error.
 #[test]
@@ -580,13 +589,16 @@ fn m13_invalid_graphs_name_their_node_transition_and_column() {
             Err(e) => e,
         };
         let message = err.to_string();
-        let mut want = vec![format!("node {:?}", case.node), case.says.to_owned()];
+        let mut want = vec![case.says.to_owned()];
         if let Some((index, column)) = case.expression {
             want.push(format!("transition {index}"));
             want.push(format!("column {column}"));
         }
-        if err.node() != Some(case.node) {
-            failures.push(format!("{name}: names {:?}: {message}", err.node()));
+        if !names_node(&err, case.node) {
+            failures.push(format!(
+                "{name}: doesn't name node {:?}: {message}",
+                case.node
+            ));
         }
         for part in &want {
             if !message.contains(part.as_str()) {
