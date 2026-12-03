@@ -105,7 +105,7 @@
    ]
   }
  ],
- "description": "StateMachine chains (13.5b): on `go` (tick 5) the Auto transitions a -> b -> c run with no cross-fade and c -> d starts a 0.1 s cross-fade, all on one tick; the chain stops there (Godot 4.7.2 and max_transitions_per_tick 3 agree).",
+ "description": "StateMachine chains (13.5b): on `go` (tick 5) the Auto transitions a -> b -> c run with no cross-fade and c -> d starts a 0.1 s cross-fade, all on one tick; the chain stops there (Godot 4.7.2 and max_transitions_per_tick 3 agree). Godot shows the switch one tick after deciding it (ADR-0282 point 3), so ticks 5-20 are aligned with lag 1.",
  "fps": 60,
  "graph": {
   "nodes": {
@@ -190,6 +190,13 @@
  },
  "kind": "graph",
  "sample": {
+  "align": [
+   {
+    "from": 5,
+    "lag": 1,
+    "to": 20
+   }
+  ],
   "bones": [
    "hip"
   ]

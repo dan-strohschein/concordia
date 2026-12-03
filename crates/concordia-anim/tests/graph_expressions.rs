@@ -60,6 +60,7 @@ fn edge(from: &str, to: &str, advance: AdvanceMode) -> StateTransition {
         reset: true,
         priority: 1,
         break_loop_at_end: true,
+        trigger_time: None,
     }
 }
 

@@ -1088,8 +1088,7 @@ fn fixture_character_plays_its_states_through_the_graph() {
                 "expression:",
                 "max_transitions_per_tick:",
             ];
-            !v2.iter().any(|f| l.starts_with(f)) && l != "trigger_time: None,"
-                && l != "version: 2,"
+            !v2.iter().any(|f| l.starts_with(f)) && l != "trigger_time: None," && l != "version: 2,"
         })
         .map(|l| format!("{l}\n"))
         .collect();

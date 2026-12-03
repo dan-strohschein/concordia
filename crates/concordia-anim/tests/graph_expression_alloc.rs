@@ -107,6 +107,7 @@ fn auto(from: &str, to: &str, expression: &str) -> StateTransition {
         reset: true,
         priority: 1,
         break_loop_at_end: true,
+        trigger_time: None,
     }
 }
 

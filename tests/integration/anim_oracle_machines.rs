@@ -1,39 +1,13 @@
 //! M13 13.5b: state machine advance expressions and transition chains against the Godot oracle.
-//! Each case holds one translation per state, so a tick's pose names the state, and compares the
-//! engine with Godot one tick later. Godot shows a switch on the tick after it decides it, and
-//! that is ADR-0282 point 3's switch timing. The unshifted comparison is in
-//! `known_differences.ron`.
+//! Each case holds one translation per state, so a tick's pose names the state. Godot shows a
+//! switch one tick after it decides it (ADR-0282 point 3), so each spec aligns the ticks after
+//! its first switch with `sample.align`; with that, the cases match Godot with no known difference.
 
-use concordia_tests::anim_oracle::{
-    self, CaseCheck, OracleOutput, OracleSpec, TOLERANCE, TickSample, compare_poses,
-};
-
-/// Case `name`, the engine's tick t against Godot's tick t + 1.
-fn check_shifted(name: &str) -> CaseCheck {
-    let OracleSpec::Graph(spec) = anim_oracle::load_spec(name).unwrap() else {
-        panic!("{name} is a graph case");
-    };
-    spec.validate().unwrap();
-    let OracleOutput::Graph(godot) = anim_oracle::load_output(name).unwrap() else {
-        panic!("{name} is a graph case");
-    };
-    let ours = anim_oracle::play(&spec).unwrap();
-    let later: Vec<TickSample> = godot
-        .samples
-        .iter()
-        .skip(1)
-        .map(|s| TickSample {
-            tick: s.tick - 1,
-            bones: s.bones.clone(),
-        })
-        .collect();
-    let ours = &ours[..later.len()];
-    compare_poses(name, &later, ours).unwrap()
-}
+use concordia_tests::anim_oracle::{self, TOLERANCE};
 
 #[track_caller]
 fn assert_matches(name: &str) {
-    let check = check_shifted(name);
+    let check = anim_oracle::check_case(name).unwrap();
     assert!(check.max_error <= TOLERANCE, "{}", check.describe_worst());
 }
 

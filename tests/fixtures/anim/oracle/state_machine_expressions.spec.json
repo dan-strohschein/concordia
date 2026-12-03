@@ -79,7 +79,7 @@
    ]
   }
  ],
- "description": "StateMachine advance expressions (13.5b): Auto transitions gated by a condition and an expression together (armed && speed > 1.5 && 10 / stance == 2), int division by zero is false (stance 0, ticks 5-9), int/float promotion (speed * stance) and truncating int division (10 / 4 == 2, tick 10), a trigger read on its tick only (jump, tick 20), and travel along an Enabled transition whose expression is false (run -> fly, tick 34): the cross-fade shows the transition was taken, where a teleport would cut. Held translation-only clips, so each pose names the state.",
+ "description": "StateMachine advance expressions (13.5b): Auto transitions gated by a condition and an expression together (armed && speed > 1.5 && 10 / stance == 2), int division by zero is false (stance 0, ticks 5-9), int/float promotion (speed * stance) and truncating int division (10 / 4 == 2, tick 10), a trigger read on its tick only (jump, tick 20), and travel along an Enabled transition whose expression is false (run -> fly, tick 34): the cross-fade shows the transition was taken, where a teleport would cut. Held translation-only clips, so each pose names the state. Godot shows the switch one tick after deciding it (ADR-0282 point 3), so ticks 10-40 are aligned with lag 1.",
  "fps": 60,
  "graph": {
   "nodes": {
@@ -190,6 +190,13 @@
  },
  "kind": "graph",
  "sample": {
+  "align": [
+   {
+    "from": 10,
+    "lag": 1,
+    "to": 40
+   }
+  ],
   "bones": [
    "hip"
   ]
