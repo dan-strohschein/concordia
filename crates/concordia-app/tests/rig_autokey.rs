@@ -16,7 +16,7 @@ fn key_clip(scene: &mut Scene) {
         "anim.key_set",
         json!({"path": CLIP, "rig": rig, "rate": 24, "frames": 24, "looping": true, "actor": ACTOR, "keys": [
             {"channel": "foot_fl.translation.x", "frame": 0, "value": 0.9, "interp": "Linear"},
-            {"channel": "foot_fl.translation.x", "frame": 12, "value": 0.6, "interp": "Linear"},
+            {"channel": "foot_fl.translation.x", "frame": 12, "value": 0.6, "interp": "Linear", "tangent": {"User": [0.25, -0.5]}},
             {"channel": "foot_fl.translation.x", "frame": 24, "value": 0.9},
             {"channel": "foot_fl.translation.y", "frame": 0, "value": 0.0},
             {"channel": "foot_fl.translation.y", "frame": 24, "value": 0.0},
@@ -44,8 +44,14 @@ fn history(scene: &mut Scene) -> usize {
 }
 
 /// Drags `foot_fl` along its space's x from pixel 200 to 260 as the human; the results of the
-/// begin, the last move and the end.
+/// begin and the last move.
 fn drag_foot(scene: &mut Scene) -> (Value, Value) {
+    drag(scene, "foot_fl", &[230.0, 260.0])
+}
+
+/// Drags `control` along its space's x from pixel 200 through `xs` as the human, without ending;
+/// the results of the begin and the last move.
+fn drag(scene: &mut Scene, control: &str, xs: &[f64]) -> (Value, Value) {
     scene.stage.ok(
         "viewport.navigate",
         json!({"preset": "front", "focus": [0.6, 0.0, 0.7]}),
@@ -54,11 +60,11 @@ fn drag_foot(scene: &mut Scene) -> (Value, Value) {
     let mut begin = at(200.0);
     begin["action"] = json!("begin");
     begin["entity"] = scene.strider.clone();
-    begin["control"] = json!("foot_fl");
+    begin["control"] = json!(control);
     begin["axis"] = json!("x");
     let grabbed = scene.gizmo(begin);
     let mut moved = Value::Null;
-    for x in [230.0, 260.0] {
+    for &x in xs {
         let mut step = at(x);
         step["action"] = json!("move");
         moved = scene.gizmo(step);
@@ -128,8 +134,8 @@ fn auto_key_drag_writes_keys_at_the_preview_frame() {
     let at_12 = keys(&mut scene, 12, 12);
     assert_eq!(
         at_12["foot_fl.translation.x"],
-        json!([{"frame": 12, "value": dragged, "interp": "Linear", "tangent": "Auto"}]),
-        "the changed channel is keyed at the preview frame, keeping the key's interpolation: {at_12}"
+        json!([{"frame": 12, "value": dragged, "interp": "Linear", "tangent": {"User": [0.25, -0.5]}}]),
+        "the changed channel is keyed at the preview frame, keeping the key's interpolation and tangents: {at_12}"
     );
     assert_eq!(
         at_12["foot_fl.translation.y"],
@@ -196,4 +202,92 @@ fn drag_without_preview_patches_controls_not_keys() {
     end(&mut scene);
     assert_ne!(scene.rig_instance(), before, "the control is patched");
     assert_eq!(clip_text(&scene), text, "no key without auto-key");
+}
+
+/// The clip channels the preview of `scene`'s strider shows now.
+fn shown(scene: &Scene) -> std::collections::BTreeMap<String, f32> {
+    let entity: concordia_core::id::EntityId =
+        serde_json::from_value(scene.strider.clone()).unwrap();
+    scene
+        .stage
+        .engine
+        .state::<std::sync::Arc<concordia_anim::Previews>>()
+        .expect("the [anim] module's previews")
+        .channels(entity)
+}
+
+#[test]
+fn auto_key_drag_shows_on_the_preview_keys_small_moves_and_vectors_and_cancels_cleanly() {
+    let mut scene = Scene::new();
+    key_clip(&mut scene);
+    preview(&mut scene, 12.0);
+    scene.overlays(json!({"auto_key": true}));
+    let text = clip_text(&scene);
+    let entries = history(&mut scene);
+    let sampled = shown(&scene);
+    assert_eq!(sampled["foot_fl.translation.x"], 0.6, "{sampled:?}");
+
+    // While a drag moves, the preview shows its value; a cancel writes nothing and the preview
+    // shows the clip again.
+    let (_, moved) = drag(&mut scene, "foot_fl", &[230.0, 260.0]);
+    let during = shown(&scene);
+    assert_eq!(
+        during["foot_fl.translation.x"],
+        x(&moved["translation"]),
+        "the preview shows the drag: {during:?}"
+    );
+    scene.gizmo(json!({"action": "cancel", "actor": HUMAN}));
+    assert_eq!(clip_text(&scene), text, "a cancelled drag keys nothing");
+    let rows = scene.stage.ok("txn.history", json!({}))["entries"].clone();
+    let kinds: Vec<&str> = rows.as_array().unwrap()[entries..]
+        .iter()
+        .map(|r| r["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["abort"], "and leaves no undo step: {rows}");
+    assert_eq!(shown(&scene), sampled, "the preview shows the clip again");
+
+    // A small move still keys (the change threshold is far below a pixel's worth).
+    let (grabbed, moved) = drag(&mut scene, "foot_fl", &[201.0]);
+    let small = x(&moved["translation"]) - x(&grabbed["translation"]);
+    assert!(small > 0.0 && small < 0.2, "a one-pixel move: {small}");
+    end(&mut scene);
+    assert_eq!(
+        keys(&mut scene, 12, 12)["foot_fl.translation.x"][0]["value"]
+            .as_f64()
+            .unwrap() as f32,
+        x(&moved["translation"]),
+        "a small move is keyed"
+    );
+    assert_eq!(
+        shown(&scene)["foot_fl.translation.x"],
+        x(&moved["translation"])
+    );
+
+    // A vector control keys its value channels; the drag's value stays shown once keyed.
+    let (_, moved) = drag(&mut scene, "foot_fr", &[230.0, 260.0]);
+    end(&mut scene);
+    let at_12 = keys(&mut scene, 12, 12);
+    assert_eq!(
+        at_12["foot_fr.value.x"][0]["value"].as_f64().unwrap() as f32,
+        x(&moved["translation"]),
+        "{at_12}"
+    );
+    assert!(
+        at_12.get("foot_fr.value.y").is_none() && at_12.get("foot_fr.value.z").is_none(),
+        "only the moved axis: {at_12}"
+    );
+    assert_eq!(
+        shown(&scene)["foot_fr.value.x"],
+        x(&moved["translation"]),
+        "the preview samples the new key"
+    );
+
+    // A cancel never reads or writes the clip: it succeeds even when the clip has gone.
+    drag(&mut scene, "foot_fl", &[230.0]);
+    std::fs::remove_file(scene.stage.dir.path().join(CLIP)).unwrap();
+    scene.gizmo(json!({"action": "cancel", "actor": HUMAN}));
+    assert!(
+        !scene.stage.dir.path().join(CLIP).exists(),
+        "nothing was keyed"
+    );
 }
