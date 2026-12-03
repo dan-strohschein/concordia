@@ -169,6 +169,44 @@ fn godot_hip(godot: &anim_oracle::GraphOutput, tick: u32, axis: usize) -> f32 {
 }
 
 #[test]
+fn oracle_alignment_windows_validate_and_map_ticks() {
+    let OracleSpec::Graph(spec) = anim_oracle::load_spec("switch_alignment").unwrap() else {
+        panic!("switch_alignment is a graph case");
+    };
+    let window = |from, to, lag| anim_oracle::AlignSpec { from, to, lag };
+    let with = |align: Vec<anim_oracle::AlignSpec>| {
+        let mut s = spec.clone();
+        s.sample.align = align;
+        s
+    };
+    let validate = |s: &anim_oracle::GraphSpec| OracleSpec::Graph(s.clone()).validate();
+
+    // A single-tick window is accepted and moves only its tick.
+    let single = with(vec![window(30, 30, 2)]);
+    validate(&single).unwrap();
+    assert_eq!([29, 30, 31].map(|t| single.engine_tick(t)), [29, 28, 31]);
+
+    // Touching windows share a tick, so they overlap; adjacent ones are accepted.
+    let touching = OracleSpec::Graph(with(vec![window(10, 20, 1), window(20, 30, 2)]));
+    assert!(touching.validate().unwrap_err().contains("overlap"));
+    validate(&with(vec![window(10, 20, 1), window(21, 30, 2)])).unwrap();
+
+    // Two windows: a tick in each, between, before and after them.
+    let in_order = with(vec![window(10, 20, 1), window(40, 50, 3)]);
+    validate(&in_order).unwrap();
+    let ticks = [5, 10, 20, 30, 40, 50, 55];
+    let want = [5, 9, 19, 30, 37, 47, 55];
+    assert_eq!(ticks.map(|t| in_order.engine_tick(t)), want);
+
+    // Out of order: validated and mapped the same as in order.
+    let reversed = with(vec![window(40, 50, 3), window(10, 20, 1)]);
+    validate(&reversed).unwrap();
+    assert_eq!(ticks.map(|t| reversed.engine_tick(t)), want);
+    let reversed_overlap = OracleSpec::Graph(with(vec![window(15, 30, 1), window(10, 20, 1)]));
+    assert!(reversed_overlap.validate().unwrap_err().contains("overlap"));
+}
+
+#[test]
 fn curve_fades_match_godot_oracle() {
     use concordia_anim::BoundFade;
     use concordia_assets::AnimNode;
