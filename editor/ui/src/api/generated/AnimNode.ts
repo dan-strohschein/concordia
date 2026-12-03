@@ -53,6 +53,26 @@ export type AnimNode =
   | {
       OneShot: {
         /**
+         * A trigger parameter that stops the shot at once (Godot's `ABORT` request).
+         */
+        abort?: null | string;
+        /**
+         * A reset by the parent stops a playing shot; false lets it carry on (Godot's default).
+         */
+        abort_on_reset?: boolean;
+        /**
+         * Plays the shot again after it ends, `autorestart_delay` plus a random extra later.
+         */
+        autorestart?: boolean;
+        /**
+         * Seconds from the shot's end to its replay.
+         */
+        autorestart_delay?: number;
+        /**
+         * The most extra seconds added to each replay's delay (drawn from the simulation seed).
+         */
+        autorestart_random_delay?: number;
+        /**
          * The underlying input.
          */
         base: string;
@@ -71,6 +91,11 @@ export type AnimNode =
          */
         fade_out?: number;
         fade_out_curve?: FadeCurve1;
+        /**
+         * A trigger parameter that fades the shot out over `fade_out` from its current weight
+         * (Godot's `FADE_OUT` request; the weight as Unreal's montage stop, ADR-0282).
+         */
+        fade_out_request?: null | string;
         /**
          * Bones the shot drives (empty: all); the others keep `base`.
          */

@@ -1480,18 +1480,16 @@ const SHOTS: &str = r#"(
 
 const SHOTS_REPLAY: &str = "tests/replays/shots.replay.ron";
 
-/// What a run of the shots crowd at `threads` threads leaves: its checkpoint hashes, each
-/// character's one-shot state, and the stage (to replay it).
-fn shots_crowd(threads: usize) -> (Vec<String>, Vec<Value>, Stage) {
+/// Six characters playing `SHOTS`, each fired once by scene data (G11), saved; then 600 ticks
+/// recorded at one thread. Returns the stage, the checkpoint hashes and each one-shot's state.
+fn shots_crowd() -> (Stage, Vec<String>, Vec<Value>) {
     let mut stage = Stage::configured("[assets]\n\n[anim]\n\n[replay]\n", Vec::new(), |c| {
-        c.threads = std::num::NonZeroUsize::new(threads).unwrap();
-        c.deterministic_ids = Some(13);
+        c.threads = std::num::NonZeroUsize::MIN;
     });
     let graph = stage.graph("shots", SHOTS);
     let hero = stage.hero.clone();
     let mut bodies = vec![stage.body.clone()];
     bodies.extend((0..5).map(|_| stage.instance(&hero)));
-    // Steered by scene data only (G11): each fires once at play start.
     for body in &bodies {
         stage.ok(
             "component.set",
@@ -1499,6 +1497,7 @@ fn shots_crowd(threads: usize) -> (Vec<String>, Vec<Value>, Stage) {
                    "value": {"graph": graph, "triggers": ["fire"]}, "actor": ACTOR}),
         );
     }
+    stage.ok("scene.save", json!({"actor": ACTOR}));
     stage.ok(
         "replay.record",
         json!({"action": "start", "path": SHOTS_REPLAY, "checkpoint_every": 60}),
@@ -1517,12 +1516,29 @@ fn shots_crowd(threads: usize) -> (Vec<String>, Vec<Value>, Stage) {
         .iter()
         .map(|b| stage.play_get(b, "AnimGraphState")["nodes"][1].clone())
         .collect();
-    (hashes, shots, stage)
+    (stage, hashes, shots)
+}
+
+/// Replays the recording in a fresh engine over the same project at `threads` threads.
+fn replay_at(stage: &Stage, threads: usize) -> Value {
+    let root = stage._dir.path();
+    let project = Project::load(root).unwrap();
+    let mut config = EngineConfig::new(root);
+    config.modules = project.modules().unwrap();
+    config.threads = std::num::NonZeroUsize::new(threads).unwrap();
+    let mut engine = Engine::new(config).unwrap();
+    let session = engine.open_session();
+    engine
+        .call(session, "scene.open", json!({"path": "scenes/a.scene.ron"}))
+        .unwrap();
+    engine
+        .call(session, "replay.run", json!({"path": SHOTS_REPLAY}))
+        .unwrap_or_else(|e| panic!("replay.run at {threads} threads: {e:?}"))
 }
 
 #[test]
 fn random_restart_delay_is_deterministic_across_thread_counts_and_replays() {
-    let (hashes, shots, mut stage) = shots_crowd(1);
+    let (mut stage, hashes, shots) = shots_crowd();
     assert_eq!(hashes.len(), 11, "ticks 0, 60, …, 600");
     for shot in &shots {
         assert!(shot["fires"].as_u64().unwrap() >= 3, "replayed: {shot}");
@@ -1544,12 +1560,19 @@ fn random_restart_delay_is_deterministic_across_thread_counts_and_replays() {
     assert_eq!(node["restart_in"], shots[0]["restart_in"], "{node}");
     assert_eq!(node["fading_out"], false, "{node}");
 
-    for threads in [3, 8] {
-        let (other, other_shots, _) = shots_crowd(threads);
-        assert_eq!(hashes, other, "{threads} threads");
-        assert_eq!(shots, other_shots, "{threads} threads");
-    }
+    // Every checkpoint (graph states included) matches at 1, 3 and 8 threads.
     let run = stage.ok("replay.run", json!({"path": SHOTS_REPLAY}));
-    assert_eq!(run["ok"], true, "{run}");
-    assert_eq!(run["matched"], 11, "{run}");
+    assert_eq!(
+        (run["ok"].clone(), run["matched"].clone()),
+        (json!(true), json!(11)),
+        "{run}"
+    );
+    for threads in [3, 8] {
+        let run = replay_at(&stage, threads);
+        assert_eq!(
+            (run["ok"].clone(), run["matched"].clone()),
+            (json!(true), json!(11)),
+            "{threads} threads: {run}"
+        );
+    }
 }

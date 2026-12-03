@@ -131,6 +131,37 @@
             "OneShot": {
               "additionalProperties": false,
               "properties": {
+                "abort": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ],
+                  "description": "A trigger parameter that stops the shot at once (Godot's `ABORT` request)."
+                },
+                "abort_on_reset": {
+                  "description": "A reset by the parent stops a playing shot; false lets it carry on (Godot's default).",
+                  "type": "boolean"
+                },
+                "autorestart": {
+                  "description": "Plays the shot again after it ends, `autorestart_delay` plus a random extra later.",
+                  "type": "boolean"
+                },
+                "autorestart_delay": {
+                  "description": "Seconds from the shot's end to its replay.",
+                  "maximum": 60.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                "autorestart_random_delay": {
+                  "description": "The most extra seconds added to each replay's delay (drawn from the simulation seed).",
+                  "maximum": 60.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                },
                 "base": {
                   "description": "The underlying input.",
                   "type": "string"
@@ -158,6 +189,17 @@
                 "fade_out_curve": {
                   "$ref": "#/$defs/FadeCurve",
                   "description": "Fade-out curve (Godot's `fadeout_curve`)."
+                },
+                "fade_out_request": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ],
+                  "description": "A trigger parameter that fades the shot out over `fade_out` from its current weight\n(Godot's `FADE_OUT` request; the weight as Unreal's montage stop, ADR-0282)."
                 },
                 "filter": {
                   "description": "Bones the shot drives (empty: all); the others keep `base`.",
