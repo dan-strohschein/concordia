@@ -121,8 +121,12 @@ pub trait RigViewSource: Send + Sync + fmt::Debug {
 
     /// Control `control`'s clip channels and their values, for a `kind` value given as a
     /// transform in its space (rotations as Euler degrees, as clips key them; none for a scalar).
-    fn channels(&self, control: &str, kind: ControlKind, value: &Transform)
-    -> Vec<(ChannelName, f32)>;
+    fn channels(
+        &self,
+        control: &str,
+        kind: ControlKind,
+        value: &Transform,
+    ) -> Vec<(ChannelName, f32)>;
 
     /// A `kind` control's value, given as a transform in its space, as `RigInstance.controls`
     /// stores it (`None` for a scalar).

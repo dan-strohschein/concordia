@@ -112,8 +112,7 @@ impl Previews {
         values: impl IntoIterator<Item = (String, f32)>,
     ) -> bool {
         let mut state = self.lock();
-        let Some(Shown::Channels(channels)) =
-            state.previews.get_mut(&entity).map(|p| &mut p.shown)
+        let Some(Shown::Channels(channels)) = state.previews.get_mut(&entity).map(|p| &mut p.shown)
         else {
             return false;
         };

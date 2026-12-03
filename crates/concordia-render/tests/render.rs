@@ -915,6 +915,7 @@ fn overlays_draw_the_selection_and_gizmo_on_top_and_are_off_by_default() {
         grid: false,
         skeleton: false,
         rig: None,
+        auto_key: false,
         scale: None,
         view_mode: Default::default(),
         debug: Vec::new(),

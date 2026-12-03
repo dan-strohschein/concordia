@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use concordia_anim::{
-    ChannelName, ControlKind, ControlShape, ControlShapeKind, Pose, RigView, RigViewSource, ViewChain,
-    ViewControl,
+    ChannelName, ControlKind, ControlShape, ControlShapeKind, Pose, RigView, RigViewSource,
+    ViewChain, ViewControl,
 };
 use concordia_assets::Skinned;
 use concordia_core::id::EntityId;

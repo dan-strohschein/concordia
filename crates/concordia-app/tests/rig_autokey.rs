@@ -72,9 +72,10 @@ fn end(scene: &mut Scene) {
 
 /// The keys of every channel of the clip on frames `from..=to`, by channel.
 fn keys(scene: &mut Scene, from: u32, to: u32) -> Value {
-    let got = scene
-        .stage
-        .ok("anim.key_get", json!({"path": CLIP, "from": from, "to": to}));
+    let got = scene.stage.ok(
+        "anim.key_get",
+        json!({"path": CLIP, "from": from, "to": to}),
+    );
     let mut by_channel = serde_json::Map::new();
     for channel in got["channels"].as_array().unwrap() {
         by_channel.insert(
@@ -102,13 +103,21 @@ fn auto_key_drag_writes_keys_at_the_preview_frame() {
     let (grabbed, moved) = drag_foot(&mut scene);
     let start = &grabbed["translation"];
     assert_eq!(
-        (x(start), start[1].as_f64().unwrap() as f32, start[2].as_f64().unwrap() as f32),
+        (
+            x(start),
+            start[1].as_f64().unwrap() as f32,
+            start[2].as_f64().unwrap() as f32
+        ),
         (0.6, 0.0, 0.7),
         "the drag starts at the previewed value, not the instance's: {grabbed}"
     );
     let dragged = x(&moved["translation"]);
     assert!(dragged > 0.75, "dragging right moves +x: {moved}");
-    assert_eq!(clip_text(&scene), text, "nothing is keyed until the drag ends");
+    assert_eq!(
+        clip_text(&scene),
+        text,
+        "nothing is keyed until the drag ends"
+    );
 
     end(&mut scene);
     assert_eq!(

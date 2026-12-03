@@ -532,7 +532,10 @@ fn set_keys(
 }
 
 /// The channels of `now` that moved from `start`, by name.
-fn changed_channels(start: &[(ChannelName, f32)], now: &[(ChannelName, f32)]) -> Vec<(String, f32)> {
+fn changed_channels(
+    start: &[(ChannelName, f32)],
+    now: &[(ChannelName, f32)],
+) -> Vec<(String, f32)> {
     now.iter()
         .filter(|(channel, value)| {
             start
