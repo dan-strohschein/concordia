@@ -101,6 +101,26 @@ fn oracle_harness_matches_godot_on_existing_features() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// M13 13.7: TimeSeek against Godot's `AnimationNodeTimeSeek`: seeks forward, backward, past the
+/// end (wrapped and clamped) and to 0, each landing on its tick and played on from there.
+#[test]
+fn time_seek_matches_godot_oracle() {
+    let gaps = anim_oracle::known_differences().unwrap();
+    let bar = gaps.bar(anim_oracle::BAR).unwrap();
+    for name in ["time_seek_looping", "time_seek_clamped"] {
+        assert!(
+            !bar.software.contains_key(name),
+            "{name} has no known difference"
+        );
+        let check = anim_oracle::check_case(name).unwrap_or_else(|e| panic!("{e}"));
+        assert!(
+            check.max_error <= TOLERANCE,
+            "{name}: {}",
+            check.describe_worst()
+        );
+    }
+}
+
 #[test]
 fn oracle_alignment_removes_the_switch_tick() {
     // ADR-0282 point 3: Godot starts a switched-in input and its cross-fade at 0 on the switch

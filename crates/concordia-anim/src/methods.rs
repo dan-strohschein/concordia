@@ -111,7 +111,7 @@ pub struct GraphReport {
 pub struct NodeReport {
     /// Its name.
     pub name: String,
-    /// Its kind: Clip, Blend2, BlendN, OneShot, TimeScale, Transition or StateMachine.
+    /// Its kind: Clip, Blend2, BlendN, OneShot, TimeScale, TimeSeek, Transition or StateMachine.
     pub kind: String,
     /// Clip nodes: the clip, its position and events.
     pub clip: Option<ClipReport>,
@@ -123,6 +123,10 @@ pub struct NodeReport {
     pub previous: Option<String>,
     /// Seconds into the fade.
     pub fade: f32,
+    /// TimeSeek nodes: the pending request (seconds; −1, or any negative, is none).
+    pub seek_request: Option<f32>,
+    /// TimeSeek nodes: a seek fires the events it passes (false: it teleports).
+    pub explicit_elapse: Option<bool>,
 }
 
 /// A parameter and its effective value.
@@ -254,8 +258,8 @@ fn clip_report(
     })
 }
 
-/// Each node's playback and every parameter's effective value.
-fn graph_report(
+/// `anim.inspect`'s graph section: each node's playback and every parameter's effective value.
+pub fn graph_report(
     graph: &BoundGraph,
     player: &AnimGraphPlayer,
     state: &AnimGraphState,
@@ -266,7 +270,10 @@ fn graph_report(
         .nodes
         .iter()
         .enumerate()
-        .map(|(n, node)| node_report(graph, n, node, state.nodes.get(n), library, skin))
+        .map(|(n, node)| {
+            let report = node_report(graph, n, node, state.nodes.get(n), library, skin);
+            with_seek(report, node, graph, player)
+        })
         .collect();
     let parameters = graph
         .parameters
@@ -310,6 +317,7 @@ fn node_report(
         Node::BlendN { .. } => ("BlendN", None, None, None),
         Node::OneShot { .. } => ("OneShot", None, None, None),
         Node::TimeScale { .. } => ("TimeScale", None, None, None),
+        Node::TimeSeek { .. } => ("TimeSeek", None, None, None),
         Node::Transition { inputs, .. } => {
             let inputs: Vec<usize> = inputs.iter().map(|i| i.node).collect();
             (
@@ -337,7 +345,30 @@ fn node_report(
         current,
         previous,
         fade: state.fade,
+        seek_request: None,
+        explicit_elapse: None,
     }
+}
+
+/// A TimeSeek node's request (as the graph sees it) and mode on its report.
+fn with_seek(
+    mut report: NodeReport,
+    node: &Node,
+    graph: &BoundGraph,
+    player: &AnimGraphPlayer,
+) -> NodeReport {
+    if let Node::TimeSeek {
+        request,
+        explicit_elapse,
+        ..
+    } = node
+        && let Some(default) = graph.parameters.get(request)
+        && let Parameter::Float(v) = effective(request, default, player)
+    {
+        report.seek_request = Some(v);
+        report.explicit_elapse = Some(*explicit_elapse);
+    }
+    report
 }
 
 /// A parameter's value as the graph sees it: the player's, else the default.

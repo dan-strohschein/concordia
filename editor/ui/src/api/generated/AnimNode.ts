@@ -98,6 +98,22 @@ export type AnimNode =
       };
     }
   | {
+      TimeSeek: {
+        /**
+         * Fire the input's events between the old and new times (true), or teleport (false).
+         */
+        explicit_elapse?: boolean;
+        /**
+         * The input seeked.
+         */
+        input: string;
+        /**
+         * A float parameter: a time in seconds, or −1 (any negative) for none.
+         */
+        seek_request: string;
+      };
+    }
+  | {
       Transition: {
         curve?: FadeCurve2;
         /**

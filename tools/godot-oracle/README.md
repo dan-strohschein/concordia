@@ -75,6 +75,9 @@ How Godot builds it (`graph_case.gd`):
   it changes (and once before tick 1: Godot's Transition plays no input until requested); bools
   and triggers drive state machine `conditions/<name>` (a trigger for one tick); triggers fire
   one-shot `request`s; `travel` calls the machine's playback `travel()`.
+- `TimeSeek` (13.7) → `AnimationNodeTimeSeek` with `explicit_elapse`. Its float `seek_request` is
+  written only from the script's value, then read back after every advance, so the next tick sees
+  Godot's own reset to −1 (as the engine's player does).
 - A machine's `start` is a `Start` → state `Auto` transition. Godot allows one transition per
   (from, to) pair, so a spec with two is refused.
 - Fade curves (`fade_in_curve`/`fade_out_curve` on OneShot, `curve` on transitions): `Linear` is no

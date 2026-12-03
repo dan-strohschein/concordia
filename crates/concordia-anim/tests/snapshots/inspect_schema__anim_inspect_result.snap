@@ -242,12 +242,23 @@ expression: result_schema(&method)
           ],
           "description": "Transitions: the input played; state machines: the state."
         },
+        "explicit_elapse": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "description": "TimeSeek nodes: a seek fires the events it passes (false: it teleports)."
+        },
         "fade": {
           "description": "Seconds into the fade.",
           "type": "number"
         },
         "kind": {
-          "description": "Its kind: Clip, Blend2, BlendN, OneShot, TimeScale, Transition or StateMachine.",
+          "description": "Its kind: Clip, Blend2, BlendN, OneShot, TimeScale, TimeSeek, Transition or StateMachine.",
           "type": "string"
         },
         "name": {
@@ -264,6 +275,17 @@ expression: result_schema(&method)
             }
           ],
           "description": "The input or state fading out."
+        },
+        "seek_request": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "TimeSeek nodes: the pending request (seconds; −1, or any negative, is none)."
         }
       },
       "required": [

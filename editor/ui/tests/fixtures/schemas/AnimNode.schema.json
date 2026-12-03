@@ -449,6 +449,38 @@
     },
     {
       "additionalProperties": false,
+      "description": "Seeks `input` once to the time `seek_request` holds, when that is ≥ 0; the evaluator then\nwrites −1 (idle) back (Godot's `AnimationNodeTimeSeek`, M13 13.7).",
+      "properties": {
+        "TimeSeek": {
+          "additionalProperties": false,
+          "properties": {
+            "explicit_elapse": {
+              "description": "Fire the input's events between the old and new times (true), or teleport (false).",
+              "type": "boolean"
+            },
+            "input": {
+              "description": "The input seeked.",
+              "type": "string"
+            },
+            "seek_request": {
+              "description": "A float parameter: a time in seconds, or −1 (any negative) for none.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "input",
+            "seek_request"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "TimeSeek"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
       "description": "Plays the input named by `select`, cross-fading when it changes.",
       "properties": {
         "Transition": {

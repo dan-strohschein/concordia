@@ -1,6 +1,7 @@
 //! Animation graphs (`.animgraph.ron`, M2 phase 2.4.3; version 2, M13 ADR-0281): named
-//! parameters and a flat map of named blend, one-shot, time-scale, transition and state-machine
-//! nodes over clips (Godot `AnimationTree` semantics). Evaluation is in `concordia-anim`.
+//! parameters and a flat map of named blend, one-shot, time-scale, time-seek, transition and
+//! state-machine nodes over clips (Godot `AnimationTree` semantics). Evaluation is in
+//! `concordia-anim`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -270,6 +271,17 @@ pub enum AnimNode {
         /// A float parameter.
         scale: String,
     },
+    /// Seeks `input` once to the time `seek_request` holds, when that is ≥ 0; the evaluator then
+    /// writes −1 (idle) back (Godot's `AnimationNodeTimeSeek`, M13 13.7).
+    TimeSeek {
+        /// The input seeked.
+        input: String,
+        /// A float parameter: a time in seconds, or −1 (any negative) for none.
+        seek_request: String,
+        /// Fire the input's events between the old and new times (true), or teleport (false).
+        #[serde(default = "yes")]
+        explicit_elapse: bool,
+    },
     /// Plays the input named by `select`, cross-fading when it changes.
     Transition {
         /// The inputs.
@@ -305,6 +317,7 @@ impl AnimNode {
             Self::BlendN { inputs, .. } => inputs.iter().map(String::as_str).collect(),
             Self::OneShot { base, shot, .. } => vec![base, shot],
             Self::TimeScale { input, .. } => vec![input],
+            Self::TimeSeek { input, .. } => vec![input],
             Self::Transition { inputs, .. } => inputs.iter().map(|i| i.node.as_str()).collect(),
             Self::StateMachine { states, .. } => states.values().map(String::as_str).collect(),
         }
@@ -549,6 +562,7 @@ impl AnimGraph {
                 check_curve("fade_out_curve", fade_out_curve)
             }
             AnimNode::TimeScale { scale, .. } => self.float(scale).map(|_| ()),
+            AnimNode::TimeSeek { seek_request, .. } => self.float(seek_request).map(|_| ()),
             AnimNode::Transition {
                 inputs,
                 select,

@@ -242,11 +242,15 @@ export interface NodeReport {
    */
   current?: null | string;
   /**
+   * TimeSeek nodes: a seek fires the events it passes (false: it teleports).
+   */
+  explicit_elapse?: null | boolean;
+  /**
    * Seconds into the fade.
    */
   fade: number;
   /**
-   * Its kind: Clip, Blend2, BlendN, OneShot, TimeScale, Transition or StateMachine.
+   * Its kind: Clip, Blend2, BlendN, OneShot, TimeScale, TimeSeek, Transition or StateMachine.
    */
   kind: string;
   /**
@@ -257,6 +261,10 @@ export interface NodeReport {
    * The input or state fading out.
    */
   previous?: null | string;
+  /**
+   * TimeSeek nodes: the pending request (seconds; −1, or any negative, is none).
+   */
+  seek_request?: null | number;
 }
 /**
  * A parameter and its effective value.

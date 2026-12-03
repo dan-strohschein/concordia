@@ -586,7 +586,7 @@
 ---
 
 @fn AnimGraph.check_simple
-@purpose The per-variant rules for every kind but StateMachine [src: crates/concordia-assets/src/anim_graph.rs:481-529]. Blend2.amount must be a Float with a default in 0..=1. BlendN goes to check_blend_n. OneShot.request must be a Trigger, the fades must be finite and ≥ 0, and both fade curves must pass check_curve. TimeScale.scale must be a Float; any finite value passes, negative included. Transition needs xfade ≥ 0, a valid curve and `select` an Int whose default indexes an input. Clip is not checked: its AssetRef is never resolved here [src: crates/concordia-assets/src/anim_graph.rs:484-526]
+@purpose The per-variant rules for every kind but StateMachine [src: crates/concordia-assets/src/anim_graph.rs:481-529]. Blend2.amount must be a Float with a default in 0..=1. BlendN goes to check_blend_n. OneShot.request must be a Trigger, the fades must be finite and ≥ 0, and both fade curves must pass check_curve. TimeScale.scale must be a Float; any finite value passes, negative included. TimeSeek.seek_request must be a Float (any default). Transition needs xfade ≥ 0, a valid curve and `select` an Int whose default indexes an input. Clip is not checked: its AssetRef is never resolved here [src: crates/concordia-assets/src/anim_graph.rs:484-526]
 @sig (self, node: AnimNode) -> None ! str
 @calls [AnimGraph.float, AnimGraph.check_blend_n, AnimGraph.typed, seconds, check_curve]
 @source_file crates/concordia-assets/src/anim_graph.rs
@@ -770,6 +770,7 @@
   | BlendN(inputs: [str], weights: [str]) — Inputs blended by their weights, normalized by the sum
   | OneShot(base: str, shot: str, request: str, fade_in: f32, fade_out: f32, fade_in_curve: FadeCurve, fade_out_curve: FadeCurve, break_loop_at_end: bool, filter: [str]) — Plays `shot` once over `base` when `request` fires, fading in and out; with break_loop_at_end a looping shot ends at its loop's end
   | TimeScale(input: str, scale: str) — Plays `input` at `scale` times the rate
+  | TimeSeek(input: str, seek_request: str, explicit_elapse: bool) — Seeks `input` once to the Float `seek_request` when it is ≥ 0; the evaluator writes −1 back (M13 13.7). explicit_elapse defaults to true. A version 1 text using it is an error asking for `version: 2`
   | Transition(inputs: [TransitionInput], select: str, xfade: f32, curve: FadeCurve) — Plays the input named by `select`, cross-fading when it changes
   | StateMachine(states: dict[str, str], start: str, transitions: [StateTransition]) — States (each a node) joined by transitions; one state plays at a time
 @methods children

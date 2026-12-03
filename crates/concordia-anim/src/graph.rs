@@ -17,6 +17,9 @@ use crate::graph_player::{AnimGraphPlayer, AnimGraphState, NodeState};
 use crate::pose::Pose;
 use crate::skeleton::Skeleton;
 
+/// A TimeSeek request meaning "none" (Godot's reset value).
+const IDLE_SEEK: f32 = -1.0;
+
 /// A validated graph bound to one skeleton; nodes are indexed in name order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BoundGraph {
@@ -59,6 +62,11 @@ pub(crate) enum Node {
     TimeScale {
         input: usize,
         scale: String,
+    },
+    TimeSeek {
+        input: usize,
+        request: String,
+        explicit_elapse: bool,
     },
     Transition {
         inputs: Vec<Input>,
@@ -159,8 +167,8 @@ impl BoundGraph {
         m.states.get(current as usize).map(String::as_str)
     }
 
-    /// Advances the graph by `dt` and writes `pose`; then clears the player's triggers and travel.
-    /// Returns the clip events crossed, in firing order.
+    /// Advances the graph by `dt` and writes `pose`; then clears the player's triggers and travel,
+    /// and resets the seek requests it used to −1. Returns the clip events crossed, in firing order.
     pub fn evaluate(
         &self,
         dt: f32,
@@ -176,7 +184,11 @@ impl BoundGraph {
         let dt = if dt.is_finite() { dt } else { 0.0 };
         let eval = Eval::new(self, player, skeleton);
         eval.node(self.root, dt, &mut state.nodes, pose);
+        let used = eval.used_seeks();
         let events = eval.events();
+        for request in used {
+            player.floats.insert(request, IDLE_SEEK);
+        }
         player.triggers.clear();
         player.travel.clear();
         Ok(events)
@@ -289,6 +301,15 @@ fn bind_node(
         AnimNode::TimeScale { input, scale } => Node::TimeScale {
             input: index(input),
             scale: scale.clone(),
+        },
+        AnimNode::TimeSeek {
+            input,
+            seek_request,
+            explicit_elapse,
+        } => Node::TimeSeek {
+            input: index(input),
+            request: seek_request.clone(),
+            explicit_elapse: *explicit_elapse,
         },
         AnimNode::Transition {
             inputs,
